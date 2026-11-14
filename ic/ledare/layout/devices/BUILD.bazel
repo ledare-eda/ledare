@@ -11,7 +11,7 @@ package(default_visibility = ["//ic/ledare:users"])
 # the rows' placement, the routing's lowering and sign-off draw with them;
 # they depend on the cells, their geometry and the rules, and on no user.
 # The modules convert their arguments and results and call the crate
-# `devices` through ic.ledare.layout._core (proposals/rows_in_rust.md,
+# `devices` through ic.ledare.layout._core (proposals/done/rows_in_rust.md,
 # step 7).
 py_library(
     name = "devices",
@@ -28,7 +28,7 @@ py_library(
     ],
 )
 
-# The drawing in Rust (proposals/rows_in_rust.md, step 7): the crate
+# The drawing in Rust (proposals/done/rows_in_rust.md, step 7): the crate
 # `devices`, on the rules of the crate `tech`, which the modules above call
 # through ic.ledare.layout._core with the rules that their `Tech` holds.
 # Built with overflow checks, so that a length past 64 bits, which Python's

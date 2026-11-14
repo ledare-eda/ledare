@@ -816,9 +816,9 @@ images, and stacks among the rows by the rules between their shapes and its
 drawing's clearance.** Native placement puts the middle of its strips at x = 0,
 as rows are centred on the axis; a mirrored one's exactly, which it refuses
 where the grid keeps the middle off a grid point, and it checks that the halves'
-strips, heads, contacts and terminals are mirror images, so that
-`Layout._check_pairs` checks the schematic's pairs against it as against a row
-of transistors (and how each pair is turned, "A mirrored row of resistors turns
+strips, heads, contacts and terminals are mirror images, so that `check_pairs`
+(rows/inputs.py) checks the schematic's pairs against it as against a row of
+transistors (and how each pair is turned, "A mirrored row of resistors turns
 each pair by its nets"). It stacks by the rules between its shapes and the other
 row's, every layer that has one, the other row's implant and well among them, as
 far as they reach past its diffusion; and the other row's shapes, those
@@ -1005,7 +1005,7 @@ implants apart, which no rule spaces but which mustn't overlap, as a frame
 starts at the one before's envelope, which leaves the rows' implants out, where
 `side_by_side` starts a block at the box of those before it (defensive: it sets
 no frame's place in `frame_cases.py`'s frames or in the Miller OTA's, the only
-block of the 59 with frames, on either PDK, `facing._IMPLANTS`). These rules
+block of the 59 with frames, on either PDK, facing.rs's `IMPLANTS`). These rules
 between the frames' shapes are what the one solve keeps between the frames at
 the heights that it gives them ("Frames side by side are placed in the one
 solve, ..."). But it stands at least the stated gap from the one before, between

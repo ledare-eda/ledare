@@ -9,16 +9,22 @@ import dataclasses
 import math
 import random
 import unittest
-from collections.abc import Collection, Mapping, Sequence
-from unittest import mock
+from collections.abc import Mapping, Sequence
 
 import numpy as np
 
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout.devices import mos
-from ic.ledare.layout.rows import building, native, stacking, taps, testing
+from ic.ledare.layout.rows import (
+    building,
+    mirroring,
+    native,
+    planning,
+    stacking,
+    taps,
+    testing,
+)
 from ic.ledare.layout.rows.declarations import RowsError, row, tap
-from ic.ledare.layout.rows.planning import Row
 from ic.ledare.layout.taps import taps as distance
 from ic.ledare.layout.tech import Tech, TechError
 from ic.ledare.pdk import pdk_pb2
@@ -56,25 +62,31 @@ def _held(
     devices: Mapping[str, circuit_pb2.Mosfet],
     gaps: Sequence[int],
 ) -> tuple[list[taps.Held], list[mos.Row], distance.Drawing]:
-    """How native placement holds `rows` placed at `gaps` (`check_distances`),
-    with the rows that it checks, bottom up, and their drawing."""
-    found: list[tuple[list[taps.Held], list[mos.Row], distance.Drawing]] = []
-
-    def recording(
-        tech: Tech,
-        planned: Sequence[Row],
-        placed: Sequence[mos.Row],
-        drawn: distance.Drawing,
-        breaks: Collection[int] = (),
-    ) -> list[taps.Held]:
-        held = taps.check_distances(tech, planned, placed, drawn, breaks)
-        found.append((held, list(placed), drawn))
-        return held
-
-    with mock.patch.object(native, "check_distances", recording):
-        native.place(tech, rows, devices, gaps=gaps)
-    (only,) = found
-    return only
+    """How native placement holds `rows`, of transistors and taps alone,
+    placed at `gaps` (`check_distances`), with the rows that it checks,
+    bottom up, and their drawing: the rows built again by the stages as
+    rows/native.rs builds them, each tap row spanning the transistor rows,
+    and stacked where native placement placed them, whose shapes are its
+    own, in order."""
+    placed = native.place(tech, rows, devices, gaps=gaps)
+    cells = [r for r in rows if isinstance(r, (native.Taps, native.Transistors))]
+    device_image, net_image = mirroring.mirror_map(cells, devices)
+    planned = planning.plan(cells, devices, net_image, device_image)
+    built = building.facing(planned, building.upright(tech, planned))
+    transistors = [r for r in built if r.rail is None]
+    x0 = tech.snap_down(min(r.extent.x0 for r in transistors))
+    x1 = tech.snap_up(max(r.extent.x1 for r in transistors))
+    built = [
+        r if r.rail is None else mos.tap_row(tech, r.kind, r.net, x0, x1) for r in built
+    ]
+    stacked = [
+        building.shifted(r, 0, p.offset)
+        for r, p in zip(built, reversed(placed.rows), strict=True)
+    ]
+    own = [s for r in stacked for s in r.shapes]
+    assert list(placed.shapes[: len(own)]) == own
+    drawn = taps.drawing(tech, stacked)
+    return taps.check_distances(tech, planned, stacked, drawn), stacked, drawn
 
 
 def _from(drawn: distance.Drawing, tap_row: mos.Row) -> distance.Distances:
@@ -254,18 +266,15 @@ class DistanceTest(unittest.TestCase):
 
     def test_equally_near_tap_rows_hold_a_row_by_the_lower(self) -> None:
         """Where a row's two tap rows each hold it alone, as near, the lower
-        holds it at every step, whatever the rows are called: here the
-        lower, "z", which names would order after the upper, "a"
-        (decisions/rows.md, "As a lowering spreads the rows, ..."). That it
-        holds it so at every step of its limit is rows/taps_tests.rs's."""
+        holds it at every step, whatever the rows are called (decisions/
+        rows.md, "As a lowering spreads the rows, ..."). That its reach
+        names the lower, "z", which names would order after the upper, "a",
+        is rows/native_tests.rs's, and that it holds it so at every step of
+        its limit rows/taps_tests.rs's."""
         near = distance.Furthest(3000.0, 0.0, 0.0)
         held = taps.Held(1, 6000, (0, 2), (near, near), None, None, near)
         (hold,) = taps.holds([held])
         self.assertEqual((hold.lower, hold.upper, hold.taps), (0, 1, (0,)))
-        (reach,) = native._reaches(
-            testing.tech("sky130A"), [hold], [0, 2000, 4000], ["z", "row", "a"]
-        )
-        self.assertEqual((reach.lower, reach.upper), ("z", "row"))
 
     def test_description_measures_both_taps_independently_of_the_limit(self) -> None:
         """The same symmetric geometry reports the same joint distance

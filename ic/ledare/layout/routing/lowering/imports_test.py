@@ -25,10 +25,16 @@ CALLERS = (
     "ic.ledare.layout.routing.lowered",
 )
 
-# The rows' modules that the library reads, rows:placed's: every other
-# module of the rows is their placement's, its extension in Rust
-# (_placement) among them.
-PLACED = frozenset({"ic.ledare.layout.rows.facing", "ic.ledare.layout.rows.placed"})
+# The rows' modules that the library reads, rows:placed's and the message
+# of the rows as placed (placed.proto's): every other module of the rows is
+# their placement's, its extension in Rust (_placement) among them.
+PLACED = frozenset(
+    {
+        "ic.ledare.layout.rows.facing",
+        "ic.ledare.layout.rows.placed",
+        "ic.ledare.layout.rows.placed_pb2",
+    }
+)
 ROWS = "ic.ledare.layout.rows"
 
 

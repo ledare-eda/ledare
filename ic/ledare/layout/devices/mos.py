@@ -50,7 +50,7 @@ ic/ledare/layout/rows/stacking.py).
 The rows are drawn in Rust, by the crate `devices` (mos.rs), which this
 module calls through ic.ledare.layout._core with the rules that its `Tech`
 holds and the rows' figures that the layout keeps at the least
-(`Tech.least_rows`), proposals/rows_in_rust.md, step 7: it converts the
+(`Tech.least_rows`), proposals/done/rows_in_rust.md, step 7: it converts the
 arguments and makes Python's values of what the Rust returns.
 """
 

@@ -357,7 +357,7 @@ py_proto_library(
 )
 
 # The PDK's descriptor in Rust, for the rows' placement
-# (proposals/rows_in_rust.md).
+# (proposals/done/rows_in_rust.md).
 buffa_rust_library(
     name = "pdk_rust_proto",
     proto = ":pdk_proto",
@@ -1357,7 +1357,7 @@ py_test(
 # Requiring figures is shared by layout code and sign-off readers, with no
 # dependency on the sign-off catalogue or its judging code: judged in Rust
 # (figures.rs), which the rules' Rust calls too, and which figures.py calls
-# through ic.ledare.layout._core (proposals/rows_in_rust.md, step 5).
+# through ic.ledare.layout._core (proposals/done/rows_in_rust.md, step 5).
 py_library(
     name = "figures",
     srcs = ["figures.py"],

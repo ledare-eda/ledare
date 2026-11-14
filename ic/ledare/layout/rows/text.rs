@@ -8,8 +8,10 @@ use python_format::repr;
 
 /// An argument of a declaration as Python gave it, which a check may find
 /// to be of the wrong type: so that a problem writes it as the code that
-/// gave it. A Python int beyond 64 bits, or of a subclass of int, is
-/// `Other`.
+/// gave it. An int of a subclass of int's (an `IntEnum`'s among them, a
+/// bool's not) is `Other` with its value (`int`), which a check takes as an
+/// int, as Python's `isinstance(value, int)` does, and writes by its repr;
+/// an int beyond 64 bits is `Other` of no value, which a check refuses.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Value {
     None,
@@ -18,13 +20,15 @@ pub enum Value {
     Str(String),
     Tuple(Vec<Value>),
     List(Vec<Value>),
-    /// Any other value: its repr, its truth, and whether it equals 0 and
-    /// 1, as a float may.
+    /// Any other value: its repr, its truth, whether it equals 0 and 1, as
+    /// a float may, and, of an int of a subclass of int's, its value where
+    /// it holds in 64 bits, as its `__index__` gives it.
     Other {
         repr: String,
         truthy: bool,
         zero: bool,
         one: bool,
+        int: Option<i64>,
     },
 }
 
@@ -87,12 +91,19 @@ impl Value {
         }
     }
 
-    /// The value if it is a whole number from 0: an int, not a bool.
-    pub fn whole(&self) -> Option<i64> {
+    /// The value if it is an int, of int or of a subclass of int's, not a
+    /// bool, as Python's `isinstance(value, int)` and not a bool takes it.
+    pub fn int(&self) -> Option<i64> {
         match self {
-            Value::Int(n) if *n >= 0 => Some(*n),
+            Value::Int(n) => Some(*n),
+            Value::Other { int, .. } => *int,
             _ => None,
         }
+    }
+
+    /// The value if it is a whole number from 0: an int, not a bool.
+    pub fn whole(&self) -> Option<i64> {
+        self.int().filter(|n| *n >= 0)
     }
 
     /// The str, if it is one.
@@ -198,6 +209,103 @@ pub fn split(text: &str) -> Vec<&str> {
     text.split(is_space)
         .filter(|word| !word.is_empty())
         .collect()
+}
+
+/// The order in which Python's set of the ints `values`, added in their
+/// order, iterates, as the hermetic interpreter's set does (CPython 3.12's
+/// setobject.c): each int's hash, its slot in the table by linear probes
+/// and perturbation, the table growing to four times what it holds once
+/// three fifths of it are full, and its slots in order;
+/// placement_extension_test holds it to the interpreter's sets.
+pub fn set_order(values: impl IntoIterator<Item = i64>) -> Vec<i64> {
+    const LINEAR_PROBES: usize = 9;
+    const PERTURB_SHIFT: u32 = 5;
+    // The modulus of the hash of an int, 2^61 - 1.
+    const MODULUS: i128 = (1 << 61) - 1;
+    fn hash(value: i64) -> u64 {
+        let v = i128::from(value);
+        let h = if v >= 0 {
+            v % MODULUS
+        } else {
+            -((-v) % MODULUS)
+        };
+        // A hash of -1 is -2, as -1 stands for an error.
+        let h = if h == -1 { -2 } else { h };
+        h as i64 as u64
+    }
+    fn insert_clean(table: &mut [Option<(u64, i64)>], hash: u64, key: i64) {
+        let mask = table.len() - 1;
+        let mut perturb = hash;
+        let mut i = (hash as usize) & mask;
+        loop {
+            if table[i].is_none() {
+                table[i] = Some((hash, key));
+                return;
+            }
+            if i + LINEAR_PROBES <= mask {
+                for j in 1..=LINEAR_PROBES {
+                    if table[i + j].is_none() {
+                        table[i + j] = Some((hash, key));
+                        return;
+                    }
+                }
+            }
+            perturb >>= PERTURB_SHIFT;
+            i = (i
+                .wrapping_mul(5)
+                .wrapping_add(1)
+                .wrapping_add(perturb as usize))
+                & mask;
+        }
+    }
+    let mut table: Vec<Option<(u64, i64)>> = vec![None; 8];
+    let mut used = 0usize;
+    for key in values {
+        let hash = hash(key);
+        let mask = table.len() - 1;
+        let mut perturb = hash;
+        let mut i = (hash as usize) & mask;
+        let slot = 'found: loop {
+            let probes = if i + LINEAR_PROBES <= mask {
+                LINEAR_PROBES
+            } else {
+                0
+            };
+            for j in 0..=probes {
+                match table[i + j] {
+                    None => break 'found Some(i + j),
+                    Some((h, k)) if h == hash && k == key => break 'found None,
+                    Some(_) => {}
+                }
+            }
+            perturb >>= PERTURB_SHIFT;
+            i = (i
+                .wrapping_mul(5)
+                .wrapping_add(1)
+                .wrapping_add(perturb as usize))
+                & mask;
+        };
+        let Some(slot) = slot else {
+            continue;
+        };
+        table[slot] = Some((hash, key));
+        used += 1;
+        // No key is ever removed, so the table's fill is what it holds.
+        if used * 5 < mask * 3 {
+            continue;
+        }
+        let least = if used > 50000 { used * 2 } else { used * 4 };
+        let mut size = 8;
+        while size <= least {
+            size <<= 1;
+        }
+        let mut grown = vec![None; size];
+        for (h, k) in table.into_iter().flatten() {
+            insert_clean(&mut grown, h, k);
+        }
+        table = grown;
+    }
+    table.into_iter().flatten().map(|(_, k)| k).collect()
 }
 
 /// Whether `c` is a word's character to Python's regular expressions, `\w`

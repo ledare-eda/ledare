@@ -487,7 +487,7 @@ class _Part:
 
     def _tap_row(self, kind: str, tap: Rect, record: TapRowRecord) -> mos.Row:
         """The tap row that the cell records at `tap`, `record`, as the rows
-        draw it (`native._tap_row`): the least rail that holds its contacts,
+        draw it (rows/native.rs's `tap_row`): the least rail that holds its contacts,
         or as tall as the cell records it, where taller, from its tap's
         bottom."""
         built = mos.tap_row(

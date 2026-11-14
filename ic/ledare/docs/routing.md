@@ -536,19 +536,20 @@ remain the physical clearance obstacles. The result also exposes the native
 shapes, actual row envelopes and finger/dummy accounting.
 
 Placement checks devices, body topology and mirrored pairs (the rows' own rules,
-`rows/checking.py`, and the schematic's pairs) before any shapes are added.
-Layout registers real and dummy fingers, keeps the rows' description for errors,
-and checks promised dummy placement, port exports, device counts and
-connectivity in `finish`. One cell gets one set of rows. `Layout.state` takes
-statements of techniques on the native rows, `shield(net, by=...)`,
-`clear(*rows)`, `spacing(a, b, times=k)`, `width(nets, nm)` and
-`same_metal(*members, coverage=...)` from `ic.ledare.layout.layout`, which
-`finish` checks from the drawn cell; a routing picture's `draw` states its own
-so (see [pictures.md](pictures.md#techniques)). It refuses them, and states
-none, on rows that aren't placed, after `finish`, for a shield that isn't a
-supply or ground port, a net shielded by two, a spacing of a net that isn't the
-schematic's, or of a net from its own shield, and the same metal over devices
-that aren't one of the schematic's matched groups that asks for it.
+`rows/checking.py`, and the schematic's pairs, `rows/inputs.py`) before any
+shapes are added. Layout registers real and dummy fingers, keeps the rows'
+description for errors, and checks promised dummy placement, port exports,
+device counts and connectivity in `finish`. One cell gets one set of rows.
+`Layout.state` takes statements of techniques on the native rows,
+`shield(net, by=...)`, `clear(*rows)`, `spacing(a, b, times=k)`,
+`width(nets, nm)` and `same_metal(*members, coverage=...)` from
+`ic.ledare.layout.layout`, which `finish` checks from the drawn cell; a routing
+picture's `draw` states its own so (see [pictures.md](pictures.md#techniques)).
+It refuses them, and states none, on rows that aren't placed, after `finish`,
+for a shield that isn't a supply or ground port, a net shielded by two, a
+spacing of a net that isn't the schematic's, or of a net from its own shield,
+and the same metal over devices that aren't one of the schematic's matched
+groups that asks for it.
 
 ## Orders and counterpart construction
 
@@ -1348,7 +1349,17 @@ and geometric inspection now use the public native-placement and lowering
 results described above. The comparator still needs separate default
 qualification; see [proposals/done/routing.md](proposals/done/routing.md).
 
-Native placement is owned by `rows/native.py`, with the rows' device builders,
-body validation and spacing calculation (`//ic/ledare/layout/rows:placement`).
-Adoption as a block default follows its own parameter and electrical
-qualification.
+Native placement is the rows' package's (`//ic/ledare/layout/rows`): each
+stage's module there (`declarations.py`, `checking.py`, `mirroring.py`,
+`planning.py`, `building.py`, `stacking.py`, `rings.py`, `taps.py` and the
+assembly, `native.py`) calls its logic in the crate `rows` beside it
+(`rows/*.rs`) through the extension `_placement`, and `native.py` places through
+one call on messages, `place` (`rows/placement.proto`). `rows/inputs.py` builds
+that request from the layout's schematic and statements and checks the
+schematic's pairs; what the lowering reads of the placed rows is
+`rows/placed.py` and `rows/facing.py`, in the crate `placed`; the devices'
+drawing is `devices/` (`primitives.py`, `mos.py`, `passives.py`, in the crate
+`devices`), and the spacing `spacing.py`, in the crate `spacing`, both through
+the extension `_core` ([decisions/rows.md](decisions/rows.md), "The rows'
+placement is a package of its own, ..."). Adoption as a block default follows
+its own parameter and electrical qualification.

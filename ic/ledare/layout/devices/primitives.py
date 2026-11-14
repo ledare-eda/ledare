@@ -4,7 +4,7 @@ metal around them, and stacks of vias from one conductor up to another.
 Each function returns shapes; it adds nothing to a cell itself. They are
 drawn in Rust, by the crate `devices` (primitives.rs), which this module
 calls through ic.ledare.layout._core with the rules that its `Tech` holds
-(proposals/rows_in_rust.md, step 7): it converts the arguments and makes
+(proposals/done/rows_in_rust.md, step 7): it converts the arguments and makes
 Python's values of what the Rust returns.
 """
 

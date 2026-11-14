@@ -25,7 +25,7 @@ width, so tap rows are drawn across the rows only once those are placed
 The rows are built in Rust, by the rows' crate (rows/building.rs), which
 this calls through ic.ledare.layout.rows._placement with its own copy of
 the PDK's rules (`rules`) and the rows' figures that the layout keeps at
-the least (`Tech.least_rows`), proposals/rows_in_rust.md, step 11: it reads
+the least (`Tech.least_rows`), proposals/done/rows_in_rust.md, step 11: it reads
 the planned rows and the drawn rows by their attributes, and gives back a
 built row's fields, of which mos.py makes its `Row`, or, of a row moved or
 turned, its rectangles, which this puts in a copy of the row with each

@@ -5,6 +5,7 @@ and the crate reads Python's text as the hermetic interpreter does, its
 repr, its whitespace and its regular expressions' words, over every
 character, so that an upgrade of either that changes one fails here."""
 
+import random
 import re
 import sys
 import unittest
@@ -64,6 +65,31 @@ class TextTest(unittest.TestCase):
             if _placement.split(f"a{c}b") != f"a{c}b".split()
         ]
         self.assertEqual(wrong, [])
+
+
+class SetOrderTest(unittest.TestCase):
+    """The order in which the crate takes Python's set of ints to iterate
+    (rows/text.rs's `set_order`), as a row's widths say the first too
+    narrow for its contacts: the interpreter's, of sets of every size that
+    a row's widths reach and larger, of small and large ints, repeated and
+    negative ones, whose hashes collide in the table."""
+
+    def test_the_order_is_pythons(self) -> None:
+        rng = random.Random("set order")
+        cases = [[], [0], [-1], [-2, -1], [2**61 - 1, 2**61, 2**62, -(2**63)]]
+        for size in range(1, 40):
+            for _ in range(50):
+                spread = rng.choice((10, 1000, 10**9, 2**63 - 1))
+                cases.append(
+                    [
+                        rng.randrange(-spread, spread, rng.choice((1, 5, 8, 10, 1000)))
+                        for _ in range(size)
+                    ]
+                )
+        cases.append(list(range(0, 8000, 8)))
+        for values in cases:
+            with self.subTest(values=values[:8]):
+                self.assertEqual(_placement.set_order(values), list({*values}))
 
 
 if __name__ == "__main__":

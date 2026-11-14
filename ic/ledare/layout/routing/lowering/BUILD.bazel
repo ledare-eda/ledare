@@ -47,6 +47,7 @@ py_library(
         "results.py",
         "row_places.py",
         "rows.py",
+        "rows_messages.py",
         "sides.py",
         "spacings.py",
         "via_choices.py",
@@ -57,6 +58,7 @@ py_library(
         ":cpsat",
         "//ic/ledare/circuit",
         "//ic/ledare/layout:abutment",
+        "//ic/ledare/layout:cell_py_pb2",
         "//ic/ledare/layout:cells",
         "//ic/ledare/layout:cut_connections",
         "//ic/ledare/layout:errors",
@@ -64,6 +66,7 @@ py_library(
         "//ic/ledare/layout/devices",
         "//ic/ledare/layout/routing:ir",
         "//ic/ledare/layout/rows:placed",
+        "//ic/ledare/layout/rows:placed_py_pb2",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:pdk_py_pb2",
         "@pypi//numpy",
@@ -80,6 +83,31 @@ py_test(
     deps = [
         ":lowering",
         "//ic/ledare/layout:cells",
+    ],
+)
+
+# The lowering's rows through their message (rows/placed.proto) and back,
+# on the rows that every picture fixture places, on both PDKs, and on a
+# message written by hand; and the messages that no rows give, refused.
+py_test(
+    name = "rows_messages_test",
+    size = "small",
+    srcs = ["rows_messages_test.py"],
+    deps = [
+        ":lowering",
+        "//ic/ledare/layout",
+        "//ic/ledare/layout:cell_py_pb2",
+        "//ic/ledare/layout:cells",
+        "//ic/ledare/layout/routing",
+        "//ic/ledare/layout/routing/pictures:fixture_goldens",
+        "//ic/ledare/layout/routing/pictures:ring_cases",
+        "//ic/ledare/layout/rows:placed",
+        "//ic/ledare/layout/rows:placed_py_pb2",
+        "//ic/ledare/layout/taps:tap_distance_testing",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD",
+        "//ic/ledare/pdk:sky130A",
+        "//tools/python:protobuf",
     ],
 )
 

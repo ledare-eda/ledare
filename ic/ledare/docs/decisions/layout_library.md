@@ -23,13 +23,19 @@ through the code that draws the block, and speed is no reason yet. The stages
 remain functions of plain data, and the rows' checks return structured problems
 for Python to render. The rows' placement moves first, as the Stick front end
 builds a diagram's graph on the placed rows and the stick view draws their plan,
-both in Rust (proposals/rows_in_rust.md). With it move what it reads and others
-read too: `tech`, the spacing, `primitives`, `mos` and `passives`, the tap
-distance, and the rows' gaps and facing (`rows:placed`), which the lowering,
+both in Rust (proposals/done/rows_in_rust.md). With it move what it reads and
+others read too: `tech`, the spacing, `primitives`, `mos` and `passives`, the
+tap distance, and the rows' gaps and facing (`rows:placed`), which the lowering,
 sign-off and `Layout` then call through the extension. Each step turns its
 Python module into calls of the extension, with its functions and types as they
 are, so that Python's tests test the Rust and the layout goldens gate the step
 against the Python it replaces; no step moves a layout.
+
+The rows' placement has moved, with all that it reads: the rules, the spacing,
+geometry's algorithms over many rectangles, the devices' drawing, the tap
+distance, `rows:placed` and each of the placement's stages, which `Layout`
+places through one call on messages (rows.md, "The rows' placement is a package
+of its own, ...").
 
 Then, as the model holds: `connectivity`, `cell`'s `Shape` and `Pin` and
 `geometry`'s values, and `Layout`'s wiring and spacing (`connect`'s via stacks,
@@ -72,8 +78,8 @@ for every rule. The rows' figures that a layout keeps at the least
 (`least_rows`) stay tech.py's attribute, which its callers change in place and
 `with_least_rows` copies, and go with `relaxed_space`, `drawn_space` and
 `relaxed_step_end`, as the rows' request gives `least_rows` beside the rules
-(proposals/rows_in_rust.md, "The messages"). Where tech.py returned a `Layer`,
-`Cut` or `CurrentLimits`, the Rust returns its index, and tech.py the
+(proposals/done/rows_in_rust.md, "The messages"). Where tech.py returned a
+`Layer`, `Cut` or `CurrentLimits`, the Rust returns its index, and tech.py the
 descriptor's own message. `TechError` stays tech.py's: the extension takes it
 when made and raises it with the Rust's words, as figures.py raises its caller's
 error with the words of `figures::required`. Python keeps what the Rust gave
@@ -136,25 +142,55 @@ edge's row by its identity. The words of a well space are the crate `taps`'s
 (`describe_space`), which taps.py's `Measured` and the rows' check both write.
 On the rows of the blocks' layouts a placement takes 0.81 of its time before,
 1.08 at worst (the voltage divider's 0.4 ms), though a call that reads little of
-many rows costs more than Python's did (`wells`, 27 µs against 20). *Rejected:*
-`least_rows` in the Rust value (a layout's option among the PDK's rules, which a
-snapshot's copy would have to make again, and its callers change the set in
-place, which the Rust wouldn't see); the descriptor's messages converted to
-values of the extension's (its callers read their fields as protobuf messages);
-an exception class of the extension's (a second class for one error, which every
-`except TechError` would have to name); a `Tech` of the spacing's own (a second
-copy of the rules, 55 µs to make); rectangles given as a flat list of ints that
-the wrapper builds (Python reads the same attributes, slower than the extension
-does, and makes a list at each call); the devices' dataclasses made by the
-extension (it would import the modules that call it); `MosError` and
-`PassivesError` raised by the wrapper from an error of the extension's (a `try`
-in every wrapper, for what a class given with the call does); NumPy's arrays
-read in Rust by rust-numpy (a crate for `at`, which only tests call, and which a
-list of floats serves); the rows' stages reading `_core`'s `Tech` (a Rust value
-would cross between the extensions); their rules made at each call (55 µs, as
-often as a row is moved); each row's Rust value kept by its Python row (a row is
-a mutable dataclass, and no stage reads all of it); an edge's row given back as
-a copy (native.py would find it nowhere).
+many rows costs more than Python's did (`wells`, 27 µs against 20). The assembly
+(rows/native.py's `place` and `place_frames`) is the crate's too
+(rows/native.rs), on messages (rows/placement.proto), so that a placement
+crosses once and the stages' values never leave the crate: native.py's `request`
+has the extension write the declarations as Python gave them into a
+`PlaceRequest` (`Requests`, made with the declarations' classes: a declaration
+by its attributes, an argument, a gap or an alignment that a check may refuse as
+its value, an item that is no declaration by the name that it has), beside the
+descriptor, the layout's module, its statements' devices, groups and nets, which
+rows/inputs.py gathers, and the gaps that a lowering found; `_placement.place`
+takes its bytes and returns a `PlaceResult`'s, whose `Placed` `placed` reads
+into a `NativeRows` of Python's values that keeps the declarations given, each
+row's found by its name, and the message, or whose `Problems` it raises,
+rendered by `DeclarationError` with the declarations given, or as the class that
+the failure names. The stages' wrappers stay for their other callers (sign-off's
+`source_taps`) and their tests. A ring's shapes come back by their index among
+the rows', and a frame's as the rows' that it draws, so that `NativeRows` holds
+each shape once, as `techniques` finds a ring's by its identity. The crate keeps
+the least placement's measures of the rows that it measured before, by a digest
+of what they read, as native.py did, as a lowering and its snapshots place the
+same rows again. Over the 96 placements of the blocks' layouts, first and again,
+`Layout`'s placement takes 0.77 of its time before, 1.5 at worst (the authored
+double tail's 12 ms on gf180mcuD), its Rust 0.78 of it and reading the result
+into Python's values the rest. *Rejected:* `least_rows` in the Rust value (a
+layout's option among the PDK's rules, which a snapshot's copy would have to
+make again, and its callers change the set in place, which the Rust wouldn't
+see); the descriptor's messages converted to values of the extension's (its
+callers read their fields as protobuf messages); an exception class of the
+extension's (a second class for one error, which every `except TechError` would
+have to name); a `Tech` of the spacing's own (a second copy of the rules, 55 µs
+to make); rectangles given as a flat list of ints that the wrapper builds
+(Python reads the same attributes, slower than the extension does, and makes a
+list at each call); the devices' dataclasses made by the extension (it would
+import the modules that call it); `MosError` and `PassivesError` raised by the
+wrapper from an error of the extension's (a `try` in every wrapper, for what a
+class given with the call does); NumPy's arrays read in Rust by rust-numpy (a
+crate for `at`, which only tests call, and which a list of floats serves); the
+rows' stages reading `_core`'s `Tech` (a Rust value would cross between the
+extensions); their rules made at each call (55 µs, as often as a row is moved);
+each row's Rust value kept by its Python row (a row is a mutable dataclass, and
+no stage reads all of it); an edge's row given back as a copy (native.py would
+find it nowhere); the assembly crossing the extension at each stage, as step 11
+left it (each row converted at each crossing, where the message crosses once);
+the request's circuit a `Package`, as the proposal sketched it (the placement
+reads one module's devices, where a package holds every module that a block of
+blocks places); `NativeRows` a lazy view of the message (the lowering, the
+checks and the tests read its fields as Python's values, and replace them); the
+request built by Python field by field (the extension already reads Python's
+declarations, as given, for their checks).
 
 **A value type's data may be in both languages, but its logic only where a test
 holds the Rust's copy to Python's: a method of the Rust's type, listed and

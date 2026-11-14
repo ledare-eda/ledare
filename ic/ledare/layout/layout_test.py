@@ -58,7 +58,7 @@ from ic.ledare.layout.layout_test_pb2 import (
     Unstated,
 )
 from ic.ledare.layout.routing.pictures import draw, expand, parse
-from ic.ledare.layout.rows import testing
+from ic.ledare.layout.rows import inputs, testing
 from ic.ledare.layout.rows.declarations import RowsError
 from ic.ledare.layout.taps import tap_distance_testing
 from ic.ledare.layout.taps import taps as distance
@@ -530,28 +530,33 @@ class PairsTest(unittest.TestCase):
         cascodes that the rows mirror and the loads drawn elsewhere,
         must be declared symmetric, so that validation checks it. (With the
         cascodes their own mirror images, validation finds no symmetry.)"""
-        layout = Layout(_cascoded(self.pdk, mirrored=True), self.pdk)
+        block = _cascoded(self.pdk, mirrored=True)
         with self.assertRaisesRegex(
             RowsError,
             r"^the rows mirror \(M1, M2\), \(M3, M4\), which with \(R1, R2\) "
             "is a symmetry of the circuit: declare them as symmetric pairs in "
             "the schematic, not as mirrored ones",
         ):
-            layout._check_pairs(testing.rows_of("M3 | M4\nM1 | M2\nM0 | M0\ntap vss"))
+            inputs.check_pairs(
+                block.package,
+                block.module,
+                testing.rows_of("M3 | M4\nM1 | M2\nM0 | M0\ntap vss"),
+            )
 
     def test_rows_without_an_axis_are_their_own_mirror_images(self) -> None:
         """The cascodes' common centroid row isn't mirrored, so they are no
         pairs, and neither, then, are M1 and M2 a symmetric pair: the
         rows mirror them only to match them."""
         rows = testing.rows_of("M3 M4 M4 M3\nM1 | M2\nM0 | M0\ntap vss")
-        Layout(_cascoded(self.pdk, mirrored=True), self.pdk)._check_pairs(rows)
-        layout = Layout(_cascoded(self.pdk, mirrored=False), self.pdk)
+        mirrored = _cascoded(self.pdk, mirrored=True)
+        inputs.check_pairs(mirrored.package, mirrored.module, rows)
+        block = _cascoded(self.pdk, mirrored=False)
         with self.assertRaisesRegex(
             RowsError,
             r"^the rows mirror \(M1, M2\), which the schematic neither "
             "pairs nor mirrors",
         ):
-            layout._check_pairs(rows)
+            inputs.check_pairs(block.package, block.module, rows)
 
     def test_mirrored_for_matching_only(self) -> None:
         """A current mirror load makes the circuit asymmetric, so it can't

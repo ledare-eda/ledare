@@ -1,5 +1,5 @@
 //! `ic.ledare.layout._core`: the layout's geometric core, as the rows' port
-//! moves it to Rust (proposals/rows_in_rust.md, "The extension"): the
+//! moves it to Rust (proposals/done/rows_in_rust.md, "The extension"): the
 //! rules, the spacing, the devices' drawing, the tap distance and the rows'
 //! gaps and facing (`rows:placed`), which the routing lowering may import.
 //! Each function converts Python's values and calls the crate that holds
@@ -29,13 +29,13 @@
 mod _core {
     use buffa::Message;
     use devices::mos::{Group, RowOptions, TapOptions};
-    use devices::passives::{Capacitor, Diode, Head, Resistor};
+    use devices::passives::{Capacitor, Diode, Resistor};
     use devices::primitives::Stack;
     use geometry::{Rect, Within};
     use pdk_rust_proto::ledare::Pdk;
     use pyo3::exceptions::{
-        PyAssertionError, PyIndexError, PyKeyError, PyOverflowError, PyValueError,
-        PyZeroDivisionError,
+        PyAssertionError, PyIndexError, PyKeyError, PyOverflowError, PyRuntimeError,
+        PyStopIteration, PyValueError, PyZeroDivisionError,
     };
     use pyo3::intern;
     use pyo3::prelude::*;
@@ -618,6 +618,253 @@ mod _core {
         let least = least(least_rows)?;
         let found = spacing::clearance(&tech.tech, &shapes(&left), &shapes(&right), least);
         tech.check(py, found)
+    }
+
+    // rows:placed, of the crate `placed`, which rows/placed.py,
+    // rows/facing.py and native_ports.py call.
+
+    /// The rows of each gap between rows, by their index, whose frames are
+    /// `frames` (`placed::adjacent`).
+    #[pyfunction]
+    fn adjacent(frames: Vec<PyBackedStr>) -> Vec<(usize, usize)> {
+        placed::adjacent(&frames)
+    }
+
+    /// Where frames are aligned, as placed.py's `Align` gives it: "top",
+    /// "bottom" or a tuple of rows' names, None where one frame is placed.
+    /// Any other value names no row, as Python's comparisons find.
+    fn align_of(align: Option<&Bound<'_, PyAny>>) -> PyResult<Option<placed::Align>> {
+        let Some(align) = align else {
+            return Ok(None);
+        };
+        if let Ok(side) = align.extract::<PyBackedStr>() {
+            return Ok(Some(match &*side {
+                "top" => placed::Align::Top,
+                "bottom" => placed::Align::Bottom,
+                _ => placed::Align::Named(Vec::new()),
+            }));
+        }
+        if align.is_instance_of::<PyTuple>() {
+            return Ok(Some(placed::Align::Named(align.extract()?)));
+        }
+        Ok(Some(placed::Align::Named(Vec::new())))
+    }
+
+    /// Each frame's row that the alignment holds, by its index among the
+    /// rows (`placed::aligned`), or Python's error where its rows don't
+    /// hold what it reads.
+    #[pyfunction]
+    #[pyo3(signature = (frames, row_frames, row_names, align))]
+    fn aligned(
+        frames: Vec<PyBackedStr>,
+        row_frames: Vec<PyBackedStr>,
+        row_names: Vec<PyBackedStr>,
+        align: Option<&Bound<'_, PyAny>>,
+    ) -> PyResult<Vec<usize>> {
+        let align = align_of(align)?;
+        placed::aligned(&frames, &row_frames, &row_names, align.as_ref()).map_err(|failure| {
+            match failure {
+                placed::Unaligned::NoRows(frame) => PyKeyError::new_err(frame),
+                placed::Unaligned::Index => PyIndexError::new_err(failure.to_string()),
+                placed::Unaligned::Unnamed => PyRuntimeError::new_err(failure.to_string()),
+            }
+        })
+    }
+
+    /// A shape's edges as facing.py's rows give them: the bottom's and the
+    /// top's row and height.
+    type EdgesOut = ((String, i64), (String, i64));
+
+    /// A frame's rows as facing.py reads them: each row's name, offset,
+    /// envelope and clearance, every shape, and of each shape the row that
+    /// owns it, None for none, and its edges, None for none.
+    struct Frame {
+        rows: Vec<(PyBackedStr, i64, Rect, i64)>,
+        shapes: Vec<Read>,
+        owners: Vec<Option<PyBackedStr>>,
+        edges: Vec<Option<EdgesOut>>,
+        /// The shapes as Python gave them, for an error's words.
+        given: Py<PyAny>,
+    }
+
+    /// A frame as facing.py gives it: its rows, its shapes, and by shape
+    /// its owner and its edges.
+    type FrameIn<'py> = (
+        Bound<'py, PyAny>,
+        Bound<'py, PyAny>,
+        Vec<Option<PyBackedStr>>,
+        Vec<Option<EdgesOut>>,
+    );
+
+    fn frame_of(frame: &Bound<'_, PyAny>) -> PyResult<Frame> {
+        let (rows, shapes, owners, edges): FrameIn<'_> = frame.extract()?;
+        let rows = rows
+            .try_iter()?
+            .map(|row| {
+                let (name, offset, envelope, clearance): (PyBackedStr, i64, Bound<'_, PyAny>, i64) =
+                    row?.extract()?;
+                Ok((name, offset, rect(&envelope)?, clearance))
+            })
+            .collect::<PyResult<Vec<_>>>()?;
+        Ok(Frame {
+            rows,
+            shapes: read(&shapes)?,
+            owners,
+            edges,
+            given: shapes.unbind(),
+        })
+    }
+
+    fn placed_frame(frame: &Frame) -> placed::facing::Frame<'_> {
+        placed::facing::Frame {
+            rows: frame
+                .rows
+                .iter()
+                .map(|(name, offset, envelope, clearance)| placed::facing::Row {
+                    name,
+                    offset: *offset,
+                    envelope: *envelope,
+                    clearance: *clearance,
+                })
+                .collect(),
+            shapes: shapes(&frame.shapes),
+            owners: frame.owners.iter().map(|o| o.as_deref()).collect(),
+            edges: frame.edges.clone(),
+        }
+    }
+
+    /// A pair of facing.py's `Facing`: the left and right rectangles, the
+    /// space, the left's and the right's edges, and which is a plate's
+    /// projection.
+    type FacingOut = (RectOut, RectOut, i64, EdgesOut, EdgesOut, &'static str);
+
+    /// Every two shapes, one of a frame of `left` and one of `right`, that
+    /// placement keeps apart (`placed::facing::facing`), each frame as
+    /// `frame_of` reads it.
+    #[pyfunction]
+    fn facing(
+        py: Python<'_>,
+        tech: &Bound<'_, Tech>,
+        least_rows: &Bound<'_, PyAny>,
+        left: &Bound<'_, PyAny>,
+        right: &Bound<'_, PyAny>,
+        nearer: i64,
+    ) -> PyResult<Vec<FacingOut>> {
+        let tech = tech.get();
+        let left = left
+            .try_iter()?
+            .map(|f| frame_of(&f?))
+            .collect::<PyResult<Vec<_>>>()?;
+        let right = frame_of(right)?;
+        let views: Vec<_> = left.iter().map(placed_frame).collect();
+        let found = placed::facing::facing(
+            &tech.tech,
+            least(least_rows)?,
+            &views,
+            &placed_frame(&right),
+            nearer,
+        );
+        let found = found.map_err(|failure| facing_error(py, tech, &left, &right, failure))?;
+        Ok(found
+            .into_iter()
+            .map(|f| {
+                let out = |r: Rect| (r.x0, r.y0, r.x1, r.y1);
+                (
+                    out(f.left),
+                    out(f.right),
+                    f.space,
+                    f.left_edges,
+                    f.right_edges,
+                    f.plate,
+                )
+            })
+            .collect())
+    }
+
+    /// How far the frame `right` must move right to keep the rules from the
+    /// frames `left` of it (`placed::facing::clearance`), each frame as
+    /// `frame_of` reads it.
+    #[pyfunction]
+    fn frames_clearance(
+        py: Python<'_>,
+        tech: &Bound<'_, Tech>,
+        least_rows: &Bound<'_, PyAny>,
+        left: &Bound<'_, PyAny>,
+        right: &Bound<'_, PyAny>,
+    ) -> PyResult<i64> {
+        let tech = tech.get();
+        let left = left
+            .try_iter()?
+            .map(|f| frame_of(&f?))
+            .collect::<PyResult<Vec<_>>>()?;
+        let right = frame_of(right)?;
+        let views: Vec<_> = left.iter().map(placed_frame).collect();
+        let found = placed::facing::clearance(
+            &tech.tech,
+            least(least_rows)?,
+            &views,
+            &placed_frame(&right),
+        );
+        found.map_err(|failure| facing_error(py, tech, &left, &right, failure))
+    }
+
+    /// Python's error of the facing's.
+    fn facing_error(
+        py: Python<'_>,
+        tech: &Tech,
+        left: &[Frame],
+        right: &Frame,
+        failure: placed::facing::Error,
+    ) -> PyErr {
+        match failure {
+            placed::facing::Error::Tech(failure) => tech.fail(py, failure),
+            placed::facing::Error::Unowned { frame, shape } => {
+                let given = if frame < left.len() {
+                    &left[frame].given
+                } else {
+                    &right.given
+                };
+                match given.bind(py).get_item(shape).and_then(|s| s.str()) {
+                    Ok(words) => {
+                        PyAssertionError::new_err(format!("no row owns {words} or sets its edges"))
+                    }
+                    Err(error) => error,
+                }
+            }
+            placed::facing::Error::NoRow(_) => PyStopIteration::new_err(()),
+            placed::facing::Error::Empty(empty) => PyValueError::new_err(empty.to_string()),
+        }
+    }
+
+    /// The window of strap `strap`, contact `name`'s, on the native metal
+    /// of `shapes` that covers it, and that metal's rectangle
+    /// (`placed::window::vertical_window`); `error`, the caller's
+    /// `CellError`, where none does.
+    #[pyfunction]
+    fn vertical_window(
+        py: Python<'_>,
+        tech: &Bound<'_, Tech>,
+        name: &str,
+        strap: &Bound<'_, PyAny>,
+        shapes: &Bound<'_, PyAny>,
+        error: &Bound<'_, PyType>,
+    ) -> PyResult<(RectOut, RectOut)> {
+        let tech = tech.get();
+        let strap = read(PyTuple::new(py, [strap])?.as_any())?;
+        let shapes = read(shapes)?;
+        let found = placed::window::vertical_window(
+            &tech.tech,
+            name,
+            &self::shapes(&strap)[0],
+            &self::shapes(&shapes),
+        );
+        let (window, native) = found.map_err(|failure| match failure {
+            placed::window::Error::Tech(failure) => tech.fail(py, failure),
+            placed::window::Error::Uncovered(words) => PyErr::from_type(error.clone(), words),
+            placed::window::Error::Empty(empty) => PyValueError::new_err(empty.to_string()),
+        })?;
+        let out = |r: Rect| (r.x0, r.y0, r.x1, r.y1);
+        Ok((out(window), out(native)))
     }
 
     // The devices' drawing, of the crate `devices`, which primitives.py,
@@ -1416,35 +1663,45 @@ mod _core {
         Ok(drawing_out(found))
     }
 
-    /// A drawing's terminals' heads widened (`passives::matched_heads`),
-    /// of its terminals, each its name, whether matched and its shape's
-    /// rectangle: None where the drawing stays as it is, else by terminal
-    /// None where it stays, or its rectangle and whether it grew.
+    /// `drawing`, a passives.py `Drawing`, its shapes, terminals,
+    /// turning and clearance read, with its heads widened
+    /// (`passives::with_matched_heads`).
     #[pyfunction]
-    #[allow(clippy::type_complexity)]
-    fn matched_heads(
+    fn with_matched_heads(
         tech: &Bound<'_, Tech>,
-        heads: Vec<(String, bool, Bound<'_, PyAny>)>,
+        drawing: &Bound<'_, PyAny>,
         least: bool,
-    ) -> PyResult<Option<Vec<Option<(RectOut, bool)>>>> {
-        let heads = heads
-            .into_iter()
-            .map(|(name, matched, rect)| {
-                Ok(Head {
-                    name,
-                    matched,
-                    rect: self::rect(&rect)?,
+    ) -> PyResult<DrawingOut> {
+        let py = drawing.py();
+        let shape = |s: &Read| devices::Shape::new(&s.layer, s.rect, &s.net);
+        let shapes = read(&drawing.getattr(intern!(py, "shapes"))?)?
+            .iter()
+            .map(shape)
+            .collect();
+        let terminals = drawing
+            .getattr(intern!(py, "terminals"))?
+            .try_iter()?
+            .map(|t| {
+                let t = t?;
+                let given = PyTuple::new(py, [t.getattr(intern!(py, "shape"))?])?;
+                let found = read(given.as_any())?;
+                Ok(devices::passives::Terminal {
+                    device: t.getattr(intern!(py, "device"))?.extract()?,
+                    name: t.getattr(intern!(py, "name"))?.extract()?,
+                    shape: shape(&found[0]),
+                    matched: t.getattr(intern!(py, "matched"))?.extract()?,
                 })
             })
             .collect::<PyResult<Vec<_>>>()?;
-        let found = devices::passives::matched_heads(&tech.get().tech, &heads, least)
+        let drawing = devices::passives::Drawing {
+            shapes,
+            terminals,
+            turnable: drawing.getattr(intern!(py, "turnable"))?.extract()?,
+            clearance: drawing.getattr(intern!(py, "clearance"))?.extract()?,
+        };
+        let found = devices::passives::with_matched_heads(&tech.get().tech, drawing, least)
             .map_err(|e| drawn(tech, None, None, e))?;
-        Ok(found.map(|heads| {
-            heads
-                .into_iter()
-                .map(|head| head.map(|(rect, grew)| (rect_out(&rect), grew)))
-                .collect()
-        }))
+        Ok(drawing_out(found))
     }
 
     /// A `Shape` as the joined pieces compare it (`::joined::Shape`).
@@ -1616,6 +1873,42 @@ mod _core {
             }
         }
 
+        /// facing.py's `Facing`, as the frames' facing reads it: its two
+        /// rectangles and its space; its edges and its plate it doesn't
+        /// read.
+        struct F(placed::facing::Facing);
+
+        impl<'py> FromPyObject<'_, 'py> for F {
+            type Error = PyErr;
+
+            fn extract(facing: Borrowed<'_, 'py, PyAny>) -> PyResult<Self> {
+                let none = || (String::new(), 0);
+                Ok(F(placed::facing::Facing {
+                    left: super::rect(&facing.getattr("left")?)?,
+                    right: super::rect(&facing.getattr("right")?)?,
+                    space: facing.getattr("space")?.extract()?,
+                    left_edges: (none(), none()),
+                    right_edges: (none(), none()),
+                    plate: "",
+                }))
+            }
+        }
+
+        /// A gap as placed.py gives it: `AtLeast`, by its nm, or an int,
+        /// pinned.
+        struct Gp(placed::Gap);
+
+        impl<'py> FromPyObject<'_, 'py> for Gp {
+            type Error = PyErr;
+
+            fn extract(gap: Borrowed<'_, 'py, PyAny>) -> PyResult<Self> {
+                if let Ok(nm) = gap.extract::<i64>() {
+                    return Ok(Gp(placed::Gap::Pinned(nm)));
+                }
+                Ok(Gp(placed::Gap::AtLeast(gap.getattr("nm")?.extract()?)))
+            }
+        }
+
         fn sides(rect: geometry::Rect) -> (i64, i64, i64, i64) {
             (rect.x0, rect.y0, rect.x1, rect.y1)
         }
@@ -1710,6 +2003,12 @@ mod _core {
                 => |g: G| answer(g.0.first().map(str::to_string));
             devices::mos::Group::last as "Group.regions[-1]"
                 => |g: G| answer(g.0.last().map(str::to_string));
+            rows::placed::Gap::at_least as "AtLeast(nm)"
+                => |nm: i64| answer(placed::Gap::at_least(nm).map(|g| g.to_string()));
+            rows::placed::Gap::Display::fmt as "repr(gap), AtLeast.__repr__"
+                => |g: Gp| g.0.to_string();
+            rows::facing::Facing::need as "Facing.need" => |f: F| f.0.need();
+            rows::facing::Facing::faces as "Facing.faces" => |f: F| f.0.faces();
             devices::mos::Dimensions::strap_width as "Dimensions.strap_widths"
                 => |d: D, layer: String| answer(d.0.strap_width(&layer));
         }

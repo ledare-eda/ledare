@@ -55,7 +55,7 @@ diffusion. The bands span the rows, so no notch is cut into the implant.
 
 The stacking is the rows' crate's (rows/stacking.rs), which this calls
 through ic.ledare.layout.rows._placement with the placement's copy of the
-PDK's rules (`building.rules`), proposals/rows_in_rust.md, step 11: it
+PDK's rules (`building.rules`), proposals/done/rows_in_rust.md, step 11: it
 reads the rows, the drawings and the rings' values by their attributes,
 and gives back offsets, lengths and shapes, each implant's or well's
 edges by the row that sets them, which this gives as the very row that it

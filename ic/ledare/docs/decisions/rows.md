@@ -454,7 +454,7 @@ to read (G7, the forward-biased diffusions that rings surround).
   stop at the columns, flush, so that the ring's outline has no step in its
   diffusion or its metal, however far the block's other rows reach: their
   diffusion at the columns' taps' outer edges, their rails on to the columns'
-  conductors' (`native._closing`), and a column's conductors out to its
+  conductors' (`native::closing`), and a column's conductors out to its
   outermost shape where they stop short of it, as a wide tap's rail is narrower
   than its tap (`Columns.drawn`). Within the ring the columns shield what the
   tap rows don't reach; a row outside it that reaches further keeps the DRC
@@ -625,7 +625,7 @@ n-well with a hole in it, and sky130A's deck holds "nwellHole" to a deep
 n-well's enclosure of 1.03 um: the probe's NMOS double ring, its rows alone,
 fell short of it once, the PMOS's, whose second ring of substrate taps needs no
 hole, passed. `ring` reads no PDK, so placement refuses it, at the second ring's
-tap's line, saying to leave the second ring out there (`native._holes`).
+tap's line, saying to leave the second ring out there (`native::holes`).
 ring_cases' fixtures cover the PMOS's double ring on sky130A, both on gf180mcuD.
 *Rejected:* a deep n-well under the annulus (the NMOS would stand in an isolated
 p-well, another device, which no rule asks for and the descriptor has none of);
@@ -717,7 +717,7 @@ resistance-critical nets, ..."), which `Layout` gives `place_rows`,
   a variant of the double tail's latch fell 0.05 um short;
 - a tap row's rail on the net of a matched group's strap is no less tall than
   holds as many rows of a first via's cuts at the PDK's figure as of another
-  via's at the layers' own enclosure (`native._rail_width`,
+  via's at the layers' own enclosure (`native::rail_width`,
   `primitives.array_inset`), and no taller: 0.50 um on gf180mcuD where 0.38 um
   is the least that holds a via's pad, one row, and 1.02 um where a block states
   0.9 um (`tap(..., rail_width=...)`, the Miller OTA's), two rows, where a
@@ -766,7 +766,7 @@ the figure where it is narrower, as sky130A's li over a 0.19 um licon slot is,
 which held its mcons 10 nm inside; and a row of resistors, or
 `Layout.resistors`, draws a matched resistor's terminal's Metal1 as wide as two
 first vias side by side, each within it by the figure, 1.02 um on gf180mcuD,
-wider than the 1 um strip (native.py, `_resistor_row`; passives.py,
+wider than the 1 um strip (native.rs, `resistor_row`; passives.py,
 `matched_heads`), as the divider leaves each head by two vias for its
 electromigration limits, which 0.93 um held only at Metal1's own enclosure; at
 no area. What the rows' change cost each gf180mcuD layout, and the placements
@@ -950,35 +950,96 @@ contacts (introduce notches and narrow implant necks); larger gaps between rows
 with the run's implant left whole (cannot clear a run's own heads between two of
 its rows).
 
-**The rows' placement is a package of its own, with a module per stage.**
-`//ic/ledare/layout/rows:placement` places the rows in stages that pass plain
-data on: `declarations` (the rows' declarations, `row` and `tap`, and their
-errors), `checking` (the rows' own rules, which rows must keep to be placed at
-all), `mirroring` (devices' and nets' images), `planning` (the rows bottom up,
-each device's fingers split between its places and its groups turned to share
-diffusion), `building` (each row's shapes in its own coordinates, a mirrored
-row's halves `axis_clearance` from the axis where their diffusion doesn't meet),
-`stacking` (the rows' y, implants and wells), `taps` (the tap rows that reach a
-row, and the latch-up distance once the rows are placed, by shared tap geometry,
-ic/ledare/layout/taps/taps.py) and `native` (the rows placed, their contacts and
-bounds, for `place_rows` and `place_frames`). Each module's docstring says what
-it relies on and guarantees, so that a change to one stage needs only that
-module and what it names, and each imports only those of earlier stages. It
-draws with the layout package's `cells` (cells, geometry, the PDK's rules) and
-the devices' (`//ic/ledare/layout/devices`: primitives and `mos`'s rows of
-transistors and taps), which don't depend on it. Each module's tests are beside
-it, with the fixtures they share (PDKs, schematics and pictures of rows,
-`rows_of` and `placed`) in the test-only `testing`. These were the rows engine's
-stages, whose routing was a library beside them, so deleting it left placement,
-and what it draws, as it was: every block's golden is unchanged. *Rejected:* one
-module (a change to one stage meant reading the rest to find what it relied on);
-the modules in the layout package's `cells` library (what placement needs would
-be hidden among what the cells need, and its tests would be the layout
-package's); flat `rows_*.py` modules beside `layout.py` (nothing would set
-placement's internals apart from the layout package's modules); a class per
-stage (the stages are functions of plain data, and objects would add state to
-follow without hiding any); the tap checks in `planning` (it would need the
-PDK's rules and the drawn rows for them alone).
+**The rows' placement is a package of its own, with a module per stage, each
+stage's logic in the Rust crate `rows` beside it, and `place` on messages its
+entry.** `//ic/ledare/layout/rows:placement` places the rows in stages that pass
+plain data on: `declarations` (the rows' declarations, `row` and `tap`, and
+their errors), `checking` (the rows' own rules, which rows must keep to be
+placed at all), `mirroring` (devices' and nets' images), `planning` (the rows
+bottom up, each device's fingers split between its places and its groups turned
+to share diffusion), `building` (each row's shapes in its own coordinates, a
+mirrored row's halves `axis_clearance` from the axis where their diffusion
+doesn't meet), `stacking` (the rows' y, implants and wells), `rings`, `taps`
+(the tap rows that reach a row, and the latch-up distance once the rows are
+placed, by shared tap geometry, ic/ledare/layout/taps/taps.py) and `native` (the
+assembly: the rows placed, their contacts and bounds, for `place_rows` and
+`place_frames`). Each module's docstring says what it relies on and guarantees,
+so that a change to one stage needs only that module and what it names, and each
+imports only those of earlier stages. Each stage's logic is a module of the same
+name in the crate `rows` (rows/checking.rs, ...), which its Python module calls
+through the extension `_placement`, keeping its functions and types for its
+callers (sign-off's `source_taps` calls the stages) and its tests
+(proposals/done/rows_in_rust.md). The placement's entry is one function on
+messages, `place(PlaceRequest) -> PlaceResult` (rows/placement.proto, which
+imports declarations.proto and placed.proto, the lowering's rows): native.py's
+`request` writes the declarations as given into a request, and `placed` reads
+its result into a `NativeRows`, so that a placement crosses the extension once,
+and the Stick front end calls it in Rust. `rows:inputs` (inputs.py) builds the
+request from a layout's schematic module, statements and rules, and checks the
+rows' pairs against the schematic's symmetry ("A row's axis mirrors the
+schematic's pairs").
+
+The crates, each a `rust_library` with its tests beside the Python that it
+replaces:
+
+- `rows` (rows/): the declarations' checks and patterns, the rows' checks and
+  each stage, the assembly and `place`, and Python's words and set order
+  (`text`);
+- `placed` (rows/): what the placement and the lowering both read, the gaps,
+  reaches and steps (placed.py), the frames' facing (facing.py) and a pin's
+  landing window (native_ports.py's `vertical_window`);
+- `devices` (devices/): primitives, `mos` and `passives`;
+- `taps` (taps/): the tap distance;
+- `tech`, `spacing`, `geometry` and `joined` (the layout package's): the rules
+  from the PDK's descriptor, the spacing, geometry's algorithms over many
+  rectangles, and relaxed_rules.py's joined pieces; and `figures`
+  (ic/ledare/pdk), the PDK's figures;
+- `python_format` and `mirrored`: Python's formats and divisions, which the
+  crates' words and floats follow, and `mirrored!`, by which each extension
+  lists its copies of value types' methods (layout_library.md, "A value type's
+  data may be in both languages, ...").
+
+The two extensions are split as the Bazel targets are kept apart:
+`ic.ledare.layout._core` links `tech`, `figures`, `geometry`, `joined`,
+`spacing`, `devices`, `taps` and `placed`, which the lowering, sign-off and
+`Layout` call, and the lowering may import; `ic.ledare.layout.rows._placement`
+links `rows`, with its own copy of the crates that it reads: the declarations'
+checks, the stages and `place`, which the lowering may not import
+(routing/lowering/imports_test). No Rust value crosses between them.
+
+What stays Python's:
+
+- each module's functions and types, as wrappers of the crate, for their callers
+  and so that Python's tests test the Rust;
+- the declarations' types, whose constructors take their source from the stack
+  before they call the crate, so that an error stands at the call that wrote the
+  row ("A row's declaration records the line of code that made it");
+- `DeclarationError`, which renders the problems with the declarations as given
+  ("Native placement's problems are plain data, ...");
+- `NativeRows`, Python's values read from `Placed`, which the lowering, the
+  checks and the tests read and replace;
+- inputs.py: the statements that the request reads are `Layout`'s, Python's; and
+  the pairs' check compares the Rust mirroring's images with the circuit's
+  symmetry (`circuit.symmetry`'s `partial` and `complete`), which the circuit's
+  validation, its canonical form and sign-off read too, so it stays beside the
+  circuit.
+
+These were the rows engine's stages, whose routing was a library beside them, so
+deleting it left placement, and what it draws, as it was: every block's golden
+is unchanged. *Rejected:* one module (a change to one stage meant reading the
+rest to find what it relied on); the modules in the layout package's `cells`
+library (what placement needs would be hidden among what the cells need, and its
+tests would be the layout package's); flat `rows_*.py` modules beside
+`layout.py` (nothing would set placement's internals apart from the layout
+package's modules); a class per stage (the stages are functions of plain data,
+and objects would add state to follow without hiding any); the tap checks in
+`planning` (it would need the PDK's rules and the drawn rows for them alone);
+one extension (the lowering would carry the placement); the stages crossing the
+extension one by one (each row converted at each crossing, where the message
+crosses once); the pairs' check in Rust (the circuit's symmetry would be in both
+languages, or its validation and sign-off would call the placement's extension);
+the request's inputs and the pairs' check in layout.py (`Layout` would hold what
+the placement reads, apart from it).
 
 **A row's declaration records the line of code that made it.** Each row (`Taps`,
 `Transistors`) has a `source`: the file and line of the call that made it
@@ -1013,34 +1074,46 @@ its `frame(...)` lists them (`frames[1].rows[2]`), after a line
 `Rows of frame('core', ...):`, and a problem of them all is the frame's
 (`frames[1]`), named `frame('core', ...)`, so that a path finds the row in the
 call as written: numbered across all the frames, a row would be found by
-counting the frames before its own. *Rejected:* checks that format their own
-messages (each would need the rows' sources and their listing); numbering the
-problems among the rows of transistors and taps only (the numbers would skip the
-passive rows).
+counting the frames before its own. The placement's result carries them so
+(placement.proto's `Problems`: each problem with its path among its frame's rows
+of transistors and taps, the source of the row that it names, and the frame's
+name and index), and native.py renders them with the declarations that it gave,
+as the Stick front end may render them with its own; an error that is no problem
+of the rows' own comes back as the class that Python raised it of and its words
+(`Failure`). *Rejected:* checks that format their own messages (each would need
+the rows' sources and their listing); numbering the problems among the rows of
+transistors and taps only (the numbers would skip the passive rows); the result
+carrying the rendered words (another caller's rows would be written as Python
+writes them).
 
 **The placement computes as another language can, to the bit: lengths and their
 comparisons in integers where they are whole nm, and the tap distance in floats
 of IEEE's correctly rounded operations, in an order that the code states.** The
 placement is ported to Rust and held to Python's answers
-([proposals/rows_in_rust.md](../proposals/rows_in_rust.md), "Exactness"), so its
-Python uses only what Rust computes alike. A distance compared with a length
-compares squares (`Rect.squared_distance`), exact at any length, where the
-float's square root rounds to a length that it is short of from 2^26 nm (67 mm,
-spacing_test.py); a ceiling square root is `math.isqrt` and a correction; a
-ratio that a search ranks is a whole number over a denominator that the search
-shares (rows/planning.rs's `scale`), not a `Fraction`. The tap distance
-(taps/taps.py, computed by taps.rs) sums lengths that are no whole nm: a length
-is the square root of the sum of the squares, as is `Rect.distance`; no array of
-floats is summed in an order that a library chooses, as NumPy's was; a selection
-orders its ties by index, as Dijkstra's queue does; and the whole nm that the
-rows take of a distance is its floor. The rows' words are Python's too: the
-crate writes a str as Python's repr does, splits a row's string at `str.split`'s
-whitespace and reads a frame's name by `\w` as Python's regular expressions do,
-by tables of the hermetic interpreter's Unicode that placement_extension_test
-holds to it over every character. *Rejected:* `math.hypot` and `np.hypot`
-(libm's and Python's own algorithms, which round otherwise); `** 0.5` (libm's
-pow, which needn't round correctly); `Fraction` (no such type in Rust's standard
-library); `np.argpartition` (its ties fall as its algorithm leaves them).
+([proposals/done/rows_in_rust.md](../proposals/done/rows_in_rust.md),
+"Exactness"), so its Python uses only what Rust computes alike. A distance
+compared with a length compares squares (`Rect.squared_distance`), exact at any
+length, where the float's square root rounds to a length that it is short of
+from 2^26 nm (67 mm, spacing_test.py); a ceiling square root is `math.isqrt` and
+a correction; a ratio that a search ranks is a whole number over a denominator
+that the search shares (rows/planning.rs's `scale`), not a `Fraction`. The tap
+distance (taps/taps.py, computed by taps.rs) sums lengths that are no whole nm:
+a length is the square root of the sum of the squares, as is `Rect.distance`; no
+array of floats is summed in an order that a library chooses, as NumPy's was; a
+selection orders its ties by index, as Dijkstra's queue does; and the whole nm
+that the rows take of a distance is its floor. The rows' words are Python's too:
+the crate writes a str as Python's repr does, splits a row's string at
+`str.split`'s whitespace and reads a frame's name by `\w` as Python's regular
+expressions do, by tables of the hermetic interpreter's Unicode that
+placement_extension_test holds to it over every character; and where Python's
+placement iterated a set of ints, a row's widths, whose order says the first too
+narrow for its contacts, the crate takes the order of CPython's set
+(`text::set_order`, its hashes, probes and growth), which
+placement_extension_test holds to the interpreter's sets. *Rejected:*
+`math.hypot` and `np.hypot` (libm's and Python's own algorithms, which round
+otherwise); `** 0.5` (libm's pow, which needn't round correctly); `Fraction` (no
+such type in Rust's standard library); `np.argpartition` (its ties fall as its
+algorithm leaves them).
 
 **A row's dummies are a statement of its declaration: fingers at its outer ends,
 tied to its bulk, which the layout reports for LVS and the checks.** The

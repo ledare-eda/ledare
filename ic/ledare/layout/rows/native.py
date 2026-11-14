@@ -15,43 +15,45 @@ rows' tops, their bottom rows' bottoms or the middles of a named row's
 rail in each, each as near the frames before it as the rules between
 their shapes allow, but at least the gap stated from the one before:
 pinned, or at least a value, which a lowering widens.
+
+The placement is the rows' crate's (rows/native.rs), on messages
+(placement.proto): `request` writes the declarations, the circuit, the
+statements and the rules into a `PlaceRequest`, `placed` sends it through
+the extension (`_placement.place`) and reads its `PlaceResult` into a
+`NativeRows`, which keeps the declarations that it was given and the
+`Placed` message that it was read from, or raises the error that it
+names, the rows' problems rendered by `DeclarationError`. `place` and
+`place_frames` do both, of the schematic's devices given by name.
 """
 
 from __future__ import annotations
 
-import hashlib
-import math
-import re
-from collections import Counter
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field, replace
-from itertools import pairwise
 from types import MappingProxyType
 from typing import Literal
 
 from ic.ledare.circuit import circuit_pb2
-from ic.ledare.layout.cell import CellError, Shape
-from ic.ledare.layout.devices import mos, passives, primitives
+from ic.ledare.layout import cell_pb2
+from ic.ledare.layout.cell import Shape
+from ic.ledare.layout.devices import mos
 from ic.ledare.layout.geometry import Rect
-from ic.ledare.layout.native_ports import vertical_window
 from ic.ledare.layout.rows import (
+    _placement,
     building,
-    checking,
-    mirroring,
+    placed_pb2,
+    placement_pb2,
     planning,
-    rings,
-    stacking,
 )
 from ic.ledare.layout.rows.declarations import (
-    CellRow,
     DeclarationError,
+    Problem,
     RowsError,
     Taps,
     Transistors,
     crate,
-    located,
 )
-from ic.ledare.layout.rows.facing import Edges, facing
+from ic.ledare.layout.rows.facing import Edges
 from ic.ledare.layout.rows.facing import Facing as Facing
 from ic.ledare.layout.rows.placed import (
     Align,
@@ -61,24 +63,14 @@ from ic.ledare.layout.rows.placed import (
     Reach,
     Stepped,
     StepReach,
-    auto,
 )
 from ic.ledare.layout.rows.placed import adjacent as _adjacent
 from ic.ledare.layout.rows.placed import aligned as _aligned
 from ic.ledare.layout.rows.placed import at_least as at_least
+from ic.ledare.layout.rows.placed import auto as auto
 from ic.ledare.layout.rows.placed import free as _free
-from ic.ledare.layout.rows.planning import Row as PlannedRow
-from ic.ledare.layout.rows.taps import (
-    Held,
-    Hold,
-    Limits,
-    check_distances,
-    drawing,
-    limits,
-)
-from ic.ledare.layout.spacing import plate_obstacles
 from ic.ledare.layout.taps.taps import Furthest
-from ic.ledare.layout.tech import Tech, TechError
+from ic.ledare.layout.tech import Tech
 
 
 @dataclass(frozen=True)
@@ -436,8 +428,11 @@ class NativeRows:
     (decisions/authored_routing.md, "The lowering's input, the IR and the
     statements, ..."). ``edges`` gives each implant's, well's and guard
     ring's tap's bottom and top, which no row owns, by the row that sets it
-    and how far above the row's offset it stands (`stacking.edged`,
-    `_ring_edges`), which `facing` reads.
+    and how far above the row's offset it stands (stacking.rs's `edged`,
+    native.rs's ring edges), which `facing` reads. ``placed`` is the result's
+    message that the rows were read from (`placed`), whose ``rows`` are the
+    lowering's (rows/placed.proto), None for rows made otherwise. A row is
+    found by its declaration's name (`row`).
     """
 
     rows: tuple[NativeRow, ...]
@@ -463,6 +458,9 @@ class NativeRows:
     least: tuple[int, ...] = ()
     edges: Mapping[Shape, Edges] = MappingProxyType({})
     stepped: tuple[Stepped, ...] = ()
+    # The message that the rows were read from, None for rows made
+    # otherwise: its lowering's rows are rows/placed.proto's.
+    placed: placement_pb2.Placed | None = field(default=None, compare=False, repr=False)
 
     @property
     def matched(self) -> frozenset[str]:
@@ -508,12 +506,14 @@ class NativeRows:
         frame, top to bottom, frame by frame."""
         return _adjacent([r.frame for r in self.rows])
 
-    def row(self, declaration: Native) -> NativeRow:
-        """Resolve the actual declaration object; an equal copy is not owned here."""
+    def row(self, declaration: Native | str) -> NativeRow:
+        """The row of ``declaration``, or of that name: a row is found by
+        its name, which is unique among the rows."""
+        name = declaration if isinstance(declaration, str) else declaration.name
         for row in self.rows:
-            if row.declaration is declaration:
+            if row.declaration.name == name:
                 return row
-        raise RowsError(f"row {declaration.name!r} does not belong to this placement")
+        raise RowsError(f"row {name!r} does not belong to this placement")
 
     @property
     def bbox(self) -> Rect:
@@ -525,15 +525,365 @@ def own_nets(
 ) -> set[str]:
     """The nets of `rows`, whose metal may cross them where they are kept
     clear (`Cleared`): their devices' terminals and bulks (of `devices`),
-    and their tap rows' nets."""
-    nets = {row.net for row in rows if isinstance(row, Taps)}
-    for row in rows:
-        if isinstance(row, Transistors):
-            for name in row.left + (row.right or ()):
-                if name in devices:
-                    m = devices[name]
-                    nets |= {m.d, m.g, m.s, m.b}
-    return nets
+    and their tap rows' nets (rows/native.rs's `own_nets`)."""
+    return set(_REQUESTS.own_nets(rows, devices))
+
+
+def tap_width(tech: Tech, declaration: Taps) -> int:
+    """The least width that a tap row of `declaration` is drawn at across
+    its length, 0 for what its contacts need: its own (`Taps.width`), and,
+    of a ring around a ring, at least the PDK's width for a second ring
+    (`LayoutRules.second_ring`, GF180MCU's IO.2 and IO.4), which its
+    columns take too (rows/native.rs's `tap_width`)."""
+    return building.rules(tech).tap_width(declaration.width, bool(declaration.around))
+
+
+# Python's classes of the declarations, of which the extension writes a
+# request's.
+_REQUESTS = _placement.Requests(
+    Taps, Transistors, Resistors, Capacitors, Frame, AtLeast
+)
+
+
+def request(
+    tech: Tech,
+    circuit: circuit_pb2.Module,
+    *,
+    rows: Sequence[object] | None = None,
+    frames: Sequence[object] | None = None,
+    gaps: Sequence[object] = (),
+    align: object = None,
+    rail_widths: Mapping[str, object] | None = None,
+    matched: Collection[str] = (),
+    current: Sequence[Collection[str]] = (),
+    single: Collection[str] = (),
+    at: Sequence[Sequence[int]] | None = None,
+    apart: Sequence[int] | None = None,
+) -> placement_pb2.PlaceRequest:
+    """The request that places ``rows`` as `place_rows` places them, with
+    ``gaps`` between them, or else ``frames`` side by side as
+    `place_frames` places them, with ``gaps`` between them and aligned as
+    ``align`` says: each declaration as given, ``circuit`` the module whose
+    devices they draw, ``tech``'s rules with the rows' figures that it
+    keeps at the least, the devices of ``matched``, the groups of
+    ``current`` and the nets of ``single`` (as `place` takes them), and the
+    legacy ``rail_widths``. Placed again at the gaps that a lowering found,
+    ``at`` are each frame's gaps between its rows, ``rows``' one frame's
+    too, and ``apart`` the gaps between the frames (`Again`)."""
+    found = placement_pb2.PlaceRequest.FromString(
+        _REQUESTS.request(rows, frames, list(gaps), align, rail_widths or {})
+    )
+    found.rules.CopyFrom(tech.pdk.descriptor)
+    found.least_rows.extend(sorted(tech.least_rows))
+    found.circuit.CopyFrom(circuit)
+    found.matched.extend(sorted(matched))
+    for members in current:
+        found.current.add(members=sorted(members))
+    found.single.extend(sorted(single))
+    if at is not None:
+        found.again.at.SetInParent()
+        for frame_gaps in at:
+            found.again.at.frames.add(nm=list(frame_gaps))
+    if apart is not None:
+        found.again.apart.SetInParent()
+        found.again.apart.nm.extend(apart)
+    return found
+
+
+def placed(
+    found: placement_pb2.PlaceRequest,
+    *,
+    rows: Sequence[Native] | None = None,
+    frames: Sequence[Frame] | None = None,
+    mosfets: Mapping[str, circuit_pb2.Mosfet],
+    rail_widths: Mapping[str, int] | None = None,
+) -> NativeRows:
+    """The rows that request ``found`` places, its declarations ``rows``,
+    `place_rows`'s, or ``frames``', `place_frames`'s, as given, of which
+    the rows keep theirs; ``mosfets`` the schematic's, of which their plans
+    keep the groups' devices'; ``rail_widths`` the legacy mapping as given.
+    Where they can't be placed, the error that the result names: the rows'
+    problems as `DeclarationError` renders them with their rows, a
+    `RowsError`, or Python's own."""
+    result = placement_pb2.PlaceResult.FromString(
+        _placement.place(found.SerializeToString())
+    )
+    if result.HasField("problems"):
+        raise _error(result.problems, rows, frames)
+    declared: dict[str, Native] = {}
+    for row in rows if rows is not None else [r for f in frames or () for r in f.rows]:
+        declared.setdefault(row.name, row)
+    return _view(result.placed, declared, mosfets, rail_widths or {})
+
+
+# The class of each failure's error that the result names.
+_RAISED: dict[int, type[Exception]] = {
+    placement_pb2.Failure.ROWS: RowsError,
+    placement_pb2.Failure.VALUE: ValueError,
+    placement_pb2.Failure.KEY: KeyError,
+    placement_pb2.Failure.INDEX: IndexError,
+    placement_pb2.Failure.ASSERTION: AssertionError,
+    placement_pb2.Failure.OVERFLOW: OverflowError,
+    placement_pb2.Failure.RUNTIME: RuntimeError,
+    placement_pb2.Failure.ZERO_DIVISION: ZeroDivisionError,
+    placement_pb2.Failure.STOP_ITERATION: StopIteration,
+    placement_pb2.Failure.DECLARATION: DeclarationError,
+}
+
+
+def _error(
+    problems: placement_pb2.Problems,
+    rows: Sequence[Native] | None,
+    frames: Sequence[Frame] | None,
+) -> Exception:
+    """The error of ``problems``: the rows' problems of a frame's rows, as
+    `DeclarationError.invalid_native` renders them with the rows as
+    given, or the failure's error with its words (none for an assertion
+    or a `StopIteration` of none)."""
+    if problems.problems:
+        own: list[Native] = (
+            list(rows)
+            if rows is not None
+            else list((frames or ())[problems.index].rows)
+        )
+        cells = [r for r in own if isinstance(r, (Taps, Transistors))]
+        return DeclarationError.invalid_native(
+            own,
+            cells,
+            [Problem(p.path, p.wrong, p.valid) for p in problems.problems],
+            problems.frame,
+            problems.index,
+        )
+    failure = problems.failure
+    raised = _RAISED[failure.kind]
+    words = failure.words
+    if raised in (AssertionError, StopIteration) and not words:
+        return raised()
+    return raised(words)
+
+
+def _rect(r: cell_pb2.Rect) -> Rect:
+    return Rect(r.x0, r.y0, r.x1, r.y1)
+
+
+def _shape(s: cell_pb2.Shape) -> Shape:
+    return Shape(s.layer, _rect(s.rect), s.net)
+
+
+def _gap(g: placed_pb2.Gap) -> Gap:
+    return AtLeast(g.at_least) if g.WhichOneof("gap") == "at_least" else g.nm
+
+
+def _view(
+    found: placement_pb2.Placed,
+    declared: Mapping[str, Native],
+    mosfets: Mapping[str, circuit_pb2.Mosfet],
+    rail_widths: Mapping[str, int],
+) -> NativeRows:
+    """The rows that ``found`` holds, each with its declaration of
+    ``declared``, by its name, and its plan's groups with the devices'
+    MOSFETs of ``mosfets``; ``rail_widths`` as given."""
+    rows = found.rows
+    shapes = tuple(_shape(s) for s in rows.shapes)
+    pins = {p.name: _shape(p.shape) for p in rows.pins}
+
+    def contact(c: placed_pb2.Contact) -> NativeContact:
+        # A contact's shape is its pin's, as the placement gave both.
+        return NativeContact(
+            c.name,
+            pins[c.name],
+            _rect(c.region),
+            _KINDS[c.kind],
+            c.up if c.HasField("up") else None,
+            c.matched,
+        )
+
+    def groups(found: Sequence[placement_pb2.PlannedGroup]) -> list[mos.Group]:
+        return [
+            mos.Group(
+                g.device, mosfets[g.device], g.fingers, g.flipped, matched=g.matched
+            )
+            for g in found
+        ]
+
+    native: list[NativeRow] = []
+    for r, extra in zip(rows.rows, found.placed_rows, strict=True):
+        declaration = declared[r.name]
+        plan = None
+        if extra.HasField("plan"):
+            p = extra.plan
+            assert isinstance(declaration, Transistors)
+            plan = planning.MosRow(
+                declaration.source,
+                groups(p.groups),
+                p.symmetric,
+                groups(p.images),
+                up=p.up,
+                dummies=p.dummies,
+                butted=p.butted,
+                marks=tuple(p.marks),
+            )
+        distance = None
+        if extra.HasField("tap_distance"):
+            t = extra.tap_distance
+            distance = TapDistance(
+                Furthest(t.distance, t.x, t.y), t.limit, tuple(t.taps)
+            )
+        native.append(
+            NativeRow(
+                declaration,
+                _rect(extra.active),
+                _rect(r.envelope),
+                tuple(contact(c) for c in r.contacts),
+                contact(r.rail) if r.HasField("rail") else None,
+                frozenset(extra.nets),
+                r.offset,
+                r.frame,
+                r.clearance,
+                distance,
+                tuple((m.object, m.net) for m in extra.metal),
+                plan,
+            )
+        )
+    objects = rows.objects
+    align: Align | None = None
+    if rows.HasField("align"):
+        a = rows.align
+        if a.WhichOneof("align") == "rows":
+            align = tuple(a.rows.rows)
+        else:
+            align = "top" if a.side == placed_pb2.Align.TOP else "bottom"
+    return NativeRows(
+        tuple(native),
+        shapes,
+        MappingProxyType({c.name: c.count for c in found.fingers}),
+        tuple(found.dummies),
+        MappingProxyType(pins),
+        MappingProxyType({o.name: _rect(o.rect) for o in objects}),
+        found.description,
+        MappingProxyType(
+            {o.name: tuple(o.layers) for o in objects if o.role == _BOUND}
+        ),
+        MappingProxyType({a.name: a.row for a in rows.anchors}),
+        MappingProxyType({shapes[o.shape]: o.row for o in rows.owners}),
+        tuple(Reach(r.lower, r.upper, r.most, r.reason) for r in rows.reaches),
+        tuple(_gap(g) for g in rows.stated),
+        MappingProxyType(dict(rail_widths)),
+        MappingProxyType({c.name: c.count for c in found.strips}),
+        MappingProxyType({c.name: c.count for c in found.plates}),
+        MappingProxyType(
+            {
+                o.name: MappingProxyType({s.layer: s.nm for s in o.spaces})
+                for o in objects
+                if o.spaces
+            }
+        ),
+        _frames(rows.frames, shapes),
+        tuple(_gap(g) for g in rows.frame_gaps),
+        align,
+        tuple(
+            NativeRing(
+                g.name,
+                g.net,
+                g.kind,
+                (g.top, g.bottom),
+                tuple(g.rows),
+                (_rect(g.left), _rect(g.right)),
+                tuple(shapes[i] for i in g.shapes),
+                g.around,
+            )
+            for g in found.rings
+        ),
+        tuple(rows.least),
+        MappingProxyType(
+            {
+                shapes[e.shape]: (
+                    (e.bottom.row, e.bottom.above),
+                    (e.top.row, e.top.above),
+                )
+                for e in rows.edges
+            }
+        ),
+        tuple(
+            Stepped(
+                s.row,
+                tuple(
+                    StepReach(
+                        step.limit,
+                        Reach(
+                            step.reach.lower,
+                            step.reach.upper,
+                            step.reach.most,
+                            step.reach.reason,
+                        ),
+                        tuple(
+                            Apart(a.lower, a.upper, a.least, a.reason)
+                            for a in step.apart
+                        ),
+                    )
+                    for step in s.steps
+                ),
+            )
+            for s in rows.stepped
+        ),
+        found,
+    )
+
+
+def _frames(
+    frames: Sequence[placed_pb2.Frame], shapes: tuple[Shape, ...]
+) -> tuple[NativeFrame, ...]:
+    """Each of ``frames``, its shapes those of the rows' ``shapes`` that it
+    draws: the frames' shapes in turn, left to right."""
+    found: list[NativeFrame] = []
+    start = 0
+    for f in frames:
+        end = start + len(f.shapes)
+        found.append(
+            NativeFrame(
+                f.name,
+                tuple(f.rows),
+                f.offset,
+                _rect(f.envelope),
+                _rect(f.extent),
+                shapes[start:end],
+            )
+        )
+        start = end
+    return tuple(found)
+
+
+# A contact's kind by its message's (rows/placed.proto's `Contact.Kind`).
+_KINDS: dict[int, Literal["gate", "sd", "rail", "terminal"]] = {
+    placed_pb2.Contact.GATE: "gate",
+    placed_pb2.Contact.SD: "sd",
+    placed_pb2.Contact.RAIL: "rail",
+    placed_pb2.Contact.TERMINAL: "terminal",
+}
+_BOUND = placed_pb2.Object.BOUND
+
+
+def _module(
+    devices: Mapping[str, circuit_pb2.Mosfet],
+    resistors: Mapping[str, circuit_pb2.PdkResistor],
+    capacitors: Mapping[str, circuit_pb2.PdkCapacitor],
+) -> circuit_pb2.Module:
+    """A module of the devices given by name, as a request holds a
+    schematic's."""
+    module = circuit_pb2.Module()
+    found = module.netlist.devices
+    for name, mosfet in devices.items():
+        found.add(name=name, mosfet=mosfet)
+    for name, resistor in resistors.items():
+        found.add(name=name, pdk_resistor=resistor)
+    for name, capacitor in capacitors.items():
+        found.add(name=name, pdk_capacitor=capacitor)
+    return module
+
+
+def _nm(gap: Gap) -> int:
+    """A gap that a lowering found, in nm."""
+    return gap.nm if isinstance(gap, AtLeast) else gap
 
 
 def place(
@@ -561,8 +911,8 @@ def place(
     there; one that is ``AtLeast`` a number, the lowering may widen. Where
     the lowering places the rows again, wider, at ``gaps``, ``stated`` are
     the gaps as the layout stated them. A resistor row
-    draws ``resistors``, the schematic's, by name (`_resistor_row`), and a
-    capacitor row ``capacitors`` (`_capacitor_row`). The transistors of
+    draws ``resistors``, the schematic's, by name, and a
+    capacitor row ``capacitors``. The transistors of
     ``matched``, the schematic's matched ones, have their cuts enclosed as
     the PDK asks for a matched transistor's (`mos.Group.matched`), and the
     rows that hold the members of ``current``, the schematic's matched
@@ -570,22 +920,18 @@ def place(
     turning them can (`planning.plan`). A gate's head holds two cuts at
     least, but on the nets of ``single``, those that the block states keep
     single cuts (`Layout.single_cuts`), one (`mos.mos_row`)."""
-    try:
-        return _place(
-            tech,
-            rows,
-            devices,
-            resistors,
-            capacitors,
-            gaps=gaps,
-            stated=stated,
-            rail_widths=rail_widths or {},
-            matched=matched,
-            current=current,
-            single=single,
-        )
-    except (TechError, mos.MosError) as error:
-        raise RowsError(str(error)) from error
+    found = request(
+        tech,
+        _module(devices, resistors, capacitors),
+        rows=rows,
+        gaps=gaps if stated is None else stated,
+        rail_widths=rail_widths,
+        matched=matched,
+        current=current,
+        single=single,
+        at=None if stated is None else [[_nm(g) for g in gaps]],
+    )
+    return placed(found, rows=rows, mosfets=devices, rail_widths=rail_widths)
 
 
 def place_frames(
@@ -614,8 +960,8 @@ def place_frames(
     frame as near the frames before it as the rules between their shapes
     allow, implants and wells among them, a passive row's drawing's
     clearance kept from its envelope, and n+ and p+ implants not
-    overlapping (`_clearance`), but at least the gap stated from the one
-    before, envelope to envelope.
+    overlapping, but at least the gap stated from the one before, envelope
+    to envelope.
     ``gaps`` gives one between each two neighbouring frames, as `place`
     takes a gap between rows: ``auto``, ``at_least(n)``, which a lowering
     may widen, or a number of nm, pinned; omitted, every one is ``auto``.
@@ -623,1616 +969,21 @@ def place_frames(
     each frame's gaps between its rows, and ``apart`` the gaps between the
     frames where its solve put them, the pinned too: each frame then stands
     there, refused where that breaks the gap stated before it or the rules
-    between their shapes (`_checked_apart`). ``rail_widths``, by tap rows'
+    between their shapes. ``rail_widths``, by tap rows'
     names, unique across the frames as all rows' names are, ``matched`` and
     ``current`` are as `place` takes them, each frame's rows turned for
     ``current`` by what they hold, apart from the others'."""
-    try:
-        return _place_frames(
-            tech,
-            frames,
-            devices,
-            resistors,
-            capacitors,
-            gaps=gaps,
-            align=align,
-            rail_widths=rail_widths or {},
-            at=at,
-            apart=apart,
-            matched=matched,
-            current=current,
-            single=single,
-        )
-    except (TechError, mos.MosError) as error:
-        raise RowsError(str(error)) from error
-
-
-def _place_frames(
-    tech: Tech,
-    frames: Sequence[Frame],
-    devices: Mapping[str, circuit_pb2.Mosfet],
-    resistors: Mapping[str, circuit_pb2.PdkResistor],
-    capacitors: Mapping[str, circuit_pb2.PdkCapacitor],
-    *,
-    gaps: Sequence[Gap],
-    align: str | tuple[str, ...],
-    rail_widths: Mapping[str, int],
-    at: Sequence[Sequence[int]] | None,
-    apart: Sequence[int] | None,
-    matched: Collection[str] = (),
-    current: Sequence[Collection[str]] = (),
-    single: Collection[str] = (),
-) -> NativeRows:
-    """Validate and place frames side by side (see `place_frames`)."""
-    if any(not isinstance(f, Frame) for f in frames):
-        raise RowsError("place_frames accepts only frame(...) declarations")
-    if len(frames) < 2:
-        raise RowsError(
-            "place_frames places two frames or more side by side; one frame's "
-            "rows are place_rows's"
-        )
-    names = [f.name for f in frames]
-    twice = sorted({n for n in names if names.count(n) > 1})
-    if twice:
-        raise RowsError(f"place_frames repeats frame name {twice[0]!r}")
-    _unique_rows(frames)
-    # Omitted, every gap is auto: as near as the rules let the frames be,
-    # and as far apart as the routing needs.
-    stated: tuple[Gap, ...] = tuple(gaps) if gaps else (auto,) * (len(frames) - 1)
-    if len(stated) != len(frames) - 1:
-        raise RowsError(
-            "place_frames needs one gap between each two neighbouring frames, left "
-            f"to right: {len(frames) - 1} for {len(frames)} frames, not {len(gaps)}"
-        )
-    for (a, b), gap in zip(pairwise(names), stated, strict=True):
-        if isinstance(gap, AtLeast):
-            continue
-        if not isinstance(gap, int) or isinstance(gap, bool) or gap < 0:
-            raise RowsError(
-                f"place_frames: the gap between frames {a!r} and {b!r} is {gap!r}; "
-                "a gap between frames is a nonnegative whole number of nm, pinned, "
-                "or at least one (auto, at_least(n))"
-            )
-    named = _named(frames, align)
-    taps = {r.name: f.name for f in frames for r in f.rows if isinstance(r, Taps)}
-    for name in sorted(rail_widths):
-        if name not in taps:
-            raise RowsError(
-                f"place_frames rail_widths names {name!r}, which is no tap row's name "
-                f"({', '.join(sorted(taps)) or 'there are none'})"
-            )
-    if at is not None and len(at) != len(frames):
-        raise RowsError("place_frames is placed again with one frame's gaps each")
-    if apart is not None and len(apart) != len(stated):
-        raise RowsError(
-            "place_frames is placed again with one gap between each two frames"
-        )
-    placed: list[NativeRows] = []
-    for k, f in enumerate(frames):
-        placed.append(
-            _place(
-                tech,
-                f.rows,
-                devices,
-                resistors,
-                capacitors,
-                gaps=at[k] if at is not None else f.gaps,
-                stated=(
-                    (f.gaps or (auto,) * (len(f.rows) - 1)) if at is not None else None
-                ),
-                rail_widths={n: w for n, w in rail_widths.items() if taps[n] == f.name},
-                what=f"frame {f.name!r}",
-                frame=f.name,
-                index=k,
-                matched=matched,
-                current=current,
-                single=single,
-            )
-        )
-    least = tuple(g.nm if isinstance(g, AtLeast) else g for g in stated)
-    first = placed[0]
-    moved = [first]
-    offsets = [0]
-    middles = _rail_middles(tech, frames, placed, named, align)
-    for k in range(1, len(placed)):
-        native = placed[k]
-        if middles:
-            dy = (middles[0] - middles[k]) // 2
-        elif align == "bottom":
-            dy = first.rows[-1].envelope.y0 - native.rows[-1].envelope.y0
-        else:
-            dy = first.rows[0].envelope.y1 - native.rows[0].envelope.y1
-        # The least gap from the frame before, envelope to envelope, and as
-        # much more as the rules between the shapes of every frame before and
-        # this one's ask, at the heights where they stand; or, placed again,
-        # where a lowering's solve put it.
-        start = _envelope(moved[-1].rows).x1 - _envelope(native.rows).x0
-        if apart is not None:
-            dx = start + apart[k - 1]
-            between = f"frames {names[k - 1]!r} and {names[k]!r}"
-            _checked_apart(
-                tech, moved, _shifted(native, dx, dy), stated[k - 1], between
-            )
-        else:
-            trial = _shifted(native, start + least[k - 1], dy)
-            dx = tech.snap_up(start + least[k - 1] + _clearance(tech, moved, trial))
-        moved.append(_shifted(native, dx, dy))
-        offsets.append(dx)
-    aligned: Align = named if named else "top" if align == "top" else "bottom"
-    return _merged(frames, moved, offsets, stated, aligned, rail_widths)
-
-
-def _checked_apart(
-    tech: Tech, before: Sequence[NativeRows], native: NativeRows, gap: Gap, what: str
-) -> None:
-    """Refuse the frame ``native``, placed again where a lowering's solve
-    put it, where its gap from the frame before it breaks the gap stated
-    between them (``gap``) or the rules between its shapes and those of the
-    frames ``before`` it (`_clearance`): one that the layout lets widen is
-    at least its stated least and the required gap, and a pinned one the
-    larger of the stated gap and the required gap (decisions/
-    authored_routing.md, "Frames side by side are placed in the one solve,
-    ...")."""
-    apart = _envelope(native.rows).x0 - _envelope(before[-1].rows).x1
-    stated = gap.nm if isinstance(gap, AtLeast) else gap
-    at_stated = _shifted(native, stated - apart, 0)
-    required = tech.snap_up(stated + _clearance(tech, before, at_stated))
-    if apart < required or (not isinstance(gap, AtLeast) and apart != required):
-        asks = "at least" if isinstance(gap, AtLeast) else "exactly"
-        raise RowsError(
-            f"{what} placed again {apart} nm apart, where the gap stated between "
-            f"them, {gap}, and the rules between their shapes ask {asks} "
-            f"{required} nm"
-        )
-
-
-def _named(frames: Sequence[Frame], align: object) -> tuple[str, ...]:
-    """The rows that ``align`` names, one of each frame, left to right, or
-    none where it is "top" or "bottom"; else a RowsError that says what
-    ``align`` takes."""
-    if align in ("top", "bottom"):
-        return ()
-    takes = (
-        'frames are aligned at their top rows\' tops, "top", at their bottom '
-        'rows\' bottoms, "bottom", or at the rails of named rows, one in each '
-        'frame, left to right (align=("ground", "rz"))'
-    )
-    if not isinstance(align, tuple) or not all(isinstance(n, str) for n in align):
-        raise RowsError(f"place_frames align={align!r}: {takes}")
-    if len(align) != len(frames):
-        raise RowsError(
-            f"place_frames align={align!r} names {len(align)} rows for "
-            f"{len(frames)} frames: {takes}"
-        )
-    for name, f in zip(align, frames, strict=True):
-        rows = [getattr(r, "name", None) for r in f.rows]
-        if name not in rows:
-            raise RowsError(
-                f"place_frames align={align!r}: frame {f.name!r} has no row "
-                f"{name!r} (its rows are {', '.join(str(r) for r in rows)}): {takes}"
-            )
-    return align
-
-
-def _rail_width(tech: Tech, stated: int, matched: bool, least: int) -> int:
-    """How tall a tap's rail is drawn: as `stated`, else `least`, the least
-    that holds its contacts and a via's pad, but where it is on a `matched`
-    group's net no less than holds as many rows of a first via's cuts at the
-    PDK's figure for a matched device's cuts (`Tech.matched_enclosure`) as
-    of another via's at the layers' own enclosure
-    (`primitives.array_inset`): 0.50 um for the least on gf180mcuD and
-    1.02 um for a stated 0.9 um, and a height that holds them already as it
-    is, an even number of grid steps."""
-    if not matched:
-        return stated
-    via1 = tech.cut_between("m1", tech.conductors[tech.conductors.index("m1") + 1])
-    layers = ["m1", via1.above]
-    figures = {layer: tech.matched_enclosure(layer, via1.name) for layer in layers}
-    own = primitives.array_inset(tech, via1.name, layers)
-    held = primitives.array_inset(tech, via1.name, layers, figures)
-    if held <= own:
-        return stated
-    height = stated or least
-    pitch = via1.size_nm + via1.space_nm
-    rows = max(1, (height - 2 * own + via1.space_nm) // pitch)
-    if (height - 2 * held + via1.space_nm) // pitch >= rows:
-        return stated
-    need = rows * via1.size_nm + (rows - 1) * via1.space_nm + 2 * held
-    step = 2 * tech.grid
-    return -(-need // step) * step
-
-
-def _tap_row(
-    tech: Tech,
-    placeholder: mos.Row,
-    declaration: Taps,
-    x0: int,
-    x1: int,
-    rail_widths: Mapping[str, int],
-    matched: bool,
-) -> mos.Row:
-    """The tap row of `declaration` from x0 to x1, in place of the
-    `placeholder` that `building.upright` drew for it: as many rows of
-    contacts as it states, and its rail as tall as it states, or the
-    legacy `rail_widths` does, else the least that holds its contacts and
-    a via's pad, but on a `matched` group's net as tall as `_rail_width`
-    asks. A tap of a width (`tap_width`) is at least that tall, with as
-    many rows of contacts as fit in it."""
-    rows = declaration.contact_rows
-    height = tap_width(tech, declaration)
-    if height:
-        rows = max(rows, mos.contact_rows_within(tech, height))
-    least = mos.tap_row(
+    found = request(
         tech,
-        placeholder.kind,
-        placeholder.net,
-        x0,
-        x1,
-        contact_rows=rows,
-        height=height,
+        _module(devices, resistors, capacitors),
+        frames=frames,
+        gaps=gaps,
+        align=align,
+        rail_widths=rail_widths,
+        matched=matched,
+        current=current,
+        single=single,
+        at=at,
+        apart=apart,
     )
-    assert least.rail is not None
-    stated = (
-        declaration.rail_width
-        if declaration.rail_width is not None
-        else rail_widths.get(declaration.name, 0)
-    )
-    width = _rail_width(tech, stated, matched, least.rail.height)
-    if not width:
-        return least
-    return mos.tap_row(
-        tech,
-        placeholder.kind,
-        placeholder.net,
-        x0,
-        x1,
-        width,
-        contact_rows=rows,
-        height=height,
-    )
-
-
-def _holes(tech: Tech, planned: Sequence[PlannedRow]) -> None:
-    """A RowsError for a ring of an n-well's taps around a ring of the
-    substrate's on a PDK whose deck allows no hole in an n-well but over a
-    deep n-well (`LayoutRules.nwell_hole_rule`, SKY130's nwell.6): its
-    n-well is an annulus, whose hole the deck refuses."""
-    rule = tech.rules.nwell_hole_rule
-    if not rule:
-        return
-    for row in planned:
-        if isinstance(row, planning.TapRow) and row.around and row.kind == "ntap":
-            raise RowsError(
-                located(
-                    row.source,
-                    f"ring {row.ring!r}, of an n-well's taps on {row.net}, "
-                    f"surrounds ring {row.around!r} of the substrate's, which "
-                    f"needs an n-well with a hole in it, and {tech.name}'s deck "
-                    f"allows a hole in an n-well only over a deep n-well "
-                    f"({rule}): leave the second ring out on {tech.name}",
-                )
-            )
-
-
-def tap_width(tech: Tech, declaration: Taps) -> int:
-    """The least width that a tap row of `declaration` is drawn at across
-    its length, 0 for what its contacts need: its own (`Taps.width`), and,
-    of a ring around a ring, at least the PDK's width for a second ring
-    (`LayoutRules.second_ring`, GF180MCU's IO.2 and IO.4), which its
-    columns take too."""
-    width = declaration.width or 0
-    if declaration.around and tech.rules.HasField("second_ring"):
-        width = max(width, tech.rules.second_ring.width_nm)
-    return width
-
-
-def _rail_middles(
-    tech: Tech,
-    frames: Sequence[Frame],
-    placed: Sequence[NativeRows],
-    named: Sequence[str],
-    align: object,
-) -> list[int]:
-    """Twice the middle of each frame's named row's rail across y, as
-    placed alone, left to right; none where the frames align at their top
-    or bottom rows. A RowsError where a named row has no rail, or where two
-    middles can't stand level on the grid, their rails' heights differing
-    by an odd number of grid steps."""
-    middles: list[int] = []
-    heights: list[str] = []
-    for name, f, native in zip(named, frames, placed, strict=False):
-        (row,) = [r for r in native.rows if r.declaration.name == name]
-        if row.rail is None:
-            raise RowsError(
-                f"place_frames align={align!r}: row {name!r} of frame {f.name!r} "
-                "has no rail; frames align at named rows' rails, a tap row's or "
-                "a resistor row's tap's"
-            )
-        rail = row.rail.shape.rect
-        middles.append(rail.y0 + rail.y1)
-        heights.append(f"{name}'s {rail.height} nm")
-    if any((m - middles[0]) % (2 * tech.grid) for m in middles):
-        raise RowsError(
-            f"place_frames align={align!r}: the rails' middles can't stand level "
-            f"on the {tech.grid} nm grid, the rails being {', '.join(heights)} "
-            "tall: make a tap row's a grid step taller or shorter (rail_width)"
-        )
-    return middles
-
-
-def _envelope(rows: Sequence[NativeRow]) -> Rect:
-    """The box of ``rows``' envelopes."""
-    return Rect.bounding(r.envelope for r in rows)
-
-
-def _clearance(tech: Tech, left: Sequence[NativeRows], right: NativeRows) -> int:
-    """How far the frame ``right`` must move right to keep the rules from
-    the frames ``left`` of it (`facing`): shapes nearer each other across y
-    than their space keep it across x; a MIM capacitor's top plate's
-    projection is kept from metal of its layer that overlaps it, but where
-    the metal encloses it whole."""
-    need = 0
-    for f in facing(tech, left, right):
-        if f.plate:
-            plate, metal = (f.left, f.right) if f.plate == "left" else (f.right, f.left)
-            if not plate.overlaps(metal) or metal.contains(plate):
-                continue
-        elif not f.faces():
-            continue
-        need = max(need, f.need)
-    return need
-
-
-def _shifted(native: NativeRows, dx: int, dy: int) -> NativeRows:
-    """``native``, every shape, contact, pin and bound moved by ``dx``
-    across and ``dy`` up, each row's offset ``dy`` higher."""
-
-    def shape(s: Shape) -> Shape:
-        return Shape(s.layer, s.rect.moved(dx, dy), s.net)
-
-    def contact(c: NativeContact) -> NativeContact:
-        return replace(c, shape=shape(c.shape), region=c.region.moved(dx, dy))
-
-    rows = tuple(
-        replace(
-            r,
-            active=r.active.moved(dx, dy),
-            envelope=r.envelope.moved(dx, dy),
-            contacts=tuple(contact(c) for c in r.contacts),
-            rail=None if r.rail is None else contact(r.rail),
-            offset=r.offset + dy,
-            tap_distance=r.tap_distance and r.tap_distance.moved(dx, dy),
-        )
-        for r in native.rows
-    )
-    return replace(
-        native,
-        rows=rows,
-        shapes=tuple(shape(s) for s in native.shapes),
-        pins=MappingProxyType({n: shape(s) for n, s in native.pins.items()}),
-        objects=MappingProxyType(
-            {n: rect.moved(dx, dy) for n, rect in native.objects.items()}
-        ),
-        owners=MappingProxyType({shape(s): r for s, r in native.owners.items()}),
-        rings=tuple(ring.moved(dx, dy) for ring in native.rings),
-        edges=MappingProxyType({shape(s): e for s, e in native.edges.items()}),
-    )
-
-
-def _merged(
-    frames: Sequence[Frame],
-    placed: Sequence[NativeRows],
-    offsets: Sequence[int],
-    gaps: tuple[Gap, ...],
-    align: Align,
-    rail_widths: Mapping[str, int],
-) -> NativeRows:
-    """The frames ``placed`` side by side, moved right by ``offsets``, as
-    one placement."""
-    rows = tuple(r for native in placed for r in native.rows)
-    fingers: Counter[str] = Counter()
-    for native in placed:
-        fingers.update(native.fingers)
-
-    def merged(attribute: str) -> MappingProxyType:
-        found: dict[object, object] = {}
-        for native in placed:
-            found.update(getattr(native, attribute))
-        return MappingProxyType(found)
-
-    between = tuple(
-        _envelope(b.rows).x0 - _envelope(a.rows).x1 for a, b in pairwise(placed)
-    )
-    where = f"their {align} rows' {align}s"
-    if isinstance(align, tuple):
-        where = f"the middles of rows {', '.join(align)}'s rails"
-    lines = [
-        f"Native frames, left to right, aligned at {where}; "
-        f"gaps between them (nm): {between}, stated as {gaps}:"
-    ]
-    for f, native, dx in zip(frames, placed, offsets, strict=True):
-        lines.append(f"frame {f.name!r}, its axis at x = {dx / 1000:g} um:")
-        lines.append(_described(native.rows, native.stated, rail_widths, indent="  "))
-    return NativeRows(
-        rows,
-        tuple(s for native in placed for s in native.shapes),
-        MappingProxyType(dict(fingers)),
-        building.gathered([d for native in placed for d in native.dummies]),
-        merged("pins"),
-        merged("objects"),
-        "\n".join(lines),
-        merged("object_layers"),
-        merged("anchors"),
-        merged("owners"),
-        tuple(reach for native in placed for reach in native.reaches),
-        tuple(g for native in placed for g in native.stated),
-        MappingProxyType(dict(rail_widths)),
-        merged("strips"),
-        merged("plates"),
-        merged("object_spaces"),
-        tuple(
-            NativeFrame(
-                f.name,
-                tuple(r.declaration.name for r in native.rows),
-                dx,
-                _envelope(native.rows),
-                Rect.bounding(s.rect for s in native.shapes),
-                native.shapes,
-            )
-            for f, native, dx in zip(frames, placed, offsets, strict=True)
-        ),
-        gaps,
-        align,
-        tuple(ring for native in placed for ring in native.rings),
-        tuple(g for native in placed for g in native.least),
-        merged("edges"),
-        tuple(s for native in placed for s in native.stepped),
-    )
-
-
-def _described(
-    rows: Sequence[NativeRow],
-    stated: Sequence[Gap],
-    rail_widths: Mapping[str, int],
-    indent: str = "",
-) -> str:
-    """One frame's rows, top to bottom, where they are across the rows (and
-    across the frames, where several stand side by side), and their gaps,
-    as placed and as stated."""
-    framed = any(r.frame for r in rows)
-    lines = [
-        f"{r.declaration!r}: active "
-        + (
-            f"x = {r.active.x0 / 1000:g} to {r.active.x1 / 1000:g} um, "
-            if framed
-            else ""
-        )
-        + f"y = {r.active.y0 / 1000:g} to {r.active.y1 / 1000:g} um"
-        + (f"; {r.tap_distance.describe()}" if r.tap_distance is not None else "")
-        for r in rows
-    ]
-    tail: list[str] = []
-    if any(isinstance(g, AtLeast) for g in stated):
-        placed = tuple(
-            upper.envelope.y0 - lower.envelope.y1 for upper, lower in pairwise(rows)
-        )
-        tail.append(f"gaps (nm): {placed}, stated as ({', '.join(map(repr, stated))})")
-    else:
-        tail.append(f"minimum gaps (nm): {tuple(stated)}")
-    widths = {
-        n: w
-        for n, w in rail_widths.items()
-        if any(r.declaration.name == n for r in rows)
-    }
-    widths.update(
-        (r.declaration.name, r.declaration.rail_width)
-        for r in rows
-        if isinstance(r.declaration, Taps) and r.declaration.rail_width is not None
-    )
-    if widths:
-        tail.append(f"rail widths (nm): {dict(sorted(widths.items()))}")
-    return "\n".join(indent + line for line in lines) + "".join(
-        "\n" + indent + line for line in tail
-    )
-
-
-def _place(
-    tech: Tech,
-    rows: Sequence[Native],
-    devices: Mapping[str, circuit_pb2.Mosfet],
-    resistors: Mapping[str, circuit_pb2.PdkResistor],
-    capacitors: Mapping[str, circuit_pb2.PdkCapacitor],
-    *,
-    gaps: Sequence[Gap],
-    stated: Sequence[Gap] | None,
-    rail_widths: Mapping[str, int],
-    what: str = "place_rows",
-    frame: str = "",
-    index: int = 0,
-    matched: Collection[str] = (),
-    current: Sequence[Collection[str]] = (),
-    single: Collection[str] = (),
-) -> NativeRows:
-    """Validate and construct native geometry before Layout emits any shapes:
-    the rows of one frame, named ``frame``, the ``index``th of them, where
-    several stand side by side (`place_frames`), else "", its messages
-    saying ``what`` placed them."""
-    names: set[str] = set()
-    for row in rows:
-        if not isinstance(row, (Transistors, Taps, Resistors, Capacitors)):
-            raise RowsError(
-                f"{what} accepts only named row(...), tap(...), "
-                "resistors(...) and capacitors(...) declarations"
-            )
-        if not re.fullmatch(r"[A-Za-z0-9_]+", row.name):
-            raise RowsError(
-                f"{what} requires each row and tap to have a name of letters, digits or '_'"
-            )
-        if row.name in names:
-            raise RowsError(f"{what} repeats row name {row.name!r}")
-        names.add(row.name)
-        if isinstance(row, Transistors) and row.sd is None:
-            raise RowsError(f"row {row.name!r}: {what} requires sd='up' or sd='down'")
-    # The rows of transistors and taps, which the rows' own rules check, and
-    # the passive rows, which are drawn apart and stacked among them.
-    cells = [row for row in rows if not isinstance(row, PassiveRow)]
-    passive = [row for row in rows if isinstance(row, PassiveRow)]
-    drawn_twice = sorted(
-        {n for r in passive for n in r.names if sum(n in p.names for p in passive) > 1}
-    )
-    if drawn_twice:
-        raise RowsError(
-            f"{what} draws {', '.join(drawn_twice)} in two passive rows; a "
-            "resistor or a capacitor is drawn once"
-        )
-    # The rows of transistors and taps, by index from the top, above which a
-    # passive row stands between them and the one before: outside wells, it
-    # ends a well's run, as it is drawn, so that the rows' rules about wells
-    # and taps hold of the wells drawn (`checking`).
-    breaks: set[int] = set()
-    seen = 0
-    for row in rows:
-        if not isinstance(row, PassiveRow):
-            seen += 1
-        elif 0 < seen < len(cells):
-            breaks.add(seen)
-    if cells or not passive:
-        problems = checking.native_problems(cells, devices, breaks=breaks)
-        if problems:
-            raise DeclarationError.invalid_native(rows, cells, problems, frame, index)
-    # The same, bottom up, as the placed rows are: above the row below.
-    rising = {len(cells) - k for k in breaks}
-    if gaps and len(gaps) != len(rows) - 1:
-        raise RowsError(
-            f"{what} needs one gap per adjacent row pair, from top to bottom"
-        )
-    if any(
-        not isinstance(g, AtLeast)
-        and (not isinstance(g, int) or isinstance(g, bool) or g < 0)
-        for g in gaps
-    ):
-        raise RowsError(
-            f"{what} gaps must be nonnegative integer nanometres, or at_least "
-            "them (auto, at_least(n))"
-        )
-    taps = {row.name for row in rows if isinstance(row, Taps)}
-    for name, width in sorted(rail_widths.items()):
-        if name not in taps:
-            raise RowsError(
-                f"{what} rail_widths names {name!r}, which is no tap row's name "
-                f"({', '.join(sorted(taps)) or 'there are none'})"
-            )
-        if not isinstance(width, int) or isinstance(width, bool) or width <= 0:
-            raise RowsError(
-                f"{what} rail_widths gives {name!r} {width!r}: a rail's width is "
-                "a whole number of nanometres"
-            )
-        declaration = next(r for r in rows if r.name == name)
-        assert isinstance(declaration, Taps)
-        if declaration.rail_width is not None:
-            raise RowsError(
-                f"{declaration!r}: rail_width is also given by {what}'s "
-                "rail_widths; state a tap row's width once, on tap(...)"
-            )
-    # Omitted, every gap is auto: as near as the rules let the rows be, and
-    # as far apart as the routing needs.
-    given = tuple(gaps) if gaps else (auto,) * (len(rows) - 1)
-    actual_gaps = tuple(g.nm if isinstance(g, AtLeast) else g for g in given)
-    stated = tuple(stated) if stated is not None else given
-    planned: list[PlannedRow] = []
-    built_cells: list[mos.Row] = []
-    plans: dict[str, planning.MosRow] = {}
-    if cells:
-        device_image, net_image = mirroring.mirror_map(cells, devices)
-        planned = planning.plan(
-            cells, devices, net_image, device_image, matched, current
-        )
-        _holes(tech, planned)
-        built_cells = building.facing(planned, building.upright(tech, planned, single))
-        plans = {
-            declaration.name: plan
-            for plan, declaration in zip(planned, reversed(cells), strict=True)
-            if isinstance(plan, planning.MosRow)
-        }
-        # The taps span the transistor rows and their butted taps, not the 1 um
-        # placeholders that building.upright makes for them from x = 0, which
-        # would reach further right than left of a mirrored row narrower than
-        # that.
-        rows_only = [r for r in built_cells if r.rail is None] or built_cells
-        left = min(r.extent.x0 for r in rows_only)
-        right = max(r.extent.x1 for r in rows_only)
-        # built is bottom up, the rows top down; a tap's rail as tall as its
-        # declaration (or the legacy rail_widths input) states, and on the net
-        # of a matched group's strap at least as tall as the pad of a first via
-        # above it, where the PDK holds a matched device's cuts: its vias stand
-        # on the device's metal, as the routing joins the strap to the rail.
-        matched_nets = {t.net for r in built_cells for t in r.terminals if t.matched}
-        built_cells = [
-            _tap_row(
-                tech,
-                r,
-                declaration,
-                tech.snap_down(left),
-                tech.snap_up(right),
-                rail_widths,
-                r.net in matched_nets,
-            )
-            if isinstance(declaration, Taps)
-            else r
-            for r, declaration in zip(built_cells, reversed(cells), strict=True)
-        ]
-        built_cells, columns = _ringed(
-            tech, cells, built_cells, rail_widths, matched_nets
-        )
-    else:
-        columns = {}
-    drawings: dict[str, passives.Drawing] = {}
-    # The space that other shapes on a capacitor's bottom plate's layer keep
-    # from its row's bound, by the row's name and the layer.
-    spaces: dict[str, dict[str, int]] = {}
-    for r in passive:
-        if isinstance(r, Resistors):
-            drawings[r.name] = _resistor_row(tech, r, resistors, matched)
-        else:
-            drawings[r.name], bottom = _capacitor_row(tech, r, capacitors)
-            spaces[r.name] = {bottom: drawings[r.name].clearance}
-            spaces[r.name].update(
-                {
-                    o.shape.layer: 0
-                    for o in plate_obstacles(tech, drawings[r.name].shapes)
-                }
-            )
-    # Bottom up, as the rows are stacked: each row's drawing.
-    mos_rows = iter(built_cells)
-    built: list[mos.Row | passives.Drawing] = [
-        drawings[r.name] if isinstance(r, PassiveRow) else next(mos_rows)
-        for r in reversed(rows)
-    ]
-    offsets = stacking.native_offsets(tech, built, tuple(reversed(actual_gaps)))
-    placed = [
-        _moved(r, dy) if isinstance(r, passives.Drawing) else building.shifted(r, 0, dy)
-        for r, dy in zip(built, offsets, strict=True)
-    ]
-    placed_cells = [r for r in placed if isinstance(r, mos.Row)]
-    held = check_distances(tech, planned, placed_cells, drawing(tech, placed), rising)
-    reaches, stepped = _least_limits(
-        tech, planned, built, rising, [r.name for r in reversed(cells)], offsets, held
-    )
-    cell_names = [r.name for r in reversed(cells)]
-    measured = {
-        cell_names[h.row]: TapDistance(
-            h.actual, h.limit, tuple(cell_names[j] for j in h.sides)
-        )
-        for h in held
-    }
-    pins: dict[str, Shape] = {}
-    objects: dict[str, Rect] = {}
-    object_layers: dict[str, tuple[str, ...]] = {}
-    anchors: dict[str, str] = {}
-    owners: dict[Shape, str] = {}
-    native: list[NativeRow] = []
-    for declaration, drawn, offset in zip(
-        rows, reversed(placed), reversed(offsets), strict=True
-    ):
-        name = declaration.name
-        if isinstance(drawn, passives.Drawing):
-            assert isinstance(declaration, PassiveRow)
-            native.append(
-                _passive_row(
-                    tech,
-                    declaration,
-                    drawn,
-                    offset,
-                    pins,
-                    objects,
-                    object_layers,
-                    anchors,
-                    owners,
-                    frame,
-                )
-            )
-            continue
-        assert not isinstance(declaration, PassiveRow)
-        owners.update(dict.fromkeys(drawn.shapes, name))
-        contacts: list[NativeContact] = []
-        for i, terminal in enumerate(
-            sorted(drawn.terminals, key=lambda t: (t.side, t.net, t.strap.cx))
-        ):
-            key = f"{name}.{terminal.net}.{terminal.side}.{i}"
-            try:
-                window, support = vertical_window(
-                    key, Shape("m1", terminal.strap, terminal.net), drawn.shapes, tech
-                )
-            except CellError as error:
-                raise RowsError(str(error)) from error
-            assert terminal.side in ("gate", "sd")
-            contact = NativeContact(
-                key,
-                window,
-                support,
-                terminal.side,
-                terminal.strap.cy > drawn.active.cy,
-                terminal.matched,
-            )
-            contacts.append(contact)
-            pins[key] = window
-            objects["native." + key] = support
-            anchors[key] = anchors["native." + key] = name
-        rail = None
-        if drawn.rail is not None:
-            key = name + ".rail"
-            rail = NativeContact(
-                key, Shape("m1", drawn.rail, drawn.net), drawn.rail, "rail", None
-            )
-            pins[key] = rail.shape
-            objects[rail.obstacle] = drawn.rail
-            anchors[key] = anchors[rail.obstacle] = name
-        objects["row." + name] = drawn.active
-        anchors["row." + name] = name
-        # The row's own layers, which its shapes conduct on or join: not its
-        # wells and implants, which no routing layer keeps a space from.
-        object_layers["row." + name] = _own_layers(tech, drawn.shapes)
-        metal = _metal(name, drawn.shapes, objects, anchors)
-        extent = Rect.bounding(s.rect for s in drawn.shapes)
-        native.append(
-            NativeRow(
-                declaration,
-                drawn.active,
-                Rect(extent.x0, drawn.bottom, extent.x1, drawn.top),
-                tuple(sorted(contacts, key=lambda c: (c.shape.rect.cx, c.name))),
-                rail,
-                frozenset(own_nets((declaration,), devices)),
-                offset,
-                frame,
-                tap_distance=measured.get(name),
-                metal=metal,
-                plan=plans.get(name),
-            )
-        )
-    placed_rings = _rings(tech, cells, placed_cells, columns, owners)
-    implants = stacking.edged(
-        tech,
-        placed,
-        [_ring_columns(tech, r, columns, cells, placed_cells) for r in placed_rings],
-        [
-            _second(ring, placed_rings, cells, placed_cells)
-            for ring in placed_rings
-            if ring.around
-        ],
-    )
-    shapes = (
-        tuple(s for r in placed for s in r.shapes)
-        + tuple(s for ring in placed_rings for s in ring.shapes)
-        + tuple(s for s, _ in implants)
-    )
-    fingers: Counter[str] = Counter()
-    for drawn in placed_cells:
-        fingers.update(drawn.fingers)
-    strips = {
-        n: resistors[n].multiplier
-        for r in passive
-        if isinstance(r, Resistors)
-        for n in r.names
-    }
-    plates = {
-        n: capacitors[n].multiplier
-        for r in passive
-        if isinstance(r, Capacitors)
-        for n in r.names
-    }
-    description = "Native rows (top to bottom):\n" + _described(
-        native, stated, rail_widths
-    )
-    return NativeRows(
-        tuple(native),
-        shapes,
-        MappingProxyType(dict(fingers)),
-        building.gathered([d for r in placed_cells for d in r.dummies]),
-        MappingProxyType(pins),
-        MappingProxyType(objects),
-        description,
-        MappingProxyType(object_layers),
-        MappingProxyType(anchors),
-        MappingProxyType(owners),
-        reaches,
-        stated,
-        MappingProxyType(dict(rail_widths)),
-        MappingProxyType(strips),
-        MappingProxyType(plates),
-        MappingProxyType(
-            {"row." + n: MappingProxyType(by) for n, by in spaces.items()}
-        ),
-        rings=tuple(placed_rings),
-        least=tuple(reversed(stacking.least_apart(tech, built))),
-        stepped=stepped,
-        edges=_drawn_edges(
-            [*implants, *_ring_edges(placed_rings, cells, placed_cells)],
-            placed,
-            rows,
-            offsets,
-        ),
-    )
-
-
-def _drawn_edges(
-    implants: Sequence[tuple[Shape, tuple[stacking.Edge, stacking.Edge]]],
-    placed: Sequence[stacking.Stacked],
-    rows: Sequence[Native],
-    offsets: Sequence[int],
-) -> MappingProxyType[Shape, Edges]:
-    """Each of ``implants``' edges (`stacking.edged`), and a guard ring's
-    taps' (`_ring_edges`), by the row that sets it, by name, and how far
-    above the row's offset it stands, the rows ``placed`` bottom up at
-    ``offsets``, ``rows`` their declarations top down."""
-    at = {
-        id(r): (d.name, dy)
-        for r, d, dy in zip(placed, reversed(rows), offsets, strict=True)
-    }
-
-    def edge(e: stacking.Edge) -> tuple[str, int]:
-        name, dy = at[id(e.row)]
-        return name, e.y - dy
-
-    return MappingProxyType({s: (edge(low), edge(high)) for s, (low, high) in implants})
-
-
-def _ring_taps(cells: Sequence[CellRow]) -> dict[str, tuple[int, int]]:
-    """Each guard ring's top and bottom tap rows, by its name, by their
-    index in `cells`, from the top, as stated: a ring around a ring after
-    the rest, as its columns stand beside that ring's."""
-    at: dict[str, list[int]] = {}
-    outer: set[str] = set()
-    for k, row in enumerate(cells):
-        if isinstance(row, Taps) and row.ring:
-            at.setdefault(row.ring, []).append(k)
-            if row.around:
-                outer.add(row.ring)
-    found = {name: (k[0], k[-1]) for name, k in at.items()}
-    return dict(sorted(found.items(), key=lambda item: item[0] in outer))
-
-
-def _ringed(
-    tech: Tech,
-    cells: Sequence[CellRow],
-    built: Sequence[mos.Row],
-    rail_widths: Mapping[str, int],
-    matched: Collection[str],
-) -> tuple[list[mos.Row], dict[str, rings.Columns]]:
-    """`built` (bottom up, `cells` top down), with each guard ring's tap
-    rows on its net, from its top to its bottom, spanning its columns, and
-    where its columns stand, by its name: each tap row's diffusion from the
-    left column's tap's outer edge to the right one's, and its conductors on
-    to the columns' conductors' outer edges (`_closing`), so that the ring
-    closes at its corners with no step in its diffusion or its metal,
-    however far the block's other rows reach, which a ring's tap rows don't
-    follow."""
-    out = list(built)
-    n = len(cells)
-    columns: dict[str, rings.Columns] = {}
-    for name, (top, bottom) in _ring_taps(cells).items():
-        declaration = cells[top]
-        assert isinstance(declaration, Taps)
-        # The rows that the ring surrounds; around a ring, that ring's taps,
-        # which span its columns, and its rows too.
-        inner = [
-            out[n - 1 - k]
-            for k in range(top + 1, bottom)
-            if isinstance(cells[k], Transistors)
-            or (declaration.around and isinstance(cells[k], Taps))
-        ]
-        first = out[n - 1 - top]
-        assert first.rail is not None
-        found = rings.Columns.of(
-            tech,
-            inner,
-            first.kind,
-            declaration.net,
-            first.contact_rows,
-            first.rail.height,
-            tap_width(tech, declaration),
-        )
-        columns[name] = found
-        x0, x1 = found.left, found.right + found.width
-        for k in range(top, bottom + 1):
-            tap = cells[k]
-            if isinstance(tap, Taps) and tap.net == declaration.net:
-                i = n - 1 - k
-                out[i] = _closing(
-                    tech,
-                    _tap_row(
-                        tech, out[i], tap, x0, x1, rail_widths, out[i].net in matched
-                    ),
-                    found,
-                )
-    return out, columns
-
-
-def _closing(tech: Tech, row: mos.Row, found: rings.Columns) -> mos.Row:
-    """A ring's tap row `row`, which spans its columns' taps, with its
-    conductors that run its length, its rails, on to the columns'
-    conductors' outer edges, past their taps where a column's rail is wider
-    than its tap (GF180MCU's holds a via's pad, 0.38 um on a tap 0.36 um
-    wide), so that the ring's metal closes at its corners flush, as its
-    diffusion does at the columns' taps' edges."""
-    tap = row.active
-
-    def reaching(rect: Rect) -> Rect:
-        return Rect(
-            min(rect.x0, found.outer_left),
-            rect.y0,
-            max(rect.x1, found.outer_right),
-            rect.y1,
-        )
-
-    shapes = [
-        Shape(s.layer, reaching(s.rect), s.net)
-        if s.layer in tech.conductors
-        and not tech.is_cut(s.layer)
-        and s.rect.x0 <= tap.x0
-        and tap.x1 <= s.rect.x1
-        else s
-        for s in row.shapes
-    ]
-    rail = None if row.rail is None else reaching(row.rail)
-    return replace(row, shapes=shapes, rail=rail)
-
-
-def _rings(
-    tech: Tech,
-    cells: Sequence[CellRow],
-    placed: Sequence[mos.Row],
-    columns: Mapping[str, rings.Columns],
-    owners: dict[Shape, str],
-) -> list[NativeRing]:
-    """Each guard ring of `cells` (top down) as `placed` (bottom up) stand,
-    its columns drawn between its net's tap rows from its bottom to its
-    top: their conductors in a piece beside each of its rows, from that
-    row's bottom to the next's, which moves with it (`owners`, by the
-    row's name), as a lowering spreads the rows, their cuts with the piece
-    that they stand on, and their tap, which no routing crosses on its
-    layer, whole."""
-    n = len(cells)
-    out: list[NativeRing] = []
-    for name, (top, bottom) in _ring_taps(cells).items():
-        found = columns[name]
-        net = found.net
-        ring_top = cells[top]
-        assert isinstance(ring_top, Taps)
-        taps = [
-            placed[n - 1 - k]
-            for k, row in reversed(list(enumerate(cells)))
-            if top <= k <= bottom and isinstance(row, Taps) and row.net == net
-        ]
-        # The ring's rows bottom up, by the bottom of each, which a piece
-        # beside it starts from, the first from the column's own bottom.
-        beside = [
-            (cells[k].name, placed[n - 1 - k].bottom)
-            for k in range(bottom, top - 1, -1)
-        ]
-        shapes = []
-        for shape in found.drawn(tech, taps):
-            r = shape.rect
-            if shape.layer == "tap":
-                shapes.append(shape)
-                continue
-            spans = list(
-                zip(
-                    [r.y0, *(b for _, b in beside[1:])],
-                    [*(b for _, b in beside[1:]), r.y1],
-                    strict=True,
-                )
-            )
-            for (row_name, _), (low, high) in zip(beside, spans, strict=True):
-                if tech.is_cut(shape.layer):
-                    if low <= r.cy < high:
-                        shapes.append(shape)
-                        owners[shape] = row_name
-                    continue
-                lo, hi = max(low, r.y0), min(high, r.y1)
-                if lo < hi:
-                    piece = Shape(shape.layer, Rect(r.x0, lo, r.x1, hi), shape.net)
-                    shapes.append(piece)
-                    owners[piece] = row_name
-        y0, y1 = taps[0].active.y0, taps[-1].active.y1
-        out.append(
-            NativeRing(
-                name,
-                net,
-                found.kind,
-                (cells[top].name, cells[bottom].name),
-                tuple(cells[k].name for k in range(top + 1, bottom)),
-                (
-                    Rect(found.left, y0, found.left + found.width, y1),
-                    Rect(found.right, y0, found.right + found.width, y1),
-                ),
-                tuple(shapes),
-                around=ring_top.around,
-            )
-        )
-    return out
-
-
-def _second(
-    ring: NativeRing,
-    rings: Sequence[NativeRing],
-    cells: Sequence[CellRow],
-    placed: Sequence[mos.Row],
-) -> stacking.Second:
-    """A ring around a ring, as `stacking.implants_and_wells` draws its
-    wells: its kind, its columns' taps, its bottom and top tap rows, and
-    the columns' taps of the ring that it surrounds; of `cells` (top down)
-    as `placed` (bottom up) stand."""
-    inner = next(r for r in rings if r.name == ring.around)
-    n = len(cells)
-    at = {row.name: placed[n - 1 - k] for k, row in enumerate(cells)}
-    return stacking.Second(
-        ring.kind,
-        ring.columns,
-        _tap_rows(ring, cells, placed),
-        Rect.bounding([*inner.columns, *(at[name].active for name in inner.taps)]),
-    )
-
-
-def _ring_columns(
-    tech: Tech,
-    ring: NativeRing,
-    columns: Mapping[str, rings.Columns],
-    cells: Sequence[CellRow],
-    placed: Sequence[mos.Row],
-) -> stacking.RingColumns:
-    """``ring``'s columns as `stacking.edged` draws their implant, of
-    `cells` (top down) as `placed` (bottom up) stand."""
-    return stacking.RingColumns(
-        ring.columns,
-        stacking.implant_of(ring.kind),
-        columns[ring.name].meeting(tech),
-        _tap_rows(ring, cells, placed),
-    )
-
-
-def _ring_edges(
-    placed_rings: Sequence[NativeRing],
-    cells: Sequence[CellRow],
-    placed: Sequence[mos.Row],
-) -> list[tuple[Shape, tuple[stacking.Edge, stacking.Edge]]]:
-    """Each guard ring's taps (`_rings`), which no row owns, with their
-    bottom and top by the ring's bottom and top tap rows, which its
-    columns span; of `cells` (top down) as `placed` (bottom up) stand."""
-    out: list[tuple[Shape, tuple[stacking.Edge, stacking.Edge]]] = []
-    for ring in placed_rings:
-        low, high = _tap_rows(ring, cells, placed)
-        out += [
-            (s, (stacking.Edge(low, s.rect.y0), stacking.Edge(high, s.rect.y1)))
-            for s in ring.shapes
-            if s.layer == "tap"
-        ]
-    return out
-
-
-def _tap_rows(
-    ring: NativeRing, cells: Sequence[CellRow], placed: Sequence[mos.Row]
-) -> tuple[mos.Row, mos.Row]:
-    """``ring``'s bottom and top tap rows, of `cells` (top down) as
-    `placed` (bottom up) stand."""
-    n = len(cells)
-    at = {row.name: placed[n - 1 - k] for k, row in enumerate(cells)}
-    return at[ring.taps[1]], at[ring.taps[0]]
-
-
-def _own_layers(tech: Tech, shapes: Sequence[Shape]) -> tuple[str, ...]:
-    """The layers that ``shapes`` conduct on or join: not wells, implants
-    or markers, which no routing layer keeps a space from."""
-    return tuple(
-        sorted(
-            {
-                s.layer
-                for s in shapes
-                if tech.is_conductor(s.layer) or tech.is_cut(s.layer)
-            }
-        )
-    )
-
-
-def _metal(
-    name: str,
-    shapes: Sequence[Shape],
-    objects: dict[str, Rect],
-    anchors: dict[str, str],
-) -> tuple[tuple[str, str], ...]:
-    """Row ``name``'s per-net "m1" bounding boxes, as objects: their names,
-    each with its net (`NativeRow.metal`)."""
-    named: list[tuple[str, str]] = []
-    for net in sorted({s.net for s in shapes if s.layer == "m1" and s.net}):
-        box = f"metal.{name}.{net}"
-        objects[box] = Rect.bounding(
-            s.rect for s in shapes if s.layer == "m1" and s.net == net
-        )
-        anchors[box] = name
-        named.append((box, net))
-    return tuple(named)
-
-
-def _moved(drawing: passives.Drawing, dy: int) -> passives.Drawing:
-    """``drawing`` moved up by ``dy``."""
-    return passives.Drawing(
-        [Shape(s.layer, s.rect.moved(0, dy), s.net) for s in drawing.shapes],
-        [
-            replace(
-                t, shape=Shape(t.shape.layer, t.shape.rect.moved(0, dy), t.shape.net)
-            )
-            for t in drawing.terminals
-        ],
-        drawing.turnable,
-        drawing.clearance,
-    )
-
-
-def _resistor_row(
-    tech: Tech,
-    declaration: Resistors,
-    resistors: Mapping[str, circuit_pb2.PdkResistor],
-    matched: Collection[str] = (),
-) -> passives.Drawing:
-    """``declaration``'s resistors as matched resistors are drawn
-    (`passives.resistors`), centred on the axis, x = 0: the middle of their
-    strips. Each terminal's "m1" (a head's) is at least as large as a
-    via's pad on it either way, as a tap's rail is, so that a via lands on
-    it anywhere within it: the heads' own is narrower on both PDKs. A
-    matched resistor's, where the PDK holds a matched device's cuts, holds
-    two first vias side by side, each within it by the PDK's figure
-    (`Tech.matched_enclosure`), as the lowering keeps a via at a matched
-    terminal. A
-    mirrored row's halves are mirror images about the axis, which is
-    checked: its strips, heads, contacts and terminals."""
-    unknown = [n for n in declaration.names if n not in resistors]
-    if unknown:
-        raise RowsError(
-            f"{declaration!r}: {', '.join(unknown)} "
-            f"{'is no resistor' if len(unknown) == 1 else 'are no resistors'} of "
-            "the schematic"
-        )
-    for a, b in sorted(declaration.images().items()):
-        if a < b and resistors[a].multiplier != resistors[b].multiplier:
-            raise RowsError(
-                f"{declaration!r}: {a} and {b} are mirror images, but {a} has "
-                f"{resistors[a].multiplier} strips and {b} {resistors[b].multiplier}"
-            )
-    try:
-        drawing = passives.resistors(
-            tech,
-            [(n, resistors[n]) for n in declaration.names],
-            declaration.flipped,
-            matched,
-        )
-    except passives.PassivesError as error:
-        raise RowsError(f"{declaration!r}: {error}") from error
-    first = resistors[declaration.names[0]]
-    rules = next(r for r in tech.rules.resistors if r.cell == first.cell)
-    # Each head at least a via's pad either way, and a matched resistor's
-    # wide enough for two of its first vias side by side, a redundant pair,
-    # each within it by the PDK's figure, which the lowering keeps them
-    # within (`passives.matched_heads`).
-    drawing = passives.matched_heads(tech, drawing, least=True)
-    shapes = list(drawing.shapes)
-    terminals = list(drawing.terminals)
-    strips = Rect.bounding(s.rect for s in shapes if s.layer == rules.body)
-    twice = strips.x0 + strips.x1
-    if declaration.right is not None and twice % (2 * tech.grid):
-        raise RowsError(
-            f"{declaration!r}: its strips' middle, the axis, is off {tech.name}'s "
-            f"{tech.grid} nm grid, so its halves can't be mirror images"
-        )
-    dx = -tech.snap_down(twice // 2)
-    shapes = [Shape(s.layer, s.rect.moved(dx, 0), s.net) for s in shapes]
-    terminals = [
-        replace(t, shape=Shape(t.shape.layer, t.shape.rect.moved(dx, 0), t.shape.net))
-        for t in terminals
-    ]
-    if declaration.right is not None:
-        _check_mirrored(tech, declaration, rules.body, shapes, terminals, resistors)
-    return passives.Drawing(shapes, terminals, drawing.turnable, drawing.clearance)
-
-
-def _check_mirrored(
-    tech: Tech,
-    declaration: Resistors,
-    body: str,
-    shapes: Sequence[Shape],
-    terminals: Sequence[passives.Terminal],
-    resistors: Mapping[str, circuit_pb2.PdkResistor],
-) -> None:
-    """That a mirrored resistor row's strips, heads, their contacts and
-    their terminals are mirror images about x = 0: the strips and the
-    shapes on the resistors' terminals' nets above the tap's rail, not the
-    tap, whose contacts may stand off their images by a grid step."""
-    rail = next(t.shape.rect for t in terminals if t.name == "body")
-    nets = {net for n in declaration.names for net in (resistors[n].a, resistors[n].b)}
-    resistor = [
-        s for s in shapes if (s.layer == body or s.net in nets) and s.rect.y0 > rail.y1
-    ]
-    drawn = {(s.layer, s.rect) for s in resistor}
-    images = {
-        (s.layer, Rect(-s.rect.x1, s.rect.y0, -s.rect.x0, s.rect.y1)) for s in resistor
-    }
-    if drawn != images:
-        raise RowsError(
-            f"{declaration!r}: on {tech.name}, its halves aren't mirror images "
-            f"about the axis on the {tech.grid} nm grid"
-        )
-
-
-def _capacitor_row(
-    tech: Tech,
-    declaration: Capacitors,
-    capacitors: Mapping[str, circuit_pb2.PdkCapacitor],
-) -> tuple[passives.Drawing, str]:
-    """``declaration``'s capacitor as `Layout.capacitor` draws one
-    (`passives.capacitor`), its bottom plate's cuts on its ``contacts``
-    side, centred on the axis, x = 0, by its top plates, where its
-    capacitance is: the middle of their span, on the grid. Its terminals
-    are its metal above the bottom plate as drawn, a over the top plates
-    and b over the cuts. Returns it and its bottom plate's layer."""
-    (device,) = declaration.names
-    if device not in capacitors:
-        raise RowsError(f"{declaration!r}: {device} is no capacitor of the schematic")
-    found = capacitors[device]
-    try:
-        drawing = passives.capacitor(tech, device, found, declaration.contacts)
-    except passives.PassivesError as error:
-        raise RowsError(f"{declaration!r}: {error}") from error
-    rules = next(c for c in tech.rules.capacitors if c.cell == found.cell)
-    plates = Rect.bounding(s.rect for s in drawing.shapes if s.layer == rules.plate)
-    dx = -tech.snap_down((plates.x0 + plates.x1) // 2)
-    shapes = [Shape(s.layer, s.rect.moved(dx, 0), s.net) for s in drawing.shapes]
-    terminals = [
-        passives.Terminal(
-            t.device,
-            t.name,
-            Shape(t.shape.layer, t.shape.rect.moved(dx, 0), t.shape.net),
-        )
-        for t in drawing.terminals
-    ]
-    drawn = passives.Drawing(shapes, terminals, drawing.turnable, drawing.clearance)
-    return drawn, rules.bottom
-
-
-def _passive_row(
-    tech: Tech,
-    declaration: PassiveRow,
-    drawn: passives.Drawing,
-    offset: int,
-    pins: dict[str, Shape],
-    objects: dict[str, Rect],
-    object_layers: dict[str, tuple[str, ...]],
-    anchors: dict[str, str],
-    owners: dict[Shape, str],
-    frame: str = "",
-) -> NativeRow:
-    """A placed passive row, its terminals and a resistor row's tap's rail
-    named as a row's contacts are (``{row}.{device}.{a or b}``,
-    ``{row}.rail``), its bound its conductors and cuts, with their layers,
-    in ``frame``."""
-    name = declaration.name
-    owners.update(dict.fromkeys(drawn.shapes, name))
-    contacts: list[NativeContact] = []
-    rail: NativeContact | None = None
-    for t in drawn.terminals:
-        if t.name == "body":
-            if rail is None:
-                rail = NativeContact(
-                    name + ".rail", t.shape, t.shape.rect, "rail", None
-                )
-            continue
-        key = f"{name}.{t.device}.{t.name}"
-        contacts.append(
-            NativeContact(key, t.shape, t.shape.rect, "terminal", None, t.matched)
-        )
-    assert (rail is None) == isinstance(declaration, Capacitors)
-    for c in (*contacts, *([rail] if rail is not None else [])):
-        pins[c.name] = c.shape
-        objects[c.obstacle] = c.region
-        anchors[c.name] = anchors[c.obstacle] = name
-    layers = _own_layers(tech, drawn.shapes)
-    bound = Rect.bounding(s.rect for s in drawn.shapes if s.layer in layers)
-    layers = tuple(
-        sorted({*layers, *(o.shape.layer for o in plate_obstacles(tech, drawn.shapes))})
-    )
-    objects["row." + name] = bound
-    anchors["row." + name] = name
-    object_layers["row." + name] = layers
-    metal = _metal(name, drawn.shapes, objects, anchors)
-    return NativeRow(
-        declaration,
-        bound,
-        drawn.bbox,
-        tuple(sorted(contacts, key=lambda c: (c.shape.rect.cx, c.name))),
-        rail,
-        frozenset({s.net for s in drawn.shapes if s.net}),
-        offset,
-        frame,
-        drawn.clearance,
-        metal=metal,
-    )
-
-
-def _unique_rows(frames: Sequence[Frame]) -> None:
-    """Refuse a row's name or a passive device in two of ``frames``: each
-    row's frame, by the row's name, which is unique across the frames, as a
-    picture names the rows by them; and each passive device's."""
-    owner: dict[str, str] = {}
-    drawn: dict[str, str] = {}
-    for f in frames:
-        for r in f.rows:
-            name = getattr(r, "name", None)
-            if isinstance(name, str) and owner.setdefault(name, f.name) != f.name:
-                raise RowsError(
-                    f"place_frames places row {name!r} in frames {owner[name]!r} and "
-                    f"{f.name!r}: a row's name is unique across the frames, as a "
-                    "picture names the rows by them"
-                )
-            if isinstance(r, PassiveRow):
-                for device in r.names:
-                    if drawn.setdefault(device, f.name) != f.name:
-                        raise RowsError(
-                            f"place_frames draws {device} in frames "
-                            f"{drawn[device]!r} and {f.name!r}; a resistor or a "
-                            "capacitor is drawn once"
-                        )
-
-
-# The rows' latch-up reaches and their limits' steps, measured with every gap
-# at its least (`_least_limits`), which placing the rows again reuses.
-_Least = tuple[tuple[Reach, ...], tuple[Stepped, ...]]
-
-
-# The rows' measures with every gap at its least (`_least_limits`), by a digest
-# of what each reads (`_least_key`), the PDK's descriptor among it: so that the
-# same rows placed again, as a lowering and its snapshots place them with
-# copies of the layout's Tech, are measured once, and rows drawn otherwise, with
-# other heads, wells, taps or rules, anew. The latest 256 are kept, more than a
-# layout measures, the oldest dropped first.
-_MEASURED: dict[str, _Least] = {}
-_KEPT = 256
-
-
-def _least_key(
-    tech: Tech,
-    planned: Sequence[planning.Row],
-    built: Sequence[stacking.Stacked],
-    rising: Collection[int],
-    names: Sequence[str],
-) -> str:
-    """A digest of what `_least_limits` reads: ``tech``'s descriptor, each
-    built row's geometry, as its representation gives it, the rows' figures
-    that ``tech`` keeps at the PDK's least, each planned row's net or its
-    bulk and its devices' class, the passive rows that end wells
-    (``rising``) and the rows' names."""
-    read = (
-        [repr(r) for r in built],
-        sorted(tech.least_rows),
-        [
-            (r.net,)
-            if isinstance(r, planning.TapRow)
-            else (r.bulk, r.groups[0].mosfet.device_class)
-            for r in planned
-        ],
-        sorted(rising),
-        list(names),
-    )
-    digest = hashlib.sha256(tech.pdk.descriptor.SerializeToString(deterministic=True))
-    digest.update(repr(read).encode())
-    return digest.hexdigest()
-
-
-def _least_limits(
-    tech: Tech,
-    planned: Sequence[planning.Row],
-    built: Sequence[stacking.Stacked],
-    rising: Collection[int],
-    names: Sequence[str],
-    offsets: Sequence[int],
-    held: Sequence[Held],
-) -> _Least:
-    """The latch-up reaches of the rows ``built`` (bottom up, ``names``
-    theirs) and their limits' steps, measured with every gap at its least,
-    as placement places them with no gap stated (decisions/rows.md, "As a
-    lowering spreads the rows, ..."), `_least_measured`'s. Where the rows
-    stand at their least already (``offsets``), the measures of ``held``,
-    `check_distances`'s there, are lent; rows measured before, as
-    `_least_key` reads them, aren't measured again (`_MEASURED`)."""
-    key = _least_key(tech, planned, built, rising, names)
-    if key not in _MEASURED:
-        if len(_MEASURED) >= _KEPT:
-            del _MEASURED[next(iter(_MEASURED))]
-        _MEASURED[key] = _least_measured(
-            tech, planned, built, rising, names, offsets, held
-        )
-    return _MEASURED[key]
-
-
-def _least_measured(
-    tech: Tech,
-    planned: Sequence[planning.Row],
-    built: Sequence[stacking.Stacked],
-    rising: Collection[int],
-    names: Sequence[str],
-    offsets: Sequence[int],
-    held: Sequence[Held],
-) -> _Least:
-    """`_least_limits`' measures, the rows ``built`` placed with every gap at
-    its least: each row of one step that needs no space its reach; each of
-    several steps, or of one that needs a space, its steps (`Stepped`,
-    `_steps`) and, among the reaches, what every step holds (`_every_step`);
-    one that no step holds, no step, which the solve can't hold."""
-    least = stacking.native_offsets(tech, built, (0,) * (len(built) - 1))
-    placed = [
-        _moved(r, dy) if isinstance(r, passives.Drawing) else building.shifted(r, 0, dy)
-        for r, dy in zip(built, least, strict=True)
-    ]
-    cells = [r for r in placed if isinstance(r, mos.Row)]
-    at = [dy for r, dy in zip(placed, least, strict=True) if isinstance(r, mos.Row)]
-    wells = [(s.rect, e) for s, e in stacking.wells(tech, placed)]
-    lent = held if list(offsets) == least else ()
-    reaches: list[Reach] = []
-    stepped: list[Stepped] = []
-    for row in limits(tech, planned, cells, drawing(tech, placed), rising, lent):
-        steps = _steps(tech, row, cells, at, wells, names)
-        if len(steps) == 1 and not steps[0].apart:
-            reaches.append(steps[0].reach)
-            continue
-        if steps:
-            reaches += _every_step(row, steps, at, names)
-        stepped.append(Stepped(names[row.row], tuple(steps)))
-    return tuple(reaches), tuple(stepped)
-
-
-def _steps(
-    tech: Tech,
-    row: Limits,
-    cells: Sequence[mos.Row],
-    at: Sequence[int],
-    wells: Sequence[tuple[Rect, tuple[stacking.Edge, stacking.Edge]]],
-    names: Sequence[str],
-) -> list[StepReach]:
-    """``row``'s steps (`taps.limits`) as the solve takes them, the rows
-    ``cells`` at their least (bottom up, at offsets ``at``): each its
-    limit's reach and the spaces from an n-well that it needs (`_apart`),
-    a step whose space the rows' order keeps out of reach left out."""
-    found: list[StepReach] = []
-    for step in row.steps:
-        apart = _apart(row.row, step.needs, cells, at, wells, names)
-        if apart is not None:
-            (reach,) = _reaches(tech, [step.hold], at, names)
-            found.append(StepReach(step.limit, reach, apart))
-    return found
-
-
-def _every_step(
-    row: Limits, steps: Sequence[StepReach], at: Sequence[int], names: Sequence[str]
-) -> list[Reach]:
-    """What every one of transistor row ``row``'s ``steps`` holds: the rows
-    that each step's reach spans, from the highest lower row to the lowest
-    upper one, at most the largest of the steps' slacks further apart than
-    at their least, which each step implies as no gap narrows below its
-    least (decisions/rows.md, "As a lowering spreads the rows, ..."); none
-    where they span no two rows in common."""
-    index = {name: k for k, name in enumerate(names)}
-    lower = max(index[s.reach.lower] for s in steps)
-    upper = min(index[s.reach.upper] for s in steps)
-    if lower >= upper:
-        return []
-    slack = max(
-        s.reach.most - (at[index[s.reach.upper]] - at[index[s.reach.lower]])
-        for s in steps
-    )
-    return [
-        Reach(
-            names[lower],
-            names[upper],
-            at[upper] - at[lower] + slack,
-            f"row {names[row.row]} within its latch-up distance at every step "
-            f"of it: {names[lower]} and {names[upper]} at most "
-            f"{slack / 1000:g} um further apart than at their least",
-        )
-    ]
-
-
-def _apart(
-    i: int,
-    needs: Sequence[tuple[int, int]],
-    cells: Sequence[mos.Row],
-    at: Sequence[int],
-    wells: Sequence[tuple[Rect, tuple[stacking.Edge, stacking.Edge]]],
-    names: Sequence[str],
-) -> tuple[Apart, ...] | None:
-    """What a step's ``needs`` ask of transistor row ``i``, the rows
-    ``cells`` at their least: every piece of n-type diffusion within a
-    need's reach of the row there, more than within it wherever the rows
-    stand further apart, at least the need's space from every n-well
-    nearer, a difference of the offsets of the rows that set the two's
-    edges, exact as the rows' x is fixed; None where the rows' order keeps
-    the two from moving apart (decisions/rows.md, "As a lowering spreads
-    the rows, ...")."""
-    index = {id(r): k for k, r in enumerate(cells)}
-    found: list[Apart] = []
-    for within, space in needs:
-        window = cells[i].active.grown(within)
-        for k, n in enumerate(cells):
-            a = n.active
-            if n.kind != "nmos" or a.squared_distance(window) > 0:
-                continue
-            for w, (low, high) in wells:
-                if a.squared_distance(w) >= space * space:
-                    continue
-                # The least whole dy at which dx * dx + dy * dy reaches
-                # space * space: the integer square root, rounded up.
-                dx = max(0, w.x0 - a.x1, a.x0 - w.x1)
-                square = space * space - dx * dx
-                root = math.isqrt(square)
-                need = root + (root * root < square)
-                lo, hi = index[id(low.row)], index[id(high.row)]
-                why = (
-                    f"row {names[i]} at {space / 1000:g} um of n-diffusion from "
-                    f"an n-well: {names[k]}'s and the well"
-                )
-                if lo > k:
-                    # The well above the piece, its bottom set by row lo.
-                    least = (a.y1 - at[k]) + need - (low.y - at[lo])
-                    found.append(Apart(names[k], names[lo], least, why))
-                elif hi < k:
-                    # The well below it, its top set by row hi.
-                    least = (high.y - at[hi]) + need - (a.y0 - at[k])
-                    found.append(Apart(names[hi], names[k], least, why))
-                else:
-                    return None
-    return tuple(found)
-
-
-def _reaches(
-    tech: Tech,
-    held: Sequence[Hold],
-    offsets: Sequence[int],
-    names: Sequence[str],
-) -> tuple[Reach, ...]:
-    """The latch-up distances between the rows, bottom up as ``offsets``
-    and ``names`` are, the offsets with every gap at its least: for each
-    transistor row, the rows that hold it within the PDK's latch-up distance
-    for its devices as the gaps widen (`taps.holds`), which may move this
-    much further apart, as the reason says."""
-    found: list[Reach] = []
-    for hold in held:
-        taps = " and ".join(names[j] for j in hold.taps)
-        rows = "tap row" if len(hold.taps) == 1 else "tap rows"
-        lower, upper = names[hold.lower], names[hold.upper]
-        found.append(
-            Reach(
-                lower,
-                upper,
-                offsets[hold.upper] - offsets[hold.lower] + hold.slack,
-                f"row {names[hold.row]} within {tech.name}'s latch-up distance, "
-                f"{hold.limit / 1000:g} um, of {rows} {taps}: {lower} and "
-                f"{upper} at most {hold.slack / 1000:g} um further apart than "
-                "at their least",
-            )
-        )
-    return tuple(found)
+    return placed(found, frames=frames, mosfets=devices, rail_widths=rail_widths)

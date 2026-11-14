@@ -6,7 +6,7 @@ Native placement (`native.place`) asks `Columns.of` where a ring's columns
 stand across, before it stacks the rows: as near to the rows that the
 ring surrounds as the rules between their shapes, implants and gate
 contacts and the columns' let them, the ring's tap rows stopping at the
-columns, flush (`native._ringed`). Once the rows are stacked,
+columns, flush (rows/native.rs's `ringed`). Once the rows are stacked,
 `Columns.drawn` draws them from the ring's bottom tap to its top, their
 contacts in each span between the ring's net's tap rows, as many as fit,
 and their conductors running on into the tap rows' at the corners and
@@ -15,7 +15,7 @@ out to the columns' outer edges. A column is a tap row turned upright
 
 The columns are the rows' crate's (rows/rings.rs), which this calls through
 ic.ledare.layout.rows._placement with the placement's copy of the PDK's
-rules (`building.rules`), proposals/rows_in_rust.md, step 11: it reads the
+rules (`building.rules`), proposals/done/rows_in_rust.md, step 11: it reads the
 rows and the columns by their attributes and gives back the columns'
 fields and shapes.
 """
@@ -123,7 +123,7 @@ class Columns:
         those that keep their layer's space from the tap rows' own; and
         their conductors out to the columns' outer edges, so that they meet
         the ring's tap rows' rails, which run on to them
-        (`native._closing`), flush, and the ring's metal has no step at its
+        (rows/native.rs's `closing`), flush, and the ring's metal has no step at its
         corners."""
         return [
             Shape(layer, Rect(x0, y0, x1, y1), net)

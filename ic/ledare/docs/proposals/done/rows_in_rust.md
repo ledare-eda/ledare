@@ -1,29 +1,97 @@
 # Proposal: the rows' placement in Rust
 
-Status: proposed; nothing is built. Its step 13 waits on the lowering's MR 10.4
-([lowering.md](lowering.md), step 10), `alike` by the rows' names, before the
-placement's inputs leave `Layout`.
+Status: done, steps 1 to 14 ([Steps](#steps)). The rows' placement is the Rust
+crate `rows`'s, with all that it reads, behind two PyO3 extensions, and `Layout`
+places through one call on messages, `place(PlaceRequest) -> PlaceResult`; the
+Stick front end reads a row's pattern and checks a declaration with the same
+crate. No layout moved. The decisions are in
+[decisions/rows.md](../../decisions/rows.md) ("The rows' placement is a package
+of its own, ..." lists the crates and the extensions),
+[decisions/layout_library.md](../../decisions/layout_library.md) (the port's
+state, and "A value type's data may be in both languages, ...") and
+decisions/pdks_and_tools.md (the extensions' build). The rest of the core moves
+later ([Open questions](#open-questions)), the lowering as
+[lowering_in_rust.md](../lowering_in_rust.md) proposes.
+
+Built, MR by MR:
+
+- **Step 1, this proposal** (!520).
+- **Step 2, PyO3 in the build** (!522): rules_rust_pyo3, `pyo3_module`, the two
+  extensions, `_core` and `_placement`, with their stubs; Clippy on their own
+  Rust followed (!527).
+- **Step 3, buffa for protos that import others** (!521).
+- **Step 4, exact arithmetic** (!523).
+- **Step 5, the rules** (!524): the crates `tech` and `figures`.
+- **Step 6, the spacing and geometry's algorithms** (!528): the crates
+  `spacing`, `geometry` and `joined`.
+- **Steps 7 and 8, the devices' drawing and the tap distance** (!531): the
+  crates `devices` and `taps`, and the registry of value types' copies.
+- **Steps 9 and 10, the declarations, the rows' checks, the mirroring and the
+  planning** (!533), in the crate `rows`.
+- **Step 11, building, stacking, rings and the rows' taps** (!534).
+- **Step 12, the assembly and `rows:placed`** (!541): the crate `placed` behind
+  `_core`, the three messages, `place`, and `Layout` placing through it.
+- **Steps 13 and 14, the placement's inputs beside it, and the decisions and the
+  guides** (!541): rows/inputs.py.
+
+What changed from the plan:
+
+- **Bundled MRs.** Steps 7 and 8, and 9 and 10, were one MR each, and 12 to 14
+  one.
+- **The value-type registry.** A value type's method copied into Rust is listed
+  in its extension's `mirrored!` (the crate `mirrored`) and held to Python's by
+  mirrored_test, which reads every Rust source that the extensions build from
+  (`rust_sources`), and fails on a method of a marked type that isn't listed
+  (layout_library.md, "A value type's data may be in both languages, ..."). Both
+  extensions list their own: `_core` its crates', and `_placement` the rows'
+  crate's, which `_core` doesn't link.
+- **The circuit as a `Module`.** The request holds the layout's module, not a
+  `Package`: the placement reads one module's devices.
+- **`NativeRows` holds Python's values**, read from `Placed` whole, not a lazy
+  view of it: the lowering, the checks and the tests read and replace its
+  fields.
+- **The extension writes the request** from the declarations as Python gave them
+  (`Requests`), as it reads them for their checks, not Python field by field.
+- **`place` checks a request's declarations** as Python's constructors check
+  them, with their words, as a request may come from a writer other than
+  Python's, such as the Stick front end.
+- **`rows:placed`'s logic is a crate of its own, `placed`,** which `_core`
+  links, as the lowering may import `_core` but not `_placement`, and the rows'
+  crate links too; with it a pin's landing window (`vertical_window`).
+- **CPython's set order and words.** Where Python's placement iterated a set of
+  ints, the crate takes CPython's set order (`text::set_order`), and it writes a
+  str as Python's repr does, by tables of the hermetic interpreter's Unicode,
+  both held to the interpreter by placement_extension_test (decisions/rows.md,
+  "The placement computes as another language can, ...").
+- **Overflow checks.** The devices', the rows' and `placed`'s crates are built
+  with them: arithmetic past 64 bits panics rather than wraps.
+- **The stages' rules are `_placement`'s own,** made from the descriptor and
+  kept by the `Tech`'s `_core`, as no Rust value crosses between the extensions.
+- **The placement's inputs are a module of their own,** rows/inputs.py, in a
+  target of its own (`rows:inputs`), so that the placement's other users don't
+  carry the statements and the circuit's symmetry.
 
 The rows' placement (`//ic/ledare/layout/rows:placement`,
-[decisions/rows.md](../decisions/rows.md)) moves to Rust, with everything that
-it reads and that other Python reads too: the rules, the spacing, the devices'
-drawing, the tap distance, and the rows' gaps and facing. Each moves behind an
-in-process Python extension, and its Python module becomes a wrapper that calls
-it, with its functions and types as they are, so that no logic is written twice
-and Python's tests test the Rust. This begins the port of the layout's geometric
-core that [decisions/layout_library.md](../decisions/layout_library.md) decides
-("The layout's geometric core moves to Rust in stages, from the rows' placement,
+[decisions/rows.md](../../decisions/rows.md)) moves to Rust, with everything
+that it reads and that other Python reads too: the rules, the spacing, the
+devices' drawing, the tap distance, and the rows' gaps and facing. Each moves
+behind an in-process Python extension, and its Python module becomes a wrapper
+that calls it, with its functions and types as they are, so that no logic is
+written twice and Python's tests test the Rust. This begins the port of the
+layout's geometric core that
+[decisions/layout_library.md](../../decisions/layout_library.md) decides ("The
+layout's geometric core moves to Rust in stages, from the rows' placement,
 ..."), which this proposal's first step edits. No layout moves.
 
 ## Why
 
 - **Stick needs the placed rows in Rust.** A stick diagram's lowering builds the
-  graph on the rows as placed ([stick_blocks.md](stick_blocks.md), "On the rows
-  as placed"), and the stick view draws each row's plan
-  ([routing_view.md](routing_view.md), "Where the rows' plan comes from"). With
-  the placement in Rust, the front end goes from a diagram to its declarations,
-  its placed rows and its graph in one program, and an editor can later run the
-  same code in a browser.
+  graph on the rows as placed ([stick_blocks.md](../stick_blocks.md), "On the
+  rows as placed"), and the stick view draws each row's plan
+  ([routing_view.md](../routing_view.md), "Where the rows' plan comes from").
+  With the placement in Rust, the front end goes from a diagram to its
+  declarations, its placed rows and its graph in one program, and an editor can
+  later run the same code in a browser.
 - **One implementation of each rule.** The placement shares its rules, its
   spacing, its tap distance and its rows' gaps with the lowering, sign-off and
   `Layout`, which call them often and in small pieces. An extension in the

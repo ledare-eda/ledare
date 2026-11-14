@@ -1,5 +1,5 @@
 //! `ic.ledare.layout.rows._placement`: the rows' placement's stages, as the
-//! rows' port moves them to Rust (proposals/rows_in_rust.md, "The
+//! rows' port moves them to Rust (proposals/done/rows_in_rust.md, "The
 //! extension"), which the routing lowering may not import. Where the stages
 //! read the crates of the layout's core (`_core`), it links its own copy of
 //! them: no Rust value crosses between the two extensions. Each function
@@ -17,7 +17,10 @@
 //! which `Declarations` was made with. A row's group crosses as mos.py's
 //! `Group`, read by its attributes, and a planned group comes back as its
 //! device, fingers, turning and matching, of which the wrapper makes its
-//! `Group` with the device's MOSFET as it was given.
+//! `Group` with the device's MOSFET as it was given. The assembly crosses
+//! once, on messages: `Requests` writes Python's declarations, as given,
+//! into a `PlaceRequest`'s bytes, of which native.py fills in the rest, and
+//! `place` takes a request's bytes and returns its `PlaceResult`'s.
 
 #[pyo3::pymodule]
 mod _placement {
@@ -30,19 +33,21 @@ mod _placement {
     use devices::Rect;
     use devices::mos::{self, Group};
     use pdk_rust_proto::ledare::Pdk;
+    use placement_rust_proto::ledare::rows::{self as placement, PlaceRequest};
     use pyo3::exceptions::{
         PyAssertionError, PyIndexError, PyKeyError, PyOverflowError, PyRuntimeError,
         PyStopIteration, PyTypeError, PyValueError, PyZeroDivisionError,
     };
     use pyo3::intern;
     use pyo3::prelude::*;
-    use pyo3::types::{PyBool, PyInt, PyList, PyString, PyTuple, PyType};
+    use pyo3::types::{PyBool, PyBytes, PyInt, PyList, PyString, PyTuple, PyType};
     use rows::building;
     use rows::checking::{self, Devices};
     use rows::declarations::{
         self as declared, Capacitors, CellRow, Item, Resistors, Taps, Transistors,
     };
     use rows::mirroring;
+    use rows::native::{Native, StatedGap};
     use rows::planning;
     use rows::rings::{self, Columns};
     use rows::stacking::{self, RingColumns, Second, Setter, Stacked};
@@ -96,6 +101,13 @@ mod _placement {
         rows::text::split(text)
     }
 
+    /// The order in which Python's set of the ints `values` iterates, as
+    /// the rows' crate computes it (`rows::text::set_order`).
+    #[pyfunction]
+    fn set_order(values: Vec<i64>) -> Vec<i64> {
+        rows::text::set_order(values)
+    }
+
     /// A value that a check may find of the wrong type.
     fn value(obj: &Bound<'_, PyAny>) -> PyResult<Value> {
         if obj.is_none() {
@@ -122,11 +134,20 @@ mod _placement {
                 items.iter().map(|i| value(&i)).collect::<PyResult<_>>()?,
             ));
         }
+        // An int of a subclass of int's, as `isinstance(value, int)` takes
+        // it, by its value where it holds in 64 bits; an int past them, of
+        // none, as no check takes it.
+        let int = if obj.is_instance_of::<PyInt>() {
+            obj.extract::<i64>().ok()
+        } else {
+            None
+        };
         Ok(Value::Other {
             repr: obj.repr()?.to_str()?.to_string(),
             truthy: obj.is_truthy()?,
             zero: obj.eq(0)?,
             one: obj.eq(1)?,
+            int,
         })
     }
 
@@ -629,7 +650,203 @@ mod _placement {
         }
     }
 
-    // The stages from the building on (proposals/rows_in_rust.md, step 11):
+    // The rows placed (proposals/done/rows_in_rust.md, step 12): the placement
+    // on messages, and the declarations written into their message.
+
+    /// The rows placed as the `PlaceRequest` of `request`'s bytes asks,
+    /// or why they can't be: its `PlaceResult`'s bytes
+    /// (`rows::messages::place`). A request that doesn't decode is a
+    /// `ValueError`.
+    #[pyfunction]
+    fn place<'py>(py: Python<'py>, request: &[u8]) -> PyResult<Bound<'py, PyBytes>> {
+        let request = PlaceRequest::decode_from_slice(request)
+            .map_err(|e| PyValueError::new_err(format!("the request doesn't decode: {e}")))?;
+        let found = py.detach(|| rows::messages::place(&request).encode_to_vec());
+        Ok(PyBytes::new(py, &found))
+    }
+
+    /// Python's classes of the declarations that a placement's request
+    /// holds: rows of taps, of transistors, of resistors and of a
+    /// capacitor, a frame, and a gap at least a value; of which `request`
+    /// writes Python's declarations into their message.
+    #[pyclass(frozen)]
+    struct Requests {
+        taps: Py<PyType>,
+        transistors: Py<PyType>,
+        resistors: Py<PyType>,
+        capacitors: Py<PyType>,
+        frame: Py<PyType>,
+        at_least: Py<PyType>,
+    }
+
+    impl Requests {
+        fn row(&self, item: &Bound<'_, PyAny>) -> PyResult<rows::native::Native> {
+            let py = item.py();
+            Ok(if item.is_instance(self.taps.bind(py))? {
+                Native::Cell(CellRow::Taps(read_taps(item)?))
+            } else if item.is_instance(self.transistors.bind(py))? {
+                Native::Cell(CellRow::Transistors(read_transistors(item)?))
+            } else if item.is_instance(self.resistors.bind(py))? {
+                Native::Resistors(read_resistors(item)?)
+            } else if item.is_instance(self.capacitors.bind(py))? {
+                Native::Capacitors(read_capacitors(item)?)
+            } else {
+                let name = item.getattr_opt(intern!(py, "name"))?;
+                Native::Other(match name {
+                    Some(name) => value(&name)?,
+                    None => Value::None,
+                })
+            })
+        }
+
+        fn gaps(&self, gaps: &Bound<'_, PyAny>) -> PyResult<Vec<StatedGap>> {
+            let py = gaps.py();
+            gaps.try_iter()?
+                .map(|gap| {
+                    let gap = gap?;
+                    if gap.is_instance(self.at_least.bind(py))? {
+                        return Ok(StatedGap::AtLeast(
+                            gap.getattr(intern!(py, "nm"))?.extract()?,
+                        ));
+                    }
+                    Ok(match value(&gap)? {
+                        Value::Int(nm) => StatedGap::Nm(nm),
+                        other => StatedGap::Other(other),
+                    })
+                })
+                .collect()
+        }
+
+        fn rows(&self, rows: &Bound<'_, PyAny>) -> PyResult<Vec<placement::DeclaredRow>> {
+            rows.try_iter()?
+                .map(|row| Ok(rows::messages::row_message(&self.row(&row?)?)))
+                .collect()
+        }
+    }
+
+    #[pymethods]
+    impl Requests {
+        #[new]
+        fn new(
+            taps: Bound<'_, PyType>,
+            transistors: Bound<'_, PyType>,
+            resistors: Bound<'_, PyType>,
+            capacitors: Bound<'_, PyType>,
+            frame: Bound<'_, PyType>,
+            at_least: Bound<'_, PyType>,
+        ) -> Self {
+            Requests {
+                taps: taps.unbind(),
+                transistors: transistors.unbind(),
+                resistors: resistors.unbind(),
+                capacitors: capacitors.unbind(),
+                frame: frame.unbind(),
+                at_least: at_least.unbind(),
+            }
+        }
+
+        /// The bytes of a `PlaceRequest` that holds the declarations and
+        /// the legacy rail widths alone, of which the caller fills in the
+        /// rest: `place_rows`'s `rows`, with their `gaps`, where `frames`
+        /// is None, else `place_frames`'s `frames`, the gaps between them
+        /// and `align`; each as Python gave it, an item that is no
+        /// declaration by the name that it has, a gap or an alignment
+        /// that is none as its value. `rail_widths` is a mapping of the
+        /// tap rows' names, in its order.
+        #[pyo3(signature = (rows, frames, gaps, align, rail_widths))]
+        fn request<'py>(
+            &self,
+            py: Python<'py>,
+            rows: Option<&Bound<'py, PyAny>>,
+            frames: Option<&Bound<'py, PyAny>>,
+            gaps: &Bound<'py, PyAny>,
+            align: &Bound<'py, PyAny>,
+            rail_widths: &Bound<'py, PyAny>,
+        ) -> PyResult<Bound<'py, PyBytes>> {
+            let gaps: Vec<placement::StatedGap> = self
+                .gaps(gaps)?
+                .iter()
+                .map(rows::messages::gap_message)
+                .collect();
+            let mut declarations = placement::Declarations::default();
+            match (rows, frames) {
+                (Some(rows), _) => declarations.frames.push(placement::DeclaredFrame {
+                    rows: self.rows(rows)?,
+                    gaps,
+                    ..Default::default()
+                }),
+                (None, Some(frames)) => {
+                    for frame in frames.try_iter()? {
+                        let frame = frame?;
+                        if !frame.is_instance(self.frame.bind(py))? {
+                            declarations.frames.push(placement::DeclaredFrame {
+                                other: true,
+                                ..Default::default()
+                            });
+                            continue;
+                        }
+                        let own: Vec<placement::StatedGap> = self
+                            .gaps(&frame.getattr(intern!(py, "gaps"))?)?
+                            .iter()
+                            .map(rows::messages::gap_message)
+                            .collect();
+                        declarations.frames.push(placement::DeclaredFrame {
+                            name: frame.getattr(intern!(py, "name"))?.extract()?,
+                            rows: self.rows(&frame.getattr(intern!(py, "rows"))?)?,
+                            gaps: own,
+                            ..Default::default()
+                        });
+                    }
+                    declarations.gaps = gaps;
+                    declarations.align =
+                        buffa::MessageField::some(rows::messages::value_message(&value(align)?));
+                }
+                (None, None) => {
+                    return Err(PyTypeError::new_err("rows or frames to place"));
+                }
+            }
+            let mut request = PlaceRequest {
+                declarations: buffa::MessageField::some(declarations),
+                ..Default::default()
+            };
+            for item in rail_widths.call_method0(intern!(py, "items"))?.try_iter()? {
+                let (row, nm): (String, Bound<'_, PyAny>) = item?.extract()?;
+                request.rail_widths.push(placement::RailWidth {
+                    row,
+                    nm: buffa::MessageField::some(rows::messages::value_message(&value(&nm)?)),
+                    ..Default::default()
+                });
+            }
+            Ok(PyBytes::new(py, &request.encode_to_vec()))
+        }
+
+        /// The nets of `rows`, rows of transistors and of taps, whose metal
+        /// may cross them where they are kept clear, sorted
+        /// (`rows::native::own_nets`); `devices` the schematic's MOSFETs.
+        fn own_nets(
+            &self,
+            rows: &Bound<'_, PyAny>,
+            devices: &Bound<'_, PyAny>,
+        ) -> PyResult<Vec<String>> {
+            let read: Vec<CellRow> = rows
+                .try_iter()?
+                .map(|row| match self.row(&row?)? {
+                    Native::Cell(row) => Ok(Some(row)),
+                    _ => Ok(None),
+                })
+                .collect::<PyResult<Vec<_>>>()?
+                .into_iter()
+                .flatten()
+                .collect();
+            let devices = self::devices(devices)?;
+            let refs: Vec<&CellRow> = read.iter().collect();
+            Ok(rows::native::own_nets(&refs, &devices)
+                .into_iter()
+                .collect())
+        }
+    }
+
+    // The stages from the building on (proposals/done/rows_in_rust.md, step 11):
     // building, stacking, rings and the rows' taps, of the crate `rows`,
     // with the placement's own copy of a PDK's rules (`Rules`).
 
@@ -1374,6 +1591,13 @@ mod _placement {
             })
         }
 
+        /// The least width that a tap row of `width`, around a ring where
+        /// `around`, is drawn at across its length
+        /// (`rows::native::tap_width`).
+        fn tap_width(&self, width: &Bound<'_, PyAny>, around: bool) -> PyResult<i64> {
+            Ok(rows::native::tap_width(&self.tech, &value(width)?, around))
+        }
+
         /// How far from the axis a mirrored row's halves' straps keep
         /// (`building::axis_clearance`).
         fn axis_clearance(
@@ -1803,6 +2027,99 @@ mod _placement {
             }
         }
 
+        /// native.py's `NativeContact`, as its name alone reads it.
+        struct NC(rows::native::Contact);
+
+        impl<'py> FromPyObject<'_, 'py> for NC {
+            type Error = PyErr;
+
+            fn extract(contact: Borrowed<'_, 'py, PyAny>) -> PyResult<Self> {
+                Ok(NC(rows::native::Contact {
+                    name: contact.getattr("name")?.extract()?,
+                    shape: devices::Shape::new("", devices::Rect::new(0, 0, 1, 1), ""),
+                    region: devices::Rect::new(0, 0, 1, 1),
+                    kind: "sd",
+                    up: None,
+                    matched: false,
+                }))
+            }
+        }
+
+        /// native.py's `TapDistance`, by its furthest point, limit and tap
+        /// rows.
+        struct TD(rows::native::TapDistance);
+
+        impl<'py> FromPyObject<'_, 'py> for TD {
+            type Error = PyErr;
+
+            fn extract(found: Borrowed<'_, 'py, PyAny>) -> PyResult<Self> {
+                let far = found.getattr("furthest")?;
+                Ok(TD(rows::native::TapDistance {
+                    furthest: ::taps::Furthest {
+                        distance: far.getattr("distance")?.extract()?,
+                        x: far.getattr("x")?.extract()?,
+                        y: far.getattr("y")?.extract()?,
+                    },
+                    limit: found.getattr("limit")?.extract()?,
+                    taps: found.getattr("taps")?.extract()?,
+                }))
+            }
+        }
+
+        /// A tap distance's fields: its furthest point's distance, x and y,
+        /// its limit and its tap rows.
+        type TapFields = (f64, f64, f64, i64, Vec<String>);
+
+        fn tap_fields(t: rows::native::TapDistance) -> TapFields {
+            (
+                t.furthest.distance,
+                t.furthest.x,
+                t.furthest.y,
+                t.limit,
+                t.taps,
+            )
+        }
+
+        /// native.py's `NativeRing`, by its fields.
+        struct NR(rows::native::Ring);
+
+        impl<'py> FromPyObject<'_, 'py> for NR {
+            type Error = PyErr;
+
+            fn extract(ring: Borrowed<'_, 'py, PyAny>) -> PyResult<Self> {
+                let (left, right): (Bound<'_, PyAny>, Bound<'_, PyAny>) =
+                    ring.getattr("columns")?.extract()?;
+                let (top, bottom): (String, String) = ring.getattr("taps")?.extract()?;
+                Ok(NR(rows::native::Ring {
+                    name: ring.getattr("name")?.extract()?,
+                    net: ring.getattr("net")?.extract()?,
+                    kind: ring.getattr("kind")?.extract()?,
+                    taps: (top, bottom),
+                    rows: ring.getattr("rows")?.extract()?,
+                    columns: (super::rect_of(&left)?, super::rect_of(&right)?),
+                    shapes: super::shapes_of(&ring.getattr("shapes")?, super::Read::All)?,
+                    around: ring.getattr("around")?.extract()?,
+                }))
+            }
+        }
+
+        /// A ring's columns' sides and its shapes, each its layer, sides
+        /// and net.
+        type RingFields = (
+            ((i64, i64, i64, i64), (i64, i64, i64, i64)),
+            Vec<(String, (i64, i64, i64, i64), String)>,
+        );
+
+        fn ring_fields(r: rows::native::Ring) -> RingFields {
+            (
+                (sides(r.columns.0), sides(r.columns.1)),
+                r.shapes
+                    .into_iter()
+                    .map(|s| (s.layer, sides(s.rect), s.net))
+                    .collect(),
+            )
+        }
+
         /// A rectangle's sides.
         fn sides(r: devices::Rect) -> (i64, i64, i64, i64) {
             (r.x0, r.y0, r.x1, r.y1)
@@ -1823,6 +2140,14 @@ mod _placement {
                     };
                     found
                 };
+            rows::native::Contact::obstacle as "NativeContact.obstacle"
+                => |c: NC| c.0.obstacle();
+            rows::native::TapDistance::moved as "TapDistance.moved"
+                => |t: TD, dx: i64, dy: i64| tap_fields(t.0.moved(dx, dy));
+            rows::native::TapDistance::describe as "TapDistance.describe"
+                => |t: TD| t.0.describe();
+            rows::native::Ring::moved as "NativeRing.moved"
+                => |r: NR, dx: i64, dy: i64| ring_fields(r.0.moved(dx, dy));
             rows::planning::MosRow::bulk as "MosRow.bulk"
                 => |row: Planned| row.0.bulk().map(str::to_string);
             rows::declarations::Transistors::names as "Transistors.left + (Transistors.right or ())"

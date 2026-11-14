@@ -7,14 +7,22 @@ reaches and steps that placement measures (`Reach`, `Apart`, `StepReach`,
 (`RowsError`), which `AtLeast` raises, and what both read of the gaps and
 the frames (`free`, `adjacent`, `aligned`). native.py and declarations.py
 re-export them.
+
+What both read of the gaps and the frames is the crate `placed`'s
+(rows/placed.rs), which `adjacent` and `aligned` call through
+ic.ledare.layout._core; `free` is the type of each gap, which only Python
+tells. The Rust holds the gaps and the reaches as data of its own, and
+writes a gap as `AtLeast.__repr__` does (`placed::Gap`'s copy, which
+mirrored_test holds to it).
 """
 
 from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from itertools import pairwise
 from typing import Literal
+
+from ic.ledare.layout import _core
 
 
 class RowsError(ValueError):
@@ -122,11 +130,7 @@ def adjacent(frames: Sequence[str]) -> tuple[tuple[int, int], ...]:
     """The rows of each gap between rows, the one above and the one below
     it, by their index among rows top to bottom, frame by frame, whose
     frames are ``frames``: each two neighbours of one frame."""
-    return tuple(
-        (i, i + 1)
-        for i, (upper, lower) in enumerate(pairwise(frames))
-        if upper == lower
-    )
+    return tuple(_core.adjacent(list(frames)))
 
 
 def aligned(
@@ -141,15 +145,4 @@ def aligned(
     frames aligned at their tops, its bottom row for those aligned at their
     bottoms, else the row of it that ``align`` names. Empty where one frame
     is placed."""
-    own: dict[str, list[int]] = {}
-    for i, frame in enumerate(row_frames):
-        own.setdefault(frame, []).append(i)
-    named = align if isinstance(align, tuple) else ()
-    return tuple(
-        own[f][0]
-        if align == "top"
-        else own[f][-1]
-        if align == "bottom"
-        else next(i for i in own[f] if row_names[i] == named[k])
-        for k, f in enumerate(frames)
-    )
+    return tuple(_core.aligned(list(frames), list(row_frames), list(row_names), align))

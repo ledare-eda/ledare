@@ -1,6 +1,6 @@
 //! Deterministic clearance between independently placed shape sets: the
 //! logic of spacing.py, which calls it through ic.ledare.layout._core
-//! (proposals/rows_in_rust.md, step 6), on the rules of the crate `tech`
+//! (proposals/done/rows_in_rust.md, step 6), on the rules of the crate `tech`
 //! that its `Tech` holds.
 //!
 //! A shape and an obstacle are Python's values, `Shape` and `Obstacle`

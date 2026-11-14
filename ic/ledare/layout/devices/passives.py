@@ -24,14 +24,14 @@ Each returns a `Drawing`, in its own coordinates; it adds nothing to a cell.
 
 They are drawn in Rust, by the crate `devices` (passives.rs), which this
 module calls through ic.ledare.layout._core with the rules that its `Tech`
-holds (proposals/rows_in_rust.md, step 7): it converts the arguments and
+holds (proposals/done/rows_in_rust.md, step 7): it converts the arguments and
 makes Python's values of what the Rust returns.
 """
 
 from __future__ import annotations
 
 from collections.abc import Collection, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import _core
@@ -181,19 +181,4 @@ def matched_heads(tech: Tech, drawing: Drawing, *, least: bool = False) -> Drawi
     head's current asks for two cuts; with `least`, every head at least a
     via's pad either way, as a row of resistors draws them. Others are as
     drawn, and so is every head where the PDK gives no figure."""
-    heads = [(t.name, t.matched, t.shape.rect) for t in drawing.terminals]
-    found = _core.matched_heads(tech._core, heads, least)
-    if found is None:
-        return drawing
-    shapes = list(drawing.shapes)
-    terminals: list[Terminal] = []
-    for t, head in zip(drawing.terminals, found, strict=True):
-        if head is None:
-            terminals.append(t)
-            continue
-        rect, grew = head
-        shape = Shape(t.shape.layer, Rect(*rect), t.shape.net)
-        if grew:
-            shapes.append(shape)
-        terminals.append(replace(t, shape=shape))
-    return Drawing(shapes, terminals, drawing.turnable, drawing.clearance)
+    return _drawing(_core.with_matched_heads(tech._core, drawing, least))

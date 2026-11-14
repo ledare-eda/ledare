@@ -1,5 +1,5 @@
 //! The crate `rows`: the rows' placement in Rust, as the rows' port moves
-//! it stage by stage (proposals/rows_in_rust.md), beside the Python that it
+//! it stage by stage (proposals/done/rows_in_rust.md), beside the Python that it
 //! replaces, which `ic.ledare.layout.rows._placement` calls
 //! (placement_extension.rs). The Stick front end reads a row's pattern and
 //! checks a declaration with it too.
@@ -24,6 +24,12 @@
 //! - [`taps`]: the tap rows that reach a transistor row, its tap distance
 //!   once the rows are placed, and how far apart its tap rows may move
 //!   (rows/taps.py), by the tap distance of the crate `taps`.
+//! - [`native`]: the rows placed, one frame or frames side by side, passive
+//!   rows among them, their contacts, pins, objects and bounds, the
+//!   reaches, steps, least gaps and edges, and placing them again at given
+//!   gaps (rows/native.py).
+//! - [`messages`]: the placement on messages, `place(PlaceRequest) ->
+//!   PlaceResult` (rows/placement.proto).
 //! - [`text`]: what these read of Python's text and values, so that their
 //!   words are Python's.
 //!
@@ -35,7 +41,9 @@ use std::fmt;
 pub mod building;
 pub mod checking;
 pub mod declarations;
+pub mod messages;
 pub mod mirroring;
+pub mod native;
 pub mod planning;
 pub mod rings;
 pub mod stacking;

@@ -2,8 +2,8 @@
 
 Status: started; step 1 (this proposal) and step 3 (CP-SAT from Rust) are done.
 It starts once step 11 of [lowering.md](lowering.md) and
-[rows_in_rust.md](rows_in_rust.md) are done; steps 2 and 3 below, and some leaf
-algorithms of steps 5 to 8, may start before
+[rows_in_rust.md](done/rows_in_rust.md) are done; steps 2 and 3 below, and some
+leaf algorithms of steps 5 to 8, may start before
 ([Starting early](#starting-early)). Step 11's MRs are named here as its plan
 numbers them: 11.1 the completion's rule a field of the request, 11.2 a crossing
 as a record and each conflict term's axis, 11.3 graph.proto, 11.4
