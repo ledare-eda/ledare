@@ -591,6 +591,61 @@ py_test(
     ],
 )
 
+# What the lowering's crates compute as Python does where Rust's own would
+# differ (proposals/lowering_in_rust.md, "Exactness"): Python's floor
+# division and remainder, and an insertion-ordered map, the crate `exact`,
+# which every crate of the port reads.
+rust_library(
+    name = "exact_rust",
+    srcs = [
+        "exact.rs",
+        "exact_tests.rs",
+    ],
+    crate_name = "exact",
+    # Overflow checks, as Python's ints don't wrap: a quotient past 64 bits
+    # panics rather than wraps.
+    rustc_flags = ["-Coverflow-checks=on"],
+    visibility = ["//visibility:private"],
+)
+
+# Python's division and remainder at every sign and at the ends of 64
+# bits, and the ordered map's order.
+rust_test(
+    name = "exact_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":exact_rust",
+)
+
+# Python's random numbers, for the tests of the lowering's crates whose
+# cases a Python test draws from its seeds: CPython's Mersenne Twister and
+# its `getrandbits`, `randrange`, `randint` and `random`, the crate
+# `py_random`, which no lowering reads.
+rust_library(
+    name = "py_random_rust",
+    testonly = True,
+    srcs = [
+        "py_random.rs",
+        "py_random_tests.rs",
+    ],
+    crate_name = "py_random",
+    # Overflow checks, as Python's ints don't wrap.
+    rustc_flags = ["-Coverflow-checks=on"],
+    visibility = ["//visibility:private"],
+)
+
+# The numbers that CPython 3.12 draws from four seeds.
+rust_test(
+    name = "py_random_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":py_random_rust",
+)
+
 # The lowering's differences in Rust (proposals/lowering_in_rust.md,
 # "Starting early"): constraints.py's longest paths, tied classes and cycle
 # check, the crate `differences`, which the port's later steps read.
@@ -605,6 +660,7 @@ rust_library(
     # panics rather than wraps.
     rustc_flags = ["-Coverflow-checks=on"],
     visibility = ["//visibility:private"],
+    deps = [":exact_rust"],
 )
 
 # constraints_test.py's case of the tied classes, held to the longest paths
@@ -619,4 +675,42 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":differences_rust",
+)
+
+# Where cuts fit within the shapes that a cut lands on, cut_room.py in Rust
+# (proposals/lowering_in_rust.md, "Starting early"): the crate `cut_room`,
+# on geometry's `Rect`, which the port's realization reads.
+rust_library(
+    name = "cut_room_rust",
+    srcs = [
+        "cut_room.rs",
+        "cut_room_tests.rs",
+    ],
+    crate_name = "cut_room",
+    # Overflow checks, as Python's ints don't wrap: a length past 64 bits
+    # panics rather than wraps.
+    rustc_flags = ["-Coverflow-checks=on"],
+    visibility = ["//visibility:private"],
+    deps = [
+        ":exact_rust",
+        "//ic/ledare/layout:geometry_rust",
+    ],
+)
+
+# cut_room_test.py's cases, its random ones drawn from its seeds by
+# Python's generator (`py_random`), with the counts that the Python gives on
+# them;
+# native_access_test.py's reading of the ranges; and what those miss: no
+# shapes, touching and overlapping ones, the refusals' words, bounds, and
+# negative coordinates.
+rust_test(
+    name = "cut_room_rust_test",
+    # Small: 20 s at a load of 57 on 32 cores, most of it the mirror test's
+    # 21,003 cases with their two mirror images each.
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":cut_room_rust",
+    deps = [":py_random_rust"],
 )

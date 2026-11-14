@@ -16,18 +16,6 @@ fn adjacency(edges: &[(&'static str, &'static str, i64)]) -> Adjacency<&'static 
 }
 
 #[test]
-fn an_ordered_map_keeps_the_first_insertions_place() {
-    let mut map = Ordered::new();
-    map.insert("b", 1);
-    map.insert("a", 2);
-    map.insert("b", 3);
-    *map.setdefault("c", || 4) += 1;
-    *map.setdefault("a", || 0) += 10;
-    let entries: Vec<_> = map.iter().map(|(&k, &v)| (k, v)).collect();
-    assert_eq!(entries, [("b", 3), ("a", 12), ("c", 5)]);
-}
-
-#[test]
 fn the_longest_paths_reach_each_variable_once_by_the_longest() {
     // a -> b by 1 and by way of c by 2 + 3: b's longest is 5; d is
     // unreachable from a.
@@ -237,18 +225,4 @@ fn the_checks_passes_and_waits_are_constraints_pys() {
 fn a_system_that_holds_has_no_cycle() {
     let edges = [(0, 1, 5), (1, 2, -3), (2, 0, -2)];
     assert_eq!(positive_cycle(3, &edges, 0), None);
-}
-
-#[test]
-fn floor_division_is_pythons() {
-    for (a, b, expected) in [
-        (5, 2, 2),
-        (-5, 2, -3),
-        (5, -2, -3),
-        (-5, -2, 2),
-        (4, -2, -2),
-        (0, -3, 0),
-    ] {
-        assert_eq!(floor_div(a, b), expected, "{a} // {b}");
-    }
 }

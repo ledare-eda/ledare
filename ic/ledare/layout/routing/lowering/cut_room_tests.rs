@@ -1,0 +1,1050 @@
+//! Where cuts fit within the shapes that a cut lands on, as cut_room.py
+//! finds it: cut_room_test.py's cases, on GF180MCU's via1, 0.26 um, 0.26 um
+//! apart, enclosed by m1 by 0 on its sides and 0.06 at its ends, and by m2
+//! by 0.01 and 0.06, its random ones drawn from its seeds by Python's
+//! generator (`py_random`), with the counts that the Python gives on them;
+//! native_access_test.py's reading of the ranges, on the heads that its
+//! lowering drew; and what those miss: no shapes, shapes that touch or
+//! overlap, the extremes of a space, the refusals' words, bounds, and
+//! places at negative coordinates, where Python's floor division matters.
+
+use super::*;
+use py_random::Random;
+
+// GF180MCU's via1 (gf180mcuD.txtpb), which cut_room_test.py reads from the
+// descriptor: its size, space, array space and array, and the grid.
+const SIZE: i64 = 260;
+const SPACE: i64 = 260;
+const PITCH: i64 = SIZE + SPACE;
+const GRID: i64 = 5;
+const ARRAY_SPACE: i64 = 360;
+const ARRAY_CUTS: i64 = 4;
+const ENCLOSURES: Enclosures = Enclosures {
+    below: (0, 60),
+    above: (10, 60),
+};
+
+// A matched gate's head on gf180mcuD, 0.46 um of m1, and an m2 track of its
+// least width running along it, within its height.
+const HEAD_HEIGHT: i64 = 460;
+const TRACK: Rect = Rect {
+    x0: -20_000,
+    y0: 90,
+    x1: 20_000,
+    y1: 370,
+};
+
+fn rect(x0: i64, y0: i64, x1: i64, y1: i64) -> Rect {
+    Rect::new(x0, y0, x1, y1)
+}
+
+/// A cut of via1 at `(x, y)`.
+fn square(x: i64, y: i64) -> Rect {
+    rect(x, y, x + SIZE, y + SIZE)
+}
+
+/// The places of via1's cuts within `lows` and `highs`, replacing the
+/// single cut `origin`, by default centred on the first low across and the
+/// first high along, on the grid (cut_room_test.py's `_places`).
+fn placed_in(lows: &[Rect], highs: &[Rect], others: &[Rect], origin: Option<Rect>) -> Vec<Place> {
+    let origin = origin.unwrap_or_else(|| {
+        Rect::centered(
+            floor_div(lows[0].cx(), GRID) * GRID,
+            floor_div(highs[0].cy(), GRID) * GRID,
+            SIZE,
+            SIZE,
+        )
+        .expect("a cut")
+    });
+    places(
+        lows,
+        highs,
+        others,
+        SIZE,
+        SPACE,
+        &ENCLOSURES,
+        GRID,
+        &origin,
+        None,
+        ARRAY_SPACE,
+        ARRAY_CUTS,
+    )
+    .expect("on the grid")
+}
+
+fn fit(lows: &[Rect], highs: &[Rect], others: &[Rect]) -> bool {
+    fits(lows, highs, others, SIZE, SPACE, &ENCLOSURES)
+}
+
+#[test]
+fn a_head_and_a_track_along_it_hold_as_many_as_fit_centred() {
+    // A head 1.4 um wide holds three cuts under the track along it,
+    // centred in it, the track's sides enclosing them across.
+    let head = rect(-700, 0, 700, HEAD_HEIGHT);
+    assert_eq!(
+        placed_in(&[head], &[TRACK], &[], None),
+        [(-650, 100), (-130, 100), (390, 100)]
+    );
+}
+
+#[test]
+fn room_for_one_is_none() {
+    // A head a grid step short of two cuts and their space holds one,
+    // which is no place: the single cut stays where it is.
+    let head = rect(0, 0, 2 * SIZE + SPACE - GRID, HEAD_HEIGHT);
+    assert_eq!(placed_in(&[head], &[TRACK], &[], None), []);
+    let wider = head.grown(GRID, 0).expect("a head");
+    assert_eq!(placed_in(&[wider], &[TRACK], &[], None).len(), 2);
+}
+
+#[test]
+fn none_fits_across_shapes_that_don_t_overlap() {
+    let (low, high) = (rect(0, 0, 2000, HEAD_HEIGHT), rect(3000, 90, 6000, 370));
+    assert_eq!(placed_in(&[low], &[high], &[], None), []);
+}
+
+#[test]
+fn a_cut_near_takes_its_places() {
+    // Another cut beside the head, nearer than the space to its last
+    // place, leaves the places that it doesn't stand near.
+    let head = rect(-700, 0, 700, HEAD_HEIGHT);
+    let other = square(700 + 100, 100);
+    let found = placed_in(&[head], &[TRACK], &[other], None);
+    assert_eq!(found.len(), 2);
+    for (x, _) in found {
+        assert!(other.x0 - (x + SIZE) >= SPACE, "{x}");
+    }
+}
+
+/// A head and its mirror image about x = 0, each under its single cut's
+/// mirror image, hold mirror images, `count` of them.
+fn mirrored_heads(head: Rect, single: Rect, count: usize) {
+    let mirror = |r: Rect| rect(-r.x1, r.y0, -r.x0, r.y1);
+    let found = placed_in(&[head], &[TRACK], &[], Some(single));
+    assert_eq!(found.len(), count);
+    let mut images: Vec<Place> = found.iter().map(|&(x, y)| (-x - SIZE, y)).collect();
+    images.sort();
+    assert_eq!(
+        images,
+        placed_in(&[mirror(head)], &[TRACK], &[], Some(mirror(single)))
+    );
+}
+
+#[test]
+fn mirror_images_hold_mirror_images() {
+    // With an even slack.
+    mirrored_heads(rect(1000, 0, 3000, HEAD_HEIGHT), square(1200, 100), 4);
+}
+
+#[test]
+fn mirror_images_hold_mirror_images_with_an_odd_slack() {
+    // A head 1.995 um long leaves an odd number of grid steps of slack
+    // about its four cuts, which the centring rounds towards the single cut
+    // that they replace, so its mirror image rounds the other way: the cuts
+    // are mirror images still, not a grid step apart.
+    let head = rect(1000, 0, 2995, HEAD_HEIGHT);
+    let slack = head.width() - SIZE - 3 * PITCH;
+    assert_eq!(floor_mod(floor_div(slack, GRID), 2), 1);
+    mirrored_heads(head, square(1200, 100), 4);
+}
+
+#[test]
+fn an_array_keeps_the_array_space() {
+    // Wide shapes that hold four cuts each way keep them V1.2b's 0.36 um
+    // apart, which fits fewer than 0.26 would.
+    let side = 4 * SIZE + 3 * SPACE + 2 * 60;
+    let wide = rect(0, 0, side, side);
+    let found = placed_in(&[wide], &[wide], &[], None);
+    assert_eq!(found.len(), 9);
+    let xs: Vec<i64> = found
+        .iter()
+        .map(|p| p.0)
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect();
+    assert_eq!(xs[1] - xs[0], SIZE + ARRAY_SPACE);
+}
+
+#[test]
+fn a_place_beyond_the_range_of_the_head_and_the_track() {
+    // A via at its track's end, whose pad on m2 encloses its cut where the
+    // track alone doesn't: its place and one in the head under the track, a
+    // pitch away, are two, where the head and the track hold one alone.
+    let cut = square(0, 100);
+    let pad = rect(-60, 90, SIZE + 60, 370);
+    let track = rect(-20_000, 90, SIZE + 10, 370);
+    let head = rect(-SPACE - SIZE - 40, 0, SIZE + 60, HEAD_HEIGHT);
+    let found = placed_in(&[head], &[track, pad], &[], Some(cut));
+    assert_eq!(found.len(), 2);
+    assert!(found.contains(&(cut.x0, cut.y0)));
+    assert_eq!(placed_in(&[head], &[track], &[], Some(cut)), []);
+}
+
+#[test]
+fn two_wherever_fits_finds_room_for_two() {
+    // On shapes made up at random, some big enough for arrays of 4 x 4 cuts
+    // or more, the places are two or more exactly where `fits` finds room
+    // for two, so that the lowering draws two wherever the redundant cuts'
+    // check would, on the shapes that both see; each is on the grid, within
+    // one of the shapes below and one above that overlap by their
+    // enclosures, and the space from the others and from each other, the
+    // array's where the places are an array.
+    let mut rng = Random::new(0);
+    let shape = |rng: &mut Random, scale: i64| {
+        let (x, y) = (rng.randrange(0, 2000, 5), rng.randrange(0, 2000, 5));
+        let width = rng.randrange(5, scale, 5);
+        rect(x, y, x + width, y + rng.randrange(5, scale, 5))
+    };
+    let cut = |rng: &mut Random| square(rng.randrange(0, 2000, 5), rng.randrange(0, 2000, 5));
+    let (mut agreed, mut arrays, mut total) = ([0; 2], 0, 0);
+    for case in 0..600 {
+        let scale = if case % 3 == 0 { 4000 } else { 1600 };
+        let count = rng.randrange(1, 4, 1);
+        let lows: Vec<Rect> = (0..count).map(|_| shape(&mut rng, scale)).collect();
+        let count = rng.randrange(1, 4, 1);
+        let highs: Vec<Rect> = (0..count).map(|_| shape(&mut rng, scale)).collect();
+        let count = rng.randrange(0, 4, 1);
+        let others: Vec<Rect> = (0..count).map(|_| cut(&mut rng)).collect();
+        let origin = cut(&mut rng);
+        let found = placed_in(&lows, &highs, &others, Some(origin));
+        let fits = fit(&lows, &highs, &others);
+        assert_eq!(
+            found.len() >= 2,
+            fits,
+            "{lows:?} {highs:?} {others:?} {found:?}"
+        );
+        agreed[usize::from(fits)] += 1;
+        total += found.len();
+        let within = ranges(&lows, &highs, SIZE, &ENCLOSURES);
+        let array = is_array(&found, ARRAY_CUTS);
+        arrays += usize::from(array);
+        let apart = if array { ARRAY_SPACE } else { SPACE };
+        for (i, &(x, y)) in found.iter().enumerate() {
+            assert_eq!((floor_mod(x, GRID), floor_mod(y, GRID)), (0, 0));
+            assert!(
+                within
+                    .iter()
+                    .any(|r| r.0 <= x && x <= r.2 && r.1 <= y && y <= r.3),
+                "{:?} {lows:?} {highs:?}",
+                (x, y)
+            );
+            assert!(clear((x, y), &others, SIZE, SPACE));
+            let rest: Vec<Rect> = found[i + 1..].iter().map(|&(u, v)| square(u, v)).collect();
+            assert!(clear((x, y), &rest, SIZE, apart));
+        }
+    }
+    // Both outcomes are tested, many times, and arrays too: as many as
+    // the Python gives on these cases, and as many places.
+    assert!(agreed.iter().all(|&n| n > 50), "{agreed:?}");
+    assert!(arrays > 10, "{arrays}");
+    assert_eq!((agreed, arrays, total), ([381, 219], 34, 1551));
+}
+
+/// A case of the mirror test: shapes below, shapes above, the single cut
+/// that their cuts replace and other cuts.
+type Case = (Vec<Rect>, Vec<Rect>, Rect, Vec<Rect>);
+
+/// Cases that reviews of !310 found off their mirror images. Two ranges of
+/// one pair of shapes that tied, a grid step apart: a head, its track and
+/// the single cut.
+fn tied_ranges() -> Case {
+    (
+        vec![rect(2920, 0, 3155, 260)],
+        vec![rect(2920, 0, 3185, 260)],
+        square(2960, 0),
+        vec![],
+    )
+}
+
+/// And two other cuts whose centroid is on the axis between two places
+/// but which aren't mirror images, when the ranking summed their
+/// distances.
+fn centred_others() -> Case {
+    (
+        vec![rect(-400, -300, 400, 300)],
+        vec![rect(-500, -310, 500, 310)],
+        rect(-730, -130, -470, 130),
+        vec![rect(-1200, -30, -940, 230), rect(-900, -230, -640, 30)],
+    )
+}
+
+/// And a configuration symmetric about the diagonal y = x, whose places
+/// that tie on every distance aren't mirror images about x or y.
+fn diagonal_case() -> Case {
+    (
+        vec![rect(185, 20, 1695, 515), rect(20, 185, 515, 1695)],
+        vec![rect(180, 5, 1695, 545), rect(5, 180, 545, 1695)],
+        rect(-170, -170, 90, 90),
+        vec![],
+    )
+}
+
+// How many cases the mirror test draws: the review found 3 of 20,000 such
+// cases off their mirror images before ties between ranges were broken by
+// what mirrors.
+const MIRROR_CASES: usize = 20_000;
+
+// How many it draws of each of five symmetries: about the single cut's
+// diagonal, a quarter turn, about its vertical, about its horizontal, and
+// about both.
+const SYMMETRIC_CASES: usize = 200;
+
+// At most one in this many configurations that are their own mirror images
+// may have no fill of two that is its own mirror image too, the claim's one
+// exception.
+const EXCEPTIONS: usize = 10;
+
+/// `r`'s mirror image about x = 0 (`axis` 0), else about y = 0.
+fn mirrored(r: &Rect, axis: usize) -> Rect {
+    if axis == 0 {
+        rect(-r.x1, r.y0, -r.x0, r.y1)
+    } else {
+        rect(r.x0, -r.y1, r.x1, -r.y0)
+    }
+}
+
+/// A random length along a shape, on the grid.
+fn length(rng: &mut Random) -> i64 {
+    rng.randrange(SIZE, 5 * PITCH, GRID)
+}
+
+/// A random width across a shape, on the grid.
+fn width(rng: &mut Random) -> i64 {
+    rng.randrange(SIZE, 2 * PITCH, GRID)
+}
+
+/// A random shape whose corner is within `dx` and `dy` of `r`'s.
+fn near(rng: &mut Random, r: &Rect, dx: i64, dy: i64) -> Rect {
+    let x0 = r.x0 + rng.randrange(-dx, dx, GRID);
+    let y0 = r.y0 + rng.randrange(-dy, dy, GRID);
+    let along = length(rng);
+    rect(x0, y0, x0 + along, y0 + width(rng))
+}
+
+/// A random case: a head, with a second below it in a third of the cases,
+/// a track along it, with a second above it in another third, the single
+/// cut on the head and up to two other cuts near it (`_case`).
+fn random_case(rng: &mut Random, i: usize) -> Case {
+    let (x, y) = (rng.randrange(0, 2000, GRID), rng.randrange(0, 2000, GRID));
+    let along = length(rng);
+    let low = rect(x, y, x + along, y + width(rng));
+    let mut lows = vec![low];
+    if i % 3 == 1 {
+        lows.push(near(rng, &low, PITCH, PITCH));
+    }
+    let mut highs = vec![near(rng, &low, PITCH, 60)];
+    if i % 3 == 2 {
+        let first = highs[0];
+        highs.push(near(rng, &first, PITCH, PITCH));
+    }
+    let ox = rng.randrange(low.x0, low.x1, GRID);
+    let oy = rng.randrange(low.y0, low.y1, GRID);
+    let count = rng.randrange(0, 3, 1);
+    let others = (0..count)
+        .map(|_| {
+            let u = rng.randrange(low.x0 - PITCH, low.x1 + PITCH, GRID);
+            square(u, rng.randrange(low.y0 - PITCH, low.y1 + PITCH, GRID))
+        })
+        .collect();
+    (lows, highs, square(ox, oy), others)
+}
+
+/// `r`'s mirror image about the diagonal through the origin.
+fn diagonal(r: Rect, _: i64) -> Rect {
+    rect(r.y0, r.x0, r.y1, r.x1)
+}
+
+/// `r` turned a quarter about (c / 2, c / 2).
+fn turn(r: Rect, c: i64) -> Rect {
+    rect(c - r.y1, r.x0, c - r.y0, r.x1)
+}
+
+fn half(r: Rect, c: i64) -> Rect {
+    turn(turn(r, c), c)
+}
+
+fn three(r: Rect, c: i64) -> Rect {
+    turn(half(r, c), c)
+}
+
+/// `r`'s mirror images about x = c / 2, y = c / 2 and both.
+fn across(r: Rect, c: i64) -> Rect {
+    rect(c - r.x1, r.y0, c - r.x0, r.y1)
+}
+
+fn along(r: Rect, c: i64) -> Rect {
+    rect(r.x0, c - r.y1, r.x1, c - r.y0)
+}
+
+fn both(r: Rect, c: i64) -> Rect {
+    across(along(r, c), c)
+}
+
+/// An image of a shape about the single cut's centre, doubled.
+type Image = fn(Rect, i64) -> Rect;
+
+/// Shapes and other cuts about a single cut, with their images about the
+/// diagonal through its centre, turned a quarter about it three times, or
+/// mirrored about its vertical, its horizontal or both, by turns
+/// (`_symmetric`).
+fn symmetric_case(rng: &mut Random, i: usize) -> Case {
+    let d = rng.randrange(-PITCH, 2 * PITCH, GRID);
+    let origin = square(d, d);
+    let bar = near(rng, &origin, 2 * PITCH, PITCH);
+    let track = rect(bar.x0 - 10, bar.y0 - 10, bar.x1 + 10, bar.y1 + 10);
+    let u = rng.randrange(-2 * PITCH, 3 * PITCH, GRID);
+    let other = square(u, rng.randrange(-2 * PITCH, 3 * PITCH, GRID));
+    // Twice the single cut's centre, (c, c).
+    let c = 2 * d + SIZE;
+    let kinds: [&[Image]; 5] = [
+        &[diagonal],
+        &[turn, half, three],
+        &[across],
+        &[along],
+        &[across, along, both],
+    ];
+    let images = kinds[i % 5];
+    let all_of = |r: Rect| -> Vec<Rect> {
+        let mut found = vec![r];
+        found.extend(images.iter().map(|image| image(r, c)));
+        found
+    };
+    (all_of(bar), all_of(track), origin, all_of(other))
+}
+
+/// The mirror images about the single cut's centre, twice its coordinates
+/// about its vertical, its horizontal or both, under which the
+/// configuration is its own image (`_own_images`).
+fn own_images(case: &Case) -> Vec<(Option<i64>, Option<i64>)> {
+    let (lows, highs, origin, others) = case;
+    let (cx, cy) = (origin.x0 + origin.x1, origin.y0 + origin.y1);
+    let flipped = |r: &Rect, fx: Option<i64>, fy: Option<i64>| -> Rect {
+        let (x0, x1) = fx.map_or((r.x0, r.x1), |f| (f - r.x1, f - r.x0));
+        let (y0, y1) = fy.map_or((r.y0, r.y1), |f| (f - r.y1, f - r.y0));
+        rect(x0, y0, x1, y1)
+    };
+    let seen = |rects: Vec<Rect>| -> Vec<Rect> {
+        let mut rects = rects;
+        rects.sort();
+        rects
+    };
+    [(Some(cx), None), (None, Some(cy)), (Some(cx), Some(cy))]
+        .into_iter()
+        .filter(|&(fx, fy)| {
+            [lows, highs, others].iter().all(|rects| {
+                seen(rects.iter().map(|r| flipped(r, fx, fy)).collect()) == seen(rects.to_vec())
+            })
+        })
+        .collect()
+}
+
+#[test]
+fn mirror_images_of_random_heads_hold_mirror_images() {
+    // Heads, tracks along them, the single cut that their cuts replace and
+    // other cuts near, made up at random on the grid, a third of the cases
+    // with two shapes below and a third with two above, and cases symmetric
+    // about the diagonal through the single cut or turned a quarter about
+    // it, and their mirror images about x = 0 and about y = 0: the places
+    // are mirror images too, the reviewed cases among them.
+    let mut rng = Random::new(1);
+    let mut cases = vec![tied_ranges(), centred_others(), diagonal_case()];
+    cases.extend((0..MIRROR_CASES).map(|i| random_case(&mut rng, i)));
+    cases.extend((0..5 * SYMMETRIC_CASES).map(|i| symmetric_case(&mut rng, i)));
+    let (mut placed, mut exceptions, mut selves, mut total) = (0, 0, 0, 0);
+    for case in &cases {
+        let (lows, highs, origin, others) = case;
+        let found = placed_in(lows, highs, others, Some(*origin));
+        placed += usize::from(found.len() >= 2);
+        total += found.len();
+        // The places are two or more exactly where `fits` finds room for
+        // two, whatever the configuration's symmetry.
+        assert_eq!(
+            found.len() >= 2,
+            fit(lows, highs, others),
+            "{case:?} {found:?}"
+        );
+        let own = own_images(case);
+        selves += usize::from(!own.is_empty());
+        let have: BTreeSet<Place> = found.iter().copied().collect();
+        if !found.iter().all(|&(x, y)| {
+            own.iter().all(|&(fx, fy)| {
+                have.contains(&(
+                    fx.map_or(x, |f| f - x - SIZE),
+                    fy.map_or(y, |f| f - y - SIZE),
+                ))
+            })
+        }) {
+            // Its own mirror image, with no fill of two that is too: the
+            // claim's one exception.
+            exceptions += 1;
+            continue;
+        }
+        for axis in [0, 1] {
+            let image =
+                |rects: &[Rect]| -> Vec<Rect> { rects.iter().map(|r| mirrored(r, axis)).collect() };
+            let found_image = placed_in(
+                &image(lows),
+                &image(highs),
+                &image(others),
+                Some(mirrored(origin, axis)),
+            );
+            let mut expected: Vec<Place> = found
+                .iter()
+                .map(|&(x, y)| {
+                    if axis == 0 {
+                        (-x - SIZE, y)
+                    } else {
+                        (x, -y - SIZE)
+                    }
+                })
+                .collect();
+            expected.sort();
+            assert_eq!(found_image, expected, "{case:?} {axis}");
+        }
+    }
+    // Most cases fill, so the test reads the fills' tie-breaks; and few of
+    // the configurations that are their own mirror images have no fill of
+    // two that is too: as many as the Python gives on these cases, and as
+    // many places.
+    assert!(placed > MIRROR_CASES / 4, "{placed}");
+    assert!(exceptions < selves / EXCEPTIONS, "{exceptions} {selves}");
+    assert_eq!(
+        (placed, exceptions, selves, total),
+        (10_774, 47, 801, 32_403)
+    );
+}
+
+#[test]
+fn the_reviewed_cases_fill_as_the_python_does() {
+    // The reviewed cases' places as cut_room.py gives them: the tied ranges
+    // none, the others two cuts or more, so that the mirror test reads
+    // their ties.
+    for (case, expected) in [
+        (tied_ranges(), vec![]),
+        (centred_others(), vec![(-380, -240), (140, -240)]),
+        (
+            diagonal_case(),
+            vec![(20, 700), (20, 1320), (190, 80), (810, 20)],
+        ),
+    ] {
+        let (lows, highs, origin, others) = &case;
+        assert_eq!(placed_in(lows, highs, others, Some(*origin)), expected);
+    }
+}
+
+#[test]
+fn a_heads_cuts_lie_in_its_ranges_under_its_track() {
+    // native_access_test.py's head with room for two under a track along
+    // it, on sky130A, and the two via1s that the lowering drew there: each
+    // lies in a range of the head and the track, a space apart; on
+    // gf180mcuD, whose via1 asks for end pads, the test reads no ranges.
+    let (head, track) = (rect(-290, 0, 290, 430), rect(-710, 85, 710, 345));
+    let (size, space) = (150, 170);
+    let enclosures = Enclosures {
+        below: (55, 85),
+        above: (55, 85),
+    };
+    let within = ranges(&[head], &[track], size, &enclosures);
+    assert_eq!(within, [(-235, 140, 85, 140), (-205, 140, 55, 140)]);
+    let cuts = [rect(-235, 140, -85, 290), rect(85, 140, 235, 290)];
+    for cut in &cuts {
+        assert_eq!(cut.width(), size);
+        assert!(
+            within
+                .iter()
+                .any(|r| r.0 <= cut.x0 && cut.x0 <= r.2 && r.1 <= cut.y0 && cut.y0 <= r.3),
+            "{cut:?}"
+        );
+    }
+    assert!(cuts[1].x0 - cuts[0].x1 >= space);
+}
+
+#[test]
+fn two_gates_cuts_keep_the_space_from_a_via_drawn_before() {
+    // native_access_test.py's two accesses on one head under one track and
+    // another via1 drawn on the head before the lowering, on gf180mcuD and
+    // sky130A: every cut that the lowering drew is the space from it.
+    let gf180 = [
+        -3545, -3025, -2505, -1985, -1465, -945, -425, 165, 685, 1205, 1725, 3285,
+    ];
+    let sky130 = [
+        -2155, -1835, -1515, -1195, -875, -555, -235, 85, 405, 725, 1045, 2005,
+    ];
+    for (xs, y, other, size, space) in [
+        (gf180.as_slice(), 70, rect(2470, 70, 2730, 330), 260, 260),
+        (sky130.as_slice(), 140, rect(1525, 140, 1675, 290), 150, 170),
+    ] {
+        for &x in xs {
+            assert!(clear((x, y), &[other], size, space), "{x}");
+        }
+        // And a cut a nm nearer than the space isn't.
+        assert!(!clear(
+            (other.x0 - space - size + 1, y),
+            &[other],
+            size,
+            space
+        ));
+    }
+}
+
+#[test]
+fn no_shapes_hold_no_cuts() {
+    let head = rect(-700, 0, 700, HEAD_HEIGHT);
+    assert_eq!(ranges(&[], &[TRACK], SIZE, &ENCLOSURES), []);
+    assert_eq!(ranges(&[head], &[], SIZE, &ENCLOSURES), []);
+    assert!(!fit(&[], &[], &[]));
+    assert!(!fit(&[head], &[], &[]));
+    let origin = square(0, 100);
+    for (lows, highs) in [
+        (&[][..], &[][..]),
+        (&[head][..], &[][..]),
+        (&[][..], &[TRACK][..]),
+    ] {
+        assert_eq!(placed_in(lows, highs, &[], Some(origin)), []);
+    }
+    assert!(clear((0, 0), &[], SIZE, SPACE));
+    assert!(!is_array(&[], ARRAY_CUTS));
+}
+
+#[test]
+fn a_shape_holds_a_cut_each_way_round_once() {
+    // Enclosed by 0 on its sides and 60 at its ends, a shape holds a cut
+    // either way round, each a range, in order; by as much each way, one;
+    // too small a shape, none, or one where it holds a cut one way alone.
+    let r = rect(0, 0, 1000, 1000);
+    assert_eq!(
+        corners(&r, (0, 60), SIZE),
+        [(0, 60, 740, 680), (60, 0, 680, 740)]
+    );
+    assert_eq!(corners(&r, (60, 0), SIZE), corners(&r, (0, 60), SIZE));
+    assert_eq!(corners(&r, (30, 30), SIZE), [(30, 30, 710, 710)]);
+    assert_eq!(corners(&rect(0, 0, SIZE, SIZE), (0, 60), SIZE), []);
+    assert_eq!(
+        corners(&rect(0, 0, SIZE, SIZE + 120), (0, 60), SIZE),
+        [(0, 60, 0, 60)]
+    );
+}
+
+#[test]
+fn shapes_that_touch_hold_no_cut_and_overlapping_ones_their_overlap() {
+    // A low and a high that share an edge, or a corner, share no area, so
+    // no cut lands on both; overlapping ones hold the cuts that both
+    // enclose, and one that overlaps less than a cut holds none.
+    let none = Enclosures {
+        below: (0, 0),
+        above: (0, 0),
+    };
+    let low = rect(0, 0, 1000, 1000);
+    for high in [rect(1000, 0, 2000, 1000), rect(1000, 1000, 2000, 2000)] {
+        assert_eq!(ranges(&[low], &[high], SIZE, &none), []);
+        assert!(!fit(&[low], &[high], &[]));
+    }
+    let high = rect(500, 200, 2000, 800);
+    assert_eq!(ranges(&[low], &[high], SIZE, &none), [(500, 200, 740, 540)]);
+    assert_eq!(ranges(&[low], &[rect(900, 0, 2000, 1000)], SIZE, &none), []);
+    // The ranges don't depend on the shapes' order, each once.
+    let lows = [low, rect(0, 0, 1000, 600)];
+    let highs = [high, rect(500, 200, 2000, 800)];
+    let mut reversed = lows;
+    reversed.reverse();
+    assert_eq!(
+        ranges(&lows, &highs, SIZE, &none),
+        ranges(&reversed, &highs, SIZE, &none)
+    );
+    assert_eq!(
+        ranges(&lows, &highs, SIZE, &none),
+        [(500, 200, 740, 340), (500, 200, 740, 540)]
+    );
+}
+
+#[test]
+fn a_cut_is_clear_at_the_space_along_x_or_along_y() {
+    let other = square(1000, 1000);
+    // The space along x, either side, or along y; a nm nearer, not.
+    for (place, expected) in [
+        ((1000 + SIZE + SPACE, 1000), true),
+        ((1000 + SIZE + SPACE - 1, 1000), false),
+        ((1000 - SPACE - SIZE, 1000), true),
+        ((1000 - SPACE - SIZE + 1, 1000), false),
+        ((1000, 1000 + SIZE + SPACE), true),
+        ((1000, 1000 - SPACE - SIZE + 1), false),
+        // Nearer on a diagonal, but the space away along y: clear.
+        ((1000 + SIZE + 1, 1000 + SIZE + SPACE), true),
+        ((1000, 1000), false),
+    ] {
+        assert_eq!(clear(place, &[other], SIZE, SPACE), expected, "{place:?}");
+    }
+}
+
+#[test]
+fn the_free_places_are_the_extremes_that_cuts_leave() {
+    // A line of places from 0 to 2000 with a cut over its middle: its ends
+    // and the places the space either side of the cut, by x; nothing
+    // where a cut covers it all; the corners of a range, by x then y,
+    // where no cut is near.
+    let line = (0, 0, 2000, 0);
+    let middle = square(900, 0);
+    assert_eq!(
+        free(line, &[middle], SIZE, SPACE),
+        [
+            (0, 0),
+            (900 - SPACE - SIZE, 0),
+            (900 + SIZE + SPACE, 0),
+            (2000, 0)
+        ]
+    );
+    assert_eq!(free((0, 0, 100, 100), &[square(0, 0)], SIZE, SPACE), []);
+    let far = square(10_000, 10_000);
+    assert_eq!(
+        free((0, 0, 100, 50), &[far], SIZE, SPACE),
+        [(0, 0), (0, 50), (100, 0), (100, 50)]
+    );
+}
+
+#[test]
+fn an_array_is_as_many_columns_and_rows() {
+    let grid: Vec<Place> = (0..4)
+        .flat_map(|j| (0..3).map(move |i| (i * 620, j * 620)))
+        .collect();
+    assert!(is_array(&grid, 3));
+    assert!(!is_array(&grid, 4));
+    // No array is of no cuts, or fewer.
+    assert!(!is_array(&grid, 0));
+    assert!(!is_array(&grid, -1));
+}
+
+#[test]
+fn what_is_off_the_grid_is_refused_in_the_pythons_words() {
+    // The first shape off the grid, of the lows, the highs, the others and
+    // the single cut in turn, or the cut's size or its bounds, as
+    // cut_room.py's ValueError words it.
+    let on = rect(0, 0, 1000, 460);
+    let origin = square(0, 0);
+    let refused = |lows: &[Rect],
+                   highs: &[Rect],
+                   others: &[Rect],
+                   size: i64,
+                   origin: &Rect,
+                   bounds: Option<Range>| {
+        places(
+            lows,
+            highs,
+            others,
+            size,
+            SPACE,
+            &ENCLOSURES,
+            GRID,
+            origin,
+            bounds,
+            0,
+            0,
+        )
+        .expect_err("off the grid")
+        .to_string()
+    };
+    for (words, found) in [
+        (
+            "(0.001, 0)-(1, 0.46) um is off the 5 nm grid",
+            refused(&[rect(1, 0, 1000, 460)], &[on], &[], SIZE, &origin, None),
+        ),
+        (
+            "(0, -0.003)-(1, 0.46) um is off the 5 nm grid",
+            refused(
+                &[on],
+                &[rect(0, -3, 1000, 460)],
+                &[rect(-7, 0, 253, 260)],
+                SIZE,
+                &origin,
+                None,
+            ),
+        ),
+        (
+            "(-1.007, -0.002)-(0.253, 0.26) um is off the 5 nm grid",
+            refused(
+                &[on],
+                &[on],
+                &[rect(-1007, -2, 253, 260)],
+                SIZE,
+                &origin,
+                None,
+            ),
+        ),
+        (
+            "(0, 0)-(0.261, 0.26) um is off the 5 nm grid",
+            refused(&[on], &[on], &[], SIZE, &rect(0, 0, 261, 260), None),
+        ),
+        (
+            "the cut or its bounds are off the 5 nm grid",
+            refused(&[on], &[on], &[], 262, &origin, None),
+        ),
+        (
+            "the cut or its bounds are off the 5 nm grid",
+            refused(&[on], &[on], &[], SIZE, &origin, Some((0, 0, 1000, 3))),
+        ),
+    ] {
+        assert_eq!(found, words);
+    }
+}
+
+/// The places of via1's cuts within `lows` and `highs` replacing `origin`,
+/// with their corners within `bounds`.
+fn bounded(lows: &[Rect], highs: &[Rect], origin: &Rect, bounds: Option<Range>) -> Vec<Place> {
+    places(
+        lows,
+        highs,
+        &[],
+        SIZE,
+        SPACE,
+        &ENCLOSURES,
+        GRID,
+        origin,
+        bounds,
+        ARRAY_SPACE,
+        ARRAY_CUTS,
+    )
+    .expect("on the grid")
+}
+
+#[test]
+fn bounds_keep_the_places_within_them() {
+    // The head that holds three cuts holds two left of x = 0, and none
+    // where the bounds leave a range shorter than a pitch, or one place;
+    // bounds far beyond any layout, at 2^60 nm, as cuts.py gives a via that
+    // shares its shapes with no other, whose doubled coordinates the frame
+    // compares, hold what no bounds do: each as cut_room.py places them.
+    let head = rect(-700, 0, 700, HEAD_HEIGHT);
+    let origin = square(-130, 100);
+    let big = floor_div(1 << 60, GRID) * GRID;
+    for (bounds, expected) in [
+        (None, vec![(-650, 100), (-130, 100), (390, 100)]),
+        (Some((-1000, 0, 0, 1000)), vec![(-580, 100), (-60, 100)]),
+        (Some((-1000, 0, -SIZE, 1000)), vec![]),
+        (Some((0, 100, 0, 100)), vec![]),
+        (
+            Some((-big, -big, big, big)),
+            vec![(-650, 100), (-130, 100), (390, 100)],
+        ),
+        (Some((-big, -big, 0, big)), vec![(-580, 100), (-60, 100)]),
+    ] {
+        assert_eq!(
+            bounded(&[head], &[TRACK], &origin, bounds),
+            expected,
+            "{bounds:?}"
+        );
+    }
+}
+
+#[test]
+fn each_way_places_as_the_python_does_below_and_left_of_the_origin() {
+    // Cases at negative coordinates whose places each way decides, found
+    // at random, with the places that cut_room.py gives: pairs about an
+    // axis of a configuration that is its own mirror image (`paired`), of a
+    // cut whose pitch, 75 nm, puts a pair's corners at half a nm from it;
+    // and of a single cut a grid step and a half wider than a cut, whose
+    // centre's axis no cut's corner stands on; and the two free places
+    // furthest apart, where neither an array nor the cuts placed outward
+    // hold two (`furthest`), of a configuration that is its own mirror image
+    // too in the first.
+    let case = |lows: &[Rect], highs: &[Rect], origin: Rect, figures, enclosures| {
+        let (size, space) = figures;
+        places(
+            lows,
+            highs,
+            &[],
+            size,
+            space,
+            &enclosures,
+            GRID,
+            &origin,
+            None,
+            0,
+            0,
+        )
+        .expect("on the grid")
+    };
+    let enclosed = |below, above| Enclosures { below, above };
+    for (found, expected) in [
+        (
+            case(
+                &[
+                    rect(-600, -1900, -555, -1820),
+                    rect(-605, -1820, -560, -1740),
+                ],
+                &[
+                    rect(-605, -1885, -530, -1840),
+                    rect(-630, -1800, -555, -1755),
+                ],
+                rect(-595, -1835, -565, -1805),
+                (30, 45),
+                enclosed((5, 0), (15, 0)),
+            ),
+            [(-600, -1795), (-590, -1875)],
+        ),
+        (
+            case(
+                &[
+                    rect(-980, -1815, -215, -1175),
+                    rect(-1345, -1815, -580, -1175),
+                ],
+                &[
+                    rect(-840, -2230, 55, -1225),
+                    rect(-1615, -2230, -720, -1225),
+                ],
+                rect(-910, -1340, -650, -1080),
+                (SIZE, SPACE),
+                enclosed((15, 0), (15, 10)),
+            ),
+            [(-1170, -1495), (-650, -1495)],
+        ),
+        (
+            case(
+                &[
+                    rect(-2080, -1195, -1490, -600),
+                    rect(-2080, -1850, -1490, -1255),
+                ],
+                &[
+                    rect(-1810, -1575, -1630, -1100),
+                    rect(-1810, -1350, -1630, -875),
+                ],
+                rect(-1550, -1300, -1400, -1150),
+                (150, 175),
+                enclosed((10, 10), (0, 5)),
+            ),
+            [(-1780, -1465), (-1780, -1135)],
+        ),
+        (
+            case(
+                &[rect(-775, -1200, -410, -335), rect(-525, -1525, -160, -660)],
+                &[rect(-580, -2025, 315, -1035), rect(-1250, -825, -355, 165)],
+                rect(-605, -1060, -330, -800),
+                (SIZE, SPACE),
+                enclosed((5, 0), (0, 15)),
+            ),
+            [(-670, -800), (-525, -1320)],
+        ),
+        (
+            case(
+                &[
+                    rect(-1565, -695, -1450, -620),
+                    rect(-1700, -680, -1585, -605),
+                ],
+                &[
+                    rect(-1580, -665, -1505, -575),
+                    rect(-1645, -725, -1570, -635),
+                ],
+                rect(-1590, -665, -1560, -635),
+                (30, 45),
+                enclosed((0, 5), (15, 15)),
+            ),
+            [(-1630, -680), (-1550, -650)],
+        ),
+        (
+            case(
+                &[
+                    rect(-3000, -885, -2035, -245),
+                    rect(-2590, -400, -1995, 180),
+                ],
+                &[rect(-2540, -960, -1925, 80)],
+                rect(-1990, -670, -1730, -410),
+                (SIZE, SPACE),
+                enclosed((10, 15), (0, 15)),
+            ),
+            [(-2310, -875), (-2265, -180)],
+        ),
+        (
+            case(
+                &[
+                    rect(-995, -1980, -520, -1460),
+                    rect(-1025, -2215, -505, -1755),
+                ],
+                &[
+                    rect(-1290, -2220, -800, -1655),
+                    rect(-1690, -2445, -1230, -2205),
+                ],
+                rect(-1240, -1870, -1090, -1720),
+                (150, 175),
+                enclosed((15, 15), (0, 10)),
+            ),
+            [(-1010, -2200), (-980, -1805)],
+        ),
+    ] {
+        assert_eq!(found, expected);
+    }
+}
+
+/// `case` moved by (dx, dy).
+fn moved(case: &Case, dx: i64, dy: i64) -> Case {
+    let all = |rects: &[Rect]| -> Vec<Rect> { rects.iter().map(|r| r.moved(dx, dy)).collect() };
+    let (lows, highs, origin, others) = case;
+    (all(lows), all(highs), origin.moved(dx, dy), all(others))
+}
+
+#[test]
+fn places_far_below_and_left_of_the_origin_move_with_the_shapes() {
+    // The mirror test's cases, moved by whole grid steps far into negative
+    // coordinates, give the places moved alike, for via1 and for a cut whose
+    // pitch is an odd number of nm, so that a pair about an axis stands at
+    // half a nm and the grid's steps from it, which Python's floor division
+    // takes downward at every sign where Rust's would take them towards 0.
+    let mut rng = Random::new(2);
+    let mut cases: Vec<Case> = (0..100).map(|i| random_case(&mut rng, i)).collect();
+    cases.extend((0..100).map(|i| symmetric_case(&mut rng, i)));
+    for (size, space) in [(SIZE, SPACE), (150, 175)] {
+        let held = |case: &Case| {
+            let (lows, highs, origin, others) = case;
+            places(
+                lows,
+                highs,
+                others,
+                size,
+                space,
+                &ENCLOSURES,
+                GRID,
+                origin,
+                None,
+                ARRAY_SPACE,
+                ARRAY_CUTS,
+            )
+            .expect("on the grid")
+        };
+        let mut filled = 0;
+        for case in &cases {
+            // The other cuts as wide as this one.
+            let (lows, highs, origin, others) = case;
+            let resized = |r: &Rect| rect(r.x0, r.y0, r.x0 + size, r.y0 + size);
+            let case = (
+                lows.clone(),
+                highs.clone(),
+                resized(origin),
+                others.iter().map(resized).collect(),
+            );
+            let found = held(&case);
+            filled += usize::from(found.len() >= 2);
+            let (dx, dy) = (-7_000_005, -3_000_010);
+            let expected: Vec<Place> = found.iter().map(|&(x, y)| (x + dx, y + dy)).collect();
+            assert_eq!(held(&moved(&case, dx, dy)), expected, "{case:?}");
+        }
+        assert!(filled > 60, "{filled}");
+    }
+}
+
+#[test]
+#[should_panic(expected = "empty rectangle")]
+fn a_cut_of_no_size_panics_as_the_pythons_rect_raises() {
+    // cut_room.py's `Rect` of a cut of no size raises, as this panics: a
+    // fault, which no PDK's cut reaches.
+    let head = rect(-700, 0, 700, HEAD_HEIGHT);
+    let _ = places(
+        &[head],
+        &[TRACK],
+        &[],
+        0,
+        SPACE,
+        &ENCLOSURES,
+        GRID,
+        &square(0, 100),
+        None,
+        0,
+        0,
+    );
+}

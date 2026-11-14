@@ -333,7 +333,11 @@ sources, and computes them again only where the digest differs: the library
 doesn't change during the port, so the Python runs once a recording. Each port
 MR runs the comparison, with the Rust's unit tests. Drawing the 59 layouts took
 about 1,100 s of CPU, most of it the lowering's: the Python pays its part once,
-and the Rust its own in each MR.
+and the Rust its own in each MR. Where the comparison or step 10 measures the
+Rust's time, it builds the Rust with `-c opt`, as Bazel's default build doesn't
+optimise: on cut_room_test.py's mirror cases, at a load of about 35 on 32 cores,
+the Python took 35 s of CPU, the Rust of the default build 12 to 17 s, and with
+`-c opt` 1.1 to 1.4 s.
 
 **The small suite,** for good, is MR 11.8's curated corpus: about 20 requests
 from Ledare's own fixtures, one per path of the program, each kind of failure
@@ -371,14 +375,14 @@ rooms and the failures.
 
   - Python's `//` and `%` floor, Rust's `/` and `%` truncate: about 80 lines of
     the library divide by `//`, on coordinates that can be negative, and the
-    ceiling idiom `-(-a // b)`. A floor division of the crate's own, tested at
-    every sign.
+    ceiling idiom `-(-a // b)`. The crate `exact`'s `floor_div` and `floor_mod`,
+    tested at every sign.
   - Python's `min` and `max` return the first of equal keys; Rust's `max_by_key`
     returns the last (graph_rows.py:329's `max(below, key=...)` ties two shapes
     that differ only in layer or y0). Sorts are stable, as Python's.
   - Python's dicts keep their order of insertion; Rust's `HashMap` and `HashSet`
     iterate in an order random per process. Where an iteration reaches output,
-    an insertion-ordered map (indexmap, a new crate) or a `BTreeMap`.
+    an insertion-ordered map (`exact::Ordered`) or a `BTreeMap`.
   - Python's ints are unbounded. The Rust computes in i64 with overflow checks,
     as `geometry` and `devices` are built (`-Coverflow-checks=on`); in i128
     where a product can pass 2^63, as keep_off.py's equal coverage multiplies a
@@ -388,7 +392,22 @@ rooms and the failures.
     reaches NumPy's int64 at the solver's boundary, an overflow raises
     `OverflowError`, a fault; the Rust's checked conversion faults alike.
     cpsat.h's own checks (a row that the box could overflow; an optimum compared
-    in 128 bits) are shared.
+    in 128 bits) are shared. cuts.py's `_halfway` leaves a contact's cuts
+    unbounded along an axis at ±2^60 nm, rounded to the grid, which cut_room's
+    frames double, to 2^61: within i64 by a factor of 4, so a larger bound would
+    fault in the Rust where the Python's int goes on.
+  - Rectangles: Python's `Rect` refuses an empty one when it is made, a
+    `ValueError`, and `geometry::Rect::new` checks nothing, as its callers'
+    rectangles are Python's, already checked. So the program's decoding of a
+    request checks each of its rectangles (`Rect::checked`), and where the
+    lowering makes one that the Python's could refuse, the Rust makes it by
+    `Rect::checked` and panics in the Python's words, as cut_room's cuts of a
+    size of 0, which no PDK's cut has.
+  - `cut_room.places` refuses a shape, a cut or bounds off the grid with a
+    `ValueError`, not a `LayoutError`, which no call of cuts.py's reaches; the
+    Rust returns it in the same words (`cut_room::OffGrid`). Its kind in the
+    result, a fault or 11.6c's `refused`, is what MR 11.7's binary makes of the
+    Python's, which `lower` follows.
   - NumPy and SciPy: metric.py's arrays are the boundary's alone.
     array_rule.py's closing is a raster: `ndimage.minimum_filter1d` with zeros
     beyond the edge along each axis, and `ndimage.label`'s clusters,
@@ -401,6 +420,13 @@ rooms and the failures.
     the result, not only of the trace.
   - Strings: Python orders strs by code point and Rust by UTF-8's bytes, the
     same order; the metric's columns are its variables sorted.
+
+- **Seeded cases.** A Python test that draws its cases from a seed comes over
+  with the same seed and the same cases: the testonly crate `py_random` holds
+  CPython's Mersenne Twister and its `getrandbits`, `randrange`, `randint` and
+  `random`, held to numbers that CPython 3.12 drew, and a crate's tests read it
+  rather than a generator of their own, and assert the counts that the Python
+  gives on the cases, which pin them.
 
 - **Words.** A model's reasons and units are output, as a conflict quotes them,
   and the refusals' words too, which stay text (Decided, 10), and a failure's
@@ -582,7 +608,15 @@ metric.py (the conflict rows' axes and edges, the failures as data):
   algorithms (`_longest`, `_positive_cycle`, `_period`, `_Tied`); metric's exact
   algebra (`_certificate`, `_null_space`, `_in_the_box`, `_proves`), whose rows
   are terms and bounds; and the helpers `cornered`, with its recorded answers,
-  `cut_connections` and `margins`.
+  `cut_connections` and `margins`. Status: the differences (the crate
+  `differences`, !540) and cut_room (`cut_room`) are ported, with two crates
+  that each later one reads: `exact`, Python's `//`, `%` and dicts' order, and
+  `py_random`, testonly, CPython's generator for a Python test's seeded cases. A
+  probe, not kept, found cut_room's Rust giving the Python's results on each of
+  128,651 cases, seeded random ones and 42 calls recorded from
+  native_access_test.py's lowerings. What cut_room found that this plan didn't
+  foresee is in Exactness (the bounds' headroom, rectangles, its refusal and
+  seeded cases) and Comparing (an optimised build).
 
 Not earlier: the request's and results' types are 11.5's and 11.6c's messages,
 the metric `Row`'s fields 11.2's, the statements' checks read 11.4's statements,
