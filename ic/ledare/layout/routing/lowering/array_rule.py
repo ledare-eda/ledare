@@ -1,7 +1,13 @@
 """The arrays' rule in the one solve (decisions/authored_routing.md, "Where
 the lowering's cuts make a cluster ..."): the pairs of vias that it holds
 apart, selected in the discovery problem, and the check of the drawn cuts
-that the PDK's decks would read as an array."""
+that the PDK's decks would read as an array.
+
+It compares the distance between two cuts with a space by their squares,
+whole numbers (`Rect.squared_distance`, against the space's): exactly, and
+as the float distance, a root, did for every distance and space below
+2^25 nm; past that, where no layout reaches, the float's comparison can
+differ (proposals/lowering_in_rust.md, "Exactness")."""
 
 from __future__ import annotations
 
@@ -22,7 +28,12 @@ from ic.ledare.layout.routing.graph import Graph
 from ic.ledare.layout.routing.lowering.constraints import Constraints
 from ic.ledare.layout.routing.lowering.graph_rows import OrderSpaces, order_differences
 from ic.ledare.layout.routing.lowering.metric import Fault
-from ic.ledare.layout.routing.lowering.placing import Expr, Footprint, um
+from ic.ledare.layout.routing.lowering.placing import (
+    Expr,
+    Footprint,
+    rounded_root,
+    um,
+)
 from ic.ledare.layout.routing.lowering.proofs import separated
 from ic.ledare.layout.routing.lowering.results import Before, Clusters, CutChoice
 from ic.ledare.layout.routing.orders import SpatialOrder
@@ -35,14 +46,6 @@ def _cut_gaps(a: Rect, b: Rect) -> tuple[int, int]:
     axis where they overlap, so that they face each other across the
     other."""
     return (max(b.x0 - a.x1, a.x0 - b.x1), max(b.y0 - a.y1, a.y0 - b.y1))
-
-
-def _cut_distance(a: Rect, b: Rect) -> float:
-    """How far apart two cuts are, corner to corner, as a space check
-    measures them."""
-    dx = max(b.x0 - a.x1, a.x0 - b.x1, 0)
-    dy = max(b.y0 - a.y1, a.y0 - b.y1, 0)
-    return (dx * dx + dy * dy) ** 0.5
 
 
 class _Closing(NamedTuple):
@@ -160,7 +163,7 @@ def _crowded(rects: Sequence[Rect], cut: pdk_pb2.Cut) -> bool:
     """Whether two of ``rects``, cuts of ``cut``'s layer, stand nearer than
     its array's space corner to corner."""
     return any(
-        _cut_distance(rects[i], rects[j]) < cut.array_space_nm
+        rects[i].squared_distance(rects[j]) < cut.array_space_nm**2
         for i, j in _within(rects, cut)
     )
 
@@ -264,7 +267,7 @@ def _cluster_gaps(
             cluster[i]
             for i, j in pairs
             if cluster[i] in arrays
-            and _cut_distance(placed[i][1], placed[j][1]) < space
+            and placed[i][1].squared_distance(placed[j][1]) < space * space
         }
         if not under:
             continue
@@ -273,7 +276,7 @@ def _cluster_gaps(
             placed[i][0]
             for i, j in pairs
             if placed[i][0] == placed[j][0]
-            and _cut_distance(placed[i][1], placed[j][1]) < space
+            and placed[i][1].squared_distance(placed[j][1]) < space * space
         }
         for i, j in pairs:
             a, b = placed[i][0], placed[j][0]
@@ -375,7 +378,7 @@ def _decks(tech: Tech, rects: Sequence[Rect], cut: pdk_pb2.Cut) -> set[tuple[int
         if i in held
         and j in held
         and (i in arrayed or j in arrayed)
-        and _cut_distance(rects[i], rects[j]) < space
+        and rects[i].squared_distance(rects[j]) < space * space
     }
 
 
@@ -402,7 +405,7 @@ def unspaced_arrays(
 
         for a, b in sorted(under(rects) - under(old)):
             problems.append(
-                f"{layer}: {a} and {b} stand {um(round(_cut_distance(a, b)))} um "
+                f"{layer}: {a} and {b} stand {um(rounded_root(a.squared_distance(b)))} um "
                 f"apart in an array that {tech.name}'s decks read, under its "
                 f"space of {um(cut.array_space_nm)} um"
             )
@@ -470,7 +473,10 @@ def _array_rule(
             for name, members in groups.items()
             if _read([shape.rect for _, shape in members], cut).arrays
         }
-        for pair in _arrays_near(tech, constraints, vias, cut, groups, arrays):
+        # The pairs in a stated order, by their vias sorted: `held`, the
+        # rule's `before`, keeps the order in which it first holds each via.
+        near = _arrays_near(tech, constraints, vias, cut, groups, arrays)
+        for pair in sorted(near, key=sorted):
             ours = sorted(v for v in pair if v not in groups)
             if len(ours) == 2:
                 pairs.add((layer, pair))
@@ -522,7 +528,7 @@ def _tight(cuts: Sequence[Footprint], space: int) -> bool:
     """Whether a via's ``cuts`` on a layer, at its point, stand nearer than
     an array's ``space`` among themselves."""
     return any(
-        _cut_distance(_offsets(a), _offsets(b)) < space
+        _offsets(a).squared_distance(_offsets(b)) < space * space
         for a, b in combinations(cuts, 2)
         if a.x0.variable == b.x0.variable and a.y0.variable == b.y0.variable
     )
@@ -618,7 +624,7 @@ def check_clusters(
         (layer, sorted(pair), gap)
         for (layer, pair), gap in asked.items()
         if not all(
-            _cut_distance(r, q) >= gap
+            r.squared_distance(q) >= gap * gap
             if gap <= reach[layer]
             else max(_cut_gaps(r, q)) >= gap
             for r, q in product(*(by[(v, layer)] for v in sorted(pair)))

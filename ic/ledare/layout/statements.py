@@ -35,6 +35,7 @@ the checks.
 from __future__ import annotations
 
 from collections.abc import Collection, Iterable, Mapping, Sequence
+from collections.abc import Set as AbstractSet
 from dataclasses import dataclass
 
 from ic.ledare.circuit import circuit_pb2
@@ -139,8 +140,11 @@ COVERAGES = ("none", "equal")
 
 # The matching test's tolerance of the same metal: the members' shares of
 # their gate area under each conductor within this of each other
-# (matching_measures.METAL, which a test holds this to).
-EQUAL_METAL = 0.01
+# (matching_measures.METAL, which a test holds this to), in parts of 10,000,
+# which the routing lowering's rows compute in whole numbers
+# (keep_off.py), and as a fraction, the same float as 0.01.
+EQUAL_METAL_PARTS = 100
+EQUAL_METAL = EQUAL_METAL_PARTS / 10_000
 
 
 @dataclass(frozen=True)
@@ -525,6 +529,9 @@ def given_layers(layers: object) -> tuple[tuple[str, ...], str]:
         return (), ""
     if isinstance(layers, str):
         given: tuple[object, ...] = (layers,)
+    elif isinstance(layers, AbstractSet):
+        # A set's in a stated order, as it has none of its own.
+        given = tuple(sorted(layers, key=repr))
     elif isinstance(layers, Iterable):
         given = tuple(layers)
     else:
@@ -1012,7 +1019,7 @@ def generated_problem(
 
 
 def gates(
-    shapes: Iterable[Shape],
+    shapes: Sequence[Shape],
     statement: SameMetal,
     mosfets: Mapping[str, circuit_pb2.Mosfet],
 ) -> dict[str, list[Rect]]:
@@ -1082,8 +1089,8 @@ def clipped(rect: Rect, to: Rect) -> Rect | None:
 
 def unshielded_columns(
     tech: Tech,
-    shapes: Collection[Shape],
-    pins: Collection[Pin],
+    shapes: Sequence[Shape],
+    pins: Sequence[Pin],
     statements: Sequence[Shielded],
 ) -> list[str]:
     """How the cell's `shapes` and `pins` break `statements`, read from the
@@ -1144,7 +1151,7 @@ def _unshielded(
     layer: str,
     strip: Sequence[Rect],
     near: Sequence[tuple[str, str, Rect]],
-    shapes: Collection[Shape],
+    shapes: Sequence[Shape],
     landed: Collection[int],
 ) -> list[str]:
     """How `strip`, a column of `statement`'s net on `layer`, breaks it:
@@ -1247,7 +1254,7 @@ def _unshielded(
 
 
 def _columns(
-    tech: Tech, shapes: Collection[Shape], layer: str
+    tech: Tech, shapes: Sequence[Shape], layer: str
 ) -> list[tuple[str, list[Rect]]]:
     """The columns on `layer`, each with its net: a net's rectangles of one
     centre in x, joined where they overlap or touch in y, taller than they
@@ -1315,7 +1322,7 @@ def _pad_height(tech: Tech, layer: str) -> int:
 
 
 def _nearest(
-    shapes: Collection[Shape],
+    shapes: Sequence[Shape],
     layer: str,
     net: str,
     strip: Sequence[Rect],
@@ -1368,7 +1375,7 @@ def _nearest(
 
 
 def _landed(
-    tech: Tech, shapes: Collection[Shape], pins: Collection[Pin], net: str
+    tech: Tech, shapes: Sequence[Shape], pins: Sequence[Pin], net: str
 ) -> set[int]:
     """The ids of `net`'s shapes of metal and of the cuts between metals
     that join, through them, its tap rail, its "m1" over its "tap", or its

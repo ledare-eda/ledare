@@ -1,20 +1,38 @@
 //! Python's own formats and divisions, as Ledare's Rust writes the words
-//! and computes the floats that its Python did: a float as the formats "g"
-//! and "f" write it, a str as `repr` writes it, and an int divided by an
-//! int as Python's `/` divides them, correctly rounded.
+//! and computes the floats that its Python did: a float as the formats "g",
+//! ".{precision}g" and "f" write it, a str as `repr` writes it, and an int
+//! divided by an int as Python's `/` divides them, correctly rounded.
 
 /// `value` as Python's format of it with "g" writes it: six significant
 /// digits, without trailing zeros, in an exponent's form below 1e-4 or from
-/// 1e6.
+/// 1e6 (`format_general`).
 pub fn format_g(value: f64) -> String {
+    format_general(value, 6)
+}
+
+/// The most significant digits that `format_general` writes.
+pub const GENERAL_DIGITS: usize = 100;
+
+/// `value` as Python's format of it with ".{precision}g" writes it:
+/// `precision` significant digits, one where it is 0, correctly rounded,
+/// ties to the even of the exact binary value, without trailing zeros, in
+/// an exponent's form where the rounded value's exponent is below -4 or
+/// from `precision`. A precision past `GENERAL_DIGITS` panics, as Python's
+/// doesn't: no word of Ledare's asks for more than six.
+pub fn format_general(value: f64, precision: usize) -> String {
+    assert!(
+        precision <= GENERAL_DIGITS,
+        "a precision of {precision} digits, past python_format's {GENERAL_DIGITS}"
+    );
+    let precision = precision.max(1);
     if value.is_nan() {
         return "nan".to_string();
     }
     if value.is_infinite() {
         return if value > 0.0 { "inf" } else { "-inf" }.to_string();
     }
-    // Six significant digits, correctly rounded, as Python's are.
-    let scientific = format!("{value:.5e}");
+    // The significant digits, correctly rounded, as Python's are.
+    let scientific = format!("{value:.*e}", precision - 1);
     let (mantissa, exponent) = scientific.split_once('e').expect("an exponent");
     let exponent: i32 = exponent.parse().expect("a whole exponent");
     let (sign, mantissa) = match mantissa.strip_prefix('-') {
@@ -26,7 +44,7 @@ pub fn format_g(value: f64) -> String {
         "" => "0",
         digits => digits,
     };
-    if (-4..6).contains(&exponent) {
+    if (-4..i32::try_from(precision).unwrap_or(i32::MAX)).contains(&exponent) {
         if exponent < 0 {
             let zeros = "0".repeat((-exponent - 1) as usize);
             return format!("{sign}0.{zeros}{digits}");
@@ -157,6 +175,63 @@ mod tests {
         ] {
             assert_eq!(format_g(value), written, "{value:?}");
         }
+    }
+
+    #[test]
+    fn floats_are_written_as_pythons_g_of_a_precision() {
+        // Python's f"{value:.{precision}g}": ties of the exact binary value
+        // to the even, the exponent's form from the rounded exponent, and a
+        // precision of 0 read as 1.
+        for (value, precision, written) in [
+            (0.125, 2, "0.12"),
+            (0.375, 2, "0.38"),
+            (2.5, 1, "2"),
+            (3.5, 1, "4"),
+            (9.995, 3, "9.99"),
+            (99.95, 3, "100"),
+            (999.5, 3, "1e+03"),
+            (1234.0, 3, "1.23e+03"),
+            (123.456, 3, "123"),
+            (100.0, 3, "100"),
+            (0.0001234, 3, "0.000123"),
+            (1.234e-05, 3, "1.23e-05"),
+            (9.995e-05, 3, "0.0001"),
+            (1e-05, 3, "1e-05"),
+            (33.333333333333336, 3, "33.3"),
+            (66.66666666666667, 3, "66.7"),
+            (0.5, 0, "0.5"),
+            (15.0, 0, "2e+01"),
+            (1.0, 1, "1"),
+            (0.0, 3, "0"),
+            (-0.0, 3, "-0"),
+            (-12.345, 3, "-12.3"),
+            (123456789.0, 17, "123456789"),
+            (0.1, 17, "0.10000000000000001"),
+            (1e22, 3, "1e+22"),
+            (2.675, 3, "2.67"),
+            (1.0005, 4, "1"),
+            (45.5, 2, "46"),
+            (0.001, 3, "0.001"),
+            (f64::INFINITY, 3, "inf"),
+            (f64::NAN, 3, "nan"),
+            (
+                0.1,
+                100,
+                "0.1000000000000000055511151231257827021181583404541015625",
+            ),
+        ] {
+            assert_eq!(
+                format_general(value, precision),
+                written,
+                "{value:?} at {precision}"
+            );
+        }
+    }
+
+    #[test]
+    #[should_panic(expected = "a precision of 101 digits, past python_format's 100")]
+    fn a_precision_past_the_limit_panics() {
+        format_general(0.1, 101);
     }
 
     #[test]

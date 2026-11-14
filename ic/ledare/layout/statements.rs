@@ -11,8 +11,8 @@
 //! statements that shield a net (`unshielded_columns`). Canonical Rust,
 //! which layout.py, techniques.py, the routing's authoring and the pictures
 //! call at the port's swap. `unequal_shares` is not yet ported: its shares
-//! are written in Python's ".3g", which python_format gains in the port's
-//! step 2.
+//! are written in Python's ".3g", which python_format's `format_general`
+//! writes (the port's step 2).
 //!
 //! The checks read [`Stated`], records that mirror statements.py's, each
 //! field typed and each word of a fixed set an enum, rather than
@@ -55,10 +55,16 @@ use tech::{Error, Tech};
 /// each a layer of its own (`COVERING`).
 pub const COVERING: [&str; 7] = ["li", "m1", "m2", "m3", "m4", "m5", "capm"];
 
+/// The matching test's tolerance of the same metal, in parts of 10,000
+/// (`EQUAL_METAL_PARTS`), which the routing lowering's rows compute in whole
+/// numbers.
+pub const EQUAL_METAL_PARTS: i64 = 100;
+
 /// The matching test's tolerance of the same metal: the members' shares of
 /// their gate area under each conductor within this of each other
-/// (`EQUAL_METAL`).
-pub const EQUAL_METAL: f64 = 0.01;
+/// (`EQUAL_METAL`), `EQUAL_METAL_PARTS` as a fraction, the same float as
+/// 0.01.
+pub const EQUAL_METAL: f64 = EQUAL_METAL_PARTS as f64 / 10_000.0;
 
 /// `net`'s columns flanked by `by`'s (`Shielded`).
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]

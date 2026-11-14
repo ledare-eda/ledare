@@ -38,7 +38,13 @@ from ic.ledare.layout.routing.lowering.failures import (
 )
 from ic.ledare.layout.routing.lowering.graph_order import Places, holder
 from ic.ledare.layout.routing.lowering.metric import Fault
-from ic.ledare.layout.routing.lowering.placing import Expr, Footprint, fixed, wide
+from ic.ledare.layout.routing.lowering.placing import (
+    Expr,
+    Footprint,
+    fixed,
+    rounded_root,
+    wide,
+)
 from ic.ledare.layout.routing.lowering.request import Request
 from ic.ledare.layout.routing.lowering.results import (
     Clusters,
@@ -327,7 +333,7 @@ def _nets(
             raise LayoutError(
                 f"{sorted(component)}: graph component needs terminals on exactly one named net, got {sorted(found)}"
             )
-        nets.update(dict.fromkeys(component, next(iter(found))))
+        nets.update(dict.fromkeys(sorted(component), next(iter(found))))
     return nets
 
 
@@ -487,12 +493,19 @@ def _cornered(
                 b.owner,
                 layer,
                 net,
-                round(meeting.distance),
+                rounded_root(_squared(meeting.first, meeting.second)),
                 meeting.kind,
                 least if meeting.kind == "width" else space,
             )
             lacks += _lacked(a, b, corner)
     return lacks
+
+
+def _squared(a: tuple[int, int], b: tuple[int, int]) -> int:
+    """The square of the distance between points ``a`` and ``b``, exact: the
+    corners that a meeting of a net's metal with itself stands between
+    (`connectivity.Cornered`), whose distance it gives as a float."""
+    return (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2
 
 
 def _on_boundary(point: tuple[int, int], r: Rect) -> bool:

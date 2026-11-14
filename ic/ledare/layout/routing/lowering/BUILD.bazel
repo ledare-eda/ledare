@@ -277,6 +277,19 @@ py_binary(
     ],
 )
 
+# The lowering's distances in whole nm by integers: `rounded_root` against
+# Python's `round` of the float root, and squares compared as the float
+# distances that they replace (proposals/lowering_in_rust.md, "Exactness").
+py_test(
+    name = "placing_test",
+    size = "small",
+    srcs = ["placing_test.py"],
+    deps = [
+        ":lowering",
+        "//ic/ledare/layout:cells",
+    ],
+)
+
 # The lowering's records of the objects that the routing keeps its shapes
 # from (rows.Object).
 py_test(

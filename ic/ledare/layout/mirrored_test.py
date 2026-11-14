@@ -23,7 +23,9 @@ from typing import Any, NamedTuple
 
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import _core
-from ic.ledare.layout.cell import Shape
+from ic.ledare.layout.abutment import reach
+from ic.ledare.layout.cell import Edge, Shape
+from ic.ledare.layout.connectivity import facing_gap
 from ic.ledare.layout.devices import mos, passives
 from ic.ledare.layout.devices.mos import Dimensions, Group
 from ic.ledare.layout.geometry import Rect
@@ -113,6 +115,39 @@ def _ones() -> Iterator[tuple[Rect]]:
     for _ in range(2000):
         x0 = rng.randrange(_LOW, _HIGH - 1)
         yield (Rect(x0, -x0 // 2 - 1, x0 + 1, -x0 // 2),)
+
+
+def _facing_gaps() -> Iterator[tuple[Rect, Rect, int]]:
+    """Two rectangles and a space: each order of two small ones' edges
+    with each space about their gaps, and large and random ones with
+    spaces at the ends of 64 bits and between."""
+    for a, b in itertools.product(SMALL, SMALL):
+        for space in range(-1, 5):
+            yield a, b, space
+    for a, b in itertools.chain(
+        itertools.product(LARGE, LARGE), itertools.product(RANDOM[:60], RANDOM[:60])
+    ):
+        for space in (_LOW, 0, 1, 2**53 + 2, _HIGH):
+            yield a, b, space
+
+
+def _reaches() -> Iterator[tuple[Rect, Edge]]:
+    sides: tuple[Edge, ...] = ("top", "bottom", "left", "right")
+    for rect in (*SMALL, *LARGE, *RANDOM):
+        for side in sides:
+            yield rect, side
+
+
+def _facing_gap(a: Rect, b: Rect, space: int, found: Any) -> None:
+    """None where they don't face under the space; a panic where the extent
+    across passes 64 bits."""
+    expected = facing_gap(a, b, space)
+    if expected is None:
+        _equal(found, None)
+    elif not _fits(expected.across):
+        _panicked(found)
+    else:
+        _equal(found, (expected.gap, _corners(expected.strip), expected.across))
 
 
 def _sides() -> Iterator[tuple[int, int, int, int]]:
@@ -562,6 +597,16 @@ CASES: dict[
     ),
     "geometry::Rect::squared_distance": ("Rect.squared_distance", _pairs, _squared),
     "geometry::Rect::distance": ("Rect.distance", _pairs, _distance),
+    "geometry::Rect::facing_gap": (
+        "connectivity.facing_gap",
+        _facing_gaps,
+        _facing_gap,
+    ),
+    "geometry::Rect::reach": (
+        "abutment.reach",
+        _reaches,
+        lambda a, side, f: _equal(f, reach(a, side)),
+    ),
     "geometry::Rect::meets": (
         "taps.py's window: x0 <= other.x1 and ...",
         _pairs,

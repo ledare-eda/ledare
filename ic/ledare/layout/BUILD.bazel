@@ -695,6 +695,7 @@ py_test(
         "//ic/ledare/layout/rows:placement_extension_rust_sources",
     ],
     deps = [
+        ":abutment",
         ":cells",
         ":core_extension",
         ":relaxed_rules",
