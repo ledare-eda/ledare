@@ -1,7 +1,8 @@
 """Tests the comparison of the Python lowering with the Rust that replaces it
 (compare.py): on the curated corpus whole, each request lowered both ways,
 the one that the reading refuses the same and each of the others, which the
-Rust stops at past its reading, "not yet" by its entry;
+Rust stops at past its assembly, "not yet" by its entry, its first event,
+the assembly's, the same, but a drawing's, which the port doesn't begin;
 its cache read again under its key, rebuilt under another, whose directory
 it removes, taking one removed already as removed, and a directory that is
 no cache's refused, but for a marker half written; a run kept for one
@@ -15,8 +16,8 @@ same only with the Python's traces, and a refusal in other words, each then
 differing; and the two programs, the Python's and the Rust's, exiting alike
 on a wrong command line, a request that isn't there and malformed ones, in
 the same words, and on a write past the file-size limit (4), which leaves
-nothing beside the result, the Rust's result among them, lower.py's at a
-result's name as long as the Rust's."""
+nothing beside the result, the Rust's result and its trace's assembly event
+among them, lower.py's at a result's name as long as the Rust's."""
 
 from __future__ import annotations
 
@@ -28,6 +29,7 @@ import resource
 import subprocess
 import tempfile
 import unittest
+from collections.abc import Callable
 from pathlib import Path
 from unittest import mock
 
@@ -84,16 +86,22 @@ class CompareTest(unittest.TestCase):
             each = lines[1:-1]
             self.assertEqual(len(each), len(requests))
             # The request that the reading refuses, which the Rust lowers
-            # whole; each of the others past its reading, not yet.
+            # whole; each of the others past its assembly, not yet, its
+            # first event the same, the assembly's, but a drawing's, which
+            # the port doesn't begin.
             entries = {"first": 0, "drawing": 0, "room_of": 0, "needed_room": 0}
             names = {"room": "room_of"}
             for line, request in zip(each, requests, strict=True):
                 if line.startswith(f"{_REFUSED} "):
                     self.assertTrue(line.endswith(": same"), line)
                     continue
-                self.assertRegex(line, r": not yet: \w+: 0 of \d+ events the same$")
                 kind = str(request.WhichOneof("request"))
-                entries[names.get(kind, kind)] += 1
+                entry = names.get(kind, kind)
+                same = 0 if entry == "drawing" else 1
+                self.assertRegex(
+                    line, rf": not yet: \w+: {same} of \d+ events the same$"
+                )
+                entries[entry] += 1
             by_entry = ", ".join(f"{e} {c}" for e, c in sorted(entries.items()) if c)
             self.assertEqual(
                 lines[-1],
@@ -346,7 +354,9 @@ class CompareTest(unittest.TestCase):
         # as subprocess restores it: each writing the result of the request
         # that the reading refuses, and the Rust the trace of one that it
         # begins before it stops; each fails (4), not ended by the signal,
-        # and leaves nothing beside the result.
+        # and leaves nothing beside the result. And the Rust under a limit
+        # that its trace's header fits, past which the assembly's event
+        # goes: it fails (4) at the event, leaving the trace begun.
         python = _FILES.Rlocation(f"{_HERE}/lower")
         rust = _FILES.Rlocation(f"{_HERE}/lower_rust")
         assert python is not None and rust is not None
@@ -356,16 +366,20 @@ class CompareTest(unittest.TestCase):
         entry = (_CORPUS / "refused.binpb").read_bytes()
         refused = lowering_corpus_pb2.CorpusEntry.FromString(entry).requests[0]
 
-        def limited() -> None:
-            resource.setrlimit(resource.RLIMIT_FSIZE, (1, 1))
+        def limited(size: int) -> Callable[[], None]:
+            def limit() -> None:
+                resource.setrlimit(resource.RLIMIT_FSIZE, (size, size))
 
-        for program, argv, request in (
-            (python, ["-", "result.binpb"], refused),
-            (rust, ["-", "result.binpb"], refused),
-            (rust, ["--trace=traces", "-", "result.binpb"], needed),
+            return limit
+
+        for program, argv, request, size in (
+            (python, ["-", "result.binpb"], refused, 1),
+            (rust, ["-", "result.binpb"], refused, 1),
+            (rust, ["--trace=traces", "-", "result.binpb"], needed, 1),
+            (rust, ["--trace=traces", "-", "result.binpb"], needed, 64),
         ):
             with (
-                self.subTest(program=Path(program).name, argv=argv),
+                self.subTest(program=Path(program).name, argv=argv, size=size),
                 tempfile.TemporaryDirectory() as directory,
             ):
                 ran = subprocess.run(
@@ -378,7 +392,7 @@ class CompareTest(unittest.TestCase):
                         **_FILES.EnvVars(),
                         "BUILD_WORKING_DIRECTORY": directory,
                     },
-                    preexec_fn=limited,
+                    preexec_fn=limited(size),
                     check=False,
                 )
                 self.assertEqual(ran.returncode, 4, ran.stderr.decode())
@@ -386,6 +400,13 @@ class CompareTest(unittest.TestCase):
                 self.assertEqual(
                     [p.name for p in Path(directory).iterdir() if p.is_file()], []
                 )
+                if size > 1:
+                    # The header whole, and of the event what the limit
+                    # takes.
+                    written = Path(directory, "traces", "0.needed_room.binpb")
+                    header = trace_pb2.Trace(entry="needed_room").SerializeToString()
+                    self.assertEqual(written.read_bytes()[: len(header)], header)
+                    self.assertEqual(written.stat().st_size, size)
 
 
 if __name__ == "__main__":

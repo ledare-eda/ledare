@@ -3,9 +3,10 @@
 //! (`checked`), which the reading reads, each refusal in the Python's
 //! words and the first that it meets; and whether the relations prove two
 //! shapes apart (`proven`, `separated`), which the accesses' bounds read;
-//! what the separation proof lacks, what it takes as one conductor, the
-//! gaps that no fill closes and the final check of the connections by one
-//! cut come with step 7. The graph is graph.proto's
+//! and the joints of each shape drawn before the routing (`native_joints`),
+//! which the assembly finds once; what the separation proof lacks, what it
+//! takes as one conductor, the gaps that no fill closes and the final check
+//! of the connections by one cut come with step 7. The graph is graph.proto's
 //! messages; its mappings keep their order of insertion, as the Python's
 //! dicts do (`exact::Ordered`). A rail's height, which a segment that
 //! continues it takes as its width, is exact past 64 bits, as Python's
@@ -775,6 +776,169 @@ fn continuing(
         },
         found,
     ))
+}
+
+/// The joints of each of `base_shapes`, the shapes drawn before the
+/// routing, by which the proof takes a routed footprint that shares one as
+/// one conductor with it, as it takes two routed footprints that share one
+/// (`native_joints`). They are, of a shape of a net on a conductor,
+/// connections that the graph states on the shape's layer, but for the
+/// last, an access's landing: the pins of the routing (`terminals`) whose
+/// terminals, on its layer and of its net, lie on its native piece (the
+/// shapes drawn before the routing of its net on its layer that touch it,
+/// joined in turn); one hop, the joints of each of `footprints` on its
+/// layer that stands at one of those pins, the pin among its joints or an
+/// access's landing from it; and the landing of every access from a pin of
+/// its net on its layer. `footprints` are the routing's own, before any
+/// fill. A shape on a cut layer, or of no net, has none. Each a set, as the
+/// Python's frozensets, whose order reaches nothing. Refuses an access from
+/// a pin of the routing whose landing names no node, in the words of the
+/// accesses' bounds, which come after (graph_rows' `_access_lane`).
+pub fn native_joints(
+    tech: &Tech,
+    graph: &Graph,
+    terminals: &Ordered<String, Shape>,
+    footprints: &[Footprint],
+    base_shapes: &[Shape],
+) -> Result<Vec<BTreeSet<String>>, Error> {
+    let alias: HashMap<&str, &str> = graph
+        .nodes
+        .iter()
+        .map(|n| match &n.kind {
+            Some(Kind::Via(via)) if via.at.is_some() => {
+                (via.name.as_str(), via.at.as_deref().expect("its pin"))
+            }
+            _ => (name(n), name(n)),
+        })
+        .collect();
+    // Python's KeyError where a pin of the routing is no node: the
+    // reading's checks hold them to the graph's.
+    let alias_of = |n: &str| -> String { (*alias.get(n).expect("a node's alias")).to_string() };
+    // Each access's landing, by its joint, with the pins of the accesses
+    // that land there; and the landings by the pins' layer and net.
+    let mut landing_pins: HashMap<String, BTreeSet<String>> = HashMap::new();
+    let mut landings: HashMap<(&str, &str), BTreeSet<String>> = HashMap::new();
+    for access in &graph.accesses {
+        let Some(terminal) = terminals.get(access.pin.as_str()) else {
+            continue;
+        };
+        if !alias.contains_key(access.landing.as_str()) {
+            return Err(Error::Layout(format!(
+                "{}: access needs a native pin, via and vertical side",
+                access.name
+            )));
+        }
+        landing_pins
+            .entry(alias_of(&access.landing))
+            .or_default()
+            .insert(access.pin.clone());
+        landings
+            .entry((terminal.layer.as_str(), terminal.net.as_str()))
+            .or_default()
+            .insert(alias_of(&access.landing));
+    }
+    let root = pieces(base_shapes);
+    // The shapes of each net on a conductor, by layer and net.
+    let conductor = |s: &Shape| !s.net.is_empty() && tech.is_conductor(&s.layer);
+    let mut by: HashMap<(&str, &str), Vec<usize>> = HashMap::new();
+    for (i, s) in base_shapes.iter().enumerate() {
+        if conductor(s) {
+            by.entry((s.layer.as_str(), s.net.as_str()))
+                .or_default()
+                .push(i);
+        }
+    }
+    // The pins on each piece, by its root, and the pieces of each pin.
+    let mut joints: HashMap<usize, BTreeSet<String>> = HashMap::new();
+    let mut pin_pieces: HashMap<String, BTreeSet<usize>> = HashMap::new();
+    for (pin, t) in terminals.iter() {
+        for &i in by
+            .get(&(t.layer.as_str(), t.net.as_str()))
+            .into_iter()
+            .flatten()
+        {
+            if base_shapes[i].rect.overlaps(&t.rect) {
+                joints.entry(root[i]).or_default().insert(alias_of(pin));
+                pin_pieces.entry(alias_of(pin)).or_default().insert(root[i]);
+            }
+        }
+    }
+    // One hop: what stands at a pin of a piece on its layer, or at the
+    // landing of an access from it, joins the piece.
+    let layer_of = |pin: &str| -> &str {
+        // Python's KeyError where a pin has no terminal: each of these has.
+        &terminals.get(pin).expect("a pin's terminal").layer
+    };
+    for f in footprints {
+        let mut at_pins: BTreeSet<&str> = f
+            .joins
+            .iter()
+            .filter(|j| pin_pieces.contains_key(j.as_str()) && layer_of(j) == f.layer)
+            .map(String::as_str)
+            .collect();
+        for j in &f.joins {
+            for pin in landing_pins.get(j.as_str()).into_iter().flatten() {
+                if layer_of(pin) == f.layer {
+                    at_pins.insert(pin);
+                }
+            }
+        }
+        for pin in at_pins {
+            let pieces: Vec<usize> = pin_pieces
+                .get(alias_of(pin).as_str())
+                .into_iter()
+                .flatten()
+                .copied()
+                .collect();
+            for r in pieces {
+                if base_shapes[r].net == f.net {
+                    joints
+                        .get_mut(&r)
+                        .expect("a piece of a pin")
+                        .extend(f.joins.iter().cloned());
+                }
+            }
+        }
+    }
+    Ok(base_shapes
+        .iter()
+        .enumerate()
+        .map(|(i, s)| {
+            if !conductor(s) {
+                return BTreeSet::new();
+            }
+            let mut found = joints.get(&root[i]).cloned().unwrap_or_default();
+            if let Some(more) = landings.get(&(s.layer.as_str(), s.net.as_str())) {
+                found.extend(more.iter().cloned());
+            }
+            found
+        })
+        .collect())
+}
+
+/// Each of `shapes`' piece, by the index of its first shape: the shapes of
+/// its net on its layer that touch it, joined in turn (`_pieces`, geometry.py's
+/// `regions_by`, as `Layout.finish`'s connectivity joins them); a shape of
+/// no net a piece of its own.
+fn pieces(shapes: &[Shape]) -> Vec<usize> {
+    let mut by: HashMap<(&str, &str), Vec<usize>> = HashMap::new();
+    for (i, s) in shapes.iter().enumerate() {
+        if !s.net.is_empty() {
+            by.entry((s.layer.as_str(), s.net.as_str()))
+                .or_default()
+                .push(i);
+        }
+    }
+    let mut first: Vec<usize> = (0..shapes.len()).collect();
+    for members in by.values() {
+        let rects: Vec<Rect> = members.iter().map(|&i| shapes[i].rect).collect();
+        for group in geometry::regions(&rects) {
+            for &k in &group {
+                first[members[k]] = members[group[0]];
+            }
+        }
+    }
+    first
 }
 
 #[cfg(test)]

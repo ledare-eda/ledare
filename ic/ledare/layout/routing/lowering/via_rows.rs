@@ -242,8 +242,9 @@ pub fn edge_bounds(rows: &[Vec<Wide>]) -> Vec<Wide> {
 pub type Landings<'l> = &'l dyn Fn(&str) -> Vec<CutChoice>;
 
 /// A pin's window's differences as a pick of the options of what lands on
-/// it draws it (`window_of`): the pin, its terminal and the pick.
-pub type WindowOf<'w> = &'w dyn Fn(&str, &Shape, &Pick) -> Vec<Wide>;
+/// it draws it (`window_of`): the pin, its terminal and the pick; or the
+/// refusal that drawing it meets.
+pub type WindowOf<'w> = &'w dyn Fn(&str, &Shape, &Pick) -> Result<Vec<Wide>, Error>;
 
 /// Each pin's window (`window_of`), by option of each choice of what lands
 /// on it (`landings`), where the solve chooses its cuts, but jointly where
@@ -276,7 +277,7 @@ pub fn pin_windows<S: Solver + Clone>(
             )));
         }
         if landing.is_empty() {
-            for difference in window_of(name, terminal, &Vec::new()) {
+            for difference in window_of(name, terminal, &Vec::new())? {
                 add(constraints, &difference)?;
             }
             continue;
@@ -296,7 +297,7 @@ pub fn pin_windows<S: Solver + Clone>(
         };
         for picks in &groups {
             for pick in picks {
-                let differences = window_of(name, terminal, pick);
+                let differences = window_of(name, terminal, pick)?;
                 option_rows.of(pick).extend(differences.iter().cloned());
                 // A window that the option's pads don't fit rules it out.
                 let mut bounds: Ordered<(&str, &str), i128> = Ordered::new();
@@ -329,7 +330,10 @@ pub fn pin_windows<S: Solver + Clone>(
             groups = vec![free_picks(&landing, name)?];
         }
         for picks in &groups {
-            let free: Vec<Vec<Wide>> = picks.iter().map(|p| window_of(name, terminal, p)).collect();
+            let free: Vec<Vec<Wide>> = picks
+                .iter()
+                .map(|p| window_of(name, terminal, p))
+                .collect::<Result<_, _>>()?;
             for difference in edge_bounds(&free) {
                 add(constraints, &difference)?;
             }

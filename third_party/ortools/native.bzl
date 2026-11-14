@@ -40,29 +40,53 @@ native_extension = rule(
     attrs = {"extension": attr.label(cfg = _native, mandatory = True)},
 )
 
-def _linked(ctx, built):
+def _linked(ctx, built, data = None):
     executable = ctx.actions.declare_file(ctx.label.name)
     ctx.actions.symlink(output = executable, target_file = built[DefaultInfo].files_to_run.executable)
-    return [DefaultInfo(
-        executable = executable,
-        runfiles = ctx.runfiles(files = [executable]).merge(built[DefaultInfo].default_runfiles),
-    )]
+    runfiles = ctx.runfiles(files = [executable]).merge(built[DefaultInfo].default_runfiles)
+    if data:
+        runfiles = runfiles.merge(data)
+    return [DefaultInfo(executable = executable, runfiles = runfiles)]
 
 def _native_test_impl(ctx):
     test = ctx.attr.test[0]
-    linked = _linked(ctx, test)
+    data = ctx.runfiles(files = ctx.files.data).merge_all(
+        [d[DefaultInfo].default_runfiles for d in ctx.attr.data],
+    )
+    linked = _linked(ctx, test, data)
 
     # The test's own environment (a `rust_test`'s `env`), as Bazel gives it
-    # when the test runs itself.
+    # when the test runs itself, and this rule's, of its `data`.
+    environment = {}
+    inherited = []
     if RunEnvironmentInfo in test:
-        linked.append(test[RunEnvironmentInfo])
+        environment = dict(test[RunEnvironmentInfo].environment)
+        inherited = test[RunEnvironmentInfo].inherited_environment
+    for name, value in ctx.attr.env.items():
+        if name in environment:
+            fail("%s: `env` sets %s, which the test's own environment sets" % (ctx.label, name))
+        environment[name] = ctx.expand_location(value, ctx.attr.data)
+    linked.append(RunEnvironmentInfo(environment = environment, inherited_environment = inherited))
     return linked
 
 native_test = rule(
     implementation = _native_test_impl,
     doc = "A test binary, compatible with the native configuration alone, run there as a test, in its own environment.",
     test = True,
-    attrs = {"test": attr.label(cfg = _native, mandatory = True, executable = True)},
+    attrs = {
+        # Files that the test reads, built in this target's configuration,
+        # the repository's own, not the native one: a file that a tool
+        # writes, as a Python program that writes the Python's answers
+        # (graph_footprints_rust_test's), is built there alone, and its tool
+        # and the extensions that the tool loads (`_core`) in the exec
+        # configuration that the repository's other genrules' tools use,
+        # where the test binary's own `data` would build them again in the
+        # native configuration's. `env` names them by `$(rlocationpath ...)`,
+        # beside the test's own environment.
+        "data": attr.label_list(allow_files = True),
+        "env": attr.string_dict(),
+        "test": attr.label(cfg = _native, mandatory = True, executable = True),
+    },
 )
 
 def _native_binary_impl(ctx):

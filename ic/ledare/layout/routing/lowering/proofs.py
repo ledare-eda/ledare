@@ -645,6 +645,9 @@ def native_joints(
       the fill between an access's pad and other native metal of its net
       joins (`_native_notches`).
 
+    Refuses an access from a pin of the routing whose landing names no
+    node, as the accesses' bounds do, which come after.
+
     ``footprints`` are the routing's own, before any fill: a fill joins
     what both its shapes join, so that one beside the piece would carry
     the joints of what it stands beside to the piece, a second hop. The
@@ -666,6 +669,12 @@ def native_joints(
         terminal = terminals.get(access.pin)
         if terminal is None:
             continue
+        if access.landing not in alias:
+            # As the accesses' bounds refuse it (graph_rows' `_access_lane`),
+            # which come after: a landing that names no node of the graph.
+            raise LayoutError(
+                f"{access.name}: access needs a native pin, via and vertical side"
+            )
         landing_pins.setdefault(alias[access.landing], set()).add(access.pin)
         landings.setdefault((terminal.layer, terminal.net), set()).add(
             alias[access.landing]

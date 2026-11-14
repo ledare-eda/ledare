@@ -282,9 +282,9 @@ pub fn arrays(
     continuing: &BTreeSet<String>,
     terminals: &Ordered<String, Shape>,
     rails: &BTreeSet<String>,
-    tracks: &HashMap<String, Track>,
+    tracks: &Ordered<String, Track>,
     left: &[String],
-    around: Option<&HashMap<String, Vec<(String, i64)>>>,
+    around: Option<&devices::primitives::Around>,
 ) -> Result<Ordered<String, Region>, Error> {
     let mut regions = Ordered::new();
     if stated.is_empty() {
@@ -298,7 +298,7 @@ pub fn arrays(
     if widths.is_empty() {
         return Ok(regions);
     }
-    let track = tracks.get(&via.name);
+    let track = tracks.get(via.name.as_str());
     let conductors = tech.conductors();
     let mut bottom = via.bottom.clone();
     for index in tech.stack(&via.bottom, &via.top)? {
@@ -353,8 +353,8 @@ pub fn arrays(
             .filter(|layer| conductors.contains(layer))
             .collect();
         let figure = around
-            .and_then(|around| around.get(&cut.name))
-            .map(Vec::as_slice);
+            .and_then(|around| around.iter().find(|(c, _)| *c == cut.name))
+            .map(|(_, figures)| figures.as_slice());
         let excess = i128::from(devices::primitives::array_inset(
             tech, &cut.name, &joined, figure,
         )?) - i128::from(devices::primitives::array_inset(

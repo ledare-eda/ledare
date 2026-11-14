@@ -1,11 +1,12 @@
 //! An open choice, the orders that a picture leaves open, in Rust
 //! (proposals/lowering_in_rust.md, steps 6 and 7): of open_orders.py, the
 //! orders that the layout states (`stated_orders`), which the passes'
-//! preamble reads; the candidates in the discovery problem, the options
-//! that the completion takes and their rows and terms in the solve come
-//! with step 7.
+//! preamble reads, and those of them that a pass holds at their stated side
+//! (`held_orders`), which the assembly reads; the candidates in the
+//! discovery problem, the options that the completion takes and their rows
+//! and terms in the solve come with step 7.
 
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 
 use buffa::EnumValue;
 use exact::Ordered;
@@ -13,6 +14,7 @@ use graph_rust_proto::ledare::routing::spatial_order::Direction;
 use graph_rust_proto::ledare::routing::{Graph, SpatialOrder};
 use lowered_rows::Object;
 use request::Request;
+use routing_ir::{axis, edges, same_order};
 use statements::{Relation, Stated};
 
 /// An order that the layout states (`order`) as the graph holds it
@@ -68,6 +70,54 @@ pub fn stated_orders(
     let mut stated = graph.clone();
     stated.orders.extend(used.iter().map(spatial));
     (stated, used)
+}
+
+/// The orders of `graph` that the layout states (`order`), which a
+/// picture's open orders hold at their stated side (`held_orders`): where
+/// the lowering completes the orders (`completing`), all of them; where it
+/// draws the orders that a pass completed, those that a completed order
+/// holds, its side and its layers alike, as the pass held them. Each in the
+/// graph's order, an order matched to a statement's as orders.py's
+/// `SpatialOrder` compares them, by each field but the label.
+pub fn held_orders(request: &Request, graph: &Graph, completing: bool) -> Vec<SpatialOrder> {
+    let stated: Vec<SpatialOrder> = request
+        .stated
+        .iter()
+        .filter_map(|s| match s {
+            Stated::Ordered(o) => Some(spatial(o)),
+            _ => None,
+        })
+        .collect();
+    let found = graph
+        .orders
+        .iter()
+        .filter(|o| stated.iter().any(|s| same_order(s, o)))
+        .cloned();
+    if completing {
+        return found.collect();
+    }
+    let completed: Vec<Side> = graph.orders.iter().filter(|o| o.own).map(side).collect();
+    found.filter(|o| completed.contains(&side(o))).collect()
+}
+
+/// An order's pair, axis and side, however its direction is spelt, and the
+/// layers that it keeps the two apart on, none every layer.
+type Side = (
+    BTreeSet<String>,
+    &'static str,
+    Vec<(String, String)>,
+    BTreeSet<String>,
+);
+
+/// `order`'s pair, axis, side and layers (`_side`), each set as the
+/// Python's frozensets compare.
+fn side(order: &SpatialOrder) -> Side {
+    (
+        order.items.iter().cloned().collect(),
+        axis(order),
+        edges(order),
+        order.layers.iter().cloned().collect(),
+    )
 }
 
 /// A node's name; "" where its kind is unset, which the request's decoding
