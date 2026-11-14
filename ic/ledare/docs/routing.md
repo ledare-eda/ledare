@@ -1381,7 +1381,9 @@ Its exit status is numbered as the solver's kernel numbers its own:
   (authoring_test's case);
 - 2: its command line is wrong;
 - 3: the entry raised what is none of the lowering's failures, an unexpected
-  exception, a bug, whose traceback stderr gives, and it wrote no result;
+  exception, a bug, whose traceback stderr gives, and it wrote no result; so too
+  where its result holds what no message may, a conflict's factor of more than
+  the 4,300 digits that the result's decoding takes, which stderr says;
 - 4: it couldn't read the request or write the result.
 
 It writes a result whole or not at all: to a file beside the result's, which

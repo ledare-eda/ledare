@@ -663,6 +663,10 @@ def taken() -> list[tuple[str, Edit]]:
 
     return [
         ("as written", lambda m: None),
+        (
+            "a decision's stated vias out of their order",
+            lambda m: m.decision.stated.append("a"),
+        ),
         ("no objects", lambda m: m.first.ClearField("objects")),
         ("no extent", lambda m: m.first.placed.ClearField("extent")),
         ("no statements", lambda m: m.first.ClearField("stated")),
@@ -1322,6 +1326,10 @@ def drawn_taken() -> list[tuple[str, DrawnEdit]]:
     """Edits of the written drawing's result that the way back takes."""
     return [
         ("as written", lambda m: None),
+        (
+            "a shape of a relaxed strip",
+            lambda m: setattr(m.shapes[0].shape, "relaxed_strip", True),
+        ),
         (
             "an access bound above",
             lambda m: setattr(m.access_bounds[0], "side", graph_pb2.AccessBound.ABOVE),

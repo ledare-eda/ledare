@@ -12,7 +12,10 @@ whole, of rows_messages.py's `rows_of_message`, or of messages.py's
 described: a line of each field, each item of a sequence and each entry of
 a mapping in its order, a set's members sorted, each value as Python's repr
 writes it but a descriptor's, a module's, a graph's and an order's message,
-which are copies, by a SHA-256 of their bytes.
+which are copies, by a SHA-256 of their bytes; and of a decision, a room's
+request's conflict, a room, a drawing's result and a failure that it takes,
+the bytes of its message again (`message_of`, `failure_of`), which the
+Rust's encoding is held to.
 
 Usage: message_cases <drawing.txtpb> <rows.txtpb> <room_request.txtpb>
     <room.txtpb> <drawn.txtpb> <failure.txtpb> <out.binpb>"""
@@ -83,6 +86,9 @@ def main(argv: list[str]) -> None:
         case.refused, case.described = _outcome(
             lambda: messages.drawing_of_message(message), _drawing
         )
+        case.decision_encoded = _encoded(
+            lambda: messages.decision_of_message(message.decision), messages.message_of
+        )
     rows_edits: list[tuple[str, message_edits.RowsEdit]] = [
         ("as written", lambda m: None),
         *((name, edit) for name, edit, _ in message_edits.rows_refused()),
@@ -106,6 +112,10 @@ def main(argv: list[str]) -> None:
         case.refused, case.described = _outcome(
             lambda: messages.room_request_of_message(given), _room_request
         )
+        case.conflict_encoded = _encoded(
+            lambda: messages.room_request_of_message(given).conflict,
+            messages.message_of,
+        )
     for name, edit in [
         *message_edits.room_taken(),
         *((words, edit) for edit, words in message_edits.room_refused()),
@@ -116,6 +126,9 @@ def main(argv: list[str]) -> None:
         case.room.CopyFrom(found)
         case.refused, case.described = _outcome(
             lambda: messages.room_of_message(found), _room
+        )
+        case.encoded = _encoded(
+            lambda: messages.room_of_message(found), messages.message_of
         )
     for name, edit in [
         *message_edits.drawn_taken(),
@@ -128,6 +141,9 @@ def main(argv: list[str]) -> None:
         case.refused, case.described = _outcome(
             lambda: messages.drawn_of_message(result), _drawn
         )
+        case.encoded = _encoded(
+            lambda: messages.drawn_of_message(result), messages.message_of
+        )
     for name, edit in [
         *message_edits.failure_taken(),
         *((words, edit) for edit, words in message_edits.failure_refused()),
@@ -138,6 +154,9 @@ def main(argv: list[str]) -> None:
         case.failure.CopyFrom(failed)
         case.refused, case.described = _outcome(
             lambda: messages.error_of_message(failed), _failure
+        )
+        case.encoded = _encoded(
+            lambda: messages.error_of_message(failed), messages.failure_of
         )
     with open(out, "wb") as f:
         f.write(cases.SerializeToString(deterministic=True))
@@ -152,6 +171,16 @@ def _outcome[T](
     except ValueError as error:
         return str(error), ""
     return "", "".join(f"{line}\n" for line in describe(value))
+
+
+def _encoded[T](decode: Callable[[], T], encode: Callable[[T], Message]) -> bytes:
+    """The bytes of the message that ``encode`` gives of what ``decode``
+    gives, as the program writes them; empty where ``decode`` refuses."""
+    try:
+        value = decode()
+    except ValueError:
+        return b""
+    return encode(value).SerializeToString()
 
 
 def _digest(message: Message) -> str:
