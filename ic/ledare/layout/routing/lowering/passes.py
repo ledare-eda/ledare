@@ -45,7 +45,7 @@ from ic.ledare.layout.routing.lowering.request import Drawing, Request, RoomRequ
 from ic.ledare.layout.routing.lowering.results import (
     Built,
     Clusters,
-    Crossed,
+    Crossing,
     CutChoice,
     Decided,
     Decision,
@@ -215,7 +215,7 @@ def _room_made(
     pins: Mapping[str, Shape],
     objects: Mapping[str, Object] | None,
     orders: Sequence[SpatialOrder],
-    crossings: Collection[Crossed],
+    crossings: Collection[Crossing],
     alike: Sequence[Sequence[int]],
     *,
     tech: Tech,
@@ -344,7 +344,7 @@ def _built(
     pins: Mapping[str, Shape],
     objects: Mapping[str, Object] | None,
     alike: Sequence[Sequence[int]] = (),
-    crossings: Collection[Crossed] | None = None,
+    crossings: Collection[Crossing] | None = None,
     *,
     tech: Tech,
 ) -> Made | None:
@@ -386,7 +386,7 @@ def _discovery_crossings(
     alike: Sequence[Sequence[int]],
     *,
     tech: Tech,
-) -> frozenset[Crossed] | None:
+) -> frozenset[Crossing] | None:
     """The shapes that cross a matched band under equal coverage as the
     lowering of ``graph`` finds them in its discovery problem (`kept_off`):
     the decide pass's, of the single-cut pass's choices (`_choices_of`),
@@ -433,7 +433,7 @@ def _build(
     pins: Mapping[str, Shape],
     objects: Mapping[str, Object] | None,
     alike: Sequence[Sequence[int]],
-    crossings: Collection[Crossed],
+    crossings: Collection[Crossing],
     *,
     tech: Tech,
 ) -> Built | None:
@@ -520,7 +520,7 @@ def _draw_pass(
     chosen: Mapping[str, int],
     orders: Sequence[SpatialOrder],
     clusters: Clusters,
-    crossings: Collection[Crossed],
+    crossings: Collection[Crossing],
     every: Sequence[CutChoice],
     alike: Sequence[Sequence[int]],
     *,
@@ -670,7 +670,7 @@ def _single_cut(
     alike: Sequence[Sequence[int]],
     completing: bool,
     build_only: bool = False,
-    crossings: Collection[Crossed] | None = None,
+    crossings: Collection[Crossing] | None = None,
     holding: Sequence[SpatialOrder] | None = None,
     tech: Tech,
 ) -> Drawn:
@@ -705,7 +705,7 @@ def _single_room(
     pins: Mapping[str, Shape],
     objects: Mapping[str, Object] | None,
     alike: Sequence[Sequence[int]],
-    crossings: Collection[Crossed],
+    crossings: Collection[Crossing],
     *,
     tech: Tech,
 ) -> Made | None:

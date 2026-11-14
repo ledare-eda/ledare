@@ -18,7 +18,15 @@ from unittest import mock
 from ic.ledare import units
 from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.geometry import Rect
-from ic.ledare.layout.layout import Layout, NativeRows, order, row, single_cuts, tap
+from ic.ledare.layout.layout import (
+    Layout,
+    NativeRows,
+    auto,
+    order,
+    row,
+    single_cuts,
+    tap,
+)
 from ic.ledare.layout.routing import graph as core
 from ic.ledare.layout.routing import lowered
 from ic.ledare.layout.routing.lowered import objects_of
@@ -339,6 +347,58 @@ class RoomOfTest(unittest.TestCase):
         built = least_gaps.lowest_room(*made, request.placed.native_rows)
         assert built is not None and built.gaps is not None
         self.assertEqual(tuple(g.least for g in built.gaps), gaps)
+
+
+def _crossed(upper: str) -> tuple[ConstraintError, RoomRequest]:
+    """The first request's error where an order stands the lower row's bound
+    above the upper row's, named ``upper``, every gap free, and the room's
+    request of it: the rows' order, which the lowering keeps, rules it out,
+    a conflict of the rows' offsets alone."""
+    pdk = pdks.load("gf180mcuD")
+    device = pdk.device_class("core").nmos(w=units.um(2), l=units.um(1), fingers=2)
+    netlist = Netlist()
+    netlist.add("M1", device, d="x", g="x", s="vss", b="vss")
+    netlist.add("M2", device, d="y", g="y", s="vss", b="vss")
+    block = netlist.build("rows", [inout("x"), inout("y"), ground("vss")])
+    layout = Layout(block, pdk)
+    native = layout.place_rows(
+        row("M1", name=upper, sd="down"),
+        row("M2", name="lower", sd="up"),
+        tap("vss", name="vss"),
+        gaps=[auto, auto],
+    )
+    graph = core.Graph(
+        GRAPH.nodes,
+        GRAPH.segments,
+        orders=(
+            SpatialOrder(
+                "top_to_bottom", ("row.lower", "row." + upper), name="crossed"
+            ),
+        ),
+    )
+    request = lowered.request_of(layout.snapshot(), graph, PINS, objects_of(native))
+    try:
+        passes.first(request)
+    except ConstraintError as error:
+        assert error.conflict is not None
+        return error, RoomRequest(request, error.conflict, error.orders, frozenset())
+    raise AssertionError("the order holds")
+
+
+class RowNamedYTest(unittest.TestCase):
+    def test_a_row_named_y_is_no_coordinate_to_the_room(self) -> None:
+        # A conflict of the rows' offsets alone relates nothing across the
+        # rows by a coordinate, whatever the rows are named, so its room's
+        # request finds no room: of a row named y, whose offset ($row.y)
+        # the variables' names once read as a y and found a room for, as of
+        # a row named otherwise. The conflicts are the same but for the
+        # row's name.
+        (named, of_named), (y, of_y) = _crossed("upper"), _crossed("y")
+        assert y.conflict is not None
+        self.assertIn(("$row.y", 1), [t for r in y.conflict.rows for t in r.terms])
+        self.assertEqual(str(y), str(named).replace("upper", "y"))
+        self.assertIsNone(passes.room_of(of_named))
+        self.assertIsNone(passes.room_of(of_y))
 
 
 if __name__ == "__main__":

@@ -634,7 +634,7 @@ class RequestsTest(unittest.TestCase):
         layout, native = _matched()
         graph, pins = _equal(native)
         decision = self.assert_drawn_by_the_decision(_on(layout, native, graph, pins))
-        self.assertEqual({owner for owner, _, _ in decision.crossings}, {"a", "b"})
+        self.assertEqual({c.owner for c in decision.crossings}, {"a", "b"})
 
     def test_rows_that_the_solve_leaves_are_drawn_by_the_first_request(self) -> None:
         # The rows pinned where the track fits: no decision, and the first

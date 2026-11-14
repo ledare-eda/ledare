@@ -31,7 +31,7 @@ from ic.ledare.layout.routing.lowering.metric import (
 )
 from ic.ledare.layout.routing.lowering.placing import Expr, Footprint, um
 from ic.ledare.layout.routing.lowering.request import Request
-from ic.ledare.layout.routing.lowering.results import Crossed
+from ic.ledare.layout.routing.lowering.results import Band, Crossing
 from ic.ledare.layout.statements import (
     COVERING,
     EQUAL_METAL,
@@ -70,10 +70,10 @@ def kept_off(
     shape_rows: Mapping[Shape, str],
     shape_frames: Mapping[Shape, str],
     rows_at: Mapping[str, int],
-    crossings: Collection[Crossed] | None,
+    crossings: Collection[Crossing] | None,
     *,
     tech: Tech,
-) -> tuple[list[Gate], Conflict | None, frozenset[Crossed]]:
+) -> tuple[list[Gate], Conflict | None, frozenset[Crossing]]:
     """The gates that ``graph``'s statements of the same metal hold its
     metal over: each of the members' channels among the shapes drawn
     before the routing (``statements.gates``), moving with its row and
@@ -133,7 +133,7 @@ def kept_off(
     pending: list[_Pending] = []
     # The shapes that cross the gates of each statement of equal coverage.
     crossing: dict[str, list[_Crossing]] = {}
-    crossed_bands: set[Crossed] = set()
+    crossed_bands: set[Crossing] = set()
     keeping = _Keeping(constraints, area, fixed, tech.grid)
     for f in footprints:
         if f.layer not in COVERING:
@@ -392,13 +392,17 @@ def _intent_gates(
     return area, fixed
 
 
-def _bands(gates: Sequence[Gate]) -> dict[tuple[object, ...], list[Gate]]:
-    """``gates`` by band, the gates of one statement, of one extent in y
-    and of one row, each from left to right (`kept_off`)."""
-    bands: dict[tuple[object, ...], list[Gate]] = {}
+def _bands(gates: Sequence[Gate]) -> dict[Band, list[Gate]]:
+    """``gates`` by band (`Band`), the gates of one statement, of one
+    extent in y and of one row and frame, each from left to right
+    (`kept_off`). A gate's bottom and top move with one row (`_gate_at`)."""
+    bands: dict[Band, list[Gate]] = {}
     for gate in gates:
         a = gate.at
-        key = (gate.statement, a.y0, a.y1, a.x0.variable)
+        assert a.y0.variable == a.y1.variable, a
+        key = Band(
+            gate.statement, a.y0.variable, a.y0.offset, a.y1.offset, a.x0.variable
+        )
         bands.setdefault(key, []).append(gate)
     for band in bands.values():
         band.sort(key=lambda g: (g.at.x0.offset, g.member))
@@ -408,13 +412,13 @@ def _bands(gates: Sequence[Gate]) -> dict[tuple[object, ...], list[Gate]]:
 def _footprint_kept(
     keeping: _Keeping,
     f: Footprint,
-    bands: Mapping[tuple[object, ...], Sequence[Gate]],
+    bands: Mapping[Band, Sequence[Gate]],
     intents: Collection[str],
     own: Mapping[str, frozenset[str]],
     equal: Collection[str],
-    crossings: Collection[Crossed] | None,
+    crossings: Collection[Crossing] | None,
     crossing: dict[str, list[_Crossing]],
-    crossed_bands: set[Crossed],
+    crossed_bands: set[Crossing],
 ) -> list[_Pending]:
     """The choices that keep ``f``, a footprint on a conductor that the
     matching test reads, off the gates of each of ``bands`` that the
@@ -454,13 +458,13 @@ def _footprint_kept(
         wide = f.x1.offset - f.x0.offset if f.x0.variable == f.x1.variable else None
         choices: list[tuple[list[tuple[Difference, ...]], str]] = []
         if statement in equal and (
-            crossings is None or (f.owner, f.layer, key) in crossings
+            crossings is None or Crossing(f.owner, f.layer, key) in crossings
         ):
             # Equal coverage: the solve sets where it crosses them, and
             # with it each member's share (_covered_equally).
             crosses = _crossing(constraints, f, band)
             if crosses is not None:
-                crossed_bands.add((f.owner, f.layer, key))
+                crossed_bands.add(Crossing(f.owner, f.layer, key))
                 if crosses[3]:
                     crossing.setdefault(statement, []).append(crosses)
                 continue
@@ -750,10 +754,10 @@ _Span = tuple[str, int, int, int]
 
 def classifying(
     graph: Graph,
-    crossings: Collection[Crossed] | None,
+    crossings: Collection[Crossing] | None,
     names: Sequence[str],
     free: Sequence[str],
-) -> Collection[Crossed] | None:
+) -> Collection[Crossing] | None:
     """``crossings`` for `kept_off`: the shapes that cross a matched band
     under ``graph``'s statements of equal coverage as the discovery problem
     found them, or None for the keep-off to find them in this lowering's

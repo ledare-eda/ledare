@@ -909,7 +909,12 @@ the loop did, and its goldens move with it.
     Status: the order completion's rule is a field of the request
     (`Request.completion`), the IR's or the IR's reversed, which the caller's
     side fills and the soundness test reverses there, so that no module global
-    of the lowering's is an input.
+    of the lowering's is an input. A shape's crossing of a matched band is a
+    record of plain values (`Crossing`, its `Band` the statement, the row's and
+    the frame's variables and the gates' bottom and top), not a tuple of the
+    solve's terms; and a conflict's row gives each term's axis and edge
+    (`Row.axes`, `Row.edges`), which the room reads in place of the variables'
+    names, so that a row named x or y is no coordinate.
 
 Steps 9 to 11 come after step 8 and before step 6: step 6 reports each open
 choice's value as a field of their result, by the graph's names.

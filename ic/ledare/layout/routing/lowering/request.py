@@ -17,7 +17,7 @@ from ic.ledare.layout.cell import Edge, Shape
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.routing.graph import Graph
 from ic.ledare.layout.routing.lowering.metric import Conflict
-from ic.ledare.layout.routing.lowering.results import Crossed, Decision
+from ic.ledare.layout.routing.lowering.results import Crossing, Decision
 from ic.ledare.layout.routing.lowering.rows import Object, Rows
 from ic.ledare.layout.routing.orders import SpatialOrder
 from ic.ledare.layout.statements import Stated
@@ -111,4 +111,4 @@ class RoomRequest:
     request: Request
     conflict: Conflict
     orders: tuple[SpatialOrder, ...]
-    crossings: frozenset[Crossed]
+    crossings: frozenset[Crossing]

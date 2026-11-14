@@ -17,6 +17,7 @@ import re
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
 from fractions import Fraction
+from functools import cached_property
 from math import gcd, lcm
 from typing import TYPE_CHECKING, Literal
 
@@ -26,8 +27,29 @@ from ic.ledare.layout.errors import LayoutError
 from ic.ledare.layout.routing.lowering import _cpsat
 
 if TYPE_CHECKING:
-    from ic.ledare.layout.routing.lowering.results import Crossed
+    from ic.ledare.layout.routing.lowering.results import Crossing
     from ic.ledare.layout.routing.orders import SpatialOrder
+
+
+# A point's coordinate's axis, "" for a variable that is none (`point_of`).
+Axis = Literal["x", "y", ""]
+
+# The cell's edge that a variable is, "" for one that is none (`EDGES`).
+Edge = Literal["top", "bottom", "left", "right", ""]
+
+# The cell's edges as the lowering's variables (graph_rows.py), each by its
+# side.
+EDGES: Mapping[str, Edge] = {
+    "$top": "top",
+    "$bottom": "bottom",
+    "$left": "left",
+    "$right": "right",
+}
+
+# The prefix of a free centre's coordinates (``$centre.<name>.x``,
+# graph_rows.correspondences): the one variable of the lowering's own, its
+# name begun with ``$``, that is a point's coordinate.
+CENTRE = "$centre."
 
 
 @dataclass(frozen=True)
@@ -52,6 +74,22 @@ class Row:
 
     def value(self, values: Mapping[str, int]) -> int:
         return sum(values[n] * c for n, c in self.terms)
+
+    @cached_property
+    def axes(self) -> tuple[Axis, ...]:
+        """Of each of ``terms``, by its place, the axis of the point's
+        coordinate that its variable is, "" where it is none (`point_of`),
+        which a reader reads rather than the variable's name
+        (`least_gaps.across_rows`): made from the terms where it is read, so
+        that the solve, which makes rows by the thousand, pays nothing for
+        it."""
+        return tuple(point_of(n)[1] for n, _ in self.terms)
+
+    @cached_property
+    def edges(self) -> tuple[Edge, ...]:
+        """Of each of ``terms``, by its place, the cell's edge that its
+        variable is (`EDGES`), "" where it is none, made as ``axes`` is."""
+        return tuple(EDGES.get(n, "") for n, _ in self.terms)
 
 
 # The most rows that a conflict which the budget left unnarrowed lists.
@@ -363,7 +401,7 @@ class ConstraintError(LayoutError):
         # (`keep_off.kept_off`), None where it failed before it made its
         # constraints.
         self.orders: tuple[SpatialOrder, ...] = ()
-        self.crossings: frozenset[Crossed] | None = None
+        self.crossings: frozenset[Crossing] | None = None
 
     @property
     def room(self) -> Room | None:
@@ -464,10 +502,10 @@ class Unanchored(UnspecifiedGeometry):
     coordinate named by the point and its axis (``end.C27.load+2.x``); and
     ``points``, each of them split into its point and its axis, "x" or "y",
     or whole with no axis (`point_of`), which a client reads in place of
-    the names. A point is one of the lowering's own, by the name that it
-    gives its variables: mostly the graph's object, but a correspondence's
-    free centre too (``$centre.<name>``), or a row whose name is x or y
-    (``$row``)."""
+    the names. A point is the graph's object or a correspondence's free
+    centre (``$centre.<name>``), by the name that the lowering gives its
+    variables; a variable of the lowering's own, a row's offset among them
+    whatever the row's name, is whole."""
 
     def __init__(self, names: Sequence[str]) -> None:
         self.names = tuple(sorted(names))
@@ -478,15 +516,17 @@ class Unanchored(UnspecifiedGeometry):
         )
 
 
-def point_of(variable: str) -> tuple[str, Literal["x", "y", ""]]:
+def point_of(variable: str) -> tuple[str, Axis]:
     """``variable`` split into its point and its axis, by the suffix that
     the lowering gives a point's coordinates, ``<point>.x`` and
-    ``<point>.y`` (`placing.at`): a point of the lowering's own, mostly the
-    graph's object, but whatever the lowering names so, a free centre's
-    coordinate (``$centre.<name>.x``) or the offset of a row whose name is
-    x or y (``$row.x``) among them, as the pictures' parse read them
-    before; ``variable`` itself, whole and with no axis, where it has
-    neither suffix or nothing before it (a bare ``y``)."""
+    ``<point>.y`` (`placing.at`): the graph's object, or a free centre
+    (``$centre.<name>.x``, `CENTRE`); ``variable`` itself, whole and with
+    no axis, where it is no point's coordinate: one of the lowering's own
+    others, whose names begin with ``$`` as no graph object's may (a row's
+    offset, ``$row.<name>``, whatever the row's name, x or y among them),
+    or one with neither suffix or nothing before it (a bare ``y``)."""
+    if variable.startswith("$") and not variable.startswith(CENTRE):
+        return variable, ""
     name, _, axis = variable.rpartition(".")
     if name and axis == "x":
         return name, "x"
