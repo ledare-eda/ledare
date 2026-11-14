@@ -1,0 +1,973 @@
+//! The relations as constraints.py gives them: constraints_test.py's cases
+//! of `Constraints` (pinned variables, freed rows, reflections, sums, tied
+//! distances, the lowest values and their witnesses, choices and transient
+//! rows) and conflict_test.py's conflicts of its relations, each value the
+//! Python's.
+
+use std::cell::Cell;
+use std::rc::Rc;
+
+use metric::Native;
+
+use super::*;
+
+fn s(name: &str) -> String {
+    name.to_string()
+}
+
+fn names(names: &[&str]) -> Vec<String> {
+    names.iter().map(|n| n.to_string()).collect()
+}
+
+fn terms(terms: &[(&str, i64)]) -> Vec<(String, i64)> {
+    terms.iter().map(|&(n, k)| (n.to_string(), k)).collect()
+}
+
+fn constraints(grid: i64, pinned: &[(&str, i64)]) -> Constraints<Native> {
+    Constraints::new(grid, pinned, Native)
+}
+
+fn add(c: &mut Constraints<impl Solver + Clone>, a: &str, b: &str, distance: i64, reason: &str) {
+    c.add(a, b, distance, reason, &[], "");
+}
+
+/// A point in each of two rows' windows, an order between them across the
+/// channel, and a reflection of two points about the upper row
+/// (constraints_test.py's `_stated`).
+fn stated(c: &mut Constraints<Native>) {
+    add(c, "$row.lower", "p", 100, "p within its window");
+    add(c, "p", "$row.lower", -300, "p within its window");
+    add(c, "$row.upper", "q", 0, "q within its window");
+    add(c, "q", "$row.upper", -200, "q within its window");
+    add(c, "p", "q", 1000, "q above p");
+    c.reflected(
+        "r",
+        "s",
+        400,
+        "r and s about the upper row",
+        &[],
+        &names(&["$row.upper"]),
+        "",
+    )
+    .expect("stated");
+}
+
+fn conflict_of<T: std::fmt::Debug>(found: Result<T, Error>) -> Conflict {
+    match found {
+        Err(Error::Constraint {
+            conflict: Some(conflict),
+            ..
+        }) => *conflict,
+        other => panic!("not a conflict: {other:?}"),
+    }
+}
+
+fn reasons(conflict: &Conflict) -> Vec<&str> {
+    conflict.rows.iter().map(|r| r.reason.as_str()).collect()
+}
+
+fn ones(n: usize) -> Option<Vec<BigInt>> {
+    Some(vec![BigInt::from(1); n])
+}
+
+#[test]
+fn pinned_variables_are_solved_as_the_origin() {
+    let mut pinned = constraints(5, &[("$row.lower", 0), ("$row.upper", 1500)]);
+    stated(&mut pinned);
+    let mut plain = constraints(5, &[]);
+    add(&mut plain, "$zero", "p", 100, "p within its window");
+    add(&mut plain, "p", "$zero", -300, "p within its window");
+    add(&mut plain, "$zero", "q", 1500, "q within its window");
+    add(&mut plain, "q", "$zero", -1700, "q within its window");
+    add(&mut plain, "p", "q", 1000, "q above p");
+    plain
+        .reflected("r", "s", 1900, "r and s about the upper row", &[], &[], "")
+        .expect("stated");
+    assert_eq!(pinned.edges, plain.edges);
+    assert_eq!(pinned.sums(), plain.sums());
+    assert_eq!(pinned.variables, plain.variables);
+    let (a, b) = (
+        pinned.from_variable("$zero").expect("paths"),
+        plain.from_variable("$zero").expect("paths"),
+    );
+    assert!(a.iter().eq(b.iter()));
+}
+
+#[test]
+fn freed_rows_move_as_little_as_their_relations_let_them() {
+    let mut c = constraints(5, &[("$row.lower", 0), ("$row.upper", 500)]);
+    stated(&mut c);
+    assert!(matches!(
+        c.check_differences(),
+        Err(Error::Constraint { .. })
+    ));
+    let mut freed = c.freed(&names(&["$row.upper"]), None).expect("freed");
+    add(
+        &mut freed,
+        "$row.lower",
+        "$row.upper",
+        500,
+        "as far apart as placed",
+    );
+    assert_eq!(
+        freed.lowest(&names(&["$row.upper"]), false),
+        Ok(terms(&[("$row.upper", 900)]))
+    );
+    assert_eq!(
+        freed.sums()[0].terms,
+        terms(&[("r", 1), ("s", 1), ("$row.upper", -1)])
+    );
+}
+
+#[test]
+fn a_point_that_is_its_own_image_stands_on_the_centre() {
+    let mut c = constraints(5, &[]);
+    add(&mut c, "$zero", "a", 0, "a above the origin");
+    c.reflected("a", "a", 300, "a about the centre", &[], &[], "")
+        .expect("stated");
+    assert_eq!(c.sums()[0].terms, terms(&[("a", 2)]));
+    let solved = c.solve().expect("solved");
+    assert!(solved.contains(&(s("a"), 150)));
+    let refused = constraints(5, &[]).reflected("a", "a", 305, "a about the centre", &[], &[], "");
+    assert_eq!(
+        refused,
+        Err(Error::held(Held::OwnImage, "a about the centre"))
+    );
+    assert_eq!(
+        refused.expect_err("refused").message().expect("a message"),
+        "a about the centre: a point that is its own image stands on the centre, which is \
+         half a grid step off the grid"
+    );
+}
+
+#[test]
+fn a_relations_source_is_its_rows_and_its_conflicts() {
+    let mut c = constraints(5, &[("$row.upper", 0)]);
+    c.reflected("r", "s", 400, "r, s", &[], &names(&["$row.upper"]), "pair")
+        .expect("stated");
+    c.reflected_about("a", "b", "m", "a, b about m", &[], "free");
+    c.at_least_apart("g", "a", "r", "a reaches r", &[], "reach");
+    c.equal("p", "q", "p, q alike", &[], "alike");
+    add(&mut c, "$zero", "p", 0, "p above the origin");
+    let freed = c.freed(&names(&["$row.upper"]), None).expect("freed");
+    for given in [&c, &freed] {
+        let sources: Vec<&str> = given.sums().iter().map(|r| r.source.as_str()).collect();
+        assert_eq!(sources, ["pair", "free", "reach", "reach"]);
+        let edges: BTreeMap<(&str, &str), &str> = given
+            .edges
+            .iter()
+            .map(|e| ((e.before.as_str(), e.after.as_str()), e.source.as_str()))
+            .collect();
+        assert_eq!(
+            edges,
+            BTreeMap::from([
+                (("p", "q"), "alike"),
+                (("q", "p"), "alike"),
+                (("$zero", "p"), "")
+            ])
+        );
+        let metric = given.metric_of();
+        let rows: BTreeMap<&str, &str> = metric
+            .rows
+            .iter()
+            .map(|r| (r.reason.as_str(), r.source.as_str()))
+            .collect();
+        assert_eq!(
+            rows,
+            BTreeMap::from([
+                ("r, s", "pair"),
+                ("a, b about m", "free"),
+                ("a reaches r", "reach"),
+                ("p, q alike", "alike"),
+                ("p above the origin", ""),
+                ("coordinate origin", ""),
+            ])
+        );
+    }
+    add(&mut c, "p", "q", 100, "q past p");
+    let conflict = conflict_of(c.check_differences());
+    let rows: BTreeMap<&str, &str> = conflict
+        .rows
+        .iter()
+        .map(|r| (r.reason.as_str(), r.source.as_str()))
+        .collect();
+    assert_eq!(
+        rows,
+        BTreeMap::from([("p, q alike", "alike"), ("q past p", "")])
+    );
+}
+
+#[test]
+fn two_gaps_held_equal_are_a_sum_of_four_offsets() {
+    let mut c = constraints(5, &[("$row.d", 0)]);
+    add(
+        &mut c,
+        "$row.d",
+        "$row.c",
+        500,
+        "c and d at least 400 nm apart",
+    );
+    add(
+        &mut c,
+        "$row.c",
+        "$row.b",
+        200,
+        "b and c at least 100 nm apart",
+    );
+    add(
+        &mut c,
+        "$row.b",
+        "$row.a",
+        200,
+        "a and b at least 100 nm apart",
+    );
+    let four = terms(&[("$row.a", 1), ("$row.b", -1), ("$row.c", -1), ("$row.d", 1)]);
+    c.summed(&four, 0, "the gap a to b as wide as c to d", &[])
+        .expect("stated");
+    assert_eq!(
+        c.sums()[0].terms,
+        terms(&[("$row.a", 1), ("$row.b", -1), ("$row.c", -1)])
+    );
+    assert_eq!(
+        c.lowest(&names(&["$row.b", "$row.c", "$row.a"]), false),
+        Ok(terms(&[("$row.b", 700), ("$row.c", 500), ("$row.a", 1200)]))
+    );
+    let refused = c.summed(&terms(&[("$row.a", 1)]), 3, "a off the grid", &[]);
+    assert_eq!(
+        refused.expect_err("refused").message().expect("a message"),
+        "a off the grid: the relation is off the grid"
+    );
+}
+
+#[test]
+fn a_sum_is_replayed_freed_and_refused_where_pinned_it_fails() {
+    let mut c = constraints(
+        5,
+        &[
+            ("$row.a", 900),
+            ("$row.b", 500),
+            ("$row.c", 400),
+            ("$row.d", 0),
+        ],
+    );
+    let four = terms(&[("$row.a", 1), ("$row.b", -1), ("$row.c", -1), ("$row.d", 1)]);
+    c.summed(&four, 0, "the gap a to b as wide as c to d", &[])
+        .expect("stated");
+    assert!(c.sums().is_empty());
+    let freed = c
+        .freed(&names(&["$row.a", "$row.b", "$row.c"]), None)
+        .expect("freed");
+    assert_eq!(
+        freed.sums()[0].terms,
+        terms(&[("$row.a", 1), ("$row.b", -1), ("$row.c", -1)])
+    );
+    let refused = c.summed(&four, 100, "the gap c to d as wide as a to b", &[]);
+    assert_eq!(
+        refused.expect_err("refused").message().expect("a message"),
+        "the gap c to d as wide as a to b: it doesn't hold where they stand"
+    );
+}
+
+#[test]
+fn distances_by_tied_classes_are_the_longest_paths() {
+    let mut c = constraints(1, &[]);
+    add(&mut c, "b", "a", 3, "a = b + 3");
+    add(&mut c, "a", "b", -3, "a = b + 3");
+    add(&mut c, "a", "c", 2, "c after a");
+    add(&mut c, "c", "$zero", -10, "c before 10");
+    add(&mut c, "c", "$row.top", 1, "the row after c");
+    let all = ["$zero", "$row.top", "a", "b", "c"];
+    for (grown, expected) in [(false, (5, -5)), (true, (7, -3))] {
+        if grown {
+            add(&mut c, "a", "c", 4, "c further after a");
+        }
+        assert_eq!(
+            (c.distance("b", "c"), c.distance("b", "$zero")),
+            (Ok(Some(expected.0)), Ok(Some(expected.1)))
+        );
+        for before in all {
+            for after in all {
+                let paths = c.from_variable(before).expect("paths");
+                assert_eq!(
+                    c.distance(before, after).expect("a distance"),
+                    paths.get(&s(after)).copied(),
+                    "{before} to {after}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn lowest_with_a_reflection_takes_the_last_lowest_first() {
+    let mut c = constraints(1, &[]);
+    add(&mut c, "$zero", "a", 100, "a");
+    add(&mut c, "$zero", "b", 100, "b");
+    add(&mut c, "a", "b", 0, "b right of a");
+    c.reflected_about("a", "b", "c", "a and b about c", &[], "");
+    assert_eq!(
+        c.lowest(&names(&["a", "b", "c"]), false),
+        Ok(terms(&[("a", 100), ("b", 100), ("c", 100)]))
+    );
+}
+
+#[test]
+fn values_that_the_box_decides_are_refused() {
+    for least in [false, true] {
+        let mut c = constraints(1, &[]);
+        c.summed(&terms(&[("a", 1), ("t", -1)]), 50000, "a past t", &[])
+            .expect("stated");
+        c.summed(&terms(&[("y", 1), ("t", -75000)]), 0, "y with t", &[])
+            .expect("stated");
+        let found = if least {
+            c.least(&terms(&[("a", 1)]), &[], &[])
+        } else {
+            c.lowest(&names(&["a"]), false)
+        };
+        assert_eq!(found, Err(Error::BoxDependent(names(&["a"]))));
+        assert_eq!(
+            found.expect_err("refused").message().expect("a message"),
+            "the values that the metric solve found for ['a'] hold only with other \
+             coordinates beyond half its box, which nothing anchors: the box decides them"
+        );
+    }
+}
+
+/// The native solver, counting its calls of `minimize`, shared by every
+/// metric that a Constraints makes.
+#[derive(Clone, Default)]
+struct Counting(Rc<Cell<usize>>);
+
+impl Solver for Counting {
+    fn minimize(
+        &mut self,
+        rows: &cpsat::Rows<'_>,
+        objective: &cpsat::Objective<'_>,
+        hint: &[i64],
+        budget: f64,
+    ) -> Result<cpsat::Solution, cpsat::Fault> {
+        self.0.set(self.0.get() + 1);
+        cpsat::minimize(rows, objective, hint, budget)
+    }
+
+    fn solve(
+        &mut self,
+        rows: &cpsat::Rows<'_>,
+        levels: &cpsat::Levels<'_>,
+        budget: f64,
+    ) -> Result<cpsat::Solved, cpsat::Fault> {
+        cpsat::solve(rows, levels, budget)
+    }
+
+    fn narrow(
+        &mut self,
+        rows: &cpsat::Rows<'_>,
+        budget: f64,
+    ) -> Result<cpsat::Conflict, cpsat::Fault> {
+        cpsat::narrow(rows, budget)
+    }
+}
+
+#[test]
+fn values_of_differences_need_a_witness_too() {
+    let half = cpsat::BOX / 2;
+    let cases: [(&str, (&str, &str, i64)); 4] = [
+        ("within", ("$zero", "b", half)),
+        ("above", ("$zero", "b", half + 1)),
+        ("below", ("$zero", "u", -half - 1)),
+        ("free", ("w", "a", 0)),
+    ];
+    for (case, (a, b, distance)) in cases {
+        let counting = Counting::default();
+        let mut c = Constraints::new(1, &[], counting.clone());
+        add(&mut c, "$zero", "a", 10, "a past 10");
+        add(&mut c, a, b, distance, "another");
+        let found = c.lowest(&names(&["a"]), false);
+        if case == "above" {
+            assert_eq!(found, Err(Error::BoxDependent(names(&["a"]))), "{case}");
+        } else {
+            assert_eq!(found, Ok(terms(&[("a", 10)])), "{case}");
+        }
+        assert_eq!(counting.0.get(), usize::from(case != "within"), "{case}");
+    }
+}
+
+#[test]
+fn lowest_without_a_point_raises_without_narrowing() {
+    let mut c = constraints(1, &[]);
+    add(&mut c, "$zero", "a", 100, "a");
+    add(&mut c, "$zero", "b", 0, "b");
+    c.reflected("a", "b", 50, "a + b", &[], &[], "")
+        .expect("stated");
+    assert_eq!(
+        c.lowest(&names(&["a", "b"]), false),
+        Err(Error::held(Held::Unheld, ""))
+    );
+}
+
+/// x, a column 100 nm wide, between `low` and `high` nm, which a wire's
+/// length pulls to the origin, and a choice that keeps it off a gate from
+/// -200 to 200 nm (constraints_test.py's `_boxed`).
+fn boxed(c: &mut Constraints<Native>, low: i64, high: i64) {
+    add(c, "$zero", "x", low, "x from low");
+    add(c, "x", "$zero", -high, "x up to high");
+    c.at_least_apart("length", "x", "$zero", "x's wire", &[], "");
+    c.objective.insert(s("length"), 1);
+    c.ties = names(&["x"]);
+    c.one_of(
+        "gate",
+        &[
+            vec![Difference::new(
+                "x",
+                "$zero",
+                250,
+                "x left of the gate",
+                &["x"],
+            )],
+            vec![Difference::new(
+                "$zero",
+                "x",
+                250,
+                "x right of the gate",
+                &["x"],
+            )],
+        ],
+        "x off the gate",
+        &names(&["x"]),
+        10_000,
+        None,
+    );
+}
+
+#[test]
+fn the_solve_chooses_the_option_that_its_objective_and_ties_give() {
+    for (low, high, want) in [(-100, 1000, 250), (-1000, 100, -250), (-1000, 1000, -250)] {
+        let mut c = constraints(5, &[]);
+        boxed(&mut c, low, high);
+        assert_eq!(c.choices.len(), 1);
+        let point = c.solve().expect("solved");
+        let solved = c.settle(&point).expect("settled");
+        assert!(solved.contains(&(s("x"), want)), "{low} {high}");
+        assert!(c.choices.is_empty());
+        assert!(!solved.iter().any(|(n, _)| n.starts_with(CHOICE)));
+        assert!(!c.variables.iter().any(|n| n.starts_with(CHOICE)));
+        let word = if want > 0 { "right" } else { "left" };
+        let edges: Vec<&str> = c.edges.iter().map(|e| e.reason.as_str()).collect();
+        assert!(edges.contains(&format!("x {word} of the gate").as_str()));
+    }
+}
+
+#[test]
+fn options_that_the_pinned_variables_decide() {
+    let mut c = constraints(5, &[("$row.pair", 1000)]);
+    let none: &[String] = &[];
+    c.one_of(
+        "one",
+        &[
+            vec![Difference::new(
+                "$row.pair",
+                "$zero",
+                0,
+                "the row below the origin",
+                &[],
+            )],
+            vec![Difference::new("$zero", "x", 300, "x right of 300", &[])],
+        ],
+        "one of two",
+        none,
+        10_000,
+        None,
+    );
+    assert!(c.choices.is_empty());
+    let edges: Vec<&str> = c.edges.iter().map(|e| e.reason.as_str()).collect();
+    assert_eq!(edges, ["x right of 300"]);
+    let mut held = constraints(5, &[("$row.pair", 1000)]);
+    held.one_of(
+        "two",
+        &[
+            vec![Difference::new(
+                "$zero",
+                "$row.pair",
+                500,
+                "the row above 500",
+                &[],
+            )],
+            vec![Difference::new("$zero", "x", 300, "x right of 300", &[])],
+        ],
+        "one of two",
+        none,
+        10_000,
+        None,
+    );
+    assert!(held.choices.is_empty() && held.edges.is_empty() && held.sums().is_empty());
+}
+
+#[test]
+fn a_choice_that_cant_hold_says_so_whichever_option_it_takes() {
+    let mut c = constraints(5, &[]);
+    boxed(&mut c, -100, 100);
+    let conflict = conflict_of(c.solve());
+    assert!(conflict.chooses);
+    let mut found = reasons(&conflict);
+    found.sort();
+    assert_eq!(
+        found,
+        [
+            "x from low",
+            "x left of the gate",
+            "x off the gate",
+            "x right of the gate",
+            "x up to high",
+        ]
+    );
+}
+
+#[test]
+fn freed_states_a_choice_whole_for_the_least_room() {
+    fn stated(c: &mut Constraints<Native>, left: Option<&[usize]>) {
+        add(c, "$zero", "t", 400, "t from 400");
+        add(c, "t", "$zero", -1000, "t up to 1000");
+        add(c, "$row.lower", "u", 50, "u above the lower row");
+        add(c, "u", "$row.upper", 900, "the row 900 nm above u");
+        c.one_of(
+            "track",
+            &[
+                vec![Difference::new(
+                    "t",
+                    "$row.upper",
+                    10,
+                    "t below the gates",
+                    &[],
+                )],
+                vec![Difference::new(
+                    "$row.upper",
+                    "t",
+                    110,
+                    "t above the gates",
+                    &[],
+                )],
+            ],
+            "t off the gates",
+            &[],
+            10_000,
+            left,
+        );
+    }
+    let mut placed = constraints(5, &[("$row.lower", 0), ("$row.upper", 300)]);
+    stated(&mut placed, Some(&[1]));
+    assert!(placed.edges.iter().any(|e| e.reason == "t above the gates"));
+    assert!(placed.choices.is_empty());
+    let mut freed = placed.freed(&names(&["$row.upper"]), None).expect("freed");
+    add(
+        &mut freed,
+        "$row.lower",
+        "$row.upper",
+        300,
+        "as far apart as placed",
+    );
+    assert_eq!(freed.choices.len(), 1);
+    assert_eq!(
+        freed.lowest(&names(&["$row.upper"]), false),
+        Ok(terms(&[("$row.upper", 950)]))
+    );
+    let mut pruned = constraints(5, &[("$row.lower", 0)]);
+    stated(&mut pruned, Some(&[1]));
+    add(
+        &mut pruned,
+        "$row.lower",
+        "$row.upper",
+        300,
+        "as far apart as placed",
+    );
+    assert!(matches!(
+        pruned.lowest(&names(&["$row.upper"]), false),
+        Err(Error::Constraint { .. })
+    ));
+}
+
+#[test]
+fn transient_rows_hold_in_the_solve_until_settled() {
+    let mut c = constraints(5, &[]);
+    add(&mut c, "$zero", "x", -1000, "x from -1000");
+    add(&mut c, "x", "$zero", -1000, "x up to 1000");
+    c.at_least_apart("length", "x", "$zero", "x's wire", &[], "");
+    c.objective.insert(s("length"), 1);
+    c.ties = names(&["x"]);
+    let side = format!("{CHOICE}side.0");
+    c.transient(
+        vec![
+            Row::new(&[("x", 1), (&side, -400)], -300, None, "x right where side"),
+            Row::new(&[("x", -1), (&side, 400)], 100, None, "x left elsewhere"),
+        ],
+        std::slice::from_ref(&side),
+        &[],
+    );
+    assert!(matches!(c.added().last(), Some(Added::AtLeastApart { .. })));
+    let point = c.solve().expect("solved");
+    let solved = c.settle(&point).expect("settled");
+    assert!(solved.contains(&(s("x"), -500)));
+    assert!(!solved.iter().any(|(n, _)| *n == side));
+    assert!(c.auxiliary.is_empty());
+    assert!(!c.variables.contains(&side));
+    let left: Vec<&str> = c.sums().iter().map(|r| r.reason.as_str()).collect();
+    assert_eq!(left, ["x's wire", "x's wire"]);
+    // The next metric carries the work of the last on.
+    let carried = c.metric.as_ref().expect("a metric");
+    assert_eq!(carried.work.to_bits(), 0x3f1a_7be5_e7d5_17ec);
+}
+
+#[test]
+fn a_cycle_of_orders_is_reported_as_the_cycle() {
+    // conflict_test.py's: in whatever order the cycle's edges come, and
+    // however many other variables there are, it reads from the origin.
+    let cycle = [
+        ("$zero", "a", 10, "a after the origin"),
+        ("a", "b", 20, "b after a"),
+        ("b", "c", 5, "c after b"),
+        ("c", "$zero", -30, "c before 30"),
+    ];
+    for k in 0..cycle.len() {
+        for others in 0..cycle.len() {
+            let mut c = constraints(5, &[]);
+            for &(a, b, d, why) in cycle[k..].iter().chain(&cycle[..k]) {
+                add(&mut c, a, b, d, why);
+            }
+            for i in 0..others {
+                add(
+                    &mut c,
+                    "$zero",
+                    &format!("g{i}"),
+                    0,
+                    &format!("g{i} after the origin"),
+                );
+            }
+            add(&mut c, "$zero", "d", 0, "d after the origin");
+            add(&mut c, "d", "e", 100, "e after d");
+            add(&mut c, "a", "d", -1000, "d not far before a");
+            c.equal("e", "f", "e and f aligned", &[], "");
+            let conflict = conflict_of(c.solve());
+            assert_eq!(
+                reasons(&conflict),
+                [
+                    "a after the origin",
+                    "b after a",
+                    "c after b",
+                    "c before 30"
+                ]
+            );
+            assert_eq!(conflict.rows[3].terms, terms(&[("c", -1)]));
+            assert_eq!((conflict.rows[0].lower, conflict.rows[3].lower), (2, -6));
+            assert_eq!(conflict.factors, ones(4));
+            assert_eq!(conflict.of, c.edges.len());
+        }
+    }
+}
+
+#[test]
+fn an_alignment_in_a_cycle_shows_as_an_equality() {
+    let mut c = constraints(1, &[]);
+    c.add(
+        "$zero",
+        "pin",
+        10,
+        "pin window lower x",
+        &names(&["pin"]),
+        "",
+    );
+    c.equal(
+        "via",
+        "pin",
+        "escape: up alignment",
+        &names(&["escape"]),
+        "",
+    );
+    c.add(
+        "via",
+        "$zero",
+        -8,
+        "order: escape left of row",
+        &names(&["escape", "row"]),
+        "",
+    );
+    let conflict = conflict_of(c.solve());
+    let equality = conflict
+        .rows
+        .iter()
+        .find(|r| r.reason == "escape: up alignment")
+        .expect("the alignment");
+    assert_eq!(equality.upper, Some(equality.lower));
+}
+
+#[test]
+fn a_contradiction_only_on_the_grid() {
+    let mut c = constraints(5, &[]);
+    for (name, at) in [("a", 0), ("b", 5)] {
+        add(&mut c, "$zero", name, at, &format!("{name} at {at}"));
+        add(&mut c, name, "$zero", -at, &format!("{name} at {at}"));
+    }
+    c.reflected_about("a", "b", "m", "a and b about m", &names(&["a", "b"]), "");
+    add(&mut c, "a", "s", 5, "s after a");
+    add(&mut c, "m", "t", 0, "t after m");
+    c.reflected("s", "u", 30, "s and u about 15", &[], &[], "")
+        .expect("stated");
+    add(&mut c, "$zero", "p", 0, "p after the origin");
+    c.reflected("p", "q", 10, "p and q about 5", &[], &[], "")
+        .expect("stated");
+    let conflict = conflict_of(c.solve());
+    assert_eq!(reasons(&conflict), ["a at 0", "a and b about m", "b at 5"]);
+    assert!(conflict.off_grid);
+    assert_eq!(conflict.factors, None);
+}
+
+#[test]
+fn an_equality_is_kept_or_dropped_whole() {
+    let mut c = constraints(5, &[]);
+    for (name, at) in [("a", 0), ("b", 5)] {
+        add(&mut c, "$zero", name, at, &format!("{name} at {at}"));
+        add(&mut c, name, "$zero", -at, &format!("{name} at {at}"));
+    }
+    c.reflected_about("a", "b", "m", "a and b about m", &names(&["a", "b"]), "");
+    add(&mut c, "$zero", "m", 5, "m past 5");
+    let conflict = conflict_of(c.solve());
+    assert_eq!(reasons(&conflict), ["a at 0", "a and b about m", "b at 5"]);
+    assert!(conflict.off_grid);
+}
+
+#[test]
+fn a_contradiction_through_a_correspondence() {
+    let mut c = constraints(5, &[]);
+    c.add("$zero", "a", 50, "a past 50", &names(&["a"]), "");
+    c.add("a", "b", 50, "b past a", &names(&["b", "a"]), "");
+    c.reflected(
+        "a",
+        "b",
+        100,
+        "a and b about 50",
+        &names(&["a", "b"]),
+        &[],
+        "",
+    )
+    .expect("stated");
+    add(&mut c, "$zero", "p", 0, "p past 0");
+    add(&mut c, "p", "$zero", -40, "p before 40");
+    c.reflected("p", "q", 100, "p and q about 50", &[], &[], "")
+        .expect("stated");
+    add(&mut c, "q", "r", 5, "r past q");
+    add(&mut c, "r", "a", -1000, "a not far before r");
+    for (n, k) in [("b", 1), ("a", -1), ("r", 1)] {
+        c.objective.insert(s(n), k);
+    }
+    let conflict = conflict_of(c.solve());
+    assert_eq!(
+        reasons(&conflict),
+        ["a past 50", "b past a", "a and b about 50"]
+    );
+    assert_eq!(
+        conflict.factors,
+        Some(vec![BigInt::from(2), BigInt::from(1), BigInt::from(-1)])
+    );
+}
+
+/// A row's terms, bounds and reason.
+type Stated = (Vec<(String, i64)>, i64, Option<i64>, String);
+
+fn rows_of(c: &Constraints<Native>) -> Vec<Stated> {
+    c.sums()
+        .iter()
+        .map(|r| (r.terms.clone(), r.lower, r.upper, r.reason.clone()))
+        .collect()
+}
+
+#[test]
+fn lowest_gives_each_name_once() {
+    // The Python's dict of the names: {"x": 0}.
+    let mut c = constraints(5, &[]);
+    add(&mut c, "$zero", "x", -3, "x past -3");
+    assert_eq!(c.lowest(&names(&["x", "x"]), false), Ok(terms(&[("x", 0)])));
+}
+
+#[test]
+fn distances_round_up_to_the_grid_at_every_sign() {
+    // Each the Python's: up to the next step, from below as from above,
+    // and through a pinned row's offset.
+    let mut c = constraints(5, &[("$row.r", 12)]);
+    for (a, b, d) in [
+        ("$zero", "p", 3),
+        ("$zero", "q", -3),
+        ("$zero", "s", 7),
+        ("$zero", "t", -7),
+        ("$row.r", "u", 0),
+        ("v", "$row.r", 1),
+        ("v", "w", -12),
+    ] {
+        add(&mut c, a, b, d, &format!("{b} from {a} by {d}"));
+    }
+    let edges: Vec<(&str, &str, i64)> = c
+        .edges
+        .iter()
+        .map(|e| (e.before.as_str(), e.after.as_str(), e.distance))
+        .collect();
+    assert_eq!(
+        edges,
+        [
+            ("$zero", "p", 5),
+            ("$zero", "q", 0),
+            ("$zero", "s", 10),
+            ("$zero", "t", -5),
+            ("$zero", "u", 15),
+            ("v", "$zero", -10),
+            ("v", "w", -10),
+        ]
+    );
+    // A choice's options and its big-M round alike.
+    c.one_of(
+        "k",
+        &[
+            vec![Difference::new("$zero", "x", -3, "x past -3", &[])],
+            vec![Difference::new("x", "$zero", 7, "x before -7", &[])],
+        ],
+        "x one way",
+        &[],
+        10_003,
+        None,
+    );
+    assert_eq!(
+        rows_of(&c),
+        [
+            (
+                terms(&[("x", 1), ("$zero", -1), ("$choice.k.0", -2001)]),
+                -2001,
+                None,
+                s("x past -3")
+            ),
+            (
+                terms(&[("$zero", 1), ("x", -1), ("$choice.k.1", -2001)]),
+                -1999,
+                None,
+                s("x before -7")
+            ),
+            (
+                terms(&[("$choice.k.0", 1), ("$choice.k.1", 1)]),
+                1,
+                None,
+                s("x one way")
+            ),
+        ]
+    );
+}
+
+#[test]
+fn rows_keep_their_terms_bounds_and_reasons_in_order() {
+    // The Python's: |a - b|'s two rows, a - b first; a reflection's
+    // pinned row folded into its bound, its free row by how often it is
+    // named; a point its own image; a sum's pinned row folded in and its
+    // terms that cancel left out.
+    let mut c = constraints(5, &[("$row.r", 10)]);
+    c.at_least_apart("g", "a", "b", "g apart", &names(&["a"]), "s");
+    c.reflected(
+        "a",
+        "b",
+        20,
+        "a and b about 10",
+        &[],
+        &names(&["$row.r", "$row.q", "$row.q"]),
+        "",
+    )
+    .expect("stated");
+    c.reflected_about("a", "a", "m", "a about m", &[], "");
+    c.summed(
+        &terms(&[("a", 2), ("b", -1), ("a", -2), ("$row.r", 3)]),
+        30,
+        "a sum",
+        &[],
+    )
+    .expect("stated");
+    assert_eq!(
+        rows_of(&c),
+        [
+            (
+                terms(&[("g", 1), ("a", -1), ("b", 1)]),
+                0,
+                None,
+                s("g apart")
+            ),
+            (
+                terms(&[("g", 1), ("a", 1), ("b", -1)]),
+                0,
+                None,
+                s("g apart")
+            ),
+            (
+                terms(&[("a", 1), ("b", 1), ("$row.q", -2)]),
+                6,
+                Some(6),
+                s("a and b about 10")
+            ),
+            (terms(&[("a", 2), ("m", -2)]), 0, Some(0), s("a about m")),
+            (terms(&[("b", -1)]), 0, Some(0), s("a sum")),
+        ]
+    );
+    assert_eq!(c.sums()[0].source, "s");
+}
+
+#[test]
+fn release_drops_its_rows_and_their_variables_and_states_what_they_held() {
+    // The Python's: the released rows and their binary gone, the other
+    // transient row and its variable kept, the determined kept where their
+    // first part has none of the gone, and the held difference stated,
+    // where it raises x's lower edge in its place.
+    let mut c = constraints(5, &[]);
+    add(&mut c, "$zero", "x", -1000, "x from -1000");
+    add(&mut c, "x", "$zero", -1000, "x up to 1000");
+    let side = format!("{CHOICE}side.0");
+    let ids = c.transient(
+        vec![
+            Row::new(&[("x", 1), (&side, -400)], -300, None, "x right where side"),
+            Row::new(&[("x", -1), (&side, 400)], 100, None, "x left elsewhere"),
+            Row::new(&[("y", 1)], 0, None, "y past 0"),
+        ],
+        &[side.clone(), s("y")],
+        &[
+            (names(&["x"]), vec![side.clone()]),
+            (names(&["y"]), names(&["y2"])),
+        ],
+    );
+    c.release(
+        &ids[..2],
+        std::slice::from_ref(&side),
+        &[Difference::new(
+            "$zero",
+            "x",
+            50,
+            "x past 50 as decided",
+            &["x"],
+        )],
+    );
+    assert_eq!(rows_of(&c), [(terms(&[("y", 1)]), 0, None, s("y past 0"))]);
+    assert_eq!(c.auxiliary, BTreeSet::from([s("y")]));
+    assert_eq!(c.variables, BTreeSet::from([s("$zero"), s("x"), s("y")]));
+    let edges: Vec<(&str, &str, i64, &str)> = c
+        .edges
+        .iter()
+        .map(|e| {
+            (
+                e.before.as_str(),
+                e.after.as_str(),
+                e.distance,
+                e.reason.as_str(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        edges,
+        [
+            ("$zero", "x", 50, "x past 50 as decided"),
+            ("x", "$zero", -1000, "x up to 1000")
+        ]
+    );
+    let metric = c.metric_of();
+    assert_eq!(
+        metric.determined,
+        [(names(&["x"]), vec![side]), (names(&["y"]), names(&["y2"]))]
+    );
+}

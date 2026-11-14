@@ -94,6 +94,7 @@ fn failure(error: &Error, python: Option<&trace::Failure>) -> trace::Failure {
     let kind = match error {
         Error::Constraint { .. } => failure::Kind::CONSTRAINT,
         Error::Unanchored(_) => failure::Kind::UNANCHORED,
+        Error::BoxDependent(_) => failure::Kind::BOX_DEPENDENT,
         Error::OutOfBudget => failure::Kind::OUT_OF_BUDGET,
         Error::WorkLimit(_) => failure::Kind::WORK_LIMIT,
         Error::Fault(_) => failure::Kind::LAYOUT,
@@ -106,14 +107,19 @@ fn failure(error: &Error, python: Option<&trace::Failure>) -> trace::Failure {
         ..Default::default()
     };
     match error {
-        Error::Constraint { held, conflict } => {
+        Error::Constraint {
+            held,
+            reason,
+            conflict,
+        } => {
             message.held = held.map(|h| h.name().to_string()).unwrap_or_default();
+            message.reason = reason.clone();
             message.lead = "conflict".into();
             if let Some(conflict) = conflict {
                 *message.conflict.get_or_insert_default() = conflict_message(conflict);
             }
         }
-        Error::Unanchored(names) => message.names = names.clone(),
+        Error::Unanchored(names) | Error::BoxDependent(names) => message.names = names.clone(),
         _ => {}
     }
     message

@@ -947,6 +947,59 @@ native_clippy(
     crate = ":replay_rust",
 )
 
+# The lowering's relations in Rust (proposals/lowering_in_rust.md, step
+# 5): constraints.py's `Constraints`, its differences through the crate
+# `differences` and its solves through the crate `metric`, the crate
+# `constraints`. What links it builds in OR-Tools' configuration.
+rust_library(
+    name = "constraints_rust",
+    srcs = [
+        "constraints.rs",
+        "constraints_tests.rs",
+    ],
+    crate_name = "constraints",
+    # Overflow checks, as Python's ints don't wrap.
+    rustc_flags = ["-Coverflow-checks=on"],
+    target_compatible_with = NATIVE,
+    visibility = ["//visibility:private"],
+    deps = [
+        ":cpsat_rust",
+        ":differences_rust",
+        ":exact_rust",
+        ":metric_rust",
+        "@crates//:num-bigint",
+    ],
+)
+
+# The crate's tests, built in OR-Tools' configuration alone, which
+# `constraints_rust_test` runs there and `constraints_rust_unit_test_clippy`
+# checks: constraints_test.py's cases of `Constraints` and conflict_test.py's
+# conflicts of its relations. `manual`, as lint's own configuration can't
+# check it (native.bzl's `native_clippy`).
+rust_test(
+    name = "constraints_rust_unit_test",
+    size = "small",
+    crate = ":constraints_rust",
+    tags = ["manual"],
+    target_compatible_with = NATIVE,
+    visibility = ["//visibility:private"],
+)
+
+native_test(
+    name = "constraints_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    test = ":constraints_rust_unit_test",
+)
+
+native_clippy(
+    name = "constraints_rust_unit_test_clippy",
+    testonly = True,
+    crate = ":constraints_rust_unit_test",
+)
+
 # metric_cases.txtpb for the crate's tests, and its message in Rust.
 buffa_rust_library(
     name = "metric_cases_rust_proto",
