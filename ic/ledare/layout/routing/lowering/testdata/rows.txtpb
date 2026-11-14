@@ -1,0 +1,185 @@
+# proto-file: ic/ledare/layout/rows/placed.proto
+# proto-message: ledare.rows.Rows
+#
+# The lowering's native rows written by hand, every field set: a contact up,
+# down and of no escape, an object of each role, shapes of each source, each
+# kind of gap, and two frames side by side, aligned at rows. rows_messages_test
+# takes it to the rows and back to its bytes; message_edits.py edits it into
+# what no rows give, which message_cases records for the Rust's decoding.
+
+rows {
+  name: "upper"
+  offset: 120
+  envelope { x0: -500 y0: 100 x1: 500 y1: 900 }
+  frame: "left"
+  rail {
+    name: "upper.rail"
+    shape {
+      layer: "m1"
+      net: "vdd"
+      rect { x0: -500 y0: 800 x1: 500 y1: 900 }
+    }
+    region { x0: -500 y0: 800 x1: 500 y1: 900 }
+    kind: RAIL
+  }
+  contacts {
+    name: "upper.a.sd.0"
+    shape {
+      layer: "m1"
+      net: "a"
+      rect { x0: -100 y0: 300 x1: 100 y1: 600 }
+    }
+    region { x0: -150 y0: 200 x1: 150 y1: 700 }
+    kind: SD
+    up: true
+    matched: true
+  }
+  contacts {
+    name: "upper.g.gate.1"
+    shape {
+      layer: "m1"
+      net: "g"
+      rect { x0: 200 y0: 100 x1: 400 y1: 200 }
+    }
+    region { x0: 200 y0: 100 x1: 400 y1: 250 }
+    kind: GATE
+    up: false
+  }
+}
+rows {
+  name: "cc"
+  offset: -40
+  envelope { x0: -3000 y0: -2000 x1: 3000 y1: 50 }
+  frame: "right"
+  contacts {
+    name: "cc.C1.a"
+    shape {
+      layer: "m5"
+      net: "x"
+      rect { x0: -1000 y0: -1500 x1: 1000 y1: -100 }
+    }
+    region { x0: -1000 y0: -1500 x1: 1000 y1: -100 }
+    kind: TERMINAL
+  }
+  clearance: 1200
+}
+frames {
+  name: "left"
+  rows: "upper"
+  offset: -4000
+  envelope { x0: -500 y0: 100 x1: 500 y1: 900 }
+  extent { x0: -700 y0: 50 x1: 700 y1: 950 }
+  shapes {
+    layer: "nwell"
+    rect { x0: -700 y0: 50 x1: 700 y1: 950 }
+  }
+}
+frames {
+  name: "right"
+  rows: "cc"
+  offset: 2500
+  envelope { x0: -3000 y0: -2000 x1: 3000 y1: 50 }
+  extent { x0: -3000 y0: -2000 x1: 3000 y1: 50 }
+  shapes {
+    layer: "m4"
+    net: "x"
+    rect { x0: -3000 y0: -2000 x1: 3000 y1: 50 }
+  }
+}
+pins {
+  name: "upper.a.sd.0"
+  shape {
+    layer: "m1"
+    net: "a"
+    rect { x0: -100 y0: 300 x1: 100 y1: 600 }
+  }
+}
+pins {
+  name: "upper.rail"
+  shape {
+    layer: "m1"
+    net: "vdd"
+    rect { x0: -500 y0: 800 x1: 500 y1: 900 }
+  }
+}
+objects {
+  name: "row.upper"
+  rect { x0: -500 y0: 100 x1: 500 y1: 900 }
+  layers: "m1"
+  layers: "diff"
+  spaces { layer: "m4" nm: 1200 }
+  spaces { layer: "m3" nm: 0 }
+  row: "upper"
+  role: BOUND
+}
+objects {
+  name: "native.upper.rail"
+  rect { x0: -500 y0: 800 x1: 500 y1: 900 }
+  row: "upper"
+  role: RAIL
+  net: "vdd"
+}
+objects {
+  name: "metal.upper.a"
+  rect { x0: -100 y0: 300 x1: 100 y1: 600 }
+  row: "upper"
+  role: METAL
+  net: "a"
+}
+objects {
+  name: "native.upper.a.sd.0"
+  rect { x0: -150 y0: 200 x1: 150 y1: 700 }
+  row: "upper"
+  role: SUPPORT
+  net: "a"
+}
+objects {
+  name: "keep"
+  rect { x0: 0 y0: 0 x1: 10 y1: 10 }
+}
+anchors { name: "row.upper" row: "upper" }
+anchors { name: "upper.a.sd.0" row: "upper" }
+owners { shape: 2 row: "upper" }
+owners { shape: 0 row: "cc" }
+edges {
+  shape: 1
+  bottom { row: "cc" above: -60 }
+  top { row: "upper" above: 830 }
+}
+reaches { lower: "cc" upper: "upper" most: 15000 reason: "held" }
+stepped {
+  row: "upper"
+  steps {
+    limit: 15000
+    reach { lower: "cc" upper: "upper" most: 14000 reason: "at 15 um" }
+  }
+  steps {
+    limit: 20000
+    reach { lower: "cc" upper: "upper" most: 19000 reason: "at 20 um" }
+    apart { lower: "cc" upper: "upper" least: 1000 reason: "from the well" }
+  }
+}
+least: 340
+least: 0
+stated { at_least: 0 }
+stated { nm: 500 }
+stated { at_least: 250 }
+frame_gaps { nm: 0 }
+align { rows { rows: "upper" rows: "cc" } }
+shapes {
+  layer: "m4"
+  net: "x"
+  rect { x0: -3000 y0: -2000 x1: 3000 y1: 50 }
+  source: GENERATED
+}
+shapes {
+  layer: "nwell"
+  rect { x0: -700 y0: 50 x1: 700 y1: 950 }
+}
+shapes {
+  layer: "m1"
+  net: "a"
+  rect { x0: -100 y0: 300 x1: 100 y1: 600 }
+  source: BLOCK
+  relaxed_strip: true
+}

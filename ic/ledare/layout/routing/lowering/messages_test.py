@@ -15,11 +15,12 @@ a choice without options or cuts or with options of other cuts, a layer of
 the arrays' rule without its gaps, native rows whose names or gaps' lists
 don't hold together, and a drawing request's rows that aren't its first
 request's (what the lowering reads as it is, which the records could hold
-otherwise, requests_test takes and draws); and the way out refuses a word
-that its enum doesn't hold. requests_test sends the decisions that its solves return, each field
-filled between them, and their drawing requests through the messages too.
-The blocks' first requests are
-ic/framework_tests/lowering_messages_test.py's."""
+otherwise, requests_test takes and draws), each the first that it meets,
+and takes what the lowering reads no more of, each edit message_edits.py's;
+and the way out refuses a word that its enum doesn't hold. requests_test
+sends the decisions that its solves return, each field filled between them,
+and their drawing requests through the messages too. The blocks' first
+requests are ic/framework_tests/lowering_messages_test.py's."""
 
 from __future__ import annotations
 
@@ -34,7 +35,12 @@ from unittest import mock
 from google.protobuf import text_format
 
 from ic.ledare.layout import cell_pb2
-from ic.ledare.layout.routing.lowering import lowering_pb2, messages, passes
+from ic.ledare.layout.routing.lowering import (
+    lowering_pb2,
+    message_edits,
+    messages,
+    passes,
+)
 from ic.ledare.layout.routing.lowering.request import Circuit, Drawing, Request
 from ic.ledare.layout.routing.lowering.results import (
     Clusters,
@@ -167,260 +173,20 @@ class MessagesTest(unittest.TestCase):
             [(True, False), (False, True), (False, False)],
         )
 
-    @staticmethod
-    def what_the_lowering_would_misread(
-        first: str, decision: str
-    ) -> list[tuple[Callable[[lowering_pb2.Drawing], object], str]]:
-        """Edits of the written drawing request that its records could
-        hold but that the lowering would read wrongly or fail on, each with
-        its refusal: indexes out of range, lists that must hold one or
-        more, names that name nothing, and lists of another length than
-        what they list."""
-        placed = f"{first}.placed.native_rows"
-        rect = cell_pb2.Rect(x0=0, y0=0, x1=10, y1=10)
-        return [
-            (
-                lambda m: setattr(m.decision.chosen[0], "option", -1),
-                f"{decision}.chosen: 'v''s option -1, where its every way has 3",
-            ),
-            (
-                lambda m: setattr(m.decision.chosen[0], "option", 3),
-                f"{decision}.chosen: 'v''s option 3, where its every way has 3",
-            ),
-            (
-                lambda m: setattr(m.decision.chosen[0], "option", 1),
-                f"{decision}.chosen: 'v''s option 1, y, a way that its options "
-                "leave out",
-            ),
-            (
-                lambda m: m.decision.chosen.__delitem__(1),
-                f"{decision}.chosen: none for choice 'u'",
-            ),
-            (
-                lambda m: m.decision.choices.add().CopyFrom(m.decision.choices[0]),
-                f"{decision}.choices[2].name: 'v' comes twice",
-            ),
-            (
-                lambda m: m.decision.choices[0].ClearField("options"),
-                f"{decision}.choices[0].options: none, where a choice has one",
-            ),
-            (
-                lambda m: m.decision.choices[0].options[0].ClearField("ways"),
-                f"{decision}.choices[0].options[0].ways: none",
-            ),
-            (
-                lambda m: setattr(
-                    m.decision.choices[0].options[1].ways[0], "cut", "v2"
-                ),
-                f"{decision}.choices[0].options[1]: its cuts ['v2'], where the "
-                "first option's are ['via1']",
-            ),
-            (
-                lambda m: setattr(m.decision.clusters.pairs[0], "layer", "via3"),
-                f"{decision}.clusters.pairs[0].layer: 'via3', of which gaps holds none",
-            ),
-            (
-                lambda m: setattr(m.decision.clusters.before[0], "layer", "via2"),
-                f"{decision}.clusters.before[0].layer: 'via2'",
-            ),
-            (
-                lambda m: m.decision.discovery.passes[1].clusters.pairs.add(
-                    layer="via1", vias=["u", "v"]
-                ),
-                f"{decision}.discovery.passes[1].clusters.pairs[0].layer: 'via1'",
-            ),
-            (
-                lambda m: m.first.placed.ClearField("native_rows"),
-                f"{placed}: unset, where a drawing request's first request places",
-            ),
-            (
-                lambda m: setattr(m.native_rows.rows[0], "name", "lower"),
-                "drawing.native_rows.rows: ['lower'], where the first request's "
-                "are ['upper'], in their order",
-            ),
-            (
-                lambda m: m.native_rows.owners.add(shape=3, row="upper"),
-                "drawing.native_rows: owners: shape 3 of 0 shapes is none of them",
-            ),
-            (
-                lambda m: m.first.placed.native_rows.shapes.add(
-                    layer="m1", rect=rect, source=99
-                ),
-                f"{placed}: shapes[0].source: unknown value 99",
-            ),
-            (
-                lambda m: (
-                    m.first.placed.native_rows.frames.add(
-                        name="f", rows=["upper"], envelope=rect, extent=rect
-                    ),
-                    setattr(m.first.placed.native_rows.rows[0], "frame", "left"),
-                ),
-                f"{placed}.rows[0].frame: 'left' names no frame",
-            ),
-            (
-                lambda m: (
-                    m.first.placed.native_rows.frames.add(
-                        name="f", rows=["upper"], envelope=rect, extent=rect
-                    ),
-                    setattr(m.first.placed.native_rows.rows[0], "frame", "f"),
-                    m.first.placed.native_rows.align.rows.rows.append("gone"),
-                ),
-                f"{placed}.align.rows[0]: 'gone' names no row",
-            ),
-            (
-                lambda m: m.first.placed.native_rows.anchors.add(name="pa", row="no"),
-                f"{placed}.anchors[0].row: 'no' names no row",
-            ),
-            (
-                lambda m: m.first.placed.native_rows.reaches.add(
-                    lower="upper", upper="gone", most=1
-                ),
-                f"{placed}.reaches[0]: 'gone' names no row",
-            ),
-            (
-                lambda m: m.first.placed.native_rows.least.append(100),
-                f"{placed}.least: holds 1, where the rows have 0 gaps",
-            ),
-            (
-                lambda m: (
-                    m.first.placed.native_rows.frames.add(
-                        name="f", rows=["upper"], envelope=rect, extent=rect
-                    ),
-                    setattr(m.first.placed.native_rows.rows[0], "frame", "f"),
-                    m.first.placed.native_rows.frame_gaps.add(nm=0),
-                ),
-                f"{placed}.frame_gaps: holds 1, where the rows have 0 gaps",
-            ),
-        ]
-
     def test_the_way_back_refuses_what_the_records_cant_hold(self) -> None:
-        def edited(
-            edit: Callable[[lowering_pb2.Drawing], object],
-        ) -> lowering_pb2.Drawing:
-            message = _written()
-            edit(message)
-            return message
-
-        first = "drawing.first"
-        decision = "drawing.decision"
-        for edit, refused in (
-            (lambda m: m.ClearField("decision"), "drawing.decision: unset"),
-            (lambda m: m.ClearField("native_rows"), "drawing.native_rows: unset"),
-            (lambda m: m.first.ClearField("graph"), f"{first}.graph: unset"),
-            (lambda m: m.first.ClearField("rules"), f"{first}.rules: unset"),
-            (
-                lambda m: m.first.circuit.ClearField("module"),
-                f"{first}.circuit.module: unset",
-            ),
-            (
-                lambda m: m.decision.ClearField("clusters"),
-                f"{decision}.clusters: unset",
-            ),
-            (
-                lambda m: m.decision.crossings[0].ClearField("band"),
-                f"{decision}.crossings[0].band: unset",
-            ),
-            (
-                lambda m: setattr(m.first, "completion", 0),
-                f"{first}.completion: unspecified",
-            ),
-            (
-                lambda m: setattr(m.first, "completion", 7),
-                f"{first}.completion: unknown value 7",
-            ),
-            (
-                lambda m: setattr(m.first.circuit.edges[0], "edge", 0),
-                f"{first}.circuit.edges[0].edge: unspecified",
-            ),
-            (
-                lambda m: m.first.placed.abutting.__setitem__(1, 9),
-                f"{first}.placed.abutting[1]: unknown value 9",
-            ),
-            (
-                lambda m: setattr(m.decision.choices[0].options[0].ways[0], "way", 0),
-                f"{decision}.choices[0].options[0].ways[0].way: unspecified",
-            ),
-            (
-                lambda m: m.decision.choices[1].left_out.append(5),
-                f"{decision}.choices[1].left_out[2]: unknown value 5",
-            ),
-            (
-                lambda m: setattr(m.decision.orders[0], "direction", 0),
-                f"{decision}.orders[0].direction: unspecified",
-            ),
-            (
-                lambda m: m.first.pins.add().CopyFrom(m.first.pins[0]),
-                f"{first}.pins: 'pa' comes twice",
-            ),
-            (
-                lambda m: m.first.circuit.edges.add(port="a", edge=1),
-                f"{first}.circuit.edges: 'a' comes twice",
-            ),
-            (
-                lambda m: m.first.objects.objects.add().CopyFrom(
-                    m.first.objects.objects[0]
-                ),
-                f"{first}.objects: 'row.upper' comes twice",
-            ),
-            (
-                lambda m: m.decision.offsets.add(variable="$row.upper"),
-                f"{decision}.offsets: '$row.upper' comes twice",
-            ),
-            (
-                lambda m: m.decision.clusters.before.add().CopyFrom(
-                    m.decision.clusters.before[0]
-                ),
-                f"{decision}.clusters.before: ('v', 'via1') comes twice",
-            ),
-            (
-                lambda m: m.decision.stated.append("v"),
-                f"{decision}.stated: 'v' comes twice",
-            ),
-            (
-                lambda m: m.first.placed.abutting.append(1),
-                f"{first}.placed.abutting: 'top' comes twice",
-            ),
-            (
-                lambda m: setattr(m.first.placed.extent, "x1", -700),
-                f"{first}.placed.extent: empty rectangle",
-            ),
-            (
-                lambda m: setattr(m.extent, "y1", 1450),
-                "drawing.extent: empty rectangle",
-            ),
-            (
-                lambda m: m.first.placed.shapes[0].ClearField("rect"),
-                f"{first}.placed.shapes[0].rect: unset",
-            ),
-            (
-                lambda m: setattr(m.first.placed.shapes[0], "source", 9),
-                f"{first}.placed.shapes[0].source: unknown value 9",
-            ),
-            (
-                lambda m: m.first.pins[0].ClearField("shape"),
-                f"{first}.pins[0].shape: unset",
-            ),
-            (
-                lambda m: m.first.objects.objects[0].ClearField("rect"),
-                f"{first}.objects.objects[0].rect: unset",
-            ),
-            (
-                lambda m: m.first.stated[0].Clear(),
-                f"{first}.stated[0]: statement: its kind is unset",
-            ),
-            (
-                lambda m: setattr(m.first.graph.orders[0], "direction", 0),
-                f"{first}.graph: graph.orders[0].direction: unspecified",
-            ),
-            (
-                lambda m: m.first.placed.native_rows.align.SetInParent(),
-                f"{first}.placed.native_rows: align is set, but is neither",
-            ),
-            *self.what_the_lowering_would_misread(first, decision),
-        ):
+        for edit, refused in message_edits.refused("drawing.first", "drawing.decision"):
             with self.subTest(refused=refused):
+                message = _written()
+                edit(message)
                 with self.assertRaisesRegex(ValueError, re.escape(refused)):
-                    messages.drawing_of_message(edited(edit))
+                    messages.drawing_of_message(message)
+
+    def test_the_way_back_takes_what_the_lowering_reads_no_more_of(self) -> None:
+        for name, edit in message_edits.taken():
+            with self.subTest(name):
+                message = _written()
+                edit(message)
+                messages.drawing_of_message(message)
 
     def test_a_word_that_its_enum_doesnt_hold_is_refused_on_the_way_out(
         self,

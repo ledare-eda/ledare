@@ -571,9 +571,19 @@ else of `//...` reruns.
     and the rows' records are in too, the crates `placing` (footprints, a wire's
     width, the solve's extent) and `lowered_rows` (rows.py's records and what
     they say of their pins, gaps and frames, through the placement's crate
-    `placed`); the rows' decoding from their messages comes with the request's
-    (11.5). Their shapes are the crate `shapes`, cell.py's `Shape` with its
-    source, which compares and hashes without it, as the Python's does.
+    `placed`). Their shapes are the crate `shapes`, cell.py's `Shape` with its
+    source, which compares and hashes without it, as the Python's does. The
+    first request is in too, the crate `request` (request.py's `Circuit`,
+    `Placed` and `Request`, the descriptor, the module and the graph their
+    messages), decoded from lowering.proto's `Request` by the crate `messages`
+    (messages.py's request, rows_messages.py's rows and graph_messages.py's
+    refusals), each refusal the Python's words and the first that it meets. Its
+    test holds it to the Python's decoding of the same messages, which the build
+    writes: the hand-written request and rows, as written and as each edit of
+    message_edits.py, the table of messages_test and rows_messages_test, leaves
+    them. A probe, not kept, found it giving what the Python gives on every
+    picture fixture's first request on both PDKs. The decision, the drawing
+    request and graph_order come next.
 
 06. **Reading and assembly,** about 4,320 lines: reading, graph_rows,
     graph_footprints, via_rows, via_choices, spacings and widths, with what of
@@ -624,6 +634,14 @@ else of `//...` reruns.
       suite's test holds the Rust), `_cpsat`, its stub and tests, nanobind, and
       the lowering's NumPy and SciPy; the tests elsewhere that reach internals
       read results or go;
+    - message_cases.py, which writes in the build what the Python's decoding
+      says of each edited message for `messages_rust_test`, goes with the Python
+      decoders that it calls. Before they go, its output, each edited message
+      with what the Python said of it, is frozen into a checked-in file of
+      expectations, a textproto with its header, which `messages_rust_test`
+      reads in its place. The alternative, each case a standalone Rust test,
+      would write out again by hand the refusals and descriptions that the file
+      holds as the Python gave them;
     - the conventions' records say that the lowering runs as a program.
 
     No golden moves; the full suite runs once. It deletes about 16,000 lines of
