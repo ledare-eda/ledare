@@ -8,7 +8,7 @@
 //!   constructors refuse and their code (rows/declarations.py, and the
 //!   passive rows' and frames' constructors of rows/native.py).
 //! - [`checking`]: the rows' own rules, against the circuit's devices
-//!   (rows/checking.py), and which rows are in a well (`in_well`,
+//!   ([`checking::native_problems`]), and which rows are in a well (`in_well`,
 //!   rows/planning.py's, which [`planning`] reads).
 //! - [`mirroring`]: the devices' and the nets' mirror images
 //!   (rows/mirroring.py).

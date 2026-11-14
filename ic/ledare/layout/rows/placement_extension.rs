@@ -4,8 +4,8 @@
 //! read the crates of the layout's core (`_core`), it links its own copy of
 //! them: no Rust value crosses between the two extensions. Each function
 //! converts Python's values and calls the crate that holds the logic, which
-//! comes with its stage: the declarations' checks and patterns, the rows'
-//! checks, the mirroring and the planning, of the crate `rows`.
+//! comes with its stage: the declarations' checks and patterns, the
+//! mirroring and the planning, of the crate `rows`.
 //!
 //! A declaration crosses as Python's `Taps` or `Transistors`, whose fields
 //! this reads by their attributes; an argument that a check may find of the
@@ -575,22 +575,6 @@ mod _placement {
                 let call = declared::frame_call(&name);
                 self.rows_error(py, format!("{call}: {wrong}"))
             })
-        }
-
-        /// The rows' problems (`checking.native_problems`): each a path,
-        /// what is wrong and what would be valid.
-        fn native_problems(
-            &self,
-            rows: &Bound<'_, PyAny>,
-            devices: &Bound<'_, PyAny>,
-            breaks: BTreeSet<usize>,
-        ) -> PyResult<Vec<(String, String, String)>> {
-            let rows = self.read_rows(rows)?;
-            let devices = self::devices(devices)?;
-            Ok(checking::native_problems(&rows, &devices, &breaks)
-                .into_iter()
-                .map(|p| (p.path, p.wrong, p.valid))
-                .collect())
         }
 
         /// The planned rows of `rows` (from the top down), bottom up, one

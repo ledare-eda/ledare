@@ -12,7 +12,7 @@ package(default_visibility = ["//ic/ledare:users"])
 
 # The rows' placement, which Layout.place_rows and place_frames draw with
 # (native.py): the rows' declarations (declarations.py), their own rules
-# (checking), and the stages that place rows of transistors and taps, and
+# (checking.rs), and the stages that place rows of transistors and taps, and
 # passive rows among them, without routing them: mirror images, finger
 # groups, each row's shapes, the rows' y, implants and wells, and the taps'
 # reach, by the tap distance that the sign-off check holds a cell to.
@@ -20,7 +20,6 @@ py_library(
     name = "placement",
     srcs = [
         "building.py",
-        "checking.py",
         "declarations.py",
         "mirroring.py",
         "native.py",
@@ -378,7 +377,7 @@ pyo3_module(
 # The crate `rows`: the rows' placement in Rust, stage by stage, beside the
 # Python that it replaces (proposals/done/rows_in_rust.md): the declarations'
 # checks and patterns (declarations.py, and native.py's passive rows' and
-# frames' constructors), the rows' checks (checking.py), the mirroring
+# frames' constructors), the rows' checks (checking.rs), the mirroring
 # (mirroring.py), the planning (planning.py), the building (building.py),
 # the stacking (stacking.py), the rings (rings.py), the rows' taps (taps.py)
 # and the assembly (native.py), on the messages of placement.proto

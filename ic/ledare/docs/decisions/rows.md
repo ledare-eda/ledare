@@ -394,7 +394,7 @@ PDK whose descriptor gives no `butted` has the rows refuse them. A row none of
 whose outer ends is on its bulk is refused, naming the ends' nets, and planning
 turns a butted row to end on its bulk at as many outer ends as it can before
 sharing diffusion as often as it can. A butted row's implant is a band of its
-own, as no neighbour shares its implant (`checking._butted`):
+own, as no neighbour shares its implant (`checking::butted`):
 `stacking::implants` stops it at the butting edges, and runs the taps' implant
 from each to the rows' edge across the band, where it meets the neighbours'
 band, theirs too, cut around gate contacts where the PDK keeps p+ off them
@@ -488,7 +488,7 @@ to read (G7, the forward-biased diffusions that rings surround).
 - **What a ring surrounds.** Rows on its net, transistors whose bulk it is and
   its taps, so that a ring of the substrate's taps surrounds NMOS rows and a
   ring of a well's taps PMOS rows, in its well; no passive row; in no other ring
-  (`checking._rings`), but for a ring around a ring ("A ring may surround one
+  (`checking::rings`), but for a ring around a ring ("A ring may surround one
   ring of the other region's taps, ...", below). A butted row in it faces its
   columns with its taps, of their implant and net, at the taps' space.
 - **By PDK.** A ring is a statement of the rows' placement, as a tap's rows of
@@ -966,10 +966,11 @@ assembly: the rows placed, their contacts and bounds, for `place_rows` and
 `place_frames`). Each module's docstring says what it relies on and guarantees,
 so that a change to one stage needs only that module and what it names, and each
 imports only those of earlier stages. Each stage's logic is a module of the same
-name in the crate `rows` (rows/checking.rs, ...), which its Python module calls
-through the extension `_placement`, keeping its functions and types for its
-callers (sign-off's `source_taps` calls the stages) and its tests
-(proposals/done/rows_in_rust.md). The placement's entry is one function on
+name in the crate `rows` (rows/checking.rs, ...). Stages with Python callers
+have wrappers through the extension `_placement`, keeping their functions and
+types for those callers (sign-off's `source_taps` calls the stages) and their
+tests (proposals/done/rows_in_rust.md); `checking::native_problems` is called
+inside Rust's `native::place`. The placement's entry is one function on
 messages, `place(PlaceRequest) -> PlaceResult` (rows/placement.proto, which
 imports declarations.proto and placed.proto, the lowering's rows): native.py's
 `request` writes the declarations as given into a request, and `placed` reads
@@ -1009,7 +1010,7 @@ checks, the stages and `place`, which the lowering may not import
 
 What stays Python's:
 
-- each module's functions and types, as wrappers of the crate, for their callers
+- the stages' functions and types with Python callers, as wrappers of the crate,
   and so that Python's tests test the Rust;
 - the declarations' types, whose constructors take their source from the stack
   before they call the crate, so that an error stands at the call that wrote the
@@ -1060,7 +1061,7 @@ each declaration's last positional field (an argument too many would be taken
 for it).
 
 **Native placement's problems are plain data, which `DeclarationError`
-renders.** The rows' checks (`checking.native_problems`) return `Problem`s, a
+renders.** The rows' checks (`checking::native_problems`) return `Problem`s, a
 row's path, what is wrong and what would be valid, plain data that checks in
 another language could return too. `DeclarationError.invalid_native` renders
 each on a line, as "{source}: {row}: {wrong}; {valid}", without the source if
