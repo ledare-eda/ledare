@@ -27,7 +27,6 @@ mod _placement {
     use std::collections::BTreeMap;
     use std::collections::BTreeSet;
 
-    use ::taps::Furthest;
     use buffa::Message;
     use circuit_rust_proto::ledare::Mosfet;
     use devices::Rect;
@@ -50,8 +49,7 @@ mod _placement {
     use rows::native::{Native, StatedGap};
     use rows::planning;
     use rows::rings::{self, Columns};
-    use rows::stacking::{self, RingColumns, Second, Setter, Stacked};
-    use rows::taps::{Held, Hold, Limits};
+    use rows::stacking;
     use rows::text::{Value, quote};
     use tech::LeastRows;
 
@@ -983,26 +981,14 @@ mod _placement {
         rects.try_iter()?.map(|r| rect_of(&r?)).collect()
     }
 
-    /// A pair of `Rect`s.
-    fn rect_pair(pair: &Bound<'_, PyAny>) -> PyResult<(Rect, Rect)> {
-        let (a, b): (Bound<'_, PyAny>, Bound<'_, PyAny>) = pair.extract()?;
-        Ok((rect_of(&a)?, rect_of(&b)?))
-    }
-
-    /// What a reader reads of a row: every shape whole (`All`); every
+    /// What a reader reads of a row: every shape whole (`All`); or every
     /// shape's rectangle and every terminal's strap alone, which moving and
     /// turning read, the wrapper keeping each shape's layer and net and
-    /// each terminal's other fields (`Geometry`); or the shapes of some
-    /// layers alone, all that a stage reads of a row given
-    /// (`stacking::IMPLANT_LAYERS`), or of a tap row's, one with a rail, and
-    /// none of another row's (`Tapped`, `rows::taps::TAP_LAYERS`), so that a
-    /// call that reads little of many rows doesn't cost their every shape.
+    /// each terminal's other fields (`Geometry`).
     #[derive(Clone, Copy)]
     enum Read {
         All,
         Geometry,
-        Only(&'static [&'static str]),
-        Tapped(&'static [&'static str]),
     }
 
     /// An iterable's `Shape`s, as `read` reads them.
@@ -1023,17 +1009,6 @@ mod _placement {
                     rect: rect()?,
                     net: String::new(),
                 }),
-                Read::Only(layers) | Read::Tapped(layers) => {
-                    let layer = shape.getattr(intern!(py, "layer"))?;
-                    let layer = layer.cast::<PyString>()?.to_str()?;
-                    if layers.contains(&layer) {
-                        found.push(devices::Shape {
-                            layer: layer.to_string(),
-                            rect: rect()?,
-                            net: shape.getattr(intern!(py, "net"))?.extract()?,
-                        });
-                    }
-                }
             }
         }
         Ok(found)
@@ -1060,13 +1035,10 @@ mod _placement {
                     })
                 })
                 .collect::<PyResult<_>>()?,
-            Read::All | Read::Only(_) | Read::Tapped(_) => Vec::new(),
+            Read::All => Vec::new(),
         };
         let rail = row.getattr(intern!(py, "rail"))?;
-        let shapes = match read {
-            Read::Tapped(_) if rail.is_none() => Vec::new(),
-            _ => shapes_of(&row.getattr(intern!(py, "shapes"))?, read)?,
-        };
+        let shapes = shapes_of(&row.getattr(intern!(py, "shapes"))?, read)?;
         Ok(mos::Row {
             shapes,
             terminals,
@@ -1094,38 +1066,17 @@ mod _placement {
         rows.try_iter()?.map(|r| row_of(&r?, read)).collect()
     }
 
-    /// A row as stacking reads it: passives.py's `Drawing`, which has a
-    /// clearance, its shapes and clearance alone; else mos.py's `Row`; its
-    /// shapes as `read` reads them, but a drawing's none where `read` reads
-    /// some layers, which no stage reads of a drawing.
-    fn stacked_of(row: &Bound<'_, PyAny>, read: Read) -> PyResult<Stacked> {
-        let py = row.py();
-        if row.hasattr(intern!(py, "clearance"))? {
-            let shapes = match read {
-                Read::All | Read::Geometry => {
-                    shapes_of(&row.getattr(intern!(py, "shapes"))?, read)?
-                }
-                Read::Only(_) | Read::Tapped(_) => Vec::new(),
-            };
-            return Ok(Stacked::Drawing(devices::passives::Drawing {
-                shapes,
-                terminals: Vec::new(),
-                turnable: row.getattr(intern!(py, "turnable"))?.is_truthy()?,
-                clearance: row.getattr(intern!(py, "clearance"))?.extract()?,
-            }));
-        }
-        Ok(Stacked::Row(row_of(row, read)?))
+    /// A passive row's drawing, passives.py's `Drawing`: its shapes, whole,
+    /// and its clearance alone.
+    fn passive_drawing_of(drawing: &Bound<'_, PyAny>) -> PyResult<devices::passives::Drawing> {
+        let py = drawing.py();
+        Ok(devices::passives::Drawing {
+            shapes: shapes_of(&drawing.getattr(intern!(py, "shapes"))?, Read::All)?,
+            terminals: Vec::new(),
+            turnable: drawing.getattr(intern!(py, "turnable"))?.is_truthy()?,
+            clearance: drawing.getattr(intern!(py, "clearance"))?.extract()?,
+        })
     }
-
-    fn stacked(rows: &Bound<'_, PyAny>, read: Read) -> PyResult<Vec<Stacked>> {
-        rows.try_iter()?.map(|r| stacked_of(&r?, read)).collect()
-    }
-
-    /// No shape of a row: all that a stage reads of it is its kind, its
-    /// diffusion and its butted taps.
-    const NONE: Read = Read::Only(&[]);
-    const IMPLANTS: Read = Read::Only(&stacking::IMPLANT_LAYERS);
-    const TAPS: Read = Read::Tapped(&rows::taps::TAP_LAYERS);
 
     /// A planned row, planning.py's `MosRow`, which has groups, or
     /// `TapRow`, by its attributes.
@@ -1155,62 +1106,6 @@ mod _placement {
 
     fn planned(rows: &Bound<'_, PyAny>) -> PyResult<Vec<planning::Row>> {
         rows.try_iter()?.map(|r| planned_of(&r?)).collect()
-    }
-
-    /// stacking.py's `RingColumns`, by its attributes.
-    fn ring_columns_of(ring: &Bound<'_, PyAny>) -> PyResult<RingColumns> {
-        let py = ring.py();
-        let (low, high): (Bound<'_, PyAny>, Bound<'_, PyAny>) =
-            ring.getattr(intern!(py, "rows"))?.extract()?;
-        Ok(RingColumns {
-            taps: rect_pair(&ring.getattr(intern!(py, "taps"))?)?,
-            layer: ring.getattr(intern!(py, "layer"))?.extract()?,
-            meeting: ring.getattr(intern!(py, "meeting"))?.extract()?,
-            rows: (row_of(&low, NONE)?, row_of(&high, NONE)?),
-        })
-    }
-
-    /// stacking.py's `Second`, by its attributes.
-    fn second_of(second: &Bound<'_, PyAny>) -> PyResult<Second> {
-        let py = second.py();
-        let (low, high): (Bound<'_, PyAny>, Bound<'_, PyAny>) =
-            second.getattr(intern!(py, "taps"))?.extract()?;
-        Ok(Second {
-            kind: second.getattr(intern!(py, "kind"))?.extract()?,
-            columns: rect_pair(&second.getattr(intern!(py, "columns"))?)?,
-            taps: (row_of(&low, NONE)?, row_of(&high, NONE)?),
-            inner: rect_of(&second.getattr(intern!(py, "inner"))?)?,
-        })
-    }
-
-    /// An edge's row by where it was given ([`Setter`]): 0 for a row of
-    /// those placed, 1 for a ring's columns' tap row and 2 for a ring around
-    /// a ring's, each with its index and, of a ring's, 0 for the bottom.
-    type SetterOut = (u8, usize, usize);
-
-    /// A shape with its bottom and top edges, each its row and where it
-    /// stands.
-    type EdgedOut = (ShapeOut, (SetterOut, i64), (SetterOut, i64));
-
-    fn setter_out(setter: Setter) -> SetterOut {
-        match setter {
-            Setter::Placed(i) => (0, i, 0),
-            Setter::Column(k, end) => (1, k, end),
-            Setter::Second(k, end) => (2, k, end),
-        }
-    }
-
-    fn edged_out(found: Vec<stacking::Edged>) -> Vec<EdgedOut> {
-        found
-            .into_iter()
-            .map(|(shape, (low, high))| {
-                (
-                    shape_out(shape),
-                    (setter_out(low.row), low.y),
-                    (setter_out(high.row), high.y),
-                )
-            })
-            .collect()
     }
 
     /// rings.py's `Columns` as its fields, in its order.
@@ -1262,111 +1157,6 @@ mod _placement {
             rail_width: int(intern!(py, "rail_width"))?,
             tap_width: int(intern!(py, "tap_width"))?,
         })
-    }
-
-    /// A furthest point as its distance, x and y.
-    type FurthestOut = (f64, f64, f64);
-
-    fn furthest_out(f: Furthest) -> FurthestOut {
-        (f.distance, f.x, f.y)
-    }
-
-    /// taps.py's `Furthest`, by its attributes.
-    fn furthest_of(f: &Bound<'_, PyAny>) -> PyResult<Furthest> {
-        let py = f.py();
-        Ok(Furthest {
-            distance: f.getattr(intern!(py, "distance"))?.extract()?,
-            x: f.getattr(intern!(py, "x"))?.extract()?,
-            y: f.getattr(intern!(py, "y"))?.extract()?,
-        })
-    }
-
-    fn maybe_furthest(f: &Bound<'_, PyAny>) -> PyResult<Option<Furthest>> {
-        if f.is_none() {
-            return Ok(None);
-        }
-        Ok(Some(furthest_of(f)?))
-    }
-
-    /// rows/taps.py's `Held` as its fields, in its order.
-    type HeldOut = (
-        usize,
-        i64,
-        Vec<usize>,
-        Vec<FurthestOut>,
-        Option<FurthestOut>,
-        Option<FurthestOut>,
-        FurthestOut,
-    );
-
-    fn held_out(h: Held) -> HeldOut {
-        (
-            h.row,
-            h.limit,
-            h.sides,
-            h.alone.into_iter().map(furthest_out).collect(),
-            h.both.map(furthest_out),
-            h.summed.map(furthest_out),
-            furthest_out(h.actual),
-        )
-    }
-
-    /// rows/taps.py's `Held`, by its attributes.
-    fn held_of(h: &Bound<'_, PyAny>) -> PyResult<Held> {
-        let py = h.py();
-        Ok(Held {
-            row: h.getattr(intern!(py, "row"))?.extract()?,
-            limit: h.getattr(intern!(py, "limit"))?.extract()?,
-            sides: h.getattr(intern!(py, "sides"))?.extract()?,
-            alone: h
-                .getattr(intern!(py, "alone"))?
-                .try_iter()?
-                .map(|f| furthest_of(&f?))
-                .collect::<PyResult<_>>()?,
-            both: maybe_furthest(&h.getattr(intern!(py, "both"))?)?,
-            summed: maybe_furthest(&h.getattr(intern!(py, "summed"))?)?,
-            actual: furthest_of(&h.getattr(intern!(py, "actual"))?)?,
-        })
-    }
-
-    fn helds_of(held: &Bound<'_, PyAny>) -> PyResult<Vec<Held>> {
-        held.try_iter()?.map(|h| held_of(&h?)).collect()
-    }
-
-    /// rows/taps.py's `Hold` as its fields, in its order.
-    type HoldOut = (usize, usize, usize, i64, Vec<usize>, i64);
-
-    fn hold_out(h: Hold) -> HoldOut {
-        (h.row, h.lower, h.upper, h.slack, h.taps, h.limit)
-    }
-
-    /// rows/taps.py's `Limits` as its row and its steps, each its limit,
-    /// needs and hold.
-    type LimitsOut = (usize, Vec<(i64, Vec<(i64, i64)>, HoldOut)>);
-
-    fn limits_out(l: Limits) -> LimitsOut {
-        (
-            l.row,
-            l.steps
-                .into_iter()
-                .map(|s| (s.limit, s.needs, hold_out(s.hold)))
-                .collect(),
-        )
-    }
-
-    /// taps.py's `Drawing`, by its rectangles.
-    fn drawing_of(drawing: &Bound<'_, PyAny>) -> PyResult<::taps::Drawing> {
-        let py = drawing.py();
-        Ok(::taps::Drawing {
-            wells: rects_of(&drawing.getattr(intern!(py, "wells"))?)?,
-            contacts: rects_of(&drawing.getattr(intern!(py, "contacts"))?)?,
-            ncomp: rects_of(&drawing.getattr(intern!(py, "ncomp"))?)?,
-        })
-    }
-
-    /// A collection of row indices.
-    fn indices(items: &Bound<'_, PyAny>) -> PyResult<BTreeSet<usize>> {
-        items.try_iter()?.map(|item| item?.extract()).collect()
     }
 
     /// Python's error for a stage's, without its rules: Python's own as
@@ -1435,59 +1225,6 @@ mod _placement {
     #[pyfunction]
     fn gathered(dummies: Vec<(building::DummyKey, i64)>) -> Vec<(usize, i64)> {
         building::gathered(&dummies)
-    }
-
-    /// The implant of a row of `kind` (`stacking::implant_of`).
-    #[pyfunction]
-    fn implant_of(kind: &str) -> &'static str {
-        stacking::implant_of(kind)
-    }
-
-    /// A row's contacts on poly (`stacking::poly_contacts`).
-    #[pyfunction]
-    fn poly_contacts(row: &Bound<'_, PyAny>) -> PyResult<Vec<RectOut>> {
-        Ok(stacking::poly_contacts(&row_of(row, IMPLANTS)?)
-            .iter()
-            .map(rect_out)
-            .collect())
-    }
-
-    /// The tap rows of `bulk` that reach transistor row `i`
-    /// (`rows::taps::reaching`).
-    #[pyfunction]
-    fn reaching(
-        rows: &Bound<'_, PyAny>,
-        placed: &Bound<'_, PyAny>,
-        i: usize,
-        bulk: &str,
-        breaks: &Bound<'_, PyAny>,
-    ) -> PyResult<Vec<usize>> {
-        let placed = rows_of(placed, NONE)?;
-        rows::taps::reaching(&planned(rows)?, &placed, i, bulk, &indices(breaks)?).map_err(own)
-    }
-
-    /// What holds each row of `held` as the rows move apart
-    /// (`rows::taps::holds`).
-    #[pyfunction]
-    fn holds(held: &Bound<'_, PyAny>) -> PyResult<Vec<HoldOut>> {
-        let found = rows::taps::holds(&helds_of(held)?).map_err(own)?;
-        Ok(found.into_iter().map(hold_out).collect())
-    }
-
-    /// How far `held`'s furthest point is from the tap rows that hold it
-    /// (`rows::taps::furthest`).
-    #[pyfunction]
-    fn held_furthest(held: &Bound<'_, PyAny>) -> PyResult<FurthestOut> {
-        Ok(furthest_out(
-            rows::taps::furthest(&held_of(held)?).map_err(own)?,
-        ))
-    }
-
-    /// The tap rows that `held`'s furthest point is measured from
-    /// (`rows::taps::holding`).
-    #[pyfunction]
-    fn held_holding(held: &Bound<'_, PyAny>) -> PyResult<Vec<usize>> {
-        rows::taps::holding(&held_of(held)?).map_err(own)
     }
 
     /// The placement's own copy of a PDK's layout rules, `tech::Tech`, from
@@ -1638,32 +1375,6 @@ mod _placement {
             Ok(row_out(self.check(py, found)?))
         }
 
-        /// Each row's offset, bottom up (`stacking::native_offsets`).
-        fn native_offsets(
-            &self,
-            py: Python<'_>,
-            least_rows: &Bound<'_, PyAny>,
-            built: &Bound<'_, PyAny>,
-            gaps: Vec<i64>,
-        ) -> PyResult<Vec<i64>> {
-            let built = stacked(built, Read::All)?;
-            let found = stacking::native_offsets(&self.tech, least(least_rows)?, &built, &gaps);
-            self.check(py, found)
-        }
-
-        /// How far above each row the next stands at least
-        /// (`stacking::least_apart`).
-        fn least_apart(
-            &self,
-            py: Python<'_>,
-            least_rows: &Bound<'_, PyAny>,
-            built: &Bound<'_, PyAny>,
-        ) -> PyResult<Vec<i64>> {
-            let built = stacked(built, Read::All)?;
-            let found = stacking::least_apart(&self.tech, least(least_rows)?, &built);
-            self.check(py, found)
-        }
-
         /// The least gap between rows `a` and `b` above it
         /// (`stacking::least_gap`).
         fn least_gap(
@@ -1676,54 +1387,6 @@ mod _placement {
             let (a, b) = (row_of(a, Read::All)?, row_of(b, Read::All)?);
             let found = stacking::least_gap(&self.tech, least(least_rows)?, &a, &b);
             self.check(py, found)
-        }
-
-        /// The space at which rows' shapes on layers `a` and `b` are placed
-        /// (`stacking::space_between`).
-        fn space_between(
-            &self,
-            py: Python<'_>,
-            least_rows: &Bound<'_, PyAny>,
-            a: &str,
-            b: &str,
-        ) -> PyResult<i64> {
-            let found = stacking::space_between(&self.tech, least(least_rows)?, a, b);
-            self.check(py, found)
-        }
-
-        /// How far a row's implant reaches below and above its diffusion
-        /// (`stacking::implant_reach`).
-        fn implant_reach(&self, py: Python<'_>, row: &Bound<'_, PyAny>) -> PyResult<(i64, i64)> {
-            let found = stacking::implant_reach(&self.tech, &row_of(row, IMPLANTS)?);
-            self.check(py, found)
-        }
-
-        /// The implants and wells over the rows, each with its edges
-        /// (`stacking::edged`).
-        fn edged(
-            &self,
-            py: Python<'_>,
-            placed: &Bound<'_, PyAny>,
-            columns: &Bound<'_, PyAny>,
-            seconds: &Bound<'_, PyAny>,
-        ) -> PyResult<Vec<EdgedOut>> {
-            let columns = columns
-                .try_iter()?
-                .map(|c| ring_columns_of(&c?))
-                .collect::<PyResult<Vec<_>>>()?;
-            let seconds = seconds
-                .try_iter()?
-                .map(|s| second_of(&s?))
-                .collect::<PyResult<Vec<_>>>()?;
-            let placed = stacked(placed, IMPLANTS)?;
-            let found = stacking::edged(&self.tech, &placed, &columns, &seconds);
-            Ok(edged_out(self.check(py, found)?))
-        }
-
-        /// The wells over the rows, each with its edges (`stacking::wells`).
-        fn wells(&self, py: Python<'_>, placed: &Bound<'_, PyAny>) -> PyResult<Vec<EdgedOut>> {
-            let found = stacking::wells(&self.tech, &stacked(placed, NONE)?);
-            Ok(edged_out(self.check(py, found)?))
         }
 
         /// Where a ring's columns stand across (`rings::of`).
@@ -1817,63 +1480,6 @@ mod _placement {
                 contact_rows,
             );
             self.check(py, found)
-        }
-
-        /// What the tap distance reads of the rows as placed: their wells,
-        /// tap rows' contacts and NMOS rows' diffusion (`rows::taps::drawing`).
-        #[allow(clippy::type_complexity)]
-        fn drawing(
-            &self,
-            py: Python<'_>,
-            placed: &Bound<'_, PyAny>,
-        ) -> PyResult<(Vec<RectOut>, Vec<RectOut>, Vec<RectOut>)> {
-            let placed = stacked(placed, TAPS)?;
-            let found = self.check(py, rows::taps::drawing(&self.tech, &placed))?;
-            let out = |rects: Vec<Rect>| rects.iter().map(rect_out).collect();
-            Ok((out(found.wells), out(found.contacts), out(found.ncomp)))
-        }
-
-        /// How each transistor row is held within its latch-up distance, or
-        /// a `RowsError` for the first that isn't
-        /// (`rows::taps::check_distances`).
-        fn check_distances(
-            &self,
-            py: Python<'_>,
-            rows: &Bound<'_, PyAny>,
-            placed: &Bound<'_, PyAny>,
-            drawn: &Bound<'_, PyAny>,
-            breaks: &Bound<'_, PyAny>,
-        ) -> PyResult<Vec<HeldOut>> {
-            let found = rows::taps::check_distances(
-                &self.tech,
-                &planned(rows)?,
-                &rows_of(placed, TAPS)?,
-                &drawing_of(drawn)?,
-                &indices(breaks)?,
-            );
-            Ok(self.check(py, found)?.into_iter().map(held_out).collect())
-        }
-
-        /// Each transistor row's steps of its latch-up limit
-        /// (`rows::taps::limits`).
-        fn limits(
-            &self,
-            py: Python<'_>,
-            rows: &Bound<'_, PyAny>,
-            placed: &Bound<'_, PyAny>,
-            drawn: &Bound<'_, PyAny>,
-            breaks: &Bound<'_, PyAny>,
-            held: &Bound<'_, PyAny>,
-        ) -> PyResult<Vec<LimitsOut>> {
-            let found = rows::taps::limits(
-                &self.tech,
-                &planned(rows)?,
-                &rows_of(placed, TAPS)?,
-                &drawing_of(drawn)?,
-                &indices(breaks)?,
-                &helds_of(held)?,
-            );
-            Ok(self.check(py, found)?.into_iter().map(limits_out).collect())
         }
     }
 
@@ -1986,12 +1592,7 @@ mod _placement {
             type Error = PyErr;
 
             fn extract(drawing: Borrowed<'_, 'py, PyAny>) -> PyResult<Self> {
-                match super::stacked_of(&drawing, super::Read::All)? {
-                    rows::stacking::Stacked::Drawing(d) => Ok(Drawn(d)),
-                    rows::stacking::Stacked::Row(_) => {
-                        Err(PyValueError::new_err("a drawing of passive devices"))
-                    }
-                }
+                Ok(Drawn(super::passive_drawing_of(&drawing)?))
             }
         }
 

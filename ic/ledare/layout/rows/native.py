@@ -6,7 +6,7 @@ resistor row and a capacitor row are passive rows: one drawing, of
 matched resistors (`passives.resistors`) or of a MIM capacitor
 (`passives.capacitor`), centred on the axis, which stacks among the other
 rows by the rules between their shapes and its drawing's clearance
-(`stacking.native_offsets`); its terminals, and a resistor row's tap's
+(rows/stacking.rs's `native_offsets`); its terminals, and a resistor row's tap's
 rail, are named contacts as a row's are.
 
 Rows so placed are one frame (`place`). Several frames (`frame`) stand
@@ -424,7 +424,7 @@ class NativeRows:
     counts, in their order, how far above the lower row's offset the upper
     row's stands at least, as placement places them with no gap stated:
     the rules between the rows' own shapes and the wells' spaces
-    (`stacking.least_apart`), which a lowering's discovery reads
+    (rows/stacking.rs's `least_apart`), which a lowering's discovery reads
     (decisions/authored_routing.md, "The lowering's input, the IR and the
     statements, ..."). ``edges`` gives each implant's, well's and guard
     ring's tap's bottom and top, which no row owns, by the row that sets it

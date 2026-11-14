@@ -1,15 +1,66 @@
 //! The rows' places one above the other ([`native_offsets`]), and the
-//! implants and wells over them once placed ([`implants_and_wells`]), of
-//! rows/stacking.py, whose docstring says what holds the rows apart and how
-//! their implants and wells are drawn.
+//! implants and wells over them once placed ([`implants_and_wells`]).
 //!
-//! Every answer is Python's: lengths are whole nm, divided as Python's `//`
-//! divides them; the layers' highest and lowest edges are kept in the order
-//! that Python's dicts kept them, so that a rule that fails fails first
-//! where Python's did; and the shapes come in the order that stacking.py
-//! made them. An edge of an implant or a well is set by a row given
-//! ([`Setter`]), which the extension gives back as the very row that it was
-//! given, as Python's `Edge` holds it.
+//! [`native_offsets`] gives each row, bottom up, the y it is moved by from
+//! its own coordinates (turned as placed), on the grid, the bottom row's 0.
+//! The gap between two rows is from the lower row's `top` to the upper's
+//! `bottom` (a row's extent, which routing starts beyond), and a row is as
+//! close above the one below as all of these allow:
+//!
+//! * the gap asked for below it: native placement's stated gap
+//!   (`Layout.place_rows`);
+//! * the rules between their shapes: the space of a layer, and the rules
+//!   between two layers, from the highest edge of each layer's shapes in
+//!   the row below to the lowest edge of each in the row above, wherever
+//!   they are across (the space between rows doesn't depend on their
+//!   shapes' x);
+//! * the implants and wells, which aren't among the rows' shapes: from a
+//!   row's diffusion (`mos::Row::active`), its implant reaches as far as it
+//!   encloses the diffusion and, for transistors, as far along the gates'
+//!   poly as the other implant must keep off it, and its well as far as it
+//!   encloses the diffusion; two rows of different implants, or one in a
+//!   well and one not, keep their diffusion far enough apart for both;
+//!   where p+ implant keeps off poly contacts, every row's heads also keep
+//!   that clearance from its neighbours' enclosed p-diffusion or p-taps;
+//! * a new well keeps the space of wells from the last one below, as if
+//!   they were on different nets;
+//! * a tap of more than one row of contacts (`tap(..., contact_rows=n)`),
+//!   on a PDK whose contacts keep a larger space in an array, keeps its
+//!   neighbours' contacts the array's pitch from its own where it is long
+//!   enough for an array ([`tap_array_gap`]).
+//!
+//! A passive row (a `passives::Drawing`, a resistor row or a capacitor row
+//! of native placement) draws its own implants and markers, if any, and
+//! stacks among the rows by the rules between its shapes and theirs,
+//! implants and wells included, on every layer that has a rule, as above,
+//! and by its drawing's own clearance (`passives::Drawing::clearance`): the
+//! largest space that a resistor row's markers ask, or a capacitor's bottom
+//! plate's from other metal of its layer. Every other row's shapes, its
+//! implant and its well among them, keep that from the drawing's bounding
+//! box. Two passive rows keep the larger of their clearances between their
+//! bounding boxes. It ends the runs of rows of one implant and of rows in a
+//! well, as a row of another implant does, so that the rows' implants and
+//! wells reach past their diffusion only by their own enclosures there.
+//!
+//! A row's kind (`mos::Row::kind`) says what it needs: NMOS rows and well
+//! taps are on n+ implant ("nplus") and the others on p+ ("pplus"), taps'
+//! diffusion is "tap" and transistors' "diff", and PMOS rows and well taps
+//! are in an n-well (`checking::in_well`). [`implants_and_wells`] draws
+//! each run of rows of one implant under one implant shape, meeting the
+//! runs below and above halfway, and each run of rows in a well in one
+//! n-well, both across all the rows' diffusion and past it by their
+//! enclosure. Where the PDK keeps p+ implant off poly contacts, that
+//! implant is split into bands that keep clear of every row's gate
+//! contacts, dropping bands without diffusion. The bands span the rows, so
+//! no notch is cut into the implant.
+//!
+//! Every answer is that of the Python that this replaced
+//! (proposals/done/rows_in_rust.md): lengths are whole nm, divided as
+//! Python's `//` divides them; the layers' highest and lowest edges are
+//! kept in the order that Python's dicts kept them, so that a rule that
+//! fails fails first where Python's did; and the shapes come in the order
+//! that Python made them. An edge of an implant or a well is set by a row
+//! given ([`Setter`]), which native placement reads by where it was given.
 
 use devices::mos;
 use devices::passives::Drawing;
@@ -22,7 +73,6 @@ use crate::{Error, Result, least, most};
 /// A row as stacking sees it: a row of transistors or taps, or a passive
 /// row's drawing.
 ///
-/// Mirrored: `ic.ledare.layout.rows.stacking.Stacked`.
 // One per row, in a Vec, made once per call: a box would cost an
 // allocation each for no saving.
 #[allow(clippy::large_enum_variant)]
@@ -79,7 +129,7 @@ fn shapes(row: Of<'_>) -> &[Shape] {
 
 /// Place native rows bottom up, with minimum gaps between their envelopes:
 /// one gap in nm per adjacent pair, before the PDK's clearances are
-/// imposed (stacking.py's `native_offsets`).
+/// imposed.
 pub fn native_offsets(
     tech: &Tech,
     least_rows: LeastRows,
@@ -204,8 +254,7 @@ fn rules_gap(
 /// The least gap between row `a` and row `b` above it where either is a tap
 /// of more than one row of contacts on which an array of contacts can form,
 /// on a PDK whose contacts keep a larger space in an array: the other
-/// row's contacts at least the array's pitch from the tap's; else 0
-/// (stacking.py's `_tap_array_gap`).
+/// row's contacts at least the array's pitch from the tap's; else 0.
 fn tap_array_gap(tech: &Tech, a: Of<'_>, b: Of<'_>) -> Result<i64> {
     let cut = tech.cut("contact")?;
     if cut.array_space_nm == 0 {
@@ -298,13 +347,6 @@ fn wide_space(tech: &Tech, shapes: &[Shape], layer: &str) -> Result<i64> {
     }
     Ok(found.unwrap_or(0))
 }
-
-/// The layers of a row's shapes that [`edged`], [`implants_and_wells`] and
-/// [`wells`] read, through [`implant_reach`] and [`poly_contacts`]: of the
-/// rows given, nothing else of their shapes, nor of a passive row's, which
-/// ends a run; of a ring's tap rows, their diffusion alone. The extension
-/// reads no more of the rows that it gives them.
-pub const IMPLANT_LAYERS: [&str; 2] = ["poly", "contact"];
 
 /// Layers whose rules between rows [`active_gap`] gives.
 const IMPLANTS: [&str; 3] = ["nplus", "pplus", "nwell"];
@@ -441,9 +483,14 @@ pub enum Setter {
 }
 
 /// An implant's or a well's bottom or top as the rows move apart: the row
-/// that sets it, and where it stands with that row as placed.
-///
-/// Mirrored: `ic.ledare.layout.rows.stacking.Edge`.
+/// that sets it, and where it stands with that row as placed. An implant's
+/// edge that meets the other implant halfway between two rows stands at
+/// the farther row's reach, which bounds where the halfway edge stands
+/// whatever the gap between them; one that a row's gate contacts cut
+/// stands with that row, and one that a guard ring's columns cut with the
+/// ring's tap row that sets their bottom or top
+/// (decisions/authored_routing.md, "Frames side by side are placed in the
+/// one solve, ...").
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Edge {
     pub row: Setter,
@@ -457,8 +504,6 @@ pub type Edged = (Shape, (Edge, Edge));
 /// [`implants_and_wells`] draws its wells: its kind, its columns' taps,
 /// left and right, its bottom and top tap rows, and the bounds of the taps
 /// of the ring that it surrounds.
-///
-/// Mirrored: `ic.ledare.layout.rows.stacking.Second`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Second {
     pub kind: String,
@@ -470,8 +515,6 @@ pub struct Second {
 /// A guard ring's columns, as [`implants_and_wells`] draws their implant:
 /// their taps, left and right, their implant, where it meets the other
 /// implant on each side, and the ring's bottom and top tap rows.
-///
-/// Mirrored: `ic.ledare.layout.rows.stacking.RingColumns`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RingColumns {
     pub taps: (Rect, Rect),
@@ -483,8 +526,15 @@ pub struct RingColumns {
 /// Implants over each run of rows of one implant, and wells over each run
 /// of rows in a well, from edge to edge of the rows of transistors and
 /// taps, a passive row ending a run: the implants first, then the wells;
-/// with a guard ring's `columns` and the rings around rings, `seconds`, as
-/// stacking.py's `implants_and_wells` says.
+/// with a guard ring's `columns` and the rings around rings, `seconds`.
+/// Each of a guard ring's `columns` ([`RingColumns`]) has its implant
+/// across it, enclosing its tap, where the other implant stops, a ring's
+/// before the ring's around it. Of a ring around a ring ([`Second`]), a
+/// well's taps' ring is an annulus of n-well around the substrate's ring,
+/// each side at least the well's least width, grown outwards; and a
+/// substrate's taps' ring stands outside the well of the ring that it
+/// surrounds, which stops the well's enclosure past that ring's columns.
+/// Each shape's edges, by the rows that set them, are [`edged`]'s.
 pub fn implants_and_wells(
     tech: &Tech,
     placed: &[Stacked],

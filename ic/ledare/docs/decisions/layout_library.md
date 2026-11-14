@@ -125,24 +125,20 @@ words. The planning (rows/planning.py) reads the declarations so too, a row's
 groups as `_core` reads them, and gives back each planned group's device,
 fingers, turning and matching, of which the wrapper makes `mos.Group`s with the
 caller's own MOSFETs, and its rows as `MosRow`s and `TapRow`s, Python's
-dataclasses, whose data the crate's marked structs hold. The stages from the
-building on (rows/building.py, stacking.py, rings.py and taps.py) read the rules
-from `_placement`'s own `Rules`, made from the descriptor's bytes with
-`TechError`, `MosError` and `RowsError` and kept, weakly, by the `Tech`'s
-`_core`, which its copies share (`building.rules`). They read a row, a passive
-row's drawing, a planned row and a ring's values by their attributes, and of a
-row's shapes no more than the stage reads: their rectangles, to move or turn it,
-the wrapper keeping each shape's layer and net, each terminal's other fields and
-the row's fingers and dummies, as `dataclasses.replace` kept them; the layers
-that the implants read (`stacking::IMPLANT_LAYERS`), or the tap rows' contacts
-(`taps::TAP_LAYERS`), where a call reads little of many rows. A built row comes
-back as `_core`'s does, and an implant's or a well's edge with its row by where
-it was given, of which the wrapper gives the very row, as native.py finds an
-edge's row by its identity. The words of a well space are the crate `taps`'s
-(`describe_space`), which taps.py's `Measured` and the rows' check both write.
-On the rows of the blocks' layouts a placement takes 0.81 of its time before,
-1.08 at worst (the voltage divider's 0.4 ms), though a call that reads little of
-many rows costs more than Python's did (`wells`, 27 µs against 20). The assembly
+dataclasses, whose data the crate's marked structs hold. The stages' wrappers
+from the building on (rows/building.py, rings.py and stacking.py's `least_gap`)
+read the rules from `_placement`'s own `Rules`, made from the descriptor's bytes
+with `TechError`, `MosError` and `RowsError` and kept, weakly, by the `Tech`'s
+`_core`, which its copies share (`building.rules`). They read a row, a planned
+row and a ring's values by their attributes, and of a row's shapes no more than
+the stage reads: their rectangles, to move or turn it, the wrapper keeping each
+shape's layer and net, each terminal's other fields and the row's fingers and
+dummies, as `dataclasses.replace` kept them. A built row comes back as `_core`'s
+does. The words of a well space are the crate `taps`'s (`describe_space`), which
+taps/taps.py's `Measured` and the rows' check both write. On the rows of the
+blocks' layouts a placement takes 0.81 of its time before, 1.08 at worst (the
+voltage divider's 0.4 ms), though a call that read little of many rows cost more
+than Python's did (the stacking's wells, 27 µs against 20). The assembly
 (rows/native.py's `place` and `place_frames`) is the crate's too
 (rows/native.rs), on messages (rows/placement.proto), so that a placement
 crosses once and the stages' values never leave the crate: native.py's `request`
@@ -156,13 +152,16 @@ takes its bytes and returns a `PlaceResult`'s, whose `Placed` `placed` reads
 into a `NativeRows` of Python's values that keeps the declarations given, each
 row's found by its name, and the message, or whose `Problems` it raises,
 rendered by `DeclarationError` with the declarations given, or as the class that
-the failure names. The stages' wrappers stay for their other callers (sign-off's
-`source_taps`) and their tests. A ring's shapes come back by their index among
-the rows', and a frame's as the rows' that it draws, so that `NativeRows` holds
-each shape once, as `techniques` finds a ring's by its identity. The crate keeps
-the least placement's measures of the rows that it measured before, by a digest
-of what they read, as native.py did, as a lowering and its snapshots place the
-same rows again. Over the 96 placements of the blocks' layouts, first and again,
+the failure names. A stage's wrapper stays only while a caller other than a test
+reads it (sign-off's `source_taps`), and the stage's tests are the crate's, in
+Rust beside it, but those of the Python API from end to end (native_test.py):
+the stacking's wrappers but `least_gap`, and the rows' taps', which only their
+tests called, are gone. A ring's shapes come back by their index among the
+rows', and a frame's as the rows' that it draws, so that `NativeRows` holds each
+shape once, as `techniques` finds a ring's by its identity. The crate keeps the
+least placement's measures of the rows that it measured before, by a digest of
+what they read, as native.py did, as a lowering and its snapshots place the same
+rows again. Over the 96 placements of the blocks' layouts, first and again,
 `Layout`'s placement takes 0.77 of its time before, 1.5 at worst (the authored
 double tail's 12 ms on gf180mcuD), its Rust 0.78 of it and reading the result
 into Python's values the rest. *Rejected:* `least_rows` in the Rust value (a
@@ -190,7 +189,9 @@ reads one module's devices, where a package holds every module that a block of
 blocks places); `NativeRows` a lazy view of the message (the lowering, the
 checks and the tests read its fields as Python's values, and replace them); the
 request built by Python field by field (the extension already reads Python's
-declarations, as given, for their checks).
+declarations, as given, for their checks); a stage's wrappers kept for their
+tests once no other caller reads them (Python whose only callers are tests, and
+the crate's behaviour tested through PyO3, apart from the crate).
 
 **A value type's data may be in both languages, but its logic only where a test
 holds the Rust's copy to Python's: a method of the Rust's type, listed and

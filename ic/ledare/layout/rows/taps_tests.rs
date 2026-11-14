@@ -1,16 +1,276 @@
-//! What taps_test.py, which tests the rows' taps through rows/taps.py,
-//! doesn't reach: a row's steps where two tap rows hold it alike
-//! (`steps`, which it once called by its private name), how often the rows
-//! solve for a furthest point, and the floor of a slack.
+//! The tap rows that reach a transistor row, and the check, once the rows
+//! are placed, that each is within the PDK's latch-up distance of its
+//! taps, as the sign-off check measures it (the crate `taps`); how far
+//! apart the rows may move before a row isn't held, and at each step of
+//! its limit (`steps`), how often the rows solve for a furthest point, and
+//! the floor of a slack. The rows are built by the stages as native
+//! placement builds them (`held`), and held to the whole placement's own.
+//! What the whole placement says of the taps, its reaches, its options and
+//! its words, is rows/native_test.py's.
 
-use pdk_rust_proto::ledare::TapDistances;
+use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+use circuit_rust_proto::ledare::Mosfet;
 use pdk_rust_proto::ledare::tap_distance::Answer;
+use pdk_rust_proto::ledare::{TapDistances, Unchecked};
+use tech::LeastRows;
 
 use super::*;
-use crate::fixtures::{r, row, varied};
+use crate::checking::Devices;
+use crate::declarations::CellRow;
+use crate::fixtures::{
+    PDKS, inverter, mirror_load, plan, planned, r, row, rows_of, sd, taps, tech, transistors,
+    upright, varied,
+};
+use crate::native::{self, Native, Placement, StatedGap};
 use crate::planning::{MosRow, TapRow};
+use crate::{building, stacking};
 use devices::Shape;
-use devices::mos::Group;
+use devices::mos::{Group, TapOptions};
+
+/// Each placement's own digest, so that none lends another its measures.
+static PLACED: AtomicU64 = AtomicU64::new(0);
+
+/// `rows`, from the top down, placed by the whole placement at `gaps`, from
+/// the top down, as native.py's `place` places them.
+fn placement(tech: &Tech, rows: &[CellRow], devices: &Devices, gaps: &[i64]) -> Placement {
+    let given = native::Given {
+        tech,
+        least: LeastRows::default(),
+        devices,
+        resistors: &BTreeMap::new(),
+        capacitors: &BTreeMap::new(),
+        matched: &BTreeSet::new(),
+        current: &[],
+        single: &[],
+        rows: (0x7a95, PLACED.fetch_add(1, Ordering::Relaxed)),
+    };
+    let declared: Vec<Native> = rows.iter().cloned().map(Native::Cell).collect();
+    let gaps: Vec<StatedGap> = gaps.iter().map(|&g| StatedGap::Nm(g)).collect();
+    native::place(&given, &declared, &gaps, None, &[]).unwrap_or_else(|f| panic!("{f:?}"))
+}
+
+/// How native placement holds `rows`, of transistors and taps alone, placed
+/// at `gaps` ([`check_distances`]), with the rows that it checks, bottom
+/// up, their drawing and the placement: the rows built again by the stages
+/// as rows/native.rs builds them, each tap row spanning the transistor
+/// rows, and stacked where native placement placed them, whose shapes are
+/// its own, in order.
+struct Held3 {
+    held: Vec<Held>,
+    placed: Vec<mos::Row>,
+    drawn: Drawing,
+    placement: Placement,
+}
+
+fn held(tech: &Tech, rows: &[CellRow], devices: &Devices, gaps: &[i64]) -> Held3 {
+    let placement = placement(tech, rows, devices, gaps);
+    let planned = plan(rows, devices);
+    let upright = upright(tech, &planned);
+    let turning = building::facing(&planned, upright.len()).unwrap();
+    let built: Vec<mos::Row> = upright
+        .into_iter()
+        .zip(turning)
+        .map(|(r, turn)| {
+            if turn {
+                building::turned(&r).unwrap()
+            } else {
+                r
+            }
+        })
+        .collect();
+    let transistors: Vec<&mos::Row> = built.iter().filter(|r| r.rail.is_none()).collect();
+    let x0 = tech
+        .snap_down(transistors.iter().map(|r| r.extent().x0).min().unwrap())
+        .unwrap();
+    let x1 = tech
+        .snap_up(transistors.iter().map(|r| r.extent().x1).max().unwrap())
+        .unwrap();
+    let options = TapOptions {
+        rail_width: 0,
+        contact_rows: 1,
+        array_across: false,
+        height: 0,
+    };
+    let built: Vec<mos::Row> = built
+        .into_iter()
+        .map(|r| match r.rail {
+            None => r,
+            Some(_) => {
+                mos::tap_row(tech, LeastRows::default(), &r.kind, &r.net, x0, x1, options).unwrap()
+            }
+        })
+        .collect();
+    assert_eq!(built.len(), placement.rows.len());
+    let placed: Vec<mos::Row> = built
+        .iter()
+        .zip(placement.rows.iter().rev())
+        .map(|(r, p)| building::shifted(r, 0, p.offset))
+        .collect();
+    let own: Vec<Shape> = placed.iter().flat_map(|r| r.shapes.clone()).collect();
+    assert_eq!(placement.shapes[..own.len()], own[..]);
+    let stacked: Vec<Stacked> = placed.iter().cloned().map(Stacked::Row).collect();
+    let drawn = drawing(tech, &stacked).unwrap();
+    let held = check_distances(tech, &planned, &placed, &drawn, &BTreeSet::new()).unwrap();
+    Held3 {
+        held,
+        placed,
+        drawn,
+        placement,
+    }
+}
+
+/// The distances in `drawn` to the contacts of `tap_row` alone.
+fn from(drawn: &Drawing, tap_row: &mos::Row) -> Distances {
+    Distances::new(Drawing {
+        contacts: contacts(tap_row),
+        ..drawn.clone()
+    })
+}
+
+/// What the tap distance reads of a cell of `shapes`, flat (taps.py's
+/// `Drawing.of`).
+fn drawing_of(shapes: &[Shape]) -> Drawing {
+    let read: Vec<(::taps::Layer, Rect)> = shapes
+        .iter()
+        .filter_map(|s| ::taps::Layer::of(&s.layer).map(|l| (l, s.rect)))
+        .collect();
+    let found = ::taps::read(&read);
+    let picked = |indices: &[usize]| indices.iter().map(|&i| read[i].1).collect();
+    Drawing {
+        wells: picked(&found.wells),
+        contacts: picked(&found.contacts),
+        ncomp: picked(&found.ncomp),
+    }
+}
+
+/// Row `name`'s furthest point from its taps in the placed rows, and what
+/// the rules allow it, as the sign-off check measures them in a cell of
+/// their shapes (taps.py's `measure`).
+fn measured(tech: &Tech, placed: &Placement, name: &str) -> (Furthest, i64) {
+    let row = placed.rows.iter().find(|r| r.name == name).unwrap();
+    let distances = Distances::new(drawing_of(&placed.shapes));
+    let limit = ::taps::limit(tech, &distances, &row.active, "core").unwrap();
+    (distances.furthest(&row.active), limit.allowed)
+}
+
+/// What `tech` allows a core device with no n-well near it.
+fn far_from_wells(tech: &Tech) -> i64 {
+    tech.tap_distance::<()>("core", &mut |_| Ok(f64::INFINITY))
+        .unwrap()
+}
+
+/// The inverter's transistors, MN's fingers `width` wide.
+fn widened(tech: &Tech, width: i64) -> Devices {
+    let mut devices = inverter(tech.pdk(), 1);
+    let mn: &mut Mosfet = devices.get_mut("MN").unwrap();
+    mn.finger_width_nm = width;
+    devices
+}
+
+/// An NMOS row between two substrate tap rows, from the top down.
+fn between() -> Vec<CellRow> {
+    vec![
+        taps("vss", "above"),
+        transistors("MN", "n", sd("up")),
+        taps("vss", "below"),
+    ]
+}
+
+#[test]
+fn two_tap_rows_may_move_apart_by_what_is_left_of_twice_it() {
+    // The two tap rows that hold a row together may move apart by the more
+    // of L - t - F and 2(L - t) - S, L its distance, t the module's
+    // tolerance, F its furthest point's distance from both together and S
+    // the greatest sum of a point's distances to each, so that each keeps
+    // its distance, measured again, within L - t: for this row between
+    // them, 7 um tall, the rows at their least, the second, which holds
+    // them, and the whole placement's reach; and placed that much further
+    // apart, however the gaps either side of it share it, the row is
+    // within L, as the sign-off check measures it.
+    let tech = tech("sky130A");
+    let limit = far_from_wells(&tech);
+    let devices = widened(&tech, 7000);
+    let rows = between();
+    let found = held(&tech, &rows, &devices, &[0, 0]);
+    let [h] = &found.held[..] else {
+        panic!("one row of transistors");
+    };
+    let [below, n, above] = &found.placed[..] else {
+        panic!("three rows");
+    };
+    let far = Distances::new(found.drawn.clone())
+        .furthest(&n.active)
+        .distance;
+    let summed = ::taps::widest_sum(
+        &from(&found.drawn, below),
+        &from(&found.drawn, above),
+        &n.active,
+    )
+    .unwrap()
+    .distance;
+    assert_eq!(
+        (h.both.unwrap().distance, h.summed.unwrap().distance),
+        (far, summed)
+    );
+    let (l, t) = (limit as f64, TOLERANCE_NM);
+    let slack = (2.0 * (l - t) - summed).floor() as i64;
+    assert!(slack > (l - t - far).floor() as i64);
+    let hold = holds(&found.held).unwrap();
+    assert_eq!(
+        hold,
+        [Hold {
+            row: 1,
+            lower: 0,
+            upper: 2,
+            slack,
+            taps: vec![0, 2],
+            limit,
+        }]
+    );
+    let [reach] = &found.placement.reaches[..] else {
+        panic!("one reach");
+    };
+    assert_eq!(
+        (reach.lower.as_str(), reach.upper.as_str()),
+        ("below", "above")
+    );
+    assert_eq!(reach.most, above.active.y0 - below.active.y0 + slack);
+    for share in [0, slack / 2, slack] {
+        let wider = placement(&tech, &rows, &devices, &[share, slack - share]);
+        assert!(measured(&tech, &wider, "n").0.distance <= l, "{share}");
+    }
+}
+
+#[test]
+fn equally_near_tap_rows_hold_a_row_by_the_lower() {
+    // Where a row's two tap rows each hold it alone, as near, the lower
+    // holds it (decisions/rows.md, "As a lowering spreads the rows, ...").
+    // That its reach names the lower, "z", which names would order after
+    // the upper, "a", is rows/native_tests.rs's.
+    let near = Furthest {
+        distance: 3000.0,
+        x: 0.0,
+        y: 0.0,
+    };
+    let held = Held {
+        row: 1,
+        limit: 6000,
+        sides: vec![0, 2],
+        alone: vec![near, near],
+        both: None,
+        summed: None,
+        actual: near,
+    };
+    let [hold] = &holds(&[held]).unwrap()[..] else {
+        panic!("one hold");
+    };
+    assert_eq!(
+        (hold.lower, hold.upper, hold.taps.as_slice()),
+        (0, 1, &[0][..])
+    );
+}
 
 #[test]
 fn equally_near_tap_rows_hold_a_row_by_the_lower_at_every_step() {
@@ -160,4 +420,253 @@ fn a_row_is_solved_for_once_alone_and_once_together() {
         limits_by(&tech, &rows, &placed, &breaks, &held, &mut again).unwrap();
         assert_eq!(again.solves, 0, "{limit}");
     }
+}
+
+#[test]
+fn a_held_row_is_measured_from_both_taps_independently_of_the_limit() {
+    // The same symmetric geometry measures the same joint distance whether
+    // neither tap holds alone or each does, as the row's description
+    // reports it (`actual`). Its holds still use the two-sided or
+    // one-sided rule respectively. That the placement's description
+    // reports it so is rows/native_test.py's.
+    let rows = between();
+    let tech = tech("sky130A");
+    let found = held(&tech, &rows, &widened(&tech, 5000), &[2000, 2000]);
+    let [below, n, above] = &found.placed[..] else {
+        panic!("three rows");
+    };
+    let lower_gap = n.active.y0 - below.active.y1;
+    let upper_gap = above.active.y0 - n.active.y1;
+    // Compensate for the gate heads below the diffusion, so that both tap
+    // rows stand equally far from the diffusion's nearer edge.
+    let gaps = [
+        2000 + (lower_gap - upper_gap).max(0),
+        2000 + (upper_gap - lower_gap).max(0),
+    ];
+    let mut measures = Vec::new();
+    for limit in [6000, 10_000] {
+        let varied = at(limit);
+        let found = held(&varied, &rows, &widened(&varied, 5000), &gaps);
+        let [h] = &found.held[..] else {
+            panic!("one row of transistors");
+        };
+        let [below, n, above] = &found.placed[..] else {
+            panic!("three rows");
+        };
+        assert_eq!(
+            n.active.y0 - below.active.y1,
+            above.active.y0 - n.active.y1,
+            "{limit}"
+        );
+        assert_eq!(h.alone[0].distance, h.alone[1].distance, "{limit}");
+        let expected = Distances::new(found.drawn.clone()).furthest(&n.active);
+        assert_eq!(h.actual, expected, "{limit}");
+        measures.push(expected);
+        let [hold] = &holds(&found.held).unwrap()[..] else {
+            panic!("one hold");
+        };
+        let allowed = limit as f64;
+        if limit == 6000 {
+            assert!(h.alone.iter().all(|f| f.distance > allowed));
+            assert_eq!(Some(h.actual), h.both);
+            assert_eq!(hold.taps, h.sides);
+        } else {
+            assert!(h.alone.iter().all(|f| f.distance <= allowed));
+            assert_eq!((h.both, h.summed), (None, None));
+            assert!(h.actual.distance < furthest(h).unwrap().distance);
+            assert_eq!(hold.taps, [h.sides[0]]);
+        }
+        // How often the rows solve for a furthest point, two single-tap
+        // solves and one joint solve, and none again at the least
+        // placement, is a_row_is_solved_for_once_alone_and_once_together's.
+    }
+    assert_eq!(measures[0], measures[1]);
+}
+
+/// Seeded random numbers, splitmix64's.
+struct Random(u64);
+
+impl Random {
+    /// One of 0, `step`, ... below `end`, as Python's `randrange(0, end,
+    /// step)` draws it.
+    fn range(&mut self, end: i64, step: i64) -> i64 {
+        self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
+        let mut z = self.0;
+        z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+        z ^= z >> 31;
+        let count = (end + step - 1) / step;
+        step * (z % count as u64) as i64
+    }
+}
+
+/// `count` points from `start` to `stop`, both included, as NumPy's
+/// `linspace`.
+fn linspace(start: i64, stop: i64, count: usize) -> Vec<f64> {
+    let step = (stop - start) as f64 / (count - 1) as f64;
+    (0..count)
+        .map(|i| {
+            if i == count - 1 {
+                stop as f64
+            } else {
+                start as f64 + i as f64 * step
+            }
+        })
+        .collect()
+}
+
+/// Each of a grid of the points of row `i`'s diffusion is no further
+/// `after` from tap row `j`'s contacts than `before` and the gaps between
+/// the two rows widened.
+fn lengthened_by_no_more(before: &Held3, after: &Held3, i: usize, j: usize, case: &str) {
+    let (rows, moved) = (&before.placed, &after.placed);
+    let (active, there) = (rows[i].active, moved[i].active);
+    assert_eq!((there.x0, there.x1), (active.x0, active.x1), "{case}");
+    let widened = ((there.y0 - moved[j].active.y0) - (active.y0 - rows[j].active.y0)).abs();
+    let (xs, ys) = (
+        linspace(active.x0, active.x1, 41),
+        linspace(active.y0, active.y1, 9),
+    );
+    let (px, py): (Vec<f64>, Vec<f64>) = ys
+        .iter()
+        .flat_map(|&y| xs.iter().map(move |&x| (x, y)))
+        .unzip();
+    let dy = (there.y0 - active.y0) as f64;
+    let raised: Vec<f64> = py.iter().map(|y| y + dy).collect();
+    let was = from(&before.drawn, &rows[j]).at(&active, &px, &py);
+    let now = from(&after.drawn, &moved[j]).at(&there, &px, &raised);
+    assert!(was.iter().all(|d| d.is_finite()), "{case}");
+    assert!(now.iter().all(|d| d.is_finite()), "{case}");
+    let most = now
+        .iter()
+        .zip(&was)
+        .map(|(n, w)| n - w)
+        .fold(f64::NEG_INFINITY, f64::max);
+    assert!(most <= widened as f64 + 1e-6, "{case}: {most} > {widened}");
+}
+
+#[test]
+fn widened_gaps_lengthen_a_distance_to_a_tap_row_by_no_more() {
+    // The premise of `holds`: placed again with its gaps widened, as a
+    // lowering places the rows, each point of a row's diffusion is no
+    // further from each tap row that holds it than it was and the gaps
+    // between them widened. The rows move up whole, and the wells are
+    // drawn again over the same runs of rows, from edge to edge of the
+    // rows, so that a well that spans a widened gap stretches. Random
+    // widenings, seeded, of rows held by tap rows either side of them and
+    // on one side, in a well and outside wells, with wells beyond them.
+    let pictures = [
+        // A PMOS row between well taps, in one well, and NMOS rows between
+        // substrate taps, the well beyond the upper one.
+        (
+            "tap vdd\nM3 | M4\ntap vdd\ntap vss\nM1 | M2\nM5 | M5\ntap vss",
+            false,
+        ),
+        // An NMOS row above a PMOS row, whose well runs down to its tap
+        // below it, and NMOS rows below that, each above a substrate tap,
+        // the well between them and the upper tap row. (Without the tap
+        // between them, the upper of the two is beyond sky130A's 6 um once
+        // the gaps widen.)
+        (
+            "tap vss\nM6 | M7\nM3 | M4\ntap vdd\nM1 | M2\ntap vss\nM5 | M5\ntap vss",
+            true,
+        ),
+    ];
+    let mut random = Random(0x0057_1de4_ed6a_9500);
+    let mut stretched = false;
+    let mut regions = BTreeSet::new();
+    for name in PDKS {
+        let tech = tech(name);
+        for (picture, cascoded) in pictures {
+            let rows = rows_of(picture, sd("up"));
+            let devices = mirror_load(tech.pdk(), cascoded);
+            let before = held(&tech, &rows, &devices, &vec![0; rows.len() - 1]);
+            for k in 0..4 {
+                let gaps: Vec<i64> = (1..rows.len())
+                    .map(|_| random.range(3000, tech.grid()))
+                    .collect();
+                let after = held(&tech, &rows, &devices, &gaps);
+                stretched |= before
+                    .drawn
+                    .wells
+                    .iter()
+                    .zip(&after.drawn.wells)
+                    .any(|(b, a)| b.height() != a.height());
+                assert_eq!(before.drawn.wells.len(), after.drawn.wells.len());
+                let spaces = Distances::new(before.drawn.clone());
+                for h in &before.held {
+                    regions.insert(spaces.region(&before.placed[h.row].active).is_some());
+                    for &j in &h.sides {
+                        let case = format!("{name} {picture:?} {k} row {} tap {j}", h.row);
+                        lengthened_by_no_more(&before, &after, h.row, j, &case);
+                    }
+                }
+            }
+        }
+    }
+    assert!(stretched);
+    assert_eq!(regions, BTreeSet::from([false, true]));
+}
+
+#[test]
+fn the_tap_rows_that_reach_a_row() {
+    // MN's tap below reaches it, and the one above doesn't, beyond the PMOS
+    // row's well.
+    let tech = tech("sky130A");
+    let rows = planned(
+        "tap vss\nMP\ntap vdd\nMN\ntap vss",
+        &inverter(tech.pdk(), 1),
+    );
+    let drawn = upright(&tech, &rows);
+    let none = BTreeSet::new();
+    assert_eq!(reaching(&rows, &drawn, 1, "vss", &none), Ok(vec![0]));
+    assert_eq!(reaching(&rows, &drawn, 3, "vdd", &none), Ok(vec![2]));
+}
+
+#[test]
+fn a_pdk_that_gives_no_latch_up_distance_is_refused() {
+    // Rather than allowing any distance: the rows draw their taps by the
+    // figure. That the whole placement refuses it is rows/native_test.py's.
+    let tech = varied("sky130A", |pdk| {
+        pdk.signoff
+            .get_or_insert_default()
+            .tap_distance
+            .get_or_insert_default()
+            .answer = Some(Answer::Unchecked(
+            Unchecked {
+                reason: "a test's".to_string(),
+                ..Default::default()
+            }
+            .into(),
+        ));
+    });
+    let rows = planned("MN\ntap vss", &inverter(tech.pdk(), 1));
+    let drawn: Vec<Stacked> = upright(&tech, &rows)
+        .into_iter()
+        .map(Stacked::Row)
+        .collect();
+    let offsets = stacking::native_offsets(&tech, LeastRows::default(), &drawn, &[0]).unwrap();
+    let placed: Vec<mos::Row> = drawn
+        .iter()
+        .zip(offsets)
+        .map(|(r, y)| match r {
+            Stacked::Row(r) => building::shifted(r, 0, y),
+            Stacked::Drawing(_) => unreachable!("rows of transistors and taps"),
+        })
+        .collect();
+    let stacked: Vec<Stacked> = placed.iter().cloned().map(Stacked::Row).collect();
+    let found = check_distances(
+        &tech,
+        &rows,
+        &placed,
+        &drawing(&tech, &stacked).unwrap(),
+        &BTreeSet::new(),
+    );
+    assert_eq!(
+        found,
+        Err(Error::tech(
+            "sky130A's tap distance (signoff.tap_distance) is answered as unchecked; this \
+             reader requires figures"
+        ))
+    );
 }

@@ -18,12 +18,14 @@
 //! - [`building`]: each row's shapes in its own coordinates, turned and
 //!   moved (rows/building.py).
 //! - [`stacking`]: the rows' places one above the other, and the implants
-//!   and wells over them (rows/stacking.py).
+//!   and wells over them, which native placement calls whole (of
+//!   rows/stacking.py, only `least_gap` remains, which sign-off reads).
 //! - [`rings`]: a guard ring's columns, where they stand and what they draw
 //!   (rows/rings.py).
 //! - [`taps`]: the tap rows that reach a transistor row, its tap distance
-//!   once the rows are placed, and how far apart its tap rows may move
-//!   (rows/taps.py), by the tap distance of the crate `taps`.
+//!   once the rows are placed, and how far apart its tap rows may move,
+//!   by the tap distance of the crate `taps`, which native placement calls
+//!   whole.
 //! - [`native`]: the rows placed, one frame or frames side by side, passive
 //!   rows among them, their contacts, pins, objects and bounds, the
 //!   reaches, steps, least gaps and edges, and placing them again at given

@@ -23,6 +23,8 @@ from ic.ledare.layout.rows.declarations import (
     tap,
 )
 from ic.ledare.layout.taps import taps as distance
+from ic.ledare.layout.tech import Tech
+from ic.ledare.pdk import pdk_pb2
 
 # The height of gf180mcuD's rail of a tap of two rows of contacts on a
 # matched group's net: its least, grown to hold a first via's cuts at the
@@ -783,6 +785,300 @@ class TapDescriptionTest(unittest.TestCase):
                 self.assertIn(f"limit {after.limit / 1000:g} um", after.describe())
             self.assertIsNone(widened.rows[0].tap_distance)
             self.assertIsNone(widened.rows[-1].tap_distance)
+
+
+def _placed(
+    tech: Tech, rows: Sequence[native.Native], gaps: Sequence[int], width: int = 0
+) -> native.NativeRows:
+    """The inverter's rows placed at `gaps`, MN's fingers `width` wide where
+    it states one."""
+    devices = testing.inverter(tech.pdk)
+    if width:
+        devices["MN"].finger_width_nm = width
+    return native.place(tech, rows, devices, gaps=gaps)
+
+
+def _measured(tech: Tech, placed: native.NativeRows, name: str) -> distance.Measured:
+    """Row `name`'s tap distance in the placed rows, as the sign-off check
+    measures it in a cell of their shapes."""
+    (r,) = [r for r in placed.rows if r.declaration.name == name]
+    distances = distance.Distances(distance.Drawing.of(placed.shapes))
+    return distance.measure(tech, distances, r.active, "core")
+
+
+class TapDistanceTest(unittest.TestCase):
+    """What the placement says of each transistor row's distance to its
+    taps, around wells, against what the PDK allows at its space to an
+    n-well: what it refuses, the reaches that hold the rows as a lowering
+    moves them apart, the options at each step of a row's limit, and the
+    description. How the rows' taps measure and hold a row, on rows built
+    by the stages, is rows/taps_tests.rs's."""
+
+    def test_a_tap_reaches_as_far_as_the_pdk_allows(self) -> None:
+        """The rows allow a row as far from its tap as the sign-off check
+        does, to within a grid step, whether the tap is below the row or
+        above it, and a grid step more is refused."""
+        for name in testing.PDKS:
+            tech = testing.tech(name)
+            for rows, line in (
+                ((row("MN", name="n", sd="up"), tap("vss", name="t")), "MN"),
+                ((tap("vss", name="t"), row("MN", name="n", sd="down")), "MN"),
+            ):
+                with self.subTest(name=name, rows=line):
+                    low, high = 0, 40_000
+                    while high - low > tech.grid:
+                        gap = tech.snap_down((low + high) // 2)
+                        if gap in (low, high):
+                            break
+                        try:
+                            _placed(tech, rows, (gap,))
+                            low = gap
+                        except RowsError:
+                            high = gap
+                    measured = _measured(tech, _placed(tech, rows, (low,)), "n")
+                    self.assertLessEqual(measured.furthest.distance, measured.limit)
+                    self.assertGreater(
+                        measured.furthest.distance, measured.limit - 3 * tech.grid
+                    )
+                    with self.assertRaisesRegex(
+                        RowsError,
+                        rf"allows {measured.limit / 1000:g} um( \(.*\))?\. Add a "
+                        r'`tap\("vss"\)` row nearer',
+                    ):
+                        _placed(tech, rows, (low + tech.grid,))
+
+    def test_taps_on_both_sides_hold_a_row_together(self) -> None:
+        """A row between two tap rows, each too far to hold it alone, is
+        held by both: its furthest point is between them, nearer than the
+        far edge is to either, and it is the two tap rows that may move
+        apart by what is left."""
+        tech = testing.tech("sky130A")
+        rows = (
+            tap("vss", name="above"),
+            row("MN", name="n", sd="up"),
+            tap("vss", name="below"),
+        )
+        limit = tech.tap_distance("core", lambda _: math.inf)
+        # sky130A's 6 um. A row 7 um tall, each tap row as near as the rules
+        # let it, the rows at their least, as the reaches measure them: more
+        # than 6 um from its far edge, and less from the line between them.
+        placed = _placed(tech, rows, (0, 0), width=7000)
+        measured = _measured(tech, placed, "n")
+        self.assertLessEqual(measured.furthest.distance, limit)
+        above, n, below = placed.rows
+        self.assertGreater(above.active.y0 - n.active.y0, limit)
+        self.assertGreater(n.active.y1 - below.active.y1, limit)
+        (reach,) = placed.reaches
+        self.assertEqual((reach.lower, reach.upper), ("below", "above"))
+        self.assertIn("of tap rows below and above", reach.reason)
+        self.assertGreaterEqual(reach.most, above.offset - below.offset)
+        assert n.tap_distance is not None
+        self.assertEqual(n.tap_distance.taps, ("below", "above"))
+        self.assertEqual(n.tap_distance.furthest, measured.furthest)
+        self.assertEqual(n.tap_distance.limit, limit)
+        self.assertIn(n.tap_distance.describe(), placed.description)
+        self.assertIn("held by tap rows below and above", placed.description)
+
+    def test_a_row_held_together_at_one_step_and_alone_at_the_next(self) -> None:
+        """A row 7 um tall between two tap rows, the rows at their least,
+        below a PMOS row, on sky130A's rules varied to allow 6 um and 9 um
+        where n-diffusion stands far enough from an n-well: at 6 um neither
+        tap row holds it alone and the two together do, at 9 um the nearer
+        alone, with the PMOS row's well that far from its diffusion. Each
+        step is an option of the solve's (`NativeRows.stepped`), and the
+        reaches have what both hold: the rows that both steps' reaches span
+        at most the larger slack further apart than at their least."""
+        rows = (
+            tap("vdd", name="power"),
+            row("MP", name="p", sd="down"),
+            tap("vss", name="above"),
+            row("MN", name="n", sd="up"),
+            tap("vss", name="below"),
+        )
+        flat = _placed(testing.tech("sky130A"), rows, (0, 0, 0, 0), width=7000)
+        spaces = distance.Distances(distance.Drawing.of(flat.shapes))
+        step = math.ceil(spaces.well_space(flat.rows[3].active, 50_000)) + 500
+
+        def change(descriptor: pdk_pb2.Pdk) -> None:
+            rules = descriptor.signoff.tap_distance.limits.rules
+            del rules[:]
+            rule = rules.add(device_class="core", well_space_within_nm=50_000)
+            rule.steps.add(distance_nm=6000)
+            rule.steps.add(well_space_nm=step, distance_nm=9000)
+
+        placed = _placed(
+            testing.varied("sky130A", change=change), rows, (0,) * 4, width=7000
+        )
+        (stepped,) = [s for s in placed.stepped if s.row == "n"]
+        low, high = stepped.steps
+        self.assertEqual((low.limit, high.limit), (6000, 9000))
+        self.assertEqual((low.reach.lower, low.reach.upper), ("below", "above"))
+        self.assertIn("of tap rows below and above", low.reach.reason)
+        self.assertEqual(low.apart, ())
+        self.assertIn(
+            (high.reach.lower, high.reach.upper), (("below", "n"), ("n", "above"))
+        )
+        self.assertIn("of tap row ", high.reach.reason)
+        self.assertTrue(high.apart)
+        self.assertTrue(all(a.least > 0 for a in high.apart))
+        offset = {r.declaration.name: r.offset for r in placed.rows}
+        lower, upper = high.reach.lower, high.reach.upper
+        slack = max(
+            r.most - (offset[r.upper] - offset[r.lower])
+            for r in (low.reach, high.reach)
+        )
+        self.assertIn(
+            native.Reach(
+                lower,
+                upper,
+                offset[upper] - offset[lower] + slack,
+                f"row n within its latch-up distance at every step of it: {lower} "
+                f"and {upper} at most {slack / 1000:g} um further apart than at "
+                "their least",
+            ),
+            placed.reaches,
+        )
+
+    def test_description_measures_both_taps_independently_of_the_limit(self) -> None:
+        """The same symmetric geometry reports the same joint distance
+        whether neither tap holds alone or each does: the row's furthest
+        point from both tap rows, as the sign-off check measures it. How
+        the rows' taps hold it at each limit, one-sided or two-sided, is
+        rows/taps_tests.rs's."""
+        rows = (
+            tap("vss", name="above"),
+            row("MN", name="n", sd="up"),
+            tap("vss", name="below"),
+        )
+        tech = testing.tech("sky130A")
+        above, n, below = _placed(tech, rows, (2000, 2000), width=5000).rows
+        lower_gap = n.active.y0 - below.active.y1
+        upper_gap = above.active.y0 - n.active.y1
+        # Compensate for the gate heads below the diffusion, so that both
+        # tap rows stand equally far from the diffusion's nearer edge.
+        gaps = (
+            2000 + max(0, lower_gap - upper_gap),
+            2000 + max(0, upper_gap - lower_gap),
+        )
+        described: list[distance.Furthest] = []
+        for limit in (6000, 10_000):
+            with self.subTest(limit=limit):
+
+                def change(descriptor: pdk_pb2.Pdk) -> None:
+                    for rule in descriptor.signoff.tap_distance.limits.rules:
+                        for step in rule.steps:
+                            step.distance_nm = limit
+
+                varied = testing.varied("sky130A", change=change)
+                placed = _placed(varied, rows, gaps, width=5000)
+                above, n, below = placed.rows
+                self.assertEqual(
+                    n.active.y0 - below.active.y1, above.active.y0 - n.active.y1
+                )
+                description = n.tap_distance
+                assert description is not None
+                self.assertEqual(
+                    description.furthest, _measured(varied, placed, "n").furthest
+                )
+                self.assertEqual(description.limit, limit)
+                self.assertEqual(description.taps, ("below", "above"))
+                self.assertIn(description.describe(), placed.description)
+                described.append(description.furthest)
+        self.assertEqual(described[0], described[1])
+
+    def test_a_well_within_1_um_holds_gf180_to_15_um(self) -> None:
+        """On gf180mcuD, an NMOS row 17 um from its tap is allowed with a
+        PMOS row's well 2 um from its diffusion, by DF.13 and DF.14's 20 um,
+        and refused with the well at the rows' least space, under 1 um,
+        where LU.3 and LU.4 allow 15 um."""
+        tech = testing.tech("gf180mcuD")
+        rows = (
+            tap("vdd", name="power"),
+            row("MP", name="p", sd="down"),
+            row("MN", name="n", sd="up"),
+            tap("vss", name="ground"),
+        )
+        placed = _placed(tech, rows, (0, 2000, 15_500))
+        measured = _measured(tech, placed, "n")
+        assert measured.well_space is not None
+        self.assertGreater(measured.well_space, 1000)
+        self.assertEqual(measured.limit, 20_000)
+        self.assertGreater(measured.furthest.distance, 15_000)
+        with self.assertRaisesRegex(
+            RowsError,
+            r"gf180mcuD allows 15 um \(n-well 0\.\d\d um from n-diffusion\)",
+        ):
+            _placed(tech, rows, (0, 0, 15_500))
+
+    def test_a_pdk_that_gives_no_latch_up_distance_is_refused(self) -> None:
+        """Rather than allowing any distance: the rows draw their taps by
+        the figure, and the placement refuses rows on a PDK that gives
+        none."""
+
+        def unlimited(descriptor: pdk_pb2.Pdk) -> None:
+            descriptor.signoff.tap_distance.unchecked.reason = "a test's"
+
+        tech = testing.varied("sky130A", change=unlimited)
+        with self.assertRaisesRegex(
+            RowsError, "tap distance .* is answered as unchecked"
+        ):
+            _placed(tech, (row("MN", name="n", sd="up"), tap("vss", name="t")), (0,))
+
+
+class PlacedImplantsTest(unittest.TestCase):
+    def test_placed_rows_hold_contact_clearance_and_implant_enclosure(self) -> None:
+        """Finished placement holds the descriptor's clearance, including
+        one larger than SKY130's, for both turnings and dummy heads.
+        Implants still enclose every diffusion and tap, without overlap.
+        How the stacking draws the implants, on rows made for each case, is
+        rows/stacking_tests.rs's."""
+        for clearance in (110, 160):
+            tech = testing.varied(
+                "sky130A",
+                change=lambda d: setattr(
+                    d.layout.mos, "poly_contact_to_pplus_nm", clearance
+                ),
+            )
+            for picture in (testing.INVERTER, testing.TAPS_BETWEEN):
+                for sd in ("up", "down"):
+                    for dummies in (0, 1):
+                        with self.subTest(
+                            clearance=clearance, picture=picture, sd=sd, dummies=dummies
+                        ):
+                            placed = testing.placed(
+                                tech,
+                                picture,
+                                testing.inverter(tech.pdk),
+                                sd=sd,
+                                dummies=dummies,
+                            )
+                            shapes = placed.shapes
+                            pplus = [s.rect for s in shapes if s.layer == "pplus"]
+                            nplus = [s.rect for s in shapes if s.layer == "nplus"]
+                            poly = [s.rect for s in shapes if s.layer == "poly"]
+                            for s in shapes:
+                                if s.layer == "contact" and any(
+                                    p.overlaps(s.rect) for p in poly
+                                ):
+                                    self.assertTrue(
+                                        all(
+                                            s.rect.distance(p) >= clearance
+                                            for p in pplus
+                                        )
+                                    )
+                                if s.layer in ("diff", "tap"):
+                                    self.assertTrue(
+                                        any(
+                                            p.contains(s.rect.grown(125))
+                                            for p in pplus + nplus
+                                        )
+                                    )
+                            for p in pplus:
+                                self.assertGreaterEqual(
+                                    min(p.width, p.height),
+                                    tech.layer("pplus").min_width_nm,
+                                )
+                                self.assertTrue(all(not p.overlaps(n) for n in nplus))
 
 
 if __name__ == "__main__":

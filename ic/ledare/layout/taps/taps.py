@@ -3,7 +3,7 @@
 a transistor's diffusion is from the contacts of the nearest tap of its
 region, around n-wells, and the space to an n-well that a PDK's rules step
 by (`Tech.tap_distance` gives what they allow there). The rows call it as
-they place their taps (ic/ledare/layout/rows/taps.py), and the sign-off
+they place their taps (ic/ledare/layout/rows/taps.rs), and the sign-off
 check holds a finished cell to it (signoff/tap_distance/tap_distance.py),
 so that both hold one
 rule.
@@ -47,7 +47,7 @@ further, and the furthest is within `TOLERANCE_NM` of it.
 
 `widest_sum` searches so for the greatest sum of a point's distances to
 two tap rows' contacts, each in a drawing of its own, which the rows ask of
-a row that the two hold together (rows/taps.py, `holds`): a square's sums
+a row that the two hold together (rows/taps.rs, `holds`): a square's sums
 are no more than its middle's and twice its half diagonal, nor than, over
 a pair of targets that the whole diffusion sees, one of each, the greatest
 of the two's distances together at the square's corners, as that sum is
@@ -230,7 +230,7 @@ def widest_sum(a: Distances, b: Distances, diffusion: Rect) -> Furthest:
     """The greatest sum, over the points of `diffusion`, of a point's
     distances to the contacts of its region's taps in `a` and in `b`,
     around n-wells, in nm: two drawings of the same wells, each with
-    another tap row's contacts, of which rows/taps.py asks how far apart
+    another tap row's contacts, of which rows/taps.rs asks how far apart
     the two may move and still hold a row between them together. No
     point's sum is greater, and that of the point found, (x, y), is no
     more than TOLERANCE_NM less; math.inf where either reaches none.

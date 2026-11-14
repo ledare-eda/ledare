@@ -975,7 +975,7 @@ class DescriptorTest(unittest.TestCase):
         """A rule for every device class, and only for those; each a table
         of steps from a well space of 0 up, each a distance, none less than
         the one before: a wider space never allows less, so that rows that
-        move apart stay within what they were placed within (rows/taps.py's
+        move apart stay within what they were placed within (rows/taps.rs's
         `holds`); and a rule of several steps, how far from the diffusion
         its space is looked for."""
         for name in _PDKS:
