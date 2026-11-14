@@ -2,7 +2,7 @@
 
 The spacing is computed in Rust, by the crate `spacing` (spacing.rs), which
 this module calls through ic.ledare.layout._core with the rules that its
-`Tech` holds (proposals/rows_in_rust.md, step 6): this module returns its
+`Tech` holds (proposals/done/rows_in_rust.md, step 6): this module returns its
 answers as Python's values, `Obstacle`s of the shapes that it was given,
 and keeps each pair of layers' space in `tech.spaces`.
 """

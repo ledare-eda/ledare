@@ -1,0 +1,139 @@
+// The rows' declarations as a layout writes them, which the rows'
+// placement places (placement.proto's `PlaceRequest`): the frames, left to
+// right, each with its rows from the top down and its gaps, the gaps
+// between the frames and the alignment (proposals/done/rows_in_rust.md, "The
+// messages"). The rows' crate (rows/declarations.rs) holds them so, and
+// checks them, as Python's `row`, `tap`, `ring`, `frame`, `resistors` and
+// `capacitors` make them and the Stick front end reads a diagram's.
+//
+// A declaration holds an argument as it was given (`Value`), which the
+// rows' checks may find of the wrong type and write as the code that gave
+// it, so that a declaration that Python's API was handed refuses as it did.
+
+syntax = "proto3";
+
+package ledare.rows;
+
+message Declarations {
+  // The frames, left to right: `place_frames`'s, each named; `place_rows`'s
+  // rows are one frame of no name, as no frame's name is empty.
+  repeated DeclaredFrame frames = 1;
+  // The gaps between the frames, left to right, as stated; none where they
+  // are omitted.
+  repeated StatedGap gaps = 2;
+  // Where the frames are aligned, as stated: "top", "bottom" or a tuple of
+  // rows' names; unset for `place_rows`.
+  Value align = 3;
+}
+
+message DeclaredFrame {
+  string name = 1;
+  // From the top down.
+  repeated DeclaredRow rows = 2;
+  // The gaps between its rows, top to bottom, as stated; none where they
+  // are omitted.
+  repeated StatedGap gaps = 3;
+  // An item given among the frames that is no frame.
+  bool other = 4;
+}
+
+message DeclaredRow {
+  oneof row {
+    Transistors transistors = 1;
+    Taps taps = 2;
+    Resistors resistors = 3;
+    Capacitors capacitors = 4;
+    // An item given among the rows that is no declaration: the name that
+    // it has, None where it has none.
+    Value other = 5;
+  }
+}
+
+// A row of transistors (`row`): its pattern's sides and marks, and its
+// options as given.
+message Transistors {
+  string name = 1;
+  repeated string left = 2;
+  // The right half of a mirrored row; unset where it has no axis.
+  Names right = 3;
+  repeated string marks = 4;
+  Value sd = 5;
+  Value dummies = 6;
+  Value butted = 7;
+  // The place that wrote it, "ota_layout.py:31"; unset for nowhere.
+  optional string source = 8;
+}
+
+// A row of taps (`tap`), and its guard ring's.
+message Taps {
+  string name = 1;
+  string net = 2;
+  Value rail_width = 3;
+  Value contact_rows = 4;
+  Value width = 5;
+  string ring = 6;
+  string around = 7;
+  optional string source = 8;
+}
+
+// A row of resistors (`resistors`).
+message Resistors {
+  repeated string left = 1;
+  Names right = 2;
+  Value name = 3;
+  // The resistors drawn upside down as given, a collection of names.
+  Value flipped = 4;
+  // Its names, where it is no str.
+  repeated string flipped_names = 5;
+}
+
+// A row of one capacitor (`capacitors`).
+message Capacitors {
+  repeated string names = 1;
+  Value name = 2;
+  Value contacts = 3;
+}
+
+message Names {
+  repeated string names = 1;
+}
+
+// A gap as stated: pinned at a number of nm, at least one, or any other
+// value as given, which placement refuses.
+message StatedGap {
+  oneof gap {
+    int64 nm = 1;
+    int64 at_least = 2;
+    Value other = 3;
+  }
+}
+
+// A value as Python gave it; unset, None.
+message Value {
+  oneof value {
+    bool bool = 1;
+    int64 int = 2;
+    string str = 3;
+    Values tuple = 4;
+    Values list = 5;
+    // Any other value: an int of a subclass of int's, or past 64 bits,
+    // among them.
+    Other other = 6;
+  }
+}
+
+message Values {
+  repeated Value items = 1;
+}
+
+// A value of no other kind: its repr, its truth, whether it equals 0 and
+// 1, as a float may, and, of an int of a subclass of int's (an `IntEnum`'s
+// among them, a bool's not), its value, where it holds in 64 bits, which a
+// check takes as an int's, as Python's `isinstance(value, int)` does.
+message Other {
+  string repr = 1;
+  bool truthy = 2;
+  bool zero = 3;
+  bool one = 4;
+  optional int64 int = 5;
+}

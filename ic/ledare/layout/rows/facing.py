@@ -6,38 +6,29 @@ apart in its solve (decisions/authored_routing.md, "Frames side by side
 are placed in the one solve, ..."). It reads of each frame's rows only
 what `_Placed` says, which the placement's `NativeRows` and the lowering's
 own rows both are, so that the lowering reads it apart from the placement.
+
+The facing is the crate `placed`'s (rows/facing.rs), which this calls
+through ic.ledare.layout._core with each frame's rows, shapes, and each
+shape's owner and edges as the frame's mappings give them; `Facing` is
+Python's value, whose `need` and `faces` the Rust copies, as mirrored_test
+holds them.
 """
 
 from __future__ import annotations
 
-from bisect import bisect_left
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Literal, Protocol
 
+from ic.ledare.layout import _core
 from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.geometry import Rect
-from ic.ledare.layout.spacing import Obstacle, layer_space, obstacles_of
 from ic.ledare.layout.tech import Tech
 
 # A shape's bottom and top as frames side by side read them (`_edges`):
 # each the row that sets it, by name, and how far above the row's offset it
 # stands.
 Edges = tuple[tuple[str, int], tuple[str, int]]
-
-# The implants that no rule spaces but that mustn't overlap: frames side by
-# side keep them apart, as one frame's rows meet them halfway. Placed from
-# envelope to envelope, which leave the rows' implants out, two frames'
-# implants of two kinds could overlap where nothing else keeps them apart
-# (on gf180mcuD an NMOS row's n+ reaches 0.23 um past its diffusion, a
-# p-tap's p+ 0.16 um past its tap, which keep 0.28 um; on sky130A 0.125
-# and 0.125 um against 0.27, none). It is defensive: in the frames tried,
-# frame_cases' and an NMOS row facing another frame's p-tap, an implant of
-# the same kind, or a well, faces within its rule's reach wherever one of
-# the other kind does, and keeps them further apart (on gf180mcuD two NMOS
-# rows' n+, 0.4 um apart, keep their diffusion 0.86 um apart), so that none
-# of their placements is set by it.
-_IMPLANTS = ("nplus", "pplus")
 
 
 class _PlacedRow(Protocol):
@@ -128,170 +119,60 @@ def facing(
     other layers; and by n+ and p+ implants not overlapping, which no rule
     spaces. Only shapes within reach of each other across are paired: a
     shape left of the other by more than the largest space between their
-    layers, less ``nearer``, can't face it across."""
-    found: list[Facing] = []
-    right_sides = _sides(tech, right)
-    for frame in left:
-        found += _facing_sides(tech, _sides(tech, frame), right_sides, nearer)
-        found += _facing_passives(frame, right, nearer)
-    return found
+    layers, less ``nearer``, can't face it across. A shape is read where
+    its edges put it: a shape that a row owns moves with the row; an
+    implant, a well or a guard ring's tap has the edges that stacking and
+    the rings give it (``edges``); a shape with neither is an
+    AssertionError."""
+    found = _core.facing(
+        tech._core,
+        tech.least_rows,
+        [_frame(f) for f in left],
+        _frame(right),
+        nearer,
+    )
+    return [
+        Facing(Rect(*a), Rect(*b), space, low, high, _PLATES[plate])
+        for a, b, space, low, high, plate in found
+    ]
 
 
-@dataclass(frozen=True)
-class _Side:
-    """A frame's shapes as `facing` reads them: each obstacle, and each of
-    its implants, with its edges (`_edges`) and its rectangle between them
-    where the rows stand (`_read`)."""
+# Which of two facing shapes is a top plate's projection, as the Rust names
+# it (`Facing.plate`).
+_PLATES: dict[str, Literal["", "left", "right"]] = {
+    "": "",
+    "left": "left",
+    "right": "right",
+}
 
-    obstacles: tuple[tuple[Obstacle, Edges, Rect], ...]
-    implants: tuple[tuple[Shape, Edges, Rect], ...]
 
-
-def _sides(tech: Tech, native: _Placed) -> _Side:
-    """``native``'s shapes, a frame's, as `facing` reads them, a top
-    plate's projection between the plate's edges."""
-    offsets = {r.name: r.offset for r in native.rows}
-
-    def read(o: Obstacle) -> tuple[Edges, Rect]:
-        shape = _projected(tech, native, o) if o.plate else o.shape
-        return _read(native, offsets, shape)
-
-    return _Side(
-        tuple((o, *read(o)) for o in obstacles_of(tech, list(native.shapes))),
-        tuple(
-            (s, *_read(native, offsets, s))
-            for s in native.shapes
-            if s.layer in _IMPLANTS
-        ),
+def clearance(tech: Tech, left: Sequence[_Placed], right: _Placed) -> int:
+    """How far the frame ``right`` must move right to keep the rules from
+    the frames ``left`` of it, as placement places it (`facing`): shapes
+    nearer each other across y than their space keep it across x; a MIM
+    capacitor's top plate's projection is kept from metal of its layer that
+    overlaps it, but where the metal encloses it whole."""
+    return _core.frames_clearance(
+        tech._core, tech.least_rows, [_frame(f) for f in left], _frame(right)
     )
 
 
-def _projected(tech: Tech, native: _Placed, plate: Obstacle) -> Shape:
-    """The top plate of ``native``'s whose projection onto a no-straddle
-    layer ``plate`` is (`plate_obstacles`)."""
-    return next(
-        s
-        for s in native.shapes
-        if s.rect == plate.shape.rect
-        and s.net == plate.shape.net
-        and any(
-            s.layer == rules.plate and plate.shape.layer in rules.no_straddle
-            for rules in tech.rules.capacitors
-        )
+def _frame(
+    native: _Placed,
+) -> tuple[
+    list[tuple[str, int, Rect, int]],
+    Sequence[Shape],
+    list[str | None],
+    list[Edges | None],
+]:
+    """A frame as the Rust reads it: its rows' names, offsets, envelopes
+    and clearances, its shapes, and of each shape its owner and its edges
+    as the frame's mappings give them, None where they give none."""
+    shapes = native.shapes
+    owners, edges = native.owners, native.edges
+    return (
+        [(r.name, r.offset, r.envelope, r.clearance) for r in native.rows],
+        shapes,
+        [owners.get(s) for s in shapes],
+        [edges.get(s) for s in shapes],
     )
-
-
-def _read(
-    native: _Placed, offsets: Mapping[str, int], shape: Shape
-) -> tuple[Edges, Rect]:
-    """``shape``'s edges (`_edges`), and its rectangle between them where
-    the rows stand at their ``offsets``, by name: the one that the rules
-    between frames read, an implant's halfway edge at the farther row's
-    reach."""
-    edges = _edges(native, shape)
-    (low, bottom), (high, top) = edges
-    r = shape.rect
-    return edges, Rect(
-        r.x0, offsets.get(low, 0) + bottom, r.x1, offsets.get(high, 0) + top
-    )
-
-
-def _edges(native: _Placed, shape: Shape) -> Edges:
-    """``shape``'s bottom and top, of a frame's (``native``), as the frame's
-    rows move apart: each the row that sets it and how far above the row's
-    offset it stands (decisions/authored_routing.md, "Frames side by side
-    are placed in the one solve, ..."). A shape that a row owns moves with
-    it; an implant, a well or a guard ring's tap has the edges that
-    stacking and the rings give it (``NativeRows.edges``): the rows that
-    its run ends at, the farther row's reach where it meets the other
-    implant halfway, the row whose gate contacts cut it, and a ring's tap
-    rows where its columns cut it or it is the ring's. A shape with
-    neither is refused rather than read from where it stands."""
-    r = shape.rect
-    owner = native.owners.get(shape)
-    if owner is not None:
-        offset = next(row.offset for row in native.rows if row.name == owner)
-        return (owner, r.y0 - offset), (owner, r.y1 - offset)
-    known = native.edges.get(shape)
-    if known is None:
-        raise AssertionError(f"no row owns {shape} or sets its edges")
-    return known
-
-
-def _facing_sides(tech: Tech, left: _Side, right: _Side, nearer: int) -> list[Facing]:
-    """The pairs of `facing` that the rules between their layers keep
-    apart, and the implants'."""
-    found: list[Facing] = []
-    by_layer: dict[str, list[tuple[Obstacle, Edges, Rect]]] = {}
-    plates: list[tuple[Obstacle, Edges, Rect]] = []
-    for item in right.obstacles:
-        o = item[0]
-        (plates if o.plate else by_layer.setdefault(o.shape.layer, [])).append(item)
-    for items in by_layer.values():
-        items.sort(key=lambda item: item[2].x0)
-    starts = {layer: [r.x0 for _, _, r in items] for layer, items in by_layer.items()}
-    widest = {
-        layer: max(o.space for o, _, _ in items) for layer, items in by_layer.items()
-    }
-    for o, rows, a in left.obstacles:
-        if o.plate:
-            for other, other_rows, b in right.obstacles:
-                if (
-                    not other.plate
-                    and other.shape.layer == o.shape.layer
-                    and a.x1 - b.x0 > nearer
-                ):
-                    found.append(Facing(a, b, 0, rows, other_rows, "left"))
-            continue
-        for layer, items in by_layer.items():
-            between = layer_space(tech, o.shape.layer, layer)
-            same = layer == o.shape.layer
-            if not between and not same:
-                continue
-            most = max(between, o.space, widest[layer]) if same else between
-            if not most:
-                continue
-            # Only those that start left of where the largest space reaches.
-            for other, other_rows, b in items[
-                : bisect_left(starts[layer], a.x1 + most - nearer)
-            ]:
-                space = max(between, o.space, other.space) if same else between
-                if space and a.x1 + space - b.x0 > nearer:
-                    found.append(Facing(a, b, space, rows, other_rows))
-        for other, other_rows, b in plates:
-            if other.shape.layer == o.shape.layer and a.x1 - b.x0 > nearer:
-                found.append(Facing(a, b, 0, rows, other_rows, "right"))
-    for s, rows, a in left.implants:
-        for t, other_rows, b in right.implants:
-            if t.layer != s.layer and a.x1 - b.x0 > nearer:
-                found.append(Facing(a, b, 0, rows, other_rows))
-    return found
-
-
-def _envelope_edges(row: _PlacedRow) -> Edges:
-    """A row's envelope's bottom and top, which move with it."""
-    name = row.name
-    return (name, row.envelope.y0 - row.offset), (name, row.envelope.y1 - row.offset)
-
-
-def _facing_passives(left: _Placed, right: _Placed, nearer: int) -> list[Facing]:
-    """The pairs of `facing` that a passive row's drawing's clearance keeps
-    apart, its envelope from the other frame's shapes, each where its edges
-    put it (`_read`)."""
-    found: list[Facing] = []
-    ats = [{r.name: r.offset for r in n.rows} for n in (left, right)]
-    for row in left.rows:
-        for s in right.shapes if row.clearance else ():
-            edges, b = _read(right, ats[1], s)
-            if row.envelope.x1 + row.clearance - b.x0 > nearer:
-                found.append(
-                    Facing(row.envelope, b, row.clearance, _envelope_edges(row), edges)
-                )
-    for row in right.rows:
-        for s in left.shapes if row.clearance else ():
-            edges, a = _read(left, ats[0], s)
-            if a.x1 + row.clearance - row.envelope.x0 > nearer:
-                found.append(
-                    Facing(a, row.envelope, row.clearance, edges, _envelope_edges(row))
-                )
-    return found

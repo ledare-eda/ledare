@@ -380,10 +380,10 @@ class PlacementTest(unittest.TestCase):
                         left = [s for f in placed.frames[:k] for s in f.shapes]
                         right = list(placed.frames[k].shapes)
                         self.assertEqual(clearance(tech, left, right), 0)
-                        nearer = native._clearance(
+                        nearer = facing.clearance(
                             tech,
                             [_part(placed, f.name) for f in placed.frames[:k]],
-                            native._shifted(
+                            testing.shifted(
                                 _part(placed, placed.frames[k].name), -tech.grid, 0
                             ),
                         )
@@ -743,9 +743,9 @@ class ImplantTest(unittest.TestCase):
         offset = {r.declaration.name: r.offset for r in again.rows}
         by_contact = 0
         for before, after in zip(drawn, moved, strict=True):
-            edges = facing._edges(first, before)
+            edges = first.edges[before]
             (low, bottom), (high, top) = edges
-            self.assertEqual(facing._edges(again, after), edges)
+            self.assertEqual(again.edges[after], edges)
             self.assertLessEqual(offset[low] + bottom, after.rect.y0)
             self.assertGreaterEqual(offset[high] + top, after.rect.y1)
             if before.layer == "pplus" and offset[high] + top == after.rect.y1:
@@ -764,12 +764,12 @@ class ImplantTest(unittest.TestCase):
         nplus = Shape("nplus", Rect(0, 0, 1000, 1000))
         left = replace(_still(nplus), edges={nplus: (("", -200), ("", 1000))})
         right = _still(Shape("pplus", Rect(500, -400, 1500, -100)))
-        self.assertEqual(native._clearance(tech, [left], right), 500)
-        self.assertEqual(native._clearance(tech, [_still(nplus)], right), 0)
+        self.assertEqual(facing.clearance(tech, [left], right), 500)
+        self.assertEqual(facing.clearance(tech, [_still(nplus)], right), 0)
 
     def test_implants_of_two_kinds_dont_overlap(self) -> None:
         # No placement of rows and taps on these PDKs is set by it (see
-        # facing._IMPLANTS): two frames of an implant alone each show it.
+        # rows/facing.rs's `IMPLANTS`): two frames of an implant alone each show it.
         # No rule spaces n+ from p+, so `spacing.clearance` keeps nothing
         # between them; the frames' clearance keeps them from overlapping,
         # touching allowed, and an implant of one kind its own space.
@@ -790,7 +790,55 @@ class ImplantTest(unittest.TestCase):
                     clearance(tech, [*left.shapes], [*right.shapes]),
                     need if layer == "nplus" else 0,
                 )
-                self.assertEqual(native._clearance(tech, [left], right), need)
+                self.assertEqual(facing.clearance(tech, [left], right), need)
+
+
+class _Nm(int):
+    """An int of a subclass of int's, which `isinstance(value, int)` takes."""
+
+
+class IntSubclassTest(unittest.TestCase):
+    def test_a_gap_between_frames_may_be_an_int_s_subclass_s(self) -> None:
+        # As native.py took `isinstance(gap, int)`, a bool not: placed as
+        # the int, written by its repr; one below 0 refused as an int is.
+        tech = testing.tech("gf180mcuD")
+        frames = [_first(), _second()]
+        plain = _frames(tech, frames, gaps=(300,))
+        found = _frames(tech, frames, gaps=(_Nm(300),))
+        self.assertEqual(found.shapes, plain.shapes)
+        self.assertEqual(found.description, plain.description)
+        with self.assertRaisesRegex(RowsError, "is -1; a gap between frames"):
+            _frames(tech, frames, gaps=(_Nm(-1),))
+        with self.assertRaisesRegex(RowsError, "is True; a gap between frames"):
+            _frames(tech, frames, gaps=(True,))
+
+    def test_a_pinned_gap_of_an_int_s_subclass_s_holds_when_placed_again(
+        self,
+    ) -> None:
+        # Pinned above the rules' least, the frames placed again at the gap
+        # stated stand there, as at a plain int's, and nearer are refused.
+        tech = testing.tech("gf180mcuD")
+        mosfets, resistors, capacitors = _devices(tech)
+
+        def again(gap: native.Gap, apart: list[int]) -> native.NativeRows:
+            return native.place_frames(
+                tech,
+                [_first(), _second(), _compensation()],
+                mosfets,
+                resistors=resistors,
+                capacitors=capacitors,
+                gaps=(gap, native.auto),
+                align="top",
+                apart=apart,
+            )
+
+        plain = again(3000, [3000, 4000])
+        found = again(_Nm(3000), [3000, 4000])
+        self.assertEqual(_between(found), [3000, 4000])
+        self.assertEqual(found.shapes, plain.shapes)
+        rules = _between(_frames(tech, gaps=(0, 0)))
+        with self.assertRaisesRegex(RowsError, "placed again"):
+            again(_Nm(3000), rules)
 
 
 class MisuseTest(unittest.TestCase):

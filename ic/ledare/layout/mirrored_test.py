@@ -30,9 +30,17 @@ from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.relaxed_rules import _shape_key
 from ic.ledare.layout.rows import _placement
 from ic.ledare.layout.rows.declarations import Taps, Transistors
-from ic.ledare.layout.rows.native import Resistors
+from ic.ledare.layout.rows.facing import Facing
+from ic.ledare.layout.rows.native import (
+    NativeContact,
+    NativeRing,
+    Resistors,
+    TapDistance,
+)
+from ic.ledare.layout.rows.placed import AtLeast, Gap
 from ic.ledare.layout.rows.planning import MosRow
 from ic.ledare.layout.spacing import Obstacle
+from ic.ledare.layout.taps.taps import Furthest
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdk_lib
 
@@ -159,6 +167,85 @@ def _shapes() -> Iterator[tuple[Shape, Shape]]:
         for strip in (False, True)
     ]
     yield from itertools.product(shapes, shapes)
+
+
+def _lengths() -> Iterator[tuple[int]]:
+    for nm in (0, 1, 250, 2**63 - 1, -1, -250, -(2**63), 7, -7, 1000, -1000):
+        yield (nm,)
+
+
+def _gaps() -> Iterator[tuple[Gap]]:
+    for nm in (0, 1, 5, 250, 1000, 2**62, 2**63 - 1, -1, -250, -(2**63)):
+        yield (nm,)
+        if nm >= 0:
+            yield (AtLeast(nm),)
+
+
+def _tap_fields(t: TapDistance) -> tuple[Any, ...]:
+    far = t.furthest
+    return (far.distance, far.x, far.y, t.limit, list(t.taps))
+
+
+def _ring_fields(r: NativeRing) -> tuple[Any, ...]:
+    return (
+        (_corners(r.columns[0]), _corners(r.columns[1])),
+        [(s.layer, _corners(s.rect), s.net) for s in r.shapes],
+    )
+
+
+def _native_contacts() -> Iterator[tuple[NativeContact]]:
+    shape = Shape("m1", Rect(0, 0, 1, 1))
+    for name in (
+        "a",
+        "pair.vss.sd.0",
+        "µ",
+        "",
+        "row.rail",
+        "native.x",
+        "a.b.c",
+        " ",
+        "M1.d.sd.12",
+        "loads.R1.a",
+        "x" * 300,
+    ):
+        yield (NativeContact(name, shape, Rect(0, 0, 1, 1), "sd", None),)
+
+
+def _tap_distances() -> Iterator[tuple[TapDistance]]:
+    for distance, x, y in (
+        (0.0, 0.0, 0.0),
+        (3000.125, 1.5, -2.25),
+        (1e10, 1e15, -1e15),
+        (0.3, 0.1, 0.2),
+        (12345.678901, -6789.123456, 98765.4321),
+        (float("inf"), 0.0, 0.0),
+    ):
+        for taps in (("t",), ("below", "above")):
+            for limit in (0, 6000, 15000, 123456, 20001):
+                yield (TapDistance(Furthest(distance, x, y), limit, taps),)
+
+
+def _moved_distances() -> Iterator[tuple[TapDistance, int, int]]:
+    for (found,), (dx, dy) in itertools.product(
+        _tap_distances(), ((0, 0), (5, -7), (2**53 + 1, -(2**53) - 1), (-1000, 3))
+    ):
+        yield found, dx, dy
+
+
+def _rings() -> Iterator[tuple[NativeRing, int, int]]:
+    for left, right in itertools.islice(itertools.product(SMALL, SMALL), 0, None, 7):
+        shapes = (Shape("m1", left, "vss"), Shape("tap", right, "vss"))
+        ring = NativeRing(
+            "r", "vss", "ptap", ("top", "bottom"), ("a",), (left, right), shapes
+        )
+        for dx, dy in ((0, 0), (3, -2), (-5, 7)):
+            yield ring, dx, dy
+
+
+def _facings() -> Iterator[tuple[Facing]]:
+    edges = (("", 0), ("", 0))
+    for (a, b), space in itertools.product(_pairs(), (0, 1, 2)):
+        yield (Facing(a, b, space, edges, edges),)
 
 
 def _groups() -> Iterator[tuple[Group, int]]:
@@ -574,6 +661,46 @@ CASES: dict[
         lambda r, f: _equal(f, list(r.names)),
     ),
     "rows::declarations::Taps::on": ("Taps(net, source=None)", _nets, _taps_fields),
+    "rows::native::Contact::obstacle": (
+        "NativeContact.obstacle",
+        _native_contacts,
+        lambda c, f: _equal(f, c.obstacle),
+    ),
+    "rows::native::TapDistance::moved": (
+        "TapDistance.moved",
+        _moved_distances,
+        lambda t, dx, dy, f: _equal(tuple(f), _tap_fields(t.moved(dx, dy))),
+    ),
+    "rows::native::TapDistance::describe": (
+        "TapDistance.describe",
+        _tap_distances,
+        lambda t, f: _equal(f, t.describe()),
+    ),
+    "rows::native::Ring::moved": (
+        "NativeRing.moved",
+        _rings,
+        lambda r, dx, dy, f: _equal(tuple(f), _ring_fields(r.moved(dx, dy))),
+    ),
+    "rows::placed::Gap::at_least": (
+        "AtLeast(nm)",
+        _lengths,
+        lambda nm, f: _equal(tuple(f), _answer(lambda: repr(AtLeast(nm)))),
+    ),
+    "rows::placed::Gap::Display::fmt": (
+        "repr(gap), AtLeast.__repr__",
+        _gaps,
+        lambda g, f: _equal(f, repr(g)),
+    ),
+    "rows::facing::Facing::need": (
+        "Facing.need",
+        _facings,
+        lambda a, f: _int(f, a.need),
+    ),
+    "rows::facing::Facing::faces": (
+        "Facing.faces",
+        _facings,
+        lambda a, f: _equal(f, a.faces()),
+    ),
 }
 
 # The extensions that list copies: the core's, and the rows' placement's,

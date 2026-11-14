@@ -543,3 +543,29 @@ def along(shapes: Collection[Shape], y: int) -> dict[str, list[tuple[int, int]]]
         else:
             net.append((r.x0, r.x1))
     return dict(spans)
+
+
+def shifted(placed: NativeRows, dx: int, dy: int = 0) -> NativeRows:
+    """``placed`` moved by ``dx`` across and ``dy`` up, as far as the facing
+    of frames reads it (`facing.clearance`): its rows' offsets, envelopes
+    and active regions, its shapes, and the shapes that its owners and
+    edges key."""
+
+    def shape(s: Shape) -> Shape:
+        return Shape(s.layer, s.rect.moved(dx, dy), s.net)
+
+    return dataclasses.replace(
+        placed,
+        rows=tuple(
+            dataclasses.replace(
+                r,
+                active=r.active.moved(dx, dy),
+                envelope=r.envelope.moved(dx, dy),
+                offset=r.offset + dy,
+            )
+            for r in placed.rows
+        ),
+        shapes=tuple(shape(s) for s in placed.shapes),
+        owners={shape(s): r for s, r in placed.owners.items()},
+        edges={shape(s): e for s, e in placed.edges.items()},
+    )

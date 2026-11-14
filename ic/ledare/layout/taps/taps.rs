@@ -1,4 +1,4 @@
-//! The latch-up tap distance of taps.py, in Rust (proposals/rows_in_rust.md,
+//! The latch-up tap distance of taps.py, in Rust (proposals/done/rows_in_rust.md,
 //! step 8), which taps.py calls through ic.ledare.layout._core: a cell's
 //! shapes read as a drawing (`read`), each diffusion's furthest point from
 //! the contacts of its region's taps, around n-wells (`Distances::furthest`,

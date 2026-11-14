@@ -3,7 +3,7 @@ catalogue or its judging code. Drawing code can read the descriptor's
 answers through this library without importing signoff.proto.
 
 The judgment, and its words, are Rust's (figures.rs), which the rules' Rust
-makes of the descriptor's answers too (proposals/rows_in_rust.md, step 5):
+makes of the descriptor's answers too (proposals/done/rows_in_rust.md, step 5):
 this module reads the answer, whose type is its caller's, and calls it
 through ic.ledare.layout._core."""
 

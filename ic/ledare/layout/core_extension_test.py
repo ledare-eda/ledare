@@ -87,9 +87,19 @@ class CoreExtensionTest(unittest.TestCase):
             _core.cut_count(tech, "via1", 1000)
         # Python's own, as Python raised it: no "m1" among the conductors,
         # which the first via stands on.
-        head = types.SimpleNamespace(x0=0, y0=0, x1=10, y1=10)
+        head = types.SimpleNamespace(
+            layer="m1", rect=types.SimpleNamespace(x0=0, y0=0, x1=10, y1=10), net="n"
+        )
+        drawing = types.SimpleNamespace(
+            shapes=[],
+            terminals=[
+                types.SimpleNamespace(device="R1", name="a", shape=head, matched=False)
+            ],
+            turnable=False,
+            clearance=0,
+        )
         with self.assertRaisesRegex(ValueError, r"x not in tuple"):
-            _core.matched_heads(tech, [("a", False, head)], True)
+            _core.with_matched_heads(tech, drawing, True)
 
     def test_bytes_that_arent_a_descriptor_are_refused(self) -> None:
         with self.assertRaisesRegex(ValueError, "the descriptor doesn't decode"):

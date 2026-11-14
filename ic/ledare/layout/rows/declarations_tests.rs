@@ -114,6 +114,7 @@ fn a_rows_code_reads_back_where_it_can() {
         truthy: false,
         zero: true,
         one: false,
+        int: None,
     };
     odd.name = "it's".to_string();
     assert_eq!(

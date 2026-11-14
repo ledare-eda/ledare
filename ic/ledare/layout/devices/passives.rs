@@ -804,6 +804,53 @@ fn length_marker(rules: &CapacitorLayout, plate: &Rect) -> Result<Vec<Shape>> {
     )])
 }
 
+/// `drawing` with its heads widened as [`matched_heads`] widens them
+/// (passives.py's `matched_heads`): each terminal that grew a shape of its
+/// head's rectangle, added after the drawing's shapes, and its terminal on
+/// it; the drawing as it is where none widens.
+pub fn with_matched_heads(tech: &Tech, drawing: Drawing, least: bool) -> Result<Drawing> {
+    let heads: Vec<Head> = drawing
+        .terminals
+        .iter()
+        .map(|t| Head {
+            name: t.name.clone(),
+            matched: t.matched,
+            rect: t.shape.rect,
+        })
+        .collect();
+    let Some(found) = matched_heads(tech, &heads, least)? else {
+        return Ok(drawing);
+    };
+    let Drawing {
+        mut shapes,
+        terminals,
+        turnable,
+        clearance,
+    } = drawing;
+    let mut widened = Vec::with_capacity(terminals.len());
+    for (t, head) in terminals.into_iter().zip(found) {
+        let Some((rect, grew)) = head else {
+            widened.push(t);
+            continue;
+        };
+        let shape = Shape {
+            layer: t.shape.layer.clone(),
+            rect,
+            net: t.shape.net.clone(),
+        };
+        if grew {
+            shapes.push(shape.clone());
+        }
+        widened.push(Terminal { shape, ..t });
+    }
+    Ok(Drawing {
+        shapes,
+        terminals: widened,
+        turnable,
+        clearance,
+    })
+}
+
 /// What `matched_heads` reads of a drawing's terminal.
 #[derive(Clone, Debug)]
 pub struct Head {

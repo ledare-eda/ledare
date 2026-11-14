@@ -196,7 +196,7 @@ def arrays(
     cuts as another via's there and its pads reach past the wire by the
     excess; across a tap row's rail, whose metal holds the pads, at most as
     tall as the rail, which the rows draw as much taller on a matched net
-    (`rows.native._rail_width`)."""
+    (rows/native.rs's `rail_width`)."""
     if not stated:
         return {}
     widths = [s.width for s in meeting if s.name in stated]

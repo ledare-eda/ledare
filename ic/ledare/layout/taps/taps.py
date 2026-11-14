@@ -64,7 +64,7 @@ which the rules' last step holds. `measure` asks it of each rule that
 steps by it, through `Tech.tap_distance`.
 
 It is computed in Rust, by the crate `taps` (taps.rs, beside this), which
-this module calls through ic.ledare.layout._core (proposals/rows_in_rust.md,
+this module calls through ic.ledare.layout._core (proposals/done/rows_in_rust.md,
 step 8), giving it the `Rect`s as they are: the drawing's reading, the
 regions, the paths and the search, the spaces to n-wells and the limit.
 This module keeps the values, `Drawing`, `Furthest` and `Measured`, whose

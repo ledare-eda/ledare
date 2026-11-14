@@ -2,7 +2,7 @@
 //! the metal around them and stacks of vias, `primitives`), rows of
 //! transistors and of taps (`mos`), and resistors, capacitors and diodes
 //! (`passives`), of primitives.py, mos.py and passives.py, which call them
-//! through ic.ledare.layout._core (proposals/rows_in_rust.md, step 7). The
+//! through ic.ledare.layout._core (proposals/done/rows_in_rust.md, step 7). The
 //! rules are the crate `tech`'s, which tech.py's `Tech` holds, read with
 //! the rows' figures that a layout keeps at the least (`LeastRows`), its
 //! own option, which goes with each call that reads it.

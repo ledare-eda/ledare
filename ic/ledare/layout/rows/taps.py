@@ -30,7 +30,7 @@ tests, a picture's "line 4".
 
 The rows' taps are the rows' crate's (rows/taps.rs), which this calls
 through ic.ledare.layout.rows._placement with the placement's copy of the
-PDK's rules (`building.rules`), proposals/rows_in_rust.md, step 11: the
+PDK's rules (`building.rules`), proposals/done/rows_in_rust.md, step 11: the
 crate measures with the tap distance's own crate, `taps`, which taps.py
 calls through ic.ledare.layout._core, so that the rows and the sign-off
 check measure by one implementation. This reads the planned rows, the

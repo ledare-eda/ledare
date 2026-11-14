@@ -1,0 +1,238 @@
+// The native rows as the routing lowering reads them: what
+// routing/lowering/rows.py's `Rows` holds, which the rows' placement gives
+// (`Placed.rows`, rows/placement.proto) and the lowering's request imports,
+// holding nothing that only the placement's caller reads
+// (proposals/done/rows_in_rust.md, "The messages"; decisions/authored_routing.md,
+// "The lowering is a pure function from data to data, ...").
+//
+// Lengths are integer nm. Every mapping of Python's is a repeated field of
+// entries in the mapping's order, never a proto map: the lowering's errors
+// name an entry by that order, and its solve breaks ties in the order of
+// the rows and the frames, so that a message is the same bytes from run to
+// run. A shape that `owners` and `edges` name is an index into
+// `Rows.shapes`.
+
+syntax = "proto3";
+
+package ledare.rows;
+
+import "ic/ledare/layout/cell.proto";
+
+message Rows {
+  // The rows, top to bottom, frame by frame.
+  repeated Row rows = 1;
+  // The frames side by side, left to right; none where one frame is placed.
+  repeated Frame frames = 2;
+  // The routing's sources bound to native metal, each with a shape of its
+  // own: a pin's landing window is narrowed from the metal that it lands
+  // on, and need be no drawn shape.
+  repeated Pin pins = 3;
+  // The objects that orders name, by name.
+  repeated Object objects = 4;
+  // The row of each pin and object, by its name.
+  repeated Anchor anchors = 5;
+  // The row of each of the rows' shapes that one owns.
+  repeated Owner owners = 6;
+  // The edges of the implants, wells and guard rings' taps that no row
+  // owns.
+  repeated Edges edges = 7;
+  // The latch-up reaches that keep the rows within their tap distance.
+  repeated Reach reaches = 8;
+  // The rows whose latch-up limit steps as the rows move apart.
+  repeated Stepped stepped = 9;
+  // Each gap's least, for each gap of `stated`, in their order: how far
+  // above the lower row's offset the upper row's stands at least, as
+  // placement places them with no gap stated.
+  repeated int64 least = 10;
+  // The gaps between the rows as the layout stated them, each frame's in
+  // turn, top to bottom.
+  repeated Gap stated = 11;
+  // The gaps between the frames as the layout stated them, left to right.
+  repeated Gap frame_gaps = 12;
+  // Where the frames are aligned; unset where one frame is placed.
+  Align align = 13;
+  // Every shape that the rows draw.
+  repeated ledare.Shape shapes = 14;
+}
+
+// A row as placed.
+message Row {
+  // The declaration's name.
+  string name = 1;
+  // How far up the row was moved from its own coordinates, which
+  // everything of it moves with.
+  int64 offset = 2;
+  ledare.Rect envelope = 3;
+  // The frame that it is in, "" where one frame is placed.
+  string frame = 4;
+  // Its tap's rail; unset where it has none.
+  Contact rail = 5;
+  // Its contacts, left to right.
+  repeated Contact contacts = 6;
+  // A passive row's drawing's clearance, 0 for other rows.
+  int64 clearance = 7;
+}
+
+// A row's named landing on its metal.
+message Contact {
+  enum Kind {
+    KIND_UNSPECIFIED = 0;
+    GATE = 1;
+    SD = 2;
+    RAIL = 3;
+    TERMINAL = 4;
+  }
+
+  string name = 1;
+  // A transistor contact's fixed-x window, a tap's whole rail or a passive
+  // device's terminal's metal.
+  ledare.Shape shape = 2;
+  ledare.Rect region = 3;
+  Kind kind = 4;
+  // Its native escape's direction, up or down; unset for a tap's rail and
+  // a terminal.
+  optional bool up = 5;
+  // Whether its metal is a matched device's, whose first via the lowering
+  // encloses by the PDK's figure.
+  bool matched = 6;
+}
+
+// A frame of rows as placed beside the others.
+message Frame {
+  string name = 1;
+  // Its rows' names, from the top down.
+  repeated string rows = 2;
+  // How far right it was moved from its own coordinates.
+  int64 offset = 3;
+  // The box of its rows' envelopes.
+  ledare.Rect envelope = 4;
+  // The box of every shape that it draws.
+  ledare.Rect extent = 5;
+  // Those shapes.
+  repeated ledare.Shape shapes = 6;
+}
+
+message Pin {
+  string name = 1;
+  ledare.Shape shape = 2;
+}
+
+// An object that a lowering keeps the routing's shapes from and that the
+// graph's orders name.
+message Object {
+  // What a native row's object is of its row.
+  enum Role {
+    // Of no row.
+    NONE = 0;
+    BOUND = 1;
+    RAIL = 2;
+    METAL = 3;
+    SUPPORT = 4;
+  }
+
+  // The name that keys it among the objects.
+  string name = 1;
+  ledare.Rect rect = 2;
+  // The layers that it stands for, every layer where it gives none.
+  repeated string layers = 3;
+  // Its space of its own from other metal, by layer.
+  repeated Space spaces = 4;
+  // Of a native row's: the row that holds it, "" for none.
+  string row = 5;
+  Role role = 6;
+  // Its net, "" for a bound.
+  string net = 7;
+}
+
+message Space {
+  string layer = 1;
+  int64 nm = 2;
+}
+
+message Anchor {
+  // A pin's or an object's name.
+  string name = 1;
+  string row = 2;
+}
+
+// A shape that a row owns, which moves with it.
+message Owner {
+  // The shape, by its index in `Rows.shapes`: the first there of its
+  // layer, rectangle, net, source and strip. Two shapes that differ in
+  // their source alone are one key of Python's mapping, which holds the
+  // first that it was given, so that `owners` names each at most once.
+  int32 shape = 1;
+  string row = 2;
+}
+
+// A shape's bottom and top, each by the row that sets it and how far above
+// the row's offset it stands.
+message Edges {
+  // As `Owner.shape`.
+  int32 shape = 1;
+  Edge bottom = 2;
+  Edge top = 3;
+}
+
+message Edge {
+  string row = 1;
+  int64 above = 2;
+}
+
+// Row `upper`'s offset is at most `most` nm above row `lower`'s.
+message Reach {
+  string lower = 1;
+  string upper = 2;
+  int64 most = 3;
+  string reason = 4;
+}
+
+// Row `upper`'s offset is at least `least` nm above row `lower`'s.
+message Apart {
+  string lower = 1;
+  string upper = 2;
+  int64 least = 3;
+  string reason = 4;
+}
+
+// A step of a row's latch-up limit as the solve takes it.
+message StepReach {
+  int64 limit = 1;
+  Reach reach = 2;
+  repeated Apart apart = 3;
+}
+
+message Stepped {
+  string row = 1;
+  // From the least limit up.
+  repeated StepReach steps = 2;
+}
+
+// A gap between rows' or frames' envelopes: pinned at `nm`, or at least
+// `at_least`, which a lowering may widen (`auto` is at least 0).
+message Gap {
+  oneof gap {
+    int64 nm = 1;
+    int64 at_least = 2;
+  }
+}
+
+// Where frames side by side are aligned: their top rows' tops, their
+// bottom rows' bottoms, or the middles of the rails of the rows named, one
+// in each frame, left to right.
+message Align {
+  enum Side {
+    SIDE_UNSPECIFIED = 0;
+    TOP = 1;
+    BOTTOM = 2;
+  }
+
+  message Named {
+    repeated string rows = 1;
+  }
+
+  oneof align {
+    Side side = 1;
+    Named rows = 2;
+  }
+}

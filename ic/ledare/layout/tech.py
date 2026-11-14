@@ -13,7 +13,7 @@ error naming it, not a zero.
 
 The rules are computed in Rust, by the crate `tech` (tech.rs), which this
 module's `Tech` holds and calls through ic.ledare.layout._core
-(proposals/rows_in_rust.md, step 5): this module converts its values,
+(proposals/done/rows_in_rust.md, step 5): this module converts its values,
 returns the descriptor's messages that it names, and keeps what a layout
 states of its own, the rows' figures at the least (`least_rows`).
 """
@@ -57,7 +57,7 @@ NODE_LAYERS: tuple[str, ...] = tuple(_core.node_layers())
 class _Memo[K, V](dict[K, V]):
     """What the rules in Rust gave for each argument, kept as long as the
     rules, where a call through the extension measured slower than
-    Python's own lookup did (proposals/rows_in_rust.md, "The extension"):
+    Python's own lookup did (proposals/done/rows_in_rust.md, "The extension"):
     a lowering asks some of them of millions of shapes. An error is not
     kept, so it is raised at every call."""
 

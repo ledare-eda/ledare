@@ -4,7 +4,7 @@
 rectangles (`encloses`, `union_area`, `covered`, `within`, `regions`,
 `Region` and `joined`) are computed in Rust, by the crate `geometry`
 (geometry.rs), which this module calls through ic.ledare.layout._core
-(proposals/rows_in_rust.md, step 6), giving it the `Rect`s as they are.
+(proposals/done/rows_in_rust.md, step 6), giving it the `Rect`s as they are.
 """
 
 from __future__ import annotations

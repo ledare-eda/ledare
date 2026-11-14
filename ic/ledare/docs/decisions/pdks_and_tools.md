@@ -1794,29 +1794,38 @@ replaces; the stubs that stubgen writes from the extension, which a build that
 isn't optimized links into its own output root, where ty reads a generated
 module (a second copy there would conflict with stubgen's in an optimized build,
 which `//tools/pyo3:opt_stubs_test` analyses); and the extension's own Rust in
-`--config=lint`'s rustfmt, as in its clippy. Each extension has a Python test in
-its package, which imports it as a layout's program would. Built optimized, as
-CP-SAT's binding is, in a configuration of its own unless the build is optimized
-itself, an extension adds `<module>.so` and its stub to a program's runfiles,
-and nothing else. Each piece brings its crate when it moves, and its Python then
-calls it: the rules first, the crates `tech` beside tech.py and `figures` beside
-figures.py (layout_library.md, "A ported piece's Python holds its Rust value and
-keeps its API, ..."). Two extensions, as the Bazel targets are kept apart
-(proposals/rows_in_rust.md, "The extension"): `ic.ledare.layout._core`
+`--config=lint`'s rustfmt, as in its Clippy. rules_rust_pyo3 builds that Rust as
+a crate of its own, `<name>_pyo3_shared`, tagged `manual`, which lint's aspects
+reach through other targets: Clippy through the extension, `<name>_pyo3`, which
+forwards the crate's output group, and rustfmt through a target of
+`pyo3_module`'s that names the crate, as rules_rust_pyo3 forwards rustfmt's
+group misspelt. //ic/ledare/layout's `rust_sources` gives every Rust source of
+the repository's own that a crate builds from, its dependencies' whatever their
+package, so that mirrored_test reads all that each extension links
+(layout_library.md, "A value type's data may be in both languages, ..."). Each
+extension has a Python test in its package, which imports it as a layout's
+program would. Built optimized, as CP-SAT's binding is, in a configuration of
+its own unless the build is optimized itself, an extension adds `<module>.so`
+and its stub to a program's runfiles, and nothing else. Each piece brought its
+crate when it moved, and its Python calls it (layout_library.md, "A ported
+piece's Python holds its Rust value and keeps its API, ..."); rows.md's "The
+rows' placement is a package of its own, ..." lists the crates and what each
+extension links. Two extensions, as the Bazel targets are kept apart
+(proposals/done/rows_in_rust.md, "The extension"): `ic.ledare.layout._core`
 (//ic/ledare/layout:core_extension), which the routing lowering may import, and
 `ic.ledare.layout.rows._placement`
-(//ic/ledare/layout/rows:placement_extension), the placement's stages, which it
-may not (routing/lowering:imports_test refuses every module of the rows but
-rows:placed's). The second links its own copy of the first's crates that it
-reads, and no Rust value crosses between them. *Rejected:* nanobind, as CP-SAT's
-binding uses (the code behind it is Rust, as the Stick front end is, which reads
-the rows' crates too); PyO3 from crate_universe (its build scripts would need
-the annotations that the module's own crates carry); stubs written by hand, with
-a test that holds them to the extension (`_cpsat.pyi`'s; stubgen's are what the
-extension defines, its doc comments among them); an unoptimized extension in a
-fastbuild build (the rules and the spacing are called often and in small
-pieces); one extension (the lowering would carry the placement); a wheel built
-outside Bazel, by maturin.
+(//ic/ledare/layout/rows:placement_extension), the placement's stages and its
+entry, `place`, which it may not (routing/lowering:imports_test refuses every
+module of the rows but rows:placed's). The second links its own copy of the
+first's crates that it reads, and no Rust value crosses between them.
+*Rejected:* nanobind, as CP-SAT's binding uses (the code behind it is Rust, as
+the Stick front end is, which reads the rows' crates too); PyO3 from
+crate_universe (its build scripts would need the annotations that the module's
+own crates carry); stubs written by hand, with a test that holds them to the
+extension (`_cpsat.pyi`'s; stubgen's are what the extension defines, its doc
+comments among them); an unoptimized extension in a fastbuild build (the rules
+and the spacing are called often and in small pieces); one extension (the
+lowering would carry the placement); a wheel built outside Bazel, by maturin.
 
 **ngspice built from source by Bazel.** Hermetic, relocatable, and usable with
 remote execution. Includes KLU and OSDI.

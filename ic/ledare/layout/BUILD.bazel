@@ -36,6 +36,7 @@ py_library(
         "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/layout/devices",
         "//ic/ledare/layout/fill:fill_exclusion",
+        "//ic/ledare/layout/rows:inputs",
         "//ic/ledare/layout/rows:placement",
         "//ic/ledare/pdk",
         "//ic/ledare/schematic",
@@ -216,7 +217,7 @@ py_proto_library(
     deps = [":cell_proto"],
 )
 
-# The cell in Rust, for the rows' placement (proposals/rows_in_rust.md).
+# The cell in Rust, for the rows' placement (proposals/done/rows_in_rust.md).
 buffa_rust_library(
     name = "cell_rust_proto",
     proto = ":cell_proto",
@@ -227,7 +228,7 @@ buffa_rust_library(
 )
 
 # The rules, `Tech` of tech.py, in Rust, from the PDK's descriptor
-# (proposals/rows_in_rust.md, step 5): the crate `tech`, beside tech.py,
+# (proposals/done/rows_in_rust.md, step 5): the crate `tech`, beside tech.py,
 # which calls it through ic.ledare.layout._core. Its sources aren't a
 # directory `tech`, which would be a Python package beside tech.py.
 rust_library(
@@ -308,7 +309,7 @@ rust_test(
 )
 
 # Geometry's algorithms over many rectangles, of geometry.py, in Rust
-# (proposals/rows_in_rust.md, step 6): the crate `geometry`, which
+# (proposals/done/rows_in_rust.md, step 6): the crate `geometry`, which
 # geometry.py calls through ic.ledare.layout._core.
 rust_library(
     name = "geometry_rust",
@@ -338,7 +339,7 @@ rust_test(
     crate = ":geometry_rust",
 )
 
-# The spacing, of spacing.py, in Rust (proposals/rows_in_rust.md, step 6):
+# The spacing, of spacing.py, in Rust (proposals/done/rows_in_rust.md, step 6):
 # the crate `spacing`, on the rules of the crate `tech`, which spacing.py
 # calls through ic.ledare.layout._core with the rules that its `Tech` holds.
 rust_library(
@@ -374,7 +375,7 @@ rust_test(
 )
 
 # ic.ledare.layout._core: the layout's geometric core in Rust, as the rows'
-# port moves it (proposals/rows_in_rust.md, "The extension"): the rules,
+# port moves it (proposals/done/rows_in_rust.md, "The extension"): the rules,
 # the spacing, the devices' drawing, the tap distance and rows:placed, each
 # a crate of its own beside the Python that it replaces, which the routing
 # lowering may import (decisions/pdks_and_tools.md, "Ledare's Rust reaches
@@ -394,6 +395,7 @@ pyo3_module(
         ":spacing_rust",
         ":tech_rust",
         "//ic/ledare/layout/devices:devices_rust",
+        "//ic/ledare/layout/rows:placed_rust",
         "//ic/ledare/layout/taps:taps_rust",
         "//ic/ledare/pdk:figures_rust",
         "//ic/ledare/pdk:pdk_rust_proto",
@@ -437,8 +439,10 @@ py_test(
         ":relaxed_rules",
         "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/layout/devices",
+        "//ic/ledare/layout/rows:placed",
         "//ic/ledare/layout/rows:placement",
         "//ic/ledare/layout/rows:placement_extension",
+        "//ic/ledare/layout/taps",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD_descriptor",
         "//ic/ledare/pdk:sky130A_descriptor",
@@ -1450,6 +1454,7 @@ py_test(
         "//ic/ledare:units",
         "//ic/ledare:units_py_pb2",
         "//ic/ledare/layout/routing/pictures",
+        "//ic/ledare/layout/rows:inputs",
         "//ic/ledare/layout/rows:placement",
         "//ic/ledare/layout/rows:testing",
         "//ic/ledare/layout/taps",

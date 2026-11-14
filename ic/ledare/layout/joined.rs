@@ -1,6 +1,6 @@
 //! The pieces that a layer's shapes of one net make, touching, as shapes
 //! are added: `_Joined` and `_pieces` of relaxed_rules.py, which call them
-//! through ic.ledare.layout._core (proposals/rows_in_rust.md, step 6's
+//! through ic.ledare.layout._core (proposals/done/rows_in_rust.md, step 6's
 //! follow-up).
 //!
 //! A shape is one by Python's equality of a `Shape`: its layer, rectangle,

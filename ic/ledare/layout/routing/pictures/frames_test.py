@@ -58,7 +58,8 @@ from ic.ledare.layout.routing.pictures.testing import (
     edit_outcomes,
     summary,
 )
-from ic.ledare.layout.rows import native as native_rows
+from ic.ledare.layout.rows import facing
+from ic.ledare.layout.rows import testing as rows_testing
 from ic.ledare.pdk import pdk as pdks
 from ic.ledare.schematic.intents import CommonCentroid
 from ic.ledare.schematic.schematic import Netlist, ground, inp, out, supply
@@ -562,7 +563,7 @@ def _frame(native: NativeRows, name: str, dx: int = 0) -> NativeRows:
     placed = next(f for f in native.frames if f.name == name)
     rows = tuple(r for r in native.rows if r.frame == name)
     own = replace(native, rows=rows, shapes=placed.shapes)
-    return native_rows._shifted(own, dx, 0)
+    return rows_testing.shifted(own, dx, 0)
 
 
 class LowerTest(unittest.TestCase):
@@ -858,12 +859,12 @@ class FreeGapsTest(unittest.TestCase):
                 tech = layout.tech
                 left = [_frame(after, "first"), _frame(after, "second")]
                 self.assertEqual(
-                    native_rows._clearance(tech, left, _frame(after, "compensation")),
+                    facing.clearance(tech, left, _frame(after, "compensation")),
                     0,
                 )
                 nearer = _frame(after, "compensation", -tech.grid)
                 self.assertEqual(
-                    native_rows._clearance(tech, left, nearer) > 0, pdk == "sky130A"
+                    facing.clearance(tech, left, nearer) > 0, pdk == "sky130A"
                 )
 
                 def faces(placed: NativeRows) -> bool:

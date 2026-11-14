@@ -1,6 +1,6 @@
 //! A PDK's layout rules, as layout primitives ask for them: `Tech` of
 //! tech.py, which holds a `Tech` of this crate and calls it through
-//! ic.ledare.layout._core (proposals/rows_in_rust.md, step 5).
+//! ic.ledare.layout._core (proposals/done/rows_in_rust.md, step 5).
 //!
 //! `Tech` reads the `layout` section of a PDK's descriptor (`LayoutRules`
 //! in ic/ledare/pdk/pdk.proto), and the figures of three of the hazards

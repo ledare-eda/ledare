@@ -376,7 +376,7 @@ def _mirrored_symmetry(
 
     Every other transistor is its own mirror image: a rows picture says
     which transistors it mirrors, and the schematic must declare those (see
-    `Layout._check_pairs`), but it may draw others symmetric another way,
+    `rows.inputs.check_pairs`), but it may draw others symmetric another way,
     such as a differential pair's cascodes in a common centroid row, which
     leave the pair a mirrored one."""
     module = modules[name]

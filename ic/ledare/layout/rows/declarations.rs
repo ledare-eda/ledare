@@ -138,6 +138,9 @@ impl CellRow {
 
 /// An item that a declaration's call was given among rows: a row of
 /// transistors or of taps, or anything else, by its value.
+// A few per ring, read once each: a box would cost an allocation each for
+// no saving.
+#[allow(clippy::large_enum_variant)]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Item {
     Row(CellRow),

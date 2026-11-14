@@ -45,7 +45,7 @@ def matched_vias(
       wherever the solve stands them, on the strap or past its end, the
       vias on the routing's metal that leaves it, and those on a tap's
       rail that the routing joins it to, which the rows draw tall enough
-      (`rows.native._rail_width`), each pad drawn by the figure, as a
+      (rows/native.rs's `rail_width`), each pad drawn by the figure, as a
       strap is narrower than a cut and the figure each side;
     - the vias at a pin of a matched device's metal, a resistor's terminal,
       which stand on it wherever they are (`Rows.matched`, and
