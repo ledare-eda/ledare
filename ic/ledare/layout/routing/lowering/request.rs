@@ -1,0 +1,116 @@
+//! The lowering's first request as values, in Rust (proposals/
+//! lowering_in_rust.md, step 5): request.py's `Circuit`, `Placed` and
+//! `Request`, with the rule by which a request completes the orders that the
+//! graph leaves open (`Rule`) and the edge of a cell that a port declares or
+//! that the cell abuts at (`Edge`, cell.py's). The PDK's descriptor, the
+//! schematic's module and the graph are their messages, which the lowering
+//! reads as they are; the statements are the crate `statements`' `Stated`,
+//! and the native rows and the objects `lowered_rows`' records. Its mappings
+//! keep their order of insertion, as the Python's do (`exact::Ordered`).
+//! The crate `messages` decodes a request from its message (lowering.proto's
+//! `Request`), refusing what the records can't hold or the lowering would
+//! read wrongly, as messages.py does.
+
+use std::collections::{BTreeSet, HashSet};
+
+use circuit_rust_proto::ledare::Module;
+use exact::Ordered;
+use geometry::Rect;
+use graph_rust_proto::ledare::routing::Graph;
+use lowered_rows::{Object, Rows};
+use pdk_rust_proto::ledare::Pdk;
+use shapes::Shape;
+use statements::Stated;
+
+/// An edge of a cell (cell.py's `Edge`): one that a port declares, or one at
+/// which the cell abuts its neighbours.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Edge {
+    Top,
+    Bottom,
+    Left,
+    Right,
+}
+
+impl Edge {
+    /// The edge as the Python names it.
+    pub fn name(self) -> &'static str {
+        match self {
+            Edge::Top => "top",
+            Edge::Bottom => "bottom",
+            Edge::Left => "left",
+            Edge::Right => "right",
+        }
+    }
+}
+
+/// The rule by which a request completes the orders that the graph leaves
+/// open (`Rule`, decisions/authored_routing.md, "A picture's layout
+/// completes its orders in the lowering's solve, ..."): the IR's, every
+/// relation that keeps two objects apart, none preferred, by line first; or
+/// the IR's with each pair's relations reversed, under which
+/// ic/framework_tests's soundness test lowers the blocks' layouts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Rule {
+    Rule,
+    Reversed,
+}
+
+impl Rule {
+    /// The rule as the Python names it: "rule" or "reversed".
+    pub fn name(self) -> &'static str {
+        match self {
+            Rule::Rule => "rule",
+            Rule::Reversed => "reversed",
+        }
+    }
+}
+
+/// The schematic that a request draws (`Circuit`): its name; its module,
+/// whose netlist gives the nets in their order and the devices and intents
+/// that the statements read, and whose ports the lowering checks its exports
+/// against; and the edges that its ports declare, by port.
+#[derive(Clone, Debug)]
+pub struct Circuit {
+    pub name: String,
+    pub module: Module,
+    pub edges: Ordered<String, Edge>,
+}
+
+/// What is drawn before the routing that a request draws (`Placed`): every
+/// shape drawn so far and their extent, None where nothing is; the edges at
+/// which the cell abuts its neighbours; the parameters' pins' places on the
+/// edges, by port; the terminals of the matched passives, each once, as the
+/// Python's set holds them; whether the cell is finished; and the native
+/// rows, None where there are none.
+#[derive(Clone, Debug)]
+pub struct Placed {
+    pub shapes: Vec<Shape>,
+    pub extent: Option<Rect>,
+    pub abutting: BTreeSet<Edge>,
+    pub pin_positions: Ordered<String, i64>,
+    pub matched_terminals: HashSet<Shape>,
+    pub frozen: bool,
+    pub native_rows: Option<Rows>,
+}
+
+/// What the lowering's first request reads (`Request`, `passes.first`): the
+/// rules, the PDK's descriptor, from which it builds its `Tech`; the circuit;
+/// the techniques stated of the layout; what is drawn before the routing;
+/// the graph, with the pins that it lands on and the objects that it keeps
+/// its shapes from, None where the request gives none; whether the gaps that
+/// the layout pins may widen in the room of a conflict (`widen`), which its
+/// caller reads; and the rule by which it completes the orders that the
+/// graph leaves open (`completion`).
+#[derive(Clone, Debug)]
+pub struct Request {
+    pub rules: Pdk,
+    pub circuit: Circuit,
+    pub stated: Vec<Stated>,
+    pub placed: Placed,
+    pub graph: Graph,
+    pub pins: Ordered<String, Shape>,
+    pub objects: Option<Ordered<String, Object>>,
+    pub widen: bool,
+    pub completion: Rule,
+}

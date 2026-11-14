@@ -1,0 +1,41 @@
+syntax = "proto3";
+
+package ledare.lowering;
+
+import "ic/ledare/layout/routing/lowering/lowering.proto";
+import "ic/ledare/layout/rows/placed.proto";
+
+// The lowering's messages, each with what the Python's decoding says of it,
+// which the crate `messages`' tests hold the Rust's decoding to: the first
+// request of testdata/drawing.txtpb and the rows of testdata/rows.txtpb,
+// each as written and as each edit of message_edits.py leaves it, in the
+// table's order. message_cases.py writes them in the build.
+message MessageCases {
+  repeated RequestCase requests = 1;
+  repeated RowsCase rows = 2;
+}
+
+message RequestCase {
+  // The edit, by the words of its refusal in message_edits.py's table, or
+  // by what it shows where the decoding takes it.
+  string name = 1;
+  Request request = 2;
+  // The words of the ValueError that messages.py's `request_of_message`
+  // refuses the request with, "" where it takes it.
+  string refused = 3;
+  // Where it takes it, the request that it gives, as message_cases.py
+  // describes it: a line of each field, each item of a sequence and each
+  // entry of a mapping in its order, a set's members sorted.
+  string described = 4;
+}
+
+message RowsCase {
+  // The edit, by its name in message_edits.py's table, "as written" for
+  // none.
+  string name = 1;
+  ledare.rows.Rows rows = 2;
+  // rows_messages.py's `rows_of_message`'s refusal, "" where it takes the
+  // rows, and the rows that it gives, described as a request's are.
+  string refused = 3;
+  string described = 4;
+}

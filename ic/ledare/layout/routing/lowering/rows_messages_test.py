@@ -2,15 +2,15 @@
 (rows/placed.proto) as they were, every field and every mapping's order:
 on the rows that every picture fixture places, on both PDKs, and on rows
 made by hand that hold what no fixture does (`rows_messages`); that a
-message written by hand comes back to its bytes, and one that no rows give
-is refused; and that the
-rows that the placement's result gives the lowering are those that the
+message written by hand (testdata/rows.txtpb) comes back to its bytes, and
+that its edits that no rows give are refused (message_edits.py); and that
+the rows that the placement's result gives the lowering are those that the
 lowering's caller reads of the placement (`lowered.rows_of`)."""
 
 from __future__ import annotations
 
 import unittest
-from collections.abc import Callable
+from pathlib import Path
 from types import MappingProxyType
 
 from google.protobuf import text_format
@@ -20,6 +20,7 @@ from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.layout import Layout, NativeRows
 from ic.ledare.layout.routing.lowered import rows_of
+from ic.ledare.layout.routing.lowering import message_edits
 from ic.ledare.layout.routing.lowering.rows import (
     Contact,
     Frame,
@@ -43,6 +44,8 @@ from ic.ledare.layout.rows.placed import (
 )
 from ic.ledare.layout.taps.tap_distance_testing import fixture_pdk
 from ic.ledare.pdk import pdk as pdks
+
+WRITTEN = Path(__file__).parent / "testdata" / "rows.txtpb"
 
 
 class RowsMessagesTest(unittest.TestCase):
@@ -165,7 +168,7 @@ class RowsMessagesTest(unittest.TestCase):
         # lowering's reads one from a file: every field, each kind of gap,
         # a contact up, down and of no escape, an object of each role, and
         # shapes of each source.
-        written = text_format.Parse(WRITTEN, placed_pb2.Rows())
+        written = _written()
         back = message_of(rows_of_message(written))
         self.assertEqual(back, written)
         self.assertEqual(
@@ -174,126 +177,12 @@ class RowsMessagesTest(unittest.TestCase):
         )
 
     def test_what_no_rows_give_is_refused(self) -> None:
-        def changed(change: Callable[[placed_pb2.Rows], object]) -> placed_pb2.Rows:
-            found = text_format.Parse(WRITTEN, placed_pb2.Rows())
-            change(found)
-            return found
-
-        def twice(field: str) -> Callable[[placed_pb2.Rows], object]:
-            return lambda m: getattr(m, field).append(getattr(m, field)[0])
-
-        cases: list[tuple[str, Callable[[placed_pb2.Rows], object], str]] = [
-            ("gap", lambda m: m.stated[0].Clear(), "neither nm nor at_least"),
-            ("frame gap", lambda m: m.frame_gaps[0].Clear(), "neither nm nor"),
-            (
-                "empty align",
-                lambda m: (m.align.Clear(), m.align.SetInParent()),
-                "align is set, but is neither",
-            ),
-            (
-                "unspecified side",
-                lambda m: setattr(m.align, "side", placed_pb2.Align.SIDE_UNSPECIFIED),
-                "align: side 0 is neither top nor bottom",
-            ),
-            (
-                "unspecified kind",
-                lambda m: setattr(
-                    m.rows[0].contacts[0], "kind", placed_pb2.Contact.KIND_UNSPECIFIED
-                ),
-                "contact 'upper.a.sd.0': kind 0 is none of a contact's",
-            ),
-            (
-                "unspecified rail's kind",
-                lambda m: setattr(
-                    m.rows[0].rail, "kind", placed_pb2.Contact.KIND_UNSPECIFIED
-                ),
-                "contact 'upper.rail': kind 0",
-            ),
-            (
-                "unknown role",
-                lambda m: setattr(m.objects[0], "role", 9),
-                "object 'row.upper': role 9 is none of an object's",
-            ),
-            (
-                "owner past the shapes",
-                lambda m: setattr(m.owners[0], "shape", len(m.shapes)),
-                "owners: shape 3 of 3 shapes is none of them",
-            ),
-            (
-                "owner before them",
-                lambda m: setattr(m.owners[0], "shape", -1),
-                "owners: shape -1 of 3",
-            ),
-            (
-                "edges past the shapes",
-                lambda m: setattr(m.edges[0], "shape", 7),
-                "edges: shape 7 of 3",
-            ),
-            ("pin twice", twice("pins"), "pins: 'upper.a.sd.0' comes twice"),
-            ("object twice", twice("objects"), "objects: 'row.upper' comes twice"),
-            ("anchor twice", twice("anchors"), "anchors: 'row.upper' comes twice"),
-            ("owner twice", twice("owners"), "owners: Shape"),
-            ("edges twice", twice("edges"), "edges: Shape"),
-            (
-                "space twice",
-                lambda m: m.objects[0].spaces.append(m.objects[0].spaces[0]),
-                "object 'row.upper''s spaces: 'm4' comes twice",
-            ),
-            (
-                "unknown source",
-                lambda m: setattr(m.shapes[0], "source", 99),
-                "shapes[0].source: unknown value 99",
-            ),
-            (
-                "unknown source of a frame's shape",
-                lambda m: setattr(m.frames[1].shapes[0], "source", 99),
-                "frames[1].shapes[0].source: unknown value 99",
-            ),
-            (
-                "unknown source of a pin",
-                lambda m: setattr(m.pins[0].shape, "source", -1),
-                "pins[0].shape.source: unknown value -1",
-            ),
-            (
-                "unknown source of a contact",
-                lambda m: setattr(m.rows[0].contacts[1].shape, "source", 3),
-                "rows[0].contacts[1].shape.source: unknown value 3",
-            ),
-            (
-                "unknown source of a rail",
-                lambda m: setattr(m.rows[0].rail.shape, "source", 3),
-                "rows[0].rail.shape.source: unknown value 3",
-            ),
-            (
-                "empty shape",
-                lambda m: setattr(m.shapes[2].rect, "x1", -100),
-                "shapes[2].rect: empty rectangle",
-            ),
-            (
-                "unset envelope",
-                lambda m: m.rows[1].ClearField("envelope"),
-                "rows[1].envelope: empty rectangle",
-            ),
-            (
-                "empty region",
-                lambda m: setattr(m.rows[0].contacts[0].region, "y1", 200),
-                "rows[0].contacts[0].region: empty rectangle",
-            ),
-            (
-                "empty frame extent",
-                lambda m: setattr(m.frames[0].extent, "x0", 700),
-                "frames[0].extent: empty rectangle",
-            ),
-            (
-                "empty object",
-                lambda m: m.objects[4].ClearField("rect"),
-                "objects[4].rect: empty rectangle",
-            ),
-        ]
-        for name, change, words in cases:
+        for name, change, words in message_edits.rows_refused():
             with self.subTest(name):
+                found = _written()
+                change(found)
                 with self.assertRaises(ValueError) as refused:
-                    rows_of_message(changed(change))
+                    rows_of_message(found)
                 self.assertIn(words, str(refused.exception))
 
     def test_a_keyed_shape_that_isnt_drawn(self) -> None:
@@ -318,153 +207,12 @@ class RowsMessagesTest(unittest.TestCase):
             message_of(rows)
 
 
-# The lowering's rows as a program of its own would read them from a file,
-# written by hand: two rows of two frames, each field of each message set,
-# none at its default where `message_of` sets it.
-WRITTEN = """
-rows {
-  name: "upper"
-  offset: 120
-  envelope { x0: -500 y0: 100 x1: 500 y1: 900 }
-  frame: "left"
-  rail {
-    name: "upper.rail"
-    shape { layer: "m1" net: "vdd" rect { x0: -500 y0: 800 x1: 500 y1: 900 } }
-    region { x0: -500 y0: 800 x1: 500 y1: 900 }
-    kind: RAIL
-  }
-  contacts {
-    name: "upper.a.sd.0"
-    shape { layer: "m1" net: "a" rect { x0: -100 y0: 300 x1: 100 y1: 600 } }
-    region { x0: -150 y0: 200 x1: 150 y1: 700 }
-    kind: SD
-    up: true
-    matched: true
-  }
-  contacts {
-    name: "upper.g.gate.1"
-    shape { layer: "m1" net: "g" rect { x0: 200 y0: 100 x1: 400 y1: 200 } }
-    region { x0: 200 y0: 100 x1: 400 y1: 250 }
-    kind: GATE
-    up: false
-  }
-}
-rows {
-  name: "cc"
-  offset: -40
-  envelope { x0: -3000 y0: -2000 x1: 3000 y1: 50 }
-  frame: "right"
-  contacts {
-    name: "cc.C1.a"
-    shape { layer: "m5" net: "x" rect { x0: -1000 y0: -1500 x1: 1000 y1: -100 } }
-    region { x0: -1000 y0: -1500 x1: 1000 y1: -100 }
-    kind: TERMINAL
-  }
-  clearance: 1200
-}
-frames {
-  name: "left"
-  rows: "upper"
-  offset: -4000
-  envelope { x0: -500 y0: 100 x1: 500 y1: 900 }
-  extent { x0: -700 y0: 50 x1: 700 y1: 950 }
-  shapes { layer: "nwell" rect { x0: -700 y0: 50 x1: 700 y1: 950 } }
-}
-frames {
-  name: "right"
-  rows: "cc"
-  offset: 2500
-  envelope { x0: -3000 y0: -2000 x1: 3000 y1: 50 }
-  extent { x0: -3000 y0: -2000 x1: 3000 y1: 50 }
-  shapes { layer: "m4" net: "x" rect { x0: -3000 y0: -2000 x1: 3000 y1: 50 } }
-}
-pins {
-  name: "upper.a.sd.0"
-  shape { layer: "m1" net: "a" rect { x0: -100 y0: 300 x1: 100 y1: 600 } }
-}
-pins {
-  name: "upper.rail"
-  shape { layer: "m1" net: "vdd" rect { x0: -500 y0: 800 x1: 500 y1: 900 } }
-}
-objects {
-  name: "row.upper"
-  rect { x0: -500 y0: 100 x1: 500 y1: 900 }
-  layers: "m1"
-  layers: "diff"
-  spaces { layer: "m4" nm: 1200 }
-  spaces { layer: "m3" nm: 0 }
-  row: "upper"
-  role: BOUND
-}
-objects {
-  name: "native.upper.rail"
-  rect { x0: -500 y0: 800 x1: 500 y1: 900 }
-  row: "upper"
-  role: RAIL
-  net: "vdd"
-}
-objects {
-  name: "metal.upper.a"
-  rect { x0: -100 y0: 300 x1: 100 y1: 600 }
-  row: "upper"
-  role: METAL
-  net: "a"
-}
-objects {
-  name: "native.upper.a.sd.0"
-  rect { x0: -150 y0: 200 x1: 150 y1: 700 }
-  row: "upper"
-  role: SUPPORT
-  net: "a"
-}
-objects {
-  name: "keep"
-  rect { x0: 0 y0: 0 x1: 10 y1: 10 }
-}
-anchors { name: "row.upper" row: "upper" }
-anchors { name: "upper.a.sd.0" row: "upper" }
-owners { shape: 2 row: "upper" }
-owners { shape: 0 row: "cc" }
-edges {
-  shape: 1
-  bottom { row: "cc" above: -60 }
-  top { row: "upper" above: 830 }
-}
-reaches { lower: "cc" upper: "upper" most: 15000 reason: "held" }
-stepped {
-  row: "upper"
-  steps {
-    limit: 15000
-    reach { lower: "cc" upper: "upper" most: 14000 reason: "at 15 um" }
-  }
-  steps {
-    limit: 20000
-    reach { lower: "cc" upper: "upper" most: 19000 reason: "at 20 um" }
-    apart { lower: "cc" upper: "upper" least: 1000 reason: "from the well" }
-  }
-}
-least: 340
-least: 0
-stated { at_least: 0 }
-stated { nm: 500 }
-stated { at_least: 250 }
-frame_gaps { nm: 0 }
-align { rows { rows: "upper" rows: "cc" } }
-shapes {
-  layer: "m4"
-  net: "x"
-  rect { x0: -3000 y0: -2000 x1: 3000 y1: 50 }
-  source: GENERATED
-}
-shapes { layer: "nwell" rect { x0: -700 y0: 50 x1: 700 y1: 950 } }
-shapes {
-  layer: "m1"
-  net: "a"
-  rect { x0: -100 y0: 300 x1: 100 y1: 600 }
-  source: BLOCK
-  relaxed_strip: true
-}
-"""
+def _written() -> placed_pb2.Rows:
+    """The lowering's rows as a program of its own would read them from a
+    file, written by hand (testdata/rows.txtpb): two rows of two frames,
+    each field of each message set, none at its default where `message_of`
+    sets it."""
+    return text_format.Parse(WRITTEN.read_text(), placed_pb2.Rows())
 
 
 if __name__ == "__main__":
