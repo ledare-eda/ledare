@@ -25,6 +25,14 @@ import numpy as np
 
 from ic.ledare.layout.errors import LayoutError
 from ic.ledare.layout.routing.lowering import _cpsat
+from ic.ledare.layout.routing.lowering.failures import (
+    LEADS,
+    Held,
+    Lead,
+    Undetermined,
+    Unfound,
+    held,
+)
 
 if TYPE_CHECKING:
     from ic.ledare.layout.routing.lowering.results import Crossing
@@ -258,11 +266,12 @@ class Room:
     conflict: Conflict | None = None
     frames: tuple[FrameGap, ...] = ()
     framed: bool = False
-    # Why the solve couldn't determine the gaps, where it couldn't, as a
-    # phrase that follows "because": where its least gaps depend on its box
-    # (BoxDependent), or where it is unanchored (Unanchored). It gives none,
-    # neither saying that some gaps would do nor that none would.
-    undetermined: str = ""
+    # Why the solve couldn't determine the gaps, where it couldn't
+    # (`failures.Undetermined`): where its least gaps depend on its box
+    # (BoxDependent), or where it is unanchored (Unanchored), with what
+    # nothing anchors. It gives none, neither saying that some gaps would do
+    # nor that none would.
+    undetermined: Undetermined | None = None
 
     @property
     def widens(self) -> bool:
@@ -280,7 +289,7 @@ class Room:
         frame); or, where no gaps would do, its conflict, its routing
         objects named by ``locate``; or, where the solve couldn't determine
         the gaps, why (``undetermined``)."""
-        if self.undetermined:
+        if self.undetermined is not None:
             where = "the rows and the frames" if self.framed else "the rows"
             return (
                 f"The room between {where} could not be determined because "
@@ -371,6 +380,13 @@ class ConstraintError(LayoutError):
     for a lowering on native rows, what room between the rows they need,
     which the message ends with.
 
+    It holds what it says, and its text is rendered from that alone
+    (`failures`): its conflict, described after its lead (``lead``, the
+    default or whatever the gaps), its routing objects named by ``locate``,
+    a client's (``located``); or, with no conflict, its ``kind`` and the
+    constraint's ``reason`` (`failures.HELD`); then a client's ``notes``
+    (``noted``), and its room, or why it couldn't be found.
+
     The lowering's passes raise it with plain values: its conflict, and what
     the room's request reads of their failure (``orders``, ``crossings``).
     ``lowered.lower``, their caller, raises one of the same class with the
@@ -381,17 +397,26 @@ class ConstraintError(LayoutError):
 
     def __init__(
         self,
-        message: str,
+        kind: Held | None = None,
         conflict: Conflict | None = None,
         room: Room | Callable[[], Room | None] | None = None,
+        *,
+        reason: str = "",
+        lead: Lead = "conflict",
+        locate: Callable[[str], str] | None = None,
+        notes: tuple[str, ...] = (),
     ) -> None:
-        super().__init__(message)
+        self.kind = kind
         self.conflict = conflict
+        self.reason = reason
+        self.lead: Lead = lead
+        self.notes = notes
+        # What names the routing objects in the conflict and its room's.
+        self._locate = locate
+        super().__init__(self._message())
         self._room = room
         # Why the room couldn't be found, where finding it failed.
-        self._unfound = ""
-        # What names the routing objects in the room's conflict too.
-        self._locate: Callable[[str], str] | None = None
+        self._unfound: Unfound | None = None
         # What the room's request reads of the failed lowering
         # (``passes.room_of``), set by the lowering that raised it and kept
         # by the errors made from this one (`_copy`, `whatever_the_gaps`,
@@ -403,6 +428,16 @@ class ConstraintError(LayoutError):
         self.orders: tuple[SpatialOrder, ...] = ()
         self.crossings: frozenset[Crossing] | None = None
 
+    def _message(self) -> str:
+        """What it says but its room: its conflict after its lead, or its
+        kind's text, then its notes."""
+        if self.kind is not None:
+            said = held(self.kind, self.reason)
+        else:
+            assert self.conflict is not None, "a conflict's error without one"
+            said = self.conflict.describe(self._locate, LEADS[self.lead])
+        return "\n".join((said, *self.notes))
+
     @property
     def room(self) -> Room | None:
         found = self._room
@@ -412,7 +447,10 @@ class ConstraintError(LayoutError):
             self._room = found()
         except RoomUnfound as error:
             self._room = None
-            self._unfound = str(error)
+            # One that says nothing says no more than that there is no
+            # room, as the message then says nothing of it.
+            said = str(error)
+            self._unfound = Unfound(said) if said else None
         except WorkLimit:
             # A limit on the work propagates (decisions/authored_routing.md,
             # "Budget the metric solve's work in CP-SAT's deterministic
@@ -422,14 +460,28 @@ class ConstraintError(LayoutError):
             # The error says what can't hold whether or not the room is
             # found; a fault in finding it mustn't hide that.
             self._room = None
-            self._unfound = f"{type(error).__name__}: {error}"
+            self._unfound = Unfound(str(error), type(error).__name__)
         return self._room
 
-    def _copy(self, message: str) -> ConstraintError:
-        """This error's conflict and room, found or not, with ``message``."""
-        copy = ConstraintError(message, self.conflict, self._room)
+    def _copy(
+        self,
+        *,
+        lead: Lead | None = None,
+        locate: Callable[[str], str] | None = None,
+        notes: tuple[str, ...] | None = None,
+    ) -> ConstraintError:
+        """This error, its conflict and room, found or not, with ``lead``,
+        ``locate`` and ``notes`` where given."""
+        copy = ConstraintError(
+            self.kind,
+            self.conflict,
+            self._room,
+            reason=self.reason,
+            lead=self.lead if lead is None else lead,
+            locate=self._locate if locate is None else locate,
+            notes=self.notes if notes is None else notes,
+        )
         copy._unfound = self._unfound
-        copy._locate = self._locate
         return self._carried(copy)
 
     def _carried(self, other: ConstraintError) -> ConstraintError:
@@ -442,7 +494,7 @@ class ConstraintError(LayoutError):
     def __str__(self) -> str:
         message = super().__str__()
         room = self.room
-        if self._unfound:
+        if self._unfound is not None:
             return (
                 f"{message}\nThe room between the rows that they need couldn't be "
                 f"found: {self._unfound}"
@@ -459,37 +511,32 @@ class ConstraintError(LayoutError):
         room = self.room
         if room is None or room.gaps is not None or room.conflict is None:
             return self
-        lead = (
-            "contradictory geometry constraints, whatever the gaps between the "
-            "rows, every row's order and x kept"
+        led = ConstraintError(
+            None,
+            room.conflict,
+            lead="frames" if room.framed else "rows",
+            locate=self._locate,
         )
-        if room.framed:
-            lead = (
-                "contradictory geometry constraints, whatever the gaps between the "
-                "rows and the frames, every row's order and x within its frame kept"
-            )
-        led = ConstraintError(room.conflict.describe(self._locate, lead), room.conflict)
         return self._carried(led)
 
     def noted(self, note: str) -> ConstraintError:
         """The same error, its conflict and room, with ``note`` after the
         conflict."""
-        return self._copy(f"{super().__str__()}\n{note}")
+        return self._copy(notes=(*self.notes, note))
 
     @classmethod
     def of(
         cls, conflict: Conflict, room: Room | Callable[[], Room | None] | None = None
     ) -> ConstraintError:
-        return cls(conflict.describe(), conflict, room)
+        return cls(None, conflict, room)
 
     def located(self, locate: Callable[[str], str]) -> ConstraintError:
         """The same error, with its conflict's routing objects named by
-        ``locate``, as a picture locates its elements."""
+        ``locate``, as a picture locates its elements, after the default
+        lead, its notes gone."""
         if self.conflict is None:
             return self
-        located = self._copy(self.conflict.describe(locate))
-        located._locate = locate
-        return located
+        return self._copy(lead="conflict", locate=locate, notes=())
 
 
 class UnspecifiedGeometry(LayoutError):
@@ -1098,7 +1145,7 @@ class IntegerMetric:
             self.solves += 1
             outcome = solution.outcome
             if outcome == _cpsat.Outcome.INFEASIBLE:
-                raise ConstraintError("the metric solve's rows can't all hold")
+                raise ConstraintError("unheld")
             if outcome == _cpsat.Outcome.BUDGET:
                 raise _out_of_budget()
             if outcome == _cpsat.Outcome.WORK_LIMIT:
@@ -1238,7 +1285,7 @@ class IntegerMetric:
                     "not contradictory geometry"
                 )
             if not narrow:
-                raise ConstraintError("the metric solve's rows can't all hold")
+                raise ConstraintError("unheld")
             raise ConstraintError.of(self.conflict()) from None
         if outcome == _cpsat.Outcome.UNANCHORED:
             # Results of the solve, its ties and its objectives' variables,

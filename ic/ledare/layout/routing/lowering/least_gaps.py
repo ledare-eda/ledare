@@ -9,6 +9,7 @@ from itertools import pairwise
 
 from ic.ledare.layout.errors import LayoutError
 from ic.ledare.layout.routing.lowering.constraints import Constraints
+from ic.ledare.layout.routing.lowering.failures import Undetermined
 from ic.ledare.layout.routing.lowering.metric import (
     BoxDependent,
     Conflict,
@@ -174,15 +175,12 @@ def lowest_room(
     )
 
 
-def _undetermined(error: BoxDependent | Unanchored) -> str:
+def _undetermined(error: BoxDependent | Unanchored) -> Undetermined:
     """Why a room's solve couldn't determine its gaps (Room.undetermined),
-    as ``error`` says."""
+    as ``error`` says: what nothing anchors, or, with nothing, its box."""
     if isinstance(error, Unanchored):
-        return f"its solve is unanchored: nothing anchors {list(error.names)}"
-    return (
-        "its least gaps depend on the metric solver's box: at them, some "
-        "coordinates stand only beyond half of it, where nothing anchors them"
-    )
+        return Undetermined(tuple(error.names))
+    return Undetermined()
 
 
 def stated_alike(

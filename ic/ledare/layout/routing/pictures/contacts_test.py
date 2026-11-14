@@ -21,6 +21,7 @@ from ic.ledare.layout.layout import Layout, Routed, Snapshot, row, tap
 from ic.ledare.layout.routing import graph as core
 from ic.ledare.layout.routing.lowered import DrawnGraph
 from ic.ledare.layout.routing.lowering import Lack, Unproven, graph_rows, open_orders
+from ic.ledare.layout.routing.lowering.failures import Unseparated
 from ic.ledare.layout.routing.orders import SpatialOrder
 from ic.ledare.layout.routing.pictures import (
     Expansion,
@@ -156,7 +157,7 @@ def unproven(*layers: str) -> Unproven:
     pairs = list(zip(layers[::2], layers[1::2], strict=True))
     first, second = pairs[0]
     return Unproven(
-        f"{OUTP} ({first}, outp) and {VSS} ({second}, vss) lack a proven separation",
+        Unseparated(OUTP, first, "outp", VSS, second, "vss"),
         [Lack(OUTP, a, VSS, b) for a, b in pairs],
     )
 

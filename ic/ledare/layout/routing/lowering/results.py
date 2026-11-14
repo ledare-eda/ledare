@@ -18,6 +18,7 @@ from ic.ledare.layout.cell import Edge as CellEdge
 from ic.ledare.layout.cell import NamedCut, Shape
 from ic.ledare.layout.routing.graph import AccessBound
 from ic.ledare.layout.routing.lowering.constraints import Constraints
+from ic.ledare.layout.routing.lowering.failures import Lacking, unproven
 from ic.ledare.layout.routing.lowering.metric import UnspecifiedGeometry
 from ic.ledare.layout.routing.lowering.placing import Footprint
 from ic.ledare.layout.routing.orders import SpatialOrder
@@ -125,11 +126,18 @@ class Lack:
 
 class Unproven(UnspecifiedGeometry):
     """Every separation that one lowering's proof lacks, in the graph's
-    order; the message names the first."""
+    order (``lacks``); what it lacks of the first pair of shapes
+    (``lacking``, `failures.Lacking`), which its text says, and how many
+    more pairs lack one (``others``), rendered from them alone
+    (`failures.unproven`)."""
 
-    def __init__(self, message: str, lacks: Sequence[Lack]) -> None:
-        super().__init__(message)
+    def __init__(
+        self, lacking: Lacking, lacks: Sequence[Lack], others: int = 0
+    ) -> None:
+        super().__init__(unproven(lacking, others))
+        self.lacking = lacking
         self.lacks = tuple(lacks)
+        self.others = others
 
 
 # The pairs of vias whose pads on a layer are one conductor, by their names,

@@ -11,7 +11,7 @@ from bisect import bisect_right
 from collections import defaultdict
 from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from dataclasses import replace
-from typing import NamedTuple
+from typing import Literal, NamedTuple
 
 from ic.ledare.layout import cut_connections
 from ic.ledare.layout.cell import Shape
@@ -30,8 +30,14 @@ from ic.ledare.layout.routing.graph import (
 )
 from ic.ledare.layout.routing.lowering import spacings
 from ic.ledare.layout.routing.lowering.constraints import Constraints
+from ic.ledare.layout.routing.lowering.failures import (
+    Corner,
+    Lacking,
+    Unfilled,
+    Unseparated,
+)
 from ic.ledare.layout.routing.lowering.graph_order import Places, holder
-from ic.ledare.layout.routing.lowering.placing import Expr, Footprint, fixed, um, wide
+from ic.ledare.layout.routing.lowering.placing import Expr, Footprint, fixed, wide
 from ic.ledare.layout.routing.lowering.request import Request
 from ic.ledare.layout.routing.lowering.results import (
     Clusters,
@@ -339,7 +345,7 @@ def lacks(
     one: Callable[[Footprint, Footprint], bool],
     *,
     tech: Tech,
-) -> tuple[list[tuple[Lack, str]], int]:
+) -> tuple[list[tuple[Lack, Lacking]], int]:
     """Every separation that the proof lacks, of two of ``footprints``, and
     of one of them and a shape drawn before the routing, each with its
     ``joints`` (`native_joints`), but those that it takes as one conductor
@@ -347,7 +353,7 @@ def lacks(
     plate's edge; of two that it takes as one, a gap between them that no
     fill closes (`_unfilled`); and how many pairs lack one, a fill's lack
     being one for each of its objects."""
-    lacks: list[tuple[Lack, str]] = []
+    lacks: list[tuple[Lack, Lacking]] = []
     # How many pairs lack one: a fill's lack is one for each of its objects.
     pairs = 0
     metal = _Metal(footprints, base_shapes, at)
@@ -434,7 +440,7 @@ def _cornered(
     footprints: Sequence[Footprint],
     base: Sequence[Footprint],
     at: Callable[[Footprint], Shape],
-) -> list[tuple[Lack, str]]:
+) -> list[tuple[Lack, Lacking]]:
     """What the proof lacks where a net's merged metal on a conductor, its
     routed shapes, the fills among them, and those drawn before the routing
     (``base``, each its holder's), meets itself corner to corner nearer
@@ -452,7 +458,7 @@ def _cornered(
     for f in (*footprints, *base):
         if f.net and tech.is_conductor(f.layer):
             by[(f.layer, f.net)].append((f, at(f).rect))
-    lacks: list[tuple[Lack, str]] = []
+    lacks: list[tuple[Lack, Lacking]] = []
     for (layer, net), shapes in sorted(by.items()):
         if not any(id(f) in routed for f, _ in shapes):
             continue
@@ -475,19 +481,16 @@ def _cornered(
                 if not others:
                     continue
                 b = others[0]
-            rule, figure = (
-                ("least width", least) if meeting.kind == "width" else ("space", space)
+            corner = Corner(
+                a.owner,
+                b.owner,
+                layer,
+                net,
+                round(meeting.distance),
+                meeting.kind,
+                least if meeting.kind == "width" else space,
             )
-            message = (
-                f"{a.owner} ({layer}, {net}) and {b.owner} ({layer}, {net}): the "
-                f"net's metal meets itself corner to corner there "
-                f"{um(round(meeting.distance))} um apart, under {layer}'s {rule} "
-                f"of {um(figure)} um, which DRC finds as a {meeting.kind}; add a "
-                "spatial order between the relevant segments, junctions or placed "
-                "objects that keeps them apart, or change the explicit path. No "
-                "detour was chosen."
-            )
-            lacks += _lacked(a, b, message)
+            lacks += _lacked(a, b, corner)
     return lacks
 
 
@@ -533,10 +536,11 @@ def _unfilled(
     b: Footprint,
     at: Callable[[Footprint], Shape],
     metal: _Metal,
-) -> list[tuple[Lack, str]]:
+) -> list[tuple[Lack, Lacking]]:
     """Nothing, if ``a`` and ``b``, which the proof takes as one conductor,
     leave no gap between them that the fills don't close; else what it
-    lacks, with its message: where the solve put them, on a conductor, they
+    lacks, with what it says of them (`failures.Unfilled`): where the solve
+    put them, on a conductor, they
     face each other along x or y across a gap under the layer's space, or
     the wide metal's, which the net's metal, routed, the fills among it, or
     drawn before the routing (``metal``), doesn't cover. No fill closes a
@@ -559,30 +563,24 @@ def _unfilled(
     if found is None or covered(found.strip, metal.near(layer, a.net, found.strip)):
         return []
     least = tech.width(layer)
-    whys: list[str] = []
-    if a.of or b.of:
-        whys.append(
-            "one of them is a fill, which isn't filled against other shapes in turn"
-        )
-    if found.across < least:
-        whys.append(
-            f"their common extent across it, {um(found.across)} um, is under "
-            f"{layer}'s least width, {um(least)} um, which a fill would be"
-        )
-    why = " and ".join(whys) or "no fill closes it"
-    message = (
-        f"{a.owner} ({layer}, {a.net}) and {b.owner} ({layer}, {b.net}), "
-        f"which the proof takes as one conductor, face each other "
-        f"{um(found.gap)} um apart, under {layer}'s space of {um(space)} um, "
-        f"and nothing fills the gap between them: {why}; add a spatial order "
-        "between the relevant segments, junctions or placed objects that "
-        "keeps them apart, or change the explicit path. No detour was chosen."
+    unfilled = Unfilled(
+        a.owner,
+        a.net,
+        b.owner,
+        b.net,
+        layer,
+        found.gap,
+        space,
+        bool(a.of or b.of),
+        found.across if found.across < least else None,
+        least,
     )
-    return _lacked(a, b, message)
+    return _lacked(a, b, unfilled)
 
 
-def _lacked(a: Footprint, b: Footprint, message: str) -> list[tuple[Lack, str]]:
-    """What the proof lacks of ``a`` and ``b``, with ``message``: a fill's
+def _lacked(a: Footprint, b: Footprint, lacking: Lacking) -> list[tuple[Lack, Lacking]]:
+    """What the proof lacks of ``a`` and ``b``, with ``lacking``, what it
+    says of them (`failures.Lacking`): a fill's
     lack is its objects', whose shapes it joins (``Footprint.of``), as it
     stands within what they span, so that orders that keep the other shape
     from them give it room."""
@@ -596,7 +594,7 @@ def _lacked(a: Footprint, b: Footprint, message: str) -> list[tuple[Lack, str]]:
                 a.owner if a.of else "",
                 b.owner if b.of else "",
             ),
-            message,
+            lacking,
         )
         for first in a.of or (a.owner,)
         for second in b.of or (b.owner,)
@@ -971,7 +969,7 @@ def _check_separation(
     clustered: Clusters | None = None,
     *,
     drawn_before: bool = False,
-) -> list[tuple[Lack, str]]:
+) -> list[tuple[Lack, Lacking]]:
     """Nothing, if the proof keeps ``a`` and ``b`` apart, by the rules or,
     for two nets that a spacing keeps apart on their layer, by its
     distance, or, for two vias' cuts that the PDK's deck would read in one
@@ -982,7 +980,8 @@ def _check_separation(
     where ``b`` is a MIM capacitor's bottom plate, by the
     ``plate`` space that it keeps from ``a`` on another net; or enclosure
     of its top plate where ``edge``, a projection with no spacing margin;
-    else what it lacks, with its message. The proof is sought
+    else what it lacks, with what it says of them (`failures.Unseparated`).
+    The proof is sought
     only on the sides on which the two are that far apart at the chosen
     ``coordinates`` (``separated``), where ``shapes`` draws each, given
     for many pairs to draw each footprint once."""
@@ -1012,15 +1011,18 @@ def _check_separation(
             tech.wide_space(a.layer, min(r.width, r.height)),
             tech.wide_space(b.layer, min(s.width, s.height)),
         )
-    by = ""
+    # What the gap that the proof needs is of, which its lack says.
+    by: Literal["", "top_plate", "bottom_plate", "spacing", "array"] = ""
+    shown, statement = 0, ""
     if edge:
-        by = " from a MIM top plate (or proven enclosure of the whole plate)"
+        by = "top_plate"
     if plate > gap:
         gap = plate
-        by = f" of {um(plate)} um from a MIM capacitor's bottom plate on another net"
+        by, shown = "bottom_plate", plate
     least = None if edge else spacings.least(spaced or {}, a, b)
     if least is not None and least.distance > gap:
-        gap, by = least.distance, f" of {um(least.distance)} um, by {least.by}"
+        gap = least.distance
+        by, shown, statement = "spacing", least.distance, least.by
     if edge or clustered is None:
         array = 0
     elif drawn_before:
@@ -1028,17 +1030,23 @@ def _check_separation(
     else:
         array = clustered.gap(a, b)
     if array > gap:
-        gap, by = array, f" of {um(array)} um, as cuts of an array"
-    if a.net == b.net and not edge:
-        by += f", as shapes of one net that the routing doesn't join on {a.layer}"
+        gap = array
+        by, shown, statement = "array", array, ""
     if separated(constraints, a, b, gap, (r, s)):
         return []
-    message = (
-        f"{a.owner} ({a.layer}, {a.net}) and {b.owner} ({b.layer}, {b.net}) lack a proven separation{by}; "
-        "add a spatial order between the relevant segments, junctions or placed objects, "
-        "or change the explicit path. No detour was chosen."
+    unseparated = Unseparated(
+        a.owner,
+        a.layer,
+        a.net,
+        b.owner,
+        b.layer,
+        b.net,
+        by,
+        shown,
+        statement,
+        a.net == b.net and not edge,
     )
-    return _lacked(a, b, message)
+    return _lacked(a, b, unseparated)
 
 
 def check_single_cuts(

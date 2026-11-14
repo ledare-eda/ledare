@@ -31,6 +31,7 @@ py_library(
         "constraints.py",
         "cut_room.py",
         "cuts.py",
+        "failures.py",
         "graph_footprints.py",
         "graph_order.py",
         "graph_rows.py",
@@ -748,4 +749,12 @@ rust_test(
     args = ["--test-threads=1"],
     crate = ":raster_rust",
     deps = [":py_random_rust"],
+)
+
+# The texts of the lowering's failures, each from the failure's fields.
+py_test(
+    name = "failures_test",
+    size = "small",
+    srcs = ["failures_test.py"],
+    deps = [":lowering"],
 )

@@ -11,6 +11,7 @@ from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.routing.graph import Segment
 from ic.ledare.layout.routing.lowering.constraints import Constraints
+from ic.ledare.layout.routing.lowering.failures import um as um
 from ic.ledare.layout.tech import Tech
 
 
@@ -137,7 +138,3 @@ def static_width(f: Footprint) -> int:
         if low.variable == high.variable
     ]
     return min(sizes, default=0)
-
-
-def um(nm: int) -> str:
-    return f"{nm / 1000:g}"

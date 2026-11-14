@@ -404,6 +404,41 @@ client states them, not the lowering alone); a package of their own (one message
 for one statement, in the package of the code that owns it); the relaxations as
 one message with a kind (the oneof's field says it, as the cell's records do).
 
+**A lowering's failure holds as records what its passes composed as words, and
+`failures.py` renders them; the texts that the failure carries from where they
+were made stay text.** As records:
+
+- a constraint error's kind, the constraint's reason where it has no conflict,
+  its lead and a client's notes;
+- what the proof lacks between two shapes (`Corner`, `Unfilled`, `Unseparated`),
+  and how many more pairs lack one;
+- why a room's gaps couldn't be determined or the room found.
+
+A conflict's description and a room's are their own `describe`, of their fields.
+So another implementation of the lowering, compared with this one on the same
+requests ([proposals/lowering_in_rust.md](../proposals/lowering_in_rust.md)),
+renders these words from the same fields, and they are one module's.
+
+What stays text, and why:
+
+- **A conflict row's reason.** It is composed where its constraint is made, in
+  hundreds of places, and a port composes it where it makes the same constraint.
+- **The lowering's refusals of a request.** Each keeps its raise's text, among
+  them the texts that statements.py's checks and realization compose and the
+  lowering passes through. No caller parses them, and a port writes them word
+  for word, held to them by the comparison; statements.py's checks become the
+  port's own.
+- **A conflict's `stopped`.** It is one of two constant phrases, set where the
+  narrowing stops.
+- **The work limit's texts and the solver's faults'.** They are composed at
+  their raises, of values that the failure doesn't keep, and a reader needs no
+  more of them than whether they are a fault, not the request's.
+
+*Rejected:* each refusal a template of a table (some 700 lines to give structure
+to text that no caller parses); the words composed where the failures are
+raised, as before (a port would have to find each composition and reproduce it
+in place).
+
 **The lowering's input, the IR and the statements, and its definition of
 optimality are a stable contract with the blocks, which changes only by a
 decision.** Of the layouts that the IR and a block's statements allow, the
