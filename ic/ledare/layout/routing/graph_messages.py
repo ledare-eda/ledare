@@ -1,6 +1,7 @@
 """The routing IR as messages (graph.proto), both ways: a graph
-(`message_of`, `graph_of_message`) and an access's bound
-(`access_bound_message`, `access_bound_of_message`), each of the same
+(`message_of`, `graph_of_message`), an access's bound
+(`access_bound_message`, `access_bound_of_message`) and an order
+(`order_message`, `order_of_message`), each of the same
 frozen records that graph.py and orders.py hold, a node's class its
 oneof's case, each tuple a repeated field in its order and each `Literal`
 an enum (ic/ledare/docs/proposals/lowering.md, "The messages and the
@@ -116,7 +117,7 @@ def message_of(graph: Graph) -> graph_pb2.Graph:
             )
             for s in graph.segments
         ],
-        orders=[_order_message(o) for o in graph.orders],
+        orders=[order_message(o) for o in graph.orders],
         exports=[
             graph_pb2.Export(net=e.net, segment=e.segment, run=e.run)
             for e in graph.exports
@@ -239,7 +240,10 @@ def graph_of_message(message: graph_pb2.Graph) -> Graph:
     return Graph(
         nodes,
         segments,
-        tuple(_order_of(o, f"graph.orders[{i}]") for i, o in enumerate(message.orders)),
+        tuple(
+            order_of_message(o, f"graph.orders[{i}]")
+            for i, o in enumerate(message.orders)
+        ),
         tuple(Export(e.net, e.segment, e.run) for e in message.exports),
         correspondences,
         accesses,
@@ -363,7 +367,9 @@ def _node_of(message: graph_pb2.Node, field: str) -> Node:
     raise ValueError(f"{field}: its kind (pin, junction, via or boundary) is unset")
 
 
-def _order_message(order: SpatialOrder) -> graph_pb2.SpatialOrder:
+def order_message(order: SpatialOrder) -> graph_pb2.SpatialOrder:
+    """``order`` as a message, which the lowering's decision carries too
+    (lowering/messages.py)."""
     return graph_pb2.SpatialOrder(
         direction=_to(_ORDERS, order.direction, "order direction"),
         items=list(order.items),
@@ -374,7 +380,10 @@ def _order_message(order: SpatialOrder) -> graph_pb2.SpatialOrder:
     )
 
 
-def _order_of(message: graph_pb2.SpatialOrder, field: str) -> SpatialOrder:
+def order_of_message(message: graph_pb2.SpatialOrder, field: str) -> SpatialOrder:
+    """The order that ``message`` holds, `order_message`'s inverse: refused
+    with a ValueError naming ``field`` where its direction is UNSPECIFIED or
+    unknown."""
     return SpatialOrder(
         _back(_ORDERS, message.direction, f"{field}.direction"),
         tuple(message.items),

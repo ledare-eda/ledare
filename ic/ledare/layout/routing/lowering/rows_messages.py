@@ -77,12 +77,14 @@ def message_of(rows: Rows) -> placed_pb2.Rows:
                 offset=f.offset,
                 envelope=f.envelope.proto(),
                 extent=f.extent.proto(),
-                shapes=[_shape(s) for s in f.shapes],
+                shapes=[shape_message(s) for s in f.shapes],
             )
             for f in rows.frames
         ],
-        pins=[placed_pb2.Pin(name=n, shape=_shape(s)) for n, s in rows.pins.items()],
-        objects=[_object(n, o) for n, o in rows.objects.items()],
+        pins=[
+            placed_pb2.Pin(name=n, shape=shape_message(s)) for n, s in rows.pins.items()
+        ],
+        objects=[object_message(n, o) for n, o in rows.objects.items()],
         anchors=[placed_pb2.Anchor(name=n, row=r) for n, r in rows.anchors.items()],
         owners=[placed_pb2.Owner(shape=at(s), row=r) for s, r in rows.owners.items()],
         edges=[
@@ -120,19 +122,26 @@ def message_of(rows: Rows) -> placed_pb2.Rows:
         stated=[_gap(g) for g in rows.stated],
         frame_gaps=[_gap(g) for g in rows.frame_gaps],
         align=_align(rows.align),
-        shapes=[_shape(s) for s in rows.shapes],
+        shapes=[shape_message(s) for s in rows.shapes],
     )
 
 
 def rows_of_message(message: placed_pb2.Rows) -> Rows:
     """The rows that ``message`` holds, as `message_of` gives them. A
     message that no rows give is a ValueError that names its field: a gap,
-    an alignment, a contact's kind or an object's role of no value; a
-    shape's index outside ``shapes``; or a name, or a shape, that a mapping
-    holds twice."""
-    shapes = tuple(_shape_of(s) for s in message.shapes)
+    an alignment, a contact's kind, an object's role or a shape's source of
+    no value; an empty rectangle; a shape's index outside ``shapes``; or a
+    name, or a shape, that a mapping holds twice. It reads no field against
+    another: a row's frame, or a name of a row, may name none (messages.py
+    checks what the lowering reads so)."""
+    shapes = tuple(
+        shape_of_message(s, f"shapes[{i}]") for i, s in enumerate(message.shapes)
+    )
 
     def shape(field: str, index: int) -> Shape:
+        # The message's own reference: `owners` and `edges` key a shape by
+        # its index in `shapes`, which must name one of them (below 0,
+        # Python's index would take another).
         if not 0 <= index < len(shapes):
             raise ValueError(
                 f"{field}: shape {index} of {len(shapes)} shapes is none of them"
@@ -140,20 +149,35 @@ def rows_of_message(message: placed_pb2.Rows) -> Rows:
         return shapes[index]
 
     return Rows(
-        rows=tuple(_row_of(r) for r in message.rows),
+        rows=tuple(_row_of(r, f"rows[{i}]") for i, r in enumerate(message.rows)),
         frames=tuple(
             Frame(
                 f.name,
                 tuple(f.rows),
                 f.offset,
-                _rect_of(f.envelope),
-                _rect_of(f.extent),
-                tuple(_shape_of(s) for s in f.shapes),
+                _rect_of(f.envelope, f"frames[{i}].envelope"),
+                _rect_of(f.extent, f"frames[{i}].extent"),
+                tuple(
+                    shape_of_message(s, f"frames[{i}].shapes[{j}]")
+                    for j, s in enumerate(f.shapes)
+                ),
             )
-            for f in message.frames
+            for i, f in enumerate(message.frames)
         ),
-        pins=_unique("pins", ((p.name, _shape_of(p.shape)) for p in message.pins)),
-        objects=_unique("objects", ((o.name, _object_of(o)) for o in message.objects)),
+        pins=_unique(
+            "pins",
+            (
+                (p.name, shape_of_message(p.shape, f"pins[{i}].shape"))
+                for i, p in enumerate(message.pins)
+            ),
+        ),
+        objects=_unique(
+            "objects",
+            (
+                (o.name, object_of_message(o, f"objects[{i}]"))
+                for i, o in enumerate(message.objects)
+            ),
+        ),
         anchors=_unique("anchors", ((a.name, a.row) for a in message.anchors)),
         owners=_unique(
             "owners", ((shape("owners", o.shape), o.row) for o in message.owners)
@@ -188,7 +212,9 @@ def rows_of_message(message: placed_pb2.Rows) -> Rows:
     )
 
 
-def _shape(s: Shape) -> cell_pb2.Shape:
+def shape_message(s: Shape) -> cell_pb2.Shape:
+    """``s`` as cell.proto's `Shape`, its source too, which the lowering's
+    requests carry (messages.py)."""
     return cell_pb2.Shape(
         layer=s.layer,
         net=s.net,
@@ -198,18 +224,30 @@ def _shape(s: Shape) -> cell_pb2.Shape:
     )
 
 
-def _shape_of(m: cell_pb2.Shape) -> Shape:
-    return Shape(m.layer, _rect_of(m.rect), m.net, m.source, m.relaxed_strip)
+def shape_of_message(m: cell_pb2.Shape, field: str = "shape") -> Shape:
+    """The shape that ``m`` holds, `shape_message`'s inverse: a
+    ValueError, naming ``field``, where its source is a value that
+    cell.proto doesn't know or its rectangle is empty."""
+    if m.source not in cell_pb2.Shape.Source.values():
+        raise ValueError(f"{field}.source: unknown value {m.source}")
+    return Shape(
+        m.layer, _rect_of(m.rect, f"{field}.rect"), m.net, m.source, m.relaxed_strip
+    )
 
 
-def _rect_of(m: cell_pb2.Rect) -> Rect:
-    return Rect(m.x0, m.y0, m.x1, m.y1)
+def _rect_of(m: cell_pb2.Rect, field: str) -> Rect:
+    """The rectangle that ``m`` holds: an empty one refused, naming
+    ``field``."""
+    try:
+        return Rect(m.x0, m.y0, m.x1, m.y1)
+    except ValueError as error:
+        raise ValueError(f"{field}: {error}") from None
 
 
 def _contact(c: Contact) -> placed_pb2.Contact:
     message = placed_pb2.Contact(
         name=c.name,
-        shape=_shape(c.shape),
+        shape=shape_message(c.shape),
         region=c.region.proto(),
         kind=_KINDS[c.kind],
         matched=c.matched,
@@ -230,14 +268,14 @@ def _unique[K, V](field: str, items: Iterable[tuple[K, V]]) -> Mapping[K, V]:
     return MappingProxyType(found)
 
 
-def _contact_of(m: placed_pb2.Contact) -> Contact:
+def _contact_of(m: placed_pb2.Contact, field: str) -> Contact:
     kind = next((k for k, v in _KINDS.items() if v == m.kind), None)
     if kind is None:
         raise ValueError(f"contact {m.name!r}: kind {m.kind} is none of a contact's")
     return Contact(
         m.name,
-        _shape_of(m.shape),
-        _rect_of(m.region),
+        shape_of_message(m.shape, f"{field}.shape"),
+        _rect_of(m.region, f"{field}.region"),
         kind,
         m.up if m.HasField("up") else None,
         m.matched,
@@ -258,19 +296,23 @@ def _row(r: Row) -> placed_pb2.Row:
     return message
 
 
-def _row_of(m: placed_pb2.Row) -> Row:
+def _row_of(m: placed_pb2.Row, field: str) -> Row:
     return Row(
         m.name,
         m.offset,
-        _rect_of(m.envelope),
+        _rect_of(m.envelope, f"{field}.envelope"),
         m.frame,
-        _contact_of(m.rail) if m.HasField("rail") else None,
-        tuple(_contact_of(c) for c in m.contacts),
+        _contact_of(m.rail, f"{field}.rail") if m.HasField("rail") else None,
+        tuple(
+            _contact_of(c, f"{field}.contacts[{i}]") for i, c in enumerate(m.contacts)
+        ),
         m.clearance,
     )
 
 
-def _object(name: str, o: Object) -> placed_pb2.Object:
+def object_message(name: str, o: Object) -> placed_pb2.Object:
+    """``o``, keyed ``name``, as placed.proto's `Object`, which the
+    lowering's requests carry (messages.py)."""
     return placed_pb2.Object(
         name=name,
         rect=o.rect.proto(),
@@ -282,12 +324,15 @@ def _object(name: str, o: Object) -> placed_pb2.Object:
     )
 
 
-def _object_of(m: placed_pb2.Object) -> Object:
+def object_of_message(m: placed_pb2.Object, field: str = "object") -> Object:
+    """The object that ``m`` holds, `object_message`'s inverse; a
+    ValueError where its role is none of an object's, its rectangle,
+    ``field``'s, is empty or a space's layer comes twice."""
     if m.role not in _ROLES.values():
         raise ValueError(f"object {m.name!r}: role {m.role} is none of an object's")
     role = next(k for k, v in _ROLES.items() if v == m.role)
     return Object(
-        _rect_of(m.rect),
+        _rect_of(m.rect, f"{field}.rect"),
         tuple(m.layers),
         _unique(f"object {m.name!r}'s spaces", ((s.layer, s.nm) for s in m.spaces)),
         m.row,

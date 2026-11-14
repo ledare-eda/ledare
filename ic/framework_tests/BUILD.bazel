@@ -487,6 +487,18 @@ py_test(
     ],
 )
 
+# Every block's first request, of each layout that lowers, on each of its
+# PDKs, through its message and back (lowering_messages_test.py).
+py_test(
+    name = "lowering_messages_test",
+    size = "small",
+    srcs = ["lowering_messages_test.py"],
+    deps = [
+        ":lowering_requests",
+        "//ic/ledare/layout/routing/lowering",
+    ],
+)
+
 # Every block's statements, of each layout that lowers, on each of its PDKs,
 # through their messages and back (statements_messages_test.py).
 py_test(
