@@ -1,0 +1,77 @@
+//! Python's division and remainder at every sign and at the ends of 64
+//! bits, each as Python computes it, and the ordered map's order.
+
+use super::*;
+
+const MIN: i64 = i64::MIN;
+const MAX: i64 = i64::MAX;
+
+#[test]
+fn floor_division_and_remainder_are_pythons() {
+    // Each `a // b` and `a % b` as Python gives them.
+    for (a, b, quotient, remainder) in [
+        (5, 2, 2, 1),
+        (-5, 2, -3, 1),
+        (5, -2, -3, -1),
+        (-5, -2, 2, -1),
+        (4, -2, -2, 0),
+        (0, -3, 0, 0),
+        (-1, 5, -1, 4),
+        (1, -5, -1, -4),
+        (MIN, 1, MIN, 0),
+        (MIN, 2, -4_611_686_018_427_387_904, 0),
+        (MIN, 3, -3_074_457_345_618_258_603, 1),
+        (MAX, -1, -MAX, 0),
+        (MAX, -2, -4_611_686_018_427_387_904, -1),
+        (MAX, 3, 3_074_457_345_618_258_602, 1),
+        (MIN + 1, -1, MAX, 0),
+    ] {
+        assert_eq!(floor_div(a, b), quotient, "{a} // {b}");
+        assert_eq!(floor_mod(a, b), remainder, "{a} % {b}");
+    }
+    // Python's `i64::MIN % -1`, whose quotient 64 bits can't hold.
+    assert_eq!(floor_mod(MIN, -1), 0);
+}
+
+#[test]
+fn the_quotient_and_remainder_make_up_the_dividend() {
+    // a == b * (a // b) + a % b, the remainder of b's sign and smaller
+    // than it, at every sign of either.
+    for a in -12..=12 {
+        for b in (-5..=5).filter(|&b| b != 0) {
+            let (q, r) = (floor_div(a, b), floor_mod(a, b));
+            assert_eq!(b * q + r, a, "{a}, {b}");
+            assert!(r == 0 || (r < 0) == (b < 0), "{a} % {b} = {r}");
+            assert!(r.abs() < b.abs(), "{a} % {b} = {r}");
+        }
+    }
+}
+
+#[test]
+#[should_panic]
+fn a_quotient_past_64_bits_panics() {
+    floor_div(MIN, -1);
+}
+
+#[test]
+#[should_panic]
+fn a_division_by_nothing_panics() {
+    floor_mod(1, 0);
+}
+
+#[test]
+fn an_ordered_map_keeps_the_first_insertions_place() {
+    let mut map = Ordered::new();
+    assert!(map.is_empty());
+    map.insert("b", 1);
+    map.insert("a", 2);
+    map.insert("b", 3);
+    *map.setdefault("c", || 4) += 1;
+    *map.setdefault("a", || 0) += 10;
+    let entries: Vec<_> = map.iter().map(|(&k, &v)| (k, v)).collect();
+    assert_eq!(entries, [("b", 3), ("a", 12), ("c", 5)]);
+    assert_eq!(
+        (map.len(), map.get(&"a"), map.get(&"d")),
+        (3, Some(&12), None)
+    );
+}
