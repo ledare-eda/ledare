@@ -1,0 +1,1199 @@
+//! The vias' rooms in the solve, in Rust (proposals/lowering_in_rust.md,
+//! step 6): via_rows.py, each option's pads and footprints
+//! (`choice_footprints`, `chosen_footprints`, `two_cuts`, `within_two`),
+//! the bounds at the sites where the options of several choices meet
+//! (`edge_bounds`, `pin_windows`, `site_picks`, `free_groups`,
+//! `free_picks`), and the choices as rows of the solve, with the
+//! objective's terms (`OptionRows`, `choose_cuts`). Its mappings keep their
+//! order of insertion, as the Python's dicts do (`exact::Ordered`), and a
+//! pick of the choices' options keeps its choices' order, as the Python's
+//! dict does. Each refusal is the Python's, in its words, the first that it
+//! meets. Its arithmetic is exact, as the Python's ints are; a difference
+//! or a row is refused past the 64 bits of the Constraints and the metric
+//! where they take it (`constraints::row`, `Constraints::add`), and a
+//! length past those of the rules' `_core` before it takes it, in the
+//! Python's words.
+
+use std::collections::BTreeSet;
+
+use constraints::Constraints;
+use devices::primitives;
+use exact::{Ordered, floor_div_wide};
+use geometry::Rect;
+use graph_rust_proto::ledare::routing::__buffa::oneof::node::Kind;
+use graph_rust_proto::ledare::routing::{Graph, Via};
+use metric::{Determined, Row, Solver};
+use num_bigint::BigUint;
+use placing::{Expr, Footprint, Region, Wide, at};
+use results::{CutChoice, Way, way};
+use shapes::Shape;
+use sides::NearPair;
+use tech::Tech;
+
+/// Why the vias' rooms can't be stated: the lowering's refusal, in the
+/// Python's words (`LayoutError`); an UnspecifiedGeometry, native metal
+/// that rules out what the routing leaves open; the relations' own failure
+/// (a ConstraintError, the differences' cycle that a distance checks
+/// first); or the rules' (`TechError`).
+#[derive(Clone, Debug, PartialEq)]
+pub enum Error {
+    Layout(String),
+    Geometry(String),
+    Constraint(metric::Error),
+    Rules(tech::Error),
+}
+
+impl From<metric::Error> for Error {
+    fn from(error: metric::Error) -> Error {
+        match error {
+            // A refusal of the request, a LayoutError.
+            metric::Error::Refused(text) => Error::Layout(text),
+            error => Error::Constraint(error),
+        }
+    }
+}
+
+impl From<tech::Error> for Error {
+    fn from(error: tech::Error) -> Error {
+        Error::Rules(error)
+    }
+}
+
+impl From<devices::Error> for Error {
+    fn from(error: devices::Error) -> Error {
+        match error {
+            devices::Error::Tech(error) => Error::Rules(error),
+            // The Python's own exceptions of the devices, a bug's, which no
+            // array's inset or count of cuts raises on the rules.
+            other => panic!("{other}"),
+        }
+    }
+}
+
+/// A pick of the options of some choices, each choice by name with its
+/// option's index, in the order of its choices (the Python's dict).
+pub type Pick = Vec<(String, usize)>;
+
+/// `pick`'s option of the choice `name`, None where it names none.
+fn picked(pick: &Pick, name: &str) -> Option<usize> {
+    pick.iter().find(|(n, _)| n == name).map(|&(_, k)| k)
+}
+
+/// A way of a choice's cuts as the refusals name it: two along x or y, or
+/// one cut (`way(o) or "one cut"`).
+fn way_word(way: Way) -> &'static str {
+    match way {
+        Way::X => "x",
+        Way::Y => "y",
+        Way::One => "one cut",
+    }
+}
+
+/// `difference` stated (`constraints.add(*difference)`), refused where the
+/// Constraints would hold it past their 64 bits.
+fn add<S: Solver + Clone>(
+    constraints: &mut Constraints<S>,
+    difference: &Wide,
+) -> Result<(), Error> {
+    constraints.add(
+        &difference.before,
+        &difference.after,
+        difference.distance,
+        &difference.reason,
+        &difference.names,
+        "",
+    )?;
+    Ok(())
+}
+
+/// The footprints of a via whose cuts the solve chooses, from its pads by
+/// option (`options`, each the via's shapes about its point)
+/// (`choice_footprints`): on each layer whose shapes the options draw
+/// alike, those shapes; on each other, the box of the option's shapes
+/// there, each of whose edges where the options differ is a variable of the
+/// solve of its own (`$pad.<via>.<layer>.<edge>`), the edge rounded out to
+/// the grid. With those variables, and each option's differences, which
+/// hold its edges where its shapes stand. Panics where an option draws
+/// nothing on a layer that the first draws, where the Python's
+/// `Rect.bounding` raises ValueError, as no via's options do.
+pub fn choice_footprints(
+    via: &str,
+    net: &str,
+    options: &[Vec<Shape>],
+    joint: &str,
+    grid: i64,
+) -> (Vec<Footprint>, Vec<String>, Vec<Vec<Wide>>) {
+    let mut fps = Vec::new();
+    let mut variables = Vec::new();
+    let mut rows: Vec<Vec<Wide>> = vec![Vec::new(); options.len()];
+    let joins = BTreeSet::from([joint.to_string()]);
+    let mut layers: Vec<&str> = Vec::new();
+    for s in &options[0] {
+        if !layers.contains(&s.layer.as_str()) {
+            layers.push(&s.layer);
+        }
+    }
+    let grid = i128::from(grid);
+    for layer in layers {
+        let rects: Vec<Vec<Rect>> = options
+            .iter()
+            .map(|o| {
+                o.iter()
+                    .filter(|s| s.layer == layer)
+                    .map(|s| s.rect)
+                    .collect()
+            })
+            .collect();
+        if rects.iter().all(|r| *r == rects[0]) {
+            fps.extend(
+                options[0]
+                    .iter()
+                    .filter(|s| s.layer == layer)
+                    .map(|s| at(via, via, s, joins.clone())),
+            );
+            continue;
+        }
+        let boxes: Vec<Rect> = rects
+            .iter()
+            .map(|r| Rect::bounding(r.iter().copied()).expect("an option's shapes on the layer"))
+            .collect();
+        let mut exprs: Vec<Expr> = Vec::new();
+        for edge in ["x0", "y0", "x1", "y1"] {
+            let point = format!("{via}.{}", &edge[..1]);
+            // Out to the grid: a low edge down, a high edge up.
+            let offsets: Vec<i128> = boxes
+                .iter()
+                .map(|b| {
+                    let value = i128::from(match edge {
+                        "x0" => b.x0,
+                        "y0" => b.y0,
+                        "x1" => b.x1,
+                        _ => b.y1,
+                    });
+                    let steps = if edge.ends_with('0') {
+                        floor_div_wide(value, grid)
+                    } else {
+                        -floor_div_wide(-value, grid)
+                    };
+                    steps * grid
+                })
+                .collect();
+            if offsets.iter().all(|&o| o == offsets[0]) {
+                exprs.push(Expr::new(&point, offsets[0]));
+                continue;
+            }
+            let variable = format!("$pad.{via}.{layer}.{edge}");
+            variables.push(variable.clone());
+            exprs.push(Expr::new(&variable, 0));
+            let why = format!("{via}: its {layer} by its cuts");
+            for (k, &o) in offsets.iter().enumerate() {
+                rows[k].push(Wide::new(&point, &variable, o, &why, &[via]));
+                rows[k].push(Wide::new(&variable, &point, -o, &why, &[via]));
+            }
+        }
+        let [x0, y0, x1, y1]: [Expr; 4] = exprs.try_into().expect("four edges");
+        fps.push(Footprint {
+            owner: via.into(),
+            layer: layer.into(),
+            net: net.into(),
+            x0,
+            y0,
+            x1,
+            y1,
+            joins: joins.clone(),
+            of: Vec::new(),
+        });
+    }
+    (fps, variables, rows)
+}
+
+/// The differences that hold wherever any option of `rows` (each option's
+/// differences) holds (`edge_bounds`): of each pair that every option
+/// bounds, the least of their distances, and none of a pair that some
+/// option leaves free; in the order in which the pairs first come.
+pub fn edge_bounds(rows: &[Vec<Wide>]) -> Vec<Wide> {
+    let mut least: Ordered<(String, String), Wide> = Ordered::new();
+    for option in rows {
+        for d in option {
+            let pair = (d.before.clone(), d.after.clone());
+            match least.get(&pair) {
+                Some(found) if d.distance >= found.distance => {}
+                _ => least.insert(pair, d.clone()),
+            }
+        }
+    }
+    let shared: Vec<BTreeSet<(&str, &str)>> = rows
+        .iter()
+        .map(|option| {
+            option
+                .iter()
+                .map(|d| (d.before.as_str(), d.after.as_str()))
+                .collect()
+        })
+        .collect();
+    least
+        .iter()
+        .filter(|((a, b), _)| shared.iter().all(|s| s.contains(&(a.as_str(), b.as_str()))))
+        .map(|(_, d)| d.clone())
+        .collect()
+}
+
+/// The choices whose vias' pads stand at a pin (`landings`).
+pub type Landings<'l> = &'l dyn Fn(&str) -> Vec<CutChoice>;
+
+/// A pin's window's differences as a pick of the options of what lands on
+/// it draws it (`window_of`): the pin, its terminal and the pick.
+pub type WindowOf<'w> = &'w dyn Fn(&str, &Shape, &Pick) -> Vec<Wide>;
+
+/// Each pin's window (`window_of`), by option of each choice of what lands
+/// on it (`landings`), where the solve chooses its cuts, but jointly where
+/// several land on a rail, which centres them all (`site_picks`)
+/// (`pin_windows`). A window that an option's pads don't fit rules it out;
+/// the least of the windows holds always, read by the groups that the
+/// choices' vias form without statements, each alone (`free_groups`), but
+/// jointly at a rail that several centre (`free_picks`). A LayoutError for
+/// a terminal that nothing reaches on its layer, or a site whose bounds
+/// couple too many ways, in the Python's words.
+#[allow(clippy::too_many_arguments)]
+pub fn pin_windows<S: Solver + Clone>(
+    terminals: &Ordered<String, Shape>,
+    landings: Landings,
+    caps: &Ordered<String, Vec<Shape>>,
+    exported: &BTreeSet<String>,
+    rails: &BTreeSet<String>,
+    window_of: WindowOf,
+    option_rows: &mut OptionRows,
+    constraints: &mut Constraints<S>,
+) -> Result<(), Error> {
+    for (name, terminal) in terminals.iter() {
+        let landing = landings(name);
+        // Python's KeyError where `caps` doesn't hold a pin: it holds every
+        // node.
+        let pads = caps.get(name.as_str()).expect("a node's pads");
+        if !exported.contains(name) && !pads.iter().any(|s| s.layer == terminal.layer) {
+            return Err(Error::Layout(format!(
+                "{name}: terminal has no incident segment or via on its layer"
+            )));
+        }
+        if landing.is_empty() {
+            for difference in window_of(name, terminal, &Vec::new()) {
+                add(constraints, &difference)?;
+            }
+            continue;
+        }
+        let alone = landing.len() < 2 || !rails.contains(name);
+        let groups: Vec<Vec<Pick>> = if alone {
+            landing
+                .iter()
+                .map(|c| {
+                    (0..c.options.len())
+                        .map(|k| vec![(c.name.clone(), k)])
+                        .collect()
+                })
+                .collect()
+        } else {
+            vec![site_picks(&landing, name, true)?]
+        };
+        for picks in &groups {
+            for pick in picks {
+                let differences = window_of(name, terminal, pick);
+                option_rows.of(pick).extend(differences.iter().cloned());
+                // A window that the option's pads don't fit rules it out.
+                let mut bounds: Ordered<(&str, &str), i128> = Ordered::new();
+                for d in &differences {
+                    bounds.insert((d.before.as_str(), d.after.as_str()), d.distance);
+                }
+                let contradicts = bounds
+                    .iter()
+                    .any(|(&(a, b), &d)| bounds.get(&(b, a)).is_some_and(|&back| d + back > 0));
+                if contradicts {
+                    let taken: Vec<&str> = landing
+                        .iter()
+                        .filter_map(|c| picked(pick, &c.name).map(|k| way_word(way(&c.options[k]))))
+                        .collect();
+                    option_rows.drop(
+                        pick,
+                        &format!(
+                            "{name}'s native pin window holds no pad of {}",
+                            taken.join(", ")
+                        ),
+                    );
+                }
+            }
+        }
+        let mut groups: Vec<Vec<Pick>> = free_groups(&landing, name)?
+            .into_iter()
+            .map(|(_, picks)| picks)
+            .collect();
+        if rails.contains(name) && groups.len() > 1 {
+            groups = vec![free_picks(&landing, name)?];
+        }
+        for picks in &groups {
+            let free: Vec<Vec<Wide>> = picks.iter().map(|p| window_of(name, terminal, p)).collect();
+            for difference in edge_bounds(&free) {
+                add(constraints, &difference)?;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// The most combinations of the options of the choices that meet at a site
+/// that a bound which couples them reads (`site_picks`): 3 x 3 at a run's
+/// two ends, which most sites need at most; more is refused, as a model
+/// that grows as 3 to the power of the choices would run into the work
+/// limit unseen (`_JOINT`).
+pub const JOINT: u32 = 81;
+
+/// Each combination of `ways`, by the choices' `names`, the last varying
+/// fastest, as Python's `itertools.product`.
+fn product<T: Clone>(ways: &[Vec<T>]) -> Vec<Vec<T>> {
+    let mut found: Vec<Vec<T>> = vec![Vec::new()];
+    for options in ways {
+        found = found
+            .iter()
+            .flat_map(|before| {
+                options.iter().map(move |o| {
+                    let mut next = before.clone();
+                    next.push(o.clone());
+                    next
+                })
+            })
+            .collect();
+    }
+    found
+}
+
+/// The product of `counts`, exact, as Python's `math.prod` of ints.
+fn count_of(counts: impl Iterator<Item = usize>) -> BigUint {
+    counts.fold(BigUint::from(1u32), |total, n| total * BigUint::from(n))
+}
+
+/// The picks by which a bound at `site` that couples `choices`, the choices
+/// whose vias' pads meet there, reads their pads (`site_picks`): each
+/// combination of their options, or with `kept` of those that their
+/// statements and the kind's mode keep. A LayoutError where more than
+/// `JOINT` combinations couple, naming each choice's vias and the ways that
+/// the bound reads, with the remedy.
+pub fn site_picks(choices: &[CutChoice], site: &str, kept: bool) -> Result<Vec<Pick>, Error> {
+    let ways: Vec<Vec<usize>> = choices
+        .iter()
+        .map(|c| {
+            (0..c.options.len())
+                .filter(|&k| !kept || !c.left_out.contains(&way(&c.options[k])))
+                .collect()
+        })
+        .collect();
+    let count = count_of(ways.iter().map(Vec::len));
+    if count > BigUint::from(JOINT) {
+        let each: Vec<String> = choices
+            .iter()
+            .zip(&ways)
+            .map(|(c, w)| {
+                let vias: Vec<&str> = c.members.iter().map(|(v, _)| v.as_str()).collect();
+                let taken: Vec<&str> = w.iter().map(|&k| way_word(way(&c.options[k]))).collect();
+                format!("{} ({})", vias.join(", "), taken.join(", "))
+            })
+            .collect();
+        let remedy = if kept {
+            "state the rooms of some of their vias (two_cuts, single_cuts), which keep one way \
+             each"
+        } else {
+            "the bound reads every way of each, whatever is stated, so draw fewer vias' pads \
+             here, of fewer choices"
+        };
+        return Err(Error::Layout(format!(
+            "{site}: the pads of {} choices' vias meet here, whose bound couples {count} \
+             combinations of their ways, more than {JOINT}: {}; {remedy}",
+            choices.len(),
+            each.join("; ")
+        )));
+    }
+    Ok(product(&ways)
+        .into_iter()
+        .map(|ks| choices.iter().map(|c| c.name.clone()).zip(ks).collect())
+        .collect())
+}
+
+/// A group of choices that their vias form without statements, with its
+/// picks.
+pub type Group = (Vec<CutChoice>, Vec<Pick>);
+
+/// The groups that the vias of `choices` form without statements
+/// (`CutChoice.free`), each with its choices and its picks, by which what
+/// the lowering reads before the solve at `site` reads their pads
+/// (`free_groups`): the group's choices at one way alike, every way that
+/// they all have; where the choices share no way, each combination of
+/// theirs (`site_picks`).
+pub fn free_groups(choices: &[CutChoice], site: &str) -> Result<Vec<Group>, Error> {
+    let mut groups: Ordered<String, Vec<CutChoice>> = Ordered::new();
+    for c in choices {
+        let key = if c.free.is_empty() { &c.name } else { &c.free };
+        groups.setdefault(key.clone(), Vec::new).push(c.clone());
+    }
+    let mut found = Vec::new();
+    for (_, members) in groups.iter() {
+        let ways: Vec<Vec<Way>> = members
+            .iter()
+            .map(|c| c.options.iter().map(|o| way(o)).collect())
+            .collect();
+        let common: Vec<Way> = Way::ALL
+            .into_iter()
+            .filter(|w| ways.iter().all(|own| own.contains(w)))
+            .collect();
+        let picks: Vec<Pick> = if common.is_empty() {
+            site_picks(members, site, false)?
+        } else {
+            common
+                .iter()
+                .map(|w| {
+                    members
+                        .iter()
+                        .zip(&ways)
+                        .map(|(c, own)| {
+                            (
+                                c.name.clone(),
+                                own.iter().position(|x| x == w).expect("a common way"),
+                            )
+                        })
+                        .collect()
+                })
+                .collect()
+        };
+        found.push((members.clone(), picks));
+    }
+    Ok(found)
+}
+
+/// Each combination of the picks of the groups that the vias of `choices`
+/// form without statements (`free_groups`), by which a bound before the
+/// solve at `site` that couples the groups reads their pads (`free_picks`):
+/// a LayoutError past `JOINT`, naming each group's vias and the ways read,
+/// which statements don't narrow.
+pub fn free_picks(choices: &[CutChoice], site: &str) -> Result<Vec<Pick>, Error> {
+    let groups = free_groups(choices, site)?;
+    let count = count_of(groups.iter().map(|(_, picks)| picks.len()));
+    if count > BigUint::from(JOINT) {
+        let each: Vec<String> = groups
+            .iter()
+            .map(|(members, picks)| {
+                let first = &members[0];
+                let ways: BTreeSet<usize> = picks
+                    .iter()
+                    .map(|p| picked(p, &first.name).expect("the group's first choice"))
+                    .collect();
+                let vias: Vec<&str> = members
+                    .iter()
+                    .flat_map(|c| c.members.iter().map(|(v, _)| v.as_str()))
+                    .collect();
+                let taken: Vec<&str> = ways
+                    .iter()
+                    .map(|&k| way_word(way(&first.options[k])))
+                    .collect();
+                format!("{} ({})", vias.join(", "), taken.join(", "))
+            })
+            .collect();
+        return Err(Error::Layout(format!(
+            "{site}: the pads of {} groups' vias meet here, whose bound before the solve \
+             couples {count} combinations of their ways, more than {JOINT}: {}; the bound \
+             reads every way of each group, whatever is stated, so draw fewer vias' pads here, \
+             of fewer groups",
+            groups.len(),
+            each.join("; ")
+        )));
+    }
+    let picks: Vec<Vec<Pick>> = groups.into_iter().map(|(_, picks)| picks).collect();
+    Ok(product(&picks)
+        .into_iter()
+        .map(|combination| {
+            // As the Python's dict of each pick's entries in turn: a later
+            // entry of a choice replaces an earlier, at its place.
+            let mut merged: Pick = Vec::new();
+            for pick in combination {
+                for (name, k) in pick {
+                    match merged.iter_mut().find(|(n, _)| *n == name) {
+                        Some(entry) => entry.1 = k,
+                        None => merged.push((name, k)),
+                    }
+                }
+            }
+            merged
+        })
+        .collect())
+}
+
+/// The rows that the choices of vias' cuts hold where their options are
+/// taken, which `choose_cuts` states (`OptionRows`): each option's
+/// differences, by choice (`by`); each joint option's, a pick of several
+/// choices' options whose pads meet at a site, which hold where each takes
+/// its option (`joint`); and the options, and the picks, that native metal
+/// rules out, each with what rules it out.
+#[derive(Clone, Debug, Default)]
+pub struct OptionRows {
+    pub by: Ordered<String, Vec<Vec<Wide>>>,
+    pub joint: Vec<(Pick, Vec<Wide>)>,
+    pub dropped: Ordered<String, Ordered<usize, String>>,
+    pub barred: Vec<(Pick, String)>,
+}
+
+impl OptionRows {
+    /// The rows of `pick`: its option's, of one choice, else a joint
+    /// option's, new (`of`). Panics where `by` doesn't hold the choice or
+    /// its option, where the Python raises KeyError or IndexError, as it
+    /// holds every choice's options.
+    pub fn of(&mut self, pick: &Pick) -> &mut Vec<Wide> {
+        if let [(name, k)] = pick.as_slice() {
+            return &mut self.by.get_mut(name.as_str()).expect("a choice's options")[*k];
+        }
+        self.joint.push((pick.clone(), Vec::new()));
+        &mut self.joint.last_mut().expect("the joint option").1
+    }
+
+    /// `pick` ruled out by native metal, `why` (`drop`).
+    pub fn drop(&mut self, pick: &Pick, why: &str) {
+        if let [(name, k)] = pick.as_slice() {
+            self.dropped
+                .setdefault(name.clone(), Ordered::new)
+                .insert(*k, why.to_string());
+        } else {
+            self.barred.push((pick.clone(), why.to_string()));
+        }
+    }
+}
+
+/// The options that a choice keeps, by index, each with its binary and the
+/// differences that it states.
+pub type Kept = Ordered<usize, (String, Vec<Wide>)>;
+
+/// A row of the metric, its terms, bounds and words, refused where a value
+/// of it passes the 64 bits in which the metric holds it, as the Python's
+/// `kept_row` refuses it where it makes it (`constraints::row`).
+fn row(
+    terms: Vec<(String, i128)>,
+    lower: i128,
+    upper: Option<i128>,
+    reason: &str,
+    names: &[String],
+) -> Result<Row, Error> {
+    Ok(constraints::row(
+        terms, lower, upper, reason, names, "", "",
+    )?)
+}
+
+/// The rows of `option_rows`' joint options, by the binaries of the options
+/// that each choice keeps (`out`) (`_joint_rows`): each difference of a
+/// pick held where each of its choices takes its option, relaxed by
+/// `units_big` for each that doesn't, a choice that keeps one option taking
+/// it; none for a pick of an option that the solve never takes; and each
+/// pick that native metal rules out barred, an UnspecifiedGeometry where
+/// every choice of it keeps its option alone.
+fn joint_rows<S: Solver + Clone>(
+    constraints: &mut Constraints<S>,
+    option_rows: &OptionRows,
+    out: &Ordered<String, Kept>,
+    units_big: i128,
+) -> Result<Vec<Row>, Error> {
+    let deciding = |pick: &Pick| -> Option<Vec<String>> {
+        let mut found = Vec::new();
+        for (name, k) in pick {
+            let options = out.get(name.as_str());
+            let option = options.and_then(|o| o.get(k))?;
+            if options.is_some_and(|o| o.len() > 1) {
+                found.push(option.0.clone());
+            }
+        }
+        Some(found)
+    };
+    let mut rows = Vec::new();
+    for (pick, differences) in &option_rows.joint {
+        let Some(found) = deciding(pick) else {
+            continue;
+        };
+        if found.is_empty() {
+            for difference in differences {
+                add(constraints, difference)?;
+            }
+            continue;
+        }
+        let n = i128::try_from(found.len()).expect("a count");
+        for d in differences {
+            let (a, b, units) = constraints.unpinned(&d.before, &d.after, d.distance);
+            if a != b {
+                let mut terms = vec![(b, 1), (a, -1)];
+                terms.extend(found.iter().map(|z| (z.clone(), -units_big)));
+                rows.push(row(
+                    terms,
+                    units - n * units_big,
+                    None,
+                    &d.reason,
+                    &d.names,
+                )?);
+            } else if units > 0 {
+                let terms = found.iter().map(|z| (z.clone(), -1)).collect();
+                rows.push(row(terms, 1 - n, None, &d.reason, &d.names)?);
+            }
+        }
+    }
+    for (pick, why) in &option_rows.barred {
+        match deciding(pick) {
+            Some(found) if found.is_empty() => {
+                let names: Vec<&str> = pick.iter().map(|(n, _)| n.as_str()).collect();
+                return Err(Error::Geometry(format!("{}: {why}", names.join(", "))));
+            }
+            Some(found) => {
+                let n = i128::try_from(found.len()).expect("a count");
+                let terms = found.iter().map(|z| (z.clone(), -1)).collect();
+                rows.push(row(terms, 1 - n, None, why, &[])?);
+            }
+            None => {}
+        }
+    }
+    Ok(rows)
+}
+
+/// The open choices of vias' cuts as the solve decides them (`Decision`,
+/// via_rows.py's): its levels before the wires' length, the fewest single
+/// cuts and the pads' line ends; its preference after the extent; the
+/// binaries' ties, the cuts' alone; each choice's options that may hold,
+/// by index, each with its binary and the differences that it states,
+/// which the caller states as decided; the solve's rows of its own and
+/// their binaries, which the caller drops then, by the ids that the
+/// Constraints gave them (`ids`, `Constraints::release`); and of each pad
+/// of `near` that takes a side, by its index, its sides' binaries, by the
+/// side's index.
+#[derive(Clone, Debug)]
+pub struct Decision {
+    pub levels: Vec<(String, Ordered<String, i64>)>,
+    pub preference: Ordered<String, i64>,
+    pub ties: Vec<String>,
+    pub options: Ordered<String, Kept>,
+    pub rows: Vec<Row>,
+    pub ids: Vec<usize>,
+    pub binaries: Vec<String>,
+    pub sides: Vec<(usize, Vec<(usize, String)>)>,
+}
+
+/// What `choose_cuts` states of its choices, as it goes (`_Choosing`).
+#[derive(Default)]
+struct Choosing {
+    rows: Vec<Row>,
+    binaries: Vec<String>,
+    determined: Vec<Determined>,
+    ties: Vec<String>,
+    side_binaries: Vec<(usize, Vec<(usize, String)>)>,
+    singles: Ordered<String, i64>,
+    lines: Ordered<String, i64>,
+    preference: Ordered<String, i64>,
+    out: Ordered<String, Kept>,
+}
+
+/// A node's name (`Node.name`).
+fn node_name(node: &graph_rust_proto::ledare::routing::Node) -> &str {
+    match &node.kind {
+        Some(Kind::Pin(pin)) => &pin.name,
+        Some(Kind::Junction(junction)) => &junction.name,
+        Some(Kind::Via(via)) => &via.name,
+        Some(Kind::Boundary(boundary)) => &boundary.name,
+        None => panic!("a node of no kind"),
+    }
+}
+
+/// The open choices of `choices` as rows of the solve (`choose_cuts`): a
+/// binary for each option of a choice that the placed geometry doesn't rule
+/// out, exactly one of them 1, an UnspecifiedGeometry naming what rules
+/// each out where it rules them all out; each difference of the options' as
+/// one row, an option without it relaxed by `big`, and the joint options'
+/// rows; the pads' edges (`edges`, by via) fixed once the via's point and
+/// binaries are; and for each pad of `near` whose taken way brings it near
+/// another shape, a side of the shape that it stands on. A choice of one
+/// option states its differences. The fewest single cuts first, then the
+/// pads' line ends, then, after the extent, the fewest rooms other than two
+/// cuts along the axis that a group's wires all run along; then, in the
+/// graph's order, each choice's first option that the terms before allow.
+#[allow(clippy::too_many_arguments)]
+pub fn choose_cuts<S: Solver + Clone>(
+    constraints: &mut Constraints<S>,
+    graph: &Graph,
+    choices: &[CutChoice],
+    option_rows: &OptionRows,
+    edges: &Ordered<String, Vec<String>>,
+    near: &[NearPair],
+    big: i128,
+) -> Result<Decision, Error> {
+    let grid = i128::from(constraints.grid);
+    let order: std::collections::HashMap<&str, usize> = graph
+        .nodes
+        .iter()
+        .enumerate()
+        .map(|(i, n)| (node_name(n), i))
+        .collect();
+    let units_big = -floor_div_wide(-big, grid);
+    let mut st = Choosing::default();
+    let mut sorted: Vec<&CutChoice> = choices.iter().collect();
+    sorted.sort_by_key(|c| {
+        let mut at: Vec<usize> = c
+            .members
+            .iter()
+            .map(|(v, _)| *order.get(v.as_str()).expect("a via of the graph"))
+            .collect();
+        at.sort();
+        at
+    });
+    for c in sorted {
+        choice_stated(constraints, c, option_rows, edges, units_big, &mut st)?;
+    }
+    let joint = joint_rows(constraints, option_rows, &st.out, units_big)?;
+    st.rows.extend(joint);
+    let mut group_of: std::collections::HashMap<&str, &CutChoice> =
+        std::collections::HashMap::new();
+    for c in choices {
+        for (v, _) in &c.members {
+            group_of.insert(v, c);
+        }
+    }
+    for (i, pair) in near.iter().enumerate() {
+        // Python's KeyError where no choice holds a near pair's via: each
+        // is a choice's.
+        let c = group_of
+            .get(pair.via.as_str())
+            .expect("a near pair's choice");
+        near_stated(constraints, i, pair, c, units_big, &mut st)?;
+    }
+    let ids = if st.rows.is_empty() {
+        Vec::new()
+    } else {
+        constraints.transient(st.rows.clone(), &st.binaries, &st.determined)
+    };
+    let levels = [
+        ("the fewest single cuts", st.singles),
+        ("the pads' line ends", st.lines),
+    ]
+    .into_iter()
+    .filter(|(_, terms)| !terms.is_empty())
+    .map(|(name, terms)| (name.to_string(), terms))
+    .collect();
+    Ok(Decision {
+        levels,
+        preference: st.preference,
+        ties: st.ties,
+        options: st.out,
+        rows: st.rows,
+        ids,
+        binaries: st.binaries,
+        sides: st.side_binaries,
+    })
+}
+
+/// `c` as rows of the solve (`_choice_stated`): its options that the placed
+/// geometry leaves, a binary each, one of them 1, each difference of theirs
+/// one row, its objective's terms and ties, and its pads' edges determined
+/// by its vias' points and its binaries; a choice of one option states its
+/// differences; an UnspecifiedGeometry where the geometry rules out every
+/// option.
+fn choice_stated<S: Solver + Clone>(
+    constraints: &mut Constraints<S>,
+    c: &CutChoice,
+    option_rows: &OptionRows,
+    edges: &Ordered<String, Vec<String>>,
+    units_big: i128,
+    st: &mut Choosing,
+) -> Result<(), Error> {
+    let none = Ordered::new();
+    let dropped = option_rows.dropped.get(c.name.as_str()).unwrap_or(&none);
+    let keep: Vec<usize> = (0..c.options.len())
+        .filter(|k| !dropped.contains_key(k) && !c.left_out.contains(&way(&c.options[*k])))
+        .collect();
+    if keep.is_empty() {
+        // An error, never an option without the bounds that rule it out
+        // (decisions/authored_routing.md, "The lowering's objective is
+        // lexicographic: ...").
+        let whys: Vec<&str> = dropped
+            .iter()
+            .filter(|(k, _)| !c.left_out.contains(&way(&c.options[**k])))
+            .map(|(_, why)| why.as_str())
+            .collect();
+        return Err(Error::Geometry(format!(
+            "{}: native metal rules out every room for its cuts: {}",
+            c.name,
+            whys.join("; ")
+        )));
+    }
+    // Python's KeyError or IndexError where `by` doesn't hold an option:
+    // it holds every choice's.
+    let by = option_rows
+        .by
+        .get(c.name.as_str())
+        .expect("a choice's options");
+    let mut options: Kept = Ordered::new();
+    for &k in &keep {
+        options.insert(k, (format!("$binary.cuts.{}.{k}", c.name), by[k].clone()));
+    }
+    if let [k] = keep.as_slice() {
+        let (binary, differences) = options.get(k).expect("the option").clone();
+        for difference in &differences {
+            add(constraints, difference)?;
+        }
+        options.insert(*k, (binary, Vec::new()));
+        st.out.insert(c.name.clone(), options);
+        return Ok(());
+    }
+    let mine: Vec<String> = keep
+        .iter()
+        .map(|k| options.get(k).expect("the option").0.clone())
+        .collect();
+    st.binaries.extend(mine.iter().cloned());
+    let names: Vec<String> = c.members.iter().map(|(v, _)| v.clone()).collect();
+    st.rows.push(row(
+        mine.iter().map(|b| (b.clone(), 1)).collect(),
+        1,
+        Some(1),
+        &format!("{}: one way of its cuts", c.name),
+        &names,
+    )?);
+    let mut by_pair: Ordered<(String, String), Ordered<usize, i128>> = Ordered::new();
+    let mut said: Ordered<(String, String), (String, Vec<String>)> = Ordered::new();
+    for &k in &keep {
+        for d in &options.get(&k).expect("the option").1 {
+            let (a, b, units) = constraints.unpinned(&d.before, &d.after, d.distance);
+            if a == b {
+                continue;
+            }
+            let pair = (a, b);
+            let found = by_pair.setdefault(pair.clone(), Ordered::new);
+            let most = found.get(&k).copied().unwrap_or(units).max(units);
+            found.insert(k, most);
+            said.setdefault(pair, || (d.reason.clone(), d.names.clone()));
+        }
+    }
+    for ((a, b), units_by) in by_pair.iter() {
+        let mut terms: Vec<(String, i128)> = vec![(b.clone(), 1), (a.clone(), -1)];
+        for (k, binary) in keep.iter().zip(&mine) {
+            let units = units_by.get(k).copied().unwrap_or(-units_big);
+            if units != 0 {
+                terms.push((binary.clone(), -units));
+            }
+        }
+        let (why, of) = said.get(&(a.clone(), b.clone())).expect("its words");
+        st.rows.push(row(terms, 0, None, why, of)?);
+    }
+    option_terms(c, &keep, &mine, st);
+    // The graph's order takes the first option that the terms allow, each
+    // later one's binary as low as it can be, from the last.
+    st.ties.extend(mine[1..].iter().rev().cloned());
+    st.determined
+        .push((mine[1..].to_vec(), vec![mine[0].clone()]));
+    for (v, _) in &c.members {
+        if let Some(pads) = edges.get(v.as_str())
+            && !pads.is_empty()
+        {
+            let mut by: Vec<String> = vec![format!("{v}.x"), format!("{v}.y")];
+            by.extend(mine.iter().cloned());
+            st.determined.push((by, pads.clone()));
+        }
+    }
+    st.out.insert(c.name.clone(), options);
+    Ok(())
+}
+
+/// `pair`, the `i`th pad that its way brings near another shape, of a via
+/// of `c`, as rows of the solve (`_near_stated`): a side of the shape that
+/// it stands on, a binary each but for those that the differences rule
+/// out, one exactly where a way that brings it near is taken; nothing where
+/// the differences already hold it on a side.
+fn near_stated<S: Solver + Clone>(
+    constraints: &mut Constraints<S>,
+    i: usize,
+    pair: &NearPair,
+    c: &CutChoice,
+    units_big: i128,
+    st: &mut Choosing,
+) -> Result<(), Error> {
+    let grid = i128::from(constraints.grid);
+    // Python's KeyError where the choice isn't stated: `choose_cuts` states
+    // every choice first.
+    let options = st.out.get(c.name.as_str()).expect("a stated choice");
+    let single = options.len() == 1;
+    let taking: Vec<String> = options
+        .iter()
+        .filter(|(k, _)| pair.ways.contains(&way(&c.options[**k])))
+        .map(|(_, (b, _))| b.clone())
+        .collect();
+    if taking.is_empty() {
+        return Ok(());
+    }
+    let mut sides: Vec<(usize, String)> = Vec::new();
+    let mut side_rows: Vec<Row> = Vec::new();
+    for (j, d) in pair.sides.iter().enumerate() {
+        let (a, b, units) = constraints.unpinned(&d.before, &d.after, d.distance);
+        if a == b {
+            if units > 0 {
+                continue; // the differences rule this side out
+            }
+            return Ok(());
+        }
+        let back = constraints.distance(&b, &a)?;
+        if back.is_some_and(|back| back + units * grid > 0) {
+            continue; // the differences rule this side out
+        }
+        let low = constraints.distance(&a, &b)?;
+        let slack = match low {
+            None => units_big,
+            Some(low) => units_big.min(units - floor_div_wide(low, grid)),
+        };
+        if slack <= 0 {
+            // It stands on this side wherever the rows let it.
+            return Ok(());
+        }
+        let side = format!("$binary.side.{i}.{j}");
+        sides.push((j, side.clone()));
+        side_rows.push(row(
+            vec![(b, 1), (a, -1), (side, -slack)],
+            units - slack,
+            None,
+            &d.reason,
+            &d.names,
+        )?);
+    }
+    st.rows.extend(side_rows);
+    // One side where the way is taken, none where it isn't: none left where
+    // the differences rule every side out, so that the way can't be taken.
+    let total = if single { 1 } else { 0 };
+    let mut terms: Vec<(String, i128)> = sides.iter().map(|(_, s)| (s.clone(), 1)).collect();
+    if !single {
+        terms.extend(taking.iter().map(|b| (b.clone(), -1)));
+    }
+    st.rows.push(row(
+        terms,
+        total,
+        Some(total),
+        &pair.why,
+        std::slice::from_ref(&pair.via),
+    )?);
+    if !sides.is_empty() {
+        // No tie: the draw pass takes the side (`choose_cuts`).
+        st.binaries.extend(sides.iter().map(|(_, s)| s.clone()));
+        st.side_binaries.push((i, sides));
+    }
+    Ok(())
+}
+
+/// An axis as a choice's way along it.
+fn along(axis: &Option<String>) -> Option<Way> {
+    match axis.as_deref() {
+        Some("x") => Some(Way::X),
+        Some("y") => Some(Way::Y),
+        _ => None,
+    }
+}
+
+/// The objective's terms of `c`'s options that the placed geometry leaves
+/// (`keep`, each with its binary) (`_option_terms`): the cuts that each
+/// keeps single; the cuts of each room of two that stands across the line
+/// that they stand on, each the end of a short line that asks for an end
+/// pad; and each room other than two cuts along the axis that the group's
+/// wires all run along.
+fn option_terms(c: &CutChoice, keep: &[usize], binaries: &[String], st: &mut Choosing) {
+    let line = along(&c.line);
+    let axis = along(&c.axis);
+    for (&k, binary) in keep.iter().zip(binaries) {
+        let taken = way(&c.options[k]);
+        let kept: usize = c
+            .members
+            .iter()
+            .map(|(_, cuts)| {
+                c.options[k]
+                    .iter()
+                    .filter(|(cut, way)| cuts.contains(cut) && *way == Way::One)
+                    .count()
+            })
+            .sum();
+        if kept != 0 {
+            st.singles
+                .insert(binary.clone(), i64::try_from(kept).expect("a count"));
+        }
+        if let Some(line) = line
+            && taken != Way::One
+            && taken != line
+        {
+            let ends: usize = c.members.iter().map(|(_, cuts)| cuts.len()).sum();
+            st.lines
+                .insert(binary.clone(), i64::try_from(ends).expect("a count"));
+        }
+        if c.axis.is_some() && Some(taken) != axis {
+            st.preference.insert(binary.clone(), 1);
+        }
+    }
+}
+
+/// `footprints` with each via whose cuts the solve chose drawn as its
+/// chosen option's shapes, about its point, each joined to what its
+/// footprints on that layer were joined to (`chosen_footprints`).
+pub fn chosen_footprints(
+    footprints: &[Footprint],
+    chosen_of: &Ordered<String, (CutChoice, BTreeSet<String>)>,
+    chosen: &Ordered<String, usize>,
+    option_pads: &Ordered<String, Vec<Vec<Shape>>>,
+    alias: &Ordered<String, String>,
+) -> Vec<Footprint> {
+    let mut joined: Ordered<(String, String), BTreeSet<String>> = Ordered::new();
+    for f in footprints {
+        if chosen_of.contains_key(f.owner.as_str()) {
+            joined
+                .setdefault((f.owner.clone(), f.layer.clone()), BTreeSet::new)
+                .extend(f.joins.iter().cloned());
+        }
+    }
+    let mut out: Vec<Footprint> = footprints
+        .iter()
+        .filter(|f| !chosen_of.contains_key(f.owner.as_str()))
+        .cloned()
+        .collect();
+    for (v, (c, _)) in chosen_of.iter() {
+        // Python's KeyError where the solve chose no option of the choice,
+        // or the via has no pads by option: it chooses each, and each via
+        // of a choice has them.
+        let k = *chosen.get(c.name.as_str()).expect("a chosen option");
+        let pads = &option_pads.get(v.as_str()).expect("a via's pads by option")[k];
+        for s in pads {
+            let joins = joined
+                .get(&(v.clone(), s.layer.clone()))
+                .cloned()
+                .unwrap_or_else(|| {
+                    BTreeSet::from([alias.get(v.as_str()).expect("an alias").clone()])
+                });
+            out.push(at(v, v, s, joins));
+        }
+    }
+    out
+}
+
+/// `cut`'s figures by conductor in `around`, by cut.
+fn around_of<'a>(around: Option<&'a primitives::Around>, cut: &str) -> Option<&'a [(String, i64)]> {
+    around?
+        .iter()
+        .find(|(c, _)| c == cut)
+        .map(|(_, figures)| figures.as_slice())
+}
+
+/// How many of `cut`'s cuts fit in a row `length` long at `via`
+/// (`_cut_count`, `primitives::cut_count`): refused where the length passes
+/// the 64 bits in which the rules take it, before they take it, in the
+/// Python's words.
+fn cut_count(tech: &Tech, via: &Via, cut: &str, length: i128) -> Result<i128, Error> {
+    let Ok(taken) = i64::try_from(length) else {
+        return Err(Error::Layout(format!(
+            "{}: a row of {cut} {length} nm long, past the 64 bits in which the rules take a \
+             length",
+            via.name
+        )));
+    };
+    Ok(i128::from(primitives::cut_count(tech, cut, taken)?))
+}
+
+/// `regions` (`arrays`), by cut, with a region for two cuts side by side,
+/// along the axis that `axes` gives, for each cut of `via`'s stack that it
+/// names, whose region holds fewer: as wide as the two cuts, their space
+/// and the inset that their pads hold them by (`array_inset`), the PDK's
+/// figure for a matched device's first via where `around` gives it, about
+/// the via's point (`two_cuts`). Each region exact, as the Python's `Rect`
+/// of ints is, until the rules take it.
+pub fn two_cuts(
+    tech: &Tech,
+    via: &Via,
+    regions: &Ordered<String, Region>,
+    axes: &Ordered<String, Way>,
+    around: Option<&primitives::Around>,
+) -> Result<Ordered<String, Region>, Error> {
+    let mut out: Ordered<String, Region> = regions.clone();
+    let conductors = tech.conductors();
+    let cuts = &tech.pdk().layout.cuts;
+    let mut bottom = via.bottom.clone();
+    for index in tech.stack(&via.bottom, &via.top)? {
+        let cut = &cuts[index];
+        let (low, high) = (bottom.clone(), cut.above.clone());
+        bottom = cut.above.clone();
+        let Some(&axis) = axes.get(cut.name.as_str()) else {
+            continue;
+        };
+        let joined: Vec<&str> = [low.as_str(), high.as_str()]
+            .into_iter()
+            .filter(|l| conductors.contains(l))
+            .collect();
+        let inset = i128::from(primitives::array_inset(
+            tech,
+            &cut.name,
+            &joined,
+            around_of(around, &cut.name),
+        )?);
+        let (size, space) = (i128::from(cut.size_nm), i128::from(cut.space_nm));
+        if let Some(region) = out.get(cut.name.as_str()) {
+            let w = region.width() - 2 * inset;
+            let h = region.height() - 2 * inset;
+            if w >= size
+                && h >= size
+                && cut_count(tech, via, &cut.name, w)? * cut_count(tech, via, &cut.name, h)? >= 2
+            {
+                continue;
+            }
+        }
+        let along = 2 * size + space + 2 * inset;
+        let across = size + 2 * inset;
+        let (w, h) = if axis == Way::X {
+            (along, across)
+        } else {
+            (across, along)
+        };
+        out.insert(cut.name.clone(), Region::about(w, h));
+    }
+    Ok(out)
+}
+
+/// For a via at a matched resistor's terminal, whose metal encloses its cut
+/// by the PDK's figure (`matched_vias`' `within`), the two cuts that `axes`
+/// stands there, enclosed alike (`within_two`), each square exact, as the
+/// Python's `Rect` of ints is.
+pub fn within_two(
+    tech: &Tech,
+    via: &Via,
+    terminals: &Ordered<String, Shape>,
+    axes: &Ordered<String, Way>,
+    within: &mut Ordered<String, Vec<Region>>,
+) -> Result<(), Error> {
+    let Some(at) = &via.at else {
+        return Ok(());
+    };
+    if !within.contains_key(at.as_str()) || !terminals.contains_key(at.as_str()) {
+        return Ok(());
+    }
+    // Python's IndexError where the stack has no cut: the reading refuses a
+    // via whose layers aren't ordered.
+    let index = *tech.stack(&via.bottom, &via.top)?.first().expect("a cut");
+    let cut = &tech.pdk().layout.cuts[index];
+    let Some(&axis) = axes.get(cut.name.as_str()) else {
+        return Ok(());
+    };
+    if terminals.get(at.as_str()).expect("the terminal").layer != via.bottom {
+        return Ok(());
+    }
+    let least = tech.snap_up(tech.matched_enclosure(&via.bottom, &cut.name)?)?;
+    if least == 0 {
+        return Ok(());
+    }
+    let size = i128::from(cut.size_nm);
+    let pitch = size + i128::from(cut.space_nm);
+    let (w, h) = if axis == Way::X {
+        (size + pitch, size)
+    } else {
+        (size, size + pitch)
+    };
+    let square = Region::about(w, h).grown(least.into());
+    within
+        .get_mut(at.as_str())
+        .expect("the pin's squares")
+        .push(square);
+    Ok(())
+}
+
+#[cfg(test)]
+#[path = "via_rows_tests.rs"]
+mod tests;

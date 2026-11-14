@@ -31,6 +31,7 @@ from ic.ledare.layout.routing import lowered, lowering
 from ic.ledare.layout.routing.lowered import objects_of
 from ic.ledare.layout.routing.lowering import _cpsat, passes, trace_pb2, tracing
 from ic.ledare.layout.routing.lowering import metric as metric_module
+from ic.ledare.layout.routing.lowering.constraints import Constraints
 from ic.ledare.layout.routing.lowering.metric import (
     BoxDependent,
     ConstraintError,
@@ -40,6 +41,7 @@ from ic.ledare.layout.routing.lowering.metric import (
     Unanchored,
     _Arrays,
 )
+from ic.ledare.layout.routing.lowering.placing import Expr
 from ic.ledare.layout.routing.pictures import (
     draw,
     expand,
@@ -273,6 +275,43 @@ class DirectTest(unittest.TestCase):
         self.assertEqual(model.model.rows[1].upper, 0)
         self.assertEqual((first.minimum.least, again.minimum.least), (3, 3))
         self.assertTrue(anchored.anchored.anchored)
+
+    def test_a_value_past_64_bits_is_traced_in_decimal(self) -> None:
+        # Two differences in a row from the origin, b at their sum: past half
+        # the box, so `lowest` asks whether a point within it has b there,
+        # which it hasn't, a BoxDependent, with the hook as without it; the
+        # anchored value b is written in its coefficient where it fits 64
+        # bits, and in decimal where it passes them.
+        most = 2**63 - 1
+
+        def lowest(distance: int) -> None:
+            c = Constraints(1)
+            c.add("$zero", "a", distance, "first")
+            c.add("a", "b", distance, "second")
+            c.lowest(["b"])
+
+        for distance, written in (
+            (most // 2, trace_pb2.Term(variable="b", coefficient=most - 1)),
+            (most, trace_pb2.Term(variable="b", wide=str(2 * most))),
+        ):
+            with self.subTest(distance=distance):
+                with self.assertRaises(BoxDependent):
+                    lowest(distance)
+                with tracing.recording() as traces, tracing.requesting("first"):
+                    with self.assertRaises(BoxDependent):
+                        lowest(distance)
+                (trace,) = traces
+                (anchored,) = [
+                    e.anchored for e in trace.events if e.HasField("anchored")
+                ]
+                self.assertEqual(list(anchored.values), [written])
+        for offset, written in (
+            (most, trace_pb2.Expression(variable="x", offset=most)),
+            (most + 1, trace_pb2.Expression(variable="x", wide=str(most + 1))),
+            (-most - 1, trace_pb2.Expression(variable="x", offset=-most - 1)),
+            (-most - 2, trace_pb2.Expression(variable="x", wide=str(-most - 2))),
+        ):
+            self.assertEqual(tracing._expression(Expr("x", offset)), written)
 
     def test_a_conflict_carries_its_certificate(self) -> None:
         rows = [

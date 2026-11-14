@@ -8,6 +8,16 @@
 //! same edges, rows, values and failures, the same metrics built in the same
 //! order, and so the same calls of the native solver.
 //!
+//! It takes each distance, total and bound exact, as the Python's ints are,
+//! and holds each difference, bound and coefficient in the 64 bits of the
+//! solve, refusing one past them where it would hold it, before anything
+//! holds or drops it, in the Python's words (`Error::Refused`): a value
+//! derived from the request that the lowering doesn't take
+//! (decisions/authored_routing.md, "The lowering's requests and its results
+//! ... are messages ..."). A row of the solve that the lowering makes
+//! elsewhere is made by [`row`], which refuses it alike. What it gives back,
+//! a path's length, a bound, a coordinate, is exact too, of 128 bits.
+//!
 //! A row that a caller hands in and takes back again by itself, as
 //! `transient` and `release` do with the Python's rows by their identity,
 //! is held by the id that `transient` gives it. The cycle check reads the
@@ -18,9 +28,10 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use differences::{Adjacency, Tied};
-use exact::{Ordered, floor_div};
+use exact::{Ordered, floor_div, floor_div_wide};
 use metric::{CHOICE, Conflict, Determined, Error, Held, IntegerMetric, Row, Solver};
 use num_bigint::BigInt;
+use placing::Wide;
 
 /// `after - before >= distance`, in nm, a multiple of the grid, with its
 /// reason, the routing objects that it names and the graph's object that it
@@ -60,14 +71,21 @@ impl Difference {
 }
 
 /// What a Constraints was given, as given (`_Added`), which `freed` gives a
-/// Constraints again.
+/// Constraints again: each value exact, as the Python's ints are.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Added {
-    Add(Edge),
+    Add {
+        before: String,
+        after: String,
+        distance: i128,
+        reason: String,
+        names: Vec<String>,
+        source: String,
+    },
     Reflected {
         a: String,
         b: String,
-        total: i64,
+        total: i128,
         reason: String,
         names: Vec<String>,
         rows: Vec<String>,
@@ -75,7 +93,7 @@ pub enum Added {
     },
     Summed {
         terms: Vec<(String, i64)>,
-        total: i64,
+        total: i128,
         reason: String,
         names: Vec<String>,
     },
@@ -89,10 +107,10 @@ pub enum Added {
     },
     OneOf {
         name: String,
-        options: Vec<Vec<Difference>>,
+        options: Vec<Vec<Wide>>,
         reason: String,
         names: Vec<String>,
-        big: i64,
+        big: i128,
     },
     AtLeastApart {
         gap: String,
@@ -121,9 +139,76 @@ fn sum(a: &str, b: &str) -> Vec<(String, i64)> {
     }
 }
 
-/// `distance` rounded up to the grid.
-fn up(distance: i64, grid: i64) -> i64 {
-    -floor_div(-distance, grid)
+/// `distance` rounded up to the grid, in grid steps.
+fn up(distance: i128, grid: i64) -> i128 {
+    -floor_div_wide(-distance, i128::from(grid))
+}
+
+/// Whether `value` fits the 64 bits in which the solve holds a difference,
+/// a bound or a coefficient, and the rules' `_core` takes an int
+/// (`in_64_bits`).
+pub fn in_64_bits(value: i128) -> bool {
+    i64::try_from(value).is_ok()
+}
+
+/// `value`, of 64 bits; panics past them, where a check has refused it.
+fn narrow(value: i128) -> i64 {
+    i64::try_from(value).expect("a value that its check holds in 64 bits")
+}
+
+/// The refusal of the difference `b - a >= value` of `reason` that the solve
+/// would hold past its 64 bits, in `unit` (`_difference`).
+fn difference_refused(a: &str, b: &str, value: i128, unit: &str, reason: &str) -> Error {
+    Error::Refused(format!(
+        "{reason}: {b} - {a} >= {value} {unit}, past the 64 bits in which the solve holds a \
+         difference"
+    ))
+}
+
+/// A row of the solve, its terms, bounds and words, refused where a
+/// coefficient or a bound of it passes the 64 bits in which the solve holds
+/// a row, the first in its order, in the Python's words (`kept_row`): each
+/// row that the lowering makes is made so, where it makes it, before
+/// anything holds or drops it.
+pub fn row(
+    terms: Vec<(String, i128)>,
+    lower: i128,
+    upper: Option<i128>,
+    reason: &str,
+    names: &[String],
+    unit: &str,
+    source: &str,
+) -> Result<Row, Error> {
+    for (name, k) in &terms {
+        if !in_64_bits(*k) {
+            return Err(Error::Refused(format!(
+                "{reason}: {name}'s coefficient {k}, past the 64 bits in which the solve \
+                 holds a row"
+            )));
+        }
+    }
+    for bound in std::iter::once(lower).chain(upper) {
+        if !in_64_bits(bound) {
+            return Err(Error::Refused(format!(
+                "{reason}: a bound of {bound} grid steps, past the 64 bits in which the \
+                 solve holds a row"
+            )));
+        }
+    }
+    Ok(Row {
+        terms: terms.into_iter().map(|(n, k)| (n, narrow(k))).collect(),
+        lower: narrow(lower),
+        upper: upper.map(narrow),
+        reason: reason.into(),
+        names: names.to_vec(),
+        unit: unit.into(),
+        source: source.into(),
+    })
+}
+
+/// `terms` exact, as `row` takes them.
+fn wide_terms(terms: Vec<(String, i64)>) -> Vec<(String, i128)> {
+    terms.into_iter().map(|(n, k)| (n, i128::from(k))).collect()
 }
 
 /// b >= a + distance (`Constraints`), the pinned variables solved as the
@@ -136,7 +221,7 @@ pub struct Constraints<S: Solver + Clone> {
     pub edges: Vec<Edge>,
     edge: HashMap<(String, String), usize>,
     pub variables: BTreeSet<String>,
-    paths: HashMap<String, Ordered<String, i64>>,
+    paths: HashMap<String, Ordered<String, i128>>,
     tied: Option<Tied<String>>,
     differences_checked: bool,
     sums: Vec<Row>,
@@ -205,42 +290,51 @@ impl<S: Solver + Clone> Constraints<S> {
     }
 
     /// `b >= a + distance` (`add`), its distance rounded up to the grid;
-    /// of two between the same variables the same way, the larger.
+    /// of two between the same variables the same way, the larger. Refused
+    /// where the distance as the edge would hold it, past the pinned
+    /// variables' values, passes its 64 bits, before it holds or drops it.
     pub fn add(
         &mut self,
         a: &str,
         b: &str,
-        distance: i64,
+        distance: i128,
         reason: &str,
         names: &[String],
         source: &str,
-    ) {
-        self.added.push(Added::Add(Edge {
+    ) -> Result<(), Error> {
+        self.added.push(Added::Add {
             before: a.into(),
             after: b.into(),
             distance,
             reason: reason.into(),
             names: names.to_vec(),
             source: source.into(),
-        }));
+        });
+        let (given_a, given_b) = (a, b);
         let (mut a, mut b, mut distance) = (a.to_string(), b.to_string(), distance);
         if let Some(&at) = self.pinned.get(&a) {
             a = "$zero".into();
-            distance += at;
+            distance += i128::from(at);
         }
         if let Some(&at) = self.pinned.get(&b) {
             b = "$zero".into();
-            distance -= at;
+            distance -= i128::from(at);
+        }
+        // The distance as the edge holds it, refused past its 64 bits
+        // before anything holds or drops it.
+        let kept = up(distance, self.grid) * i128::from(self.grid);
+        if !in_64_bits(kept) {
+            return Err(difference_refused(given_a, given_b, kept, "nm", reason));
         }
         if a == b && distance <= 0 {
-            return;
+            return Ok(());
         }
         self.variables.insert(a.clone());
         self.variables.insert(b.clone());
         let edge = Edge {
             before: a.clone(),
             after: b.clone(),
-            distance: up(distance, self.grid) * self.grid,
+            distance: narrow(kept),
             reason: reason.into(),
             names: names.to_vec(),
             source: source.into(),
@@ -251,27 +345,36 @@ impl<S: Solver + Clone> Constraints<S> {
                 self.edges.push(edge);
             }
             Some(&i) if edge.distance > self.edges[i].distance => self.edges[i] = edge,
-            Some(_) => return,
+            Some(_) => return Ok(()),
         }
         self.paths.clear();
         self.tied = None;
         self.differences_checked = false;
+        Ok(())
     }
 
-    /// `a = b` (`equal`), two differences.
-    pub fn equal(&mut self, a: &str, b: &str, reason: &str, names: &[String], source: &str) {
-        self.add(a, b, 0, reason, names, source);
-        self.add(b, a, 0, reason, names, source);
+    /// `a = b` (`equal`), two differences, each refused as `add` refuses it.
+    pub fn equal(
+        &mut self,
+        a: &str,
+        b: &str,
+        reason: &str,
+        names: &[String],
+        source: &str,
+    ) -> Result<(), Error> {
+        self.add(a, b, 0, reason, names, source)?;
+        self.add(b, a, 0, reason, names, source)
     }
 
     /// `a + b = total`, plus each of `rows` once for each time that it is
-    /// named (`reflected`).
+    /// named (`reflected`), the total exact; its row refused as `row`
+    /// refuses it, before its grid is checked.
     #[allow(clippy::too_many_arguments)]
     pub fn reflected(
         &mut self,
         a: &str,
         b: &str,
-        total: i64,
+        total: i128,
         reason: &str,
         names: &[String],
         rows: &[String],
@@ -287,43 +390,39 @@ impl<S: Solver + Clone> Constraints<S> {
             source: source.into(),
         });
         let mut total = total;
-        let mut free: Ordered<String, i64> = Ordered::new();
+        let mut free: Ordered<String, i128> = Ordered::new();
         for row in rows {
             if let Some(&at) = self.pinned.get(row) {
-                total += at;
+                total += i128::from(at);
             } else {
                 let was = free.get(row).copied().unwrap_or(0);
                 free.insert(row.clone(), was - 1);
             }
         }
-        if total % self.grid != 0 {
+        let grid = i128::from(self.grid);
+        let units = floor_div_wide(total, grid);
+        let mut terms = wide_terms(sum(a, b));
+        terms.extend(free.iter().map(|(n, &k)| (n.clone(), k)));
+        let made = row(terms, units, Some(units), reason, names, "", source)?;
+        if total % grid != 0 {
             return Err(Error::held(Held::ReflectionGrid, reason));
         }
-        let mut terms = sum(a, b);
-        terms.extend(terms_of(&free));
-        self.variables.extend(terms.iter().map(|(n, _)| n.clone()));
-        let units = floor_div(total, self.grid);
+        self.variables
+            .extend(made.terms.iter().map(|(n, _)| n.clone()));
         if a == b && free.is_empty() && units % 2 != 0 {
             return Err(Error::held(Held::OwnImage, reason));
         }
-        self.push_sum(Row {
-            terms,
-            lower: units,
-            upper: Some(units),
-            reason: reason.into(),
-            names: names.to_vec(),
-            unit: String::new(),
-            source: source.into(),
-        });
+        self.push_sum(made);
         Ok(())
     }
 
     /// The sum of `terms` is `total` nm, a pinned variable at its value
-    /// (`summed`).
+    /// (`summed`), the total exact; its row refused as `row` refuses it,
+    /// before its grid is checked.
     pub fn summed(
         &mut self,
         terms: &[(String, i64)],
-        total: i64,
+        total: i128,
         reason: &str,
         names: &[String],
     ) -> Result<(), Error> {
@@ -334,39 +433,35 @@ impl<S: Solver + Clone> Constraints<S> {
             names: names.to_vec(),
         });
         let mut total = total;
-        let mut free: Ordered<String, i64> = Ordered::new();
+        let mut free: Ordered<String, i128> = Ordered::new();
         for (name, coefficient) in terms {
             if let Some(&at) = self.pinned.get(name) {
-                total -= coefficient * at;
+                total -= i128::from(*coefficient) * i128::from(at);
             } else {
                 let was = free.get(name).copied().unwrap_or(0);
-                free.insert(name.clone(), was + coefficient);
+                free.insert(name.clone(), was + i128::from(*coefficient));
             }
         }
-        let kept: Vec<(String, i64)> = terms_of(&free)
-            .into_iter()
-            .filter(|(_, c)| *c != 0)
+        let kept: Vec<(String, i128)> = free
+            .iter()
+            .filter(|(_, c)| **c != 0)
+            .map(|(n, &c)| (n.clone(), c))
             .collect();
-        if total % self.grid != 0 {
+        let grid = i128::from(self.grid);
+        let units = floor_div_wide(total, grid);
+        let made = row(kept, units, Some(units), reason, names, "", "")?;
+        if total % grid != 0 {
             return Err(Error::held(Held::OffGrid, reason));
         }
-        if kept.is_empty() {
+        if made.terms.is_empty() {
             if total != 0 {
                 return Err(Error::held(Held::NotWhere, reason));
             }
             return Ok(());
         }
-        self.variables.extend(kept.iter().map(|(n, _)| n.clone()));
-        let units = floor_div(total, self.grid);
-        self.push_sum(Row {
-            terms: kept,
-            lower: units,
-            upper: Some(units),
-            reason: reason.into(),
-            names: names.to_vec(),
-            unit: String::new(),
-            source: String::new(),
-        });
+        self.variables
+            .extend(made.terms.iter().map(|(n, _)| n.clone()));
+        self.push_sum(made);
         Ok(())
     }
 
@@ -410,17 +505,19 @@ impl<S: Solver + Clone> Constraints<S> {
     /// decide left out, a choice of one its differences, and of none a row
     /// that nothing meets. With `left`, only those of the options. The
     /// binaries of the options stated, none where one option or none is
-    /// left.
+    /// left. Each difference, in grid units as the choice holds it, refused
+    /// past its 64 bits before it holds or drops it, and each row as `row`
+    /// refuses it.
     #[allow(clippy::too_many_arguments)]
     pub fn one_of(
         &mut self,
         name: &str,
-        options: &[Vec<Difference>],
+        options: &[Vec<Wide>],
         reason: &str,
         names: &[String],
-        big: i64,
+        big: i128,
         left: Option<&[usize]>,
-    ) -> Vec<String> {
+    ) -> Result<Vec<String>, Error> {
         self.added.push(Added::OneOf {
             name: name.into(),
             options: options.to_vec(),
@@ -428,7 +525,7 @@ impl<S: Solver + Clone> Constraints<S> {
             names: names.to_vec(),
             big,
         });
-        let given: Vec<&Vec<Difference>> = match left {
+        let given: Vec<&Vec<Wide>> = match left {
             Some(left) => left.iter().map(|&i| &options[i]).collect(),
             None => options.iter().collect(),
         };
@@ -439,13 +536,24 @@ impl<S: Solver + Clone> Constraints<S> {
                 let (mut a, mut b, mut distance) = (d.before.clone(), d.after.clone(), d.distance);
                 if let Some(&at) = self.pinned.get(&a) {
                     a = "$zero".into();
-                    distance += at;
+                    distance += i128::from(at);
                 }
                 if let Some(&at) = self.pinned.get(&b) {
                     b = "$zero".into();
-                    distance -= at;
+                    distance -= i128::from(at);
                 }
                 let units = up(distance, self.grid);
+                // In grid units, as the choice holds it, refused past its 64
+                // bits before anything holds or drops it.
+                if !in_64_bits(units) {
+                    return Err(difference_refused(
+                        &d.before,
+                        &d.after,
+                        units,
+                        "grid steps",
+                        &d.reason,
+                    ));
+                }
                 if a == b {
                     if units > 0 {
                         // This option fails wherever the point is.
@@ -456,14 +564,14 @@ impl<S: Solver + Clone> Constraints<S> {
                 held.push(Difference {
                     before: a,
                     after: b,
-                    distance: units,
+                    distance: narrow(units),
                     reason: d.reason.clone(),
                     names: d.names.clone(),
                 });
             }
             if held.is_empty() {
                 // This option holds wherever the point is.
-                return Vec::new();
+                return Ok(Vec::new());
             }
             kept.push(held);
         }
@@ -472,13 +580,13 @@ impl<S: Solver + Clone> Constraints<S> {
                 self.add(
                     &d.before,
                     &d.after,
-                    d.distance * self.grid,
+                    i128::from(d.distance) * i128::from(self.grid),
                     &d.reason,
                     &d.names,
                     "",
-                );
+                )?;
             }
-            return Vec::new();
+            return Ok(Vec::new());
         }
         if kept.is_empty() {
             self.push_sum(Row {
@@ -490,7 +598,7 @@ impl<S: Solver + Clone> Constraints<S> {
                 unit: String::new(),
                 source: String::new(),
             });
-            return Vec::new();
+            return Ok(Vec::new());
         }
         let units = up(big, self.grid);
         let mut rows: Vec<Row> = Vec::new();
@@ -499,19 +607,19 @@ impl<S: Solver + Clone> Constraints<S> {
             let binary = format!("{CHOICE}{name}.{k}");
             binaries.push(binary.clone());
             for d in option {
-                rows.push(Row {
-                    terms: vec![
+                rows.push(row(
+                    vec![
                         (d.after.clone(), 1),
                         (d.before.clone(), -1),
                         (binary.clone(), -units),
                     ],
-                    lower: d.distance - units,
-                    upper: None,
-                    reason: d.reason.clone(),
-                    names: d.names.clone(),
-                    unit: String::new(),
-                    source: String::new(),
-                });
+                    i128::from(d.distance) - units,
+                    None,
+                    &d.reason,
+                    &d.names,
+                    "",
+                    "",
+                )?);
             }
         }
         rows.push(Row {
@@ -532,12 +640,13 @@ impl<S: Solver + Clone> Constraints<S> {
             options: kept.into_iter().zip(binaries.iter().cloned()).collect(),
             rows: ids,
         });
-        binaries
+        Ok(binaries)
     }
 
     /// Rows of the solve's alone, over `auxiliary` variables of their own,
     /// which `settle` drops with the choices (`transient`): their ids, for
-    /// `release`.
+    /// `release`. Each row is of 64 bits already, as [`row`] made it, which
+    /// refused it where the Python's `transient` refuses it.
     pub fn transient(
         &mut self,
         rows: Vec<Row>,
@@ -556,22 +665,23 @@ impl<S: Solver + Clone> Constraints<S> {
         ids
     }
 
-    /// Whether the differences prove `b >= a + distance` (`holds`).
-    pub fn holds(&mut self, a: &str, b: &str, distance: i64) -> Result<bool, Error> {
+    /// Whether the differences prove `b >= a + distance` (`holds`), exact.
+    pub fn holds(&mut self, a: &str, b: &str, distance: i128) -> Result<bool, Error> {
         let (low, _) = self.between(a, b)?;
         Ok(low.is_some_and(|low| low >= distance))
     }
 
-    /// `b >= a + distance` as the edges state it (`unpinned`).
-    pub fn unpinned(&self, a: &str, b: &str, distance: i64) -> (String, String, i64) {
+    /// `b >= a + distance` as the edges state it (`unpinned`), the
+    /// distance in grid units, exact.
+    pub fn unpinned(&self, a: &str, b: &str, distance: i128) -> (String, String, i128) {
         let (mut a, mut b, mut distance) = (a.to_string(), b.to_string(), distance);
         if let Some(&at) = self.pinned.get(&a) {
             a = "$zero".into();
-            distance += at;
+            distance += i128::from(at);
         }
         if let Some(&at) = self.pinned.get(&b) {
             b = "$zero".into();
-            distance -= at;
+            distance -= i128::from(at);
         }
         (a, b, up(distance, self.grid))
     }
@@ -584,7 +694,7 @@ impl<S: Solver + Clone> Constraints<S> {
         for (k, e) in self.edges.iter().enumerate() {
             out.setdefault(e.before.as_str(), Vec::new).push(k);
         }
-        let mut found: HashMap<&str, i64> = HashMap::from([(start, 0)]);
+        let mut found: HashMap<&str, i128> = HashMap::from([(start, 0)]);
         let mut parent: HashMap<&str, usize> = HashMap::new();
         let mut queue = std::collections::VecDeque::from([start]);
         let mut queued: BTreeSet<&str> = BTreeSet::from([start]);
@@ -592,7 +702,7 @@ impl<S: Solver + Clone> Constraints<S> {
             queued.remove(before);
             for &k in out.get(&before).map(Vec::as_slice).unwrap_or(&[]) {
                 let e = &self.edges[k];
-                let length = found[before] + e.distance;
+                let length = found[before] + i128::from(e.distance);
                 if found.get(e.after.as_str()).copied().unwrap_or(length - 1) < length {
                     found.insert(&e.after, length);
                     parent.insert(&e.after, k);
@@ -617,16 +727,16 @@ impl<S: Solver + Clone> Constraints<S> {
     }
 
     /// The least and the greatest that the differences let `b - a` be
-    /// (`between`).
-    pub fn between(&mut self, a: &str, b: &str) -> Result<(Option<i64>, Option<i64>), Error> {
-        let (mut a, mut b, mut offset) = (a.to_string(), b.to_string(), 0);
+    /// (`between`), exact.
+    pub fn between(&mut self, a: &str, b: &str) -> Result<(Option<i128>, Option<i128>), Error> {
+        let (mut a, mut b, mut offset) = (a.to_string(), b.to_string(), 0_i128);
         if let Some(&at) = self.pinned.get(&a) {
             a = "$zero".into();
-            offset += at;
+            offset += i128::from(at);
         }
         if let Some(&at) = self.pinned.get(&b) {
             b = "$zero".into();
-            offset -= at;
+            offset -= i128::from(at);
         }
         if a == b {
             return Ok((Some(-offset), Some(-offset)));
@@ -639,12 +749,13 @@ impl<S: Solver + Clone> Constraints<S> {
     /// The choices that the solve made, each replaced by the first of its
     /// options that `coordinates` stand in, and the transient rows dropped;
     /// the coordinates without the binaries (`settle`). The next metric
-    /// carries on the work of the last.
-    pub fn settle(&mut self, coordinates: &[(String, i64)]) -> Result<Vec<(String, i64)>, Error> {
+    /// carries on the work of the last. Each held difference is refused as
+    /// `add` refuses it.
+    pub fn settle(&mut self, coordinates: &[(String, i128)]) -> Result<Vec<(String, i128)>, Error> {
         if self.choices.is_empty() && self.transient.is_empty() {
             return Ok(coordinates.to_vec());
         }
-        let at: HashMap<&str, i64> = coordinates.iter().map(|(n, v)| (n.as_str(), *v)).collect();
+        let at: HashMap<&str, i128> = coordinates.iter().map(|(n, v)| (n.as_str(), *v)).collect();
         let mut rows: BTreeSet<usize> = self
             .choices
             .iter()
@@ -660,9 +771,10 @@ impl<S: Solver + Clone> Constraints<S> {
         let mut held: Vec<Difference> = Vec::new();
         for choice in &self.choices {
             let stood = choice.options.iter().find(|(option, _)| {
-                option
-                    .iter()
-                    .all(|d| at[d.after.as_str()] - at[d.before.as_str()] >= d.distance * self.grid)
+                option.iter().all(|d| {
+                    at[d.after.as_str()] - at[d.before.as_str()]
+                        >= i128::from(d.distance) * i128::from(self.grid)
+                })
             });
             match stood {
                 Some((option, _)) => held.extend(option.iter().cloned()),
@@ -694,11 +806,11 @@ impl<S: Solver + Clone> Constraints<S> {
             self.add(
                 &d.before,
                 &d.after,
-                d.distance * self.grid,
+                i128::from(d.distance) * i128::from(self.grid),
                 &d.reason,
                 &d.names,
                 "",
-            );
+            )?;
         }
         let old = self.metric.take();
         self.metric = if !self.sums.is_empty() || !self.extent.is_empty() {
@@ -732,13 +844,13 @@ impl<S: Solver + Clone> Constraints<S> {
 
     /// The point at which the metric solve decides `ties`: `levels`, the
     /// objective, the extent and `preference`, then `ties` in turn
-    /// (`decide`).
+    /// (`decide`), each coordinate exact.
     pub fn decide(
         &mut self,
         levels: &[(String, Vec<(String, i64)>)],
         preference: &[(String, i64)],
         ties: &[String],
-    ) -> Result<Vec<(String, i64)>, Error> {
+    ) -> Result<Vec<(String, i128)>, Error> {
         self.check_differences()?;
         let (objective, extent) = (terms_of(&self.objective), terms_of(&self.extent));
         let solved = self.metric_of().solve(
@@ -750,16 +862,26 @@ impl<S: Solver + Clone> Constraints<S> {
             levels,
             Some(preference),
         )?;
-        Ok(solved
+        Ok(self.scaled(solved))
+    }
+
+    /// `solved`, in grid units, in nm, exact.
+    fn scaled(&self, solved: Vec<(String, i64)>) -> Vec<(String, i128)> {
+        solved
             .into_iter()
-            .map(|(n, v)| (n, v * self.grid))
-            .collect())
+            .map(|(n, v)| (n, i128::from(v) * i128::from(self.grid)))
+            .collect()
     }
 
     /// `rows`, transient rows by their ids, over `auxiliary` variables,
     /// dropped with what they determine, and `held` stated in their place
-    /// (`release`).
-    pub fn release(&mut self, rows: &[usize], auxiliary: &[String], held: &[Difference]) {
+    /// (`release`), each refused as `add` refuses it.
+    pub fn release(
+        &mut self,
+        rows: &[usize],
+        auxiliary: &[String],
+        held: &[Wide],
+    ) -> Result<(), Error> {
         let dropped: BTreeSet<usize> = rows.iter().copied().collect();
         self.retain_sums(|id| !dropped.contains(&id));
         self.transient.retain(|id| !dropped.contains(id));
@@ -771,8 +893,9 @@ impl<S: Solver + Clone> Constraints<S> {
         self.determined
             .retain(|(before, _)| !before.iter().any(|n| gone.contains(n)));
         for d in held {
-            self.add(&d.before, &d.after, d.distance, &d.reason, &d.names, "");
+            self.add(&d.before, &d.after, d.distance, &d.reason, &d.names, "")?;
         }
+        Ok(())
     }
 
     /// `gap >= |a - b|` (`at_least_apart`).
@@ -810,8 +933,8 @@ impl<S: Solver + Clone> Constraints<S> {
     }
 
     /// The least that `after - before` can be (`bound`): the differences'
-    /// longest path, or the last solve's metric's minimum.
-    pub fn bound(&mut self, before: &str, after: &str) -> Result<Option<i64>, Error> {
+    /// longest path, or the last solve's metric's minimum, exact.
+    pub fn bound(&mut self, before: &str, after: &str) -> Result<Option<i128>, Error> {
         if self.metric.is_none() || self.sums.is_empty() {
             return self.distance(before, after);
         }
@@ -829,7 +952,7 @@ impl<S: Solver + Clone> Constraints<S> {
             }
             found => found?,
         };
-        Ok(Some(value * self.grid))
+        Ok(Some(i128::from(value) * i128::from(self.grid)))
     }
 
     /// These relations again, or the first `given` of them, with the pinned
@@ -845,9 +968,14 @@ impl<S: Solver + Clone> Constraints<S> {
         let until = given.unwrap_or(self.added.len()).min(self.added.len());
         for added in &self.added[..until] {
             match added {
-                Added::Add(e) => freed.add(
-                    &e.before, &e.after, e.distance, &e.reason, &e.names, &e.source,
-                ),
+                Added::Add {
+                    before,
+                    after,
+                    distance,
+                    reason,
+                    names,
+                    source,
+                } => freed.add(before, after, *distance, reason, names, source)?,
                 Added::Reflected {
                     a,
                     b,
@@ -878,7 +1006,7 @@ impl<S: Solver + Clone> Constraints<S> {
                     names,
                     big,
                 } => {
-                    freed.one_of(name, options, reason, names, *big, None);
+                    freed.one_of(name, options, reason, names, *big, None)?;
                 }
                 Added::AtLeastApart {
                     gap,
@@ -894,8 +1022,8 @@ impl<S: Solver + Clone> Constraints<S> {
     }
 
     /// Values of `names` that meet every relation, the last as low as it
-    /// can be, then the others in turn (`lowest`).
-    pub fn lowest(&mut self, names: &[String], narrow: bool) -> Result<Vec<(String, i64)>, Error> {
+    /// can be, then the others in turn (`lowest`), each exact.
+    pub fn lowest(&mut self, names: &[String], narrow: bool) -> Result<Vec<(String, i128)>, Error> {
         self.check_differences()?;
         if self.sums.is_empty() {
             let values = self.from_variable("$zero")?;
@@ -909,23 +1037,24 @@ impl<S: Solver + Clone> Constraints<S> {
                 missing.sort();
                 return Err(Error::Unanchored(missing));
             }
-            let half = (cpsat::BOX / 2) * self.grid;
+            let grid = i128::from(self.grid);
+            let half = i128::from(cpsat::BOX / 2) * grid;
             let witnessed = self.variables.iter().all(|n| values.get(n).is_some())
                 && values
                     .iter()
                     .all(|(_, v)| v.unsigned_abs() <= half.unsigned_abs());
             if !witnessed {
-                let at: Vec<(String, i64)> = names
+                let at: Vec<(String, i128)> = names
                     .iter()
                     .map(|n| {
                         (
                             n.clone(),
-                            floor_div(values.get(n).copied().expect("a value"), self.grid),
+                            floor_div_wide(values.get(n).copied().expect("a value"), grid),
                         )
                     })
                     .collect();
                 let mut seen = BTreeSet::new();
-                let at: Vec<(String, i64)> = at
+                let at: Vec<(String, i128)> = at
                     .into_iter()
                     .filter(|(n, _)| seen.insert(n.clone()))
                     .collect();
@@ -951,23 +1080,24 @@ impl<S: Solver + Clone> Constraints<S> {
             .filter(|n| seen.insert(n.as_str()))
             .map(|n| (n.clone(), at[n.as_str()]))
             .collect();
-        if !metric.anchored(&values)? {
+        let wide: Vec<(String, i128)> = values
+            .iter()
+            .map(|(n, v)| (n.clone(), i128::from(*v)))
+            .collect();
+        if !metric.anchored(&wide)? {
             return Err(Error::BoxDependent(names.to_vec()));
         }
-        Ok(values
-            .into_iter()
-            .map(|(n, v)| (n, v * self.grid))
-            .collect())
+        Ok(self.scaled(values))
     }
 
     /// Values that meet every relation, `objective` the least it can be,
-    /// then `extent`, then `ties` in turn (`least`).
+    /// then `extent`, then `ties` in turn (`least`), each exact.
     pub fn least(
         &mut self,
         objective: &[(String, i64)],
         extent: &[(String, i64)],
         ties: &[String],
-    ) -> Result<Vec<(String, i64)>, Error> {
+    ) -> Result<Vec<(String, i128)>, Error> {
         self.check_differences()?;
         let mut metric = self.metric_of();
         let solved = metric.solve(objective, Some(extent), ties, false, true, &[], None)?;
@@ -983,17 +1113,14 @@ impl<S: Solver + Clone> Constraints<S> {
                 results.push(n.clone());
             }
         }
-        let values: Vec<(String, i64)> = results
+        let values: Vec<(String, i128)> = results
             .iter()
-            .map(|n| (n.clone(), at[n.as_str()]))
+            .map(|n| (n.clone(), i128::from(at[n.as_str()])))
             .collect();
         if !metric.anchored(&values)? {
             return Err(Error::BoxDependent(results));
         }
-        Ok(solved
-            .into_iter()
-            .map(|(n, v)| (n, v * self.grid))
-            .collect())
+        Ok(self.scaled(solved))
     }
 
     /// The metric solve of the relations, its rows in the order that they
@@ -1033,8 +1160,8 @@ impl<S: Solver + Clone> Constraints<S> {
 
     /// Coordinates that meet every relation: the metric solve's where sums
     /// or an extent need it, else each at the least that the differences
-    /// allow (`solve`).
-    pub fn solve(&mut self) -> Result<Vec<(String, i64)>, Error> {
+    /// allow (`solve`), each exact.
+    pub fn solve(&mut self) -> Result<Vec<(String, i128)>, Error> {
         self.check_differences()?;
         if !self.sums.is_empty() || !self.extent.is_empty() {
             let (objective, extent) = (terms_of(&self.objective), terms_of(&self.extent));
@@ -1042,10 +1169,7 @@ impl<S: Solver + Clone> Constraints<S> {
             self.metric = Some(self.metric_of());
             let metric = self.metric.as_mut().expect("a metric");
             let solved = metric.solve(&objective, Some(&extent), &ties, true, true, &[], None)?;
-            return Ok(solved
-                .into_iter()
-                .map(|(n, v)| (n, v * self.grid))
-                .collect());
+            return Ok(self.scaled(solved));
         }
         let values = self.from_variable("$zero")?;
         let missing: Vec<String> = self
@@ -1119,8 +1243,10 @@ impl<S: Solver + Clone> Constraints<S> {
             .map(|e| {
                 let back = self.edge.get(&(e.after.clone(), e.before.clone()));
                 let units = floor_div(e.distance, self.grid);
+                // Exact: a distance of -2^63 has no negation of 64 bits.
                 let equal = back.is_some_and(|&b| {
-                    self.edges[b].distance == -e.distance && self.edges[b].reason == e.reason
+                    i128::from(self.edges[b].distance) == -i128::from(e.distance)
+                        && self.edges[b].reason == e.reason
                 });
                 Row {
                     terms: [(e.after.clone(), 1), (e.before.clone(), -1)]
@@ -1148,8 +1274,9 @@ impl<S: Solver + Clone> Constraints<S> {
         }
     }
 
-    /// The longest paths from `start` by the differences (`from_variable`).
-    pub fn from_variable(&mut self, start: &str) -> Result<Ordered<String, i64>, Error> {
+    /// The longest paths from `start` by the differences (`from_variable`),
+    /// exact.
+    pub fn from_variable(&mut self, start: &str) -> Result<Ordered<String, i128>, Error> {
         self.check_differences()?;
         if let Some(found) = self.paths.get(start) {
             return Ok(found.clone());
@@ -1157,7 +1284,7 @@ impl<S: Solver + Clone> Constraints<S> {
         let mut out: Adjacency<String> = Ordered::new();
         for e in &self.edges {
             out.setdefault(e.before.clone(), Ordered::new)
-                .insert(e.after.clone(), e.distance);
+                .insert(e.after.clone(), i128::from(e.distance));
         }
         let found = differences::longest(&start.to_string(), &out);
         self.paths.insert(start.into(), found.clone());
@@ -1165,8 +1292,8 @@ impl<S: Solver + Clone> Constraints<S> {
     }
 
     /// The longest path from `before` to `after` by the differences, by the
-    /// classes that equalities tie (`distance`).
-    pub fn distance(&mut self, before: &str, after: &str) -> Result<Option<i64>, Error> {
+    /// classes that equalities tie (`distance`), exact.
+    pub fn distance(&mut self, before: &str, after: &str) -> Result<Option<i128>, Error> {
         self.check_differences()?;
         if self.tied.is_none() {
             let edges: Vec<(String, String, i64)> = self

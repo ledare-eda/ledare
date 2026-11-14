@@ -145,6 +145,17 @@ impl<K: Clone + Eq + Hash, V> Ordered<K, V> {
         self.index.get(key).map(|&i| &self.entries[i].1)
     }
 
+    /// `key`'s value, to change in place, as a Python dict's value is
+    /// changed where it is.
+    pub fn get_mut<Q>(&mut self, key: &Q) -> Option<&mut V>
+    where
+        K: Borrow<Q>,
+        Q: Hash + Eq + ?Sized,
+    {
+        let i = *self.index.get(key)?;
+        Some(&mut self.entries[i].1)
+    }
+
     /// Whether it holds `key` (Python's `in`).
     pub fn contains_key<Q>(&self, key: &Q) -> bool
     where

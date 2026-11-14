@@ -49,11 +49,18 @@ def _linked(ctx, built):
     )]
 
 def _native_test_impl(ctx):
-    return _linked(ctx, ctx.attr.test[0])
+    test = ctx.attr.test[0]
+    linked = _linked(ctx, test)
+
+    # The test's own environment (a `rust_test`'s `env`), as Bazel gives it
+    # when the test runs itself.
+    if RunEnvironmentInfo in test:
+        linked.append(test[RunEnvironmentInfo])
+    return linked
 
 native_test = rule(
     implementation = _native_test_impl,
-    doc = "A test binary, compatible with the native configuration alone, run there as a test.",
+    doc = "A test binary, compatible with the native configuration alone, run there as a test, in its own environment.",
     test = True,
     attrs = {"test": attr.label(cfg = _native, mandatory = True, executable = True)},
 )

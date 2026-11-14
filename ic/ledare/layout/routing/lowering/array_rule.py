@@ -108,7 +108,7 @@ def _arrayed(tech: Tech, layer: str) -> bool:
     """Whether ``layer`` is a cut layer whose array the descriptor
     describes (`Cut.array_reach_nm`), but contacts: the rows keep their own
     arrays, and a guard ring's column its contacts from them
-    (rows/rings.py)."""
+    (rows/rings.rs)."""
     return (
         tech.is_cut(layer)
         and layer != "contact"

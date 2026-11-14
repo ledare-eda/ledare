@@ -1,29 +1,87 @@
 //! What the routing IR states, as rows of the solve, in Rust
-//! (proposals/lowering_in_rust.md, step 6): of graph_rows.py, the straight
-//! runs (`straight_runs`), the landings' tracks (`Track`, `tracks`) and
-//! the vias whose pads on a layer are one conductor (`joined`), which the
-//! reading reads; the rest of the module, the lanes and the accesses'
-//! bounds, the correspondences, the orders' differences, the anchors and
-//! the cell's edges, comes with the assembly. The graph is graph.proto's
-//! messages, its names unique, as the reading's check holds them
-//! (proofs.py's `checked`); its mappings keep their order of insertion, as
-//! the Python's dicts do (`exact::Ordered`).
+//! (proposals/lowering_in_rust.md, step 6): graph_rows.py, the straight
+//! runs (`straight_runs`) and their least lengths (`least_length`), the
+//! landings' tracks (`Track`, `tracks`) and the vias whose pads on a layer
+//! are one conductor (`joined`), which the reading reads; the accesses'
+//! bounds in their lanes (`Lanes`, `access_bounds`), the correspondences,
+//! the orders' differences (`OrderSpaces`, `order_differences`,
+//! `graph_orders`), the anchors, the landings that the rules keep from
+//! their tracks' cuts (`unstacked`), the cell's edges and the reaching
+//! ends' pulls (`reach`), which the assembly states. The graph is
+//! graph.proto's messages, its names unique, as the reading's check holds
+//! them (proofs.py's `checked`); its mappings keep their order of
+//! insertion, as the Python's dicts do (`exact::Ordered`). Each refusal is
+//! the Python's, in its words, the first that it meets. Its arithmetic on a
+//! request's coordinates is exact, as the Python's ints are; a difference
+//! is refused past the 64 bits of the Constraints where they take it
+//! (`Constraints::add`), an access's bound past those of its message, and a
+//! width or a rectangle past those of the rules' `_core` before it takes
+//! it, each in the Python's words.
 
+use std::cell::RefCell;
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 use buffa::EnumValue;
-use exact::Ordered;
+use constraints::Constraints;
+use exact::{Ordered, floor_div_wide};
+use geometry::{Rect, Side as Reaching, union_area};
 use graph_rust_proto::ledare::routing::__buffa::oneof::node::Kind;
+use graph_rust_proto::ledare::routing::boundary::Side;
+use graph_rust_proto::ledare::routing::correspondence::{Axis, Transform};
+use graph_rust_proto::ledare::routing::native_access::Side as AccessSide;
 use graph_rust_proto::ledare::routing::segment::Direction;
-use graph_rust_proto::ledare::routing::{Node, Segment, Via};
+use graph_rust_proto::ledare::routing::spatial_order::Direction as OrderDirection;
+use graph_rust_proto::ledare::routing::{
+    Boundary, Graph, Junction, NativeAccess, Node, Segment, SpatialOrder, Via,
+};
+use lowered_rows::{Object, Rows};
+use metric::{Held, Solver};
+use placing::{Footprint, Region, Wide, at, moving, static_width};
+use proofs::{direction, separated, um};
+use request::Request;
+use results::{AccessBound, BoundSide, Clusters, CutChoice};
+use routing_ir::{horizontal, transformed_side};
+use shapes::Shape;
+use spacings::Asked;
+use tech::{LeastRows, Tech};
 
-/// The track that a landing (`Via.on`) stands on (`Track`): its straight
-/// run, or None for a track of one via, which no run joins; and its two
-/// ends, the left one first.
+/// Why the graph's relations can't be stated: the lowering's refusal, in
+/// the Python's words (`LayoutError`); an UnspecifiedGeometry, metal that
+/// the routing doesn't say how to clear; the relations' own failure, a
+/// ConstraintError (a reflection off the grid, the differences' cycle that a
+/// proof checks first) or the metric's, which a proof's bound raises; or
+/// the rules' (`TechError`).
 #[derive(Clone, Debug, PartialEq)]
-pub struct Track {
-    pub run: Option<Vec<Segment>>,
-    pub ends: (String, String),
+pub enum Error {
+    Layout(String),
+    Geometry(String),
+    Constraint(metric::Error),
+    Rules(tech::Error),
+}
+
+impl From<metric::Error> for Error {
+    fn from(error: metric::Error) -> Error {
+        match error {
+            // A refusal of the request, a LayoutError.
+            metric::Error::Refused(text) => Error::Layout(text),
+            error => Error::Constraint(error),
+        }
+    }
+}
+
+impl From<tech::Error> for Error {
+    fn from(error: tech::Error) -> Error {
+        Error::Rules(error)
+    }
+}
+
+impl From<spacings::Error> for Error {
+    fn from(error: spacings::Error) -> Error {
+        match error {
+            spacings::Error::Layout(text) => Error::Layout(text),
+            spacings::Error::Rules(error) => Error::Rules(error),
+        }
+    }
 }
 
 /// The graph's straight runs in a cycle, which no run starts: the
@@ -31,14 +89,6 @@ pub struct Track {
 /// (failures.py's `Held`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RunCycle;
-
-/// Whether `segment` runs left or right (graph.py's `horizontal`).
-pub fn horizontal(segment: &Segment) -> bool {
-    matches!(
-        segment.direction.as_known(),
-        Some(Direction::RIGHT | Direction::LEFT)
-    )
-}
 
 /// `alias`'s point of `name`. Panics where it has none, where the Python
 /// raises KeyError: every end of a segment is a node, as the reading's
@@ -130,6 +180,15 @@ pub fn straight_runs(
         return Err(RunCycle);
     }
     Ok(runs)
+}
+
+/// The track that a landing (`Via.on`) stands on (`Track`): its straight
+/// run, or None for a track of one via, which no run joins; and its two
+/// ends, the left one first.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Track {
+    pub run: Option<Vec<Segment>>,
+    pub ends: (String, String),
 }
 
 /// The track that each landing of `landings` stands on (`tracks`): the
@@ -278,6 +337,1660 @@ pub fn joined(
         }
     }
     found
+}
+
+/// `joined` of `graph`'s segments and its landings' tracks, read as a
+/// lowering reads them, a via at a pin by the pin's name (`joined_of`).
+/// RunCycle where its runs chain in a cycle, a LayoutError's words where
+/// no run joins a landing's track's ends, as `straight_runs` and `tracks`
+/// refuse them.
+pub fn joined_of(graph: &Graph) -> Result<Ordered<Pair, BTreeSet<String>>, JoinedError> {
+    let mut nodes: Ordered<String, Node> = Ordered::new();
+    for n in &graph.nodes {
+        nodes.insert(proofs::name(n).to_string(), n.clone());
+    }
+    let mut alias: Ordered<String, String> = Ordered::new();
+    let mut landings: Ordered<String, Via> = Ordered::new();
+    for (name, n) in nodes.iter() {
+        let point = match &n.kind {
+            Some(Kind::Via(v)) => match &v.at {
+                Some(at) if !at.is_empty() => at.clone(),
+                _ => name.clone(),
+            },
+            _ => name.clone(),
+        };
+        alias.insert(name.clone(), point);
+        if let Some(Kind::Via(v)) = &n.kind
+            && v.on.as_option().is_some()
+        {
+            landings.insert(name.clone(), (**v).clone());
+        }
+    }
+    let runs = straight_runs(&graph.segments, &alias).map_err(|_| JoinedError::RunCycle)?;
+    let found = tracks(&landings, &runs, &alias).map_err(JoinedError::Layout)?;
+    Ok(joined(&nodes, &graph.segments, &found))
+}
+
+/// Why `joined_of` can't read a graph: its runs in a cycle, or a landing's
+/// track that no run joins, in the Python's words.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum JoinedError {
+    RunCycle,
+    Layout(String),
+}
+
+/// A node of `nodes` by name as a via, None where it is none or isn't
+/// there (`isinstance(nodes.get(name), Via)`).
+fn via_of<'a>(nodes: &'a Ordered<String, Node>, name: &str) -> Option<&'a Via> {
+    match nodes.get(name).and_then(|n| n.kind.as_ref()) {
+        Some(Kind::Via(via)) => Some(via),
+        _ => None,
+    }
+}
+
+/// A node as a boundary, None where it is another kind.
+fn boundary_of(node: Option<&Node>) -> Option<&Boundary> {
+    match node.and_then(|n| n.kind.as_ref()) {
+        Some(Kind::Boundary(boundary)) => Some(boundary),
+        _ => None,
+    }
+}
+
+/// A boundary's side as the Python spells it. Panics on one that
+/// graph.proto doesn't know, which the request's decoding refuses.
+fn side_name(side: &EnumValue<Side>) -> &'static str {
+    match side.as_known() {
+        Some(Side::TOP) => "top",
+        Some(Side::BOTTOM) => "bottom",
+        Some(Side::LEFT) => "left",
+        Some(Side::RIGHT) => "right",
+        _ => panic!("a boundary of no side"),
+    }
+}
+
+/// A side as how far a rectangle reaches toward it (abutment.py's `reach`).
+fn reaching(side: &str) -> Reaching {
+    match side {
+        "top" => Reaching::Top,
+        "bottom" => Reaching::Bottom,
+        "left" => Reaching::Left,
+        _ => Reaching::Right,
+    }
+}
+
+/// How far `rect` reaches toward `side` (abutment.py's `reach`), exact.
+fn reach_of(rect: &Rect, side: &str) -> i128 {
+    i128::from(rect.reach(reaching(side)))
+}
+
+/// A correspondence's transform as the Python spells it, "" for one that
+/// graph.proto doesn't know, which the request's decoding refuses.
+fn transform_name(transform: &EnumValue<Transform>) -> &'static str {
+    match transform.as_known() {
+        Some(Transform::MIRROR_X) => "mirror_x",
+        Some(Transform::MIRROR_Y) => "mirror_y",
+        Some(Transform::HALF_TURN) => "half_turn",
+        _ => "",
+    }
+}
+
+/// The narrower of a rectangle's width and its height, as the rules'
+/// wide space takes it, exact, as the Python's ints are.
+fn narrowest(r: &Rect) -> i128 {
+    let width = i128::from(r.x1) - i128::from(r.x0);
+    let height = i128::from(r.y1) - i128::from(r.y0);
+    width.min(height)
+}
+
+/// The space that `layer`'s metal `width` wide keeps (`_wide_space`,
+/// `Tech::wide_space`), `what` that metal: refused where the width passes
+/// the 64 bits in which the rules take it, before they take it, in the
+/// Python's words.
+fn wide_space(tech: &Tech, layer: &str, width: i128, what: &str) -> Result<i64, Error> {
+    let Ok(taken) = i64::try_from(width) else {
+        return Err(Error::Layout(format!(
+            "{what}: {width} nm wide, past the 64 bits in which the rules take a width"
+        )));
+    };
+    Ok(tech.wide_space(layer, taken)?)
+}
+
+/// `difference` stated (`constraints.add(*difference)`), refused where the
+/// Constraints would hold it past their 64 bits.
+fn add<S: Solver + Clone>(
+    constraints: &mut Constraints<S>,
+    difference: &Wide,
+) -> Result<(), Error> {
+    constraints.add(
+        &difference.before,
+        &difference.after,
+        difference.distance,
+        &difference.reason,
+        &difference.names,
+        "",
+    )?;
+    Ok(())
+}
+
+/// What `access_bounds` reads of a lowering's (`Lanes`): its rules and
+/// graph, each node by name, the pads at each node (`caps`), the accesses
+/// whose cuts the solve chooses, the shapes and pins as placed, what is
+/// drawn before the routing by layer, the space that a layerless object
+/// keeps, the stated spaces, and what moves with each row and frame. What
+/// the reading holds it borrows; what the assembly makes for it, it owns.
+pub struct Lanes<'a> {
+    pub tech: &'a Tech,
+    pub graph: &'a Graph,
+    pub nodes: &'a Ordered<String, Node>,
+    pub caps: Ordered<String, Vec<Shape>>,
+    pub access_choice: Ordered<String, Vec<CutChoice>>,
+    pub placed_shapes: &'a [Shape],
+    pub placed_terminals: Ordered<String, Shape>,
+    pub drawn_by_layer: Ordered<String, Vec<Shape>>,
+    pub default_space: i64,
+    pub spaced: &'a Asked,
+    pub shape_rows: &'a Ordered<Shape, String>,
+    pub shape_frames: &'a Ordered<Shape, String>,
+    pub rows_at: &'a Ordered<String, i64>,
+}
+
+/// The pads at a node as a caller gives them (`capsf`), by option where
+/// the solve chooses the cuts of what stands there.
+pub type Caps<'c> = &'c dyn Fn(&str) -> Vec<Shape>;
+
+/// The bounds of the accesses' landings by native metal in their lanes,
+/// but for metal that `proofs` already prove them clear of
+/// (`access_bounds`): the Constraints as the rows are placed, or the same
+/// relations with the rows free (the room), where a proof holds wherever
+/// they move. The pads at each node as `capsf` gives them, else `caps`';
+/// those of the access `only` alone where given, else of each access but
+/// those whose cuts the solve chooses (`access_choice`), which the caller
+/// bounds by option. Each access's refusal in the Python's words, in the
+/// graph's order.
+pub fn access_bounds<S: Solver + Clone>(
+    lanes: &Lanes,
+    proofs: &mut Constraints<S>,
+    capsf: Option<Caps>,
+    only: Option<&str>,
+) -> Result<(Vec<Wide>, Vec<AccessBound>), Error> {
+    let mut bounds: Vec<AccessBound> = Vec::new();
+    let mut edges: Vec<Wide> = Vec::new();
+    let caps_here = |n: &str| -> Vec<Shape> {
+        match capsf {
+            Some(f) => f(n),
+            // Python's KeyError where `caps` doesn't hold the node: it holds
+            // every node.
+            None => lanes.caps.get(n).expect("a node's pads").clone(),
+        }
+    };
+    for access in &lanes.graph.accesses {
+        if only.is_some_and(|only| access.name != only) {
+            continue;
+        }
+        if only.is_none() && lanes.access_choice.contains_key(access.name.as_str()) {
+            continue;
+        }
+        let (terminal, low_x, landing) = access_lane(lanes, proofs, access, &caps_here)?;
+        let (below, above) = lane_metal(
+            lanes, proofs, access, &caps_here, &terminal, low_x, &landing,
+        )?;
+        lane_bounds(
+            lanes,
+            access,
+            &landing,
+            &below,
+            &above,
+            &mut edges,
+            &mut bounds,
+        )?;
+    }
+    Ok((edges, bounds))
+}
+
+/// Whether `segment` runs the way that `side` names, up or down.
+fn runs_to(segment: &Segment, side: &EnumValue<AccessSide>) -> bool {
+    match side.as_known() {
+        Some(AccessSide::UP) => segment.direction.as_known() == Some(Direction::UP),
+        Some(AccessSide::DOWN) => segment.direction.as_known() == Some(Direction::DOWN),
+        _ => false,
+    }
+}
+
+/// `access`'s pin's terminal, the x of its landing's lane, from its pads,
+/// and the landing's envelope about its point (`_access_lane`); a
+/// LayoutError for an access without a native pin, a via, a vertical side,
+/// native metal of its net over its window, its straight escape, a fixed
+/// lane, or an envelope of vias on its landing's track.
+fn access_lane<S: Solver + Clone>(
+    lanes: &Lanes,
+    proofs: &mut Constraints<S>,
+    access: &NativeAccess,
+    caps_here: &dyn Fn(&str) -> Vec<Shape>,
+) -> Result<(Shape, i128, Rect), Error> {
+    let name = &access.name;
+    let refused = |what: &str| Err(Error::Layout(format!("{name}: {what}")));
+    let vertical = matches!(
+        access.side.as_known(),
+        Some(AccessSide::UP | AccessSide::DOWN)
+    );
+    let Some(terminal) = lanes.placed_terminals.get(access.pin.as_str()) else {
+        return refused("access needs a native pin, via and vertical side");
+    };
+    if !vertical || via_of(lanes.nodes, &access.landing).is_none() {
+        return refused("access needs a native pin, via and vertical side");
+    }
+    let terminal = terminal.clone();
+    if !lanes.placed_shapes.iter().any(|s| {
+        s.layer == terminal.layer && s.net == terminal.net && s.rect.contains(&terminal.rect)
+    }) {
+        return refused("native access window is not covered by existing same-net metal");
+    }
+    if !lanes.graph.segments.iter().any(|s| {
+        s.start == access.pin
+            && s.end == access.landing
+            && s.layer == terminal.layer
+            && runs_to(s, &access.side)
+    }) {
+        return refused("missing selected straight native escape");
+    }
+    // Python's ValueError of no rectangles where the pin has no pad on its
+    // layer: its escape's end has one, which the check above holds.
+    let pad = Rect::bounding(
+        caps_here(&access.pin)
+            .iter()
+            .filter(|s| s.layer == terminal.layer)
+            .map(|s| s.rect),
+    )
+    .expect("the escape's end on the pin's layer");
+    let low_x = i128::from(terminal.rect.x0) - i128::from(pad.x0);
+    let high_x = i128::from(terminal.rect.x1) - i128::from(pad.x1);
+    if low_x != high_x {
+        return refused("native access currently requires a fixed x lane");
+    }
+    // Reserve the whole landing envelope, just as an explicit order against
+    // a placed object does. This is intentionally conservative across layers.
+    if access
+        .envelope
+        .iter()
+        .any(|n| via_of(lanes.nodes, n).is_none())
+    {
+        return refused("access envelope needs via references");
+    }
+    let landing_y = format!("{}.y", access.landing);
+    for n in &access.envelope {
+        let y = format!("{n}.y");
+        if proofs.distance(&landing_y, &y)? != Some(0)
+            || proofs.distance(&y, &landing_y)? != Some(0)
+        {
+            return refused("access envelope vias must share the collector track");
+        }
+    }
+    // A via's pads, which its landing and its envelope's hold.
+    let landing = Rect::bounding(
+        std::iter::once(&access.landing)
+            .chain(&access.envelope)
+            .flat_map(|n| caps_here(n))
+            .map(|s| s.rect),
+    )
+    .expect("a via's pads");
+    Ok((terminal, low_x, landing))
+}
+
+/// The native metal on `access`'s pin's layer in its landing's lane that
+/// `proofs` don't prove its landing clear of, below its window and above
+/// it (`_lane_metal`); an UnspecifiedGeometry for metal in the lane beside
+/// its window.
+fn lane_metal<S: Solver + Clone>(
+    lanes: &Lanes,
+    proofs: &mut Constraints<S>,
+    access: &NativeAccess,
+    caps_here: &dyn Fn(&str) -> Vec<Shape>,
+    terminal: &Shape,
+    low_x: i128,
+    landing: &Rect,
+) -> Result<(Vec<Shape>, Vec<Shape>), Error> {
+    let tech = lanes.tech;
+    let mut below = Vec::new();
+    let mut above = Vec::new();
+    let feet: Vec<(Footprint, Shape)> = caps_here(&access.landing)
+        .into_iter()
+        .filter(|s| s.layer == terminal.layer)
+        .map(|own| {
+            (
+                at(&access.landing, &access.landing, &own, BTreeSet::new()),
+                own,
+            )
+        })
+        .collect();
+    let lane = (
+        low_x + i128::from(landing.x0),
+        low_x + i128::from(landing.x1),
+    );
+    let space = i128::from(lanes.default_space);
+    let drawn = lanes
+        .drawn_by_layer
+        .get(terminal.layer.as_str())
+        .map_or(&[][..], Vec::as_slice);
+    for shape in drawn {
+        let r = shape.rect;
+        if shape.net == terminal.net
+            && !unjoinable(tech, &terminal.layer, &r, &terminal.rect, lane)?
+        {
+            continue;
+        }
+        // Metal outside the landing's lane needn't be proven clear: the
+        // bound is for what it lands between. As the proof would first,
+        // check the differences, whose cycle is the error.
+        if !feet.is_empty() {
+            proofs.check_differences()?;
+        }
+        if i128::from(r.x1) + space <= lane.0 || lane.1 + space <= i128::from(r.x0) {
+            continue;
+        }
+        if !feet.is_empty() {
+            let mut clear = true;
+            for (foot, own) in &feet {
+                let theirs = moving(
+                    &proofs.pinned,
+                    "native",
+                    shape,
+                    lanes.shape_rows,
+                    lanes.rows_at,
+                    lanes.shape_frames,
+                );
+                let gap = lanes
+                    .spaced
+                    .between(tech, &shape.layer, &terminal.net, &shape.net)?
+                    .max(wide_space(
+                        tech,
+                        &shape.layer,
+                        narrowest(&r),
+                        &format!(
+                            "{}: native {} ({}) {r}",
+                            access.name, shape.layer, shape.net
+                        ),
+                    )?)
+                    .max(wide_space(
+                        tech,
+                        &own.layer,
+                        narrowest(&own.rect),
+                        &format!(
+                            "{}: its landing's {} pad {}",
+                            access.name, own.layer, own.rect
+                        ),
+                    )?);
+                if !separated(proofs, foot, &theirs, gap, None)? {
+                    clear = false;
+                    break;
+                }
+            }
+            if clear {
+                // An authored relation already selects a safe side. Do not
+                // add a stronger cross-layer envelope margin to that proven
+                // clearance.
+                continue;
+            }
+        }
+        if r.y1 <= terminal.rect.y0 {
+            below.push(shape.clone());
+        } else if r.y0 >= terminal.rect.y1 {
+            above.push(shape.clone());
+        } else {
+            return Err(Error::Geometry(format!(
+                "{}: native {} ({}) {r} obstructs the selected access lane alongside its \
+                 window; select another native window",
+                access.name, shape.layer, shape.net
+            )));
+        }
+    }
+    Ok((below, above))
+}
+
+/// The first of `shapes` whose key is the greatest, as Python's `max`
+/// returns the first of equal keys.
+fn first_max<K: Ord>(shapes: &[Shape], key: impl Fn(&Shape) -> K) -> &Shape {
+    let mut best = &shapes[0];
+    for s in &shapes[1..] {
+        if key(s) > key(best) {
+            best = s;
+        }
+    }
+    best
+}
+
+/// The first of `shapes` whose key is the least, as Python's `min` does.
+fn first_min<K: Ord>(shapes: &[Shape], key: impl Fn(&Shape) -> K) -> &Shape {
+    let mut best = &shapes[0];
+    for s in &shapes[1..] {
+        if key(s) < key(best) {
+            best = s;
+        }
+    }
+    best
+}
+
+/// `edges` and `bounds` with `access`'s landing kept above the highest of
+/// the metal `below` its window and below the lowest of that `above` it,
+/// each from the offset of the row that the metal is of (`_lane_bounds`).
+/// A bound's limit is refused past the 64 bits in which its record holds
+/// it, as its message does, before the record holds it (`_limit`).
+fn lane_bounds(
+    lanes: &Lanes,
+    access: &NativeAccess,
+    landing: &Rect,
+    below: &[Shape],
+    above: &[Shape],
+    edges: &mut Vec<Wide>,
+    bounds: &mut Vec<AccessBound>,
+) -> Result<(), Error> {
+    let space = i128::from(lanes.default_space);
+    let landing_y = format!("{}.y", access.landing);
+    // From the offset of the row that the obstacle is of.
+    let row_of = |obstacle: &Shape| -> (String, i128) {
+        let row = lanes
+            .shape_rows
+            .get(obstacle)
+            .map_or("$zero", String::as_str)
+            .to_string();
+        let at = i128::from(lanes.rows_at.get(row.as_str()).copied().unwrap_or(0));
+        (row, at)
+    };
+    if !below.is_empty() {
+        let obstacle = first_max(below, |s| (s.rect.y1, s.net.clone(), s.rect.x0, s.rect.x1));
+        let limit = i128::from(obstacle.rect.y1) + space - i128::from(landing.y0);
+        let (row, at) = row_of(obstacle);
+        edges.push(Wide::new(
+            &row,
+            &landing_y,
+            limit - at,
+            &format!(
+                "{}: access above native {} ({}) {}",
+                access.name, obstacle.layer, obstacle.net, obstacle.rect
+            ),
+            &[&access.name],
+        ));
+        bounds.push(AccessBound {
+            access: access.name.clone(),
+            obstacle: obstacle.clone(),
+            side: BoundSide::Above,
+            limit: limit_of(access, obstacle, "above", limit)?,
+        });
+    }
+    if !above.is_empty() {
+        let obstacle = first_min(above, |s| (s.rect.y0, s.net.clone(), s.rect.x0, s.rect.x1));
+        let limit = i128::from(obstacle.rect.y0) - space - i128::from(landing.y1);
+        let (row, at) = row_of(obstacle);
+        edges.push(Wide::new(
+            &landing_y,
+            &row,
+            at - limit,
+            &format!(
+                "{}: access below native {} ({}) {}",
+                access.name, obstacle.layer, obstacle.net, obstacle.rect
+            ),
+            &[&access.name],
+        ));
+        bounds.push(AccessBound {
+            access: access.name.clone(),
+            obstacle: obstacle.clone(),
+            side: BoundSide::Below,
+            limit: limit_of(access, obstacle, "below", limit)?,
+        });
+    }
+    Ok(())
+}
+
+/// `access`'s landing's bound `side` the native `obstacle`, `limit`,
+/// refused where it passes the 64 bits in which its record and its message
+/// hold it (`_limit`), in the Python's words.
+fn limit_of(
+    access: &NativeAccess,
+    obstacle: &Shape,
+    side: &str,
+    limit: i128,
+) -> Result<i64, Error> {
+    i64::try_from(limit).map_err(|_| {
+        Error::Layout(format!(
+            "{}: a bound of {limit} nm {side} native {} ({}) {}, past the 64 bits in which its \
+             message holds it",
+            access.name, obstacle.layer, obstacle.net, obstacle.rect
+        ))
+    })
+}
+
+/// Whether `node` is a boundary on a side that `axis` crosses (`_across`).
+fn across(node: Option<&Node>, axis: &str) -> bool {
+    match boundary_of(node) {
+        None => false,
+        Some(b) => {
+            axis == if matches!(side_name(&b.side), "top" | "bottom") {
+                "y"
+            } else {
+                "x"
+            }
+        }
+    }
+}
+
+/// The relations of `graph`'s correspondences (`correspondences`): each
+/// pair's points reflected about the centre of its two native pins, which
+/// moves with their rows (`pin_rows`, across the frames `pin_frames`), or
+/// about a free centre, or alike where the transform keeps the axis, each
+/// of their rows carrying the correspondence's name. Each refusal in the
+/// Python's words, and a ConstraintError of a reflection off the grid; a
+/// total narrows to the 64 bits of the Constraints.
+#[allow(clippy::too_many_arguments)]
+pub fn correspondences<S: Solver + Clone>(
+    constraints: &mut Constraints<S>,
+    graph: &Graph,
+    nodes: &Ordered<String, Node>,
+    terminals: &Ordered<String, Shape>,
+    pin_rows: &Ordered<String, String>,
+    pin_frames: &Ordered<String, String>,
+    rows_at: &Ordered<String, i64>,
+) -> Result<(), Error> {
+    let names: HashSet<&str> = graph
+        .correspondences
+        .iter()
+        .map(|c| c.name.as_str())
+        .collect();
+    if names.len() != graph.correspondences.len() {
+        return Err(Error::Layout("correspondences need unique names".into()));
+    }
+    for c in &graph.correspondences {
+        let transform = transform_name(&c.transform);
+        if c.name.is_empty() || c.pairs.is_empty() || transform.is_empty() {
+            return Err(Error::Layout(format!(
+                "{}: correspondence needs pairs and a supported transform",
+                c.name
+            )));
+        }
+        // An unset `about`, which the decoding refuses, reads as two empty
+        // names, which no terminal has.
+        let about = c.about.as_option().cloned().unwrap_or_default();
+        let (p, q) = (about.first.as_str(), about.second.as_str());
+        let (Some(first), Some(second)) = (terminals.get(p), terminals.get(q)) else {
+            return Err(Error::Layout(format!(
+                "{}: about must name two native pins",
+                c.name
+            )));
+        };
+        let (first, second) = (first.rect, second.rect);
+        // The rows that the centre moves with across them: those of its
+        // pins; and across the frames, their frames.
+        let about_rows: Vec<String> = [p, q]
+            .iter()
+            .filter_map(|n| pin_rows.get(*n).cloned())
+            .collect();
+        let about_frames: Vec<String> = [p, q]
+            .iter()
+            .filter_map(|n| pin_frames.get(*n).cloned())
+            .collect();
+        let free: Vec<&str> = c
+            .free
+            .iter()
+            .filter_map(|a| match a.as_known() {
+                Some(Axis::X) => Some("x"),
+                Some(Axis::Y) => Some("y"),
+                _ => None,
+            })
+            .collect();
+        for pair in &c.pairs {
+            let (a, b) = (pair.first.as_str(), pair.second.as_str());
+            let (Some(one), Some(other)) = (nodes.get(a), nodes.get(b)) else {
+                return Err(Error::Layout(format!(
+                    "{}: unknown counterpart {a}, {b}",
+                    c.name
+                )));
+            };
+            let (one, other) = (boundary_of(Some(one)), boundary_of(Some(other)));
+            if (one.is_some() || other.is_some())
+                && !match (one, other) {
+                    (Some(one), Some(other)) => {
+                        match (one.side.as_known(), c.transform.as_known()) {
+                            (Some(side), Some(t)) => {
+                                transformed_side(side, t) == other.side.as_known()
+                            }
+                            _ => false,
+                        }
+                    }
+                    _ => false,
+                }
+            {
+                return Err(Error::Layout(format!(
+                    "{}: {a} and {b}: a boundary's counterpart under {transform} is a \
+                     boundary on the side it mirrors to",
+                    c.name
+                )));
+            }
+            let wide = |v: i64| i128::from(v);
+            for (axis, twice_total) in [
+                (
+                    "x",
+                    wide(first.x0) + wide(first.x1) + wide(second.x0) + wide(second.x1),
+                ),
+                (
+                    "y",
+                    wide(first.y0) + wide(first.y1) + wide(second.y0) + wide(second.y1),
+                ),
+            ] {
+                if [a, b].iter().any(|n| across(nodes.get(*n), axis)) {
+                    // A boundary is at the cell's edge across its side, where
+                    // everything else puts it: no image moves it.
+                    continue;
+                }
+                // A pair of a node with itself holds it on the centre.
+                let (mate, whose) = if a != b {
+                    (b, "their")
+                } else {
+                    ("its own image,", "its")
+                };
+                let named = format!("{}: {transform} {a}, {mate}", c.name);
+                let reflects = transform == "half_turn" || transform == format!("mirror_{axis}");
+                let (one, two) = (format!("{a}.{axis}"), format!("{b}.{axis}"));
+                if reflects && free.contains(&axis) {
+                    constraints.reflected_about(
+                        &one,
+                        &two,
+                        &format!("$centre.{}.{axis}", c.name),
+                        &format!("{named} about {whose} free centre ({axis})"),
+                        &[a.to_string(), b.to_string()],
+                        &c.name,
+                    );
+                } else if reflects {
+                    let reason = format!("{named} about {p}, {q} ({axis})");
+                    if twice_total % 2 != 0 {
+                        return Err(Error::Constraint(metric::Error::held(
+                            Held::ReflectionGrid,
+                            &reason,
+                        )));
+                    }
+                    let rows = if axis == "y" {
+                        &about_rows
+                    } else {
+                        &about_frames
+                    };
+                    // Python's KeyError where `rows_at` doesn't hold a pin's
+                    // row: it holds every row's and frame's offset.
+                    let moved: i128 = rows
+                        .iter()
+                        .map(|r| i128::from(*rows_at.get(r.as_str()).expect("an offset")))
+                        .sum();
+                    constraints.reflected(
+                        &one,
+                        &two,
+                        floor_div_wide(twice_total, 2) - moved,
+                        &reason,
+                        &[a, b, p, q].map(String::from),
+                        rows,
+                        &c.name,
+                    )?;
+                } else {
+                    constraints.equal(
+                        &one,
+                        &two,
+                        &format!("{named} alike in {axis}"),
+                        &[a.to_string(), b.to_string()],
+                        &c.name,
+                    )?;
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// The layers that an order keeps a footprint's shapes apart on, the order's
+/// layers and those of the two that a gap is cached by.
+type GapKey = (Vec<String>, Option<Vec<String>>, Option<Vec<String>>);
+
+/// What `order_differences` reads of a lowering's (`OrderSpaces`): its
+/// rules, each object's footprints (`extents`), each segment's own (`own`,
+/// of an order of its items' own shapes), what widens some, the objects'
+/// layers and spaces of their own, the space that a layerless object keeps,
+/// the stated spaces and the clusters' gaps; and its caches, of the space
+/// between two layers' shapes and of the wide metal's space at a width.
+pub struct OrderSpaces<'a> {
+    pub tech: &'a Tech,
+    pub extents: Ordered<String, Vec<Footprint>>,
+    pub own: Ordered<String, Vec<Footprint>>,
+    pub widened_by: &'a Ordered<String, String>,
+    pub objects: &'a Ordered<String, Object>,
+    pub default_space: i64,
+    pub spaced: &'a Asked,
+    pub clustered: Clusters,
+    pub gaps: RefCell<HashMap<GapKey, Option<i64>>>,
+    pub wide: RefCell<HashMap<(String, i128), i64>>,
+}
+
+/// A shape's layer; an object's own, else None: every layer (`_layers_of`).
+fn layers_of(objects: &Ordered<String, Object>, f: &Footprint) -> Option<Vec<String>> {
+    if !f.layer.is_empty() {
+        return Some(vec![f.layer.clone()]);
+    }
+    match objects.get(f.owner.as_str()) {
+        Some(o) if !o.layers.is_empty() => Some(o.layers.clone()),
+        _ => None,
+    }
+}
+
+/// The words of an order's direction.
+fn order_word(order: &SpatialOrder) -> Option<&'static str> {
+    match order.direction.as_known() {
+        Some(OrderDirection::LEFT_TO_RIGHT) => Some("left of"),
+        Some(OrderDirection::BOTTOM_TO_TOP) => Some("below"),
+        Some(OrderDirection::TOP_TO_BOTTOM) => Some("above"),
+        _ => None,
+    }
+}
+
+/// The differences that `order` states, as `Constraints.add` takes them
+/// (`order_differences`): every pair of its items' shapes, of a segment its
+/// own alone where the order is of its items' own (`order.own`), kept the
+/// space that the order's layers and theirs ask (`_order_gap`), each
+/// shape's wide metal's, an object's own, a stated space and a cluster's
+/// gap, the largest. Panics on an item that `extents` doesn't hold, or a
+/// direction of no order, where the Python raises KeyError, which its
+/// callers check first (`graph_orders`).
+pub fn order_differences(
+    spaces: &OrderSpaces,
+    order: &SpatialOrder,
+    label: &str,
+) -> Result<Vec<Wide>, Error> {
+    let tech = spaces.tech;
+    let wide_space = |f: &Footprint| -> Result<i64, Error> {
+        if !tech.is_conductor(&f.layer) {
+            return Ok(0);
+        }
+        // The rules' `_core` takes the width in 64 bits: refused past them,
+        // before it takes it (`_wide_space`).
+        let width = static_width(f);
+        let key = (f.layer.clone(), width);
+        if let Some(&found) = spaces.wide.borrow().get(&key) {
+            return Ok(found);
+        }
+        let found = wide_space(
+            tech,
+            &f.layer,
+            width,
+            &format!("{label}: {}'s {}", f.owner, f.layer),
+        )?;
+        spaces.wide.borrow_mut().insert(key, found);
+        Ok(found)
+    };
+    let word = order_word(order).expect("an order of a supported direction");
+    let on = if order.layers.is_empty() {
+        String::new()
+    } else {
+        format!(" on {}", order.layers.join(", "))
+    };
+    let shapes = |item: &str| -> &Vec<Footprint> {
+        let found = if order.own {
+            spaces.own.get(item)
+        } else {
+            None
+        };
+        found.unwrap_or_else(|| spaces.extents.get(item).expect("an item's footprints"))
+    };
+    let x = routing_ir::axis(order) == "x";
+    let no_tight = BTreeSet::new();
+    let mut out = Vec::new();
+    for (a, b) in routing_ir::edges(order) {
+        let sizes: String = [&a, &b]
+            .iter()
+            .filter_map(|item| {
+                spaces
+                    .widened_by
+                    .get(item.as_str())
+                    .map(|by| format!(", {item} {by}"))
+            })
+            .collect();
+        let reason = format!("{label}: {a} {word} {b}{on}{sizes}");
+        for first in shapes(&a) {
+            for second in shapes(&b) {
+                let key: GapKey = (
+                    order.layers.clone(),
+                    layers_of(spaces.objects, first),
+                    layers_of(spaces.objects, second),
+                );
+                let cached = spaces.gaps.borrow().get(&key).copied();
+                let gap = match cached {
+                    Some(gap) => gap,
+                    None => {
+                        let gap = order_gap(
+                            tech,
+                            &order.layers,
+                            key.1.as_deref(),
+                            key.2.as_deref(),
+                            spaces.default_space,
+                        )?;
+                        spaces.gaps.borrow_mut().insert(key, gap);
+                        gap
+                    }
+                };
+                let Some(mut gap) = gap else {
+                    continue;
+                };
+                if !first.layer.is_empty() && first.layer == second.layer {
+                    gap = gap.max(wide_space(first)?).max(wide_space(second)?);
+                }
+                let mut why = reason.clone();
+                let (own, of) = own_space(spaces.objects, &order.layers, first, second);
+                if own > gap || (!of.is_empty() && own == 0) {
+                    gap = own;
+                    why = format!("{reason}, {} um apart on {of}", um(own.into()));
+                }
+                if let Some(least) = spacings::least(spaces.spaced, first, second)
+                    && least.distance > gap
+                {
+                    gap = least.distance;
+                    why = format!(
+                        "{reason}, {} um apart on {} by {}",
+                        um(gap.into()),
+                        first.layer,
+                        least.by
+                    );
+                }
+                let array = spaces
+                    .clustered
+                    .gap(first, second, &no_tight)
+                    .max(spaces.clustered.before_gap(first, second, &no_tight))
+                    .max(spaces.clustered.before_gap(second, first, &no_tight));
+                if array > gap {
+                    gap = array;
+                    let on_layer = if first.layer.is_empty() {
+                        &second.layer
+                    } else {
+                        &first.layer
+                    };
+                    why = format!(
+                        "{reason}, {} um apart on {on_layer} as cuts of an array",
+                        um(gap.into())
+                    );
+                }
+                let (high, low) = if x {
+                    (&first.x1, &second.x0)
+                } else {
+                    (&first.y1, &second.y0)
+                };
+                let kept = if !of.is_empty() && own == 0 {
+                    gap
+                } else {
+                    gap.max(tech.grid())
+                };
+                out.push(Wide {
+                    before: high.variable.clone(),
+                    after: low.variable.clone(),
+                    distance: high.offset - low.offset + i128::from(kept),
+                    reason: why,
+                    names: vec![a.clone(), b.clone()],
+                });
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// Whether two orders are the same, as the Python's records compare: by
+/// each field but the label, which orders.py's `SpatialOrder` leaves out of
+/// its equality (how the client writes the order, not what it states),
+/// whatever else their messages carry.
+fn same_order(a: &SpatialOrder, b: &SpatialOrder) -> bool {
+    a.direction == b.direction
+        && a.items == b.items
+        && a.name == b.name
+        && a.layers == b.layers
+        && a.own == b.own
+}
+
+/// The differences of the graph's orders but `held`'s (`graph_orders`),
+/// each checked: a supported direction, items that it names once, each an
+/// object with shapes, on the order's layers where it names them.
+pub fn graph_orders<S: Solver + Clone>(
+    constraints: &mut Constraints<S>,
+    graph: &Graph,
+    spaces: &OrderSpaces,
+    held: &[SpatialOrder],
+) -> Result<(), Error> {
+    for (i, order) in graph.orders.iter().enumerate() {
+        let label = routing_ir::labelled(order, i);
+        if order_word(order).is_none() {
+            return Err(Error::Layout(format!("{label}: unsupported direction")));
+        }
+        let distinct: HashSet<&String> = order.items.iter().collect();
+        if order.items.is_empty() || distinct.len() != order.items.len() {
+            return Err(Error::Layout(format!(
+                "{label}: list must be nonempty without repeated objects"
+            )));
+        }
+        for name in &order.items {
+            if spaces
+                .extents
+                .get(name.as_str())
+                .is_none_or(|e| e.is_empty())
+            {
+                return Err(Error::Layout(format!(
+                    "{label}: unknown or empty object {name}"
+                )));
+            }
+        }
+        if !order.layers.is_empty() {
+            for name in &order.items {
+                let on_layers = spaces
+                    .extents
+                    .get(name.as_str())
+                    .expect("an item's footprints")
+                    .iter()
+                    .any(|f| match layers_of(spaces.objects, f) {
+                        None => true,
+                        Some(on) => on.iter().any(|l| order.layers.contains(l)),
+                    });
+                if !on_layers {
+                    return Err(Error::Layout(format!(
+                        "{label}: {name} has no shape on {}",
+                        order.layers.join(", ")
+                    )));
+                }
+            }
+        }
+        if held.iter().any(|h| same_order(h, order)) {
+            continue;
+        }
+        for d in order_differences(spaces, order, &label)? {
+            add(constraints, &d)?;
+        }
+    }
+    Ok(())
+}
+
+/// A coordinate that the graph's typed objects fix, rather than the solve:
+/// a node, its axis, its value in nm and why.
+pub type Anchor = (String, &'static str, i128, String);
+
+/// The coordinates that the graph's typed objects fix, rather than the
+/// solve (`anchors`): a wire that continues a rail starts at the rail's end
+/// on its side, at its middle across; and a boundary that ends an exported
+/// wire at the edge where the schematic joins the port stands where the
+/// parameters state the port's pin along that edge, as does the boundary of
+/// the run that a run's export makes the pin.
+pub fn anchors(
+    request: &Request,
+    graph: &Graph,
+    nodes: &Ordered<String, Node>,
+    terminals: &Ordered<String, Shape>,
+    runs: &[Vec<Segment>],
+    continued: &Ordered<String, String>,
+) -> Vec<Anchor> {
+    let mut found: Vec<Anchor> = Vec::new();
+    for s in &graph.segments {
+        let (Some(rail), Some(terminal)) = (
+            continued.get(s.name.as_str()),
+            terminals.get(s.start.as_str()),
+        ) else {
+            continue;
+        };
+        // Along the rail, which _continuing has checked; a segment that goes
+        // on from the end of one is aligned with it, through its start.
+        let t = terminal.rect;
+        let half = floor_div_wide(i128::from(s.width), 2);
+        let way = direction(s);
+        let x = if way == "left" {
+            i128::from(t.x0) + half
+        } else {
+            i128::from(t.x1) - half
+        };
+        let y = floor_div_wide(i128::from(t.y0) + i128::from(t.y1), 2);
+        let reason = format!(
+            "{}: at the {way} end of {rail}, which {} continues",
+            s.start, s.name
+        );
+        found.push((s.start.clone(), "x", x, reason.clone()));
+        found.push((s.start.clone(), "y", y, reason));
+    }
+    let positions = &request.placed.pin_positions;
+    let edges = &request.circuit.edges;
+    let named: HashMap<&str, &Segment> = graph
+        .segments
+        .iter()
+        .map(|s| (s.name.as_str(), s))
+        .collect();
+    for export in &graph.exports {
+        let (Some(&position), Some(edge), Some(&segment)) = (
+            positions.get(export.net.as_str()),
+            edges.get(export.net.as_str()),
+            named.get(export.segment.as_str()),
+        ) else {
+            continue;
+        };
+        let exported: Vec<&Segment> = if export.run {
+            // Python's StopIteration where no run holds the segment: the
+            // runs hold every segment.
+            runs.iter()
+                .find(|r| r.iter().any(|s| s.name == export.segment))
+                .expect("a run of every segment")
+                .iter()
+                .collect()
+        } else {
+            vec![segment]
+        };
+        let edge = edge.name();
+        for s in exported {
+            for end in [&s.start, &s.end] {
+                if let Some(b) = boundary_of(nodes.get(end.as_str()))
+                    && side_name(&b.side) == edge
+                {
+                    let axis = if matches!(edge, "top" | "bottom") {
+                        "x"
+                    } else {
+                        "y"
+                    };
+                    let reason = format!(
+                        "{end}: {}'s pin at the cell's {edge} edge, where the parameters \
+                         state it, {axis} = {} um",
+                        export.net,
+                        um(position.into())
+                    );
+                    found.push((end.clone(), axis, position.into(), reason));
+                }
+            }
+        }
+    }
+    found
+}
+
+/// Refuse a landing whose cuts the rules keep a space from the cuts of the
+/// vias on its track, of another layer (`unstacked`): where a process
+/// doesn't stack vias, the landing stands in one gap between contacts,
+/// which nothing says, and the lowering doesn't choose.
+pub fn unstacked(
+    tech: &Tech,
+    landings: &Ordered<String, Via>,
+    tracks: &Ordered<String, Track>,
+    footprints: &[Footprint],
+    alias: &Ordered<String, String>,
+) -> Result<(), Error> {
+    let mut cuts: Ordered<String, BTreeSet<String>> = Ordered::new();
+    for f in footprints {
+        if tech.is_cut(&f.layer) {
+            cuts.setdefault(f.owner.clone(), BTreeSet::new)
+                .insert(f.layer.clone());
+        }
+    }
+    for (name, _) in landings.iter() {
+        // Python's KeyError where `tracks` doesn't hold a landing: it holds
+        // every one.
+        let track = tracks.get(name.as_str()).expect("a landing's track");
+        let on: HashSet<&str> = match &track.run {
+            Some(run) => run
+                .iter()
+                .flat_map(|s| [alias_of(alias, &s.start), alias_of(alias, &s.end)])
+                .collect(),
+            None => [
+                alias_of(alias, &track.ends.0),
+                alias_of(alias, &track.ends.1),
+            ]
+            .into(),
+        };
+        let mut others: Vec<(&String, &String)> = cuts
+            .iter()
+            .filter(|(owner, _)| on.contains(alias.get(owner.as_str()).unwrap_or(owner).as_str()))
+            .flat_map(|(owner, layers)| layers.iter().map(move |layer| (layer, owner)))
+            .collect();
+        others.sort();
+        for cut in cuts.get(name.as_str()).into_iter().flatten() {
+            for &(layer, owner) in &others {
+                let space = if layer != cut {
+                    spacing::layer_space(tech, cut, layer)?
+                } else {
+                    0
+                };
+                if space != 0 {
+                    return Err(Error::Layout(format!(
+                        "{name}: {}'s rules keep {cut} {} um from {layer}, so this landing's \
+                         {cut} can't stand on {owner}'s {layer}, as it may anywhere along its \
+                         track: a landing stands where its column does, in whichever gap \
+                         between contacts, which the routing doesn't say and the lowering \
+                         doesn't choose. Land the column on a contact's via instead",
+                        tech.name(),
+                        um(space.into())
+                    )));
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// A cell's edge's difference, which a choice's option states as its own
+/// where its node holds its pads by option (`option`): the node, the
+/// option's index and the difference.
+pub type EdgeOption<'o> = &'o mut dyn FnMut(&str, usize, Wide);
+
+/// The margins that `shapes` keep from an edge where the cell abuts there
+/// (abutment.py's `margins`), at the lowering's rules, which keep no
+/// layout's least rows.
+fn margins_of(tech: &Tech, shapes: &[Shape]) -> Result<Vec<i64>, Error> {
+    let shapes: Vec<spacing::Shape> = shapes
+        .iter()
+        .map(|s| spacing::Shape {
+            layer: &s.layer,
+            rect: s.rect,
+            net: &s.net,
+        })
+        .collect();
+    Ok(margins::margins(tech, &shapes, LeastRows::default())?)
+}
+
+/// `sign` times the most that `sign` times each of `shapes`' reach toward
+/// `side` with its margin comes to (`sign * max(sign * reach + margin)`);
+/// None where none is given, where the Python's `max` raises ValueError.
+fn reach_with(side: &str, sign: i128, shapes: &[(&Rect, i64)]) -> Option<i128> {
+    shapes
+        .iter()
+        .map(|&(r, margin)| sign * reach_of(r, side) + i128::from(margin))
+        .max()
+        .map(|most| sign * most)
+}
+
+/// The cell's edges that `boundaries` reach, a variable for each side
+/// ($top, $bottom, $left, $right) (`edges`): at or beyond every node's pads
+/// and every shape drawn so far, of any layer, wells included, and exactly
+/// where each boundary on that side ends its wire. The objective pulls each
+/// edge in. Where the cell abuts its neighbours, everything but the
+/// boundaries' own wires keeps its margin from the edge. A node of
+/// `options` holds each of its pads by option, as a choice of its vias'
+/// cuts gives them, which `option` states as that option's.
+#[allow(clippy::too_many_arguments)]
+pub fn edges<S: Solver + Clone>(
+    request: &Request,
+    constraints: &mut Constraints<S>,
+    caps: &Ordered<String, Vec<Shape>>,
+    boundaries: &[&Boundary],
+    rows: Option<&Rows>,
+    rows_at: Option<&Ordered<String, i64>>,
+    options: Option<&Ordered<String, Vec<Vec<Shape>>>>,
+    mut option: Option<EdgeOption>,
+    tech: &Tech,
+) -> Result<(), Error> {
+    let mut placed: Ordered<&str, &'static str> = Ordered::new();
+    for b in boundaries {
+        placed.insert(&b.name, side_name(&b.side));
+    }
+    if placed.is_empty() {
+        return Ok(());
+    }
+    let sides: BTreeSet<&'static str> = placed.iter().map(|(_, &side)| side).collect();
+    // None where nothing is drawn yet: only the routing bounds the edges.
+    let drawn = request.placed.extent;
+    let abutting: BTreeSet<&str> = request.placed.abutting.iter().map(|e| e.name()).collect();
+    let abuts = abutting.iter().any(|side| sides.contains(side));
+    let shapes: &[Shape] = if drawn.is_some() && abuts {
+        &request.placed.shapes
+    } else {
+        &[]
+    };
+    let margins = margins_of(tech, shapes)?;
+    let mut names: Vec<&String> = caps.iter().map(|(n, _)| n).collect();
+    names.sort();
+    let rows_at = rows_at.filter(|r| !r.is_empty());
+    for side in sides {
+        let edge = format!("${side}");
+        let outward = matches!(side, "top" | "right");
+        let axis = if matches!(side, "top" | "bottom") {
+            "y"
+        } else {
+            "x"
+        };
+        let sign: i128 = if outward { 1 } else { -1 };
+        let keep = abutting.contains(side);
+        constraints.objective.insert(edge.clone(), sign as i64);
+        constraints.extent.insert(edge.clone(), sign as i64);
+        for name in &names {
+            let pads = caps.get(name.as_str()).expect("a node's pads");
+            let point = format!("{name}.{axis}");
+            let reason = format!("{name} within the cell's {side} edge");
+            let ends = placed.get(name.as_str()) == Some(&side);
+            let given = options.and_then(|o| o.get(name.as_str()));
+            let ways: Vec<&Vec<Shape>> = match given {
+                Some(ways) => ways.iter().collect(),
+                None => vec![pads],
+            };
+            let mut held: Vec<Vec<Wide>> = Vec::new();
+            for way in ways {
+                held.push(Vec::new());
+                if way.is_empty() {
+                    continue;
+                }
+                // How far the pads reach out, past the point; with the cell
+                // abutting there, with their margins, but for the wire's own
+                // end at the edge.
+                let kept = if keep && !ends {
+                    margins_of(tech, way)?
+                } else {
+                    vec![0; way.len()]
+                };
+                let paired: Vec<(&Rect, i64)> = way.iter().map(|p| &p.rect).zip(kept).collect();
+                let reach = reach_with(side, sign, &paired).expect("a way's pads");
+                let last = held.last_mut().expect("this way's differences");
+                if outward || ends {
+                    last.push(Wide::new(&point, &edge, reach, &reason, &[name]));
+                }
+                if !outward || ends {
+                    last.push(Wide::new(&edge, &point, -reach, &reason, &[name]));
+                }
+            }
+            if given.is_some()
+                && let Some(option) = option.as_mut()
+            {
+                for (k, differences) in held.into_iter().enumerate() {
+                    for difference in differences {
+                        option(name, k, difference);
+                    }
+                }
+                continue;
+            }
+            for differences in &held {
+                for difference in differences {
+                    add(constraints, difference)?;
+                }
+            }
+        }
+        let Some(drawn) = drawn else {
+            continue;
+        };
+        if let (Some(rows), Some(rows_at)) = (rows, rows_at)
+            && !rows.frames.is_empty()
+        {
+            frames_edge(
+                request,
+                constraints,
+                rows,
+                rows_at,
+                side,
+                keep,
+                shapes,
+                &margins,
+            )?;
+            continue;
+        }
+        let mut reason = format!("shapes drawn before within the cell's {side} edge");
+        let mut native = reach_of(&drawn, side);
+        if keep {
+            let paired: Vec<(&Rect, i64)> = shapes
+                .iter()
+                .map(|s| &s.rect)
+                .zip(margins.iter().copied())
+                .collect();
+            // A request's extent stands apart from its shapes, which may be
+            // none.
+            let Some(most) = reach_with(side, sign, &paired) else {
+                return Err(Error::Layout(extent_undrawn(side)));
+            };
+            native = most;
+            reason += ", by their margins, as the cell abuts there";
+        }
+        // The top and the bottom move with the native rows there, the top
+        // row and the bottom one, whose shapes, implants and wells reach
+        // furthest; the sides stay where they are.
+        let mut base = "$zero".to_string();
+        if let (Some(rows), Some(rows_at)) = (rows, rows_at)
+            && matches!(side, "top" | "bottom")
+        {
+            // Rows of no row where rows_at holds some can't be: rows_at holds
+            // the rows' offsets, and the frames', which the branch above
+            // takes.
+            let row = if side == "top" {
+                rows.rows.first()
+            } else {
+                rows.rows.last()
+            }
+            .expect("a row");
+            base = format!("$row.{}", row.name);
+            native -= i128::from(*rows_at.get(base.as_str()).expect("a row's offset"));
+        }
+        if outward {
+            constraints.add(&base, &edge, native, &reason, &[], "")?;
+        } else {
+            constraints.add(&edge, &base, -native, &reason, &[], "")?;
+        }
+    }
+    Ok(())
+}
+
+/// The cell's `side` edge beyond what is drawn before the routing, where
+/// frames stand side by side (`_frames_edge`): each frame's shapes, its
+/// implants and wells among them, moving with its top row or its bottom one
+/// (top and bottom) or across with it (left and right), and what else is
+/// drawn where it is; with their margins where the cell abuts there
+/// (`keep`, `shapes` and their `margins`).
+#[allow(clippy::too_many_arguments)]
+fn frames_edge<S: Solver + Clone>(
+    request: &Request,
+    constraints: &mut Constraints<S>,
+    rows: &Rows,
+    rows_at: &Ordered<String, i64>,
+    side: &str,
+    keep: bool,
+    shapes: &[Shape],
+    margins: &[i64],
+) -> Result<(), Error> {
+    let edge = format!("${side}");
+    let outward = matches!(side, "top" | "right");
+    let sign: i128 = if outward { 1 } else { -1 };
+    let abuts = if keep {
+        ", by their margins, as the cell abuts there"
+    } else {
+        ""
+    };
+    let native: HashSet<(&str, Rect)> = rows
+        .shapes
+        .iter()
+        .map(|s| (s.layer.as_str(), s.rect))
+        .collect();
+    let others: Vec<&Shape> = request
+        .placed
+        .shapes
+        .iter()
+        .filter(|s| !native.contains(&(s.layer.as_str(), s.rect)))
+        .collect();
+    for f in &rows.frames {
+        let (Some(top), Some(bottom)) = (f.rows.first(), f.rows.last()) else {
+            return Err(Error::Layout(frame_of_no_row(&f.name)));
+        };
+        let base = match side {
+            "top" => format!("$row.{top}"),
+            "bottom" => format!("$row.{bottom}"),
+            _ => format!("$frame.{}", f.name),
+        };
+        let mut reach = reach_of(&f.extent, side);
+        if keep {
+            let own: HashSet<(&str, Rect)> = f
+                .shapes
+                .iter()
+                .map(|s| (s.layer.as_str(), s.rect))
+                .collect();
+            let paired: Vec<(&Rect, i64)> = shapes
+                .iter()
+                .zip(margins.iter().copied())
+                .filter(|(s, _)| own.contains(&(s.layer.as_str(), s.rect)))
+                .map(|(s, margin)| (&s.rect, margin))
+                .collect();
+            let Some(most) = reach_with(side, sign, &paired) else {
+                return Err(Error::Layout(frame_undrawn(&f.name, side)));
+            };
+            reach = most;
+        }
+        let reason = format!(
+            "frame {}'s shapes drawn before within the cell's {side} edge{abuts}",
+            f.name
+        );
+        // Python's KeyError where `rows_at` doesn't hold the frame's top or
+        // bottom row or the frame: it holds every row's and frame's offset,
+        // and the decoding refuses a frame's top or bottom row that names
+        // no row.
+        let value = reach - i128::from(*rows_at.get(base.as_str()).expect("an offset"));
+        if outward {
+            constraints.add(&base, &edge, value, &reason, &[], "")?;
+        } else {
+            constraints.add(&edge, &base, -value, &reason, &[], "")?;
+        }
+    }
+    if !others.is_empty() {
+        let mut reach = reach_of(
+            &Rect::bounding(others.iter().map(|s| s.rect)).expect("other shapes"),
+            side,
+        );
+        if keep {
+            let paired: Vec<(&Rect, i64)> = shapes
+                .iter()
+                .zip(margins.iter().copied())
+                .filter(|(s, _)| !native.contains(&(s.layer.as_str(), s.rect)))
+                .map(|(s, margin)| (&s.rect, margin))
+                .collect();
+            // `shapes` are the request's shapes where the cell abuts, of
+            // which `others` are some.
+            reach = reach_with(side, sign, &paired).expect("the other shapes");
+        }
+        let reason = format!("shapes drawn before within the cell's {side} edge{abuts}");
+        if outward {
+            constraints.add("$zero", &edge, reach, &reason, &[], "")?;
+        } else {
+            constraints.add(&edge, "$zero", -reach, &reason, &[], "")?;
+        }
+    }
+    Ok(())
+}
+
+/// The refusal of a frame of no row where the cell's edges move with its
+/// rows (`_frames_edge`).
+pub fn frame_of_no_row(frame: &str) -> String {
+    format!(
+        "frame {frame} holds no row, where the cell's edges move with each frame's top and \
+         bottom rows"
+    )
+}
+
+/// The refusal of a frame none of whose shapes is drawn before the routing,
+/// where the cell abuts at `side` (`_frames_edge`).
+pub fn frame_undrawn(frame: &str, side: &str) -> String {
+    format!(
+        "frame {frame}: none of its shapes is among those drawn before the routing, whose \
+         margins the cell's {side} edge keeps, as the cell abuts there"
+    )
+}
+
+/// The refusal of a request that gives an extent of the shapes drawn before
+/// the routing but no shape, where the cell abuts at `side` (`edges`).
+pub fn extent_undrawn(side: &str) -> String {
+    format!(
+        "the request gives an extent of the shapes drawn before the routing but no shape, \
+         whose margins the cell's {side} edge keeps, as the cell abuts there"
+    )
+}
+
+/// The space that an order keeps between two of its items' shapes, on the
+/// layers `first` and `second` stand for (None: a layerless object, every
+/// layer), or None where they don't face (`_order_gap`): the largest of the
+/// rules' spaces between their layers; with the order's layers, only on
+/// the same one of those, but against a layerless object, which faces
+/// everything at the graph's largest space.
+fn order_gap(
+    tech: &Tech,
+    order: &[String],
+    first: Option<&[String]>,
+    second: Option<&[String]>,
+    default_space: i64,
+) -> Result<Option<i64>, Error> {
+    let (Some(first), Some(second)) = (first, second) else {
+        return Ok(Some(default_space));
+    };
+    let mut pairs: Vec<(&String, &String)> = first
+        .iter()
+        .flat_map(|x| second.iter().map(move |y| (x, y)))
+        .collect();
+    if !order.is_empty() {
+        pairs.retain(|(x, y)| x == y && order.contains(x));
+        if pairs.is_empty() {
+            return Ok(None);
+        }
+    }
+    let mut most: Option<i64> = None;
+    for (x, y) in pairs {
+        let space = spacing::layer_space(tech, x, y)?;
+        most = Some(most.map_or(space, |m| m.max(space)));
+    }
+    // A layer of each, which `_layers_of` gives, so a pair at least.
+    Ok(Some(most.expect("a pair of layers")))
+}
+
+/// The space of its own (`Object.spaces`, by layer) that an object among
+/// `first` and `second` keeps from the other, a shape, on the shape's
+/// layer, where an order of `order`'s layers keeps them apart there; and
+/// what keeps it, for a reason: 0 where neither does (`_own_space`).
+fn own_space(
+    objects: &Ordered<String, Object>,
+    order: &[String],
+    first: &Footprint,
+    second: &Footprint,
+) -> (i64, String) {
+    for (shape, other) in [(first, second), (second, first)] {
+        if shape.layer.is_empty()
+            || !other.layer.is_empty()
+            || (!order.is_empty() && !order.contains(&shape.layer))
+        {
+            continue;
+        }
+        if let Some(own) = objects
+            .get(other.owner.as_str())
+            .and_then(|o| o.spaces.get(shape.layer.as_str()))
+        {
+            return (
+                *own,
+                format!("{} by {}'s own space", shape.layer, other.owner),
+            );
+        }
+    }
+    (0, String::new())
+}
+
+/// Whether native `metal` of an access's net, above or below its `window`,
+/// overlaps the access's `lane` across by less than its layer's least width
+/// (`_unjoinable`): a landing that comes within the space of it could join
+/// it by no fill, so it keeps the space from it, as from another net's.
+fn unjoinable(
+    tech: &Tech,
+    layer: &str,
+    metal: &Rect,
+    window: &Rect,
+    lane: (i128, i128),
+) -> Result<bool, Error> {
+    if window.overlaps(metal) || !(metal.y1 <= window.y0 || metal.y0 >= window.y1) {
+        return Ok(false);
+    }
+    let across = i128::from(metal.x1).min(lane.1) - i128::from(metal.x0).max(lane.0);
+    Ok(0 < across && across < i128::from(tech.width(layer)?))
+}
+
+/// The least distance between the ends of the straight run that starts
+/// with `run` at which its metal meets its layer's minimum area
+/// (`least_length`): its wire, `wide` wide, with what its ends hold on its
+/// layer, `before` and `after` about their points, the vias' pads above
+/// all, which are one conductor with it; on the grid, and checked at every
+/// length from there to the wire's own, at which the wire alone suffices.
+/// Each rectangle exact, as the Python's `Rect` of ints is, and refused
+/// where one passes the 64 bits in which the rules' `_core` takes it,
+/// before it takes them, in the Python's words.
+pub fn least_length(
+    tech: &Tech,
+    run: &Segment,
+    before: &[Shape],
+    after: &[Shape],
+    wide: i128,
+) -> Result<i128, Error> {
+    let grid = i128::from(tech.grid());
+    let layer = &run.layer;
+    let need = i128::from(tech.area(layer)?);
+    let alone = grid.max(-floor_div_wide(-need, wide) - wide);
+    let half = floor_div_wide(wide, 2);
+    let start: Vec<Rect> = before
+        .iter()
+        .filter(|s| &s.layer == layer)
+        .map(|s| s.rect)
+        .collect();
+    let end: Vec<Rect> = after
+        .iter()
+        .filter(|s| &s.layer == layer)
+        .map(|s| s.rect)
+        .collect();
+    let along = horizontal(run);
+    let area = |length: i128| -> Result<i128, Error> {
+        let (dx, dy) = if along { (length, 0) } else { (0, length) };
+        let mut rects = vec![Region {
+            x0: -half,
+            y0: -half,
+            x1: dx + half,
+            y1: dy + half,
+        }];
+        rects.extend(start.iter().map(Region::of));
+        rects.extend(end.iter().map(|r| Region {
+            x0: i128::from(r.x0) + dx,
+            y0: i128::from(r.y0) + dy,
+            x1: i128::from(r.x1) + dx,
+            y1: i128::from(r.y1) + dy,
+        }));
+        let Some(rects) = rects
+            .iter()
+            .map(Region::rect)
+            .collect::<Option<Vec<Rect>>>()
+        else {
+            return Err(Error::Layout(format!(
+                "run of {}: its {layer} {length} nm long with its ends' pads, past the 64 bits \
+                 in which the rules take a rectangle",
+                run.name
+            )));
+        };
+        Ok(union_area(&rects).expect("an area of 128 bits"))
+    };
+    let mut length = -floor_div_wide(-alone, grid) * grid;
+    while length > grid && area(length - grid)? >= need {
+        length -= grid;
+    }
+    Ok(alone.min(length))
+}
+
+/// The objective draws each reaching end as near each counterpart as the
+/// other relations allow, along its segment (`reach`): for a mirror image
+/// across an axis, as near the axis. The distance is a variable at least
+/// the difference either way. Returns those variables, in the order of the
+/// graph's correspondences.
+pub fn reach<S: Solver + Clone>(
+    constraints: &mut Constraints<S>,
+    graph: &Graph,
+    reaching: &Ordered<String, Junction>,
+) -> Vec<String> {
+    let mut pulls = Vec::new();
+    let mut along: HashMap<&str, &'static str> = HashMap::new();
+    for s in &graph.segments {
+        for end in [&s.start, &s.end] {
+            if reaching.contains_key(end.as_str()) {
+                along.insert(end, if horizontal(s) { "x" } else { "y" });
+            }
+        }
+    }
+    for c in &graph.correspondences {
+        for pair in &c.pairs {
+            let (a, b) = (pair.first.as_str(), pair.second.as_str());
+            for (end, other) in [(a, b), (b, a)] {
+                if !reaching.contains_key(end)
+                    || end == other
+                    || (end == b && reaching.contains_key(a))
+                {
+                    continue;
+                }
+                // Python's KeyError where no segment ends at a reaching end:
+                // the reading's check holds that one does.
+                let axis = along.get(end).expect("a reaching end's segment");
+                let gap = format!("$reach.{}.{end}.{other}", c.name);
+                let reason = format!("{}: {end} reaches toward {other} ({axis})", c.name);
+                constraints.at_least_apart(
+                    &gap,
+                    &format!("{end}.{axis}"),
+                    &format!("{other}.{axis}"),
+                    &reason,
+                    &[end.to_string(), other.to_string()],
+                    &c.name,
+                );
+                let was = constraints
+                    .objective
+                    .get(gap.as_str())
+                    .copied()
+                    .unwrap_or(0);
+                constraints.objective.insert(gap.clone(), was + 1);
+                pulls.push(gap);
+            }
+        }
+    }
+    pulls
 }
 
 #[cfg(test)]

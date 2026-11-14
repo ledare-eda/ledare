@@ -73,8 +73,8 @@ class Reach:
     """The one rule between rows that keeps them together: row ``upper``'s
     offset is at most ``most`` nm above row ``lower``'s, so that a
     transistor row stays within the PDK's latch-up distance of the tap rows
-    that hold it there (`taps.holds`): the row and the tap row that holds it
-    alone, or the two tap rows that hold it together."""
+    that hold it there (rows/taps.rs's `holds`): the row and the tap row
+    that holds it alone, or the two tap rows that hold it together."""
 
     lower: str
     upper: str

@@ -7,25 +7,27 @@
 //! and `_period`). Each gives what the Python gives: the same lengths, the
 //! same predecessors and variable, and the same pass at which the check
 //! stops, iterating in the orders that the Python's dicts keep
-//! (`exact::Ordered`). Python's ints are unbounded and these are i64,
-//! which the crate's overflow checks make panic rather than wrap, as a
-//! lowering's distances, in nm, stay far below 2^63 however many passes
-//! add them up.
+//! (`exact::Ordered`). Python's ints are unbounded: each edge's distance
+//! is of 64 bits, as the Constraints hold it, and what the paths and passes
+//! add up of them is of 128 bits, which holds a sum of fewer than 2^64 of
+//! them exactly, as many as no lowering has; the crate's overflow checks
+//! make anything past that panic rather than wrap.
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::hash::Hash;
 
-use exact::{Ordered, floor_div};
+use exact::{Ordered, floor_div_wide};
 
 /// Edges by the variable that each leads from, to the variable that it
-/// leads to and its distance.
-pub type Adjacency<K> = Ordered<K, Ordered<K, i64>>;
+/// leads to and its distance, or the length of the paths that it stands
+/// for, exact.
+pub type Adjacency<K> = Ordered<K, Ordered<K, i128>>;
 
 /// The longest paths from `start` along `edges`, which have no cycle that
 /// adds up to more than nothing, by the variable that each reaches, in the
 /// order in which a path first reached it: each edge relaxed from a queue
 /// of the variables whose paths grew (constraints.py's `_longest`).
-pub fn longest<K: Clone + Eq + Hash>(start: &K, edges: &Adjacency<K>) -> Ordered<K, i64> {
+pub fn longest<K: Clone + Eq + Hash>(start: &K, edges: &Adjacency<K>) -> Ordered<K, i128> {
     let mut found = Ordered::new();
     found.insert(start.clone(), 0);
     let mut queue = VecDeque::from([start.clone()]);
@@ -59,12 +61,12 @@ pub fn longest<K: Clone + Eq + Hash>(start: &K, edges: &Adjacency<K>) -> Ordered
 pub struct Tied<K> {
     parent: HashMap<K, K>,
     // By how much a variable is above its parent.
-    above: HashMap<K, i64>,
-    at: HashMap<K, (K, i64)>,
+    above: HashMap<K, i128>,
+    at: HashMap<K, (K, i128)>,
     out: Adjacency<K>,
     into: Adjacency<K>,
-    from: HashMap<K, Ordered<K, i64>>,
-    to: HashMap<K, Ordered<K, i64>>,
+    from: HashMap<K, Ordered<K, i128>>,
+    to: HashMap<K, Ordered<K, i128>>,
 }
 
 impl<K: Clone + Eq + Hash + Ord> Tied<K> {
@@ -86,14 +88,19 @@ impl<K: Clone + Eq + Hash + Ord> Tied<K> {
             to: HashMap::new(),
         };
         for ((a, b), &d) in distances.iter() {
-            if a < b && distances.get(&(b.clone(), a.clone())) == Some(&-d) {
+            if a < b
+                && distances
+                    .get(&(b.clone(), a.clone()))
+                    .map(|&e| i128::from(e))
+                    == Some(-i128::from(d))
+            {
                 // b = a + d: the root of b's class is above a's by as much
                 // as ties them.
                 let (p, x) = tied.root(a);
                 let (q, y) = tied.root(b);
                 if p != q {
                     tied.parent.insert(q.clone(), p);
-                    tied.above.insert(q, x + d - y);
+                    tied.above.insert(q, x + i128::from(d) - y);
                 }
             }
         }
@@ -110,7 +117,7 @@ impl<K: Clone + Eq + Hash + Ord> Tied<K> {
                 continue;
             }
             // b >= a + d, as q + y >= p + x + d.
-            let length = x + d - y;
+            let length = x + i128::from(d) - y;
             let out = tied.out.setdefault(p.clone(), Ordered::new);
             if out.get(&q).is_none_or(|&known| known < length) {
                 out.insert(q.clone(), length);
@@ -122,7 +129,7 @@ impl<K: Clone + Eq + Hash + Ord> Tied<K> {
 
     /// The root of `name`'s class and its offset from it, each variable on
     /// the way there tied to it directly.
-    fn root(&mut self, name: &K) -> (K, i64) {
+    fn root(&mut self, name: &K) -> (K, i128) {
         let mut path = Vec::new();
         let mut name = name.clone();
         while let Some(parent) = self.parent.get(&name) {
@@ -143,7 +150,7 @@ impl<K: Clone + Eq + Hash + Ord> Tied<K> {
     /// origin or a row's offset, which the Python tells by their names),
     /// into `after`'s class from all of them at once. None where none
     /// reaches it.
-    pub fn distance(&mut self, before: &K, after: &K, anchor: bool) -> Option<i64> {
+    pub fn distance(&mut self, before: &K, after: &K, anchor: bool) -> Option<i128> {
         let (p, x) = self.at.get(before).cloned().unwrap_or((before.clone(), 0));
         let (q, y) = self.at.get(after).cloned().unwrap_or((after.clone(), 0));
         let found = if anchor {
@@ -174,7 +181,7 @@ pub const PERIOD: usize = 32;
 
 /// A pass's values as it started, the edges that it relaxed, and each
 /// edge's margin there: by how much it raised its end, or failed to.
-type Pass = (Vec<i64>, Vec<usize>, Vec<i64>);
+type Pass = (Vec<i128>, Vec<usize>, Vec<i128>);
 
 /// Bellman-Ford's passes over `edges`, each `(before, after, distance)` by
 /// the variables' indices, from every one of `variables` at 0
@@ -201,14 +208,14 @@ pub fn positive_cycle(
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 struct Run {
     passes: usize,
-    waited: Vec<(usize, usize, i64)>,
+    waited: Vec<(usize, usize, i128)>,
 }
 
 /// [`positive_cycle`]'s result, and what its run did.
 fn checked(variables: usize, edges: &[(usize, usize, i64)], zero: usize) -> (Option<Cycle>, Run) {
     let mut run = Run::default();
     let passes = variables;
-    let mut values = vec![0_i64; passes];
+    let mut values = vec![0_i128; passes];
     let mut parents = vec![None; passes];
     let mut last = zero;
     let mut history: Vec<Pass> = Vec::new();
@@ -216,14 +223,14 @@ fn checked(variables: usize, edges: &[(usize, usize, i64)], zero: usize) -> (Opt
     // The periods whose passes repeat but some margin of which changes its
     // sign before the last pass, each with the pass at which the first
     // does (`period`).
-    let mut waiting: Ordered<usize, i64> = Ordered::new();
+    let mut waiting: Ordered<usize, i128> = Ordered::new();
     for p in 0..passes {
         run.passes += 1;
         let start = values.clone();
         let mut relaxed = Vec::new();
         let mut margins = Vec::with_capacity(edges.len());
         for (k, &(before, after, distance)) in edges.iter().enumerate() {
-            let margin = values[before] + distance - values[after];
+            let margin = values[before] + i128::from(distance) - values[after];
             margins.push(margin);
             if margin > 0 {
                 values[after] += margin;
@@ -269,8 +276,8 @@ fn period(
     history: &[Pass],
     passes: usize,
     p: usize,
-    waiting: &mut Ordered<usize, i64>,
-    waited: &mut Vec<(usize, usize, i64)>,
+    waiting: &mut Ordered<usize, i128>,
+    waited: &mut Vec<(usize, usize, i128)>,
 ) -> usize {
     for period in 1..=PERIOD {
         if history.len() < 3 * period {
@@ -278,7 +285,7 @@ fn period(
         }
         if waiting
             .iter()
-            .any(|(&k, &until)| period % k == 0 && (p as i64) < until)
+            .any(|(&k, &until)| period % k == 0 && (p as i128) < until)
         {
             continue;
         }
@@ -298,12 +305,12 @@ fn period(
         // Whether a margin changes its sign by the last pass of its phase,
         // and the first pass at which one does.
         let mut changes = false;
-        let mut first = passes as i64;
+        let mut first = passes as i128;
         for i in 0..period {
             // This pass, the last of its phase in the history, and the
             // passes left of its phase after it.
             let q = p + 1 + i - period;
-            let left = ((passes - 1 - q) / period) as i64;
+            let left = ((passes - 1 - q) / period) as i128;
             let (now, then) = (&h[i + 2 * period].2, &h[i + period].2);
             for (&m, &n) in now.iter().zip(then) {
                 if (m > 0) != (m + left * (m - n) > 0) {
@@ -312,11 +319,11 @@ fn period(
                     // where m is positive, and positive where it isn't.
                     let grows = m - n;
                     let after = if m > 0 {
-                        -floor_div(m, grows)
+                        -floor_div_wide(m, grows)
                     } else {
-                        floor_div(-m, grows) + 1
+                        floor_div_wide(-m, grows) + 1
                     };
-                    first = first.min(q as i64 + after * period as i64);
+                    first = first.min(q as i128 + after * period as i128);
                 }
             }
         }

@@ -463,29 +463,37 @@ another script's digit that `int()` would read is refused, which lets a decoder
 in another language read it as the Python does. And the lowering's reading
 refuses a segment that continues a tap row's rail taller than 2^63 − 1 nm
 (proofs.py's `_continuing`), whose height the Python's int took as the segment's
-width: no wire's width, nor any message, carries a length past 64 bits. So a
-program in another language, Rust through buffa, reads and writes the requests
-and the results with no value that only one side holds; the conversions' tests
-take a hand-written drawing request to the same bytes in both languages, every
-picture fixture's first request and every block's
-(ic/framework_tests/lowering_messages_test.py), and the decisions and drawing
-requests of requests_test, which draw the same through their messages; and the
-drawings of some picture fixtures, a failed lowering's room's request and its
-room, and rooms, conflicts and failures of every kind (results_messages_test).
-*Rejected:* proto maps (their order isn't defined, and the errors read it); a
-set in the order that Python iterates it (a hash's order, so bytes that differ
-from run to run); an empty message read as None (none of the objects, or an
-empty selection, would come back as None); an edge enum of the lowering's own
-(the port's edge is the schematic's, which circuit.proto holds); the offsets by
-row and by frame now (a change to the decision's code, which the port writes
-once, lowering_in_rust.md's "Deferred until after the swap"); an option read
-with `int()`'s grammar (Unicode's decimal digits, its whitespace, signs and
-underscores, which a Rust decoder would have to copy, for names that the
-lowering never writes); the rail's height past 64 bits as a known difference,
-the Rust panicking where the Python went on (a request that decodes would fail
-in one program alone); the width as an i128 through the graph's crates
-(graph.proto's width is 64 bits, and every crate that reads a segment would
-carry the wider one for a rail that no layout has).
+width: no wire's width, nor any message, carries a length past 64 bits. Likewise
+a value derived from the request that passes a 64-bit type where that type takes
+it is refused as the request's failure, in both programs, at that point: a
+difference, a bound or a coefficient where the Constraints or a row of the solve
+would hold it (constraints.py's `add`, `kept_row`, ...), before anything holds
+or drops it, an access's bound where its record holds it, and a width, a length
+or a rectangle before the rules' `_core` takes it. So a program in another
+language, Rust through buffa, reads and writes the requests and the results with
+no value that only one side holds; the conversions' tests take a hand-written
+drawing request to the same bytes in both languages, every picture fixture's
+first request and every block's (ic/framework_tests/lowering_messages_test.py),
+and the decisions and drawing requests of requests_test, which draw the same
+through their messages; and the drawings of some picture fixtures, a failed
+lowering's room's request and its room, and rooms, conflicts and failures of
+every kind (results_messages_test). *Rejected:* proto maps (their order isn't
+defined, and the errors read it); a set in the order that Python iterates it (a
+hash's order, so bytes that differ from run to run); an empty message read as
+None (none of the objects, or an empty selection, would come back as None); an
+edge enum of the lowering's own (the port's edge is the schematic's, which
+circuit.proto holds); the offsets by row and by frame now (a change to the
+decision's code, which the port writes once, lowering_in_rust.md's "Deferred
+until after the swap"); an option read with `int()`'s grammar (Unicode's decimal
+digits, its whitespace, signs and underscores, which a Rust decoder would have
+to copy, for names that the lowering never writes); the rail's height past 64
+bits as a known difference, the Rust panicking where the Python went on (a
+request that decodes would fail in one program alone); the width as an i128
+through the graph's crates (graph.proto's width is 64 bits, and every crate that
+reads a segment would carry the wider one for a rail that no layout has); such a
+value carried in 128 bits through the Constraints and the metric (the solver
+takes 64 bits, so it could only fault there or be dropped as a constant), and a
+fault in both (a bug's exit on a request that decodes).
 
 **The lowering's corpus holds each request whole, as the program reads it, but
 for its checked-in part's PDK descriptors, which it names; that part is a small

@@ -12,6 +12,14 @@ fn names(names: &[&str]) -> Vec<String> {
     names.iter().map(|n| n.to_string()).collect()
 }
 
+/// Values as `anchored` takes them, exact.
+fn wide(terms: &[(&str, i64)]) -> Vec<(String, i128)> {
+    terms
+        .iter()
+        .map(|&(n, k)| (n.to_string(), i128::from(k)))
+        .collect()
+}
+
 fn terms(terms: &[(&str, i64)]) -> Vec<(String, i64)> {
     terms.iter().map(|&(n, k)| (n.to_string(), k)).collect()
 }
@@ -161,9 +169,9 @@ fn a_query_bound_by_the_box_through_another_column() {
         )
         .expect("solved");
     assert!(values.contains(&("x".to_string(), 21367)));
-    assert_eq!(m.anchored(&terms(&[("x", 21367)])), Ok(false));
-    assert_eq!(m.anchored(&terms(&[("x", 50000)])), Ok(true));
-    assert_eq!(m.anchored(&terms(&[("x", cpsat::BOX / 2 + 1)])), Ok(false));
+    assert_eq!(m.anchored(&wide(&[("x", 21367)])), Ok(false));
+    assert_eq!(m.anchored(&wide(&[("x", 50000)])), Ok(true));
+    assert_eq!(m.anchored(&wide(&[("x", cpsat::BOX / 2 + 1)])), Ok(false));
     let mut x = metric(
         &["x"],
         vec![Row::new(&[("x", 1)], -20000, Some(-20000), "x")],
@@ -670,7 +678,7 @@ fn a_traced_solver_records_each_call_as_the_trace_holds_it() {
     );
     assert_eq!(m.minimum(&terms(&[("a", 1)])), Ok(3));
     assert_eq!(m.minimum(&terms(&[("a", 1)])), Ok(3));
-    assert_eq!(m.anchored(&terms(&[("a", 3)])), Ok(true));
+    assert_eq!(m.anchored(&wide(&[("a", 3)])), Ok(true));
     let calls = &m.solver.calls;
     assert_eq!(calls.len(), 2);
     assert_eq!((calls[0].entry, calls[0].arrays.len()), ("minimize", 10));
@@ -798,7 +806,7 @@ fn the_work_adds_up_over_the_calls_to_the_pythons_bits() {
     let mut m = metric(&["a", "b", "c"], added_up());
     m.minimum(&terms(&[("a", 1)])).expect("a least");
     solved(&mut m, &[("c", 1)]).expect("solved");
-    m.anchored(&terms(&[("a", 0)])).expect("anchored");
+    m.anchored(&wide(&[("a", 0)])).expect("anchored");
     m.minimum(&terms(&[("b", -1)])).expect("a least");
     assert_eq!((m.work.to_bits(), m.solves), (0x3f13_13a1_b654_889a, 5));
 }
