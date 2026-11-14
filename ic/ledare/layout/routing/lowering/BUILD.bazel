@@ -821,6 +821,92 @@ rust_test(
     crate = ":certificates_rust",
 )
 
+# The metric solve in Rust (proposals/lowering_in_rust.md, step 5):
+# metric.py's `IntegerMetric`, its calls of the native solver through the
+# crate `cpsat` and its conflicts' certificates through `certificates`, the
+# crate `metric`. What links it builds in OR-Tools' configuration.
+rust_library(
+    name = "metric_rust",
+    srcs = [
+        "metric.rs",
+        "metric_tests.rs",
+    ],
+    crate_name = "metric",
+    # Overflow checks, as Python's ints don't wrap.
+    rustc_flags = ["-Coverflow-checks=on"],
+    target_compatible_with = NATIVE,
+    visibility = ["//visibility:private"],
+    deps = [
+        ":certificates_rust",
+        ":cpsat_rust",
+        "//ic/ledare/layout:python_format_rust",
+        "@crates//:num-bigint",
+        "@crates//:sha2",
+    ],
+)
+
+# The crate's tests, built in OR-Tools' configuration alone, which
+# `metric_rust_test` runs there and `metric_rust_unit_test_clippy` checks:
+# metric_test.py's cases of the metric itself, conflict_test.py's of a
+# metric's own rows, and metric_cases.txtpb's. `manual`, as lint's own
+# configuration can't check it (native.bzl's `native_clippy`).
+rust_test(
+    name = "metric_rust_unit_test",
+    size = "small",
+    crate = ":metric_rust",
+    data = [":metric_cases_binpb"],
+    tags = ["manual"],
+    target_compatible_with = NATIVE,
+    visibility = ["//visibility:private"],
+    deps = [
+        ":metric_cases_rust_proto",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+native_test(
+    name = "metric_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    test = ":metric_rust_unit_test",
+)
+
+native_clippy(
+    name = "metric_rust_unit_test_clippy",
+    testonly = True,
+    crate = ":metric_rust_unit_test",
+)
+
+# metric_cases.txtpb for the crate's tests, and its message in Rust.
+buffa_rust_library(
+    name = "metric_cases_rust_proto",
+    proto = ":metric_cases_proto",
+    visibility = ["//visibility:private"],
+)
+
+py_binary(
+    name = "metric_cases_compiler",
+    testonly = True,
+    srcs = ["//tools/proto:binary_proto.py"],
+    main = "//tools/proto:binary_proto.py",
+    deps = [
+        ":metric_cases_py_pb2",
+        "//tools/python:protobuf",
+    ],
+)
+
+binary_proto(
+    name = "metric_cases_binpb",
+    testonly = True,
+    src = "metric_cases.txtpb",
+    out = "metric_cases.binpb",
+    compiler = ":metric_cases_compiler",
+    message = "ic.ledare.layout.routing.lowering.metric_cases_pb2.MetricCases",
+)
+
 # The array rule's raster, array_rule.py's NumPy and SciPy in Rust
 # (proposals/lowering_in_rust.md, "Starting early"): the closing of cuts on
 # the grid that they share, SciPy's filters and labels, the narrow parts
