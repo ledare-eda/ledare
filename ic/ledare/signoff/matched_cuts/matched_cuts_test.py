@@ -465,7 +465,7 @@ class TransistorsTest(unittest.TestCase):
         and on its heads, and the check holds them, none short, its nearest
         at the figure; the licons and the via1s have no figure there. The
         pair is matched minimally, as the rows turn a moderate one's M1
-        (rows/planning.py, `_parallel`), which the next test draws."""
+        (rows/planning.rs's `parallel`), which the next test draws."""
         pdk = fixture_pdk("sky130A")
         block = _pair(pdk, matched=True, minimal=True)
         cell = _drawn(pdk, block)

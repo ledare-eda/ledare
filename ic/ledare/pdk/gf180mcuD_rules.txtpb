@@ -10852,6 +10852,8 @@ rules {
     key: "drm_05_2.rst:81:prose"
     name: "other_gate_topologies"
     whole {
+      # The test of the steps that the string names as rows/building_test.py
+      # is now the rows' crate's, rows/building_tests.rs.
       unchecked: "Held by construction: Ledare draws no branched gate, each gate a straight rectangle across its row\'s diffusion, and its rows draw every step of a run of several widths with the wider gate further from it, Ledare\'s figure, the low end of 5.3 item 2\'s range (`Tech.relaxed_step_end`; rows/building_test.py), so each pair of widths along the run stands as layout c; `Layout.finish` holds each step at the PDK\'s least (`techniques.unmarked_sharing`)."
     }
   }

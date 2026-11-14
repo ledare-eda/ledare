@@ -44,11 +44,9 @@ __all__ = [
     "Transistors",
     "crate",
     "located",
-    "parse_row",
     "ring",
     "row",
     "tap",
-    "tap_item",
 ]
 
 
@@ -307,7 +305,7 @@ def ring(*rows: CellRow, name: str) -> tuple[CellRow, ...]:
     tap("vss", name="bottom"), name="guard"). The two taps are stated as
     the ring's (`Taps.ring`), and placement joins their ends with columns
     of taps, so that the ring's tap is closed around the rows between them
-    (`native.place`), which must be the ring's net's: transistors whose
+    (rows/native.rs), which must be the ring's net's: transistors whose
     bulk it is, or its taps. Or the rows between them are one ring, of
     the other region's taps on another net, which this ring surrounds,
     as GF180MCU's I/O latch-up rules ask a second ring around the first
@@ -327,16 +325,6 @@ def ring(*rows: CellRow, name: str) -> tuple[CellRow, ...]:
         *rows[1:-1],
         replace(bottom, ring=name, around=around),
     )
-
-
-def parse_row(
-    text: str,
-) -> tuple[tuple[str, ...], tuple[str, ...] | None, tuple[str, ...]]:
-    """The left and the right side of row string `text` (see `row`), the
-    right None for a row without an axis, and the marks between the left
-    side's neighbours, () where it has none; a `RowsError` if it isn't a
-    row."""
-    return _sides(crate.parse_row(text))
 
 
 def _sides(
@@ -384,9 +372,3 @@ def _caller() -> Source:
     if frame is None:
         return None
     return f"{os.path.basename(frame.f_code.co_filename)}:{frame.f_lineno}"
-
-
-def tap_item(net: str) -> str:
-    """A row of taps on `net` as a declaration writes it, tap("vss"): how
-    the rows' messages name a tap row."""
-    return _placement.tap_item(net)

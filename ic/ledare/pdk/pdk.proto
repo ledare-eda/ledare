@@ -823,7 +823,7 @@ message Cut {
   // both ways, is an array, and every cut at most the reach from one of
   // its cuts, either way, is held to its space; a guard ring's column
   // keeps its contacts past the contacts' reach from a tap row's
-  // (rows/rings.py). 0 where the descriptor doesn't give them.
+  // (rows/rings.rs). 0 where the descriptor doesn't give them.
   int64 array_reach_nm = 9;
   int64 array_extent_nm = 10;
   // How the decks read an array's narrow parts, for the soundness test to

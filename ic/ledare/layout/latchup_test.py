@@ -20,7 +20,7 @@ from ic.ledare.layout.routing.pictures import draw, expand
 from ic.ledare.layout.routing.pictures.ring_cases import CASES, nmos
 from ic.ledare.layout.rows import testing
 from ic.ledare.layout.rows.declarations import CellRow, RowsError
-from ic.ledare.layout.rows.native import NativeRows, place
+from ic.ledare.layout.rows.native import NativeRows
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.pdk import pdk_pb2
 from ic.ledare.schematic.intents import ForwardBiased
@@ -62,7 +62,7 @@ class MarksTest(unittest.TestCase):
             with self.subTest(name):
                 tech = testing.tech(name)
                 devices = _devices(tech.pdk)
-                placed = place(
+                placed = testing.place(
                     tech,
                     (
                         *ring(
@@ -164,7 +164,7 @@ class SecondRingTest(unittest.TestCase):
         self.devices = _beside(self.tech.pdk)
 
     def _placed(self, *rows: CellRow) -> NativeRows:
-        return place(self.tech, rows, self.devices)
+        return testing.place(self.tech, rows, self.devices)
 
     def _found(self, placed: NativeRows, figures: pdk_pb2.SecondRing) -> list[str]:
         return latchup.second_rings(
@@ -239,9 +239,9 @@ class SecondRingTest(unittest.TestCase):
         tech = testing.tech("sky130A")
         devices = _beside(tech.pdk)
         with self.assertRaises(RowsError) as raised:
-            place(tech, _double(), devices)
+            testing.place(tech, _double(), devices)
         self.assertIn("(nwell.6)", str(raised.exception))
-        placed = place(
+        placed = testing.place(
             tech,
             ring(
                 tap("vss", name="otop"),
@@ -269,7 +269,7 @@ class SplitTest(unittest.TestCase):
         named, its marked run held to no other row's rings."""
         tech = testing.tech("gf180mcuD")
         devices = _beside(tech.pdk)
-        placed = place(
+        placed = testing.place(
             tech,
             (
                 *_double(),
@@ -287,7 +287,7 @@ class SplitTest(unittest.TestCase):
         )
         self.assertEqual(len(found), 1, found)
         self.assertIn("the ring 'guard2' around its row 'row2' stands in no", found[0])
-        alone = place(
+        alone = testing.place(
             tech,
             (*_double(), row("M1", name="row2", sd="down"), tap("vss", name="bottom2")),
             devices,

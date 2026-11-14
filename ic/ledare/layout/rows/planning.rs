@@ -1,4 +1,4 @@
-//! Planning the rows (rows/planning.py): the transistor rows' finger
+//! Planning the rows: the transistor rows' finger
 //! groups, which way they are turned, and the tap rows' kinds ([`plan`]).
 //!
 //! Rows are bottom up: row 0 is the last row declared. A transistor row
@@ -16,7 +16,7 @@
 //! fingers with their source on the left nearer ([`parallel`]).
 //!
 //! Every answer is Python's: each search compares the tuples that
-//! planning.py compared, in its order, the first of equals winning as
+//! the Python planning that this replaced compared, in its order, the first of equals winning as
 //! Python's `max` and a strict `<` keep it; the fractions are whole numbers
 //! over the least common multiple of the finger counts ([`scale`]), of any
 //! size, as Python's ints; and
@@ -60,8 +60,6 @@ impl MosRow {
 }
 
 /// A row of taps as planned.
-///
-/// Mirrored: `ic.ledare.layout.rows.planning.TapRow`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TapRow {
     pub source: Source,
@@ -233,7 +231,7 @@ fn highest(states: impl IntoIterator<Item = State>, ends_first: bool) -> Option<
 /// `ends_first`, as a butted row's taps need its outer ends on the bulk,
 /// the most of those ends on it come first, then the most shares. Of the
 /// ways that rank alike, the one with the most groups unflipped, and of
-/// those the first, as planning.py's `_flips` chose.
+/// those the first, as the Python planning's `_flips` chose.
 pub fn flips(
     groups: &[Group],
     axis_net: Option<&str>,

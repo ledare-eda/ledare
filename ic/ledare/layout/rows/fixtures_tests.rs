@@ -1,9 +1,11 @@
 //! What the rows' Rust tests share: each PDK's descriptor, which the build
-//! compiled, its rules, and rows made for a test; schematics' MOSFETs as
-//! layouts get them, and the rows of a picture, declared and planned, as
-//! rows/testing.py gives them to the Python tests.
+//! compiled, its rules, rows made for a test, the schematics' MOSFETs and
+//! the pictures of rows that the stages' tests draw (rows/testing.py's,
+//! whose pictures and transistors these copy), and the geometry that tests
+//! compare drawn shapes with.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
+use std::collections::BTreeSet;
 
 use buffa::Message;
 use circuit_rust_proto::ledare::{Mosfet, Polarity};
@@ -12,10 +14,12 @@ use devices::{Rect, Shape};
 use pdk_rust_proto::ledare::Pdk;
 use tech::{LeastRows, Tech};
 
+use crate::building;
 use crate::checking::Devices;
 use crate::declarations::{CellRow, Taps, Transistors, parse_row};
+use crate::mirroring::mirror_map;
+use crate::planning::{self, Given, Row};
 use crate::text::{Value, set_order};
-use crate::{building, mirroring, planning};
 
 /// The PDKs that the tests draw on, as rows/testing.py's `PDKS`.
 pub const PDKS: [&str; 2] = ["gf180mcuD", "sky130A"];
@@ -31,6 +35,11 @@ pub fn descriptor(name: &str) -> Pdk {
     Pdk::decode_from_slice(&bytes).expect("the descriptor decodes")
 }
 
+/// A PDK's rules, by its name.
+pub fn tech(name: &str) -> Tech {
+    Tech::new(descriptor(name)).expect("the descriptor has layout rules")
+}
+
 /// A PDK's rules, by its name, changed by `change`.
 pub fn varied(name: &str, change: impl FnOnce(&mut Pdk)) -> Tech {
     let mut pdk = descriptor(name);
@@ -38,9 +47,24 @@ pub fn varied(name: &str, change: impl FnOnce(&mut Pdk)) -> Tech {
     Tech::new(pdk).expect("the descriptor has layout rules")
 }
 
-/// A PDK's rules, by its name, as its descriptor gives them.
-pub fn tech(name: &str) -> Tech {
-    varied(name, |_| {})
+/// A PDK's rules with one figure of a layer's changed, as rows/testing.py's
+/// `varied(name, {(layer, field): value})` changes it: `set` changes the
+/// layer named `layer`.
+pub fn with_layer(
+    name: &str,
+    layer: &str,
+    set: impl Fn(&mut pdk_rust_proto::ledare::Layer),
+) -> Tech {
+    varied(name, |pdk| {
+        let found = pdk
+            .layout
+            .get_or_insert_default()
+            .layers
+            .iter_mut()
+            .find(|l| l.name == layer)
+            .unwrap_or_else(|| panic!("{layer} is no layer of {name}"));
+        set(found);
+    })
 }
 
 pub fn r(x0: i64, y0: i64, x1: i64, y1: i64) -> Rect {
@@ -69,76 +93,219 @@ pub fn row(kind: &str, active: Rect, shapes: Vec<Shape>) -> mos::Row {
     }
 }
 
-/// A MOSFET of the PDK's "core" class, NMOS where `nmos`, else PMOS, on
-/// nets `[d, g, s, b]`, `w` wide in all and `l` long, of `fingers`, as
-/// pdk.py's `DeviceClass.nmos` and `pmos` make it and a layout gets it.
-pub fn mosfet(pdk: &Pdk, nmos: bool, nets: [&str; 4], w: i64, l: i64, fingers: i32) -> Mosfet {
-    let class = core(pdk);
-    let (cell, polarity) = if nmos {
-        (&class.nmos.cell, Polarity::NMOS)
-    } else {
-        (&class.pmos.cell, Polarity::PMOS)
+// The schematics' MOSFETs.
+
+/// The least length of the PDK's core MOSFETs, the larger of its NMOS's and
+/// its PMOS's, as pdk.py's `device_class("core").min_length_nm` gives it.
+pub fn min_length(pdk: &Pdk) -> i64 {
+    let core = pdk
+        .device_classes
+        .iter()
+        .find(|c| c.name == "core")
+        .expect("the PDK has core devices");
+    core.nmos.min_length_nm.max(core.pmos.min_length_nm)
+}
+
+/// A core MOSFET of `pdk` as a schematic gets it, as pdk.py's
+/// `device_class("core").nmos(w=w, l=l, fingers=fingers,
+/// multiplier=multiplier)` (or `pmos`) makes it, `w` the total width, on
+/// the nets `(d, g, s, b)`.
+pub fn core(
+    pdk: &Pdk,
+    polarity: Polarity,
+    (w, l, fingers, multiplier): (i64, i64, i32, i32),
+    (d, g, s, b): (&str, &str, &str, &str),
+) -> Mosfet {
+    let class = pdk
+        .device_classes
+        .iter()
+        .find(|c| c.name == "core")
+        .expect("the PDK has core devices");
+    let cell = match polarity {
+        Polarity::PMOS => &class.pmos,
+        _ => &class.nmos,
     };
-    let [d, g, s, b] = nets;
+    assert_eq!(
+        w % i64::from(fingers),
+        0,
+        "{w} nm split into {fingers} fingers"
+    );
     Mosfet {
         d: d.to_string(),
         g: g.to_string(),
         s: s.to_string(),
         b: b.to_string(),
-        cell: cell.clone(),
+        cell: cell.cell.clone(),
         device_class: "core".to_string(),
         polarity: polarity.into(),
         finger_width_nm: w / i64::from(fingers),
         length_nm: l,
+        fingers,
+        multiplier,
+        ..Default::default()
+    }
+}
+
+/// A core NMOS of `pdk`, as `core` makes one.
+pub fn nfet(pdk: &Pdk, size: (i64, i64, i32, i32), nets: (&str, &str, &str, &str)) -> Mosfet {
+    core(pdk, Polarity::NMOS, size, nets)
+}
+
+/// A core PMOS of `pdk`, as `core` makes one.
+pub fn pfet(pdk: &Pdk, size: (i64, i64, i32, i32), nets: (&str, &str, &str, &str)) -> Mosfet {
+    core(pdk, Polarity::PMOS, size, nets)
+}
+
+/// A core NMOS transistor outside any schematic, with `fingers` fingers
+/// `width` nm wide: all that the stages before drawing need of one, as
+/// rows/testing.py's `mosfet(s, d, width, g, b, fingers)` makes it.
+pub fn mosfet(s: &str, d: &str, width: i64, g: &str, b: &str, fingers: i32) -> Mosfet {
+    Mosfet {
+        d: d.to_string(),
+        g: g.to_string(),
+        s: s.to_string(),
+        b: b.to_string(),
+        cell: "nfet".to_string(),
+        device_class: "core".to_string(),
+        polarity: Polarity::NMOS.into(),
+        finger_width_nm: width,
+        length_nm: 150,
         fingers,
         multiplier: 1,
         ..Default::default()
     }
 }
 
-fn core(pdk: &Pdk) -> &pdk_rust_proto::ledare::DeviceClass {
-    pdk.device_classes
-        .iter()
-        .find(|c| c.name == "core")
-        .expect("the PDK's core devices")
-}
-
-/// The least length of the PDK's core MOSFETs, NMOS or PMOS (pdk.py's
-/// `DeviceClass.min_length_nm`).
-pub fn least_length(pdk: &Pdk) -> i64 {
-    let class = core(pdk);
-    class.nmos.min_length_nm.max(class.pmos.min_length_nm)
+/// MOSFETs by name.
+pub fn devices(given: impl IntoIterator<Item = (&'static str, Mosfet)>) -> Devices {
+    given
+        .into_iter()
+        .map(|(name, m)| (name.to_string(), m))
+        .collect()
 }
 
 /// An inverter: MP's fingers twice as wide as MN's, of the least length
 /// (testing.py's `inverter`).
 pub fn inverter(pdk: &Pdk, fingers: i32) -> Devices {
-    let l = least_length(pdk);
-    let w = 1000 * i64::from(fingers);
-    BTreeMap::from([
+    let l = min_length(pdk);
+    let f = i64::from(fingers);
+    devices([
         (
-            "MP".to_string(),
-            mosfet(pdk, false, ["y", "a", "vdd", "vdd"], 2 * w, l, fingers),
+            "MP",
+            pfet(pdk, (2000 * f, l, fingers, 1), ("y", "a", "vdd", "vdd")),
         ),
         (
-            "MN".to_string(),
-            mosfet(pdk, true, ["y", "a", "vss", "vss"], w, l, fingers),
+            "MN",
+            nfet(pdk, (1000 * f, l, fingers, 1), ("y", "a", "vss", "vss")),
         ),
     ])
 }
 
-/// A five-transistor OTA, or with `cascoded` a telescopic one, as
-/// testing.py's `mirror_load` makes it.
+pub const INVERTER: &str = "
+    tap vdd
+    MP
+    MN
+    tap vss
+";
+
+/// The inverter's well and substrate taps back to back between its
+/// transistors, as in standard cells turned inside out.
+pub const TAPS_BETWEEN: &str = "MP\ntap vdd\ntap vss\nMN";
+
+/// A differential pair with its tail, of two fingers each (testing.py's
+/// `pair`).
+pub fn pair(pdk: &Pdk, w2: i64) -> Devices {
+    let l = 2 * min_length(pdk);
+    devices([
+        ("M1", nfet(pdk, (2000, l, 2, 1), ("o1", "i1", "t", "vss"))),
+        ("M2", nfet(pdk, (w2, l, 2, 1), ("o2", "i2", "t", "vss"))),
+        (
+            "M0",
+            nfet(pdk, (2000, l, 2, 1), ("t", "bias", "vss", "vss")),
+        ),
+    ])
+}
+
+pub const PAIR: &str = "
+    M1 | M2  # the pair
+    M0 | M0  # the tail, split across the axis
+    tap vss
+";
+
+/// The pair's nets' images.
+pub fn pair_image() -> BTreeMap<String, String> {
+    [("i1", "i2"), ("i2", "i1"), ("o1", "o2"), ("o2", "o1")]
+        .into_iter()
+        .map(|(a, b)| (a.to_string(), b.to_string()))
+        .collect()
+}
+
+/// A current mirror: M2 is two of M1, and they share their gate
+/// (testing.py's `mirror`).
+pub fn mirror(pdk: &Pdk) -> Devices {
+    let l = min_length(pdk);
+    devices([
+        (
+            "M1",
+            nfet(pdk, (1000, l, 1, 1), ("iin", "iin", "vss", "vss")),
+        ),
+        (
+            "M2",
+            nfet(pdk, (1000, l, 1, 2), ("iout", "iin", "vss", "vss")),
+        ),
+    ])
+}
+
+pub const MIRROR: &str = "
+    M1 M2
+    tap vss
+";
+
+/// A cross-coupled quad: M1 and M2 a differential pair, each on both sides
+/// of the axis, and M3 and M4 their loads.
+pub const QUAD: &str = "
+    tap vdd
+    M3 | M4
+    M1 M2 | M1 M2
+    M2 M1 | M2 M1
+    M0 | M0
+    tap vss
+";
+
+/// The transistors of `QUAD`: the pair's drains (o1, o2) and gates (i1,
+/// i2) both cross the axis (testing.py's `quad`).
+pub fn quad(pdk: &Pdk) -> Devices {
+    let l = min_length(pdk);
+    devices([
+        (
+            "M1",
+            nfet(pdk, (2000, 2 * l, 2, 4), ("o1", "i1", "t", "vss")),
+        ),
+        (
+            "M2",
+            nfet(pdk, (2000, 2 * l, 2, 4), ("o2", "i2", "t", "vss")),
+        ),
+        ("M3", pfet(pdk, (1000, l, 1, 1), ("o1", "b", "vdd", "vdd"))),
+        ("M4", pfet(pdk, (1000, l, 1, 1), ("o2", "b", "vdd", "vdd"))),
+        (
+            "M0",
+            nfet(pdk, (2000, l, 2, 1), ("t", "bias", "vss", "vss")),
+        ),
+    ])
+}
+
+/// A five-transistor OTA: a differential pair (M1, M2), its tail (M5), and
+/// a current-mirror load (M3, M4) whose diode is on one side, so that x,
+/// the diode's node, and the output, out, have no image. If `cascoded`, a
+/// telescopic OTA: cascodes (M6, M7) on gate c between the pair, whose
+/// drains are then a and b, and the load (testing.py's `mirror_load`).
 pub fn mirror_load(pdk: &Pdk, cascoded: bool) -> Devices {
-    let l = 2 * least_length(pdk);
-    let mut found = Devices::new();
-    for (name, d, g) in [("M3", "x", "x"), ("M4", "out", "x")] {
-        found.insert(
-            name.to_string(),
-            mosfet(pdk, false, [d, g, "vdd", "vdd"], 2000, l, 1),
-        );
-    }
-    let pair: &[(&str, &str, &str, &str)] = if cascoded {
+    let l = 2 * min_length(pdk);
+    let mut found = devices([
+        ("M3", pfet(pdk, (2000, l, 1, 1), ("x", "x", "vdd", "vdd"))),
+        ("M4", pfet(pdk, (2000, l, 1, 1), ("out", "x", "vdd", "vdd"))),
+    ]);
+    let pair: &[(&'static str, &str, &str, &str)] = if cascoded {
         &[
             ("M6", "x", "c", "a"),
             ("M7", "out", "c", "b"),
@@ -148,17 +315,199 @@ pub fn mirror_load(pdk: &Pdk, cascoded: bool) -> Devices {
     } else {
         &[("M1", "x", "inp", "t"), ("M2", "out", "inn", "t")]
     };
-    for (name, d, g, s) in pair {
+    for &(name, d, g, s) in pair {
         found.insert(
             name.to_string(),
-            mosfet(pdk, true, [d, g, s, "vss"], 2000, l, 1),
+            nfet(pdk, (2000, l, 1, 1), (d, g, s, "vss")),
         );
     }
     found.insert(
         "M5".to_string(),
-        mosfet(pdk, true, ["t", "bias", "vss", "vss"], 4000, l, 2),
+        nfet(pdk, (4000, l, 2, 1), ("t", "bias", "vss", "vss")),
     );
     found
+}
+
+pub const MIRROR_LOAD: &str = "
+    tap vdd
+    M3 | M4  # the load
+    M1 | M2  # the pair
+    M5 | M5  # the tail, split across the axis
+    tap vss
+";
+
+pub const CASCODED_LOAD: &str = "
+    tap vdd
+    M3 | M4  # the load
+    M6 | M7  # the cascodes
+    M1 | M2  # the pair
+    M5 | M5  # the tail, split across the axis
+    tap vss
+";
+
+/// NMOS transistors of the least length on bulk vss, with fingers 1 um
+/// wide, as layouts get them: (name, drain, gate, source, fingers) each
+/// (testing.py's `nmos`).
+pub fn nmos(pdk: &Pdk, transistors: &[(&str, &str, &str, &str, i32)]) -> Devices {
+    let l = min_length(pdk);
+    transistors
+        .iter()
+        .map(|&(name, d, g, s, fingers)| {
+            (
+                name.to_string(),
+                nfet(
+                    pdk,
+                    (1000 * i64::from(fingers), l, fingers, 1),
+                    (d, g, s, "vss"),
+                ),
+            )
+        })
+        .collect()
+}
+
+/// Two transistors on x mirrored to one on y and one on z in
+/// `THREE_LOST`, so that x would mirror to both, and none of x, y and z
+/// has an image.
+pub fn three_lost(pdk: &Pdk) -> Devices {
+    nmos(
+        pdk,
+        &[
+            ("M1", "x", "a", "vss", 1),
+            ("M2", "x", "c", "vss", 1),
+            ("M3", "y", "e", "vss", 1),
+            ("M4", "z", "b", "vss", 1),
+        ],
+    )
+}
+
+pub const THREE_LOST: &str = "
+    M1 M2 | M3 M4
+    tap vss
+";
+
+pub const LATCH_IN_A_ROW: &str = "M3 M1 | M2 M4\ntap vss";
+
+/// A cross-coupled pair and its outputs, in one row.
+pub fn latch_in_a_row(pdk: &Pdk) -> Devices {
+    nmos(
+        pdk,
+        &[
+            ("M1", "q", "qb", "vss", 1),
+            ("M2", "qb", "q", "vss", 1),
+            ("M3", "o1", "q", "vss", 1),
+            ("M4", "o2", "qb", "vss", 1),
+        ],
+    )
+}
+
+/// Rows of both polarities between their taps.
+pub const TURNED: &str = "
+    tap vdd
+    M1 M2
+    M3 M4
+    tap vss
+";
+
+/// The transistors of `TURNED`.
+pub fn turned(pdk: &Pdk) -> Devices {
+    let l = min_length(pdk);
+    devices([
+        ("M1", pfet(pdk, (1000, l, 1, 1), ("d", "b", "f", "vdd"))),
+        ("M2", pfet(pdk, (1000, l, 1, 1), ("a", "b", "f", "vdd"))),
+        ("M3", nfet(pdk, (2000, l, 2, 1), ("f", "a", "d", "vss"))),
+        ("M4", nfet(pdk, (1000, l, 1, 1), ("d", "vss", "f", "vss"))),
+    ])
+}
+
+/// Rows of NMOS of one and two fingers on many nets, above their tap.
+pub const STUCK: &str = "
+    M1 M2 M3 M4
+    M5 M6 M7
+    tap vss
+";
+
+/// The transistors of `STUCK`.
+pub fn stuck(pdk: &Pdk) -> Devices {
+    nmos(
+        pdk,
+        &[
+            ("M1", "c", "b", "a", 1),
+            ("M2", "b", "c", "a", 2),
+            ("M3", "a", "b", "d", 1),
+            ("M4", "b", "c", "d", 1),
+            ("M5", "d", "b", "c", 2),
+            ("M6", "c", "a", "b", 1),
+            ("M7", "a", "c", "b", 2),
+        ],
+    )
+}
+
+/// The pictures above with their transistors, by name (testing.py's
+/// `pictures`).
+pub fn pictures(pdk: &Pdk) -> Vec<(&'static str, &'static str, Devices)> {
+    vec![
+        ("inverter", INVERTER, inverter(pdk, 1)),
+        ("pair", PAIR, pair(pdk, 2000)),
+        ("mirror", MIRROR, mirror(pdk)),
+        ("quad", QUAD, quad(pdk)),
+        ("mirror_load", MIRROR_LOAD, mirror_load(pdk, false)),
+        ("cascoded_load", CASCODED_LOAD, mirror_load(pdk, true)),
+        ("three_lost", THREE_LOST, three_lost(pdk)),
+        ("turned", TURNED, turned(pdk)),
+        ("stuck", STUCK, stuck(pdk)),
+        ("taps_between", TAPS_BETWEEN, inverter(pdk, 2)),
+        ("latch_in_a_row", LATCH_IN_A_ROW, latch_in_a_row(pdk)),
+    ]
+}
+
+// Pictures of rows.
+
+/// The rows of `picture`, from the top down, as `row` and `tap` declare
+/// them: each named after its line ("line3"), with the line as its source
+/// ("line 3"), and turned as `sd` says ("up" or "down"), or open (None),
+/// as rows/testing.py's `rows_of` reads a picture: a line a row, device
+/// names left to right with `|` for a mirrored row's axis, or `tap <net>`,
+/// and `#` before a comment. A line that is no row is the error that
+/// `rows_of` raises.
+pub fn rows_of(picture: &str, sd: Option<&str>) -> Result<Vec<CellRow>, String> {
+    let mut rows = Vec::new();
+    for (k, line) in picture.lines().enumerate() {
+        let number = k + 1;
+        let text = line.split('#').next().unwrap_or("").trim();
+        if text.is_empty() {
+            continue;
+        }
+        let (name, source) = (format!("line{number}"), format!("line {number}"));
+        let words: Vec<&str> = text.split_whitespace().collect();
+        if words[0] == "tap" {
+            if words.len() != 2 {
+                return Err(format!("{source}: a tap row is `tap <net>`"));
+            }
+            let mut taps = Taps::on(words[1]);
+            taps.name = name;
+            taps.source = Some(source);
+            rows.push(CellRow::Taps(taps));
+            continue;
+        }
+        if words.iter().filter(|w| **w == "|").count() > 1 {
+            return Err(format!("{source}: a row has at most one `|`"));
+        }
+        let pattern = parse_row(text).map_err(|w| w.to_string())?;
+        rows.push(CellRow::Transistors(Transistors {
+            name,
+            left: pattern.left,
+            right: pattern.right,
+            marks: pattern.marks,
+            sd: sd.map_or(Value::None, Value::from),
+            dummies: Value::Int(0),
+            butted: Value::Bool(false),
+            source: Some(source),
+        }));
+    }
+    if rows.is_empty() {
+        return Err("the picture has no rows".to_string());
+    }
+    Ok(rows)
 }
 
 /// A row of transistors `names`, as `row(names, name=name, sd=sd)`
@@ -191,70 +540,146 @@ pub fn sd(way: &str) -> Value {
     Value::Str(way.to_string())
 }
 
-/// The rows of `picture`, from the top down, as testing.py's `rows_of`
-/// reads them: each named after its line ("line3"), with the line as its
-/// source ("line 3"), and turned as `sd` says.
-pub fn rows_of(picture: &str, sd: Value) -> Vec<CellRow> {
-    let mut rows = Vec::new();
-    for (number, text) in picture.lines().enumerate() {
-        let text = text.split('#').next().unwrap_or_default().trim();
-        if text.is_empty() {
-            continue;
-        }
-        let (name, source) = (
-            format!("line{}", number + 1),
-            format!("line {}", number + 1),
-        );
-        let words: Vec<&str> = text.split_whitespace().collect();
-        let mut row = if words[0] == "tap" {
-            assert_eq!(words.len(), 2, "{source}: a tap row is `tap <net>`");
-            taps(words[1], &name)
-        } else {
-            transistors(text, &name, sd.clone())
-        };
-        match &mut row {
-            CellRow::Taps(t) => t.source = Some(source),
-            CellRow::Transistors(t) => t.source = Some(source),
-        }
-        rows.push(row);
-    }
-    assert!(!rows.is_empty(), "the picture has no rows");
-    rows
+/// `rows_of(picture, sd)`, which the test knows is a picture of rows.
+pub fn picture(text: &str, sd: Option<&str>) -> Vec<CellRow> {
+    rows_of(text, sd).expect("a picture of rows")
+}
+
+/// Each name of `pairs` to its image.
+pub fn images_of(pairs: Vec<(String, String)>) -> BTreeMap<String, String> {
+    pairs.into_iter().collect()
+}
+
+/// `rows` planned as native placement plans them: each device's and net's
+/// image of the rows (`mirror_map`), the devices of `matched` matched and
+/// the groups of `current` turned for the same current direction; bottom
+/// up, with each net's image.
+pub fn plan_rows(
+    rows: &[CellRow],
+    devices: &Devices,
+    matched: &[&str],
+    current: &[Vec<String>],
+) -> planning::Result<(Vec<Row>, BTreeMap<String, String>)> {
+    let (device_image, net_image) = mirror_map(rows, devices).map_err(planning::Error::Rows)?;
+    let device_image = images_of(device_image);
+    let net_image = images_of(net_image);
+    let matched: BTreeSet<String> = matched.iter().map(|m| m.to_string()).collect();
+    let planned = planning::plan(
+        rows,
+        &Given {
+            devices,
+            net_image: &net_image,
+            device_image: &device_image,
+            matched: &matched,
+            current,
+        },
+    )?;
+    Ok((planned, net_image))
+}
+
+/// The rows of `picture`, bottom up, planned as native placement plans
+/// them, and each net's image (testing.py's `planned`).
+pub fn planned(picture: &str, devices: &Devices) -> (Vec<Row>, BTreeMap<String, String>) {
+    plan_rows(&self::picture(picture, None), devices, &[], &[]).expect("the picture plans")
 }
 
 /// `rows`, from the top down, planned bottom up as native placement plans
-/// them (testing.py's `planned`).
-pub fn plan(rows: &[CellRow], devices: &Devices) -> Vec<planning::Row> {
-    let (device_image, net_image) = mirroring::mirror_map(rows, devices).expect("images");
-    let given = planning::Given {
-        devices,
-        net_image: &net_image.into_iter().collect(),
-        device_image: &device_image.into_iter().collect(),
-        matched: &BTreeSet::new(),
-        current: &[],
-    };
-    planning::plan(rows, &given).expect("the rows plan")
+/// them, which the test knows plan.
+pub fn plan(rows: &[CellRow], devices: &Devices) -> Vec<Row> {
+    plan_rows(rows, devices, &[], &[]).expect("the rows plan").0
 }
 
-/// The rows of `picture`, open, planned bottom up as native placement plans
-/// them.
-pub fn planned(picture: &str, devices: &Devices) -> Vec<planning::Row> {
-    plan(&rows_of(picture, Value::None), devices)
-}
-
-/// Each of the `planned` rows drawn in its own coordinates, as building.py's
-/// `upright` draws them with no net of single cuts: each transistor row's
-/// widths in the order of Python's sets of them.
-pub fn upright(tech: &Tech, planned: &[planning::Row]) -> Vec<mos::Row> {
+/// Each of the `planned` rows drawn in its own coordinates, as the
+/// placement draws them upright with no net of single cuts
+/// (`building::upright`): each transistor row's widths in the order of
+/// Python's sets of them.
+pub fn upright(tech: &Tech, planned: &[Row]) -> Vec<mos::Row> {
     let widths: Vec<building::Widths> = planned
         .iter()
         .filter_map(|r| match r {
-            planning::Row::Mos(r) => Some(building::Widths {
+            Row::Mos(r) => Some(building::Widths {
                 groups: set_order(r.groups.iter().map(|g| g.width)),
                 images: set_order(r.images.iter().map(|g| g.width)),
             }),
-            planning::Row::Tap(_) => None,
+            Row::Tap(_) => None,
         })
         .collect();
     building::upright(tech, LeastRows::default(), planned, &[], &widths).expect("the rows draw")
+}
+
+/// The transistor rows of `rows`, which the test knows are planned.
+pub fn mos_rows(rows: &[Row]) -> Vec<planning::MosRow> {
+    rows.iter()
+        .filter_map(|row| match row {
+            Row::Mos(row) => Some(row.clone()),
+            Row::Tap(_) => None,
+        })
+        .collect()
+}
+
+// Geometry that tests compare drawn shapes with.
+
+/// `shape`'s mirror image under the axis, x = 0, on its net's image.
+pub fn mirrored(shape: &Shape, image: &BTreeMap<String, String>) -> Shape {
+    let r = shape.rect;
+    let net = image.get(&shape.net).unwrap_or(&shape.net);
+    Shape::new(&shape.layer, Rect::new(-r.x1, r.y0, -r.x0, r.y1), net)
+}
+
+/// The pairs of `shapes` on one layer and on different nets that are
+/// nearer each other than `space`, or that touch if it is 0 (testing.py's
+/// `closer`).
+pub fn closer(shapes: &[Shape], space: i64) -> Vec<(Shape, Shape)> {
+    let mut found = Vec::new();
+    for (i, a) in shapes.iter().enumerate() {
+        for b in &shapes[i + 1..] {
+            let near = if space > 0 {
+                a.rect
+                    .squared_distance(&b.rect)
+                    .is_some_and(|d| d < (space as u128) * (space as u128))
+            } else {
+                a.rect.touches(&b.rect)
+            };
+            if a.layer == b.layer
+                && !a.net.is_empty()
+                && !b.net.is_empty()
+                && a.net != b.net
+                && near
+            {
+                found.push((a.clone(), b.clone()));
+            }
+        }
+    }
+    found
+}
+
+/// The spans of x that each net's `shapes` cover along y, from the left
+/// (testing.py's `along`).
+pub fn along(shapes: &[Shape], y: i64) -> BTreeMap<String, Vec<(i64, i64)>> {
+    let mut sorted: Vec<&Shape> = shapes.iter().collect();
+    sorted.sort_by_key(|s| s.rect.x0);
+    let mut spans: BTreeMap<String, Vec<(i64, i64)>> = BTreeMap::new();
+    for s in sorted {
+        let r = s.rect;
+        if !(r.y0 < y && y < r.y1) {
+            continue;
+        }
+        let net = spans.entry(s.net.clone()).or_default();
+        match net.last_mut() {
+            Some(last) if r.x0 <= last.1 => last.1 = last.1.max(r.x1),
+            _ => net.push((r.x0, r.x1)),
+        }
+    }
+    spans
+}
+
+#[test]
+fn the_pictures_plan_on_each_pdk() {
+    for name in PDKS {
+        let pdk = descriptor(name);
+        for (case, text, devices) in pictures(&pdk) {
+            let (rows, _) = planned(text, &devices);
+            assert_eq!(rows.len(), picture(text, None).len(), "{name}, {case}");
+        }
+    }
 }

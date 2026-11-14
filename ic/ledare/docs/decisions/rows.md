@@ -201,7 +201,7 @@ unflipped and M2 flipped, M1 with 4 of its 6 sources on the left and M2 2. So
 where a group that asks for it, from moderate up or by `CurrentDirection()`, has
 fractions that differ, the planning's `parallel` (rows/planning.rs) turns the
 rows that hold its members another way that `flips` rates as high and that
-shares as often as drawn, both halves and the axis (`planning.shared`), the one
+shares as often as drawn, both halves and the axis (`planning::shared`), the one
 that leaves the fewest groups' fractions apart, and the least, turning the
 fewest rows: that pair then has M1 flipped too, half each. Where every such way
 shares less, the row keeps `flips`'s turning, and the check shows the shortfall:
@@ -443,8 +443,8 @@ technique function that returns rows for the block to put among its own with `*`
 `NativeRows.rings` gives with the columns as placed, for a check or a later step
 to read (G7, the forward-biased diffusions that rings surround).
 
-- **Where the columns stand.** `rings.Columns.of` places each column, a tap row
-  turned upright (`mos::tap_column`), of its top tap's rows of contacts and rail
+- **Where the columns stand.** `rings::of` places each column, a tap row turned
+  upright (`mos::tap_column`), of its top tap's rows of contacts and rail
   height, beside the rows that the ring surrounds, as near as the rules between
   their shapes and the column's let it, and far enough that the two implants
   meet halfway between the rows' edge and the column's tap, each reaching past
@@ -456,22 +456,22 @@ to read (G7, the forward-biased diffusions that rings surround).
   diffusion at the columns' taps' outer edges, their rails on to the columns'
   conductors' (`native::closing`), and a column's conductors out to its
   outermost shape where they stop short of it, as a wide tap's rail is narrower
-  than its tap (`Columns.drawn`). Within the ring the columns shield what the
-  tap rows don't reach; a row outside it that reaches further keeps the DRC
-  deck's latch-up distances to its taps, as any row does. *Rejected:* the tap
-  rows spanning every row's extent, as tap rows outside a ring do ("Taps are
-  rows."), which ran them 4.145 um past the buck stage's ring on gf180mcuD, two
-  U's of COMP that SH.6 advises against; their diffusion on to the columns'
-  outermost shape, past their taps where a column's m1 overhangs its tap (10 nm
-  on gf180mcuD, 75 nm on sky130A), a notch in every ring's sides; a wide ring's
+  than its tap (`rings::drawn`). Within the ring the columns shield what the tap
+  rows don't reach; a row outside it that reaches further keeps the DRC deck's
+  latch-up distances to its taps, as any row does. *Rejected:* the tap rows
+  spanning every row's extent, as tap rows outside a ring do ("Taps are rows."),
+  which ran them 4.145 um past the buck stage's ring on gf180mcuD, two U's of
+  COMP that SH.6 advises against; their diffusion on to the columns' outermost
+  shape, past their taps where a column's m1 overhangs its tap (10 nm on
+  gf180mcuD, 75 nm on sky130A), a notch in every ring's sides; a wide ring's
   rails ending at its columns' narrower m1, where every tap row's rail runs its
   tap's length (`mos.tap_row`), for a column or a wire to join it anywhere.
 - **What placement draws.** Once the rows are stacked, each column runs from the
   bottom tap's diffusion to the top tap's, its conductors on into the tap rows'
   at the corners, its contacts as many as fit in each span between the ring's
-  net's tap rows (`rings.Columns.drawn`), at the largest of their cuts' spaces
-  from theirs. A column is one geometry across along all its spans, which
-  placement measured: where the PDK keeps contacts at a larger space in an array
+  net's tap rows (`rings::drawn`), at the largest of their cuts' spaces from
+  theirs. A column is one geometry across along all its spans, which placement
+  measured: where the PDK keeps contacts at a larger space in an array
   (GF180MCU's CO.2b) and the column's rows are as many as an array counts, at
   the array's space across in every span, short or long (`mos.tap_row`'s
   `array_across`), and a span drawn otherwise is an error. A column that took
@@ -569,27 +569,27 @@ Nwelll)" on the most positive supply, and IO.3 (a2) a PCOMP's n-well ring by a
 second ring is a ring, so it is `ring`'s statement, around the ring that it
 surrounds: its columns stand beside that ring's taps, as near as the rules
 between their shapes, their implants and the n-well's edge between them let them
-(`rings.Columns.of`, its enclosure of the one and its space from the other),
-placed after the rings that they surround; its taps' kind is the other of that
-ring's (`planning`), as its net may be no transistor's bulk; its n-well is an
-annulus over its columns and tap rows, each side at least the well's least
-width, grown outwards, or the inner ring's well stops its enclosure past that
-ring's taps (`stacking::seconds`). `checking` refuses other rows between the two
-rings, a second ring on the bulk of the inner ring's transistors, and `ring` a
-ring around a second ring or on the inner ring's net. Where the descriptor gives
-the second ring's figures (`LayoutRules.second_ring`, gf180mcuD's),
-`Layout.finish` refuses a stated junction whose ring stands in none, and holds
-the second ring and what stands near the marked diffusion to them
-(verification.md, "A stated junction's second ring and the tap distance near it
-..."). sky130A gives none, its latch-up rules being under NDA, so `finish` asks
-no second ring there; a block may still state one where its deck allows it
-(below). Measured first on ring_cases' NMOS and PMOS of two fingers 1 um wide,
-their rows alone: on gf180mcuD, the single ring's 12.1 um^2 and 13.8 um^2 become
-68.4 um^2 each in a second ring 2 um wide, 5.6 and 5.0 times, 4.9 and 4.4 um
-wider and 4.6 um taller; one of one row of contacts would have been 29.4 and
-24.9 um^2. On sky130A the PMOS's 7.5 um^2 becomes 13.4 um^2 in one of one row.
-The double rings pass DRC and LVS on both PDKs, but the NMOS's on sky130A, which
-is refused; the substrate inside gf180mcuD's annulus extracts as Magic's one
+(`rings::of`, its enclosure of the one and its space from the other), placed
+after the rings that they surround; its taps' kind is the other of that ring's
+(`planning`), as its net may be no transistor's bulk; its n-well is an annulus
+over its columns and tap rows, each side at least the well's least width, grown
+outwards, or the inner ring's well stops its enclosure past that ring's taps
+(`stacking::seconds`). `checking` refuses other rows between the two rings, a
+second ring on the bulk of the inner ring's transistors, and `ring` a ring
+around a second ring or on the inner ring's net. Where the descriptor gives the
+second ring's figures (`LayoutRules.second_ring`, gf180mcuD's), `Layout.finish`
+refuses a stated junction whose ring stands in none, and holds the second ring
+and what stands near the marked diffusion to them (verification.md, "A stated
+junction's second ring and the tap distance near it ..."). sky130A gives none,
+its latch-up rules being under NDA, so `finish` asks no second ring there; a
+block may still state one where its deck allows it (below). Measured first on
+ring_cases' NMOS and PMOS of two fingers 1 um wide, their rows alone: on
+gf180mcuD, the single ring's 12.1 um^2 and 13.8 um^2 become 68.4 um^2 each in a
+second ring 2 um wide, 5.6 and 5.0 times, 4.9 and 4.4 um wider and 4.6 um
+taller; one of one row of contacts would have been 29.4 and 24.9 um^2. On
+sky130A the PMOS's 7.5 um^2 becomes 13.4 um^2 in one of one row. The double
+rings pass DRC and LVS on both PDKs, but the NMOS's on sky130A, which is
+refused; the substrate inside gf180mcuD's annulus extracts as Magic's one
 substrate node, on which the NMOS's body and the inner ring's taps stand.
 *Rejected:* a primitive of its own, `double_ring(...)` (a second ring is placed,
 checked and given as a ring, `NativeRows.rings`, and a statement of two rings at
@@ -714,7 +714,7 @@ resistance-critical nets, ..."), which `Layout` gives `place_rows`,
   device's first vias, ..."): the StrongARM's two `outp` collectors on
   neighbouring PMOS straps, 0.69 um apart, were 0.04 um short of their pads and
   Metal1's space; and a mirrored row's halves keep the Metal2 pads of those
-  vias, 0.50 um, their space across the axis (`building.axis_clearance`), where
+  vias, 0.50 um, their space across the axis (`building::axis_clearance`), where
   a variant of the double tail's latch fell 0.05 um short;
 - a tap row's rail on the net of a matched group's strap is no less tall than
   holds as many rows of a first via's cuts at the PDK's figure as of another
@@ -951,38 +951,47 @@ contacts (introduce notches and narrow implant necks); larger gaps between rows
 with the run's implant left whole (cannot clear a run's own heads between two of
 its rows).
 
-**The rows' placement is a package of its own, with a module per stage, each
-stage's logic in the Rust crate `rows` beside it, and `place` on messages its
-entry.** `//ic/ledare/layout/rows:placement` places the rows in stages that pass
-plain data on: `declarations` (the rows' declarations, `row` and `tap`, and
-their errors), `checking` (the rows' own rules, which rows must keep to be
-placed at all), `mirroring` (devices' and nets' images), `planning` (the rows
-bottom up, each device's fingers split between its places and its groups turned
-to share diffusion), `building` (each row's shapes in its own coordinates, a
-mirrored row's halves `axis_clearance` from the axis where their diffusion
-doesn't meet), `stacking` (the rows' y, implants and wells), `rings`, `taps`
-(the tap rows that reach a row, and the latch-up distance once the rows are
-placed, by shared tap geometry, ic/ledare/layout/taps/taps.py) and `native` (the
-assembly: the rows placed, their contacts and bounds, for `place_rows` and
-`place_frames`). Each module's docstring says what it relies on and guarantees,
-so that a change to one stage needs only that module and what it names, and each
-imports only those of earlier stages. Each stage's logic is a module of the same
-name in the crate `rows` (rows/checking.rs, ...). Stages with Python callers
-have wrappers through the extension `_placement`, keeping their functions and
-types for those callers (sign-off's `source_taps` calls the stages) and their
-tests (proposals/done/rows_in_rust.md); `checking::native_problems` is called
-inside Rust's `native::place`. The placement's entry is one function on
-messages, `place(PlaceRequest) -> PlaceResult` (rows/placement.proto, which
-imports declarations.proto and placed.proto, the lowering's rows): native.py's
-`request` writes the declarations as given into a request, and `placed` reads
-its result into a `NativeRows`, so that a placement crosses the extension once,
-and the Stick front end calls it in Rust. `rows:inputs` (inputs.py) builds the
-request from a layout's schematic module, statements and rules, and checks the
-rows' pairs against the schematic's symmetry ("A row's axis mirrors the
-schematic's pairs").
+**The rows' placement is a package of its own, its stages modules of the Rust
+crate `rows`, tested there and called from Python only where a caller outside
+the crate needs one, and `place` on messages its entry.**
+`//ic/ledare/layout/rows:placement` places the rows in stages that pass plain
+data on: `declarations` (the rows' declarations, `row` and `tap`, and their
+errors), `checking` (the rows' own rules, which rows must keep to be placed at
+all), `mirroring` (devices' and nets' images), `planning` (the rows bottom up,
+each device's fingers split between its places and its groups turned to share
+diffusion), `building` (each row's shapes in its own coordinates, a mirrored
+row's halves `axis_clearance` from the axis where their diffusion doesn't meet),
+`stacking` (the rows' y, implants and wells), `rings`, `taps` (the tap rows that
+reach a row, and the latch-up distance once the rows are placed, by shared tap
+geometry, ic/ledare/layout/taps/taps.py) and `native` (the assembly: the rows
+placed, their contacts and bounds, for `place_rows` and `place_frames`). Each
+stage is the module of its name in the crate `rows` (rows/checking.rs, ...),
+which says what it relies on and guarantees, so that a change to one stage needs
+only that module and what it names, and each uses only those of earlier stages;
+its tests are the crate's, beside it (rows/planning_tests.rs, ...;
+proposals/done/rows_in_rust.md). Python calls a stage through the extension
+`_placement` only where a caller outside the crate needs it: declarations.py
+checks the declarations and reads a row's pattern (rows/declarations.rs),
+inputs.py reads the mirroring's images (`mirroring::images`), native.py places
+the rows (below), which checks them with `checking::native_problems` inside
+Rust's `native::place`, and keeps the placement's copy of the PDK's rules
+(`rules`), and sign-off's `source_taps` draws again what a cell records of the
+rows (redrawing.py: `building::redrawn`, `building::shifted`, `rings::recorded`
+and `stacking::least_gap`); the stacking and the rows' taps have no Python, as
+the placement calls them whole. planning.py holds the transistor row as planned,
+`MosRow`, a value in both languages (layout_library.md, "A value type's data may
+be in both languages, ..."), and rows/testing.py the tests' seams (`place`,
+`place_frames`, `parse_row`). The placement's entry is one function on messages,
+`place(PlaceRequest) -> PlaceResult` (rows/placement.proto, which imports
+declarations.proto and placed.proto, the lowering's rows): native.py's `request`
+writes the declarations as given into a request, and `placed` reads its result
+into a `NativeRows`, so that a placement crosses the extension once, and the
+Stick front end calls it in Rust. `rows:inputs` (inputs.py) builds the request
+from a layout's schematic module, statements and rules, and checks the rows'
+pairs against the schematic's symmetry ("A row's axis mirrors the schematic's
+pairs").
 
-The crates, each a `rust_library` with its tests beside the Python that it
-replaces:
+The crates, each a `rust_library` with its tests beside it:
 
 - `rows` (rows/): the declarations' checks and patterns, the rows' checks and
   each stage, the assembly and `place`, and Python's words and set order
@@ -1011,8 +1020,7 @@ checks, the stages and `place`, which the lowering may not import
 
 What stays Python's:
 
-- the stages' functions and types with Python callers, as wrappers of the crate,
-  and so that Python's tests test the Rust;
+- the calls of the crate that callers outside it need (above), as thin wrappers;
 - the declarations' types, whose constructors take their source from the stack
   before they call the crate, so that an error stands at the call that wrote the
   row ("A row's declaration records the line of code that made it");
@@ -1040,8 +1048,11 @@ one extension (the lowering would carry the placement); the stages crossing the
 extension one by one (each row converted at each crossing, where the message
 crosses once); the pairs' check in Rust (the circuit's symmetry would be in both
 languages, or its validation and sign-off would call the placement's extension);
-the request's inputs and the pairs' check in layout.py (`Layout` would hold what
-the placement reads, apart from it).
+each stage's Python module kept as wrappers of the crate for Python's tests, as
+the port left them (modules that only tests called, and tests of the crate that
+reached it through the extension, where the crate's own tests test it beside
+it); the request's inputs and the pairs' check in layout.py (`Layout` would hold
+what the placement reads, apart from it).
 
 **A row's declaration records the line of code that made it.** Each row (`Taps`,
 `Transistors`) has a `source`: the file and line of the call that made it

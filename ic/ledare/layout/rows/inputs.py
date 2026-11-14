@@ -11,7 +11,7 @@ for one current direction (`current`), the nets that keep single cuts
 which `with_least_rows` puts in the rules).
 
 `check_pairs` compares the rows' mirror images, which the rows' crate
-gives (`mirroring.images`, `Resistors.images`), with the schematic's
+gives (rows/mirroring.rs's `images`, `Resistors.images`), with the schematic's
 symmetric and mirrored pairs (`circuit.symmetry`). That symmetry is the
 circuit's, which its validation, its canonical form and sign-off read
 too, so the check is Python's, beside it.
@@ -27,11 +27,12 @@ from collections.abc import Collection, Mapping, Sequence
 
 from ic.ledare.circuit import circuit_pb2, symmetry
 from ic.ledare.circuit import intents as circuit_intents
-from ic.ledare.layout.rows import mirroring, native
+from ic.ledare.layout.rows import native
 from ic.ledare.layout.rows.declarations import (
     CellRow,
     RowsError,
     Transistors,
+    crate,
     located,
 )
 from ic.ledare.layout.rows.native import (
@@ -99,7 +100,7 @@ def matched(module: circuit_pb2.Module, stated: Sequence[Stated]) -> frozenset[s
 def current(module: circuit_pb2.Module) -> tuple[frozenset[str], ...]:
     """The matched groups of `module` that ask for the same current
     direction, by their members, whose rows the planning turns for it
-    where turning them can (`rows.planning.plan`)."""
+    where turning them can (rows/planning.rs's `plan`)."""
     return circuit_intents.asking(module, circuit_pb2.MatchGroup.CURRENT_DIRECTION)
 
 
@@ -179,7 +180,11 @@ def check_pairs(
     without an axis mirrors no pair. Raises a RowsError."""
     cells: tuple[CellRow, ...] = tuple(rows)
     listed: tuple[CellRow | PassiveRow, ...] = (*cells, *passive)
-    pictured = mirroring.images(cells)
+    # Each device in a mirrored row of `cells`, its image under the axis
+    # (itself on the axis) and the number of the first row that mirrors
+    # it; halves of different lengths a RowsError, after the row's source
+    # (rows/mirroring.rs's `images`).
+    pictured: dict[str, tuple[str, int]] = dict(crate.images(cells))
     for k, passive_row in enumerate(passive, start=len(cells)):
         for device, image in passive_row.images().items():
             pictured.setdefault(device, (image, k))

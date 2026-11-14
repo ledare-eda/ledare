@@ -1,27 +1,29 @@
-//! The crate `rows`: the rows' placement in Rust, as the rows' port moves
-//! it stage by stage (proposals/done/rows_in_rust.md), beside the Python that it
-//! replaces, which `ic.ledare.layout.rows._placement` calls
-//! (placement_extension.rs). The Stick front end reads a row's pattern and
-//! checks a declaration with it too.
+//! The crate `rows`: the rows' placement in Rust, ported from Python stage
+//! by stage (proposals/done/rows_in_rust.md), each stage tested beside it,
+//! which `ic.ledare.layout.rows._placement` calls (placement_extension.rs)
+//! where a caller outside the crate needs it (decisions/rows.md, "The rows'
+//! placement is a package of its own, ..."). The Stick front end reads a
+//! row's pattern and checks a declaration with it too.
 //!
 //! - [`declarations`]: the rows' declarations, their patterns, what their
 //!   constructors refuse and their code (rows/declarations.py, and the
 //!   passive rows' and frames' constructors of rows/native.py).
 //! - [`checking`]: the rows' own rules, against the circuit's devices
 //!   ([`checking::native_problems`]), and which rows are in a well (`in_well`,
-//!   rows/planning.py's, which [`planning`] reads).
-//! - [`mirroring`]: the devices' and the nets' mirror images
-//!   (rows/mirroring.py).
+//!   which [`planning`] reads).
+//! - [`mirroring`]: the devices' and the nets' mirror images, which
+//!   rows/inputs.py checks against the schematic's pairs.
 //! - [`planning`]: the rows bottom up, each device's fingers split between
 //!   its places, its groups turned to share diffusion and for the same
-//!   current direction, and the tap rows' kinds (rows/planning.py).
+//!   current direction, and the tap rows' kinds, as rows/planning.py's
+//!   values hold them.
 //! - [`building`]: each row's shapes in its own coordinates, turned and
-//!   moved (rows/building.py).
+//!   moved, and a row that a cell records drawn again (rows/redrawing.py).
 //! - [`stacking`]: the rows' places one above the other, and the implants
-//!   and wells over them, which native placement calls whole (of
-//!   rows/stacking.py, only `least_gap` remains, which sign-off reads).
-//! - [`rings`]: a guard ring's columns, where they stand and what they draw
-//!   (rows/rings.py).
+//!   and wells over them, which native placement calls whole, and the least
+//!   gap between two rows, which sign-off reads (rows/redrawing.py).
+//! - [`rings`]: a guard ring's columns, where they stand and what they draw,
+//!   and a ring's that a cell records drawn again (rows/redrawing.py).
 //! - [`taps`]: the tap rows that reach a transistor row, its tap distance
 //!   once the rows are placed, and how far apart its tap rows may move,
 //!   by the tap distance of the crate `taps`, which native placement calls

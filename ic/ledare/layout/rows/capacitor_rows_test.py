@@ -66,7 +66,7 @@ def _place(
     gaps: Sequence[native.Gap] = (),
 ) -> native.NativeRows:
     mosfets, resistors, capacitors = _block(tech.pdk, multiplier)
-    return native.place(
+    return testing.place(
         tech, rows, mosfets, resistors=resistors, capacitors=capacitors, gaps=gaps
     )
 

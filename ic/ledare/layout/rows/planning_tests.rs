@@ -1,7 +1,16 @@
+//! The planning of the rows: the ways of turning a row's groups (`flips`,
+//! `turnings`), the rows bottom up and turned as declared, fingers split
+//! between places, mirrored rows' images, taps' kinds and wells, what the
+//! planning refuses, and rows turned for the same current direction of a
+//! group that asks for it, on rows declared in code and on the tests'
+//! pictures, random ones among them (rows/testing.py's, drawn as Python's
+//! `random` draws them).
+
 use circuit_rust_proto::ledare::Mosfet;
 
 use super::*;
 use crate::declarations::{Taps, Transistors};
+use crate::fixtures as fx;
 
 /// An NMOS of one finger, its drain on `d` and source on `s`, gate on "g"
 /// and bulk on "vss", `width` wide.
@@ -472,9 +481,9 @@ fn planned(rows: &[CellRow], devices: &Devices, current: &[Vec<String>]) -> Resu
 
 #[test]
 fn rows_are_turned_together_for_the_same_current_direction() {
-    // planning_test.py's: M1 shares x with MA, which leaves it its source on
-    // the right; alone in its row, M2 turns over to have its source there
-    // too.
+    // `rows_are_turned_together`'s rows, declared in code: M1 shares x with
+    // MA, which leaves it its source on the right; alone in its row, M2
+    // turns over to have its source there too.
     let devices = mosfets(&[
         ("MA", "x", "q", 1),
         ("M1", "t", "x", 1),
@@ -712,4 +721,1235 @@ fn rows_turn_for_a_group_beside_groups_of_coprime_finger_counts() {
     assert_eq!(flips_of(&turned[last - 1]), [true]);
     assert_eq!(turned[..last - 1], plain[..last - 1]);
     assert_eq!(turned[last], plain[last]);
+}
+
+// The rows turned for the same current direction of a group that asks
+// for it (`parallel`), on sky130A's MOSFETs: so that a matched group has
+// the same fraction of each member's fingers with its source on the left,
+// as the matching test measures it, among the ways that share diffusion
+// as often as drawn.
+
+/// sky130A's descriptor and rules, which these draw on.
+fn sky() -> (pdk_rust_proto::ledare::Pdk, tech::Tech) {
+    (fx::descriptor("sky130A"), fx::tech("sky130A"))
+}
+
+/// A group that asks for the same current direction, its members in
+/// order: Python gave them as sets, whose order the planning doesn't read.
+fn asking(a: &str, b: &str) -> Vec<String> {
+    let mut found = vec![a.to_string(), b.to_string()];
+    found.sort();
+    found
+}
+
+/// The transistor rows of `picture`, bottom up, turned as `sd` says,
+/// planned for the groups of `current`.
+fn planned_mos(picture: &str, devices: &Devices, current: &[Vec<String>], sd: &str) -> Vec<MosRow> {
+    let rows = fx::picture(picture, Some(sd));
+    let (planned, _) = fx::plan_rows(&rows, devices, &[], current).expect("the rows plan");
+    fx::mos_rows(&planned)
+}
+
+/// The rows of `picture` planned with its mirror images, every row open.
+fn plan_picture(picture: &str, devices: &Devices) -> Result<Vec<Row>> {
+    fx::plan_rows(&fx::picture(picture, None), devices, &[], &[]).map(|(rows, _)| rows)
+}
+
+/// The words of a planning's `RowsError`, which the test expects.
+fn refused<T: std::fmt::Debug>(found: Result<T>) -> String {
+    match found {
+        Err(Error::Rows(words)) => words,
+        other => panic!("not a RowsError: {other:?}"),
+    }
+}
+
+/// `row`, which the test knows is a transistor row.
+fn mos_row(row: &Row) -> &MosRow {
+    match row {
+        Row::Mos(row) => row,
+        Row::Tap(row) => panic!("a tap row: {row:?}"),
+    }
+}
+
+/// By device, its fingers in `rows` with their source on the left, and
+/// all of them (`directions`), added up.
+fn added_counts(rows: &[MosRow]) -> BTreeMap<String, (i64, i64)> {
+    let mut out: BTreeMap<String, (i64, i64)> = BTreeMap::new();
+    for row in rows {
+        for (device, (left, total)) in directions(&row.groups, &row.images) {
+            let found = out.entry(device).or_insert((0, 0));
+            found.0 += left;
+            found.1 += total;
+        }
+    }
+    out
+}
+
+/// Counts by device, as a test writes them.
+fn by_device(given: &[(&str, (i64, i64))]) -> BTreeMap<String, (i64, i64)> {
+    given.iter().map(|(d, c)| (d.to_string(), *c)).collect()
+}
+
+/// A fraction, its denominator above 0, which compares and adds exactly,
+/// as Python's `Fraction`.
+#[derive(Clone, Copy, Debug)]
+struct Fraction(i128, i128);
+
+impl Fraction {
+    fn plus(self, other: Fraction) -> Fraction {
+        Fraction(self.0 * other.1 + other.0 * self.1, self.1 * other.1)
+    }
+
+    fn minus(self, other: Fraction) -> Fraction {
+        Fraction(self.0 * other.1 - other.0 * self.1, self.1 * other.1)
+    }
+}
+
+impl PartialEq for Fraction {
+    fn eq(&self, other: &Self) -> bool {
+        self.0 * other.1 == other.0 * self.1
+    }
+}
+
+impl PartialOrd for Fraction {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        (self.0 * other.1).partial_cmp(&(other.0 * self.1))
+    }
+}
+
+/// How far apart the groups of `current` are in the fractions of their
+/// members' fingers, by `counts`, that have their source on the left, as
+/// the matching test's current direction measures them: how many groups'
+/// fractions differ, and the differences, the highest less the lowest,
+/// added up. A member with no fingers counted is left out.
+fn spread(counts: &BTreeMap<String, (i64, i64)>, current: &[Vec<String>]) -> (i64, Fraction) {
+    let (mut differ, mut spread) = (0, Fraction(0, 1));
+    for members in current {
+        let fractions: Vec<Fraction> = members
+            .iter()
+            .filter_map(|m| counts.get(m))
+            .filter(|(_, total)| *total != 0)
+            .map(|&(left, total)| Fraction(i128::from(left), i128::from(total)))
+            .collect();
+        let Some(&first) = fractions.first() else {
+            continue;
+        };
+        let (mut highest, mut lowest) = (first, first);
+        for &f in &fractions {
+            if f > highest {
+                highest = f;
+            }
+            if f < lowest {
+                lowest = f;
+            }
+        }
+        if highest != lowest {
+            differ += 1;
+            spread = spread.plus(highest.minus(lowest));
+        }
+    }
+    (differ, spread)
+}
+
+/// How many runs of diffusion `row` draws (`building::build_mos`): its
+/// shapes of diffusion, regions and channels, joined where they touch,
+/// counted apart from what planning says it shares.
+fn runs(tech: &tech::Tech, row: &MosRow) -> usize {
+    let widths = crate::building::Widths {
+        groups: crate::text::set_order(row.groups.iter().map(|g| g.width)),
+        images: crate::text::set_order(row.images.iter().map(|g| g.width)),
+    };
+    let drawn = crate::building::build_mos(tech, tech::LeastRows::default(), row, &[], &widths)
+        .expect("the row draws");
+    let mut spans: Vec<(i64, i64)> = drawn
+        .shapes
+        .iter()
+        .filter(|s| s.layer == "diff")
+        .map(|s| (s.rect.x0, s.rect.x1))
+        .collect();
+    spans.sort();
+    let (mut count, mut end) = (0, None::<i64>);
+    for (x0, x1) in spans {
+        match end {
+            Some(e) if x0 <= e => end = Some(e.max(x1)),
+            _ => {
+                count += 1;
+                end = Some(x1);
+            }
+        }
+    }
+    count
+}
+
+/// Each of `rows` draws as many runs of diffusion as its row of `plain`,
+/// and so shares it as often.
+fn same_runs(tech: &tech::Tech, rows: &[MosRow], plain: &[MosRow]) {
+    let count = |rows: &[MosRow]| rows.iter().map(|r| runs(tech, r)).collect::<Vec<_>>();
+    assert_eq!(count(rows), count(plain));
+}
+
+/// A pair on a tail, each of `fingers` fingers.
+fn quad(pdk: &pdk_rust_proto::ledare::Pdk, fingers: i32) -> Devices {
+    fx::nmos(
+        pdk,
+        &[
+            ("M1", "outn", "inp", "tail", fingers),
+            ("M2", "outp", "inn", "tail", fingers),
+        ],
+    )
+}
+
+/// `M1 M2 | M1 M2`, three fingers a place: `flips` shares the tail between
+/// M1 and M2 in each half, so that M1 has 2 of its 6 sources on the left
+/// and M2 4. Turning both halves over would share it once, at the axis, a
+/// run of diffusion more, so the row is kept, and the check shows the
+/// shortfall. With a `/` between M1 and M2, which gives up sharing there,
+/// the rows turn M1 over too, to share the tail at the axis, 3 of 6 each,
+/// as many runs as `flips`'s.
+#[test]
+fn a_quad_that_would_share_less_is_kept() {
+    let (pdk, tech) = sky();
+    let pair = [asking("M1", "M2")];
+    let picture = "M1 M2 | M1 M2\ntap vss";
+    let plain = planned_mos(picture, &quad(&pdk, 6), &[], "up");
+    assert_eq!(
+        added_counts(&plain),
+        by_device(&[("M1", (2, 6)), ("M2", (4, 6))])
+    );
+    assert_eq!(planned_mos(picture, &quad(&pdk, 6), &pair, "up"), plain);
+    assert_eq!(runs(&tech, &plain[0]), 2);
+    let marked = "M1 / M2 | M1 / M2\ntap vss";
+    let plain = planned_mos(marked, &quad(&pdk, 6), &[], "up");
+    assert_eq!(
+        added_counts(&plain),
+        by_device(&[("M1", (4, 6)), ("M2", (2, 6))])
+    );
+    let rows = planned_mos(marked, &quad(&pdk, 6), &pair, "up");
+    assert_eq!(
+        added_counts(&rows),
+        by_device(&[("M1", (3, 6)), ("M2", (3, 6))])
+    );
+    assert_eq!(
+        regions(&rows[0].groups),
+        [
+            ["outn", "tail", "outn", "tail"],
+            ["outp", "tail", "outp", "tail"]
+        ]
+    );
+    same_runs(&tech, &rows, &plain);
+    assert_eq!(runs(&tech, &rows[0]), 3);
+}
+
+/// The transistors of `rows_are_turned_together`.
+const TOGETHER: [(&str, &str, &str, &str, i32); 3] = [
+    ("MA", "q", "a", "x", 1),
+    ("M1", "x", "g", "t", 1),
+    ("M2", "y", "g", "t", 1),
+];
+
+/// M1 shares x with MA, which leaves it its source on the right; alone in
+/// its row, M2 turns over to have its source there too.
+#[test]
+fn rows_are_turned_together() {
+    let (pdk, tech) = sky();
+    let devices = fx::nmos(&pdk, &TOGETHER);
+    let picture = "MA M1\nM2\ntap vss";
+    let plain = planned_mos(picture, &devices, &[], "up");
+    assert_eq!(
+        added_counts(&plain),
+        by_device(&[("MA", (0, 1)), ("M1", (0, 1)), ("M2", (1, 1))])
+    );
+    let rows = planned_mos(picture, &devices, &[asking("M1", "M2")], "up");
+    assert_eq!(
+        added_counts(&rows),
+        by_device(&[("MA", (0, 1)), ("M1", (0, 1)), ("M2", (0, 1))])
+    );
+    same_runs(&tech, &rows, &plain);
+    // MA's row, which already has M1's source where M2's goes, is kept.
+    assert_eq!(rows[1], plain[1]);
+}
+
+/// For each odd prime p to 101, a row `Ap / Bp` of 2 * p fingers each, half
+/// their sources on the left, every pair asking: the rows are kept, though
+/// the scale of the fractions, 2 * 3 * ... * 101, passes a signed 128-bit
+/// int. Beside them, `rows_are_turned_together`'s rows turn as they do
+/// alone.
+#[test]
+fn finger_counts_whose_scale_passes_a_signed_128_bit_int() {
+    let (pdk, _) = sky();
+    let primes: Vec<u64> = (3..102u64)
+        .step_by(2)
+        .filter(|p| (3..*p).step_by(2).all(|k| p % k != 0))
+        .collect();
+    assert_eq!(primes, PRIMES);
+    let names: Vec<(String, String)> = primes
+        .iter()
+        .map(|p| (format!("A{p}"), format!("B{p}")))
+        .collect();
+    let mut pairs: Vec<(&str, &str, &str, &str, i32)> = Vec::new();
+    for ((a, b), p) in names.iter().zip(&primes) {
+        let fingers = 2 * *p as i32;
+        pairs.push((a, "x", "g", "t", fingers));
+        pairs.push((b, "y", "g", "t", fingers));
+    }
+    let lines: Vec<String> = names.iter().map(|(a, b)| format!("{a} / {b}")).collect();
+    let picture = format!("{}\ntap vss", lines.join("\n"));
+    let mut current: Vec<Vec<String>> = names.iter().map(|(a, b)| asking(a, b)).collect();
+    let devices = fx::nmos(&pdk, &pairs);
+    let plain = planned_mos(&picture, &devices, &[], "up");
+    assert_eq!(planned_mos(&picture, &devices, &current, "up"), plain);
+    pairs.extend(TOGETHER);
+    let devices = fx::nmos(&pdk, &pairs);
+    let picture = format!("MA M1\nM2\n{picture}");
+    let plain = planned_mos(&picture, &devices, &[], "up");
+    current.push(asking("M1", "M2"));
+    let rows = planned_mos(&picture, &devices, &current, "up");
+    let n = rows.len();
+    assert_eq!(
+        added_counts(&rows[n - 2..]),
+        by_device(&[("MA", (0, 1)), ("M1", (0, 1)), ("M2", (0, 1))])
+    );
+    assert_eq!(rows[..n - 2], plain[..n - 2]);
+    assert_eq!(rows[n - 1], plain[n - 1]);
+    assert_ne!(rows[n - 2], plain[n - 2]);
+}
+
+/// Rows are turned only for a group that asks, where its fractions differ
+/// and turning makes them nearer: not for a group that doesn't ask, nor a
+/// common centroid that shares its diffusion, whose members already have
+/// half each way, nor a plain mirrored pair of three fingers each, whose
+/// image has its fingers turned the other way whatever the turning, nor
+/// ABAB of a finger a place, which shares its tail twice only one way.
+#[test]
+fn rows_that_need_no_turning_or_cant_be_turned_are_kept() {
+    let (pdk, _) = sky();
+    let cases = [
+        (
+            "not asked",
+            "M1 / M2 | M1 / M2\ntap vss",
+            6,
+            asking("M2", "M9"),
+        ),
+        (
+            "common centroid",
+            "M1 M2 M2 M1\ntap vss",
+            2,
+            asking("M1", "M2"),
+        ),
+        ("plain mirrored", "M1 | M2\ntap vss", 3, asking("M1", "M2")),
+        ("ABAB", "M1 M2 M1 M2\ntap vss", 2, asking("M1", "M2")),
+    ];
+    for (name, picture, fingers, current) in &cases {
+        let devices = quad(&pdk, *fingers);
+        let plain = planned_mos(picture, &devices, &[], "up");
+        let asked = planned_mos(picture, &devices, std::slice::from_ref(current), "up");
+        assert_eq!(asked, plain, "{name}");
+    }
+    let counted =
+        |k: usize| added_counts(&planned_mos(cases[k].1, &quad(&pdk, cases[k].2), &[], "up"));
+    assert_eq!(counted(1), by_device(&[("M1", (1, 2)), ("M2", (1, 2))]));
+    assert_eq!(counted(2), by_device(&[("M1", (1, 3)), ("M2", (2, 3))]));
+    assert_eq!(counted(3), by_device(&[("M1", (0, 2)), ("M2", (2, 2))]));
+}
+
+/// A row turned over, its sources and drains down, keeps its left and
+/// right, so the rows turn its groups as they do the row's upright and
+/// only `up` differs.
+#[test]
+fn rows_turned_over_are_turned_alike() {
+    let (pdk, _) = sky();
+    let picture = "M1 / M2 | M1 / M2\ntap vss";
+    let pair = [asking("M1", "M2")];
+    let [up]: [MosRow; 1] = planned_mos(picture, &quad(&pdk, 6), &pair, "up")
+        .try_into()
+        .expect("one row");
+    let [down]: [MosRow; 1] = planned_mos(picture, &quad(&pdk, 6), &pair, "down")
+        .try_into()
+        .expect("one row");
+    assert!(!down.up);
+    let mut turned = down.clone();
+    turned.up = true;
+    assert_eq!(turned, up);
+    assert_eq!(
+        added_counts(&[down]),
+        by_device(&[("M1", (3, 6)), ("M2", (3, 6))])
+    );
+}
+
+/// Python's `random.Random`, as CPython draws it: the Mersenne Twister,
+/// seeded by a str as `random.seed(str)` seeds it (version 2), so that the
+/// random pictures are rows/testing.py's.
+struct PyRandom {
+    state: [u32; 624],
+    index: usize,
+}
+
+impl PyRandom {
+    const N: usize = 624;
+
+    /// Seeded as `random.Random(seed)`: by the int of `seed`'s UTF-8 bytes
+    /// followed by their SHA-512, big-endian, its 32-bit words least
+    /// significant first (`init_by_array`).
+    fn new(seed: &str) -> PyRandom {
+        use sha2::Digest;
+        let mut bytes = seed.as_bytes().to_vec();
+        bytes.extend(sha2::Sha512::digest(seed.as_bytes()));
+        let mut key = Vec::new();
+        let mut end = bytes.len();
+        while end > 0 {
+            let start = end.saturating_sub(4);
+            key.push(
+                bytes[start..end]
+                    .iter()
+                    .fold(0u32, |w, b| (w << 8) | u32::from(*b)),
+            );
+            end = start;
+        }
+        while key.len() > 1 && key.last() == Some(&0) {
+            key.pop();
+        }
+        let mut random = PyRandom {
+            state: [0; 624],
+            index: Self::N,
+        };
+        random.init_by_array(&key);
+        random
+    }
+
+    fn init_genrand(&mut self, seed: u32) {
+        self.state[0] = seed;
+        for i in 1..Self::N {
+            let prev = self.state[i - 1];
+            self.state[i] = 1812433253u32
+                .wrapping_mul(prev ^ (prev >> 30))
+                .wrapping_add(i as u32);
+        }
+        self.index = Self::N;
+    }
+
+    fn init_by_array(&mut self, key: &[u32]) {
+        self.init_genrand(19650218);
+        let (mut i, mut j) = (1usize, 0usize);
+        for _ in 0..Self::N.max(key.len()) {
+            let prev = self.state[i - 1];
+            self.state[i] = (self.state[i] ^ (prev ^ (prev >> 30)).wrapping_mul(1664525))
+                .wrapping_add(key[j])
+                .wrapping_add(j as u32);
+            i += 1;
+            j += 1;
+            if i >= Self::N {
+                self.state[0] = self.state[Self::N - 1];
+                i = 1;
+            }
+            if j >= key.len() {
+                j = 0;
+            }
+        }
+        for _ in 0..Self::N - 1 {
+            let prev = self.state[i - 1];
+            self.state[i] = (self.state[i] ^ (prev ^ (prev >> 30)).wrapping_mul(1566083941))
+                .wrapping_sub(i as u32);
+            i += 1;
+            if i >= Self::N {
+                self.state[0] = self.state[Self::N - 1];
+                i = 1;
+            }
+        }
+        self.state[0] = 0x8000_0000;
+    }
+
+    /// The next 32 random bits (`genrand_uint32`).
+    fn next(&mut self) -> u32 {
+        const M: usize = 397;
+        if self.index >= Self::N {
+            for k in 0..Self::N {
+                let y =
+                    (self.state[k] & 0x8000_0000) | (self.state[(k + 1) % Self::N] & 0x7fff_ffff);
+                let mag = if y & 1 == 1 { 0x9908_b0df } else { 0 };
+                self.state[k] = self.state[(k + M) % Self::N] ^ (y >> 1) ^ mag;
+            }
+            self.index = 0;
+        }
+        let mut y = self.state[self.index];
+        self.index += 1;
+        y ^= y >> 11;
+        y ^= (y << 7) & 0x9d2c_5680;
+        y ^= (y << 15) & 0xefc6_0000;
+        y ^ (y >> 18)
+    }
+
+    /// `random()`: a float in [0, 1) of 53 random bits.
+    fn random(&mut self) -> f64 {
+        let a = f64::from(self.next() >> 5);
+        let b = f64::from(self.next() >> 6);
+        (a * 67108864.0 + b) * (1.0 / 9007199254740992.0)
+    }
+
+    /// `getrandbits(k)`, for k from 1 to 32.
+    fn bits(&mut self, k: u32) -> u32 {
+        self.next() >> (32 - k)
+    }
+
+    /// `_randbelow(n)`: below `n`, by drawing `n.bit_length()` bits again
+    /// while they are at or past it.
+    fn below(&mut self, n: u32) -> u32 {
+        let k = 32 - n.leading_zeros();
+        loop {
+            let r = self.bits(k);
+            if r < n {
+                return r;
+            }
+        }
+    }
+
+    /// `randint(a, b)`.
+    fn randint(&mut self, a: u32, b: u32) -> u32 {
+        a + self.below(b - a + 1)
+    }
+
+    /// `choice(items)`.
+    fn choice<T: Copy>(&mut self, items: &[T]) -> T {
+        items[self.below(items.len() as u32) as usize]
+    }
+}
+
+/// A random picture's transistor: (name, drain, gate, source, fingers), as
+/// `fx::nmos` takes it.
+type Drawn = (String, &'static str, &'static str, &'static str, i32);
+
+/// Nets of random pictures: pairs that mirror to each other, then nets
+/// that are their own images, in testing.py's order.
+const NETS: [&str; 8] = ["p", "q", "r", "s", "u", "w", "t", "vss"];
+
+/// The net of a terminal's image: mostly `net`'s mirror image.
+fn image_of(rng: &mut PyRandom, net: &'static str) -> &'static str {
+    if rng.random() < 0.1 {
+        return rng.choice(&NETS);
+    }
+    match net {
+        "p" => "q",
+        "q" => "p",
+        "r" => "s",
+        "s" => "r",
+        "u" => "w",
+        "w" => "u",
+        own => own,
+    }
+}
+
+/// A picture of two to `most` rows of NMOS transistors above a tap row
+/// (and below another, if `tap_above`), each row mirrored or not, of one
+/// finger or two, on random nets, with its transistors, drawn as
+/// testing.py's `random_picture` draws it, draw for draw.
+fn random_picture(rng: &mut PyRandom, most: u32, tap_above: bool) -> (String, Vec<Drawn>) {
+    let mut devices: Vec<Drawn> = Vec::new();
+    let mut lines: Vec<String> = if tap_above {
+        vec!["tap vss".to_string()]
+    } else {
+        Vec::new()
+    };
+    for _ in 0..rng.randint(2, most) {
+        if rng.random() < 0.6 {
+            let (mut left, mut right) = (Vec::new(), Vec::new());
+            for k in 0..rng.randint(1, 2) {
+                let (d, g, s) = (rng.choice(&NETS), rng.choice(&NETS), rng.choice(&NETS));
+                let fingers = rng.randint(1, 2) as i32;
+                let name = format!("M{}", devices.len());
+                if k == 0 && rng.random() < 0.15 {
+                    devices.push((name.clone(), d, g, s, 2 * fingers));
+                    left.push(name.clone());
+                    right.push(name);
+                    continue;
+                }
+                devices.push((name.clone(), d, g, s, fingers));
+                let other = format!("M{}", devices.len());
+                let d2 = image_of(rng, d);
+                let g2 = image_of(rng, g);
+                let s2 = image_of(rng, s);
+                devices.push((other.clone(), d2, g2, s2, fingers));
+                left.push(name);
+                right.push(other);
+            }
+            right.reverse();
+            lines.push(format!("{} | {}", left.join(" "), right.join(" ")));
+        } else {
+            let name = format!("M{}", devices.len());
+            let (d, g, s) = (rng.choice(&NETS), rng.choice(&NETS), rng.choice(&NETS));
+            let fingers = rng.randint(1, 2) as i32;
+            devices.push((name.clone(), d, g, s, fingers));
+            lines.push(name);
+        }
+    }
+    lines.push("tap vss".to_string());
+    let used: BTreeSet<&str> = devices.iter().flat_map(|d| [d.1, d.2, d.3]).collect();
+    // Some of the nets were drawn as ports, which nothing reads now; the
+    // draws stay, so that each seed gives the pictures that it gave.
+    for _ in &used {
+        rng.random();
+    }
+    (lines.join("\n"), devices)
+}
+
+/// The random pictures of testing.py's `RANDOM_FAMILIES` on PDK `name`, by
+/// name ("random 17", "tall 4"), each with its transistors.
+fn random_pictures(name: &str) -> Vec<(String, String, Vec<Drawn>)> {
+    let mut found = Vec::new();
+    for (family, count, seed, most, tap_above) in [
+        ("random", 300, name.to_string(), 4, false),
+        ("tall", 100, format!("{name} tall"), 6, true),
+    ] {
+        let mut rng = PyRandom::new(&seed);
+        for k in 0..count {
+            let (picture, devices) = random_picture(&mut rng, most, tap_above);
+            found.push((format!("{family} {k}"), picture, devices));
+        }
+    }
+    found
+}
+
+/// The random pictures' generator draws as the interpreter's `random`
+/// does: the first draws of sky130A's seed, and the first and last
+/// pictures of each family on each PDK, as testing.py's `random_picture`
+/// draws them in Python.
+#[test]
+fn the_random_pictures_are_pythons() {
+    let mut rng = PyRandom::new("sky130A");
+    assert_eq!(rng.random(), 0.9891379272450161);
+    assert_eq!(rng.randint(2, 4), 2);
+    assert_eq!(rng.bits(32), 2877510460);
+    assert_eq!(rng.choice(&['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h']), 'f');
+    let written = |devices: &[Drawn]| {
+        devices
+            .iter()
+            .map(|(n, d, g, s, f)| format!("{n} {d} {g} {s} {f}"))
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    let sky = random_pictures("sky130A");
+    let gf = random_pictures("gf180mcuD");
+    assert_eq!((sky.len(), gf.len()), (400, 400));
+    for (found, name, picture, devices) in [
+        (
+            &sky[0],
+            "random 0",
+            "M0 M2 | M3 M1\nM4\nM5 M7 | M8 M6\ntap vss",
+            "M0 u w q 1, M1 w u p 1, M2 p w q 1, M3 s u p 1, M4 s t w 1, M5 r r p 1, \
+             M6 s vss q 1, M7 s u s 2, M8 r w r 2",
+        ),
+        (
+            &sky[299],
+            "random 299",
+            "M0\nM1\nM2\nM3\ntap vss",
+            "M0 u u w 1, M1 u vss t 1, M2 r s u 2, M3 u vss u 1",
+        ),
+        (
+            &sky[300],
+            "tall 0",
+            "tap vss\nM0 | M0\nM1\nM2 | M3\nM4 M6 | M7 M5\nM8 M10 | M11 M9\nM12\ntap vss",
+            "M0 vss u r 2, M1 u vss p 1, M2 q s u 1, M3 p r w 1, M4 q p r 1, M5 p q s 1, \
+             M6 q p s 2, M7 p q r 2, M8 r u u 2, M9 s w w 2, M10 s w t 1, M11 r u t 1, \
+             M12 w w q 1",
+        ),
+        (
+            &sky[399],
+            "tall 99",
+            "tap vss\nM0\nM1 M3 | M4 M2\ntap vss",
+            "M0 w s p 1, M1 w s r 2, M2 u r s 2, M3 s q w 1, M4 r p u 1",
+        ),
+        (
+            &gf[0],
+            "random 0",
+            "M0\nM1\nM2\ntap vss",
+            "M0 r t w 1, M1 s q u 1, M2 w p vss 2",
+        ),
+        (
+            &gf[299],
+            "random 299",
+            "M0\nM1\nM2\ntap vss",
+            "M0 r u r 2, M1 w u q 1, M2 r q q 2",
+        ),
+        (
+            &gf[300],
+            "tall 0",
+            "tap vss\nM0\nM1\ntap vss",
+            "M0 s u w 1, M1 w w q 1",
+        ),
+        (
+            &gf[399],
+            "tall 99",
+            "tap vss\nM0 M2 | M3 M1\nM4 M6 | M7 M5\ntap vss",
+            "M0 u u t 2, M1 p w t 2, M2 vss w s 2, M3 vss u r 2, M4 r s s 2, M5 s p r 2, \
+             M6 t r p 2, M7 t u q 2",
+        ),
+    ] {
+        assert_eq!(
+            (
+                found.0.as_str(),
+                found.1.as_str(),
+                written(&found.2).as_str()
+            ),
+            (name, picture, devices)
+        );
+    }
+}
+
+/// The random pictures on sky130A, every pair of mirror images a group
+/// that asks, and each device with the one two after it in the picture's
+/// names: each row draws as many runs of diffusion as `flips` turns it, or
+/// fewer, where a turning shares the axis on a net that isn't its own
+/// image, which `flips` doesn't count; the groups' fractions are never
+/// further apart than `flips` turns them; and where they are the same
+/// already, the rows are `flips`'s.
+#[test]
+fn random_pictures_turn_for_the_same_current_direction() {
+    let (pdk, tech) = sky();
+    let mut turned = 0;
+    for (name, picture, drawn) in random_pictures("sky130A") {
+        let given: Vec<(&str, &str, &str, &str, i32)> = drawn
+            .iter()
+            .map(|(n, d, g, s, f)| (n.as_str(), *d, *g, *s, *f))
+            .collect();
+        let devices = fx::nmos(&pdk, &given);
+        let rows = fx::picture(&picture, None);
+        let (device_image, net_image) =
+            crate::mirroring::mirror_map(&rows, &devices).unwrap_or_else(|e| panic!("{name}: {e}"));
+        // The mirror images, which no turning moves, and each device with
+        // the one two after it, of its row or another.
+        let mut current: Vec<Vec<String>> = device_image
+            .iter()
+            .filter(|(a, b)| a < b)
+            .map(|(a, b)| asking(a, b))
+            .collect();
+        for k in 0..devices.len() {
+            current.push(asking(&format!("M{k}"), &format!("M{}", k + 2)));
+        }
+        let device_image = fx::images_of(device_image);
+        let net_image = fx::images_of(net_image);
+        let none = BTreeSet::new();
+        let plan_for = |current: &[Vec<String>]| {
+            plan(
+                &rows,
+                &Given {
+                    devices: &devices,
+                    net_image: &net_image,
+                    device_image: &device_image,
+                    matched: &none,
+                    current,
+                },
+            )
+        };
+        let plain = match plan_for(&[]) {
+            Ok(plain) => plain,
+            Err(Error::Rows(_)) => continue,
+            Err(other) => panic!("{name}: {other:?}"),
+        };
+        let asked = plan_for(&current).unwrap_or_else(|e| panic!("{name}: {e:?}"));
+        assert_eq!(asked.len(), plain.len(), "{name}");
+        for (p, a) in plain.iter().zip(&asked) {
+            // A transistor row that the asking changed stays a transistor
+            // row, which draws as many runs of diffusion as it did, or
+            // fewer.
+            if let Row::Mos(p) = p
+                && Row::Mos(p.clone()) != *a
+            {
+                let Row::Mos(a) = a else {
+                    panic!("{name}: a transistor row planned as {a:?}");
+                };
+                assert!(runs(&tech, a) <= runs(&tech, p), "{name}");
+            }
+        }
+        let before = spread(&added_counts(&fx::mos_rows(&plain)), &current);
+        let after = spread(&added_counts(&fx::mos_rows(&asked)), &current);
+        assert!(
+            after.0 < before.0 || (after.0 == before.0 && after.1 <= before.1),
+            "{name}: {after:?} after, {before:?} before"
+        );
+        if before.0 == 0 && before.1 == Fraction(0, 1) {
+            assert_eq!(asked, plain, "{name}");
+        }
+        turned += usize::from(asked != plain);
+    }
+    // Some of them are turned.
+    assert!(turned > 0);
+}
+
+// The planning of pictures' rows and of rows declared in code: the rows
+// bottom up and turned as declared, fingers split between places,
+// marks, a mirrored row's images, taps' kinds and wells, and what the
+// planning refuses, with the words that it refuses them in.
+
+/// MOSFETs as testing.py's `mosfet` makes them: (name, source, drain,
+/// gate, width, fingers) each.
+fn made(given: &[(&'static str, &str, &str, &str, i64, i32)]) -> Devices {
+    fx::devices(
+        given.iter().map(|&(name, s, d, g, width, fingers)| {
+            (name, fx::mosfet(s, d, width, g, "vss", fingers))
+        }),
+    )
+}
+
+/// sky130A's M1 of four fingers, two a multiplier.
+fn four_fingers(pdk: &pdk_rust_proto::ledare::Pdk) -> Devices {
+    fx::devices([(
+        "M1",
+        fx::nfet(pdk, (2000, 150, 2, 2), ("d", "g", "vss", "vss")),
+    )])
+}
+
+/// A row of transistors declared in code.
+fn declared(left: &[&str], right: Option<&[&str]>, sd: Value, given: &[&str]) -> Transistors {
+    Transistors {
+        name: String::new(),
+        left: left.iter().map(|n| n.to_string()).collect(),
+        right: right.map(|r| r.iter().map(|n| n.to_string()).collect()),
+        marks: marks(given),
+        sd,
+        dummies: Value::Int(0),
+        butted: Value::Bool(false),
+        source: Some("a.py:3".to_string()),
+    }
+}
+
+/// `rows` planned with the images given.
+fn plan_with(
+    rows: &[CellRow],
+    devices: &Devices,
+    net_image: &BTreeMap<String, String>,
+    device_image: &BTreeMap<String, String>,
+) -> Result<Vec<Row>> {
+    plan(
+        rows,
+        &Given {
+            devices,
+            net_image,
+            device_image,
+            matched: &BTreeSet::new(),
+            current: &[],
+        },
+    )
+}
+
+/// `rows` planned with their mirror images (`mirror_map`).
+fn plan_mapped(rows: &[CellRow], devices: &Devices) -> Result<Vec<Row>> {
+    fx::plan_rows(rows, devices, &[], &[]).map(|(rows, _)| rows)
+}
+
+#[test]
+fn rows_are_bottom_up_and_keep_their_sources() {
+    let (pdk, _) = sky();
+    let planned = plan_picture("tap vdd\nMP\nMN\ntap vss", &fx::inverter(&pdk, 1)).unwrap();
+    let found: Vec<(Option<String>, String)> = planned
+        .iter()
+        .map(|row| match row {
+            Row::Tap(row) => (row.source.clone(), row.net.clone()),
+            Row::Mos(row) => (row.source.clone(), row.groups[0].device.clone()),
+        })
+        .collect();
+    let line = |n: &str, what: &str| (Some(format!("line {n}")), what.to_string());
+    assert_eq!(
+        found,
+        [
+            line("4", "vss"),
+            line("3", "MN"),
+            line("2", "MP"),
+            line("1", "vdd")
+        ]
+    );
+}
+
+/// Sources and drains up for "up", and down for "down".
+#[test]
+fn rows_are_turned_as_the_plan_says() {
+    let (pdk, _) = sky();
+    let devices = fx::inverter(&pdk, 1);
+    let rows = [
+        CellRow::Taps(Taps::on("vdd")),
+        CellRow::Transistors(declared(&["MP"], None, Value::from("up"), &[])),
+        CellRow::Transistors(declared(&["MN"], None, Value::from("down"), &[])),
+        CellRow::Taps(Taps::on("vss")),
+    ];
+    let (_, image) = crate::mirroring::mirror_map(&rows, &devices).unwrap();
+    let planned = plan_with(&rows, &devices, &fx::images_of(image), &BTreeMap::new()).unwrap();
+    let ups: Vec<bool> = fx::mos_rows(&planned).iter().map(|r| r.up).collect();
+    assert_eq!(ups, [false, true]);
+}
+
+#[test]
+fn fingers_are_split_between_places() {
+    let (pdk, _) = sky();
+    let planned = plan_picture("M1 M1\ntap vss", &four_fingers(&pdk)).unwrap();
+    let fingers: Vec<i64> = mos_row(&planned[1])
+        .groups
+        .iter()
+        .map(|g| g.fingers)
+        .collect();
+    assert_eq!(fingers, [2, 2]);
+}
+
+/// M0's places on both sides of the axis and M1's on two lines each get
+/// their share of its four fingers.
+#[test]
+fn fingers_are_split_across_lines_and_the_axis() {
+    let devices = made(&[
+        ("M0", "vss", "t", "g", 1000, 4),
+        ("M1", "t", "o", "g", 1000, 4),
+    ]);
+    let planned = plan_picture("M1\nM1\nM0 | M0\ntap vss", &devices).unwrap();
+    let tail = mos_row(&planned[1]);
+    let fingers: Vec<i64> = tail
+        .groups
+        .iter()
+        .chain(&tail.images)
+        .map(|g| g.fingers)
+        .collect();
+    assert_eq!(fingers, [2, 2]);
+    let fingers: Vec<i64> = planned[2..]
+        .iter()
+        .flat_map(|row| mos_row(row).groups.iter().map(|g| g.fingers))
+        .collect();
+    assert_eq!(fingers, [2, 2]);
+}
+
+#[test]
+fn a_rows_marks_reach_its_plan() {
+    let devices = made(&[
+        ("M1", "a", "y", "g", 1000, 1),
+        ("M2", "y", "b", "g", 2000, 1),
+        ("M3", "b", "c", "g", 1000, 1),
+    ]);
+    let planned = plan_picture("M1 ~ M2 / M3\ntap vss", &devices).unwrap();
+    let row = mos_row(&planned[1]);
+    assert_eq!(row.marks, ["~", "/"]);
+    assert_eq!(regions(&row.groups), [["a", "y"], ["y", "b"], ["b", "c"]]);
+}
+
+/// M1 and M2 have no net in common; M3's two fingers end on one net either
+/// way, which a mark on each side of it can't both share.
+#[test]
+fn a_sharing_mark_that_no_turning_meets() {
+    let devices = made(&[
+        ("M1", "a", "b", "g", 1000, 1),
+        ("M2", "c", "d", "g", 1000, 1),
+        ("M3", "b", "c", "g", 1000, 2),
+    ]);
+    assert_eq!(
+        refused(plan_picture("M1 ~ M2\ntap vss", &devices)),
+        "line 1: M1 ~ M2: no way of turning the row's devices puts one net between M1 and M2, \
+         so they can't share diffusion there: M1's ends are on a and b, M2's on c and d"
+    );
+}
+
+/// M3 ~ M2 alone could share c, but M1 ~ M3 puts M3's ends on b, and M0 ~
+/// M1 ~ M3 the same: the refusal names the marks that pin it.
+#[test]
+fn a_sharing_mark_that_the_marks_before_it_rule_out() {
+    let devices = made(&[
+        ("M0", "z", "a", "g", 1000, 1),
+        ("M1", "a", "b", "g", 1000, 1),
+        ("M2", "c", "d", "g", 1000, 1),
+        ("M3", "b", "c", "g", 1000, 2),
+    ]);
+    for (row, chain) in [
+        ("M1 ~ M3 ~ M2", "M1 ~ M3"),
+        ("M0 ~ M1 ~ M3 ~ M2", "M0 ~ M1 ~ M3"),
+        ("M0 / M1 ~ M3 ~ M2", "M1 ~ M3"),
+    ] {
+        assert_eq!(
+            refused(plan_picture(&format!("{row}\ntap vss"), &devices)),
+            format!(
+                "line 1: M3 ~ M2: no way of turning the row's devices puts one net between M3 \
+                 and M2, so they can't share diffusion there: {chain} puts M3's end beside M2 \
+                 on b, and M2's ends are on c and d"
+            ),
+            "{row}"
+        );
+    }
+}
+
+/// M9's source and drain are the other way round from M8's, its image:
+/// turned as M7 ~ M8 shares n1, M9 and M10 face each other on t and n2, so
+/// the right half's mark can't hold.
+#[test]
+fn a_mirrored_rows_images_that_a_sharing_mark_cant_join() {
+    let devices = made(&[
+        ("M7", "x1", "n1", "g", 1000, 1),
+        ("M8", "n1", "t", "g", 2000, 1),
+        ("M9", "t", "n2", "g", 2000, 1),
+        ("M10", "x2", "n2", "g", 1000, 1),
+    ]);
+    assert_eq!(
+        refused(plan_picture("M7 ~ M8 | M9 ~ M10\ntap vss", &devices)),
+        "line 1: M9 ~ M10, the image of M7 ~ M8: turned as M7 and M8 are, M9's end beside M10 \
+         is on t, and M10's beside M9 on n2, so they can't share diffusion there: M9's source \
+         and drain are the other way round from M8's, or M10's from M7's"
+    );
+}
+
+/// A row's marks, which its declaration's parser checks, are checked again
+/// where planning reads them: one between each two neighbours, each a mark.
+#[test]
+fn marks_that_dont_fit_the_row() {
+    let devices = made(&[
+        ("M1", "a", "y", "g", 1000, 1),
+        ("M2", "y", "b", "g", 1000, 1),
+    ]);
+    for (given, written) in [(&["~", "~"][..], "('~', '~')"), (&["x"][..], "('x',)")] {
+        let rows = [
+            CellRow::Transistors(declared(&["M1", "M2"], None, Value::None, given)),
+            CellRow::Taps(Taps::on("vss")),
+        ];
+        assert_eq!(
+            refused(plan_mapped(&rows, &devices)),
+            format!(
+                "a.py:3: its marks are {written}; a row has one between each two neighbouring \
+                 devices of its left half, each one of ('', '~', '/'), or none"
+            )
+        );
+    }
+}
+
+#[test]
+fn fingers_must_split_evenly() {
+    let (pdk, _) = sky();
+    assert_eq!(
+        refused(plan_picture("M1 M1 M1\ntap vss", &four_fingers(&pdk))),
+        "M1 has 4 fingers, which can't be split evenly between its 3 places in the rows"
+    );
+}
+
+#[test]
+fn names_must_be_core_mosfets() {
+    let (pdk, _) = sky();
+    assert_eq!(
+        refused(plan_picture("M1 M9\ntap vss", &four_fingers(&pdk))),
+        "M9 is not a MOSFET of the schematic"
+    );
+    let thick = pdk
+        .device_classes
+        .iter()
+        .find(|c| c.name == "thick_oxide")
+        .expect("sky130A has thick-oxide devices");
+    let m1 = Mosfet {
+        d: "d".to_string(),
+        g: "g".to_string(),
+        s: "s".to_string(),
+        b: "s".to_string(),
+        cell: thick.nmos.cell.clone(),
+        device_class: "thick_oxide".to_string(),
+        polarity: circuit_rust_proto::ledare::Polarity::NMOS.into(),
+        finger_width_nm: 1000,
+        length_nm: 500,
+        fingers: 1,
+        multiplier: 1,
+        ..Default::default()
+    };
+    assert!(
+        refused(plan_picture("M1\ntap s", &fx::devices([("M1", m1)])))
+            .contains("M1 is a thick_oxide device; rows only draw core devices")
+    );
+}
+
+/// Which `mirror_map` would find first, so this plans without it.
+#[test]
+fn names_right_of_the_axis_must_be_mosfets() {
+    let (pdk, _) = sky();
+    let none = BTreeMap::new();
+    let rows = fx::picture("M1 | M9\ntap vss", None);
+    assert_eq!(
+        refused(plan_with(&rows, &four_fingers(&pdk), &none, &none)),
+        "M9 is not a MOSFET of the schematic"
+    );
+}
+
+/// The right half's groups are the left half's images, in the left half's
+/// order: M4 first, flipped as M3 is to share x1 with M1.
+#[test]
+fn a_mirrored_row_holds_its_images_flipped_as_the_left_half() {
+    let devices = made(&[
+        ("M3", "x1", "a", "g", 1000, 1),
+        ("M1", "x1", "c", "g", 1000, 1),
+        ("M2", "x2", "e", "g", 1000, 1),
+        ("M4", "x2", "b", "g", 1000, 1),
+    ]);
+    let planned = plan_picture("M3 M1 | M2 M4\ntap vss", &devices).unwrap();
+    let row = mos_row(&planned[1]);
+    assert!(row.symmetric);
+    let of = |groups: &[Group]| {
+        groups
+            .iter()
+            .map(|g| (g.device.clone(), g.fingers, g.flipped))
+            .collect::<Vec<_>>()
+    };
+    let named = |given: [(&str, i64, bool); 2]| given.map(|(d, f, t)| (d.to_string(), f, t));
+    assert_eq!(of(&row.groups), named([("M3", 1, true), ("M1", 1, false)]));
+    assert_eq!(of(&row.images), named([("M4", 1, true), ("M2", 1, false)]));
+    assert_eq!(regions(&row.images), [["b", "x2"], ["x2", "e"]]);
+}
+
+#[test]
+fn mirror_images_have_as_many_fingers_per_place() {
+    let (pdk, _) = sky();
+    assert!(
+        refused(plan_picture("M1 | M2\nM1\ntap vss", &fx::pair(&pdk, 2000)))
+            .contains("line 1: M1 and M2 are mirror images but have 1 and 2 fingers per place")
+    );
+}
+
+/// M1's source t is its own image, so M1 puts it at the axis, where it
+/// shares diffusion with M2's; a net whose image is another net can't
+/// share there, so M1 isn't flipped for it, nor is M3, a cascoded mirror's
+/// diode, for o1, which has no image: o1 would mirror to both o2 (the
+/// drains) and itself (the gates).
+#[test]
+fn the_last_group_turns_a_net_that_is_its_own_image_to_the_axis() {
+    let devices = made(&[
+        ("M1", "t", "o1", "i1", 1000, 1),
+        ("M2", "t", "o2", "i2", 1000, 1),
+    ]);
+    let planned = plan_picture("M1 | M2\ntap vss", &devices).unwrap();
+    let row = mos_row(&planned[1]);
+    assert_eq!(regions(&row.groups[..1]), [["o1", "t"]]);
+    assert_eq!(regions(&row.images[..1]), [["o2", "t"]]);
+    let devices = made(&[
+        ("M1", "t1", "o1", "i1", 1000, 1),
+        ("M2", "t2", "o2", "i2", 1000, 1),
+    ]);
+    let planned = plan_picture("M1 | M2\ntap vss", &devices).unwrap();
+    assert_eq!(regions(&mos_row(&planned[1]).groups[..1]), [["t1", "o1"]]);
+    let devices = made(&[
+        ("M3", "x1", "o1", "o1", 1000, 2),
+        ("M4", "x2", "o2", "o1", 1000, 2),
+    ]);
+    let planned = plan_picture("M3 | M4\ntap vss", &devices).unwrap();
+    assert_eq!(
+        regions(&mos_row(&planned[1]).groups[..1]),
+        [["x1", "o1", "x1"]]
+    );
+}
+
+/// The nets of a row's outer ends, where its dummies stand: its left and
+/// right ends', or each half's end away from the axis if it is mirrored.
+fn ends(row: &MosRow) -> [String; 2] {
+    let first = row.groups[0].region(0).unwrap().to_string();
+    if row.symmetric {
+        return [first, row.images[0].region(0).unwrap().to_string()];
+    }
+    let last = row.groups.last().unwrap().region(-1).unwrap().to_string();
+    [first, last]
+}
+
+/// The mirror bank's top row, a finger a place: without dummies the last
+/// group puts its source, vss, at the axis, and the row ends on outd; with
+/// them, of the ways that share as often (the axis is shared either way,
+/// outd being its own image too), the one whose outer end is the bulk,
+/// which the dummy's terminals are then all on. A row that isn't mirrored
+/// prefers it at both ends: M5's two fingers, flipped, put its drain, vss,
+/// at both. And no end is worth a share: M6 and M7 share vss between them,
+/// rather than end on it at both ends of the row.
+#[test]
+fn a_row_with_dummies_ends_on_its_bulk_where_it_can() {
+    let devices = made(&[("M4", "vss", "outd", "ibias", 1000, 6)]);
+    let bank = declared(
+        &["M4", "M4", "M4"],
+        Some(&["M4", "M4", "M4"]),
+        Value::from("up"),
+        &[],
+    );
+    let rows = [CellRow::Transistors(bank.clone())];
+    let (device_image, image) = crate::mirroring::mirror_map(&rows, &devices).unwrap();
+    let (device_image, image) = (fx::images_of(device_image), fx::images_of(image));
+    let plain = plan_with(&rows, &devices, &image, &device_image).unwrap();
+    assert_eq!(
+        regions(&mos_row(&plain[0]).groups),
+        [["outd", "vss"], ["vss", "outd"], ["outd", "vss"]]
+    );
+    let mut dummied = bank;
+    dummied.dummies = Value::Int(1);
+    let rows = [CellRow::Transistors(dummied)];
+    let planned = plan_with(&rows, &devices, &image, &device_image).unwrap();
+    let row = mos_row(&planned[0]);
+    assert_eq!(
+        regions(&row.groups),
+        [["vss", "outd"], ["outd", "vss"], ["vss", "outd"]]
+    );
+    assert_eq!(ends(row), ["vss", "vss"]);
+    let none = BTreeMap::new();
+    let two = made(&[("M5", "a", "vss", "g", 1000, 2)]);
+    for (dummies, expected) in [(0, ["a", "a"]), (1, ["vss", "vss"])] {
+        let mut single = declared(&["M5"], None, Value::from("up"), &[]);
+        single.dummies = Value::Int(dummies);
+        let planned = plan_with(&[CellRow::Transistors(single)], &two, &none, &none).unwrap();
+        assert_eq!(ends(mos_row(&planned[0])), expected, "{dummies} dummies");
+    }
+    let sides = made(&[
+        ("M6", "vss", "a", "g", 1000, 1),
+        ("M7", "vss", "b", "g", 1000, 1),
+    ]);
+    let mut both = declared(&["M6", "M7"], None, Value::from("up"), &[]);
+    both.dummies = Value::Int(1);
+    let planned = plan_with(&[CellRow::Transistors(both)], &sides, &none, &none).unwrap();
+    assert_eq!(
+        regions(&mos_row(&planned[0]).groups),
+        [["a", "vss"], ["vss", "b"]]
+    );
+}
+
+#[test]
+fn tap_kinds_come_from_the_bulks() {
+    let (pdk, _) = sky();
+    let planned = plan_picture(fx::INVERTER, &fx::inverter(&pdk, 1)).unwrap();
+    // Bottom up.
+    let kinds: Vec<&str> = planned
+        .iter()
+        .filter_map(|row| match row {
+            Row::Tap(row) => Some(row.kind.as_str()),
+            Row::Mos(_) => None,
+        })
+        .collect();
+    assert_eq!(kinds, ["ptap", "ntap"]);
+}
+
+#[test]
+fn a_tap_is_the_bulk_of_one_polarity() {
+    let (pdk, _) = sky();
+    let mut devices = fx::inverter(&pdk, 1);
+    assert!(
+        refused(plan_picture("tap vdd\nMP\nMN\ntap y", &devices))
+            .contains("line 4: tap(\"y\") must be the bulk of NMOS or of PMOS transistors")
+    );
+    devices.get_mut("MP").unwrap().b = "vss".to_string();
+    assert!(
+        refused(plan_picture("tap vss\nMP\nMN", &devices))
+            .contains("line 1: tap(\"vss\") must be the bulk of")
+    );
+}
+
+/// A well tap's well holds the rows next to it that are in wells: its PMOS
+/// row can be below or above it, beyond another well tap, as the top row
+/// or the bottom one, but not beyond a row outside wells.
+#[test]
+fn a_well_tap_needs_a_pmos_row_in_its_well() {
+    let (pdk, _) = sky();
+    let devices = fx::inverter(&pdk, 1);
+    for picture in [
+        "MP\ntap vdd\ntap vdd\nMN\ntap vss",
+        "tap vdd\ntap vdd\nMP\nMN\ntap vss",
+        "tap vss\nMN\ntap vdd\nMP",
+    ] {
+        plan_picture(picture, &devices).unwrap_or_else(|e| panic!("{picture}: {e:?}"));
+    }
+    for (picture, line) in [
+        ("tap vdd\nMN\nMP\ntap vss", 1),
+        ("tap vdd\ntap vss\nMP\nMN\ntap vss", 1),
+        ("MP\ntap vdd\nMN\ntap vss\ntap vdd", 5),
+    ] {
+        let words = refused(plan_picture(picture, &devices));
+        assert!(
+            words.contains(&format!(
+                "line {line}: tap(\"vdd\") is a well's tap, but no PMOS row is in its well: put \
+                 it next to one"
+            )),
+            "{picture}: {words}"
+        );
+    }
 }

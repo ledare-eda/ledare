@@ -118,7 +118,7 @@ message Geometry {
   repeated TapRow tap_rows = 17;
   // The rows' transistor rows, each as planned and as it finally stands,
   // which that check draws again as the rows draw it
-  // (`building.build_mos`), rather than read the metal over it.
+  // (rows/building.rs's `redrawn`), rather than read the metal over it.
   repeated TransistorRow transistor_rows = 18;
   // The matched groups over whose gates the block states it allows other
   // nets' conductors, each statement with its reason

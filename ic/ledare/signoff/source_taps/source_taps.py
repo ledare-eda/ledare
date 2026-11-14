@@ -13,17 +13,17 @@ The check reads the second as: a source that the rows can't butt, as its
 net isn't its body's, stands no further from the nearest tap of its region
 than the rows would stack a tap row beside its row. That least distance is
 what the rows' stacking puts between them with no gap asked for
-(`stacking.least_gap`), of the rows as the rows draw them, no shape of the
+(`redrawing.least_gap`), of the rows as the rows draw them, no shape of the
 cell's metal read (`_Rows`), at the poly and diffusion figures that the
 block states keep the PDK's least (`scoped`): the row, of those that the
 cell records (cell.proto's `TransistorRow`) the one whose diffusion holds
 the finger's channel, as the rows draw it from its plan
-(`building.build_mos`), turned as it stands, its heads on the nets that
+(`redrawing.row`), turned as it stands, its heads on the nets that
 keep single cuts one cut; and the tap as the rows draw it, in its own
 cell, a placed block's where its placement puts it (`_Part`): a tap row
 that the cell records (`TapRow`), of its rows of contacts and its rail's
 height (`mos.tap_row`), a guard ring's column between its ring's tap rows
-(`rings.Columns.drawn`), or a butted tap, as its row draws it, which
+(`redrawing.columns`), or a butted tap, as its row draws it, which
 stands against the diffusion of the source's own row, and as the rows
 stack its row beside another. Each row and tap so drawn again is held to
 what the cell drew there (`_Part._held`): the row's diffusion, with every
@@ -77,7 +77,7 @@ from ic.ledare.layout.cell import (
 )
 from ic.ledare.layout.devices import mos
 from ic.ledare.layout.geometry import Rect, Transform, covered
-from ic.ledare.layout.rows import building, planning, rings, stacking
+from ic.ledare.layout.rows import planning, redrawing
 from ic.ledare.layout.taps import taps as taps_lib
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import signoff_pb2
@@ -318,7 +318,7 @@ class _Again:
 
     def turned(self, turn: _Turn) -> mos.Row:
         """Turned by `turn`, its edge its diffusion's, as the stacking reads
-        a row (`stacking.least_gap`)."""
+        a row (`redrawing.least_gap`)."""
         active = turn(self.active)
         return mos.Row(
             shapes=[Shape(s.layer, turn(s.rect), s.net) for s in self.shapes],
@@ -337,12 +337,12 @@ class _Part:
     `transform` places it in the top's, and what the check draws again of
     it, each in its own coordinates and held to its own drawing (`_held`):
     each transistor row as the rows draw it from its plan, which the cell
-    records (`building.build_mos`), turned as it stands, its heads on the
+    records (`redrawing.row`), turned as it stands, its heads on the
     nets that keep single cuts one cut, its butted taps among its shapes;
     each tap row that the cell records as the rows draw it
     (`mos.tap_row`), of its rows of contacts and its rail's height; and
     each guard ring's column as the rows draw it between its ring's tap
-    rows (`rings.Columns.drawn`). The rows are drawn at the poly and
+    rows (`redrawing.columns`). The rows are drawn at the poly and
     diffusion figures that the cell's block states keep the PDK's least
     (`scoped`)."""
 
@@ -407,13 +407,8 @@ class _Part:
             record.butted,
             record.marks,
         )
-        built = building.build_mos(self.tech, plan, self.single)
-        if not record.up:
-            built = building.turned(built)
-        built = building.shifted(
-            built,
-            record.active.x0 - built.active.x0,
-            record.active.y0 - built.active.y0,
+        built = redrawing.row(
+            self.tech, plan, self.single, (record.active.x0, record.active.y0)
         )
         devices = ", ".join(dict.fromkeys(g.device for g in record.groups))
         what = f"the row of {devices} at {record.active}"
@@ -511,12 +506,12 @@ class _Part:
                 contact_rows=record.contact_rows,
                 height=tap.height,
             )
-        return building.shifted(built, 0, tap.y0)
+        return redrawing.moved(built, 0, tap.y0)
 
     def _column(self, kind: str, tap: Rect, ring: GuardRingStatement) -> _Again:
         """The column of `ring` whose tap is `tap`, as the rows draw a
         ring's columns between its net's tap rows, which the cell records
-        (`rings.Columns.drawn`), of its top tap row's rows of contacts and
+        (`redrawing.columns`), of its top tap row's rows of contacts and
         rail."""
         recorded = {r.tap: r for r in self.cell.tap_rows}
         top = recorded.get(ring.top)
@@ -537,21 +532,17 @@ class _Part:
             key=lambda tr: tr[0].y0,
         )
         taps = [self._tap_row(kind, t, r) for t, r in rows]
-        columns = rings.Columns.standing(
+        drawn = redrawing.columns(
             self.tech,
-            ring.left.x0,
-            ring.right.x0,
+            (ring.left.x0, ring.right.x0),
             kind,
             ring.net,
             top.contact_rows,
             top.rail_height,
             ring.left.width,
+            taps,
         )
-        shapes = [
-            s
-            for s in columns.drawn(self.tech, taps)
-            if s.rect.overlaps(tap) or s.rect.touches(tap)
-        ]
+        shapes = [s for s in drawn if s.rect.overlaps(tap) or s.rect.touches(tap)]
         (column,) = [s.rect for s in shapes if s.layer == "tap"]
         return _Again(tuple(shapes), column, kind, top.contact_rows)
 
@@ -636,7 +627,7 @@ class _Rows:
     ) -> int:
         """The least distance at which the rows stack `tap`'s row beside the
         row of the top's cell that it records, `record`, on `side`
-        (`stacking.least_gap`): of the row and of the tap as the rows draw
+        (`redrawing.least_gap`): of the row and of the tap as the rows draw
         them, the tap where its cell stands, turned so that the tap stands
         above the row; on the grid. A butted tap of the row itself stands
         where the rows butt it, against its diffusion: none."""
@@ -652,7 +643,7 @@ class _Rows:
         # A butted tap's row stands where the rows stack it, and the tap on
         # from its diffusion's edge as far as the row draws it.
         on = turn(tap).y0 - turn(placed.active).y0 if butted is not None else 0
-        gap = stacking.least_gap(top.tech, lower, upper)
+        gap = redrawing.least_gap(top.tech, lower, upper)
         return top.tech.snap_up(max(0, gap + on))
 
     def within(self, record: TransistorRowRecord, region: Rect, side: str) -> int:

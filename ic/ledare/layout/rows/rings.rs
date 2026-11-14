@@ -1,4 +1,4 @@
-//! Guard rings (rows/rings.py): the columns of taps that join a ring's two
+//! Guard rings: the columns of taps that join a ring's two
 //! tap rows at their ends, so that its tap is closed around the rows
 //! between them.
 //!
@@ -29,8 +29,6 @@ use crate::{Error, Result, least, most};
 /// `inner`'s left to its right; on the ring's net, of a tap row's `kind`,
 /// with `contact_rows` and `rail_width` (0 for the least), its tap rows',
 /// and at least `tap_width` wide.
-///
-/// Mirrored: `ic.ledare.layout.rows.rings.Columns`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Columns {
     pub left: i64,
@@ -92,8 +90,7 @@ fn template_of(
 
 /// The columns of a ring of `column` around the rows of transistors
 /// `inner`, or, around a ring, that ring's rows and its tap rows, which
-/// span its columns, as near to them as the rules let them stand
-/// (rings.py's `Columns.of`).
+/// span its columns, as near to them as the rules let them stand.
 pub fn of(
     tech: &Tech,
     least_rows: LeastRows,
@@ -159,8 +156,7 @@ pub fn of(
 
 /// The columns of a ring of `column` whose left column's tap stands from
 /// `left` and the right one's from `right`, as a cell's record of a ring
-/// gives them; the rows that it surrounds taken to reach the columns' taps
-/// (rings.py's `Columns.standing`).
+/// gives them; the rows that it surrounds taken to reach the columns' taps.
 pub fn standing(
     tech: &Tech,
     least_rows: LeastRows,
@@ -184,9 +180,29 @@ pub fn standing(
     })
 }
 
+/// The shapes of a ring's columns of `column` whose left column's tap
+/// stands from `left` and the right one's from `right` ([`standing`]),
+/// between the ring's net's tap rows `taps`, placed, bottom up ([`drawn`]):
+/// as sign-off's check of a source's distance to its taps draws again the
+/// columns of a ring that a cell records
+/// (ic/ledare/signoff/source_taps/source_taps.py).
+pub fn recorded(
+    tech: &Tech,
+    least_rows: LeastRows,
+    (left, right): (i64, i64),
+    column: &Column<'_>,
+    taps: &[mos::Row],
+) -> Result<Vec<Shape>> {
+    drawn(
+        &standing(tech, least_rows, left, right, column)?,
+        tech,
+        least_rows,
+        taps,
+    )
+}
+
 /// Where the columns' implant meets the other, the rows', on the left and
-/// on the right: halfway between the rows' edges and the columns' taps
-/// (rings.py's `Columns.meeting`).
+/// on the right: halfway between the rows' edges and the columns' taps.
 pub fn meeting(columns: &Columns, tech: &Tech) -> Result<(i64, i64)> {
     Ok((
         tech.snap_up(floor(columns.inner.0 + columns.left + columns.width, 2)?)?,
@@ -195,8 +211,10 @@ pub fn meeting(columns: &Columns, tech: &Tech) -> Result<(i64, i64)> {
 }
 
 /// Both columns' shapes, between the ring's net's tap rows `taps`, placed,
-/// bottom up, the first its bottom and the last its top, as rings.py's
-/// `Columns.drawn` says.
+/// bottom up, the first its bottom and the last its top: in each span
+/// between two of them, as many contacts as fit ([`contact_span`]), and
+/// their conductors out to the columns' outer edges, so that they meet the
+/// ring's tap rows' rails flush.
 pub fn drawn(
     columns: &Columns,
     tech: &Tech,
@@ -412,7 +430,7 @@ fn mirrored_row(row: &mos::Row) -> Result<mos::Row> {
 
 /// The least gap from `right`, the rows' right edge, to the innermost
 /// shape of a column of `kind`, `column` drawn with its innermost at `low`
-/// and its tap at `tap`, right of `row`, as rings.py's `_gap` says.
+/// and its tap at `tap`, right of `row`.
 #[allow(clippy::too_many_arguments)]
 fn gap(
     tech: &Tech,
@@ -478,3 +496,7 @@ fn gap(
     }
     Ok(need)
 }
+
+#[cfg(test)]
+#[path = "rings_tests.rs"]
+mod tests;

@@ -53,8 +53,9 @@ rust_library(
 )
 
 # What the modules' tests and their callers' can't reach: Python's
-# divisions, words and orders, and the steps that rows/building_test.py
-# once called by their private names, on each PDK's descriptor.
+# divisions, words and orders, and the drawing's steps, on each PDK's
+# descriptor, the tap rows' cuts and the matched groups' contacts among
+# them.
 rust_test(
     name = "devices_rust_test",
     size = "small",
