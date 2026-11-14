@@ -1719,14 +1719,17 @@ rust_library(
     ],
 )
 
-# The first request, the drawing request and the decision from their
-# messages, in Rust: messages.py's `request_of_message`,
-# `drawing_of_message` and `decision_of_message`, with rows_messages.py's
-# decoding and the graph's refusals, each refusal in the Python's words, the
-# crate `messages`.
+# The lowering's requests and results from their messages, in Rust:
+# messages.py's `request_of_message`, `drawing_of_message`,
+# `decision_of_message` and the rest, with rows_messages.py's decoding and the
+# graph's refusals, each refusal in the Python's words; and the results to
+# their messages, the bytes of messages.py's `message_of` and `failure_of`
+# (the module `encoding`); the crate `messages`.
 rust_library(
     name = "messages_rust",
     srcs = [
+        "encoding.rs",
+        "encoding_tests.rs",
         "graph_messages.rs",
         "message_cases_tests.rs",
         "messages.rs",
@@ -1878,8 +1881,10 @@ binary_proto(
 # The decoders' own cases, each refusal's words written in the test, of the
 # hand-written drawing request, rows, room's request, room, drawing's result
 # and failure, edited into each kind of refusal, and what they take and give;
-# and each message of message_cases.binpb decoded as the Python decodes it,
-# refused in its words, or taken and giving what it gives.
+# the encoders' own, the written results written again as they are; and each
+# message of message_cases.binpb decoded as the Python decodes it, refused in
+# its words, or taken, giving what it gives and written again as the Python
+# writes it.
 rust_test(
     name = "messages_rust_test",
     size = "small",

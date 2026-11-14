@@ -156,6 +156,8 @@ _WAYS: dict[str | None, lowering_pb2.CutChoice.Way] = {
 _DECIMAL = re.compile(r"0|-?[1-9][0-9]*")
 # The most digits that a factor's decimal may have (metric.py's `DIGITS`).
 _DIGITS = DIGITS
+# The least magnitude of a factor of more than `_DIGITS` digits.
+_PAST_DIGITS = 10**_DIGITS
 # The way that a drawing chose for a via, as `two_cuts` would state it.
 _CHOSEN: dict[str, lowering_pb2.CutChoice.Way] = {
     "x": lowering_pb2.CutChoice.X,
@@ -1062,9 +1064,24 @@ def _conflict_message(conflict: Conflict) -> lowering_pb2.Conflict:
         chooses=conflict.chooses,
     )
     if conflict.factors is not None:
-        factors = lowering_pb2.Factors(factors=[str(f) for f in conflict.factors])
+        factors = lowering_pb2.Factors(
+            factors=[_factor_text(f, i) for i, f in enumerate(conflict.factors)]
+        )
         present(message.factors, factors)
     return message
+
+
+def _factor_text(factor: int, i: int) -> str:
+    """``factor``, a conflict's ``i``th, in decimal, as `str` writes it:
+    refused, before `str()` is asked, where it has more than `_DIGITS`
+    digits, which `str()` can't write under CPython's default limit and
+    the decoding wouldn't take (`_integer`)."""
+    if abs(factor) >= _PAST_DIGITS:
+        raise ValueError(
+            f"a conflict's factor {i}: more than the {_DIGITS} digits that a "
+            "factor may have"
+        )
+    return str(factor)
 
 
 def _conflict_of(message: lowering_pb2.Conflict, field: str) -> Conflict:

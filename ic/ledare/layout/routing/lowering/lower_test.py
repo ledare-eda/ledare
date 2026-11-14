@@ -5,8 +5,8 @@ a refusal, each result the library's, converted (`messages`), and a fault
 and a work limit that an entry raises, results too; its exit statuses, of a
 request that doesn't decode, is of no kind or that its conversion refuses,
 a graph that repeats a spacing's name among them (1), a wrong command line
-(2), an entry that raises a bug's exception, a bare ValueError among them
-(3) and its own I/O (4); and runs of it as a program, through its runfiles:
+(2), an entry that raises a bug's exception, a bare ValueError among them,
+or whose result holds a factor that no message may (3) and its own I/O (4); and runs of it as a program, through its runfiles:
 its output the in-process result's bytes, a result that can't be written
 whole leaving the last one there, and a stdout that can't be written
 exiting 4, with nothing more on stderr."""
@@ -37,9 +37,12 @@ from ic.ledare.layout.routing import lowered
 from ic.ledare.layout.routing.lowered import objects_of
 from ic.ledare.layout.routing.lowering import lower, lowering_pb2, messages, passes
 from ic.ledare.layout.routing.lowering.metric import (
+    Conflict,
     ConstraintError,
     Fault,
     OutOfBudget,
+    Room,
+    Row,
     WorkLimit,
 )
 from ic.ledare.layout.routing.lowering.request import Drawing, Request, RoomRequest
@@ -281,6 +284,25 @@ class LowerTest(unittest.TestCase):
                 self.assertEqual((status, written), (3, None))
                 self.assertIn(f"{type(bug).__name__}: {bug}", said)
                 self.assertIn("Traceback", said)
+        # A result that holds what no message may, a conflict's factor of
+        # more than 4300 digits, a room's or a failure's (a held kind's, whose
+        # text doesn't write it): no result.
+        huge = Conflict((Row((("p.y", 1),), 1, None, "p"),), 5, (10**4300,), 1)
+        for entry in (
+            mock.Mock(return_value=Room(None, conflict=huge)),
+            mock.Mock(side_effect=ConstraintError("unheld", huge)),
+        ):
+            with (
+                self.subTest(entry=entry),
+                mock.patch.object(passes, "first", entry),
+            ):
+                status, written, said = self.run_lower(data)
+                self.assertEqual((status, written), (3, None))
+                self.assertIn(
+                    "a conflict's factor 0: more than the 4300 digits that a factor "
+                    "may have",
+                    said,
+                )
         # Its own I/O: a request that isn't there, a result it can't write.
         with tempfile.TemporaryDirectory() as directory:
             missing = str(Path(directory, "missing.binpb"))

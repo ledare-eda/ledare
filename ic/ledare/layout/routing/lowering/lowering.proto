@@ -325,7 +325,9 @@ message Conflict {
 }
 
 // A conflict's factors, each a signed integer in decimal, as trace.proto's
-// are, as a certificate's can pass 64 bits.
+// are, as a certificate's can pass 64 bits, of at most 4300 digits
+// (metric.py's `DIGITS`): the decoding refuses more, and a result that holds
+// more is written as no message (the program's exit 3).
 message Factors {
   repeated string factors = 1;
 }

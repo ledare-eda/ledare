@@ -24,7 +24,9 @@ Its exit status, numbered as the solver's kernel numbers its own:
 - 2: the command line is wrong;
 - 3: the entry raised what is none of the lowering's failures, an
   unexpected exception, a bug, whose traceback stderr gives, and no result
-  is written;
+  is written; so too where its result holds what no message may, a
+  conflict's factor of more than the digits that its decoding takes
+  (messages.py's `_factor_text`), which its traceback says;
 - 4: its own I/O failed: it couldn't read the request or write the result.
 
 It writes a result whole or not at all: to a file beside the result's, which

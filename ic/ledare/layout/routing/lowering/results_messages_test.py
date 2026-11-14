@@ -324,6 +324,28 @@ class ResultsMessagesTest(unittest.TestCase):
         message = messages.message_of(conflict)
         self.assertIn(str(2**64), list(message.factors.factors))
 
+    def test_a_factor_of_more_than_4300_digits_is_refused_before_str(self) -> None:
+        # In the encoder's words, not `str()`'s, of a conflict alone, a
+        # room's and a failure's (a held kind's, whose text doesn't write
+        # it); and of 4300 digits, written as `str` writes it.
+        past = 10**4300
+        refused = (
+            "^a conflict's factor 1: more than the 4300 digits that a factor may have$"
+        )
+        for factor in (past, -past):
+            conflict = _conflict((1, factor))
+            for write in (
+                lambda c=conflict: messages.message_of(c),
+                lambda c=conflict: messages.message_of(Room(None, conflict=c)),
+                lambda c=conflict: messages.failure_of(ConstraintError("unheld", c)),
+            ):
+                with self.subTest(factor=factor > 0):
+                    with self.assertRaisesRegex(ValueError, refused):
+                        write()
+        for factor, text in ((past - 1, "9" * 4300), (1 - past, "-" + "9" * 4300)):
+            message = messages.message_of(_conflict((1, factor)))
+            self.assertEqual(list(message.factors.factors), ["1", text])
+
     def test_the_way_back_refuses_what_the_records_cant_hold(self) -> None:
         conflict = messages.message_of(_conflict())
         too_few = lowering_pb2.Conflict()

@@ -185,6 +185,73 @@ fn each_failure_is_decoded_as_the_python_decodes_it() {
     }
 }
 
+/// Where `encoded`, the Python's bytes of a value that its decoding takes,
+/// isn't what the Rust's encoding gives of the value that its decoding
+/// gives: by the case's index and name, and the first byte that differs.
+fn encoded_wrong(rust: Option<Vec<u8>>, python: &[u8], i: usize, name: &str) -> Option<String> {
+    let rust = rust.unwrap_or_default();
+    (rust != python).then(|| {
+        let at = rust.iter().zip(python).take_while(|(a, b)| a == b).count();
+        format!(
+            "{i}, {name}: {} bytes, the Python's {}, differing from byte {at}",
+            rust.len(),
+            python.len()
+        )
+    })
+}
+
+#[test]
+fn each_value_taken_is_encoded_as_the_python_encodes_it() {
+    let cases = cases();
+    let mut found: Vec<String> = Vec::new();
+    let mut taken = 0;
+    for (i, c) in cases.drawings.iter().enumerate() {
+        let rust = decision_of_message(&c.drawing.decision)
+            .ok()
+            .map(|d| decision_message(&d).encode_to_vec());
+        taken += usize::from(rust.is_some());
+        found.extend(encoded_wrong(rust, &c.decision_encoded, i, &c.name));
+    }
+    for (i, c) in cases.room_requests.iter().enumerate() {
+        let rust = room_request_of_message(&c.room_request).ok().map(|r| {
+            conflict_message(&r.conflict)
+                .expect("a decoded conflict's factors")
+                .encode_to_vec()
+        });
+        taken += usize::from(rust.is_some());
+        found.extend(encoded_wrong(rust, &c.conflict_encoded, i, &c.name));
+    }
+    for (i, c) in cases.rooms.iter().enumerate() {
+        let rust = room_of_message(&c.room).ok().map(|r| {
+            room_message(&r)
+                .expect("a decoded room's factors")
+                .encode_to_vec()
+        });
+        taken += usize::from(rust.is_some());
+        found.extend(encoded_wrong(rust, &c.encoded, i, &c.name));
+    }
+    for (i, c) in cases.drawns.iter().enumerate() {
+        let rust = drawn_of_message(&c.drawn)
+            .ok()
+            .map(|d| drawn_message(&d).encode_to_vec());
+        taken += usize::from(rust.is_some());
+        found.extend(encoded_wrong(rust, &c.encoded, i, &c.name));
+    }
+    for (i, c) in cases.failures.iter().enumerate() {
+        let rust = error_of_message(&c.failure).ok().map(|f| {
+            failure_message(&f)
+                .expect("a decoded failure's factors")
+                .encode_to_vec()
+        });
+        taken += usize::from(rust.is_some());
+        found.extend(encoded_wrong(rust, &c.encoded, i, &c.name));
+    }
+    assert!(found.is_empty(), "{}", found.join("\n"));
+    // That the cases reached the encoders: every one that the decoding
+    // takes, each written again.
+    assert!(taken >= 100, "{taken} taken");
+}
+
 #[test]
 fn a_decision_alone_is_decoded_as_in_its_drawing_request() {
     // decision_of_message names its fields after "decision", as the

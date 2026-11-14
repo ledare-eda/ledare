@@ -113,15 +113,16 @@ decode, its kind is unset or its conversion refuses it, one that breaks the
 messages' own rules among them though the library would refuse it in its own
 words, as a graph that repeats a spacing's name; 2 where its command line is
 wrong; 3 where an entry raised what is none of the lowering's failures, a bug's
-exception, and it wrote no result; and 4 where its own I/O failed. The Rust
-program, `lower`, keeps these statuses: a fault that the lowering recognises,
-the solver's or its own (`Fault`), is a result with the fault's kind, exit 0,
-and a panic is a bug, exit 3, as an unexpected exception is the Python's. It
-reads and writes its files, a result whole or not at all, `-` naming stdin or
-stdout, so that a caller can pipe. It decodes with buffa, which is Ledare's
-Rust's protobuf runtime (decisions/pdks_and_tools.md, "Ledare's Rust reads and
-writes protobuf with buffa, ..."); step 11's messages and the rows' placed.proto
-have buffa crates.
+exception, or where its result holds what no message may, a conflict's factor of
+more than 4,300 digits, and it wrote no result; and 4 where its own I/O failed.
+The Rust program, `lower`, keeps these statuses: a fault that the lowering
+recognises, the solver's or its own (`Fault`), is a result with the fault's
+kind, exit 0, and a panic is a bug, exit 3, as an unexpected exception is the
+Python's. It reads and writes its files, a result whole or not at all, `-`
+naming stdin or stdout, so that a caller can pipe. It decodes with buffa, which
+is Ledare's Rust's protobuf runtime (decisions/pdks_and_tools.md, "Ledare's Rust
+reads and writes protobuf with buffa, ..."); step 11's messages and the rows'
+placed.proto have buffa crates.
 
 **How Ledare's own flow calls it at the swap.** Two ways run the same code:
 
@@ -453,6 +454,16 @@ rooms and the failures.
     the same words (`cut_room::OffGrid`). A result holds it as a refusal of the
     request (lowering.proto's `Refused`, of kind REQUEST), as the Python's, and
     any other `ValueError` is a bug's, no result: MR 11.7's binary exits 3.
+  - A conflict's factor of more than 4,300 digits, which no message holds (the
+    decoding refuses more): the Python fails as it writes the conflict's text,
+    when its `ConstraintError` is made (`Conflict.describe` writes each factor
+    with `str()`, which raises a bare `ValueError` past CPython's limit, or the
+    excess's `_um` raises `OverflowError` first), before any encoder; the Rust,
+    whose failures write no text, fails as it encodes the result
+    (`encoding::factor_text`, in the words of messages.py's `_factor_text`,
+    which a value made outside the lowering reaches in the Python). A known
+    difference of stderr alone, a traceback against the encoder's words: both
+    programs exit 3 and write no result, the same program result.
   - NumPy and SciPy: metric.py's arrays are the boundary's alone.
     array_rule.py's closing is a raster: `ndimage.minimum_filter1d` with zeros
     beyond the edge along each axis, and `ndimage.label`'s clusters,
@@ -651,7 +662,12 @@ else of `//...` reruns.
     its factors' excess past a float's range in um, or a choice's binary whose
     option the text numbers without the option's number (metric.py's
     `option_number`); a room's conflict too, where a text describes it. The
-    encoders, and the failures' formatter, come next.
+    encoders are in too, the module `encoding` of `messages`: a decision, a
+    conflict, a room, what a drawing drew and a failure as their messages, each
+    the bytes that messages.py writes of the same value, held to them on every
+    message of the tables that the decoding takes; a conflict's factor of more
+    than 4,300 digits is refused before it is written, in the Python's words,
+    the program's exit 3 in both. The failures' formatter comes next.
 
 06. **Reading and assembly,** about 4,320 lines: reading, graph_rows,
     graph_footprints, via_rows, via_choices, spacings and widths, with what of

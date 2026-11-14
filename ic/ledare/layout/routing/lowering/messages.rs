@@ -25,10 +25,16 @@
 //! terms give; and a drawing's kept statement that is no spacing, width or
 //! statement of the same metal, or an order chosen or found that is no
 //! order. The PDK's descriptor, the module, the graph and the orders are
-//! copies of their messages.
+//! copies of their messages. The results' way to their messages, the
+//! Python's `message_of` and `failure_of`, is the module `encoding`.
 
+pub mod encoding;
 pub mod graph_messages;
 pub mod rows_messages;
+
+pub use encoding::{
+    conflict_message, decision_message, drawn_message, failure_message, room_message,
+};
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::hash::Hash;

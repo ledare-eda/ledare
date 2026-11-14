@@ -38,6 +38,9 @@ message DrawingCase {
   // request that it gives, described alike.
   string refused = 5;
   string described = 6;
+  // The bytes of `message_of` the decision that `decision_of_message` gives
+  // of the drawing request's decision, empty where it refuses it.
+  bytes decision_encoded = 7;
 }
 
 message RowsCase {
@@ -61,6 +64,9 @@ message RoomRequestCase {
   RoomRequest room_request = 2;
   string refused = 3;
   string described = 4;
+  // The bytes of `message_of` the conflict that the room's request gives,
+  // empty where the decoding refuses it.
+  bytes conflict_encoded = 5;
 }
 
 message RoomCase {
@@ -68,6 +74,9 @@ message RoomCase {
   Room room = 2;
   string refused = 3;
   string described = 4;
+  // The bytes of `message_of` the room that the decoding gives, empty where
+  // it refuses it; and so of each case below, a failure's `failure_of`.
+  bytes encoded = 5;
 }
 
 message DrawnCase {
@@ -75,6 +84,7 @@ message DrawnCase {
   Drawn drawn = 2;
   string refused = 3;
   string described = 4;
+  bytes encoded = 5;
 }
 
 message FailureCase {
@@ -84,4 +94,5 @@ message FailureCase {
   // gives, by its class and its fields, described alike.
   string refused = 3;
   string described = 4;
+  bytes encoded = 5;
 }
