@@ -412,7 +412,8 @@ rooms and the failures.
     array_rule.py's closing is a raster: `ndimage.minimum_filter1d` with zeros
     beyond the edge along each axis, and `ndimage.label`'s clusters,
     four-connected, numbered in the order that a C-order scan meets them, which
-    `of` reads. The Rust numbers them alike.
+    `of` reads. The Rust numbers them alike: the crate `raster`, with
+    `_narrow`'s scan of a cluster and the opening that keeps its cores.
   - The work: CP-SAT's deterministic time is a double, which the metric sums in
     the order of its solves and subtracts from its budget of 110 units, which a
     `Constraints` carries on to its next metric (`settle`). The same additions
@@ -609,14 +610,18 @@ metric.py (the conflict rows' axes and edges, the failures as data):
   algebra (`_certificate`, `_null_space`, `_in_the_box`, `_proves`), whose rows
   are terms and bounds; and the helpers `cornered`, with its recorded answers,
   `cut_connections` and `margins`. Status: the differences (the crate
-  `differences`, !540) and cut_room (`cut_room`) are ported, with two crates
-  that each later one reads: `exact`, Python's `//`, `%` and dicts' order, and
-  `py_random`, testonly, CPython's generator for a Python test's seeded cases. A
-  probe, not kept, found cut_room's Rust giving the Python's results on each of
-  128,651 cases, seeded random ones and 42 calls recorded from
-  native_access_test.py's lowerings. What cut_room found that this plan didn't
-  foresee is in Exactness (the bounds' headroom, rectangles, its refusal and
-  seeded cases) and Comparing (an optimised build).
+  `differences`, !540), cut_room (`cut_room`, !542) and the array rule's raster
+  (`raster`: the closing, SciPy's filters and labels, `_narrow` and the cores'
+  opening, but not `_cut_distance` or its callers, which step 2 changes) are
+  ported, with two crates that each later one reads: `exact`, Python's `//`,
+  `%`, `math.gcd` and dicts' order, and `py_random`, testonly, CPython's
+  generator for a Python test's seeded cases. Probes, not kept, found cut_room's
+  Rust giving the Python's results on each of 128,651 cases, seeded random ones
+  and 42 calls recorded from native_access_test.py's lowerings, and the raster's
+  giving NumPy's and SciPy's on 20,300 seeded masks and 5,060 seeded closings,
+  of grids of 1 to 110 nm. What cut_room found that this plan didn't foresee is
+  in Exactness (the bounds' headroom, rectangles, its refusal and seeded cases)
+  and Comparing (an optimised build).
 
 Not earlier: the request's and results' types are 11.5's and 11.6c's messages,
 the metric `Row`'s fields 11.2's, the statements' checks read 11.4's statements,

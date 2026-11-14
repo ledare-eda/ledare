@@ -592,9 +592,9 @@ py_test(
 )
 
 # What the lowering's crates compute as Python does where Rust's own would
-# differ (proposals/lowering_in_rust.md, "Exactness"): Python's floor
-# division and remainder, and an insertion-ordered map, the crate `exact`,
-# which every crate of the port reads.
+# differ or has none (proposals/lowering_in_rust.md, "Exactness"): Python's
+# floor division and remainder, `math.gcd`, and an insertion-ordered map,
+# the crate `exact`, which every crate of the port reads.
 rust_library(
     name = "exact_rust",
     srcs = [
@@ -608,8 +608,8 @@ rust_library(
     visibility = ["//visibility:private"],
 )
 
-# Python's division and remainder at every sign and at the ends of 64
-# bits, and the ordered map's order.
+# Python's division, remainder and greatest common divisor at every sign
+# and at the ends of 64 bits, and the ordered map's order.
 rust_test(
     name = "exact_rust_test",
     size = "small",
@@ -712,5 +712,40 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":cut_room_rust",
+    deps = [":py_random_rust"],
+)
+
+# The array rule's raster, array_rule.py's NumPy and SciPy in Rust
+# (proposals/lowering_in_rust.md, "Starting early"): the closing of cuts on
+# the grid that they share, SciPy's filters and labels, the narrow parts
+# and the cores, the crate `raster`, which the port's array rule reads.
+rust_library(
+    name = "raster_rust",
+    srcs = [
+        "raster.rs",
+        "raster_tests.rs",
+    ],
+    crate_name = "raster",
+    # Overflow checks, as Python's ints don't wrap: a length past 64 bits
+    # panics rather than wraps.
+    rustc_flags = ["-Coverflow-checks=on"],
+    visibility = ["//visibility:private"],
+    deps = [
+        ":exact_rust",
+        "//ic/ledare/layout:geometry_rust",
+    ],
+)
+
+# The filters against every window, SciPy's labels and array_rule.py's
+# closings, narrow parts and cores on small cases, and on seeded masks and
+# arrays of cuts drawn by Python's generator (`py_random`), whose answers
+# add up as the Python's do.
+rust_test(
+    name = "raster_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":raster_rust",
     deps = [":py_random_rust"],
 )
