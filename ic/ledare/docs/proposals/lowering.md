@@ -279,11 +279,12 @@ process: it read a snapshot (`Snapshot`) that held the PDK's rules as a `Tech`,
 the schematic and the native rows. Since step 9 it reads a request of plain
 values, which its caller (routing/lowered.py) builds from the snapshot. Its
 order completion's rule is its own (`open_orders.COMPLETION`, over the graph's
-joins), which no caller passes, and the gaps that the picture's declarations
-hold equal are its request's statements (`alike`). Steps 9 to 11 make the
-lowering's input and result protobuf messages, so that it could run as a program
-of its own on a request. They also make its input an IR that its clients expand
-into alike: authored routing in Python, the pictures, and stick diagrams
+joins), which no caller passes but to reverse it, as the soundness test does
+(`Request.completion`), and the gaps that the picture's declarations hold equal
+are its request's statements (`Alike`). Steps 9 to 11 make the lowering's input
+and result protobuf messages, so that it could run as a program of its own on a
+request. They also make its input an IR that its clients expand into alike:
+authored routing in Python, the pictures, and stick diagrams
 ([done/stick.md](done/stick.md)), a stored form of a block's rows, tracks and
 columns that a stick view reads.
 
@@ -895,6 +896,11 @@ the loop did, and its goldens move with it.
     - A corpus of the 59 layouts' requests, as metric_corpus.binpb is the
       solver's, and a test that the binary's results equal the library's on it,
       through both requests and the room, failures included.
+
+    Status: the order completion's rule is a field of the request
+    (`Request.completion`), the IR's or the IR's reversed, which the caller's
+    side fills and the soundness test reverses there, so that no module global
+    of the lowering's is an input.
 
 Steps 9 to 11 come after step 8 and before step 6: step 6 reports each open
 choice's value as a field of their result, by the graph's names.

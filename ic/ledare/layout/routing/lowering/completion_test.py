@@ -1,9 +1,11 @@
-"""The order completion's rule (`open_orders.COMPLETION`), which a test may
-replace to lower under another (decisions/authored_routing.md, "The
-separation proof holds whatever the solve prefers, ..."): the IR's, every
+"""The order completion's rule (`open_orders.COMPLETION`): the IR's, every
 relation that keeps two objects apart, none preferred, by line first, by line
 the earlier in the graph's order above the later first, left to right the
-earlier left of the later first; and the objective's terms of the choices,
+earlier left of the later first; and its reverse, which a request may name
+to lower under it (`Request.completion`, `open_orders.RULES`), as the
+soundness test does (decisions/authored_routing.md, "The separation proof
+holds whatever the solve prefers, ..."); and the objective's terms of the
+choices,
 which prefer no relation, a choice's images under a correspondence held to it
 relation by relation, by the sense that the transform gives, under any rule,
 a straight run of several segments one object whichever end a relation names,
@@ -13,7 +15,6 @@ from __future__ import annotations
 
 import unittest
 from dataclasses import replace
-from unittest import mock
 
 from ic.ledare import units
 from ic.ledare.layout.cell import Shape
@@ -29,11 +30,12 @@ from ic.ledare.layout.routing.graph import (
     Via,
 )
 from ic.ledare.layout.routing.lowered import apply_lowering
-from ic.ledare.layout.routing.lowering import Unproven, graph_rows, open_orders
+from ic.ledare.layout.routing.lowering import Unproven, graph_rows
 from ic.ledare.layout.routing.lowering.constraints import Constraints
 from ic.ledare.layout.routing.lowering.graph_order import UNHELD, Places
 from ic.ledare.layout.routing.lowering.open_orders import (
     COMPLETION,
+    RULES,
     Completion,
     Opened,
     _open_orders,
@@ -107,17 +109,14 @@ class CompletionTest(unittest.TestCase):
     def test_another_rule_s_choices_hold_alike_by_their_sense(self) -> None:
         # The rule's relations reversed, as the soundness test perturbs it:
         # the images are held to them all the same.
-        def reversed_rule(first: str, second: str) -> tuple[SpatialOrder, ...]:
-            return COMPLETION.offered(first, second)[::-1]
-
-        with mock.patch.object(open_orders, "COMPLETION", Completion(reversed_rule)):
-            opened = Opened(
-                choices=(
-                    _choice("ab", open_orders.COMPLETION.offered("A", "B")),
-                    _choice("cd", open_orders.COMPLETION.offered("C", "D")),
-                )
+        reversed_rule = RULES["reversed"]
+        opened = Opened(
+            choices=(
+                _choice("ab", reversed_rule.offered("A", "B")),
+                _choice("cd", reversed_rule.offered("C", "D")),
             )
-            rows, ties = _order_terms(opened, GRAPH, PLACES)
+        )
+        rows, ties = _order_terms(opened, GRAPH, PLACES)
         self.assertEqual(sorted(ties), ["$z.ab.1", "$z.ab.2", "$z.ab.3"])
         self.assertEqual(
             sorted(r.terms for r in rows),
@@ -132,12 +131,13 @@ class CompletionTest(unittest.TestCase):
         )
 
 
-def _taken(costly: tuple[int, ...]) -> SpatialOrder:
+def _taken(costly: tuple[int, ...], rule: Completion = COMPLETION) -> SpatialOrder:
     """The relation that the solve takes between A and B, two points free
-    in a box 1000 nm square, kept 100 nm apart by the completion's rule's
-    relations, A the earlier in the graph's order, where an objective
-    before the ties costs 1 for each relation of ``costly``, by its place
-    among the rule's: the choice's tie takes the first that costs nothing."""
+    in a box 1000 nm square, kept 100 nm apart by the relations of the
+    completion's ``rule``, the IR's unless given, A the earlier in the
+    graph's order, where an objective before the ties costs 1 for each
+    relation of ``costly``, by its place among the rule's: the choice's tie
+    takes the first that costs nothing."""
     constraints = Constraints(1)
     names = ("A.x", "A.y", "B.x", "B.y")
     for name in names:
@@ -153,7 +153,7 @@ def _taken(costly: tuple[int, ...]) -> SpatialOrder:
             (f"{low}.{axis}", f"{high}.{axis}", 100, order.labelled(0), order.items)
         ]
 
-    offered = open_orders.COMPLETION.offered("A", "B")
+    offered = rule.offered("A", "B")
     opened = _open_orders(constraints, [], [offered], differences, 10_000, choose=True)
     rows, ties = _order_terms(
         opened, Graph((), ()), Places({"A": 0, "B": 1}, {}, {}, {})
@@ -322,17 +322,14 @@ class TieTest(unittest.TestCase):
                 self.assertEqual(_taken(tuple(range(k))), offered[k])
 
     def test_the_rule_reversed_takes_them_the_other_way_round(self) -> None:
-        # As the soundness test perturbs the rule (`PERTURBED`): B left of
-        # A first, then A left of B, then A below B, then B below A.
-        def reversed_rule(first: str, second: str) -> tuple[SpatialOrder, ...]:
-            return COMPLETION.offered(first, second)[::-1]
-
-        with mock.patch.object(open_orders, "COMPLETION", Completion(reversed_rule)):
-            for k in range(4):
-                with self.subTest(costly=k):
-                    self.assertEqual(
-                        _taken(tuple(range(k))), COMPLETION.offered("A", "B")[3 - k]
-                    )
+        # As the soundness test lowers under it (`PERTURBED`): B left of A
+        # first, then A left of B, then A below B, then B below A.
+        for k in range(4):
+            with self.subTest(costly=k):
+                self.assertEqual(
+                    _taken(tuple(range(k)), RULES["reversed"]),
+                    COMPLETION.offered("A", "B")[3 - k],
+                )
 
 
 # Two runs of two segments, each mirrored about x onto the other: R, r0 then

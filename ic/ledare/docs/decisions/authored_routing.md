@@ -176,9 +176,10 @@ variant that `finish` refused ("The lowering fills the gap between two shapes of
 one net ..."). So ic/framework_tests's `<layout>_proof_soundness_test`, a target
 for each picture layout, a block's or a variant's, sharded as its size variants'
 golden test is, draws the layout on each of its PDKs, and each size variant that
-the golden tests draw, with the completion's rule replaced:
-`open_orders.COMPLETION`, a module attribute that the lowering reads where it
-completes a picture's orders, which the test patches
+the golden tests draw, with the completion's rule replaced: a request names its
+rule, the IR's or the IR's reversed (`Request.completion`, `open_orders.RULES`),
+which the caller's side fills from an attribute of its own, `lowered.RULE`, so
+that the lowering reads its request alone, and which the test patches
 (`unittest.mock.patch.object`). The completion's rule offers every relation,
 none preferred ("A picture's layout completes its orders in the lowering's
 solve, ..."), so the perturbation is its tie-break's order reversed: a rule
