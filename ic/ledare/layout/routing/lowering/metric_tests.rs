@@ -1,0 +1,961 @@
+//! The metric's calls as metric.py gives them: metric_test.py's cases of
+//! `IntegerMetric` itself, those that patch `_cpsat` answered by a solver
+//! of the test's own; conflict_test.py's conflicts of a metric's own rows;
+//! and metric_cases.txtpb's rows that versions of HiGHS got wrong.
+
+use super::*;
+
+use buffa::Message;
+use metric_cases_rust_proto::ledare::routing::{MetricCase, MetricCases};
+
+fn names(names: &[&str]) -> Vec<String> {
+    names.iter().map(|n| n.to_string()).collect()
+}
+
+fn terms(terms: &[(&str, i64)]) -> Vec<(String, i64)> {
+    terms.iter().map(|&(n, k)| (n.to_string(), k)).collect()
+}
+
+fn metric(variables: &[&str], rows: Vec<Row>) -> IntegerMetric {
+    IntegerMetric::new(
+        &names(variables),
+        rows,
+        1,
+        BTreeSet::new(),
+        Vec::new(),
+        Native,
+    )
+}
+
+/// A solve of `objective` alone, as `metric.solve(objective)` asks it.
+fn solved(
+    metric: &mut IntegerMetric<impl Solver>,
+    objective: &[(&str, i64)],
+) -> Result<Vec<(String, i64)>, Error> {
+    metric.solve(&terms(objective), None, &[], true, true, &[], None)
+}
+
+/// A solver that answers each call as given, as a test of the Python's
+/// patches `_cpsat`, and calls the native solver for the rest.
+#[derive(Default)]
+struct Answering {
+    minimize: Option<Result<cpsat::Solution, cpsat::Fault>>,
+    solve: Option<Result<cpsat::Solved, cpsat::Fault>>,
+    narrow: Option<Result<cpsat::Conflict, cpsat::Fault>>,
+}
+
+impl Solver for Answering {
+    fn minimize(
+        &mut self,
+        rows: &cpsat::Rows<'_>,
+        objective: &cpsat::Objective<'_>,
+        hint: &[i64],
+        budget: f64,
+    ) -> Result<cpsat::Solution, cpsat::Fault> {
+        match &self.minimize {
+            Some(answer) => answer.clone(),
+            None => cpsat::minimize(rows, objective, hint, budget),
+        }
+    }
+
+    fn solve(
+        &mut self,
+        rows: &cpsat::Rows<'_>,
+        levels: &cpsat::Levels<'_>,
+        budget: f64,
+    ) -> Result<cpsat::Solved, cpsat::Fault> {
+        match &self.solve {
+            Some(answer) => answer.clone(),
+            None => cpsat::solve(rows, levels, budget),
+        }
+    }
+
+    fn narrow(
+        &mut self,
+        rows: &cpsat::Rows<'_>,
+        budget: f64,
+    ) -> Result<cpsat::Conflict, cpsat::Fault> {
+        match &self.narrow {
+            Some(answer) => answer.clone(),
+            None => cpsat::narrow(rows, budget),
+        }
+    }
+}
+
+fn answered(variables: &[&str], rows: Vec<Row>, solver: Answering) -> IntegerMetric<Answering> {
+    IntegerMetric::new(
+        &names(variables),
+        rows,
+        1,
+        BTreeSet::new(),
+        Vec::new(),
+        solver,
+    )
+}
+
+fn stopped(outcome: cpsat::Outcome, level: i32) -> cpsat::Solved {
+    cpsat::Solved {
+        outcome,
+        level,
+        optima: Vec::new(),
+        point: Vec::new(),
+        work: 0.0,
+        conflicts: 0,
+        solves: 2,
+    }
+}
+
+fn message(found: Result<impl std::fmt::Debug, Error>) -> String {
+    found.expect_err("a failure").message().expect("a message")
+}
+
+#[test]
+fn a_query_that_nothing_else_bounds_has_the_boxs_minimum() {
+    let mut m = metric(&["a", "b"], vec![Row::new(&[("a", -1)], 0, None, "a <= 0")]);
+    assert_eq!(m.minimum(&terms(&[("a", 1)])), Ok(-cpsat::BOX));
+    assert_eq!(
+        m.minimum(&terms(&[("a", 1), ("b", -1)])),
+        Ok(-2 * cpsat::BOX)
+    );
+    assert_eq!(m.minimum(&terms(&[("a", -1)])), Ok(0));
+    // The cache answers again without a solve.
+    assert_eq!(m.solves, 3);
+    assert_eq!(
+        m.minimum(&terms(&[("b", -1), ("a", 1)])),
+        Ok(-2 * cpsat::BOX)
+    );
+    assert_eq!(m.solves, 3);
+}
+
+#[test]
+fn an_unanchored_error_names_each_variable_sorted() {
+    let error = Error::Unanchored(names(&["$centre.pair.x", "end.C27.load+2.x", "y"]));
+    assert_eq!(
+        error.message().expect("a message"),
+        "no lower anchor for ['$centre.pair.x', 'end.C27.load+2.x', 'y']; add a spatial \
+         relation to a terminal or placed object"
+    );
+    let points: Vec<_> = [
+        "v.y",
+        "end.C27.load+2.x",
+        "$centre.pair.x",
+        "$row.x",
+        "$row.upper",
+        "y",
+    ]
+    .iter()
+    .map(|n| point_of(n))
+    .collect();
+    assert_eq!(
+        points,
+        [
+            ("v", "y"),
+            ("end.C27.load+2", "x"),
+            ("$centre.pair", "x"),
+            ("$row.x", ""),
+            ("$row.upper", ""),
+            ("y", ""),
+        ]
+    );
+}
+
+#[test]
+fn a_row_gives_each_terms_axis_and_edge() {
+    let row = Row::new(
+        &[
+            ("p.y", 1),
+            ("$row.x", 1),
+            ("$top", -1),
+            ("$centre.c.x", 1),
+            ("$choice.z.1", 5),
+            ("$left", 1),
+            ("$zero", 1),
+        ],
+        0,
+        None,
+        "a row of every kind of term",
+    );
+    assert_eq!(row.axes(), ["y", "", "", "x", "", "", ""]);
+    assert_eq!(row.edges(), ["", "", "top", "", "", "left", ""]);
+}
+
+#[test]
+fn a_query_bound_by_the_box_through_another_column() {
+    let rows = vec![
+        Row::new(&[("x", 1), ("t", -1)], 50000, Some(50000), "x past t"),
+        Row::new(&[("y", 1), ("t", -75000)], 0, Some(0), "y with t"),
+    ];
+    let mut m = metric(&["t", "x", "y"], rows);
+    assert_eq!(m.minimum(&terms(&[("x", 1)])), Ok(21367));
+    assert_eq!(
+        solved(&mut m, &[("x", 1)]),
+        Err(Error::Unanchored(names(&["y"])))
+    );
+    let values = m
+        .solve(
+            &terms(&[("x", 1)]),
+            None,
+            &names(&["x"]),
+            false,
+            true,
+            &[],
+            None,
+        )
+        .expect("solved");
+    assert!(values.contains(&("x".to_string(), 21367)));
+    assert_eq!(m.anchored(&terms(&[("x", 21367)])), Ok(false));
+    assert_eq!(m.anchored(&terms(&[("x", 50000)])), Ok(true));
+    assert_eq!(m.anchored(&terms(&[("x", cpsat::BOX / 2 + 1)])), Ok(false));
+    let mut x = metric(
+        &["x"],
+        vec![Row::new(&[("x", 1)], -20000, Some(-20000), "x")],
+    );
+    assert_eq!(x.minimum(&terms(&[("x", 75000)])), Ok(-1_500_000_000));
+}
+
+#[test]
+fn an_infeasible_query_is_a_constraint_error() {
+    let rows = vec![
+        Row::new(&[("a", 1)], 0, None, "a at least zero"),
+        Row::new(&[("a", -1)], 1, None, "a at most minus one"),
+    ];
+    let found = metric(&["a"], rows).minimum(&terms(&[("a", 1)]));
+    assert_eq!(
+        found,
+        Err(Error::Constraint {
+            held: Some(Held::Unheld),
+            conflict: None
+        })
+    );
+    assert_eq!(message(found), "the metric solve's rows can't all hold");
+}
+
+#[test]
+fn the_budget_stops_before_a_solve() {
+    let mut m = metric(&["a"], vec![Row::new(&[("a", 1)], 0, None, "anchor")]);
+    assert_eq!(m.minimum(&terms(&[("a", 1)])), Ok(0));
+    assert!(m.work > 0.0);
+    m.work = BUDGET;
+    let found = m.minimum(&terms(&[("a", 2)]));
+    assert_eq!(found, Err(Error::OutOfBudget));
+    assert_eq!(
+        message(found),
+        "the metric solve exceeded its budget of 110 of CP-SAT's deterministic units"
+    );
+    assert_eq!(solved(&mut m, &[("a", 1)]), Err(Error::OutOfBudget));
+}
+
+#[test]
+fn a_solve_that_reaches_its_work_limit_proves_nothing() {
+    let mut stop = stopped(cpsat::Outcome::WorkLimit, 1);
+    stop.work = 10.0;
+    let solver = Answering {
+        solve: Some(Ok(stop)),
+        ..Answering::default()
+    };
+    let mut m = answered(
+        &["a", "b"],
+        vec![Row::new(&[("a", 1)], 0, None, "a >= 0")],
+        solver,
+    );
+    let found = solved(&mut m, &[("b", 1)]);
+    assert!(matches!(found, Err(Error::WorkLimit(_))));
+    assert_eq!(
+        message(found),
+        "the metric solve of the tie-break for a reached its work limit, 10 of CP-SAT's \
+         deterministic units: it proves nothing of the layouts that the routing states; \
+         state some of the lowering's open choices"
+    );
+    assert_eq!((m.work, m.solves), (10.0, 2));
+}
+
+#[test]
+fn a_later_solve_called_infeasible_is_the_solvers_fault() {
+    let rows = vec![
+        Row::new(&[("a", 1)], 0, None, "a at least zero"),
+        Row::new(&[("b", 1), ("a", -1)], 0, None, "b at least a"),
+    ];
+    for (extent, what) in [
+        (None, "the tie-break for a"),
+        (Some(terms(&[("b", 1)])), "the cell's extent"),
+    ] {
+        let solver = Answering {
+            solve: Some(Ok(stopped(cpsat::Outcome::Infeasible, 1))),
+            ..Answering::default()
+        };
+        let mut m = answered(&["a", "b"], rows.clone(), solver);
+        let found = m.solve(
+            &terms(&[("b", 1)]),
+            extent.as_deref(),
+            &[],
+            true,
+            true,
+            &[],
+            None,
+        );
+        assert!(matches!(found, Err(Error::Fault(_))));
+        assert_eq!(
+            message(found),
+            format!(
+                "the metric solver called {what} infeasible, though the point before it met \
+                 every row: a fault of the solver, not contradictory geometry"
+            )
+        );
+    }
+}
+
+#[test]
+fn a_result_that_breaks_a_row_is_refused() {
+    let rows = vec![
+        Row::new(&[("a", 1)], 0, None, "a at least zero"),
+        Row::new(&[("a", 1), ("b", -1)], 0, Some(2), "b within two of a"),
+    ];
+    for (point, reason) in [([-1, -1], "a at least zero"), ([5, 1], "b within two of a")] {
+        let solver = Answering {
+            minimize: Some(Ok(cpsat::Solution {
+                outcome: cpsat::Outcome::Optimal,
+                objective: point[0],
+                point: point.to_vec(),
+                work: 0.0,
+                conflicts: 0,
+            })),
+            ..Answering::default()
+        };
+        let found = answered(&["a", "b"], rows.clone(), solver).minimum(&terms(&[("a", 1)]));
+        assert_eq!(
+            found,
+            Err(Error::Fault(format!(
+                "metric solver returned invalid geometry: {reason}"
+            )))
+        );
+    }
+}
+
+#[test]
+fn a_failure_of_the_solver_is_its_fault() {
+    let solver = Answering {
+        minimize: Some(Err(cpsat::Fault::Failed(
+            "CP-SAT's optimum breaks a row".into(),
+        ))),
+        ..Answering::default()
+    };
+    let mut m = answered(
+        &["a"],
+        vec![Row::new(&[("a", 1)], 0, None, "anchor")],
+        solver,
+    );
+    assert_eq!(
+        message(m.minimum(&terms(&[("a", 1)]))),
+        "the metric solver failed: CP-SAT's optimum breaks a row: a fault of the solver, not \
+         contradictory geometry"
+    );
+}
+
+fn cases() -> MetricCases {
+    let runfiles = runfiles::Runfiles::create().expect("the test's runfiles");
+    let path = runfiles
+        .rlocation("_main/ic/ledare/layout/routing/lowering/metric_cases.binpb")
+        .expect("the cases are in the runfiles");
+    let bytes = std::fs::read(path).expect("the cases read");
+    MetricCases::decode_from_slice(&bytes).expect("the cases decode")
+}
+
+/// The case's metric, the variable that it minimizes, and its point
+/// (metric_test.py's `_case`).
+fn case(case: &MetricCase) -> (IntegerMetric, String, Vec<i64>) {
+    let variables: Vec<String> = (0..case.variables)
+        .map(|i| {
+            if i < case.binaries {
+                format!("{BINARY}{i:04}")
+            } else {
+                format!("v{i:04}")
+            }
+        })
+        .collect();
+    let rows = case
+        .rows
+        .iter()
+        .enumerate()
+        .map(|(n, r)| Row {
+            terms: r
+                .variables
+                .iter()
+                .zip(&r.coefficients)
+                .map(|(&j, &k)| (variables[j as usize].clone(), k))
+                .collect(),
+            lower: r.lower,
+            upper: r.upper,
+            reason: format!("row {n}"),
+            names: Vec::new(),
+            unit: String::new(),
+            source: String::new(),
+        })
+        .collect();
+    let objective = variables[case.objective as usize].clone();
+    let m = IntegerMetric::new(&variables, rows, 1, BTreeSet::new(), Vec::new(), Native);
+    (m, objective, case.point.clone())
+}
+
+#[test]
+fn rows_that_highs_1_8_called_infeasible_are_solved() {
+    let cases = cases();
+    assert_eq!(cases.cases.len(), 3);
+    for given in &cases.cases {
+        let (mut m, objective, point) = case(given);
+        assert_eq!(m.minimum(&[(objective.clone(), 1)]), Ok(given.least));
+        let column = m
+            .names
+            .iter()
+            .position(|n| *n == objective)
+            .expect("the objective");
+        let found = cpsat::minimize(
+            &m.arrays.rows(),
+            &cpsat::Objective {
+                columns: &[column as i32],
+                costs: &[1],
+            },
+            &point,
+            BUDGET,
+        )
+        .expect("solved");
+        assert_eq!(found.objective, given.least);
+    }
+}
+
+#[test]
+fn a_rooms_solve_finds_the_least_that_a_known_point_holds() {
+    let cases = cases();
+    assert_eq!(cases.worse.len(), 2);
+    for given in &cases.worse {
+        let (mut m, objective, point) = case(given);
+        assert_eq!(
+            point[m.names.iter().position(|n| *n == objective).expect("named")],
+            given.least
+        );
+        let values = m
+            .solve(&[(objective.clone(), 1)], None, &[], false, true, &[], None)
+            .expect("solved");
+        let at = values
+            .iter()
+            .find(|(n, _)| *n == objective)
+            .expect("solved for");
+        assert_eq!(at.1, given.least);
+    }
+}
+
+#[test]
+fn a_tie_in_the_objective_goes_to_the_smaller_cell() {
+    for (side, s) in [("$left", 1), ("$right", -1)] {
+        let rows = vec![
+            Row::new(&[("$zero", 1)], 0, Some(0), "origin"),
+            Row::new(&[("t", s), ("$zero", -s)], 100, Some(100), "terminal"),
+            Row::new(&[("v", s), ("t", -s)], 1, None, "escape"),
+            Row::new(&[("v", s), ("b", -s)], 20, None, "pin's minimum area"),
+            Row::new(&[(side, s), ("b", -s)], -1, Some(-1), "pin's end"),
+            Row::new(&[("$zero", s), (side, -s)], -90, None, "rest of the cell"),
+        ];
+        let objective = terms(&[("v", s), ("t", -s), (side, -s)]);
+        let alone = if side == "$left" {
+            (80, 101)
+        } else {
+            (90, 111)
+        };
+        for (extent, expected) in [(Some(terms(&[(side, -s)])), (90, 111)), (None, alone)] {
+            let mut m = metric(&["$zero", side, "b", "t", "v"], rows.clone());
+            let values = m
+                .solve(&objective, extent.as_deref(), &[], true, true, &[], None)
+                .expect("solved");
+            let at = |n: &str| values.iter().find(|(m, _)| m == n).expect("solved").1;
+            assert_eq!((s * at(side), s * at("v")), expected);
+        }
+    }
+}
+
+#[test]
+fn a_variable_that_an_equality_adds_up_to_nothing_isnt_fixed_by_it() {
+    let rows = vec![
+        Row::new(&[("a", 1)], 0, None, "a at least zero"),
+        Row::new(
+            &[("a", -1), ("z", 0), ("b", 1)],
+            10,
+            Some(10),
+            "wire length",
+        ),
+        Row::new(&[("z", 1)], 3, Some(100), "z from 3 to 100"),
+    ];
+    let values = metric(&["a", "b", "z"], rows)
+        .solve(
+            &terms(&[("a", 1)]),
+            None,
+            &names(&["a"]),
+            true,
+            true,
+            &[],
+            None,
+        )
+        .expect("solved");
+    assert_eq!(values, terms(&[("a", 0), ("b", 10), ("z", 3)]));
+}
+
+#[test]
+fn a_tie_that_a_path_of_differences_settles_takes_no_solve() {
+    let rows = vec![
+        Row::new(&[("$zero", 1)], 0, Some(0), "origin"),
+        Row::new(&[("y", 1), ("$zero", -1)], 1, None, "y past the origin"),
+        Row::new(&[("x", 1), ("y", -1)], 2, None, "x past y"),
+    ];
+    let mut m = metric(&["$zero", "x", "y"], rows);
+    let values = m
+        .solve(
+            &terms(&[("x", 1), ("y", 1)]),
+            None,
+            &names(&["y", "x"]),
+            true,
+            true,
+            &[],
+            None,
+        )
+        .expect("solved");
+    assert_eq!(values, terms(&[("$zero", 0), ("x", 3), ("y", 1)]));
+    assert_eq!(m.solves, 1);
+}
+
+#[test]
+fn a_tie_break_is_given_what_its_fixed_coordinates_determine() {
+    let b = format!("{BINARY}b");
+    let rows = vec![
+        Row::new(&[("x", 1)], 0, Some(10), "x from 0 to 10"),
+        Row::new(&[("x", 1), (&b, -5)], 0, None, "x at least 5 where b"),
+        Row::new(&[("x", -1), (&b, 6)], -4, None, "x at most 4 elsewhere"),
+        Row::new(&[("w", 1)], 0, None, "w at least 0"),
+        Row::new(&[("z", 1)], 0, None, "z at least 0"),
+    ];
+    let mut m = IntegerMetric::new(
+        &names(&["w", "x", "z", &b]),
+        rows,
+        1,
+        BTreeSet::from([b.clone()]),
+        vec![(names(&["x"]), vec![b.clone()])],
+        Native,
+    );
+    let values = m
+        .solve(
+            &terms(&[("z", 1)]),
+            None,
+            &names(&["x", "w"]),
+            true,
+            true,
+            &[],
+            None,
+        )
+        .expect("solved");
+    let at = |n: &str| values.iter().find(|(m, _)| m == n).expect("solved").1;
+    assert_eq!((at("x"), at("w"), at(&b)), (0, 0, 0));
+    assert_eq!(m.solves, 3);
+}
+
+fn conflict_of(found: Result<Vec<(String, i64)>, Error>) -> Conflict {
+    match found {
+        Err(Error::Constraint {
+            held: None,
+            conflict: Some(conflict),
+        }) => conflict,
+        other => panic!("not a conflict: {other:?}"),
+    }
+}
+
+#[test]
+fn a_row_beyond_the_box_needs_the_boxs_bound() {
+    // conflict_test.py's: x past the box's top, which holds in integers but
+    // not within the box; the conflict adds the box's bound to it.
+    let mut m = metric(
+        &["x"],
+        vec![Row::new(
+            &[("x", 1)],
+            cpsat::BOX + 1,
+            None,
+            "x past the box",
+        )],
+    );
+    let conflict = conflict_of(solved(&mut m, &[("x", 1)]));
+    assert_eq!(
+        conflict.rows,
+        [
+            Row::new(&[("x", 1)], cpsat::BOX + 1, None, "x past the box"),
+            Row::new(&[("x", 1)], -cpsat::BOX, Some(cpsat::BOX), BOX_REASON),
+        ]
+    );
+    assert_eq!(
+        conflict.factors,
+        Some(vec![BigInt::from(1), BigInt::from(-1)])
+    );
+    assert!(!conflict.off_grid);
+    assert_eq!(conflict.of, 1);
+}
+
+#[test]
+fn rows_that_could_hold_within_the_box_off_the_grid_say_so() {
+    let mut m = IntegerMetric::new(
+        &names(&["x"]),
+        vec![Row::new(&[("x", 2)], 1, Some(1), "x a half")],
+        5,
+        BTreeSet::new(),
+        Vec::new(),
+        Native,
+    );
+    let conflict = conflict_of(solved(&mut m, &[("x", 1)]));
+    assert!(conflict.off_grid);
+    assert_eq!((conflict.factors, conflict.grid), (None, 5));
+}
+
+#[test]
+fn an_elimination_too_long_says_neither() {
+    let a: [[i64; 5]; 5] = [
+        [0, 5, 1, 7, -1],
+        [0, 4, 2, 5, 0],
+        [0, 0, 1, 0, 0],
+        [-1, 3, 1, 3, 3],
+        [-1, 8, 3, 9, 4],
+    ];
+    let shift = cpsat::BOX - 10;
+    let variables: Vec<String> = (0..5).map(|j| format!("x{j}")).collect();
+    let rows = a
+        .iter()
+        .enumerate()
+        .map(|(i, coefficients)| {
+            let total = coefficients.iter().sum::<i64>() * shift + i64::from(i == 4);
+            let terms: Vec<(&str, i64)> = coefficients
+                .iter()
+                .zip(&variables)
+                .filter(|(k, _)| **k != 0)
+                .map(|(&k, n)| (n.as_str(), k))
+                .collect();
+            Row::new(&terms, total, Some(total), &format!("row {i}"))
+        })
+        .collect();
+    let mut m = IntegerMetric::new(&variables, rows, 1, BTreeSet::new(), Vec::new(), Native);
+    let conflict = conflict_of(m.solve(&[], None, &[], true, true, &[], None));
+    assert_eq!(conflict.rows.len(), 5);
+    assert!(!conflict.off_grid);
+    assert_eq!(conflict.factors, None);
+}
+
+#[test]
+fn the_budget_running_out_reports_the_rows_so_far() {
+    let mut rows = vec![
+        Row::new(&[("$zero", 1)], 0, Some(0), "coordinate origin"),
+        Row::new(&[("a", 1), ("$zero", -1)], 10, None, "a past 10"),
+        Row::new(&[("a", 1), ("b", 1)], 0, Some(0), "a and b about 0"),
+        Row::new(&[("b", 1)], 0, None, "b past 0"),
+    ];
+    for i in 0..40 {
+        rows.push(Row::new(
+            &[(&format!("x{i}"), 1), (&format!("x{}", i + 1), -1)],
+            0,
+            None,
+            &format!("x{i} past x{}", i + 1),
+        ));
+    }
+    let variables: Vec<String> = rows
+        .iter()
+        .flat_map(|r| r.terms.iter().map(|(n, _)| n.clone()))
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect();
+    let mut m = IntegerMetric::new(&variables, rows, 5, BTreeSet::new(), Vec::new(), Native);
+    m.work = BUDGET;
+    let conflict = m.conflict().expect("a conflict");
+    assert_eq!(conflict.stopped, "the metric solve's budget ran out");
+    assert_eq!((conflict.rows.len(), conflict.of), (43, 44));
+    assert_eq!(conflict.factors, None);
+}
+
+#[test]
+fn a_conflict_keeps_an_equality_whole_and_reads_along_its_chain() {
+    // a >= 10 (2 at a grid of 5), b - a >= 10 and a + b = 20, the last as
+    // its two halves of one reason, which the conflict shows as one: its
+    // sum takes a's bound twice and the equality's upper bound once, in the
+    // order that reads along them, as the Python gives it.
+    let rows = vec![
+        Row::new(&[("a", 1), ("b", 1)], 4, None, "a and b about 2"),
+        Row::new(&[("b", 1), ("a", -1)], 2, None, "b past a"),
+        Row::new(&[("a", -1), ("b", -1)], -4, None, "a and b about 2"),
+        Row::new(&[("a", 1), ("$zero", -1)], 2, None, "a past 2"),
+        Row::new(&[("$zero", 1)], 0, Some(0), "coordinate origin"),
+    ];
+    let mut m = IntegerMetric::new(
+        &names(&["$zero", "a", "b"]),
+        rows,
+        5,
+        BTreeSet::new(),
+        Vec::new(),
+        Native,
+    );
+    let conflict = conflict_of(solved(&mut m, &[("a", 1)]));
+    let reasons: Vec<&str> = conflict.rows.iter().map(|r| r.reason.as_str()).collect();
+    assert_eq!(reasons, ["a past 2", "a and b about 2", "b past a"]);
+    assert_eq!(conflict.rows[0].terms, terms(&[("a", 1)]));
+    assert_eq!(conflict.rows[1].upper, Some(4));
+    assert_eq!(
+        conflict.factors,
+        Some(vec![BigInt::from(2), BigInt::from(-1), BigInt::from(1)])
+    );
+}
+
+#[test]
+fn a_traced_solver_records_each_call_as_the_trace_holds_it() {
+    let mut m = IntegerMetric::new(
+        &names(&["a"]),
+        vec![Row::new(&[("a", 1)], 3, None, "a past 3")],
+        1,
+        BTreeSet::new(),
+        Vec::new(),
+        Traced {
+            inner: Native,
+            calls: Vec::new(),
+        },
+    );
+    assert_eq!(m.minimum(&terms(&[("a", 1)])), Ok(3));
+    assert_eq!(m.minimum(&terms(&[("a", 1)])), Ok(3));
+    assert_eq!(m.anchored(&terms(&[("a", 3)])), Ok(true));
+    let calls = &m.solver.calls;
+    assert_eq!(calls.len(), 2);
+    assert_eq!((calls[0].entry, calls[0].arrays.len()), ("minimize", 10));
+    assert_eq!(calls[0].budget, BUDGET);
+    assert_eq!(calls[0].outcome, Some(cpsat::Outcome::Optimal));
+    assert_eq!(calls[0].objective, 3);
+    // The empty hint's hash is SHA-256 of nothing.
+    assert_eq!(calls[0].arrays[9][..4], [0xe3, 0xb0, 0xc4, 0x42],);
+    assert_eq!(calls[1].budget, BUDGET - calls[0].work);
+}
+
+/// 2^63 - 1, a coefficient that passes 64 bits plus 1.
+const M: i64 = i64::MAX;
+
+#[test]
+fn coefficients_that_pass_64_bits_before_they_cancel_are_one_row() {
+    // The Python adds a row's coefficients of a name up in its ints: M + 1
+    // - M is 1, so a >= 0, whose least is 0.
+    let mut m = metric(
+        &["a"],
+        vec![Row::new(
+            &[("a", M), ("a", 1), ("a", -M)],
+            0,
+            None,
+            "a past 0",
+        )],
+    );
+    assert_eq!(m.minimum(&terms(&[("a", 1)])), Ok(0));
+    // And so does the conflict, which keeps the row as it was given.
+    let rows = vec![
+        Row::new(&[("a", M), ("a", 1), ("a", -M)], 1, None, "a past 1"),
+        Row::new(&[("a", -1)], 0, None, "a at most 0"),
+    ];
+    let conflict = conflict_of(solved(&mut metric(&["a"], rows.clone()), &[("a", 1)]));
+    assert_eq!(conflict.rows, [rows[1].clone(), rows[0].clone()]);
+    assert_eq!(
+        conflict.factors,
+        Some(vec![BigInt::from(1), BigInt::from(1)])
+    );
+    assert_eq!(conflict.of, 2);
+}
+
+#[test]
+#[should_panic(expected = "Python int too large to convert to C long")]
+fn coefficients_that_add_up_past_64_bits_are_a_fault() {
+    // The Python's NumPy raises OverflowError on the sum, M + 1.
+    metric(
+        &["a"],
+        vec![Row::new(&[("a", M), ("a", 1)], 0, None, "past 64 bits")],
+    );
+}
+
+fn added_up() -> Vec<Row> {
+    vec![
+        Row::new(&[("a", 1)], 0, Some(10), "a from 0 to 10"),
+        Row::new(&[("b", 1)], 0, Some(10), "b from 0 to 10"),
+        Row::new(&[("a", 1), ("b", 1)], 10, Some(10), "a and b add up to 10"),
+        Row::new(&[("c", 1), ("a", -1)], 0, None, "c past a"),
+    ]
+}
+
+#[test]
+fn levels_come_before_the_objective_and_a_preference_after_it() {
+    // The Python's answers: b as high as it can be first, then c as low;
+    // an empty level is none.
+    let mut m = metric(&["a", "b", "c"], added_up());
+    let levels = vec![
+        ("first".to_string(), terms(&[("b", -1)])),
+        ("empty".to_string(), Vec::new()),
+    ];
+    let preference = terms(&[("a", -1)]);
+    let values = m
+        .solve(
+            &terms(&[("c", 1)]),
+            None,
+            &[],
+            true,
+            true,
+            &levels,
+            Some(&preference),
+        )
+        .expect("solved");
+    assert_eq!(values, terms(&[("a", 0), ("b", 10), ("c", 0)]));
+    assert_eq!(m.solves, 3);
+    // A preference alone, a as high as it can be, after an empty objective.
+    let mut m = metric(&["a", "b", "c"], added_up());
+    let values = m
+        .solve(
+            &[],
+            None,
+            &names(&["b"]),
+            true,
+            true,
+            &[],
+            Some(&preference),
+        )
+        .expect("solved");
+    assert_eq!(values, terms(&[("a", 10), ("b", 0), ("c", 10)]));
+    assert_eq!(m.solves, 2);
+}
+
+#[test]
+fn the_ties_order_decides_which_is_least() {
+    let rows = vec![
+        Row::new(&[("a", 1)], 0, Some(10), "a"),
+        Row::new(&[("b", 1)], 0, Some(10), "b"),
+        Row::new(&[("a", 1), ("b", 1)], 10, Some(10), "a + b"),
+    ];
+    for (ties, expected) in [(["b", "a"], [10, 0]), (["a", "b"], [0, 10])] {
+        let values = metric(&["a", "b"], rows.clone())
+            .solve(&[], None, &names(&ties), true, true, &[], None)
+            .expect("solved");
+        assert_eq!(
+            values,
+            terms(&[("a", expected[0]), ("b", expected[1])]),
+            "{ties:?}"
+        );
+    }
+}
+
+#[test]
+fn the_work_adds_up_over_the_calls_to_the_pythons_bits() {
+    // A minimum, a solve, an anchoring and another minimum: the Python's
+    // work, 0x1.4113ad07af360p-14, its bits, and its five solves.
+    let mut m = metric(&["a", "b", "c"], added_up());
+    m.minimum(&terms(&[("a", 1)])).expect("a least");
+    solved(&mut m, &[("c", 1)]).expect("solved");
+    m.anchored(&terms(&[("a", 0)])).expect("anchored");
+    m.minimum(&terms(&[("b", -1)])).expect("a least");
+    assert_eq!((m.work.to_bits(), m.solves), (0x3f14_113a_d07a_f360, 5));
+}
+
+#[test]
+fn rows_without_terms_are_their_own_conflict() {
+    // Each the Python's: a row of no terms past 1, a row whose terms
+    // cancel, and one below -1, which its upper bound shows, by -1.
+    for (row, factor) in [
+        (Row::new(&[], 1, None, "nothing past 1"), 1),
+        (
+            Row::new(&[("a", 1), ("a", -1)], 2, None, "a past a by 2"),
+            1,
+        ),
+        (Row::new(&[], -3, Some(-1), "nothing below -1"), -1),
+    ] {
+        let rows = vec![row.clone(), Row::new(&[("a", 1)], 0, None, "a past 0")];
+        let conflict = conflict_of(solved(&mut metric(&["a"], rows), &[("a", 1)]));
+        assert_eq!(conflict.rows, [row]);
+        assert_eq!(conflict.factors, Some(vec![BigInt::from(factor)]));
+        assert_eq!(conflict.of, 2);
+    }
+}
+
+#[test]
+fn a_conflict_of_binaries_chooses_and_sums_nothing() {
+    let b = format!("{BINARY}b");
+    let past = Row::new(&[(&b, 1)], 2, None, "b past 2");
+    let conflict = conflict_of(solved(
+        &mut metric(
+            &["x", &b],
+            vec![past.clone(), Row::new(&[("x", 1)], 0, None, "x past 0")],
+        ),
+        &[("x", 1)],
+    ));
+    assert_eq!(
+        (conflict.rows, conflict.factors, conflict.chooses),
+        (vec![past], None, true)
+    );
+    let rows = vec![
+        Row::new(&[("x", 1), (&b, -10)], 5, None, "x past 5 where b"),
+        Row::new(&[("x", -1)], 0, None, "x at most 0"),
+        Row::new(&[(&b, 1)], 1, None, "b"),
+    ];
+    let conflict = conflict_of(solved(&mut metric(&["x", &b], rows.clone()), &[("x", 1)]));
+    assert_eq!(conflict.rows, [rows[1].clone(), rows[0].clone()]);
+    assert_eq!(
+        (conflict.factors, conflict.chooses, conflict.of),
+        (None, true, 3)
+    );
+}
+
+#[test]
+fn the_narrowings_exits_are_the_pythons() {
+    let rows = vec![
+        Row::new(&[("a", 1)], 5, None, "a past 5"),
+        Row::new(&[("a", -1)], -2, None, "a at most 2"),
+    ];
+    for (outcome, stopped) in [
+        (cpsat::Outcome::Budget, "the metric solve's budget ran out"),
+        (
+            cpsat::Outcome::WorkLimit,
+            "the solver stopped at its work limit",
+        ),
+    ] {
+        let solver = Answering {
+            narrow: Some(Ok(cpsat::Conflict {
+                outcome,
+                rows: vec![0, 1],
+                work: 1.5,
+                conflicts: 0,
+                solves: 3,
+            })),
+            ..Answering::default()
+        };
+        let mut m = answered(&["a"], rows.clone(), solver);
+        let conflict = conflict_of(solved(&mut m, &[("a", 1)]));
+        assert_eq!(
+            (conflict.rows.clone(), conflict.factors.clone()),
+            (rows.clone(), None)
+        );
+        assert_eq!(conflict.stopped, stopped);
+        assert_eq!((m.work, m.solves), (1.5, 4));
+    }
+    let failing = Answering {
+        narrow: Some(Err(cpsat::Fault::Failed("a narrowing fault".into()))),
+        ..Answering::default()
+    };
+    assert_eq!(
+        message(solved(
+            &mut answered(&["a"], rows.clone(), failing),
+            &[("a", 1)]
+        )),
+        "the metric solver failed: a narrowing fault: a fault of the solver, not \
+         contradictory geometry"
+    );
+    let holding = Answering {
+        narrow: Some(Ok(cpsat::Conflict {
+            outcome: cpsat::Outcome::Optimal,
+            rows: Vec::new(),
+            work: 0.5,
+            conflicts: 0,
+            solves: 1,
+        })),
+        ..Answering::default()
+    };
+    assert_eq!(
+        message(solved(&mut answered(&["a"], rows, holding), &[("a", 1)])),
+        "the metric solver called the rows infeasible, but each group of them that shares \
+         variables holds when asked again: a fault of the solver, not contradictory \
+         geometry"
+    );
+}

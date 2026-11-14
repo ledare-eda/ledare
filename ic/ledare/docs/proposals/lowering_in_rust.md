@@ -542,7 +542,13 @@ else of `//...` reruns.
     the narrowing, the certificate, the box's elimination, the anchoring). It
     compares every model of the recording by replay. Its Rust tests take
     constraints_test's, conflict_test's and metric_test's cases, and
-    metric_cases.txtpb. Two MRs, the constraints then the metric.
+    metric_cases.txtpb. Two MRs, the metric then the constraints. Status: the
+    metric is in, the crate `metric`: `IntegerMetric`, its arrays, its calls
+    (`minimum` and its cache, `anchored`, `solve`), its conflict and its
+    failures as data, the solver a parameter (`Native`, `Traced`, or a test's),
+    its tests metric_test's and conflict_test's cases of a metric's own rows,
+    and metric_cases.txtpb's. A conflict's text, which its fields render, waits
+    for the failures' formatter.
 
 06. **Reading and assembly,** about 4,320 lines: reading, graph_rows,
     graph_footprints, via_rows, via_choices, spacings and widths, with what of
