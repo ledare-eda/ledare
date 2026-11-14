@@ -57,7 +57,7 @@ arguments and makes Python's values of what the Rust returns.
 from __future__ import annotations
 
 import dataclasses
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass, field
 
 from ic.ledare.circuit import circuit_pb2
@@ -75,7 +75,7 @@ class MosError(ValueError):
 class Group:
     """`fingers` fingers of schematic device `device`, side by side. If
     `flipped`, the drain is at the left end, else the source. A `dummy`
-    group is a row's dummy fingers (see `dummy`), of no schematic device
+    group is a row's dummy fingers (`mos::dummy`), of no schematic device
     (`device` is ""). A `matched` group's device is in a matched group of
     the schematic, so its cuts are enclosed as the PDK asks for a matched
     transistor's (`Tech.matched_enclosure`)."""
@@ -105,13 +105,6 @@ class Group:
 
     def flip(self) -> Group:
         return dataclasses.replace(self, flipped=not self.flipped)
-
-
-def dummy(end: Group, net: str, fingers: int) -> Group:
-    """`fingers` dummy fingers beside group `end`, sharing its region on
-    `net`: of its finger width, length and cell, their sources and drains
-    on `net` and their gates on its bulk."""
-    return Group("", _mosfet(_core.dummy(end, net, fingers)), fingers, dummy=True)
 
 
 def _mosfet(
@@ -187,7 +180,7 @@ class Row:
     # Fingers drawn per device.
     fingers: dict[str, int] = field(default_factory=dict)
     # The dummy fingers drawn at its ends, each end's as a MOSFET of their
-    # nets and size, `fingers` of them (see `dummy`).
+    # nets and size, `fingers` of them (`mos::dummy`).
     dummies: list[circuit_pb2.Mosfet] = field(default_factory=list)
     # Where the row ends on the right: for the left half of a symmetric
     # row, the axis.
@@ -370,7 +363,7 @@ def mos_row(
     least `clearance` from it, so that their mirror images' tracks can
     share an index.
 
-    `dummies` dummy fingers (see `dummy`) stand at the row's left end, and
+    `dummies` dummy fingers (`mos::dummy`) stand at the row's left end, and
     at its right end unless it is half a symmetric row, whose right end is
     the axis: each end's share the end group's region there, on net E, as
     a neighbouring group would, their head is their own unless the end
@@ -415,18 +408,6 @@ def mos_row(
     return _row(found, groups)
 
 
-def step_room(tech: Tech, d: Dimensions) -> int:
-    """The least length of a region stepped between groups of two widths
-    (`_stepped`): the wider group's end region, as long as at a diffusion's
-    end (`Dimensions.end`, which keeps the diffusion's extension past a
-    gate, SKY130's poly.7 and GF180MCU's DF.6), and poly's space to
-    diffusion beyond it to the narrower gate, whose end cap stands beside
-    the step (SKY130's poly.4, GF180MCU's PL.5b), both at the drawn
-    figures (`Tech.relaxed_step_end`, `Tech.drawn_space`: GF180MCU's
-    DFM.11 and DFM.8)."""
-    return _core.step_room(tech._core, tech.least_rows, d)
-
-
 def tap_row(
     tech: Tech,
     kind: str,
@@ -452,8 +433,8 @@ def tap_row(
     enclosure of them, or its least width where that is more. With
     `array_across`, where the rows are as many as an array counts, the
     contacts keep the array's space both ways, however long the tap: a
-    guard ring's column (`tap_column`) keeps one geometry across along all
-    its spans, short or long, so that it is as wide in each as where it
+    guard ring's column (`mos::tap_column`) keeps one geometry across along
+    all its spans, short or long, so that it is as wide in each as where it
     stands, and its contacts, which may join its tap rows' in one array as
     the PDK's deck reads one, keep the array's space along it too. The tap
     is at least `height` tall, a tap of a width (`Taps.width`), its rows of
@@ -481,44 +462,3 @@ def contact_rows_within(tech: Tech, width: int) -> int:
     that a tap row or a ring's column of them, whatever its length, is no
     taller (`tap_row`)."""
     return _core.contact_rows_within(tech._core, width)
-
-
-def tap_column(
-    tech: Tech,
-    kind: str,
-    net: str,
-    x0: int,
-    reach: Mapping[str, tuple[int, int]],
-    spans: Sequence[tuple[int, int]],
-    rail_width: int = 0,
-    contact_rows: int = 1,
-    width: int = 0,
-) -> list[Shape]:
-    """A guard ring's column of taps: a tap row (`tap_row`) turned upright,
-    its tap from x0 as wide as a tap row of `contact_rows` and at least
-    `width` is tall, with
-    its contacts and the strap stack over them in each of `spans` (bottom
-    and top, from which a tap row's contacts keep its enclosure), none
-    where a span is too short for one, and its tap and each conductor over
-    it, by layer, from the bottom to the top that `reach` gives, so that
-    they join the ring's tap rows at its corners. `rail_width` is the
-    column's rail's, across it, as a tap row's height. Every span is drawn
-    at one geometry across, the array's space where its rows are as many as
-    an array counts (`tap_row`'s `array_across`), and a span that isn't is
-    an error. Where the array's space across needs a taller rail than its
-    tap rows' `rail_width`, as a short tap row's contacts keep the
-    contacts' space, the column's is the least that it needs."""
-    found = _core.tap_column(
-        tech._core,
-        tech.least_rows,
-        MosError,
-        kind,
-        net,
-        x0,
-        reach,
-        list(spans),
-        rail_width,
-        contact_rows,
-        width,
-    )
-    return [_shape(*shape) for shape in found]

@@ -1,8 +1,8 @@
 """Rectangles and transformations in integer nanometers.
 
 `Rect` and `Transform` are Python's values. The algorithms over many
-rectangles (`encloses`, `union_area`, `covered`, `within`, `regions`,
-`Region` and `joined`) are computed in Rust, by the crate `geometry`
+rectangles (`encloses`, `union_area`, `covered`, `regions`, `Region` and
+`joined`) are computed in Rust, by the crate `geometry`
 (geometry.rs), which this module calls through ic.ledare.layout._core
 (proposals/done/rows_in_rust.md, step 6), giving it the `Rect`s as they are.
 """
@@ -17,8 +17,8 @@ from typing import Literal
 from ic.ledare.layout import _core, cell_pb2
 
 # How a rectangle lies against a region, the union of some rectangles, as a
-# channel or a resistor's strip against the n-wells (`within`): wholly in
-# it, wholly out of it, or across its edge.
+# channel or a resistor's strip against the n-wells (`Region.lying`):
+# wholly in it, wholly out of it, or across its edge.
 Within = Literal["in", "out", "across"]
 
 
@@ -174,15 +174,8 @@ def covered(rect: Rect, actual: Iterable[Rect]) -> bool:
     return _core.covered(rect, actual)
 
 
-# The answers of `within` by the index that the Rust gives them.
+# The answers of `Region.lying` by the index that the Rust gives them.
 _WITHIN: tuple[Within, Within, Within] = ("in", "out", "across")
-
-
-def within(rect: Rect, region: Sequence[Rect]) -> Within:
-    """How `rect` lies against the union of `region`: wholly in it, wholly
-    out of it, or across its edge. A side on the region's edge isn't
-    across it."""
-    return _WITHIN[_core.within(rect, region)]
 
 
 def regions(rects: Sequence[Rect]) -> list[list[int]]:
@@ -220,9 +213,10 @@ class Region:
         self._region = _core.Region(self.rects)
 
     def lying(self, rect: Rect) -> tuple[Within, int | None]:
-        """How `rect` lies against the union (`within`) and, where it lies
-        in it, the connected part that holds it, by the index of that
-        part's first rectangle; None where it doesn't."""
+        """How `rect` lies against the union (geometry.rs's `within`: a side
+        on its edge isn't across it) and, where it lies in it, the
+        connected part that holds it, by the index of that part's first
+        rectangle; None where it doesn't."""
         where, part = self._region.lying(rect)
         return _WITHIN[where], part
 

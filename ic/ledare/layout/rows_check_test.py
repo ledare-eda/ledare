@@ -706,7 +706,7 @@ def _ringed_arrays(t: _Kind) -> _Rows:
     a long one, a tap row of its net between them: on gf180mcuD, whose
     contacts keep CO.2b's larger space in an array of 4 x 4 or more, its
     columns' span beside the short row too short for an array and the span
-    beside the long one long enough, both at one width (`mos.tap_column`)."""
+    beside the long one long enough, both at one width (`mos::tap_column`)."""
     b = t.bulk
     devices = {
         "M1": (t(1000, fingers=2), "d1", "g1", b, b),

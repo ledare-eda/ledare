@@ -114,7 +114,7 @@ class CoreExtensionTest(unittest.TestCase):
         with self.assertRaises(OverflowError):
             _core.covered(Box(0, 0, 2**63, 1), [])
         with self.assertRaises(AttributeError):
-            _core.within(Box(0, 0, 1, 1), [(0, 0, 1, 1)])
+            _core.regions([(0, 0, 1, 1)])
 
     def test_covered_reads_no_further_than_its_answer(self) -> None:
         def read(*boxes: Box) -> Iterator[Box]:

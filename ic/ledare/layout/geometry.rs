@@ -1,7 +1,7 @@
 //! Geometry's algorithms over many rectangles: `encloses`, `union_area`,
-//! `covered`, `within`, `regions`, `Region` and `joined` of geometry.py,
-//! which calls them through ic.ledare.layout._core
-//! (proposals/done/rows_in_rust.md, step 6). The rectangle stays Python's
+//! `covered`, `regions`, `Region` and `joined` of geometry.py, which calls
+//! them through ic.ledare.layout._core (proposals/done/rows_in_rust.md,
+//! step 6), and `within`, which `Region` reads. The rectangle stays Python's
 //! value: `Rect` here holds its four ints, and of its methods only those
 //! that the algorithms, the spacing, the devices' drawing (the crate
 //! `devices`), the tap distance (the crate `taps`) and the routing

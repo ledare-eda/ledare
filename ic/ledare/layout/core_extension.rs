@@ -430,14 +430,6 @@ mod _core {
         geometry::covered(&self::rect(rect)?, read)
     }
 
-    /// How `rect` lies against the union of `region` (`geometry::within`),
-    /// by its index in geometry.py's `_WITHIN`.
-    #[pyfunction]
-    fn within(rect: &Bound<'_, PyAny>, region: &Bound<'_, PyAny>) -> PyResult<u8> {
-        let found = geometry::within(&self::rect(rect)?, &rects(region)?);
-        Ok(within_index(found))
-    }
-
     /// `rects`' indices grouped by touch (`geometry::regions`).
     #[pyfunction]
     fn regions(rects: &Bound<'_, PyAny>) -> PyResult<Vec<Vec<usize>>> {
@@ -1364,30 +1356,6 @@ mod _core {
         found.map_err(|e| drawn(tech, Some(mos_error), None, e))
     }
 
-    /// The least length of a stepped region (`mos::step_room`).
-    #[pyfunction]
-    fn step_room(
-        tech: &Bound<'_, Tech>,
-        least_rows: &Bound<'_, PyAny>,
-        d: &Bound<'_, PyAny>,
-    ) -> PyResult<i64> {
-        let least = least(least_rows)?;
-        let d = dimensions_of(d)?;
-        let found = devices::mos::step_room(&tech.get().tech, least, &d);
-        found.map_err(|e| drawn(tech, None, None, e))
-    }
-
-    /// The MOSFET of `fingers` dummy fingers beside group `end`, sharing its
-    /// region on `net` (`mos::dummy`).
-    #[pyfunction]
-    fn dummy(end: &Bound<'_, PyAny>, net: &str, fingers: i64) -> PyResult<MosfetOut> {
-        Ok(mosfet_out(devices::mos::dummy(
-            &group_of(end)?,
-            net,
-            fingers,
-        )))
-    }
-
     /// The net of a `Group`'s region `index` (`Group::region`), of what it
     /// reads: its MOSFET's source and drain, its fingers and its side.
     fn region_of(group: &Bound<'_, PyAny>, index: i64) -> PyResult<String> {
@@ -1492,47 +1460,6 @@ mod _core {
     fn contact_rows_within(tech: &Bound<'_, Tech>, width: i64) -> PyResult<i64> {
         let found = devices::mos::contact_rows_within(&tech.get().tech, width);
         found.map_err(|e| drawn(tech, None, None, e))
-    }
-
-    /// A guard ring's column of taps (`mos::tap_column`).
-    #[pyfunction]
-    #[allow(clippy::too_many_arguments)]
-    fn tap_column(
-        tech: &Bound<'_, Tech>,
-        least_rows: &Bound<'_, PyAny>,
-        mos_error: &Bound<'_, PyType>,
-        kind: &str,
-        net: &str,
-        x0: i64,
-        reach: &Bound<'_, PyAny>,
-        spans: Vec<(i64, i64)>,
-        rail_width: i64,
-        contact_rows: i64,
-        width: i64,
-    ) -> PyResult<Vec<ShapeOut>> {
-        let least = least(least_rows)?;
-        let reach = items(Some(reach))?
-            .into_iter()
-            .map(|(layer, ends)| Ok((layer, ends.extract()?)))
-            .collect::<PyResult<Vec<_>>>()?;
-        let options = TapOptions {
-            rail_width,
-            contact_rows,
-            array_across: false,
-            height: width,
-        };
-        let found = devices::mos::tap_column(
-            &tech.get().tech,
-            least,
-            kind,
-            net,
-            x0,
-            &reach,
-            &spans,
-            options,
-        )
-        .map_err(|e| drawn(tech, Some(mos_error), None, e))?;
-        Ok(shapes_out(found))
     }
 
     /// The two items of any iterable, as Python's `a, b = item` unpacks it.

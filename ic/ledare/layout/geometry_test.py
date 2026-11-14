@@ -14,7 +14,6 @@ from ic.ledare.layout.geometry import (
     regions,
     regions_by,
     union_area,
-    within,
 )
 
 _ORIENTATIONS = [
@@ -152,21 +151,6 @@ class ConductorTest(unittest.TestCase):
         self.assertTrue(covered(rect, [Rect(0, 0, 60, 100), Rect(50, 0, 100, 100)]))
         self.assertFalse(covered(rect, [Rect(0, 0, 60, 100), Rect(70, 0, 100, 100)]))
         self.assertFalse(covered(rect, []))
-
-    def test_within_a_region(self) -> None:
-        """A rectangle lies in a region that covers it, however fractured;
-        out of one that it only touches; across one that covers a part."""
-        rect = Rect(0, 0, 100, 100)
-        self.assertEqual(within(rect, [Rect(-10, -10, 110, 110)]), "in")
-        self.assertEqual(
-            within(rect, [Rect(-10, -10, 50, 110), Rect(50, -10, 110, 110)]), "in"
-        )
-        self.assertEqual(within(rect, [Rect(100, 0, 200, 100)]), "out")
-        self.assertEqual(within(rect, []), "out")
-        self.assertEqual(within(rect, [Rect(50, -10, 110, 110)]), "across")
-        self.assertEqual(
-            within(rect, [Rect(-10, -10, 40, 110), Rect(60, -10, 110, 110)]), "across"
-        )
 
     def test_regions_join_what_touches(self) -> None:
         """Rectangles that overlap or share a stretch of edge join, through

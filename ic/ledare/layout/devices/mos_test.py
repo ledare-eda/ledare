@@ -33,6 +33,13 @@ def _mosfet(**fields: int | str) -> circuit_pb2.Mosfet:
     return mosfet
 
 
+def _dummy() -> circuit_pb2.Mosfet:
+    """The MOSFET of a dummy finger beside a group of `_mosfet`'s on "s",
+    as the row makes one (mos.rs's `dummy`): its source and drain on "s",
+    its gate on the bulk, one finger and a multiplier of one."""
+    return _mosfet(d="s", g="vss", fingers=1)
+
+
 class _Unmeasured(mos.Group):
     """A group whose width can't be read."""
 
@@ -48,13 +55,11 @@ class DummiesTest(unittest.TestCase):
 
     def test_a_dummy_group_given_is_reported_with_its_own_mosfet(self) -> None:
         """A caller's dummy group, whose MOSFET may differ from one that
-        `dummy` makes (its multiplier here), is among the row's dummies, as
+        the row makes (its multiplier here), is among the row's dummies, as
         it is, beside those that `dummies` draws, in the row's order."""
         own = mos.Group("", _mosfet(d="s", g="vss", multiplier=3), 1, dummy=True)
         row = mos.mos_row(self.tech, [self.group, own], dummies=1)
-        lead = mos.dummy(self.group, "s", 1).mosfet
-        trail = mos.dummy(own, "s", 1).mosfet
-        self.assertEqual(row.dummies, [lead, own.mosfet, trail])
+        self.assertEqual(row.dummies, [_dummy(), own.mosfet, _dummy()])
         self.assertIs(row.dummies[1], own.mosfet)
         self.assertEqual(row.fingers, {"m": 2})
 
@@ -69,8 +74,8 @@ class DummiesTest(unittest.TestCase):
             mos.mos_row(self.tech, [own, self.group], dummies=1)
         self.assertEqual(raised.exception.args, (0,))
 
-    def test_a_dummy_that_dummy_makes_is_reported(self) -> None:
-        lead = mos.dummy(self.group, "s", 1)
+    def test_a_dummy_as_the_row_makes_one_is_reported(self) -> None:
+        lead = mos.Group("", _dummy(), 1, dummy=True)
         row = mos.mos_row(self.tech, [lead, self.group])
         self.assertEqual(row.dummies, [lead.mosfet])
 
