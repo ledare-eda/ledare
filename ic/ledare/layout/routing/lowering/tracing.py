@@ -22,8 +22,8 @@ Outside `recording`, the patches call through and record nothing. A
 request asked within another, as a room within a failing lowering, traces
 on its own. Each patched function is wrapped where it is defined, and the
 modules that import it by name, which its callers reach it through, hold
-the wrapper (`IMPORTED`): the package's exports. The hook reads what the library computes and changes nothing
-of it."""
+the wrapper (`IMPORTED`): the package's exports. The hook reads what the
+library computes and changes nothing of it."""
 
 from __future__ import annotations
 
