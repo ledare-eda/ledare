@@ -3,6 +3,9 @@ load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("@rules_rust//rust:defs.bzl", "rust_test")
+load("//tools/buffa:defs.bzl", "buffa_rust_library")
+load("//tools/proto:binary_proto.bzl", "binary_proto")
 
 package(default_visibility = ["//ic/ledare:users"])
 
@@ -14,12 +17,96 @@ py_library(
     name = "ir",
     srcs = [
         "graph.py",
+        "graph_messages.py",
         "orders.py",
         "transforms.py",
     ],
     deps = [
+        ":graph_py_pb2",
+        "//ic/ledare/layout:cell_py_pb2",
         "//ic/ledare/layout:cells",
         "//ic/ledare/layout:errors",
+    ],
+)
+
+# The routing IR as data (graph.py's records), which graph_messages.py
+# converts both ways: the lowering's request's graph (proposals/lowering.md,
+# "The messages and the program").
+proto_library(
+    name = "graph_proto",
+    srcs = ["graph.proto"],
+    deps = ["//ic/ledare/layout:cell_proto"],
+)
+
+py_proto_library(
+    name = "graph_py_pb2",
+    deps = [":graph_proto"],
+)
+
+# The graph in Rust, for a front end that builds it there, as Stick's would.
+buffa_rust_library(
+    name = "graph_rust_proto",
+    proto = ":graph_proto",
+    deps = ["//ic/ledare/layout:cell_rust_proto"],
+)
+
+py_binary(
+    name = "graph_compiler",
+    testonly = True,
+    srcs = ["//tools/proto:binary_proto.py"],
+    main = "//tools/proto:binary_proto.py",
+    deps = [
+        ":graph_py_pb2",
+        "//tools/python:protobuf",
+    ],
+)
+
+# A graph of every kind of node and record and every field, written by
+# hand, which Python encodes for the Rust test.
+binary_proto(
+    name = "graph_binpb",
+    testonly = True,
+    src = "testdata/graph.txtpb",
+    out = "graph.binpb",
+    compiler = ":graph_compiler",
+    message = "ic.ledare.layout.routing.graph_pb2.Graph",
+)
+
+# That graph_rust_proto decodes testdata/graph.txtpb, which Python encoded,
+# and encodes it back to the same bytes.
+rust_test(
+    name = "graph_rust_proto_test",
+    size = "small",
+    srcs = ["graph_rust_proto_test.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    compile_data = [":graph_binpb"],
+    rustc_env = {"GRAPH": "$(execpath :graph_binpb)"},
+    deps = [
+        ":graph_rust_proto",
+        "@crates//:buffa",
+    ],
+)
+
+# The graph's conversions both ways: on graphs built by hand, on the
+# hand-written textproto and on every picture fixture's graph on both PDKs,
+# each expanded and stopped where it would lower.
+py_test(
+    name = "graph_messages_test",
+    size = "small",
+    srcs = ["graph_messages_test.py"],
+    data = ["testdata/graph.txtpb"],
+    deps = [
+        ":graph_py_pb2",
+        ":ir",
+        "//ic/ledare/layout",
+        "//ic/ledare/layout:cells",
+        "//ic/ledare/layout/routing/pictures",
+        "//ic/ledare/layout/routing/pictures:fixture_goldens",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "//ic/ledare/pdk:sky130A_descriptor",
+        "//tools/python:protobuf",
     ],
 )
 

@@ -416,6 +416,77 @@ py_test(
     ],
 )
 
+# The lowering's first request of every block's and variant's layout that
+# lowers, each stopped there, before any solve, for the tests of its
+# messages.
+py_library(
+    name = "lowering_requests",
+    testonly = True,
+    srcs = ["lowering_requests.py"],
+    deps = [
+        "//ic/blocks/buck_stage",
+        "//ic/blocks/buck_stage:buck_stage_parameters",
+        "//ic/blocks/buffer:inverter_x3_parameters",
+        "//ic/blocks/current_dac",
+        "//ic/blocks/current_dac:current_dac_parameters",
+        "//ic/blocks/current_mirror",
+        "//ic/blocks/current_mirror:current_mirror_length0p9_parameters",
+        "//ic/blocks/current_mirror:current_mirror_length1p1_parameters",
+        "//ic/blocks/current_mirror:current_mirror_parameters",
+        "//ic/blocks/current_mirror:current_mirror_ratio1_parameters",
+        "//ic/blocks/current_mirror:current_mirror_width3p6_parameters",
+        "//ic/blocks/current_mirror:current_mirror_width4p4_parameters",
+        "//ic/blocks/double_tail:double_tail_authored_parameters",
+        "//ic/blocks/double_tail:double_tail_library",
+        "//ic/blocks/double_tail:double_tail_parameters",
+        "//ic/blocks/folded_cascode:folded_cascode_library",
+        "//ic/blocks/folded_cascode:folded_cascode_parameters",
+        "//ic/blocks/inverter",
+        "//ic/blocks/inverter:inverter_parameters",
+        "//ic/blocks/miller_ota",
+        "//ic/blocks/miller_ota:miller_ota_parameters",
+        "//ic/blocks/mirror_bank",
+        "//ic/blocks/mirror_bank:mirror_bank_parameters",
+        "//ic/blocks/ota",
+        "//ic/blocks/ota:ota_fast_parameters",
+        "//ic/blocks/ota:ota_low_offset",
+        "//ic/blocks/ota:ota_low_offset_parameters",
+        "//ic/blocks/ota:ota_parameters",
+        "//ic/blocks/power_switch",
+        "//ic/blocks/power_switch:power_switch_parameters",
+        "//ic/blocks/preamp",
+        "//ic/blocks/preamp:preamp_parameters",
+        "//ic/blocks/resistor_preamp",
+        "//ic/blocks/resistor_preamp:resistor_preamp_parameters",
+        "//ic/blocks/strongarm",
+        "//ic/blocks/strongarm:strongarm_four_tracks_parameters",
+        "//ic/blocks/strongarm:strongarm_parameters",
+        "//ic/blocks/voltage_divider",
+        "//ic/blocks/voltage_divider:voltage_divider_authored_parameters",
+        "//ic/blocks/voltage_divider:voltage_divider_parameters",
+        "//ic/blocks/voltage_divider:voltage_divider_units2_2_authored_parameters",
+        "//ic/blocks/voltage_divider:voltage_divider_units2_2_parameters",
+        "//ic/ledare/layout",
+        "//ic/ledare/layout/routing/lowering",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD",
+        "//ic/ledare/pdk:sky130A",
+        "//tools/python:protobuf",
+    ],
+)
+
+# Every block's routing graph, of each layout that lowers, on each of its
+# PDKs, through its message and back (graph_messages_test.py).
+py_test(
+    name = "graph_messages_test",
+    size = "small",
+    srcs = ["graph_messages_test.py"],
+    deps = [
+        ":lowering_requests",
+        "//ic/ledare/layout/routing:ir",
+    ],
+)
+
 # Rows with derived gaps draw the cells that they draw stated
 # (decisions/authored_routing.md, "A gap between native rows is pinned, or
 # at least a value, ..."): each block's and variant's layout whose rows'

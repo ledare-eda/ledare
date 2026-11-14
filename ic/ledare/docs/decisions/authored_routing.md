@@ -354,6 +354,32 @@ and catch changed twice); the caller's error a subclass (a type that `located`,
 `noted`, `whatever_the_gaps` and each catch would keep, for a slot that the
 solve's own errors leave empty too).
 
+**The routing graph's message (graph.proto, beside graph.py in the IR's library)
+holds each of graph.py's and orders.py's records field for field, in their
+order, and its conversion (graph_messages.py) refuses on the way back what the
+records can't hold or the lowering would read wrongly.** A node is a oneof of
+its four kinds, as the code tells them apart by their classes; each tuple is a
+repeated field in its order, which the solve's tie-breaks read ("The lowering is
+a pure function from data to data, ..."); each `Literal` is an enum whose zero
+is UNSPECIFIED; a pin's native area, `bool | "auto"`, is an enum of its three
+values; a via's `at` is an optional string and its `on` a message, each unset
+where the record holds None; an access's bound holds its obstacle as
+cell.proto's `Shape`; and a label, outside its record's equality, is a field
+like any other. The way back refuses, naming the field, an unset oneof or
+required message, an enum UNSPECIFIED or of a value that the file doesn't know,
+and a name repeated where the lowering asks for unique ones: the nodes' and
+segments' together, and each of the correspondences', accesses', spacings',
+widths' and same metals'. So a client in another language, Rust through buffa,
+builds the graph that the Python reads, with no value that only one side holds;
+the conversions' tests take hand-built graphs of every field, a hand-written
+textproto to the same bytes in both languages, every picture fixture's graph and
+every block's (ic/framework_tests/graph_messages_test.py). *Rejected:* the graph
+in lowering.proto (the IR is its clients', which build it without the lowering);
+a node's kind as a field of one message for all (each kind's fields apart, and
+an unset kind not refused); an unset enum read as its default (a hand-written
+message that leaves a direction out would draw something); `native_area` as an
+optional bool and a flag for "auto" (two fields for one value).
+
 **The lowering's input, the IR and the statements, and its definition of
 optimality are a stable contract with the blocks, which changes only by a
 decision.** Of the layouts that the IR and a block's statements allow, the
