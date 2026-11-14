@@ -207,6 +207,7 @@ origin/main):
 | `Stated` and its 18 kinds | statements.py | about 350 | Messages in step 11 (MR 11.4) |
 | The statements' checks: `stated_problem`, `spacing_problem`, `width_problem`, `least_spacing`, `block_same_metal_problem`, `generated_problem`, the routed problems, `single_nets`, `single_vias`, `unshielded_columns` and their helpers | statements.py | about 800 | Canonical Rust, a crate `statements`; layout.py, techniques.py, routing/authoring.py and the pictures' statements.py and expansion.py call it through `_core` at the swap |
 | `gates`, `mosfets`, `COVERING`, `EQUAL_METAL` | statements.py | about 35 | Copies |
+| `channels`, `_finger`, `_beside`, which `gates` reads | fingers.py | about 130 | Canonical Rust, the crate `fingers`, beside the Python, ported; latchup.py and techniques.py call it at the swap. intervening_rows.py's own `channels` is another function |
 | `cornered` | connectivity.py | 50, KLayout's checks | Canonical Rust, new; `finish` calls it at the swap (open question 4) |
 | `facing_gap` | connectivity.py | 25 | A copy: a listed method of `geometry::Rect` |
 | `connections`, `pieces` | cut_connections.py | 96 | Canonical Rust; the redundant and matched cuts' checks call it at the swap. Ported: the crate `cut_connections`, beside the Python, with its `Index` |

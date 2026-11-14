@@ -1,0 +1,309 @@
+//! The fingers as fingers.py recognises them: each outcome of `_finger`,
+//! a finger along y with its source either side, one along x, and each
+//! refusal, in the Python's words; a dummy of the parallel devices told
+//! apart by its size; poly past all four sides; diffusion that meets a
+//! channel at its corner alone; and the channels among a cell's shapes,
+//! from the bottom left, as the Python gives them.
+
+use super::*;
+
+fn rect(x0: i64, y0: i64, x1: i64, y1: i64) -> Rect {
+    Rect::new(x0, y0, x1, y1)
+}
+
+fn shape<'a>(layer: &'a str, r: Rect, net: &'a str) -> Shape<'a> {
+    Shape {
+        layer,
+        rect: r,
+        net,
+    }
+}
+
+fn mosfet(g: &str, s: &str, d: &str, width: i64, length: i64) -> Mosfet {
+    Mosfet {
+        g: g.to_string(),
+        s: s.to_string(),
+        d: d.to_string(),
+        finger_width_nm: width,
+        length_nm: length,
+        ..Default::default()
+    }
+}
+
+/// The MOSFETs of the tests' module: two of their own nets, and two on the
+/// same nets of two sizes.
+fn mosfets() -> Vec<(String, Mosfet)> {
+    [
+        ("MA", mosfet("ga", "sa", "da", 1000, 150)),
+        ("MB", mosfet("gb", "sb", "db", 1000, 150)),
+        ("MC", mosfet("gc", "sc", "dc", 1000, 150)),
+        ("MD", mosfet("gc", "sc", "dc", 2000, 150)),
+    ]
+    .map(|(n, m)| (n.to_string(), m))
+    .to_vec()
+}
+
+/// What `finger` gives, as the probe writes it: the device, its direction
+/// and its source's side, or the refusal.
+fn found(
+    channel: Rect,
+    polys: &[Shape<'_>],
+    regions: &[Shape<'_>],
+    mosfets: &[(String, Mosfet)],
+    dummies: &[&str],
+) -> String {
+    match finger(&channel, polys, regions, mosfets, dummies) {
+        Err(wrong) => wrong,
+        Ok((device, direction, source)) => format!("{device} {direction:?} {source:?}"),
+    }
+}
+
+/// A channel, the poly and diffusion about it, the dummies and what
+/// `finger` gives.
+type Case<'a> = (Rect, Vec<Shape<'a>>, Vec<Shape<'a>>, Vec<&'a str>, &'a str);
+
+#[test]
+fn each_finger_and_each_refusal_is_the_pythons() {
+    let mosfets = mosfets();
+    let c = rect(0, 0, 150, 1000);
+    let (left, right) = (rect(-300, 0, 0, 1000), rect(150, 0, 450, 1000));
+    let gate = shape("poly", rect(0, -200, 150, 1200), "ga");
+    let across = rect(0, 0, 1000, 150);
+    let tall = rect(0, 0, 150, 2000);
+    let cases: Vec<Case<'_>> = vec![
+        (
+            c,
+            vec![gate],
+            vec![shape("diff", left, "sa"), shape("diff", right, "da")],
+            vec![],
+            "MA Y Some(Left)",
+        ),
+        (
+            c,
+            vec![gate],
+            vec![shape("diff", left, "da"), shape("diff", right, "sa")],
+            vec![],
+            "MA Y Some(Right)",
+        ),
+        (
+            across,
+            vec![shape("poly", rect(-200, 0, 1200, 150), "gb")],
+            vec![
+                shape("diff", rect(0, -300, 1000, 0), "sb"),
+                shape("diff", rect(0, 150, 1000, 450), "db"),
+            ],
+            vec![],
+            "MB X Some(Bottom)",
+        ),
+        (
+            c,
+            vec![gate, shape("poly", rect(0, -200, 150, 1200), "gb")],
+            vec![shape("diff", left, "sa"), shape("diff", right, "da")],
+            vec![],
+            " has gates of ga and gb over it",
+        ),
+        (
+            c,
+            vec![shape("poly", rect(0, 100, 150, 1200), "ga")],
+            vec![shape("diff", left, "sa"), shape("diff", right, "da")],
+            vec![],
+            " (ga): the poly over it doesn't cross it one way",
+        ),
+        (
+            c,
+            vec![gate],
+            vec![shape("diff", left, "sa")],
+            vec![],
+            " (ga): no diffusion on its right",
+        ),
+        (
+            c,
+            vec![gate],
+            vec![
+                shape("diff", left, "sa"),
+                shape("diff", rect(-300, 500, 0, 1000), "xx"),
+                shape("diff", right, "da"),
+            ],
+            vec![],
+            " (ga): diffusion of sa and xx on its left",
+        ),
+        (
+            c,
+            vec![gate],
+            vec![shape("diff", left, "sa"), shape("diff", right, "zz")],
+            vec![],
+            " (gate ga, between sa and zz) is no MOSFET of the module",
+        ),
+        (
+            c,
+            vec![gate],
+            vec![shape("diff", left, "sa"), shape("diff", right, "zz")],
+            vec!["MA"],
+            " (gate ga, between sa and zz) is no MOSFET of the module or dummy of the cell",
+        ),
+        (
+            tall,
+            vec![shape("poly", rect(0, -200, 150, 2200), "gc")],
+            vec![
+                shape("diff", rect(-300, 0, 0, 2000), "sc"),
+                shape("diff", rect(150, 0, 450, 2000), "dc"),
+            ],
+            vec!["MC", "MD"],
+            "MD Y Some(Left)",
+        ),
+        (
+            c,
+            vec![shape("poly", rect(-50, -200, 200, 1200), "ga")],
+            vec![shape("diff", left, "sa"), shape("diff", right, "da")],
+            vec![],
+            "MA Y Some(Left)",
+        ),
+        (
+            c,
+            vec![gate],
+            vec![
+                shape("diff", rect(-300, 1000, 0, 1300), "sa"),
+                shape("diff", right, "da"),
+            ],
+            vec![],
+            " (ga): no diffusion on its left",
+        ),
+        (c, vec![], vec![], vec![], " has no gate over it"),
+        (
+            across,
+            vec![shape("poly", rect(-200, 0, 1200, 150), "gb")],
+            vec![shape("diff", rect(0, 150, 1000, 450), "db")],
+            vec![],
+            " (gb): no diffusion on its lower side",
+        ),
+        (
+            across,
+            vec![shape("poly", rect(-200, 0, 1200, 150), "gb")],
+            vec![shape("diff", rect(0, -300, 1000, 0), "sb")],
+            vec![],
+            " (gb): no diffusion on its upper side",
+        ),
+        (
+            rect(0, 0, 2000, 150),
+            vec![shape("poly", rect(-200, 0, 2200, 150), "gc")],
+            vec![
+                shape("diff", rect(0, -300, 2000, 0), "sc"),
+                shape("diff", rect(0, 150, 2000, 450), "dc"),
+            ],
+            vec!["MC", "MD"],
+            "MD X Some(Bottom)",
+        ),
+    ];
+    for (channel, polys, regions, dummies, expected) in cases {
+        assert_eq!(
+            found(channel, &polys, &regions, &mosfets, &dummies),
+            expected
+        );
+    }
+}
+
+#[test]
+fn parallel_devices_cant_be_told_apart_but_a_source_on_both_sides_is_none() {
+    // M1 and M2 on the same nets and of one size, alike as dummies or
+    // not; M4's source and drain one net, so that its source has no side.
+    let mosfets: Vec<(String, Mosfet)> = [
+        ("M1", mosfet("g", "s", "d", 1000, 150)),
+        ("M2", mosfet("g", "s", "d", 1000, 150)),
+        ("M4", mosfet("g", "s", "s", 1000, 150)),
+    ]
+    .map(|(n, m)| (n.to_string(), m))
+    .to_vec();
+    let c = |x: i64| rect(x, 0, x + 150, 1000);
+    let shapes = [
+        shape("diff", c(0), ""),
+        shape("poly", rect(0, -200, 150, 1200), "g"),
+        shape("diff", rect(-300, 0, 0, 1000), "s"),
+        shape("diff", rect(150, 0, 450, 1000), "d"),
+        shape("diff", c(2000), ""),
+        shape("diff", rect(2000, 1000, 2150, 1300), "zz"),
+        shape("diff", c(4000), ""),
+        shape("poly", rect(4000, -200, 4150, 1200), "g"),
+        shape("diff", rect(3700, 0, 4000, 1000), "s"),
+        shape("diff", rect(4150, 0, 4450, 1000), "s"),
+    ];
+    let polys: Vec<Shape<'_>> = shapes
+        .iter()
+        .filter(|s| s.layer == "poly")
+        .copied()
+        .collect();
+    let regions: Vec<Shape<'_>> = shapes
+        .iter()
+        .filter(|s| s.layer == "diff" && !s.net.is_empty())
+        .copied()
+        .collect();
+    let parallel = " (gate g, between s and d) is M1 or M2, which are on the same nets: the \
+                    fingers of parallel devices can't be told apart (LVS merges those of one \
+                    cell and length)";
+    for dummies in [&[][..], &["M1", "M2"][..]] {
+        assert_eq!(found(c(0), &polys, &regions, &mosfets, dummies), parallel);
+        assert_eq!(
+            found(c(2000), &polys, &regions, &mosfets, dummies),
+            " has no gate over it"
+        );
+        assert_eq!(
+            found(c(4000), &polys, &regions, &mosfets, dummies),
+            "M4 Y None"
+        );
+    }
+    // The cell's channels: the one that is a finger of one device.
+    assert_eq!(channels(&shapes, &mosfets), [("M4".to_string(), c(4000))]);
+    assert_eq!(channels(&[], &mosfets), []);
+    // The devices given in another order, the module's: the parallel ones
+    // named by name, as the Python sorts them.
+    let reversed: Vec<(String, Mosfet)> = mosfets.iter().rev().cloned().collect();
+    assert_eq!(found(c(0), &polys, &regions, &reversed, &[]), parallel);
+}
+
+#[test]
+fn channels_run_from_the_bottom_left() {
+    // Three fingers of MA and MB, listed out of order: by y0, then x0,
+    // then the device.
+    let mosfets = mosfets();
+    let mut shapes = Vec::new();
+    for (x, y, gate, s, d) in [
+        (2000, 0, "gb", "sb", "db"),
+        (0, 3000, "ga", "sa", "da"),
+        (0, 0, "ga", "sa", "da"),
+    ] {
+        shapes.push(shape("diff", rect(x, y, x + 150, y + 1000), ""));
+        shapes.push(shape("poly", rect(x, y - 200, x + 150, y + 1200), gate));
+        shapes.push(shape("diff", rect(x - 300, y, x, y + 1000), s));
+        shapes.push(shape("diff", rect(x + 150, y, x + 450, y + 1000), d));
+    }
+    let found: Vec<(String, Rect)> = channels(&shapes, &mosfets);
+    assert_eq!(
+        found,
+        [
+            ("MA".to_string(), rect(0, 0, 150, 1000)),
+            ("MB".to_string(), rect(2000, 0, 2150, 1000)),
+            ("MA".to_string(), rect(0, 3000, 150, 4000)),
+        ]
+    );
+}
+
+#[test]
+fn diffusion_beside_a_channel_reaches_its_edge_from_outside() {
+    // Along a stretch of the edge, reaching it: one that stops short isn't
+    // beside, nor one that meets it at a corner alone; one that reaches
+    // across the edge is, as the Python reads it.
+    let c = rect(0, 0, 100, 100);
+    let regions = [
+        shape("diff", rect(-50, 0, 0, 100), "left"),
+        shape("diff", rect(-50, 100, 0, 150), "corner"),
+        shape("diff", rect(-50, 0, -10, 100), "short"),
+        shape("diff", rect(100, 50, 150, 60), "right"),
+        shape("diff", rect(0, -50, 100, 0), "bottom"),
+        shape("diff", rect(20, 100, 30, 200), "top"),
+        shape("diff", rect(90, 0, 150, 100), "into"),
+    ];
+    let nets = |side| beside(&c, side, &regions).into_iter().collect::<Vec<_>>();
+    assert_eq!(nets(Side::Left), ["left"]);
+    assert_eq!(nets(Side::Right), ["into", "right"]);
+    assert_eq!(nets(Side::Bottom), ["bottom"]);
+    assert_eq!(nets(Side::Top), ["top"]);
+}
