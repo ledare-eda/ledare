@@ -4,13 +4,16 @@
 argument_left_out.stk:11:25: `row` takes `sd = `, which is left out
                 pair := row("M1 | M2"),
                         ^^^^^^^^^^^^^^
-argument_left_out.stk:16:9: `width` takes its `value`, which is left out
+argument_left_out.stk:12:24: `capacitors` takes `contacts = `, which is left out
+                cap := capacitors("C1"),
+                       ^^^^^^^^^^^^^^^^
+argument_left_out.stk:17:9: `width` takes its `value`, which is left out
         width(["vss"]),
         ^^^^^^^^^^^^^^
-argument_left_out.stk:17:9: `require` takes `why = `, which is left out
+argument_left_out.stk:18:9: `require` takes `why = `, which is left out
         require(True),
         ^^^^^^^^^^^^^
-argument_left_out.stk:18:9: `same_metal` takes `coverage = `, which is left out
+argument_left_out.stk:19:9: `same_metal` takes `coverage = `, which is left out
         same_metal(["M1"]),
         ^^^^^^^^^^^^^^^^^^
 
@@ -139,22 +142,25 @@ formula_does_not_type.stk:21:40: `row`'s `sd` is of type `Side`, and this formul
 formula_does_not_type.stk:21:58: `row`'s `dummies` is of type `Int?`, and this formula is of type `Bool`
                 pair := row("M1", sd = "left", dummies = True),
                                                          ^^^^
-formula_does_not_type.stk:27:24: `width`'s `value` is of type `Int?`, and this formula is of type `"wide"`
+formula_does_not_type.stk:22:52: `capacitors`' `contacts` is of type `HEdge`, and this formula is of type `"up"`
+                cap := capacitors("C1", contacts = "up"),
+                                                   ^^^^
+formula_does_not_type.stk:28:24: `width`'s `value` is of type `Int?`, and this formula is of type `"wide"`
         width(["vss"], "wide"),
                        ^^^^^^
-formula_does_not_type.stk:28:39: `spacing`'s `times` is of type `Int`, and this formula is of type `Int?`
+formula_does_not_type.stk:29:39: `spacing`'s `times` is of type `Int`, and this formula is of type `Int?`
         spacing(["a"], ["b"], times = p().width),
                                       ^^^^^^^^^
-formula_does_not_type.stk:29:17: `pins_at`'s `pins` is of type `Pins`, and this formula is of type `List["a"]`
+formula_does_not_type.stk:30:17: `pins_at`'s `pins` is of type `Pins`, and this formula is of type `List["a"]`
         pins_at(["a"]),
                 ^^^^^
-formula_does_not_type.stk:30:39: `same_metal`'s `coverage` is of type `Coverage`, and this formula is of type `"all"`
+formula_does_not_type.stk:31:39: `same_metal`'s `coverage` is of type `Coverage`, and this formula is of type `"all"`
         same_metal(["M1"], coverage = "all"),
                                       ^^^^^
-formula_does_not_type.stk:31:14: `abut`'s `edges` is of type `Edge`, and this formula is of type `"up"`
+formula_does_not_type.stk:32:14: `abut`'s `edges` is of type `Edge`, and this formula is of type `"up"`
         abut("up"),
              ^^^^
-formula_does_not_type.stk:32:17: `require`'s `test` is of type `Bool`, and this formula is of type `Int`
+formula_does_not_type.stk:33:17: `require`'s `test` is of type `Bool`, and this formula is of type `Int`
         require(p().count, why = "w"),
                 ^^^^^^^^^
 

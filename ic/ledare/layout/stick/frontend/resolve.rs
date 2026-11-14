@@ -660,8 +660,19 @@ impl<'a> Builder<'a> {
                     }
                     let id = self.defined(row.range);
                     let pattern = self.pattern(&row.thing.pattern, DeviceKind::Capacitor);
+                    let contacts = match self.value(&row.thing.contacts).as_deref() {
+                        Some("right") => Edge::Right,
+                        _ => Edge::Left,
+                    };
                     let turned = self.turned(&row.thing.turned);
-                    self.define(id, Def::Capacitors(Capacitors { pattern, turned }));
+                    self.define(
+                        id,
+                        Def::Capacitors(Capacitors {
+                            pattern,
+                            contacts,
+                            turned,
+                        }),
+                    );
                     rows.push(id);
                 }
                 doc::RowsEntry::Rail(rail) => {

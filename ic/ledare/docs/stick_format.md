@@ -584,15 +584,24 @@ and a group of four has two, and `contacts(left(row), net)` is all of them.
 
 ```
 resistors(pattern: F<Pattern>, body: Rail, *, turned: F<List[Device]>? = []) -> Resistors
-capacitors(pattern: F<Pattern>, *, turned: F<List[Device]>? = []) -> Capacitors
+capacitors(
+    pattern: F<Pattern>,
+    *,
+    contacts: F<HEdge>,
+    turned: F<List[Device]>? = [],
+) -> Capacitors
 ```
 
 A row of resistors holds the pattern's devices side by side, and a row of
 capacitors one capacitor, as today's rows do. `turned` lists the units that
-stand upside down (today's `flipped`, which a row of resistors has). Today's row
-of capacitors also states the side of its contacts, which a diagram doesn't yet
-([proposals/done/stick.md](proposals/done/stick.md), "Open questions"). A
-terminal is named by its net, `contacts(chain, "out")`, and that names every
+stand upside down (today's `flipped`, which a row of resistors has). `contacts`
+is the side of the capacitor's top plates on which its bottom plate's cuts
+stand, `"left"` or `"right"`, today's `capacitors(..., contacts=)` unchanged. It
+must be written, as a row's `sd` must: neither side is the natural one, as the
+side that terminal b leaves from is the routing's choice, and the diagram's
+straps and columns are written on that side
+([decisions/authored_routing.md, "A row of a capacitor is drawn as `Layout.capacitor` draws one, ..."](decisions/authored_routing.md#native-rows-and-frames)).
+A terminal is named by its net, `contacts(chain, "out")`, and that names every
 terminal of the net in the row.
 
 A row of resistors brings its own tap, below it, whose metal 1 rail is the

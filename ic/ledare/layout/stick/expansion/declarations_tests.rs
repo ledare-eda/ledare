@@ -207,7 +207,7 @@ fn rows() -> String {
                 t := track(wire(\"outn\", contacts(load, \"outn\"), contacts(pair, \"outn\"))),
                 pair := row(\"M1 M0 | M0 M2\", sd = \"up\"),
                 chain := resistors(\"R1 R2\", body := rail(\"vss\"), turned = [\"R2\"]),
-                cap := capacitors(\"C1\"),
+                cap := capacitors(\"C1\", contacts = \"left\"),
                 bottom := rail(\"vss\"),
 ",
             "",
@@ -268,15 +268,36 @@ fn a_frame_is_place_rows_rows_from_the_top_down() {
     };
     assert_eq!(cap.names, ["C1"]);
     assert_eq!(value(&cap.name), "cap".into());
-    assert_eq!(
-        value(&cap.contacts),
-        rows::text::Value::None,
-        "a diagram states no side of a capacitor's contacts"
-    );
+    assert_eq!(value(&cap.contacts), "left".into());
 
     let bottom = taps(&frame.rows[5]);
     assert_eq!(value(&bottom.rail_width), rows::text::Value::None);
     assert_eq!(value(&bottom.contact_rows), 1.into());
+}
+
+#[test]
+fn a_capacitors_contacts_stand_on_the_side_that_it_states() {
+    for side in ["left", "right"] {
+        let text = layout(
+            &[frame(
+                "",
+                "top, cap, bottom",
+                &format!(
+                    "                top := rail(\"vdd\"),
+                cap := capacitors(\"C1\", contacts = \"{side}\"),
+                bottom := rail(\"vss\"),
+"
+                ),
+                "",
+            )],
+            "",
+        );
+        let found = expanded(&text).unwrap();
+        let Some(message::declared_row::Row::Capacitors(cap)) = &found.frames[0].rows[1].row else {
+            panic!("{:?} is no row of a capacitor", found.frames[0].rows[1]);
+        };
+        assert_eq!(value(&cap.contacts), side.into());
+    }
 }
 
 #[test]

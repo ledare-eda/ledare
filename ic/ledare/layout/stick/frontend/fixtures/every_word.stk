@@ -93,7 +93,7 @@ layout(
             ],
             rows = [
                 chain := resistors(units, body := rail("vss"), turned = ["R0"]),
-                cap := capacitors("C0"),
+                cap := capacitors("C0", contacts = "left"),
             ],
         ),
     ],

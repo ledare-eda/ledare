@@ -486,16 +486,17 @@ Answered by the steps:
     `gap(a, b, least = , exactly = )` takes exactly one of two keywords of one
     type, which a signature can't say, and doesn't say what a `None` length
     means.
+- **The side of a capacitor's contacts** (`capacitors(contacts=)`, which today's
+  row requires, as a row of transistors its `sd`), which the Miller OTA states:
+  stick_blocks.md's step 1b made it a required keyword,
+  `capacitors(pattern, *, contacts, turned = [])`, rather than a side that the
+  rows' placement chooses.
 
 Still open:
 
-- **What today's rows declare that the format doesn't:** the side of a
-  capacitor's contacts (`capacitors(contacts=)`, which today's row requires, as
-  a row of transistors its `sd`), and a tap's own width (`tap(width=)`, a guard
-  ring's, which a ring's sides take). The Miller OTA uses the first, and no
-  block the second today. stick_blocks.md's step 1, which compares the Miller
-  OTA's rows with its Python's, needs the first settled: a keyword, or the rows'
-  placement choosing the side.
+- **What today's rows declare that the format doesn't:** a tap's own width
+  (`tap(width=)`, a guard ring's, which a ring's sides take), which no block
+  uses today.
 - **Today's statements that the format lacks.** `least_widths`, `no_end_pads`,
   `no_notch_fill`, `least_enclosures` and `least_end_caps`, which keep G13's
   minima for a reason ([pictures.md](../../pictures.md#techniques)), and which
