@@ -77,7 +77,7 @@ from ic.ledare.layout.cell import (
 )
 from ic.ledare.layout.devices import mos
 from ic.ledare.layout.geometry import Rect, Transform, covered
-from ic.ledare.layout.rows import planning, redrawing
+from ic.ledare.layout.rows import native, redrawing
 from ic.ledare.layout.taps import taps as taps_lib
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import signoff_pb2
@@ -397,7 +397,7 @@ class _Part:
                 for g in recorded
             ]
 
-        plan = planning.MosRow(
+        plan = native.MosRow(
             None,
             groups(record.groups),
             record.symmetric,

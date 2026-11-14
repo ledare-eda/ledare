@@ -120,13 +120,6 @@ pub enum CellRow {
 }
 
 impl CellRow {
-    pub fn source(&self) -> &Source {
-        match self {
-            CellRow::Taps(taps) => &taps.source,
-            CellRow::Transistors(row) => &row.source,
-        }
-    }
-
     /// The declaration as the code that makes it.
     pub fn code(&self) -> String {
         match self {

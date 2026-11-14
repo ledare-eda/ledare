@@ -15,8 +15,8 @@
 //!   rows/inputs.py checks against the schematic's pairs.
 //! - [`planning`]: the rows bottom up, each device's fingers split between
 //!   its places, its groups turned to share diffusion and for the same
-//!   current direction, and the tap rows' kinds, as rows/planning.py's
-//!   values hold them.
+//!   current direction, and the tap rows' kinds, as rows/native.py's
+//!   `MosRow` holds a row of transistors.
 //! - [`building`]: each row's shapes in its own coordinates, turned and
 //!   moved, and a row that a cell records drawn again (rows/redrawing.py).
 //! - [`stacking`]: the rows' places one above the other, and the implants

@@ -11,6 +11,7 @@ use circuit_rust_proto::ledare::Mosfet;
 use super::*;
 use crate::declarations::{Taps, Transistors};
 use crate::fixtures as fx;
+use crate::fixtures::PyRandom;
 
 /// An NMOS of one finger, its drain on `d` and source on `s`, gate on "g"
 /// and bulk on "vss", `width` wide.
@@ -888,6 +889,136 @@ fn same_runs(tech: &tech::Tech, rows: &[MosRow], plain: &[MosRow]) {
     assert_eq!(count(rows), count(plain));
 }
 
+/// Whether each pair of neighbouring fingers of `row`, left to right, is
+/// joined by its diffusion as building draws it (`building::build_mos`): a
+/// region of its diffusion on a net touches both channels, `diff` without a
+/// net.
+fn joined(tech: &tech::Tech, row: &MosRow) -> Vec<bool> {
+    let widths = crate::building::Widths {
+        groups: crate::text::set_order(row.groups.iter().map(|g| g.width)),
+        images: crate::text::set_order(row.images.iter().map(|g| g.width)),
+    };
+    let drawn = crate::building::build_mos(tech, tech::LeastRows::default(), row, &[], &widths)
+        .expect("the row draws");
+    let mut channels: Vec<geometry::Rect> = drawn
+        .shapes
+        .iter()
+        .filter(|s| s.layer == "diff" && s.net.is_empty())
+        .map(|s| s.rect)
+        .collect();
+    channels.sort_by_key(|r| r.x0);
+    channels
+        .windows(2)
+        .map(|pair| {
+            drawn
+                .shapes
+                .iter()
+                .filter(|s| s.layer == "diff" && !s.net.is_empty())
+                .any(|s| s.rect.touches(&pair[0]) && s.rect.touches(&pair[1]))
+        })
+        .collect()
+}
+
+/// Whether each pair of neighbouring fingers of `row`, left to right,
+/// shares its diffusion as `mos::shares` says of neighbouring groups, by
+/// the marks between them: a group's own fingers always, and a dummy with
+/// its neighbour; a mirrored row's right half as its images, mirrored; and
+/// its halves at the axis where both end on one net, with fingers of one
+/// width.
+fn sharing(row: &MosRow) -> Vec<bool> {
+    let mark = |k: usize| row.marks.get(k).map_or("", String::as_str);
+    let half = |groups: &[Group]| -> Vec<bool> {
+        let mut pairs = Vec::new();
+        for (k, group) in groups.iter().enumerate() {
+            if k > 0 {
+                pairs.push(mos::shares(&groups[k - 1], group, mark(k - 1)).expect("its regions"));
+            }
+            pairs.extend(std::iter::repeat_n(true, (group.fingers - 1) as usize));
+        }
+        pairs
+    };
+    let dummies = std::iter::repeat_n(true, row.dummies as usize);
+    let mut found: Vec<bool> = dummies.clone().collect();
+    found.extend(half(&row.groups));
+    if row.symmetric {
+        let (last, image) = (
+            &row.groups[row.groups.len() - 1],
+            &row.images[row.images.len() - 1],
+        );
+        found.push(
+            last.last().expect("its regions") == image.last().expect("its regions")
+                && last.width == image.width,
+        );
+        found.extend(half(&row.images).into_iter().rev());
+    }
+    found.extend(dummies);
+    found
+}
+
+/// Building draws each row's neighbours in one run of diffusion where they
+/// share it, and apart where they don't, as `mos::shares` says by the
+/// marks between them: on each PDK, of rows/testing.py's pictures and
+/// random pictures, and of rows_check_test.py's `marked`, whose sharing
+/// marks join neighbours of two widths, stepped, in a row and across the
+/// axis, and whose break keeps two of one width apart. fingers_test.py
+/// reads the runs from the drawing, as the crate draws them.
+#[test]
+fn the_rows_draw_their_runs_where_their_neighbours_share() {
+    let marked = fx::devices([
+        ("M1", fx::mosfet("m1", "a", 2000, "g1", "vss", 1)),
+        ("M2", fx::mosfet("c", "m1", 1000, "g2", "vss", 1)),
+        ("M3", fx::mosfet("e", "m2", 1000, "g3", "vss", 2)),
+        ("M4", fx::mosfet("f", "m2", 3000, "g3", "vss", 2)),
+        ("M5", fx::mosfet("q", "p", 1000, "g5", "vss", 1)),
+        ("M6", fx::mosfet("r", "q", 1000, "g6", "vss", 1)),
+        ("M7", fx::mosfet("n1", "x1", 1000, "h", "vss", 1)),
+        ("M8", fx::mosfet("t", "n1", 2000, "k", "vss", 1)),
+        ("M9", fx::mosfet("t", "n2", 2000, "k", "vss", 1)),
+        ("M10", fx::mosfet("n2", "x2", 1000, "h", "vss", 1)),
+    ]);
+    for name in fx::PDKS {
+        let pdk = fx::descriptor(name);
+        let tech = fx::tech(name);
+        let mut cases: Vec<(String, String, Devices)> = fx::pictures(&pdk)
+            .into_iter()
+            .map(|(case, picture, devices)| (case.to_string(), picture.to_string(), devices))
+            .collect();
+        cases.push((
+            "marked".to_string(),
+            "tap vss\nM1 ~ M2\nM3 ~ M4\ntap vss\nM5 / M6\nM7 ~ M8 | M9 ~ M10\ntap vss".to_string(),
+            marked.clone(),
+        ));
+        for (case, picture, drawn) in random_pictures(name) {
+            let given: Vec<(&str, &str, &str, &str, i32)> = drawn
+                .iter()
+                .map(|(n, d, g, s, f)| (n.as_str(), *d, *g, *s, *f))
+                .collect();
+            cases.push((case, picture, fx::nmos(&pdk, &given)));
+        }
+        let (mut rows, mut pairs, mut apart, mut stepped) = (0, 0, 0, 0);
+        for (case, picture, devices) in &cases {
+            let declared = fx::picture(picture, Some("up"));
+            let Ok((planned, _)) = fx::plan_rows(&declared, devices, &[], &[]) else {
+                continue;
+            };
+            for row in fx::mos_rows(&planned) {
+                let expected = sharing(&row);
+                assert_eq!(joined(&tech, &row), expected, "{name}, {case}: {row:?}");
+                rows += 1;
+                pairs += expected.len();
+                apart += expected.iter().filter(|&&shared| !shared).count();
+                let widths: Vec<i64> = row.groups.iter().map(|g| g.width).collect();
+                stepped += usize::from(widths.windows(2).any(|w| w[0] != w[1]));
+            }
+        }
+        // Every kind of neighbour is among them.
+        assert!(
+            rows > 300 && apart > 0 && stepped > 0,
+            "{name}: {rows} rows, {pairs} pairs"
+        );
+    }
+}
+
 /// A pair on a tail, each of `fingers` fingers.
 fn quad(pdk: &pdk_rust_proto::ledare::Pdk, fingers: i32) -> Devices {
     fx::nmos(
@@ -1074,143 +1205,6 @@ fn rows_turned_over_are_turned_alike() {
         added_counts(&[down]),
         by_device(&[("M1", (3, 6)), ("M2", (3, 6))])
     );
-}
-
-/// Python's `random.Random`, as CPython draws it: the Mersenne Twister,
-/// seeded by a str as `random.seed(str)` seeds it (version 2), so that the
-/// random pictures are rows/testing.py's.
-struct PyRandom {
-    state: [u32; 624],
-    index: usize,
-}
-
-impl PyRandom {
-    const N: usize = 624;
-
-    /// Seeded as `random.Random(seed)`: by the int of `seed`'s UTF-8 bytes
-    /// followed by their SHA-512, big-endian, its 32-bit words least
-    /// significant first (`init_by_array`).
-    fn new(seed: &str) -> PyRandom {
-        use sha2::Digest;
-        let mut bytes = seed.as_bytes().to_vec();
-        bytes.extend(sha2::Sha512::digest(seed.as_bytes()));
-        let mut key = Vec::new();
-        let mut end = bytes.len();
-        while end > 0 {
-            let start = end.saturating_sub(4);
-            key.push(
-                bytes[start..end]
-                    .iter()
-                    .fold(0u32, |w, b| (w << 8) | u32::from(*b)),
-            );
-            end = start;
-        }
-        while key.len() > 1 && key.last() == Some(&0) {
-            key.pop();
-        }
-        let mut random = PyRandom {
-            state: [0; 624],
-            index: Self::N,
-        };
-        random.init_by_array(&key);
-        random
-    }
-
-    fn init_genrand(&mut self, seed: u32) {
-        self.state[0] = seed;
-        for i in 1..Self::N {
-            let prev = self.state[i - 1];
-            self.state[i] = 1812433253u32
-                .wrapping_mul(prev ^ (prev >> 30))
-                .wrapping_add(i as u32);
-        }
-        self.index = Self::N;
-    }
-
-    fn init_by_array(&mut self, key: &[u32]) {
-        self.init_genrand(19650218);
-        let (mut i, mut j) = (1usize, 0usize);
-        for _ in 0..Self::N.max(key.len()) {
-            let prev = self.state[i - 1];
-            self.state[i] = (self.state[i] ^ (prev ^ (prev >> 30)).wrapping_mul(1664525))
-                .wrapping_add(key[j])
-                .wrapping_add(j as u32);
-            i += 1;
-            j += 1;
-            if i >= Self::N {
-                self.state[0] = self.state[Self::N - 1];
-                i = 1;
-            }
-            if j >= key.len() {
-                j = 0;
-            }
-        }
-        for _ in 0..Self::N - 1 {
-            let prev = self.state[i - 1];
-            self.state[i] = (self.state[i] ^ (prev ^ (prev >> 30)).wrapping_mul(1566083941))
-                .wrapping_sub(i as u32);
-            i += 1;
-            if i >= Self::N {
-                self.state[0] = self.state[Self::N - 1];
-                i = 1;
-            }
-        }
-        self.state[0] = 0x8000_0000;
-    }
-
-    /// The next 32 random bits (`genrand_uint32`).
-    fn next(&mut self) -> u32 {
-        const M: usize = 397;
-        if self.index >= Self::N {
-            for k in 0..Self::N {
-                let y =
-                    (self.state[k] & 0x8000_0000) | (self.state[(k + 1) % Self::N] & 0x7fff_ffff);
-                let mag = if y & 1 == 1 { 0x9908_b0df } else { 0 };
-                self.state[k] = self.state[(k + M) % Self::N] ^ (y >> 1) ^ mag;
-            }
-            self.index = 0;
-        }
-        let mut y = self.state[self.index];
-        self.index += 1;
-        y ^= y >> 11;
-        y ^= (y << 7) & 0x9d2c_5680;
-        y ^= (y << 15) & 0xefc6_0000;
-        y ^ (y >> 18)
-    }
-
-    /// `random()`: a float in [0, 1) of 53 random bits.
-    fn random(&mut self) -> f64 {
-        let a = f64::from(self.next() >> 5);
-        let b = f64::from(self.next() >> 6);
-        (a * 67108864.0 + b) * (1.0 / 9007199254740992.0)
-    }
-
-    /// `getrandbits(k)`, for k from 1 to 32.
-    fn bits(&mut self, k: u32) -> u32 {
-        self.next() >> (32 - k)
-    }
-
-    /// `_randbelow(n)`: below `n`, by drawing `n.bit_length()` bits again
-    /// while they are at or past it.
-    fn below(&mut self, n: u32) -> u32 {
-        let k = 32 - n.leading_zeros();
-        loop {
-            let r = self.bits(k);
-            if r < n {
-                return r;
-            }
-        }
-    }
-
-    /// `randint(a, b)`.
-    fn randint(&mut self, a: u32, b: u32) -> u32 {
-        a + self.below(b - a + 1)
-    }
-
-    /// `choice(items)`.
-    fn choice<T: Copy>(&mut self, items: &[T]) -> T {
-        items[self.below(items.len() as u32) as usize]
-    }
 }
 
 /// A random picture's transistor: (name, drain, gate, source, fingers), as

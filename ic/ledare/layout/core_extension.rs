@@ -28,7 +28,7 @@
 #[pyo3::pymodule]
 mod _core {
     use buffa::Message;
-    use devices::mos::{Group, RowOptions, TapOptions};
+    use devices::mos::{Group, TapOptions};
     use devices::passives::{Capacitor, Diode, Resistor};
     use devices::primitives::Stack;
     use geometry::{Rect, Within};
@@ -193,16 +193,6 @@ mod _core {
         ) -> PyResult<i64> {
             let least = least(least_rows)?;
             self.check(py, self.tech.drawn_space(layer, other, least))
-        }
-
-        fn relaxed_step_end(
-            &self,
-            py: Python<'_>,
-            end: i64,
-            least_rows: &Bound<'_, PyAny>,
-        ) -> PyResult<i64> {
-            let least = least(least_rows)?;
-            self.check(py, self.tech.relaxed_step_end(end, least))
         }
 
         fn space(&self, py: Python<'_>, layer: &str, other: Option<&str>) -> PyResult<i64> {
@@ -1331,101 +1321,6 @@ mod _core {
         Ok(dimensions_out(found))
     }
 
-    /// `d`, of a butted row (`mos::butted_dimensions`).
-    #[pyfunction]
-    fn butted_dimensions(
-        tech: &Bound<'_, Tech>,
-        mos_error: &Bound<'_, PyType>,
-        d: &Bound<'_, PyAny>,
-    ) -> PyResult<DimensionsOut> {
-        let d = dimensions_of(d)?;
-        let found = devices::mos::butted_dimensions(&tech.get().tech, &d)
-            .map_err(|e| drawn(tech, Some(mos_error), None, e))?;
-        Ok(dimensions_out(found))
-    }
-
-    /// A butted row's outer region's length (`mos::butted_region`).
-    #[pyfunction]
-    fn butted_region(
-        tech: &Bound<'_, Tech>,
-        mos_error: &Bound<'_, PyType>,
-        d: &Bound<'_, PyAny>,
-    ) -> PyResult<i64> {
-        let d = dimensions_of(d)?;
-        let found = devices::mos::butted_region(&tech.get().tech, &d);
-        found.map_err(|e| drawn(tech, Some(mos_error), None, e))
-    }
-
-    /// The net of a `Group`'s region `index` (`Group::region`), of what it
-    /// reads: its MOSFET's source and drain, its fingers and its side.
-    fn region_of(group: &Bound<'_, PyAny>, index: i64) -> PyResult<String> {
-        let py = group.py();
-        let mosfet = group.getattr(intern!(py, "mosfet"))?;
-        let ends = Group {
-            d: mosfet.getattr(intern!(py, "d"))?.extract()?,
-            s: mosfet.getattr(intern!(py, "s"))?.extract()?,
-            fingers: group.getattr(intern!(py, "fingers"))?.extract()?,
-            flipped: group.getattr(intern!(py, "flipped"))?.is_truthy()?,
-            ..Group::default()
-        };
-        let net = ends
-            .region(index)
-            .map_err(|failure| PyIndexError::new_err(failure.to_string()))?;
-        Ok(net.to_string())
-    }
-
-    /// Whether neighbouring groups `a` and `b` share their diffusion
-    /// (`mos::shares_lazily`), reading each group's ends and `width` only
-    /// where Python's `shares` did.
-    #[pyfunction]
-    fn shares(a: &Bound<'_, PyAny>, b: &Bound<'_, PyAny>, mark: &str) -> PyResult<bool> {
-        let py = a.py();
-        devices::mos::shares_lazily(
-            mark,
-            || region_of(a, -1),
-            || region_of(b, 0),
-            || a.getattr(intern!(py, "width"))?.extract(),
-            || b.getattr(intern!(py, "width"))?.extract(),
-        )
-    }
-
-    /// A row of `groups` (`mos::mos_row`).
-    #[pyfunction]
-    #[allow(clippy::too_many_arguments)]
-    fn mos_row(
-        tech: &Bound<'_, Tech>,
-        least_rows: &Bound<'_, PyAny>,
-        mos_error: &Bound<'_, PyType>,
-        groups: &Bound<'_, PyAny>,
-        axis: Option<String>,
-        join: bool,
-        clearance: i64,
-        dummies: i64,
-        single: &Bound<'_, PyAny>,
-        marks: &Bound<'_, PyAny>,
-        butted: bool,
-        widths: Vec<i64>,
-    ) -> PyResult<RowOut> {
-        let least = least(least_rows)?;
-        let groups = groups
-            .try_iter()?
-            .map(|group| group_of(&group?))
-            .collect::<PyResult<Vec<_>>>()?;
-        let options = RowOptions {
-            axis,
-            join,
-            clearance,
-            dummies,
-            single: strs(single)?,
-            marks: strs(marks)?,
-            butted,
-            widths,
-        };
-        let found = devices::mos::mos_row(&tech.get().tech, least, &groups, &options)
-            .map_err(|e| drawn(tech, Some(mos_error), None, e))?;
-        Ok(row_out(found))
-    }
-
     /// A tap from x0 to x1 (`mos::tap_row`).
     #[pyfunction]
     #[allow(clippy::too_many_arguments)]
@@ -2058,23 +1953,6 @@ mod _core {
         /// The furthest point of `diffusion`: its distance, x and y.
         fn furthest(&self, diffusion: &Bound<'_, PyAny>) -> PyResult<(f64, f64, f64)> {
             Ok(self::furthest(self.distances.furthest(&rect(diffusion)?)))
-        }
-
-        /// Each point (px, py)'s distance, of `diffusion`'s region.
-        fn at(
-            &self,
-            diffusion: &Bound<'_, PyAny>,
-            px: Vec<f64>,
-            py: Vec<f64>,
-        ) -> PyResult<Vec<f64>> {
-            if px.len() != py.len() {
-                return Err(PyValueError::new_err(format!(
-                    "{} x and {} y of points",
-                    px.len(),
-                    py.len()
-                )));
-            }
-            Ok(self.distances.at(&rect(diffusion)?, &px, &py))
         }
 
         /// `diffusion`'s space to an n-well within `within` nm, which

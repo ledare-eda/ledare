@@ -618,6 +618,22 @@ def _via1(net: str, x: int) -> tuple[Shape, Shape]:
     )
 
 
+def _judged(
+    cut: Shape, line: Shape, pad: Shape, obstacles: Sequence[Shape], room: Room
+) -> EndPad:
+    """The outcome of `cut`'s end pad `pad`, at the end of `line`, among
+    `obstacles`, as `end_pads` judges a pad that its candidates give and no
+    mirror image joins."""
+    (outcome,) = relaxed_rules.end_pads(
+        GF,
+        [cut],
+        obstacles,
+        room,
+        candidates=lambda tech, c, shapes: [(line, pad)],
+    )
+    return outcome
+
+
 class EndPadTest(unittest.TestCase):
     def test_a_pad_only_at_a_line_at_most_twice_the_cuts_width(self) -> None:
         cut = Shape("via1", Rect(-130, -130, 130, 130), "a")
@@ -697,8 +713,8 @@ class EndPadTest(unittest.TestCase):
         line = Shape("m2", Rect(0, 0, 1200, 280), "vss")
         pad = Shape("m2", Rect(-480, -320, 40, 70), "vss")
         cut = Shape("via1", Rect(-420, -180, -160, 80), "vss")
-        outcome = relaxed_rules.end_pad_room(
-            GF, cut, line, pad, [line], Room(GF, Rect(-2000, -2000, 2000, 2000))
+        outcome = _judged(
+            cut, line, pad, [line], Room(GF, Rect(-2000, -2000, 2000, 2000))
         )
         self.assertEqual(outcome, EndPad(cut, line, None, "same-net corner neck"))
 
@@ -709,7 +725,7 @@ class EndPadTest(unittest.TestCase):
         box = Rect(-1000, -1000, 500, 1000)
 
         def why(room: Room) -> str:
-            return relaxed_rules.end_pad_room(GF, cut, line, pad, [line], room).why
+            return _judged(cut, line, pad, [line], room).why
 
         self.assertEqual(why(Room(GF, box)), "")
         self.assertEqual(
@@ -724,9 +740,7 @@ class EndPadTest(unittest.TestCase):
         line = Shape("m2", Rect(60, -1000, 340, 340), "a")
         pad = Shape("m2", Rect(0, 0, 400, 400), "a")
         corner = Shape("m2", Rect(600, 600, 900, 900), "a")
-        outcome = relaxed_rules.end_pad_room(
-            GF, cut, line, pad, [line, corner], Room(GF, BOX)
-        )
+        outcome = _judged(cut, line, pad, [line, corner], Room(GF, BOX))
         self.assertEqual(outcome.pad, pad)
 
     def test_a_poly_pad_keeps_pl5as_space_from_comp(self) -> None:
@@ -746,13 +760,12 @@ class EndPadTest(unittest.TestCase):
                 (Rect(200, -200, 600, 200), relaxed_rules.POLY_TO_COMP),
             ):
                 with self.subTest(layer=layer, comp=comp):
-                    outcome = relaxed_rules.end_pad_room(
-                        GF, cut, line, pad, [line, Shape(layer, comp, "")], room
+                    outcome = _judged(
+                        cut, line, pad, [line, Shape(layer, comp, "")], room
                     )
                     self.assertEqual(outcome.why, why)
         covered = Shape("poly", pad.rect, "a")
-        outcome = relaxed_rules.end_pad_room(
-            GF,
+        outcome = _judged(
             cut,
             line,
             pad,

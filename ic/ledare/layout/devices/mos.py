@@ -4,7 +4,7 @@ A MOS row is a sequence of finger groups: some fingers of one schematic
 device side by side, alternately source and drain between the gates.
 Neighbouring groups share diffusion where their facing ends are on the same
 net and their fingers are of one width, unless a mark between them says
-otherwise (`shares`): `SHARE` shares it at any widths, the region stepped
+otherwise (mos.rs's `shares`): `SHARE` shares it at any widths, the region stepped
 between them where they differ, and `BREAK` never. A row is drawn with its
 sources and drains up and its gates down (the caller turns it over as
 needed):
@@ -22,12 +22,13 @@ needed):
 * each source, drain and gate strap ends at the row's edge, as a
   `Terminal`, for routing to extend.
 
-A row may have dummy fingers at its outer ends (`mos_row`'s `dummies`):
+A row may have dummy fingers at its outer ends (mos.rs's `mos_row`, its
+`dummies`):
 fingers of the end finger's width and length, sharing its outer region,
 their sources and drains on that region's net and their gates on the
 row's bulk, so that they conduct nothing and stay off. Where the region
 is on the bulk they are tied where they are, and otherwise their gates
-are a terminal on the bulk (see `mos_row`); the row reports them
+are a terminal on the bulk (see mos.rs's `mos_row`); the row reports them
 (`Row.dummies`).
 
 A matched group (`Group.matched`), a device in a matched group of the
@@ -57,7 +58,7 @@ arguments and makes Python's values of what the Rust returns.
 from __future__ import annotations
 
 import dataclasses
-from collections.abc import Collection, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 
 from ic.ledare.circuit import circuit_pb2
@@ -127,22 +128,13 @@ def _mosfet(
     )
 
 
-# The marks between neighbouring groups in a row (`shares`): none, which
+# The marks between neighbouring groups in a row (mos.rs's `shares` and
+# `MARKS`): none, which
 # shares their diffusion where their facing ends are on one net and their
 # fingers of one width; SHARE, which shares it at any widths; BREAK, which
 # never does. They are the row strings' glyphs (rows/declarations.py).
 SHARE = "~"
 BREAK = "/"
-MARKS = ("", SHARE, BREAK)
-
-
-def shares(a: Group, b: Group, mark: str = "") -> bool:
-    """Whether neighbouring groups `a` and `b`, left to right, share the
-    diffusion between them, as the mark between them (`MARKS`) says: with
-    none, where their facing ends are on one net and their fingers of one
-    width; with SHARE, where their facing ends are on one net, stepped
-    where the widths differ; with BREAK, never."""
-    return _core.shares(a, b, mark)
 
 
 @dataclass(frozen=True)
@@ -185,7 +177,8 @@ class Row:
     # Where the row ends on the right: for the left half of a symmetric
     # row, the axis.
     end: int = 0
-    # The taps butted against its outer ends (`mos_row`'s `butted`), outside
+    # The taps butted against its outer ends (mos.rs's `mos_row`, its
+    # `butted`), outside
     # `active`, which is its transistors' diffusion.
     butts: list[Rect] = field(default_factory=list)
 
@@ -258,22 +251,6 @@ def dimensions(tech: Tech, length: int) -> Dimensions:
     return _dimensions(found)
 
 
-def butted_dimensions(tech: Tech, d: Dimensions) -> Dimensions:
-    """`d`, of a butted row (`mos_row`'s `butted`): every contact on its
-    diffusion, which its taps butt, within it by the PDK's figure for a
-    butted tap's contacts on every side, as GF180MCU's deck holds CO.5a and
-    CO.5b of every contact on butted COMP, and so a diffusion's end as long
-    as holds its column so. A MosError where the PDK gives no rules for
-    butted taps."""
-    return _dimensions(_core.butted_dimensions(tech._core, MosError, d))
-
-
-def butted_region(tech: Tech, d: Dimensions) -> int:
-    """How long a butted row's outer region is, from its end gate to the
-    butting edge, the row's dimensions `d` (`butted_dimensions`)."""
-    return _core.butted_region(tech._core, MosError, d)
-
-
 def _shape(layer: str, x0: int, y0: int, x1: int, y1: int, net: str) -> Shape:
     return Shape(layer, Rect(x0, y0, x1, y1), net)
 
@@ -335,77 +312,6 @@ def _dummy(
         return groups[index].mosfet
     assert mosfet is not None
     return _mosfet(mosfet)
-
-
-def mos_row(
-    tech: Tech,
-    groups: list[Group],
-    axis: str | None = None,
-    join: bool = False,
-    clearance: int = 0,
-    dummies: int = 0,
-    single: Collection[str] = (),
-    marks: Sequence[str] = (),
-    butted: bool = False,
-) -> Row:
-    """A row of `groups`, left to right, starting at x = 0, `marks` the
-    marks between them (`MARKS`, as `shares` reads them), one fewer than
-    the groups, or none, which is no mark anywhere.
-
-    If `axis` is given, the row is the left half of a symmetric row whose
-    right half the caller mirrors: `axis` is "shared" if the last region
-    continues across the axis (it is drawn whole, centred on the row's
-    right end), or "gap" if the diffusion ends before it (half the space
-    between diffusion is left after it). With "shared", `join` says that
-    the last group's gate net is its own mirror image, so its head reaches
-    the axis and joins its image's; otherwise the region is long enough to
-    keep the heads apart. With "gap", the straps nearest the axis are at
-    least `clearance` from it, so that their mirror images' tracks can
-    share an index.
-
-    `dummies` dummy fingers (`mos::dummy`) stand at the row's left end, and
-    at its right end unless it is half a symmetric row, whose right end is
-    the axis: each end's share the end group's region there, on net E, as
-    a neighbouring group would, their head is their own unless the end
-    group's gate is on the bulk, and their sources and drains are on E.
-    The regions that are only the dummies' get no terminal: a strap on
-    "m1" across the tops of their pads joins them to the shared region's,
-    which routing joins to E. A dummy head of its own is tied where it is
-    if E is the bulk, so that the dummies need nothing routed: "m1" from
-    its pad to the outermost region's, round the row's end below the
-    diffusion. Otherwise its gate is a terminal on the bulk, which routing
-    joins to the bulk's rail or track as any gate. The row reports each
-    end's dummies (`Row.dummies`), and not among its `fingers`.
-
-    If `butted`, a tap of the other implant on the row's bulk butts each
-    outer end of its diffusion whose region is on the bulk, a source tied
-    to its body, of the left end, and the right end unless it is half a
-    symmetric row: as tall as the end region and abutting it, its column of
-    contacts and the region's each the PDK's space from the butting edge,
-    the region as long as the PDK's space from its gate to the edge, and
-    their straps joined (`_butt`, `MosRules.butted`); and every contact on
-    a run of diffusion that a tap butts within it by the PDK's figure
-    (`butted_dimensions`), the row's other runs as they were. A row none of
-    whose outer ends is on the bulk is a MosError. The row
-    reports the taps (`Row.butts`) apart from its diffusion (`Row.active`).
-    """
-    found = _core.mos_row(
-        tech._core,
-        tech.least_rows,
-        MosError,
-        groups,
-        axis,
-        join,
-        clearance,
-        dummies,
-        single,
-        marks,
-        butted,
-        # The widths in the order in which a set of them iterates, which
-        # says the first too narrow for its contacts.
-        list({g.width for g in groups}),
-    )
-    return _row(found, groups)
 
 
 def tap_row(

@@ -25,8 +25,7 @@ from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.devices import mos
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.rows import _placement
-from ic.ledare.layout.rows.native import rules
-from ic.ledare.layout.rows.planning import MosRow
+from ic.ledare.layout.rows.native import MosRow, rules
 from ic.ledare.layout.tech import Tech
 
 

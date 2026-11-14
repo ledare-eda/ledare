@@ -20,8 +20,8 @@ use super::*;
 use crate::checking::Devices;
 use crate::declarations::CellRow;
 use crate::fixtures::{
-    PDKS, inverter, mirror_load, plan, planned, r, row, sd, taps, tech, transistors, upright,
-    varied,
+    PDKS, PyRandom, inverter, mirror_load, plan, planned, r, row, sd, taps, tech, transistors,
+    upright, varied,
 };
 use crate::native::{self, Native, Placement, StatedGap};
 use crate::planning::{MosRow, TapRow};
@@ -483,23 +483,6 @@ fn a_held_row_is_measured_from_both_taps_independently_of_the_limit() {
     assert_eq!(measures[0], measures[1]);
 }
 
-/// Seeded random numbers, splitmix64's.
-struct Random(u64);
-
-impl Random {
-    /// One of 0, `step`, ... below `end`, as Python's `randrange(0, end,
-    /// step)` draws it.
-    fn range(&mut self, end: i64, step: i64) -> i64 {
-        self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
-        let mut z = self.0;
-        z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-        z ^= z >> 31;
-        let count = (end + step - 1) / step;
-        step * (z % count as u64) as i64
-    }
-}
-
 /// `count` points from `start` to `stop`, both included, as NumPy's
 /// `linspace`.
 fn linspace(start: i64, stop: i64, count: usize) -> Vec<f64> {
@@ -572,7 +555,9 @@ fn widened_gaps_lengthen_a_distance_to_a_tap_row_by_no_more() {
             true,
         ),
     ];
-    let mut random = Random(0x0057_1de4_ed6a_9500);
+    // The Python test's seed and draws, so that the gaps are its.
+    let mut random = PyRandom::new("widened gaps");
+    let mut draws = 0;
     let mut stretched = false;
     let mut regions = BTreeSet::new();
     for name in PDKS {
@@ -583,8 +568,13 @@ fn widened_gaps_lengthen_a_distance_to_a_tap_row_by_no_more() {
             let before = held(&tech, &rows, &devices, &vec![0; rows.len() - 1]);
             for k in 0..4 {
                 let gaps: Vec<i64> = (1..rows.len())
-                    .map(|_| random.range(3000, tech.grid()))
+                    .map(|_| random.randrange(0, 3000, tech.grid()))
                     .collect();
+                if draws == 0 {
+                    // CPython's first gaps of the seed.
+                    assert_eq!(gaps, [210, 1525, 2660, 2615, 1245, 2025]);
+                }
+                draws += 1;
                 let after = held(&tech, &rows, &devices, &gaps);
                 stretched |= before
                     .drawn

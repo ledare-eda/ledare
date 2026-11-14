@@ -127,11 +127,6 @@ impl Joined {
     pub fn shape(&self, i: usize) -> &Shape {
         &self.shapes[i]
     }
-
-    /// The index of `shape`, where it is one of them.
-    pub fn index_of(&self, shape: &Shape) -> Option<usize> {
-        self.index.get(shape).copied()
-    }
 }
 
 /// Which of Python's objects stands for a piece in `Pieces`, where equal

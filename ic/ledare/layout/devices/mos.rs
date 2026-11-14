@@ -110,24 +110,11 @@ pub fn dummy(end: &Group, net: &str, fingers: i64) -> Group {
     }
 }
 
-/// Whether neighbouring groups share the diffusion between them, the left
-/// one's last region on `last` and `left` wide, the right one's first on
-/// `first` and `right` wide, as the mark between them (`MARKS`) says: with
+/// Whether neighbouring groups `a` and `b`, left to right, share the
+/// diffusion between them, as the mark between them (`MARKS`) says: with
 /// none, where their facing ends are on one net and their fingers of one
 /// width; with SHARE, where their facing ends are on one net, stepped where
 /// the widths differ; with BREAK, never.
-pub fn shares_ends(last: &str, left: i64, first: &str, right: i64, mark: &str) -> bool {
-    if mark == BREAK {
-        return false;
-    }
-    let facing = last == first;
-    if mark == SHARE {
-        return facing;
-    }
-    facing && left == right
-}
-
-/// `shares_ends` of groups `a` and `b`, left to right.
 pub fn shares(a: &Group, b: &Group, mark: &str) -> Result<bool> {
     shares_lazily(
         mark,
@@ -142,7 +129,7 @@ pub fn shares(a: &Group, b: &Group, mark: &str) -> Result<bool> {
 /// left group's last region, the right one's first, then their widths;
 /// nothing with BREAK, and no width with SHARE or where the facing nets
 /// differ.
-pub fn shares_lazily<L: AsRef<str>, F: AsRef<str>, E>(
+pub(crate) fn shares_lazily<L: AsRef<str>, F: AsRef<str>, E>(
     mark: &str,
     last: impl FnOnce() -> std::result::Result<L, E>,
     first: impl FnOnce() -> std::result::Result<F, E>,
@@ -533,12 +520,6 @@ pub fn butted_dimensions(tech: &Tech, d: &Dimensions) -> Result<Dimensions> {
     })
 }
 
-/// How long a butted row's outer region is, from its end gate to the
-/// butting edge, the row's dimensions `d` (`butted_dimensions`).
-pub fn butted_region(tech: &Tech, d: &Dimensions) -> Result<i64> {
-    Ok(butt(tech, d)?.region)
-}
-
 /// How a row's outer end butts a tap: the tap's length from the butting
 /// edge, the source region's from it to the end gate, and each column of
 /// contacts' space to it.
@@ -709,8 +690,45 @@ fn tuple_repr(items: &[String]) -> String {
     }
 }
 
-/// A row of `groups`, left to right, starting at x = 0, as mos.py's
-/// `mos_row` says.
+/// A row of `groups`, left to right, starting at x = 0, `options.marks` the
+/// marks between them (`MARKS`, as [`shares`] reads them), one fewer than the
+/// groups, or none, which is no mark anywhere.
+///
+/// If `options.axis` is given, the row is the left half of a symmetric row
+/// whose right half the caller mirrors: `axis` is "shared" if the last region
+/// continues across the axis (it is drawn whole, centred on the row's right
+/// end), or "gap" if the diffusion ends before it (half the space between
+/// diffusion is left after it). With "shared", `options.join` says that the
+/// last group's gate net is its own mirror image, so its head reaches the axis
+/// and joins its image's; otherwise the region is long enough to keep the heads
+/// apart. With "gap", the straps nearest the axis are at least
+/// `options.clearance` from it, so that their mirror images' tracks can share
+/// an index.
+///
+/// `options.dummies` dummy fingers ([`dummy`]) stand at the row's left end, and
+/// at its right end unless it is half a symmetric row, whose right end is the
+/// axis: each end's share the end group's region there, on net E, as a
+/// neighbouring group would, their head is their own unless the end group's
+/// gate is on the bulk, and their sources and drains are on E. The regions that
+/// are only the dummies' get no terminal: a strap on "m1" across the tops of
+/// their pads joins them to the shared region's, which routing joins to E. A
+/// dummy head of its own is tied where it is if E is the bulk, so that the
+/// dummies need nothing routed: "m1" from its pad to the outermost region's,
+/// round the row's end below the diffusion. Otherwise its gate is a terminal on
+/// the bulk, which routing joins to the bulk's rail or track as any gate. The
+/// row reports each end's dummies (`Row.dummies`), and not among its `fingers`.
+///
+/// If `options.butted`, a tap of the other implant on the row's bulk butts each
+/// outer end of its diffusion whose region is on the bulk, a source tied to its
+/// body, of the left end, and the right end unless it is half a symmetric row:
+/// as tall as the end region and abutting it, its column of contacts and the
+/// region's each the PDK's space from the butting edge, the region as long as
+/// the PDK's space from its gate to the edge, and their straps joined
+/// ([`butt`], `MosRules.butted`); and every contact on a run of diffusion that
+/// a tap butts within it by the PDK's figure ([`butted_dimensions`]), the row's
+/// other runs as they were. A row none of whose outer ends is on the bulk is a
+/// `Error::Mos`, Python's MosError. The row reports the taps (`Row.butts`)
+/// apart from its diffusion (`Row.active`).
 pub fn mos_row(
     tech: &Tech,
     least: LeastRows,

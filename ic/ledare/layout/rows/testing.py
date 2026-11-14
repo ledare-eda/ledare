@@ -4,8 +4,8 @@ MOSFETs as layouts get them (`devices`), with pictures of them, gathered
 in `pictures`; random pictures (`random_pictures`); a picture's rows
 (`rows_of`, of row strings that `parse_row` reads), placed (`placed`); the
 rows placed of devices given by name (`place`, `place_frames`), as
-`Layout.place_rows` and `place_frames` place a layout's; and the geometry
-that tests compare drawn shapes with. The rows' crate's own tests share copies of the
+`Layout.place_rows` and `place_frames` place a layout's; and placed rows
+moved (`shifted`). The rows' crate's own tests share copies of the
 pictures and their transistors (rows/fixtures_tests.rs).
 
 A picture lists rows from the top down, a line each: device names from
@@ -19,15 +19,12 @@ from __future__ import annotations
 import copy
 import dataclasses
 import functools
-import itertools
 import random
-from collections import defaultdict
 from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from types import MappingProxyType
 
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout.cell import Shape
-from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.rows.declarations import (
     CellRow,
     RowsError,
@@ -148,7 +145,6 @@ PAIR = """
     M0 | M0  # the tail, split across the axis
     tap vss
 """
-PAIR_IMAGE = {"i1": "i2", "i2": "i1", "o1": "o2", "o2": "o1"}
 
 
 def mirror(pdk: pdk_lib.Pdk) -> dict[str, circuit_pb2.Mosfet]:
@@ -504,61 +500,6 @@ def placed(
     return place(tech, rows, devices)
 
 
-def mirrored(shape: Shape, image: dict[str, str]) -> Shape:
-    """`shape`'s mirror image under the axis, on its net's image."""
-    r = shape.rect
-    return Shape(
-        shape.layer, Rect(-r.x1, r.y0, -r.x0, r.y1), image.get(shape.net, shape.net)
-    )
-
-
-def split(shapes: Collection[Shape], x: int) -> tuple[set[Shape], set[Shape]]:
-    """The parts of `shapes` at least `x` from the axis, and those nearer."""
-    outside: set[Shape] = set()
-    inside: set[Shape] = set()
-    for s in shapes:
-        r = s.rect
-        if r.x0 < -x:
-            outside.add(Shape(s.layer, Rect(r.x0, r.y0, min(r.x1, -x), r.y1), s.net))
-        if r.x1 > x:
-            outside.add(Shape(s.layer, Rect(max(r.x0, x), r.y0, r.x1, r.y1), s.net))
-        if r.x0 < x and r.x1 > -x:
-            inside.add(
-                Shape(s.layer, Rect(max(r.x0, -x), r.y0, min(r.x1, x), r.y1), s.net)
-            )
-    return outside, inside
-
-
-def closer(shapes: Collection[Shape], space: int) -> list[tuple[Shape, Shape]]:
-    """The pairs of `shapes` on one layer and on different nets that are
-    nearer each other than `space`, or that touch if it is 0."""
-    return [
-        (a, b)
-        for a, b in itertools.combinations(shapes, 2)
-        if a.layer == b.layer
-        and a.net
-        and b.net
-        and a.net != b.net
-        and (a.rect.distance(b.rect) < space if space else a.rect.touches(b.rect))
-    ]
-
-
-def along(shapes: Collection[Shape], y: int) -> dict[str, list[tuple[int, int]]]:
-    """The spans of x that each net's `shapes` cover along y, from the
-    left."""
-    spans: dict[str, list[tuple[int, int]]] = defaultdict(list)
-    for s in sorted(shapes, key=lambda s: s.rect.x0):
-        r = s.rect
-        if not r.y0 < y < r.y1:
-            continue
-        net = spans[s.net]
-        if net and r.x0 <= net[-1][1]:
-            net[-1] = (net[-1][0], max(net[-1][1], r.x1))
-        else:
-            net.append((r.x0, r.x1))
-    return dict(spans)
-
-
 def shifted(placed: NativeRows, dx: int, dy: int = 0) -> NativeRows:
     """``placed`` moved by ``dx`` across and ``dy`` up, as far as the facing
     of frames reads it (`facing.clearance`): its rows' offsets, envelopes
@@ -643,7 +584,7 @@ def place(
     groups that ask for the same current direction, are turned for it where
     turning them can (rows/planning.rs's `plan`). A gate's head holds two cuts at
     least, but on the nets of ``single``, those that the block states keep
-    single cuts (`Layout.single_cuts`), one (`mos.mos_row`)."""
+    single cuts (`Layout.single_cuts`), one (mos.rs's `mos_row`)."""
     found = request(
         tech,
         module(devices, resistors, capacitors),

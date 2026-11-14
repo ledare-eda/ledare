@@ -13,14 +13,13 @@ package(default_visibility = ["//ic/ledare:users"])
 # The rows' placement, which Layout.place_rows and place_frames draw with
 # (native.py, which places them through the rows' crate, rows/native.rs,
 # and keeps the placement's copy of the PDK's rules): the rows'
-# declarations (declarations.py), checked by the crate, and the rows as
-# planned (planning.py), which a placed row keeps.
+# declarations (declarations.py), checked by the crate, and a row of
+# transistors as planned (native.py's MosRow), which a placed row keeps.
 py_library(
     name = "placement",
     srcs = [
         "declarations.py",
         "native.py",
-        "planning.py",
     ],
     deps = [
         ":placed",
@@ -390,7 +389,8 @@ rust_test(
     deps = [
         "//ic/ledare/pdk:pdk_rust_proto",
         "@crates//:buffa",
-        # Python's random's seeding of a str, for the random pictures.
+        # Python's random's seeding of a str, for the random pictures and
+        # gaps.
         "@crates//:sha2",
         "@rules_rust//rust/runfiles",
     ],

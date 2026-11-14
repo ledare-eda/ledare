@@ -34,13 +34,13 @@ from ic.ledare.layout.rows import _placement
 from ic.ledare.layout.rows.declarations import Taps, Transistors
 from ic.ledare.layout.rows.facing import Facing
 from ic.ledare.layout.rows.native import (
+    MosRow,
     NativeContact,
     NativeRing,
     Resistors,
     TapDistance,
 )
 from ic.ledare.layout.rows.placed import AtLeast, Gap
-from ic.ledare.layout.rows.planning import MosRow
 from ic.ledare.layout.spacing import Obstacle
 from ic.ledare.layout.taps.taps import Furthest
 from ic.ledare.layout.tech import Tech

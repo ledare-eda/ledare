@@ -164,16 +164,6 @@ pub fn furthest(held: &Held) -> Result<Furthest> {
     })
 }
 
-/// The tap rows whose contacts [`furthest`] measures from: the nearer
-/// alone, or both together where neither holds it alone.
-pub fn holding(held: &Held) -> Result<Vec<usize>> {
-    let j = nearest(&held.alone)?;
-    Ok(match held.both {
-        Some(both) if both.distance < held.alone[j].distance => held.sides.clone(),
-        _ => vec![held.sides[j]],
-    })
-}
-
 /// The tap distances of the rows' drawing to the contacts of some tap rows
 /// alone, kept by those rows as found, and how often a furthest point was
 /// solved for (`solves`).

@@ -221,10 +221,6 @@ impl Distances {
         }
     }
 
-    pub fn drawing(&self) -> &Drawing {
-        &self.drawing
-    }
-
     /// The group of the wells that `rect`'s middle is in, by the first well
     /// that holds it, edges included (`Rect::holds_middle`); None for the
     /// substrate.
@@ -277,7 +273,9 @@ impl Distances {
 
     /// How far each point (px, py) of `diffusion` is from the contacts of
     /// the taps of its region, around n-wells, exactly: infinite where none
-    /// reaches it. `px` and `py` are as long.
+    /// reaches it. `px` and `py` are as long. No placement reads it: it is
+    /// the brute force that the crates' tests hold the searches to, this
+    /// crate's and the rows'.
     pub fn at(&self, diffusion: &Rect, px: &[f64], py: &[f64]) -> Vec<f64> {
         Targets::every(self.field(self.group_of(diffusion))).evaluate(px, py)
     }

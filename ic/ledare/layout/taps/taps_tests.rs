@@ -4,7 +4,10 @@
 //! `ArithmeticTest` pinned through the module's private functions before
 //! they moved here), Dijkstra's queue, the seams between wells, a
 //! region's doubled middle, the order of the drawing's reading, and the
-//! errors and ties of the well space and the limit.
+//! errors and ties of the well space and the limit; and, against each
+//! point's exact distance (`Distances::at`), a brute force over a grid, the search for
+//! the greatest sum of a point's distances to two tap rows (`widest_sum`)
+//! on both PDKs, and what widening a gap does to a point's distance.
 
 use buffa::Message;
 use pdk_rust_proto::ledare::{Pdk, TapDistances, TapRule, TapStep, tap_distance};
@@ -431,4 +434,270 @@ fn the_limit_gives_the_least_space_asked_then_the_least_reach() {
         limit(&flat, &distances, &run, "io"),
         Err(TapError::Tech(_))
     ));
+}
+
+/// A grid of `diffusion`'s points, `step` apart, its edges among them:
+/// each y from the bottom up, and along it each x from the left.
+fn grid(diffusion: &Rect, step: i64) -> (Vec<f64>, Vec<f64>) {
+    let step = usize::try_from(step).expect("a step above 0");
+    let (mut px, mut py) = (Vec::new(), Vec::new());
+    for y in (diffusion.y0..=diffusion.y1).step_by(step) {
+        for x in (diffusion.x0..=diffusion.x1).step_by(step) {
+            px.push(x as f64);
+            py.push(y as f64);
+        }
+    }
+    (px, py)
+}
+
+fn tech(name: &str) -> Tech {
+    Tech::new(descriptor(name)).expect("the descriptor has layout rules")
+}
+
+/// A tap row of `kind`, "ptap" or "ntap", from x0 to x1, its diffusion's
+/// bottom at y, with its contacts and its implant, as the rows and
+/// `substrate_tap` draw it (`devices::mos::tap_row`): each shape's layer
+/// and rectangle.
+fn tap(tech: &Tech, kind: &str, x0: i64, x1: i64, y: i64) -> Vec<(String, Rect)> {
+    let options = devices::mos::TapOptions {
+        contact_rows: 1,
+        ..Default::default()
+    };
+    let row = devices::mos::tap_row(tech, tech::LeastRows::default(), kind, "b", x0, x1, options)
+        .expect("the tap row draws");
+    let dy = y - row.active.y0;
+    let implant = if kind == "ptap" { "pplus" } else { "nplus" };
+    let grown = row
+        .active
+        .moved(0, dy)
+        .grown(200, 200)
+        .expect("a grown tap");
+    row.shapes
+        .iter()
+        .map(|s| (s.layer.clone(), s.rect.moved(0, dy)))
+        .chain(std::iter::once((implant.to_string(), grown)))
+        .collect()
+}
+
+/// N-type diffusion: `diff` under `nplus`.
+fn ndiff(rect: Rect) -> Vec<(String, Rect)> {
+    let implant = rect.grown(200, 200).expect("a grown run");
+    vec![("diff".to_string(), rect), ("nplus".to_string(), implant)]
+}
+
+/// The contacts among `shapes`, in their order.
+fn contacts(shapes: &[(String, Rect)]) -> Vec<Rect> {
+    shapes
+        .iter()
+        .filter(|(layer, _)| layer == "contact")
+        .map(|&(_, rect)| rect)
+        .collect()
+}
+
+/// What the tap distance reads of `shapes`, as taps.py's `Drawing.of`
+/// reads a cell's: each shape of a layer that it reads, by `read`.
+fn drawing_of(shapes: &[(String, Rect)]) -> Drawing {
+    let layered: Vec<(Layer, Rect)> = shapes
+        .iter()
+        .filter_map(|(name, rect)| Layer::of(name).map(|layer| (layer, *rect)))
+        .collect();
+    let found = read(&layered);
+    let picked = |indices: &[usize]| indices.iter().map(|&i| layered[i].1).collect();
+    Drawing {
+        wells: picked(&found.wells),
+        contacts: picked(&found.contacts),
+        ncomp: picked(&found.ncomp),
+    }
+}
+
+/// The distances in `drawing` to `contacts` alone.
+fn alone(drawing: &Drawing, contacts: Vec<Rect>) -> Distances {
+    Distances::new(Drawing {
+        contacts,
+        ..drawing.clone()
+    })
+}
+
+#[test]
+fn no_point_sums_to_more_than_the_widest_sum() {
+    // Tap rows of contacts, as the rows draw them, either side of a run
+    // and a well beside it that some paths go around: a brute force over a
+    // 20 nm grid of the run's points, of their exact distances, agrees
+    // with the search within the grid's reach, twice its half diagonal, as
+    // each of the two distances changes by no more than a point moves.
+    for name in ["gf180mcuD", "sky130A"] {
+        let tech = tech(name);
+        let below = tap(&tech, "ptap", 0, 6000, 0);
+        let above = tap(&tech, "ptap", 0, 6000, 9000);
+        let run = r(500, 3000, 4500, 6000);
+        let well = ("nwell".to_string(), r(4800, 2500, 9000, 7000));
+        let shapes = [below.clone(), above.clone(), ndiff(run), vec![well]].concat();
+        let drawing = drawing_of(&shapes);
+        let a = alone(&drawing, contacts(&below));
+        let b = alone(&drawing, contacts(&above));
+        let found = widest_sum(&a, &b, &run).expect("the same wells");
+        let (px, py) = grid(&run, 20);
+        let sums: Vec<f64> = a
+            .at(&run, &px, &py)
+            .iter()
+            .zip(b.at(&run, &px, &py))
+            .map(|(a, b)| a + b)
+            .collect();
+        // A NaN, which `f64::max` would skip, fails here, as NumPy's max
+        // kept it and failed the bound.
+        assert!(sums.iter().all(|d| d.is_finite()), "{name}: {sums:?}");
+        let brute = greatest(&sums);
+        assert!(found.distance >= brute, "{name}: {found:?} below {brute}");
+        assert!(
+            found.distance <= brute + 2.0 * 10.0 * 2f64.sqrt() + TOLERANCE_NM,
+            "{name}: {found:?} above {brute}"
+        );
+        assert!(
+            (run.x0 as f64..=run.x1 as f64).contains(&found.x),
+            "{name}: {found:?}"
+        );
+        assert!(
+            (run.y0 as f64..=run.y1 as f64).contains(&found.y),
+            "{name}: {found:?}"
+        );
+        let there = a.at(&run, &[found.x], &[found.y])[0] + b.at(&run, &[found.x], &[found.y])[0];
+        assert!(there.is_finite(), "{name}: {there} at {found:?}");
+        assert!(
+            there >= found.distance - TOLERANCE_NM,
+            "{name}: {there} at {found:?}"
+        );
+    }
+}
+
+/// `drawing` with the gap at y = `at` widened by `by`, as a lowering
+/// places rows further apart: what is above it moves up, and a well
+/// across it stretches.
+fn widened(drawing: &Drawing, at: i64, by: i64) -> Drawing {
+    let moved = |rects: &[Rect]| -> Vec<Rect> {
+        rects
+            .iter()
+            .map(|rect| {
+                if rect.y0 >= at {
+                    rect.moved(0, by)
+                } else if rect.y1 > at {
+                    r(rect.x0, rect.y0, rect.x1, rect.y1 + by)
+                } else {
+                    *rect
+                }
+            })
+            .collect()
+    };
+    Drawing {
+        wells: moved(&drawing.wells),
+        contacts: moved(&drawing.contacts),
+        ncomp: moved(&drawing.ncomp),
+    }
+}
+
+/// How much further each of a 50 nm grid of `run`'s points is from the
+/// contacts with the gap at `at` widened by `by`, the run below it or
+/// above it.
+fn grown(drawing: &Drawing, run: &Rect, at_y: i64, by: i64) -> Vec<f64> {
+    let (px, py) = grid(run, 50);
+    let was = Distances::new(drawing.clone()).at(run, &px, &py);
+    let moved = if run.y0 >= at_y {
+        run.moved(0, by)
+    } else {
+        *run
+    };
+    let lifted: Vec<f64> = py.iter().map(|y| y + (moved.y0 - run.y0) as f64).collect();
+    let now = Distances::new(widened(drawing, at_y, by)).at(&moved, &px, &lifted);
+    assert!(
+        was.iter().all(|d| d.is_finite()),
+        "a point that no tap reaches"
+    );
+    assert!(
+        now.iter().all(|d| d.is_finite()),
+        "a point that no tap reaches, widened"
+    );
+    now.iter().zip(&was).map(|(now, was)| now - was).collect()
+}
+
+/// The greatest of `values`, which are some and all finite: a NaN, which
+/// `f64::max` skips where NumPy's max kept it, fails here.
+fn greatest(values: &[f64]) -> f64 {
+    assert!(
+        !values.is_empty() && values.iter().all(|v| v.is_finite()),
+        "{values:?}"
+    );
+    values.iter().copied().fold(f64::NEG_INFINITY, f64::max)
+}
+
+/// The least of `values`, which are some and all finite.
+fn least(values: &[f64]) -> f64 {
+    assert!(
+        !values.is_empty() && values.iter().all(|v| v.is_finite()),
+        "{values:?}"
+    );
+    values.iter().copied().fold(f64::INFINITY, f64::min)
+}
+
+// What widening a gap does to a point's distance to a tap's contacts: the
+// premise of the rows' reach (rows/taps.rs, `holds`), that it grows by no
+// more than the gaps between the two widen, which holds of a shortest path
+// that crosses each of those gaps once, as the rows' wells let a path do;
+// and of one that a well sends over and back across a gap, which they
+// don't, it fails.
+
+#[test]
+fn a_path_that_crosses_a_widened_gap_once_grows_by_no_more() {
+    // A run above its tap's contacts, an L-shaped well between them, whose
+    // ends and the top of whose leg the paths go around, and a well beside
+    // them across the gaps: widened anywhere between the run and its tap,
+    // through the L's leg, which stretches, or above it or below it, each
+    // point's distance grows by no more than the widening, and shrinks
+    // nowhere; widened above the run, beyond it from its tap, not at all.
+    let contacts = (0..10_000)
+        .step_by(500)
+        .map(|x| r(x, 0, x + 200, 200))
+        .collect();
+    let wells = vec![
+        r(-1000, 3000, 5000, 4000),
+        r(4000, 3000, 5000, 6000),
+        r(8000, 4500, 9000, 7500),
+    ];
+    let run = r(2000, 8000, 6000, 9000);
+    let drawing = Drawing {
+        wells,
+        contacts,
+        ncomp: vec![],
+    };
+    for at_y in [2000, 5000, 7000, 9500] {
+        for by in [500, 3000] {
+            let grown = grown(&drawing, &run, at_y, by);
+            let bound = if at_y < run.y0 { by } else { 0 };
+            assert!(
+                greatest(&grown) <= bound as f64 + 1e-6,
+                "at {at_y}, by {by}"
+            );
+            assert!(least(&grown) >= -1e-6, "at {at_y}, by {by}");
+        }
+    }
+}
+
+#[test]
+fn a_well_that_a_path_crosses_a_widened_gap_over_and_back_breaks_it() {
+    // A run whose path to its tap's contacts climbs over the arm of an
+    // L-shaped well beside it and back down: widened above the run, beyond
+    // it from its tap, through the arm, the gap stretches the arm, and each
+    // point's distance grows, by up to nearly twice the widening, though
+    // nothing between the run and its tap moved. The rows' wells, from edge
+    // to edge of the rows, send no path so; a cell's other wells are the
+    // sign-off test's, which measures the finished cell.
+    let drawing = Drawing {
+        wells: vec![r(-50_000, 1000, 2000, 2000), r(1000, 1000, 2000, 6000)],
+        contacts: vec![r(3000, 0, 3200, 200)],
+        ncomp: vec![],
+    };
+    let run = r(-3000, 3000, 0, 4000);
+    let by = 1000;
+    let grown = grown(&drawing, &run, 5000, by);
+    assert!(least(&grown) > 0.0);
+    assert!(greatest(&grown) > 1.8 * by as f64);
+    assert!(greatest(&grown) <= 2.0 * by as f64 + 1e-6);
 }

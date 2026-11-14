@@ -559,15 +559,19 @@ class MarksTest(unittest.TestCase):
 
     def test_a_step_nearer_than_its_distances(self) -> None:
         """M1's region on y, the wider, which the rows draw at the drawn
-        figure (`Tech.relaxed_step_end`, GF180MCU's DFM.11), cut short of a
-        diffusion end's least length from its gate, or reaching nearer
+        figure (tech.rs's `relaxed_step_end`, GF180MCU's DFM.11), cut short
+        of a diffusion end's least length from its gate, or reaching nearer
         MD1's than poly's least space to diffusion."""
+        # How far the drawn end region reaches past the least, by the PDK,
+        # at the least gate: gf180mcuD's 440 nm end at DFM.11's 110 %, 485
+        # nm on its 5 nm grid; sky130A's, which has no such figure, none.
+        past = {"gf180mcuD": (440, 45), "sky130A": (265, 0)}
         for name in testing.PDKS:
             tech = Tech(_tech(name).pdk)
             end = mos.dimensions(tech, tech.width("poly")).end
             space = tech.space("poly", "diff")
-            # How far the drawn end region reaches past the least.
-            relaxed = tech.relaxed_step_end(end) - end
+            least, relaxed = past[name]
+            self.assertEqual(end, least, name)
 
             def moved(by: int) -> Callable[[list[Shape]], list[Shape]]:
                 def change(shapes: list[Shape]) -> list[Shape]:

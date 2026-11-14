@@ -97,6 +97,8 @@ py_test(
         ":devices",
         "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/layout:cells",
+        "//ic/ledare/layout/rows:placement",
+        "//ic/ledare/layout/rows:redrawing",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:sky130A_descriptor",
     ],
