@@ -30,7 +30,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::process::ExitCode;
 use std::sync::Arc;
 
-use stick::{
+use stick_frontend::{
     DescriptorPool, Diagnostic, DynamicMessage, Facts, Pdk, PdkLayers, Schema, VariantFacts,
     check_variants, print, read, switches,
 };

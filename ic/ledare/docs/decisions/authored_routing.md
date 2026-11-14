@@ -4253,13 +4253,15 @@ already says that something moved).
 ## Stick diagrams
 
 A stick diagram, `<block>.stk`, states a block's rows and routing in the Stick
-format ([stick_format.md](../stick_format.md)), which the Rust crate `stick`
-(`ic/ledare/layout/stick/`) reads, evaluates and checks in each variant of its
-block. No block draws from one yet: their lowering and the blocks' port are
-[proposals/stick_blocks.md](../proposals/stick_blocks.md), and how the front end
-was built is [proposals/done/stick.md](../proposals/done/stick.md). A change to
-the format or its front end reads this section; a change to stick_format.md that
-departs from an entry here edits the entry too.
+format ([stick_format.md](../stick_format.md)), which Stick's front end, the
+Rust crate `stick_frontend` (`ic/ledare/layout/stick/frontend/`), reads,
+evaluates and checks in each variant of its block, and Stick's expansion
+(`ic/ledare/layout/stick/expansion/`) is to compile into the rows' declarations
+and the routing IR. No block draws from one yet: their lowering and the blocks'
+port are [proposals/stick_blocks.md](../proposals/stick_blocks.md), and how the
+front end was built is [proposals/done/stick.md](../proposals/done/stick.md). A
+change to the format, its front end or its expansion reads this section; a
+change to stick_format.md that departs from an entry here edits the entry too.
 
 **A stick diagram is a stored text of a block's rows and routing, a client of
 the routing IR distinct from it, which lowers to the IR as a picture does.** A
@@ -4477,6 +4479,27 @@ unpaired points. A `Diagnostic` is a place, a message and the variants that it
 holds in, merged across them, none for one of reading. `stick_check` checks a
 diagram in every declared variant of its block and prints each diagnostic with
 its variants, then the unpaired points.
+
+**Stick's expansion depends on its front end, never the reverse, and Bazel's
+visibility enforces it.** The front end reads, evaluates and checks a diagram
+alone, which `stick_fmt` (in `//:format`) and `stick_check` need without any
+placement or IR; the expansion compiles its `Variant` into the rows'
+declarations and the routing IR on the placed rows. The expansion's package is
+visible only to the packages downstream of it, which its package group names one
+by one, its own, `//ic/framework_tests` and `//scratch`, with the front end's
+negated; the step that adds a user of the expansion, as the framework's entry
+([proposals/stick_blocks.md](../proposals/stick_blocks.md), step 3), adds its
+package there. No package that the front end depends on, as the rows', can see
+the expansion, so visibility, which checks direct dependencies only, refuses
+every path from the front end, direct or not. That keeps the expansion's code
+out of the front end. The front end does use the rows' crate
+(`//ic/ledare/layout/rows:rows_rust`), for its patterns' parsers and
+`text::Value`, and names no type of graph.proto or statements.proto, which only
+the expansion writes. *Rejected:* one crate with modules (nothing would stop the
+checks from reaching the IR); visibility to Ledare's users but the front end
+(the rows' package, which the front end uses, would see the expansion, and a
+path through it would pass); a test of transitive dependencies (not needed while
+visibility refuses every path).
 
 **The front end reads each variant as the build writes it: its merged parameters
 in binary, decoded by the block's own descriptors, its circuit from its
