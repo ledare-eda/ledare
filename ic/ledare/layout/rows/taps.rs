@@ -2,15 +2,40 @@
 //! once the rows are placed, that each transistor row is within the PDK's
 //! latch-up distance of its taps ([`check_distances`]), by the tap
 //! distance that the sign-off check holds a finished cell to, the crate
-//! `taps` (rows/taps.py, whose docstring says what the rows rely on and
-//! what this guarantees); how far apart the rows may move before a row
-//! isn't held ([`holds`]), and at each step of its limit ([`limits`]).
+//! `taps` (ic/ledare/layout/taps/taps.py calls it), so that the rows draw
+//! their taps by the rule that the check holds them to; how far apart the
+//! rows may move before a row isn't held ([`holds`]), and at each step of
+//! its limit ([`limits`]).
 //!
-//! Every answer is Python's: the tap distance's floats are the crate
-//! `taps`'s, which taps.py's are; a slack is the floor of the float that
-//! [`holds`] computes from the limit, the tolerance and the distances in
-//! the order that rows/taps.py wrote them ([`left`]); and an error is its
-//! words.
+//! The rows are bottom up, planned (`planning`) and drawn: a drawn row's
+//! kind (`mos::Row::kind`) says whether it is in an n-well
+//! (`checking::in_well`), a run of neighbouring rows in one shares it, as
+//! `stacking` draws it, and the rows outside wells are all on the
+//! substrate. A tap row reaches a transistor row if it is on the row's bulk
+//! net and no row between them is in a well if the row isn't, or outside
+//! one if it is (SKY130's LU.2 measures the distance around wells).
+//!
+//! Before the rows are placed, their bulk nets are checked: that they share
+//! them as the substrate and the wells join them, and that a tap row
+//! reaches every transistor row (`checking::native_problems`). Once the
+//! rows are placed, native placement checks each transistor row by the
+//! sign-off check's measure ([`drawing`], [`check_distances`]): the
+//! furthest point of its diffusion from the contacts of the nearest tap row
+//! that reaches it on either side, alone or both together, around the
+//! wells that `stacking` draws, within what the PDK's rules allow its
+//! devices at its space to an n-well (`Tech::tap_distance`, which a PDK
+//! must give). And it says how far apart the rows may move before a row
+//! isn't ([`holds`]), for a lowering that widens the gaps between them, at
+//! each step of the limit that a wider space to an n-well reaches,
+//! measured with every gap at its least ([`limits`]). Errors start with the
+//! row's source: the line of code that declared it, or, in the tests, a
+//! picture's "line 4".
+//!
+//! Every answer is that of the Python that this replaced
+//! (proposals/done/rows_in_rust.md): the tap distance's floats are the
+//! crate `taps`'s; a slack is the floor of the float that [`holds`]
+//! computes from the limit, the tolerance and the distances in the order
+//! that its docs write them ([`left`]); and an error is its words.
 
 use std::collections::BTreeSet;
 
@@ -25,17 +50,10 @@ use crate::planning::Row;
 use crate::stacking::{self, Stacked};
 use crate::{Error, Result};
 
-/// The layers of a row's shapes that [`drawing`], [`check_distances`] and
-/// [`limits`] read, of its tap rows, those with a rail, alone: their
-/// contacts, nothing else of their shapes, nor of a transistor row's or a
-/// passive row's; and [`reaching`] reads none. The extension reads no more
-/// of the rows that it gives them.
-pub const TAP_LAYERS: [&str; 1] = ["contact"];
-
 /// The tap rows of `bulk` that reach transistor row `i`, by index, bottom
 /// up, in the rows as `placed`: in the same well, or outside wells as the
 /// row is, with no row of the other kind between them, a well ending below
-/// each of `breaks` (rows/taps.py's `reaching`).
+/// each of `breaks`.
 pub fn reaching(
     rows: &[Row],
     placed: &[mos::Row],
@@ -110,9 +128,9 @@ fn contacts(row: &mos::Row) -> Vec<Rect> {
 /// is from that tap row's contacts alone (`alone`); where there are two and
 /// neither holds it alone, how far it is from both together (`both`), and,
 /// where both hold it, the greatest sum of a point's distances to each
-/// (`summed`); and `actual`, the nearest of all `sides` together.
-///
-/// Mirrored: `ic.ledare.layout.rows.taps.Held`.
+/// (`summed`); and `actual`, the nearest of all `sides` together,
+/// regardless of the limit, for the row's description, which doesn't choose
+/// its hold.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Held {
     pub row: usize,
@@ -137,8 +155,7 @@ fn nearest(alone: &[Furthest]) -> Result<usize> {
 }
 
 /// How far `held`'s furthest point is from the tap rows that hold it: the
-/// nearer alone, or both together where that is nearer (rows/taps.py's
-/// `Held.furthest`).
+/// nearer alone, or both together where that is nearer.
 pub fn furthest(held: &Held) -> Result<Furthest> {
     let near = held.alone[nearest(&held.alone)?];
     Ok(match held.both {
@@ -148,8 +165,7 @@ pub fn furthest(held: &Held) -> Result<Furthest> {
 }
 
 /// The tap rows whose contacts [`furthest`] measures from: the nearer
-/// alone, or both together where neither holds it alone (rows/taps.py's
-/// `Held.holding`).
+/// alone, or both together where neither holds it alone.
 pub fn holding(held: &Held) -> Result<Vec<usize>> {
     let j = nearest(&held.alone)?;
     Ok(match held.both {
@@ -255,9 +271,13 @@ fn sides(
 /// it in `drawn`, the rows' [`drawing`]: the furthest point of its
 /// diffusion from the contacts of the nearest tap row that reaches it below
 /// it or above it, alone, or of both together, around the wells, within
-/// what the rules allow at its space to an n-well (rows/taps.py's
-/// `check_distances`). Returns how each transistor row is held, bottom up;
-/// a `RowsError` names the first that isn't.
+/// what the rules allow at its space to an n-well, which the rows' whole
+/// `drawn` gives. As the tap rows span the rows, a further one on one side
+/// holds no point nearer, so this is the check's measure with every tap
+/// row of the rows that reaches it, or more. Returns how each transistor
+/// row is held, bottom up; a `RowsError` names the first that isn't. The
+/// rows must have passed the checks of their taps and bulks
+/// (`checking::native_problems`).
 pub fn check_distances(
     tech: &Tech,
     rows: &[Row],
@@ -350,8 +370,6 @@ fn check_by(
 /// of which is the row itself where one tap row holds it alone, may move at
 /// most `slack` nm further apart than they are placed. `taps` are the tap
 /// rows that hold it, and `limit` its latch-up distance (nm).
-///
-/// Mirrored: `ic.ledare.layout.rows.taps.Hold`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Hold {
     pub row: usize,
@@ -364,7 +382,7 @@ pub struct Hold {
 
 /// `room`, in whole nm, none where it is less than none: the floor of the
 /// float that [`holds`] computes, from the limit, the tolerance and the
-/// tap distances, in the order that rows/taps.py writes them; Python's
+/// tap distances, in the order that [`holds`]' docs write them; Python's
 /// errors where `math.floor` has no int of it.
 fn left(room: f64) -> Result<i64> {
     if room.is_nan() {
@@ -382,7 +400,28 @@ fn left(room: f64) -> Result<i64> {
 
 /// What holds each transistor row within its latch-up distance, L, as the
 /// gaps between the rows widen, from how it is held as placed
-/// ([`check_distances`]), as rows/taps.py's `holds` says.
+/// ([`check_distances`]), each reach keeping the row's distance, measured
+/// again, within L - t, t the tap distance's tolerance (`TOLERANCE_NM`), by
+/// which its measure may exceed the furthest point's distance. Derived from
+/// the premise that a point's distance to a tap row grows by no more than
+/// the gaps between them widen, which the rows' wells keep
+/// (decisions/rows.md, "As a lowering spreads the rows, ..."):
+/// - The tap row that holds it nearer alone, where that is within its
+///   distance: the two rows may move apart by L - t - d, d its furthest
+///   point's distance from the tap row (the lower of two as near).
+/// - Else the tap rows either side, which hold it together: they may move
+///   apart by the more of L - t - F, F its furthest point's distance from
+///   both together, and 2(L - t) - S, S the greatest sum of a point's
+///   distances to each. Widened by s1 below the row and s2 above it, a
+///   point's distance from both is at most min(dA + s1, dB + s2), which is
+///   at most min(dA, dB) + s1 + s2 and at most (dA + dB + s1 + s2) / 2, so
+///   within L - t where s1 + s2 <= L - t - F, or where (S + s1 + s2) / 2 <=
+///   L - t.
+/// - Else the row and the nearer may move no further apart.
+///
+/// Each slack is the floor, in whole nm, of the float computed from the
+/// limit, the tolerance and the tap distances in that order ([`left`]),
+/// and none where that is less than none.
 pub fn holds(held: &[Held]) -> Result<Vec<Hold>> {
     let t = TOLERANCE_NM;
     let mut found = Vec::new();
@@ -468,8 +507,6 @@ pub fn holds(held: &[Held]) -> Result<Vec<Hold>> {
 /// beyond the rows' as measured (`needs`, (reach, space) pairs, none for
 /// the first), and what holds the row there as the rows move apart
 /// (`hold`).
-///
-/// Mirrored: `ic.ledare.layout.rows.taps.Step`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Step {
     pub limit: i64,
@@ -479,8 +516,6 @@ pub struct Step {
 
 /// Transistor row `row`'s steps of its latch-up limit as the rows move
 /// apart, from the least limit up.
-///
-/// Mirrored: `ic.ledare.layout.rows.taps.Limits`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Limits {
     pub row: usize,
@@ -491,7 +526,11 @@ pub struct Limits {
 /// apart from `placed` (`Tech::tap_limits`), measured in `drawn`, the
 /// rows' [`drawing`], as [`check_distances`] measures them; `held`,
 /// [`check_distances`]'s of the same rows as placed, lends its measures
-/// where given (rows/taps.py's `limits`).
+/// where given: at each step, the tap rows that [`holds`] gives at its
+/// limit, from the nearer of the nearest tap rows either side alone, else
+/// both together, a step at which none holds the row left out
+/// (decisions/rows.md, "As a lowering spreads the rows, ..."). It refuses
+/// no row, as [`check_distances`] refuses the rows as placed.
 pub fn limits(
     tech: &Tech,
     rows: &[Row],
@@ -600,8 +639,7 @@ pub type TapStep = (i64, Vec<(i64, i64)>);
 
 /// Row `i`'s `steps`, each with the tap rows that hold it at its limit
 /// ([`holds`]), from the measures of [`limits`]: the nearer of `sides`
-/// alone, else both together; a step at which neither holds it left out
-/// (rows/taps.py's `_steps`).
+/// alone, else both together; a step at which neither holds it left out.
 pub fn steps(
     i: usize,
     steps: &[TapStep],

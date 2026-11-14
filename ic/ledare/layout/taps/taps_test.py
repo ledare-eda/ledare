@@ -238,7 +238,7 @@ def _alone(drawing: taps.Drawing, contacts: Sequence[Rect]) -> taps.Distances:
 class WidestSumTest(unittest.TestCase):
     """The greatest sum of a point's distances to two tap rows' contacts,
     around n-wells, which says how far apart the two may move and still
-    hold a row between them (rows/taps.py)."""
+    hold a row between them (rows/taps.rs)."""
 
     def test_between_straight_tap_rows_every_sum_is_their_distance(self) -> None:
         """Between two straight runs of contact, each longer than the run of
@@ -320,7 +320,7 @@ def _widened(drawing: taps.Drawing, at: int, by: int) -> taps.Drawing:
 
 class WidenedTest(unittest.TestCase):
     """What widening a gap does to a point's distance to a tap's contacts:
-    the premise of the rows' reach (rows/taps.py, `holds`), that it grows
+    the premise of the rows' reach (rows/taps.rs, `holds`), that it grows
     by no more than the gaps between the two widen, which holds of a
     shortest path that crosses each of those gaps once, as the rows' wells
     let a path do; and of one that a well sends over and back across a

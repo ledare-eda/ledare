@@ -811,10 +811,10 @@ PDK's tap distance is per device class, ..."), and the rows call
 ic/ledare/layout/taps/taps.py (verification.md, "The tap distance is the
 furthest point's, ..."), which the sign-off test holds the finished cell to, on
 the rows as placed: the wells that `stacking` draws, the tap rows' contacts and
-the NMOS rows' diffusion, n-type outside wells (`taps.drawing`).
-`taps.check_distances` measures a transistor row from the nearest tap row that
-reaches it below it and above it (`taps.reaching`), alone, and for feasibility
-from both together where neither holds it alone. Separately, `Held.actual`
+the NMOS rows' diffusion, n-type outside wells (rows/taps.rs's `drawing`). Its
+`check_distances` measures a transistor row from the nearest tap row that
+reaches it below it and above it (`reaching`), alone, and for feasibility from
+both together where neither holds it alone. Separately, a `Held`'s `actual`
 always measures the nearest of both together, reusing that solve where it was
 needed for feasibility, so the reported distance and point do not depend on the
 PDK's limit. Descriptions retain this measurement without solving again;
@@ -852,11 +852,11 @@ seconds more, and framework tests that draw many timed out).
 premise allows, less the module's tolerance, from the rows placed with every gap
 at its least: L − t − d from one tap row, max(L − t − F, 2(L − t) − S) between
 two, at each step of L that the space to an n-well reaches as they move apart, a
-choice of the solve's.** `taps.limits` gives the lowering the rows that keep
-each transistor row within its tap distance L as the gaps between them widen
-(`Reach`), from the measures of the rows placed with every gap at its least, as
-placement places them with no gap stated (`NativeRows.least`), which no
-statement changes: d, the furthest point's distance from the one tap row that
+choice of the solve's.** rows/taps.rs's `limits` gives the lowering the rows
+that keep each transistor row within its tap distance L as the gaps between them
+widen (`Reach`), from the measures of the rows placed with every gap at its
+least, as placement places them with no gap stated (`NativeRows.least`), which
+no statement changes: d, the furthest point's distance from the one tap row that
 holds it alone; or, where only the nearest tap rows either side hold it
 together, F, the furthest point's distance from both together (the greatest,
 over its points, of the nearer of the two), and S, the greatest sum of a point's
@@ -875,11 +875,11 @@ it no option; and every piece of n-type diffusion outside wells within the
 rule's reach of the row at the least placement at least the step's space from
 every n-well, each such space a difference of the offsets of the rows that set
 the two's edges, the piece's own row's and the well's first or last row's
-(`stacking.edged`), exact as the rows' x is fixed: a piece dx across from a well
-stands √(s² − dx²) above or below it. The pieces within the reach at the least
-placement include those within it wherever the rows stand further apart, so a
-step asks its space of more pieces than the rules do, a conservative rule
-written down so (authored_routing.md, "The lowering's input, the IR and the
+(rows/stacking.rs's `edged`), exact as the rows' x is fixed: a piece dx across
+from a well stands √(s² − dx²) above or below it. The pieces within the reach at
+the least placement include those within it wherever the rows stand further
+apart, so a step asks its space of more pieces than the rules do, a conservative
+rule written down so (authored_routing.md, "The lowering's input, the IR and the
 statements, ..."). The discovery and the room read what every option holds, no
 space: the rows that every option's reach spans, from the highest lower row to
 the lowest upper one, at most the largest of the options' slacks further apart
@@ -895,17 +895,17 @@ point is then at most min(dA + s1, dB + s2) from the two tap rows, which is at
 most min(dA, dB) + s1 + s2 and at most (dA + dB + s1 + s2) / 2: within L − t
 where s1 + s2 ≤ L − t − F, or where (S + s1 + s2) / 2 ≤ L − t. The rows keep the
 premise. Placed again wider (`Layout._widened`), each row moves up whole by the
-gaps below it, its x kept, and `stacking.implants_and_wells` draws each run of
-rows in a well as one rectangle from edge to edge of the rows, which stretches
-where a gap within the run widens. As no row of the other kind stands between a
-row and a tap row that reaches it (`taps.reaching`), no well stands between
-them, and a point's shortest path to the tap row's contacts is a straight
-segment, outside every well or within the one rectangle of both, which crosses
-each gap between them once and no other. A well that sent a path across a
-widened gap and back, as one beside the row whose arm the path climbs over does,
-would lengthen it by up to twice that gap's widening, a gap that needn't be
-between the row and the tap row at all; the rows draw none (rows/taps_test.py
-widens random gaps of rows in wells and outside them, and
+gaps below it, its x kept, and rows/stacking.rs's `implants_and_wells` draws
+each run of rows in a well as one rectangle from edge to edge of the rows, which
+stretches where a gap within the run widens. As no row of the other kind stands
+between a row and a tap row that reaches it (rows/taps.rs's `reaching`), no well
+stands between them, and a point's shortest path to the tap row's contacts is a
+straight segment, outside every well or within the one rectangle of both, which
+crosses each gap between them once and no other. A well that sent a path across
+a widened gap and back, as one beside the row whose arm the path climbs over
+does, would lengthen it by up to twice that gap's widening, a gap that needn't
+be between the row and the tap row at all; the rows draw none
+(rows/taps_tests.rs widens random gaps of rows in wells and outside them, and
 layout/taps/taps_test.py draws such a well). If the premise ever failed, the
 rows placed again, which `check_distances` measures again, or the sign-off test,
 which measures the finished cell, would find the row beyond its distance.
@@ -1285,16 +1285,17 @@ reading of SkyWater's "15um between taps" where a chip marks areaid.ld: the rule
 rests on Magic's DRC passing what such a fixture draws, which the check tests
 among them run. A fixture that 6 um draws keeps the descriptor, so that it draws
 what sky130A draws; !300 lists the fixtures that 6 um refused. A fixture whose
-subject is the tap distance, the reaches of rows/taps_test.py and the
-conformance suite's, is held to 6 um. A layout generator caches a copy's cells
-apart from the descriptor's (layout_library.md, "A layout generator caches a
-cell by its parameters and the `Pdk` object that drew it, ..."), so a test may
-draw at both. *Rejected:* tap rows or narrower devices in every fixture that 6
-um refuses (each would be another fixture, whose figures its tests pin, for a
-hazard that isn't their subject, and the random pictures would need a tap row
-beside every row); every fixture that 6 um refuses at 15 um, the reaches' too
-(the reach would be tested only at a figure that no block draws at, where it was
-at 6 um that the low-offset OTA needed its tap rows to move further apart than
-5a let them, "As a lowering spreads the rows, ..."); every fixture of Ledare's
-at 15 um, those that 6 um draws too (41 test files, which would stop drawing
-what sky130A draws where they can).
+subject is the tap distance, the reaches of rows/taps_tests.rs,
+rows/native_test.py's `TapDistanceTest` and the conformance suite's, is held to
+6 um. A layout generator caches a copy's cells apart from the descriptor's
+(layout_library.md, "A layout generator caches a cell by its parameters and the
+`Pdk` object that drew it, ..."), so a test may draw at both. *Rejected:* tap
+rows or narrower devices in every fixture that 6 um refuses (each would be
+another fixture, whose figures its tests pin, for a hazard that isn't their
+subject, and the random pictures would need a tap row beside every row); every
+fixture that 6 um refuses at 15 um, the reaches' too (the reach would be tested
+only at a figure that no block draws at, where it was at 6 um that the
+low-offset OTA needed its tap rows to move further apart than 5a let them, "As a
+lowering spreads the rows, ..."); every fixture of Ledare's at 15 um, those that
+6 um draws too (41 test files, which would stop drawing what sky130A draws where
+they can).

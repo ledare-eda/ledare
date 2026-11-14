@@ -26,7 +26,6 @@ py_library(
         "planning.py",
         "rings.py",
         "stacking.py",
-        "taps.py",
     ],
     deps = [
         ":placed",
@@ -246,34 +245,6 @@ py_test(
     ],
 )
 
-py_test(
-    name = "stacking_test",
-    size = "small",
-    srcs = ["stacking_test.py"],
-    deps = [
-        ":placement",
-        ":testing",
-        "//ic/ledare/layout:cells",
-        "//ic/ledare/layout/devices",
-    ],
-)
-
-py_test(
-    name = "taps_test",
-    size = "small",
-    srcs = ["taps_test.py"],
-    deps = [
-        ":placement",
-        ":testing",
-        "//ic/ledare/circuit:circuit_py_pb2",
-        "//ic/ledare/layout:cells",
-        "//ic/ledare/layout/devices",
-        "//ic/ledare/layout/taps",
-        "//ic/ledare/pdk:pdk_py_pb2",
-        "@pypi//numpy",
-    ],
-)
-
 # Capacitor rows in native placement: their drawing, terminals and bound,
 # their place among the rows, and the rows' implants and wells around them.
 py_test(
@@ -379,8 +350,10 @@ pyo3_module(
 # checks and patterns (declarations.py, and native.py's passive rows' and
 # frames' constructors), the rows' checks (checking.rs), the mirroring
 # (mirroring.py), the planning (planning.py), the building (building.py),
-# the stacking (stacking.py), the rings (rings.py), the rows' taps (taps.py)
-# and the assembly (native.py), on the messages of placement.proto
+# the stacking (of whose Python stacking.py's `least_gap` alone stays), the
+# rings (rings.py), the rows' taps (whose Python is gone, as native
+# placement calls them whole) and the assembly (native.py), on the messages
+# of placement.proto
 # (messages.rs), which the wrappers call through placement_extension, and
 # the Stick front end reads a row's pattern and checks a declaration with.
 # Built with overflow checks, so that a sum of fingers, a scaled fraction or
@@ -432,11 +405,13 @@ rust_library(
     ],
 )
 
-# What the Python tests, which test the crate through the wrappers, don't
-# reach: the patterns' and the problems' words where no wrapper's caller
-# asks, the dicts' orders, Python's text as the crate reads it, and the
-# stages' steps that the tests once called by their private names, on each
-# PDK's descriptor.
+# The stacking's and the rows' taps' tests, on rows made for a test and on
+# rows built by the stages as native placement builds them; and what the
+# Python tests, which test the rest of the crate through the wrappers,
+# don't reach: the patterns' and the problems' words where no wrapper's
+# caller asks, the dicts' orders, Python's text as the crate reads it, and
+# the stages' steps that the tests once called by their private names, on
+# each PDK's descriptor.
 rust_test(
     name = "rows_rust_test",
     size = "small",

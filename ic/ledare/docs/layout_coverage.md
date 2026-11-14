@@ -492,7 +492,7 @@ implemented.
 [spec-code]: ../spec/spec.py
 [strongarm]: ../../blocks/strongarm/strongarm_layout.py
 [strongarm-parameters]: ../../blocks/strongarm/strongarm.proto
-[taps]: ../layout/rows/taps.py
+[taps]: ../layout/rows/taps.rs
 [technique-tests]: ../layout/techniques_test.py
 [verification-deferred]: decisions/verification.md#deferred
 [whole-columns]: pictures.md#whole-columns

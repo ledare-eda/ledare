@@ -45,7 +45,7 @@ lands on it needs, which the lowering draws by the same figure
 (`Dimensions.room`).
 
 Implants and wells are drawn over the rows by `rows` (see
-ic/ledare/layout/rows/stacking.py).
+ic/ledare/layout/rows/stacking.rs).
 
 The rows are drawn in Rust, by the crate `devices` (mos.rs), which this
 module calls through ic.ledare.layout._core with the rules that its `Tech`

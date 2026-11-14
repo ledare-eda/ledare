@@ -1078,7 +1078,7 @@ message Unchecked {
 
 // How far any point of a transistor's diffusion may be from the contacts
 // of the nearest tap of its well or of the substrate, so that it can't
-// latch up. The rows keep to it (ic/ledare/layout/rows/taps.py).
+// latch up. The rows keep to it (ic/ledare/layout/rows/taps.rs).
 message TapDistance {
   oneof answer {
     TapDistances limits = 1;

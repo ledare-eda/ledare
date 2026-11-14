@@ -1,8 +1,8 @@
 //! What the Python tests, which test the assembly through rows/native.py,
 //! don't reach: a tap row's rail on a matched group's net, which
 //! native_test once called by its private name, a reach's words and rows
-//! where two tap rows hold a row alike, which taps_test did, and the
-//! integer square root that a step's space reads.
+//! where two tap rows hold a row alike (their hold is taps_tests.rs's), and
+//! the integer square root that a step's space reads.
 
 use super::*;
 use crate::fixtures::varied;
