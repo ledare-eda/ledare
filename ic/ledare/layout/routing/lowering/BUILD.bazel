@@ -75,6 +75,75 @@ py_library(
     ],
 )
 
+# A lowering request's trace (proposals/lowering_in_rust.md, "Comparing"):
+# its events, which the Python's test-only hook (tracing.py) writes and the
+# Rust's comparison reads.
+proto_library(
+    name = "trace_proto",
+    srcs = ["trace.proto"],
+    deps = ["//ic/ledare/layout/routing:graph_proto"],
+)
+
+py_proto_library(
+    name = "trace_py_pb2",
+    deps = [":trace_proto"],
+)
+
+# The Python lowering's hook, test-only: it patches the library at import
+# so that, within `tracing.recording`, each request writes its trace.
+py_library(
+    name = "tracing",
+    testonly = True,
+    srcs = ["tracing.py"],
+    deps = [
+        ":cpsat",
+        ":lowering",
+        ":trace_py_pb2",
+        "//ic/ledare/layout/routing:ir",
+        "@pypi//numpy",
+    ],
+)
+
+# The hook on a picture fixture and on the landing fixture's track with its
+# rows too near and image_gaps_test.py's rows whose solve narrows its
+# conflict, where every kind of event and every request occurs, and on
+# metrics called directly.
+py_test(
+    name = "tracing_test",
+    size = "small",
+    srcs = ["tracing_test.py"],
+    deps = [
+        ":lowering",
+        ":trace_py_pb2",
+        ":tracing",
+        "//ic/ledare:units",
+        "//ic/ledare/layout",
+        "//ic/ledare/layout/routing",
+        "//ic/ledare/layout/routing/pictures",
+        "//ic/ledare/layout/routing/pictures:fixture_goldens",
+        "//ic/ledare/layout/routing/pictures:landing_cases",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:sky130A_descriptor",
+        "//ic/ledare/schematic",
+    ],
+)
+
+# Writes the traces of the requests that drawing the picture fixtures
+# makes, `bazel run` with --output=<dir> (trace_fixtures.py).
+py_binary(
+    name = "trace_fixtures",
+    testonly = True,
+    srcs = ["trace_fixtures.py"],
+    deps = [
+        ":trace_py_pb2",
+        ":tracing",
+        "//ic/ledare/layout/routing/pictures:fixture_goldens",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "//ic/ledare/pdk:sky130A_descriptor",
+        "//tools/python:protobuf",
+    ],
+)
+
 # The lowering's records of the objects that the routing keeps its shapes
 # from (rows.Object).
 py_test(

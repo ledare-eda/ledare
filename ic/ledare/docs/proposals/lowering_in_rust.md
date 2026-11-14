@@ -529,7 +529,12 @@ else of `//...` reruns.
     and the replay's runner, on MR 11.8's curated corpus and on a full recording
     that 11.8's recorder writes. It compares empty prefixes, and shows the
     comparison failing where one event of a Python trace is changed by hand.
-    About 1,000 lines of Python, 300 of Rust.
+    About 1,000 lines of Python, 300 of Rust. Status: trace.proto and the
+    Python's hook (tracing.py, which patches the library at import, its sources
+    unchanged) are in, with a runner that writes the traces of the requests that
+    drawing the picture fixtures makes (trace_fixtures), as 11.8's recording
+    isn't yet; tracing_test holds the hook to every kind of event and every
+    request.
 
 05. **The model and the metric,** about 3,240 lines of Python: placing, rows,
     request, results, graph_order, constraints (the differences, Bellman-Ford's
