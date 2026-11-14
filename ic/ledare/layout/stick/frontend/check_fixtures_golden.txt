@@ -147,7 +147,7 @@ declarations.stk:14:75: a row of resistors' pattern "R1 R1": flips R2, which it 
                 chain := resistors("R1 R1", body := rail("vss"), turned = ["R2"]),
                                                                           ^^^^^^
 declarations.stk:15:35: a row of capacitors' pattern "": it names no capacitor; a row names one (in gf180mcuD, sky130A)
-                cap := capacitors(""),
+                cap := capacitors("", contacts = "left"),
                                   ^^
 declarations.stk:16:47: rail_width is 0; a rail's width is a positive whole number of nanometres, or None for the PDK's least (in gf180mcuD, sky130A)
                 bottom := rail("vss", width = 0),
@@ -519,7 +519,7 @@ schematic.stk:13:75: a row of resistors' pattern "R1 M0": flips R9, which it doe
                 chain := resistors("R1 M0", body := rail("vss"), turned = ["R9"]),
                                                                           ^^^^^^
 schematic.stk:14:35: a row of capacitors' pattern "C1 | C1": a row draws one capacitor, so it has no axis, "|" (in gf180mcuD, sky130A)
-                cap := capacitors("C1 | C1"),
+                cap := capacitors("C1 | C1", contacts = "right"),
                                   ^^^^^^^^^
 schematic.stk:19:9: "Q7" is no device of the schematic (in gf180mcuD, sky130A)
         same_metal(["M1", "Q7"], coverage = "none"),

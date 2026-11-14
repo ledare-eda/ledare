@@ -832,6 +832,7 @@ impl Walker<'_, '_> {
                     let row = &row.thing;
                     if self.exists(&row.entry) {
                         self.formula(&row.pattern);
+                        self.formula(&row.contacts);
                         self.optional(&row.turned);
                     }
                 }

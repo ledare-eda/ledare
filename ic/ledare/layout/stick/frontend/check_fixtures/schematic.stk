@@ -11,7 +11,7 @@ layout(
                 pair := row("M1 R1 | M2", sd = "up"),
                 loads := row("M3 | M4 | M9", sd = "down"),
                 chain := resistors("R1 M0", body := rail("vss"), turned = ["R9"]),
-                cap := capacitors("C1 | C1"),
+                cap := capacitors("C1 | C1", contacts = "right"),
             ],
         ),
     ],

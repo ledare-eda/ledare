@@ -16,7 +16,8 @@
 //!   (`resistors(...)`), whose `turned` is its `flipped` and whose `body`
 //!   is its own tap, which is no row of its own and states none of a tap
 //!   row's options, as the front end refuses them, and a `capacitors` a row
-//!   of one capacitor (`capacitors(...)`). Tracks are no rows. A row and a
+//!   of one capacitor (`capacitors(...)`), with the side of its contacts.
+//!   Tracks are no rows. A row and a
 //!   rail are named by their labels, "" where they have none, as Python's
 //!   are where no `name` is given.
 //! - A rail whose `ring` names another is the bottom of a guard ring whose
@@ -45,15 +46,13 @@
 //! and check theirs, so that a diagram's declaration and Python's agree by
 //! construction: a row's pattern by `row`, a ring by `ring`, a row of
 //! resistors' sides by `resistors`, a row of a capacitor's by
-//! `capacitor_words`. What it refuses, the front end has refused already
+//! `capacitors`. What it refuses, the front end has refused already
 //! in a variant that resolves, but for what no check of the front end's
 //! reads: a frame's name and rows, and the frames' alignment.
 //!
-//! A row of a capacitor states no side of its contacts (`contacts`), which
-//! a diagram can't say yet (proposals/done/stick.md, "Open questions",
-//! "What today's rows declare that the format doesn't"), so the rows'
-//! placement refuses it as Python's `Capacitors` refuses one without; nor
-//! does a row of taps state its own width (`width`), for the same reason.
+//! A row of taps states no width of its own tap (`width`), which a diagram
+//! can't say yet (proposals/done/stick.md, "Open questions", "What today's
+//! rows declare that the format doesn't").
 
 use std::collections::BTreeSet;
 
@@ -310,23 +309,26 @@ impl Expansion<'_> {
         Native::Resistors(found)
     }
 
-    /// `capacitors(...)`: its capacitor as `capacitors` reads it, with no
-    /// side of its contacts, which a diagram can't state.
+    /// `capacitors(...)`: its capacitor and the side of its contacts as
+    /// `capacitors` reads them.
     fn capacitors(&mut self, id: Id, row: &stick_frontend::variant::Capacitors) -> Native {
         let name = Value::Str(self.label(id));
+        let contacts = Value::from(row.contacts.as_str());
         let text = &row.pattern.text;
-        let names = rows_declarations::capacitor_words(text)
-            .and_then(|names| rows_declarations::one_capacitor(&names).map(|()| names))
-            .unwrap_or_else(|wrong| {
-                let code = rows_declarations::capacitors_call(text, &name, &Value::None);
-                self.refused(id, &code, wrong);
-                row.pattern.left.clone()
-            });
-        Native::Capacitors(Capacitors {
+        let names = rows_declarations::capacitors(text, &contacts).unwrap_or_else(|wrong| {
+            let code = rows_declarations::capacitors_call(text, &name, &contacts);
+            self.refused(id, &code, wrong);
+            row.pattern.left.clone()
+        });
+        let found = Capacitors {
             names,
             name,
-            contacts: Value::None,
-        })
+            contacts,
+        };
+        if let Err(wrong) = rows_declarations::check_capacitors(&found) {
+            self.refused(id, &rows_declarations::capacitors_repr(&found), wrong);
+        }
+        Native::Capacitors(found)
     }
 
     /// The guard rings of `rows`, as `ring(...)` states them on their

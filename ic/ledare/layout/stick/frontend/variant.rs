@@ -254,6 +254,9 @@ pub struct Resistors {
 pub struct Capacitors {
     /// Its pattern.
     pub pattern: Pattern,
+    /// The side of its top plates on which its bottom plate's cuts stand,
+    /// `Edge::Left` or `Edge::Right`.
+    pub contacts: Edge,
     /// The units that stand upside down.
     pub turned: Vec<String>,
 }

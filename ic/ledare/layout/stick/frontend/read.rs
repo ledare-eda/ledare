@@ -1368,13 +1368,20 @@ impl<'t> Reader<'t> {
     }
 
     fn capacitors(&mut self, call: &ExprCall) -> Option<Capacitors> {
-        const SIG: Sig = sig(&["pattern"], None, &[("turned", false)], true);
+        const SIG: Sig = sig(
+            &["pattern"],
+            None,
+            &[("contacts", true), ("turned", false)],
+            true,
+        );
         let args = self.bind(call, "capacitors", &SIG)?;
         let pattern = self.formula(args.positional[0], "`capacitors`' `pattern`");
+        let contacts = self.formula(args.required("contacts"), "`capacitors`' `contacts`");
         let turned = self.optional(&args, "turned");
         let entry = self.entry(&args);
         Some(Capacitors {
             pattern: pattern?,
+            contacts: contacts?,
             turned,
             entry,
             range: args.range,

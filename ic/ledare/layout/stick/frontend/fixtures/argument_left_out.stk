@@ -9,6 +9,7 @@ layout(
             rows = [
                 top := rail("vss", vss),
                 pair := row("M1 | M2"),
+                cap := capacitors("C1"),
             ],
         ),
     ],

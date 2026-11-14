@@ -1,10 +1,9 @@
 # Proposal: blocks drawn from stick diagrams, and the pictures removed
 
-Status: proposed; step 1 is built, the rest isn't. Step 1b is to come, and step
-2 is detailed below into six MRs, 2a to 2f
-([Step 2 in detail](#step-2-in-detail)); steps 3 to 7 are to be detailed as step
-2 lands. What step 2 needs has landed: Stick's front end
-([done/stick.md](done/stick.md)), the rows' placement in Rust
+Status: proposed; steps 1 and 1b are built, the rest isn't. Step 2 is detailed
+below into six MRs, 2a to 2f ([Step 2 in detail](#step-2-in-detail)); steps 3 to
+7 are to be detailed as step 2 lands. What step 2 needs has landed: Stick's
+front end ([done/stick.md](done/stick.md)), the rows' placement in Rust
 ([done/rows_in_rust.md](done/rows_in_rust.md)), which reads `declarations.proto`
 and gives the placed rows (`placed.proto`), and the general IR and its messages
 ([lowering.md](lowering.md), steps 10 and 11).
@@ -102,14 +101,12 @@ against their blocks.
      "Stick's expansion writes a variant's rows' declarations as Python's API
      writes them, ..."), and `//ic/framework_tests:stick_declarations_test`,
      which holds each of the seven's declarations, in every declared variant of
-     its block on each PDK, to its Python's. Two differences stay, which it
+     its block on each PDK, to its Python's. One difference stays, which it
      pins: the buck stage's rings are named by their top rails, as a diagram
-     names no ring; and the Miller OTA's capacitor states no side of its
-     contacts, which its Python states as `"left"`, so its declarations don't
-     place until that is settled. The Miller OTA on sky130A isn't compared, as
-     its diagram is of the gf180mcuD picture alone, nor the voltage divider's
-     authored variants, whose Python draws its units with `layout.resistors` and
-     declares no rows.
+     names no ring. The Miller OTA on sky130A isn't compared, as its diagram is
+     of the gf180mcuD picture alone, nor the voltage divider's authored
+     variants, whose Python draws its units with `layout.resistors` and declares
+     no rows.
 
    1b. **The side of a capacitor's contacts**, a small MR of its own, before 2c,
    which settles the side and builds it. Proposed:
@@ -130,6 +127,10 @@ against their blocks.
    stated, ..."): neither side is the natural one, as the side that terminal b
    leaves from is the routing's choice, and the diagram's straps and columns are
    written on that side.
+
+   - Built: `capacitors(..., contacts = "left")` in stick_format.md, the front
+     end and the expansion, and in the Miller OTA's diagram, whose rows
+     stick_declarations_test now holds equal to its Python's on gf180mcuD.
 
 2. **The graph,** graph.proto from a `Variant` and the placed rows, with the
    statements and the provenance, in six MRs: 2a the wires, contacts and gates
@@ -653,7 +654,6 @@ not everything that it draws.
   nothing says that they do.
 - A header name that stands over no vertical wire. (An axis needs none; a joint
   between two units is lost.)
-- Which side of a capacitor its contacts stand on (`contacts="left"` today).
 - One contact of a set: one end of a set that a wire takes whole, or a contact
   or gate strap in the middle of a set, so no `cuts` of its own.
 - Stubs, collectors, accesses and feeds are all `wire`. Which contact gets which
@@ -666,7 +666,7 @@ not everything that it draws.
 | Row band `name [ ... ]` and its `row(...)` in `place_rows` | `name := row(pattern, sd = , dummies = , butted = )` |
 | Tap row with its rail and its `tap(...)` | `name := rail(net, contact_rows = , width = )` |
 | `ring(...)` around rows | `ring = ` on the rail that is its bottom, naming the rail that is its top |
-| `resistors(...)`, `capacitors(...)` | `name := resistors(pattern, body := rail(net), turned = [...])`, `name := capacitors(pattern, turned = [...])`; terminals joined by straps |
+| `resistors(...)`, `capacitors(...)` | `name := resistors(pattern, body := rail(net), turned = [...])`, `name := capacitors(pattern, contacts = side, turned = [...])`, its side the one that `capacitors(..., contacts=)` declares; terminals joined by straps |
 | Channel line (a line outside every row's brackets) with runs | `name := track(...)` in `rows` |
 | Run on a channel line that today may stand inside the row's outline, over its narrower fingers: its landing on the contact's access (the `•` beside the label) is not on the line next to the row, and every nearer line is empty in that landing's columns | `track(...)` in that row's `above` / `below`, by itself; the line's other runs stay in `rows` |
 | Run on a line inside a row's brackets, with `↑` / `↓` labels | `track(...)` in that row's `above` / `below`, by the arrow and not by which of the band's lines it is drawn on |
@@ -744,8 +744,6 @@ not everything that it draws.
   that users can compose; a process costs little beside a lowering. The other
   way, a PyO3 extension of its own, called in the harness's process, would save
   the process and its files; the rows' placement is called so (`_placement`).
-- **The side of a capacitor's contacts** (step 1b). Proposed: a `contacts`
-  keyword on `capacitors(...)`, required, as today's declaration requires it.
 - **A diagram that the solve can't lower within its work limit.** A diagram
   binds fewer orders than a picture, so the lowering completes more, which costs
   work: in lowering.md's step 10, the IR's rule took 682 order choices where the

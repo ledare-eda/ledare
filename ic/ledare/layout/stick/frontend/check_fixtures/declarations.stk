@@ -12,7 +12,7 @@ layout(
                 quad := row("M1 ~ M3 | M4 M2", sd = "down"),
                 tail := row("M0|M0", sd = "up"),
                 chain := resistors("R1 R1", body := rail("vss"), turned = ["R2"]),
-                cap := capacitors(""),
+                cap := capacitors("", contacts = "left"),
                 bottom := rail("vss", width = 0),
             ],
         ),

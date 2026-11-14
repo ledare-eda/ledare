@@ -1,5 +1,5 @@
-//! Tests of the schema, of reading and of printing, on stick_test.proto's
-//! parameters. Each rule of reading's diagnostic is fixtures_test's, in
+//! Tests of the schema, of reading, printing, evaluating and resolving, on
+//! stick_test.proto's parameters. Each rule of reading's diagnostic is fixtures_test's, in
 //! fixtures_golden.txt.
 
 use super::*;
@@ -381,4 +381,71 @@ fn diagnostics_of_variants_merge() {
             },
         ]
     );
+}
+
+#[test]
+fn a_row_of_a_capacitor_resolves_to_the_side_of_its_contacts() {
+    let text = "side = \"left\" if pdk() == \"gf180mcuD\" else \"right\"
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(top, cap),
+                right_end(top, cap),
+            ],
+            rows = [
+                top := rail(\"vss\"),
+                cap := capacitors(\"C1\", contacts = side),
+            ],
+        ),
+    ],
+)
+";
+    let document = read(text, &schema()).unwrap();
+    let devices = [(
+        "C1".to_string(),
+        Device {
+            kind: DeviceKind::Capacitor,
+            terminals: [("a", "out"), ("b", "vss")]
+                .map(|(t, n)| (t.to_string(), n.to_string()))
+                .into(),
+        },
+    )];
+    let facts = Facts {
+        nets: ["out", "vss"].map(String::from).into(),
+        devices: devices.into(),
+        ports: [(
+            "vss".to_string(),
+            Port {
+                role: Role::Ground,
+                edge: None,
+            },
+        )]
+        .into(),
+        groups: Vec::new(),
+        images: Default::default(),
+        pdk: PdkLayers {
+            layers: ["m1", "m2", "m3"].map(String::from).into(),
+            metals: ["m1", "m2", "m3"].map(String::from).to_vec(),
+        },
+    };
+    for (pdk, side) in [
+        ("gf180mcuD", variant::Edge::Left),
+        ("sky130A", variant::Edge::Right),
+    ] {
+        let pdk = Pdk::new(pdk);
+        let values = evaluate(&document, &unset(), pdk.clone()).unwrap();
+        let switches = switches(&document, &unset(), pdk);
+        let variant = resolve(&document, &switches, &values, &facts).unwrap();
+        let found: Vec<variant::Edge> = variant
+            .things
+            .iter()
+            .filter_map(|thing| match &thing.def {
+                variant::Def::Capacitors(c) => Some(c.contacts),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(found, [side]);
+    }
 }

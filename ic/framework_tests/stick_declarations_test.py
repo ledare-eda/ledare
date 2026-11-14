@@ -84,25 +84,6 @@ def renamed_rings(names: Mapping[str, str]) -> Callable[[Declarations], bool]:
     return change
 
 
-def contacts(row: str, side: str) -> Callable[[Declarations], bool]:
-    """The change that states ``side`` as the side of the contacts of the
-    row of a capacitor named ``row``."""
-
-    def change(found: Declarations) -> bool:
-        changed = False
-        for frame in found.frames:
-            for declared in frame.rows:
-                if declared.WhichOneof("row") != "capacitors":
-                    continue
-                capacitor = declared.capacitors
-                if capacitor.name.str == row and capacitor.contacts.str != side:
-                    capacitor.contacts.str = side
-                    changed = True
-        return changed
-
-    return change
-
-
 # The differences that stay, by block, each with its reason.
 EXPECTED: dict[str, tuple[Difference, ...]] = {
     "buck_stage": (
@@ -113,17 +94,6 @@ EXPECTED: dict[str, tuple[Difference, ...]] = {
             "`ring(...)` names it (`guard`, `second`). A ring's name is the rows' "
             "placement's word for it alone, which no check reads but its own.",
             renamed_rings({"ringtop": "guard", "outer_top": "second"}),
-        ),
-    ),
-    "miller_ota": (
-        Difference(
-            "the side of its capacitor's contacts",
-            "A diagram can't state the side of a capacitor's contacts, which "
-            "Python's row of a capacitor requires (proposals/done/stick.md, "
-            '"Open questions", "What today\'s rows declare that the format '
-            "doesn't\"): a keyword, or the rows' placement choosing the side, is "
-            "to be settled before the Miller OTA draws from its diagram.",
-            contacts("cc", "left"),
         ),
     ),
 }

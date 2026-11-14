@@ -166,7 +166,7 @@ layout(
                 right_end(cc, rz, ground3),
             ],
             rows = [
-                cc := capacitors("CC"),
+                cc := capacitors("CC", contacts = "left"),
                 rz := resistors("RZ", ground3 := rail("vss"), turned = ["RZ"]),
             ],
             straps = [
