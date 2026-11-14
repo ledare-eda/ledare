@@ -1,5 +1,6 @@
-//! Python's division and remainder at every sign and at the ends of 64
-//! bits, each as Python computes it, and the ordered map's order.
+//! Python's division, remainder and greatest common divisor at every
+//! sign and at the ends of 64 bits, each as Python computes it, and the
+//! ordered map's order.
 
 use super::*;
 
@@ -57,6 +58,32 @@ fn a_quotient_past_64_bits_panics() {
 #[should_panic]
 fn a_division_by_nothing_panics() {
     floor_mod(1, 0);
+}
+
+#[test]
+fn the_greatest_common_divisor_is_pythons() {
+    // Each `math.gcd(a, b)` as Python gives it, at every sign and at the
+    // ends of 64 bits.
+    for (a, b, divisor) in [
+        (12, 18, 6),
+        (-12, 18, 6),
+        (12, -18, 6),
+        (0, 5, 5),
+        (-5, 0, 5),
+        (0, 0, 0),
+        (MIN, 6, 2),
+        (MAX, MIN, 1),
+        (MIN, MIN / 2, 4_611_686_018_427_387_904),
+    ] {
+        assert_eq!(gcd(a, b), divisor, "gcd({a}, {b})");
+    }
+}
+
+#[test]
+#[should_panic(expected = "a divisor of 63 bits")]
+fn a_divisor_past_63_bits_panics() {
+    // Python's `math.gcd(-2**63, 0)` is 2^63.
+    gcd(MIN, 0);
 }
 
 #[test]

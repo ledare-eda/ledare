@@ -1,8 +1,9 @@
 //! What the lowering's crates compute as Python does, where Rust's own
-//! would differ (proposals/lowering_in_rust.md, "Exactness"): Python's
-//! floor division and remainder, which Rust's `/` and `%` truncate, and
-//! its dicts' order of insertion, which Rust's `HashMap` doesn't keep. One
-//! implementation, which every crate of the port reads.
+//! would differ or has none (proposals/lowering_in_rust.md, "Exactness"):
+//! Python's floor division and remainder, which Rust's `/` and `%`
+//! truncate, `math.gcd`, and its dicts' order of insertion, which Rust's
+//! `HashMap` doesn't keep. One implementation, which every crate of the
+//! port reads.
 
 use std::collections::HashMap;
 use std::hash::Hash;
@@ -29,6 +30,17 @@ pub fn floor_mod(a: i64, b: i64) -> i64 {
     } else {
         remainder
     }
+}
+
+/// Python's `math.gcd(a, b)`: the greatest common divisor of their
+/// magnitudes, 0 for two zeros. Panics where it is 2^63, as of `i64::MIN`
+/// and 0, which Python's int holds.
+pub fn gcd(a: i64, b: i64) -> i64 {
+    let (mut a, mut b) = (a.unsigned_abs(), b.unsigned_abs());
+    while b != 0 {
+        (a, b) = (b, a % b);
+    }
+    i64::try_from(a).expect("a divisor of 63 bits")
 }
 
 /// A map that keeps the order in which its keys were first inserted, as a
