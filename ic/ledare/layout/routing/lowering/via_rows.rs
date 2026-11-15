@@ -1100,7 +1100,7 @@ fn cut_count(tech: &Tech, via: &Via, cut: &str, length: i128) -> Result<i128, Er
 /// and the inset that their pads hold them by (`array_inset`), the PDK's
 /// figure for a matched device's first via where `around` gives it, about
 /// the via's point (`two_cuts`). Each region exact, as the Python's `Rect`
-/// of ints is, until the rules take it.
+/// of ints is, until the rules take it; refused where it is empty.
 pub fn two_cuts(
     tech: &Tech,
     via: &Via,
@@ -1142,6 +1142,16 @@ pub fn two_cuts(
         }
         let along = 2 * size + space + 2 * inset;
         let across = size + 2 * inset;
+        // Refused where a space or an inset below 0 leaves the region empty,
+        // as the Python's `Rect` raises ValueError, a request's descriptor
+        // that the decoding takes.
+        if along <= 0 || across <= 0 {
+            return Err(Error::Layout(format!(
+                "{}: two {} cuts side by side, {size} nm wide and {space} nm apart, and their \
+                 pads' inset, {inset} nm, leave their region {along} by {across} nm, empty",
+                via.name, cut.name
+            )));
+        }
         let (w, h) = if axis == Way::X {
             (along, across)
         } else {

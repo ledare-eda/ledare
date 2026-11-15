@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.errors import LayoutError
 from ic.ledare.layout.routing.graph import Graph, Spacing, Via
+from ic.ledare.layout.routing.lowering.constraints import in_64_bits
 from ic.ledare.layout.routing.lowering.placing import Footprint
 from ic.ledare.layout.routing.lowering.request import Request
 from ic.ledare.layout.statements import (
@@ -84,10 +85,12 @@ def spaces_asked(
     A LayoutError where a spacing's ``times`` its layer's least spacing,
     rounded up to the grid, passes the 64 bits of a layout's lengths, the
     first spacing and metal that does: the distance that the rules snap, and
-    that a message holds, is of 64 bits."""
+    that a message holds, is of 64 bits; and before, where the rules would
+    compute a metal's drawn space past them (`_relaxed_held`)."""
     found = Asked()
     found.least = tuple(statements)
     for layer in tech.metals:
+        _relaxed_held(tech, layer)
         relaxed = tech.relaxed_space(layer)
         if relaxed is not None:
             found.drawn[layer] = relaxed
@@ -108,6 +111,32 @@ def spaces_asked(
                     if key not in found or found[key].distance < least.distance:
                         found[key] = least
     return found
+
+
+def _relaxed_held(tech: Tech, layer: str) -> None:
+    """Refuse a metal ``layer`` whose drawn space, its least spacing
+    increased by the descriptor's `relaxed_space_percent` of it, the
+    increase rounded up to the grid (`Tech.relaxed_space`), the rules would
+    compute past the 64 bits of a layout's lengths, where they raised
+    OverflowError, before they compute it, under exactly their condition:
+    the percent's hundredths of the space, with the 99 that rounds them
+    up, the increase on the grid or the sum past 64 bits, a request's
+    descriptor that the decoding takes (decisions/authored_routing.md,
+    "The lowering's requests and its results ... are messages ..."). The
+    rules' own error where they give the metal no space, as they raise it
+    first."""
+    if not tech.rules.HasField("relaxed_space_percent"):
+        return
+    space, percent = tech.space(layer), tech.rules.relaxed_space_percent
+    hundredths = space * percent
+    increase = -(-((hundredths + 99) // 100) // tech.grid) * tech.grid
+    if not all(
+        in_64_bits(v) for v in (hundredths, hundredths + 99, increase, space + increase)
+    ):
+        raise LayoutError(
+            f"{layer}'s least spacing, {space / 1000:g} um, relaxed by {percent}% "
+            "to Ledare's drawn space, is past the 64 bits of a layout's lengths"
+        )
 
 
 def least(spaced: SpacesAsked, a: Footprint, b: Footprint) -> _Least | None:

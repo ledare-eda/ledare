@@ -981,7 +981,7 @@ fn the_proofs_widths_past_64_bits_are_refused() {
             format!(
                 "the proof of big and small: big's m2 {}: {size} nm wide, past the 64 bits in \
                  which the rules take a width",
-                at(&big).rect
+                at(&big).expect("a shape").rect
             )
         });
         let refusal = |found: Result<Vec<Lacked>, Failed>| match found {

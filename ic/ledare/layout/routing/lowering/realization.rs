@@ -104,9 +104,10 @@ pub struct Given<'a> {
 }
 
 impl Given<'_> {
-    /// `f` where the solve put it (`at`).
-    fn at(&self, f: &Footprint) -> Shape {
-        f.shape(self.coordinates)
+    /// `f` where the solve put it (`at`): refused past 64 bits
+    /// (`Footprint::shape`).
+    fn at(&self, f: &Footprint) -> Result<Shape, Error> {
+        f.shape(self.coordinates).map_err(Error::Layout)
     }
 
     /// The solve's coordinate of `variable`; Python's KeyError where it has
@@ -382,8 +383,11 @@ fn native_notches(
             joins: joined,
             of: vec![access.landing.clone()],
         };
-        let rect = given.at(&fill).rect;
-        let drawn: Vec<Shape> = footprints.iter().map(|f| given.at(f)).collect();
+        let rect = given.at(&fill)?.rect;
+        let drawn: Vec<Shape> = footprints
+            .iter()
+            .map(|f| given.at(f))
+            .collect::<Result<_, _>>()?;
         if !drawn
             .iter()
             .chain(given.base_shapes)
@@ -434,8 +438,8 @@ fn pad_joins(given: &Given<'_>, footprints: &mut Vec<Footprint>) -> Result<(), E
                     && f.layer == first.layer
                     && joints.contains(given.alias_of(&f.owner))
             })
-            .map(|(i, f)| (i, given.at(f).rect))
-            .collect();
+            .map(|(i, f)| Ok((i, given.at(f)?.rect)))
+            .collect::<Result<_, Error>>()?;
         let along_x = horizontal(first);
         // Along the run, two at one centre by their own rectangles, never
         // their owners' names.
@@ -666,13 +670,16 @@ fn native_ends(given: &Given<'_>, footprints: &[Footprint]) -> Result<Vec<Footpr
                 let Some(fill) = native_end(given, first, &native, pad, &held)? else {
                     continue;
                 };
-                let shape = given.at(&fill);
+                let shape = given.at(&fill)?;
                 let r = shape.rect;
                 candidates.push(((r.x0, r.y0, r.x1, r.y1), fill, shape));
             }
         }
     }
-    let mut drawn: Vec<Shape> = footprints.iter().map(|f| given.at(f)).collect();
+    let mut drawn: Vec<Shape> = footprints
+        .iter()
+        .map(|f| given.at(f))
+        .collect::<Result<_, _>>()?;
     // By their own rectangles, as the Python's stable sort.
     candidates.sort_by_key(|(key, _, _)| *key);
     let mut fills = Vec::new();
@@ -701,7 +708,7 @@ fn native_end(
     held: &BTreeSet<String>,
 ) -> Result<Option<Footprint>, Error> {
     let tech = given.tech;
-    let r = given.at(pad).rect;
+    let r = given.at(pad)?.rect;
     let along_x = horizontal(run);
     let wide = |v: i64| i128::from(v);
     // Along the run: the native metal's edge, fixed, and the pad's, which
@@ -848,7 +855,10 @@ fn joined_gaps(
             .get(&(layer.clone(), net.clone()))
             .cloned()
             .unwrap_or_default();
-        let rects: Vec<Rect> = members.iter().map(|f| given.at(f).rect).collect();
+        let rects: Vec<Rect> = members
+            .iter()
+            .map(|f| Ok(given.at(f)?.rect))
+            .collect::<Result<_, Error>>()?;
         // The shapes drawn before the routing, after the routed ones, as
         // footprints where they stand, each with its joints.
         let drawn: Vec<Footprint> = mine
@@ -1071,8 +1081,13 @@ pub fn drawn_graph(given: &Drawing<'_>) -> Result<Drawn, Error> {
     sorted.sort_by(|a, b| (&a.owner, &a.layer).cmp(&(&b.owner, &b.layer)));
     let drawn: Vec<(String, Shape)> = sorted
         .iter()
-        .map(|f| (f.owner.clone(), f.shape(given.coordinates)))
-        .collect();
+        .map(|f| {
+            Ok((
+                f.owner.clone(),
+                f.shape(given.coordinates).map_err(Error::Layout)?,
+            ))
+        })
+        .collect::<Result<_, Error>>()?;
     // The gates where their rows stand as the solve placed them.
     let mut at_rows: Coordinates = given
         .rows_at
@@ -1083,11 +1098,13 @@ pub fn drawn_graph(given: &Drawing<'_>) -> Result<Drawn, Error> {
     let gates: Vec<Gate> = given
         .gates
         .iter()
-        .map(|g| Gate {
-            channel: g.at.shape(&at_rows).rect,
-            ..g.clone()
+        .map(|g| {
+            Ok(Gate {
+                channel: g.at.shape(&at_rows).map_err(Error::Layout)?.rect,
+                ..g.clone()
+            })
         })
-        .collect();
+        .collect::<Result<_, Error>>()?;
     keep_off::check_kept_off(&gates, &drawn, given.base_shapes).map_err(|error| match error {
         metric::Error::Refused(text) => Error::Layout(text),
         other => panic!("the keep-off's check raised {other:?}"),
@@ -1274,12 +1291,13 @@ fn at_edges(
     ),
     Error,
 > {
-    let at = |segment: &str| -> Shape {
+    let at = |segment: &str| -> Result<Shape, Error> {
         given
             .local_segments
             .get(segment)
             .unwrap_or_else(|| panic!("KeyError: {}", repr(segment)))
             .shape(given.coordinates)
+            .map_err(Error::Layout)
     };
     let mut exported = Vec::new();
     let mut to_edges = Vec::new();
@@ -1298,13 +1316,13 @@ fn at_edges(
                 .iter()
                 .find(|r| r.iter().any(|s| s.name == segment))
                 .expect("a run of the segment");
-            let parts: Vec<Shape> = run.iter().map(|s| at(&s.name)).collect();
+            let parts: Vec<Shape> = run.iter().map(|s| at(&s.name)).collect::<Result<_, _>>()?;
             let rect = Rect::bounding(parts.iter().map(|p| p.rect)).expect("a run's parts");
             meeting.extend(run.iter().map(|s| s.name.as_str()));
             Shape::new(&parts[0].layer, rect, &parts[0].net)
         } else {
             meeting.insert(segment);
-            at(segment)
+            at(segment)?
         };
         check_open(given.request)?;
         exported.push((export.net.clone(), shape));
@@ -1314,7 +1332,7 @@ fn at_edges(
     for s in &given.graph.segments {
         for end in [&s.start, &s.end] {
             if let Some(boundary) = given.boundaries.get(end.as_str()) {
-                let shape = at(&s.name);
+                let shape = at(&s.name)?;
                 let side = edge_of(boundary);
                 to_edges.push((s.name.clone(), side, shape.clone()));
                 if meeting.contains(s.name.as_str()) {

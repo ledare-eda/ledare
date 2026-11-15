@@ -213,6 +213,15 @@ pub struct Unbounded {
     pub step: i128,
 }
 
+/// Why [`closing`] builds no raster: past [`MOST_SQUARES`] squares
+/// (`_squares_held`), or of cuts grown by a half below 0, where NumPy
+/// raised.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Refused {
+    Unbounded(Unbounded),
+    BelowZero,
+}
+
 /// A raster of `width` by `height` squares of `step`, refused where it has
 /// more than [`MOST_SQUARES`] squares (`_squares_held`); a product past 128
 /// bits is past them too.
@@ -248,9 +257,11 @@ impl Closing {
 /// gap of at most twice `half` that they face, or through what other cuts'
 /// grown squares fill between them, but not where their grown squares
 /// meet only at a corner (`_closing`). Refused where the raster would have
-/// more than [`MOST_SQUARES`] squares, before it is built. Panics on no
-/// rectangles, where the Python raises.
-pub fn closing(rects: &[Rect], half: i64, lengths: &[i64]) -> Result<Closing, Unbounded> {
+/// more than [`MOST_SQUARES`] squares, before it is built, and then where
+/// `half` is below 0, as an array's reach below 0 halves to, where NumPy
+/// raised (a raster of fewer than no squares, a filter of no size). Panics
+/// on no rectangles, where the Python raises.
+pub fn closing(rects: &[Rect], half: i64, lengths: &[i64]) -> Result<Closing, Refused> {
     // In i128, as Python's ints: the margin may pass a cut's 64-bit edges.
     let edges = |r: &Rect| [r.x0, r.y0, r.x1, r.y1].map(i128::from);
     let half = i128::from(half);
@@ -284,7 +295,10 @@ pub fn closing(rects: &[Rect], half: i64, lengths: &[i64]) -> Result<Closing, Un
         rects.iter().map(|r| edges(r)[3]).max().expect("cuts") + 2 * half - y0,
         step,
     );
-    held(width, height, step)?;
+    held(width, height, step).map_err(Refused::Unbounded)?;
+    if half < 0 {
+        return Err(Refused::BelowZero);
+    }
     let squares = |v: i128| usize::try_from(floor_div_wide(v, step)).expect("a square of the grid");
     let to_usize = |v: i128| usize::try_from(v).expect("a square of the grid");
     let mut grown: Grid<u8> = Grid::new(to_usize(width), to_usize(height));
@@ -320,7 +334,7 @@ pub fn closing(rects: &[Rect], half: i64, lengths: &[i64]) -> Result<Closing, Un
 /// Which of the clusters that growing `rects` by `half` each way, merging
 /// them and shrinking them back by as much makes each of them stands in,
 /// numbered from 0 ([`closing`]; `_closed`), refused as it refuses.
-pub fn closed(rects: &[Rect], half: i64) -> Result<Vec<usize>, Unbounded> {
+pub fn closed(rects: &[Rect], half: i64) -> Result<Vec<usize>, Refused> {
     Ok(closing(rects, half, &[])?.of)
 }
 

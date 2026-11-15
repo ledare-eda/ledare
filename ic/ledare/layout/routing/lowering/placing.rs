@@ -167,24 +167,32 @@ pub struct Footprint {
 }
 
 impl Footprint {
-    /// The shape that it is at `coordinates` (`Footprint.shape`); panics
+    /// The shape that it is at `coordinates` (`Footprint.shape`): refused,
+    /// in the Python's words, at its first edge, of its left, bottom, right
+    /// and top, past the 64 bits in which a shape holds its rectangle, as no
+    /// message holds it and neither GDSII nor the decks take it; panics
     /// where its rectangle is empty, where the Python's `Rect` raises
-    /// ValueError, and where an edge passes 64 bits, where the Python's shape
-    /// holds it until its message, which can't.
-    pub fn shape(&self, coordinates: &Coordinates) -> Shape {
-        let edge = |e: &Expr| {
-            i64::try_from(e.value(coordinates))
-                .expect("a shape's edge of 64 bits, as its message's")
-        };
-        let rect = Rect::checked(
-            edge(&self.x0),
-            edge(&self.y0),
-            edge(&self.x1),
-            edge(&self.y1),
-        )
-        .unwrap_or_else(|e| panic!("{e}"));
+    /// ValueError.
+    pub fn shape(&self, coordinates: &Coordinates) -> Result<Shape, String> {
+        let edges = [&self.x0, &self.y0, &self.x1, &self.y1].map(|e| e.value(coordinates));
+        let mut held = [0i64; 4];
+        for ((side, edge), to) in ["left", "bottom", "right", "top"]
+            .into_iter()
+            .zip(edges)
+            .zip(&mut held)
+        {
+            *to = i64::try_from(edge).map_err(|_| {
+                format!(
+                    "{} ({}) of {}: its {side} edge at {edge} nm, past the 64 bits in which a \
+                     shape holds its rectangle",
+                    self.layer, self.net, self.owner
+                )
+            })?;
+        }
+        let [x0, y0, x1, y1] = held;
+        let rect = Rect::checked(x0, y0, x1, y1).unwrap_or_else(|e| panic!("{e}"));
         // Of no known source, as the Python's `Shape(layer, rect, net)`.
-        Shape::new(&self.layer, rect, &self.net)
+        Ok(Shape::new(&self.layer, rect, &self.net))
     }
 }
 

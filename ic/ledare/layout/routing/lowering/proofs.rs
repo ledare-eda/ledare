@@ -38,7 +38,9 @@ use tech::Tech;
 
 /// Why the graph doesn't hold together against its request: the
 /// lowering's refusal, in the Python's words (`LayoutError`), or the
-/// rules' (`TechError`, or Python's own where the rules have no grid).
+/// rules' (`TechError`, or Python's own of the rules' arithmetic, as an
+/// overflow; the lowering's rules have a grid of more than 0, the passes'
+/// `rules`).
 #[derive(Clone, Debug, PartialEq)]
 pub enum Error {
     Layout(String),
@@ -1184,8 +1186,9 @@ impl From<placing::Wider> for Failed {
 }
 
 /// A shape as the solve placed it (`at`): the footprint drawn at the solve's
-/// coordinates.
-pub type At<'a> = &'a dyn Fn(&Footprint) -> Shape;
+/// coordinates, or the words of its refusal past 64 bits
+/// (`Footprint::shape`).
+pub type At<'a> = &'a dyn Fn(&Footprint) -> Result<Shape, String>;
 
 /// Whether the separation proof takes two shapes as one conductor
 /// (`one_conductor`, with what the fills found it to read).
@@ -1333,7 +1336,7 @@ fn corners(
         if !f.net.is_empty() && tech.is_conductor(&f.layer) {
             by.entry((f.layer.as_str(), f.net.as_str()))
                 .or_default()
-                .push((k, at(f).rect));
+                .push((k, at(f).map_err(Failed::Layout)?.rect));
         }
     }
     let mut lacks = Vec::new();
@@ -1454,19 +1457,27 @@ impl<'a> Metal<'a> {
         }
     }
 
-    /// The net's metal on `layer` that overlaps `strip`.
-    fn near(&self, layer: &str, net: &str, strip: &Rect) -> Vec<Rect> {
-        let by = self.by.get_or_init(|| {
+    /// The net's metal on `layer` that overlaps `strip`; refused where a
+    /// footprint, the first time, passes 64 bits (`Footprint::shape`).
+    fn near(&self, layer: &str, net: &str, strip: &Rect) -> Result<Vec<Rect>, Failed> {
+        if self.by.get().is_none() {
             let mut by: HashMap<(String, String), Vec<Rect>> = HashMap::new();
-            let drawn = self.footprints.iter().map(|f| (self.at)(f));
-            for shape in drawn.chain(self.base_shapes.iter().cloned()) {
+            let drawn: Vec<Shape> = self
+                .footprints
+                .iter()
+                .map(|f| (self.at)(f))
+                .collect::<Result<_, _>>()
+                .map_err(Failed::Layout)?;
+            for shape in drawn.into_iter().chain(self.base_shapes.iter().cloned()) {
                 by.entry((shape.layer.clone(), shape.net.clone()))
                     .or_default()
                     .push(shape.rect);
             }
-            by
-        });
-        by.get(&(layer.to_string(), net.to_string()))
+            let _ = self.by.set(by);
+        }
+        let by = self.by.get().expect("set above");
+        Ok(by
+            .get(&(layer.to_string(), net.to_string()))
             .map(|rects| {
                 rects
                     .iter()
@@ -1474,7 +1485,7 @@ impl<'a> Metal<'a> {
                     .copied()
                     .collect()
             })
-            .unwrap_or_default()
+            .unwrap_or_default())
     }
 }
 
@@ -1498,7 +1509,10 @@ fn unfilled(
     if *layer != b.layer || a.net != b.net || !tech.is_conductor(layer) {
         return Ok(Vec::new());
     }
-    let (r, s) = (at(a).rect, at(b).rect);
+    let (r, s) = (
+        at(a).map_err(Failed::Layout)?.rect,
+        at(b).map_err(Failed::Layout)?.rect,
+    );
     let what = |f: &Footprint, rect: &Rect| {
         format!(
             "the proof of {} and {}: {}'s {} {rect}",
@@ -1522,7 +1536,7 @@ fn unfilled(
     let Some(found) = placing::facing_gap(&r, &s, space) else {
         return Ok(Vec::new());
     };
-    let near = metal.near(layer, &a.net, &found.strip);
+    let near = metal.near(layer, &a.net, &found.strip)?;
     if covered(&found.strip, near.into_iter().map(Ok::<Rect, Infallible>))
         .unwrap_or_else(|e| match e {})
     {
@@ -1618,7 +1632,10 @@ pub fn check_separation<S: Solver + Clone>(
     if a.layer != b.layer && gap == 0 {
         return Ok(Vec::new());
     }
-    let (r, s) = (at(a).rect, at(b).rect);
+    let (r, s) = (
+        at(a).map_err(Failed::Layout)?.rect,
+        at(b).map_err(Failed::Layout)?.rect,
+    );
     let edge = given.edge;
     if edge && r.contains(&s) {
         let mut enclosed = true;

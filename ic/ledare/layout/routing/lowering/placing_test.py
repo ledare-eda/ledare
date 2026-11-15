@@ -15,8 +15,10 @@ import math
 import random
 import unittest
 
+from ic.ledare.layout.cell import Shape
+from ic.ledare.layout.errors import LayoutError
 from ic.ledare.layout.geometry import Rect
-from ic.ledare.layout.routing.lowering.placing import rounded_root
+from ic.ledare.layout.routing.lowering.placing import Expr, Footprint, at, rounded_root
 
 
 class RoundedRootTest(unittest.TestCase):
@@ -94,6 +96,46 @@ class SquaredDistanceTest(unittest.TestCase):
             square = a.squared_distance(b)
             self.assertEqual(square < space * space, square**0.5 < space)
             self.assertEqual(square >= space * space, square**0.5 >= space)
+
+
+class ShapeTest(unittest.TestCase):
+    def test_an_edge_past_64_bits_is_refused_first_of_left_bottom_right_top(
+        self,
+    ) -> None:
+        # A pad at a point whose right edge stands at 2^63 - 1 nm, and a nm
+        # past; whose left edge stands at -2^63 nm, and a nm past; and one
+        # past on every side, whose left edge is refused first.
+        pad = at("v", "p", Shape("m2", Rect(-10, -10, 10, 10), "x"), frozenset())
+        most, least = 2**63 - 1, -(2**63)
+
+        def at_point(x: int, y: int, f: Footprint = pad) -> Rect | str:
+            try:
+                return f.shape({"p.x": x, "p.y": y}).rect
+            except LayoutError as error:
+                return str(error)
+
+        def past(side: str, edge: int) -> str:
+            return (
+                f"m2 (x) of v: its {side} edge at {edge} nm, past the 64 bits in which "
+                "a shape holds its rectangle"
+            )
+
+        self.assertEqual(at_point(most - 10, 0), Rect(most - 20, -10, most, 10))
+        self.assertEqual(at_point(most - 9, 0), past("right", most + 1))
+        self.assertEqual(at_point(least + 10, 0), Rect(least, -10, least + 20, 10))
+        self.assertEqual(at_point(least + 9, 0), past("left", least - 1))
+        self.assertEqual(at_point(0, most - 9), past("top", most + 1))
+        self.assertEqual(at_point(0, least + 9), past("bottom", least - 1))
+        wide = Footprint(
+            "v",
+            "m2",
+            "x",
+            Expr("p.x", -(2**64)),
+            Expr("p.y", -(2**64)),
+            Expr("p.x", 2**64),
+            Expr("p.y", 2**64),
+        )
+        self.assertEqual(at_point(0, 0, wide), past("left", -(2**64)))
 
 
 if __name__ == "__main__":

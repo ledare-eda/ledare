@@ -1714,6 +1714,46 @@ fn a_near_pairs_relaxation_past_64_bits_is_refused_where_its_row_is_made() {
 }
 
 #[test]
+fn two_cuts_region_left_empty_is_refused() {
+    // drawable_test.py's, the Python's answers: sky130A's via1, 150 nm
+    // wide, its pads' inset 85 nm: two cuts side by side 470 nm apart below
+    // 0 leave a region 0 nm long, refused, and 465 nm 5 nm.
+    let v = Via {
+        name: "v".into(),
+        bottom: "m1".into(),
+        top: "m2".into(),
+        ..Default::default()
+    };
+    let axes = ordered(vec![("via1".to_string(), Way::X)]);
+    for (space, refused) in [(-470, true), (-465, false)] {
+        let mut descriptor = tech("sky130A").pdk().clone();
+        for c in descriptor
+            .layout
+            .get_or_insert_default()
+            .cuts
+            .iter_mut()
+            .filter(|c| c.name == "via1")
+        {
+            c.space_nm = space;
+        }
+        let tech = Tech::new(descriptor).expect("the rules");
+        let found = two_cuts(&tech, &v, &Ordered::new(), &axes, None);
+        if refused {
+            assert_eq!(
+                found.map(|r| r.len()),
+                Err(Error::Layout(
+                    "v: two via1 cuts side by side, 150 nm wide and -470 nm apart, and their pads' \
+                     inset, 85 nm, leave their region 0 by 320 nm, empty"
+                        .into()
+                ))
+            );
+        } else {
+            assert_eq!(found.map(|r| r.len()), Ok(1));
+        }
+    }
+}
+
+#[test]
 fn a_row_of_cuts_is_counted_in_64_bits() {
     // At 64 bits less a micron the rules count the cuts; past them by one
     // the length is refused.

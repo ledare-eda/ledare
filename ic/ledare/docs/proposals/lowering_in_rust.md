@@ -472,25 +472,26 @@ rooms and the failures.
     its record holds it, as its message does; and a width, a length or a
     rectangle before the rules' `_core` takes it (the wide metal's space, a row
     of cuts' count, a run's area's rectangles, a via's cuts' regions, a rail
-    window's middle). Each in words of the Python's that name the relation and
-    the value. The solver's arrays and a message's fields take nothing past 64
-    bits then. One narrows sooner, a known difference that faults where the
-    Python's int goes on to fail at its message: a footprint's shape at the
-    solve's coordinates, which geometry's 64-bit `Rect` holds
-    (`Footprint::shape`), which step 8 may settle as 7b settled the shapes that
-    the single-cut pass moves with its rows: refused, in both programs, where
-    the 64-bit `Rect` takes the solve's coordinates. The crates build with
-    overflow checks (`-Coverflow-checks=on`), so that an overflow past those
-    types faults rather than wraps. cpsat.h's own checks (a row that the box
-    could overflow; an optimum compared in 128 bits) are shared. Rejected: i64
-    with overflow checks, which faults on decodable geometry where the Python's
-    int goes on, as near either end of 64 bits. The elimination's `Fraction`s
-    are whole throughout, as it only multiplies and adds whole coefficients and
-    bounds, so the crate `certificates` computes it in `BigInt`, and the null
-    space, which divides, in `BigRational`. No fixed width would do: a
-    certificate's factors grow with the rows' count however small their
-    coefficients, as a chain of 83 rows, each x at least 3 times the last, needs
-    3^81, past 2^127.
+    window's middle), or computes it past 64 bits (a metal's drawn space, its
+    least spacing relaxed by the descriptor's percent, `_relaxed_held`). Each in
+    words of the Python's that name the relation and the value. The solver's
+    arrays and a message's fields take nothing past 64 bits then, nor geometry's
+    64-bit `Rect`: a footprint's shape at the solve's coordinates
+    (`Footprint::shape`) is refused, in both programs, where the shape takes it,
+    at its first edge past them (step 8b), as 7b refused the shapes that the
+    single-cut pass moves with its rows past them; before, the Rust faulted
+    there where the Python's int went on to fail at its message or at the proof.
+    The crates build with overflow checks (`-Coverflow-checks=on`), so that an
+    overflow past those types faults rather than wraps. cpsat.h's own checks (a
+    row that the box could overflow; an optimum compared in 128 bits) are
+    shared. Rejected: i64 with overflow checks, which faults on decodable
+    geometry where the Python's int goes on, as near either end of 64 bits. The
+    elimination's `Fraction`s are whole throughout, as it only multiplies and
+    adds whole coefficients and bounds, so the crate `certificates` computes it
+    in `BigInt`, and the null space, which divides, in `BigRational`. No fixed
+    width would do: a certificate's factors grow with the rows' count however
+    small their coefficients, as a chain of 83 rows, each x at least 3 times the
+    last, needs 3^81, past 2^127.
   - The decks' 32 bits: where the proof reads a net's merged metal as the decks
     do (proofs.py's `_cornered`), both programs refuse a layer's least width or
     space past the 32 bits in which KLayout takes a distance, and a rectangle
@@ -507,8 +508,13 @@ rooms and the failures.
     bare ValueError or would exhaust memory and the Rust's count overflowed,
     about 233 times the most that the full recording asks for
     (decisions/authored_routing.md, "The lowering's requests and its results ...
-    are messages ..."). A raster that the reach doesn't size, which would drop
-    the limit, waits for the swap.
+    are messages ..."); and then one that would grow its cuts by half a reach
+    below 0, where NumPy raised a bare ValueError (a raster of fewer than no
+    squares) or RuntimeError (a filter of no size) and the Rust panicked, as a
+    reach that cancels the cuts' size where the cells that find cuts within it
+    would be 0 nm across (`_within`), where both divided by zero. The reach's
+    half is Python's floor division in both, as one below 0 may be odd. A raster
+    that the reach doesn't size, which would drop the limit, waits for the swap.
   - A via's pads: `_core.via` computes them from the stack's figures, which a
     descriptor may give past what its sums hold; both programs refuse a via
     whose pads it could compute past the 64 bits of their area, by one bound
@@ -564,11 +570,15 @@ rooms and the failures.
     `true_divide_wide` divides it as Python divides ints, the float nearest the
     exact quotient.
   - A descriptor whose grid isn't positive: `Tech` checks none. A grid of 0
-    divides by zero in both programs, at the first rule that snaps or steps by
-    it (a width's grid steps, a spacing's snap, a rail's continuation), a bare
-    ZeroDivisionError in the Python and a panic in the Rust, exit 3 and no
-    result in both, which the comparison counts as the same; a later change
-    could make `Tech` refuse it as a TechError, which the swap's audit sees.
+    divided by zero in both programs at the first rule that snapped or stepped
+    by it, a bare ZeroDivisionError in the Python and a panic in the Rust, at a
+    point that differed by request (a width's grid steps, the Constraints'
+    rounding to the grid, a wire's width in whole grid steps), and one below 0
+    grew a run's length for ever in graph_rows' `least_length`, or drew. Since
+    step 8b both programs refuse it, as the rules' error in the same words,
+    where the lowering builds its rules from the descriptor (`_rules`), before
+    any event, a restriction of the input (decisions/authored_routing.md, "The
+    lowering's requests and its results ... are messages ...").
   - The command line: `lower`'s contract is its documented forms
     (`lower [--trace=<dir>] <request> <result>`, `-` for stdin or stdout, and
     `-h`), which the Rust reads as lower.py's argparse does, a path as the
@@ -1251,6 +1261,61 @@ else of `//...` reruns.
     within the decks' 32 bits: a column's middle, a strip's width and height, a
     gap beside it and the room for a wire, exact past 64 bits.
 
+    Status: 8b is in: a matched via's metal in the crate `cuts`, its cuts on its
+    one cut's line (`_on_line`), the metal that encloses them by the figure
+    where it keeps every other net's space as the proof holds it
+    (`_matched_metal`, `_enclosing`, `_keeps_space`, `_space`, with the
+    lowering's spacings), two nets' such metal apart (`_apart`), its joins to
+    its net's metal and the vias that a join would leave narrow or beside a gap
+    (`_joined`, `_bridges`, `_unjoined`, `_beside`), and the drawing with them;
+    the port's stop at a matched device's first cut is gone (the swap removes
+    the program's line for an entry not ported, step 10). A footprint's shape is
+    refused, in both programs, at its first edge past 64 bits, of its left,
+    bottom, right and top, where the shape takes it (`Footprint.shape`), as the
+    lowering.proto entry records: on the requests measured, a via's pad at a pin
+    85 nm past 64 bits, which the Python refused at the proof past 32 bits
+    (`_cornered`) and where the Rust faulted, it takes no result away but
+    refuses sooner, in its own words; a footprint of no net, which the proof
+    doesn't read, is a keep-off's gate, a shape only where its rows stand as the
+    request places them. Refused in both programs, in the same words, where the
+    Python raised a bare exception on a decodable descriptor, each under exactly
+    the condition of the call that raised: in `_via_pads`, before each
+    `primitives.via` (`_pads_drawable`, which follows the rules' `via` cut by
+    cut), a cut of no size or less, a region that its pads' inset leaves nothing
+    of, a pitch of 0 where the region holds a cut, the array's too, and a pad
+    that an enclosure below 0, the rules' or a matched device's figure, empties;
+    in `two_cuts`, two cuts' region that a space or an inset below 0 leaves
+    empty; in `matched_vias`, the square within a matched head that a cut of no
+    size or a figure below 0 leaves no room; and in `_space`, another net's
+    shape drawn before the routing whose narrower side passes the 64 bits in
+    which the rules take a width. `_cut_count`'s pitch of 0 in `two_cuts`, and
+    the matched metal's empty rectangles in `_on_line` and `_enclosing`, can't
+    be reached, as the pads' check of the same region and figure refuses first.
+    On the full recording, of its 2,262 requests, 2,262 are the same, 0 differ,
+    0 are malformed and 0 are not yet. decided_cases.py's requests add each
+    refusal on both sides of its boundary, and the shape's: a pad 85 nm past 64
+    bits, at them and 5 nm past them, two pads past them, the first named, and
+    one past them on the left; contact_cuts' own cases add the matched via near
+    another net's metal, two nets' metal apart, its joins and a narrow one, the
+    space of a shape past 64 bits, and two matched vias of which the shields
+    shrink one. The pads' check reads in turn each rule that the rules' `via`
+    reads before a pad, so that the rules' error comes first where it would, as
+    a conductor of no least width before a later pad that an enclosure below 0
+    empties. And a descriptor whose grid isn't positive is refused, in both
+    programs and the same words, as the rules' error where the lowering builds
+    its rules from it, before any event, a restriction of the input that the
+    lowering.proto entry records, as it takes away what a grid below 0 drew and
+    the words of other refusals; rejected, a refusal at each of the 26 or more
+    first divisions by the grid and at `least_length`'s loop, where a grid below
+    0 never returned. A bounded probe of the descriptor's figures after it found
+    more bare exceptions on decodable requests, each now refused in both
+    programs in the same words, where the Python raised: a metal's drawn space
+    that the rules would compute past 64 bits (`_relaxed_held`); a closing that
+    would grow its cuts by half a reach below 0 (`_closing`), where the Rust,
+    whose halving of the reach truncated, drew at a reach of 1 nm below 0, now
+    Python's floor division in both; and a reach that cancels the cuts' size
+    (`_within`).
+
 09. **The small suite's expected results:** for each request of MR 11.8's
     curated corpus, its result as textproto; the update command; and the test
     that runs the Rust binary on each and compares, which stays when the swap
@@ -1290,7 +1355,7 @@ else of `//...` reruns.
       golden with no use once the Python is gone;
     - before it, each known difference that the Exactness bullet records is
       fixed, or shown to give the same program result as the Python's, its exit
-      status and its failure: `Footprint::shape` first;
+      status and its failure (`Footprint::shape` is settled in step 8b);
     - the comparison, before it goes, finds no request of the full recording
       "not yet": the Rust lowers every entry. Then `lower`'s line
       `lower: <entry> not yet ported` and its exit 3 for it go, with the

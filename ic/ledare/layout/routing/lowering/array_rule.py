@@ -86,7 +86,9 @@ def _closing(layer: str, rects: Sequence[Rect], half: int, *lengths: int) -> _Cl
     or through what other cuts' grown squares fill between them, but not
     where their grown squares meet only at a corner. Refused where the
     raster would have more than `_MOST_SQUARES` squares, before it is
-    built."""
+    built, and then where ``half`` is below 0, as an array's reach below 0
+    halves to, where NumPy raised (a raster of fewer than no squares, a
+    filter of no size)."""
     x0 = min(r.x0 for r in rects) - 2 * half
     y0 = min(r.y0 for r in rects) - 2 * half
     step = reduce(
@@ -97,6 +99,15 @@ def _closing(layer: str, rects: Sequence[Rect], half: int, *lengths: int) -> _Cl
     width = (max(r.x1 for r in rects) + 2 * half - x0) // step
     height = (max(r.y1 for r in rects) + 2 * half - y0) // step
     _squares_held(layer, len(rects), half, step, width, height)
+    if half < 0:
+        # Where NumPy would raise: its raster of fewer than no squares along
+        # x or y (ValueError), else its filter of no size (RuntimeError),
+        # each only of a half below 0, a request's descriptor that the
+        # decoding takes.
+        raise LayoutError(
+            f"{layer}: {len(rects)} cuts closed by half the arrays' reach, {half} "
+            "nm, below 0, by which the arrays' rule's raster can't grow them"
+        )
     grown = np.zeros((width, height), dtype=np.uint8)
     k = half // step
     for r in rects:
@@ -148,10 +159,19 @@ def _arrayed(tech: Tech, layer: str) -> bool:
 def _within(rects: Sequence[Rect], cut: pdk_pb2.Cut) -> list[tuple[int, int]]:
     """The pairs of ``rects``, cuts of ``cut``'s layer, by their places, that
     stand at most its array's reach apart either way, each pair once, the
-    lower place first."""
+    lower place first. Refused where a reach below 0 cancels the cuts'
+    size, as the cells would be 0 nm across, before it divides by them,
+    where it divided by zero, a request's descriptor that the decoding
+    takes."""
     reach = cut.array_reach_nm
     # Cuts at most the reach apart stand in neighbouring cells.
     cell = reach + cut.size_nm
+    if rects and cell == 0:
+        raise LayoutError(
+            f"{cut.name}: cuts {cut.size_nm} nm wide with the arrays' reach {reach} "
+            "nm, which leave the cells in which the arrays' rule finds cuts within "
+            "the reach 0 nm across"
+        )
     cells: dict[tuple[int, int], list[int]] = defaultdict(list)
     for i, r in enumerate(rects):
         cells[(r.x0 // cell, r.y0 // cell)].append(i)

@@ -20,6 +20,7 @@ from ic.ledare import units
 from ic.ledare.layout import techniques
 from ic.ledare.layout.cell import Pin as CellPin
 from ic.ledare.layout.cell import Shape
+from ic.ledare.layout.errors import LayoutError
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.layout import Layout, resistors, row, shield, single_cuts, tap
 from ic.ledare.layout.routing.graph import (
@@ -56,6 +57,8 @@ from ic.ledare.layout.routing.orders import bottom_to_top
 from ic.ledare.layout.statements import LeastSpaces, Shielded
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdks
+from ic.ledare.pdk import pdk_pb2
+from ic.ledare.pdk.pdk import Pdk
 from ic.ledare.schematic.intents import moderate_match
 from ic.ledare.schematic.schematic import Netlist, ground, inout, inp, out
 
@@ -213,6 +216,48 @@ class MatchedViasTest(unittest.TestCase):
             {"v": {"via1": {"m2": 120}}, "x": {"via1": {"m1": 120, "m2": 120}}},
         )
         self.assertEqual(within, {"h": [Rect(-250, -250, 250, 250)]})
+
+    def test_a_square_left_empty_is_refused(self) -> None:
+        """Where the head's figure by m1 is half the cut, 130 nm, below 0,
+        or the cut has no size, the square within the head would be empty,
+        refused before `Rect` raises; at 125 nm below 0 it is 10 nm wide."""
+        layout, pins = _chain()
+        graph = Graph(
+            nodes=(
+                Pin("h", source="chain.R1.a"),
+                Via("v", bottom="m1", top="m2", at="h"),
+            ),
+            segments=(),
+        )
+        nodes = {n.name: n for n in graph.nodes}
+        request = request_of(layout.snapshot(), graph, pins)
+
+        def tech(figure: int, size: int = 260) -> Tech:
+            edited = pdk_pb2.Pdk()
+            edited.CopyFrom(layout.tech.pdk.descriptor)
+            for e in edited.signoff.matched_cuts.limits.enclosures:
+                if e.layer == "m1":
+                    e.enclosure_nm = figure
+            for cut in edited.layout.cuts:
+                if cut.name == "via1":
+                    cut.size_nm = size
+            return Tech(Pdk(edited))
+
+        _, within = matched_vias(request, graph, nodes, pins, tech=tech(-125))
+        self.assertEqual(within, {"h": [Rect(-5, -5, 5, 5)]})
+        for figure, size, said in (
+            (
+                -130,
+                260,
+                "v: its via1 cut held within its pin by -130 nm on every side, the "
+                "PDK's figure for a matched device's cuts by m1, which leaves no room",
+            ),
+            (120, 0, "v: its via1 cut 0 nm wide, which no square holds"),
+        ):
+            with self.subTest(figure=figure, size=size):
+                with self.assertRaises(LayoutError) as caught:
+                    matched_vias(request, graph, nodes, pins, tech=tech(figure, size))
+                self.assertEqual(str(caught.exception), said)
 
 
 class ArraysTest(unittest.TestCase):

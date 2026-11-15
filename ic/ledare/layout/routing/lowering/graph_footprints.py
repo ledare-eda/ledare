@@ -57,6 +57,7 @@ from ic.ledare.layout.routing.lowering.via_rows import (
 from ic.ledare.layout.routing.lowering.widths import arrays, named
 from ic.ledare.layout.routing.orders import SpatialOrder
 from ic.ledare.layout.tech import Tech
+from ic.ledare.pdk import pdk_pb2
 
 
 @dataclass
@@ -274,6 +275,108 @@ def _pads_held(
         )
 
 
+def _pads_drawable(
+    tech: Tech,
+    n: Via,
+    regions: Mapping[str, Rect],
+    around: Mapping[str, Mapping[str, int]] | None,
+) -> None:
+    """Refuse via ``n`` whose pads `primitives.via` would draw empty, where
+    its `_core` raises ValueError, or whose cuts in a region it would count
+    at a pitch of 0, where it raises ZeroDivisionError, before it draws
+    them, a request's descriptor that the decoding takes
+    (decisions/authored_routing.md, "The lowering's requests and its
+    results ... are messages ..."). As it draws each cut of the stack in
+    turn, at the via's point: a cut of no size or less; its region
+    (``regions``) of which the inset by which the pads hold the cuts
+    (`primitives.array_inset`) leaves nothing; a pitch of 0, the array's
+    among them, where the region holds a cut; and each conductor's pad,
+    which an enclosure below 0 empties, the rules' of the cuts, which
+    stand alone or as the array that the region holds, or the PDK's figure
+    for a matched device's cuts (``around``). Each is refused where
+    `primitives.via` would raise, under exactly its condition, in its
+    order, and every rule that it reads before is read in turn, so that its
+    rules' error comes first where it would (a conductor of no least width
+    before a later pad left empty)."""
+    bottom = n.bottom
+    for cut in tech.stack(n.bottom, n.top):
+        size = cut.size_nm
+        if size <= 0:
+            raise LayoutError(
+                f"{n.name}: its {cut.name} cut {size} nm wide, which no square holds"
+            )
+        # The stack's cut joins ``bottom``, which `primitives.via` stands it
+        # on.
+        layers = [layer for layer in (bottom, cut.above) if layer in tech.conductors]
+        figures = (around or {}).get(cut.name)
+        width = height = size
+        region = regions.get(cut.name)
+        if region is not None:
+            inset = primitives.array_inset(tech, cut.name, layers, figures)
+            w, h = region.width - 2 * inset, region.height - 2 * inset
+            if w <= 0 or h <= 0:
+                raise LayoutError(
+                    f"{n.name}: its {cut.name} cuts' region {region}, of which the "
+                    f"inset by which their pads hold them, {inset} nm, leaves nothing"
+                )
+            if w >= size and h >= size:
+                width, height = _array_extent(n, cut, w, h)
+        for layer in layers:
+            enclosure = tech.enclosure(layer, cut.name)
+            if primitives._default_horizontal(tech, layer):
+                across_x, across_y = enclosure.ends, enclosure.sides
+            else:
+                across_x, across_y = enclosure.sides, enclosure.ends
+            if width + 2 * across_x <= 0 or height + 2 * across_y <= 0:
+                raise LayoutError(
+                    f"{n.name}: its {layer} pad around its {cut.name} cuts, enclosing "
+                    f"them by {enclosure.sides} nm on their sides and {enclosure.ends} "
+                    "nm on their ends, empty"
+                )
+            # The pad's least width, which `primitives.via` reads next, its
+            # rules' error where the descriptor gives none; its area, which it
+            # reads after, can't fail where the width doesn't.
+            tech.width(layer)
+            least = (figures or {}).get(layer, 0)
+            if least:
+                grow = tech.snap_up(least)
+                if width + 2 * grow <= 0 or height + 2 * grow <= 0:
+                    raise LayoutError(
+                        f"{n.name}: its {layer} pad around its {cut.name} cuts, "
+                        f"enclosing them by {grow} nm on every side, the PDK's figure "
+                        "for a matched device's cuts, empty"
+                    )
+        bottom = cut.above
+
+
+def _array_extent(n: Via, cut: pdk_pb2.Cut, w: int, h: int) -> tuple[int, int]:
+    """How wide and how tall `primitives.via` draws the array of ``cut``'s
+    cuts in a region ``w`` by ``h`` inside its pads' inset (`primitives
+    .cuts`): as many as fit at the cut's space, or at its array's where they
+    are an array, each count at least one; refused at a pitch of 0, where
+    it would divide by it."""
+    size = cut.size_nm
+
+    def counts(space: int) -> tuple[int, int]:
+        if size + space == 0:
+            raise LayoutError(
+                f"{n.name}: its {cut.name} cuts {size} nm wide and {space} nm apart, "
+                "at a pitch of 0, by which no count of them in its region divides"
+            )
+        return (
+            max(1, (w + space) // (size + space)),
+            max(1, (h + space) // (size + space)),
+        )
+
+    space = cut.space_nm
+    columns, rows = counts(space)
+    if cut.array_space_nm != 0 and min(columns, rows) >= cut.array_cuts:
+        space = cut.array_space_nm
+        columns, rows = counts(space)
+    pitch = abs(size + space)
+    return size + (columns - 1) * pitch, size + (rows - 1) * pitch
+
+
 def _via_pads(
     read: Read,
     pad_sets: _Pads,
@@ -333,6 +436,7 @@ def _via_pads(
     stated_regions = regions
     held = _regions_held(n, regions)
     _pads_held(tech, n, held, around.get(n.name))
+    _pads_drawable(tech, n, held, around.get(n.name))
     pads = primitives.via(
         tech,
         n.bottom,
@@ -361,6 +465,7 @@ def _via_pads(
             )
             two = _regions_held(n, two_cuts(tech, n, regions, axes, around.get(n.name)))
             _pads_held(tech, n, two, around.get(n.name))
+            _pads_drawable(tech, n, two, around.get(n.name))
             ways[axis] = primitives.via(
                 tech,
                 n.bottom,

@@ -345,6 +345,111 @@ fn a_closing_past_the_rasters_squares_is_refused() {
 }
 
 #[test]
+fn a_reach_below_0_is_refused_where_the_closing_grows_by_it() {
+    // cluster_gaps_test.py's `test_a_reach_below_0_is_refused_where_the_
+    // closing_grows_by_it`, the Python's words: sky130A's via2, which has
+    // no array of its own, with the arrays' reach 1 nm below 0, which halves
+    // to 1 nm below 0, as Python's floor division does: two cuts 1,000 nm
+    // apart, each a cluster of its own, refused in the gaps that the
+    // lowering reads, its check, the decks' reading and the rule's selection
+    // of a group drawn before; and of 1 nm, which halves to 0, read.
+    for (reach, refused) in [
+        (
+            -1,
+            Some(Error::Layout(
+                "via2: 1 cuts closed by half the arrays' reach, -1 nm, below 0, by which the \
+                 arrays' rule's raster can't grow them"
+                    .into(),
+            )),
+        ),
+        (1, None),
+    ] {
+        let mut descriptor = request_testing::descriptor("sky130A");
+        let layout = descriptor.layout.get_or_insert_default();
+        for cut in layout.cuts.iter_mut().filter(|c| c.name == LAYER) {
+            cut.array_reach_nm = reach;
+        }
+        let tech = Tech::new(descriptor).expect("the rules");
+        let shapes: Vec<Shape> = [0, 1200]
+            .iter()
+            .map(|&x| Shape::new(LAYER, Rect::new(x, 0, x + 200, 200), "a"))
+            .collect();
+        let cuts: Vec<(String, Shape)> = shapes.iter().map(|s| ("v".into(), s.clone())).collect();
+        let routed = [placing::fixed(
+            "w",
+            &Shape::new(LAYER, Rect::new(10_000, 0, 10_200, 200), "a"),
+        )];
+        let before: Vec<(Footprint, Shape)> = shapes
+            .iter()
+            .map(|s| (placing::fixed("existing geometry", s), s.clone()))
+            .collect();
+        let mut c = Constraints::new(tech.grid(), &[], metric::Native);
+        let found = [
+            cluster_gaps(&tech, &cuts, &BTreeSet::new()).map(|_| ()),
+            check_clusters(&tech, &cuts, &[]),
+            unspaced_arrays(&tech, &shapes, &[]).map(|_| ()),
+            array_rule(&tech, &mut c, &routed, &before).map(|_| ()),
+        ];
+        for (call, found) in ["gaps", "check", "decks", "selection"].iter().zip(found) {
+            assert_eq!(found.err(), refused.clone(), "{reach} {call}");
+        }
+    }
+}
+
+#[test]
+fn a_reach_that_cancels_the_cuts_size_is_refused() {
+    // cluster_gaps_test.py's `test_a_reach_that_cancels_the_cuts_size_is_
+    // refused`, the Python's words: gf180mcuD's via2, 260 nm wide, a 4 x 4
+    // array 360 nm apart, with the arrays' reach 260 nm below 0, which
+    // leaves the cells in which the rule finds cuts within the reach 0 nm
+    // across, where the Python divided by zero: refused in the gaps that the
+    // lowering reads, its check, the decks' reading and the rule's selection
+    // of a group drawn before; and a nm either side of it, read.
+    for (reach, refused) in [
+        (
+            -260,
+            Some(Error::Layout(
+                "via2: cuts 260 nm wide with the arrays' reach -260 nm, which leave the cells in \
+                 which the arrays' rule finds cuts within the reach 0 nm across"
+                    .into(),
+            )),
+        ),
+        (-259, None),
+        (-261, None),
+    ] {
+        let mut descriptor = request_testing::descriptor("gf180mcuD");
+        let layout = descriptor.layout.get_or_insert_default();
+        for cut in layout.cuts.iter_mut().filter(|c| c.name == LAYER) {
+            cut.array_reach_nm = reach;
+        }
+        let tech = Tech::new(descriptor).expect("the rules");
+        let cuts: Vec<(String, Shape)> = cuts(&grid(0, 0, 4, 4, 360))
+            .into_iter()
+            .map(|(_, s)| ("v".to_string(), s))
+            .collect();
+        let shapes: Vec<Shape> = cuts.iter().map(|(_, s)| s.clone()).collect();
+        let routed = [placing::fixed(
+            "w",
+            &Shape::new(LAYER, Rect::new(10_000, 0, 10_260, 260), "a"),
+        )];
+        let before: Vec<(Footprint, Shape)> = shapes
+            .iter()
+            .map(|s| (placing::fixed("existing geometry", s), s.clone()))
+            .collect();
+        let mut c = Constraints::new(tech.grid(), &[], metric::Native);
+        let found = [
+            cluster_gaps(&tech, &cuts, &BTreeSet::new()).map(|_| ()),
+            check_clusters(&tech, &cuts, &[]),
+            unspaced_arrays(&tech, &shapes, &[]).map(|_| ()),
+            array_rule(&tech, &mut c, &routed, &before).map(|_| ()),
+        ];
+        for (call, found) in ["gaps", "check", "decks", "selection"].iter().zip(found) {
+            assert_eq!(found.err(), refused.clone(), "{reach} {call}");
+        }
+    }
+}
+
+#[test]
 fn two_cuts_face_each_other_across_their_gaps() {
     let (a, b) = (Rect::new(0, 0, 100, 100), Rect::new(150, 50, 250, 150));
     assert_eq!(cut_gaps(&a, &b), (50, -50));

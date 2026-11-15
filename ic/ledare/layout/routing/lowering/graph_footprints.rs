@@ -46,6 +46,15 @@ pub enum Error {
     Rules(tech::Error),
 }
 
+impl From<cuts::Error> for Error {
+    fn from(error: cuts::Error) -> Error {
+        match error {
+            cuts::Error::Layout(text) => Error::Layout(text),
+            cuts::Error::Rules(error) => Error::Rules(error),
+        }
+    }
+}
+
 impl From<tech::Error> for Error {
     fn from(error: tech::Error) -> Error {
         Error::Rules(error)
@@ -436,6 +445,137 @@ fn pads_held(
     Ok(())
 }
 
+/// Refuse via `n` whose pads `primitives::via` would draw empty, or whose
+/// cuts in a region it would count at a pitch of 0, its errors, which the
+/// Python's `_core` raises as ValueError and ZeroDivisionError, before it
+/// draws them, a request's descriptor that the decoding takes
+/// (`_pads_drawable`). As it draws each cut of the stack in turn, at the
+/// via's point: a cut of no size or less; its region (`regions`) of which
+/// the inset by which the pads hold the cuts (`primitives::array_inset`)
+/// leaves nothing; a pitch of 0, the array's among them, where the region
+/// holds a cut; and each conductor's pad, which an enclosure below 0
+/// empties, the rules' of the cuts, which stand alone or as the array that
+/// the region holds, or the PDK's figure for a matched device's cuts
+/// (`around`). Each is refused where `primitives::via` would fail, under
+/// exactly its condition, in its order, and every rule that it reads before
+/// is read in turn, so that its rules' error comes first where it would (a
+/// conductor of no least width before a later pad left empty).
+fn pads_drawable(
+    tech: &Tech,
+    n: &Via,
+    regions: &[(String, Rect)],
+    around: Option<&Around>,
+) -> Result<(), Error> {
+    let layout = &tech.pdk().layout;
+    let conductors = tech.conductors();
+    let mut bottom = n.bottom.clone();
+    for index in tech.stack(&n.bottom, &n.top)? {
+        let cut = &layout.cuts[index];
+        let size = i128::from(cut.size_nm);
+        if size <= 0 {
+            return Err(Error::Layout(format!(
+                "{}: its {} cut {size} nm wide, which no square holds",
+                n.name, cut.name
+            )));
+        }
+        // The stack's cut joins `bottom`, which `primitives::via` stands it
+        // on.
+        let layers: Vec<&str> = [bottom.as_str(), cut.above.as_str()]
+            .into_iter()
+            .filter(|layer| conductors.contains(layer))
+            .collect();
+        let figures: Option<&[(String, i64)]> = around
+            .and_then(|by| by.iter().find(|(c, _)| *c == cut.name))
+            .map(|(_, figures)| figures.as_slice());
+        let (mut width, mut height) = (size, size);
+        if let Some((_, region)) = regions.iter().find(|(c, _)| *c == cut.name) {
+            let inset = i128::from(primitives::array_inset(tech, &cut.name, &layers, figures)?);
+            let w = i128::from(region.x1) - i128::from(region.x0) - 2 * inset;
+            let h = i128::from(region.y1) - i128::from(region.y0) - 2 * inset;
+            if w <= 0 || h <= 0 {
+                return Err(Error::Layout(format!(
+                    "{}: its {} cuts' region {region}, of which the inset by which their pads \
+                     hold them, {inset} nm, leaves nothing",
+                    n.name, cut.name
+                )));
+            }
+            if w >= size && h >= size {
+                (width, height) = array_extent(n, cut, w, h)?;
+            }
+        }
+        for &layer in &layers {
+            let enclosure = tech.enclosure(layer, &cut.name)?;
+            let (sides, ends) = (i128::from(enclosure.sides), i128::from(enclosure.ends));
+            let (across_x, across_y) = if primitives::default_horizontal(tech, layer) {
+                (ends, sides)
+            } else {
+                (sides, ends)
+            };
+            if width + 2 * across_x <= 0 || height + 2 * across_y <= 0 {
+                return Err(Error::Layout(format!(
+                    "{}: its {layer} pad around its {} cuts, enclosing them by {sides} nm on their \
+                     sides and {ends} nm on their ends, empty",
+                    n.name, cut.name
+                )));
+            }
+            // The pad's least width, which `primitives::via` reads next, its
+            // rules' error where the descriptor gives none; its area, which
+            // it reads after, can't fail where the width doesn't.
+            tech.width(layer)?;
+            let least = figures
+                .and_then(|by| by.iter().find(|(l, _)| l == layer))
+                .map_or(0, |&(_, figure)| figure);
+            if least != 0 {
+                let grow = i128::from(tech.snap_up(least)?);
+                if width + 2 * grow <= 0 || height + 2 * grow <= 0 {
+                    return Err(Error::Layout(format!(
+                        "{}: its {layer} pad around its {} cuts, enclosing them by {grow} nm on \
+                         every side, the PDK's figure for a matched device's cuts, empty",
+                        n.name, cut.name
+                    )));
+                }
+            }
+        }
+        bottom = cut.above.clone();
+    }
+    Ok(())
+}
+
+/// How wide and how tall `primitives::via` draws the array of `cut`'s cuts
+/// in a region `w` by `h` inside its pads' inset (`primitives::cuts`,
+/// `_array_extent`): as many as fit at the cut's space, or at its array's
+/// where they are an array, each count at least one; refused at a pitch of
+/// 0, where it would divide by it.
+fn array_extent(
+    n: &Via,
+    cut: &pdk_rust_proto::ledare::Cut,
+    w: i128,
+    h: i128,
+) -> Result<(i128, i128), Error> {
+    let size = i128::from(cut.size_nm);
+    let counts = |space: i128| -> Result<(i128, i128), Error> {
+        if size + space == 0 {
+            return Err(Error::Layout(format!(
+                "{}: its {} cuts {size} nm wide and {space} nm apart, at a pitch of 0, by which no \
+                 count of them in its region divides",
+                n.name, cut.name
+            )));
+        }
+        Ok((
+            floor_div_wide(w + space, size + space).max(1),
+            floor_div_wide(h + space, size + space).max(1),
+        ))
+    };
+    let mut space = i128::from(cut.space_nm);
+    let (mut columns, mut rows) = counts(space)?;
+    if cut.array_space_nm != 0 && columns.min(rows) >= i128::from(cut.array_cuts) {
+        space = i128::from(cut.array_space_nm);
+        (columns, rows) = counts(space)?;
+    }
+    let pitch = (size + space).abs();
+    Ok((size + (columns - 1) * pitch, size + (rows - 1) * pitch))
+}
+
 /// What `_pads` gives besides the pads: the access landings that a small
 /// native gate pad sizes, by the pin's layer; the first vias above a
 /// matched device's metal, with how far their first cut's pads enclose it,
@@ -592,6 +732,7 @@ fn via_pads(read: &Read, pad_sets: &mut Pads, n: &Via, padded: &Padded) -> Resul
     let drawn = |regions: &Ordered<String, Region>| -> Result<Vec<Shape>, Error> {
         let regions = regions_held(n, regions)?;
         pads_held(tech, n, &regions, around)?;
+        pads_drawable(tech, n, &regions, around)?;
         let stack = Stack {
             landed: landed.clone(),
             regions,

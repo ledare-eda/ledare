@@ -220,7 +220,8 @@ fn widths_by_net(
         }
         let grid = tech.grid();
         // Exact as the Python's ints, a grid's two steps past 64 bits too;
-        // a division by zero where the rules have no grid, as the Python's.
+        // the lowering's rules have a grid of more than 0 (the passes'
+        // `rules`).
         if i128::from(w.nm) % (2 * i128::from(grid)) != 0 {
             return Err(Error::Layout(format!(
                 "{what}: {} um is an odd number of {}'s {grid} nm grid steps, which a wire centred on its points can't be",

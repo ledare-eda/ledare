@@ -19,8 +19,11 @@
 //! solve; and the review's frames past 64 bits, and a wire and metal of
 //! its net that face each other along more than 64 bits. And the curated
 //! corpus's first and drawing requests and those of a few of the lowering's
-//! tests, each the Python's outcome and events, stopped where the port
-//! stops, which decided_cases.py writes in the build.
+//! tests, and requests edited from them or built by hand, first, drawing
+//! and needed rooms, each the Python's outcome and events, which
+//! decided_cases.py writes in the build, the one of a grid below 0, on
+//! which the Python never returned before, within a guard. And the rules
+//! refused where the descriptor's grid isn't positive.
 
 use buffa::Message;
 use lowering_rust_proto::ledare::lowering;
@@ -1531,9 +1534,14 @@ fn each_decided_or_drawn_case_is_the_pythons() {
     // pins, as drawn and over a gate whose area under m1 the drawn wire
     // takes past 128 bits and one that it doesn't, with a shielded net's m3
     // drawn before it past 64 bits, which no routing holds, and with its
-    // pin exported alone, in a cell finished and not, each the Python's
-    // outcome and events, stopped where the port stops, at a matched
-    // device's first cut.
+    // pin exported alone, in a cell finished and not; descriptors edited
+    // either side of where a via's pads, two cuts' region or a matched
+    // head's square would be drawn empty, a via's pad past 64 bits, grids
+    // of 0, below 0 and of 1 nm, a via whose rules' error comes before a
+    // later pad left empty, its first request and the room that it needs,
+    // the arrays' reach below 0 and above, and as far below 0 as its cuts'
+    // size and a nm further, and m2's drawn space at the most in 64 bits and
+    // past it, each the Python's outcome and events.
     use lowering_rust_proto::ledare::lowering::__buffa::oneof::lowering_request::Request as Kind;
     use lowering_rust_proto::ledare::lowering::__buffa::oneof::result::Result as Given;
     let runfiles = runfiles::Runfiles::create().expect("the test's runfiles");
@@ -1557,6 +1565,9 @@ fn each_decided_or_drawn_case_is_the_pythons() {
                 &messages::drawing_of_message(drawing).expect("a drawing request"),
                 &mut events,
             ),
+            ("needed_room", Some(Kind::NeededRoom(needed))) => {
+                needed_room(&request(needed), &mut events)
+            }
             _ => panic!("{name}: a request of kind {kind}"),
         };
         let given = match found {
@@ -1567,10 +1578,13 @@ fn each_decided_or_drawn_case_is_the_pythons() {
             Ok(Lowered::Drawn(drawn)) => {
                 Some(Given::Drawn(Box::new(messages::drawn_message(&drawn))))
             }
+            Ok(Lowered::Room(room)) => Some(Given::Room(Box::new(
+                messages::room_message(&room).expect("a room that its message holds"),
+            ))),
+            Ok(Lowered::NoRoom) => Some(Given::NoRoom(true)),
             Err(Stopped::Failed(failure)) => Some(Given::Failure(Box::new(
                 messages::failure_message(&failure).expect("a failure that its message holds"),
             ))),
-            Ok(_) => panic!("{name}: a room of a first or drawing request"),
         };
         let hex = given.map_or("not_yet".to_string(), |given| {
             let bytes = lowering::Result {
@@ -1592,7 +1606,78 @@ fn each_decided_or_drawn_case_is_the_pythons() {
             "{name} {kind}"
         );
     }
-    assert_eq!(seen.len(), 70, "{seen:?}");
+    assert_eq!(seen.len(), 107, "{seen:?}");
+}
+
+#[test]
+fn a_grid_below_0_answers_within_its_guard() {
+    // decided_cases.py's square first request with a grid of 5 nm below 0,
+    // where the Python's `least_length` grew a run's length for ever and
+    // the Rust's too, now refused as its rules are built, the Python's
+    // answer: within a guard, so that a lowering that loops again fails
+    // here by name rather than at the test's timeout.
+    use lowering_rust_proto::ledare::lowering::__buffa::oneof::lowering_request::Request as Kind;
+    let runfiles = runfiles::Runfiles::create().expect("the test's runfiles");
+    let path = std::env::var("DECIDED_CASES").expect("the cases' rlocation path");
+    let text = std::fs::read_to_string(runfiles.rlocation(&path).expect("the cases"))
+        .expect("the cases' text");
+    let line = text
+        .lines()
+        .find(|line| line.starts_with("square-grid-below-0.0 "))
+        .expect("the case");
+    let [_, _, request_hex, expected, ..] = line.split(' ').collect::<Vec<_>>()[..] else {
+        panic!("a case's line: {line}");
+    };
+    let message =
+        lowering::LoweringRequest::decode_from_slice(&unhex(request_hex)).expect("decodes");
+    let Some(Kind::First(first)) = message.request else {
+        panic!("a first request");
+    };
+    let (sent, answered) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let found = super::first(&request(&first), &mut Vec::new());
+        let _ = sent.send((outcome(found.clone()).0, result_hex(found)));
+    });
+    let (readable, hex) = answered
+        .recv_timeout(std::time::Duration::from_secs(20))
+        .expect("an answer within the guard, 20 s");
+    assert_eq!(
+        (readable.as_str(), hex.as_str()),
+        (
+            "invalid TECH_ERROR: gf180mcuD's descriptor gives a grid of -5 nm, which isn't \
+             positive",
+            expected
+        )
+    );
+}
+
+#[test]
+fn a_grid_that_isnt_positive_is_refused_as_the_rules_are_built() {
+    // lower_test.py's `test_a_grid_that_isnt_positive_is_refused`, the
+    // Python's words: a grid of 0 and of 5 nm below 0 refused, the rules'
+    // error, before anything reads the rules; one of 1 nm, the least that
+    // is positive, taken.
+    let with_grid = |grid: i64| {
+        let mut m = rich("gf180mcuD");
+        m.rules.get_or_insert_default().grid_nm = grid;
+        rules(&request(&m)).map(|tech| tech.grid())
+    };
+    for grid in [0, -5] {
+        let Err(Stopped::Failed(failure)) = with_grid(grid) else {
+            panic!("a grid of {grid} nm refused");
+        };
+        let Failure::Invalid { kind, text } = *failure else {
+            panic!("the rules' error: {failure:?}");
+        };
+        assert_eq!(
+            (kind, text),
+            (
+                InvalidKind::TechError,
+                format!("gf180mcuD's descriptor gives a grid of {grid} nm, which isn't positive")
+            )
+        );
+    }
+    assert_eq!(with_grid(1), Ok(1));
 }
 
 #[test]
