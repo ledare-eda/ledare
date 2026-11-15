@@ -757,6 +757,22 @@ class ShardTest(unittest.TestCase):
                     golden.Shard(count, index)
 
 
+class TextTest(unittest.TestCase):
+    def test_entries_follow_the_header_after_a_blank_line(self) -> None:
+        content = golden.text([golden.golden(e) for e in _entries()], TARGET)
+        header, rest = content.split("\n\n", 1)
+        self.assertTrue(all(line.startswith("#") for line in header.splitlines()))
+        self.assertTrue(rest.startswith("entries {"))
+        self.assertTrue(content.endswith("}\n"))
+        self.assertEqual(golden.parse(content), [golden.golden(e) for e in _entries()])
+
+    def test_without_entries_ends_in_one_newline(self) -> None:
+        content = golden.text([], TARGET)
+        self.assertTrue(content.endswith(".md.\n"))
+        self.assertNotIn("\n\n", content)
+        self.assertEqual(golden.parse(content), [])
+
+
 class RunTest(unittest.TestCase):
     def setUp(self) -> None:
         self.directory = Path(self.enterContext(tempfile.TemporaryDirectory()))
