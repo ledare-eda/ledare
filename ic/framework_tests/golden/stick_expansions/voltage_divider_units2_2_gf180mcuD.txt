@@ -45,6 +45,12 @@ exports:
   vin at vin_pin/chain-top, its whole straight run
   out at out_pin/bottom-chain
   vss at vss_pin/chain-top, its whole straight run
+orders:
+  left_of(vin_pin, out_pin)/vin_pin/chain-top/out_pin/bottom-chain: vin_pin/chain-top left of out_pin/bottom-chain on m3, own, labelled left_of(vin_pin, out_pin)
+  left_of(vin_pin, vss_pin)/vin_pin/chain-top/vss_pin/chain-top: vin_pin/chain-top left of vss_pin/chain-top on m3, own, labelled left_of(vin_pin, vss_pin)
+  left_of(out_pin, vss_pin)/out_pin/bottom-chain/vss_pin/chain-top: out_pin/bottom-chain left of vss_pin/chain-top on m3, own, labelled left_of(out_pin, vss_pin)
+  left_of(vin_pin, chain)/vin_pin/chain-top/row.chain: vin_pin/chain-top left of row.chain, own, labelled left_of(vin_pin, chain)
+  left_of(chain, vss_pin)/row.chain/vss_pin/chain-top: row.chain left of vss_pin/chain-top, own, labelled left_of(chain, vss_pin)
 provenance:
   vin_pin.top: voltage_divider.stk:11:17: the end of `vin_pin` at the cell's top edge
   vin_pin.bottom: voltage_divider.stk:11:17: the end of `vin_pin` at the cell's bottom edge
@@ -85,3 +91,9 @@ provenance:
   strap.bottom1.chain/chain.R2.b-chain.R3.a: voltage_divider.stk:33:17: a piece of the strap strap.bottom1.chain
   strap.vss.chain-vss_pin/chain.R3.b-vss_pin: voltage_divider.stk:34:17: a piece of the strap strap.vss.chain-vss_pin
   strap.vss.body-vss_pin/body-vss_pin: voltage_divider.stk:35:17: a piece of the strap strap.vss.body-vss_pin
+  left_of(vin_pin, out_pin)/vin_pin/chain-top/out_pin/bottom-chain: voltage_divider.stk:13:17: the order of `vin_pin` left of `out_pin`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(vin_pin, vss_pin)/vin_pin/chain-top/vss_pin/chain-top: voltage_divider.stk:20:17: the order of `vin_pin` left of `vss_pin`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(out_pin, vss_pin)/out_pin/bottom-chain/vss_pin/chain-top: voltage_divider.stk:20:17: the order of `out_pin` left of `vss_pin`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(vin_pin, chain)/vin_pin/chain-top/row.chain: voltage_divider.stk:11:17: the order of `vin_pin` left of the left end of `chain`, as `columns` writes them
+  left_of(chain, vss_pin)/row.chain/vss_pin/chain-top: voltage_divider.stk:20:17: the order of `vss_pin` right of the right end of `chain`, as `columns` writes them
+  row.chain: voltage_divider.stk:23:17: the bound of `chain`, as the rows place it

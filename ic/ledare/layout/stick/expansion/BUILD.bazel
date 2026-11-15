@@ -62,6 +62,7 @@ rust_library(
         "joins.rs",
         "lib.rs",
         "lines.rs",
+        "orders.rs",
         "run.rs",
         "stations.rs",
         "text.rs",
@@ -318,17 +319,30 @@ rust_test(
 # stick_declarations writes and Layout.place_declarations places: 2a's facing
 # contacts on shared vias, a capacitor's and a resistor's terminals, and a
 # wire that takes one terminal alone, which stick_expand refuses as the
-# lowering refuses its pin; and 2b's columns, landings, `over`, rails,
-# straps, a diode, edges with their pins and passive terminals joined by
-# straps. Small: its 23 lowerings took 2.6 s in all (2026-11-15).
+# lowering refuses its pin; 2b's columns, landings, `over`, rails, straps, a
+# diode, edges with their pins and passive terminals joined by straps; and
+# 2d's orders that the text binds, a `left_of` and an `above`, each drawn
+# as it orders. Small: its 45 lowerings took 5.0 s in all, at a load average
+# of 19 on 32 cores (2026-11-15).
 _LOWERED = [
+    "above",
     "capacitor",
     "columns",
     "contacts",
     "frames_ordered",
     "landings",
     "layer_change",
+    "left_of",
+    "left_of_bound",
+    "left_of_layers",
     "lone_terminal",
+    "order_columns",
+    "order_ends",
+    "order_frames",
+    "order_landings",
+    "order_through",
+    "order_tracks",
+    "order_trunk",
     "over",
     "over_shared",
     "passive_straps",

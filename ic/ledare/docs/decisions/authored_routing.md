@@ -4372,9 +4372,10 @@ ends, that overlap, a shield's metal where its side of the column is so bound,
 and a wire's stretch that it certainly runs; other pairs are the lowering's and
 `finish`'s. stick_format.md, "Symmetry" and "Each variant checks", states the
 rules. *Rejected:* judging with the rows' widths (`resolve`'s facts hold none; a
-column between two bands' ends that only the widths order waits for the
-lowering's refusal, proposals/done/stick.md, "Open questions"); refusing what it
-can't judge (a diagram that draws would fail).
+column between two bands' ends that only the widths order is the expansion's to
+refuse on the placed rows, "The expansion takes the front end's judgements of
+the text from the `Variant`, ..."); refusing what it can't judge (a diagram that
+draws would fail).
 
 **A `Document` is only of a text that reads: reading refuses dangling names,
 wrong kinds, formulas that don't type and unused names, and the format has no
@@ -4486,6 +4487,66 @@ preferred where it doesn't bind (none is preferred for a picture either, "A
 picture's layout completes its orders in the lowering's solve, ..."); a layout's
 sameness across edits as an objective (the lowering would weigh a past layout
 that no diagram states).
+
+**The expansion states the written order as the graph's orders of the things'
+own runs, every bound pair whole, labelled by the statement that would state it;
+a run's stops take none.** It reads the pairs that `resolve` judges bound
+(`Variant.bound`, "The expansion takes the front end's judgements of the text
+from the `Variant`, ..."): of two columns, on each layer where their metal
+overlaps, a piece of each where both run on it, or a join on it against the
+other's piece where its run reaches the join's height, a column's run reaching
+from its highest join or edge in its frame to its lowest, whatever joins of
+another frame stand between; of a column outside a band's ends, its piece
+against the row's bound, or a tap's rail for metal on m1, as a picture's
+`_obstacle_for`; of two tracks, a piece of each wire that passes the other; and
+a track in `rows` against the nearest band above and below it, as the rows keep
+their order. A bound order keeps the two items' own shapes apart
+(`SpatialOrder.own`), as a completed order does, a run being straight, its
+pieces of one place across it; a join's pads are named where its layer alone is
+bound. A run's stops stand in the written order by its pieces, each of positive
+length in its direction, so a wire's columns against its contacts take no order,
+two joins on one run's or rail's metal none on its layer, as two vias that one
+column joins take none ("An order may name the layers it separates, ..."), and
+two columns whose runs meet at one line alone, where a path of a run's pieces
+leads from the first's join to the second's, through any stops between, as a
+trunk and its landing, none at all: an order of their runs kept the layer's
+space between them, more than the contacts that they land among left (the
+StrongARM's on gf180mcuD). Two that are only both on a run's or rail's metal
+there, as two landings among the sets in a wire's brackets, no path of pieces
+orders, so their order is stated. A `left_of` or an `above` orders, on each of
+its layers, every join of each thing with metal on the layer, an interior one's
+too, and its piece there nearest the other, with its pads; where it names the
+same items as a bound order, its own keeps, with its label and provenance, as it
+holds the pads too. A column within a band's ends has no order against them ("A
+column written within a band's ends is held there by the IR's own relation,
+..."). *Rejected:* leaving out the pairs that two others seem to imply (an order
+that nothing emitted, a column's run in two frames, was taken as the
+implication, and the lowering drew the pair reversed, !589's review); the items'
+pads in the bound orders (a pad held a space from what it doesn't face); a
+client rule of the completion's (proposals/lowering.md, "The orders'
+completion").
+
+**A column written within a band's ends is held there by the IR's own relation,
+not by an approximation.** stick_format.md's "Row ends" binds a column written
+after a band's `left_end` and before its `right_end`, whose height reaches the
+band, to stand within its width, which no order of today's IR holds: an order
+keeps two things apart, never one within another. The IR gains a relation that
+holds an item within an object's x-extent, between its left and right edges,
+which the lowering adds after its port to Rust, and the expansion states it
+against the row's bound for every such column (proposals/stick_blocks.md, step
+8): exact, and the lowering's rule, as every relation that the IR holds is
+(proposals/lowering.md, "A program on a general IR"). Until the IR has it, the
+expansion states nothing for such a column, so that a column written within a
+wide row's and a narrow row's ends may stand beyond the narrow one's; `finish`,
+DRC and LVS are no different, as an order narrows the lowering's choices and
+never keeps a layout legal ("A diagram's orders narrow the lowering's choices
+and never keep a layout legal, ..."). The user's decision (2026-11-15).
+*Rejected:* orders against the outermost contacts' supports of each band, which
+today's IR can state, but which are stricter than the width that the format
+says; an object of zero width at each end of each row, which the rows' placement
+would give, exact within a grid, but which changes the rows' output and needs
+the lowering to take it for no obstacle; stick_format.md's rule loosened, so
+that a diagram would no longer mean what it shows.
 
 **The expansion names what it makes of the graph and the statements from the
 diagram's labels, never from a count, lists the graph in the diagram's order,

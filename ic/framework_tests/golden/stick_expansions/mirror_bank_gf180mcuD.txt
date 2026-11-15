@@ -347,6 +347,126 @@ exports:
   outd at outd/t_outd_r1-t_outd_r5, its whole straight run
   outb at t_outb.outb/outb_left-outb_right, its whole straight run
   outa at t_outa.outa/outa_left-outa_right, its whole straight run
+orders:
+  left_of(outb_left, outa_left)/outb_left/t_outb_outa_r2-t_outb/outa_left/t_outa-t_outa_outb_r3: outb_left/t_outb_outa_r2-t_outb left of outa_left/t_outa-t_outa_outb_r3 on m3, own, labelled left_of(outb_left, outa_left)
+  left_of(outb_left, outa_right)/outb_left/t_outb_outa_r2-t_outb/outa_right/t_outb_outa_r2-t_outa: outb_left/t_outb_outa_r2-t_outb left of outa_right/t_outb_outa_r2-t_outa on m3, own, labelled left_of(outb_left, outa_right)
+  left_of(outb_left, outa_right)/outb_left@t_outb_outa_r2/outa_right@t_outb_outa_r2: outb_left@t_outb_outa_r2 left of outa_right@t_outb_outa_r2 on m2, own, labelled left_of(outb_left, outa_right)
+  left_of(outb_left, shield_left)/outb_left/t_outb_outa_r2-t_outb/shield_left/tap2-tap3: outb_left/t_outb_outa_r2-t_outb left of shield_left/tap2-tap3 on m3, own, labelled left_of(outb_left, shield_left)
+  left_of(outb_left, ibias)/outb_left/t_outb_outa_r2-t_outb/ibias/t_ibias_r4-t_ibias_r5: outb_left/t_outb_outa_r2-t_outb left of ibias/t_ibias_r4-t_ibias_r5 on m3, own, labelled left_of(outb_left, ibias)
+  left_of(outb_left, shield_right)/outb_left/t_outb_outa_r2-t_outb/shield_right/tap2-tap3: outb_left/t_outb_outa_r2-t_outb left of shield_right/tap2-tap3 on m3, own, labelled left_of(outb_left, shield_right)
+  left_of(outb_left, vss)/outb_left/t_outb_outa_r2-t_outb/vss/t_vss_r5-tap3: outb_left/t_outb_outa_r2-t_outb left of vss/t_vss_r5-tap3 on m3, own, labelled left_of(outb_left, vss)
+  left_of(outb_left, outc)/outb_left/t_outb_outa_r2-t_outb/outc/t_outc_r1-t_outc_r4: outb_left/t_outb_outa_r2-t_outb left of outc/t_outc_r1-t_outc_r4 on m3, own, labelled left_of(outb_left, outc)
+  left_of(outb_left, outd)/outb_left/t_outb_outa_r2-t_outb/outd/t_outd_r1-t_outd_r5: outb_left/t_outb_outa_r2-t_outb left of outd/t_outd_r1-t_outd_r5 on m3, own, labelled left_of(outb_left, outd)
+  left_of(outa_left, outb_right)/outa_left/t_outa-t_outa_outb_r3/outb_right/t_outb-t_outa_outb_r3: outa_left/t_outa-t_outa_outb_r3 left of outb_right/t_outb-t_outa_outb_r3 on m3, own, labelled left_of(outa_left, outb_right)
+  left_of(outa_left, outb_right)/outa_left@t_outa_outb_r3/outb_right@t_outa_outb_r3: outa_left@t_outa_outb_r3 left of outb_right@t_outa_outb_r3 on m2, own, labelled left_of(outa_left, outb_right)
+  left_of(outa_left, shield_left)/outa_left/t_outa-t_outa_outb_r3/shield_left/tap2-tap3: outa_left/t_outa-t_outa_outb_r3 left of shield_left/tap2-tap3 on m3, own, labelled left_of(outa_left, shield_left)
+  left_of(outa_left, ibias)/outa_left/t_outa-t_outa_outb_r3/ibias/t_ibias_r4-t_ibias_r5: outa_left/t_outa-t_outa_outb_r3 left of ibias/t_ibias_r4-t_ibias_r5 on m3, own, labelled left_of(outa_left, ibias)
+  left_of(outa_left, shield_right)/outa_left/t_outa-t_outa_outb_r3/shield_right/tap2-tap3: outa_left/t_outa-t_outa_outb_r3 left of shield_right/tap2-tap3 on m3, own, labelled left_of(outa_left, shield_right)
+  left_of(outa_left, vss)/outa_left/t_outa-t_outa_outb_r3/vss/t_vss_r5-tap3: outa_left/t_outa-t_outa_outb_r3 left of vss/t_vss_r5-tap3 on m3, own, labelled left_of(outa_left, vss)
+  left_of(outa_left, outc)/outa_left/t_outa-t_outa_outb_r3/outc/t_outc_r1-t_outc_r4: outa_left/t_outa-t_outa_outb_r3 left of outc/t_outc_r1-t_outc_r4 on m3, own, labelled left_of(outa_left, outc)
+  left_of(outa_left, outd)/outa_left/t_outa-t_outa_outb_r3/outd/t_outd_r1-t_outd_r5: outa_left/t_outa-t_outa_outb_r3 left of outd/t_outd_r1-t_outd_r5 on m3, own, labelled left_of(outa_left, outd)
+  left_of(outb_right, shield_left)/outb_right/t_outb-t_outa_outb_r3/shield_left/tap2-tap3: outb_right/t_outb-t_outa_outb_r3 left of shield_left/tap2-tap3 on m3, own, labelled left_of(outb_right, shield_left)
+  left_of(outb_right, ibias)/outb_right/t_outb-t_outa_outb_r3/ibias/t_ibias_r4-t_ibias_r5: outb_right/t_outb-t_outa_outb_r3 left of ibias/t_ibias_r4-t_ibias_r5 on m3, own, labelled left_of(outb_right, ibias)
+  left_of(outb_right, shield_right)/outb_right/t_outb-t_outa_outb_r3/shield_right/tap2-tap3: outb_right/t_outb-t_outa_outb_r3 left of shield_right/tap2-tap3 on m3, own, labelled left_of(outb_right, shield_right)
+  left_of(outb_right, vss)/outb_right/t_outb-t_outa_outb_r3/vss/t_vss_r5-tap3: outb_right/t_outb-t_outa_outb_r3 left of vss/t_vss_r5-tap3 on m3, own, labelled left_of(outb_right, vss)
+  left_of(outb_right, outc)/outb_right/t_outb-t_outa_outb_r3/outc/t_outc_r1-t_outc_r4: outb_right/t_outb-t_outa_outb_r3 left of outc/t_outc_r1-t_outc_r4 on m3, own, labelled left_of(outb_right, outc)
+  left_of(outb_right, outd)/outb_right/t_outb-t_outa_outb_r3/outd/t_outd_r1-t_outd_r5: outb_right/t_outb-t_outa_outb_r3 left of outd/t_outd_r1-t_outd_r5 on m3, own, labelled left_of(outb_right, outd)
+  left_of(outa_right, shield_left)/outa_right/t_outb_outa_r2-t_outa/shield_left/tap2-tap3: outa_right/t_outb_outa_r2-t_outa left of shield_left/tap2-tap3 on m3, own, labelled left_of(outa_right, shield_left)
+  left_of(outa_right, ibias)/outa_right/t_outb_outa_r2-t_outa/ibias/t_ibias_r4-t_ibias_r5: outa_right/t_outb_outa_r2-t_outa left of ibias/t_ibias_r4-t_ibias_r5 on m3, own, labelled left_of(outa_right, ibias)
+  left_of(outa_right, shield_right)/outa_right/t_outb_outa_r2-t_outa/shield_right/tap2-tap3: outa_right/t_outb_outa_r2-t_outa left of shield_right/tap2-tap3 on m3, own, labelled left_of(outa_right, shield_right)
+  left_of(outa_right, vss)/outa_right/t_outb_outa_r2-t_outa/vss/t_vss_r5-tap3: outa_right/t_outb_outa_r2-t_outa left of vss/t_vss_r5-tap3 on m3, own, labelled left_of(outa_right, vss)
+  left_of(outa_right, outc)/outa_right/t_outb_outa_r2-t_outa/outc/t_outc_r1-t_outc_r4: outa_right/t_outb_outa_r2-t_outa left of outc/t_outc_r1-t_outc_r4 on m3, own, labelled left_of(outa_right, outc)
+  left_of(outa_right, outd)/outa_right/t_outb_outa_r2-t_outa/outd/t_outd_r1-t_outd_r5: outa_right/t_outb_outa_r2-t_outa left of outd/t_outd_r1-t_outd_r5 on m3, own, labelled left_of(outa_right, outd)
+  left_of(shield_left, ibias)/shield_left/tap2-tap3/ibias/t_ibias_r4-t_ibias_r5: shield_left/tap2-tap3 left of ibias/t_ibias_r4-t_ibias_r5 on m3, own, labelled left_of(shield_left, ibias)
+  left_of(shield_left, shield_right)/shield_left/tap2-tap3/shield_right/tap2-tap3: shield_left/tap2-tap3 left of shield_right/tap2-tap3 on m3, own, labelled left_of(shield_left, shield_right)
+  left_of(shield_left, vss)/shield_left/tap2-tap3/vss/t_vss_r5-tap3: shield_left/tap2-tap3 left of vss/t_vss_r5-tap3 on m3, own, labelled left_of(shield_left, vss)
+  left_of(shield_left, outc)/shield_left/tap2-tap3/outc/t_outc_r1-t_outc_r4: shield_left/tap2-tap3 left of outc/t_outc_r1-t_outc_r4 on m3, own, labelled left_of(shield_left, outc)
+  left_of(shield_left, outd)/shield_left/tap2-tap3/outd/t_outd_r1-t_outd_r5: shield_left/tap2-tap3 left of outd/t_outd_r1-t_outd_r5 on m3, own, labelled left_of(shield_left, outd)
+  left_of(ibias, shield_right)/ibias/t_ibias_r4-t_ibias_r5/shield_right/tap2-tap3: ibias/t_ibias_r4-t_ibias_r5 left of shield_right/tap2-tap3 on m3, own, labelled left_of(ibias, shield_right)
+  left_of(ibias, vss)/ibias/t_ibias_r4-t_ibias_r5/vss/t_vss_r5-tap3: ibias/t_ibias_r4-t_ibias_r5 left of vss/t_vss_r5-tap3 on m3, own, labelled left_of(ibias, vss)
+  left_of(ibias, outc)/ibias/t_ibias_r4-t_ibias_r5/outc/t_outc_r1-t_outc_r4: ibias/t_ibias_r4-t_ibias_r5 left of outc/t_outc_r1-t_outc_r4 on m3, own, labelled left_of(ibias, outc)
+  left_of(ibias, outd)/ibias/t_ibias_r4-t_ibias_r5/outd/t_outd_r1-t_outd_r5: ibias/t_ibias_r4-t_ibias_r5 left of outd/t_outd_r1-t_outd_r5 on m3, own, labelled left_of(ibias, outd)
+  left_of(shield_right, vss)/shield_right/tap2-tap3/vss/t_vss_r5-tap3: shield_right/tap2-tap3 left of vss/t_vss_r5-tap3 on m3, own, labelled left_of(shield_right, vss)
+  left_of(shield_right, outc)/shield_right/tap2-tap3/outc/t_outc_r1-t_outc_r4: shield_right/tap2-tap3 left of outc/t_outc_r1-t_outc_r4 on m3, own, labelled left_of(shield_right, outc)
+  left_of(shield_right, outd)/shield_right/tap2-tap3/outd/t_outd_r1-t_outd_r5: shield_right/tap2-tap3 left of outd/t_outd_r1-t_outd_r5 on m3, own, labelled left_of(shield_right, outd)
+  left_of(vss, outc)/vss/t_vss_r5-tap3/outc/t_outc_r1-t_outc_r4: vss/t_vss_r5-tap3 left of outc/t_outc_r1-t_outc_r4 on m3, own, labelled left_of(vss, outc)
+  left_of(vss, outd)/vss/t_vss_r5-tap3/outd/t_outd_r1-t_outd_r5: vss/t_vss_r5-tap3 left of outd/t_outd_r1-t_outd_r5 on m3, own, labelled left_of(vss, outd)
+  left_of(outc, outd)/outc/t_outc_r1-t_outc_r4/outd/t_outd_r1-t_outd_r5: outc/t_outc_r1-t_outc_r4 left of outd/t_outd_r1-t_outd_r5 on m3, own, labelled left_of(outc, outd)
+  above(t_outb, t_outa)/t_outb.outb/outb_left-outb_right/t_outa.outa/outa_left-outa_right: t_outb.outb/outb_left-outb_right above t_outa.outa/outa_left-outa_right on m2, own, labelled above(t_outb, t_outa)
+  left_of(tap3, shield_left)/row.tap3/shield_left/tap2-tap3: row.tap3 left of shield_left/tap2-tap3, own, labelled left_of(tap3, shield_left)
+  left_of(r5, shield_left)/row.r5/shield_left/tap2-tap3: row.r5 left of shield_left/tap2-tap3, own, labelled left_of(r5, shield_left)
+  left_of(r4, shield_left)/row.r4/shield_left/tap2-tap3: row.r4 left of shield_left/tap2-tap3, own, labelled left_of(r4, shield_left)
+  left_of(tap2, shield_left)/row.tap2/shield_left/tap2-tap3: row.tap2 left of shield_left/tap2-tap3, own, labelled left_of(tap2, shield_left)
+  left_of(r3, shield_left)/row.r3/shield_left/tap2-tap3: row.r3 left of shield_left/tap2-tap3, own, labelled left_of(r3, shield_left)
+  left_of(r2, shield_left)/row.r2/shield_left/tap2-tap3: row.r2 left of shield_left/tap2-tap3, own, labelled left_of(r2, shield_left)
+  left_of(tap1, shield_left)/row.tap1/shield_left/tap2-tap3: row.tap1 left of shield_left/tap2-tap3, own, labelled left_of(tap1, shield_left)
+  left_of(r1, shield_left)/row.r1/shield_left/tap2-tap3: row.r1 left of shield_left/tap2-tap3, own, labelled left_of(r1, shield_left)
+  left_of(r0, shield_left)/row.r0/shield_left/tap2-tap3: row.r0 left of shield_left/tap2-tap3, own, labelled left_of(r0, shield_left)
+  left_of(tap0, shield_left)/row.tap0/shield_left/tap2-tap3: row.tap0 left of shield_left/tap2-tap3, own, labelled left_of(tap0, shield_left)
+  left_of(r5, ibias)/row.r5/ibias/t_ibias_r4-t_ibias_r5: row.r5 left of ibias/t_ibias_r4-t_ibias_r5, own, labelled left_of(r5, ibias)
+  left_of(r4, ibias)/row.r4/ibias/t_ibias_r4-t_ibias_r5: row.r4 left of ibias/t_ibias_r4-t_ibias_r5, own, labelled left_of(r4, ibias)
+  left_of(tap2, ibias)/row.tap2/ibias/t_ibias_r4-t_ibias_r5: row.tap2 left of ibias/t_ibias_r4-t_ibias_r5, own, labelled left_of(tap2, ibias)
+  left_of(r3, ibias)/row.r3/ibias/t_ibias_r4-t_ibias_r5: row.r3 left of ibias/t_ibias_r4-t_ibias_r5, own, labelled left_of(r3, ibias)
+  left_of(r2, ibias)/row.r2/ibias/t_ibias_r4-t_ibias_r5: row.r2 left of ibias/t_ibias_r4-t_ibias_r5, own, labelled left_of(r2, ibias)
+  left_of(tap1, ibias)/row.tap1/ibias/t_ibias_r4-t_ibias_r5: row.tap1 left of ibias/t_ibias_r4-t_ibias_r5, own, labelled left_of(tap1, ibias)
+  left_of(r1, ibias)/row.r1/ibias/t_ibias_r4-t_ibias_r5: row.r1 left of ibias/t_ibias_r4-t_ibias_r5, own, labelled left_of(r1, ibias)
+  left_of(r0, ibias)/row.r0/ibias/t_ibias_r4-t_ibias_r5: row.r0 left of ibias/t_ibias_r4-t_ibias_r5, own, labelled left_of(r0, ibias)
+  left_of(tap3, shield_right)/row.tap3/shield_right/tap2-tap3: row.tap3 left of shield_right/tap2-tap3, own, labelled left_of(tap3, shield_right)
+  left_of(r5, shield_right)/row.r5/shield_right/tap2-tap3: row.r5 left of shield_right/tap2-tap3, own, labelled left_of(r5, shield_right)
+  left_of(r4, shield_right)/row.r4/shield_right/tap2-tap3: row.r4 left of shield_right/tap2-tap3, own, labelled left_of(r4, shield_right)
+  left_of(tap2, shield_right)/row.tap2/shield_right/tap2-tap3: row.tap2 left of shield_right/tap2-tap3, own, labelled left_of(tap2, shield_right)
+  left_of(r3, shield_right)/row.r3/shield_right/tap2-tap3: row.r3 left of shield_right/tap2-tap3, own, labelled left_of(r3, shield_right)
+  left_of(r2, shield_right)/row.r2/shield_right/tap2-tap3: row.r2 left of shield_right/tap2-tap3, own, labelled left_of(r2, shield_right)
+  left_of(tap1, shield_right)/row.tap1/shield_right/tap2-tap3: row.tap1 left of shield_right/tap2-tap3, own, labelled left_of(tap1, shield_right)
+  left_of(r1, shield_right)/row.r1/shield_right/tap2-tap3: row.r1 left of shield_right/tap2-tap3, own, labelled left_of(r1, shield_right)
+  left_of(r0, shield_right)/row.r0/shield_right/tap2-tap3: row.r0 left of shield_right/tap2-tap3, own, labelled left_of(r0, shield_right)
+  left_of(tap0, shield_right)/row.tap0/shield_right/tap2-tap3: row.tap0 left of shield_right/tap2-tap3, own, labelled left_of(tap0, shield_right)
+  left_of(tap3, vss)/row.tap3/vss/t_vss_r5-tap3: row.tap3 left of vss/t_vss_r5-tap3, own, labelled left_of(tap3, vss)
+  left_of(r5, vss)/row.r5/vss/t_vss_r5-tap3: row.r5 left of vss/t_vss_r5-tap3, own, labelled left_of(r5, vss)
+  left_of(r4, vss)/row.r4/vss/t_vss_r5-tap3: row.r4 left of vss/t_vss_r5-tap3, own, labelled left_of(r4, vss)
+  left_of(tap2, vss)/row.tap2/vss/t_vss_r5-tap3: row.tap2 left of vss/t_vss_r5-tap3, own, labelled left_of(tap2, vss)
+  left_of(r3, vss)/row.r3/vss/t_vss_r5-tap3: row.r3 left of vss/t_vss_r5-tap3, own, labelled left_of(r3, vss)
+  left_of(r2, vss)/row.r2/vss/t_vss_r5-tap3: row.r2 left of vss/t_vss_r5-tap3, own, labelled left_of(r2, vss)
+  left_of(tap1, vss)/row.tap1/vss/t_vss_r5-tap3: row.tap1 left of vss/t_vss_r5-tap3, own, labelled left_of(tap1, vss)
+  left_of(r1, vss)/row.r1/vss/t_vss_r5-tap3: row.r1 left of vss/t_vss_r5-tap3, own, labelled left_of(r1, vss)
+  left_of(r0, vss)/row.r0/vss/t_vss_r5-tap3: row.r0 left of vss/t_vss_r5-tap3, own, labelled left_of(r0, vss)
+  left_of(tap0, vss)/row.tap0/vss/t_vss_r5-tap3: row.tap0 left of vss/t_vss_r5-tap3, own, labelled left_of(tap0, vss)
+  left_of(r4, outc)/row.r4/outc/t_outc_r1-t_outc_r4: row.r4 left of outc/t_outc_r1-t_outc_r4, own, labelled left_of(r4, outc)
+  left_of(tap2, outc)/row.tap2/outc/t_outc_r1-t_outc_r4: row.tap2 left of outc/t_outc_r1-t_outc_r4, own, labelled left_of(tap2, outc)
+  left_of(r3, outc)/row.r3/outc/t_outc_r1-t_outc_r4: row.r3 left of outc/t_outc_r1-t_outc_r4, own, labelled left_of(r3, outc)
+  left_of(r2, outc)/row.r2/outc/t_outc_r1-t_outc_r4: row.r2 left of outc/t_outc_r1-t_outc_r4, own, labelled left_of(r2, outc)
+  left_of(tap1, outc)/row.tap1/outc/t_outc_r1-t_outc_r4: row.tap1 left of outc/t_outc_r1-t_outc_r4, own, labelled left_of(tap1, outc)
+  left_of(r1, outc)/row.r1/outc/t_outc_r1-t_outc_r4: row.r1 left of outc/t_outc_r1-t_outc_r4, own, labelled left_of(r1, outc)
+  left_of(r4, outd)/row.r4/outd/t_outd_r1-t_outd_r5: row.r4 left of outd/t_outd_r1-t_outd_r5, own, labelled left_of(r4, outd)
+  left_of(tap2, outd)/row.tap2/outd/t_outd_r1-t_outd_r5: row.tap2 left of outd/t_outd_r1-t_outd_r5, own, labelled left_of(tap2, outd)
+  left_of(r3, outd)/row.r3/outd/t_outd_r1-t_outd_r5: row.r3 left of outd/t_outd_r1-t_outd_r5, own, labelled left_of(r3, outd)
+  left_of(r2, outd)/row.r2/outd/t_outd_r1-t_outd_r5: row.r2 left of outd/t_outd_r1-t_outd_r5, own, labelled left_of(r2, outd)
+  left_of(tap1, outd)/row.tap1/outd/t_outd_r1-t_outd_r5: row.tap1 left of outd/t_outd_r1-t_outd_r5, own, labelled left_of(tap1, outd)
+  left_of(r1, outd)/row.r1/outd/t_outd_r1-t_outd_r5: row.r1 left of outd/t_outd_r1-t_outd_r5, own, labelled left_of(r1, outd)
+  above(tap3, t_ibias_r5)/row.tap3/t_ibias_r5.ibias/r5.ibias.gate.0-ibias: row.tap3 above t_ibias_r5.ibias/r5.ibias.gate.0-ibias, own, labelled above(tap3, t_ibias_r5)
+  above(t_ibias_r5, r5)/t_ibias_r5.ibias/r5.ibias.gate.0-ibias/row.r5: t_ibias_r5.ibias/r5.ibias.gate.0-ibias above row.r5, own, labelled above(t_ibias_r5, r5)
+  above(r5, t_outd_r5)/row.r5/t_outd_r5.outd/r5.outd.sd.1-r5.outd.sd.2: row.r5 above t_outd_r5.outd/r5.outd.sd.1-r5.outd.sd.2, own, labelled above(r5, t_outd_r5)
+  above(t_outd_r5, r4)/t_outd_r5.outd/r5.outd.sd.1-r5.outd.sd.2/row.r4: t_outd_r5.outd/r5.outd.sd.1-r5.outd.sd.2 above row.r4, own, labelled above(t_outd_r5, r4)
+  above(r5, t_outc_r4)/row.r5/t_outc_r4.outc/r4.outc.sd.1-r4.outc.sd.2: row.r5 above t_outc_r4.outc/r4.outc.sd.1-r4.outc.sd.2, own, labelled above(r5, t_outc_r4)
+  above(t_outc_r4, r4)/t_outc_r4.outc/r4.outc.sd.1-r4.outc.sd.2/row.r4: t_outc_r4.outc/r4.outc.sd.1-r4.outc.sd.2 above row.r4, own, labelled above(t_outc_r4, r4)
+  above(r4, t_ibias_r4)/row.r4/t_ibias_r4.ibias/r4.ibias.gate.0-ibias: row.r4 above t_ibias_r4.ibias/r4.ibias.gate.0-ibias, own, labelled above(r4, t_ibias_r4)
+  above(t_ibias_r4, tap2)/t_ibias_r4.ibias/r4.ibias.gate.0-ibias/row.tap2: t_ibias_r4.ibias/r4.ibias.gate.0-ibias above row.tap2, own, labelled above(t_ibias_r4, tap2)
+  above(tap2, t_ibias_r3)/row.tap2/t_ibias_r3.ibias/r3.ibias.gate.0-ibias: row.tap2 above t_ibias_r3.ibias/r3.ibias.gate.0-ibias, own, labelled above(tap2, t_ibias_r3)
+  above(t_ibias_r3, r3)/t_ibias_r3.ibias/r3.ibias.gate.0-ibias/row.r3: t_ibias_r3.ibias/r3.ibias.gate.0-ibias above row.r3, own, labelled above(t_ibias_r3, r3)
+  above(r3, t_outb)/row.r3/t_outb.outb/outb_left-outb_right: row.r3 above t_outb.outb/outb_left-outb_right, own, labelled above(r3, t_outb)
+  above(t_outb, r2)/t_outb.outb/outb_left-outb_right/row.r2: t_outb.outb/outb_left-outb_right above row.r2, own, labelled above(t_outb, r2)
+  above(r3, t_outa)/row.r3/t_outa.outa/outa_left-outa_right: row.r3 above t_outa.outa/outa_left-outa_right, own, labelled above(r3, t_outa)
+  above(t_outa, r2)/t_outa.outa/outa_left-outa_right/row.r2: t_outa.outa/outa_left-outa_right above row.r2, own, labelled above(t_outa, r2)
+  above(r2, t_ibias_r2_2)/row.r2/t_ibias_r2_2.ibias/r2.ibias.gate.0-ibias: row.r2 above t_ibias_r2_2.ibias/r2.ibias.gate.0-ibias, own, labelled above(r2, t_ibias_r2_2)
+  above(t_ibias_r2_2, tap1)/t_ibias_r2_2.ibias/r2.ibias.gate.0-ibias/row.tap1: t_ibias_r2_2.ibias/r2.ibias.gate.0-ibias above row.tap1, own, labelled above(t_ibias_r2_2, tap1)
+  above(tap1, ibias_r1)/row.tap1/ibias_r1.ibias/r1.ibias.gate.0-ibias: row.tap1 above ibias_r1.ibias/r1.ibias.gate.0-ibias, own, labelled above(tap1, ibias_r1)
+  above(ibias_r1, r1)/ibias_r1.ibias/r1.ibias.gate.0-ibias/row.r1: ibias_r1.ibias/r1.ibias.gate.0-ibias above row.r1, own, labelled above(ibias_r1, r1)
+  above(r1, t_outc_r1)/row.r1/t_outc_r1.outc/r1.outc.sd.1-r1.outc.sd.2: row.r1 above t_outc_r1.outc/r1.outc.sd.1-r1.outc.sd.2, own, labelled above(r1, t_outc_r1)
+  above(t_outc_r1, r0)/t_outc_r1.outc/r1.outc.sd.1-r1.outc.sd.2/row.r0: t_outc_r1.outc/r1.outc.sd.1-r1.outc.sd.2 above row.r0, own, labelled above(t_outc_r1, r0)
+  above(r1, t_outd_r1)/row.r1/t_outd_r1.outd/r0.outd.sd.1-r1.outd.sd.3: row.r1 above t_outd_r1.outd/r0.outd.sd.1-r1.outd.sd.3, own, labelled above(r1, t_outd_r1)
+  above(t_outd_r1, r0)/t_outd_r1.outd/r0.outd.sd.1-r1.outd.sd.3/row.r0: t_outd_r1.outd/r0.outd.sd.1-r1.outd.sd.3 above row.r0, own, labelled above(t_outd_r1, r0)
+  above(r0, ibias_r0)/row.r0/ibias_r0.ibias/r0.ibias.gate.0-ibias: row.r0 above ibias_r0.ibias/r0.ibias.gate.0-ibias, own, labelled above(r0, ibias_r0)
+  above(ibias_r0, tap0)/ibias_r0.ibias/r0.ibias.gate.0-ibias/row.tap0: ibias_r0.ibias/r0.ibias.gate.0-ibias above row.tap0, own, labelled above(ibias_r0, tap0)
 provenance:
   r5.ibias.gate.0: mirror_bank.stk:22:51: one of `r5`'s gate straps of "ibias"
   t_ibias_r5.ibias/r5.ibias.gate.0.via: mirror_bank.stk:22:51: the via of the wire of "ibias" on `t_ibias_r5` over one of `r5`'s gate straps of "ibias"
@@ -685,3 +805,132 @@ provenance:
   vss_r0.vss/r0.vss.sd.6: mirror_bank.stk:85:58: the access from the wire of "vss" on `vss_r0` to one of `r0`'s contacts of "vss"
   vss_r0.vss/r0.vss.sd.7: mirror_bank.stk:85:58: the access from the wire of "vss" on `vss_r0` to one of `r0`'s contacts of "vss"
   ibias_r0.ibias/r0.ibias.gate.0: mirror_bank.stk:89:49: the access from the wire of "ibias" on `ibias_r0` to one of `r0`'s gate straps of "ibias"
+  left_of(outb_left, outa_left)/outb_left/t_outb_outa_r2-t_outb/outa_left/t_outa-t_outa_outb_r3: mirror_bank.stk:9:17: the order of `outb_left` left of `outa_left`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(outb_left, outa_right)/outb_left/t_outb_outa_r2-t_outb/outa_right/t_outb_outa_r2-t_outa: mirror_bank.stk:11:17: the order of `outb_left` left of `outa_right`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(outb_left, outa_right)/outb_left@t_outb_outa_r2/outa_right@t_outb_outa_r2: mirror_bank.stk:11:17: the order of `outb_left` left of `outa_right`, as `columns` writes them and their metal on m2 overlaps in height
+  left_of(outb_left, shield_left)/outb_left/t_outb_outa_r2-t_outb/shield_left/tap2-tap3: mirror_bank.stk:13:17: the order of `outb_left` left of `shield_left`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(outb_left, ibias)/outb_left/t_outb_outa_r2-t_outb/ibias/t_ibias_r4-t_ibias_r5: mirror_bank.stk:14:17: the order of `outb_left` left of `ibias`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(outb_left, shield_right)/outb_left/t_outb_outa_r2-t_outb/shield_right/tap2-tap3: mirror_bank.stk:15:17: the order of `outb_left` left of `shield_right`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(outb_left, vss)/outb_left/t_outb_outa_r2-t_outb/vss/t_vss_r5-tap3: mirror_bank.stk:16:17: the order of `outb_left` left of `vss`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(outb_left, outc)/outb_left/t_outb_outa_r2-t_outb/outc/t_outc_r1-t_outc_r4: mirror_bank.stk:17:17: the order of `outb_left` left of `outc`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(outb_left, outd)/outb_left/t_outb_outa_r2-t_outb/outd/t_outd_r1-t_outd_r5: mirror_bank.stk:18:17: the order of `outb_left` left of `outd`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(outa_left, outb_right)/outa_left/t_outa-t_outa_outb_r3/outb_right/t_outb-t_outa_outb_r3: mirror_bank.stk:10:17: the order of `outa_left` left of `outb_right`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(outa_left, outb_right)/outa_left@t_outa_outb_r3/outb_right@t_outa_outb_r3: mirror_bank.stk:10:17: the order of `outa_left` left of `outb_right`, as `columns` writes them and their metal on m2 overlaps in height
+  left_of(outa_left, shield_left)/outa_left/t_outa-t_outa_outb_r3/shield_left/tap2-tap3: mirror_bank.stk:13:17: the order of `outa_left` left of `shield_left`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(outa_left, ibias)/outa_left/t_outa-t_outa_outb_r3/ibias/t_ibias_r4-t_ibias_r5: mirror_bank.stk:14:17: the order of `outa_left` left of `ibias`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(outa_left, shield_right)/outa_left/t_outa-t_outa_outb_r3/shield_right/tap2-tap3: mirror_bank.stk:15:17: the order of `outa_left` left of `shield_right`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(outa_left, vss)/outa_left/t_outa-t_outa_outb_r3/vss/t_vss_r5-tap3: mirror_bank.stk:16:17: the order of `outa_left` left of `vss`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(outa_left, outc)/outa_left/t_outa-t_outa_outb_r3/outc/t_outc_r1-t_outc_r4: mirror_bank.stk:17:17: the order of `outa_left` left of `outc`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(outa_left, outd)/outa_left/t_outa-t_outa_outb_r3/outd/t_outd_r1-t_outd_r5: mirror_bank.stk:18:17: the order of `outa_left` left of `outd`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(outb_right, shield_left)/outb_right/t_outb-t_outa_outb_r3/shield_left/tap2-tap3: mirror_bank.stk:13:17: the order of `outb_right` left of `shield_left`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(outb_right, ibias)/outb_right/t_outb-t_outa_outb_r3/ibias/t_ibias_r4-t_ibias_r5: mirror_bank.stk:14:17: the order of `outb_right` left of `ibias`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(outb_right, shield_right)/outb_right/t_outb-t_outa_outb_r3/shield_right/tap2-tap3: mirror_bank.stk:15:17: the order of `outb_right` left of `shield_right`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(outb_right, vss)/outb_right/t_outb-t_outa_outb_r3/vss/t_vss_r5-tap3: mirror_bank.stk:16:17: the order of `outb_right` left of `vss`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(outb_right, outc)/outb_right/t_outb-t_outa_outb_r3/outc/t_outc_r1-t_outc_r4: mirror_bank.stk:17:17: the order of `outb_right` left of `outc`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(outb_right, outd)/outb_right/t_outb-t_outa_outb_r3/outd/t_outd_r1-t_outd_r5: mirror_bank.stk:18:17: the order of `outb_right` left of `outd`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(outa_right, shield_left)/outa_right/t_outb_outa_r2-t_outa/shield_left/tap2-tap3: mirror_bank.stk:13:17: the order of `outa_right` left of `shield_left`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(outa_right, ibias)/outa_right/t_outb_outa_r2-t_outa/ibias/t_ibias_r4-t_ibias_r5: mirror_bank.stk:14:17: the order of `outa_right` left of `ibias`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(outa_right, shield_right)/outa_right/t_outb_outa_r2-t_outa/shield_right/tap2-tap3: mirror_bank.stk:15:17: the order of `outa_right` left of `shield_right`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(outa_right, vss)/outa_right/t_outb_outa_r2-t_outa/vss/t_vss_r5-tap3: mirror_bank.stk:16:17: the order of `outa_right` left of `vss`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(outa_right, outc)/outa_right/t_outb_outa_r2-t_outa/outc/t_outc_r1-t_outc_r4: mirror_bank.stk:17:17: the order of `outa_right` left of `outc`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(outa_right, outd)/outa_right/t_outb_outa_r2-t_outa/outd/t_outd_r1-t_outd_r5: mirror_bank.stk:18:17: the order of `outa_right` left of `outd`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(shield_left, ibias)/shield_left/tap2-tap3/ibias/t_ibias_r4-t_ibias_r5: mirror_bank.stk:14:17: the order of `shield_left` left of `ibias`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(shield_left, shield_right)/shield_left/tap2-tap3/shield_right/tap2-tap3: mirror_bank.stk:15:17: the order of `shield_left` left of `shield_right`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(shield_left, vss)/shield_left/tap2-tap3/vss/t_vss_r5-tap3: mirror_bank.stk:16:17: the order of `shield_left` left of `vss`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(shield_left, outc)/shield_left/tap2-tap3/outc/t_outc_r1-t_outc_r4: mirror_bank.stk:17:17: the order of `shield_left` left of `outc`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(shield_left, outd)/shield_left/tap2-tap3/outd/t_outd_r1-t_outd_r5: mirror_bank.stk:18:17: the order of `shield_left` left of `outd`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(ibias, shield_right)/ibias/t_ibias_r4-t_ibias_r5/shield_right/tap2-tap3: mirror_bank.stk:15:17: the order of `ibias` left of `shield_right`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(ibias, vss)/ibias/t_ibias_r4-t_ibias_r5/vss/t_vss_r5-tap3: mirror_bank.stk:16:17: the order of `ibias` left of `vss`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(ibias, outc)/ibias/t_ibias_r4-t_ibias_r5/outc/t_outc_r1-t_outc_r4: mirror_bank.stk:17:17: the order of `ibias` left of `outc`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(ibias, outd)/ibias/t_ibias_r4-t_ibias_r5/outd/t_outd_r1-t_outd_r5: mirror_bank.stk:18:17: the order of `ibias` left of `outd`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(shield_right, vss)/shield_right/tap2-tap3/vss/t_vss_r5-tap3: mirror_bank.stk:16:17: the order of `shield_right` left of `vss`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(shield_right, outc)/shield_right/tap2-tap3/outc/t_outc_r1-t_outc_r4: mirror_bank.stk:17:17: the order of `shield_right` left of `outc`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(shield_right, outd)/shield_right/tap2-tap3/outd/t_outd_r1-t_outd_r5: mirror_bank.stk:18:17: the order of `shield_right` left of `outd`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(vss, outc)/vss/t_vss_r5-tap3/outc/t_outc_r1-t_outc_r4: mirror_bank.stk:17:17: the order of `vss` left of `outc`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(vss, outd)/vss/t_vss_r5-tap3/outd/t_outd_r1-t_outd_r5: mirror_bank.stk:18:17: the order of `vss` left of `outd`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(outc, outd)/outc/t_outc_r1-t_outc_r4/outd/t_outd_r1-t_outd_r5: mirror_bank.stk:18:17: the order of `outc` left of `outd`, as `columns` writes them and their metal on m3 overlaps in height
+  above(t_outb, t_outa)/t_outb.outb/outb_left-outb_right/t_outa.outa/outa_left-outa_right: mirror_bank.stk:56:17: the order of `t_outb` above `t_outa`, as their wires pass each other on m2
+  left_of(tap3, shield_left)/row.tap3/shield_left/tap2-tap3: mirror_bank.stk:13:17: the order of `shield_left` right of the right end of `tap3`, as `columns` writes them
+  left_of(r5, shield_left)/row.r5/shield_left/tap2-tap3: mirror_bank.stk:13:17: the order of `shield_left` right of the right end of `r5`, as `columns` writes them
+  left_of(r4, shield_left)/row.r4/shield_left/tap2-tap3: mirror_bank.stk:13:17: the order of `shield_left` right of the right end of `r4`, as `columns` writes them
+  left_of(tap2, shield_left)/row.tap2/shield_left/tap2-tap3: mirror_bank.stk:13:17: the order of `shield_left` right of the right end of `tap2`, as `columns` writes them
+  left_of(r3, shield_left)/row.r3/shield_left/tap2-tap3: mirror_bank.stk:13:17: the order of `shield_left` right of the right end of `r3`, as `columns` writes them
+  left_of(r2, shield_left)/row.r2/shield_left/tap2-tap3: mirror_bank.stk:13:17: the order of `shield_left` right of the right end of `r2`, as `columns` writes them
+  left_of(tap1, shield_left)/row.tap1/shield_left/tap2-tap3: mirror_bank.stk:13:17: the order of `shield_left` right of the right end of `tap1`, as `columns` writes them
+  left_of(r1, shield_left)/row.r1/shield_left/tap2-tap3: mirror_bank.stk:13:17: the order of `shield_left` right of the right end of `r1`, as `columns` writes them
+  left_of(r0, shield_left)/row.r0/shield_left/tap2-tap3: mirror_bank.stk:13:17: the order of `shield_left` right of the right end of `r0`, as `columns` writes them
+  left_of(tap0, shield_left)/row.tap0/shield_left/tap2-tap3: mirror_bank.stk:13:17: the order of `shield_left` right of the right end of `tap0`, as `columns` writes them
+  left_of(r5, ibias)/row.r5/ibias/t_ibias_r4-t_ibias_r5: mirror_bank.stk:14:17: the order of `ibias` right of the right end of `r5`, as `columns` writes them
+  left_of(r4, ibias)/row.r4/ibias/t_ibias_r4-t_ibias_r5: mirror_bank.stk:14:17: the order of `ibias` right of the right end of `r4`, as `columns` writes them
+  left_of(tap2, ibias)/row.tap2/ibias/t_ibias_r4-t_ibias_r5: mirror_bank.stk:14:17: the order of `ibias` right of the right end of `tap2`, as `columns` writes them
+  left_of(r3, ibias)/row.r3/ibias/t_ibias_r4-t_ibias_r5: mirror_bank.stk:14:17: the order of `ibias` right of the right end of `r3`, as `columns` writes them
+  left_of(r2, ibias)/row.r2/ibias/t_ibias_r4-t_ibias_r5: mirror_bank.stk:14:17: the order of `ibias` right of the right end of `r2`, as `columns` writes them
+  left_of(tap1, ibias)/row.tap1/ibias/t_ibias_r4-t_ibias_r5: mirror_bank.stk:14:17: the order of `ibias` right of the right end of `tap1`, as `columns` writes them
+  left_of(r1, ibias)/row.r1/ibias/t_ibias_r4-t_ibias_r5: mirror_bank.stk:14:17: the order of `ibias` right of the right end of `r1`, as `columns` writes them
+  left_of(r0, ibias)/row.r0/ibias/t_ibias_r4-t_ibias_r5: mirror_bank.stk:14:17: the order of `ibias` right of the right end of `r0`, as `columns` writes them
+  left_of(tap3, shield_right)/row.tap3/shield_right/tap2-tap3: mirror_bank.stk:15:17: the order of `shield_right` right of the right end of `tap3`, as `columns` writes them
+  left_of(r5, shield_right)/row.r5/shield_right/tap2-tap3: mirror_bank.stk:15:17: the order of `shield_right` right of the right end of `r5`, as `columns` writes them
+  left_of(r4, shield_right)/row.r4/shield_right/tap2-tap3: mirror_bank.stk:15:17: the order of `shield_right` right of the right end of `r4`, as `columns` writes them
+  left_of(tap2, shield_right)/row.tap2/shield_right/tap2-tap3: mirror_bank.stk:15:17: the order of `shield_right` right of the right end of `tap2`, as `columns` writes them
+  left_of(r3, shield_right)/row.r3/shield_right/tap2-tap3: mirror_bank.stk:15:17: the order of `shield_right` right of the right end of `r3`, as `columns` writes them
+  left_of(r2, shield_right)/row.r2/shield_right/tap2-tap3: mirror_bank.stk:15:17: the order of `shield_right` right of the right end of `r2`, as `columns` writes them
+  left_of(tap1, shield_right)/row.tap1/shield_right/tap2-tap3: mirror_bank.stk:15:17: the order of `shield_right` right of the right end of `tap1`, as `columns` writes them
+  left_of(r1, shield_right)/row.r1/shield_right/tap2-tap3: mirror_bank.stk:15:17: the order of `shield_right` right of the right end of `r1`, as `columns` writes them
+  left_of(r0, shield_right)/row.r0/shield_right/tap2-tap3: mirror_bank.stk:15:17: the order of `shield_right` right of the right end of `r0`, as `columns` writes them
+  left_of(tap0, shield_right)/row.tap0/shield_right/tap2-tap3: mirror_bank.stk:15:17: the order of `shield_right` right of the right end of `tap0`, as `columns` writes them
+  left_of(tap3, vss)/row.tap3/vss/t_vss_r5-tap3: mirror_bank.stk:16:17: the order of `vss` right of the right end of `tap3`, as `columns` writes them
+  left_of(r5, vss)/row.r5/vss/t_vss_r5-tap3: mirror_bank.stk:16:17: the order of `vss` right of the right end of `r5`, as `columns` writes them
+  left_of(r4, vss)/row.r4/vss/t_vss_r5-tap3: mirror_bank.stk:16:17: the order of `vss` right of the right end of `r4`, as `columns` writes them
+  left_of(tap2, vss)/row.tap2/vss/t_vss_r5-tap3: mirror_bank.stk:16:17: the order of `vss` right of the right end of `tap2`, as `columns` writes them
+  left_of(r3, vss)/row.r3/vss/t_vss_r5-tap3: mirror_bank.stk:16:17: the order of `vss` right of the right end of `r3`, as `columns` writes them
+  left_of(r2, vss)/row.r2/vss/t_vss_r5-tap3: mirror_bank.stk:16:17: the order of `vss` right of the right end of `r2`, as `columns` writes them
+  left_of(tap1, vss)/row.tap1/vss/t_vss_r5-tap3: mirror_bank.stk:16:17: the order of `vss` right of the right end of `tap1`, as `columns` writes them
+  left_of(r1, vss)/row.r1/vss/t_vss_r5-tap3: mirror_bank.stk:16:17: the order of `vss` right of the right end of `r1`, as `columns` writes them
+  left_of(r0, vss)/row.r0/vss/t_vss_r5-tap3: mirror_bank.stk:16:17: the order of `vss` right of the right end of `r0`, as `columns` writes them
+  left_of(tap0, vss)/row.tap0/vss/t_vss_r5-tap3: mirror_bank.stk:16:17: the order of `vss` right of the right end of `tap0`, as `columns` writes them
+  left_of(r4, outc)/row.r4/outc/t_outc_r1-t_outc_r4: mirror_bank.stk:17:17: the order of `outc` right of the right end of `r4`, as `columns` writes them
+  left_of(tap2, outc)/row.tap2/outc/t_outc_r1-t_outc_r4: mirror_bank.stk:17:17: the order of `outc` right of the right end of `tap2`, as `columns` writes them
+  left_of(r3, outc)/row.r3/outc/t_outc_r1-t_outc_r4: mirror_bank.stk:17:17: the order of `outc` right of the right end of `r3`, as `columns` writes them
+  left_of(r2, outc)/row.r2/outc/t_outc_r1-t_outc_r4: mirror_bank.stk:17:17: the order of `outc` right of the right end of `r2`, as `columns` writes them
+  left_of(tap1, outc)/row.tap1/outc/t_outc_r1-t_outc_r4: mirror_bank.stk:17:17: the order of `outc` right of the right end of `tap1`, as `columns` writes them
+  left_of(r1, outc)/row.r1/outc/t_outc_r1-t_outc_r4: mirror_bank.stk:17:17: the order of `outc` right of the right end of `r1`, as `columns` writes them
+  left_of(r4, outd)/row.r4/outd/t_outd_r1-t_outd_r5: mirror_bank.stk:18:17: the order of `outd` right of the right end of `r4`, as `columns` writes them
+  left_of(tap2, outd)/row.tap2/outd/t_outd_r1-t_outd_r5: mirror_bank.stk:18:17: the order of `outd` right of the right end of `tap2`, as `columns` writes them
+  left_of(r3, outd)/row.r3/outd/t_outd_r1-t_outd_r5: mirror_bank.stk:18:17: the order of `outd` right of the right end of `r3`, as `columns` writes them
+  left_of(r2, outd)/row.r2/outd/t_outd_r1-t_outd_r5: mirror_bank.stk:18:17: the order of `outd` right of the right end of `r2`, as `columns` writes them
+  left_of(tap1, outd)/row.tap1/outd/t_outd_r1-t_outd_r5: mirror_bank.stk:18:17: the order of `outd` right of the right end of `tap1`, as `columns` writes them
+  left_of(r1, outd)/row.r1/outd/t_outd_r1-t_outd_r5: mirror_bank.stk:18:17: the order of `outd` right of the right end of `r1`, as `columns` writes them
+  above(tap3, t_ibias_r5)/row.tap3/t_ibias_r5.ibias/r5.ibias.gate.0-ibias: mirror_bank.stk:22:17: the order of `t_ibias_r5` below `tap3`, the nearest band above it in `rows`
+  above(t_ibias_r5, r5)/t_ibias_r5.ibias/r5.ibias.gate.0-ibias/row.r5: mirror_bank.stk:22:17: the order of `t_ibias_r5` above `r5`, the nearest band below it in `rows`
+  above(r5, t_outd_r5)/row.r5/t_outd_r5.outd/r5.outd.sd.1-r5.outd.sd.2: mirror_bank.stk:29:17: the order of `t_outd_r5` below `r5`, the nearest band above it in `rows`
+  above(t_outd_r5, r4)/t_outd_r5.outd/r5.outd.sd.1-r5.outd.sd.2/row.r4: mirror_bank.stk:29:17: the order of `t_outd_r5` above `r4`, the nearest band below it in `rows`
+  above(r5, t_outc_r4)/row.r5/t_outc_r4.outc/r4.outc.sd.1-r4.outc.sd.2: mirror_bank.stk:30:17: the order of `t_outc_r4` below `r5`, the nearest band above it in `rows`
+  above(t_outc_r4, r4)/t_outc_r4.outc/r4.outc.sd.1-r4.outc.sd.2/row.r4: mirror_bank.stk:30:17: the order of `t_outc_r4` above `r4`, the nearest band below it in `rows`
+  above(r4, t_ibias_r4)/row.r4/t_ibias_r4.ibias/r4.ibias.gate.0-ibias: mirror_bank.stk:37:17: the order of `t_ibias_r4` below `r4`, the nearest band above it in `rows`
+  above(t_ibias_r4, tap2)/t_ibias_r4.ibias/r4.ibias.gate.0-ibias/row.tap2: mirror_bank.stk:37:17: the order of `t_ibias_r4` above `tap2`, the nearest band below it in `rows`
+  above(tap2, t_ibias_r3)/row.tap2/t_ibias_r3.ibias/r3.ibias.gate.0-ibias: mirror_bank.stk:39:17: the order of `t_ibias_r3` below `tap2`, the nearest band above it in `rows`
+  above(t_ibias_r3, r3)/t_ibias_r3.ibias/r3.ibias.gate.0-ibias/row.r3: mirror_bank.stk:39:17: the order of `t_ibias_r3` above `r3`, the nearest band below it in `rows`
+  above(r3, t_outb)/row.r3/t_outb.outb/outb_left-outb_right: mirror_bank.stk:55:17: the order of `t_outb` below `r3`, the nearest band above it in `rows`
+  above(t_outb, r2)/t_outb.outb/outb_left-outb_right/row.r2: mirror_bank.stk:55:17: the order of `t_outb` above `r2`, the nearest band below it in `rows`
+  above(r3, t_outa)/row.r3/t_outa.outa/outa_left-outa_right: mirror_bank.stk:56:17: the order of `t_outa` below `r3`, the nearest band above it in `rows`
+  above(t_outa, r2)/t_outa.outa/outa_left-outa_right/row.r2: mirror_bank.stk:56:17: the order of `t_outa` above `r2`, the nearest band below it in `rows`
+  above(r2, t_ibias_r2_2)/row.r2/t_ibias_r2_2.ibias/r2.ibias.gate.0-ibias: mirror_bank.stk:72:17: the order of `t_ibias_r2_2` below `r2`, the nearest band above it in `rows`
+  above(t_ibias_r2_2, tap1)/t_ibias_r2_2.ibias/r2.ibias.gate.0-ibias/row.tap1: mirror_bank.stk:72:17: the order of `t_ibias_r2_2` above `tap1`, the nearest band below it in `rows`
+  above(tap1, ibias_r1)/row.tap1/ibias_r1.ibias/r1.ibias.gate.0-ibias: mirror_bank.stk:74:17: the order of `ibias_r1` below `tap1`, the nearest band above it in `rows`
+  above(ibias_r1, r1)/ibias_r1.ibias/r1.ibias.gate.0-ibias/row.r1: mirror_bank.stk:74:17: the order of `ibias_r1` above `r1`, the nearest band below it in `rows`
+  above(r1, t_outc_r1)/row.r1/t_outc_r1.outc/r1.outc.sd.1-r1.outc.sd.2: mirror_bank.stk:81:17: the order of `t_outc_r1` below `r1`, the nearest band above it in `rows`
+  above(t_outc_r1, r0)/t_outc_r1.outc/r1.outc.sd.1-r1.outc.sd.2/row.r0: mirror_bank.stk:81:17: the order of `t_outc_r1` above `r0`, the nearest band below it in `rows`
+  above(r1, t_outd_r1)/row.r1/t_outd_r1.outd/r0.outd.sd.1-r1.outd.sd.3: mirror_bank.stk:82:17: the order of `t_outd_r1` below `r1`, the nearest band above it in `rows`
+  above(t_outd_r1, r0)/t_outd_r1.outd/r0.outd.sd.1-r1.outd.sd.3/row.r0: mirror_bank.stk:82:17: the order of `t_outd_r1` above `r0`, the nearest band below it in `rows`
+  above(r0, ibias_r0)/row.r0/ibias_r0.ibias/r0.ibias.gate.0-ibias: mirror_bank.stk:89:17: the order of `ibias_r0` below `r0`, the nearest band above it in `rows`
+  above(ibias_r0, tap0)/ibias_r0.ibias/r0.ibias.gate.0-ibias/row.tap0: mirror_bank.stk:89:17: the order of `ibias_r0` above `tap0`, the nearest band below it in `rows`
+  row.tap3: mirror_bank.stk:21:17: the bound of `tap3`, as the rows place it
+  row.r5: mirror_bank.stk:23:17: the bound of `r5`, as the rows place it
+  row.r4: mirror_bank.stk:31:17: the bound of `r4`, as the rows place it
+  row.tap2: mirror_bank.stk:38:17: the bound of `tap2`, as the rows place it
+  row.r3: mirror_bank.stk:40:17: the bound of `r3`, as the rows place it
+  row.r2: mirror_bank.stk:57:17: the bound of `r2`, as the rows place it
+  row.tap1: mirror_bank.stk:73:17: the bound of `tap1`, as the rows place it
+  row.r1: mirror_bank.stk:75:17: the bound of `r1`, as the rows place it
+  row.r0: mirror_bank.stk:83:17: the bound of `r0`, as the rows place it
+  row.tap0: mirror_bank.stk:90:17: the bound of `tap0`, as the rows place it

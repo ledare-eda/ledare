@@ -44,6 +44,12 @@ pub struct Variant {
     /// compares them, in the order of the text (stick_format.md, "The
     /// symmetry statements and their listed points").
     pub unpaired: Vec<Unpaired>,
+    /// The pairs that the written order binds, which the lowering keeps
+    /// (stick_format.md, "What the order binds"), as `resolve` judges them,
+    /// frame by frame in the order of `columns` and of `rows`: the checks
+    /// of `left_of` and `above` read the same rule, and the expansion
+    /// states each as the graph's orders.
+    pub bound: Vec<Bound>,
 }
 
 impl Variant {
@@ -547,6 +553,59 @@ pub struct Statement {
     pub why: Option<String>,
     /// The call.
     pub range: Span,
+    /// Its text as `print` writes it, on one line, which names what the
+    /// expansion makes of it and labels it in the lowering's reasons.
+    pub text: String,
+}
+
+/// A pair that the written order binds (stick_format.md, "What the order
+/// binds"): left to right, two columns whose metal overlaps in height and a
+/// column against the ends of a band whose height it reaches; top to
+/// bottom, two tracks whose wires pass each other. A track in `rows`
+/// against the bands is the order of `rows` itself, which no pair here
+/// repeats.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Bound {
+    /// Two columns of one frame, `left` before `right` in its `columns`.
+    Columns {
+        /// The column written first.
+        left: Id,
+        /// The column written after it.
+        right: Id,
+        /// The layers on which their metal overlaps in height, in the
+        /// order in which `left`'s metal meets them.
+        layers: Vec<String>,
+    },
+    /// Two tracks of one frame, `upper` above `lower` in its lines.
+    Tracks {
+        /// The track above.
+        upper: Id,
+        /// The track below.
+        lower: Id,
+        /// Each wire of `upper` and wire of `lower` that pass each other
+        /// on one layer, both with columns at their ends, and the layer.
+        wires: Vec<(Id, Id, String)>,
+    },
+    /// A column and a band of its frame whose height the column reaches.
+    End {
+        /// The column.
+        column: Id,
+        /// The band.
+        band: Id,
+        /// Where `columns` puts the column against the band's ends.
+        against: Against,
+    },
+}
+
+/// Where `columns` puts a column against a band's ends.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Against {
+    /// Before the band's `left_end`: left of the band.
+    Left,
+    /// Between its `left_end` and its `right_end`: within its width.
+    Within,
+    /// After its `right_end`: right of the band.
+    Right,
 }
 
 /// The statements, by word, each argument its value.

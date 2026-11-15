@@ -6,8 +6,15 @@ layout(
                 right_end(pair, tail, ground),
             ],
             rows = [
-                t_outp := track(wire("outp", contacts(pair, "outp"), contacts(chain, "outp"))),
-                pair := row("M1 M2", sd = "up"),
+                pair := row(
+                    "M1 M2",
+                    above = [
+                        t_outp := track(
+                            wire("outp", contacts(pair, "outp"), contacts(chain, "outp")),
+                        ),
+                    ],
+                    sd = "up",
+                ),
                 tail := row("M0", sd = "up"),
                 ground := rail("vss"),
             ],

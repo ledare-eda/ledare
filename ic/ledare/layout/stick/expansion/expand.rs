@@ -35,7 +35,11 @@
 //!   above the other one piece for each contact and the one that faces it;
 //!   and of a diode, each contact joined on metal 1 to the gate strap beside
 //!   it, or to a joint, on one bus;
-//! - of each `pin`, the export of its piece.
+//! - of each `pin`, the export of its piece;
+//! - and then the orders that the text binds and its `left_of` and `above`
+//!   statements ([`orders`]), as the graph's orders between what the rest
+//!   made and the rows' bounds and rails, each labelled by the statement
+//!   that states it or would.
 //!
 //! Every name comes from the diagram's labels and words, never from a count
 //! (decisions/authored_routing.md, "The expansion names what it makes of the
@@ -54,21 +58,22 @@
 //! | A free end, an edge, a rail's end | the wire, column or rail, `.`, its side or edge; a rail's end with `_end` | `outn.top`, `t_in.inn.right`, `ground.left_end` |
 //! | A via or pin where a strap lands on a rail | the strap, `/`, the rail; its pin with `.pin` | `strap.vss.tap3-vss/tap3.pin` |
 //! | A piece | its wire, column, rail or strap, `/`, the parts of its two nodes, `-` between them, in its direction: a contact by its rows' name, a column's join by the column on a run and by the line on a column, an end by its side | `t_tail.tail/pair.tail.sd.1-tail_col`, `tail_col/t_tail-top` |
+//! | An order | its label, the statement that states it or would, as `print` writes it, `/`, and its two items | `left_of(a, b)/a/t-top/b/t-top`, `above(pair, t_tail)/row.pair/t_tail.tail/...` |
 //!
 //! A pin keeps the rows' name of its contact, which a later join that takes
 //! the contact shares. A name that two things would share is refused at
 //! both their places.
 //!
-//! What steps 2d to 2f add, the orders, the symmetry statements, the other
-//! statements and the cuts, `expand` refuses at its place until they draw
-//! it, so that no graph leaves out what its diagram says; but an `above`
-//! between two joins of one column in two frames, which the column's segment
-//! states. Only a test may have them left out, and says which
-//! ([`expand_leaving_out`], [`NotYet`]): 2c's harness, which draws the seven
-//! example diagrams through the lowering, `finish`, DRC and LVS before those
-//! steps land. Each of 2d to 2f removes its kind, and 2f the option. It
-//! refuses, besides, only what needs the placed rows to see: what it can't
-//! draw that the text alone shows, `resolve` refuses (stick_format.md, "Each
+//! What steps 2e and 2f add, the symmetry statements, the other statements
+//! and the cuts, `expand` refuses at its place until they draw it, so that
+//! no graph leaves out what its diagram says. Only a test may have them left
+//! out, and says which ([`expand_leaving_out`], [`NotYet`]): 2c's harness,
+//! which draws the seven example diagrams through the lowering, `finish`,
+//! DRC and LVS before those steps land. Each of 2e and 2f removes its kind,
+//! as 2d removed the orders', and 2f the option. It refuses, besides, only
+//! what needs the placed rows to see, a column written between two bands'
+//! ends that the rows place the other way among them: what it can't draw
+//! that the text alone shows, `resolve` refuses (stick_format.md, "Each
 //! variant checks", "Drawing").
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -89,6 +94,8 @@ use crate::lines::Lines;
 
 #[path = "joins.rs"]
 mod joins;
+#[path = "orders.rs"]
+mod orders;
 #[path = "run.rs"]
 mod run;
 #[path = "stations.rs"]
@@ -104,12 +111,10 @@ pub fn expand(variant: &Variant, rows: &Rows, facts: &Facts) -> Result<Expanded,
     expand_leaving_out(variant, rows, facts, &BTreeSet::new())
 }
 
-/// What steps 2d to 2f draw, which [`expand`] refuses until they do, by
+/// What steps 2e and 2f draw, which [`expand`] refuses until they do, by
 /// kind, each the step's that draws it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum NotYet {
-    /// `left_of` and `above`, which 2d draws.
-    Orders,
     /// The symmetry statements, which 2e draws.
     Symmetry,
     /// The statements but the orders and the gaps, which 2f draws.
@@ -120,17 +125,11 @@ pub enum NotYet {
 
 impl NotYet {
     /// Every kind, in the order of their steps.
-    pub const ALL: [NotYet; 4] = [
-        NotYet::Orders,
-        NotYet::Symmetry,
-        NotYet::Statements,
-        NotYet::Cuts,
-    ];
+    pub const ALL: [NotYet; 3] = [NotYet::Symmetry, NotYet::Statements, NotYet::Cuts];
 
     /// Its word, as `stick_expand --leave-out` takes it.
     pub fn word(self) -> &'static str {
         match self {
-            NotYet::Orders => "orders",
             NotYet::Symmetry => "symmetry",
             NotYet::Statements => "statements",
             NotYet::Cuts => "cuts",
@@ -143,7 +142,7 @@ impl NotYet {
     }
 }
 
-/// The kinds of what steps 2d to 2f draw that `variant` holds, which
+/// The kinds of what steps 2e and 2f draw that `variant` holds, which
 /// [`expand`] refuses.
 pub fn not_yet_held(variant: &Variant) -> BTreeSet<NotYet> {
     not_yet(variant).into_iter().map(|(kind, _)| kind).collect()
@@ -153,7 +152,7 @@ pub fn not_yet_held(variant: &Variant) -> BTreeSet<NotYet> {
 /// of `leave_out` left out rather than refused: for tests alone, which say
 /// what they leave out ([`not_yet_held`] gives what that is), as 2c's
 /// harness draws the seven example diagrams through the lowering, `finish`,
-/// DRC and LVS before 2d to 2f draw those kinds (proposals/stick_blocks.md,
+/// DRC and LVS before 2e and 2f draw those kinds (proposals/stick_blocks.md,
 /// "The harness"). The graph then leaves out what the diagram says, which
 /// `expand` never does.
 pub fn expand_leaving_out(
@@ -183,6 +182,11 @@ pub fn expand_leaving_out(
         accesses: Vec::new(),
         names: BTreeMap::new(),
         pins: BTreeSet::new(),
+        columns_made: BTreeMap::new(),
+        wires_made: BTreeMap::new(),
+        orders: Vec::new(),
+        objects: Vec::new(),
+        on_metal: Vec::new(),
         diagnostics: refused,
     };
     if !expander.diagnostics.is_empty() {
@@ -206,7 +210,18 @@ pub fn expand_leaving_out(
     if !expander.diagnostics.is_empty() {
         return Err(expander.diagnostics);
     }
-    let provenance = [expander.nodes, expander.segments, expander.accesses].concat();
+    expander.orders();
+    if !expander.diagnostics.is_empty() {
+        return Err(expander.diagnostics);
+    }
+    let provenance = [
+        expander.nodes,
+        expander.segments,
+        expander.accesses,
+        expander.orders,
+        expander.objects,
+    ]
+    .concat();
     Ok(Expanded {
         graph: MessageField::some(expander.graph),
         provenance,
@@ -245,7 +260,7 @@ fn all_straps(variant: &Variant) -> impl Iterator<Item = &Strap> {
         .chain(&variant.straps)
 }
 
-/// What the steps after 2b expand, which `expand` refuses until they do,
+/// What the steps after 2d expand, which `expand` refuses until they do,
 /// each at its place, with its kind.
 fn not_yet(variant: &Variant) -> Vec<(NotYet, Diagnostic)> {
     let mut found = Vec::new();
@@ -310,14 +325,12 @@ fn not_yet(variant: &Variant) -> Vec<(NotYet, Diagnostic)> {
     }
     for statement in &variant.statements {
         match statement.kind {
-            // The rows' declarations state the gaps (step 1).
-            StatementKind::LeastGap { .. } | StatementKind::ExactGap { .. } => {}
-            // An `above` between two joins of one column in two frames
-            // orders the column's segments, which 2b draws.
-            StatementKind::Above { a, b, .. } if stations::orders_a_column(variant, a, b) => {}
-            StatementKind::LeftOf { .. } | StatementKind::Above { .. } => {
-                refuse(NotYet::Orders, statement.range, "an order", "2d");
-            }
+            // The rows' declarations state the gaps (step 1), and the
+            // graph's orders the orders ([`orders`]).
+            StatementKind::LeastGap { .. }
+            | StatementKind::ExactGap { .. }
+            | StatementKind::LeftOf { .. }
+            | StatementKind::Above { .. } => {}
             _ => refuse(NotYet::Statements, statement.range, "this statement", "2f"),
         }
     }
@@ -369,7 +382,26 @@ pub(crate) struct Expander<'a> {
     names: BTreeMap<String, Span>,
     /// The rows' contacts whose pins the graph holds.
     pins: BTreeSet<String>,
+    /// What each column made, which its orders name.
+    columns_made: BTreeMap<Id, ColumnMade>,
+    /// What each wire's run made, which its orders name.
+    wires_made: BTreeMap<Id, run::Made>,
+    /// The provenance of the orders, in the graph's order, and of the rows'
+    /// objects that they name, in the order first named.
+    orders: Vec<Origin>,
+    objects: Vec<Origin>,
+    /// Each run's and rail's layer and the nodes on its metal there: its
+    /// stops and its landings.
+    on_metal: Vec<(String, BTreeSet<String>)>,
     diagnostics: Vec<Diagnostic>,
+}
+
+/// What a column made: its nodes top to bottom, each with the line where
+/// it joins the column, `None` for an edge's boundary; and its pieces, each
+/// with the index in `chain` of its upper node, the lower one after it.
+pub(crate) struct ColumnMade {
+    chain: Vec<(String, Option<Id>)>,
+    pieces: Vec<(String, usize)>,
 }
 
 fn origin(name: &str, range: Span, what: String) -> Origin {

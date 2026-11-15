@@ -75,10 +75,12 @@ struct Stop {
     range: Span,
 }
 
-/// What a run made: its stops' nodes left to right, and its pieces.
+/// What a run made: its stops' nodes left to right, its pieces, and the
+/// nodes on its metal, its stops and its landings.
 pub(super) struct Made {
     pub stops: Vec<String>,
     pub pieces: Vec<(String, String, String)>,
+    pub metal: BTreeSet<String>,
 }
 
 /// A column over a set of the run: its via, and its middle contact, or its
@@ -566,13 +568,15 @@ impl<'a> Expander<'a> {
             return None;
         }
         // The landings among the sets in brackets.
+        let mut on_metal: BTreeSet<String> = stops.iter().map(|s| s.node.clone()).collect();
         for (via, first, last) in landings {
             let (Some(a), Some(b)) = (node_of(first), node_of(last)) else {
                 continue;
             };
             let column = self.variant.via(via).column;
-            self.landing(run, via, column, Some((a, b)));
+            on_metal.extend(self.landing(run, via, column, Some((a, b))));
         }
+        self.on_metal.push((wire_layer.clone(), on_metal.clone()));
         // The escapes, then the run.
         for (t, via) in taken.iter().zip(&vias) {
             let (Some(side), Some(via)) = (t.side, via) else {
@@ -653,6 +657,7 @@ impl<'a> Expander<'a> {
         Some(Made {
             stops: stops.into_iter().map(|s| s.node).collect(),
             pieces,
+            metal: on_metal,
         })
     }
 

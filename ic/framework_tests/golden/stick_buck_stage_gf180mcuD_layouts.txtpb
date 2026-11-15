@@ -12,3 +12,17 @@
 #   bazel run //ic/ledare/layout:golden_update
 # See "Changing what layout code draws" in ic/ledare/docs/layout.md.
 
+entries {
+  name: "buck_stage gf180mcuD"
+  drawn {
+    sha256: "54ad69a36dfec103748762ac3d4d8adcc038dcf4f9ccbb196c9ecd72e57e38dd"
+    shapes: 10670
+    pins: 5
+    cells: 1
+    bbox { x0: -38.01 y0: -0.16 x1: 38.01 y1: 32.055 }
+    description_sha256: "36a270cc9b4aee080b938cce76f96e106782b5a553b62e4d8c766897ef6c95ae"
+    pins_sha256: "149ec10bfd2da71d84dad87e189ba56c3ee4cbacc505c6b6a79d2b4d6a17870a"
+    shapes_sha256: "c571b58254e3e65424f72c80966644a5c0eb8eb8a3a1b2d92930333790be85af"
+    other_sha256: "b3467ffe70c5b7ec3b1cbbc3edf0bab154beed64f8f6fcd40a102026e53dfc2c"
+  }
+}

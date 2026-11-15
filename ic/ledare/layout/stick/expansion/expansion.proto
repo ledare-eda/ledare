@@ -19,7 +19,9 @@ message Expanded {
   // Its nodes and segments in the order of the diagram's text.
   ledare.routing.Graph graph = 1;
   // Of each name that the graph holds, the rows' contacts' among them, in
-  // the graph's order: nodes, segments, then accesses.
+  // the graph's order: nodes, segments, accesses, then orders; and then of
+  // each of the rows' objects that an order names, a row's bound or its
+  // tap's rail, its band's definition, in the order first named.
   repeated Origin provenance = 2;
 }
 

@@ -324,6 +324,69 @@ impl<'v> Index<'v> {
             .is_some_and(|&(top, bottom)| top <= at && at <= bottom)
     }
 
+    /// The layers on which metal `a` and metal `b`, each by layer and
+    /// height in one frame's lines ([`Index::metal_of`]), overlap in
+    /// height, of `layers` where it names them, in the order in which `a`
+    /// meets them: where the written order binds two columns left to right
+    /// (stick_format.md, "What the order binds").
+    pub(crate) fn overlap(
+        &self,
+        a: &[(String, isize, isize)],
+        b: &[(String, isize, isize)],
+        layers: Option<&[String]>,
+    ) -> Vec<String> {
+        let mut found: Vec<String> = Vec::new();
+        for (layer, t1, b1) in a {
+            let named = layers.is_none_or(|l| l.contains(layer));
+            if named
+                && !found.contains(layer)
+                && b.iter()
+                    .any(|(l, t2, b2)| l == layer && t1 <= b2 && t2 <= b1)
+            {
+                found.push(layer.clone());
+            }
+        }
+        found
+    }
+
+    /// Each wire of track `x` and wire of track `y` that pass each other
+    /// left to right on one layer, of `layers` where it names them, and the
+    /// layer: both with columns at their ends, whose places overlap, where
+    /// the written order binds two tracks top to bottom (stick_format.md,
+    /// "What the order binds"). Other wires' places need distances.
+    pub(crate) fn passing(&self, x: Id, y: Id, layers: Option<&[String]>) -> Vec<(Id, Id, String)> {
+        let runs = |t: Id| -> Vec<(Id, String, X, X)> {
+            self.variant
+                .track(t)
+                .wires
+                .iter()
+                .filter_map(|&w| {
+                    let wire = self.variant.wire(w);
+                    let joins: Vec<&Join> = wire.joins.iter().flat_map(Item::joins).collect();
+                    let place = |j: &Join| match j {
+                        Join::Via(v) => self.column.get(&self.variant.via(*v).column).copied(),
+                        _ => None,
+                    };
+                    let (first, last) = (place(joins.first()?)?, place(joins.last()?)?);
+                    Some((w, wire.layer.clone(), first.min(last), first.max(last)))
+                })
+                .collect()
+        };
+        let mut found = Vec::new();
+        let theirs = runs(y);
+        for (w1, l1, a1, b1) in runs(x) {
+            if !layers.is_none_or(|l| l.contains(&l1)) {
+                continue;
+            }
+            for (w2, l2, a2, b2) in &theirs {
+                if l1 == *l2 && a1 < *b2 && *a2 < b1 {
+                    found.push((w1, *w2, l1.clone()));
+                }
+            }
+        }
+        found
+    }
+
     /// The layer index of `layer` among the PDK's metals, bottom up.
     pub(crate) fn level(facts: &Facts, layer: &str) -> Option<usize> {
         facts.pdk.metals.iter().position(|m| m == layer)
@@ -2197,7 +2260,7 @@ impl<'a> Checker<'a> {
     }
 
     /// `left_of` or `above`: two things, not against what the written order
-    /// binds.
+    /// binds ([`Index::overlap`], [`Index::passing`]).
     fn ordered(&mut self, kind: &StatementKind, a: Id, b: Id, range: Span) {
         let layers = match kind {
             StatementKind::LeftOf { layers, .. } | StatementKind::Above { layers, .. } => {
@@ -2226,29 +2289,18 @@ impl<'a> Checker<'a> {
                 else {
                     return;
                 };
-                // Where both have metal on one layer, of the statement's
-                // where it names them, at heights that overlap: a column's
-                // own along its height, and a landing's on every layer from
-                // what it lands on to the column's.
+                if px.0 != py.0 || px <= py {
+                    return;
+                }
                 // A via's metal is its own landing's; a column's, all of it.
                 let metal = |id: Id, column: Id| match &self.v.thing(id).def {
                     Def::Via(_) => self.ix.metal_of_via(id),
                     _ => self.ix.metal_of(column),
                 };
-                let shared = (px.0 == py.0).then(|| {
-                    let (mx, my) = (metal(a, x), metal(b, y));
-                    mx.into_iter().find_map(|(layer, t1, b1)| {
-                        let named = layers.as_ref().is_none_or(|l| l.contains(&layer));
-                        (named
-                            && my
-                                .iter()
-                                .any(|(l, t2, b2)| *l == layer && t1 <= *b2 && *t2 <= b1))
-                        .then_some(layer)
-                    })
-                });
-                if let Some(Some(layer)) = shared
-                    && px > py
-                {
+                let shared = self
+                    .ix
+                    .overlap(&metal(a, x), &metal(b, y), layers.as_deref());
+                if let Some(layer) = shared.first() {
                     self.fail(
                         range,
                         format!(
@@ -2281,33 +2333,7 @@ impl<'a> Checker<'a> {
                 if fx != fy || hx < hy {
                     return;
                 }
-                // Bound where a wire of each, on one layer, passes the other:
-                // both ends columns, and their places overlapping.
-                let runs = |t: Id| -> Vec<(String, X, X)> {
-                    self.v
-                        .track(t)
-                        .wires
-                        .iter()
-                        .filter_map(|&w| {
-                            let wire = self.v.wire(w);
-                            let joins: Vec<&Join> =
-                                wire.joins.iter().flat_map(Item::joins).collect();
-                            let place = |j: &Join| match j {
-                                Join::Via(v) => self.ix.column.get(&self.v.via(*v).column).copied(),
-                                _ => None,
-                            };
-                            let (first, last) = (place(joins.first()?)?, place(joins.last()?)?);
-                            Some((wire.layer.clone(), first.min(last), first.max(last)))
-                        })
-                        .collect()
-                };
-                let bound = runs(x).iter().any(|(l1, a1, b1)| {
-                    layers.as_ref().is_none_or(|l| l.contains(l1))
-                        && runs(y)
-                            .iter()
-                            .any(|(l2, a2, b2)| l1 == l2 && a1 < b2 && a2 < b1)
-                });
-                if bound {
+                if !self.ix.passing(x, y, layers.as_deref()).is_empty() {
                     self.fail(
                         range,
                         format!(
@@ -2321,4 +2347,80 @@ impl<'a> Checker<'a> {
             }
         }
     }
+}
+
+/// The pairs that the written order binds in `variant` ([`Bound`]), as the
+/// checks of `left_of` and `above` judge them: of each frame, each two of
+/// its columns whose metal overlaps in height on one layer, each two of its
+/// tracks whose wires pass each other on one layer, both with columns at
+/// their ends, and each column against each band whose height it reaches.
+pub(crate) fn bound(variant: &Variant, facts: &Facts) -> Vec<Bound> {
+    let ix = Index::new(variant, facts);
+    let mut found = Vec::new();
+    for (f, &frame) in variant.frames.iter().enumerate() {
+        let columns: Vec<Id> = variant
+            .frame(frame)
+            .columns
+            .iter()
+            .filter_map(|entry| match entry {
+                ColumnsEntry::Column(id) => Some(*id),
+                _ => None,
+            })
+            .collect();
+        for (i, &left) in columns.iter().enumerate() {
+            for &right in &columns[i + 1..] {
+                let layers = ix.overlap(&ix.metal_of(left), &ix.metal_of(right), None);
+                if !layers.is_empty() {
+                    found.push(Bound::Columns {
+                        left,
+                        right,
+                        layers,
+                    });
+                }
+            }
+        }
+        let tracks: Vec<Id> = ix.lines[f]
+            .iter()
+            .copied()
+            .filter(|&line| matches!(variant.thing(line).def, Def::Track(_)))
+            .collect();
+        for (i, &upper) in tracks.iter().enumerate() {
+            for &lower in &tracks[i + 1..] {
+                let wires = ix.passing(upper, lower, None);
+                if !wires.is_empty() {
+                    found.push(Bound::Tracks {
+                        upper,
+                        lower,
+                        wires,
+                    });
+                }
+            }
+        }
+        for &column in &columns {
+            let at = ix.column[&column];
+            for &band in &ix.bands[f] {
+                let (Some(&(_, line)), Some(&(left, right))) =
+                    (ix.line.get(&band), ix.ends.get(&band))
+                else {
+                    continue;
+                };
+                if !ix.reaches(column, line as isize) {
+                    continue;
+                }
+                let against = if at < left {
+                    Against::Left
+                } else if at > right {
+                    Against::Right
+                } else {
+                    Against::Within
+                };
+                found.push(Bound::End {
+                    column,
+                    band,
+                    against,
+                });
+            }
+        }
+    }
+    found
 }

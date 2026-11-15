@@ -608,6 +608,199 @@ exports:
   ibias at ibias2/t_ibias_source_0-top
   out at out/t_out_source_0-top, its whole straight run
   vdd at vdd2/well2-top, its whole straight run
+orders:
+  left_of(vss_left, vdd_left)/vss_left/substrate-top/vdd_left/top-top: vss_left/substrate-top left of vdd_left/top-top on m3, own, labelled left_of(vss_left, vdd_left)
+  left_of(vss_left, inn_left)/vss_left/substrate-top/inn_left/t3-top: vss_left/substrate-top left of inn_left/t3-top on m3, own, labelled left_of(vss_left, inn_left)
+  left_of(vss_left, inp_left)/vss_left/substrate-top/inp_left/t_inp_inn_2-t_inp_inn: vss_left/substrate-top left of inp_left/t_inp_inn_2-t_inp_inn on m3, own, labelled left_of(vss_left, inp_left)
+  left_of(vss_left, tail_left)/vss_left/substrate-top/tail_left/t_tail_input-t_tail_tail: vss_left/substrate-top left of tail_left/t_tail_input-t_tail_tail on m3, own, labelled left_of(vss_left, tail_left)
+  left_of(vss_left, y)/vss_left/substrate-top/y/t_y_load-t_y_input: vss_left/substrate-top left of y/t_y_load-t_y_input on m3, own, labelled left_of(vss_left, y)
+  left_of(vss_left, ibias)/vss_left/substrate-top/ibias/t_ibias_tail-top: vss_left/substrate-top left of ibias/t_ibias_tail-top on m3, own, labelled left_of(vss_left, ibias)
+  left_of(vss_left, x)/vss_left/substrate-top/x/t_x_load-t_x_input: vss_left/substrate-top left of x/t_x_load-t_x_input on m3, own, labelled left_of(vss_left, x)
+  left_of(vss_left, tail_right)/vss_left/substrate-top/tail_right/t_tail_input-t_tail_tail: vss_left/substrate-top left of tail_right/t_tail_input-t_tail_tail on m3, own, labelled left_of(vss_left, tail_right)
+  left_of(vss_left, inn_right)/vss_left/substrate-top/inn_right/t_inp_inn_2-t_inp_inn: vss_left/substrate-top left of inn_right/t_inp_inn_2-t_inp_inn on m3, own, labelled left_of(vss_left, inn_right)
+  left_of(vss_left, inp_right)/vss_left/substrate-top/inp_right/t3-top: vss_left/substrate-top left of inp_right/t3-top on m3, own, labelled left_of(vss_left, inp_right)
+  left_of(vss_left, vdd_right)/vss_left/substrate-top/vdd_right/top-top: vss_left/substrate-top left of vdd_right/top-top on m3, own, labelled left_of(vss_left, vdd_right)
+  left_of(vss_left, vdd_link)/vss_left/substrate-top/vdd_link/top-well2: vss_left/substrate-top left of vdd_link/top-well2 on m3, own, labelled left_of(vss_left, vdd_link)
+  left_of(vss_left, vss_right)/vss_left/substrate-top/vss_right/substrate-top: vss_left/substrate-top left of vss_right/substrate-top on m3, own, labelled left_of(vss_left, vss_right)
+  left_of(vss_left, vss_right)/vss_left@substrate/vss_right@substrate: vss_left@substrate left of vss_right@substrate on m2, own, labelled left_of(vss_left, vss_right)
+  left_of(vss_left, vss_right)/vss_left@ground/vss_right@ground: vss_left@ground left of vss_right@ground on m2, own, labelled left_of(vss_left, vss_right)
+  left_of(vss_left, ibias_link)/vss_left/substrate-top/ibias_link/t_ibias_tail-t_ibias_source_0: vss_left/substrate-top left of ibias_link/t_ibias_tail-t_ibias_source_0 on m3, own, labelled left_of(vss_left, ibias_link)
+  left_of(vss_left, y_link)/vss_left/substrate-top/y_link/t_y_driver_0-t_y_load: vss_left/substrate-top left of y_link/t_y_driver_0-t_y_load on m3, own, labelled left_of(vss_left, y_link)
+  left_of(vdd_left, inn_left)/vdd_left/top-top/inn_left/t3-top: vdd_left/top-top left of inn_left/t3-top on m3, own, labelled left_of(vdd_left, inn_left)
+  left_of(vdd_left, inp_left)/vdd_left/top-top/inp_left/t_inp_inn_2-t_inp_inn: vdd_left/top-top left of inp_left/t_inp_inn_2-t_inp_inn on m3, own, labelled left_of(vdd_left, inp_left)
+  left_of(vdd_left, tail_left)/vdd_left/top-top/tail_left/t_tail_input-t_tail_tail: vdd_left/top-top left of tail_left/t_tail_input-t_tail_tail on m3, own, labelled left_of(vdd_left, tail_left)
+  left_of(vdd_left, y)/vdd_left/top-top/y/t_y_load-t_y_input: vdd_left/top-top left of y/t_y_load-t_y_input on m3, own, labelled left_of(vdd_left, y)
+  left_of(vdd_left, ibias)/vdd_left/top-top/ibias/t_ibias_tail-top: vdd_left/top-top left of ibias/t_ibias_tail-top on m3, own, labelled left_of(vdd_left, ibias)
+  left_of(vdd_left, x)/vdd_left/top-top/x/t_x_load-t_x_input: vdd_left/top-top left of x/t_x_load-t_x_input on m3, own, labelled left_of(vdd_left, x)
+  left_of(vdd_left, tail_right)/vdd_left/top-top/tail_right/t_tail_input-t_tail_tail: vdd_left/top-top left of tail_right/t_tail_input-t_tail_tail on m3, own, labelled left_of(vdd_left, tail_right)
+  left_of(vdd_left, inn_right)/vdd_left/top-top/inn_right/t_inp_inn_2-t_inp_inn: vdd_left/top-top left of inn_right/t_inp_inn_2-t_inp_inn on m3, own, labelled left_of(vdd_left, inn_right)
+  left_of(vdd_left, inp_right)/vdd_left/top-top/inp_right/t3-top: vdd_left/top-top left of inp_right/t3-top on m3, own, labelled left_of(vdd_left, inp_right)
+  left_of(vdd_left, vdd_right)/vdd_left/top-top/vdd_right/top-top: vdd_left/top-top left of vdd_right/top-top on m3, own, labelled left_of(vdd_left, vdd_right)
+  left_of(vdd_left, vdd_right)/vdd_left@top/vdd_right@top: vdd_left@top left of vdd_right@top on m2, own, labelled left_of(vdd_left, vdd_right)
+  left_of(vdd_left, vdd_right)/vdd_left@t_vdd_input/vdd_right@t_vdd_input: vdd_left@t_vdd_input left of vdd_right@t_vdd_input on m2, own, labelled left_of(vdd_left, vdd_right)
+  left_of(vdd_left, vdd_right)/vdd_left@well/vdd_right@well: vdd_left@well left of vdd_right@well on m2, own, labelled left_of(vdd_left, vdd_right)
+  left_of(vdd_left, vdd_link)/vdd_left/top-top/vdd_link/top-well2: vdd_left/top-top left of vdd_link/top-well2 on m3, own, labelled left_of(vdd_left, vdd_link)
+  left_of(vdd_left, vdd_link)/vdd_left@top/vdd_link_top: vdd_left@top left of vdd_link_top on m2, own, labelled left_of(vdd_left, vdd_link)
+  left_of(vdd_left, vss_right)/vdd_left/top-top/vss_right/substrate-top: vdd_left/top-top left of vss_right/substrate-top on m3, own, labelled left_of(vdd_left, vss_right)
+  left_of(vdd_left, ibias_link)/vdd_left/top-top/ibias_link/t_ibias_tail-t_ibias_source_0: vdd_left/top-top left of ibias_link/t_ibias_tail-t_ibias_source_0 on m3, own, labelled left_of(vdd_left, ibias_link)
+  left_of(vdd_left, y_link)/vdd_left/top-top/y_link/t_y_driver_0-t_y_load: vdd_left/top-top left of y_link/t_y_driver_0-t_y_load on m3, own, labelled left_of(vdd_left, y_link)
+  left_of(inn_left, inp_left)/inn_left/t3-top/inp_left/t_inp_inn_2-t_inp_inn: inn_left/t3-top left of inp_left/t_inp_inn_2-t_inp_inn on m3, own, labelled left_of(inn_left, inp_left)
+  left_of(inn_left, inp_left)/inn_left@t_inn_inp_input/inp_left@t_inn_inp_input: inn_left@t_inn_inp_input left of inp_left@t_inn_inp_input on m2, own, labelled left_of(inn_left, inp_left)
+  left_of(inn_left, tail_left)/inn_left/t3-top/tail_left/t_tail_input-t_tail_tail: inn_left/t3-top left of tail_left/t_tail_input-t_tail_tail on m3, own, labelled left_of(inn_left, tail_left)
+  left_of(inn_left, inn_step)/inn_left@t0/inn_step/t0-t_inp_inn_2: inn_left@t0 left of inn_step/t0-t_inp_inn_2 on m2, own, labelled left_of(inn_left, inn_step)
+  left_of(inn_left, ibias)/inn_left/t3-top/ibias/t_ibias_tail-top: inn_left/t3-top left of ibias/t_ibias_tail-top on m3, own, labelled left_of(inn_left, ibias)
+  left_of(inn_left, inp_step)/inn_left@t3/inp_step/t_inp_inn-t3: inn_left@t3 left of inp_step/t_inp_inn-t3 on m2, own, labelled left_of(inn_left, inp_step)
+  left_of(inn_left, tail_right)/inn_left/t3-top/tail_right/t_tail_input-t_tail_tail: inn_left/t3-top left of tail_right/t_tail_input-t_tail_tail on m3, own, labelled left_of(inn_left, tail_right)
+  left_of(inn_left, inn_right)/inn_left/t3-top/inn_right/t_inp_inn_2-t_inp_inn: inn_left/t3-top left of inn_right/t_inp_inn_2-t_inp_inn on m3, own, labelled left_of(inn_left, inn_right)
+  left_of(inn_left, inn_right)/inn_left@t_inn_inp_input/inn_right@t_inn_inp_input: inn_left@t_inn_inp_input left of inn_right@t_inn_inp_input on m2, own, labelled left_of(inn_left, inn_right)
+  left_of(inn_left, inp_right)/inn_left/t3-top/inp_right/t3-top: inn_left/t3-top left of inp_right/t3-top on m3, own, labelled left_of(inn_left, inp_right)
+  left_of(inn_left, inp_right)/inn_left@t3/inp_right@t3: inn_left@t3 left of inp_right@t3 on m2, own, labelled left_of(inn_left, inp_right)
+  left_of(inn_left, inp_right)/inn_left@t0/inp_right@t0: inn_left@t0 left of inp_right@t0 on m2, own, labelled left_of(inn_left, inp_right)
+  left_of(inn_left, inp_right)/inn_left@t_inn_inp_input/inp_right@t_inn_inp_input: inn_left@t_inn_inp_input left of inp_right@t_inn_inp_input on m2, own, labelled left_of(inn_left, inp_right)
+  left_of(inn_left, vdd_right)/inn_left/t3-top/vdd_right/top-top: inn_left/t3-top left of vdd_right/top-top on m3, own, labelled left_of(inn_left, vdd_right)
+  left_of(inn_left, vdd_link)/inn_left/t3-top/vdd_link/top-well2: inn_left/t3-top left of vdd_link/top-well2 on m3, own, labelled left_of(inn_left, vdd_link)
+  left_of(inn_left, vss_right)/inn_left/t3-top/vss_right/substrate-top: inn_left/t3-top left of vss_right/substrate-top on m3, own, labelled left_of(inn_left, vss_right)
+  left_of(inn_left, ibias_link)/inn_left/t3-top/ibias_link/t_ibias_tail-t_ibias_source_0: inn_left/t3-top left of ibias_link/t_ibias_tail-t_ibias_source_0 on m3, own, labelled left_of(inn_left, ibias_link)
+  left_of(inp_left, tail_left)/inp_left/t_inp_inn_2-t_inp_inn/tail_left/t_tail_input-t_tail_tail: inp_left/t_inp_inn_2-t_inp_inn left of tail_left/t_tail_input-t_tail_tail on m3, own, labelled left_of(inp_left, tail_left)
+  left_of(inp_left, inn_step)/inp_left@t_inp_inn_2/inn_step/t0-t_inp_inn_2: inp_left@t_inp_inn_2 left of inn_step/t0-t_inp_inn_2 on m2, own, labelled left_of(inp_left, inn_step)
+  left_of(inp_left, ibias)/inp_left/t_inp_inn_2-t_inp_inn/ibias/t_ibias_tail-top: inp_left/t_inp_inn_2-t_inp_inn left of ibias/t_ibias_tail-top on m3, own, labelled left_of(inp_left, ibias)
+  left_of(inp_left, inp_step)/inp_left@t_inp_inn/inp_step/t_inp_inn-t3: inp_left@t_inp_inn left of inp_step/t_inp_inn-t3 on m2, own, labelled left_of(inp_left, inp_step)
+  left_of(inp_left, tail_right)/inp_left/t_inp_inn_2-t_inp_inn/tail_right/t_tail_input-t_tail_tail: inp_left/t_inp_inn_2-t_inp_inn left of tail_right/t_tail_input-t_tail_tail on m3, own, labelled left_of(inp_left, tail_right)
+  left_of(inp_left, inn_right)/inp_left/t_inp_inn_2-t_inp_inn/inn_right/t_inp_inn_2-t_inp_inn: inp_left/t_inp_inn_2-t_inp_inn left of inn_right/t_inp_inn_2-t_inp_inn on m3, own, labelled left_of(inp_left, inn_right)
+  left_of(inp_left, inn_right)/inp_left@t_inp_inn/inn_right@t_inp_inn: inp_left@t_inp_inn left of inn_right@t_inp_inn on m2, own, labelled left_of(inp_left, inn_right)
+  left_of(inp_left, inn_right)/inp_left@t_inp_inn_2/inn_right@t_inp_inn_2: inp_left@t_inp_inn_2 left of inn_right@t_inp_inn_2 on m2, own, labelled left_of(inp_left, inn_right)
+  left_of(inp_left, inn_right)/inp_left@t_inn_inp_input/inn_right@t_inn_inp_input: inp_left@t_inn_inp_input left of inn_right@t_inn_inp_input on m2, own, labelled left_of(inp_left, inn_right)
+  left_of(inp_left, inp_right)/inp_left/t_inp_inn_2-t_inp_inn/inp_right/t3-top: inp_left/t_inp_inn_2-t_inp_inn left of inp_right/t3-top on m3, own, labelled left_of(inp_left, inp_right)
+  left_of(inp_left, inp_right)/inp_left@t_inn_inp_input/inp_right@t_inn_inp_input: inp_left@t_inn_inp_input left of inp_right@t_inn_inp_input on m2, own, labelled left_of(inp_left, inp_right)
+  left_of(inp_left, vdd_right)/inp_left/t_inp_inn_2-t_inp_inn/vdd_right/top-top: inp_left/t_inp_inn_2-t_inp_inn left of vdd_right/top-top on m3, own, labelled left_of(inp_left, vdd_right)
+  left_of(inp_left, vdd_link)/inp_left/t_inp_inn_2-t_inp_inn/vdd_link/top-well2: inp_left/t_inp_inn_2-t_inp_inn left of vdd_link/top-well2 on m3, own, labelled left_of(inp_left, vdd_link)
+  left_of(inp_left, vss_right)/inp_left/t_inp_inn_2-t_inp_inn/vss_right/substrate-top: inp_left/t_inp_inn_2-t_inp_inn left of vss_right/substrate-top on m3, own, labelled left_of(inp_left, vss_right)
+  left_of(inp_left, ibias_link)/inp_left/t_inp_inn_2-t_inp_inn/ibias_link/t_ibias_tail-t_ibias_source_0: inp_left/t_inp_inn_2-t_inp_inn left of ibias_link/t_ibias_tail-t_ibias_source_0 on m3, own, labelled left_of(inp_left, ibias_link)
+  left_of(tail_left, y)/tail_left/t_tail_input-t_tail_tail/y/t_y_load-t_y_input: tail_left/t_tail_input-t_tail_tail left of y/t_y_load-t_y_input on m3, own, labelled left_of(tail_left, y)
+  left_of(tail_left, ibias)/tail_left/t_tail_input-t_tail_tail/ibias/t_ibias_tail-top: tail_left/t_tail_input-t_tail_tail left of ibias/t_ibias_tail-top on m3, own, labelled left_of(tail_left, ibias)
+  left_of(tail_left, x)/tail_left/t_tail_input-t_tail_tail/x/t_x_load-t_x_input: tail_left/t_tail_input-t_tail_tail left of x/t_x_load-t_x_input on m3, own, labelled left_of(tail_left, x)
+  left_of(tail_left, tail_right)/tail_left/t_tail_input-t_tail_tail/tail_right/t_tail_input-t_tail_tail: tail_left/t_tail_input-t_tail_tail left of tail_right/t_tail_input-t_tail_tail on m3, own, labelled left_of(tail_left, tail_right)
+  left_of(tail_left, inn_right)/tail_left/t_tail_input-t_tail_tail/inn_right/t_inp_inn_2-t_inp_inn: tail_left/t_tail_input-t_tail_tail left of inn_right/t_inp_inn_2-t_inp_inn on m3, own, labelled left_of(tail_left, inn_right)
+  left_of(tail_left, inp_right)/tail_left/t_tail_input-t_tail_tail/inp_right/t3-top: tail_left/t_tail_input-t_tail_tail left of inp_right/t3-top on m3, own, labelled left_of(tail_left, inp_right)
+  left_of(tail_left, vdd_right)/tail_left/t_tail_input-t_tail_tail/vdd_right/top-top: tail_left/t_tail_input-t_tail_tail left of vdd_right/top-top on m3, own, labelled left_of(tail_left, vdd_right)
+  left_of(tail_left, vss_right)/tail_left/t_tail_input-t_tail_tail/vss_right/substrate-top: tail_left/t_tail_input-t_tail_tail left of vss_right/substrate-top on m3, own, labelled left_of(tail_left, vss_right)
+  left_of(tail_left, ibias_link)/tail_left/t_tail_input-t_tail_tail/ibias_link/t_ibias_tail-t_ibias_source_0: tail_left/t_tail_input-t_tail_tail left of ibias_link/t_ibias_tail-t_ibias_source_0 on m3, own, labelled left_of(tail_left, ibias_link)
+  left_of(y, x)/y/t_y_load-t_y_input/x/t_x_load-t_x_input: y/t_y_load-t_y_input left of x/t_x_load-t_x_input on m3, own, labelled left_of(y, x)
+  left_of(y, tail_right)/y/t_y_load-t_y_input/tail_right/t_tail_input-t_tail_tail: y/t_y_load-t_y_input left of tail_right/t_tail_input-t_tail_tail on m3, own, labelled left_of(y, tail_right)
+  left_of(y, vdd_right)/y/t_y_load-t_y_input/vdd_right/top-top: y/t_y_load-t_y_input left of vdd_right/top-top on m3, own, labelled left_of(y, vdd_right)
+  left_of(y, vss_right)/y/t_y_load-t_y_input/vss_right/substrate-top: y/t_y_load-t_y_input left of vss_right/substrate-top on m3, own, labelled left_of(y, vss_right)
+  left_of(y, y_link)/y/t_y_load-t_y_input/y_link/t_y_driver_0-t_y_load: y/t_y_load-t_y_input left of y_link/t_y_driver_0-t_y_load on m3, own, labelled left_of(y, y_link)
+  left_of(inn_step, inn_right)/inn_step/t0-t_inp_inn_2/inn_right@t_inp_inn_2: inn_step/t0-t_inp_inn_2 left of inn_right@t_inp_inn_2 on m2, own, labelled left_of(inn_step, inn_right)
+  left_of(inn_step, inp_right)/inn_step/t0-t_inp_inn_2/inp_right@t0: inn_step/t0-t_inp_inn_2 left of inp_right@t0 on m2, own, labelled left_of(inn_step, inp_right)
+  left_of(ibias, tail_right)/ibias/t_ibias_tail-top/tail_right/t_tail_input-t_tail_tail: ibias/t_ibias_tail-top left of tail_right/t_tail_input-t_tail_tail on m3, own, labelled left_of(ibias, tail_right)
+  left_of(ibias, inn_right)/ibias/t_ibias_tail-top/inn_right/t_inp_inn_2-t_inp_inn: ibias/t_ibias_tail-top left of inn_right/t_inp_inn_2-t_inp_inn on m3, own, labelled left_of(ibias, inn_right)
+  left_of(ibias, inp_right)/ibias/t_ibias_tail-top/inp_right/t3-top: ibias/t_ibias_tail-top left of inp_right/t3-top on m3, own, labelled left_of(ibias, inp_right)
+  left_of(ibias, vdd_right)/ibias/t_ibias_tail-top/vdd_right/top-top: ibias/t_ibias_tail-top left of vdd_right/top-top on m3, own, labelled left_of(ibias, vdd_right)
+  left_of(ibias, vdd_link)/ibias/t_ibias_tail-top/vdd_link/top-well2: ibias/t_ibias_tail-top left of vdd_link/top-well2 on m3, own, labelled left_of(ibias, vdd_link)
+  left_of(ibias, vss_right)/ibias/t_ibias_tail-top/vss_right/substrate-top: ibias/t_ibias_tail-top left of vss_right/substrate-top on m3, own, labelled left_of(ibias, vss_right)
+  left_of(ibias, ibias_link)/ibias/t_ibias_tail-top/ibias_link/t_ibias_tail-t_ibias_source_0: ibias/t_ibias_tail-top left of ibias_link/t_ibias_tail-t_ibias_source_0 on m3, own, labelled left_of(ibias, ibias_link)
+  left_of(inp_step, inn_right)/inp_step/t_inp_inn-t3/inn_right@t_inp_inn: inp_step/t_inp_inn-t3 left of inn_right@t_inp_inn on m2, own, labelled left_of(inp_step, inn_right)
+  left_of(inp_step, inp_right)/inp_step/t_inp_inn-t3/inp_right@t3: inp_step/t_inp_inn-t3 left of inp_right@t3 on m2, own, labelled left_of(inp_step, inp_right)
+  left_of(x, tail_right)/x/t_x_load-t_x_input/tail_right/t_tail_input-t_tail_tail: x/t_x_load-t_x_input left of tail_right/t_tail_input-t_tail_tail on m3, own, labelled left_of(x, tail_right)
+  left_of(x, vdd_right)/x/t_x_load-t_x_input/vdd_right/top-top: x/t_x_load-t_x_input left of vdd_right/top-top on m3, own, labelled left_of(x, vdd_right)
+  left_of(x, vss_right)/x/t_x_load-t_x_input/vss_right/substrate-top: x/t_x_load-t_x_input left of vss_right/substrate-top on m3, own, labelled left_of(x, vss_right)
+  left_of(x, y_link)/x/t_x_load-t_x_input/y_link/t_y_driver_0-t_y_load: x/t_x_load-t_x_input left of y_link/t_y_driver_0-t_y_load on m3, own, labelled left_of(x, y_link)
+  left_of(tail_right, inn_right)/tail_right/t_tail_input-t_tail_tail/inn_right/t_inp_inn_2-t_inp_inn: tail_right/t_tail_input-t_tail_tail left of inn_right/t_inp_inn_2-t_inp_inn on m3, own, labelled left_of(tail_right, inn_right)
+  left_of(tail_right, inp_right)/tail_right/t_tail_input-t_tail_tail/inp_right/t3-top: tail_right/t_tail_input-t_tail_tail left of inp_right/t3-top on m3, own, labelled left_of(tail_right, inp_right)
+  left_of(tail_right, vdd_right)/tail_right/t_tail_input-t_tail_tail/vdd_right/top-top: tail_right/t_tail_input-t_tail_tail left of vdd_right/top-top on m3, own, labelled left_of(tail_right, vdd_right)
+  left_of(tail_right, vss_right)/tail_right/t_tail_input-t_tail_tail/vss_right/substrate-top: tail_right/t_tail_input-t_tail_tail left of vss_right/substrate-top on m3, own, labelled left_of(tail_right, vss_right)
+  left_of(tail_right, ibias_link)/tail_right/t_tail_input-t_tail_tail/ibias_link/t_ibias_tail-t_ibias_source_0: tail_right/t_tail_input-t_tail_tail left of ibias_link/t_ibias_tail-t_ibias_source_0 on m3, own, labelled left_of(tail_right, ibias_link)
+  left_of(inn_right, inp_right)/inn_right/t_inp_inn_2-t_inp_inn/inp_right/t3-top: inn_right/t_inp_inn_2-t_inp_inn left of inp_right/t3-top on m3, own, labelled left_of(inn_right, inp_right)
+  left_of(inn_right, inp_right)/inn_right@t_inn_inp_input/inp_right@t_inn_inp_input: inn_right@t_inn_inp_input left of inp_right@t_inn_inp_input on m2, own, labelled left_of(inn_right, inp_right)
+  left_of(inn_right, vdd_right)/inn_right/t_inp_inn_2-t_inp_inn/vdd_right/top-top: inn_right/t_inp_inn_2-t_inp_inn left of vdd_right/top-top on m3, own, labelled left_of(inn_right, vdd_right)
+  left_of(inn_right, vdd_link)/inn_right/t_inp_inn_2-t_inp_inn/vdd_link/top-well2: inn_right/t_inp_inn_2-t_inp_inn left of vdd_link/top-well2 on m3, own, labelled left_of(inn_right, vdd_link)
+  left_of(inn_right, vss_right)/inn_right/t_inp_inn_2-t_inp_inn/vss_right/substrate-top: inn_right/t_inp_inn_2-t_inp_inn left of vss_right/substrate-top on m3, own, labelled left_of(inn_right, vss_right)
+  left_of(inn_right, ibias_link)/inn_right/t_inp_inn_2-t_inp_inn/ibias_link/t_ibias_tail-t_ibias_source_0: inn_right/t_inp_inn_2-t_inp_inn left of ibias_link/t_ibias_tail-t_ibias_source_0 on m3, own, labelled left_of(inn_right, ibias_link)
+  left_of(inp_right, vdd_right)/inp_right/t3-top/vdd_right/top-top: inp_right/t3-top left of vdd_right/top-top on m3, own, labelled left_of(inp_right, vdd_right)
+  left_of(inp_right, vdd_link)/inp_right/t3-top/vdd_link/top-well2: inp_right/t3-top left of vdd_link/top-well2 on m3, own, labelled left_of(inp_right, vdd_link)
+  left_of(inp_right, vss_right)/inp_right/t3-top/vss_right/substrate-top: inp_right/t3-top left of vss_right/substrate-top on m3, own, labelled left_of(inp_right, vss_right)
+  left_of(inp_right, ibias_link)/inp_right/t3-top/ibias_link/t_ibias_tail-t_ibias_source_0: inp_right/t3-top left of ibias_link/t_ibias_tail-t_ibias_source_0 on m3, own, labelled left_of(inp_right, ibias_link)
+  left_of(vdd_right, vdd_link)/vdd_right/top-top/vdd_link/top-well2: vdd_right/top-top left of vdd_link/top-well2 on m3, own, labelled left_of(vdd_right, vdd_link)
+  left_of(vdd_right, vdd_link)/vdd_right@top/vdd_link_top: vdd_right@top left of vdd_link_top on m2, own, labelled left_of(vdd_right, vdd_link)
+  left_of(vdd_right, vss_right)/vdd_right/top-top/vss_right/substrate-top: vdd_right/top-top left of vss_right/substrate-top on m3, own, labelled left_of(vdd_right, vss_right)
+  left_of(vdd_right, ibias_link)/vdd_right/top-top/ibias_link/t_ibias_tail-t_ibias_source_0: vdd_right/top-top left of ibias_link/t_ibias_tail-t_ibias_source_0 on m3, own, labelled left_of(vdd_right, ibias_link)
+  left_of(vdd_right, y_link)/vdd_right/top-top/y_link/t_y_driver_0-t_y_load: vdd_right/top-top left of y_link/t_y_driver_0-t_y_load on m3, own, labelled left_of(vdd_right, y_link)
+  left_of(vdd_link, vss_right)/vdd_link/top-well2/vss_right/substrate-top: vdd_link/top-well2 left of vss_right/substrate-top on m3, own, labelled left_of(vdd_link, vss_right)
+  left_of(vss_right, ibias_link)/vss_right/substrate-top/ibias_link/t_ibias_tail-t_ibias_source_0: vss_right/substrate-top left of ibias_link/t_ibias_tail-t_ibias_source_0 on m3, own, labelled left_of(vss_right, ibias_link)
+  left_of(vss_right, y_link)/vss_right/substrate-top/y_link/t_y_driver_0-t_y_load: vss_right/substrate-top left of y_link/t_y_driver_0-t_y_load on m3, own, labelled left_of(vss_right, y_link)
+  above(t3, t_inp_inn_2)/t3.inp/inp_step-inp_right/t_inp_inn_2.inn/inn_step-inn_right: t3.inp/inp_step-inp_right above t_inp_inn_2.inn/inn_step-inn_right on m2, own, labelled above(t3, t_inp_inn_2)
+  above(t_inp_inn, t_inp_inn_2)/t_inp_inn.inp/inp_left-inp_step/t_inp_inn_2.inn/inn_step-inn_right: t_inp_inn.inp/inp_left-inp_step above t_inp_inn_2.inn/inn_step-inn_right on m2, own, labelled above(t_inp_inn, t_inp_inn_2)
+  above(t_inp_inn, t0)/t_inp_inn.inp/inp_left-inp_step/t0.inn/inn_left-inn_step: t_inp_inn.inp/inp_left-inp_step above t0.inn/inn_left-inn_step on m2, own, labelled above(t_inp_inn, t0)
+  left_of(vss_left, top)/vss_left/substrate-top/row.top: vss_left/substrate-top left of row.top, own, labelled left_of(vss_left, top)
+  left_of(vss_left, tail)/vss_left/substrate-top/row.tail: vss_left/substrate-top left of row.tail, own, labelled left_of(vss_left, tail)
+  left_of(vss_left, input)/vss_left/substrate-top/row.input: vss_left/substrate-top left of row.input, own, labelled left_of(vss_left, input)
+  left_of(vss_left, well)/vss_left/substrate-top/row.well: vss_left/substrate-top left of row.well, own, labelled left_of(vss_left, well)
+  left_of(vss_left, load)/vss_left/substrate-top/row.load: vss_left/substrate-top left of row.load, own, labelled left_of(vss_left, load)
+  left_of(vdd_left, load)/vdd_left/top-top/row.load: vdd_left/top-top left of row.load, own, labelled left_of(vdd_left, load)
+  left_of(load, vdd_right)/row.load/vdd_right/top-top: row.load left of vdd_right/top-top, own, labelled left_of(load, vdd_right)
+  left_of(top, vss_right)/row.top/vss_right/substrate-top: row.top left of vss_right/substrate-top, own, labelled left_of(top, vss_right)
+  left_of(tail, vss_right)/row.tail/vss_right/substrate-top: row.tail left of vss_right/substrate-top, own, labelled left_of(tail, vss_right)
+  left_of(input, vss_right)/row.input/vss_right/substrate-top: row.input left of vss_right/substrate-top, own, labelled left_of(input, vss_right)
+  left_of(well, vss_right)/row.well/vss_right/substrate-top: row.well left of vss_right/substrate-top, own, labelled left_of(well, vss_right)
+  left_of(load, vss_right)/row.load/vss_right/substrate-top: row.load left of vss_right/substrate-top, own, labelled left_of(load, vss_right)
+  left_of(vss2, ibias2)/vss2/substrate2-top/ibias2/t_ibias_source_0-top: vss2/substrate2-top left of ibias2/t_ibias_source_0-top on m3, own, labelled left_of(vss2, ibias2)
+  left_of(vss2, out)/vss2/substrate2-top/out/t_out_source_0-top: vss2/substrate2-top left of out/t_out_source_0-top on m3, own, labelled left_of(vss2, out)
+  left_of(vss2, vdd2)/vss2/substrate2-top/vdd2/well2-top: vss2/substrate2-top left of vdd2/well2-top on m3, own, labelled left_of(vss2, vdd2)
+  left_of(vss2, out_lane)/vss2/substrate2-top/out_lane@t_out_driver_0: vss2/substrate2-top left of out_lane@t_out_driver_0 on m3, own, labelled left_of(vss2, out_lane)
+  left_of(ibias2, out)/ibias2/t_ibias_source_0-top/out/t_out_source_0-top: ibias2/t_ibias_source_0-top left of out/t_out_source_0-top on m3, own, labelled left_of(ibias2, out)
+  left_of(ibias2, vdd2)/ibias2/t_ibias_source_0-top/vdd2/well2-top: ibias2/t_ibias_source_0-top left of vdd2/well2-top on m3, own, labelled left_of(ibias2, vdd2)
+  left_of(out, vdd2)/out/t_out_source_0-top/vdd2/well2-top: out/t_out_source_0-top left of vdd2/well2-top on m3, own, labelled left_of(out, vdd2)
+  left_of(out, out_lane)/out/t_out_source_0-top/out_lane@t_out_driver_0: out/t_out_source_0-top left of out_lane@t_out_driver_0 on m3, own, labelled left_of(out, out_lane)
+  left_of(vdd2, out_lane)/vdd2/well2-top/out_lane@t_out_driver_0: vdd2/well2-top left of out_lane@t_out_driver_0 on m3, own, labelled left_of(vdd2, out_lane)
+  left_of(out_lane, out_cc)/out_lane@t_out_driver_0/out_cc/t_out_driver_0-cc: out_lane@t_out_driver_0 left of out_cc/t_out_driver_0-cc on m4, own, labelled left_of(out_lane, out_cc)
+  above(t3, top)/t3.inn/inn_left-right/row.top: t3.inn/inn_left-right above row.top, own, labelled above(t3, top)
+  above(t3, top)/t3.inp/inp_step-inp_right/row.top: t3.inp/inp_step-inp_right above row.top, own, labelled above(t3, top)
+  above(t_inp_inn, top)/t_inp_inn.inp/inp_left-inp_step/row.top: t_inp_inn.inp/inp_left-inp_step above row.top, own, labelled above(t_inp_inn, top)
+  above(t_inp_inn, top)/t_inp_inn.inn/left-inn_right/row.top: t_inp_inn.inn/left-inn_right above row.top, own, labelled above(t_inp_inn, top)
+  above(t_inp_inn_2, top)/t_inp_inn_2.inp/inp_left-right/row.top: t_inp_inn_2.inp/inp_left-right above row.top, own, labelled above(t_inp_inn_2, top)
+  above(t_inp_inn_2, top)/t_inp_inn_2.inn/inn_step-inn_right/row.top: t_inp_inn_2.inn/inn_step-inn_right above row.top, own, labelled above(t_inp_inn_2, top)
+  above(t0, top)/t0.inn/inn_left-inn_step/row.top: t0.inn/inn_left-inn_step above row.top, own, labelled above(t0, top)
+  above(t0, top)/t0.inp/left-inp_right/row.top: t0.inp/left-inp_right above row.top, own, labelled above(t0, top)
+  above(top, t_tail_tail)/row.top/t_tail_tail.tail/tail.tail.sd.2-tail.tail.sd.3: row.top above t_tail_tail.tail/tail.tail.sd.2-tail.tail.sd.3, own, labelled above(top, t_tail_tail)
+  above(t_tail_tail, tail)/t_tail_tail.tail/tail.tail.sd.2-tail.tail.sd.3/row.tail: t_tail_tail.tail/tail.tail.sd.2-tail.tail.sd.3 above row.tail, own, labelled above(t_tail_tail, tail)
+  above(tail, t_ibias_tail)/row.tail/t_ibias_tail.ibias/tail.ibias.gate.0-ibias_link: row.tail above t_ibias_tail.ibias/tail.ibias.gate.0-ibias_link, own, labelled above(tail, t_ibias_tail)
+  above(t_ibias_tail, input)/t_ibias_tail.ibias/tail.ibias.gate.0-ibias_link/row.input: t_ibias_tail.ibias/tail.ibias.gate.0-ibias_link above row.input, own, labelled above(t_ibias_tail, input)
+  above(tail, t_vdd_input)/row.tail/t_vdd_input.vdd.input.left.gate/input.vdd.gate.4.via: row.tail above t_vdd_input.vdd.input.left.gate/input.vdd.gate.4.via, own, labelled above(tail, t_vdd_input)
+  above(t_vdd_input, input)/t_vdd_input.vdd.input.left.gate/input.vdd.gate.4.via/row.input: t_vdd_input.vdd.input.left.gate/input.vdd.gate.4.via above row.input, own, labelled above(t_vdd_input, input)
+  above(tail, t_vdd_input)/row.tail/t_vdd_input.vdd.input.right.gate/input.vdd.gate.5.via: row.tail above t_vdd_input.vdd.input.right.gate/input.vdd.gate.5.via, own, labelled above(tail, t_vdd_input)
+  above(t_vdd_input, input)/t_vdd_input.vdd.input.right.gate/input.vdd.gate.5.via/row.input: t_vdd_input.vdd.input.right.gate/input.vdd.gate.5.via above row.input, own, labelled above(t_vdd_input, input)
+  above(tail, t_inn_inp_input)/row.tail/t_inn_inp_input.inn.input.left.gate/input.inn.gate.0.via: row.tail above t_inn_inp_input.inn.input.left.gate/input.inn.gate.0.via, own, labelled above(tail, t_inn_inp_input)
+  above(t_inn_inp_input, input)/t_inn_inp_input.inn.input.left.gate/input.inn.gate.0.via/row.input: t_inn_inp_input.inn.input.left.gate/input.inn.gate.0.via above row.input, own, labelled above(t_inn_inp_input, input)
+  above(tail, t_inn_inp_input)/row.tail/t_inn_inp_input.inp.input.left.gate/input.inp.gate.2.via: row.tail above t_inn_inp_input.inp.input.left.gate/input.inp.gate.2.via, own, labelled above(tail, t_inn_inp_input)
+  above(t_inn_inp_input, input)/t_inn_inp_input.inp.input.left.gate/input.inp.gate.2.via/row.input: t_inn_inp_input.inp.input.left.gate/input.inp.gate.2.via above row.input, own, labelled above(t_inn_inp_input, input)
+  above(tail, t_inn_inp_input)/row.tail/t_inn_inp_input.inn.input.right.gate/input.inn.gate.1.via: row.tail above t_inn_inp_input.inn.input.right.gate/input.inn.gate.1.via, own, labelled above(tail, t_inn_inp_input)
+  above(t_inn_inp_input, input)/t_inn_inp_input.inn.input.right.gate/input.inn.gate.1.via/row.input: t_inn_inp_input.inn.input.right.gate/input.inn.gate.1.via above row.input, own, labelled above(t_inn_inp_input, input)
+  above(tail, t_inn_inp_input)/row.tail/t_inn_inp_input.inp.input.right.gate/input.inp.gate.3.via: row.tail above t_inn_inp_input.inp.input.right.gate/input.inp.gate.3.via, own, labelled above(tail, t_inn_inp_input)
+  above(t_inn_inp_input, input)/t_inn_inp_input.inp.input.right.gate/input.inp.gate.3.via/row.input: t_inn_inp_input.inp.input.right.gate/input.inp.gate.3.via above row.input, own, labelled above(t_inn_inp_input, input)
+  above(input, t_y_input)/row.input/t_y_input.y/input.y.sd.19-input.y.sd.20: row.input above t_y_input.y/input.y.sd.19-input.y.sd.20, own, labelled above(input, t_y_input)
+  above(t_y_input, well)/t_y_input.y/input.y.sd.19-input.y.sd.20/row.well: t_y_input.y/input.y.sd.19-input.y.sd.20 above row.well, own, labelled above(t_y_input, well)
+  above(input, t_x_input)/row.input/t_x_input.x/input.x.sd.15-input.x.sd.16: row.input above t_x_input.x/input.x.sd.15-input.x.sd.16, own, labelled above(input, t_x_input)
+  above(t_x_input, well)/t_x_input.x/input.x.sd.15-input.x.sd.16/row.well: t_x_input.x/input.x.sd.15-input.x.sd.16 above row.well, own, labelled above(t_x_input, well)
+  above(input, t_tail_input)/row.input/t_tail_input.tail/input.tail.sd.6-input.tail.sd.7: row.input above t_tail_input.tail/input.tail.sd.6-input.tail.sd.7, own, labelled above(input, t_tail_input)
+  above(t_tail_input, well)/t_tail_input.tail/input.tail.sd.6-input.tail.sd.7/row.well: t_tail_input.tail/input.tail.sd.6-input.tail.sd.7 above row.well, own, labelled above(t_tail_input, well)
+  above(substrate, t_y_load)/row.substrate/t_y_load.y/load.y.sd.8-load.y.sd.9: row.substrate above t_y_load.y/load.y.sd.8-load.y.sd.9, own, labelled above(substrate, t_y_load)
+  above(t_y_load, load)/t_y_load.y/load.y.sd.8-load.y.sd.9/row.load: t_y_load.y/load.y.sd.8-load.y.sd.9 above row.load, own, labelled above(t_y_load, load)
+  above(substrate, t_x_load)/row.substrate/t_x_load.x/load.x.sd.6-load.x.sd.7: row.substrate above t_x_load.x/load.x.sd.6-load.x.sd.7, own, labelled above(substrate, t_x_load)
+  above(t_x_load, load)/t_x_load.x/load.x.sd.6-load.x.sd.7/row.load: t_x_load.x/load.x.sd.6-load.x.sd.7 above row.load, own, labelled above(t_x_load, load)
+  above(well2, t_out_source_0)/row.well2/t_out_source_0.out/source_0.out.sd.1-source_0.out.sd.2: row.well2 above t_out_source_0.out/source_0.out.sd.1-source_0.out.sd.2, own, labelled above(well2, t_out_source_0)
+  above(t_out_source_0, source_0)/t_out_source_0.out/source_0.out.sd.1-source_0.out.sd.2/row.source_0: t_out_source_0.out/source_0.out.sd.1-source_0.out.sd.2 above row.source_0, own, labelled above(t_out_source_0, source_0)
+  above(source_0, t_ibias_source_0)/row.source_0/t_ibias_source_0.ibias/ibias_link-source_0.ibias.gate.0: row.source_0 above t_ibias_source_0.ibias/ibias_link-source_0.ibias.gate.0, own, labelled above(source_0, t_ibias_source_0)
+  above(t_ibias_source_0, well_mid)/t_ibias_source_0.ibias/ibias_link-source_0.ibias.gate.0/row.well_mid: t_ibias_source_0.ibias/ibias_link-source_0.ibias.gate.0 above row.well_mid, own, labelled above(t_ibias_source_0, well_mid)
+  above(well_mid, t_ibias_source_1)/native.well_mid.rail/t_ibias_source_1.ibias/source_1.ibias.gate.0.via: native.well_mid.rail above t_ibias_source_1.ibias/source_1.ibias.gate.0.via, own, labelled above(well_mid, t_ibias_source_1)
+  above(t_ibias_source_1, source_1)/t_ibias_source_1.ibias/source_1.ibias.gate.0.via/row.source_1: t_ibias_source_1.ibias/source_1.ibias.gate.0.via above row.source_1, own, labelled above(t_ibias_source_1, source_1)
+  above(source_1, t_out_source_1)/row.source_1/t_out_source_1.out/source_1.out.sd.1-source_1.out.sd.2: row.source_1 above t_out_source_1.out/source_1.out.sd.1-source_1.out.sd.2, own, labelled above(source_1, t_out_source_1)
+  above(t_out_source_1, well_bottom)/t_out_source_1.out/source_1.out.sd.1-source_1.out.sd.2/row.well_bottom: t_out_source_1.out/source_1.out.sd.1-source_1.out.sd.2 above row.well_bottom, own, labelled above(t_out_source_1, well_bottom)
+  above(substrate2, t_out_driver_0)/row.substrate2/t_out_driver_0.out.driver_0/driver_0.out.sd.1-driver_0.out.sd.2: row.substrate2 above t_out_driver_0.out.driver_0/driver_0.out.sd.1-driver_0.out.sd.2, own, labelled above(substrate2, t_out_driver_0)
+  above(t_out_driver_0, driver_0)/t_out_driver_0.out.driver_0/driver_0.out.sd.1-driver_0.out.sd.2/row.driver_0: t_out_driver_0.out.driver_0/driver_0.out.sd.1-driver_0.out.sd.2 above row.driver_0, own, labelled above(t_out_driver_0, driver_0)
+  above(substrate2, t_out_driver_0)/row.substrate2/t_out_driver_0.out.out_lane/out_lane-out_cc: row.substrate2 above t_out_driver_0.out.out_lane/out_lane-out_cc, own, labelled above(substrate2, t_out_driver_0)
+  above(t_out_driver_0, driver_0)/t_out_driver_0.out.out_lane/out_lane-out_cc/row.driver_0: t_out_driver_0.out.out_lane/out_lane-out_cc above row.driver_0, own, labelled above(t_out_driver_0, driver_0)
+  above(driver_0, t_y_driver_0)/row.driver_0/t_y_driver_0.y/y_link-driver_0.y.gate.0: row.driver_0 above t_y_driver_0.y/y_link-driver_0.y.gate.0, own, labelled above(driver_0, t_y_driver_0)
+  above(t_y_driver_0, ground2)/t_y_driver_0.y/y_link-driver_0.y.gate.0/row.ground2: t_y_driver_0.y/y_link-driver_0.y.gate.0 above row.ground2, own, labelled above(t_y_driver_0, ground2)
 provenance:
   vss_left.top: miller_ota.stk:7:17: the end of `vss_left` at the cell's top edge
   vss_left.bottom: miller_ota.stk:7:17: the end of `vss_left` at the cell's bottom edge
@@ -1202,3 +1395,210 @@ provenance:
   t_out_driver_0.out.driver_0/driver_0.out.sd.5: miller_ota.stk:161:34: the access from the wire of "out" on `t_out_driver_0` to one of `driver_0`'s contacts of "out"
   t_out_driver_0.out.driver_0/driver_0.out.sd.6: miller_ota.stk:161:34: the access from the wire of "out" on `t_out_driver_0` to one of `driver_0`'s contacts of "out"
   t_y_driver_0.y/driver_0.y.gate.0: miller_ota.stk:166:61: the access from the wire of "y" on `t_y_driver_0` to one of `driver_0`'s gate straps of "y"
+  left_of(vss_left, vdd_left)/vss_left/substrate-top/vdd_left/top-top: miller_ota.stk:9:17: the order of `vss_left` left of `vdd_left`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(vss_left, inn_left)/vss_left/substrate-top/inn_left/t3-top: miller_ota.stk:11:17: the order of `vss_left` left of `inn_left`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(vss_left, inp_left)/vss_left/substrate-top/inp_left/t_inp_inn_2-t_inp_inn: miller_ota.stk:12:17: the order of `vss_left` left of `inp_left`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(vss_left, tail_left)/vss_left/substrate-top/tail_left/t_tail_input-t_tail_tail: miller_ota.stk:13:17: the order of `vss_left` left of `tail_left`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(vss_left, y)/vss_left/substrate-top/y/t_y_load-t_y_input: miller_ota.stk:14:17: the order of `vss_left` left of `y`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(vss_left, ibias)/vss_left/substrate-top/ibias/t_ibias_tail-top: miller_ota.stk:16:17: the order of `vss_left` left of `ibias`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(vss_left, x)/vss_left/substrate-top/x/t_x_load-t_x_input: miller_ota.stk:18:17: the order of `vss_left` left of `x`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(vss_left, tail_right)/vss_left/substrate-top/tail_right/t_tail_input-t_tail_tail: miller_ota.stk:19:17: the order of `vss_left` left of `tail_right`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(vss_left, inn_right)/vss_left/substrate-top/inn_right/t_inp_inn_2-t_inp_inn: miller_ota.stk:20:17: the order of `vss_left` left of `inn_right`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(vss_left, inp_right)/vss_left/substrate-top/inp_right/t3-top: miller_ota.stk:21:17: the order of `vss_left` left of `inp_right`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(vss_left, vdd_right)/vss_left/substrate-top/vdd_right/top-top: miller_ota.stk:23:17: the order of `vss_left` left of `vdd_right`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(vss_left, vdd_link)/vss_left/substrate-top/vdd_link/top-well2: miller_ota.stk:25:17: the order of `vss_left` left of `vdd_link`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(vss_left, vss_right)/vss_left/substrate-top/vss_right/substrate-top: miller_ota.stk:26:17: the order of `vss_left` left of `vss_right`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(vss_left, vss_right)/vss_left@substrate/vss_right@substrate: miller_ota.stk:26:17: the order of `vss_left` left of `vss_right`, as `columns` writes them and their metal on m2 overlaps in height
+  left_of(vss_left, vss_right)/vss_left@ground/vss_right@ground: miller_ota.stk:26:17: the order of `vss_left` left of `vss_right`, as `columns` writes them and their metal on m2 overlaps in height
+  left_of(vss_left, ibias_link)/vss_left/substrate-top/ibias_link/t_ibias_tail-t_ibias_source_0: miller_ota.stk:27:17: the order of `vss_left` left of `ibias_link`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(vss_left, y_link)/vss_left/substrate-top/y_link/t_y_driver_0-t_y_load: miller_ota.stk:28:17: the order of `vss_left` left of `y_link`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(vdd_left, inn_left)/vdd_left/top-top/inn_left/t3-top: miller_ota.stk:11:17: the order of `vdd_left` left of `inn_left`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(vdd_left, inp_left)/vdd_left/top-top/inp_left/t_inp_inn_2-t_inp_inn: miller_ota.stk:12:17: the order of `vdd_left` left of `inp_left`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(vdd_left, tail_left)/vdd_left/top-top/tail_left/t_tail_input-t_tail_tail: miller_ota.stk:13:17: the order of `vdd_left` left of `tail_left`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(vdd_left, y)/vdd_left/top-top/y/t_y_load-t_y_input: miller_ota.stk:14:17: the order of `vdd_left` left of `y`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(vdd_left, ibias)/vdd_left/top-top/ibias/t_ibias_tail-top: miller_ota.stk:16:17: the order of `vdd_left` left of `ibias`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(vdd_left, x)/vdd_left/top-top/x/t_x_load-t_x_input: miller_ota.stk:18:17: the order of `vdd_left` left of `x`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(vdd_left, tail_right)/vdd_left/top-top/tail_right/t_tail_input-t_tail_tail: miller_ota.stk:19:17: the order of `vdd_left` left of `tail_right`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(vdd_left, inn_right)/vdd_left/top-top/inn_right/t_inp_inn_2-t_inp_inn: miller_ota.stk:20:17: the order of `vdd_left` left of `inn_right`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(vdd_left, inp_right)/vdd_left/top-top/inp_right/t3-top: miller_ota.stk:21:17: the order of `vdd_left` left of `inp_right`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(vdd_left, vdd_right)/vdd_left/top-top/vdd_right/top-top: miller_ota.stk:23:17: the order of `vdd_left` left of `vdd_right`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(vdd_left, vdd_right)/vdd_left@top/vdd_right@top: miller_ota.stk:23:17: the order of `vdd_left` left of `vdd_right`, as `columns` writes them and their metal on m2 overlaps in height
+  left_of(vdd_left, vdd_right)/vdd_left@t_vdd_input/vdd_right@t_vdd_input: miller_ota.stk:23:17: the order of `vdd_left` left of `vdd_right`, as `columns` writes them and their metal on m2 overlaps in height
+  left_of(vdd_left, vdd_right)/vdd_left@well/vdd_right@well: miller_ota.stk:23:17: the order of `vdd_left` left of `vdd_right`, as `columns` writes them and their metal on m2 overlaps in height
+  left_of(vdd_left, vdd_link)/vdd_left/top-top/vdd_link/top-well2: miller_ota.stk:25:17: the order of `vdd_left` left of `vdd_link`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(vdd_left, vdd_link)/vdd_left@top/vdd_link_top: miller_ota.stk:25:17: the order of `vdd_left` left of `vdd_link`, as `columns` writes them and their metal on m2 overlaps in height
+  left_of(vdd_left, vss_right)/vdd_left/top-top/vss_right/substrate-top: miller_ota.stk:26:17: the order of `vdd_left` left of `vss_right`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(vdd_left, ibias_link)/vdd_left/top-top/ibias_link/t_ibias_tail-t_ibias_source_0: miller_ota.stk:27:17: the order of `vdd_left` left of `ibias_link`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(vdd_left, y_link)/vdd_left/top-top/y_link/t_y_driver_0-t_y_load: miller_ota.stk:28:17: the order of `vdd_left` left of `y_link`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(inn_left, inp_left)/inn_left/t3-top/inp_left/t_inp_inn_2-t_inp_inn: miller_ota.stk:12:17: the order of `inn_left` left of `inp_left`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(inn_left, inp_left)/inn_left@t_inn_inp_input/inp_left@t_inn_inp_input: miller_ota.stk:12:17: the order of `inn_left` left of `inp_left`, as `columns` writes them and their metal on m2 overlaps in height
+  left_of(inn_left, tail_left)/inn_left/t3-top/tail_left/t_tail_input-t_tail_tail: miller_ota.stk:13:17: the order of `inn_left` left of `tail_left`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(inn_left, inn_step)/inn_left@t0/inn_step/t0-t_inp_inn_2: miller_ota.stk:15:17: the order of `inn_left` left of `inn_step`, as `columns` writes them and their metal on m2 overlaps in height
+  left_of(inn_left, ibias)/inn_left/t3-top/ibias/t_ibias_tail-top: miller_ota.stk:16:17: the order of `inn_left` left of `ibias`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(inn_left, inp_step)/inn_left@t3/inp_step/t_inp_inn-t3: miller_ota.stk:17:17: the order of `inn_left` left of `inp_step`, as `columns` writes them and their metal on m2 overlaps in height
+  left_of(inn_left, tail_right)/inn_left/t3-top/tail_right/t_tail_input-t_tail_tail: miller_ota.stk:19:17: the order of `inn_left` left of `tail_right`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(inn_left, inn_right)/inn_left/t3-top/inn_right/t_inp_inn_2-t_inp_inn: miller_ota.stk:20:17: the order of `inn_left` left of `inn_right`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(inn_left, inn_right)/inn_left@t_inn_inp_input/inn_right@t_inn_inp_input: miller_ota.stk:20:17: the order of `inn_left` left of `inn_right`, as `columns` writes them and their metal on m2 overlaps in height
+  left_of(inn_left, inp_right)/inn_left/t3-top/inp_right/t3-top: miller_ota.stk:21:17: the order of `inn_left` left of `inp_right`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(inn_left, inp_right)/inn_left@t3/inp_right@t3: miller_ota.stk:21:17: the order of `inn_left` left of `inp_right`, as `columns` writes them and their metal on m2 overlaps in height
+  left_of(inn_left, inp_right)/inn_left@t0/inp_right@t0: miller_ota.stk:21:17: the order of `inn_left` left of `inp_right`, as `columns` writes them and their metal on m2 overlaps in height
+  left_of(inn_left, inp_right)/inn_left@t_inn_inp_input/inp_right@t_inn_inp_input: miller_ota.stk:21:17: the order of `inn_left` left of `inp_right`, as `columns` writes them and their metal on m2 overlaps in height
+  left_of(inn_left, vdd_right)/inn_left/t3-top/vdd_right/top-top: miller_ota.stk:23:17: the order of `inn_left` left of `vdd_right`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(inn_left, vdd_link)/inn_left/t3-top/vdd_link/top-well2: miller_ota.stk:25:17: the order of `inn_left` left of `vdd_link`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(inn_left, vss_right)/inn_left/t3-top/vss_right/substrate-top: miller_ota.stk:26:17: the order of `inn_left` left of `vss_right`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(inn_left, ibias_link)/inn_left/t3-top/ibias_link/t_ibias_tail-t_ibias_source_0: miller_ota.stk:27:17: the order of `inn_left` left of `ibias_link`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(inp_left, tail_left)/inp_left/t_inp_inn_2-t_inp_inn/tail_left/t_tail_input-t_tail_tail: miller_ota.stk:13:17: the order of `inp_left` left of `tail_left`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(inp_left, inn_step)/inp_left@t_inp_inn_2/inn_step/t0-t_inp_inn_2: miller_ota.stk:15:17: the order of `inp_left` left of `inn_step`, as `columns` writes them and their metal on m2 overlaps in height
+  left_of(inp_left, ibias)/inp_left/t_inp_inn_2-t_inp_inn/ibias/t_ibias_tail-top: miller_ota.stk:16:17: the order of `inp_left` left of `ibias`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(inp_left, inp_step)/inp_left@t_inp_inn/inp_step/t_inp_inn-t3: miller_ota.stk:17:17: the order of `inp_left` left of `inp_step`, as `columns` writes them and their metal on m2 overlaps in height
+  left_of(inp_left, tail_right)/inp_left/t_inp_inn_2-t_inp_inn/tail_right/t_tail_input-t_tail_tail: miller_ota.stk:19:17: the order of `inp_left` left of `tail_right`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(inp_left, inn_right)/inp_left/t_inp_inn_2-t_inp_inn/inn_right/t_inp_inn_2-t_inp_inn: miller_ota.stk:20:17: the order of `inp_left` left of `inn_right`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(inp_left, inn_right)/inp_left@t_inp_inn/inn_right@t_inp_inn: miller_ota.stk:20:17: the order of `inp_left` left of `inn_right`, as `columns` writes them and their metal on m2 overlaps in height
+  left_of(inp_left, inn_right)/inp_left@t_inp_inn_2/inn_right@t_inp_inn_2: miller_ota.stk:20:17: the order of `inp_left` left of `inn_right`, as `columns` writes them and their metal on m2 overlaps in height
+  left_of(inp_left, inn_right)/inp_left@t_inn_inp_input/inn_right@t_inn_inp_input: miller_ota.stk:20:17: the order of `inp_left` left of `inn_right`, as `columns` writes them and their metal on m2 overlaps in height
+  left_of(inp_left, inp_right)/inp_left/t_inp_inn_2-t_inp_inn/inp_right/t3-top: miller_ota.stk:21:17: the order of `inp_left` left of `inp_right`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(inp_left, inp_right)/inp_left@t_inn_inp_input/inp_right@t_inn_inp_input: miller_ota.stk:21:17: the order of `inp_left` left of `inp_right`, as `columns` writes them and their metal on m2 overlaps in height
+  left_of(inp_left, vdd_right)/inp_left/t_inp_inn_2-t_inp_inn/vdd_right/top-top: miller_ota.stk:23:17: the order of `inp_left` left of `vdd_right`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(inp_left, vdd_link)/inp_left/t_inp_inn_2-t_inp_inn/vdd_link/top-well2: miller_ota.stk:25:17: the order of `inp_left` left of `vdd_link`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(inp_left, vss_right)/inp_left/t_inp_inn_2-t_inp_inn/vss_right/substrate-top: miller_ota.stk:26:17: the order of `inp_left` left of `vss_right`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(inp_left, ibias_link)/inp_left/t_inp_inn_2-t_inp_inn/ibias_link/t_ibias_tail-t_ibias_source_0: miller_ota.stk:27:17: the order of `inp_left` left of `ibias_link`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(tail_left, y)/tail_left/t_tail_input-t_tail_tail/y/t_y_load-t_y_input: miller_ota.stk:14:17: the order of `tail_left` left of `y`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(tail_left, ibias)/tail_left/t_tail_input-t_tail_tail/ibias/t_ibias_tail-top: miller_ota.stk:16:17: the order of `tail_left` left of `ibias`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(tail_left, x)/tail_left/t_tail_input-t_tail_tail/x/t_x_load-t_x_input: miller_ota.stk:18:17: the order of `tail_left` left of `x`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(tail_left, tail_right)/tail_left/t_tail_input-t_tail_tail/tail_right/t_tail_input-t_tail_tail: miller_ota.stk:19:17: the order of `tail_left` left of `tail_right`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(tail_left, inn_right)/tail_left/t_tail_input-t_tail_tail/inn_right/t_inp_inn_2-t_inp_inn: miller_ota.stk:20:17: the order of `tail_left` left of `inn_right`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(tail_left, inp_right)/tail_left/t_tail_input-t_tail_tail/inp_right/t3-top: miller_ota.stk:21:17: the order of `tail_left` left of `inp_right`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(tail_left, vdd_right)/tail_left/t_tail_input-t_tail_tail/vdd_right/top-top: miller_ota.stk:23:17: the order of `tail_left` left of `vdd_right`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(tail_left, vss_right)/tail_left/t_tail_input-t_tail_tail/vss_right/substrate-top: miller_ota.stk:26:17: the order of `tail_left` left of `vss_right`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(tail_left, ibias_link)/tail_left/t_tail_input-t_tail_tail/ibias_link/t_ibias_tail-t_ibias_source_0: miller_ota.stk:27:17: the order of `tail_left` left of `ibias_link`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(y, x)/y/t_y_load-t_y_input/x/t_x_load-t_x_input: miller_ota.stk:18:17: the order of `y` left of `x`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(y, tail_right)/y/t_y_load-t_y_input/tail_right/t_tail_input-t_tail_tail: miller_ota.stk:19:17: the order of `y` left of `tail_right`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(y, vdd_right)/y/t_y_load-t_y_input/vdd_right/top-top: miller_ota.stk:23:17: the order of `y` left of `vdd_right`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(y, vss_right)/y/t_y_load-t_y_input/vss_right/substrate-top: miller_ota.stk:26:17: the order of `y` left of `vss_right`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(y, y_link)/y/t_y_load-t_y_input/y_link/t_y_driver_0-t_y_load: miller_ota.stk:28:17: the order of `y` left of `y_link`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(inn_step, inn_right)/inn_step/t0-t_inp_inn_2/inn_right@t_inp_inn_2: miller_ota.stk:20:17: the order of `inn_step` left of `inn_right`, as `columns` writes them and their metal on m2 overlaps in height
+  left_of(inn_step, inp_right)/inn_step/t0-t_inp_inn_2/inp_right@t0: miller_ota.stk:21:17: the order of `inn_step` left of `inp_right`, as `columns` writes them and their metal on m2 overlaps in height
+  left_of(ibias, tail_right)/ibias/t_ibias_tail-top/tail_right/t_tail_input-t_tail_tail: miller_ota.stk:19:17: the order of `ibias` left of `tail_right`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(ibias, inn_right)/ibias/t_ibias_tail-top/inn_right/t_inp_inn_2-t_inp_inn: miller_ota.stk:20:17: the order of `ibias` left of `inn_right`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(ibias, inp_right)/ibias/t_ibias_tail-top/inp_right/t3-top: miller_ota.stk:21:17: the order of `ibias` left of `inp_right`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(ibias, vdd_right)/ibias/t_ibias_tail-top/vdd_right/top-top: miller_ota.stk:23:17: the order of `ibias` left of `vdd_right`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(ibias, vdd_link)/ibias/t_ibias_tail-top/vdd_link/top-well2: miller_ota.stk:25:17: the order of `ibias` left of `vdd_link`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(ibias, vss_right)/ibias/t_ibias_tail-top/vss_right/substrate-top: miller_ota.stk:26:17: the order of `ibias` left of `vss_right`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(ibias, ibias_link)/ibias/t_ibias_tail-top/ibias_link/t_ibias_tail-t_ibias_source_0: miller_ota.stk:27:17: the order of `ibias` left of `ibias_link`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(inp_step, inn_right)/inp_step/t_inp_inn-t3/inn_right@t_inp_inn: miller_ota.stk:20:17: the order of `inp_step` left of `inn_right`, as `columns` writes them and their metal on m2 overlaps in height
+  left_of(inp_step, inp_right)/inp_step/t_inp_inn-t3/inp_right@t3: miller_ota.stk:21:17: the order of `inp_step` left of `inp_right`, as `columns` writes them and their metal on m2 overlaps in height
+  left_of(x, tail_right)/x/t_x_load-t_x_input/tail_right/t_tail_input-t_tail_tail: miller_ota.stk:19:17: the order of `x` left of `tail_right`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(x, vdd_right)/x/t_x_load-t_x_input/vdd_right/top-top: miller_ota.stk:23:17: the order of `x` left of `vdd_right`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(x, vss_right)/x/t_x_load-t_x_input/vss_right/substrate-top: miller_ota.stk:26:17: the order of `x` left of `vss_right`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(x, y_link)/x/t_x_load-t_x_input/y_link/t_y_driver_0-t_y_load: miller_ota.stk:28:17: the order of `x` left of `y_link`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(tail_right, inn_right)/tail_right/t_tail_input-t_tail_tail/inn_right/t_inp_inn_2-t_inp_inn: miller_ota.stk:20:17: the order of `tail_right` left of `inn_right`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(tail_right, inp_right)/tail_right/t_tail_input-t_tail_tail/inp_right/t3-top: miller_ota.stk:21:17: the order of `tail_right` left of `inp_right`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(tail_right, vdd_right)/tail_right/t_tail_input-t_tail_tail/vdd_right/top-top: miller_ota.stk:23:17: the order of `tail_right` left of `vdd_right`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(tail_right, vss_right)/tail_right/t_tail_input-t_tail_tail/vss_right/substrate-top: miller_ota.stk:26:17: the order of `tail_right` left of `vss_right`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(tail_right, ibias_link)/tail_right/t_tail_input-t_tail_tail/ibias_link/t_ibias_tail-t_ibias_source_0: miller_ota.stk:27:17: the order of `tail_right` left of `ibias_link`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(inn_right, inp_right)/inn_right/t_inp_inn_2-t_inp_inn/inp_right/t3-top: miller_ota.stk:21:17: the order of `inn_right` left of `inp_right`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(inn_right, inp_right)/inn_right@t_inn_inp_input/inp_right@t_inn_inp_input: miller_ota.stk:21:17: the order of `inn_right` left of `inp_right`, as `columns` writes them and their metal on m2 overlaps in height
+  left_of(inn_right, vdd_right)/inn_right/t_inp_inn_2-t_inp_inn/vdd_right/top-top: miller_ota.stk:23:17: the order of `inn_right` left of `vdd_right`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(inn_right, vdd_link)/inn_right/t_inp_inn_2-t_inp_inn/vdd_link/top-well2: miller_ota.stk:25:17: the order of `inn_right` left of `vdd_link`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(inn_right, vss_right)/inn_right/t_inp_inn_2-t_inp_inn/vss_right/substrate-top: miller_ota.stk:26:17: the order of `inn_right` left of `vss_right`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(inn_right, ibias_link)/inn_right/t_inp_inn_2-t_inp_inn/ibias_link/t_ibias_tail-t_ibias_source_0: miller_ota.stk:27:17: the order of `inn_right` left of `ibias_link`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(inp_right, vdd_right)/inp_right/t3-top/vdd_right/top-top: miller_ota.stk:23:17: the order of `inp_right` left of `vdd_right`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(inp_right, vdd_link)/inp_right/t3-top/vdd_link/top-well2: miller_ota.stk:25:17: the order of `inp_right` left of `vdd_link`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(inp_right, vss_right)/inp_right/t3-top/vss_right/substrate-top: miller_ota.stk:26:17: the order of `inp_right` left of `vss_right`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(inp_right, ibias_link)/inp_right/t3-top/ibias_link/t_ibias_tail-t_ibias_source_0: miller_ota.stk:27:17: the order of `inp_right` left of `ibias_link`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(vdd_right, vdd_link)/vdd_right/top-top/vdd_link/top-well2: miller_ota.stk:25:17: the order of `vdd_right` left of `vdd_link`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(vdd_right, vdd_link)/vdd_right@top/vdd_link_top: miller_ota.stk:25:17: the order of `vdd_right` left of `vdd_link`, as `columns` writes them and their metal on m2 overlaps in height
+  left_of(vdd_right, vss_right)/vdd_right/top-top/vss_right/substrate-top: miller_ota.stk:26:17: the order of `vdd_right` left of `vss_right`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(vdd_right, ibias_link)/vdd_right/top-top/ibias_link/t_ibias_tail-t_ibias_source_0: miller_ota.stk:27:17: the order of `vdd_right` left of `ibias_link`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(vdd_right, y_link)/vdd_right/top-top/y_link/t_y_driver_0-t_y_load: miller_ota.stk:28:17: the order of `vdd_right` left of `y_link`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(vdd_link, vss_right)/vdd_link/top-well2/vss_right/substrate-top: miller_ota.stk:26:17: the order of `vdd_link` left of `vss_right`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(vss_right, ibias_link)/vss_right/substrate-top/ibias_link/t_ibias_tail-t_ibias_source_0: miller_ota.stk:27:17: the order of `vss_right` left of `ibias_link`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(vss_right, y_link)/vss_right/substrate-top/y_link/t_y_driver_0-t_y_load: miller_ota.stk:28:17: the order of `vss_right` left of `y_link`, as `columns` writes them and their metal on m3 overlaps in height
+  above(t3, t_inp_inn_2)/t3.inp/inp_step-inp_right/t_inp_inn_2.inn/inn_step-inn_right: miller_ota.stk:33:17: the order of `t3` above `t_inp_inn_2`, as their wires pass each other on m2
+  above(t_inp_inn, t_inp_inn_2)/t_inp_inn.inp/inp_left-inp_step/t_inp_inn_2.inn/inn_step-inn_right: miller_ota.stk:33:17: the order of `t_inp_inn` above `t_inp_inn_2`, as their wires pass each other on m2
+  above(t_inp_inn, t0)/t_inp_inn.inp/inp_left-inp_step/t0.inn/inn_left-inn_step: miller_ota.stk:37:17: the order of `t_inp_inn` above `t0`, as their wires pass each other on m2
+  left_of(vss_left, top)/vss_left/substrate-top/row.top: miller_ota.stk:7:17: the order of `vss_left` left of the left end of `top`, as `columns` writes them
+  left_of(vss_left, tail)/vss_left/substrate-top/row.tail: miller_ota.stk:7:17: the order of `vss_left` left of the left end of `tail`, as `columns` writes them
+  left_of(vss_left, input)/vss_left/substrate-top/row.input: miller_ota.stk:7:17: the order of `vss_left` left of the left end of `input`, as `columns` writes them
+  left_of(vss_left, well)/vss_left/substrate-top/row.well: miller_ota.stk:7:17: the order of `vss_left` left of the left end of `well`, as `columns` writes them
+  left_of(vss_left, load)/vss_left/substrate-top/row.load: miller_ota.stk:7:17: the order of `vss_left` left of the left end of `load`, as `columns` writes them
+  left_of(vdd_left, load)/vdd_left/top-top/row.load: miller_ota.stk:9:17: the order of `vdd_left` left of the left end of `load`, as `columns` writes them
+  left_of(load, vdd_right)/row.load/vdd_right/top-top: miller_ota.stk:23:17: the order of `vdd_right` right of the right end of `load`, as `columns` writes them
+  left_of(top, vss_right)/row.top/vss_right/substrate-top: miller_ota.stk:26:17: the order of `vss_right` right of the right end of `top`, as `columns` writes them
+  left_of(tail, vss_right)/row.tail/vss_right/substrate-top: miller_ota.stk:26:17: the order of `vss_right` right of the right end of `tail`, as `columns` writes them
+  left_of(input, vss_right)/row.input/vss_right/substrate-top: miller_ota.stk:26:17: the order of `vss_right` right of the right end of `input`, as `columns` writes them
+  left_of(well, vss_right)/row.well/vss_right/substrate-top: miller_ota.stk:26:17: the order of `vss_right` right of the right end of `well`, as `columns` writes them
+  left_of(load, vss_right)/row.load/vss_right/substrate-top: miller_ota.stk:26:17: the order of `vss_right` right of the right end of `load`, as `columns` writes them
+  left_of(vss2, ibias2)/vss2/substrate2-top/ibias2/t_ibias_source_0-top: miller_ota.stk:121:17: the order of `vss2` left of `ibias2`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(vss2, out)/vss2/substrate2-top/out/t_out_source_0-top: miller_ota.stk:122:17: the order of `vss2` left of `out`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(vss2, vdd2)/vss2/substrate2-top/vdd2/well2-top: miller_ota.stk:123:17: the order of `vss2` left of `vdd2`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(vss2, out_lane)/vss2/substrate2-top/out_lane@t_out_driver_0: miller_ota.stk:134:17: the order of `vss2` left of `out_lane`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(ibias2, out)/ibias2/t_ibias_source_0-top/out/t_out_source_0-top: miller_ota.stk:122:17: the order of `ibias2` left of `out`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(ibias2, vdd2)/ibias2/t_ibias_source_0-top/vdd2/well2-top: miller_ota.stk:123:17: the order of `ibias2` left of `vdd2`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(out, vdd2)/out/t_out_source_0-top/vdd2/well2-top: miller_ota.stk:123:17: the order of `out` left of `vdd2`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(out, out_lane)/out/t_out_source_0-top/out_lane@t_out_driver_0: miller_ota.stk:134:17: the order of `out` left of `out_lane`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(vdd2, out_lane)/vdd2/well2-top/out_lane@t_out_driver_0: miller_ota.stk:134:17: the order of `vdd2` left of `out_lane`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(out_lane, out_cc)/out_lane@t_out_driver_0/out_cc/t_out_driver_0-cc: miller_ota.stk:135:17: the order of `out_lane` left of `out_cc`, as `columns` writes them and their metal on m4 overlaps in height
+  above(t3, top)/t3.inn/inn_left-right/row.top: miller_ota.stk:31:17: the order of `t3` above `top`, the nearest band below it in `rows`
+  above(t3, top)/t3.inp/inp_step-inp_right/row.top: miller_ota.stk:31:17: the order of `t3` above `top`, the nearest band below it in `rows`
+  above(t_inp_inn, top)/t_inp_inn.inp/inp_left-inp_step/row.top: miller_ota.stk:32:17: the order of `t_inp_inn` above `top`, the nearest band below it in `rows`
+  above(t_inp_inn, top)/t_inp_inn.inn/left-inn_right/row.top: miller_ota.stk:32:17: the order of `t_inp_inn` above `top`, the nearest band below it in `rows`
+  above(t_inp_inn_2, top)/t_inp_inn_2.inp/inp_left-right/row.top: miller_ota.stk:33:17: the order of `t_inp_inn_2` above `top`, the nearest band below it in `rows`
+  above(t_inp_inn_2, top)/t_inp_inn_2.inn/inn_step-inn_right/row.top: miller_ota.stk:33:17: the order of `t_inp_inn_2` above `top`, the nearest band below it in `rows`
+  above(t0, top)/t0.inn/inn_left-inn_step/row.top: miller_ota.stk:37:17: the order of `t0` above `top`, the nearest band below it in `rows`
+  above(t0, top)/t0.inp/left-inp_right/row.top: miller_ota.stk:37:17: the order of `t0` above `top`, the nearest band below it in `rows`
+  above(top, t_tail_tail)/row.top/t_tail_tail.tail/tail.tail.sd.2-tail.tail.sd.3: miller_ota.stk:46:17: the order of `t_tail_tail` below `top`, the nearest band above it in `rows`
+  above(t_tail_tail, tail)/t_tail_tail.tail/tail.tail.sd.2-tail.tail.sd.3/row.tail: miller_ota.stk:46:17: the order of `t_tail_tail` above `tail`, the nearest band below it in `rows`
+  above(tail, t_ibias_tail)/row.tail/t_ibias_tail.ibias/tail.ibias.gate.0-ibias_link: miller_ota.stk:48:17: the order of `t_ibias_tail` below `tail`, the nearest band above it in `rows`
+  above(t_ibias_tail, input)/t_ibias_tail.ibias/tail.ibias.gate.0-ibias_link/row.input: miller_ota.stk:48:17: the order of `t_ibias_tail` above `input`, the nearest band below it in `rows`
+  above(tail, t_vdd_input)/row.tail/t_vdd_input.vdd.input.left.gate/input.vdd.gate.4.via: miller_ota.stk:51:17: the order of `t_vdd_input` below `tail`, the nearest band above it in `rows`
+  above(t_vdd_input, input)/t_vdd_input.vdd.input.left.gate/input.vdd.gate.4.via/row.input: miller_ota.stk:51:17: the order of `t_vdd_input` above `input`, the nearest band below it in `rows`
+  above(tail, t_vdd_input)/row.tail/t_vdd_input.vdd.input.right.gate/input.vdd.gate.5.via: miller_ota.stk:51:17: the order of `t_vdd_input` below `tail`, the nearest band above it in `rows`
+  above(t_vdd_input, input)/t_vdd_input.vdd.input.right.gate/input.vdd.gate.5.via/row.input: miller_ota.stk:51:17: the order of `t_vdd_input` above `input`, the nearest band below it in `rows`
+  above(tail, t_inn_inp_input)/row.tail/t_inn_inp_input.inn.input.left.gate/input.inn.gate.0.via: miller_ota.stk:55:17: the order of `t_inn_inp_input` below `tail`, the nearest band above it in `rows`
+  above(t_inn_inp_input, input)/t_inn_inp_input.inn.input.left.gate/input.inn.gate.0.via/row.input: miller_ota.stk:55:17: the order of `t_inn_inp_input` above `input`, the nearest band below it in `rows`
+  above(tail, t_inn_inp_input)/row.tail/t_inn_inp_input.inp.input.left.gate/input.inp.gate.2.via: miller_ota.stk:55:17: the order of `t_inn_inp_input` below `tail`, the nearest band above it in `rows`
+  above(t_inn_inp_input, input)/t_inn_inp_input.inp.input.left.gate/input.inp.gate.2.via/row.input: miller_ota.stk:55:17: the order of `t_inn_inp_input` above `input`, the nearest band below it in `rows`
+  above(tail, t_inn_inp_input)/row.tail/t_inn_inp_input.inn.input.right.gate/input.inn.gate.1.via: miller_ota.stk:55:17: the order of `t_inn_inp_input` below `tail`, the nearest band above it in `rows`
+  above(t_inn_inp_input, input)/t_inn_inp_input.inn.input.right.gate/input.inn.gate.1.via/row.input: miller_ota.stk:55:17: the order of `t_inn_inp_input` above `input`, the nearest band below it in `rows`
+  above(tail, t_inn_inp_input)/row.tail/t_inn_inp_input.inp.input.right.gate/input.inp.gate.3.via: miller_ota.stk:55:17: the order of `t_inn_inp_input` below `tail`, the nearest band above it in `rows`
+  above(t_inn_inp_input, input)/t_inn_inp_input.inp.input.right.gate/input.inp.gate.3.via/row.input: miller_ota.stk:55:17: the order of `t_inn_inp_input` above `input`, the nearest band below it in `rows`
+  above(input, t_y_input)/row.input/t_y_input.y/input.y.sd.19-input.y.sd.20: miller_ota.stk:62:17: the order of `t_y_input` below `input`, the nearest band above it in `rows`
+  above(t_y_input, well)/t_y_input.y/input.y.sd.19-input.y.sd.20/row.well: miller_ota.stk:62:17: the order of `t_y_input` above `well`, the nearest band below it in `rows`
+  above(input, t_x_input)/row.input/t_x_input.x/input.x.sd.15-input.x.sd.16: miller_ota.stk:63:17: the order of `t_x_input` below `input`, the nearest band above it in `rows`
+  above(t_x_input, well)/t_x_input.x/input.x.sd.15-input.x.sd.16/row.well: miller_ota.stk:63:17: the order of `t_x_input` above `well`, the nearest band below it in `rows`
+  above(input, t_tail_input)/row.input/t_tail_input.tail/input.tail.sd.6-input.tail.sd.7: miller_ota.stk:64:17: the order of `t_tail_input` below `input`, the nearest band above it in `rows`
+  above(t_tail_input, well)/t_tail_input.tail/input.tail.sd.6-input.tail.sd.7/row.well: miller_ota.stk:64:17: the order of `t_tail_input` above `well`, the nearest band below it in `rows`
+  above(substrate, t_y_load)/row.substrate/t_y_load.y/load.y.sd.8-load.y.sd.9: miller_ota.stk:75:17: the order of `t_y_load` below `substrate`, the nearest band above it in `rows`
+  above(t_y_load, load)/t_y_load.y/load.y.sd.8-load.y.sd.9/row.load: miller_ota.stk:75:17: the order of `t_y_load` above `load`, the nearest band below it in `rows`
+  above(substrate, t_x_load)/row.substrate/t_x_load.x/load.x.sd.6-load.x.sd.7: miller_ota.stk:76:17: the order of `t_x_load` below `substrate`, the nearest band above it in `rows`
+  above(t_x_load, load)/t_x_load.x/load.x.sd.6-load.x.sd.7/row.load: miller_ota.stk:76:17: the order of `t_x_load` above `load`, the nearest band below it in `rows`
+  above(well2, t_out_source_0)/row.well2/t_out_source_0.out/source_0.out.sd.1-source_0.out.sd.2: miller_ota.stk:145:17: the order of `t_out_source_0` below `well2`, the nearest band above it in `rows`
+  above(t_out_source_0, source_0)/t_out_source_0.out/source_0.out.sd.1-source_0.out.sd.2/row.source_0: miller_ota.stk:145:17: the order of `t_out_source_0` above `source_0`, the nearest band below it in `rows`
+  above(source_0, t_ibias_source_0)/row.source_0/t_ibias_source_0.ibias/ibias_link-source_0.ibias.gate.0: miller_ota.stk:147:17: the order of `t_ibias_source_0` below `source_0`, the nearest band above it in `rows`
+  above(t_ibias_source_0, well_mid)/t_ibias_source_0.ibias/ibias_link-source_0.ibias.gate.0/row.well_mid: miller_ota.stk:147:17: the order of `t_ibias_source_0` above `well_mid`, the nearest band below it in `rows`
+  above(well_mid, t_ibias_source_1)/native.well_mid.rail/t_ibias_source_1.ibias/source_1.ibias.gate.0.via: miller_ota.stk:155:17: the order of `t_ibias_source_1` below `well_mid`, the nearest band above it in `rows`
+  above(t_ibias_source_1, source_1)/t_ibias_source_1.ibias/source_1.ibias.gate.0.via/row.source_1: miller_ota.stk:155:17: the order of `t_ibias_source_1` above `source_1`, the nearest band below it in `rows`
+  above(source_1, t_out_source_1)/row.source_1/t_out_source_1.out/source_1.out.sd.1-source_1.out.sd.2: miller_ota.stk:157:17: the order of `t_out_source_1` below `source_1`, the nearest band above it in `rows`
+  above(t_out_source_1, well_bottom)/t_out_source_1.out/source_1.out.sd.1-source_1.out.sd.2/row.well_bottom: miller_ota.stk:157:17: the order of `t_out_source_1` above `well_bottom`, the nearest band below it in `rows`
+  above(substrate2, t_out_driver_0)/row.substrate2/t_out_driver_0.out.driver_0/driver_0.out.sd.1-driver_0.out.sd.2: miller_ota.stk:160:17: the order of `t_out_driver_0` below `substrate2`, the nearest band above it in `rows`
+  above(t_out_driver_0, driver_0)/t_out_driver_0.out.driver_0/driver_0.out.sd.1-driver_0.out.sd.2/row.driver_0: miller_ota.stk:160:17: the order of `t_out_driver_0` above `driver_0`, the nearest band below it in `rows`
+  above(substrate2, t_out_driver_0)/row.substrate2/t_out_driver_0.out.out_lane/out_lane-out_cc: miller_ota.stk:160:17: the order of `t_out_driver_0` below `substrate2`, the nearest band above it in `rows`
+  above(t_out_driver_0, driver_0)/t_out_driver_0.out.out_lane/out_lane-out_cc/row.driver_0: miller_ota.stk:160:17: the order of `t_out_driver_0` above `driver_0`, the nearest band below it in `rows`
+  above(driver_0, t_y_driver_0)/row.driver_0/t_y_driver_0.y/y_link-driver_0.y.gate.0: miller_ota.stk:165:17: the order of `t_y_driver_0` below `driver_0`, the nearest band above it in `rows`
+  above(t_y_driver_0, ground2)/t_y_driver_0.y/y_link-driver_0.y.gate.0/row.ground2: miller_ota.stk:165:17: the order of `t_y_driver_0` above `ground2`, the nearest band below it in `rows`
+  row.top: miller_ota.stk:38:17: the bound of `top`, as the rows place it
+  row.tail: miller_ota.stk:47:17: the bound of `tail`, as the rows place it
+  row.input: miller_ota.stk:61:17: the bound of `input`, as the rows place it
+  row.well: miller_ota.stk:67:17: the bound of `well`, as the rows place it
+  row.load: miller_ota.stk:77:17: the bound of `load`, as the rows place it
+  row.substrate: miller_ota.stk:68:17: the bound of `substrate`, as the rows place it
+  row.well2: miller_ota.stk:138:17: the bound of `well2`, as the rows place it
+  row.source_0: miller_ota.stk:146:17: the bound of `source_0`, as the rows place it
+  row.well_mid: miller_ota.stk:154:17: the bound of `well_mid`, as the rows place it
+  native.well_mid.rail: miller_ota.stk:154:17: the rail of `well_mid`, as the rows place it
+  row.source_1: miller_ota.stk:156:17: the bound of `source_1`, as the rows place it
+  row.well_bottom: miller_ota.stk:158:17: the bound of `well_bottom`, as the rows place it
+  row.substrate2: miller_ota.stk:159:17: the bound of `substrate2`, as the rows place it
+  row.driver_0: miller_ota.stk:164:17: the bound of `driver_0`, as the rows place it
+  row.ground2: miller_ota.stk:168:17: the bound of `ground2`, as the rows place it

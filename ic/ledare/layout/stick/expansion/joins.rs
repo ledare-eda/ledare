@@ -103,6 +103,7 @@ impl<'a> Expander<'a> {
         if let Some(pin) = &wire.pin {
             self.run_pin(id, &wire.net, pin, &run, &made);
         }
+        self.wires_made.insert(id, made);
     }
 
     /// Exports the piece of a wire's run, `made`, that `pin` makes its pin.
@@ -239,6 +240,16 @@ impl<'a> Expander<'a> {
             );
             pieces.push((piece, k));
         }
+        self.columns_made.insert(
+            id,
+            super::ColumnMade {
+                chain: chain
+                    .iter()
+                    .map(|(node, _, line)| (node.clone(), *line))
+                    .collect(),
+                pieces: pieces.clone(),
+            },
+        );
         let Some(pin) = &column.pin else {
             return;
         };
@@ -426,6 +437,14 @@ impl<'a> Expander<'a> {
             }
             beyond_pieces.insert(edge, made);
         }
+        // The nodes on its metal: its pins and the joins beyond its ends.
+        let mut on_metal: std::collections::BTreeSet<String> = pins.iter().cloned().collect();
+        for (column, s) in self.stations.iter() {
+            if column.1 == id {
+                on_metal.insert(s.name.clone());
+            }
+        }
+        self.on_metal.push(("m1".to_string(), on_metal));
         let Some(pin) = &rail.pin else {
             return;
         };

@@ -373,6 +373,208 @@ exports:
   vdd at vdd/right_end-right
   vss at vss/vss_left-left, its whole straight run
   vss at vss/vss_right-right, its whole straight run
+orders:
+  left_of(vss_left, m1d_trunk)/vss_left/vss-vss2/m1d_trunk@t_M1_d_M10_d_pair: vss_left/vss-vss2 left of m1d_trunk@t_M1_d_M10_d_pair on m2, own, labelled left_of(vss_left, m1d_trunk)
+  left_of(vss_left, clk_left)/vss_left/vss-vss2/clk_left@t_clk_tail: vss_left/vss-vss2 left of clk_left@t_clk_tail on m2, own, labelled left_of(vss_left, clk_left)
+  left_of(vss_left, inp)/vss_left/vss-vss2/inp@t_inp_inn_pair: vss_left/vss-vss2 left of inp@t_inp_inn_pair on m2, own, labelled left_of(vss_left, inp)
+  left_of(vss_left, tail_trunk)/vss_left/vss-vss2/tail_trunk@t_tail_pair: vss_left/vss-vss2 left of tail_trunk@t_tail_pair on m2, own, labelled left_of(vss_left, tail_trunk)
+  left_of(vss_left, tail_trunk)/vss_left/vss-vss2/tail_trunk@t_tail_tail: vss_left/vss-vss2 left of tail_trunk@t_tail_tail on m2, own, labelled left_of(vss_left, tail_trunk)
+  left_of(vss_left, inn)/vss_left/vss-vss2/inn@t_inp_inn_pair: vss_left/vss-vss2 left of inn@t_inp_inn_pair on m2, own, labelled left_of(vss_left, inn)
+  left_of(vss_left, clk_right)/vss_left/vss-vss2/clk_right@t_clk_tail: vss_left/vss-vss2 left of clk_right@t_clk_tail on m2, own, labelled left_of(vss_left, clk_right)
+  left_of(vss_left, m10d_trunk)/vss_left/vss-vss2/m10d_trunk@t_M1_d_M10_d_pair: vss_left/vss-vss2 left of m10d_trunk@t_M1_d_M10_d_pair on m2, own, labelled left_of(vss_left, m10d_trunk)
+  left_of(vss_left, vss_right)/vss_left/vss-vss2/vss_right/vss-vss2: vss_left/vss-vss2 left of vss_right/vss-vss2 on m2, own, labelled left_of(vss_left, vss_right)
+  left_of(clkb_left, vdd_left)/clkb_left/t_clkb_pmos-top/vdd_left/t_vdd_2-t_vdd: clkb_left/t_clkb_pmos-top left of vdd_left/t_vdd_2-t_vdd on m3, own, labelled left_of(clkb_left, vdd_left)
+  left_of(clkb_left, m1d_land)/clkb_left/t_clkb_pmos-top/m1d_land/t_M1_d_M10_d-t_M1_d_outn_outp_M10_d_pmos: clkb_left/t_clkb_pmos-top left of m1d_land/t_M1_d_M10_d-t_M1_d_outn_outp_M10_d_pmos on m3, own, labelled left_of(clkb_left, m1d_land)
+  left_of(clkb_left, outp_gates)/clkb_left/t_clkb_pmos-top/outp_gates/t_outp_outn_pmos-t_outp_outn: clkb_left/t_clkb_pmos-top left of outp_gates/t_outp_outn_pmos-t_outp_outn on m3, own, labelled left_of(clkb_left, outp_gates)
+  left_of(clkb_left, outn)/clkb_left/t_clkb_pmos-top/outn/t_outn-top: clkb_left/t_clkb_pmos-top left of outn/t_outn-top on m3, own, labelled left_of(clkb_left, outn)
+  left_of(clkb_left, clk)/clkb_left/t_clkb_pmos-top/clk/t_clk_pmos-top: clkb_left/t_clkb_pmos-top left of clk/t_clk_pmos-top on m3, own, labelled left_of(clkb_left, clk)
+  left_of(clkb_left, outp)/clkb_left/t_clkb_pmos-top/outp/t_outp-top: clkb_left/t_clkb_pmos-top left of outp/t_outp-top on m3, own, labelled left_of(clkb_left, outp)
+  left_of(clkb_left, outn_gates)/clkb_left/t_clkb_pmos-top/outn_gates/t_outp_outn_pmos-t_outp_outn: clkb_left/t_clkb_pmos-top left of outn_gates/t_outp_outn_pmos-t_outp_outn on m3, own, labelled left_of(clkb_left, outn_gates)
+  left_of(clkb_left, m10d_land)/clkb_left/t_clkb_pmos-top/m10d_land/t_M1_d_M10_d-t_M1_d_outn_outp_M10_d_pmos: clkb_left/t_clkb_pmos-top left of m10d_land/t_M1_d_M10_d-t_M1_d_outn_outp_M10_d_pmos on m3, own, labelled left_of(clkb_left, m10d_land)
+  left_of(clkb_left, vdd_right)/clkb_left/t_clkb_pmos-top/vdd_right/t_vdd_2-t_vdd: clkb_left/t_clkb_pmos-top left of vdd_right/t_vdd_2-t_vdd on m3, own, labelled left_of(clkb_left, vdd_right)
+  left_of(clkb_left, clkb_right)/clkb_left/t_clkb_pmos-top/clkb_right/t_clkb_pmos-top: clkb_left/t_clkb_pmos-top left of clkb_right/t_clkb_pmos-top on m3, own, labelled left_of(clkb_left, clkb_right)
+  left_of(vdd_left, outp_gates)/vdd_left/t_vdd_2-t_vdd/outp_gates/t_outp_outn_pmos-t_outp_outn: vdd_left/t_vdd_2-t_vdd left of outp_gates/t_outp_outn_pmos-t_outp_outn on m3, own, labelled left_of(vdd_left, outp_gates)
+  left_of(vdd_left, outn)/vdd_left/t_vdd_2-t_vdd/outn/t_outn-top: vdd_left/t_vdd_2-t_vdd left of outn/t_outn-top on m3, own, labelled left_of(vdd_left, outn)
+  left_of(vdd_left, clk)/vdd_left/t_vdd_2-t_vdd/clk/t_clk_pmos-top: vdd_left/t_vdd_2-t_vdd left of clk/t_clk_pmos-top on m3, own, labelled left_of(vdd_left, clk)
+  left_of(vdd_left, outp)/vdd_left/t_vdd_2-t_vdd/outp/t_outp-top: vdd_left/t_vdd_2-t_vdd left of outp/t_outp-top on m3, own, labelled left_of(vdd_left, outp)
+  left_of(vdd_left, outn_gates)/vdd_left/t_vdd_2-t_vdd/outn_gates/t_outp_outn_pmos-t_outp_outn: vdd_left/t_vdd_2-t_vdd left of outn_gates/t_outp_outn_pmos-t_outp_outn on m3, own, labelled left_of(vdd_left, outn_gates)
+  left_of(vdd_left, vdd_right)/vdd_left/t_vdd_2-t_vdd/vdd_right/t_vdd_2-t_vdd: vdd_left/t_vdd_2-t_vdd left of vdd_right/t_vdd_2-t_vdd on m3, own, labelled left_of(vdd_left, vdd_right)
+  left_of(vdd_left, vdd_right)/vdd_left@vdd/vdd_right@vdd: vdd_left@vdd left of vdd_right@vdd on m2, own, labelled left_of(vdd_left, vdd_right)
+  left_of(vdd_left, clkb_right)/vdd_left/t_vdd_2-t_vdd/clkb_right/t_clkb_pmos-top: vdd_left/t_vdd_2-t_vdd left of clkb_right/t_clkb_pmos-top on m3, own, labelled left_of(vdd_left, clkb_right)
+  left_of(m1d_trunk, clk_left)/m1d_trunk/t_M1_d_M10_d_latch-t_M1_d_M10_d/clk_left/t_clk_tail-t_clk: m1d_trunk/t_M1_d_M10_d_latch-t_M1_d_M10_d left of clk_left/t_clk_tail-t_clk on m3, own, labelled left_of(m1d_trunk, clk_left)
+  left_of(m1d_trunk, outp_gates)/m1d_trunk/t_M1_d_M10_d_latch-t_M1_d_M10_d/outp_gates/t_outp_outn_pmos-t_outp_outn: m1d_trunk/t_M1_d_M10_d_latch-t_M1_d_M10_d left of outp_gates/t_outp_outn_pmos-t_outp_outn on m3, own, labelled left_of(m1d_trunk, outp_gates)
+  left_of(m1d_trunk, outn)/m1d_trunk/t_M1_d_M10_d_latch-t_M1_d_M10_d/outn/t_outn-top: m1d_trunk/t_M1_d_M10_d_latch-t_M1_d_M10_d left of outn/t_outn-top on m3, own, labelled left_of(m1d_trunk, outn)
+  left_of(m1d_trunk, clk)/m1d_trunk/t_M1_d_M10_d_latch-t_M1_d_M10_d/clk/t_clk_pmos-top: m1d_trunk/t_M1_d_M10_d_latch-t_M1_d_M10_d left of clk/t_clk_pmos-top on m3, own, labelled left_of(m1d_trunk, clk)
+  left_of(m1d_trunk, outp)/m1d_trunk/t_M1_d_M10_d_latch-t_M1_d_M10_d/outp/t_outp-top: m1d_trunk/t_M1_d_M10_d_latch-t_M1_d_M10_d left of outp/t_outp-top on m3, own, labelled left_of(m1d_trunk, outp)
+  left_of(m1d_trunk, outn_gates)/m1d_trunk/t_M1_d_M10_d_latch-t_M1_d_M10_d/outn_gates/t_outp_outn_pmos-t_outp_outn: m1d_trunk/t_M1_d_M10_d_latch-t_M1_d_M10_d left of outn_gates/t_outp_outn_pmos-t_outp_outn on m3, own, labelled left_of(m1d_trunk, outn_gates)
+  left_of(m1d_trunk, clk_right)/m1d_trunk/t_M1_d_M10_d_latch-t_M1_d_M10_d/clk_right/t_clk_tail-t_clk: m1d_trunk/t_M1_d_M10_d_latch-t_M1_d_M10_d left of clk_right/t_clk_tail-t_clk on m3, own, labelled left_of(m1d_trunk, clk_right)
+  left_of(m1d_trunk, m10d_land)/m1d_trunk/t_M1_d_M10_d_latch-t_M1_d_M10_d/m10d_land/t_M1_d_M10_d-t_M1_d_outn_outp_M10_d_pmos: m1d_trunk/t_M1_d_M10_d_latch-t_M1_d_M10_d left of m10d_land/t_M1_d_M10_d-t_M1_d_outn_outp_M10_d_pmos on m3, own, labelled left_of(m1d_trunk, m10d_land)
+  left_of(m1d_trunk, m10d_land)/m1d_trunk@t_M1_d_M10_d/m10d_land@t_M1_d_M10_d: m1d_trunk@t_M1_d_M10_d left of m10d_land@t_M1_d_M10_d on m2, own, labelled left_of(m1d_trunk, m10d_land)
+  left_of(m1d_trunk, m10d_trunk)/m1d_trunk/t_M1_d_M10_d_latch-t_M1_d_M10_d/m10d_trunk/t_M1_d_M10_d_latch-t_M1_d_M10_d: m1d_trunk/t_M1_d_M10_d_latch-t_M1_d_M10_d left of m10d_trunk/t_M1_d_M10_d_latch-t_M1_d_M10_d on m3, own, labelled left_of(m1d_trunk, m10d_trunk)
+  left_of(m1d_trunk, m10d_trunk)/m1d_trunk@t_M1_d_M10_d/m10d_trunk@t_M1_d_M10_d: m1d_trunk@t_M1_d_M10_d left of m10d_trunk@t_M1_d_M10_d on m2, own, labelled left_of(m1d_trunk, m10d_trunk)
+  left_of(m1d_trunk, m10d_trunk)/m1d_trunk@t_M1_d_M10_d_latch/m10d_trunk@t_M1_d_M10_d_latch: m1d_trunk@t_M1_d_M10_d_latch left of m10d_trunk@t_M1_d_M10_d_latch on m2, own, labelled left_of(m1d_trunk, m10d_trunk)
+  left_of(m1d_trunk, m10d_trunk)/m1d_trunk@t_M1_d_M10_d_pair/m10d_trunk@t_M1_d_M10_d_pair: m1d_trunk@t_M1_d_M10_d_pair left of m10d_trunk@t_M1_d_M10_d_pair on m2, own, labelled left_of(m1d_trunk, m10d_trunk)
+  left_of(m1d_trunk, vss_right)/m1d_trunk@t_M1_d_M10_d_pair/vss_right/vss-vss2: m1d_trunk@t_M1_d_M10_d_pair left of vss_right/vss-vss2 on m2, own, labelled left_of(m1d_trunk, vss_right)
+  left_of(m1d_land, outp_gates)/m1d_land/t_M1_d_M10_d-t_M1_d_outn_outp_M10_d_pmos/outp_gates/t_outp_outn_pmos-t_outp_outn: m1d_land/t_M1_d_M10_d-t_M1_d_outn_outp_M10_d_pmos left of outp_gates/t_outp_outn_pmos-t_outp_outn on m3, own, labelled left_of(m1d_land, outp_gates)
+  left_of(m1d_land, outn)/m1d_land/t_M1_d_M10_d-t_M1_d_outn_outp_M10_d_pmos/outn/t_outn-top: m1d_land/t_M1_d_M10_d-t_M1_d_outn_outp_M10_d_pmos left of outn/t_outn-top on m3, own, labelled left_of(m1d_land, outn)
+  left_of(m1d_land, outn)/m1d_land@t_M1_d_outn_outp_M10_d_pmos/outn@t_M1_d_outn_outp_M10_d_pmos: m1d_land@t_M1_d_outn_outp_M10_d_pmos left of outn@t_M1_d_outn_outp_M10_d_pmos on m2, own, labelled left_of(m1d_land, outn)
+  left_of(m1d_land, clk)/m1d_land/t_M1_d_M10_d-t_M1_d_outn_outp_M10_d_pmos/clk/t_clk_pmos-top: m1d_land/t_M1_d_M10_d-t_M1_d_outn_outp_M10_d_pmos left of clk/t_clk_pmos-top on m3, own, labelled left_of(m1d_land, clk)
+  left_of(m1d_land, outp)/m1d_land/t_M1_d_M10_d-t_M1_d_outn_outp_M10_d_pmos/outp/t_outp-top: m1d_land/t_M1_d_M10_d-t_M1_d_outn_outp_M10_d_pmos left of outp/t_outp-top on m3, own, labelled left_of(m1d_land, outp)
+  left_of(m1d_land, outp)/m1d_land@t_M1_d_outn_outp_M10_d_pmos/outp@t_M1_d_outn_outp_M10_d_pmos: m1d_land@t_M1_d_outn_outp_M10_d_pmos left of outp@t_M1_d_outn_outp_M10_d_pmos on m2, own, labelled left_of(m1d_land, outp)
+  left_of(m1d_land, outn_gates)/m1d_land/t_M1_d_M10_d-t_M1_d_outn_outp_M10_d_pmos/outn_gates/t_outp_outn_pmos-t_outp_outn: m1d_land/t_M1_d_M10_d-t_M1_d_outn_outp_M10_d_pmos left of outn_gates/t_outp_outn_pmos-t_outp_outn on m3, own, labelled left_of(m1d_land, outn_gates)
+  left_of(m1d_land, m10d_land)/m1d_land/t_M1_d_M10_d-t_M1_d_outn_outp_M10_d_pmos/m10d_land/t_M1_d_M10_d-t_M1_d_outn_outp_M10_d_pmos: m1d_land/t_M1_d_M10_d-t_M1_d_outn_outp_M10_d_pmos left of m10d_land/t_M1_d_M10_d-t_M1_d_outn_outp_M10_d_pmos on m3, own, labelled left_of(m1d_land, m10d_land)
+  left_of(m1d_land, m10d_land)/m1d_land@t_M1_d_outn_outp_M10_d_pmos/m10d_land@t_M1_d_outn_outp_M10_d_pmos: m1d_land@t_M1_d_outn_outp_M10_d_pmos left of m10d_land@t_M1_d_outn_outp_M10_d_pmos on m2, own, labelled left_of(m1d_land, m10d_land)
+  left_of(m1d_land, m10d_land)/m1d_land@t_M1_d_M10_d/m10d_land@t_M1_d_M10_d: m1d_land@t_M1_d_M10_d left of m10d_land@t_M1_d_M10_d on m2, own, labelled left_of(m1d_land, m10d_land)
+  left_of(m1d_land, m10d_trunk)/m1d_land/t_M1_d_M10_d-t_M1_d_outn_outp_M10_d_pmos/m10d_trunk/t_M1_d_M10_d_latch-t_M1_d_M10_d: m1d_land/t_M1_d_M10_d-t_M1_d_outn_outp_M10_d_pmos left of m10d_trunk/t_M1_d_M10_d_latch-t_M1_d_M10_d on m3, own, labelled left_of(m1d_land, m10d_trunk)
+  left_of(m1d_land, m10d_trunk)/m1d_land@t_M1_d_M10_d/m10d_trunk@t_M1_d_M10_d: m1d_land@t_M1_d_M10_d left of m10d_trunk@t_M1_d_M10_d on m2, own, labelled left_of(m1d_land, m10d_trunk)
+  left_of(m1d_land, clkb_right)/m1d_land/t_M1_d_M10_d-t_M1_d_outn_outp_M10_d_pmos/clkb_right/t_clkb_pmos-top: m1d_land/t_M1_d_M10_d-t_M1_d_outn_outp_M10_d_pmos left of clkb_right/t_clkb_pmos-top on m3, own, labelled left_of(m1d_land, clkb_right)
+  left_of(clk_left, tail_trunk)/clk_left/t_clk_tail-t_clk/tail_trunk/t_tail_tail-t_tail_pair: clk_left/t_clk_tail-t_clk left of tail_trunk/t_tail_tail-t_tail_pair on m3, own, labelled left_of(clk_left, tail_trunk)
+  left_of(clk_left, clk_right)/clk_left/t_clk_tail-t_clk/clk_right/t_clk_tail-t_clk: clk_left/t_clk_tail-t_clk left of clk_right/t_clk_tail-t_clk on m3, own, labelled left_of(clk_left, clk_right)
+  left_of(clk_left, m10d_trunk)/clk_left/t_clk_tail-t_clk/m10d_trunk/t_M1_d_M10_d_latch-t_M1_d_M10_d: clk_left/t_clk_tail-t_clk left of m10d_trunk/t_M1_d_M10_d_latch-t_M1_d_M10_d on m3, own, labelled left_of(clk_left, m10d_trunk)
+  left_of(clk_left, vss_right)/clk_left@t_clk_tail/vss_right/vss-vss2: clk_left@t_clk_tail left of vss_right/vss-vss2 on m2, own, labelled left_of(clk_left, vss_right)
+  left_of(outp_gates, outp_step)/outp_gates@t_outp_outn/outp_step/t_outp_outn-t_outp: outp_gates@t_outp_outn left of outp_step/t_outp_outn-t_outp on m2, own, labelled left_of(outp_gates, outp_step)
+  left_of(outp_gates, outn)/outp_gates/t_outp_outn_pmos-t_outp_outn/outn/t_outn-top: outp_gates/t_outp_outn_pmos-t_outp_outn left of outn/t_outn-top on m3, own, labelled left_of(outp_gates, outn)
+  left_of(outp_gates, clk)/outp_gates/t_outp_outn_pmos-t_outp_outn/clk/t_clk_pmos-top: outp_gates/t_outp_outn_pmos-t_outp_outn left of clk/t_clk_pmos-top on m3, own, labelled left_of(outp_gates, clk)
+  left_of(outp_gates, outp)/outp_gates/t_outp_outn_pmos-t_outp_outn/outp/t_outp-top: outp_gates/t_outp_outn_pmos-t_outp_outn left of outp/t_outp-top on m3, own, labelled left_of(outp_gates, outp)
+  left_of(outp_gates, outn_step)/outp_gates@t_outp_outn/outn_step/t_outn-t_outp_outn: outp_gates@t_outp_outn left of outn_step/t_outn-t_outp_outn on m2, own, labelled left_of(outp_gates, outn_step)
+  left_of(outp_gates, outn_gates)/outp_gates/t_outp_outn_pmos-t_outp_outn/outn_gates/t_outp_outn_pmos-t_outp_outn: outp_gates/t_outp_outn_pmos-t_outp_outn left of outn_gates/t_outp_outn_pmos-t_outp_outn on m3, own, labelled left_of(outp_gates, outn_gates)
+  left_of(outp_gates, outn_gates)/outp_gates@t_outp_outn/outn_gates@t_outp_outn: outp_gates@t_outp_outn left of outn_gates@t_outp_outn on m2, own, labelled left_of(outp_gates, outn_gates)
+  left_of(outp_gates, outn_gates)/outp_gates@t_outp_outn_pmos/outn_gates@t_outp_outn_pmos: outp_gates@t_outp_outn_pmos left of outn_gates@t_outp_outn_pmos on m2, own, labelled left_of(outp_gates, outn_gates)
+  left_of(outp_gates, outn_gates)/outp_gates@t_outp_outn_latch/outn_gates@t_outp_outn_latch: outp_gates@t_outp_outn_latch left of outn_gates@t_outp_outn_latch on m2, own, labelled left_of(outp_gates, outn_gates)
+  left_of(outp_gates, m10d_land)/outp_gates/t_outp_outn_pmos-t_outp_outn/m10d_land/t_M1_d_M10_d-t_M1_d_outn_outp_M10_d_pmos: outp_gates/t_outp_outn_pmos-t_outp_outn left of m10d_land/t_M1_d_M10_d-t_M1_d_outn_outp_M10_d_pmos on m3, own, labelled left_of(outp_gates, m10d_land)
+  left_of(outp_gates, m10d_trunk)/outp_gates/t_outp_outn_pmos-t_outp_outn/m10d_trunk/t_M1_d_M10_d_latch-t_M1_d_M10_d: outp_gates/t_outp_outn_pmos-t_outp_outn left of m10d_trunk/t_M1_d_M10_d_latch-t_M1_d_M10_d on m3, own, labelled left_of(outp_gates, m10d_trunk)
+  left_of(outp_gates, vdd_right)/outp_gates/t_outp_outn_pmos-t_outp_outn/vdd_right/t_vdd_2-t_vdd: outp_gates/t_outp_outn_pmos-t_outp_outn left of vdd_right/t_vdd_2-t_vdd on m3, own, labelled left_of(outp_gates, vdd_right)
+  left_of(outp_gates, clkb_right)/outp_gates/t_outp_outn_pmos-t_outp_outn/clkb_right/t_clkb_pmos-top: outp_gates/t_outp_outn_pmos-t_outp_outn left of clkb_right/t_clkb_pmos-top on m3, own, labelled left_of(outp_gates, clkb_right)
+  left_of(outp_step, outp)/outp_step/t_outp_outn-t_outp/outp@t_outp: outp_step/t_outp_outn-t_outp left of outp@t_outp on m2, own, labelled left_of(outp_step, outp)
+  left_of(outp_step, outn_step)/outp_step/t_outp_outn-t_outp/outn_step/t_outn-t_outp_outn: outp_step/t_outp_outn-t_outp left of outn_step/t_outn-t_outp_outn on m2, own, labelled left_of(outp_step, outn_step)
+  left_of(outp_step, outn_gates)/outp_step/t_outp_outn-t_outp/outn_gates@t_outp_outn: outp_step/t_outp_outn-t_outp left of outn_gates@t_outp_outn on m2, own, labelled left_of(outp_step, outn_gates)
+  left_of(outn, clk)/outn/t_outn-top/clk/t_clk_pmos-top: outn/t_outn-top left of clk/t_clk_pmos-top on m3, own, labelled left_of(outn, clk)
+  left_of(outn, outp)/outn/t_outn-top/outp/t_outp-top: outn/t_outn-top left of outp/t_outp-top on m3, own, labelled left_of(outn, outp)
+  left_of(outn, outp)/outn@t_M1_d_outn_outp_M10_d_pmos/outp@t_M1_d_outn_outp_M10_d_pmos: outn@t_M1_d_outn_outp_M10_d_pmos left of outp@t_M1_d_outn_outp_M10_d_pmos on m2, own, labelled left_of(outn, outp)
+  left_of(outn, outp)/outn@t_outn_outp_latch/outp@t_outn_outp_latch: outn@t_outn_outp_latch left of outp@t_outn_outp_latch on m2, own, labelled left_of(outn, outp)
+  left_of(outn, outn_step)/outn@t_outn/outn_step/t_outn-t_outp_outn: outn@t_outn left of outn_step/t_outn-t_outp_outn on m2, own, labelled left_of(outn, outn_step)
+  left_of(outn, outn_gates)/outn/t_outn-top/outn_gates/t_outp_outn_pmos-t_outp_outn: outn/t_outn-top left of outn_gates/t_outp_outn_pmos-t_outp_outn on m3, own, labelled left_of(outn, outn_gates)
+  left_of(outn, m10d_land)/outn/t_outn-top/m10d_land/t_M1_d_M10_d-t_M1_d_outn_outp_M10_d_pmos: outn/t_outn-top left of m10d_land/t_M1_d_M10_d-t_M1_d_outn_outp_M10_d_pmos on m3, own, labelled left_of(outn, m10d_land)
+  left_of(outn, m10d_land)/outn@t_M1_d_outn_outp_M10_d_pmos/m10d_land@t_M1_d_outn_outp_M10_d_pmos: outn@t_M1_d_outn_outp_M10_d_pmos left of m10d_land@t_M1_d_outn_outp_M10_d_pmos on m2, own, labelled left_of(outn, m10d_land)
+  left_of(outn, m10d_trunk)/outn/t_outn-top/m10d_trunk/t_M1_d_M10_d_latch-t_M1_d_M10_d: outn/t_outn-top left of m10d_trunk/t_M1_d_M10_d_latch-t_M1_d_M10_d on m3, own, labelled left_of(outn, m10d_trunk)
+  left_of(outn, vdd_right)/outn/t_outn-top/vdd_right/t_vdd_2-t_vdd: outn/t_outn-top left of vdd_right/t_vdd_2-t_vdd on m3, own, labelled left_of(outn, vdd_right)
+  left_of(outn, clkb_right)/outn/t_outn-top/clkb_right/t_clkb_pmos-top: outn/t_outn-top left of clkb_right/t_clkb_pmos-top on m3, own, labelled left_of(outn, clkb_right)
+  left_of(inp, tail_trunk)/inp/bottom-t_inp_inn_pair/tail_trunk/t_tail_tail-t_tail_pair: inp/bottom-t_inp_inn_pair left of tail_trunk/t_tail_tail-t_tail_pair on m3, own, labelled left_of(inp, tail_trunk)
+  left_of(inp, inn)/inp/bottom-t_inp_inn_pair/inn/bottom-t_inp_inn_pair: inp/bottom-t_inp_inn_pair left of inn/bottom-t_inp_inn_pair on m3, own, labelled left_of(inp, inn)
+  left_of(inp, inn)/inp@t_inp_inn_pair/inn@t_inp_inn_pair: inp@t_inp_inn_pair left of inn@t_inp_inn_pair on m2, own, labelled left_of(inp, inn)
+  left_of(inp, vss_right)/inp@t_inp_inn_pair/vss_right/vss-vss2: inp@t_inp_inn_pair left of vss_right/vss-vss2 on m2, own, labelled left_of(inp, vss_right)
+  left_of(clk, outp)/clk/t_clk_pmos-top/outp/t_outp-top: clk/t_clk_pmos-top left of outp/t_outp-top on m3, own, labelled left_of(clk, outp)
+  left_of(clk, outn_gates)/clk/t_clk_pmos-top/outn_gates/t_outp_outn_pmos-t_outp_outn: clk/t_clk_pmos-top left of outn_gates/t_outp_outn_pmos-t_outp_outn on m3, own, labelled left_of(clk, outn_gates)
+  left_of(clk, m10d_land)/clk/t_clk_pmos-top/m10d_land/t_M1_d_M10_d-t_M1_d_outn_outp_M10_d_pmos: clk/t_clk_pmos-top left of m10d_land/t_M1_d_M10_d-t_M1_d_outn_outp_M10_d_pmos on m3, own, labelled left_of(clk, m10d_land)
+  left_of(clk, m10d_trunk)/clk/t_clk_pmos-top/m10d_trunk/t_M1_d_M10_d_latch-t_M1_d_M10_d: clk/t_clk_pmos-top left of m10d_trunk/t_M1_d_M10_d_latch-t_M1_d_M10_d on m3, own, labelled left_of(clk, m10d_trunk)
+  left_of(clk, vdd_right)/clk/t_clk_pmos-top/vdd_right/t_vdd_2-t_vdd: clk/t_clk_pmos-top left of vdd_right/t_vdd_2-t_vdd on m3, own, labelled left_of(clk, vdd_right)
+  left_of(clk, clkb_right)/clk/t_clk_pmos-top/clkb_right/t_clkb_pmos-top: clk/t_clk_pmos-top left of clkb_right/t_clkb_pmos-top on m3, own, labelled left_of(clk, clkb_right)
+  left_of(tail_trunk, inn)/tail_trunk/t_tail_tail-t_tail_pair/inn/bottom-t_inp_inn_pair: tail_trunk/t_tail_tail-t_tail_pair left of inn/bottom-t_inp_inn_pair on m3, own, labelled left_of(tail_trunk, inn)
+  left_of(tail_trunk, clk_right)/tail_trunk/t_tail_tail-t_tail_pair/clk_right/t_clk_tail-t_clk: tail_trunk/t_tail_tail-t_tail_pair left of clk_right/t_clk_tail-t_clk on m3, own, labelled left_of(tail_trunk, clk_right)
+  left_of(tail_trunk, vss_right)/tail_trunk@t_tail_pair/vss_right/vss-vss2: tail_trunk@t_tail_pair left of vss_right/vss-vss2 on m2, own, labelled left_of(tail_trunk, vss_right)
+  left_of(tail_trunk, vss_right)/tail_trunk@t_tail_tail/vss_right/vss-vss2: tail_trunk@t_tail_tail left of vss_right/vss-vss2 on m2, own, labelled left_of(tail_trunk, vss_right)
+  left_of(inn, vss_right)/inn@t_inp_inn_pair/vss_right/vss-vss2: inn@t_inp_inn_pair left of vss_right/vss-vss2 on m2, own, labelled left_of(inn, vss_right)
+  left_of(outp, outn_gates)/outp/t_outp-top/outn_gates/t_outp_outn_pmos-t_outp_outn: outp/t_outp-top left of outn_gates/t_outp_outn_pmos-t_outp_outn on m3, own, labelled left_of(outp, outn_gates)
+  left_of(outp, m10d_land)/outp/t_outp-top/m10d_land/t_M1_d_M10_d-t_M1_d_outn_outp_M10_d_pmos: outp/t_outp-top left of m10d_land/t_M1_d_M10_d-t_M1_d_outn_outp_M10_d_pmos on m3, own, labelled left_of(outp, m10d_land)
+  left_of(outp, m10d_land)/outp@t_M1_d_outn_outp_M10_d_pmos/m10d_land@t_M1_d_outn_outp_M10_d_pmos: outp@t_M1_d_outn_outp_M10_d_pmos left of m10d_land@t_M1_d_outn_outp_M10_d_pmos on m2, own, labelled left_of(outp, m10d_land)
+  left_of(outp, m10d_trunk)/outp/t_outp-top/m10d_trunk/t_M1_d_M10_d_latch-t_M1_d_M10_d: outp/t_outp-top left of m10d_trunk/t_M1_d_M10_d_latch-t_M1_d_M10_d on m3, own, labelled left_of(outp, m10d_trunk)
+  left_of(outp, vdd_right)/outp/t_outp-top/vdd_right/t_vdd_2-t_vdd: outp/t_outp-top left of vdd_right/t_vdd_2-t_vdd on m3, own, labelled left_of(outp, vdd_right)
+  left_of(outp, clkb_right)/outp/t_outp-top/clkb_right/t_clkb_pmos-top: outp/t_outp-top left of clkb_right/t_clkb_pmos-top on m3, own, labelled left_of(outp, clkb_right)
+  left_of(outn_step, outn_gates)/outn_step/t_outn-t_outp_outn/outn_gates@t_outp_outn: outn_step/t_outn-t_outp_outn left of outn_gates@t_outp_outn on m2, own, labelled left_of(outn_step, outn_gates)
+  left_of(outn_gates, m10d_land)/outn_gates/t_outp_outn_pmos-t_outp_outn/m10d_land/t_M1_d_M10_d-t_M1_d_outn_outp_M10_d_pmos: outn_gates/t_outp_outn_pmos-t_outp_outn left of m10d_land/t_M1_d_M10_d-t_M1_d_outn_outp_M10_d_pmos on m3, own, labelled left_of(outn_gates, m10d_land)
+  left_of(outn_gates, m10d_trunk)/outn_gates/t_outp_outn_pmos-t_outp_outn/m10d_trunk/t_M1_d_M10_d_latch-t_M1_d_M10_d: outn_gates/t_outp_outn_pmos-t_outp_outn left of m10d_trunk/t_M1_d_M10_d_latch-t_M1_d_M10_d on m3, own, labelled left_of(outn_gates, m10d_trunk)
+  left_of(outn_gates, vdd_right)/outn_gates/t_outp_outn_pmos-t_outp_outn/vdd_right/t_vdd_2-t_vdd: outn_gates/t_outp_outn_pmos-t_outp_outn left of vdd_right/t_vdd_2-t_vdd on m3, own, labelled left_of(outn_gates, vdd_right)
+  left_of(outn_gates, clkb_right)/outn_gates/t_outp_outn_pmos-t_outp_outn/clkb_right/t_clkb_pmos-top: outn_gates/t_outp_outn_pmos-t_outp_outn left of clkb_right/t_clkb_pmos-top on m3, own, labelled left_of(outn_gates, clkb_right)
+  left_of(clk_right, m10d_trunk)/clk_right/t_clk_tail-t_clk/m10d_trunk/t_M1_d_M10_d_latch-t_M1_d_M10_d: clk_right/t_clk_tail-t_clk left of m10d_trunk/t_M1_d_M10_d_latch-t_M1_d_M10_d on m3, own, labelled left_of(clk_right, m10d_trunk)
+  left_of(clk_right, vss_right)/clk_right@t_clk_tail/vss_right/vss-vss2: clk_right@t_clk_tail left of vss_right/vss-vss2 on m2, own, labelled left_of(clk_right, vss_right)
+  left_of(m10d_land, clkb_right)/m10d_land/t_M1_d_M10_d-t_M1_d_outn_outp_M10_d_pmos/clkb_right/t_clkb_pmos-top: m10d_land/t_M1_d_M10_d-t_M1_d_outn_outp_M10_d_pmos left of clkb_right/t_clkb_pmos-top on m3, own, labelled left_of(m10d_land, clkb_right)
+  left_of(m10d_trunk, vss_right)/m10d_trunk@t_M1_d_M10_d_pair/vss_right/vss-vss2: m10d_trunk@t_M1_d_M10_d_pair left of vss_right/vss-vss2 on m2, own, labelled left_of(m10d_trunk, vss_right)
+  left_of(vdd_right, clkb_right)/vdd_right/t_vdd_2-t_vdd/clkb_right/t_clkb_pmos-top: vdd_right/t_vdd_2-t_vdd left of clkb_right/t_clkb_pmos-top on m3, own, labelled left_of(vdd_right, clkb_right)
+  above(t_vdd, t_outp)/t_vdd.vdd/vdd_left-vdd_right/t_outp.outp/outp_step-outp: t_vdd.vdd/vdd_left-vdd_right above t_outp.outp/outp_step-outp on m2, own, labelled above(t_vdd, t_outp)
+  above(t_vdd, t_outp_outn)/t_vdd.vdd/vdd_left-vdd_right/t_outp_outn.outp/outp_gates-outp_step: t_vdd.vdd/vdd_left-vdd_right above t_outp_outn.outp/outp_gates-outp_step on m2, own, labelled above(t_vdd, t_outp_outn)
+  above(t_vdd, t_outp_outn)/t_vdd.vdd/vdd_left-vdd_right/t_outp_outn.outn/outn_step-outn_gates: t_vdd.vdd/vdd_left-vdd_right above t_outp_outn.outn/outn_step-outn_gates on m2, own, labelled above(t_vdd, t_outp_outn)
+  above(t_vdd, t_outn)/t_vdd.vdd/vdd_left-vdd_right/t_outn.outn/outn-outn_step: t_vdd.vdd/vdd_left-vdd_right above t_outn.outn/outn-outn_step on m2, own, labelled above(t_vdd, t_outn)
+  above(t_vdd, t_vdd_2)/t_vdd.vdd/vdd_left-vdd_right/t_vdd_2.vdd/vdd_left-vdd_right: t_vdd.vdd/vdd_left-vdd_right above t_vdd_2.vdd/vdd_left-vdd_right on m2, own, labelled above(t_vdd, t_vdd_2)
+  above(t_vdd, t_clkb_pmos)/t_vdd.vdd/vdd_left-vdd_right/t_clkb_pmos.clkb/clkb_left-pmos.clkb.gate.4: t_vdd.vdd/vdd_left-vdd_right above t_clkb_pmos.clkb/clkb_left-pmos.clkb.gate.4 on m2, own, labelled above(t_vdd, t_clkb_pmos)
+  above(t_vdd, t_M1_d_M10_d)/t_vdd.vdd/vdd_left-vdd_right/t_M1_d_M10_d.M1.d/m1d_trunk-m1d_land: t_vdd.vdd/vdd_left-vdd_right above t_M1_d_M10_d.M1.d/m1d_trunk-m1d_land on m2, own, labelled above(t_vdd, t_M1_d_M10_d)
+  above(t_vdd, t_M1_d_M10_d)/t_vdd.vdd/vdd_left-vdd_right/t_M1_d_M10_d.M10.d/m10d_land-m10d_trunk: t_vdd.vdd/vdd_left-vdd_right above t_M1_d_M10_d.M10.d/m10d_land-m10d_trunk on m2, own, labelled above(t_vdd, t_M1_d_M10_d)
+  above(t_vdd, t_clk)/t_vdd.vdd/vdd_left-vdd_right/t_clk.clk/clk_left-clk: t_vdd.vdd/vdd_left-vdd_right above t_clk.clk/clk_left-clk on m2, own, labelled above(t_vdd, t_clk)
+  above(t_vdd, t_clk_tail)/t_vdd.vdd/vdd_left-vdd_right/t_clk_tail.clk/clk_left-tail.clk.gate.0: t_vdd.vdd/vdd_left-vdd_right above t_clk_tail.clk/clk_left-tail.clk.gate.0 on m2, own, labelled above(t_vdd, t_clk_tail)
+  above(t_outp, t_outn)/t_outp.outp/outp_step-outp/t_outn.outn/outn-outn_step: t_outp.outp/outp_step-outp above t_outn.outn/outn-outn_step on m2, own, labelled above(t_outp, t_outn)
+  above(t_outp, t_vdd_2)/t_outp.outp/outp_step-outp/t_vdd_2.vdd/vdd_left-vdd_right: t_outp.outp/outp_step-outp above t_vdd_2.vdd/vdd_left-vdd_right on m2, own, labelled above(t_outp, t_vdd_2)
+  above(t_outp, t_clkb_pmos)/t_outp.outp/outp_step-outp/t_clkb_pmos.clkb/clkb_left-pmos.clkb.gate.4: t_outp.outp/outp_step-outp above t_clkb_pmos.clkb/clkb_left-pmos.clkb.gate.4 on m2, own, labelled above(t_outp, t_clkb_pmos)
+  above(t_outp, t_clk)/t_outp.outp/outp_step-outp/t_clk.clk/clk_left-clk: t_outp.outp/outp_step-outp above t_clk.clk/clk_left-clk on m2, own, labelled above(t_outp, t_clk)
+  above(t_outp, t_clk_tail)/t_outp.outp/outp_step-outp/t_clk_tail.clk/clk_left-tail.clk.gate.0: t_outp.outp/outp_step-outp above t_clk_tail.clk/clk_left-tail.clk.gate.0 on m2, own, labelled above(t_outp, t_clk_tail)
+  above(t_outp_outn, t_vdd_2)/t_outp_outn.outp/outp_gates-outp_step/t_vdd_2.vdd/vdd_left-vdd_right: t_outp_outn.outp/outp_gates-outp_step above t_vdd_2.vdd/vdd_left-vdd_right on m2, own, labelled above(t_outp_outn, t_vdd_2)
+  above(t_outp_outn, t_vdd_2)/t_outp_outn.outn/outn_step-outn_gates/t_vdd_2.vdd/vdd_left-vdd_right: t_outp_outn.outn/outn_step-outn_gates above t_vdd_2.vdd/vdd_left-vdd_right on m2, own, labelled above(t_outp_outn, t_vdd_2)
+  above(t_outp_outn, t_clkb_pmos)/t_outp_outn.outp/outp_gates-outp_step/t_clkb_pmos.clkb/clkb_left-pmos.clkb.gate.4: t_outp_outn.outp/outp_gates-outp_step above t_clkb_pmos.clkb/clkb_left-pmos.clkb.gate.4 on m2, own, labelled above(t_outp_outn, t_clkb_pmos)
+  above(t_outp_outn, t_clkb_pmos)/t_outp_outn.outn/outn_step-outn_gates/t_clkb_pmos.clkb/clkb_left-pmos.clkb.gate.4: t_outp_outn.outn/outn_step-outn_gates above t_clkb_pmos.clkb/clkb_left-pmos.clkb.gate.4 on m2, own, labelled above(t_outp_outn, t_clkb_pmos)
+  above(t_outp_outn, t_clk)/t_outp_outn.outp/outp_gates-outp_step/t_clk.clk/clk_left-clk: t_outp_outn.outp/outp_gates-outp_step above t_clk.clk/clk_left-clk on m2, own, labelled above(t_outp_outn, t_clk)
+  above(t_outp_outn, t_clk)/t_outp_outn.outn/outn_step-outn_gates/t_clk.clk/clk_left-clk: t_outp_outn.outn/outn_step-outn_gates above t_clk.clk/clk_left-clk on m2, own, labelled above(t_outp_outn, t_clk)
+  above(t_outp_outn, t_clk_tail)/t_outp_outn.outp/outp_gates-outp_step/t_clk_tail.clk/clk_left-tail.clk.gate.0: t_outp_outn.outp/outp_gates-outp_step above t_clk_tail.clk/clk_left-tail.clk.gate.0 on m2, own, labelled above(t_outp_outn, t_clk_tail)
+  above(t_outp_outn, t_clk_tail)/t_outp_outn.outn/outn_step-outn_gates/t_clk_tail.clk/clk_left-tail.clk.gate.0: t_outp_outn.outn/outn_step-outn_gates above t_clk_tail.clk/clk_left-tail.clk.gate.0 on m2, own, labelled above(t_outp_outn, t_clk_tail)
+  above(t_outn, t_vdd_2)/t_outn.outn/outn-outn_step/t_vdd_2.vdd/vdd_left-vdd_right: t_outn.outn/outn-outn_step above t_vdd_2.vdd/vdd_left-vdd_right on m2, own, labelled above(t_outn, t_vdd_2)
+  above(t_outn, t_clkb_pmos)/t_outn.outn/outn-outn_step/t_clkb_pmos.clkb/clkb_left-pmos.clkb.gate.4: t_outn.outn/outn-outn_step above t_clkb_pmos.clkb/clkb_left-pmos.clkb.gate.4 on m2, own, labelled above(t_outn, t_clkb_pmos)
+  above(t_outn, t_clk)/t_outn.outn/outn-outn_step/t_clk.clk/clk_left-clk: t_outn.outn/outn-outn_step above t_clk.clk/clk_left-clk on m2, own, labelled above(t_outn, t_clk)
+  above(t_outn, t_clk_tail)/t_outn.outn/outn-outn_step/t_clk_tail.clk/clk_left-tail.clk.gate.0: t_outn.outn/outn-outn_step above t_clk_tail.clk/clk_left-tail.clk.gate.0 on m2, own, labelled above(t_outn, t_clk_tail)
+  above(t_vdd_2, t_clkb_pmos)/t_vdd_2.vdd/vdd_left-vdd_right/t_clkb_pmos.clkb/clkb_left-pmos.clkb.gate.4: t_vdd_2.vdd/vdd_left-vdd_right above t_clkb_pmos.clkb/clkb_left-pmos.clkb.gate.4 on m2, own, labelled above(t_vdd_2, t_clkb_pmos)
+  above(t_vdd_2, t_M1_d_M10_d)/t_vdd_2.vdd/vdd_left-vdd_right/t_M1_d_M10_d.M1.d/m1d_trunk-m1d_land: t_vdd_2.vdd/vdd_left-vdd_right above t_M1_d_M10_d.M1.d/m1d_trunk-m1d_land on m2, own, labelled above(t_vdd_2, t_M1_d_M10_d)
+  above(t_vdd_2, t_M1_d_M10_d)/t_vdd_2.vdd/vdd_left-vdd_right/t_M1_d_M10_d.M10.d/m10d_land-m10d_trunk: t_vdd_2.vdd/vdd_left-vdd_right above t_M1_d_M10_d.M10.d/m10d_land-m10d_trunk on m2, own, labelled above(t_vdd_2, t_M1_d_M10_d)
+  above(t_vdd_2, t_clk)/t_vdd_2.vdd/vdd_left-vdd_right/t_clk.clk/clk_left-clk: t_vdd_2.vdd/vdd_left-vdd_right above t_clk.clk/clk_left-clk on m2, own, labelled above(t_vdd_2, t_clk)
+  above(t_vdd_2, t_clk_tail)/t_vdd_2.vdd/vdd_left-vdd_right/t_clk_tail.clk/clk_left-tail.clk.gate.0: t_vdd_2.vdd/vdd_left-vdd_right above t_clk_tail.clk/clk_left-tail.clk.gate.0 on m2, own, labelled above(t_vdd_2, t_clk_tail)
+  above(t_clkb_pmos, t_M1_d_M10_d)/t_clkb_pmos.clkb/clkb_left-pmos.clkb.gate.4/t_M1_d_M10_d.M1.d/m1d_trunk-m1d_land: t_clkb_pmos.clkb/clkb_left-pmos.clkb.gate.4 above t_M1_d_M10_d.M1.d/m1d_trunk-m1d_land on m2, own, labelled above(t_clkb_pmos, t_M1_d_M10_d)
+  above(t_clkb_pmos, t_M1_d_M10_d)/t_clkb_pmos.clkb/clkb_left-pmos.clkb.gate.4/t_M1_d_M10_d.M10.d/m10d_land-m10d_trunk: t_clkb_pmos.clkb/clkb_left-pmos.clkb.gate.4 above t_M1_d_M10_d.M10.d/m10d_land-m10d_trunk on m2, own, labelled above(t_clkb_pmos, t_M1_d_M10_d)
+  above(t_clkb_pmos, t_clk)/t_clkb_pmos.clkb/clkb_left-pmos.clkb.gate.4/t_clk.clk/clk_left-clk: t_clkb_pmos.clkb/clkb_left-pmos.clkb.gate.4 above t_clk.clk/clk_left-clk on m2, own, labelled above(t_clkb_pmos, t_clk)
+  above(t_clkb_pmos, t_clk_tail)/t_clkb_pmos.clkb/clkb_left-pmos.clkb.gate.4/t_clk_tail.clk/clk_left-tail.clk.gate.0: t_clkb_pmos.clkb/clkb_left-pmos.clkb.gate.4 above t_clk_tail.clk/clk_left-tail.clk.gate.0 on m2, own, labelled above(t_clkb_pmos, t_clk_tail)
+  above(t_clk, t_clk_tail)/t_clk.clk/clk_left-clk/t_clk_tail.clk/clk_left-tail.clk.gate.0: t_clk.clk/clk_left-clk above t_clk_tail.clk/clk_left-tail.clk.gate.0 on m2, own, labelled above(t_clk, t_clk_tail)
+  left_of(vss_left, pair)/vss_left/vss-vss2/row.pair: vss_left/vss-vss2 left of row.pair, own, labelled left_of(vss_left, pair)
+  left_of(vss_left, tail)/vss_left/vss-vss2/row.tail: vss_left/vss-vss2 left of row.tail, own, labelled left_of(vss_left, tail)
+  left_of(clkb_left, vdd)/clkb_left/t_clkb_pmos-top/row.vdd: clkb_left/t_clkb_pmos-top left of row.vdd, own, labelled left_of(clkb_left, vdd)
+  left_of(clkb_left, pmos)/clkb_left/t_clkb_pmos-top/row.pmos: clkb_left/t_clkb_pmos-top left of row.pmos, own, labelled left_of(clkb_left, pmos)
+  left_of(m1d_trunk, latch)/m1d_trunk/t_M1_d_M10_d_latch-t_M1_d_M10_d/row.latch: m1d_trunk/t_M1_d_M10_d_latch-t_M1_d_M10_d left of row.latch, own, labelled left_of(m1d_trunk, latch)
+  left_of(latch, m10d_trunk)/row.latch/m10d_trunk/t_M1_d_M10_d_latch-t_M1_d_M10_d: row.latch left of m10d_trunk/t_M1_d_M10_d_latch-t_M1_d_M10_d, own, labelled left_of(latch, m10d_trunk)
+  left_of(vdd, clkb_right)/row.vdd/clkb_right/t_clkb_pmos-top: row.vdd left of clkb_right/t_clkb_pmos-top, own, labelled left_of(vdd, clkb_right)
+  left_of(pmos, clkb_right)/row.pmos/clkb_right/t_clkb_pmos-top: row.pmos left of clkb_right/t_clkb_pmos-top, own, labelled left_of(pmos, clkb_right)
+  left_of(pair, vss_right)/row.pair/vss_right/vss-vss2: row.pair left of vss_right/vss-vss2, own, labelled left_of(pair, vss_right)
+  left_of(tail, vss_right)/row.tail/vss_right/vss-vss2: row.tail left of vss_right/vss-vss2, own, labelled left_of(tail, vss_right)
+  above(t_vdd, vdd)/t_vdd.vdd/vdd_left-vdd_right/row.vdd: t_vdd.vdd/vdd_left-vdd_right above row.vdd, own, labelled above(t_vdd, vdd)
+  above(t_outp, vdd)/t_outp.outp/outp_step-outp/row.vdd: t_outp.outp/outp_step-outp above row.vdd, own, labelled above(t_outp, vdd)
+  above(t_outp_outn, vdd)/t_outp_outn.outp/outp_gates-outp_step/row.vdd: t_outp_outn.outp/outp_gates-outp_step above row.vdd, own, labelled above(t_outp_outn, vdd)
+  above(t_outp_outn, vdd)/t_outp_outn.outn/outn_step-outn_gates/row.vdd: t_outp_outn.outn/outn_step-outn_gates above row.vdd, own, labelled above(t_outp_outn, vdd)
+  above(t_outn, vdd)/t_outn.outn/outn-outn_step/row.vdd: t_outn.outn/outn-outn_step above row.vdd, own, labelled above(t_outn, vdd)
+  above(t_vdd_2, vdd)/t_vdd_2.vdd/vdd_left-vdd_right/row.vdd: t_vdd_2.vdd/vdd_left-vdd_right above row.vdd, own, labelled above(t_vdd_2, vdd)
+  above(pmos, t_clk_pmos)/row.pmos/t_clk_pmos.clk/pmos.clk.gate.0-pmos.clk.gate.1: row.pmos above t_clk_pmos.clk/pmos.clk.gate.0-pmos.clk.gate.1, own, labelled above(pmos, t_clk_pmos)
+  above(t_clk_pmos, latch)/t_clk_pmos.clk/pmos.clk.gate.0-pmos.clk.gate.1/row.latch: t_clk_pmos.clk/pmos.clk.gate.0-pmos.clk.gate.1 above row.latch, own, labelled above(t_clk_pmos, latch)
+  above(pmos, t_clkb_pmos)/row.pmos/t_clkb_pmos.clkb/clkb_left-pmos.clkb.gate.4: row.pmos above t_clkb_pmos.clkb/clkb_left-pmos.clkb.gate.4, own, labelled above(pmos, t_clkb_pmos)
+  above(t_clkb_pmos, latch)/t_clkb_pmos.clkb/clkb_left-pmos.clkb.gate.4/row.latch: t_clkb_pmos.clkb/clkb_left-pmos.clkb.gate.4 above row.latch, own, labelled above(t_clkb_pmos, latch)
+  above(pmos, t_outp_outn_pmos)/row.pmos/t_outp_outn_pmos.outp/outp_gates-pmos.outp.gate.9: row.pmos above t_outp_outn_pmos.outp/outp_gates-pmos.outp.gate.9, own, labelled above(pmos, t_outp_outn_pmos)
+  above(t_outp_outn_pmos, latch)/t_outp_outn_pmos.outp/outp_gates-pmos.outp.gate.9/row.latch: t_outp_outn_pmos.outp/outp_gates-pmos.outp.gate.9 above row.latch, own, labelled above(t_outp_outn_pmos, latch)
+  above(pmos, t_outp_outn_pmos)/row.pmos/t_outp_outn_pmos.outn/pmos.outn.gate.8-outn_gates: row.pmos above t_outp_outn_pmos.outn/pmos.outn.gate.8-outn_gates, own, labelled above(pmos, t_outp_outn_pmos)
+  above(t_outp_outn_pmos, latch)/t_outp_outn_pmos.outn/pmos.outn.gate.8-outn_gates/row.latch: t_outp_outn_pmos.outn/pmos.outn.gate.8-outn_gates above row.latch, own, labelled above(t_outp_outn_pmos, latch)
+  above(pmos, t_M1_d_M10_d)/row.pmos/t_M1_d_M10_d.M1.d/m1d_trunk-m1d_land: row.pmos above t_M1_d_M10_d.M1.d/m1d_trunk-m1d_land, own, labelled above(pmos, t_M1_d_M10_d)
+  above(t_M1_d_M10_d, latch)/t_M1_d_M10_d.M1.d/m1d_trunk-m1d_land/row.latch: t_M1_d_M10_d.M1.d/m1d_trunk-m1d_land above row.latch, own, labelled above(t_M1_d_M10_d, latch)
+  above(pmos, t_M1_d_M10_d)/row.pmos/t_M1_d_M10_d.M10.d/m10d_land-m10d_trunk: row.pmos above t_M1_d_M10_d.M10.d/m10d_land-m10d_trunk, own, labelled above(pmos, t_M1_d_M10_d)
+  above(t_M1_d_M10_d, latch)/t_M1_d_M10_d.M10.d/m10d_land-m10d_trunk/row.latch: t_M1_d_M10_d.M10.d/m10d_land-m10d_trunk above row.latch, own, labelled above(t_M1_d_M10_d, latch)
+  above(pmos, t_outp_outn_latch)/row.pmos/t_outp_outn_latch.outp/outp_gates-latch.outp.gate.1: row.pmos above t_outp_outn_latch.outp/outp_gates-latch.outp.gate.1, own, labelled above(pmos, t_outp_outn_latch)
+  above(t_outp_outn_latch, latch)/t_outp_outn_latch.outp/outp_gates-latch.outp.gate.1/row.latch: t_outp_outn_latch.outp/outp_gates-latch.outp.gate.1 above row.latch, own, labelled above(t_outp_outn_latch, latch)
+  above(pmos, t_outp_outn_latch)/row.pmos/t_outp_outn_latch.outn/latch.outn.gate.0-outn_gates: row.pmos above t_outp_outn_latch.outn/latch.outn.gate.0-outn_gates, own, labelled above(pmos, t_outp_outn_latch)
+  above(t_outp_outn_latch, latch)/t_outp_outn_latch.outn/latch.outn.gate.0-outn_gates/row.latch: t_outp_outn_latch.outn/latch.outn.gate.0-outn_gates above row.latch, own, labelled above(t_outp_outn_latch, latch)
+  above(latch, t_M1_d_M10_d_latch)/row.latch/t_M1_d_M10_d_latch.M1.d/m1d_trunk-latch.M1.d.sd.2: row.latch above t_M1_d_M10_d_latch.M1.d/m1d_trunk-latch.M1.d.sd.2, own, labelled above(latch, t_M1_d_M10_d_latch)
+  above(t_M1_d_M10_d_latch, vss2)/t_M1_d_M10_d_latch.M1.d/m1d_trunk-latch.M1.d.sd.2/row.vss2: t_M1_d_M10_d_latch.M1.d/m1d_trunk-latch.M1.d.sd.2 above row.vss2, own, labelled above(t_M1_d_M10_d_latch, vss2)
+  above(latch, t_M1_d_M10_d_latch)/row.latch/t_M1_d_M10_d_latch.M10.d/latch.M10.d.sd.3-m10d_trunk: row.latch above t_M1_d_M10_d_latch.M10.d/latch.M10.d.sd.3-m10d_trunk, own, labelled above(latch, t_M1_d_M10_d_latch)
+  above(t_M1_d_M10_d_latch, vss2)/t_M1_d_M10_d_latch.M10.d/latch.M10.d.sd.3-m10d_trunk/row.vss2: t_M1_d_M10_d_latch.M10.d/latch.M10.d.sd.3-m10d_trunk above row.vss2, own, labelled above(t_M1_d_M10_d_latch, vss2)
+  above(latch, t_outn_outp_latch)/row.latch/t_outn_outp_latch.outn/outn-latch.outn.sd.4: row.latch above t_outn_outp_latch.outn/outn-latch.outn.sd.4, own, labelled above(latch, t_outn_outp_latch)
+  above(t_outn_outp_latch, vss2)/t_outn_outp_latch.outn/outn-latch.outn.sd.4/row.vss2: t_outn_outp_latch.outn/outn-latch.outn.sd.4 above row.vss2, own, labelled above(t_outn_outp_latch, vss2)
+  above(latch, t_outn_outp_latch)/row.latch/t_outn_outp_latch.outp/latch.outp.sd.5-outp: row.latch above t_outn_outp_latch.outp/latch.outp.sd.5-outp, own, labelled above(latch, t_outn_outp_latch)
+  above(t_outn_outp_latch, vss2)/t_outn_outp_latch.outp/latch.outp.sd.5-outp/row.vss2: t_outn_outp_latch.outp/latch.outp.sd.5-outp above row.vss2, own, labelled above(t_outn_outp_latch, vss2)
+  above(latch, t_clk)/row.latch/t_clk.clk/clk_left-clk: row.latch above t_clk.clk/clk_left-clk, own, labelled above(latch, t_clk)
+  above(t_clk, vss2)/t_clk.clk/clk_left-clk/row.vss2: t_clk.clk/clk_left-clk above row.vss2, own, labelled above(t_clk, vss2)
+  above(pair, t_clk_tail)/row.pair/t_clk_tail.clk/clk_left-tail.clk.gate.0: row.pair above t_clk_tail.clk/clk_left-tail.clk.gate.0, own, labelled above(pair, t_clk_tail)
+  above(t_clk_tail, tail)/t_clk_tail.clk/clk_left-tail.clk.gate.0/row.tail: t_clk_tail.clk/clk_left-tail.clk.gate.0 above row.tail, own, labelled above(t_clk_tail, tail)
+  above(pair, t_inp_inn_pair)/row.pair/t_inp_inn_pair.inp/pair.inp.gate.1-inp: row.pair above t_inp_inn_pair.inp/pair.inp.gate.1-inp, own, labelled above(pair, t_inp_inn_pair)
+  above(t_inp_inn_pair, tail)/t_inp_inn_pair.inp/pair.inp.gate.1-inp/row.tail: t_inp_inn_pair.inp/pair.inp.gate.1-inp above row.tail, own, labelled above(t_inp_inn_pair, tail)
+  above(pair, t_inp_inn_pair)/row.pair/t_inp_inn_pair.inn/inn-pair.inn.gate.0: row.pair above t_inp_inn_pair.inn/inn-pair.inn.gate.0, own, labelled above(pair, t_inp_inn_pair)
+  above(t_inp_inn_pair, tail)/t_inp_inn_pair.inn/inn-pair.inn.gate.0/row.tail: t_inp_inn_pair.inn/inn-pair.inn.gate.0 above row.tail, own, labelled above(t_inp_inn_pair, tail)
 provenance:
   clkb_left.top: strongarm.stk:11:17: the end of `clkb_left` at the cell's top edge
   outn.top: strongarm.stk:21:17: the end of `outn` at the cell's top edge
@@ -732,3 +934,210 @@ provenance:
   t_inp_inn_pair.inn/pair.inn.gate.0: strongarm.stk:136:38: the access from the wire of "inn" on `t_inp_inn_pair` to one of `pair`'s gate straps of "inn"
   t_tail_tail.tail/tail.tail.sd.1: strongarm.stk:141:60: the access from the wire of "tail" on `t_tail_tail` to one of `tail`'s contacts of "tail"
   t_tail_tail.tail/tail.tail.sd.2: strongarm.stk:141:60: the access from the wire of "tail" on `t_tail_tail` to one of `tail`'s contacts of "tail"
+  left_of(vss_left, m1d_trunk)/vss_left/vss-vss2/m1d_trunk@t_M1_d_M10_d_pair: strongarm.stk:14:17: the order of `vss_left` left of `m1d_trunk`, as `columns` writes them and their metal on m2 overlaps in height
+  left_of(vss_left, clk_left)/vss_left/vss-vss2/clk_left@t_clk_tail: strongarm.stk:17:17: the order of `vss_left` left of `clk_left`, as `columns` writes them and their metal on m2 overlaps in height
+  left_of(vss_left, inp)/vss_left/vss-vss2/inp@t_inp_inn_pair: strongarm.stk:23:17: the order of `vss_left` left of `inp`, as `columns` writes them and their metal on m2 overlaps in height
+  left_of(vss_left, tail_trunk)/vss_left/vss-vss2/tail_trunk@t_tail_pair: strongarm.stk:26:17: the order of `vss_left` left of `tail_trunk`, as `columns` writes them and their metal on m2 overlaps in height
+  left_of(vss_left, tail_trunk)/vss_left/vss-vss2/tail_trunk@t_tail_tail: strongarm.stk:26:17: the order of `vss_left` left of `tail_trunk`, as `columns` writes them and their metal on m2 overlaps in height
+  left_of(vss_left, inn)/vss_left/vss-vss2/inn@t_inp_inn_pair: strongarm.stk:28:17: the order of `vss_left` left of `inn`, as `columns` writes them and their metal on m2 overlaps in height
+  left_of(vss_left, clk_right)/vss_left/vss-vss2/clk_right@t_clk_tail: strongarm.stk:34:17: the order of `vss_left` left of `clk_right`, as `columns` writes them and their metal on m2 overlaps in height
+  left_of(vss_left, m10d_trunk)/vss_left/vss-vss2/m10d_trunk@t_M1_d_M10_d_pair: strongarm.stk:37:17: the order of `vss_left` left of `m10d_trunk`, as `columns` writes them and their metal on m2 overlaps in height
+  left_of(vss_left, vss_right)/vss_left/vss-vss2/vss_right/vss-vss2: strongarm.stk:41:17: the order of `vss_left` left of `vss_right`, as `columns` writes them and their metal on m2 overlaps in height
+  left_of(clkb_left, vdd_left)/clkb_left/t_clkb_pmos-top/vdd_left/t_vdd_2-t_vdd: strongarm.stk:13:17: the order of `clkb_left` left of `vdd_left`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(clkb_left, m1d_land)/clkb_left/t_clkb_pmos-top/m1d_land/t_M1_d_M10_d-t_M1_d_outn_outp_M10_d_pmos: strongarm.stk:16:17: the order of `clkb_left` left of `m1d_land`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(clkb_left, outp_gates)/clkb_left/t_clkb_pmos-top/outp_gates/t_outp_outn_pmos-t_outp_outn: strongarm.stk:18:17: the order of `clkb_left` left of `outp_gates`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(clkb_left, outn)/clkb_left/t_clkb_pmos-top/outn/t_outn-top: strongarm.stk:21:17: the order of `clkb_left` left of `outn`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(clkb_left, clk)/clkb_left/t_clkb_pmos-top/clk/t_clk_pmos-top: strongarm.stk:25:17: the order of `clkb_left` left of `clk`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(clkb_left, outp)/clkb_left/t_clkb_pmos-top/outp/t_outp-top: strongarm.stk:30:17: the order of `clkb_left` left of `outp`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(clkb_left, outn_gates)/clkb_left/t_clkb_pmos-top/outn_gates/t_outp_outn_pmos-t_outp_outn: strongarm.stk:33:17: the order of `clkb_left` left of `outn_gates`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(clkb_left, m10d_land)/clkb_left/t_clkb_pmos-top/m10d_land/t_M1_d_M10_d-t_M1_d_outn_outp_M10_d_pmos: strongarm.stk:35:17: the order of `clkb_left` left of `m10d_land`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(clkb_left, vdd_right)/clkb_left/t_clkb_pmos-top/vdd_right/t_vdd_2-t_vdd: strongarm.stk:38:17: the order of `clkb_left` left of `vdd_right`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(clkb_left, clkb_right)/clkb_left/t_clkb_pmos-top/clkb_right/t_clkb_pmos-top: strongarm.stk:40:17: the order of `clkb_left` left of `clkb_right`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(vdd_left, outp_gates)/vdd_left/t_vdd_2-t_vdd/outp_gates/t_outp_outn_pmos-t_outp_outn: strongarm.stk:18:17: the order of `vdd_left` left of `outp_gates`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(vdd_left, outn)/vdd_left/t_vdd_2-t_vdd/outn/t_outn-top: strongarm.stk:21:17: the order of `vdd_left` left of `outn`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(vdd_left, clk)/vdd_left/t_vdd_2-t_vdd/clk/t_clk_pmos-top: strongarm.stk:25:17: the order of `vdd_left` left of `clk`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(vdd_left, outp)/vdd_left/t_vdd_2-t_vdd/outp/t_outp-top: strongarm.stk:30:17: the order of `vdd_left` left of `outp`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(vdd_left, outn_gates)/vdd_left/t_vdd_2-t_vdd/outn_gates/t_outp_outn_pmos-t_outp_outn: strongarm.stk:33:17: the order of `vdd_left` left of `outn_gates`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(vdd_left, vdd_right)/vdd_left/t_vdd_2-t_vdd/vdd_right/t_vdd_2-t_vdd: strongarm.stk:38:17: the order of `vdd_left` left of `vdd_right`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(vdd_left, vdd_right)/vdd_left@vdd/vdd_right@vdd: strongarm.stk:38:17: the order of `vdd_left` left of `vdd_right`, as `columns` writes them and their metal on m2 overlaps in height
+  left_of(vdd_left, clkb_right)/vdd_left/t_vdd_2-t_vdd/clkb_right/t_clkb_pmos-top: strongarm.stk:40:17: the order of `vdd_left` left of `clkb_right`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(m1d_trunk, clk_left)/m1d_trunk/t_M1_d_M10_d_latch-t_M1_d_M10_d/clk_left/t_clk_tail-t_clk: strongarm.stk:17:17: the order of `m1d_trunk` left of `clk_left`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(m1d_trunk, outp_gates)/m1d_trunk/t_M1_d_M10_d_latch-t_M1_d_M10_d/outp_gates/t_outp_outn_pmos-t_outp_outn: strongarm.stk:18:17: the order of `m1d_trunk` left of `outp_gates`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(m1d_trunk, outn)/m1d_trunk/t_M1_d_M10_d_latch-t_M1_d_M10_d/outn/t_outn-top: strongarm.stk:21:17: the order of `m1d_trunk` left of `outn`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(m1d_trunk, clk)/m1d_trunk/t_M1_d_M10_d_latch-t_M1_d_M10_d/clk/t_clk_pmos-top: strongarm.stk:25:17: the order of `m1d_trunk` left of `clk`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(m1d_trunk, outp)/m1d_trunk/t_M1_d_M10_d_latch-t_M1_d_M10_d/outp/t_outp-top: strongarm.stk:30:17: the order of `m1d_trunk` left of `outp`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(m1d_trunk, outn_gates)/m1d_trunk/t_M1_d_M10_d_latch-t_M1_d_M10_d/outn_gates/t_outp_outn_pmos-t_outp_outn: strongarm.stk:33:17: the order of `m1d_trunk` left of `outn_gates`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(m1d_trunk, clk_right)/m1d_trunk/t_M1_d_M10_d_latch-t_M1_d_M10_d/clk_right/t_clk_tail-t_clk: strongarm.stk:34:17: the order of `m1d_trunk` left of `clk_right`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(m1d_trunk, m10d_land)/m1d_trunk/t_M1_d_M10_d_latch-t_M1_d_M10_d/m10d_land/t_M1_d_M10_d-t_M1_d_outn_outp_M10_d_pmos: strongarm.stk:35:17: the order of `m1d_trunk` left of `m10d_land`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(m1d_trunk, m10d_land)/m1d_trunk@t_M1_d_M10_d/m10d_land@t_M1_d_M10_d: strongarm.stk:35:17: the order of `m1d_trunk` left of `m10d_land`, as `columns` writes them and their metal on m2 overlaps in height
+  left_of(m1d_trunk, m10d_trunk)/m1d_trunk/t_M1_d_M10_d_latch-t_M1_d_M10_d/m10d_trunk/t_M1_d_M10_d_latch-t_M1_d_M10_d: strongarm.stk:37:17: the order of `m1d_trunk` left of `m10d_trunk`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(m1d_trunk, m10d_trunk)/m1d_trunk@t_M1_d_M10_d/m10d_trunk@t_M1_d_M10_d: strongarm.stk:37:17: the order of `m1d_trunk` left of `m10d_trunk`, as `columns` writes them and their metal on m2 overlaps in height
+  left_of(m1d_trunk, m10d_trunk)/m1d_trunk@t_M1_d_M10_d_latch/m10d_trunk@t_M1_d_M10_d_latch: strongarm.stk:37:17: the order of `m1d_trunk` left of `m10d_trunk`, as `columns` writes them and their metal on m2 overlaps in height
+  left_of(m1d_trunk, m10d_trunk)/m1d_trunk@t_M1_d_M10_d_pair/m10d_trunk@t_M1_d_M10_d_pair: strongarm.stk:37:17: the order of `m1d_trunk` left of `m10d_trunk`, as `columns` writes them and their metal on m2 overlaps in height
+  left_of(m1d_trunk, vss_right)/m1d_trunk@t_M1_d_M10_d_pair/vss_right/vss-vss2: strongarm.stk:41:17: the order of `m1d_trunk` left of `vss_right`, as `columns` writes them and their metal on m2 overlaps in height
+  left_of(m1d_land, outp_gates)/m1d_land/t_M1_d_M10_d-t_M1_d_outn_outp_M10_d_pmos/outp_gates/t_outp_outn_pmos-t_outp_outn: strongarm.stk:18:17: the order of `m1d_land` left of `outp_gates`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(m1d_land, outn)/m1d_land/t_M1_d_M10_d-t_M1_d_outn_outp_M10_d_pmos/outn/t_outn-top: strongarm.stk:21:17: the order of `m1d_land` left of `outn`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(m1d_land, outn)/m1d_land@t_M1_d_outn_outp_M10_d_pmos/outn@t_M1_d_outn_outp_M10_d_pmos: strongarm.stk:21:17: the order of `m1d_land` left of `outn`, as `columns` writes them and their metal on m2 overlaps in height
+  left_of(m1d_land, clk)/m1d_land/t_M1_d_M10_d-t_M1_d_outn_outp_M10_d_pmos/clk/t_clk_pmos-top: strongarm.stk:25:17: the order of `m1d_land` left of `clk`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(m1d_land, outp)/m1d_land/t_M1_d_M10_d-t_M1_d_outn_outp_M10_d_pmos/outp/t_outp-top: strongarm.stk:30:17: the order of `m1d_land` left of `outp`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(m1d_land, outp)/m1d_land@t_M1_d_outn_outp_M10_d_pmos/outp@t_M1_d_outn_outp_M10_d_pmos: strongarm.stk:30:17: the order of `m1d_land` left of `outp`, as `columns` writes them and their metal on m2 overlaps in height
+  left_of(m1d_land, outn_gates)/m1d_land/t_M1_d_M10_d-t_M1_d_outn_outp_M10_d_pmos/outn_gates/t_outp_outn_pmos-t_outp_outn: strongarm.stk:33:17: the order of `m1d_land` left of `outn_gates`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(m1d_land, m10d_land)/m1d_land/t_M1_d_M10_d-t_M1_d_outn_outp_M10_d_pmos/m10d_land/t_M1_d_M10_d-t_M1_d_outn_outp_M10_d_pmos: strongarm.stk:35:17: the order of `m1d_land` left of `m10d_land`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(m1d_land, m10d_land)/m1d_land@t_M1_d_outn_outp_M10_d_pmos/m10d_land@t_M1_d_outn_outp_M10_d_pmos: strongarm.stk:35:17: the order of `m1d_land` left of `m10d_land`, as `columns` writes them and their metal on m2 overlaps in height
+  left_of(m1d_land, m10d_land)/m1d_land@t_M1_d_M10_d/m10d_land@t_M1_d_M10_d: strongarm.stk:35:17: the order of `m1d_land` left of `m10d_land`, as `columns` writes them and their metal on m2 overlaps in height
+  left_of(m1d_land, m10d_trunk)/m1d_land/t_M1_d_M10_d-t_M1_d_outn_outp_M10_d_pmos/m10d_trunk/t_M1_d_M10_d_latch-t_M1_d_M10_d: strongarm.stk:37:17: the order of `m1d_land` left of `m10d_trunk`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(m1d_land, m10d_trunk)/m1d_land@t_M1_d_M10_d/m10d_trunk@t_M1_d_M10_d: strongarm.stk:37:17: the order of `m1d_land` left of `m10d_trunk`, as `columns` writes them and their metal on m2 overlaps in height
+  left_of(m1d_land, clkb_right)/m1d_land/t_M1_d_M10_d-t_M1_d_outn_outp_M10_d_pmos/clkb_right/t_clkb_pmos-top: strongarm.stk:40:17: the order of `m1d_land` left of `clkb_right`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(clk_left, tail_trunk)/clk_left/t_clk_tail-t_clk/tail_trunk/t_tail_tail-t_tail_pair: strongarm.stk:26:17: the order of `clk_left` left of `tail_trunk`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(clk_left, clk_right)/clk_left/t_clk_tail-t_clk/clk_right/t_clk_tail-t_clk: strongarm.stk:34:17: the order of `clk_left` left of `clk_right`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(clk_left, m10d_trunk)/clk_left/t_clk_tail-t_clk/m10d_trunk/t_M1_d_M10_d_latch-t_M1_d_M10_d: strongarm.stk:37:17: the order of `clk_left` left of `m10d_trunk`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(clk_left, vss_right)/clk_left@t_clk_tail/vss_right/vss-vss2: strongarm.stk:41:17: the order of `clk_left` left of `vss_right`, as `columns` writes them and their metal on m2 overlaps in height
+  left_of(outp_gates, outp_step)/outp_gates@t_outp_outn/outp_step/t_outp_outn-t_outp: strongarm.stk:20:17: the order of `outp_gates` left of `outp_step`, as `columns` writes them and their metal on m2 overlaps in height
+  left_of(outp_gates, outn)/outp_gates/t_outp_outn_pmos-t_outp_outn/outn/t_outn-top: strongarm.stk:21:17: the order of `outp_gates` left of `outn`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(outp_gates, clk)/outp_gates/t_outp_outn_pmos-t_outp_outn/clk/t_clk_pmos-top: strongarm.stk:25:17: the order of `outp_gates` left of `clk`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(outp_gates, outp)/outp_gates/t_outp_outn_pmos-t_outp_outn/outp/t_outp-top: strongarm.stk:30:17: the order of `outp_gates` left of `outp`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(outp_gates, outn_step)/outp_gates@t_outp_outn/outn_step/t_outn-t_outp_outn: strongarm.stk:31:17: the order of `outp_gates` left of `outn_step`, as `columns` writes them and their metal on m2 overlaps in height
+  left_of(outp_gates, outn_gates)/outp_gates/t_outp_outn_pmos-t_outp_outn/outn_gates/t_outp_outn_pmos-t_outp_outn: strongarm.stk:33:17: the order of `outp_gates` left of `outn_gates`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(outp_gates, outn_gates)/outp_gates@t_outp_outn/outn_gates@t_outp_outn: strongarm.stk:33:17: the order of `outp_gates` left of `outn_gates`, as `columns` writes them and their metal on m2 overlaps in height
+  left_of(outp_gates, outn_gates)/outp_gates@t_outp_outn_pmos/outn_gates@t_outp_outn_pmos: strongarm.stk:33:17: the order of `outp_gates` left of `outn_gates`, as `columns` writes them and their metal on m2 overlaps in height
+  left_of(outp_gates, outn_gates)/outp_gates@t_outp_outn_latch/outn_gates@t_outp_outn_latch: strongarm.stk:33:17: the order of `outp_gates` left of `outn_gates`, as `columns` writes them and their metal on m2 overlaps in height
+  left_of(outp_gates, m10d_land)/outp_gates/t_outp_outn_pmos-t_outp_outn/m10d_land/t_M1_d_M10_d-t_M1_d_outn_outp_M10_d_pmos: strongarm.stk:35:17: the order of `outp_gates` left of `m10d_land`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(outp_gates, m10d_trunk)/outp_gates/t_outp_outn_pmos-t_outp_outn/m10d_trunk/t_M1_d_M10_d_latch-t_M1_d_M10_d: strongarm.stk:37:17: the order of `outp_gates` left of `m10d_trunk`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(outp_gates, vdd_right)/outp_gates/t_outp_outn_pmos-t_outp_outn/vdd_right/t_vdd_2-t_vdd: strongarm.stk:38:17: the order of `outp_gates` left of `vdd_right`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(outp_gates, clkb_right)/outp_gates/t_outp_outn_pmos-t_outp_outn/clkb_right/t_clkb_pmos-top: strongarm.stk:40:17: the order of `outp_gates` left of `clkb_right`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(outp_step, outp)/outp_step/t_outp_outn-t_outp/outp@t_outp: strongarm.stk:30:17: the order of `outp_step` left of `outp`, as `columns` writes them and their metal on m2 overlaps in height
+  left_of(outp_step, outn_step)/outp_step/t_outp_outn-t_outp/outn_step/t_outn-t_outp_outn: strongarm.stk:31:17: the order of `outp_step` left of `outn_step`, as `columns` writes them and their metal on m2 overlaps in height
+  left_of(outp_step, outn_gates)/outp_step/t_outp_outn-t_outp/outn_gates@t_outp_outn: strongarm.stk:33:17: the order of `outp_step` left of `outn_gates`, as `columns` writes them and their metal on m2 overlaps in height
+  left_of(outn, clk)/outn/t_outn-top/clk/t_clk_pmos-top: strongarm.stk:25:17: the order of `outn` left of `clk`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(outn, outp)/outn/t_outn-top/outp/t_outp-top: strongarm.stk:30:17: the order of `outn` left of `outp`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(outn, outp)/outn@t_M1_d_outn_outp_M10_d_pmos/outp@t_M1_d_outn_outp_M10_d_pmos: strongarm.stk:30:17: the order of `outn` left of `outp`, as `columns` writes them and their metal on m2 overlaps in height
+  left_of(outn, outp)/outn@t_outn_outp_latch/outp@t_outn_outp_latch: strongarm.stk:30:17: the order of `outn` left of `outp`, as `columns` writes them and their metal on m2 overlaps in height
+  left_of(outn, outn_step)/outn@t_outn/outn_step/t_outn-t_outp_outn: strongarm.stk:31:17: the order of `outn` left of `outn_step`, as `columns` writes them and their metal on m2 overlaps in height
+  left_of(outn, outn_gates)/outn/t_outn-top/outn_gates/t_outp_outn_pmos-t_outp_outn: strongarm.stk:33:17: the order of `outn` left of `outn_gates`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(outn, m10d_land)/outn/t_outn-top/m10d_land/t_M1_d_M10_d-t_M1_d_outn_outp_M10_d_pmos: strongarm.stk:35:17: the order of `outn` left of `m10d_land`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(outn, m10d_land)/outn@t_M1_d_outn_outp_M10_d_pmos/m10d_land@t_M1_d_outn_outp_M10_d_pmos: strongarm.stk:35:17: the order of `outn` left of `m10d_land`, as `columns` writes them and their metal on m2 overlaps in height
+  left_of(outn, m10d_trunk)/outn/t_outn-top/m10d_trunk/t_M1_d_M10_d_latch-t_M1_d_M10_d: strongarm.stk:37:17: the order of `outn` left of `m10d_trunk`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(outn, vdd_right)/outn/t_outn-top/vdd_right/t_vdd_2-t_vdd: strongarm.stk:38:17: the order of `outn` left of `vdd_right`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(outn, clkb_right)/outn/t_outn-top/clkb_right/t_clkb_pmos-top: strongarm.stk:40:17: the order of `outn` left of `clkb_right`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(inp, tail_trunk)/inp/bottom-t_inp_inn_pair/tail_trunk/t_tail_tail-t_tail_pair: strongarm.stk:26:17: the order of `inp` left of `tail_trunk`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(inp, inn)/inp/bottom-t_inp_inn_pair/inn/bottom-t_inp_inn_pair: strongarm.stk:28:17: the order of `inp` left of `inn`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(inp, inn)/inp@t_inp_inn_pair/inn@t_inp_inn_pair: strongarm.stk:28:17: the order of `inp` left of `inn`, as `columns` writes them and their metal on m2 overlaps in height
+  left_of(inp, vss_right)/inp@t_inp_inn_pair/vss_right/vss-vss2: strongarm.stk:41:17: the order of `inp` left of `vss_right`, as `columns` writes them and their metal on m2 overlaps in height
+  left_of(clk, outp)/clk/t_clk_pmos-top/outp/t_outp-top: strongarm.stk:30:17: the order of `clk` left of `outp`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(clk, outn_gates)/clk/t_clk_pmos-top/outn_gates/t_outp_outn_pmos-t_outp_outn: strongarm.stk:33:17: the order of `clk` left of `outn_gates`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(clk, m10d_land)/clk/t_clk_pmos-top/m10d_land/t_M1_d_M10_d-t_M1_d_outn_outp_M10_d_pmos: strongarm.stk:35:17: the order of `clk` left of `m10d_land`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(clk, m10d_trunk)/clk/t_clk_pmos-top/m10d_trunk/t_M1_d_M10_d_latch-t_M1_d_M10_d: strongarm.stk:37:17: the order of `clk` left of `m10d_trunk`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(clk, vdd_right)/clk/t_clk_pmos-top/vdd_right/t_vdd_2-t_vdd: strongarm.stk:38:17: the order of `clk` left of `vdd_right`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(clk, clkb_right)/clk/t_clk_pmos-top/clkb_right/t_clkb_pmos-top: strongarm.stk:40:17: the order of `clk` left of `clkb_right`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(tail_trunk, inn)/tail_trunk/t_tail_tail-t_tail_pair/inn/bottom-t_inp_inn_pair: strongarm.stk:28:17: the order of `tail_trunk` left of `inn`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(tail_trunk, clk_right)/tail_trunk/t_tail_tail-t_tail_pair/clk_right/t_clk_tail-t_clk: strongarm.stk:34:17: the order of `tail_trunk` left of `clk_right`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(tail_trunk, vss_right)/tail_trunk@t_tail_pair/vss_right/vss-vss2: strongarm.stk:41:17: the order of `tail_trunk` left of `vss_right`, as `columns` writes them and their metal on m2 overlaps in height
+  left_of(tail_trunk, vss_right)/tail_trunk@t_tail_tail/vss_right/vss-vss2: strongarm.stk:41:17: the order of `tail_trunk` left of `vss_right`, as `columns` writes them and their metal on m2 overlaps in height
+  left_of(inn, vss_right)/inn@t_inp_inn_pair/vss_right/vss-vss2: strongarm.stk:41:17: the order of `inn` left of `vss_right`, as `columns` writes them and their metal on m2 overlaps in height
+  left_of(outp, outn_gates)/outp/t_outp-top/outn_gates/t_outp_outn_pmos-t_outp_outn: strongarm.stk:33:17: the order of `outp` left of `outn_gates`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(outp, m10d_land)/outp/t_outp-top/m10d_land/t_M1_d_M10_d-t_M1_d_outn_outp_M10_d_pmos: strongarm.stk:35:17: the order of `outp` left of `m10d_land`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(outp, m10d_land)/outp@t_M1_d_outn_outp_M10_d_pmos/m10d_land@t_M1_d_outn_outp_M10_d_pmos: strongarm.stk:35:17: the order of `outp` left of `m10d_land`, as `columns` writes them and their metal on m2 overlaps in height
+  left_of(outp, m10d_trunk)/outp/t_outp-top/m10d_trunk/t_M1_d_M10_d_latch-t_M1_d_M10_d: strongarm.stk:37:17: the order of `outp` left of `m10d_trunk`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(outp, vdd_right)/outp/t_outp-top/vdd_right/t_vdd_2-t_vdd: strongarm.stk:38:17: the order of `outp` left of `vdd_right`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(outp, clkb_right)/outp/t_outp-top/clkb_right/t_clkb_pmos-top: strongarm.stk:40:17: the order of `outp` left of `clkb_right`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(outn_step, outn_gates)/outn_step/t_outn-t_outp_outn/outn_gates@t_outp_outn: strongarm.stk:33:17: the order of `outn_step` left of `outn_gates`, as `columns` writes them and their metal on m2 overlaps in height
+  left_of(outn_gates, m10d_land)/outn_gates/t_outp_outn_pmos-t_outp_outn/m10d_land/t_M1_d_M10_d-t_M1_d_outn_outp_M10_d_pmos: strongarm.stk:35:17: the order of `outn_gates` left of `m10d_land`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(outn_gates, m10d_trunk)/outn_gates/t_outp_outn_pmos-t_outp_outn/m10d_trunk/t_M1_d_M10_d_latch-t_M1_d_M10_d: strongarm.stk:37:17: the order of `outn_gates` left of `m10d_trunk`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(outn_gates, vdd_right)/outn_gates/t_outp_outn_pmos-t_outp_outn/vdd_right/t_vdd_2-t_vdd: strongarm.stk:38:17: the order of `outn_gates` left of `vdd_right`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(outn_gates, clkb_right)/outn_gates/t_outp_outn_pmos-t_outp_outn/clkb_right/t_clkb_pmos-top: strongarm.stk:40:17: the order of `outn_gates` left of `clkb_right`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(clk_right, m10d_trunk)/clk_right/t_clk_tail-t_clk/m10d_trunk/t_M1_d_M10_d_latch-t_M1_d_M10_d: strongarm.stk:37:17: the order of `clk_right` left of `m10d_trunk`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(clk_right, vss_right)/clk_right@t_clk_tail/vss_right/vss-vss2: strongarm.stk:41:17: the order of `clk_right` left of `vss_right`, as `columns` writes them and their metal on m2 overlaps in height
+  left_of(m10d_land, clkb_right)/m10d_land/t_M1_d_M10_d-t_M1_d_outn_outp_M10_d_pmos/clkb_right/t_clkb_pmos-top: strongarm.stk:40:17: the order of `m10d_land` left of `clkb_right`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(m10d_trunk, vss_right)/m10d_trunk@t_M1_d_M10_d_pair/vss_right/vss-vss2: strongarm.stk:41:17: the order of `m10d_trunk` left of `vss_right`, as `columns` writes them and their metal on m2 overlaps in height
+  left_of(vdd_right, clkb_right)/vdd_right/t_vdd_2-t_vdd/clkb_right/t_clkb_pmos-top: strongarm.stk:40:17: the order of `vdd_right` left of `clkb_right`, as `columns` writes them and their metal on m3 overlaps in height
+  above(t_vdd, t_outp)/t_vdd.vdd/vdd_left-vdd_right/t_outp.outp/outp_step-outp: strongarm.stk:45:17: the order of `t_vdd` above `t_outp`, as their wires pass each other on m2
+  above(t_vdd, t_outp_outn)/t_vdd.vdd/vdd_left-vdd_right/t_outp_outn.outp/outp_gates-outp_step: strongarm.stk:46:17: the order of `t_vdd` above `t_outp_outn`, as their wires pass each other on m2
+  above(t_vdd, t_outp_outn)/t_vdd.vdd/vdd_left-vdd_right/t_outp_outn.outn/outn_step-outn_gates: strongarm.stk:46:17: the order of `t_vdd` above `t_outp_outn`, as their wires pass each other on m2
+  above(t_vdd, t_outn)/t_vdd.vdd/vdd_left-vdd_right/t_outn.outn/outn-outn_step: strongarm.stk:51:17: the order of `t_vdd` above `t_outn`, as their wires pass each other on m2
+  above(t_vdd, t_vdd_2)/t_vdd.vdd/vdd_left-vdd_right/t_vdd_2.vdd/vdd_left-vdd_right: strongarm.stk:72:17: the order of `t_vdd` above `t_vdd_2`, as their wires pass each other on m2
+  above(t_vdd, t_clkb_pmos)/t_vdd.vdd/vdd_left-vdd_right/t_clkb_pmos.clkb/clkb_left-pmos.clkb.gate.4: strongarm.stk:98:17: the order of `t_vdd` above `t_clkb_pmos`, as their wires pass each other on m2
+  above(t_vdd, t_M1_d_M10_d)/t_vdd.vdd/vdd_left-vdd_right/t_M1_d_M10_d.M1.d/m1d_trunk-m1d_land: strongarm.stk:103:17: the order of `t_vdd` above `t_M1_d_M10_d`, as their wires pass each other on m2
+  above(t_vdd, t_M1_d_M10_d)/t_vdd.vdd/vdd_left-vdd_right/t_M1_d_M10_d.M10.d/m10d_land-m10d_trunk: strongarm.stk:103:17: the order of `t_vdd` above `t_M1_d_M10_d`, as their wires pass each other on m2
+  above(t_vdd, t_clk)/t_vdd.vdd/vdd_left-vdd_right/t_clk.clk/clk_left-clk: strongarm.stk:120:17: the order of `t_vdd` above `t_clk`, as their wires pass each other on m2
+  above(t_vdd, t_clk_tail)/t_vdd.vdd/vdd_left-vdd_right/t_clk_tail.clk/clk_left-tail.clk.gate.0: strongarm.stk:133:17: the order of `t_vdd` above `t_clk_tail`, as their wires pass each other on m2
+  above(t_outp, t_outn)/t_outp.outp/outp_step-outp/t_outn.outn/outn-outn_step: strongarm.stk:51:17: the order of `t_outp` above `t_outn`, as their wires pass each other on m2
+  above(t_outp, t_vdd_2)/t_outp.outp/outp_step-outp/t_vdd_2.vdd/vdd_left-vdd_right: strongarm.stk:72:17: the order of `t_outp` above `t_vdd_2`, as their wires pass each other on m2
+  above(t_outp, t_clkb_pmos)/t_outp.outp/outp_step-outp/t_clkb_pmos.clkb/clkb_left-pmos.clkb.gate.4: strongarm.stk:98:17: the order of `t_outp` above `t_clkb_pmos`, as their wires pass each other on m2
+  above(t_outp, t_clk)/t_outp.outp/outp_step-outp/t_clk.clk/clk_left-clk: strongarm.stk:120:17: the order of `t_outp` above `t_clk`, as their wires pass each other on m2
+  above(t_outp, t_clk_tail)/t_outp.outp/outp_step-outp/t_clk_tail.clk/clk_left-tail.clk.gate.0: strongarm.stk:133:17: the order of `t_outp` above `t_clk_tail`, as their wires pass each other on m2
+  above(t_outp_outn, t_vdd_2)/t_outp_outn.outp/outp_gates-outp_step/t_vdd_2.vdd/vdd_left-vdd_right: strongarm.stk:72:17: the order of `t_outp_outn` above `t_vdd_2`, as their wires pass each other on m2
+  above(t_outp_outn, t_vdd_2)/t_outp_outn.outn/outn_step-outn_gates/t_vdd_2.vdd/vdd_left-vdd_right: strongarm.stk:72:17: the order of `t_outp_outn` above `t_vdd_2`, as their wires pass each other on m2
+  above(t_outp_outn, t_clkb_pmos)/t_outp_outn.outp/outp_gates-outp_step/t_clkb_pmos.clkb/clkb_left-pmos.clkb.gate.4: strongarm.stk:98:17: the order of `t_outp_outn` above `t_clkb_pmos`, as their wires pass each other on m2
+  above(t_outp_outn, t_clkb_pmos)/t_outp_outn.outn/outn_step-outn_gates/t_clkb_pmos.clkb/clkb_left-pmos.clkb.gate.4: strongarm.stk:98:17: the order of `t_outp_outn` above `t_clkb_pmos`, as their wires pass each other on m2
+  above(t_outp_outn, t_clk)/t_outp_outn.outp/outp_gates-outp_step/t_clk.clk/clk_left-clk: strongarm.stk:120:17: the order of `t_outp_outn` above `t_clk`, as their wires pass each other on m2
+  above(t_outp_outn, t_clk)/t_outp_outn.outn/outn_step-outn_gates/t_clk.clk/clk_left-clk: strongarm.stk:120:17: the order of `t_outp_outn` above `t_clk`, as their wires pass each other on m2
+  above(t_outp_outn, t_clk_tail)/t_outp_outn.outp/outp_gates-outp_step/t_clk_tail.clk/clk_left-tail.clk.gate.0: strongarm.stk:133:17: the order of `t_outp_outn` above `t_clk_tail`, as their wires pass each other on m2
+  above(t_outp_outn, t_clk_tail)/t_outp_outn.outn/outn_step-outn_gates/t_clk_tail.clk/clk_left-tail.clk.gate.0: strongarm.stk:133:17: the order of `t_outp_outn` above `t_clk_tail`, as their wires pass each other on m2
+  above(t_outn, t_vdd_2)/t_outn.outn/outn-outn_step/t_vdd_2.vdd/vdd_left-vdd_right: strongarm.stk:72:17: the order of `t_outn` above `t_vdd_2`, as their wires pass each other on m2
+  above(t_outn, t_clkb_pmos)/t_outn.outn/outn-outn_step/t_clkb_pmos.clkb/clkb_left-pmos.clkb.gate.4: strongarm.stk:98:17: the order of `t_outn` above `t_clkb_pmos`, as their wires pass each other on m2
+  above(t_outn, t_clk)/t_outn.outn/outn-outn_step/t_clk.clk/clk_left-clk: strongarm.stk:120:17: the order of `t_outn` above `t_clk`, as their wires pass each other on m2
+  above(t_outn, t_clk_tail)/t_outn.outn/outn-outn_step/t_clk_tail.clk/clk_left-tail.clk.gate.0: strongarm.stk:133:17: the order of `t_outn` above `t_clk_tail`, as their wires pass each other on m2
+  above(t_vdd_2, t_clkb_pmos)/t_vdd_2.vdd/vdd_left-vdd_right/t_clkb_pmos.clkb/clkb_left-pmos.clkb.gate.4: strongarm.stk:98:17: the order of `t_vdd_2` above `t_clkb_pmos`, as their wires pass each other on m2
+  above(t_vdd_2, t_M1_d_M10_d)/t_vdd_2.vdd/vdd_left-vdd_right/t_M1_d_M10_d.M1.d/m1d_trunk-m1d_land: strongarm.stk:103:17: the order of `t_vdd_2` above `t_M1_d_M10_d`, as their wires pass each other on m2
+  above(t_vdd_2, t_M1_d_M10_d)/t_vdd_2.vdd/vdd_left-vdd_right/t_M1_d_M10_d.M10.d/m10d_land-m10d_trunk: strongarm.stk:103:17: the order of `t_vdd_2` above `t_M1_d_M10_d`, as their wires pass each other on m2
+  above(t_vdd_2, t_clk)/t_vdd_2.vdd/vdd_left-vdd_right/t_clk.clk/clk_left-clk: strongarm.stk:120:17: the order of `t_vdd_2` above `t_clk`, as their wires pass each other on m2
+  above(t_vdd_2, t_clk_tail)/t_vdd_2.vdd/vdd_left-vdd_right/t_clk_tail.clk/clk_left-tail.clk.gate.0: strongarm.stk:133:17: the order of `t_vdd_2` above `t_clk_tail`, as their wires pass each other on m2
+  above(t_clkb_pmos, t_M1_d_M10_d)/t_clkb_pmos.clkb/clkb_left-pmos.clkb.gate.4/t_M1_d_M10_d.M1.d/m1d_trunk-m1d_land: strongarm.stk:103:17: the order of `t_clkb_pmos` above `t_M1_d_M10_d`, as their wires pass each other on m2
+  above(t_clkb_pmos, t_M1_d_M10_d)/t_clkb_pmos.clkb/clkb_left-pmos.clkb.gate.4/t_M1_d_M10_d.M10.d/m10d_land-m10d_trunk: strongarm.stk:103:17: the order of `t_clkb_pmos` above `t_M1_d_M10_d`, as their wires pass each other on m2
+  above(t_clkb_pmos, t_clk)/t_clkb_pmos.clkb/clkb_left-pmos.clkb.gate.4/t_clk.clk/clk_left-clk: strongarm.stk:120:17: the order of `t_clkb_pmos` above `t_clk`, as their wires pass each other on m2
+  above(t_clkb_pmos, t_clk_tail)/t_clkb_pmos.clkb/clkb_left-pmos.clkb.gate.4/t_clk_tail.clk/clk_left-tail.clk.gate.0: strongarm.stk:133:17: the order of `t_clkb_pmos` above `t_clk_tail`, as their wires pass each other on m2
+  above(t_clk, t_clk_tail)/t_clk.clk/clk_left-clk/t_clk_tail.clk/clk_left-tail.clk.gate.0: strongarm.stk:133:17: the order of `t_clk` above `t_clk_tail`, as their wires pass each other on m2
+  left_of(vss_left, pair)/vss_left/vss-vss2/row.pair: strongarm.stk:10:17: the order of `vss_left` left of the left end of `pair`, as `columns` writes them
+  left_of(vss_left, tail)/vss_left/vss-vss2/row.tail: strongarm.stk:10:17: the order of `vss_left` left of the left end of `tail`, as `columns` writes them
+  left_of(clkb_left, vdd)/clkb_left/t_clkb_pmos-top/row.vdd: strongarm.stk:11:17: the order of `clkb_left` left of the left end of `vdd`, as `columns` writes them
+  left_of(clkb_left, pmos)/clkb_left/t_clkb_pmos-top/row.pmos: strongarm.stk:11:17: the order of `clkb_left` left of the left end of `pmos`, as `columns` writes them
+  left_of(m1d_trunk, latch)/m1d_trunk/t_M1_d_M10_d_latch-t_M1_d_M10_d/row.latch: strongarm.stk:14:17: the order of `m1d_trunk` left of the left end of `latch`, as `columns` writes them
+  left_of(latch, m10d_trunk)/row.latch/m10d_trunk/t_M1_d_M10_d_latch-t_M1_d_M10_d: strongarm.stk:37:17: the order of `m10d_trunk` right of the right end of `latch`, as `columns` writes them
+  left_of(vdd, clkb_right)/row.vdd/clkb_right/t_clkb_pmos-top: strongarm.stk:40:17: the order of `clkb_right` right of the right end of `vdd`, as `columns` writes them
+  left_of(pmos, clkb_right)/row.pmos/clkb_right/t_clkb_pmos-top: strongarm.stk:40:17: the order of `clkb_right` right of the right end of `pmos`, as `columns` writes them
+  left_of(pair, vss_right)/row.pair/vss_right/vss-vss2: strongarm.stk:41:17: the order of `vss_right` right of the right end of `pair`, as `columns` writes them
+  left_of(tail, vss_right)/row.tail/vss_right/vss-vss2: strongarm.stk:41:17: the order of `vss_right` right of the right end of `tail`, as `columns` writes them
+  above(t_vdd, vdd)/t_vdd.vdd/vdd_left-vdd_right/row.vdd: strongarm.stk:44:17: the order of `t_vdd` above `vdd`, the nearest band below it in `rows`
+  above(t_outp, vdd)/t_outp.outp/outp_step-outp/row.vdd: strongarm.stk:45:17: the order of `t_outp` above `vdd`, the nearest band below it in `rows`
+  above(t_outp_outn, vdd)/t_outp_outn.outp/outp_gates-outp_step/row.vdd: strongarm.stk:46:17: the order of `t_outp_outn` above `vdd`, the nearest band below it in `rows`
+  above(t_outp_outn, vdd)/t_outp_outn.outn/outn_step-outn_gates/row.vdd: strongarm.stk:46:17: the order of `t_outp_outn` above `vdd`, the nearest band below it in `rows`
+  above(t_outn, vdd)/t_outn.outn/outn-outn_step/row.vdd: strongarm.stk:51:17: the order of `t_outn` above `vdd`, the nearest band below it in `rows`
+  above(t_vdd_2, vdd)/t_vdd_2.vdd/vdd_left-vdd_right/row.vdd: strongarm.stk:72:17: the order of `t_vdd_2` above `vdd`, the nearest band below it in `rows`
+  above(pmos, t_clk_pmos)/row.pmos/t_clk_pmos.clk/pmos.clk.gate.0-pmos.clk.gate.1: strongarm.stk:97:17: the order of `t_clk_pmos` below `pmos`, the nearest band above it in `rows`
+  above(t_clk_pmos, latch)/t_clk_pmos.clk/pmos.clk.gate.0-pmos.clk.gate.1/row.latch: strongarm.stk:97:17: the order of `t_clk_pmos` above `latch`, the nearest band below it in `rows`
+  above(pmos, t_clkb_pmos)/row.pmos/t_clkb_pmos.clkb/clkb_left-pmos.clkb.gate.4: strongarm.stk:98:17: the order of `t_clkb_pmos` below `pmos`, the nearest band above it in `rows`
+  above(t_clkb_pmos, latch)/t_clkb_pmos.clkb/clkb_left-pmos.clkb.gate.4/row.latch: strongarm.stk:98:17: the order of `t_clkb_pmos` above `latch`, the nearest band below it in `rows`
+  above(pmos, t_outp_outn_pmos)/row.pmos/t_outp_outn_pmos.outp/outp_gates-pmos.outp.gate.9: strongarm.stk:99:17: the order of `t_outp_outn_pmos` below `pmos`, the nearest band above it in `rows`
+  above(t_outp_outn_pmos, latch)/t_outp_outn_pmos.outp/outp_gates-pmos.outp.gate.9/row.latch: strongarm.stk:99:17: the order of `t_outp_outn_pmos` above `latch`, the nearest band below it in `rows`
+  above(pmos, t_outp_outn_pmos)/row.pmos/t_outp_outn_pmos.outn/pmos.outn.gate.8-outn_gates: strongarm.stk:99:17: the order of `t_outp_outn_pmos` below `pmos`, the nearest band above it in `rows`
+  above(t_outp_outn_pmos, latch)/t_outp_outn_pmos.outn/pmos.outn.gate.8-outn_gates/row.latch: strongarm.stk:99:17: the order of `t_outp_outn_pmos` above `latch`, the nearest band below it in `rows`
+  above(pmos, t_M1_d_M10_d)/row.pmos/t_M1_d_M10_d.M1.d/m1d_trunk-m1d_land: strongarm.stk:103:17: the order of `t_M1_d_M10_d` below `pmos`, the nearest band above it in `rows`
+  above(t_M1_d_M10_d, latch)/t_M1_d_M10_d.M1.d/m1d_trunk-m1d_land/row.latch: strongarm.stk:103:17: the order of `t_M1_d_M10_d` above `latch`, the nearest band below it in `rows`
+  above(pmos, t_M1_d_M10_d)/row.pmos/t_M1_d_M10_d.M10.d/m10d_land-m10d_trunk: strongarm.stk:103:17: the order of `t_M1_d_M10_d` below `pmos`, the nearest band above it in `rows`
+  above(t_M1_d_M10_d, latch)/t_M1_d_M10_d.M10.d/m10d_land-m10d_trunk/row.latch: strongarm.stk:103:17: the order of `t_M1_d_M10_d` above `latch`, the nearest band below it in `rows`
+  above(pmos, t_outp_outn_latch)/row.pmos/t_outp_outn_latch.outp/outp_gates-latch.outp.gate.1: strongarm.stk:107:17: the order of `t_outp_outn_latch` below `pmos`, the nearest band above it in `rows`
+  above(t_outp_outn_latch, latch)/t_outp_outn_latch.outp/outp_gates-latch.outp.gate.1/row.latch: strongarm.stk:107:17: the order of `t_outp_outn_latch` above `latch`, the nearest band below it in `rows`
+  above(pmos, t_outp_outn_latch)/row.pmos/t_outp_outn_latch.outn/latch.outn.gate.0-outn_gates: strongarm.stk:107:17: the order of `t_outp_outn_latch` below `pmos`, the nearest band above it in `rows`
+  above(t_outp_outn_latch, latch)/t_outp_outn_latch.outn/latch.outn.gate.0-outn_gates/row.latch: strongarm.stk:107:17: the order of `t_outp_outn_latch` above `latch`, the nearest band below it in `rows`
+  above(latch, t_M1_d_M10_d_latch)/row.latch/t_M1_d_M10_d_latch.M1.d/m1d_trunk-latch.M1.d.sd.2: strongarm.stk:112:17: the order of `t_M1_d_M10_d_latch` below `latch`, the nearest band above it in `rows`
+  above(t_M1_d_M10_d_latch, vss2)/t_M1_d_M10_d_latch.M1.d/m1d_trunk-latch.M1.d.sd.2/row.vss2: strongarm.stk:112:17: the order of `t_M1_d_M10_d_latch` above `vss2`, the nearest band below it in `rows`
+  above(latch, t_M1_d_M10_d_latch)/row.latch/t_M1_d_M10_d_latch.M10.d/latch.M10.d.sd.3-m10d_trunk: strongarm.stk:112:17: the order of `t_M1_d_M10_d_latch` below `latch`, the nearest band above it in `rows`
+  above(t_M1_d_M10_d_latch, vss2)/t_M1_d_M10_d_latch.M10.d/latch.M10.d.sd.3-m10d_trunk/row.vss2: strongarm.stk:112:17: the order of `t_M1_d_M10_d_latch` above `vss2`, the nearest band below it in `rows`
+  above(latch, t_outn_outp_latch)/row.latch/t_outn_outp_latch.outn/outn-latch.outn.sd.4: strongarm.stk:116:17: the order of `t_outn_outp_latch` below `latch`, the nearest band above it in `rows`
+  above(t_outn_outp_latch, vss2)/t_outn_outp_latch.outn/outn-latch.outn.sd.4/row.vss2: strongarm.stk:116:17: the order of `t_outn_outp_latch` above `vss2`, the nearest band below it in `rows`
+  above(latch, t_outn_outp_latch)/row.latch/t_outn_outp_latch.outp/latch.outp.sd.5-outp: strongarm.stk:116:17: the order of `t_outn_outp_latch` below `latch`, the nearest band above it in `rows`
+  above(t_outn_outp_latch, vss2)/t_outn_outp_latch.outp/latch.outp.sd.5-outp/row.vss2: strongarm.stk:116:17: the order of `t_outn_outp_latch` above `vss2`, the nearest band below it in `rows`
+  above(latch, t_clk)/row.latch/t_clk.clk/clk_left-clk: strongarm.stk:120:17: the order of `t_clk` below `latch`, the nearest band above it in `rows`
+  above(t_clk, vss2)/t_clk.clk/clk_left-clk/row.vss2: strongarm.stk:120:17: the order of `t_clk` above `vss2`, the nearest band below it in `rows`
+  above(pair, t_clk_tail)/row.pair/t_clk_tail.clk/clk_left-tail.clk.gate.0: strongarm.stk:133:17: the order of `t_clk_tail` below `pair`, the nearest band above it in `rows`
+  above(t_clk_tail, tail)/t_clk_tail.clk/clk_left-tail.clk.gate.0/row.tail: strongarm.stk:133:17: the order of `t_clk_tail` above `tail`, the nearest band below it in `rows`
+  above(pair, t_inp_inn_pair)/row.pair/t_inp_inn_pair.inp/pair.inp.gate.1-inp: strongarm.stk:134:17: the order of `t_inp_inn_pair` below `pair`, the nearest band above it in `rows`
+  above(t_inp_inn_pair, tail)/t_inp_inn_pair.inp/pair.inp.gate.1-inp/row.tail: strongarm.stk:134:17: the order of `t_inp_inn_pair` above `tail`, the nearest band below it in `rows`
+  above(pair, t_inp_inn_pair)/row.pair/t_inp_inn_pair.inn/inn-pair.inn.gate.0: strongarm.stk:134:17: the order of `t_inp_inn_pair` below `pair`, the nearest band above it in `rows`
+  above(t_inp_inn_pair, tail)/t_inp_inn_pair.inn/inn-pair.inn.gate.0/row.tail: strongarm.stk:134:17: the order of `t_inp_inn_pair` above `tail`, the nearest band below it in `rows`
+  row.pair: strongarm.stk:122:17: the bound of `pair`, as the rows place it
+  row.tail: strongarm.stk:138:17: the bound of `tail`, as the rows place it
+  row.vdd: strongarm.stk:73:17: the bound of `vdd`, as the rows place it
+  row.pmos: strongarm.stk:81:17: the bound of `pmos`, as the rows place it
+  row.latch: strongarm.stk:111:17: the bound of `latch`, as the rows place it
+  row.vss2: strongarm.stk:121:17: the bound of `vss2`, as the rows place it

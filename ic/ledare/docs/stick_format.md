@@ -1503,11 +1503,12 @@ These need the variant's parameters, its PDK and its schematic:
   that lands on a rail; a pin between a thing and itself; and a rail's pin
   between two columns that it doesn't list itself, or that don't both stand
   beyond one of its ends, as only there is a piece of its metal between them.
-  What needs the placed rows is the expansion's to refuse: contacts between two
-  columns that the rows place against the written order, a contact of a strap
-  between rows that faces none or two, a landing among terminals on a run's own
-  metal, a wire's pin that is no piece of its run, and a column `over` a
-  transistor's contacts that a strap takes where they are odd in number as
+  What needs the placed rows is the expansion's to refuse: a column written
+  between two bands' ends that the rows place the other way, contacts between
+  two columns that the rows place against the written order, a contact of a
+  strap between rows that faces none or two, a landing among terminals on a
+  run's own metal, a wire's pin that is no piece of its run, and a column `over`
+  a transistor's contacts that a strap takes where they are odd in number as
   placed, as it would rise from a via on the middle one, which its window can't
   hold; over an even number, it rises from a via of the strap between the middle
   two.
