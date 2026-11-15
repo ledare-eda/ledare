@@ -1438,14 +1438,13 @@ among them, are in `ic/framework_tests`. The terminal-window utility lives in
 `layout/native_ports.py`, shared with rows; `routing/native_ports.py` preserves
 its earlier import and LayoutError contract.
 
-Thin compatibility imports in `experiments/layout_structure` retain the active
-research entry points. The complete research history is checkpointed separately
-at `b5873ab` (`t3/routing-research-checkpoint`); it is not part of this core MR.
-Legacy sketch scheduling, pairing proposal generation and whole-block
-experimental workflows remain outside the supported package. Intent assistance
-and geometric inspection now use the public native-placement and lowering
-results described above. The comparator still needs separate default
-qualification; see [proposals/done/routing.md](proposals/done/routing.md).
+The complete research history is checkpointed separately at `b5873ab`
+(`t3/routing-research-checkpoint`). Legacy sketch scheduling, pairing proposal
+generation and whole-block experimental workflows remain outside the supported
+package. Intent assistance and geometric inspection now use the public
+native-placement and lowering results described above. The comparator still
+needs separate default qualification; see
+[proposals/done/routing.md](proposals/done/routing.md).
 
 Native placement is the rows' package's (`//ic/ledare/layout/rows`): each stage
 is a module of the crate `rows` there (`rows/*.rs`), tested beside it, which

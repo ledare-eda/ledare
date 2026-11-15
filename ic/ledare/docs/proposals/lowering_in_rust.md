@@ -222,9 +222,7 @@ segments_test, site_bounds_test, ...) are rewritten to read the result, or lose
 those assertions to a Rust test. Outside the package, nine tests reach internals
 (ota_picture_test, proof_soundness_test, orders_test, contacts_test,
 expansion_test, room_test, same_metal_test, shapes_before_test,
-native_access_test), and the experiments' `layout_structure` re-exports
-`IntegerMetric`, `Constraints` and the proofs; the swap rewrites or removes
-them.
+native_access_test); the swap rewrites or removes those assertions.
 
 ## Helpers outside the package
 
