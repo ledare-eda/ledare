@@ -355,3 +355,565 @@ fn a_failed_draw_has_no_area_whatever_cell_its_report_keeps() {
     .into();
     assert_eq!(said(&limit), "needs raised limits (WORK_LIMIT)");
 }
+
+mod choosing {
+    use std::collections::{BTreeMap, BTreeSet};
+
+    use stick_frontend::{Edit, Place};
+
+    use crate::choose::{Combined, Counting, Results, Verdict, combine, judge, prune};
+
+    fn results(areas: &[(&str, Option<i64>)]) -> Results {
+        areas.iter().map(|(v, a)| (v.to_string(), *a)).collect()
+    }
+
+    fn counting(counted: &[&str], allow_loss: Option<f64>) -> Counting {
+        Counting {
+            counted: counted.iter().map(|v| v.to_string()).collect(),
+            allow_loss,
+        }
+    }
+
+    /// A made-up edit, by a name.
+    fn edit(name: &str) -> Edit {
+        Edit::Move {
+            track: name.to_string(),
+            to: Place::Above("t0".to_string()),
+        }
+    }
+
+    fn name(edit: &Edit) -> String {
+        match edit {
+            Edit::Move { track, .. } => track.clone(),
+            _ => unreachable!(),
+        }
+    }
+
+    /// Changes of areas, by variant.
+    type Changes = Vec<(&'static str, i64)>;
+
+    /// Made-up strict draws of edit sequences: each edit adds its change to
+    /// each variant's area, the base's, and `pair`'s two edits together add
+    /// `extra` more.
+    struct Fake {
+        base: Results,
+        changes: BTreeMap<String, Changes>,
+        pair: Option<(String, String, Changes)>,
+        rounds: usize,
+    }
+
+    impl Fake {
+        fn draw(&self, edits: &[Edit]) -> Results {
+            let names: BTreeSet<String> = edits.iter().map(name).collect();
+            let mut found = self.base.clone();
+            let mut add = |changes: &[(&str, i64)]| {
+                for (v, c) in changes {
+                    if let Some(Some(area)) = found.get_mut(*v) {
+                        *area += c;
+                    }
+                }
+            };
+            for n in &names {
+                add(&self.changes[n]);
+            }
+            if let Some((a, b, extra)) = &self.pair
+                && names.contains(a)
+                && names.contains(b)
+            {
+                add(extra);
+            }
+            found
+        }
+
+        fn confirm(&mut self, sequences: &[Vec<Edit>]) -> Vec<Option<Results>> {
+            self.rounds += 1;
+            sequences.iter().map(|e| Some(self.draw(e))).collect()
+        }
+    }
+
+    const BASE: &[(&str, Option<i64>)] = &[("a", Some(1000)), ("b", Some(2000))];
+
+    #[test]
+    fn a_candidate_is_better_everywhere_a_trade_off_or_neither() {
+        let base = results(BASE);
+        let all = counting(&["a", "b"], None);
+        let judged = |areas: &[(&str, Option<i64>)], c: &Counting| judge(&base, &results(areas), c);
+        assert_eq!(
+            judged(&[("a", Some(900)), ("b", Some(2000))], &all),
+            Verdict::Better
+        );
+        assert_eq!(
+            judged(&[("a", Some(900)), ("b", Some(2100))], &all),
+            Verdict::TradeOff
+        );
+        assert_eq!(
+            judged(&[("a", Some(1000)), ("b", Some(2000))], &all),
+            Verdict::NoGain
+        );
+        assert_eq!(
+            judged(&[("a", Some(1100)), ("b", Some(2000))], &all),
+            Verdict::NoGain
+        );
+        assert_eq!(
+            judged(&[("a", Some(900)), ("b", None)], &all),
+            Verdict::Fails("b".to_string())
+        );
+    }
+
+    #[test]
+    fn for_a_pdk_only_its_variants_count_but_every_other_must_pass() {
+        let base = results(BASE);
+        let only_a = counting(&["a"], None);
+        assert_eq!(
+            judge(
+                &base,
+                &results(&[("a", Some(900)), ("b", Some(2500))]),
+                &only_a
+            ),
+            Verdict::Better
+        );
+        assert_eq!(
+            judge(&base, &results(&[("a", Some(900)), ("b", None)]), &only_a),
+            Verdict::Fails("b".to_string())
+        );
+        // Compromise: the same is a trade-off.
+        assert_eq!(
+            judge(
+                &base,
+                &results(&[("a", Some(900)), ("b", Some(2500))]),
+                &counting(&["a", "b"], None)
+            ),
+            Verdict::TradeOff
+        );
+    }
+
+    #[test]
+    fn allow_loss_admits_a_loss_within_it_where_the_mean_change_gains() {
+        let base = results(BASE);
+        let loss = counting(&["a", "b"], Some(5.0));
+        // a −10 %, b +4 %: within 5 %, and the mean, −3 %, gains.
+        assert_eq!(
+            judge(
+                &base,
+                &results(&[("a", Some(900)), ("b", Some(2080))]),
+                &loss
+            ),
+            Verdict::AdmittedLoss
+        );
+        // a −1 %, b +4 %: the mean, +1.5 %, loses.
+        assert_eq!(
+            judge(
+                &base,
+                &results(&[("a", Some(990)), ("b", Some(2080))]),
+                &loss
+            ),
+            Verdict::TradeOff
+        );
+        // a −20 %, b +6 %: beyond 5 %.
+        assert_eq!(
+            judge(
+                &base,
+                &results(&[("a", Some(800)), ("b", Some(2120))]),
+                &loss
+            ),
+            Verdict::TradeOff
+        );
+        // A small variant's loss weighs as a large one's: each in per cent of
+        // its own area, a −4 % and b +4 % gain nothing in total.
+        assert_eq!(
+            judge(
+                &base,
+                &results(&[("a", Some(960)), ("b", Some(2080))]),
+                &loss
+            ),
+            Verdict::TradeOff
+        );
+    }
+
+    fn fake(changes: &[(&str, Vec<(&'static str, i64)>)]) -> Fake {
+        Fake {
+            base: results(BASE),
+            changes: changes
+                .iter()
+                .map(|(n, c)| (n.to_string(), c.clone()))
+                .collect(),
+            pair: None,
+            rounds: 0,
+        }
+    }
+
+    fn candidates(fake: &Fake, names: &[&str]) -> Vec<(Vec<Edit>, Results)> {
+        names
+            .iter()
+            .map(|n| (vec![edit(n)], fake.draw(&[edit(n)])))
+            .collect()
+    }
+
+    #[test]
+    fn the_admitted_candidates_combine_best_first_where_it_gains() {
+        let mut fake = fake(&[
+            ("e1", vec![("a", -100)]),
+            ("e2", vec![("b", -100)]),
+            ("e3", vec![("a", -200), ("b", 100)]),
+        ]);
+        // e3 makes e1 worth less: together they lose a.
+        fake.pair = Some(("e1".into(), "e2".into(), vec![("b", 300)]));
+        let all = counting(&["a", "b"], None);
+        let given = candidates(&fake, &["e1", "e2", "e3"]);
+        let base = fake.base.clone();
+        let combined = combine(&base, &all, &given, &mut |s| fake.confirm(s)).unwrap();
+        // e1 gains −10 % of a, e2 −5 % of b: e1 first; with e2 b loses, so
+        // e2 isn't kept; e3, a trade-off, isn't admitted.
+        assert_eq!(combined.edits, [edit("e1")]);
+        assert_eq!(combined.combined, [0]);
+        // Without the interaction, both.
+        fake.pair = None;
+        let combined = combine(&base, &all, &given, &mut |s| fake.confirm(s)).unwrap();
+        assert_eq!(combined.edits, [edit("e1"), edit("e2")]);
+        assert_eq!(
+            combined.results,
+            results(&[("a", Some(900)), ("b", Some(1900))])
+        );
+        // None admitted: no combination.
+        assert_eq!(
+            combine(&base, &all, &given[2..], &mut |s| fake.confirm(s)),
+            None
+        );
+    }
+
+    #[test]
+    fn a_candidate_past_the_best_prefix_joins_in_a_later_round() {
+        // e2 spoils e1, so the prefixes stop at e1; e3, after e2 by its gain,
+        // joins the combination in the next round.
+        let mut fake = fake(&[
+            ("e1", vec![("a", -100)]),
+            ("e2", vec![("b", -100)]),
+            ("e3", vec![("b", -40)]),
+        ]);
+        fake.pair = Some(("e1".into(), "e2".into(), vec![("a", 300)]));
+        let all = counting(&["a", "b"], None);
+        let given = candidates(&fake, &["e1", "e2", "e3"]);
+        let base = fake.base.clone();
+        let combined = combine(&base, &all, &given, &mut |s| fake.confirm(s)).unwrap();
+        assert_eq!(combined.edits, [edit("e1"), edit("e3")]);
+        assert_eq!(combined.combined, [0, 2]);
+        assert_eq!(
+            combined.results,
+            results(&[("a", Some(900)), ("b", Some(1960))])
+        );
+        // The prefixes, then two rounds: e3 joins, then e2 is tried again.
+        assert_eq!(fake.rounds, 3);
+    }
+
+    #[test]
+    fn an_added_candidate_must_better_the_mean_against_the_base() {
+        // The reviewer's case: with `--allow-loss=10`, e1 alone is a −25 %
+        // mean, e1 and e2 together −24 %; against e1's areas the pair is an
+        // admitted loss (−10 % and +7 %), but it worsens the mean against the
+        // base, which ranks the proposals, so it isn't taken.
+        let base = results(&[("a", Some(1000)), ("b", Some(1000))]);
+        let loss = counting(&["a", "b"], Some(10.0));
+        let given = vec![
+            (
+                vec![edit("e1")],
+                results(&[("a", Some(500)), ("b", Some(1000))]),
+            ),
+            (
+                vec![edit("e2")],
+                results(&[("a", Some(1000)), ("b", Some(900))]),
+            ),
+        ];
+        let mut rounds = 0;
+        let combined = combine(&base, &loss, &given, &mut |sequences| {
+            rounds += 1;
+            sequences
+                .iter()
+                .map(|s| {
+                    Some(if s.len() == 2 {
+                        results(&[("a", Some(450)), ("b", Some(1070))])
+                    } else {
+                        results(&[("a", Some(500)), ("b", Some(1000))])
+                    })
+                })
+                .collect()
+        })
+        .unwrap();
+        assert_eq!(combined.edits, [edit("e1")]);
+        assert_eq!(combined.combined, [0]);
+        assert_eq!(rounds, 2, "the prefixes and one round of additions");
+    }
+
+    #[test]
+    fn pruning_drops_each_edit_whose_removal_loses_nothing() {
+        let mut fake = fake(&[
+            ("e1", vec![("a", -100)]),
+            ("e2", vec![]),
+            ("e3", vec![]),
+            ("e4", vec![("b", -100)]),
+        ]);
+        let all = counting(&["a", "b"], None);
+        let edits = vec![edit("e1"), edit("e2"), edit("e3"), edit("e4")];
+        let combined = Combined {
+            results: fake.draw(&edits),
+            edits,
+            combined: vec![0],
+        };
+        let (kept, dropped, found) = prune(&all, &combined, &mut |s| fake.confirm(s));
+        assert_eq!(kept, [edit("e1"), edit("e4")]);
+        assert_eq!(dropped, [edit("e2"), edit("e3")]);
+        assert_eq!(found, combined.results);
+        // Every removal at once, then the pruned set: two rounds.
+        assert_eq!(fake.rounds, 2);
+        // e2 and e3 each lose nothing alone but together a gets worse: one
+        // by one, e2 is dropped, and e3 kept.
+        fake.pair = Some(("e2".into(), "e3".into(), vec![("a", -50)]));
+        fake.rounds = 0;
+        let edits = vec![edit("e1"), edit("e2"), edit("e3")];
+        let combined = Combined {
+            results: fake.draw(&edits),
+            edits,
+            combined: vec![0],
+        };
+        let (kept, dropped, _) = prune(&all, &combined, &mut |s| fake.confirm(s));
+        assert_eq!(
+            kept,
+            [edit("e1"), edit("e2"), edit("e3")],
+            "neither alone loses nothing"
+        );
+        assert!(dropped.is_empty());
+        // Each removal loses here (e2 or e3 alone undoes the pair's gain), so
+        // nothing is dropped in one round.
+        assert_eq!(fake.rounds, 1);
+    }
+
+    #[test]
+    fn pruning_falls_back_to_one_by_one_where_dropping_all_loses() {
+        // e2 and e3: either alone may go, as the other carries the gain; both
+        // together lose it.
+        let mut fake = fake(&[
+            ("e1", vec![("a", -100)]),
+            ("e2", vec![("b", -100)]),
+            ("e3", vec![("b", -100)]),
+        ]);
+        fake.pair = Some(("e2".into(), "e3".into(), vec![("b", 100)]));
+        let all = counting(&["a", "b"], None);
+        let edits = vec![edit("e1"), edit("e2"), edit("e3")];
+        let combined = Combined {
+            results: fake.draw(&edits),
+            edits,
+            combined: vec![0],
+        };
+        let (kept, dropped, found) = prune(&all, &combined, &mut |s| fake.confirm(s));
+        assert_eq!(kept, [edit("e1"), edit("e3")]);
+        assert_eq!(dropped, [edit("e2")]);
+        assert_eq!(found, combined.results);
+    }
+}
+
+mod singling {
+    use super::{at, labelled, track};
+    use crate::writeback::{Placed, list_edits};
+
+    #[test]
+    fn merge_order_ignores_heights_for_single_edits_but_not_for_write_back() {
+        // Write-back doesn't merge tracks at heights apart; a single edit
+        // would, where the wires don't pass (singles.rs).
+        let tracks: Vec<Placed> = vec![
+            track("t1", vec![at(500, 0, 10)]),
+            track("t2", vec![at(300, 20, 30)]),
+        ];
+        let mut fresh = |b: &str| format!("{b}_2");
+        assert!(labelled(&list_edits(&tracks, &mut fresh)).is_empty());
+        assert_eq!(
+            crate::writeback::merge_order(&tracks[0], &tracks[1], false),
+            Some(vec![
+                stick_frontend::Which::Upper,
+                stick_frontend::Which::Lower
+            ])
+        );
+    }
+}
+
+mod imaged {
+    use std::collections::BTreeMap;
+
+    use stick_frontend::{Document, RowsEntry, apply, print};
+
+    use super::{diagram, document};
+    use crate::report::{DrawReport, FrameReport, TrackReport, WireReport};
+    use crate::singles::singles;
+    use crate::writeback::{Inexpressible, inexpressible, write_back};
+
+    /// A report of `document`'s tracks, each wire of each at the height
+    /// given for it, by its track's label, x 0 to 10 on m2.
+    fn stood(document: &Document, heights: &[(&str, &[i64])]) -> DrawReport {
+        let mut tracks = Vec::new();
+        for entry in &document.layout.frames[0].thing.rows {
+            let found: Vec<_> = match entry {
+                RowsEntry::Track(t) => vec![t],
+                RowsEntry::Row(r) => r.thing.above.iter().chain(&r.thing.below).collect(),
+                _ => Vec::new(),
+            };
+            for track in found {
+                let label = track.label.as_ref().unwrap().value.clone();
+                let Some((_, ys)) = heights.iter().find(|(l, _)| **l == label) else {
+                    continue;
+                };
+                tracks.push(TrackReport {
+                    label,
+                    wires: track
+                        .thing
+                        .wires
+                        .iter()
+                        .zip(ys.iter())
+                        .map(|(w, &y)| WireReport {
+                            start: w.range.start,
+                            end: w.range.end,
+                            y,
+                            x_low: 0,
+                            x_high: 10,
+                            layer: "m2".into(),
+                            ..Default::default()
+                        })
+                        .collect(),
+                    ..Default::default()
+                });
+            }
+        }
+        DrawReport {
+            frames: vec![FrameReport {
+                tracks,
+                ..Default::default()
+            }],
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn a_single_edit_is_made_with_its_images_edit() {
+        // The mirror fixture: under mirror_y, t1 and t4 are each other's
+        // images, and t2 and t3; swapping t1 and t2 needs t4 and t3 swapped
+        // too, in the same sequence.
+        let text = diagram(
+            "                t1 := track(wire(\"a\", c1, c2)),
+                t2 := track(wire(\"a\", c3, c4)),
+                t3 := track(wire(\"a\", c3, c4)),
+                t4 := track(wire(\"a\", c1, c2)),
+",
+        )
+        .replace(
+            "            ],\n        ),\n    ],\n)\n",
+            "            ],\n            symmetry = [\n                mirror_y(),\n            ],\n        ),\n    ],\n)\n",
+        );
+        let document = document(&text);
+        let report = stood(
+            &document,
+            &[
+                ("t1", &[400]),
+                ("t2", &[300]),
+                ("t3", &[200]),
+                ("t4", &[100]),
+            ],
+        );
+        let images: BTreeMap<String, String> =
+            [("t1", "t4"), ("t4", "t1"), ("t2", "t3"), ("t3", "t2")]
+                .iter()
+                .map(|(a, b)| (a.to_string(), b.to_string()))
+                .collect();
+        let found: Vec<Vec<String>> = singles(&document, &report, &images)
+            .iter()
+            .map(|s| s.iter().map(ToString::to_string).collect())
+            .collect();
+        let pair = vec![
+            "move t2 --above=t1".to_string(),
+            "move t3 --below=t4".to_string(),
+        ];
+        assert!(found.contains(&pair), "{found:?}");
+        // The middle pair is its own image: its swap needs none.
+        assert!(
+            found.contains(&vec!["move t3 --above=t2".to_string()]),
+            "{found:?}"
+        );
+        // A track without an image, as one beyond a statement's lines, gives
+        // its edits none.
+        let partial: BTreeMap<String, String> = [("t3", "t2"), ("t2", "t3")]
+            .iter()
+            .map(|(a, b)| (a.to_string(), b.to_string()))
+            .collect();
+        let found: Vec<Vec<String>> = singles(&document, &report, &partial)
+            .iter()
+            .map(|s| s.iter().map(ToString::to_string).collect())
+            .collect();
+        assert!(
+            found.contains(&vec!["move t2 --above=t1".to_string()]),
+            "{found:?}"
+        );
+        // The sequence leaves the tracks in mirrored order.
+        let mut edited = document.clone();
+        for words in &pair {
+            let edit =
+                stick_frontend::Edit::parse(&words.split_whitespace().collect::<Vec<_>>()).unwrap();
+            edited = apply(&edited, &edit).unwrap();
+        }
+        let printed = print(&edited);
+        let at = |label: &str| printed.find(&format!("{label} :=")).unwrap();
+        assert!(
+            at("t2") < at("t1") && at("t1") < at("t4") && at("t4") < at("t3"),
+            "{printed}"
+        );
+    }
+
+    /// A channel of a run track above a row and the row's own track above
+    /// it: two lists of one channel.
+    fn crossing() -> String {
+        diagram(
+            "                t1 := track(wire(\"a\", c1, c2), wire(\"a\", c3, c4)),
+                pair := row(
+                    \"M1 M2\",
+                    above = [ta := track(wire(\"a\", c5, c6))],
+                    sd = \"up\",
+                ),
+",
+        )
+        .replace("left_end(top, bottom)", "left_end(top, pair, bottom)")
+        .replace("right_end(top, bottom)", "right_end(top, pair, bottom)")
+    }
+
+    #[test]
+    fn a_crossing_that_writes_back_nothing_is_still_inexpressible() {
+        // `ta`, of the row's `above`, stood above `t1`, of the run: each list
+        // has one track, so the write-back has no edit, but the crossing is
+        // there to report.
+        let document = document(&crossing());
+        let report = stood(&document, &[("t1", &[300, 300]), ("ta", &[500])]);
+        assert!(write_back(&document, &report, |_| true).is_empty());
+        assert_eq!(
+            inexpressible(&document, &report, |_| true),
+            [Inexpressible {
+                channel: "between `top` and `pair`".into(),
+                track: "ta".into(),
+                list: "`pair`'s `above`".into(),
+                beyond: "t1".into(),
+            }]
+        );
+    }
+
+    #[test]
+    fn a_wire_below_the_lower_list_is_inexpressible_whatever_the_middles() {
+        // `t1`'s wires at 100 and 0, `ta`'s at 40: the middles, 50 and 40,
+        // stay in order, but `t1`'s wire at 0 stands below `ta`, which no edit
+        // keeps.
+        let document = document(&crossing());
+        let report = stood(&document, &[("t1", &[100, 0]), ("ta", &[40])]);
+        assert_eq!(
+            inexpressible(&document, &report, |_| true)
+                .iter()
+                .map(|p| (p.track.as_str(), p.beyond.as_str()))
+                .collect::<Vec<_>>(),
+            [("ta", "t1")]
+        );
+        // In order, wire by wire, nothing is.
+        let report = stood(&document, &[("t1", &[100, 60]), ("ta", &[40])]);
+        assert!(inexpressible(&document, &report, |_| true).is_empty());
+    }
+}

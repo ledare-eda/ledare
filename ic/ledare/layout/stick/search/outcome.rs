@@ -5,9 +5,9 @@
 
 use crate::report::{DrawReport, FailureKind, Stage};
 
-/// The cell's area in µm², of a draw whose every stage passed; `None` of
+/// The cell's area in nm², of a draw whose every stage passed; `None` of
 /// one that failed, whatever cell its report keeps.
-pub fn area(report: &DrawReport) -> Option<f64> {
+pub fn passed_area(report: &DrawReport) -> Option<i64> {
     if !report.outcome.as_option().is_some_and(|o| o.passed) {
         return None;
     }
@@ -15,7 +15,23 @@ pub fn area(report: &DrawReport) -> Option<f64> {
         .cell
         .as_option()
         .filter(|cell| cell.area > 0)
-        .map(|cell| cell.area as f64 / 1e6)
+        .map(|cell| cell.area)
+}
+
+/// [`passed_area`] in µm².
+pub fn area(report: &DrawReport) -> Option<f64> {
+    passed_area(report).map(|area| area as f64 / 1e6)
+}
+
+/// The lowering's CPU time, in seconds, where the draw reached it:
+/// informational, as no decision reads it.
+pub fn lowering_cpu(report: &DrawReport) -> f64 {
+    report.work.as_option().map_or(0.0, |work| {
+        work.cpu
+            .iter()
+            .find(|t| t.stage.as_known() == Some(Stage::LOWERING))
+            .map_or(0.0, |t| t.seconds)
+    })
 }
 
 /// What a report says in a few words: its area and size where it passed,

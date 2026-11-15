@@ -57,7 +57,7 @@ pub struct Placed {
 
 impl Placed {
     /// The lowest and the highest of its wires' heights, if any stands.
-    fn heights(&self) -> Option<(i64, i64)> {
+    pub(crate) fn heights(&self) -> Option<(i64, i64)> {
         let ys = self.wires.iter().flatten().map(|at| at.y);
         let low = ys.clone().min()?;
         Some((low, ys.max()?))
@@ -129,7 +129,7 @@ pub fn list_edits(tracks: &[Placed], fresh: &mut impl FnMut(&str) -> String) -> 
             merged = Some(track);
             continue;
         };
-        match merge_order(&upper, &track) {
+        match merge_order(&upper, &track, true) {
             Some(order) => {
                 edits.push(Edit::Merge {
                     upper: upper.label.clone(),
@@ -178,13 +178,13 @@ fn straddling(model: &[Placed]) -> Option<(usize, i64)> {
 
 /// The order of the merge of `upper` and `lower`, of each wire of the
 /// merged track which track it is of, where the two stand at overlapping
-/// heights, no wire of one and wire of the other pass each other, and
-/// their wires ordered by their left ends keep each track's own order;
-/// `None` where not.
-fn merge_order(upper: &Placed, lower: &Placed) -> Option<Vec<Which>> {
+/// heights, if `heights` asks it, no wire of one and wire of the other pass
+/// each other, and their wires ordered by their left ends keep each
+/// track's own order; `None` where not.
+pub(crate) fn merge_order(upper: &Placed, lower: &Placed, heights: bool) -> Option<Vec<Which>> {
     let (ul, uh) = upper.heights()?;
     let (ll, lh) = lower.heights()?;
-    if ul > lh || ll > uh {
+    if heights && (ul > lh || ll > uh) {
         return None;
     }
     for a in upper.wires.iter().flatten() {
@@ -252,16 +252,20 @@ fn tracks_of(document: &Document) -> BTreeMap<String, &Labelled<Track>> {
     found
 }
 
-/// The edits that write back what the freed lowering of `report` chose of
-/// the lists whose tracks `frees` all frees, of `document`, the text that
-/// it was drawn from: each list's (`list_edits`), lists in the order of the
-/// text, a split's new track labelled after its track, `_2` on, by the first
-/// name free.
-pub fn write_back(
-    document: &Document,
-    report: &DrawReport,
-    frees: impl Fn(&str) -> bool,
-) -> Vec<Edit> {
+/// A channel's list where a lowering stood its tracks.
+pub(crate) struct PlacedList {
+    /// The channel's name ("between `a` and `b`").
+    pub channel: String,
+    /// The list, in words: "the channel's run", "`r`'s `above`".
+    pub list: String,
+    /// Its tracks, top to bottom as written, where each stood.
+    pub tracks: Vec<Placed>,
+}
+
+/// Each channel's lists of `document`, the text that `report` was drawn
+/// from, where its lowering stood their tracks, in the order of the text,
+/// channels and lists.
+pub(crate) fn placed_lists(document: &Document, report: &DrawReport) -> Vec<Vec<PlacedList>> {
     // Where each wire stood, by its track and its definition's range.
     let mut stood: BTreeMap<(String, u32, u32), At> = BTreeMap::new();
     for frame in &report.frames {
@@ -280,43 +284,142 @@ pub fn write_back(
         }
     }
     let tracks = tracks_of(document);
+    channels(document)
+        .into_iter()
+        .map(|channel| {
+            channel
+                .lists
+                .iter()
+                .map(|list| PlacedList {
+                    channel: channel.name.clone(),
+                    list: match &list.place {
+                        crate::channels::Place::Run => "the channel's run".to_string(),
+                        crate::channels::Place::Above(row) => format!("`{row}`'s `above`"),
+                        crate::channels::Place::Below(row) => format!("`{row}`'s `below`"),
+                    },
+                    tracks: list
+                        .tracks
+                        .iter()
+                        .map(|label| Placed {
+                            label: label.clone(),
+                            wires: tracks.get(label).map_or_else(Vec::new, |track| {
+                                track
+                                    .thing
+                                    .wires
+                                    .iter()
+                                    .map(|wire| {
+                                        stood
+                                            .get(&(label.clone(), wire.range.start, wire.range.end))
+                                            .cloned()
+                                    })
+                                    .collect()
+                            }),
+                        })
+                        .collect(),
+                })
+                .collect()
+        })
+        .collect()
+}
+
+/// A new label maker for `document`: of a track's label, the first of
+/// `<label>_2`, `<label>_3`, ... that nothing binds, nor an earlier call
+/// gave.
+pub(crate) fn fresh_labels(document: &Document) -> impl FnMut(&str) -> String {
     let mut bound: BTreeSet<String> = bound_names(document);
-    let mut fresh = |base: &str| -> String {
-        (2..)
+    move |base: &str| -> String {
+        let name = (2..)
             .map(|k| format!("{base}_{k}"))
             .find(|name| !bound.contains(name))
-            .inspect(|name| {
-                bound.insert(name.clone());
-            })
-            .expect("a free name")
-    };
+            .expect("a free name");
+        bound.insert(name.clone());
+        name
+    }
+}
+
+/// The edits that write back what the freed lowering of `report` chose of
+/// the lists whose tracks `frees` all frees, of `document`, the text that
+/// it was drawn from: each list's (`list_edits`), lists in the order of the
+/// text, a split's new track labelled after its track, `_2` on, by the first
+/// name free.
+pub fn write_back(
+    document: &Document,
+    report: &DrawReport,
+    frees: impl Fn(&str) -> bool,
+) -> Vec<Edit> {
+    let mut fresh = fresh_labels(document);
     let mut edits = Vec::new();
-    for channel in channels(document) {
-        for list in &channel.lists {
-            if !list.tracks.iter().all(|t| frees(t)) {
+    for lists in placed_lists(document, report) {
+        for list in lists {
+            if !list.tracks.iter().all(|t| frees(&t.label)) {
                 continue;
             }
-            let placed: Vec<Placed> = list
-                .tracks
-                .iter()
-                .map(|label| Placed {
-                    label: label.clone(),
-                    wires: tracks.get(label).map_or_else(Vec::new, |track| {
-                        track
-                            .thing
-                            .wires
-                            .iter()
-                            .map(|wire| {
-                                stood
-                                    .get(&(label.clone(), wire.range.start, wire.range.end))
-                                    .cloned()
-                            })
-                            .collect()
-                    }),
-                })
-                .collect();
-            edits.extend(list_edits(&placed, &mut fresh));
+            edits.extend(list_edits(&list.tracks, &mut fresh));
         }
     }
     edits
+}
+
+/// A track of a freed solve that stood beyond its list, among another
+/// list's tracks of its channel, which no track edit can move it to
+/// (stick_format.md, "Editing tracks"): a track of a row's `above` among
+/// the run above the row, say.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Inexpressible {
+    /// Its channel's name.
+    pub channel: String,
+    /// The track's label.
+    pub track: String,
+    /// Its list, in words.
+    pub list: String,
+    /// The track of the list written above its own that one of its wires
+    /// stood above.
+    pub beyond: String,
+}
+
+/// The tracks of `report`'s freed solve, of the channels whose tracks
+/// `frees` all frees, that stood beyond their lists: of two lists of a
+/// channel, one written above the other, each track of the lower list of
+/// which a wire stood above a wire of a track of the upper list on their
+/// common layer, each wire at its run's height, a wire without a horizontal
+/// piece at its stops', as the write-back counts it. No edit keeps such
+/// heights: a track stays in its list, and the strict order binds the two
+/// lists' tracks on their common layers. Each such track once, with the
+/// first track of the upper list that it stood beyond.
+pub fn inexpressible(
+    document: &Document,
+    report: &DrawReport,
+    frees: impl Fn(&str) -> bool,
+) -> Vec<Inexpressible> {
+    let mut found = Vec::new();
+    for lists in placed_lists(document, report) {
+        if !lists
+            .iter()
+            .flat_map(|l| &l.tracks)
+            .all(|t| frees(&t.label))
+        {
+            continue;
+        }
+        for (j, lower) in lists.iter().enumerate() {
+            for track in &lower.tracks {
+                let beyond = lists[..j].iter().flat_map(|l| &l.tracks).find(|up| {
+                    track.wires.iter().flatten().any(|w| {
+                        up.wires
+                            .iter()
+                            .flatten()
+                            .any(|u| u.layer == w.layer && w.y > u.y)
+                    })
+                });
+                if let Some(up) = beyond {
+                    found.push(Inexpressible {
+                        channel: lower.channel.clone(),
+                        track: track.label.clone(),
+                        list: lower.list.clone(),
+                        beyond: up.label.clone(),
+                    });
+                }
+            }
+        }
+    }
+    found
 }

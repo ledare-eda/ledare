@@ -210,7 +210,8 @@ descriptor_set(
         cmd = "$(execpath @protobuf//:protoc) --descriptor_set_in=$(execpath :check_fixture_block_descriptors) " +
               "--encode=%s %s < $(execpath check_fixtures/%s.txtpb) > $@" % (message, proto, name),
         tools = ["@protobuf//:protoc"],
-        visibility = ["//visibility:private"],
+        # The search's tests check their diagrams in this block too.
+        visibility = ["//ic/ledare/layout/stick/search:__pkg__"],
     )
     for name, message, proto in [
         ("circuit", "ledare.Package", "ic/ledare/circuit/circuit.proto"),

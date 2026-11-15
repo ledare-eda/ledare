@@ -20,10 +20,14 @@
 #![deny(missing_docs)]
 
 pub mod channels;
+pub mod choose;
+pub mod diff;
 pub mod outcome;
+pub mod singles;
 pub mod writeback;
 
 #[cfg(test)]
 mod tests;
 
 pub use draw_report_rust_proto::ledare::stick::search as report;
+pub use search_report_rust_proto::ledare::stick::search as search_report;

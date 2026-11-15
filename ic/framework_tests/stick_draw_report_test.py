@@ -2,8 +2,10 @@
 (stick_draw_report.py): the kind of each failure that a lowering raises, as
 the lowering's own message gives it; where the tracks and columns of the
 expansion's index stand by the points that a lowering placed; the report's
-text, which reads back as itself; and that its blocks' PDKs are the BUILD
-file's, which the test's arguments give, `--pdks=block:pdk,pdk` each."""
+text, which reads back as itself; and that its blocks' PDKs, declared
+variants and undrawn variants are the BUILD file's, which the test's
+arguments give, `--pdks=block:pdk,pdk`, `--variants=block:name,name` and
+`--undrawn=block:pdk` each."""
 
 from __future__ import annotations
 
@@ -28,6 +30,9 @@ from ic.ledare.layout.stick.search import draw_report_pb2 as pb
 # The test's arguments: each diagram's block's PDKs, as the BUILD file
 # gives them.
 GIVEN: dict[str, tuple[str, ...]] = {}
+# Its declared variants, and those that its diagram isn't of.
+VARIANTS: dict[str, tuple[str, ...]] = {}
+UNDRAWN: set[tuple[str, str]] = set()
 
 
 class FailureKindTest(unittest.TestCase):
@@ -179,12 +184,24 @@ class PdksTest(unittest.TestCase):
     def test_the_blocks_pdks_are_the_build_files(self) -> None:
         self.assertEqual(report.PDKS, GIVEN)
 
+    def test_the_blocks_variants_are_the_build_files(self) -> None:
+        self.assertEqual(report.VARIANTS, VARIANTS)
+        self.assertEqual(report.UNDRAWN, UNDRAWN)
+
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--pdks", action="append", default=[])
+    parser.add_argument("--variants", action="append", default=[])
+    parser.add_argument("--undrawn", action="append", default=[])
     args, rest = parser.parse_known_args()
     for given in args.pdks:
         block, pdks = given.split(":")
         GIVEN[block] = tuple(pdks.split(","))
+    for given in args.variants:
+        block, names = given.split(":")
+        VARIANTS[block] = tuple(names.split(","))
+    for given in args.undrawn:
+        block, pdk = given.split(":")
+        UNDRAWN.add((block, pdk))
     unittest.main(argv=[sys.argv[0], *rest])

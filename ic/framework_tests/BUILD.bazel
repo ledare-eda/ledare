@@ -2134,6 +2134,17 @@ py_test(
             ",".join(pdks),
         )
         for block, (_, pdks) in _STICK_DIAGRAMS.items()
+    ] + [
+        "--variants=%s:%s" % (
+            block,
+            ",".join(names),
+        )
+        for block, names in _STICK_VARIANTS.items()
+    ] + [
+        "--undrawn=%s:%s" % (block, pdk)
+        for variant, pdk in _STICK_FAILURES
+        for block, names in _STICK_VARIANTS.items()
+        if variant in names
     ],
     deps = [
         ":stick_draw_report_library",
@@ -2172,12 +2183,13 @@ py_test(
     ],
 )
 
-# The search for a better track order of a block's diagram, on one declared
-# variant (stick_search.py, which runs //ic/ledare/layout/stick/search's
-# program with the variant's files and the draw program): `bazel run
-# //ic/framework_tests:stick_search -- --block=B --pdk=P --output=DIR
-# [--variant=V] [--diagram=PATH] [--jobs=N]`. Manual, as the designer runs
-# it, never a build or a test.
+# The search for a better track order of a block's diagram, in every
+# declared variant that it is of (stick_search.py, which runs
+# //ic/ledare/layout/stick/search's program with the variants' files and the
+# draw program): `bazel run //ic/framework_tests:stick_search --
+# --block=B --output=DIR [--for=PDK] [--allow-loss=PERCENT]
+# [--singles=none] [--apply] [--diagram=PATH] [--jobs=N]`. Manual, as the
+# designer runs it, never a build.
 py_binary(
     name = "stick_search",
     testonly = True,
@@ -2189,6 +2201,33 @@ py_binary(
     tags = ["manual"],
     deps = [
         ":stick_draw_report_library",
+        "//ic/ledare/layout/stick/search:search_report_py_pb2",
+        "//tools/python:protobuf",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# The search end to end on the voltage divider's eight declared variants,
+# its draws one at a time, as a test uses one CPU: its diagram has no
+# tracks, so the search draws each variant strictly and proposes nothing,
+# and `--apply` leaves the diagram's copy as it was
+# (stick_search_voltage_divider_test.py). It took 7.1 s (2026-11-15),
+# beside a search of 24 draws at once, so small.
+py_test(
+    name = "stick_search_voltage_divider_test",
+    size = "small",
+    srcs = ["stick_search_voltage_divider_test.py"],
+    args = [
+        "--search=$(rlocationpath :stick_search)",
+        "--diagram=$(rlocationpath stick/voltage_divider.stk)",
+    ],
+    data = [
+        "stick/voltage_divider.stk",
+        ":stick_search",
+    ],
+    deps = [
+        "//ic/ledare/layout/stick/search:search_report_py_pb2",
+        "//tools/python:protobuf",
         "@rules_python//python/runfiles",
     ],
 )

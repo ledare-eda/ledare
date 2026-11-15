@@ -4977,6 +4977,40 @@ and a freed order is no layout that a block may draw: "A diagram's orders narrow
 the lowering's choices and never keep a layout legal, ..."); a build's option to
 free (the layout would depend on the lowering's choice, which no text records).
 
+**The search for a better track order proposes, the designer accepts: it runs
+only when the designer asks, never in a build; it proposes one text for every
+declared variant, edits that `stick_frontend::edit` accepts in each, never an
+order under `when`; it judges each candidate in every variant, better everywhere
+or a trade-off, the counted variants every variant or one PDK's (`--for`), every
+other still to pass; and it writes the diagram only with `--apply`, of a
+proposal that every variant's strict draw passed, and only where the diagram is
+still the text that it read, with no lockfile.** stick_format.md, "Searching for
+a better track order", says how it runs. A block has one diagram, so an order
+chosen for one variant is drawn in all: a candidate from one variant's freed
+solve is judged in each, as its text would be built, and one that fails in any
+is refused, however much it gains elsewhere. Optimizing for one PDK is a mode of
+its own, the simpler case, where only that PDK's variants count and the table
+shows the others' changes; without it, the search combines the candidates better
+everywhere, and lists the trade-offs with each variant's change, a heuristic
+over the candidates tried, which the report says, not an optimum across the
+variants. `--allow-loss` admits a loss within its bound where the counted
+variants' changes, each in per cent of the variant's own strict area, gain in
+the mean, so that a small variant weighs as a large one; a combination grows
+only where it betters that mean against the diagram's draws, whose areas rank
+every proposal. The search draws a copy of the text that it read, and refuses an
+output that holds the diagram, so that nothing but `--apply` writes it. The
+proposal is pruned of each edit whose removal makes no counted variant worse, so
+the designer reviews as few edits as its gain needs. The diagram's text is the
+only record of what the search found; the designer accepts it into the text, or
+doesn't (the user's decisions of 2026-11-15). *Rejected:* an order per PDK or
+per variant under `when` (two diagrams' worth of orders in one, which no
+designer chose); judging a candidate in the variant whose solve proposed it
+alone (the text serves every variant); summing areas across variants (the larger
+PDK's cells would outweigh the smaller's); a search that writes the diagram by
+default, or in a build (the layout would follow the lowering's choices, not a
+text that a designer read); a lockfile of the search's result
+(proposals/lowering.md, "Without a lockfile").
+
 **Stick's expansion writes a variant's rows' declarations as Python's API writes
 them, each made and checked by the rows' crate's own parsers and checks, and
 names what a diagram doesn't from its labels, never from a count: a ring by its
