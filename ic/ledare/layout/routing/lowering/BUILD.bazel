@@ -1076,12 +1076,18 @@ py_proto_library(
 
 # The Python lowering and the Rust that replaces it compared on a recording's
 # requests (compare.py), `bazel run` on the recording's directory: each
-# request's result and traces both ways, the Python's kept beside it.
+# request's result and traces both ways, each in a process of its own, the
+# Python's kept beside it. Its main module (compare_main.py) holds BLAS and
+# OpenMP to one thread, in its process and in the Python's workers.
 py_binary(
     name = "compare",
     testonly = True,
-    srcs = ["compare.py"],
+    srcs = [
+        "compare.py",
+        "compare_main.py",
+    ],
     data = [":lower_rust"],
+    main = "compare_main.py",
     deps = [
         ":comparison_py_pb2",
         ":lower",
@@ -1090,27 +1096,32 @@ py_binary(
         ":lowering_py_pb2",
         ":trace_py_pb2",
         ":tracing",
+        "//ic/ledare:threads",
         "@rules_python//python/runfiles",
     ],
 )
 
-# The comparison on the curated corpus whole (22 requests, each of which the
-# Rust stops at, not yet), its cache read, rebuilt, pruned and refused, a
-# run kept for its own request and key, a trace and a result changed by hand,
-# bugs and stops that say more, the two programs' exits on bad requests and
-# past the file-size limit, OR-Tools' known stderr lines dropped and no
-# other, and a Rust panic of an extension's a bug's. The Python lowers the corpus twice and a few
-# requests more, about 4 s in all; its cache, under the test's temporary
-# directory, is about 1 MB.
+# The comparison on the curated corpus whole (22 requests), each request's
+# Python run in a process of its own, two requests at a time on each side
+# (cpu:4); its cache read, rebuilt, pruned and refused, a run kept for its own
+# request and key, the key changed by how the library runs, a trace and a
+# result changed by hand, bugs and stops that say more, the two programs'
+# exits on bad requests and past the file-size limit, OR-Tools' known stderr
+# lines dropped and no other, and a Rust panic of an extension's a bug's. The
+# Python lowers the corpus twice, in its workers, and a few requests more in
+# the test's process: about 9 s alone (3.4 s in one process), so up to about
+# 18 s in a full run, which a small test's minute doesn't hold four times;
+# its cache, under the test's temporary directory, is about 1 MB.
 py_test(
     name = "compare_test",
-    size = "small",
+    size = "medium",
     srcs = ["compare_test.py"],
     data = [
         ":corpus_whole",
         ":lower",
         ":lower_rust",
     ],
+    tags = ["cpu:4"],
     deps = [
         ":compare",
         ":comparison_py_pb2",

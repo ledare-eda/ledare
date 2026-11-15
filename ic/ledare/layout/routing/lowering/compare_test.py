@@ -7,12 +7,15 @@ far the same, but one that the keep-off stops after its assembly, and a
 drawing's, which the port doesn't begin; a conflict's message rendered from the
 Rust's own fields, the same, a factor or a bound that only the text shows
 differing, and a Python message that its fields don't render the
-comparison's own fault;
+comparison's own fault; each request's Python run made in a process of its
+own, none twice and none the comparison's, two requests at a time;
 its cache read again under its key, rebuilt under another, whose directory
 it removes, taking one removed already as removed, and a directory that is
-no cache's refused, but for a marker half written; a run kept for one
-request not read as another's at its place, and a cache of another key,
-held at the same time, neither read nor written; a request whose Rust trace
+no cache's refused, but for a marker half written, as is a count of jobs
+under one; a run kept for one request not read as another's at its place,
+and a cache of another key, held at the same time, neither read nor
+written; the key changed by how the comparison runs the library; a request
+whose Rust trace
 so far is the Python's start, which is "not yet" until one event of the
 Python's trace is changed by hand, or the Rust says more than that it
 stops, writes a result or begins no trace of its entry; a result that is the
@@ -39,7 +42,7 @@ import resource
 import subprocess
 import tempfile
 import unittest
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from unittest import mock
@@ -110,10 +113,27 @@ def _requests() -> list[lowering_pb2.LoweringRequest]:
 
 
 def _compared(*argv: str) -> tuple[int, list[str]]:
+    """The comparison on the curated corpus whole, two requests at a time
+    on each side (the test's four CPUs), and what it printed."""
     said = io.StringIO()
     with contextlib.redirect_stdout(said):
-        status = compare.main([str(_CORPUS), *argv])
+        status = compare.main([str(_CORPUS), "--jobs=2", *argv])
     return status, said.getvalue().splitlines()
+
+
+@contextlib.contextmanager
+def _pools() -> Iterator[list[compare.Fresh]]:
+    """Each pool of the Python's runs that the comparison makes within it,
+    with the process of each run that it read."""
+    made: list[compare.Fresh] = []
+
+    class Recorded(compare.Fresh):
+        def __init__(self, jobs: int) -> None:
+            super().__init__(jobs)
+            made.append(self)
+
+    with mock.patch.object(compare, "Fresh", Recorded):
+        yield made
 
 
 @dataclass(frozen=True)
@@ -160,8 +180,15 @@ class CompareTest(unittest.TestCase):
         requests = _requests()
         with tempfile.TemporaryDirectory() as directory:
             cache = Path(directory, "cache")
-            status, lines = _compared(f"--cache={cache}")
+            with _pools() as pools:
+                status, lines = _compared(f"--cache={cache}")
             self.assertEqual(status, 0, "\n".join(lines))
+            # Each request's Python run made in a process of its own, as the
+            # program lowers it: none twice, none the comparison's.
+            (pool,) = pools
+            self.assertEqual(len(pool.processes), len(requests))
+            self.assertEqual(len(set(pool.processes)), len(requests))
+            self.assertNotIn(os.getpid(), pool.processes)
             self.assertRegex(lines[0], r"^the library's key [0-9a-f]{64}$")
             each = lines[1:-1]
             self.assertEqual(len(each), len(requests))
@@ -200,15 +227,14 @@ class CompareTest(unittest.TestCase):
             made = lines[0].split()[-1]
             self.assertTrue((cache / made).is_dir())
             # Read again under its key: the Python doesn't run.
-            with mock.patch.object(compare, "python_run", side_effect=AssertionError):
+            with mock.patch.object(compare.Fresh, "run", side_effect=AssertionError):
                 self.assertEqual(_compared(f"--cache={cache}")[1][1:], lines[1:])
             # Under another, rebuilt, never read, and the other removed.
             (cache / made).rename(cache / "another")
-            with mock.patch.object(
-                compare, "python_run", wraps=compare.python_run
-            ) as ran:
+            with _pools() as pools:
                 self.assertEqual(_compared(f"--cache={cache}")[1][1:], lines[1:])
-            self.assertEqual(ran.call_count, len(requests))
+            (pool,) = pools
+            self.assertEqual(len(set(pool.processes)), len(requests))
             self.assertFalse((cache / "another").exists())
             self.assertTrue((cache / made).is_dir())
             # A directory that holds what is no cache's.
@@ -219,6 +245,10 @@ class CompareTest(unittest.TestCase):
                 self.assertEqual(_compared(f"--cache={other}")[0], 2)
             self.assertIn("is no cache's", said.getvalue())
             self.assertEqual((other / "kept").read_text(), "kept")
+            # A count of jobs under one.
+            with contextlib.redirect_stderr(io.StringIO()) as said:
+                self.assertEqual(_compared(f"--cache={cache}", "--jobs=0")[0], 2)
+            self.assertIn("--jobs=0 is no count of jobs", said.getvalue())
 
     def test_a_run_is_read_for_its_own_request_and_key(self) -> None:
         # Two requests of the corpus that the Python lowers to other
@@ -236,23 +266,20 @@ class CompareTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory, "cache")
             cache = compare.Cache(root, "k")
-            self.assertEqual(cache.run("e", 0, requests[0]), first)
-            with mock.patch.object(
-                compare, "python_run", wraps=compare.python_run
-            ) as ran:
-                self.assertEqual(cache.run("e", 0, other), expected)
-                self.assertEqual(cache.run("e", 0, other), expected)
-            self.assertEqual(ran.call_count, 1)
+            self.assertIsNone(cache.kept("e", 0, requests[0]))
+            cache.keep("e", 0, first)
+            self.assertEqual(cache.kept("e", 0, requests[0]), first)
+            self.assertIsNone(cache.kept("e", 0, other))
+            cache.keep("e", 0, expected)
+            self.assertEqual(cache.kept("e", 0, other), expected)
+            self.assertIsNone(cache.kept("e", 0, requests[0]))
             # A cache of another key, held at the same time: neither removes
             # the other's, and each reads and writes its own alone.
             again = compare.Cache(root, "j")
             self.assertTrue((root / "k" / "e" / "0.binpb").exists())
-            with mock.patch.object(
-                compare, "python_run", wraps=compare.python_run
-            ) as ran:
-                self.assertEqual(again.run("e", 0, other), expected)
-            self.assertEqual(ran.call_count, 1)
-            cache.run("e", 1, requests[0])
+            self.assertIsNone(again.kept("e", 0, other))
+            again.keep("e", 0, expected)
+            cache.keep("e", 1, first)
             self.assertFalse((root / "j" / "e" / "1.binpb").exists())
             self.assertTrue((root / "k" / "e" / "1.binpb").exists())
             # Released, the other's is removed by the next run.
@@ -266,6 +293,13 @@ class CompareTest(unittest.TestCase):
             # removed.
             again._prune(root / "k")
             self.assertTrue((root / "j" / "e" / "0.binpb").exists())
+
+    def test_the_key_reads_how_the_library_runs(self) -> None:
+        # Runs made otherwise, as all in one process, aren't read as its.
+        made = compare.key()
+        self.assertEqual(compare.key(), made)
+        with mock.patch.object(compare, "_HOW", b"each request lowered in one process"):
+            self.assertNotEqual(compare.key(), made)
 
     def test_a_marker_half_written_is_no_one_elses(self) -> None:
         # A directory that a run was marking, or was ended as it did: its

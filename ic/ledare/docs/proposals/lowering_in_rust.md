@@ -385,6 +385,23 @@ optimise: on cut_room_test.py's mirror cases, at a load of about 35 on 32 cores,
 the Python took 35 s of CPU, the Rust of the default build 12 to 17 s, and with
 `-c opt` 1.1 to 1.4 s.
 
+**A process for each request.** The Python lowers each request in a process of
+its own, as the program does, and the Rust. CP-SAT's deterministic time, the
+work, which the metric sums and holds to its budget (Exactness, "The work"), can
+differ in its last bits with what the same process solved before: a comparison
+that lowered request after request in one process gave, on the full recording at
+7c, one native event's work a unit in the last place above what the Python gives
+of that request alone, which the Rust gives too (supplies_test's abutting cell).
+So a pool of worker processes makes the Python's runs, each started anew
+(`spawn`) and lowering one request before it exits, `--jobs` requests at a time
+on each side, 8 unless it says otherwise, and the comparison prints its verdicts
+in the recording's order. The workers hold BLAS and OpenMP to one thread
+(ic/ledare/threads.py), as each loads numpy anew, which took 3 s of CPU a
+process without and 0.2 s with. The cache's key reads how the runs are made, so
+that runs made in one process aren't read as theirs. The comparison of the full
+recording, its Python's runs made again, took about 5 minutes at 8 jobs, where
+the Python's runs alone took about 18 in one process.
+
 **The small suite,** for good, is MR 11.8's curated corpus: about 20 requests
 from Ledare's own fixtures, one per path of the program, each kind of failure
 among them, each small. Step 11's test runs the Python library and the Python

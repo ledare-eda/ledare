@@ -2,7 +2,7 @@
 recording's requests (proposals/lowering_in_rust.md, "Comparing"):
 
     bazel run //ic/ledare/layout/routing/lowering:compare -- <recording> \\
-        [--cache=<dir>]
+        [--cache=<dir>] [--jobs=<n>]
 
 A recording is a directory of the lowering's corpus's entries
 (lowering_corpus.proto), every `.binpb` under it, in the order of their
@@ -10,11 +10,19 @@ paths: the full one that //ic/framework_tests:lowering_requests_record
 writes on demand, or the curated corpus whole (`:corpus_whole`). Each path is
 relative to where `bazel run` was invoked.
 
-Each request is lowered both ways: by the Python, in this process, through
-the program's own function (lower.py's `lowered`) within the test-only
-hook's recording (tracing.py), which gives its result or its refusal and
-the trace of each request of the lowering that it made; and by the Rust
-program (`:lower_rust`, with `--trace`), as a process. Each request is
+Each request is lowered both ways: by the Python, in a process of its own,
+through the program's own function (lower.py's `lowered`) within the
+test-only hook's recording (tracing.py), which gives its result or its
+refusal and the trace of each request of the lowering that it made; and by
+the Rust program (`:lower_rust`, with `--trace`), as a process. Each
+request has a process of its own on both sides, as the program has: the
+solver's work, a double that the lowering sums and holds to its budget, can
+differ in its last bits with what its process solved before, so that a
+Python that lowered request after request in one process would not give
+what the program gives of each. `--jobs` requests are lowered at a time on
+each side (8 unless it says otherwise), the Python's by a pool of worker
+processes, each of which lowers one request and exits (`Fresh`), and the
+results are compared and printed in the recording's order. Each request is
 then, and prints as:
 
 - the same: the Rust wrote the Python's result, byte for byte, and its
@@ -46,7 +54,10 @@ path>/<n>.binpb`, written whole or not at all, as lower.py writes a result,
 with a SHA-256 of the request's bytes, so that a request changed at the
 same place is run again, not read as its. The library's key, which it
 prints, is a SHA-256 of the library as this program runs it, the Python
-sources and the extensions of its runfiles under ic/ledare but its own. A
+sources and the extensions of its runfiles under ic/ledare but its own
+(compare.py and compare_main.py), and of how it runs them (`_HOW`), a process for each request, so that runs
+made otherwise, as an earlier comparison made them all in one process,
+aren't read as its. A
 run reads and writes its own key's directory alone, which it holds under
 a lock (`fcntl.flock`) as long as it runs, and removes each other key's
 that no run holds, so that a run of another library, at the same time,
@@ -65,15 +76,16 @@ import argparse
 import contextlib
 import fcntl
 import hashlib
+import multiprocessing
 import os
 import re
 import shutil
 import subprocess
 import sys
 import tempfile
-from collections import Counter
+from collections import Counter, deque
 from collections.abc import Iterator, Sequence
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ProcessPoolExecutor, ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -94,9 +106,20 @@ from ic.ledare.layout.routing.lowering import (
 _PROGRAM = "_main/ic/ledare/layout/routing/lowering/lower_rust"
 
 # The library's place in the runfiles, which the cache's key reads, and the
-# comparison's own source, which it doesn't.
+# comparison's own sources, which it doesn't.
 _LIBRARY = "_main/ic/ledare"
-_OWN = "ic/ledare/layout/routing/lowering/compare.py"
+_OWN = (
+    "ic/ledare/layout/routing/lowering/compare.py",
+    "ic/ledare/layout/routing/lowering/compare_main.py",
+)
+
+# How this program runs the library, which the cache's key reads too: a
+# change of it makes other runs, which the cache doesn't read as its.
+_HOW = b"each request lowered in a process of its own"
+
+# The requests lowered at a time on each side, unless `--jobs` says
+# otherwise.
+_JOBS = 8
 
 # All that the Rust says where it doesn't lower an entry yet.
 _NOT_YET = re.compile(r"lower: (first|drawing|room_of|needed_room) not yet ported\n")
@@ -129,11 +152,12 @@ class Verdict:
 
 
 def key() -> str:
-    """The cache's key: a SHA-256 of the library as this program runs it,
-    each file of its runfiles under ic/ledare, its Python sources and its
-    extensions, by its path and its bytes, in the order of their paths, but
-    this program's own source."""
-    digest = hashlib.sha256()
+    """The cache's key: a SHA-256 of how this program runs the library
+    (`_HOW`) and of the library as it runs it, each file of its runfiles
+    under ic/ledare, its Python sources and its extensions, by its path and
+    its bytes, in the order of their paths, but this program's own
+    sources."""
+    digest = hashlib.sha256(_HOW + b"\0")
     for name, path in sorted(_library()):
         digest.update(name.encode() + b"\0")
         digest.update(path.read_bytes())
@@ -165,7 +189,7 @@ def _library() -> Iterator[tuple[str, Path]]:
 
 
 def _read(name: str) -> bool:
-    return name != _OWN and name.endswith((".py", ".so"))
+    return name not in _OWN and name.endswith((".py", ".so"))
 
 
 def digest(request: lowering_pb2.LoweringRequest) -> bytes:
@@ -192,6 +216,52 @@ def python_run(request: lowering_pb2.LoweringRequest) -> comparison_pb2.PythonRu
             run.bug = f"{type(error).__name__}: {error}"
     run.traces.extend(traces)
     return run
+
+
+def _fresh(given: bytes) -> tuple[int, bytes]:
+    """What the Python gives of the request whose bytes are ``given``
+    (`python_run`), in a worker process of `Fresh`'s, which lowers it alone
+    and exits: the process's id, and the run's bytes."""
+    run = python_run(lowering_pb2.LoweringRequest.FromString(given))
+    return os.getpid(), run.SerializeToString()
+
+
+class Fresh:
+    """The Python's runs of requests, each in a process of its own, as the
+    program lowers a request: a pool of ``jobs`` worker processes, each
+    started anew, as the program is (``spawn``), and lowering one request
+    before it exits. ``processes`` holds the id of each run's process, in
+    the order in which the runs were read."""
+
+    def __init__(self, jobs: int) -> None:
+        self._pool = ProcessPoolExecutor(
+            jobs,
+            mp_context=multiprocessing.get_context("spawn"),
+            max_tasks_per_child=1,
+        )
+        self.processes: list[int] = []
+
+    def run(
+        self, request: lowering_pb2.LoweringRequest
+    ) -> Future[comparison_pb2.PythonRun]:
+        """The Python's run of ``request``, to come."""
+        found: Future[comparison_pb2.PythonRun] = Future()
+
+        def done(ran: Future[tuple[int, bytes]]) -> None:
+            try:
+                process, run = ran.result()
+            except BaseException as error:  # noqa: BLE001 - passed on whole.
+                found.set_exception(error)
+                return
+            self.processes.append(process)
+            found.set_result(comparison_pb2.PythonRun.FromString(run))
+
+        self._pool.submit(_fresh, request.SerializeToString()).add_done_callback(done)
+        return found
+
+    def close(self) -> None:
+        """Stop the pool: the runs not begun dropped, those begun awaited."""
+        self._pool.shutdown(cancel_futures=True)
 
 
 def rust_run(program: str, request: lowering_pb2.LoweringRequest) -> RustRun:
@@ -479,20 +549,35 @@ class Cache:
             with contextlib.suppress(FileNotFoundError):
                 shutil.rmtree(other)
 
-    def run(
+    def kept(
         self, entry: str, n: int, request: lowering_pb2.LoweringRequest
-    ) -> comparison_pb2.PythonRun:
-        """The Python's run of an entry's ``n``th request: as kept, where
-        it was kept for this request, else made and kept."""
+    ) -> comparison_pb2.PythonRun | None:
+        """The Python's run of an entry's ``n``th request as kept, where it
+        was kept for this request, else None."""
         path = self.directory / entry / f"{n}.binpb"
         if path.exists():
             kept = comparison_pb2.PythonRun.FromString(path.read_bytes())
             if kept.request == digest(request):
                 return kept
-        found = python_run(request)
+        return None
+
+    def keep(self, entry: str, n: int, run: comparison_pb2.PythonRun) -> None:
+        """``run`` kept as the Python's of an entry's ``n``th request."""
+        path = self.directory / entry / f"{n}.binpb"
         path.parent.mkdir(parents=True, exist_ok=True)
-        lower.written(path, found.SerializeToString())
-        return found
+        lower.written(path, run.SerializeToString())
+
+
+@dataclass(frozen=True)
+class _Pending:
+    """A request under way: its entry's name, its place there, its kind,
+    the Python's run, as kept or to come, and the Rust's, to come."""
+
+    name: str
+    n: int
+    kind: str
+    python: comparison_pb2.PythonRun | Future[comparison_pb2.PythonRun]
+    rust: Future[RustRun]
 
 
 def main(argv: Sequence[str]) -> int:
@@ -505,10 +590,19 @@ def main(argv: Sequence[str]) -> int:
     )
     parser.add_argument("recording", help="a directory of the corpus's entries")
     parser.add_argument("--cache", help="the Python's runs, <recording>.python")
+    parser.add_argument(
+        "--jobs",
+        type=int,
+        default=_JOBS,
+        help=f"the requests lowered at a time on each side, {_JOBS}",
+    )
     try:
         args = parser.parse_args(argv)
     except SystemExit as exit:
         return lower.USAGE if exit.code else 0
+    if args.jobs < 1:
+        print(f"compare: --jobs={args.jobs} is no count of jobs", file=sys.stderr)
+        return lower.USAGE
     here = Path(os.environ.get("BUILD_WORKING_DIRECTORY", "."))
     recorded = here / args.recording
     if not recorded.is_dir():
@@ -532,26 +626,51 @@ def main(argv: Sequence[str]) -> int:
     assert program is not None, "the Rust program"
     found: Counter[str] = Counter()
     not_yet: Counter[str] = Counter()
-    running = ThreadPoolExecutor(1)
+
+    def report(pending: _Pending) -> None:
+        """``pending`` compared, once both of its runs are in, and printed;
+        the Python's kept where it was made."""
+        python = pending.python
+        if isinstance(python, Future):
+            python = python.result()
+            cache.keep(pending.name, pending.n, python)
+        try:
+            verdict = compared(python, pending.rust.result())
+        except ComparisonFault as fault:
+            verdict = Verdict("a fault of the comparison", said=str(fault))
+        found[verdict.kind] += 1
+        if verdict.kind == "not yet":
+            not_yet[verdict.entry] += 1
+        said = f": {verdict.said}" if verdict.said else ""
+        print(f"{pending.name} [{pending.n}] {pending.kind}: {verdict.kind}{said}")
+
+    fresh = Fresh(args.jobs)
+    running = ThreadPoolExecutor(args.jobs)
+    # The requests under way, in the recording's order, as many as keep
+    # each side's jobs busy while the first of them is awaited.
+    window: deque[_Pending] = deque()
     try:
         for path in sorted(recorded.rglob("*.binpb")):
             name = str(path.relative_to(recorded).with_suffix(""))
             entry = lowering_corpus_pb2.CorpusEntry.FromString(path.read_bytes())
             for n, request in enumerate(entry.requests):
-                # The Rust runs as the Python does, or is read.
-                rust = running.submit(rust_run, program, request)
-                try:
-                    verdict = compared(cache.run(name, n, request), rust.result())
-                except ComparisonFault as fault:
-                    verdict = Verdict("a fault of the comparison", said=str(fault))
-                found[verdict.kind] += 1
-                if verdict.kind == "not yet":
-                    not_yet[verdict.entry] += 1
-                said = f": {verdict.said}" if verdict.said else ""
-                kind = request.WhichOneof("request")
-                print(f"{name} [{n}] {kind}: {verdict.kind}{said}")
+                kept = cache.kept(name, n, request)
+                window.append(
+                    _Pending(
+                        name,
+                        n,
+                        str(request.WhichOneof("request")),
+                        kept if kept is not None else fresh.run(request),
+                        running.submit(rust_run, program, request),
+                    )
+                )
+                if len(window) > 2 * args.jobs:
+                    report(window.popleft())
+        while window:
+            report(window.popleft())
     finally:
-        running.shutdown()
+        fresh.close()
+        running.shutdown(cancel_futures=True)
         cache.close()
     by_entry = ", ".join(f"{e} {c}" for e, c in sorted(not_yet.items()))
     faults = found["a fault of the comparison"]
@@ -563,7 +682,3 @@ def main(argv: Sequence[str]) -> int:
         f"{found['not yet']} not yet ({by_entry or 'none'})"
     )
     return 1 if found["differs"] or faults else 0
-
-
-if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
