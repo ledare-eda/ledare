@@ -1,7 +1,9 @@
 // The reproducers of the three issues of CP-SAT 9.15's wrong answers whose
-// fixes the pinned commit holds, and of a creep that an earlier pin's
-// propagation ran out of memory on (README.md), each solved as its report or
-// its finding solved it: a version that answers as those did fails here.
+// fixes the pinned commit holds, of a creep that an earlier pin's propagation
+// ran out of memory on, and of a solve's work that depended on the hash tables
+// that its thread had allocated before, which a patch fixes (README.md), each
+// solved as its report or its finding solved it: a version that answers as
+// those did fails here.
 
 #include <sys/resource.h>
 #include <sys/wait.h>
@@ -9,11 +11,16 @@
 
 #include <cstdint>
 #include <fstream>
+#include <limits>
 #include <memory>
 #include <new>
+#include <set>
 #include <sstream>
 #include <string>
+#include <thread>
+#include <vector>
 
+#include "absl/container/flat_hash_set.h"
 #include "google/protobuf/text_format.h"
 #include "gtest/gtest.h"
 #include "ortools/sat/cp_model.pb.h"
@@ -311,6 +318,82 @@ TEST(ReproducersTest, AMetricSolveThatCreepsEnds) {
               "max_deterministic_time: 10 max_number_of_conflicts: 100000")),
       0)
       << "1: not infeasible within a unit of work; 2: out of memory";
+}
+
+// A metric solve's work, its deterministic time, the same whatever hash
+// tables its thread allocated before (README.md, "Patches",
+// deterministic_time_order.patch): abseil seeds each table's iteration order
+// from a count of the tables that its thread allocated before it, and
+// presolve's FindBigVerticalLinearOverlap added an amount for each constraint
+// of a variable in the order of a hash set, amounts that differ with the
+// constraint's enforcement literals, whose floating-point sum depends on their
+// order where it crosses a power of two. The rows x - y_i >= i + 1 for 23
+// values of i, every other under a literal of its own, and z_j - w_j >= j for
+// 8 values of j, over the box, solved as the metric solve
+// (ic/ledare/layout/routing/lowering/cpsat.cc) solves them: the pin's sum
+// crosses 2^-12 among x's rows, and its work takes two values, in 88 of the
+// 256 states and in 168. Each state is a thread of its own, whose count starts
+// at 0, which allocates t tables, t below 256, every value of the byte that
+// abseil's seed takes of the count (it keeps 5 bits of it), and then a table
+// of 16 ints, whose order shows that the states differ, before it solves.
+TEST(ReproducersTest, AMetricSolvesWorkDoesntDependOnTheThreadsTables) {
+  constexpr int64_t kBox = int64_t{1} << 31;
+  CpModelProto model;
+  const auto variable = [&](int64_t lower, int64_t upper) {
+    auto* proto = model.add_variables();
+    proto->add_domain(lower);
+    proto->add_domain(upper);
+    return model.variables_size() - 1;
+  };
+  const auto at_least = [&](int a, int b, int64_t lower, int literal) {
+    auto* constraint = model.add_constraints();
+    if (literal >= 0) constraint->add_enforcement_literal(literal);
+    auto* linear = constraint->mutable_linear();
+    linear->add_vars(a);
+    linear->add_coeffs(1);
+    linear->add_vars(b);
+    linear->add_coeffs(-1);
+    linear->add_domain(lower);
+    linear->add_domain(std::numeric_limits<int64_t>::max());
+  };
+  const int x = variable(-kBox, kBox);
+  for (int i = 0; i < 23; ++i) {
+    const int y = variable(-kBox, kBox);
+    at_least(x, y, i + 1, i % 2 == 0 ? variable(0, 1) : -1);
+  }
+  for (int j = 0; j < 8; ++j) {
+    const int z = variable(-kBox, kBox);
+    const int w = variable(-kBox, kBox);
+    at_least(z, w, j, -1);
+  }
+  model.mutable_objective()->add_vars(x);
+  model.mutable_objective()->add_coeffs(1);
+  const SatParameters parameters = Parameters(
+      "num_workers: 1 random_seed: 1 permute_variable_randomly: false "
+      "permute_presolve_constraint_order: false use_absl_random: false "
+      "cp_model_presolve: true keep_all_feasible_solutions_in_presolve: true "
+      "linearization_level: 2 use_objective_lb_search: true "
+      "absolute_gap_limit: 0 relative_gap_limit: 0 "
+      "max_deterministic_time: 10 max_number_of_conflicts: 100000");
+  // Each state's work, and the order of its table of 16 ints.
+  std::set<double> works;
+  std::set<std::vector<int>> orders;
+  for (int t = 0; t < 256; ++t) {
+    std::thread([&] {
+      for (int i = 0; i < t; ++i) {
+        const absl::flat_hash_set<int> table = {1, 2};
+      }
+      absl::flat_hash_set<int> table;
+      for (int i = 0; i < 16; ++i) table.insert(i);
+      orders.insert(std::vector<int>(table.begin(), table.end()));
+      const CpSolverResponse response =
+          operations_research::sat::SolveWithParameters(model, parameters);
+      EXPECT_EQ(response.status(), CpSolverStatus::OPTIMAL);
+      works.insert(response.deterministic_time());
+    }).join();
+  }
+  EXPECT_GT(orders.size(), 1) << "the states don't differ";
+  EXPECT_EQ(works.size(), 1) << "the work differs between the states";
 }
 
 }  // namespace

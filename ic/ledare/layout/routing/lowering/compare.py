@@ -15,11 +15,13 @@ through the program's own function (lower.py's `lowered`) within the
 test-only hook's recording (tracing.py), which gives its result or its
 refusal and the trace of each request of the lowering that it made; and by
 the Rust program (`:lower_rust`, with `--trace`), as a process. Each
-request has a process of its own on both sides, as the program has: the
-solver's work, a double that the lowering sums and holds to its budget, can
-differ in its last bits with what its process solved before, so that a
-Python that lowered request after request in one process would not give
-what the program gives of each. `--jobs` requests are lowered at a time on
+request has a process of its own on both sides, as the program has. The
+solver's work, a double that the lowering sums and holds to its budget,
+could differ in its last bits with what its process solved before, so that a
+Python that lowered request after request in one process didn't give what
+the program gives of each, until a patch of OR-Tools' made it independent of
+that (third_party/ortools/README.md, "A solve's work and the solves before
+it on its thread"). `--jobs` requests are lowered at a time on
 each side (8 unless it says otherwise), the Python's by a pool of worker
 processes, each of which lowers one request and exits (`Fresh`), and the
 results are compared and printed in the recording's order. Each request is

@@ -46,6 +46,32 @@ work moves (`metric_expectations_update`), and that the layouts' goldens hold.
   `NarrowTest.test_assumptions_hold_where_the_lp_solution_is_integral` fails
   without it. Drop it once OR-Tools has the fix: the upstream issue is to be
   filed.
+- `deterministic_time_order.patch` makes a solve's deterministic time, the
+  metric solve's work, independent of the hash tables that its thread allocated
+  before. Presolve's `FindBigVerticalLinearOverlap` (cp_model_presolve.cc) added
+  an amount for each constraint of a variable to the work, which differs with
+  the constraint's enforcement literals, in the order of `VarToConstraints`, an
+  `absl::flat_hash_set`, whose order abseil seeds from a count of the tables
+  that the thread allocated before (abseil 20260817.0's `RandomSeed` in
+  raw_hash_set.cc, of which a table keeps 5 bits: 32 orders); and a
+  floating-point sum of such amounts depends on their order where it crosses a
+  power of two. So a solve's work could differ in its last bit with what the
+  thread solved before: of the 7,237 native calls of the lowering's full
+  recording, each replayed in 16 histories, one model's work moved, at the 8
+  calls that solve it, by a unit in the last place, and nothing else of any
+  call. The patch counts the scans as integers and adds their amount once after
+  the loop, as the loop already adds its binary searches': the same amount,
+  summed in a fixed order. With it, no call's work moves in those histories, and
+  against the pin only works move: 6,303 of the calls', by a relative 1.4e-12 at
+  most, and 90 of the 128 that metric_expectations.txtpb holds, by 2.8e-12 at
+  most. `reproducers_test`'s `AMetricSolvesWorkDoesntDependOnTheThreadsTables`
+  solves a model sized so that the pin's sum crosses 2^-12 among one variable's
+  rows, in each of 256 states, each a thread that allocates its number of tables
+  first, and fails without the patch, with two works; at another commit the
+  crossing can fall elsewhere, so that the test passes without the patch too,
+  which is to be checked when the pin moves. Drop it once OR-Tools has the fix:
+  [deterministic_time_order.md](deterministic_time_order.md) is the upstream
+  report, to be filed, and goes with the patch.
 
 ## A search without presolve that climbs a domain
 
@@ -124,19 +150,21 @@ took the solves without binaries from 32.6 to 20.5 s, and those with them from
 
 ## A solve's work and the solves before it on its thread
 
-**A lowering runs alone in its process, as the program does: a solve's
-deterministic time can depend on the solves that ran before it on the same
-thread.** Abseil's swisstable seeds each hash table from a counter per thread
-(`RandomSeed` and `NextHashTableSeed` in raw_hash_set.cc), which sets the
-table's iteration order, and CP-SAT sums some of its work in some table's order.
-A single earlier call of the solver suffices: a comparison that lowered request
-after request in one process gave one call's work a unit in the last place below
-what the program gives. The counter alone decides it: in a fresh process,
-calling `NextHashTableSeed` some number of times, and solving nothing else,
-moves that call's work for some counts and not for others. Across the full
-recording's 7,237 calls of the solver, each in 16 histories, only the last bit
-of one model's work moved, never an outcome, a point, an optimum or a conflict
-count; which side of the work limit or the budget a solve ends on is untested,
-as no recorded call ends on either. A use that lowers several requests on one
-thread, as an in-process fallback or a long-lived session would, needs a fresh
-thread for each lowering to keep this state from carrying.
+**A solve's deterministic time doesn't depend on the solves that ran before it
+on its thread, which `deterministic_time_order.patch` keeps ("Patches"), and a
+move of the pin must keep.** Before the patch it did: abseil seeds each hash
+table's iteration order from a counter per thread (`RandomSeed` and
+`NextHashTableSeed` in raw_hash_set.cc), and CP-SAT's presolve summed some of
+its work in a table's order. A comparison that lowered request after request in
+one process gave one call's work a unit in the last place below what the program
+gives, and in a fresh process, calling `NextHashTableSeed` some number of times
+and solving nothing else moved that call's work for some counts and not for
+others. With the patch, no work of the full recording's 7,237 calls moves in 16
+histories each, where one model's did before ("Patches"). So a use that lowers
+several requests on one thread, as an in-process fallback or a long-lived
+session would, needs no fresh thread for each lowering, on that evidence: a sum
+in a table's order that no recorded call reaches isn't ruled out, as the search
+for others covered some loops alone (deterministic_time_order.md, "The patch"),
+and which side of the work limit or the budget a solve ends on is untested, as
+no recorded call ends on either. A lowering still runs alone in its process, as
+the program does.

@@ -496,7 +496,7 @@ const EXPECTED: &[(&str, &str, &str, &str, &str)] = &[
         "first",
         "refused GEOMETRY: v: native metal rules out every room for its cuts: pa's native pin window holds no pad of x",
         "325f0802125b763a206e6174697665206d6574616c2072756c6573206f757420657665727920726f6f6d20666f722069747320637574733a2070612773206e61746976652070696e2077696e646f7720686f6c6473206e6f20706164206f662078",
-        "10 158c77bac00106e434ac2e18695428e8973ba085a9089780c7bc632ec8c0760b",
+        "10 ce5ac924634cd87c7dda6e74f4f00634e9d3503c4131a6639af2e5d58554664d",
     ),
     (
         "base",
@@ -510,7 +510,7 @@ const EXPECTED: &[(&str, &str, &str, &str, &str)] = &[
         "needed_room",
         "room",
         "",
-        "10 a1bf74a9e45158917ae4f5ff334a280d530354364e98f037edaedfb69765a27b",
+        "10 7fbb5e905adf26752efd31c842d74a01df8878da328e6ac439010998b7237cf2",
     ),
     (
         "frames",
@@ -538,7 +538,7 @@ const EXPECTED: &[(&str, &str, &str, &str, &str)] = &[
         "first",
         "refused GEOMETRY: v: native metal rules out every room for its cuts: pa's native pin window holds no pad of x",
         "325f0802125b763a206e6174697665206d6574616c2072756c6573206f757420657665727920726f6f6d20666f722069747320637574733a2070612773206e61746976652070696e2077696e646f7720686f6c6473206e6f20706164206f662078",
-        "11 2d3e765495aa3ddf4d3792b22e04652ae0e2793f2a588f4995613b0d5067714e",
+        "11 33ed487a9338520e8dd879857c7246d0a78316af02a54b5202dbfe65f554556e",
     ),
     (
         "frame of two rows, no gap stated",
@@ -552,7 +552,7 @@ const EXPECTED: &[(&str, &str, &str, &str, &str)] = &[
         "needed_room",
         "room",
         "",
-        "16 d8cf540c55056b17ae6afee6ef857b1cd84276acb69ee075cfcca027ca386f01",
+        "16 3dd7e64d035e2eb0db722607754331a31009247e4761d80ecf72e96e0bd4825d",
     ),
     (
         "frame across past 64 bits",
@@ -790,7 +790,7 @@ const EXPECTED: &[(&str, &str, &str, &str, &str)] = &[
         "first",
         "refused GEOMETRY: v: native metal rules out every room for its cuts: pa's native pin window holds no pad of x",
         "325f0802125b763a206e6174697665206d6574616c2072756c6573206f757420657665727920726f6f6d20666f722069747320637574733a2070612773206e61746976652070696e2077696e646f7720686f6c6473206e6f20706164206f662078",
-        "11 f4c4d572eb38328eac663d924a60f2c16c995d9d0dcebc14983b2a2fa3c6a8bf",
+        "11 63962085905eb82a1541cc2746649ea7984a6eebfd7b6a20195120ce23cbc7d7",
     ),
     (
         "stack stepped",
@@ -804,7 +804,7 @@ const EXPECTED: &[(&str, &str, &str, &str, &str)] = &[
         "needed_room",
         "room",
         "",
-        "11 8b6b5f0d9f2eadc11cd9894e1716292ae3df35bd9b5581a4e13c96b03d49b0c7",
+        "11 01a440b2618c004659f09252dcff3fb4255afb1c20e9242ef06e13ba3cdc8870",
     ),
     (
         "edges flat",
@@ -906,7 +906,7 @@ const EXPECTED: &[(&str, &str, &str, &str, &str)] = &[
         "needed_room",
         "room",
         "",
-        "10 a1bf74a9e45158917ae4f5ff334a280d530354364e98f037edaedfb69765a27b",
+        "10 7fbb5e905adf26752efd31c842d74a01df8878da328e6ac439010998b7237cf2",
     ),
     (
         "unheld node",
@@ -942,7 +942,7 @@ const EXPECTED: &[(&str, &str, &str, &str, &str)] = &[
         "needed_room",
         "room",
         "",
-        "10 75e476ebb423ae1fd2df00a0d8e1ddfbc83c99e5f40af686a2c226c125dcf95f",
+        "10 af90a35a767e5209eea55667adc5f3281c2b0bb30ea9456e5005df5a36943717",
     ),
     (
         "unheld object",
@@ -963,7 +963,7 @@ const EXPECTED: &[(&str, &str, &str, &str, &str)] = &[
         "needed_room",
         "room",
         "",
-        "10 a1bf74a9e45158917ae4f5ff334a280d530354364e98f037edaedfb69765a27b",
+        "10 7fbb5e905adf26752efd31c842d74a01df8878da328e6ac439010998b7237cf2",
     ),
     (
         "tech error",

@@ -254,6 +254,7 @@ archive_override(
         "//third_party/ortools:module.patch",
         "//third_party/ortools:protobuf_33.patch",
         "//third_party/ortools:lp_solution_assumptions.patch",
+        "//third_party/ortools:deterministic_time_order.patch",
     ],
     strip_prefix = "or-tools-0ea2bb6cf25b3dcef6ba723e8fc0d9db0d664e8b",
     urls = ["https://github.com/google/or-tools/archive/0ea2bb6cf25b3dcef6ba723e8fc0d9db0d664e8b.tar.gz"],
