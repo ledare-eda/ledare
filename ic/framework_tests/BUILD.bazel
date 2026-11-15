@@ -1,3 +1,5 @@
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
@@ -2064,6 +2066,120 @@ py_test(
         ":stick_layouts_compare",
         "//ic/ledare/layout:cells",
         "//ic/ledare/layout/routing",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# The draw report: what drawing one declared variant of a block from a
+# stick diagram gives (stick_draw_report.proto), which the search for a
+# better track order reads of each lowering (proposals/stick_blocks.md,
+# step 6b), and the program that writes it on the harness's draw.
+proto_library(
+    name = "stick_draw_report_proto",
+    srcs = ["stick_draw_report.proto"],
+)
+
+py_proto_library(
+    name = "stick_draw_report_py_pb2",
+    deps = [":stick_draw_report_proto"],
+)
+
+# Every variant's files that the program reads of the diagrams' blocks, and
+# the programs that it runs.
+_STICK_DRAW_DATA = [
+    ":%s_parameters_descriptors" % block
+    for block in _STICK_DIAGRAMS
+] + [
+    "//ic/ledare/layout/stick/expansion:stick_declarations",
+    "//ic/ledare/layout/stick/expansion:stick_expand",
+    "//ic/ledare/layout/stick/frontend:pdk_descriptors",
+] + depset([f for files in _STICK_VARIANT_FILES.values() for f in files]).to_list()
+
+py_library(
+    name = "stick_draw_report_library",
+    testonly = True,
+    srcs = ["stick_draw_report.py"],
+    data = _STICK_DRAW_DATA,
+    deps = [
+        ":stick_draw_report_py_pb2",
+        ":stick_layouts",
+        "//ic/ledare/layout/routing/lowering",
+        "//ic/ledare/layout/routing/lowering:lowering_py_pb2",
+        "//ic/ledare/layout/stick/expansion:expansion_py_pb2",
+        "//tools/python:protobuf",
+        "@rules_python//python/runfiles",
+    ] + depset([d for deps in _STICK_BLOCK_DEPS.values() for d in deps]).to_list(),
+)
+
+# Draws one variant of a block from a diagram, any file, and writes its
+# draw report: `bazel run //ic/framework_tests:stick_draw_report --
+# --block=B --pdk=P --diagram=PATH [--variant=V] [--check] [--output=PATH]`.
+py_binary(
+    name = "stick_draw_report",
+    testonly = True,
+    srcs = ["stick_draw_report.py"],
+    args = [
+        "--magic=$(rlocationpath //tools/magic)",
+        "--netgen=$(rlocationpath @eda//:netgen)",
+    ],
+    data = [
+        "//tools/magic",
+        "@eda//:netgen",
+    ],
+    deps = [
+        ":stick_draw_report_library",
+        "//ic/ledare/pdk:gf180mcuD_verification",
+        "//ic/ledare/pdk:sky130A_verification",
+    ],
+)
+
+# The program's own functions, without a block: the failures' kinds, where
+# the tracks and columns stand by the lowering's points, and its blocks'
+# PDKs, which the test's arguments give as the BUILD file does.
+py_test(
+    name = "stick_draw_report_test",
+    size = "small",
+    srcs = ["stick_draw_report_test.py"],
+    args = [
+        "--pdks=%s:%s" % (
+            block,
+            ",".join(pdks),
+        )
+        for block, (_, pdks) in _STICK_DIAGRAMS.items()
+    ],
+    deps = [
+        ":stick_draw_report_library",
+        "//ic/ledare/layout",
+        "//ic/ledare/layout/routing/lowering",
+        "//ic/ledare/layout/stick/expansion:expansion_py_pb2",
+    ],
+)
+
+# The program on the voltage divider on gf180mcuD, whose draw is the
+# quickest: its report of the checked-in diagram, checked by DRC and LVS;
+# the same of a copy outside the source tree, but its CPU times; and of a
+# copy that doesn't check, its declarations' diagnostics. Its three draws
+# and one DRC and LVS took 2.1 s (2026-11-15), so small.
+py_test(
+    name = "stick_draw_report_voltage_divider_test",
+    size = "small",
+    srcs = ["stick_draw_report_voltage_divider_test.py"],
+    args = [
+        "--program=$(rlocationpath :stick_draw_report)",
+        "--diagram=$(rlocationpath stick/voltage_divider.stk)",
+        "--magic=$(rlocationpath //tools/magic)",
+        "--netgen=$(rlocationpath @eda//:netgen)",
+    ],
+    data = [
+        "stick/voltage_divider.stk",
+        ":stick_draw_report",
+        "//tools/magic",
+        "@eda//:netgen",
+    ],
+    deps = [
+        ":stick_draw_report_library",
+        ":stick_draw_report_py_pb2",
+        "//tools/python:protobuf",
         "@rules_python//python/runfiles",
     ],
 )

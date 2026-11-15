@@ -4915,6 +4915,27 @@ columns come and go by `when`); a merge refused where its wires may pass, by the
 places that they may reach (it would refuse the folded cascode's, whose `bp`
 wires' contacts may reach the tail's wire).
 
+**A report of a lowering in the diagram's names reads the expansion's index,
+which gives each frame's tracks, wires and columns with the graph's nodes that
+each made, never a name's spelling; and it holds what the lowering returns, its
+failure's kind as the lowering's own `Failure` gives it, with fields for what
+the lowering doesn't return yet, unset until it does.** A graph's names follow
+the diagram's labels ("The expansion names what it makes of the graph ..."), but
+a reader that split them to find a track would hold a second copy of the naming
+rule, which a change to it would break silently; the expansion knows which nodes
+each thing made, so it lists them (`Expanded.frames`), as it keeps each name's
+provenance beside the graph. The draw report
+(`//ic/framework_tests:stick_draw_report`, proposals/stick_blocks.md, steps 6
+and 6b) holds a lowering's outcome by the kind of the lowering's own `Failure`
+(lowering.proto), and has fields for the objective's levels and the CP-SAT work,
+which today's lowering returns none of and which stay unset, so that the
+lowering's own reporting after its port (proposals/lowering_in_rust.md,
+"Decided", 12) can feed it without its readers changing. *Rejected:* the graph's
+names split by their spelling, as a scratch probe did; reading the lowering's
+internals for its work and its levels, as a probe's patches of its modules did
+(they hold for one version of its code, and the lowering is to report them
+itself); a report's own failure kinds (two vocabularies for one outcome).
+
 **Stick's expansion writes a variant's rows' declarations as Python's API writes
 them, each made and checked by the rows' crate's own parsers and checks, and
 names what a diagram doesn't from its labels, never from a count: a ring by its

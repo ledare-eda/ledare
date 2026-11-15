@@ -55,7 +55,7 @@ from ic.ledare.layout.layout import (
 )
 from ic.ledare.layout.routing.graph import Graph
 from ic.ledare.layout.routing.graph_messages import graph_of_message
-from ic.ledare.layout.routing.lowered import apply_lowering, objects_of
+from ic.ledare.layout.routing.lowered import DrawnGraph, apply_lowering, objects_of
 from ic.ledare.layout.rows.declarations_pb2 import Declarations
 from ic.ledare.layout.statements_messages import statement_of_message
 from ic.ledare.layout.statements_pb2 import Statements
@@ -203,29 +203,38 @@ class Programs:
 class Outcome:
     """How far a variant drew: the stage that it failed at, None where it
     passed every stage drawn, and what it failed with there, as the
-    failure list pins it; how long each stage took, in seconds; and what
-    the stages made, for the
-    goldens and the comparison: its layout, from the placement on, its
-    graph and the rows' pins, from the expansion on, and the expansion as
-    text (`expansion`)."""
+    failure list pins it, and the exception that it raised there, where it
+    raised one (`error`); how long each stage took, in seconds, and how
+    much CPU time (`cpu`); and what the stages made, for the goldens, the
+    comparison and the draw report (stick_draw_report.py): its layout, from
+    the placement on, its graph, the rows' pins and the `Expanded`, from the
+    expansion on, the expansion as text (`expansion`), and what the
+    lowering returned, from the lowering on (`lowered`)."""
 
     variant: Variant
     stage: str | None = None
     failure: str = ""
+    error: BaseException | None = None
     times: dict[str, float] = field(default_factory=dict)
+    cpu: dict[str, float] = field(default_factory=dict)
     layout: Layout | None = None
     graph: Graph | None = None
     pins: Mapping[str, Shape] = field(default_factory=dict)
     expansion: str = ""
+    expanded: expansion_pb2.Expanded | None = None
+    lowered: DrawnGraph | None = None
 
     @property
     def drawn(self) -> bool:
         """Whether it was lowered, so that its cell holds its routing."""
         return self.stage not in ("placement", "expansion", "lowering")
 
-    def failed(self, stage: str, failure: str) -> Outcome:
+    def failed(
+        self, stage: str, failure: str, error: BaseException | None = None
+    ) -> Outcome:
         self.stage = stage
         self.failure = failure
+        self.error = error
         return self
 
 
@@ -322,6 +331,7 @@ def draw(
     params = parameters(variant)
     pdk = pdk_lib.load(variant.pdk)
     start = time.perf_counter()
+    cpu = time.process_time()
     layout = Layout(generator(variant.block).schematic(params, pdk), pdk)
     layout.state(*parameters_no_matched_enclosures(params))
     outcome.layout = layout
@@ -331,19 +341,22 @@ def draw(
         layout.state(*(statement_of_message(m) for m in drawn_by.statements))
         native = layout.place_declarations(declarations)
     except ValueError as error:
-        outcome.failed("placement", _text(error))
+        outcome.failed("placement", _text(error), error)
         outcome.expansion = f"placement: {outcome.failure}\n"
         return outcome
     finally:
         outcome.times["placement"] = time.perf_counter() - start
+        outcome.cpu["placement"] = time.process_time() - cpu
 
     start = time.perf_counter()
+    cpu = time.process_time()
     with tempfile.TemporaryDirectory() as directory:
         work = Path(directory)
         ran = _expand(variant, diagram, programs, native, work)
         if ran.returncode not in (0, 1):
             raise RuntimeError(f"stick_expand on {variant.label}: {ran.stderr}")
         outcome.times["expansion"] = time.perf_counter() - start
+        outcome.cpu["expansion"] = time.process_time() - cpu
         if ran.returncode == 1:
             outcome.expansion = ran.stdout
             return outcome.failed("expansion", ran.stdout)
@@ -351,6 +364,7 @@ def draw(
             (work / "expanded.binpb").read_bytes()
         )
         outcome.expansion = (work / "expanded.txt").read_text()
+    outcome.expanded = expanded
     graph = graph_of_message(expanded.graph)
     outcome.graph = graph
     outcome.pins = native.pins
@@ -358,6 +372,7 @@ def draw(
         return outcome
 
     start = time.perf_counter()
+    cpu = time.process_time()
     try:
         with _cpu_deadline(LOWERING_CPU):
             if expanded.abut:
@@ -365,21 +380,26 @@ def draw(
             if expanded.pins_at:
                 layout.pins_at(expanded.pins_at)
             layout.state(*(statement_of_message(m) for m in expanded.statements))
-            apply_lowering(layout, graph, native.pins, objects_of(native))
-    except LoweringOverrun:
-        return outcome.failed("lowering", f"over {LOWERING_CPU} s of CPU time")
+            outcome.lowered = apply_lowering(
+                layout, graph, native.pins, objects_of(native)
+            )
+    except LoweringOverrun as error:
+        return outcome.failed("lowering", f"over {LOWERING_CPU} s of CPU time", error)
     except ValueError as error:
-        return outcome.failed("lowering", _text(error))
+        return outcome.failed("lowering", _text(error), error)
     finally:
         outcome.times["lowering"] = time.perf_counter() - start
+        outcome.cpu["lowering"] = time.process_time() - cpu
 
     start = time.perf_counter()
+    cpu = time.process_time()
     try:
         layout.finish()
     except ValueError as error:
-        return outcome.failed("finish", _text(error))
+        return outcome.failed("finish", _text(error), error)
     finally:
         outcome.times["finish"] = time.perf_counter() - start
+        outcome.cpu["finish"] = time.process_time() - cpu
     return outcome
 
 
@@ -401,14 +421,18 @@ def check(outcome: Outcome, directory: Path, magic: Path, netgen: Path) -> Outco
         )
     )
     start = time.perf_counter()
+    cpu = time.process_time()
     drc = drc_check.drc_report(pdk, drawing, directory / "drc")
     outcome.times["drc"] = time.perf_counter() - start
+    outcome.cpu["drc"] = time.process_time() - cpu
     if drc.violations:
         rules = sorted((r.name, r.violations) for r in drc.rules)
         return outcome.failed("drc", "".join(f"{n}: {count}\n" for n, count in rules))
     start = time.perf_counter()
+    cpu = time.process_time()
     lvs = lvs_check.lvs_report(magic, netgen, pdk, drawing, spice, directory / "lvs")
     outcome.times["lvs"] = time.perf_counter() - start
+    outcome.cpu["lvs"] = time.process_time() - cpu
     if not (lvs.netlists_match and lvs.properties_match):
         report = (directory / "lvs" / "lvs.report").read_text()
         return outcome.failed("lvs", mismatches(lvs.result, report))

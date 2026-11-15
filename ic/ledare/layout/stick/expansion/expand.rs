@@ -87,13 +87,15 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use buffa::{EnumValue, MessageField};
-use expansion_rust_proto::ledare::stick::{Expanded, Origin};
+use expansion_rust_proto::ledare::stick::{
+    ColumnIndex, Expanded, FrameIndex, Origin, TrackIndex, WireIndex,
+};
 use graph_rust_proto::ledare::routing::{
     Export, Graph, Node, Pin, Segment, Via, node, pin, segment,
 };
 use placed_rust_proto::ledare::rows::{Contact, Row, Rows, contact::Kind};
 use stick_frontend::variant::{
-    Def, Edge, Half, Id, Item, Join, Of, Point, Side, Strap, StrapJoin, Variant,
+    ColumnsEntry, Def, Edge, Half, Id, Item, Join, Of, Point, Side, Strap, StrapJoin, Variant,
 };
 use stick_frontend::{Diagnostic, Facts, Span};
 
@@ -184,6 +186,7 @@ pub fn expand(variant: &Variant, rows: &Rows, facts: &Facts) -> Result<Expanded,
         return Err(expander.diagnostics);
     }
     written.statements.extend(expander.alike());
+    let frames = expander.index();
     let provenance = [
         expander.nodes,
         expander.segments,
@@ -200,6 +203,7 @@ pub fn expand(variant: &Variant, rows: &Rows, facts: &Facts) -> Result<Expanded,
         statements: written.statements,
         abut: written.abut,
         pins_at: written.pins_at,
+        frames,
         ..Default::default()
     })
 }
@@ -329,6 +333,85 @@ pub(crate) struct StrapMade {
     name: String,
     bands: Vec<Id>,
     made: run::Made,
+}
+
+impl Expander<'_> {
+    /// Each frame's tracks and columns, with the nodes that each made
+    /// (`Expanded.frames`).
+    fn index(&self) -> Vec<FrameIndex> {
+        let variant = self.variant;
+        variant
+            .frames
+            .iter()
+            .map(|&f| {
+                let frame = variant.frame(f);
+                let mut lines = Vec::new();
+                for &id in &frame.rows {
+                    match &variant.thing(id).def {
+                        Def::Row(row) => lines.extend(row.above.iter().chain(&row.below)),
+                        Def::Track(_) => lines.push(id),
+                        _ => {}
+                    }
+                }
+                // A row's `above` before it and its `below` after it: the
+                // row itself is no track, so the two lists stand together.
+                let tracks = lines
+                    .into_iter()
+                    .map(|t| TrackIndex {
+                        label: self.label(t),
+                        wires: variant
+                            .track(t)
+                            .wires
+                            .iter()
+                            .map(|&w| {
+                                let wire = variant.wire(w);
+                                WireIndex {
+                                    name: self.wire_name(w),
+                                    net: wire.net.clone(),
+                                    layer: wire.layer.clone(),
+                                    stops: self
+                                        .wires_made
+                                        .get(&w)
+                                        .map(|made| made.stops.clone())
+                                        .unwrap_or_default(),
+                                    ..Default::default()
+                                }
+                            })
+                            .collect(),
+                        ..Default::default()
+                    })
+                    .collect();
+                let columns = frame
+                    .columns
+                    .iter()
+                    .filter_map(|entry| match entry {
+                        ColumnsEntry::Column(c) => Some(*c),
+                        _ => None,
+                    })
+                    .map(|c| {
+                        let column = variant.column(c);
+                        ColumnIndex {
+                            label: self.label(c),
+                            net: column.net.clone(),
+                            layer: column.layer.clone(),
+                            nodes: self
+                                .columns_made
+                                .get(&c)
+                                .map(|made| made.chain.iter().map(|(n, _)| n.clone()).collect())
+                                .unwrap_or_default(),
+                            ..Default::default()
+                        }
+                    })
+                    .collect();
+                FrameIndex {
+                    label: variant.thing(f).label.clone().unwrap_or_default(),
+                    tracks,
+                    columns,
+                    ..Default::default()
+                }
+            })
+            .collect()
+    }
 }
 
 fn origin(name: &str, range: Span, what: String) -> Origin {
