@@ -27,6 +27,19 @@ pub fn read(text: &str, schema: &Schema) -> Result<Document, Vec<Diagnostic>> {
     Reader::new(text, schema, true).read()
 }
 
+/// The name that `text` is, read as the reader reads every name, by Ruff's
+/// parser: a Python identifier, normalized as Python normalizes one (NFKC,
+/// so that `ﬁx` reads as `fix`); `None` where `text` alone is no name, as a
+/// keyword, a literal, a character that a name can't hold, or a name with
+/// anything around it.
+pub(crate) fn name(text: &str) -> Option<String> {
+    let parsed = ruff_python_parser::parse_expression(text).ok()?;
+    match parsed.expr() {
+        Py::Name(name) if name.range.len().to_usize() == text.len() => Some(name.id.to_string()),
+        _ => None,
+    }
+}
+
 /// Reads `text`'s shape alone: its words, keywords, positions, literals and
 /// labels, without resolving a name or typing a formula. What the formatter
 /// prints, as it knows no block's schema.

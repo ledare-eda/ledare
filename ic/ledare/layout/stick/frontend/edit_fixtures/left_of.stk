@@ -1,0 +1,23 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(top, bottom),
+                a := column("vss"),
+                b := column("vss"),
+                c := column("vss"),
+                d := column("vss"),
+                right_end(top, bottom),
+            ],
+            rows = [
+                top := rail("vss", a, b, c, d),
+                t1 := track(wire("vss", a, b)),
+                t2 := track(w := wire("vss", c, d)),
+                bottom := rail("vss", a, b, c, d),
+            ],
+        ),
+    ],
+    statements = [
+        left_of(t1, w),
+    ],
+)

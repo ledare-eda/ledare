@@ -4859,6 +4859,62 @@ values in its descriptor's order (the formatter knows no descriptor);
 `//:format` reading each block's schema (it would need each block's descriptor
 set, which the build writes).
 
+**A track edit is one operation on the text, which keeps its track in its list,
+and an edit of a track that has another as its image is refused: its caller
+makes it with its image's edit as one sequence, which is checked whole.** The
+edits, a move, a merge and a split (stick_format.md, "Editing tracks"), are what
+the search of proposals/stick_blocks.md, step 6b, proposes, and what an editor
+will offer where its user drags a track, so each is exact: it changes what its
+caller names and nothing else, refuses with a diagnostic at a place, and gives a
+document that prints as the canonical text. A track's list, a channel or a row's
+`above` or `below`, bounds it, as across a band, or between a row's own tracks
+and a channel, a track changes which rows its wires may reach or what may lie
+over a row, a technique's choice and not the order's. What the text alone shows,
+`apply` checks: the tracks, their list, and the references to them, each
+rewritten where it keeps its meaning and refused where it can't. What needs a
+variant, `edit` checks in each that the document passes in: a merge's wires, on
+the variant that `resolve` builds before its checks, and the result, which
+passes every check there and leaves no point without an image that the document
+gave one. The checks of the text see every alternative under `when` of each
+label that they read, and every frame, and refuse where any could change, as
+they don't know which a variant takes; and a point is known by what makes it in
+the given text, which each edit carries through its re-reading, never by its
+words alone, as a merge's points of the lower track read as the upper's. A false
+refusal costs a caller a proposal, where a false acceptance would leave a layout
+without what its text stated. A track's image is a variant's, by which tracks
+exist and pair, `within` and `about`, and an image's edit isn't the edit's to
+derive: a merge's image keeps the label of its own upper track, and a split's
+needs a second free label. So the caller, which reads the images in each
+`Variant`, composes the two, and a sequence is checked whole, its steps between
+unresolved. *Rejected:* an edit that makes itself and its image as one (it would
+take the image from one variant's pairing, or refuse where variants differ, and
+a split would need a second label anyway); each step of a sequence resolved (a
+symmetric pair of edits passes through an asymmetric text, which `resolve`
+refuses where a free end loses its image); a move across a band or between lists
+(above).
+
+**A merge's wires stand in the order that its caller gives, refused where the
+written order stands two of them the other way round or has two on one layer
+pass each other; the edit chooses no order itself.** The written order places a
+wire by its columns and edges, and its contacts and gate straps only within
+their band's ends, on their side of the columns written around them, so of a
+wire of each track it orders two whose stretches that they certainly run, as
+`clear` reads a wire, lie one wholly left of the other, and it finds two on one
+layer passing each other where those stretches overlap (`Index::passing`): they
+can't share a place in the order, as a track's wires stand side by side. Where
+the stretches touch, or one has none, as of a set of contacts alone, only the
+placed rows place the two, which the front end doesn't know, so the caller's
+order stands; the lowering keeps them apart as any two things, and the search
+lowers each proposal. Of the StrongARM's and the folded cascode's merges that
+are known to pack better, the text orders every wire
+(`//ic/framework_tests:stick_edits_test`). *Rejected:* an order that the edit
+chooses where the text doesn't decide (a rule of its own that the caller
+couldn't see, or the contacts' places, which need the placed rows); passing
+judged on the document alone (a wire's layer and `to` may be formulas, and its
+columns come and go by `when`); a merge refused where its wires may pass, by the
+places that they may reach (it would refuse the folded cascode's, whose `bp`
+wires' contacts may reach the tail's wire).
+
 **Stick's expansion writes a variant's rows' declarations as Python's API writes
 them, each made and checked by the rows' crate's own parsers and checks, and
 names what a diagram doesn't from its labels, never from a count: a ring by its

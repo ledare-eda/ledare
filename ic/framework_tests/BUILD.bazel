@@ -1595,6 +1595,81 @@ rust_test(
     ],
 )
 
+# The track merges known to pack the StrongARM and the folded cascode
+# better (proposals/stick_blocks.md, step 6b), each made on its diagram by
+# Stick's track edits, which accept it: it passes their checks of the text
+# and of each declared variant of the block, and the merged diagram every
+# check of each variant (stick_format.md, "Editing tracks"). The diagrams
+# stay as they are: a merge is the designer's to accept, from the search.
+_STICK_EDITS = {
+    "folded_cascode": [
+        "merge drain0 t_bnc_bp_tail --order=lower,lower,upper,lower,lower",
+    ],
+    "strongarm": [
+        "merge t_M1_d_M10_d t_outp_outn_latch --order=upper,lower,lower,upper",
+    ],
+}
+
+# A merge that the edits refuse on a real diagram: its order writes M10.d's
+# wire before outp's and outn's, which its text stands right of them.
+_STICK_EDITS_REFUSED = {
+    "strongarm": [
+        "merge t_M1_d_M10_d t_outp_outn_latch --order=upper,upper,lower,lower",
+    ],
+}
+
+rust_test(
+    name = "stick_edits_test",
+    size = "small",
+    srcs = ["stick_edits_test.rs"],
+    args = [
+        "--diagram=%s:$(rlocationpath stick/%s.stk):$(rlocationpath :%s_parameters_descriptors):%s:%s" % (
+            block,
+            block,
+            block,
+            _STICK_DIAGRAMS[block][0],
+            ",".join(_STICK_DIAGRAMS[block][1]),
+        )
+        for block in _STICK_EDITS
+    ] + [
+        "--pdk-descriptors=$(rlocationpath //ic/ledare/layout/stick/frontend:pdk_descriptors)",
+    ] + [
+        "--variant=%s:%s:%s:%s" % (
+            block,
+            variant,
+            pdk,
+            ":".join(["$(rlocationpath %s)" % f for f in files]),
+        )
+        for (block, variant, pdk), files in _STICK_VARIANT_FILES.items()
+        if block in _STICK_EDITS
+    ] + [
+        # In single quotes, as test arguments are tokenized as a shell does.
+        "'--edit=%s:%s'" % (block, words)
+        for block, edits in _STICK_EDITS.items()
+        for words in edits
+    ] + [
+        "'--refused=%s:%s'" % (block, words)
+        for block, edits in _STICK_EDITS_REFUSED.items()
+        for words in edits
+    ],
+    data = ["stick/%s.stk" % block for block in _STICK_EDITS] + [
+        ":%s_parameters_descriptors" % block
+        for block in _STICK_EDITS
+    ] + [
+        "//ic/ledare/layout/stick/frontend:pdk_descriptors",
+    ] + depset([
+        f
+        for (block, _, _), files in _STICK_VARIANT_FILES.items()
+        if block in _STICK_EDITS
+        for f in files
+    ]).to_list(),
+    use_libtest_harness = False,
+    deps = [
+        "//ic/ledare/layout/stick/frontend:stick_frontend",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
 # Each diagram's rows' declarations in each declared variant of its block
 # that it passes in (proposals/stick_blocks.md, step 1), as the expansion
 # writes them, a binary ledare.rows.Declarations, and beside them the

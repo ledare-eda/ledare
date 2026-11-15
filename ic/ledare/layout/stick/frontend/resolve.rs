@@ -40,21 +40,7 @@ pub fn resolve(
     values: &Values,
     facts: &Facts,
 ) -> Result<Variant, Vec<Diagnostic>> {
-    let mut builder = Builder {
-        switches,
-        values,
-        facts,
-        slots: Vec::new(),
-        by_range: BTreeMap::new(),
-        labels: BTreeMap::new(),
-        things: Vec::new(),
-        rings: Vec::new(),
-        bodies: BTreeSet::new(),
-        diagnostics: Vec::new(),
-    };
-    builder.collect(document);
-    let mut variant = builder.build(document);
-    let mut diagnostics = std::mem::take(&mut builder.diagnostics);
+    let (mut variant, mut diagnostics) = built(document, switches, values, facts);
     if diagnostics.is_empty() {
         diagnostics.extend(checks::check(&variant, facts));
         let checked = symmetry::check(&variant, facts);
@@ -75,11 +61,61 @@ pub fn resolve(
     if diagnostics.is_empty() {
         return Ok(variant);
     }
+    Err(sorted(diagnostics))
+}
+
+/// The document's entries that exist in the variant of `switches` and
+/// `values`, built into a [`Variant`] without the checks that read it, the
+/// symmetry statements' and the written order's (`checks` and `symmetry`),
+/// so with no unpaired points, judgements or bound pairs. Or what building
+/// it refuses: what doesn't exist, or is counted otherwise than once. The
+/// track edits judge a merge on it (`edit`), on a document that an earlier
+/// edit of their sequence may have left asymmetric.
+pub(crate) fn build(
+    document: &Document,
+    switches: &Switches,
+    values: &Values,
+    facts: &Facts,
+) -> Result<Variant, Vec<Diagnostic>> {
+    let (variant, diagnostics) = built(document, switches, values, facts);
+    if diagnostics.is_empty() {
+        Ok(variant)
+    } else {
+        Err(sorted(diagnostics))
+    }
+}
+
+/// The variant built, and what building it refuses.
+fn built(
+    document: &Document,
+    switches: &Switches,
+    values: &Values,
+    facts: &Facts,
+) -> (Variant, Vec<Diagnostic>) {
+    let mut builder = Builder {
+        switches,
+        values,
+        facts,
+        slots: Vec::new(),
+        by_range: BTreeMap::new(),
+        labels: BTreeMap::new(),
+        things: Vec::new(),
+        rings: Vec::new(),
+        bodies: BTreeSet::new(),
+        diagnostics: Vec::new(),
+    };
+    builder.collect(document);
+    let variant = builder.build(document);
+    (variant, std::mem::take(&mut builder.diagnostics))
+}
+
+/// `diagnostics` in the order of the text, each once.
+fn sorted(mut diagnostics: Vec<Diagnostic>) -> Vec<Diagnostic> {
     diagnostics.sort_by(|a, b| {
         (a.range.start, a.range.end, &a.message).cmp(&(b.range.start, b.range.end, &b.message))
     });
     diagnostics.dedup();
-    Err(diagnostics)
+    diagnostics
 }
 
 /// A definition of a thing, whether it exists or not.

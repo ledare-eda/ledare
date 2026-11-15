@@ -1,10 +1,10 @@
 # Proposal: blocks drawn from stick diagrams, and the pictures removed
 
-Status: proposed; steps 1, 1b and 2 are built, the rest isn't: step 2 is done,
-the harness's list empty since a frame's tracks keep their written order
-strictly (2f, below). Step 2 is detailed below into six MRs, 2a to 2f
-([Step 2 in detail](#step-2-in-detail)); steps 3 to 8 are to be detailed as they
-come. What step 2 needs has landed: Stick's front end
+Status: proposed; steps 1, 1b and 2 are built, and step 6b's track edits, the
+rest isn't: step 2 is done, the harness's list empty since a frame's tracks keep
+their written order strictly (2f, below). Step 2 is detailed below into six MRs,
+2a to 2f ([Step 2 in detail](#step-2-in-detail)); steps 3 to 8 are to be
+detailed as they come. What step 2 needs has landed: Stick's front end
 ([done/stick.md](done/stick.md)), the rows' placement in Rust
 ([done/rows_in_rust.md](done/rows_in_rust.md)), which reads `declarations.proto`
 and gives the placed rows (`placed.proto`), and the general IR and its messages
@@ -202,6 +202,19 @@ against their blocks.
    variant from +1.0 to +1.6 %, the 0.6 % that it costs, which is why the search
    shows every variant. Its design is to be detailed: whether one channel freed
    at a time finishes within the lowering's limits is being measured.
+
+   - Built: the track edits, its first MR (stick_format.md, "Editing tracks";
+     decisions/authored_routing.md, "A track edit is one operation on the text,
+     ..." and "A merge's wires stand in the order that its caller gives, ..."):
+     `move`, `merge` and `split` on a `Document` in the front end (edit.rs),
+     each with the checks of its text (`apply`) and, through `edit`, a merge's
+     wires in each variant and `resolve` of the result, a sequence checked
+     whole; the edit fixtures; `stick_edit`, which makes one edit on a file; and
+     `//ic/framework_tests:stick_edits_test`, which holds the StrongARM's merge
+     of `t_M1_d_M10_d` and `t_outp_outn_latch` and the folded cascode's of
+     `drain0` and `t_bnc_bp_tail` accepted in every declared variant, the
+     diagrams unchanged. To come: a draw report, the search with single edits,
+     the lowering's limits as a parameter, and a freed-solve proposer.
 
 7. **The pictures removed:** the `pictures/` package and renaming.py but
    `fingerprints`, which the double tail's authored test uses, the edit tool,

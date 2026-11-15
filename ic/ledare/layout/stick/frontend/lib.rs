@@ -38,12 +38,19 @@
 //!   gives a [`Variant`]: the entries that exist there, each reference to the
 //!   one definition that exists, each formula's value, and the points that no
 //!   symmetry statement gives an image. The expansion reads a `Variant`.
+//!
+//! - [`apply`] makes a track edit, a [`Edit`]: a track moved within its
+//!   list, two neighbouring tracks merged, or one split, on a document,
+//!   with the checks that the text alone shows, and [`edit`] makes a
+//!   sequence of them, checked besides in each variant
+//!   (stick_format.md, "Editing tracks").
 
 #![deny(missing_docs)]
 
 mod checks;
 mod diagnostic;
 mod document;
+mod edit;
 mod evaluate;
 mod facts;
 mod print;
@@ -63,6 +70,7 @@ pub use buffa_descriptor::DescriptorPool;
 pub use buffa_descriptor::reflect::DynamicMessage;
 pub use diagnostic::Diagnostic;
 pub use document::*;
+pub use edit::{Edit, Place, Refusal, Which, apply, edit, edit_text};
 pub use evaluate::{EdgePin, Evaluated, Source, Switches, Value, Values, evaluate, switches};
 pub use facts::{Device, DeviceKind, Facts, MatchGroup, PdkLayers, Port, Role};
 pub use print::{WIDTH, print};

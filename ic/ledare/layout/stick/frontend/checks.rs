@@ -370,6 +370,68 @@ impl<'v> Index<'v> {
         found
     }
 
+    /// Where the written order puts a wire of frame `frame` (`extent`): its
+    /// columns, its contacts and gate straps within their bands' ends and on
+    /// their side of the columns written around them, and the edges in its
+    /// `to`.
+    fn wire_extent(&self, wire: &Wire, frame: usize) -> Extent {
+        let mut items: Vec<Vec<Spot>> = Vec::new();
+        if wire.to.contains(&Edge::Left) {
+            items.push(vec![Spot::At((frame, 0))]);
+        }
+        for item in &wire.joins {
+            items.push(
+                item.joins()
+                    .iter()
+                    .filter_map(|join| match join {
+                        Join::Via(via) => self
+                            .column
+                            .get(&self.variant.via(*via).column)
+                            .map(|&x| Spot::At(x)),
+                        Join::Contacts(Contacts { of, .. }) | Join::Gate(Gate { of, .. }) => self
+                            .ends
+                            .get(&of.band)
+                            .copied()
+                            .map(|(l, r)| Spot::Within(l, r)),
+                        Join::End(_) => None,
+                    })
+                    .collect(),
+            );
+        }
+        if wire.to.contains(&Edge::Right) {
+            items.push(vec![Spot::At((frame, usize::MAX))]);
+        }
+        extent(&items)
+    }
+
+    /// The stretch that wire `id` certainly runs, as the written order puts
+    /// it (`Index::wire_extent`): from the least of its joins' rightmost
+    /// places to the greatest of their leftmost; `None` where no stretch is
+    /// certain, as of one set of contacts alone, or of a wire whose track
+    /// stands in no frame's lines.
+    pub(crate) fn run(&self, id: Id) -> Option<(X, X)> {
+        let wire = self.variant.wire(id);
+        let &(frame, _) = self.line.get(&wire.track)?;
+        self.wire_extent(wire, frame).run
+    }
+
+    /// Each wire of track `x` and wire of track `y` that pass each other on
+    /// one layer, and the layer: the stretches that the two certainly run
+    /// ([`Index::run`]) overlap, more than at one place. Where one of them
+    /// has no certain stretch, whether they pass needs the placed rows.
+    pub(crate) fn passing(&self, x: Id, y: Id) -> Vec<(Id, Id, String)> {
+        let mut found = Vec::new();
+        for (w1, w2, layer) in self.sharing(x, y, None) {
+            if let (Some((a1, b1)), Some((a2, b2))) = (self.run(w1), self.run(w2))
+                && a1 < b2
+                && a2 < b1
+            {
+                found.push((w1, w2, layer));
+            }
+        }
+        found
+    }
+
     /// The layer index of `layer` among the PDK's metals, bottom up.
     pub(crate) fn level(facts: &Facts, layer: &str) -> Option<usize> {
         facts.pdk.metals.iter().position(|m| m == layer)
@@ -2109,7 +2171,7 @@ impl<'a> Checker<'a> {
                 if allowed.contains(&wire.net) {
                     continue;
                 }
-                if stands_within(&self.wire_extent(wire, ff)) {
+                if stands_within(&self.ix.wire_extent(wire, ff)) {
                     self.fail(
                         self.v.thing(wire_id).range,
                         format!(
@@ -2144,43 +2206,10 @@ impl<'a> Checker<'a> {
         }
     }
 
-    /// Where the written order puts a wire of frame `frame` (`extent`): its
-    /// columns, its contacts and gate straps within their bands' ends and on
-    /// their side of the columns written around them, and the edges in its
-    /// `to`.
-    fn wire_extent(&self, wire: &Wire, frame: usize) -> Extent {
-        let mut items: Vec<Vec<Spot>> = Vec::new();
-        if wire.to.contains(&Edge::Left) {
-            items.push(vec![Spot::At((frame, 0))]);
-        }
-        for item in &wire.joins {
-            items.push(
-                item.joins()
-                    .iter()
-                    .filter_map(|join| match join {
-                        Join::Via(via) => self
-                            .ix
-                            .column
-                            .get(&self.v.via(*via).column)
-                            .map(|&x| Spot::At(x)),
-                        Join::Contacts(Contacts { of, .. }) | Join::Gate(Gate { of, .. }) => {
-                            self.ends(of.band).map(|(l, r)| Spot::Within(l, r))
-                        }
-                        Join::End(_) => None,
-                    })
-                    .collect(),
-            );
-        }
-        if wire.to.contains(&Edge::Right) {
-            items.push(vec![Spot::At((frame, usize::MAX))]);
-        }
-        extent(&items)
-    }
-
-    /// Where the written order puts a strap side by side, as `wire_extent`
-    /// a wire: its columns, its contacts and gate straps, and its
-    /// landing on a rail's end, the right end of a rail written first and
-    /// the left of one written last.
+    /// Where the written order puts a strap side by side, as
+    /// [`Index::wire_extent`] a wire: its columns, its contacts and gate
+    /// straps, and its landing on a rail's end, the right end of a rail
+    /// written first and the left of one written last.
     fn strap_extent(&self, strap: &Strap) -> Extent {
         let count = strap.joins.len();
         let items: Vec<Vec<Spot>> = strap
