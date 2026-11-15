@@ -33,7 +33,7 @@ use std::cmp::Reverse;
 use std::collections::BTreeSet;
 use std::fmt;
 
-use exact::{floor_div_wide, floor_mod_wide};
+use exact::{floor_div_wide, floor_mod_wide, true_divide_wide};
 use geometry::Rect;
 use python_format::{format_g, true_divide};
 
@@ -99,25 +99,42 @@ pub struct Enclosures {
 /// What [`places`] refuses, in the words of the Python's `LayoutError`, a
 /// refusal of the request's geometry, which a result holds as `Refused` of
 /// kind REQUEST (lowering.proto): a shape, another cut or the single cut off
-/// the grid, or the cut's size or its bounds.
+/// the grid, or the cut's size or its bounds; or cuts `size` wide `space`
+/// apart whose pitch isn't positive, where it would place them (`_stacked`):
+/// where it divides a range by the pitch, of 0, or would take a place that
+/// the cuts that it took before leave free, as a cut at a pitch under 1 nm
+/// rules out no place, its own included, which it would take again and
+/// again.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum OffGrid {
+pub enum Refused {
     Shape { rect: Rect, grid: i64 },
     Cut { grid: i64 },
+    Pitch { size: i128, space: i128 },
 }
 
-impl fmt::Display for OffGrid {
+impl fmt::Display for Refused {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            OffGrid::Shape { rect, grid } => write!(f, "{rect} is off the {grid} nm grid"),
-            OffGrid::Cut { grid } => {
+            Refused::Shape { rect, grid } => write!(f, "{rect} is off the {grid} nm grid"),
+            Refused::Cut { grid } => {
                 write!(f, "the cut or its bounds are off the {grid} nm grid")
+            }
+            Refused::Pitch { size, space } => {
+                let um = |nm: i128| format_g(true_divide_wide(nm, 1000));
+                write!(
+                    f,
+                    "cuts {} um wide and {} um apart, whose pitch, {} um, isn't positive, stand \
+                     on each other where the lowering places as many as fit",
+                    um(*size),
+                    um(*space),
+                    um(size + space)
+                )
             }
         }
     }
 }
 
-impl std::error::Error for OffGrid {}
+impl std::error::Error for Refused {}
 
 /// Where the bottom left corner of a cut `size` wide may be within `r`, by
 /// `enclosure`, its sides and its ends, either way round: a range for each
@@ -227,6 +244,21 @@ pub fn clear(at: Place, cuts: &[Rect], size: i64, space: i64) -> bool {
     clear_of(at, &boxes(cuts), wide(size), wide(space))
 }
 
+/// A rectangle's edges, (x0, y0, x1, y1), in nm, exact as the Python's
+/// ints: a cut placed past a shape's edges by an enclosure below 0, which
+/// may pass 64 bits.
+pub type Edges = (i128, i128, i128, i128);
+
+/// [`clear`] of `cuts` whose edges are exact (`clear`), as cuts.py's
+/// `_clashing` reads the cuts that [`places`] gives.
+pub fn clear_exact(at: Place, cuts: &[Edges], size: i64, space: i64) -> bool {
+    let cuts: Vec<Box4> = cuts
+        .iter()
+        .map(|&(x0, y0, x1, y1)| Box4 { x0, y0, x1, y1 })
+        .collect();
+    clear_of(at, &cuts, wide(size), wide(space))
+}
+
 fn clear_of(place: Point, cuts: &[Box4], size: i128, space: i128) -> bool {
     let (x, y) = place;
     !cuts.iter().any(|c| {
@@ -270,7 +302,9 @@ pub fn fits(
 /// `others`; `array_space` apart instead where they are an array of at
 /// least `array_cuts` both ways (GF180MCU's V*.2b), and on the `grid`, on
 /// which every shape, cut, bound and size must stand, as a layout's do,
-/// else [`OffGrid`]. `origin` is the single cut that they replace. Two
+/// else [`Refused`], as where it would place cuts at a pitch, `size` and
+/// the space between them, that isn't positive, as they would stand on
+/// each other. `origin` is the single cut that they replace. Two
 /// places or more exactly where [`fits`] finds room for two, and none
 /// elsewhere, the single cut staying, so that the lowering leaves no
 /// single cut that the redundant cuts' check finds room beside, on the
@@ -327,15 +361,15 @@ pub fn places(
     bounds: Option<Range>,
     array_space: i64,
     array_cuts: i64,
-) -> Result<Vec<Place>, OffGrid> {
+) -> Result<Vec<Place>, Refused> {
     let off = |v: i128| floor_mod_wide(v, wide(grid)) != 0;
     for r in lows.iter().chain(highs).chain(others).chain([origin]) {
         if [r.x0, r.y0, r.x1, r.y1].into_iter().any(|v| off(wide(v))) {
-            return Err(OffGrid::Shape { rect: *r, grid });
+            return Err(Refused::Shape { rect: *r, grid });
         }
     }
     if off(wide(size)) || bounds.is_some_and(|b| [b.0, b.1, b.2, b.3].into_iter().any(off)) {
-        return Err(OffGrid::Cut { grid });
+        return Err(Refused::Cut { grid });
     }
     let (lows, highs, others, origin) =
         (boxes(lows), boxes(highs), boxes(others), Box4::of(origin));
@@ -358,7 +392,7 @@ pub fn places(
         frame_bounds,
         array_space,
         array_cuts,
-    );
+    )?;
     if !keeping.is_empty() {
         let ranges = within(&frame_lows, &frame_highs, size, enclosures, frame_bounds);
         let shapes = [frame_lows.as_slice(), frame_highs.as_slice()].concat();
@@ -374,7 +408,7 @@ pub fn places(
             &keeping,
             array_space,
             array_cuts,
-        );
+        )?;
     }
     // Back in the shapes' frame.
     let mut mapped: Vec<Place> = found.into_iter().map(|p| flip.place(p)).collect();
@@ -438,7 +472,7 @@ fn symmetric(
     keeping: &[Flip],
     array_space: i128,
     array_cuts: i128,
-) -> Vec<Point> {
+) -> Result<Vec<Point>, Refused> {
     let have: BTreeSet<Point> = found.iter().copied().collect();
     let mut groups = vec![keeping.to_vec()];
     if keeping.len() > 1 {
@@ -447,12 +481,12 @@ fn symmetric(
     for group in &groups {
         let own = |p: &Point| group.iter().all(|k| have.contains(&k.place(*p)));
         if found.iter().all(own) {
-            return found;
+            return Ok(found);
         }
         let kept: Vec<Point> = found.iter().copied().filter(own).collect();
-        let mut pairs = paired(within, others, size, space, grid, rank, group);
+        let mut pairs = paired(within, others, size, space, grid, rank, group)?;
         if array_space != 0 && is_array_of(&pairs, array_cuts) {
-            pairs = paired(within, others, size, array_space, grid, rank, group);
+            pairs = paired(within, others, size, array_space, grid, rank, group)?;
         }
         let best = if pairs.len() > kept.len() {
             pairs
@@ -460,10 +494,10 @@ fn symmetric(
             kept
         };
         if best.len() >= 2 {
-            return best;
+            return Ok(best);
         }
     }
-    found
+    Ok(found)
 }
 
 /// Cuts placed in the ranges `within`, a place and its images under
@@ -482,7 +516,7 @@ fn paired(
     grid: i128,
     rank: &Ranking,
     keeping: &[Flip],
-) -> Vec<Point> {
+) -> Result<Vec<Point>, Refused> {
     let pitch = size + space;
     // The other cuts, then those taken, as the Python's `[*others, *taken]`.
     let mut taken: Vec<Box4> = others.to_vec();
@@ -547,12 +581,15 @@ fn paired(
         else {
             break;
         };
+        if pitch <= 0 {
+            return Err(Refused::Pitch { size, space });
+        }
         for q in images(p) {
             chosen.insert(q);
             taken.push(cut(q, size));
         }
     }
-    chosen.into_iter().collect()
+    Ok(chosen.into_iter().collect())
 }
 
 /// A mirror image about the vertical, the horizontal or both through a
@@ -669,14 +706,14 @@ fn placed(
     bounds: Option<Span>,
     array_space: i128,
     array_cuts: i128,
-) -> Vec<Point> {
+) -> Result<Vec<Point>, Refused> {
     let found = within(lows, highs, size, enclosures, bounds);
     let shapes = [lows, highs].concat();
     let rank = Ranking::new(origin, &found, size, &shapes, others);
     let mut best: Vec<Point> = Vec::new();
     let mut best_key = None;
     for &r in &found {
-        let filled: Vec<Point> = centred(r, size, space, grid, origin, array_space, array_cuts)
+        let filled: Vec<Point> = centred(r, size, space, grid, origin, array_space, array_cuts)?
             .into_iter()
             .filter(|&p| clear_of(p, others, size, space))
             .collect();
@@ -706,17 +743,17 @@ fn placed(
             best_key = Some(key);
         }
     }
-    let mut out = outward(&found, others, size, space, &rank);
+    let mut out = outward(&found, others, size, space, &rank)?;
     if array_space != 0 && is_array_of(&out, array_cuts) {
-        out = outward(&found, others, size, array_space, &rank);
+        out = outward(&found, others, size, array_space, &rank)?;
     }
     if out.len() > best.len() {
         best = out;
     }
     if best.len() >= 2 {
-        return best;
+        return Ok(best);
     }
-    furthest(&found, others, size, space, origin, &rank)
+    Ok(furthest(&found, others, size, space, origin, &rank))
 }
 
 /// How a doubled point ranks, smaller first: the squares of its distances
@@ -788,7 +825,7 @@ fn centre(places: &[Point], size: i128) -> Point {
 /// The square of a distance, exact as the Python's int is: its high and its
 /// low 128 bits, which order as it does. The points' coordinates, doubled
 /// and in a mirror image's frame, pass 64 bits, and their squares 128.
-type Squared = (u128, u128);
+pub type Squared = (u128, u128);
 
 /// `a` times `b`, its high and its low 128 bits.
 fn product(a: u128, b: u128) -> Squared {
@@ -805,7 +842,7 @@ fn product(a: u128, b: u128) -> Squared {
 }
 
 /// The square of the distance between two points (`_squared`).
-fn squared(a: Point, b: Point) -> Squared {
+pub fn squared(a: Point, b: Point) -> Squared {
     let (dx, dy) = ((a.0 - b.0).unsigned_abs(), (a.1 - b.1).unsigned_abs());
     let ((x1, x0), (y1, y0)) = (product(dx, dx), product(dy, dy));
     let (low, carry) = x0.overflowing_add(y0);
@@ -839,7 +876,7 @@ fn centred(
     origin: &Box4,
     array_space: i128,
     array_cuts: i128,
-) -> Vec<Point> {
+) -> Result<Vec<Point>, Refused> {
     let (x0, y0, x1, y1) = r;
     let mut pitch = size + space;
     let counts = |pitch: i128| {
@@ -848,9 +885,18 @@ fn centred(
             floor_div_wide(y1 - y0, pitch) + 1,
         )
     };
+    if pitch == 0 {
+        return Err(Refused::Pitch { size, space });
+    }
     let (mut columns, mut rows) = counts(pitch);
     if array_space != 0 && columns.min(rows) >= array_cuts {
         pitch = size + array_space;
+        if pitch == 0 {
+            return Err(Refused::Pitch {
+                size,
+                space: array_space,
+            });
+        }
         (columns, rows) = counts(pitch);
     }
     let start = |low: i128, high: i128, count: i128, towards: i128| -> i128 {
@@ -864,9 +910,9 @@ fn centred(
     };
     let left = start(x0, x1, columns, origin.x0 + origin.x1);
     let bottom = start(y0, y1, rows, origin.y0 + origin.y1);
-    (0..rows)
+    Ok((0..rows)
         .flat_map(|j| (0..columns).map(move |i| (left + i * pitch, bottom + j * pitch)))
-        .collect()
+        .collect())
 }
 
 /// The free places at the extremes of the ranges `found`, each once, in
@@ -882,11 +928,20 @@ fn candidates(found: &[Span], cuts: &[Box4], size: i128, space: i128) -> Vec<Poi
 /// Cuts placed one at a time in the ranges `found`, from the single cut
 /// outward: each at the free place that ranks first ([`Ranking`]), the
 /// nearest the single cut, then the bottom left (`_outward`).
-fn outward(found: &[Span], others: &[Box4], size: i128, space: i128, rank: &Ranking) -> Vec<Point> {
+fn outward(
+    found: &[Span],
+    others: &[Box4],
+    size: i128,
+    space: i128,
+    rank: &Ranking,
+) -> Result<Vec<Point>, Refused> {
     // The other cuts, then those taken, as the Python's `[*others, *taken]`.
     let mut taken: Vec<Box4> = others.to_vec();
     let mut chosen = Vec::new();
     let mut left = candidates(found, others, size, space);
+    if !left.is_empty() && size + space <= 0 {
+        return Err(Refused::Pitch { size, space });
+    }
     while let Some(&p) = left
         .iter()
         .min_by_key(|&&p| (rank.rank((2 * p.0 + size, 2 * p.1 + size)), p))
@@ -895,7 +950,7 @@ fn outward(found: &[Span], others: &[Box4], size: i128, space: i128, rank: &Rank
         taken.push(cut(p, size));
         left = candidates(found, &taken, size, space);
     }
-    chosen
+    Ok(chosen)
 }
 
 /// The two free places of the ranges `found` furthest apart along x, a

@@ -1523,9 +1523,17 @@ fn each_decided_or_drawn_case_is_the_pythons() {
     // whose via's pads or whose arrays' raster pass their bounds, its drawing
     // request with its decision's choices' members edited, its matched-band
     // first request with its gates edited where the keep-off refuses them
-    // and where it takes them, and those of a few of the lowering's tests,
-    // each the Python's outcome and events, stopped where the port stops, at
-    // a drawing's cuts.
+    // and where it takes them, those of a few of the lowering's tests, and
+    // one's first request and the corpus's rows-pinned with each cut's
+    // space edited, at a pitch of 0, below 0, where the Python never
+    // returned, and above, its requests that draw with their exports, their
+    // cell or two matched gates of 2^63 nm^2 edited, and a wire between two
+    // pins, as drawn and over a gate whose area under m1 the drawn wire
+    // takes past 128 bits and one that it doesn't, with a shielded net's m3
+    // drawn before it past 64 bits, which no routing holds, and with its
+    // pin exported alone, in a cell finished and not, each the Python's
+    // outcome and events, stopped where the port stops, at a matched
+    // device's first cut.
     use lowering_rust_proto::ledare::lowering::__buffa::oneof::lowering_request::Request as Kind;
     use lowering_rust_proto::ledare::lowering::__buffa::oneof::result::Result as Given;
     let runfiles = runfiles::Runfiles::create().expect("the test's runfiles");
@@ -1556,10 +1564,13 @@ fn each_decided_or_drawn_case_is_the_pythons() {
             Ok(Lowered::Decision(decision)) => Some(Given::Decision(Box::new(
                 messages::decision_message(&decision),
             ))),
+            Ok(Lowered::Drawn(drawn)) => {
+                Some(Given::Drawn(Box::new(messages::drawn_message(&drawn))))
+            }
             Err(Stopped::Failed(failure)) => Some(Given::Failure(Box::new(
                 messages::failure_message(&failure).expect("a failure that its message holds"),
             ))),
-            Ok(_) => panic!("{name}: drew, past where the port stops"),
+            Ok(_) => panic!("{name}: a room of a first or drawing request"),
         };
         let hex = given.map_or("not_yet".to_string(), |given| {
             let bytes = lowering::Result {
@@ -1581,7 +1592,7 @@ fn each_decided_or_drawn_case_is_the_pythons() {
             "{name} {kind}"
         );
     }
-    assert_eq!(seen.len(), 44, "{seen:?}");
+    assert_eq!(seen.len(), 70, "{seen:?}");
 }
 
 #[test]
@@ -1732,5 +1743,84 @@ fn a_failure_or_a_decision_that_its_message_cant_hold_is_refused() {
     assert_eq!(
         taken.ok().map(|d| d.crossings),
         Some(BTreeSet::from([held]))
+    );
+}
+
+#[test]
+fn a_drawings_single_cuts_are_held_to_the_single_cut_pass() {
+    // `_drew` on proofs_tests.rs's hand-made drawing on sky130A, via v's one
+    // cut joining a's m1 and m2: where the single-cut pass's targets count
+    // v, it is drawn as it is; where they don't, the Python's fault of
+    // `check_single_cuts` (scratch/step7b/probe.py's `single_cuts_cases`),
+    // which the drawing raises before what statements of cuts name.
+    let mut m = request_testing::first("sky130A");
+    m.placed.get_or_insert_default().shapes.clear();
+    let req = request(&m);
+    let tech = Tech::new(req.rules.clone()).expect("the rules");
+    let shape = |layer: &str, r: (i64, i64, i64, i64)| {
+        Shape::new(layer, geometry::Rect::new(r.0, r.1, r.2, r.3), "a")
+    };
+    let mut nodes: Ordered<String, Node> = Ordered::new();
+    nodes.insert(
+        "v".into(),
+        request_testing::via("v", "m1", "m2", None, None),
+    );
+    let drawn = Drawn {
+        points: Vec::new(),
+        shapes: vec![
+            ("v".into(), shape("m1", (0, 0, 400, 400))),
+            ("v".into(), shape("m2", (0, 0, 400, 400))),
+            ("v".into(), shape("via1", (100, 100, 250, 250))),
+        ],
+        constraints: 0,
+        runs: Vec::new(),
+        access_bounds: Vec::new(),
+        orders: Vec::new(),
+        pins: Vec::new(),
+        to_edges: Vec::new(),
+        meeting: Vec::new(),
+        kept: Vec::new(),
+        cuts_kept: Vec::new(),
+        cuts_chosen: Vec::new(),
+        orders_chosen: Vec::new(),
+        vias_found: BTreeSet::new(),
+        named_cuts: Vec::new(),
+        orders_found: Vec::new(),
+        discovery: Discovery::default(),
+    };
+    let counted: Ordered<String, BTreeSet<String>> = {
+        let mut found = Ordered::new();
+        found.insert("v".to_string(), BTreeSet::from(["via1".to_string()]));
+        found
+    };
+    let held = drew_checked(
+        &req,
+        &req.graph,
+        &drawn,
+        &nodes,
+        &counted,
+        &BTreeSet::new(),
+        &tech,
+    )
+    .expect("held");
+    assert_eq!(held.shapes, drawn.shapes);
+    assert_eq!(
+        drew_checked(
+            &req,
+            &req.graph,
+            &drawn,
+            &nodes,
+            &Ordered::new(),
+            &BTreeSet::new(),
+            &tech,
+        )
+        .map(|_| ()),
+        Err(Stopped::Failed(Box::new(Failure::Refused {
+            kind: RefusedKind::Fault,
+            text: "pair: the connections by one cut that the lowering drew aren't those that its \
+                   solve counted, a fault of the lowering: v (via1), which the single-cut pass \
+                   didn't give"
+                .into(),
+        })))
     );
 }

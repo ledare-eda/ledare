@@ -1155,10 +1155,10 @@ py_test(
 # The lowering as a program in Rust (lower.rs), which replaces `:lower` at the
 # swap, private to the package and the comparison until then: it reads a
 # request, refuses a malformed one in lower.py's words, lowers it as far as
-# the port goes (the crate `passes`), writing the failure that it meets on the
-# way as its result, and past it stops, "lower: <entry> not yet ported", exit
-# 3, with its trace so far. Built in OR-Tools' configuration, as it links the
-# solver.
+# the port goes (the crate `passes`), writing its result, the failure that it
+# meets on the way among them, and past it, at a matched device's first cut
+# (step 8b), stops, "lower: <entry> not yet ported", exit 3, with its trace so
+# far. Built in OR-Tools' configuration, as it links the solver.
 rust_binary(
     name = "lower_rust_binary",
     srcs = [
@@ -1208,6 +1208,7 @@ rust_test(
         "//ic/ledare/layout/routing:graph_rust_proto",
         "//ic/ledare/layout/rows:placed_rust_proto",
         "//ic/ledare/pdk:pdk_rust_proto",
+        "@crates//:sha2",
         "@rules_rust//rust/runfiles",
     ],
 )
@@ -2079,11 +2080,12 @@ native_clippy(
     crate = ":keep_off_rust_unit_test",
 )
 
-# The fills of the notches that the drawing leaves, in Rust (proposals/
+# The realization from the solved geometry in Rust (proposals/
 # lowering_in_rust.md, steps 7 and 8): of realization.py, `filled` and its
-# helpers, the crate `realization`, which step 8 completes. What links it
-# builds in OR-Tools' configuration, as its proofs read the crate
-# `constraints`'.
+# helpers, the fills of the notches that the drawing leaves, and what the
+# lowering draws, `drawn_graph` with its checks, the crate `realization`.
+# What links it builds in OR-Tools' configuration, as its proofs read the
+# crate `constraints`'.
 rust_library(
     name = "realization_rust",
     srcs = [
@@ -2098,12 +2100,19 @@ rust_library(
     deps = [
         ":exact_rust",
         ":graph_rows_rust",
+        ":keep_off_rust",
+        ":metric_rust",
+        ":open_orders_rust",
         ":placing_rust",
         ":proofs_rust",
         ":request_rust",
+        ":results_rust",
         ":routing_ir_rust",
         ":shapes_rust",
         "//ic/ledare/layout:geometry_rust",
+        "//ic/ledare/layout:python_format_rust",
+        "//ic/ledare/layout:spacing_rust",
+        "//ic/ledare/layout:statements_rust",
         "//ic/ledare/layout:tech_rust",
         "//ic/ledare/layout/routing:graph_rust_proto",
     ],
@@ -2159,6 +2168,7 @@ rust_library(
         ":array_rule_rust",
         ":conflicts_rust",
         ":constraints_rust",
+        ":cuts_rust",
         ":exact_rust",
         ":failures_rust",
         ":graph_footprints_rust",
@@ -2182,6 +2192,7 @@ rust_library(
         ":traces_rust",
         ":via_rows_rust",
         "//ic/ledare/layout:geometry_rust",
+        "//ic/ledare/layout:statements_rust",
         "//ic/ledare/layout:tech_rust",
         "//ic/ledare/layout/routing:graph_rust_proto",
     ],
@@ -2274,6 +2285,9 @@ py_binary(
         ":tests",
         ":trace_py_pb2",
         ":tracing",
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/layout:cells",
+        "//ic/ledare/layout:statements",
         "//ic/ledare/layout:statements_py_pb2",
         "//ic/ledare/layout/routing:graph_py_pb2",
     ],
@@ -2319,6 +2333,7 @@ rust_library(
         ":shapes_rust",
         ":traces_rust",
         ":via_choices_rust",
+        "//ic/ledare/layout:geometry_rust",
         "//ic/ledare/layout:python_format_rust",
         "//ic/ledare/layout:tech_rust",
         "//ic/ledare/layout/routing:graph_rust_proto",
@@ -2649,8 +2664,9 @@ native_clippy(
 
 # The realization's cuts in Rust (proposals/lowering_in_rust.md, steps 6
 # and 8): of cuts.py, the first vias above a matched device's metal and how
-# their first cut's conductors enclose it, which the assembly reads, the
-# crate `cuts`; step 8 brings the rest.
+# their first cut's conductors enclose it, which the assembly reads, and
+# each via's first cut as many as fit, after the solve (`contact_cuts`), but
+# a matched via's metal, step 8b's, the crate `cuts`.
 rust_library(
     name = "cuts_rust",
     srcs = [
@@ -2662,20 +2678,25 @@ rust_library(
     crate_root = "cuts.rs",
     visibility = ["//visibility:private"],
     deps = [
+        ":cut_room_rust",
         ":exact_rust",
         ":placing_rust",
         ":request_rust",
         ":shapes_rust",
         "//ic/ledare/layout:geometry_rust",
+        "//ic/ledare/layout:python_format_rust",
+        "//ic/ledare/layout:spacing_rust",
+        "//ic/ledare/layout:statements_rust",
         "//ic/ledare/layout:tech_rust",
         "//ic/ledare/layout/devices:devices_rust",
         "//ic/ledare/layout/routing:graph_rust_proto",
+        "//ic/ledare/pdk:pdk_rust_proto",
     ],
 )
 
 # The matched vias of the rows' matched contacts and of the drawn heads, by
-# the segments, the accesses, the pins and the tracks that join them, each
-# the Python's.
+# the segments, the accesses, the pins and the tracks that join them, and
+# contact_cuts' cases, each the Python's.
 rust_test(
     name = "cuts_rust_test",
     size = "small",
@@ -2829,6 +2850,7 @@ rust_library(
         ":metric_rust",
         ":placing_rust",
         ":results_rust",
+        ":shapes_rust",
         ":trace_rust_proto",
         "//ic/ledare/layout/routing:graph_rust_proto",
         "@crates//:buffa",

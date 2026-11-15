@@ -2,7 +2,8 @@
 (cut_room.py): as many as fit, centred, where the lowering draws a
 contact's via, and two wherever the redundant cuts' check finds room for
 two, on GF180MCU's via1: 0.26 um, 0.26 um apart, enclosed by m1 by 0 on
-its sides and 0.06 at its ends, and by m2 by 0.01 and 0.06."""
+its sides and 0.06 at its ends, and by m2 by 0.01 and 0.06; and refused
+where cuts at a pitch that isn't positive would stand on each other."""
 
 from __future__ import annotations
 
@@ -77,7 +78,7 @@ class PlacesTest(unittest.TestCase):
     def test_what_stands_off_the_grid_is_refused(self) -> None:
         """A shape or the single cut off the grid, or the cut's size, is a
         LayoutError, a refusal of the request's geometry, in the words that
-        the Rust's `OffGrid` gives too."""
+        the Rust's `Refused` gives too."""
         head = Rect(-700, 0, 700, HEAD_HEIGHT)
         origin = Rect(-130, 100, -130 + SIZE, 100 + SIZE)
         for lows, size, words in (
@@ -462,6 +463,79 @@ class MirrorTest(unittest.TestCase):
         via1, so the mirror test reads their ties."""
         for lows, highs, origin, others in (CENTRED_OTHERS, DIAGONAL):
             self.assertGreaterEqual(len(_places(lows, highs, others, origin)), 2)
+
+
+class PitchTest(unittest.TestCase):
+    """Cuts whose pitch, their size and the space between them, isn't
+    positive stand on each other: refused where `places` would place them,
+    as it divides a range by a pitch of 0 (`_centred`) or would take a place
+    that the cuts that it took leave free, again and again (`_outward`,
+    `_paired`), and placed where it is positive, and none where nothing
+    fits, whatever the pitch."""
+
+    def test_a_pitch_of_0_or_below_is_refused_where_cuts_would_be_placed(self) -> None:
+        head = [Rect(0, 0, 400, 460)]
+        origin = Rect(70, 100, 330, 360)
+
+        def at(space: int) -> list[tuple[int, int]]:
+            return cut_room.places(
+                head, [TRACK], [], SIZE, space, ENCLOSURES, TECH.grid, origin
+            )
+
+        for space, pitch in ((-260, "0"), (-265, "-0.005"), (-1000, "-0.74")):
+            with self.subTest(space=space):
+                with self.assertRaisesRegex(
+                    LayoutError,
+                    rf"^cuts 0\.26 um wide and {space / 1000:g} um apart, whose "
+                    rf"pitch, {pitch} um, isn't positive, stand on each other where "
+                    "the lowering places as many as fit$",
+                ):
+                    at(space)
+        self.assertEqual(at(-255), [(5 * k, 100) for k in range(29)])
+        self.assertEqual(at(-200), [(10, 100), (70, 100), (130, 100)])
+        nothing = cut_room.places(
+            [Rect(0, 0, 200, 200)],
+            [TRACK],
+            [],
+            SIZE,
+            -1000,
+            ENCLOSURES,
+            TECH.grid,
+            Rect(0, 0, SIZE, SIZE),
+        )
+        self.assertEqual(nothing, [])
+
+    def test_an_arrays_pitch_of_0_or_below_is_refused_too(self) -> None:
+        square = [Rect(0, 0, 1900, 1900)]
+        origin = Rect(820, 820, 1080, 1080)
+        for array_space in (-260, -265):
+            with self.subTest(array_space=array_space):
+                with self.assertRaisesRegex(LayoutError, "isn't positive"):
+                    cut_room.places(
+                        square,
+                        square,
+                        [],
+                        SIZE,
+                        SPACE,
+                        ENCLOSURES,
+                        TECH.grid,
+                        origin,
+                        array_space=array_space,
+                        array_cuts=VIA1.array_cuts,
+                    )
+
+    def test_a_pair_at_a_pitch_of_0_or_below_is_refused(self) -> None:
+        within = [(0, 0, 1040, 200)]
+        rank = cut_room._ranking(Rect(520, 0, 780, 260), within, SIZE, [], [])
+        flip = [cut_room._Flip(1300, None, SIZE)]
+        for space in (-260, -300):
+            with self.subTest(space=space):
+                with self.assertRaisesRegex(LayoutError, "isn't positive"):
+                    cut_room._paired(within, [], SIZE, space, TECH.grid, rank, flip)
+        self.assertEqual(
+            cut_room._paired(within, [], SIZE, SPACE, TECH.grid, rank, flip),
+            [(0, 0), (520, 0), (1040, 0)],
+        )
 
 
 if __name__ == "__main__":

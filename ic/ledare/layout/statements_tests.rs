@@ -1360,6 +1360,7 @@ fn a_wire_between_two_vias_is_a_column_however_short() {
     let tech = tech("sky130A");
     let tallest = pad_height(&tech, "m3").expect("a pad");
     assert_eq!(tallest, 750);
+    let tallest = 750;
     let (cut, width, margin) = (200, 300, 65);
     let top = tallest - tech.grid();
     let cuts = [
@@ -1497,6 +1498,61 @@ fn shields_hold_or_break_as_the_python_finds_them() {
         unshielded_columns(&tech, &[], &[], &[]).expect("none"),
         Vec::<String>::new()
     );
+}
+
+#[test]
+fn shields_past_64_bits_are_read_as_the_python_reads_them() {
+    // statements.py's answers on sky130A (scratch's probe): a column whose
+    // middle's sum, a gap beside it, a strip's width or a column's height
+    // passes 64 bits, as shapes drawn before the routing may.
+    let tech = tech("sky130A");
+    let statement = [Shielded {
+        net: "a".into(),
+        by: "vss".into(),
+    }];
+    let most = i64::MAX;
+    let right = shape("m3", rect(most - 1300, 0, most - 1000, 3000), "a");
+    let far = "shield(\"a\", by=\"vss\"): a's m3 column at x = 9.22337e+15 um";
+    let tall = "shield(\"a\", by=\"vss\"): a's m3 column at x = 0.15 um";
+    let cases: Vec<(Vec<Shape<'_>>, Vec<Pin<'_>>, Vec<String>)> = vec![
+        (
+            vec![right],
+            vec![],
+            ["left", "right"]
+                .map(|side| format!("{far} has no m3 on its {side} from y = 0 to 3 um, where vss's should be"))
+                .to_vec(),
+        ),
+        (
+            vec![right, shape("m3", rect(-most, -100, -most + 300, 3100), "vss")],
+            vec![Pin {
+                net: "vss",
+                layer: "m3",
+                rect: rect(-most, 3000, -most + 1000, 3100),
+            }],
+            vec![
+                format!("{far} has vss's m3 on its left, at x = -9.22337e+15 um, from y = 0 to 3 um, 1.84467e+16 um from it, where another m3 wire fits between (from 0.9 um)"),
+                format!("{far} has no m3 on its right from y = 0 to 3 um, where vss's should be"),
+            ],
+        ),
+        (
+            vec![shape("m3", rect(-(1 << 62) - 1000, 0, (1 << 62) + 1000, 5000), "a")],
+            vec![],
+            vec!["shield(\"a\", by=\"vss\"): a has no column, a vertical strip of its metal on m3 or m4 or m5, to shield".to_string()],
+        ),
+        (
+            vec![shape("m3", rect(0, -(1 << 62) - 1000, 300, (1 << 62) + 1000), "a")],
+            vec![],
+            ["left", "right"]
+                .map(|side| format!("{tall} has no m3 on its {side} from y = -4.61169e+15 to 4.61169e+15 um, where vss's should be"))
+                .to_vec(),
+        ),
+    ];
+    for (shapes, pins, expected) in cases {
+        assert_eq!(
+            unshielded_columns(&tech, &shapes, &pins, &statement).expect("checked"),
+            expected
+        );
+    }
 }
 
 #[test]

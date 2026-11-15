@@ -10,13 +10,16 @@
 //! `discovered` event it writes; the one solve of a pass with no choices
 //! of cuts (`solved`): what joins the solve after the discovery, the
 //! accesses' bounds, the solve under the objective (`decide`) and the
-//! coordinates settled; and the realization of a pass that draws nothing,
-//! the single-cut pass (`realized`): what it moves with the rows, the
-//! fills (the crate `realization`) and the proof (`proofs::lacks`), which
-//! give what it would draw (`FirstPass`). A pass that builds only
-//! (`build_only`) gives its constraints (`Built`), with what the accesses'
-//! bounds read, which the room makes again. What it stops short of, a
-//! drawing's cuts and what it draws, comes with step 8 (`Error::NotYet`).
+//! coordinates settled; and the realization from the solved geometry
+//! (`realized`): what the single-cut pass moves with the rows, the fills
+//! (the crate `realization`) and the proof (`proofs::lacks`), which give
+//! what a pass that draws nothing would draw (`FirstPass`), and else the
+//! cuts (the crate `cuts`), the drawing's check of its arrays and what it
+//! draws (`realization::drawn_graph`), whose `drawn` event it writes. A
+//! pass that builds only (`build_only`) gives its constraints (`Built`),
+//! with what the accesses' bounds read, which the room makes again. What
+//! it stops short of, a matched device's first cut, whose metal its
+//! drawing encloses it by, comes with step 8b (`Error::NotYet`).
 
 use std::collections::{BTreeSet, HashMap};
 
@@ -35,10 +38,11 @@ use open_orders::{Opened, Opening, opened_orders, state_held};
 use placing::{Coordinates, Footprint, Wide};
 use reading::{Read, RowsHeld};
 use request::Request;
-use results::{AccessBound, Clusters, Crossing, CutChoice, FirstPass, Found, way};
+use results::{AccessBound, Clusters, Crossing, CutChoice, Drawn, FirstPass, Found, way};
 use row_places::InSolve;
 use shapes::Shape;
 use sides::NearPair;
+use statements::{Shielded, Stated};
 use tech::Tech;
 use trace_rust_proto::ledare::routing as trace;
 use via_rows::{choose_cuts, site_picks};
@@ -69,6 +73,8 @@ pub enum Error {
     },
     Metric(metric::Error),
     Unproven(Box<failures::Unproven>),
+    /// The cell's refusal, a finished cell (a `CellError`).
+    Cell(String),
     Rules(tech::Error),
     NotYet,
 }
@@ -186,7 +192,18 @@ impl From<realization::Error> for Error {
     fn from(error: realization::Error) -> Error {
         match error {
             realization::Error::Layout(text) => Error::Layout(text),
+            realization::Error::Cell(text) => Error::Cell(text),
             realization::Error::Rules(error) => Error::Rules(error),
+        }
+    }
+}
+
+impl From<cuts::Error> for Error {
+    fn from(error: cuts::Error) -> Error {
+        match error {
+            cuts::Error::Layout(text) => Error::Layout(text),
+            cuts::Error::Rules(error) => Error::Rules(error),
+            cuts::Error::NotYet => Error::NotYet,
         }
     }
 }
@@ -529,7 +546,6 @@ fn add<S: Solver + Clone>(constraints: &mut Constraints<S>, d: &Wide) -> Result<
 pub struct Solved {
     chosen: Ordered<String, usize>,
     coordinates: Vec<(String, i128)>,
-    #[allow(dead_code, reason = "a drawing's realization, step 8's, reads it")]
     access_bounds: Vec<AccessBound>,
 }
 
@@ -870,12 +886,13 @@ fn near_pairs<S: Solver + Clone>(
 
 /// What a lowering gave: its constraints, where it builds only (`Built`);
 /// where it draws nothing (`dry`), what it would draw and what it found in
-/// its discovery problem (`Dried`, `FirstPass`); or, in a decide pass,
-/// what it decided (`Decided`).
+/// its discovery problem (`Dried`, `FirstPass`); in a decide pass, what it
+/// decided (`Decided`); or what it drew (`Drawn`).
 pub enum Lowered<S: Solver + Clone> {
     Built(Box<Built<S>>),
     Dried(Box<(FirstPass, Found)>),
     Decided(Box<Decided>),
+    Drawn(Box<Drawn>),
 }
 
 /// What moves of a request's shapes drawn before the routing, pins and
@@ -1074,23 +1091,36 @@ fn filled_and_proven<S: Solver + Clone>(
     }))
 }
 
+/// What a pass realized: what a dry pass would draw (`FirstPass`), or
+/// what a pass drew (`Drawn`).
+enum Realized {
+    Dried(Box<FirstPass>),
+    Drawn(Box<Drawn>),
+}
+
 /// The realization from the solved geometry (`_realized`): the chosen pads
 /// (`chosen_pads`), what the single-cut pass moves with the rows
-/// (`moved_with_rows`), and the fills and the proof (`filled_and_proven`),
-/// which give what a dry pass would draw. A drawing's cuts and what it
-/// draws, step 8's, aren't ported yet (`Error::NotYet`).
+/// (`moved_with_rows`), the fills and the proof (`filled_and_proven`),
+/// which give what a dry pass would draw; and else the cuts
+/// (`cuts::contact_cuts`), the drawing's check of its arrays
+/// (`array_rule::check_clusters`) and what it draws
+/// (`realization::drawn_graph`), whose shapes go to `events` as they are
+/// drawn (`drawn`).
+#[allow(clippy::too_many_arguments)]
 fn realized<S: Solver + Clone>(
     read: &Read<'_>,
     held_rows: &RowsHeld<'_>,
     assembled: &mut Assembled<'_, '_, S>,
+    discovery: &Discovery,
     orders: &Orders,
     solved: &Solved,
     how: &How<'_>,
-) -> Result<FirstPass, Error> {
+    events: &dyn Fn(trace::Event),
+) -> Result<Realized, Error> {
     let coordinates: Coordinates = solved.coordinates.iter().cloned().collect();
     chosen_pads(read, assembled, how.choices, &solved.chosen);
     let moved = moved_with_rows(read, held_rows, &coordinates, how.dry)?;
-    match filled_and_proven(
+    if let Some(first) = filled_and_proven(
         read,
         assembled,
         &moved,
@@ -1098,10 +1128,85 @@ fn realized<S: Solver + Clone>(
         &orders.clustered,
         how.dry,
     )? {
-        Some(first) => Ok(first),
-        // The cuts (`contact_cuts`) and what the pass draws: step 8.
-        None => Err(Error::NotYet),
+        return Ok(Realized::Dried(Box::new(first)));
     }
+    let tech = read.tech;
+    // A via's first cut is as many cuts as fit within the shapes of its net
+    // that it lands on, now that they are where they are drawn.
+    let footprints = cuts::contact_cuts(
+        tech,
+        &read.graph,
+        &read.nets,
+        &assembled.footprints,
+        &moved.base_shapes,
+        &coordinates,
+        &assembled.around,
+        &shields_of(&read.request.stated),
+    )?;
+    clusters_checked(tech, &footprints, &moved.base_shapes, &coordinates)?;
+    let constraints = &assembled.constraints;
+    let drawn = realization::drawn_graph(&realization::Drawing {
+        request: read.request,
+        tech,
+        graph: &read.graph,
+        nodes: &read.nodes,
+        terminals: &moved.terminals,
+        runs: &read.runs,
+        local_segments: &assembled.local_segments,
+        boundaries: &read.boundaries,
+        continued: &read.continued,
+        base_shapes: &moved.base_shapes,
+        footprints: &footprints,
+        coordinates: &coordinates,
+        rows_at: &held_rows.rows_at,
+        gates: &discovery.kept.gates,
+        constraints: constraints.edges.len() + constraints.sums().len(),
+        access_bounds: &solved.access_bounds,
+        opened: &orders.opened.stated,
+        kept: &read.kept,
+        choices: how.choices,
+        chosen: &solved.chosen,
+        chosen_of: &assembled.pad_sets.chosen_of,
+    })?;
+    events(traces::drawn(&drawn.shapes));
+    Ok(Realized::Drawn(Box::new(drawn)))
+}
+
+/// The shields that the layout states, which the cuts keep (`_realized`'s
+/// `[s for s in request.stated if isinstance(s, Shielded)]`).
+fn shields_of(stated: &[Stated]) -> Vec<Shielded> {
+    stated
+        .iter()
+        .filter_map(|s| match s {
+            Stated::Shielded(shielded) => Some(shielded.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The drawing's check of its cuts as the decks would read them
+/// (`_realized`'s `check_clusters`): the cuts of `footprints`, each as drawn
+/// at `coordinates` with its owner, and the cuts drawn before the routing,
+/// a fault of the lowering's where the arrays' rule held no gap that they
+/// ask (`array_rule::check_clusters`).
+fn clusters_checked(
+    tech: &Tech,
+    footprints: &[Footprint],
+    base_shapes: &[Shape],
+    coordinates: &Coordinates,
+) -> Result<(), Error> {
+    let drawn: Vec<(String, Shape)> = footprints
+        .iter()
+        .filter(|f| tech.is_cut(&f.layer))
+        .map(|f| (f.owner.clone(), f.shape(coordinates)))
+        .collect();
+    let before: Vec<Shape> = base_shapes
+        .iter()
+        .filter(|s| tech.is_cut(&s.layer))
+        .cloned()
+        .collect();
+    array_rule::check_clusters(tech, &drawn, &before)?;
+    Ok(())
 }
 
 /// The footprints and the pads at each node of the vias of `choices` as
@@ -1232,12 +1337,20 @@ pub fn lower<S: Solver + Clone>(
                 return Ok(Ok(Outcome::Decided(decided)));
             }
         };
-        let first = realized(read, &held_rows, &mut found, &orders, &solution, how)?;
-        Ok(Ok(Outcome::Dried(Box::new((first, orders.found)))))
+        match realized(
+            read, &held_rows, &mut found, &discovery, &orders, &solution, how, events,
+        )? {
+            Realized::Dried(first) => Ok(Ok(Outcome::Dried(Box::new((*first, orders.found))))),
+            Realized::Drawn(drawn) => Ok(Ok(Outcome::Drawn(Box::new(Drawn {
+                discovery: results::Discovery::default().then(std::slice::from_ref(&orders.found)),
+                ..*drawn
+            })))),
+        }
     })();
     match attempt {
         Ok(Ok(Outcome::Dried(dried))) => Ok(Lowered::Dried(dried)),
         Ok(Ok(Outcome::Decided(decided))) => Ok(Lowered::Decided(decided)),
+        Ok(Ok(Outcome::Drawn(drawn))) => Ok(Lowered::Drawn(drawn)),
         Ok(Err(held)) => {
             let added = found.constraints.added().len();
             let bounds = found.lanes.owned();
@@ -1271,11 +1384,12 @@ pub fn lower<S: Solver + Clone>(
     }
 }
 
-/// What a pass that solved gave: what a dry pass would draw, or what a
-/// decide pass decided.
+/// What a pass that solved gave: what a dry pass would draw, what a
+/// decide pass decided, or what a pass drew.
 enum Outcome {
     Dried(Box<(FirstPass, Found)>),
     Decided(Box<Decided>),
+    Drawn(Box<Drawn>),
 }
 
 #[cfg(test)]

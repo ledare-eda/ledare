@@ -3,15 +3,15 @@
 //! lowering's values as trace.proto's messages, as tracing.py writes the
 //! Python's, so that the two compare event by event: a pass's footprints
 //! and its constraints as assembled (`assembled`), what its discovery found
-//! (`discovered`), and each metric built, each of its calls and each call
-//! of the native solver, which a solver that records them writes as they
-//! happen ([`Recorder`]). Each repeated field holds the Python's sequence
-//! in its order, a set sorted, a mapping in its order of insertion. A
-//! footprint's edge, or a value, past 64 bits is written in decimal
-//! (`Expression.wide`, `Term.wide`), as the Python's hook writes it. A
-//! conflict's failure is written as its fields, with no message, which the
-//! failures' formatter, Python's, renders from them: the comparison renders
-//! it so before it compares (compare.py).
+//! (`discovered`), what it drew (`drawn`), and each metric built, each of
+//! its calls and each call of the native solver, which a solver that
+//! records them writes as they happen ([`Recorder`]). Each repeated field
+//! holds the Python's sequence in its order, a set sorted, a mapping in its
+//! order of insertion. A footprint's edge, or a value, past 64 bits is
+//! written in decimal (`Expression.wide`, `Term.wide`), as the Python's
+//! hook writes it. A conflict's failure is written as its fields, with no
+//! message, which the failures' formatter, Python's, renders from them: the
+//! comparison renders it so before it compares (compare.py).
 
 use std::cell::RefCell;
 use std::collections::BTreeSet;
@@ -23,6 +23,7 @@ use graph_rust_proto::ledare::routing::SpatialOrder;
 use metric::{Call, Called, Conflict, Error, Model, Native, Row, Solver, Traced};
 use placing::{Expr, Footprint};
 use results::{Clusters, Crossing, CutChoice, Found};
+use shapes::Shape;
 use trace_rust_proto::ledare::routing as trace;
 use trace_rust_proto::ledare::routing::__buffa::oneof::event::Kind;
 use trace_rust_proto::ledare::routing::__buffa::oneof::{anchored, conflict_call, minimum, solve};
@@ -672,6 +673,31 @@ impl<S: Solver> Solver for Recorder<'_, S> {
         if let Some(place) = self.place {
             self.event(called(place, call));
         }
+    }
+}
+
+/// A pass's `drawn` event (`_drawn`): what it drew, each shape with its
+/// owner, in their order (assembly's `_realized`).
+pub fn drawn(drawn: &[(String, Shape)]) -> trace::Event {
+    let message = trace::Drawn {
+        shapes: drawn
+            .iter()
+            .map(|(owner, shape)| trace::OwnedShape {
+                owner: owner.clone(),
+                layer: shape.layer.clone(),
+                net: shape.net.clone(),
+                x0: shape.rect.x0,
+                y0: shape.rect.y0,
+                x1: shape.rect.x1,
+                y1: shape.rect.y1,
+                ..Default::default()
+            })
+            .collect(),
+        ..Default::default()
+    };
+    trace::Event {
+        kind: Some(Kind::Drawn(Box::new(message))),
+        ..Default::default()
     }
 }
 

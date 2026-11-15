@@ -1,14 +1,17 @@
 """Write what the Python's lowering gives of first and drawing requests,
-stopped where the Rust of the port stops, a drawing's cuts (`contact_cuts`,
-step 8), which the crate `passes`' tests hold the Rust's to (passes_tests.rs's
+stopped where the Rust of the port stops, a matched device's first cut,
+whose metal its drawing encloses it by (`contact_cuts`' `_on_line`, step
+8b), which the crate `passes`' tests hold the Rust's to (passes_tests.rs's
 `each_decided_or_drawn_case_is_the_pythons`): the curated corpus's first and
 drawing requests, and those of a few of the lowering's tests, each made as
 the test makes it, run in this process with the lowering's requests recorded
 (recording.py), as the recorder of the full recording runs them. The tests'
 are those whose decide or draw pass reaches what the corpus's don't: the
 pads that a room brings near other shapes and their sides, a via of a single
-cut beside an array's, the fills beside a run, and cuts drawn before the
-routing beside an array's. And requests built by hand from the corpus's:
+cut beside an array's, the fills beside a run, cuts drawn before the routing
+beside an array's, a matched device's first cut, whose metal keeps out of
+a shield's gap, and a decide pass that draws with the orders that it
+completes. And requests built by hand from the corpus's:
 its square first request with an order of two of the vias that the arrays'
 rule pairs, on their cut layer, stated, so that the layout holds it and the
 decide pass doesn't state it again with the arrays' gaps (`_held`); first
@@ -23,7 +26,20 @@ request with its decision's choices' members edited, refused where one
 names no via of the graph and taken where a via is a member twice, of two
 choices or of none (`_members`); and the corpus's matched-band first
 request with its gates edited where the keep-off refuses them, each with
-an edit that it takes, either side of the refusal's boundary (`_kept_off`).
+an edit that it takes, either side of the refusal's boundary (`_kept_off`);
+and a test's first request whose cuts' spaces give a pitch of 0, below 0 and
+above, refused where the pitch isn't positive, where the Python divided by
+0 or never returned, and the corpus's rows-pinned first request with a
+pitch below 0, which draws, as no via's room holds a place (`_pitches`);
+and the corpus's requests that draw edited where the drawing checks its
+exports and its cell, and with two matched gates of 2^63 nm^2 under equal
+coverage, which draws (`_drawn`); and a wire between two pins, as drawn
+and with a gate of nearly the whole plane under equal coverage, whose area
+under m1 the drawn wire takes past the 128 bits in which the rules measure
+it, refused in the drawing's check, and one that it doesn't, a net that
+the module hasn't and a spacing that the drawing keeps; and two vias in
+parallel on a square of m1 under one of m2, whose cuts the drawing fills
+each on its side of the line between them (`_wires`).
 
 Each case is a line: its name, the request's kind, the request as its
 message's bytes in hex, then what the Python gives: "not_yet" where it
@@ -45,9 +61,10 @@ from typing import Any
 
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import statements_pb2
+from ic.ledare.layout.geometry import Rect, union_area
 from ic.ledare.layout.routing import graph_pb2
 from ic.ledare.layout.routing.lowering import (
-    assembly,
+    cuts,
     lower,
     lowering_corpus_pb2,
     lowering_pb2,
@@ -55,6 +72,7 @@ from ic.ledare.layout.routing.lowering import (
     trace_pb2,
     tracing,
 )
+from ic.ledare.layout.statements import clipped
 
 _LOWERING = "ic.ledare.layout.routing.lowering"
 
@@ -77,6 +95,15 @@ TESTS = (
     (
         "arrays_before_test.LoweringTest."
         "test_a_via_ordered_beside_an_array_drawn_before_keeps_its_space",
+        (0,),
+    ),
+    (
+        "matched_vias_test.ShieldsTest.test_matched_metal_keeps_out_of_a_shield_s_gap",
+        (0,),
+    ),
+    (
+        "own_orders_test.LabelTest."
+        "test_a_label_changes_nothing_that_the_lowering_reports",
         (0,),
     ),
 )
@@ -195,9 +222,11 @@ def _stopped(*args: Any, **kwargs: Any) -> Any:
 
 def _line(name: str, message: lowering_pb2.LoweringRequest) -> str:
     """The case's line: the request, and what the Python's program gives of
-    it, stopped where the Rust stops, with its trace's events."""
-    saved = assembly.contact_cuts
-    setattr(assembly, "contact_cuts", _stopped)
+    it, stopped where the Rust stops, with its trace's events: where a
+    contact's via's first cut is a matched device's, which `_on_line` puts
+    on its one cut's line, once its contact has read the rest of it."""
+    saved = cuts._on_line
+    setattr(cuts, "_on_line", _stopped)
     events = []
     try:
         with tracing.recording() as traces:
@@ -209,7 +238,7 @@ def _line(name: str, message: lowering_pb2.LoweringRequest) -> str:
                 result = f"bug:{type(error).__name__}"
             events = [e for t in traces for e in t.events]
     finally:
-        setattr(assembly, "contact_cuts", saved)
+        setattr(cuts, "_on_line", saved)
     digest = hashlib.sha256()
     for e in events:
         digest.update(_as_the_rust_writes(e).SerializeToString())
@@ -376,17 +405,438 @@ def _kept_off(paths: list[str]) -> Iterator[tuple[str, lowering_pb2.LoweringRequ
         yield f"{name}.0", message
 
 
+def _first(message: Any) -> Any:
+    """``message``'s first request, or its drawing request's."""
+    if message.WhichOneof("request") == "drawing":
+        return message.drawing.first
+    return message.first
+
+
+def _export_net(net: str) -> Any:
+    """An edit of a request: its first export's net ``net``."""
+
+    def edit(message: Any) -> None:
+        _first(message).graph.exports[0].net = net
+
+    return edit
+
+
+def _exports_of_runs(message: Any) -> None:
+    """An edit of a request: each of its exports a run's."""
+    for export in _first(message).graph.exports:
+        export.run = True
+
+
+def _finished(message: Any) -> None:
+    """An edit of a request: its cell finished."""
+    _first(message).placed.frozen = True
+
+
+def _ordered(message: Any) -> None:
+    """An edit of track-sky130A's first request: its two m3 wires' order,
+    left to right, stated of the layout too, which the graph holds as it
+    did and the drawing finds (`orders_found`)."""
+    stated = _first(message).stated.add().ordered
+    stated.first, stated.second = "wire.L.upper+1-tail+1", "wire.R.upper+1-tail+1"
+    stated.relation = statements_pb2.Ordered.LEFT_OF
+    stated.layers.append("m3")
+
+
+def _export_dropped(message: Any) -> None:
+    """An edit of a request: its first export left out, which its wire to
+    the cell's edge no longer meets a neighbour's at."""
+    del _first(message).graph.exports[0]
+
+
+# A gate's width and height, which only Python's int and the crate
+# `statements`' exact areas measure: 2^63 nm^2 each.
+_GATE = (2**32, 2**31)
+
+
+def _gates(message: Any) -> None:
+    """An edit of a first request: two matched MOSFETs, M1 and M2, of one
+    finger each, whose channels, 2^32 by 2^31 nm, stand one above the other
+    1000 nm apart, far right of its routing, under a statement of the same
+    metal by equal coverage, which no metal covers."""
+    first = message.first
+    netlist = first.circuit.module.netlist
+    for net in ("g", "s", "d1", "d2", "b"):
+        netlist.nets.append(net)
+    for name, drain in (("M1", "d1"), ("M2", "d2")):
+        mosfet = netlist.devices.add(name=name).mosfet
+        mosfet.d, mosfet.g, mosfet.s, mosfet.b = drain, "g", "s", "b"
+        mosfet.fingers = mosfet.multiplier = 1
+    group = netlist.intents.add().match
+    group.members[:] = ["M1", "M2"]
+    group.geometry.append(circuit_pb2.MatchGroup.EQUAL_METAL_COVERAGE)
+    first.graph.same_metals.add(
+        name="off", members=["M1", "M2"], coverage=graph_pb2.SameMetal.EQUAL
+    )
+    (w, h), x = _GATE, 10**6
+    for k, drain in ((0, "d1"), (1, "d2")):
+        y = k * (h + 1000)
+        for layer, net, rect in (
+            ("diff", "", (x, y, x + w, y + h)),
+            ("poly", "g", (x, y - 100, x + w, y + h + 100)),
+            ("diff", "s", (x - 200, y, x, y + h)),
+            ("diff", drain, (x + w, y, x + w + 200, y + h)),
+        ):
+            shape = first.placed.shapes.add(layer=layer, net=net)
+            shape.rect.x0, shape.rect.y0, shape.rect.x1, shape.rect.y1 = rect
+
+
+# Edits of the corpus's requests that draw, each refused, or drawn, by what
+# the drawing checks of the graph and the cell (`realization.drawn_graph`):
+# an export of a net that the module has no port of, and of a port of
+# another net than its segment's, each refused; each export a run's,
+# drawn where each names a segment, as the whole straight run, and refused
+# where one names a pin; an export left out, whose wire to the edge then
+# meets no neighbour's; the cell finished, a CellError; an order that the
+# graph holds stated of the layout too, which the drawing finds; and the
+# review's gates of 2^63 nm^2 under equal coverage, drawn.
+DRAWN = (
+    ("square", 1, "export-port", _export_net("nope")),
+    ("square", 1, "export-net", _export_net("g")),
+    ("square", 1, "export-runs", _exports_of_runs),
+    ("square", 1, "export-dropped", _export_dropped),
+    ("track-sky130A", 0, "export-runs", _exports_of_runs),
+    ("track-sky130A", 0, "finished", _finished),
+    ("track-sky130A", 0, "ordered", _ordered),
+    ("track-sky130A", 0, "gates", _gates),
+)
+
+
+def _wire(rules: Any) -> lowering_pb2.LoweringRequest:
+    """lower_tests.rs's `wire_request` on ``rules``: a wire up m1 of net x
+    between two pins 20 um apart, whose decide pass draws."""
+    message = lowering_pb2.LoweringRequest()
+    first = message.first
+    first.completion = lowering_pb2.Request.RULE
+    first.rules.CopyFrom(rules)
+    first.circuit.name = first.circuit.module.name = "review"
+    first.circuit.module.kind = circuit_pb2.Module.MANUFACTURABLE
+    first.circuit.module.ports.add(name="x", direction=circuit_pb2.Port.INOUT)
+    first.circuit.module.netlist.nets.append("x")
+    h = 10_000
+    for rect in ((240, -h, 380, h), (0, -h, 380, -h + 140), (0, h - 140, 380, h)):
+        shape = first.placed.shapes.add(layer="m1", net="x")
+        shape.rect.x0, shape.rect.y0, shape.rect.x1, shape.rect.y1 = rect
+    extent = first.placed.extent
+    extent.x0, extent.y0, extent.x1, extent.y1 = 0, -h, 380, h
+    for name, (y0, y1) in (("p", (-h, -h + 140)), ("q", (h - 140, h))):
+        pin = first.pins.add(name=name)
+        pin.shape.layer, pin.shape.net = "m1", "x"
+        rect = pin.shape.rect
+        rect.x0, rect.y0, rect.x1, rect.y1 = 0, y0, 140, y1
+        first.graph.nodes.add().pin.CopyFrom(
+            graph_pb2.Pin(name=name, source=name, native_area=graph_pb2.Pin.OFF)
+        )
+    first.graph.segments.add(
+        name="wire", layer="m1", start="p", end="q", direction=graph_pb2.Segment.UP
+    )
+    first.objects.SetInParent()
+    return message
+
+
+# Most of the plane: M1's channel's half-width and its bottom, in nm.
+_PLANE = 2**63 - 1000
+
+
+def _covered(margin: int) -> Any:
+    """An edit of the wire request: M1's one finger's channel nearly the
+    whole plane, 2^128 nm^2, and m1 of net z drawn before the routing over
+    it, clear of the wire by 1 um, so that all m1 drawn before over it, x's
+    too, is 2^127 - 1 - ``margin`` nm^2 of it; and M2's finger small at the
+    top, half under z's m1; M1 and M2 under a statement of the same metal by
+    equal coverage. The drawn wire, 2.76 um^2 of m1 over M1's gate and the
+    fills beside it, takes its area under m1 past 2^127 - 1, the 128 bits in
+    which the rules measure it, where ``margin`` is less, which the
+    drawing's check refuses (`check_kept_off`, `_union_held`), and the
+    discovery, which reads what was drawn before, doesn't."""
+
+    def edit(message: Any) -> None:
+        first = message.first
+        netlist = first.circuit.module.netlist
+        netlist.nets.extend(["g", "s", "d1", "d2", "b", "z"])
+        for name, drain in (("M1", "d1"), ("M2", "d2")):
+            mosfet = netlist.devices.add(name=name).mosfet
+            mosfet.d, mosfet.g, mosfet.s, mosfet.b = drain, "g", "s", "b"
+            mosfet.fingers = mosfet.multiplier = 1
+        group = netlist.intents.add().match
+        group.members[:] = ["M1", "M2"]
+        group.geometry.append(circuit_pb2.MatchGroup.EQUAL_METAL_COVERAGE)
+        first.graph.same_metals.add(
+            name="off", members=["M1", "M2"], coverage=graph_pb2.SameMetal.EQUAL
+        )
+        m = _PLANE
+        top = m - 10**7
+        y2 = top + 1000
+        low, high = -11_000, 11_000
+        width = 2 * m
+        gate = Rect(-m, -m, m, top)
+        drawn = union_area(
+            c
+            for s in first.placed.shapes
+            if s.layer == "m1"
+            and (c := clipped(Rect(s.rect.x0, s.rect.y0, s.rect.x1, s.rect.y1), gate))
+            is not None
+        )
+        rows, extra = divmod(2**127 - 1 - margin - drawn - width * (low + m), width)
+        shapes = [
+            ("diff", "", (-m, -m, m, top)),
+            ("poly", "g", (-m, -m - 100, m, top + 100)),
+            ("diff", "s", (-m - 200, -m, -m, top)),
+            ("diff", "d1", (m, -m, m + 200, top)),
+            ("diff", "", (0, y2, 1000, y2 + 1000)),
+            ("poly", "g", (0, y2 - 100, 1000, y2 + 1100)),
+            ("diff", "s", (-200, y2, 0, y2 + 1000)),
+            ("diff", "d2", (1000, y2, 1200, y2 + 1000)),
+            ("m1", "z", (0, y2, 500, y2 + 1000)),
+            ("m1", "z", (-m, -m, m, low)),
+            ("m1", "z", (-m, high, m, high + rows)),
+            ("m1", "z", (-m, high + rows, -m + extra, high + rows + 1)),
+        ]
+        for layer, net, rect in shapes:
+            shape = first.placed.shapes.add(layer=layer, net=net)
+            shape.rect.x0, shape.rect.y0, shape.rect.x1, shape.rect.y1 = rect
+        extent = first.placed.extent
+        extent.x0, extent.y0 = -m - 200, -m - 100
+        extent.x1, extent.y1 = m + 200, y2 + 1100
+
+    return edit
+
+
+def _net_missing(message: Any) -> None:
+    """An edit of the wire request: every shape drawn before it, and its
+    pins, of a net y that the module hasn't, which the drawing refuses
+    where it draws the wire on it (`_check_drawable`)."""
+    first = message.first
+    for shape in first.placed.shapes:
+        shape.net = "y"
+    for pin in first.pins:
+        pin.shape.net = "y"
+
+
+def _spacing(message: Any) -> None:
+    """An edit of the wire request: m2 of net x drawn before it, 5 um left
+    of it, and of a net y, 5 um right of it, and a spacing of x from y, which
+    the drawing keeps for `finish`."""
+    first = message.first
+    first.circuit.module.netlist.nets.append("y")
+    for net, x0 in (("x", -5140), ("y", 5000)):
+        shape = first.placed.shapes.add(layer="m2", net=net)
+        shape.rect.x0, shape.rect.y0, shape.rect.x1, shape.rect.y1 = (
+            x0,
+            -1000,
+            x0 + 140,
+            1000,
+        )
+    first.graph.spacings.add(name="xy", a=["x"], b=["y"], times=2)
+
+
+def _shielded(rect: tuple[int, int, int, int]) -> Any:
+    """An edit of the wire request: m3 of a net s drawn before it at
+    ``rect``, and s shielded by a net g, which the cuts' check of shields
+    reads, where no routing holds s's metal within the decks' 32 bits."""
+
+    def edit(message: Any) -> None:
+        first = message.first
+        first.circuit.module.netlist.nets.extend(["s", "g"])
+        stated = first.stated.add()
+        stated.shielded.net, stated.shielded.by = "s", "g"
+        shape = first.placed.shapes.add(layer="m3", net="s")
+        shape.rect.x0, shape.rect.y0, shape.rect.x1, shape.rect.y1 = rect
+
+    return edit
+
+
+# A rectangle at the right end of 64 bits, whose edges' sum passes them.
+_RIGHT_END = (2**63 - 1000, 0, 2**63 - 800, 5000)
+
+
+def _routing_left_out(message: Any) -> None:
+    """An edit of the wire request edited by `_shielded`: nothing but s's
+    m3 drawn before it, and no routing."""
+    first = message.first
+    del first.placed.shapes[:-1]
+    first.placed.extent.CopyFrom(first.placed.shapes[0].rect)
+    first.ClearField("pins")
+    first.graph.Clear()
+
+
+def _alone(frozen: bool) -> Any:
+    """An edit of the wire request: its pin p exported alone, without the
+    wire or the pin q's node, in a cell finished where ``frozen``: nothing
+    drawn reaches `_check_drawable`, so that `_at_edges`' `_check_open`
+    refuses a finished cell."""
+
+    def edit(message: Any) -> None:
+        first = message.first
+        del first.graph.nodes[1:]
+        del first.graph.segments[:]
+        first.graph.exports.add(net="x", segment="p")
+        first.placed.frozen = frozen
+
+    return edit
+
+
+# The wire request edited by `_covered`, M1's area under m1 drawn before
+# 1 um^2 below 2^127 - 1, refused in the drawing's check, and 100 um^2 below,
+# more than the routing's whole area, drawn; its nets one that the module
+# hasn't, refused; a spacing that it keeps; s's m3 drawn before it, which
+# its shield's check reads, at the right end of 64 bits, wider than them,
+# and without the routing, each drawn; and its pin exported alone, drawn,
+# and in a finished cell, refused.
+COVERED = (
+    ("covered-past", _covered(10**6)),
+    ("covered-held", _covered(10**8)),
+    ("net-missing", _net_missing),
+    ("spaced", _spacing),
+    ("shield-right-end", _shielded(_RIGHT_END)),
+    ("shield-wide", _shielded((-(2**62) - 1000, 0, 2**62 + 1000, 5000))),
+    (
+        "shield-unrouted",
+        lambda message: (_shielded(_RIGHT_END)(message), _routing_left_out(message)),
+    ),
+    ("export-alone", _alone(False)),
+    ("export-alone-finished", _alone(True)),
+)
+
+
+def _piece(rules: Any) -> lowering_pb2.LoweringRequest:
+    """On ``rules``: m1 of net a drawn before, 3 um square, two pins of m1
+    on its left and right thirds, a via at each up to m2, and from each a
+    wire on m2 to a pin of m2 as large as the square over it. Neither via
+    is a connection by one cut alone, as both join the same two pieces, so
+    each stays one cut in the solve, and the drawing fills each one's side
+    of the line between them (`contact_cuts`)."""
+    message = lowering_pb2.LoweringRequest()
+    first = message.first
+    first.completion = lowering_pb2.Request.RULE
+    first.rules.CopyFrom(rules)
+    first.circuit.name = first.circuit.module.name = "piece"
+    first.circuit.module.kind = circuit_pb2.Module.MANUFACTURABLE
+    first.circuit.module.ports.add(name="a", direction=circuit_pb2.Port.INOUT)
+    first.circuit.module.netlist.nets.append("a")
+    size = 3000
+    shape = first.placed.shapes.add(layer="m1", net="a")
+    shape.rect.x0, shape.rect.y0, shape.rect.x1, shape.rect.y1 = 0, 0, size, size
+    for name, layer, rect, drawn in (
+        ("p1", "m1", (0, 0, size // 3, size), False),
+        ("p2", "m1", (size - size // 3, 0, size, size), False),
+        ("rp", "m2", (0, 0, size, size), True),
+    ):
+        if drawn:
+            shape = first.placed.shapes.add(layer=layer, net="a")
+            shape.rect.x0, shape.rect.y0, shape.rect.x1, shape.rect.y1 = rect
+        pin = first.pins.add(name=name)
+        pin.shape.layer, pin.shape.net = layer, "a"
+        pin.shape.rect.x0, pin.shape.rect.y0, pin.shape.rect.x1, pin.shape.rect.y1 = (
+            rect
+        )
+        first.graph.nodes.add().pin.CopyFrom(
+            graph_pb2.Pin(name=name, source=name, native_area=graph_pb2.Pin.OFF)
+        )
+    for via, at in (("v1", "p1"), ("v2", "p2")):
+        first.graph.nodes.add().via.CopyFrom(
+            graph_pb2.Via(name=via, bottom="m1", top="m2", at=at)
+        )
+    first.graph.segments.add(
+        name="w1", layer="m2", start="v1", end="rp", direction=graph_pb2.Segment.RIGHT
+    )
+    first.graph.segments.add(
+        name="w2", layer="m2", start="v2", end="rp", direction=graph_pb2.Segment.LEFT
+    )
+    extent = first.placed.extent
+    extent.x0, extent.y0, extent.x1, extent.y1 = 0, 0, size, size
+    first.objects.SetInParent()
+    return message
+
+
+def _wires(paths: list[str]) -> Iterator[tuple[str, lowering_pb2.LoweringRequest]]:
+    """The wire request on the corpus's track-sky130A's rules, as drawn, and
+    edited by each of `COVERED`."""
+    rules = _entry(paths, "track-sky130A").requests[0].first.rules
+    yield "wire.0", _wire(rules)
+    for name, edit in COVERED:
+        message = _wire(rules)
+        edit(message)
+        yield f"wire-{name}.0", message
+    yield "piece-sky130A.0", _piece(rules)
+    gf180 = _entry(paths, "square").requests[0].first.rules
+    assert gf180.name == "gf180mcuD", gf180.name
+    yield "piece-gf180mcuD.0", _piece(gf180)
+
+
+def _drawn(paths: list[str]) -> Iterator[tuple[str, lowering_pb2.LoweringRequest]]:
+    """The corpus's requests edited by each of `DRAWN`."""
+    for entry, n, name, edit in DRAWN:
+        message = lowering_pb2.LoweringRequest()
+        message.CopyFrom(_entry(paths, entry).requests[n])
+        edit(message)
+        yield f"{entry}-{name}.{n}", message
+
+
+def _recorded(test: str) -> list[lowering_pb2.LoweringRequest]:
+    """The requests that the lowering's test `test`, by its id, makes."""
+    suite = unittest.defaultTestLoader.loadTestsFromName(f"{_LOWERING}.{test}")
+    result = unittest.TestResult()
+    with recording.recording() as kept:
+        suite.run(result)
+    assert result.wasSuccessful(), (test, result.errors, result.failures)
+    return kept
+
+
 def _tests() -> Iterator[tuple[str, lowering_pb2.LoweringRequest]]:
     """The requests that each of `TESTS` makes, at the places that it keeps,
     each named for its test and its place."""
     for test, places in TESTS:
-        suite = unittest.defaultTestLoader.loadTestsFromName(f"{_LOWERING}.{test}")
-        result = unittest.TestResult()
-        with recording.recording() as kept:
-            suite.run(result)
-        assert result.wasSuccessful(), (test, result.errors, result.failures)
+        kept = _recorded(test)
         for n in places:
             yield f"{test.split('.')[0]}.{n}", kept[n]
+
+
+# The test whose first request reaches `cut_room.places` through
+# `contact_cuts` whatever its cuts' spaces, as it chooses no via's two cuts,
+# which reads them before (`via_rows.two_cuts`).
+SPACED = (
+    "segments_test.SegmentsTest."
+    "test_connected_via_pads_close_only_subspacing_run_notches"
+)
+
+# Edits of every cut's space of a first request, each by the cut's size:
+# a pitch of 0, where `cut_room._centred` divided by it, a bare
+# ZeroDivisionError; one below 0, where `cut_room._outward` took the same
+# place again and again and never returned; and half the size, a positive
+# pitch, which draws.
+SPACES = (
+    ("pitch-0", lambda size: -size),
+    ("pitch-below-0", lambda size: -1000),
+    ("pitch-half", lambda size: -(size // 2)),
+)
+
+
+def _spaced(message: lowering_pb2.LoweringRequest, space: Any) -> None:
+    """``message``, a first request, with each cut's space ``space`` of its
+    size."""
+    for cut in message.first.rules.layout.cuts:
+        cut.space_nm = space(cut.size_nm)
+
+
+def _pitches(paths: list[str]) -> Iterator[tuple[str, lowering_pb2.LoweringRequest]]:
+    """`SPACED`'s first request with each of `SPACES`, refused where the
+    pitch isn't positive, and the corpus's rows-pinned first request with
+    the pitch below 0, which draws, as no cut's room holds a place."""
+    written = _recorded(SPACED)[0]
+    for name, space in SPACES:
+        message = lowering_pb2.LoweringRequest()
+        message.CopyFrom(written)
+        _spaced(message, space)
+        yield f"segments-{name}.0", message
+    message = lowering_pb2.LoweringRequest()
+    message.CopyFrom(_entry(paths, "rows-pinned").requests[0])
+    _spaced(message, SPACES[1][1])
+    yield "rows-pinned-pitch-below-0.0", message
 
 
 def main(argv: list[str]) -> None:
@@ -399,6 +849,9 @@ def main(argv: list[str]) -> None:
         *_members(corpus),
         *_kept_off(corpus),
         *_tests(),
+        *_pitches(corpus),
+        *_drawn(corpus),
+        *_wires(corpus),
     )
     lines = [_line(name, m) for name, m in made]
     Path(out).write_text("\n".join(lines) + "\n")

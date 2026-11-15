@@ -5,8 +5,9 @@
 //! generator (`py_random`), with the counts that the Python gives on them;
 //! native_access_test.py's reading of the ranges, on the heads that its
 //! lowering drew; and what those miss: no shapes, shapes that touch or
-//! overlap, the extremes of a space, the refusals' words, bounds, and
-//! places at negative coordinates, where Python's floor division matters.
+//! overlap, the extremes of a space, the refusals' words, bounds, places at
+//! negative coordinates, where Python's floor division matters, and a pitch
+//! that isn't positive, refused where cuts would stand on each other.
 
 use super::*;
 use exact::{floor_div, floor_mod, floor_mod_wide};
@@ -1172,6 +1173,157 @@ fn places_past_the_end_of_64_bits_by_a_negative_enclosure_are_the_pythons() {
 }
 
 /// A place of these tests' own, within 64 bits, as a cut's rectangle's edge.
+/// The refusal of cuts `size` wide `space` apart whose pitch isn't
+/// positive, in the Python's words.
+fn stacked(size: i128, space: i128) -> String {
+    Refused::Pitch { size, space }.to_string()
+}
+
+#[test]
+fn a_pitch_that_isnt_positive_is_refused_where_cuts_would_stand_on_each_other() {
+    // scratch/step8/pitch.py: a head 0.40 um by 0.46 of m1 under a track of
+    // m2, the single cut at its middle, and cuts 260 nm wide at each
+    // space; the Python's refusals where the pitch is 0, as `_centred`
+    // divides by it, and below 0, as `_outward` would take a place that its
+    // cuts leave free again and again, and its places where it is 5 nm or
+    // 60; and none at a pitch below 0 where nothing fits, as `_outward`
+    // finds no place.
+    let head = [rect(0, 0, 400, 460)];
+    let origin = rect(70, 100, 330, 360);
+    let at = |space: i64| {
+        places(
+            &head,
+            &[TRACK],
+            &[],
+            SIZE,
+            space,
+            &ENCLOSURES,
+            GRID,
+            &origin,
+            None,
+            0,
+            0,
+        )
+    };
+    assert_eq!(
+        at(-260).unwrap_err().to_string(),
+        "cuts 0.26 um wide and -0.26 um apart, whose pitch, 0 um, isn't positive, stand on \
+         each other where the lowering places as many as fit"
+    );
+    assert_eq!(at(-265).unwrap_err().to_string(), stacked(260, -265));
+    assert_eq!(
+        stacked(260, -265),
+        "cuts 0.26 um wide and -0.265 um apart, whose pitch, -0.005 um, isn't positive, stand \
+         on each other where the lowering places as many as fit"
+    );
+    assert_eq!(
+        at(-1000).unwrap_err().to_string(),
+        "cuts 0.26 um wide and -1 um apart, whose pitch, -0.74 um, isn't positive, stand on \
+         each other where the lowering places as many as fit"
+    );
+    let every_5: Vec<Place> = (0..29).map(|k| (5 * k, 100)).collect();
+    assert_eq!(at(-255).expect("a positive pitch"), every_5);
+    assert_eq!(
+        at(-200).expect("a positive pitch"),
+        [(10, 100), (70, 100), (130, 100)]
+    );
+    let none = places(
+        &[rect(0, 0, 200, 200)],
+        &[TRACK],
+        &[],
+        SIZE,
+        -1000,
+        &ENCLOSURES,
+        GRID,
+        &square(0, 0),
+        None,
+        0,
+        0,
+    );
+    assert_eq!(none, Ok(Vec::new()));
+}
+
+#[test]
+fn an_arrays_pitch_that_isnt_positive_is_refused_too() {
+    // scratch/step8/pitch.py: a square of m1 and m2 1.9 um across, the
+    // single cut at its middle, the cuts 260 nm apart, an array of 4 x 4 or
+    // more apart by each array space: the Python's refusals where the
+    // array's pitch is 0, in `_centred`, and below 0, in `_outward`'s pass
+    // over the array, and its places where it is 160 nm and GF180MCU's.
+    let square_ = [rect(0, 0, 1900, 1900)];
+    let origin = rect(820, 820, 1080, 1080);
+    let at = |array_space: i64| {
+        places(
+            &square_,
+            &square_,
+            &[],
+            SIZE,
+            SPACE,
+            &ENCLOSURES,
+            GRID,
+            &origin,
+            None,
+            array_space,
+            ARRAY_CUTS,
+        )
+    };
+    assert_eq!(at(-260).unwrap_err().to_string(), stacked(260, -260));
+    assert_eq!(at(-265).unwrap_err().to_string(), stacked(260, -265));
+    let grid_of = |xs: [i128; 3], ys: [i128; 3]| -> Vec<Place> {
+        xs.iter().flat_map(|&x| ys.map(|y| (x, y))).collect()
+    };
+    assert_eq!(
+        at(-100).expect("a positive pitch"),
+        grid_of([300, 820, 1340], [300, 820, 1340])
+    );
+    let mut four = grid_of([40, 560, 1080], [300, 820, 1340]);
+    four.extend([(1600, 300), (1600, 820), (1600, 1340)]);
+    assert_eq!(at(ARRAY_SPACE).expect("GF180MCU's"), four);
+}
+
+#[test]
+fn a_pair_at_a_pitch_that_isnt_positive_is_refused() {
+    // scratch/step8/pitch.py: `_paired` alone, in a range 1,040 nm by 200
+    // of places, about the vertical through x = 650, which `places` reaches
+    // only past `_outward`, which refuses first: the Python's refusals at a
+    // pitch of 0 and below, and its places at a pitch of 60 nm and 520.
+    let within: [Span; 1] = [(0, 0, 1040, 200)];
+    let origin = Box4::of(&rect(520, 0, 780, 260));
+    let rank = Ranking::new(&origin, &within, 260, &[], &[]);
+    let flip = [Flip {
+        x: Some(1300),
+        y: None,
+        size: 260,
+    }];
+    let at = |space: i128| paired(&within, &[], 260, space, 5, &rank, &flip);
+    assert_eq!(
+        at(-260),
+        Err(Refused::Pitch {
+            size: 260,
+            space: -260
+        })
+    );
+    assert_eq!(
+        at(-300),
+        Err(Refused::Pitch {
+            size: 260,
+            space: -300
+        })
+    );
+    assert_eq!(
+        stacked(260, -300),
+        "cuts 0.26 um wide and -0.3 um apart, whose pitch, -0.04 um, isn't positive, stand on \
+         each other where the lowering places as many as fit"
+    );
+    let columns: Vec<i128> = (0..17).map(|k| 40 + 60 * k).collect();
+    let every_60: Vec<Place> = columns
+        .iter()
+        .flat_map(|&x| [0, 60, 120, 180].map(|y| (x, y)))
+        .collect();
+    assert_eq!(at(-200), Ok(every_60));
+    assert_eq!(at(260), Ok(vec![(0, 0), (520, 0), (1040, 0)]));
+}
+
 fn narrow(v: i128) -> i64 {
     i64::try_from(v).expect("a place of 64 bits")
 }

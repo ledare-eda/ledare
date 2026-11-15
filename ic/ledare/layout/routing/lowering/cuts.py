@@ -13,6 +13,7 @@ from itertools import combinations
 from ic.ledare.layout.cell import Pin as CellPin
 from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.connectivity import facing_gap
+from ic.ledare.layout.errors import LayoutError
 from ic.ledare.layout.geometry import Rect, covered
 from ic.ledare.layout.routing.graph import Graph, Node, Pin, Via
 from ic.ledare.layout.routing.lowering import cut_room
@@ -459,11 +460,18 @@ def _fitting_cuts(
     """The cuts of each of ``contacts`` where two or more fit, by its place
     in ``contacts`` (`contact_cuts`): within its shapes below and above,
     each the cut layer's space from every other cut, and on its side of the
-    line halfway between it and the contacts that share its shapes."""
+    line halfway between it and the contacts that share its shapes; refused
+    where a pitch below 0 leaves nothing of the shapes grown by it, as
+    `cut_room.places` refuses cuts at a pitch that isn't positive."""
     filled: dict[int, list[Rect]] = {}
     for i, c in enumerate(contacts):
         size, space = c.cut.size_nm, c.cut.space_nm
-        near = Rect.bounding([*c.lows, *c.highs]).grown(size + space)
+        # The shapes grown by the pitch: refused where a pitch below 0
+        # leaves nothing of them, as the cuts would stand on each other.
+        box = Rect.bounding([*c.lows, *c.highs])
+        if min(box.width, box.height) + 2 * (size + space) <= 0:
+            raise LayoutError(cut_room.stacked(size, space))
+        near = box.grown(size + space)
         others = [
             d
             for d in [

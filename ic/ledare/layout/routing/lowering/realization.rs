@@ -1,8 +1,8 @@
 //! The realization from the solved geometry, in Rust
-//! (proposals/lowering_in_rust.md, steps 7 and 8): of realization.py, the
-//! fills of the small same-net notches that the drawing leaves (`filled`),
-//! which the single-cut pass's drawing, and so the decide pass, reads; what
-//! the lowering draws (`drawn_graph`) comes with step 8. Each fill is a
+//! (proposals/lowering_in_rust.md, steps 7 and 8): realization.py's fills
+//! of the small same-net notches that the drawing leaves (`filled`), which
+//! the single-cut pass's drawing, and so the decide pass, reads; and what
+//! the lowering draws (`drawn_graph`), with its checks. Each fill is a
 //! footprint whose edges are those of the shapes that it joins, so that
 //! the separation proof follows them wherever the solve could put them. A
 //! width that the rules take past their 64 bits is refused before they take
@@ -13,22 +13,34 @@ use std::collections::BTreeSet;
 use exact::Ordered;
 use geometry::{Rect, covered};
 use graph_rows::Track;
+use graph_rust_proto::ledare::routing as graph;
 use graph_rust_proto::ledare::routing::__buffa::oneof::node::Kind;
+use graph_rust_proto::ledare::routing::boundary::Side;
 use graph_rust_proto::ledare::routing::native_access::Side as AccessSide;
-use graph_rust_proto::ledare::routing::{Graph, NativeAccess, Node, Segment};
+use graph_rust_proto::ledare::routing::{
+    Boundary, Export, Graph, NativeAccess, Node, Segment, SpatialOrder,
+};
+use keep_off::Gate;
 use placing::{Coordinates, Expr, Footprint};
+use python_format::repr;
 use request::Request;
+use results::{AccessBound, CutChoice, Discovery, Drawn, Kept, Way};
 use routing_ir::horizontal;
-use shapes::Shape;
+use shapes::{Edge, Shape};
+use statements::{SameMetal, Spaced};
 use tech::Tech;
 
-/// Why the fills can't be made: a width past the 64 bits in which the rules
-/// take one, or a native access's window that its net's metal no longer
-/// covers where the single-cut pass moves the rows, the lowering's refusal
-/// in its words (a `LayoutError`); or the rules' error.
+/// Why the fills can't be made, or what the lowering draws: a width past
+/// the 64 bits in which the rules take one, a native access's window that
+/// its net's metal no longer covers where the single-cut pass moves the
+/// rows, an export that the graph doesn't hold, a shape that the layout
+/// couldn't draw, or the keep-off's check, the lowering's refusal in its
+/// words (a `LayoutError`); a finished cell, the cell's (a `CellError`); or
+/// the rules' error.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Error {
     Layout(String),
+    Cell(String),
     Rules(tech::Error),
 }
 
@@ -1006,6 +1018,354 @@ fn facing_pairs(
         }
     }
     Ok(pairs)
+}
+
+/// What a lowering draws reads of it (`drawn_graph`'s arguments): its
+/// request, rules and graph, each node by name, the pins' terminals as the
+/// pass moved them, the straight runs, each segment's footprint, the
+/// boundaries by node, the wires that continue a rail, the shapes drawn
+/// before the routing, the footprints with their cuts, the solve's
+/// coordinates, each row's and frame's offset where it stands, the
+/// keep-off's gates, how many constraints the solve held, the accesses'
+/// bounds, the orders that the solve stated of those that a picture leaves
+/// open, the spacings that the solve kept, and the choices of the vias'
+/// cuts with the option that the solve took of each and each via's choice.
+pub struct Drawing<'a> {
+    pub request: &'a Request,
+    pub tech: &'a Tech,
+    pub graph: &'a Graph,
+    pub nodes: &'a Ordered<String, Node>,
+    pub terminals: &'a Ordered<String, Shape>,
+    pub runs: &'a [Vec<Segment>],
+    pub local_segments: &'a Ordered<String, Footprint>,
+    pub boundaries: &'a Ordered<String, Boundary>,
+    pub continued: &'a Ordered<String, String>,
+    pub base_shapes: &'a [Shape],
+    pub footprints: &'a [Footprint],
+    pub coordinates: &'a Coordinates,
+    pub rows_at: &'a Ordered<String, i64>,
+    pub gates: &'a [Gate],
+    pub constraints: usize,
+    pub access_bounds: &'a [AccessBound],
+    pub opened: &'a [SpatialOrder],
+    pub kept: &'a [Spaced],
+    pub choices: &'a [CutChoice],
+    pub chosen: &'a Ordered<String, usize>,
+    pub chosen_of: &'a Ordered<String, (CutChoice, BTreeSet<String>)>,
+}
+
+/// What the lowering draws (`drawn_graph`), its footprints at the solved
+/// coordinates, its exports checked, as plain values (`Drawn`): each
+/// node's point, the shapes, the runs, the accesses' bounds, the orders
+/// that the solve took, and what its caller applies, with the exports'
+/// pins, the wires at the cell's edges, the spacings and widths that
+/// `finish` checks, and the cuts chosen. Refused, as the Python's
+/// LayoutError, for an export that the graph doesn't hold, for a shape that
+/// the layout couldn't draw on what the request places, and where other
+/// nets' metal stands on a matched group's gates beyond the keep-off
+/// (`check_kept_off`); a CellError where the cell is finished
+/// (`Error::Cell`).
+pub fn drawn_graph(given: &Drawing<'_>) -> Result<Drawn, Error> {
+    check_exports(given)?;
+    let mut sorted: Vec<&Footprint> = given.footprints.iter().collect();
+    sorted.sort_by(|a, b| (&a.owner, &a.layer).cmp(&(&b.owner, &b.layer)));
+    let drawn: Vec<(String, Shape)> = sorted
+        .iter()
+        .map(|f| (f.owner.clone(), f.shape(given.coordinates)))
+        .collect();
+    // The gates where their rows stand as the solve placed them.
+    let mut at_rows: Coordinates = given
+        .rows_at
+        .iter()
+        .map(|(name, &offset)| (name.clone(), i128::from(offset)))
+        .collect();
+    at_rows.extend(given.coordinates.iter().map(|(k, &v)| (k.clone(), v)));
+    let gates: Vec<Gate> = given
+        .gates
+        .iter()
+        .map(|g| Gate {
+            channel: g.at.shape(&at_rows).rect,
+            ..g.clone()
+        })
+        .collect();
+    keep_off::check_kept_off(&gates, &drawn, given.base_shapes).map_err(|error| match error {
+        metric::Error::Refused(text) => Error::Layout(text),
+        other => panic!("the keep-off's check raised {other:?}"),
+    })?;
+    for (_, shape) in &drawn {
+        check_drawable(given.request, given.tech, shape)?;
+    }
+    let (pins, to_edges, meeting) = at_edges(given)?;
+    let coordinate = |name: String| -> i64 {
+        let value = *given
+            .coordinates
+            .get(&name)
+            .unwrap_or_else(|| panic!("KeyError: {}", repr(&name)));
+        // A point of the solve's, whose footprints' shapes held it in 64
+        // bits.
+        i64::try_from(value).expect("a point of 64 bits")
+    };
+    let mut names: Vec<&String> = given.nodes.iter().map(|(n, _)| n).collect();
+    names.sort();
+    let points = names
+        .into_iter()
+        .map(|n| {
+            (
+                n.clone(),
+                coordinate(format!("{n}.x")),
+                coordinate(format!("{n}.y")),
+            )
+        })
+        .collect();
+    let single: BTreeSet<String> = statements::single_vias(&given.request.stated)
+        .into_iter()
+        .map(|(via, _)| via)
+        .collect();
+    let option = |c: &CutChoice| -> Way {
+        let k = *given
+            .chosen
+            .get(c.name.as_str())
+            .unwrap_or_else(|| panic!("KeyError: {}", repr(&c.name)));
+        results::way(&c.options[k])
+    };
+    let mut kept: Vec<Kept> = given.kept.iter().cloned().map(Kept::Spaced).collect();
+    kept.extend(
+        given
+            .graph
+            .widths
+            .iter()
+            .map(|w| Kept::Widened(statements::widened(&w.nets, w.nm, &w.layers))),
+    );
+    kept.extend(given.graph.same_metals.iter().map(|m| {
+        Kept::SameMetal(SameMetal {
+            members: m.members.clone(),
+            coverage: match m.coverage.as_known() {
+                Some(graph::same_metal::Coverage::EQUAL) => statements::Coverage::Equal,
+                Some(graph::same_metal::Coverage::NONE) => statements::Coverage::Nothing,
+                // The graph's decoding refuses a statement of no coverage.
+                _ => panic!("a statement of the same metal of no coverage"),
+            },
+        })
+    }));
+    let mut cuts_chosen: Vec<(String, Way)> = given
+        .chosen_of
+        .iter()
+        .map(|(v, (c, _))| (v.clone(), option(c)))
+        .collect();
+    // Sorted by via, each once, as `chosen_of` keys them.
+    cuts_chosen.sort_by(|a, b| a.0.cmp(&b.0));
+    Ok(Drawn {
+        points,
+        shapes: drawn,
+        constraints: i64::try_from(given.constraints).expect("a count of constraints"),
+        runs: given
+            .runs
+            .iter()
+            .map(|run| {
+                (
+                    run[0].name.clone(),
+                    run.iter().map(|s| s.name.clone()).collect(),
+                )
+            })
+            .collect(),
+        access_bounds: given.access_bounds.to_vec(),
+        orders: given.opened.to_vec(),
+        pins,
+        to_edges,
+        meeting,
+        kept,
+        // The choices that the solve kept at one cut, but those that the
+        // block states, and each via's way, as `two_cuts` would state it.
+        cuts_kept: given
+            .choices
+            .iter()
+            .filter(|c| option(c) == Way::One && !single.contains(&c.name))
+            .map(|c| {
+                (
+                    c.name.clone(),
+                    "the solve finds no room for a second cut".to_string(),
+                )
+            })
+            .collect(),
+        cuts_chosen,
+        orders_chosen: given.opened.iter().map(open_orders::ordered).collect(),
+        vias_found: BTreeSet::new(),
+        named_cuts: Vec::new(),
+        orders_found: Vec::new(),
+        discovery: Discovery::default(),
+    })
+}
+
+/// Refuse an export that the graph doesn't hold (`_check_exports`): of a
+/// port that the module lacks, of a segment or pin that the graph lacks,
+/// of another net, or a run's that names no segment of it.
+fn check_exports(given: &Drawing<'_>) -> Result<(), Error> {
+    let segments: BTreeSet<&str> = given
+        .graph
+        .segments
+        .iter()
+        .map(|s| s.name.as_str())
+        .collect();
+    let ports: BTreeSet<&str> = given
+        .request
+        .circuit
+        .module
+        .ports
+        .iter()
+        .map(|p| p.name.as_str())
+        .collect();
+    for export in &given.graph.exports {
+        let shown = export_text(export);
+        let segment = export.segment.as_str();
+        if !ports.contains(export.net.as_str())
+            || (!segments.contains(segment) && !given.terminals.contains_key(segment))
+        {
+            return Err(Error::Layout(format!(
+                "export {shown}: needs a selected segment or pin and module port"
+            )));
+        }
+        let net = match given.terminals.get(segment) {
+            Some(terminal) => &terminal.net,
+            None => {
+                &given
+                    .local_segments
+                    .get(segment)
+                    .unwrap_or_else(|| panic!("KeyError: {}", repr(segment)))
+                    .net
+            }
+        };
+        if *net != export.net {
+            return Err(Error::Layout(format!(
+                "export {shown}: {segment} is on {net}"
+            )));
+        }
+        if export.run && !segments.contains(segment) {
+            return Err(Error::Layout(format!(
+                "export {shown}: a run's export names one of its segments"
+            )));
+        }
+    }
+    Ok(())
+}
+
+/// An export as the Python's dataclass writes it (`Export.__repr__`).
+fn export_text(export: &Export) -> String {
+    format!(
+        "Export(net={}, segment={}, run={})",
+        repr(&export.net),
+        repr(&export.segment),
+        if export.run { "True" } else { "False" }
+    )
+}
+
+/// What a lowering draws at the cell's edges (`_at_edges`): the exports'
+/// pins, each with its net; the wires to the cell's edges, each with its
+/// side; and those of them that may meet a neighbour's there, the exported
+/// ones and those marked to continue a native terminal. A CellError where
+/// the cell is finished and it exports a pin.
+#[allow(clippy::type_complexity)]
+fn at_edges(
+    given: &Drawing<'_>,
+) -> Result<
+    (
+        Vec<(String, Shape)>,
+        Vec<(String, Edge, Shape)>,
+        Vec<(Edge, Shape)>,
+    ),
+    Error,
+> {
+    let at = |segment: &str| -> Shape {
+        given
+            .local_segments
+            .get(segment)
+            .unwrap_or_else(|| panic!("KeyError: {}", repr(segment)))
+            .shape(given.coordinates)
+    };
+    let mut exported = Vec::new();
+    let mut to_edges = Vec::new();
+    let mut meets = Vec::new();
+    let mut meeting: BTreeSet<&str> = given.continued.iter().map(|(n, _)| n.as_str()).collect();
+    for export in &given.graph.exports {
+        let segment = export.segment.as_str();
+        let shape = if let Some(terminal) = given.terminals.get(segment) {
+            terminal.clone()
+        } else if export.run {
+            // The whole straight run, as drawn: its segments are one width,
+            // so the union of their shapes is a rectangle. The exports'
+            // check holds the segment to one of the graph's, each in a run.
+            let run = given
+                .runs
+                .iter()
+                .find(|r| r.iter().any(|s| s.name == segment))
+                .expect("a run of the segment");
+            let parts: Vec<Shape> = run.iter().map(|s| at(&s.name)).collect();
+            let rect = Rect::bounding(parts.iter().map(|p| p.rect)).expect("a run's parts");
+            meeting.extend(run.iter().map(|s| s.name.as_str()));
+            Shape::new(&parts[0].layer, rect, &parts[0].net)
+        } else {
+            meeting.insert(segment);
+            at(segment)
+        };
+        check_open(given.request)?;
+        exported.push((export.net.clone(), shape));
+    }
+    // The edges are those of what is drawn now: `finish` checks that
+    // nothing drawn later moves them past these wires.
+    for s in &given.graph.segments {
+        for end in [&s.start, &s.end] {
+            if let Some(boundary) = given.boundaries.get(end.as_str()) {
+                let shape = at(&s.name);
+                let side = edge_of(boundary);
+                to_edges.push((s.name.clone(), side, shape.clone()));
+                if meeting.contains(s.name.as_str()) {
+                    meets.push((side, shape));
+                }
+            }
+        }
+    }
+    Ok((exported, to_edges, meets))
+}
+
+/// A boundary's side as the cell's edge. Panics on one that graph.proto
+/// doesn't know, which the request's decoding refuses.
+fn edge_of(boundary: &Boundary) -> Edge {
+    match boundary.side.as_known() {
+        Some(Side::TOP) => Edge::Top,
+        Some(Side::BOTTOM) => Edge::Bottom,
+        Some(Side::LEFT) => Edge::Left,
+        Some(Side::RIGHT) => Edge::Right,
+        _ => panic!("a boundary of no side"),
+    }
+}
+
+/// A CellError where the cell that `request` draws is finished, as
+/// `Layout.apply` couldn't draw in it (`_check_open`).
+fn check_open(request: &Request) -> Result<(), Error> {
+    if request.placed.frozen {
+        return Err(Error::Cell(format!(
+            "{} is finished and can't change",
+            request.circuit.name
+        )));
+    }
+    Ok(())
+}
+
+/// Refuse where `Layout.apply` couldn't draw `shape` as routing on what
+/// `request` places, as `Layout._add_generated` would (`_check_drawable`):
+/// in a finished cell (a CellError), on a layer that the PDK hasn't, by
+/// `tech`, or on a net that the schematic hasn't.
+fn check_drawable(request: &Request, tech: &Tech, shape: &Shape) -> Result<(), Error> {
+    check_open(request)?;
+    let view = spacing::Shape {
+        layer: &shape.layer,
+        rect: shape.rect,
+        net: &shape.net,
+    };
+    match statements::generated_problem(tech, &request.circuit.module, &request.circuit.name, &view)
+    {
+        Some(wrong) => Err(Error::Layout(wrong)),
+        None => Ok(()),
+    }
 }
 
 #[cfg(test)]

@@ -204,3 +204,92 @@ fn a_constraint_error_carries_what_the_rooms_request_reads_after_the_discovery()
     };
     assert!(orders.is_empty() && crossings.is_none());
 }
+
+/// gf180mcuD's via2 cuts of four vias, 2 x 2 each at the cuts' space,
+/// `gap` apart both ways, by owner: footprints fixed where they are.
+fn square_cuts(gap: i64) -> Vec<Footprint> {
+    let side = 2 * 260 + 260;
+    let mut found = Vec::new();
+    for (k, (x, y)) in [
+        (0, 0),
+        (side + gap, 0),
+        (0, side + gap),
+        (side + gap, side + gap),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        for i in 0..2 {
+            for j in 0..2 {
+                let (cx, cy) = (x + i * 520, y + j * 520);
+                let cut = Shape::new("via2", Rect::new(cx, cy, cx + 260, cy + 260), "a");
+                found.push(placing::fixed(&format!("v{k}"), &cut));
+            }
+        }
+    }
+    found
+}
+
+#[test]
+fn the_drawings_cuts_are_checked_as_the_decks_read_them() {
+    // scratch/step8/clusters.py: array_rule.check_clusters as `_realized`
+    // calls it, on four vias of 2 x 2 cuts 400 nm apart both ways, which
+    // gf180mcuD's decks read as an array where the rule held no gap: the
+    // Python's fault of the cuts drawn, and of two vias drawn and two drawn
+    // before; and none 405 nm apart. A metal footprint and a metal shape
+    // drawn before stand beside them, which it doesn't read.
+    let tech = Tech::new(request_testing::descriptor("gf180mcuD")).expect("the rules");
+    let coordinates: Coordinates = Coordinates::from([("$zero".to_string(), 0)]);
+    let metal = Shape::new("m2", Rect::new(-5000, -5000, -4000, -4000), "a");
+    let fault = |text: &str| Err(Error::Metric(metric::Error::Fault(text.to_string())));
+    let mut drawn = square_cuts(400);
+    drawn.push(placing::fixed("w", &metal));
+    assert_eq!(
+        clusters_checked(&tech, &drawn, std::slice::from_ref(&metal), &coordinates),
+        fault(
+            "gf180mcuD's decks would read the lowering's cuts as an array under its space, \
+             where the arrays' rule held no gap between the vias, a fault of the lowering: \
+             [('via2', ['v0', 'v1'], 405), ('via2', ['v0', 'v2'], 405), ('via2', ['v0', 'v3'], \
+             405), ('via2', ['v1', 'v2'], 405), ('via2', ['v1', 'v3'], 405), ('via2', ['v2', \
+             'v3'], 405)]"
+        )
+    );
+    let (two, before): (Vec<Footprint>, Vec<Footprint>) = square_cuts(400)
+        .into_iter()
+        .partition(|f| f.owner == "v0" || f.owner == "v1");
+    let mut before: Vec<Shape> = before.iter().map(|f| f.shape(&coordinates)).collect();
+    before.push(metal.clone());
+    assert_eq!(
+        clusters_checked(&tech, &two, &before, &coordinates),
+        fault(
+            "gf180mcuD's decks would read the lowering's cuts as an array under its space, \
+             where the arrays' rule held no gap between the vias, a fault of the lowering: \
+             [('via2', ['the cuts drawn before at (0, 1.18) um', 'v0'], 405), ('via2', ['the \
+             cuts drawn before at (0, 1.18) um', 'v1'], 405), ('via2', ['v0', 'v1'], 405)]"
+        )
+    );
+    assert_eq!(
+        clusters_checked(&tech, &square_cuts(405), &[metal], &coordinates),
+        Ok(())
+    );
+}
+
+#[test]
+fn the_shields_are_the_statements_of_shields() {
+    // `[s for s in request.stated if isinstance(s, Shielded)]`, in order.
+    let shield = |net: &str| Shielded {
+        net: net.into(),
+        by: "g".into(),
+    };
+    let stated = vec![
+        Stated::Shielded(shield("s")),
+        Stated::Spaced(statements::Spaced {
+            a: vec!["s".into()],
+            b: vec!["t".into()],
+            times: 1,
+        }),
+        Stated::Shielded(shield("t")),
+    ];
+    assert_eq!(shields_of(&stated), [shield("s"), shield("t")]);
+    assert_eq!(shields_of(&[]), Vec::<Shielded>::new());
+}

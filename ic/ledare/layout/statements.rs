@@ -342,6 +342,21 @@ fn um(nm: i64) -> String {
     format_g(true_divide(nm, 1000))
 }
 
+/// `um` of a length past 64 bits, a sum or a difference of two 64-bit
+/// coordinates or the rules' widths.
+fn um_wide(nm: i128) -> String {
+    format_g(quotient(&BigInt::from(nm), &BigInt::from(1000)))
+}
+
+/// A rectangle's width and height, exact, past 64 bits too, as Python's
+/// int.
+fn extent(r: &Rect) -> (i128, i128) {
+    (
+        i128::from(r.x1) - i128::from(r.x0),
+        i128::from(r.y1) - i128::from(r.y0),
+    )
+}
+
 impl fmt::Display for Shielded {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "shield(\"{}\", by=\"{}\")", self.net, self.by)
@@ -1537,7 +1552,7 @@ fn unshielded(
 ) -> Result<Vec<String>, DrawError> {
     let (net, by) = (&statement.net, &statement.by);
     let metals = metals(tech);
-    let x = um((strip[0].x0 + strip[0].x1).div_euclid(2));
+    let x = um_wide((i128::from(strip[0].x0) + i128::from(strip[0].x1)).div_euclid(2));
     let column = format!("{statement}: {net}'s {layer} column at x = {x} um");
     let rect = Rect::bounding(strip.iter().copied()).expect("a strip");
     let mut problems = Vec::new();
@@ -1563,11 +1578,11 @@ fn unshielded(
             um(high)
         ));
     }
-    let room = tech.width(layer)? + 2 * tech.space(layer, None)?;
+    let room = i128::from(tech.width(layer)?) + 2 * i128::from(tech.space(layer, None)?);
     for (side, left) in [("left", true), ("right", false)] {
         // Each stretch of heights where what is beside the column is wrong
         // alike, with the first shape of its layer there and the gap to it.
-        let mut wrong: Vec<(i64, i64, Wrong<'_>, Option<usize>, i64)> = Vec::new();
+        let mut wrong: Vec<(i64, i64, Wrong<'_>, Option<usize>, i128)> = Vec::new();
         for (y0, y1, x0, x1, nearest) in nearest_of(shapes, layer, net, strip, left) {
             let (mut y0, mut y1) = (y0, y1);
             let mut gap = 0;
@@ -1578,7 +1593,7 @@ fn unshielded(
                 Some(i) => {
                     let found = &shapes[i].rect;
                     let (inner, outer) = if left { (found.x1, x0) } else { (x1, found.x0) };
-                    gap = outer - inner;
+                    gap = i128::from(outer) - i128::from(inner);
                     // Reaching into the gap, but not over the column,
                     // which is reported as over it.
                     let mut between: Vec<(&str, &str, i64, i64)> = near
@@ -1637,8 +1652,8 @@ fn unshielded(
                 Wrong::Far => format!(
                     "{column} has {by}'s {layer} on its {side}, {at}, {span}, {} um from it, where \
                      another {layer} wire fits between (from {} um)",
-                    um(gap),
-                    um(room)
+                    um_wide(gap),
+                    um_wide(room)
                 ),
                 // The Python splits its "between <net> <layer>" and raises
                 // where the net's name holds a space; the Rust words it.
@@ -1667,11 +1682,11 @@ fn columns_of(
     layer: &str,
 ) -> Result<Vec<(String, Vec<Rect>)>, DrawError> {
     let tallest = pad_height(tech, layer)?;
-    let mut by_x: BTreeMap<(&str, i64), Vec<Rect>> = BTreeMap::new();
+    let mut by_x: BTreeMap<(&str, i128), Vec<Rect>> = BTreeMap::new();
     let mut cuts: BTreeMap<&str, Vec<Rect>> = BTreeMap::new();
     for s in shapes {
         if s.layer == layer {
-            by_x.entry((s.net, s.rect.x0 + s.rect.x1))
+            by_x.entry((s.net, i128::from(s.rect.x0) + i128::from(s.rect.x1)))
                 .or_default()
                 .push(s.rect);
         } else if tech.is_cut(s.layer) && tech.connects(s.layer)?.contains(&layer) {
@@ -1692,8 +1707,8 @@ fn columns_of(
             }
         }
         for strip in joined {
-            let rect = Rect::bounding(strip.iter().copied()).expect("a strip");
-            if rect.height() <= rect.width() {
+            let (width, height) = extent(&Rect::bounding(strip.iter().copied()).expect("a strip"));
+            if height <= width {
                 continue;
             }
             let mut held: Vec<(i64, i64)> = cuts
@@ -1710,7 +1725,7 @@ fn columns_of(
             // highest's bottom.
             let two = !held.is_empty()
                 && held[0].1 <= held.iter().map(|&(y0, _)| y0).max().expect("a cut");
-            if rect.height() > tallest || two {
+            if height > tallest || two {
                 found.push((net.to_string(), strip));
             }
         }
@@ -1721,9 +1736,9 @@ fn columns_of(
 /// The tallest that a via's pads on `layer` that are long in y are alone,
 /// sized to the layer's minimum area; a pad no taller than it is wide is
 /// no column whatever its size (`_pad_height`).
-fn pad_height(tech: &Tech, layer: &str) -> Result<i64, DrawError> {
+fn pad_height(tech: &Tech, layer: &str) -> Result<i128, DrawError> {
     let metals = metals(tech);
-    let mut tallest = tech.width(layer)?;
+    let mut tallest = i128::from(tech.width(layer)?);
     let k = metals.iter().position(|m| m == layer).expect("a metal");
     for (low, high) in [
         (k.checked_sub(1), k),
@@ -1746,8 +1761,9 @@ fn pad_height(tech: &Tech, layer: &str) -> Result<i64, DrawError> {
             &Stack::default(),
         )?;
         for p in pads {
-            if p.layer == layer && p.rect.height() > p.rect.width() {
-                tallest = tallest.max(p.rect.height());
+            let (width, height) = extent(&p.rect);
+            if p.layer == layer && height > width {
+                tallest = tallest.max(height);
             }
         }
     }

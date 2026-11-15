@@ -15,12 +15,12 @@
 //!
 //! During the port it lowers each request as far as the port goes (the
 //! crate `passes`): it reads the request, refuses a malformed one as
-//! lower.py does, in its words, begins the request's trace, and writes the
-//! result of a failure that it meets on the way, the Python's, or of no room
-//! where the Python's entry gives none; past what is ported it stops,
-//! saying `lower: <entry> not yet ported`, exit 3, which the comparison
-//! (compare.py) counts by entry. That line and its handling go at the swap
-//! (lowering_in_rust.md, step 10).
+//! lower.py does, in its words, begins the request's trace, and writes its
+//! result, a drawing, a decision, a room, none, or the failure that it meets
+//! on the way, the Python's; past what is ported, a matched device's first
+//! cut (step 8b), it stops, saying `lower: <entry> not yet ported`, exit 3,
+//! which the comparison (compare.py) counts by entry. That line and its
+//! handling go at the swap (lowering_in_rust.md, step 10).
 //!
 //! Its exit status is lower.py's:
 //!
