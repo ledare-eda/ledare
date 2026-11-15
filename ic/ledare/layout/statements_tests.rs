@@ -1056,7 +1056,10 @@ fn a_groups_gates_and_their_shares_under_metal() {
     assert_eq!(share("m1"), [0.75, 0.0]);
     assert_eq!(share("li"), [0.0, 1.0]);
     assert_eq!(share("m2"), [0.0, 0.0]);
-    assert_eq!(covered_area(&[c(0), c(4000)], &covering), 262_500);
+    assert_eq!(
+        covered_area(&[c(0), c(4000)], &covering),
+        BigInt::from(262_500)
+    );
     assert_eq!(clipped(&rect(0, 0, 10, 10), &rect(10, 0, 20, 10)), None);
     assert_eq!(
         clipped(&rect(0, 0, 10, 10), &rect(5, 5, 20, 20)),
@@ -1190,6 +1193,151 @@ fn the_conductors_whose_shares_are_further_apart_than_equal_metal() {
     for (i, (found, covering, expected)) in cases.iter().enumerate() {
         assert_eq!(unequal_shares(found, covering), *expected, "case {i}");
     }
+}
+
+#[test]
+fn shares_of_areas_past_64_and_128_bits_are_the_pythons() {
+    // statements.py's `shares` and `unequal_shares`, from a scratch run of
+    // them (scratch/step7d_g/probe.py): two gates of 2^63 nm2 each, one half
+    // under m1; and a member of three channels of nearly 2^127 nm2 each,
+    // 2^128 and more together, half and 12345 nm under m2.
+    let members = |found: &[(&str, Vec<Rect>)]| -> Vec<(String, Vec<Rect>)> {
+        found
+            .iter()
+            .map(|(m, r)| (m.to_string(), r.clone()))
+            .collect()
+    };
+    let most = i64::MAX;
+    let two = members(&[
+        ("A", vec![rect(0, 0, 1 << 32, 1 << 31)]),
+        (
+            "B",
+            vec![rect(0, (1 << 31) + 1000, 1 << 32, (1 << 32) + 1000)],
+        ),
+    ]);
+    let half = vec![shape("m1", rect(0, 0, 1 << 31, 1 << 31), "x")];
+    assert_eq!(
+        shares(&two, &half, "m1"),
+        [("A".to_string(), 0.5), ("B".to_string(), 0.0)]
+    );
+    assert_eq!(
+        unequal_shares(&two, &half),
+        ["m1 over 50 % of A's, 0 % of B's gate area, 50 % apart, past 1 %"]
+    );
+    let huge = rect(-most + 1, -most + 1, most - 1, 1);
+    let three = members(&[
+        ("A", vec![huge, huge, huge]),
+        ("B", vec![rect(0, 1000, 10, 1010)]),
+    ]);
+    let covering = vec![shape("m2", rect(-most + 1, -most + 1, 12345, 1), "x")];
+    let found = shares(&three, &covering, "m2");
+    // 0x1.0000000000006p-1, Python's 0.5000000000000007.
+    assert_eq!(found[0].1.to_bits(), 0x3fe0000000000006);
+    assert_eq!(found[1].1, 0.0);
+    assert_eq!(
+        unequal_shares(&three, &covering),
+        ["m2 over 50 % of A's, 0 % of B's gate area, 50 % apart, past 1 %"]
+    );
+}
+
+#[test]
+fn ints_divide_as_pythons_do() {
+    // Python 3.12's `n / d` of ints, by its bits: one rounding, to the
+    // nearest, ties to the even, past 53 bits too.
+    let big = |text: &str| text.parse::<BigInt>().expect("an int");
+    for (n, d, bits) in [
+        ("1", "3", 0x3fd5555555555555_u64),
+        ("1267650600228229401496703205377", "3", 0x4615555555555555),
+        ("1000000000000000000000000000000", "7", 0x45fcd98a8b00a10b),
+        (
+            "1152921504606846976",
+            "2305843009213693953",
+            0x3fe0000000000000,
+        ),
+        (
+            "-1237940039285380274899136569",
+            "137438953471",
+            0xc340000000008000,
+        ),
+        (
+            "4820814132776970826625886277023487807566608981348378505904129",
+            "803469022129495137770981046170581301261101496891396417650688",
+            0x4018000000000000,
+        ),
+        (
+            "123456789123456789123456789",
+            "987654321987654321",
+            0x419dcd64fb71999a,
+        ),
+        ("1", "1208925819614629174706176", 0x3af0000000000000),
+        ("9007199254740993", "1", 0x4340000000000000),
+        ("18014398509481987", "2", 0x4340000000000001),
+        // Half a unit in the last place past an even one, and a remainder:
+        // up, not to the even.
+        ("37778895834160136454151", "1048575", 0x435fffffffffffff),
+    ] {
+        assert_eq!(quotient(&big(n), &big(d)).to_bits(), bits, "{n} / {d}");
+    }
+    // At a double's ends, each Python's: the least normal, 2^-1022; a
+    // subnormal, down to the least, 2^-1074; half of it, a tie, to the even,
+    // 0, and a hair past half, up; 1.5, 1.25 and 1.75 of it; negatives; 0
+    // over a negative, -0.0; a quotient far below the least, -0.0; the most
+    // that a double holds, below the tie of 2^1024 - 2^970 and from
+    // 2^1024 - 2^971; and a large quotient of large ints.
+    let power = |e: u32| BigInt::from(1) << e;
+    for (n, d, bits) in [
+        (BigInt::from(1), power(1022), 0x0010000000000000_u64),
+        (BigInt::from(1), power(1023), 0x0008000000000000),
+        (BigInt::from(1), power(1074), 0x0000000000000001),
+        (BigInt::from(3), power(1075), 0x0000000000000002),
+        (BigInt::from(1), power(1075), 0x0000000000000000),
+        (BigInt::from(1), power(1075) - 1, 0x0000000000000001),
+        (BigInt::from(1), power(1076), 0x0000000000000000),
+        (
+            power(52) + 1,
+            power(1074) * power(52) * 2,
+            0x0000000000000001,
+        ),
+        (BigInt::from(5), power(1076), 0x0000000000000001),
+        (BigInt::from(7), power(1076), 0x0000000000000002),
+        (BigInt::from(-1), power(1022), 0x8010000000000000),
+        (BigInt::from(1), -power(1074), 0x8000000000000001),
+        (BigInt::from(-3), power(1076), 0x8000000000000001),
+        (BigInt::from(0), BigInt::from(-5), 0x8000000000000000),
+        (
+            BigInt::from(-1),
+            BigInt::from(10).pow(400),
+            0x8000000000000000,
+        ),
+        (
+            power(1024) - power(971),
+            BigInt::from(1),
+            0x7fefffffffffffff,
+        ),
+        (
+            power(1024) - power(970) - 1,
+            BigInt::from(1),
+            0x7fefffffffffffff,
+        ),
+        (power(2000), power(976) * 3, 0x7fd5555555555555),
+    ] {
+        assert_eq!(quotient(&n, &d).to_bits(), bits, "{n} / {d}");
+    }
+}
+
+#[test]
+#[should_panic(expected = "OverflowError: integer division result too large for a float")]
+fn a_quotient_that_rounds_past_the_largest_double_panics_as_python_raises() {
+    // Python's `(2**1024 - 2**970) / 1`, the tie, rounds to 2^1024.
+    let power = |e: u32| BigInt::from(1) << e;
+    quotient(&(power(1024) - power(970)), &BigInt::from(1));
+}
+
+#[test]
+#[should_panic(expected = "OverflowError: integer division result too large for a float")]
+fn a_quotient_past_the_largest_double_panics_as_python_raises() {
+    // Python's `10**400 / 3`, past 2^1025: refused before dividing.
+    quotient(&BigInt::from(10).pow(400), &BigInt::from(3));
 }
 
 #[test]

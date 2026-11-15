@@ -44,6 +44,9 @@ use circuit_rust_proto::ledare::{Module, Mosfet, Netlist, device, intent, match_
 use devices::Error as DrawError;
 use devices::primitives::{Stack, via};
 use geometry::{Rect, union_area};
+use num_bigint::{BigInt, BigUint, Sign};
+use num_integer::Integer;
+use num_traits::{ToPrimitive, Zero};
 use python_format::{format_g, format_general, repr, true_divide};
 use spacing::Shape;
 use statements_rust_proto::ledare as messages;
@@ -1260,7 +1263,9 @@ pub fn gates(
 
 /// Each member's share of its gate area, its channels `found`, under the
 /// shapes of `covering` on `layer`, of any net, as the matching test's
-/// same metal measures it (`shares`).
+/// same metal measures it (`shares`): exact, as the Python's int, the
+/// areas and their sums of any size, and their quotient the float nearest
+/// it (`quotient`).
 pub fn shares(
     found: &[(String, Vec<Rect>)],
     covering: &[Shape<'_>],
@@ -1275,14 +1280,89 @@ pub fn shares(
         .iter()
         .map(|(member, channels)| {
             let covered = covered_area(channels, &on);
-            let total: i128 = channels.iter().map(|c| i128::from(c.area())).sum();
-            let quotient = true_divide(
-                i64::try_from(covered).expect("an area of 63 bits"),
-                i64::try_from(total).expect("an area of 63 bits"),
-            );
-            (member.clone(), quotient)
+            let total: BigInt = channels.iter().map(area_of).sum();
+            (member.clone(), quotient(&covered, &total))
         })
         .collect()
+}
+
+/// `rect`'s area, exact, as the Python's int: a product of two spans of
+/// 64-bit edges passes 128 bits.
+fn area_of(rect: &Rect) -> BigInt {
+    let span = |low: i64, high: i64| BigInt::from(i128::from(high) - i128::from(low));
+    span(rect.x0, rect.x1) * span(rect.y0, rect.y1)
+}
+
+/// `n / d` as Python divides two ints (CPython's `long_true_divide`): the
+/// double nearest the exact quotient, ties to the even, of ints of any
+/// size, subnormals among them, a quotient below half the least subnormal
+/// 0, and its sign the quotient's, -0.0 too. The quotient is rounded once,
+/// at the unit in the last place that its magnitude has as a double, and the
+/// double made from that whole number and its exponent, so that nothing
+/// underflows or overflows on the way. Panics where `d` is 0, as Python
+/// raises ZeroDivisionError, and where the rounded quotient passes the
+/// largest double, as Python raises OverflowError, in their words.
+pub fn quotient(n: &BigInt, d: &BigInt) -> f64 {
+    assert!(!d.is_zero(), "ZeroDivisionError: division by zero");
+    let negative = (n.sign() == Sign::Minus) != (d.sign() == Sign::Minus);
+    let (a, b) = (n.magnitude(), d.magnitude());
+    let bits = |v: &BigUint| i64::try_from(v.bits()).expect("a count of bits");
+    // 2^(e - 1) < a / b < 2^(e + 1), for a and b not 0.
+    let e = bits(a) - bits(b);
+    assert!(
+        e <= 1025,
+        "OverflowError: integer division result too large for a float"
+    );
+    // Below 2^-1075, half the least subnormal, the quotient rounds to 0,
+    // with no need to divide.
+    let magnitude = if a.is_zero() || e < -1075 {
+        0.0
+    } else {
+        // a / b times 2^-scale, as a fraction of whole numbers.
+        let scaled = |scale: i64| -> (BigUint, BigUint) {
+            let shift = |v: &BigUint, by: i64| v << u64::try_from(by).expect("a shift");
+            if scale >= 0 {
+                (a.clone(), shift(b, scale))
+            } else {
+                (shift(a, -scale), b.clone())
+            }
+        };
+        // The quotient's binary exponent: 2^e <= a / b < 2^(e + 1).
+        let mut e = e;
+        let (num, den) = scaled(e);
+        if num < den {
+            e -= 1;
+        }
+        // Its unit in the last place as a double: 53 bits where it is
+        // normal, the least subnormal's below.
+        let unit = (e - 52).max(-1074);
+        let (num, den) = scaled(unit);
+        let (mut q, r) = num.div_rem(&den);
+        let twice: BigUint = r << 1u32;
+        if twice > den || (twice == den && q.bit(0)) {
+            q += 1u32;
+        }
+        // q times 2^unit, q of 53 bits at most, or 2^53 where it rounded up.
+        let mut unit = unit;
+        let mut q = q.to_u64().expect("a quotient of 54 bits at most");
+        if q == 1 << 53 {
+            q >>= 1;
+            unit += 1;
+        }
+        let biased = unit + 52 + 1023;
+        assert!(
+            biased < 2047,
+            "OverflowError: integer division result too large for a float"
+        );
+        if q < 1 << 52 {
+            // A subnormal, its exponent the least: its bits are q.
+            f64::from_bits(q)
+        } else {
+            let exponent = u64::try_from(biased).expect("a normal's exponent");
+            f64::from_bits((exponent << 52) | (q - (1 << 52)))
+        }
+    };
+    if negative { -magnitude } else { magnitude }
 }
 
 /// Each conductor of `COVERING` on which the shares of the members' gate
@@ -1327,13 +1407,16 @@ pub fn unequal_shares(found: &[(String, Vec<Rect>)], covering: &[Shape<'_>]) -> 
 }
 
 /// The area of `channels` under `shapes`, the union of their parts over
-/// each channel, which don't overlap (`covered_area`).
-pub fn covered_area(channels: &[Rect], shapes: &[Shape<'_>]) -> i128 {
+/// each channel, which don't overlap (`covered_area`), summed exactly, as
+/// the Python's int. Panics where a channel's union passes the 128 bits in
+/// which the rules measure an area, as the Python's `union_area` raises
+/// OverflowError.
+pub fn covered_area(channels: &[Rect], shapes: &[Shape<'_>]) -> BigInt {
     channels
         .iter()
         .map(|g| {
             let parts: Vec<Rect> = shapes.iter().filter_map(|s| clipped(&s.rect, g)).collect();
-            union_area(&parts).expect("an area of 128 bits")
+            BigInt::from(union_area(&parts).expect("OverflowError: an area past 128 bits"))
         })
         .sum()
 }

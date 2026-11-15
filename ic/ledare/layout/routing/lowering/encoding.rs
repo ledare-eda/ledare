@@ -508,8 +508,10 @@ fn crossings_message<'a>(
             band: MessageField::some(lowering::Band {
                 statement: c.band.statement.clone(),
                 row: c.band.row.clone(),
-                y0: c.band.y0,
-                y1: c.band.y1,
+                // Of 64 bits: a message that would take a band past them is
+                // refused before it is made (`results::band_unheld`).
+                y0: i64::try_from(c.band.y0).expect("a band of 64 bits, as refused past them"),
+                y1: i64::try_from(c.band.y1).expect("a band of 64 bits, as refused past them"),
                 frame: c.band.frame.clone(),
                 ..Default::default()
             }),

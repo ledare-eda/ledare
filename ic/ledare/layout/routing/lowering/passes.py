@@ -54,6 +54,7 @@ from ic.ledare.layout.routing.lowering.results import (
     Dried,
     Found,
     Made,
+    band_unheld,
 )
 from ic.ledare.layout.routing.lowering.row_places import moved_again
 from ic.ledare.layout.routing.lowering.rows import Object
@@ -842,8 +843,13 @@ def _lower_cut_choices(
 def _decision(decided: Decided, found: _Choices) -> Decision:
     """What the decide pass ``decided`` and the single-cut pass ``found``
     give the drawing request, as values (`Decision`): each mapping a
-    read-only copy, each sequence a tuple."""
+    read-only copy, each sequence a tuple; refused where a crossing's band
+    passes the 64 bits in which the decision's message holds it
+    (`band_unheld`)."""
     assert decided.gaps is not None
+    past = band_unheld(decided.crossings)
+    if past:
+        raise LayoutError(past)
     clusters = decided.clusters
     return Decision(
         chosen=MappingProxyType(dict(decided.chosen)),

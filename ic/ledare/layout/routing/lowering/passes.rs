@@ -99,15 +99,28 @@ fn failed(error: assembly::Error) -> Stopped {
                 },
             orders,
             crossings,
-        } => Failure::Constraint(ConstraintFailure {
-            held,
-            conflict: conflict.map(|c| *c),
-            reason,
-            lead: Lead::Conflict,
-            notes: Vec::new(),
-            orders,
-            crossings,
-        }),
+            unheld,
+        } => {
+            // What the failure's message can't hold, in the order in which it
+            // takes its values, refused there (messages.py's
+            // `_constraint_unheld`): a conflict's row's bound, then a
+            // crossing's band, past 64 bits.
+            match unheld.or_else(|| crossings.as_ref().and_then(results::band_unheld)) {
+                Some(text) => Failure::Refused {
+                    kind: RefusedKind::Request,
+                    text,
+                },
+                None => Failure::Constraint(ConstraintFailure {
+                    held,
+                    conflict: conflict.map(|c| *c),
+                    reason,
+                    lead: Lead::Conflict,
+                    notes: Vec::new(),
+                    orders,
+                    crossings,
+                }),
+            }
+        }
         assembly::Error::Constraint { error, .. } | assembly::Error::Metric(error) => match error {
             metric::Error::Unanchored(names) => Failure::Unanchored(names),
             metric::Error::BoxDependent(names) => Failure::BoxDependent(names),
@@ -195,7 +208,7 @@ pub fn first(request: &Request, events: &mut dyn Events) -> Result<Lowered, Stop
         &recorder,
     )
     .map_err(failed)?;
-    Ok(Lowered::Decision(Box::new(decision(*decided, &found))))
+    Ok(Lowered::Decision(Box::new(decision(*decided, &found)?)))
 }
 
 /// `assembly::lower` in two passes (`_lower_decided`): the decide pass,
@@ -307,8 +320,13 @@ fn draw_pass<'e>(
 }
 
 /// What the decide pass `decided` and the single-cut pass `found` give the
-/// drawing request (`_decision`, `Decision`).
-fn decision(decided: assembly::Decided, found: &Choices) -> Decision {
+/// drawing request (`_decision`, `Decision`); refused where a crossing's
+/// band passes the 64 bits in which the decision's message holds it
+/// (`results::band_unheld`).
+fn decision(decided: assembly::Decided, found: &Choices) -> Result<Decision, Stopped> {
+    if let Some(past) = results::band_unheld(&decided.crossings) {
+        return Err(refused(past));
+    }
     let mut chosen = Ordered::new();
     for (name, k) in decided.chosen.iter() {
         chosen.insert(name.clone(), i64::try_from(*k).expect("an option's place"));
@@ -321,7 +339,7 @@ fn decision(decided: assembly::Decided, found: &Choices) -> Decision {
             i64::try_from(*value).expect("a solve's value"),
         );
     }
-    Decision {
+    Ok(Decision {
         chosen,
         offsets,
         gaps: decided.gaps.expect("a decision's gaps"),
@@ -333,7 +351,7 @@ fn decision(decided: assembly::Decided, found: &Choices) -> Decision {
         targets: found.targets.clone(),
         stated: found.stated.clone(),
         discovery: found.discovery().then(std::slice::from_ref(&decided.found)),
-    }
+    })
 }
 
 /// The lowering's drawing request (`drawing`): the first request whole,

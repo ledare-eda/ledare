@@ -588,8 +588,8 @@ fn crossing_of(message: &lowering::Crossing, field: &str) -> Result<Crossing, St
         band: Band {
             statement: band.statement.clone(),
             row: band.row.clone(),
-            y0: band.y0,
-            y1: band.y1,
+            y0: band.y0.into(),
+            y1: band.y1.into(),
             frame: band.frame.clone(),
         },
     })

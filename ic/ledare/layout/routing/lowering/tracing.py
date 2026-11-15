@@ -288,6 +288,28 @@ def _assembled(found: Any) -> trace_pb2.Assembled:
     )
 
 
+def _crossing_message(crossing: Any) -> Any:
+    """``crossing`` as a message: its band's bottom and top in decimal
+    where they pass 64 bits (trace.proto's `Crossing`)."""
+    band = crossing.band
+    message = trace_pb2.Crossing(
+        owner=crossing.owner,
+        layer=crossing.layer,
+        statement=band.statement,
+        row=band.row,
+        frame=band.frame,
+    )
+    if -_MOST - 1 <= band.y0 <= _MOST:
+        message.y0 = band.y0
+    else:
+        message.wide_y0 = str(band.y0)
+    if -_MOST - 1 <= band.y1 <= _MOST:
+        message.y1 = band.y1
+    else:
+        message.wide_y1 = str(band.y1)
+    return message
+
+
 def _crossing(crossing: Any) -> tuple[str, str, str, str, int, int, str]:
     band = crossing.band
     return (
@@ -338,16 +360,7 @@ def _discovered(choices: Sequence[Any], discovery: Any, orders: Any) -> Any:
     message = trace_pb2.Discovered(
         groups=[trace_pb2.Group(vias=sorted(v for v, _ in c.members)) for c in choices],
         crossings=[
-            trace_pb2.Crossing(
-                owner=c.owner,
-                layer=c.layer,
-                statement=c.band.statement,
-                row=c.band.row,
-                y0=c.band.y0,
-                y1=c.band.y1,
-                frame=c.band.frame,
-            )
-            for c in sorted(discovery.crossed, key=_crossing)
+            _crossing_message(c) for c in sorted(discovery.crossed, key=_crossing)
         ],
         stated=[_order(o) for o in opened.stated],
         choices=[

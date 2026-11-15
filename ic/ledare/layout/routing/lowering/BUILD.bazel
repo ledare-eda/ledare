@@ -334,12 +334,23 @@ py_test(
 )
 
 # The conflict that propagating the discovery's choices finds
-# (keep_off._propagated).
+# (keep_off._propagated), and the keep-off's refusals of what it can't hold,
+# each on both sides of its boundary.
 py_test(
     name = "keep_off_test",
     size = "small",
     srcs = ["keep_off_test.py"],
-    deps = [":lowering"],
+    data = ["testdata/drawing.txtpb"],
+    deps = [
+        ":lowering",
+        ":lowering_py_pb2",
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/layout:cells",
+        "//ic/ledare/layout/routing:graph_py_pb2",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:sky130A_descriptor",
+        "//tools/python:protobuf",
+    ],
 )
 
 # The lowering's library imports none of its caller's modules: every module
@@ -2001,10 +2012,9 @@ native_clippy(
 )
 
 # The keep-off of matched groups' gates in Rust (proposals/
-# lowering_in_rust.md, step 7): of keep_off.py, the groups that ask for no
-# unrelated conductors, the crossings that it takes and its path where
-# nothing asks for it, the crate `keep_off`; step 7's last part brings the
-# rest.
+# lowering_in_rust.md, step 7): keep_off.py whole, the crate `keep_off`,
+# the solve's choices that keep the routing's metal off the gates or place
+# what crosses them, and the drawing's check of them.
 rust_library(
     name = "keep_off_rust",
     srcs = [
@@ -2017,20 +2027,31 @@ rust_library(
     target_compatible_with = NATIVE,
     visibility = ["//visibility:private"],
     deps = [
+        ":constraints_rust",
         ":exact_rust",
+        ":least_gaps_rust",
         ":metric_rust",
         ":placing_rust",
         ":request_rust",
         ":results_rust",
+        ":shapes_rust",
         "//ic/ledare/circuit:circuit_rust_proto",
         "//ic/ledare/layout:geometry_rust",
+        "//ic/ledare/layout:python_format_rust",
+        "//ic/ledare/layout:spacing_rust",
         "//ic/ledare/layout:statements_rust",
+        "//ic/ledare/layout:tech_rust",
         "//ic/ledare/layout/routing:graph_rust_proto",
+        "@crates//:buffa",
+        "@crates//:num-bigint",
+        "@crates//:num-integer",
+        "@crates//:num-traits",
     ],
 )
 
-# The groups, the empty path and the crossings, each the Python's. Built in
-# OR-Tools' configuration alone, which `keep_off_rust_test` runs there.
+# The groups, the crossings that it takes, and its cases, each the Python's
+# answer to the same case text. Built in OR-Tools' configuration alone,
+# which `keep_off_rust_test` runs there.
 rust_test(
     name = "keep_off_rust_unit_test",
     size = "small",
@@ -2318,6 +2339,7 @@ rust_test(
     target_compatible_with = NATIVE,
     visibility = ["//visibility:private"],
     deps = _REQUEST_TESTING_DEPS + [
+        ":conflicts_rust",
         ":trace_rust_proto",
         "@crates//:sha2",
     ],

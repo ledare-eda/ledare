@@ -4,7 +4,8 @@
 //! `reading`), states the graph's relations (`graph_footprints`), writes
 //! the pass's `assembled` event, and then states what the discovery finds
 //! (`discovery`): the rows' relations in the discovery problem, the
-//! keep-off where nothing asks for it, and the rows' span in the solve;
+//! keep-off of matched groups' gates (the crate `keep_off`), and the rows'
+//! span in the solve;
 //! the orders that the graph leaves open (`orders_opened`), whose
 //! `discovered` event it writes; the one solve of a pass with no choices
 //! of cuts (`solved`): what joins the solve after the discovery, the
@@ -14,10 +15,8 @@
 //! fills (the crate `realization`) and the proof (`proofs::lacks`), which
 //! give what it would draw (`FirstPass`). A pass that builds only
 //! (`build_only`) gives its constraints (`Built`), with what the accesses'
-//! bounds read, which the room makes again. What it stops short of, the
-//! decide pass's selection and decision, the keep-off that something asks
-//! for, and a drawing's realization, comes with step 7's later parts and
-//! step 8 (`Error::NotYet`).
+//! bounds read, which the room makes again. What it stops short of, a
+//! drawing's cuts and what it draws, comes with step 8 (`Error::NotYet`).
 
 use std::collections::{BTreeSet, HashMap};
 
@@ -64,6 +63,9 @@ pub enum Error {
         error: metric::Error,
         orders: Vec<SpatialOrder>,
         crossings: Option<BTreeSet<Crossing>>,
+        /// Why the failure's message can't hold its conflict, where a row's
+        /// bound passes 64 bits (`keep_off::KeptOff::unheld`).
+        unheld: Option<String>,
     },
     Metric(metric::Error),
     Unproven(Box<failures::Unproven>),
@@ -80,6 +82,7 @@ impl From<metric::Error> for Error {
                 error,
                 orders: Vec::new(),
                 crossings: None,
+                unheld: None,
             },
             error => Error::Metric(error),
         }
@@ -106,6 +109,7 @@ impl From<reading::Error> for Error {
                 },
                 orders: Vec::new(),
                 crossings: None,
+                unheld: None,
             },
             reading::Error::Rules(error) => Error::Rules(error),
         }
@@ -150,11 +154,15 @@ impl From<open_orders::Error> for Error {
             open_orders::Error::Geometry(text) => Error::Geometry(text),
             open_orders::Error::Constraint(error, orders) => match Error::from(error) {
                 Error::Constraint {
-                    error, crossings, ..
+                    error,
+                    crossings,
+                    unheld,
+                    ..
                 } => Error::Constraint {
                     error,
                     orders,
                     crossings,
+                    unheld,
                 },
                 other => other,
             },
@@ -311,9 +319,8 @@ enum Discovered {
 
 /// What a lowering states after the graph's relations (`_discovery`): the
 /// rows' gaps in the discovery problem (`row_places::discovered`), the
-/// keep-off (`kept_off`, its empty path; `Error::NotYet` where something
-/// asks for it), and, but where it builds only, the rows' span in the
-/// solve; with `build_only`, `holding` stated, and the lowering builds.
+/// keep-off (`kept_off`), and, but where it builds only, the rows' span in
+/// the solve; with `build_only`, `holding` stated, and the lowering builds.
 fn discovery<S: Solver + Clone>(
     read: &Read<'_>,
     held_rows: &RowsHeld<'_>,
@@ -330,13 +337,26 @@ fn discovery<S: Solver + Clone>(
         &held_rows.row_names,
         alike,
     )?;
-    let _crossings = classifying(
+    // The same metal over matched devices' gates: every shape kept off
+    // their gates, on a side of each that the solve chooses.
+    let crossings = classifying(
         &read.graph,
         crossings,
         &held_rows.row_names,
         &held_rows.free_rows,
     );
-    let kept = kept_off(read.request, &read.graph).ok_or(Error::NotYet)?;
+    let kept = kept_off(
+        read.request,
+        &read.graph,
+        &mut assembled.constraints,
+        &assembled.footprints,
+        &read.base_shapes,
+        &held_rows.shape_rows,
+        &held_rows.shape_frames,
+        &held_rows.rows_at,
+        crossings,
+        read.tech,
+    )?;
     if build_only {
         // The orders that the layout states, which the room's single-cut
         // pass held out of its discovery for its completion, which this
@@ -1182,7 +1202,12 @@ pub fn lower<S: Solver + Clone>(
     // room's request reads of it.
     let attempt = (|| -> Result<Result<Outcome, Held>, Error> {
         if let Some(conflict) = &discovery.kept.ruled_out {
-            return Err(Error::from(metric::Error::of(conflict.clone())));
+            return Err(Error::Constraint {
+                error: metric::Error::of(conflict.clone()),
+                orders: Vec::new(),
+                crossings: None,
+                unheld: discovery.kept.unheld.clone(),
+            });
         }
         let orders = orders_opened(read, &held_rows, &mut found, &discovery, how)?;
         events(traces::discovered(
@@ -1224,7 +1249,12 @@ pub fn lower<S: Solver + Clone>(
                 held,
             })))
         }
-        Err(Error::Constraint { error, orders, .. }) => Err(Error::Constraint {
+        Err(Error::Constraint {
+            error,
+            orders,
+            unheld,
+            ..
+        }) => Err(Error::Constraint {
             error,
             orders: if orders.is_empty() {
                 opened.stated
@@ -1235,6 +1265,7 @@ pub fn lower<S: Solver + Clone>(
                 None => crossed,
                 Some(given) => given.clone(),
             }),
+            unheld,
         }),
         Err(error) => Err(error),
     }

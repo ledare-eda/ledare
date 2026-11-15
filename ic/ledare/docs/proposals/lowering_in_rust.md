@@ -1073,6 +1073,74 @@ else of `//...` reruns.
     cell, differed while the comparison lowered every request's Python in one
     process ("A process for each request").
 
+    7d is in too: keep_off whole, the crate `keep_off`. It covers the gates that
+    the statements of the same metal and the matched groups that ask for no
+    unrelated conductors hold the routing's metal off (`kept_off`), the choices
+    that keep each shape off them, propagated in rounds as the Python propagates
+    them (`_propagated`, with the conflicts that it explains), the crossings of
+    a group's gates that its share of MP.10's 1 % lets the routing make, with
+    their budgets, and equal coverage's places and shares. With them comes
+    `check_kept_off`, which the drawing calls (step 8), held by unit tests and
+    recorded calls. The areas are exact, as the Python's int (`BigInt`). A
+    request that asks for the keep-off now runs as far as one that doesn't: a
+    first request to its decision, or its draw pass to its cuts; a drawing
+    request to its cuts; and its rooms whole.
+
+    Refused in both programs, in the same words, where the Python raised a bare
+    exception on a decodable request, each exactly where it raised:
+
+    - a crossing's place, between two points where its edges meet a gate's,
+      narrower than the grid (`_places_stated`, a ZeroDivisionError);
+    - a row's constant off the grid (`_relative`, an AssertionError), in words
+      that name what the request has off the grid: the edges of a group's gates
+      that the routing crosses, whose share of MP.10's 1 % is then off it
+      (`_budgets`), or a row pinned off it under a crossing whose place nothing
+      bounds (`_crossing_stated`);
+    - each member's gates less than a grid square in all (`_shares_held`,
+      `gcd(0, 0)`, a ZeroDivisionError);
+    - an area under a gate past the 128 bits in which the rules' `_core`
+      measures it (`union_area`'s OverflowError, `_union_held`), in the
+      discovery (`_intent_gates`, `_covered_equally`) and in the drawing's check
+      before `statements.unequal_shares` measures the shares, in its order,
+      which the Python measures by the gate's halves where the gate's own area
+      passes them.
+
+    Each took no result away: it replaces a bare exception, so a request that
+    met it gave none; where a room's search catches a refusal and goes on
+    (`except LayoutError`), both programs go on alike. Two values pass 64 bits
+    only where a message takes them, and are refused there, never sooner: a
+    crossing's band, which the lowering holds exact (results' `Band`, and
+    trace.proto's `Crossing` in decimal past 64 bits), refused where a decision
+    holds it (`passes._decision`) and where a failure does (messages.py's
+    `failure_of`), where the result's message raised a bare ValueError before,
+    while a first request's draw pass takes its decide pass's crossings
+    unrefused; and a conflict's bound, a difference of a choice's option in grid
+    steps, less one, past them only at their least, on grids of 4 nm or less,
+    refused where the failure holds it, so that a room's search, which reads
+    only a failed lowering's crossings, reads them as before. The drawing's
+    check takes gate areas of any size, as the Python's int: the crate
+    `statements` computes the shares exactly (`shares`, `covered_area`, the
+    quotient of two ints as Python divides them), as nothing on the wire holds
+    them to 64 bits.
+
+    Bare exceptions that no decodable request reaches stay as they were: two
+    statements of one name (the graph's decoding refuses it first); `_bands`'
+    assertion (a gate's bottom and top move with one row by construction);
+    `_Rounds.explained`'s `next` (the round's cached closure rules the option
+    out again); and `_shares_held`'s share of a member of no area (the member's
+    covered area is 0 too, and both members of none are refused first).
+
+    On the full recording, of its 2,262 requests, 851 are the same, 0 differ, 0
+    are malformed, and 1,411 are not yet. The same are 574 decisions, 22 more
+    than 7c's, 158 failures, 9 more (first requests' conflicts of the keep-off's
+    choices), and all 119 rooms and needed rooms, 15 more. Every drawing request
+    (574) and every first request that draws (837, 15 of them asking for the
+    keep-off) stops at its cuts, every event before them the same. None of the
+    recording's requests reaches the refusals above, and every one's verdict is
+    the same with them as without. Lowering the recording made 1,411 calls of
+    `check_kept_off`: 17 with gates, which the Rust gives the same, and 1,394
+    without, which hold nothing.
+
 08. **Realization and the passes,** about 4,140 lines: cuts, cut_room,
     realization, assembly and passes, but what step 7 brings of them (the fills
     and the rooms). It compares whole traces and every result, the failures

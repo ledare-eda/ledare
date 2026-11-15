@@ -724,6 +724,9 @@ rust_library(
         ":tech_rust",
         "//ic/ledare/circuit:circuit_rust_proto",
         "//ic/ledare/layout/devices:devices_rust",
+        "@crates//:num-bigint",
+        "@crates//:num-integer",
+        "@crates//:num-traits",
     ],
 )
 
