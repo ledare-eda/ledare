@@ -15,7 +15,11 @@ rule pairs, on their cut layer, stated, so that the layout holds it and the
 decide pass doesn't state it again with the arrays' gaps (`_held`); first
 requests whose descriptor gives a cut layer an array's reach whose sums
 pass 64 bits, as the Python's int computes them, refused where a
-difference or the discovery holds them (`_wide`); and the corpus's drawing
+difference or the discovery holds them (`_wide`); the square first request
+with a cut whose via's pads the rules would take past 64 bits, and with an
+array of cuts drawn before whose closing passes the raster's squares, each
+refused before the rules' `_core` or the raster takes it (`_cut_edits`);
+and the corpus's drawing
 request with its decision's choices' members edited, refused where one
 names no via of the graph and taken where a via is a member twice, of two
 choices or of none (`_members`).
@@ -92,6 +96,25 @@ WIDE = (
     ("square-before", "square", "via2", MOST - 10, ("vss", (0, 0, 260, 260))),
     ("vias-stated-reach-held", "vias-stated", "via1", MOST - 5, None),
     ("vias-stated-reach-past", "vias-stated", "via1", MOST - 4, None),
+)
+
+
+# Edits of a cut of the square first request's descriptor, with cuts drawn
+# before on it, of a net: each case's name, the cut, its fields and the cuts'
+# corners. via2's cuts 2^62 nm across, whose via's pads `_core.via` would
+# take past 64 bits (`graph_footprints._pads_held`), and their space 2^62
+# nm, which only a via whose cuts fill regions reads; and via2's arrays'
+# reach at 14,902 nm with a 4 x 4 array 520 nm apart drawn before, whose
+# closing is 31,624 squares both ways (`array_rule._squares_held`).
+CUT_EDITS: tuple[tuple[str, str, dict[str, int], tuple[tuple[int, int], ...]], ...] = (
+    ("square-cut-size", "via2", {"size_nm": 2**62}, ()),
+    ("square-cut-space", "via2", {"space_nm": 2**62}, ()),
+    (
+        "square-raster",
+        "via2",
+        {"array_reach_nm": 14902},
+        tuple((520 * i, 520 * j) for i in range(4) for j in range(4)),
+    ),
 )
 
 
@@ -256,6 +279,26 @@ def _wide(paths: list[str]) -> Iterator[tuple[str, lowering_pb2.LoweringRequest]
         yield f"{name}.0", message
 
 
+def _cut_edits(paths: list[str]) -> Iterator[tuple[str, lowering_pb2.LoweringRequest]]:
+    """The corpus's square first request with the cuts of `CUT_EDITS`, each
+    cut drawn before 260 nm square, of vss."""
+    for name, layer, fields, corners in CUT_EDITS:
+        message = lowering_pb2.LoweringRequest()
+        message.CopyFrom(_entry(paths, "square").requests[0])
+        (cut,) = (c for c in message.first.rules.layout.cuts if c.name == layer)
+        for field, value in fields.items():
+            setattr(cut, field, value)
+        for x, y in corners:
+            shape = message.first.placed.shapes.add(layer=layer, net="vss")
+            shape.rect.x0, shape.rect.y0, shape.rect.x1, shape.rect.y1 = (
+                x,
+                y,
+                x + 260,
+                y + 260,
+            )
+        yield f"{name}.0", message
+
+
 def _members(paths: list[str]) -> Iterator[tuple[str, lowering_pb2.LoweringRequest]]:
     """The corpus's vias-stated drawing request with its decision's choices'
     members edited by each of `MEMBERS`."""
@@ -286,6 +329,7 @@ def main(argv: list[str]) -> None:
         *_corpus(corpus),
         *_held(corpus),
         *_wide(corpus),
+        *_cut_edits(corpus),
         *_members(corpus),
         *_tests(),
     )

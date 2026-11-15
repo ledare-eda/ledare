@@ -457,6 +457,63 @@ fn each_assembly_is_the_pythons() {
 const MOST: i64 = i64::MAX;
 
 #[test]
+fn a_vias_pads_that_the_rules_would_take_past_64_bits_are_refused() {
+    // sky130A's via1, from m1 to m2: a cut of 3,037,000,166 nm held and a nm
+    // more refused, its pads' bound past the 64 bits of their area; and with
+    // a region 2 um square, its space at 1,518,499,008 nm held and a nm more
+    // refused, which a via of no region doesn't read; and the figure of a
+    // matched device's enclosure (`_pads_held`, the Python's answers from
+    // scratch/raster_size/pads.py).
+    let via = Via {
+        name: "v".into(),
+        bottom: "m1".into(),
+        top: "m2".into(),
+        ..Default::default()
+    };
+    let tech_with = |edit: &dyn Fn(&mut pdk_rust_proto::ledare::Cut)| {
+        let mut descriptor = request_testing::descriptor("sky130A");
+        let layout = descriptor.layout.get_or_insert_default();
+        for cut in layout.cuts.iter_mut().filter(|c| c.name == "via1") {
+            edit(cut);
+        }
+        Tech::new(descriptor).expect("the rules")
+    };
+    let refused = || {
+        Err(Error::Layout(
+            "v: its pads 3037000500 nm across, as far as its cuts' rules and regions reach, an \
+             area past the 64 bits in which the rules take one"
+                .into(),
+        ))
+    };
+    let sized = |size: i64| tech_with(&|c| c.size_nm = size);
+    assert_eq!(pads_held(&sized(3_037_000_166), &via, &[], None), Ok(()));
+    assert_eq!(pads_held(&sized(3_037_000_167), &via, &[], None), refused());
+    let region = [("via1".to_string(), Rect::new(-1000, -1000, 1000, 1000))];
+    let spaced = |space: i64| tech_with(&|c| c.space_nm = space);
+    assert_eq!(
+        pads_held(&spaced(1_518_499_008), &via, &region, None),
+        Ok(())
+    );
+    assert_eq!(
+        pads_held(&spaced(1_518_499_009), &via, &region, None),
+        refused()
+    );
+    assert_eq!(pads_held(&spaced(1_518_499_009), &via, &[], None), Ok(()));
+    // A matched device's figure by which a pad encloses the cut, at
+    // 1,518,500,008 nm held and a nm more refused.
+    let around = |figure: i64| -> Around { vec![("via1".into(), vec![("m1".into(), figure)])] };
+    let plain = tech_with(&|_| {});
+    assert_eq!(
+        pads_held(&plain, &via, &[], Some(&around(1_518_500_008))),
+        Ok(())
+    );
+    assert_eq!(
+        pads_held(&plain, &via, &[], Some(&around(1_518_500_009))),
+        refused()
+    );
+}
+
+#[test]
 fn a_vias_regions_past_64_bits_are_refused() {
     let via = Via {
         name: "v".into(),

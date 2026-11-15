@@ -470,46 +470,65 @@ difference, a bound or a coefficient where the Constraints or a row of the solve
 would hold it (constraints.py's `add`, `kept_row`, ...), before anything holds
 or drops it, an access's bound where its record holds it, and a width, a length
 or a rectangle before the rules' `_core` takes it. More restrictions of the
-input hold at one point in both programs: a shape drawn before the routing, a
-pin or an object that the single-cut pass moves with its row past 64 bits
-(assembly.py's `_moved_with_rows`), and a pin or an object that a drawing
-request moves again with its row past them (row_places.py's `_moved`), each
-refused where it moves it, as no shape holds such a rectangle; and, where the
-proof reads a net's merged metal as the decks do (proofs.py's `_cornered`), a
-layer's least width or space past the 32 bits in which KLayout takes a distance,
-or a rectangle grown by the larger of them, and by a nm at least, past the 32
-bits in which it takes a coordinate. KLayout, which the DRC decks run, and GDSII
-take 32 bits, so a layout past them can't be written or checked; and within a
-check's reach of them KLayout's checks answer wrongly, raise or don't return (a
-space check reaches by its space, a width check by up to its width), which is
-why the boundary includes the rules' reach. It stays after the port's swap,
-where the crate `cornered` answers in 64 bits. So a program in another language,
-Rust through buffa, reads and writes the requests and the results with no value
-that only one side holds; the conversions' tests take a hand-written drawing
-request to the same bytes in both languages, every picture fixture's first
-request and every block's (ic/framework_tests/lowering_messages_test.py), and
-the decisions and drawing requests of requests_test, which draw the same through
-their messages; and the drawings of some picture fixtures, a failed lowering's
-room's request and its room, and rooms, conflicts and failures of every kind
-(results_messages_test). *Rejected:* proto maps (their order isn't defined, and
-the errors read it); a set in the order that Python iterates it (a hash's order,
-so bytes that differ from run to run); an empty message read as None (none of
-the objects, or an empty selection, would come back as None); an edge enum of
-the lowering's own (the port's edge is the schematic's, which circuit.proto
-holds); the offsets by row and by frame now (a change to the decision's code,
-which the port writes once, lowering_in_rust.md's "Deferred until after the
-swap"); an option read with `int()`'s grammar (Unicode's decimal digits, its
-whitespace, signs and underscores, which a Rust decoder would have to copy, for
-names that the lowering never writes); the rail's height past 64 bits, and a
-shape moved with its row past them, as known differences, the Rust panicking
-where the Python went on (a request that decodes would fail in one program
-alone); the 32 bits of the decks' coordinates alone, without the checks' reach
-(KLayout answers wrongly or never within it); the width as an i128 through the
-graph's crates (graph.proto's width is 64 bits, and every crate that reads a
-segment would carry the wider one for a rail that no layout has); such a value
-carried in 128 bits through the Constraints and the metric (the solver takes 64
-bits, so it could only fault there or be dropped as a constant), and a fault in
-both (a bug's exit on a request that decodes).
+input hold at one point in both programs: a via whose pads `_core.via` could
+compute past the 64 bits of their area, refused before it computes them
+(graph_footprints.py's `_pads_held`), by one bound from its stack's largest
+figures and its cuts' regions that covers every sum that it computes, which also
+takes away descriptors that gave a result before, as a cut space of 2^62 nm at a
+via whose cuts fill a region (a conflict before) or an array space of 2^63 − 1
+nm (a decision before); a shape drawn before the routing, a pin or an object
+that the single-cut pass moves with its row past 64 bits (assembly.py's
+`_moved_with_rows`), and a pin or an object that a drawing request moves again
+with its row past them (row_places.py's `_moved`), each refused where it moves
+it, as no shape holds such a rectangle; and, where the proof reads a net's
+merged metal as the decks do (proofs.py's `_cornered`), a layer's least width or
+space past the 32 bits in which KLayout takes a distance, or a rectangle grown
+by the larger of them, and by a nm at least, past the 32 bits in which it takes
+a coordinate. KLayout, which the DRC decks run, and GDSII take 32 bits, so a
+layout past them can't be written or checked; and within a check's reach of them
+KLayout's checks answer wrongly, raise or don't return (a space check reaches by
+its space, a width check by up to its width), which is why the boundary includes
+the rules' reach. It stays after the port's swap, where the crate `cornered`
+answers in 64 bits. And the arrays' rule's closing (array_rule.py's `_closing`),
+a raster whose squares follow the arrays' reach against the grid that the cuts
+share, not their count, holds at most 10^9 of them (`_MOST_SQUARES`), refused
+past them before the raster is built (`_squares_held`), where NumPy raised a
+bare ValueError or built a raster as large as the reach asks, and the Rust's
+raster overflowed its count: about 233 times the most that the full recording's
+requests ask for, 2,072 by 2,072 squares of 5 nm where the soundness test reads
+a drawing's cuts (the lowering's own reading asks for 1,226 by 684 at the most).
+So a program in another language, Rust through buffa, reads and writes the
+requests and the results with no value that only one side holds; the
+conversions' tests take a hand-written drawing request to the same bytes in both
+languages, every picture fixture's first request and every block's
+(ic/framework_tests/lowering_messages_test.py), and the decisions and drawing
+requests of requests_test, which draw the same through their messages; and the
+drawings of some picture fixtures, a failed lowering's room's request and its
+room, and rooms, conflicts and failures of every kind (results_messages_test).
+*Rejected:* proto maps (their order isn't defined, and the errors read it); a
+set in the order that Python iterates it (a hash's order, so bytes that differ
+from run to run); an empty message read as None (none of the objects, or an
+empty selection, would come back as None); an edge enum of the lowering's own
+(the port's edge is the schematic's, which circuit.proto holds); the offsets by
+row and by frame now (a change to the decision's code, which the port writes
+once, lowering_in_rust.md's "Deferred until after the swap"); an option read
+with `int()`'s grammar (Unicode's decimal digits, its whitespace, signs and
+underscores, which a Rust decoder would have to copy, for names that the
+lowering never writes); the rail's height past 64 bits, and a shape moved with
+its row past them, as known differences, the Rust panicking where the Python
+went on (a request that decodes would fail in one program alone); the 32 bits of
+the decks' coordinates alone, without the checks' reach (KLayout answers wrongly
+or never within it); the width as an i128 through the graph's crates
+(graph.proto's width is 64 bits, and every crate that reads a segment would
+carry the wider one for a rail that no layout has); such a value carried in 128
+bits through the Constraints and the metric (the solver takes 64 bits, so it
+could only fault there or be dropped as a constant), and a fault in both (a
+bug's exit on a request that decodes); an exact condition for a via's pads (it
+would copy `_core.via`'s sums, which change with it); a raster whose size
+doesn't depend on the reach (it removes the limit but changes the closing's
+algorithm, better done in the Rust after the swap); and no limit on the raster
+(a reach large against the grid fails without a result where the request
+decodes, an unplanned error on accepted input).
 
 **The lowering's corpus holds each request whole, as the program reads it, but
 for its checked-in part's PDK descriptors, which it names; that part is a small

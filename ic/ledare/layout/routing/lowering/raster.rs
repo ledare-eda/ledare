@@ -197,6 +197,36 @@ pub struct Closing {
     pub step: i128,
 }
 
+/// The most squares that a closing's raster takes (array_rule.py's
+/// `_MOST_SQUARES`): a raster past them is refused before it is built, as
+/// its size follows the arrays' reach against the grid that the cuts share,
+/// not the cuts' count (decisions/authored_routing.md, "The lowering's
+/// requests and its results ... are messages ...").
+pub const MOST_SQUARES: i128 = 1_000_000_000;
+
+/// A closing's raster past [`MOST_SQUARES`], which [`closing`] refuses to
+/// build: its squares along x and along y, and their side, exact.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Unbounded {
+    pub width: i128,
+    pub height: i128,
+    pub step: i128,
+}
+
+/// A raster of `width` by `height` squares of `step`, refused where it has
+/// more than [`MOST_SQUARES`] squares (`_squares_held`); a product past 128
+/// bits is past them too.
+pub fn held(width: i128, height: i128, step: i128) -> Result<(), Unbounded> {
+    if width.checked_mul(height).is_none_or(|n| n > MOST_SQUARES) {
+        return Err(Unbounded {
+            width,
+            height,
+            step,
+        });
+    }
+    Ok(())
+}
+
 impl Closing {
     /// The grid's squares that `r`, one of the rectangles closed, covers,
     /// along x and along y.
@@ -217,9 +247,10 @@ impl Closing {
 /// `half` and `lengths` share, where a cut is joined to another across a
 /// gap of at most twice `half` that they face, or through what other cuts'
 /// grown squares fill between them, but not where their grown squares
-/// meet only at a corner (`_closing`). Panics on no rectangles, where the
-/// Python raises.
-pub fn closing(rects: &[Rect], half: i64, lengths: &[i64]) -> Closing {
+/// meet only at a corner (`_closing`). Refused where the raster would have
+/// more than [`MOST_SQUARES`] squares, before it is built. Panics on no
+/// rectangles, where the Python raises.
+pub fn closing(rects: &[Rect], half: i64, lengths: &[i64]) -> Result<Closing, Unbounded> {
     // In i128, as Python's ints: the margin may pass a cut's 64-bit edges.
     let edges = |r: &Rect| [r.x0, r.y0, r.x1, r.y1].map(i128::from);
     let half = i128::from(half);
@@ -245,10 +276,18 @@ pub fn closing(rects: &[Rect], half: i64, lengths: &[i64]) -> Closing {
             lengths.iter().fold(half, |a, &b| gcd_wide(a, b.into())),
             gcd_wide,
         );
+    let width = floor_div_wide(
+        rects.iter().map(|r| edges(r)[2]).max().expect("cuts") + 2 * half - x0,
+        step,
+    );
+    let height = floor_div_wide(
+        rects.iter().map(|r| edges(r)[3]).max().expect("cuts") + 2 * half - y0,
+        step,
+    );
+    held(width, height, step)?;
     let squares = |v: i128| usize::try_from(floor_div_wide(v, step)).expect("a square of the grid");
-    let width = squares(rects.iter().map(|r| edges(r)[2]).max().expect("cuts") + 2 * half - x0);
-    let height = squares(rects.iter().map(|r| edges(r)[3]).max().expect("cuts") + 2 * half - y0);
-    let mut grown: Grid<u8> = Grid::new(width, height);
+    let to_usize = |v: i128| usize::try_from(v).expect("a square of the grid");
+    let mut grown: Grid<u8> = Grid::new(to_usize(width), to_usize(height));
     let k = squares(half);
     for r in rects {
         let [rx0, ry0, rx1, ry1] = edges(r);
@@ -269,20 +308,20 @@ pub fn closing(rects: &[Rect], half: i64, lengths: &[i64]) -> Closing {
             usize::try_from(cluster).expect("a cluster") - 1
         })
         .collect();
-    Closing {
+    Ok(Closing {
         labels,
         of,
         x0,
         y0,
         step,
-    }
+    })
 }
 
 /// Which of the clusters that growing `rects` by `half` each way, merging
 /// them and shrinking them back by as much makes each of them stands in,
-/// numbered from 0 ([`closing`]; `_closed`).
-pub fn closed(rects: &[Rect], half: i64) -> Vec<usize> {
-    closing(rects, half, &[]).of
+/// numbered from 0 ([`closing`]; `_closed`), refused as it refuses.
+pub fn closed(rects: &[Rect], half: i64) -> Result<Vec<usize>, Unbounded> {
+    Ok(closing(rects, half, &[])?.of)
 }
 
 /// Whether `cluster`, a closed cluster's squares on its grid, has a part

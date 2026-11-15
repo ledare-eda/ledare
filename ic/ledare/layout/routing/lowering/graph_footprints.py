@@ -6,7 +6,7 @@ graph's order."""
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from functools import partial
 from itertools import chain
@@ -220,6 +220,60 @@ def _regions_held(n: Via, regions: Mapping[str, Rect]) -> Mapping[str, Rect]:
     return regions
 
 
+def _pads_held(
+    tech: Tech,
+    n: Via,
+    regions: Mapping[str, Rect],
+    around: Mapping[str, Mapping[str, int]] | None,
+) -> None:
+    """Refuse via ``n`` whose pads `primitives.via` could compute past the
+    64 bits in which the rules' `_core` takes their area, where it
+    panicked, before it takes them, a request's descriptor and geometry
+    that the decoding takes (decisions/authored_routing.md, "The lowering's
+    requests and its results ... are messages ..."): a bound that covers
+    each of its sums, from its stack's largest figures, rather than its
+    own, which it would copy. Its pads stand within half a cut's size, an
+    enclosure of one of its cuts by a rule, a figure of ``around``, half a
+    conductor's least width and two grid steps, the largest of each, and a
+    nm, of its point, and the farthest edge of its cuts' ``regions`` and
+    their cuts' space or their array's further where it fills regions: so
+    twice that holds the pads across, its square their area, and each sum
+    that they take."""
+    cuts = tech.stack(n.bottom, n.top)
+    names = {c.name for c in cuts}
+    joined = {layer for c in cuts for layer in (*c.below, c.above)}
+    layout = tech.pdk.descriptor.layout
+
+    def most(values: Iterable[int]) -> int:
+        return max([0, *(abs(v) for v in values)])
+
+    reach = (
+        -(-most(c.size_nm for c in cuts) // 2)
+        + most(
+            v
+            for r in layout.rules
+            if r.other in names
+            for v in (r.enclosure_nm, r.end_enclosure_nm)
+        )
+        + most(v for by in (around or {}).values() for v in by.values())
+        - (
+            -most(layer.min_width_nm for layer in layout.layers if layer.name in joined)
+            // 2
+        )
+        + 2 * abs(tech.grid)
+        + 1
+    )
+    if regions:
+        reach += most(v for r in regions.values() for v in (r.x0, r.y0, r.x1, r.y1))
+        reach += most(v for c in cuts for v in (c.space_nm, c.array_space_nm))
+    across = 2 * reach
+    if not in_64_bits(across * across):
+        raise LayoutError(
+            f"{n.name}: its pads {across} nm across, as far as its cuts' rules and "
+            "regions reach, an area past the 64 bits in which the rules take one"
+        )
+
+
 def _via_pads(
     read: Read,
     pad_sets: _Pads,
@@ -262,6 +316,8 @@ def _via_pads(
     sized = sized_landings.get(n.name)
     if sized is not None:
         landed.discard(sized)
+    # Its stack's figures, before the regions' inset reads them.
+    _pads_held(tech, n, {}, around.get(n.name))
     regions = arrays(
         tech,
         n,
@@ -275,6 +331,8 @@ def _via_pads(
         around.get(n.name),
     )
     stated_regions = regions
+    held = _regions_held(n, regions)
+    _pads_held(tech, n, held, around.get(n.name))
     pads = primitives.via(
         tech,
         n.bottom,
@@ -283,7 +341,7 @@ def _via_pads(
         0,
         nets[n.name],
         landed=sorted(landed),
-        regions=_regions_held(n, regions),
+        regions=held,
         around=around.get(n.name),
     )
     if n.name in chosen_of:
@@ -301,6 +359,8 @@ def _via_pads(
             inside[axis] = (
                 squares[n.at][0] if n.at is not None and squares.get(n.at) else None
             )
+            two = _regions_held(n, two_cuts(tech, n, regions, axes, around.get(n.name)))
+            _pads_held(tech, n, two, around.get(n.name))
             ways[axis] = primitives.via(
                 tech,
                 n.bottom,
@@ -309,9 +369,7 @@ def _via_pads(
                 0,
                 nets[n.name],
                 landed=sorted(landed),
-                regions=_regions_held(
-                    n, two_cuts(tech, n, regions, axes, around.get(n.name))
-                ),
+                regions=two,
                 around=around.get(n.name),
             )
         kind_pads[n.name] = ways

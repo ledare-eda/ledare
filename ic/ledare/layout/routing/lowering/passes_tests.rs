@@ -1519,7 +1519,8 @@ fn each_decided_or_drawn_case_is_the_pythons() {
     // decided_cases.py's cases, which it writes in the build: the curated
     // corpus's first and drawing requests, its square request with an
     // order of two vias that the arrays' rule pairs held, its first
-    // requests with an array's reach whose sums pass 64 bits, its drawing
+    // requests with an array's reach whose sums pass 64 bits, with a cut
+    // whose via's pads or whose arrays' raster pass their bounds, its drawing
     // request with its decision's choices' members edited, and those of a
     // few of the lowering's tests, each the Python's outcome and events,
     // stopped where the port stops, at a drawing's cuts and at the keep-off.
@@ -1578,7 +1579,7 @@ fn each_decided_or_drawn_case_is_the_pythons() {
             "{name} {kind}"
         );
     }
-    assert_eq!(seen.len(), 35, "{seen:?}");
+    assert_eq!(seen.len(), 38, "{seen:?}");
 }
 
 #[test]

@@ -7,24 +7,34 @@ decks' reach, a group too few to make one, cuts drawn before the lowering,
 by their groups (`array_rule._named_before`), and contacts; and the drawn
 cuts' final check (`array_rule.check_clusters`), which refuses a cluster
 that the arrays' rule didn't hold, of the lowering's vias or with cuts
-drawn before it."""
+drawn before it. And the raster on which the decks' closing is read,
+refused past its squares before it is built (`array_rule._squares_held`):
+at the limit and a square past it, and an array whose reach makes its
+closing a little past it, in each reading."""
 
 from __future__ import annotations
 
 import unittest
 
 from ic.ledare.layout.cell import Shape
+from ic.ledare.layout.errors import LayoutError
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.routing.lowering.array_rule import (
+    _array_rule,
     _cluster_gaps,
     _named_before,
+    _squares_held,
     check_clusters,
     unspaced_arrays,
 )
 from ic.ledare.layout.routing.lowering.cluster_cases import CASES, MISSES
+from ic.ledare.layout.routing.lowering.constraints import Constraints
 from ic.ledare.layout.routing.lowering.metric import Fault
+from ic.ledare.layout.routing.lowering.placing import fixed
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdks
+from ic.ledare.pdk import pdk_pb2
+from ic.ledare.pdk.pdk import Pdk
 
 GF = Tech(pdks.load("gf180mcuD"))
 SKY = Tech(pdks.load("sky130A"))
@@ -338,6 +348,56 @@ class CheckClustersTest(unittest.TestCase):
 
     def test_vias_past_the_reach_pass(self) -> None:
         check_clusters(GF, _square("via1", APART), [])
+
+
+class RasterTest(unittest.TestCase):
+    """The closing's raster, refused past its squares before it is built,
+    in each reading."""
+
+    def _words(self, cuts: int, half: int, step: int, width: int, height: int) -> str:
+        return (
+            f"via2: {cuts} cuts closed by half the arrays' reach, {half} nm, on a "
+            f"grid of {step} nm: {width} by {height} squares, past the 1000000000 "
+            "that the arrays' rule's raster takes"
+        )
+
+    def test_a_raster_at_its_squares_and_one_past_them(self) -> None:
+        # 31,250 by 32,000 squares, the limit, held; 19,019 by 52,579, a
+        # square past it, refused.
+        _squares_held("via2", 16, 7451, 1, 31250, 32000)
+        with self.assertRaises(LayoutError) as raised:
+            _squares_held("via2", 16, 7451, 1, 19019, 52579)
+        self.assertEqual(str(raised.exception), self._words(16, 7451, 1, 19019, 52579))
+
+    def test_a_closing_past_the_rasters_squares_is_refused(self) -> None:
+        # A 4 x 4 array 520 nm apart with the arrays' reach at 14,902 nm,
+        # whose closing by half of it is 31,624 squares of 1 nm both ways:
+        # refused in the gaps that the lowering reads, its check, the decks'
+        # reading and the rule's selection of a group drawn before.
+        descriptor = pdk_pb2.Pdk()
+        descriptor.CopyFrom(pdks.load("gf180mcuD").descriptor)
+        (cut,) = (c for c in descriptor.layout.cuts if c.name == "via2")
+        cut.array_reach_nm = 14902
+        tech = Tech(Pdk(descriptor))
+        cuts = _grid("v", "via2", 0, 0, 4, 4, 260)
+        shapes = [s for _, s in cuts]
+        routed = [fixed("w", Shape("via2", Rect(10000, 0, 10260, 260), "a"))]
+        before = [(fixed("existing geometry", s), s) for s in shapes]
+        for name, call in (
+            ("gaps", lambda: _cluster_gaps(tech, cuts)),
+            ("check", lambda: check_clusters(tech, cuts, [])),
+            ("decks", lambda: unspaced_arrays(tech, shapes, [])),
+            (
+                "selection",
+                lambda: _array_rule(tech, Constraints(tech.grid), routed, before),
+            ),
+        ):
+            with self.subTest(name):
+                with self.assertRaises(LayoutError) as raised:
+                    call()
+                self.assertEqual(
+                    str(raised.exception), self._words(16, 7451, 1, 31624, 31624)
+                )
 
 
 if __name__ == "__main__":

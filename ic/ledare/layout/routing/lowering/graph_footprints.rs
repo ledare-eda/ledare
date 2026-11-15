@@ -363,6 +363,79 @@ fn regions_held(n: &Via, regions: &Ordered<String, Region>) -> Result<Vec<(Strin
         .collect()
 }
 
+/// Via `n` whose pads `primitives::via` could compute past the 64 bits in
+/// which the rules take their area, where it panicked, refused before it
+/// computes them, in the Python's words (`_pads_held`): a bound that covers
+/// each of its sums, from its stack's largest figures, rather than its own.
+/// Its pads stand within half a cut's size, an enclosure of one of its cuts
+/// by a rule, a figure of `around`, half a conductor's least width and two
+/// grid steps, the largest of each, and a nm, of its point, and the
+/// farthest edge of its cuts' `regions` and their cuts' space or their
+/// array's further where it fills regions: so twice that holds the pads
+/// across, its square their area, and each sum that they take.
+fn pads_held(
+    tech: &Tech,
+    n: &Via,
+    regions: &[(String, Rect)],
+    around: Option<&Around>,
+) -> Result<(), Error> {
+    let layout = &tech.pdk().layout;
+    let cuts: Vec<_> = tech
+        .stack(&n.bottom, &n.top)?
+        .into_iter()
+        .map(|index| &layout.cuts[index])
+        .collect();
+    let names: BTreeSet<&str> = cuts.iter().map(|c| c.name.as_str()).collect();
+    let joined: BTreeSet<&str> = cuts
+        .iter()
+        .flat_map(|c| c.below.iter().chain([&c.above]).map(String::as_str))
+        .collect();
+    let most = |values: &mut dyn Iterator<Item = i64>| -> i128 {
+        values.map(|v| i128::from(v).abs()).max().unwrap_or(0)
+    };
+    let half_up = |v: i128| -floor_div_wide(-v, 2);
+    let mut reach = half_up(most(&mut cuts.iter().map(|c| c.size_nm)))
+        + most(
+            &mut layout
+                .rules
+                .iter()
+                .filter(|r| names.contains(r.other.as_str()))
+                .flat_map(|r| [r.enclosure_nm, r.end_enclosure_nm].map(|v| v.unwrap_or(0))),
+        )
+        + most(
+            &mut around
+                .map_or(&[][..], Vec::as_slice)
+                .iter()
+                .flat_map(|(_, by)| by.iter().map(|(_, v)| *v)),
+        )
+        + half_up(most(
+            &mut layout
+                .layers
+                .iter()
+                .filter(|l| joined.contains(l.name.as_str()))
+                .map(|l| l.min_width_nm),
+        ))
+        + 2 * i128::from(tech.grid()).abs()
+        + 1;
+    if !regions.is_empty() {
+        reach += most(&mut regions.iter().flat_map(|(_, r)| [r.x0, r.y0, r.x1, r.y1]));
+        reach += most(&mut cuts.iter().flat_map(|c| [c.space_nm, c.array_space_nm]));
+    }
+    let across = 2 * reach;
+    // Past 128 bits, the area is past 64 too.
+    if across
+        .checked_mul(across)
+        .is_none_or(|area| area > i128::from(i64::MAX))
+    {
+        return Err(Error::Layout(format!(
+            "{}: its pads {across} nm across, as far as its cuts' rules and regions reach, an \
+             area past the 64 bits in which the rules take one",
+            n.name
+        )));
+    }
+    Ok(())
+}
+
 /// What `_pads` gives besides the pads: the access landings that a small
 /// native gate pad sizes, by the pin's layer; the first vias above a
 /// matched device's metal, with how far their first cut's pads enclose it,
@@ -501,6 +574,8 @@ fn via_pads(read: &Read, pad_sets: &mut Pads, n: &Via, padded: &Padded) -> Resul
         .left_out
         .get(net.as_str())
         .map_or(&[][..], Vec::as_slice);
+    // Its stack's figures, before the regions' inset reads them.
+    pads_held(tech, n, &[], around)?;
     let regions = widths::arrays(
         tech,
         n,
@@ -515,9 +590,11 @@ fn via_pads(read: &Read, pad_sets: &mut Pads, n: &Via, padded: &Padded) -> Resul
     )?;
     let landed: Vec<String> = landed.into_iter().collect();
     let drawn = |regions: &Ordered<String, Region>| -> Result<Vec<Shape>, Error> {
+        let regions = regions_held(n, regions)?;
+        pads_held(tech, n, &regions, around)?;
         let stack = Stack {
             landed: landed.clone(),
-            regions: regions_held(n, regions)?,
+            regions,
             around: around.cloned().unwrap_or_default(),
             ..Stack::default()
         };

@@ -795,8 +795,10 @@ py_test(
         ":cluster_cases",
         ":lowering",
         "//ic/ledare/layout:cells",
+        "//ic/ledare/layout:errors",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "//ic/ledare/pdk:pdk_py_pb2",
         "//ic/ledare/pdk:sky130A_descriptor",
     ],
 )
@@ -2974,6 +2976,7 @@ py_test(
         "//ic/ledare/layout/routing:ir",
         "//ic/ledare/layout/rows:placed_py_pb2",
         "//ic/ledare/pdk",
+        "//ic/ledare/pdk:pdk_py_pb2",
         "//ic/ledare/pdk:sky130A_descriptor",
     ],
 )
