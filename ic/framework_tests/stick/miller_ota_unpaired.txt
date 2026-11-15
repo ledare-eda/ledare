@@ -29,6 +29,6 @@ miller_ota.stk:75:71: "y" at `y_link` on `t_y_load` has no image under the symme
 miller_ota.stk:76:67: "x" at `x` on `t_x_load` has no image under the symmetry statement at line 85 that compares it (in miller_ota on gf180mcuD)
                 t_x_load := track(wire("x", [contacts(load, "x"), x])),
                                                                   ^
-miller_ota.stk:186:9: "vss" at `ground`'s right end has no image under the symmetry statement at line 85 that compares it (in miller_ota on gf180mcuD)
+miller_ota.stk:187:9: "vss" at `ground`'s right end has no image under the symmetry statement at line 85 that compares it (in miller_ota on gf180mcuD)
         strap("vss", ground, ground2, layer = "m2"),
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

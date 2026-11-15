@@ -2005,7 +2005,7 @@ orders:
   above(tail, t_bnc_bp_tail)/row.tail/t_bnc_bp_tail.bnc.bnc_right/bnc_right-tail.bnc.sd.4: row.tail above t_bnc_bp_tail.bnc.bnc_right/bnc_right-tail.bnc.sd.4, own, labelled above(tail, t_bnc_bp_tail)
   above(t_bnc_bp_tail, vdd_bot)/t_bnc_bp_tail.bnc.bnc_right/bnc_right-tail.bnc.sd.4/row.vdd_bot: t_bnc_bp_tail.bnc.bnc_right/bnc_right-tail.bnc.sd.4 above row.vdd_bot, own, labelled above(t_bnc_bp_tail, vdd_bot)
 correspondences:
-  mirror_x(nets = {"f1": "f2", "p1": "p2", "inp": "inn", "x": "out"}, columns = {bnc_left: bnc_right, bp_left: bp_right, bpc_left: bpc_right, f2_left: f1_right, f1_left: f2_right, inp_left: inn_right, p1_left: p2_right, tail_left: tail_right, p2_left: p1_right, inn_pin: inp_pin, vss_left: vss_right, x: out, vdd_left: vdd_right, ibias_left: ibias_right}): mirror_x about mirror.p1.sd.1, mirror.p2.sd.8
+  mirror_x(nets = {"f1": "f2", "p1": "p2", "inp": "inn", "x": "out"}, columns = {bnc_left: bnc_right, bp_left: bp_right, bpc_left: bpc_right, f2_left: f1_right, f1_left: f2_right, inp_left: inn_right, p1_left: p2_right, tail_left: tail_right, p2_left: p1_right, inn_pin: inp_pin, vss_left: vss_right, x: out, vdd_left: vdd_right, ibias_left: ibias_right, inp_step: inn_step, f1_step: f2_step, p2_step: p1_step}): mirror_x about mirror.p1.sd.1, mirror.p2.sd.8
     vdd_left@vdd_top ~ vdd_right@vdd_top
     vdd_left@sources ~ vdd_right@sources
     sources.vdd/mirror.vdd.sd.9.via ~ sources.vdd/mirror.vdd.sd.17.via
@@ -2021,13 +2021,9 @@ correspondences:
     t_p2_p1_mirror.p2/mirror.p2.sd.5.via ~ t_p2_p1_mirror.p1/mirror.p1.sd.4.via
     t_p2_p1_mirror.p2/mirror.p2.sd.6.via ~ t_p2_p1_mirror.p1/mirror.p1.sd.3.via
     p2_left@pc3 ~ p1_right@pc3
-    p1_step@pc3 ~ pc3.p2.right
     p1_left@t_p1_p2 ~ p2_right@t_p1_p2
-    p1_step@t_p1_p2 ~ t_p1_p2.p2.left
     p1_left@t_p1_p2_2 ~ p2_right@t_p1_p2_2
-    p2_step@t_p1_p2_2 ~ t_p1_p2_2.p1.right
     p2_left@pc0 ~ p1_right@pc0
-    p2_step@pc0 ~ pc0.p1.left
     bpc_left@casx ~ bpc_right@casx
     x@casx ~ out@casx
     casx.out/pcas.out.sd.8.via ~ casx.x/pcas.x.sd.31.via
@@ -2110,13 +2106,9 @@ correspondences:
     ibias_left@diode ~ ibias_right@diode
     diode.ibias/sink2.ibias.sd.13.via ~ diode.ibias/sink2.ibias.sd.14.via
     f1_left@fc3 ~ f2_right@fc3
-    f2_step@fc3 ~ fc3.f1.right
     f2_left@t_f2_f1 ~ f1_right@t_f2_f1
-    f2_step@t_f2_f1 ~ t_f2_f1.f1.left
     f2_left@t_f2_f1_2 ~ f1_right@t_f2_f1_2
-    f1_step@t_f2_f1_2 ~ t_f2_f1_2.f2.right
     f1_left@fc0 ~ f2_right@fc0
-    f1_step@fc0 ~ fc0.f2.left
     tail_left@tail1 ~ tail_right@tail1
     tail1.tail/quad1.tail.sd.16.via ~ tail1.tail/quad1.tail.sd.28.via
     tail1.tail/quad1.tail.sd.17.via ~ tail1.tail/quad1.tail.sd.27.via
@@ -2158,13 +2150,9 @@ correspondences:
     inp_left@t_inp_inn_quad2 ~ inn_right@t_inp_inn_quad2
     t_inp_inn_quad2.inp/quad2.inp.gate.2.via ~ t_inp_inn_quad2.inn/quad2.inn.gate.1.via
     inn_pin@ic3 ~ inp_pin@ic3
-    inp_step@ic3 ~ ic3.inn.right
     inp_left@t_inp_inn ~ inn_right@t_inp_inn
-    inp_step@t_inp_inn ~ t_inp_inn.inn.left
     inp_left@t_inp_inn_2 ~ inn_right@t_inp_inn_2
-    inn_step@t_inp_inn_2 ~ t_inp_inn_2.inp.right
     inn_pin@ic0 ~ inp_pin@ic0
-    inn_step@ic0 ~ ic0.inp.left
     tail_left@tail_tap ~ tail_right@tail_tap
     vss_left@vss_tail ~ vss_right@vss_tail
     bp_left@t_bp_tail ~ bp_right@t_bp_tail
@@ -2197,7 +2185,7 @@ correspondences:
     p1_step@t_p1_p2 ~ p2_step@t_p1_p2_2
     p2_right@t_p1_p2 ~ p1_left@t_p1_p2_2
     t_p1_p2.p2.left ~ t_p1_p2_2.p1.right
-  half_turn(nets = {"f1": "f2"}, columns = {f2_left: f1_right, f1_left: f2_right, f1_step: f2_step}, within = [fc3, fc0]): half_turn about mirror.p1.sd.1, mirror.p1.sd.4, free in y
+  half_turn(nets = {"f1": "f2"}, columns = {f2_left: f1_right, f1_left: f2_right, f1_step: f2_step}, within = [fc3, fc0]): half_turn about mirror.vdd.sd.9, mirror.vdd.sd.17, free in y
     f1_left@fc3 ~ f2_right@fc0
     f2_step@fc3 ~ f1_step@fc0
     f2_right@fc3 ~ f1_left@fc0
@@ -2206,7 +2194,7 @@ correspondences:
     f2_step@t_f2_f1 ~ f1_step@t_f2_f1_2
     f1_right@t_f2_f1 ~ f2_left@t_f2_f1_2
     t_f2_f1.f1.left ~ t_f2_f1_2.f2.right
-  half_turn(nets = {"inp": "inn"}, columns = {inp_left: inn_right, inn_pin: inp_pin, inn_step: inp_step}, within = [ic3, ic0]): half_turn about mirror.p1.sd.1, mirror.p1.sd.4, free in y
+  half_turn(nets = {"inp": "inn"}, columns = {inp_left: inn_right, inn_pin: inp_pin, inn_step: inp_step}, within = [ic3, ic0]): half_turn about mirror.vdd.sd.9, mirror.vdd.sd.17, free in y
     inn_pin@ic3 ~ inp_pin@ic0
     inp_step@ic3 ~ inn_step@ic0
     inp_pin@ic3 ~ inn_pin@ic0
@@ -4204,10 +4192,10 @@ provenance:
   above(t_bnc_bp_tail, vdd_bot)/t_bnc_bp_tail.bp.tail.right/tail.bp.sd.6-bp_right/row.vdd_bot: folded_cascode.stk:219:17: the order of `t_bnc_bp_tail` above `vdd_bot`, the nearest band below it in `rows`
   above(tail, t_bnc_bp_tail)/row.tail/t_bnc_bp_tail.bnc.bnc_right/bnc_right-tail.bnc.sd.4: folded_cascode.stk:219:17: the order of `t_bnc_bp_tail` below `tail`, the nearest band above it in `rows`
   above(t_bnc_bp_tail, vdd_bot)/t_bnc_bp_tail.bnc.bnc_right/bnc_right-tail.bnc.sd.4/row.vdd_bot: folded_cascode.stk:219:17: the order of `t_bnc_bp_tail` above `vdd_bot`, the nearest band below it in `rows`
-  mirror_x(nets = {"f1": "f2", "p1": "p2", "inp": "inn", "x": "out"}, columns = {bnc_left: bnc_right, bp_left: bp_right, bpc_left: bpc_right, f2_left: f1_right, f1_left: f2_right, inp_left: inn_right, p1_left: p2_right, tail_left: tail_right, p2_left: p1_right, inn_pin: inp_pin, vss_left: vss_right, x: out, vdd_left: vdd_right, ibias_left: ibias_right}): folded_cascode.stk:236:17: the correspondence of a mirror_x
-  half_turn(nets = {"p1": "p2"}, columns = {p1_left: p2_right, p2_left: p1_right, p2_step: p1_step}, within = [pc3, pc0]): folded_cascode.stk:255:17: the correspondence of a half_turn
-  half_turn(nets = {"f1": "f2"}, columns = {f2_left: f1_right, f1_left: f2_right, f1_step: f2_step}, within = [fc3, fc0]): folded_cascode.stk:260:17: the correspondence of a half_turn
-  half_turn(nets = {"inp": "inn"}, columns = {inp_left: inn_right, inn_pin: inp_pin, inn_step: inp_step}, within = [ic3, ic0]): folded_cascode.stk:265:17: the correspondence of a half_turn
+  mirror_x(nets = {"f1": "f2", "p1": "p2", "inp": "inn", "x": "out"}, columns = {bnc_left: bnc_right, bp_left: bp_right, bpc_left: bpc_right, f2_left: f1_right, f1_left: f2_right, inp_left: inn_right, p1_left: p2_right, tail_left: tail_right, p2_left: p1_right, inn_pin: inp_pin, vss_left: vss_right, x: out, vdd_left: vdd_right, ibias_left: ibias_right, inp_step: inn_step, f1_step: f2_step, p2_step: p1_step}): folded_cascode.stk:236:17: the correspondence of a mirror_x
+  half_turn(nets = {"p1": "p2"}, columns = {p1_left: p2_right, p2_left: p1_right, p2_step: p1_step}, within = [pc3, pc0]): folded_cascode.stk:258:17: the correspondence of a half_turn
+  half_turn(nets = {"f1": "f2"}, columns = {f2_left: f1_right, f1_left: f2_right, f1_step: f2_step}, within = [fc3, fc0]): folded_cascode.stk:263:17: the correspondence of a half_turn
+  half_turn(nets = {"inp": "inn"}, columns = {inp_left: inn_right, inn_pin: inp_pin, inn_step: inp_step}, within = [ic3, ic0]): folded_cascode.stk:268:17: the correspondence of a half_turn
   row.ncas: folded_cascode.stk:120:17: the bound of `ncas`, as the rows place it
   row.quad1: folded_cascode.stk:182:17: the bound of `quad1`, as the rows place it
   row.quad2: folded_cascode.stk:198:17: the bound of `quad2`, as the rows place it

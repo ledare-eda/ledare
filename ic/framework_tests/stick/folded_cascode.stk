@@ -250,6 +250,9 @@ layout(
                         x: out,
                         vdd_left: vdd_right,
                         ibias_left: ibias_right,
+                        inp_step: inn_step,
+                        f1_step: f2_step,
+                        p2_step: p1_step,
                     },
                 ),
                 half_turn(

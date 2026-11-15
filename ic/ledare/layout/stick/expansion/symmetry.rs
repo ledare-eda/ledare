@@ -10,13 +10,16 @@
 //! made of them, as a picture's `_correspond` pairs its points:
 //!
 //! - two sets of contacts or gate straps that a wire, a rail or a strap
-//!   takes, contact by contact: under `mirror_x` and `half_turn` the leftmost of
-//!   one with the rightmost of the other, and under `mirror_y` in their
-//!   order, each contact's via, or its pin on a rail, with its image's. A
-//!   set that is its own image is reversed so too, so that only a node that
-//!   is its own image alone, the middle contact of an odd set that spans the
-//!   axis, pairs with itself, which the lowering holds on the axis. A set
-//!   and its image whose numbers differ as placed are refused. A row's own
+//!   takes, by where the rows place their contacts: a contact's image is
+//!   the image set's contact at its mirror place, its window (placed.proto's
+//!   `Contact.shape`) the same across x under `mirror_y`, and mirrored about
+//!   the statement's centre under `mirror_x` and `half_turn`, the frame's
+//!   axis, the rows' `|`, or a written `about`'s; each contact's via, or its
+//!   pin on a rail, pairs with its image's (stick_format.md, "Symmetry"). A
+//!   contact with no image there pairs with nothing, as the statement
+//!   doesn't hold it. So a set that is its own image pairs its contacts
+//!   that stand at each other's mirror places, and one that stands on the
+//!   axis with itself, which the lowering holds there. A row's own
 //!   contacts, which the rows place, pair with nothing, as a picture's
 //!   terminals don't;
 //! - two joins with columns, their vias or junctions; two free ends, or a
@@ -31,17 +34,16 @@
 //! `about` on a `half_turn` binds: its sets' first contacts, whatever their
 //! numbers, refused at its place where the rows place none or the graph
 //! takes one as no pin, and no other centre is searched. Else it is of the
-//! first of the statement's candidate sets (`Judged::centres`) that the
-//! rows place in equal numbers and whose contacts the graph takes: the
-//! first contact of one and the last of the other under `mirror_x` and
-//! `half_turn`, or its first under `mirror_y`, as a picture's `_about`
-//! takes them. One whose lines hold no band has its centre across them free
-//! (`free`, as `_free_y`). A statement that pairs nodes and has no centre
-//! is refused.
+//! first of the statement's candidate sets (`Judged::centres`) that holds a
+//! contact whose image, by the rule above, stands in the other, both taken
+//! by the graph, as a picture's `_about` takes a bundle and its mate. One
+//! whose lines hold no band has its centre across them free (`free`, as
+//! `_free_y`). A statement that pairs nodes and has no centre is refused.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use buffa::{EnumValue, MessageField};
+use cell_rust_proto::ledare::Rect;
 use graph_rust_proto::ledare::routing::{
     Correspondence, Pair,
     correspondence::{Axis, Transform},
@@ -55,16 +57,26 @@ use stick_frontend::variant::{
 };
 
 use super::{Expander, origin};
+use crate::contacts::window;
 use crate::gaps;
 
-/// What a join made of a point of the symmetry statements: its nodes, one
-/// for each contact or gate strap of a set, left to right as placed, `None`
-/// where it made a pin on the contact's own metal, which pairs with
-/// nothing; and where it is written, in the diagram's words.
+/// What a join made of a point of the symmetry statements: of each contact
+/// or gate strap of a set, left to right as placed, its node, `None` where
+/// it made a pin on the contact's own metal, which pairs with nothing, and
+/// its window as placed; and where it is written.
 pub(super) struct Made {
-    pub nodes: Vec<Option<String>>,
+    pub nodes: Vec<(Option<String>, Rect)>,
     pub range: Span,
-    pub words: String,
+}
+
+/// Whether two contacts' windows `a` and `b` stand at each other's mirror
+/// places: across x the same under `mirror_y`, where `centre` is `None`,
+/// else mirrored about the centre whose x, four times over, is `centre`.
+fn mirrored(a: &Rect, b: &Rect, centre: Option<i64>) -> bool {
+    match centre {
+        None => a.x0 == b.x0 && a.x1 == b.x1,
+        Some(four) => 2 * (a.x0 + b.x1) == four && 2 * (a.x1 + b.x0) == four,
+    }
 }
 
 /// Why the gaps that a statement keeps images are held equal, which the
@@ -78,16 +90,15 @@ impl Expander<'_> {
         &mut self,
         point: Point,
         node: Option<String>,
+        window: Rect,
         range: Span,
-        words: &str,
     ) {
         let made = self.points.entry(point).or_insert_with(|| Made {
             nodes: Vec::new(),
             range,
-            words: words.to_string(),
         });
         if made.range == range {
-            made.nodes.push(node);
+            made.nodes.push((node, window));
         }
     }
 
@@ -100,7 +111,7 @@ impl Expander<'_> {
                 self.made.contains(name).then(|| name.clone())
             }
             (Line::Edge(_), _) | (_, Place::Edge(_)) => None,
-            _ => self.points.get(point)?.nodes.first().cloned().flatten(),
+            _ => self.points.get(point)?.nodes.first()?.0.clone(),
         }
     }
 
@@ -127,11 +138,14 @@ impl Expander<'_> {
                 } else {
                     s.text.clone()
                 };
-                let before = self.diagnostics.len();
-                let pairs = self.pairs(s);
-                // A set refused for its image's number gives no centre
-                // either, which isn't said again.
-                if pairs.is_empty() || self.diagnostics.len() > before {
+                // A written `about` places the centre across the columns
+                // that the contacts' images are mirrored about.
+                let written = self.written_about(s);
+                let centre = written
+                    .as_ref()
+                    .map(|(a, b)| window(a).x0 + window(a).x1 + window(b).x0 + window(b).x1);
+                let pairs = self.pairs(s, centre);
+                if pairs.is_empty() {
                     continue;
                 }
                 let before = self.diagnostics.len();
@@ -150,10 +164,10 @@ impl Expander<'_> {
                     self.fail(
                         s.range,
                         format!(
-                            "this {} pairs points but has no centre, which two sets of contacts \
-                             that are each other's images give, where the rows place them in \
-                             equal numbers and the graph takes the contacts that give it: its \
-                             points hold none{rows}",
+                            "this {} pairs points but has no centre, which two contacts that \
+                             stand at each other's mirror places give, of sets that are each \
+                             other's images, where the graph takes both: its points hold \
+                             none{rows}",
                             s.kind.word()
                         ),
                     );
@@ -200,9 +214,10 @@ impl Expander<'_> {
     }
 
     /// The nodes that `s` pairs, each pair once, in the order of its
-    /// points; a set and its image whose numbers differ as placed are
-    /// refused.
-    fn pairs(&mut self, s: &Symmetry) -> Vec<(String, String)> {
+    /// points, two sets' contacts by where they stand: mirrored about
+    /// `centre`, a written `about`'s x four times over, or else its frame's
+    /// axis, under `mirror_x` and `half_turn`.
+    fn pairs(&mut self, s: &Symmetry, centre: Option<i64>) -> Vec<(String, String)> {
         let mut pairs: Vec<(String, String)> = Vec::new();
         let mut seen: BTreeSet<(String, String)> = BTreeSet::new();
         let mut push = |a: String, b: String| {
@@ -217,32 +232,18 @@ impl Expander<'_> {
         };
         for (a, b) in &s.judged.images {
             match (&a.place, &b.place) {
-                (Place::Set(_), Place::Set(_)) => {
+                (Place::Set(set), Place::Set(_)) => {
                     let (Some(x), Some(y)) = (self.points.get(a), self.points.get(b)) else {
                         continue;
                     };
-                    let (n, m) = (x.nodes.len(), y.nodes.len());
-                    if n != m {
-                        let message = format!(
-                            "{} number {n} as placed, and their image under this {}, {}, number \
-                             {m}: a set and its image number as many",
-                            x.words,
-                            s.kind.word(),
-                            y.words
-                        );
-                        let (first, second) = (x.range, y.range);
-                        self.fail(first, message.clone());
-                        if second != first {
-                            self.fail(second, message);
-                        }
-                        continue;
-                    }
-                    for i in 0..n {
-                        let j = if s.kind.swaps_x() { n - 1 - i } else { i };
-                        if a == b && j < i {
-                            continue;
-                        }
-                        if let (Some(p), Some(q)) = (&x.nodes[i], &y.nodes[j]) {
+                    let centre = if s.kind.swaps_x() {
+                        centre.or_else(|| self.axis(set).map(|axis| 4 * axis))
+                    } else {
+                        None
+                    };
+                    for (p, w) in &x.nodes {
+                        let image = y.nodes.iter().find(|(_, v)| mirrored(w, v, centre));
+                        if let (Some(p), Some((Some(q), _))) = (p, image) {
                             push(p.clone(), q.clone());
                         }
                     }
@@ -274,22 +275,48 @@ impl Expander<'_> {
             };
             return Some((a.clone(), b.clone()));
         }
-        for centre in &s.judged.centres {
-            let (a, b) = (self.contacts_of(&centre.a), self.contacts_of(&centre.b));
-            let (Some(first), Some(last)) = (a.first(), b.last()) else {
-                continue;
+        for candidate in &s.judged.centres {
+            let (a, b) = (
+                self.contacts_of(&candidate.a),
+                self.contacts_of(&candidate.b),
+            );
+            let centre = if s.kind.swaps_x() {
+                self.axis(&candidate.a).map(|axis| 4 * axis)
+            } else {
+                None
             };
-            if a.len() != b.len() {
-                continue;
+            // The first contact of the one that has an image in the other,
+            // both pins of the graph, from which the lowering finds the
+            // centre.
+            let found = a.iter().find_map(|c| {
+                let image = b
+                    .iter()
+                    .find(|d| mirrored(&window(c), &window(d), centre))?;
+                (self.pins.contains(&c.name) && self.pins.contains(&image.name))
+                    .then(|| (c.name.clone(), image.name.clone()))
+            });
+            if found.is_some() {
+                return found;
             }
-            let image = if centre.last { last } else { &b[0] };
-            // The lowering finds the centre from pins of the graph.
-            if !self.pins.contains(&first.name) || !self.pins.contains(&image.name) {
-                continue;
-            }
-            return Some((first.name.clone(), image.name.clone()));
         }
         None
+    }
+
+    /// The first contacts of a written `about`'s sets as placed, where the
+    /// rows place both.
+    fn written_about(&self, s: &Symmetry) -> Option<(&Contact, &Contact)> {
+        s.about.as_ref()?;
+        let centre = s.judged.centres.first()?;
+        let a = *self.contacts_of(&centre.a).first()?;
+        let b = *self.contacts_of(&centre.b).first()?;
+        Some((a, b))
+    }
+
+    /// The x of the axis of the frame of `set`'s row as placed.
+    fn axis(&self, set: &Set) -> Option<i64> {
+        let band = self.lines.band(set.of.band);
+        let name = self.variant.thing(band).label.clone().unwrap_or_default();
+        self.placed.row(&name).map(|row| self.placed.axis(row))
     }
 
     /// The first contact of `set`, a set that `about` names as `written`,

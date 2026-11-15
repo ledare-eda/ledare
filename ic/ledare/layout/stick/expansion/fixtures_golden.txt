@@ -981,14 +981,6 @@ provenance:
   row.pair: halves.stk:18:17: the bound of `pair`, as the rows place it
   native.ground.rail: halves.stk:23:17: the rail of `ground`, as the rows place it
 
-== image_counts.stk
-refused: image_counts.stk:11:48: `upper`'s contacts of "tail" that the wire of "tail" on `t_upper` takes number 1 as placed, and their image under this mirror_y, `lower`'s contacts of "tail" that the wire of "tail" on `t_lower` takes, number 3: a set and its image number as many
-                t_upper := track(wire("tail", [contacts(upper, "tail"), tail_col])),
-                                               ^^^^^^^^^^^^^^^^^^^^^^^
-refused: image_counts.stk:14:48: `upper`'s contacts of "tail" that the wire of "tail" on `t_upper` takes number 1 as placed, and their image under this mirror_y, `lower`'s contacts of "tail" that the wire of "tail" on `t_lower` takes, number 3: a set and its image number as many
-                t_lower := track(wire("tail", [contacts(lower, "tail"), tail_col])),
-                                               ^^^^^^^^^^^^^^^^^^^^^^^
-
 == landing_on_pins.stk
 refused: landing_on_pins.stk:10:69: this column lands on the wire of "mid" on `t_mid` among the sets in its brackets, between the vias of their first and last contacts, but `chain`'s terminals of "mid" stand on the run's own metal, with no via
                 t_mid := track(wire("mid", [contacts(chain, "mid"), mid_col], layer = "m1")),
@@ -1540,7 +1532,7 @@ provenance:
   row.lower: mirror_y_about.stk:15:17: the bound of `lower`, as the rows place it
 
 == no_centre.stk
-refused: no_centre.stk:20:17: this mirror_y pairs points but has no centre, which two sets of contacts that are each other's images give, where the rows place them in equal numbers and the graph takes the contacts that give it: its points hold none
+refused: no_centre.stk:20:17: this mirror_y pairs points but has no centre, which two contacts that stand at each other's mirror places give, of sets that are each other's images, where the graph takes both: its points hold none
                 mirror_y(),
                 ^^^^^^^^^^
 
@@ -2651,6 +2643,75 @@ provenance:
   left_of(far, near)/far@ground/near@ground: rails.stk:10:17: the order of `far` left of `near`, as `columns` writes them and their metal on m2 overlaps in height
   left_of(vss_in, near)/vss_in@ground/near@ground: rails.stk:10:17: the order of `vss_in` left of `near`, as `columns` writes them and their metal on m2 overlaps in height
 
+== repeating_row.stk
+nodes:
+  boundary outn_col.top on m3 side TOP
+  boundary tail_col.bottom on m3 side BOTTOM
+  pin pair.outn.sd.4 source pair.outn.sd.4 native_area auto
+  via t_out.outn/pair.outn.sd.4.via m1 to m2
+  pin pair.outn.sd.5 source pair.outn.sd.5 native_area auto
+  via t_out.outn/pair.outn.sd.5.via m1 to m2
+  via outn_col@t_out m2 to m3 on t_out.outn/pair.outn.sd.4.via t_out.outn/pair.outn.sd.5.via
+  pin pair.tail.sd.8 source pair.tail.sd.8 native_area auto
+  via t_tail.tail/pair.tail.sd.8.via m1 to m2
+  pin pair.tail.sd.9 source pair.tail.sd.9 native_area auto
+  via t_tail.tail/pair.tail.sd.9.via m1 to m2
+  via tail_col@t_tail m2 to m3 on t_tail.tail/pair.tail.sd.8.via t_tail.tail/pair.tail.sd.9.via
+segments:
+  outn_col/t_out-top on m3: outn_col@t_out up to outn_col.top
+  tail_col/bottom-t_tail on m3: tail_col.bottom up to tail_col@t_tail
+  t_out.outn/pair.outn.sd.4.escape on m1: pair.outn.sd.4 up to t_out.outn/pair.outn.sd.4.via
+  t_out.outn/pair.outn.sd.5.escape on m1: pair.outn.sd.5 up to t_out.outn/pair.outn.sd.5.via
+  t_out.outn/pair.outn.sd.4-pair.outn.sd.5 on m2: t_out.outn/pair.outn.sd.4.via right to t_out.outn/pair.outn.sd.5.via
+  t_tail.tail/pair.tail.sd.8.escape on m1: pair.tail.sd.8 down to t_tail.tail/pair.tail.sd.8.via
+  t_tail.tail/pair.tail.sd.9.escape on m1: pair.tail.sd.9 down to t_tail.tail/pair.tail.sd.9.via
+  t_tail.tail/pair.tail.sd.8-pair.tail.sd.9 on m2: t_tail.tail/pair.tail.sd.8.via right to t_tail.tail/pair.tail.sd.9.via
+accesses:
+  t_out.outn/pair.outn.sd.4 of pair.outn.sd.4 at t_out.outn/pair.outn.sd.4.via up, envelope [t_out.outn/pair.outn.sd.4.via, t_out.outn/pair.outn.sd.5.via]
+  t_out.outn/pair.outn.sd.5 of pair.outn.sd.5 at t_out.outn/pair.outn.sd.5.via up, envelope [t_out.outn/pair.outn.sd.4.via, t_out.outn/pair.outn.sd.5.via]
+  t_tail.tail/pair.tail.sd.8 of pair.tail.sd.8 at t_tail.tail/pair.tail.sd.8.via down, envelope [t_tail.tail/pair.tail.sd.8.via, t_tail.tail/pair.tail.sd.9.via]
+  t_tail.tail/pair.tail.sd.9 of pair.tail.sd.9 at t_tail.tail/pair.tail.sd.9.via down, envelope [t_tail.tail/pair.tail.sd.8.via, t_tail.tail/pair.tail.sd.9.via]
+orders:
+  above(t_out, pair)/t_out.outn/pair.outn.sd.4-pair.outn.sd.5/row.pair: t_out.outn/pair.outn.sd.4-pair.outn.sd.5 above row.pair, own, labelled above(t_out, pair)
+  above(pair, t_tail)/row.pair/t_tail.tail/pair.tail.sd.8-pair.tail.sd.9: row.pair above t_tail.tail/pair.tail.sd.8-pair.tail.sd.9, own, labelled above(pair, t_tail)
+  above(t_tail, ground)/t_tail.tail/pair.tail.sd.8-pair.tail.sd.9/row.ground: t_tail.tail/pair.tail.sd.8-pair.tail.sd.9 above row.ground, own, labelled above(t_tail, ground)
+correspondences:
+  mirror_x(columns = {outn_col: outn_col, tail_col: tail_col}): mirror_x about pair.tail.sd.8, pair.tail.sd.9
+    outn_col@t_out ~ outn_col@t_out
+    tail_col@t_tail ~ tail_col@t_tail
+    t_tail.tail/pair.tail.sd.8.via ~ t_tail.tail/pair.tail.sd.9.via
+provenance:
+  outn_col.top: repeating_row.stk:6:17: the end of `outn_col` at the cell's top edge
+  tail_col.bottom: repeating_row.stk:7:17: the end of `tail_col` at the cell's bottom edge
+  pair.outn.sd.4: repeating_row.stk:11:46: one of `pair`'s contacts of "outn"
+  t_out.outn/pair.outn.sd.4.via: repeating_row.stk:11:46: the via of the wire of "outn" on `t_out` over one of `pair`'s contacts of "outn"
+  pair.outn.sd.5: repeating_row.stk:11:46: one of `pair`'s contacts of "outn"
+  t_out.outn/pair.outn.sd.5.via: repeating_row.stk:11:46: the via of the wire of "outn" on `t_out` over one of `pair`'s contacts of "outn"
+  outn_col@t_out: repeating_row.stk:11:70: the landing of `outn_col` on the wire of "outn" on `t_out` among the sets in its brackets
+  pair.tail.sd.8: repeating_row.stk:13:47: one of `pair`'s contacts of "tail"
+  t_tail.tail/pair.tail.sd.8.via: repeating_row.stk:13:47: the via of the wire of "tail" on `t_tail` over one of `pair`'s contacts of "tail"
+  pair.tail.sd.9: repeating_row.stk:13:47: one of `pair`'s contacts of "tail"
+  t_tail.tail/pair.tail.sd.9.via: repeating_row.stk:13:47: the via of the wire of "tail" on `t_tail` over one of `pair`'s contacts of "tail"
+  tail_col@t_tail: repeating_row.stk:13:71: the landing of `tail_col` on the wire of "tail" on `t_tail` among the sets in its brackets
+  outn_col/t_out-top: repeating_row.stk:6:17: a piece of `outn_col`
+  tail_col/bottom-t_tail: repeating_row.stk:7:17: a piece of `tail_col`
+  t_out.outn/pair.outn.sd.4.escape: repeating_row.stk:11:46: the escape from one of `pair`'s contacts of "outn" to the wire of "outn" on `t_out`
+  t_out.outn/pair.outn.sd.5.escape: repeating_row.stk:11:46: the escape from one of `pair`'s contacts of "outn" to the wire of "outn" on `t_out`
+  t_out.outn/pair.outn.sd.4-pair.outn.sd.5: repeating_row.stk:11:32: a piece of the wire of "outn" on `t_out`
+  t_tail.tail/pair.tail.sd.8.escape: repeating_row.stk:13:47: the escape from one of `pair`'s contacts of "tail" to the wire of "tail" on `t_tail`
+  t_tail.tail/pair.tail.sd.9.escape: repeating_row.stk:13:47: the escape from one of `pair`'s contacts of "tail" to the wire of "tail" on `t_tail`
+  t_tail.tail/pair.tail.sd.8-pair.tail.sd.9: repeating_row.stk:13:33: a piece of the wire of "tail" on `t_tail`
+  t_out.outn/pair.outn.sd.4: repeating_row.stk:11:46: the access from the wire of "outn" on `t_out` to one of `pair`'s contacts of "outn"
+  t_out.outn/pair.outn.sd.5: repeating_row.stk:11:46: the access from the wire of "outn" on `t_out` to one of `pair`'s contacts of "outn"
+  t_tail.tail/pair.tail.sd.8: repeating_row.stk:13:47: the access from the wire of "tail" on `t_tail` to one of `pair`'s contacts of "tail"
+  t_tail.tail/pair.tail.sd.9: repeating_row.stk:13:47: the access from the wire of "tail" on `t_tail` to one of `pair`'s contacts of "tail"
+  above(t_out, pair)/t_out.outn/pair.outn.sd.4-pair.outn.sd.5/row.pair: repeating_row.stk:11:17: the order of `t_out` above `pair`, the nearest band below it in `rows`
+  above(pair, t_tail)/row.pair/t_tail.tail/pair.tail.sd.8-pair.tail.sd.9: repeating_row.stk:13:17: the order of `t_tail` below `pair`, the nearest band above it in `rows`
+  above(t_tail, ground)/t_tail.tail/pair.tail.sd.8-pair.tail.sd.9/row.ground: repeating_row.stk:13:17: the order of `t_tail` above `ground`, the nearest band below it in `rows`
+  mirror_x(columns = {outn_col: outn_col, tail_col: tail_col}): repeating_row.stk:17:17: the correspondence of a mirror_x
+  row.pair: repeating_row.stk:12:17: the bound of `pair`, as the rows place it
+  row.ground: repeating_row.stk:14:17: the bound of `ground`, as the rows place it
+
 == straps.stk
 nodes:
   boundary vss_col.bottom on m3 side BOTTOM
@@ -2703,6 +2764,87 @@ provenance:
   left_of(ground, vss_col)/row.ground/vss_col/bottom-ground: straps.stk:8:17: the order of `vss_col` right of the right end of `ground`, as `columns` writes them
   row.ground: straps.stk:15:17: the bound of `ground`, as the rows place it
 
+== swapped_rows.stk
+nodes:
+  pin upper.tail.sd.4 source upper.tail.sd.4 native_area auto
+  via t_upper_tail.tail/upper.tail.sd.4.via m1 to m2
+  via tail_col@t_upper_tail m2 to m3 on t_upper_tail.tail/upper.tail.sd.4.via t_upper_tail.tail/upper.tail.sd.4.via
+  pin upper.outn.sd.2 source upper.outn.sd.2 native_area auto
+  via t_upper_outn.outn/upper.outn.sd.2.via m1 to m2
+  via outn_col@t_upper_outn m2 to m3 on t_upper_outn.outn/upper.outn.sd.2.via t_upper_outn.outn/upper.outn.sd.2.via
+  pin lower.outn.sd.2 source lower.outn.sd.2 native_area auto
+  via t_lower_outn.outn/lower.outn.sd.2.via m1 to m2
+  via outn_col@t_lower_outn m2 to m3 on t_lower_outn.outn/lower.outn.sd.2.via t_lower_outn.outn/lower.outn.sd.2.via
+  pin lower.tail.sd.4 source lower.tail.sd.4 native_area auto
+  via t_lower_tail.tail/lower.tail.sd.4.via m1 to m2
+  via tail_col@t_lower_tail m2 to m3 on t_lower_tail.tail/lower.tail.sd.4.via t_lower_tail.tail/lower.tail.sd.4.via
+segments:
+  tail_col/t_lower_tail-t_upper_tail on m3: tail_col@t_lower_tail up to tail_col@t_upper_tail
+  outn_col/t_lower_outn-t_upper_outn on m3: outn_col@t_lower_outn up to outn_col@t_upper_outn
+  t_upper_tail.tail/upper.tail.sd.4.escape on m1: upper.tail.sd.4 up to t_upper_tail.tail/upper.tail.sd.4.via
+  t_upper_outn.outn/upper.outn.sd.2.escape on m1: upper.outn.sd.2 up to t_upper_outn.outn/upper.outn.sd.2.via
+  t_lower_outn.outn/lower.outn.sd.2.escape on m1: lower.outn.sd.2 down to t_lower_outn.outn/lower.outn.sd.2.via
+  t_lower_tail.tail/lower.tail.sd.4.escape on m1: lower.tail.sd.4 down to t_lower_tail.tail/lower.tail.sd.4.via
+accesses:
+  t_upper_tail.tail/upper.tail.sd.4 of upper.tail.sd.4 at t_upper_tail.tail/upper.tail.sd.4.via up, envelope [t_upper_tail.tail/upper.tail.sd.4.via]
+  t_upper_outn.outn/upper.outn.sd.2 of upper.outn.sd.2 at t_upper_outn.outn/upper.outn.sd.2.via up, envelope [t_upper_outn.outn/upper.outn.sd.2.via]
+  t_lower_outn.outn/lower.outn.sd.2 of lower.outn.sd.2 at t_lower_outn.outn/lower.outn.sd.2.via down, envelope [t_lower_outn.outn/lower.outn.sd.2.via]
+  t_lower_tail.tail/lower.tail.sd.4 of lower.tail.sd.4 at t_lower_tail.tail/lower.tail.sd.4.via down, envelope [t_lower_tail.tail/lower.tail.sd.4.via]
+orders:
+  left_of(tail_col, outn_col)/tail_col/t_lower_tail-t_upper_tail/outn_col/t_lower_outn-t_upper_outn: tail_col/t_lower_tail-t_upper_tail left of outn_col/t_lower_outn-t_upper_outn on m3, own, labelled left_of(tail_col, outn_col)
+  above(top, t_upper_tail)/native.top.rail/t_upper_tail.tail/upper.tail.sd.4.via: native.top.rail above t_upper_tail.tail/upper.tail.sd.4.via, own, labelled above(top, t_upper_tail)
+  above(t_upper_tail, upper)/t_upper_tail.tail/upper.tail.sd.4.via/row.upper: t_upper_tail.tail/upper.tail.sd.4.via above row.upper, own, labelled above(t_upper_tail, upper)
+  above(top, t_upper_outn)/native.top.rail/t_upper_outn.outn/upper.outn.sd.2.via: native.top.rail above t_upper_outn.outn/upper.outn.sd.2.via, own, labelled above(top, t_upper_outn)
+  above(t_upper_outn, upper)/t_upper_outn.outn/upper.outn.sd.2.via/row.upper: t_upper_outn.outn/upper.outn.sd.2.via above row.upper, own, labelled above(t_upper_outn, upper)
+  above(lower, t_lower_outn)/row.lower/t_lower_outn.outn/lower.outn.sd.2.via: row.lower above t_lower_outn.outn/lower.outn.sd.2.via, own, labelled above(lower, t_lower_outn)
+  above(t_lower_outn, bottom)/t_lower_outn.outn/lower.outn.sd.2.via/native.bottom.rail: t_lower_outn.outn/lower.outn.sd.2.via above native.bottom.rail, own, labelled above(t_lower_outn, bottom)
+  above(lower, t_lower_tail)/row.lower/t_lower_tail.tail/lower.tail.sd.4.via: row.lower above t_lower_tail.tail/lower.tail.sd.4.via, own, labelled above(lower, t_lower_tail)
+  above(t_lower_tail, bottom)/t_lower_tail.tail/lower.tail.sd.4.via/native.bottom.rail: t_lower_tail.tail/lower.tail.sd.4.via above native.bottom.rail, own, labelled above(t_lower_tail, bottom)
+correspondences:
+  mirror_y(): mirror_y about upper.tail.sd.4, lower.tail.sd.4
+    tail_col@t_upper_tail ~ tail_col@t_lower_tail
+    t_upper_tail.tail/upper.tail.sd.4.via ~ t_lower_tail.tail/lower.tail.sd.4.via
+    outn_col@t_upper_outn ~ outn_col@t_lower_outn
+statements:
+  alike top-upper, lower-bottom: the diagram's symmetry statements keep the gaps each other's images
+provenance:
+  upper.tail.sd.4: swapped_rows.stk:12:53: one of `upper`'s contacts of "tail"
+  t_upper_tail.tail/upper.tail.sd.4.via: swapped_rows.stk:12:53: the via of the wire of "tail" on `t_upper_tail` over one of `upper`'s contacts of "tail"
+  tail_col@t_upper_tail: swapped_rows.stk:12:78: the landing of `tail_col` on the wire of "tail" on `t_upper_tail` among the sets in its brackets
+  upper.outn.sd.2: swapped_rows.stk:13:53: one of `upper`'s contacts of "outn"
+  t_upper_outn.outn/upper.outn.sd.2.via: swapped_rows.stk:13:53: the via of the wire of "outn" on `t_upper_outn` over one of `upper`'s contacts of "outn"
+  outn_col@t_upper_outn: swapped_rows.stk:13:78: the landing of `outn_col` on the wire of "outn" on `t_upper_outn` among the sets in its brackets
+  lower.outn.sd.2: swapped_rows.stk:16:53: one of `lower`'s contacts of "outn"
+  t_lower_outn.outn/lower.outn.sd.2.via: swapped_rows.stk:16:53: the via of the wire of "outn" on `t_lower_outn` over one of `lower`'s contacts of "outn"
+  outn_col@t_lower_outn: swapped_rows.stk:16:78: the landing of `outn_col` on the wire of "outn" on `t_lower_outn` among the sets in its brackets
+  lower.tail.sd.4: swapped_rows.stk:17:53: one of `lower`'s contacts of "tail"
+  t_lower_tail.tail/lower.tail.sd.4.via: swapped_rows.stk:17:53: the via of the wire of "tail" on `t_lower_tail` over one of `lower`'s contacts of "tail"
+  tail_col@t_lower_tail: swapped_rows.stk:17:78: the landing of `tail_col` on the wire of "tail" on `t_lower_tail` among the sets in its brackets
+  tail_col/t_lower_tail-t_upper_tail: swapped_rows.stk:6:17: a piece of `tail_col`
+  outn_col/t_lower_outn-t_upper_outn: swapped_rows.stk:7:17: a piece of `outn_col`
+  t_upper_tail.tail/upper.tail.sd.4.escape: swapped_rows.stk:12:53: the escape from one of `upper`'s contacts of "tail" to the wire of "tail" on `t_upper_tail`
+  t_upper_outn.outn/upper.outn.sd.2.escape: swapped_rows.stk:13:53: the escape from one of `upper`'s contacts of "outn" to the wire of "outn" on `t_upper_outn`
+  t_lower_outn.outn/lower.outn.sd.2.escape: swapped_rows.stk:16:53: the escape from one of `lower`'s contacts of "outn" to the wire of "outn" on `t_lower_outn`
+  t_lower_tail.tail/lower.tail.sd.4.escape: swapped_rows.stk:17:53: the escape from one of `lower`'s contacts of "tail" to the wire of "tail" on `t_lower_tail`
+  t_upper_tail.tail/upper.tail.sd.4: swapped_rows.stk:12:53: the access from the wire of "tail" on `t_upper_tail` to one of `upper`'s contacts of "tail"
+  t_upper_outn.outn/upper.outn.sd.2: swapped_rows.stk:13:53: the access from the wire of "outn" on `t_upper_outn` to one of `upper`'s contacts of "outn"
+  t_lower_outn.outn/lower.outn.sd.2: swapped_rows.stk:16:53: the access from the wire of "outn" on `t_lower_outn` to one of `lower`'s contacts of "outn"
+  t_lower_tail.tail/lower.tail.sd.4: swapped_rows.stk:17:53: the access from the wire of "tail" on `t_lower_tail` to one of `lower`'s contacts of "tail"
+  left_of(tail_col, outn_col)/tail_col/t_lower_tail-t_upper_tail/outn_col/t_lower_outn-t_upper_outn: swapped_rows.stk:7:17: the order of `tail_col` left of `outn_col`, as `columns` writes them and their metal on m3 overlaps in height
+  above(top, t_upper_tail)/native.top.rail/t_upper_tail.tail/upper.tail.sd.4.via: swapped_rows.stk:12:17: the order of `t_upper_tail` below `top`, the nearest band above it in `rows`
+  above(t_upper_tail, upper)/t_upper_tail.tail/upper.tail.sd.4.via/row.upper: swapped_rows.stk:12:17: the order of `t_upper_tail` above `upper`, the nearest band below it in `rows`
+  above(top, t_upper_outn)/native.top.rail/t_upper_outn.outn/upper.outn.sd.2.via: swapped_rows.stk:13:17: the order of `t_upper_outn` below `top`, the nearest band above it in `rows`
+  above(t_upper_outn, upper)/t_upper_outn.outn/upper.outn.sd.2.via/row.upper: swapped_rows.stk:13:17: the order of `t_upper_outn` above `upper`, the nearest band below it in `rows`
+  above(lower, t_lower_outn)/row.lower/t_lower_outn.outn/lower.outn.sd.2.via: swapped_rows.stk:16:17: the order of `t_lower_outn` below `lower`, the nearest band above it in `rows`
+  above(t_lower_outn, bottom)/t_lower_outn.outn/lower.outn.sd.2.via/native.bottom.rail: swapped_rows.stk:16:17: the order of `t_lower_outn` above `bottom`, the nearest band below it in `rows`
+  above(lower, t_lower_tail)/row.lower/t_lower_tail.tail/lower.tail.sd.4.via: swapped_rows.stk:17:17: the order of `t_lower_tail` below `lower`, the nearest band above it in `rows`
+  above(t_lower_tail, bottom)/t_lower_tail.tail/lower.tail.sd.4.via/native.bottom.rail: swapped_rows.stk:17:17: the order of `t_lower_tail` above `bottom`, the nearest band below it in `rows`
+  mirror_y(): swapped_rows.stk:21:17: the correspondence of a mirror_y
+  native.top.rail: swapped_rows.stk:11:17: the rail of `top`, as the rows place it
+  row.upper: swapped_rows.stk:14:17: the bound of `upper`, as the rows place it
+  row.lower: swapped_rows.stk:15:17: the bound of `lower`, as the rows place it
+  native.bottom.rail: swapped_rows.stk:18:17: the rail of `bottom`, as the rows place it
+
 == terminals.stk
 nodes:
   pin pair.outp.sd.3 source pair.outp.sd.3 native_area auto
@@ -2722,6 +2864,74 @@ provenance:
   t_outp.outp/pair.outp.sd.3.escape: terminals.stk:13:42: the escape from one of `pair`'s contacts of "outp" to the wire of "outp" on `t_outp`
   t_outp.outp/pair.outp.sd.3-chain.R1.a: terminals.stk:13:29: a piece of the wire of "outp" on `t_outp`
   t_outp.outp/pair.outp.sd.3: terminals.stk:13:42: the access from the wire of "outp" on `t_outp` to one of `pair`'s contacts of "outp"
+
+== unequal_sets.stk
+nodes:
+  pin upper.tail.sd.1 source upper.tail.sd.1 native_area auto
+  via t_upper.tail/upper.tail.sd.1.via m1 to m2
+  via tail_col@t_upper m2 to m3 on t_upper.tail/upper.tail.sd.1.via t_upper.tail/upper.tail.sd.1.via
+  pin lower.tail.sd.4 source lower.tail.sd.4 native_area auto
+  via t_lower.tail/lower.tail.sd.4.via m1 to m2
+  pin lower.tail.sd.5 source lower.tail.sd.5 native_area auto
+  via t_lower.tail/lower.tail.sd.5.via m1 to m2
+  pin lower.tail.sd.6 source lower.tail.sd.6 native_area auto
+  via t_lower.tail/lower.tail.sd.6.via m1 to m2
+  via tail_col@t_lower m2 to m3 on t_lower.tail/lower.tail.sd.4.via t_lower.tail/lower.tail.sd.6.via
+segments:
+  tail_col/t_lower-t_upper on m3: tail_col@t_lower up to tail_col@t_upper
+  t_upper.tail/upper.tail.sd.1.escape on m1: upper.tail.sd.1 up to t_upper.tail/upper.tail.sd.1.via
+  t_lower.tail/lower.tail.sd.4.escape on m1: lower.tail.sd.4 down to t_lower.tail/lower.tail.sd.4.via
+  t_lower.tail/lower.tail.sd.5.escape on m1: lower.tail.sd.5 down to t_lower.tail/lower.tail.sd.5.via
+  t_lower.tail/lower.tail.sd.6.escape on m1: lower.tail.sd.6 down to t_lower.tail/lower.tail.sd.6.via
+  t_lower.tail/lower.tail.sd.4-lower.tail.sd.5 on m2: t_lower.tail/lower.tail.sd.4.via right to t_lower.tail/lower.tail.sd.5.via
+  t_lower.tail/lower.tail.sd.5-lower.tail.sd.6 on m2: t_lower.tail/lower.tail.sd.5.via right to t_lower.tail/lower.tail.sd.6.via
+accesses:
+  t_upper.tail/upper.tail.sd.1 of upper.tail.sd.1 at t_upper.tail/upper.tail.sd.1.via up, envelope [t_upper.tail/upper.tail.sd.1.via]
+  t_lower.tail/lower.tail.sd.4 of lower.tail.sd.4 at t_lower.tail/lower.tail.sd.4.via down, envelope [t_lower.tail/lower.tail.sd.4.via, t_lower.tail/lower.tail.sd.5.via, t_lower.tail/lower.tail.sd.6.via]
+  t_lower.tail/lower.tail.sd.5 of lower.tail.sd.5 at t_lower.tail/lower.tail.sd.5.via down, envelope [t_lower.tail/lower.tail.sd.4.via, t_lower.tail/lower.tail.sd.5.via, t_lower.tail/lower.tail.sd.6.via]
+  t_lower.tail/lower.tail.sd.6 of lower.tail.sd.6 at t_lower.tail/lower.tail.sd.6.via down, envelope [t_lower.tail/lower.tail.sd.4.via, t_lower.tail/lower.tail.sd.5.via, t_lower.tail/lower.tail.sd.6.via]
+orders:
+  above(top, t_upper)/native.top.rail/t_upper.tail/upper.tail.sd.1.via: native.top.rail above t_upper.tail/upper.tail.sd.1.via, own, labelled above(top, t_upper)
+  above(t_upper, upper)/t_upper.tail/upper.tail.sd.1.via/row.upper: t_upper.tail/upper.tail.sd.1.via above row.upper, own, labelled above(t_upper, upper)
+  above(lower, t_lower)/row.lower/t_lower.tail/lower.tail.sd.4-lower.tail.sd.5: row.lower above t_lower.tail/lower.tail.sd.4-lower.tail.sd.5, own, labelled above(lower, t_lower)
+  above(t_lower, bottom)/t_lower.tail/lower.tail.sd.4-lower.tail.sd.5/row.bottom: t_lower.tail/lower.tail.sd.4-lower.tail.sd.5 above row.bottom, own, labelled above(t_lower, bottom)
+correspondences:
+  mirror_y(): mirror_y about upper.tail.sd.1, lower.tail.sd.5
+    tail_col@t_upper ~ tail_col@t_lower
+    t_upper.tail/upper.tail.sd.1.via ~ t_lower.tail/lower.tail.sd.5.via
+statements:
+  alike top-upper, lower-bottom: the diagram's symmetry statements keep the gaps each other's images
+provenance:
+  upper.tail.sd.1: unequal_sets.stk:11:48: one of `upper`'s contacts of "tail"
+  t_upper.tail/upper.tail.sd.1.via: unequal_sets.stk:11:48: the via of the wire of "tail" on `t_upper` over one of `upper`'s contacts of "tail"
+  tail_col@t_upper: unequal_sets.stk:11:73: the landing of `tail_col` on the wire of "tail" on `t_upper` among the sets in its brackets
+  lower.tail.sd.4: unequal_sets.stk:14:48: one of `lower`'s contacts of "tail"
+  t_lower.tail/lower.tail.sd.4.via: unequal_sets.stk:14:48: the via of the wire of "tail" on `t_lower` over one of `lower`'s contacts of "tail"
+  lower.tail.sd.5: unequal_sets.stk:14:48: one of `lower`'s contacts of "tail"
+  t_lower.tail/lower.tail.sd.5.via: unequal_sets.stk:14:48: the via of the wire of "tail" on `t_lower` over one of `lower`'s contacts of "tail"
+  lower.tail.sd.6: unequal_sets.stk:14:48: one of `lower`'s contacts of "tail"
+  t_lower.tail/lower.tail.sd.6.via: unequal_sets.stk:14:48: the via of the wire of "tail" on `t_lower` over one of `lower`'s contacts of "tail"
+  tail_col@t_lower: unequal_sets.stk:14:73: the landing of `tail_col` on the wire of "tail" on `t_lower` among the sets in its brackets
+  tail_col/t_lower-t_upper: unequal_sets.stk:6:17: a piece of `tail_col`
+  t_upper.tail/upper.tail.sd.1.escape: unequal_sets.stk:11:48: the escape from one of `upper`'s contacts of "tail" to the wire of "tail" on `t_upper`
+  t_lower.tail/lower.tail.sd.4.escape: unequal_sets.stk:14:48: the escape from one of `lower`'s contacts of "tail" to the wire of "tail" on `t_lower`
+  t_lower.tail/lower.tail.sd.5.escape: unequal_sets.stk:14:48: the escape from one of `lower`'s contacts of "tail" to the wire of "tail" on `t_lower`
+  t_lower.tail/lower.tail.sd.6.escape: unequal_sets.stk:14:48: the escape from one of `lower`'s contacts of "tail" to the wire of "tail" on `t_lower`
+  t_lower.tail/lower.tail.sd.4-lower.tail.sd.5: unequal_sets.stk:14:34: a piece of the wire of "tail" on `t_lower`
+  t_lower.tail/lower.tail.sd.5-lower.tail.sd.6: unequal_sets.stk:14:34: a piece of the wire of "tail" on `t_lower`
+  t_upper.tail/upper.tail.sd.1: unequal_sets.stk:11:48: the access from the wire of "tail" on `t_upper` to one of `upper`'s contacts of "tail"
+  t_lower.tail/lower.tail.sd.4: unequal_sets.stk:14:48: the access from the wire of "tail" on `t_lower` to one of `lower`'s contacts of "tail"
+  t_lower.tail/lower.tail.sd.5: unequal_sets.stk:14:48: the access from the wire of "tail" on `t_lower` to one of `lower`'s contacts of "tail"
+  t_lower.tail/lower.tail.sd.6: unequal_sets.stk:14:48: the access from the wire of "tail" on `t_lower` to one of `lower`'s contacts of "tail"
+  above(top, t_upper)/native.top.rail/t_upper.tail/upper.tail.sd.1.via: unequal_sets.stk:11:17: the order of `t_upper` below `top`, the nearest band above it in `rows`
+  above(t_upper, upper)/t_upper.tail/upper.tail.sd.1.via/row.upper: unequal_sets.stk:11:17: the order of `t_upper` above `upper`, the nearest band below it in `rows`
+  above(lower, t_lower)/row.lower/t_lower.tail/lower.tail.sd.4-lower.tail.sd.5: unequal_sets.stk:14:17: the order of `t_lower` below `lower`, the nearest band above it in `rows`
+  above(t_lower, bottom)/t_lower.tail/lower.tail.sd.4-lower.tail.sd.5/row.bottom: unequal_sets.stk:14:17: the order of `t_lower` above `bottom`, the nearest band below it in `rows`
+  mirror_y(): unequal_sets.stk:18:17: the correspondence of a mirror_y
+  native.top.rail: unequal_sets.stk:10:17: the rail of `top`, as the rows place it
+  row.upper: unequal_sets.stk:12:17: the bound of `upper`, as the rows place it
+  row.lower: unequal_sets.stk:13:17: the bound of `lower`, as the rows place it
+  row.bottom: unequal_sets.stk:15:17: the bound of `bottom`, as the rows place it
 
 == unfaced.stk
 refused: unfaced.stk:14:31: pair.tail.sd.4 of `pair`'s contacts of "tail" faces none of `tail`'s contacts of "tail" as the rows are placed, where a strap between rows joins each to the one that faces it
