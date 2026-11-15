@@ -5,7 +5,7 @@ the descriptor's name alone, which names the tree's descriptor of that name:
 `stripped` takes them out where they are the tree's, and `whole` puts them
 back from the descriptors that it is given. As a program, it is a build step
 of the lowering's package (`:corpus_whole`), which writes each entry whole,
-so that the corpus's test, and the Rust's suite after it, read each request
+so that the corpus's test and the port's comparison read each request
 as the program does. It refuses rules that hold anything but a name, and a
 name that no given descriptor has.
 

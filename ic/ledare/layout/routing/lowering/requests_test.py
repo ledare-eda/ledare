@@ -36,11 +36,15 @@ import copy
 import dataclasses
 import inspect
 import itertools
+import os
+import subprocess
 import unittest
 from collections.abc import Callable, Mapping
 from types import MappingProxyType
 from typing import Any
 from unittest import mock
+
+from python.runfiles import runfiles
 
 from ic.ledare import units
 from ic.ledare.layout.cell import Shape
@@ -76,9 +80,9 @@ from ic.ledare.layout.routing.lowering import (
     row_places,
 )
 from ic.ledare.layout.routing.lowering import rows as rows_module
-from ic.ledare.layout.routing.lowering.metric import Conflict, ConstraintError
+from ic.ledare.layout.routing.lowering.metric import Conflict, ConstraintError, Room
 from ic.ledare.layout.routing.lowering.open_orders import Completion
-from ic.ledare.layout.routing.lowering.request import Drawing, RoomRequest
+from ic.ledare.layout.routing.lowering.request import Drawing, Request, RoomRequest
 from ic.ledare.layout.routing.lowering.results import (
     Clusters,
     Decision,
@@ -928,6 +932,279 @@ class RequestsTest(unittest.TestCase):
         assert isinstance(drawn, Drawn)
         self.assertEqual(
             lowered._drawn_graph(drawn, snapshot), lowered.lower(*lowering)
+        )
+
+
+class PathsTest(unittest.TestCase):
+    """The program's paths, on readable constructions, through its public
+    messages alone. These assertions stay when the Python passes go: the
+    same :lower target then runs the Rust (lowering_in_rust.md, step 9)."""
+
+    def program(
+        self, entry: str, request: Request | Drawing | RoomRequest
+    ) -> Decision | Drawn | Room | None:
+        """Ask the program, decoding its result or raising its failure."""
+        files = runfiles.Create()
+        assert files is not None
+        program = files.Rlocation("_main/ic/ledare/layout/routing/lowering/lower")
+        assert program is not None
+        message = lowering_pb2.LoweringRequest()
+        getattr(message, entry).CopyFrom(messages.message_of(request))
+        ran = subprocess.run(
+            [program, "-", "-"],
+            input=message.SerializeToString(),
+            capture_output=True,
+            env={**os.environ, **files.EnvVars()},
+            timeout=60,
+            check=False,
+        )
+        if ran.returncode:
+            raise AssertionError(
+                f"lower exited {ran.returncode}: {ran.stderr.decode()}"
+            )
+        result = lowering_pb2.Result.FromString(ran.stdout)
+        match result.WhichOneof("result"):
+            case "decision":
+                return messages.decision_of_message(result.decision)
+            case "drawn":
+                return messages.drawn_of_message(result.drawn)
+            case "room":
+                return messages.room_of_message(result.room)
+            case "no_room":
+                return None
+            case "failure":
+                raise messages.error_of_message(result.failure)
+            case other:
+                raise AssertionError(f"lower returned {other}")
+
+    def decided(self, given: _Lowering) -> tuple[Decision, Drawn]:
+        """Decide, place the rows at those gaps, then ask for the drawing."""
+        request = lowered.request_of(
+            given.snapshot, given.graph, given.pins, given.objects
+        )
+        decision = self.program("first", request)
+        assert isinstance(decision, Decision)
+        placed = given.snapshot.widened(decision.gaps, decision.apart)
+        assert placed.native_rows is not None
+        drawn = self.program(
+            "drawing",
+            Drawing(
+                request,
+                decision,
+                lowered.rows_of(placed.native_rows),
+                tuple(placed.shapes),
+                placed.extent,
+            ),
+        )
+        assert isinstance(drawn, Drawn)
+        return decision, drawn
+
+    def test_stated_vias_and_a_pinned_first_drawing(self) -> None:
+        # v's room is stated to be one cut's; u's tall pin makes y its
+        # line, so two along y avoid line ends before wire length counts.
+        layout, native = _rows()
+        layout.state(single_cuts("x", at="v", why="exercise a stated room"))
+        decision, drawn = self.decided(_on(layout, native, VIAS, VIAS_PINS))
+        # chosen indexes the decide pass's every-way list: x, y, one,
+        # even where a statement leaves a single-cut choice one option.
+        self.assertEqual(
+            (decision.stated, dict(decision.chosen)),
+            (frozenset({"v"}), {"v": 2, "u": 1}),
+        )
+        # Pinning the decided gap changes no choice: the first request
+        # now draws, on the same rows, with the same rooms and metal.
+        pinned, rows = _rows(decision.gaps[0])
+        pinned.state(single_cuts("x", at="v", why="exercise a stated room"))
+        first = self.program(
+            "first",
+            lowered.request_of(pinned.snapshot(), VIAS, VIAS_PINS, objects_of(rows)),
+        )
+        assert isinstance(first, Drawn)
+        self.assertEqual(
+            (first.shapes, first.cuts_chosen), (drawn.shapes, drawn.cuts_chosen)
+        )
+
+    def test_frames_decide_the_room_for_one_column(self) -> None:
+        # A 4 um column between layerless row bounds needs its drawn m2
+        # space on both sides. The span objective leaves exactly that gap;
+        # each frame moves whole, and the draw pass keeps the column wide.
+        layout, native = _frames()
+        given = dataclasses.replace(
+            _on(layout, native, FRAMES, FRAMES_PINS),
+            objects={
+                n: dataclasses.replace(o, layers=())
+                for n, o in objects_of(native).items()
+            },
+        )
+        decision, drawn = self.decided(given)
+        self.assertEqual(decision.apart, (4000 + 2 * layout.tech.drawn_space("m2"),))
+        self.assertEqual([s.rect.width for n, s in drawn.shapes if n == "w"], [4000])
+
+    def test_a_matched_bands_crossings_survive_the_drawing_request(self) -> None:
+        # Both columns span the pair's gates in y. Equal coverage moves b
+        # along x; neither becomes a keep-off when the rows move for w.
+        layout, native = _matched()
+        graph, pins = _equal(native)
+        decision, drawn = self.decided(_on(layout, native, graph, pins))
+        self.assertEqual(
+            {(c.owner, c.layer, c.band.row, c.band.frame) for c in decision.crossings},
+            {("a", "m3", "$row.pair", "$zero"), ("b", "m3", "$row.pair", "$zero")},
+        )
+        # pa's 280 nm window fixes column a at its centre, which stays
+        # there after the rows move for w.
+        at = {n: (x, y) for n, x, y in drawn.points}
+        self.assertEqual(at["pa"][0], -2360)
+
+    def test_four_small_arrays_report_the_selection_that_parts_them(self) -> None:
+        # SQUARE_SMALL has two columns landing on two rails: four 2 x 2
+        # arrays, together the 16 cuts that via2's selector counts. Each
+        # pair must part; each small array is tight on both cut layers.
+        decision, drawn = self.decided(_picture("widths", "square_small", "gf180mcuD"))
+        vias = ("vss.landing", "vss.landing.2", "vss2.landing", "vss2.landing.2")
+        self.assertEqual(
+            [f.clusters for f in decision.discovery.passes],
+            [
+                None,
+                Clusters(
+                    pairs=frozenset(
+                        ("via2", frozenset(p)) for p in itertools.combinations(vias, 2)
+                    ),
+                    # V*.2b's 360 nm space; the 400 nm joining reach plus the
+                    # 5 nm grid step prevents the deck joining tight arrays.
+                    gaps={layer: (360, 405) for layer in ("via1", "via2")},
+                    tight=frozenset(
+                        (v, layer) for v in vias for layer in ("via1", "via2")
+                    ),
+                ),
+            ],
+        )
+        self.assertEqual(drawn.discovery, decision.discovery)
+
+    def test_the_reversed_rule_reverses_a_readable_pair_of_tracks(self) -> None:
+        # Two horizontal m2 tracks have the same x windows: neither fits
+        # left of the other. Their wire lengths tie; the first by-line
+        # relation wins. Reversing the offered relations puts b above a.
+        pdk = pdks.load("gf180mcuD")
+        layout = Layout(_block(pdk), pdk)
+        graph = core.Graph(
+            tuple(core.Pin(n, n) for n in ("a0", "a1", "b0", "b1")),
+            (
+                core.Segment("a", "m2", "a0", "a1", "right"),
+                core.Segment("b", "m2", "b0", "b1", "right"),
+            ),
+        )
+        pins = {
+            f"{wire}{end}": Shape("m2", Rect(x, 0, x + 280, 4000), net)
+            for wire, net in (("a", "x"), ("b", "y"))
+            for end, x in ((0, 0), (1, 2000))
+        }
+        request = lowered.request_of(layout.snapshot(), graph, pins, {})
+        for rule, low, high in (("rule", "b", "a"), ("reversed", "a", "b")):
+            with self.subTest(rule=rule):
+                drawn = self.program(
+                    "first", dataclasses.replace(request, completion=rule)
+                )
+                assert isinstance(drawn, Drawn)
+                self.assertEqual(
+                    [(o.direction, o.items) for o in drawn.orders],
+                    [("bottom_to_top", (low, high))],
+                )
+
+    def test_a_row_offset_named_y_is_no_y_coordinate_to_the_room(self) -> None:
+        # The rows' order holds y above lower, but the authored order
+        # demands lower above y. Only row offsets conflict, no coordinate
+        # across rows: there is no room to recommend, whatever their name.
+        pdk = pdks.load("gf180mcuD")
+        layout = Layout(_block(pdk), pdk)
+        native = layout.place_rows(
+            row("M1", name="y", sd="down"),
+            row("M2", name="lower", sd="up"),
+            tap("vss", name="vss"),
+            gaps=[auto, auto],
+        )
+        graph = dataclasses.replace(
+            ROWS,
+            orders=(
+                SpatialOrder("top_to_bottom", ("row.lower", "row.y"), name="crossed"),
+            ),
+        )
+        request = lowered.request_of(
+            layout.snapshot(), graph, ROWS_PINS, objects_of(native)
+        )
+        with self.assertRaises(ConstraintError) as raised:
+            self.program("first", request)
+        error = raised.exception
+        assert error.conflict is not None and error.crossings is not None
+        self.assertEqual(
+            {frozenset(r.terms) for r in error.conflict.rows},
+            {
+                frozenset({("$row.y", 1), ("$row.lower", -1)}),
+                frozenset({("$row.lower", 1), ("$row.y", -1)}),
+            },
+        )
+        # Adding the two rows cancels both offsets and asks for a
+        # positive separation: widening cannot turn the rows round.
+        self.assertGreater(sum(r.lower for r in error.conflict.rows), 0)
+        self.assertEqual({axis for r in error.conflict.rows for axis in r.axes}, {""})
+        self.assertIsNone(
+            self.program(
+                "room",
+                RoomRequest(request, error.conflict, error.orders, error.crossings),
+            )
+        )
+
+    def test_the_needed_room_keeps_pinned_gaps_and_none_without_rows(self) -> None:
+        # A 4 um track between layerless row bounds needs its m2 space on
+        # either side. The envelopes extend beyond those bounds, already
+        # leaving part of that space. The failed request's room frees the
+        # pinned gap;
+        # needed_room keeps it pinned, so returns a conflict instead.
+        layout, native = _rows(0)
+        objects = {
+            n: dataclasses.replace(o, layers=()) for n, o in objects_of(native).items()
+        }
+        request = lowered.request_of(
+            layout.snapshot(), ROWS, ROWS_PINS, objects, widen=False
+        )
+        with self.assertRaises(ConstraintError) as raised:
+            self.program("first", request)
+        error = raised.exception
+        assert error.conflict is not None and error.crossings is not None
+        room = self.program(
+            "room", RoomRequest(request, error.conflict, error.orders, error.crossings)
+        )
+        assert isinstance(room, Room) and room.gaps is not None
+        upper, lower, bottom = native.rows
+        extra = (
+            objects["row.upper"].rect.y0
+            - upper.envelope.y0
+            + lower.envelope.y1
+            - objects["row.lower"].rect.y1
+        )
+        self.assertEqual(
+            [(g.upper, g.lower, g.least) for g in room.gaps],
+            [
+                ("upper", "lower", 4000 + 2 * layout.tech.drawn_space("m2") - extra),
+                ("lower", "vss", lower.envelope.y0 - bottom.envelope.y1),
+            ],
+        )
+        needed = self.program("needed_room", request)
+        assert isinstance(needed, Room) and needed.conflict is not None
+        self.assertIsNone(needed.gaps)
+        # This conflict is the track's y between the two pinned offsets,
+        # not a failure of an unrelated coordinate or of the bottom gap.
+        self.assertEqual(
+            {n for r in needed.conflict.rows for n, _ in r.terms},
+            {"w0.y", "$row.upper", "$row.lower"},
+        )
+        bare = Layout(layout.schematic, pdk=layout.pdk)
+        self.assertIsNone(
+            self.program(
+                "needed_room",
+                lowered.request_of(
+                    bare.snapshot(), core.Graph(ROWS.nodes, ROWS.segments), ROWS_PINS
+                ),
+            )
         )
 
 

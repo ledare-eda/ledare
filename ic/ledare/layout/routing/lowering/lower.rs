@@ -465,6 +465,11 @@ unsafe extern "C" {
     fn signal(signum: c_int, handler: usize) -> usize;
 }
 
+/// A bug's panic exits 3; the panic hook writes its message to stderr.
+fn guarded(run: impl FnOnce() -> u8) -> u8 {
+    panic::catch_unwind(AssertUnwindSafe(run)).unwrap_or(BUG)
+}
+
 fn main() -> ExitCode {
     // As CPython does at its start: a write past the file-size limit then
     // fails with EFBIG, which the program reports (exit 4), rather than the
@@ -478,7 +483,7 @@ fn main() -> ExitCode {
     let here = PathBuf::from(std::env::var("BUILD_WORKING_DIRECTORY").unwrap_or(".".into()));
     // A panic is a bug's: its message, which the panic's hook gives on
     // stderr, and no result.
-    let status = panic::catch_unwind(AssertUnwindSafe(|| {
+    let status = guarded(|| {
         run(
             &argv,
             &here,
@@ -486,8 +491,7 @@ fn main() -> ExitCode {
             &mut io::stdout().lock(),
             &mut io::stderr().lock(),
         )
-    }))
-    .unwrap_or(BUG);
+    });
     ExitCode::from(status)
 }
 
