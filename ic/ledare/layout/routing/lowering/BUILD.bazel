@@ -688,8 +688,11 @@ py_test(
 # capacitors, for the rows' objects' records.
 py_test(
     name = "requests_test",
-    size = "small",
+    # The public path cases start the program for each request as well as
+    # the in-process tests: medium leaves room for those processes to load.
+    size = "medium",
     srcs = ["requests_test.py"],
+    data = [":lower"],
     deps = [
         ":lowering",
         "//ic/ledare:units",
@@ -702,6 +705,7 @@ py_test(
         "//ic/ledare/pdk:gf180mcuD_descriptor",
         "//ic/ledare/pdk:sky130A_descriptor",
         "//ic/ledare/schematic",
+        "@rules_python//python/runfiles",
     ],
 )
 
@@ -1217,6 +1221,7 @@ rust_test(
     crate = ":lower_rust_binary",
     data = [
         ":drawing_binpb",
+        ":lower_rust_binary",
         ":room_request_binpb",
         "//ic/ledare/pdk:sky130A_descriptor_binpb",
     ],
@@ -1229,7 +1234,6 @@ rust_test(
         "//ic/ledare/layout/routing:graph_rust_proto",
         "//ic/ledare/layout/rows:placed_rust_proto",
         "//ic/ledare/pdk:pdk_rust_proto",
-        "@crates//:sha2",
         "@rules_rust//rust/runfiles",
     ],
 )

@@ -32,6 +32,7 @@ from ic.ledare.layout.routing.graph import (
 from ic.ledare.layout.routing.lowered import apply_lowering
 from ic.ledare.layout.routing.lowering import Unproven, graph_rows
 from ic.ledare.layout.routing.lowering.constraints import Constraints
+from ic.ledare.layout.routing.lowering.failures import Unseparated
 from ic.ledare.layout.routing.lowering.graph_order import UNHELD, Places
 from ic.ledare.layout.routing.lowering.open_orders import (
     COMPLETION,
@@ -276,7 +277,26 @@ class UnheldTest(unittest.TestCase):
         }
         with self.assertRaises(Unproven) as raised:
             apply_lowering(layout, graph, pins, {})
-        self.assertEqual(raised.exception.lacks, (Lack("w", "m1", UNHELD, "m1"),))
+        self.assertEqual(
+            raised.exception.lacks, (Lack("w", "m1", "existing geometry", "m1"),)
+        )
+        # No named object holds m's piece, so no completed order can prove
+        # w apart from it at the layout's drawn space for two nets' m1.
+        self.assertEqual(
+            raised.exception.lacking,
+            Unseparated(
+                "w",
+                "m1",
+                "n",
+                "existing geometry",
+                "m1",
+                "m",
+                by="spacing",
+                gap=tech.drawn_space("m1"),
+                statement="Ledare's relaxed space, which least_spaces(...) "
+                "would let stand at the least",
+            ),
+        )
 
     def test_an_item_or_an_object_named_as_the_unheld_shapes_is_refused(
         self,

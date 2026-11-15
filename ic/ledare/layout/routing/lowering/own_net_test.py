@@ -34,6 +34,7 @@ from ic.ledare.layout.routing.graph import (
 from ic.ledare.layout.routing.lowered import apply_lowering, request_of
 from ic.ledare.layout.routing.lowering import Lack, Object, Unproven
 from ic.ledare.layout.routing.lowering.constraints import Constraints
+from ic.ledare.layout.routing.lowering.failures import Unfilled
 from ic.ledare.layout.routing.lowering.graph_order import Places
 from ic.ledare.layout.routing.lowering.open_orders import _order_candidates
 from ic.ledare.layout.routing.lowering.placing import Expr, Footprint, at, fixed
@@ -374,6 +375,14 @@ class ProofTest(unittest.TestCase):
         floor = Rect(1000, -5000, 2000, piece.y1 + gap - _TECH.drawn_space("m1"))
         with self.assertRaises(Unproven) as raised:
             apply_lowering(layout, graph, pins, {"floor": Object(floor)})
+        # h faces the fill at the same gap as A2: that fill cannot be
+        # filled in turn. Its height is that gap too, narrower than WIDTH.
+        self.assertEqual(
+            raised.exception.lacking,
+            Unfilled(
+                "h", NET, "$native_fill:g:0", NET, "m1", gap, SPACE, True, gap, WIDTH
+            ),
+        )
         self.assertEqual(
             raised.exception.lacks,
             (

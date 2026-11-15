@@ -47,10 +47,11 @@ so that the Rust gets the same answers and the same work. No layout moves.
     field.
 06. The Rust has unit tests of its own, each module's in Rust beside it, written
     with the port, besides the comparison with the Python.
-07. A small suite of requests, run through the program proto to proto, is a test
-    of `//...` for good. The full comparison with the Python, over every block's
-    requests and those of the lowering's tests, runs during the port and goes
-    with the Python; it is no test of `//...`.
+07. The small suite holds the program's paths with reasoned assertions on small,
+    readable inputs: the tests that draw through `Layout`, the program's own
+    tests and the Rust's unit tests. They run in `//...`; after the swap the
+    callers run the program. The full comparison with the Python runs during the
+    port and goes with it; it is no test of `//...`.
 08. The program, a request in and its result out, is the primary way to lower.
     At the swap, Ledare's Python reaches the lowering through that contract.
 09. Step 11's MR 11.8 checks in a small curated corpus, `corpus/*.binpb` in the
@@ -61,8 +62,12 @@ so that the Rust gets the same answers and the same work. No layout moves.
     tests, failing ones included, is made on demand, by
     `//ic/framework_tests:lowering_requests_record`, run with `bazel run` and
     `--output=<dir>`, outside the source tree: neither checked in nor a test.
-    The curated corpus is this port's small suite: 11.8 brings its requests, and
-    step 9 adds their expected results.
+    The curated corpus isn't the small suite: its requests are recordings of
+    tests whose reasoning lives in their source. The corpus and its test of the
+    Python library against the Python binary go with that binary at the swap; no
+    expected results are checked in beside the recordings
+    (decisions/authored_routing.md, "The lowering's corpus holds each request
+    whole, ...").
 10. The lowering's refusals, about 90 raise sites of `LayoutError`, stay text,
     which the Rust writes word for word, with a coarse kind where the result
     needs one (a malformed request or a fault: 11.6c's `refused`).
@@ -407,15 +412,16 @@ that runs made in one process aren't read as theirs. The comparison of the full
 recording, its Python's runs made again, took about 5 minutes at 8 jobs, where
 the Python's runs alone took about 18 in one process.
 
-**The small suite,** for good, is MR 11.8's curated corpus: about 20 requests
-from Ledare's own fixtures, one per path of the program, each kind of failure
-among them, each small. Step 11's test runs the Python library and the Python
-binary on each. Step 9 adds each one's expected result as textproto, written by
-an update command (open question 1), first held to the Python, through the
-comparison, then to itself, and a test of `//...` that runs the Rust binary on
-each and compares. After the swap the blocks' goldens still hold every block's
-drawing through `Layout`, so the suite holds the contract: the decisions, the
-rooms and the failures.
+**The small suite,** for good, holds each program path with a readable input and
+assertions that say what its result must hold and why: a decision's fields, a
+conflict's rows, a room's gaps or a proof's lack. The tests that draw through
+`Layout` stay, reading the result; after the swap they run the Rust through
+lowered.py. The program's own tests and the Rust's unit tests hold its contract
+and the paths that no small layout reaches. Step 9 audits the paths named by
+corpus.py, including those its comment leaves to other tests, against these
+tests and fills the gaps. The recordings aren't this suite: their source tests
+hold the reasoning, and the curated corpus and its Python library-to-binary
+comparison go at the swap. The blocks' goldens still hold their drawings.
 
 ## Exactness
 
@@ -1316,10 +1322,15 @@ else of `//...` reruns.
     Python's floor division in both; and a reach that cancels the cuts' size
     (`_within`).
 
-09. **The small suite's expected results:** for each request of MR 11.8's
-    curated corpus, its result as textproto; the update command; and the test
-    that runs the Rust binary on each and compares, which stays when the swap
-    removes 11.8's test of the Python binary. About 300 lines, besides its data.
+09. **The paths held by reasoned tests,** done: audit each path that MR 11.8's
+    curated corpus names, those its comment leaves to other tests and `lower`'s
+    own contract. Fill each gap with a small readable construction whose public
+    result is asserted in terms of its rules, so that it stays at the swap.
+    requests_test.py's `PathsTest` holds decisions, the two requests, the
+    arrays' selection, reversed completion and rooms through the program;
+    lower_tests.rs reads its wire's geometry instead of a digest and holds its
+    panic exit. Existing `Layout` tests and Rust unit tests hold the other
+    paths. No expected results of recorded requests, nor an update command.
 
 10. **The swap,** one MR. First the measurement of "The program", whose numbers
     the MR gives, and which checks that the subprocess serves (Decided, 13), the
@@ -1336,10 +1347,10 @@ else of `//...` reruns.
       it can't see a crate linked into `_core`; and no crate of the lowering's
       is, the helpers that `_core` links at the swap being no drawing;
     - the Python lowering's algorithms go, with its white-box tests, the hook,
-      the comparison, MR 11.7's Python binary and 11.8's test of it (the small
-      suite's test holds the Rust), `_cpsat`, its stub and tests, nanobind, and
-      the lowering's NumPy and SciPy; the tests elsewhere that reach internals
-      read results or go;
+      the comparison, MR 11.7's Python binary, 11.8's curated corpus and its
+      test of that binary, `_cpsat`, its stub and tests, nanobind, and the
+      lowering's NumPy and SciPy; the tests elsewhere that reach internals read
+      results or go;
     - message_cases.py, which writes in the build what the Python's decoding
       says of each edited message, its genrule, and the comparison that holds
       the Rust's decoding to it (message_cases_tests.rs) go with the Python
@@ -1439,17 +1450,15 @@ to Rust.
 
 ## Open questions
 
-Each with a recommendation.
-
-1. **What the small suite compares against after the swap:** (a) expected
-   results, checked in as textproto and written again by a command, as
-   golden_update writes the goldens; (b) properties of the result (it decodes, a
-   drawing passes the program's own checks, a conflict's rows can't hold
-   together). Recommended: (a). The contract makes each result exact, every
-   coordinate unique under the tie-breaks, so an expected result is
-   well-defined, and a change to it is a diff that review reads; (b) would let a
-   change to what the lowering draws pass wherever the blocks' goldens don't
-   reach, as in a decision or a room.
+1. **What the small suite compares against after the swap, settled:** reasoned
+   assertions per path, on inputs and outputs that a reader can reason about.
+   Rejected: (a) expected results of the curated recordings, written by an
+   update command, because neither those requests nor their results make a diff
+   that a reader can explain; a digest says only that something changed.
+   Checked-in expected outputs of small, reasoned inputs would be acceptable.
+   Option (b), properties alone (it decodes or passes its own checks), is
+   replaced by assertions of what defines each path and why, so that a failure
+   can be judged a bug or an intended change.
 2. **WebAssembly, later.** (a) OR-Tools compiled to wasm, with abseil and
    protobuf's C++, on one worker and so without threads; its deterministic work
    must count as natively, or a solve near a limit ends otherwise. A first test
