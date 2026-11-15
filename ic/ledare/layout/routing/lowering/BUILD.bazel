@@ -1190,6 +1190,10 @@ rust_test(
     target_compatible_with = NATIVE,
     visibility = ["//visibility:private"],
     deps = [
+        "//ic/ledare/circuit:circuit_rust_proto",
+        "//ic/ledare/layout:cell_rust_proto",
+        "//ic/ledare/layout/routing:graph_rust_proto",
+        "//ic/ledare/layout/rows:placed_rust_proto",
         "//ic/ledare/pdk:pdk_rust_proto",
         "@rules_rust//rust/runfiles",
     ],
@@ -2129,10 +2133,13 @@ rust_library(
     target_compatible_with = NATIVE,
     visibility = ["//visibility:private"],
     deps = [
+        ":array_rule_rust",
         ":conflicts_rust",
         ":constraints_rust",
         ":exact_rust",
+        ":failures_rust",
         ":graph_footprints_rust",
+        ":graph_order_rust",
         ":graph_rows_rust",
         ":keep_off_rust",
         ":least_gaps_rust",
@@ -2147,6 +2154,7 @@ rust_library(
         ":results_rust",
         ":row_places_rust",
         ":shapes_rust",
+        ":sides_rust",
         ":trace_rust_proto",
         ":traces_rust",
         ":via_rows_rust",
@@ -2224,6 +2232,39 @@ genrule(
     tools = [":room_cases"],
 )
 
+# What the Python's lowering gives, stopped where the port stops (a
+# drawing's cuts, the keep-off), of the curated corpus's first and drawing
+# requests and of those of a few of the lowering's tests whose decide or
+# draw pass reaches what the corpus's don't, which the passes' Rust tests
+# hold the Rust's to, as text that decided_cases.py writes in the build.
+py_binary(
+    name = "decided_cases",
+    testonly = True,
+    srcs = ["decided_cases.py"],
+    visibility = ["//visibility:private"],
+    deps = [
+        ":lower",
+        ":lowering",
+        ":lowering_corpus_py_pb2",
+        ":lowering_py_pb2",
+        ":recording",
+        ":tests",
+        ":trace_py_pb2",
+        ":tracing",
+        "//ic/ledare/layout:statements_py_pb2",
+        "//ic/ledare/layout/routing:graph_py_pb2",
+    ],
+)
+
+genrule(
+    name = "decided_cases_txt",
+    testonly = True,
+    srcs = [":corpus_whole"],
+    outs = ["decided_cases.txt"],
+    cmd = "$(execpath :decided_cases) $@ $(execpaths :corpus_whole)",
+    tools = [":decided_cases"],
+)
+
 # The passes of a lowering in Rust (proposals/lowering_in_rust.md, steps 6
 # and 7): passes.py's entries as far as the port goes, their preamble and
 # their single-cut pass's reading, assembly, discovery and solve, whose
@@ -2251,6 +2292,7 @@ rust_library(
         ":proofs_rust",
         ":request_rust",
         ":results_rust",
+        ":row_places_rust",
         ":shapes_rust",
         ":traces_rust",
         ":via_choices_rust",
@@ -2285,11 +2327,18 @@ native_test(
     # One thread, as every test uses one CPU unless it declares more
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
-    # The Python's rooms of room_of_test.py's cases, written in the
-    # repository's own configuration, with their tool, rather than in
-    # OR-Tools', where the test is built.
-    data = [":room_cases_txt"],
-    env = {"ROOM_CASES": "$(rlocationpath :room_cases_txt)"},
+    # The Python's rooms of room_of_test.py's cases, and its outcomes of the
+    # corpus's and some tests' first and drawing requests, stopped where the
+    # port stops, written in the repository's own configuration, with their
+    # tools, rather than in OR-Tools', where the test is built.
+    data = [
+        ":decided_cases_txt",
+        ":room_cases_txt",
+    ],
+    env = {
+        "DECIDED_CASES": "$(rlocationpath :decided_cases_txt)",
+        "ROOM_CASES": "$(rlocationpath :room_cases_txt)",
+    },
     test = ":passes_rust_unit_test",
 )
 
@@ -2374,20 +2423,132 @@ rust_test(
     ],
 )
 
-# The pads' sides in Rust (proposals/lowering_in_rust.md, steps 6 and 7):
-# of sides.py, a pad that a way of its via's cuts brings near another shape
-# (`NearPair`), which the choices of the vias' cuts state, the crate
-# `sides`; step 7 brings the rest.
+# The arrays' rule in Rust (proposals/lowering_in_rust.md, step 7):
+# array_rule.py, the pairs of vias that it holds apart, selected in the
+# decide pass's discovery problem (`selected`), and the checks of the drawn
+# cuts that the decks would read as an array (`check_clusters`,
+# `unspaced_arrays`), on the crate `raster`, the crate `array_rule`. What
+# links it builds in OR-Tools' configuration, as its proofs are the crate
+# `constraints`'.
 rust_library(
-    name = "sides_rust",
-    srcs = ["sides.rs"],
-    crate_name = "sides",
+    name = "array_rule_rust",
+    srcs = [
+        "array_rule.rs",
+        "array_rule_tests.rs",
+        "request_testing.rs",
+    ],
+    crate_name = "array_rule",
+    crate_root = "array_rule.rs",
+    target_compatible_with = NATIVE,
     visibility = ["//visibility:private"],
     deps = [
+        ":constraints_rust",
+        ":exact_rust",
+        ":graph_rows_rust",
+        ":metric_rust",
         ":placing_rust",
+        ":proofs_rust",
+        ":raster_rust",
+        ":results_rust",
+        ":routing_ir_rust",
+        ":shapes_rust",
+        "//ic/ledare/layout:geometry_rust",
+        "//ic/ledare/layout:python_format_rust",
+        "//ic/ledare/layout:tech_rust",
+        "//ic/ledare/layout/routing:graph_rust_proto",
+        "//ic/ledare/pdk:pdk_rust_proto",
+    ],
+)
+
+# The arrays' rule's selection and checks, each the Python's, built in
+# OR-Tools' configuration alone, which `array_rule_rust_test` runs there.
+rust_test(
+    name = "array_rule_rust_unit_test",
+    size = "small",
+    crate = ":array_rule_rust",
+    data = _REQUEST_TESTING_DATA,
+    env = _REQUEST_TESTING_ENV,
+    tags = ["manual"],
+    target_compatible_with = NATIVE,
+    visibility = ["//visibility:private"],
+    deps = _REQUEST_TESTING_DEPS + [":request_rust"],
+)
+
+native_test(
+    name = "array_rule_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    test = ":array_rule_rust_unit_test",
+)
+
+native_clippy(
+    name = "array_rule_rust_unit_test_clippy",
+    testonly = True,
+    crate = ":array_rule_rust_unit_test",
+)
+
+# The pads' sides in Rust (proposals/lowering_in_rust.md, steps 6 and 7):
+# sides.py, the pads that a way of their via's cuts brings near another
+# shape (`near_sides`, `NearPair`), which the choices of the vias' cuts
+# state, and the side of it that each stands on (`side_choice`), the crate
+# `sides`. What links it builds in OR-Tools' configuration, as its
+# relations are the crate `constraints`'.
+rust_library(
+    name = "sides_rust",
+    srcs = [
+        "request_testing.rs",
+        "sides.rs",
+        "sides_tests.rs",
+    ],
+    crate_name = "sides",
+    crate_root = "sides.rs",
+    target_compatible_with = NATIVE,
+    visibility = ["//visibility:private"],
+    deps = [
+        ":constraints_rust",
+        ":exact_rust",
+        ":metric_rust",
+        ":placing_rust",
+        ":proofs_rust",
         ":results_rust",
         ":shapes_rust",
+        ":spacings_rust",
+        "//ic/ledare/layout:geometry_rust",
+        "//ic/ledare/layout:spacing_rust",
+        "//ic/ledare/layout:tech_rust",
     ],
+)
+
+# The pads near other shapes and the sides that they take, each the
+# Python's, built in OR-Tools' configuration alone, which
+# `sides_rust_test` runs there.
+rust_test(
+    name = "sides_rust_unit_test",
+    size = "small",
+    crate = ":sides_rust",
+    data = _REQUEST_TESTING_DATA,
+    env = _REQUEST_TESTING_ENV,
+    tags = ["manual"],
+    target_compatible_with = NATIVE,
+    visibility = ["//visibility:private"],
+    deps = _REQUEST_TESTING_DEPS + [":request_rust"],
+)
+
+native_test(
+    name = "sides_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    test = ":sides_rust_unit_test",
+)
+
+native_clippy(
+    name = "sides_rust_unit_test_clippy",
+    testonly = True,
+    crate = ":sides_rust_unit_test",
 )
 
 # The vias' rooms in the solve in Rust (proposals/lowering_in_rust.md, step
@@ -2956,7 +3117,8 @@ py_test(
 
 # The lowering's tests as a library, which the corpus's recorder
 # (//ic/framework_tests:lowering_requests_record) runs in its process to
-# record their requests; nothing else depends on it.
+# record their requests, and decided_cases.py a few of them; nothing else
+# depends on it.
 py_library(
     name = "tests",
     testonly = True,

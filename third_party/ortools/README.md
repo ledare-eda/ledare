@@ -121,3 +121,22 @@ units. `keep_all_feasible_solutions_in_presolve` leaves them out, and with them
 the reductions behind #5552's wrong optimum; on the 11,155 exported solves it
 took the solves without binaries from 32.6 to 20.5 s, and those with them from
 103.6 to 96.9 s.
+
+## A solve's work and the solves before it on its thread
+
+**A lowering runs alone in its process, as the program does: a solve's
+deterministic time can depend on the solves that ran before it on the same
+thread.** Abseil's swisstable seeds each hash table from a counter per thread
+(`RandomSeed` and `NextHashTableSeed` in raw_hash_set.cc), which sets the
+table's iteration order, and CP-SAT sums some of its work in some table's order.
+A single earlier call of the solver suffices: a comparison that lowered request
+after request in one process gave one call's work a unit in the last place below
+what the program gives. The counter alone decides it: in a fresh process,
+calling `NextHashTableSeed` some number of times, and solving nothing else,
+moves that call's work for some counts and not for others. Across the full
+recording's 7,237 calls of the solver, each in 16 histories, only the last bit
+of one model's work moved, never an outcome, a point, an optimum or a conflict
+count; which side of the work limit or the budget a solve ends on is untested,
+as no recorded call ends on either. A use that lowers several requests on one
+thread, as an in-process fallback or a long-lived session would, needs a fresh
+thread for each lowering to keep this state from carrying.

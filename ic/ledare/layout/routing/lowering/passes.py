@@ -21,7 +21,7 @@ from types import MappingProxyType
 
 from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.errors import LayoutError
-from ic.ledare.layout.routing.graph import Graph, Node
+from ic.ledare.layout.routing.graph import Graph, Node, Via
 from ic.ledare.layout.routing.lowering import assembly
 from ic.ledare.layout.routing.lowering.graph_order import UNHELD
 from ic.ledare.layout.routing.lowering.least_gaps import (
@@ -120,9 +120,10 @@ def drawing(request: Drawing) -> Drawn:
     pinned and the same choices and orders stated draw, and solves nothing
     else: the orders that the layout states and the graph's nodes it finds
     again, which solve nothing. Refuses rows that stand elsewhere than the
-    decision put them (`moved_again`). Its connections by one cut are
-    checked against the single-cut pass's as the first request's are
-    (`_drew`)."""
+    decision put them (`moved_again`), and a member of the decision's
+    choices that names no via of the graph (`_members_checked`). Its
+    connections by one cut are checked against the single-cut pass's as the
+    first request's are (`_drew`)."""
     given, decision = request.first, request.decision
     objects = given.objects or {}
     placed = replace(
@@ -145,6 +146,7 @@ def drawing(request: Drawing) -> Drawn:
         objects,
         given.circuit.name,
     )
+    _members_checked(given.graph, decision.choices, given.circuit.name)
     drawn = _draw_pass(
         placed,
         stated,
@@ -168,6 +170,23 @@ def drawing(request: Drawing) -> Drawn:
         tech=tech,
     )
     return replace(drawn, orders_found=used, discovery=decision.discovery)
+
+
+def _members_checked(graph: Graph, choices: Sequence[CutChoice], name: str) -> None:
+    """Refuse, for the cell ``name``, a member of a decision's ``choices``
+    that names no via of ``graph``, before the draw pass reads it as one, by
+    its place among the graph's nodes and by its pads (`choose_cuts`,
+    `chosen_footprints`), where it raised a KeyError: a choice that no first
+    request of the graph makes. A member that names a via, whatever its
+    cuts, and a via of no member or of several, the draw pass reads."""
+    vias = {n.name for n in graph.nodes if isinstance(n, Via)}
+    for c in choices:
+        for via, _ in c.members:
+            if via not in vias:
+                raise LayoutError(
+                    f"{name}: the decision's choice {c.name!r} has member {via!r}, "
+                    "which names no via of the graph"
+                )
 
 
 def room_of(room: RoomRequest) -> Room | None:

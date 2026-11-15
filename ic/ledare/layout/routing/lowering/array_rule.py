@@ -23,9 +23,10 @@ import numpy as np
 from scipy import ndimage
 
 from ic.ledare.layout.cell import Shape
+from ic.ledare.layout.errors import LayoutError
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.routing.graph import Graph
-from ic.ledare.layout.routing.lowering.constraints import Constraints
+from ic.ledare.layout.routing.lowering.constraints import Constraints, in_64_bits
 from ic.ledare.layout.routing.lowering.graph_rows import OrderSpaces, order_differences
 from ic.ledare.layout.routing.lowering.metric import Fault
 from ic.ledare.layout.routing.lowering.placing import (
@@ -522,6 +523,25 @@ def selected(
             for difference in order_differences(spaces, order, order.labelled(i)):
                 constraints.add(*difference)
     return spaces, clustered
+
+
+def gaps_held(clustered: Clusters) -> None:
+    """Refuse a gap a grid step past a layer's arrays' reach that
+    ``clustered``, a pass's selection, holds (`Clusters.gaps`) past the 64
+    bits in which its message holds it (lowering.proto's `LayerGap`), a
+    value derived from the request that the lowering doesn't take
+    (decisions/authored_routing.md, "The lowering's requests and its results
+    ... are messages ..."): where the pass's discovery holds it, which a
+    decision and a drawing carry (`assembly._orders_opened`), after the
+    orders that the rule holds are stated and those that the graph leaves
+    open completed, whose differences the Constraints refuse past 64 bits
+    first."""
+    for layer, (_, past) in clustered.gaps.items():
+        if not in_64_bits(past):
+            raise LayoutError(
+                f"the gap a grid step past the arrays' reach on {layer}: {past} nm, "
+                "past the 64 bits in which its message holds it"
+            )
 
 
 def _tight(cuts: Sequence[Footprint], space: int) -> bool:

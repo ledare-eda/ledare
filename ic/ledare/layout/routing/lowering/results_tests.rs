@@ -33,7 +33,7 @@ fn held(items: &[(&str, &str)]) -> BTreeSet<(String, String)> {
         .collect()
 }
 
-fn gaps() -> Ordered<String, (i64, i64)> {
+fn gaps() -> Ordered<String, (i64, i128)> {
     let mut gaps = Ordered::new();
     gaps.insert("via1".to_string(), (360, 405));
     gaps

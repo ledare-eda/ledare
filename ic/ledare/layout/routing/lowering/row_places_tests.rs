@@ -789,3 +789,131 @@ fn a_frames_pair_of_one_way_is_its_differences_not_a_choice() {
         }]
     );
 }
+
+/// A refusal's words, or None, of whatever a call gives otherwise.
+fn refused_text<T>(found: Result<T, Error>) -> Option<String> {
+    match found {
+        Ok(_) => None,
+        Err(Error::Metric(metric::Error::Refused(text))) => Some(text),
+        Err(error) => panic!("not a refusal: {error:?}"),
+    }
+}
+
+#[test]
+fn a_decisions_gap_past_64_bits_is_refused() {
+    // past_64_bits_test.py's `test_a_decisions_gap`: frames side by side,
+    // the right one moved so far that the gap between them is 2^63 - 1 nm,
+    // or a nm more; and two rows in a stack alike.
+    let m: i64 = 1 << 62;
+    let placed = frames_placed(|given| {
+        given.frames[0].envelope = buffa::MessageField::some(rect(-m, 0, -m + 100, 100));
+        given.frames[1].envelope = buffa::MessageField::some(rect(m, 0, m + 100, 100));
+    });
+    let right = placed.frames[1].offset;
+    let mut stack = placed.clone();
+    stack.rows = vec![placed.rows[1].clone(), placed.rows[0].clone()];
+    stack.rows[0].envelope = Rect::new(0, m, 100, m + 100);
+    stack.rows[1].envelope = Rect::new(0, -m, 100, -m + 100);
+    let names = ["$row.right".to_string(), "$row.left".to_string()];
+    let mut rows_at = Ordered::new();
+    rows_at.insert("$row.right".to_string(), 0);
+    rows_at.insert("$row.left".to_string(), 0);
+    for (by, refused) in [(99_i128, false), (100, true)] {
+        let gap = (1_i128 << 63) - 100 + by;
+        let at: std::collections::HashMap<String, i128> =
+            [("$frame.right".to_string(), i128::from(right) + by)].into();
+        assert_eq!(
+            refused_text(frame_gaps_at(&placed, &at)),
+            refused.then(|| format!(
+                "the gap frame left to frame right: {gap} nm, past the 64 bits in which its \
+                 message holds it"
+            )),
+            "frames {by}"
+        );
+        let at: std::collections::HashMap<String, i128> = [("$row.right".to_string(), by)].into();
+        assert_eq!(
+            refused_text(gaps_at(&stack, &names, &rows_at, &at)),
+            refused.then(|| format!(
+                "the gap right to left: {gap} nm, past the 64 bits in which its message holds it"
+            )),
+            "rows {by}"
+        );
+    }
+}
+
+#[test]
+fn a_pin_moved_again_past_64_bits_is_refused() {
+    // past_64_bits_test.py's `test_a_pin_moved_again_with_its_row`: the
+    // right frame placed again so far across that a pin on its row ends at
+    // 2^63 - 1 nm, or a nm further.
+    let given = frames_placed(|_| {});
+    let mut pins = Ordered::new();
+    pins.insert(
+        "p".to_string(),
+        Shape::new("m1", Rect::new(1000, 0, 1100, 100), "right"),
+    );
+    for (by, refused) in [(i64::MAX - 1100, false), (i64::MAX - 1099, true)] {
+        let again = frames_placed(|rows| rows.frames[1].offset += by);
+        let mut offsets = Ordered::new();
+        offsets.insert("$frame.right".to_string(), 1000 + by);
+        let found = moved_again(&given, &again, &offsets, &pins, &Ordered::new(), "probe");
+        let wide = |v: i64| i128::from(v) + i128::from(by);
+        assert_eq!(
+            refused_text(found),
+            refused.then(|| format!(
+                "pin p: moved with its row to ({}, 0)-({}, 0.1) um, past the 64 bits in which a \
+                 shape holds its rectangle",
+                um(wide(1000)),
+                um(wide(1100))
+            )),
+            "{by}"
+        );
+    }
+}
+
+#[test]
+fn a_stacks_gaps_are_where_one_row_moves_and_another_stands() {
+    // A stack of two rows, the upper moved 50 nm up and the lower where it
+    // stands: the gap between them where the solve put them, as the
+    // Python's (scratch/step7c/probe.py's `row_places_more_cases`).
+    let placed = frames_placed(|_| {});
+    let mut stack = placed.clone();
+    stack.rows = vec![placed.rows[1].clone(), placed.rows[0].clone()];
+    stack.rows[0].envelope = Rect::new(0, 1000, 100, 1100);
+    stack.rows[1].envelope = Rect::new(0, 0, 100, 100);
+    let names = ["$row.right".to_string(), "$row.left".to_string()];
+    let mut rows_at = Ordered::new();
+    rows_at.insert("$row.right".to_string(), 0);
+    rows_at.insert("$row.left".to_string(), 0);
+    let at: std::collections::HashMap<String, i128> =
+        [("$row.right".to_string(), 50), ("$row.left".to_string(), 0)].into();
+    assert_eq!(
+        gaps_at(&stack, &names, &rows_at, &at).expect("gaps"),
+        Some(vec![950])
+    );
+}
+
+#[test]
+fn a_frame_placed_again_elsewhere_than_the_solve_put_it_is_refused() {
+    // The right frame placed again 200 nm right of where the decision put
+    // it: refused in the Python's words (`_strays`).
+    let given = frames_placed(|_| {});
+    let again = frames_placed(|rows| rows.frames[1].offset += 200);
+    let mut offsets = Ordered::new();
+    offsets.insert("$frame.right".to_string(), 1000);
+    let found = moved_again(
+        &given,
+        &again,
+        &offsets,
+        &Ordered::new(),
+        &Ordered::new(),
+        "probe",
+    );
+    assert_eq!(
+        refused_text(found).as_deref(),
+        Some(
+            "probe: rows frame right placed again at the gaps that the solve chose stand \
+             elsewhere than it put them, which placing them again moves as a whole"
+        )
+    );
+}

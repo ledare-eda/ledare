@@ -29,6 +29,7 @@ from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.routing import graph_pb2
 from ic.ledare.layout.routing.graph import Graph, NativeAccess, Pin, Segment, Via
 from ic.ledare.layout.routing.lowering import (
+    array_rule,
     assembly,
     graph_rows,
     least_gaps,
@@ -41,6 +42,7 @@ from ic.ledare.layout.routing.lowering import (
     realization,
     row_places,
     rows_messages,
+    sides,
     via_rows,
 )
 from ic.ledare.layout.routing.lowering.constraints import Constraints, kept_row
@@ -1118,6 +1120,155 @@ class FillsAndProofTest(unittest.TestCase):
                     f"m1 (right) {Rect(1000, 0, 1100, 100)}: moved with its row to "
                     f"{Rect(1000 + by, 0, 1100 + by, 100)}, past the 64 bits in which a "
                     "shape holds its rectangle"
+                    if refused
+                    else None,
+                )
+
+
+class DecideTest(unittest.TestCase):
+    """7c's refusals: a shape's width that the pads' sides give the rules'
+    wide metal past the 64 bits in which they take it (`sides._near_pair`),
+    a decision's gap past the 64 bits in which its message holds it
+    (`row_places.gaps_at`, `frame_gaps_at`), a selection's gap a grid step
+    past the arrays' reach past them, where the discovery holds it
+    (`array_rule.gaps_held`), and a pin moved again with its row past them
+    (`row_places._moved`); each on both sides of its boundary."""
+
+    def _refusal(self, call: Callable[[], object]) -> str | None:
+        try:
+            call()
+        except LayoutError as error:
+            return str(error)
+        return None
+
+    def test_a_shapes_width_beside_a_pads_sides(self) -> None:
+        # A via's m1 pad, wider two cuts along x, beside another net's m1
+        # 2^63 nm wide and high, or a nm less (`_near_pair`).
+        tech = _tech()
+        one = [Shape("m1", Rect(-100, -100, 100, 100), "n")]
+        wide = [Shape("m1", Rect(-200, -100, 200, 100), "n")]
+        ways = {"v": {None: one, "x": wide, "y": one}}
+        pad = placing.at("v", "v", one[0], frozenset({"v"}))
+        for size, refused in ((MOST, False), (MOST + 1, True)):
+            z = [Expr("$zero", v) for v in (LEAST, LEAST, LEAST + size, LEAST + size)]
+            q = Footprint("q", "m1", "o", z[0], z[1], z[2], z[3])
+            with self.subTest(size=size):
+                found = self._refusal(
+                    lambda: sides.near_sides(
+                        tech,
+                        Constraints(tech.grid),
+                        [pad, q],
+                        [],
+                        ways,
+                        Asked(),
+                        Clusters(),
+                        lambda a, b, held: proofs.one_conductor(
+                            a, b, continued={}, sources={}, held=held
+                        ),
+                        ({}, {}),
+                    )
+                )
+                self.assertEqual(
+                    found,
+                    f"v's pads near q (m1, o): {size} nm wide, past the 64 bits in "
+                    "which the rules take a width"
+                    if refused
+                    else None,
+                )
+
+    def test_a_decisions_gap(self) -> None:
+        # Frames side by side, the right one moved by the solve so far that
+        # the gap between them is 2^63 - 1 nm, or a nm more
+        # (`frame_gaps_at`); and two rows in a stack alike (`gaps_at`).
+        rows = _frames_rows()
+        _rect(rows.frames[0].envelope, -(2**62), 0, -(2**62) + 100, 100)
+        _rect(rows.frames[1].envelope, 2**62, 0, 2**62 + 100, 100)
+        placed = rows_messages.rows_of_message(rows)
+        right = placed.frames[1]
+        for by, refused in ((99, False), (100, True)):
+            gap = 2**63 - 100 + by
+            with self.subTest(by=by, of="frames"):
+                found = self._refusal(
+                    lambda: row_places.frame_gaps_at(
+                        placed, {"$frame.right": right.offset + by}
+                    )
+                )
+                self.assertEqual(
+                    found,
+                    f"the gap frame left to frame right: {gap} nm, past the 64 bits "
+                    "in which its message holds it"
+                    if refused
+                    else None,
+                )
+            with self.subTest(by=by, of="rows"):
+                found = self._refusal(
+                    lambda: row_places.gaps_at(
+                        replace(
+                            placed,
+                            rows=(
+                                replace(
+                                    placed.rows[1],
+                                    envelope=Rect(0, 2**62, 100, 2**62 + 100),
+                                ),
+                                replace(
+                                    placed.rows[0],
+                                    envelope=Rect(0, -(2**62), 100, -(2**62) + 100),
+                                ),
+                            ),
+                        ),
+                        ["$row.right", "$row.left"],
+                        {"$row.right": 0, "$row.left": 0},
+                        {"$row.right": by},
+                    )
+                )
+                self.assertEqual(
+                    found,
+                    f"the gap right to left: {gap} nm, past the 64 bits in which its "
+                    "message holds it"
+                    if refused
+                    else None,
+                )
+
+    def test_a_selections_gap(self) -> None:
+        # A grid step past the reach at 2^63 - 1 nm, or a nm more
+        # (`gaps_held`); a request that reaches it is decided_cases.py's.
+        for past, refused in ((MOST, False), (MOST + 1, True)):
+            with self.subTest(past=past):
+                found = self._refusal(
+                    lambda: array_rule.gaps_held(Clusters(gaps={"via1": (360, past)}))
+                )
+                self.assertEqual(
+                    found,
+                    f"the gap a grid step past the arrays' reach on via1: {past} nm, "
+                    "past the 64 bits in which its message holds it"
+                    if refused
+                    else None,
+                )
+
+    def test_a_pin_moved_again_with_its_row(self) -> None:
+        # The right frame placed again so far across that a pin on its row
+        # ends at 2^63 - 1 nm, or a nm further (`_moved`).
+        given = rows_messages.rows_of_message(_frames_rows())
+        pins = {"p": Shape("m1", Rect(1000, 0, 1100, 100), "right")}
+        for by, refused in ((MOST - 1100, False), (MOST - 1099, True)):
+            again = _frames_rows()
+            again.frames[1].offset += by
+            moved = rows_messages.rows_of_message(again)
+            with self.subTest(by=by):
+                found = self._refusal(
+                    lambda: row_places.moved_again(
+                        given,
+                        moved,
+                        {"$frame.right": 1000 + by},
+                        pins,
+                        {},
+                        "probe",
+                    )
+                )
+                self.assertEqual(
+                    found,
+                    f"pin p: moved with its row to {Rect(1000 + by, 0, 1100 + by, 100)}, "
+                    "past the 64 bits in which a shape holds its rectangle"
                     if refused
                     else None,
                 )

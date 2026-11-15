@@ -1187,6 +1187,224 @@ fn frames_span<S: Solver + Clone>(
     })
 }
 
+/// `value`, a gap `between` two rows or frames where the solve put them,
+/// which the decision's message holds in 64 bits: refused past them, before
+/// the decision holds it, in least_gaps.py's words (`_gap_held`).
+fn gap_held(between: &str, value: i128) -> Result<i64, Error> {
+    i64::try_from(value).map_err(|_| {
+        refused(format!(
+            "the gap {between}: {value} nm, past the 64 bits in which its message holds it"
+        ))
+    })
+}
+
+/// The gaps between `placed`'s rows, top to bottom, where `at` puts the
+/// rows whose offsets' variables `names` give, top to bottom, each that it
+/// doesn't name where it stands (`rows_at`); None where it puts every row
+/// where it stands (`gaps_at`). Each refused past the 64 bits in which the
+/// decision holds it.
+pub fn gaps_at(
+    placed: &Rows,
+    names: &[String],
+    rows_at: &Ordered<String, i64>,
+    at: &std::collections::HashMap<String, i128>,
+) -> Result<Option<Vec<i64>>, Error> {
+    let mut moved: Ordered<&str, i128> = Ordered::new();
+    for n in names {
+        if let Some(&value) = at.get(n) {
+            let placed_at = rows_at
+                .get(n.as_str())
+                .unwrap_or_else(|| panic!("KeyError: '{n}'"));
+            moved.insert(n.as_str(), value - i128::from(*placed_at));
+        }
+    }
+    if moved.iter().all(|(_, &by)| by == 0) {
+        return Ok(None);
+    }
+    let by = |n: &str| moved.get(n).copied().unwrap_or(0);
+    let mut gaps = Vec::new();
+    for ((upper, lower), (u, v)) in placed
+        .rows
+        .iter()
+        .zip(&placed.rows[1..])
+        .zip(names.iter().zip(names.iter().skip(1)))
+    {
+        let gap = i128::from(upper.envelope.y0) - i128::from(lower.envelope.y1) + by(u) - by(v);
+        gaps.push(gap_held(&format!("{} to {}", upper.name, lower.name), gap)?);
+    }
+    Ok(Some(gaps))
+}
+
+/// The gaps between each frame's rows (`Rows::adjacent`) and between the
+/// frames, left to right, where `at` puts the rows' and the frames'
+/// offsets; None where it puts every one where it stands
+/// (`frame_gaps_at`). Each refused past the 64 bits in which the decision
+/// holds it.
+#[allow(clippy::type_complexity)]
+pub fn frame_gaps_at(
+    placed: &Rows,
+    at: &std::collections::HashMap<String, i128>,
+) -> Result<Option<(Vec<i64>, Vec<i64>)>, Error> {
+    let rows = &placed.rows;
+    let y = |r: &lowered_rows::Row| {
+        at.get(&format!("$row.{}", r.name))
+            .copied()
+            .unwrap_or(i128::from(r.offset))
+            - i128::from(r.offset)
+    };
+    let x = |f: &lowered_rows::Frame| {
+        at.get(&format!("$frame.{}", f.name))
+            .copied()
+            .unwrap_or(i128::from(f.offset))
+            - i128::from(f.offset)
+    };
+    if rows.iter().all(|r| y(r) == 0) && placed.frames.iter().all(|f| x(f) == 0) {
+        return Ok(None);
+    }
+    let mut gaps = Vec::new();
+    for (u, v) in placed.adjacent() {
+        let gap = i128::from(rows[u].envelope.y0) - i128::from(rows[v].envelope.y1) + y(&rows[u])
+            - y(&rows[v]);
+        gaps.push(gap_held(
+            &format!("{} to {}", rows[u].name, rows[v].name),
+            gap,
+        )?);
+    }
+    let mut apart = Vec::new();
+    for pair in placed.frames.windows(2) {
+        let (a, b) = (&pair[0], &pair[1]);
+        let gap = i128::from(b.envelope.x0) - i128::from(a.envelope.x1) + x(b) - x(a);
+        apart.push(gap_held(
+            &format!("frame {} to frame {}", a.name, b.name),
+            gap,
+        )?);
+    }
+    Ok(Some((gaps, apart)))
+}
+
+/// `rect` moved by `(dx, dy)`, refused where it passes the 64 bits in
+/// which a shape holds its rectangle, `what` a pin or an object, in
+/// assembly.py's words (`_moved_with_rows`).
+fn moved_rect(rect: &Rect, (dx, dy): (i128, i128), what: &str) -> Result<Rect, Error> {
+    let [x0, y0, x1, y1] = [(rect.x0, dx), (rect.y0, dy), (rect.x1, dx), (rect.y1, dy)]
+        .map(|(edge, by)| i128::from(edge) + by);
+    match [x0, y0, x1, y1].map(|v| i64::try_from(v).ok()) {
+        [Some(x0), Some(y0), Some(x1), Some(y1)] => Ok(Rect::new(x0, y0, x1, y1)),
+        _ => Err(refused(format!(
+            "{what}: moved with its row to ({}, {})-({}, {}) um, past the 64 bits in which a \
+             shape holds its rectangle",
+            um(x0),
+            um(y0),
+            um(x1),
+            um(y1)
+        ))),
+    }
+}
+
+/// `pins` and `objects` where the rows `placed` stand `moved`: each that
+/// moves with a row by as much as the row, and across by as much as its
+/// frame (`_moved`), each refused where it moves past 64 bits. The rows
+/// and the frames are paired by their places.
+#[allow(clippy::type_complexity)]
+fn moved(
+    placed: &Rows,
+    moved: &Rows,
+    pins: &Ordered<String, Shape>,
+    objects: &Ordered<String, Object>,
+) -> Result<(Ordered<String, Shape>, Ordered<String, Object>), Error> {
+    let mut across: Ordered<&str, i128> = Ordered::new();
+    for (f, m) in placed.frames.iter().zip(&moved.frames) {
+        across.insert(f.name.as_str(), i128::from(m.offset) - i128::from(f.offset));
+    }
+    let mut by: Ordered<&str, (i128, i128)> = Ordered::new();
+    for (r, m) in placed.rows.iter().zip(&moved.rows) {
+        by.insert(
+            r.name.as_str(),
+            (
+                across.get(r.frame.as_str()).copied().unwrap_or(0),
+                i128::from(m.offset) - i128::from(r.offset),
+            ),
+        );
+    }
+    let shift = |row: Option<&str>| {
+        row.map_or((0, 0), |r| {
+            *by.get(r).unwrap_or_else(|| panic!("KeyError: '{r}'"))
+        })
+    };
+    let mut windows: Ordered<String, Rect> = Ordered::new();
+    for (n, s) in placed.pins.iter() {
+        windows.insert(n.clone(), s.rect);
+    }
+    let mut new_pins = Ordered::new();
+    for (name, shape) in pins.iter() {
+        let row = row_of(placed, name, &shape.rect, &windows);
+        let mut s = shape.clone();
+        s.rect = moved_rect(&shape.rect, shift(row), &format!("pin {name}"))?;
+        new_pins.insert(name.clone(), s);
+    }
+    let mut bounds: Ordered<String, Rect> = Ordered::new();
+    for (n, o) in placed.objects.iter() {
+        bounds.insert(n.clone(), o.rect);
+    }
+    let mut new_objects = Ordered::new();
+    for (name, o) in objects.iter() {
+        let row = row_of(placed, name, &o.rect, &bounds);
+        let mut moved_object = o.clone();
+        moved_object.rect = moved_rect(&o.rect, shift(row), &format!("object {name}"))?;
+        new_objects.insert(name.clone(), moved_object);
+    }
+    Ok((new_pins, new_objects))
+}
+
+/// `pins` and `objects` of the rows `given` where `again`, the rows placed
+/// again at the gaps that the solve chose, stands them (`moved_again`):
+/// each that moves with a row by as much as the row, and across by as much
+/// as its frame (`moved`), the rows and the frames paired by their places,
+/// which the decoding holds to the first request's, by name. Refused, for
+/// the cell `name`, where a row or a frame of `again` stands elsewhere than
+/// the solve put it, by `offsets` (`_strays`); and where a pin or an object
+/// moves past 64 bits.
+#[allow(clippy::type_complexity)]
+pub fn moved_again(
+    given: &Rows,
+    again: &Rows,
+    offsets: &Ordered<String, i64>,
+    pins: &Ordered<String, Shape>,
+    objects: &Ordered<String, Object>,
+    name: &str,
+) -> Result<(Ordered<String, Shape>, Ordered<String, Object>), Error> {
+    let stray = strays(again, offsets);
+    if !stray.is_empty() {
+        return Err(refused(format!(
+            "{name}: rows {} placed again at the gaps that the solve chose stand elsewhere than \
+             it put them, which placing them again moves as a whole",
+            stray.join(", ")
+        )));
+    }
+    moved(given, again, pins, objects)
+}
+
+/// The rows and the frames of `again`, the rows placed again, that stand
+/// elsewhere than `offsets`, the solve's, put them, by their variables'
+/// names (`_strays`).
+fn strays(again: &Rows, offsets: &Ordered<String, i64>) -> Vec<String> {
+    let off = |key: String, offset: i64| offsets.get(&key).copied().unwrap_or(offset);
+    let mut found: Vec<String> = again
+        .rows
+        .iter()
+        .filter(|r| r.offset != off(format!("$row.{}", r.name), r.offset))
+        .map(|r| r.name.clone())
+        .collect();
+    found.extend(
+        again
+            .frames
+            .iter()
+            .filter(|f| f.offset != off(format!("$frame.{}", f.name), f.offset))
+            .map(|f| format!("frame {}", f.name)),
+    );
+    found
+}
+
 #[cfg(test)]
 #[path = "row_places_tests.rs"]
 mod tests;

@@ -933,7 +933,9 @@ fn order_candidates<S: Solver + Clone>(
         .collect();
     constraints.check_differences()?;
     let no_tight = BTreeSet::new();
-    let gap_of = |a: &Footprint, b: &Footprint, drawn_before: bool| -> Result<i64, Error> {
+    // Exact, as the arrays' gap may pass 64 bits, which `proven` compares as
+    // the Python's int does.
+    let gap_of = |a: &Footprint, b: &Footprint, drawn_before: bool| -> Result<i128, Error> {
         let mut gap = spacing::layer_space(tech, &a.layer, &b.layer)?;
         if a.layer != b.layer && gap == 0 {
             return Ok(0);
@@ -949,11 +951,11 @@ fn order_candidates<S: Solver + Clone>(
         {
             gap = least.distance;
         }
-        Ok(if drawn_before {
-            gap.max(given.clustered.before_gap(a, b, &no_tight))
+        Ok(i128::from(gap).max(if drawn_before {
+            given.clustered.before_gap(a, b, &no_tight)
         } else {
-            gap.max(given.clustered.gap(a, b, &no_tight))
-        })
+            given.clustered.gap(a, b, &no_tight)
+        }))
     };
     let mut found: Ordered<BTreeSet<String>, Merged> = Ordered::new();
     let mut consider = |constraints: &mut Constraints<S>,

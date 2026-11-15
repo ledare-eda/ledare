@@ -73,11 +73,11 @@ pub fn proven<S: Solver + Clone>(
     constraints: &mut Constraints<S>,
     low: &Expr,
     high: &Expr,
-    gap: i64,
+    gap: i128,
     metric: bool,
 ) -> Result<bool, metric::Error> {
     // Most proofs already follow from the cheaper difference-only closure.
-    let need = high.offset - low.offset + i128::from(gap);
+    let need = high.offset - low.offset + gap;
     let distance = constraints.distance(&high.variable, &low.variable)?;
     if distance.is_some_and(|d| d >= need) {
         return Ok(true);
@@ -99,7 +99,7 @@ pub fn separated<S: Solver + Clone>(
     constraints: &mut Constraints<S>,
     a: &Footprint,
     b: &Footprint,
-    space: i64,
+    space: i128,
     at: Option<(&Rect, &Rect)>,
 ) -> Result<bool, metric::Error> {
     let mut directions = vec![
@@ -119,7 +119,7 @@ pub fn separated<S: Solver + Clone>(
         directions = directions
             .into_iter()
             .zip(apart)
-            .filter(|&(_, by)| by >= i128::from(space))
+            .filter(|&(_, by)| by >= space)
             .map(|(d, _)| d)
             .collect();
     }
@@ -1694,11 +1694,15 @@ pub fn check_separation<S: Solver + Clone>(
         }
         _ => 0,
     };
+    // A pass refuses its selection's gap past 64 bits before it draws and
+    // proves (`array_rule::gaps_held`), and a drawing's decision holds it
+    // in 64.
+    let array = i64::try_from(array).expect("an arrays' gap held in 64 bits");
     if array > gap {
         gap = array;
         (by, shown, statement) = (By::Array, array, String::new());
     }
-    if separated(constraints, a, b, gap, Some((&r, &s)))? {
+    if separated(constraints, a, b, gap.into(), Some((&r, &s)))? {
         return Ok(Vec::new());
     }
     let unseparated = Unseparated {

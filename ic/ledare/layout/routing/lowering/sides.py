@@ -12,7 +12,13 @@ from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.routing.lowering import spacings
 from ic.ledare.layout.routing.lowering.constraints import Constraints, Difference
-from ic.ledare.layout.routing.lowering.placing import Expr, Footprint, at, static_width
+from ic.ledare.layout.routing.lowering.placing import (
+    Expr,
+    Footprint,
+    at,
+    static_width,
+    wide_space,
+)
 from ic.ledare.layout.routing.lowering.proofs import proven
 from ic.ledare.layout.routing.lowering.results import Clusters
 from ic.ledare.layout.routing.lowering.spacings import SpacesAsked
@@ -219,7 +225,9 @@ def _near_pair(
     within the rules' space of ``q`` wherever the differences let the two
     stand and the sides of ``q`` that it may stand on; None where the proof
     takes them as one conductor, the rules keep no space between them, a
-    relation proves them apart, or no way brings the pad near."""
+    relation proves them apart, or no way brings the pad near. ``q``'s
+    width for its wide metal's space is refused past the 64 bits in which
+    the rules take it."""
     larger, big, way_pads, way_held = pad.larger, pad.big, pad.way_pads, pad.way_held
     apart = set(larger)
     # A shape drawn before the routing of another net is kept from every
@@ -235,7 +243,10 @@ def _near_pair(
             return None
     gap = layer_space(tech, p.layer, q.layer)
     if p.layer == q.layer and tech.is_conductor(p.layer):
-        gap = max(gap, tech.wide_space(q.layer, static_width(q)))
+        # The rules take a width in 64 bits: refused past them, before they
+        # take it.
+        what = f"{p.owner}'s pads near {q.owner} ({q.layer}, {q.net})"
+        gap = max(gap, wide_space(tech, q.layer, static_width(q), what))
     least = spacings.least(spaced, p, q)
     if least is not None and least.distance > gap:
         gap = least.distance

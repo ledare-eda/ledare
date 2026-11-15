@@ -1,10 +1,10 @@
 """Tests the comparison of the Python lowering with the Rust that replaces it
 (compare.py): on the curated corpus whole, each request lowered both ways,
-the one that the reading refuses, those that fail in their single-cut pass
-and every room the same, and each of the others, which the Rust stops at
-past its single-cut pass's discovery, "not yet" by its entry, its events so
-far the same, but one that the keep-off stops after its assembly, and a
-drawing's, which the port doesn't begin; a conflict's message rendered from the
+those that fail, decide or give a room before a drawing's cuts the same,
+and each of the others, first requests and drawings that the Rust stops at
+their cuts (`contact_cuts`, step 8), "not yet" by its entry, every event
+before them the same, but those that the keep-off stops after their
+assembly; a conflict's message rendered from the
 Rust's own fields, the same, a factor or a bound that only the text shows
 differing, and a Python message that its fields don't render the
 comparison's own fault; each request's Python run made in a process of its
@@ -83,11 +83,10 @@ _CORPUS = Path(str(_FILES.Rlocation(f"{_HERE}/corpus_whole")))
 
 
 # The curated corpus's requests that the Rust lowers as the Python does, by
-# their lines' starts (corpus.py's `CURATED`): the one that the reading
-# refuses, those that fail in their single-cut pass, the room of a failed
-# lowering of no gaps that would do among them, and that it gives no room
-# of; and every room, of a failed lowering and that a request needs.
+# their lines' starts (corpus.py's `CURATED`): those that fail, decide or
+# give a room before a drawing's cuts, where the port stops (step 8).
 _SAME = (
+    "frames [0] first:",
     "needed-room [0] room:",
     "needed-room [1] needed_room:",
     "needed-room [2] needed_room:",
@@ -96,12 +95,16 @@ _SAME = (
     "refused [0] first:",
     "row-named-y [0] first:",
     "row-named-y [1] room:",
+    "square [0] first:",
     "unanchored [0] first:",
+    "unfilled [0] first:",
+    "unseparated [0] first:",
+    "vias-stated [0] first:",
 )
 
-# The request that the keep-off of matched gates stops, which the port
-# doesn't lower yet past its assembly.
-_KEPT_OFF = "matched-band [0] first:"
+# The requests that the keep-off of matched gates stops, which the port
+# doesn't lower yet past their assembly.
+_KEPT_OFF = ("matched-band [0] first:", "matched-band [1] drawing:")
 
 
 def _requests() -> list[lowering_pb2.LoweringRequest]:
@@ -193,10 +196,8 @@ class CompareTest(unittest.TestCase):
             each = lines[1:-1]
             self.assertEqual(len(each), len(requests))
             # The requests that the Rust lowers whole, the same; each of the
-            # others not yet, past its assembly and its single-cut pass's
-            # discovery, those events the same, but one that the keep-off
-            # stops after its assembly, and a drawing's, which the port
-            # doesn't begin.
+            # others not yet, every event but the drawing's own the same, but
+            # those that the keep-off stops after their assembly.
             entries = {"first": 0, "drawing": 0, "room_of": 0, "needed_room": 0}
             names = {"room": "room_of"}
             for line, request in zip(each, requests, strict=True):
@@ -206,17 +207,15 @@ class CompareTest(unittest.TestCase):
                 kind = str(request.WhichOneof("request"))
                 entry = names.get(kind, kind)
                 found = re.search(
-                    r": not yet: \w+: (\d+) of \d+ events the same$", line
+                    r": not yet: \w+: (\d+) of (\d+) events the same$", line
                 )
                 self.assertIsNotNone(found, line)
                 assert found is not None
-                same = int(found[1])
-                if entry == "drawing":
-                    self.assertEqual(same, 0, line)
-                elif line.startswith(_KEPT_OFF):
+                same, total = int(found[1]), int(found[2])
+                if line.startswith(_KEPT_OFF):
                     self.assertEqual(same, 1, line)
                 else:
-                    self.assertGreaterEqual(same, 2, line)
+                    self.assertEqual(same, total - 1, line)
                 entries[entry] += 1
             by_entry = ", ".join(f"{e} {c}" for e, c in sorted(entries.items()) if c)
             self.assertEqual(

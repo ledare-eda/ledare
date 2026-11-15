@@ -24,12 +24,13 @@ use assembly::{Built, How};
 use exact::Ordered;
 use failures::{ConstraintFailure, Failure, InvalidKind, Lead, RefusedKind};
 use graph_order::UNHELD;
+use graph_rust_proto::ledare::routing::__buffa::oneof::node::Kind;
 use graph_rust_proto::ledare::routing::{Graph, Node};
 use lowered_rows::Object;
 use open_orders::held_as_drawn;
 use python_format::repr;
 use request::{Drawing, Request, RoomRequest};
-use results::{Crossing, CutChoice, Decision, Drawn, Found, Room};
+use results::{Clusters, Crossing, CutChoice, Decision, Discovery, Drawn, Found, Room};
 use shapes::Shape;
 use tech::Tech;
 use traces::{Events, Recorder};
@@ -128,6 +129,7 @@ fn failed(error: assembly::Error) -> Stopped {
             },
             metric::Error::Constraint { .. } => unreachable!("a ConstraintError, matched above"),
         },
+        assembly::Error::Unproven(unproven) => Failure::Unproven(*unproven),
         assembly::Error::Rules(error) => return rules_failed(error),
         assembly::Error::NotYet => return Stopped::NotYet,
     };
@@ -182,31 +184,247 @@ pub fn first(request: &Request, events: &mut dyn Events) -> Result<Lowered, Stop
         &recorder,
     )
     .map_err(failed)?;
-    let every: Vec<CutChoice> = found.choices.iter().map(CutChoice::every_way).collect();
-    match deciding(
+    let decided = lower_decided(
         request,
         &stated,
         &request.pins,
         request.objects.as_ref(),
-        &every,
+        &found.choices,
         &alike,
-        true,
-        false,
         &tech,
         &recorder,
-    ) {
-        // The arrays' selection, the decision and the draw pass: step 7's
-        // third part.
-        Ok(_) => Err(Stopped::NotYet),
-        Err(error) => Err(failed(error)),
+    )
+    .map_err(failed)?;
+    Ok(Lowered::Decision(Box::new(decision(*decided, &found))))
+}
+
+/// `assembly::lower` in two passes (`_lower_decided`): the decide pass,
+/// each of `choices` every way (`every_way`), which decides them and what
+/// the discovery finds; where it leaves every row where it stands, the
+/// draw pass on the rows, each choice, order and finding as decided
+/// (`draw_pass`), whose drawing, step 8's, isn't ported yet; else what the
+/// decide pass decided, for the decision. Where nothing is open, the
+/// decide pass draws, which isn't ported yet either.
+#[allow(clippy::too_many_arguments)]
+fn lower_decided<'e>(
+    request: &Request,
+    graph: &Graph,
+    pins: &Ordered<String, Shape>,
+    objects: Option<&Ordered<String, Object>>,
+    choices: &[CutChoice],
+    alike: &[Vec<usize>],
+    tech: &Tech,
+    recorder: &Recorder<'e>,
+) -> Result<Box<assembly::Decided>, assembly::Error> {
+    let every: Vec<CutChoice> = choices.iter().map(CutChoice::every_way).collect();
+    let found = match deciding(
+        request, graph, pins, objects, &every, alike, true, false, tech, recorder,
+    )? {
+        assembly::Lowered::Decided(decided) => decided,
+        assembly::Lowered::Dried(_) | assembly::Lowered::Built(_) => {
+            unreachable!("a decide pass that draws nothing")
+        }
+    };
+    if found.gaps.is_some() {
+        return Ok(found);
+    }
+    let chosen: Ordered<String, i64> = {
+        let mut chosen = Ordered::new();
+        for (name, k) in found.chosen.iter() {
+            chosen.insert(name.clone(), i64::try_from(*k).expect("an option's place"));
+        }
+        chosen
+    };
+    draw_pass(
+        request,
+        graph,
+        pins,
+        objects,
+        &chosen,
+        &found.orders,
+        &found.clusters,
+        &found.crossings,
+        &every,
+        alike,
+        tech,
+        recorder,
+    )?;
+    unreachable!("a draw pass that drew, which step 8 brings")
+}
+
+/// The draw pass of `lower_decided` and `drawing` (`_draw_pass`):
+/// `assembly::lower` on `request`'s rows, pinned, with each choice of
+/// `every` at its option that the decide pass `chosen`, the `orders` that
+/// it took stated, and what its discovery found (`clusters`, `crossings`).
+/// Its cuts and what it draws, step 8's, aren't ported yet: it stops there
+/// (`assembly::Error::NotYet`), or fails before.
+#[allow(clippy::too_many_arguments)]
+fn draw_pass<'e>(
+    request: &Request,
+    graph: &Graph,
+    pins: &Ordered<String, Shape>,
+    objects: Option<&Ordered<String, Object>>,
+    chosen: &Ordered<String, i64>,
+    orders: &[graph_rust_proto::ledare::routing::SpatialOrder],
+    clusters: &Clusters,
+    crossings: &BTreeSet<Crossing>,
+    every: &[CutChoice],
+    alike: &[Vec<usize>],
+    tech: &Tech,
+    recorder: &Recorder<'e>,
+) -> Result<(), assembly::Error> {
+    let mut graph = graph.clone();
+    graph.orders.extend(orders.iter().cloned());
+    let choices: Vec<CutChoice> = every
+        .iter()
+        .map(|c| {
+            let k = *chosen
+                .get(c.name.as_str())
+                .unwrap_or_else(|| panic!("KeyError: '{}'", c.name));
+            let k = usize::try_from(k).expect("a chosen option's place");
+            CutChoice {
+                options: vec![c.options[k].clone()],
+                ..c.clone()
+            }
+        })
+        .collect();
+    let how = How {
+        clustered: Some(clusters),
+        crossings: Some(crossings),
+        choices: &choices,
+        alike,
+        drawing: true,
+        ..How::default()
+    };
+    match lowered(request, &graph, pins, objects, &how, tech, recorder)? {
+        assembly::Lowered::Dried(_) | assembly::Lowered::Built(_) => {
+            unreachable!("a draw pass that draws")
+        }
+        // Python's uncaught Decided, a bug's: a draw pass holds every
+        // choice at one option, no gap free and no order open.
+        assembly::Lowered::Decided(_) => panic!("a draw pass that decided"),
     }
 }
 
-/// The lowering's drawing request (`drawing`), which isn't ported yet: its
-/// preamble places the pins and objects again with the rows
-/// (`row_places.moved_again`), which step 7 brings.
-pub fn drawing(_request: &Drawing) -> Result<Lowered, Stopped> {
-    Err(Stopped::NotYet)
+/// What the decide pass `decided` and the single-cut pass `found` give the
+/// drawing request (`_decision`, `Decision`).
+fn decision(decided: assembly::Decided, found: &Choices) -> Decision {
+    let mut chosen = Ordered::new();
+    for (name, k) in decided.chosen.iter() {
+        chosen.insert(name.clone(), i64::try_from(*k).expect("an option's place"));
+    }
+    let mut offsets = Ordered::new();
+    for (name, value) in decided.offsets.iter() {
+        // A solve's value, which the metric's 64 bits hold.
+        offsets.insert(
+            name.clone(),
+            i64::try_from(*value).expect("a solve's value"),
+        );
+    }
+    Decision {
+        chosen,
+        offsets,
+        gaps: decided.gaps.expect("a decision's gaps"),
+        orders: decided.orders,
+        apart: decided.apart,
+        clusters: decided.clusters,
+        crossings: decided.crossings,
+        choices: found.choices.clone(),
+        targets: found.targets.clone(),
+        stated: found.stated.clone(),
+        discovery: found.discovery().then(std::slice::from_ref(&decided.found)),
+    }
+}
+
+/// The lowering's drawing request (`drawing`): the first request whole,
+/// its decision, and the native rows that its caller placed at the
+/// decision's gaps, with the shapes drawn so far as they stand there. Its
+/// rules, built from the first request's PDK descriptor; its graph with the
+/// orders that the layout states; the pins and the objects moved with the
+/// rows (`row_places::moved_again`), refused where a row stands elsewhere
+/// than the decision put it; a member of the decision's choices that names
+/// no via of the graph refused (`members_checked`); and the draw pass alone
+/// on those rows (`draw_pass`), every choice, order and finding as decided,
+/// its events going to `events`, whose drawing, step 8's, isn't ported yet.
+pub fn drawing(request: &Drawing, events: &mut dyn Events) -> Result<Lowered, Stopped> {
+    let given = &request.first;
+    let decision = &request.decision;
+    let objects = given.objects.clone().unwrap_or_default();
+    let mut placed = given.clone();
+    placed.placed.native_rows = Some(request.native_rows.clone());
+    placed.placed.shapes = request.shapes.clone();
+    placed.placed.extent = request.extent;
+    let tech = rules(given)?;
+    let (stated, _used) = open_orders::stated_orders(given, &given.graph, &objects);
+    let first_rows = given
+        .placed
+        .native_rows
+        .as_ref()
+        .expect("a drawing request's first request's rows, which the decoding holds");
+    let (moved_pins, moved_objects) = row_places::moved_again(
+        first_rows,
+        &request.native_rows,
+        &decision.offsets,
+        &given.pins,
+        &objects,
+        &given.circuit.name,
+    )
+    .map_err(|error| match error {
+        row_places::Error::Metric(metric::Error::Refused(text)) => refused(text),
+        row_places::Error::Metric(error) => failed(assembly::Error::Metric(error)),
+        row_places::Error::Rules(error) => rules_failed(error),
+    })?;
+    members_checked(&given.graph, &decision.choices, &given.circuit.name).map_err(refused)?;
+    let every: Vec<CutChoice> = decision.choices.iter().map(CutChoice::every_way).collect();
+    let alike = least_gaps::stated_alike(given.placed.native_rows.as_ref(), &given.stated)
+        .map_err(refused)?;
+    let recorder = Recorder::new(metric::Native, events);
+    draw_pass(
+        &placed,
+        &stated,
+        &moved_pins,
+        Some(&moved_objects),
+        &decision.chosen,
+        &decision.orders,
+        &decision.clusters,
+        &decision.crossings,
+        &every,
+        &alike,
+        &tech,
+        &recorder,
+    )
+    .map_err(failed)?;
+    unreachable!("a draw pass that drew, which step 8 brings")
+}
+
+/// Refuse, for the cell `name`, a member of a decision's `choices` that
+/// names no via of `graph` (`_members_checked`), before the draw pass reads
+/// it as one, by its place among the graph's nodes and by its pads, where
+/// the Python raised a KeyError and the Rust panicked: a choice that no
+/// first request of the graph makes. A member that names a via, whatever
+/// its cuts, and a via of no member or of several, the draw pass reads.
+fn members_checked(graph: &Graph, choices: &[CutChoice], name: &str) -> Result<(), String> {
+    let vias: BTreeSet<&str> = graph
+        .nodes
+        .iter()
+        .filter_map(|n| match &n.kind {
+            Some(Kind::Via(via)) => Some(via.name.as_str()),
+            _ => None,
+        })
+        .collect();
+    for c in choices {
+        for (via, _) in &c.members {
+            if !vias.contains(via.as_str()) {
+                return Err(format!(
+                    "{name}: the decision's choice {} has member {}, which names no via of the \
+                     graph",
+                    repr(&c.name),
+                    repr(via)
+                ));
+            }
+        }
+    }
+    Ok(())
 }
 
 /// The room between the native rows that a failed lowering's conflict
@@ -336,7 +554,9 @@ fn single_room<'e>(
     };
     let holding = match lowered(request, graph, pins, objects, &how, tech, recorder) {
         Ok(assembly::Lowered::Built(found)) => held_as_drawn(&found.held),
-        Ok(assembly::Lowered::Dried(_)) => unreachable!("a single-cut pass that builds only drew"),
+        Ok(assembly::Lowered::Dried(_) | assembly::Lowered::Decided(_)) => {
+            unreachable!("a single-cut pass that builds only drew")
+        }
         Err(error) => {
             room_failed(error)?;
             open_orders::held_orders(request, graph, true)
@@ -345,7 +565,9 @@ fn single_room<'e>(
     how.holding = Some(&holding);
     match lowered(request, graph, pins, objects, &how, tech, recorder) {
         Ok(assembly::Lowered::Built(built)) => Ok(Some(*built)),
-        Ok(assembly::Lowered::Dried(_)) => unreachable!("a single-cut pass that builds only drew"),
+        Ok(assembly::Lowered::Dried(_) | assembly::Lowered::Decided(_)) => {
+            unreachable!("a single-cut pass that builds only drew")
+        }
         Err(error) => room_failed(error).map(|()| None),
     }
 }
@@ -450,13 +672,30 @@ struct Choices {
         reason = "the drawing's check of its single cuts, step 8's, reads them"
     )]
     nodes: Ordered<String, Node>,
-    #[allow(dead_code, reason = "the decision, step 7's third part, gives them")]
     targets: Ordered<String, BTreeSet<String>>,
-    #[allow(dead_code, reason = "the decision, step 7's third part, gives them")]
     stated: BTreeSet<String>,
     choices: Vec<CutChoice>,
-    #[allow(dead_code, reason = "the decision, step 7's third part, reports it")]
     found: Found,
+}
+
+impl Choices {
+    /// What the single-cut pass found (`_Choices.discovery`): each choice's
+    /// vias, sorted, once, in the order found, and its own finding.
+    fn discovery(&self) -> Discovery {
+        let mut groups: Vec<Vec<String>> = Vec::new();
+        for c in &self.choices {
+            let mut vias: Vec<String> = c.members.iter().map(|(v, _)| v.clone()).collect();
+            vias.sort();
+            if !groups.contains(&vias) {
+                groups.push(vias);
+            }
+        }
+        Discovery {
+            groups,
+            passes: Vec::new(),
+        }
+        .then(std::slice::from_ref(&self.found))
+    }
 }
 
 /// The vias' choices' failure, as a lowering's (`LayoutError`, `TechError`).
@@ -491,7 +730,7 @@ fn choices_of<'e>(
         request, graph, pins, objects, alike, completing, tech, recorder,
     )? {
         assembly::Lowered::Dried(dried) => *dried,
-        assembly::Lowered::Built(_) => {
+        assembly::Lowered::Built(_) | assembly::Lowered::Decided(_) => {
             unreachable!("a dry lowering that builds no constraints only")
         }
     };
@@ -610,7 +849,9 @@ fn discovery_crossings<'e>(
         request, graph, pins, objects, &every, alike, false, true, tech, recorder,
     ) {
         Ok(assembly::Lowered::Built(built)) => Ok(Some(built.crossed)),
-        Ok(assembly::Lowered::Dried(_)) => unreachable!("a decide pass that builds only drew"),
+        Ok(assembly::Lowered::Dried(_) | assembly::Lowered::Decided(_)) => {
+            unreachable!("a decide pass that builds only drew")
+        }
         Err(error) => crossings_failed(error),
     }
 }
@@ -637,7 +878,9 @@ fn build<'e>(
     };
     match lowered(request, graph, pins, objects, &how, tech, recorder) {
         Ok(assembly::Lowered::Built(built)) => Ok(Some(*built)),
-        Ok(assembly::Lowered::Dried(_)) => unreachable!("a lowering that builds only drew"),
+        Ok(assembly::Lowered::Dried(_) | assembly::Lowered::Decided(_)) => {
+            unreachable!("a lowering that builds only drew")
+        }
         Err(error) => room_failed(error).map(|()| None),
     }
 }
