@@ -184,7 +184,7 @@ layout(
         ),
     ],
     straps = [
-        strap("vss", ground, ground2, layer = "m2"),
+        strap("vss", ground, vss_right, ground2, layer = "m2"),
         strap("vss", ground2, ground3, layer = "m2"),
         strap("out", out_cc_cc := via(out_cc), contacts(cc, "out"), layer = "m5"),
     ],

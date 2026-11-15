@@ -529,7 +529,8 @@ segments:
   t_y_driver_0.y/y_link-driver_0.y.gate.0 on m2: y_link_driver right to t_y_driver_0.y/driver_0.y.gate.0.via
   t_y_driver_0.y/driver_0.y.gate.0-rz.RZ.a on m2: t_y_driver_0.y/driver_0.y.gate.0.via right to t_y_driver_0.y/rz.RZ.a.via
   strap.n.cc-rz/rz.RZ.b-cc.CC.a on m5: strap.n.cc-rz/rz.RZ.b.via up to cc.CC.a
-  strap.vss.ground-ground2/ground-ground2 on m2: strap.vss.ground-ground2/ground right to strap.vss.ground-ground2/ground2
+  strap.vss.ground-ground2/ground-vss_right on m2: strap.vss.ground-ground2/ground right to vss_right@ground
+  strap.vss.ground-ground2/vss_right-ground2 on m2: vss_right@ground right to strap.vss.ground-ground2/ground2
   strap.vss.ground2-ground3/ground2-ground3 on m2: strap.vss.ground2-ground3/ground2 right to strap.vss.ground2-ground3/ground3
   strap.out.out_cc_cc-cc/out_cc-cc.CC.b on m5: out_cc_cc right to cc.CC.b
 accesses:
@@ -831,7 +832,6 @@ correspondences:
     substrate/load.vss.sd.1 ~ substrate/load.vss.sd.5
     substrate/load.vss.sd.2 ~ substrate/load.vss.sd.4
     substrate/load.vss.sd.3 ~ substrate/load.vss.sd.3
-    vss_left@ground ~ vss_right@ground
   core.half_turn(nets = {"inn": "inp"}, columns = {inn_left: inp_right, inp_left: inn_right, inn_step: inp_step, ibias: ibias}, within = [t3, t0]): half_turn about tail.ibias.sd.1, tail.ibias.sd.1, free in y
     inn_left@t3 ~ inp_right@t0
     inp_step@t3 ~ inn_step@t0
@@ -1377,7 +1377,8 @@ provenance:
   t_y_driver_0.y/y_link-driver_0.y.gate.0: miller_ota.stk:167:21: a piece of the wire of "y" on `t_y_driver_0`
   t_y_driver_0.y/driver_0.y.gate.0-rz.RZ.a: miller_ota.stk:167:21: a piece of the wire of "y" on `t_y_driver_0`
   strap.n.cc-rz/rz.RZ.b-cc.CC.a: miller_ota.stk:182:17: the piece of the strap strap.n.cc-rz from one of `rz`'s terminals of "n" up to the one of `cc`'s terminals of "n" that faces it
-  strap.vss.ground-ground2/ground-ground2: miller_ota.stk:187:9: a piece of the strap strap.vss.ground-ground2
+  strap.vss.ground-ground2/ground-vss_right: miller_ota.stk:187:9: a piece of the strap strap.vss.ground-ground2
+  strap.vss.ground-ground2/vss_right-ground2: miller_ota.stk:187:9: a piece of the strap strap.vss.ground-ground2
   strap.vss.ground2-ground3/ground2-ground3: miller_ota.stk:188:9: a piece of the strap strap.vss.ground2-ground3
   strap.out.out_cc_cc-cc/out_cc-cc.CC.b: miller_ota.stk:189:9: a piece of the strap strap.out.out_cc_cc-cc
   t_tail_tail.tail/tail.tail.sd.2: miller_ota.stk:46:52: the access from the wire of "tail" on `t_tail_tail` to one of `tail`'s contacts of "tail"

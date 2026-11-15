@@ -1,8 +1,8 @@
 # Proposal: blocks drawn from stick diagrams, and the pictures removed
 
 Status: proposed; steps 1, 1b, 2a to 2f are built, the rest isn't, and step 2's
-acceptance waits on four variants that the lowering stops at (2f, below). Step 2
-is detailed below into six MRs, 2a to 2f
+acceptance waits on three variants that the lowering stops at (2f, below). Step
+2 is detailed below into six MRs, 2a to 2f
 ([Step 2 in detail](#step-2-in-detail)); steps 3 to 7 are to be detailed as step
 2 lands. What step 2 needs has landed: Stick's front end
 ([done/stick.md](done/stick.md)), the rows' placement in Rust
@@ -886,17 +886,34 @@ than about 3,000 lines, as the pictures' functions that it follows are about
   PDKs. A statement's nets, layers and devices are as the diagram writes them.
   The single cuts' reason is a fixed text until step 3 gives the BUILD's.
 
-  In the harness, of its 20 variants, 16 pass `finish`, DRC and LVS whole: the
+  In the harness, of its 20 variants, 17 pass `finish`, DRC and LVS whole: the
   buck stage's on both PDKs, gf180mcuD's latch-up gone with its `width`s stated,
   the mirror bank's, the StrongARM's four, gf180mcuD's unproven trunks gone with
-  its statements stated, and the voltage divider's eight. Four stay in the list
-  (stick_layouts_failures.py), each a limit of the lowering's: the current DAC's
-  on both PDKs reach the work limit in the solve of the wire length, as before;
-  the folded cascode's, its `allow_unrelated_conductors` stated, no longer
-  contradicts the matched groups but runs past the metric solve's budget; and
-  the Miller OTA's proof finds vss's m1 unjoined where `ground`'s metal, taken
-  on beyond its end, meets `ground2`'s rail in the frame beside it, a pair that
-  nothing written binds and that the lowering's completion orders neither way.
+  its statements stated, the voltage divider's eight, and the Miller OTA's, its
+  diagram corrected (below). Three stay in the list (stick_layouts_failures.py),
+  diagnosed as decisions/authored_routing.md asks ("A diagram that the lowering
+  fails on, ..."): the current DAC's on both PDKs reach the work limit in the
+  solve of the wire length, as pairs of tracks whose contact-ended wires pass
+  each other are left open, which today's rule binds but `resolve`'s `bound`
+  (`Bound::Tracks`), taking only wires with columns at both ends, and the
+  expansion, which doesn't judge them on the placed rows, leave to the lowering,
+  a gap whose fix is to come; and the folded cascode's, its
+  `allow_unrelated_conductors` stated, no longer contradicts the matched groups,
+  but its tracks leave 1,634 order choices open, most of them pairs whose wires
+  don't pass each other, and the separation proof's minimizations spend the
+  metric solve's budget: it lowers where the tracks keep the order of `rows`, a
+  change to Stick's conventions that waits on the user's decision. The Miller
+  OTA's failed too, its proof finding vss's m1 unjoined where `ground`'s metal,
+  taken on beyond its end, meets `ground2`'s rail in the frame beside it. Its
+  diagram was wrong (decisions/authored_routing.md, "A diagram that the lowering
+  fails on, ..."): `strap("vss", ground, ground2, layer = "m2")` ran on m2 at
+  `ground`'s height past `vss_right`'s via onto `ground`, of its own net and on
+  its layer, without joining it, so that no layout held it, and the completion,
+  whose one relation left kept the strap left of that via, drew `ground2`'s
+  landing left of `vss_right`. Its picture draws the strap from that column; the
+  diagram's strap now lists it,
+  `strap("vss", ground, vss_right, ground2, layer = "m2")`, which keeps the two
+  rails that level the frames, and the Miller OTA passes `finish`, DRC and LVS.
 
 Step 1b, 2b, 2d and 2e each change the front end as well as the expansion. 2a
 comes after step 1, whose crate it adds to; 2a and 2b come in order, then 2c,
