@@ -4558,31 +4558,32 @@ another frame stand between; of a column outside a band's ends, its piece
 against the row's bound, or a tap's rail for metal on m1, as a picture's
 `_obstacle_for`; of two tracks, a piece of each wire that passes the other; and
 a track in `rows` against the nearest band above and below it, as the rows keep
-their order. A bound order keeps the two items' own shapes apart
-(`SpatialOrder.own`), as a completed order does, a run being straight, its
-pieces of one place across it; a join's pads are named where its layer alone is
-bound. A run's stops stand in the written order by its pieces, each of positive
-length in its direction, so a wire's columns against its contacts take no order,
-two joins on one run's or rail's metal none on its layer, as two vias that one
-column joins take none ("An order may name the layers it separates, ..."), and
-two columns whose runs meet at one line alone, where a path of a run's pieces
-leads from the first's join to the second's, through any stops between, as a
-trunk and its landing, none at all: an order of their runs kept the layer's
-space between them, more than the contacts that they land among left (the
-StrongARM's on gf180mcuD). Two that are only both on a run's or rail's metal
-there, as two landings among the sets in a wire's brackets, no path of pieces
-orders, so their order is stated. A `left_of` or an `above` orders, on each of
-its layers, every join of each thing with metal on the layer, an interior one's
-too, and its piece there nearest the other, with its pads; where it names the
-same items as a bound order, its own keeps, with its label and provenance, as it
-holds the pads too. A column within a band's ends has no order against them ("A
-column written within a band's ends is held there by the IR's own relation,
-..."). *Rejected:* leaving out the pairs that two others seem to imply (an order
-that nothing emitted, a column's run in two frames, was taken as the
-implication, and the lowering drew the pair reversed, !589's review); the items'
-pads in the bound orders (a pad held a space from what it doesn't face); a
-client rule of the completion's (proposals/lowering.md, "The orders'
-completion").
+their order, and against each strap between things side by side on that band's
+line, which stands at the band's height, in the same order. A bound order keeps
+the two items' own shapes apart (`SpatialOrder.own`), as a completed order does,
+a run being straight, its pieces of one place across it; a join's pads are named
+where its layer alone is bound. A run's stops stand in the written order by its
+pieces, each of positive length in its direction, so a wire's columns against
+its contacts take no order, two joins on one run's or rail's metal none on its
+layer, as two vias that one column joins take none ("An order may name the
+layers it separates, ..."), and two columns whose runs meet at one line alone,
+where a path of a run's pieces leads from the first's join to the second's,
+through any stops between, as a trunk and its landing, none at all: an order of
+their runs kept the layer's space between them, more than the contacts that they
+land among left (the StrongARM's on gf180mcuD). Two that are only both on a
+run's or rail's metal there, as two landings among the sets in a wire's
+brackets, no path of pieces orders, so their order is stated. A `left_of` or an
+`above` orders, on each of its layers, every join of each thing with metal on
+the layer, an interior one's too, and its piece there nearest the other, with
+its pads; where it names the same items as a bound order, its own keeps, with
+its label and provenance, as it holds the pads too. A column within a band's
+ends has no order against them ("A column written within a band's ends is held
+there by the IR's own relation, ..."). *Rejected:* leaving out the pairs that
+two others seem to imply (an order that nothing emitted, a column's run in two
+frames, was taken as the implication, and the lowering drew the pair reversed,
+!589's review); the items' pads in the bound orders (a pad held a space from
+what it doesn't face); a client rule of the completion's (proposals/lowering.md,
+"The orders' completion").
 
 **A column written within a band's ends is held there by the IR's own relation,
 not by an approximation.** stick_format.md's "Row ends" binds a column written
@@ -4605,6 +4606,36 @@ says; an object of zero width at each end of each row, which the rows' placement
 would give, exact within a grid, but which changes the rows' output and needs
 the lowering to take it for no obstacle; stick_format.md's rule loosened, so
 that a diagram would no longer mean what it shows.
+
+**A strap's landing at its rail's end is held there by the IR's own relation,
+not by an approximation.** stick_format.md's "Straps" lands a strap between
+things side by side on the end of each rail that it lists, on the side where its
+other joins stand, which no relation of today's IR holds: the expansion lands it
+by a via at a pin of the rail, a window over the whole rail, and the lowering
+holds a node at a rail's end only where a segment on the rail's own layer
+continues the rail from it (graph_rows.py, `anchors`). The IR gains a relation
+that holds a landing at its rail's end, which the lowering adds after its port
+to Rust, and the expansion states it for every such landing
+(proposals/stick_blocks.md, step 8). It must handle a rail that the diagram
+already takes on past that end, as the Miller OTA's `ground` runs on m1 to
+`vss_right` from the end where its strap to `ground2` lands. Until the IR has
+it, the expansion states nothing for the landing, which may stand anywhere along
+the rail; `finish`, DRC and LVS are no different, as an order narrows the
+lowering's choices and never keeps a layout legal ("A diagram's orders narrow
+the lowering's choices and never keep a layout legal, ..."). It narrows them
+much: a scratch probe that held each landing at its rail's end took the current
+DAC's open order choices on gf180mcuD from 538 to 186, where the tracks' orders
+against the straps on their bands' lines take them to 393. The user's decision
+(2026-11-15). *Rejected:* the rail's m1 taken on past its end to the landing, as
+a picture's `_beyond` lands a column beyond a row's bracket (it changes the
+drawn cell, and the strap would land beyond the rail, against the format's
+text); orders of the landing's via against what stands near it, a row's bound or
+the rail's straps, which a picture orders it against where it has them (stricter
+than the end that the format says, as for a column within a band's ends);
+`anchors`' hold of a segment that continues a rail (it holds only a segment on
+the rail's own layer, m1, and a probe that held a strap's pin there failed the
+Miller OTA, whose `ground` continues on m1 from that end already);
+stick_format.md's rule loosened.
 
 **The expansion names what it makes of the graph and the statements from the
 diagram's labels, never from a count, lists the graph in the diagram's order,

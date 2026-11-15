@@ -2326,6 +2326,170 @@ provenance:
   row.pair: order_landings.stk:12:17: the bound of `pair`, as the rows place it
   row.tail: order_landings.stk:14:17: the bound of `tail`, as the rows place it
 
+== order_strap_body.stk
+nodes:
+  boundary a.top on m3 side TOP
+  boundary b.top on m3 side TOP
+  boundary vss.bottom on m3 side BOTTOM
+  pin pair.outn.sd.3 source pair.outn.sd.3 native_area auto
+  via t.outn/pair.outn.sd.3.via m1 to m2
+  via a@t m2 to m3
+  via b@t m2 to m3
+  pin strap.vss.body-vss/body.pin source chain.rail native_area off
+  via strap.vss.body-vss/body m1 to m2 at strap.vss.body-vss/body.pin
+  via vss@strap.vss.body-vss m2 to m3
+segments:
+  a/t-top on m3: a@t up to a.top
+  b/t-top on m3: b@t up to b.top
+  vss/bottom-body on m3: vss.bottom up to vss@strap.vss.body-vss
+  t.outn/pair.outn.sd.3.escape on m1: pair.outn.sd.3 up to t.outn/pair.outn.sd.3.via
+  t.outn/a-b on m2: a@t right to b@t
+  t.outn/b-pair.outn.sd.3 on m2: b@t right to t.outn/pair.outn.sd.3.via
+  strap.vss.body-vss/body-vss on m2: strap.vss.body-vss/body right to vss@strap.vss.body-vss
+accesses:
+  t.outn/pair.outn.sd.3 of pair.outn.sd.3 at t.outn/pair.outn.sd.3.via up, envelope [t.outn/pair.outn.sd.3.via]
+orders:
+  left_of(a, b)/a/t-top/b/t-top: a/t-top left of b/t-top on m3, own, labelled left_of(a, b)
+  left_of(a, vss)/a/t-top/vss/bottom-body: a/t-top left of vss/bottom-body on m3, own, labelled left_of(a, vss)
+  left_of(b, vss)/b/t-top/vss/bottom-body: b/t-top left of vss/bottom-body on m3, own, labelled left_of(b, vss)
+  left_of(a, chain)/a/t-top/row.chain: a/t-top left of row.chain, own, labelled left_of(a, chain)
+  left_of(b, chain)/b/t-top/row.chain: b/t-top left of row.chain, own, labelled left_of(b, chain)
+  left_of(body, vss)/row.chain/vss/bottom-body: row.chain left of vss/bottom-body, own, labelled left_of(body, vss)
+  left_of(pair, vss)/row.pair/vss/bottom-body: row.pair left of vss/bottom-body, own, labelled left_of(pair, vss)
+  left_of(ground, vss)/row.ground/vss/bottom-body: row.ground left of vss/bottom-body, own, labelled left_of(ground, vss)
+  above(body, t)/strap.vss.body-vss/body-vss/t.outn/a-b: strap.vss.body-vss/body-vss above t.outn/a-b, own, labelled above(body, t)
+  above(body, t)/row.chain/t.outn/a-b: row.chain above t.outn/a-b, own, labelled above(body, t)
+  above(t, pair)/t.outn/a-b/row.pair: t.outn/a-b above row.pair, own, labelled above(t, pair)
+widths:
+  width(["vss"], 1500, layers = ["m2"]): [vss] 1500 nm on m2, labelled width(["vss"], 1500, layers = ["m2"])
+statements:
+  widened [vss] 1500 nm on [m2]
+provenance:
+  a.top: order_strap_body.stk:5:17: the end of `a` at the cell's top edge
+  b.top: order_strap_body.stk:6:17: the end of `b` at the cell's top edge
+  vss.bottom: order_strap_body.stk:9:17: the end of `vss` at the cell's bottom edge
+  pair.outn.sd.3: order_strap_body.stk:13:47: one of `pair`'s contacts of "outn"
+  t.outn/pair.outn.sd.3.via: order_strap_body.stk:13:47: the via of the wire of "outn" on `t` over one of `pair`'s contacts of "outn"
+  a@t: order_strap_body.stk:13:41: the via where `a` joins the wire of "outn" on `t`
+  b@t: order_strap_body.stk:13:44: the via where `b` joins the wire of "outn" on `t`
+  strap.vss.body-vss/body.pin: order_strap_body.stk:18:17: the pin where the strap strap.vss.body-vss lands on `body`
+  strap.vss.body-vss/body: order_strap_body.stk:18:17: the via where the strap strap.vss.body-vss lands on `body`
+  vss@strap.vss.body-vss: order_strap_body.stk:18:36: the via where `vss` joins the strap strap.vss.body-vss
+  a/t-top: order_strap_body.stk:5:17: a piece of `a`
+  b/t-top: order_strap_body.stk:6:17: a piece of `b`
+  vss/bottom-body: order_strap_body.stk:9:17: a piece of `vss`
+  t.outn/pair.outn.sd.3.escape: order_strap_body.stk:13:47: the escape from one of `pair`'s contacts of "outn" to the wire of "outn" on `t`
+  t.outn/a-b: order_strap_body.stk:13:28: a piece of the wire of "outn" on `t`
+  t.outn/b-pair.outn.sd.3: order_strap_body.stk:13:28: a piece of the wire of "outn" on `t`
+  strap.vss.body-vss/body-vss: order_strap_body.stk:18:17: a piece of the strap strap.vss.body-vss
+  t.outn/pair.outn.sd.3: order_strap_body.stk:13:47: the access from the wire of "outn" on `t` to one of `pair`'s contacts of "outn"
+  left_of(a, b)/a/t-top/b/t-top: order_strap_body.stk:6:17: the order of `a` left of `b`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(a, vss)/a/t-top/vss/bottom-body: order_strap_body.stk:9:17: the order of `a` left of `vss`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(b, vss)/b/t-top/vss/bottom-body: order_strap_body.stk:9:17: the order of `b` left of `vss`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(a, chain)/a/t-top/row.chain: order_strap_body.stk:5:17: the order of `a` left of the left end of `chain`, as `columns` writes them
+  left_of(b, chain)/b/t-top/row.chain: order_strap_body.stk:6:17: the order of `b` left of the left end of `chain`, as `columns` writes them
+  left_of(body, vss)/row.chain/vss/bottom-body: order_strap_body.stk:9:17: the order of `vss` right of the right end of `body`, as `columns` writes them
+  left_of(pair, vss)/row.pair/vss/bottom-body: order_strap_body.stk:9:17: the order of `vss` right of the right end of `pair`, as `columns` writes them
+  left_of(ground, vss)/row.ground/vss/bottom-body: order_strap_body.stk:9:17: the order of `vss` right of the right end of `ground`, as `columns` writes them
+  above(body, t)/strap.vss.body-vss/body-vss/t.outn/a-b: order_strap_body.stk:13:17: the order of `t` below the strap strap.vss.body-vss, which stands at the height of `body`, of `chain`, the nearest band above it in `rows`
+  above(body, t)/row.chain/t.outn/a-b: order_strap_body.stk:13:17: the order of `t` below `body`, the nearest band above it in `rows`
+  above(t, pair)/t.outn/a-b/row.pair: order_strap_body.stk:13:17: the order of `t` above `pair`, the nearest band below it in `rows`
+  width(["vss"], 1500, layers = ["m2"]): order_strap_body.stk:23:9: the statement width(["vss"], 1500, layers = ["m2"])
+  row.chain: order_strap_body.stk:12:17: the bound of `chain`, as the rows place it
+  row.pair: order_strap_body.stk:14:17: the bound of `pair`, as the rows place it
+  row.ground: order_strap_body.stk:15:17: the bound of `ground`, as the rows place it
+
+== order_straps.stk
+nodes:
+  boundary vdd_col.top on m3 side TOP
+  boundary out_col.top on m3 side TOP
+  boundary vss_col.bottom on m3 side BOTTOM
+  boundary tail_col.bottom on m3 side BOTTOM
+  pin load.outn.sd.1 source load.outn.sd.1 native_area auto
+  via t_out.outn/load.outn.sd.1.via m1 to m2
+  via out_col@t_out m2 to m3
+  pin tail.tail.sd.1 source tail.tail.sd.1 native_area auto
+  via t_tail.tail/tail.tail.sd.1.via m1 to m2
+  via tail_col@t_tail m2 to m3
+  pin strap.vdd.top-vdd_col/top.pin source top.rail native_area off
+  via strap.vdd.top-vdd_col/top m1 to m2 at strap.vdd.top-vdd_col/top.pin
+  via vdd_col@strap.vdd.top-vdd_col m2 to m3
+  pin strap.vss.ground-vss_col/ground.pin source ground.rail native_area off
+  via strap.vss.ground-vss_col/ground m1 to m2 at strap.vss.ground-vss_col/ground.pin
+  via vss_col@strap.vss.ground-vss_col m2 to m3
+segments:
+  vdd_col/top-top on m3: vdd_col@strap.vdd.top-vdd_col up to vdd_col.top
+  out_col/t_out-top on m3: out_col@t_out up to out_col.top
+  vss_col/bottom-ground on m3: vss_col.bottom up to vss_col@strap.vss.ground-vss_col
+  tail_col/bottom-t_tail on m3: tail_col.bottom up to tail_col@t_tail
+  t_out.outn/load.outn.sd.1.escape on m1: load.outn.sd.1 up to t_out.outn/load.outn.sd.1.via
+  t_out.outn/load.outn.sd.1-out_col on m2: t_out.outn/load.outn.sd.1.via right to out_col@t_out
+  t_tail.tail/tail.tail.sd.1.escape on m1: tail.tail.sd.1 down to t_tail.tail/tail.tail.sd.1.via
+  t_tail.tail/tail.tail.sd.1-tail_col on m2: t_tail.tail/tail.tail.sd.1.via right to tail_col@t_tail
+  strap.vdd.top-vdd_col/top-vdd_col on m2: strap.vdd.top-vdd_col/top right to vdd_col@strap.vdd.top-vdd_col
+  strap.vss.ground-vss_col/ground-vss_col on m2: strap.vss.ground-vss_col/ground right to vss_col@strap.vss.ground-vss_col
+accesses:
+  t_out.outn/load.outn.sd.1 of load.outn.sd.1 at t_out.outn/load.outn.sd.1.via up, envelope [t_out.outn/load.outn.sd.1.via]
+  t_tail.tail/tail.tail.sd.1 of tail.tail.sd.1 at t_tail.tail/tail.tail.sd.1.via down, envelope [t_tail.tail/tail.tail.sd.1.via]
+orders:
+  left_of(vdd_col, out_col)/vdd_col/top-top/out_col/t_out-top: vdd_col/top-top left of out_col/t_out-top on m3, own, labelled left_of(vdd_col, out_col)
+  left_of(vss_col, tail_col)/vss_col/bottom-ground/tail_col/bottom-t_tail: vss_col/bottom-ground left of tail_col/bottom-t_tail on m3, own, labelled left_of(vss_col, tail_col)
+  left_of(top, vdd_col)/row.top/vdd_col/top-top: row.top left of vdd_col/top-top, own, labelled left_of(top, vdd_col)
+  left_of(top, out_col)/row.top/out_col/t_out-top: row.top left of out_col/t_out-top, own, labelled left_of(top, out_col)
+  left_of(ground, vss_col)/row.ground/vss_col/bottom-ground: row.ground left of vss_col/bottom-ground, own, labelled left_of(ground, vss_col)
+  left_of(ground, tail_col)/row.ground/tail_col/bottom-t_tail: row.ground left of tail_col/bottom-t_tail, own, labelled left_of(ground, tail_col)
+  above(top, t_out)/strap.vdd.top-vdd_col/top-vdd_col/t_out.outn/load.outn.sd.1-out_col: strap.vdd.top-vdd_col/top-vdd_col above t_out.outn/load.outn.sd.1-out_col, own, labelled above(top, t_out)
+  above(top, t_out)/row.top/t_out.outn/load.outn.sd.1-out_col: row.top above t_out.outn/load.outn.sd.1-out_col, own, labelled above(top, t_out)
+  above(t_out, load)/t_out.outn/load.outn.sd.1-out_col/row.load: t_out.outn/load.outn.sd.1-out_col above row.load, own, labelled above(t_out, load)
+  above(tail, t_tail)/row.tail/t_tail.tail/tail.tail.sd.1-tail_col: row.tail above t_tail.tail/tail.tail.sd.1-tail_col, own, labelled above(tail, t_tail)
+  above(t_tail, ground)/t_tail.tail/tail.tail.sd.1-tail_col/strap.vss.ground-vss_col/ground-vss_col: t_tail.tail/tail.tail.sd.1-tail_col above strap.vss.ground-vss_col/ground-vss_col, own, labelled above(t_tail, ground)
+  above(t_tail, ground)/t_tail.tail/tail.tail.sd.1-tail_col/row.ground: t_tail.tail/tail.tail.sd.1-tail_col above row.ground, own, labelled above(t_tail, ground)
+provenance:
+  vdd_col.top: order_straps.stk:7:17: the end of `vdd_col` at the cell's top edge
+  out_col.top: order_straps.stk:8:17: the end of `out_col` at the cell's top edge
+  vss_col.bottom: order_straps.stk:9:17: the end of `vss_col` at the cell's bottom edge
+  tail_col.bottom: order_straps.stk:10:17: the end of `tail_col` at the cell's bottom edge
+  load.outn.sd.1: order_straps.stk:14:45: one of `load`'s contacts of "outn"
+  t_out.outn/load.outn.sd.1.via: order_straps.stk:14:45: the via of the wire of "outn" on `t_out` over one of `load`'s contacts of "outn"
+  out_col@t_out: order_straps.stk:14:69: the via where `out_col` joins the wire of "outn" on `t_out`
+  tail.tail.sd.1: order_straps.stk:18:46: one of `tail`'s contacts of "tail"
+  t_tail.tail/tail.tail.sd.1.via: order_straps.stk:18:46: the via of the wire of "tail" on `t_tail` over one of `tail`'s contacts of "tail"
+  tail_col@t_tail: order_straps.stk:18:70: the via where `tail_col` joins the wire of "tail" on `t_tail`
+  strap.vdd.top-vdd_col/top.pin: order_straps.stk:22:17: the pin where the strap strap.vdd.top-vdd_col lands on `top`
+  strap.vdd.top-vdd_col/top: order_straps.stk:22:17: the via where the strap strap.vdd.top-vdd_col lands on `top`
+  vdd_col@strap.vdd.top-vdd_col: order_straps.stk:22:35: the via where `vdd_col` joins the strap strap.vdd.top-vdd_col
+  strap.vss.ground-vss_col/ground.pin: order_straps.stk:23:17: the pin where the strap strap.vss.ground-vss_col lands on `ground`
+  strap.vss.ground-vss_col/ground: order_straps.stk:23:17: the via where the strap strap.vss.ground-vss_col lands on `ground`
+  vss_col@strap.vss.ground-vss_col: order_straps.stk:23:38: the via where `vss_col` joins the strap strap.vss.ground-vss_col
+  vdd_col/top-top: order_straps.stk:7:17: a piece of `vdd_col`
+  out_col/t_out-top: order_straps.stk:8:17: a piece of `out_col`
+  vss_col/bottom-ground: order_straps.stk:9:17: a piece of `vss_col`
+  tail_col/bottom-t_tail: order_straps.stk:10:17: a piece of `tail_col`
+  t_out.outn/load.outn.sd.1.escape: order_straps.stk:14:45: the escape from one of `load`'s contacts of "outn" to the wire of "outn" on `t_out`
+  t_out.outn/load.outn.sd.1-out_col: order_straps.stk:14:32: a piece of the wire of "outn" on `t_out`
+  t_tail.tail/tail.tail.sd.1.escape: order_straps.stk:18:46: the escape from one of `tail`'s contacts of "tail" to the wire of "tail" on `t_tail`
+  t_tail.tail/tail.tail.sd.1-tail_col: order_straps.stk:18:33: a piece of the wire of "tail" on `t_tail`
+  strap.vdd.top-vdd_col/top-vdd_col: order_straps.stk:22:17: a piece of the strap strap.vdd.top-vdd_col
+  strap.vss.ground-vss_col/ground-vss_col: order_straps.stk:23:17: a piece of the strap strap.vss.ground-vss_col
+  t_out.outn/load.outn.sd.1: order_straps.stk:14:45: the access from the wire of "outn" on `t_out` to one of `load`'s contacts of "outn"
+  t_tail.tail/tail.tail.sd.1: order_straps.stk:18:46: the access from the wire of "tail" on `t_tail` to one of `tail`'s contacts of "tail"
+  left_of(vdd_col, out_col)/vdd_col/top-top/out_col/t_out-top: order_straps.stk:8:17: the order of `vdd_col` left of `out_col`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(vss_col, tail_col)/vss_col/bottom-ground/tail_col/bottom-t_tail: order_straps.stk:10:17: the order of `vss_col` left of `tail_col`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(top, vdd_col)/row.top/vdd_col/top-top: order_straps.stk:7:17: the order of `vdd_col` right of the right end of `top`, as `columns` writes them
+  left_of(top, out_col)/row.top/out_col/t_out-top: order_straps.stk:8:17: the order of `out_col` right of the right end of `top`, as `columns` writes them
+  left_of(ground, vss_col)/row.ground/vss_col/bottom-ground: order_straps.stk:9:17: the order of `vss_col` right of the right end of `ground`, as `columns` writes them
+  left_of(ground, tail_col)/row.ground/tail_col/bottom-t_tail: order_straps.stk:10:17: the order of `tail_col` right of the right end of `ground`, as `columns` writes them
+  above(top, t_out)/strap.vdd.top-vdd_col/top-vdd_col/t_out.outn/load.outn.sd.1-out_col: order_straps.stk:14:17: the order of `t_out` below the strap strap.vdd.top-vdd_col, which stands at the height of `top`, the nearest band above it in `rows`
+  above(top, t_out)/row.top/t_out.outn/load.outn.sd.1-out_col: order_straps.stk:14:17: the order of `t_out` below `top`, the nearest band above it in `rows`
+  above(t_out, load)/t_out.outn/load.outn.sd.1-out_col/row.load: order_straps.stk:14:17: the order of `t_out` above `load`, the nearest band below it in `rows`
+  above(tail, t_tail)/row.tail/t_tail.tail/tail.tail.sd.1-tail_col: order_straps.stk:18:17: the order of `t_tail` below `tail`, the nearest band above it in `rows`
+  above(t_tail, ground)/t_tail.tail/tail.tail.sd.1-tail_col/strap.vss.ground-vss_col/ground-vss_col: order_straps.stk:18:17: the order of `t_tail` above the strap strap.vss.ground-vss_col, which stands at the height of `ground`, the nearest band below it in `rows`
+  above(t_tail, ground)/t_tail.tail/tail.tail.sd.1-tail_col/row.ground: order_straps.stk:18:17: the order of `t_tail` above `ground`, the nearest band below it in `rows`
+  row.top: order_straps.stk:13:17: the bound of `top`, as the rows place it
+  row.ground: order_straps.stk:19:17: the bound of `ground`, as the rows place it
+  row.load: order_straps.stk:15:17: the bound of `load`, as the rows place it
+  row.tail: order_straps.stk:17:17: the bound of `tail`, as the rows place it
+
 == order_through.stk
 nodes:
   boundary trunk.bottom on m3 side BOTTOM

@@ -32,13 +32,16 @@ _WIRE_LIMIT = (
 )
 
 _CURRENT_DAC = (
-    "Today's rule binds two tracks wherever their wires pass each other on "
-    "one layer, but `resolve`'s `bound` (`Bound::Tracks`) takes only wires "
+    "Pairs of its tracks that the written order doesn't bind yet are left "
+    "open: today's rule binds two tracks wherever their wires pass each other "
+    "on one layer, but `resolve`'s `bound` (`Bound::Tracks`) takes only wires "
     "with columns at both ends, and the expansion doesn't judge the "
-    "contact-ended ones on the placed rows. Those pairs are left open, and the "
-    "solve of the wire length stops at its work limit; bound, as a scratch "
-    "probe bound them, both PDKs lower: a gap in the expansion's "
-    "implementation, whose fix is to come."
+    "contact-ended ones on the placed rows, so the solve of the wire length "
+    "stops at its work limit. With every pair of tracks bound and the tracks' "
+    "orders against the straps on their bands' lines, a scratch probe lowered "
+    "and finished it on both PDKs: the track rule's MR, to come. The straps' "
+    "landings at their rails' ends, which wait for the IR's relation, would "
+    "narrow its choices further, but aren't what it needs."
 )
 
 # By the variant's name and its PDK.
