@@ -1,0 +1,1220 @@
+left out: symmetry
+left out: statements
+nodes:
+  boundary c.bottom on m3 side BOTTOM
+  boundary cn.bottom on m3 side BOTTOM
+  boundary b.bottom on m3 side BOTTOM
+  boundary bn.bottom on m3 side BOTTOM
+  boundary a.bottom on m3 side BOTTOM
+  boundary an.bottom on m3 side BOTTOM
+  boundary vdd.bottom on m3 side BOTTOM
+  boundary outp.top on m3 side TOP
+  boundary ibias.bottom on m3 side BOTTOM
+  boundary outn.top on m3 side TOP
+  pin swc.outn.sd.3 source swc.outn.sd.3 native_area auto
+  via t_outn_swc.outn/swc.outn.sd.3.via m1 to m2
+  pin swc.outn.sd.4 source swc.outn.sd.4 native_area auto
+  via t_outn_swc.outn/swc.outn.sd.4.via m1 to m2
+  pin swc.outn.sd.5 source swc.outn.sd.5 native_area auto
+  via t_outn_swc.outn/swc.outn.sd.5.via m1 to m2
+  pin swc.outn.sd.6 source swc.outn.sd.6 native_area auto
+  via t_outn_swc.outn/swc.outn.sd.6.via m1 to m2
+  via outn@t_outn_swc m2 to m3
+  pin swc.outp.sd.7 source swc.outp.sd.7 native_area auto
+  via t_outp_swc.outp/swc.outp.sd.7.via m1 to m2
+  pin swc.outp.sd.8 source swc.outp.sd.8 native_area auto
+  via t_outp_swc.outp/swc.outp.sd.8.via m1 to m2
+  pin swc.outp.sd.9 source swc.outp.sd.9 native_area auto
+  via t_outp_swc.outp/swc.outp.sd.9.via m1 to m2
+  pin swc.outp.sd.10 source swc.outp.sd.10 native_area auto
+  via t_outp_swc.outp/swc.outp.sd.10.via m1 to m2
+  via outp@t_outp_swc m2 to m3
+  pin swc.xc.sd.11 source swc.xc.sd.11 native_area auto
+  via t_xc_swc.xc/swc.xc.sd.11.via m1 to m2
+  pin swc.xc.sd.12 source swc.xc.sd.12 native_area auto
+  via t_xc_swc.xc/swc.xc.sd.12.via m1 to m2
+  pin swc.xc.sd.13 source swc.xc.sd.13 native_area auto
+  via t_xc_swc.xc/swc.xc.sd.13.via m1 to m2
+  pin swc.xc.sd.14 source swc.xc.sd.14 native_area auto
+  via t_xc_swc.xc/swc.xc.sd.14.via m1 to m2
+  pin swc.xc.sd.15 source swc.xc.sd.15 native_area auto
+  via t_xc_swc.xc/swc.xc.sd.15.via m1 to m2
+  pin swc.xc.sd.16 source swc.xc.sd.16 native_area auto
+  via t_xc_swc.xc/swc.xc.sd.16.via m1 to m2
+  pin swc.xc.sd.17 source swc.xc.sd.17 native_area auto
+  via t_xc_swc.xc/swc.xc.sd.17.via m1 to m2
+  pin swc.xc.sd.18 source swc.xc.sd.18 native_area auto
+  via t_xc_swc.xc/swc.xc.sd.18.via m1 to m2
+  pin swc.xc.sd.19 source swc.xc.sd.19 native_area auto
+  via t_xc_swc.xc/swc.xc.sd.19.via m1 to m2
+  via xc@t_xc_swc m2 to m3
+  pin swc.c.gate.0 source swc.c.gate.0 native_area auto
+  via t_c_swc.c/swc.c.gate.0.via m1 to m2
+  pin swc.c.gate.1 source swc.c.gate.1 native_area auto
+  via t_c_swc.c/swc.c.gate.1.via m1 to m2
+  via c@t_c_swc m2 to m3
+  pin swc.cn.gate.2 source swc.cn.gate.2 native_area auto
+  via t_cn_swc.cn/swc.cn.gate.2.via m1 to m2
+  via cn@t_cn_swc m2 to m3
+  pin swb.outn.sd.3 source swb.outn.sd.3 native_area auto
+  via t_outn_swb.outn/swb.outn.sd.3.via m1 to m2
+  pin swb.outn.sd.4 source swb.outn.sd.4 native_area auto
+  via t_outn_swb.outn/swb.outn.sd.4.via m1 to m2
+  via outn@t_outn_swb m2 to m3
+  pin swb.outp.sd.5 source swb.outp.sd.5 native_area auto
+  via t_outp_swb.outp/swb.outp.sd.5.via m1 to m2
+  pin swb.outp.sd.6 source swb.outp.sd.6 native_area auto
+  via t_outp_swb.outp/swb.outp.sd.6.via m1 to m2
+  via outp@t_outp_swb m2 to m3
+  pin swb.xb.sd.7 source swb.xb.sd.7 native_area auto
+  via t_xb_swb.xb/swb.xb.sd.7.via m1 to m2
+  pin swb.xb.sd.8 source swb.xb.sd.8 native_area auto
+  via t_xb_swb.xb/swb.xb.sd.8.via m1 to m2
+  pin swb.xb.sd.9 source swb.xb.sd.9 native_area auto
+  via t_xb_swb.xb/swb.xb.sd.9.via m1 to m2
+  pin swb.xb.sd.10 source swb.xb.sd.10 native_area auto
+  via t_xb_swb.xb/swb.xb.sd.10.via m1 to m2
+  pin swb.xb.sd.11 source swb.xb.sd.11 native_area auto
+  via t_xb_swb.xb/swb.xb.sd.11.via m1 to m2
+  via xb@t_xb_swb m2 to m3
+  pin swb.b.gate.0 source swb.b.gate.0 native_area auto
+  via t_b_swb.b/swb.b.gate.0.via m1 to m2
+  pin swb.b.gate.1 source swb.b.gate.1 native_area auto
+  via t_b_swb.b/swb.b.gate.1.via m1 to m2
+  via b@t_b_swb m2 to m3
+  pin swb.bn.gate.2 source swb.bn.gate.2 native_area auto
+  via t_bn_swb.bn/swb.bn.gate.2.via m1 to m2
+  via bn@t_bn_swb m2 to m3
+  pin swa.outn.sd.5 source swa.outn.sd.5 native_area auto
+  via t_outn_swa.outn/swa.outn.sd.5.via m1 to m2
+  pin swa.outn.sd.6 source swa.outn.sd.6 native_area auto
+  via t_outn_swa.outn/swa.outn.sd.6.via m1 to m2
+  via outn@t_outn_swa m2 to m3
+  pin swa.outp.sd.7 source swa.outp.sd.7 native_area auto
+  via t_outp_swa.outp/swa.outp.sd.7.via m1 to m2
+  pin swa.outp.sd.8 source swa.outp.sd.8 native_area auto
+  via t_outp_swa.outp/swa.outp.sd.8.via m1 to m2
+  via outp@t_outp_swa m2 to m3
+  pin swa.xa.sd.9 source swa.xa.sd.9 native_area auto
+  via t_xa_swa.xa/swa.xa.sd.9.via m1 to m2
+  pin swa.xa.sd.10 source swa.xa.sd.10 native_area auto
+  via t_xa_swa.xa/swa.xa.sd.10.via m1 to m2
+  via xa@t_xa_swa m2 to m3
+  pin swa.xd.sd.11 source swa.xd.sd.11 native_area auto
+  via t_xd_swa.xd/swa.xd.sd.11.via m1 to m2
+  via xd@t_xd_swa m2 to m3
+  pin swa.a.gate.0 source swa.a.gate.0 native_area auto
+  via t_a_swa.a/swa.a.gate.0.via m1 to m2
+  pin swa.a.gate.1 source swa.a.gate.1 native_area auto
+  via t_a_swa.a/swa.a.gate.1.via m1 to m2
+  via a@t_a_swa m2 to m3
+  pin swa.an.gate.2 source swa.an.gate.2 native_area auto
+  via t_an_swa.an/swa.an.gate.2.via m1 to m2
+  pin swa.an.gate.3 source swa.an.gate.3 native_area auto
+  via t_an_swa.an/swa.an.gate.3.via m1 to m2
+  via an@t_an_swa m2 to m3
+  pin swa.vdd.gate.4 source swa.vdd.gate.4 native_area auto
+  via t_vdd_swa.vdd/swa.vdd.gate.4.via m1 to m2
+  via vdd@t_vdd_swa m2 to m3
+  pin r5.ibias.gate.0 source r5.ibias.gate.0 native_area auto
+  via t_ibias_r5.ibias/r5.ibias.gate.0.via m1 to m2
+  via ibias@t_ibias_r5 m2 to m3 on t_ibias_r5.ibias/r5.ibias.gate.0.via t_ibias_r5.ibias/r5.ibias.gate.0.via
+  pin r5.vss.sd.2 source r5.vss.sd.2 native_area auto
+  via t_vss_r5.vss/r5.vss.sd.2.via m1 to m2
+  pin r5.vss.sd.3 source r5.vss.sd.3 native_area auto
+  via t_vss_r5.vss/r5.vss.sd.3.via m1 to m2
+  pin r5.vss.sd.4 source r5.vss.sd.4 native_area auto
+  via t_vss_r5.vss/r5.vss.sd.4.via m1 to m2
+  pin r5.vss.sd.5 source r5.vss.sd.5 native_area auto
+  via t_vss_r5.vss/r5.vss.sd.5.via m1 to m2
+  via ground_left@t_vss_r5 m2 to m3
+  via ground_right@t_vss_r5 m2 to m3
+  pin r5.ibias.sd.1 source r5.ibias.sd.1 native_area auto
+  via t_ibias_r5_2.ibias/r5.ibias.sd.1.via m1 to m2
+  via ibias@t_ibias_r5_2 m2 to m3 on t_ibias_r5_2.ibias/r5.ibias.sd.1.via t_ibias_r5_2.ibias/r5.ibias.sd.1.via
+  pin r5.xc.sd.6 source r5.xc.sd.6 native_area auto
+  via t_xc_r5.xc/r5.xc.sd.6.via m1 to m2
+  pin r5.xc.sd.7 source r5.xc.sd.7 native_area auto
+  via t_xc_r5.xc/r5.xc.sd.7.via m1 to m2
+  pin r4.xc.sd.6 source r4.xc.sd.6 native_area auto
+  pin r4.xc.sd.7 source r4.xc.sd.7 native_area auto
+  via xc@t_xc_r5 m2 to m3
+  pin r4.xa.sd.5 source r4.xa.sd.5 native_area auto
+  via t_xa_r4.xa/r4.xa.sd.5.via m1 to m2
+  via xa@t_xa_r4 m2 to m3
+  pin r4.vss.sd.1 source r4.vss.sd.1 native_area auto
+  via t_vss_r4.vss/r4.vss.sd.1.via m1 to m2
+  pin r4.vss.sd.2 source r4.vss.sd.2 native_area auto
+  via t_vss_r4.vss/r4.vss.sd.2.via m1 to m2
+  pin r4.vss.sd.3 source r4.vss.sd.3 native_area auto
+  via t_vss_r4.vss/r4.vss.sd.3.via m1 to m2
+  pin r4.vss.sd.4 source r4.vss.sd.4 native_area auto
+  via t_vss_r4.vss/r4.vss.sd.4.via m1 to m2
+  via ground_left@t_vss_r4 m2 to m3
+  via ground_right@t_vss_r4 m2 to m3
+  pin r4.ibias.gate.0 source r4.ibias.gate.0 native_area auto
+  via t_ibias_r4.ibias/r4.ibias.gate.0.via m1 to m2
+  via ibias@t_ibias_r4 m2 to m3 on t_ibias_r4.ibias/r4.ibias.gate.0.via t_ibias_r4.ibias/r4.ibias.gate.0.via
+  pin r3.ibias.gate.0 source r3.ibias.gate.0 native_area auto
+  via t_ibias_r3.ibias/r3.ibias.gate.0.via m1 to m2
+  via ibias@t_ibias_r3 m2 to m3 on t_ibias_r3.ibias/r3.ibias.gate.0.via t_ibias_r3.ibias/r3.ibias.gate.0.via
+  pin r3.vss.sd.1 source r3.vss.sd.1 native_area auto
+  via r3_vss.vss/r3.vss.sd.1.via m1 to m2
+  pin r3.vss.sd.2 source r3.vss.sd.2 native_area auto
+  via r3_vss.vss/r3.vss.sd.2.via m1 to m2
+  pin r3.vss.sd.3 source r3.vss.sd.3 native_area auto
+  via r3_vss.vss/r3.vss.sd.3.via m1 to m2
+  pin r3.vss.sd.4 source r3.vss.sd.4 native_area auto
+  via r3_vss.vss/r3.vss.sd.4.via m1 to m2
+  via ground_left@r3_vss m2 to m3
+  via ground_right@r3_vss m2 to m3
+  pin r3.xb.sd.5 source r3.xb.sd.5 native_area auto
+  via t_xb_r3.xb/r3.xb.sd.5.via m1 to m2
+  pin r3.xb.sd.6 source r3.xb.sd.6 native_area auto
+  via t_xb_r3.xb/r3.xb.sd.6.via m1 to m2
+  pin r2.xb.sd.5 source r2.xb.sd.5 native_area auto
+  pin r2.xb.sd.6 source r2.xb.sd.6 native_area auto
+  via xb@t_xb_r3 m2 to m3
+  pin r3.xd.sd.7 source r3.xd.sd.7 native_area auto
+  via middle_xd.xd/r3.xd.sd.7.via m1 to m2
+  pin r2.xd.sd.7 source r2.xd.sd.7 native_area auto
+  via xd@middle_xd m2 to m3
+  pin r2.vss.sd.1 source r2.vss.sd.1 native_area auto
+  via r2_vss.vss/r2.vss.sd.1.via m1 to m2
+  pin r2.vss.sd.2 source r2.vss.sd.2 native_area auto
+  via r2_vss.vss/r2.vss.sd.2.via m1 to m2
+  pin r2.vss.sd.3 source r2.vss.sd.3 native_area auto
+  via r2_vss.vss/r2.vss.sd.3.via m1 to m2
+  pin r2.vss.sd.4 source r2.vss.sd.4 native_area auto
+  via r2_vss.vss/r2.vss.sd.4.via m1 to m2
+  via ground_left@r2_vss m2 to m3
+  via ground_right@r2_vss m2 to m3
+  pin r2.ibias.gate.0 source r2.ibias.gate.0 native_area auto
+  via t_ibias_r2.ibias/r2.ibias.gate.0.via m1 to m2
+  via ibias@t_ibias_r2 m2 to m3 on t_ibias_r2.ibias/r2.ibias.gate.0.via t_ibias_r2.ibias/r2.ibias.gate.0.via
+  pin r1.ibias.gate.0 source r1.ibias.gate.0 native_area auto
+  via t_ibias_r1.ibias/r1.ibias.gate.0.via m1 to m2
+  via ibias@t_ibias_r1 m2 to m3 on t_ibias_r1.ibias/r1.ibias.gate.0.via t_ibias_r1.ibias/r1.ibias.gate.0.via
+  pin r1.vss.sd.1 source r1.vss.sd.1 native_area auto
+  via t_vss_r1.vss/r1.vss.sd.1.via m1 to m2
+  pin r1.vss.sd.2 source r1.vss.sd.2 native_area auto
+  via t_vss_r1.vss/r1.vss.sd.2.via m1 to m2
+  pin r1.vss.sd.3 source r1.vss.sd.3 native_area auto
+  via t_vss_r1.vss/r1.vss.sd.3.via m1 to m2
+  pin r1.vss.sd.4 source r1.vss.sd.4 native_area auto
+  via t_vss_r1.vss/r1.vss.sd.4.via m1 to m2
+  via ground_left@t_vss_r1 m2 to m3
+  via ground_right@t_vss_r1 m2 to m3
+  pin r1.xa.sd.5 source r1.xa.sd.5 native_area auto
+  via t_xa_r1.xa/r1.xa.sd.5.via m1 to m2
+  via xa@t_xa_r1 m2 to m3
+  pin r1.xc.sd.6 source r1.xc.sd.6 native_area auto
+  via t_xc_r1.xc/r1.xc.sd.6.via m1 to m2
+  pin r1.xc.sd.7 source r1.xc.sd.7 native_area auto
+  via t_xc_r1.xc/r1.xc.sd.7.via m1 to m2
+  pin r0.xc.sd.6 source r0.xc.sd.6 native_area auto
+  pin r0.xc.sd.7 source r0.xc.sd.7 native_area auto
+  via xc@t_xc_r1 m2 to m3
+  pin r0.ibias.sd.1 source r0.ibias.sd.1 native_area auto
+  via t_ibias_r0.ibias/r0.ibias.sd.1.via m1 to m2
+  via ibias@t_ibias_r0 m2 to m3 on t_ibias_r0.ibias/r0.ibias.sd.1.via t_ibias_r0.ibias/r0.ibias.sd.1.via
+  pin r0.vss.sd.2 source r0.vss.sd.2 native_area auto
+  via t_vss_r0.vss/r0.vss.sd.2.via m1 to m2
+  pin r0.vss.sd.3 source r0.vss.sd.3 native_area auto
+  via t_vss_r0.vss/r0.vss.sd.3.via m1 to m2
+  pin r0.vss.sd.4 source r0.vss.sd.4 native_area auto
+  via t_vss_r0.vss/r0.vss.sd.4.via m1 to m2
+  pin r0.vss.sd.5 source r0.vss.sd.5 native_area auto
+  via t_vss_r0.vss/r0.vss.sd.5.via m1 to m2
+  via ground_left@t_vss_r0 m2 to m3
+  via ground_right@t_vss_r0 m2 to m3
+  pin r0.ibias.gate.0 source r0.ibias.gate.0 native_area auto
+  via t_ibias_r0_2.ibias/r0.ibias.gate.0.via m1 to m2
+  via ibias@t_ibias_r0_2 m2 to m3 on t_ibias_r0_2.ibias/r0.ibias.gate.0.via t_ibias_r0_2.ibias/r0.ibias.gate.0.via
+  pin strap.vss.top-ground_right/top.pin source top.rail native_area off
+  via strap.vss.top-ground_right/top m1 to m2 at strap.vss.top-ground_right/top.pin
+  via ground_right@strap.vss.top-ground_right m2 to m3
+  pin strap.vss.tapc-ground_right/tapc.pin source tapc.rail native_area off
+  via strap.vss.tapc-ground_right/tapc m1 to m2 at strap.vss.tapc-ground_right/tapc.pin
+  via ground_right@strap.vss.tapc-ground_right m2 to m3
+  pin strap.vss.tapb-ground_right/tapb.pin source tapb.rail native_area off
+  via strap.vss.tapb-ground_right/tapb m1 to m2 at strap.vss.tapb-ground_right/tapb.pin
+  via ground_right@strap.vss.tapb-ground_right m2 to m3
+  via ground_left@strap.vss.ground_left-tap3 m2 to m3
+  pin strap.vss.ground_left-tap3/tap3.pin source tap3.rail native_area off
+  via strap.vss.ground_left-tap3/tap3 m1 to m2 at strap.vss.ground_left-tap3/tap3.pin
+  pin strap.vss.tap3-ground_right/tap3.pin source tap3.rail native_area off
+  via strap.vss.tap3-ground_right/tap3 m1 to m2 at strap.vss.tap3-ground_right/tap3.pin
+  via ground_right@strap.vss.tap3-ground_right m2 to m3
+  via ground_left@strap.vss.ground_left-tap2 m2 to m3
+  pin strap.vss.ground_left-tap2/tap2.pin source tap2.rail native_area off
+  via strap.vss.ground_left-tap2/tap2 m1 to m2 at strap.vss.ground_left-tap2/tap2.pin
+  pin strap.vss.tap2-ground_right/tap2.pin source tap2.rail native_area off
+  via strap.vss.tap2-ground_right/tap2 m1 to m2 at strap.vss.tap2-ground_right/tap2.pin
+  via ground_right@strap.vss.tap2-ground_right m2 to m3
+  via ground_left@strap.vss.ground_left-tap1 m2 to m3
+  pin strap.vss.ground_left-tap1/tap1.pin source tap1.rail native_area off
+  via strap.vss.ground_left-tap1/tap1 m1 to m2 at strap.vss.ground_left-tap1/tap1.pin
+  pin strap.vss.tap1-ground_right/tap1.pin source tap1.rail native_area off
+  via strap.vss.tap1-ground_right/tap1 m1 to m2 at strap.vss.tap1-ground_right/tap1.pin
+  via ground_right@strap.vss.tap1-ground_right m2 to m3
+  via ground_left@strap.vss.ground_left-tap0 m2 to m3
+  pin strap.vss.ground_left-tap0/tap0.pin source tap0.rail native_area off
+  via strap.vss.ground_left-tap0/tap0 m1 to m2 at strap.vss.ground_left-tap0/tap0.pin
+  pin strap.vss.tap0-ground_right/tap0.pin source tap0.rail native_area off
+  via strap.vss.tap0-ground_right/tap0 m1 to m2 at strap.vss.tap0-ground_right/tap0.pin
+  via ground_right@strap.vss.tap0-ground_right m2 to m3
+segments:
+  c/bottom-t_c_swc on m3: c.bottom up to c@t_c_swc
+  cn/bottom-t_cn_swc on m3: cn.bottom up to cn@t_cn_swc
+  b/bottom-t_b_swb on m3: b.bottom up to b@t_b_swb
+  bn/bottom-t_bn_swb on m3: bn.bottom up to bn@t_bn_swb
+  a/bottom-t_a_swa on m3: a.bottom up to a@t_a_swa
+  an/bottom-t_an_swa on m3: an.bottom up to an@t_an_swa
+  vdd/bottom-t_vdd_swa on m3: vdd.bottom up to vdd@t_vdd_swa
+  ground_left/t_vss_r5-tap3 on m3: ground_left@t_vss_r5 up to ground_left@strap.vss.ground_left-tap3
+  ground_left/t_vss_r4-t_vss_r5 on m3: ground_left@t_vss_r4 up to ground_left@t_vss_r5
+  ground_left/tap2-t_vss_r4 on m3: ground_left@strap.vss.ground_left-tap2 up to ground_left@t_vss_r4
+  ground_left/r3_vss-tap2 on m3: ground_left@r3_vss up to ground_left@strap.vss.ground_left-tap2
+  ground_left/r2_vss-r3_vss on m3: ground_left@r2_vss up to ground_left@r3_vss
+  ground_left/tap1-r2_vss on m3: ground_left@strap.vss.ground_left-tap1 up to ground_left@r2_vss
+  ground_left/t_vss_r1-tap1 on m3: ground_left@t_vss_r1 up to ground_left@strap.vss.ground_left-tap1
+  ground_left/t_vss_r0-t_vss_r1 on m3: ground_left@t_vss_r0 up to ground_left@t_vss_r1
+  ground_left/tap0-t_vss_r0 on m3: ground_left@strap.vss.ground_left-tap0 up to ground_left@t_vss_r0
+  outp/t_outp_swc-top on m3: outp@t_outp_swc up to outp.top
+  outp/t_outp_swb-t_outp_swc on m3: outp@t_outp_swb up to outp@t_outp_swc
+  outp/t_outp_swa-t_outp_swb on m3: outp@t_outp_swa up to outp@t_outp_swb
+  ibias/t_ibias_r5_2-t_ibias_r5 on m3: ibias@t_ibias_r5_2 up to ibias@t_ibias_r5
+  ibias/t_ibias_r4-t_ibias_r5_2 on m3: ibias@t_ibias_r4 up to ibias@t_ibias_r5_2
+  ibias/t_ibias_r3-t_ibias_r4 on m3: ibias@t_ibias_r3 up to ibias@t_ibias_r4
+  ibias/t_ibias_r2-t_ibias_r3 on m3: ibias@t_ibias_r2 up to ibias@t_ibias_r3
+  ibias/t_ibias_r1-t_ibias_r2 on m3: ibias@t_ibias_r1 up to ibias@t_ibias_r2
+  ibias/t_ibias_r0-t_ibias_r1 on m3: ibias@t_ibias_r0 up to ibias@t_ibias_r1
+  ibias/t_ibias_r0_2-t_ibias_r0 on m3: ibias@t_ibias_r0_2 up to ibias@t_ibias_r0
+  ibias/bottom-t_ibias_r0_2 on m3: ibias.bottom up to ibias@t_ibias_r0_2
+  outn/t_outn_swc-top on m3: outn@t_outn_swc up to outn.top
+  outn/t_outn_swb-t_outn_swc on m3: outn@t_outn_swb up to outn@t_outn_swc
+  outn/t_outn_swa-t_outn_swb on m3: outn@t_outn_swa up to outn@t_outn_swb
+  ground_right/tapc-top on m3: ground_right@strap.vss.tapc-ground_right up to ground_right@strap.vss.top-ground_right
+  ground_right/tapb-tapc on m3: ground_right@strap.vss.tapb-ground_right up to ground_right@strap.vss.tapc-ground_right
+  ground_right/tap3-tapb on m3: ground_right@strap.vss.tap3-ground_right up to ground_right@strap.vss.tapb-ground_right
+  ground_right/t_vss_r5-tap3 on m3: ground_right@t_vss_r5 up to ground_right@strap.vss.tap3-ground_right
+  ground_right/t_vss_r4-t_vss_r5 on m3: ground_right@t_vss_r4 up to ground_right@t_vss_r5
+  ground_right/tap2-t_vss_r4 on m3: ground_right@strap.vss.tap2-ground_right up to ground_right@t_vss_r4
+  ground_right/r3_vss-tap2 on m3: ground_right@r3_vss up to ground_right@strap.vss.tap2-ground_right
+  ground_right/r2_vss-r3_vss on m3: ground_right@r2_vss up to ground_right@r3_vss
+  ground_right/tap1-r2_vss on m3: ground_right@strap.vss.tap1-ground_right up to ground_right@r2_vss
+  ground_right/t_vss_r1-tap1 on m3: ground_right@t_vss_r1 up to ground_right@strap.vss.tap1-ground_right
+  ground_right/t_vss_r0-t_vss_r1 on m3: ground_right@t_vss_r0 up to ground_right@t_vss_r1
+  ground_right/tap0-t_vss_r0 on m3: ground_right@strap.vss.tap0-ground_right up to ground_right@t_vss_r0
+  xd/middle_xd-t_xd_swa on m3: xd@middle_xd up to xd@t_xd_swa
+  xa/t_xa_r4-t_xa_swa on m3: xa@t_xa_r4 up to xa@t_xa_swa
+  xa/t_xa_r1-t_xa_r4 on m3: xa@t_xa_r1 up to xa@t_xa_r4
+  xb/t_xb_r3-t_xb_swb on m3: xb@t_xb_r3 up to xb@t_xb_swb
+  xc/t_xc_r5-t_xc_swc on m3: xc@t_xc_r5 up to xc@t_xc_swc
+  xc/t_xc_r1-t_xc_r5 on m3: xc@t_xc_r1 up to xc@t_xc_r5
+  t_outn_swc.outn/swc.outn.sd.3.escape on m1: swc.outn.sd.3 up to t_outn_swc.outn/swc.outn.sd.3.via
+  t_outn_swc.outn/swc.outn.sd.4.escape on m1: swc.outn.sd.4 up to t_outn_swc.outn/swc.outn.sd.4.via
+  t_outn_swc.outn/swc.outn.sd.5.escape on m1: swc.outn.sd.5 up to t_outn_swc.outn/swc.outn.sd.5.via
+  t_outn_swc.outn/swc.outn.sd.6.escape on m1: swc.outn.sd.6 up to t_outn_swc.outn/swc.outn.sd.6.via
+  t_outn_swc.outn/swc.outn.sd.3-swc.outn.sd.4 on m2: t_outn_swc.outn/swc.outn.sd.3.via right to t_outn_swc.outn/swc.outn.sd.4.via
+  t_outn_swc.outn/swc.outn.sd.4-swc.outn.sd.5 on m2: t_outn_swc.outn/swc.outn.sd.4.via right to t_outn_swc.outn/swc.outn.sd.5.via
+  t_outn_swc.outn/swc.outn.sd.5-swc.outn.sd.6 on m2: t_outn_swc.outn/swc.outn.sd.5.via right to t_outn_swc.outn/swc.outn.sd.6.via
+  t_outn_swc.outn/swc.outn.sd.6-outn on m2: t_outn_swc.outn/swc.outn.sd.6.via right to outn@t_outn_swc
+  t_outp_swc.outp/swc.outp.sd.7.escape on m1: swc.outp.sd.7 up to t_outp_swc.outp/swc.outp.sd.7.via
+  t_outp_swc.outp/swc.outp.sd.8.escape on m1: swc.outp.sd.8 up to t_outp_swc.outp/swc.outp.sd.8.via
+  t_outp_swc.outp/swc.outp.sd.9.escape on m1: swc.outp.sd.9 up to t_outp_swc.outp/swc.outp.sd.9.via
+  t_outp_swc.outp/swc.outp.sd.10.escape on m1: swc.outp.sd.10 up to t_outp_swc.outp/swc.outp.sd.10.via
+  t_outp_swc.outp/outp-swc.outp.sd.7 on m2: outp@t_outp_swc right to t_outp_swc.outp/swc.outp.sd.7.via
+  t_outp_swc.outp/swc.outp.sd.7-swc.outp.sd.8 on m2: t_outp_swc.outp/swc.outp.sd.7.via right to t_outp_swc.outp/swc.outp.sd.8.via
+  t_outp_swc.outp/swc.outp.sd.8-swc.outp.sd.9 on m2: t_outp_swc.outp/swc.outp.sd.8.via right to t_outp_swc.outp/swc.outp.sd.9.via
+  t_outp_swc.outp/swc.outp.sd.9-swc.outp.sd.10 on m2: t_outp_swc.outp/swc.outp.sd.9.via right to t_outp_swc.outp/swc.outp.sd.10.via
+  t_xc_swc.xc/swc.xc.sd.11.escape on m1: swc.xc.sd.11 up to t_xc_swc.xc/swc.xc.sd.11.via
+  t_xc_swc.xc/swc.xc.sd.12.escape on m1: swc.xc.sd.12 up to t_xc_swc.xc/swc.xc.sd.12.via
+  t_xc_swc.xc/swc.xc.sd.13.escape on m1: swc.xc.sd.13 up to t_xc_swc.xc/swc.xc.sd.13.via
+  t_xc_swc.xc/swc.xc.sd.14.escape on m1: swc.xc.sd.14 up to t_xc_swc.xc/swc.xc.sd.14.via
+  t_xc_swc.xc/swc.xc.sd.15.escape on m1: swc.xc.sd.15 up to t_xc_swc.xc/swc.xc.sd.15.via
+  t_xc_swc.xc/swc.xc.sd.16.escape on m1: swc.xc.sd.16 up to t_xc_swc.xc/swc.xc.sd.16.via
+  t_xc_swc.xc/swc.xc.sd.17.escape on m1: swc.xc.sd.17 up to t_xc_swc.xc/swc.xc.sd.17.via
+  t_xc_swc.xc/swc.xc.sd.18.escape on m1: swc.xc.sd.18 up to t_xc_swc.xc/swc.xc.sd.18.via
+  t_xc_swc.xc/swc.xc.sd.19.escape on m1: swc.xc.sd.19 up to t_xc_swc.xc/swc.xc.sd.19.via
+  t_xc_swc.xc/swc.xc.sd.11-swc.xc.sd.12 on m2: t_xc_swc.xc/swc.xc.sd.11.via right to t_xc_swc.xc/swc.xc.sd.12.via
+  t_xc_swc.xc/swc.xc.sd.12-swc.xc.sd.13 on m2: t_xc_swc.xc/swc.xc.sd.12.via right to t_xc_swc.xc/swc.xc.sd.13.via
+  t_xc_swc.xc/swc.xc.sd.13-swc.xc.sd.14 on m2: t_xc_swc.xc/swc.xc.sd.13.via right to t_xc_swc.xc/swc.xc.sd.14.via
+  t_xc_swc.xc/swc.xc.sd.14-swc.xc.sd.15 on m2: t_xc_swc.xc/swc.xc.sd.14.via right to t_xc_swc.xc/swc.xc.sd.15.via
+  t_xc_swc.xc/swc.xc.sd.15-swc.xc.sd.16 on m2: t_xc_swc.xc/swc.xc.sd.15.via right to t_xc_swc.xc/swc.xc.sd.16.via
+  t_xc_swc.xc/swc.xc.sd.16-swc.xc.sd.17 on m2: t_xc_swc.xc/swc.xc.sd.16.via right to t_xc_swc.xc/swc.xc.sd.17.via
+  t_xc_swc.xc/swc.xc.sd.17-swc.xc.sd.18 on m2: t_xc_swc.xc/swc.xc.sd.17.via right to t_xc_swc.xc/swc.xc.sd.18.via
+  t_xc_swc.xc/swc.xc.sd.18-swc.xc.sd.19 on m2: t_xc_swc.xc/swc.xc.sd.18.via right to t_xc_swc.xc/swc.xc.sd.19.via
+  t_xc_swc.xc/swc.xc.sd.19-xc on m2: t_xc_swc.xc/swc.xc.sd.19.via right to xc@t_xc_swc
+  t_c_swc.c/swc.c.gate.0.escape on m1: swc.c.gate.0 down to t_c_swc.c/swc.c.gate.0.via
+  t_c_swc.c/swc.c.gate.1.escape on m1: swc.c.gate.1 down to t_c_swc.c/swc.c.gate.1.via
+  t_c_swc.c/c-swc.c.gate.0 on m2: c@t_c_swc right to t_c_swc.c/swc.c.gate.0.via
+  t_c_swc.c/swc.c.gate.0-swc.c.gate.1 on m2: t_c_swc.c/swc.c.gate.0.via right to t_c_swc.c/swc.c.gate.1.via
+  t_cn_swc.cn/swc.cn.gate.2.escape on m1: swc.cn.gate.2 down to t_cn_swc.cn/swc.cn.gate.2.via
+  t_cn_swc.cn/cn-swc.cn.gate.2 on m2: cn@t_cn_swc right to t_cn_swc.cn/swc.cn.gate.2.via
+  t_outn_swb.outn/swb.outn.sd.3.escape on m1: swb.outn.sd.3 up to t_outn_swb.outn/swb.outn.sd.3.via
+  t_outn_swb.outn/swb.outn.sd.4.escape on m1: swb.outn.sd.4 up to t_outn_swb.outn/swb.outn.sd.4.via
+  t_outn_swb.outn/swb.outn.sd.3-swb.outn.sd.4 on m2: t_outn_swb.outn/swb.outn.sd.3.via right to t_outn_swb.outn/swb.outn.sd.4.via
+  t_outn_swb.outn/swb.outn.sd.4-outn on m2: t_outn_swb.outn/swb.outn.sd.4.via right to outn@t_outn_swb
+  t_outp_swb.outp/swb.outp.sd.5.escape on m1: swb.outp.sd.5 up to t_outp_swb.outp/swb.outp.sd.5.via
+  t_outp_swb.outp/swb.outp.sd.6.escape on m1: swb.outp.sd.6 up to t_outp_swb.outp/swb.outp.sd.6.via
+  t_outp_swb.outp/outp-swb.outp.sd.5 on m2: outp@t_outp_swb right to t_outp_swb.outp/swb.outp.sd.5.via
+  t_outp_swb.outp/swb.outp.sd.5-swb.outp.sd.6 on m2: t_outp_swb.outp/swb.outp.sd.5.via right to t_outp_swb.outp/swb.outp.sd.6.via
+  t_xb_swb.xb/swb.xb.sd.7.escape on m1: swb.xb.sd.7 up to t_xb_swb.xb/swb.xb.sd.7.via
+  t_xb_swb.xb/swb.xb.sd.8.escape on m1: swb.xb.sd.8 up to t_xb_swb.xb/swb.xb.sd.8.via
+  t_xb_swb.xb/swb.xb.sd.9.escape on m1: swb.xb.sd.9 up to t_xb_swb.xb/swb.xb.sd.9.via
+  t_xb_swb.xb/swb.xb.sd.10.escape on m1: swb.xb.sd.10 up to t_xb_swb.xb/swb.xb.sd.10.via
+  t_xb_swb.xb/swb.xb.sd.11.escape on m1: swb.xb.sd.11 up to t_xb_swb.xb/swb.xb.sd.11.via
+  t_xb_swb.xb/swb.xb.sd.7-swb.xb.sd.8 on m2: t_xb_swb.xb/swb.xb.sd.7.via right to t_xb_swb.xb/swb.xb.sd.8.via
+  t_xb_swb.xb/swb.xb.sd.8-swb.xb.sd.9 on m2: t_xb_swb.xb/swb.xb.sd.8.via right to t_xb_swb.xb/swb.xb.sd.9.via
+  t_xb_swb.xb/swb.xb.sd.9-swb.xb.sd.10 on m2: t_xb_swb.xb/swb.xb.sd.9.via right to t_xb_swb.xb/swb.xb.sd.10.via
+  t_xb_swb.xb/swb.xb.sd.10-swb.xb.sd.11 on m2: t_xb_swb.xb/swb.xb.sd.10.via right to t_xb_swb.xb/swb.xb.sd.11.via
+  t_xb_swb.xb/swb.xb.sd.11-xb on m2: t_xb_swb.xb/swb.xb.sd.11.via right to xb@t_xb_swb
+  t_b_swb.b/swb.b.gate.0.escape on m1: swb.b.gate.0 down to t_b_swb.b/swb.b.gate.0.via
+  t_b_swb.b/swb.b.gate.1.escape on m1: swb.b.gate.1 down to t_b_swb.b/swb.b.gate.1.via
+  t_b_swb.b/b-swb.b.gate.0 on m2: b@t_b_swb right to t_b_swb.b/swb.b.gate.0.via
+  t_b_swb.b/swb.b.gate.0-swb.b.gate.1 on m2: t_b_swb.b/swb.b.gate.0.via right to t_b_swb.b/swb.b.gate.1.via
+  t_bn_swb.bn/swb.bn.gate.2.escape on m1: swb.bn.gate.2 down to t_bn_swb.bn/swb.bn.gate.2.via
+  t_bn_swb.bn/bn-swb.bn.gate.2 on m2: bn@t_bn_swb right to t_bn_swb.bn/swb.bn.gate.2.via
+  t_outn_swa.outn/swa.outn.sd.5.escape on m1: swa.outn.sd.5 up to t_outn_swa.outn/swa.outn.sd.5.via
+  t_outn_swa.outn/swa.outn.sd.6.escape on m1: swa.outn.sd.6 up to t_outn_swa.outn/swa.outn.sd.6.via
+  t_outn_swa.outn/swa.outn.sd.5-swa.outn.sd.6 on m2: t_outn_swa.outn/swa.outn.sd.5.via right to t_outn_swa.outn/swa.outn.sd.6.via
+  t_outn_swa.outn/swa.outn.sd.6-outn on m2: t_outn_swa.outn/swa.outn.sd.6.via right to outn@t_outn_swa
+  t_outp_swa.outp/swa.outp.sd.7.escape on m1: swa.outp.sd.7 up to t_outp_swa.outp/swa.outp.sd.7.via
+  t_outp_swa.outp/swa.outp.sd.8.escape on m1: swa.outp.sd.8 up to t_outp_swa.outp/swa.outp.sd.8.via
+  t_outp_swa.outp/outp-swa.outp.sd.7 on m2: outp@t_outp_swa right to t_outp_swa.outp/swa.outp.sd.7.via
+  t_outp_swa.outp/swa.outp.sd.7-swa.outp.sd.8 on m2: t_outp_swa.outp/swa.outp.sd.7.via right to t_outp_swa.outp/swa.outp.sd.8.via
+  t_xa_swa.xa/swa.xa.sd.9.escape on m1: swa.xa.sd.9 up to t_xa_swa.xa/swa.xa.sd.9.via
+  t_xa_swa.xa/swa.xa.sd.10.escape on m1: swa.xa.sd.10 up to t_xa_swa.xa/swa.xa.sd.10.via
+  t_xa_swa.xa/swa.xa.sd.9-swa.xa.sd.10 on m2: t_xa_swa.xa/swa.xa.sd.9.via right to t_xa_swa.xa/swa.xa.sd.10.via
+  t_xa_swa.xa/swa.xa.sd.10-xa on m2: t_xa_swa.xa/swa.xa.sd.10.via right to xa@t_xa_swa
+  t_xd_swa.xd/swa.xd.sd.11.escape on m1: swa.xd.sd.11 up to t_xd_swa.xd/swa.xd.sd.11.via
+  t_xd_swa.xd/swa.xd.sd.11-xd on m2: t_xd_swa.xd/swa.xd.sd.11.via right to xd@t_xd_swa
+  t_a_swa.a/swa.a.gate.0.escape on m1: swa.a.gate.0 down to t_a_swa.a/swa.a.gate.0.via
+  t_a_swa.a/swa.a.gate.1.escape on m1: swa.a.gate.1 down to t_a_swa.a/swa.a.gate.1.via
+  t_a_swa.a/a-swa.a.gate.0 on m2: a@t_a_swa right to t_a_swa.a/swa.a.gate.0.via
+  t_a_swa.a/swa.a.gate.0-swa.a.gate.1 on m2: t_a_swa.a/swa.a.gate.0.via right to t_a_swa.a/swa.a.gate.1.via
+  t_an_swa.an/swa.an.gate.2.escape on m1: swa.an.gate.2 down to t_an_swa.an/swa.an.gate.2.via
+  t_an_swa.an/swa.an.gate.3.escape on m1: swa.an.gate.3 down to t_an_swa.an/swa.an.gate.3.via
+  t_an_swa.an/an-swa.an.gate.2 on m2: an@t_an_swa right to t_an_swa.an/swa.an.gate.2.via
+  t_an_swa.an/swa.an.gate.2-swa.an.gate.3 on m2: t_an_swa.an/swa.an.gate.2.via right to t_an_swa.an/swa.an.gate.3.via
+  t_vdd_swa.vdd/swa.vdd.gate.4.escape on m1: swa.vdd.gate.4 down to t_vdd_swa.vdd/swa.vdd.gate.4.via
+  t_vdd_swa.vdd/vdd-swa.vdd.gate.4 on m2: vdd@t_vdd_swa right to t_vdd_swa.vdd/swa.vdd.gate.4.via
+  t_ibias_r5.ibias/r5.ibias.gate.0.escape on m1: r5.ibias.gate.0 up to t_ibias_r5.ibias/r5.ibias.gate.0.via
+  t_vss_r5.vss/r5.vss.sd.2.escape on m1: r5.vss.sd.2 up to t_vss_r5.vss/r5.vss.sd.2.via
+  t_vss_r5.vss/r5.vss.sd.3.escape on m1: r5.vss.sd.3 up to t_vss_r5.vss/r5.vss.sd.3.via
+  t_vss_r5.vss/r5.vss.sd.4.escape on m1: r5.vss.sd.4 up to t_vss_r5.vss/r5.vss.sd.4.via
+  t_vss_r5.vss/r5.vss.sd.5.escape on m1: r5.vss.sd.5 up to t_vss_r5.vss/r5.vss.sd.5.via
+  t_vss_r5.vss/ground_left-r5.vss.sd.2 on m2: ground_left@t_vss_r5 right to t_vss_r5.vss/r5.vss.sd.2.via
+  t_vss_r5.vss/r5.vss.sd.2-r5.vss.sd.3 on m2: t_vss_r5.vss/r5.vss.sd.2.via right to t_vss_r5.vss/r5.vss.sd.3.via
+  t_vss_r5.vss/r5.vss.sd.3-r5.vss.sd.4 on m2: t_vss_r5.vss/r5.vss.sd.3.via right to t_vss_r5.vss/r5.vss.sd.4.via
+  t_vss_r5.vss/r5.vss.sd.4-r5.vss.sd.5 on m2: t_vss_r5.vss/r5.vss.sd.4.via right to t_vss_r5.vss/r5.vss.sd.5.via
+  t_vss_r5.vss/r5.vss.sd.5-ground_right on m2: t_vss_r5.vss/r5.vss.sd.5.via right to ground_right@t_vss_r5
+  t_ibias_r5_2.ibias/r5.ibias.sd.1.escape on m1: r5.ibias.sd.1 up to t_ibias_r5_2.ibias/r5.ibias.sd.1.via
+  t_xc_r5.xc/r5.xc.sd.6.escape on m1: r5.xc.sd.6 down to t_xc_r5.xc/r5.xc.sd.6.via
+  t_xc_r5.xc/r5.xc.sd.7.escape on m1: r5.xc.sd.7 down to t_xc_r5.xc/r5.xc.sd.7.via
+  t_xc_r5.xc/r4.xc.sd.6.escape on m1: r4.xc.sd.6 up to t_xc_r5.xc/r5.xc.sd.6.via
+  t_xc_r5.xc/r4.xc.sd.7.escape on m1: r4.xc.sd.7 up to t_xc_r5.xc/r5.xc.sd.7.via
+  t_xc_r5.xc/r5.xc.sd.6-r5.xc.sd.7 on m2: t_xc_r5.xc/r5.xc.sd.6.via right to t_xc_r5.xc/r5.xc.sd.7.via
+  t_xc_r5.xc/r5.xc.sd.7-xc on m2: t_xc_r5.xc/r5.xc.sd.7.via right to xc@t_xc_r5
+  t_xa_r4.xa/r4.xa.sd.5.escape on m1: r4.xa.sd.5 up to t_xa_r4.xa/r4.xa.sd.5.via
+  t_xa_r4.xa/r4.xa.sd.5-xa on m2: t_xa_r4.xa/r4.xa.sd.5.via right to xa@t_xa_r4
+  t_vss_r4.vss/r4.vss.sd.1.escape on m1: r4.vss.sd.1 down to t_vss_r4.vss/r4.vss.sd.1.via
+  t_vss_r4.vss/r4.vss.sd.2.escape on m1: r4.vss.sd.2 down to t_vss_r4.vss/r4.vss.sd.2.via
+  t_vss_r4.vss/r4.vss.sd.3.escape on m1: r4.vss.sd.3 down to t_vss_r4.vss/r4.vss.sd.3.via
+  t_vss_r4.vss/r4.vss.sd.4.escape on m1: r4.vss.sd.4 down to t_vss_r4.vss/r4.vss.sd.4.via
+  t_vss_r4.vss/ground_left-r4.vss.sd.1 on m2: ground_left@t_vss_r4 right to t_vss_r4.vss/r4.vss.sd.1.via
+  t_vss_r4.vss/r4.vss.sd.1-r4.vss.sd.2 on m2: t_vss_r4.vss/r4.vss.sd.1.via right to t_vss_r4.vss/r4.vss.sd.2.via
+  t_vss_r4.vss/r4.vss.sd.2-r4.vss.sd.3 on m2: t_vss_r4.vss/r4.vss.sd.2.via right to t_vss_r4.vss/r4.vss.sd.3.via
+  t_vss_r4.vss/r4.vss.sd.3-r4.vss.sd.4 on m2: t_vss_r4.vss/r4.vss.sd.3.via right to t_vss_r4.vss/r4.vss.sd.4.via
+  t_vss_r4.vss/r4.vss.sd.4-ground_right on m2: t_vss_r4.vss/r4.vss.sd.4.via right to ground_right@t_vss_r4
+  t_ibias_r4.ibias/r4.ibias.gate.0.escape on m1: r4.ibias.gate.0 down to t_ibias_r4.ibias/r4.ibias.gate.0.via
+  t_ibias_r3.ibias/r3.ibias.gate.0.escape on m1: r3.ibias.gate.0 up to t_ibias_r3.ibias/r3.ibias.gate.0.via
+  r3_vss.vss/r3.vss.sd.1.escape on m1: r3.vss.sd.1 up to r3_vss.vss/r3.vss.sd.1.via
+  r3_vss.vss/r3.vss.sd.2.escape on m1: r3.vss.sd.2 up to r3_vss.vss/r3.vss.sd.2.via
+  r3_vss.vss/r3.vss.sd.3.escape on m1: r3.vss.sd.3 up to r3_vss.vss/r3.vss.sd.3.via
+  r3_vss.vss/r3.vss.sd.4.escape on m1: r3.vss.sd.4 up to r3_vss.vss/r3.vss.sd.4.via
+  r3_vss.vss/ground_left-r3.vss.sd.1 on m2: ground_left@r3_vss right to r3_vss.vss/r3.vss.sd.1.via
+  r3_vss.vss/r3.vss.sd.1-r3.vss.sd.2 on m2: r3_vss.vss/r3.vss.sd.1.via right to r3_vss.vss/r3.vss.sd.2.via
+  r3_vss.vss/r3.vss.sd.2-r3.vss.sd.3 on m2: r3_vss.vss/r3.vss.sd.2.via right to r3_vss.vss/r3.vss.sd.3.via
+  r3_vss.vss/r3.vss.sd.3-r3.vss.sd.4 on m2: r3_vss.vss/r3.vss.sd.3.via right to r3_vss.vss/r3.vss.sd.4.via
+  r3_vss.vss/r3.vss.sd.4-ground_right on m2: r3_vss.vss/r3.vss.sd.4.via right to ground_right@r3_vss
+  t_xb_r3.xb/r3.xb.sd.5.escape on m1: r3.xb.sd.5 down to t_xb_r3.xb/r3.xb.sd.5.via
+  t_xb_r3.xb/r3.xb.sd.6.escape on m1: r3.xb.sd.6 down to t_xb_r3.xb/r3.xb.sd.6.via
+  t_xb_r3.xb/r2.xb.sd.5.escape on m1: r2.xb.sd.5 up to t_xb_r3.xb/r3.xb.sd.5.via
+  t_xb_r3.xb/r2.xb.sd.6.escape on m1: r2.xb.sd.6 up to t_xb_r3.xb/r3.xb.sd.6.via
+  t_xb_r3.xb/r3.xb.sd.5-r3.xb.sd.6 on m2: t_xb_r3.xb/r3.xb.sd.5.via right to t_xb_r3.xb/r3.xb.sd.6.via
+  t_xb_r3.xb/r3.xb.sd.6-xb on m2: t_xb_r3.xb/r3.xb.sd.6.via right to xb@t_xb_r3
+  middle_xd.xd/r3.xd.sd.7.escape on m1: r3.xd.sd.7 down to middle_xd.xd/r3.xd.sd.7.via
+  middle_xd.xd/r2.xd.sd.7.escape on m1: r2.xd.sd.7 up to middle_xd.xd/r3.xd.sd.7.via
+  middle_xd.xd/r3.xd.sd.7-xd on m2: middle_xd.xd/r3.xd.sd.7.via right to xd@middle_xd
+  r2_vss.vss/r2.vss.sd.1.escape on m1: r2.vss.sd.1 down to r2_vss.vss/r2.vss.sd.1.via
+  r2_vss.vss/r2.vss.sd.2.escape on m1: r2.vss.sd.2 down to r2_vss.vss/r2.vss.sd.2.via
+  r2_vss.vss/r2.vss.sd.3.escape on m1: r2.vss.sd.3 down to r2_vss.vss/r2.vss.sd.3.via
+  r2_vss.vss/r2.vss.sd.4.escape on m1: r2.vss.sd.4 down to r2_vss.vss/r2.vss.sd.4.via
+  r2_vss.vss/ground_left-r2.vss.sd.1 on m2: ground_left@r2_vss right to r2_vss.vss/r2.vss.sd.1.via
+  r2_vss.vss/r2.vss.sd.1-r2.vss.sd.2 on m2: r2_vss.vss/r2.vss.sd.1.via right to r2_vss.vss/r2.vss.sd.2.via
+  r2_vss.vss/r2.vss.sd.2-r2.vss.sd.3 on m2: r2_vss.vss/r2.vss.sd.2.via right to r2_vss.vss/r2.vss.sd.3.via
+  r2_vss.vss/r2.vss.sd.3-r2.vss.sd.4 on m2: r2_vss.vss/r2.vss.sd.3.via right to r2_vss.vss/r2.vss.sd.4.via
+  r2_vss.vss/r2.vss.sd.4-ground_right on m2: r2_vss.vss/r2.vss.sd.4.via right to ground_right@r2_vss
+  t_ibias_r2.ibias/r2.ibias.gate.0.escape on m1: r2.ibias.gate.0 down to t_ibias_r2.ibias/r2.ibias.gate.0.via
+  t_ibias_r1.ibias/r1.ibias.gate.0.escape on m1: r1.ibias.gate.0 up to t_ibias_r1.ibias/r1.ibias.gate.0.via
+  t_vss_r1.vss/r1.vss.sd.1.escape on m1: r1.vss.sd.1 up to t_vss_r1.vss/r1.vss.sd.1.via
+  t_vss_r1.vss/r1.vss.sd.2.escape on m1: r1.vss.sd.2 up to t_vss_r1.vss/r1.vss.sd.2.via
+  t_vss_r1.vss/r1.vss.sd.3.escape on m1: r1.vss.sd.3 up to t_vss_r1.vss/r1.vss.sd.3.via
+  t_vss_r1.vss/r1.vss.sd.4.escape on m1: r1.vss.sd.4 up to t_vss_r1.vss/r1.vss.sd.4.via
+  t_vss_r1.vss/ground_left-r1.vss.sd.1 on m2: ground_left@t_vss_r1 right to t_vss_r1.vss/r1.vss.sd.1.via
+  t_vss_r1.vss/r1.vss.sd.1-r1.vss.sd.2 on m2: t_vss_r1.vss/r1.vss.sd.1.via right to t_vss_r1.vss/r1.vss.sd.2.via
+  t_vss_r1.vss/r1.vss.sd.2-r1.vss.sd.3 on m2: t_vss_r1.vss/r1.vss.sd.2.via right to t_vss_r1.vss/r1.vss.sd.3.via
+  t_vss_r1.vss/r1.vss.sd.3-r1.vss.sd.4 on m2: t_vss_r1.vss/r1.vss.sd.3.via right to t_vss_r1.vss/r1.vss.sd.4.via
+  t_vss_r1.vss/r1.vss.sd.4-ground_right on m2: t_vss_r1.vss/r1.vss.sd.4.via right to ground_right@t_vss_r1
+  t_xa_r1.xa/r1.xa.sd.5.escape on m1: r1.xa.sd.5 down to t_xa_r1.xa/r1.xa.sd.5.via
+  t_xa_r1.xa/r1.xa.sd.5-xa on m2: t_xa_r1.xa/r1.xa.sd.5.via right to xa@t_xa_r1
+  t_xc_r1.xc/r1.xc.sd.6.escape on m1: r1.xc.sd.6 down to t_xc_r1.xc/r1.xc.sd.6.via
+  t_xc_r1.xc/r1.xc.sd.7.escape on m1: r1.xc.sd.7 down to t_xc_r1.xc/r1.xc.sd.7.via
+  t_xc_r1.xc/r0.xc.sd.6.escape on m1: r0.xc.sd.6 up to t_xc_r1.xc/r1.xc.sd.6.via
+  t_xc_r1.xc/r0.xc.sd.7.escape on m1: r0.xc.sd.7 up to t_xc_r1.xc/r1.xc.sd.7.via
+  t_xc_r1.xc/r1.xc.sd.6-r1.xc.sd.7 on m2: t_xc_r1.xc/r1.xc.sd.6.via right to t_xc_r1.xc/r1.xc.sd.7.via
+  t_xc_r1.xc/r1.xc.sd.7-xc on m2: t_xc_r1.xc/r1.xc.sd.7.via right to xc@t_xc_r1
+  t_ibias_r0.ibias/r0.ibias.sd.1.escape on m1: r0.ibias.sd.1 down to t_ibias_r0.ibias/r0.ibias.sd.1.via
+  t_vss_r0.vss/r0.vss.sd.2.escape on m1: r0.vss.sd.2 down to t_vss_r0.vss/r0.vss.sd.2.via
+  t_vss_r0.vss/r0.vss.sd.3.escape on m1: r0.vss.sd.3 down to t_vss_r0.vss/r0.vss.sd.3.via
+  t_vss_r0.vss/r0.vss.sd.4.escape on m1: r0.vss.sd.4 down to t_vss_r0.vss/r0.vss.sd.4.via
+  t_vss_r0.vss/r0.vss.sd.5.escape on m1: r0.vss.sd.5 down to t_vss_r0.vss/r0.vss.sd.5.via
+  t_vss_r0.vss/ground_left-r0.vss.sd.2 on m2: ground_left@t_vss_r0 right to t_vss_r0.vss/r0.vss.sd.2.via
+  t_vss_r0.vss/r0.vss.sd.2-r0.vss.sd.3 on m2: t_vss_r0.vss/r0.vss.sd.2.via right to t_vss_r0.vss/r0.vss.sd.3.via
+  t_vss_r0.vss/r0.vss.sd.3-r0.vss.sd.4 on m2: t_vss_r0.vss/r0.vss.sd.3.via right to t_vss_r0.vss/r0.vss.sd.4.via
+  t_vss_r0.vss/r0.vss.sd.4-r0.vss.sd.5 on m2: t_vss_r0.vss/r0.vss.sd.4.via right to t_vss_r0.vss/r0.vss.sd.5.via
+  t_vss_r0.vss/r0.vss.sd.5-ground_right on m2: t_vss_r0.vss/r0.vss.sd.5.via right to ground_right@t_vss_r0
+  t_ibias_r0_2.ibias/r0.ibias.gate.0.escape on m1: r0.ibias.gate.0 down to t_ibias_r0_2.ibias/r0.ibias.gate.0.via
+  strap.vss.top-ground_right/top-ground_right on m2: strap.vss.top-ground_right/top right to ground_right@strap.vss.top-ground_right
+  strap.vss.tapc-ground_right/tapc-ground_right on m2: strap.vss.tapc-ground_right/tapc right to ground_right@strap.vss.tapc-ground_right
+  strap.vss.tapb-ground_right/tapb-ground_right on m2: strap.vss.tapb-ground_right/tapb right to ground_right@strap.vss.tapb-ground_right
+  strap.vss.ground_left-tap3/ground_left-tap3 on m2: ground_left@strap.vss.ground_left-tap3 right to strap.vss.ground_left-tap3/tap3
+  strap.vss.tap3-ground_right/tap3-ground_right on m2: strap.vss.tap3-ground_right/tap3 right to ground_right@strap.vss.tap3-ground_right
+  strap.vss.r5-r4/r4.vss.sd.1-r5.vss.sd.2 on m1: r4.vss.sd.1 up to r5.vss.sd.2
+  strap.vss.r5-r4/r4.vss.sd.2-r5.vss.sd.3 on m1: r4.vss.sd.2 up to r5.vss.sd.3
+  strap.vss.r5-r4/r4.vss.sd.3-r5.vss.sd.4 on m1: r4.vss.sd.3 up to r5.vss.sd.4
+  strap.vss.r5-r4/r4.vss.sd.4-r5.vss.sd.5 on m1: r4.vss.sd.4 up to r5.vss.sd.5
+  strap.vss.ground_left-tap2/ground_left-tap2 on m2: ground_left@strap.vss.ground_left-tap2 right to strap.vss.ground_left-tap2/tap2
+  strap.vss.tap2-ground_right/tap2-ground_right on m2: strap.vss.tap2-ground_right/tap2 right to ground_right@strap.vss.tap2-ground_right
+  strap.vss.r3-r2/r2.vss.sd.1-r3.vss.sd.1 on m1: r2.vss.sd.1 up to r3.vss.sd.1
+  strap.vss.r3-r2/r2.vss.sd.2-r3.vss.sd.2 on m1: r2.vss.sd.2 up to r3.vss.sd.2
+  strap.vss.r3-r2/r2.vss.sd.3-r3.vss.sd.3 on m1: r2.vss.sd.3 up to r3.vss.sd.3
+  strap.vss.r3-r2/r2.vss.sd.4-r3.vss.sd.4 on m1: r2.vss.sd.4 up to r3.vss.sd.4
+  strap.vss.ground_left-tap1/ground_left-tap1 on m2: ground_left@strap.vss.ground_left-tap1 right to strap.vss.ground_left-tap1/tap1
+  strap.vss.tap1-ground_right/tap1-ground_right on m2: strap.vss.tap1-ground_right/tap1 right to ground_right@strap.vss.tap1-ground_right
+  strap.vss.r1-r0/r0.vss.sd.2-r1.vss.sd.1 on m1: r0.vss.sd.2 up to r1.vss.sd.1
+  strap.vss.r1-r0/r0.vss.sd.3-r1.vss.sd.2 on m1: r0.vss.sd.3 up to r1.vss.sd.2
+  strap.vss.r1-r0/r0.vss.sd.4-r1.vss.sd.3 on m1: r0.vss.sd.4 up to r1.vss.sd.3
+  strap.vss.r1-r0/r0.vss.sd.5-r1.vss.sd.4 on m1: r0.vss.sd.5 up to r1.vss.sd.4
+  strap.vss.ground_left-tap0/ground_left-tap0 on m2: ground_left@strap.vss.ground_left-tap0 right to strap.vss.ground_left-tap0/tap0
+  strap.vss.tap0-ground_right/tap0-ground_right on m2: strap.vss.tap0-ground_right/tap0 right to ground_right@strap.vss.tap0-ground_right
+accesses:
+  t_outn_swc.outn/swc.outn.sd.3 of swc.outn.sd.3 at t_outn_swc.outn/swc.outn.sd.3.via up, envelope [t_outn_swc.outn/swc.outn.sd.3.via, t_outn_swc.outn/swc.outn.sd.4.via, t_outn_swc.outn/swc.outn.sd.5.via, t_outn_swc.outn/swc.outn.sd.6.via]
+  t_outn_swc.outn/swc.outn.sd.4 of swc.outn.sd.4 at t_outn_swc.outn/swc.outn.sd.4.via up, envelope [t_outn_swc.outn/swc.outn.sd.3.via, t_outn_swc.outn/swc.outn.sd.4.via, t_outn_swc.outn/swc.outn.sd.5.via, t_outn_swc.outn/swc.outn.sd.6.via]
+  t_outn_swc.outn/swc.outn.sd.5 of swc.outn.sd.5 at t_outn_swc.outn/swc.outn.sd.5.via up, envelope [t_outn_swc.outn/swc.outn.sd.3.via, t_outn_swc.outn/swc.outn.sd.4.via, t_outn_swc.outn/swc.outn.sd.5.via, t_outn_swc.outn/swc.outn.sd.6.via]
+  t_outn_swc.outn/swc.outn.sd.6 of swc.outn.sd.6 at t_outn_swc.outn/swc.outn.sd.6.via up, envelope [t_outn_swc.outn/swc.outn.sd.3.via, t_outn_swc.outn/swc.outn.sd.4.via, t_outn_swc.outn/swc.outn.sd.5.via, t_outn_swc.outn/swc.outn.sd.6.via]
+  t_outp_swc.outp/swc.outp.sd.7 of swc.outp.sd.7 at t_outp_swc.outp/swc.outp.sd.7.via up, envelope [t_outp_swc.outp/swc.outp.sd.7.via, t_outp_swc.outp/swc.outp.sd.8.via, t_outp_swc.outp/swc.outp.sd.9.via, t_outp_swc.outp/swc.outp.sd.10.via]
+  t_outp_swc.outp/swc.outp.sd.8 of swc.outp.sd.8 at t_outp_swc.outp/swc.outp.sd.8.via up, envelope [t_outp_swc.outp/swc.outp.sd.7.via, t_outp_swc.outp/swc.outp.sd.8.via, t_outp_swc.outp/swc.outp.sd.9.via, t_outp_swc.outp/swc.outp.sd.10.via]
+  t_outp_swc.outp/swc.outp.sd.9 of swc.outp.sd.9 at t_outp_swc.outp/swc.outp.sd.9.via up, envelope [t_outp_swc.outp/swc.outp.sd.7.via, t_outp_swc.outp/swc.outp.sd.8.via, t_outp_swc.outp/swc.outp.sd.9.via, t_outp_swc.outp/swc.outp.sd.10.via]
+  t_outp_swc.outp/swc.outp.sd.10 of swc.outp.sd.10 at t_outp_swc.outp/swc.outp.sd.10.via up, envelope [t_outp_swc.outp/swc.outp.sd.7.via, t_outp_swc.outp/swc.outp.sd.8.via, t_outp_swc.outp/swc.outp.sd.9.via, t_outp_swc.outp/swc.outp.sd.10.via]
+  t_xc_swc.xc/swc.xc.sd.11 of swc.xc.sd.11 at t_xc_swc.xc/swc.xc.sd.11.via up, envelope [t_xc_swc.xc/swc.xc.sd.11.via, t_xc_swc.xc/swc.xc.sd.12.via, t_xc_swc.xc/swc.xc.sd.13.via, t_xc_swc.xc/swc.xc.sd.14.via, t_xc_swc.xc/swc.xc.sd.15.via, t_xc_swc.xc/swc.xc.sd.16.via, t_xc_swc.xc/swc.xc.sd.17.via, t_xc_swc.xc/swc.xc.sd.18.via, t_xc_swc.xc/swc.xc.sd.19.via]
+  t_xc_swc.xc/swc.xc.sd.12 of swc.xc.sd.12 at t_xc_swc.xc/swc.xc.sd.12.via up, envelope [t_xc_swc.xc/swc.xc.sd.11.via, t_xc_swc.xc/swc.xc.sd.12.via, t_xc_swc.xc/swc.xc.sd.13.via, t_xc_swc.xc/swc.xc.sd.14.via, t_xc_swc.xc/swc.xc.sd.15.via, t_xc_swc.xc/swc.xc.sd.16.via, t_xc_swc.xc/swc.xc.sd.17.via, t_xc_swc.xc/swc.xc.sd.18.via, t_xc_swc.xc/swc.xc.sd.19.via]
+  t_xc_swc.xc/swc.xc.sd.13 of swc.xc.sd.13 at t_xc_swc.xc/swc.xc.sd.13.via up, envelope [t_xc_swc.xc/swc.xc.sd.11.via, t_xc_swc.xc/swc.xc.sd.12.via, t_xc_swc.xc/swc.xc.sd.13.via, t_xc_swc.xc/swc.xc.sd.14.via, t_xc_swc.xc/swc.xc.sd.15.via, t_xc_swc.xc/swc.xc.sd.16.via, t_xc_swc.xc/swc.xc.sd.17.via, t_xc_swc.xc/swc.xc.sd.18.via, t_xc_swc.xc/swc.xc.sd.19.via]
+  t_xc_swc.xc/swc.xc.sd.14 of swc.xc.sd.14 at t_xc_swc.xc/swc.xc.sd.14.via up, envelope [t_xc_swc.xc/swc.xc.sd.11.via, t_xc_swc.xc/swc.xc.sd.12.via, t_xc_swc.xc/swc.xc.sd.13.via, t_xc_swc.xc/swc.xc.sd.14.via, t_xc_swc.xc/swc.xc.sd.15.via, t_xc_swc.xc/swc.xc.sd.16.via, t_xc_swc.xc/swc.xc.sd.17.via, t_xc_swc.xc/swc.xc.sd.18.via, t_xc_swc.xc/swc.xc.sd.19.via]
+  t_xc_swc.xc/swc.xc.sd.15 of swc.xc.sd.15 at t_xc_swc.xc/swc.xc.sd.15.via up, envelope [t_xc_swc.xc/swc.xc.sd.11.via, t_xc_swc.xc/swc.xc.sd.12.via, t_xc_swc.xc/swc.xc.sd.13.via, t_xc_swc.xc/swc.xc.sd.14.via, t_xc_swc.xc/swc.xc.sd.15.via, t_xc_swc.xc/swc.xc.sd.16.via, t_xc_swc.xc/swc.xc.sd.17.via, t_xc_swc.xc/swc.xc.sd.18.via, t_xc_swc.xc/swc.xc.sd.19.via]
+  t_xc_swc.xc/swc.xc.sd.16 of swc.xc.sd.16 at t_xc_swc.xc/swc.xc.sd.16.via up, envelope [t_xc_swc.xc/swc.xc.sd.11.via, t_xc_swc.xc/swc.xc.sd.12.via, t_xc_swc.xc/swc.xc.sd.13.via, t_xc_swc.xc/swc.xc.sd.14.via, t_xc_swc.xc/swc.xc.sd.15.via, t_xc_swc.xc/swc.xc.sd.16.via, t_xc_swc.xc/swc.xc.sd.17.via, t_xc_swc.xc/swc.xc.sd.18.via, t_xc_swc.xc/swc.xc.sd.19.via]
+  t_xc_swc.xc/swc.xc.sd.17 of swc.xc.sd.17 at t_xc_swc.xc/swc.xc.sd.17.via up, envelope [t_xc_swc.xc/swc.xc.sd.11.via, t_xc_swc.xc/swc.xc.sd.12.via, t_xc_swc.xc/swc.xc.sd.13.via, t_xc_swc.xc/swc.xc.sd.14.via, t_xc_swc.xc/swc.xc.sd.15.via, t_xc_swc.xc/swc.xc.sd.16.via, t_xc_swc.xc/swc.xc.sd.17.via, t_xc_swc.xc/swc.xc.sd.18.via, t_xc_swc.xc/swc.xc.sd.19.via]
+  t_xc_swc.xc/swc.xc.sd.18 of swc.xc.sd.18 at t_xc_swc.xc/swc.xc.sd.18.via up, envelope [t_xc_swc.xc/swc.xc.sd.11.via, t_xc_swc.xc/swc.xc.sd.12.via, t_xc_swc.xc/swc.xc.sd.13.via, t_xc_swc.xc/swc.xc.sd.14.via, t_xc_swc.xc/swc.xc.sd.15.via, t_xc_swc.xc/swc.xc.sd.16.via, t_xc_swc.xc/swc.xc.sd.17.via, t_xc_swc.xc/swc.xc.sd.18.via, t_xc_swc.xc/swc.xc.sd.19.via]
+  t_xc_swc.xc/swc.xc.sd.19 of swc.xc.sd.19 at t_xc_swc.xc/swc.xc.sd.19.via up, envelope [t_xc_swc.xc/swc.xc.sd.11.via, t_xc_swc.xc/swc.xc.sd.12.via, t_xc_swc.xc/swc.xc.sd.13.via, t_xc_swc.xc/swc.xc.sd.14.via, t_xc_swc.xc/swc.xc.sd.15.via, t_xc_swc.xc/swc.xc.sd.16.via, t_xc_swc.xc/swc.xc.sd.17.via, t_xc_swc.xc/swc.xc.sd.18.via, t_xc_swc.xc/swc.xc.sd.19.via]
+  t_c_swc.c/swc.c.gate.0 of swc.c.gate.0 at t_c_swc.c/swc.c.gate.0.via down, envelope []
+  t_c_swc.c/swc.c.gate.1 of swc.c.gate.1 at t_c_swc.c/swc.c.gate.1.via down, envelope []
+  t_cn_swc.cn/swc.cn.gate.2 of swc.cn.gate.2 at t_cn_swc.cn/swc.cn.gate.2.via down, envelope []
+  t_outn_swb.outn/swb.outn.sd.3 of swb.outn.sd.3 at t_outn_swb.outn/swb.outn.sd.3.via up, envelope [t_outn_swb.outn/swb.outn.sd.3.via, t_outn_swb.outn/swb.outn.sd.4.via]
+  t_outn_swb.outn/swb.outn.sd.4 of swb.outn.sd.4 at t_outn_swb.outn/swb.outn.sd.4.via up, envelope [t_outn_swb.outn/swb.outn.sd.3.via, t_outn_swb.outn/swb.outn.sd.4.via]
+  t_outp_swb.outp/swb.outp.sd.5 of swb.outp.sd.5 at t_outp_swb.outp/swb.outp.sd.5.via up, envelope [t_outp_swb.outp/swb.outp.sd.5.via, t_outp_swb.outp/swb.outp.sd.6.via]
+  t_outp_swb.outp/swb.outp.sd.6 of swb.outp.sd.6 at t_outp_swb.outp/swb.outp.sd.6.via up, envelope [t_outp_swb.outp/swb.outp.sd.5.via, t_outp_swb.outp/swb.outp.sd.6.via]
+  t_xb_swb.xb/swb.xb.sd.7 of swb.xb.sd.7 at t_xb_swb.xb/swb.xb.sd.7.via up, envelope [t_xb_swb.xb/swb.xb.sd.7.via, t_xb_swb.xb/swb.xb.sd.8.via, t_xb_swb.xb/swb.xb.sd.9.via, t_xb_swb.xb/swb.xb.sd.10.via, t_xb_swb.xb/swb.xb.sd.11.via]
+  t_xb_swb.xb/swb.xb.sd.8 of swb.xb.sd.8 at t_xb_swb.xb/swb.xb.sd.8.via up, envelope [t_xb_swb.xb/swb.xb.sd.7.via, t_xb_swb.xb/swb.xb.sd.8.via, t_xb_swb.xb/swb.xb.sd.9.via, t_xb_swb.xb/swb.xb.sd.10.via, t_xb_swb.xb/swb.xb.sd.11.via]
+  t_xb_swb.xb/swb.xb.sd.9 of swb.xb.sd.9 at t_xb_swb.xb/swb.xb.sd.9.via up, envelope [t_xb_swb.xb/swb.xb.sd.7.via, t_xb_swb.xb/swb.xb.sd.8.via, t_xb_swb.xb/swb.xb.sd.9.via, t_xb_swb.xb/swb.xb.sd.10.via, t_xb_swb.xb/swb.xb.sd.11.via]
+  t_xb_swb.xb/swb.xb.sd.10 of swb.xb.sd.10 at t_xb_swb.xb/swb.xb.sd.10.via up, envelope [t_xb_swb.xb/swb.xb.sd.7.via, t_xb_swb.xb/swb.xb.sd.8.via, t_xb_swb.xb/swb.xb.sd.9.via, t_xb_swb.xb/swb.xb.sd.10.via, t_xb_swb.xb/swb.xb.sd.11.via]
+  t_xb_swb.xb/swb.xb.sd.11 of swb.xb.sd.11 at t_xb_swb.xb/swb.xb.sd.11.via up, envelope [t_xb_swb.xb/swb.xb.sd.7.via, t_xb_swb.xb/swb.xb.sd.8.via, t_xb_swb.xb/swb.xb.sd.9.via, t_xb_swb.xb/swb.xb.sd.10.via, t_xb_swb.xb/swb.xb.sd.11.via]
+  t_b_swb.b/swb.b.gate.0 of swb.b.gate.0 at t_b_swb.b/swb.b.gate.0.via down, envelope []
+  t_b_swb.b/swb.b.gate.1 of swb.b.gate.1 at t_b_swb.b/swb.b.gate.1.via down, envelope []
+  t_bn_swb.bn/swb.bn.gate.2 of swb.bn.gate.2 at t_bn_swb.bn/swb.bn.gate.2.via down, envelope []
+  t_outn_swa.outn/swa.outn.sd.5 of swa.outn.sd.5 at t_outn_swa.outn/swa.outn.sd.5.via up, envelope [t_outn_swa.outn/swa.outn.sd.5.via, t_outn_swa.outn/swa.outn.sd.6.via]
+  t_outn_swa.outn/swa.outn.sd.6 of swa.outn.sd.6 at t_outn_swa.outn/swa.outn.sd.6.via up, envelope [t_outn_swa.outn/swa.outn.sd.5.via, t_outn_swa.outn/swa.outn.sd.6.via]
+  t_outp_swa.outp/swa.outp.sd.7 of swa.outp.sd.7 at t_outp_swa.outp/swa.outp.sd.7.via up, envelope [t_outp_swa.outp/swa.outp.sd.7.via, t_outp_swa.outp/swa.outp.sd.8.via]
+  t_outp_swa.outp/swa.outp.sd.8 of swa.outp.sd.8 at t_outp_swa.outp/swa.outp.sd.8.via up, envelope [t_outp_swa.outp/swa.outp.sd.7.via, t_outp_swa.outp/swa.outp.sd.8.via]
+  t_xa_swa.xa/swa.xa.sd.9 of swa.xa.sd.9 at t_xa_swa.xa/swa.xa.sd.9.via up, envelope [t_xa_swa.xa/swa.xa.sd.9.via, t_xa_swa.xa/swa.xa.sd.10.via]
+  t_xa_swa.xa/swa.xa.sd.10 of swa.xa.sd.10 at t_xa_swa.xa/swa.xa.sd.10.via up, envelope [t_xa_swa.xa/swa.xa.sd.9.via, t_xa_swa.xa/swa.xa.sd.10.via]
+  t_xd_swa.xd/swa.xd.sd.11 of swa.xd.sd.11 at t_xd_swa.xd/swa.xd.sd.11.via up, envelope [t_xd_swa.xd/swa.xd.sd.11.via]
+  t_a_swa.a/swa.a.gate.0 of swa.a.gate.0 at t_a_swa.a/swa.a.gate.0.via down, envelope []
+  t_a_swa.a/swa.a.gate.1 of swa.a.gate.1 at t_a_swa.a/swa.a.gate.1.via down, envelope []
+  t_an_swa.an/swa.an.gate.2 of swa.an.gate.2 at t_an_swa.an/swa.an.gate.2.via down, envelope []
+  t_an_swa.an/swa.an.gate.3 of swa.an.gate.3 at t_an_swa.an/swa.an.gate.3.via down, envelope []
+  t_vdd_swa.vdd/swa.vdd.gate.4 of swa.vdd.gate.4 at t_vdd_swa.vdd/swa.vdd.gate.4.via down, envelope []
+  t_ibias_r5.ibias/r5.ibias.gate.0 of r5.ibias.gate.0 at t_ibias_r5.ibias/r5.ibias.gate.0.via up, envelope []
+  t_vss_r5.vss/r5.vss.sd.2 of r5.vss.sd.2 at t_vss_r5.vss/r5.vss.sd.2.via up, envelope [t_vss_r5.vss/r5.vss.sd.2.via, t_vss_r5.vss/r5.vss.sd.3.via, t_vss_r5.vss/r5.vss.sd.4.via, t_vss_r5.vss/r5.vss.sd.5.via]
+  t_vss_r5.vss/r5.vss.sd.3 of r5.vss.sd.3 at t_vss_r5.vss/r5.vss.sd.3.via up, envelope [t_vss_r5.vss/r5.vss.sd.2.via, t_vss_r5.vss/r5.vss.sd.3.via, t_vss_r5.vss/r5.vss.sd.4.via, t_vss_r5.vss/r5.vss.sd.5.via]
+  t_vss_r5.vss/r5.vss.sd.4 of r5.vss.sd.4 at t_vss_r5.vss/r5.vss.sd.4.via up, envelope [t_vss_r5.vss/r5.vss.sd.2.via, t_vss_r5.vss/r5.vss.sd.3.via, t_vss_r5.vss/r5.vss.sd.4.via, t_vss_r5.vss/r5.vss.sd.5.via]
+  t_vss_r5.vss/r5.vss.sd.5 of r5.vss.sd.5 at t_vss_r5.vss/r5.vss.sd.5.via up, envelope [t_vss_r5.vss/r5.vss.sd.2.via, t_vss_r5.vss/r5.vss.sd.3.via, t_vss_r5.vss/r5.vss.sd.4.via, t_vss_r5.vss/r5.vss.sd.5.via]
+  t_ibias_r5_2.ibias/r5.ibias.sd.1 of r5.ibias.sd.1 at t_ibias_r5_2.ibias/r5.ibias.sd.1.via up, envelope [t_ibias_r5_2.ibias/r5.ibias.sd.1.via]
+  t_xc_r5.xc/r5.xc.sd.6 of r5.xc.sd.6 at t_xc_r5.xc/r5.xc.sd.6.via down, envelope [t_xc_r5.xc/r5.xc.sd.6.via, t_xc_r5.xc/r5.xc.sd.7.via]
+  t_xc_r5.xc/r5.xc.sd.7 of r5.xc.sd.7 at t_xc_r5.xc/r5.xc.sd.7.via down, envelope [t_xc_r5.xc/r5.xc.sd.6.via, t_xc_r5.xc/r5.xc.sd.7.via]
+  t_xc_r5.xc/r4.xc.sd.6 of r4.xc.sd.6 at t_xc_r5.xc/r5.xc.sd.6.via up, envelope [t_xc_r5.xc/r5.xc.sd.6.via, t_xc_r5.xc/r5.xc.sd.7.via]
+  t_xc_r5.xc/r4.xc.sd.7 of r4.xc.sd.7 at t_xc_r5.xc/r5.xc.sd.7.via up, envelope [t_xc_r5.xc/r5.xc.sd.6.via, t_xc_r5.xc/r5.xc.sd.7.via]
+  t_xa_r4.xa/r4.xa.sd.5 of r4.xa.sd.5 at t_xa_r4.xa/r4.xa.sd.5.via up, envelope [t_xa_r4.xa/r4.xa.sd.5.via]
+  t_vss_r4.vss/r4.vss.sd.1 of r4.vss.sd.1 at t_vss_r4.vss/r4.vss.sd.1.via down, envelope [t_vss_r4.vss/r4.vss.sd.1.via, t_vss_r4.vss/r4.vss.sd.2.via, t_vss_r4.vss/r4.vss.sd.3.via, t_vss_r4.vss/r4.vss.sd.4.via]
+  t_vss_r4.vss/r4.vss.sd.2 of r4.vss.sd.2 at t_vss_r4.vss/r4.vss.sd.2.via down, envelope [t_vss_r4.vss/r4.vss.sd.1.via, t_vss_r4.vss/r4.vss.sd.2.via, t_vss_r4.vss/r4.vss.sd.3.via, t_vss_r4.vss/r4.vss.sd.4.via]
+  t_vss_r4.vss/r4.vss.sd.3 of r4.vss.sd.3 at t_vss_r4.vss/r4.vss.sd.3.via down, envelope [t_vss_r4.vss/r4.vss.sd.1.via, t_vss_r4.vss/r4.vss.sd.2.via, t_vss_r4.vss/r4.vss.sd.3.via, t_vss_r4.vss/r4.vss.sd.4.via]
+  t_vss_r4.vss/r4.vss.sd.4 of r4.vss.sd.4 at t_vss_r4.vss/r4.vss.sd.4.via down, envelope [t_vss_r4.vss/r4.vss.sd.1.via, t_vss_r4.vss/r4.vss.sd.2.via, t_vss_r4.vss/r4.vss.sd.3.via, t_vss_r4.vss/r4.vss.sd.4.via]
+  t_ibias_r4.ibias/r4.ibias.gate.0 of r4.ibias.gate.0 at t_ibias_r4.ibias/r4.ibias.gate.0.via down, envelope []
+  t_ibias_r3.ibias/r3.ibias.gate.0 of r3.ibias.gate.0 at t_ibias_r3.ibias/r3.ibias.gate.0.via up, envelope []
+  r3_vss.vss/r3.vss.sd.1 of r3.vss.sd.1 at r3_vss.vss/r3.vss.sd.1.via up, envelope [r3_vss.vss/r3.vss.sd.1.via, r3_vss.vss/r3.vss.sd.2.via, r3_vss.vss/r3.vss.sd.3.via, r3_vss.vss/r3.vss.sd.4.via]
+  r3_vss.vss/r3.vss.sd.2 of r3.vss.sd.2 at r3_vss.vss/r3.vss.sd.2.via up, envelope [r3_vss.vss/r3.vss.sd.1.via, r3_vss.vss/r3.vss.sd.2.via, r3_vss.vss/r3.vss.sd.3.via, r3_vss.vss/r3.vss.sd.4.via]
+  r3_vss.vss/r3.vss.sd.3 of r3.vss.sd.3 at r3_vss.vss/r3.vss.sd.3.via up, envelope [r3_vss.vss/r3.vss.sd.1.via, r3_vss.vss/r3.vss.sd.2.via, r3_vss.vss/r3.vss.sd.3.via, r3_vss.vss/r3.vss.sd.4.via]
+  r3_vss.vss/r3.vss.sd.4 of r3.vss.sd.4 at r3_vss.vss/r3.vss.sd.4.via up, envelope [r3_vss.vss/r3.vss.sd.1.via, r3_vss.vss/r3.vss.sd.2.via, r3_vss.vss/r3.vss.sd.3.via, r3_vss.vss/r3.vss.sd.4.via]
+  t_xb_r3.xb/r3.xb.sd.5 of r3.xb.sd.5 at t_xb_r3.xb/r3.xb.sd.5.via down, envelope [t_xb_r3.xb/r3.xb.sd.5.via, t_xb_r3.xb/r3.xb.sd.6.via]
+  t_xb_r3.xb/r3.xb.sd.6 of r3.xb.sd.6 at t_xb_r3.xb/r3.xb.sd.6.via down, envelope [t_xb_r3.xb/r3.xb.sd.5.via, t_xb_r3.xb/r3.xb.sd.6.via]
+  t_xb_r3.xb/r2.xb.sd.5 of r2.xb.sd.5 at t_xb_r3.xb/r3.xb.sd.5.via up, envelope [t_xb_r3.xb/r3.xb.sd.5.via, t_xb_r3.xb/r3.xb.sd.6.via]
+  t_xb_r3.xb/r2.xb.sd.6 of r2.xb.sd.6 at t_xb_r3.xb/r3.xb.sd.6.via up, envelope [t_xb_r3.xb/r3.xb.sd.5.via, t_xb_r3.xb/r3.xb.sd.6.via]
+  middle_xd.xd/r3.xd.sd.7 of r3.xd.sd.7 at middle_xd.xd/r3.xd.sd.7.via down, envelope [middle_xd.xd/r3.xd.sd.7.via]
+  middle_xd.xd/r2.xd.sd.7 of r2.xd.sd.7 at middle_xd.xd/r3.xd.sd.7.via up, envelope [middle_xd.xd/r3.xd.sd.7.via]
+  r2_vss.vss/r2.vss.sd.1 of r2.vss.sd.1 at r2_vss.vss/r2.vss.sd.1.via down, envelope [r2_vss.vss/r2.vss.sd.1.via, r2_vss.vss/r2.vss.sd.2.via, r2_vss.vss/r2.vss.sd.3.via, r2_vss.vss/r2.vss.sd.4.via]
+  r2_vss.vss/r2.vss.sd.2 of r2.vss.sd.2 at r2_vss.vss/r2.vss.sd.2.via down, envelope [r2_vss.vss/r2.vss.sd.1.via, r2_vss.vss/r2.vss.sd.2.via, r2_vss.vss/r2.vss.sd.3.via, r2_vss.vss/r2.vss.sd.4.via]
+  r2_vss.vss/r2.vss.sd.3 of r2.vss.sd.3 at r2_vss.vss/r2.vss.sd.3.via down, envelope [r2_vss.vss/r2.vss.sd.1.via, r2_vss.vss/r2.vss.sd.2.via, r2_vss.vss/r2.vss.sd.3.via, r2_vss.vss/r2.vss.sd.4.via]
+  r2_vss.vss/r2.vss.sd.4 of r2.vss.sd.4 at r2_vss.vss/r2.vss.sd.4.via down, envelope [r2_vss.vss/r2.vss.sd.1.via, r2_vss.vss/r2.vss.sd.2.via, r2_vss.vss/r2.vss.sd.3.via, r2_vss.vss/r2.vss.sd.4.via]
+  t_ibias_r2.ibias/r2.ibias.gate.0 of r2.ibias.gate.0 at t_ibias_r2.ibias/r2.ibias.gate.0.via down, envelope []
+  t_ibias_r1.ibias/r1.ibias.gate.0 of r1.ibias.gate.0 at t_ibias_r1.ibias/r1.ibias.gate.0.via up, envelope []
+  t_vss_r1.vss/r1.vss.sd.1 of r1.vss.sd.1 at t_vss_r1.vss/r1.vss.sd.1.via up, envelope [t_vss_r1.vss/r1.vss.sd.1.via, t_vss_r1.vss/r1.vss.sd.2.via, t_vss_r1.vss/r1.vss.sd.3.via, t_vss_r1.vss/r1.vss.sd.4.via]
+  t_vss_r1.vss/r1.vss.sd.2 of r1.vss.sd.2 at t_vss_r1.vss/r1.vss.sd.2.via up, envelope [t_vss_r1.vss/r1.vss.sd.1.via, t_vss_r1.vss/r1.vss.sd.2.via, t_vss_r1.vss/r1.vss.sd.3.via, t_vss_r1.vss/r1.vss.sd.4.via]
+  t_vss_r1.vss/r1.vss.sd.3 of r1.vss.sd.3 at t_vss_r1.vss/r1.vss.sd.3.via up, envelope [t_vss_r1.vss/r1.vss.sd.1.via, t_vss_r1.vss/r1.vss.sd.2.via, t_vss_r1.vss/r1.vss.sd.3.via, t_vss_r1.vss/r1.vss.sd.4.via]
+  t_vss_r1.vss/r1.vss.sd.4 of r1.vss.sd.4 at t_vss_r1.vss/r1.vss.sd.4.via up, envelope [t_vss_r1.vss/r1.vss.sd.1.via, t_vss_r1.vss/r1.vss.sd.2.via, t_vss_r1.vss/r1.vss.sd.3.via, t_vss_r1.vss/r1.vss.sd.4.via]
+  t_xa_r1.xa/r1.xa.sd.5 of r1.xa.sd.5 at t_xa_r1.xa/r1.xa.sd.5.via down, envelope [t_xa_r1.xa/r1.xa.sd.5.via]
+  t_xc_r1.xc/r1.xc.sd.6 of r1.xc.sd.6 at t_xc_r1.xc/r1.xc.sd.6.via down, envelope [t_xc_r1.xc/r1.xc.sd.6.via, t_xc_r1.xc/r1.xc.sd.7.via]
+  t_xc_r1.xc/r1.xc.sd.7 of r1.xc.sd.7 at t_xc_r1.xc/r1.xc.sd.7.via down, envelope [t_xc_r1.xc/r1.xc.sd.6.via, t_xc_r1.xc/r1.xc.sd.7.via]
+  t_xc_r1.xc/r0.xc.sd.6 of r0.xc.sd.6 at t_xc_r1.xc/r1.xc.sd.6.via up, envelope [t_xc_r1.xc/r1.xc.sd.6.via, t_xc_r1.xc/r1.xc.sd.7.via]
+  t_xc_r1.xc/r0.xc.sd.7 of r0.xc.sd.7 at t_xc_r1.xc/r1.xc.sd.7.via up, envelope [t_xc_r1.xc/r1.xc.sd.6.via, t_xc_r1.xc/r1.xc.sd.7.via]
+  t_ibias_r0.ibias/r0.ibias.sd.1 of r0.ibias.sd.1 at t_ibias_r0.ibias/r0.ibias.sd.1.via down, envelope [t_ibias_r0.ibias/r0.ibias.sd.1.via]
+  t_vss_r0.vss/r0.vss.sd.2 of r0.vss.sd.2 at t_vss_r0.vss/r0.vss.sd.2.via down, envelope [t_vss_r0.vss/r0.vss.sd.2.via, t_vss_r0.vss/r0.vss.sd.3.via, t_vss_r0.vss/r0.vss.sd.4.via, t_vss_r0.vss/r0.vss.sd.5.via]
+  t_vss_r0.vss/r0.vss.sd.3 of r0.vss.sd.3 at t_vss_r0.vss/r0.vss.sd.3.via down, envelope [t_vss_r0.vss/r0.vss.sd.2.via, t_vss_r0.vss/r0.vss.sd.3.via, t_vss_r0.vss/r0.vss.sd.4.via, t_vss_r0.vss/r0.vss.sd.5.via]
+  t_vss_r0.vss/r0.vss.sd.4 of r0.vss.sd.4 at t_vss_r0.vss/r0.vss.sd.4.via down, envelope [t_vss_r0.vss/r0.vss.sd.2.via, t_vss_r0.vss/r0.vss.sd.3.via, t_vss_r0.vss/r0.vss.sd.4.via, t_vss_r0.vss/r0.vss.sd.5.via]
+  t_vss_r0.vss/r0.vss.sd.5 of r0.vss.sd.5 at t_vss_r0.vss/r0.vss.sd.5.via down, envelope [t_vss_r0.vss/r0.vss.sd.2.via, t_vss_r0.vss/r0.vss.sd.3.via, t_vss_r0.vss/r0.vss.sd.4.via, t_vss_r0.vss/r0.vss.sd.5.via]
+  t_ibias_r0_2.ibias/r0.ibias.gate.0 of r0.ibias.gate.0 at t_ibias_r0_2.ibias/r0.ibias.gate.0.via down, envelope []
+exports:
+  c at c/bottom-t_c_swc
+  cn at cn/bottom-t_cn_swc
+  b at b/bottom-t_b_swb
+  bn at bn/bottom-t_bn_swb
+  a at a/bottom-t_a_swa
+  an at an/bottom-t_an_swa
+  vdd at vdd/bottom-t_vdd_swa
+  outp at outp/t_outp_swc-top
+  ibias at ibias/bottom-t_ibias_r0_2
+  outn at outn/t_outn_swc-top
+  vss at ground_right/r2_vss-r3_vss
+provenance:
+  c.bottom: current_dac.stk:5:17: the end of `c` at the cell's bottom edge
+  cn.bottom: current_dac.stk:6:17: the end of `cn` at the cell's bottom edge
+  b.bottom: current_dac.stk:7:17: the end of `b` at the cell's bottom edge
+  bn.bottom: current_dac.stk:8:17: the end of `bn` at the cell's bottom edge
+  a.bottom: current_dac.stk:9:17: the end of `a` at the cell's bottom edge
+  an.bottom: current_dac.stk:10:17: the end of `an` at the cell's bottom edge
+  vdd.bottom: current_dac.stk:11:17: the end of `vdd` at the cell's bottom edge
+  outp.top: current_dac.stk:14:17: the end of `outp` at the cell's top edge
+  ibias.bottom: current_dac.stk:16:17: the end of `ibias` at the cell's bottom edge
+  outn.top: current_dac.stk:18:17: the end of `outn` at the cell's top edge
+  swc.outn.sd.3: current_dac.stk:28:50: one of `swc`'s contacts of "outn"
+  t_outn_swc.outn/swc.outn.sd.3.via: current_dac.stk:28:50: the via of the wire of "outn" on `t_outn_swc` over one of `swc`'s contacts of "outn"
+  swc.outn.sd.4: current_dac.stk:28:50: one of `swc`'s contacts of "outn"
+  t_outn_swc.outn/swc.outn.sd.4.via: current_dac.stk:28:50: the via of the wire of "outn" on `t_outn_swc` over one of `swc`'s contacts of "outn"
+  swc.outn.sd.5: current_dac.stk:28:50: one of `swc`'s contacts of "outn"
+  t_outn_swc.outn/swc.outn.sd.5.via: current_dac.stk:28:50: the via of the wire of "outn" on `t_outn_swc` over one of `swc`'s contacts of "outn"
+  swc.outn.sd.6: current_dac.stk:28:50: one of `swc`'s contacts of "outn"
+  t_outn_swc.outn/swc.outn.sd.6.via: current_dac.stk:28:50: the via of the wire of "outn" on `t_outn_swc` over one of `swc`'s contacts of "outn"
+  outn@t_outn_swc: current_dac.stk:28:73: the via where `outn` joins the wire of "outn" on `t_outn_swc`
+  swc.outp.sd.7: current_dac.stk:29:56: one of `swc`'s contacts of "outp"
+  t_outp_swc.outp/swc.outp.sd.7.via: current_dac.stk:29:56: the via of the wire of "outp" on `t_outp_swc` over one of `swc`'s contacts of "outp"
+  swc.outp.sd.8: current_dac.stk:29:56: one of `swc`'s contacts of "outp"
+  t_outp_swc.outp/swc.outp.sd.8.via: current_dac.stk:29:56: the via of the wire of "outp" on `t_outp_swc` over one of `swc`'s contacts of "outp"
+  swc.outp.sd.9: current_dac.stk:29:56: one of `swc`'s contacts of "outp"
+  t_outp_swc.outp/swc.outp.sd.9.via: current_dac.stk:29:56: the via of the wire of "outp" on `t_outp_swc` over one of `swc`'s contacts of "outp"
+  swc.outp.sd.10: current_dac.stk:29:56: one of `swc`'s contacts of "outp"
+  t_outp_swc.outp/swc.outp.sd.10.via: current_dac.stk:29:56: the via of the wire of "outp" on `t_outp_swc` over one of `swc`'s contacts of "outp"
+  outp@t_outp_swc: current_dac.stk:29:50: the via where `outp` joins the wire of "outp" on `t_outp_swc`
+  swc.xc.sd.11: current_dac.stk:30:46: one of `swc`'s contacts of "xc"
+  t_xc_swc.xc/swc.xc.sd.11.via: current_dac.stk:30:46: the via of the wire of "xc" on `t_xc_swc` over one of `swc`'s contacts of "xc"
+  swc.xc.sd.12: current_dac.stk:30:46: one of `swc`'s contacts of "xc"
+  t_xc_swc.xc/swc.xc.sd.12.via: current_dac.stk:30:46: the via of the wire of "xc" on `t_xc_swc` over one of `swc`'s contacts of "xc"
+  swc.xc.sd.13: current_dac.stk:30:46: one of `swc`'s contacts of "xc"
+  t_xc_swc.xc/swc.xc.sd.13.via: current_dac.stk:30:46: the via of the wire of "xc" on `t_xc_swc` over one of `swc`'s contacts of "xc"
+  swc.xc.sd.14: current_dac.stk:30:46: one of `swc`'s contacts of "xc"
+  t_xc_swc.xc/swc.xc.sd.14.via: current_dac.stk:30:46: the via of the wire of "xc" on `t_xc_swc` over one of `swc`'s contacts of "xc"
+  swc.xc.sd.15: current_dac.stk:30:46: one of `swc`'s contacts of "xc"
+  t_xc_swc.xc/swc.xc.sd.15.via: current_dac.stk:30:46: the via of the wire of "xc" on `t_xc_swc` over one of `swc`'s contacts of "xc"
+  swc.xc.sd.16: current_dac.stk:30:46: one of `swc`'s contacts of "xc"
+  t_xc_swc.xc/swc.xc.sd.16.via: current_dac.stk:30:46: the via of the wire of "xc" on `t_xc_swc` over one of `swc`'s contacts of "xc"
+  swc.xc.sd.17: current_dac.stk:30:46: one of `swc`'s contacts of "xc"
+  t_xc_swc.xc/swc.xc.sd.17.via: current_dac.stk:30:46: the via of the wire of "xc" on `t_xc_swc` over one of `swc`'s contacts of "xc"
+  swc.xc.sd.18: current_dac.stk:30:46: one of `swc`'s contacts of "xc"
+  t_xc_swc.xc/swc.xc.sd.18.via: current_dac.stk:30:46: the via of the wire of "xc" on `t_xc_swc` over one of `swc`'s contacts of "xc"
+  swc.xc.sd.19: current_dac.stk:30:46: one of `swc`'s contacts of "xc"
+  t_xc_swc.xc/swc.xc.sd.19.via: current_dac.stk:30:46: the via of the wire of "xc" on `t_xc_swc` over one of `swc`'s contacts of "xc"
+  xc@t_xc_swc: current_dac.stk:30:67: the via where `xc` joins the wire of "xc" on `t_xc_swc`
+  swc.c.gate.0: current_dac.stk:32:47: one of `swc`'s gate straps of "c"
+  t_c_swc.c/swc.c.gate.0.via: current_dac.stk:32:47: the via of the wire of "c" on `t_c_swc` over one of `swc`'s gate straps of "c"
+  swc.c.gate.1: current_dac.stk:32:47: one of `swc`'s gate straps of "c"
+  t_c_swc.c/swc.c.gate.1.via: current_dac.stk:32:47: the via of the wire of "c" on `t_c_swc` over one of `swc`'s gate straps of "c"
+  c@t_c_swc: current_dac.stk:32:44: the via where `c` joins the wire of "c" on `t_c_swc`
+  swc.cn.gate.2: current_dac.stk:33:50: one of `swc`'s gate straps of "cn"
+  t_cn_swc.cn/swc.cn.gate.2.via: current_dac.stk:33:50: the via of the wire of "cn" on `t_cn_swc` over one of `swc`'s gate straps of "cn"
+  cn@t_cn_swc: current_dac.stk:33:46: the via where `cn` joins the wire of "cn" on `t_cn_swc`
+  swb.outn.sd.3: current_dac.stk:35:50: one of `swb`'s contacts of "outn"
+  t_outn_swb.outn/swb.outn.sd.3.via: current_dac.stk:35:50: the via of the wire of "outn" on `t_outn_swb` over one of `swb`'s contacts of "outn"
+  swb.outn.sd.4: current_dac.stk:35:50: one of `swb`'s contacts of "outn"
+  t_outn_swb.outn/swb.outn.sd.4.via: current_dac.stk:35:50: the via of the wire of "outn" on `t_outn_swb` over one of `swb`'s contacts of "outn"
+  outn@t_outn_swb: current_dac.stk:35:73: the via where `outn` joins the wire of "outn" on `t_outn_swb`
+  swb.outp.sd.5: current_dac.stk:36:56: one of `swb`'s contacts of "outp"
+  t_outp_swb.outp/swb.outp.sd.5.via: current_dac.stk:36:56: the via of the wire of "outp" on `t_outp_swb` over one of `swb`'s contacts of "outp"
+  swb.outp.sd.6: current_dac.stk:36:56: one of `swb`'s contacts of "outp"
+  t_outp_swb.outp/swb.outp.sd.6.via: current_dac.stk:36:56: the via of the wire of "outp" on `t_outp_swb` over one of `swb`'s contacts of "outp"
+  outp@t_outp_swb: current_dac.stk:36:50: the via where `outp` joins the wire of "outp" on `t_outp_swb`
+  swb.xb.sd.7: current_dac.stk:37:46: one of `swb`'s contacts of "xb"
+  t_xb_swb.xb/swb.xb.sd.7.via: current_dac.stk:37:46: the via of the wire of "xb" on `t_xb_swb` over one of `swb`'s contacts of "xb"
+  swb.xb.sd.8: current_dac.stk:37:46: one of `swb`'s contacts of "xb"
+  t_xb_swb.xb/swb.xb.sd.8.via: current_dac.stk:37:46: the via of the wire of "xb" on `t_xb_swb` over one of `swb`'s contacts of "xb"
+  swb.xb.sd.9: current_dac.stk:37:46: one of `swb`'s contacts of "xb"
+  t_xb_swb.xb/swb.xb.sd.9.via: current_dac.stk:37:46: the via of the wire of "xb" on `t_xb_swb` over one of `swb`'s contacts of "xb"
+  swb.xb.sd.10: current_dac.stk:37:46: one of `swb`'s contacts of "xb"
+  t_xb_swb.xb/swb.xb.sd.10.via: current_dac.stk:37:46: the via of the wire of "xb" on `t_xb_swb` over one of `swb`'s contacts of "xb"
+  swb.xb.sd.11: current_dac.stk:37:46: one of `swb`'s contacts of "xb"
+  t_xb_swb.xb/swb.xb.sd.11.via: current_dac.stk:37:46: the via of the wire of "xb" on `t_xb_swb` over one of `swb`'s contacts of "xb"
+  xb@t_xb_swb: current_dac.stk:37:67: the via where `xb` joins the wire of "xb" on `t_xb_swb`
+  swb.b.gate.0: current_dac.stk:39:47: one of `swb`'s gate straps of "b"
+  t_b_swb.b/swb.b.gate.0.via: current_dac.stk:39:47: the via of the wire of "b" on `t_b_swb` over one of `swb`'s gate straps of "b"
+  swb.b.gate.1: current_dac.stk:39:47: one of `swb`'s gate straps of "b"
+  t_b_swb.b/swb.b.gate.1.via: current_dac.stk:39:47: the via of the wire of "b" on `t_b_swb` over one of `swb`'s gate straps of "b"
+  b@t_b_swb: current_dac.stk:39:44: the via where `b` joins the wire of "b" on `t_b_swb`
+  swb.bn.gate.2: current_dac.stk:40:50: one of `swb`'s gate straps of "bn"
+  t_bn_swb.bn/swb.bn.gate.2.via: current_dac.stk:40:50: the via of the wire of "bn" on `t_bn_swb` over one of `swb`'s gate straps of "bn"
+  bn@t_bn_swb: current_dac.stk:40:46: the via where `bn` joins the wire of "bn" on `t_bn_swb`
+  swa.outn.sd.5: current_dac.stk:45:25: one of `swa`'s contacts of "outn"
+  t_outn_swa.outn/swa.outn.sd.5.via: current_dac.stk:45:25: the via of the wire of "outn" on `t_outn_swa` over one of `swa`'s contacts of "outn"
+  swa.outn.sd.6: current_dac.stk:45:25: one of `swa`'s contacts of "outn"
+  t_outn_swa.outn/swa.outn.sd.6.via: current_dac.stk:45:25: the via of the wire of "outn" on `t_outn_swa` over one of `swa`'s contacts of "outn"
+  outn@t_outn_swa: current_dac.stk:46:25: the via where `outn` joins the wire of "outn" on `t_outn_swa`
+  swa.outp.sd.7: current_dac.stk:49:56: one of `swa`'s contacts of "outp"
+  t_outp_swa.outp/swa.outp.sd.7.via: current_dac.stk:49:56: the via of the wire of "outp" on `t_outp_swa` over one of `swa`'s contacts of "outp"
+  swa.outp.sd.8: current_dac.stk:49:56: one of `swa`'s contacts of "outp"
+  t_outp_swa.outp/swa.outp.sd.8.via: current_dac.stk:49:56: the via of the wire of "outp" on `t_outp_swa` over one of `swa`'s contacts of "outp"
+  outp@t_outp_swa: current_dac.stk:49:50: the via where `outp` joins the wire of "outp" on `t_outp_swa`
+  swa.xa.sd.9: current_dac.stk:50:46: one of `swa`'s contacts of "xa"
+  t_xa_swa.xa/swa.xa.sd.9.via: current_dac.stk:50:46: the via of the wire of "xa" on `t_xa_swa` over one of `swa`'s contacts of "xa"
+  swa.xa.sd.10: current_dac.stk:50:46: one of `swa`'s contacts of "xa"
+  t_xa_swa.xa/swa.xa.sd.10.via: current_dac.stk:50:46: the via of the wire of "xa" on `t_xa_swa` over one of `swa`'s contacts of "xa"
+  xa@t_xa_swa: current_dac.stk:50:67: the via where `xa` joins the wire of "xa" on `t_xa_swa`
+  swa.xd.sd.11: current_dac.stk:51:46: one of `swa`'s contacts of "xd"
+  t_xd_swa.xd/swa.xd.sd.11.via: current_dac.stk:51:46: the via of the wire of "xd" on `t_xd_swa` over one of `swa`'s contacts of "xd"
+  xd@t_xd_swa: current_dac.stk:51:67: the via where `xd` joins the wire of "xd" on `t_xd_swa`
+  swa.a.gate.0: current_dac.stk:53:47: one of `swa`'s gate straps of "a"
+  t_a_swa.a/swa.a.gate.0.via: current_dac.stk:53:47: the via of the wire of "a" on `t_a_swa` over one of `swa`'s gate straps of "a"
+  swa.a.gate.1: current_dac.stk:53:47: one of `swa`'s gate straps of "a"
+  t_a_swa.a/swa.a.gate.1.via: current_dac.stk:53:47: the via of the wire of "a" on `t_a_swa` over one of `swa`'s gate straps of "a"
+  a@t_a_swa: current_dac.stk:53:44: the via where `a` joins the wire of "a" on `t_a_swa`
+  swa.an.gate.2: current_dac.stk:54:50: one of `swa`'s gate straps of "an"
+  t_an_swa.an/swa.an.gate.2.via: current_dac.stk:54:50: the via of the wire of "an" on `t_an_swa` over one of `swa`'s gate straps of "an"
+  swa.an.gate.3: current_dac.stk:54:50: one of `swa`'s gate straps of "an"
+  t_an_swa.an/swa.an.gate.3.via: current_dac.stk:54:50: the via of the wire of "an" on `t_an_swa` over one of `swa`'s gate straps of "an"
+  an@t_an_swa: current_dac.stk:54:46: the via where `an` joins the wire of "an" on `t_an_swa`
+  swa.vdd.gate.4: current_dac.stk:55:53: one of `swa`'s gate straps of "vdd"
+  t_vdd_swa.vdd/swa.vdd.gate.4.via: current_dac.stk:55:53: the via of the wire of "vdd" on `t_vdd_swa` over one of `swa`'s gate straps of "vdd"
+  vdd@t_vdd_swa: current_dac.stk:55:48: the via where `vdd` joins the wire of "vdd" on `t_vdd_swa`
+  r5.ibias.gate.0: current_dac.stk:57:52: one of `r5`'s gate straps of "ibias"
+  t_ibias_r5.ibias/r5.ibias.gate.0.via: current_dac.stk:57:52: the via of the wire of "ibias" on `t_ibias_r5` over one of `r5`'s gate straps of "ibias"
+  ibias@t_ibias_r5: current_dac.stk:57:71: the landing of `ibias` on the wire of "ibias" on `t_ibias_r5` among the sets in its brackets
+  r5.vss.sd.2: current_dac.stk:62:54: one of `r5`'s contacts of "vss"
+  t_vss_r5.vss/r5.vss.sd.2.via: current_dac.stk:62:54: the via of the wire of "vss" on `t_vss_r5` over one of `r5`'s contacts of "vss"
+  r5.vss.sd.3: current_dac.stk:62:54: one of `r5`'s contacts of "vss"
+  t_vss_r5.vss/r5.vss.sd.3.via: current_dac.stk:62:54: the via of the wire of "vss" on `t_vss_r5` over one of `r5`'s contacts of "vss"
+  r5.vss.sd.4: current_dac.stk:62:54: one of `r5`'s contacts of "vss"
+  t_vss_r5.vss/r5.vss.sd.4.via: current_dac.stk:62:54: the via of the wire of "vss" on `t_vss_r5` over one of `r5`'s contacts of "vss"
+  r5.vss.sd.5: current_dac.stk:62:54: one of `r5`'s contacts of "vss"
+  t_vss_r5.vss/r5.vss.sd.5.via: current_dac.stk:62:54: the via of the wire of "vss" on `t_vss_r5` over one of `r5`'s contacts of "vss"
+  ground_left@t_vss_r5: current_dac.stk:62:41: the via where `ground_left` joins the wire of "vss" on `t_vss_r5`
+  ground_right@t_vss_r5: current_dac.stk:62:75: the via where `ground_right` joins the wire of "vss" on `t_vss_r5`
+  r5.ibias.sd.1: current_dac.stk:64:62: one of `r5`'s contacts of "ibias"
+  t_ibias_r5_2.ibias/r5.ibias.sd.1.via: current_dac.stk:64:62: the via of the wire of "ibias" on `t_ibias_r5_2` over one of `r5`'s contacts of "ibias"
+  ibias@t_ibias_r5_2: current_dac.stk:64:85: the landing of `ibias` on the wire of "ibias" on `t_ibias_r5_2` among the sets in its brackets
+  r5.xc.sd.6: current_dac.stk:69:45: one of `r5`'s contacts of "xc"
+  t_xc_r5.xc/r5.xc.sd.6.via: current_dac.stk:69:45: the via of the wire of "xc" on `t_xc_r5` over one of `r5`'s contacts of "xc" and the one of `r4`'s contacts of "xc" that faces it
+  r5.xc.sd.7: current_dac.stk:69:45: one of `r5`'s contacts of "xc"
+  t_xc_r5.xc/r5.xc.sd.7.via: current_dac.stk:69:45: the via of the wire of "xc" on `t_xc_r5` over one of `r5`'s contacts of "xc" and the one of `r4`'s contacts of "xc" that faces it
+  r4.xc.sd.6: current_dac.stk:69:65: one of `r4`'s contacts of "xc"
+  r4.xc.sd.7: current_dac.stk:69:65: one of `r4`'s contacts of "xc"
+  xc@t_xc_r5: current_dac.stk:69:85: the via where `xc` joins the wire of "xc" on `t_xc_r5`
+  r4.xa.sd.5: current_dac.stk:70:45: one of `r4`'s contacts of "xa"
+  t_xa_r4.xa/r4.xa.sd.5.via: current_dac.stk:70:45: the via of the wire of "xa" on `t_xa_r4` over one of `r4`'s contacts of "xa"
+  xa@t_xa_r4: current_dac.stk:70:65: the via where `xa` joins the wire of "xa" on `t_xa_r4`
+  r4.vss.sd.1: current_dac.stk:75:54: one of `r4`'s contacts of "vss"
+  t_vss_r4.vss/r4.vss.sd.1.via: current_dac.stk:75:54: the via of the wire of "vss" on `t_vss_r4` over one of `r4`'s contacts of "vss"
+  r4.vss.sd.2: current_dac.stk:75:54: one of `r4`'s contacts of "vss"
+  t_vss_r4.vss/r4.vss.sd.2.via: current_dac.stk:75:54: the via of the wire of "vss" on `t_vss_r4` over one of `r4`'s contacts of "vss"
+  r4.vss.sd.3: current_dac.stk:75:54: one of `r4`'s contacts of "vss"
+  t_vss_r4.vss/r4.vss.sd.3.via: current_dac.stk:75:54: the via of the wire of "vss" on `t_vss_r4` over one of `r4`'s contacts of "vss"
+  r4.vss.sd.4: current_dac.stk:75:54: one of `r4`'s contacts of "vss"
+  t_vss_r4.vss/r4.vss.sd.4.via: current_dac.stk:75:54: the via of the wire of "vss" on `t_vss_r4` over one of `r4`'s contacts of "vss"
+  ground_left@t_vss_r4: current_dac.stk:75:41: the via where `ground_left` joins the wire of "vss" on `t_vss_r4`
+  ground_right@t_vss_r4: current_dac.stk:75:75: the via where `ground_right` joins the wire of "vss" on `t_vss_r4`
+  r4.ibias.gate.0: current_dac.stk:81:52: one of `r4`'s gate straps of "ibias"
+  t_ibias_r4.ibias/r4.ibias.gate.0.via: current_dac.stk:81:52: the via of the wire of "ibias" on `t_ibias_r4` over one of `r4`'s gate straps of "ibias"
+  ibias@t_ibias_r4: current_dac.stk:81:71: the landing of `ibias` on the wire of "ibias" on `t_ibias_r4` among the sets in its brackets
+  r3.ibias.gate.0: current_dac.stk:83:52: one of `r3`'s gate straps of "ibias"
+  t_ibias_r3.ibias/r3.ibias.gate.0.via: current_dac.stk:83:52: the via of the wire of "ibias" on `t_ibias_r3` over one of `r3`'s gate straps of "ibias"
+  ibias@t_ibias_r3: current_dac.stk:83:71: the landing of `ibias` on the wire of "ibias" on `t_ibias_r3` among the sets in its brackets
+  r3.vss.sd.1: current_dac.stk:88:54: one of `r3`'s contacts of "vss"
+  r3_vss.vss/r3.vss.sd.1.via: current_dac.stk:88:54: the via of the wire of "vss" on `r3_vss` over one of `r3`'s contacts of "vss"
+  r3.vss.sd.2: current_dac.stk:88:54: one of `r3`'s contacts of "vss"
+  r3_vss.vss/r3.vss.sd.2.via: current_dac.stk:88:54: the via of the wire of "vss" on `r3_vss` over one of `r3`'s contacts of "vss"
+  r3.vss.sd.3: current_dac.stk:88:54: one of `r3`'s contacts of "vss"
+  r3_vss.vss/r3.vss.sd.3.via: current_dac.stk:88:54: the via of the wire of "vss" on `r3_vss` over one of `r3`'s contacts of "vss"
+  r3.vss.sd.4: current_dac.stk:88:54: one of `r3`'s contacts of "vss"
+  r3_vss.vss/r3.vss.sd.4.via: current_dac.stk:88:54: the via of the wire of "vss" on `r3_vss` over one of `r3`'s contacts of "vss"
+  ground_left@r3_vss: current_dac.stk:88:41: the via where `ground_left` joins the wire of "vss" on `r3_vss`
+  ground_right@r3_vss: current_dac.stk:88:75: the via where `ground_right` joins the wire of "vss" on `r3_vss`
+  r3.xb.sd.5: current_dac.stk:94:45: one of `r3`'s contacts of "xb"
+  t_xb_r3.xb/r3.xb.sd.5.via: current_dac.stk:94:45: the via of the wire of "xb" on `t_xb_r3` over one of `r3`'s contacts of "xb" and the one of `r2`'s contacts of "xb" that faces it
+  r3.xb.sd.6: current_dac.stk:94:45: one of `r3`'s contacts of "xb"
+  t_xb_r3.xb/r3.xb.sd.6.via: current_dac.stk:94:45: the via of the wire of "xb" on `t_xb_r3` over one of `r3`'s contacts of "xb" and the one of `r2`'s contacts of "xb" that faces it
+  r2.xb.sd.5: current_dac.stk:94:65: one of `r2`'s contacts of "xb"
+  r2.xb.sd.6: current_dac.stk:94:65: one of `r2`'s contacts of "xb"
+  xb@t_xb_r3: current_dac.stk:94:85: the via where `xb` joins the wire of "xb" on `t_xb_r3`
+  r3.xd.sd.7: current_dac.stk:95:47: one of `r3`'s contacts of "xd"
+  middle_xd.xd/r3.xd.sd.7.via: current_dac.stk:95:47: the via of the wire of "xd" on `middle_xd` over one of `r3`'s contacts of "xd" and the one of `r2`'s contacts of "xd" that faces it
+  r2.xd.sd.7: current_dac.stk:95:67: one of `r2`'s contacts of "xd"
+  xd@middle_xd: current_dac.stk:95:87: the via where `xd` joins the wire of "xd" on `middle_xd`
+  r2.vss.sd.1: current_dac.stk:100:54: one of `r2`'s contacts of "vss"
+  r2_vss.vss/r2.vss.sd.1.via: current_dac.stk:100:54: the via of the wire of "vss" on `r2_vss` over one of `r2`'s contacts of "vss"
+  r2.vss.sd.2: current_dac.stk:100:54: one of `r2`'s contacts of "vss"
+  r2_vss.vss/r2.vss.sd.2.via: current_dac.stk:100:54: the via of the wire of "vss" on `r2_vss` over one of `r2`'s contacts of "vss"
+  r2.vss.sd.3: current_dac.stk:100:54: one of `r2`'s contacts of "vss"
+  r2_vss.vss/r2.vss.sd.3.via: current_dac.stk:100:54: the via of the wire of "vss" on `r2_vss` over one of `r2`'s contacts of "vss"
+  r2.vss.sd.4: current_dac.stk:100:54: one of `r2`'s contacts of "vss"
+  r2_vss.vss/r2.vss.sd.4.via: current_dac.stk:100:54: the via of the wire of "vss" on `r2_vss` over one of `r2`'s contacts of "vss"
+  ground_left@r2_vss: current_dac.stk:100:41: the via where `ground_left` joins the wire of "vss" on `r2_vss`
+  ground_right@r2_vss: current_dac.stk:100:75: the via where `ground_right` joins the wire of "vss" on `r2_vss`
+  r2.ibias.gate.0: current_dac.stk:106:52: one of `r2`'s gate straps of "ibias"
+  t_ibias_r2.ibias/r2.ibias.gate.0.via: current_dac.stk:106:52: the via of the wire of "ibias" on `t_ibias_r2` over one of `r2`'s gate straps of "ibias"
+  ibias@t_ibias_r2: current_dac.stk:106:71: the landing of `ibias` on the wire of "ibias" on `t_ibias_r2` among the sets in its brackets
+  r1.ibias.gate.0: current_dac.stk:108:52: one of `r1`'s gate straps of "ibias"
+  t_ibias_r1.ibias/r1.ibias.gate.0.via: current_dac.stk:108:52: the via of the wire of "ibias" on `t_ibias_r1` over one of `r1`'s gate straps of "ibias"
+  ibias@t_ibias_r1: current_dac.stk:108:71: the landing of `ibias` on the wire of "ibias" on `t_ibias_r1` among the sets in its brackets
+  r1.vss.sd.1: current_dac.stk:113:54: one of `r1`'s contacts of "vss"
+  t_vss_r1.vss/r1.vss.sd.1.via: current_dac.stk:113:54: the via of the wire of "vss" on `t_vss_r1` over one of `r1`'s contacts of "vss"
+  r1.vss.sd.2: current_dac.stk:113:54: one of `r1`'s contacts of "vss"
+  t_vss_r1.vss/r1.vss.sd.2.via: current_dac.stk:113:54: the via of the wire of "vss" on `t_vss_r1` over one of `r1`'s contacts of "vss"
+  r1.vss.sd.3: current_dac.stk:113:54: one of `r1`'s contacts of "vss"
+  t_vss_r1.vss/r1.vss.sd.3.via: current_dac.stk:113:54: the via of the wire of "vss" on `t_vss_r1` over one of `r1`'s contacts of "vss"
+  r1.vss.sd.4: current_dac.stk:113:54: one of `r1`'s contacts of "vss"
+  t_vss_r1.vss/r1.vss.sd.4.via: current_dac.stk:113:54: the via of the wire of "vss" on `t_vss_r1` over one of `r1`'s contacts of "vss"
+  ground_left@t_vss_r1: current_dac.stk:113:41: the via where `ground_left` joins the wire of "vss" on `t_vss_r1`
+  ground_right@t_vss_r1: current_dac.stk:113:75: the via where `ground_right` joins the wire of "vss" on `t_vss_r1`
+  r1.xa.sd.5: current_dac.stk:119:45: one of `r1`'s contacts of "xa"
+  t_xa_r1.xa/r1.xa.sd.5.via: current_dac.stk:119:45: the via of the wire of "xa" on `t_xa_r1` over one of `r1`'s contacts of "xa"
+  xa@t_xa_r1: current_dac.stk:119:65: the via where `xa` joins the wire of "xa" on `t_xa_r1`
+  r1.xc.sd.6: current_dac.stk:120:45: one of `r1`'s contacts of "xc"
+  t_xc_r1.xc/r1.xc.sd.6.via: current_dac.stk:120:45: the via of the wire of "xc" on `t_xc_r1` over one of `r1`'s contacts of "xc" and the one of `r0`'s contacts of "xc" that faces it
+  r1.xc.sd.7: current_dac.stk:120:45: one of `r1`'s contacts of "xc"
+  t_xc_r1.xc/r1.xc.sd.7.via: current_dac.stk:120:45: the via of the wire of "xc" on `t_xc_r1` over one of `r1`'s contacts of "xc" and the one of `r0`'s contacts of "xc" that faces it
+  r0.xc.sd.6: current_dac.stk:120:65: one of `r0`'s contacts of "xc"
+  r0.xc.sd.7: current_dac.stk:120:65: one of `r0`'s contacts of "xc"
+  xc@t_xc_r1: current_dac.stk:120:85: the via where `xc` joins the wire of "xc" on `t_xc_r1`
+  r0.ibias.sd.1: current_dac.stk:124:60: one of `r0`'s contacts of "ibias"
+  t_ibias_r0.ibias/r0.ibias.sd.1.via: current_dac.stk:124:60: the via of the wire of "ibias" on `t_ibias_r0` over one of `r0`'s contacts of "ibias"
+  ibias@t_ibias_r0: current_dac.stk:124:83: the landing of `ibias` on the wire of "ibias" on `t_ibias_r0` among the sets in its brackets
+  r0.vss.sd.2: current_dac.stk:126:54: one of `r0`'s contacts of "vss"
+  t_vss_r0.vss/r0.vss.sd.2.via: current_dac.stk:126:54: the via of the wire of "vss" on `t_vss_r0` over one of `r0`'s contacts of "vss"
+  r0.vss.sd.3: current_dac.stk:126:54: one of `r0`'s contacts of "vss"
+  t_vss_r0.vss/r0.vss.sd.3.via: current_dac.stk:126:54: the via of the wire of "vss" on `t_vss_r0` over one of `r0`'s contacts of "vss"
+  r0.vss.sd.4: current_dac.stk:126:54: one of `r0`'s contacts of "vss"
+  t_vss_r0.vss/r0.vss.sd.4.via: current_dac.stk:126:54: the via of the wire of "vss" on `t_vss_r0` over one of `r0`'s contacts of "vss"
+  r0.vss.sd.5: current_dac.stk:126:54: one of `r0`'s contacts of "vss"
+  t_vss_r0.vss/r0.vss.sd.5.via: current_dac.stk:126:54: the via of the wire of "vss" on `t_vss_r0` over one of `r0`'s contacts of "vss"
+  ground_left@t_vss_r0: current_dac.stk:126:41: the via where `ground_left` joins the wire of "vss" on `t_vss_r0`
+  ground_right@t_vss_r0: current_dac.stk:126:75: the via where `ground_right` joins the wire of "vss" on `t_vss_r0`
+  r0.ibias.gate.0: current_dac.stk:132:54: one of `r0`'s gate straps of "ibias"
+  t_ibias_r0_2.ibias/r0.ibias.gate.0.via: current_dac.stk:132:54: the via of the wire of "ibias" on `t_ibias_r0_2` over one of `r0`'s gate straps of "ibias"
+  ibias@t_ibias_r0_2: current_dac.stk:132:73: the landing of `ibias` on the wire of "ibias" on `t_ibias_r0_2` among the sets in its brackets
+  strap.vss.top-ground_right/top.pin: current_dac.stk:136:17: the pin where the strap strap.vss.top-ground_right lands on `top`
+  strap.vss.top-ground_right/top: current_dac.stk:136:17: the via where the strap strap.vss.top-ground_right lands on `top`
+  ground_right@strap.vss.top-ground_right: current_dac.stk:136:35: the via where `ground_right` joins the strap strap.vss.top-ground_right
+  strap.vss.tapc-ground_right/tapc.pin: current_dac.stk:137:17: the pin where the strap strap.vss.tapc-ground_right lands on `tapc`
+  strap.vss.tapc-ground_right/tapc: current_dac.stk:137:17: the via where the strap strap.vss.tapc-ground_right lands on `tapc`
+  ground_right@strap.vss.tapc-ground_right: current_dac.stk:137:36: the via where `ground_right` joins the strap strap.vss.tapc-ground_right
+  strap.vss.tapb-ground_right/tapb.pin: current_dac.stk:138:17: the pin where the strap strap.vss.tapb-ground_right lands on `tapb`
+  strap.vss.tapb-ground_right/tapb: current_dac.stk:138:17: the via where the strap strap.vss.tapb-ground_right lands on `tapb`
+  ground_right@strap.vss.tapb-ground_right: current_dac.stk:138:36: the via where `ground_right` joins the strap strap.vss.tapb-ground_right
+  ground_left@strap.vss.ground_left-tap3: current_dac.stk:139:30: the via where `ground_left` joins the strap strap.vss.ground_left-tap3
+  strap.vss.ground_left-tap3/tap3.pin: current_dac.stk:139:17: the pin where the strap strap.vss.ground_left-tap3 lands on `tap3`
+  strap.vss.ground_left-tap3/tap3: current_dac.stk:139:17: the via where the strap strap.vss.ground_left-tap3 lands on `tap3`
+  strap.vss.tap3-ground_right/tap3.pin: current_dac.stk:140:17: the pin where the strap strap.vss.tap3-ground_right lands on `tap3`
+  strap.vss.tap3-ground_right/tap3: current_dac.stk:140:17: the via where the strap strap.vss.tap3-ground_right lands on `tap3`
+  ground_right@strap.vss.tap3-ground_right: current_dac.stk:140:36: the via where `ground_right` joins the strap strap.vss.tap3-ground_right
+  ground_left@strap.vss.ground_left-tap2: current_dac.stk:142:30: the via where `ground_left` joins the strap strap.vss.ground_left-tap2
+  strap.vss.ground_left-tap2/tap2.pin: current_dac.stk:142:17: the pin where the strap strap.vss.ground_left-tap2 lands on `tap2`
+  strap.vss.ground_left-tap2/tap2: current_dac.stk:142:17: the via where the strap strap.vss.ground_left-tap2 lands on `tap2`
+  strap.vss.tap2-ground_right/tap2.pin: current_dac.stk:143:17: the pin where the strap strap.vss.tap2-ground_right lands on `tap2`
+  strap.vss.tap2-ground_right/tap2: current_dac.stk:143:17: the via where the strap strap.vss.tap2-ground_right lands on `tap2`
+  ground_right@strap.vss.tap2-ground_right: current_dac.stk:143:36: the via where `ground_right` joins the strap strap.vss.tap2-ground_right
+  ground_left@strap.vss.ground_left-tap1: current_dac.stk:145:30: the via where `ground_left` joins the strap strap.vss.ground_left-tap1
+  strap.vss.ground_left-tap1/tap1.pin: current_dac.stk:145:17: the pin where the strap strap.vss.ground_left-tap1 lands on `tap1`
+  strap.vss.ground_left-tap1/tap1: current_dac.stk:145:17: the via where the strap strap.vss.ground_left-tap1 lands on `tap1`
+  strap.vss.tap1-ground_right/tap1.pin: current_dac.stk:146:17: the pin where the strap strap.vss.tap1-ground_right lands on `tap1`
+  strap.vss.tap1-ground_right/tap1: current_dac.stk:146:17: the via where the strap strap.vss.tap1-ground_right lands on `tap1`
+  ground_right@strap.vss.tap1-ground_right: current_dac.stk:146:36: the via where `ground_right` joins the strap strap.vss.tap1-ground_right
+  ground_left@strap.vss.ground_left-tap0: current_dac.stk:148:30: the via where `ground_left` joins the strap strap.vss.ground_left-tap0
+  strap.vss.ground_left-tap0/tap0.pin: current_dac.stk:148:17: the pin where the strap strap.vss.ground_left-tap0 lands on `tap0`
+  strap.vss.ground_left-tap0/tap0: current_dac.stk:148:17: the via where the strap strap.vss.ground_left-tap0 lands on `tap0`
+  strap.vss.tap0-ground_right/tap0.pin: current_dac.stk:149:17: the pin where the strap strap.vss.tap0-ground_right lands on `tap0`
+  strap.vss.tap0-ground_right/tap0: current_dac.stk:149:17: the via where the strap strap.vss.tap0-ground_right lands on `tap0`
+  ground_right@strap.vss.tap0-ground_right: current_dac.stk:149:36: the via where `ground_right` joins the strap strap.vss.tap0-ground_right
+  c/bottom-t_c_swc: current_dac.stk:5:17: a piece of `c`
+  cn/bottom-t_cn_swc: current_dac.stk:6:17: a piece of `cn`
+  b/bottom-t_b_swb: current_dac.stk:7:17: a piece of `b`
+  bn/bottom-t_bn_swb: current_dac.stk:8:17: a piece of `bn`
+  a/bottom-t_a_swa: current_dac.stk:9:17: a piece of `a`
+  an/bottom-t_an_swa: current_dac.stk:10:17: a piece of `an`
+  vdd/bottom-t_vdd_swa: current_dac.stk:11:17: a piece of `vdd`
+  ground_left/t_vss_r5-tap3: current_dac.stk:12:17: a piece of `ground_left`
+  ground_left/t_vss_r4-t_vss_r5: current_dac.stk:12:17: a piece of `ground_left`
+  ground_left/tap2-t_vss_r4: current_dac.stk:12:17: a piece of `ground_left`
+  ground_left/r3_vss-tap2: current_dac.stk:12:17: a piece of `ground_left`
+  ground_left/r2_vss-r3_vss: current_dac.stk:12:17: a piece of `ground_left`
+  ground_left/tap1-r2_vss: current_dac.stk:12:17: a piece of `ground_left`
+  ground_left/t_vss_r1-tap1: current_dac.stk:12:17: a piece of `ground_left`
+  ground_left/t_vss_r0-t_vss_r1: current_dac.stk:12:17: a piece of `ground_left`
+  ground_left/tap0-t_vss_r0: current_dac.stk:12:17: a piece of `ground_left`
+  outp/t_outp_swc-top: current_dac.stk:14:17: a piece of `outp`
+  outp/t_outp_swb-t_outp_swc: current_dac.stk:14:17: a piece of `outp`
+  outp/t_outp_swa-t_outp_swb: current_dac.stk:14:17: a piece of `outp`
+  ibias/t_ibias_r5_2-t_ibias_r5: current_dac.stk:16:17: a piece of `ibias`
+  ibias/t_ibias_r4-t_ibias_r5_2: current_dac.stk:16:17: a piece of `ibias`
+  ibias/t_ibias_r3-t_ibias_r4: current_dac.stk:16:17: a piece of `ibias`
+  ibias/t_ibias_r2-t_ibias_r3: current_dac.stk:16:17: a piece of `ibias`
+  ibias/t_ibias_r1-t_ibias_r2: current_dac.stk:16:17: a piece of `ibias`
+  ibias/t_ibias_r0-t_ibias_r1: current_dac.stk:16:17: a piece of `ibias`
+  ibias/t_ibias_r0_2-t_ibias_r0: current_dac.stk:16:17: a piece of `ibias`
+  ibias/bottom-t_ibias_r0_2: current_dac.stk:16:17: a piece of `ibias`
+  outn/t_outn_swc-top: current_dac.stk:18:17: a piece of `outn`
+  outn/t_outn_swb-t_outn_swc: current_dac.stk:18:17: a piece of `outn`
+  outn/t_outn_swa-t_outn_swb: current_dac.stk:18:17: a piece of `outn`
+  ground_right/tapc-top: current_dac.stk:20:17: a piece of `ground_right`
+  ground_right/tapb-tapc: current_dac.stk:20:17: a piece of `ground_right`
+  ground_right/tap3-tapb: current_dac.stk:20:17: a piece of `ground_right`
+  ground_right/t_vss_r5-tap3: current_dac.stk:20:17: a piece of `ground_right`
+  ground_right/t_vss_r4-t_vss_r5: current_dac.stk:20:17: a piece of `ground_right`
+  ground_right/tap2-t_vss_r4: current_dac.stk:20:17: a piece of `ground_right`
+  ground_right/r3_vss-tap2: current_dac.stk:20:17: a piece of `ground_right`
+  ground_right/r2_vss-r3_vss: current_dac.stk:20:17: a piece of `ground_right`
+  ground_right/tap1-r2_vss: current_dac.stk:20:17: a piece of `ground_right`
+  ground_right/t_vss_r1-tap1: current_dac.stk:20:17: a piece of `ground_right`
+  ground_right/t_vss_r0-t_vss_r1: current_dac.stk:20:17: a piece of `ground_right`
+  ground_right/tap0-t_vss_r0: current_dac.stk:20:17: a piece of `ground_right`
+  xd/middle_xd-t_xd_swa: current_dac.stk:21:17: a piece of `xd`
+  xa/t_xa_r4-t_xa_swa: current_dac.stk:22:17: a piece of `xa`
+  xa/t_xa_r1-t_xa_r4: current_dac.stk:22:17: a piece of `xa`
+  xb/t_xb_r3-t_xb_swb: current_dac.stk:23:17: a piece of `xb`
+  xc/t_xc_r5-t_xc_swc: current_dac.stk:24:17: a piece of `xc`
+  xc/t_xc_r1-t_xc_r5: current_dac.stk:24:17: a piece of `xc`
+  t_outn_swc.outn/swc.outn.sd.3.escape: current_dac.stk:28:50: the escape from one of `swc`'s contacts of "outn" to the wire of "outn" on `t_outn_swc`
+  t_outn_swc.outn/swc.outn.sd.4.escape: current_dac.stk:28:50: the escape from one of `swc`'s contacts of "outn" to the wire of "outn" on `t_outn_swc`
+  t_outn_swc.outn/swc.outn.sd.5.escape: current_dac.stk:28:50: the escape from one of `swc`'s contacts of "outn" to the wire of "outn" on `t_outn_swc`
+  t_outn_swc.outn/swc.outn.sd.6.escape: current_dac.stk:28:50: the escape from one of `swc`'s contacts of "outn" to the wire of "outn" on `t_outn_swc`
+  t_outn_swc.outn/swc.outn.sd.3-swc.outn.sd.4: current_dac.stk:28:37: a piece of the wire of "outn" on `t_outn_swc`
+  t_outn_swc.outn/swc.outn.sd.4-swc.outn.sd.5: current_dac.stk:28:37: a piece of the wire of "outn" on `t_outn_swc`
+  t_outn_swc.outn/swc.outn.sd.5-swc.outn.sd.6: current_dac.stk:28:37: a piece of the wire of "outn" on `t_outn_swc`
+  t_outn_swc.outn/swc.outn.sd.6-outn: current_dac.stk:28:37: a piece of the wire of "outn" on `t_outn_swc`
+  t_outp_swc.outp/swc.outp.sd.7.escape: current_dac.stk:29:56: the escape from one of `swc`'s contacts of "outp" to the wire of "outp" on `t_outp_swc`
+  t_outp_swc.outp/swc.outp.sd.8.escape: current_dac.stk:29:56: the escape from one of `swc`'s contacts of "outp" to the wire of "outp" on `t_outp_swc`
+  t_outp_swc.outp/swc.outp.sd.9.escape: current_dac.stk:29:56: the escape from one of `swc`'s contacts of "outp" to the wire of "outp" on `t_outp_swc`
+  t_outp_swc.outp/swc.outp.sd.10.escape: current_dac.stk:29:56: the escape from one of `swc`'s contacts of "outp" to the wire of "outp" on `t_outp_swc`
+  t_outp_swc.outp/outp-swc.outp.sd.7: current_dac.stk:29:37: a piece of the wire of "outp" on `t_outp_swc`
+  t_outp_swc.outp/swc.outp.sd.7-swc.outp.sd.8: current_dac.stk:29:37: a piece of the wire of "outp" on `t_outp_swc`
+  t_outp_swc.outp/swc.outp.sd.8-swc.outp.sd.9: current_dac.stk:29:37: a piece of the wire of "outp" on `t_outp_swc`
+  t_outp_swc.outp/swc.outp.sd.9-swc.outp.sd.10: current_dac.stk:29:37: a piece of the wire of "outp" on `t_outp_swc`
+  t_xc_swc.xc/swc.xc.sd.11.escape: current_dac.stk:30:46: the escape from one of `swc`'s contacts of "xc" to the wire of "xc" on `t_xc_swc`
+  t_xc_swc.xc/swc.xc.sd.12.escape: current_dac.stk:30:46: the escape from one of `swc`'s contacts of "xc" to the wire of "xc" on `t_xc_swc`
+  t_xc_swc.xc/swc.xc.sd.13.escape: current_dac.stk:30:46: the escape from one of `swc`'s contacts of "xc" to the wire of "xc" on `t_xc_swc`
+  t_xc_swc.xc/swc.xc.sd.14.escape: current_dac.stk:30:46: the escape from one of `swc`'s contacts of "xc" to the wire of "xc" on `t_xc_swc`
+  t_xc_swc.xc/swc.xc.sd.15.escape: current_dac.stk:30:46: the escape from one of `swc`'s contacts of "xc" to the wire of "xc" on `t_xc_swc`
+  t_xc_swc.xc/swc.xc.sd.16.escape: current_dac.stk:30:46: the escape from one of `swc`'s contacts of "xc" to the wire of "xc" on `t_xc_swc`
+  t_xc_swc.xc/swc.xc.sd.17.escape: current_dac.stk:30:46: the escape from one of `swc`'s contacts of "xc" to the wire of "xc" on `t_xc_swc`
+  t_xc_swc.xc/swc.xc.sd.18.escape: current_dac.stk:30:46: the escape from one of `swc`'s contacts of "xc" to the wire of "xc" on `t_xc_swc`
+  t_xc_swc.xc/swc.xc.sd.19.escape: current_dac.stk:30:46: the escape from one of `swc`'s contacts of "xc" to the wire of "xc" on `t_xc_swc`
+  t_xc_swc.xc/swc.xc.sd.11-swc.xc.sd.12: current_dac.stk:30:35: a piece of the wire of "xc" on `t_xc_swc`
+  t_xc_swc.xc/swc.xc.sd.12-swc.xc.sd.13: current_dac.stk:30:35: a piece of the wire of "xc" on `t_xc_swc`
+  t_xc_swc.xc/swc.xc.sd.13-swc.xc.sd.14: current_dac.stk:30:35: a piece of the wire of "xc" on `t_xc_swc`
+  t_xc_swc.xc/swc.xc.sd.14-swc.xc.sd.15: current_dac.stk:30:35: a piece of the wire of "xc" on `t_xc_swc`
+  t_xc_swc.xc/swc.xc.sd.15-swc.xc.sd.16: current_dac.stk:30:35: a piece of the wire of "xc" on `t_xc_swc`
+  t_xc_swc.xc/swc.xc.sd.16-swc.xc.sd.17: current_dac.stk:30:35: a piece of the wire of "xc" on `t_xc_swc`
+  t_xc_swc.xc/swc.xc.sd.17-swc.xc.sd.18: current_dac.stk:30:35: a piece of the wire of "xc" on `t_xc_swc`
+  t_xc_swc.xc/swc.xc.sd.18-swc.xc.sd.19: current_dac.stk:30:35: a piece of the wire of "xc" on `t_xc_swc`
+  t_xc_swc.xc/swc.xc.sd.19-xc: current_dac.stk:30:35: a piece of the wire of "xc" on `t_xc_swc`
+  t_c_swc.c/swc.c.gate.0.escape: current_dac.stk:32:47: the escape from one of `swc`'s gate straps of "c" to the wire of "c" on `t_c_swc`
+  t_c_swc.c/swc.c.gate.1.escape: current_dac.stk:32:47: the escape from one of `swc`'s gate straps of "c" to the wire of "c" on `t_c_swc`
+  t_c_swc.c/c-swc.c.gate.0: current_dac.stk:32:34: a piece of the wire of "c" on `t_c_swc`
+  t_c_swc.c/swc.c.gate.0-swc.c.gate.1: current_dac.stk:32:34: a piece of the wire of "c" on `t_c_swc`
+  t_cn_swc.cn/swc.cn.gate.2.escape: current_dac.stk:33:50: the escape from one of `swc`'s gate straps of "cn" to the wire of "cn" on `t_cn_swc`
+  t_cn_swc.cn/cn-swc.cn.gate.2: current_dac.stk:33:35: a piece of the wire of "cn" on `t_cn_swc`
+  t_outn_swb.outn/swb.outn.sd.3.escape: current_dac.stk:35:50: the escape from one of `swb`'s contacts of "outn" to the wire of "outn" on `t_outn_swb`
+  t_outn_swb.outn/swb.outn.sd.4.escape: current_dac.stk:35:50: the escape from one of `swb`'s contacts of "outn" to the wire of "outn" on `t_outn_swb`
+  t_outn_swb.outn/swb.outn.sd.3-swb.outn.sd.4: current_dac.stk:35:37: a piece of the wire of "outn" on `t_outn_swb`
+  t_outn_swb.outn/swb.outn.sd.4-outn: current_dac.stk:35:37: a piece of the wire of "outn" on `t_outn_swb`
+  t_outp_swb.outp/swb.outp.sd.5.escape: current_dac.stk:36:56: the escape from one of `swb`'s contacts of "outp" to the wire of "outp" on `t_outp_swb`
+  t_outp_swb.outp/swb.outp.sd.6.escape: current_dac.stk:36:56: the escape from one of `swb`'s contacts of "outp" to the wire of "outp" on `t_outp_swb`
+  t_outp_swb.outp/outp-swb.outp.sd.5: current_dac.stk:36:37: a piece of the wire of "outp" on `t_outp_swb`
+  t_outp_swb.outp/swb.outp.sd.5-swb.outp.sd.6: current_dac.stk:36:37: a piece of the wire of "outp" on `t_outp_swb`
+  t_xb_swb.xb/swb.xb.sd.7.escape: current_dac.stk:37:46: the escape from one of `swb`'s contacts of "xb" to the wire of "xb" on `t_xb_swb`
+  t_xb_swb.xb/swb.xb.sd.8.escape: current_dac.stk:37:46: the escape from one of `swb`'s contacts of "xb" to the wire of "xb" on `t_xb_swb`
+  t_xb_swb.xb/swb.xb.sd.9.escape: current_dac.stk:37:46: the escape from one of `swb`'s contacts of "xb" to the wire of "xb" on `t_xb_swb`
+  t_xb_swb.xb/swb.xb.sd.10.escape: current_dac.stk:37:46: the escape from one of `swb`'s contacts of "xb" to the wire of "xb" on `t_xb_swb`
+  t_xb_swb.xb/swb.xb.sd.11.escape: current_dac.stk:37:46: the escape from one of `swb`'s contacts of "xb" to the wire of "xb" on `t_xb_swb`
+  t_xb_swb.xb/swb.xb.sd.7-swb.xb.sd.8: current_dac.stk:37:35: a piece of the wire of "xb" on `t_xb_swb`
+  t_xb_swb.xb/swb.xb.sd.8-swb.xb.sd.9: current_dac.stk:37:35: a piece of the wire of "xb" on `t_xb_swb`
+  t_xb_swb.xb/swb.xb.sd.9-swb.xb.sd.10: current_dac.stk:37:35: a piece of the wire of "xb" on `t_xb_swb`
+  t_xb_swb.xb/swb.xb.sd.10-swb.xb.sd.11: current_dac.stk:37:35: a piece of the wire of "xb" on `t_xb_swb`
+  t_xb_swb.xb/swb.xb.sd.11-xb: current_dac.stk:37:35: a piece of the wire of "xb" on `t_xb_swb`
+  t_b_swb.b/swb.b.gate.0.escape: current_dac.stk:39:47: the escape from one of `swb`'s gate straps of "b" to the wire of "b" on `t_b_swb`
+  t_b_swb.b/swb.b.gate.1.escape: current_dac.stk:39:47: the escape from one of `swb`'s gate straps of "b" to the wire of "b" on `t_b_swb`
+  t_b_swb.b/b-swb.b.gate.0: current_dac.stk:39:34: a piece of the wire of "b" on `t_b_swb`
+  t_b_swb.b/swb.b.gate.0-swb.b.gate.1: current_dac.stk:39:34: a piece of the wire of "b" on `t_b_swb`
+  t_bn_swb.bn/swb.bn.gate.2.escape: current_dac.stk:40:50: the escape from one of `swb`'s gate straps of "bn" to the wire of "bn" on `t_bn_swb`
+  t_bn_swb.bn/bn-swb.bn.gate.2: current_dac.stk:40:35: a piece of the wire of "bn" on `t_bn_swb`
+  t_outn_swa.outn/swa.outn.sd.5.escape: current_dac.stk:45:25: the escape from one of `swa`'s contacts of "outn" to the wire of "outn" on `t_outn_swa`
+  t_outn_swa.outn/swa.outn.sd.6.escape: current_dac.stk:45:25: the escape from one of `swa`'s contacts of "outn" to the wire of "outn" on `t_outn_swa`
+  t_outn_swa.outn/swa.outn.sd.5-swa.outn.sd.6: current_dac.stk:43:21: a piece of the wire of "outn" on `t_outn_swa`
+  t_outn_swa.outn/swa.outn.sd.6-outn: current_dac.stk:43:21: a piece of the wire of "outn" on `t_outn_swa`
+  t_outp_swa.outp/swa.outp.sd.7.escape: current_dac.stk:49:56: the escape from one of `swa`'s contacts of "outp" to the wire of "outp" on `t_outp_swa`
+  t_outp_swa.outp/swa.outp.sd.8.escape: current_dac.stk:49:56: the escape from one of `swa`'s contacts of "outp" to the wire of "outp" on `t_outp_swa`
+  t_outp_swa.outp/outp-swa.outp.sd.7: current_dac.stk:49:37: a piece of the wire of "outp" on `t_outp_swa`
+  t_outp_swa.outp/swa.outp.sd.7-swa.outp.sd.8: current_dac.stk:49:37: a piece of the wire of "outp" on `t_outp_swa`
+  t_xa_swa.xa/swa.xa.sd.9.escape: current_dac.stk:50:46: the escape from one of `swa`'s contacts of "xa" to the wire of "xa" on `t_xa_swa`
+  t_xa_swa.xa/swa.xa.sd.10.escape: current_dac.stk:50:46: the escape from one of `swa`'s contacts of "xa" to the wire of "xa" on `t_xa_swa`
+  t_xa_swa.xa/swa.xa.sd.9-swa.xa.sd.10: current_dac.stk:50:35: a piece of the wire of "xa" on `t_xa_swa`
+  t_xa_swa.xa/swa.xa.sd.10-xa: current_dac.stk:50:35: a piece of the wire of "xa" on `t_xa_swa`
+  t_xd_swa.xd/swa.xd.sd.11.escape: current_dac.stk:51:46: the escape from one of `swa`'s contacts of "xd" to the wire of "xd" on `t_xd_swa`
+  t_xd_swa.xd/swa.xd.sd.11-xd: current_dac.stk:51:35: a piece of the wire of "xd" on `t_xd_swa`
+  t_a_swa.a/swa.a.gate.0.escape: current_dac.stk:53:47: the escape from one of `swa`'s gate straps of "a" to the wire of "a" on `t_a_swa`
+  t_a_swa.a/swa.a.gate.1.escape: current_dac.stk:53:47: the escape from one of `swa`'s gate straps of "a" to the wire of "a" on `t_a_swa`
+  t_a_swa.a/a-swa.a.gate.0: current_dac.stk:53:34: a piece of the wire of "a" on `t_a_swa`
+  t_a_swa.a/swa.a.gate.0-swa.a.gate.1: current_dac.stk:53:34: a piece of the wire of "a" on `t_a_swa`
+  t_an_swa.an/swa.an.gate.2.escape: current_dac.stk:54:50: the escape from one of `swa`'s gate straps of "an" to the wire of "an" on `t_an_swa`
+  t_an_swa.an/swa.an.gate.3.escape: current_dac.stk:54:50: the escape from one of `swa`'s gate straps of "an" to the wire of "an" on `t_an_swa`
+  t_an_swa.an/an-swa.an.gate.2: current_dac.stk:54:35: a piece of the wire of "an" on `t_an_swa`
+  t_an_swa.an/swa.an.gate.2-swa.an.gate.3: current_dac.stk:54:35: a piece of the wire of "an" on `t_an_swa`
+  t_vdd_swa.vdd/swa.vdd.gate.4.escape: current_dac.stk:55:53: the escape from one of `swa`'s gate straps of "vdd" to the wire of "vdd" on `t_vdd_swa`
+  t_vdd_swa.vdd/vdd-swa.vdd.gate.4: current_dac.stk:55:36: a piece of the wire of "vdd" on `t_vdd_swa`
+  t_ibias_r5.ibias/r5.ibias.gate.0.escape: current_dac.stk:57:52: the escape from one of `r5`'s gate straps of "ibias" to the wire of "ibias" on `t_ibias_r5`
+  t_vss_r5.vss/r5.vss.sd.2.escape: current_dac.stk:62:54: the escape from one of `r5`'s contacts of "vss" to the wire of "vss" on `t_vss_r5`
+  t_vss_r5.vss/r5.vss.sd.3.escape: current_dac.stk:62:54: the escape from one of `r5`'s contacts of "vss" to the wire of "vss" on `t_vss_r5`
+  t_vss_r5.vss/r5.vss.sd.4.escape: current_dac.stk:62:54: the escape from one of `r5`'s contacts of "vss" to the wire of "vss" on `t_vss_r5`
+  t_vss_r5.vss/r5.vss.sd.5.escape: current_dac.stk:62:54: the escape from one of `r5`'s contacts of "vss" to the wire of "vss" on `t_vss_r5`
+  t_vss_r5.vss/ground_left-r5.vss.sd.2: current_dac.stk:62:29: a piece of the wire of "vss" on `t_vss_r5`
+  t_vss_r5.vss/r5.vss.sd.2-r5.vss.sd.3: current_dac.stk:62:29: a piece of the wire of "vss" on `t_vss_r5`
+  t_vss_r5.vss/r5.vss.sd.3-r5.vss.sd.4: current_dac.stk:62:29: a piece of the wire of "vss" on `t_vss_r5`
+  t_vss_r5.vss/r5.vss.sd.4-r5.vss.sd.5: current_dac.stk:62:29: a piece of the wire of "vss" on `t_vss_r5`
+  t_vss_r5.vss/r5.vss.sd.5-ground_right: current_dac.stk:62:29: a piece of the wire of "vss" on `t_vss_r5`
+  t_ibias_r5_2.ibias/r5.ibias.sd.1.escape: current_dac.stk:64:62: the escape from one of `r5`'s contacts of "ibias" to the wire of "ibias" on `t_ibias_r5_2`
+  t_xc_r5.xc/r5.xc.sd.6.escape: current_dac.stk:69:45: the escape from one of `r5`'s contacts of "xc" to the wire of "xc" on `t_xc_r5`
+  t_xc_r5.xc/r5.xc.sd.7.escape: current_dac.stk:69:45: the escape from one of `r5`'s contacts of "xc" to the wire of "xc" on `t_xc_r5`
+  t_xc_r5.xc/r4.xc.sd.6.escape: current_dac.stk:69:65: the escape from one of `r4`'s contacts of "xc" to the wire of "xc" on `t_xc_r5`
+  t_xc_r5.xc/r4.xc.sd.7.escape: current_dac.stk:69:65: the escape from one of `r4`'s contacts of "xc" to the wire of "xc" on `t_xc_r5`
+  t_xc_r5.xc/r5.xc.sd.6-r5.xc.sd.7: current_dac.stk:69:34: a piece of the wire of "xc" on `t_xc_r5`
+  t_xc_r5.xc/r5.xc.sd.7-xc: current_dac.stk:69:34: a piece of the wire of "xc" on `t_xc_r5`
+  t_xa_r4.xa/r4.xa.sd.5.escape: current_dac.stk:70:45: the escape from one of `r4`'s contacts of "xa" to the wire of "xa" on `t_xa_r4`
+  t_xa_r4.xa/r4.xa.sd.5-xa: current_dac.stk:70:34: a piece of the wire of "xa" on `t_xa_r4`
+  t_vss_r4.vss/r4.vss.sd.1.escape: current_dac.stk:75:54: the escape from one of `r4`'s contacts of "vss" to the wire of "vss" on `t_vss_r4`
+  t_vss_r4.vss/r4.vss.sd.2.escape: current_dac.stk:75:54: the escape from one of `r4`'s contacts of "vss" to the wire of "vss" on `t_vss_r4`
+  t_vss_r4.vss/r4.vss.sd.3.escape: current_dac.stk:75:54: the escape from one of `r4`'s contacts of "vss" to the wire of "vss" on `t_vss_r4`
+  t_vss_r4.vss/r4.vss.sd.4.escape: current_dac.stk:75:54: the escape from one of `r4`'s contacts of "vss" to the wire of "vss" on `t_vss_r4`
+  t_vss_r4.vss/ground_left-r4.vss.sd.1: current_dac.stk:75:29: a piece of the wire of "vss" on `t_vss_r4`
+  t_vss_r4.vss/r4.vss.sd.1-r4.vss.sd.2: current_dac.stk:75:29: a piece of the wire of "vss" on `t_vss_r4`
+  t_vss_r4.vss/r4.vss.sd.2-r4.vss.sd.3: current_dac.stk:75:29: a piece of the wire of "vss" on `t_vss_r4`
+  t_vss_r4.vss/r4.vss.sd.3-r4.vss.sd.4: current_dac.stk:75:29: a piece of the wire of "vss" on `t_vss_r4`
+  t_vss_r4.vss/r4.vss.sd.4-ground_right: current_dac.stk:75:29: a piece of the wire of "vss" on `t_vss_r4`
+  t_ibias_r4.ibias/r4.ibias.gate.0.escape: current_dac.stk:81:52: the escape from one of `r4`'s gate straps of "ibias" to the wire of "ibias" on `t_ibias_r4`
+  t_ibias_r3.ibias/r3.ibias.gate.0.escape: current_dac.stk:83:52: the escape from one of `r3`'s gate straps of "ibias" to the wire of "ibias" on `t_ibias_r3`
+  r3_vss.vss/r3.vss.sd.1.escape: current_dac.stk:88:54: the escape from one of `r3`'s contacts of "vss" to the wire of "vss" on `r3_vss`
+  r3_vss.vss/r3.vss.sd.2.escape: current_dac.stk:88:54: the escape from one of `r3`'s contacts of "vss" to the wire of "vss" on `r3_vss`
+  r3_vss.vss/r3.vss.sd.3.escape: current_dac.stk:88:54: the escape from one of `r3`'s contacts of "vss" to the wire of "vss" on `r3_vss`
+  r3_vss.vss/r3.vss.sd.4.escape: current_dac.stk:88:54: the escape from one of `r3`'s contacts of "vss" to the wire of "vss" on `r3_vss`
+  r3_vss.vss/ground_left-r3.vss.sd.1: current_dac.stk:88:29: a piece of the wire of "vss" on `r3_vss`
+  r3_vss.vss/r3.vss.sd.1-r3.vss.sd.2: current_dac.stk:88:29: a piece of the wire of "vss" on `r3_vss`
+  r3_vss.vss/r3.vss.sd.2-r3.vss.sd.3: current_dac.stk:88:29: a piece of the wire of "vss" on `r3_vss`
+  r3_vss.vss/r3.vss.sd.3-r3.vss.sd.4: current_dac.stk:88:29: a piece of the wire of "vss" on `r3_vss`
+  r3_vss.vss/r3.vss.sd.4-ground_right: current_dac.stk:88:29: a piece of the wire of "vss" on `r3_vss`
+  t_xb_r3.xb/r3.xb.sd.5.escape: current_dac.stk:94:45: the escape from one of `r3`'s contacts of "xb" to the wire of "xb" on `t_xb_r3`
+  t_xb_r3.xb/r3.xb.sd.6.escape: current_dac.stk:94:45: the escape from one of `r3`'s contacts of "xb" to the wire of "xb" on `t_xb_r3`
+  t_xb_r3.xb/r2.xb.sd.5.escape: current_dac.stk:94:65: the escape from one of `r2`'s contacts of "xb" to the wire of "xb" on `t_xb_r3`
+  t_xb_r3.xb/r2.xb.sd.6.escape: current_dac.stk:94:65: the escape from one of `r2`'s contacts of "xb" to the wire of "xb" on `t_xb_r3`
+  t_xb_r3.xb/r3.xb.sd.5-r3.xb.sd.6: current_dac.stk:94:34: a piece of the wire of "xb" on `t_xb_r3`
+  t_xb_r3.xb/r3.xb.sd.6-xb: current_dac.stk:94:34: a piece of the wire of "xb" on `t_xb_r3`
+  middle_xd.xd/r3.xd.sd.7.escape: current_dac.stk:95:47: the escape from one of `r3`'s contacts of "xd" to the wire of "xd" on `middle_xd`
+  middle_xd.xd/r2.xd.sd.7.escape: current_dac.stk:95:67: the escape from one of `r2`'s contacts of "xd" to the wire of "xd" on `middle_xd`
+  middle_xd.xd/r3.xd.sd.7-xd: current_dac.stk:95:36: a piece of the wire of "xd" on `middle_xd`
+  r2_vss.vss/r2.vss.sd.1.escape: current_dac.stk:100:54: the escape from one of `r2`'s contacts of "vss" to the wire of "vss" on `r2_vss`
+  r2_vss.vss/r2.vss.sd.2.escape: current_dac.stk:100:54: the escape from one of `r2`'s contacts of "vss" to the wire of "vss" on `r2_vss`
+  r2_vss.vss/r2.vss.sd.3.escape: current_dac.stk:100:54: the escape from one of `r2`'s contacts of "vss" to the wire of "vss" on `r2_vss`
+  r2_vss.vss/r2.vss.sd.4.escape: current_dac.stk:100:54: the escape from one of `r2`'s contacts of "vss" to the wire of "vss" on `r2_vss`
+  r2_vss.vss/ground_left-r2.vss.sd.1: current_dac.stk:100:29: a piece of the wire of "vss" on `r2_vss`
+  r2_vss.vss/r2.vss.sd.1-r2.vss.sd.2: current_dac.stk:100:29: a piece of the wire of "vss" on `r2_vss`
+  r2_vss.vss/r2.vss.sd.2-r2.vss.sd.3: current_dac.stk:100:29: a piece of the wire of "vss" on `r2_vss`
+  r2_vss.vss/r2.vss.sd.3-r2.vss.sd.4: current_dac.stk:100:29: a piece of the wire of "vss" on `r2_vss`
+  r2_vss.vss/r2.vss.sd.4-ground_right: current_dac.stk:100:29: a piece of the wire of "vss" on `r2_vss`
+  t_ibias_r2.ibias/r2.ibias.gate.0.escape: current_dac.stk:106:52: the escape from one of `r2`'s gate straps of "ibias" to the wire of "ibias" on `t_ibias_r2`
+  t_ibias_r1.ibias/r1.ibias.gate.0.escape: current_dac.stk:108:52: the escape from one of `r1`'s gate straps of "ibias" to the wire of "ibias" on `t_ibias_r1`
+  t_vss_r1.vss/r1.vss.sd.1.escape: current_dac.stk:113:54: the escape from one of `r1`'s contacts of "vss" to the wire of "vss" on `t_vss_r1`
+  t_vss_r1.vss/r1.vss.sd.2.escape: current_dac.stk:113:54: the escape from one of `r1`'s contacts of "vss" to the wire of "vss" on `t_vss_r1`
+  t_vss_r1.vss/r1.vss.sd.3.escape: current_dac.stk:113:54: the escape from one of `r1`'s contacts of "vss" to the wire of "vss" on `t_vss_r1`
+  t_vss_r1.vss/r1.vss.sd.4.escape: current_dac.stk:113:54: the escape from one of `r1`'s contacts of "vss" to the wire of "vss" on `t_vss_r1`
+  t_vss_r1.vss/ground_left-r1.vss.sd.1: current_dac.stk:113:29: a piece of the wire of "vss" on `t_vss_r1`
+  t_vss_r1.vss/r1.vss.sd.1-r1.vss.sd.2: current_dac.stk:113:29: a piece of the wire of "vss" on `t_vss_r1`
+  t_vss_r1.vss/r1.vss.sd.2-r1.vss.sd.3: current_dac.stk:113:29: a piece of the wire of "vss" on `t_vss_r1`
+  t_vss_r1.vss/r1.vss.sd.3-r1.vss.sd.4: current_dac.stk:113:29: a piece of the wire of "vss" on `t_vss_r1`
+  t_vss_r1.vss/r1.vss.sd.4-ground_right: current_dac.stk:113:29: a piece of the wire of "vss" on `t_vss_r1`
+  t_xa_r1.xa/r1.xa.sd.5.escape: current_dac.stk:119:45: the escape from one of `r1`'s contacts of "xa" to the wire of "xa" on `t_xa_r1`
+  t_xa_r1.xa/r1.xa.sd.5-xa: current_dac.stk:119:34: a piece of the wire of "xa" on `t_xa_r1`
+  t_xc_r1.xc/r1.xc.sd.6.escape: current_dac.stk:120:45: the escape from one of `r1`'s contacts of "xc" to the wire of "xc" on `t_xc_r1`
+  t_xc_r1.xc/r1.xc.sd.7.escape: current_dac.stk:120:45: the escape from one of `r1`'s contacts of "xc" to the wire of "xc" on `t_xc_r1`
+  t_xc_r1.xc/r0.xc.sd.6.escape: current_dac.stk:120:65: the escape from one of `r0`'s contacts of "xc" to the wire of "xc" on `t_xc_r1`
+  t_xc_r1.xc/r0.xc.sd.7.escape: current_dac.stk:120:65: the escape from one of `r0`'s contacts of "xc" to the wire of "xc" on `t_xc_r1`
+  t_xc_r1.xc/r1.xc.sd.6-r1.xc.sd.7: current_dac.stk:120:34: a piece of the wire of "xc" on `t_xc_r1`
+  t_xc_r1.xc/r1.xc.sd.7-xc: current_dac.stk:120:34: a piece of the wire of "xc" on `t_xc_r1`
+  t_ibias_r0.ibias/r0.ibias.sd.1.escape: current_dac.stk:124:60: the escape from one of `r0`'s contacts of "ibias" to the wire of "ibias" on `t_ibias_r0`
+  t_vss_r0.vss/r0.vss.sd.2.escape: current_dac.stk:126:54: the escape from one of `r0`'s contacts of "vss" to the wire of "vss" on `t_vss_r0`
+  t_vss_r0.vss/r0.vss.sd.3.escape: current_dac.stk:126:54: the escape from one of `r0`'s contacts of "vss" to the wire of "vss" on `t_vss_r0`
+  t_vss_r0.vss/r0.vss.sd.4.escape: current_dac.stk:126:54: the escape from one of `r0`'s contacts of "vss" to the wire of "vss" on `t_vss_r0`
+  t_vss_r0.vss/r0.vss.sd.5.escape: current_dac.stk:126:54: the escape from one of `r0`'s contacts of "vss" to the wire of "vss" on `t_vss_r0`
+  t_vss_r0.vss/ground_left-r0.vss.sd.2: current_dac.stk:126:29: a piece of the wire of "vss" on `t_vss_r0`
+  t_vss_r0.vss/r0.vss.sd.2-r0.vss.sd.3: current_dac.stk:126:29: a piece of the wire of "vss" on `t_vss_r0`
+  t_vss_r0.vss/r0.vss.sd.3-r0.vss.sd.4: current_dac.stk:126:29: a piece of the wire of "vss" on `t_vss_r0`
+  t_vss_r0.vss/r0.vss.sd.4-r0.vss.sd.5: current_dac.stk:126:29: a piece of the wire of "vss" on `t_vss_r0`
+  t_vss_r0.vss/r0.vss.sd.5-ground_right: current_dac.stk:126:29: a piece of the wire of "vss" on `t_vss_r0`
+  t_ibias_r0_2.ibias/r0.ibias.gate.0.escape: current_dac.stk:132:54: the escape from one of `r0`'s gate straps of "ibias" to the wire of "ibias" on `t_ibias_r0_2`
+  strap.vss.top-ground_right/top-ground_right: current_dac.stk:136:17: a piece of the strap strap.vss.top-ground_right
+  strap.vss.tapc-ground_right/tapc-ground_right: current_dac.stk:137:17: a piece of the strap strap.vss.tapc-ground_right
+  strap.vss.tapb-ground_right/tapb-ground_right: current_dac.stk:138:17: a piece of the strap strap.vss.tapb-ground_right
+  strap.vss.ground_left-tap3/ground_left-tap3: current_dac.stk:139:17: a piece of the strap strap.vss.ground_left-tap3
+  strap.vss.tap3-ground_right/tap3-ground_right: current_dac.stk:140:17: a piece of the strap strap.vss.tap3-ground_right
+  strap.vss.r5-r4/r4.vss.sd.1-r5.vss.sd.2: current_dac.stk:141:17: the piece of the strap strap.vss.r5-r4 from one of `r4`'s contacts of "vss" up to the one of `r5`'s contacts of "vss" that faces it
+  strap.vss.r5-r4/r4.vss.sd.2-r5.vss.sd.3: current_dac.stk:141:17: the piece of the strap strap.vss.r5-r4 from one of `r4`'s contacts of "vss" up to the one of `r5`'s contacts of "vss" that faces it
+  strap.vss.r5-r4/r4.vss.sd.3-r5.vss.sd.4: current_dac.stk:141:17: the piece of the strap strap.vss.r5-r4 from one of `r4`'s contacts of "vss" up to the one of `r5`'s contacts of "vss" that faces it
+  strap.vss.r5-r4/r4.vss.sd.4-r5.vss.sd.5: current_dac.stk:141:17: the piece of the strap strap.vss.r5-r4 from one of `r4`'s contacts of "vss" up to the one of `r5`'s contacts of "vss" that faces it
+  strap.vss.ground_left-tap2/ground_left-tap2: current_dac.stk:142:17: a piece of the strap strap.vss.ground_left-tap2
+  strap.vss.tap2-ground_right/tap2-ground_right: current_dac.stk:143:17: a piece of the strap strap.vss.tap2-ground_right
+  strap.vss.r3-r2/r2.vss.sd.1-r3.vss.sd.1: current_dac.stk:144:17: the piece of the strap strap.vss.r3-r2 from one of `r2`'s contacts of "vss" up to the one of `r3`'s contacts of "vss" that faces it
+  strap.vss.r3-r2/r2.vss.sd.2-r3.vss.sd.2: current_dac.stk:144:17: the piece of the strap strap.vss.r3-r2 from one of `r2`'s contacts of "vss" up to the one of `r3`'s contacts of "vss" that faces it
+  strap.vss.r3-r2/r2.vss.sd.3-r3.vss.sd.3: current_dac.stk:144:17: the piece of the strap strap.vss.r3-r2 from one of `r2`'s contacts of "vss" up to the one of `r3`'s contacts of "vss" that faces it
+  strap.vss.r3-r2/r2.vss.sd.4-r3.vss.sd.4: current_dac.stk:144:17: the piece of the strap strap.vss.r3-r2 from one of `r2`'s contacts of "vss" up to the one of `r3`'s contacts of "vss" that faces it
+  strap.vss.ground_left-tap1/ground_left-tap1: current_dac.stk:145:17: a piece of the strap strap.vss.ground_left-tap1
+  strap.vss.tap1-ground_right/tap1-ground_right: current_dac.stk:146:17: a piece of the strap strap.vss.tap1-ground_right
+  strap.vss.r1-r0/r0.vss.sd.2-r1.vss.sd.1: current_dac.stk:147:17: the piece of the strap strap.vss.r1-r0 from one of `r0`'s contacts of "vss" up to the one of `r1`'s contacts of "vss" that faces it
+  strap.vss.r1-r0/r0.vss.sd.3-r1.vss.sd.2: current_dac.stk:147:17: the piece of the strap strap.vss.r1-r0 from one of `r0`'s contacts of "vss" up to the one of `r1`'s contacts of "vss" that faces it
+  strap.vss.r1-r0/r0.vss.sd.4-r1.vss.sd.3: current_dac.stk:147:17: the piece of the strap strap.vss.r1-r0 from one of `r0`'s contacts of "vss" up to the one of `r1`'s contacts of "vss" that faces it
+  strap.vss.r1-r0/r0.vss.sd.5-r1.vss.sd.4: current_dac.stk:147:17: the piece of the strap strap.vss.r1-r0 from one of `r0`'s contacts of "vss" up to the one of `r1`'s contacts of "vss" that faces it
+  strap.vss.ground_left-tap0/ground_left-tap0: current_dac.stk:148:17: a piece of the strap strap.vss.ground_left-tap0
+  strap.vss.tap0-ground_right/tap0-ground_right: current_dac.stk:149:17: a piece of the strap strap.vss.tap0-ground_right
+  t_outn_swc.outn/swc.outn.sd.3: current_dac.stk:28:50: the access from the wire of "outn" on `t_outn_swc` to one of `swc`'s contacts of "outn"
+  t_outn_swc.outn/swc.outn.sd.4: current_dac.stk:28:50: the access from the wire of "outn" on `t_outn_swc` to one of `swc`'s contacts of "outn"
+  t_outn_swc.outn/swc.outn.sd.5: current_dac.stk:28:50: the access from the wire of "outn" on `t_outn_swc` to one of `swc`'s contacts of "outn"
+  t_outn_swc.outn/swc.outn.sd.6: current_dac.stk:28:50: the access from the wire of "outn" on `t_outn_swc` to one of `swc`'s contacts of "outn"
+  t_outp_swc.outp/swc.outp.sd.7: current_dac.stk:29:56: the access from the wire of "outp" on `t_outp_swc` to one of `swc`'s contacts of "outp"
+  t_outp_swc.outp/swc.outp.sd.8: current_dac.stk:29:56: the access from the wire of "outp" on `t_outp_swc` to one of `swc`'s contacts of "outp"
+  t_outp_swc.outp/swc.outp.sd.9: current_dac.stk:29:56: the access from the wire of "outp" on `t_outp_swc` to one of `swc`'s contacts of "outp"
+  t_outp_swc.outp/swc.outp.sd.10: current_dac.stk:29:56: the access from the wire of "outp" on `t_outp_swc` to one of `swc`'s contacts of "outp"
+  t_xc_swc.xc/swc.xc.sd.11: current_dac.stk:30:46: the access from the wire of "xc" on `t_xc_swc` to one of `swc`'s contacts of "xc"
+  t_xc_swc.xc/swc.xc.sd.12: current_dac.stk:30:46: the access from the wire of "xc" on `t_xc_swc` to one of `swc`'s contacts of "xc"
+  t_xc_swc.xc/swc.xc.sd.13: current_dac.stk:30:46: the access from the wire of "xc" on `t_xc_swc` to one of `swc`'s contacts of "xc"
+  t_xc_swc.xc/swc.xc.sd.14: current_dac.stk:30:46: the access from the wire of "xc" on `t_xc_swc` to one of `swc`'s contacts of "xc"
+  t_xc_swc.xc/swc.xc.sd.15: current_dac.stk:30:46: the access from the wire of "xc" on `t_xc_swc` to one of `swc`'s contacts of "xc"
+  t_xc_swc.xc/swc.xc.sd.16: current_dac.stk:30:46: the access from the wire of "xc" on `t_xc_swc` to one of `swc`'s contacts of "xc"
+  t_xc_swc.xc/swc.xc.sd.17: current_dac.stk:30:46: the access from the wire of "xc" on `t_xc_swc` to one of `swc`'s contacts of "xc"
+  t_xc_swc.xc/swc.xc.sd.18: current_dac.stk:30:46: the access from the wire of "xc" on `t_xc_swc` to one of `swc`'s contacts of "xc"
+  t_xc_swc.xc/swc.xc.sd.19: current_dac.stk:30:46: the access from the wire of "xc" on `t_xc_swc` to one of `swc`'s contacts of "xc"
+  t_c_swc.c/swc.c.gate.0: current_dac.stk:32:47: the access from the wire of "c" on `t_c_swc` to one of `swc`'s gate straps of "c"
+  t_c_swc.c/swc.c.gate.1: current_dac.stk:32:47: the access from the wire of "c" on `t_c_swc` to one of `swc`'s gate straps of "c"
+  t_cn_swc.cn/swc.cn.gate.2: current_dac.stk:33:50: the access from the wire of "cn" on `t_cn_swc` to one of `swc`'s gate straps of "cn"
+  t_outn_swb.outn/swb.outn.sd.3: current_dac.stk:35:50: the access from the wire of "outn" on `t_outn_swb` to one of `swb`'s contacts of "outn"
+  t_outn_swb.outn/swb.outn.sd.4: current_dac.stk:35:50: the access from the wire of "outn" on `t_outn_swb` to one of `swb`'s contacts of "outn"
+  t_outp_swb.outp/swb.outp.sd.5: current_dac.stk:36:56: the access from the wire of "outp" on `t_outp_swb` to one of `swb`'s contacts of "outp"
+  t_outp_swb.outp/swb.outp.sd.6: current_dac.stk:36:56: the access from the wire of "outp" on `t_outp_swb` to one of `swb`'s contacts of "outp"
+  t_xb_swb.xb/swb.xb.sd.7: current_dac.stk:37:46: the access from the wire of "xb" on `t_xb_swb` to one of `swb`'s contacts of "xb"
+  t_xb_swb.xb/swb.xb.sd.8: current_dac.stk:37:46: the access from the wire of "xb" on `t_xb_swb` to one of `swb`'s contacts of "xb"
+  t_xb_swb.xb/swb.xb.sd.9: current_dac.stk:37:46: the access from the wire of "xb" on `t_xb_swb` to one of `swb`'s contacts of "xb"
+  t_xb_swb.xb/swb.xb.sd.10: current_dac.stk:37:46: the access from the wire of "xb" on `t_xb_swb` to one of `swb`'s contacts of "xb"
+  t_xb_swb.xb/swb.xb.sd.11: current_dac.stk:37:46: the access from the wire of "xb" on `t_xb_swb` to one of `swb`'s contacts of "xb"
+  t_b_swb.b/swb.b.gate.0: current_dac.stk:39:47: the access from the wire of "b" on `t_b_swb` to one of `swb`'s gate straps of "b"
+  t_b_swb.b/swb.b.gate.1: current_dac.stk:39:47: the access from the wire of "b" on `t_b_swb` to one of `swb`'s gate straps of "b"
+  t_bn_swb.bn/swb.bn.gate.2: current_dac.stk:40:50: the access from the wire of "bn" on `t_bn_swb` to one of `swb`'s gate straps of "bn"
+  t_outn_swa.outn/swa.outn.sd.5: current_dac.stk:45:25: the access from the wire of "outn" on `t_outn_swa` to one of `swa`'s contacts of "outn"
+  t_outn_swa.outn/swa.outn.sd.6: current_dac.stk:45:25: the access from the wire of "outn" on `t_outn_swa` to one of `swa`'s contacts of "outn"
+  t_outp_swa.outp/swa.outp.sd.7: current_dac.stk:49:56: the access from the wire of "outp" on `t_outp_swa` to one of `swa`'s contacts of "outp"
+  t_outp_swa.outp/swa.outp.sd.8: current_dac.stk:49:56: the access from the wire of "outp" on `t_outp_swa` to one of `swa`'s contacts of "outp"
+  t_xa_swa.xa/swa.xa.sd.9: current_dac.stk:50:46: the access from the wire of "xa" on `t_xa_swa` to one of `swa`'s contacts of "xa"
+  t_xa_swa.xa/swa.xa.sd.10: current_dac.stk:50:46: the access from the wire of "xa" on `t_xa_swa` to one of `swa`'s contacts of "xa"
+  t_xd_swa.xd/swa.xd.sd.11: current_dac.stk:51:46: the access from the wire of "xd" on `t_xd_swa` to one of `swa`'s contacts of "xd"
+  t_a_swa.a/swa.a.gate.0: current_dac.stk:53:47: the access from the wire of "a" on `t_a_swa` to one of `swa`'s gate straps of "a"
+  t_a_swa.a/swa.a.gate.1: current_dac.stk:53:47: the access from the wire of "a" on `t_a_swa` to one of `swa`'s gate straps of "a"
+  t_an_swa.an/swa.an.gate.2: current_dac.stk:54:50: the access from the wire of "an" on `t_an_swa` to one of `swa`'s gate straps of "an"
+  t_an_swa.an/swa.an.gate.3: current_dac.stk:54:50: the access from the wire of "an" on `t_an_swa` to one of `swa`'s gate straps of "an"
+  t_vdd_swa.vdd/swa.vdd.gate.4: current_dac.stk:55:53: the access from the wire of "vdd" on `t_vdd_swa` to one of `swa`'s gate straps of "vdd"
+  t_ibias_r5.ibias/r5.ibias.gate.0: current_dac.stk:57:52: the access from the wire of "ibias" on `t_ibias_r5` to one of `r5`'s gate straps of "ibias"
+  t_vss_r5.vss/r5.vss.sd.2: current_dac.stk:62:54: the access from the wire of "vss" on `t_vss_r5` to one of `r5`'s contacts of "vss"
+  t_vss_r5.vss/r5.vss.sd.3: current_dac.stk:62:54: the access from the wire of "vss" on `t_vss_r5` to one of `r5`'s contacts of "vss"
+  t_vss_r5.vss/r5.vss.sd.4: current_dac.stk:62:54: the access from the wire of "vss" on `t_vss_r5` to one of `r5`'s contacts of "vss"
+  t_vss_r5.vss/r5.vss.sd.5: current_dac.stk:62:54: the access from the wire of "vss" on `t_vss_r5` to one of `r5`'s contacts of "vss"
+  t_ibias_r5_2.ibias/r5.ibias.sd.1: current_dac.stk:64:62: the access from the wire of "ibias" on `t_ibias_r5_2` to one of `r5`'s contacts of "ibias"
+  t_xc_r5.xc/r5.xc.sd.6: current_dac.stk:69:45: the access from the wire of "xc" on `t_xc_r5` to one of `r5`'s contacts of "xc"
+  t_xc_r5.xc/r5.xc.sd.7: current_dac.stk:69:45: the access from the wire of "xc" on `t_xc_r5` to one of `r5`'s contacts of "xc"
+  t_xc_r5.xc/r4.xc.sd.6: current_dac.stk:69:65: the access from the wire of "xc" on `t_xc_r5` to one of `r4`'s contacts of "xc"
+  t_xc_r5.xc/r4.xc.sd.7: current_dac.stk:69:65: the access from the wire of "xc" on `t_xc_r5` to one of `r4`'s contacts of "xc"
+  t_xa_r4.xa/r4.xa.sd.5: current_dac.stk:70:45: the access from the wire of "xa" on `t_xa_r4` to one of `r4`'s contacts of "xa"
+  t_vss_r4.vss/r4.vss.sd.1: current_dac.stk:75:54: the access from the wire of "vss" on `t_vss_r4` to one of `r4`'s contacts of "vss"
+  t_vss_r4.vss/r4.vss.sd.2: current_dac.stk:75:54: the access from the wire of "vss" on `t_vss_r4` to one of `r4`'s contacts of "vss"
+  t_vss_r4.vss/r4.vss.sd.3: current_dac.stk:75:54: the access from the wire of "vss" on `t_vss_r4` to one of `r4`'s contacts of "vss"
+  t_vss_r4.vss/r4.vss.sd.4: current_dac.stk:75:54: the access from the wire of "vss" on `t_vss_r4` to one of `r4`'s contacts of "vss"
+  t_ibias_r4.ibias/r4.ibias.gate.0: current_dac.stk:81:52: the access from the wire of "ibias" on `t_ibias_r4` to one of `r4`'s gate straps of "ibias"
+  t_ibias_r3.ibias/r3.ibias.gate.0: current_dac.stk:83:52: the access from the wire of "ibias" on `t_ibias_r3` to one of `r3`'s gate straps of "ibias"
+  r3_vss.vss/r3.vss.sd.1: current_dac.stk:88:54: the access from the wire of "vss" on `r3_vss` to one of `r3`'s contacts of "vss"
+  r3_vss.vss/r3.vss.sd.2: current_dac.stk:88:54: the access from the wire of "vss" on `r3_vss` to one of `r3`'s contacts of "vss"
+  r3_vss.vss/r3.vss.sd.3: current_dac.stk:88:54: the access from the wire of "vss" on `r3_vss` to one of `r3`'s contacts of "vss"
+  r3_vss.vss/r3.vss.sd.4: current_dac.stk:88:54: the access from the wire of "vss" on `r3_vss` to one of `r3`'s contacts of "vss"
+  t_xb_r3.xb/r3.xb.sd.5: current_dac.stk:94:45: the access from the wire of "xb" on `t_xb_r3` to one of `r3`'s contacts of "xb"
+  t_xb_r3.xb/r3.xb.sd.6: current_dac.stk:94:45: the access from the wire of "xb" on `t_xb_r3` to one of `r3`'s contacts of "xb"
+  t_xb_r3.xb/r2.xb.sd.5: current_dac.stk:94:65: the access from the wire of "xb" on `t_xb_r3` to one of `r2`'s contacts of "xb"
+  t_xb_r3.xb/r2.xb.sd.6: current_dac.stk:94:65: the access from the wire of "xb" on `t_xb_r3` to one of `r2`'s contacts of "xb"
+  middle_xd.xd/r3.xd.sd.7: current_dac.stk:95:47: the access from the wire of "xd" on `middle_xd` to one of `r3`'s contacts of "xd"
+  middle_xd.xd/r2.xd.sd.7: current_dac.stk:95:67: the access from the wire of "xd" on `middle_xd` to one of `r2`'s contacts of "xd"
+  r2_vss.vss/r2.vss.sd.1: current_dac.stk:100:54: the access from the wire of "vss" on `r2_vss` to one of `r2`'s contacts of "vss"
+  r2_vss.vss/r2.vss.sd.2: current_dac.stk:100:54: the access from the wire of "vss" on `r2_vss` to one of `r2`'s contacts of "vss"
+  r2_vss.vss/r2.vss.sd.3: current_dac.stk:100:54: the access from the wire of "vss" on `r2_vss` to one of `r2`'s contacts of "vss"
+  r2_vss.vss/r2.vss.sd.4: current_dac.stk:100:54: the access from the wire of "vss" on `r2_vss` to one of `r2`'s contacts of "vss"
+  t_ibias_r2.ibias/r2.ibias.gate.0: current_dac.stk:106:52: the access from the wire of "ibias" on `t_ibias_r2` to one of `r2`'s gate straps of "ibias"
+  t_ibias_r1.ibias/r1.ibias.gate.0: current_dac.stk:108:52: the access from the wire of "ibias" on `t_ibias_r1` to one of `r1`'s gate straps of "ibias"
+  t_vss_r1.vss/r1.vss.sd.1: current_dac.stk:113:54: the access from the wire of "vss" on `t_vss_r1` to one of `r1`'s contacts of "vss"
+  t_vss_r1.vss/r1.vss.sd.2: current_dac.stk:113:54: the access from the wire of "vss" on `t_vss_r1` to one of `r1`'s contacts of "vss"
+  t_vss_r1.vss/r1.vss.sd.3: current_dac.stk:113:54: the access from the wire of "vss" on `t_vss_r1` to one of `r1`'s contacts of "vss"
+  t_vss_r1.vss/r1.vss.sd.4: current_dac.stk:113:54: the access from the wire of "vss" on `t_vss_r1` to one of `r1`'s contacts of "vss"
+  t_xa_r1.xa/r1.xa.sd.5: current_dac.stk:119:45: the access from the wire of "xa" on `t_xa_r1` to one of `r1`'s contacts of "xa"
+  t_xc_r1.xc/r1.xc.sd.6: current_dac.stk:120:45: the access from the wire of "xc" on `t_xc_r1` to one of `r1`'s contacts of "xc"
+  t_xc_r1.xc/r1.xc.sd.7: current_dac.stk:120:45: the access from the wire of "xc" on `t_xc_r1` to one of `r1`'s contacts of "xc"
+  t_xc_r1.xc/r0.xc.sd.6: current_dac.stk:120:65: the access from the wire of "xc" on `t_xc_r1` to one of `r0`'s contacts of "xc"
+  t_xc_r1.xc/r0.xc.sd.7: current_dac.stk:120:65: the access from the wire of "xc" on `t_xc_r1` to one of `r0`'s contacts of "xc"
+  t_ibias_r0.ibias/r0.ibias.sd.1: current_dac.stk:124:60: the access from the wire of "ibias" on `t_ibias_r0` to one of `r0`'s contacts of "ibias"
+  t_vss_r0.vss/r0.vss.sd.2: current_dac.stk:126:54: the access from the wire of "vss" on `t_vss_r0` to one of `r0`'s contacts of "vss"
+  t_vss_r0.vss/r0.vss.sd.3: current_dac.stk:126:54: the access from the wire of "vss" on `t_vss_r0` to one of `r0`'s contacts of "vss"
+  t_vss_r0.vss/r0.vss.sd.4: current_dac.stk:126:54: the access from the wire of "vss" on `t_vss_r0` to one of `r0`'s contacts of "vss"
+  t_vss_r0.vss/r0.vss.sd.5: current_dac.stk:126:54: the access from the wire of "vss" on `t_vss_r0` to one of `r0`'s contacts of "vss"
+  t_ibias_r0_2.ibias/r0.ibias.gate.0: current_dac.stk:132:54: the access from the wire of "ibias" on `t_ibias_r0_2` to one of `r0`'s gate straps of "ibias"

@@ -1,0 +1,18 @@
+# proto-file: ic/ledare/layout/golden.proto
+# proto-message: ledare.GoldenFile
+#
+# Golden hashes of what layout code draws, an entry per line: the
+# SHA-256 of the whole drawing and its pins, shapes and other data,
+# facts about it,
+# and the SHA-256 of its rows' description; or why it can't be
+# drawn. Written by
+#   //ic/framework_tests:stick_voltage_divider_check_test_gf180mcuD
+# After a change to what layout code draws, update every golden
+# file with
+#   bazel run //ic/ledare/layout:golden_update
+# See "Changing what layout code draws" in ic/ledare/docs/layout.md.
+
+entries { name: "voltage_divider gf180mcuD" drawn { sha256: "cd18bef82a480813a4e048c6115f4c199dc69e4cf2dc500a3d523de697df8531" shapes: 152 pins: 3 cells: 1 bbox { x0: -2.46 y0: -1.83 x1: 2.67 y1: 7.01 } description_sha256: "76588741ac1f05f2af99e37a761b3e6a5f8149f7a1ef5d7681492dc27c4d3ca4" pins_sha256: "130785bc749fba061867d929c34e8db256cd649dd1041b242e73423652a4fc74" shapes_sha256: "418320e986788c7e889c460e02ffc809e017a722a353ac0b4d68e4331f5de026" other_sha256: "61acf3c95bbb288a241c40a017a7ccd8466eb461064631bb47dc02cb0e98d510" } }
+entries { name: "voltage_divider_authored gf180mcuD" drawn { sha256: "cd18bef82a480813a4e048c6115f4c199dc69e4cf2dc500a3d523de697df8531" shapes: 152 pins: 3 cells: 1 bbox { x0: -2.46 y0: -1.83 x1: 2.67 y1: 7.01 } description_sha256: "76588741ac1f05f2af99e37a761b3e6a5f8149f7a1ef5d7681492dc27c4d3ca4" pins_sha256: "130785bc749fba061867d929c34e8db256cd649dd1041b242e73423652a4fc74" shapes_sha256: "418320e986788c7e889c460e02ffc809e017a722a353ac0b4d68e4331f5de026" other_sha256: "61acf3c95bbb288a241c40a017a7ccd8466eb461064631bb47dc02cb0e98d510" } }
+entries { name: "voltage_divider_units2_2 gf180mcuD" drawn { sha256: "75fa1f853d7ca86d0235e3e6cf724d16a340cc44233711baf22625b40bfdfc64" shapes: 185 pins: 3 cells: 1 bbox { x0: -3.16 y0: -1.83 x1: 3.37 y1: 7.01 } description_sha256: "a98da99240baa19e42434342501eab0346b42cfc0611e1b758f6309c5881a29f" pins_sha256: "c999a270df3b4c876013b3b70c463b5e4562c51946cfba039e556791b6cfd921" shapes_sha256: "f50c5f3db5929a3a422039838ae8b26e284064a683d56826b04b675997011f09" other_sha256: "cec31c4b48e445b6989a6e6df342935255e4feb898f992caa591f750beaf9201" } }
+entries { name: "voltage_divider_units2_2_authored gf180mcuD" drawn { sha256: "75fa1f853d7ca86d0235e3e6cf724d16a340cc44233711baf22625b40bfdfc64" shapes: 185 pins: 3 cells: 1 bbox { x0: -3.16 y0: -1.83 x1: 3.37 y1: 7.01 } description_sha256: "a98da99240baa19e42434342501eab0346b42cfc0611e1b758f6309c5881a29f" pins_sha256: "c999a270df3b4c876013b3b70c463b5e4562c51946cfba039e556791b6cfd921" shapes_sha256: "f50c5f3db5929a3a422039838ae8b26e284064a683d56826b04b675997011f09" other_sha256: "cec31c4b48e445b6989a6e6df342935255e4feb898f992caa591f750beaf9201" } }

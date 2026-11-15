@@ -44,13 +44,10 @@ as any two of a net's contacts in the test's rows have one between them.
 A free end lowers only where a correspondence holds it, which 2e states,
 so no case here has one (stick_blocks.md, "Contacts").
 
-The rows are written in the test, as `Layout.place_rows` and
-`place_frames` take them, until `Layout` places a diagram's declarations
-itself (stick_blocks.md, 2c). So that they can't drift from the diagram,
-each case first holds the declarations that Python's API makes of them,
-captured at the rows' placement's request (rows/declared.py), to the
-diagram's own, which `stick_declarations` writes in the same variant, both
-in their normal form, and fails with the difference.
+Each case's rows are the diagram's declarations, which
+`stick_declarations` writes in the variant, placed by
+`Layout.place_declarations`, so that they are what the diagram declares,
+written nowhere else.
 
 Nothing is finished: the fixtures route a few nets of their blocks, so
 `finish` would find the others open. That the lowering draws them is what
@@ -64,27 +61,16 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from collections.abc import Callable
 from pathlib import Path
-from typing import Literal
 
-from google.protobuf import text_format
 from python.runfiles import runfiles
 
 from ic.ledare import units
-from ic.ledare.layout.layout import (
-    Layout,
-    NativeRows,
-    capacitors,
-    frame,
-    resistors,
-    row,
-    tap,
-)
+from ic.ledare.layout.layout import Layout, NativeRows
 from ic.ledare.layout.routing.graph import Graph, Pin, Via
 from ic.ledare.layout.routing.graph_messages import graph_of_message
 from ic.ledare.layout.routing.lowered import apply_lowering, objects_of
-from ic.ledare.layout.rows.declared import Declarations, captured, normal, same
+from ic.ledare.layout.rows.declarations_pb2 import Declarations
 from ic.ledare.layout.stick.expansion import expansion_pb2
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic.schematic import (
@@ -141,114 +127,6 @@ def block(pdk: pdk_lib.Pdk) -> Block:
             supply("vdd"),
             ground("vss"),
         ],
-    )
-
-
-def _contacts_rows(layout: Layout) -> NativeRows:
-    return layout.place_rows(
-        row("M1 M2", name="pair", sd="down"),
-        row("M0", name="tail", sd="up"),
-        tap("vss", name="ground"),
-    )
-
-
-def _capacitor_rows(layout: Layout) -> NativeRows:
-    return layout.place_frames(
-        frame(
-            "pair",
-            row("M1 M2", name="pair", sd="up"),
-            tap("vss", name="ground"),
-        ),
-        frame("cc", capacitors("C1", name="cc", contacts="right")),
-        align="bottom",
-    )
-
-
-def _terminal_rows(layout: Layout) -> NativeRows:
-    return layout.place_frames(
-        frame(
-            "pair",
-            row("M1 M2", name="pair", sd="up"),
-            row("M0", name="tail", sd="up"),
-            tap("vss", name="ground"),
-        ),
-        frame("chain", resistors("R1", name="chain")),
-        align="top",
-    )
-
-
-def _columns_rows(layout: Layout) -> NativeRows:
-    return layout.place_rows(
-        row("M1 M2", name="pair", sd="up"),
-        row("M0", name="tail", sd="up"),
-        tap("vss", name="ground"),
-    )
-
-
-def _layer_change_rows(layout: Layout) -> NativeRows:
-    return layout.place_rows(
-        row("M1 M2", name="pair", sd="up"),
-        tap("vss", name="ground"),
-    )
-
-
-def _landings_rows(layout: Layout) -> NativeRows:
-    return layout.place_rows(
-        row("M1 M2 | M2 M1", name="pair", sd="down"),
-        row("M0", name="tail", sd="up"),
-        tap("vss", name="ground"),
-    )
-
-
-def _over_rows(layout: Layout) -> NativeRows:
-    return layout.place_rows(
-        tap("vdd", name="top"),
-        row("M3 M4 M3", name="load", sd="up"),
-        row("M1 M2", name="pair", sd="down"),
-        row("M0", name="tail", sd="up"),
-        tap("vss", name="ground"),
-    )
-
-
-def _four_rows(
-    layout: Layout, load: Literal["up", "down"], tail: Literal["up", "down"]
-) -> NativeRows:
-    return layout.place_rows(
-        tap("vdd", name="top"),
-        row("M3 M4", name="load", sd=load),
-        row("M1 M2", name="pair", sd="up"),
-        row("M0", name="tail", sd=tail),
-        tap("vss", name="ground"),
-    )
-
-
-def _load_rows(layout: Layout) -> NativeRows:
-    return layout.place_rows(
-        tap("vdd", name="top"),
-        row("M3 M4", name="load", sd="down"),
-    )
-
-
-def _frames_rows(layout: Layout) -> NativeRows:
-    return layout.place_frames(
-        frame(
-            "pair",
-            row("M1 M2", name="pair", sd="up"),
-            tap("vss", name="ground"),
-        ),
-        frame(
-            "roof",
-            tap("vss", name="roof"),
-            row("M0", name="tail", sd="down"),
-        ),
-        align="bottom",
-    )
-
-
-def _passive_rows(layout: Layout) -> NativeRows:
-    return layout.place_rows(
-        capacitors("C1", name="cc", contacts="right"),
-        resistors("R1", name="chain"),
     )
 
 
@@ -319,38 +197,19 @@ def expand(
 
 
 class LoweredTest(unittest.TestCase):
-    # The whole difference between two declarations.
-    maxDiff = None
-
-    def placed(
-        self, fixture: str, pdk_name: str, place: Callable[[Layout], NativeRows]
-    ) -> tuple[Layout, NativeRows]:
-        """`fixture`'s rows on `pdk_name`, placed by `place` in a layout of
-        the test's block, once their declarations are held to the
-        diagram's."""
+    def placed(self, fixture: str, pdk_name: str) -> tuple[Layout, NativeRows]:
+        """`fixture`'s rows on `pdk_name`, its diagram's declarations placed
+        in a layout of the test's block."""
         pdk = pdk_lib.load(pdk_name)
         layout = Layout(block(pdk), pdk)
-        with captured(stop=False) as made:
-            native = place(layout)
         with tempfile.TemporaryDirectory() as work:
-            diagram = declared(fixture, pdk_name, layout, Path(work))
-        python, _ = normal(made[0])
-        diagram, _ = normal(diagram)
-        if not same(python, diagram):
-            self.assertMultiLineEqual(
-                text_format.MessageToString(python),
-                text_format.MessageToString(diagram),
-                f"{fixture}.stk: the test's rows' declarations, then the diagram's",
-            )
-            self.fail(f"{fixture}.stk: the declarations differ but in their text")
-        return layout, native
+            declarations = declared(fixture, pdk_name, layout, Path(work))
+        return layout, layout.place_declarations(declarations)
 
-    def lowered(
-        self, fixture: str, pdk_name: str, place: Callable[[Layout], NativeRows]
-    ) -> tuple[Graph, Layout]:
-        """Fixture `fixture` on `pdk_name`, its rows placed by `place`,
-        expanded and lowered: its graph and its layout."""
-        layout, native = self.placed(fixture, pdk_name, place)
+    def lowered(self, fixture: str, pdk_name: str) -> tuple[Graph, Layout]:
+        """Fixture `fixture` on `pdk_name`, its rows placed, expanded and
+        lowered: its graph and its layout."""
+        layout, native = self.placed(fixture, pdk_name)
         with tempfile.TemporaryDirectory() as work:
             ran = expand(fixture, pdk_name, layout, native, Path(work))
             self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
@@ -365,7 +224,7 @@ class LoweredTest(unittest.TestCase):
     def test_facing_contacts_lower_on_their_shared_vias(self) -> None:
         for pdk in ("gf180mcuD", "sky130A"):
             with self.subTest(pdk=pdk):
-                graph, _ = self.lowered("contacts", pdk, _contacts_rows)
+                graph, _ = self.lowered("contacts", pdk)
                 landings = [a.landing for a in graph.accesses]
                 # Two contacts share a via.
                 self.assertLess(len(set(landings)), len(landings))
@@ -375,23 +234,23 @@ class LoweredTest(unittest.TestCase):
     ) -> None:
         for pdk, on_run in (("gf180mcuD", True), ("sky130A", False)):
             with self.subTest(pdk=pdk):
-                graph, _ = self.lowered("capacitor", pdk, _capacitor_rows)
+                graph, _ = self.lowered("capacitor", pdk)
                 landed = [
                     n for n in graph.nodes if isinstance(n, Via) and n.at == "cc.C1.a"
                 ]
                 self.assertEqual(not landed, on_run, graph.nodes)
 
     def test_a_resistors_terminal_lowers_landed_on(self) -> None:
-        self.lowered("terminals", "gf180mcuD", _terminal_rows)
+        self.lowered("terminals", "gf180mcuD")
 
     def test_columns_lower_through_their_joins_to_the_edges(self) -> None:
         for pdk in ("gf180mcuD", "sky130A"):
             with self.subTest(pdk=pdk):
-                graph, _ = self.lowered("columns", pdk, _columns_rows)
+                graph, _ = self.lowered("columns", pdk)
                 self.assertTrue(any(e.run for e in graph.exports))
 
     def test_a_wire_to_an_edge_lowers_with_its_pin_there(self) -> None:
-        graph, _ = self.lowered("layer_change", "gf180mcuD", _layer_change_rows)
+        graph, _ = self.lowered("layer_change", "gf180mcuD")
         self.assertIn(
             "t_outp.outp.change/outp_col-right", [e.segment for e in graph.exports]
         )
@@ -399,7 +258,7 @@ class LoweredTest(unittest.TestCase):
     def test_a_column_lowers_landed_between_two_contacts(self) -> None:
         for pdk in ("gf180mcuD", "sky130A"):
             with self.subTest(pdk=pdk):
-                graph, _ = self.lowered("landings", pdk, _landings_rows)
+                graph, _ = self.lowered("landings", pdk)
                 landing = next(
                     n
                     for n in graph.nodes
@@ -411,7 +270,7 @@ class LoweredTest(unittest.TestCase):
     def test_a_column_over_contacts_lowers_on_the_middle_or_between_two(
         self,
     ) -> None:
-        graph, _ = self.lowered("over", "gf180mcuD", _over_rows)
+        graph, _ = self.lowered("over", "gf180mcuD")
         vias = {n.name: n for n in graph.nodes if isinstance(n, Via)}
         self.assertEqual(vias["odd@t_tail"].bottom, "m1")
         self.assertIsNotNone(vias["even@t_outn"].on)
@@ -421,27 +280,23 @@ class LoweredTest(unittest.TestCase):
     ) -> None:
         for pdk in ("gf180mcuD", "sky130A"):
             with self.subTest(pdk=pdk):
-                graph, _ = self.lowered(
-                    "rails", pdk, lambda layout: _four_rows(layout, "up", "down")
-                )
+                graph, _ = self.lowered("rails", pdk)
                 self.assertTrue(any(s.continues for s in graph.segments))
 
     def test_straps_between_rows_a_diode_and_beside_a_rail_lower(self) -> None:
         for pdk in ("gf180mcuD", "sky130A"):
             with self.subTest(pdk=pdk):
-                self.lowered(
-                    "straps", pdk, lambda layout: _four_rows(layout, "down", "up")
-                )
+                self.lowered("straps", pdk)
 
     def test_passive_terminals_joined_by_straps_lower(self) -> None:
-        self.lowered("passive_straps", "gf180mcuD", _passive_rows)
+        self.lowered("passive_straps", "gf180mcuD")
 
     def test_a_column_over_a_contact_that_shares_a_via_rises_from_it(
         self,
     ) -> None:
         for pdk in ("gf180mcuD", "sky130A"):
             with self.subTest(pdk=pdk):
-                graph, _ = self.lowered("over_shared", pdk, _contacts_rows)
+                graph, _ = self.lowered("over_shared", pdk)
                 rises = next(
                     n
                     for n in graph.nodes
@@ -452,7 +307,7 @@ class LoweredTest(unittest.TestCase):
     def test_a_pin_between_two_landings_and_a_rails_own_pin_lower(self) -> None:
         for pdk in ("gf180mcuD", "sky130A"):
             with self.subTest(pdk=pdk):
-                graph, _ = self.lowered("pin_landings", pdk, _load_rows)
+                graph, _ = self.lowered("pin_landings", pdk)
                 self.assertEqual(
                     sorted(e.segment for e in graph.exports),
                     ["t_vdd.vdd/a-b", "top.pin"],
@@ -461,14 +316,14 @@ class LoweredTest(unittest.TestCase):
     def test_a_column_across_frames_lowers_in_the_order_stated(self) -> None:
         for pdk in ("gf180mcuD", "sky130A"):
             with self.subTest(pdk=pdk):
-                graph, _ = self.lowered("frames_ordered", pdk, _frames_rows)
+                graph, _ = self.lowered("frames_ordered", pdk)
                 link = next(s for s in graph.segments if s.name == "link/ground-roof")
                 self.assertEqual((link.start, link.end), ("link_ground", "link_roof"))
 
     def test_a_wire_that_takes_one_terminal_alone_on_its_metal_is_refused(
         self,
     ) -> None:
-        layout, native = self.placed("lone_terminal", "gf180mcuD", _terminal_rows)
+        layout, native = self.placed("lone_terminal", "gf180mcuD")
         with tempfile.TemporaryDirectory() as work:
             ran = expand("lone_terminal", "gf180mcuD", layout, native, Path(work))
         self.assertEqual(ran.returncode, 1, ran.stderr)

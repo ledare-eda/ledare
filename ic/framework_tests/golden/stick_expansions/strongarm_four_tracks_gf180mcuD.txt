@@ -1,0 +1,766 @@
+left out: symmetry
+left out: statements
+nodes:
+  boundary clkb_left.top on m3 side TOP
+  boundary outn.top on m3 side TOP
+  boundary inp.bottom on m3 side BOTTOM
+  boundary clk.top on m3 side TOP
+  boundary inn.bottom on m3 side BOTTOM
+  boundary outp.top on m3 side TOP
+  boundary clkb_right.top on m3 side TOP
+  via vdd_left@t_vdd m2 to m3
+  via vdd_right@t_vdd m2 to m3
+  via outp_gates@high m2 to m3
+  junction high.outp.right on m2 reaching
+  junction outn_step4@high on m2
+  via outn_gates@high m2 to m3
+  via outn@t_outn_outp m2 to m3
+  junction outn_step4@t_outn_outp on m2
+  junction t_outn_outp.outp.left on m2 reaching
+  via outp@t_outn_outp m2 to m3
+  via outn@t_outn_outp_2 m2 to m3
+  junction t_outn_outp_2.outn.right on m2 reaching
+  junction outp_step4@t_outn_outp_2 on m2
+  via outp@t_outn_outp_2 m2 to m3
+  via outp_gates@low m2 to m3
+  junction outp_step4@low on m2
+  junction low.outn.left on m2 reaching
+  via outn_gates@low m2 to m3
+  via vdd_left@t_vdd_2 m2 to m3
+  via vdd_right@t_vdd_2 m2 to m3
+  pin pmos.vdd.sd.22 source pmos.vdd.sd.22 native_area auto
+  pin vdd/pmos.vdd.sd.22 source vdd.rail native_area off
+  pin pmos.vdd.sd.23 source pmos.vdd.sd.23 native_area auto
+  pin vdd/pmos.vdd.sd.23 source vdd.rail native_area off
+  pin pmos.vdd.sd.24 source pmos.vdd.sd.24 native_area auto
+  pin vdd/pmos.vdd.sd.24 source vdd.rail native_area off
+  pin pmos.vdd.sd.25 source pmos.vdd.sd.25 native_area auto
+  pin vdd/pmos.vdd.sd.25 source vdd.rail native_area off
+  pin vdd_left@vdd.pin source vdd.rail native_area off
+  via vdd_left@vdd m1 to m3 at vdd_left@vdd.pin
+  pin vdd_right@vdd.pin source vdd.rail native_area off
+  via vdd_right@vdd m1 to m3 at vdd_right@vdd.pin
+  pin vdd.left_end source vdd.rail native_area off
+  boundary vdd.left on m1 side LEFT
+  pin vdd.right_end source vdd.rail native_area off
+  boundary vdd.right on m1 side RIGHT
+  pin pmos.M1.d.sd.10 source pmos.M1.d.sd.10 native_area auto
+  via t_M1_d_outn_outp_M10_d_pmos.M1.d/pmos.M1.d.sd.10.via m1 to m2
+  pin pmos.M1.d.sd.11 source pmos.M1.d.sd.11 native_area auto
+  via t_M1_d_outn_outp_M10_d_pmos.M1.d/pmos.M1.d.sd.11.via m1 to m2
+  pin pmos.M1.d.sd.12 source pmos.M1.d.sd.12 native_area auto
+  via t_M1_d_outn_outp_M10_d_pmos.M1.d/pmos.M1.d.sd.12.via m1 to m2
+  via m1d_land@t_M1_d_outn_outp_M10_d_pmos m2 to m3 on t_M1_d_outn_outp_M10_d_pmos.M1.d/pmos.M1.d.sd.10.via t_M1_d_outn_outp_M10_d_pmos.M1.d/pmos.M1.d.sd.12.via
+  pin pmos.outn.sd.16 source pmos.outn.sd.16 native_area auto
+  via t_M1_d_outn_outp_M10_d_pmos.outn/pmos.outn.sd.16.via m1 to m2
+  pin pmos.outn.sd.17 source pmos.outn.sd.17 native_area auto
+  via t_M1_d_outn_outp_M10_d_pmos.outn/pmos.outn.sd.17.via m1 to m2
+  pin pmos.outn.sd.18 source pmos.outn.sd.18 native_area auto
+  via t_M1_d_outn_outp_M10_d_pmos.outn/pmos.outn.sd.18.via m1 to m2
+  via outn@t_M1_d_outn_outp_M10_d_pmos m2 to m3
+  pin pmos.outp.sd.19 source pmos.outp.sd.19 native_area auto
+  via t_M1_d_outn_outp_M10_d_pmos.outp/pmos.outp.sd.19.via m1 to m2
+  pin pmos.outp.sd.20 source pmos.outp.sd.20 native_area auto
+  via t_M1_d_outn_outp_M10_d_pmos.outp/pmos.outp.sd.20.via m1 to m2
+  pin pmos.outp.sd.21 source pmos.outp.sd.21 native_area auto
+  via t_M1_d_outn_outp_M10_d_pmos.outp/pmos.outp.sd.21.via m1 to m2
+  via outp@t_M1_d_outn_outp_M10_d_pmos m2 to m3
+  pin pmos.M10.d.sd.13 source pmos.M10.d.sd.13 native_area auto
+  via t_M1_d_outn_outp_M10_d_pmos.M10.d/pmos.M10.d.sd.13.via m1 to m2
+  pin pmos.M10.d.sd.14 source pmos.M10.d.sd.14 native_area auto
+  via t_M1_d_outn_outp_M10_d_pmos.M10.d/pmos.M10.d.sd.14.via m1 to m2
+  pin pmos.M10.d.sd.15 source pmos.M10.d.sd.15 native_area auto
+  via t_M1_d_outn_outp_M10_d_pmos.M10.d/pmos.M10.d.sd.15.via m1 to m2
+  via m10d_land@t_M1_d_outn_outp_M10_d_pmos m2 to m3 on t_M1_d_outn_outp_M10_d_pmos.M10.d/pmos.M10.d.sd.13.via t_M1_d_outn_outp_M10_d_pmos.M10.d/pmos.M10.d.sd.15.via
+  pin pmos.clk.gate.0 source pmos.clk.gate.0 native_area auto
+  via t_clk_pmos.clk/pmos.clk.gate.0.via m1 to m2
+  pin pmos.clk.gate.1 source pmos.clk.gate.1 native_area auto
+  via t_clk_pmos.clk/pmos.clk.gate.1.via m1 to m2
+  pin pmos.clk.gate.2 source pmos.clk.gate.2 native_area auto
+  via t_clk_pmos.clk/pmos.clk.gate.2.via m1 to m2
+  pin pmos.clk.gate.3 source pmos.clk.gate.3 native_area auto
+  via t_clk_pmos.clk/pmos.clk.gate.3.via m1 to m2
+  via clk@t_clk_pmos m2 to m3 on t_clk_pmos.clk/pmos.clk.gate.0.via t_clk_pmos.clk/pmos.clk.gate.3.via
+  pin pmos.clkb.gate.4 source pmos.clkb.gate.4 native_area auto
+  via t_clkb_pmos.clkb/pmos.clkb.gate.4.via m1 to m2
+  pin pmos.clkb.gate.5 source pmos.clkb.gate.5 native_area auto
+  via t_clkb_pmos.clkb/pmos.clkb.gate.5.via m1 to m2
+  pin pmos.clkb.gate.6 source pmos.clkb.gate.6 native_area auto
+  via t_clkb_pmos.clkb/pmos.clkb.gate.6.via m1 to m2
+  pin pmos.clkb.gate.7 source pmos.clkb.gate.7 native_area auto
+  via t_clkb_pmos.clkb/pmos.clkb.gate.7.via m1 to m2
+  via clkb_left@t_clkb_pmos m2 to m3
+  via clkb_right@t_clkb_pmos m2 to m3
+  pin pmos.outp.gate.9 source pmos.outp.gate.9 native_area auto
+  via t_outp_outn_pmos.outp/pmos.outp.gate.9.via m1 to m2
+  via outp_gates@t_outp_outn_pmos m2 to m3
+  pin pmos.outn.gate.8 source pmos.outn.gate.8 native_area auto
+  via t_outp_outn_pmos.outn/pmos.outn.gate.8.via m1 to m2
+  via outn_gates@t_outp_outn_pmos m2 to m3
+  via m1d_trunk@t_M1_d_M10_d m2 to m3
+  via m1d_land@t_M1_d_M10_d m2 to m3
+  via m10d_land@t_M1_d_M10_d m2 to m3
+  via m10d_trunk@t_M1_d_M10_d m2 to m3
+  pin latch.outp.gate.1 source latch.outp.gate.1 native_area auto
+  via t_outp_outn_latch.outp/latch.outp.gate.1.via m1 to m2
+  via outp_gates@t_outp_outn_latch m2 to m3
+  pin latch.outn.gate.0 source latch.outn.gate.0 native_area auto
+  via t_outp_outn_latch.outn/latch.outn.gate.0.via m1 to m2
+  via outn_gates@t_outp_outn_latch m2 to m3
+  pin latch.M1.d.sd.2 source latch.M1.d.sd.2 native_area auto
+  via t_M1_d_M10_d_latch.M1.d/latch.M1.d.sd.2.via m1 to m2
+  via m1d_trunk@t_M1_d_M10_d_latch m2 to m3
+  pin latch.M10.d.sd.3 source latch.M10.d.sd.3 native_area auto
+  via t_M1_d_M10_d_latch.M10.d/latch.M10.d.sd.3.via m1 to m2
+  via m10d_trunk@t_M1_d_M10_d_latch m2 to m3
+  pin latch.outn.sd.4 source latch.outn.sd.4 native_area auto
+  via t_outn_outp_latch.outn/latch.outn.sd.4.via m1 to m2
+  via outn@t_outn_outp_latch m2 to m3
+  pin latch.outp.sd.5 source latch.outp.sd.5 native_area auto
+  via t_outn_outp_latch.outp/latch.outp.sd.5.via m1 to m2
+  via outp@t_outn_outp_latch m2 to m3
+  via clk_left@t_clk m2 to m3
+  via clk@t_clk m2 to m3
+  via clk_right@t_clk m2 to m3
+  via vss_left@vss2 m1 to m2
+  via vss_right@vss2 m1 to m2
+  pin vss2.left_end source vss2.rail native_area off
+  pin vss2.right_end source vss2.rail native_area off
+  pin pair.M1.d.sd.2 source pair.M1.d.sd.2 native_area auto
+  via t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.2.via m1 to m2
+  pin pair.M1.d.sd.3 source pair.M1.d.sd.3 native_area auto
+  via t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.3.via m1 to m2
+  pin pair.M1.d.sd.4 source pair.M1.d.sd.4 native_area auto
+  via t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.4.via m1 to m2
+  via m1d_trunk@t_M1_d_M10_d_pair m2 to m3 on t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.2.via t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.4.via
+  pin pair.M10.d.sd.5 source pair.M10.d.sd.5 native_area auto
+  via t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.5.via m1 to m2
+  pin pair.M10.d.sd.6 source pair.M10.d.sd.6 native_area auto
+  via t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.6.via m1 to m2
+  pin pair.M10.d.sd.7 source pair.M10.d.sd.7 native_area auto
+  via t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.7.via m1 to m2
+  via m10d_trunk@t_M1_d_M10_d_pair m2 to m3 on t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.5.via t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.7.via
+  pin pair.tail.sd.8 source pair.tail.sd.8 native_area auto
+  via t_tail_pair.tail/pair.tail.sd.8.via m1 to m2
+  pin pair.tail.sd.9 source pair.tail.sd.9 native_area auto
+  via t_tail_pair.tail/pair.tail.sd.9.via m1 to m2
+  pin pair.tail.sd.10 source pair.tail.sd.10 native_area auto
+  via t_tail_pair.tail/pair.tail.sd.10.via m1 to m2
+  pin pair.tail.sd.11 source pair.tail.sd.11 native_area auto
+  via t_tail_pair.tail/pair.tail.sd.11.via m1 to m2
+  pin pair.tail.sd.12 source pair.tail.sd.12 native_area auto
+  via t_tail_pair.tail/pair.tail.sd.12.via m1 to m2
+  pin pair.tail.sd.13 source pair.tail.sd.13 native_area auto
+  via t_tail_pair.tail/pair.tail.sd.13.via m1 to m2
+  pin pair.tail.sd.14 source pair.tail.sd.14 native_area auto
+  via t_tail_pair.tail/pair.tail.sd.14.via m1 to m2
+  via tail_trunk@t_tail_pair m2 to m3 on t_tail_pair.tail/pair.tail.sd.8.via t_tail_pair.tail/pair.tail.sd.14.via
+  pin tail.clk.gate.0 source tail.clk.gate.0 native_area auto
+  via t_clk_tail.clk/tail.clk.gate.0.via m1 to m2
+  via clk_left@t_clk_tail m2 to m3
+  via clk_right@t_clk_tail m2 to m3
+  pin pair.inp.gate.1 source pair.inp.gate.1 native_area auto
+  via t_inp_inn_pair.inp/pair.inp.gate.1.via m1 to m2
+  via inp@t_inp_inn_pair m2 to m3
+  pin pair.inn.gate.0 source pair.inn.gate.0 native_area auto
+  via t_inp_inn_pair.inn/pair.inn.gate.0.via m1 to m2
+  via inn@t_inp_inn_pair m2 to m3
+  pin tail.tail.sd.1 source tail.tail.sd.1 native_area auto
+  via t_tail_tail.tail/tail.tail.sd.1.via m1 to m2
+  pin tail.tail.sd.2 source tail.tail.sd.2 native_area auto
+  via t_tail_tail.tail/tail.tail.sd.2.via m1 to m2
+  via tail_trunk@t_tail_tail m2 to m3 on t_tail_tail.tail/tail.tail.sd.1.via t_tail_tail.tail/tail.tail.sd.2.via
+  pin tail.vss.sd.3 source tail.vss.sd.3 native_area auto
+  pin vss/tail.vss.sd.3 source vss.rail native_area off
+  via vss_left@vss m1 to m2
+  via vss_right@vss m1 to m2
+  pin vss.left_end source vss.rail native_area off
+  boundary vss.left on m1 side LEFT
+  pin vss.right_end source vss.rail native_area off
+  boundary vss.right on m1 side RIGHT
+segments:
+  vss_left/vss-vss2 on m2: vss_left@vss up to vss_left@vss2
+  clkb_left/t_clkb_pmos-top on m3: clkb_left@t_clkb_pmos up to clkb_left.top
+  vdd_left/t_vdd_2-t_vdd on m3: vdd_left@t_vdd_2 up to vdd_left@t_vdd
+  vdd_left/vdd-t_vdd_2 on m3: vdd_left@vdd up to vdd_left@t_vdd_2
+  m1d_trunk/t_M1_d_M10_d_latch-t_M1_d_M10_d on m3: m1d_trunk@t_M1_d_M10_d_latch up to m1d_trunk@t_M1_d_M10_d
+  m1d_trunk/t_M1_d_M10_d_pair-t_M1_d_M10_d_latch on m3: m1d_trunk@t_M1_d_M10_d_pair up to m1d_trunk@t_M1_d_M10_d_latch
+  m1d_land/t_M1_d_M10_d-t_M1_d_outn_outp_M10_d_pmos on m3: m1d_land@t_M1_d_M10_d up to m1d_land@t_M1_d_outn_outp_M10_d_pmos
+  clk_left/t_clk_tail-t_clk on m3: clk_left@t_clk_tail up to clk_left@t_clk
+  outp_gates/low-high on m3: outp_gates@low up to outp_gates@high
+  outp_gates/t_outp_outn_pmos-low on m3: outp_gates@t_outp_outn_pmos up to outp_gates@low
+  outp_gates/t_outp_outn_latch-t_outp_outn_pmos on m3: outp_gates@t_outp_outn_latch up to outp_gates@t_outp_outn_pmos
+  outn/t_outn_outp-top on m3: outn@t_outn_outp up to outn.top
+  outn/t_outn_outp_2-t_outn_outp on m3: outn@t_outn_outp_2 up to outn@t_outn_outp
+  outn/t_M1_d_outn_outp_M10_d_pmos-t_outn_outp_2 on m3: outn@t_M1_d_outn_outp_M10_d_pmos up to outn@t_outn_outp_2
+  outn/t_outn_outp_latch-t_M1_d_outn_outp_M10_d_pmos on m3: outn@t_outn_outp_latch up to outn@t_M1_d_outn_outp_M10_d_pmos
+  inp/bottom-t_inp_inn_pair on m3: inp.bottom up to inp@t_inp_inn_pair
+  outp_step4/low-t_outn_outp_2 on m2: outp_step4@low up to outp_step4@t_outn_outp_2
+  clk/t_clk_pmos-top on m3: clk@t_clk_pmos up to clk.top
+  clk/t_clk-t_clk_pmos on m3: clk@t_clk up to clk@t_clk_pmos
+  tail_trunk/t_tail_tail-t_tail_pair on m3: tail_trunk@t_tail_tail up to tail_trunk@t_tail_pair
+  outn_step4/t_outn_outp-high on m2: outn_step4@t_outn_outp up to outn_step4@high
+  inn/bottom-t_inp_inn_pair on m3: inn.bottom up to inn@t_inp_inn_pair
+  outp/t_outn_outp-top on m3: outp@t_outn_outp up to outp.top
+  outp/t_outn_outp_2-t_outn_outp on m3: outp@t_outn_outp_2 up to outp@t_outn_outp
+  outp/t_M1_d_outn_outp_M10_d_pmos-t_outn_outp_2 on m3: outp@t_M1_d_outn_outp_M10_d_pmos up to outp@t_outn_outp_2
+  outp/t_outn_outp_latch-t_M1_d_outn_outp_M10_d_pmos on m3: outp@t_outn_outp_latch up to outp@t_M1_d_outn_outp_M10_d_pmos
+  outn_gates/low-high on m3: outn_gates@low up to outn_gates@high
+  outn_gates/t_outp_outn_pmos-low on m3: outn_gates@t_outp_outn_pmos up to outn_gates@low
+  outn_gates/t_outp_outn_latch-t_outp_outn_pmos on m3: outn_gates@t_outp_outn_latch up to outn_gates@t_outp_outn_pmos
+  clk_right/t_clk_tail-t_clk on m3: clk_right@t_clk_tail up to clk_right@t_clk
+  m10d_land/t_M1_d_M10_d-t_M1_d_outn_outp_M10_d_pmos on m3: m10d_land@t_M1_d_M10_d up to m10d_land@t_M1_d_outn_outp_M10_d_pmos
+  m10d_trunk/t_M1_d_M10_d_latch-t_M1_d_M10_d on m3: m10d_trunk@t_M1_d_M10_d_latch up to m10d_trunk@t_M1_d_M10_d
+  m10d_trunk/t_M1_d_M10_d_pair-t_M1_d_M10_d_latch on m3: m10d_trunk@t_M1_d_M10_d_pair up to m10d_trunk@t_M1_d_M10_d_latch
+  vdd_right/t_vdd_2-t_vdd on m3: vdd_right@t_vdd_2 up to vdd_right@t_vdd
+  vdd_right/vdd-t_vdd_2 on m3: vdd_right@vdd up to vdd_right@t_vdd_2
+  clkb_right/t_clkb_pmos-top on m3: clkb_right@t_clkb_pmos up to clkb_right.top
+  vss_right/vss-vss2 on m2: vss_right@vss up to vss_right@vss2
+  t_vdd.vdd/vdd_left-vdd_right on m2: vdd_left@t_vdd right to vdd_right@t_vdd
+  high.outp/outp_gates-right on m2: outp_gates@high right to high.outp.right
+  high.outn/outn_step4-outn_gates on m2: outn_step4@high right to outn_gates@high
+  t_outn_outp.outn/outn-outn_step4 on m2: outn@t_outn_outp right to outn_step4@t_outn_outp
+  t_outn_outp.outp/left-outp on m2: t_outn_outp.outp.left right to outp@t_outn_outp
+  t_outn_outp_2.outn/outn-right on m2: outn@t_outn_outp_2 right to t_outn_outp_2.outn.right
+  t_outn_outp_2.outp/outp_step4-outp on m2: outp_step4@t_outn_outp_2 right to outp@t_outn_outp_2
+  low.outp/outp_gates-outp_step4 on m2: outp_gates@low right to outp_step4@low
+  low.outn/left-outn_gates on m2: low.outn.left right to outn_gates@low
+  t_vdd_2.vdd/vdd_left-vdd_right on m2: vdd_left@t_vdd_2 right to vdd_right@t_vdd_2
+  vdd/pmos.vdd.sd.22.strap on m1: pmos.vdd.sd.22 up to vdd/pmos.vdd.sd.22
+  vdd/pmos.vdd.sd.23.strap on m1: pmos.vdd.sd.23 up to vdd/pmos.vdd.sd.23
+  vdd/pmos.vdd.sd.24.strap on m1: pmos.vdd.sd.24 up to vdd/pmos.vdd.sd.24
+  vdd/pmos.vdd.sd.25.strap on m1: pmos.vdd.sd.25 up to vdd/pmos.vdd.sd.25
+  vdd/left_end-left on m1: vdd.left_end left to vdd.left, continues
+  vdd/right_end-right on m1: vdd.right_end right to vdd.right, continues
+  t_M1_d_outn_outp_M10_d_pmos.M1.d/pmos.M1.d.sd.10.escape on m1: pmos.M1.d.sd.10 up to t_M1_d_outn_outp_M10_d_pmos.M1.d/pmos.M1.d.sd.10.via
+  t_M1_d_outn_outp_M10_d_pmos.M1.d/pmos.M1.d.sd.11.escape on m1: pmos.M1.d.sd.11 up to t_M1_d_outn_outp_M10_d_pmos.M1.d/pmos.M1.d.sd.11.via
+  t_M1_d_outn_outp_M10_d_pmos.M1.d/pmos.M1.d.sd.12.escape on m1: pmos.M1.d.sd.12 up to t_M1_d_outn_outp_M10_d_pmos.M1.d/pmos.M1.d.sd.12.via
+  t_M1_d_outn_outp_M10_d_pmos.M1.d/pmos.M1.d.sd.10-pmos.M1.d.sd.11 on m2: t_M1_d_outn_outp_M10_d_pmos.M1.d/pmos.M1.d.sd.10.via right to t_M1_d_outn_outp_M10_d_pmos.M1.d/pmos.M1.d.sd.11.via
+  t_M1_d_outn_outp_M10_d_pmos.M1.d/pmos.M1.d.sd.11-pmos.M1.d.sd.12 on m2: t_M1_d_outn_outp_M10_d_pmos.M1.d/pmos.M1.d.sd.11.via right to t_M1_d_outn_outp_M10_d_pmos.M1.d/pmos.M1.d.sd.12.via
+  t_M1_d_outn_outp_M10_d_pmos.outn/pmos.outn.sd.16.escape on m1: pmos.outn.sd.16 up to t_M1_d_outn_outp_M10_d_pmos.outn/pmos.outn.sd.16.via
+  t_M1_d_outn_outp_M10_d_pmos.outn/pmos.outn.sd.17.escape on m1: pmos.outn.sd.17 up to t_M1_d_outn_outp_M10_d_pmos.outn/pmos.outn.sd.17.via
+  t_M1_d_outn_outp_M10_d_pmos.outn/pmos.outn.sd.18.escape on m1: pmos.outn.sd.18 up to t_M1_d_outn_outp_M10_d_pmos.outn/pmos.outn.sd.18.via
+  t_M1_d_outn_outp_M10_d_pmos.outn/outn-pmos.outn.sd.16 on m2: outn@t_M1_d_outn_outp_M10_d_pmos right to t_M1_d_outn_outp_M10_d_pmos.outn/pmos.outn.sd.16.via
+  t_M1_d_outn_outp_M10_d_pmos.outn/pmos.outn.sd.16-pmos.outn.sd.17 on m2: t_M1_d_outn_outp_M10_d_pmos.outn/pmos.outn.sd.16.via right to t_M1_d_outn_outp_M10_d_pmos.outn/pmos.outn.sd.17.via
+  t_M1_d_outn_outp_M10_d_pmos.outn/pmos.outn.sd.17-pmos.outn.sd.18 on m2: t_M1_d_outn_outp_M10_d_pmos.outn/pmos.outn.sd.17.via right to t_M1_d_outn_outp_M10_d_pmos.outn/pmos.outn.sd.18.via
+  t_M1_d_outn_outp_M10_d_pmos.outp/pmos.outp.sd.19.escape on m1: pmos.outp.sd.19 up to t_M1_d_outn_outp_M10_d_pmos.outp/pmos.outp.sd.19.via
+  t_M1_d_outn_outp_M10_d_pmos.outp/pmos.outp.sd.20.escape on m1: pmos.outp.sd.20 up to t_M1_d_outn_outp_M10_d_pmos.outp/pmos.outp.sd.20.via
+  t_M1_d_outn_outp_M10_d_pmos.outp/pmos.outp.sd.21.escape on m1: pmos.outp.sd.21 up to t_M1_d_outn_outp_M10_d_pmos.outp/pmos.outp.sd.21.via
+  t_M1_d_outn_outp_M10_d_pmos.outp/pmos.outp.sd.19-pmos.outp.sd.20 on m2: t_M1_d_outn_outp_M10_d_pmos.outp/pmos.outp.sd.19.via right to t_M1_d_outn_outp_M10_d_pmos.outp/pmos.outp.sd.20.via
+  t_M1_d_outn_outp_M10_d_pmos.outp/pmos.outp.sd.20-pmos.outp.sd.21 on m2: t_M1_d_outn_outp_M10_d_pmos.outp/pmos.outp.sd.20.via right to t_M1_d_outn_outp_M10_d_pmos.outp/pmos.outp.sd.21.via
+  t_M1_d_outn_outp_M10_d_pmos.outp/pmos.outp.sd.21-outp on m2: t_M1_d_outn_outp_M10_d_pmos.outp/pmos.outp.sd.21.via right to outp@t_M1_d_outn_outp_M10_d_pmos
+  t_M1_d_outn_outp_M10_d_pmos.M10.d/pmos.M10.d.sd.13.escape on m1: pmos.M10.d.sd.13 up to t_M1_d_outn_outp_M10_d_pmos.M10.d/pmos.M10.d.sd.13.via
+  t_M1_d_outn_outp_M10_d_pmos.M10.d/pmos.M10.d.sd.14.escape on m1: pmos.M10.d.sd.14 up to t_M1_d_outn_outp_M10_d_pmos.M10.d/pmos.M10.d.sd.14.via
+  t_M1_d_outn_outp_M10_d_pmos.M10.d/pmos.M10.d.sd.15.escape on m1: pmos.M10.d.sd.15 up to t_M1_d_outn_outp_M10_d_pmos.M10.d/pmos.M10.d.sd.15.via
+  t_M1_d_outn_outp_M10_d_pmos.M10.d/pmos.M10.d.sd.13-pmos.M10.d.sd.14 on m2: t_M1_d_outn_outp_M10_d_pmos.M10.d/pmos.M10.d.sd.13.via right to t_M1_d_outn_outp_M10_d_pmos.M10.d/pmos.M10.d.sd.14.via
+  t_M1_d_outn_outp_M10_d_pmos.M10.d/pmos.M10.d.sd.14-pmos.M10.d.sd.15 on m2: t_M1_d_outn_outp_M10_d_pmos.M10.d/pmos.M10.d.sd.14.via right to t_M1_d_outn_outp_M10_d_pmos.M10.d/pmos.M10.d.sd.15.via
+  t_clk_pmos.clk/pmos.clk.gate.0.escape on m1: pmos.clk.gate.0 down to t_clk_pmos.clk/pmos.clk.gate.0.via
+  t_clk_pmos.clk/pmos.clk.gate.1.escape on m1: pmos.clk.gate.1 down to t_clk_pmos.clk/pmos.clk.gate.1.via
+  t_clk_pmos.clk/pmos.clk.gate.2.escape on m1: pmos.clk.gate.2 down to t_clk_pmos.clk/pmos.clk.gate.2.via
+  t_clk_pmos.clk/pmos.clk.gate.3.escape on m1: pmos.clk.gate.3 down to t_clk_pmos.clk/pmos.clk.gate.3.via
+  t_clk_pmos.clk/pmos.clk.gate.0-pmos.clk.gate.1 on m2: t_clk_pmos.clk/pmos.clk.gate.0.via right to t_clk_pmos.clk/pmos.clk.gate.1.via
+  t_clk_pmos.clk/pmos.clk.gate.1-pmos.clk.gate.2 on m2: t_clk_pmos.clk/pmos.clk.gate.1.via right to t_clk_pmos.clk/pmos.clk.gate.2.via
+  t_clk_pmos.clk/pmos.clk.gate.2-pmos.clk.gate.3 on m2: t_clk_pmos.clk/pmos.clk.gate.2.via right to t_clk_pmos.clk/pmos.clk.gate.3.via
+  t_clkb_pmos.clkb/pmos.clkb.gate.4.escape on m1: pmos.clkb.gate.4 down to t_clkb_pmos.clkb/pmos.clkb.gate.4.via
+  t_clkb_pmos.clkb/pmos.clkb.gate.5.escape on m1: pmos.clkb.gate.5 down to t_clkb_pmos.clkb/pmos.clkb.gate.5.via
+  t_clkb_pmos.clkb/pmos.clkb.gate.6.escape on m1: pmos.clkb.gate.6 down to t_clkb_pmos.clkb/pmos.clkb.gate.6.via
+  t_clkb_pmos.clkb/pmos.clkb.gate.7.escape on m1: pmos.clkb.gate.7 down to t_clkb_pmos.clkb/pmos.clkb.gate.7.via
+  t_clkb_pmos.clkb/clkb_left-pmos.clkb.gate.4 on m2: clkb_left@t_clkb_pmos right to t_clkb_pmos.clkb/pmos.clkb.gate.4.via
+  t_clkb_pmos.clkb/pmos.clkb.gate.4-pmos.clkb.gate.5 on m2: t_clkb_pmos.clkb/pmos.clkb.gate.4.via right to t_clkb_pmos.clkb/pmos.clkb.gate.5.via
+  t_clkb_pmos.clkb/pmos.clkb.gate.5-pmos.clkb.gate.6 on m2: t_clkb_pmos.clkb/pmos.clkb.gate.5.via right to t_clkb_pmos.clkb/pmos.clkb.gate.6.via
+  t_clkb_pmos.clkb/pmos.clkb.gate.6-pmos.clkb.gate.7 on m2: t_clkb_pmos.clkb/pmos.clkb.gate.6.via right to t_clkb_pmos.clkb/pmos.clkb.gate.7.via
+  t_clkb_pmos.clkb/pmos.clkb.gate.7-clkb_right on m2: t_clkb_pmos.clkb/pmos.clkb.gate.7.via right to clkb_right@t_clkb_pmos
+  t_outp_outn_pmos.outp/pmos.outp.gate.9.escape on m1: pmos.outp.gate.9 down to t_outp_outn_pmos.outp/pmos.outp.gate.9.via
+  t_outp_outn_pmos.outp/outp_gates-pmos.outp.gate.9 on m2: outp_gates@t_outp_outn_pmos right to t_outp_outn_pmos.outp/pmos.outp.gate.9.via
+  t_outp_outn_pmos.outn/pmos.outn.gate.8.escape on m1: pmos.outn.gate.8 down to t_outp_outn_pmos.outn/pmos.outn.gate.8.via
+  t_outp_outn_pmos.outn/pmos.outn.gate.8-outn_gates on m2: t_outp_outn_pmos.outn/pmos.outn.gate.8.via right to outn_gates@t_outp_outn_pmos
+  t_M1_d_M10_d.M1.d/m1d_trunk-m1d_land on m2: m1d_trunk@t_M1_d_M10_d right to m1d_land@t_M1_d_M10_d
+  t_M1_d_M10_d.M10.d/m10d_land-m10d_trunk on m2: m10d_land@t_M1_d_M10_d right to m10d_trunk@t_M1_d_M10_d
+  t_outp_outn_latch.outp/latch.outp.gate.1.escape on m1: latch.outp.gate.1 up to t_outp_outn_latch.outp/latch.outp.gate.1.via
+  t_outp_outn_latch.outp/outp_gates-latch.outp.gate.1 on m2: outp_gates@t_outp_outn_latch right to t_outp_outn_latch.outp/latch.outp.gate.1.via
+  t_outp_outn_latch.outn/latch.outn.gate.0.escape on m1: latch.outn.gate.0 up to t_outp_outn_latch.outn/latch.outn.gate.0.via
+  t_outp_outn_latch.outn/latch.outn.gate.0-outn_gates on m2: t_outp_outn_latch.outn/latch.outn.gate.0.via right to outn_gates@t_outp_outn_latch
+  t_M1_d_M10_d_latch.M1.d/latch.M1.d.sd.2.escape on m1: latch.M1.d.sd.2 down to t_M1_d_M10_d_latch.M1.d/latch.M1.d.sd.2.via
+  t_M1_d_M10_d_latch.M1.d/m1d_trunk-latch.M1.d.sd.2 on m2: m1d_trunk@t_M1_d_M10_d_latch right to t_M1_d_M10_d_latch.M1.d/latch.M1.d.sd.2.via
+  t_M1_d_M10_d_latch.M10.d/latch.M10.d.sd.3.escape on m1: latch.M10.d.sd.3 down to t_M1_d_M10_d_latch.M10.d/latch.M10.d.sd.3.via
+  t_M1_d_M10_d_latch.M10.d/latch.M10.d.sd.3-m10d_trunk on m2: t_M1_d_M10_d_latch.M10.d/latch.M10.d.sd.3.via right to m10d_trunk@t_M1_d_M10_d_latch
+  t_outn_outp_latch.outn/latch.outn.sd.4.escape on m1: latch.outn.sd.4 down to t_outn_outp_latch.outn/latch.outn.sd.4.via
+  t_outn_outp_latch.outn/outn-latch.outn.sd.4 on m2: outn@t_outn_outp_latch right to t_outn_outp_latch.outn/latch.outn.sd.4.via
+  t_outn_outp_latch.outp/latch.outp.sd.5.escape on m1: latch.outp.sd.5 down to t_outn_outp_latch.outp/latch.outp.sd.5.via
+  t_outn_outp_latch.outp/latch.outp.sd.5-outp on m2: t_outn_outp_latch.outp/latch.outp.sd.5.via right to outp@t_outn_outp_latch
+  t_clk.clk/clk_left-clk on m2: clk_left@t_clk right to clk@t_clk
+  t_clk.clk/clk-clk_right on m2: clk@t_clk right to clk_right@t_clk
+  vss2/left_end-vss_left on m1: vss2.left_end left to vss_left@vss2, continues
+  vss2/right_end-vss_right on m1: vss2.right_end right to vss_right@vss2, continues
+  t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.2.escape on m1: pair.M1.d.sd.2 up to t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.2.via
+  t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.3.escape on m1: pair.M1.d.sd.3 up to t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.3.via
+  t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.4.escape on m1: pair.M1.d.sd.4 up to t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.4.via
+  t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.2-pair.M1.d.sd.3 on m2: t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.2.via right to t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.3.via
+  t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.3-pair.M1.d.sd.4 on m2: t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.3.via right to t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.4.via
+  t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.5.escape on m1: pair.M10.d.sd.5 up to t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.5.via
+  t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.6.escape on m1: pair.M10.d.sd.6 up to t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.6.via
+  t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.7.escape on m1: pair.M10.d.sd.7 up to t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.7.via
+  t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.5-pair.M10.d.sd.6 on m2: t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.5.via right to t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.6.via
+  t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.6-pair.M10.d.sd.7 on m2: t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.6.via right to t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.7.via
+  t_tail_pair.tail/pair.tail.sd.8.escape on m1: pair.tail.sd.8 up to t_tail_pair.tail/pair.tail.sd.8.via
+  t_tail_pair.tail/pair.tail.sd.9.escape on m1: pair.tail.sd.9 up to t_tail_pair.tail/pair.tail.sd.9.via
+  t_tail_pair.tail/pair.tail.sd.10.escape on m1: pair.tail.sd.10 up to t_tail_pair.tail/pair.tail.sd.10.via
+  t_tail_pair.tail/pair.tail.sd.11.escape on m1: pair.tail.sd.11 up to t_tail_pair.tail/pair.tail.sd.11.via
+  t_tail_pair.tail/pair.tail.sd.12.escape on m1: pair.tail.sd.12 up to t_tail_pair.tail/pair.tail.sd.12.via
+  t_tail_pair.tail/pair.tail.sd.13.escape on m1: pair.tail.sd.13 up to t_tail_pair.tail/pair.tail.sd.13.via
+  t_tail_pair.tail/pair.tail.sd.14.escape on m1: pair.tail.sd.14 up to t_tail_pair.tail/pair.tail.sd.14.via
+  t_tail_pair.tail/pair.tail.sd.8-pair.tail.sd.9 on m2: t_tail_pair.tail/pair.tail.sd.8.via right to t_tail_pair.tail/pair.tail.sd.9.via
+  t_tail_pair.tail/pair.tail.sd.9-pair.tail.sd.10 on m2: t_tail_pair.tail/pair.tail.sd.9.via right to t_tail_pair.tail/pair.tail.sd.10.via
+  t_tail_pair.tail/pair.tail.sd.10-pair.tail.sd.11 on m2: t_tail_pair.tail/pair.tail.sd.10.via right to t_tail_pair.tail/pair.tail.sd.11.via
+  t_tail_pair.tail/pair.tail.sd.11-pair.tail.sd.12 on m2: t_tail_pair.tail/pair.tail.sd.11.via right to t_tail_pair.tail/pair.tail.sd.12.via
+  t_tail_pair.tail/pair.tail.sd.12-pair.tail.sd.13 on m2: t_tail_pair.tail/pair.tail.sd.12.via right to t_tail_pair.tail/pair.tail.sd.13.via
+  t_tail_pair.tail/pair.tail.sd.13-pair.tail.sd.14 on m2: t_tail_pair.tail/pair.tail.sd.13.via right to t_tail_pair.tail/pair.tail.sd.14.via
+  t_clk_tail.clk/tail.clk.gate.0.escape on m1: tail.clk.gate.0 up to t_clk_tail.clk/tail.clk.gate.0.via
+  t_clk_tail.clk/clk_left-tail.clk.gate.0 on m2: clk_left@t_clk_tail right to t_clk_tail.clk/tail.clk.gate.0.via
+  t_clk_tail.clk/tail.clk.gate.0-clk_right on m2: t_clk_tail.clk/tail.clk.gate.0.via right to clk_right@t_clk_tail
+  t_inp_inn_pair.inp/pair.inp.gate.1.escape on m1: pair.inp.gate.1 down to t_inp_inn_pair.inp/pair.inp.gate.1.via
+  t_inp_inn_pair.inp/pair.inp.gate.1-inp on m2: t_inp_inn_pair.inp/pair.inp.gate.1.via right to inp@t_inp_inn_pair
+  t_inp_inn_pair.inn/pair.inn.gate.0.escape on m1: pair.inn.gate.0 down to t_inp_inn_pair.inn/pair.inn.gate.0.via
+  t_inp_inn_pair.inn/inn-pair.inn.gate.0 on m2: inn@t_inp_inn_pair right to t_inp_inn_pair.inn/pair.inn.gate.0.via
+  t_tail_tail.tail/tail.tail.sd.1.escape on m1: tail.tail.sd.1 down to t_tail_tail.tail/tail.tail.sd.1.via
+  t_tail_tail.tail/tail.tail.sd.2.escape on m1: tail.tail.sd.2 down to t_tail_tail.tail/tail.tail.sd.2.via
+  t_tail_tail.tail/tail.tail.sd.1-tail.tail.sd.2 on m2: t_tail_tail.tail/tail.tail.sd.1.via right to t_tail_tail.tail/tail.tail.sd.2.via
+  vss/tail.vss.sd.3.strap on m1: tail.vss.sd.3 down to vss/tail.vss.sd.3
+  vss/left_end-vss_left on m1: vss.left_end left to vss_left@vss, continues
+  vss/vss_left-left on m1: vss_left@vss left to vss.left, continues
+  vss/right_end-vss_right on m1: vss.right_end right to vss_right@vss, continues
+  vss/vss_right-right on m1: vss_right@vss right to vss.right, continues
+accesses:
+  t_M1_d_outn_outp_M10_d_pmos.M1.d/pmos.M1.d.sd.10 of pmos.M1.d.sd.10 at t_M1_d_outn_outp_M10_d_pmos.M1.d/pmos.M1.d.sd.10.via up, envelope [t_M1_d_outn_outp_M10_d_pmos.M1.d/pmos.M1.d.sd.10.via, t_M1_d_outn_outp_M10_d_pmos.M1.d/pmos.M1.d.sd.11.via, t_M1_d_outn_outp_M10_d_pmos.M1.d/pmos.M1.d.sd.12.via]
+  t_M1_d_outn_outp_M10_d_pmos.M1.d/pmos.M1.d.sd.11 of pmos.M1.d.sd.11 at t_M1_d_outn_outp_M10_d_pmos.M1.d/pmos.M1.d.sd.11.via up, envelope [t_M1_d_outn_outp_M10_d_pmos.M1.d/pmos.M1.d.sd.10.via, t_M1_d_outn_outp_M10_d_pmos.M1.d/pmos.M1.d.sd.11.via, t_M1_d_outn_outp_M10_d_pmos.M1.d/pmos.M1.d.sd.12.via]
+  t_M1_d_outn_outp_M10_d_pmos.M1.d/pmos.M1.d.sd.12 of pmos.M1.d.sd.12 at t_M1_d_outn_outp_M10_d_pmos.M1.d/pmos.M1.d.sd.12.via up, envelope [t_M1_d_outn_outp_M10_d_pmos.M1.d/pmos.M1.d.sd.10.via, t_M1_d_outn_outp_M10_d_pmos.M1.d/pmos.M1.d.sd.11.via, t_M1_d_outn_outp_M10_d_pmos.M1.d/pmos.M1.d.sd.12.via]
+  t_M1_d_outn_outp_M10_d_pmos.outn/pmos.outn.sd.16 of pmos.outn.sd.16 at t_M1_d_outn_outp_M10_d_pmos.outn/pmos.outn.sd.16.via up, envelope [t_M1_d_outn_outp_M10_d_pmos.outn/pmos.outn.sd.16.via, t_M1_d_outn_outp_M10_d_pmos.outn/pmos.outn.sd.17.via, t_M1_d_outn_outp_M10_d_pmos.outn/pmos.outn.sd.18.via]
+  t_M1_d_outn_outp_M10_d_pmos.outn/pmos.outn.sd.17 of pmos.outn.sd.17 at t_M1_d_outn_outp_M10_d_pmos.outn/pmos.outn.sd.17.via up, envelope [t_M1_d_outn_outp_M10_d_pmos.outn/pmos.outn.sd.16.via, t_M1_d_outn_outp_M10_d_pmos.outn/pmos.outn.sd.17.via, t_M1_d_outn_outp_M10_d_pmos.outn/pmos.outn.sd.18.via]
+  t_M1_d_outn_outp_M10_d_pmos.outn/pmos.outn.sd.18 of pmos.outn.sd.18 at t_M1_d_outn_outp_M10_d_pmos.outn/pmos.outn.sd.18.via up, envelope [t_M1_d_outn_outp_M10_d_pmos.outn/pmos.outn.sd.16.via, t_M1_d_outn_outp_M10_d_pmos.outn/pmos.outn.sd.17.via, t_M1_d_outn_outp_M10_d_pmos.outn/pmos.outn.sd.18.via]
+  t_M1_d_outn_outp_M10_d_pmos.outp/pmos.outp.sd.19 of pmos.outp.sd.19 at t_M1_d_outn_outp_M10_d_pmos.outp/pmos.outp.sd.19.via up, envelope [t_M1_d_outn_outp_M10_d_pmos.outp/pmos.outp.sd.19.via, t_M1_d_outn_outp_M10_d_pmos.outp/pmos.outp.sd.20.via, t_M1_d_outn_outp_M10_d_pmos.outp/pmos.outp.sd.21.via]
+  t_M1_d_outn_outp_M10_d_pmos.outp/pmos.outp.sd.20 of pmos.outp.sd.20 at t_M1_d_outn_outp_M10_d_pmos.outp/pmos.outp.sd.20.via up, envelope [t_M1_d_outn_outp_M10_d_pmos.outp/pmos.outp.sd.19.via, t_M1_d_outn_outp_M10_d_pmos.outp/pmos.outp.sd.20.via, t_M1_d_outn_outp_M10_d_pmos.outp/pmos.outp.sd.21.via]
+  t_M1_d_outn_outp_M10_d_pmos.outp/pmos.outp.sd.21 of pmos.outp.sd.21 at t_M1_d_outn_outp_M10_d_pmos.outp/pmos.outp.sd.21.via up, envelope [t_M1_d_outn_outp_M10_d_pmos.outp/pmos.outp.sd.19.via, t_M1_d_outn_outp_M10_d_pmos.outp/pmos.outp.sd.20.via, t_M1_d_outn_outp_M10_d_pmos.outp/pmos.outp.sd.21.via]
+  t_M1_d_outn_outp_M10_d_pmos.M10.d/pmos.M10.d.sd.13 of pmos.M10.d.sd.13 at t_M1_d_outn_outp_M10_d_pmos.M10.d/pmos.M10.d.sd.13.via up, envelope [t_M1_d_outn_outp_M10_d_pmos.M10.d/pmos.M10.d.sd.13.via, t_M1_d_outn_outp_M10_d_pmos.M10.d/pmos.M10.d.sd.14.via, t_M1_d_outn_outp_M10_d_pmos.M10.d/pmos.M10.d.sd.15.via]
+  t_M1_d_outn_outp_M10_d_pmos.M10.d/pmos.M10.d.sd.14 of pmos.M10.d.sd.14 at t_M1_d_outn_outp_M10_d_pmos.M10.d/pmos.M10.d.sd.14.via up, envelope [t_M1_d_outn_outp_M10_d_pmos.M10.d/pmos.M10.d.sd.13.via, t_M1_d_outn_outp_M10_d_pmos.M10.d/pmos.M10.d.sd.14.via, t_M1_d_outn_outp_M10_d_pmos.M10.d/pmos.M10.d.sd.15.via]
+  t_M1_d_outn_outp_M10_d_pmos.M10.d/pmos.M10.d.sd.15 of pmos.M10.d.sd.15 at t_M1_d_outn_outp_M10_d_pmos.M10.d/pmos.M10.d.sd.15.via up, envelope [t_M1_d_outn_outp_M10_d_pmos.M10.d/pmos.M10.d.sd.13.via, t_M1_d_outn_outp_M10_d_pmos.M10.d/pmos.M10.d.sd.14.via, t_M1_d_outn_outp_M10_d_pmos.M10.d/pmos.M10.d.sd.15.via]
+  t_clk_pmos.clk/pmos.clk.gate.0 of pmos.clk.gate.0 at t_clk_pmos.clk/pmos.clk.gate.0.via down, envelope []
+  t_clk_pmos.clk/pmos.clk.gate.1 of pmos.clk.gate.1 at t_clk_pmos.clk/pmos.clk.gate.1.via down, envelope []
+  t_clk_pmos.clk/pmos.clk.gate.2 of pmos.clk.gate.2 at t_clk_pmos.clk/pmos.clk.gate.2.via down, envelope []
+  t_clk_pmos.clk/pmos.clk.gate.3 of pmos.clk.gate.3 at t_clk_pmos.clk/pmos.clk.gate.3.via down, envelope []
+  t_clkb_pmos.clkb/pmos.clkb.gate.4 of pmos.clkb.gate.4 at t_clkb_pmos.clkb/pmos.clkb.gate.4.via down, envelope []
+  t_clkb_pmos.clkb/pmos.clkb.gate.5 of pmos.clkb.gate.5 at t_clkb_pmos.clkb/pmos.clkb.gate.5.via down, envelope []
+  t_clkb_pmos.clkb/pmos.clkb.gate.6 of pmos.clkb.gate.6 at t_clkb_pmos.clkb/pmos.clkb.gate.6.via down, envelope []
+  t_clkb_pmos.clkb/pmos.clkb.gate.7 of pmos.clkb.gate.7 at t_clkb_pmos.clkb/pmos.clkb.gate.7.via down, envelope []
+  t_outp_outn_pmos.outp/pmos.outp.gate.9 of pmos.outp.gate.9 at t_outp_outn_pmos.outp/pmos.outp.gate.9.via down, envelope []
+  t_outp_outn_pmos.outn/pmos.outn.gate.8 of pmos.outn.gate.8 at t_outp_outn_pmos.outn/pmos.outn.gate.8.via down, envelope []
+  t_outp_outn_latch.outp/latch.outp.gate.1 of latch.outp.gate.1 at t_outp_outn_latch.outp/latch.outp.gate.1.via up, envelope []
+  t_outp_outn_latch.outn/latch.outn.gate.0 of latch.outn.gate.0 at t_outp_outn_latch.outn/latch.outn.gate.0.via up, envelope []
+  t_M1_d_M10_d_latch.M1.d/latch.M1.d.sd.2 of latch.M1.d.sd.2 at t_M1_d_M10_d_latch.M1.d/latch.M1.d.sd.2.via down, envelope [t_M1_d_M10_d_latch.M1.d/latch.M1.d.sd.2.via]
+  t_M1_d_M10_d_latch.M10.d/latch.M10.d.sd.3 of latch.M10.d.sd.3 at t_M1_d_M10_d_latch.M10.d/latch.M10.d.sd.3.via down, envelope [t_M1_d_M10_d_latch.M10.d/latch.M10.d.sd.3.via]
+  t_outn_outp_latch.outn/latch.outn.sd.4 of latch.outn.sd.4 at t_outn_outp_latch.outn/latch.outn.sd.4.via down, envelope [t_outn_outp_latch.outn/latch.outn.sd.4.via]
+  t_outn_outp_latch.outp/latch.outp.sd.5 of latch.outp.sd.5 at t_outn_outp_latch.outp/latch.outp.sd.5.via down, envelope [t_outn_outp_latch.outp/latch.outp.sd.5.via]
+  t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.2 of pair.M1.d.sd.2 at t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.2.via up, envelope [t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.2.via, t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.3.via, t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.4.via]
+  t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.3 of pair.M1.d.sd.3 at t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.3.via up, envelope [t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.2.via, t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.3.via, t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.4.via]
+  t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.4 of pair.M1.d.sd.4 at t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.4.via up, envelope [t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.2.via, t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.3.via, t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.4.via]
+  t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.5 of pair.M10.d.sd.5 at t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.5.via up, envelope [t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.5.via, t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.6.via, t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.7.via]
+  t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.6 of pair.M10.d.sd.6 at t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.6.via up, envelope [t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.5.via, t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.6.via, t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.7.via]
+  t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.7 of pair.M10.d.sd.7 at t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.7.via up, envelope [t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.5.via, t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.6.via, t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.7.via]
+  t_tail_pair.tail/pair.tail.sd.8 of pair.tail.sd.8 at t_tail_pair.tail/pair.tail.sd.8.via up, envelope [t_tail_pair.tail/pair.tail.sd.8.via, t_tail_pair.tail/pair.tail.sd.9.via, t_tail_pair.tail/pair.tail.sd.10.via, t_tail_pair.tail/pair.tail.sd.11.via, t_tail_pair.tail/pair.tail.sd.12.via, t_tail_pair.tail/pair.tail.sd.13.via, t_tail_pair.tail/pair.tail.sd.14.via]
+  t_tail_pair.tail/pair.tail.sd.9 of pair.tail.sd.9 at t_tail_pair.tail/pair.tail.sd.9.via up, envelope [t_tail_pair.tail/pair.tail.sd.8.via, t_tail_pair.tail/pair.tail.sd.9.via, t_tail_pair.tail/pair.tail.sd.10.via, t_tail_pair.tail/pair.tail.sd.11.via, t_tail_pair.tail/pair.tail.sd.12.via, t_tail_pair.tail/pair.tail.sd.13.via, t_tail_pair.tail/pair.tail.sd.14.via]
+  t_tail_pair.tail/pair.tail.sd.10 of pair.tail.sd.10 at t_tail_pair.tail/pair.tail.sd.10.via up, envelope [t_tail_pair.tail/pair.tail.sd.8.via, t_tail_pair.tail/pair.tail.sd.9.via, t_tail_pair.tail/pair.tail.sd.10.via, t_tail_pair.tail/pair.tail.sd.11.via, t_tail_pair.tail/pair.tail.sd.12.via, t_tail_pair.tail/pair.tail.sd.13.via, t_tail_pair.tail/pair.tail.sd.14.via]
+  t_tail_pair.tail/pair.tail.sd.11 of pair.tail.sd.11 at t_tail_pair.tail/pair.tail.sd.11.via up, envelope [t_tail_pair.tail/pair.tail.sd.8.via, t_tail_pair.tail/pair.tail.sd.9.via, t_tail_pair.tail/pair.tail.sd.10.via, t_tail_pair.tail/pair.tail.sd.11.via, t_tail_pair.tail/pair.tail.sd.12.via, t_tail_pair.tail/pair.tail.sd.13.via, t_tail_pair.tail/pair.tail.sd.14.via]
+  t_tail_pair.tail/pair.tail.sd.12 of pair.tail.sd.12 at t_tail_pair.tail/pair.tail.sd.12.via up, envelope [t_tail_pair.tail/pair.tail.sd.8.via, t_tail_pair.tail/pair.tail.sd.9.via, t_tail_pair.tail/pair.tail.sd.10.via, t_tail_pair.tail/pair.tail.sd.11.via, t_tail_pair.tail/pair.tail.sd.12.via, t_tail_pair.tail/pair.tail.sd.13.via, t_tail_pair.tail/pair.tail.sd.14.via]
+  t_tail_pair.tail/pair.tail.sd.13 of pair.tail.sd.13 at t_tail_pair.tail/pair.tail.sd.13.via up, envelope [t_tail_pair.tail/pair.tail.sd.8.via, t_tail_pair.tail/pair.tail.sd.9.via, t_tail_pair.tail/pair.tail.sd.10.via, t_tail_pair.tail/pair.tail.sd.11.via, t_tail_pair.tail/pair.tail.sd.12.via, t_tail_pair.tail/pair.tail.sd.13.via, t_tail_pair.tail/pair.tail.sd.14.via]
+  t_tail_pair.tail/pair.tail.sd.14 of pair.tail.sd.14 at t_tail_pair.tail/pair.tail.sd.14.via up, envelope [t_tail_pair.tail/pair.tail.sd.8.via, t_tail_pair.tail/pair.tail.sd.9.via, t_tail_pair.tail/pair.tail.sd.10.via, t_tail_pair.tail/pair.tail.sd.11.via, t_tail_pair.tail/pair.tail.sd.12.via, t_tail_pair.tail/pair.tail.sd.13.via, t_tail_pair.tail/pair.tail.sd.14.via]
+  t_clk_tail.clk/tail.clk.gate.0 of tail.clk.gate.0 at t_clk_tail.clk/tail.clk.gate.0.via up, envelope []
+  t_inp_inn_pair.inp/pair.inp.gate.1 of pair.inp.gate.1 at t_inp_inn_pair.inp/pair.inp.gate.1.via down, envelope []
+  t_inp_inn_pair.inn/pair.inn.gate.0 of pair.inn.gate.0 at t_inp_inn_pair.inn/pair.inn.gate.0.via down, envelope []
+  t_tail_tail.tail/tail.tail.sd.1 of tail.tail.sd.1 at t_tail_tail.tail/tail.tail.sd.1.via down, envelope [t_tail_tail.tail/tail.tail.sd.1.via, t_tail_tail.tail/tail.tail.sd.2.via]
+  t_tail_tail.tail/tail.tail.sd.2 of tail.tail.sd.2 at t_tail_tail.tail/tail.tail.sd.2.via down, envelope [t_tail_tail.tail/tail.tail.sd.1.via, t_tail_tail.tail/tail.tail.sd.2.via]
+exports:
+  clkb at clkb_left/t_clkb_pmos-top
+  outn at outn/t_outn_outp-top
+  inp at inp/bottom-t_inp_inn_pair
+  clk at clk/t_clk_pmos-top
+  inn at inn/bottom-t_inp_inn_pair
+  outp at outp/t_outn_outp-top
+  clkb at clkb_right/t_clkb_pmos-top
+  vdd at vdd/left_end-left
+  vdd at vdd/right_end-right
+  vss at vss/vss_left-left, its whole straight run
+  vss at vss/vss_right-right, its whole straight run
+provenance:
+  clkb_left.top: strongarm.stk:11:17: the end of `clkb_left` at the cell's top edge
+  outn.top: strongarm.stk:21:17: the end of `outn` at the cell's top edge
+  inp.bottom: strongarm.stk:23:17: the end of `inp` at the cell's bottom edge
+  clk.top: strongarm.stk:25:17: the end of `clk` at the cell's top edge
+  inn.bottom: strongarm.stk:28:17: the end of `inn` at the cell's bottom edge
+  outp.top: strongarm.stk:30:17: the end of `outp` at the cell's top edge
+  clkb_right.top: strongarm.stk:40:17: the end of `clkb_right` at the cell's top edge
+  vdd_left@t_vdd: strongarm.stk:44:44: the via where `vdd_left` joins the wire of "vdd" on `t_vdd`
+  vdd_right@t_vdd: strongarm.stk:44:54: the via where `vdd_right` joins the wire of "vdd" on `t_vdd`
+  outp_gates@high: strongarm.stk:53:34: the via where `outp_gates` joins the wire of "outp" on `high`
+  high.outp.right: strongarm.stk:53:46: the free end of the wire of "outp" on `high`
+  outn_step4@high: strongarm.stk:54:34: the junction where `outn_step4` joins the wire of "outn" on `high`
+  outn_gates@high: strongarm.stk:54:46: the via where `outn_gates` joins the wire of "outn" on `high`
+  outn@t_outn_outp: strongarm.stk:58:34: the via where `outn` joins the wire of "outn" on `t_outn_outp`
+  outn_step4@t_outn_outp: strongarm.stk:58:40: the junction where `outn_step4` joins the wire of "outn" on `t_outn_outp`
+  t_outn_outp.outp.left: strongarm.stk:59:34: the free end of the wire of "outp" on `t_outn_outp`
+  outp@t_outn_outp: strongarm.stk:59:41: the via where `outp` joins the wire of "outp" on `t_outn_outp`
+  outn@t_outn_outp_2: strongarm.stk:63:34: the via where `outn` joins the wire of "outn" on `t_outn_outp_2`
+  t_outn_outp_2.outn.right: strongarm.stk:63:40: the free end of the wire of "outn" on `t_outn_outp_2`
+  outp_step4@t_outn_outp_2: strongarm.stk:64:34: the junction where `outp_step4` joins the wire of "outp" on `t_outn_outp_2`
+  outp@t_outn_outp_2: strongarm.stk:64:46: the via where `outp` joins the wire of "outp" on `t_outn_outp_2`
+  outp_gates@low: strongarm.stk:68:34: the via where `outp_gates` joins the wire of "outp" on `low`
+  outp_step4@low: strongarm.stk:68:46: the junction where `outp_step4` joins the wire of "outp" on `low`
+  low.outn.left: strongarm.stk:69:34: the free end of the wire of "outn" on `low`
+  outn_gates@low: strongarm.stk:69:41: the via where `outn_gates` joins the wire of "outn" on `low`
+  vdd_left@t_vdd_2: strongarm.stk:72:46: the via where `vdd_left` joins the wire of "vdd" on `t_vdd_2`
+  vdd_right@t_vdd_2: strongarm.stk:72:56: the via where `vdd_right` joins the wire of "vdd" on `t_vdd_2`
+  pmos.vdd.sd.22: strongarm.stk:75:21: one of `pmos`'s contacts of "vdd"
+  vdd/pmos.vdd.sd.22: strongarm.stk:75:21: the pin of `vdd` where one of `pmos`'s contacts of "vdd" is strapped to it
+  pmos.vdd.sd.23: strongarm.stk:75:21: one of `pmos`'s contacts of "vdd"
+  vdd/pmos.vdd.sd.23: strongarm.stk:75:21: the pin of `vdd` where one of `pmos`'s contacts of "vdd" is strapped to it
+  pmos.vdd.sd.24: strongarm.stk:75:21: one of `pmos`'s contacts of "vdd"
+  vdd/pmos.vdd.sd.24: strongarm.stk:75:21: the pin of `vdd` where one of `pmos`'s contacts of "vdd" is strapped to it
+  pmos.vdd.sd.25: strongarm.stk:75:21: one of `pmos`'s contacts of "vdd"
+  vdd/pmos.vdd.sd.25: strongarm.stk:75:21: the pin of `vdd` where one of `pmos`'s contacts of "vdd" is strapped to it
+  vdd_left@vdd.pin: strongarm.stk:76:21: the pin of `vdd` where `vdd_left` lands on `vdd`
+  vdd_left@vdd: strongarm.stk:76:21: the via where `vdd_left` lands on `vdd`
+  vdd_right@vdd.pin: strongarm.stk:77:21: the pin of `vdd` where `vdd_right` lands on `vdd`
+  vdd_right@vdd: strongarm.stk:77:21: the via where `vdd_right` lands on `vdd`
+  vdd.left_end: strongarm.stk:73:17: the pin at `vdd`'s left end
+  vdd.left: strongarm.stk:73:17: the end of `vdd`'s metal at the cell's left edge
+  vdd.right_end: strongarm.stk:73:17: the pin at `vdd`'s right end
+  vdd.right: strongarm.stk:73:17: the end of `vdd`'s metal at the cell's right edge
+  pmos.M1.d.sd.10: strongarm.stk:89:43: one of `pmos`'s contacts of "M1.d"
+  t_M1_d_outn_outp_M10_d_pmos.M1.d/pmos.M1.d.sd.10.via: strongarm.stk:89:43: the via of the wire of "M1.d" on `t_M1_d_outn_outp_M10_d_pmos` over one of `pmos`'s contacts of "M1.d"
+  pmos.M1.d.sd.11: strongarm.stk:89:43: one of `pmos`'s contacts of "M1.d"
+  t_M1_d_outn_outp_M10_d_pmos.M1.d/pmos.M1.d.sd.11.via: strongarm.stk:89:43: the via of the wire of "M1.d" on `t_M1_d_outn_outp_M10_d_pmos` over one of `pmos`'s contacts of "M1.d"
+  pmos.M1.d.sd.12: strongarm.stk:89:43: one of `pmos`'s contacts of "M1.d"
+  t_M1_d_outn_outp_M10_d_pmos.M1.d/pmos.M1.d.sd.12.via: strongarm.stk:89:43: the via of the wire of "M1.d" on `t_M1_d_outn_outp_M10_d_pmos` over one of `pmos`'s contacts of "M1.d"
+  m1d_land@t_M1_d_outn_outp_M10_d_pmos: strongarm.stk:89:67: the landing of `m1d_land` on the wire of "M1.d" on `t_M1_d_outn_outp_M10_d_pmos` among the sets in its brackets
+  pmos.outn.sd.16: strongarm.stk:90:48: one of `pmos`'s contacts of "outn"
+  t_M1_d_outn_outp_M10_d_pmos.outn/pmos.outn.sd.16.via: strongarm.stk:90:48: the via of the wire of "outn" on `t_M1_d_outn_outp_M10_d_pmos` over one of `pmos`'s contacts of "outn"
+  pmos.outn.sd.17: strongarm.stk:90:48: one of `pmos`'s contacts of "outn"
+  t_M1_d_outn_outp_M10_d_pmos.outn/pmos.outn.sd.17.via: strongarm.stk:90:48: the via of the wire of "outn" on `t_M1_d_outn_outp_M10_d_pmos` over one of `pmos`'s contacts of "outn"
+  pmos.outn.sd.18: strongarm.stk:90:48: one of `pmos`'s contacts of "outn"
+  t_M1_d_outn_outp_M10_d_pmos.outn/pmos.outn.sd.18.via: strongarm.stk:90:48: the via of the wire of "outn" on `t_M1_d_outn_outp_M10_d_pmos` over one of `pmos`'s contacts of "outn"
+  outn@t_M1_d_outn_outp_M10_d_pmos: strongarm.stk:90:42: the via where `outn` joins the wire of "outn" on `t_M1_d_outn_outp_M10_d_pmos`
+  pmos.outp.sd.19: strongarm.stk:91:42: one of `pmos`'s contacts of "outp"
+  t_M1_d_outn_outp_M10_d_pmos.outp/pmos.outp.sd.19.via: strongarm.stk:91:42: the via of the wire of "outp" on `t_M1_d_outn_outp_M10_d_pmos` over one of `pmos`'s contacts of "outp"
+  pmos.outp.sd.20: strongarm.stk:91:42: one of `pmos`'s contacts of "outp"
+  t_M1_d_outn_outp_M10_d_pmos.outp/pmos.outp.sd.20.via: strongarm.stk:91:42: the via of the wire of "outp" on `t_M1_d_outn_outp_M10_d_pmos` over one of `pmos`'s contacts of "outp"
+  pmos.outp.sd.21: strongarm.stk:91:42: one of `pmos`'s contacts of "outp"
+  t_M1_d_outn_outp_M10_d_pmos.outp/pmos.outp.sd.21.via: strongarm.stk:91:42: the via of the wire of "outp" on `t_M1_d_outn_outp_M10_d_pmos` over one of `pmos`'s contacts of "outp"
+  outp@t_M1_d_outn_outp_M10_d_pmos: strongarm.stk:91:66: the via where `outp` joins the wire of "outp" on `t_M1_d_outn_outp_M10_d_pmos`
+  pmos.M10.d.sd.13: strongarm.stk:92:44: one of `pmos`'s contacts of "M10.d"
+  t_M1_d_outn_outp_M10_d_pmos.M10.d/pmos.M10.d.sd.13.via: strongarm.stk:92:44: the via of the wire of "M10.d" on `t_M1_d_outn_outp_M10_d_pmos` over one of `pmos`'s contacts of "M10.d"
+  pmos.M10.d.sd.14: strongarm.stk:92:44: one of `pmos`'s contacts of "M10.d"
+  t_M1_d_outn_outp_M10_d_pmos.M10.d/pmos.M10.d.sd.14.via: strongarm.stk:92:44: the via of the wire of "M10.d" on `t_M1_d_outn_outp_M10_d_pmos` over one of `pmos`'s contacts of "M10.d"
+  pmos.M10.d.sd.15: strongarm.stk:92:44: one of `pmos`'s contacts of "M10.d"
+  t_M1_d_outn_outp_M10_d_pmos.M10.d/pmos.M10.d.sd.15.via: strongarm.stk:92:44: the via of the wire of "M10.d" on `t_M1_d_outn_outp_M10_d_pmos` over one of `pmos`'s contacts of "M10.d"
+  m10d_land@t_M1_d_outn_outp_M10_d_pmos: strongarm.stk:92:69: the landing of `m10d_land` on the wire of "M10.d" on `t_M1_d_outn_outp_M10_d_pmos` among the sets in its brackets
+  pmos.clk.gate.0: strongarm.stk:97:50: one of `pmos`'s gate straps of "clk"
+  t_clk_pmos.clk/pmos.clk.gate.0.via: strongarm.stk:97:50: the via of the wire of "clk" on `t_clk_pmos` over one of `pmos`'s gate straps of "clk"
+  pmos.clk.gate.1: strongarm.stk:97:50: one of `pmos`'s gate straps of "clk"
+  t_clk_pmos.clk/pmos.clk.gate.1.via: strongarm.stk:97:50: the via of the wire of "clk" on `t_clk_pmos` over one of `pmos`'s gate straps of "clk"
+  pmos.clk.gate.2: strongarm.stk:97:50: one of `pmos`'s gate straps of "clk"
+  t_clk_pmos.clk/pmos.clk.gate.2.via: strongarm.stk:97:50: the via of the wire of "clk" on `t_clk_pmos` over one of `pmos`'s gate straps of "clk"
+  pmos.clk.gate.3: strongarm.stk:97:50: one of `pmos`'s gate straps of "clk"
+  t_clk_pmos.clk/pmos.clk.gate.3.via: strongarm.stk:97:50: the via of the wire of "clk" on `t_clk_pmos` over one of `pmos`'s gate straps of "clk"
+  clk@t_clk_pmos: strongarm.stk:97:69: the landing of `clk` on the wire of "clk" on `t_clk_pmos` among the sets in its brackets
+  pmos.clkb.gate.4: strongarm.stk:98:62: one of `pmos`'s gate straps of "clkb"
+  t_clkb_pmos.clkb/pmos.clkb.gate.4.via: strongarm.stk:98:62: the via of the wire of "clkb" on `t_clkb_pmos` over one of `pmos`'s gate straps of "clkb"
+  pmos.clkb.gate.5: strongarm.stk:98:62: one of `pmos`'s gate straps of "clkb"
+  t_clkb_pmos.clkb/pmos.clkb.gate.5.via: strongarm.stk:98:62: the via of the wire of "clkb" on `t_clkb_pmos` over one of `pmos`'s gate straps of "clkb"
+  pmos.clkb.gate.6: strongarm.stk:98:62: one of `pmos`'s gate straps of "clkb"
+  t_clkb_pmos.clkb/pmos.clkb.gate.6.via: strongarm.stk:98:62: the via of the wire of "clkb" on `t_clkb_pmos` over one of `pmos`'s gate straps of "clkb"
+  pmos.clkb.gate.7: strongarm.stk:98:62: one of `pmos`'s gate straps of "clkb"
+  t_clkb_pmos.clkb/pmos.clkb.gate.7.via: strongarm.stk:98:62: the via of the wire of "clkb" on `t_clkb_pmos` over one of `pmos`'s gate straps of "clkb"
+  clkb_left@t_clkb_pmos: strongarm.stk:98:51: the via where `clkb_left` joins the wire of "clkb" on `t_clkb_pmos`
+  clkb_right@t_clkb_pmos: strongarm.stk:98:82: the via where `clkb_right` joins the wire of "clkb" on `t_clkb_pmos`
+  pmos.outp.gate.9: strongarm.stk:100:46: one of `pmos`'s gate straps of "outp"
+  t_outp_outn_pmos.outp/pmos.outp.gate.9.via: strongarm.stk:100:46: the via of the wire of "outp" on `t_outp_outn_pmos` over one of `pmos`'s gate straps of "outp"
+  outp_gates@t_outp_outn_pmos: strongarm.stk:100:34: the via where `outp_gates` joins the wire of "outp" on `t_outp_outn_pmos`
+  pmos.outn.gate.8: strongarm.stk:101:34: one of `pmos`'s gate straps of "outn"
+  t_outp_outn_pmos.outn/pmos.outn.gate.8.via: strongarm.stk:101:34: the via of the wire of "outn" on `t_outp_outn_pmos` over one of `pmos`'s gate straps of "outn"
+  outn_gates@t_outp_outn_pmos: strongarm.stk:101:54: the via where `outn_gates` joins the wire of "outn" on `t_outp_outn_pmos`
+  m1d_trunk@t_M1_d_M10_d: strongarm.stk:104:34: the via where `m1d_trunk` joins the wire of "M1.d" on `t_M1_d_M10_d`
+  m1d_land@t_M1_d_M10_d: strongarm.stk:104:45: the via where `m1d_land` joins the wire of "M1.d" on `t_M1_d_M10_d`
+  m10d_land@t_M1_d_M10_d: strongarm.stk:105:35: the via where `m10d_land` joins the wire of "M10.d" on `t_M1_d_M10_d`
+  m10d_trunk@t_M1_d_M10_d: strongarm.stk:105:46: the via where `m10d_trunk` joins the wire of "M10.d" on `t_M1_d_M10_d`
+  latch.outp.gate.1: strongarm.stk:108:46: one of `latch`'s gate straps of "outp"
+  t_outp_outn_latch.outp/latch.outp.gate.1.via: strongarm.stk:108:46: the via of the wire of "outp" on `t_outp_outn_latch` over one of `latch`'s gate straps of "outp"
+  outp_gates@t_outp_outn_latch: strongarm.stk:108:34: the via where `outp_gates` joins the wire of "outp" on `t_outp_outn_latch`
+  latch.outn.gate.0: strongarm.stk:109:34: one of `latch`'s gate straps of "outn"
+  t_outp_outn_latch.outn/latch.outn.gate.0.via: strongarm.stk:109:34: the via of the wire of "outn" on `t_outp_outn_latch` over one of `latch`'s gate straps of "outn"
+  outn_gates@t_outp_outn_latch: strongarm.stk:109:55: the via where `outn_gates` joins the wire of "outn" on `t_outp_outn_latch`
+  latch.M1.d.sd.2: strongarm.stk:113:45: one of `latch`'s contacts of "M1.d"
+  t_M1_d_M10_d_latch.M1.d/latch.M1.d.sd.2.via: strongarm.stk:113:45: the via of the wire of "M1.d" on `t_M1_d_M10_d_latch` over one of `latch`'s contacts of "M1.d"
+  m1d_trunk@t_M1_d_M10_d_latch: strongarm.stk:113:34: the via where `m1d_trunk` joins the wire of "M1.d" on `t_M1_d_M10_d_latch`
+  latch.M10.d.sd.3: strongarm.stk:114:35: one of `latch`'s contacts of "M10.d"
+  t_M1_d_M10_d_latch.M10.d/latch.M10.d.sd.3.via: strongarm.stk:114:35: the via of the wire of "M10.d" on `t_M1_d_M10_d_latch` over one of `latch`'s contacts of "M10.d"
+  m10d_trunk@t_M1_d_M10_d_latch: strongarm.stk:114:61: the via where `m10d_trunk` joins the wire of "M10.d" on `t_M1_d_M10_d_latch`
+  latch.outn.sd.4: strongarm.stk:117:40: one of `latch`'s contacts of "outn"
+  t_outn_outp_latch.outn/latch.outn.sd.4.via: strongarm.stk:117:40: the via of the wire of "outn" on `t_outn_outp_latch` over one of `latch`'s contacts of "outn"
+  outn@t_outn_outp_latch: strongarm.stk:117:34: the via where `outn` joins the wire of "outn" on `t_outn_outp_latch`
+  latch.outp.sd.5: strongarm.stk:118:34: one of `latch`'s contacts of "outp"
+  t_outn_outp_latch.outp/latch.outp.sd.5.via: strongarm.stk:118:34: the via of the wire of "outp" on `t_outn_outp_latch` over one of `latch`'s contacts of "outp"
+  outp@t_outn_outp_latch: strongarm.stk:118:59: the via where `outp` joins the wire of "outp" on `t_outn_outp_latch`
+  clk_left@t_clk: strongarm.stk:120:44: the via where `clk_left` joins the wire of "clk" on `t_clk`
+  clk@t_clk: strongarm.stk:120:54: the via where `clk` joins the wire of "clk" on `t_clk`
+  clk_right@t_clk: strongarm.stk:120:59: the via where `clk_right` joins the wire of "clk" on `t_clk`
+  vss_left@vss2: strongarm.stk:121:37: the via where `vss_left` lands on `vss2`
+  vss_right@vss2: strongarm.stk:121:47: the via where `vss_right` lands on `vss2`
+  vss2.left_end: strongarm.stk:121:17: the pin at `vss2`'s left end
+  vss2.right_end: strongarm.stk:121:17: the pin at `vss2`'s right end
+  pair.M1.d.sd.2: strongarm.stk:126:43: one of `pair`'s contacts of "M1.d"
+  t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.2.via: strongarm.stk:126:43: the via of the wire of "M1.d" on `t_M1_d_M10_d_pair` over one of `pair`'s contacts of "M1.d"
+  pair.M1.d.sd.3: strongarm.stk:126:43: one of `pair`'s contacts of "M1.d"
+  t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.3.via: strongarm.stk:126:43: the via of the wire of "M1.d" on `t_M1_d_M10_d_pair` over one of `pair`'s contacts of "M1.d"
+  pair.M1.d.sd.4: strongarm.stk:126:43: one of `pair`'s contacts of "M1.d"
+  t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.4.via: strongarm.stk:126:43: the via of the wire of "M1.d" on `t_M1_d_M10_d_pair` over one of `pair`'s contacts of "M1.d"
+  m1d_trunk@t_M1_d_M10_d_pair: strongarm.stk:126:67: the landing of `m1d_trunk` on the wire of "M1.d" on `t_M1_d_M10_d_pair` among the sets in its brackets
+  pair.M10.d.sd.5: strongarm.stk:127:44: one of `pair`'s contacts of "M10.d"
+  t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.5.via: strongarm.stk:127:44: the via of the wire of "M10.d" on `t_M1_d_M10_d_pair` over one of `pair`'s contacts of "M10.d"
+  pair.M10.d.sd.6: strongarm.stk:127:44: one of `pair`'s contacts of "M10.d"
+  t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.6.via: strongarm.stk:127:44: the via of the wire of "M10.d" on `t_M1_d_M10_d_pair` over one of `pair`'s contacts of "M10.d"
+  pair.M10.d.sd.7: strongarm.stk:127:44: one of `pair`'s contacts of "M10.d"
+  t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.7.via: strongarm.stk:127:44: the via of the wire of "M10.d" on `t_M1_d_M10_d_pair` over one of `pair`'s contacts of "M10.d"
+  m10d_trunk@t_M1_d_M10_d_pair: strongarm.stk:127:69: the landing of `m10d_trunk` on the wire of "M10.d" on `t_M1_d_M10_d_pair` among the sets in its brackets
+  pair.tail.sd.8: strongarm.stk:129:60: one of `pair`'s contacts of "tail"
+  t_tail_pair.tail/pair.tail.sd.8.via: strongarm.stk:129:60: the via of the wire of "tail" on `t_tail_pair` over one of `pair`'s contacts of "tail"
+  pair.tail.sd.9: strongarm.stk:129:60: one of `pair`'s contacts of "tail"
+  t_tail_pair.tail/pair.tail.sd.9.via: strongarm.stk:129:60: the via of the wire of "tail" on `t_tail_pair` over one of `pair`'s contacts of "tail"
+  pair.tail.sd.10: strongarm.stk:129:60: one of `pair`'s contacts of "tail"
+  t_tail_pair.tail/pair.tail.sd.10.via: strongarm.stk:129:60: the via of the wire of "tail" on `t_tail_pair` over one of `pair`'s contacts of "tail"
+  pair.tail.sd.11: strongarm.stk:129:60: one of `pair`'s contacts of "tail"
+  t_tail_pair.tail/pair.tail.sd.11.via: strongarm.stk:129:60: the via of the wire of "tail" on `t_tail_pair` over one of `pair`'s contacts of "tail"
+  pair.tail.sd.12: strongarm.stk:129:60: one of `pair`'s contacts of "tail"
+  t_tail_pair.tail/pair.tail.sd.12.via: strongarm.stk:129:60: the via of the wire of "tail" on `t_tail_pair` over one of `pair`'s contacts of "tail"
+  pair.tail.sd.13: strongarm.stk:129:60: one of `pair`'s contacts of "tail"
+  t_tail_pair.tail/pair.tail.sd.13.via: strongarm.stk:129:60: the via of the wire of "tail" on `t_tail_pair` over one of `pair`'s contacts of "tail"
+  pair.tail.sd.14: strongarm.stk:129:60: one of `pair`'s contacts of "tail"
+  t_tail_pair.tail/pair.tail.sd.14.via: strongarm.stk:129:60: the via of the wire of "tail" on `t_tail_pair` over one of `pair`'s contacts of "tail"
+  tail_trunk@t_tail_pair: strongarm.stk:129:84: the landing of `tail_trunk` on the wire of "tail" on `t_tail_pair` among the sets in its brackets
+  tail.clk.gate.0: strongarm.stk:133:59: one of `tail`'s gate straps of "clk"
+  t_clk_tail.clk/tail.clk.gate.0.via: strongarm.stk:133:59: the via of the wire of "clk" on `t_clk_tail` over one of `tail`'s gate straps of "clk"
+  clk_left@t_clk_tail: strongarm.stk:133:49: the via where `clk_left` joins the wire of "clk" on `t_clk_tail`
+  clk_right@t_clk_tail: strongarm.stk:133:78: the via where `clk_right` joins the wire of "clk" on `t_clk_tail`
+  pair.inp.gate.1: strongarm.stk:135:33: one of `pair`'s gate straps of "inp"
+  t_inp_inn_pair.inp/pair.inp.gate.1.via: strongarm.stk:135:33: the via of the wire of "inp" on `t_inp_inn_pair` over one of `pair`'s gate straps of "inp"
+  inp@t_inp_inn_pair: strongarm.stk:135:52: the via where `inp` joins the wire of "inp" on `t_inp_inn_pair`
+  pair.inn.gate.0: strongarm.stk:136:38: one of `pair`'s gate straps of "inn"
+  t_inp_inn_pair.inn/pair.inn.gate.0.via: strongarm.stk:136:38: the via of the wire of "inn" on `t_inp_inn_pair` over one of `pair`'s gate straps of "inn"
+  inn@t_inp_inn_pair: strongarm.stk:136:33: the via where `inn` joins the wire of "inn" on `t_inp_inn_pair`
+  tail.tail.sd.1: strongarm.stk:141:60: one of `tail`'s contacts of "tail"
+  t_tail_tail.tail/tail.tail.sd.1.via: strongarm.stk:141:60: the via of the wire of "tail" on `t_tail_tail` over one of `tail`'s contacts of "tail"
+  tail.tail.sd.2: strongarm.stk:141:60: one of `tail`'s contacts of "tail"
+  t_tail_tail.tail/tail.tail.sd.2.via: strongarm.stk:141:60: the via of the wire of "tail" on `t_tail_tail` over one of `tail`'s contacts of "tail"
+  tail_trunk@t_tail_tail: strongarm.stk:141:84: the landing of `tail_trunk` on the wire of "tail" on `t_tail_tail` among the sets in its brackets
+  tail.vss.sd.3: strongarm.stk:147:21: one of `tail`'s contacts of "vss"
+  vss/tail.vss.sd.3: strongarm.stk:147:21: the pin of `vss` where one of `tail`'s contacts of "vss" is strapped to it
+  vss_left@vss: strongarm.stk:148:21: the via where `vss_left` lands on `vss`
+  vss_right@vss: strongarm.stk:149:21: the via where `vss_right` lands on `vss`
+  vss.left_end: strongarm.stk:145:17: the pin at `vss`'s left end
+  vss.left: strongarm.stk:145:17: the end of `vss`'s metal at the cell's left edge
+  vss.right_end: strongarm.stk:145:17: the pin at `vss`'s right end
+  vss.right: strongarm.stk:145:17: the end of `vss`'s metal at the cell's right edge
+  vss_left/vss-vss2: strongarm.stk:10:17: a piece of `vss_left`
+  clkb_left/t_clkb_pmos-top: strongarm.stk:11:17: a piece of `clkb_left`
+  vdd_left/t_vdd_2-t_vdd: strongarm.stk:13:17: a piece of `vdd_left`
+  vdd_left/vdd-t_vdd_2: strongarm.stk:13:17: a piece of `vdd_left`
+  m1d_trunk/t_M1_d_M10_d_latch-t_M1_d_M10_d: strongarm.stk:14:17: a piece of `m1d_trunk`
+  m1d_trunk/t_M1_d_M10_d_pair-t_M1_d_M10_d_latch: strongarm.stk:14:17: a piece of `m1d_trunk`
+  m1d_land/t_M1_d_M10_d-t_M1_d_outn_outp_M10_d_pmos: strongarm.stk:16:17: a piece of `m1d_land`
+  clk_left/t_clk_tail-t_clk: strongarm.stk:17:17: a piece of `clk_left`
+  outp_gates/low-high: strongarm.stk:18:17: a piece of `outp_gates`
+  outp_gates/t_outp_outn_pmos-low: strongarm.stk:18:17: a piece of `outp_gates`
+  outp_gates/t_outp_outn_latch-t_outp_outn_pmos: strongarm.stk:18:17: a piece of `outp_gates`
+  outn/t_outn_outp-top: strongarm.stk:21:17: a piece of `outn`
+  outn/t_outn_outp_2-t_outn_outp: strongarm.stk:21:17: a piece of `outn`
+  outn/t_M1_d_outn_outp_M10_d_pmos-t_outn_outp_2: strongarm.stk:21:17: a piece of `outn`
+  outn/t_outn_outp_latch-t_M1_d_outn_outp_M10_d_pmos: strongarm.stk:21:17: a piece of `outn`
+  inp/bottom-t_inp_inn_pair: strongarm.stk:23:17: a piece of `inp`
+  outp_step4/low-t_outn_outp_2: strongarm.stk:24:17: a piece of `outp_step4`
+  clk/t_clk_pmos-top: strongarm.stk:25:17: a piece of `clk`
+  clk/t_clk-t_clk_pmos: strongarm.stk:25:17: a piece of `clk`
+  tail_trunk/t_tail_tail-t_tail_pair: strongarm.stk:26:17: a piece of `tail_trunk`
+  outn_step4/t_outn_outp-high: strongarm.stk:27:17: a piece of `outn_step4`
+  inn/bottom-t_inp_inn_pair: strongarm.stk:28:17: a piece of `inn`
+  outp/t_outn_outp-top: strongarm.stk:30:17: a piece of `outp`
+  outp/t_outn_outp_2-t_outn_outp: strongarm.stk:30:17: a piece of `outp`
+  outp/t_M1_d_outn_outp_M10_d_pmos-t_outn_outp_2: strongarm.stk:30:17: a piece of `outp`
+  outp/t_outn_outp_latch-t_M1_d_outn_outp_M10_d_pmos: strongarm.stk:30:17: a piece of `outp`
+  outn_gates/low-high: strongarm.stk:33:17: a piece of `outn_gates`
+  outn_gates/t_outp_outn_pmos-low: strongarm.stk:33:17: a piece of `outn_gates`
+  outn_gates/t_outp_outn_latch-t_outp_outn_pmos: strongarm.stk:33:17: a piece of `outn_gates`
+  clk_right/t_clk_tail-t_clk: strongarm.stk:34:17: a piece of `clk_right`
+  m10d_land/t_M1_d_M10_d-t_M1_d_outn_outp_M10_d_pmos: strongarm.stk:35:17: a piece of `m10d_land`
+  m10d_trunk/t_M1_d_M10_d_latch-t_M1_d_M10_d: strongarm.stk:37:17: a piece of `m10d_trunk`
+  m10d_trunk/t_M1_d_M10_d_pair-t_M1_d_M10_d_latch: strongarm.stk:37:17: a piece of `m10d_trunk`
+  vdd_right/t_vdd_2-t_vdd: strongarm.stk:38:17: a piece of `vdd_right`
+  vdd_right/vdd-t_vdd_2: strongarm.stk:38:17: a piece of `vdd_right`
+  clkb_right/t_clkb_pmos-top: strongarm.stk:40:17: a piece of `clkb_right`
+  vss_right/vss-vss2: strongarm.stk:41:17: a piece of `vss_right`
+  t_vdd.vdd/vdd_left-vdd_right: strongarm.stk:44:32: a piece of the wire of "vdd" on `t_vdd`
+  high.outp/outp_gates-right: strongarm.stk:53:21: a piece of the wire of "outp" on `high`
+  high.outn/outn_step4-outn_gates: strongarm.stk:54:21: a piece of the wire of "outn" on `high`
+  t_outn_outp.outn/outn-outn_step4: strongarm.stk:58:21: a piece of the wire of "outn" on `t_outn_outp`
+  t_outn_outp.outp/left-outp: strongarm.stk:59:21: a piece of the wire of "outp" on `t_outn_outp`
+  t_outn_outp_2.outn/outn-right: strongarm.stk:63:21: a piece of the wire of "outn" on `t_outn_outp_2`
+  t_outn_outp_2.outp/outp_step4-outp: strongarm.stk:64:21: a piece of the wire of "outp" on `t_outn_outp_2`
+  low.outp/outp_gates-outp_step4: strongarm.stk:68:21: a piece of the wire of "outp" on `low`
+  low.outn/left-outn_gates: strongarm.stk:69:21: a piece of the wire of "outn" on `low`
+  t_vdd_2.vdd/vdd_left-vdd_right: strongarm.stk:72:34: a piece of the wire of "vdd" on `t_vdd_2`
+  vdd/pmos.vdd.sd.22.strap: strongarm.stk:75:21: the strap on m1 from one of `pmos`'s contacts of "vdd" to `vdd`
+  vdd/pmos.vdd.sd.23.strap: strongarm.stk:75:21: the strap on m1 from one of `pmos`'s contacts of "vdd" to `vdd`
+  vdd/pmos.vdd.sd.24.strap: strongarm.stk:75:21: the strap on m1 from one of `pmos`'s contacts of "vdd" to `vdd`
+  vdd/pmos.vdd.sd.25.strap: strongarm.stk:75:21: the strap on m1 from one of `pmos`'s contacts of "vdd" to `vdd`
+  vdd/left_end-left: strongarm.stk:73:17: `vdd`'s metal taken on beyond its left end
+  vdd/right_end-right: strongarm.stk:73:17: `vdd`'s metal taken on beyond its right end
+  t_M1_d_outn_outp_M10_d_pmos.M1.d/pmos.M1.d.sd.10.escape: strongarm.stk:89:43: the escape from one of `pmos`'s contacts of "M1.d" to the wire of "M1.d" on `t_M1_d_outn_outp_M10_d_pmos`
+  t_M1_d_outn_outp_M10_d_pmos.M1.d/pmos.M1.d.sd.11.escape: strongarm.stk:89:43: the escape from one of `pmos`'s contacts of "M1.d" to the wire of "M1.d" on `t_M1_d_outn_outp_M10_d_pmos`
+  t_M1_d_outn_outp_M10_d_pmos.M1.d/pmos.M1.d.sd.12.escape: strongarm.stk:89:43: the escape from one of `pmos`'s contacts of "M1.d" to the wire of "M1.d" on `t_M1_d_outn_outp_M10_d_pmos`
+  t_M1_d_outn_outp_M10_d_pmos.M1.d/pmos.M1.d.sd.10-pmos.M1.d.sd.11: strongarm.stk:89:29: a piece of the wire of "M1.d" on `t_M1_d_outn_outp_M10_d_pmos`
+  t_M1_d_outn_outp_M10_d_pmos.M1.d/pmos.M1.d.sd.11-pmos.M1.d.sd.12: strongarm.stk:89:29: a piece of the wire of "M1.d" on `t_M1_d_outn_outp_M10_d_pmos`
+  t_M1_d_outn_outp_M10_d_pmos.outn/pmos.outn.sd.16.escape: strongarm.stk:90:48: the escape from one of `pmos`'s contacts of "outn" to the wire of "outn" on `t_M1_d_outn_outp_M10_d_pmos`
+  t_M1_d_outn_outp_M10_d_pmos.outn/pmos.outn.sd.17.escape: strongarm.stk:90:48: the escape from one of `pmos`'s contacts of "outn" to the wire of "outn" on `t_M1_d_outn_outp_M10_d_pmos`
+  t_M1_d_outn_outp_M10_d_pmos.outn/pmos.outn.sd.18.escape: strongarm.stk:90:48: the escape from one of `pmos`'s contacts of "outn" to the wire of "outn" on `t_M1_d_outn_outp_M10_d_pmos`
+  t_M1_d_outn_outp_M10_d_pmos.outn/outn-pmos.outn.sd.16: strongarm.stk:90:29: a piece of the wire of "outn" on `t_M1_d_outn_outp_M10_d_pmos`
+  t_M1_d_outn_outp_M10_d_pmos.outn/pmos.outn.sd.16-pmos.outn.sd.17: strongarm.stk:90:29: a piece of the wire of "outn" on `t_M1_d_outn_outp_M10_d_pmos`
+  t_M1_d_outn_outp_M10_d_pmos.outn/pmos.outn.sd.17-pmos.outn.sd.18: strongarm.stk:90:29: a piece of the wire of "outn" on `t_M1_d_outn_outp_M10_d_pmos`
+  t_M1_d_outn_outp_M10_d_pmos.outp/pmos.outp.sd.19.escape: strongarm.stk:91:42: the escape from one of `pmos`'s contacts of "outp" to the wire of "outp" on `t_M1_d_outn_outp_M10_d_pmos`
+  t_M1_d_outn_outp_M10_d_pmos.outp/pmos.outp.sd.20.escape: strongarm.stk:91:42: the escape from one of `pmos`'s contacts of "outp" to the wire of "outp" on `t_M1_d_outn_outp_M10_d_pmos`
+  t_M1_d_outn_outp_M10_d_pmos.outp/pmos.outp.sd.21.escape: strongarm.stk:91:42: the escape from one of `pmos`'s contacts of "outp" to the wire of "outp" on `t_M1_d_outn_outp_M10_d_pmos`
+  t_M1_d_outn_outp_M10_d_pmos.outp/pmos.outp.sd.19-pmos.outp.sd.20: strongarm.stk:91:29: a piece of the wire of "outp" on `t_M1_d_outn_outp_M10_d_pmos`
+  t_M1_d_outn_outp_M10_d_pmos.outp/pmos.outp.sd.20-pmos.outp.sd.21: strongarm.stk:91:29: a piece of the wire of "outp" on `t_M1_d_outn_outp_M10_d_pmos`
+  t_M1_d_outn_outp_M10_d_pmos.outp/pmos.outp.sd.21-outp: strongarm.stk:91:29: a piece of the wire of "outp" on `t_M1_d_outn_outp_M10_d_pmos`
+  t_M1_d_outn_outp_M10_d_pmos.M10.d/pmos.M10.d.sd.13.escape: strongarm.stk:92:44: the escape from one of `pmos`'s contacts of "M10.d" to the wire of "M10.d" on `t_M1_d_outn_outp_M10_d_pmos`
+  t_M1_d_outn_outp_M10_d_pmos.M10.d/pmos.M10.d.sd.14.escape: strongarm.stk:92:44: the escape from one of `pmos`'s contacts of "M10.d" to the wire of "M10.d" on `t_M1_d_outn_outp_M10_d_pmos`
+  t_M1_d_outn_outp_M10_d_pmos.M10.d/pmos.M10.d.sd.15.escape: strongarm.stk:92:44: the escape from one of `pmos`'s contacts of "M10.d" to the wire of "M10.d" on `t_M1_d_outn_outp_M10_d_pmos`
+  t_M1_d_outn_outp_M10_d_pmos.M10.d/pmos.M10.d.sd.13-pmos.M10.d.sd.14: strongarm.stk:92:29: a piece of the wire of "M10.d" on `t_M1_d_outn_outp_M10_d_pmos`
+  t_M1_d_outn_outp_M10_d_pmos.M10.d/pmos.M10.d.sd.14-pmos.M10.d.sd.15: strongarm.stk:92:29: a piece of the wire of "M10.d" on `t_M1_d_outn_outp_M10_d_pmos`
+  t_clk_pmos.clk/pmos.clk.gate.0.escape: strongarm.stk:97:50: the escape from one of `pmos`'s gate straps of "clk" to the wire of "clk" on `t_clk_pmos`
+  t_clk_pmos.clk/pmos.clk.gate.1.escape: strongarm.stk:97:50: the escape from one of `pmos`'s gate straps of "clk" to the wire of "clk" on `t_clk_pmos`
+  t_clk_pmos.clk/pmos.clk.gate.2.escape: strongarm.stk:97:50: the escape from one of `pmos`'s gate straps of "clk" to the wire of "clk" on `t_clk_pmos`
+  t_clk_pmos.clk/pmos.clk.gate.3.escape: strongarm.stk:97:50: the escape from one of `pmos`'s gate straps of "clk" to the wire of "clk" on `t_clk_pmos`
+  t_clk_pmos.clk/pmos.clk.gate.0-pmos.clk.gate.1: strongarm.stk:97:37: a piece of the wire of "clk" on `t_clk_pmos`
+  t_clk_pmos.clk/pmos.clk.gate.1-pmos.clk.gate.2: strongarm.stk:97:37: a piece of the wire of "clk" on `t_clk_pmos`
+  t_clk_pmos.clk/pmos.clk.gate.2-pmos.clk.gate.3: strongarm.stk:97:37: a piece of the wire of "clk" on `t_clk_pmos`
+  t_clkb_pmos.clkb/pmos.clkb.gate.4.escape: strongarm.stk:98:62: the escape from one of `pmos`'s gate straps of "clkb" to the wire of "clkb" on `t_clkb_pmos`
+  t_clkb_pmos.clkb/pmos.clkb.gate.5.escape: strongarm.stk:98:62: the escape from one of `pmos`'s gate straps of "clkb" to the wire of "clkb" on `t_clkb_pmos`
+  t_clkb_pmos.clkb/pmos.clkb.gate.6.escape: strongarm.stk:98:62: the escape from one of `pmos`'s gate straps of "clkb" to the wire of "clkb" on `t_clkb_pmos`
+  t_clkb_pmos.clkb/pmos.clkb.gate.7.escape: strongarm.stk:98:62: the escape from one of `pmos`'s gate straps of "clkb" to the wire of "clkb" on `t_clkb_pmos`
+  t_clkb_pmos.clkb/clkb_left-pmos.clkb.gate.4: strongarm.stk:98:38: a piece of the wire of "clkb" on `t_clkb_pmos`
+  t_clkb_pmos.clkb/pmos.clkb.gate.4-pmos.clkb.gate.5: strongarm.stk:98:38: a piece of the wire of "clkb" on `t_clkb_pmos`
+  t_clkb_pmos.clkb/pmos.clkb.gate.5-pmos.clkb.gate.6: strongarm.stk:98:38: a piece of the wire of "clkb" on `t_clkb_pmos`
+  t_clkb_pmos.clkb/pmos.clkb.gate.6-pmos.clkb.gate.7: strongarm.stk:98:38: a piece of the wire of "clkb" on `t_clkb_pmos`
+  t_clkb_pmos.clkb/pmos.clkb.gate.7-clkb_right: strongarm.stk:98:38: a piece of the wire of "clkb" on `t_clkb_pmos`
+  t_outp_outn_pmos.outp/pmos.outp.gate.9.escape: strongarm.stk:100:46: the escape from one of `pmos`'s gate straps of "outp" to the wire of "outp" on `t_outp_outn_pmos`
+  t_outp_outn_pmos.outp/outp_gates-pmos.outp.gate.9: strongarm.stk:100:21: a piece of the wire of "outp" on `t_outp_outn_pmos`
+  t_outp_outn_pmos.outn/pmos.outn.gate.8.escape: strongarm.stk:101:34: the escape from one of `pmos`'s gate straps of "outn" to the wire of "outn" on `t_outp_outn_pmos`
+  t_outp_outn_pmos.outn/pmos.outn.gate.8-outn_gates: strongarm.stk:101:21: a piece of the wire of "outn" on `t_outp_outn_pmos`
+  t_M1_d_M10_d.M1.d/m1d_trunk-m1d_land: strongarm.stk:104:21: a piece of the wire of "M1.d" on `t_M1_d_M10_d`
+  t_M1_d_M10_d.M10.d/m10d_land-m10d_trunk: strongarm.stk:105:21: a piece of the wire of "M10.d" on `t_M1_d_M10_d`
+  t_outp_outn_latch.outp/latch.outp.gate.1.escape: strongarm.stk:108:46: the escape from one of `latch`'s gate straps of "outp" to the wire of "outp" on `t_outp_outn_latch`
+  t_outp_outn_latch.outp/outp_gates-latch.outp.gate.1: strongarm.stk:108:21: a piece of the wire of "outp" on `t_outp_outn_latch`
+  t_outp_outn_latch.outn/latch.outn.gate.0.escape: strongarm.stk:109:34: the escape from one of `latch`'s gate straps of "outn" to the wire of "outn" on `t_outp_outn_latch`
+  t_outp_outn_latch.outn/latch.outn.gate.0-outn_gates: strongarm.stk:109:21: a piece of the wire of "outn" on `t_outp_outn_latch`
+  t_M1_d_M10_d_latch.M1.d/latch.M1.d.sd.2.escape: strongarm.stk:113:45: the escape from one of `latch`'s contacts of "M1.d" to the wire of "M1.d" on `t_M1_d_M10_d_latch`
+  t_M1_d_M10_d_latch.M1.d/m1d_trunk-latch.M1.d.sd.2: strongarm.stk:113:21: a piece of the wire of "M1.d" on `t_M1_d_M10_d_latch`
+  t_M1_d_M10_d_latch.M10.d/latch.M10.d.sd.3.escape: strongarm.stk:114:35: the escape from one of `latch`'s contacts of "M10.d" to the wire of "M10.d" on `t_M1_d_M10_d_latch`
+  t_M1_d_M10_d_latch.M10.d/latch.M10.d.sd.3-m10d_trunk: strongarm.stk:114:21: a piece of the wire of "M10.d" on `t_M1_d_M10_d_latch`
+  t_outn_outp_latch.outn/latch.outn.sd.4.escape: strongarm.stk:117:40: the escape from one of `latch`'s contacts of "outn" to the wire of "outn" on `t_outn_outp_latch`
+  t_outn_outp_latch.outn/outn-latch.outn.sd.4: strongarm.stk:117:21: a piece of the wire of "outn" on `t_outn_outp_latch`
+  t_outn_outp_latch.outp/latch.outp.sd.5.escape: strongarm.stk:118:34: the escape from one of `latch`'s contacts of "outp" to the wire of "outp" on `t_outn_outp_latch`
+  t_outn_outp_latch.outp/latch.outp.sd.5-outp: strongarm.stk:118:21: a piece of the wire of "outp" on `t_outn_outp_latch`
+  t_clk.clk/clk_left-clk: strongarm.stk:120:32: a piece of the wire of "clk" on `t_clk`
+  t_clk.clk/clk-clk_right: strongarm.stk:120:32: a piece of the wire of "clk" on `t_clk`
+  vss2/left_end-vss_left: strongarm.stk:121:17: `vss2`'s metal taken on beyond its left end
+  vss2/right_end-vss_right: strongarm.stk:121:17: `vss2`'s metal taken on beyond its right end
+  t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.2.escape: strongarm.stk:126:43: the escape from one of `pair`'s contacts of "M1.d" to the wire of "M1.d" on `t_M1_d_M10_d_pair`
+  t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.3.escape: strongarm.stk:126:43: the escape from one of `pair`'s contacts of "M1.d" to the wire of "M1.d" on `t_M1_d_M10_d_pair`
+  t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.4.escape: strongarm.stk:126:43: the escape from one of `pair`'s contacts of "M1.d" to the wire of "M1.d" on `t_M1_d_M10_d_pair`
+  t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.2-pair.M1.d.sd.3: strongarm.stk:126:29: a piece of the wire of "M1.d" on `t_M1_d_M10_d_pair`
+  t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.3-pair.M1.d.sd.4: strongarm.stk:126:29: a piece of the wire of "M1.d" on `t_M1_d_M10_d_pair`
+  t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.5.escape: strongarm.stk:127:44: the escape from one of `pair`'s contacts of "M10.d" to the wire of "M10.d" on `t_M1_d_M10_d_pair`
+  t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.6.escape: strongarm.stk:127:44: the escape from one of `pair`'s contacts of "M10.d" to the wire of "M10.d" on `t_M1_d_M10_d_pair`
+  t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.7.escape: strongarm.stk:127:44: the escape from one of `pair`'s contacts of "M10.d" to the wire of "M10.d" on `t_M1_d_M10_d_pair`
+  t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.5-pair.M10.d.sd.6: strongarm.stk:127:29: a piece of the wire of "M10.d" on `t_M1_d_M10_d_pair`
+  t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.6-pair.M10.d.sd.7: strongarm.stk:127:29: a piece of the wire of "M10.d" on `t_M1_d_M10_d_pair`
+  t_tail_pair.tail/pair.tail.sd.8.escape: strongarm.stk:129:60: the escape from one of `pair`'s contacts of "tail" to the wire of "tail" on `t_tail_pair`
+  t_tail_pair.tail/pair.tail.sd.9.escape: strongarm.stk:129:60: the escape from one of `pair`'s contacts of "tail" to the wire of "tail" on `t_tail_pair`
+  t_tail_pair.tail/pair.tail.sd.10.escape: strongarm.stk:129:60: the escape from one of `pair`'s contacts of "tail" to the wire of "tail" on `t_tail_pair`
+  t_tail_pair.tail/pair.tail.sd.11.escape: strongarm.stk:129:60: the escape from one of `pair`'s contacts of "tail" to the wire of "tail" on `t_tail_pair`
+  t_tail_pair.tail/pair.tail.sd.12.escape: strongarm.stk:129:60: the escape from one of `pair`'s contacts of "tail" to the wire of "tail" on `t_tail_pair`
+  t_tail_pair.tail/pair.tail.sd.13.escape: strongarm.stk:129:60: the escape from one of `pair`'s contacts of "tail" to the wire of "tail" on `t_tail_pair`
+  t_tail_pair.tail/pair.tail.sd.14.escape: strongarm.stk:129:60: the escape from one of `pair`'s contacts of "tail" to the wire of "tail" on `t_tail_pair`
+  t_tail_pair.tail/pair.tail.sd.8-pair.tail.sd.9: strongarm.stk:129:46: a piece of the wire of "tail" on `t_tail_pair`
+  t_tail_pair.tail/pair.tail.sd.9-pair.tail.sd.10: strongarm.stk:129:46: a piece of the wire of "tail" on `t_tail_pair`
+  t_tail_pair.tail/pair.tail.sd.10-pair.tail.sd.11: strongarm.stk:129:46: a piece of the wire of "tail" on `t_tail_pair`
+  t_tail_pair.tail/pair.tail.sd.11-pair.tail.sd.12: strongarm.stk:129:46: a piece of the wire of "tail" on `t_tail_pair`
+  t_tail_pair.tail/pair.tail.sd.12-pair.tail.sd.13: strongarm.stk:129:46: a piece of the wire of "tail" on `t_tail_pair`
+  t_tail_pair.tail/pair.tail.sd.13-pair.tail.sd.14: strongarm.stk:129:46: a piece of the wire of "tail" on `t_tail_pair`
+  t_clk_tail.clk/tail.clk.gate.0.escape: strongarm.stk:133:59: the escape from one of `tail`'s gate straps of "clk" to the wire of "clk" on `t_clk_tail`
+  t_clk_tail.clk/clk_left-tail.clk.gate.0: strongarm.stk:133:37: a piece of the wire of "clk" on `t_clk_tail`
+  t_clk_tail.clk/tail.clk.gate.0-clk_right: strongarm.stk:133:37: a piece of the wire of "clk" on `t_clk_tail`
+  t_inp_inn_pair.inp/pair.inp.gate.1.escape: strongarm.stk:135:33: the escape from one of `pair`'s gate straps of "inp" to the wire of "inp" on `t_inp_inn_pair`
+  t_inp_inn_pair.inp/pair.inp.gate.1-inp: strongarm.stk:135:21: a piece of the wire of "inp" on `t_inp_inn_pair`
+  t_inp_inn_pair.inn/pair.inn.gate.0.escape: strongarm.stk:136:38: the escape from one of `pair`'s gate straps of "inn" to the wire of "inn" on `t_inp_inn_pair`
+  t_inp_inn_pair.inn/inn-pair.inn.gate.0: strongarm.stk:136:21: a piece of the wire of "inn" on `t_inp_inn_pair`
+  t_tail_tail.tail/tail.tail.sd.1.escape: strongarm.stk:141:60: the escape from one of `tail`'s contacts of "tail" to the wire of "tail" on `t_tail_tail`
+  t_tail_tail.tail/tail.tail.sd.2.escape: strongarm.stk:141:60: the escape from one of `tail`'s contacts of "tail" to the wire of "tail" on `t_tail_tail`
+  t_tail_tail.tail/tail.tail.sd.1-tail.tail.sd.2: strongarm.stk:141:46: a piece of the wire of "tail" on `t_tail_tail`
+  vss/tail.vss.sd.3.strap: strongarm.stk:147:21: the strap on m1 from one of `tail`'s contacts of "vss" to `vss`
+  vss/left_end-vss_left: strongarm.stk:145:17: `vss`'s metal taken on beyond its left end
+  vss/vss_left-left: strongarm.stk:145:17: `vss`'s metal taken on beyond its left end
+  vss/right_end-vss_right: strongarm.stk:145:17: `vss`'s metal taken on beyond its right end
+  vss/vss_right-right: strongarm.stk:145:17: `vss`'s metal taken on beyond its right end
+  t_M1_d_outn_outp_M10_d_pmos.M1.d/pmos.M1.d.sd.10: strongarm.stk:89:43: the access from the wire of "M1.d" on `t_M1_d_outn_outp_M10_d_pmos` to one of `pmos`'s contacts of "M1.d"
+  t_M1_d_outn_outp_M10_d_pmos.M1.d/pmos.M1.d.sd.11: strongarm.stk:89:43: the access from the wire of "M1.d" on `t_M1_d_outn_outp_M10_d_pmos` to one of `pmos`'s contacts of "M1.d"
+  t_M1_d_outn_outp_M10_d_pmos.M1.d/pmos.M1.d.sd.12: strongarm.stk:89:43: the access from the wire of "M1.d" on `t_M1_d_outn_outp_M10_d_pmos` to one of `pmos`'s contacts of "M1.d"
+  t_M1_d_outn_outp_M10_d_pmos.outn/pmos.outn.sd.16: strongarm.stk:90:48: the access from the wire of "outn" on `t_M1_d_outn_outp_M10_d_pmos` to one of `pmos`'s contacts of "outn"
+  t_M1_d_outn_outp_M10_d_pmos.outn/pmos.outn.sd.17: strongarm.stk:90:48: the access from the wire of "outn" on `t_M1_d_outn_outp_M10_d_pmos` to one of `pmos`'s contacts of "outn"
+  t_M1_d_outn_outp_M10_d_pmos.outn/pmos.outn.sd.18: strongarm.stk:90:48: the access from the wire of "outn" on `t_M1_d_outn_outp_M10_d_pmos` to one of `pmos`'s contacts of "outn"
+  t_M1_d_outn_outp_M10_d_pmos.outp/pmos.outp.sd.19: strongarm.stk:91:42: the access from the wire of "outp" on `t_M1_d_outn_outp_M10_d_pmos` to one of `pmos`'s contacts of "outp"
+  t_M1_d_outn_outp_M10_d_pmos.outp/pmos.outp.sd.20: strongarm.stk:91:42: the access from the wire of "outp" on `t_M1_d_outn_outp_M10_d_pmos` to one of `pmos`'s contacts of "outp"
+  t_M1_d_outn_outp_M10_d_pmos.outp/pmos.outp.sd.21: strongarm.stk:91:42: the access from the wire of "outp" on `t_M1_d_outn_outp_M10_d_pmos` to one of `pmos`'s contacts of "outp"
+  t_M1_d_outn_outp_M10_d_pmos.M10.d/pmos.M10.d.sd.13: strongarm.stk:92:44: the access from the wire of "M10.d" on `t_M1_d_outn_outp_M10_d_pmos` to one of `pmos`'s contacts of "M10.d"
+  t_M1_d_outn_outp_M10_d_pmos.M10.d/pmos.M10.d.sd.14: strongarm.stk:92:44: the access from the wire of "M10.d" on `t_M1_d_outn_outp_M10_d_pmos` to one of `pmos`'s contacts of "M10.d"
+  t_M1_d_outn_outp_M10_d_pmos.M10.d/pmos.M10.d.sd.15: strongarm.stk:92:44: the access from the wire of "M10.d" on `t_M1_d_outn_outp_M10_d_pmos` to one of `pmos`'s contacts of "M10.d"
+  t_clk_pmos.clk/pmos.clk.gate.0: strongarm.stk:97:50: the access from the wire of "clk" on `t_clk_pmos` to one of `pmos`'s gate straps of "clk"
+  t_clk_pmos.clk/pmos.clk.gate.1: strongarm.stk:97:50: the access from the wire of "clk" on `t_clk_pmos` to one of `pmos`'s gate straps of "clk"
+  t_clk_pmos.clk/pmos.clk.gate.2: strongarm.stk:97:50: the access from the wire of "clk" on `t_clk_pmos` to one of `pmos`'s gate straps of "clk"
+  t_clk_pmos.clk/pmos.clk.gate.3: strongarm.stk:97:50: the access from the wire of "clk" on `t_clk_pmos` to one of `pmos`'s gate straps of "clk"
+  t_clkb_pmos.clkb/pmos.clkb.gate.4: strongarm.stk:98:62: the access from the wire of "clkb" on `t_clkb_pmos` to one of `pmos`'s gate straps of "clkb"
+  t_clkb_pmos.clkb/pmos.clkb.gate.5: strongarm.stk:98:62: the access from the wire of "clkb" on `t_clkb_pmos` to one of `pmos`'s gate straps of "clkb"
+  t_clkb_pmos.clkb/pmos.clkb.gate.6: strongarm.stk:98:62: the access from the wire of "clkb" on `t_clkb_pmos` to one of `pmos`'s gate straps of "clkb"
+  t_clkb_pmos.clkb/pmos.clkb.gate.7: strongarm.stk:98:62: the access from the wire of "clkb" on `t_clkb_pmos` to one of `pmos`'s gate straps of "clkb"
+  t_outp_outn_pmos.outp/pmos.outp.gate.9: strongarm.stk:100:46: the access from the wire of "outp" on `t_outp_outn_pmos` to one of `pmos`'s gate straps of "outp"
+  t_outp_outn_pmos.outn/pmos.outn.gate.8: strongarm.stk:101:34: the access from the wire of "outn" on `t_outp_outn_pmos` to one of `pmos`'s gate straps of "outn"
+  t_outp_outn_latch.outp/latch.outp.gate.1: strongarm.stk:108:46: the access from the wire of "outp" on `t_outp_outn_latch` to one of `latch`'s gate straps of "outp"
+  t_outp_outn_latch.outn/latch.outn.gate.0: strongarm.stk:109:34: the access from the wire of "outn" on `t_outp_outn_latch` to one of `latch`'s gate straps of "outn"
+  t_M1_d_M10_d_latch.M1.d/latch.M1.d.sd.2: strongarm.stk:113:45: the access from the wire of "M1.d" on `t_M1_d_M10_d_latch` to one of `latch`'s contacts of "M1.d"
+  t_M1_d_M10_d_latch.M10.d/latch.M10.d.sd.3: strongarm.stk:114:35: the access from the wire of "M10.d" on `t_M1_d_M10_d_latch` to one of `latch`'s contacts of "M10.d"
+  t_outn_outp_latch.outn/latch.outn.sd.4: strongarm.stk:117:40: the access from the wire of "outn" on `t_outn_outp_latch` to one of `latch`'s contacts of "outn"
+  t_outn_outp_latch.outp/latch.outp.sd.5: strongarm.stk:118:34: the access from the wire of "outp" on `t_outn_outp_latch` to one of `latch`'s contacts of "outp"
+  t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.2: strongarm.stk:126:43: the access from the wire of "M1.d" on `t_M1_d_M10_d_pair` to one of `pair`'s contacts of "M1.d"
+  t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.3: strongarm.stk:126:43: the access from the wire of "M1.d" on `t_M1_d_M10_d_pair` to one of `pair`'s contacts of "M1.d"
+  t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.4: strongarm.stk:126:43: the access from the wire of "M1.d" on `t_M1_d_M10_d_pair` to one of `pair`'s contacts of "M1.d"
+  t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.5: strongarm.stk:127:44: the access from the wire of "M10.d" on `t_M1_d_M10_d_pair` to one of `pair`'s contacts of "M10.d"
+  t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.6: strongarm.stk:127:44: the access from the wire of "M10.d" on `t_M1_d_M10_d_pair` to one of `pair`'s contacts of "M10.d"
+  t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.7: strongarm.stk:127:44: the access from the wire of "M10.d" on `t_M1_d_M10_d_pair` to one of `pair`'s contacts of "M10.d"
+  t_tail_pair.tail/pair.tail.sd.8: strongarm.stk:129:60: the access from the wire of "tail" on `t_tail_pair` to one of `pair`'s contacts of "tail"
+  t_tail_pair.tail/pair.tail.sd.9: strongarm.stk:129:60: the access from the wire of "tail" on `t_tail_pair` to one of `pair`'s contacts of "tail"
+  t_tail_pair.tail/pair.tail.sd.10: strongarm.stk:129:60: the access from the wire of "tail" on `t_tail_pair` to one of `pair`'s contacts of "tail"
+  t_tail_pair.tail/pair.tail.sd.11: strongarm.stk:129:60: the access from the wire of "tail" on `t_tail_pair` to one of `pair`'s contacts of "tail"
+  t_tail_pair.tail/pair.tail.sd.12: strongarm.stk:129:60: the access from the wire of "tail" on `t_tail_pair` to one of `pair`'s contacts of "tail"
+  t_tail_pair.tail/pair.tail.sd.13: strongarm.stk:129:60: the access from the wire of "tail" on `t_tail_pair` to one of `pair`'s contacts of "tail"
+  t_tail_pair.tail/pair.tail.sd.14: strongarm.stk:129:60: the access from the wire of "tail" on `t_tail_pair` to one of `pair`'s contacts of "tail"
+  t_clk_tail.clk/tail.clk.gate.0: strongarm.stk:133:59: the access from the wire of "clk" on `t_clk_tail` to one of `tail`'s gate straps of "clk"
+  t_inp_inn_pair.inp/pair.inp.gate.1: strongarm.stk:135:33: the access from the wire of "inp" on `t_inp_inn_pair` to one of `pair`'s gate straps of "inp"
+  t_inp_inn_pair.inn/pair.inn.gate.0: strongarm.stk:136:38: the access from the wire of "inn" on `t_inp_inn_pair` to one of `pair`'s gate straps of "inn"
+  t_tail_tail.tail/tail.tail.sd.1: strongarm.stk:141:60: the access from the wire of "tail" on `t_tail_tail` to one of `tail`'s contacts of "tail"
+  t_tail_tail.tail/tail.tail.sd.2: strongarm.stk:141:60: the access from the wire of "tail" on `t_tail_tail` to one of `tail`'s contacts of "tail"

@@ -1,0 +1,225 @@
+"""The rows' declarations of a `ledare.rows.Declarations` message
+(rows/declarations.proto) as Python's API makes them, which
+`Layout.place_declarations` places as `place_rows` or `place_frames`
+places those that a layout writes: a row of transistors and of taps, a
+ring's taps, a row of resistors or of a capacitor, a frame, the gaps and
+the alignment. A stick diagram's declarations are such a message, which
+Stick's expansion writes (`stick_declarations`), and which the rows'
+placement reads in place of a layout's Python
+(proposals/stick_blocks.md, step 1).
+
+Each declaration keeps its message's source, the diagram's place
+(`mirror_bank.stk:12`), which the rows' messages then name, or none where
+the message has none. A message may hold an argument of any type as it was
+given (`Value`), or an item that is no declaration, as Python's API may be
+handed them; what Python's declarations can't hold is a `RowsError` here,
+which names it, and the rest the rows' placement checks as it checks a
+layout's.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Literal
+
+from ic.ledare.layout.rows import declarations_pb2
+from ic.ledare.layout.rows.declarations import (
+    RowsError,
+    Sd,
+    Taps,
+    Transistors,
+)
+from ic.ledare.layout.rows.native import (
+    Capacitors,
+    Frame,
+    Native,
+    Resistors,
+)
+from ic.ledare.layout.rows.placed import Align, AtLeast, Gap
+
+__all__ = ["Declared", "declared"]
+
+
+@dataclass(frozen=True)
+class Declared:
+    """The rows of a message as `place_rows` takes them, ``rows`` with
+    ``gaps`` between them, where it holds one frame of no name; or else
+    ``frames`` as `place_frames` takes them, with ``gaps`` between them and
+    aligned as ``align`` says."""
+
+    rows: tuple[Native, ...] | None
+    frames: tuple[Frame, ...] | None
+    gaps: tuple[Gap, ...]
+    align: Align | None
+
+
+def declared(message: declarations_pb2.Declarations) -> Declared:
+    """The rows that ``message`` declares, as Python's API makes them: one
+    frame of no name is `place_rows`'s, every other frame
+    `place_frames`'s, with its name. A `RowsError` for what Python's
+    declarations can't hold."""
+    frames = list(message.frames)
+    gaps = tuple(_gap(g, "the frames' gaps") for g in message.gaps)
+    if len(frames) == 1 and not frames[0].name and not frames[0].other:
+        if message.HasField("align") or message.gaps:
+            raise RowsError(
+                "the rows of one frame of no name, place_rows's, have no gaps "
+                "between frames and no alignment"
+            )
+        return Declared(_rows(frames[0]), None, _frame_gaps(frames[0]), None)
+    placed = []
+    for i, frame in enumerate(frames):
+        if frame.other:
+            raise RowsError(f"frames[{i}] is no frame")
+        placed.append(Frame(frame.name, _rows(frame), _frame_gaps(frame)))
+    return Declared(None, tuple(placed), gaps, _align(message))
+
+
+def _frame_gaps(frame: declarations_pb2.DeclaredFrame) -> tuple[Gap, ...]:
+    where = f"frame {frame.name!r}'s gaps" if frame.name else "the rows' gaps"
+    return tuple(_gap(g, where) for g in frame.gaps)
+
+
+def _rows(frame: declarations_pb2.DeclaredFrame) -> tuple[Native, ...]:
+    return tuple(_row(row, frame.name, i) for i, row in enumerate(frame.rows))
+
+
+def _row(row: declarations_pb2.DeclaredRow, frame: str, index: int) -> Native:
+    where = f"frame {frame!r}'s rows[{index}]" if frame else f"rows[{index}]"
+    kind = row.WhichOneof("row")
+    if kind == "transistors":
+        found = row.transistors
+        return Transistors(
+            tuple(found.left),
+            tuple(found.right.names) if found.HasField("right") else None,
+            sd=_sd(found.sd, where),
+            dummies=_int(found.dummies, 0, f"{where}'s dummies"),
+            name=found.name,
+            marks=tuple(found.marks),
+            butted=_bool(found.butted, f"{where}'s butted"),
+            source=found.source if found.HasField("source") else None,
+        )
+    if kind == "taps":
+        taps = row.taps
+        return Taps(
+            taps.net,
+            name=taps.name,
+            rail_width=_optional_int(taps.rail_width, f"{where}'s rail_width"),
+            contact_rows=_int(taps.contact_rows, 1, f"{where}'s contact_rows"),
+            width=_optional_int(taps.width, f"{where}'s width"),
+            ring=taps.ring,
+            around=taps.around,
+            source=taps.source if taps.HasField("source") else None,
+        )
+    if kind == "resistors":
+        resistors = row.resistors
+        return Resistors(
+            tuple(resistors.left),
+            tuple(resistors.right.names) if resistors.HasField("right") else None,
+            _str(resistors.name, f"{where}'s name"),
+            _names(resistors.flipped, f"{where}'s flipped"),
+        )
+    if kind == "capacitors":
+        capacitors = row.capacitors
+        return Capacitors(
+            tuple(capacitors.names),
+            _str(capacitors.name, f"{where}'s name"),
+            _side(capacitors.contacts, where),
+        )
+    raise RowsError(f"{where} is no row's declaration")
+
+
+def _value(value: declarations_pb2.Value) -> object:
+    """``value`` as Python gave it, where Python's types hold it: None for
+    unset, a bool, an int, a str, or a tuple or list of those."""
+    kind = value.WhichOneof("value")
+    if kind is None:
+        return None
+    if kind in ("bool", "int", "str"):
+        return getattr(value, kind)
+    if kind == "tuple":
+        return tuple(_value(v) for v in value.tuple.items)
+    if kind == "list":
+        return [_value(v) for v in value.list.items]
+    raise RowsError(f"{value.other.repr}: a value of no type that a row takes")
+
+
+def _int(value: declarations_pb2.Value, default: int, what: str) -> int:
+    found = _value(value)
+    if found is None:
+        return default
+    if isinstance(found, bool) or not isinstance(found, int):
+        raise RowsError(f"{what} is {found!r}, not an int")
+    return found
+
+
+def _optional_int(value: declarations_pb2.Value, what: str) -> int | None:
+    found = _value(value)
+    if found is not None and (isinstance(found, bool) or not isinstance(found, int)):
+        raise RowsError(f"{what} is {found!r}, not an int")
+    return found
+
+
+def _bool(value: declarations_pb2.Value, what: str) -> bool:
+    found = _value(value)
+    if found is None:
+        return False
+    if not isinstance(found, bool):
+        raise RowsError(f"{what} is {found!r}, not a bool")
+    return found
+
+
+def _str(value: declarations_pb2.Value, what: str) -> str:
+    found = _value(value)
+    if not isinstance(found, str):
+        raise RowsError(f"{what} is {found!r}, not a str")
+    return found
+
+
+def _names(value: declarations_pb2.Value, what: str) -> tuple[str, ...]:
+    found = _value(value)
+    if found is None:
+        return ()
+    if isinstance(found, str):
+        return (found,)
+    if isinstance(found, (tuple, list)) and all(isinstance(n, str) for n in found):
+        return tuple(str(n) for n in found)
+    raise RowsError(f"{what} is {found!r}, not a collection of names")
+
+
+def _sd(value: declarations_pb2.Value, where: str) -> Sd:
+    found = _value(value)
+    if found == "up":
+        return "up"
+    if found == "down":
+        return "down"
+    raise RowsError(f"{where}'s sd is {found!r}, not 'up' or 'down'")
+
+
+def _side(value: declarations_pb2.Value, where: str) -> Literal["left", "right"]:
+    found = _value(value)
+    if found == "left":
+        return "left"
+    if found == "right":
+        return "right"
+    raise RowsError(f"{where}'s contacts is {found!r}, not 'left' or 'right'")
+
+
+def _gap(gap: declarations_pb2.StatedGap, where: str) -> Gap:
+    kind = gap.WhichOneof("gap")
+    if kind == "nm":
+        return gap.nm
+    if kind == "at_least":
+        return AtLeast(gap.at_least)
+    raise RowsError(f"{where}: {_value(gap.other)!r} is no gap")
+
+
+def _align(message: declarations_pb2.Declarations) -> Align:
+    found = _value(message.align)
+    if found == "top":
+        return "top"
+    if found == "bottom":
+        return "bottom"
+    if isinstance(found, (tuple, list)) and all(isinstance(n, str) for n in found):
+        return tuple(str(n) for n in found)
+    raise RowsError(f"the frames' align is {found!r}: 'top', 'bottom' or rows' names")

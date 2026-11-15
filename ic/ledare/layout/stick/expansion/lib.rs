@@ -15,7 +15,8 @@
 //!   `ledare.stick.Expanded` (expansion.proto): its wires, columns, rails,
 //!   straps and pins so far (stick_blocks.md, steps 2a and 2b), reading the
 //!   placed rows through [`contacts`] and where the lines and columns
-//!   stand through [`lines`].
+//!   stand through [`lines`]. What steps 2d to 2f draw it refuses, which a
+//!   test alone may have it leave out ([`expand_leaving_out`]).
 //! - [`text`] writes an `Expanded` as text, which the tests' golden files
 //!   hold.
 
@@ -28,4 +29,4 @@ pub mod lines;
 pub mod text;
 
 pub use declarations::declarations;
-pub use expand::expand;
+pub use expand::{NotYet, expand, expand_leaving_out, not_yet_held};

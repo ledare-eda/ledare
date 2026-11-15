@@ -4274,12 +4274,12 @@ evaluates and checks in each variant of its block, and Stick's expansion
 (`ic/ledare/layout/stick/expansion/`) compiles into the rows' declarations and,
 on the placed rows, into the routing IR, its geometry so far: its wires,
 columns, rails, straps and pins, but not yet its orders, symmetry statements,
-other statements and cuts. No block draws from one yet: their lowering and the
-blocks' port are [proposals/stick_blocks.md](../proposals/stick_blocks.md), and
-how the front end was built is
-[proposals/done/stick.md](../proposals/done/stick.md). A change to the format,
-its front end or its expansion reads this section; a change to stick_format.md
-that departs from an entry here edits the entry too.
+other statements and cuts, which it refuses, or for a test alone leaves out and
+says so. No block draws from one yet: their lowering and the blocks' port are
+[proposals/stick_blocks.md](../proposals/stick_blocks.md), and how the front end
+was built is [proposals/done/stick.md](../proposals/done/stick.md). A change to
+the format, its front end or its expansion reads this section; a change to
+stick_format.md that departs from an entry here edits the entry too.
 
 **A stick diagram is a stored text of a block's rows and routing, a client of
 the routing IR distinct from it, which lowers to the IR as a picture does.** A

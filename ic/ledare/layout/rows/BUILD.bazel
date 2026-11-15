@@ -13,12 +13,15 @@ package(default_visibility = ["//ic/ledare:users"])
 # The rows' placement, which Layout.place_rows and place_frames draw with
 # (native.py, which places them through the rows' crate, rows/native.rs,
 # and keeps the placement's copy of the PDK's rules): the rows'
-# declarations (declarations.py), checked by the crate, and a row of
-# transistors as planned (native.py's MosRow), which a placed row keeps.
+# declarations (declarations.py), checked by the crate, those of a
+# Declarations message as Python's API makes them (from_message.py), which
+# Layout.place_declarations places, and a row of transistors as planned
+# (native.py's MosRow), which a placed row keeps.
 py_library(
     name = "placement",
     srcs = [
         "declarations.py",
+        "from_message.py",
         "native.py",
     ],
     deps = [
@@ -179,8 +182,10 @@ rust_test(
 # The rows' declarations that a layout places, captured at the rows'
 # placement's request, and their normal form (declared.py), by which tests
 # compare a stick diagram's declarations with those of rows written in
-# Python: ic/framework_tests's stick_declarations_test and Stick's
-# expansion's lowered_test.
+# Python, ic/framework_tests's stick_declarations_test, and the
+# declarations of rows written in Python with those that
+# Layout.place_declarations places of their message
+# (ic/ledare/layout:place_declarations_test).
 py_library(
     name = "declared",
     testonly = True,

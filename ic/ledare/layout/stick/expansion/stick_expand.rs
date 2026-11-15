@@ -23,14 +23,28 @@
 //! ```
 //!
 //! The variant's files are what its block's targets write, as
-//! `stick_check` and `stick_declarations` read them.
+//! `stick_check` and `stick_declarations` read them. With `--text=<path>`,
+//! it writes the `Expanded` as text there too, as the fixtures' golden
+//! holds it (`stick_expansion::text::describe`), which ic/framework_tests'
+//! golden of the seven diagrams' expansions holds.
+//!
+//! For tests alone, `--leave-out=orders,symmetry,statements,cuts`, or some
+//! of those words, has it leave out what the diagram holds of those kinds,
+//! which steps 2d to 2f draw, rather than refuse it
+//! (`stick_expansion::expand_leaving_out`): 2c's harness, which draws the
+//! seven example diagrams before those steps land. It prints a line `left
+//! out: <kind>` for each kind that the variant holds and it left out,
+//! before any diagnostic, so that a test records what its graph lacks. The
+//! default leaves nothing out. Each of 2d to 2f removes its kind, and 2f
+//! the flag.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::process::ExitCode;
 use std::sync::Arc;
 
 use buffa::Message;
 use placed_rust_proto::ledare::rows::Rows;
+use stick_expansion::NotYet;
 use stick_frontend::{
     DescriptorPool, Diagnostic, DynamicMessage, Facts, Pdk, PdkLayers, Schema, evaluate, read,
     resolve, switches,
@@ -45,6 +59,10 @@ struct Args {
     variant: [String; 6],
     rows: String,
     output: String,
+    /// The kinds to leave out rather than refuse, for tests alone.
+    leave_out: BTreeSet<NotYet>,
+    /// Where to write the `Expanded` as text too, if anywhere.
+    text: Option<String>,
 }
 
 fn args() -> Result<Args, String> {
@@ -55,19 +73,40 @@ fn args() -> Result<Args, String> {
         };
         flags.insert(flag.to_string(), value.to_string());
     }
-    let mut take = |flag: &str| {
-        flags
-            .remove(flag)
-            .ok_or_else(|| format!("{flag} is required"))
-    };
-    let variant = take("--variant")?;
+    let variant = flags
+        .remove("--variant")
+        .ok_or_else(|| "--variant is required".to_string())?;
     let parts: Vec<String> = variant.split(':').map(String::from).collect();
     let Ok(variant) = <[String; 6]>::try_from(parts) else {
         return Err(format!(
             "--variant={variant}: not name:pdk:parameters:circuit:images:pdk_descriptor"
         ));
     };
+    let leave_out = match flags.remove("--leave-out") {
+        None => BTreeSet::new(),
+        Some(words) => words
+            .split(',')
+            .map(|word| {
+                NotYet::of_word(word).ok_or_else(|| {
+                    let known: Vec<&str> = NotYet::ALL.iter().map(|k| k.word()).collect();
+                    format!(
+                        "--leave-out={words}: {word:?} is no kind that it leaves out, \
+                         which are {}",
+                        known.join(", ")
+                    )
+                })
+            })
+            .collect::<Result<_, _>>()?,
+    };
+    let text = flags.remove("--text");
+    let mut take = |flag: &str| {
+        flags
+            .remove(flag)
+            .ok_or_else(|| format!("{flag} is required"))
+    };
     Ok(Args {
+        leave_out,
+        text,
         diagram: take("--diagram")?,
         descriptors: take("--descriptors")?,
         message: take("--message")?,
@@ -132,12 +171,21 @@ fn run() -> Result<bool, String> {
         let evaluated = evaluate(&document, &values, pdk.clone())?;
         let switches = switches(&document, &values, pdk);
         let resolved = resolve(&document, &switches, &evaluated, &facts)?;
-        stick_expansion::expand(&resolved, &rows, &facts)
+        for kind in stick_expansion::not_yet_held(&resolved) {
+            if args.leave_out.contains(&kind) {
+                println!("left out: {}", kind.word());
+            }
+        }
+        stick_expansion::expand_leaving_out(&resolved, &rows, &facts, &args.leave_out)
     });
     match found {
         Ok(expanded) => {
             std::fs::write(&args.output, expanded.encode_to_vec())
                 .map_err(|e| format!("{}: {e}", args.output))?;
+            if let Some(path) = &args.text {
+                let described = stick_expansion::text::describe(&expanded, name, &text);
+                std::fs::write(path, described).map_err(|e| format!("{path}: {e}"))?;
+            }
             Ok(true)
         }
         Err(diagnostics) => {
