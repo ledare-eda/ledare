@@ -23,8 +23,9 @@ Its exit status, numbered as the solver's kernel numbers its own:
   in its own words, as a graph that repeats a spacing's name;
 - 2: the command line is wrong;
 - 3: the entry raised what is none of the lowering's failures, an
-  unexpected exception, a bug, whose traceback stderr gives, and no result
-  is written; so too where its result holds what no message may, a
+  unexpected exception, a Rust panic of an extension's among them, a bug,
+  whose traceback stderr gives, and no result is written; so too where its
+  result holds what no message may, a
   conflict's factor of more than the digits that its decoding takes
   (messages.py's `_factor_text`), which its traceback says;
 - 4: its own I/O failed: it couldn't read the request or write the result.
@@ -79,6 +80,15 @@ def lowered(request: lowering_pb2.LoweringRequest) -> lowering_pb2.Result:
             raise  # ``error``, a bug's, with its traceback
         return lowering_pb2.Result(failure=failure)
     return _result(found)
+
+
+def panicked(error: BaseException) -> bool:
+    """Whether ``error`` is a Rust panic of an extension's, pyo3's
+    PanicException, which derives from BaseException rather than Exception:
+    a bug's, as any other unexpected exception is (exit 3), not one to end
+    the interpreter with."""
+    kind = type(error)
+    return kind.__module__ == "pyo3_runtime" and kind.__name__ == "PanicException"
 
 
 def _entry(
@@ -148,6 +158,11 @@ def main(argv: Sequence[str]) -> int:
         print(f"lower: {args.request} is malformed: {error}", file=sys.stderr)
         return MALFORMED
     except Exception:  # noqa: BLE001 - a bug's, reported as one.
+        traceback.print_exc()
+        return BUG
+    except BaseException as error:
+        if not panicked(error):
+            raise
         traceback.print_exc()
         return BUG
     try:

@@ -146,12 +146,36 @@ fn frames_hold_their_aligned_rows_and_gaps_their_neighbours() {
     assert_eq!(given(Some(Align::Bottom)).aligned(), Ok(vec![1, 4]));
     let named = Align::Named(vec!["b".into(), "d".into()]);
     assert_eq!(given(Some(named)).aligned(), Ok(vec![1, 3]));
-    // Where the names run short, the Python's IndexError, in its words.
+    // Where it can't be read, refused, frame by frame, in the Python's
+    // words (rows.py's `Rows.aligned`): the names run short, or none at
+    // all, a named row of another frame, and a frame of no row, whatever
+    // the alignment.
+    let why = "where each frame's rows are aligned with the first frame's";
     let short = given(Some(Align::Named(vec!["a".into()]))).aligned();
-    assert_eq!(short, Err(Unaligned::Index));
     assert_eq!(
-        short.expect_err("refused").to_string(),
-        "tuple index out of range"
+        short,
+        Err(format!(
+            "frame right: the frames' alignment names no row of it, {why}"
+        ))
+    );
+    assert_eq!(
+        given(None).aligned(),
+        Err(format!(
+            "frame left: the frames' alignment names no row of it, {why}"
+        ))
+    );
+    let other = given(Some(Align::Named(vec!["b".into(), "a".into()]))).aligned();
+    assert_eq!(
+        other,
+        Err(format!(
+            "frame right: the frames' alignment names a, which is no row of it, {why}"
+        ))
+    );
+    let mut empty = given(Some(Align::Top));
+    empty.frames.push(frame("empty", &[]));
+    assert_eq!(
+        empty.aligned(),
+        Err(format!("frame empty holds no row, {why}"))
     );
     assert_eq!(given(None).adjacent(), [(0, 1), (2, 3), (3, 4)]);
     let one = rows(

@@ -276,6 +276,47 @@ class DirectTest(unittest.TestCase):
         self.assertEqual((first.minimum.least, again.minimum.least), (3, 3))
         self.assertTrue(anchored.anchored.anchored)
 
+    def test_a_metric_that_settling_makes_carries_its_work_in_called_or_not(
+        self,
+    ) -> None:
+        # A choice that settling replaces by its option, and a sum that
+        # keeps a metric after it: settle builds one, which carries in the
+        # work of the solve's, whether or not anything calls it after.
+        def settled(called: bool) -> tuple[list[float], float]:
+            with tracing.recording() as traces, tracing.requesting("first"):
+                c = Constraints(grid=5)
+                c.add("$zero", "a", 0, "a from the origin")
+                c.add("$zero", "b", 0, "b from the origin")
+                c.summed((("a", 1), ("b", 1)), 10, "a and b together")
+                c.one_of(
+                    "apart",
+                    [
+                        [("a", "b", 5, "b right of a", ())],
+                        [("b", "a", 5, "a right of b", ())],
+                    ],
+                    "a and b apart",
+                    (),
+                    100,
+                )
+                c.settle(c.solve())
+                assert c.metric is not None
+                carried = c.metric.work
+                if called:
+                    c.bound("a", "b")
+            (trace,) = traces
+            works = [
+                _work(e.model.work)
+                for e in trace.events
+                if e.WhichOneof("kind") == "model"
+            ]
+            return works, carried
+
+        for called in (False, True):
+            with self.subTest(called=called):
+                works, carried = settled(called)
+                self.assertGreater(carried, 0)
+                self.assertEqual(works, [0.0, carried])
+
     def test_a_value_past_64_bits_is_traced_in_decimal(self) -> None:
         # Two differences in a row from the origin, b at their sum: past half
         # the box, so `lowest` asks whether a point within it has b there,

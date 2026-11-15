@@ -15,7 +15,7 @@
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 use constraints::Constraints;
-use exact::{Ordered, floor_div_wide, true_divide_wide};
+use exact::{Ordered, floor_div_wide};
 use geometry::Rect;
 use graph_rust_proto::ledare::routing::__buffa::oneof::node::Kind;
 use graph_rust_proto::ledare::routing::boundary::Side;
@@ -24,7 +24,7 @@ use graph_rust_proto::ledare::routing::{Boundary, Graph, Junction, Node, Segment
 use lowered_rows::Object;
 use metric::Solver;
 use placing::{Expr, Footprint};
-use python_format::{format_g, repr};
+use python_format::repr;
 use request::Request;
 use routing_ir::horizontal;
 use shapes::Shape;
@@ -57,11 +57,7 @@ pub fn name(node: &Node) -> &str {
     }
 }
 
-/// `nm` in um, as the refusals say a length (`f"{nm / 1000:g}"`), exact
-/// as Python's division of ints, past 64 bits too.
-pub fn um(nm: i128) -> String {
-    format_g(true_divide_wide(nm, 1000))
-}
+pub use placing::um;
 
 /// Whether `constraints` prove `low` at least `gap` past `high` (`proven`):
 /// by the differences' longest path, else, with `metric`, by the last
@@ -939,6 +935,209 @@ fn pieces(shapes: &[Shape]) -> Vec<usize> {
         }
     }
     first
+}
+
+/// What [`held`] reads (`holding`): the vias at a pin of a rail or of a
+/// resistor row's terminal, whatever their pads, with the rail's or the
+/// terminal's source and layer; and the vias that a wire continuing a rail
+/// ends at, with the rail's source, its layer and the half width within
+/// which the wire covers a pad centred on its end.
+#[allow(clippy::type_complexity)]
+pub fn holding(
+    request: &Request,
+    graph: &Graph,
+    terminals: &Ordered<String, Shape>,
+    sources: &Ordered<String, String>,
+    continued: &Ordered<String, String>,
+) -> (
+    Ordered<String, (String, String)>,
+    Ordered<String, (String, String, i64)>,
+) {
+    let native = request.placed.native_rows.as_ref();
+    let mut rails: Ordered<String, String> = Ordered::new();
+    let mut holding: Ordered<String, String> = Ordered::new();
+    if let Some(native) = native {
+        for r in &native.rows {
+            if let Some(rail) = &r.rail {
+                rails.insert(rail.name.clone(), rail.shape.layer.clone());
+                holding.insert(rail.name.clone(), rail.shape.layer.clone());
+            }
+        }
+        for r in &native.rows {
+            for c in &r.contacts {
+                if c.kind == lowered_rows::Kind::Terminal {
+                    holding.insert(c.name.clone(), c.shape.layer.clone());
+                }
+            }
+        }
+    }
+    let vias: BTreeSet<&str> = graph
+        .nodes
+        .iter()
+        .filter_map(|n| match &n.kind {
+            Some(Kind::Via(via)) => Some(via.name.as_str()),
+            _ => None,
+        })
+        .collect();
+    let mut found = Ordered::new();
+    for n in &graph.nodes {
+        let Some(Kind::Via(via)) = &n.kind else {
+            continue;
+        };
+        let Some(at) = via.at.as_deref() else {
+            continue;
+        };
+        if let Some(source) = sources.get(at)
+            && holding.contains_key(source)
+        {
+            let terminal = terminals.get(at).expect("the pin's terminal");
+            found.insert(via.name.clone(), (source.clone(), terminal.layer.clone()));
+        }
+    }
+    let mut covered: Ordered<String, (String, String, i64)> = Ordered::new();
+    for s in &graph.segments {
+        let Some(rail) = continued.get(&s.name) else {
+            continue;
+        };
+        if rails.get(rail) != Some(&s.layer) {
+            continue;
+        }
+        for end in [&s.start, &s.end] {
+            if vias.contains(end.as_str()) && !covered.contains_key(end) {
+                covered.insert(
+                    end.clone(),
+                    (rail.clone(), s.layer.clone(), exact::floor_div(s.width, 2)),
+                );
+            }
+        }
+    }
+    (found, covered)
+}
+
+/// The vias whose pad on a tap row's rail's layer is the rail's metal,
+/// wherever the via stands along it, each with the rail's source and that
+/// layer (`held`): a via at a pin of the rail, and a via that a wire
+/// continuing the rail ends at, whose pad that wire covers, centred on its
+/// end, within its width across and the half width that it reaches past
+/// its end along; so is a via at a pin of a resistor row's terminal.
+/// `sources` are the graph's pins' sources.
+pub fn held(
+    request: &Request,
+    graph: &Graph,
+    terminals: &Ordered<String, Shape>,
+    sources: &Ordered<String, String>,
+    footprints: &[Footprint],
+    continued: &Ordered<String, String>,
+) -> Ordered<String, (String, String)> {
+    let (mut found, covered) = holding(request, graph, terminals, sources, continued);
+    for (end, (source, layer, half)) in covered.iter() {
+        let pads: Vec<&Footprint> = footprints
+            .iter()
+            .filter(|f| &f.owner == end && &f.layer == layer)
+            .collect();
+        let half = i128::from(*half);
+        if !pads.is_empty()
+            && pads.iter().all(|f| {
+                (-f.x0.offset)
+                    .max(f.x1.offset)
+                    .max(-f.y0.offset)
+                    .max(f.y1.offset)
+                    <= half
+            })
+        {
+            found.setdefault(end.clone(), || (source.clone(), layer.clone()));
+        }
+    }
+    found
+}
+
+/// The sources of the pins among `joins` (`{sources[j] for j in joins if
+/// j in sources}`).
+fn joined_sources<'a>(
+    joins: &BTreeSet<String>,
+    sources: &'a Ordered<String, String>,
+) -> BTreeSet<&'a str> {
+    joins
+        .iter()
+        .filter_map(|j| sources.get(j).map(String::as_str))
+        .collect()
+}
+
+/// Whether the separation proof takes `a` and `b` as one conductor, and
+/// so doesn't hold them apart (`one_conductor`): shapes of one object, or
+/// that meet at a point of the graph (their joins); and of one net, what
+/// touches a native terminal and a wire that continues it, and a via's
+/// pad that a rail holds within it and what else of its net touches the
+/// rail on that layer. `sources` are the graph's pins' sources, `held` the
+/// vias whose pads a rail holds ([`held`]).
+pub fn one_conductor(
+    a: &Footprint,
+    b: &Footprint,
+    continued: &Ordered<String, String>,
+    sources: &Ordered<String, String>,
+    held: &Ordered<String, (String, String)>,
+) -> bool {
+    if a.owner == b.owner || a.joins.intersection(&b.joins).next().is_some() {
+        return true;
+    }
+    if a.net != b.net {
+        return false;
+    }
+    // What touches a native terminal is joined, through it, to a wire that
+    // continues it.
+    for (f, g) in [(a, b), (b, a)] {
+        if let Some(rail) = continued.get(&f.owner)
+            && joined_sources(&g.joins, sources).contains(rail.as_str())
+        {
+            return true;
+        }
+    }
+    // A via's pad that a rail holds within it adds no metal to the rail, so
+    // it needs no space from what else of its net touches the rail on that
+    // layer.
+    a.layer == b.layer
+        && [(a, b), (b, a)].into_iter().any(|(f, g)| {
+            held.get(&f.owner).is_some_and(|(source, layer)| {
+                layer == &f.layer && joined_sources(&g.joins, sources).contains(source.as_str())
+            })
+        })
+}
+
+/// The pairs of shapes that the separation proof keeps apart, in the
+/// order that it is asked them in, by their places (`facing`): of `first`
+/// alone, each with those after it, as `itertools.combinations` pairs them;
+/// or, given `second`, each of `first` with each of `second`. Only those on
+/// one layer, or on two that the rules keep a space between.
+pub fn facing(
+    tech: &Tech,
+    first: &[Footprint],
+    second: Option<&[Footprint]>,
+) -> Result<Vec<(usize, usize)>, tech::Error> {
+    let others = second.unwrap_or(first);
+    let mut layers: BTreeSet<&str> = BTreeSet::new();
+    layers.extend(first.iter().map(|f| f.layer.as_str()));
+    layers.extend(others.iter().map(|f| f.layer.as_str()));
+    let mut facing: HashMap<&str, Vec<usize>> = HashMap::new();
+    for layer in layers {
+        let mut found = Vec::new();
+        for (i, f) in others.iter().enumerate() {
+            if f.layer == layer || spacing::layer_space(tech, layer, &f.layer)? != 0 {
+                found.push(i);
+            }
+        }
+        facing.insert(layer, found);
+    }
+    let mut pairs = Vec::new();
+    for (i, a) in first.iter().enumerate() {
+        let found = &facing[a.layer.as_str()];
+        let start = if second.is_none() {
+            found.partition_point(|&j| j <= i)
+        } else {
+            0
+        };
+        pairs.extend(found[start..].iter().map(|&j| (i, j)));
+    }
+    Ok(pairs)
 }
 
 #[cfg(test)]

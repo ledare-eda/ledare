@@ -10,13 +10,19 @@ that a review found, where the Rust narrowed sooner than the Python: two
 orders of fixed objects at either end of 64 bits, one held whatever the
 coordinates, which the Python dropped, and one that can't hold, and a near
 pair's side relaxed by a `big` past 64 bits, whose row the Python dropped
-as the pair's other side holds."""
+as the pair's other side holds; and frames side by side whose shapes the
+rows' `facing` would compute past 64 bits, where its `_core` panicked: the
+review's two requests, and each refusal before it on both sides of its
+boundary."""
 
 from __future__ import annotations
 
 import unittest
+from collections.abc import Callable
+from dataclasses import replace
 
 from ic.ledare.circuit import circuit_pb2
+from ic.ledare.layout import cell_pb2
 from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.errors import LayoutError
 from ic.ledare.layout.geometry import Rect
@@ -26,6 +32,8 @@ from ic.ledare.layout.routing.lowering import (
     graph_rows,
     lower,
     lowering_pb2,
+    row_places,
+    rows_messages,
     via_rows,
 )
 from ic.ledare.layout.routing.lowering.constraints import Constraints, kept_row
@@ -33,9 +41,11 @@ from ic.ledare.layout.routing.lowering.graph_rows import OrderSpaces
 from ic.ledare.layout.routing.lowering.metric import ConstraintError, Row
 from ic.ledare.layout.routing.lowering.placing import Expr, Footprint
 from ic.ledare.layout.routing.lowering.results import Clusters, CutChoice
+from ic.ledare.layout.routing.lowering.rows import Rows
 from ic.ledare.layout.routing.lowering.sides import NearPair
 from ic.ledare.layout.routing.lowering.spacings import Asked
 from ic.ledare.layout.routing.orders import SpatialOrder
+from ic.ledare.layout.rows import placed_pb2
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdks
 from ic.ledare.pdk.pdk import Pdk
@@ -541,6 +551,245 @@ class RulesTest(unittest.TestCase):
                     f"v: a row of {cut.name} {MOST + 1} nm long, past the 64 bits in "
                     "which the rules take a length",
                 )
+
+
+_WHY = "frames left and right: their shapes apart by the rules between them"
+
+
+def _frames_rows() -> placed_pb2.Rows:
+    """Two frames side by side, left and right, each of one row of its
+    name, 100 nm square, and an m1 shape that the row owns, which the
+    review's requests start from, aligned at their tops, their gap free."""
+    rows = placed_pb2.Rows()
+    for name, x in (("left", 0), ("right", 1000)):
+        r = rows.rows.add(name=name, frame=name)
+        _rect(r.envelope, x, 0, x + 100, 100)
+        f = rows.frames.add(name=name, rows=[name], offset=x)
+        _rect(f.envelope, x, 0, x + 100, 100)
+        f.extent.CopyFrom(f.envelope)
+        s = f.shapes.add(layer="m1", net=name)
+        s.rect.CopyFrom(f.envelope)
+        rows.owners.add(shape=len(rows.shapes), row=name)
+        rows.shapes.add().CopyFrom(s)
+    rows.frame_gaps.add(at_least=0)
+    rows.align.side = placed_pb2.Align.TOP
+    return rows
+
+
+def _rect(target: cell_pb2.Rect, x0: int, y0: int, x1: int, y1: int) -> None:
+    target.x0, target.y0, target.x1, target.y1 = x0, y0, x1, y1
+
+
+def _frames_request(rows: placed_pb2.Rows) -> lowering_pb2.LoweringRequest:
+    """A first request of ``rows`` alone, on sky130A."""
+    m = lowering_pb2.Request()
+    m.completion = lowering_pb2.Request.RULE
+    m.rules.CopyFrom(pdks.load("sky130A").descriptor)
+    m.circuit.name = m.circuit.module.name = "probe"
+    m.graph.SetInParent()
+    m.placed.native_rows.CopyFrom(rows)
+    return lowering_pb2.LoweringRequest(first=m)
+
+
+def _views(rows: placed_pb2.Rows) -> tuple[Rows, Rows]:
+    """The left frame's and the right frame's rows and shapes, as
+    `row_places._frames_apart` gives them to `facing`."""
+    placed = rows_messages.rows_of_message(rows)
+    left, right = (
+        replace(
+            placed,
+            rows=tuple(r for r in placed.rows if r.frame == f.name),
+            shapes=f.shapes,
+        )
+        for f in placed.frames
+    )
+    return left, right
+
+
+class FramesTest(unittest.TestCase):
+    """Frames side by side whose shapes the rows' `facing` would compute past
+    64 bits (`row_places._readable`, `_within_reach`), refused before it
+    takes them: the review's two requests, and each refusal on both sides of
+    its boundary."""
+
+    def test_the_reviews_requests_are_refused(self) -> None:
+        across = _frames_rows()
+        for s in (across.frames[0].shapes[0], across.shapes[0]):
+            _rect(s.rect, MOST - 200, 0, MOST - 100, 100)
+        edge = _frames_rows()
+        r = edge.rows[1]
+        r.offset = MOST - 1002
+        _rect(r.envelope, 1000, MOST - 1002, 1100, MOST - 902)
+        edge.frames[1].envelope.CopyFrom(r.envelope)
+        edge.frames[1].extent.CopyFrom(r.envelope)
+        del edge.owners[1:]
+        e = edge.edges.add(shape=1)
+        e.bottom.row = e.top.row = "right"
+        e.bottom.above, e.top.above = 2000, 2100
+        for rows, said in (
+            (
+                across,
+                f"{_WHY}: {MOST + 40} nm across, as far as the rules between their "
+                "shapes reach, past the 64 bits in which the rules take a distance",
+            ),
+            (
+                edge,
+                f"{_WHY}: frame right's shape 0, on m1, has an edge at "
+                f"{MOST - 1002 + 2000} nm where the rows stand, past the 64 bits in "
+                "which the rules take a coordinate",
+            ),
+        ):
+            result = lower.lowered(_frames_request(rows))
+            self.assertEqual(result.failure.refused.kind, lowering_pb2.Refused.REQUEST)
+            self.assertEqual(result.failure.refused.text, said)
+
+    def _refusal(self, call: Callable[[], None]) -> str | None:
+        try:
+            call()
+        except LayoutError as error:
+            return str(error)
+        return None
+
+    def test_a_shape_that_its_row_owns_far_from_it(self) -> None:
+        # The right row at LEAST + 101: its shape's top, 100, stands 2^63 - 1
+        # above it; a nm lower and it passes.
+        for offset, said in (
+            (LEAST + 101, None),
+            (
+                LEAST + 100,
+                f"{_WHY}: frame right's shape 0, on m1, has an edge {MOST + 1} nm "
+                "above its row, past the 64 bits in which the rules take a coordinate",
+            ),
+        ):
+            rows = _frames_rows()
+            rows.rows[1].offset = offset
+            _, right = _views(rows)
+            with self.subTest(offset=offset):
+                found = self._refusal(
+                    lambda: row_places._readable(right, "right", _WHY)
+                )
+                self.assertEqual(found, said)
+
+    def test_a_shapes_edge_where_its_row_stands(self) -> None:
+        for above, said in (
+            (999, None),
+            (
+                1001,
+                f"{_WHY}: frame right's shape 0, on m1, has an edge at {MOST + 1} nm "
+                "where the rows stand, past the 64 bits in which the rules take a "
+                "coordinate",
+            ),
+        ):
+            rows = _frames_rows()
+            rows.rows[1].offset = MOST - 1000
+            del rows.owners[1:]
+            e = rows.edges.add(shape=1)
+            e.bottom.row = e.top.row = "right"
+            e.bottom.above, e.top.above = 900, above
+            _, right = _views(rows)
+            with self.subTest(above=above):
+                found = self._refusal(
+                    lambda: row_places._readable(right, "right", _WHY)
+                )
+                self.assertEqual(found, said)
+
+    def test_the_envelope_of_a_row_that_keeps_a_clearance(self) -> None:
+        for offset, said in (
+            (LEAST + 101, None),
+            (
+                LEAST + 100,
+                f"{_WHY}: frame right's row right's envelope has an edge {MOST + 1} nm "
+                "above its offset, past the 64 bits in which the rules take a "
+                "coordinate",
+            ),
+        ):
+            rows = _frames_rows()
+            rows.rows[1].offset = offset
+            rows.rows[1].clearance = 100
+            # Its shape of no row, its edges of no row, at 0 and 100.
+            del rows.owners[1:]
+            e = rows.edges.add(shape=1)
+            e.top.above = 100
+            _, right = _views(rows)
+            with self.subTest(offset=offset):
+                found = self._refusal(
+                    lambda: row_places._readable(right, "right", _WHY)
+                )
+                self.assertEqual(found, said)
+
+    def test_the_sums_across_from_the_frames_extremes(self) -> None:
+        tech = _tech()
+
+        def across(value: int) -> str:
+            return (
+                f"{_WHY}: {value} nm across, as far as the rules between their "
+                "shapes reach, past the 64 bits in which the rules take a distance"
+            )
+
+        def left_at(rows: placed_pb2.Rows, x0: int, x1: int) -> None:
+            for s in (rows.frames[0].shapes[0], rows.shapes[0]):
+                s.rect.x0, s.rect.x1 = x0, x1
+
+        def right_at(rows: placed_pb2.Rows, x0: int, x1: int) -> None:
+            for s in (rows.frames[1].shapes[0], rows.shapes[1]):
+                s.rect.x0, s.rect.x1 = x0, x1
+
+        def narrowed(rows: placed_pb2.Rows) -> None:
+            left_at(rows, LEAST, LEAST + 999)
+            rows.rows[0].clearance = -1000
+
+        # sky130A's m1 keeps 140 nm, at its narrow width: the widest that
+        # `facing` adds here, each shape 100 nm wide or narrower than 3 um.
+        cases: list[
+            tuple[str, Callable[[placed_pb2.Rows], object], int, str | None]
+        ] = [
+            (
+                "the earlier's right side",
+                lambda m: left_at(m, MOST - 240, MOST - 140),
+                0,
+                None,
+            ),
+            (
+                "the earlier's right side, a nm further",
+                lambda m: left_at(m, MOST - 239, MOST - 139),
+                0,
+                across(MOST + 1),
+            ),
+            (
+                "narrowed by a clearance below 0",
+                narrowed,
+                0,
+                across(LEAST - 1),
+            ),
+            (
+                "less the later's left side",
+                lambda m: right_at(m, LEAST + 241, LEAST + 341),
+                0,
+                None,
+            ),
+            (
+                "less the later's left side, a nm further",
+                lambda m: right_at(m, LEAST + 240, LEAST + 340),
+                0,
+                across(MOST + 1),
+            ),
+            ("less nearer", lambda m: None, LEAST + 241, None),
+            (
+                "less nearer, a nm further",
+                lambda m: None,
+                LEAST + 240,
+                across(MOST + 1),
+            ),
+        ]
+        for name, edit, nearer, said in cases:
+            rows = _frames_rows()
+            edit(rows)
+            left, right = _views(rows)
+            with self.subTest(name):
+                found = self._refusal(
+                    lambda: row_places._within_reach(tech, left, right, nearer, _WHY)
+                )
+                self.assertEqual(found, said)
 
 
 if __name__ == "__main__":

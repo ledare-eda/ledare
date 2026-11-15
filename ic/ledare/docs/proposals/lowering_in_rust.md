@@ -335,9 +335,16 @@ whole. So each run of either lowering also writes a trace, a stream of messages
   the determined variables; and, apart from them, the work that it carries in
   from the metric before it, its bits, which `Constraints.settle` sets on the
   metric that settling its choices makes (`self.metric.work = old.work`), as the
-  solve's budget spans them;
+  solve's budget spans them, 0 for every other metric, whether or not anything
+  calls it, so that each side writes the event as the metric is built, with
+  nothing held back until a later call;
 - `solve`, `minimum`, `anchored`: each call's arguments, and its result or its
-  failure;
+  failure. A failure with a conflict holds the conflict's fields, and the
+  Python's its text too, which the failures' formatter renders from them; the
+  Rust writes the fields alone, as it writes no text that the formatter renders,
+  so the comparison fills each such failure's empty message of the Rust's with
+  what the formatter renders of its own fields, and holds each of the Python's
+  to what its fields render, a fault of the comparison where it isn't;
 - `native`: each call of cpsat.h: the entry, a SHA-256 of each array's bytes,
   the budget's bits; the outcome, the level, the optima, a SHA-256 of the point,
   the rows, the work's bits, the conflicts and the solves;
@@ -859,12 +866,84 @@ else of `//...` reruns.
     proofs' `proven` and `separated` and sides' `NearPair` with 6b, in their
     modules' crates). It compares each `discovered` event and every model and
     solve of the single-cut and decide passes; `finish` calls the Rust
-    `cornered` at the swap (Decided 11). Three or four MRs.
+    `cornered` at the swap (Decided 11). It brings three things of step 8's
+    modules too. realization.py's fills (`filled` and its helpers) come with it,
+    as the decide pass reads the single-cut pass's drawing with its fills. The
+    rooms (least_gaps' and passes.py's `room_of` and `needed_room` with their
+    builds) come with it too, as they need nothing else of step 8. And each
+    module's checks that only the drawing calls (array_rule's `check_clusters`
+    and the test-only `unspaced_arrays`, keep_off's `check_kept_off`, proofs'
+    `check_single_cuts`) come with their modules, held by unit tests and
+    recorded calls, so that step 7 completes its seven modules. Four MRs, each
+    with its mark on the full recording:
+
+    - 7a, the single-cut pass's discovery and solve, of stacks and frames:
+      row_places' `discovered` and `rows_in_solve`, least_gaps' `held_alike`,
+      the rest of open_orders, proofs' `held`, `holding`, `one_conductor` and
+      `facing`, keep_off's empty path, the passes' discovery and solve without
+      choices, and the trace's `discovered` event. Every request without the
+      keep-off has its single-cut pass's `discovered` event and its solves
+      equal, and stops at the fills; those that fail before them are the same;
+    - 7b, the single-cut pass's fills and proof, and the rooms: the single-cut
+      pass is equal whole, the decide pass's `assembled` event too, and every
+      room without the keep-off is the same;
+    - 7c, the decide pass and its decision, and the draw pass up to its cuts:
+      array_rule, the rest of sides and row_places, and the passes' decision and
+      drawing request. Every decision without the keep-off is the same, and
+      every request that draws is equal up to its cuts;
+    - 7d, the keep-off, keep_off whole. Its requests reach as far as the others:
+      only the requests that draw are not yet, each equal up to its cuts.
+
+    Status: 7a is in: row_places' relations of the rows in the discovery problem
+    and in the solve, of a stack and of frames side by side (`discovered`,
+    `rows_in_solve` and what joins the solve after the discovery), least_gaps'
+    `held_alike`, open_orders whole, proofs' `held`, `holding`, `one_conductor`
+    and `facing`, keep_off's matched groups that ask for no unrelated
+    conductors, the crossings that it takes and its path where nothing asks for
+    it (the crate `keep_off`), and assembly.py's `lower` through a pass's
+    discovery and its solve without choices (the crate `assembly`: `_discovery`,
+    `_orders_opened` but the arrays' selection, `_bounds_by_option`, `_decide`
+    and `_solved`); and the trace's `discovered` event, with a solver that
+    writes each metric's events as they happen (`traces::Recorder`), which the
+    metric tells of each metric built and each of its calls. A first request and
+    the room that a request needs run their single-cut pass to its solve,
+    settled, and stop at its fills; a failed lowering's room builds the
+    single-cut pass's constraints twice and stops at `reported`. Refused in both
+    programs, in the same words, where the Python raised a bare exception on a
+    decodable request: the frames' alignment that can't be read (rows.py's
+    `Rows.aligned`, which 7b's `_frames_room` reads too: a frame of no row, a
+    KeyError; one of which a named alignment names no row, an IndexError; a
+    named row of another frame, a StopIteration); two statements of one row's
+    latch-up limit, the later of fewer steps, which share a choice
+    (`_stepped_limits`, an IndexError); the distance by which frames may stand
+    nearer than placed past 64 bits, before `facing` takes it (`_frames_apart`,
+    an OverflowError); a frame's shape that `facing` can't read, checked before
+    it as it reads them (one owned by another frame's row, a StopIteration; one
+    of no row and no edges, an AssertionError; one empty between its edges where
+    the rows stand, a ValueError), and frames whose shapes `facing` would
+    compute past 64 bits, where its `_core` panicked (pyo3's PanicException,
+    which lower.py then took for a malformed request's exit, and now takes for a
+    bug's, exit 3): each shape's edges where its rows stand, as `facing` reads
+    them, exactly, and its sums across by a bound from the two frames' extremes
+    that covers each of them, as stating them exactly would copy `facing`'s
+    pairs (`_readable`, `_within_reach`); and a shape drawn before the routing
+    wider than 2^63 − 1 nm, before the rules take its width
+    (`_order_candidates`, an OverflowError). On the full recording, of its 2,262
+    requests, 73 are the same, 0 differ, 0 are malformed, and 2,189 are not yet:
+    each first request, room and needed room that asks for no keep-off stops at
+    its single-cut pass's fills, or at `reported`, every event before them the
+    same; the 83 that ask for the keep-off stop at it, and the 577 drawing
+    requests at their start. A probe, not kept, held the Rust single-cut pass to
+    the Python's on the 1,798 calls of it recorded from the curated corpus' and
+    the full recording's lowerings, by the SHA-256 of a text of its Constraints,
+    its solve and its orders, or of its builds or its failure: 1,723 the same,
+    and 75 the keep-off's, not yet.
 
 08. **Realization and the passes,** about 4,140 lines: cuts, cut_room,
-    realization, assembly and passes. It compares whole traces and every result,
-    the failures and the rooms among them; `lower` stops nowhere. Two or three
-    MRs; cut_room_test's random mirrored cases come over to Rust.
+    realization, assembly and passes, but what step 7 brings of them (the fills
+    and the rooms). It compares whole traces and every result, the failures
+    among them; `lower` stops nowhere. Two or three MRs; cut_room_test's random
+    mirrored cases come over to Rust.
 
 09. **The small suite's expected results:** for each request of MR 11.8's
     curated corpus, its result as textproto; the update command; and the test

@@ -2,17 +2,55 @@
 //! (proposals/lowering_in_rust.md, steps 6 and 7): of row_places.py, what
 //! moves with each row and frame (`anchored`, `shape_frames`) and the rows
 //! whose offsets the solve decides (`free_rows`), which the reading reads;
-//! the relations of the rows' gaps, frames side by side, the steps of the
-//! latch-up limits and what moves with the rows placed again come with
-//! step 7. Its mappings keep their order of insertion, as the Python's
-//! dicts do (`exact::Ordered`).
+//! the relations of the rows' gaps and of frames side by side in the
+//! discovery problem (`discovered`), and the rows' span, its ties and what
+//! joins the solve after the discovery (`rows_in_solve`, `later`): the
+//! statements' bounds on the gaps, the rules between frames' shapes and the
+//! steps of the latch-up limits. What moves with the rows placed again
+//! comes with step 7's decide pass. Its mappings keep their order of
+//! insertion, as the Python's dicts do (`exact::Ordered`).
 
-use exact::Ordered;
+use constraints::Constraints;
+use std::collections::BTreeSet;
+
+use exact::{Ordered, floor_div_wide};
 use geometry::Rect;
 use graph_rust_proto::ledare::routing::__buffa::oneof::node::Kind;
 use graph_rust_proto::ledare::routing::Graph;
+use least_gaps::held_alike;
 use lowered_rows::{Object, Rows};
+use metric::Solver;
+use placed::facing::{self as rows_facing, Facing};
+use placed::{Gap, Reach};
+use placing::{Wide, um};
 use shapes::Shape;
+use tech::{LeastRows, Tech};
+
+/// Why the rows' relations couldn't be stated: the Constraints' failure,
+/// a refusal of the request among them (`metric::Error::Refused`, a
+/// LayoutError, in its words); or the rules'.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Error {
+    Metric(metric::Error),
+    Rules(tech::Error),
+}
+
+impl From<metric::Error> for Error {
+    fn from(error: metric::Error) -> Error {
+        Error::Metric(error)
+    }
+}
+
+impl From<tech::Error> for Error {
+    fn from(error: tech::Error) -> Error {
+        Error::Rules(error)
+    }
+}
+
+/// The request's refusal, in its words (a LayoutError).
+fn refused(text: String) -> Error {
+    Error::Metric(metric::Error::Refused(text))
+}
 
 /// What moves with each of the native rows (`anchored`): the variable of
 /// each row's offset (`$row.<name>`) with the offset, and where frames
@@ -212,6 +250,941 @@ fn frames_free(
         .chain(across[1..].iter().cloned())
         .collect();
     Ok((every, free))
+}
+
+/// `distance` rounded up to `grid`, as the Python's `-(-d // g) * g`.
+fn ceiling(distance: i128, grid: i128) -> i128 {
+    -floor_div_wide(-distance, grid) * grid
+}
+
+/// The rows of `placed`, by their offsets' variables `names`, whose
+/// offsets the solve decides: its first `len(placed.rows)` names.
+fn row_names<'a>(placed: &Rows, names: &'a [String]) -> &'a [String] {
+    &names[..placed.rows.len()]
+}
+
+/// The relations of the native rows whose offsets the solve decides, in
+/// the discovery problem (`discovered`), which the keep-off reads, as the
+/// orders' candidates and the arrays' selection do: a stack's gaps, or each
+/// frame's, at least the least that placement gives them with no statement
+/// (`gap_rows`), and frames side by side related as `frame_rows` relates
+/// them; none where the solve decides no row's offset (`placed` None).
+pub fn discovered<S: Solver + Clone>(
+    constraints: &mut Constraints<S>,
+    placed: Option<&Rows>,
+    names: &[String],
+    alike: &[Vec<usize>],
+) -> Result<(), Error> {
+    let Some(placed) = placed else {
+        return Ok(());
+    };
+    let rows = row_names(placed, names);
+    if placed.frames.is_empty() {
+        gap_rows(constraints, placed, rows, alike)
+    } else {
+        frame_rows(constraints, placed, rows, alike)
+    }
+}
+
+/// The relations of frames side by side in the discovery problem
+/// (`_frame_rows`): each frame's rows as a stack's (`gap_rows`); each
+/// frame's aligned row level with the first frame's, as placed; and each
+/// two neighbouring frames' envelopes at least 0 apart.
+fn frame_rows<S: Solver + Clone>(
+    constraints: &mut Constraints<S>,
+    placed: &Rows,
+    names: &[String],
+    alike: &[Vec<usize>],
+) -> Result<(), Error> {
+    gap_rows(constraints, placed, names, alike)?;
+    let rows = &placed.rows;
+    // Refused, as the Python's `Rows.aligned` refuses it, where it can't
+    // be read.
+    let aligned = placed.aligned().map_err(refused)?;
+    let (&first, others) = aligned
+        .split_first()
+        .expect("frames side by side, each with its aligned row");
+    for &k in others {
+        let apart = i128::from(rows[k].offset) - i128::from(rows[first].offset);
+        let why = format!(
+            "frame {}'s {} aligned with frame {}'s {}",
+            rows[k].frame, rows[k].name, rows[first].frame, rows[first].name
+        );
+        constraints.add(&names[first], &names[k], apart, &why, &[], "")?;
+        constraints.add(&names[k], &names[first], -apart, &why, &[], "")?;
+    }
+    for pair in placed.frames.windows(2) {
+        let (a, b) = (&pair[0], &pair[1]);
+        constraints.add(
+            &format!("$frame.{}", a.name),
+            &format!("$frame.{}", b.name),
+            (i128::from(a.envelope.x1) - i128::from(a.offset))
+                - (i128::from(b.envelope.x0) - i128::from(b.offset)),
+            &format!("frame {} right of frame {}", b.name, a.name),
+            &[],
+            "",
+        )?;
+    }
+    Ok(())
+}
+
+/// The relations between the rows' offsets, `names`, of a stack or of each
+/// frame, in the discovery problem (`_gap_rows`): each gap at least the
+/// least that placement gives it with no statement (`Rows.least`); each
+/// transistor row within the latch-up distance of the tap rows that hold
+/// it, measured with every gap at its least (`Rows.reaches`); each set of
+/// `alike` equal (`held_alike`).
+fn gap_rows<S: Solver + Clone>(
+    constraints: &mut Constraints<S>,
+    placed: &Rows,
+    names: &[String],
+    alike: &[Vec<usize>],
+) -> Result<(), Error> {
+    let rows = &placed.rows;
+    let adjacent = placed.adjacent();
+    assert_eq!(adjacent.len(), placed.least.len(), "a least of each gap");
+    for (&(u, v), &least) in adjacent.iter().zip(&placed.least) {
+        let between = format!("{} above {}", rows[u].name, rows[v].name);
+        constraints.add(
+            &names[v],
+            &names[u],
+            i128::from(least),
+            &format!("{between} as far as the rules ask"),
+            &[],
+            "",
+        )?;
+    }
+    for reach in &placed.reaches {
+        constraints.add(
+            &format!("$row.{}", reach.upper),
+            &format!("$row.{}", reach.lower),
+            -i128::from(reach.most),
+            &reach.reason,
+            &[],
+            "",
+        )?;
+    }
+    Ok(held_alike(constraints, placed, names, alike)?)
+}
+
+/// What the solve takes of the native rows whose offsets it decides
+/// (`rows_in_solve`): the objective's span, a stack's or frames' side by
+/// side (`frames_span`), whose relations in the discovery problem are
+/// `discovered`'s, its ties, and the variables of its own; none where the
+/// solve decides no row's offset (`placed` None). What joins the solve
+/// after the discovery is [`later`].
+pub struct InSolve {
+    pub spans: Vec<(String, Vec<(String, i64)>)>,
+    pub ties: Vec<String>,
+    pub own: Vec<String>,
+}
+
+/// The rows' span in the solve, its ties and its own variables
+/// (`rows_in_solve`, but its `later`, which is [`later`]).
+pub fn rows_in_solve<S: Solver + Clone>(
+    constraints: &mut Constraints<S>,
+    placed: Option<&Rows>,
+    names: &[String],
+) -> Result<InSolve, Error> {
+    let Some(placed) = placed else {
+        return Ok(InSolve {
+            spans: Vec::new(),
+            ties: Vec::new(),
+            own: Vec::new(),
+        });
+    };
+    let rows = row_names(placed, names);
+    if !placed.frames.is_empty() {
+        return frames_span(constraints, placed, rows);
+    }
+    // names[-2:0:-1]: every name but the first and the last, from the
+    // second last back.
+    let ties = if names.len() > 2 {
+        names[1..names.len() - 1].iter().rev().cloned().collect()
+    } else {
+        Vec::new()
+    };
+    Ok(InSolve {
+        spans: vec![("the rows' span".into(), vec![(names[0].clone(), 1)])],
+        ties,
+        own: Vec::new(),
+    })
+}
+
+/// What joins the solve after the discovery, which the lowering calls once
+/// it has found the orders that a picture leaves open (`rows_in_solve`'s
+/// `later`): the bounds that statements give, but in the single-cut pass
+/// (`dry`), which frees every gap (`stated_gaps`), the steps of the rows'
+/// latch-up limits (`stepped_limits`), and the rules between frames'
+/// shapes (`frames_later`); none where the solve decides no row's offset.
+pub fn later<S: Solver + Clone>(
+    constraints: &mut Constraints<S>,
+    tech: &Tech,
+    placed: Option<&Rows>,
+    names: &[String],
+    big: i128,
+    dry: bool,
+) -> Result<(), Error> {
+    let Some(placed) = placed else {
+        return Ok(());
+    };
+    let rows = row_names(placed, names);
+    if !placed.frames.is_empty() {
+        return frames_later(constraints, tech, placed, rows, big, dry);
+    }
+    stated_gaps(constraints, placed, rows, dry)?;
+    stepped_limits(constraints, placed, big)
+}
+
+/// Each transistor row whose latch-up limit steps as the rows move apart
+/// (`Rows.stepped`) at one of its steps, a choice of the solve's
+/// (`_stepped_limits`): the step's reach, and the spaces from an n-well
+/// that it needs, each a difference of rows' offsets. The rows whose steps
+/// need the same spaces, each held by the same rows at every step, share
+/// one choice's binaries.
+fn stepped_limits<S: Solver + Clone>(
+    constraints: &mut Constraints<S>,
+    placed: &Rows,
+    big: i128,
+) -> Result<(), Error> {
+    // A step's need: its limit, and of each space from an n-well, the rows
+    // and the least.
+    type Need = (i64, Vec<(String, String, i64)>);
+    // The key of a set of rows that share a choice: the steps' needs where
+    // every step is held by the same rows, else the row alone.
+    #[derive(PartialEq, Eq, Hash, Clone, Debug)]
+    enum Shared {
+        Needs(Vec<Need>),
+        Row(String),
+    }
+    let mut shared: Ordered<Shared, Vec<&placed::Stepped>> = Ordered::new();
+    for stepped in &placed.stepped {
+        let mut held: Vec<(&str, &str)> = stepped
+            .steps
+            .iter()
+            .map(|s| (s.reach.lower.as_str(), s.reach.upper.as_str()))
+            .collect();
+        held.sort_unstable();
+        held.dedup();
+        let needs: Vec<Need> = stepped
+            .steps
+            .iter()
+            .map(|s| {
+                (
+                    s.limit,
+                    s.apart
+                        .iter()
+                        .map(|a| (a.lower.clone(), a.upper.clone(), a.least))
+                        .collect(),
+                )
+            })
+            .collect();
+        let key = if held.len() == 1 {
+            Shared::Needs(needs)
+        } else {
+            Shared::Row(stepped.row.clone())
+        };
+        shared.setdefault(key, Vec::new).push(stepped);
+    }
+    for (_, rows) in shared.iter() {
+        let which: Vec<&str> = rows.iter().map(|r| r.row.as_str()).collect();
+        let steps = rows[0].steps.len();
+        if let Some(short) = rows.iter().find(|r| r.steps.len() < steps) {
+            // A row whose limit is stated twice shares one choice: each
+            // option holds every one of its statements at that step.
+            return Err(refused(format!(
+                "rows {} at a step of their latch-up distance: row {}'s limit is stated with \
+                 {steps} steps and with {}, which one choice of a step can't hold",
+                which.join(", "),
+                short.row,
+                short.steps.len()
+            )));
+        }
+        let options: Vec<Vec<Wide>> = (0..steps)
+            .map(|k| {
+                let mut option: Vec<Wide> =
+                    rows.iter().map(|r| reached(&r.steps[k].reach)).collect();
+                option.extend(rows[0].steps[k].apart.iter().map(|a| Wide {
+                    before: format!("$row.{}", a.lower),
+                    after: format!("$row.{}", a.upper),
+                    distance: i128::from(a.least),
+                    reason: a.reason.clone(),
+                    names: Vec::new(),
+                }));
+                option
+            })
+            .collect();
+        constraints.one_of(
+            &format!("limit.{}", rows[0].row),
+            &options,
+            &format!(
+                "rows {} at a step of their latch-up distance",
+                which.join(", ")
+            ),
+            &[],
+            big,
+            None,
+        )?;
+    }
+    Ok(())
+}
+
+/// `reach` as a difference: row `upper` at most `most` above row `lower`
+/// (`_reached`).
+fn reached(reach: &Reach) -> Wide {
+    Wide {
+        before: format!("$row.{}", reach.upper),
+        after: format!("$row.{}", reach.lower),
+        distance: -i128::from(reach.most),
+        reason: reach.reason.clone(),
+        names: Vec::new(),
+    }
+}
+
+/// The bounds that the layout's statements give the gaps between the
+/// rows' offsets, `names`, after the discovery (`_stated_gaps`): each gap
+/// at least as placed, which holds its stated least, and as placed where
+/// the layout pins it; none in the single-cut pass (`dry`), which frees
+/// every gap.
+fn stated_gaps<S: Solver + Clone>(
+    constraints: &mut Constraints<S>,
+    placed: &Rows,
+    names: &[String],
+    dry: bool,
+) -> Result<(), Error> {
+    if dry {
+        return Ok(());
+    }
+    let rows = &placed.rows;
+    let adjacent = placed.adjacent();
+    let mut free = placed.free();
+    if free.is_empty() {
+        free = vec![false; adjacent.len()];
+    }
+    assert_eq!(adjacent.len(), free.len(), "a statement of each gap");
+    for (&(u, v), &loose) in adjacent.iter().zip(&free) {
+        let apart = i128::from(rows[u].offset) - i128::from(rows[v].offset);
+        let between = format!("{} above {}", rows[u].name, rows[v].name);
+        constraints.add(
+            &names[v],
+            &names[u],
+            apart,
+            &format!("{between} at least as far as placed"),
+            &[],
+            "",
+        )?;
+        if !loose {
+            constraints.add(
+                &names[u],
+                &names[v],
+                -apart,
+                &format!("{between} as placed, pinned"),
+                &[],
+                "",
+            )?;
+        }
+    }
+    Ok(())
+}
+
+/// What joins the solve of frames side by side after the discovery
+/// (`_frames_later`): the statements' bounds on the gaps (`stated_gaps`,
+/// `between_frames`), but in the single-cut pass (`dry`); the rules
+/// between the frames' shapes (`frames_apart`); and the rows' latch-up
+/// steps (`stepped_limits`).
+fn frames_later<S: Solver + Clone>(
+    constraints: &mut Constraints<S>,
+    tech: &Tech,
+    placed: &Rows,
+    names: &[String],
+    big: i128,
+    dry: bool,
+) -> Result<(), Error> {
+    stated_gaps(constraints, placed, names, dry)?;
+    let pinned = if dry {
+        Ordered::new()
+    } else {
+        between_frames(constraints, placed)?
+    };
+    frames_apart(constraints, tech, placed, big, &pinned)?;
+    stepped_limits(constraints, placed, big)
+}
+
+/// Each gap between the frames at least its stated least, between their
+/// envelopes (`_between_frames`); and of the gaps that the layout pins, by
+/// the later frame's place, the least distance between the frames' offsets
+/// that the stated gap asks, on the grid, rounded up once.
+fn between_frames<S: Solver + Clone>(
+    constraints: &mut Constraints<S>,
+    placed: &Rows,
+) -> Result<Ordered<usize, i128>, Error> {
+    let frames = &placed.frames;
+    let free = placed.frames_free();
+    let mut pinned = Ordered::new();
+    let pairs = frames.windows(2);
+    assert_eq!(
+        pairs.len(),
+        placed.frame_gaps.len(),
+        "a statement of each gap"
+    );
+    assert_eq!(pairs.len(), free.len(), "a statement of each gap");
+    for (k, ((pair, gap), &loose)) in pairs.zip(&placed.frame_gaps).zip(&free).enumerate() {
+        let (a, b) = (&pair[0], &pair[1]);
+        let least = match gap {
+            Gap::AtLeast(nm) | Gap::Pinned(nm) => i128::from(*nm),
+        };
+        let distance = (i128::from(a.envelope.x1) - i128::from(a.offset))
+            - (i128::from(b.envelope.x0) - i128::from(b.offset))
+            + least;
+        let distance = ceiling(distance, i128::from(constraints.grid));
+        constraints.add(
+            &format!("$frame.{}", a.name),
+            &format!("$frame.{}", b.name),
+            distance,
+            &format!(
+                "frame {} at least {} um right of frame {}",
+                b.name,
+                um(least),
+                a.name
+            ),
+            &[],
+            "",
+        )?;
+        if !loose {
+            pinned.insert(k + 1, distance);
+        }
+    }
+    Ok(pinned)
+}
+
+/// Each frame of `placed` as rows/facing.py's `facing` reads it, as
+/// row_places.py's views make it: its rows, its shapes, and of each shape
+/// the row that owns it and its edges, as `placed`'s mappings give them.
+fn facing_frame<'a>(placed: &'a Rows, frame: &'a lowered_rows::Frame) -> rows_facing::Frame<'a> {
+    let rows = placed
+        .rows
+        .iter()
+        .filter(|r| r.frame == frame.name)
+        .map(|r| rows_facing::Row {
+            name: &r.name,
+            offset: r.offset,
+            envelope: r.envelope,
+            clearance: r.clearance,
+        })
+        .collect();
+    rows_facing::Frame {
+        rows,
+        shapes: frame
+            .shapes
+            .iter()
+            .map(|s| spacing::Shape {
+                layer: &s.layer,
+                rect: s.rect,
+                net: &s.net,
+            })
+            .collect(),
+        owners: frame
+            .shapes
+            .iter()
+            .map(|s| placed.owners.get(s).map(String::as_str))
+            .collect(),
+        edges: frame
+            .shapes
+            .iter()
+            .map(|s| placed.edges.get(s).cloned())
+            .collect(),
+    }
+}
+
+/// Each two shapes of two frames that placement's rules keep apart
+/// (`facing`), apart across, up and down, or, a top plate's projection,
+/// enclosed by the metal: a choice of the solve's, its options that the
+/// differences rule out dropped, a pair with one left a row; only those
+/// whose need across exceeds the least that the differences let the
+/// frames stand apart. Each gap between frames that the layout pins
+/// (`pinned`) is the larger of the stated gap and the required gap, a
+/// choice too (`facing_at`) (`_frames_apart`).
+fn frames_apart<S: Solver + Clone>(
+    constraints: &mut Constraints<S>,
+    tech: &Tech,
+    placed: &Rows,
+    big: i128,
+    pinned: &Ordered<usize, i128>,
+) -> Result<(), Error> {
+    let frames = &placed.frames;
+    let views: Vec<rows_facing::Frame<'_>> =
+        frames.iter().map(|f| facing_frame(placed, f)).collect();
+    let mut widest: Ordered<usize, Vec<Vec<Wide>>> = Ordered::new();
+    for (&k, _) in pinned.iter() {
+        widest.insert(k, Vec::new());
+    }
+    let grid = i128::from(constraints.grid);
+    let mut n = 0;
+    for k in 1..frames.len() {
+        for i in 0..k {
+            let a = format!("$frame.{}", frames[i].name);
+            let b = format!("$frame.{}", frames[k].name);
+            let shift = i128::from(frames[k].offset) - i128::from(frames[i].offset);
+            let (low, _) = constraints.between(&a, &b)?;
+            let nearer = low.unwrap_or(-big) - shift;
+            let why = format!(
+                "frames {} and {}: their shapes apart by the rules between them",
+                frames[i].name, frames[k].name
+            );
+            // The rules take a distance in 64 bits: refused before they
+            // take it.
+            let Ok(nearer) = i64::try_from(nearer) else {
+                return Err(refused(format!(
+                    "{why}: {nearer} nm nearer than placed, past the 64 bits in which the \
+                     rules take a distance"
+                )));
+            };
+            for f in [&frames[k], &frames[i]] {
+                readable(placed, f, &why)?;
+            }
+            within_reach(tech, placed, &frames[i], &frames[k], nearer, &why)?;
+            let found = match rows_facing::facing(
+                tech,
+                LeastRows::default(),
+                std::slice::from_ref(&views[i]),
+                &views[k],
+                nearer,
+            ) {
+                Ok(found) => found,
+                Err(rows_facing::Error::Tech(error)) => return Err(Error::Rules(error)),
+                // Refused before, shape by shape (`readable`).
+                Err(error) => unreachable!("a frame's shape that facing reads: {error:?}"),
+            };
+            for f in &found {
+                // Its need across exact, as the Python's int (`Facing.need`).
+                let need = i128::from(f.left.x1) + i128::from(f.space) - i128::from(f.right.x0);
+                let across = ceiling(need + shift, grid);
+                let options = sides_apart(f, &a, &b, shift, across, &why);
+                let mut kept = vec![options[0].clone()];
+                for o in &options[1..] {
+                    let mut holds = true;
+                    for d in o {
+                        let (_, high) = constraints.between(&d.before, &d.after)?;
+                        if high.is_some_and(|high| high < d.distance) {
+                            holds = false;
+                            break;
+                        }
+                    }
+                    if holds {
+                        kept.push(o.clone());
+                    }
+                }
+                if kept.len() == 1 {
+                    for d in &kept[0] {
+                        constraints
+                            .add(&d.before, &d.after, d.distance, &d.reason, &d.names, "")?;
+                    }
+                } else {
+                    constraints.one_of(&format!("frames.{n}"), &kept, &why, &[], big, None)?;
+                    n += 1;
+                }
+                if let Some(wide) = widest.get_mut(&k) {
+                    wide.push(facing_at(f, &a, &b, across, grid, &why));
+                }
+            }
+        }
+    }
+    for (&k, &distance) in pinned.iter() {
+        let a = format!("$frame.{}", frames[k - 1].name);
+        let b = format!("$frame.{}", frames[k].name);
+        let why = format!(
+            "frame {} as stated from frame {}, or as the rules between their shapes ask",
+            frames[k].name,
+            frames[k - 1].name
+        );
+        let mut options = vec![vec![Wide {
+            before: b.clone(),
+            after: a.clone(),
+            distance: -distance,
+            reason: why.clone(),
+            names: Vec::new(),
+        }]];
+        options.extend(widest.get(&k).cloned().unwrap_or_default());
+        if options.len() == 1 {
+            let d = &options[0][0];
+            constraints.add(&d.before, &d.after, d.distance, &d.reason, &[], "")?;
+        } else {
+            constraints.one_of(
+                &format!("frames.pinned.{k}"),
+                &options,
+                &why,
+                &[],
+                big,
+                None,
+            )?;
+        }
+    }
+    Ok(())
+}
+
+/// Refuse a shape of `frame` that the crate's `facing` can't read, as it
+/// reads them, shape by shape (`_readable`): one owned by a row that isn't
+/// the frame's, one of no row with no edges, one whose edges `facing` would
+/// compute past the 64 bits in which it takes them, and one whose edges
+/// leave it empty where the rows stand; then a row that keeps a clearance
+/// whose envelope `facing` would read from its offset past 64 bits. A
+/// shape's edges are each a row, the last of its name, and how far above
+/// its offset; a row that the frame doesn't hold stands at 0. A shape that
+/// a row owns stands from its row's offset, the first row of that name's,
+/// as `facing` reads it. Exact, as the Python's ints are.
+fn readable(placed: &Rows, frame: &lowered_rows::Frame, why: &str) -> Result<(), Error> {
+    let rows: Vec<&lowered_rows::Row> = placed
+        .rows
+        .iter()
+        .filter(|r| r.frame == frame.name)
+        .collect();
+    let offset = |name: &str| {
+        rows.iter()
+            .rev()
+            .find(|r| r.name == name)
+            .map_or(0, |r| i128::from(r.offset))
+    };
+    let beyond = "past the 64 bits in which the rules take a coordinate";
+    let in_64_bits = |value: i128| i64::try_from(value).is_ok();
+    for (j, s) in frame.shapes.iter().enumerate() {
+        let shape = format!("{why}: frame {}'s shape {j}, on {},", frame.name, s.layer);
+        let owner = placed.owners.get(s);
+        let edges = match owner {
+            Some(owner) => {
+                let Some(own) = rows.iter().find(|r| &r.name == owner) else {
+                    return Err(refused(format!(
+                        "{shape} is of row {owner}, which isn't the frame's"
+                    )));
+                };
+                let own = i128::from(own.offset);
+                let [bottom, top] = [s.rect.y0, s.rect.y1].map(|y| i128::from(y) - own);
+                for edge in [bottom, top] {
+                    if !in_64_bits(edge) {
+                        return Err(refused(format!(
+                            "{shape} has an edge {edge} nm above its row, {beyond}"
+                        )));
+                    }
+                }
+                ((owner.as_str(), bottom), (owner.as_str(), top))
+            }
+            None => {
+                let Some(((low, bottom), (high, top))) = placed.edges.get(s) else {
+                    return Err(refused(format!("{shape} is of no row and has no edges")));
+                };
+                (
+                    (low.as_str(), i128::from(*bottom)),
+                    (high.as_str(), i128::from(*top)),
+                )
+            }
+        };
+        let ((low, bottom), (high, top)) = edges;
+        let (at_bottom, at_top) = (offset(low) + bottom, offset(high) + top);
+        for at in [at_bottom, at_top] {
+            if !in_64_bits(at) {
+                return Err(refused(format!(
+                    "{shape} has an edge at {at} nm where the rows stand, {beyond}"
+                )));
+            }
+        }
+        if owner.is_none() && at_bottom >= at_top {
+            return Err(refused(format!(
+                "{shape} is empty between its edges where the rows stand"
+            )));
+        }
+    }
+    for r in &rows {
+        if r.clearance == 0 {
+            continue;
+        }
+        for y in [r.envelope.y0, r.envelope.y1] {
+            let edge = i128::from(y) - i128::from(r.offset);
+            if !in_64_bits(edge) {
+                return Err(refused(format!(
+                    "{why}: frame {}'s row {}'s envelope has an edge {edge} nm above its \
+                     offset, {beyond}",
+                    frame.name, r.name
+                )));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Refuse two frames side by side, `left` and `right`, the earlier and the
+/// later, whose sums across the crate's `facing` could take past the 64
+/// bits in which it takes them, before it takes them (`_within_reach`): a
+/// bound that covers each of them, from the frames' extremes, rather than
+/// `facing`'s own pairs, which it would copy. Each sum is a right side of
+/// the earlier frame's, of a shape or of the envelope of a row that keeps a
+/// clearance, widened by a space that `facing` adds (the rules' between the
+/// two frames' layers, a shape's own as placement keeps it, a row's
+/// clearance) or narrowed by a clearance below 0, less a left side of the
+/// later frame's, or less `nearer`. A rule's failure is the one that
+/// `facing` would raise, which reads every figure that this does.
+fn within_reach(
+    tech: &Tech,
+    placed: &Rows,
+    left: &lowered_rows::Frame,
+    right: &lowered_rows::Frame,
+    nearer: i64,
+    why: &str,
+) -> Result<(), Error> {
+    let rows_of = |frame: &lowered_rows::Frame| -> Vec<&lowered_rows::Row> {
+        placed
+            .rows
+            .iter()
+            .filter(|r| r.frame == frame.name)
+            .collect()
+    };
+    let (left_rows, right_rows) = (rows_of(left), rows_of(right));
+    let mut lefts: Vec<i64> = left.shapes.iter().map(|s| s.rect.x1).collect();
+    lefts.extend(
+        left_rows
+            .iter()
+            .filter(|r| r.clearance != 0)
+            .map(|r| r.envelope.x1),
+    );
+    let mut rights: Vec<i64> = right.shapes.iter().map(|s| s.rect.x0).collect();
+    rights.extend(
+        right_rows
+            .iter()
+            .filter(|r| r.clearance != 0)
+            .map(|r| r.envelope.x0),
+    );
+    let (Some(&most_left), Some(&least_left), Some(&least_right), Some(&most_right)) = (
+        lefts.iter().max(),
+        lefts.iter().min(),
+        rights.iter().min(),
+        rights.iter().max(),
+    ) else {
+        return Ok(());
+    };
+    let mut spaces: Vec<i64> = Vec::new();
+    for frame in [left, right] {
+        let shapes: Vec<spacing::Shape<'_>> = frame
+            .shapes
+            .iter()
+            .map(|s| spacing::Shape {
+                layer: &s.layer,
+                rect: s.rect,
+                net: &s.net,
+            })
+            .collect();
+        for o in spacing::obstacles_of(tech, &shapes, LeastRows::default())? {
+            spaces.push(o.space);
+        }
+    }
+    let layers = |frame: &lowered_rows::Frame| -> BTreeSet<String> {
+        frame.shapes.iter().map(|s| s.layer.clone()).collect()
+    };
+    let right_layers = layers(right);
+    for a in &layers(left) {
+        for b in &right_layers {
+            spaces.push(spacing::layer_space(tech, a, b)?);
+        }
+    }
+    let clearances: Vec<i64> = left_rows
+        .iter()
+        .chain(&right_rows)
+        .map(|r| r.clearance)
+        .collect();
+    let widest = spaces.iter().chain(&clearances).fold(0, |a, &b| a.max(b));
+    let narrowest = clearances.iter().fold(0, |a, &b| a.min(b));
+    let high = i128::from(most_left) + i128::from(widest);
+    let low = i128::from(least_left) + i128::from(narrowest);
+    for value in [
+        high,
+        low,
+        high - i128::from(least_right.min(nearer)),
+        low - i128::from(most_right.max(nearer)),
+    ] {
+        if i64::try_from(value).is_err() {
+            return Err(refused(format!(
+                "{why}: {value} nm across, as far as the rules between their shapes reach, \
+                 past the 64 bits in which the rules take a distance"
+            )));
+        }
+    }
+    Ok(())
+}
+
+/// A difference of `why`, `distance` from `before` to `after`.
+fn difference(before: &str, after: &str, distance: i128, why: &str) -> Wide {
+    Wide {
+        before: before.into(),
+        after: after.into(),
+        distance,
+        reason: why.into(),
+        names: Vec::new(),
+    }
+}
+
+/// The ways that `f`'s two shapes keep apart, each the differences that it
+/// holds between the frames' offsets across (`a`, `b`, `b`'s frame
+/// `shift` right of `a`'s as placed) and the rows' offsets that the
+/// shapes' edges move with (`_sides_apart`): across, the later right of the
+/// earlier by `across`; the later's shape above the earlier's, or below
+/// it; and a top plate's projection enclosed by the metal.
+fn sides_apart(
+    f: &Facing,
+    a: &str,
+    b: &str,
+    shift: i128,
+    across: i128,
+    why: &str,
+) -> Vec<Vec<Wide>> {
+    let ((a_low, a_bottom), (a_high, a_top)) = &f.left_edges;
+    let ((b_low, b_bottom), (b_high, b_top)) = &f.right_edges;
+    let (a_bottom, a_top, b_bottom, b_top) = (
+        i128::from(*a_bottom),
+        i128::from(*a_top),
+        i128::from(*b_bottom),
+        i128::from(*b_top),
+    );
+    // The row `upper` at least `distance` above the row `lower`.
+    let rows = |lower: &str, upper: &str, distance: i128| {
+        difference(
+            &format!("$row.{lower}"),
+            &format!("$row.{upper}"),
+            distance,
+            why,
+        )
+    };
+    let space = i128::from(f.space);
+    let above = vec![rows(a_high, b_low, a_top + space - b_bottom)];
+    let below = vec![rows(b_high, a_low, b_top + space - a_bottom)];
+    let apart = vec![difference(a, b, across, why)];
+    if f.plate.is_empty() {
+        return vec![apart, above, below];
+    }
+    let (l, r) = (&f.left, &f.right);
+    let (lx0, lx1, rx0, rx1) = (
+        i128::from(l.x0),
+        i128::from(l.x1),
+        i128::from(r.x0),
+        i128::from(r.x1),
+    );
+    let enclosed = if f.plate == "left" {
+        vec![
+            difference(b, a, rx0 - lx0 - shift, why),
+            difference(a, b, lx1 - rx1 + shift, why),
+            rows(b_low, a_low, b_bottom - a_bottom),
+            rows(a_high, b_high, a_top - b_top),
+        ]
+    } else {
+        vec![
+            difference(a, b, lx0 - rx0 + shift, why),
+            difference(b, a, rx1 - lx1 - shift, why),
+            rows(a_low, b_low, a_bottom - b_bottom),
+            rows(b_high, a_high, b_top - a_top),
+        ]
+    };
+    vec![apart, above, below, enclosed]
+}
+
+/// Where `f`'s two shapes face each other, nearer than their space across
+/// y, and the later frame stands no further right of the earlier than they
+/// ask (`across`): a pinned gap's width that the rules set (`_facing_at`).
+/// Each strict bound is the least on the grid above what it exceeds.
+fn facing_at(f: &Facing, a: &str, b: &str, across: i128, grid: i128, why: &str) -> Vec<Wide> {
+    let ((a_low, a_bottom), (a_high, a_top)) = &f.left_edges;
+    let ((b_low, b_bottom), (b_high, b_top)) = &f.right_edges;
+    let space = i128::from(f.space);
+    let above = |d: i128| (floor_div_wide(d, grid) + 1) * grid;
+    vec![
+        difference(b, a, -across, why),
+        // The later's bottom below the earlier's top plus the space, and the
+        // earlier's bottom below the later's top plus the space.
+        difference(
+            &format!("$row.{b_low}"),
+            &format!("$row.{a_high}"),
+            above(i128::from(*b_bottom) - i128::from(*a_top) - space),
+            why,
+        ),
+        difference(
+            &format!("$row.{a_low}"),
+            &format!("$row.{b_high}"),
+            above(i128::from(*a_bottom) - i128::from(*b_top) - space),
+            why,
+        ),
+    ]
+}
+
+/// The objective's span of frames side by side, their height and their
+/// width (`_frames_span`); the ties of their gaps, between the frames from
+/// left to right and then each frame's rows' from the bottom up, each a
+/// variable of its own ($gap.<row>, the gap below the row); and the
+/// variables that it adds.
+fn frames_span<S: Solver + Clone>(
+    constraints: &mut Constraints<S>,
+    placed: &Rows,
+    names: &[String],
+) -> Result<InSolve, Error> {
+    let rows = &placed.rows;
+    let mut own: Ordered<&str, Vec<usize>> = Ordered::new();
+    for (i, r) in rows.iter().enumerate() {
+        own.setdefault(r.frame.as_str(), Vec::new).push(i);
+    }
+    let mut ties: Vec<String> = placed.frames[1..]
+        .iter()
+        .map(|f| format!("$frame.{}", f.name))
+        .collect();
+    let mut extra: Vec<String> = vec!["$ceiling".into(), "$floor".into()];
+    for f in &placed.frames {
+        // A frame of no row, the Python's KeyError, is refused before, by
+        // the discovery's alignment of the same rows (`frame_rows`).
+        let within = own
+            .get(&f.name.as_str())
+            .expect("a frame's rows, which the alignment refuses it without");
+        let (top, bottom) = (within[0], within[within.len() - 1]);
+        constraints.add(
+            &names[top],
+            "$ceiling",
+            i128::from(rows[top].envelope.y1) - i128::from(rows[top].offset),
+            "the frames' span",
+            &[],
+            "",
+        )?;
+        constraints.add(
+            "$floor",
+            &names[bottom],
+            i128::from(rows[bottom].offset) - i128::from(rows[bottom].envelope.y0),
+            "the frames' span",
+            &[],
+            "",
+        )?;
+        for pair in within.windows(2).rev() {
+            let (u, v) = (pair[0], pair[1]);
+            let gap = format!("$gap.{}", rows[u].name);
+            constraints.summed(
+                &[
+                    (gap.clone(), 1),
+                    (names[u].clone(), -1),
+                    (names[v].clone(), 1),
+                ],
+                0,
+                &format!("the gap below {}", rows[u].name),
+                &[],
+            )?;
+            ties.push(gap.clone());
+            extra.push(gap);
+        }
+    }
+    let last = placed.frames.last().expect("frames side by side");
+    Ok(InSolve {
+        spans: vec![
+            (
+                "the rows' span".into(),
+                vec![("$ceiling".into(), 1), ("$floor".into(), -1)],
+            ),
+            (
+                "the frames' width".into(),
+                vec![(format!("$frame.{}", last.name), 1)],
+            ),
+        ],
+        ties,
+        own: extra,
+    })
 }
 
 #[cfg(test)]

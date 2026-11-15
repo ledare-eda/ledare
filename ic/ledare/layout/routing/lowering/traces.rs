@@ -2,16 +2,31 @@
 //! where a request's events go as they happen (`Events`), and the
 //! lowering's values as trace.proto's messages, as tracing.py writes the
 //! Python's, so that the two compare event by event: a pass's footprints
-//! and its constraints as assembled (`assembled`). Each repeated field
-//! holds the Python's sequence in its order, a set sorted, a mapping in its
-//! order of insertion. A footprint's edge past 64 bits is written in
-//! decimal (`Expression.wide`), as the Python's hook writes it.
+//! and its constraints as assembled (`assembled`), what its discovery found
+//! (`discovered`), and each metric built, each of its calls and each call
+//! of the native solver, which a solver that records them writes as they
+//! happen ([`Recorder`]). Each repeated field holds the Python's sequence
+//! in its order, a set sorted, a mapping in its order of insertion. A
+//! footprint's edge, or a value, past 64 bits is written in decimal
+//! (`Expression.wide`, `Term.wide`), as the Python's hook writes it. A
+//! conflict's failure is written as its fields, with no message, which the
+//! failures' formatter, Python's, renders from them: the comparison renders
+//! it so before it compares (compare.py).
+
+use std::cell::RefCell;
+use std::collections::BTreeSet;
+use std::fmt;
+use std::rc::Rc;
 
 use constraints::Constraints;
-use metric::{Row, Solver};
+use graph_rust_proto::ledare::routing::SpatialOrder;
+use metric::{Call, Called, Conflict, Error, Model, Native, Row, Solver, Traced};
 use placing::{Expr, Footprint};
+use results::{Clusters, Crossing, CutChoice, Found};
 use trace_rust_proto::ledare::routing as trace;
 use trace_rust_proto::ledare::routing::__buffa::oneof::event::Kind;
+use trace_rust_proto::ledare::routing::__buffa::oneof::{anchored, conflict_call, minimum, solve};
+use trace_rust_proto::ledare::routing::failure;
 
 /// Where a request's events go, each as it happens, in order.
 pub trait Events {
@@ -148,6 +163,495 @@ pub fn assembled<S: Solver + Clone>(
     trace::Event {
         kind: Some(Kind::Assembled(Box::new(assembled))),
         ..Default::default()
+    }
+}
+
+/// A value that the Constraints give back, exact, as a term: in its
+/// coefficient where it fits 64 bits, else in decimal (`Term.wide`).
+pub fn value(variable: &str, value: i128) -> trace::Term {
+    match i64::try_from(value) {
+        Ok(coefficient) => trace::Term {
+            variable: variable.into(),
+            coefficient,
+            ..Default::default()
+        },
+        Err(_) => trace::Term {
+            variable: variable.into(),
+            wide: value.to_string(),
+            ..Default::default()
+        },
+    }
+}
+
+/// A conflict as the trace holds it (`_conflict`): its rows, grid, factors
+/// in decimal, the count of the solve's rows, why the narrowing stopped,
+/// and whether it contradicts only on the grid or chooses.
+pub fn conflict(conflict: &Conflict) -> trace::Conflict {
+    let mut message = trace::Conflict {
+        rows: conflict.rows.iter().map(row).collect(),
+        grid: conflict.grid,
+        of: conflict.of,
+        stopped: conflict.stopped.clone(),
+        off_grid: conflict.off_grid,
+        chooses: conflict.chooses,
+        ..Default::default()
+    };
+    if let Some(factors) = &conflict.factors {
+        message.factors.get_or_insert_default().factors =
+            factors.iter().map(|f| f.to_string()).collect();
+    }
+    message
+}
+
+/// What a call of the metric raised (`failure_message`): its kind by its
+/// class, its message, the Python's first argument, but a conflict's,
+/// which its fields render (left empty); for a ConstraintError, its kind
+/// where it holds no conflict, the constraint's reason, its lead and its
+/// conflict; for an Unanchored or a BoxDependent, its names.
+pub fn failure(error: &Error) -> trace::Failure {
+    let kind = match error {
+        Error::Constraint { .. } => failure::Kind::CONSTRAINT,
+        Error::Unanchored(_) => failure::Kind::UNANCHORED,
+        Error::BoxDependent(_) => failure::Kind::BOX_DEPENDENT,
+        Error::OutOfBudget => failure::Kind::OUT_OF_BUDGET,
+        Error::WorkLimit(_) => failure::Kind::WORK_LIMIT,
+        Error::Fault(_) => failure::Kind::FAULT,
+        Error::Refused(_) => failure::Kind::LAYOUT,
+    };
+    let mut message = trace::Failure {
+        kind: buffa::EnumValue::Known(kind),
+        message: error.message().unwrap_or_default(),
+        ..Default::default()
+    };
+    match error {
+        Error::Constraint {
+            held,
+            reason,
+            conflict: found,
+        } => {
+            message.held = held.map(|h| h.name().to_string()).unwrap_or_default();
+            message.reason = reason.clone();
+            // The metric's errors lead with the default, and hold no notes.
+            message.lead = "conflict".into();
+            if let Some(found) = found {
+                *message.conflict.get_or_insert_default() = conflict(found);
+            }
+        }
+        Error::Unanchored(names) | Error::BoxDependent(names) => message.names = names.clone(),
+        _ => {}
+    }
+    message
+}
+
+/// An outcome of the native solver by its name, as the trace holds it.
+pub fn outcome_name(outcome: cpsat::Outcome) -> &'static str {
+    match outcome {
+        cpsat::Outcome::Optimal => "OPTIMAL",
+        cpsat::Outcome::Infeasible => "INFEASIBLE",
+        cpsat::Outcome::Unanchored => "UNANCHORED",
+        cpsat::Outcome::WorkLimit => "WORK_LIMIT",
+        cpsat::Outcome::Budget => "BUDGET",
+    }
+}
+
+/// A call of the native solver as the trace's `native` event holds it, of
+/// the trace's `place`th metric, none where the request has built none.
+pub fn native(place: Option<u32>, call: &Call) -> trace::Native {
+    trace::Native {
+        metric: place,
+        entry: call.entry.to_string(),
+        arrays: call.arrays.iter().map(|a| a.to_vec()).collect(),
+        budget: call.budget.to_bits(),
+        error: call.error.clone(),
+        outcome: call
+            .outcome
+            .map(outcome_name)
+            .unwrap_or_default()
+            .to_string(),
+        level: call.level,
+        objective: call.objective,
+        optima: call.optima.clone(),
+        point: call.point.map(|p| p.to_vec()).unwrap_or_default(),
+        rows: call.rows.clone(),
+        work: call.work.to_bits(),
+        conflicts: call.conflicts,
+        solves: call.solves,
+        ..Default::default()
+    }
+}
+
+/// A metric's `model` event (`_model`): its variables, its rows, its
+/// grid, its choices, sorted, its determined variables and the work that
+/// it carries in.
+pub fn model(model: &Model<'_>) -> trace::Event {
+    let message = trace::Model {
+        variables: model.names.to_vec(),
+        rows: model.rows.iter().map(row).collect(),
+        grid: model.grid,
+        choices: model.choices.iter().cloned().collect(),
+        determined: model
+            .determined
+            .iter()
+            .map(|(before, after)| trace::Determined {
+                before: before.clone(),
+                after: after.clone(),
+                ..Default::default()
+            })
+            .collect(),
+        work: model.work.to_bits(),
+        ..Default::default()
+    };
+    trace::Event {
+        kind: Some(Kind::Model(Box::new(message))),
+        ..Default::default()
+    }
+}
+
+/// `given` as the trace's terms (`Terms`), which a field holds where a
+/// mapping may be absent (None) rather than empty.
+fn terms_message(given: &[(String, i64)]) -> trace::Terms {
+    trace::Terms {
+        terms: terms(given.iter().map(|(n, k)| (n, k))),
+        ..Default::default()
+    }
+}
+
+/// A call of the trace's `place`th metric as its event (`_solve`,
+/// `_minimum`, `_anchored`, `_conflict_call`): each argument, and what it
+/// gave or its failure.
+pub fn called(place: u32, call: &Called<'_>) -> trace::Event {
+    let kind = match *call {
+        Called::Solve {
+            objective,
+            extent,
+            ties,
+            rest,
+            narrow,
+            levels,
+            preference,
+            result,
+        } => {
+            let mut message = trace::Solve {
+                metric: place,
+                objective: terms(objective.iter().map(|(n, k)| (n, k))),
+                ties: ties.to_vec(),
+                rest,
+                narrow,
+                levels: levels
+                    .iter()
+                    .map(|(name, given)| trace::Level {
+                        name: name.clone(),
+                        terms: terms(given.iter().map(|(n, k)| (n, k))),
+                        ..Default::default()
+                    })
+                    .collect(),
+                result: Some(match result {
+                    Ok(values) => solve::Result::Values(Box::new(terms_message(values))),
+                    Err(error) => solve::Result::Failure(Box::new(failure(error))),
+                }),
+                ..Default::default()
+            };
+            if let Some(extent) = extent {
+                *message.extent.get_or_insert_default() = terms_message(extent);
+            }
+            if let Some(preference) = preference {
+                *message.preference.get_or_insert_default() = terms_message(preference);
+            }
+            Kind::Solve(Box::new(message))
+        }
+        Called::Minimum {
+            terms: given,
+            result,
+        } => Kind::Minimum(Box::new(trace::Minimum {
+            metric: place,
+            terms: terms(given.iter().map(|(n, k)| (n, k))),
+            result: Some(match result {
+                Ok(least) => minimum::Result::Least(*least),
+                Err(error) => minimum::Result::Failure(Box::new(failure(error))),
+            }),
+            ..Default::default()
+        })),
+        Called::Anchored { values, result } => Kind::Anchored(Box::new(trace::Anchored {
+            metric: place,
+            values: values.iter().map(|(n, v)| value(n, *v)).collect(),
+            result: Some(match result {
+                Ok(held) => anchored::Result::Anchored(*held),
+                Err(error) => anchored::Result::Failure(Box::new(failure(error))),
+            }),
+            ..Default::default()
+        })),
+        Called::Conflict { result } => Kind::Conflict(Box::new(trace::ConflictCall {
+            metric: place,
+            result: Some(match result {
+                Ok(found) => conflict_call::Result::Conflict(Box::new(conflict(found))),
+                Err(error) => conflict_call::Result::Failure(Box::new(failure(error))),
+            }),
+            ..Default::default()
+        })),
+    };
+    trace::Event {
+        kind: Some(kind),
+        ..Default::default()
+    }
+}
+
+/// The arrays' rule as the trace holds it (`_clusters`): its pairs, each's
+/// vias sorted, sorted; its layers' gaps in their order; its tight vias,
+/// sorted; and the vias held apart from cuts drawn before the routing, in
+/// their order, each's holders sorted.
+pub fn clusters(clusters: &Clusters) -> trace::Clusters {
+    trace::Clusters {
+        pairs: clusters
+            .pairs
+            .iter()
+            .map(|(layer, vias)| trace::ClusterPair {
+                layer: layer.clone(),
+                vias: vias.iter().cloned().collect(),
+                ..Default::default()
+            })
+            .collect(),
+        gaps: clusters
+            .gaps
+            .iter()
+            .map(|(layer, &(space, past))| trace::ClusterGap {
+                layer: layer.clone(),
+                space,
+                past,
+                ..Default::default()
+            })
+            .collect(),
+        tight: clusters
+            .tight
+            .iter()
+            .map(|(via, layer)| trace::ViaLayer {
+                via: via.clone(),
+                layer: layer.clone(),
+                ..Default::default()
+            })
+            .collect(),
+        before: clusters
+            .before
+            .iter()
+            .map(|((via, layer), before)| trace::ClusterBefore {
+                via: via.clone(),
+                layer: layer.clone(),
+                holders: before.holders.iter().cloned().collect(),
+                crowded: before.crowded,
+                ..Default::default()
+            })
+            .collect(),
+        ..Default::default()
+    }
+}
+
+/// A pass's `discovered` event (`_discovered`), as its one solve takes it
+/// (assembly's `_orders_opened`): each of `choices`' vias, sorted; the
+/// shapes that cross a matched band (`crossed`), sorted; the arrays'
+/// selection and the orders' candidates that it `found`, each absent where
+/// it found none; and the orders that a picture leaves open, as the solve
+/// takes them: those `stated`, and each pair's relations by their binaries
+/// (`order_choices`).
+pub fn discovered(
+    choices: &[CutChoice],
+    crossed: &BTreeSet<Crossing>,
+    found: &Found,
+    stated: &[SpatialOrder],
+    order_choices: &[Vec<(String, SpatialOrder)>],
+) -> trace::Event {
+    let mut message = trace::Discovered {
+        groups: choices
+            .iter()
+            .map(|c| {
+                let mut vias: Vec<String> = c.members.iter().map(|(v, _)| v.clone()).collect();
+                vias.sort();
+                trace::Group {
+                    vias,
+                    ..Default::default()
+                }
+            })
+            .collect(),
+        crossings: crossed
+            .iter()
+            .map(|c| trace::Crossing {
+                owner: c.owner.clone(),
+                layer: c.layer.clone(),
+                statement: c.band.statement.clone(),
+                row: c.band.row.clone(),
+                y0: c.band.y0,
+                y1: c.band.y1,
+                frame: c.band.frame.clone(),
+                ..Default::default()
+            })
+            .collect(),
+        stated: stated.to_vec(),
+        choices: order_choices
+            .iter()
+            .map(|options| trace::OrderChoice {
+                options: options
+                    .iter()
+                    .map(|(binary, order)| trace::OrderOption {
+                        binary: binary.clone(),
+                        order: buffa::MessageField::some(order.clone()),
+                        ..Default::default()
+                    })
+                    .collect(),
+                ..Default::default()
+            })
+            .collect(),
+        ..Default::default()
+    };
+    if let Some(found) = &found.clusters {
+        message.clusters = buffa::MessageField::some(clusters(found));
+    }
+    if let Some((forced, pairs)) = &found.candidates {
+        message.candidates = buffa::MessageField::some(trace::Candidates {
+            forced: forced.clone(),
+            pairs: pairs
+                .iter()
+                .map(|p| trace::Orders {
+                    orders: p.clone(),
+                    ..Default::default()
+                })
+                .collect(),
+            ..Default::default()
+        });
+    }
+    trace::Event {
+        kind: Some(Kind::Discovered(Box::new(message))),
+        ..Default::default()
+    }
+}
+
+/// What a [`Recorder`]'s clones share: where the request's events go, and
+/// how many metrics it has built.
+struct Shared<'e> {
+    events: &'e mut dyn Events,
+    models: u32,
+}
+
+/// A solver that writes, as they happen, the events of the metrics that
+/// it serves (tracing.py's patches of `IntegerMetric` and `_cpsat`): each
+/// metric built, numbered as built ([`Solver::built`]), each of its calls
+/// ([`Solver::called`]), and each of its calls of the native solver, which
+/// `inner` answers, of the metric whose solver it is, else of the one
+/// built last. Its clones, which a `Constraints` gives each metric, share
+/// where the events go, with whatever else the request writes there
+/// ([`Recorder::event`]), so that they are in the order in which they
+/// happen.
+pub struct Recorder<'e, S = Native> {
+    inner: Traced<S>,
+    shared: Rc<RefCell<Shared<'e>>>,
+    place: Option<u32>,
+}
+
+impl<'e, S> Recorder<'e, S> {
+    /// A recorder whose events go to `events`, the native calls answered by
+    /// `inner`.
+    pub fn new(inner: S, events: &'e mut dyn Events) -> Self {
+        Recorder {
+            inner: Traced {
+                inner,
+                calls: Vec::new(),
+            },
+            shared: Rc::new(RefCell::new(Shared { events, models: 0 })),
+            place: None,
+        }
+    }
+
+    /// `event` written where the request's events go, after those so far.
+    pub fn event(&self, event: trace::Event) {
+        self.shared.borrow_mut().events.event(event);
+    }
+
+    /// The native calls' metric: its own, else the one built last; none
+    /// where none was built.
+    fn native_place(&self) -> Option<u32> {
+        let models = self.shared.borrow().models;
+        self.place.or(models.checked_sub(1))
+    }
+
+    /// The native call that `inner` recorded, written as its event.
+    fn native_called(&mut self) {
+        if let Some(call) = self.inner.calls.pop() {
+            let event = trace::Event {
+                kind: Some(Kind::Native(Box::new(native(self.native_place(), &call)))),
+                ..Default::default()
+            };
+            self.event(event);
+        }
+    }
+}
+
+impl<S: Clone> Clone for Recorder<'_, S> {
+    fn clone(&self) -> Self {
+        Recorder {
+            inner: Traced {
+                inner: self.inner.inner.clone(),
+                calls: Vec::new(),
+            },
+            shared: Rc::clone(&self.shared),
+            place: self.place,
+        }
+    }
+}
+
+impl<S> fmt::Debug for Recorder<'_, S> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Recorder")
+            .field("place", &self.place)
+            .finish_non_exhaustive()
+    }
+}
+
+impl<S: Solver> Solver for Recorder<'_, S> {
+    fn minimize(
+        &mut self,
+        rows: &cpsat::Rows<'_>,
+        objective: &cpsat::Objective<'_>,
+        hint: &[i64],
+        budget: f64,
+    ) -> Result<cpsat::Solution, cpsat::Fault> {
+        let found = self.inner.minimize(rows, objective, hint, budget);
+        self.native_called();
+        found
+    }
+
+    fn solve(
+        &mut self,
+        rows: &cpsat::Rows<'_>,
+        levels: &cpsat::Levels<'_>,
+        budget: f64,
+    ) -> Result<cpsat::Solved, cpsat::Fault> {
+        let found = self.inner.solve(rows, levels, budget);
+        self.native_called();
+        found
+    }
+
+    fn narrow(
+        &mut self,
+        rows: &cpsat::Rows<'_>,
+        budget: f64,
+    ) -> Result<cpsat::Conflict, cpsat::Fault> {
+        let found = self.inner.narrow(rows, budget);
+        self.native_called();
+        found
+    }
+
+    fn built(&mut self, built: &Model<'_>) {
+        let place = {
+            let mut shared = self.shared.borrow_mut();
+            let place = shared.models;
+            shared.models += 1;
+            place
+        };
+        self.place = Some(place);
+        self.event(model(built));
+    }
+
+    fn called(&mut self, call: &Called<'_>) {
+        if let Some(place) = self.place {
+            self.event(called(place, call));
+        }
     }
 }
 

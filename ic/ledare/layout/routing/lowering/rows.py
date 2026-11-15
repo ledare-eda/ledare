@@ -17,6 +17,7 @@ from types import MappingProxyType
 from typing import Literal
 
 from ic.ledare.layout.cell import Shape
+from ic.ledare.layout.errors import LayoutError
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.rows.facing import Edges
 from ic.ledare.layout.rows.placed import (
@@ -180,9 +181,35 @@ class Rows:
     @property
     def aligned(self) -> tuple[int, ...]:
         """Each frame's row that the alignment holds where it stands, by its
-        index in ``rows``, left to right (`placed.aligned`)."""
+        index in ``rows``, left to right (`placed.aligned`). Refused, frame
+        by frame as `placed.aligned` reads them, where it can't be read: a
+        frame that holds no row, and, but for frames aligned at their tops
+        or bottoms, a frame of which the alignment names no row, or names
+        one that isn't of it; a request's rows that the decoding takes, which
+        `placed.aligned` would fail on (decisions/authored_routing.md, "The
+        lowering's requests and its results ... are messages ...")."""
+        frames = [f.name for f in self.frames]
+        own: dict[str, list[str]] = {}
+        for r in self.rows:
+            own.setdefault(r.frame, []).append(r.name)
+        named = self.align if isinstance(self.align, tuple) else ()
+        why = "where each frame's rows are aligned with the first frame's"
+        for k, frame in enumerate(frames):
+            if frame not in own:
+                raise LayoutError(f"frame {frame} holds no row, {why}")
+            if self.align in ("top", "bottom"):
+                continue
+            if k >= len(named):
+                raise LayoutError(
+                    f"frame {frame}: the frames' alignment names no row of it, {why}"
+                )
+            if named[k] not in own[frame]:
+                raise LayoutError(
+                    f"frame {frame}: the frames' alignment names {named[k]}, which is "
+                    f"no row of it, {why}"
+                )
         return aligned(
-            [f.name for f in self.frames],
+            frames,
             [r.frame for r in self.rows],
             [r.name for r in self.rows],
             self.align,
