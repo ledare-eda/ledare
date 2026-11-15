@@ -84,8 +84,7 @@ equal coverage, ..."); bounded metric solving assigns coordinates, and clearance
 proofs use the original constraints, with each such choice's option that the
 solve's point stands in (`Constraints.settle`), rather than an optimizer's
 selected solution. Names remain inspectable while layout Python uses typed
-object references. Thin imports preserve the active research entry points, but
-the production dependency graph excludes experiments, blocks,
+object references. The production dependency graph excludes experiments, blocks,
 baseline-generation workflows and private row reconstruction. *Rejected:*
 promoting the whole research package; requiring source round-trip or automatic
 routing before integration; using an already routed rows result as a public
