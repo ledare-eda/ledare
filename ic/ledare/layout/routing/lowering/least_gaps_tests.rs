@@ -3,7 +3,9 @@
 //! on the hand-written rows in one frame, three of them: two gaps held
 //! equal, two statements of them in either order, and a gap upside down
 //! and one of rows that aren't adjacent, refused; and none without native
-//! rows.
+//! rows. A room's gap past the 64 bits in which its message holds it,
+//! refused on both sides of the boundary; the rooms themselves are the
+//! passes' tests'.
 
 #[path = "request_testing.rs"]
 mod request_testing;
@@ -98,3 +100,24 @@ const EXPECTED_ALIKE: [&str; 4] = [
     "refused: alike(('upper', 'cc'), ('cc', 'upper'), why='upside down'): cc and upper aren't two adjacent rows of one frame, the first above the second",
     "refused: alike(('upper', 'cc'), ('upper', 'lower'), why='not adjacent'): upper and lower aren't two adjacent rows of one frame, the first above the second",
 ];
+
+#[test]
+fn a_rooms_gap_past_64_bits_is_refused() {
+    assert_eq!(
+        gap_held("upper to lower", i128::from(i64::MAX)),
+        Ok(i64::MAX)
+    );
+    assert_eq!(
+        gap_held("upper to lower", i128::from(i64::MIN)),
+        Ok(i64::MIN)
+    );
+    for value in [i128::from(i64::MAX) + 1, i128::from(i64::MIN) - 1] {
+        assert_eq!(
+            gap_held("upper to lower", value),
+            Err(Failed::Layout(format!(
+                "the gap upper to lower: {value} nm, past the 64 bits in which its message \
+                 holds it"
+            )))
+        );
+    }
+}

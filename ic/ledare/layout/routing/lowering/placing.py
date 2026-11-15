@@ -10,9 +10,10 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
 from ic.ledare.layout.cell import Shape
+from ic.ledare.layout.errors import LayoutError
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.routing.graph import Segment
-from ic.ledare.layout.routing.lowering.constraints import Constraints
+from ic.ledare.layout.routing.lowering.constraints import Constraints, in_64_bits
 from ic.ledare.layout.routing.lowering.failures import um as um
 from ic.ledare.layout.tech import Tech
 
@@ -131,6 +132,20 @@ def wide(tech: Tech, segment: Segment) -> int:
     even number of grid steps, so that it is centred on its points."""
     wide = segment.width or tech.width(segment.layer)
     return -(-wide // (2 * tech.grid)) * 2 * tech.grid
+
+
+def wide_space(tech: Tech, layer: str, width: int, what: str) -> int:
+    """The space that ``layer``'s metal ``width`` wide keeps
+    (`Tech.wide_space`), ``what`` that metal: refused where the width passes
+    the 64 bits in which the rules take it, before they take it, a value
+    derived from the request that the lowering doesn't take
+    (decisions/authored_routing.md, "The lowering's requests and its results
+    ... are messages ...")."""
+    if not in_64_bits(width):
+        raise LayoutError(
+            f"{what}: {width} nm wide, past the 64 bits in which the rules take a width"
+        )
+    return tech.wide_space(layer, width)
 
 
 def big(shapes: Sequence[Shape]) -> int:

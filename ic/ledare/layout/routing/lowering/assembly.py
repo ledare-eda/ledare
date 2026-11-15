@@ -11,10 +11,12 @@ from functools import partial
 from typing import NamedTuple
 
 from ic.ledare.layout.cell import Shape
+from ic.ledare.layout.errors import LayoutError
+from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.routing.graph import AccessBound, Graph, Pin
 from ic.ledare.layout.routing.lowering import graph_footprints, placing, proofs, reading
 from ic.ledare.layout.routing.lowering.array_rule import check_clusters, selected
-from ic.ledare.layout.routing.lowering.constraints import Constraints
+from ic.ledare.layout.routing.lowering.constraints import Constraints, in_64_bits
 from ic.ledare.layout.routing.lowering.cuts import contact_cuts
 from ic.ledare.layout.routing.lowering.graph_footprints import Assembled
 from ic.ledare.layout.routing.lowering.graph_order import holder
@@ -581,7 +583,11 @@ def _moved_with_rows(
     dry: bool,
 ) -> tuple[tuple[Shape, ...], dict[str, Shape], Mapping[str, Object]]:
     """``read``'s shapes drawn before the routing, its pins and its
-    objects, as the single-cut pass moves them with the rows."""
+    objects, as the single-cut pass moves them with the rows: each refused,
+    the shapes, then the pins, then the objects, where its rectangle passes
+    the 64 bits in which a shape holds one, a value derived from the request
+    that the lowering doesn't take (decisions/authored_routing.md, "The
+    lowering's requests and its results ... are messages ...")."""
     base_shapes, terminals, objects = read.base_shapes, read.terminals, read.objects
     rows_at, free_rows = held_rows.rows_at, held_rows.free_rows
     shape_rows, shape_frames, pin_rows, pin_frames, object_rows, object_frames = (
@@ -601,14 +607,28 @@ def _moved_with_rows(
         by_shape = moves(moved, shape_frames, shape_rows)
         by_pin = moves(moved, pin_frames, pin_rows)
         by_object = moves(moved, object_frames, object_rows)
+
+        def held(rect: Rect, by: tuple[int, int], what: str) -> Rect:
+            # ``rect`` moved ``by``, refused past 64 bits.
+            moved = rect.moved(*by)
+            if not all(in_64_bits(v) for v in (moved.x0, moved.y0, moved.x1, moved.y1)):
+                raise LayoutError(
+                    f"{what}: moved with its row to {moved}, past the 64 bits in which "
+                    "a shape holds its rectangle"
+                )
+            return moved
+
         base_shapes = tuple(
-            replace(s, rect=s.rect.moved(*by_shape(s))) for s in base_shapes
+            replace(s, rect=held(s.rect, by_shape(s), f"{s.layer} ({s.net}) {s.rect}"))
+            for s in base_shapes
         )
         terminals = {
-            n: replace(t, rect=t.rect.moved(*by_pin(n))) for n, t in terminals.items()
+            n: replace(t, rect=held(t.rect, by_pin(n), f"pin {n}"))
+            for n, t in terminals.items()
         }
         objects = {
-            n: replace(o, rect=o.rect.moved(*by_object(n))) for n, o in objects.items()
+            n: replace(o, rect=held(o.rect, by_object(n), f"object {n}"))
+            for n, o in objects.items()
         }
     return base_shapes, terminals, objects
 

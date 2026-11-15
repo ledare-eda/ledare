@@ -29,9 +29,16 @@ from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.routing import graph_pb2
 from ic.ledare.layout.routing.graph import Graph, NativeAccess, Pin, Segment, Via
 from ic.ledare.layout.routing.lowering import (
+    assembly,
     graph_rows,
+    least_gaps,
     lower,
     lowering_pb2,
+    messages,
+    placing,
+    proofs,
+    reading,
+    realization,
     row_places,
     rows_messages,
     via_rows,
@@ -344,19 +351,6 @@ def _box(owner: str, net: str, low: int, high: int) -> Footprint:
 class RulesTest(unittest.TestCase):
     """The rules' `_core` takes an int in 64 bits: each width, length and
     rectangle that the lowering gives it refused past them, before it does."""
-
-    def test_a_width_for_the_wide_metal_space(self) -> None:
-        tech = _tech()
-        self.assertEqual(
-            graph_rows._wide_space(tech, "m1", MOST, "metal"),
-            tech.wide_space("m1", MOST),
-        )
-        with self.assertRaises(LayoutError) as caught:
-            graph_rows._wide_space(tech, "m1", MOST + 1, "metal")
-        self.assertEqual(
-            str(caught.exception),
-            f"metal: {MOST + 1} nm wide, past the 64 bits in which the rules take a width",
-        )
 
     def test_an_orders_wide_metal(self) -> None:
         # A footprint whose narrower side, the width that the wide metal's
@@ -790,6 +784,343 @@ class FramesTest(unittest.TestCase):
                     lambda: row_places._within_reach(tech, left, right, nearer, _WHY)
                 )
                 self.assertEqual(found, said)
+
+
+def _tall_request(height: int, transposed: bool) -> lowering_pb2.Request:
+    """A review's request on sky130A: a wire up m1 from pin p to pin q,
+    ``height`` nm either side of the origin, beside metal of its net drawn
+    before the routing 100 nm to its right, joined to both pins, whose
+    common extent with the wire passes 64 bits where ``height`` passes
+    2^62; ``transposed``, a wire to the right and the metal above it."""
+    m = lowering_pb2.Request()
+    m.completion = lowering_pb2.Request.RULE
+    m.rules.CopyFrom(pdks.load("sky130A").descriptor)
+    m.circuit.name = m.circuit.module.name = "review"
+    m.circuit.module.kind = circuit_pb2.Module.MANUFACTURABLE
+    m.circuit.module.ports.add(name="x", direction=circuit_pb2.Port.INOUT)
+    m.circuit.module.netlist.nets.append("x")
+
+    def at(target: cell_pb2.Rect, x0: int, y0: int, x1: int, y1: int) -> None:
+        if transposed:
+            x0, y0, x1, y1 = y0, x0, y1, x1
+        _rect(target, x0, y0, x1, y1)
+
+    h = height
+    for r in ((240, -h, 380, h), (0, -h, 380, -h + 140), (0, h - 140, 380, h)):
+        s = m.placed.shapes.add(layer="m1", net="x")
+        at(s.rect, *r)
+    at(m.placed.extent, 0, -h, 380, h)
+    for name, (y0, y1) in (("p", (-h, -h + 140)), ("q", (h - 140, h))):
+        pin = m.pins.add(name=name)
+        pin.shape.layer, pin.shape.net = "m1", "x"
+        at(pin.shape.rect, 0, y0, 140, y1)
+        m.graph.nodes.add().pin.CopyFrom(
+            graph_pb2.Pin(name=name, source=name, native_area=graph_pb2.Pin.OFF)
+        )
+    m.graph.segments.add(
+        name="wire",
+        layer="m1",
+        start="p",
+        end="q",
+        direction=graph_pb2.Segment.RIGHT if transposed else graph_pb2.Segment.UP,
+    )
+    m.objects.SetInParent()
+    return m
+
+
+class FillsAndProofTest(unittest.TestCase):
+    """7b's refusals of the fills, the proof, what the single-cut pass moves
+    with its rows and the room: a width past the 64 bits in which the rules
+    take one at each `wide_space` of the fills' and the proof's, a net's
+    metal past the 32 bits in which the decks take a coordinate or a
+    distance, a shape moved with its row past 64 bits, a room's gap past
+    them, and an access's window that its bar no longer covers where the
+    single-cut pass moves the rows; each on both sides of its boundary. And
+    a review's request, whose gap's extent passes 64 bits, which the proof
+    takes as far as the decks' 32 bits."""
+
+    def _refusal(self, call: Callable[[], object]) -> str | None:
+        try:
+            call()
+        except LayoutError as error:
+            return str(error)
+        return None
+
+    def test_a_width_for_the_wide_metal_space(self) -> None:
+        tech = _tech()
+        self.assertEqual(
+            placing.wide_space(tech, "m1", MOST, "metal"),
+            tech.wide_space("m1", MOST),
+        )
+        self.assertEqual(
+            self._refusal(lambda: placing.wide_space(tech, "m1", MOST + 1, "metal")),
+            f"metal: {MOST + 1} nm wide, past the 64 bits in which the rules take a width",
+        )
+
+    def test_the_fills_widths(self) -> None:
+        # Two shapes of one net that the proof takes as one, the routed one
+        # 2^63 nm high and as wide, or a nm less, beside a small one: the
+        # fills' pairs take the first's width (`_facing_pairs`).
+        tech = _tech()
+
+        def box(owner: str, r: tuple[int, int, int, int]) -> Footprint:
+            z = [Expr("$zero", v) for v in r]
+            return Footprint(owner, "m2", "x", z[0], z[1], z[2], z[3], frozenset({"j"}))
+
+        for size, said in ((MOST, None), (MOST + 1, MOST + 1)):
+            big = box("big", (LEAST, LEAST, LEAST + size, LEAST + size))
+            small = box("small", (LEAST + size + 100, 0, LEAST + size + 600, 500))
+            with self.subTest(size=size):
+                found = self._refusal(
+                    lambda: realization._joined_gaps(
+                        tech,
+                        [big, small],
+                        [],
+                        [],
+                        lambda a, b: True,
+                        lambda f: f.shape({"$zero": 0}),
+                    )
+                )
+                self.assertEqual(
+                    found,
+                    None
+                    if said is None
+                    else f"the fills of m2 (x): big's shape {big.shape({'$zero': 0}).rect}: "
+                    f"{said} nm wide, past the 64 bits in which the rules take a width",
+                )
+
+    def test_a_native_ends_width(self) -> None:
+        # The native metal that holds a run's pin 2^63 nm high and as wide,
+        # or a nm less, its pad's fill a grid step under the space above it
+        # (`_native_end`).
+        tech = _tech()
+        run = Segment("run", "m1", "p", "v", "up")
+        for size, refused in ((MOST, False), (MOST + 1, True)):
+            native = Rect(LEAST, LEAST, LEAST + size, LEAST + size)
+            pad = Footprint(
+                "v",
+                "m1",
+                "n",
+                Expr("v.x", -130),
+                Expr("v.y", -130),
+                Expr("v.x", 130),
+                Expr("v.y", 130),
+                frozenset({"v"}),
+            )
+            points = {"v.x": native.x1 - 400, "v.y": native.y1 + 100 + 130}
+            with self.subTest(size=size):
+                found = self._refusal(
+                    lambda: realization._native_end(
+                        tech, run, native, pad, points, frozenset()
+                    )
+                )
+                self.assertEqual(
+                    found,
+                    f"the fill of run's end: native m1 (n) {native}: {size} nm wide, past "
+                    "the 64 bits in which the rules take a width"
+                    if refused
+                    else None,
+                )
+
+    def test_the_proofs_widths(self) -> None:
+        # Two nets' shapes on m2, the first 2^63 nm high and as wide, or a
+        # nm less (`_check_separation`); and of one conductor
+        # (`_unfilled`).
+        tech = _tech()
+
+        def box(owner: str, net: str, r: tuple[int, int, int, int]) -> Footprint:
+            z = [Expr("$zero", v) for v in r]
+            return Footprint(owner, "m2", net, z[0], z[1], z[2], z[3], frozenset({"j"}))
+
+        at = lambda f: f.shape({"$zero": 0})  # noqa: E731
+        for size, refused in ((MOST, False), (MOST + 1, True)):
+            big = box("big", "x", (LEAST, LEAST, LEAST + size, LEAST + size))
+            near = (LEAST + size + 100, 0, LEAST + size + 600, 500)
+            said = (
+                f"the proof of big and small: big's m2 {at(big).rect}: {size} nm wide, "
+                "past the 64 bits in which the rules take a width"
+            )
+            with self.subTest(size=size, by="separation"):
+                found = self._refusal(
+                    lambda: proofs._check_separation(
+                        tech,
+                        Constraints(tech.grid),
+                        {"$zero": 0},
+                        big,
+                        box("small", "y", near),
+                        shapes=at,
+                    )
+                )
+                self.assertEqual(found, said if refused else None)
+            with self.subTest(size=size, by="unfilled"):
+                metal = proofs._Metal([big, box("small", "x", near)], (), at)
+                found = self._refusal(
+                    lambda: proofs._unfilled(
+                        tech, big, box("small", "x", near), at, metal
+                    )
+                )
+                self.assertEqual(found, said if refused else None)
+
+    def test_a_room_gap(self) -> None:
+        self.assertEqual(least_gaps._gap_held("upper to lower", MOST), MOST)
+        self.assertEqual(least_gaps._gap_held("upper to lower", LEAST), LEAST)
+        for value in (MOST + 1, LEAST - 1):
+            with self.subTest(value=value):
+                self.assertEqual(
+                    self._refusal(
+                        lambda: least_gaps._gap_held("upper to lower", value)
+                    ),
+                    f"the gap upper to lower: {value} nm, past the 64 bits in which "
+                    "its message holds it",
+                )
+
+    def test_an_accesss_window_that_its_bar_no_longer_covers(self) -> None:
+        # The bar that held the access's window, where the single-cut pass
+        # moved the rows, no longer under it (`_native_joins`).
+        tech = _tech()
+        graph = Graph(
+            (Pin("p", "p"), Via("land", "m1", "m2")),
+            (),
+            accesses=(NativeAccess("acc", "p", "land", "up"),),
+        )
+        pin = Shape("m1", Rect(-100, 0, 100, 400), "n")
+        caps = {"land": [Shape("m1", Rect(-130, -130, 130, 130), "n")]}
+        points = {"land.x": 0, "land.y": 1000}
+        for bar, said in (
+            (Rect(-1000, 0, 1000, 400), None),
+            (
+                Rect(-1000, 500, 1000, 900),
+                "acc: native access window is not covered by existing same-net metal "
+                "where the single-cut pass moves the rows",
+            ),
+        ):
+            with self.subTest(bar=bar):
+                found = self._refusal(
+                    lambda: realization._native_joins(
+                        tech,
+                        graph,
+                        {"p": "p", "land": "land"},
+                        {"p": pin},
+                        caps,
+                        (Shape("m1", bar, "n"),),
+                        [],
+                        points,
+                    )
+                )
+                self.assertEqual(found, said)
+
+    def test_a_gap_whose_extent_passes_64_bits(self) -> None:
+        # The review's: a wire and the metal of its net beside it 100 nm
+        # away, along y and along x, their common extent 2^63 - 8 nm long,
+        # within 64 bits, and 1000 nm longer, past them, which the proof
+        # takes exactly (`_unfilled`) as far as the decks' 32 bits, which a
+        # first request refuses and past which a request's room finds none.
+        for height in ((2**62 // 5) * 5, (2**62 // 5) * 5 + 500):
+            for transposed in (False, True):
+                wire = (
+                    Rect(-height, 0, height, 140)
+                    if transposed
+                    else Rect(0, -height, 140, height)
+                )
+                message = _tall_request(height, transposed)
+                with self.subTest(height=height, transposed=transposed):
+                    first = lower.lowered(lowering_pb2.LoweringRequest(first=message))
+                    self.assertEqual(
+                        first.failure.refused.kind, lowering_pb2.Refused.REQUEST
+                    )
+                    self.assertEqual(
+                        first.failure.refused.text,
+                        f"m1 (x): {wire}, with the rules' 140 nm around it, past the 32 "
+                        "bits in which the decks take a coordinate",
+                    )
+                    room = lower.lowered(
+                        lowering_pb2.LoweringRequest(needed_room=message)
+                    )
+                    self.assertTrue(room.no_room)
+
+    def test_the_corners_of_a_layout_past_32_bits(self) -> None:
+        # sky130A's m1, 140 nm wide and apart, at each end of the 32 bits in
+        # which the decks take a coordinate less its 140 nm, and a nm past
+        # it, along x and along y (`_cornered`); and its least width at the
+        # end of the 32 bits in which they take a distance, and past it.
+        tech = _tech()
+        top, bottom = 2**31 - 1, -(2**31)
+
+        def box(r: tuple[int, int, int, int]) -> Footprint:
+            z = [Expr("$zero", v) for v in r]
+            return Footprint("a", "m1", "x", z[0], z[1], z[2], z[3], frozenset({"j"}))
+
+        def refused(r: tuple[int, int, int, int], reach: int) -> str:
+            return (
+                f"m1 (x): {Rect(*r)}, with the rules' {reach} nm around it, past the 32 "
+                "bits in which the decks take a coordinate"
+            )
+
+        at = lambda f: f.shape({"$zero": 0})  # noqa: E731
+        for r, past in (
+            ((top - 640, 0, top - 140, 500), False),
+            ((top - 639, 0, top - 139, 500), True),
+            ((bottom + 140, 0, bottom + 640, 500), False),
+            ((bottom + 139, 0, bottom + 639, 500), True),
+            ((0, top - 640, 500, top - 140), False),
+            ((0, top - 639, 500, top - 139), True),
+            ((0, bottom + 140, 500, bottom + 640), False),
+            ((0, bottom + 139, 500, bottom + 639), True),
+        ):
+            with self.subTest(r=r):
+                found = self._refusal(lambda: proofs._cornered(tech, [box(r)], [], at))
+                self.assertEqual(found, refused(r, 140) if past else None)
+        descriptor = pdks.load("sky130A").descriptor
+        for width, said in (
+            (2**32 - 1, refused((0, 0, 500, 500), 2**32 - 1)),
+            (
+                2**32,
+                f"m1 (x): its least width, {2**32} nm, past the 32 bits in which the "
+                "decks take a distance",
+            ),
+        ):
+            edited = type(descriptor)()
+            edited.CopyFrom(descriptor)
+            for layer in edited.layout.layers:
+                if layer.name == "m1":
+                    layer.min_width_nm = width
+            wide = Tech(Pdk(edited))
+            with self.subTest(width=width):
+                found = self._refusal(
+                    lambda: proofs._cornered(wide, [box((0, 0, 500, 500))], [], at)
+                )
+                self.assertEqual(found, said)
+
+    def test_a_shape_moved_with_its_row(self) -> None:
+        # The frames' requests' later frame moved across by the single-cut
+        # pass so far that its shape's right side stands at 2^63 - 1 nm, or
+        # a nm further (`_moved_with_rows`).
+        message = _frames_request(_frames_rows()).first
+        # The rows' shapes drawn before the routing, as a layout's snapshot
+        # gives them.
+        message.placed.shapes.extend(message.placed.native_rows.shapes)
+        request = messages.request_of_message(message)
+        tech = Tech(Pdk(request.rules))
+        read = reading.read(
+            request, request.graph, request.pins, request.objects, tech=tech
+        )
+        held = reading.rows_held(request, read.graph, request.pins, read.objects, True)
+        self.assertIn("$frame.right", held.free_rows)
+        for by, refused in ((MOST - 1100, False), (MOST - 1099, True)):
+            coordinates = {n: held.rows_at[n] for n in held.free_rows}
+            coordinates["$frame.right"] += by
+            with self.subTest(by=by):
+                found = self._refusal(
+                    lambda: assembly._moved_with_rows(read, held, coordinates, True)
+                )
+                self.assertEqual(
+                    found,
+                    f"m1 (right) {Rect(1000, 0, 1100, 100)}: moved with its row to "
+                    f"{Rect(1000 + by, 0, 1100 + by, 100)}, past the 64 bits in which a "
+                    "shape holds its rectangle"
+                    if refused
+                    else None,
+                )
 
 
 if __name__ == "__main__":

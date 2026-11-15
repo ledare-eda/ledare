@@ -434,25 +434,15 @@ fn transform_name(transform: &EnumValue<Transform>) -> &'static str {
     }
 }
 
-/// The narrower of a rectangle's width and its height, as the rules'
-/// wide space takes it, exact, as the Python's ints are.
-fn narrowest(r: &Rect) -> i128 {
-    let width = i128::from(r.x1) - i128::from(r.x0);
-    let height = i128::from(r.y1) - i128::from(r.y0);
-    width.min(height)
-}
-
 /// The space that `layer`'s metal `width` wide keeps (`_wide_space`,
 /// `Tech::wide_space`), `what` that metal: refused where the width passes
 /// the 64 bits in which the rules take it, before they take it, in the
 /// Python's words.
 fn wide_space(tech: &Tech, layer: &str, width: i128, what: &str) -> Result<i64, Error> {
-    let Ok(taken) = i64::try_from(width) else {
-        return Err(Error::Layout(format!(
-            "{what}: {width} nm wide, past the 64 bits in which the rules take a width"
-        )));
-    };
-    Ok(tech.wide_space(layer, taken)?)
+    placing::wide_space(tech, layer, width, what).map_err(|error| match error {
+        placing::Wider::Layout(text) => Error::Layout(text),
+        placing::Wider::Rules(error) => Error::Rules(error),
+    })
 }
 
 /// `difference` stated (`constraints.add(*difference)`), refused where the
@@ -492,6 +482,67 @@ pub struct Lanes<'a> {
     pub shape_rows: &'a Ordered<Shape, String>,
     pub shape_frames: &'a Ordered<Shape, String>,
     pub rows_at: &'a Ordered<String, i64>,
+}
+
+/// What the accesses' bounds read (`Lanes`), owned, for a lowering's
+/// constraints that outlive its reading: those that a lowering that builds
+/// only gives, which the room reads, its bounds made again with the rows
+/// free (results.py's `Made`, whose `bounds` holds the lanes).
+#[derive(Clone, Debug)]
+pub struct OwnedLanes {
+    graph: Graph,
+    nodes: Ordered<String, Node>,
+    caps: Ordered<String, Vec<Shape>>,
+    access_choice: Ordered<String, Vec<CutChoice>>,
+    placed_shapes: Vec<Shape>,
+    placed_terminals: Ordered<String, Shape>,
+    drawn_by_layer: Ordered<String, Vec<Shape>>,
+    default_space: i64,
+    spaced: Asked,
+    shape_rows: Ordered<Shape, String>,
+    shape_frames: Ordered<Shape, String>,
+    rows_at: Ordered<String, i64>,
+}
+
+impl Lanes<'_> {
+    /// What these lanes read, owned (`OwnedLanes`).
+    pub fn owned(&self) -> OwnedLanes {
+        OwnedLanes {
+            graph: self.graph.clone(),
+            nodes: self.nodes.clone(),
+            caps: self.caps.clone(),
+            access_choice: self.access_choice.clone(),
+            placed_shapes: self.placed_shapes.to_vec(),
+            placed_terminals: self.placed_terminals.clone(),
+            drawn_by_layer: self.drawn_by_layer.clone(),
+            default_space: self.default_space,
+            spaced: self.spaced.clone(),
+            shape_rows: self.shape_rows.clone(),
+            shape_frames: self.shape_frames.clone(),
+            rows_at: self.rows_at.clone(),
+        }
+    }
+}
+
+impl OwnedLanes {
+    /// The lanes, by the rules `tech`, the lowering's own.
+    pub fn lanes<'a>(&'a self, tech: &'a Tech) -> Lanes<'a> {
+        Lanes {
+            tech,
+            graph: &self.graph,
+            nodes: &self.nodes,
+            caps: self.caps.clone(),
+            access_choice: self.access_choice.clone(),
+            placed_shapes: &self.placed_shapes,
+            placed_terminals: self.placed_terminals.clone(),
+            drawn_by_layer: self.drawn_by_layer.clone(),
+            default_space: self.default_space,
+            spaced: &self.spaced,
+            shape_rows: &self.shape_rows,
+            shape_frames: &self.shape_frames,
+            rows_at: &self.rows_at,
+        }
+    }
 }
 
 /// The pads at a node as a caller gives them (`capsf`), by option where
@@ -704,7 +755,7 @@ fn lane_metal<S: Solver + Clone>(
                     .max(wide_space(
                         tech,
                         &shape.layer,
-                        narrowest(&r),
+                        placing::narrowest(&r),
                         &format!(
                             "{}: native {} ({}) {r}",
                             access.name, shape.layer, shape.net
@@ -713,7 +764,7 @@ fn lane_metal<S: Solver + Clone>(
                     .max(wide_space(
                         tech,
                         &own.layer,
-                        narrowest(&own.rect),
+                        placing::narrowest(&own.rect),
                         &format!(
                             "{}: its landing's {} pad {}",
                             access.name, own.layer, own.rect

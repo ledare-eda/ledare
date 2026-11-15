@@ -26,7 +26,12 @@ from ic.ledare.layout.routing.lowering.constraints import Constraints
 from ic.ledare.layout.routing.lowering.graph_rows import Track
 from ic.ledare.layout.routing.lowering.keep_off import Gate, check_kept_off
 from ic.ledare.layout.routing.lowering.open_orders import Opened, ordered
-from ic.ledare.layout.routing.lowering.placing import Expr, Footprint, fixed
+from ic.ledare.layout.routing.lowering.placing import (
+    Expr,
+    Footprint,
+    fixed,
+    wide_space,
+)
 from ic.ledare.layout.routing.lowering.proofs import one_conductor
 from ic.ledare.layout.routing.lowering.request import Request
 from ic.ledare.layout.routing.lowering.results import CutChoice, Drawn
@@ -140,19 +145,26 @@ def _native_joins(
     """``footprints`` with the fill between each access's pad and its
     native bar appended, where a narrow escape leaves a notch under the
     layer's space between them, and they overlap across the lane by the
-    layer's least width (`filled`)."""
+    layer's least width (`filled`). Refused where the bar, which the
+    accesses' bounds found covering the access's window, no longer covers it
+    where the single-cut pass moves the rows: a request that the decoding
+    takes (decisions/authored_routing.md, "The lowering's requests and its
+    results ... are messages ...")."""
     for access in graph.accesses:
         terminal = terminals[access.pin]
-        native = max(
-            (
-                s.rect
-                for s in base_shapes
-                if s.layer == terminal.layer
-                and s.net == terminal.net
-                and s.rect.contains(terminal.rect)
-            ),
-            key=lambda r: (r.area, r.x0, r.y0, r.x1, r.y1),
-        )
+        covering = [
+            s.rect
+            for s in base_shapes
+            if s.layer == terminal.layer
+            and s.net == terminal.net
+            and s.rect.contains(terminal.rect)
+        ]
+        if not covering:
+            raise LayoutError(
+                f"{access.name}: native access window is not covered by existing "
+                "same-net metal where the single-cut pass moves the rows"
+            )
+        native = max(covering, key=lambda r: (r.area, r.x0, r.y0, r.x1, r.y1))
         pad = Rect.bounding(
             s.rect for s in caps[access.landing] if s.layer == terminal.layer
         )
@@ -237,10 +249,22 @@ def _pad_joins(
         )
         for i, ((a, ar), (b, br)) in enumerate(zip(pads_on_run, pads_on_run[1:])):
             gap = br.x0 - ar.x1 if horizontal else br.y0 - ar.y1
+            # The rules take a width in 64 bits: refused past them, before
+            # they take it.
             space = max(
                 tech.space(first.layer),
-                tech.wide_space(first.layer, min(ar.width, ar.height)),
-                tech.wide_space(first.layer, min(br.width, br.height)),
+                wide_space(
+                    tech,
+                    first.layer,
+                    min(ar.width, ar.height),
+                    f"the fills of run {first.name}: {a.owner}'s {a.layer} pad {ar}",
+                ),
+                wide_space(
+                    tech,
+                    first.layer,
+                    min(br.width, br.height),
+                    f"the fills of run {first.name}: {b.owner}'s {b.layer} pad {br}",
+                ),
             )
             if not 0 < gap < space:
                 continue
@@ -527,9 +551,26 @@ def _facing_pairs(
     `_joined_gaps` orders them, its gap and its fill's rectangle first,
     with the fill, its rectangle and its axis. A fill beside a shape drawn
     before the routing names the routing's object alone (``Footprint.of``),
-    as the native fills do."""
+    as the native fills do. A width past the 64 bits in which the rules
+    take one is refused before they take it, the first in the members'
+    order."""
+    net = members[0].net if members else ""
+
+    def what(i: int) -> str:
+        # Which shape's width the rules can't take.
+        if i < routed:
+            return (
+                f"the fills of {layer} ({net}): {members[i].owner}'s shape {rects[i]}"
+            )
+        return (
+            f"the fills of {layer} ({net}): a shape drawn before the routing {rects[i]}"
+        )
+
     widest = max(
-        (tech.wide_space(layer, min(r.width, r.height)) for r in rects),
+        (
+            wide_space(tech, layer, min(r.width, r.height), what(i))
+            for i, r in enumerate(rects)
+        ),
         default=0,
     )
     reach = max(tech.space(layer), widest)
@@ -546,8 +587,8 @@ def _facing_pairs(
                 continue
             space = max(
                 tech.space(layer),
-                tech.wide_space(layer, min(r.width, r.height)),
-                tech.wide_space(layer, min(s.width, s.height)),
+                wide_space(tech, layer, min(r.width, r.height), what(i)),
+                wide_space(tech, layer, min(s.width, s.height), what(j)),
             )
             across_y = min(r.y1, s.y1) - max(r.y0, s.y0)
             across_x = min(r.x1, s.x1) - max(r.x0, s.x0)
@@ -810,10 +851,22 @@ def _native_end(
         e0 if p0 >= n0 else Expr("$zero", n0),
         e1 if p1 <= n1 else Expr("$zero", n1),
     )
+    # The rules take a width in 64 bits: refused past them, before they
+    # take it.
     space = max(
         tech.space(pad.layer),
-        tech.wide_space(pad.layer, min(native.width, native.height)),
-        tech.wide_space(pad.layer, min(r.width, r.height)),
+        wide_space(
+            tech,
+            pad.layer,
+            min(native.width, native.height),
+            f"the fill of {run.name}'s end: native {pad.layer} ({pad.net}) {native}",
+        ),
+        wide_space(
+            tech,
+            pad.layer,
+            min(r.width, r.height),
+            f"the fill of {run.name}'s end: {pad.owner}'s {pad.layer} pad {r}",
+        ),
     )
     if not 0 < gap < space:
         return None

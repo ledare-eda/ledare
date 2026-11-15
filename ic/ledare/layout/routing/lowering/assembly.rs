@@ -6,16 +6,23 @@
 //! (`discovery`): the rows' relations in the discovery problem, the
 //! keep-off where nothing asks for it, and the rows' span in the solve;
 //! the orders that the graph leaves open (`orders_opened`), whose
-//! `discovered` event it writes; and the one solve of a pass with no
-//! choices of cuts (`solved`): what joins the solve after the discovery,
-//! the accesses' bounds, the solve under the objective (`decide`) and the
-//! coordinates settled. A pass that builds only (`build_only`) gives its
-//! constraints (`Built`). What it stops short of, the decide pass's
-//! selection and decision, the keep-off that something asks for, and the
-//! realization, comes with step 7's later parts and step 8
-//! (`Error::NotYet`).
+//! `discovered` event it writes; the one solve of a pass with no choices
+//! of cuts (`solved`): what joins the solve after the discovery, the
+//! accesses' bounds, the solve under the objective (`decide`) and the
+//! coordinates settled; and the realization of a pass that draws nothing,
+//! the single-cut pass (`realized`): what it moves with the rows, the
+//! fills (the crate `realization`) and the proof (`proofs::lacks`), which
+//! give what it would draw (`FirstPass`). A pass that builds only
+//! (`build_only`) gives its constraints (`Built`), with what the accesses'
+//! bounds read, which the room makes again. What it stops short of, the
+//! decide pass's selection and decision, the keep-off that something asks
+//! for, and a drawing's realization, comes with step 7's later parts and
+//! step 8 (`Error::NotYet`).
 
 use std::collections::{BTreeSet, HashMap};
+
+use geometry::Rect;
+use graph_rows::OwnedLanes;
 
 use constraints::Constraints;
 use exact::Ordered;
@@ -25,10 +32,10 @@ use keep_off::{KeptOff, classifying, kept_off};
 use lowered_rows::Object;
 use metric::Solver;
 use open_orders::{Opened, Opening, opened_orders, state_held};
-use placing::Wide;
+use placing::{Coordinates, Footprint, Wide};
 use reading::{Read, RowsHeld};
 use request::Request;
-use results::{AccessBound, Clusters, Crossing, CutChoice, Found};
+use results::{AccessBound, Clusters, Crossing, CutChoice, FirstPass, Found};
 use row_places::InSolve;
 use shapes::Shape;
 use tech::Tech;
@@ -164,6 +171,25 @@ impl From<via_rows::Error> for Error {
     }
 }
 
+impl From<realization::Error> for Error {
+    fn from(error: realization::Error) -> Error {
+        match error {
+            realization::Error::Layout(text) => Error::Layout(text),
+            realization::Error::Rules(error) => Error::Rules(error),
+        }
+    }
+}
+
+impl From<proofs::Failed> for Error {
+    fn from(error: proofs::Failed) -> Error {
+        match error {
+            proofs::Failed::Layout(text) => Error::Layout(text),
+            proofs::Failed::Metric(error) => Error::from(error),
+            proofs::Failed::Rules(error) => Error::Rules(error),
+        }
+    }
+}
+
 /// How a lowering lowers (`lower`'s keywords): with `build_only`, it gives
 /// its constraints once it has made them (`Built`); with `dry`, every gap
 /// between the rows is free, the pass that decides nothing, as the
@@ -195,15 +221,29 @@ pub struct How<'a> {
 pub type Held = Vec<(SpatialOrder, Option<SpatialOrder>)>;
 
 /// What a lowering that builds only made (`Built`): its constraints and
-/// the count of what they were given, the shapes that its discovery found
-/// to cross a matched band, and, where it built on through its completion,
-/// the orders by which its solve holds those that the layout states
-/// (`Opened.held`), else none.
+/// the count of what they were given, what its accesses' bounds read
+/// (results.py's `Made`, whose `bounds` holds them), the shapes that its
+/// discovery found to cross a matched band, and, where it built on through
+/// its completion, the orders by which its solve holds those that the
+/// layout states (`Opened.held`), else none.
 pub struct Built<S: Solver + Clone> {
     pub constraints: Constraints<S>,
     pub added: usize,
+    pub bounds: OwnedLanes,
     pub crossed: BTreeSet<Crossing>,
     pub held: Held,
+}
+
+impl<S: Solver + Clone> Built<S> {
+    /// What the room reads of it (`Made`), its accesses' bounds by the
+    /// rules `tech`, the lowering's own.
+    pub fn made<'a>(&'a self, tech: &'a Tech) -> least_gaps::Made<'a, S> {
+        least_gaps::Made {
+            constraints: &self.constraints,
+            given: self.added,
+            lanes: self.bounds.lanes(tech),
+        }
+    }
 }
 
 /// What a lowering states after the graph's relations and before its
@@ -220,7 +260,6 @@ struct Discovery {
 /// picture leaves open as the solve takes them, with the ties of their
 /// choices, and what the discovery found of both (`_Orders`).
 struct Orders {
-    #[allow(dead_code)]
     clustered: Clusters,
     opened: Opened,
     ties: Vec<String>,
@@ -417,9 +456,11 @@ fn add<S: Solver + Clone>(constraints: &mut Constraints<S>, d: &Wide) -> Result<
 /// choice, the coordinates, and the accesses' bounds that the drawing
 /// carries.
 pub struct Solved {
-    pub chosen: Ordered<String, usize>,
-    pub coordinates: Vec<(String, i128)>,
-    pub access_bounds: Vec<AccessBound>,
+    #[allow(dead_code, reason = "a drawing's realization, step 8's, reads it")]
+    chosen: Ordered<String, usize>,
+    coordinates: Vec<(String, i128)>,
+    #[allow(dead_code, reason = "a drawing's realization, step 8's, reads it")]
+    access_bounds: Vec<AccessBound>,
 }
 
 /// The option that the solve takes of each of `choices` (`_decide`): where
@@ -580,21 +621,219 @@ fn solved<S: Solver + Clone>(
     })
 }
 
-/// A pass as far as its solve (`_Solved`, with what it read): its
-/// Constraints, settled; the orders that the graph leaves open as the solve
-/// took them, with the ties of their choices; and what the solve decided.
-pub struct Pass<S: Solver + Clone> {
-    pub constraints: Constraints<S>,
-    pub opened: Opened,
-    pub order_ties: Vec<String>,
-    pub solved: Solved,
-}
-
 /// What a lowering gave: its constraints, where it builds only (`Built`);
-/// its solve, which the realization, not ported yet, draws from.
+/// or, where it draws nothing (`dry`), what it would draw and what it found
+/// in its discovery problem (`Dried`, `FirstPass`).
 pub enum Lowered<S: Solver + Clone> {
     Built(Box<Built<S>>),
-    Solved(Box<Pass<S>>),
+    Dried(Box<(FirstPass, Found)>),
+}
+
+/// What moves of a request's shapes drawn before the routing, pins and
+/// objects with the rows, where the single-cut pass moves the rows and the
+/// frames by `moved`, by their variables (row_places.py's `moves`): across
+/// with its frame, up with its row.
+fn moves(
+    moved: &HashMap<String, i128>,
+    frame: Option<&String>,
+    row: Option<&String>,
+) -> (i128, i128) {
+    let by = |variable: Option<&String>| {
+        variable
+            .and_then(|v| moved.get(v.as_str()))
+            .copied()
+            .unwrap_or(0)
+    };
+    (by(frame), by(row))
+}
+
+/// `rect` moved by `(dx, dy)`, refused where it passes the 64 bits in
+/// which a shape holds its rectangle, `what` the shape, a pin or an object:
+/// a value that the single-cut pass derives from the request that no shape
+/// holds, refused where it moves it, in both programs.
+fn moved_rect(rect: &Rect, (dx, dy): (i128, i128), what: &str) -> Result<Rect, Error> {
+    let [x0, y0, x1, y1] = [(rect.x0, dx), (rect.y0, dy), (rect.x1, dx), (rect.y1, dy)]
+        .map(|(edge, by)| i128::from(edge) + by);
+    let held = [x0, y0, x1, y1].map(|v| i64::try_from(v).ok());
+    match held {
+        [Some(x0), Some(y0), Some(x1), Some(y1)] => Ok(Rect::new(x0, y0, x1, y1)),
+        _ => Err(Error::Layout(format!(
+            "{what}: moved with its row to ({}, {})-({}, {}) um, past the 64 bits in which a \
+             shape holds its rectangle",
+            placing::um(x0),
+            placing::um(y0),
+            placing::um(x1),
+            placing::um(y1)
+        ))),
+    }
+}
+
+/// What a pass draws on: the shapes drawn before the routing, the pins and
+/// the objects, as the single-cut pass moves them with the rows.
+struct Moved {
+    base_shapes: Vec<Shape>,
+    terminals: Ordered<String, Shape>,
+    objects: Ordered<String, Object>,
+}
+
+/// `read`'s shapes drawn before the routing, its pins and its objects, as
+/// the single-cut pass moves them with the rows (`_moved_with_rows`):
+/// where it draws nothing (`dry`) and the solve places rows, what stands on
+/// them moves with them, as its relations move it, rather than the rows
+/// placed again. Each refused, shapes then pins then objects, where its
+/// rectangle passes 64 bits.
+fn moved_with_rows(
+    read: &Read<'_>,
+    held_rows: &RowsHeld<'_>,
+    coordinates: &Coordinates,
+    dry: bool,
+) -> Result<Moved, Error> {
+    let mut found = Moved {
+        base_shapes: read.base_shapes.clone(),
+        terminals: read.terminals.clone(),
+        objects: read.objects.clone(),
+    };
+    if !(dry && !held_rows.free_rows.is_empty()) {
+        return Ok(found);
+    }
+    let moved: HashMap<String, i128> = held_rows
+        .free_rows
+        .iter()
+        .map(|n| {
+            let at = coordinates
+                .get(n.as_str())
+                .unwrap_or_else(|| panic!("KeyError: '{n}'"));
+            let placed = held_rows
+                .rows_at
+                .get(n.as_str())
+                .unwrap_or_else(|| panic!("KeyError: '{n}'"));
+            (n.clone(), at - i128::from(*placed))
+        })
+        .collect();
+    for s in &mut found.base_shapes {
+        let by = moves(
+            &moved,
+            held_rows.shape_frames.get(s),
+            held_rows.shape_rows.get(s),
+        );
+        let what = format!("{} ({}) {}", s.layer, s.net, s.rect);
+        s.rect = moved_rect(&s.rect, by, &what)?;
+    }
+    let mut terminals = Ordered::new();
+    for (n, t) in found.terminals.iter() {
+        let by = moves(
+            &moved,
+            held_rows.pin_frames.get(n),
+            held_rows.pin_rows.get(n),
+        );
+        let mut t = t.clone();
+        t.rect = moved_rect(&t.rect, by, &format!("pin {n}"))?;
+        terminals.insert(n.clone(), t);
+    }
+    found.terminals = terminals;
+    let mut objects = Ordered::new();
+    for (n, o) in found.objects.iter() {
+        let by = moves(
+            &moved,
+            held_rows.object_frames.get(n),
+            held_rows.object_rows.get(n),
+        );
+        let mut o = o.clone();
+        o.rect = moved_rect(&o.rect, by, &format!("object {n}"))?;
+        objects.insert(n.clone(), o);
+    }
+    found.objects = objects;
+    Ok(found)
+}
+
+/// The fills appended to the footprints (`realization::filled`) and the
+/// proof (`proofs::lacks`) of a dry pass (`_filled_and_proven`), which
+/// gives what it would draw (`FirstPass`), whether or not its proof lacks
+/// a separation.
+fn filled_and_proven<S: Solver + Clone>(
+    read: &Read<'_>,
+    assembled: &mut Assembled<'_, '_, S>,
+    moved: &Moved,
+    coordinates: &Coordinates,
+    clustered: &Clusters,
+) -> Result<FirstPass, Error> {
+    let given = realization::Given {
+        request: read.request,
+        tech: read.tech,
+        graph: &read.graph,
+        nodes: &read.nodes,
+        alias: &read.alias,
+        terminals: &moved.terminals,
+        caps: &assembled.pad_sets.caps,
+        runs: &read.runs,
+        tracks: &read.tracks,
+        continued: &read.continued,
+        base_shapes: &moved.base_shapes,
+        joints: &assembled.joints,
+        coordinates,
+    };
+    let one = realization::filled(&given, &mut assembled.footprints)?;
+    let at = |f: &Footprint| f.shape(coordinates);
+    let is_one = |a: &Footprint, b: &Footprint| one.is_one(a, b, &read.continued);
+    // Every separation that the proof lacks; the single-cut pass draws
+    // nothing, and what counts is the proof of the pass that draws.
+    proofs::lacks(
+        read.tech,
+        &mut assembled.constraints,
+        &assembled.footprints,
+        &moved.base_shapes,
+        &assembled.joints,
+        &moved.objects,
+        &read.places,
+        &read.spaced,
+        clustered,
+        &at,
+        &is_one,
+    )?;
+    let mut points = Ordered::new();
+    for (name, _) in read.nodes.iter() {
+        let (x, y) = (format!("{name}.x"), format!("{name}.y"));
+        if let (Some(&x), Some(&y)) = (coordinates.get(&x), coordinates.get(&y)) {
+            // A point within 64 bits, as each footprint at it was, which
+            // `Footprint::shape` narrowed before.
+            let narrow = |v: i128| i64::try_from(v).expect("a point of 64 bits");
+            points.insert(name.clone(), (narrow(x), narrow(y)));
+        }
+    }
+    Ok(FirstPass {
+        points,
+        drawn: assembled
+            .footprints
+            .iter()
+            .map(|f| (f.owner.clone(), at(f)))
+            .collect(),
+        base: moved.base_shapes.clone(),
+        nets: read.nets.clone(),
+        terminals: moved.terminals.clone(),
+    })
+}
+
+/// The realization from the solved geometry (`_realized`), of a pass that
+/// draws nothing (`dry`): the chosen pads, none in the single-cut pass;
+/// what it moves with the rows (`moved_with_rows`); and the fills and the
+/// proof (`filled_and_proven`), which give what it would draw. A drawing's
+/// realization, its cuts and what it draws, isn't ported yet
+/// (`Error::NotYet`).
+fn realized<S: Solver + Clone>(
+    read: &Read<'_>,
+    held_rows: &RowsHeld<'_>,
+    assembled: &mut Assembled<'_, '_, S>,
+    orders: &Orders,
+    solved: &Solved,
+    how: &How<'_>,
+) -> Result<FirstPass, Error> {
+    if !how.dry || !how.choices.is_empty() {
+        // A drawing's realization: step 7's third part and step 8.
+        return Err(Error::NotYet);
+    }
+    let coordinates: Coordinates = solved.coordinates.iter().cloned().collect();
+    let moved = moved_with_rows(read, held_rows, &coordinates, how.dry)?;
+    filled_and_proven(read, assembled, &moved, &coordinates, &orders.clustered)
 }
 
 /// One lowering of a request's (assembly.py's `lower`), of `graph` on what
@@ -653,9 +892,11 @@ pub fn lower<S: Solver + Clone>(
     let discovery = match discovered {
         Discovered::Built(crossed) => {
             let added = found.constraints.added().len();
+            let bounds = found.lanes.owned();
             return Ok(Lowered::Built(Box::new(Built {
                 constraints: found.constraints,
                 added,
+                bounds,
                 crossed,
                 held: Vec::new(),
             })));
@@ -666,10 +907,10 @@ pub fn lower<S: Solver + Clone>(
     let mut opened = Opened::default();
     // The one solve, as decisions/authored_routing.md's contract reads: the
     // orders that the picture leaves open, the choices as rows of the
-    // solve, and the solve under the objective; a ConstraintError on the
-    // way carries what the room's request reads of it.
-    let mut order_ties = Vec::new();
-    let attempt = (|| -> Result<Result<Solved, Held>, Error> {
+    // solve, and the solve under the objective; and the realization from
+    // the solved geometry. A ConstraintError on the way carries what the
+    // room's request reads of it.
+    let attempt = (|| -> Result<Result<(FirstPass, Found), Held>, Error> {
         if let Some(conflict) = &discovery.kept.ruled_out {
             return Err(Error::from(metric::Error::of(conflict.clone())));
         }
@@ -688,21 +929,18 @@ pub fn lower<S: Solver + Clone>(
             return Ok(Err(orders.opened.held.clone()));
         }
         let solution = solved(read, &held_rows, &mut found, &discovery, &orders, how)?;
-        order_ties = orders.ties;
-        Ok(Ok(solution))
+        let first = realized(read, &held_rows, &mut found, &orders, &solution, how)?;
+        Ok(Ok((first, orders.found)))
     })();
     match attempt {
-        Ok(Ok(solution)) => Ok(Lowered::Solved(Box::new(Pass {
-            constraints: found.constraints,
-            opened,
-            order_ties,
-            solved: solution,
-        }))),
+        Ok(Ok(dried)) => Ok(Lowered::Dried(Box::new(dried))),
         Ok(Err(held)) => {
             let added = found.constraints.added().len();
+            let bounds = found.lanes.owned();
             Ok(Lowered::Built(Box::new(Built {
                 constraints: found.constraints,
                 added,
+                bounds,
                 crossed,
                 held,
             })))

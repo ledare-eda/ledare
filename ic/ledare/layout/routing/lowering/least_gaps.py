@@ -8,7 +8,7 @@ from collections.abc import Collection, Mapping, Sequence
 from itertools import pairwise
 
 from ic.ledare.layout.errors import LayoutError
-from ic.ledare.layout.routing.lowering.constraints import Constraints
+from ic.ledare.layout.routing.lowering.constraints import Constraints, in_64_bits
 from ic.ledare.layout.routing.lowering.failures import Undetermined
 from ic.ledare.layout.routing.lowering.metric import (
     BoxDependent,
@@ -156,23 +156,37 @@ def lowest_room(
     except LayoutError:
         return None  # the solver didn't settle it
     lowest[names[-1]] = rows[-1].offset
-    return Room(
-        tuple(
+    gaps: list[RowGap] = []
+    for upper, lower, u, v, loose in zip(
+        rows, rows[1:], names, names[1:], free, strict=False
+    ):
+        apart = upper.envelope.y0 - lower.envelope.y1
+        least = apart + (lowest[u] - upper.offset) - (lowest[v] - lower.offset)
+        between = f"{upper.name} to {lower.name}"
+        gaps.append(
             RowGap(
                 upper.name,
                 lower.name,
-                upper.envelope.y0 - lower.envelope.y1,
-                upper.envelope.y0
-                - lower.envelope.y1
-                + (lowest[u] - upper.offset)
-                - (lowest[v] - lower.offset),
+                _gap_held(between, apart),
+                _gap_held(between, least),
                 loose,
             )
-            for upper, lower, u, v, loose in zip(
-                rows, rows[1:], names, names[1:], free, strict=False
-            )
         )
-    )
+    return Room(tuple(gaps))
+
+
+def _gap_held(between: str, value: int) -> int:
+    """``value``, the room's gap ``between`` two rows or frames, which its
+    message holds in 64 bits: refused past them, before a `RowGap` or a
+    `FrameGap` holds it, a value derived from the request that the lowering
+    doesn't take (decisions/authored_routing.md, "The lowering's requests
+    and its results ... are messages ...")."""
+    if not in_64_bits(value):
+        raise LayoutError(
+            f"the gap {between}: {value} nm, past the 64 bits in which its message "
+            "holds it"
+        )
+    return value
 
 
 def _undetermined(error: BoxDependent | Unanchored) -> Undetermined:
@@ -321,15 +335,18 @@ def _frames_held(
     and frames' offsets freed (`_frames_room`), with each frame's aligned
     row held where it stands (``kept``), each gap between the rows and
     between the frames at least as wide as placed, and, with ``hold``,
-    those that the layout pins as they are, and the rows' latch-up
-    reaches."""
+    those that the layout pins as they are, a gap of rows that the layout
+    states none of pinned, and the rows' latch-up reaches."""
     rows = placed.rows
+    # None of the gaps stated is each pinned, as the decoding and the
+    # passes read it (`row_places._stated_gaps`).
+    free = placed.free or (False,) * len(placed.adjacent)
     # In the rows' order, which the room's rows keep: frame by frame.
     for i in sorted(kept):
         why = "the alignment, where it stands"
         freed.add("$zero", names[i], rows[i].offset, why)
         freed.add(names[i], "$zero", -rows[i].offset, why)
-    for (u, v), loose in zip(placed.adjacent, placed.free, strict=True):
+    for (u, v), loose in zip(placed.adjacent, free, strict=True):
         upper, lower = rows[u], rows[v]
         apart = upper.offset - lower.offset
         between = f"{upper.name} above {lower.name}"
@@ -409,33 +426,39 @@ def _frames_gaps(
     """The gaps between each frame's rows and between the frames, left to
     right, as placed and where ``values``, the least room's, put them."""
     rows = placed.rows
-    gaps = tuple(
-        RowGap(
-            rows[u].name,
-            rows[v].name,
-            rows[u].envelope.y0 - rows[v].envelope.y1,
-            rows[u].envelope.y0
-            - rows[v].envelope.y1
+    # None of the gaps stated is each pinned (`_frames_held`).
+    free = placed.free or (False,) * len(placed.adjacent)
+    gaps: list[RowGap] = []
+    for (u, v), loose in zip(placed.adjacent, free, strict=True):
+        apart = rows[u].envelope.y0 - rows[v].envelope.y1
+        least = (
+            apart
             + (values[names[u]] - rows[u].offset)
-            - (values[names[v]] - rows[v].offset),
-            loose,
-            rows[u].frame,
+            - (values[names[v]] - rows[v].offset)
         )
-        for (u, v), loose in zip(placed.adjacent, placed.free, strict=True)
-    )
-    between = tuple(
-        FrameGap(
-            a.name,
-            b.name,
-            b.envelope.x0 - a.envelope.x1,
-            b.envelope.x0
-            - a.envelope.x1
+        named = f"{rows[u].name} to {rows[v].name}"
+        gaps.append(
+            RowGap(
+                rows[u].name,
+                rows[v].name,
+                _gap_held(named, apart),
+                _gap_held(named, least),
+                loose,
+                rows[u].frame,
+            )
+        )
+    between: list[FrameGap] = []
+    for (a, b), loose in zip(pairwise(placed.frames), placed.frames_free, strict=True):
+        apart = b.envelope.x0 - a.envelope.x1
+        least = (
+            apart
             + (values["$frame." + b.name] - b.offset)
-            - (values["$frame." + a.name] - a.offset),
-            loose,
+            - (values["$frame." + a.name] - a.offset)
         )
-        for (a, b), loose in zip(
-            pairwise(placed.frames), placed.frames_free, strict=True
+        named = f"frame {a.name} to frame {b.name}"
+        between.append(
+            FrameGap(
+                a.name, b.name, _gap_held(named, apart), _gap_held(named, least), loose
+            )
         )
-    )
-    return gaps, between
+    return tuple(gaps), tuple(between)

@@ -1,8 +1,8 @@
 //! The passes' entries as far as the port goes, each answer the Python's
-//! from a scratch run of the same request (scratch/step7a/probe.py's
+//! from a scratch run of the same request (scratch/step7b/probe.py's
 //! `passes_cases`), its library made to stop where the Rust does: the
-//! single-cut pass's realization, the keep-off that something asks for,
-//! a room after its builds and the build with a failed pass's crossings.
+//! decide pass's selection, a drawing's realization and the keep-off that
+//! something asks for.
 //! A first request, the room of its failure and the room that it needs,
 //! of the reading's request (`request_testing::rich`) without its order,
 //! and of each of its edits: of the rows, in a stack and in frames side by
@@ -12,7 +12,12 @@
 //! each failure the Python's, its words and its message's bytes, the first
 //! that it meets, each that gets as far as the Rust goes "not yet", and
 //! the events that its trace holds by then, by their bytes' digest, each
-//! conflict's message cleared, as the Rust writes it.
+//! conflict's message cleared, as the Rust writes it. And room_of_test.py's
+//! cases, each request built through `Layout` as that test builds it, with
+//! the Python's result and events, which room_cases.py writes in the build;
+//! and the room's builds of a failed lowering's constraints, without a
+//! solve; and the review's frames past 64 bits, and a wire and metal of
+//! its net that face each other along more than 64 bits.
 
 use buffa::Message;
 use lowering_rust_proto::ledare::lowering;
@@ -267,6 +272,24 @@ fn frame_edge(m: &mut lowering::Request) {
     native(m).edges[0].top.get_or_insert_default().above = i64::MAX - 100;
 }
 
+/// The left frame of two rows, upper and low below it, their gap's least 0
+/// and none stated, which reads as pinned.
+fn frame_of_two(m: &mut lowering::Request) {
+    framed(m);
+    let rows = native(m);
+    let low = placed::Row {
+        name: "low".into(),
+        offset: -1200,
+        frame: "left".into(),
+        envelope: buffa::MessageField::some(rect(-500, -1500, 500, -900)),
+        ..Default::default()
+    };
+    rows.rows.insert(1, low);
+    rows.frames[0].rows = vec!["upper".into(), "low".into()];
+    rows.least = vec![0];
+    rows.stated.clear();
+}
+
 fn frames_pinned(m: &mut lowering::Request) {
     framed(m);
     native(m).frame_gaps = vec![gap(300, false)];
@@ -419,6 +442,7 @@ fn cases() -> Vec<(&'static str, Vec<Edit>)> {
     vec![
         ("base", vec![base]),
         ("frames", vec![framed]),
+        ("frame of two rows, no gap stated", vec![frame_of_two]),
         ("frame across past 64 bits", vec![frame_across]),
         ("frame edge past 64 bits", vec![frame_edge]),
         ("frames pinned", vec![frames_pinned]),
@@ -469,42 +493,63 @@ const EXPECTED: &[(&str, &str, &str, &str, &str)] = &[
         "first",
         "not yet",
         "",
-        "8 07b1c77747c9b24c059faf502ff71a45a659e5c976477f11f9f903aead7b2943",
+        "9 dc52fdf4e81c5bfecf2e4ba82abede528ae99bade8d2f80d66cb8b45369846a1",
     ),
     (
         "base",
         "room_of",
-        "not yet",
+        "room",
         "",
         "3 9adcffade95b17f3f6b8e4738f7cc86dab8e36c7980f106a649abca05902cd86",
     ),
     (
         "base",
         "needed_room",
-        "not yet",
+        "room",
         "",
-        "8 c51a5d3e84d60d68b77fea8f9a4576d5ba04f875c918578de4d33bedbb507090",
+        "10 a1bf74a9e45158917ae4f5ff334a280d530354364e98f037edaedfb69765a27b",
     ),
     (
         "frames",
         "first",
         "not yet",
         "",
-        "8 7da6120442287115dfbca907da61cf3f1eda1a4daa32bd8055c4f19177e0edcf",
+        "9 f018bdf029b47dd531a13560759c967feee370b95cfd0563d56b3ec8918c3f4e",
     ),
     (
         "frames",
         "room_of",
-        "not yet",
+        "room",
         "",
-        "3 7e299e129528b5787f996366ffcf7e2e3edcaeecad8a4fa49c7a63364fd71b1a",
+        "8 94353994c40c279606ab7848360d44af69e81c95f620e0fb5213fa479f4e261d",
     ),
     (
         "frames",
         "needed_room",
+        "room",
+        "",
+        "15 32c2bfdaca8f3239cea1362184490b15dff822f70190ee97484cfb4b408a89e7",
+    ),
+    (
+        "frame of two rows, no gap stated",
+        "first",
         "not yet",
         "",
-        "8 014597ebd1602613dff5bcf6f31b594e84c325425c8ea9a011021c24e5c0274b",
+        "10 e24fe7b840f1fba17cdb3916d047119c1a8afb96269cbf9dc0995b1e20fe215b",
+    ),
+    (
+        "frame of two rows, no gap stated",
+        "room_of",
+        "room",
+        "",
+        "8 3b571fbcff39bd8aaedb3a63e36775a655de5b24dbc5d9f31bb138b3b1b7a6ce",
+    ),
+    (
+        "frame of two rows, no gap stated",
+        "needed_room",
+        "room",
+        "",
+        "16 d8cf540c55056b17ae6afee6ef857b1cd84276acb69ee075cfcca027ca386f01",
     ),
     (
         "frame across past 64 bits",
@@ -516,9 +561,9 @@ const EXPECTED: &[(&str, &str, &str, &str, &str)] = &[
     (
         "frame across past 64 bits",
         "room_of",
-        "not yet",
+        "room",
         "",
-        "3 7e299e129528b5787f996366ffcf7e2e3edcaeecad8a4fa49c7a63364fd71b1a",
+        "8 94353994c40c279606ab7848360d44af69e81c95f620e0fb5213fa479f4e261d",
     ),
     (
         "frame across past 64 bits",
@@ -537,9 +582,9 @@ const EXPECTED: &[(&str, &str, &str, &str, &str)] = &[
     (
         "frame edge past 64 bits",
         "room_of",
-        "not yet",
+        "room",
         "",
-        "3 7e299e129528b5787f996366ffcf7e2e3edcaeecad8a4fa49c7a63364fd71b1a",
+        "8 94353994c40c279606ab7848360d44af69e81c95f620e0fb5213fa479f4e261d",
     ),
     (
         "frame edge past 64 bits",
@@ -553,21 +598,21 @@ const EXPECTED: &[(&str, &str, &str, &str, &str)] = &[
         "first",
         "not yet",
         "",
-        "8 7da6120442287115dfbca907da61cf3f1eda1a4daa32bd8055c4f19177e0edcf",
+        "9 f018bdf029b47dd531a13560759c967feee370b95cfd0563d56b3ec8918c3f4e",
     ),
     (
         "frames pinned",
         "room_of",
-        "not yet",
+        "room",
         "",
-        "3 7e299e129528b5787f996366ffcf7e2e3edcaeecad8a4fa49c7a63364fd71b1a",
+        "8 94353994c40c279606ab7848360d44af69e81c95f620e0fb5213fa479f4e261d",
     ),
     (
         "frames pinned",
         "needed_room",
-        "not yet",
+        "room",
         "",
-        "8 014597ebd1602613dff5bcf6f31b594e84c325425c8ea9a011021c24e5c0274b",
+        "15 2098d748bcbe078247bd6a1f6d82beba2e86d50f0b2d7b4e8a67adeb9ae178a3",
     ),
     (
         "frames align short",
@@ -663,9 +708,9 @@ const EXPECTED: &[(&str, &str, &str, &str, &str)] = &[
     (
         "stepped twice",
         "room_of",
-        "not yet",
+        "room",
         "",
-        "3 7e299e129528b5787f996366ffcf7e2e3edcaeecad8a4fa49c7a63364fd71b1a",
+        "8 94353994c40c279606ab7848360d44af69e81c95f620e0fb5213fa479f4e261d",
     ),
     (
         "stepped twice",
@@ -684,9 +729,9 @@ const EXPECTED: &[(&str, &str, &str, &str, &str)] = &[
     (
         "owned elsewhere",
         "room_of",
-        "not yet",
+        "room",
         "",
-        "3 7e299e129528b5787f996366ffcf7e2e3edcaeecad8a4fa49c7a63364fd71b1a",
+        "8 94353994c40c279606ab7848360d44af69e81c95f620e0fb5213fa479f4e261d",
     ),
     (
         "owned elsewhere",
@@ -705,9 +750,9 @@ const EXPECTED: &[(&str, &str, &str, &str, &str)] = &[
     (
         "edges empty",
         "room_of",
-        "not yet",
+        "room",
         "",
-        "3 7e299e129528b5787f996366ffcf7e2e3edcaeecad8a4fa49c7a63364fd71b1a",
+        "8 94353994c40c279606ab7848360d44af69e81c95f620e0fb5213fa479f4e261d",
     ),
     (
         "edges empty",
@@ -726,9 +771,9 @@ const EXPECTED: &[(&str, &str, &str, &str, &str)] = &[
     (
         "no edges",
         "room_of",
-        "not yet",
+        "room",
         "",
-        "3 7e299e129528b5787f996366ffcf7e2e3edcaeecad8a4fa49c7a63364fd71b1a",
+        "8 94353994c40c279606ab7848360d44af69e81c95f620e0fb5213fa479f4e261d",
     ),
     (
         "no edges",
@@ -742,21 +787,21 @@ const EXPECTED: &[(&str, &str, &str, &str, &str)] = &[
         "first",
         "not yet",
         "",
-        "9 a041b4ac833327e8b55b055d3a49df0d7820e5b8eeca3d3b5d5b0e5a1b503972",
+        "10 6481426a2724941d5f1c50ae3f3a90e94d2370c97add9ca6c85766a4ddcbedf2",
     ),
     (
         "stack stepped",
         "room_of",
-        "not yet",
+        "room",
         "",
         "3 9adcffade95b17f3f6b8e4738f7cc86dab8e36c7980f106a649abca05902cd86",
     ),
     (
         "stack stepped",
         "needed_room",
-        "not yet",
+        "room",
         "",
-        "9 cae89c49205bdd573c7f8a26ba494f1ffd2ac5e9e67fc52a0307842c33b7e9b4",
+        "11 8b6b5f0d9f2eadc11cd9894e1716292ae3df35bd9b5581a4e13c96b03d49b0c7",
     ),
     (
         "edges flat",
@@ -768,9 +813,9 @@ const EXPECTED: &[(&str, &str, &str, &str, &str)] = &[
     (
         "edges flat",
         "room_of",
-        "not yet",
+        "room",
         "",
-        "3 7e299e129528b5787f996366ffcf7e2e3edcaeecad8a4fa49c7a63364fd71b1a",
+        "8 94353994c40c279606ab7848360d44af69e81c95f620e0fb5213fa479f4e261d",
     ),
     (
         "edges flat",
@@ -784,7 +829,7 @@ const EXPECTED: &[(&str, &str, &str, &str, &str)] = &[
         "first",
         "not yet",
         "",
-        "2 1ac7e91093db8915691d6a2aec87fdda44bb78bc91fa1992618c78021c4443f2",
+        "3 97afe9fa2ce22217d37fbfeef35a1e55fe49759f6474e5724781e5920820d0b6",
     ),
     (
         "no row of the rows",
@@ -796,9 +841,9 @@ const EXPECTED: &[(&str, &str, &str, &str, &str)] = &[
     (
         "no row of the rows",
         "needed_room",
-        "not yet",
+        "no_room",
         "",
-        "2 e7759d782ea73538a606796dd77a61faad189256c53f1f207782d73add4d6b5b",
+        "4 8d6cfaa2c4c4f05117853c92b36327a7d490ff4ccf76da275ef6c90c06f01c62",
     ),
     (
         "orders contradict",
@@ -810,16 +855,16 @@ const EXPECTED: &[(&str, &str, &str, &str, &str)] = &[
     (
         "orders contradict",
         "room_of",
-        "not yet",
+        "room",
         "",
         "2 f36c2bbb4db187587a32bc476800fb497da4c300ee4a506b76a5e99a3464aab4",
     ),
     (
         "orders contradict",
         "needed_room",
-        "not yet",
+        "room",
         "",
-        "2 5e1a8e4c5ddb879a7967d4f885341778e1aa13d73b457b31baa4f772a7977f2c",
+        "3 2353b0dc4256545ae369f6d347d677eb1ab693b6955d2f6b2d442336f5aeb923",
     ),
     (
         "unknown order item",
@@ -849,16 +894,16 @@ const EXPECTED: &[(&str, &str, &str, &str, &str)] = &[
     (
         "stale object",
         "room_of",
-        "not yet",
+        "room",
         "",
         "3 9adcffade95b17f3f6b8e4738f7cc86dab8e36c7980f106a649abca05902cd86",
     ),
     (
         "stale object",
         "needed_room",
-        "not yet",
+        "room",
         "",
-        "8 c51a5d3e84d60d68b77fea8f9a4576d5ba04f875c918578de4d33bedbb507090",
+        "10 a1bf74a9e45158917ae4f5ff334a280d530354364e98f037edaedfb69765a27b",
     ),
     (
         "unheld node",
@@ -892,9 +937,9 @@ const EXPECTED: &[(&str, &str, &str, &str, &str)] = &[
     (
         "unheld segment",
         "needed_room",
-        "not yet",
+        "room",
         "",
-        "8 4963ac4fbb6c63896b0e041f46242ff6449b5b7366de60667f4cf7831718edde",
+        "10 75e476ebb423ae1fd2df00a0d8e1ddfbc83c99e5f40af686a2c226c125dcf95f",
     ),
     (
         "unheld object",
@@ -913,9 +958,9 @@ const EXPECTED: &[(&str, &str, &str, &str, &str)] = &[
     (
         "unheld object",
         "needed_room",
-        "not yet",
+        "room",
         "",
-        "8 c51a5d3e84d60d68b77fea8f9a4576d5ba04f875c918578de4d33bedbb507090",
+        "10 a1bf74a9e45158917ae4f5ff334a280d530354364e98f037edaedfb69765a27b",
     ),
     (
         "tech error",
@@ -994,15 +1039,15 @@ const EXPECTED: &[(&str, &str, &str, &str, &str)] = &[
         "first",
         "not yet",
         "",
-        "2 1ac7e91093db8915691d6a2aec87fdda44bb78bc91fa1992618c78021c4443f2",
+        "3 97afe9fa2ce22217d37fbfeef35a1e55fe49759f6474e5724781e5920820d0b6",
     ),
     ("no rows", "room_of", "no_room", "", ""),
     (
         "no rows",
         "needed_room",
-        "not yet",
+        "no_room",
         "",
-        "2 e7759d782ea73538a606796dd77a61faad189256c53f1f207782d73add4d6b5b",
+        "4 8d6cfaa2c4c4f05117853c92b36327a7d490ff4ccf76da275ef6c90c06f01c62",
     ),
     (
         "stale pin and unheld node",
@@ -1207,6 +1252,116 @@ fn the_reviews_frames_past_64_bits_are_refused() {
     }
 }
 
+/// A review's request on sky130A (past_64_bits_test.py's `_tall_request`):
+/// a wire up m1 from pin p to pin q, `height` nm either side of the
+/// origin, beside metal of its net drawn before the routing 100 nm to its
+/// right, joined to both pins, whose common extent with the wire passes 64
+/// bits where `height` passes 2^62; `transposed`, a wire to the right and
+/// the metal above it.
+fn tall(height: i64, transposed: bool) -> lowering::Request {
+    use circuit_rust_proto::ledare::{Netlist, Port, module, port};
+    use request_testing::graph::pin::NativeArea;
+    use request_testing::graph::segment::Direction;
+    let mut m = lowering::Request {
+        completion: buffa::EnumValue::from(lowering::request::Completion::RULE),
+        rules: buffa::MessageField::some(request_testing::descriptor("sky130A")),
+        ..Default::default()
+    };
+    let circuit = m.circuit.get_or_insert_default();
+    circuit.name = "review".into();
+    let module = circuit.module.get_or_insert_default();
+    module.name = "review".into();
+    module.kind = buffa::EnumValue::from(module::Kind::MANUFACTURABLE);
+    module.ports.push(Port {
+        name: "x".into(),
+        direction: buffa::EnumValue::from(port::Direction::INOUT),
+        ..Default::default()
+    });
+    module.body = Some(module::Body::Netlist(Box::new(Netlist {
+        nets: vec!["x".into()],
+        ..Default::default()
+    })));
+    let at = |x0: i64, y0: i64, x1: i64, y1: i64| {
+        if transposed {
+            rect(y0, x0, y1, x1)
+        } else {
+            rect(x0, y0, x1, y1)
+        }
+    };
+    let h = height;
+    let placed = m.placed.get_or_insert_default();
+    for (x0, y0, x1, y1) in [
+        (240, -h, 380, h),
+        (0, -h, 380, -h + 140),
+        (0, h - 140, 380, h),
+    ] {
+        placed
+            .shapes
+            .push(request_testing::shape("m1", "x", at(x0, y0, x1, y1)));
+    }
+    placed.extent = buffa::MessageField::some(at(0, -h, 380, h));
+    let g = m.graph.get_or_insert_default();
+    for (name, y0, y1) in [("p", -h, -h + 140), ("q", h - 140, h)] {
+        m.pins.push(request_testing::request_pin(
+            name,
+            request_testing::shape("m1", "x", at(0, y0, 140, y1)),
+        ));
+        g.nodes
+            .push(request_testing::pin(name, name, NativeArea::OFF));
+    }
+    g.segments.push(segment(
+        "wire",
+        "m1",
+        "p",
+        "q",
+        if transposed {
+            Direction::RIGHT
+        } else {
+            Direction::UP
+        },
+        0,
+        false,
+    ));
+    m.objects.get_or_insert_default();
+    m
+}
+
+#[test]
+fn a_gap_whose_extent_passes_64_bits_reaches_the_pythons_refusal() {
+    // past_64_bits_test.py's `test_a_gap_whose_extent_passes_64_bits`, a
+    // review's: a wire and the metal of its net beside it 100 nm away,
+    // along y and along x, their common extent 2^63 - 8 nm long, within 64
+    // bits, and 1000 nm longer, past them, which the proof takes exactly as
+    // far as the decks' 32 bits, which a first request refuses and past
+    // which a request's room finds none, as the Python's: the wire's
+    // rectangle, (0, -h)-(140, h) or its transpose, in the words of
+    // scratch/step7b/unreached.py's `tall`.
+    let base = (1_i64 << 62) / 5 * 5;
+    for height in [base, base + 500] {
+        for transposed in [false, true] {
+            let converted = request(&tall(height, transposed));
+            let wire = if transposed {
+                "(-4.61169e+15, 0)-(4.61169e+15, 0.14) um"
+            } else {
+                "(0, -4.61169e+15)-(0.14, 4.61169e+15) um"
+            };
+            let mut events: Vec<trace::Event> = Vec::new();
+            let (readable, _) = outcome(first(&converted, &mut events));
+            assert_eq!(
+                readable,
+                format!(
+                    "refused REQUEST: m1 (x): {wire}, with the rules' 140 nm around it, past the \
+                     32 bits in which the decks take a coordinate"
+                ),
+                "{height} {transposed}"
+            );
+            let mut events: Vec<trace::Event> = Vec::new();
+            let (readable, _) = outcome(needed_room(&converted, &mut events));
+            assert_eq!(readable, "no_room", "{height} {transposed}");
+        }
+    }
+}
+
 #[test]
 fn a_drawing_request_isnt_ported_yet() {
     let mut drawing = request_testing::drawing();
@@ -1218,4 +1373,174 @@ fn a_drawing_request_isnt_ported_yet() {
 
 fn passes_drawing(request: &request::Drawing) -> Result<(), Stopped> {
     drawing(request).map(drop)
+}
+
+/// What an entry gave as the program's result writes it, its bytes in hex,
+/// as room_cases.py writes the Python's; "none" for no room of a build.
+fn result_hex(found: Result<Lowered, Stopped>) -> String {
+    use lowering_rust_proto::ledare::lowering::__buffa::oneof::result::Result as Given;
+    let given = match found {
+        Ok(Lowered::Room(room)) => Given::Room(Box::new(
+            messages::room_message(&room).expect("a room that its message holds"),
+        )),
+        Ok(Lowered::NoRoom) => Given::NoRoom(true),
+        Ok(Lowered::Drawn(_) | Lowered::Decision(_)) => panic!("a room's entry drew"),
+        Err(Stopped::Failed(failure)) => Given::Failure(Box::new(
+            messages::failure_message(&failure).expect("a failure that its message holds"),
+        )),
+        Err(Stopped::NotYet) => return "not yet".into(),
+    };
+    let bytes = lowering::Result {
+        result: Some(given),
+        ..Default::default()
+    }
+    .encode_to_vec();
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+fn unhex(text: &str) -> Vec<u8> {
+    (0..text.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&text[i..i + 2], 16).expect("hex"))
+        .collect()
+}
+
+#[test]
+fn the_rooms_of_room_of_test_and_of_pictures_are_the_pythons() {
+    // room_of_test.py's cases, each request built through `Layout` as it
+    // builds it and the Python's result and events, which room_cases.py
+    // writes in the build: a failed lowering's room, the room that it
+    // needs, the room of the layout's stated orders and of a stated order
+    // that the completion holds, the rows built again with the completed
+    // order, and a conflict of the rows' offsets alone, which finds no room;
+    // then the rooms that the pictures' drawings ask for: frames side by
+    // side, their room where a gap between them is too narrow and the room
+    // that they need as placed, and rows each the image of its own whose
+    // solve narrows its conflict.
+    use lowering_rust_proto::ledare::lowering::__buffa::oneof::lowering_request::Request as Kind;
+    let runfiles = runfiles::Runfiles::create().expect("the test's runfiles");
+    let path = std::env::var("ROOM_CASES").expect("the cases' rlocation path");
+    let text = std::fs::read_to_string(runfiles.rlocation(&path).expect("the cases"))
+        .expect("the cases' text");
+    let mut seen = Vec::new();
+    for line in text.lines() {
+        let [name, kind, request_hex, expected, count, digest] =
+            line.split(' ').collect::<Vec<_>>()[..]
+        else {
+            panic!("a case's line: {line}");
+        };
+        seen.push(name);
+        let message =
+            lowering::LoweringRequest::decode_from_slice(&unhex(request_hex)).expect("decodes");
+        let mut events: Vec<trace::Event> = Vec::new();
+        let found = match (kind, &message.request) {
+            ("room", Some(Kind::Room(room))) => {
+                let room = messages::room_request_of_message(room).expect("a room's request");
+                room_of(&room, &mut events)
+            }
+            ("needed_room", Some(Kind::NeededRoom(needed))) => {
+                needed_room(&request(needed), &mut events)
+            }
+            ("built", Some(Kind::First(first))) => {
+                // The rows built again with the completed order, and their
+                // least gaps (room_of_test.py's `_built` and `lowest_room`).
+                let given = request(first);
+                let tech = rules(&given).expect("the rules");
+                let recorder = Recorder::new(metric::Native, &mut events);
+                let made = built(
+                    &given,
+                    &given.graph,
+                    &given.pins,
+                    given.objects.as_ref(),
+                    &[],
+                    Some(&BTreeSet::new()),
+                    &tech,
+                    &recorder,
+                )
+                .expect("its build");
+                let native = given.placed.native_rows.as_ref().expect("native rows");
+                let found =
+                    made.map(|made| least_gaps::lowest_room(&made.made(&tech), native, false, &[]));
+                match found {
+                    None => Ok(Lowered::NoRoom),
+                    Some(found) => room_given(found),
+                }
+            }
+            _ => panic!("{name}: a request of kind {kind}"),
+        };
+        assert_eq!(result_hex(found), expected, "{name} {kind}");
+        if digest != "-" {
+            let mut sha = Sha256::new();
+            for event in &events {
+                sha.update(event.encode_to_vec());
+            }
+            let hex: String = sha.finalize().iter().map(|b| format!("{b:02x}")).collect();
+            assert_eq!(
+                (events.len().to_string(), hex),
+                (count.to_string(), digest.to_string()),
+                "{name} {kind}"
+            );
+        }
+    }
+    assert_eq!(
+        seen,
+        [
+            "narrow",
+            "narrow",
+            "stated",
+            "held",
+            "held_completed",
+            "crossed_upper",
+            "crossed_y",
+            "frames.1",
+            "frames_needed.0",
+            "image_gaps.1"
+        ]
+    );
+}
+
+#[test]
+fn a_rooms_constraints_are_built_again_without_a_solve() {
+    // room_of_test.py's `test_the_room_is_built_again_from_the_error_without_a_solve`:
+    // the room's builds of a failed lowering's constraints make no metric.
+    use lowering_rust_proto::ledare::lowering::__buffa::oneof::lowering_request::Request as Kind;
+    let runfiles = runfiles::Runfiles::create().expect("the test's runfiles");
+    let path = std::env::var("ROOM_CASES").expect("the cases' rlocation path");
+    let text = std::fs::read_to_string(runfiles.rlocation(&path).expect("the cases"))
+        .expect("the cases' text");
+    let line = text.lines().next().expect("the first case, a room's");
+    let request_hex = line.split(' ').nth(2).expect("its request");
+    let message =
+        lowering::LoweringRequest::decode_from_slice(&unhex(request_hex)).expect("decodes");
+    let Some(Kind::Room(room)) = &message.request else {
+        panic!("a room's request");
+    };
+    let room = messages::room_request_of_message(room).expect("a room's request");
+    let given = &room.request;
+    let tech = rules(given).expect("the rules");
+    let objects = given.objects.clone().unwrap_or_default();
+    let (stated, _) = open_orders::stated_orders(given, &given.graph, &objects);
+    let mut events: Vec<trace::Event> = Vec::new();
+    let recorder = Recorder::new(metric::Native, &mut events);
+    let made = room_made(
+        given,
+        &stated,
+        &given.pins,
+        given.objects.as_ref(),
+        &room.orders,
+        &room.crossings,
+        &[],
+        &tech,
+        &recorder,
+    )
+    .expect("its builds");
+    assert!(made.is_some());
+    drop(made);
+    drop(recorder);
+    use trace_rust_proto::ledare::routing::__buffa::oneof::event::Kind as Event;
+    assert!(
+        events
+            .iter()
+            .all(|e| matches!(e.kind, Some(Event::Assembled(_) | Event::Discovered(_))))
+    );
 }

@@ -242,7 +242,7 @@ origin/main):
 | `gates`, `mosfets`, `COVERING`, `EQUAL_METAL` | statements.py | about 35 | In the crate `statements`, ported; `gates` reads fingers.py's `channels` (next row) |
 | `channels`, `_finger`, `_beside`, which `gates` reads | fingers.py | about 130 | Canonical Rust, the crate `fingers`, beside the Python, ported; latchup.py and techniques.py call it at the swap. intervening_rows.py's own `channels` is another function |
 | `cornered` | connectivity.py | 50, KLayout's checks | Canonical Rust, new, `finish`'s and the lowering's (Decided 11); `finish` calls it at the swap. Written: the crate `cornered`, held to KLayout's recorded answers |
-| `facing_gap` | connectivity.py | 25 | A copy: a listed method of `geometry::Rect` |
+| `facing_gap` | connectivity.py | 25 | A copy: a listed method of `geometry::Rect`, which narrows the common extent to 64 bits; the proof's `_unfilled` reads a copy of the lowering's own, placing.rs's `facing_gap`, which keeps it exact, as Python's int |
 | `connections`, `pieces` | cut_connections.py | 96 | Canonical Rust; the redundant and matched cuts' checks call it at the swap. Ported: the crate `cut_connections`, beside the Python, with its `Index` |
 | `margins`; `reach` | abutment.py | about 30; 5 | `margins` canonical Rust, a crate of its own; `reach` a listed method of `Rect`. Ported: the crate `margins`, beside the Python, with the rows' figures at the least passed as `LeastRows`, which Python's `Tech` carries |
 | `transformed_side` | routing/transforms.py | 33 | A copy |
@@ -455,17 +455,29 @@ rooms and the failures.
     bits then. One narrows sooner, a known difference that faults where the
     Python's int goes on to fail at its message: a footprint's shape at the
     solve's coordinates, which geometry's 64-bit `Rect` holds
-    (`Footprint::shape`). The crates build with overflow checks
-    (`-Coverflow-checks=on`), so that an overflow past those types faults rather
-    than wraps. cpsat.h's own checks (a row that the box could overflow; an
-    optimum compared in 128 bits) are shared. Rejected: i64 with overflow
-    checks, which faults on decodable geometry where the Python's int goes on,
-    as near either end of 64 bits. The elimination's `Fraction`s are whole
-    throughout, as it only multiplies and adds whole coefficients and bounds, so
-    the crate `certificates` computes it in `BigInt`, and the null space, which
-    divides, in `BigRational`. No fixed width would do: a certificate's factors
-    grow with the rows' count however small their coefficients, as a chain of 83
-    rows, each x at least 3 times the last, needs 3^81, past 2^127.
+    (`Footprint::shape`), which step 8 may settle as 7b settled the shapes that
+    the single-cut pass moves with its rows: refused, in both programs, where
+    the 64-bit `Rect` takes the solve's coordinates. The crates build with
+    overflow checks (`-Coverflow-checks=on`), so that an overflow past those
+    types faults rather than wraps. cpsat.h's own checks (a row that the box
+    could overflow; an optimum compared in 128 bits) are shared. Rejected: i64
+    with overflow checks, which faults on decodable geometry where the Python's
+    int goes on, as near either end of 64 bits. The elimination's `Fraction`s
+    are whole throughout, as it only multiplies and adds whole coefficients and
+    bounds, so the crate `certificates` computes it in `BigInt`, and the null
+    space, which divides, in `BigRational`. No fixed width would do: a
+    certificate's factors grow with the rows' count however small their
+    coefficients, as a chain of 83 rows, each x at least 3 times the last, needs
+    3^81, past 2^127.
+  - The decks' 32 bits: where the proof reads a net's merged metal as the decks
+    do (proofs.py's `_cornered`), both programs refuse a layer's least width or
+    space past the 32 bits in which KLayout takes a distance, and a rectangle
+    grown by the larger of them, and by a nm at least, past the 32 bits in which
+    it takes a coordinate, where KLayout's checks answer wrongly, raise or don't
+    return. The refusal stays after the swap, where the crate `cornered` answers
+    in 64 bits, as its reason is the decks' and GDSII's 32 bits
+    (decisions/authored_routing.md, "The lowering's requests and its results ...
+    are messages ...").
   - Rectangles: Python's `Rect` refuses an empty one when it is made, a
     `ValueError`, and `geometry::Rect::new` checks nothing, as its callers'
     rectangles are Python's, already checked. So the program's decoding of a
@@ -938,6 +950,48 @@ else of `//...` reruns.
     the full recording's lowerings, by the SHA-256 of a text of its Constraints,
     its solve and its orders, or of its builds or its failure: 1,723 the same,
     and 75 the keep-off's, not yet.
+
+    7b is in too: realization.py's fills (`filled` and its helpers: the native
+    joins and notches, the pads joined on a run, the native ends, and the gaps
+    between two shapes that the proof takes as one conductor), the crate
+    `realization`, which step 8 completes; proofs' `lacks`, with `_cornered` on
+    the crate `cornered`, `_unfilled` and `_check_separation`, and
+    `check_single_cuts` with `_targets`; assembly.py's realization of a pass
+    that draws nothing (`_moved_with_rows`, `_filled_and_proven` and Dried's
+    `FirstPass`); the passes' `_choices_of` and the decide pass as far as its
+    assembly; and the rooms whole, least_gaps.py's `reported`, `lowest_room` and
+    the frames' room, and passes.py's `room_of` and `needed_room` with their
+    builds, each of which carries what its accesses' bounds read, owned
+    (graph_rows' `OwnedLanes`), as a room makes them again with the rows free. A
+    first request runs its single-cut pass to what it would draw and the choices
+    that it finds, and its decide pass to its `assembled` event, and stops at
+    the arrays' selection (7c); a failed lowering's room and the room that a
+    request needs run whole. Refused in both programs, in the same words: each
+    width that the fills and the proof give the rules past the 64 bits in which
+    they take it (`_pad_joins`, `_facing_pairs`, `_native_end`, `_unfilled`,
+    `_check_separation`, with placing's `wide_space`, graph_rows' moved); a
+    shape, a pin or an object that the single-cut pass moves with its row past
+    64 bits (`_moved_with_rows`), a new restriction of the input; a net's metal
+    past the decks' 32 bits, as Exactness says (`_cornered`); a room's gap past
+    the 64 bits in which its message holds it (`_gap_held`); and an access's
+    window that its bar no longer covers where the single-cut pass moves the
+    rows (`_native_joins`, a `max()` of nothing, a ValueError). A fix: the
+    frames' room reads an empty `stated`, which the decoding takes, as every gap
+    pinned (`_frames_held`, `_frames_gaps`), as the passes and `lowest_room`
+    read it, where the Python raised a bare ValueError; no recorded request
+    reaches it. The proof reads how far two shapes face each other by a copy of
+    connectivity.py's `facing_gap` of the lowering's own (placing.rs's), whose
+    common extent across the gap stays exact, as Python's int, where
+    `geometry::Rect::facing_gap` narrows it to 64 bits and panics past them: a
+    wire and the metal of its net 100 nm beside it, facing along more than 2^63
+    nm, reach the decks' 32-bit refusal in both programs, and a room finds none.
+    On the full recording, of its 2,262 requests, 185 are the same, 0 differ, 0
+    are malformed, and 2,077 are not yet: each first request that asks for no
+    keep-off stops after its decide pass's `assembled` event, every event before
+    it the same (1,439); 104 of the 119 rooms are the same, and the 15 others
+    ask for the keep-off; 8 more first requests are the same, the refusals of
+    single cuts that the single-cut pass's drawing reads; and the drawing
+    requests stop at their start.
 
 08. **Realization and the passes,** about 4,140 lines: cuts, cut_room,
     realization, assembly and passes, but what step 7 brings of them (the fills

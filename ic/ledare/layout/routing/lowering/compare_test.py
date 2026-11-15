@@ -1,10 +1,10 @@
 """Tests the comparison of the Python lowering with the Rust that replaces it
 (compare.py): on the curated corpus whole, each request lowered both ways,
-the one that the reading refuses and those that fail in their single-cut
-pass the same, and each of the others, which the Rust stops at past its
-single-cut pass's discovery, "not yet" by its entry, its events so far the
-same, but one that the keep-off stops after its assembly, and a drawing's,
-which the port doesn't begin; a conflict's message rendered from the
+the one that the reading refuses, those that fail in their single-cut pass
+and every room the same, and each of the others, which the Rust stops at
+past its single-cut pass's discovery, "not yet" by its entry, its events so
+far the same, but one that the keep-off stops after its assembly, and a
+drawing's, which the port doesn't begin; a conflict's message rendered from the
 Rust's own fields, the same, a factor or a bound that only the text shows
 differing, and a Python message that its fields don't render the
 comparison's own fault;
@@ -81,13 +81,18 @@ _CORPUS = Path(str(_FILES.Rlocation(f"{_HERE}/corpus_whole")))
 
 # The curated corpus's requests that the Rust lowers as the Python does, by
 # their lines' starts (corpus.py's `CURATED`): the one that the reading
-# refuses, and those that fail in their single-cut pass, the room of a
-# failed lowering of no gaps that would do among them, and that it gives no
-# room of.
+# refuses, those that fail in their single-cut pass, the room of a failed
+# lowering of no gaps that would do among them, and that it gives no room
+# of; and every room, of a failed lowering and that a request needs.
 _SAME = (
+    "needed-room [0] room:",
+    "needed-room [1] needed_room:",
+    "needed-room [2] needed_room:",
     "no-gaps-would-do [0] first:",
+    "no-gaps-would-do [1] room:",
     "refused [0] first:",
     "row-named-y [0] first:",
+    "row-named-y [1] room:",
     "unanchored [0] first:",
 )
 

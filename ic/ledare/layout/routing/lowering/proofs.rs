@@ -12,11 +12,15 @@
 //! continues it takes as its width, is exact past 64 bits, as Python's
 //! ints are, until the segment carries it.
 
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::cell::OnceCell;
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::convert::Infallible;
 
 use constraints::Constraints;
 use exact::{Ordered, floor_div_wide};
-use geometry::Rect;
+use failures::{By, Corner, CornerKind, Lack, Lacking, Unfilled, Unseparated};
+use geometry::{Rect, covered};
+use graph_order::{Places, holder};
 use graph_rust_proto::ledare::routing::__buffa::oneof::node::Kind;
 use graph_rust_proto::ledare::routing::boundary::Side;
 use graph_rust_proto::ledare::routing::segment::Direction;
@@ -26,8 +30,10 @@ use metric::Solver;
 use placing::{Expr, Footprint};
 use python_format::repr;
 use request::Request;
+use results::{Clusters, Drawn, Way};
 use routing_ir::horizontal;
 use shapes::Shape;
+use spacings::Asked;
 use tech::Tech;
 
 /// Why the graph doesn't hold together against its request: the
@@ -1138,6 +1144,734 @@ pub fn facing(
         pairs.extend(found[start..].iter().map(|&j| (i, j)));
     }
     Ok(pairs)
+}
+
+/// What the separation proof lacks of two shapes, with what it says of
+/// them (`(Lack, Lacking)`).
+pub type Lacked = (Lack, Lacking);
+
+/// Why the separation proof couldn't be made: a value of the request's past
+/// the 64 bits in which the rules take a width, or the 32 bits in which the
+/// decks take a coordinate, the lowering's refusal in its words (a
+/// `LayoutError`); the metric's failure, as a bound that its solve couldn't
+/// find; or the rules'.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Failed {
+    Layout(String),
+    Metric(metric::Error),
+    Rules(tech::Error),
+}
+
+impl From<metric::Error> for Failed {
+    fn from(error: metric::Error) -> Failed {
+        Failed::Metric(error)
+    }
+}
+
+impl From<tech::Error> for Failed {
+    fn from(error: tech::Error) -> Failed {
+        Failed::Rules(error)
+    }
+}
+
+impl From<placing::Wider> for Failed {
+    fn from(error: placing::Wider) -> Failed {
+        match error {
+            placing::Wider::Layout(text) => Failed::Layout(text),
+            placing::Wider::Rules(error) => Failed::Rules(error),
+        }
+    }
+}
+
+/// A shape as the solve placed it (`at`): the footprint drawn at the solve's
+/// coordinates.
+pub type At<'a> = &'a dyn Fn(&Footprint) -> Shape;
+
+/// Whether the separation proof takes two shapes as one conductor
+/// (`one_conductor`, with what the fills found it to read).
+pub type One<'a> = &'a dyn Fn(&Footprint, &Footprint) -> bool;
+
+/// Every separation that the proof lacks (`lacks`), of two of `footprints`,
+/// and of one of them and a shape drawn before the routing, each with its
+/// `joints` (`native_joints`), but those that it takes as one conductor
+/// (`one`), of one net as of two, or of one of them and a capacitor's
+/// plate's edge; of two that it takes as one, a gap between them that no
+/// fill closes (`unfilled`); where a net's merged metal meets itself
+/// corner to corner (`corners`); and how many pairs lack one, a fill's lack
+/// being one for each of its objects. Each shape where the solve put it
+/// (`at`), each proof by `constraints`, in the order of the Python's pairs.
+#[allow(clippy::too_many_arguments)]
+pub fn lacks<S: Solver + Clone>(
+    tech: &Tech,
+    constraints: &mut Constraints<S>,
+    footprints: &[Footprint],
+    base_shapes: &[Shape],
+    joints: &[BTreeSet<String>],
+    objects: &Ordered<String, Object>,
+    places: &Places,
+    spaced: &Asked,
+    clustered: &Clusters,
+    at: At,
+    one: One,
+) -> Result<(Vec<Lacked>, usize), Failed> {
+    let mut lacks: Vec<Lacked> = Vec::new();
+    // How many pairs lack one: a fill's lack is one for each of its objects.
+    let mut pairs = 0;
+    let metal = Metal::new(footprints, base_shapes, at);
+    for (i, j) in facing(tech, footprints, None)? {
+        let (a, b) = (&footprints[i], &footprints[j]);
+        let found = if one(a, b) {
+            unfilled(tech, a, b, at, &metal)?
+        } else {
+            let given = Separation {
+                spaced: Some(spaced),
+                clustered: Some(clustered),
+                ..Separation::default()
+            };
+            check_separation(tech, constraints, a, b, at, &given)?
+        };
+        pairs += usize::from(!found.is_empty());
+        lacks.extend(found);
+    }
+    let views: Vec<spacing::Shape> = base_shapes
+        .iter()
+        .map(|s| spacing::Shape {
+            layer: &s.layer,
+            rect: s.rect,
+            net: &s.net,
+        })
+        .collect();
+    let bottom: HashMap<usize, i64> = spacing::capacitor_spaces(tech, &views)
+        .into_iter()
+        .collect();
+    // Each top plate's projection onto a layer that it keeps shapes from
+    // straddling, as a shape of the plate's net on that layer.
+    let projected: Vec<Shape> = spacing::plate_obstacles(tech, &views)
+        .into_iter()
+        .map(|o| Shape::new(o.layer, o.rect, &base_shapes[o.of].net))
+        .collect();
+    let mut base: Vec<Footprint> = Vec::new();
+    let mut plates: HashMap<usize, i64> = HashMap::new();
+    for (i, shape) in base_shapes.iter().chain(&projected).enumerate() {
+        let mut footprint = placing::fixed(&holder(objects, &shape.rect, places), shape);
+        if i < base_shapes.len() {
+            footprint.joins = joints[i].clone();
+            if let Some(&space) = bottom.get(&i) {
+                plates.insert(i, space);
+            }
+        }
+        base.push(footprint);
+    }
+    for (i, j) in facing(tech, footprints, Some(&base))? {
+        let (a, b) = (&footprints[i], &base[j]);
+        let edge = j >= base_shapes.len();
+        if edge && a.layer != b.layer {
+            continue;
+        }
+        // A shape drawn before the routing of the footprint's own net is
+        // held apart from it as another routed shape of its net is, the
+        // layer's space, unless the proof takes the two as one conductor,
+        // where a fill closes a notch that they leave, or the proof lacks
+        // it.
+        if !edge && a.net == b.net && one(a, b) {
+            let found = unfilled(tech, a, b, at, &metal)?;
+            pairs += usize::from(!found.is_empty());
+            lacks.extend(found);
+            continue;
+        }
+        // A MIM capacitor's bottom plate keeps its space from other nets.
+        let plate = if a.layer == b.layer && a.net != b.net {
+            plates.get(&j).copied().unwrap_or(0)
+        } else {
+            0
+        };
+        // A routed via's cut keeps the arrays' gap from the cuts drawn
+        // before the routing that the rule holds it apart from.
+        let given = Separation {
+            spaced: Some(spaced),
+            plate,
+            edge,
+            clustered: Some(clustered),
+            drawn_before: true,
+        };
+        let found = check_separation(tech, constraints, a, b, at, &given)?;
+        pairs += usize::from(!found.is_empty());
+        lacks.extend(found);
+    }
+    let found = corners(tech, footprints, &base[..base_shapes.len()], at)?;
+    let named: BTreeSet<(&str, &str)> = found
+        .iter()
+        .map(|(lack, _)| (lack.first.as_str(), lack.second.as_str()))
+        .collect();
+    pairs += named.len();
+    lacks.extend(found);
+    Ok((lacks, pairs))
+}
+
+/// What the proof lacks where a net's merged metal on a conductor, its
+/// routed shapes, the fills among them, and those drawn before the routing
+/// (`base`, each its holder's), meets itself corner to corner nearer than
+/// the layer's space outside it or its least width inside it, as the decks
+/// find it (the crate `cornered`), at a corner of a routed shape: a lack of
+/// the two shapes whose corners meet there, a fill's naming its objects, at
+/// the point that the solve chose (`_cornered`). Refused, net by net in
+/// the Python's order, where the layer's width or space passes the 32 bits
+/// in which the decks take a distance, or a rectangle grown by the larger
+/// of them, and by a nm at least, the 32 bits in which they take a
+/// coordinate, where KLayout's checks would raise, give a wrong answer or
+/// not return.
+fn corners(
+    tech: &Tech,
+    footprints: &[Footprint],
+    base: &[Footprint],
+    at: At,
+) -> Result<Vec<Lacked>, Failed> {
+    let routed = footprints.len();
+    let all: Vec<&Footprint> = footprints.iter().chain(base).collect();
+    let mut by: BTreeMap<(&str, &str), Vec<(usize, Rect)>> = BTreeMap::new();
+    for (k, f) in all.iter().enumerate() {
+        if !f.net.is_empty() && tech.is_conductor(&f.layer) {
+            by.entry((f.layer.as_str(), f.net.as_str()))
+                .or_default()
+                .push((k, at(f).rect));
+        }
+    }
+    let mut lacks = Vec::new();
+    for (&(layer, net), shapes) in &by {
+        if !shapes.iter().any(|&(k, _)| k < routed) {
+            continue;
+        }
+        let (space, least) = (tech.space(layer, None)?, tech.width(layer)?);
+        // KLayout, which the decks run, takes a distance in 32 bits
+        // unsigned and coordinates in 32 bits, as GDSII does. Its checks
+        // reach past each box, a space check by its space, a width check by
+        // up to its width and by a nm at least, where its answers are wrong
+        // or never come once they pass 32 bits.
+        for (what, figure) in [("width", least), ("space", space)] {
+            if u32::try_from(figure).is_err() {
+                return Err(Failed::Layout(format!(
+                    "{layer} ({net}): its least {what}, {figure} nm, past the 32 bits in which \
+                     the decks take a distance"
+                )));
+            }
+        }
+        let reach = i128::from(least.max(space).max(1));
+        let within = |r: &Rect| {
+            let low = i128::from(r.x0.min(r.y0)) - reach;
+            let high = i128::from(r.x1.max(r.y1)) + reach;
+            low >= i128::from(i32::MIN) && high <= i128::from(i32::MAX)
+        };
+        if let Some((_, r)) = shapes.iter().find(|(_, r)| !within(r)) {
+            return Err(Failed::Layout(format!(
+                "{layer} ({net}): {r}, with the rules' {reach} nm around it, past the 32 bits in \
+                 which the decks take a coordinate"
+            )));
+        }
+        let rects: Vec<Rect> = shapes.iter().map(|&(_, r)| r).collect();
+        for meeting in cornered::cornered(&rects, least, space) {
+            let ends = [meeting.first, meeting.second].map(|point| {
+                let mut on: Vec<usize> = shapes
+                    .iter()
+                    .filter(|(_, r)| on_boundary(point, r))
+                    .map(|&(k, _)| k)
+                    .collect();
+                // The routed shapes first, as the Python's stable sort.
+                on.sort_by_key(|&k| k >= routed);
+                on
+            });
+            if ends.iter().any(Vec::is_empty) || !ends.iter().flatten().any(|&k| k < routed) {
+                continue;
+            }
+            let (a, mut b) = (ends[0][0], ends[1][0]);
+            if a == b {
+                // The metal touches itself at a corner of one shape: the
+                // other shape there.
+                match ends[1].iter().find(|&&k| k != a) {
+                    Some(&other) => b = other,
+                    None => continue,
+                }
+            }
+            let corner = Corner {
+                first: all[a].owner.clone(),
+                second: all[b].owner.clone(),
+                layer: layer.into(),
+                net: net.into(),
+                distance: i64::try_from(placing::rounded_root(squared(
+                    meeting.first,
+                    meeting.second,
+                )))
+                .expect("a meeting nearer than the rules' 32-bit distances"),
+                kind: match meeting.kind {
+                    cornered::Kind::Width => CornerKind::Width,
+                    cornered::Kind::Space => CornerKind::Space,
+                },
+                figure: match meeting.kind {
+                    cornered::Kind::Width => least,
+                    cornered::Kind::Space => space,
+                },
+            };
+            lacks.extend(lacked(all[a], all[b], Lacking::Corner(corner)));
+        }
+    }
+    Ok(lacks)
+}
+
+/// The square of the distance between points `a` and `b`, exact
+/// (`_squared`): the corners that a meeting of a net's metal with itself
+/// stands between.
+fn squared(a: (i64, i64), b: (i64, i64)) -> u128 {
+    let dx = (i128::from(a.0) - i128::from(b.0)).unsigned_abs();
+    let dy = (i128::from(a.1) - i128::from(b.1)).unsigned_abs();
+    dx * dx + dy * dy
+}
+
+/// Whether `point` is on `r`'s edge (`_on_boundary`).
+fn on_boundary(point: (i64, i64), r: &Rect) -> bool {
+    let (x, y) = point;
+    let inside = r.x0 <= x && x <= r.x1 && r.y0 <= y && y <= r.y1;
+    inside && (x == r.x0 || x == r.x1 || y == r.y0 || y == r.y1)
+}
+
+/// Each net's metal on each layer as the solve placed it, the routing's
+/// footprints, fills among them, and the shapes drawn before the routing
+/// (`_Metal`), which `unfilled` reads only where two shapes of one
+/// conductor face each other across a gap, and so gathers once, at the
+/// first.
+struct Metal<'a> {
+    footprints: &'a [Footprint],
+    base_shapes: &'a [Shape],
+    at: At<'a>,
+    by: OnceCell<HashMap<(String, String), Vec<Rect>>>,
+}
+
+impl<'a> Metal<'a> {
+    fn new(footprints: &'a [Footprint], base_shapes: &'a [Shape], at: At<'a>) -> Metal<'a> {
+        Metal {
+            footprints,
+            base_shapes,
+            at,
+            by: OnceCell::new(),
+        }
+    }
+
+    /// The net's metal on `layer` that overlaps `strip`.
+    fn near(&self, layer: &str, net: &str, strip: &Rect) -> Vec<Rect> {
+        let by = self.by.get_or_init(|| {
+            let mut by: HashMap<(String, String), Vec<Rect>> = HashMap::new();
+            let drawn = self.footprints.iter().map(|f| (self.at)(f));
+            for shape in drawn.chain(self.base_shapes.iter().cloned()) {
+                by.entry((shape.layer.clone(), shape.net.clone()))
+                    .or_default()
+                    .push(shape.rect);
+            }
+            by
+        });
+        by.get(&(layer.to_string(), net.to_string()))
+            .map(|rects| {
+                rects
+                    .iter()
+                    .filter(|r| r.overlaps(strip))
+                    .copied()
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+}
+
+/// Nothing, if `a` and `b`, which the proof takes as one conductor, leave
+/// no gap between them that the fills don't close; else what it lacks,
+/// with what it says of them (`_unfilled`): where the solve put them, on a
+/// conductor, they face each other along x or y across a gap under the
+/// layer's space, or the wide metal's, which the net's metal, routed, the
+/// fills among it, or drawn before the routing (`metal`), doesn't cover. A
+/// width past the 64 bits in which the rules take it is refused before
+/// they take it; their common extent across the gap is exact, as Python's
+/// int (`placing::facing_gap`), past 64 bits too.
+fn unfilled(
+    tech: &Tech,
+    a: &Footprint,
+    b: &Footprint,
+    at: At,
+    metal: &Metal,
+) -> Result<Vec<Lacked>, Failed> {
+    let layer = &a.layer;
+    if *layer != b.layer || a.net != b.net || !tech.is_conductor(layer) {
+        return Ok(Vec::new());
+    }
+    let (r, s) = (at(a).rect, at(b).rect);
+    let what = |f: &Footprint, rect: &Rect| {
+        format!(
+            "the proof of {} and {}: {}'s {} {rect}",
+            a.owner, b.owner, f.owner, f.layer
+        )
+    };
+    let space = tech
+        .space(layer, None)?
+        .max(placing::wide_space(
+            tech,
+            layer,
+            placing::narrowest(&r),
+            &what(a, &r),
+        )?)
+        .max(placing::wide_space(
+            tech,
+            layer,
+            placing::narrowest(&s),
+            &what(b, &s),
+        )?);
+    let Some(found) = placing::facing_gap(&r, &s, space) else {
+        return Ok(Vec::new());
+    };
+    let near = metal.near(layer, &a.net, &found.strip);
+    if covered(&found.strip, near.into_iter().map(Ok::<Rect, Infallible>))
+        .unwrap_or_else(|e| match e {})
+    {
+        return Ok(Vec::new());
+    }
+    let least = tech.width(layer)?;
+    let unfilled = Unfilled {
+        first: a.owner.clone(),
+        first_net: a.net.clone(),
+        second: b.owner.clone(),
+        second_net: b.net.clone(),
+        layer: layer.clone(),
+        gap: found.gap,
+        space,
+        fill: !a.of.is_empty() || !b.of.is_empty(),
+        across: (found.across < i128::from(least))
+            .then(|| i64::try_from(found.across).expect("an extent under a 64-bit width")),
+        least,
+    };
+    Ok(lacked(a, b, Lacking::Unfilled(unfilled)))
+}
+
+/// What the proof lacks of `a` and `b`, with `lacking`, what it says of
+/// them (`_lacked`): a fill's lack is its objects', whose shapes it joins
+/// (`Footprint.of`), as it stands within what they span.
+fn lacked(a: &Footprint, b: &Footprint, lacking: Lacking) -> Vec<Lacked> {
+    let of = |f: &Footprint| {
+        if f.of.is_empty() {
+            vec![f.owner.clone()]
+        } else {
+            f.of.clone()
+        }
+    };
+    let fill = |f: &Footprint| {
+        if f.of.is_empty() {
+            String::new()
+        } else {
+            f.owner.clone()
+        }
+    };
+    let mut found = Vec::new();
+    for first in of(a) {
+        for second in of(b) {
+            let lack = Lack {
+                first: first.clone(),
+                first_layer: a.layer.clone(),
+                second,
+                second_layer: b.layer.clone(),
+                first_fill: fill(a),
+                second_fill: fill(b),
+            };
+            found.push((lack, lacking.clone()));
+        }
+    }
+    found
+}
+
+/// What `check_separation` reads beyond its two shapes (`_check_separation`'s
+/// keywords): the spacings that the statements ask (`spaced`), none for
+/// none; the space that a MIM capacitor's bottom plate keeps from another
+/// net (`plate`); whether the second is a top plate's projection, which
+/// the first may only enclose (`edge`); the arrays' rule (`clustered`); and
+/// whether the second is drawn before the routing (`drawn_before`).
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Separation<'a> {
+    pub spaced: Option<&'a Asked>,
+    pub plate: i64,
+    pub edge: bool,
+    pub clustered: Option<&'a Clusters>,
+    pub drawn_before: bool,
+}
+
+/// Nothing, if the proof keeps `a` and `b` apart (`_check_separation`), by
+/// the rules or, for two nets that a spacing keeps apart on their layer,
+/// by its distance, or, for two vias' cuts that the arrays' rule holds
+/// apart, by its gap, or a via's cut and a cut drawn before the routing
+/// the gap that it gives them, or, where `b` is a MIM capacitor's bottom
+/// plate, by the plate's space from another net; or by enclosure of a top
+/// plate where `b` is its projection; else what it lacks, with what it
+/// says of them. The proof is sought only on the sides on which the two are
+/// that far apart where the solve put them (`at`, `separated`). A width
+/// past the 64 bits in which the rules take it is refused before they take
+/// it.
+pub fn check_separation<S: Solver + Clone>(
+    tech: &Tech,
+    constraints: &mut Constraints<S>,
+    a: &Footprint,
+    b: &Footprint,
+    at: At,
+    given: &Separation,
+) -> Result<Vec<Lacked>, Failed> {
+    let mut gap = spacing::layer_space(tech, &a.layer, &b.layer)?;
+    if a.layer != b.layer && gap == 0 {
+        return Ok(Vec::new());
+    }
+    let (r, s) = (at(a).rect, at(b).rect);
+    let edge = given.edge;
+    if edge && r.contains(&s) {
+        let mut enclosed = true;
+        for (low, high) in [
+            (&b.x0, &a.x0),
+            (&a.x1, &b.x1),
+            (&b.y0, &a.y0),
+            (&a.y1, &b.y1),
+        ] {
+            if !proven(constraints, low, high, 0, true)? {
+                enclosed = false;
+                break;
+            }
+        }
+        if enclosed {
+            return Ok(Vec::new());
+        }
+    }
+    if edge {
+        gap = 0;
+    } else if a.layer == b.layer && tech.is_conductor(&a.layer) {
+        let what = |f: &Footprint, rect: &Rect| {
+            format!(
+                "the proof of {} and {}: {}'s {} {rect}",
+                a.owner, b.owner, f.owner, f.layer
+            )
+        };
+        gap = gap
+            .max(placing::wide_space(
+                tech,
+                &a.layer,
+                placing::narrowest(&r),
+                &what(a, &r),
+            )?)
+            .max(placing::wide_space(
+                tech,
+                &b.layer,
+                placing::narrowest(&s),
+                &what(b, &s),
+            )?);
+    }
+    // What the gap that the proof needs is of, which its lack says.
+    let mut by = By::None;
+    let (mut shown, mut statement) = (0, String::new());
+    if edge {
+        by = By::TopPlate;
+    }
+    if given.plate > gap {
+        gap = given.plate;
+        (by, shown) = (By::BottomPlate, given.plate);
+    }
+    let least = if edge {
+        None
+    } else {
+        given
+            .spaced
+            .and_then(|spaced| spacings::least(spaced, a, b))
+    };
+    if let Some(least) = least
+        && least.distance > gap
+    {
+        gap = least.distance;
+        (by, shown, statement) = (By::Spacing, least.distance, least.by);
+    }
+    let none = BTreeSet::new();
+    let array = match given.clustered {
+        Some(clustered) if !edge => {
+            if given.drawn_before {
+                clustered.before_gap(a, b, &none)
+            } else {
+                clustered.gap(a, b, &none)
+            }
+        }
+        _ => 0,
+    };
+    if array > gap {
+        gap = array;
+        (by, shown, statement) = (By::Array, array, String::new());
+    }
+    if separated(constraints, a, b, gap, Some((&r, &s)))? {
+        return Ok(Vec::new());
+    }
+    let unseparated = Unseparated {
+        first: a.owner.clone(),
+        first_layer: a.layer.clone(),
+        first_net: a.net.clone(),
+        second: b.owner.clone(),
+        second_layer: b.layer.clone(),
+        second_net: b.net.clone(),
+        by,
+        gap: shown,
+        statement,
+        one_net: a.net == b.net && !edge,
+    };
+    Ok(lacked(a, b, Lacking::Unseparated(unseparated)))
+}
+
+/// A Fault's text, the lowering's own, where the connections by one cut
+/// that `drawn` makes aren't those that its solve counted, but at the vias
+/// that a statement of single cuts names (`stated`) or on its nets
+/// (`check_single_cuts`): one of a via's that is none of `targets`, whose
+/// cuts the solve chose, and so went unchosen; one at a via whose room the
+/// solve chose two cuts for; or none at a cut of a via's of `targets` whose
+/// room it chose one cut for, which it counted. `request` is the one that
+/// `drawn` drew on, whose shapes stand where it drew.
+pub fn check_single_cuts(
+    request: &Request,
+    tech: &Tech,
+    drawn: &Drawn,
+    nodes: &Ordered<String, Node>,
+    targets: &Ordered<String, BTreeSet<String>>,
+    stated: &BTreeSet<String>,
+) -> Result<(), String> {
+    let found = targets_drawn(
+        tech,
+        &request.placed.shapes,
+        &drawn.shapes,
+        nodes,
+        &statements::single_nets(&request.stated),
+    );
+    let chosen: HashMap<&str, Way> = drawn
+        .cuts_chosen
+        .iter()
+        .map(|(v, way)| (v.as_str(), *way))
+        .collect();
+    let joined = |cuts: &BTreeSet<String>| {
+        let names: Vec<&str> = cuts.iter().map(String::as_str).collect();
+        names.join(", ")
+    };
+    let mut wrong: Vec<String> = found
+        .iter()
+        .filter(|(v, _)| !targets.contains_key(v.as_str()) && !stated.contains(v.as_str()))
+        .map(|(v, cuts)| {
+            format!(
+                "{v} ({}), which the single-cut pass didn't give",
+                joined(cuts)
+            )
+        })
+        .collect();
+    wrong.sort();
+    let mut sorted: Vec<(&String, &BTreeSet<String>)> = targets.iter().collect();
+    sorted.sort();
+    let none = BTreeSet::new();
+    for (v, cuts) in sorted {
+        let one = chosen.get(v.as_str()).is_none_or(|way| *way == Way::One);
+        let counted = if one { cuts } else { &none };
+        let drew = found.get(v.as_str()).unwrap_or(&none);
+        if drew.difference(counted).next().is_some() {
+            let or_none = |cuts: &BTreeSet<String>| {
+                if cuts.is_empty() {
+                    "none".to_string()
+                } else {
+                    joined(cuts)
+                }
+            };
+            wrong.push(format!(
+                "{v}: the solve counted {} by one cut, the drawing makes {}",
+                or_none(counted),
+                or_none(drew)
+            ));
+        }
+    }
+    if wrong.is_empty() {
+        return Ok(());
+    }
+    Err(format!(
+        "{}: the connections by one cut that the lowering drew aren't those that its solve \
+         counted, a fault of the lowering: {}",
+        request.circuit.name,
+        wrong.join("; ")
+    ))
+}
+
+/// The vias whose cut, of a cut layer, a connection has alone in a
+/// lowering's drawing (`routed`, each shape with its owner), with what was
+/// drawn before it (`base`), by name, each with those cut layers, but on
+/// the nets of `single` (`_targets`). A connection is read as the redundant
+/// cuts' check reads one (`cut_connections::connections`).
+fn targets_drawn(
+    tech: &Tech,
+    base: &[Shape],
+    routed: &[(String, Shape)],
+    nodes: &Ordered<String, Node>,
+    single: &BTreeSet<String>,
+) -> BTreeMap<String, BTreeSet<String>> {
+    let mut by_layer: Ordered<String, Vec<&Shape>> = Ordered::new();
+    for shape in base.iter().chain(routed.iter().map(|(_, s)| s)) {
+        by_layer
+            .setdefault(shape.layer.clone(), Vec::new)
+            .push(shape);
+    }
+    // The last owner of a place, as the Python's mapping takes it.
+    let mut owners: HashMap<(&str, Rect), &str> = HashMap::new();
+    for (owner, shape) in routed {
+        if matches!(
+            nodes.get(owner.as_str()).and_then(|n| n.kind.as_ref()),
+            Some(Kind::Via(_))
+        ) {
+            owners.insert((shape.layer.as_str(), shape.rect), owner);
+        }
+    }
+    let of = |layer: &str| -> Vec<&Shape> { by_layer.get(layer).cloned().unwrap_or_default() };
+    let mut found: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    for cut in &tech.pdk().layout.cuts {
+        let drawn = of(&cut.name);
+        if !drawn
+            .iter()
+            .any(|s| owners.contains_key(&(s.layer.as_str(), s.rect)))
+        {
+            continue;
+        }
+        // Each layer below once, at its first place, as the Python's
+        // mapping of them.
+        let mut below: Vec<&str> = Vec::new();
+        for layer in &cut.below {
+            if !below.contains(&layer.as_str()) {
+                below.push(layer);
+            }
+        }
+        let lows: Vec<(&str, Vec<(Rect, &str)>)> = below
+            .iter()
+            .map(|&layer| {
+                let shapes = of(layer).iter().map(|s| (s.rect, s.net.as_str())).collect();
+                (layer, shapes)
+            })
+            .collect();
+        let lows: Vec<(&str, &[(Rect, &str)])> = lows
+            .iter()
+            .map(|(layer, shapes)| (*layer, shapes.as_slice()))
+            .collect();
+        let highs: Vec<(Rect, &str)> = of(&cut.above)
+            .iter()
+            .map(|s| (s.rect, s.net.as_str()))
+            .collect();
+        let rects: Vec<Rect> = drawn.iter().map(|s| s.rect).collect();
+        for (_, members) in cut_connections::connections(&rects, &lows, &highs) {
+            let [member] = members[..] else {
+                continue;
+            };
+            let shape = drawn[member];
+            let Some(via) = owners.get(&(shape.layer.as_str(), shape.rect)) else {
+                continue;
+            };
+            if single.contains(&shape.net) {
+                continue;
+            }
+            found
+                .entry(via.to_string())
+                .or_default()
+                .insert(cut.name.clone());
+        }
+    }
+    found
 }
 
 #[cfg(test)]

@@ -69,7 +69,7 @@ pub const DRAWN: &str =
 /// space at which the layout draws any two nets' metal apart, its drawn
 /// space by metal, where no `least_spaces` statement lets them stand at the
 /// least (`Asked`).
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub struct Asked {
     asked: Ordered<Key, Least>,
     pub drawn: Ordered<String, i64>,
