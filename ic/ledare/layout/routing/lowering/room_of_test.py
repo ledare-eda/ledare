@@ -7,7 +7,8 @@ room; from those the room builds the failed lowering's constraints again
 without a solve, when it is asked for, from copies of `lower`'s arguments
 (`lowered.request_of`), and is the room that `lower`'s error reports, the
 least gaps at which the routing holds; a fault in building it is said after
-the conflict."""
+the conflict. And a conflict whose text can't be written, which ends the
+room's search, its builds and its entries, a refusal in its words."""
 
 from __future__ import annotations
 
@@ -20,8 +21,10 @@ from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.layout import (
     Layout,
+    LayoutError,
     NativeRows,
     auto,
+    frame,
     order,
     row,
     single_cuts,
@@ -29,11 +32,21 @@ from ic.ledare.layout.layout import (
 )
 from ic.ledare.layout.routing import graph as core
 from ic.ledare.layout.routing import lowered
-from ic.ledare.layout.routing.lowered import objects_of
-from ic.ledare.layout.routing.lowering import _cpsat, least_gaps, passes
-from ic.ledare.layout.routing.lowering.metric import ConstraintError, IntegerMetric
+from ic.ledare.layout.routing.graph import AccessBound
+from ic.ledare.layout.routing.lowered import objects_of, rows_of
+from ic.ledare.layout.routing.lowering import _cpsat, assembly, least_gaps, passes
+from ic.ledare.layout.routing.lowering.constraints import Constraints
+from ic.ledare.layout.routing.lowering.metric import (
+    Conflict,
+    ConstraintError,
+    IntegerMetric,
+    Room,
+    Unwritable,
+)
 from ic.ledare.layout.routing.lowering.open_orders import stated_orders
 from ic.ledare.layout.routing.lowering.request import RoomRequest
+from ic.ledare.layout.routing.lowering.results import Edge
+from ic.ledare.layout.routing.lowering.rows import Rows
 from ic.ledare.layout.routing.orders import SpatialOrder
 from ic.ledare.pdk import pdk as pdks
 from ic.ledare.schematic.schematic import Netlist, ground, inout
@@ -399,6 +412,201 @@ class RowNamedYTest(unittest.TestCase):
         self.assertEqual(str(y), str(named).replace("upper", "y"))
         self.assertIsNone(passes.room_of(of_named))
         self.assertIsNone(passes.room_of(of_y))
+
+
+# A chain of relations that can't hold, each of them needed: v0 at least 1 nm;
+# each next v at least K / (K + 1) of the one before, (K + 1) v[i + 1] = K
+# v[i] + s[i] with s[i] at least 0; and v35 at most 0. The sum that cancels
+# every variable takes v0's row K^35 times, link i's K^(34 - i) (K + 1)^i,
+# s[i]'s as link i's and v35's (K + 1)^35: it says 0 >= K^35 nm, as v0's row
+# alone is bound by more than 0. That excess, 10^315 nm, is past 1000 (2^1024
+# - 2^970) nm, the least length whose um a float can't hold
+# (conflict_test.py's `past`), so its text can't be written.
+K, LINKS = 10**9, 35
+EXCESS = K**LINKS
+UNWRITABLE = (
+    "a conflict's factors add up to an excess past a float's range in um, in "
+    "which its text says it"
+)
+
+
+def _chained(constraints: Constraints) -> Constraints:
+    """``constraints`` with the chain (`K`, `LINKS`), on a grid of 1 nm."""
+    constraints.add("$zero", "v0", 1, "v0 at least 1 nm")
+    for i in range(LINKS):
+        constraints.add("$zero", f"s{i}", 0, f"s{i} at least 0")
+        constraints.summed(
+            ((f"v{i + 1}", K + 1), (f"v{i}", -K), (f"s{i}", -1)), 0, f"link {i}"
+        )
+    constraints.add(f"v{LINKS}", "$zero", 0, f"v{LINKS} at most 0")
+    return constraints
+
+
+def _held(placed: Rows) -> Constraints:
+    """The chain on a grid of 1 nm, with ``placed``'s rows and frames
+    pinned where they stand, as a lowering's constraints pin them."""
+    pinned = {f"$row.{r.name}": r.offset for r in placed.rows}
+    pinned |= {f"$frame.{f.name}": f.offset for f in placed.frames}
+    return _chained(Constraints(1, pinned))
+
+
+def _unbounded(_: Constraints) -> tuple[list[Edge], list[AccessBound]]:
+    """No accesses' bounds."""
+    return [], []
+
+
+def _searched(placed: Rows) -> Room | None:
+    """The room's search (`lowest_room`) of the chain on ``placed``."""
+    constraints = _held(placed)
+    return least_gaps.lowest_room(
+        constraints, len(constraints.added), _unbounded, placed
+    )
+
+
+def _framed() -> Rows:
+    """M1 and its tap in a frame left of M2 and its, on gf180mcuD, the gap
+    between the frames auto, as the lowering reads them."""
+    pdk = pdks.load("gf180mcuD")
+    device = pdk.device_class("core").nmos(w=units.um(2), l=units.um(1), fingers=2)
+    netlist = Netlist()
+    netlist.add("M1", device, d="x", g="x", s="vss", b="vss")
+    netlist.add("M2", device, d="y", g="y", s="vss", b="vss")
+    block = netlist.build("rows", [inout("x"), inout("y"), ground("vss")])
+    layout = Layout(block, pdk)
+    native = layout.place_frames(
+        frame("one", row("M1", name="left", sd="down"), tap("vss", name="lt")),
+        frame("two", row("M2", name="right", sd="down"), tap("vss", name="rt")),
+        gaps=[auto],
+        align="top",
+    )
+    return rows_of(native)
+
+
+# The refusal of the chain's conflict, as its error's making raises it
+# (`ConstraintError.of`), which `test_the_chains_conflict_cant_be_written`
+# holds the chain's to.
+REFUSED = Unwritable(UNWRITABLE)
+
+
+class UnwritableTest(unittest.TestCase):
+    """A conflict whose text can't be written, refused where its error is
+    made (`metric.Unwritable`), ends the lowering where it is met, as the
+    bare OverflowError of its text did before (proposals/
+    lowering_in_rust.md, "Exactness"): no handler that goes on from a
+    refusal goes on from it, and the lowering's entries raise it as the
+    LayoutError in its words, the refusal that a request's result holds
+    (lower_test.py); least_gaps_tests.rs and passes_tests.rs hold the Rust
+    to the same."""
+
+    def test_the_chains_conflict_cant_be_written(self) -> None:
+        constraints = _chained(Constraints(1, {}))
+        constraints.check_differences()
+        conflict = constraints._metric().conflict()
+        self.assertEqual(len(conflict.rows), 2 * LINKS + 2)
+        self.assertEqual(conflict.excess, EXCESS)
+        self.assertGreaterEqual(EXCESS, 1000 * (2**1024 - 2**970))
+        self.assertEqual(conflict.unwritable(), UNWRITABLE)
+        with self.assertRaises(Unwritable) as raised:
+            ConstraintError.of(conflict)
+        self.assertEqual(raised.exception.args, REFUSED.args)
+
+    def test_the_rooms_search_ends_at_it(self) -> None:
+        # Of rows stacked and of frames side by side, the search's solve
+        # meets it, which the search doesn't go on from (`lowest_room`'s and
+        # `_frames_room`'s `except` clauses), where a refusal of the solve's
+        # gives no room. Without the check, the conflict's text raises the
+        # bare OverflowError that it raised before, which the search didn't
+        # catch either.
+        stacked = rows_of(_placed()[1])
+        for name, placed in (("stacked", stacked), ("framed", _framed())):
+            with self.subTest(name):
+                with self.assertRaises(Unwritable) as raised:
+                    _searched(placed)
+                self.assertEqual(str(raised.exception), UNWRITABLE)
+        with (
+            mock.patch.object(Conflict, "unwritable", return_value=""),
+            self.assertRaises(OverflowError),
+        ):
+            _searched(stacked)
+
+    def test_the_rooms_builds_end_at_it(self) -> None:
+        # Each build that a room's request makes, which gives no room where
+        # a lowering refuses the request, ends at it: the crossings that
+        # the decide pass's discovery finds, whose single-cut pass solves
+        # (`_discovery_crossings`), and the builds without a solve, which
+        # can't meet it (`test_the_room_is_built_again_...` above), but
+        # raise it again all the same, as they raise a work limit (`_build`,
+        # `_single_room`).
+        layout, native = _placed()
+        request = lowered.request_of(layout.snapshot(), GRAPH, PINS, objects_of(native))
+        with mock.patch.object(passes, "_choices_of", side_effect=REFUSED):
+            with self.assertRaises(Unwritable):
+                passes._discovery_crossings(
+                    request, GRAPH, PINS, request.objects, (), tech=layout.tech
+                )
+        with mock.patch.object(assembly, "lower", side_effect=REFUSED):
+            with self.assertRaises(Unwritable):
+                passes._build(
+                    request,
+                    GRAPH,
+                    PINS,
+                    request.objects,
+                    (),
+                    frozenset(),
+                    tech=layout.tech,
+                )
+            with self.assertRaises(Unwritable):
+                passes._single_room(
+                    request,
+                    GRAPH,
+                    PINS,
+                    request.objects,
+                    (),
+                    frozenset(),
+                    tech=layout.tech,
+                )
+
+    def test_the_entries_raise_it_as_the_refusal_in_its_words(self) -> None:
+        # The room of a failed lowering and the room that its request needs,
+        # each of whose search meets it: the LayoutError in its words, of the
+        # class that a request's result holds and its caller reads; and
+        # `lower`'s error, whose room is found when it is asked for, says
+        # after its conflict that the room couldn't be found, for that
+        # refusal, as for any other failure of the room's request.
+        layout, native, error = _failed()
+        assert error.conflict is not None and error.crossings is not None
+        request = lowered.request_of(
+            layout.snapshot(), GRAPH, PINS, objects_of(native), widen=False
+        )
+        room = RoomRequest(request, error.conflict, error.orders, error.crossings)
+        with (
+            mock.patch.object(passes, "reported", side_effect=REFUSED),
+            mock.patch.object(passes, "lowest_room", side_effect=REFUSED),
+        ):
+            with self.assertRaises(LayoutError) as of_room:
+                passes.room_of(room)
+            with self.assertRaises(LayoutError) as needed:
+                passes.needed_room(request)
+            with self.assertRaises(ConstraintError) as raised:
+                lowered.lower(
+                    layout.snapshot(),
+                    GRAPH,
+                    PINS,
+                    objects_of(native),
+                    widen=False,
+                )
+            text = str(raised.exception)
+        for refused in (of_room.exception, needed.exception):
+            self.assertIs(type(refused), LayoutError)
+            self.assertEqual(str(refused), UNWRITABLE)
+        conflict = raised.exception.conflict
+        assert conflict is not None
+        self.assertEqual(
+            text,
+            f"{conflict.describe()}\nThe room between the rows that they need "
+            f"couldn't be found: LayoutError: {UNWRITABLE}",
+        )
+        self.assertIsNone(raised.exception.room)
 
 
 if __name__ == "__main__":

@@ -672,6 +672,30 @@ def _shielded(rect: tuple[int, int, int, int]) -> Any:
 _RIGHT_END = (2**63 - 1000, 0, 2**63 - 800, 5000)
 
 
+def _shielded_between(net: str) -> Any:
+    """An edit of the wire request: m3 of a net s drawn before it, s
+    shielded by a net g, g's m3 0.3 um from it on each side, and between s
+    and g's on its right a column of m4 of ``net``, which the cuts' check of
+    shields reads, as any other net's, or where its name holds a space,
+    refuses, where the Python split its words and raised a bare ValueError
+    (statements.py's `_with_a_space`)."""
+
+    def edit(message: Any) -> None:
+        first = message.first
+        first.circuit.module.netlist.nets.extend(["s", "g", net])
+        stated = first.stated.add()
+        stated.shielded.net, stated.shielded.by = "s", "g"
+        x, w = 5000, 300
+        shapes = [("m3", "s", (x, 0, x + w, 3000))]
+        shapes += [("m3", "g", (gx, -100, gx + w, 3100)) for gx in (x - 600, x + 600)]
+        shapes.append(("m4", net, (x + 350, 1000, x + 550, 2500)))
+        for layer, of, rect in shapes:
+            shape = first.placed.shapes.add(layer=layer, net=of)
+            shape.rect.x0, shape.rect.y0, shape.rect.x1, shape.rect.y1 = rect
+
+    return edit
+
+
 def _routing_left_out(message: Any) -> None:
     """An edit of the wire request edited by `_shielded`: nothing but s's
     m3 drawn before it, and no routing."""
@@ -703,8 +727,9 @@ def _alone(frozen: bool) -> Any:
 # more than the routing's whole area, drawn; its nets one that the module
 # hasn't, refused; a spacing that it keeps; s's m3 drawn before it, which
 # its shield's check reads, at the right end of 64 bits, wider than them,
-# and without the routing, each drawn; and its pin exported alone, drawn,
-# and in a finished cell, refused.
+# and without the routing, each drawn; another net's column between s's
+# and its shield, drawn, and of a net named with a space, refused; and its
+# pin exported alone, drawn, and in a finished cell, refused.
 COVERED = (
     ("covered-past", _covered(10**6)),
     ("covered-held", _covered(10**8)),
@@ -716,6 +741,8 @@ COVERED = (
         "shield-unrouted",
         lambda message: (_shielded(_RIGHT_END)(message), _routing_left_out(message)),
     ),
+    ("shield-between", _shielded_between("bc")),
+    ("shield-between-spaced", _shielded_between("b c")),
     ("export-alone", _alone(False)),
     ("export-alone-finished", _alone(True)),
 )

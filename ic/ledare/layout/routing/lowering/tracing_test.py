@@ -39,6 +39,7 @@ from ic.ledare.layout.routing.lowering.metric import (
     IntegerMetric,
     Row,
     Unanchored,
+    Unwritable,
     _Arrays,
 )
 from ic.ledare.layout.routing.lowering.placing import Expr
@@ -485,6 +486,7 @@ class DirectTest(unittest.TestCase):
                 ("limit", metric_module._work_limit("a")),
                 ("fault", Fault("a fault")),
                 ("layout", LayoutError("a refusal")),
+                ("unwritable", Unwritable("a refusal that ends the lowering")),
                 ("other", ValueError("not the lowering's")),
             )
         }
@@ -499,6 +501,7 @@ class DirectTest(unittest.TestCase):
                 "limit": failure.WORK_LIMIT,
                 "fault": failure.FAULT,
                 "layout": failure.LAYOUT,
+                "unwritable": failure.LAYOUT,
                 "other": failure.OTHER,
             },
         )

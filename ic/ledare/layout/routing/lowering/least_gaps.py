@@ -19,6 +19,7 @@ from ic.ledare.layout.routing.lowering.metric import (
     RowGap,
     Unanchored,
     UnspecifiedGeometry,
+    Unwritable,
     WorkLimit,
 )
 from ic.ledare.layout.routing.lowering.results import Bounds, Made
@@ -116,7 +117,9 @@ def lowest_room(
 ) -> Room | None:
     """The least gaps at which ``constraints`` hold, as ``_room`` finds
     them, whether or not they hold as the rows are placed, and each set of
-    ``alike`` equal (``held_alike``)."""
+    ``alike`` equal (``held_alike``). Its solve's work limit and a conflict
+    of its solve whose text can't be written (`Unwritable`) end it, as they
+    end the lowering; its other refusals give no room."""
     if placed.frames:
         return _frames_room(constraints, given, bounds, placed, hold=hold, alike=alike)
     if len(placed.rows) < 2:
@@ -151,7 +154,7 @@ def lowest_room(
         return Room(None, undetermined=_undetermined(error))
     except UnspecifiedGeometry:
         return Room(None)
-    except WorkLimit:
+    except (WorkLimit, Unwritable):
         raise
     except LayoutError:
         return None  # the solver didn't settle it
@@ -313,7 +316,7 @@ def _frames_room(
         return Room(None, framed=True, undetermined=_undetermined(error))
     except UnspecifiedGeometry:
         return Room(None, framed=True)
-    except WorkLimit:
+    except (WorkLimit, Unwritable):
         raise
     except LayoutError:
         return None  # the solver didn't settle it

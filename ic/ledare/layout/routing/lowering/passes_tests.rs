@@ -23,7 +23,9 @@
 //! and needed rooms, each the Python's outcome and events, which
 //! decided_cases.py writes in the build, the one of a grid below 0, on
 //! which the Python never returned before, within a guard. And the rules
-//! refused where the descriptor's grid isn't positive.
+//! refused where the descriptor's grid isn't positive. And a conflict whose
+//! text can't be written, which ends a room's builds, and its entry with the
+//! refusal in its words.
 
 use buffa::Message;
 use lowering_rust_proto::ledare::lowering;
@@ -1533,8 +1535,10 @@ fn each_decided_or_drawn_case_is_the_pythons() {
     // cell or two matched gates of 2^63 nm^2 edited, and a wire between two
     // pins, as drawn and over a gate whose area under m1 the drawn wire
     // takes past 128 bits and one that it doesn't, with a shielded net's m3
-    // drawn before it past 64 bits, which no routing holds, and with its
-    // pin exported alone, in a cell finished and not; descriptors edited
+    // drawn before it past 64 bits, which no routing holds, with another
+    // net's column between its m3 and its shield, of a name with a space
+    // and without, and with its pin exported alone, in a cell finished and
+    // not; descriptors edited
     // either side of where a via's pads, two cuts' region or a matched
     // head's square would be drawn empty, a via's pad past 64 bits, grids
     // of 0, below 0 and of 1 nm, a via whose rules' error comes before a
@@ -1606,7 +1610,7 @@ fn each_decided_or_drawn_case_is_the_pythons() {
             "{name} {kind}"
         );
     }
-    assert_eq!(seen.len(), 107, "{seen:?}");
+    assert_eq!(seen.len(), 109, "{seen:?}");
 }
 
 #[test]
@@ -1908,4 +1912,36 @@ fn a_drawings_single_cuts_are_held_to_the_single_cut_pass() {
                 .into(),
         })))
     );
+}
+
+#[test]
+fn a_conflict_whose_text_cant_be_written_ends_the_rooms_builds_and_is_the_refusal() {
+    // Where a room's build meets it (`room_failed`: `_build`,
+    // `_single_room`; `crossings_failed`: `_discovery_crossings`, whose
+    // single-cut pass solves), or the room's search (`room_stopped`,
+    // least_gaps_tests.rs's chain), it ends the entry: the refusal in its
+    // words, of kind REQUEST, where any other refusal gives none, as
+    // room_of_test.py's `UnwritableTest` and lower_test.py hold the
+    // Python's.
+    let said = "a conflict's factors add up to an excess past a float's range in um, in which \
+                its text says it";
+    let refused = || refused(said.into());
+    let unwritable = || assembly::Error::from(metric::Error::Unwritable(said.into()));
+    assert!(matches!(
+        unwritable(),
+        assembly::Error::Metric(metric::Error::Unwritable(_))
+    ));
+    assert_eq!(room_failed(unwritable()), Err(refused()));
+    assert_eq!(crossings_failed(unwritable()), Err(refused()));
+    assert_eq!(
+        room_stopped(least_gaps::Failed::Metric(metric::Error::Unwritable(
+            said.into()
+        ))),
+        refused()
+    );
+    assert_eq!(failed(unwritable()), refused());
+    // Any other refusal, a LayoutError, gives none there.
+    let other = || assembly::Error::from(metric::Error::Refused(said.into()));
+    assert_eq!(room_failed(other()), Ok(()));
+    assert_eq!(crossings_failed(other()), Ok(None));
 }

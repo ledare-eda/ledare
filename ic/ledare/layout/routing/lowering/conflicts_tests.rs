@@ -134,3 +134,70 @@ fn a_conflicts_excess_and_the_rows_that_its_text_shows() {
     conflict.stopped = "stopped".into();
     assert_eq!(conflict.shown(), 30);
 }
+
+#[test]
+fn a_conflict_whose_text_cant_be_written_says_why() {
+    // metric.py's answers: the excess that its factors add up to, in nm,
+    // at the least past a float's range in um and a nm short of it; a
+    // factor of 10^4300, more than 4300 digits, and one short of it; the
+    // excess first, as the text's head says it before its rows; and none
+    // where the text says neither, without factors, stopped, choosing or
+    // off the grid.
+    let past = past_float();
+    let conflict = |factors: Vec<BigInt>, lowers: &[i64]| Conflict {
+        rows: lowers
+            .iter()
+            .map(|&lower| Row::new(&[("a", 1)], lower, None, "r"))
+            .collect(),
+        grid: 1,
+        factors: Some(factors),
+        of: 2,
+        stopped: String::new(),
+        off_grid: false,
+        chooses: false,
+    };
+    let excess = "a conflict's factors add up to an excess past a float's range in um, in \
+                  which its text says it";
+    assert_eq!(
+        conflict(vec![past.clone()], &[1]).unwritable().as_deref(),
+        Some(excess)
+    );
+    assert_eq!(
+        conflict(vec![-past.clone()], &[1]).unwritable().as_deref(),
+        None,
+        "a negative factor takes the row's upper bound, none, so 0"
+    );
+    assert_eq!(conflict(vec![&past - 1], &[1]).unwritable(), None);
+    let digits = BigInt::from(10).pow(4300);
+    assert_eq!(
+        conflict(vec![BigInt::from(1), digits.clone()], &[1, 0])
+            .unwritable()
+            .as_deref(),
+        Some("a conflict's factor 1: more than the 4300 digits that a factor may have")
+    );
+    assert_eq!(
+        conflict(vec![BigInt::from(1), -digits.clone()], &[1, 0])
+            .unwritable()
+            .as_deref(),
+        Some("a conflict's factor 1: more than the 4300 digits that a factor may have")
+    );
+    assert_eq!(
+        conflict(vec![BigInt::from(1), &digits - 1], &[1, 0]).unwritable(),
+        None
+    );
+    assert_eq!(
+        conflict(vec![digits.clone()], &[1]).unwritable().as_deref(),
+        Some(excess)
+    );
+    let mut said_nothing = conflict(vec![digits.clone()], &[1]);
+    said_nothing.stopped = "stopped".into();
+    assert_eq!(said_nothing.unwritable(), None);
+    for (off_grid, chooses) in [(true, false), (false, true)] {
+        let mut neither = conflict(vec![digits.clone()], &[1]);
+        (neither.off_grid, neither.chooses) = (off_grid, chooses);
+        assert_eq!(neither.unwritable(), None);
+    }
+    let mut unfactored = conflict(vec![digits], &[1]);
+    unfactored.factors = None;
+    assert_eq!(unfactored.unwritable(), None);
+}

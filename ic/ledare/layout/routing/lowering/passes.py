@@ -15,7 +15,8 @@ drawing, and builds its own types from what they drew, is
 
 from __future__ import annotations
 
-from collections.abc import Collection, Mapping, Sequence
+import functools
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
 from types import MappingProxyType
 
@@ -32,6 +33,7 @@ from ic.ledare.layout.routing.lowering.least_gaps import (
 from ic.ledare.layout.routing.lowering.metric import (
     ConstraintError,
     Room,
+    Unwritable,
     WorkLimit,
 )
 from ic.ledare.layout.routing.lowering.open_orders import (
@@ -74,6 +76,25 @@ from ic.ledare.layout.tech import Tech, TechError
 from ic.ledare.pdk.pdk import Pdk
 
 
+def _refusing[A, R](entry: Callable[[A], R]) -> Callable[[A], R]:
+    """``entry``, one of the lowering's four, raising a conflict whose text
+    can't be written (`Unwritable`), which no handler within the lowering
+    goes on from, as the LayoutError in its words: the refusal that a
+    request's result holds (messages.py's `failure_of`, lowering.proto's
+    `Refused` of kind REQUEST), and of the class that its caller reads of
+    that result, as of any other refusal of the request."""
+
+    @functools.wraps(entry)
+    def refusing(request: A) -> R:
+        try:
+            return entry(request)
+        except Unwritable as error:
+            raise LayoutError(str(error)) from error
+
+    return refusing
+
+
+@_refusing
 def first(request: Request) -> Drawn | Decision:
     """The lowering's first request (decisions/authored_routing.md, "The
     lowering is a pure function from data to data, ..."): its graph with the
@@ -110,6 +131,7 @@ def first(request: Request) -> Drawn | Decision:
     return replace(found, orders_found=used)
 
 
+@_refusing
 def drawing(request: Drawing) -> Drawn:
     """The lowering's drawing request (decisions/authored_routing.md, "The
     lowering is a pure function from data to data, ..."): the first request
@@ -190,6 +212,7 @@ def _members_checked(graph: Graph, choices: Sequence[CutChoice], name: str) -> N
                 )
 
 
+@_refusing
 def room_of(room: RoomRequest) -> Room | None:
     """The room between the native rows that a failed lowering's conflict
     needs (``ConstraintError.room``), a request of its own (`RoomRequest`):
@@ -340,6 +363,7 @@ def _rules(request: Request) -> Tech:
     return tech
 
 
+@_refusing
 def needed_room(request: Request) -> Room | None:
     """The least gaps between the native rows of ``request`` at which the
     constraints that lowering its graph there would state hold, every row's
@@ -449,7 +473,7 @@ def _discovery_crossings(
         return built.crossings
     except ConstraintError as error:
         return error.crossings
-    except WorkLimit:
+    except (WorkLimit, Unwritable):
         raise
     except LayoutError:
         return None
@@ -483,7 +507,7 @@ def _build(
         )
     except Built as built:
         return built
-    except WorkLimit:
+    except (WorkLimit, Unwritable):
         raise
     except LayoutError:
         return None
@@ -772,7 +796,7 @@ def _single_room(
         )
     except Built as found:
         holding = held_as_drawn(found.held)
-    except WorkLimit:
+    except (WorkLimit, Unwritable):
         raise
     except LayoutError:
         holding = held_orders(request, graph)
@@ -793,7 +817,7 @@ def _single_room(
         )
     except Built as built:
         return built.made
-    except WorkLimit:
+    except (WorkLimit, Unwritable):
         raise
     except LayoutError:
         return None

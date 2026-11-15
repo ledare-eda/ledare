@@ -1309,11 +1309,15 @@ pub fn lower<S: Solver + Clone>(
     // room's request reads of it.
     let attempt = (|| -> Result<Result<Outcome, Held>, Error> {
         if let Some(conflict) = &discovery.kept.ruled_out {
-            return Err(Error::Constraint {
-                error: metric::Error::of(conflict.clone()),
-                orders: Vec::new(),
-                crossings: None,
-                unheld: discovery.kept.unheld.clone(),
+            return Err(match metric::Error::of(conflict.clone()) {
+                error @ metric::Error::Constraint { .. } => Error::Constraint {
+                    error,
+                    orders: Vec::new(),
+                    crossings: None,
+                    unheld: discovery.kept.unheld.clone(),
+                },
+                // A conflict whose text can't be written, refused.
+                error => Error::from(error),
             });
         }
         let orders = orders_opened(read, &held_rows, &mut found, &discovery, how)?;

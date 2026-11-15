@@ -139,7 +139,7 @@ fn failed(error: assembly::Error) -> Stopped {
                 kind: RefusedKind::Fault,
                 text,
             },
-            metric::Error::Refused(text) => Failure::Refused {
+            metric::Error::Refused(text) | metric::Error::Unwritable(text) => Failure::Refused {
                 kind: RefusedKind::Request,
                 text,
             },
@@ -155,15 +155,16 @@ fn failed(error: assembly::Error) -> Stopped {
     Stopped::Failed(Box::new(failure))
 }
 
-/// What a room's build gives of a lowering's `error` (`except WorkLimit:
-/// raise; except LayoutError: return None`): a work limit, the budget run
-/// out among them, raised, as the rules' failure and a cell's, which is no
-/// LayoutError, are; any other error is
-/// a LayoutError, which gives none (`None`).
+/// What a room's build gives of a lowering's `error` (`except (WorkLimit,
+/// Unwritable): raise; except LayoutError: return None`): a work limit, the
+/// budget run out among them, and a conflict whose text can't be written
+/// (`Unwritable`), raised, as the rules' failure and a cell's, which is no
+/// LayoutError, are; any other error is a LayoutError, which gives none
+/// (`None`).
 fn room_failed(error: assembly::Error) -> Result<(), Stopped> {
     match error {
         error @ (assembly::Error::Metric(
-            metric::Error::WorkLimit(_) | metric::Error::OutOfBudget,
+            metric::Error::WorkLimit(_) | metric::Error::OutOfBudget | metric::Error::Unwritable(_),
         )
         | assembly::Error::Rules(_)
         | assembly::Error::Cell(_)) => Err(failed(error)),
@@ -934,9 +935,9 @@ fn deciding<'e>(
 /// What a room's search of the crossings gives of a lowering's `error`
 /// (`_discovery_crossings`' `except` clauses): a ConstraintError's
 /// crossings, none where it failed before its discovery; a work limit, the
-/// budget run out among them, raised, as the rules' failure is, and where
-/// the port stops, it stops; any other error a LayoutError, which gives
-/// none.
+/// budget run out among them, and a conflict whose text can't be written,
+/// raised, as the rules' failure is, and where the port stops, it stops;
+/// any other error a LayoutError, which gives none.
 fn crossings_failed(error: assembly::Error) -> Result<Option<BTreeSet<Crossing>>, Stopped> {
     match error {
         assembly::Error::Constraint { crossings, .. } => Ok(crossings),

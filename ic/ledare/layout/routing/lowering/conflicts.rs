@@ -8,7 +8,7 @@
 //! crate of their own so that what decodes them from the lowering's messages
 //! (the room's request, a failure) links no OR-Tools, which `metric` does.
 
-use num_bigint::BigInt;
+use num_bigint::{BigInt, BigUint};
 
 /// The prefix of a free centre's coordinates (`CENTRE`).
 pub const CENTRE: &str = "$centre.";
@@ -150,6 +150,42 @@ impl Conflict {
             SHOWN
         }
     }
+
+    /// Why its text (`Conflict.describe`) can't be written, in the order in
+    /// which the text reads them, or None (`unwritable`): the excess that
+    /// its factors add up to past a float's range in um, which its head
+    /// says, or a factor of more than `DIGITS` digits, which its row's line
+    /// says, its magnitude at least 10^`DIGITS`.
+    pub fn unwritable(&self) -> Option<String> {
+        let factors = self.factors.as_ref()?;
+        if !self.stopped.is_empty() || self.chooses || self.off_grid {
+            return None;
+        }
+        let length = self.excess() * BigInt::from(self.grid);
+        if length.magnitude() >= past_float().magnitude() {
+            return Some(
+                "a conflict's factors add up to an excess past a float's range in um, in \
+                 which its text says it"
+                    .to_string(),
+            );
+        }
+        let past = BigUint::from(10u32).pow(DIGITS as u32);
+        factors
+            .iter()
+            .position(|f| *f.magnitude() >= past)
+            .map(|i| {
+                format!(
+                    "a conflict's factor {i}: more than the {DIGITS} digits that a factor may have"
+                )
+            })
+    }
+}
+
+/// The least length in nm whose um the Python's float can't hold: `/`
+/// rounds the next past the largest float, by half its last place, to
+/// infinity, and raises (message_edits.py's `PAST_FLOAT`).
+pub fn past_float() -> BigInt {
+    BigInt::from(1000) * ((BigInt::from(1) << 1024) - (BigInt::from(1) << 970))
 }
 
 /// What a ConstraintError without a conflict holds (failures.py's `Held`):

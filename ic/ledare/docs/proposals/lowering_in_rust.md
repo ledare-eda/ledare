@@ -535,10 +535,16 @@ comparison go at the swap. The blocks' goldens still hold their drawings.
     lowering makes one that the Python's could refuse, the Rust makes it by
     `Rect::checked` and panics in the Python's words, as cut_room's cuts of a
     size of 0, which no PDK's cut has.
-  - The statements' `unshielded_columns` on a net named with a space, which a
-    circuit's validation refuses: the Python splits its own description of a
-    stretch by spaces and raises a `ValueError`, where the crate `statements`
-    words the problem as for any other net, a known difference that a test pins.
+  - The statements' `unshielded_columns` on another net's column between a
+    shielded column and its shield whose net's name or layer's holds a space,
+    which a circuit's validation refuses of a net: the Python split its own
+    description of the stretch by spaces and raised a bare `ValueError`, where
+    the crate `statements` worded the problem as for any other net, and so drew,
+    a program result that differed. Before the swap both refuse it, a
+    `LayoutError`, in the same words, where the Python split (statements.py's
+    `_with_a_space`), which the lowering reads in its drawing's check of shields
+    (cuts.py's `_Shields`); the stretches are told apart as the Rust told them,
+    by their kind and names, not their words.
   - `cut_room.places` refuses a shape, a cut or bounds off the grid with a
     `LayoutError`, which cuts.py's `contact_cuts` reaches where a shape that a
     cut lands on, another cut near it or the cut's size stands off the grid,
@@ -548,16 +554,37 @@ comparison go at the swap. The blocks' goldens still hold their drawings.
     of the request (lowering.proto's `Refused`, of kind REQUEST), as the
     Python's, and any other `ValueError` is a bug's, no result: MR 11.7's binary
     exits 3.
-  - A conflict's factor of more than 4,300 digits, which no message holds (the
-    decoding refuses more): the Python fails as it writes the conflict's text,
-    when its `ConstraintError` is made (`Conflict.describe` writes each factor
-    with `str()`, which raises a bare `ValueError` past CPython's limit, or the
-    excess's `_um` raises `OverflowError` first), before any encoder; the Rust,
-    whose failures write no text, fails as it encodes the result
-    (`encoding::factor_text`, in the words of messages.py's `_factor_text`,
-    which a value made outside the lowering reaches in the Python). A known
-    difference of stderr alone, a traceback against the encoder's words: both
-    programs exit 3 and write no result, the same program result.
+  - A conflict whose text can't be written: its factors' excess past a float's
+    range in um, which the text's head says (`_um`, an `OverflowError`), or a
+    factor of more than 4,300 digits, which no message holds (the decoding
+    refuses more) and its row's line writes (`str()`, a `ValueError` past
+    CPython's limit). The Python failed as it wrote the text, when its
+    `ConstraintError` was made, with a bare exception; the Rust, whose failures
+    write no text, went on: it failed as it encoded a factor past the digits
+    (`encoding::factor_text`, exit 3), but wrote an excess past a float's range,
+    and where the lowering catches the error and goes on, as a room's search
+    does, it went on where the Python stopped, a program result that differed,
+    as the code reads. Before the swap both refuse such a conflict where its
+    error is made, in the same words, the excess first, as the text reads it
+    (metric.py's `Conflict.unwritable`, the crate `metric`'s `Error::of`), so
+    that no error holds one: an `Unwritable` (metric.py's class, the crate
+    `metric`'s `Error::Unwritable`), a refusal that ends the lowering there, as
+    the bare exception did. Every handler that goes on from a refusal raises it
+    again, as it raises a work limit again: the room's search (`lowest_room`,
+    `_frames_room`, the crate `least_gaps`' `unsolved`) and the room's builds
+    (`_discovery_crossings`, whose single-cut pass solves, and `_build` and
+    `_single_room`, which don't; the crate `passes`' `room_failed`). The entries
+    give it as the `LayoutError` in its words (passes.py's `_refusing`, the
+    crate `passes`' `failed`), the result's `Refused` of kind REQUEST, exit 0,
+    where the Python exited 3; a failed lowering's room that its refusal leaves
+    unfound, the caller's, is said after the conflict, as for any failure of the
+    room's request. No request of the full recording reaches it, nor any built
+    for it: the cases are the conflicts' own, on each side of both bounds
+    (conflict_test.py, conflicts_tests.rs, metric_tests.rs), and a chain of 72
+    relations whose conflict says an excess of 10^315 nm, which the room's
+    search meets, of rows stacked and of frames side by side (room_of_test.py,
+    least_gaps_tests.rs), with the builds and the entries (room_of_test.py,
+    lower_test.py, passes_tests.rs).
   - NumPy and SciPy: metric.py's arrays are the boundary's alone.
     array_rule.py's closing is a raster: `ndimage.minimum_filter1d` with zeros
     beyond the edge along each axis, and `ndimage.label`'s clusters,
@@ -1366,7 +1393,10 @@ else of `//...` reruns.
       golden with no use once the Python is gone;
     - before it, each known difference that the Exactness bullet records is
       fixed, or shown to give the same program result as the Python's, its exit
-      status and its failure (`Footprint::shape` is settled in step 8b);
+      status and its failure (`Footprint::shape` is settled in step 8b; the
+      shields' check of a name with a space and a conflict whose text can't be
+      written are refused in both programs, as Exactness says; the command line
+      beyond its documented forms goes with lower.py);
     - the comparison, before it goes, finds no request of the full recording
       "not yet": the Rust lowers every entry. Then `lower`'s line
       `lower: <entry> not yet ported` and its exit 3 for it go, with the

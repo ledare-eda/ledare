@@ -167,6 +167,33 @@ class Conflict:
         is needed for its sum."""
         return len(self.rows) if not self.stopped else _SHOWN
 
+    def unwritable(self) -> str:
+        """Why its text (`describe`) can't be written, in the order in which
+        the text reads them, or "": the excess that its factors add up to
+        past a float's range in um, which its head says (`_um`, where
+        Python's division raises OverflowError), or a factor of more than
+        `DIGITS` digits, which its row's line says (where `str` raises
+        ValueError), its magnitude at least 10^`DIGITS`. A ConstraintError
+        refuses such a conflict where it is made, as it writes its text
+        there (`Unwritable`)."""
+        if self.factors is None or self.stopped or self.chooses or self.off_grid:
+            return ""
+        try:
+            self.excess * self.grid / 1000
+        except OverflowError:
+            return (
+                "a conflict's factors add up to an excess past a float's range in "
+                "um, in which its text says it"
+            )
+        past = 10**DIGITS
+        for i, factor in enumerate(self.factors):
+            if abs(factor) >= past:
+                return (
+                    f"a conflict's factor {i}: more than the {DIGITS} digits that a "
+                    "factor may have"
+                )
+        return ""
+
     def describe(
         self,
         locate: Callable[[str], str] | None = None,
@@ -379,6 +406,19 @@ class RoomUnfound(Exception):
     a room that couldn't be found, as said, which the error says."""
 
 
+class Unwritable(LayoutError):
+    """A conflict whose text can't be written (`Conflict.unwritable`),
+    refused where its ConstraintError is made, in its words: a refusal of
+    the request that ends the lowering there, as the bare ValueError or
+    OverflowError that its text raised did, which no handler of the
+    lowering's that goes on from a refusal caught
+    (proposals/lowering_in_rust.md, "Exactness"). So each of them, as a
+    room's search (``except LayoutError``), raises it again, as it raises a
+    WorkLimit again; and the lowering's entries raise it as the LayoutError
+    in its words (`passes._refusing`), which a request's result holds
+    (lowering.proto's `Refused`, of kind REQUEST) and its caller reads."""
+
+
 class ConstraintError(LayoutError):
     """Selected metric constraints contradict each other: ``conflict``, where
     the solve found one, is some of them that can't all hold, and ``room``,
@@ -398,7 +438,12 @@ class ConstraintError(LayoutError):
     room as a function of that request (``passes.room_of``), called once,
     when it is first asked for (by ``room`` or the message), as finding it
     builds the failed lowering's constraints again and solves them. The
-    solve's own errors hold no room either."""
+    solve's own errors hold no room either.
+
+    Made of a conflict whose text can't be written (`Conflict.unwritable`),
+    it raises an Unwritable in its words instead, a refusal of the request
+    that ends the lowering, where its text raised a bare ValueError or
+    OverflowError (proposals/lowering_in_rust.md, "Exactness")."""
 
     def __init__(
         self,
@@ -411,6 +456,10 @@ class ConstraintError(LayoutError):
         locate: Callable[[str], str] | None = None,
         notes: tuple[str, ...] = (),
     ) -> None:
+        if kind is None and conflict is not None:
+            unwritable = conflict.unwritable()
+            if unwritable:
+                raise Unwritable(unwritable)
         self.kind = kind
         self.conflict = conflict
         self.reason = reason

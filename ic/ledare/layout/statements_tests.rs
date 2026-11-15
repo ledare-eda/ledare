@@ -1636,22 +1636,51 @@ fn two_nets_shielded_by_one_read_its_landing_once() {
 }
 
 #[test]
-fn a_net_named_with_a_space_is_worded_where_the_python_raises() {
-    // An m4 column of "b c" between a's column and its landed shield: the
-    // Python raises on splitting its own description of the stretch, on a
-    // net that a circuit's validation refuses; the Rust words the problem
-    // as for any other net, the crate's one known difference.
+fn a_column_between_named_with_a_space_is_refused() {
+    // An m4 column of another net between a's column and its landed shield,
+    // worded as for any net, but refused where its name holds a space,
+    // where the Python split its words and raised a bare ValueError; the
+    // Python's answers (techniques_test.py's `ShieldsTest`).
     let tech = tech("sky130A");
     let statement = [Shielded {
         net: "a".into(),
         by: "vss".into(),
     }];
-    let shapes = on_rail(&[shape("m4", rect(350, 1000, 550, 2500), "b c")]);
+    let column = "shield(\"a\", by=\"vss\"): a's m3 column at x = 0.15 um";
+    let between = rect(350, 1000, 550, 2500);
+    // A tab isn't the space that the words were split by.
+    for (net, said) in [("bc", "bc"), ("", "no net"), ("b\tc", "b\tc")] {
+        let shapes = on_rail(&[shape("m4", between, net)]);
+        assert_eq!(
+            unshielded_columns(&tech, &shapes, &[], &statement).expect("checked"),
+            [format!(
+                "{column} has {said}'s m4 column between it and vss's m3 on its right, from y \
+                 = 1 to 2.5 um"
+            )]
+        );
+    }
+    for net in ["b c", " "] {
+        let shapes = on_rail(&[shape("m4", between, net)]);
+        assert_eq!(
+            unshielded_columns(&tech, &shapes, &[], &statement),
+            Err(Unshielded::Refused(format!(
+                "{column} has {}'s 'm4' column between it and vss's m3 on its right, from y = \
+                 1 to 2.5 um: a name with a space, which the shields' check doesn't take",
+                repr(net)
+            )))
+        );
+    }
+    // Of a name with a space on each side, the left's, which the check
+    // reads first.
+    let shapes = on_rail(&[
+        shape("m4", rect(-250, 0, -50, 3000), "x y"),
+        shape("m4", between, "b c"),
+    ]);
     assert_eq!(
-        unshielded_columns(&tech, &shapes, &[], &statement).expect("checked"),
-        [
-            "shield(\"a\", by=\"vss\"): a's m3 column at x = 0.15 um has b c's m4 column between \
-          it and vss's m3 on its right, from y = 1 to 2.5 um"
-        ]
+        unshielded_columns(&tech, &shapes, &[], &statement),
+        Err(Unshielded::Refused(format!(
+            "{column} has 'x y''s 'm4' column between it and vss's m3 on its left, from y = 0 to \
+             3 um: a name with a space, which the shields' check doesn't take"
+        )))
     );
 }
