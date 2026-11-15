@@ -1,0 +1,346 @@
+# What each case of edit_fixtures/ edits to, as edit_fixtures_test writes it.
+
+== channel.stk: move t_outp --above=t_outn
+edits:
+- 31                 t_outn := track(wire("outn", [contacts(pair, "outn"), outn_col])),
++ 32                 t_outn := track(wire("outn", [contacts(pair, "outn"), outn_col])),
+
+== channel.stk: move t_drains --above=t_gate
+edits:
+- 23                         t_gate := track(wire("outn", [gate(load, "outn"), outn_col])),
++ 27                         t_gate := track(wire("outn", [gate(load, "outn"), outn_col])),
+
+== channel.stk: move t_outp --above=t_outn; move t_outp --below=t_outn
+edits:
+
+== channel.stk: move t_inn --above=t_inp
+refused:
+channel.stk:48:9: the move stands what this statement stands above the other, `t_inp` above `t_inn`, below it
+        above(t_inp, t_inn),
+        ^^^^^^^^^^^^^^^^^^^
+
+== channel.stk: move t_outn --below=t_inp
+refused:
+channel.stk:31:17: `t_inp` stands in the channel between `pair` and `tail`, and `t_outn` in the channel between `load` and `pair`: an edit keeps a track in its list, as across a band, or between a row's own tracks and a channel, a track would change which rows its wires may reach, or what may lie over a row, a technique's choice and not the order's
+                t_outn := track(wire("outn", [contacts(pair, "outn"), outn_col])),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== channel.stk: move t_outn --above=t_gate
+refused:
+channel.stk:31:17: `t_gate` stands in `load`'s `below`, and `t_outn` in the channel between `load` and `pair`: an edit keeps a track in its list, as across a band, or between a row's own tracks and a channel, a track would change which rows its wires may reach, or what may lie over a row, a technique's choice and not the order's
+                t_outn := track(wire("outn", [contacts(pair, "outn"), outn_col])),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== channel.stk: move t_outn --above=t_outn
+refused:
+channel.stk:31:17: `t_outn` is moved against itself: a move names another track of its list
+                t_outn := track(wire("outn", [contacts(pair, "outn"), outn_col])),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== channel.stk: move t_ｏutp --above=t_outn
+edits:
+- 31                 t_outn := track(wire("outn", [contacts(pair, "outn"), outn_col])),
++ 32                 t_outn := track(wire("outn", [contacts(pair, "outn"), outn_col])),
+
+== channel.stk: move t_none --above=t_outn
+refused:
+channel.stk:1:1: no track is labelled `t_none`
+layout(
+^^^^^^^
+
+== channel.stk: move pair --above=t_outn
+refused:
+channel.stk:33:17: `pair` labels a row, not a track
+                pair := row("M1 | M2", sd = "up"),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== channel.stk: merge t_outn t_outp --order=upper,lower
+edits:
+- 31                 t_outn := track(wire("outn", [contacts(pair, "outn"), outn_col])),
+- 32                 t_outp := track(wire("outp", [contacts(pair, "outp"), outp_col])),
++ 31                 t_outn := track(
++ 32                     wire("outn", [contacts(pair, "outn"), outn_col]),
++ 33                     wire("outp", [contacts(pair, "outp"), outp_col]),
++ 34                 ),
+
+== channel.stk: merge t_outn t_outp --order=upper,lower; split t_outn t_outp --below --wires=2
+edits:
+
+== channel.stk: merge t_outn t_outp --order=lower,upper
+refused:
+channel.stk:31:33: the order writes the wire on "outn" of `t_outn` after the wire on "outp" of `t_outp`, which the written order stands right of it: a track's wires are written left to right (in gf180mcuD, sky130A)
+                t_outn := track(wire("outn", [contacts(pair, "outn"), outn_col])),
+                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== channel.stk: merge t_outn t_outp --order=upper
+refused:
+channel.stk:31:17: the order names 1 of `t_outn`'s wires and 0 of `t_outp`'s, where they hold 1 and 1: it names each wire of the two once, in the merged track's order
+                t_outn := track(wire("outn", [contacts(pair, "outn"), outn_col])),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== channel.stk: merge t_cross_vss t_cross_tail --order=upper,lower
+refused:
+channel.stk:42:39: the wire on "tail" of `t_cross_tail` and the wire on "vss" of `t_cross_vss` pass each other on m2, as the written order stands them: two tracks merge only where their wires on a common layer can stand side by side (in gf180mcuD, sky130A)
+                t_cross_tail := track(wire("tail", tail_a, tail_b)),
+                                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== channel.stk: merge t_outp t_outn --order=upper,lower
+refused:
+channel.stk:32:17: `t_outp` stands below `t_outn`: a merge names the upper track first
+                t_outp := track(wire("outp", [contacts(pair, "outp"), outp_col])),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== channel.stk: merge t_inp t_tail --order=upper,lower
+refused:
+channel.stk:34:17: `t_inp` and `t_tail` aren't neighbours in the channel between `pair` and `tail`: a merge takes two tracks next to each other, so move one beside the other first
+                t_inp := track(wire("inp", inp_col, gate(left(pair), "inp"))),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== channel.stk: merge t_outn t_inp --order=upper,lower
+refused:
+channel.stk:31:17: `t_inp` stands in the channel between `pair` and `tail`, and `t_outn` in the channel between `load` and `pair`: an edit keeps a track in its list, as across a band, or between a row's own tracks and a channel, a track would change which rows its wires may reach, or what may lie over a row, a technique's choice and not the order's
+                t_outn := track(wire("outn", [contacts(pair, "outn"), outn_col])),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== channel.stk: split t_drains t_drains_outp --below --wires=2
+edits:
+- 24                         t_drains := track(
+- 25                             wire("outn", [contacts(load, "outn"), outn_col]),
+- 26                             wire("outp", [contacts(load, "outp"), outp_col]),
+- 27                         ),
++ 24                         t_drains := track(wire("outn", [contacts(load, "outn"), outn_col])),
++ 25                         t_drains_outp := track(wire("outp", [contacts(load, "outp"), outp_col])),
+
+== channel.stk: split t_drains t_drains_outn --above --wires=1
+edits:
+- 24                         t_drains := track(
+- 25                             wire("outn", [contacts(load, "outn"), outn_col]),
+- 26                             wire("outp", [contacts(load, "outp"), outp_col]),
+- 27                         ),
++ 24                         t_drains_outn := track(wire("outn", [contacts(load, "outn"), outn_col])),
++ 25                         t_drains := track(wire("outp", [contacts(load, "outp"), outp_col])),
+
+== channel.stk: split t_drains t_outn --below --wires=2
+refused:
+channel.stk:24:25: `t_outn` is bound already: the new track's label is a free name
+                        t_drains := track(
+                        ^^^^^^^^^^^^^^^^^^
+
+== channel.stk: split t_drains if --below --wires=2
+refused:
+channel.stk:24:25: `if` isn't a name that a label can be
+                        t_drains := track(
+                        ^^^^^^^^^^^^^^^^^^
+
+== channel.stk: split t_drains t_new --below --wires=1,2
+refused:
+channel.stk:24:25: the split leaves no wire on `t_drains`, or none on the new track: it puts each wire on one of two tracks, and one at least on each
+                        t_drains := track(
+                        ^^^^^^^^^^^^^^^^^^
+
+== channel.stk: split t_drains t_new --below --wires=3
+refused:
+channel.stk:24:25: `t_drains` has no wire at the place 3: it holds 2
+                        t_drains := track(
+                        ^^^^^^^^^^^^^^^^^^
+
+== channel.stk: split t_drains a² --below --wires=2
+refused:
+channel.stk:24:25: `a²` isn't a name that a label can be
+                        t_drains := track(
+                        ^^^^^^^^^^^^^^^^^^
+
+== channel.stk: split t_drains t_ﬁx --below --wires=2
+edits:
+- 24                         t_drains := track(
+- 25                             wire("outn", [contacts(load, "outn"), outn_col]),
+- 26                             wire("outp", [contacts(load, "outp"), outp_col]),
+- 27                         ),
++ 24                         t_drains := track(wire("outn", [contacts(load, "outn"), outn_col])),
++ 25                         t_fix := track(wire("outp", [contacts(load, "outp"), outp_col])),
+
+== channel.stk: split t_drains t_ｏutn --below --wires=2
+refused:
+channel.stk:24:25: `t_ｏutn`, which reads as `t_outn`, is bound already: the new track's label is a free name
+                        t_drains := track(
+                        ^^^^^^^^^^^^^^^^^^
+
+== conditional_scope.stk: move moving --above=target
+refused:
+conditional_scope.stk:21:17: the move changes the lines that this statement compares, from `axis` to `bottom`: a move keeps the lines of each symmetry statement
+                mirror_x(columns = {a: b}, within = [axis, bottom]),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== entries.stk: merge t_inp t_inn --order=upper,lower
+edits:
+- 40                 t_inp := track(wire("inp", inp_col, gate(left(pair), "inp"))),
+- 41                 t_inn := track(
++ 40                 t_inp := track(
++ 41                     wire("inp", inp_col, gate(left(pair), "inp")),
+
+== entries.stk: split t_drains t_drains_outp --below --wires=2
+edits:
+- 24                             wire("outp", [contacts(load, "outp"), outp_col]),
++ 27                         t_drains_outp := track(
++ 28                             wire("outp", [contacts(load, "outp"), outp_col]),
++ 29                             when = not doubled,
++ 30                         ),
+
+== entries.stk: merge t_outn t_outp --order=upper,lower
+refused:
+entries.stk:37:27: `t_outn` and `t_outp` each have a `why`, and a track has one: write them as one first
+                    why = "the pair's drains of outp",
+                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== entries.stk: merge t_inn t_tail --order=upper,lower
+refused:
+entries.stk:45:17: `t_inn` and `t_tail` exist under different `when`s, and a track under one: give the two one `when` first
+                t_tail := track(
+                ^^^^^^^^^^^^^^^^
+
+== foreign_both.stk: split t t_m3 --below --wires=2
+refused:
+foreign_both.stk:18:42: `c`'s pin ends at `t`, whose joins with it the split would put on both tracks
+                c := column("vss", pin = [t, bottom1]),
+                                         ^^^^^^^^^^^^
+
+== foreign_pin.stk: split t t_c --below --wires=2
+edits:
+- 11                 t := track(wire("vss", d), wire("vss", c)),
++ 11                 t := track(wire("vss", d)),
++ 12                 t_c := track(wire("vss", c)),
+- 18                 c := column("vss", pin = [t, bottom1]),
++ 19                 c := column("vss", pin = [t_c, bottom1]),
+
+== left_of.stk: merge t1 t2 --order=upper,lower
+refused:
+left_of.stk:21:9: this statement orders `t1` and `w`, of `t1` and `t2`, which a merge makes one track that holds both
+        left_of(t1, w),
+        ^^^^^^^^^^^^^^
+
+== mirror.stk: move t1 --below=t2
+refused, in the edited text that the refusing check read:
+mirror.stk:14:41: the edit leaves "vss" at `c` on `t2` without an image under the symmetry statements that compare it, which the text before it gave one: a track that has another as its image is edited with it, in one sequence (in gf180mcuD, sky130A)
+                t2 := track(wire("vss", c, d)),
+                                        ^
+mirror.stk:14:44: the edit leaves "vss" at `d` on `t2` without an image under the symmetry statements that compare it, which the text before it gave one: a track that has another as its image is edited with it, in one sequence (in gf180mcuD, sky130A)
+                t2 := track(wire("vss", c, d)),
+                                           ^
+mirror.stk:15:41: the edit leaves "vss" at `a` on `t1` without an image under the symmetry statements that compare it, which the text before it gave one: a track that has another as its image is edited with it, in one sequence (in gf180mcuD, sky130A)
+                t1 := track(wire("vss", a, b)),
+                                        ^
+mirror.stk:15:44: the edit leaves "vss" at `b` on `t1` without an image under the symmetry statements that compare it, which the text before it gave one: a track that has another as its image is edited with it, in one sequence (in gf180mcuD, sky130A)
+                t1 := track(wire("vss", a, b)),
+                                           ^
+mirror.stk:16:41: the edit leaves "vss" at `c` on `t3` without an image under the symmetry statements that compare it, which the text before it gave one: a track that has another as its image is edited with it, in one sequence (in gf180mcuD, sky130A)
+                t3 := track(wire("vss", c, d)),
+                                        ^
+mirror.stk:16:44: the edit leaves "vss" at `d` on `t3` without an image under the symmetry statements that compare it, which the text before it gave one: a track that has another as its image is edited with it, in one sequence (in gf180mcuD, sky130A)
+                t3 := track(wire("vss", c, d)),
+                                           ^
+mirror.stk:17:41: the edit leaves "vss" at `a` on `t4` without an image under the symmetry statements that compare it, which the text before it gave one: a track that has another as its image is edited with it, in one sequence (in gf180mcuD, sky130A)
+                t4 := track(wire("vss", a, b)),
+                                        ^
+mirror.stk:17:44: the edit leaves "vss" at `b` on `t4` without an image under the symmetry statements that compare it, which the text before it gave one: a track that has another as its image is edited with it, in one sequence (in gf180mcuD, sky130A)
+                t4 := track(wire("vss", a, b)),
+                                           ^
+
+== mirror.stk: move t1 --below=t2; move t4 --above=t3
+edits:
+- 14                 t1 := track(wire("vss", a, b)),
+- 16                 t3 := track(wire("vss", c, d)),
++ 15                 t1 := track(wire("vss", a, b)),
++ 17                 t3 := track(wire("vss", c, d)),
+
+== mirror.stk: merge t1 t2 --order=upper,lower
+refused, in the edited text that the refusing check read:
+mirror.stk:14:60: the edit leaves "vss" at `c` on `t1` without an image under the symmetry statements that compare it, which the text before it gave one: a track that has another as its image is edited with it, in one sequence (in gf180mcuD, sky130A)
+                t1 := track(wire("vss", a, b), wire("vss", c, d)),
+                                                           ^
+mirror.stk:14:63: the edit leaves "vss" at `d` on `t1` without an image under the symmetry statements that compare it, which the text before it gave one: a track that has another as its image is edited with it, in one sequence (in gf180mcuD, sky130A)
+                t1 := track(wire("vss", a, b), wire("vss", c, d)),
+                                                              ^
+
+== mirror.stk: merge t1 t2 --order=upper,lower; merge t3 t4 --order=lower,upper
+edits:
+- 14                 t1 := track(wire("vss", a, b)),
+- 15                 t2 := track(wire("vss", c, d)),
+- 16                 t3 := track(wire("vss", c, d)),
+- 17                 t4 := track(wire("vss", a, b)),
++ 14                 t1 := track(wire("vss", a, b), wire("vss", c, d)),
++ 15                 t3 := track(wire("vss", a, b), wire("vss", c, d)),
+
+== mirror.stk: merge t1 t2 --order=upper,lower; merge t3 t4 --order=upper,lower
+refused, in the edited text that the refusing check read:
+mirror.stk:16:29: the order writes the wire on "vss" of `t4` after the wire on "vss" of `t3`, which the written order stands right of it: a track's wires are written left to right (in gf180mcuD, sky130A)
+                t4 := track(wire("vss", a, b)),
+                            ^^^^^^^^^^^^^^^^^
+
+== references.stk: merge t_a t_b --order=upper,lower,upper
+edits:
+-  9                 tail_col := column("tail", pin = [t_b, t_b2]),
++  9                 tail_col := column("tail", pin = [t_a, t_b2]),
++ 27                     wire("tail", [contacts(pair, "tail"), tail_col]),
+- 29                 t_b := track(wire("tail", [contacts(pair, "tail"), tail_col])),
+- 51                     within = [t_a, t_b],
++ 51                     within = [t_a, t_a],
+
+== references.stk: merge t_a t_b --order=upper,upper,lower
+refused:
+references.stk:29:30: the order writes the wire on "tail" of `t_b` after the wire on "inn" of `t_a`, which the written order stands right of it: a track's wires are written left to right (in gf180mcuD, sky130A)
+                t_b := track(wire("tail", [contacts(pair, "tail"), tail_col])),
+                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== references.stk: merge t_b t_b2 --order=upper,lower
+refused:
+references.stk:48:17: this statement compares `t_b`, between `t_a` and `t_b`, and not `t_b2`: the merged track would hold wires that it doesn't compare
+                mirror_x(
+                ^^^^^^^^^
+references.stk:9:50: `tail_col`'s pin is its piece between `t_b` and `t_b2`, which one track can't hold
+                tail_col := column("tail", pin = [t_b, t_b2]),
+                                                 ^^^^^^^^^^^
+
+== references.stk: merge t_c t_d --order=upper,lower
+refused:
+references.stk:58:9: this statement stands `t_c` above `t_d`, of `t_c` and `t_d`, which one track can't: its wires stand side by side
+        above(t_c, t_d),
+        ^^^^^^^^^^^^^^^
+
+== references.stk: move t_a --below=t_b
+refused:
+references.stk:48:17: the move changes the lines that this statement compares, from `t_a` to `t_b`: a move keeps the lines of each symmetry statement
+                mirror_x(
+                ^^^^^^^^^
+
+== references.stk: move t_b2 --above=t_a
+refused:
+references.stk:57:9: the move stands what this statement stands above the other, `t_a` above `t_b2`, below it
+        above(t_a, t_b2),
+        ^^^^^^^^^^^^^^^^
+
+== references.stk: split t_out t_out_p --below --wires=2
+refused, in the edited text that the refusing check read:
+references.stk:21:35: the edit leaves "outn" at `load`'s contacts of "outn" on `t_out` without an image under the symmetry statements that compare it, which the text before it gave one: a track that has another as its image is edited with it, in one sequence (in gf180mcuD, sky130A)
+                    wire("outn", [contacts(load, "outn"), contacts(pair, "outn"), outn_col]),
+                                  ^^^^^^^^^^^^^^^^^^^^^^
+references.stk:21:59: the edit leaves "outn" at `pair`'s contacts of "outn" on `t_out` without an image under the symmetry statements that compare it, which the text before it gave one: a track that has another as its image is edited with it, in one sequence (in gf180mcuD, sky130A)
+                    wire("outn", [contacts(load, "outn"), contacts(pair, "outn"), outn_col]),
+                                                          ^^^^^^^^^^^^^^^^^^^^^^
+references.stk:21:83: the edit leaves "outn" at `outn_col` on `t_out` without an image under the symmetry statements that compare it, which the text before it gave one: a track that has another as its image is edited with it, in one sequence (in gf180mcuD, sky130A)
+                    wire("outn", [contacts(load, "outn"), contacts(pair, "outn"), outn_col]),
+                                                                                  ^^^^^^^^
+references.stk:24:35: the edit leaves "outp" at `load`'s contacts of "outp" on `t_out_p` without an image under the symmetry statements that compare it, which the text before it gave one: a track that has another as its image is edited with it, in one sequence (in gf180mcuD, sky130A)
+                    wire("outp", [contacts(load, "outp"), contacts(pair, "outp"), outp_col]),
+                                  ^^^^^^^^^^^^^^^^^^^^^^
+references.stk:24:59: the edit leaves "outp" at `pair`'s contacts of "outp" on `t_out_p` without an image under the symmetry statements that compare it, which the text before it gave one: a track that has another as its image is edited with it, in one sequence (in gf180mcuD, sky130A)
+                    wire("outp", [contacts(load, "outp"), contacts(pair, "outp"), outp_col]),
+                                                          ^^^^^^^^^^^^^^^^^^^^^^
+
+== unpaired_before.stk: merge t1 t2 --order=upper,lower
+edits:
+- 12                 t1 := track(wire("vss", a, b, layer = "m2")),
+- 13                 t2 := track(wire("vss", a, b, layer = "m3", to = "left")),
++ 12                 t1 := track(
++ 13                     wire("vss", a, b, layer = "m2"),
++ 14                     wire("vss", a, b, layer = "m3", to = "left"),
++ 15                 ),

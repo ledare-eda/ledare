@@ -14,8 +14,9 @@ where it stands. What is symmetric is declared in a statement and checked.
 
 This page defines the language. Its front end, the Rust crate `stick_frontend`
 in `ic/ledare/layout/stick/frontend/`, reads it, evaluates it and checks it in
-each variant (see [Reading and checking](#reading-and-checking)); no block draws
-from one yet. The decisions behind it are in
+each variant (see [Reading and checking](#reading-and-checking)), and edits its
+tracks (see [Editing tracks](#editing-tracks)); no block draws from one yet. The
+decisions behind it are in
 [decisions/authored_routing.md, Stick diagrams](decisions/authored_routing.md#stick-diagrams),
 and how the front end was built in
 [proposals/done/stick.md](proposals/done/stick.md).
@@ -1638,3 +1639,111 @@ as it is, and its diagnostics fail both.
   not fit stands in parentheses, broken before `if` and before `else`, or before
   each `and` or each `or`.
 - Named formulas come first, one per line, then a blank line, then the layout.
+
+## Editing tracks
+
+Stick's front end makes three edits of a frame's tracks: `move`, `merge` and
+`split`. They are what a designer's search for a better order of a channel's
+tracks proposes ([proposals/stick_blocks.md](proposals/stick_blocks.md), step
+6b), and what an editor offers where its user drags a track. Each takes a
+document and gives a document, which prints as the canonical text, or
+diagnostics at their places. `apply` (`ic/ledare/layout/stick/frontend/edit.rs`)
+makes one edit with the checks that the text alone shows; `edit` makes a
+sequence of them, and checks besides, in each variant that the document passes
+in, a merge's wires as the written order stands them there, and the result,
+which passes every check of each of those variants and leaves no point without
+an image that the document gave one.
+
+An edit keeps a track in its list: the run of tracks in `rows` between two bands
+(a channel), or one row's `above` or `below`. Across a band, or between a row's
+own tracks and a channel, a track would change which rows its wires may reach or
+what may lie over a row, which is a technique's choice, not the order's, and an
+edit that would is refused. An edit names a track by its label, read as the
+reader reads a name (normalized, as Python normalizes one, NFKC), which has one
+definition: alternatives are refused. Its checks of the text see every
+alternative under `when` of each label that they read, and every frame, and
+refuse where any could change: they don't know which a variant takes.
+
+- **`move`** stands a track just above or just below another track of its list.
+  It is refused where it stands a track below another that an `above` statement
+  stands above it (by the tracks that the statement's names are or stand on, a
+  wire's or a via's too, each definition of each), and where it changes the
+  lines from a symmetry statement's `within` first to its last, for any of their
+  alternatives.
+- **`merge`** makes two neighbouring tracks of one list, the upper named first,
+  one track at the upper's place, with the upper's label. It takes the two's
+  `when`, which is refused unless they write one (as a set of switches), and the
+  `why` of either, refused where both have one and they differ. Its wires are
+  the two tracks' wires, each track's in their written order, in the order that
+  the edit is given: of each wire, left to right, which track it is of. In each
+  variant, of a wire of one track and a wire of the other, the stretch that each
+  certainly runs as the written order stands it, from the least of its joins'
+  rightmost places to the greatest of their leftmost (a column at its place in
+  `columns`, a set of contacts or gate straps anywhere within its band's ends on
+  its side of the columns written around it, an edge in `to` at the frame's
+  side), decides:
+  - where the two are on one layer and their stretches overlap at more than one
+    place, they pass each other, which two wires of one track can't, and the
+    merge is refused;
+  - where one's stretch lies wholly left of the other's, the order writes it
+    first, or is refused;
+  - where the stretches touch, or one has none, as of a set of contacts alone,
+    whose place only the placed rows give, the text doesn't order the two, and
+    the given order stands. The lowering keeps them apart as every two things,
+    and the search judges by lowering whether the merge packs.
+- **`split`** is a merge's inverse: it makes a track two neighbouring tracks of
+  its list, the new one, with a label that the edit is given, just above the
+  track or just below it, with the track's wires at the places given, each
+  track's in their written order. The track keeps its label, its `why` and its
+  place; the new track takes its `when`. Each of the two holds a wire at least.
+  The new label is a name as the reader reads it, written as it reads, so that
+  `t_ﬁx` is written `t_fix`, and free by that name: `a²`, which Python's
+  identifiers don't take, is refused, and so is `t_ｏutn` where `t_outn` is
+  bound.
+
+The edits rewrite the references to the tracks that they change where the
+reference means the same after, and are refused where it can't:
+
+| Reference to a track | `merge`, of the lower track | `split`, of the track |
+| -- | -- | -- |
+| `within = [first, last]` | names the upper; refused where it covers one of the two and not the other, for any alternative of its first or its last | names the new track where it ends at the track on the new track's side, so that it covers both |
+| `mirror_y`'s `about` | names the upper | refused: the axis would lie on one of two tracks |
+| `above(a, b)` | refused where `a` and `b` are of the two tracks, a track's wires or vias included, as one track's wires stand side by side; else names the upper | written again beside itself for the new track, so that the order holds of both |
+| `left_of(a, b)` | refused where one side is one of the two tracks and the other is of the two, a track's wires or vias included, as the merged track would hold both; else names the upper | the same |
+| a column's `pin = [a, b]`, of any frame | refused where it is between the two; else names the upper | names the new track where the column's joins with the track all go to it; refused where they go to both |
+
+Gaps, `clear`, `left_end` and `right_end` name bands, which no edit changes, and
+a wire's or a via's label goes with its wire.
+
+Under `mirror_y` and `half_turn` a track's image is another track, as a frame's
+tracks pair (see [Symmetry](#symmetry)), and a move or a merge changes how they
+pair. Under `mirror_x` a track is its own image, as is the track that a
+`mirror_y`'s `about` names, so a split of one that holds a wire and that wire's
+image leaves both without one. An edit of a track that has another as its image
+is made with its image's edit, as one sequence, which `edit` checks whole, the
+steps between unresolved: a move and its mirrored move, two merges whose merged
+tracks are each other's images. A single edit is refused where the result leaves
+a point without an image that the document gave one. `edit` knows a point by
+what makes it, the join, end, column or row of the given text, which each edit
+carries through, and by its words, the label that a merge removes read as the
+upper's and the one that a split adds as the track's, never by its words alone:
+a merge's points of the lower track read as the upper's, so that one that the
+lower left without an image would stand for one of the upper's that the merge
+leaves without one. A track's image is a variant's, by which tracks exist and
+pair, `within` and `about`, and the caller reads it in each `Variant`'s symmetry
+statements' judged lines (decisions/authored_routing.md, "A track edit is one
+operation on the text, ...").
+
+`stick_edit` (`//ic/ledare/layout/stick/frontend:stick_edit`) makes one edit on
+a `.stk` file, in place with `--in-place` or to stdout:
+
+```text
+bazel run //ic/ledare/layout/stick/frontend:stick_edit -- [--in-place] FILE move TRACK --above=OTHER
+bazel run //ic/ledare/layout/stick/frontend:stick_edit -- [--in-place] FILE merge UPPER LOWER --order=upper,lower,...
+bazel run //ic/ledare/layout/stick/frontend:stick_edit -- [--in-place] FILE split TRACK NEW --below --wires=2,3
+```
+
+It reads the file's shape alone, as the formatter does, and knows no block, so
+it makes the checks of the text alone: a merge's wires in each variant, and the
+result's checks, are `edit`'s, which a search makes, and `stick_check` checks
+the result in each variant. A split's `--wires` counts the track's wires from 1.

@@ -1,0 +1,50 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(top, load, pair, tail, bottom),
+                inp_col := column("inp", to = "bottom", pin = "bottom"),
+                outn_col := column("outn", to = "top", pin = "top"),
+                tail_col := column("tail"),
+                bias_col := column("bias", to = "bottom", pin = "bottom"),
+                outp_col := column("outp", to = "top", pin = "top"),
+                inn_col := column("inn", to = "bottom", pin = "bottom"),
+                right_end(top, load, pair, tail, bottom),
+                vss_a := column("vss"),
+                tail_a := column("tail", to = "bottom"),
+                vss_b := column("vss"),
+                tail_b := column("tail", to = "bottom"),
+            ],
+            rows = [
+                top := rail("vdd", contacts(load, "vdd")),
+                load := row(
+                    "M3 | M4",
+                    below = [
+                        t_gate := track(wire("outn", [gate(load, "outn"), outn_col])),
+                        t_drains := track(
+                            wire("outn", [contacts(load, "outn"), outn_col]),
+                            wire("outp", [contacts(load, "outp"), outp_col]),
+                        ),
+                    ],
+                    sd = "down",
+                ),
+                t_outn := track(wire("outn", [contacts(pair, "outn"), outn_col])),
+                t_outp := track(wire("outp", [contacts(pair, "outp"), outp_col])),
+                pair := row("M1 | M2", sd = "up"),
+                t_inp := track(wire("inp", inp_col, gate(left(pair), "inp"))),
+                t_inn := track(wire("inn", gate(right(pair), "inn"), inn_col)),
+                t_tail := track(
+                    wire("tail", [contacts(pair, "tail"), contacts(tail, "tail"), tail_col]),
+                ),
+                tail := row("M0", sd = "up"),
+                t_bias := track(wire("bias", [gate(tail, "bias"), bias_col])),
+                t_cross_vss := track(wire("vss", vss_a, vss_b)),
+                t_cross_tail := track(wire("tail", tail_a, tail_b)),
+                bottom := rail("vss", contacts(tail, "vss"), vss_a, vss_b),
+            ],
+        ),
+    ],
+    statements = [
+        above(t_inp, t_inn),
+    ],
+)

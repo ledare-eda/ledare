@@ -765,3 +765,155 @@ fn a_turn_over_tracks_alone_has_its_centre_free_across_them() {
             .any(|c| c.a == set(Half::Left, "outn") && c.b == set(Half::Right, "outp"))
     );
 }
+
+/// A diagram whose track edits rewrite references: a `mirror_y`'s `about`
+/// and `within`, `above`, and columns' pins. Its symmetry isn't judged here:
+/// [`apply`] reads the text alone.
+const REFERENCES: &str = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(top, bottom),
+                a := column(\"vss\", pin = [t2, bottom]),
+                b := column(\"vss\", pin = [t1, bottom]),
+                right_end(top, bottom),
+            ],
+            rows = [
+                top := rail(\"vss\", a, b),
+                t1 := track(wire(\"vss\", a), wire(\"vss\", b)),
+                t2 := track(wire(\"vss\", a)),
+                t3 := track(wire(\"vss\", b)),
+                bottom := rail(\"vss\", a, b),
+            ],
+            symmetry = [
+                mirror_y(about = t2),
+                mirror_y(within = [t1, t2]),
+            ],
+        ),
+    ],
+    statements = [
+        above(t1, t3),
+    ],
+)
+";
+
+fn edited(text: &str, edit: &str) -> Result<String, Vec<String>> {
+    let document = read(text, &schema()).expect("the text reads");
+    let words: Vec<&str> = edit.split_whitespace().collect();
+    let edit = Edit::parse(&words).expect("the edit parses");
+    match apply(&document, &edit) {
+        Ok(after) => Ok(print(&after)),
+        Err(diagnostics) => Err(diagnostics.into_iter().map(|d| d.message).collect()),
+    }
+}
+
+#[test]
+fn an_edit_prints_as_it_parses() {
+    for written in [
+        "move t1 --above=t2",
+        "move t1 --below=t2",
+        "merge t1 t2 --order=lower,upper,upper",
+        "split t1 t0 --above --wires=1,3",
+        "split t1 t0 --below --wires=2",
+    ] {
+        let words: Vec<&str> = written.split_whitespace().collect();
+        assert_eq!(Edit::parse(&words).unwrap().to_string(), written);
+    }
+    for wrong in [
+        "move t1",
+        "move t1 --above=t2 --below=t3",
+        "merge t1 t2",
+        "merge t1 t2 --order=up",
+        "split t1 t0 --wires=1",
+        "split t1 t0 --above --wires=0",
+        "turn t1",
+        "move t1 --above=t2 --order=upper",
+    ] {
+        let words: Vec<&str> = wrong.split_whitespace().collect();
+        assert!(Edit::parse(&words).is_err(), "{wrong}");
+    }
+}
+
+#[test]
+fn a_merge_renames_the_lower_track_where_its_references_keep_their_meaning() {
+    let text = edited(REFERENCES, "merge t1 t2 --order=upper,upper,lower").unwrap();
+    assert!(
+        text.contains("a := column(\"vss\", pin = [t1, bottom]),"),
+        "{text}"
+    );
+    assert!(text.contains("mirror_y(about = t1),"), "{text}");
+    assert!(text.contains("mirror_y(within = [t1, t1]),"), "{text}");
+    assert!(
+        text.contains("t1 := track(wire(\"vss\", a), wire(\"vss\", b), wire(\"vss\", a)),"),
+        "{text}"
+    );
+    assert!(!text.contains("t2"), "{text}");
+    assert!(read(&text, &schema()).is_ok());
+}
+
+#[test]
+fn a_split_extends_a_within_and_an_order_and_moves_a_pin_to_the_new_track() {
+    let text = edited(REFERENCES, "split t1 t0 --above --wires=2").unwrap();
+    assert!(text.contains("t0 := track(wire(\"vss\", b)),"), "{text}");
+    assert!(text.contains("t1 := track(wire(\"vss\", a)),"), "{text}");
+    assert!(
+        text.contains("b := column(\"vss\", pin = [t0, bottom]),"),
+        "{text}"
+    );
+    assert!(text.contains("mirror_y(within = [t0, t2]),"), "{text}");
+    assert!(
+        text.contains("above(t1, t3),\n        above(t0, t3),"),
+        "{text}"
+    );
+    assert!(read(&text, &schema()).is_ok());
+    // The same split, the new track below, leaves `within` as it is: its
+    // first is still `t1`, which stands above both.
+    let text = edited(REFERENCES, "split t1 t0 --below --wires=2").unwrap();
+    assert!(text.contains("mirror_y(within = [t1, t2]),"), "{text}");
+}
+
+#[test]
+fn a_split_of_a_mirror_y_axis_is_refused() {
+    let messages = edited(REFERENCES, "split t3 t4 --below --wires=1").unwrap_err();
+    assert_eq!(messages.len(), 1, "{messages:?}");
+    let messages = edited(
+        &REFERENCES.replace(
+            "t2 := track(wire(\"vss\", a)),",
+            "t2 := track(wire(\"vss\", a), wire(\"vss\", b)),",
+        ),
+        "split t2 t4 --below --wires=2",
+    )
+    .unwrap_err();
+    assert_eq!(
+        messages,
+        [
+            "this statement's axis lies on `t2`, which the split would make two tracks: split the \
+          tracks around it instead"
+        ]
+    );
+}
+
+#[test]
+fn a_split_undoes_a_merge_and_a_move_back_undoes_a_move() {
+    // Without the pins and the axis, which a merge leaves on one track that
+    // its split can't tell apart, and the order, which a split states of
+    // both tracks.
+    let text = REFERENCES
+        .replace(", pin = [t2, bottom]", "")
+        .replace(", pin = [t1, bottom]", "")
+        .replace("                mirror_y(about = t2),\n", "")
+        .replace("    statements = [\n        above(t1, t3),\n    ],\n", "");
+    let merged = edited(&text, "merge t1 t2 --order=upper,lower,upper").unwrap();
+    assert_eq!(
+        edited(&merged, "split t1 t2 --below --wires=2").unwrap(),
+        text
+    );
+    // Without the symmetry statement too, whose lines a move would change.
+    let text = text.replace(
+        "            symmetry = [\n                mirror_y(within = [t1, t2]),\n            ],\n",
+        "",
+    );
+    let moved = edited(&text, "move t2 --below=t3").unwrap();
+    assert_ne!(moved, text);
+    assert_eq!(edited(&moved, "move t2 --above=t3").unwrap(), text);
+}

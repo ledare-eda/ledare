@@ -1,0 +1,60 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(top, load, pair, tail, bottom),
+                vss_l := column("vss"),
+                inp_col := column("inp", to = "bottom", pin = "bottom"),
+                outn_col := column("outn", to = "top", pin = "top"),
+                tail_col := column("tail", pin = [t_b, t_b2]),
+                bias_col := column("bias", to = "bottom", pin = "bottom"),
+                outp_col := column("outp", to = "top", pin = "top"),
+                inn_col := column("inn", to = "bottom", pin = "bottom"),
+                vss_r := column("vss"),
+                right_end(top, load, pair, tail, bottom),
+            ],
+            rows = [
+                top := rail("vdd", contacts(load, "vdd")),
+                t_load_gate := track(wire("outn", [gate(load, "outn"), outn_col])),
+                load := row("M3 | M4", sd = "down"),
+                t_out := track(
+                    wire("outn", [contacts(load, "outn"), contacts(pair, "outn"), outn_col]),
+                    wire("outp", [contacts(load, "outp"), contacts(pair, "outp"), outp_col]),
+                ),
+                pair := row("M1 | M2", sd = "up"),
+                t_a := track(
+                    wire("inp", inp_col, gate(left(pair), "inp")),
+                    wire("inn", gate(right(pair), "inn"), inn_col),
+                ),
+                t_b := track(wire("tail", [contacts(pair, "tail"), tail_col])),
+                t_b2 := track(wire("tail", [contacts(tail, "tail"), tail_col])),
+                tail := row("M0", sd = "up"),
+                t_bias := track(wire("bias", [gate(tail, "bias"), bias_col])),
+                t_c := track(wire("vss", vss_l, vss_r)),
+                t_d := track(wire("vss", vss_l, vss_r)),
+                bottom := rail("vss", contacts(tail, "vss"), vss_l, vss_r),
+            ],
+            symmetry = [
+                mirror_x(
+                    nets = {"inp": "inn", "outp": "outn"},
+                    columns = {
+                        vss_l: vss_r,
+                        inp_col: inn_col,
+                        outn_col: outp_col,
+                        tail_col: tail_col,
+                        bias_col: bias_col,
+                    },
+                ),
+                mirror_x(
+                    nets = {"inp": "inn"},
+                    columns = {inp_col: inn_col, tail_col: tail_col},
+                    within = [t_a, t_b],
+                ),
+            ],
+        ),
+    ],
+    statements = [
+        above(t_a, t_b2),
+        above(t_c, t_d),
+    ],
+)
