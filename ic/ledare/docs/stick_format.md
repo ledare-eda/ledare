@@ -562,7 +562,8 @@ and the contacts that it names reach it by metal 1.
 Which of the two a track is written in says whether it may lie over the row and
 nothing else. A track in `above` is read as standing just above the row in
 `rows`, one in `below` just below it, and that order binds like any other order
-of tracks (see [What the order binds](#what-the-order-binds)).
+of tracks, and against the bands beyond the row (see
+[What the order binds](#what-the-order-binds)).
 
 #### Halves
 
@@ -680,9 +681,16 @@ joins.
 track(*wires: Wire) -> Track
 ```
 
-One horizontal track. It holds one or more wires side by side, written left to
-right. A track written in `rows` stands between its neighbours in the list.
-Every track has a name, and the name is free.
+One horizontal track: a place in its frame's order, top to bottom. It holds one
+or more wires side by side, written left to right. A track written in `rows`
+stands between its neighbours in the list, and a track in a row's `above` or
+`below` where that list puts it (see [Rows](#rows)): a frame's tracks stand in
+the order written, strictly, each wire below every wire of the tracks written
+above it and above every wire of those below, on their common layers (see
+[What the order binds](#what-the-order-binds)). The lowering chooses each wire's
+height within that order; nothing holds two wires of one track at one height.
+Runs that are to share a place in the order are written as one track. Every
+track has a name, and the name is free.
 
 ### Wires and joins
 
@@ -886,21 +894,24 @@ column that it lists.
 
 Top to bottom, the lowering keeps the written order between
 
-- a track in `rows` and every band;
-- a track in `rows` and a strap between things side by side on a band's line,
-  which stands at the band's height (see [Straps](#straps)), as the track and
-  the band;
-- two tracks, where a wire of one and a wire of the other pass each other left
-  to right on one layer: some place along the rows lies within both runs.
+- every two tracks of a frame, on each layer where both have wires, whether or
+  not their wires pass each other: a frame's lines, `rows` with each row's
+  `above` and `below` in place, give its tracks' order, strictly;
+- a track and every band, a track in a row's `above` or `below` among them,
+  which may lie over its own row but stands between the bands beyond it, on each
+  side;
+- a track and a strap between things side by side on a band's line, which stands
+  at the band's height (see [Straps](#straps)), as the track and the band.
 
-Two tracks whose wires nowhere pass each other are written in some order, and
-the lowering may stand them the other way round or at one height. Where the
-lowering needs an order that nothing here binds (two things on other tracks and
-at other places that would else come too close), it chooses one by its objective
-and prefers none. A track is not a picture's line: runs that a picture draws on
-one line may be written as two tracks where one may lie over a row and the other
-may not, and runs on two lines that nothing orders may be written as one track
-only if they are to stand at one height.
+Two tracks never stand the other way round, nor side by side: runs that are to
+share a place in the order are one track, and two tracks that a better layout
+would reverse are written the other way round. Where the lowering needs an order
+that nothing here binds (two things at other places that would else come too
+close), it chooses one by its objective and prefers none. A track is not a
+picture's line: runs that a picture draws on one line may be written as two
+tracks where one may lie over a row and the other may not, and runs that a
+picture draws on one line are written as one track where they are to share a
+place in the order.
 
 A column that passes a wire or strap of its own layer without joining it passes
 beyond one of that wire's ends. `columns` says which where the column stands
@@ -1220,7 +1231,11 @@ for two things that may stand apart either way: a via's pad beside the end of a
 wire on another track clears it to the side or above, and a column passes beyond
 one end or the other of a wire of its own layer. What the written order binds
 already (see [What the order binds](#what-the-order-binds)) needs no statement,
-and a statement against it is refused. A statement between two things that never
+and a statement against it is refused: an `above` that stands a track below
+another of its frame, both with wires on one of its layers, is refused, and one
+that repeats their order holds nothing more. Between tracks, `above` states what
+the written order doesn't bind: tracks of two frames, or a join's pad on a layer
+where the other track has no wire. A statement between two things that never
 come near holds nothing, and isn't refused. There is no `right_of` or `below`:
 exchange the names.
 
@@ -1503,12 +1518,12 @@ These need the variant's parameters, its PDK and its schematic:
   refused, and so is one that names one thing twice. The front end judges the
   orders that the text binds without distances, on the statement's `layers`
   where it writes them: two columns of one frame whose metal on one layer
-  overlaps in height, and two tracks where a wire of each, on one layer, with
-  columns at both ends, overlap. A column's metal is its layer along its height,
-  from the highest line that joins it to the lowest and on to an edge in `to`,
-  and at each landing every layer from what it lands on to its own. A statement
-  that names a via reads the metal of that landing alone, and one that names a
-  column all of the column's. Other pairs are the lowering's to judge.
+  overlaps in height, and two tracks of one frame, a row's own among them, both
+  with wires on one layer. A column's metal is its layer along its height, from
+  the highest line that joins it to the lowest and on to an edge in `to`, and at
+  each landing every layer from what it lands on to its own. A statement that
+  names a via reads the metal of that landing alone, and one that names a column
+  all of the column's. Other pairs are the lowering's to judge.
 - **Drawing:** what the expansion can't draw, which the text alone shows: a
   strap of columns alone, which stands at no height; a column that nothing joins
   and that doesn't run from one edge to the other; a column whose `pin = True`

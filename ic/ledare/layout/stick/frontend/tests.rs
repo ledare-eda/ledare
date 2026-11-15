@@ -454,10 +454,10 @@ layout(
 #[test]
 fn the_variant_carries_the_pairs_that_the_written_order_binds() {
     // `a` and `c` overlap in height, on m3 and at t1 on m2, and so do `b`
-    // and `d` at t2; `f`, from edge to edge, overlaps each on m3. t1's and
-    // t2's wires pass each other on m2; t3's, of one column, passes
-    // neither. `a` reaches `top` within its ends, and `f` both bands right
-    // of theirs.
+    // and `d` at t2; `f`, from edge to edge, overlaps each on m3. t1's,
+    // t2's and t3's wires are all on m2, so each two of the tracks are
+    // bound, t3's, of one column, though it passes neither. `a` reaches
+    // `top` within its ends, and `f` both bands right of theirs.
     let text = "layout(
     frames = [
         frame(
@@ -524,6 +524,11 @@ fn the_variant_carries_the_pairs_that_the_written_order_binds() {
         right: id(right),
         layers: layers(l),
     };
+    let tracks = |upper: &str, lower: &str| Bound::Tracks {
+        upper: id(upper),
+        lower: id(lower),
+        wires: vec![(wire(upper), wire(lower), "m2".to_string())],
+    };
     let end = |column: &str, band: &str, against| Bound::End {
         column: id(column),
         band: id(band),
@@ -539,11 +544,9 @@ fn the_variant_carries_the_pairs_that_the_written_order_binds() {
             columns("c", "f", &["m3"]),
             columns("d", "f", &["m3"]),
             columns("e", "f", &["m3"]),
-            Bound::Tracks {
-                upper: id("t1"),
-                lower: id("t2"),
-                wires: vec![(wire("t1"), wire("t2"), "m2".to_string())],
-            },
+            tracks("t1", "t2"),
+            tracks("t1", "t3"),
+            tracks("t2", "t3"),
             end("a", "top", Against::Within),
             end("f", "top", Against::Right),
             end("f", "bottom", Against::Right),

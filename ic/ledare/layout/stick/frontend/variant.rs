@@ -658,9 +658,9 @@ pub struct Statement {
 /// A pair that the written order binds (stick_format.md, "What the order
 /// binds"): left to right, two columns whose metal overlaps in height and a
 /// column against the ends of a band whose height it reaches; top to
-/// bottom, two tracks whose wires pass each other. A track in `rows`
-/// against the bands is the order of `rows` itself, which no pair here
-/// repeats.
+/// bottom, two tracks of a frame, a row's own among them, on each layer
+/// where both have wires. A track against the bands is the order of the
+/// frame's lines itself, which no pair here repeats.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Bound {
     /// Two columns of one frame, `left` before `right` in its `columns`.
@@ -679,8 +679,8 @@ pub enum Bound {
         upper: Id,
         /// The track below.
         lower: Id,
-        /// Each wire of `upper` and wire of `lower` that pass each other
-        /// on one layer, both with columns at their ends, and the layer.
+        /// Each wire of `upper` and wire of `lower` on one layer, and the
+        /// layer.
         wires: Vec<(Id, Id, String)>,
     },
     /// A column and a band of its frame whose height the column reaches.

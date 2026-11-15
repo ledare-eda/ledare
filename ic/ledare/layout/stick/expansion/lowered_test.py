@@ -43,6 +43,13 @@ converted by graph_messages.py and lowered by routing/lowered.py, as
   rails beside them, which stand at the rails' heights;
 - order_strap_body.stk: a track below a row of resistors against a wide
   strap that lands on the row's body;
+- order_unpassing.stk: two tracks whose wires, ended by contacts, the text
+  alone can't say pass each other, which keep their written order;
+- order_row_track.stk: a row's `above` and `below` tracks against the bands
+  beyond their rows, and a strap on one of them;
+- order_row_track_far.stk: a row's `above` track that takes none of its
+  row's contacts, whose columns to the bottom edge and to a rail below pull
+  it down, held above the band below its row;
 - left_of.stk, above.stk: a `left_of` and an `above` between things that
   the written order doesn't bind, against the order of `columns` and of
   `rows`, which the lowering then draws so;
@@ -299,6 +306,8 @@ def expand(
 
 
 class LoweredTest(unittest.TestCase):
+    # The rows that the last lowering of `lowered` drew on.
+    rows: NativeRows
     # The statements of the last expansion that `lowered` lowered.
     statements: list[Stated]
     # The statements that the rows of the last that `placed` placed draw by.
@@ -342,6 +351,9 @@ class LoweredTest(unittest.TestCase):
         layout.state(*self.statements)
         drawn = apply_lowering(layout, graph, native.pins, objects_of(native))
         self.assertTrue(drawn.shapes)
+        # The rows as the lowering drew on them, placed again wider where it
+        # widened a gap.
+        self.rows = drawn.native or native
         return graph, layout, {name: (x, y) for name, x, y in drawn.points}
 
     def test_facing_contacts_lower_on_their_shared_vias(self) -> None:
@@ -470,17 +482,56 @@ class LoweredTest(unittest.TestCase):
             with self.subTest(pdk=pdk):
                 graph, _, at = self.lowered("order_tracks", pdk)
                 labels = {o.label for o in graph.orders}
-                self.assertIn("above(t_n, t_p)", labels)
-                # t_x's wire passes neither, so the graph orders it against
-                # neither.
-                self.assertFalse(
-                    {
-                        label
-                        for label in labels
-                        if "t_x," in label and "pair" not in label
-                    }
+                # t_x's wire passes neither, but a frame's tracks keep their
+                # written order, every two.
+                self.assertLessEqual(
+                    {"above(t_n, t_x)", "above(t_n, t_p)", "above(t_x, t_p)"}, labels
                 )
-                self.assertGreater(at["n1@t_n"][1], at["p1@t_p"][1])
+                self.assertGreater(at["n1@t_n"][1], at["p2@t_x"][1])
+                self.assertGreater(at["p2@t_x"][1], at["p1@t_p"][1])
+
+    def test_tracks_whose_wires_dont_pass_lower_in_their_written_order(self) -> None:
+        for pdk in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=pdk):
+                graph, _, at = self.lowered("order_unpassing", pdk)
+                self.assertIn("above(t_p, t_n)", {o.label for o in graph.orders})
+                self.assertGreater(at["p1@t_p"][1], at["n1@t_n"][1])
+
+    def test_a_rows_own_tracks_lower_within_the_bands_beyond_their_row(
+        self,
+    ) -> None:
+        for pdk in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=pdk):
+                graph, _, at = self.lowered("order_row_track", pdk)
+                labels = {o.label for o in graph.orders}
+                self.assertLessEqual(
+                    {
+                        "above(top, t_load)",
+                        "above(t_pair, ground)",
+                        "above(t_load, t_pair)",
+                    },
+                    labels,
+                )
+                # Of the row's own tracks, nothing against their own rows.
+                self.assertFalse(
+                    {"above(t_load, load)", "above(pair, t_pair)"} & labels
+                )
+                self.assertGreater(
+                    at["vdd_col@strap.vdd.top-vdd_col"][1], at["out_col@t_load"][1]
+                )
+                self.assertGreater(at["out_col@t_load"][1], at["tail_col@t_pair"][1])
+
+    def test_a_rows_own_track_lowers_above_the_band_beyond_its_row(self) -> None:
+        # `t`, in `pair`'s `above`, takes none of `pair`'s contacts: its wire
+        # joins two columns beyond the rows' ends, one to the bottom edge and
+        # one to `ground`, whose lengths pull it down, so only its order
+        # against `lower`, the band below `pair`, keeps it above that band.
+        for pdk in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=pdk):
+                graph, _, at = self.lowered("order_row_track_far", pdk)
+                labels = {o.label for o in graph.orders}
+                self.assertLessEqual({"above(top, t)", "above(t, lower)"}, labels)
+                self.assertGreater(at["c1@t"][1], self.rows.objects["row.lower"].y1)
 
     def test_tracks_lower_in_their_order_against_the_straps_on_the_rails(
         self,
@@ -805,6 +856,9 @@ def main() -> None:
         "--order_tracks",
         "--order_straps",
         "--order_strap_body",
+        "--order_unpassing",
+        "--order_row_track",
+        "--order_row_track_far",
         "--left_of",
         "--above",
         "--order_frames",

@@ -4394,15 +4394,16 @@ distances, so it isn't judged. A column's metal runs from the highest line that
 joins it to the lowest, and on to an edge in `to`, and at each landing through
 the layers from what it lands on to its own. Orders, shields and `clear` are
 judged where the text binds them: two columns of one frame whose metal on one
-layer overlaps in height, two tracks with wires on one layer, columns at both
-ends, that overlap, a shield's metal where its side of the column is so bound,
-and a wire's stretch that it certainly runs; other pairs are the lowering's and
-`finish`'s. stick_format.md, "Symmetry" and "Each variant checks", states the
-rules. *Rejected:* judging with the rows' widths (`resolve`'s facts hold none; a
-column between two bands' ends that only the widths order is the expansion's to
-refuse on the placed rows, "The expansion takes the front end's judgements of
-the text from the `Variant`, ..."); refusing what it can't judge (a diagram that
-draws would fail).
+layer overlaps in height, every two tracks of a frame, a row's own among them,
+both with wires on one layer, which the text alone binds ("A diagram's orders
+narrow the lowering's choices and never keep a layout legal, ..."), a shield's
+metal where its side of the column is so bound, and a wire's stretch that it
+certainly runs; other pairs are the lowering's and `finish`'s. stick_format.md,
+"Symmetry" and "Each variant checks", states the rules. *Rejected:* judging with
+the rows' widths (`resolve`'s facts hold none; a column between two bands' ends
+that only the widths order is the expansion's to refuse on the placed rows, "The
+expansion takes the front end's judgements of the text from the `Variant`,
+..."); refusing what it can't judge (a diagram that draws would fail).
 
 **A `Document` is only of a text that reads: reading refuses dangling names,
 wrong kinds, formulas that don't type and unused names, and the format has no
@@ -4503,19 +4504,65 @@ reason on each statement (written twice, beside the BUILD's); `cuts(1, nets=)`
 (its `1` is its only value).
 
 **A diagram's orders narrow the lowering's choices and never keep a layout
-legal; the lowering prefers no written order where it doesn't bind, and keeping
-a layout the same across edits isn't a goal.** The lowering keeps every two
-things apart that the PDK's rules require apart, with no order written
+legal; a frame's tracks keep their written order strictly, top to bottom; the
+lowering prefers no written order where it doesn't bind, and keeping a layout
+the same across edits isn't a goal.** The lowering keeps every two things apart
+that the PDK's rules require apart, with no order written
 (proposals/lowering.md, "The orders' completion"), so a diagram with fewer
 orders still draws correctly, and a layout that fails with fewer shows a bug of
 the lowering's, not a binding that the diagram lacks, unless the diagram asks
 more than the lowering can complete within reasonable work ("A diagram that the
 lowering fails on, ..."). Where a relation matters, the diagram states it:
-`left_of`, `above`, a gap. *Rejected:* the written order preferred where it
-doesn't bind (none is preferred for a picture either, "A picture's layout
-completes its orders in the lowering's solve, ..."); a layout's sameness across
-edits as an objective (the lowering would weigh a past layout that no diagram
-states).
+`left_of`, `above`, a gap.
+
+The order of a frame's lines, `rows` with each row's `above` and `below` in
+place, binds every two of its tracks on each layer where both have wires, and
+every track against the bands, a track of a row's `above` or `below` against
+those beyond its row on each side; two runs that are to share a place in the
+order are one track (stick_format.md, "What the order binds"). A track is a
+place in that order, not a height: its wires stand side by side, each below
+every wire of the tracks above it and above every wire of those below on their
+common layers, and the lowering chooses their heights, as it never held a
+picture's runs on one line at one height either. Holding a track's wires at one
+height would need a relation of the IR's that isn't asked for now. The front end
+judges it from the text alone. Binding only the pairs whose wires pass each
+other left the lowering more than it could complete: a probe on `1d8c2fc0b` that
+bound every two tracks, with the tracks' orders against the straps on their
+bands' lines, lowered the folded cascode at 3708.2 µm² in 39.5 units and 136 s,
+where it ran out of budget (its picture's is 3739.7 µm²), and the current DAC at
+4368.0 µm² on gf180mcuD and 2629.0 µm² on sky130A, in 22.9 and 15.7 units, where
+both reached the work limit; the mirror bank, the buck stage and the voltage
+divider kept their areas, and the StrongARM's four variants grew by 1.0 to 3.4
+%. Where the strict order costs area, the designer writes the tracks in a better
+order or merges them: writing the StrongARM's one pair that the lowering would
+stand the other way round, `t_M1_d_M10_d` and `t_outp_outn_latch`, as one track
+gave three of its variants the best areas that any form reached, but cost
+sky130A's two-track variant 0.6 %, so an order is chosen against every variant.
+A search that the designer runs proposes such an order or merge for one channel
+at a time, lowering every declared variant on each PDK, and shows the text's
+diff with each variant's area and lowering time; the designer accepts it into
+the diagram's text, or doesn't (proposals/stick_blocks.md, step 6b). It is never
+part of a build, and no lockfile records its result: the diagram's text is the
+only record, which a reviewer reads. The user's decision (2026-11-15).
+
+*Rejected:* only the pairs whose wires pass each other, as before (above); only
+the pairs that the lowering couldn't prove apart (the binding would rest on the
+lowering's proof, not on the text); each two tracks never reversed but free to
+stand side by side, the completion offering "above" or beside but never "below"
+(it needs a statement of the pairs' relations that the IR hasn't got, and though
+it reached the best areas, the folded cascode at 3690.2 µm² and the StrongARM at
++0.7 to +1.6 %, the folded cascode took 69.4 units, 759 open choices and 280 s
+against 39.5 units); the written order preferred where it doesn't bind, as a tie
+or as the contract's preference term (none is preferred for a picture either, "A
+picture's layout completes its orders in the lowering's solve, ...", and it
+changed nothing: the folded cascode still ran out of budget), or as a level of
+the objective before the wire length (against "The lowering's objective is
+lexicographic: ...", and it lowered the current DAC at 2.2 to 2.8 times the
+work); a chain of `above` statements between neighbouring tracks (an `above`
+holds the vias' pads too: the folded cascode at 4047.5 µm², 8 % more); a block's
+opt-in to the strict order (one convention for every diagram, which a reader
+reads alike); a layout's sameness across edits as an objective (the lowering
+would weigh a past layout that no diagram states).
 
 **A diagram that the lowering fails on, unproven or at its solve's work limit or
 budget, is diagnosed first: a fault of the lowering's is fixed in the lowering;
@@ -4538,13 +4585,15 @@ saying why. Working around the lowering isn't to be a diagram's routine: where
 diagrams need such additions often, the format's conventions change instead, for
 instance what the written order binds (stick_format.md, "What the order binds"),
 so that a diagram gives the lowering by default what a picture's drawing gave
-it. A diagram that fails stays in Stick's harness's list, with its reason, until
-its fix lands (proposals/stick_blocks.md, "The harness"). The user's decision
-(2026-11-15). *Rejected:* every failure fixed in the lowering, a diagram never
-stating more than its designer intends (some requests are beyond what any
-lowering can complete within reasonable work); every failure worked around in
-its diagram (the lowering's faults would stay, and the additions would become a
-diagram's routine, each holding for one version of the lowering).
+it, as the strict order of a frame's tracks did, which emptied the harness's
+list ("A diagram's orders narrow the lowering's choices and never keep a layout
+legal, ..."). A diagram that fails stays in Stick's harness's list, with its
+reason, until its fix lands (proposals/stick_blocks.md, "The harness"). The
+user's decision (2026-11-15). *Rejected:* every failure fixed in the lowering, a
+diagram never stating more than its designer intends (some requests are beyond
+what any lowering can complete within reasonable work); every failure worked
+around in its diagram (the lowering's faults would stay, and the additions would
+become a diagram's routine, each holding for one version of the lowering).
 
 **The expansion states the written order as the graph's orders of the things'
 own runs, every bound pair whole, labelled by the statement that would state it;
@@ -4556,9 +4605,12 @@ other's piece where its run reaches the join's height, a column's run reaching
 from its highest join or edge in its frame to its lowest, whatever joins of
 another frame stand between; of a column outside a band's ends, its piece
 against the row's bound, or a tap's rail for metal on m1, as a picture's
-`_obstacle_for`; of two tracks, a piece of each wire that passes the other; and
-a track in `rows` against the nearest band above and below it, as the rows keep
-their order, and against each strap between things side by side on that band's
+`_obstacle_for`; of every two tracks of a frame, on each layer where both have
+wires, the first piece of each wire there, or its one stop, every pair; and each
+track against the nearest band above and below it, as the rows keep their order,
+a track in `rows` against its neighbours there and one of a row's `above` or
+`below`, which may lie over its row, against the nearest band beyond the row on
+each side, and against each strap between things side by side on that band's
 line, which stands at the band's height, in the same order. A bound order keeps
 the two items' own shapes apart (`SpatialOrder.own`), as a completed order does,
 a run being straight, its pieces of one place across it; a join's pads are named
@@ -4581,9 +4633,15 @@ ends has no order against them ("A column written within a band's ends is held
 there by the IR's own relation, ..."). *Rejected:* leaving out the pairs that
 two others seem to imply (an order that nothing emitted, a column's run in two
 frames, was taken as the implication, and the lowering drew the pair reversed,
-!589's review); the items' pads in the bound orders (a pad held a space from
-what it doesn't face); a client rule of the completion's (proposals/lowering.md,
-"The orders' completion").
+!589's review); of two tracks, only neighbours on each layer, the orders through
+a track between them standing for the pair's (the clearance that a pair needs is
+the lowering's to judge from the rules and the statements, and can exceed what
+those orders keep: under a `spacing` of a net, a probe drew the upper track 220
+nm lower on gf180mcuD with neighbours alone, 4425 nm against 4645 nm, and left a
+completion's candidate open; stated whole, the folded cascode's orders are 4,178
+where neighbours alone were 726); the items' pads in the bound orders (a pad
+held a space from what it doesn't face); a client rule of the completion's
+(proposals/lowering.md, "The orders' completion").
 
 **A column written within a band's ends is held there by the IR's own relation,
 not by an approximation.** stick_format.md's "Row ends" binds a column written

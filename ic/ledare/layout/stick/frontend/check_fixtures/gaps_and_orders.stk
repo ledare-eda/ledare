@@ -48,6 +48,8 @@ layout(
         left_of(a, b),
         above(low, high),
         above(high, low),
+        above(landing, high),
+        above(upper, landing),
         left_of(d, c, layers = ["m3"]),
         left_of(c, d, layers = ["m3"]),
         left_of(d, cv, layers = ["m2"]),
