@@ -1,7 +1,5 @@
 """Write what the Python's lowering gives of first and drawing requests,
-stopped where the Rust of the port stops, a matched device's first cut,
-whose metal its drawing encloses it by (`contact_cuts`' `_on_line`, step
-8b), which the crate `passes`' tests hold the Rust's to (passes_tests.rs's
+which the crate `passes`' tests hold the Rust's to (passes_tests.rs's
 `each_decided_or_drawn_case_is_the_pythons`): the curated corpus's first and
 drawing requests, and those of a few of the lowering's tests, each made as
 the test makes it, run in this process with the lowering's requests recorded
@@ -39,11 +37,27 @@ under m1 the drawn wire takes past the 128 bits in which the rules measure
 it, refused in the drawing's check, and one that it doesn't, a net that
 the module hasn't and a spacing that the drawing keeps; and two vias in
 parallel on a square of m1 under one of m2, whose cuts the drawing fills
-each on its side of the line between them (`_wires`).
+each on its side of the line between them (`_wires`); the square first
+request, the matched-vias test's and a bend between two pins, each with its
+descriptor edited either side of where a via's pads or two cuts' region
+would be drawn empty or its cuts counted at a pitch of 0 (`_drawable`); a
+via's pad at the edge of 64 bits, refused where its shape passes them
+(`_edges`); the corpus's square
+first request and vias-stated's drawing request with a grid of 0, below 0
+and of 1 nm, refused where it isn't positive, the square's below 0 within a
+guard, as the Python never returned on it before (`_grids`); and a via up
+from m1 to m3, its first request and the room that it needs, whose m3 pad
+an enclosure below 0 empties, with m2's least width and without it, the
+rules' error first (`_rules_first`); and first requests whose cuts'
+arrays' reach is below 0, refused where the closing would grow their cuts
+by half of it, and above, the square's drawing request whose reach cancels
+its cuts' size, refused, and a nm below it, and first requests whose m2
+drawn space the rules compute at the most in 64 bits and a nm past it,
+refused (`_reaches`).
 
 Each case is a line: its name, the request's kind, the request as its
-message's bytes in hex, then what the Python gives: "not_yet" where it
-stops, its result as its message's bytes in hex, or "bug:" and the
+message's bytes in hex, then what the Python gives: its result as its
+message's bytes in hex, or "bug:" and the
 exception's class; and the count and the SHA-256 of its trace's events, one
 after another, each as the Rust program writes it (`_as_the_rust_writes`,
 as room_cases.py's).
@@ -53,6 +67,7 @@ Usage: decided_cases <out.txt> <corpus entry.binpb>..."""
 from __future__ import annotations
 
 import hashlib
+import signal
 import sys
 import unittest
 from collections.abc import Iterator
@@ -64,7 +79,6 @@ from ic.ledare.layout import statements_pb2
 from ic.ledare.layout.geometry import Rect, union_area
 from ic.ledare.layout.routing import graph_pb2
 from ic.ledare.layout.routing.lowering import (
-    cuts,
     lower,
     lowering_corpus_pb2,
     lowering_pb2,
@@ -99,6 +113,11 @@ TESTS = (
     ),
     (
         "matched_vias_test.ShieldsTest.test_matched_metal_keeps_out_of_a_shield_s_gap",
+        (0,),
+    ),
+    (
+        "matched_vias_test.SpacesTest."
+        "test_the_lowering_hands_the_cuts_its_proof_s_spaces",
         (0,),
     ),
     (
@@ -189,10 +208,6 @@ MEMBERS = (
 )
 
 
-class _NotYet(Exception):
-    """Where the Rust of the port stops."""
-
-
 def _as_the_rust_writes(event: trace_pb2.Event) -> trace_pb2.Event:
     """``event`` as the Rust program writes it: a metric call's failure of
     a conflict, of no kind held, without its message, which the failures'
@@ -216,29 +231,32 @@ def _as_the_rust_writes(event: trace_pb2.Event) -> trace_pb2.Event:
     return copied
 
 
-def _stopped(*args: Any, **kwargs: Any) -> Any:
-    raise _NotYet()
+class _Unanswered(BaseException):
+    """A guarded case that gave no answer within its guard (`GUARDED`): not
+    an exception that a case's line keeps, so that it fails the build."""
 
 
-def _line(name: str, message: lowering_pb2.LoweringRequest) -> str:
+def _line(
+    name: str, message: lowering_pb2.LoweringRequest, guard: int | None = None
+) -> str:
     """The case's line: the request, and what the Python's program gives of
-    it, stopped where the Rust stops, with its trace's events: where a
-    contact's via's first cut is a matched device's, which `_on_line` puts
-    on its one cut's line, once its contact has read the rest of it."""
-    saved = cuts._on_line
-    setattr(cuts, "_on_line", _stopped)
-    events = []
-    try:
-        with tracing.recording() as traces:
-            try:
-                result = lower.lowered(message).SerializeToString().hex()
-            except _NotYet:
-                result = "not_yet"
-            except Exception as error:  # noqa: BLE001 - a bug's, kept as one.
-                result = f"bug:{type(error).__name__}"
-            events = [e for t in traces for e in t.events]
-    finally:
-        setattr(cuts, "_on_line", saved)
+    it, with its trace's events; within ``guard`` seconds, where given, or
+    the build fails."""
+
+    def unanswered(signum: int, frame: object) -> None:
+        raise _Unanswered(f"{name}: no answer within {guard} s")
+
+    if guard is not None:
+        signal.signal(signal.SIGALRM, unanswered)
+        signal.alarm(guard)
+    with tracing.recording() as traces:
+        try:
+            result = lower.lowered(message).SerializeToString().hex()
+        except Exception as error:  # noqa: BLE001 - a bug's, kept as one.
+            result = f"bug:{type(error).__name__}"
+        finally:
+            signal.alarm(0)
+        events = [e for t in traces for e in t.events]
     digest = hashlib.sha256()
     for e in events:
         digest.update(_as_the_rust_writes(e).SerializeToString())
@@ -790,10 +808,18 @@ def _recorded(test: str) -> list[lowering_pb2.LoweringRequest]:
 def _tests() -> Iterator[tuple[str, lowering_pb2.LoweringRequest]]:
     """The requests that each of `TESTS` makes, at the places that it keeps,
     each named for its test and its place."""
+    named: set[str] = set()
     for test, places in TESTS:
         kept = _recorded(test)
+        module, kind = test.split(".")[:2]
         for n in places:
-            yield f"{test.split('.')[0]}.{n}", kept[n]
+            # Its module's name, and its class's too where another test of
+            # the module came first.
+            name = f"{module}.{n}"
+            if name in named:
+                name = f"{module}.{kind}.{n}"
+            named.add(name)
+            yield name, kept[n]
 
 
 # The test whose first request reaches `cut_room.places` through
@@ -839,6 +865,357 @@ def _pitches(paths: list[str]) -> Iterator[tuple[str, lowering_pb2.LoweringReque
     yield "rows-pinned-pitch-below-0.0", message
 
 
+# The matched-vias test whose first request draws a matched device's
+# first vias, which the pads' figures read.
+MATCHED = "matched_vias_test.ShieldsTest.test_matched_metal_keeps_out_of_a_shield_s_gap"
+
+
+def _figures(figure: int, layers: tuple[str, ...]) -> Any:
+    """An edit of a first request: its descriptor's figure for a matched
+    device's cuts by each of ``layers`` ``figure``."""
+
+    def edit(message: Any) -> None:
+        limits = message.first.rules.signoff.matched_cuts.limits
+        for enclosure in limits.enclosures:
+            if enclosure.layer in layers:
+                enclosure.enclosure_nm = figure
+
+    return edit
+
+
+def _cut_field(cut: str, field: str, value: int) -> Any:
+    """An edit of a first request: its descriptor's ``cut``'s ``field``
+    ``value``."""
+
+    def edit(message: Any) -> None:
+        (found,) = (c for c in message.first.rules.layout.cuts if c.name == cut)
+        setattr(found, field, value)
+
+    return edit
+
+
+def _enclosures(cut: str, layer: str, value: int) -> Any:
+    """An edit of a first request: its descriptor's enclosure of ``cut`` by
+    ``layer``, on its sides and its ends, ``value``."""
+
+    def edit(message: Any) -> None:
+        for rule in message.first.rules.layout.rules:
+            if rule.layer == layer and rule.other == cut:
+                rule.enclosure_nm = rule.end_enclosure_nm = value
+
+    return edit
+
+
+def _bend(rules: Any, width: int) -> lowering_pb2.LoweringRequest:
+    """On ``rules``: a pin p of m2 and a pin q of m3, each ``width`` nm
+    square, a via v between them, not at a pin, and wires on m2 from p right
+    to v and on m3 from v up to q, a width stating both ``width`` wide, so
+    that v's via2 cuts fill a region (`widths.arrays`)."""
+    message = lowering_pb2.LoweringRequest()
+    first = message.first
+    first.completion = lowering_pb2.Request.RULE
+    first.rules.CopyFrom(rules)
+    first.circuit.name = first.circuit.module.name = "bend"
+    first.circuit.module.kind = circuit_pb2.Module.MANUFACTURABLE
+    first.circuit.module.ports.add(name="x", direction=circuit_pb2.Port.INOUT)
+    first.circuit.module.netlist.nets.append("x")
+    far = 3000
+    for name, layer, at in (("p", "m2", 0), ("q", "m3", far)):
+        rect = (at, at, at + width, at + width)
+        shape = first.placed.shapes.add(layer=layer, net="x")
+        shape.rect.x0, shape.rect.y0, shape.rect.x1, shape.rect.y1 = rect
+        pin = first.pins.add(name=name)
+        pin.shape.layer, pin.shape.net = layer, "x"
+        pin.shape.rect.x0, pin.shape.rect.y0, pin.shape.rect.x1, pin.shape.rect.y1 = (
+            rect
+        )
+        first.graph.nodes.add().pin.CopyFrom(
+            graph_pb2.Pin(name=name, source=name, native_area=graph_pb2.Pin.OFF)
+        )
+    first.graph.nodes.add().via.CopyFrom(graph_pb2.Via(name="v", bottom="m2", top="m3"))
+    first.graph.segments.add(
+        name="s1", layer="m2", start="p", end="v", direction=graph_pb2.Segment.RIGHT
+    )
+    first.graph.segments.add(
+        name="s2", layer="m3", start="v", end="q", direction=graph_pb2.Segment.UP
+    )
+    first.graph.widths.add(name="w", nets=["x"], nm=width, layers=["m2", "m3"])
+    extent = first.placed.extent
+    extent.x0, extent.y0, extent.x1, extent.y1 = 0, 0, far + width, far + width
+    first.objects.SetInParent()
+    return message
+
+
+# Edits on each side of where `primitives.via` would draw a pad empty or
+# divide by a pitch of 0, and `via_rows.two_cuts` would draw an empty
+# region, each refused before: the square first request's via1 cuts 0 nm
+# and 5 nm wide, 640 nm and 635 nm apart below 0, whose two cuts' region is
+# 0 nm long with their inset and 5 nm, which their pads' inset leaves
+# nothing of, and enclosed by m1 by 130 nm below 0, as half the cut, and
+# 125 nm; the matched-vias test's figures 130 nm and 125 nm below 0, on
+# both conductors and on m2 alone; and the bend's via2 cuts' region, 300
+# nm, inset by an end enclosure of 150 nm, which leaves nothing, and of 145
+# nm, and in its region of 1,000 nm the cuts 200 nm apart below 0, a pitch
+# of 0, and 195 nm.
+DRAWABLE = (
+    ("square", "cut-size-0", _cut_field("via1", "size_nm", 0)),
+    ("square", "cut-size-5", _cut_field("via1", "size_nm", 5)),
+    ("square", "two-cuts-empty", _cut_field("via1", "space_nm", -640)),
+    ("square", "two-cuts-inset", _cut_field("via1", "space_nm", -635)),
+    ("square", "pad-empty", _enclosures("via1", "m1", -130)),
+    ("square", "pad-held", _enclosures("via1", "m1", -125)),
+    (MATCHED, "figure-empty", _figures(-130, ("m1", "m2"))),
+    (MATCHED, "figure-held", _figures(-125, ("m1", "m2"))),
+    (MATCHED, "figure-above-empty", _figures(-130, ("m2",))),
+    (MATCHED, "figure-above-held", _figures(-125, ("m2",))),
+    ("bend-300", "region-empty", _enclosures("via2", "m2", 150)),
+    ("bend-300", "region-held", _enclosures("via2", "m2", 145)),
+    ("bend-1000", "pitch-0", _cut_field("via2", "space_nm", -200)),
+    ("bend-1000", "pitch-5", _cut_field("via2", "space_nm", -195)),
+)
+
+
+def _drawable(paths: list[str]) -> Iterator[tuple[str, lowering_pb2.LoweringRequest]]:
+    """`DRAWABLE`'s requests: the corpus's square first request, the
+    matched-vias test's, and the bend on track-sky130A's rules, each edited."""
+    sky130 = _entry(paths, "track-sky130A").requests[0].first.rules
+    for source, name, edit in DRAWABLE:
+        if source == "square":
+            message = lowering_pb2.LoweringRequest()
+            message.CopyFrom(_entry(paths, "square").requests[0])
+        elif source == MATCHED:
+            message = _recorded(MATCHED)[0]
+            source = "matched_vias_test"
+        else:
+            message = _bend(sky130, int(source.split("-")[1]))
+        edit(message)
+        yield f"{source}-{name}.0", message
+
+
+def _edge(rules: Any, x: int, dx: int, dy: int) -> lowering_pb2.LoweringRequest:
+    """On ``rules``, sky130A's, its m1 enclosing via1 by 0 and its m2 by 85
+    nm: two pins of m1 of net x, each a cut of via1 square, centred at
+    (``x``, 0) and ``dx`` right and ``dy`` up of it, a via up to m2 at each,
+    whose point its pin bounds, and a wire on m2 between them, so that each
+    via's m2 pad stands 85 nm past its pin, past 64 bits where the pin
+    stands within 85 nm of them."""
+    message = lowering_pb2.LoweringRequest()
+    first = message.first
+    first.completion = lowering_pb2.Request.RULE
+    first.rules.CopyFrom(rules)
+    for rule in first.rules.layout.rules:
+        if rule.other == "via1" and rule.layer in ("m1", "m2"):
+            value = 85 if rule.layer == "m2" else 0
+            rule.enclosure_nm = rule.end_enclosure_nm = value
+    first.circuit.name = first.circuit.module.name = "edge"
+    first.circuit.module.kind = circuit_pb2.Module.MANUFACTURABLE
+    first.circuit.module.ports.add(name="x", direction=circuit_pb2.Port.INOUT)
+    first.circuit.module.netlist.nets.append("x")
+    half = 75
+    boxes = []
+    for name, (cx, cy) in (("p", (x, 0)), ("q", (x + dx, dy))):
+        rect = (cx - half, cy - half, cx + half, cy + half)
+        boxes.append(rect)
+        shape = first.placed.shapes.add(layer="m1", net="x")
+        shape.rect.x0, shape.rect.y0, shape.rect.x1, shape.rect.y1 = rect
+        pin = first.pins.add(name=name)
+        pin.shape.layer, pin.shape.net = "m1", "x"
+        pin.shape.rect.x0, pin.shape.rect.y0, pin.shape.rect.x1, pin.shape.rect.y1 = (
+            rect
+        )
+        first.graph.nodes.add().pin.CopyFrom(
+            graph_pb2.Pin(name=name, source=name, native_area=graph_pb2.Pin.OFF)
+        )
+        first.graph.nodes.add().via.CopyFrom(
+            graph_pb2.Via(name=f"v{name}", bottom="m1", top="m2", at=name)
+        )
+    extent = first.placed.extent
+    extent.x0, extent.y0 = min(b[0] for b in boxes), min(b[1] for b in boxes)
+    extent.x1, extent.y1 = max(b[2] for b in boxes), max(b[3] for b in boxes)
+    first.graph.segments.add(
+        name="wire",
+        layer="m2",
+        start="vp",
+        end="vq",
+        direction=graph_pb2.Segment.RIGHT if dx >= abs(dy) else graph_pb2.Segment.UP,
+    )
+    first.objects.SetInParent()
+    return message
+
+
+# The largest coordinate on sky130A's 5 nm grid.
+_TOP = 2**63 - 3
+
+# `_edge`'s pins, where vq's m2 pad's right edge solves to 85 nm past
+# `_TOP`, refused where `Footprint.shape` takes it, and to `_TOP`, which the
+# proof refuses past 32 bits instead (`_cornered`), and 5 nm past it; the
+# two pins one above the other, where both pads pass, vp's refused first;
+# and vp's pad's left edge 85 nm past the least coordinate on the grid.
+EDGES = (
+    ("past", _TOP - 1075, 1000, 0),
+    ("held", _TOP - 1160, 1000, 0),
+    ("past-5", _TOP - 1155, 1000, 0),
+    ("both", _TOP - 75, 0, 1000),
+    ("left", -_TOP + 75, 1000, 0),
+)
+
+
+def _edges(paths: list[str]) -> Iterator[tuple[str, lowering_pb2.LoweringRequest]]:
+    """`EDGES`' requests on track-sky130A's rules."""
+    rules = _entry(paths, "track-sky130A").requests[0].first.rules
+    for name, x, dx, dy in EDGES:
+        yield f"edge-{name}.0", _edge(rules, x, dx, dy)
+
+
+def _grid_of(message: lowering_pb2.LoweringRequest) -> Any:
+    """The descriptor that ``message``, a first or a drawing request, reads."""
+    if message.WhichOneof("request") == "drawing":
+        return message.drawing.first.rules
+    return message.first.rules
+
+
+# Edits of a request's descriptor's grid, refused as its rules are built
+# where it isn't positive (`passes._rules`): each case's name, its entry, the
+# request's place there and the grid. 0, by which the rules divided at the
+# first length that they snapped or stepped, a bare ZeroDivisionError; 5 nm
+# below 0, at which graph_rows' `least_length` grew a run's length for ever
+# on the square's first request, and by which vias-stated's drawing request
+# drew; and 1 nm, the least grid that is positive, by which each gives its
+# decision or its drawing.
+GRIDS = (
+    ("square-grid-0", "square", 0, 0),
+    ("square-grid-below-0", "square", 0, -5),
+    ("square-grid-1", "square", 0, 1),
+    ("vias-stated-grid-below-0", "vias-stated", 1, -5),
+    ("vias-stated-grid-1", "vias-stated", 1, 1),
+)
+
+# The cases whose Python never returned before its refusal, each with the
+# seconds within which it must answer now: a guard, so that a lowering that
+# loops again fails the build by name rather than holding it.
+GUARDED = {"square-grid-below-0.0": 60}
+
+
+def _grids(paths: list[str]) -> Iterator[tuple[str, lowering_pb2.LoweringRequest]]:
+    """The corpus's requests with the grids of `GRIDS`."""
+    for name, entry, n, grid in GRIDS:
+        message = lowering_pb2.LoweringRequest()
+        message.CopyFrom(_entry(paths, entry).requests[n])
+        _grid_of(message).grid_nm = grid
+        yield f"{name}.{n}", message
+
+
+def _via_up(rules: Any, no_width: bool) -> lowering_pb2.Request:
+    """On ``rules``, sky130A's, with m3's enclosure of via2 100 nm below 0,
+    which empties its pad, and, where ``no_width``, m2's least width 0,
+    which `primitives.via` reads before, at m2's pad of via1: a pin p of m1
+    of net x, 2 um square, and a via v from m1 up to m3 at it."""
+    first = lowering_pb2.Request()
+    first.completion = lowering_pb2.Request.RULE
+    first.rules.CopyFrom(rules)
+    for rule in first.rules.layout.rules:
+        if rule.layer == "m3" and rule.other == "via2":
+            rule.enclosure_nm = rule.end_enclosure_nm = -100
+    if no_width:
+        (m2,) = (layer for layer in first.rules.layout.layers if layer.name == "m2")
+        m2.min_width_nm = 0
+    first.circuit.name = first.circuit.module.name = "via-up"
+    first.circuit.module.kind = circuit_pb2.Module.MANUFACTURABLE
+    first.circuit.module.ports.add(name="x", direction=circuit_pb2.Port.INOUT)
+    first.circuit.module.netlist.nets.append("x")
+    shape = first.placed.shapes.add(layer="m1", net="x")
+    shape.rect.x0, shape.rect.y0, shape.rect.x1, shape.rect.y1 = (-1000,) * 2 + (
+        1000,
+    ) * 2
+    first.placed.extent.CopyFrom(shape.rect)
+    pin = first.pins.add(name="p")
+    pin.shape.CopyFrom(shape)
+    first.graph.nodes.add().pin.CopyFrom(
+        graph_pb2.Pin(name="p", source="p", native_area=graph_pb2.Pin.OFF)
+    )
+    first.graph.nodes.add().via.CopyFrom(
+        graph_pb2.Via(name="v", bottom="m1", top="m3", at="p")
+    )
+    first.objects.SetInParent()
+    return first
+
+
+def _rules_first(
+    paths: list[str],
+) -> Iterator[tuple[str, lowering_pb2.LoweringRequest]]:
+    """`_via_up`'s first request and the room that it needs, on
+    track-sky130A's rules: with m2's least width, refused where the m3 pad
+    is empty, which gives no room, and without it, the rules' error, which
+    `primitives.via` gives at m2's pad first, before the pads' check of the
+    later one (`graph_footprints._pads_drawable`)."""
+    rules = _entry(paths, "track-sky130A").requests[0].first.rules
+    for name, no_width in (("via-up-pad-empty", False), ("via-up-no-width", True)):
+        first = _via_up(rules, no_width)
+        yield f"{name}.0", lowering_pb2.LoweringRequest(first=first)
+        yield f"{name}.needed", lowering_pb2.LoweringRequest(needed_room=first)
+
+
+# Edits of every cut's arrays' reach of a first request, each case's name,
+# its entry and the reach: on track-sky130A, whose cuts have no array of
+# their own, so that each cut is a cluster of its own, 1 nm below 0, which
+# halves to 1 nm below 0, where NumPy's filter of no size raised and the
+# Rust's halving to 0 drew, 5 nm below 0, where NumPy's filter raised and
+# the Rust's raster panicked, each refused where the closing grows its cuts
+# by it (`array_rule._closing`), and 1 nm, which halves to 0 and draws; and
+# on the square, whose arrays need more cuts than a reach below 0 joins, 1
+# nm below 0, which closes nothing and decides.
+REACHES = (
+    ("track-sky130A-reach-below-0", "track-sky130A", -1),
+    ("track-sky130A-reach-5-below-0", "track-sky130A", -5),
+    ("track-sky130A-reach-1", "track-sky130A", 1),
+    ("square-reach-below-0", "square", -1),
+)
+
+# Edits of every cut's arrays' reach of the square's drawing request, by the
+# cut's size: its reach less its size, which leaves the cells in which the
+# arrays' rule finds cuts within the reach 0 nm across, where the Python
+# divided by zero, refused (`array_rule._within`); and a nm less, which
+# draws.
+REACHES_OF_SIZE = (
+    ("square-reach-less-size", 0),
+    ("square-reach-less-size-1", -1),
+)
+
+# gf180mcuD's m2 least spacing at the most whose drawn space, relaxed by its
+# 10%, the rules compute in 64 bits, and a nm past it, where they raised
+# OverflowError, refused as the reading reads the spacings
+# (`spacings._relaxed_held`).
+_HELD_SPACE = (2**63 - 1 - 99) // 10
+SPACES_DRAWN = (
+    ("square-space-held", _HELD_SPACE),
+    ("square-space-past", _HELD_SPACE + 1),
+)
+
+
+def _reaches(paths: list[str]) -> Iterator[tuple[str, lowering_pb2.LoweringRequest]]:
+    """The corpus's first requests with the arrays' reaches of `REACHES`,
+    the square's drawing request with those of `REACHES_OF_SIZE`, and its
+    first request with m2's least spacing of `SPACES_DRAWN`."""
+    for name, entry, reach in REACHES:
+        message = lowering_pb2.LoweringRequest()
+        message.CopyFrom(_entry(paths, entry).requests[0])
+        for cut in message.first.rules.layout.cuts:
+            cut.array_reach_nm = reach
+        yield f"{name}.0", message
+    for name, less in REACHES_OF_SIZE:
+        message = lowering_pb2.LoweringRequest()
+        message.CopyFrom(_entry(paths, "square").requests[1])
+        for cut in _grid_of(message).layout.cuts:
+            cut.array_reach_nm = -cut.size_nm + less
+        yield f"{name}.1", message
+    for name, space in SPACES_DRAWN:
+        message = lowering_pb2.LoweringRequest()
+        message.CopyFrom(_entry(paths, "square").requests[0])
+        (m2,) = (x for x in message.first.rules.layout.layers if x.name == "m2")
+        m2.min_space_nm = space
+        yield f"{name}.0", message
+
+
 def main(argv: list[str]) -> None:
     out, *corpus = argv
     made = (
@@ -852,8 +1229,13 @@ def main(argv: list[str]) -> None:
         *_pitches(corpus),
         *_drawn(corpus),
         *_wires(corpus),
+        *_drawable(corpus),
+        *_edges(corpus),
+        *_grids(corpus),
+        *_rules_first(corpus),
+        *_reaches(corpus),
     )
-    lines = [_line(name, m) for name, m in made]
+    lines = [_line(name, m, GUARDED.get(name)) for name, m in made]
     Path(out).write_text("\n".join(lines) + "\n")
 
 

@@ -237,7 +237,7 @@ fn an_accesss_join_to_its_bar_is_no_narrower_than_m1() {
             panic!("one fill: {footprints:?}");
         };
         assert_eq!(
-            fill.shape(&points).rect,
+            fill.shape(&points).expect("a shape").rect,
             Rect::new(BAR.x0, BAR.y1, BAR.x0 + across, BAR.y1 + space - grid)
         );
     }
@@ -286,7 +286,7 @@ fn an_accesss_notch_to_its_nets_metal_is_no_narrower() {
             panic!("one fill: {fills:?}");
         };
         assert_eq!(
-            fill.shape(&points).rect,
+            fill.shape(&points).expect("a shape").rect,
             Rect::new(strap.x0, placed.y1, placed.x1, strap.y0)
         );
     }
@@ -334,7 +334,7 @@ fn two_pads_on_a_run_are_joined_no_narrower_than_m2() {
             panic!("one fill: {fills:?}");
         };
         assert_eq!(
-            fill.shape(&points).rect,
+            fill.shape(&points).expect("a shape").rect,
             Rect::new(half, -half, width + half - grid, half)
         );
     }
@@ -380,7 +380,7 @@ fn pads_on_a_run_are_ordered_along_it() {
             pad_joins(&case.given(), &mut footprints).expect("the joins");
             let fills: Vec<(String, Rect)> = footprints[2..]
                 .iter()
-                .map(|f| (f.owner.clone(), f.shape(&points).rect))
+                .map(|f| (f.owner.clone(), f.shape(&points).expect("a shape").rect))
                 .collect();
             found.push((along_x, by, fills));
         }
@@ -435,7 +435,7 @@ fn a_runs_pad_is_joined_to_its_pins_metal_no_narrower() {
             panic!("one fill: {fills:?}");
         };
         assert_eq!(
-            fill.shape(&points).rect,
+            fill.shape(&points).expect("a shape").rect,
             Rect::new(BAR.x1 - across, BAR.y1, BAR.x1, BAR.y1 + space - grid)
         );
     }
@@ -479,7 +479,7 @@ fn a_fill_narrower_than_the_layers_width_is_left_open() {
             let [fill] = &fills[..] else {
                 panic!("one fill: {fills:?}");
             };
-            let r = fill.shape(&points).rect;
+            let r = fill.shape(&points).expect("a shape").rect;
             assert_eq!(
                 (r.width(), r.height()),
                 if along_x {
@@ -498,7 +498,7 @@ fn a_fill_narrower_than_the_layers_width_is_left_open() {
 /// it, what it joins and the objects that it names.
 fn fill_text(f: &Footprint, points: &Coordinates) -> String {
     let expr = |e: &Expr| format!("{}{:+}", e.variable, e.offset);
-    let r = f.shape(points).rect;
+    let r = f.shape(points).expect("a shape").rect;
     format!(
         "{} | {} {} {} {} | {} {} {} {} | joins={} of={}",
         f.owner,
@@ -966,7 +966,7 @@ fn the_fills_widths_past_64_bits_are_refused() {
             format!(
                 "the fills of m2 (x): big's shape {}: {size} nm wide, past the 64 bits in \
                  which the rules take a width",
-                big.shape(&points).rect
+                big.shape(&points).expect("a shape").rect
             )
         });
         assert_eq!(refusal(found), said, "{size}");

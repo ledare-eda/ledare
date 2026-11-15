@@ -46,7 +46,9 @@ fn a_footprint_at_a_point_is_its_shape_moved_there() {
     assert_eq!(found.x0, Expr::new("via.p.x", -50));
     assert_eq!(found.y1, Expr::new("via.p.y", 70));
     assert_eq!(found.joins, BTreeSet::from(["w".to_string()]));
-    let placed = found.shape(&coordinates(&[("via.p.x", 1000), ("via.p.y", 200)]));
+    let placed = found
+        .shape(&coordinates(&[("via.p.x", 1000), ("via.p.y", 200)]))
+        .expect("a shape");
     assert_eq!(placed, shape("m1", (950, 130, 1050, 270), "a"));
     assert_eq!(static_width(&found), 100);
 }
@@ -58,7 +60,54 @@ fn a_footprint_that_turns_inside_out_is_refused() {
         x1: Expr::new("b", 0),
         ..at("w", "a", &shape("m1", (0, 0, 10, 10), ""), BTreeSet::new())
     };
-    wire.shape(&coordinates(&[("a.x", 100), ("a.y", 0), ("b", 50)]));
+    let _ = wire.shape(&coordinates(&[("a.x", 100), ("a.y", 0), ("b", 50)]));
+}
+
+#[test]
+fn a_footprints_edge_past_64_bits_is_refused_first_of_left_bottom_right_top() {
+    // placing_test.py's cases, the Python's words: a pad at a point whose
+    // right edge stands at 2^63 - 1 nm, and a nm past; whose left edge
+    // stands at -2^63 nm, and a nm past; and one past on every side, whose
+    // left edge is refused first.
+    let pad = at(
+        "v",
+        "p",
+        &shape("m2", (-10, -10, 10, 10), "x"),
+        BTreeSet::new(),
+    );
+    let at_point = |x: i128, y: i128| {
+        let point: Coordinates = [("p.x".to_string(), x), ("p.y".to_string(), y)].into();
+        pad.shape(&point).map(|s| s.rect)
+    };
+    let most = i128::from(i64::MAX);
+    let least = i128::from(i64::MIN);
+    let past = |side: &str, edge: i128| {
+        Err(format!(
+            "m2 (x) of v: its {side} edge at {edge} nm, past the 64 bits in which a shape holds \
+             its rectangle"
+        ))
+    };
+    assert_eq!(
+        at_point(most - 10, 0),
+        Ok(Rect::new(i64::MAX - 20, -10, i64::MAX, 10))
+    );
+    assert_eq!(at_point(most - 9, 0), past("right", most + 1));
+    assert_eq!(
+        at_point(least + 10, 0),
+        Ok(Rect::new(i64::MIN, -10, i64::MIN + 20, 10))
+    );
+    assert_eq!(at_point(least + 9, 0), past("left", least - 1));
+    assert_eq!(at_point(0, most - 9), past("top", most + 1));
+    assert_eq!(at_point(0, least + 9), past("bottom", least - 1));
+    let wide = Footprint {
+        x0: Expr::new("p.x", -(1 << 64)),
+        y0: Expr::new("p.y", -(1 << 64)),
+        x1: Expr::new("p.x", 1 << 64),
+        y1: Expr::new("p.y", 1 << 64),
+        ..pad.clone()
+    };
+    let point: Coordinates = [("p.x".to_string(), 0), ("p.y".to_string(), 0)].into();
+    assert_eq!(wide.shape(&point).map(|s| s.rect), past("left", -(1 << 64)));
 }
 
 #[test]
@@ -165,8 +214,9 @@ fn a_footprints_shape_has_no_source() {
         source: 2,
         ..shape("m1", (0, 0, 10, 20), "a")
     };
-    let placed =
-        at("o", "p", &block, BTreeSet::new()).shape(&coordinates(&[("p.x", 0), ("p.y", 0)]));
+    let placed = at("o", "p", &block, BTreeSet::new())
+        .shape(&coordinates(&[("p.x", 0), ("p.y", 0)]))
+        .expect("a shape");
     assert_eq!(placed.source, shapes::UNKNOWN);
     assert_eq!(placed, block);
 }

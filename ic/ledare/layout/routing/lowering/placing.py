@@ -55,16 +55,24 @@ class Footprint:
     of: tuple[str, ...] = ()
 
     def shape(self, coordinates: Mapping[str, int]) -> Shape:
-        return Shape(
-            self.layer,
-            Rect(
-                self.x0.value(coordinates),
-                self.y0.value(coordinates),
-                self.x1.value(coordinates),
-                self.y1.value(coordinates),
-            ),
-            self.net,
+        """The shape that it is at ``coordinates``: refused at its first
+        edge, of its left, bottom, right and top, past the 64 bits in which
+        a shape holds its rectangle, as no message holds it and neither
+        GDSII nor the decks take it (decisions/authored_routing.md, "The
+        lowering's requests and its results ... are messages ...")."""
+        edges = (
+            self.x0.value(coordinates),
+            self.y0.value(coordinates),
+            self.x1.value(coordinates),
+            self.y1.value(coordinates),
         )
+        for side, edge in zip(("left", "bottom", "right", "top"), edges, strict=True):
+            if not in_64_bits(edge):
+                raise LayoutError(
+                    f"{self.layer} ({self.net}) of {self.owner}: its {side} edge at "
+                    f"{edge} nm, past the 64 bits in which a shape holds its rectangle"
+                )
+        return Shape(self.layer, Rect(*edges), self.net)
 
 
 def at(owner: str, point: str, shape: Shape, joins: frozenset[str]) -> Footprint:

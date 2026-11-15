@@ -475,31 +475,49 @@ compute past the 64 bits of their area, refused before it computes them
 figures and its cuts' regions that covers every sum that it computes, which also
 takes away descriptors that gave a result before, as a cut space of 2^62 nm at a
 via whose cuts fill a region (a conflict before) or an array space of 2^63 − 1
-nm (a decision before); a shape drawn before the routing, a pin or an object
-that the single-cut pass moves with its row past 64 bits (assembly.py's
-`_moved_with_rows`), and a pin or an object that a drawing request moves again
-with its row past them (row_places.py's `_moved`), each refused where it moves
-it, as no shape holds such a rectangle; and, where the proof reads a net's
-merged metal as the decks do (proofs.py's `_cornered`), a layer's least width or
-space past the 32 bits in which KLayout takes a distance, or a rectangle grown
-by the larger of them, and by a nm at least, past the 32 bits in which it takes
-a coordinate. KLayout, which the DRC decks run, and GDSII take 32 bits, so a
-layout past them can't be written or checked; and within a check's reach of them
-KLayout's checks answer wrongly, raise or don't return (a space check reaches by
-its space, a width check by up to its width), which is why the boundary includes
-the rules' reach. It stays after the port's swap, where the crate `cornered`
-answers in 64 bits. And the arrays' rule's closing (array_rule.py's `_closing`),
-a raster whose squares follow the arrays' reach against the grid that the cuts
-share, not their count, holds at most 10^9 of them (`_MOST_SQUARES`), refused
-past them before the raster is built (`_squares_held`), where NumPy raised a
-bare ValueError or built a raster as large as the reach asks, and the Rust's
-raster overflowed its count: about 233 times the most that the full recording's
-requests ask for, 2,072 by 2,072 squares of 5 nm where the soundness test reads
-a drawing's cuts (the lowering's own reading asks for 1,226 by 684 at the most).
-So a program in another language, Rust through buffa, reads and writes the
-requests and the results with no value that only one side holds; the
-conversions' tests take a hand-written drawing request to the same bytes in both
-languages, every picture fixture's first request and every block's
+nm (a decision before); a descriptor whose grid isn't positive, refused as the
+rules' error where the lowering builds its rules from the descriptor, before
+anything reads them (passes.py's `_rules`), as no PDK has such a grid and no
+length snaps to one of 0, which takes away the drawings that a grid below 0
+happened to give, as vias-stated's drawing request's at 5 nm below 0, its cuts
+and wires on no grid, and the words of the refusals that a request whose grid is
+0 or below met first for other reasons; a shape drawn before the routing, a pin
+or an object that the single-cut pass moves with its row past 64 bits
+(assembly.py's `_moved_with_rows`), and a pin or an object that a drawing
+request moves again with its row past them (row_places.py's `_moved`), each
+refused where it moves it, as no shape holds such a rectangle; a footprint whose
+edge, at the solve's coordinates, passes 64 bits (placing.py's
+`Footprint.shape`), refused where the shape takes it, at its first such edge of
+its left, bottom, right and top, for the same reason, and as neither GDSII nor
+the decks could take the drawing: no request measured gives a result that this
+takes away, but it changes the words of the requests that the proof refused past
+32 bits (`_cornered`, below) to its own, as it refuses them sooner, and a
+footprint of no net, which the proof doesn't read, is a keep-off's gate, taken
+as a shape only where its rows are pinned where the request places them, as its
+own 64-bit rectangle; rejected: shapes kept exact through the realization, a
+wide shape through the fills, the proof and the cuts, refused at every `_core`
+call and at the drawn message, and leaving it to the port's swap, which needs it
+settled first; and, where the proof reads a net's merged metal as the decks do
+(proofs.py's `_cornered`), a layer's least width or space past the 32 bits in
+which KLayout takes a distance, or a rectangle grown by the larger of them, and
+by a nm at least, past the 32 bits in which it takes a coordinate. KLayout,
+which the DRC decks run, and GDSII take 32 bits, so a layout past them can't be
+written or checked; and within a check's reach of them KLayout's checks answer
+wrongly, raise or don't return (a space check reaches by its space, a width
+check by up to its width), which is why the boundary includes the rules' reach.
+It stays after the port's swap, where the crate `cornered` answers in 64 bits.
+And the arrays' rule's closing (array_rule.py's `_closing`), a raster whose
+squares follow the arrays' reach against the grid that the cuts share, not their
+count, holds at most 10^9 of them (`_MOST_SQUARES`), refused past them before
+the raster is built (`_squares_held`), where NumPy raised a bare ValueError or
+built a raster as large as the reach asks, and the Rust's raster overflowed its
+count: about 233 times the most that the full recording's requests ask for,
+2,072 by 2,072 squares of 5 nm where the soundness test reads a drawing's cuts
+(the lowering's own reading asks for 1,226 by 684 at the most). So a program in
+another language, Rust through buffa, reads and writes the requests and the
+results with no value that only one side holds; the conversions' tests take a
+hand-written drawing request to the same bytes in both languages, every picture
+fixture's first request and every block's
 (ic/framework_tests/lowering_messages_test.py), and the decisions and drawing
 requests of requests_test, which draw the same through their messages; and the
 drawings of some picture fixtures, a failed lowering's room's request and its
@@ -523,11 +541,14 @@ carry the wider one for a rail that no layout has); such a value carried in 128
 bits through the Constraints and the metric (the solver takes 64 bits, so it
 could only fault there or be dropped as a constant), and a fault in both (a
 bug's exit on a request that decodes); an exact condition for a via's pads (it
-would copy `_core.via`'s sums, which change with it); a raster whose size
-doesn't depend on the reach (it removes the limit but changes the closing's
-algorithm, better done in the Rust after the swap); and no limit on the raster
-(a reach large against the grid fails without a result where the request
-decodes, an unplanned error on accepted input).
+would copy `_core.via`'s sums, which change with it); a grid that isn't positive
+refused at each first division by it and at `least_length`'s loop, where one
+below 0 grew a run's length for ever (exact, but at 26 or more sites in each
+program, across the port's steps 4 to 8); a raster whose size doesn't depend on
+the reach (it removes the limit but changes the closing's algorithm, better done
+in the Rust after the swap); and no limit on the raster (a reach large against
+the grid fails without a result where the request decodes, an unplanned error on
+accepted input).
 
 **The lowering's corpus holds each request whole, as the program reads it, but
 for its checked-in part's PDK descriptors, which it names; that part is a small

@@ -257,7 +257,10 @@ fn the_drawings_cuts_are_checked_as_the_decks_read_them() {
     let (two, before): (Vec<Footprint>, Vec<Footprint>) = square_cuts(400)
         .into_iter()
         .partition(|f| f.owner == "v0" || f.owner == "v1");
-    let mut before: Vec<Shape> = before.iter().map(|f| f.shape(&coordinates)).collect();
+    let mut before: Vec<Shape> = before
+        .iter()
+        .map(|f| f.shape(&coordinates).expect("a shape"))
+        .collect();
     before.push(metal.clone());
     assert_eq!(
         clusters_checked(&tech, &two, &before, &coordinates),

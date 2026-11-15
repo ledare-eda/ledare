@@ -10,7 +10,10 @@ that the arrays' rule didn't hold, of the lowering's vias or with cuts
 drawn before it. And the raster on which the decks' closing is read,
 refused past its squares before it is built (`array_rule._squares_held`):
 at the limit and a square past it, and an array whose reach makes its
-closing a little past it, in each reading."""
+closing a little past it, in each reading; and a closing by half a reach
+below 0, refused where NumPy raised, and a reach that cancels the cuts'
+size, refused where the cells that find cuts within it divided by zero,
+in each reading."""
 
 from __future__ import annotations
 
@@ -21,6 +24,8 @@ from ic.ledare.layout.errors import LayoutError
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.routing.lowering.array_rule import (
     _array_rule,
+    _closed,
+    _closing,
     _cluster_gaps,
     _named_before,
     _squares_held,
@@ -398,6 +403,105 @@ class RasterTest(unittest.TestCase):
                 self.assertEqual(
                     str(raised.exception), self._words(16, 7451, 1, 31624, 31624)
                 )
+
+    def test_a_closing_by_a_half_below_0_is_refused(self) -> None:
+        # Two cuts of via2 1,000 nm apart, closed by 1 nm below 0, where
+        # NumPy's filter of no size raised RuntimeError, and by 3,000 nm
+        # below 0, a raster of fewer than no squares, where its zeros raised
+        # ValueError: refused; closed by 0, apart.
+        rects = [Rect(0, 0, 200, 200), Rect(1200, 0, 1400, 200)]
+        for half in (-1, -3000):
+            with self.subTest(half=half):
+                with self.assertRaises(LayoutError) as raised:
+                    _closing("via2", rects, half)
+                self.assertEqual(str(raised.exception), _below_0(2, half))
+        self.assertEqual(_closed("via2", rects, 0), [0, 1])
+
+    def test_a_reach_below_0_is_refused_where_the_closing_grows_by_it(self) -> None:
+        # sky130A's via2, which has no array of its own, with the arrays'
+        # reach 1 nm below 0, which halves to 1 nm below 0, as Python's
+        # floor division does: two cuts 1,000 nm apart, each a cluster of
+        # its own, refused in the gaps that the lowering reads, its check,
+        # the decks' reading and the rule's selection of a group drawn
+        # before; and of 1 nm, which halves to 0, read.
+        for reach, refused in ((-1, _below_0(1, -1)), (1, None)):
+            descriptor = pdk_pb2.Pdk()
+            descriptor.CopyFrom(pdks.load("sky130A").descriptor)
+            (cut,) = (c for c in descriptor.layout.cuts if c.name == "via2")
+            cut.array_reach_nm = reach
+            tech = Tech(Pdk(descriptor))
+            shapes = [Shape("via2", Rect(x, 0, x + 200, 200), "a") for x in (0, 1200)]
+            cuts = [("v", s) for s in shapes]
+            routed = [fixed("w", Shape("via2", Rect(10000, 0, 10200, 200), "a"))]
+            before = [(fixed("existing geometry", s), s) for s in shapes]
+            for name, call in (
+                ("gaps", lambda: _cluster_gaps(tech, cuts)),
+                ("check", lambda: check_clusters(tech, cuts, [])),
+                ("decks", lambda: unspaced_arrays(tech, shapes, [])),
+                (
+                    "selection",
+                    lambda: _array_rule(tech, Constraints(tech.grid), routed, before),
+                ),
+            ):
+                with self.subTest(reach=reach, call=name):
+                    try:
+                        call()
+                        found = None
+                    except LayoutError as error:
+                        found = str(error)
+                    self.assertEqual(found, refused)
+
+    def test_a_reach_that_cancels_the_cuts_size_is_refused(self) -> None:
+        # gf180mcuD's via2, 260 nm wide, a 4 x 4 array 360 nm apart, with
+        # the arrays' reach 260 nm below 0, which leaves the cells in which
+        # the rule finds cuts within the reach 0 nm across, where the Python
+        # divided by zero: refused in the gaps that the lowering reads, its
+        # check, the decks' reading and the rule's selection of a group drawn
+        # before; and a nm either side of it, read.
+        for reach, refused in (
+            (
+                -260,
+                "via2: cuts 260 nm wide with the arrays' reach -260 nm, which leave "
+                "the cells in which the arrays' rule finds cuts within the reach 0 "
+                "nm across",
+            ),
+            (-259, None),
+            (-261, None),
+        ):
+            descriptor = pdk_pb2.Pdk()
+            descriptor.CopyFrom(pdks.load("gf180mcuD").descriptor)
+            (cut,) = (c for c in descriptor.layout.cuts if c.name == "via2")
+            cut.array_reach_nm = reach
+            tech = Tech(Pdk(descriptor))
+            cuts = _grid("v", "via2", 0, 0, 4, 4, 360)
+            shapes = [s for _, s in cuts]
+            routed = [fixed("w", Shape("via2", Rect(10000, 0, 10260, 260), "a"))]
+            before = [(fixed("existing geometry", s), s) for s in shapes]
+            for name, call in (
+                ("gaps", lambda: _cluster_gaps(tech, cuts)),
+                ("check", lambda: check_clusters(tech, cuts, [])),
+                ("decks", lambda: unspaced_arrays(tech, shapes, [])),
+                (
+                    "selection",
+                    lambda: _array_rule(tech, Constraints(tech.grid), routed, before),
+                ),
+            ):
+                with self.subTest(reach=reach, call=name):
+                    try:
+                        call()
+                        found = None
+                    except LayoutError as error:
+                        found = str(error)
+                    self.assertEqual(found, refused)
+
+
+def _below_0(cuts: int, half: int) -> str:
+    """The words of a closing of ``cuts`` cuts of via2 by ``half``, below
+    0, refused (`_closing`)."""
+    return (
+        f"via2: {cuts} cuts closed by half the arrays' reach, {half} nm, below 0, "
+        "by which the arrays' rule's raster can't grow them"
+    )
 
 
 if __name__ == "__main__":

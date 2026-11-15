@@ -17,9 +17,7 @@
 //! cuts (the crate `cuts`), the drawing's check of its arrays and what it
 //! draws (`realization::drawn_graph`), whose `drawn` event it writes. A
 //! pass that builds only (`build_only`) gives its constraints (`Built`),
-//! with what the accesses' bounds read, which the room makes again. What
-//! it stops short of, a matched device's first cut, whose metal its
-//! drawing encloses it by, comes with step 8b (`Error::NotYet`).
+//! with what the accesses' bounds read, which the room makes again.
 
 use std::collections::{BTreeSet, HashMap};
 
@@ -54,7 +52,7 @@ use via_rows::{choose_cuts, site_picks};
 /// open and the shapes that its discovery found to cross a matched band,
 /// None where it failed before it made its constraints; any other failure
 /// of the metric's (an Unanchored, a BoxDependent, a work limit, the budget
-/// run out or a fault); the rules'; or what the port doesn't lower yet.
+/// run out or a fault); or the rules'.
 #[derive(Clone, Debug, PartialEq)]
 #[allow(
     clippy::large_enum_variant,
@@ -76,7 +74,6 @@ pub enum Error {
     /// The cell's refusal, a finished cell (a `CellError`).
     Cell(String),
     Rules(tech::Error),
-    NotYet,
 }
 
 impl From<metric::Error> for Error {
@@ -203,7 +200,6 @@ impl From<cuts::Error> for Error {
         match error {
             cuts::Error::Layout(text) => Error::Layout(text),
             cuts::Error::Rules(error) => Error::Rules(error),
-            cuts::Error::NotYet => Error::NotYet,
         }
     }
 }
@@ -1073,7 +1069,7 @@ fn filled_and_proven<S: Solver + Clone>(
         let (x, y) = (format!("{name}.x"), format!("{name}.y"));
         if let (Some(&x), Some(&y)) = (coordinates.get(&x), coordinates.get(&y)) {
             // A point within 64 bits, as each footprint at it was, which
-            // `Footprint::shape` narrowed before.
+            // `Footprint::shape` would have refused before.
             let narrow = |v: i128| i64::try_from(v).expect("a point of 64 bits");
             points.insert(name.clone(), (narrow(x), narrow(y)));
         }
@@ -1083,8 +1079,8 @@ fn filled_and_proven<S: Solver + Clone>(
         drawn: assembled
             .footprints
             .iter()
-            .map(|f| (f.owner.clone(), at(f)))
-            .collect(),
+            .map(|f| Ok((f.owner.clone(), at(f).map_err(Error::Layout)?)))
+            .collect::<Result<_, Error>>()?,
         base: moved.base_shapes.clone(),
         nets: read.nets.clone(),
         terminals: moved.terminals.clone(),
@@ -1141,6 +1137,7 @@ fn realized<S: Solver + Clone>(
         &moved.base_shapes,
         &coordinates,
         &assembled.around,
+        Some(&read.spaced),
         &shields_of(&read.request.stated),
     )?;
     clusters_checked(tech, &footprints, &moved.base_shapes, &coordinates)?;
@@ -1198,8 +1195,13 @@ fn clusters_checked(
     let drawn: Vec<(String, Shape)> = footprints
         .iter()
         .filter(|f| tech.is_cut(&f.layer))
-        .map(|f| (f.owner.clone(), f.shape(coordinates)))
-        .collect();
+        .map(|f| {
+            Ok((
+                f.owner.clone(),
+                f.shape(coordinates).map_err(Error::Layout)?,
+            ))
+        })
+        .collect::<Result<_, Error>>()?;
     let before: Vec<Shape> = base_shapes
         .iter()
         .filter(|s| tech.is_cut(&s.layer))

@@ -17,7 +17,7 @@ from ic.ledare.layout.errors import LayoutError
 from ic.ledare.layout.geometry import Rect, covered
 from ic.ledare.layout.routing.graph import Graph, Node, Pin, Via
 from ic.ledare.layout.routing.lowering import cut_room
-from ic.ledare.layout.routing.lowering.placing import Expr, Footprint
+from ic.ledare.layout.routing.lowering.placing import Expr, Footprint, wide_space
 from ic.ledare.layout.routing.lowering.request import Request
 from ic.ledare.layout.routing.lowering.spacings import SpacesAsked, asked
 from ic.ledare.layout.statements import Shielded, unshielded_columns
@@ -55,7 +55,11 @@ def matched_vias(
       above drawn by the figure, the cut kept within the pin's metal by it,
       which the rows draw large enough, so that the metal encloses it and
       the pad below stays one cut's, as do the orders that keep two such
-      vias apart."""
+      vias apart.
+
+    Refused where a cut of no size or less, or the figure below 0, leaves
+    the square within the pin or its room empty, where `Rect` would raise
+    ValueError."""
     native = request.placed.native_rows
     # The pins of a matched device's metal: the native rows' that they mark
     # so, and the heads of the matched resistors that `Layout.resistors`
@@ -99,7 +103,22 @@ def matched_vias(
         if at_pin and via.at is not None:
             below = tech.snap_up(figures.pop(via.bottom))
             if below:
-                square = Rect.centered(0, 0, cut.size_nm, cut.size_nm)
+                # Refused where the square or its room would be empty, as
+                # `Rect` raises ValueError, a request's descriptor that the
+                # decoding takes.
+                size = cut.size_nm
+                if size <= 0:
+                    raise LayoutError(
+                        f"{via.name}: its {cut.name} cut {size} nm wide, which no "
+                        "square holds"
+                    )
+                if size + 2 * below <= 0:
+                    raise LayoutError(
+                        f"{via.name}: its {cut.name} cut held within its pin by "
+                        f"{below} nm on every side, the PDK's figure for a matched "
+                        f"device's cuts by {via.bottom}, which leaves no room"
+                    )
+                square = Rect.centered(0, 0, size, size)
                 within.setdefault(via.at, []).append(square.grown(below))
         found[via.name] = {cut.name: figures}
     return found, within
@@ -690,11 +709,19 @@ def _space(
     metal's, or what a spacing statement asks between the two nets, or the
     layout's drawn space between two nets where no `least_spaces` statement
     covers them (`spacings.asked`), the largest
-    (decisions/authored_routing.md, "A matched device's first vias, ...")."""
+    (decisions/authored_routing.md, "A matched device's first vias, ...").
+    The other shape's width past the 64 bits in which the rules take it, as
+    a shape of a net that the routing doesn't draw there may be, is refused
+    before they take it (`placing.wide_space`)."""
     layer, rect = shape.layer, shape.rect
     return max(
         tech.space(layer),
-        tech.wide_space(layer, min(other.width, other.height)),
+        wide_space(
+            tech,
+            layer,
+            min(other.width, other.height),
+            f"the space of {shape.net}'s matched {layer} from {net}'s {other}",
+        ),
         tech.wide_space(layer, min(rect.width, rect.height)),
         asked(spaced, layer, shape.net, net),
     )

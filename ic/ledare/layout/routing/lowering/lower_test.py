@@ -1,7 +1,8 @@
 """Tests the lowering as a program (lower.py): in its process, on the
 lowering's own requests, a first request that draws, one that decides and
-its drawing request, a failed one, its room and the room that it needs, and
-a refusal, each result the library's, converted (`messages`), and a fault
+its drawing request, a failed one, its room and the room that it needs, a
+refusal and a descriptor whose grid isn't positive, each result the
+library's, converted (`messages`), and a fault
 and a work limit that an entry raises, results too; its exit statuses, of a
 request that doesn't decode, is of no kind or that its conversion refuses,
 a graph that repeats a spacing's name among them (1), a wrong command line
@@ -19,10 +20,11 @@ import functools
 import io
 import os
 import resource
+import signal
 import subprocess
 import tempfile
 import unittest
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -159,6 +161,23 @@ class _Frame:
     edges: Mapping[Shape, tuple[tuple[str, int], tuple[str, int]]]
 
 
+@contextlib.contextmanager
+def _guarded(seconds: int) -> Iterator[None]:
+    """Fail what it holds where it gives no answer within ``seconds``, as
+    a lowering that loops would never."""
+
+    def unanswered(signum: int, frame: object) -> None:
+        raise AssertionError(f"no answer within {seconds} s")
+
+    previous = signal.signal(signal.SIGALRM, unanswered)
+    signal.alarm(seconds)
+    try:
+        yield
+    finally:
+        signal.alarm(0)
+        signal.signal(signal.SIGALRM, previous)
+
+
 def _panic() -> BaseException:
     """A Rust panic of an extension's, pyo3's PanicException, forced: the
     rows' `facing` on a shape as far right as 64 bits reach, whose sum with
@@ -275,6 +294,37 @@ class LowerTest(unittest.TestCase):
                 )
             ),
         )
+
+    def test_a_grid_that_isnt_positive_is_refused(self) -> None:
+        # A descriptor's grid of 0, by which the rules divided at the first
+        # length that they snapped, and of 5 nm below 0, at which graph_rows'
+        # `least_length` could grow a run's length for ever: refused, the
+        # rules' error, as each entry builds its rules, before anything reads
+        # them, each within a guard; and a grid of 1 nm, the least that is
+        # positive, read.
+        request = messages.message_of(_narrow())
+        for grid in (0, -5):
+            request.rules.grid_nm = grid
+            refused = lowering_pb2.Result(
+                failure=lowering_pb2.Failure(
+                    invalid=lowering_pb2.Invalid(
+                        kind=lowering_pb2.Invalid.TECH_ERROR,
+                        text=f"gf180mcuD's descriptor gives a grid of {grid} nm, "
+                        "which isn't positive",
+                    )
+                )
+            )
+            for message in (
+                lowering_pb2.LoweringRequest(first=request),
+                lowering_pb2.LoweringRequest(needed_room=request),
+            ):
+                with (
+                    self.subTest(grid=grid, entry=message.WhichOneof("request")),
+                    _guarded(60),
+                ):
+                    self.assert_lowers(message, refused)
+        request.rules.grid_nm = 1
+        self.assertEqual(passes._rules(messages.request_of_message(request)).grid, 1)
 
     def test_a_fault_and_a_work_limit_are_results(self) -> None:
         # Failures that no small request reaches, raised by the entry as

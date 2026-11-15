@@ -514,6 +514,222 @@ fn a_vias_pads_that_the_rules_would_take_past_64_bits_are_refused() {
 }
 
 #[test]
+fn a_via_whose_pads_the_rules_would_draw_empty_is_refused() {
+    // drawable_test.py's cases, each the Python's answer: on sky130A, a cut
+    // of no size and of 5 nm; m1's enclosure of via1, 150 nm wide, half of
+    // it below 0 and 5 nm less; a matched device's figure as far; via2's
+    // region that its pads' inset of 85 nm leaves nothing of, 170 nm
+    // across, and 175 nm; and via2's cuts in a region at a pitch of 0, the
+    // array's too, and of 5 nm (`_pads_drawable`).
+    let via = |bottom: &str, top: &str| Via {
+        name: "v".into(),
+        bottom: bottom.into(),
+        top: top.into(),
+        ..Default::default()
+    };
+    let tech_with =
+        |cut: &str, rule: Option<(&str, i64)>, edit: &dyn Fn(&mut pdk_rust_proto::ledare::Cut)| {
+            let mut descriptor = request_testing::descriptor("sky130A");
+            let layout = descriptor.layout.get_or_insert_default();
+            for c in layout.cuts.iter_mut().filter(|c| c.name == cut) {
+                edit(c);
+            }
+            if let Some((layer, value)) = rule {
+                for r in layout
+                    .rules
+                    .iter_mut()
+                    .filter(|r| r.layer == layer && r.other == cut)
+                {
+                    r.enclosure_nm = Some(value);
+                    r.end_enclosure_nm = Some(value);
+                }
+            }
+            Tech::new(descriptor).expect("the rules")
+        };
+    let refused = |words: &str| Err(Error::Layout(words.into()));
+    let one = via("m1", "m2");
+    assert_eq!(
+        pads_drawable(
+            &tech_with("via1", None, &|c| c.size_nm = 0),
+            &one,
+            &[],
+            None
+        ),
+        refused("v: its via1 cut 0 nm wide, which no square holds")
+    );
+    assert_eq!(
+        pads_drawable(
+            &tech_with("via1", None, &|c| c.size_nm = 5),
+            &one,
+            &[],
+            None
+        ),
+        Ok(())
+    );
+    assert_eq!(
+        pads_drawable(
+            &tech_with("via1", Some(("m1", -75)), &|_| {}),
+            &one,
+            &[],
+            None
+        ),
+        refused(
+            "v: its m1 pad around its via1 cuts, enclosing them by -75 nm on their sides and -75 \
+             nm on their ends, empty"
+        )
+    );
+    assert_eq!(
+        pads_drawable(
+            &tech_with("via1", Some(("m1", -70)), &|_| {}),
+            &one,
+            &[],
+            None
+        ),
+        Ok(())
+    );
+    let plain = tech_with("via1", None, &|_| {});
+    let around = |figure: i64| -> Around { vec![("via1".into(), vec![("m2".into(), figure)])] };
+    assert_eq!(
+        pads_drawable(&plain, &one, &[], Some(&around(-75))),
+        refused(
+            "v: its m2 pad around its via1 cuts, enclosing them by -75 nm on every side, the \
+             PDK's figure for a matched device's cuts, empty"
+        )
+    );
+    assert_eq!(pads_drawable(&plain, &one, &[], Some(&around(-70))), Ok(()));
+    let two = via("m2", "m3");
+    let square = |side: i64| {
+        [(
+            "via2".to_string(),
+            Rect::new(-(side / 2), -(side / 2), side - side / 2, side - side / 2),
+        )]
+    };
+    let via2 = tech_with("via2", None, &|_| {});
+    assert_eq!(
+        pads_drawable(&via2, &two, &square(170), None),
+        refused(
+            "v: its via2 cuts' region (-0.085, -0.085)-(0.085, 0.085) um, of which the inset by \
+             which their pads hold them, 85 nm, leaves nothing"
+        )
+    );
+    assert_eq!(pads_drawable(&via2, &two, &square(175), None), Ok(()));
+    let region = [("via2".to_string(), Rect::new(-1000, -1000, 1000, 1000))];
+    let pitch_0 = || {
+        refused(
+            "v: its via2 cuts 200 nm wide and -200 nm apart, at a pitch of 0, by which no count \
+             of them in its region divides",
+        )
+    };
+    let spaced = |space: i64| tech_with("via2", None, &move |c| c.space_nm = space);
+    assert_eq!(pads_drawable(&spaced(-200), &two, &region, None), pitch_0());
+    assert_eq!(pads_drawable(&spaced(-195), &two, &region, None), Ok(()));
+    let arrayed = |space: i64| {
+        tech_with("via2", None, &move |c| {
+            c.array_space_nm = space;
+            c.array_cuts = 2;
+        })
+    };
+    assert_eq!(
+        pads_drawable(&arrayed(-200), &two, &region, None),
+        pitch_0()
+    );
+    assert_eq!(pads_drawable(&arrayed(-195), &two, &region, None), Ok(()));
+}
+
+#[test]
+fn an_arrays_pad_is_held_by_its_sides_and_its_ends() {
+    // drawable_test.py's ArrayPadsTest, the Python's answers: via2's cuts,
+    // 200 nm wide and apart, in a region that its pads' inset of 85 nm
+    // leaves 1,000 by 200 nm, three columns in one row; m2's sides 100 nm
+    // below 0 empty its pad across y; and an array of three or more both
+    // ways at 100 nm apart, which one row is none, with m3's sides, across
+    // x, of 450 nm below 0 held and of 500 nm refused.
+    let via = Via {
+        name: "v".into(),
+        bottom: "m2".into(),
+        top: "m3".into(),
+        ..Default::default()
+    };
+    let refusal = |layer: &str, sides: i64, ends: i64, array: Option<(i64, i32)>| {
+        let mut descriptor = request_testing::descriptor("sky130A");
+        let layout = descriptor.layout.get_or_insert_default();
+        for r in layout
+            .rules
+            .iter_mut()
+            .filter(|r| r.layer == layer && r.other == "via2")
+        {
+            r.enclosure_nm = Some(sides);
+            r.end_enclosure_nm = Some(ends);
+        }
+        if let Some((space, count)) = array {
+            for c in layout.cuts.iter_mut().filter(|c| c.name == "via2") {
+                c.array_space_nm = space;
+                c.array_cuts = count;
+            }
+        }
+        let tech = Tech::new(descriptor).expect("the rules");
+        let region = [("via2".to_string(), Rect::new(-585, -185, 585, 185))];
+        pads_drawable(&tech, &via, &region, None)
+    };
+    let empty = |layer: &str, sides: i64, ends: i64| {
+        Err(Error::Layout(format!(
+            "v: its {layer} pad around its via2 cuts, enclosing them by {sides} nm on their sides \
+             and {ends} nm on their ends, empty"
+        )))
+    };
+    assert_eq!(refusal("m2", -100, 0, None), empty("m2", -100, 0));
+    assert_eq!(refusal("m3", -450, 0, Some((100, 3))), Ok(()));
+    assert_eq!(refusal("m3", -500, 0, Some((100, 3))), empty("m3", -500, 0));
+}
+
+#[test]
+fn a_rule_that_the_rules_via_reads_first_fails_before_a_later_pad() {
+    // drawable_test.py's RulesFirstTest, the Python's answers: sky130A's
+    // via from m1 to m3, m3's enclosure of via2 100 nm below 0, which
+    // empties its pad, with m2's least width as the descriptor gives it,
+    // refused there, and of 0, which `primitives::via` reads at m2's pad
+    // of via1, before, the rules' error there.
+    let via = Via {
+        name: "v".into(),
+        bottom: "m1".into(),
+        top: "m3".into(),
+        ..Default::default()
+    };
+    let drawable = |no_width: bool| {
+        let mut descriptor = request_testing::descriptor("sky130A");
+        let layout = descriptor.layout.get_or_insert_default();
+        for r in layout
+            .rules
+            .iter_mut()
+            .filter(|r| r.layer == "m3" && r.other == "via2")
+        {
+            r.enclosure_nm = Some(-100);
+            r.end_enclosure_nm = Some(-100);
+        }
+        if no_width {
+            for l in layout.layers.iter_mut().filter(|l| l.name == "m2") {
+                l.min_width_nm = 0;
+            }
+        }
+        pads_drawable(&Tech::new(descriptor).expect("the rules"), &via, &[], None)
+    };
+    assert_eq!(
+        drawable(false),
+        Err(Error::Layout(
+            "v: its m3 pad around its via2 cuts, enclosing them by -100 nm on their sides and \
+             -100 nm on their ends, empty"
+                .into()
+        ))
+    );
+    assert_eq!(
+        drawable(true),
+        Err(Error::Rules(tech::Error::Rules(
+            "sky130A's layout rules don't give the m2 width".into()
+        )))
+    );
+}
+
+#[test]
 fn a_vias_regions_past_64_bits_are_refused() {
     let via = Via {
         name: "v".into(),

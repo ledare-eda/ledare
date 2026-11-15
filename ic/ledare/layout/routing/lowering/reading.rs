@@ -28,7 +28,8 @@ use tech::Tech;
 /// Why a lowering can't read its graph on its request: the lowering's
 /// refusal, in the Python's words (`LayoutError`); the graph's straight
 /// runs in a cycle, a ConstraintError (`run_cycle`); or the rules' error
-/// (`TechError`, or Python's own where the rules have no grid).
+/// (`TechError`, or Python's own of the rules' arithmetic, as an overflow;
+/// the lowering's rules have a grid of more than 0, the passes' `rules`).
 #[derive(Clone, Debug, PartialEq)]
 pub enum Error {
     Layout(String),

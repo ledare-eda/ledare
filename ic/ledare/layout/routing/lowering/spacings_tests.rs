@@ -257,6 +257,36 @@ fn a_spacings_distance_past_64_bits_is_refused_at_its_first_metal() {
     }
 }
 
+#[test]
+fn a_drawn_space_past_64_bits_is_refused() {
+    // spacings_test.py's `test_a_drawn_space_past_64_bits_is_refused`, the
+    // Python's answers: gf180mcuD's m2 least spacing at the most whose drawn
+    // space, relaxed by its 10%, the rules compute in 64 bits, its
+    // hundredths and the 99 that rounds them up just within them, computed;
+    // a nm past it refused; and on sky130A, which gives no relaxed space, no
+    // drawn space at all.
+    let held = (i64::MAX - 99) / 10;
+    let asked = |pdk: &str, space: i64| {
+        let mut descriptor = descriptor(pdk, None);
+        let layout = descriptor.layout.get_or_insert_default();
+        for layer in layout.layers.iter_mut().filter(|l| l.name == "m2") {
+            layer.min_space_nm = space;
+        }
+        spaces_asked(&Tech::new(descriptor).expect("rules"), &[], &[])
+    };
+    let found = asked("gf180mcuD", held).expect("asked");
+    assert_eq!(found.drawn.get("m2"), Some(&1_014_570_924_054_025_330));
+    assert_eq!(
+        asked("gf180mcuD", held + 1).map(|_| ()),
+        Err(Error::Layout(
+            "m2's least spacing, 9.22337e+14 um, relaxed by 10% to Ledare's drawn space, is past \
+             the 64 bits of a layout's lengths"
+                .into()
+        ))
+    );
+    assert!(asked("sky130A", held + 1).expect("asked").drawn.is_empty());
+}
+
 /// The Python's answers, by PDK: at the limit, one grid step past it, and
 /// of 2^62 times its own spaces.
 const EXPECTED_TIMES: &[(&str, &str, &str, &str)] = &[

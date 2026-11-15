@@ -13,8 +13,7 @@
 //! through its draw pass; a drawing request its draw pass alone; each
 //! drawing with its check of single cuts (`_drew`); and a room its builds
 //! and the least gaps at which they hold (`reported`, `lowest_room`). A
-//! drawing stops where one of its contacts' vias' first cut is a matched
-//! device's, whose metal step 8b brings (`Stopped::NotYet`). A failure on
+//! failure on
 //! the way is the Python's, as the program's result holds it (`Failure`);
 //! where the Python's entries catch it, a room's request and a request's
 //! room, the result is theirs, no room. An error that is none of the
@@ -49,7 +48,8 @@ pub enum Lowered {
 
 /// Why an entry gave nothing: it failed, as the Python's raises, which the
 /// program's result holds; or the port stops here, where what follows
-/// isn't ported yet.
+/// isn't ported yet, which since step 8b no entry does: the swap removes it
+/// with the program's line for it (step 10).
 #[derive(Clone, Debug, PartialEq)]
 pub enum Stopped {
     Failed(Box<Failure>),
@@ -72,7 +72,8 @@ fn rules_failed(error: tech::Error) -> Stopped {
             kind: InvalidKind::TechError,
             text,
         })),
-        // Python's ZeroDivisionError, OverflowError or IndexError.
+        // Python's OverflowError or IndexError; its ZeroDivisionError of a
+        // grid of 0 can't be, as `rules` refuses the grid first.
         other => panic!("the rules' {other}"),
     }
 }
@@ -150,7 +151,6 @@ fn failed(error: assembly::Error) -> Stopped {
             text,
         },
         assembly::Error::Rules(error) => return rules_failed(error),
-        assembly::Error::NotYet => return Stopped::NotYet,
     };
     Stopped::Failed(Box::new(failure))
 }
@@ -158,7 +158,7 @@ fn failed(error: assembly::Error) -> Stopped {
 /// What a room's build gives of a lowering's `error` (`except WorkLimit:
 /// raise; except LayoutError: return None`): a work limit, the budget run
 /// out among them, raised, as the rules' failure and a cell's, which is no
-/// LayoutError, are, and where the port stops, it stops; any other error is
+/// LayoutError, are; any other error is
 /// a LayoutError, which gives none (`None`).
 fn room_failed(error: assembly::Error) -> Result<(), Stopped> {
     match error {
@@ -166,8 +166,7 @@ fn room_failed(error: assembly::Error) -> Result<(), Stopped> {
             metric::Error::WorkLimit(_) | metric::Error::OutOfBudget,
         )
         | assembly::Error::Rules(_)
-        | assembly::Error::Cell(_)
-        | assembly::Error::NotYet) => Err(failed(error)),
+        | assembly::Error::Cell(_)) => Err(failed(error)),
         _ => Ok(()),
     }
 }
@@ -723,9 +722,18 @@ pub fn needed_room(request: &Request, events: &mut dyn Events) -> Result<Lowered
 
 /// The rules that `request` reads (`_rules`): a `Tech` of its own, built
 /// from its PDK descriptor, never its caller's; the rules' failure where
-/// the descriptor has none.
+/// the descriptor has none, or gives a grid that isn't positive, before
+/// anything reads them.
 fn rules(request: &Request) -> Result<Tech, Stopped> {
-    Tech::new(request.rules.clone()).map_err(rules_failed)
+    let tech = Tech::new(request.rules.clone()).map_err(rules_failed)?;
+    if tech.grid() <= 0 {
+        return Err(rules_failed(tech::Error::Rules(format!(
+            "{}'s descriptor gives a grid of {} nm, which isn't positive",
+            tech.name(),
+            tech.grid()
+        ))));
+    }
+    Ok(tech)
 }
 
 /// One lowering of `graph` on `request` (`assembly.lower`) as `how` asks,

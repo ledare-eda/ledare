@@ -16,7 +16,8 @@
 //! another via's near or far, refusals of what stands off the grid and of
 //! a pitch that isn't positive, a figure of a matched device's that snaps
 //! to none, the shields that the cuts keep or lose, and a matched device's
-//! first cut, where the port stops (8b), as the probe stops the Python.
+//! first cut, its metal and its joins, and two matched vias of which the
+//! shields shrink one.
 
 use lowering_rust_proto::ledare::lowering;
 
@@ -145,6 +146,175 @@ fn the_matched_vias_are_the_pythons() {
     assert_eq!(lines.join("\n"), EXPECTED);
 }
 
+#[test]
+fn a_matched_heads_square_left_empty_is_refused() {
+    // matched_vias_test.py's `test_a_square_left_empty_is_refused`, on the
+    // hand-written matched heads: where the head's figure by m1 is half the
+    // cut, 130 nm, below 0, or the cut has no size, the square within the
+    // head would be empty, refused in the Python's words; at 125 nm below 0
+    // it is 10 nm wide.
+    let figures = |figure: i64, size: i64| -> Result<Matched, Error> {
+        let mut m = first("gf180mcuD");
+        matched_heads(&mut m);
+        let rules = m.rules.get_or_insert_default();
+        let signoff = rules.signoff.get_or_insert_default();
+        let answer = signoff.matched_cuts.get_or_insert_default();
+        let Some(pdk_rust_proto::ledare::__buffa::oneof::matched_cuts::Answer::Limits(limits)) =
+            answer.answer.as_mut()
+        else {
+            panic!("gf180mcuD's matched cuts' limits");
+        };
+        for e in &mut limits.enclosures {
+            if e.layer == "m1" {
+                e.enclosure_nm = figure;
+            }
+        }
+        for cut in &mut rules.layout.get_or_insert_default().cuts {
+            if cut.name == "via1" {
+                cut.size_nm = size;
+            }
+        }
+        let req = request_testing::request(&m);
+        let tech = Tech::new(req.rules.clone()).expect("its rules");
+        let mut nodes = Ordered::new();
+        for n in &req.graph.nodes {
+            match &n.kind {
+                Some(Kind::Pin(p)) => nodes.insert(p.name.clone(), n.clone()),
+                Some(Kind::Via(v)) => nodes.insert(v.name.clone(), n.clone()),
+                _ => continue,
+            };
+        }
+        matched_vias(&req, &req.graph, &nodes, &req.pins, &tech)
+    };
+    let (_, within) = figures(-125, 260).expect("a square");
+    let squares: Vec<Region> = within.iter().flat_map(|(_, s)| s.clone()).collect();
+    assert_eq!(
+        squares,
+        [Region {
+            x0: -5,
+            y0: -5,
+            x1: 5,
+            y1: 5
+        }]
+    );
+    assert_eq!(
+        figures(-130, 260).err(),
+        Some(Error::Layout(
+            "v: its via1 cut held within its pin by -130 nm on every side, the PDK's figure for \
+             a matched device's cuts by m1, which leaves no room"
+                .into()
+        ))
+    );
+    assert_eq!(
+        figures(120, 0).err(),
+        Some(Error::Layout(
+            "v: its via1 cut 0 nm wide, which no square holds".into()
+        ))
+    );
+}
+
+/// `contact_cuts`' helpers' inputs on gf180mcuD, drawn before the lowering
+/// (`base`), and nothing routed.
+fn with_base<T>(base: &[Shape], each: impl FnOnce(&Given<'_>) -> T) -> T {
+    let tech = Tech::new(request_testing::descriptor("gf180mcuD")).expect("its rules");
+    let mut by: HashMap<&str, Vec<&Shape>> = HashMap::new();
+    for s in base {
+        by.entry(s.layer.as_str()).or_default().push(s);
+    }
+    let routed = HashMap::new();
+    let coordinates: Coordinates = [("$zero".to_string(), 0)].into();
+    let given = Given {
+        tech: &tech,
+        footprints: &[],
+        coordinates: &coordinates,
+        base: &by,
+        routed: &routed,
+    };
+    each(&given)
+}
+
+fn m1(r: (i64, i64, i64, i64), net: &str) -> Shape {
+    Shape::new("m1", Rect::new(r.0, r.1, r.2, r.3), net)
+}
+
+#[test]
+fn a_matched_vias_metal_is_joined_as_the_python_joins_it() {
+    // matched_vias_test.py's FilledCutsMetalTest, on gf180mcuD, whose m1 is
+    // 230 nm wide at least: metal of the net nearer than m1's space joined,
+    // another net's not; a join across m1's width drawn, a grid step less
+    // not; and metal that no join closes, or whose join would leave a gap
+    // beside metal of the net, refused, metal joined across m1's width
+    // kept.
+    let rect = |f: &Footprint| {
+        f.shape(&[("$zero".to_string(), 0)].into())
+            .expect("a shape")
+            .rect
+    };
+    let added = [m1((0, 0, 500, 500), "n")];
+    let base = [
+        m1((600, 0, 1100, 500), "n"),
+        m1((0, 600, 500, 1100), "other"),
+    ];
+    let joins = with_base(&base, |given| {
+        joined(given, &added, &[]).expect("the joins")
+    });
+    assert_eq!(
+        joins.iter().map(rect).collect::<Vec<_>>(),
+        [Rect::new(500, 0, 600, 500)]
+    );
+    assert_eq!(joins[0].owner, "$matched_join");
+    let (width, grid) = (230, 5);
+    for (across, joined_there) in [(width, true), (width - grid, false)] {
+        let near = [m1((600, 500 - across, 1100, 1000), "n")];
+        let joins = with_base(&near, |given| {
+            joined(given, &added, &[]).expect("the joins")
+        });
+        let expected: Vec<Rect> = if joined_there {
+            vec![Rect::new(500, 500 - across, 600, 500)]
+        } else {
+            Vec::new()
+        };
+        assert_eq!(joins.iter().map(rect).collect::<Vec<_>>(), expected);
+    }
+    let metal: Metal = [(0, vec![m1((0, 0, 500, 500), "n")])].into();
+    let right = m1((600, 0, 1100, 500), "n");
+    for (near, refused) in [
+        (vec![m1((600, 500 - width + grid, 1100, 1000), "n")], true),
+        (vec![right.clone()], false),
+        (
+            vec![
+                right.clone(),
+                m1((500 - width, -500, 600 + width, -100), "n"),
+            ],
+            true,
+        ),
+    ] {
+        let found = with_base(&near, |given| unjoined(given, &metal).expect("the refused"));
+        assert_eq!(
+            found,
+            if refused {
+                BTreeSet::from([0])
+            } else {
+                BTreeSet::new()
+            }
+        );
+    }
+}
+
+#[test]
+fn a_narrow_track_is_drawn_as_wide_as_the_figure_asks() {
+    // matched_vias_test.py's: a track narrower across than the cut and the
+    // figure each side made that wide about the cut's line; a wide one
+    // stays.
+    let cut = Rect::new(0, 0, 260, 260);
+    assert_eq!(
+        on_line(&[Rect::new(-1000, -60, 1000, 320)], &cut, 120),
+        [Rect::new(-1000, -120, 1000, 380)]
+    );
+    let wide = Rect::new(-1000, -500, 1000, 760);
+    assert_eq!(on_line(&[wide], &cut, 120), [wide]);
+}
+
 /// The cases of `text`, each its name and its lines of words, a line's
 /// words after a `#` left out.
 fn cases(text: &str) -> Vec<(String, Vec<Vec<String>>)> {
@@ -206,6 +376,7 @@ fn contact_lines(lines: &[Vec<String>]) -> Vec<String> {
     let mut base = Vec::new();
     let mut around: Ordered<String, Around> = Ordered::new();
     let mut shields = Vec::new();
+    let mut drawn = false;
     for words in lines {
         let rest = &words[1..];
         match words[0].as_str() {
@@ -305,6 +476,7 @@ fn contact_lines(lines: &[Vec<String>]) -> Vec<String> {
                 net: rest[0].clone(),
                 by: rest[1].clone(),
             }),
+            "drawn" => drawn = true,
             other => panic!("unknown line {other}"),
         }
     }
@@ -314,6 +486,9 @@ fn contact_lines(lines: &[Vec<String>]) -> Vec<String> {
         accesses,
         ..Default::default()
     };
+    // The layout's drawn space between any two nets, which no statement
+    // relaxes (`spaces_asked` of no spacing).
+    let spaced = drawn.then(|| spacings::spaces_asked(&tech, &[], &[]).expect("the spaces"));
     match contact_cuts(
         &tech,
         &graph,
@@ -322,6 +497,7 @@ fn contact_lines(lines: &[Vec<String>]) -> Vec<String> {
         &base,
         &coordinates,
         &around,
+        spaced.as_ref(),
         &shields,
     ) {
         Ok(out) => out
@@ -340,7 +516,6 @@ fn contact_lines(lines: &[Vec<String>]) -> Vec<String> {
             })
             .collect(),
         Err(Error::Layout(text)) => vec![format!("refused: {text}")],
-        Err(Error::NotYet) => vec!["not yet".to_string()],
         Err(Error::Rules(error)) => vec![format!("rules: {error}")],
     }
 }
@@ -802,9 +977,9 @@ fp w m2 a -3000 -40 3000 240
 fp w m3 a -3000 -65 3000 265
 base via2 b 3300 0 3500 200
 
-# A matched device's first cut, as `_on_line` would put its cuts on its one
-# cut's line, where the port stops (8b): its figure below alone, which the
-# figure of the conductor above doesn't stand for, and both.
+# A matched device's first cut, as `_on_line` puts its cuts on its one
+# cut's line: its figure below alone, which the figure of the conductor above
+# doesn't stand for, and both.
 == a matched figure below alone
 pdk gf180mcuD
 via v m1 m2 a
@@ -855,6 +1030,198 @@ fp u via2 a -605 0 -405 200
 fp v via2 a 400 0 600 200
 fp w m2 a -2000 -40 1995 240
 fp w m3 a -2000 -65 1995 265
+
+== a matched figure below 0
+pdk gf180mcuD
+via v m1 m2 a
+fp v via1 a 1000 0 1260 260
+fp v m1 a 0 -60 3000 320
+fp v m2 a 0 -60 3000 320
+around v via1 m1 -60
+around v via1 m2 -60
+
+# A matched via's metal (8b): another net's m2 nearer than the space, which
+# its furthest cuts leave; two nets' matched metal near each other, which
+# both keep one cut; another net's m2 wider than 64 bits both ways, whose
+# width the rules can't take; its net's m2 that a join closes up to, and
+# one that it would join across less than m2's width, which keeps one cut.
+== a matched via near another net's metal
+pdk gf180mcuD
+via v m1 m2 a
+fp v via1 a 1000 0 1260 260
+fp v m1 a 0 -60 3000 320
+fp v m2 a 0 -60 3000 320
+base m2 b 3200 -60 3500 320
+around v via1 m2 60
+
+== two nets' matched vias near each other
+pdk gf180mcuD
+via v m1 m2 a
+via u m1 m2 b
+fp v via1 a 1000 0 1260 260
+fp v m1 a 0 -60 3000 320
+fp v m2 a 0 -10 3000 270
+fp u via1 b 1000 630 1260 890
+fp u m1 b 0 570 3000 950
+fp u m2 b 0 620 3000 900
+around v via1 m2 60
+around u via1 m2 60
+
+== a matched via beside another net's metal wider than 64 bits
+pdk gf180mcuD
+via v m1 m2 a
+fp v via1 a 1000 0 1260 260
+fp v m1 a 0 -60 3000 320
+fp v m2 a 0 -60 3000 320
+base m2 c -9223372036854775808 -9223372036854775808 0 0
+around v via1 m2 60
+
+== a matched via joined to its net's metal
+pdk gf180mcuD
+via v m1 m2 a
+fp v via1 a 1000 0 1260 260
+fp v m1 a 0 -60 3000 320
+fp v m2 a 0 -60 3000 320
+base m2 a 3100 -60 3600 320
+around v via1 m2 60
+
+== a matched via that its net's metal would join narrowly
+pdk gf180mcuD
+via v m1 m2 a
+fp v via1 a 1000 0 1260 260
+fp v m1 a 0 -60 3000 320
+fp v m2 a 0 -60 3000 320
+base m2 a 3100 200 3600 700
+around v via1 m2 60
+
+# The matched via's metal, more (8b's mutations): a track as wide as the
+# cut and the figure each side but off its line; a figure past the layer's
+# enclosure along the track; another net's routed metal near; two matched
+# vias of one net near each other; its net's metal that covers the gap to
+# another of its shapes already; and a wide matched metal beside wide metal
+# of another net.
+== a matched via on a track as wide as the figure asks, off its line
+pdk gf180mcuD
+via v m1 m2 a
+fp v via1 a 1000 0 1260 260
+fp v m1 a 0 -60 3000 320
+fp v m2 a 0 -100 3000 280
+around v via1 m2 60
+
+== a matched via whose figure passes its enclosure along the track
+pdk gf180mcuD
+via v m1 m2 a
+fp v via1 a 1000 0 1260 260
+fp v m1 a 0 -200 3000 460
+fp v m2 a 0 -200 3000 460
+around v via1 m2 200
+
+== a matched via near another net's routed metal
+pdk gf180mcuD
+via v m1 m2 a
+fp v via1 a 1000 0 1260 260
+fp v m1 a 0 -60 3000 320
+fp v m2 a 0 -60 3000 320
+fp w m2 b 3200 -60 3500 320
+around v via1 m2 60
+
+== two matched vias of one net near each other
+pdk gf180mcuD
+via v m1 m2 a
+via u m1 m2 a
+fp v via1 a 1000 0 1260 260
+fp v m1 a 0 -60 3000 320
+fp v m2 a 0 -10 3000 270
+fp u via1 a 1000 630 1260 890
+fp u m1 a 0 570 3000 950
+fp u m2 a 0 620 3000 900
+around v via1 m2 60
+around u via1 m2 60
+
+== a matched via whose gap to its net's metal is covered
+pdk gf180mcuD
+via v m1 m2 a
+fp v via1 a 1000 0 1260 260
+fp v m1 a 0 -60 3000 320
+fp v m2 a 0 -60 3000 320
+base m2 a 3100 -60 3600 320
+base m2 a 2900 -60 3200 320
+around v via1 m2 60
+
+== a matched via beside another net's wide metal
+pdk gf180mcuD
+via v m1 m2 a
+fp v via1 a 1000 0 1260 260
+fp v m1 a 0 -60 3000 320
+fp v m2 a 0 -60 3000 320
+base m2 b 3280 -15000 25000 15000
+around v via1 m2 60
+
+== a wide matched via beside another net's narrow metal
+pdk gf180mcuD
+via v m1 m2 a
+fp v via1 a 10000 10000 10260 10260
+fp v m1 a 0 0 20260 20260
+fp v m2 a 0 0 20260 20260
+base m2 b 20530 0 20800 20260
+around v via1 m2 60
+
+== a wide matched via near its net's narrow metal
+pdk gf180mcuD
+via v m1 m2 a
+fp v via1 a 10000 10000 10260 10260
+fp v m1 a 0 0 20260 20260
+fp v m2 a 0 0 20260 20260
+base m2 a 20530 0 20800 20260
+around v via1 m2 60
+
+# A matched via on a track along y as wide as the cut and the figure each
+# side, off its line; and one near another net's metal at more than m2's
+# space but less than the drawn space, which the drawing keeps.
+== a matched via on a track along y as wide as the figure asks, off its line
+pdk gf180mcuD
+via v m1 m2 a
+fp v via1 a 1000 0 1260 260
+fp v m1 a 900 -1000 1280 3000
+fp v m2 a 900 -1000 1280 3000
+around v via1 m2 60
+
+== a matched via near another net's metal under the drawn space
+pdk gf180mcuD
+via v m1 m2 a
+fp v via1 a 1000 0 1260 260
+fp v m1 a 0 -60 3000 320
+fp v m2 a 0 -60 3000 320
+base m2 b 3285 -60 3500 320
+around v via1 m2 60
+drawn
+
+# Two matched vias of a on tracks along y: v below b's m3 between g's
+# shields, its matched metal, as long as its column of cuts, reaching under
+# them until the shields' check shrinks it, twice, to 3 cuts; and u far from
+# them, whose 7 the check needs none of.
+== matched vias that the shields shrink beside one alone
+pdk gf180mcuD
+via v m1 m2 a
+via u m1 m2 a
+fp v via1 a -130 -130 130 130
+fp v m1 a -250 -250 250 250
+fp v m2 a -250 -250 250 250
+fp trackv m2 a -140 -2000 140 2000
+fp u via1 a -10130 -130 -9870 130
+fp u m1 a -10250 -250 -9750 250
+fp u m2 a -10250 -250 -9750 250
+fp tracku m2 a -10140 -2000 -9860 2000
+base m1 a -250 -2000 250 2000
+base m1 a -10250 -2000 -9750 2000
+base m3 g -1000 1000 150 4000
+base m3 g 1030 1000 2020 4000
+base m3 b 450 1000 730 4000
+around v via1 m1 120
+around v via1 m2 120
+around u via1 m1 120
+around u via1 m2 120
+shield b g
 "#;
 
 // The Python's answers (scratch/step8/cuts_cases.py).
@@ -1432,9 +1799,25 @@ v via2 a $zero+2100 $zero+0 $zero+2300 $zero+200
 w m2 a $zero+-3000 $zero+-40 $zero+3000 $zero+240
 w m3 a $zero+-3000 $zero+-65 $zero+3000 $zero+265
 == a matched figure below alone
-not yet
+v via1 a $zero+70 $zero+0 $zero+330 $zero+260
+v via1 a $zero+590 $zero+0 $zero+850 $zero+260
+v via1 a $zero+1110 $zero+0 $zero+1370 $zero+260
+v via1 a $zero+1630 $zero+0 $zero+1890 $zero+260
+v via1 a $zero+2150 $zero+0 $zero+2410 $zero+260
+v via1 a $zero+2670 $zero+0 $zero+2930 $zero+260
+v m1 a $zero+0 $zero+-60 $zero+3000 $zero+320
+v m2 a $zero+0 $zero+-60 $zero+3000 $zero+320
+v m1 a $zero+10 $zero+-60 $zero+2990 $zero+320
 == a matched via
-not yet
+v via1 a $zero+70 $zero+0 $zero+330 $zero+260
+v via1 a $zero+590 $zero+0 $zero+850 $zero+260
+v via1 a $zero+1110 $zero+0 $zero+1370 $zero+260
+v via1 a $zero+1630 $zero+0 $zero+1890 $zero+260
+v via1 a $zero+2150 $zero+0 $zero+2410 $zero+260
+v via1 a $zero+2670 $zero+0 $zero+2930 $zero+260
+v m1 a $zero+0 $zero+-60 $zero+3000 $zero+320
+v m2 a $zero+0 $zero+-60 $zero+3000 $zero+320
+v m2 a $zero+10 $zero+-60 $zero+2990 $zero+320
 == a cut drawn before that would break a symmetry
 v via2 a $zero+-500 $zero+-100 $zero+-300 $zero+100
 v via2 a $zero+-100 $zero+-100 $zero+100 $zero+100
@@ -1461,4 +1844,2048 @@ v via2 a $zero+1305 $zero+0 $zero+1505 $zero+200
 v via2 a $zero+1705 $zero+0 $zero+1905 $zero+200
 w m2 a $zero+-2000 $zero+-40 $zero+1995 $zero+240
 w m3 a $zero+-2000 $zero+-65 $zero+1995 $zero+265
+== a matched figure below 0
+v via1 a $zero+70 $zero+0 $zero+330 $zero+260
+v via1 a $zero+590 $zero+0 $zero+850 $zero+260
+v via1 a $zero+1110 $zero+0 $zero+1370 $zero+260
+v via1 a $zero+1630 $zero+0 $zero+1890 $zero+260
+v via1 a $zero+2150 $zero+0 $zero+2410 $zero+260
+v via1 a $zero+2670 $zero+0 $zero+2930 $zero+260
+v m1 a $zero+0 $zero+-60 $zero+3000 $zero+320
+v m2 a $zero+0 $zero+-60 $zero+3000 $zero+320
+v m1 a $zero+130 $zero+60 $zero+2870 $zero+200
+v m2 a $zero+130 $zero+60 $zero+2870 $zero+200
+== a matched via near another net's metal
+v via1 a $zero+70 $zero+0 $zero+330 $zero+260
+v via1 a $zero+590 $zero+0 $zero+850 $zero+260
+v via1 a $zero+1110 $zero+0 $zero+1370 $zero+260
+v via1 a $zero+1630 $zero+0 $zero+1890 $zero+260
+v via1 a $zero+2150 $zero+0 $zero+2410 $zero+260
+v m1 a $zero+0 $zero+-60 $zero+3000 $zero+320
+v m2 a $zero+0 $zero+-60 $zero+3000 $zero+320
+v m2 a $zero+10 $zero+-60 $zero+2470 $zero+320
+== two nets' matched vias near each other
+v via1 a $zero+1000 $zero+0 $zero+1260 $zero+260
+v m1 a $zero+0 $zero+-60 $zero+3000 $zero+320
+v m2 a $zero+0 $zero+-10 $zero+3000 $zero+270
+u via1 b $zero+1000 $zero+630 $zero+1260 $zero+890
+u m1 b $zero+0 $zero+570 $zero+3000 $zero+950
+u m2 b $zero+0 $zero+620 $zero+3000 $zero+900
+== a matched via beside another net's metal wider than 64 bits
+refused: the space of a's matched m2 from c's (-9.22337e+15, -9.22337e+15)-(0, 0) um: 9223372036854775808 nm wide, past the 64 bits in which the rules take a width
+== a matched via joined to its net's metal
+v via1 a $zero+70 $zero+0 $zero+330 $zero+260
+v via1 a $zero+590 $zero+0 $zero+850 $zero+260
+v via1 a $zero+1110 $zero+0 $zero+1370 $zero+260
+v via1 a $zero+1630 $zero+0 $zero+1890 $zero+260
+v via1 a $zero+2150 $zero+0 $zero+2410 $zero+260
+v via1 a $zero+2670 $zero+0 $zero+2930 $zero+260
+v m1 a $zero+0 $zero+-60 $zero+3000 $zero+320
+v m2 a $zero+0 $zero+-60 $zero+3000 $zero+320
+v m2 a $zero+10 $zero+-60 $zero+2990 $zero+320
+$matched_join m2 a $zero+2990 $zero+-60 $zero+3100 $zero+320
+== a matched via that its net's metal would join narrowly
+v via1 a $zero+1000 $zero+0 $zero+1260 $zero+260
+v m1 a $zero+0 $zero+-60 $zero+3000 $zero+320
+v m2 a $zero+0 $zero+-60 $zero+3000 $zero+320
+== a matched via on a track as wide as the figure asks, off its line
+v via1 a $zero+70 $zero+-40 $zero+330 $zero+220
+v via1 a $zero+590 $zero+-40 $zero+850 $zero+220
+v via1 a $zero+1110 $zero+-40 $zero+1370 $zero+220
+v via1 a $zero+1630 $zero+-40 $zero+1890 $zero+220
+v via1 a $zero+2150 $zero+-40 $zero+2410 $zero+220
+v via1 a $zero+2670 $zero+-40 $zero+2930 $zero+220
+v m1 a $zero+0 $zero+-60 $zero+3000 $zero+320
+v m2 a $zero+0 $zero+-100 $zero+3000 $zero+280
+v m2 a $zero+10 $zero+-100 $zero+2990 $zero+320
+== a matched via whose figure passes its enclosure along the track
+v via1 a $zero+330 $zero+0 $zero+590 $zero+260
+v via1 a $zero+850 $zero+0 $zero+1110 $zero+260
+v via1 a $zero+1370 $zero+0 $zero+1630 $zero+260
+v via1 a $zero+1890 $zero+0 $zero+2150 $zero+260
+v via1 a $zero+2410 $zero+0 $zero+2670 $zero+260
+v m1 a $zero+0 $zero+-200 $zero+3000 $zero+460
+v m2 a $zero+0 $zero+-200 $zero+3000 $zero+460
+v m2 a $zero+130 $zero+-200 $zero+2870 $zero+460
+== a matched via near another net's routed metal
+v via1 a $zero+70 $zero+0 $zero+330 $zero+260
+v via1 a $zero+590 $zero+0 $zero+850 $zero+260
+v via1 a $zero+1110 $zero+0 $zero+1370 $zero+260
+v via1 a $zero+1630 $zero+0 $zero+1890 $zero+260
+v via1 a $zero+2150 $zero+0 $zero+2410 $zero+260
+v m1 a $zero+0 $zero+-60 $zero+3000 $zero+320
+v m2 a $zero+0 $zero+-60 $zero+3000 $zero+320
+w m2 b $zero+3200 $zero+-60 $zero+3500 $zero+320
+v m2 a $zero+10 $zero+-60 $zero+2470 $zero+320
+== two matched vias of one net near each other
+v via1 a $zero+70 $zero+0 $zero+330 $zero+260
+v via1 a $zero+590 $zero+0 $zero+850 $zero+260
+v via1 a $zero+1110 $zero+0 $zero+1370 $zero+260
+v via1 a $zero+1630 $zero+0 $zero+1890 $zero+260
+v via1 a $zero+2150 $zero+0 $zero+2410 $zero+260
+v via1 a $zero+2670 $zero+0 $zero+2930 $zero+260
+v m1 a $zero+0 $zero+-60 $zero+3000 $zero+320
+v m2 a $zero+0 $zero+-10 $zero+3000 $zero+270
+u via1 a $zero+70 $zero+630 $zero+330 $zero+890
+u via1 a $zero+590 $zero+630 $zero+850 $zero+890
+u via1 a $zero+1110 $zero+630 $zero+1370 $zero+890
+u via1 a $zero+1630 $zero+630 $zero+1890 $zero+890
+u via1 a $zero+2150 $zero+630 $zero+2410 $zero+890
+u via1 a $zero+2670 $zero+630 $zero+2930 $zero+890
+u m1 a $zero+0 $zero+570 $zero+3000 $zero+950
+u m2 a $zero+0 $zero+620 $zero+3000 $zero+900
+v m2 a $zero+10 $zero+-60 $zero+2990 $zero+320
+u m2 a $zero+10 $zero+570 $zero+2990 $zero+950
+$matched_join m2 a $zero+10 $zero+320 $zero+2990 $zero+570
+== a matched via whose gap to its net's metal is covered
+v via1 a $zero+70 $zero+0 $zero+330 $zero+260
+v via1 a $zero+590 $zero+0 $zero+850 $zero+260
+v via1 a $zero+1110 $zero+0 $zero+1370 $zero+260
+v via1 a $zero+1630 $zero+0 $zero+1890 $zero+260
+v via1 a $zero+2150 $zero+0 $zero+2410 $zero+260
+v via1 a $zero+2670 $zero+0 $zero+2930 $zero+260
+v m1 a $zero+0 $zero+-60 $zero+3000 $zero+320
+v m2 a $zero+0 $zero+-60 $zero+3000 $zero+320
+v m2 a $zero+10 $zero+-60 $zero+2990 $zero+320
+== a matched via beside another net's wide metal
+v via1 a $zero+70 $zero+0 $zero+330 $zero+260
+v via1 a $zero+590 $zero+0 $zero+850 $zero+260
+v via1 a $zero+1110 $zero+0 $zero+1370 $zero+260
+v via1 a $zero+1630 $zero+0 $zero+1890 $zero+260
+v via1 a $zero+2150 $zero+0 $zero+2410 $zero+260
+v m1 a $zero+0 $zero+-60 $zero+3000 $zero+320
+v m2 a $zero+0 $zero+-60 $zero+3000 $zero+320
+v m2 a $zero+10 $zero+-60 $zero+2470 $zero+320
+== a wide matched via beside another net's narrow metal
+v via1 a $zero+700 $zero+6900 $zero+960 $zero+7160
+v via1 a $zero+700 $zero+7520 $zero+960 $zero+7780
+v via1 a $zero+700 $zero+8140 $zero+960 $zero+8400
+v via1 a $zero+700 $zero+8760 $zero+960 $zero+9020
+v via1 a $zero+700 $zero+9380 $zero+960 $zero+9640
+v via1 a $zero+700 $zero+10000 $zero+960 $zero+10260
+v via1 a $zero+700 $zero+10620 $zero+960 $zero+10880
+v via1 a $zero+700 $zero+11240 $zero+960 $zero+11500
+v via1 a $zero+700 $zero+11860 $zero+960 $zero+12120
+v via1 a $zero+700 $zero+12480 $zero+960 $zero+12740
+v via1 a $zero+700 $zero+13100 $zero+960 $zero+13360
+v via1 a $zero+1320 $zero+5660 $zero+1580 $zero+5920
+v via1 a $zero+1320 $zero+6280 $zero+1580 $zero+6540
+v via1 a $zero+1320 $zero+6900 $zero+1580 $zero+7160
+v via1 a $zero+1320 $zero+7520 $zero+1580 $zero+7780
+v via1 a $zero+1320 $zero+8140 $zero+1580 $zero+8400
+v via1 a $zero+1320 $zero+8760 $zero+1580 $zero+9020
+v via1 a $zero+1320 $zero+9380 $zero+1580 $zero+9640
+v via1 a $zero+1320 $zero+10000 $zero+1580 $zero+10260
+v via1 a $zero+1320 $zero+10620 $zero+1580 $zero+10880
+v via1 a $zero+1320 $zero+11240 $zero+1580 $zero+11500
+v via1 a $zero+1320 $zero+11860 $zero+1580 $zero+12120
+v via1 a $zero+1320 $zero+12480 $zero+1580 $zero+12740
+v via1 a $zero+1320 $zero+13100 $zero+1580 $zero+13360
+v via1 a $zero+1320 $zero+13720 $zero+1580 $zero+13980
+v via1 a $zero+1320 $zero+14340 $zero+1580 $zero+14600
+v via1 a $zero+1940 $zero+4420 $zero+2200 $zero+4680
+v via1 a $zero+1940 $zero+5040 $zero+2200 $zero+5300
+v via1 a $zero+1940 $zero+5660 $zero+2200 $zero+5920
+v via1 a $zero+1940 $zero+6280 $zero+2200 $zero+6540
+v via1 a $zero+1940 $zero+6900 $zero+2200 $zero+7160
+v via1 a $zero+1940 $zero+7520 $zero+2200 $zero+7780
+v via1 a $zero+1940 $zero+8140 $zero+2200 $zero+8400
+v via1 a $zero+1940 $zero+8760 $zero+2200 $zero+9020
+v via1 a $zero+1940 $zero+9380 $zero+2200 $zero+9640
+v via1 a $zero+1940 $zero+10000 $zero+2200 $zero+10260
+v via1 a $zero+1940 $zero+10620 $zero+2200 $zero+10880
+v via1 a $zero+1940 $zero+11240 $zero+2200 $zero+11500
+v via1 a $zero+1940 $zero+11860 $zero+2200 $zero+12120
+v via1 a $zero+1940 $zero+12480 $zero+2200 $zero+12740
+v via1 a $zero+1940 $zero+13100 $zero+2200 $zero+13360
+v via1 a $zero+1940 $zero+13720 $zero+2200 $zero+13980
+v via1 a $zero+1940 $zero+14340 $zero+2200 $zero+14600
+v via1 a $zero+1940 $zero+14960 $zero+2200 $zero+15220
+v via1 a $zero+1940 $zero+15580 $zero+2200 $zero+15840
+v via1 a $zero+2560 $zero+3800 $zero+2820 $zero+4060
+v via1 a $zero+2560 $zero+4420 $zero+2820 $zero+4680
+v via1 a $zero+2560 $zero+5040 $zero+2820 $zero+5300
+v via1 a $zero+2560 $zero+5660 $zero+2820 $zero+5920
+v via1 a $zero+2560 $zero+6280 $zero+2820 $zero+6540
+v via1 a $zero+2560 $zero+6900 $zero+2820 $zero+7160
+v via1 a $zero+2560 $zero+7520 $zero+2820 $zero+7780
+v via1 a $zero+2560 $zero+8140 $zero+2820 $zero+8400
+v via1 a $zero+2560 $zero+8760 $zero+2820 $zero+9020
+v via1 a $zero+2560 $zero+9380 $zero+2820 $zero+9640
+v via1 a $zero+2560 $zero+10000 $zero+2820 $zero+10260
+v via1 a $zero+2560 $zero+10620 $zero+2820 $zero+10880
+v via1 a $zero+2560 $zero+11240 $zero+2820 $zero+11500
+v via1 a $zero+2560 $zero+11860 $zero+2820 $zero+12120
+v via1 a $zero+2560 $zero+12480 $zero+2820 $zero+12740
+v via1 a $zero+2560 $zero+13100 $zero+2820 $zero+13360
+v via1 a $zero+2560 $zero+13720 $zero+2820 $zero+13980
+v via1 a $zero+2560 $zero+14340 $zero+2820 $zero+14600
+v via1 a $zero+2560 $zero+14960 $zero+2820 $zero+15220
+v via1 a $zero+2560 $zero+15580 $zero+2820 $zero+15840
+v via1 a $zero+2560 $zero+16200 $zero+2820 $zero+16460
+v via1 a $zero+3180 $zero+3180 $zero+3440 $zero+3440
+v via1 a $zero+3180 $zero+3800 $zero+3440 $zero+4060
+v via1 a $zero+3180 $zero+4420 $zero+3440 $zero+4680
+v via1 a $zero+3180 $zero+5040 $zero+3440 $zero+5300
+v via1 a $zero+3180 $zero+5660 $zero+3440 $zero+5920
+v via1 a $zero+3180 $zero+6280 $zero+3440 $zero+6540
+v via1 a $zero+3180 $zero+6900 $zero+3440 $zero+7160
+v via1 a $zero+3180 $zero+7520 $zero+3440 $zero+7780
+v via1 a $zero+3180 $zero+8140 $zero+3440 $zero+8400
+v via1 a $zero+3180 $zero+8760 $zero+3440 $zero+9020
+v via1 a $zero+3180 $zero+9380 $zero+3440 $zero+9640
+v via1 a $zero+3180 $zero+10000 $zero+3440 $zero+10260
+v via1 a $zero+3180 $zero+10620 $zero+3440 $zero+10880
+v via1 a $zero+3180 $zero+11240 $zero+3440 $zero+11500
+v via1 a $zero+3180 $zero+11860 $zero+3440 $zero+12120
+v via1 a $zero+3180 $zero+12480 $zero+3440 $zero+12740
+v via1 a $zero+3180 $zero+13100 $zero+3440 $zero+13360
+v via1 a $zero+3180 $zero+13720 $zero+3440 $zero+13980
+v via1 a $zero+3180 $zero+14340 $zero+3440 $zero+14600
+v via1 a $zero+3180 $zero+14960 $zero+3440 $zero+15220
+v via1 a $zero+3180 $zero+15580 $zero+3440 $zero+15840
+v via1 a $zero+3180 $zero+16200 $zero+3440 $zero+16460
+v via1 a $zero+3180 $zero+16820 $zero+3440 $zero+17080
+v via1 a $zero+3800 $zero+2560 $zero+4060 $zero+2820
+v via1 a $zero+3800 $zero+3180 $zero+4060 $zero+3440
+v via1 a $zero+3800 $zero+3800 $zero+4060 $zero+4060
+v via1 a $zero+3800 $zero+4420 $zero+4060 $zero+4680
+v via1 a $zero+3800 $zero+5040 $zero+4060 $zero+5300
+v via1 a $zero+3800 $zero+5660 $zero+4060 $zero+5920
+v via1 a $zero+3800 $zero+6280 $zero+4060 $zero+6540
+v via1 a $zero+3800 $zero+6900 $zero+4060 $zero+7160
+v via1 a $zero+3800 $zero+7520 $zero+4060 $zero+7780
+v via1 a $zero+3800 $zero+8140 $zero+4060 $zero+8400
+v via1 a $zero+3800 $zero+8760 $zero+4060 $zero+9020
+v via1 a $zero+3800 $zero+9380 $zero+4060 $zero+9640
+v via1 a $zero+3800 $zero+10000 $zero+4060 $zero+10260
+v via1 a $zero+3800 $zero+10620 $zero+4060 $zero+10880
+v via1 a $zero+3800 $zero+11240 $zero+4060 $zero+11500
+v via1 a $zero+3800 $zero+11860 $zero+4060 $zero+12120
+v via1 a $zero+3800 $zero+12480 $zero+4060 $zero+12740
+v via1 a $zero+3800 $zero+13100 $zero+4060 $zero+13360
+v via1 a $zero+3800 $zero+13720 $zero+4060 $zero+13980
+v via1 a $zero+3800 $zero+14340 $zero+4060 $zero+14600
+v via1 a $zero+3800 $zero+14960 $zero+4060 $zero+15220
+v via1 a $zero+3800 $zero+15580 $zero+4060 $zero+15840
+v via1 a $zero+3800 $zero+16200 $zero+4060 $zero+16460
+v via1 a $zero+3800 $zero+16820 $zero+4060 $zero+17080
+v via1 a $zero+3800 $zero+17440 $zero+4060 $zero+17700
+v via1 a $zero+4420 $zero+1940 $zero+4680 $zero+2200
+v via1 a $zero+4420 $zero+2560 $zero+4680 $zero+2820
+v via1 a $zero+4420 $zero+3180 $zero+4680 $zero+3440
+v via1 a $zero+4420 $zero+3800 $zero+4680 $zero+4060
+v via1 a $zero+4420 $zero+4420 $zero+4680 $zero+4680
+v via1 a $zero+4420 $zero+5040 $zero+4680 $zero+5300
+v via1 a $zero+4420 $zero+5660 $zero+4680 $zero+5920
+v via1 a $zero+4420 $zero+6280 $zero+4680 $zero+6540
+v via1 a $zero+4420 $zero+6900 $zero+4680 $zero+7160
+v via1 a $zero+4420 $zero+7520 $zero+4680 $zero+7780
+v via1 a $zero+4420 $zero+8140 $zero+4680 $zero+8400
+v via1 a $zero+4420 $zero+8760 $zero+4680 $zero+9020
+v via1 a $zero+4420 $zero+9380 $zero+4680 $zero+9640
+v via1 a $zero+4420 $zero+10000 $zero+4680 $zero+10260
+v via1 a $zero+4420 $zero+10620 $zero+4680 $zero+10880
+v via1 a $zero+4420 $zero+11240 $zero+4680 $zero+11500
+v via1 a $zero+4420 $zero+11860 $zero+4680 $zero+12120
+v via1 a $zero+4420 $zero+12480 $zero+4680 $zero+12740
+v via1 a $zero+4420 $zero+13100 $zero+4680 $zero+13360
+v via1 a $zero+4420 $zero+13720 $zero+4680 $zero+13980
+v via1 a $zero+4420 $zero+14340 $zero+4680 $zero+14600
+v via1 a $zero+4420 $zero+14960 $zero+4680 $zero+15220
+v via1 a $zero+4420 $zero+15580 $zero+4680 $zero+15840
+v via1 a $zero+4420 $zero+16200 $zero+4680 $zero+16460
+v via1 a $zero+4420 $zero+16820 $zero+4680 $zero+17080
+v via1 a $zero+4420 $zero+17440 $zero+4680 $zero+17700
+v via1 a $zero+4420 $zero+18060 $zero+4680 $zero+18320
+v via1 a $zero+5040 $zero+1940 $zero+5300 $zero+2200
+v via1 a $zero+5040 $zero+2560 $zero+5300 $zero+2820
+v via1 a $zero+5040 $zero+3180 $zero+5300 $zero+3440
+v via1 a $zero+5040 $zero+3800 $zero+5300 $zero+4060
+v via1 a $zero+5040 $zero+4420 $zero+5300 $zero+4680
+v via1 a $zero+5040 $zero+5040 $zero+5300 $zero+5300
+v via1 a $zero+5040 $zero+5660 $zero+5300 $zero+5920
+v via1 a $zero+5040 $zero+6280 $zero+5300 $zero+6540
+v via1 a $zero+5040 $zero+6900 $zero+5300 $zero+7160
+v via1 a $zero+5040 $zero+7520 $zero+5300 $zero+7780
+v via1 a $zero+5040 $zero+8140 $zero+5300 $zero+8400
+v via1 a $zero+5040 $zero+8760 $zero+5300 $zero+9020
+v via1 a $zero+5040 $zero+9380 $zero+5300 $zero+9640
+v via1 a $zero+5040 $zero+10000 $zero+5300 $zero+10260
+v via1 a $zero+5040 $zero+10620 $zero+5300 $zero+10880
+v via1 a $zero+5040 $zero+11240 $zero+5300 $zero+11500
+v via1 a $zero+5040 $zero+11860 $zero+5300 $zero+12120
+v via1 a $zero+5040 $zero+12480 $zero+5300 $zero+12740
+v via1 a $zero+5040 $zero+13100 $zero+5300 $zero+13360
+v via1 a $zero+5040 $zero+13720 $zero+5300 $zero+13980
+v via1 a $zero+5040 $zero+14340 $zero+5300 $zero+14600
+v via1 a $zero+5040 $zero+14960 $zero+5300 $zero+15220
+v via1 a $zero+5040 $zero+15580 $zero+5300 $zero+15840
+v via1 a $zero+5040 $zero+16200 $zero+5300 $zero+16460
+v via1 a $zero+5040 $zero+16820 $zero+5300 $zero+17080
+v via1 a $zero+5040 $zero+17440 $zero+5300 $zero+17700
+v via1 a $zero+5040 $zero+18060 $zero+5300 $zero+18320
+v via1 a $zero+5660 $zero+1320 $zero+5920 $zero+1580
+v via1 a $zero+5660 $zero+1940 $zero+5920 $zero+2200
+v via1 a $zero+5660 $zero+2560 $zero+5920 $zero+2820
+v via1 a $zero+5660 $zero+3180 $zero+5920 $zero+3440
+v via1 a $zero+5660 $zero+3800 $zero+5920 $zero+4060
+v via1 a $zero+5660 $zero+4420 $zero+5920 $zero+4680
+v via1 a $zero+5660 $zero+5040 $zero+5920 $zero+5300
+v via1 a $zero+5660 $zero+5660 $zero+5920 $zero+5920
+v via1 a $zero+5660 $zero+6280 $zero+5920 $zero+6540
+v via1 a $zero+5660 $zero+6900 $zero+5920 $zero+7160
+v via1 a $zero+5660 $zero+7520 $zero+5920 $zero+7780
+v via1 a $zero+5660 $zero+8140 $zero+5920 $zero+8400
+v via1 a $zero+5660 $zero+8760 $zero+5920 $zero+9020
+v via1 a $zero+5660 $zero+9380 $zero+5920 $zero+9640
+v via1 a $zero+5660 $zero+10000 $zero+5920 $zero+10260
+v via1 a $zero+5660 $zero+10620 $zero+5920 $zero+10880
+v via1 a $zero+5660 $zero+11240 $zero+5920 $zero+11500
+v via1 a $zero+5660 $zero+11860 $zero+5920 $zero+12120
+v via1 a $zero+5660 $zero+12480 $zero+5920 $zero+12740
+v via1 a $zero+5660 $zero+13100 $zero+5920 $zero+13360
+v via1 a $zero+5660 $zero+13720 $zero+5920 $zero+13980
+v via1 a $zero+5660 $zero+14340 $zero+5920 $zero+14600
+v via1 a $zero+5660 $zero+14960 $zero+5920 $zero+15220
+v via1 a $zero+5660 $zero+15580 $zero+5920 $zero+15840
+v via1 a $zero+5660 $zero+16200 $zero+5920 $zero+16460
+v via1 a $zero+5660 $zero+16820 $zero+5920 $zero+17080
+v via1 a $zero+5660 $zero+17440 $zero+5920 $zero+17700
+v via1 a $zero+5660 $zero+18060 $zero+5920 $zero+18320
+v via1 a $zero+5660 $zero+18680 $zero+5920 $zero+18940
+v via1 a $zero+6280 $zero+1320 $zero+6540 $zero+1580
+v via1 a $zero+6280 $zero+1940 $zero+6540 $zero+2200
+v via1 a $zero+6280 $zero+2560 $zero+6540 $zero+2820
+v via1 a $zero+6280 $zero+3180 $zero+6540 $zero+3440
+v via1 a $zero+6280 $zero+3800 $zero+6540 $zero+4060
+v via1 a $zero+6280 $zero+4420 $zero+6540 $zero+4680
+v via1 a $zero+6280 $zero+5040 $zero+6540 $zero+5300
+v via1 a $zero+6280 $zero+5660 $zero+6540 $zero+5920
+v via1 a $zero+6280 $zero+6280 $zero+6540 $zero+6540
+v via1 a $zero+6280 $zero+6900 $zero+6540 $zero+7160
+v via1 a $zero+6280 $zero+7520 $zero+6540 $zero+7780
+v via1 a $zero+6280 $zero+8140 $zero+6540 $zero+8400
+v via1 a $zero+6280 $zero+8760 $zero+6540 $zero+9020
+v via1 a $zero+6280 $zero+9380 $zero+6540 $zero+9640
+v via1 a $zero+6280 $zero+10000 $zero+6540 $zero+10260
+v via1 a $zero+6280 $zero+10620 $zero+6540 $zero+10880
+v via1 a $zero+6280 $zero+11240 $zero+6540 $zero+11500
+v via1 a $zero+6280 $zero+11860 $zero+6540 $zero+12120
+v via1 a $zero+6280 $zero+12480 $zero+6540 $zero+12740
+v via1 a $zero+6280 $zero+13100 $zero+6540 $zero+13360
+v via1 a $zero+6280 $zero+13720 $zero+6540 $zero+13980
+v via1 a $zero+6280 $zero+14340 $zero+6540 $zero+14600
+v via1 a $zero+6280 $zero+14960 $zero+6540 $zero+15220
+v via1 a $zero+6280 $zero+15580 $zero+6540 $zero+15840
+v via1 a $zero+6280 $zero+16200 $zero+6540 $zero+16460
+v via1 a $zero+6280 $zero+16820 $zero+6540 $zero+17080
+v via1 a $zero+6280 $zero+17440 $zero+6540 $zero+17700
+v via1 a $zero+6280 $zero+18060 $zero+6540 $zero+18320
+v via1 a $zero+6280 $zero+18680 $zero+6540 $zero+18940
+v via1 a $zero+6900 $zero+700 $zero+7160 $zero+960
+v via1 a $zero+6900 $zero+1320 $zero+7160 $zero+1580
+v via1 a $zero+6900 $zero+1940 $zero+7160 $zero+2200
+v via1 a $zero+6900 $zero+2560 $zero+7160 $zero+2820
+v via1 a $zero+6900 $zero+3180 $zero+7160 $zero+3440
+v via1 a $zero+6900 $zero+3800 $zero+7160 $zero+4060
+v via1 a $zero+6900 $zero+4420 $zero+7160 $zero+4680
+v via1 a $zero+6900 $zero+5040 $zero+7160 $zero+5300
+v via1 a $zero+6900 $zero+5660 $zero+7160 $zero+5920
+v via1 a $zero+6900 $zero+6280 $zero+7160 $zero+6540
+v via1 a $zero+6900 $zero+6900 $zero+7160 $zero+7160
+v via1 a $zero+6900 $zero+7520 $zero+7160 $zero+7780
+v via1 a $zero+6900 $zero+8140 $zero+7160 $zero+8400
+v via1 a $zero+6900 $zero+8760 $zero+7160 $zero+9020
+v via1 a $zero+6900 $zero+9380 $zero+7160 $zero+9640
+v via1 a $zero+6900 $zero+10000 $zero+7160 $zero+10260
+v via1 a $zero+6900 $zero+10620 $zero+7160 $zero+10880
+v via1 a $zero+6900 $zero+11240 $zero+7160 $zero+11500
+v via1 a $zero+6900 $zero+11860 $zero+7160 $zero+12120
+v via1 a $zero+6900 $zero+12480 $zero+7160 $zero+12740
+v via1 a $zero+6900 $zero+13100 $zero+7160 $zero+13360
+v via1 a $zero+6900 $zero+13720 $zero+7160 $zero+13980
+v via1 a $zero+6900 $zero+14340 $zero+7160 $zero+14600
+v via1 a $zero+6900 $zero+14960 $zero+7160 $zero+15220
+v via1 a $zero+6900 $zero+15580 $zero+7160 $zero+15840
+v via1 a $zero+6900 $zero+16200 $zero+7160 $zero+16460
+v via1 a $zero+6900 $zero+16820 $zero+7160 $zero+17080
+v via1 a $zero+6900 $zero+17440 $zero+7160 $zero+17700
+v via1 a $zero+6900 $zero+18060 $zero+7160 $zero+18320
+v via1 a $zero+6900 $zero+18680 $zero+7160 $zero+18940
+v via1 a $zero+6900 $zero+19300 $zero+7160 $zero+19560
+v via1 a $zero+7520 $zero+700 $zero+7780 $zero+960
+v via1 a $zero+7520 $zero+1320 $zero+7780 $zero+1580
+v via1 a $zero+7520 $zero+1940 $zero+7780 $zero+2200
+v via1 a $zero+7520 $zero+2560 $zero+7780 $zero+2820
+v via1 a $zero+7520 $zero+3180 $zero+7780 $zero+3440
+v via1 a $zero+7520 $zero+3800 $zero+7780 $zero+4060
+v via1 a $zero+7520 $zero+4420 $zero+7780 $zero+4680
+v via1 a $zero+7520 $zero+5040 $zero+7780 $zero+5300
+v via1 a $zero+7520 $zero+5660 $zero+7780 $zero+5920
+v via1 a $zero+7520 $zero+6280 $zero+7780 $zero+6540
+v via1 a $zero+7520 $zero+6900 $zero+7780 $zero+7160
+v via1 a $zero+7520 $zero+7520 $zero+7780 $zero+7780
+v via1 a $zero+7520 $zero+8140 $zero+7780 $zero+8400
+v via1 a $zero+7520 $zero+8760 $zero+7780 $zero+9020
+v via1 a $zero+7520 $zero+9380 $zero+7780 $zero+9640
+v via1 a $zero+7520 $zero+10000 $zero+7780 $zero+10260
+v via1 a $zero+7520 $zero+10620 $zero+7780 $zero+10880
+v via1 a $zero+7520 $zero+11240 $zero+7780 $zero+11500
+v via1 a $zero+7520 $zero+11860 $zero+7780 $zero+12120
+v via1 a $zero+7520 $zero+12480 $zero+7780 $zero+12740
+v via1 a $zero+7520 $zero+13100 $zero+7780 $zero+13360
+v via1 a $zero+7520 $zero+13720 $zero+7780 $zero+13980
+v via1 a $zero+7520 $zero+14340 $zero+7780 $zero+14600
+v via1 a $zero+7520 $zero+14960 $zero+7780 $zero+15220
+v via1 a $zero+7520 $zero+15580 $zero+7780 $zero+15840
+v via1 a $zero+7520 $zero+16200 $zero+7780 $zero+16460
+v via1 a $zero+7520 $zero+16820 $zero+7780 $zero+17080
+v via1 a $zero+7520 $zero+17440 $zero+7780 $zero+17700
+v via1 a $zero+7520 $zero+18060 $zero+7780 $zero+18320
+v via1 a $zero+7520 $zero+18680 $zero+7780 $zero+18940
+v via1 a $zero+7520 $zero+19300 $zero+7780 $zero+19560
+v via1 a $zero+8140 $zero+700 $zero+8400 $zero+960
+v via1 a $zero+8140 $zero+1320 $zero+8400 $zero+1580
+v via1 a $zero+8140 $zero+1940 $zero+8400 $zero+2200
+v via1 a $zero+8140 $zero+2560 $zero+8400 $zero+2820
+v via1 a $zero+8140 $zero+3180 $zero+8400 $zero+3440
+v via1 a $zero+8140 $zero+3800 $zero+8400 $zero+4060
+v via1 a $zero+8140 $zero+4420 $zero+8400 $zero+4680
+v via1 a $zero+8140 $zero+5040 $zero+8400 $zero+5300
+v via1 a $zero+8140 $zero+5660 $zero+8400 $zero+5920
+v via1 a $zero+8140 $zero+6280 $zero+8400 $zero+6540
+v via1 a $zero+8140 $zero+6900 $zero+8400 $zero+7160
+v via1 a $zero+8140 $zero+7520 $zero+8400 $zero+7780
+v via1 a $zero+8140 $zero+8140 $zero+8400 $zero+8400
+v via1 a $zero+8140 $zero+8760 $zero+8400 $zero+9020
+v via1 a $zero+8140 $zero+9380 $zero+8400 $zero+9640
+v via1 a $zero+8140 $zero+10000 $zero+8400 $zero+10260
+v via1 a $zero+8140 $zero+10620 $zero+8400 $zero+10880
+v via1 a $zero+8140 $zero+11240 $zero+8400 $zero+11500
+v via1 a $zero+8140 $zero+11860 $zero+8400 $zero+12120
+v via1 a $zero+8140 $zero+12480 $zero+8400 $zero+12740
+v via1 a $zero+8140 $zero+13100 $zero+8400 $zero+13360
+v via1 a $zero+8140 $zero+13720 $zero+8400 $zero+13980
+v via1 a $zero+8140 $zero+14340 $zero+8400 $zero+14600
+v via1 a $zero+8140 $zero+14960 $zero+8400 $zero+15220
+v via1 a $zero+8140 $zero+15580 $zero+8400 $zero+15840
+v via1 a $zero+8140 $zero+16200 $zero+8400 $zero+16460
+v via1 a $zero+8140 $zero+16820 $zero+8400 $zero+17080
+v via1 a $zero+8140 $zero+17440 $zero+8400 $zero+17700
+v via1 a $zero+8140 $zero+18060 $zero+8400 $zero+18320
+v via1 a $zero+8140 $zero+18680 $zero+8400 $zero+18940
+v via1 a $zero+8140 $zero+19300 $zero+8400 $zero+19560
+v via1 a $zero+8760 $zero+700 $zero+9020 $zero+960
+v via1 a $zero+8760 $zero+1320 $zero+9020 $zero+1580
+v via1 a $zero+8760 $zero+1940 $zero+9020 $zero+2200
+v via1 a $zero+8760 $zero+2560 $zero+9020 $zero+2820
+v via1 a $zero+8760 $zero+3180 $zero+9020 $zero+3440
+v via1 a $zero+8760 $zero+3800 $zero+9020 $zero+4060
+v via1 a $zero+8760 $zero+4420 $zero+9020 $zero+4680
+v via1 a $zero+8760 $zero+5040 $zero+9020 $zero+5300
+v via1 a $zero+8760 $zero+5660 $zero+9020 $zero+5920
+v via1 a $zero+8760 $zero+6280 $zero+9020 $zero+6540
+v via1 a $zero+8760 $zero+6900 $zero+9020 $zero+7160
+v via1 a $zero+8760 $zero+7520 $zero+9020 $zero+7780
+v via1 a $zero+8760 $zero+8140 $zero+9020 $zero+8400
+v via1 a $zero+8760 $zero+8760 $zero+9020 $zero+9020
+v via1 a $zero+8760 $zero+9380 $zero+9020 $zero+9640
+v via1 a $zero+8760 $zero+10000 $zero+9020 $zero+10260
+v via1 a $zero+8760 $zero+10620 $zero+9020 $zero+10880
+v via1 a $zero+8760 $zero+11240 $zero+9020 $zero+11500
+v via1 a $zero+8760 $zero+11860 $zero+9020 $zero+12120
+v via1 a $zero+8760 $zero+12480 $zero+9020 $zero+12740
+v via1 a $zero+8760 $zero+13100 $zero+9020 $zero+13360
+v via1 a $zero+8760 $zero+13720 $zero+9020 $zero+13980
+v via1 a $zero+8760 $zero+14340 $zero+9020 $zero+14600
+v via1 a $zero+8760 $zero+14960 $zero+9020 $zero+15220
+v via1 a $zero+8760 $zero+15580 $zero+9020 $zero+15840
+v via1 a $zero+8760 $zero+16200 $zero+9020 $zero+16460
+v via1 a $zero+8760 $zero+16820 $zero+9020 $zero+17080
+v via1 a $zero+8760 $zero+17440 $zero+9020 $zero+17700
+v via1 a $zero+8760 $zero+18060 $zero+9020 $zero+18320
+v via1 a $zero+8760 $zero+18680 $zero+9020 $zero+18940
+v via1 a $zero+8760 $zero+19300 $zero+9020 $zero+19560
+v via1 a $zero+9380 $zero+700 $zero+9640 $zero+960
+v via1 a $zero+9380 $zero+1320 $zero+9640 $zero+1580
+v via1 a $zero+9380 $zero+1940 $zero+9640 $zero+2200
+v via1 a $zero+9380 $zero+2560 $zero+9640 $zero+2820
+v via1 a $zero+9380 $zero+3180 $zero+9640 $zero+3440
+v via1 a $zero+9380 $zero+3800 $zero+9640 $zero+4060
+v via1 a $zero+9380 $zero+4420 $zero+9640 $zero+4680
+v via1 a $zero+9380 $zero+5040 $zero+9640 $zero+5300
+v via1 a $zero+9380 $zero+5660 $zero+9640 $zero+5920
+v via1 a $zero+9380 $zero+6280 $zero+9640 $zero+6540
+v via1 a $zero+9380 $zero+6900 $zero+9640 $zero+7160
+v via1 a $zero+9380 $zero+7520 $zero+9640 $zero+7780
+v via1 a $zero+9380 $zero+8140 $zero+9640 $zero+8400
+v via1 a $zero+9380 $zero+8760 $zero+9640 $zero+9020
+v via1 a $zero+9380 $zero+9380 $zero+9640 $zero+9640
+v via1 a $zero+9380 $zero+10000 $zero+9640 $zero+10260
+v via1 a $zero+9380 $zero+10620 $zero+9640 $zero+10880
+v via1 a $zero+9380 $zero+11240 $zero+9640 $zero+11500
+v via1 a $zero+9380 $zero+11860 $zero+9640 $zero+12120
+v via1 a $zero+9380 $zero+12480 $zero+9640 $zero+12740
+v via1 a $zero+9380 $zero+13100 $zero+9640 $zero+13360
+v via1 a $zero+9380 $zero+13720 $zero+9640 $zero+13980
+v via1 a $zero+9380 $zero+14340 $zero+9640 $zero+14600
+v via1 a $zero+9380 $zero+14960 $zero+9640 $zero+15220
+v via1 a $zero+9380 $zero+15580 $zero+9640 $zero+15840
+v via1 a $zero+9380 $zero+16200 $zero+9640 $zero+16460
+v via1 a $zero+9380 $zero+16820 $zero+9640 $zero+17080
+v via1 a $zero+9380 $zero+17440 $zero+9640 $zero+17700
+v via1 a $zero+9380 $zero+18060 $zero+9640 $zero+18320
+v via1 a $zero+9380 $zero+18680 $zero+9640 $zero+18940
+v via1 a $zero+9380 $zero+19300 $zero+9640 $zero+19560
+v via1 a $zero+10000 $zero+700 $zero+10260 $zero+960
+v via1 a $zero+10000 $zero+1320 $zero+10260 $zero+1580
+v via1 a $zero+10000 $zero+1940 $zero+10260 $zero+2200
+v via1 a $zero+10000 $zero+2560 $zero+10260 $zero+2820
+v via1 a $zero+10000 $zero+3180 $zero+10260 $zero+3440
+v via1 a $zero+10000 $zero+3800 $zero+10260 $zero+4060
+v via1 a $zero+10000 $zero+4420 $zero+10260 $zero+4680
+v via1 a $zero+10000 $zero+5040 $zero+10260 $zero+5300
+v via1 a $zero+10000 $zero+5660 $zero+10260 $zero+5920
+v via1 a $zero+10000 $zero+6280 $zero+10260 $zero+6540
+v via1 a $zero+10000 $zero+6900 $zero+10260 $zero+7160
+v via1 a $zero+10000 $zero+7520 $zero+10260 $zero+7780
+v via1 a $zero+10000 $zero+8140 $zero+10260 $zero+8400
+v via1 a $zero+10000 $zero+8760 $zero+10260 $zero+9020
+v via1 a $zero+10000 $zero+9380 $zero+10260 $zero+9640
+v via1 a $zero+10000 $zero+10000 $zero+10260 $zero+10260
+v via1 a $zero+10000 $zero+10620 $zero+10260 $zero+10880
+v via1 a $zero+10000 $zero+11240 $zero+10260 $zero+11500
+v via1 a $zero+10000 $zero+11860 $zero+10260 $zero+12120
+v via1 a $zero+10000 $zero+12480 $zero+10260 $zero+12740
+v via1 a $zero+10000 $zero+13100 $zero+10260 $zero+13360
+v via1 a $zero+10000 $zero+13720 $zero+10260 $zero+13980
+v via1 a $zero+10000 $zero+14340 $zero+10260 $zero+14600
+v via1 a $zero+10000 $zero+14960 $zero+10260 $zero+15220
+v via1 a $zero+10000 $zero+15580 $zero+10260 $zero+15840
+v via1 a $zero+10000 $zero+16200 $zero+10260 $zero+16460
+v via1 a $zero+10000 $zero+16820 $zero+10260 $zero+17080
+v via1 a $zero+10000 $zero+17440 $zero+10260 $zero+17700
+v via1 a $zero+10000 $zero+18060 $zero+10260 $zero+18320
+v via1 a $zero+10000 $zero+18680 $zero+10260 $zero+18940
+v via1 a $zero+10000 $zero+19300 $zero+10260 $zero+19560
+v via1 a $zero+10620 $zero+700 $zero+10880 $zero+960
+v via1 a $zero+10620 $zero+1320 $zero+10880 $zero+1580
+v via1 a $zero+10620 $zero+1940 $zero+10880 $zero+2200
+v via1 a $zero+10620 $zero+2560 $zero+10880 $zero+2820
+v via1 a $zero+10620 $zero+3180 $zero+10880 $zero+3440
+v via1 a $zero+10620 $zero+3800 $zero+10880 $zero+4060
+v via1 a $zero+10620 $zero+4420 $zero+10880 $zero+4680
+v via1 a $zero+10620 $zero+5040 $zero+10880 $zero+5300
+v via1 a $zero+10620 $zero+5660 $zero+10880 $zero+5920
+v via1 a $zero+10620 $zero+6280 $zero+10880 $zero+6540
+v via1 a $zero+10620 $zero+6900 $zero+10880 $zero+7160
+v via1 a $zero+10620 $zero+7520 $zero+10880 $zero+7780
+v via1 a $zero+10620 $zero+8140 $zero+10880 $zero+8400
+v via1 a $zero+10620 $zero+8760 $zero+10880 $zero+9020
+v via1 a $zero+10620 $zero+9380 $zero+10880 $zero+9640
+v via1 a $zero+10620 $zero+10000 $zero+10880 $zero+10260
+v via1 a $zero+10620 $zero+10620 $zero+10880 $zero+10880
+v via1 a $zero+10620 $zero+11240 $zero+10880 $zero+11500
+v via1 a $zero+10620 $zero+11860 $zero+10880 $zero+12120
+v via1 a $zero+10620 $zero+12480 $zero+10880 $zero+12740
+v via1 a $zero+10620 $zero+13100 $zero+10880 $zero+13360
+v via1 a $zero+10620 $zero+13720 $zero+10880 $zero+13980
+v via1 a $zero+10620 $zero+14340 $zero+10880 $zero+14600
+v via1 a $zero+10620 $zero+14960 $zero+10880 $zero+15220
+v via1 a $zero+10620 $zero+15580 $zero+10880 $zero+15840
+v via1 a $zero+10620 $zero+16200 $zero+10880 $zero+16460
+v via1 a $zero+10620 $zero+16820 $zero+10880 $zero+17080
+v via1 a $zero+10620 $zero+17440 $zero+10880 $zero+17700
+v via1 a $zero+10620 $zero+18060 $zero+10880 $zero+18320
+v via1 a $zero+10620 $zero+18680 $zero+10880 $zero+18940
+v via1 a $zero+10620 $zero+19300 $zero+10880 $zero+19560
+v via1 a $zero+11240 $zero+700 $zero+11500 $zero+960
+v via1 a $zero+11240 $zero+1320 $zero+11500 $zero+1580
+v via1 a $zero+11240 $zero+1940 $zero+11500 $zero+2200
+v via1 a $zero+11240 $zero+2560 $zero+11500 $zero+2820
+v via1 a $zero+11240 $zero+3180 $zero+11500 $zero+3440
+v via1 a $zero+11240 $zero+3800 $zero+11500 $zero+4060
+v via1 a $zero+11240 $zero+4420 $zero+11500 $zero+4680
+v via1 a $zero+11240 $zero+5040 $zero+11500 $zero+5300
+v via1 a $zero+11240 $zero+5660 $zero+11500 $zero+5920
+v via1 a $zero+11240 $zero+6280 $zero+11500 $zero+6540
+v via1 a $zero+11240 $zero+6900 $zero+11500 $zero+7160
+v via1 a $zero+11240 $zero+7520 $zero+11500 $zero+7780
+v via1 a $zero+11240 $zero+8140 $zero+11500 $zero+8400
+v via1 a $zero+11240 $zero+8760 $zero+11500 $zero+9020
+v via1 a $zero+11240 $zero+9380 $zero+11500 $zero+9640
+v via1 a $zero+11240 $zero+10000 $zero+11500 $zero+10260
+v via1 a $zero+11240 $zero+10620 $zero+11500 $zero+10880
+v via1 a $zero+11240 $zero+11240 $zero+11500 $zero+11500
+v via1 a $zero+11240 $zero+11860 $zero+11500 $zero+12120
+v via1 a $zero+11240 $zero+12480 $zero+11500 $zero+12740
+v via1 a $zero+11240 $zero+13100 $zero+11500 $zero+13360
+v via1 a $zero+11240 $zero+13720 $zero+11500 $zero+13980
+v via1 a $zero+11240 $zero+14340 $zero+11500 $zero+14600
+v via1 a $zero+11240 $zero+14960 $zero+11500 $zero+15220
+v via1 a $zero+11240 $zero+15580 $zero+11500 $zero+15840
+v via1 a $zero+11240 $zero+16200 $zero+11500 $zero+16460
+v via1 a $zero+11240 $zero+16820 $zero+11500 $zero+17080
+v via1 a $zero+11240 $zero+17440 $zero+11500 $zero+17700
+v via1 a $zero+11240 $zero+18060 $zero+11500 $zero+18320
+v via1 a $zero+11240 $zero+18680 $zero+11500 $zero+18940
+v via1 a $zero+11240 $zero+19300 $zero+11500 $zero+19560
+v via1 a $zero+11860 $zero+700 $zero+12120 $zero+960
+v via1 a $zero+11860 $zero+1320 $zero+12120 $zero+1580
+v via1 a $zero+11860 $zero+1940 $zero+12120 $zero+2200
+v via1 a $zero+11860 $zero+2560 $zero+12120 $zero+2820
+v via1 a $zero+11860 $zero+3180 $zero+12120 $zero+3440
+v via1 a $zero+11860 $zero+3800 $zero+12120 $zero+4060
+v via1 a $zero+11860 $zero+4420 $zero+12120 $zero+4680
+v via1 a $zero+11860 $zero+5040 $zero+12120 $zero+5300
+v via1 a $zero+11860 $zero+5660 $zero+12120 $zero+5920
+v via1 a $zero+11860 $zero+6280 $zero+12120 $zero+6540
+v via1 a $zero+11860 $zero+6900 $zero+12120 $zero+7160
+v via1 a $zero+11860 $zero+7520 $zero+12120 $zero+7780
+v via1 a $zero+11860 $zero+8140 $zero+12120 $zero+8400
+v via1 a $zero+11860 $zero+8760 $zero+12120 $zero+9020
+v via1 a $zero+11860 $zero+9380 $zero+12120 $zero+9640
+v via1 a $zero+11860 $zero+10000 $zero+12120 $zero+10260
+v via1 a $zero+11860 $zero+10620 $zero+12120 $zero+10880
+v via1 a $zero+11860 $zero+11240 $zero+12120 $zero+11500
+v via1 a $zero+11860 $zero+11860 $zero+12120 $zero+12120
+v via1 a $zero+11860 $zero+12480 $zero+12120 $zero+12740
+v via1 a $zero+11860 $zero+13100 $zero+12120 $zero+13360
+v via1 a $zero+11860 $zero+13720 $zero+12120 $zero+13980
+v via1 a $zero+11860 $zero+14340 $zero+12120 $zero+14600
+v via1 a $zero+11860 $zero+14960 $zero+12120 $zero+15220
+v via1 a $zero+11860 $zero+15580 $zero+12120 $zero+15840
+v via1 a $zero+11860 $zero+16200 $zero+12120 $zero+16460
+v via1 a $zero+11860 $zero+16820 $zero+12120 $zero+17080
+v via1 a $zero+11860 $zero+17440 $zero+12120 $zero+17700
+v via1 a $zero+11860 $zero+18060 $zero+12120 $zero+18320
+v via1 a $zero+11860 $zero+18680 $zero+12120 $zero+18940
+v via1 a $zero+11860 $zero+19300 $zero+12120 $zero+19560
+v via1 a $zero+12480 $zero+700 $zero+12740 $zero+960
+v via1 a $zero+12480 $zero+1320 $zero+12740 $zero+1580
+v via1 a $zero+12480 $zero+1940 $zero+12740 $zero+2200
+v via1 a $zero+12480 $zero+2560 $zero+12740 $zero+2820
+v via1 a $zero+12480 $zero+3180 $zero+12740 $zero+3440
+v via1 a $zero+12480 $zero+3800 $zero+12740 $zero+4060
+v via1 a $zero+12480 $zero+4420 $zero+12740 $zero+4680
+v via1 a $zero+12480 $zero+5040 $zero+12740 $zero+5300
+v via1 a $zero+12480 $zero+5660 $zero+12740 $zero+5920
+v via1 a $zero+12480 $zero+6280 $zero+12740 $zero+6540
+v via1 a $zero+12480 $zero+6900 $zero+12740 $zero+7160
+v via1 a $zero+12480 $zero+7520 $zero+12740 $zero+7780
+v via1 a $zero+12480 $zero+8140 $zero+12740 $zero+8400
+v via1 a $zero+12480 $zero+8760 $zero+12740 $zero+9020
+v via1 a $zero+12480 $zero+9380 $zero+12740 $zero+9640
+v via1 a $zero+12480 $zero+10000 $zero+12740 $zero+10260
+v via1 a $zero+12480 $zero+10620 $zero+12740 $zero+10880
+v via1 a $zero+12480 $zero+11240 $zero+12740 $zero+11500
+v via1 a $zero+12480 $zero+11860 $zero+12740 $zero+12120
+v via1 a $zero+12480 $zero+12480 $zero+12740 $zero+12740
+v via1 a $zero+12480 $zero+13100 $zero+12740 $zero+13360
+v via1 a $zero+12480 $zero+13720 $zero+12740 $zero+13980
+v via1 a $zero+12480 $zero+14340 $zero+12740 $zero+14600
+v via1 a $zero+12480 $zero+14960 $zero+12740 $zero+15220
+v via1 a $zero+12480 $zero+15580 $zero+12740 $zero+15840
+v via1 a $zero+12480 $zero+16200 $zero+12740 $zero+16460
+v via1 a $zero+12480 $zero+16820 $zero+12740 $zero+17080
+v via1 a $zero+12480 $zero+17440 $zero+12740 $zero+17700
+v via1 a $zero+12480 $zero+18060 $zero+12740 $zero+18320
+v via1 a $zero+12480 $zero+18680 $zero+12740 $zero+18940
+v via1 a $zero+12480 $zero+19300 $zero+12740 $zero+19560
+v via1 a $zero+13100 $zero+700 $zero+13360 $zero+960
+v via1 a $zero+13100 $zero+1320 $zero+13360 $zero+1580
+v via1 a $zero+13100 $zero+1940 $zero+13360 $zero+2200
+v via1 a $zero+13100 $zero+2560 $zero+13360 $zero+2820
+v via1 a $zero+13100 $zero+3180 $zero+13360 $zero+3440
+v via1 a $zero+13100 $zero+3800 $zero+13360 $zero+4060
+v via1 a $zero+13100 $zero+4420 $zero+13360 $zero+4680
+v via1 a $zero+13100 $zero+5040 $zero+13360 $zero+5300
+v via1 a $zero+13100 $zero+5660 $zero+13360 $zero+5920
+v via1 a $zero+13100 $zero+6280 $zero+13360 $zero+6540
+v via1 a $zero+13100 $zero+6900 $zero+13360 $zero+7160
+v via1 a $zero+13100 $zero+7520 $zero+13360 $zero+7780
+v via1 a $zero+13100 $zero+8140 $zero+13360 $zero+8400
+v via1 a $zero+13100 $zero+8760 $zero+13360 $zero+9020
+v via1 a $zero+13100 $zero+9380 $zero+13360 $zero+9640
+v via1 a $zero+13100 $zero+10000 $zero+13360 $zero+10260
+v via1 a $zero+13100 $zero+10620 $zero+13360 $zero+10880
+v via1 a $zero+13100 $zero+11240 $zero+13360 $zero+11500
+v via1 a $zero+13100 $zero+11860 $zero+13360 $zero+12120
+v via1 a $zero+13100 $zero+12480 $zero+13360 $zero+12740
+v via1 a $zero+13100 $zero+13100 $zero+13360 $zero+13360
+v via1 a $zero+13100 $zero+13720 $zero+13360 $zero+13980
+v via1 a $zero+13100 $zero+14340 $zero+13360 $zero+14600
+v via1 a $zero+13100 $zero+14960 $zero+13360 $zero+15220
+v via1 a $zero+13100 $zero+15580 $zero+13360 $zero+15840
+v via1 a $zero+13100 $zero+16200 $zero+13360 $zero+16460
+v via1 a $zero+13100 $zero+16820 $zero+13360 $zero+17080
+v via1 a $zero+13100 $zero+17440 $zero+13360 $zero+17700
+v via1 a $zero+13100 $zero+18060 $zero+13360 $zero+18320
+v via1 a $zero+13100 $zero+18680 $zero+13360 $zero+18940
+v via1 a $zero+13100 $zero+19300 $zero+13360 $zero+19560
+v via1 a $zero+13720 $zero+1320 $zero+13980 $zero+1580
+v via1 a $zero+13720 $zero+1940 $zero+13980 $zero+2200
+v via1 a $zero+13720 $zero+2560 $zero+13980 $zero+2820
+v via1 a $zero+13720 $zero+3180 $zero+13980 $zero+3440
+v via1 a $zero+13720 $zero+3800 $zero+13980 $zero+4060
+v via1 a $zero+13720 $zero+4420 $zero+13980 $zero+4680
+v via1 a $zero+13720 $zero+5040 $zero+13980 $zero+5300
+v via1 a $zero+13720 $zero+5660 $zero+13980 $zero+5920
+v via1 a $zero+13720 $zero+6280 $zero+13980 $zero+6540
+v via1 a $zero+13720 $zero+6900 $zero+13980 $zero+7160
+v via1 a $zero+13720 $zero+7520 $zero+13980 $zero+7780
+v via1 a $zero+13720 $zero+8140 $zero+13980 $zero+8400
+v via1 a $zero+13720 $zero+8760 $zero+13980 $zero+9020
+v via1 a $zero+13720 $zero+9380 $zero+13980 $zero+9640
+v via1 a $zero+13720 $zero+10000 $zero+13980 $zero+10260
+v via1 a $zero+13720 $zero+10620 $zero+13980 $zero+10880
+v via1 a $zero+13720 $zero+11240 $zero+13980 $zero+11500
+v via1 a $zero+13720 $zero+11860 $zero+13980 $zero+12120
+v via1 a $zero+13720 $zero+12480 $zero+13980 $zero+12740
+v via1 a $zero+13720 $zero+13100 $zero+13980 $zero+13360
+v via1 a $zero+13720 $zero+13720 $zero+13980 $zero+13980
+v via1 a $zero+13720 $zero+14340 $zero+13980 $zero+14600
+v via1 a $zero+13720 $zero+14960 $zero+13980 $zero+15220
+v via1 a $zero+13720 $zero+15580 $zero+13980 $zero+15840
+v via1 a $zero+13720 $zero+16200 $zero+13980 $zero+16460
+v via1 a $zero+13720 $zero+16820 $zero+13980 $zero+17080
+v via1 a $zero+13720 $zero+17440 $zero+13980 $zero+17700
+v via1 a $zero+13720 $zero+18060 $zero+13980 $zero+18320
+v via1 a $zero+13720 $zero+18680 $zero+13980 $zero+18940
+v via1 a $zero+14340 $zero+1320 $zero+14600 $zero+1580
+v via1 a $zero+14340 $zero+1940 $zero+14600 $zero+2200
+v via1 a $zero+14340 $zero+2560 $zero+14600 $zero+2820
+v via1 a $zero+14340 $zero+3180 $zero+14600 $zero+3440
+v via1 a $zero+14340 $zero+3800 $zero+14600 $zero+4060
+v via1 a $zero+14340 $zero+4420 $zero+14600 $zero+4680
+v via1 a $zero+14340 $zero+5040 $zero+14600 $zero+5300
+v via1 a $zero+14340 $zero+5660 $zero+14600 $zero+5920
+v via1 a $zero+14340 $zero+6280 $zero+14600 $zero+6540
+v via1 a $zero+14340 $zero+6900 $zero+14600 $zero+7160
+v via1 a $zero+14340 $zero+7520 $zero+14600 $zero+7780
+v via1 a $zero+14340 $zero+8140 $zero+14600 $zero+8400
+v via1 a $zero+14340 $zero+8760 $zero+14600 $zero+9020
+v via1 a $zero+14340 $zero+9380 $zero+14600 $zero+9640
+v via1 a $zero+14340 $zero+10000 $zero+14600 $zero+10260
+v via1 a $zero+14340 $zero+10620 $zero+14600 $zero+10880
+v via1 a $zero+14340 $zero+11240 $zero+14600 $zero+11500
+v via1 a $zero+14340 $zero+11860 $zero+14600 $zero+12120
+v via1 a $zero+14340 $zero+12480 $zero+14600 $zero+12740
+v via1 a $zero+14340 $zero+13100 $zero+14600 $zero+13360
+v via1 a $zero+14340 $zero+13720 $zero+14600 $zero+13980
+v via1 a $zero+14340 $zero+14340 $zero+14600 $zero+14600
+v via1 a $zero+14340 $zero+14960 $zero+14600 $zero+15220
+v via1 a $zero+14340 $zero+15580 $zero+14600 $zero+15840
+v via1 a $zero+14340 $zero+16200 $zero+14600 $zero+16460
+v via1 a $zero+14340 $zero+16820 $zero+14600 $zero+17080
+v via1 a $zero+14340 $zero+17440 $zero+14600 $zero+17700
+v via1 a $zero+14340 $zero+18060 $zero+14600 $zero+18320
+v via1 a $zero+14340 $zero+18680 $zero+14600 $zero+18940
+v via1 a $zero+14960 $zero+1940 $zero+15220 $zero+2200
+v via1 a $zero+14960 $zero+2560 $zero+15220 $zero+2820
+v via1 a $zero+14960 $zero+3180 $zero+15220 $zero+3440
+v via1 a $zero+14960 $zero+3800 $zero+15220 $zero+4060
+v via1 a $zero+14960 $zero+4420 $zero+15220 $zero+4680
+v via1 a $zero+14960 $zero+5040 $zero+15220 $zero+5300
+v via1 a $zero+14960 $zero+5660 $zero+15220 $zero+5920
+v via1 a $zero+14960 $zero+6280 $zero+15220 $zero+6540
+v via1 a $zero+14960 $zero+6900 $zero+15220 $zero+7160
+v via1 a $zero+14960 $zero+7520 $zero+15220 $zero+7780
+v via1 a $zero+14960 $zero+8140 $zero+15220 $zero+8400
+v via1 a $zero+14960 $zero+8760 $zero+15220 $zero+9020
+v via1 a $zero+14960 $zero+9380 $zero+15220 $zero+9640
+v via1 a $zero+14960 $zero+10000 $zero+15220 $zero+10260
+v via1 a $zero+14960 $zero+10620 $zero+15220 $zero+10880
+v via1 a $zero+14960 $zero+11240 $zero+15220 $zero+11500
+v via1 a $zero+14960 $zero+11860 $zero+15220 $zero+12120
+v via1 a $zero+14960 $zero+12480 $zero+15220 $zero+12740
+v via1 a $zero+14960 $zero+13100 $zero+15220 $zero+13360
+v via1 a $zero+14960 $zero+13720 $zero+15220 $zero+13980
+v via1 a $zero+14960 $zero+14340 $zero+15220 $zero+14600
+v via1 a $zero+14960 $zero+14960 $zero+15220 $zero+15220
+v via1 a $zero+14960 $zero+15580 $zero+15220 $zero+15840
+v via1 a $zero+14960 $zero+16200 $zero+15220 $zero+16460
+v via1 a $zero+14960 $zero+16820 $zero+15220 $zero+17080
+v via1 a $zero+14960 $zero+17440 $zero+15220 $zero+17700
+v via1 a $zero+14960 $zero+18060 $zero+15220 $zero+18320
+v via1 a $zero+15580 $zero+1940 $zero+15840 $zero+2200
+v via1 a $zero+15580 $zero+2560 $zero+15840 $zero+2820
+v via1 a $zero+15580 $zero+3180 $zero+15840 $zero+3440
+v via1 a $zero+15580 $zero+3800 $zero+15840 $zero+4060
+v via1 a $zero+15580 $zero+4420 $zero+15840 $zero+4680
+v via1 a $zero+15580 $zero+5040 $zero+15840 $zero+5300
+v via1 a $zero+15580 $zero+5660 $zero+15840 $zero+5920
+v via1 a $zero+15580 $zero+6280 $zero+15840 $zero+6540
+v via1 a $zero+15580 $zero+6900 $zero+15840 $zero+7160
+v via1 a $zero+15580 $zero+7520 $zero+15840 $zero+7780
+v via1 a $zero+15580 $zero+8140 $zero+15840 $zero+8400
+v via1 a $zero+15580 $zero+8760 $zero+15840 $zero+9020
+v via1 a $zero+15580 $zero+9380 $zero+15840 $zero+9640
+v via1 a $zero+15580 $zero+10000 $zero+15840 $zero+10260
+v via1 a $zero+15580 $zero+10620 $zero+15840 $zero+10880
+v via1 a $zero+15580 $zero+11240 $zero+15840 $zero+11500
+v via1 a $zero+15580 $zero+11860 $zero+15840 $zero+12120
+v via1 a $zero+15580 $zero+12480 $zero+15840 $zero+12740
+v via1 a $zero+15580 $zero+13100 $zero+15840 $zero+13360
+v via1 a $zero+15580 $zero+13720 $zero+15840 $zero+13980
+v via1 a $zero+15580 $zero+14340 $zero+15840 $zero+14600
+v via1 a $zero+15580 $zero+14960 $zero+15840 $zero+15220
+v via1 a $zero+15580 $zero+15580 $zero+15840 $zero+15840
+v via1 a $zero+15580 $zero+16200 $zero+15840 $zero+16460
+v via1 a $zero+15580 $zero+16820 $zero+15840 $zero+17080
+v via1 a $zero+15580 $zero+17440 $zero+15840 $zero+17700
+v via1 a $zero+15580 $zero+18060 $zero+15840 $zero+18320
+v via1 a $zero+16200 $zero+2560 $zero+16460 $zero+2820
+v via1 a $zero+16200 $zero+3180 $zero+16460 $zero+3440
+v via1 a $zero+16200 $zero+3800 $zero+16460 $zero+4060
+v via1 a $zero+16200 $zero+4420 $zero+16460 $zero+4680
+v via1 a $zero+16200 $zero+5040 $zero+16460 $zero+5300
+v via1 a $zero+16200 $zero+5660 $zero+16460 $zero+5920
+v via1 a $zero+16200 $zero+6280 $zero+16460 $zero+6540
+v via1 a $zero+16200 $zero+6900 $zero+16460 $zero+7160
+v via1 a $zero+16200 $zero+7520 $zero+16460 $zero+7780
+v via1 a $zero+16200 $zero+8140 $zero+16460 $zero+8400
+v via1 a $zero+16200 $zero+8760 $zero+16460 $zero+9020
+v via1 a $zero+16200 $zero+9380 $zero+16460 $zero+9640
+v via1 a $zero+16200 $zero+10000 $zero+16460 $zero+10260
+v via1 a $zero+16200 $zero+10620 $zero+16460 $zero+10880
+v via1 a $zero+16200 $zero+11240 $zero+16460 $zero+11500
+v via1 a $zero+16200 $zero+11860 $zero+16460 $zero+12120
+v via1 a $zero+16200 $zero+12480 $zero+16460 $zero+12740
+v via1 a $zero+16200 $zero+13100 $zero+16460 $zero+13360
+v via1 a $zero+16200 $zero+13720 $zero+16460 $zero+13980
+v via1 a $zero+16200 $zero+14340 $zero+16460 $zero+14600
+v via1 a $zero+16200 $zero+14960 $zero+16460 $zero+15220
+v via1 a $zero+16200 $zero+15580 $zero+16460 $zero+15840
+v via1 a $zero+16200 $zero+16200 $zero+16460 $zero+16460
+v via1 a $zero+16200 $zero+16820 $zero+16460 $zero+17080
+v via1 a $zero+16200 $zero+17440 $zero+16460 $zero+17700
+v via1 a $zero+16820 $zero+3180 $zero+17080 $zero+3440
+v via1 a $zero+16820 $zero+3800 $zero+17080 $zero+4060
+v via1 a $zero+16820 $zero+4420 $zero+17080 $zero+4680
+v via1 a $zero+16820 $zero+5040 $zero+17080 $zero+5300
+v via1 a $zero+16820 $zero+5660 $zero+17080 $zero+5920
+v via1 a $zero+16820 $zero+6280 $zero+17080 $zero+6540
+v via1 a $zero+16820 $zero+6900 $zero+17080 $zero+7160
+v via1 a $zero+16820 $zero+7520 $zero+17080 $zero+7780
+v via1 a $zero+16820 $zero+8140 $zero+17080 $zero+8400
+v via1 a $zero+16820 $zero+8760 $zero+17080 $zero+9020
+v via1 a $zero+16820 $zero+9380 $zero+17080 $zero+9640
+v via1 a $zero+16820 $zero+10000 $zero+17080 $zero+10260
+v via1 a $zero+16820 $zero+10620 $zero+17080 $zero+10880
+v via1 a $zero+16820 $zero+11240 $zero+17080 $zero+11500
+v via1 a $zero+16820 $zero+11860 $zero+17080 $zero+12120
+v via1 a $zero+16820 $zero+12480 $zero+17080 $zero+12740
+v via1 a $zero+16820 $zero+13100 $zero+17080 $zero+13360
+v via1 a $zero+16820 $zero+13720 $zero+17080 $zero+13980
+v via1 a $zero+16820 $zero+14340 $zero+17080 $zero+14600
+v via1 a $zero+16820 $zero+14960 $zero+17080 $zero+15220
+v via1 a $zero+16820 $zero+15580 $zero+17080 $zero+15840
+v via1 a $zero+16820 $zero+16200 $zero+17080 $zero+16460
+v via1 a $zero+16820 $zero+16820 $zero+17080 $zero+17080
+v via1 a $zero+17440 $zero+3800 $zero+17700 $zero+4060
+v via1 a $zero+17440 $zero+4420 $zero+17700 $zero+4680
+v via1 a $zero+17440 $zero+5040 $zero+17700 $zero+5300
+v via1 a $zero+17440 $zero+5660 $zero+17700 $zero+5920
+v via1 a $zero+17440 $zero+6280 $zero+17700 $zero+6540
+v via1 a $zero+17440 $zero+6900 $zero+17700 $zero+7160
+v via1 a $zero+17440 $zero+7520 $zero+17700 $zero+7780
+v via1 a $zero+17440 $zero+8140 $zero+17700 $zero+8400
+v via1 a $zero+17440 $zero+8760 $zero+17700 $zero+9020
+v via1 a $zero+17440 $zero+9380 $zero+17700 $zero+9640
+v via1 a $zero+17440 $zero+10000 $zero+17700 $zero+10260
+v via1 a $zero+17440 $zero+10620 $zero+17700 $zero+10880
+v via1 a $zero+17440 $zero+11240 $zero+17700 $zero+11500
+v via1 a $zero+17440 $zero+11860 $zero+17700 $zero+12120
+v via1 a $zero+17440 $zero+12480 $zero+17700 $zero+12740
+v via1 a $zero+17440 $zero+13100 $zero+17700 $zero+13360
+v via1 a $zero+17440 $zero+13720 $zero+17700 $zero+13980
+v via1 a $zero+17440 $zero+14340 $zero+17700 $zero+14600
+v via1 a $zero+17440 $zero+14960 $zero+17700 $zero+15220
+v via1 a $zero+17440 $zero+15580 $zero+17700 $zero+15840
+v via1 a $zero+17440 $zero+16200 $zero+17700 $zero+16460
+v via1 a $zero+18060 $zero+4420 $zero+18320 $zero+4680
+v via1 a $zero+18060 $zero+5040 $zero+18320 $zero+5300
+v via1 a $zero+18060 $zero+5660 $zero+18320 $zero+5920
+v via1 a $zero+18060 $zero+6280 $zero+18320 $zero+6540
+v via1 a $zero+18060 $zero+6900 $zero+18320 $zero+7160
+v via1 a $zero+18060 $zero+7520 $zero+18320 $zero+7780
+v via1 a $zero+18060 $zero+8140 $zero+18320 $zero+8400
+v via1 a $zero+18060 $zero+8760 $zero+18320 $zero+9020
+v via1 a $zero+18060 $zero+9380 $zero+18320 $zero+9640
+v via1 a $zero+18060 $zero+10000 $zero+18320 $zero+10260
+v via1 a $zero+18060 $zero+10620 $zero+18320 $zero+10880
+v via1 a $zero+18060 $zero+11240 $zero+18320 $zero+11500
+v via1 a $zero+18060 $zero+11860 $zero+18320 $zero+12120
+v via1 a $zero+18060 $zero+12480 $zero+18320 $zero+12740
+v via1 a $zero+18060 $zero+13100 $zero+18320 $zero+13360
+v via1 a $zero+18060 $zero+13720 $zero+18320 $zero+13980
+v via1 a $zero+18060 $zero+14340 $zero+18320 $zero+14600
+v via1 a $zero+18060 $zero+14960 $zero+18320 $zero+15220
+v via1 a $zero+18060 $zero+15580 $zero+18320 $zero+15840
+v via1 a $zero+18680 $zero+5660 $zero+18940 $zero+5920
+v via1 a $zero+18680 $zero+6280 $zero+18940 $zero+6540
+v via1 a $zero+18680 $zero+6900 $zero+18940 $zero+7160
+v via1 a $zero+18680 $zero+7520 $zero+18940 $zero+7780
+v via1 a $zero+18680 $zero+8140 $zero+18940 $zero+8400
+v via1 a $zero+18680 $zero+8760 $zero+18940 $zero+9020
+v via1 a $zero+18680 $zero+9380 $zero+18940 $zero+9640
+v via1 a $zero+18680 $zero+10000 $zero+18940 $zero+10260
+v via1 a $zero+18680 $zero+10620 $zero+18940 $zero+10880
+v via1 a $zero+18680 $zero+11240 $zero+18940 $zero+11500
+v via1 a $zero+18680 $zero+11860 $zero+18940 $zero+12120
+v via1 a $zero+18680 $zero+12480 $zero+18940 $zero+12740
+v via1 a $zero+18680 $zero+13100 $zero+18940 $zero+13360
+v via1 a $zero+18680 $zero+13720 $zero+18940 $zero+13980
+v via1 a $zero+18680 $zero+14340 $zero+18940 $zero+14600
+v via1 a $zero+19300 $zero+6900 $zero+19560 $zero+7160
+v via1 a $zero+19300 $zero+7520 $zero+19560 $zero+7780
+v via1 a $zero+19300 $zero+8140 $zero+19560 $zero+8400
+v via1 a $zero+19300 $zero+8760 $zero+19560 $zero+9020
+v via1 a $zero+19300 $zero+9380 $zero+19560 $zero+9640
+v via1 a $zero+19300 $zero+10000 $zero+19560 $zero+10260
+v via1 a $zero+19300 $zero+10620 $zero+19560 $zero+10880
+v via1 a $zero+19300 $zero+11240 $zero+19560 $zero+11500
+v via1 a $zero+19300 $zero+11860 $zero+19560 $zero+12120
+v via1 a $zero+19300 $zero+12480 $zero+19560 $zero+12740
+v via1 a $zero+19300 $zero+13100 $zero+19560 $zero+13360
+v m1 a $zero+0 $zero+0 $zero+20260 $zero+20260
+v m2 a $zero+0 $zero+0 $zero+20260 $zero+20260
+v m2 a $zero+640 $zero+640 $zero+19620 $zero+19620
+== a wide matched via near its net's narrow metal
+v via1 a $zero+80 $zero+80 $zero+340 $zero+340
+v via1 a $zero+80 $zero+700 $zero+340 $zero+960
+v via1 a $zero+80 $zero+1320 $zero+340 $zero+1580
+v via1 a $zero+80 $zero+1940 $zero+340 $zero+2200
+v via1 a $zero+80 $zero+2560 $zero+340 $zero+2820
+v via1 a $zero+80 $zero+3180 $zero+340 $zero+3440
+v via1 a $zero+80 $zero+3800 $zero+340 $zero+4060
+v via1 a $zero+80 $zero+4420 $zero+340 $zero+4680
+v via1 a $zero+80 $zero+5040 $zero+340 $zero+5300
+v via1 a $zero+80 $zero+5660 $zero+340 $zero+5920
+v via1 a $zero+80 $zero+6280 $zero+340 $zero+6540
+v via1 a $zero+80 $zero+6900 $zero+340 $zero+7160
+v via1 a $zero+80 $zero+7520 $zero+340 $zero+7780
+v via1 a $zero+80 $zero+8140 $zero+340 $zero+8400
+v via1 a $zero+80 $zero+8760 $zero+340 $zero+9020
+v via1 a $zero+80 $zero+9380 $zero+340 $zero+9640
+v via1 a $zero+80 $zero+10000 $zero+340 $zero+10260
+v via1 a $zero+80 $zero+10620 $zero+340 $zero+10880
+v via1 a $zero+80 $zero+11240 $zero+340 $zero+11500
+v via1 a $zero+80 $zero+11860 $zero+340 $zero+12120
+v via1 a $zero+80 $zero+12480 $zero+340 $zero+12740
+v via1 a $zero+80 $zero+13100 $zero+340 $zero+13360
+v via1 a $zero+80 $zero+13720 $zero+340 $zero+13980
+v via1 a $zero+80 $zero+14340 $zero+340 $zero+14600
+v via1 a $zero+80 $zero+14960 $zero+340 $zero+15220
+v via1 a $zero+80 $zero+15580 $zero+340 $zero+15840
+v via1 a $zero+80 $zero+16200 $zero+340 $zero+16460
+v via1 a $zero+80 $zero+16820 $zero+340 $zero+17080
+v via1 a $zero+80 $zero+17440 $zero+340 $zero+17700
+v via1 a $zero+80 $zero+18060 $zero+340 $zero+18320
+v via1 a $zero+80 $zero+18680 $zero+340 $zero+18940
+v via1 a $zero+80 $zero+19300 $zero+340 $zero+19560
+v via1 a $zero+80 $zero+19920 $zero+340 $zero+20180
+v via1 a $zero+700 $zero+80 $zero+960 $zero+340
+v via1 a $zero+700 $zero+700 $zero+960 $zero+960
+v via1 a $zero+700 $zero+1320 $zero+960 $zero+1580
+v via1 a $zero+700 $zero+1940 $zero+960 $zero+2200
+v via1 a $zero+700 $zero+2560 $zero+960 $zero+2820
+v via1 a $zero+700 $zero+3180 $zero+960 $zero+3440
+v via1 a $zero+700 $zero+3800 $zero+960 $zero+4060
+v via1 a $zero+700 $zero+4420 $zero+960 $zero+4680
+v via1 a $zero+700 $zero+5040 $zero+960 $zero+5300
+v via1 a $zero+700 $zero+5660 $zero+960 $zero+5920
+v via1 a $zero+700 $zero+6280 $zero+960 $zero+6540
+v via1 a $zero+700 $zero+6900 $zero+960 $zero+7160
+v via1 a $zero+700 $zero+7520 $zero+960 $zero+7780
+v via1 a $zero+700 $zero+8140 $zero+960 $zero+8400
+v via1 a $zero+700 $zero+8760 $zero+960 $zero+9020
+v via1 a $zero+700 $zero+9380 $zero+960 $zero+9640
+v via1 a $zero+700 $zero+10000 $zero+960 $zero+10260
+v via1 a $zero+700 $zero+10620 $zero+960 $zero+10880
+v via1 a $zero+700 $zero+11240 $zero+960 $zero+11500
+v via1 a $zero+700 $zero+11860 $zero+960 $zero+12120
+v via1 a $zero+700 $zero+12480 $zero+960 $zero+12740
+v via1 a $zero+700 $zero+13100 $zero+960 $zero+13360
+v via1 a $zero+700 $zero+13720 $zero+960 $zero+13980
+v via1 a $zero+700 $zero+14340 $zero+960 $zero+14600
+v via1 a $zero+700 $zero+14960 $zero+960 $zero+15220
+v via1 a $zero+700 $zero+15580 $zero+960 $zero+15840
+v via1 a $zero+700 $zero+16200 $zero+960 $zero+16460
+v via1 a $zero+700 $zero+16820 $zero+960 $zero+17080
+v via1 a $zero+700 $zero+17440 $zero+960 $zero+17700
+v via1 a $zero+700 $zero+18060 $zero+960 $zero+18320
+v via1 a $zero+700 $zero+18680 $zero+960 $zero+18940
+v via1 a $zero+700 $zero+19300 $zero+960 $zero+19560
+v via1 a $zero+700 $zero+19920 $zero+960 $zero+20180
+v via1 a $zero+1320 $zero+80 $zero+1580 $zero+340
+v via1 a $zero+1320 $zero+700 $zero+1580 $zero+960
+v via1 a $zero+1320 $zero+1320 $zero+1580 $zero+1580
+v via1 a $zero+1320 $zero+1940 $zero+1580 $zero+2200
+v via1 a $zero+1320 $zero+2560 $zero+1580 $zero+2820
+v via1 a $zero+1320 $zero+3180 $zero+1580 $zero+3440
+v via1 a $zero+1320 $zero+3800 $zero+1580 $zero+4060
+v via1 a $zero+1320 $zero+4420 $zero+1580 $zero+4680
+v via1 a $zero+1320 $zero+5040 $zero+1580 $zero+5300
+v via1 a $zero+1320 $zero+5660 $zero+1580 $zero+5920
+v via1 a $zero+1320 $zero+6280 $zero+1580 $zero+6540
+v via1 a $zero+1320 $zero+6900 $zero+1580 $zero+7160
+v via1 a $zero+1320 $zero+7520 $zero+1580 $zero+7780
+v via1 a $zero+1320 $zero+8140 $zero+1580 $zero+8400
+v via1 a $zero+1320 $zero+8760 $zero+1580 $zero+9020
+v via1 a $zero+1320 $zero+9380 $zero+1580 $zero+9640
+v via1 a $zero+1320 $zero+10000 $zero+1580 $zero+10260
+v via1 a $zero+1320 $zero+10620 $zero+1580 $zero+10880
+v via1 a $zero+1320 $zero+11240 $zero+1580 $zero+11500
+v via1 a $zero+1320 $zero+11860 $zero+1580 $zero+12120
+v via1 a $zero+1320 $zero+12480 $zero+1580 $zero+12740
+v via1 a $zero+1320 $zero+13100 $zero+1580 $zero+13360
+v via1 a $zero+1320 $zero+13720 $zero+1580 $zero+13980
+v via1 a $zero+1320 $zero+14340 $zero+1580 $zero+14600
+v via1 a $zero+1320 $zero+14960 $zero+1580 $zero+15220
+v via1 a $zero+1320 $zero+15580 $zero+1580 $zero+15840
+v via1 a $zero+1320 $zero+16200 $zero+1580 $zero+16460
+v via1 a $zero+1320 $zero+16820 $zero+1580 $zero+17080
+v via1 a $zero+1320 $zero+17440 $zero+1580 $zero+17700
+v via1 a $zero+1320 $zero+18060 $zero+1580 $zero+18320
+v via1 a $zero+1320 $zero+18680 $zero+1580 $zero+18940
+v via1 a $zero+1320 $zero+19300 $zero+1580 $zero+19560
+v via1 a $zero+1320 $zero+19920 $zero+1580 $zero+20180
+v via1 a $zero+1940 $zero+80 $zero+2200 $zero+340
+v via1 a $zero+1940 $zero+700 $zero+2200 $zero+960
+v via1 a $zero+1940 $zero+1320 $zero+2200 $zero+1580
+v via1 a $zero+1940 $zero+1940 $zero+2200 $zero+2200
+v via1 a $zero+1940 $zero+2560 $zero+2200 $zero+2820
+v via1 a $zero+1940 $zero+3180 $zero+2200 $zero+3440
+v via1 a $zero+1940 $zero+3800 $zero+2200 $zero+4060
+v via1 a $zero+1940 $zero+4420 $zero+2200 $zero+4680
+v via1 a $zero+1940 $zero+5040 $zero+2200 $zero+5300
+v via1 a $zero+1940 $zero+5660 $zero+2200 $zero+5920
+v via1 a $zero+1940 $zero+6280 $zero+2200 $zero+6540
+v via1 a $zero+1940 $zero+6900 $zero+2200 $zero+7160
+v via1 a $zero+1940 $zero+7520 $zero+2200 $zero+7780
+v via1 a $zero+1940 $zero+8140 $zero+2200 $zero+8400
+v via1 a $zero+1940 $zero+8760 $zero+2200 $zero+9020
+v via1 a $zero+1940 $zero+9380 $zero+2200 $zero+9640
+v via1 a $zero+1940 $zero+10000 $zero+2200 $zero+10260
+v via1 a $zero+1940 $zero+10620 $zero+2200 $zero+10880
+v via1 a $zero+1940 $zero+11240 $zero+2200 $zero+11500
+v via1 a $zero+1940 $zero+11860 $zero+2200 $zero+12120
+v via1 a $zero+1940 $zero+12480 $zero+2200 $zero+12740
+v via1 a $zero+1940 $zero+13100 $zero+2200 $zero+13360
+v via1 a $zero+1940 $zero+13720 $zero+2200 $zero+13980
+v via1 a $zero+1940 $zero+14340 $zero+2200 $zero+14600
+v via1 a $zero+1940 $zero+14960 $zero+2200 $zero+15220
+v via1 a $zero+1940 $zero+15580 $zero+2200 $zero+15840
+v via1 a $zero+1940 $zero+16200 $zero+2200 $zero+16460
+v via1 a $zero+1940 $zero+16820 $zero+2200 $zero+17080
+v via1 a $zero+1940 $zero+17440 $zero+2200 $zero+17700
+v via1 a $zero+1940 $zero+18060 $zero+2200 $zero+18320
+v via1 a $zero+1940 $zero+18680 $zero+2200 $zero+18940
+v via1 a $zero+1940 $zero+19300 $zero+2200 $zero+19560
+v via1 a $zero+1940 $zero+19920 $zero+2200 $zero+20180
+v via1 a $zero+2560 $zero+80 $zero+2820 $zero+340
+v via1 a $zero+2560 $zero+700 $zero+2820 $zero+960
+v via1 a $zero+2560 $zero+1320 $zero+2820 $zero+1580
+v via1 a $zero+2560 $zero+1940 $zero+2820 $zero+2200
+v via1 a $zero+2560 $zero+2560 $zero+2820 $zero+2820
+v via1 a $zero+2560 $zero+3180 $zero+2820 $zero+3440
+v via1 a $zero+2560 $zero+3800 $zero+2820 $zero+4060
+v via1 a $zero+2560 $zero+4420 $zero+2820 $zero+4680
+v via1 a $zero+2560 $zero+5040 $zero+2820 $zero+5300
+v via1 a $zero+2560 $zero+5660 $zero+2820 $zero+5920
+v via1 a $zero+2560 $zero+6280 $zero+2820 $zero+6540
+v via1 a $zero+2560 $zero+6900 $zero+2820 $zero+7160
+v via1 a $zero+2560 $zero+7520 $zero+2820 $zero+7780
+v via1 a $zero+2560 $zero+8140 $zero+2820 $zero+8400
+v via1 a $zero+2560 $zero+8760 $zero+2820 $zero+9020
+v via1 a $zero+2560 $zero+9380 $zero+2820 $zero+9640
+v via1 a $zero+2560 $zero+10000 $zero+2820 $zero+10260
+v via1 a $zero+2560 $zero+10620 $zero+2820 $zero+10880
+v via1 a $zero+2560 $zero+11240 $zero+2820 $zero+11500
+v via1 a $zero+2560 $zero+11860 $zero+2820 $zero+12120
+v via1 a $zero+2560 $zero+12480 $zero+2820 $zero+12740
+v via1 a $zero+2560 $zero+13100 $zero+2820 $zero+13360
+v via1 a $zero+2560 $zero+13720 $zero+2820 $zero+13980
+v via1 a $zero+2560 $zero+14340 $zero+2820 $zero+14600
+v via1 a $zero+2560 $zero+14960 $zero+2820 $zero+15220
+v via1 a $zero+2560 $zero+15580 $zero+2820 $zero+15840
+v via1 a $zero+2560 $zero+16200 $zero+2820 $zero+16460
+v via1 a $zero+2560 $zero+16820 $zero+2820 $zero+17080
+v via1 a $zero+2560 $zero+17440 $zero+2820 $zero+17700
+v via1 a $zero+2560 $zero+18060 $zero+2820 $zero+18320
+v via1 a $zero+2560 $zero+18680 $zero+2820 $zero+18940
+v via1 a $zero+2560 $zero+19300 $zero+2820 $zero+19560
+v via1 a $zero+2560 $zero+19920 $zero+2820 $zero+20180
+v via1 a $zero+3180 $zero+80 $zero+3440 $zero+340
+v via1 a $zero+3180 $zero+700 $zero+3440 $zero+960
+v via1 a $zero+3180 $zero+1320 $zero+3440 $zero+1580
+v via1 a $zero+3180 $zero+1940 $zero+3440 $zero+2200
+v via1 a $zero+3180 $zero+2560 $zero+3440 $zero+2820
+v via1 a $zero+3180 $zero+3180 $zero+3440 $zero+3440
+v via1 a $zero+3180 $zero+3800 $zero+3440 $zero+4060
+v via1 a $zero+3180 $zero+4420 $zero+3440 $zero+4680
+v via1 a $zero+3180 $zero+5040 $zero+3440 $zero+5300
+v via1 a $zero+3180 $zero+5660 $zero+3440 $zero+5920
+v via1 a $zero+3180 $zero+6280 $zero+3440 $zero+6540
+v via1 a $zero+3180 $zero+6900 $zero+3440 $zero+7160
+v via1 a $zero+3180 $zero+7520 $zero+3440 $zero+7780
+v via1 a $zero+3180 $zero+8140 $zero+3440 $zero+8400
+v via1 a $zero+3180 $zero+8760 $zero+3440 $zero+9020
+v via1 a $zero+3180 $zero+9380 $zero+3440 $zero+9640
+v via1 a $zero+3180 $zero+10000 $zero+3440 $zero+10260
+v via1 a $zero+3180 $zero+10620 $zero+3440 $zero+10880
+v via1 a $zero+3180 $zero+11240 $zero+3440 $zero+11500
+v via1 a $zero+3180 $zero+11860 $zero+3440 $zero+12120
+v via1 a $zero+3180 $zero+12480 $zero+3440 $zero+12740
+v via1 a $zero+3180 $zero+13100 $zero+3440 $zero+13360
+v via1 a $zero+3180 $zero+13720 $zero+3440 $zero+13980
+v via1 a $zero+3180 $zero+14340 $zero+3440 $zero+14600
+v via1 a $zero+3180 $zero+14960 $zero+3440 $zero+15220
+v via1 a $zero+3180 $zero+15580 $zero+3440 $zero+15840
+v via1 a $zero+3180 $zero+16200 $zero+3440 $zero+16460
+v via1 a $zero+3180 $zero+16820 $zero+3440 $zero+17080
+v via1 a $zero+3180 $zero+17440 $zero+3440 $zero+17700
+v via1 a $zero+3180 $zero+18060 $zero+3440 $zero+18320
+v via1 a $zero+3180 $zero+18680 $zero+3440 $zero+18940
+v via1 a $zero+3180 $zero+19300 $zero+3440 $zero+19560
+v via1 a $zero+3180 $zero+19920 $zero+3440 $zero+20180
+v via1 a $zero+3800 $zero+80 $zero+4060 $zero+340
+v via1 a $zero+3800 $zero+700 $zero+4060 $zero+960
+v via1 a $zero+3800 $zero+1320 $zero+4060 $zero+1580
+v via1 a $zero+3800 $zero+1940 $zero+4060 $zero+2200
+v via1 a $zero+3800 $zero+2560 $zero+4060 $zero+2820
+v via1 a $zero+3800 $zero+3180 $zero+4060 $zero+3440
+v via1 a $zero+3800 $zero+3800 $zero+4060 $zero+4060
+v via1 a $zero+3800 $zero+4420 $zero+4060 $zero+4680
+v via1 a $zero+3800 $zero+5040 $zero+4060 $zero+5300
+v via1 a $zero+3800 $zero+5660 $zero+4060 $zero+5920
+v via1 a $zero+3800 $zero+6280 $zero+4060 $zero+6540
+v via1 a $zero+3800 $zero+6900 $zero+4060 $zero+7160
+v via1 a $zero+3800 $zero+7520 $zero+4060 $zero+7780
+v via1 a $zero+3800 $zero+8140 $zero+4060 $zero+8400
+v via1 a $zero+3800 $zero+8760 $zero+4060 $zero+9020
+v via1 a $zero+3800 $zero+9380 $zero+4060 $zero+9640
+v via1 a $zero+3800 $zero+10000 $zero+4060 $zero+10260
+v via1 a $zero+3800 $zero+10620 $zero+4060 $zero+10880
+v via1 a $zero+3800 $zero+11240 $zero+4060 $zero+11500
+v via1 a $zero+3800 $zero+11860 $zero+4060 $zero+12120
+v via1 a $zero+3800 $zero+12480 $zero+4060 $zero+12740
+v via1 a $zero+3800 $zero+13100 $zero+4060 $zero+13360
+v via1 a $zero+3800 $zero+13720 $zero+4060 $zero+13980
+v via1 a $zero+3800 $zero+14340 $zero+4060 $zero+14600
+v via1 a $zero+3800 $zero+14960 $zero+4060 $zero+15220
+v via1 a $zero+3800 $zero+15580 $zero+4060 $zero+15840
+v via1 a $zero+3800 $zero+16200 $zero+4060 $zero+16460
+v via1 a $zero+3800 $zero+16820 $zero+4060 $zero+17080
+v via1 a $zero+3800 $zero+17440 $zero+4060 $zero+17700
+v via1 a $zero+3800 $zero+18060 $zero+4060 $zero+18320
+v via1 a $zero+3800 $zero+18680 $zero+4060 $zero+18940
+v via1 a $zero+3800 $zero+19300 $zero+4060 $zero+19560
+v via1 a $zero+3800 $zero+19920 $zero+4060 $zero+20180
+v via1 a $zero+4420 $zero+80 $zero+4680 $zero+340
+v via1 a $zero+4420 $zero+700 $zero+4680 $zero+960
+v via1 a $zero+4420 $zero+1320 $zero+4680 $zero+1580
+v via1 a $zero+4420 $zero+1940 $zero+4680 $zero+2200
+v via1 a $zero+4420 $zero+2560 $zero+4680 $zero+2820
+v via1 a $zero+4420 $zero+3180 $zero+4680 $zero+3440
+v via1 a $zero+4420 $zero+3800 $zero+4680 $zero+4060
+v via1 a $zero+4420 $zero+4420 $zero+4680 $zero+4680
+v via1 a $zero+4420 $zero+5040 $zero+4680 $zero+5300
+v via1 a $zero+4420 $zero+5660 $zero+4680 $zero+5920
+v via1 a $zero+4420 $zero+6280 $zero+4680 $zero+6540
+v via1 a $zero+4420 $zero+6900 $zero+4680 $zero+7160
+v via1 a $zero+4420 $zero+7520 $zero+4680 $zero+7780
+v via1 a $zero+4420 $zero+8140 $zero+4680 $zero+8400
+v via1 a $zero+4420 $zero+8760 $zero+4680 $zero+9020
+v via1 a $zero+4420 $zero+9380 $zero+4680 $zero+9640
+v via1 a $zero+4420 $zero+10000 $zero+4680 $zero+10260
+v via1 a $zero+4420 $zero+10620 $zero+4680 $zero+10880
+v via1 a $zero+4420 $zero+11240 $zero+4680 $zero+11500
+v via1 a $zero+4420 $zero+11860 $zero+4680 $zero+12120
+v via1 a $zero+4420 $zero+12480 $zero+4680 $zero+12740
+v via1 a $zero+4420 $zero+13100 $zero+4680 $zero+13360
+v via1 a $zero+4420 $zero+13720 $zero+4680 $zero+13980
+v via1 a $zero+4420 $zero+14340 $zero+4680 $zero+14600
+v via1 a $zero+4420 $zero+14960 $zero+4680 $zero+15220
+v via1 a $zero+4420 $zero+15580 $zero+4680 $zero+15840
+v via1 a $zero+4420 $zero+16200 $zero+4680 $zero+16460
+v via1 a $zero+4420 $zero+16820 $zero+4680 $zero+17080
+v via1 a $zero+4420 $zero+17440 $zero+4680 $zero+17700
+v via1 a $zero+4420 $zero+18060 $zero+4680 $zero+18320
+v via1 a $zero+4420 $zero+18680 $zero+4680 $zero+18940
+v via1 a $zero+4420 $zero+19300 $zero+4680 $zero+19560
+v via1 a $zero+4420 $zero+19920 $zero+4680 $zero+20180
+v via1 a $zero+5040 $zero+80 $zero+5300 $zero+340
+v via1 a $zero+5040 $zero+700 $zero+5300 $zero+960
+v via1 a $zero+5040 $zero+1320 $zero+5300 $zero+1580
+v via1 a $zero+5040 $zero+1940 $zero+5300 $zero+2200
+v via1 a $zero+5040 $zero+2560 $zero+5300 $zero+2820
+v via1 a $zero+5040 $zero+3180 $zero+5300 $zero+3440
+v via1 a $zero+5040 $zero+3800 $zero+5300 $zero+4060
+v via1 a $zero+5040 $zero+4420 $zero+5300 $zero+4680
+v via1 a $zero+5040 $zero+5040 $zero+5300 $zero+5300
+v via1 a $zero+5040 $zero+5660 $zero+5300 $zero+5920
+v via1 a $zero+5040 $zero+6280 $zero+5300 $zero+6540
+v via1 a $zero+5040 $zero+6900 $zero+5300 $zero+7160
+v via1 a $zero+5040 $zero+7520 $zero+5300 $zero+7780
+v via1 a $zero+5040 $zero+8140 $zero+5300 $zero+8400
+v via1 a $zero+5040 $zero+8760 $zero+5300 $zero+9020
+v via1 a $zero+5040 $zero+9380 $zero+5300 $zero+9640
+v via1 a $zero+5040 $zero+10000 $zero+5300 $zero+10260
+v via1 a $zero+5040 $zero+10620 $zero+5300 $zero+10880
+v via1 a $zero+5040 $zero+11240 $zero+5300 $zero+11500
+v via1 a $zero+5040 $zero+11860 $zero+5300 $zero+12120
+v via1 a $zero+5040 $zero+12480 $zero+5300 $zero+12740
+v via1 a $zero+5040 $zero+13100 $zero+5300 $zero+13360
+v via1 a $zero+5040 $zero+13720 $zero+5300 $zero+13980
+v via1 a $zero+5040 $zero+14340 $zero+5300 $zero+14600
+v via1 a $zero+5040 $zero+14960 $zero+5300 $zero+15220
+v via1 a $zero+5040 $zero+15580 $zero+5300 $zero+15840
+v via1 a $zero+5040 $zero+16200 $zero+5300 $zero+16460
+v via1 a $zero+5040 $zero+16820 $zero+5300 $zero+17080
+v via1 a $zero+5040 $zero+17440 $zero+5300 $zero+17700
+v via1 a $zero+5040 $zero+18060 $zero+5300 $zero+18320
+v via1 a $zero+5040 $zero+18680 $zero+5300 $zero+18940
+v via1 a $zero+5040 $zero+19300 $zero+5300 $zero+19560
+v via1 a $zero+5040 $zero+19920 $zero+5300 $zero+20180
+v via1 a $zero+5660 $zero+80 $zero+5920 $zero+340
+v via1 a $zero+5660 $zero+700 $zero+5920 $zero+960
+v via1 a $zero+5660 $zero+1320 $zero+5920 $zero+1580
+v via1 a $zero+5660 $zero+1940 $zero+5920 $zero+2200
+v via1 a $zero+5660 $zero+2560 $zero+5920 $zero+2820
+v via1 a $zero+5660 $zero+3180 $zero+5920 $zero+3440
+v via1 a $zero+5660 $zero+3800 $zero+5920 $zero+4060
+v via1 a $zero+5660 $zero+4420 $zero+5920 $zero+4680
+v via1 a $zero+5660 $zero+5040 $zero+5920 $zero+5300
+v via1 a $zero+5660 $zero+5660 $zero+5920 $zero+5920
+v via1 a $zero+5660 $zero+6280 $zero+5920 $zero+6540
+v via1 a $zero+5660 $zero+6900 $zero+5920 $zero+7160
+v via1 a $zero+5660 $zero+7520 $zero+5920 $zero+7780
+v via1 a $zero+5660 $zero+8140 $zero+5920 $zero+8400
+v via1 a $zero+5660 $zero+8760 $zero+5920 $zero+9020
+v via1 a $zero+5660 $zero+9380 $zero+5920 $zero+9640
+v via1 a $zero+5660 $zero+10000 $zero+5920 $zero+10260
+v via1 a $zero+5660 $zero+10620 $zero+5920 $zero+10880
+v via1 a $zero+5660 $zero+11240 $zero+5920 $zero+11500
+v via1 a $zero+5660 $zero+11860 $zero+5920 $zero+12120
+v via1 a $zero+5660 $zero+12480 $zero+5920 $zero+12740
+v via1 a $zero+5660 $zero+13100 $zero+5920 $zero+13360
+v via1 a $zero+5660 $zero+13720 $zero+5920 $zero+13980
+v via1 a $zero+5660 $zero+14340 $zero+5920 $zero+14600
+v via1 a $zero+5660 $zero+14960 $zero+5920 $zero+15220
+v via1 a $zero+5660 $zero+15580 $zero+5920 $zero+15840
+v via1 a $zero+5660 $zero+16200 $zero+5920 $zero+16460
+v via1 a $zero+5660 $zero+16820 $zero+5920 $zero+17080
+v via1 a $zero+5660 $zero+17440 $zero+5920 $zero+17700
+v via1 a $zero+5660 $zero+18060 $zero+5920 $zero+18320
+v via1 a $zero+5660 $zero+18680 $zero+5920 $zero+18940
+v via1 a $zero+5660 $zero+19300 $zero+5920 $zero+19560
+v via1 a $zero+5660 $zero+19920 $zero+5920 $zero+20180
+v via1 a $zero+6280 $zero+80 $zero+6540 $zero+340
+v via1 a $zero+6280 $zero+700 $zero+6540 $zero+960
+v via1 a $zero+6280 $zero+1320 $zero+6540 $zero+1580
+v via1 a $zero+6280 $zero+1940 $zero+6540 $zero+2200
+v via1 a $zero+6280 $zero+2560 $zero+6540 $zero+2820
+v via1 a $zero+6280 $zero+3180 $zero+6540 $zero+3440
+v via1 a $zero+6280 $zero+3800 $zero+6540 $zero+4060
+v via1 a $zero+6280 $zero+4420 $zero+6540 $zero+4680
+v via1 a $zero+6280 $zero+5040 $zero+6540 $zero+5300
+v via1 a $zero+6280 $zero+5660 $zero+6540 $zero+5920
+v via1 a $zero+6280 $zero+6280 $zero+6540 $zero+6540
+v via1 a $zero+6280 $zero+6900 $zero+6540 $zero+7160
+v via1 a $zero+6280 $zero+7520 $zero+6540 $zero+7780
+v via1 a $zero+6280 $zero+8140 $zero+6540 $zero+8400
+v via1 a $zero+6280 $zero+8760 $zero+6540 $zero+9020
+v via1 a $zero+6280 $zero+9380 $zero+6540 $zero+9640
+v via1 a $zero+6280 $zero+10000 $zero+6540 $zero+10260
+v via1 a $zero+6280 $zero+10620 $zero+6540 $zero+10880
+v via1 a $zero+6280 $zero+11240 $zero+6540 $zero+11500
+v via1 a $zero+6280 $zero+11860 $zero+6540 $zero+12120
+v via1 a $zero+6280 $zero+12480 $zero+6540 $zero+12740
+v via1 a $zero+6280 $zero+13100 $zero+6540 $zero+13360
+v via1 a $zero+6280 $zero+13720 $zero+6540 $zero+13980
+v via1 a $zero+6280 $zero+14340 $zero+6540 $zero+14600
+v via1 a $zero+6280 $zero+14960 $zero+6540 $zero+15220
+v via1 a $zero+6280 $zero+15580 $zero+6540 $zero+15840
+v via1 a $zero+6280 $zero+16200 $zero+6540 $zero+16460
+v via1 a $zero+6280 $zero+16820 $zero+6540 $zero+17080
+v via1 a $zero+6280 $zero+17440 $zero+6540 $zero+17700
+v via1 a $zero+6280 $zero+18060 $zero+6540 $zero+18320
+v via1 a $zero+6280 $zero+18680 $zero+6540 $zero+18940
+v via1 a $zero+6280 $zero+19300 $zero+6540 $zero+19560
+v via1 a $zero+6280 $zero+19920 $zero+6540 $zero+20180
+v via1 a $zero+6900 $zero+80 $zero+7160 $zero+340
+v via1 a $zero+6900 $zero+700 $zero+7160 $zero+960
+v via1 a $zero+6900 $zero+1320 $zero+7160 $zero+1580
+v via1 a $zero+6900 $zero+1940 $zero+7160 $zero+2200
+v via1 a $zero+6900 $zero+2560 $zero+7160 $zero+2820
+v via1 a $zero+6900 $zero+3180 $zero+7160 $zero+3440
+v via1 a $zero+6900 $zero+3800 $zero+7160 $zero+4060
+v via1 a $zero+6900 $zero+4420 $zero+7160 $zero+4680
+v via1 a $zero+6900 $zero+5040 $zero+7160 $zero+5300
+v via1 a $zero+6900 $zero+5660 $zero+7160 $zero+5920
+v via1 a $zero+6900 $zero+6280 $zero+7160 $zero+6540
+v via1 a $zero+6900 $zero+6900 $zero+7160 $zero+7160
+v via1 a $zero+6900 $zero+7520 $zero+7160 $zero+7780
+v via1 a $zero+6900 $zero+8140 $zero+7160 $zero+8400
+v via1 a $zero+6900 $zero+8760 $zero+7160 $zero+9020
+v via1 a $zero+6900 $zero+9380 $zero+7160 $zero+9640
+v via1 a $zero+6900 $zero+10000 $zero+7160 $zero+10260
+v via1 a $zero+6900 $zero+10620 $zero+7160 $zero+10880
+v via1 a $zero+6900 $zero+11240 $zero+7160 $zero+11500
+v via1 a $zero+6900 $zero+11860 $zero+7160 $zero+12120
+v via1 a $zero+6900 $zero+12480 $zero+7160 $zero+12740
+v via1 a $zero+6900 $zero+13100 $zero+7160 $zero+13360
+v via1 a $zero+6900 $zero+13720 $zero+7160 $zero+13980
+v via1 a $zero+6900 $zero+14340 $zero+7160 $zero+14600
+v via1 a $zero+6900 $zero+14960 $zero+7160 $zero+15220
+v via1 a $zero+6900 $zero+15580 $zero+7160 $zero+15840
+v via1 a $zero+6900 $zero+16200 $zero+7160 $zero+16460
+v via1 a $zero+6900 $zero+16820 $zero+7160 $zero+17080
+v via1 a $zero+6900 $zero+17440 $zero+7160 $zero+17700
+v via1 a $zero+6900 $zero+18060 $zero+7160 $zero+18320
+v via1 a $zero+6900 $zero+18680 $zero+7160 $zero+18940
+v via1 a $zero+6900 $zero+19300 $zero+7160 $zero+19560
+v via1 a $zero+6900 $zero+19920 $zero+7160 $zero+20180
+v via1 a $zero+7520 $zero+80 $zero+7780 $zero+340
+v via1 a $zero+7520 $zero+700 $zero+7780 $zero+960
+v via1 a $zero+7520 $zero+1320 $zero+7780 $zero+1580
+v via1 a $zero+7520 $zero+1940 $zero+7780 $zero+2200
+v via1 a $zero+7520 $zero+2560 $zero+7780 $zero+2820
+v via1 a $zero+7520 $zero+3180 $zero+7780 $zero+3440
+v via1 a $zero+7520 $zero+3800 $zero+7780 $zero+4060
+v via1 a $zero+7520 $zero+4420 $zero+7780 $zero+4680
+v via1 a $zero+7520 $zero+5040 $zero+7780 $zero+5300
+v via1 a $zero+7520 $zero+5660 $zero+7780 $zero+5920
+v via1 a $zero+7520 $zero+6280 $zero+7780 $zero+6540
+v via1 a $zero+7520 $zero+6900 $zero+7780 $zero+7160
+v via1 a $zero+7520 $zero+7520 $zero+7780 $zero+7780
+v via1 a $zero+7520 $zero+8140 $zero+7780 $zero+8400
+v via1 a $zero+7520 $zero+8760 $zero+7780 $zero+9020
+v via1 a $zero+7520 $zero+9380 $zero+7780 $zero+9640
+v via1 a $zero+7520 $zero+10000 $zero+7780 $zero+10260
+v via1 a $zero+7520 $zero+10620 $zero+7780 $zero+10880
+v via1 a $zero+7520 $zero+11240 $zero+7780 $zero+11500
+v via1 a $zero+7520 $zero+11860 $zero+7780 $zero+12120
+v via1 a $zero+7520 $zero+12480 $zero+7780 $zero+12740
+v via1 a $zero+7520 $zero+13100 $zero+7780 $zero+13360
+v via1 a $zero+7520 $zero+13720 $zero+7780 $zero+13980
+v via1 a $zero+7520 $zero+14340 $zero+7780 $zero+14600
+v via1 a $zero+7520 $zero+14960 $zero+7780 $zero+15220
+v via1 a $zero+7520 $zero+15580 $zero+7780 $zero+15840
+v via1 a $zero+7520 $zero+16200 $zero+7780 $zero+16460
+v via1 a $zero+7520 $zero+16820 $zero+7780 $zero+17080
+v via1 a $zero+7520 $zero+17440 $zero+7780 $zero+17700
+v via1 a $zero+7520 $zero+18060 $zero+7780 $zero+18320
+v via1 a $zero+7520 $zero+18680 $zero+7780 $zero+18940
+v via1 a $zero+7520 $zero+19300 $zero+7780 $zero+19560
+v via1 a $zero+7520 $zero+19920 $zero+7780 $zero+20180
+v via1 a $zero+8140 $zero+80 $zero+8400 $zero+340
+v via1 a $zero+8140 $zero+700 $zero+8400 $zero+960
+v via1 a $zero+8140 $zero+1320 $zero+8400 $zero+1580
+v via1 a $zero+8140 $zero+1940 $zero+8400 $zero+2200
+v via1 a $zero+8140 $zero+2560 $zero+8400 $zero+2820
+v via1 a $zero+8140 $zero+3180 $zero+8400 $zero+3440
+v via1 a $zero+8140 $zero+3800 $zero+8400 $zero+4060
+v via1 a $zero+8140 $zero+4420 $zero+8400 $zero+4680
+v via1 a $zero+8140 $zero+5040 $zero+8400 $zero+5300
+v via1 a $zero+8140 $zero+5660 $zero+8400 $zero+5920
+v via1 a $zero+8140 $zero+6280 $zero+8400 $zero+6540
+v via1 a $zero+8140 $zero+6900 $zero+8400 $zero+7160
+v via1 a $zero+8140 $zero+7520 $zero+8400 $zero+7780
+v via1 a $zero+8140 $zero+8140 $zero+8400 $zero+8400
+v via1 a $zero+8140 $zero+8760 $zero+8400 $zero+9020
+v via1 a $zero+8140 $zero+9380 $zero+8400 $zero+9640
+v via1 a $zero+8140 $zero+10000 $zero+8400 $zero+10260
+v via1 a $zero+8140 $zero+10620 $zero+8400 $zero+10880
+v via1 a $zero+8140 $zero+11240 $zero+8400 $zero+11500
+v via1 a $zero+8140 $zero+11860 $zero+8400 $zero+12120
+v via1 a $zero+8140 $zero+12480 $zero+8400 $zero+12740
+v via1 a $zero+8140 $zero+13100 $zero+8400 $zero+13360
+v via1 a $zero+8140 $zero+13720 $zero+8400 $zero+13980
+v via1 a $zero+8140 $zero+14340 $zero+8400 $zero+14600
+v via1 a $zero+8140 $zero+14960 $zero+8400 $zero+15220
+v via1 a $zero+8140 $zero+15580 $zero+8400 $zero+15840
+v via1 a $zero+8140 $zero+16200 $zero+8400 $zero+16460
+v via1 a $zero+8140 $zero+16820 $zero+8400 $zero+17080
+v via1 a $zero+8140 $zero+17440 $zero+8400 $zero+17700
+v via1 a $zero+8140 $zero+18060 $zero+8400 $zero+18320
+v via1 a $zero+8140 $zero+18680 $zero+8400 $zero+18940
+v via1 a $zero+8140 $zero+19300 $zero+8400 $zero+19560
+v via1 a $zero+8140 $zero+19920 $zero+8400 $zero+20180
+v via1 a $zero+8760 $zero+80 $zero+9020 $zero+340
+v via1 a $zero+8760 $zero+700 $zero+9020 $zero+960
+v via1 a $zero+8760 $zero+1320 $zero+9020 $zero+1580
+v via1 a $zero+8760 $zero+1940 $zero+9020 $zero+2200
+v via1 a $zero+8760 $zero+2560 $zero+9020 $zero+2820
+v via1 a $zero+8760 $zero+3180 $zero+9020 $zero+3440
+v via1 a $zero+8760 $zero+3800 $zero+9020 $zero+4060
+v via1 a $zero+8760 $zero+4420 $zero+9020 $zero+4680
+v via1 a $zero+8760 $zero+5040 $zero+9020 $zero+5300
+v via1 a $zero+8760 $zero+5660 $zero+9020 $zero+5920
+v via1 a $zero+8760 $zero+6280 $zero+9020 $zero+6540
+v via1 a $zero+8760 $zero+6900 $zero+9020 $zero+7160
+v via1 a $zero+8760 $zero+7520 $zero+9020 $zero+7780
+v via1 a $zero+8760 $zero+8140 $zero+9020 $zero+8400
+v via1 a $zero+8760 $zero+8760 $zero+9020 $zero+9020
+v via1 a $zero+8760 $zero+9380 $zero+9020 $zero+9640
+v via1 a $zero+8760 $zero+10000 $zero+9020 $zero+10260
+v via1 a $zero+8760 $zero+10620 $zero+9020 $zero+10880
+v via1 a $zero+8760 $zero+11240 $zero+9020 $zero+11500
+v via1 a $zero+8760 $zero+11860 $zero+9020 $zero+12120
+v via1 a $zero+8760 $zero+12480 $zero+9020 $zero+12740
+v via1 a $zero+8760 $zero+13100 $zero+9020 $zero+13360
+v via1 a $zero+8760 $zero+13720 $zero+9020 $zero+13980
+v via1 a $zero+8760 $zero+14340 $zero+9020 $zero+14600
+v via1 a $zero+8760 $zero+14960 $zero+9020 $zero+15220
+v via1 a $zero+8760 $zero+15580 $zero+9020 $zero+15840
+v via1 a $zero+8760 $zero+16200 $zero+9020 $zero+16460
+v via1 a $zero+8760 $zero+16820 $zero+9020 $zero+17080
+v via1 a $zero+8760 $zero+17440 $zero+9020 $zero+17700
+v via1 a $zero+8760 $zero+18060 $zero+9020 $zero+18320
+v via1 a $zero+8760 $zero+18680 $zero+9020 $zero+18940
+v via1 a $zero+8760 $zero+19300 $zero+9020 $zero+19560
+v via1 a $zero+8760 $zero+19920 $zero+9020 $zero+20180
+v via1 a $zero+9380 $zero+80 $zero+9640 $zero+340
+v via1 a $zero+9380 $zero+700 $zero+9640 $zero+960
+v via1 a $zero+9380 $zero+1320 $zero+9640 $zero+1580
+v via1 a $zero+9380 $zero+1940 $zero+9640 $zero+2200
+v via1 a $zero+9380 $zero+2560 $zero+9640 $zero+2820
+v via1 a $zero+9380 $zero+3180 $zero+9640 $zero+3440
+v via1 a $zero+9380 $zero+3800 $zero+9640 $zero+4060
+v via1 a $zero+9380 $zero+4420 $zero+9640 $zero+4680
+v via1 a $zero+9380 $zero+5040 $zero+9640 $zero+5300
+v via1 a $zero+9380 $zero+5660 $zero+9640 $zero+5920
+v via1 a $zero+9380 $zero+6280 $zero+9640 $zero+6540
+v via1 a $zero+9380 $zero+6900 $zero+9640 $zero+7160
+v via1 a $zero+9380 $zero+7520 $zero+9640 $zero+7780
+v via1 a $zero+9380 $zero+8140 $zero+9640 $zero+8400
+v via1 a $zero+9380 $zero+8760 $zero+9640 $zero+9020
+v via1 a $zero+9380 $zero+9380 $zero+9640 $zero+9640
+v via1 a $zero+9380 $zero+10000 $zero+9640 $zero+10260
+v via1 a $zero+9380 $zero+10620 $zero+9640 $zero+10880
+v via1 a $zero+9380 $zero+11240 $zero+9640 $zero+11500
+v via1 a $zero+9380 $zero+11860 $zero+9640 $zero+12120
+v via1 a $zero+9380 $zero+12480 $zero+9640 $zero+12740
+v via1 a $zero+9380 $zero+13100 $zero+9640 $zero+13360
+v via1 a $zero+9380 $zero+13720 $zero+9640 $zero+13980
+v via1 a $zero+9380 $zero+14340 $zero+9640 $zero+14600
+v via1 a $zero+9380 $zero+14960 $zero+9640 $zero+15220
+v via1 a $zero+9380 $zero+15580 $zero+9640 $zero+15840
+v via1 a $zero+9380 $zero+16200 $zero+9640 $zero+16460
+v via1 a $zero+9380 $zero+16820 $zero+9640 $zero+17080
+v via1 a $zero+9380 $zero+17440 $zero+9640 $zero+17700
+v via1 a $zero+9380 $zero+18060 $zero+9640 $zero+18320
+v via1 a $zero+9380 $zero+18680 $zero+9640 $zero+18940
+v via1 a $zero+9380 $zero+19300 $zero+9640 $zero+19560
+v via1 a $zero+9380 $zero+19920 $zero+9640 $zero+20180
+v via1 a $zero+10000 $zero+80 $zero+10260 $zero+340
+v via1 a $zero+10000 $zero+700 $zero+10260 $zero+960
+v via1 a $zero+10000 $zero+1320 $zero+10260 $zero+1580
+v via1 a $zero+10000 $zero+1940 $zero+10260 $zero+2200
+v via1 a $zero+10000 $zero+2560 $zero+10260 $zero+2820
+v via1 a $zero+10000 $zero+3180 $zero+10260 $zero+3440
+v via1 a $zero+10000 $zero+3800 $zero+10260 $zero+4060
+v via1 a $zero+10000 $zero+4420 $zero+10260 $zero+4680
+v via1 a $zero+10000 $zero+5040 $zero+10260 $zero+5300
+v via1 a $zero+10000 $zero+5660 $zero+10260 $zero+5920
+v via1 a $zero+10000 $zero+6280 $zero+10260 $zero+6540
+v via1 a $zero+10000 $zero+6900 $zero+10260 $zero+7160
+v via1 a $zero+10000 $zero+7520 $zero+10260 $zero+7780
+v via1 a $zero+10000 $zero+8140 $zero+10260 $zero+8400
+v via1 a $zero+10000 $zero+8760 $zero+10260 $zero+9020
+v via1 a $zero+10000 $zero+9380 $zero+10260 $zero+9640
+v via1 a $zero+10000 $zero+10000 $zero+10260 $zero+10260
+v via1 a $zero+10000 $zero+10620 $zero+10260 $zero+10880
+v via1 a $zero+10000 $zero+11240 $zero+10260 $zero+11500
+v via1 a $zero+10000 $zero+11860 $zero+10260 $zero+12120
+v via1 a $zero+10000 $zero+12480 $zero+10260 $zero+12740
+v via1 a $zero+10000 $zero+13100 $zero+10260 $zero+13360
+v via1 a $zero+10000 $zero+13720 $zero+10260 $zero+13980
+v via1 a $zero+10000 $zero+14340 $zero+10260 $zero+14600
+v via1 a $zero+10000 $zero+14960 $zero+10260 $zero+15220
+v via1 a $zero+10000 $zero+15580 $zero+10260 $zero+15840
+v via1 a $zero+10000 $zero+16200 $zero+10260 $zero+16460
+v via1 a $zero+10000 $zero+16820 $zero+10260 $zero+17080
+v via1 a $zero+10000 $zero+17440 $zero+10260 $zero+17700
+v via1 a $zero+10000 $zero+18060 $zero+10260 $zero+18320
+v via1 a $zero+10000 $zero+18680 $zero+10260 $zero+18940
+v via1 a $zero+10000 $zero+19300 $zero+10260 $zero+19560
+v via1 a $zero+10000 $zero+19920 $zero+10260 $zero+20180
+v via1 a $zero+10620 $zero+80 $zero+10880 $zero+340
+v via1 a $zero+10620 $zero+700 $zero+10880 $zero+960
+v via1 a $zero+10620 $zero+1320 $zero+10880 $zero+1580
+v via1 a $zero+10620 $zero+1940 $zero+10880 $zero+2200
+v via1 a $zero+10620 $zero+2560 $zero+10880 $zero+2820
+v via1 a $zero+10620 $zero+3180 $zero+10880 $zero+3440
+v via1 a $zero+10620 $zero+3800 $zero+10880 $zero+4060
+v via1 a $zero+10620 $zero+4420 $zero+10880 $zero+4680
+v via1 a $zero+10620 $zero+5040 $zero+10880 $zero+5300
+v via1 a $zero+10620 $zero+5660 $zero+10880 $zero+5920
+v via1 a $zero+10620 $zero+6280 $zero+10880 $zero+6540
+v via1 a $zero+10620 $zero+6900 $zero+10880 $zero+7160
+v via1 a $zero+10620 $zero+7520 $zero+10880 $zero+7780
+v via1 a $zero+10620 $zero+8140 $zero+10880 $zero+8400
+v via1 a $zero+10620 $zero+8760 $zero+10880 $zero+9020
+v via1 a $zero+10620 $zero+9380 $zero+10880 $zero+9640
+v via1 a $zero+10620 $zero+10000 $zero+10880 $zero+10260
+v via1 a $zero+10620 $zero+10620 $zero+10880 $zero+10880
+v via1 a $zero+10620 $zero+11240 $zero+10880 $zero+11500
+v via1 a $zero+10620 $zero+11860 $zero+10880 $zero+12120
+v via1 a $zero+10620 $zero+12480 $zero+10880 $zero+12740
+v via1 a $zero+10620 $zero+13100 $zero+10880 $zero+13360
+v via1 a $zero+10620 $zero+13720 $zero+10880 $zero+13980
+v via1 a $zero+10620 $zero+14340 $zero+10880 $zero+14600
+v via1 a $zero+10620 $zero+14960 $zero+10880 $zero+15220
+v via1 a $zero+10620 $zero+15580 $zero+10880 $zero+15840
+v via1 a $zero+10620 $zero+16200 $zero+10880 $zero+16460
+v via1 a $zero+10620 $zero+16820 $zero+10880 $zero+17080
+v via1 a $zero+10620 $zero+17440 $zero+10880 $zero+17700
+v via1 a $zero+10620 $zero+18060 $zero+10880 $zero+18320
+v via1 a $zero+10620 $zero+18680 $zero+10880 $zero+18940
+v via1 a $zero+10620 $zero+19300 $zero+10880 $zero+19560
+v via1 a $zero+10620 $zero+19920 $zero+10880 $zero+20180
+v via1 a $zero+11240 $zero+80 $zero+11500 $zero+340
+v via1 a $zero+11240 $zero+700 $zero+11500 $zero+960
+v via1 a $zero+11240 $zero+1320 $zero+11500 $zero+1580
+v via1 a $zero+11240 $zero+1940 $zero+11500 $zero+2200
+v via1 a $zero+11240 $zero+2560 $zero+11500 $zero+2820
+v via1 a $zero+11240 $zero+3180 $zero+11500 $zero+3440
+v via1 a $zero+11240 $zero+3800 $zero+11500 $zero+4060
+v via1 a $zero+11240 $zero+4420 $zero+11500 $zero+4680
+v via1 a $zero+11240 $zero+5040 $zero+11500 $zero+5300
+v via1 a $zero+11240 $zero+5660 $zero+11500 $zero+5920
+v via1 a $zero+11240 $zero+6280 $zero+11500 $zero+6540
+v via1 a $zero+11240 $zero+6900 $zero+11500 $zero+7160
+v via1 a $zero+11240 $zero+7520 $zero+11500 $zero+7780
+v via1 a $zero+11240 $zero+8140 $zero+11500 $zero+8400
+v via1 a $zero+11240 $zero+8760 $zero+11500 $zero+9020
+v via1 a $zero+11240 $zero+9380 $zero+11500 $zero+9640
+v via1 a $zero+11240 $zero+10000 $zero+11500 $zero+10260
+v via1 a $zero+11240 $zero+10620 $zero+11500 $zero+10880
+v via1 a $zero+11240 $zero+11240 $zero+11500 $zero+11500
+v via1 a $zero+11240 $zero+11860 $zero+11500 $zero+12120
+v via1 a $zero+11240 $zero+12480 $zero+11500 $zero+12740
+v via1 a $zero+11240 $zero+13100 $zero+11500 $zero+13360
+v via1 a $zero+11240 $zero+13720 $zero+11500 $zero+13980
+v via1 a $zero+11240 $zero+14340 $zero+11500 $zero+14600
+v via1 a $zero+11240 $zero+14960 $zero+11500 $zero+15220
+v via1 a $zero+11240 $zero+15580 $zero+11500 $zero+15840
+v via1 a $zero+11240 $zero+16200 $zero+11500 $zero+16460
+v via1 a $zero+11240 $zero+16820 $zero+11500 $zero+17080
+v via1 a $zero+11240 $zero+17440 $zero+11500 $zero+17700
+v via1 a $zero+11240 $zero+18060 $zero+11500 $zero+18320
+v via1 a $zero+11240 $zero+18680 $zero+11500 $zero+18940
+v via1 a $zero+11240 $zero+19300 $zero+11500 $zero+19560
+v via1 a $zero+11240 $zero+19920 $zero+11500 $zero+20180
+v via1 a $zero+11860 $zero+80 $zero+12120 $zero+340
+v via1 a $zero+11860 $zero+700 $zero+12120 $zero+960
+v via1 a $zero+11860 $zero+1320 $zero+12120 $zero+1580
+v via1 a $zero+11860 $zero+1940 $zero+12120 $zero+2200
+v via1 a $zero+11860 $zero+2560 $zero+12120 $zero+2820
+v via1 a $zero+11860 $zero+3180 $zero+12120 $zero+3440
+v via1 a $zero+11860 $zero+3800 $zero+12120 $zero+4060
+v via1 a $zero+11860 $zero+4420 $zero+12120 $zero+4680
+v via1 a $zero+11860 $zero+5040 $zero+12120 $zero+5300
+v via1 a $zero+11860 $zero+5660 $zero+12120 $zero+5920
+v via1 a $zero+11860 $zero+6280 $zero+12120 $zero+6540
+v via1 a $zero+11860 $zero+6900 $zero+12120 $zero+7160
+v via1 a $zero+11860 $zero+7520 $zero+12120 $zero+7780
+v via1 a $zero+11860 $zero+8140 $zero+12120 $zero+8400
+v via1 a $zero+11860 $zero+8760 $zero+12120 $zero+9020
+v via1 a $zero+11860 $zero+9380 $zero+12120 $zero+9640
+v via1 a $zero+11860 $zero+10000 $zero+12120 $zero+10260
+v via1 a $zero+11860 $zero+10620 $zero+12120 $zero+10880
+v via1 a $zero+11860 $zero+11240 $zero+12120 $zero+11500
+v via1 a $zero+11860 $zero+11860 $zero+12120 $zero+12120
+v via1 a $zero+11860 $zero+12480 $zero+12120 $zero+12740
+v via1 a $zero+11860 $zero+13100 $zero+12120 $zero+13360
+v via1 a $zero+11860 $zero+13720 $zero+12120 $zero+13980
+v via1 a $zero+11860 $zero+14340 $zero+12120 $zero+14600
+v via1 a $zero+11860 $zero+14960 $zero+12120 $zero+15220
+v via1 a $zero+11860 $zero+15580 $zero+12120 $zero+15840
+v via1 a $zero+11860 $zero+16200 $zero+12120 $zero+16460
+v via1 a $zero+11860 $zero+16820 $zero+12120 $zero+17080
+v via1 a $zero+11860 $zero+17440 $zero+12120 $zero+17700
+v via1 a $zero+11860 $zero+18060 $zero+12120 $zero+18320
+v via1 a $zero+11860 $zero+18680 $zero+12120 $zero+18940
+v via1 a $zero+11860 $zero+19300 $zero+12120 $zero+19560
+v via1 a $zero+11860 $zero+19920 $zero+12120 $zero+20180
+v via1 a $zero+12480 $zero+80 $zero+12740 $zero+340
+v via1 a $zero+12480 $zero+700 $zero+12740 $zero+960
+v via1 a $zero+12480 $zero+1320 $zero+12740 $zero+1580
+v via1 a $zero+12480 $zero+1940 $zero+12740 $zero+2200
+v via1 a $zero+12480 $zero+2560 $zero+12740 $zero+2820
+v via1 a $zero+12480 $zero+3180 $zero+12740 $zero+3440
+v via1 a $zero+12480 $zero+3800 $zero+12740 $zero+4060
+v via1 a $zero+12480 $zero+4420 $zero+12740 $zero+4680
+v via1 a $zero+12480 $zero+5040 $zero+12740 $zero+5300
+v via1 a $zero+12480 $zero+5660 $zero+12740 $zero+5920
+v via1 a $zero+12480 $zero+6280 $zero+12740 $zero+6540
+v via1 a $zero+12480 $zero+6900 $zero+12740 $zero+7160
+v via1 a $zero+12480 $zero+7520 $zero+12740 $zero+7780
+v via1 a $zero+12480 $zero+8140 $zero+12740 $zero+8400
+v via1 a $zero+12480 $zero+8760 $zero+12740 $zero+9020
+v via1 a $zero+12480 $zero+9380 $zero+12740 $zero+9640
+v via1 a $zero+12480 $zero+10000 $zero+12740 $zero+10260
+v via1 a $zero+12480 $zero+10620 $zero+12740 $zero+10880
+v via1 a $zero+12480 $zero+11240 $zero+12740 $zero+11500
+v via1 a $zero+12480 $zero+11860 $zero+12740 $zero+12120
+v via1 a $zero+12480 $zero+12480 $zero+12740 $zero+12740
+v via1 a $zero+12480 $zero+13100 $zero+12740 $zero+13360
+v via1 a $zero+12480 $zero+13720 $zero+12740 $zero+13980
+v via1 a $zero+12480 $zero+14340 $zero+12740 $zero+14600
+v via1 a $zero+12480 $zero+14960 $zero+12740 $zero+15220
+v via1 a $zero+12480 $zero+15580 $zero+12740 $zero+15840
+v via1 a $zero+12480 $zero+16200 $zero+12740 $zero+16460
+v via1 a $zero+12480 $zero+16820 $zero+12740 $zero+17080
+v via1 a $zero+12480 $zero+17440 $zero+12740 $zero+17700
+v via1 a $zero+12480 $zero+18060 $zero+12740 $zero+18320
+v via1 a $zero+12480 $zero+18680 $zero+12740 $zero+18940
+v via1 a $zero+12480 $zero+19300 $zero+12740 $zero+19560
+v via1 a $zero+12480 $zero+19920 $zero+12740 $zero+20180
+v via1 a $zero+13100 $zero+80 $zero+13360 $zero+340
+v via1 a $zero+13100 $zero+700 $zero+13360 $zero+960
+v via1 a $zero+13100 $zero+1320 $zero+13360 $zero+1580
+v via1 a $zero+13100 $zero+1940 $zero+13360 $zero+2200
+v via1 a $zero+13100 $zero+2560 $zero+13360 $zero+2820
+v via1 a $zero+13100 $zero+3180 $zero+13360 $zero+3440
+v via1 a $zero+13100 $zero+3800 $zero+13360 $zero+4060
+v via1 a $zero+13100 $zero+4420 $zero+13360 $zero+4680
+v via1 a $zero+13100 $zero+5040 $zero+13360 $zero+5300
+v via1 a $zero+13100 $zero+5660 $zero+13360 $zero+5920
+v via1 a $zero+13100 $zero+6280 $zero+13360 $zero+6540
+v via1 a $zero+13100 $zero+6900 $zero+13360 $zero+7160
+v via1 a $zero+13100 $zero+7520 $zero+13360 $zero+7780
+v via1 a $zero+13100 $zero+8140 $zero+13360 $zero+8400
+v via1 a $zero+13100 $zero+8760 $zero+13360 $zero+9020
+v via1 a $zero+13100 $zero+9380 $zero+13360 $zero+9640
+v via1 a $zero+13100 $zero+10000 $zero+13360 $zero+10260
+v via1 a $zero+13100 $zero+10620 $zero+13360 $zero+10880
+v via1 a $zero+13100 $zero+11240 $zero+13360 $zero+11500
+v via1 a $zero+13100 $zero+11860 $zero+13360 $zero+12120
+v via1 a $zero+13100 $zero+12480 $zero+13360 $zero+12740
+v via1 a $zero+13100 $zero+13100 $zero+13360 $zero+13360
+v via1 a $zero+13100 $zero+13720 $zero+13360 $zero+13980
+v via1 a $zero+13100 $zero+14340 $zero+13360 $zero+14600
+v via1 a $zero+13100 $zero+14960 $zero+13360 $zero+15220
+v via1 a $zero+13100 $zero+15580 $zero+13360 $zero+15840
+v via1 a $zero+13100 $zero+16200 $zero+13360 $zero+16460
+v via1 a $zero+13100 $zero+16820 $zero+13360 $zero+17080
+v via1 a $zero+13100 $zero+17440 $zero+13360 $zero+17700
+v via1 a $zero+13100 $zero+18060 $zero+13360 $zero+18320
+v via1 a $zero+13100 $zero+18680 $zero+13360 $zero+18940
+v via1 a $zero+13100 $zero+19300 $zero+13360 $zero+19560
+v via1 a $zero+13100 $zero+19920 $zero+13360 $zero+20180
+v via1 a $zero+13720 $zero+80 $zero+13980 $zero+340
+v via1 a $zero+13720 $zero+700 $zero+13980 $zero+960
+v via1 a $zero+13720 $zero+1320 $zero+13980 $zero+1580
+v via1 a $zero+13720 $zero+1940 $zero+13980 $zero+2200
+v via1 a $zero+13720 $zero+2560 $zero+13980 $zero+2820
+v via1 a $zero+13720 $zero+3180 $zero+13980 $zero+3440
+v via1 a $zero+13720 $zero+3800 $zero+13980 $zero+4060
+v via1 a $zero+13720 $zero+4420 $zero+13980 $zero+4680
+v via1 a $zero+13720 $zero+5040 $zero+13980 $zero+5300
+v via1 a $zero+13720 $zero+5660 $zero+13980 $zero+5920
+v via1 a $zero+13720 $zero+6280 $zero+13980 $zero+6540
+v via1 a $zero+13720 $zero+6900 $zero+13980 $zero+7160
+v via1 a $zero+13720 $zero+7520 $zero+13980 $zero+7780
+v via1 a $zero+13720 $zero+8140 $zero+13980 $zero+8400
+v via1 a $zero+13720 $zero+8760 $zero+13980 $zero+9020
+v via1 a $zero+13720 $zero+9380 $zero+13980 $zero+9640
+v via1 a $zero+13720 $zero+10000 $zero+13980 $zero+10260
+v via1 a $zero+13720 $zero+10620 $zero+13980 $zero+10880
+v via1 a $zero+13720 $zero+11240 $zero+13980 $zero+11500
+v via1 a $zero+13720 $zero+11860 $zero+13980 $zero+12120
+v via1 a $zero+13720 $zero+12480 $zero+13980 $zero+12740
+v via1 a $zero+13720 $zero+13100 $zero+13980 $zero+13360
+v via1 a $zero+13720 $zero+13720 $zero+13980 $zero+13980
+v via1 a $zero+13720 $zero+14340 $zero+13980 $zero+14600
+v via1 a $zero+13720 $zero+14960 $zero+13980 $zero+15220
+v via1 a $zero+13720 $zero+15580 $zero+13980 $zero+15840
+v via1 a $zero+13720 $zero+16200 $zero+13980 $zero+16460
+v via1 a $zero+13720 $zero+16820 $zero+13980 $zero+17080
+v via1 a $zero+13720 $zero+17440 $zero+13980 $zero+17700
+v via1 a $zero+13720 $zero+18060 $zero+13980 $zero+18320
+v via1 a $zero+13720 $zero+18680 $zero+13980 $zero+18940
+v via1 a $zero+13720 $zero+19300 $zero+13980 $zero+19560
+v via1 a $zero+13720 $zero+19920 $zero+13980 $zero+20180
+v via1 a $zero+14340 $zero+80 $zero+14600 $zero+340
+v via1 a $zero+14340 $zero+700 $zero+14600 $zero+960
+v via1 a $zero+14340 $zero+1320 $zero+14600 $zero+1580
+v via1 a $zero+14340 $zero+1940 $zero+14600 $zero+2200
+v via1 a $zero+14340 $zero+2560 $zero+14600 $zero+2820
+v via1 a $zero+14340 $zero+3180 $zero+14600 $zero+3440
+v via1 a $zero+14340 $zero+3800 $zero+14600 $zero+4060
+v via1 a $zero+14340 $zero+4420 $zero+14600 $zero+4680
+v via1 a $zero+14340 $zero+5040 $zero+14600 $zero+5300
+v via1 a $zero+14340 $zero+5660 $zero+14600 $zero+5920
+v via1 a $zero+14340 $zero+6280 $zero+14600 $zero+6540
+v via1 a $zero+14340 $zero+6900 $zero+14600 $zero+7160
+v via1 a $zero+14340 $zero+7520 $zero+14600 $zero+7780
+v via1 a $zero+14340 $zero+8140 $zero+14600 $zero+8400
+v via1 a $zero+14340 $zero+8760 $zero+14600 $zero+9020
+v via1 a $zero+14340 $zero+9380 $zero+14600 $zero+9640
+v via1 a $zero+14340 $zero+10000 $zero+14600 $zero+10260
+v via1 a $zero+14340 $zero+10620 $zero+14600 $zero+10880
+v via1 a $zero+14340 $zero+11240 $zero+14600 $zero+11500
+v via1 a $zero+14340 $zero+11860 $zero+14600 $zero+12120
+v via1 a $zero+14340 $zero+12480 $zero+14600 $zero+12740
+v via1 a $zero+14340 $zero+13100 $zero+14600 $zero+13360
+v via1 a $zero+14340 $zero+13720 $zero+14600 $zero+13980
+v via1 a $zero+14340 $zero+14340 $zero+14600 $zero+14600
+v via1 a $zero+14340 $zero+14960 $zero+14600 $zero+15220
+v via1 a $zero+14340 $zero+15580 $zero+14600 $zero+15840
+v via1 a $zero+14340 $zero+16200 $zero+14600 $zero+16460
+v via1 a $zero+14340 $zero+16820 $zero+14600 $zero+17080
+v via1 a $zero+14340 $zero+17440 $zero+14600 $zero+17700
+v via1 a $zero+14340 $zero+18060 $zero+14600 $zero+18320
+v via1 a $zero+14340 $zero+18680 $zero+14600 $zero+18940
+v via1 a $zero+14340 $zero+19300 $zero+14600 $zero+19560
+v via1 a $zero+14340 $zero+19920 $zero+14600 $zero+20180
+v via1 a $zero+14960 $zero+80 $zero+15220 $zero+340
+v via1 a $zero+14960 $zero+700 $zero+15220 $zero+960
+v via1 a $zero+14960 $zero+1320 $zero+15220 $zero+1580
+v via1 a $zero+14960 $zero+1940 $zero+15220 $zero+2200
+v via1 a $zero+14960 $zero+2560 $zero+15220 $zero+2820
+v via1 a $zero+14960 $zero+3180 $zero+15220 $zero+3440
+v via1 a $zero+14960 $zero+3800 $zero+15220 $zero+4060
+v via1 a $zero+14960 $zero+4420 $zero+15220 $zero+4680
+v via1 a $zero+14960 $zero+5040 $zero+15220 $zero+5300
+v via1 a $zero+14960 $zero+5660 $zero+15220 $zero+5920
+v via1 a $zero+14960 $zero+6280 $zero+15220 $zero+6540
+v via1 a $zero+14960 $zero+6900 $zero+15220 $zero+7160
+v via1 a $zero+14960 $zero+7520 $zero+15220 $zero+7780
+v via1 a $zero+14960 $zero+8140 $zero+15220 $zero+8400
+v via1 a $zero+14960 $zero+8760 $zero+15220 $zero+9020
+v via1 a $zero+14960 $zero+9380 $zero+15220 $zero+9640
+v via1 a $zero+14960 $zero+10000 $zero+15220 $zero+10260
+v via1 a $zero+14960 $zero+10620 $zero+15220 $zero+10880
+v via1 a $zero+14960 $zero+11240 $zero+15220 $zero+11500
+v via1 a $zero+14960 $zero+11860 $zero+15220 $zero+12120
+v via1 a $zero+14960 $zero+12480 $zero+15220 $zero+12740
+v via1 a $zero+14960 $zero+13100 $zero+15220 $zero+13360
+v via1 a $zero+14960 $zero+13720 $zero+15220 $zero+13980
+v via1 a $zero+14960 $zero+14340 $zero+15220 $zero+14600
+v via1 a $zero+14960 $zero+14960 $zero+15220 $zero+15220
+v via1 a $zero+14960 $zero+15580 $zero+15220 $zero+15840
+v via1 a $zero+14960 $zero+16200 $zero+15220 $zero+16460
+v via1 a $zero+14960 $zero+16820 $zero+15220 $zero+17080
+v via1 a $zero+14960 $zero+17440 $zero+15220 $zero+17700
+v via1 a $zero+14960 $zero+18060 $zero+15220 $zero+18320
+v via1 a $zero+14960 $zero+18680 $zero+15220 $zero+18940
+v via1 a $zero+14960 $zero+19300 $zero+15220 $zero+19560
+v via1 a $zero+14960 $zero+19920 $zero+15220 $zero+20180
+v via1 a $zero+15580 $zero+80 $zero+15840 $zero+340
+v via1 a $zero+15580 $zero+700 $zero+15840 $zero+960
+v via1 a $zero+15580 $zero+1320 $zero+15840 $zero+1580
+v via1 a $zero+15580 $zero+1940 $zero+15840 $zero+2200
+v via1 a $zero+15580 $zero+2560 $zero+15840 $zero+2820
+v via1 a $zero+15580 $zero+3180 $zero+15840 $zero+3440
+v via1 a $zero+15580 $zero+3800 $zero+15840 $zero+4060
+v via1 a $zero+15580 $zero+4420 $zero+15840 $zero+4680
+v via1 a $zero+15580 $zero+5040 $zero+15840 $zero+5300
+v via1 a $zero+15580 $zero+5660 $zero+15840 $zero+5920
+v via1 a $zero+15580 $zero+6280 $zero+15840 $zero+6540
+v via1 a $zero+15580 $zero+6900 $zero+15840 $zero+7160
+v via1 a $zero+15580 $zero+7520 $zero+15840 $zero+7780
+v via1 a $zero+15580 $zero+8140 $zero+15840 $zero+8400
+v via1 a $zero+15580 $zero+8760 $zero+15840 $zero+9020
+v via1 a $zero+15580 $zero+9380 $zero+15840 $zero+9640
+v via1 a $zero+15580 $zero+10000 $zero+15840 $zero+10260
+v via1 a $zero+15580 $zero+10620 $zero+15840 $zero+10880
+v via1 a $zero+15580 $zero+11240 $zero+15840 $zero+11500
+v via1 a $zero+15580 $zero+11860 $zero+15840 $zero+12120
+v via1 a $zero+15580 $zero+12480 $zero+15840 $zero+12740
+v via1 a $zero+15580 $zero+13100 $zero+15840 $zero+13360
+v via1 a $zero+15580 $zero+13720 $zero+15840 $zero+13980
+v via1 a $zero+15580 $zero+14340 $zero+15840 $zero+14600
+v via1 a $zero+15580 $zero+14960 $zero+15840 $zero+15220
+v via1 a $zero+15580 $zero+15580 $zero+15840 $zero+15840
+v via1 a $zero+15580 $zero+16200 $zero+15840 $zero+16460
+v via1 a $zero+15580 $zero+16820 $zero+15840 $zero+17080
+v via1 a $zero+15580 $zero+17440 $zero+15840 $zero+17700
+v via1 a $zero+15580 $zero+18060 $zero+15840 $zero+18320
+v via1 a $zero+15580 $zero+18680 $zero+15840 $zero+18940
+v via1 a $zero+15580 $zero+19300 $zero+15840 $zero+19560
+v via1 a $zero+15580 $zero+19920 $zero+15840 $zero+20180
+v via1 a $zero+16200 $zero+80 $zero+16460 $zero+340
+v via1 a $zero+16200 $zero+700 $zero+16460 $zero+960
+v via1 a $zero+16200 $zero+1320 $zero+16460 $zero+1580
+v via1 a $zero+16200 $zero+1940 $zero+16460 $zero+2200
+v via1 a $zero+16200 $zero+2560 $zero+16460 $zero+2820
+v via1 a $zero+16200 $zero+3180 $zero+16460 $zero+3440
+v via1 a $zero+16200 $zero+3800 $zero+16460 $zero+4060
+v via1 a $zero+16200 $zero+4420 $zero+16460 $zero+4680
+v via1 a $zero+16200 $zero+5040 $zero+16460 $zero+5300
+v via1 a $zero+16200 $zero+5660 $zero+16460 $zero+5920
+v via1 a $zero+16200 $zero+6280 $zero+16460 $zero+6540
+v via1 a $zero+16200 $zero+6900 $zero+16460 $zero+7160
+v via1 a $zero+16200 $zero+7520 $zero+16460 $zero+7780
+v via1 a $zero+16200 $zero+8140 $zero+16460 $zero+8400
+v via1 a $zero+16200 $zero+8760 $zero+16460 $zero+9020
+v via1 a $zero+16200 $zero+9380 $zero+16460 $zero+9640
+v via1 a $zero+16200 $zero+10000 $zero+16460 $zero+10260
+v via1 a $zero+16200 $zero+10620 $zero+16460 $zero+10880
+v via1 a $zero+16200 $zero+11240 $zero+16460 $zero+11500
+v via1 a $zero+16200 $zero+11860 $zero+16460 $zero+12120
+v via1 a $zero+16200 $zero+12480 $zero+16460 $zero+12740
+v via1 a $zero+16200 $zero+13100 $zero+16460 $zero+13360
+v via1 a $zero+16200 $zero+13720 $zero+16460 $zero+13980
+v via1 a $zero+16200 $zero+14340 $zero+16460 $zero+14600
+v via1 a $zero+16200 $zero+14960 $zero+16460 $zero+15220
+v via1 a $zero+16200 $zero+15580 $zero+16460 $zero+15840
+v via1 a $zero+16200 $zero+16200 $zero+16460 $zero+16460
+v via1 a $zero+16200 $zero+16820 $zero+16460 $zero+17080
+v via1 a $zero+16200 $zero+17440 $zero+16460 $zero+17700
+v via1 a $zero+16200 $zero+18060 $zero+16460 $zero+18320
+v via1 a $zero+16200 $zero+18680 $zero+16460 $zero+18940
+v via1 a $zero+16200 $zero+19300 $zero+16460 $zero+19560
+v via1 a $zero+16200 $zero+19920 $zero+16460 $zero+20180
+v via1 a $zero+16820 $zero+80 $zero+17080 $zero+340
+v via1 a $zero+16820 $zero+700 $zero+17080 $zero+960
+v via1 a $zero+16820 $zero+1320 $zero+17080 $zero+1580
+v via1 a $zero+16820 $zero+1940 $zero+17080 $zero+2200
+v via1 a $zero+16820 $zero+2560 $zero+17080 $zero+2820
+v via1 a $zero+16820 $zero+3180 $zero+17080 $zero+3440
+v via1 a $zero+16820 $zero+3800 $zero+17080 $zero+4060
+v via1 a $zero+16820 $zero+4420 $zero+17080 $zero+4680
+v via1 a $zero+16820 $zero+5040 $zero+17080 $zero+5300
+v via1 a $zero+16820 $zero+5660 $zero+17080 $zero+5920
+v via1 a $zero+16820 $zero+6280 $zero+17080 $zero+6540
+v via1 a $zero+16820 $zero+6900 $zero+17080 $zero+7160
+v via1 a $zero+16820 $zero+7520 $zero+17080 $zero+7780
+v via1 a $zero+16820 $zero+8140 $zero+17080 $zero+8400
+v via1 a $zero+16820 $zero+8760 $zero+17080 $zero+9020
+v via1 a $zero+16820 $zero+9380 $zero+17080 $zero+9640
+v via1 a $zero+16820 $zero+10000 $zero+17080 $zero+10260
+v via1 a $zero+16820 $zero+10620 $zero+17080 $zero+10880
+v via1 a $zero+16820 $zero+11240 $zero+17080 $zero+11500
+v via1 a $zero+16820 $zero+11860 $zero+17080 $zero+12120
+v via1 a $zero+16820 $zero+12480 $zero+17080 $zero+12740
+v via1 a $zero+16820 $zero+13100 $zero+17080 $zero+13360
+v via1 a $zero+16820 $zero+13720 $zero+17080 $zero+13980
+v via1 a $zero+16820 $zero+14340 $zero+17080 $zero+14600
+v via1 a $zero+16820 $zero+14960 $zero+17080 $zero+15220
+v via1 a $zero+16820 $zero+15580 $zero+17080 $zero+15840
+v via1 a $zero+16820 $zero+16200 $zero+17080 $zero+16460
+v via1 a $zero+16820 $zero+16820 $zero+17080 $zero+17080
+v via1 a $zero+16820 $zero+17440 $zero+17080 $zero+17700
+v via1 a $zero+16820 $zero+18060 $zero+17080 $zero+18320
+v via1 a $zero+16820 $zero+18680 $zero+17080 $zero+18940
+v via1 a $zero+16820 $zero+19300 $zero+17080 $zero+19560
+v via1 a $zero+16820 $zero+19920 $zero+17080 $zero+20180
+v via1 a $zero+17440 $zero+80 $zero+17700 $zero+340
+v via1 a $zero+17440 $zero+700 $zero+17700 $zero+960
+v via1 a $zero+17440 $zero+1320 $zero+17700 $zero+1580
+v via1 a $zero+17440 $zero+1940 $zero+17700 $zero+2200
+v via1 a $zero+17440 $zero+2560 $zero+17700 $zero+2820
+v via1 a $zero+17440 $zero+3180 $zero+17700 $zero+3440
+v via1 a $zero+17440 $zero+3800 $zero+17700 $zero+4060
+v via1 a $zero+17440 $zero+4420 $zero+17700 $zero+4680
+v via1 a $zero+17440 $zero+5040 $zero+17700 $zero+5300
+v via1 a $zero+17440 $zero+5660 $zero+17700 $zero+5920
+v via1 a $zero+17440 $zero+6280 $zero+17700 $zero+6540
+v via1 a $zero+17440 $zero+6900 $zero+17700 $zero+7160
+v via1 a $zero+17440 $zero+7520 $zero+17700 $zero+7780
+v via1 a $zero+17440 $zero+8140 $zero+17700 $zero+8400
+v via1 a $zero+17440 $zero+8760 $zero+17700 $zero+9020
+v via1 a $zero+17440 $zero+9380 $zero+17700 $zero+9640
+v via1 a $zero+17440 $zero+10000 $zero+17700 $zero+10260
+v via1 a $zero+17440 $zero+10620 $zero+17700 $zero+10880
+v via1 a $zero+17440 $zero+11240 $zero+17700 $zero+11500
+v via1 a $zero+17440 $zero+11860 $zero+17700 $zero+12120
+v via1 a $zero+17440 $zero+12480 $zero+17700 $zero+12740
+v via1 a $zero+17440 $zero+13100 $zero+17700 $zero+13360
+v via1 a $zero+17440 $zero+13720 $zero+17700 $zero+13980
+v via1 a $zero+17440 $zero+14340 $zero+17700 $zero+14600
+v via1 a $zero+17440 $zero+14960 $zero+17700 $zero+15220
+v via1 a $zero+17440 $zero+15580 $zero+17700 $zero+15840
+v via1 a $zero+17440 $zero+16200 $zero+17700 $zero+16460
+v via1 a $zero+17440 $zero+16820 $zero+17700 $zero+17080
+v via1 a $zero+17440 $zero+17440 $zero+17700 $zero+17700
+v via1 a $zero+17440 $zero+18060 $zero+17700 $zero+18320
+v via1 a $zero+17440 $zero+18680 $zero+17700 $zero+18940
+v via1 a $zero+17440 $zero+19300 $zero+17700 $zero+19560
+v via1 a $zero+17440 $zero+19920 $zero+17700 $zero+20180
+v via1 a $zero+18060 $zero+80 $zero+18320 $zero+340
+v via1 a $zero+18060 $zero+700 $zero+18320 $zero+960
+v via1 a $zero+18060 $zero+1320 $zero+18320 $zero+1580
+v via1 a $zero+18060 $zero+1940 $zero+18320 $zero+2200
+v via1 a $zero+18060 $zero+2560 $zero+18320 $zero+2820
+v via1 a $zero+18060 $zero+3180 $zero+18320 $zero+3440
+v via1 a $zero+18060 $zero+3800 $zero+18320 $zero+4060
+v via1 a $zero+18060 $zero+4420 $zero+18320 $zero+4680
+v via1 a $zero+18060 $zero+5040 $zero+18320 $zero+5300
+v via1 a $zero+18060 $zero+5660 $zero+18320 $zero+5920
+v via1 a $zero+18060 $zero+6280 $zero+18320 $zero+6540
+v via1 a $zero+18060 $zero+6900 $zero+18320 $zero+7160
+v via1 a $zero+18060 $zero+7520 $zero+18320 $zero+7780
+v via1 a $zero+18060 $zero+8140 $zero+18320 $zero+8400
+v via1 a $zero+18060 $zero+8760 $zero+18320 $zero+9020
+v via1 a $zero+18060 $zero+9380 $zero+18320 $zero+9640
+v via1 a $zero+18060 $zero+10000 $zero+18320 $zero+10260
+v via1 a $zero+18060 $zero+10620 $zero+18320 $zero+10880
+v via1 a $zero+18060 $zero+11240 $zero+18320 $zero+11500
+v via1 a $zero+18060 $zero+11860 $zero+18320 $zero+12120
+v via1 a $zero+18060 $zero+12480 $zero+18320 $zero+12740
+v via1 a $zero+18060 $zero+13100 $zero+18320 $zero+13360
+v via1 a $zero+18060 $zero+13720 $zero+18320 $zero+13980
+v via1 a $zero+18060 $zero+14340 $zero+18320 $zero+14600
+v via1 a $zero+18060 $zero+14960 $zero+18320 $zero+15220
+v via1 a $zero+18060 $zero+15580 $zero+18320 $zero+15840
+v via1 a $zero+18060 $zero+16200 $zero+18320 $zero+16460
+v via1 a $zero+18060 $zero+16820 $zero+18320 $zero+17080
+v via1 a $zero+18060 $zero+17440 $zero+18320 $zero+17700
+v via1 a $zero+18060 $zero+18060 $zero+18320 $zero+18320
+v via1 a $zero+18060 $zero+18680 $zero+18320 $zero+18940
+v via1 a $zero+18060 $zero+19300 $zero+18320 $zero+19560
+v via1 a $zero+18060 $zero+19920 $zero+18320 $zero+20180
+v via1 a $zero+18680 $zero+80 $zero+18940 $zero+340
+v via1 a $zero+18680 $zero+700 $zero+18940 $zero+960
+v via1 a $zero+18680 $zero+1320 $zero+18940 $zero+1580
+v via1 a $zero+18680 $zero+1940 $zero+18940 $zero+2200
+v via1 a $zero+18680 $zero+2560 $zero+18940 $zero+2820
+v via1 a $zero+18680 $zero+3180 $zero+18940 $zero+3440
+v via1 a $zero+18680 $zero+3800 $zero+18940 $zero+4060
+v via1 a $zero+18680 $zero+4420 $zero+18940 $zero+4680
+v via1 a $zero+18680 $zero+5040 $zero+18940 $zero+5300
+v via1 a $zero+18680 $zero+5660 $zero+18940 $zero+5920
+v via1 a $zero+18680 $zero+6280 $zero+18940 $zero+6540
+v via1 a $zero+18680 $zero+6900 $zero+18940 $zero+7160
+v via1 a $zero+18680 $zero+7520 $zero+18940 $zero+7780
+v via1 a $zero+18680 $zero+8140 $zero+18940 $zero+8400
+v via1 a $zero+18680 $zero+8760 $zero+18940 $zero+9020
+v via1 a $zero+18680 $zero+9380 $zero+18940 $zero+9640
+v via1 a $zero+18680 $zero+10000 $zero+18940 $zero+10260
+v via1 a $zero+18680 $zero+10620 $zero+18940 $zero+10880
+v via1 a $zero+18680 $zero+11240 $zero+18940 $zero+11500
+v via1 a $zero+18680 $zero+11860 $zero+18940 $zero+12120
+v via1 a $zero+18680 $zero+12480 $zero+18940 $zero+12740
+v via1 a $zero+18680 $zero+13100 $zero+18940 $zero+13360
+v via1 a $zero+18680 $zero+13720 $zero+18940 $zero+13980
+v via1 a $zero+18680 $zero+14340 $zero+18940 $zero+14600
+v via1 a $zero+18680 $zero+14960 $zero+18940 $zero+15220
+v via1 a $zero+18680 $zero+15580 $zero+18940 $zero+15840
+v via1 a $zero+18680 $zero+16200 $zero+18940 $zero+16460
+v via1 a $zero+18680 $zero+16820 $zero+18940 $zero+17080
+v via1 a $zero+18680 $zero+17440 $zero+18940 $zero+17700
+v via1 a $zero+18680 $zero+18060 $zero+18940 $zero+18320
+v via1 a $zero+18680 $zero+18680 $zero+18940 $zero+18940
+v via1 a $zero+18680 $zero+19300 $zero+18940 $zero+19560
+v via1 a $zero+18680 $zero+19920 $zero+18940 $zero+20180
+v via1 a $zero+19300 $zero+80 $zero+19560 $zero+340
+v via1 a $zero+19300 $zero+700 $zero+19560 $zero+960
+v via1 a $zero+19300 $zero+1320 $zero+19560 $zero+1580
+v via1 a $zero+19300 $zero+1940 $zero+19560 $zero+2200
+v via1 a $zero+19300 $zero+2560 $zero+19560 $zero+2820
+v via1 a $zero+19300 $zero+3180 $zero+19560 $zero+3440
+v via1 a $zero+19300 $zero+3800 $zero+19560 $zero+4060
+v via1 a $zero+19300 $zero+4420 $zero+19560 $zero+4680
+v via1 a $zero+19300 $zero+5040 $zero+19560 $zero+5300
+v via1 a $zero+19300 $zero+5660 $zero+19560 $zero+5920
+v via1 a $zero+19300 $zero+6280 $zero+19560 $zero+6540
+v via1 a $zero+19300 $zero+6900 $zero+19560 $zero+7160
+v via1 a $zero+19300 $zero+7520 $zero+19560 $zero+7780
+v via1 a $zero+19300 $zero+8140 $zero+19560 $zero+8400
+v via1 a $zero+19300 $zero+8760 $zero+19560 $zero+9020
+v via1 a $zero+19300 $zero+9380 $zero+19560 $zero+9640
+v via1 a $zero+19300 $zero+10000 $zero+19560 $zero+10260
+v via1 a $zero+19300 $zero+10620 $zero+19560 $zero+10880
+v via1 a $zero+19300 $zero+11240 $zero+19560 $zero+11500
+v via1 a $zero+19300 $zero+11860 $zero+19560 $zero+12120
+v via1 a $zero+19300 $zero+12480 $zero+19560 $zero+12740
+v via1 a $zero+19300 $zero+13100 $zero+19560 $zero+13360
+v via1 a $zero+19300 $zero+13720 $zero+19560 $zero+13980
+v via1 a $zero+19300 $zero+14340 $zero+19560 $zero+14600
+v via1 a $zero+19300 $zero+14960 $zero+19560 $zero+15220
+v via1 a $zero+19300 $zero+15580 $zero+19560 $zero+15840
+v via1 a $zero+19300 $zero+16200 $zero+19560 $zero+16460
+v via1 a $zero+19300 $zero+16820 $zero+19560 $zero+17080
+v via1 a $zero+19300 $zero+17440 $zero+19560 $zero+17700
+v via1 a $zero+19300 $zero+18060 $zero+19560 $zero+18320
+v via1 a $zero+19300 $zero+18680 $zero+19560 $zero+18940
+v via1 a $zero+19300 $zero+19300 $zero+19560 $zero+19560
+v via1 a $zero+19300 $zero+19920 $zero+19560 $zero+20180
+v via1 a $zero+19920 $zero+80 $zero+20180 $zero+340
+v via1 a $zero+19920 $zero+700 $zero+20180 $zero+960
+v via1 a $zero+19920 $zero+1320 $zero+20180 $zero+1580
+v via1 a $zero+19920 $zero+1940 $zero+20180 $zero+2200
+v via1 a $zero+19920 $zero+2560 $zero+20180 $zero+2820
+v via1 a $zero+19920 $zero+3180 $zero+20180 $zero+3440
+v via1 a $zero+19920 $zero+3800 $zero+20180 $zero+4060
+v via1 a $zero+19920 $zero+4420 $zero+20180 $zero+4680
+v via1 a $zero+19920 $zero+5040 $zero+20180 $zero+5300
+v via1 a $zero+19920 $zero+5660 $zero+20180 $zero+5920
+v via1 a $zero+19920 $zero+6280 $zero+20180 $zero+6540
+v via1 a $zero+19920 $zero+6900 $zero+20180 $zero+7160
+v via1 a $zero+19920 $zero+7520 $zero+20180 $zero+7780
+v via1 a $zero+19920 $zero+8140 $zero+20180 $zero+8400
+v via1 a $zero+19920 $zero+8760 $zero+20180 $zero+9020
+v via1 a $zero+19920 $zero+9380 $zero+20180 $zero+9640
+v via1 a $zero+19920 $zero+10000 $zero+20180 $zero+10260
+v via1 a $zero+19920 $zero+10620 $zero+20180 $zero+10880
+v via1 a $zero+19920 $zero+11240 $zero+20180 $zero+11500
+v via1 a $zero+19920 $zero+11860 $zero+20180 $zero+12120
+v via1 a $zero+19920 $zero+12480 $zero+20180 $zero+12740
+v via1 a $zero+19920 $zero+13100 $zero+20180 $zero+13360
+v via1 a $zero+19920 $zero+13720 $zero+20180 $zero+13980
+v via1 a $zero+19920 $zero+14340 $zero+20180 $zero+14600
+v via1 a $zero+19920 $zero+14960 $zero+20180 $zero+15220
+v via1 a $zero+19920 $zero+15580 $zero+20180 $zero+15840
+v via1 a $zero+19920 $zero+16200 $zero+20180 $zero+16460
+v via1 a $zero+19920 $zero+16820 $zero+20180 $zero+17080
+v via1 a $zero+19920 $zero+17440 $zero+20180 $zero+17700
+v via1 a $zero+19920 $zero+18060 $zero+20180 $zero+18320
+v via1 a $zero+19920 $zero+18680 $zero+20180 $zero+18940
+v via1 a $zero+19920 $zero+19300 $zero+20180 $zero+19560
+v via1 a $zero+19920 $zero+19920 $zero+20180 $zero+20180
+v m1 a $zero+0 $zero+0 $zero+20260 $zero+20260
+v m2 a $zero+0 $zero+0 $zero+20260 $zero+20260
+v m2 a $zero+20 $zero+20 $zero+20240 $zero+20240
+$matched_join m2 a $zero+20240 $zero+20 $zero+20530 $zero+20240
+== a matched via on a track along y as wide as the figure asks, off its line
+v via1 a $zero+960 $zero+-690 $zero+1220 $zero+-430
+v via1 a $zero+960 $zero+-170 $zero+1220 $zero+90
+v via1 a $zero+960 $zero+350 $zero+1220 $zero+610
+v via1 a $zero+960 $zero+870 $zero+1220 $zero+1130
+v via1 a $zero+960 $zero+1390 $zero+1220 $zero+1650
+v via1 a $zero+960 $zero+1910 $zero+1220 $zero+2170
+v via1 a $zero+960 $zero+2430 $zero+1220 $zero+2690
+v m1 a $zero+900 $zero+-1000 $zero+1280 $zero+3000
+v m2 a $zero+900 $zero+-1000 $zero+1280 $zero+3000
+v m2 a $zero+900 $zero+-750 $zero+1320 $zero+2750
+== a matched via near another net's metal under the drawn space
+v via1 a $zero+70 $zero+0 $zero+330 $zero+260
+v via1 a $zero+590 $zero+0 $zero+850 $zero+260
+v via1 a $zero+1110 $zero+0 $zero+1370 $zero+260
+v via1 a $zero+1630 $zero+0 $zero+1890 $zero+260
+v via1 a $zero+2150 $zero+0 $zero+2410 $zero+260
+v m1 a $zero+0 $zero+-60 $zero+3000 $zero+320
+v m2 a $zero+0 $zero+-60 $zero+3000 $zero+320
+v m2 a $zero+10 $zero+-60 $zero+2470 $zero+320
+== matched vias that the shields shrink beside one alone
+v via1 a $zero+-130 $zero+-650 $zero+130 $zero+-390
+v via1 a $zero+-130 $zero+-130 $zero+130 $zero+130
+v via1 a $zero+-130 $zero+390 $zero+130 $zero+650
+v m1 a $zero+-250 $zero+-250 $zero+250 $zero+250
+v m2 a $zero+-250 $zero+-250 $zero+250 $zero+250
+trackv m2 a $zero+-140 $zero+-2000 $zero+140 $zero+2000
+u via1 a $zero+-10130 $zero+-1690 $zero+-9870 $zero+-1430
+u via1 a $zero+-10130 $zero+-1170 $zero+-9870 $zero+-910
+u via1 a $zero+-10130 $zero+-650 $zero+-9870 $zero+-390
+u via1 a $zero+-10130 $zero+-130 $zero+-9870 $zero+130
+u via1 a $zero+-10130 $zero+390 $zero+-9870 $zero+650
+u via1 a $zero+-10130 $zero+910 $zero+-9870 $zero+1170
+u via1 a $zero+-10130 $zero+1430 $zero+-9870 $zero+1690
+u m1 a $zero+-10250 $zero+-250 $zero+-9750 $zero+250
+u m2 a $zero+-10250 $zero+-250 $zero+-9750 $zero+250
+tracku m2 a $zero+-10140 $zero+-2000 $zero+-9860 $zero+2000
+v m1 a $zero+-250 $zero+-770 $zero+250 $zero+770
+v m2 a $zero+-250 $zero+-770 $zero+250 $zero+770
+u m1 a $zero+-10250 $zero+-1810 $zero+-9750 $zero+1810
+u m2 a $zero+-10250 $zero+-1810 $zero+-9750 $zero+1810
 "#;

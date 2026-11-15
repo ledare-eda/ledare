@@ -127,8 +127,9 @@ impl Asked {
 /// to the grid, passes the 64 bits of a layout's lengths, the first
 /// spacing and metal that does, by the Python's condition, before
 /// `least_spacing` snaps it: `times × space` past `(2^63 − 1) // grid ×
-/// grid`; panics where the rules have no grid, as Python's division by
-/// zero raises.
+/// grid`, on the lowering's rules, whose grid is more than 0 (the passes'
+/// `rules`); and before, where the rules would compute a metal's drawn
+/// space past them (`relaxed_held`).
 pub fn spaces_asked(
     tech: &Tech,
     spacings: &[Spacing],
@@ -140,6 +141,7 @@ pub fn spaces_asked(
     };
     let metals = tech.pdk().layout.metals.clone();
     for layer in &metals {
+        relaxed_held(tech, layer)?;
         if let Some(relaxed) = tech.relaxed_space(layer, None, LeastRows::default())? {
             found.drawn.insert(layer.clone(), relaxed);
         }
@@ -182,6 +184,41 @@ pub fn spaces_asked(
         }
     }
     Ok(found)
+}
+
+/// Refuse a metal `layer` whose drawn space, its least spacing increased by
+/// the descriptor's `relaxed_space_percent` of it, the increase rounded up
+/// to the grid (`Tech::relaxed_space`), the rules would compute past the 64
+/// bits of a layout's lengths, where they fail (`tech::Error::Overflow`),
+/// before they compute it, under exactly their condition: the percent's
+/// hundredths of the space, with the 99 that rounds them up, the increase
+/// on the grid or the sum past 64 bits (`_relaxed_held`). The rules' own
+/// error where they give the metal no space, as they give it first.
+fn relaxed_held(tech: &Tech, layer: &str) -> Result<(), Error> {
+    let Some(percent) = tech.pdk().layout.relaxed_space_percent else {
+        return Ok(());
+    };
+    let space = tech.space(layer, None)?;
+    let grid = i128::from(tech.grid());
+    let hundredths = i128::from(space) * i128::from(percent);
+    let increase = -floor_div_wide(-floor_div_wide(hundredths + 99, 100), grid) * grid;
+    let in_64_bits = |v: i128| i64::try_from(v).is_ok();
+    if ![
+        hundredths,
+        hundredths + 99,
+        increase,
+        i128::from(space) + increase,
+    ]
+    .into_iter()
+    .all(in_64_bits)
+    {
+        return Err(Error::Layout(format!(
+            "{layer}'s least spacing, {} um, relaxed by {percent}% to Ledare's drawn space, is \
+             past the 64 bits of a layout's lengths",
+            format_g(true_divide(space, 1000))
+        )));
+    }
+    Ok(())
 }
 
 /// What a spacing asks between two shapes: on one layer, of the nets it

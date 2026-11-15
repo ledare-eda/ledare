@@ -223,12 +223,26 @@ fn a_raster_past_its_squares_is_refused() {
     );
     assert_eq!(
         far,
-        Err(Unbounded {
+        Err(Refused::Unbounded(Unbounded {
             width: 40_013,
             height: 40_013,
             step: 1
-        })
+        }))
     );
+}
+
+#[test]
+fn a_closing_by_a_half_below_0_is_refused() {
+    // cluster_gaps_test.py's `test_a_closing_by_a_half_below_0_is_refused`,
+    // the Python's answers (its words there and in array_rule_tests.rs): two
+    // cuts 1,000 apart, closed by 1 nm below 0, refused, where NumPy's
+    // filter of no size raised, and by 3,000 nm below 0, whose raster would
+    // have fewer than no squares, where NumPy's zeros raised; by 0, a
+    // closing that joins nothing.
+    let cuts = [rect(0, 0, 200, 200), rect(1200, 0, 1400, 200)];
+    assert_eq!(closing(&cuts, -1, &[]), Err(Refused::BelowZero));
+    assert_eq!(closing(&cuts, -3000, &[]), Err(Refused::BelowZero));
+    assert_eq!(closed(&cuts, 0), Ok(vec![0, 1]));
 }
 
 #[test]

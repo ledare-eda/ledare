@@ -70,7 +70,7 @@ from ic.ledare.layout.routing.lowering.via_choices import (
     stated_vias,
 )
 from ic.ledare.layout.routing.orders import SpatialOrder
-from ic.ledare.layout.tech import Tech
+from ic.ledare.layout.tech import Tech, TechError
 from ic.ledare.pdk.pdk import Pdk
 
 
@@ -326,8 +326,18 @@ def _rules(request: Request) -> Tech:
     PDK descriptor, never its caller's (decisions/authored_routing.md, "The
     lowering is a pure function from data to data, ..."). A layout's own
     options, as the rows' least figures (`Tech.least_rows`), are its
-    placement's, which the lowering reads none of."""
-    return Tech(Pdk(request.rules))
+    placement's, which the lowering reads none of. Refuses a descriptor
+    whose grid isn't positive, as the rules' error, before anything reads
+    them: no PDK has one, and no length snaps to a grid of 0
+    (decisions/authored_routing.md, "The lowering's requests and its
+    results ... are messages ...")."""
+    tech = Tech(Pdk(request.rules))
+    if tech.grid <= 0:
+        raise TechError(
+            f"{tech.name}'s descriptor gives a grid of {tech.grid} nm, which isn't "
+            "positive"
+        )
+    return tech
 
 
 def needed_room(request: Request) -> Room | None:

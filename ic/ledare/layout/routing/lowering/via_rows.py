@@ -725,7 +725,7 @@ def two_cuts(
     it names, whose region holds fewer: as wide as the two cuts, their
     space and the inset that their pads hold them by (`array_inset`), the
     PDK's figure for a matched device's first via where ``around`` gives
-    it, about the via's point."""
+    it, about the via's point; refused where it is empty."""
     out = dict(regions)
     bottom = via.bottom
     for cut in tech.stack(via.bottom, via.top):
@@ -752,6 +752,15 @@ def two_cuts(
                 continue
         along = 2 * size + space + 2 * inset
         across = size + 2 * inset
+        # Refused where a space or an inset below 0 leaves the region empty,
+        # as `Rect` raises ValueError, a request's descriptor that the
+        # decoding takes.
+        if along <= 0 or across <= 0:
+            raise LayoutError(
+                f"{via.name}: two {cut.name} cuts side by side, {size} nm wide and "
+                f"{space} nm apart, and their pads' inset, {inset} nm, leave their "
+                f"region {along} by {across} nm, empty"
+            )
         w, h = (along, across) if axis == "x" else (across, along)
         out[cut.name] = Rect(-w // 2, -h // 2, w - w // 2, h - h // 2)
     return out
