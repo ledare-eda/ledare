@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import dataclasses
 import functools
+import re
 import unittest
 from collections.abc import Callable
 
@@ -1012,6 +1013,82 @@ class ColumnsTest(unittest.TestCase):
         # Another net's cuts don't make it one.
         other = [dataclasses.replace(c, net="b") for c in cuts]
         self.assertEqual(statements._columns(tech, [strip, *other], "m3"), [])
+
+
+def _on_rail(*extra: Shape) -> list[Shape]:
+    """a's m3 column on sky130A, 0.3 um wide and 3 um tall, with vss's m3
+    0.3 um from it on each side, landed on vss's tap rail through m2, via1
+    and via2, and ``extra`` (statements_tests.rs's `on_rail`)."""
+    w = 300
+    shapes = [
+        Shape("m3", Rect(0, 0, w, 3000), "a"),
+        Shape("tap", Rect(-3000, -2000, 3000, -1800), "vss"),
+        Shape("m1", Rect(-3000, -2000, 3000, -1800), "vss"),
+    ]
+    for x in (-300 - w, w + 300):
+        shapes += [
+            Shape("m3", Rect(x, -100, x + w, 3100), "vss"),
+            Shape("m2", Rect(x, -2000, x + w, 3000), "vss"),
+            Shape("via1", Rect(x + 10, -1990, x + 160, -1840), "vss"),
+            Shape("via2", Rect(x + 10, 2800, x + 210, 3000), "vss"),
+        ]
+    return [*shapes, *extra]
+
+
+class ShieldsTest(unittest.TestCase):
+    """The shields' check of another net's column between a shielded column
+    and its shield: worded as for any net, and refused where the net's name
+    holds a space, which the check's words can't tell apart, where it
+    raised a bare ValueError before; its answers are those that
+    statements_tests.rs holds the crate `statements` to."""
+
+    def test_a_column_between_named_with_a_space_is_refused(self) -> None:
+        tech = testing.tech("sky130A")
+        stated = [statements.Shielded("a", "vss")]
+        column = 'shield("a", by="vss"): a\'s m3 column at x = 0.15 um'
+        between = Rect(350, 1000, 550, 2500)
+        for net, said in (
+            ("bc", "bc"),
+            ("", "no net"),
+            # A tab isn't the space that the words were split by.
+            ("b\tc", "b\tc"),
+        ):
+            with self.subTest(net=net):
+                self.assertEqual(
+                    statements.unshielded_columns(
+                        tech, _on_rail(Shape("m4", between, net)), [], stated
+                    ),
+                    [
+                        f"{column} has {said}'s m4 column between it and vss's m3 "
+                        "on its right, from y = 1 to 2.5 um"
+                    ],
+                )
+        for net in ("b c", " "):
+            with self.subTest(net=net):
+                with self.assertRaises(LayoutError) as raised:
+                    statements.unshielded_columns(
+                        tech, _on_rail(Shape("m4", between, net)), [], stated
+                    )
+                self.assertEqual(
+                    str(raised.exception),
+                    f"{column} has {net!r}'s 'm4' column between it and vss's m3 on "
+                    "its right, from y = 1 to 2.5 um: a name with a space, which "
+                    "the shields' check doesn't take",
+                )
+        # Of a name with a space on each side, the left's, which the check
+        # reads first.
+        left = Shape("m4", Rect(-250, 0, -50, 3000), "x y")
+        with self.assertRaisesRegex(
+            LayoutError,
+            "^"
+            + re.escape(
+                f"{column} has 'x y''s 'm4' column between it and vss's m3 on its "
+                "left, from y = 0 to 3 um: a name"
+            ),
+        ):
+            statements.unshielded_columns(
+                tech, _on_rail(left, Shape("m4", between, "b c")), [], stated
+            )
 
 
 class ArrayPadTest(unittest.TestCase):

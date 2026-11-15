@@ -42,7 +42,7 @@ use std::hash::Hash;
 use buffa::{EnumValue, Enumeration};
 use cell_rust_proto::ledare::{Rect as RectMessage, Shape as ShapeMessage};
 use circuit_rust_proto::ledare::port;
-use conflicts::{Conflict, DIGITS, Held, Row};
+use conflicts::{Conflict, DIGITS, Held, Row, past_float};
 use exact::Ordered;
 use failures::{
     By, ConstraintFailure, Corner, CornerKind, Failure, InvalidKind, Lack, Lacking, Lead,
@@ -1114,13 +1114,6 @@ fn constraint_of(
         orders,
         crossings,
     })
-}
-
-/// The least length in nm whose um the Python's float can't hold: `/`
-/// rounds the next past the largest float, by half its last place, to
-/// infinity, and raises (message_edits.py's `PAST_FLOAT`).
-fn past_float() -> BigInt {
-    BigInt::from(1000) * ((BigInt::from(1) << 1024) - (BigInt::from(1) << 970))
 }
 
 /// Refuse `conflict` where the text that describes it can't be written

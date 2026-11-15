@@ -42,6 +42,7 @@ from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import fingers
 from ic.ledare.layout.cell import Pin, Shape
 from ic.ledare.layout.devices import primitives
+from ic.ledare.layout.errors import LayoutError
 from ic.ledare.layout.geometry import Rect, union_area
 from ic.ledare.layout.tech import Tech
 
@@ -1110,7 +1111,10 @@ def unshielded_columns(
 
     and that shield metal is joined, through metal and the cuts between
     metals, to the shield net's tap rail (its "m1" over its "tap") or
-    carries its pin. A shielded net without a column is a problem too."""
+    carries its pin. A shielded net without a column is a problem too. A
+    LayoutError where another net's column between a shielded column and
+    its shield is of a net or on a layer whose name holds a space
+    (`_with_a_space`)."""
     if not statements:
         return []
     metals = tech.metals
@@ -1181,15 +1185,16 @@ def _unshielded(
     for side in ("left", "right"):
         # Each stretch of heights where what is beside the column is wrong
         # alike, with the first shape of its layer there and the gap to it.
-        wrong: list[tuple[int, int, str, Shape | None, int]] = []
+        wrong: list[tuple[int, int, tuple[str, ...], Shape | None, int]] = []
         for y0, y1, x0, x1, nearest in _nearest(shapes, layer, net, strip, side):
-            gap, kind = 0, ""
+            gap = 0
+            kind: tuple[str, ...] = ()
             if nearest is None:
-                kind = "none"
+                kind = ("none",)
             elif nearest.net != by:
-                kind = f"net {nearest.net}"
+                kind = ("net", nearest.net)
             elif id(nearest) not in landed:
-                kind = "unlanded"
+                kind = ("unlanded",)
             else:
                 inner, outer = (
                     (nearest.rect.x1, x0) if side == "left" else (x1, nearest.rect.x0)
@@ -1210,9 +1215,9 @@ def _unshielded(
                 )
                 if between:
                     n, other, y0, y1 = between[0]
-                    kind = f"between {n} {other}"
+                    kind = ("between", n, other)
                 elif gap >= room:
-                    kind = "far"
+                    kind = ("far",)
             if not kind:
                 continue
             if wrong and wrong[-1][2] == kind and wrong[-1][1] >= y0:
@@ -1228,29 +1233,48 @@ def _unshielded(
                 )
                 continue
             at = f"at x = {_um(nearest.rect.cx)} um"
-            if kind.startswith("net "):
+            if kind[0] == "net":
                 problems.append(
                     f"{column} has {nearest.net or 'no net'}'s {layer} nearest on "
                     f"its {side}, {at}, {span}, not {by}'s"
                 )
-            elif kind == "unlanded":
+            elif kind[0] == "unlanded":
                 problems.append(
                     f"{column} has {by}'s {layer} on its {side}, {at}, {span}, "
                     f"which joins neither {by}'s tap rail nor its pin through metal"
                 )
-            elif kind == "far":
+            elif kind[0] == "far":
                 problems.append(
                     f"{column} has {by}'s {layer} on its {side}, {at}, {span}, "
                     f"{_um(gap)} um from it, where another {layer} wire fits "
                     f"between (from {_um(room)} um)"
                 )
             else:
-                _, n, other = kind.split(" ")
+                _, n, other = kind
+                if " " in n or " " in other:
+                    raise LayoutError(
+                        _with_a_space(column, n, other, by, layer, side, span)
+                    )
                 problems.append(
                     f"{column} has {n or 'no net'}'s {other} column between it and "
                     f"{by}'s {layer} on its {side}, {span}"
                 )
     return problems
+
+
+def _with_a_space(
+    column: str, n: str, other: str, by: str, layer: str, side: str, span: str
+) -> str:
+    """The refusal of another net's column between a shielded `column` and
+    its shield where that net's name or its layer's holds a space, which a
+    circuit's validation refuses of a net: where the check told its
+    stretches apart by their words, which such a name can't keep apart, it
+    raised a bare ValueError (proposals/lowering_in_rust.md, "Exactness")."""
+    return (
+        f"{column} has {n!r}'s {other!r} column between it and {by}'s {layer} "
+        f"on its {side}, {span}: a name with a space, which the shields' check "
+        "doesn't take"
+    )
 
 
 def _columns(

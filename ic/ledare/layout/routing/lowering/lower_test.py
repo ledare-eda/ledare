@@ -3,7 +3,8 @@ lowering's own requests, a first request that draws, one that decides and
 its drawing request, a failed one, its room and the room that it needs, a
 refusal and a descriptor whose grid isn't positive, each result the
 library's, converted (`messages`), and a fault
-and a work limit that an entry raises, results too; its exit statuses, of a
+and a work limit that an entry raises, and a conflict whose text can't be
+written that a room's search meets, results too; its exit statuses, of a
 request that doesn't decode, is of no kind or that its conversion refuses,
 a graph that repeats a spacing's name among them (1), a wrong command line
 (2), an entry that raises a bug's exception, a bare ValueError and a Rust
@@ -47,6 +48,7 @@ from ic.ledare.layout.routing.lowering.metric import (
     OutOfBudget,
     Room,
     Row,
+    Unwritable,
     WorkLimit,
 )
 from ic.ledare.layout.routing.lowering.request import Drawing, Request, RoomRequest
@@ -342,6 +344,53 @@ class LowerTest(unittest.TestCase):
                 self.assert_lowers(
                     request, lowering_pb2.Result(failure=messages.failure_of(error))
                 )
+
+    def test_a_conflict_whose_text_cant_be_written_is_the_refusal(self) -> None:
+        # Met where the room of a failed lowering searches for its gaps, or
+        # the room that a request needs, or that room's discovery of the
+        # crossings, whose single-cut pass solves: the refusal in its words,
+        # exit 0, where its text raised a bare OverflowError before, exit 3
+        # (room_of_test.py's `UnwritableTest` meets it on a chain that can't
+        # hold).
+        said = (
+            "a conflict's factors add up to an excess past a float's range in "
+            "um, in which its text says it"
+        )
+        refused = lowering_pb2.Result(
+            failure=lowering_pb2.Failure(
+                refused=lowering_pb2.Refused(
+                    kind=lowering_pb2.Refused.REQUEST, text=said
+                )
+            )
+        )
+        request = _narrow()
+        with self.assertRaises(ConstraintError) as raised:
+            passes.first(request)
+        error = raised.exception
+        assert error.conflict is not None and error.crossings is not None
+        room = RoomRequest(request, error.conflict, error.orders, error.crossings)
+        for name, message, where in (
+            (
+                "room",
+                lowering_pb2.LoweringRequest(room=messages.message_of(room)),
+                "reported",
+            ),
+            (
+                "needed",
+                lowering_pb2.LoweringRequest(needed_room=messages.message_of(request)),
+                "lowest_room",
+            ),
+            (
+                "crossings",
+                lowering_pb2.LoweringRequest(needed_room=messages.message_of(request)),
+                "_choices_of",
+            ),
+        ):
+            with (
+                self.subTest(name),
+                mock.patch.object(passes, where, side_effect=Unwritable(said)),
+            ):
+                self.assert_lowers(message, refused)
 
     def test_a_malformed_request_is_refused_before_it_lowers(self) -> None:
         unset = lowering_pb2.LoweringRequest(first=lowering_pb2.Request())

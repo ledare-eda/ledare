@@ -196,6 +196,7 @@ py_library(
     deps = [
         ":cell_py_pb2",
         ":cells",
+        ":errors",
         ":fingers",
         ":statements_py_pb2",
         "//ic/ledare:parameters_py_pb2",

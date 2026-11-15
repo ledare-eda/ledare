@@ -30,12 +30,11 @@
 //! equal keys where the Python's `max` takes it. Python's `str.isspace` and
 //! `strip` read the Unicode spaces that it does (`blank`).
 //!
-//! One known difference, on input that a circuit's validation refuses: a
-//! net named with a space, of another net's column between a shielded
-//! column and its shield. The Python splits its own description of the
-//! stretch by spaces and raises a `ValueError` ("too many values to
-//! unpack"); the Rust, which tells the stretches apart by [`Wrong`], words
-//! the problem as for any other net. No valid circuit has such a net.
+//! Of another net's column between a shielded column and its shield whose
+//! net's name or layer's holds a space, which a circuit's validation
+//! refuses of a net, the shields' check refuses the cell in both languages,
+//! in the same words (`_with_a_space`), where the Python split its own description
+//! of the stretch by spaces and raised a bare `ValueError`.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
@@ -1453,19 +1452,53 @@ pub struct Pin<'a> {
     pub rect: Rect,
 }
 
+/// Why the shields' check (`unshielded_columns`) finds no problems to
+/// give: the rules' or a drawing's error, as the Python raises them, or its
+/// refusal, a `LayoutError`, of another net's column between a shielded
+/// column and its shield whose net's name or layer's holds a space
+/// (`_with_a_space`).
+#[derive(Clone, Debug, PartialEq)]
+pub enum Unshielded {
+    Draw(DrawError),
+    Refused(String),
+}
+
+impl From<DrawError> for Unshielded {
+    fn from(error: DrawError) -> Self {
+        Unshielded::Draw(error)
+    }
+}
+
+impl From<Error> for Unshielded {
+    fn from(error: Error) -> Self {
+        Unshielded::Draw(DrawError::Tech(error))
+    }
+}
+
+impl fmt::Display for Unshielded {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Unshielded::Draw(error) => error.fmt(f),
+            Unshielded::Refused(words) => f.write_str(words),
+        }
+    }
+}
+
 /// How the cell's `shapes` and `pins` break `statements`, read from the
 /// cell (`unshielded_columns`): each column of a shielded net on "m3" or
 /// above has, at every height along it, the shield net's metal of its
 /// layer nearest on each side, too near for another wire, no other net's
 /// column on a neighbouring metal over it or between it and that shield,
 /// and that shield metal joined to the shield net's tap rail or its pin. A
-/// shielded net without a column is a problem too.
+/// shielded net without a column is a problem too. Refused where another
+/// net's column between a shielded column and its shield is of a net or on
+/// a layer whose name holds a space (`_with_a_space`).
 pub fn unshielded_columns(
     tech: &Tech,
     shapes: &[Shape<'_>],
     pins: &[Pin<'_>],
     statements: &[Shielded],
-) -> Result<Vec<String>, DrawError> {
+) -> Result<Vec<String>, Unshielded> {
     if statements.is_empty() {
         return Ok(Vec::new());
     }
@@ -1525,9 +1558,7 @@ pub fn unshielded_columns(
 }
 
 /// What is wrong beside a column at a stretch of heights (`kind` in
-/// `_unshielded`), told apart as the Python's words for them are, but
-/// where a net's name holds a space, which the Python's words can't carry
-/// (the crate's one known difference, on input that validation refuses).
+/// `_unshielded`), told apart as the Python's tuples tell them apart.
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Wrong<'a> {
     None,
@@ -1549,7 +1580,7 @@ fn unshielded(
     near: &[(&str, &str, Rect)],
     shapes: &[Shape<'_>],
     landed: &BTreeSet<usize>,
-) -> Result<Vec<String>, DrawError> {
+) -> Result<Vec<String>, Unshielded> {
     let (net, by) = (&statement.net, &statement.by);
     let metals = metals(tech);
     let x = um_wide((i128::from(strip[0].x0) + i128::from(strip[0].x1)).div_euclid(2));
@@ -1655,9 +1686,12 @@ fn unshielded(
                     um_wide(gap),
                     um_wide(room)
                 ),
-                // The Python splits its "between <net> <layer>" and raises
-                // where the net's name holds a space; the Rust words it.
                 Wrong::Between(n, other) => {
+                    if n.contains(' ') || other.contains(' ') {
+                        return Err(Unshielded::Refused(with_a_space(
+                            &column, n, other, by, layer, side, &span,
+                        )));
+                    }
                     let n = if n.is_empty() { "no net" } else { n };
                     format!(
                         "{column} has {n}'s {other} column between it and {by}'s {layer} on its \
@@ -1669,6 +1703,28 @@ fn unshielded(
         }
     }
     Ok(problems)
+}
+
+/// The refusal of another net's column between a shielded `column` and its
+/// shield where that net's name or its layer's holds a space, which a
+/// circuit's validation refuses of a net (`_with_a_space`): where the Python told
+/// its stretches apart by their words, which such a name can't keep apart,
+/// it raised a bare ValueError.
+fn with_a_space(
+    column: &str,
+    n: &str,
+    other: &str,
+    by: &str,
+    layer: &str,
+    side: &str,
+    span: &str,
+) -> String {
+    format!(
+        "{column} has {}'s {} column between it and {by}'s {layer} on its {side}, {span}: a \
+         name with a space, which the shields' check doesn't take",
+        repr(n),
+        repr(other)
+    )
 }
 
 /// The columns on `layer`, each with its net: a net's rectangles of one

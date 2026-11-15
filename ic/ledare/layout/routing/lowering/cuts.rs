@@ -277,6 +277,17 @@ impl From<devices::Error> for Error {
     }
 }
 
+impl From<statements::Unshielded> for Error {
+    fn from(error: statements::Unshielded) -> Error {
+        match error {
+            statements::Unshielded::Draw(error) => Error::from(error),
+            // The shields' check's refusal of a name with a space, a
+            // LayoutError.
+            statements::Unshielded::Refused(words) => Error::Layout(words),
+        }
+    }
+}
+
 /// A contact's via, as `contact_cuts` fills it (`_Contact`): its one cut,
 /// by its place among the footprints, of the cut layer `cut`, at `rect`, on
 /// its net, and the shapes that the cut lands on, of the conductor below

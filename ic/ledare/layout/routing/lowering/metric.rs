@@ -68,6 +68,12 @@ pub enum Error {
     /// the 64 bits in which the solve holds a difference, a bound or a
     /// coefficient, in its words (the crate `constraints`' `add` and `row`).
     Refused(String),
+    /// An Unwritable, a LayoutError that ends the lowering: a conflict whose
+    /// text can't be written, refused where its error is made (`Error::of`),
+    /// which every handler that goes on from a refusal raises again, as it
+    /// raises a work limit again, and which the entries give as the refusal
+    /// in its words (lowering.proto's `Refused`, of kind REQUEST).
+    Unwritable(String),
 }
 
 impl Error {
@@ -80,8 +86,14 @@ impl Error {
         }
     }
 
-    /// A ConstraintError of `conflict` (`ConstraintError.of`).
+    /// A ConstraintError of `conflict` (`ConstraintError.of`); refused, an
+    /// Unwritable, where its text can't be written
+    /// (`Conflict::unwritable`), as the Python's error refuses it where it
+    /// is made, as it writes its text there.
     pub fn of(conflict: Conflict) -> Error {
+        if let Some(why) = conflict.unwritable() {
+            return Error::Unwritable(why);
+        }
         Error::Constraint {
             held: None,
             reason: String::new(),
@@ -111,9 +123,10 @@ impl Error {
                  decides them",
                 listed(names)
             ),
-            Error::WorkLimit(message) | Error::Fault(message) | Error::Refused(message) => {
-                message.clone()
-            }
+            Error::WorkLimit(message)
+            | Error::Fault(message)
+            | Error::Refused(message)
+            | Error::Unwritable(message) => message.clone(),
             Error::OutOfBudget => format!(
                 "the metric solve exceeded its budget of {} of CP-SAT's deterministic \
                  units",

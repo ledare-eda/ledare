@@ -672,7 +672,6 @@ py_test(
         "matched_vias",
         "own_net",
         "own_orders",
-        "room_of",
         "run_orders",
         "segments",
         "single_cut_vias",
@@ -681,6 +680,30 @@ py_test(
         "widths",
     ]
 ]
+
+# Apart from the list above, as its rooms' search of a chain of 72
+# relations whose conflict can't be written narrows them four times, about
+# 7 s each, about 30 s in all.
+py_test(
+    name = "room_of_test",
+    size = "medium",
+    srcs = ["room_of_test.py"],
+    deps = [
+        ":cpsat",
+        ":lowering",
+        "//ic/ledare/layout",
+        "//ic/ledare/layout:cells",
+        "//ic/ledare/layout/devices",
+        "//ic/ledare/layout/routing",
+        "//ic/ledare/layout/routing:ir",
+        "//ic/ledare/layout/routing:segment_cases",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "//ic/ledare/pdk:pdk_py_pb2",
+        "//ic/ledare/pdk:sky130A_descriptor",
+        "//ic/ledare/schematic",
+        "@pypi//scipy",
+    ],
+)
 
 # Apart from the list above, as it draws some of the picture fixtures
 # (fixture_goldens): frames and arrays, for decisions whose fields are
@@ -1945,8 +1968,9 @@ rust_library(
 
 # The gaps held equal, by their places among the rows' gaps, and those of
 # no two adjacent rows refused, each the Python's; and those gaps held
-# equal in the solve. Built in OR-Tools' configuration alone, which
-# `least_gaps_rust_test` runs there.
+# equal in the solve; and the room's search of a chain whose conflict can't
+# be written, which it narrows three times, about 7 s each. Built in
+# OR-Tools' configuration alone, which `least_gaps_rust_test` runs there.
 rust_test(
     name = "least_gaps_rust_unit_test",
     size = "small",
@@ -1956,7 +1980,12 @@ rust_test(
     tags = ["manual"],
     target_compatible_with = NATIVE,
     visibility = ["//visibility:private"],
-    deps = _REQUEST_TESTING_DEPS + [":request_rust"],
+    deps = _REQUEST_TESTING_DEPS + [
+        ":exact_rust",
+        ":request_rust",
+        ":spacings_rust",
+        "@crates//:num-bigint",
+    ],
 )
 
 native_test(

@@ -921,3 +921,38 @@ fn the_narrowings_exits_are_the_pythons() {
          geometry"
     );
 }
+
+#[test]
+fn a_conflict_whose_text_cant_be_written_is_refused_where_its_error_is_made() {
+    // ConstraintError.of's answers: an Unwritable, a LayoutError that ends
+    // the lowering, where the conflict's text can't be written, in
+    // `Conflict::unwritable`'s words, and the error of the conflict where it
+    // can.
+    let conflict = |factor: BigInt| Conflict {
+        rows: vec![Row::new(&[("a", 1)], 1, None, "r")],
+        grid: 1,
+        factors: Some(vec![factor]),
+        of: 1,
+        stopped: String::new(),
+        off_grid: false,
+        chooses: false,
+    };
+    let past = conflicts::past_float();
+    assert_eq!(
+        Error::of(conflict(past.clone())),
+        Error::Unwritable(
+            "a conflict's factors add up to an excess past a float's range in um, in which its \
+             text says it"
+                .into()
+        )
+    );
+    let held = conflict(past - 1);
+    assert_eq!(
+        Error::of(held.clone()),
+        Error::Constraint {
+            held: None,
+            reason: String::new(),
+            conflict: Some(Box::new(held)),
+        }
+    );
+}

@@ -199,8 +199,9 @@ pub fn across_rows(conflict: &Conflict, framed: bool) -> bool {
 /// `_frames_room`'s `except` clauses): a conflict, the room of none; what
 /// leaves the gaps undetermined, the room of none that says why; geometry
 /// that the accesses' bounds leave unspecified, the room of none; a work
-/// limit, the budget run out among them, raised, as the rules' failure is;
-/// and any other refusal of the solve's, no room.
+/// limit, the budget run out among them, and a conflict whose text can't
+/// be written (`Unwritable`), raised, as the rules' failure is; and any
+/// other refusal of the solve's, no room.
 fn unsolved(error: Error, framed: bool) -> Result<Option<Room>, Failed> {
     let none = |conflict: Option<Conflict>, undetermined: Option<Undetermined>| Room {
         gaps: None,
@@ -214,7 +215,9 @@ fn unsolved(error: Error, framed: bool) -> Result<Option<Room>, Failed> {
         Error::Constraint { conflict, .. } => Ok(Some(none(conflict.map(|c| *c), None))),
         Error::Unanchored(names) => Ok(Some(none(None, Some(Undetermined { names: Some(names) })))),
         Error::BoxDependent(_) => Ok(Some(none(None, Some(Undetermined { names: None })))),
-        error @ (Error::WorkLimit(_) | Error::OutOfBudget) => Err(Failed::Metric(error)),
+        error @ (Error::WorkLimit(_) | Error::OutOfBudget | Error::Unwritable(_)) => {
+            Err(Failed::Metric(error))
+        }
         Error::Fault(_) | Error::Refused(_) => Ok(None),
     }
 }
