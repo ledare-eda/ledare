@@ -40,6 +40,7 @@ from ic.ledare.layout.routing.lowering.placing import (
     moving,
     static_width,
     um,
+    wide_space,
 )
 from ic.ledare.layout.routing.lowering.proofs import separated
 from ic.ledare.layout.routing.lowering.request import Request
@@ -290,13 +291,13 @@ def _lane_metal(
                 moving(proofs, "native", shape, shape_rows, rows_at, shape_frames),
                 max(
                     spaced.between(tech, shape.layer, terminal.net, shape.net),
-                    _wide_space(
+                    wide_space(
                         tech,
                         shape.layer,
                         min(r.width, r.height),
                         f"{access.name}: native {shape.layer} ({shape.net}) {r}",
                     ),
-                    _wide_space(
+                    wide_space(
                         tech,
                         own.layer,
                         min(own.rect.width, own.rect.height),
@@ -319,20 +320,6 @@ def _lane_metal(
                 "the selected access lane alongside its window; select another native window"
             )
     return below, above
-
-
-def _wide_space(tech: Tech, layer: str, width: int, what: str) -> int:
-    """The space that ``layer``'s metal ``width`` wide keeps
-    (`Tech.wide_space`), ``what`` that metal: refused where the width passes
-    the 64 bits in which the rules take it, before they take it, a value
-    derived from the request that the lowering doesn't take
-    (decisions/authored_routing.md, "The lowering's requests and its results
-    ... are messages ...")."""
-    if not in_64_bits(width):
-        raise LayoutError(
-            f"{what}: {width} nm wide, past the 64 bits in which the rules take a width"
-        )
-    return tech.wide_space(layer, width)
 
 
 def _limit(access: NativeAccess, obstacle: Shape, side: str, limit: int) -> int:
@@ -548,11 +535,11 @@ def order_differences(
         wide_spaces,
     ) = spaces
 
-    def wide_space(f: Footprint) -> int:
+    def wide_space_of(f: Footprint) -> int:
         found = wide_spaces.get(id(f))
         if found is None:
             found = wide_spaces[id(f)] = (
-                _wide_space(
+                wide_space(
                     tech, f.layer, static_width(f), f"{label}: {f.owner}'s {f.layer}"
                 )
                 if tech.is_conductor(f.layer)
@@ -592,7 +579,7 @@ def order_differences(
                 if gap is None:
                     continue
                 if first.layer and first.layer == second.layer:
-                    gap = max(gap, wide_space(first), wide_space(second))
+                    gap = max(gap, wide_space_of(first), wide_space_of(second))
                 why = reason
                 own, of = _own_space(objects, order.layers, first, second)
                 if own > gap or (of and own == 0):

@@ -122,6 +122,10 @@ impl Region {
     }
 }
 
+/// The coordinates that a solve gives, by variable, exact as the
+/// Constraints give them (`Constraints::settle`).
+pub type Coordinates = HashMap<String, i128>;
+
 /// A variable of the solve plus an offset (`Expr`). The offset is exact as
 /// the Python's int is: a shape's edge less its row's or frame's offset may
 /// pass 64 bits; it narrows where the Python's does, at the solve's arrays.
@@ -141,8 +145,8 @@ impl Expr {
 
     /// Its value at `coordinates`; panics where they don't hold its
     /// variable, where the Python raises KeyError.
-    pub fn value(&self, coordinates: &HashMap<String, i64>) -> i128 {
-        i128::from(coordinates[&self.variable]) + self.offset
+    pub fn value(&self, coordinates: &Coordinates) -> i128 {
+        coordinates[&self.variable] + self.offset
     }
 }
 
@@ -167,7 +171,7 @@ impl Footprint {
     /// where its rectangle is empty, where the Python's `Rect` raises
     /// ValueError, and where an edge passes 64 bits, where the Python's shape
     /// holds it until its message, which can't.
-    pub fn shape(&self, coordinates: &HashMap<String, i64>) -> Shape {
+    pub fn shape(&self, coordinates: &Coordinates) -> Shape {
         let edge = |e: &Expr| {
             i64::try_from(e.value(coordinates))
                 .expect("a shape's edge of 64 bits, as its message's")
@@ -302,6 +306,83 @@ pub fn static_width(f: &Footprint) -> i128 {
 pub fn rounded_root(square: u128) -> u128 {
     let root = square.isqrt();
     root + u128::from(square - root * root > root)
+}
+
+/// Why the rules can't give the space that metal of a width keeps: the
+/// width past the 64 bits in which they take it, the lowering's refusal in
+/// its words (a `LayoutError`), or the rules' own error.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Wider {
+    Layout(String),
+    Rules(tech::Error),
+}
+
+/// The space that `layer`'s metal `width` wide keeps (`wide_space`,
+/// `Tech.wide_space`), `what` that metal: refused where the width passes
+/// the 64 bits in which the rules take it, before they take it, a value
+/// derived from the request that the lowering doesn't take.
+pub fn wide_space(tech: &tech::Tech, layer: &str, width: i128, what: &str) -> Result<i64, Wider> {
+    let Ok(taken) = i64::try_from(width) else {
+        return Err(Wider::Layout(format!(
+            "{what}: {width} nm wide, past the 64 bits in which the rules take a width"
+        )));
+    };
+    tech.wide_space(layer, taken).map_err(Wider::Rules)
+}
+
+/// The narrower of `r`'s width and height, exact: a rectangle of 64-bit
+/// edges may be wider than 64 bits (`min(r.width, r.height)`).
+pub fn narrowest(r: &Rect) -> i128 {
+    let span = |low: i64, high: i64| i128::from(high) - i128::from(low);
+    span(r.x0, r.x1).min(span(r.y0, r.y1))
+}
+
+/// How far apart two rectangles face each other along x or along y, under
+/// a space: the gap, the strip between their facing edges within their
+/// common extent across them, and that extent, exact (connectivity.py's
+/// `Facing`), as two rectangles of 64-bit edges may share more than 64
+/// bits across.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Facing {
+    pub gap: i64,
+    pub strip: Rect,
+    pub across: i128,
+}
+
+/// How far apart `a` and `b` face each other along x or along y, under
+/// `space`, along x first; None where they don't so face: connectivity.py's
+/// `facing_gap`, copied (proposals/lowering_in_rust.md, Decided 03), as
+/// `geometry::Rect::facing_gap` narrows the common extent to 64 bits and
+/// panics past them, where Python's int goes on and the lowering reaches
+/// what it refuses after. The gap, under `space`, and the strip's edges,
+/// the rectangles', never pass 64 bits.
+pub fn facing_gap(a: &Rect, b: &Rect, space: i64) -> Option<Facing> {
+    let wide = |v: i64| i128::from(v);
+    let across_y = (a.y0.max(b.y0), a.y1.min(b.y1));
+    let across_x = (a.x0.max(b.x0), a.x1.min(b.x1));
+    if across_y.1 > across_y.0 {
+        let (left, right) = if a.x0 <= b.x0 { (a, b) } else { (b, a) };
+        let gap = wide(right.x0) - wide(left.x1);
+        if 0 < gap && gap < wide(space) {
+            return Some(Facing {
+                gap: i64::try_from(gap).expect("a gap under a 64-bit space"),
+                strip: Rect::new(left.x1, across_y.0, right.x0, across_y.1),
+                across: wide(across_y.1) - wide(across_y.0),
+            });
+        }
+    }
+    if across_x.1 > across_x.0 {
+        let (low, high) = if a.y0 <= b.y0 { (a, b) } else { (b, a) };
+        let gap = wide(high.y0) - wide(low.y1);
+        if 0 < gap && gap < wide(space) {
+            return Some(Facing {
+                gap: i64::try_from(gap).expect("a gap under a 64-bit space"),
+                strip: Rect::new(across_x.0, low.y1, across_x.1, high.y0),
+                across: wide(across_x.1) - wide(across_x.0),
+            });
+        }
+    }
+    None
 }
 
 /// `nm` in um, as the refusals say a length (`um`, `f"{nm / 1000:g}"`),

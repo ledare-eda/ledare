@@ -1,7 +1,9 @@
 //! placing.py's footprints and figures, each value the Python's: a
 //! footprint's shape at coordinates, a shape at a point, fixed or moving
 //! with its row and frame where they aren't pinned, a segment's width on
-//! both PDKs, the solve's extent, and a footprint's narrowest fixed size.
+//! both PDKs, the solve's extent, a footprint's narrowest fixed size, and
+//! how far two rectangles face each other, their common extent past 64
+//! bits too.
 
 use pdk_rust_proto::ledare::Pdk;
 
@@ -13,8 +15,11 @@ fn shape(layer: &str, rect: (i64, i64, i64, i64), net: &str) -> Shape {
     Shape::new(layer, Rect::new(rect.0, rect.1, rect.2, rect.3), net)
 }
 
-fn coordinates(values: &[(&str, i64)]) -> HashMap<String, i64> {
-    values.iter().map(|&(n, v)| (n.to_string(), v)).collect()
+fn coordinates(values: &[(&str, i64)]) -> Coordinates {
+    values
+        .iter()
+        .map(|&(n, v)| (n.to_string(), i128::from(v)))
+        .collect()
 }
 
 /// A mapping in the given order, as the reading's are (`exact::Ordered`).
@@ -204,4 +209,67 @@ fn offsets_and_the_extent_past_64_bits_are_the_pythons() {
     );
     let every = Shape::new("m1", Rect::new(i64::MIN, i64::MIN, i64::MAX, i64::MAX), "");
     assert_eq!(big(&[every]), 73_786_976_294_838_306_460);
+}
+
+#[test]
+fn two_rectangles_face_each_other_as_the_pythons() {
+    // connectivity.py's `facing_gap`, from a scratch run of it
+    // (scratch/step7b/unreached.py's `facing`): along x, along y, either
+    // first, at the space and touching along each, and at a corner; and two
+    // rectangles 2^62 + 500 nm long either side of the origin, their common
+    // extent past 64 bits, along x and along y.
+    type Edges = (i64, i64, i64, i64);
+    let h: i64 = (1 << 62) / 5 * 5 + 500;
+    let cases: [(&str, Edges, Edges); 10] = [
+        ("along x", (0, 0, 500, 500), (600, 100, 1100, 800)),
+        ("along y", (0, 0, 500, 500), (100, 600, 800, 1100)),
+        ("the other first", (600, 100, 1100, 800), (0, 0, 500, 500)),
+        ("at the space", (0, 0, 500, 500), (640, 0, 1140, 500)),
+        ("touching", (0, 0, 500, 500), (500, 0, 1000, 500)),
+        ("at a corner", (0, 0, 500, 500), (600, 600, 1100, 1100)),
+        (
+            "at the space along y",
+            (0, 0, 500, 500),
+            (0, 640, 500, 1140),
+        ),
+        ("touching along y", (0, 0, 500, 500), (0, 500, 500, 1000)),
+        ("past 64 bits along x", (0, -h, 140, h), (240, -h, 380, h)),
+        ("past 64 bits along y", (-h, 0, h, 140), (-h, 240, h, 380)),
+    ];
+    let rect = |r: Edges| Rect::new(r.0, r.1, r.2, r.3);
+    let found: Vec<(&str, String)> = cases
+        .iter()
+        .map(|&(name, a, b)| {
+            let text = match facing_gap(&rect(a), &rect(b), 140) {
+                None => "None".to_string(),
+                Some(f) => format!(
+                    "{} {} {} {} {} {}",
+                    f.gap, f.strip.x0, f.strip.y0, f.strip.x1, f.strip.y1, f.across
+                ),
+            };
+            (name, text)
+        })
+        .collect();
+    let expected: Vec<(&str, String)> = [
+        ("along x", "100 500 100 600 500 400"),
+        ("along y", "100 100 500 500 600 400"),
+        ("the other first", "100 500 100 600 500 400"),
+        ("at the space", "None"),
+        ("touching", "None"),
+        ("at a corner", "None"),
+        ("at the space along y", "None"),
+        ("touching along y", "None"),
+        (
+            "past 64 bits along x",
+            "100 140 -4611686018427388400 240 4611686018427388400 9223372036854776800",
+        ),
+        (
+            "past 64 bits along y",
+            "100 -4611686018427388400 140 4611686018427388400 240 9223372036854776800",
+        ),
+    ]
+    .iter()
+    .map(|(n, t)| (*n, t.to_string()))
+    .collect();
+    assert_eq!(found, expected);
 }

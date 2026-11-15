@@ -44,6 +44,7 @@ from ic.ledare.layout.routing.lowering.placing import (
     fixed,
     rounded_root,
     wide,
+    wide_space,
 )
 from ic.ledare.layout.routing.lowering.request import Request
 from ic.ledare.layout.routing.lowering.results import (
@@ -459,7 +460,12 @@ def _cornered(
     without widening the junction between them; no fill closes such a
     meeting, which would stand beyond the shapes, where nothing of the
     solve's keeps room (decisions/authored_routing.md, "The lowering fills
-    the gap between two shapes of one net ...")."""
+    the gap between two shapes of one net ..."). Refused, net by net,
+    where the layer's width or space passes the 32 bits in which the decks
+    take a distance, or a rectangle grown by the larger of them the 32 bits
+    in which they take a coordinate, where KLayout's checks would raise,
+    give a wrong answer or not return (decisions/authored_routing.md, "The
+    lowering's requests and its results ... are messages ...")."""
     by: dict[tuple[str, str], list[tuple[Footprint, Rect]]] = defaultdict(list)
     routed = {id(f) for f in footprints}
     for f in (*footprints, *base):
@@ -470,6 +476,27 @@ def _cornered(
         if not any(id(f) in routed for f, _ in shapes):
             continue
         space, least = tech.space(layer), tech.width(layer)
+        # KLayout, which the decks run, takes a distance in 32 bits
+        # unsigned and coordinates in 32 bits, as GDSII does: a layout past
+        # them can't be written or checked, refused before its engine takes
+        # them. Its checks reach past each box, a space check by its space,
+        # a width check by up to its width and by a nm at least, where its
+        # answers are wrong or never come once they pass 32 bits.
+        for what, figure in (("width", least), ("space", space)):
+            if not 0 <= figure < 2**32:
+                raise LayoutError(
+                    f"{layer} ({net}): its least {what}, {figure} nm, past the 32 bits "
+                    "in which the decks take a distance"
+                )
+        reach = max(least, space, 1)
+        for _, r in shapes:
+            if not (
+                -(2**31) <= min(r.x0, r.y0) - reach and max(r.x1, r.y1) + reach < 2**31
+            ):
+                raise LayoutError(
+                    f"{layer} ({net}): {r}, with the rules' {reach} nm around it, past "
+                    "the 32 bits in which the decks take a coordinate"
+                )
         for meeting in cornered([r for _, r in shapes], least, space):
             ends = [
                 sorted(
@@ -568,10 +595,16 @@ def _unfilled(
     if layer != b.layer or a.net != b.net or not tech.is_conductor(layer):
         return []
     r, s = at(a).rect, at(b).rect
+
+    def what(f: Footprint, rect: Rect) -> str:
+        # Whose width the rules can't take, refused past 64 bits before
+        # they take it.
+        return f"the proof of {a.owner} and {b.owner}: {f.owner}'s {f.layer} {rect}"
+
     space = max(
         tech.space(layer),
-        tech.wide_space(layer, min(r.width, r.height)),
-        tech.wide_space(layer, min(s.width, s.height)),
+        wide_space(tech, layer, min(r.width, r.height), what(a, r)),
+        wide_space(tech, layer, min(s.width, s.height), what(b, s)),
     )
     found = facing_gap(r, s, space)
     if found is None or covered(found.strip, metal.near(layer, a.net, found.strip)):
@@ -1036,10 +1069,15 @@ def _check_separation(
     if edge:
         gap = 0
     elif a.layer == b.layer and tech.is_conductor(a.layer):
+        # The rules take a width in 64 bits: refused past them, before they
+        # take it.
+        def what(f: Footprint, rect: Rect) -> str:
+            return f"the proof of {a.owner} and {b.owner}: {f.owner}'s {f.layer} {rect}"
+
         gap = max(
             gap,
-            tech.wide_space(a.layer, min(r.width, r.height)),
-            tech.wide_space(b.layer, min(s.width, s.height)),
+            wide_space(tech, a.layer, min(r.width, r.height), what(a, r)),
+            wide_space(tech, b.layer, min(s.width, s.height), what(b, s)),
         )
     # What the gap that the proof needs is of, which its lack says.
     by: Literal["", "top_plate", "bottom_plate", "spacing", "array"] = ""

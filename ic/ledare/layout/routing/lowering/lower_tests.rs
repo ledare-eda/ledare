@@ -139,11 +139,12 @@ fn a_malformed_request_is_1_in_lower_pys_words() {
 #[test]
 fn a_request_that_it_cant_lower_yet_is_3_its_trace_begun() {
     // The written drawing request, its rules sky130A's, and its first
-    // request, which the conversion takes, the reading reads, the assembly
-    // assembles and the discovery discovers, without its order, which names
-    // an object that the request doesn't hold: its trace the assembly's
-    // event and the discovery's, its one row solving nothing, and the
-    // drawing's none, which the port doesn't begin.
+    // request, which the conversion takes, without its order, which names
+    // an object that the request doesn't hold: its trace its single-cut
+    // pass's assembly's event and its discovery's, its one row solving
+    // nothing, and its decide pass's assembly's, before the arrays'
+    // selection, which the port doesn't lower yet; and the drawing's none,
+    // which the port doesn't begin.
     let mut drawing = lowering::Drawing::decode_from_slice(&drawing()).expect("the drawing");
     drawing.first.get_or_insert_default().rules = buffa::MessageField::some(sky130a());
     let mut first = drawing.first.as_option().expect("a first request").clone();
@@ -151,14 +152,9 @@ fn a_request_that_it_cant_lower_yet_is_3_its_trace_begun() {
     let here = directory("not_yet");
     for (request, entry, events) in [
         (
-            Kind::First(Box::new(first.clone())),
+            Kind::First(Box::new(first)),
             "first",
-            &["assembled", "discovered"][..],
-        ),
-        (
-            Kind::NeededRoom(Box::new(first)),
-            "needed_room",
-            &["assembled", "discovered"][..],
+            &["assembled", "discovered", "assembled"][..],
         ),
         (Kind::Drawing(Box::new(drawing)), "drawing", &[][..]),
     ] {

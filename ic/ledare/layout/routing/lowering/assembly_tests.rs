@@ -1,6 +1,7 @@
-//! One lowering's discovery and solve as far as step 7a ports them: the
-//! single-cut pass of the reading's request (`request_testing::rich`)
-//! solved and settled, its choices replaced by their options; the room's
+//! One lowering as far as the port goes: the single-cut pass of the
+//! reading's request (`request_testing::rich`), what it would draw, with
+//! what it found; a shape that it moves with its row past 64 bits refused,
+//! on both sides of the boundary; the room's
 //! builds of it, through its completion and with the orders that it holds
 //! stated before it; and what a ConstraintError carries, raised before the
 //! discovery and after it. Each pass's events as the passes' tests hold
@@ -52,7 +53,7 @@ fn kinds(events: &[trace::Event]) -> Vec<&'static str> {
 }
 
 #[test]
-fn the_single_cut_pass_solves_and_settles() {
+fn the_single_cut_pass_gives_what_it_would_draw() {
     let alike: Vec<Vec<usize>> = Vec::new();
     let how = How {
         dry: true,
@@ -62,27 +63,81 @@ fn the_single_cut_pass_solves_and_settles() {
         ..How::default()
     };
     let (found, events) = lowered(how, |_| {});
-    let Ok(Lowered::Solved(pass)) = found else {
-        panic!("a solved pass");
+    let Ok(Lowered::Dried(dried)) = found else {
+        panic!("a pass that draws nothing");
     };
+    let (first, found) = *dried;
     // Its events: its assembly's and its discovery's, then nothing of its
     // own, as the passes' trace them, but its metrics'.
     assert_eq!(kinds(&events)[..2], ["assembled", "discovered"]);
-    // Settled: no choice left, its coordinates a value of each variable but
-    // the choices' binaries.
-    assert!(pass.constraints.choices.is_empty());
-    let named: BTreeSet<&str> = pass
-        .solved
-        .coordinates
-        .iter()
-        .map(|(n, _)| n.as_str())
-        .collect();
-    assert!(
-        named
+    // What it would draw: each node's point, its shapes with their owners,
+    // the fills among them, what was drawn before it, each node's net and
+    // the pins' shapes; and what it found, the orders' candidates of a pass
+    // that completes them.
+    for node in ["pa", "pb", "u", "v", "L", "j", "k"] {
+        assert!(first.points.contains_key(node), "{node}");
+    }
+    let owners: Vec<&str> = first.drawn.iter().map(|(o, _)| o.as_str()).collect();
+    assert!(owners.contains(&"t") && owners.contains(&"L"), "{owners:?}");
+    assert!(!first.base.is_empty());
+    assert_eq!(first.nets.get("u").map(String::as_str), Some("x"));
+    assert!(first.terminals.contains_key("pa"));
+    assert!(found.candidates.is_some() && found.clusters.is_none());
+}
+
+const MOST: i64 = i64::MAX;
+
+#[test]
+fn a_shape_moved_with_its_row_past_64_bits_is_refused() {
+    // past_64_bits_test.py's `test_a_shape_moved_with_its_row`: the frames'
+    // requests' later frame moved across by the single-cut pass so far that
+    // its shape's right side stands at 2^63 - 1 nm, or a nm further.
+    let mut m = request_testing::frames_request(request_testing::frames_rows());
+    // The rows' shapes drawn before the routing, as a layout's snapshot
+    // gives them.
+    let placed = m.placed.get_or_insert_default();
+    placed.shapes = placed
+        .native_rows
+        .as_option()
+        .expect("the rows")
+        .shapes
+        .clone();
+    let req = request(&m);
+    let tech = Tech::new(req.rules.clone()).expect("the rules");
+    let read = reading::read(&req, &req.graph, &req.pins, req.objects.as_ref(), &tech)
+        .expect("the reading");
+    let held = reading::rows_held(&req, &read.graph, &req.pins, &read.objects, true)
+        .expect("the rows held");
+    assert!(held.free_rows.iter().any(|n| n == "$frame.right"));
+    for (by, refused) in [(MOST - 1100, false), (MOST - 1099, true)] {
+        let mut coordinates: Coordinates = held
+            .free_rows
             .iter()
-            .all(|n| pass.constraints.variables.contains(*n))
-    );
-    assert!(pass.solved.chosen.is_empty());
+            .map(|n| {
+                (
+                    n.clone(),
+                    i128::from(*held.rows_at.get(n.as_str()).expect("an offset")),
+                )
+            })
+            .collect();
+        *coordinates.get_mut("$frame.right").expect("the frame") += i128::from(by);
+        let found = moved_with_rows(&read, &held, &coordinates, true);
+        let said = refused.then(|| {
+            format!(
+                "m1 (right) {}: moved with its row to ({}, 0)-({}, 0.1) um, past the 64 bits \
+                 in which a shape holds its rectangle",
+                Rect::new(1000, 0, 1100, 100),
+                placing::um(1000 + i128::from(by)),
+                placing::um(1100 + i128::from(by))
+            )
+        });
+        let refusal = match found {
+            Ok(_) => None,
+            Err(Error::Layout(text)) => Some(text),
+            Err(_) => panic!("not a refusal"),
+        };
+        assert_eq!(refusal, said, "{by}");
+    }
 }
 
 #[test]

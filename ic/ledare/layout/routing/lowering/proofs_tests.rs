@@ -7,7 +7,17 @@
 //! reach, the rails' continuations, a rail past 64 bits among them, the
 //! segments, the boundaries and the reaching junctions, and the nets; and
 //! whether the relations prove two points and two footprints apart, by the
-//! differences and by a solve's metric (`proven`, `separated`).
+//! differences and by a solve's metric (`proven`, `separated`); what the
+//! separation proof lacks (`lacks`), of two nets, of one conductor, of a
+//! fill, of one net, of a shape drawn before the routing and where a net's
+//! metal meets itself corner to corner, and notch_test.py's lacks of a fill
+//! (`check_separation`); of a MIM capacitor's plates, a width's corner on
+//! a layer whose width and space differ, an extent at the least width and
+//! a cut drawn before the routing that the arrays' rule holds apart; a gap
+//! whose extent passes 64 bits; the single cuts that a drawing makes
+//! against what its solve counted (`check_single_cuts`); and the widths
+//! past 64 bits and the decks' 32 bits, each refused on both sides of its
+//! boundary.
 
 use lowering_rust_proto::ledare::lowering;
 
@@ -937,3 +947,812 @@ one w m1 d m2 False
 one e m1 d m1 False
 facing [(0, 2)]
 facing2 [(0, 0), (1, 2), (2, 0)]"#;
+
+/// The rules of `pdk`, "sky130A" or "gf180mcuD".
+fn tech(pdk: &str) -> Tech {
+    Tech::new(request_testing::descriptor(pdk)).expect("the rules")
+}
+
+#[test]
+fn the_proofs_widths_past_64_bits_are_refused() {
+    // past_64_bits_test.py's `test_the_proofs_widths`: two nets' shapes on
+    // m2, the first 2^63 nm high and as wide, or a nm less, and of one
+    // conductor.
+    let tech = tech("sky130A");
+    let coordinates: placing::Coordinates = [("$zero".to_string(), 0)].into();
+    let at = |f: &Footprint| f.shape(&coordinates);
+    for (size, refused) in [
+        (i128::from(i64::MAX), false),
+        (i128::from(i64::MAX) + 1, true),
+    ] {
+        let edge = |v: i128| i64::try_from(v).expect("an edge");
+        let corner = edge(i128::from(i64::MIN) + size);
+        let big = fixed_box(
+            "big",
+            "m2",
+            "x",
+            (i64::MIN, i64::MIN, corner, corner),
+            &["j"],
+            &[],
+        );
+        let x = edge(i128::from(i64::MIN) + size + 100);
+        let near = (x, 0, x + 500, 500);
+        let said = refused.then(|| {
+            format!(
+                "the proof of big and small: big's m2 {}: {size} nm wide, past the 64 bits in \
+                 which the rules take a width",
+                at(&big).rect
+            )
+        });
+        let refusal = |found: Result<Vec<Lacked>, Failed>| match found {
+            Ok(_) => None,
+            Err(Failed::Layout(text)) => Some(text),
+            Err(error) => panic!("not a refusal: {error:?}"),
+        };
+        let mut c = Constraints::new(tech.grid(), &[], metric::Native);
+        let other = fixed_box("small", "m2", "y", near, &["j"], &[]);
+        let found = check_separation(&tech, &mut c, &big, &other, &at, &Separation::default());
+        assert_eq!(refusal(found), said, "separation {size}");
+        let same = fixed_box("small", "m2", "x", near, &["j"], &[]);
+        let both = [big.clone(), same.clone()];
+        let metal = Metal::new(&both, &[], &at);
+        assert_eq!(
+            refusal(unfilled(&tech, &big, &same, &at, &metal)),
+            said,
+            "unfilled {size}"
+        );
+    }
+}
+
+#[test]
+fn a_gap_whose_extent_passes_64_bits_is_lacked_as_the_pythons() {
+    // The review's: two shapes of one conductor on sky130A's m1, 2^62 + 500
+    // nm long either side of the origin and 100 nm apart, along x and along
+    // y, whose common extent passes 64 bits: the gap unfilled, its extent
+    // over the least width (scratch/step7b/unreached.py's `facing`).
+    let tech = tech("sky130A");
+    let coordinates: placing::Coordinates = [("$zero".to_string(), 0)].into();
+    let at = |f: &Footprint| f.shape(&coordinates);
+    let h: i64 = (1 << 62) / 5 * 5 + 500;
+    for (a, b) in [
+        ((0, -h, 140, h), (240, -h, 380, h)),
+        ((-h, 0, h, 140), (-h, 240, h, 380)),
+    ] {
+        let a = fixed_box("a", "m1", "x", a, &["j"], &[]);
+        let b = fixed_box("b", "m1", "x", b, &["j"], &[]);
+        let both = [a.clone(), b.clone()];
+        let metal = Metal::new(&both, &[], &at);
+        let found = unfilled(&tech, &a, &b, &at, &metal).expect("a lack");
+        assert_eq!(
+            lacked_text(&found),
+            ["a m1 b m1 [] [] | unfilled a x b x m1 100 140 False None 140"]
+        );
+    }
+}
+
+#[test]
+fn the_corners_of_a_layout_past_32_bits_are_refused() {
+    // past_64_bits_test.py's `test_the_corners_of_a_layout_past_32_bits`:
+    // sky130A's m1, 140 nm wide and apart, at each end of the 32 bits in
+    // which the decks take a coordinate less its 140 nm, and a nm past it,
+    // along x and along y; and its least width at the end of the 32 bits in
+    // which they take a distance, and past it.
+    let top: i64 = (1 << 31) - 1;
+    let bottom: i64 = -(1 << 31);
+    let coordinates: placing::Coordinates = [("$zero".to_string(), 0)].into();
+    let at = |f: &Footprint| f.shape(&coordinates);
+    let tech = tech("sky130A");
+    let refused = |r: (i64, i64, i64, i64), reach: i64| {
+        format!(
+            "m1 (x): {}, with the rules' {reach} nm around it, past the 32 bits in which the \
+             decks take a coordinate",
+            Rect::new(r.0, r.1, r.2, r.3)
+        )
+    };
+    for (r, past) in [
+        ((top - 640, 0, top - 140, 500), false),
+        ((top - 639, 0, top - 139, 500), true),
+        ((bottom + 140, 0, bottom + 640, 500), false),
+        ((bottom + 139, 0, bottom + 639, 500), true),
+        ((0, top - 640, 500, top - 140), false),
+        ((0, top - 639, 500, top - 139), true),
+        ((0, bottom + 140, 500, bottom + 640), false),
+        ((0, bottom + 139, 500, bottom + 639), true),
+    ] {
+        let a = fixed_box("a", "m1", "x", r, &["j"], &[]);
+        let found = match corners(&tech, &[a], &[], &at) {
+            Ok(_) => None,
+            Err(Failed::Layout(text)) => Some(text),
+            Err(error) => panic!("{error:?}"),
+        };
+        assert_eq!(found, past.then(|| refused(r, 140)), "{r:?}");
+    }
+    for (width, said) in [
+        ((1_i64 << 32) - 1, refused((0, 0, 500, 500), (1 << 32) - 1)),
+        (
+            1 << 32,
+            format!(
+                "m1 (x): its least width, {} nm, past the 32 bits in which the decks take a \
+                 distance",
+                1_i64 << 32
+            ),
+        ),
+    ] {
+        let mut descriptor = request_testing::descriptor("sky130A");
+        for layer in &mut descriptor.layout.get_or_insert_default().layers {
+            if layer.name == "m1" {
+                layer.min_width_nm = width;
+            }
+        }
+        let wide = Tech::new(descriptor).expect("the rules");
+        let a = fixed_box("a", "m1", "x", (0, 0, 500, 500), &["j"], &[]);
+        let found = match corners(&wide, &[a], &[], &at) {
+            Ok(_) => None,
+            Err(Failed::Layout(text)) => Some(text),
+            Err(error) => panic!("{error:?}"),
+        };
+        assert_eq!(found, Some(said), "{width}");
+    }
+}
+
+/// What the proof lacks, as the scratch run writes the Python's: each lack
+/// and what it says of its pair, a line each.
+fn lacked_text(found: &[Lacked]) -> Vec<String> {
+    let flag = |b: bool| if b { "True" } else { "False" };
+    found
+        .iter()
+        .map(|(lack, lacking)| {
+            let head = format!(
+                "{} {} {} {} [{}] [{}]",
+                lack.first,
+                lack.first_layer,
+                lack.second,
+                lack.second_layer,
+                lack.first_fill,
+                lack.second_fill
+            );
+            let tail = match lacking {
+                Lacking::Corner(c) => format!(
+                    "corner {} {} {} {} {} {} {}",
+                    c.first,
+                    c.second,
+                    c.layer,
+                    c.net,
+                    c.distance,
+                    match c.kind {
+                        CornerKind::Width => "width",
+                        CornerKind::Space => "space",
+                    },
+                    c.figure
+                ),
+                Lacking::Unfilled(u) => format!(
+                    "unfilled {} {} {} {} {} {} {} {} {} {}",
+                    u.first,
+                    u.first_net,
+                    u.second,
+                    u.second_net,
+                    u.layer,
+                    u.gap,
+                    u.space,
+                    flag(u.fill),
+                    u.across.map_or("None".to_string(), |a| a.to_string()),
+                    u.least
+                ),
+                Lacking::Unseparated(u) => format!(
+                    "unseparated {} {} {} {} {} {} [{}] {} [{}] {}",
+                    u.first,
+                    u.first_layer,
+                    u.first_net,
+                    u.second,
+                    u.second_layer,
+                    u.second_net,
+                    match u.by {
+                        By::None => "",
+                        By::TopPlate => "top_plate",
+                        By::BottomPlate => "bottom_plate",
+                        By::Spacing => "spacing",
+                        By::Array => "array",
+                    },
+                    u.gap,
+                    u.statement,
+                    flag(u.one_net)
+                ),
+            };
+            format!("{head} | {tail}")
+        })
+        .collect()
+}
+
+/// A footprint fixed at `r`, with `joins` and of `of`.
+fn fixed_box(
+    owner: &str,
+    layer: &str,
+    net: &str,
+    r: (i64, i64, i64, i64),
+    joins: &[&str],
+    of: &[&str],
+) -> Footprint {
+    Footprint {
+        owner: owner.into(),
+        layer: layer.into(),
+        net: net.into(),
+        x0: Expr::new("$zero", r.0.into()),
+        y0: Expr::new("$zero", r.1.into()),
+        x1: Expr::new("$zero", r.2.into()),
+        y1: Expr::new("$zero", r.3.into()),
+        joins: joins.iter().map(|j| j.to_string()).collect(),
+        of: of.iter().map(|o| o.to_string()).collect(),
+    }
+}
+
+#[test]
+fn what_the_proof_lacks_is_the_pythons() {
+    let tech = tech("sky130A");
+    let m: i64 = 1 << 31;
+    let shape = |layer: &str, r: (i64, i64, i64, i64), net: &str| {
+        Shape::new(layer, Rect::new(r.0, r.1, r.2, r.3), net)
+    };
+    let cases: Vec<(&str, Vec<Footprint>, Vec<Shape>)> = vec![
+        (
+            "two nets",
+            vec![
+                fixed_box("a", "m2", "x", (0, 0, 500, 500), &[], &[]),
+                fixed_box("b", "m2", "y", (600, 0, 1100, 500), &[], &[]),
+            ],
+            vec![],
+        ),
+        (
+            "one conductor",
+            vec![
+                fixed_box("a", "m2", "x", (0, 0, 500, 500), &["j"], &[]),
+                fixed_box("b", "m2", "x", (600, 0, 1100, 500), &["j"], &[]),
+            ],
+            vec![],
+        ),
+        (
+            "a fill",
+            vec![
+                fixed_box(
+                    "$pad_join:p:q:0",
+                    "m2",
+                    "x",
+                    (0, 0, 500, 500),
+                    &["j"],
+                    &["p", "q"],
+                ),
+                fixed_box("b", "m2", "x", (600, 0, 1100, 500), &["j"], &[]),
+            ],
+            vec![],
+        ),
+        (
+            "one net",
+            vec![
+                fixed_box("a", "m2", "x", (0, 0, 500, 500), &[], &[]),
+                fixed_box("b", "m2", "x", (600, 0, 1100, 500), &[], &[]),
+            ],
+            vec![],
+        ),
+        (
+            "drawn before",
+            vec![fixed_box("a", "m1", "x", (0, 0, 500, 500), &[], &[])],
+            vec![shape("m1", (600, 0, 1100, 500), "y")],
+        ),
+        (
+            "corner",
+            vec![fixed_box("a", "m1", "x", (0, 0, 500, 500), &["j"], &[])],
+            vec![shape("m1", (500, 500, 1000, 1000), "x")],
+        ),
+        (
+            "corners routed",
+            vec![
+                fixed_box("a", "m1", "x", (0, 0, 500, 500), &["j"], &[]),
+                fixed_box("b", "m1", "x", (500, 500, 1000, 1000), &["j"], &[]),
+            ],
+            vec![],
+        ),
+        (
+            "apart",
+            vec![
+                fixed_box("a", "m2", "x", (0, 0, 500, 500), &[], &[]),
+                fixed_box("b", "m2", "y", (1000, 0, 1500, 500), &[], &[]),
+            ],
+            vec![],
+        ),
+        (
+            "at 32 bits",
+            vec![fixed_box(
+                "a",
+                "m1",
+                "x",
+                (m - 641, 0, m - 141, 500),
+                &["j"],
+                &[],
+            )],
+            vec![shape("m1", (m - 1141, 0, m - 641, 500), "x")],
+        ),
+        (
+            "past 32 bits",
+            vec![fixed_box(
+                "a",
+                "m1",
+                "x",
+                (m - 640, 0, m - 140, 500),
+                &["j"],
+                &[],
+            )],
+            vec![shape("m1", (m - 1140, 0, m - 640, 500), "x")],
+        ),
+        (
+            "below 32 bits",
+            vec![fixed_box(
+                "a",
+                "m1",
+                "x",
+                (-m + 139, 0, -m + 639, 500),
+                &["j"],
+                &[],
+            )],
+            vec![],
+        ),
+        (
+            "past 64 bits",
+            vec![
+                fixed_box(
+                    "a",
+                    "m2",
+                    "x",
+                    (i64::MIN, -(1 << 62), i64::MAX, 1 << 62),
+                    &[],
+                    &[],
+                ),
+                fixed_box(
+                    "b",
+                    "m2",
+                    "y",
+                    (0, (1 << 62) + 50, 500, (1 << 62) + 550),
+                    &[],
+                    &[],
+                ),
+            ],
+            vec![],
+        ),
+    ];
+    let coordinates: placing::Coordinates = [("$zero".to_string(), 0)].into();
+    let at = |f: &Footprint| f.shape(&coordinates);
+    let none: Ordered<String, String> = Ordered::new();
+    let held: Ordered<String, (String, String)> = Ordered::new();
+    let one = |a: &Footprint, b: &Footprint| one_conductor(a, b, &none, &none, &held);
+    let places = Places::default();
+    let mut found = Vec::new();
+    for (name, footprints, base) in cases {
+        let joints: Vec<BTreeSet<String>> = base
+            .iter()
+            .map(|_| BTreeSet::from(["j".to_string()]))
+            .collect();
+        let mut c = Constraints::new(tech.grid(), &[], metric::Native);
+        let text = match lacks(
+            &tech,
+            &mut c,
+            &footprints,
+            &base,
+            &joints,
+            &Ordered::new(),
+            &places,
+            &Asked::default(),
+            &Clusters::default(),
+            &at,
+            &one,
+        ) {
+            Ok((lacks, pairs)) => {
+                let mut lines = lacked_text(&lacks);
+                lines.push(format!("pairs {pairs}"));
+                lines.join("\n")
+            }
+            Err(Failed::Layout(text)) => format!("refused: {text}"),
+            Err(error) => panic!("{name}: {error:?}"),
+        };
+        found.push((name, text));
+    }
+    let expected: Vec<(&str, String)> = EXPECTED_LACKS
+        .iter()
+        .map(|(n, t)| (*n, t.to_string()))
+        .collect();
+    assert_eq!(found, expected);
+}
+
+// The Python's answers (scratch/step7b/probe.py's `lacks_cases`).
+const EXPECTED_LACKS: &[(&str, &str)] = &[
+    (
+        "two nets",
+        "a m2 b m2 [] [] | unseparated a m2 x b m2 y [] 0 [] False\npairs 1",
+    ),
+    (
+        "one conductor",
+        "a m2 b m2 [] [] | unfilled a x b x m2 100 140 False None 140\npairs 1",
+    ),
+    (
+        "a fill",
+        "p m2 b m2 [$pad_join:p:q:0] [] | unfilled $pad_join:p:q:0 x b x m2 100 140 True None 140\nq m2 b m2 [$pad_join:p:q:0] [] | unfilled $pad_join:p:q:0 x b x m2 100 140 True None 140\npairs 1",
+    ),
+    (
+        "one net",
+        "a m2 b m2 [] [] | unseparated a m2 x b m2 x [] 0 [] True\npairs 1",
+    ),
+    (
+        "drawn before",
+        "a m1 existing geometry m1 [] [] | unseparated a m1 x existing geometry m1 y [] 0 [] False\npairs 1",
+    ),
+    (
+        "corner",
+        "a m1 existing geometry m1 [] [] | corner a existing geometry m1 x 0 space 140\na m1 existing geometry m1 [] [] | corner a existing geometry m1 x 0 width 140\npairs 1",
+    ),
+    (
+        "corners routed",
+        "a m1 b m1 [] [] | corner a b m1 x 0 space 140\na m1 b m1 [] [] | corner a b m1 x 0 width 140\npairs 1",
+    ),
+    ("apart", "pairs 0"),
+    ("at 32 bits", "pairs 0"),
+    (
+        "past 32 bits",
+        "refused: m1 (x): (2.14748e+06, 0)-(2.14748e+06, 0.5) um, with the rules' 140 nm around it, past the 32 bits in which the decks take a coordinate",
+    ),
+    (
+        "below 32 bits",
+        "refused: m1 (x): (-2.14748e+06, 0)-(-2.14748e+06, 0.5) um, with the rules' 140 nm around it, past the 32 bits in which the decks take a coordinate",
+    ),
+    (
+        "past 64 bits",
+        "refused: the proof of a and b: a's m2 (-9.22337e+15, -4.61169e+15)-(9.22337e+15, 4.61169e+15) um: 9223372036854775808 nm wide, past the 64 bits in which the rules take a width",
+    ),
+];
+
+#[test]
+fn what_the_proof_lacks_of_plates_corners_and_cuts_is_the_pythons() {
+    // A poly shape under a MIM capacitor's top plate, lacked apart from the
+    // plate's projection on poly, not from those on the other layers that
+    // the rules keep poly from; m1 that encloses the projection on m1; m3
+    // of the bottom plate's net, not one conductor with it, and of another
+    // net, each 500 nm from the plate, of which only the other net keeps the
+    // plate's space; m5 of one net meeting itself corner to corner on
+    // gf180mcuD, whose m5 is 440 nm wide and 460 apart at least; two
+    // shapes of one conductor 100 nm apart, over m2's least width across
+    // and a grid step less; and a routed via's cut 200 nm from a cut drawn
+    // before the routing that the arrays' rule holds it 250 nm apart from.
+    // Each the Python's (scratch/step7b/unreached.py).
+    let shape = |layer: &str, r: (i64, i64, i64, i64), net: &str| {
+        Shape::new(layer, Rect::new(r.0, r.1, r.2, r.3), net)
+    };
+    let plate = shape("capm", (0, 0, 2000, 2000), "c");
+    let mut before = Clusters::default();
+    before.gaps.insert("via1".into(), (250, 255));
+    before.before.insert(
+        ("v".into(), "via1".into()),
+        results::Before {
+            holders: BTreeSet::from([graph_order::UNHELD.to_string()]),
+            crowded: false,
+        },
+    );
+    type Case = (
+        &'static str,
+        &'static str,
+        Vec<Footprint>,
+        Vec<Shape>,
+        Clusters,
+    );
+    let cases: Vec<Case> = vec![
+        (
+            "a projection on another layer",
+            "sky130A",
+            vec![fixed_box(
+                "a",
+                "poly",
+                "x",
+                (500, 500, 1500, 1500),
+                &[],
+                &[],
+            )],
+            vec![plate.clone()],
+            Clusters::default(),
+        ),
+        (
+            "a plate enclosed",
+            "sky130A",
+            vec![fixed_box(
+                "a",
+                "m1",
+                "y",
+                (-500, -500, 2500, 2500),
+                &[],
+                &[],
+            )],
+            vec![plate.clone()],
+            Clusters::default(),
+        ),
+        (
+            "a bottom plate's own net",
+            "sky130A",
+            vec![
+                fixed_box("a", "m3", "x", (3000, 0, 3500, 500), &["k"], &[]),
+                fixed_box("o", "m3", "y", (0, 3000, 500, 3500), &["k"], &[]),
+            ],
+            vec![plate.clone(), shape("m3", (-500, -500, 2500, 2500), "x")],
+            Clusters::default(),
+        ),
+        (
+            "a width's corner",
+            "gf180mcuD",
+            vec![fixed_box("a", "m5", "x", (0, 0, 1000, 1000), &["j"], &[])],
+            vec![shape("m5", (1000, 1000, 2000, 2000), "x")],
+            Clusters::default(),
+        ),
+        (
+            "an extent at the least",
+            "sky130A",
+            vec![
+                fixed_box("a", "m2", "x", (0, 0, 500, 500), &["j"], &[]),
+                fixed_box("b", "m2", "x", (600, 360, 1100, 860), &["j"], &[]),
+            ],
+            vec![],
+            Clusters::default(),
+        ),
+        (
+            "an extent under the least",
+            "sky130A",
+            vec![
+                fixed_box("a", "m2", "x", (0, 0, 500, 500), &["j"], &[]),
+                fixed_box("b", "m2", "x", (600, 365, 1100, 865), &["j"], &[]),
+            ],
+            vec![],
+            Clusters::default(),
+        ),
+        (
+            "a cut drawn before",
+            "sky130A",
+            vec![fixed_box("v", "via1", "x", (0, 0, 150, 150), &[], &[])],
+            vec![shape("via1", (350, 0, 500, 150), "y")],
+            before,
+        ),
+    ];
+    let coordinates: placing::Coordinates = [("$zero".to_string(), 0)].into();
+    let at = |f: &Footprint| f.shape(&coordinates);
+    let none: Ordered<String, String> = Ordered::new();
+    let held: Ordered<String, (String, String)> = Ordered::new();
+    let one = |a: &Footprint, b: &Footprint| one_conductor(a, b, &none, &none, &held);
+    let places = Places::default();
+    let mut found = Vec::new();
+    for (name, pdk, footprints, base, clustered) in cases {
+        let tech = tech(pdk);
+        let joints: Vec<BTreeSet<String>> = base
+            .iter()
+            .map(|_| BTreeSet::from(["j".to_string()]))
+            .collect();
+        let mut c = Constraints::new(tech.grid(), &[], metric::Native);
+        let (lacks, pairs) = lacks(
+            &tech,
+            &mut c,
+            &footprints,
+            &base,
+            &joints,
+            &Ordered::new(),
+            &places,
+            &Asked::default(),
+            &clustered,
+            &at,
+            &one,
+        )
+        .unwrap_or_else(|error| panic!("{name}: {error:?}"));
+        let mut lines = lacked_text(&lacks);
+        lines.push(format!("pairs {pairs}"));
+        found.push((name, lines.join("\n")));
+    }
+    let expected: Vec<(&str, String)> = [
+        (
+            "a projection on another layer",
+            "a poly existing geometry poly [] [] | unseparated a poly x existing geometry poly c \
+             [top_plate] 0 [] False\npairs 1",
+        ),
+        ("a plate enclosed", "pairs 0"),
+        (
+            "a bottom plate's own net",
+            "o m3 existing geometry m3 [] [] | unseparated o m3 y existing geometry m3 x \
+             [bottom_plate] 1200 [] False\npairs 1",
+        ),
+        (
+            "a width's corner",
+            "a m5 existing geometry m5 [] [] | corner a existing geometry m5 x 0 space 460\na m5 \
+             existing geometry m5 [] [] | corner a existing geometry m5 x 0 width 440\npairs 1",
+        ),
+        (
+            "an extent at the least",
+            "a m2 b m2 [] [] | unfilled a x b x m2 100 140 False None 140\npairs 1",
+        ),
+        (
+            "an extent under the least",
+            "a m2 b m2 [] [] | unfilled a x b x m2 100 140 False 135 140\npairs 1",
+        ),
+        (
+            "a cut drawn before",
+            "v via1 existing geometry via1 [] [] | unseparated v via1 x existing geometry via1 y \
+             [array] 250 [] False\npairs 1",
+        ),
+    ]
+    .iter()
+    .map(|(n, t)| (*n, t.to_string()))
+    .collect();
+    assert_eq!(found, expected);
+}
+
+#[test]
+fn a_fills_lack_names_its_objects() {
+    // notch_test.py's: a fill between two vias' pads that the proof lacks
+    // apart from a third via's, of another net: one lack for each of the
+    // fill's objects against it, marked a fill's; and a native end's fill
+    // from a run's pad, which it lacks apart from another net's native rail:
+    // the lack names the fill's pad's via. On gf180mcuD, the Python's
+    // (scratch/step7b/probe.py's `separation_cases`).
+    let tech = tech("gf180mcuD");
+    let boxed = |owner: &str, net: &str, r: (i64, i64, i64, i64), of: &[&str]| {
+        let (x, y) = (format!("{owner}.x"), format!("{owner}.y"));
+        Footprint {
+            owner: owner.into(),
+            layer: "m2".into(),
+            net: net.into(),
+            x0: Expr::new(&x, r.0.into()),
+            y0: Expr::new(&y, r.1.into()),
+            x1: Expr::new(&x, r.2.into()),
+            y1: Expr::new(&y, r.3.into()),
+            joins: BTreeSet::new(),
+            of: of.iter().map(|o| o.to_string()).collect(),
+        }
+    };
+    let rail = placing::fixed("rail", &Shape::new("m2", Rect::new(300, 0, 800, 500), "m"));
+    let cases = [
+        (
+            "fill",
+            boxed(
+                "$pad_join:via.a:via.b:0",
+                "n",
+                (0, 0, 200, 500),
+                &["via.a", "via.b"],
+            ),
+            boxed("via.c", "m", (300, 0, 800, 500), &[]),
+        ),
+        (
+            "native fill",
+            boxed("$native_end:run.p:via.p", "n", (0, 0, 200, 500), &["via.p"]),
+            rail,
+        ),
+    ];
+    let mut found = Vec::new();
+    for (name, a, b) in cases {
+        let mut coordinates = placing::Coordinates::new();
+        for f in [&a, &b] {
+            for e in [&f.x0, &f.y0, &f.x1, &f.y1] {
+                coordinates.insert(e.variable.clone(), 0);
+            }
+        }
+        let at = |f: &Footprint| f.shape(&coordinates);
+        let mut c = Constraints::new(tech.grid(), &[], metric::Native);
+        let lacks =
+            check_separation(&tech, &mut c, &a, &b, &at, &Separation::default()).expect("a proof");
+        found.push((name, lacked_text(&lacks).join("\n")));
+    }
+    let expected: Vec<(&str, String)> = [
+    ("fill", "via.a m2 via.c m2 [$pad_join:via.a:via.b:0] [] | unseparated $pad_join:via.a:via.b:0 m2 n via.c m2 m [] 0 [] False\nvia.b m2 via.c m2 [$pad_join:via.a:via.b:0] [] | unseparated $pad_join:via.a:via.b:0 m2 n via.c m2 m [] 0 [] False"),
+    ("native fill", "via.p m2 rail m2 [$native_end:run.p:via.p] [] | unseparated $native_end:run.p:via.p m2 n rail m2 m [] 0 [] False"),
+    ]
+    .iter()
+    .map(|(n, t): &(&str, &str)| (*n, t.to_string()))
+    .collect();
+    assert_eq!(found, expected);
+}
+
+#[test]
+fn the_single_cuts_that_a_drawing_makes_are_the_pythons() {
+    // A hand-made drawing on sky130A: via v's one cut joining a's m1 and
+    // m2, via w's two joining b's, as the single-cut pass's targets count v
+    // or not, a statement names it, the solve chose two cuts at v, the
+    // targets count w, which draws none by one cut, or a statement keeps
+    // single cuts on v's net a; each answer the Python's
+    // (scratch/step7b/probe.py's `single_cuts_cases`).
+    let mut m = request_testing::first("sky130A");
+    m.placed.get_or_insert_default().shapes.clear();
+    let req = request(&m);
+    let tech = Tech::new(req.rules.clone()).expect("the rules");
+    let first_cut = tech.stack("m1", "m2").expect("a stack")[0];
+    let cut = tech.pdk().layout.cuts[first_cut].name.clone();
+    let mut nodes: Ordered<String, Node> = Ordered::new();
+    for name in ["v", "w"] {
+        nodes.insert(
+            name.into(),
+            request_testing::via(name, "m1", "m2", None, None),
+        );
+    }
+    let drawn_shape = |layer: &str, r: (i64, i64, i64, i64), net: &str| {
+        Shape::new(layer, Rect::new(r.0, r.1, r.2, r.3), net)
+    };
+    let shapes: Vec<(String, Shape)> = vec![
+        ("v".into(), drawn_shape("m1", (0, 0, 400, 400), "a")),
+        ("v".into(), drawn_shape("m2", (0, 0, 400, 400), "a")),
+        ("v".into(), drawn_shape(&cut, (100, 100, 250, 250), "a")),
+        ("w".into(), drawn_shape("m1", (1000, 0, 1400, 400), "b")),
+        ("w".into(), drawn_shape("m2", (1000, 0, 1400, 400), "b")),
+        ("w".into(), drawn_shape(&cut, (1100, 100, 1250, 250), "b")),
+        ("w".into(), drawn_shape(&cut, (1100, 260, 1250, 390), "b")),
+    ];
+    let set =
+        |items: &[&str]| -> BTreeSet<String> { items.iter().map(|s| s.to_string()).collect() };
+    let targets = |items: &[&str]| -> Ordered<String, BTreeSet<String>> {
+        let mut found = Ordered::new();
+        for v in items {
+            found.insert(v.to_string(), set(&[cut.as_str()]));
+        }
+        found
+    };
+    type Case<'a> = (
+        &'a str,
+        Ordered<String, BTreeSet<String>>,
+        BTreeSet<String>,
+        Vec<(String, Way)>,
+    );
+    let cases: Vec<Case<'_>> = vec![
+        ("counted", targets(&["v"]), set(&[]), vec![]),
+        ("not given", targets(&[]), set(&[]), vec![]),
+        ("stated", targets(&[]), set(&["v"]), vec![]),
+        (
+            "two chosen",
+            targets(&["v"]),
+            set(&[]),
+            vec![("v".into(), Way::X)],
+        ),
+        ("counted none", targets(&["w"]), set(&[]), vec![]),
+        ("a stated net", targets(&[]), set(&[]), vec![]),
+    ];
+    let mut found = Vec::new();
+    for (name, targets, stated, chosen) in cases {
+        let drawn = Drawn {
+            points: Vec::new(),
+            shapes: shapes.clone(),
+            constraints: 0,
+            runs: Vec::new(),
+            access_bounds: Vec::new(),
+            orders: Vec::new(),
+            pins: Vec::new(),
+            to_edges: Vec::new(),
+            meeting: Vec::new(),
+            kept: Vec::new(),
+            cuts_kept: Vec::new(),
+            cuts_chosen: chosen,
+            orders_chosen: Vec::new(),
+            vias_found: BTreeSet::new(),
+            named_cuts: Vec::new(),
+            orders_found: Vec::new(),
+            discovery: Default::default(),
+        };
+        let mut on = req.clone();
+        if name == "a stated net" {
+            on.stated = vec![statements::Stated::SingleCuts(statements::SingleCuts {
+                nets: vec!["a".into()],
+                why: "a trade-off".into(),
+                at: Vec::new(),
+            })];
+        }
+        let said = match check_single_cuts(&on, &tech, &drawn, &nodes, &targets, &stated) {
+            Ok(()) => "ok".to_string(),
+            Err(text) => format!("fault: {text}"),
+        };
+        found.push((name, said));
+    }
+    let expected: Vec<(&str, String)> = [
+    ("counted", "ok"),
+    ("not given", "fault: pair: the connections by one cut that the lowering drew aren't those that its solve counted, a fault of the lowering: v (via1), which the single-cut pass didn't give"),
+    ("stated", "ok"),
+    ("two chosen", "fault: pair: the connections by one cut that the lowering drew aren't those that its solve counted, a fault of the lowering: v: the solve counted none by one cut, the drawing makes via1"),
+    ("counted none", "fault: pair: the connections by one cut that the lowering drew aren't those that its solve counted, a fault of the lowering: v (via1), which the single-cut pass didn't give"),
+    ("a stated net", "ok"),
+    ]
+    .iter()
+    .map(|(n, t): &(&str, &str)| (*n, t.to_string()))
+    .collect();
+    assert_eq!(found, expected);
+}
