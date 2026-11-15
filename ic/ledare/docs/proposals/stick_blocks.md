@@ -195,25 +195,24 @@ against their blocks.
      fields that stay unset until the lowering returns them, after its port
      (lowering_in_rust.md, "Decided", 12).
 
-   6b. **The search for a better order of a channel's tracks,** which the
-   designer runs, never part of a build, before the pictures are removed, as the
-   user asks it built before this proposal is done. A frame's tracks keep their
-   written order strictly (decisions/authored_routing.md, "A diagram's orders
-   narrow the lowering's choices and never keep a layout legal, ..."), which
-   costs area where another order would pack better. The search frees one
-   channel's tracks at a time, the rest of the diagram strict, lowers every
-   declared variant on each PDK, and proposes an order of the channel's tracks,
-   and a merge of two tracks into one where no variant's wires on them pass each
-   other. It lowers the proposal strictly in every variant and shows the text's
-   diff, with a table of each variant's area and lowering time against the
-   diagram's; the designer accepts it into the text, or doesn't, and no lockfile
-   records it. Its premise is the StrongARM's: its tracks `t_M1_d_M10_d` and
-   `t_outp_outn_latch` written as one track took three of its variants, both of
-   gf180mcuD's and sky130A's four-track one, from +1.4 to +3.4 % over the order
-   that the lowering chose freely to +0.7 to +0.9 %, and sky130A's two-track
-   variant from +1.0 to +1.6 %, the 0.6 % that it costs, which is why the search
-   shows every variant. Its design is to be detailed: whether one channel freed
-   at a time finishes within the lowering's limits is being measured.
+   6b. **The search for a better track order,** which the designer runs, never
+   part of a build (stick_format.md, "Searching for a better track order";
+   decisions/authored_routing.md, "The search for a better track order proposes,
+   the designer accepts, ..."). A frame's tracks keep their written order
+   strictly (decisions/authored_routing.md, "A diagram's orders narrow the
+   lowering's choices and never keep a layout legal, ..."), which costs area
+   where another order would pack better.
+   `bazel run //ic/framework_tests:stick_search -- --block=<block> --output=<dir>`
+   draws the block's diagram strictly in every declared variant, frees each
+   channel's tracks and then every track at the build's limits, writes each
+   freed solve back as track edits, proposes single edits of each list's
+   neighbours besides, draws each candidate strictly in every variant, as one
+   text serves them all, combines those better everywhere, or better in
+   `--for`'s PDK, and prunes the combination; it writes the proposal's text, its
+   diff against the diagram, its report and a table into `<dir>`, and the
+   diagram only with `--apply`. Without `--for` it is a heuristic over the
+   candidates tried, not an optimum across the variants. No lockfile records it:
+   the designer accepts the proposal into the text, or doesn't.
 
    - Built: the track edits, its first MR (stick_format.md, "Editing tracks";
      decisions/authored_routing.md, "A track edit is one operation on the text,
@@ -255,10 +254,27 @@ against their blocks.
      build's limits, writes each back, and lowers each proposal strictly in
      parallel draws, its table and texts in a directory. On the StrongARM on
      gf180mcuD it proposed the freed solve's 285.7 µm², confirmed strictly,
-     against the strict 310.8; its MR gives every variant's. To come, 3b: every
-     declared variant at once, better everywhere or a trade-off, combination and
-     pruning, single edits, `--allow-loss`, the proposal's text, diff and
-     report, and `--apply`.
+     against the strict 310.8; its MR gives every variant's.
+   - Built: the search across the variants, 3b (decisions/authored_routing.md,
+     "The search for a better track order proposes, the designer accepts, ..."):
+     every declared variant at once, each variant's freed solves written back
+     and single edits of each list's neighbours (`stick_search::singles`) as
+     candidates, each drawn strictly in every variant and judged better
+     everywhere, a trade-off, no gain or failing (`stick_search::choose`);
+     `--for=<pdk>`, `--allow-loss`, the combination of the admitted candidates
+     and its pruning; what a freed solve did that edits can't express, with the
+     area left behind; the outputs, `proposal.stk`, `proposal.diff`,
+     `report.txtpb` (search_report.proto) and `table.md`; and `--apply`. Its
+     tests: the crate's, on made-up results, and
+     `//ic/framework_tests:stick_search_voltage_divider_test`, the search end to
+     end in the voltage divider's eight variants. On the StrongARM's four
+     variants, the compromise proposes four moves, −2.8, −2.4, −2.7 and −2.9 %;
+     for gf180mcuD three, −4.0 and −3.9 % there at −1.6 and −2.0 % on sky130A;
+     for sky130A the compromise's, as its better orders, as gf180mcuD's freed
+     solves, fail strictly on the other PDK. On the folded cascode it proposes
+     3627.5 µm² against 3714.3, its two ten-track channels and every track freed
+     needing raised limits, in 35 minutes at 24 draws at once. Its MR gives the
+     tables.
 
 7. **The pictures removed:** the `pictures/` package and renaming.py but
    `fingerprints`, which the double tail's authored test uses, the edit tool,

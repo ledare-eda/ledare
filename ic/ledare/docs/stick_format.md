@@ -1747,3 +1747,75 @@ It reads the file's shape alone, as the formatter does, and knows no block, so
 it makes the checks of the text alone: a merge's wires in each variant, and the
 result's checks, are `edit`'s, which a search makes, and `stick_check` checks
 the result in each variant. A split's `--wires` counts the track's wires from 1.
+
+## Searching for a better track order
+
+A frame's tracks keep their written order strictly (see
+[What the order binds](#what-the-order-binds)), which costs area where another
+order would pack better. The search finds such orders and proposes them as track
+edits (see [Editing tracks](#editing-tracks)), which the designer accepts into
+the text, or doesn't. It runs only when the designer asks, never in a build, and
+edits a diagram only with `--apply`:
+
+```text
+bazel run //ic/framework_tests:stick_search -- --block=<block> --output=<dir>
+    [--for=<pdk>] [--allow-loss=<percent>] [--singles=none] [--apply]
+    [--diagram=<path>] [--jobs=<count>]
+```
+
+It takes every declared variant of the block that its diagram is of, and the
+block's checked-in diagram, or any copy that `--diagram` names:
+
+1. It draws the diagram strictly in each variant, as a build would.
+2. In each variant, it frees each channel's tracks in turn, the tracks between
+   two neighbouring bands of `rows`, a row's `above` with the channel above it
+   and its `below` with the one below, and then every track, of their written
+   order (the expansion's `--free`), at the build's limits; a freed lowering
+   that meets a limit needs raised limits, which it reports.
+3. It writes each freed solve back as track edits: a track whose wires stand on
+   both sides of another of its list split, the tracks of each list ordered by
+   their heights, and neighbours at overlapping heights whose wires don't pass
+   each other merged. What the solve did that edits can't express, a wire of a
+   track standing above a wire of a list written above its own on their common
+   layer, it reports with the area left behind, whether or not the solve wrote
+   back as edits.
+4. It proposes single edits besides, of each list's neighbours alone: each swap,
+   each merge of two whose wires don't pass each other, and each split of a
+   track whose wires stand at two heights, of the counted variants' strict
+   draws, but those that a freed solve proposed; each with its image's edit, in
+   one sequence, where a `mirror_y` or a `half_turn` gives its tracks other
+   tracks as images. `--singles=none` leaves them out.
+5. It draws each candidate, a sequence of edits that `edit` accepts in every
+   variant, strictly in every variant, as one text serves them all, and judges
+   it against the diagram's draws. The counted variants are every variant, or
+   with `--for=<pdk>` that PDK's alone, where every other must still lower and
+   pass `finish` but needn't improve:
+   - **better everywhere** where every variant passes, no counted variant is
+     worse and one is better;
+   - a **trade-off** where some counted variant is better and another worse,
+     which the report lists with each variant's change;
+   - with `--allow-loss=<p>`, a candidate worse in a counted variant by at most
+     `p` per cent of its strict area is admitted where it gains in total: the
+     mean of the counted variants' changes, each in per cent of the variant's
+     own strict area, is below zero, so that a small variant weighs as a large
+     one.
+6. It combines the admitted candidates, the best first by that mean: the best of
+   the prefixes of that order, then, round by round, each further one whose
+   edits after the combination's still apply and make that mean strictly better,
+   measured against the diagram's draws. It prunes the combination: each edit
+   whose removal makes no counted variant worse is dropped. It draws the
+   proposal strictly in every variant.
+
+Without `--for`, the search is a heuristic over the candidates that it tries,
+not an optimum across the variants, as its report says. It never proposes an
+order under `when`: a block has one diagram. It writes into `<dir>` the
+proposal's text (`proposal.stk`), its unified diff against the diagram
+(`proposal.diff`), its report (`report.txtpb`, search_report.proto) and a table
+(`table.md`) of each variant's strict draw, each freed solve, each candidate's
+verdict and changes, and the proposal; nothing else is kept. The output is the
+search's own: it refuses one that holds the diagram, or anything but an earlier
+search's outputs, which it replaces whole. Every draw of the diagram is of the
+text read at the start, in a copy of its own. `--apply` writes the proposal into
+the diagram, only where every variant's draw of it passed and the diagram is
+still the text that the search read. No lockfile records a search: the diagram's
+text is its only record.

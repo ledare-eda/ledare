@@ -1,0 +1,134 @@
+// The search's report: what `stick_search` tried of a block's diagram in
+// every declared variant, how each candidate fared, and the proposal that it
+// makes (proposals/stick_blocks.md, step 6b). The search writes it in
+// binary, which ic/framework_tests' runner writes as text, report.txtpb,
+// beside the proposal's text and its diff.
+//
+// Without `--for`, the search is a heuristic over the candidates that it
+// tries, each variant's freed solves written back and single edits, which
+// it judges in every variant and combines where they are better
+// everywhere; it finds no optimum across the variants (`heuristic`).
+syntax = "proto3";
+
+package ledare.stick.search;
+
+message SearchReport {
+  string block = 1;
+  // The SHA-256 of the diagram's text, in hex.
+  string diagram_sha256 = 2;
+  // The variants, each "<variant> on <pdk>", in the order given.
+  repeated string variants = 3;
+  // The PDK whose variants count toward "better" (`--for`); empty where
+  // every variant counts, the compromise.
+  string counted_pdk = 4;
+  // `--allow-loss`, in per cent, where given.
+  optional double allow_loss = 5;
+  // What the mode is, in words: a heuristic over the candidates tried.
+  string heuristic = 6;
+  // Each variant's strict draw of the diagram as written.
+  repeated VariantResult strict = 7;
+  // Each freed draw.
+  repeated FreedRun freed = 8;
+  // Each candidate, in the order tried: each variant's freed solves
+  // written back, channel by channel and then every track, then the single
+  // edits.
+  repeated Candidate candidates = 9;
+  // The proposal, where the search makes one.
+  Proposal proposal = 10;
+}
+
+// A draw's result in a variant.
+message VariantResult {
+  string variant = 1;
+  bool passed = 2;
+  // The outcome in words: the area and size, or the failure.
+  string said = 3;
+  // The cell's area, width and height, in nm² and nm, where it passed.
+  int64 area = 4;
+  int64 width = 5;
+  int64 height = 6;
+  // Against the diagram's strict draw in the variant, in per cent, where
+  // both passed.
+  optional double change = 7;
+  // The lowering's CPU time, in seconds: informational, as no decision
+  // reads it.
+  double lowering_cpu = 8;
+}
+
+// A freed draw: of a variant, a channel's tracks or every track.
+message FreedRun {
+  string variant = 1;
+  // "the channel between `a` and `b`", or "every track".
+  string what = 2;
+  VariantResult result = 3;
+  // What of the solve track edits can't express, whether or not it wrote
+  // back as edits: its area left behind is the strict draw's of what it
+  // wrote back, or the diagram's where it wrote back nothing, less its own.
+  repeated Inexpressible inexpressible = 4;
+}
+
+// How a candidate fares against the diagram's strict draws.
+enum Verdict {
+  VERDICT_UNSPECIFIED = 0;
+  // It passes everywhere, no counted variant is worse, and one is better.
+  BETTER_EVERYWHERE = 1;
+  // Some counted variant is better and another worse.
+  TRADE_OFF = 2;
+  // Worse in some counted variant, but within `--allow-loss`, and better
+  // in total: the mean of the counted variants' changes, each in per cent
+  // of its own strict area, is below zero.
+  ADMITTED_LOSS = 3;
+  // No counted variant is better.
+  NO_GAIN = 4;
+  // It fails in some variant.
+  FAILS = 5;
+  // `stick_frontend::edit` refuses its edits in some variant.
+  EDITS_REFUSED = 6;
+}
+
+message Candidate {
+  // Where it comes from: "<what> freed in <variant>", or "a single edit".
+  repeated string sources = 1;
+  // Its edits, in the words that `stick_edit` takes.
+  repeated string edits = 2;
+  Verdict verdict = 3;
+  // Why, where it fails or is refused.
+  string why = 4;
+  repeated VariantResult results = 5;
+  // What of its freed solve the edits can't express.
+  repeated Inexpressible inexpressible = 6;
+}
+
+// A part of a freed solve that track edits can't express: a track that
+// stood beyond its list, among another list's tracks of its channel, as a
+// track of a row's `above` among the channel's run above the row, which no
+// edit moves between the two (stick_format.md, "Editing tracks").
+message Inexpressible {
+  string variant = 1;
+  string channel = 2;
+  // The track, and the list that it is of.
+  string track = 3;
+  string list = 4;
+  // The track of the list written above its own that one of its wires
+  // stood above, on a common layer.
+  string beyond = 6;
+  // The area that the proposal leaves behind of the freed solve there, in
+  // nm²: its strict area less the freed one, where both passed.
+  optional int64 area_left = 5;
+}
+
+message Proposal {
+  // Its edits, in order, after pruning.
+  repeated string edits = 1;
+  // The edits that pruning dropped, as their removal made no counted
+  // variant worse.
+  repeated string pruned = 2;
+  // The candidates combined, by their places in `candidates`.
+  repeated int32 combined = 3;
+  // Its strict draw in every variant.
+  repeated VariantResult results = 4;
+  // Whether every variant passed, which `--apply` asks.
+  bool confirmed = 5;
+  // Whether `--apply` wrote it into the diagram.
+  bool applied = 6;
+}

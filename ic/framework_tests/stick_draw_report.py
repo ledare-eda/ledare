@@ -60,6 +60,27 @@ PDKS = {
     "voltage_divider": ("gf180mcuD", "sky130A"),
 }
 
+# Each diagram's block's declared variants, as the BUILD file's
+# `_STICK_VARIANTS` gives them, by their targets' names.
+VARIANTS = {
+    "buck_stage": ("buck_stage",),
+    "current_dac": ("current_dac",),
+    "folded_cascode": ("folded_cascode",),
+    "miller_ota": ("miller_ota",),
+    "mirror_bank": ("mirror_bank",),
+    "strongarm": ("strongarm", "strongarm_four_tracks"),
+    "voltage_divider": (
+        "voltage_divider",
+        "voltage_divider_authored",
+        "voltage_divider_units2_2",
+        "voltage_divider_units2_2_authored",
+    ),
+}
+
+# The variants, on their PDKs, that a diagram isn't of, as the BUILD file's
+# `_STICK_FAILURES` gives them: its `require` refuses them.
+UNDRAWN = {("miller_ota", "sky130A")}
+
 _STAGES = {
     "declarations": pb.DECLARATIONS,
     "placement": pb.PLACEMENT,

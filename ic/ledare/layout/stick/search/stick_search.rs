@@ -1,95 +1,186 @@
-//! Searches one variant of a block for a better order of its diagram's
-//! tracks (proposals/stick_blocks.md, step 6b): draws it strictly, frees
-//! each channel's tracks in turn and then all of them, at the build's
-//! limits, writes what each freed lowering chose back as track edits, which
-//! the front end makes and checks in the variant, and draws each proposal
-//! strictly to confirm it. It writes into `--output` a table of what each
-//! gave, each proposal's text and edits, and every draw report, and keeps
-//! nothing else; it edits no diagram.
+//! Searches a block's diagram for a better order of its tracks in every
+//! declared variant at once (proposals/stick_blocks.md, step 6b;
+//! stick_format.md, "Searching for a better track order"):
+//!
+//! 1. draws the diagram strictly in each variant;
+//! 2. frees, in each variant, each channel of two tracks or more that stand
+//!    there, then every track, at the build's limits;
+//! 3. writes each freed solve back as track edits, and proposes single
+//!    edits of each list's neighbours besides (`--singles=none` leaves them
+//!    out);
+//! 4. draws each candidate, a text that `stick_frontend::edit` accepts in
+//!    every variant, strictly in every variant, as one text serves them
+//!    all, and judges it: better everywhere, a trade-off, no gain, or
+//!    failing (`stick_search::choose`);
+//! 5. combines the admitted candidates, confirms the combination in every
+//!    variant, and prunes each edit whose removal makes no counted variant
+//!    worse.
+//!
+//! The variants counted toward "better" are every variant, the compromise,
+//! or those of `--for=<pdk>`, where every other must still pass. Without
+//! `--for`, it is a heuristic over the candidates that it tries, not an
+//! optimum across the variants. `--allow-loss=<percent>` admits a candidate
+//! worse in a counted variant by at most that, where it gains in total.
+//!
+//! It writes into `--output` the proposal's text (`proposal.stk`), its
+//! unified diff against the diagram (`proposal.diff`), its report in binary
+//! (`report.binpb`, search_report.proto) and its table (`table.md`), and
+//! keeps nothing else. `--output` is its own: it refuses one that holds the
+//! diagram, or anything but an earlier search's outputs, which it replaces
+//! whole. Every draw of the diagram is of the text that it read at the
+//! start, in a file of its own. With `--apply`, it writes the proposal into
+//! the diagram, the only way that it edits one, where every variant's
+//! confirmation passed and the diagram is still the text that it read.
 //!
 //! ```text
-//! stick_search --block=<block> --variant=<variant> --pdk=<pdk>
-//!     --diagram=<block>.stk --draw=<stick_draw_report>
+//! stick_search --block=<block> --diagram=<block>.stk --draw=<stick_draw_report>
 //!     --descriptors=<descriptor set> --message=<parameters message>
 //!     --pdks=gf180mcuD,sky130A --pdk-descriptors=<pdk.proto's set>
-//!     --files=<parameters.binpb>:<circuit.binpb>:<images.binpb>:<pdk.binpb>
-//!     --output=<directory> [--jobs=<count>]
+//!     --variant=<name>:<pdk>:<parameters>:<circuit>:<images>:<pdk descriptor> ...
+//!     --output=<directory> [--for=<pdk>] [--allow-loss=<percent>]
+//!     [--singles=neighbours|none] [--apply] [--jobs=<count>]
 //! ```
 //!
 //! The draws are subprocesses of the draw program, `--jobs` at once, the
-//! machine's CPUs by default. Its decisions read no time: a proposal is
-//! judged by its strict draw's area alone, and the table lists them in the
-//! order of the text. Exits 0 where it wrote the table, 1 where the
-//! diagram's strict draw fails, 2 where its inputs don't read.
-//! ic/framework_tests' `stick_search` runs it for a block of the seven.
+//! machine's CPUs by default; no decision reads time or their order of
+//! completion. Exits 0 where it wrote its outputs, 1 where a strict draw of
+//! the diagram fails or `--apply` is refused, 2 where its inputs don't read.
 
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 use std::sync::{Arc, Mutex};
 
-use buffa::Message;
+use buffa::{EnumValue, Message, MessageField};
 use stick_frontend::{
-    DescriptorPool, DynamicMessage, Facts, Pdk, PdkLayers, Schema, VariantFacts, edit, read,
+    DescriptorPool, Document, DynamicMessage, Edit, Facts, Pdk, PdkLayers, Schema, VariantFacts,
+    edit, evaluate, read, resolve, switches,
 };
 use stick_search::channels::channels;
-use stick_search::outcome::{area, said};
-use stick_search::report::{DrawReport, Stage};
-use stick_search::writeback::write_back;
+use stick_search::choose::{self, Counting, Results, Verdict};
+use stick_search::diff::unified;
+use stick_search::outcome::{lowering_cpu, passed_area, said};
+use stick_search::report::DrawReport;
+use stick_search::search_report::{
+    self as sr, Candidate as CandidateReport, FreedRun, Inexpressible, Proposal, SearchReport,
+    VariantResult,
+};
+use stick_search::singles::images;
+use stick_search::singles::singles;
+use stick_search::writeback::{Inexpressible as InexpressiblePart, inexpressible, write_back};
+
+/// What the report and the table say the search is.
+const HEURISTIC: &str = "a heuristic over the candidates tried, each variant's freed solves \
+                         written back and single edits, each judged in every variant, those \
+                         admitted combined and pruned; not an optimum across the variants";
+
+/// A variant: its name, its PDK, and its files as `stick_check` takes them.
+struct Variant {
+    name: String,
+    pdk: String,
+    files: [String; 4],
+}
+
+impl Variant {
+    fn label(&self) -> String {
+        format!("{} on {}", self.name, self.pdk)
+    }
+}
 
 struct Args {
     block: String,
-    variant: String,
-    pdk: String,
     diagram: PathBuf,
     draw: PathBuf,
     descriptors: String,
     message: String,
     pdks: Vec<Pdk>,
     pdk_descriptors: String,
-    files: [String; 4],
+    variants: Vec<Variant>,
     output: PathBuf,
     jobs: usize,
+    counted_pdk: Option<String>,
+    allow_loss: Option<f64>,
+    singles: bool,
+    apply: bool,
 }
 
 fn args() -> Result<Args, String> {
     let mut flags: BTreeMap<String, String> = BTreeMap::new();
+    let mut variants = Vec::new();
+    let mut apply = false;
     for arg in std::env::args().skip(1) {
+        if arg == "--apply" {
+            apply = true;
+            continue;
+        }
         let Some((flag, value)) = arg.split_once('=') else {
             return Err(format!("{arg}: not --flag=value"));
         };
-        flags.insert(flag.to_string(), value.to_string());
+        if flag == "--variant" {
+            let parts: Vec<String> = value.split(':').map(String::from).collect();
+            let Ok([name, pdk, a, b, c, d]) = <[String; 6]>::try_from(parts) else {
+                return Err(format!(
+                    "{arg}: not --variant=name:pdk:parameters:circuit:images:pdk_descriptor"
+                ));
+            };
+            variants.push(Variant {
+                name,
+                pdk,
+                files: [a, b, c, d],
+            });
+        } else {
+            flags.insert(flag.to_string(), value.to_string());
+        }
     }
     let mut take = |flag: &str| {
         flags
             .remove(flag)
             .ok_or_else(|| format!("{flag} is required"))
     };
-    let files: Vec<String> = take("--files")?.split(':').map(String::from).collect();
-    let files = <[String; 4]>::try_from(files)
-        .map_err(|_| "--files is parameters:circuit:images:pdk".to_string())?;
     let found = Args {
         block: take("--block")?,
-        variant: take("--variant")?,
-        pdk: take("--pdk")?,
         diagram: take("--diagram")?.into(),
         draw: take("--draw")?.into(),
         descriptors: take("--descriptors")?,
         message: take("--message")?,
         pdks: take("--pdks")?.split(',').map(Pdk::new).collect(),
         pdk_descriptors: take("--pdk-descriptors")?,
-        files,
         output: take("--output")?.into(),
+        variants,
         jobs: match flags.remove("--jobs") {
             Some(jobs) => jobs
                 .parse()
                 .map_err(|_| format!("--jobs={jobs}: not a count"))?,
             None => std::thread::available_parallelism().map_or(1, |n| n.get()),
         },
+        counted_pdk: flags.remove("--for"),
+        allow_loss: match flags.remove("--allow-loss") {
+            Some(p) => Some(
+                p.parse::<f64>()
+                    .ok()
+                    .filter(|p| p.is_finite() && *p >= 0.0)
+                    .ok_or_else(|| format!("--allow-loss={p}: not a percentage"))?,
+            ),
+            None => None,
+        },
+        singles: match flags.remove("--singles").as_deref() {
+            None | Some("neighbours") => true,
+            Some("none") => false,
+            Some(other) => return Err(format!("--singles={other}: neighbours or none")),
+        },
+        apply,
     };
     if let Some(flag) = flags.keys().next() {
         return Err(format!("{flag}: no flag that it takes"));
+    }
+    if found.variants.is_empty() {
+        return Err("--variant is required".into());
+    }
+    if let Some(pdk) = &found.counted_pdk
+        && !found.variants.iter().any(|v| v.pdk == *pdk)
+    {
+        return Err(format!("--for={pdk}: no variant given is on it"));
     }
     Ok(found)
 }
@@ -98,9 +189,182 @@ fn read_file(path: impl AsRef<Path>) -> Result<Vec<u8>, String> {
     std::fs::read(path.as_ref()).map_err(|e| format!("{}: {e}", path.as_ref().display()))
 }
 
-/// A draw that the search asks for: of the diagram at `diagram`, its
-/// report written to `output`, the tracks that `free` names freed.
+fn write_file(path: impl AsRef<Path>, contents: impl AsRef<[u8]>) -> Result<(), String> {
+    std::fs::write(path.as_ref(), contents).map_err(|e| format!("{}: {e}", path.as_ref().display()))
+}
+
+/// The files that a search writes into its output, the runner's text of
+/// the report (`report.txtpb`) among them, as it writes the search's report
+/// as text there; and its work directory, `.work`, which it removes when it
+/// ends, but where it stops short.
+const OUTPUTS: &[&str] = &[
+    "proposal.stk",
+    "proposal.diff",
+    "report.binpb",
+    "report.txtpb",
+    "table.md",
+];
+const WORK: &str = ".work";
+
+/// A batch of strict draws of edited texts, each text in every variant.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Batch {
+    /// The candidates.
+    Candidate,
+    /// A round of the combination or the pruning, by its count.
+    Round(usize),
+    /// The proposal.
+    Proposal,
+}
+
+/// A file that the search writes in its work directory, which names it
+/// for the writer and recognizes it for the cleanup alike, so that the two
+/// can't drift apart.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum WorkFile {
+    /// The diagram's copy, `diagram.stk`.
+    Diagram,
+    /// A variant's strict draw's report, `strict_<v>.binpb`.
+    Strict(usize),
+    /// A freed draw's report, `freed_<k>.binpb`.
+    Freed(usize),
+    /// A batch's text, `<batch>_<k>.stk`.
+    Text(Batch, usize),
+    /// Its draw's report in a variant, `<batch>_<k>_<v>.binpb`.
+    Drawn(Batch, usize, usize),
+}
+
+impl WorkFile {
+    fn batch(batch: Batch) -> String {
+        match batch {
+            Batch::Candidate => "candidate".to_string(),
+            Batch::Round(n) => format!("round{n}"),
+            Batch::Proposal => "proposal".to_string(),
+        }
+    }
+
+    /// Its file's name.
+    fn name(self) -> String {
+        match self {
+            WorkFile::Diagram => "diagram.stk".to_string(),
+            WorkFile::Strict(v) => format!("strict_{v}.binpb"),
+            WorkFile::Freed(k) => format!("freed_{k}.binpb"),
+            WorkFile::Text(batch, k) => format!("{}_{k}.stk", Self::batch(batch)),
+            WorkFile::Drawn(batch, k, v) => format!("{}_{k}_{v}.binpb", Self::batch(batch)),
+        }
+    }
+
+    /// The file that `name` names, where it is one that [`WorkFile::name`]
+    /// gives, exactly: read back and named again, it is the same name.
+    fn of(name: &str) -> Option<WorkFile> {
+        let (stem, kind) = name.rsplit_once('.')?;
+        let parts: Vec<&str> = stem.split('_').collect();
+        let number = |s: &str| s.parse::<usize>().ok();
+        let batch = |s: &str| match s {
+            "candidate" => Some(Batch::Candidate),
+            "proposal" => Some(Batch::Proposal),
+            _ => s.strip_prefix("round").and_then(number).map(Batch::Round),
+        };
+        let found = match (kind, &parts[..]) {
+            ("stk", ["diagram"]) => WorkFile::Diagram,
+            ("binpb", ["strict", v]) => WorkFile::Strict(number(v)?),
+            ("binpb", ["freed", k]) => WorkFile::Freed(number(k)?),
+            ("stk", [b, k]) => WorkFile::Text(batch(b)?, number(k)?),
+            ("binpb", [b, k, v]) => WorkFile::Drawn(batch(b)?, number(k)?, number(v)?),
+            _ => return None,
+        };
+        (found.name() == name).then_some(found)
+    }
+}
+
+/// Makes `output` the search's own, before anything is written there: it
+/// refuses a `diagram` within it, which its outputs or its work could
+/// overwrite, and an `output` that holds anything that the search can't be
+/// shown to have written, leaving all of it in place; else it removes an
+/// earlier search's outputs, so that no stale proposal stays beside a new
+/// report. Its own are regular files of the names that it writes, and a
+/// work directory of regular files of the names that it writes there
+/// (`WorkFile`); a
+/// directory or a symlink under such a name is no file of its. Every entry
+/// is judged before any is removed, by its own metadata, never a link's
+/// target. Paths are compared canonicalized.
+fn prepare_output(output: &Path, diagram: &Path) -> Result<(), String> {
+    let canonical = |path: &Path| {
+        path.canonicalize()
+            .map_err(|e| format!("{}: {e}", path.display()))
+    };
+    let diagram = canonical(diagram)?;
+    if !output.exists() {
+        return std::fs::create_dir_all(output).map_err(|e| format!("{}: {e}", output.display()));
+    }
+    let within = canonical(output)?;
+    if diagram.starts_with(&within) {
+        return Err(format!(
+            "--diagram={} is within --output={}, whose files the search replaces: give it an \
+             --output elsewhere",
+            diagram.display(),
+            within.display()
+        ));
+    }
+    let refuse = |what: String| {
+        Err(format!(
+            "--output={} holds {what}, which no search writes: give an empty directory, or an \
+             earlier search's",
+            output.display()
+        ))
+    };
+    let entries = |directory: &Path| -> Result<Vec<(String, PathBuf, std::fs::FileType)>, String> {
+        let mut found = Vec::new();
+        for entry in
+            std::fs::read_dir(directory).map_err(|e| format!("{}: {e}", directory.display()))?
+        {
+            let entry = entry.map_err(|e| format!("{}: {e}", directory.display()))?;
+            let path = entry.path();
+            let kind = std::fs::symlink_metadata(&path)
+                .map_err(|e| format!("{}: {e}", path.display()))?
+                .file_type();
+            found.push((entry.file_name().to_string_lossy().into_owned(), path, kind));
+        }
+        Ok(found)
+    };
+    let mut files: Vec<PathBuf> = Vec::new();
+    let mut work: Option<PathBuf> = None;
+    for (name, path, kind) in entries(output)? {
+        if OUTPUTS.contains(&name.as_str()) && kind.is_file() {
+            files.push(path);
+        } else if name == WORK && kind.is_dir() {
+            for (inner, inner_path, inner_kind) in entries(&path)? {
+                if !(WorkFile::of(&inner).is_some() && inner_kind.is_file()) {
+                    return refuse(format!("{WORK}/{inner}"));
+                }
+                files.push(inner_path);
+            }
+            work = Some(path);
+        } else {
+            let what = if kind.is_symlink() {
+                format!("{name}, a symbolic link")
+            } else if kind.is_dir() {
+                format!("{name}, a directory")
+            } else {
+                name
+            };
+            return refuse(what);
+        }
+    }
+    for path in files {
+        std::fs::remove_file(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+    }
+    if let Some(work) = work {
+        std::fs::remove_dir(&work).map_err(|e| format!("{}: {e}", work.display()))?;
+    }
+    Ok(())
+}
+
+/// A draw that the search asks for: of the variant at `variant`, of the
+/// diagram at `diagram`, its report written to `output`, the tracks that
+/// `free` names freed.
 struct Draw {
+    variant: usize,
     diagram: PathBuf,
     output: PathBuf,
     free: Option<String>,
@@ -136,11 +400,12 @@ fn draw_all(args: &Args, draws: Vec<Draw>) -> Vec<Result<DrawReport, String>> {
 }
 
 fn draw_one(args: &Args, draw: &Draw) -> Result<DrawReport, String> {
+    let variant = &args.variants[draw.variant];
     let mut command = Command::new(&args.draw);
     command
         .arg(format!("--block={}", args.block))
-        .arg(format!("--variant={}", args.variant))
-        .arg(format!("--pdk={}", args.pdk))
+        .arg(format!("--variant={}", variant.name))
+        .arg(format!("--pdk={}", variant.pdk))
         .arg(format!("--diagram={}", draw.diagram.display()))
         .arg(format!("--output={}", draw.output.display()));
     if let Some(free) = &draw.free {
@@ -159,18 +424,112 @@ fn draw_one(args: &Args, draw: &Draw) -> Result<DrawReport, String> {
         .map_err(|e| format!("{}: {e}", draw.output.display()))
 }
 
-/// The lowering's CPU, informational: no decision reads it.
-fn lowering_cpu(report: &DrawReport) -> String {
-    report
-        .work
-        .as_option()
-        .and_then(|work| {
-            work.cpu
-                .iter()
-                .find(|t| t.stage.as_known() == Some(Stage::LOWERING))
-                .map(|t| format!("{:.1} s", t.seconds))
-        })
-        .unwrap_or_else(|| "-".to_string())
+/// A variant's result of a draw, against its strict area `base`.
+fn result_of(label: &str, drawn: &Result<DrawReport, String>, base: Option<i64>) -> VariantResult {
+    let mut found = VariantResult {
+        variant: label.to_string(),
+        ..Default::default()
+    };
+    match drawn {
+        Ok(report) => {
+            found.said = said(report);
+            found.lowering_cpu = lowering_cpu(report);
+            if let Some(area) = passed_area(report) {
+                found.passed = true;
+                found.area = area;
+                if let Some(cell) = report.cell.as_option() {
+                    found.width = cell.width;
+                    found.height = cell.height;
+                }
+                if let Some(base) = base {
+                    found.change = Some((area - base) as f64 / base as f64 * 100.0);
+                }
+            }
+        }
+        Err(error) => found.said = error.clone(),
+    }
+    found
+}
+
+/// A candidate as the search gathers it: its sources, its edits, and the
+/// parts of its freed solves that they can't express, each with its
+/// variant.
+struct Gathered {
+    sources: Vec<String>,
+    edits: Vec<Edit>,
+    inexpressible: Vec<(usize, InexpressiblePart)>,
+}
+
+/// The search's context: its arguments, its diagram, each variant's facts,
+/// and where it draws.
+struct Search<'a> {
+    args: &'a Args,
+    text: String,
+    /// The text that it read, in a file of its own, which every draw of
+    /// the diagram reads.
+    snapshot: PathBuf,
+    document: Document,
+    variants: Vec<VariantFacts<'a>>,
+    work: PathBuf,
+    labels: Vec<String>,
+}
+
+impl Search<'_> {
+    /// The text of `edits` made on the diagram, checked in every variant;
+    /// or why `edit` refuses them.
+    fn edited(&self, edits: &[Edit]) -> Result<String, String> {
+        edit(&self.text, &self.document, edits, &self.variants)
+            .map(|(text, _)| text)
+            .map_err(|refusal| {
+                refusal.diagnostics.first().map_or_else(String::new, |d| {
+                    if d.variants.is_empty() {
+                        d.message.clone()
+                    } else {
+                        format!("{} (in {})", d.message, d.variants.join(", "))
+                    }
+                })
+            })
+    }
+
+    /// Each of `texts` drawn strictly in every variant, its reports by
+    /// variant, `batch` naming their files.
+    fn confirm(
+        &self,
+        batch: Batch,
+        texts: &[String],
+    ) -> Result<Vec<Vec<Result<DrawReport, String>>>, String> {
+        let mut draws = Vec::new();
+        for (k, text) in texts.iter().enumerate() {
+            let path = self.work.join(WorkFile::Text(batch, k).name());
+            write_file(&path, text)?;
+            for v in 0..self.variants.len() {
+                draws.push(Draw {
+                    variant: v,
+                    diagram: path.clone(),
+                    output: self.work.join(WorkFile::Drawn(batch, k, v).name()),
+                    free: None,
+                });
+            }
+        }
+        let mut drawn = draw_all(self.args, draws).into_iter();
+        Ok(texts
+            .iter()
+            .map(|_| {
+                (0..self.variants.len())
+                    .map(|_| drawn.next().expect("a draw"))
+                    .collect()
+            })
+            .collect())
+    }
+
+    /// The results, by variant, of draws in every variant.
+    fn results(&self, drawn: &[Result<DrawReport, String>]) -> Results {
+        self.labels
+            .iter()
+            .zip(drawn)
+            .map(|(label, d)| (label.clone(), d.as_ref().ok().and_then(passed_area)))
+            .collect()
+    }
 }
 
 fn main() -> ExitCode {
@@ -186,6 +545,8 @@ fn main() -> ExitCode {
 
 fn run() -> Result<bool, String> {
     let args = args()?;
+    // Before anything is written: the output is the search's alone.
+    prepare_output(&args.output, &args.diagram)?;
     let pool = Arc::new(
         DescriptorPool::decode(&read_file(&args.descriptors)?)
             .map_err(|e| format!("{}: {e}", args.descriptors))?,
@@ -209,201 +570,617 @@ fn run() -> Result<bool, String> {
             .map(|d| d.render(&name, &text))
             .collect::<String>()
     })?;
-    let [parameters, circuit, images, descriptor] = &args.files;
-    let mut values = DynamicMessage::new_by_name(pool.clone(), &args.message)
-        .ok_or_else(|| format!("the descriptor set has no {}", args.message))?;
-    values
-        .merge(&read_file(parameters)?)
-        .map_err(|e| format!("{parameters}: {e}"))?;
-    let layers = PdkLayers::decode(&pdk_pool, &read_file(descriptor)?)
-        .map_err(|e| format!("{descriptor}: {e}"))?;
-    let facts = Facts::decode(&read_file(circuit)?, &read_file(images)?, layers)
-        .map_err(|e| format!("{circuit}: {e}"))?;
-    let label = format!("{} on {}", args.variant, args.pdk);
-    let variants = [VariantFacts {
-        name: label.clone(),
-        parameters: &values,
-        pdk: Pdk::new(&args.pdk),
-        facts: &facts,
-    }];
-    let output = &args.output;
-    let reports = output.join("reports");
-    let candidates = output.join("candidates");
-    for directory in [output, &reports, &candidates] {
-        std::fs::create_dir_all(directory).map_err(|e| format!("{}: {e}", directory.display()))?;
+    let mut loaded = Vec::new();
+    for variant in &args.variants {
+        let [parameters, circuit, images, descriptor] = &variant.files;
+        let mut values = DynamicMessage::new_by_name(pool.clone(), &args.message)
+            .ok_or_else(|| format!("the descriptor set has no {}", args.message))?;
+        values
+            .merge(&read_file(parameters)?)
+            .map_err(|e| format!("{parameters}: {e}"))?;
+        let layers = PdkLayers::decode(&pdk_pool, &read_file(descriptor)?)
+            .map_err(|e| format!("{descriptor}: {e}"))?;
+        let facts = Facts::decode(&read_file(circuit)?, &read_file(images)?, layers)
+            .map_err(|e| format!("{circuit}: {e}"))?;
+        loaded.push((values, facts));
     }
-    let mut table = format!("# The search of {} on {label}\n\n", args.block);
+    let labels: Vec<String> = args.variants.iter().map(Variant::label).collect();
+    let variants: Vec<VariantFacts> = args
+        .variants
+        .iter()
+        .zip(&loaded)
+        .map(|(v, (values, facts))| VariantFacts {
+            name: v.label(),
+            parameters: values,
+            pdk: Pdk::new(&v.pdk),
+            facts,
+        })
+        .collect();
+    let work = args.output.join(WORK);
+    std::fs::create_dir_all(&work).map_err(|e| format!("{}: {e}", work.display()))?;
+    // Every draw of the diagram is of the text read now, whatever becomes of
+    // its file meanwhile.
+    let snapshot = work.join(WorkFile::Diagram.name());
+    write_file(&snapshot, &text)?;
+    let search = Search {
+        args: &args,
+        text,
+        snapshot,
+        document,
+        variants,
+        work: work.clone(),
+        labels,
+    };
+    let found = search_all(&search);
+    // Nothing but the outputs is kept.
+    let _ = std::fs::remove_dir_all(&work);
+    found
+}
 
-    // The diagram, strictly.
-    let strict = draw_all(
-        &args,
-        vec![Draw {
-            diagram: args.diagram.clone(),
-            output: reports.join("strict.binpb"),
-            free: None,
-        }],
-    )
-    .remove(0)?;
-    let _ = writeln!(
-        table,
-        "Strict: {}, lowering {} of CPU (informational).\n",
-        said(&strict),
-        lowering_cpu(&strict)
-    );
-    let Some(base) = area(&strict) else {
-        // No proposal is judged against a draw that fails: the search stops.
-        if let Some(outcome) = strict.outcome.as_option() {
-            let _ = writeln!(table, "```text\n{}\n```", outcome.message.trim_end());
-        }
-        std::fs::write(output.join("table.md"), &table)
-            .map_err(|e| format!("{}: {e}", output.display()))?;
-        print!("{table}");
-        return Ok(false);
+fn search_all(s: &Search) -> Result<bool, String> {
+    let args = s.args;
+    let counting = Counting {
+        counted: args
+            .variants
+            .iter()
+            .filter(|v| args.counted_pdk.as_ref().is_none_or(|p| *p == v.pdk))
+            .map(Variant::label)
+            .collect(),
+        allow_loss: args.allow_loss,
+    };
+    let mut report = SearchReport {
+        block: args.block.clone(),
+        variants: s.labels.clone(),
+        counted_pdk: args.counted_pdk.clone().unwrap_or_default(),
+        allow_loss: args.allow_loss,
+        heuristic: match &args.counted_pdk {
+            Some(pdk) => format!(
+                "for {pdk}: only its variants count toward better, and every other must pass; \
+                 {HEURISTIC}"
+            ),
+            None => format!("the compromise over every variant: {HEURISTIC}"),
+        },
+        ..Default::default()
     };
 
-    // Each channel of two tracks or more that stand in the variant, then all.
-    let standing: Vec<String> = strict
-        .frames
+    // 1. The diagram, strictly.
+    let strict = draw_all(
+        args,
+        (0..args.variants.len())
+            .map(|v| Draw {
+                variant: v,
+                diagram: s.snapshot.clone(),
+                output: s.work.join(WorkFile::Strict(v).name()),
+                free: None,
+            })
+            .collect(),
+    );
+    report.strict = s
+        .labels
         .iter()
-        .flat_map(|f| &f.tracks)
-        .map(|t| t.label.clone())
+        .zip(&strict)
+        .map(|(label, d)| result_of(label, d, None))
         .collect();
-    // Each: what it frees in words, `--free`'s value, of the tracks that
-    // stand, and the channel's tracks, which the write-back edits, those of
-    // other variants too, which stand nowhere here.
-    let mut frees: Vec<(String, String, Vec<String>)> = Vec::new();
-    for channel in channels(&document) {
-        let tracks: Vec<&String> = channel.tracks().filter(|t| standing.contains(*t)).collect();
-        if tracks.len() > 1 {
-            let joined: Vec<&str> = tracks.iter().map(|t| t.as_str()).collect();
-            frees.push((
-                format!("the channel {}", channel.name),
-                joined.join(","),
-                channel.tracks().cloned().collect(),
-            ));
+    if let Some(Ok(first)) = strict.first() {
+        report.diagram_sha256 = first.diagram_sha256.clone();
+    }
+    let base = s.results(&strict);
+    if base.values().any(Option::is_none) {
+        // No candidate is judged against a draw that fails: the search stops.
+        write_outputs(s, &report, &counting, None)?;
+        return Ok(false);
+    }
+    let strict: Vec<DrawReport> = strict.into_iter().map(|d| d.expect("passed")).collect();
+
+    // 2. Each variant's frees: each channel of two tracks or more that stand
+    // there, then every track.
+    let mut frees: Vec<(usize, String, String, Vec<String>)> = Vec::new();
+    for (v, drawn) in strict.iter().enumerate() {
+        let standing: BTreeSet<String> = drawn
+            .frames
+            .iter()
+            .flat_map(|f| &f.tracks)
+            .map(|t| t.label.clone())
+            .collect();
+        for channel in channels(&s.document) {
+            let tracks: Vec<&String> = channel.tracks().filter(|t| standing.contains(*t)).collect();
+            if tracks.len() > 1 {
+                let joined: Vec<&str> = tracks.iter().map(|t| t.as_str()).collect();
+                frees.push((
+                    v,
+                    format!("the channel {}", channel.name),
+                    joined.join(","),
+                    channel.tracks().cloned().collect(),
+                ));
+            }
+        }
+        if standing.len() > 1 {
+            frees.push((v, "every track".into(), "*".into(), Vec::new()));
         }
     }
-    frees.push(("every track".to_string(), "*".to_string(), Vec::new()));
     let freed = draw_all(
-        &args,
+        args,
         frees
             .iter()
             .enumerate()
-            .map(|(k, (_, free, _))| Draw {
-                diagram: args.diagram.clone(),
-                output: reports.join(format!("freed_{k}.binpb")),
+            .map(|(k, (v, _, free, _))| Draw {
+                variant: *v,
+                diagram: s.snapshot.clone(),
+                output: s.work.join(WorkFile::Freed(k).name()),
                 free: Some(free.clone()),
             })
             .collect(),
     );
 
-    // Each freed lowering written back, and checked.
-    let mut proposals: Vec<(usize, Vec<String>, String)> = Vec::new();
-    let mut rows: Vec<[String; 5]> = Vec::new();
-    for (k, ((what, free, scope), report)) in frees.iter().zip(&freed).enumerate() {
-        let report = match report {
-            Ok(report) => report,
-            Err(error) => {
-                rows.push([
-                    what.clone(),
-                    error.clone(),
-                    "-".into(),
-                    "-".into(),
-                    "-".into(),
-                ]);
-                continue;
-            }
-        };
-        let freed_said = said(report);
-        if area(report).is_none() {
-            rows.push([what.clone(), freed_said, "-".into(), "-".into(), "-".into()]);
-            continue;
-        }
-        let edits = write_back(&document, report, |t| {
-            free == "*" || scope.iter().any(|s| s == t)
+    // 3. The candidates: the freed solves written back, then the singles.
+    let mut gathered: Vec<Gathered> = Vec::new();
+    let mut by_words: BTreeMap<Vec<String>, usize> = BTreeMap::new();
+    let mut freed_area: BTreeMap<(usize, usize), i64> = BTreeMap::new();
+    // Of each freed run whose solve edits can't wholly express: its place in
+    // `report.freed`, its candidate's where it wrote back as one, its
+    // variant and its area.
+    let mut left_behind: Vec<(usize, Option<usize>, usize, i64)> = Vec::new();
+    for ((v, what, free, scope), drawn) in frees.iter().zip(&freed) {
+        let label = &s.labels[*v];
+        report.freed.push(FreedRun {
+            variant: label.clone(),
+            what: what.clone(),
+            result: MessageField::some(result_of(label, drawn, base[label])),
+            ..Default::default()
         });
+        let Ok(drawn) = drawn else { continue };
+        let Some(area) = passed_area(drawn) else {
+            continue;
+        };
+        let frees_it = |t: &str| free == "*" || scope.iter().any(|x| x == t);
+        // What edits can't express, whether or not the solve writes back.
+        let parts = inexpressible(&s.document, drawn, frees_it);
+        let run = report.freed.len() - 1;
+        for part in &parts {
+            report.freed[run].inexpressible.push(Inexpressible {
+                variant: label.clone(),
+                channel: part.channel.clone(),
+                track: part.track.clone(),
+                list: part.list.clone(),
+                beyond: part.beyond.clone(),
+                ..Default::default()
+            });
+        }
+        let edits = write_back(&s.document, drawn, frees_it);
         if edits.is_empty() {
-            rows.push([
-                what.clone(),
-                freed_said,
-                "none: it keeps the written order".into(),
-                "-".into(),
-                "-".into(),
-            ]);
+            if !parts.is_empty() {
+                left_behind.push((run, None, *v, area));
+            }
             continue;
         }
         let words: Vec<String> = edits.iter().map(ToString::to_string).collect();
-        match edit(&text, &document, &edits, &variants) {
-            Ok((edited, _)) => {
-                let path = candidates.join(format!("{k}.stk"));
-                std::fs::write(&path, &edited).map_err(|e| format!("{}: {e}", path.display()))?;
-                let list = candidates.join(format!("{k}.edits"));
-                std::fs::write(&list, words.join("\n") + "\n")
-                    .map_err(|e| format!("{}: {e}", list.display()))?;
-                proposals.push((k, words, freed_said));
+        let index = *by_words.entry(words).or_insert_with(|| {
+            gathered.push(Gathered {
+                sources: Vec::new(),
+                edits,
+                inexpressible: Vec::new(),
+            });
+            gathered.len() - 1
+        });
+        gathered[index]
+            .sources
+            .push(format!("{what} freed in {label}"));
+        freed_area.insert((index, *v), area);
+        if !parts.is_empty() {
+            left_behind.push((run, Some(index), *v, area));
+        }
+        for part in parts {
+            gathered[index].inexpressible.push((*v, part));
+        }
+    }
+    let proposed: BTreeSet<String> = gathered
+        .iter()
+        .flat_map(|g| g.edits.iter().map(ToString::to_string))
+        .collect();
+    if args.singles {
+        // Each track's image under the statements that turn a frame top to
+        // bottom, in the variants as `resolve` judges them, which a single
+        // edit is made with.
+        let resolved: Vec<_> = s
+            .variants
+            .iter()
+            .filter_map(|v| {
+                let values = evaluate(&s.document, v.parameters, v.pdk.clone()).ok()?;
+                let switches = switches(&s.document, v.parameters, v.pdk.clone());
+                resolve(&s.document, &switches, &values, v.facts).ok()
+            })
+            .collect();
+        let images = images(&resolved);
+        for (v, drawn) in strict.iter().enumerate() {
+            if !counting.counted.contains(&s.labels[v]) {
+                continue;
             }
-            Err(refusal) => {
-                let why = refusal
-                    .diagnostics
-                    .first()
-                    .map_or_else(String::new, |d| d.message.clone());
-                rows.push([
-                    what.clone(),
-                    freed_said,
-                    format!("{} edits, refused: {why}", edits.len()),
-                    "-".into(),
-                    "-".into(),
-                ]);
+            for sequence in singles(&s.document, drawn, &images) {
+                let words: Vec<String> = sequence.iter().map(ToString::to_string).collect();
+                if proposed.contains(&words[0]) || by_words.contains_key(&words) {
+                    continue;
+                }
+                by_words.insert(words, gathered.len());
+                gathered.push(Gathered {
+                    sources: vec!["a single edit".into()],
+                    edits: sequence,
+                    inexpressible: Vec::new(),
+                });
             }
         }
     }
 
-    // Each proposal, strictly.
-    let confirmed = draw_all(
-        &args,
-        proposals
-            .iter()
-            .map(|(k, ..)| Draw {
-                diagram: candidates.join(format!("{k}.stk")),
-                output: reports.join(format!("candidate_{k}.binpb")),
-                free: None,
-            })
-            .collect(),
-    );
-    for ((k, words, freed_said), report) in proposals.iter().zip(confirmed) {
-        let (strict_said, delta) = match &report {
-            Ok(report) => (
-                said(report),
-                area(report).map_or("-".into(), |a| {
-                    format!("{:+.1} µm² ({:+.1} %)", a - base, (a - base) / base * 100.0)
-                }),
-            ),
-            Err(error) => (error.clone(), "-".into()),
-        };
-        rows.push([
-            frees[*k].0.clone(),
-            freed_said.clone(),
-            format!("{} edits (candidates/{k}.edits)", words.len()),
-            strict_said,
-            delta,
-        ]);
-    }
-    // In the order of the text: the channels', then every track's.
-    let order: BTreeMap<&str, usize> = frees
+    // 4. Each candidate checked in every variant, and drawn strictly there.
+    let checked: Vec<Result<String, String>> =
+        gathered.iter().map(|g| s.edited(&g.edits)).collect();
+    let texts: Vec<String> = checked
         .iter()
-        .enumerate()
-        .map(|(k, (w, ..))| (w.as_str(), k))
+        .filter_map(|c| c.as_ref().ok().cloned())
         .collect();
-    rows.sort_by_key(|row| order.get(row[0].as_str()).copied().unwrap_or(usize::MAX));
-    table.push_str(
-        "| Freed | Freed lowering | Write-back | Strict lowering | Against the strict |\n",
-    );
-    table.push_str("| -- | -- | -- | -- | -- |\n");
-    for row in &rows {
-        let _ = writeln!(table, "| {} |", row.join(" | "));
+    let mut confirmed = s.confirm(Batch::Candidate, &texts)?.into_iter();
+    let mut admitted: Vec<(Vec<Edit>, Results)> = Vec::new();
+    let mut admitted_from: Vec<usize> = Vec::new();
+    let mut confirmed_results: BTreeMap<usize, Results> = BTreeMap::new();
+    for (i, (g, check)) in gathered.iter().zip(&checked).enumerate() {
+        let mut candidate = CandidateReport {
+            sources: g.sources.clone(),
+            edits: g.edits.iter().map(ToString::to_string).collect(),
+            ..Default::default()
+        };
+        match check {
+            Err(why) => {
+                candidate.verdict = EnumValue::from(sr::Verdict::EDITS_REFUSED);
+                candidate.why = why.clone();
+            }
+            Ok(_) => {
+                let drawn = confirmed.next().expect("a confirmation of each candidate");
+                candidate.results = s
+                    .labels
+                    .iter()
+                    .zip(&drawn)
+                    .map(|(label, d)| result_of(label, d, base[label]))
+                    .collect();
+                let results = s.results(&drawn);
+                confirmed_results.insert(i, results.clone());
+                let verdict = choose::judge(&base, &results, &counting);
+                candidate.verdict = EnumValue::from(match &verdict {
+                    Verdict::Better => sr::Verdict::BETTER_EVERYWHERE,
+                    Verdict::TradeOff => sr::Verdict::TRADE_OFF,
+                    Verdict::AdmittedLoss => sr::Verdict::ADMITTED_LOSS,
+                    Verdict::NoGain => sr::Verdict::NO_GAIN,
+                    Verdict::Fails(variant) => {
+                        candidate.why = format!("it fails in {variant}");
+                        sr::Verdict::FAILS
+                    }
+                });
+                for (v, part) in &g.inexpressible {
+                    let label = &s.labels[*v];
+                    let left = match (
+                        results.get(label).copied().flatten(),
+                        freed_area.get(&(i, *v)),
+                    ) {
+                        (Some(strict), Some(freed)) => Some(strict - freed),
+                        _ => None,
+                    };
+                    candidate.inexpressible.push(Inexpressible {
+                        variant: label.clone(),
+                        channel: part.channel.clone(),
+                        track: part.track.clone(),
+                        list: part.list.clone(),
+                        beyond: part.beyond.clone(),
+                        area_left: left,
+                        ..Default::default()
+                    });
+                }
+                if verdict.admitted() {
+                    admitted.push((g.edits.clone(), results));
+                    admitted_from.push(i);
+                }
+            }
+        }
+        report.candidates.push(candidate);
     }
-    std::fs::write(output.join("table.md"), &table)
-        .map_err(|e| format!("{}: {e}", output.display()))?;
+    // What each freed solve leaves behind that edits can't express: the
+    // strict draw's area of what it wrote back, or the diagram's where it
+    // wrote back nothing, less its own.
+    for (run, candidate, v, area) in left_behind {
+        let label = &s.labels[v];
+        let strict = match candidate {
+            Some(i) => confirmed_results
+                .get(&i)
+                .and_then(|r| r.get(label).copied().flatten()),
+            None => base[label],
+        };
+        for part in &mut report.freed[run].inexpressible {
+            part.area_left = strict.map(|strict| strict - area);
+        }
+    }
+
+    // 5. The admitted candidates combined, confirmed and pruned.
+    let mut round = 0;
+    let mut confirm = |sequences: &[Vec<Edit>]| -> Vec<Option<Results>> {
+        round += 1;
+        let checked: Vec<Option<String>> = sequences.iter().map(|e| s.edited(e).ok()).collect();
+        let texts: Vec<String> = checked.iter().flatten().cloned().collect();
+        let Ok(drawn) = s.confirm(Batch::Round(round), &texts) else {
+            return sequences.iter().map(|_| None).collect();
+        };
+        let mut drawn = drawn.into_iter();
+        checked
+            .iter()
+            .map(|c| {
+                c.as_ref()
+                    .map(|_| s.results(&drawn.next().expect("a draw")))
+            })
+            .collect()
+    };
+    let mut proposal = None;
+    if let Some(combined) = choose::combine(&base, &counting, &admitted, &mut confirm) {
+        let (kept, pruned, _) = choose::prune(&counting, &combined, &mut confirm);
+        let text = s.edited(&kept)?;
+        let drawn = s
+            .confirm(Batch::Proposal, std::slice::from_ref(&text))?
+            .remove(0);
+        let results: Vec<VariantResult> = s
+            .labels
+            .iter()
+            .zip(&drawn)
+            .map(|(label, d)| result_of(label, d, base[label]))
+            .collect();
+        let confirmed = results.iter().all(|r| r.passed);
+        report.proposal = MessageField::some(Proposal {
+            edits: kept.iter().map(ToString::to_string).collect(),
+            pruned: pruned.iter().map(ToString::to_string).collect(),
+            combined: combined
+                .combined
+                .iter()
+                .map(|&k| admitted_from[k] as i32)
+                .collect(),
+            results,
+            confirmed,
+            ..Default::default()
+        });
+        proposal = Some(text);
+    }
+    write_outputs(s, &report, &counting, proposal.as_deref())
+}
+
+/// A result's change in per cent, its area where it has no base, or its
+/// failure.
+fn change(result: &VariantResult) -> String {
+    match (result.passed, result.change) {
+        (true, Some(c)) => format!("{c:+.1} %"),
+        (true, None) => format!("{:.1} µm²", result.area as f64 / 1e6),
+        (false, _) => result.said.clone(),
+    }
+}
+
+/// Writes the outputs, `proposal` the proposal's text where the search
+/// makes one, and applies it where `--apply` asks and every variant's
+/// confirmation passed; whether every strict draw passed and nothing that
+/// was asked was refused.
+fn write_outputs(
+    s: &Search,
+    report: &SearchReport,
+    counting: &Counting,
+    proposal: Option<&str>,
+) -> Result<bool, String> {
+    let args = s.args;
+    let output = &args.output;
+    let mut report = report.clone();
+    let mut done = report.strict.iter().all(|r| r.passed);
+    let mut table = format!("# The search of {}\n\n", args.block);
+    let _ = writeln!(table, "Mode: {}.\n", report.heuristic);
+    if let Some(p) = args.allow_loss {
+        let _ = writeln!(
+            table,
+            "`--allow-loss={p}`: a counted variant may be up to {p} % worse where the mean of \
+             the counted variants' changes, each in per cent of its own strict area, is below \
+             zero.\n"
+        );
+    }
+    table.push_str(
+        "## Strict\n\n| Variant | Counted | Strict | Lowering CPU (informational) |\n\
+         | -- | -- | -- | -- |\n",
+    );
+    for r in &report.strict {
+        let counted = if counting.counted.contains(&r.variant) {
+            "yes"
+        } else {
+            "no"
+        };
+        let _ = writeln!(
+            table,
+            "| {} | {counted} | {} | {:.1} s |",
+            r.variant, r.said, r.lowering_cpu
+        );
+    }
+    if !done {
+        table.push_str("\nA strict draw fails: no candidate is judged against it.\n");
+    }
+    if !report.freed.is_empty() {
+        table.push_str(
+            "\n## Freed solves\n\n| Variant | Freed | Result | Against the strict |\n\
+             | -- | -- | -- | -- |\n",
+        );
+        for f in &report.freed {
+            let r = f.result.as_option().cloned().unwrap_or_default();
+            let _ = writeln!(
+                table,
+                "| {} | {} | {} | {} |",
+                f.variant,
+                f.what,
+                r.said,
+                change(&r)
+            );
+        }
+    }
+    let parts: Vec<String> = report
+        .freed
+        .iter()
+        .flat_map(|f| {
+            f.inexpressible.iter().map(move |p| {
+                let left = p
+                    .area_left
+                    .map_or("-".into(), |a| format!("{:+.1} µm²", a as f64 / 1e6));
+                format!(
+                    "- {} freed in {}: `{}` of {} stood above `{}` on a common layer; what it \
+                     writes back leaves {left} of the freed solve behind",
+                    f.what, p.variant, p.track, p.list, p.beyond
+                )
+            })
+        })
+        .collect();
+    if !parts.is_empty() {
+        table.push_str("\nWhat the freed solves did that edits can't express:\n\n");
+        table.push_str(&parts.join("\n"));
+        table.push('\n');
+    }
+    if !report.candidates.is_empty() {
+        let _ = write!(
+            table,
+            "\n## Candidates\n\n| # | Sources | Edits | Verdict |"
+        );
+        for label in &s.labels {
+            let _ = write!(table, " {label} |");
+        }
+        table.push_str("\n| -- | -- | -- | -- |");
+        table.push_str(&" -- |".repeat(s.labels.len()));
+        table.push('\n');
+        for (i, c) in report.candidates.iter().enumerate() {
+            let verdict = c
+                .verdict
+                .as_known()
+                .map_or_else(|| "?".to_string(), |v| format!("{v:?}"));
+            let why = if c.why.is_empty() {
+                String::new()
+            } else {
+                format!(": {}", c.why)
+            };
+            let _ = write!(
+                table,
+                "| {i} | {} | {} | {verdict}{why} |",
+                c.sources.join("; "),
+                c.edits.join("; ")
+            );
+            for label in &s.labels {
+                let cell = c
+                    .results
+                    .iter()
+                    .find(|r| r.variant == *label)
+                    .map_or("-".to_string(), change);
+                let _ = write!(table, " {cell} |");
+            }
+            table.push('\n');
+        }
+    }
+    match (report.proposal.as_option().cloned(), proposal) {
+        (Some(mut p), Some(text)) => {
+            table.push_str("\n## Proposal\n\n");
+            let pruned = if p.pruned.is_empty() {
+                "nothing".to_string()
+            } else {
+                p.pruned.join("; ")
+            };
+            let _ = writeln!(
+                table,
+                "Combined from candidates {:?}; pruned: {pruned}.\n",
+                p.combined
+            );
+            for e in &p.edits {
+                let _ = writeln!(table, "    {e}");
+            }
+            table.push_str("\n| Variant | Strict | Proposal | Change |\n| -- | -- | -- | -- |\n");
+            for r in &p.results {
+                let before = report
+                    .strict
+                    .iter()
+                    .find(|x| x.variant == r.variant)
+                    .map_or("-".into(), |x| x.said.clone());
+                let _ = writeln!(
+                    table,
+                    "| {} | {before} | {} | {} |",
+                    r.variant,
+                    r.said,
+                    change(r)
+                );
+            }
+            write_file(output.join("proposal.stk"), text)?;
+            let name = args.diagram.display().to_string();
+            write_file(
+                output.join("proposal.diff"),
+                unified(&name, &format!("{name} (proposed)"), &s.text, text),
+            )?;
+            if args.apply {
+                // The diagram as the search read it, or another's edit of it
+                // since, which applying would discard.
+                let unchanged =
+                    std::fs::read(&args.diagram).is_ok_and(|now| now == s.text.as_bytes());
+                if !unchanged {
+                    let _ = writeln!(
+                        table,
+                        "\n`--apply` refused: {name} changed since the search read it, so the \
+                         proposal, of the text that it read, would discard that change."
+                    );
+                    done = false;
+                } else if p.confirmed {
+                    write_file(&args.diagram, text)?;
+                    p.applied = true;
+                    let _ = writeln!(table, "\nApplied to {name}.");
+                } else {
+                    let _ = writeln!(
+                        table,
+                        "\n`--apply` refused: a variant's confirmation failed."
+                    );
+                    done = false;
+                }
+            }
+            report.proposal = MessageField::some(p);
+        }
+        _ => {
+            table.push_str(
+                "\nNo proposal: no candidate is admitted, so the diagram keeps its text.\n",
+            );
+            if args.apply {
+                table.push_str("`--apply` has nothing to write.\n");
+            }
+        }
+    }
+    write_file(output.join("report.binpb"), report.encode_to_vec())?;
+    write_file(output.join("table.md"), &table)?;
     print!("{table}");
-    Ok(true)
+    Ok(done)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Batch, WorkFile};
+
+    #[test]
+    fn a_work_file_is_recognized_as_its_writer_names_it_exactly() {
+        for file in [
+            WorkFile::Diagram,
+            WorkFile::Strict(0),
+            WorkFile::Freed(12),
+            WorkFile::Text(Batch::Candidate, 3),
+            WorkFile::Text(Batch::Round(7), 0),
+            WorkFile::Drawn(Batch::Proposal, 0, 2),
+            WorkFile::Drawn(Batch::Round(10), 4, 1),
+        ] {
+            assert_eq!(WorkFile::of(&file.name()), Some(file), "{}", file.name());
+        }
+        for name in [
+            "candidate_0_0.stk",
+            "strict_0.stk",
+            "freed_0_1.binpb",
+            "candidate_0.binpb",
+            "candidate_00.stk",
+            "round_0.stk",
+            "diagram.binpb",
+            "notes.txt",
+            "proposal_0_1_2.binpb",
+        ] {
+            assert_eq!(WorkFile::of(name), None, "{name}");
+        }
+    }
 }
