@@ -1378,17 +1378,27 @@ today. `stick_check` prints the list, the routing view shows it
 that a new asymmetry is a test's failure. A listed point isn't refused, as a
 point without an image is the construction's, not an intent's shortfall.
 
-The lowering holds each pair at mirror places, as correspondences, and a point
+The expansion makes each statement a correspondence of the nodes of its pairs,
+two sets' contact by contact, its centre a written `about`'s, which binds, and
+states the gaps that a statement keeps each other's images held equal (`Alike`).
+A statement compares points, not rows: under `mirror_y` and `half_turn` it keeps
+the gaps between rows that are each other's images only where its correspondence
+pairs nodes, as the gaps are what keeps its pairs at mirror places, and one that
+pairs nothing holds no gap. The expansion refuses a set and its image that the
+rows place in other numbers, a statement that pairs nodes and has no centre, a
+written `about` that the graph doesn't take, pinned images that the rows place
+at different widths or another image wider than a pinned one, and a matched
+group whose centroids the gaps that the lowering derives could move apart, as
+`draw` does today. The lowering holds each pair at mirror places, and a point
 that is its own image on the axis; where the contacts keep one off the axis, its
-conflict says where the axis stands. Under `mirror_y` and `half_turn` it keeps
-gaps that are images as wide as each other, refuses images that can't stand, and
-refuses a matched group whose centroids the gaps that it derives could move
-apart, as `draw` does today. `finish` checks no correspondence. The symmetry
-test compares the extraction through the schematic's mirror map, where its
-`ParasiticSymmetry` asks, and each matched group's wiring by the electrical
-properties that the group asks for; the matching test measures the groups'
-geometry. Neither reads the diagram's symmetry statements, so the schematic's
-symmetry intents hold on the drawn cell whatever the diagram pairs.
+conflict says where the axis stands. It holds the gaps held equal as wide as
+each other, and refuses images that can't stand. `finish` checks no
+correspondence. The symmetry test compares the extraction through the
+schematic's mirror map, where its `ParasiticSymmetry` asks, and each matched
+group's wiring by the electrical properties that the group asks for; the
+matching test measures the groups' geometry. Neither reads the diagram's
+symmetry statements, so the schematic's symmetry intents hold on the drawn cell
+whatever the diagram pairs.
 
 ## Reading and checking
 

@@ -1,0 +1,15 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(upper, lower, ground),
+                right_end(upper, lower, ground),
+            ],
+            rows = [
+                upper := row("ME MF ME", sd = "up"),
+                lower := row("MF", sd = "up"),
+                ground := rail("vss"),
+            ],
+        ),
+    ],
+)

@@ -19,8 +19,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use buffa::EnumValue;
 use graph_rust_proto::ledare::routing::{Landing, NativeAccess, Via, native_access, node, segment};
+use placed_rust_proto::ledare::rows::contact::Kind;
 use stick_frontend::Span;
-use stick_frontend::variant::{Edge, Id, Of, Side};
+use stick_frontend::variant::{Def, Edge, Half, Id, Line, Of, Place, Point, Set, Side};
 
 use super::stations::node_junction;
 use super::{Expander, Taken, origin};
@@ -51,6 +52,8 @@ pub(super) struct Run {
     /// A wire's track, which its transistors' contacts and gate straps
     /// escape to; `None` for a strap.
     pub track: Option<Id>,
+    /// The wire, whose free ends are its points; `None` for a strap.
+    pub wire: Option<Id>,
     /// The line that it stands on, where the columns that it lists join it.
     pub line: Id,
     /// Its joins, item by item, each with whether it is in brackets.
@@ -382,6 +385,26 @@ impl<'a> Expander<'a> {
                 .map(|s| s.node.clone())
                 .or_else(|| vias[k].clone())
         };
+        // What a join makes of each contact of its set, a point of the
+        // symmetry statements: its via, or none where its node is its pin on
+        // its own metal, which the rows place. A wire's join is a point of
+        // its track; a strap's, which takes no track, is its row's own, and
+        // where it names a whole row with halves, each half's.
+        for (k, t) in taken.iter().enumerate() {
+            let node = node_of(k).filter(|n| self.vias.contains(n));
+            let said = format!("{} that {words} takes", t.set);
+            for (line, of) in self.points_of(run.track, t) {
+                let point = Point {
+                    line: Line::Line(line),
+                    place: Place::Set(Set {
+                        of,
+                        net: t.net.clone(),
+                        gate: t.gate,
+                    }),
+                };
+                self.made_point(point, node.clone(), t.range, &said);
+            }
+        }
         // The stops in the order written: the contacts between two columns
         // as placed, the rest where the text puts them.
         enum Slot {
@@ -482,6 +505,15 @@ impl<'a> Expander<'a> {
                             j.reaching = true;
                         }
                         self.node(kind, &end, *range, format!("the free end of {words}"));
+                        if let (Some(track), Some(wire)) = (run.track, run.wire) {
+                            let half = if i == 0 { Half::Left } else { Half::Right };
+                            let point = Point {
+                                line: Line::Line(track),
+                                place: Place::End(wire, half),
+                            };
+                            let what = format!("the free end of {words}");
+                            self.made_point(point, Some(end.clone()), *range, &what);
+                        }
                         slots.push(Slot::Fixed(Stop {
                             node: end,
                             key: side.to_string(),
@@ -491,6 +523,20 @@ impl<'a> Expander<'a> {
                     }
                     Part::Rail(rail) => {
                         let stop = self.rail_landing(run, *rail)?;
+                        // Where a strap lands on a rail's end, a point of the
+                        // symmetry statements: its right end where the strap
+                        // leaves it first, else its left.
+                        let half = if (i, j) == (0, 0) {
+                            Half::Right
+                        } else {
+                            Half::Left
+                        };
+                        let point = Point {
+                            line: Line::Line(*rail),
+                            place: Place::RailEnd(*rail, half),
+                        };
+                        let what = format!("where {words} lands on {}", self.variant.name(*rail));
+                        self.made_point(point, Some(stop.node.clone()), run.range, &what);
                         slots.push(Slot::Fixed(stop));
                     }
                 }
@@ -659,6 +705,52 @@ impl<'a> Expander<'a> {
             pieces,
             metal: on_metal,
         })
+    }
+
+    /// The points of the symmetry statements that `t`'s join is at: on a
+    /// wire's `track`, its set's; on a strap's line, its row's own, each
+    /// half's that holds its contact where it names a whole row with halves,
+    /// as the front end's points are.
+    fn points_of(&self, track: Option<Id>, t: &Taken) -> Vec<(Id, Of)> {
+        if let Some(track) = track {
+            return vec![(track, t.of)];
+        }
+        let variant = self.variant;
+        let halves = match &variant.thing(t.of.band).def {
+            Def::Row(row) => row.pattern.right.is_some(),
+            Def::Resistors(row) => row.pattern.right.is_some(),
+            _ => false,
+        };
+        if t.of.half.is_some() || !halves {
+            return vec![(t.of.band, t.of)];
+        }
+        let kind = match (t.transistor, t.gate) {
+            (false, _) => Kind::TERMINAL,
+            (true, false) => Kind::SD,
+            (true, true) => Kind::GATE,
+        };
+        let name = variant.thing(t.of.band).label.clone().unwrap_or_default();
+        let Some(row) = self.placed.row(&name) else {
+            return Vec::new();
+        };
+        [Half::Left, Half::Right]
+            .into_iter()
+            .filter(|&half| {
+                self.placed
+                    .select(row, kind, &t.net, Some(half))
+                    .iter()
+                    .any(|c| c.name == t.contact.name)
+            })
+            .map(|half| {
+                (
+                    t.of.band,
+                    Of {
+                        band: t.of.band,
+                        half: Some(half),
+                    },
+                )
+            })
+            .collect()
     }
 
     /// The name of the station where `column` joins `line`.

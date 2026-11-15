@@ -1,10 +1,9 @@
 # Proposal: blocks drawn from stick diagrams, and the pictures removed
 
-Status: proposed; steps 1, 1b, 2a, 2b and 2c are built, the rest isn't. Step 2
-is detailed below into six MRs, 2a to 2f
-([Step 2 in detail](#step-2-in-detail)); steps 3 to 7 are to be detailed as step
-2 lands. What step 2 needs has landed: Stick's front end
-([done/stick.md](done/stick.md)), the rows' placement in Rust
+Status: proposed; steps 1, 1b, 2a to 2e are built, the rest isn't. Step 2 is
+detailed below into six MRs, 2a to 2f ([Step 2 in detail](#step-2-in-detail));
+steps 3 to 7 are to be detailed as step 2 lands. What step 2 needs has landed:
+Stick's front end ([done/stick.md](done/stick.md)), the rows' placement in Rust
 ([done/rows_in_rust.md](done/rows_in_rust.md)), which reads `declarations.proto`
 and gives the placed rows (`placed.proto`), and the general IR and its messages
 ([lowering.md](lowering.md), steps 10 and 11).
@@ -207,12 +206,11 @@ against their blocks.
 - the front end's `Facts`: the schematic's matched groups, its ports' edges and
   the PDK's layers. A group's facts hold what the front end's checks read, its
   members and whether it asks for the same metal or for no unrelated conductors
-  (`Facts::MatchGroup`); 2e adds whether it asks for a common centroid or for
-  equal second moments (`COMMON_CENTROID`, `EQUAL_SECOND_MOMENTS`), which decide
-  whether the centroids' refusal holds of it, as `draw`'s `_ACROSS_ROWS` does,
-  to the struct and its decoder, so that the expansion reads the schematic
-  through `Facts` alone, as the front end's checks do, rather than decoding the
-  circuit a second time.
+  (`Facts::MatchGroup`), and since 2e whether it asks for a common centroid or
+  for equal second moments (`COMMON_CENTROID`, `EQUAL_SECOND_MOMENTS`), which
+  decide whether the centroids' refusal holds of it, as `draw`'s `_ACROSS_ROWS`
+  does, so that the expansion reads the schematic through `Facts` alone, as the
+  front end's checks do, rather than decoding the circuit a second time.
 
 It gives an `Expanded`, a message of expansion.proto in the expansion's package,
 as the code that owns the format keeps its .proto:
@@ -234,8 +232,12 @@ as the code that owns the format keeps its .proto:
   it.
 
 2a's `Expanded` holds the graph and the provenance (`Origin`: a name, its
-entry's byte range, and its words); 2f adds the statements, the abutting edges
-and the pins' places, with what makes them.
+entry's byte range, and its words); 2e adds the statements, a repeated
+statements.proto `Statement`, with the gaps held equal (`Alike`) alone, and 2f
+the other statements, the abutting edges and the pins' places, with what makes
+them. A pinned gap's images aren't declared: the expansion checks them on the
+placed rows, and the lowering holds them as wide as it is
+([Correspondences](#correspondences)).
 
 A program, `stick_expand`, reads a variant's files as step 1's
 `stick_declarations` and `stick_check` read them, and the placed rows, and
@@ -264,7 +266,7 @@ the graph and the statements from the diagram's labels, ..."):
 | A rail's strap to a contact | the rail, `/`, the rows' name of the contact: its pin on the rail so, the strap with `.strap` after it | `ground/tail.vss.sd.1.strap` |
 | A strap | `strap.`, its net, and its first and last joins, `-` between them, or its one join | `strap.vss.body-vss_pin`, `strap.top1.chain` |
 | What a strap makes of a contact or terminal, or of a rail it lands on | the strap, `/`, the rows' name of the contact or the rail's label; a via with `.via` after it, a rail's pin with `.pin`, a diode's joint beside a contact with `.joint` | `strap.vss.tap3-vss/tap3.pin`, `strap.x.load-load.gate/load.x.sd.2.joint` |
-| A correspondence | its statement's text as `print` writes it, after its frame's name where the layout has several frames | `half_turn(nets = {"outa": "outb"}, columns = {...}, within = [r3, r2], about = [...])` |
+| A correspondence | its statement's text as `print` writes it on one line, without its `when`, which says only where it exists, after its frame's name and `.` where the layout has several frames | `half_turn(nets = {"outa": "outb"}, columns = {...}, within = [r3, r2], about = [...])`, `core.mirror_x(...)` |
 | An order that the text binds | the statement that would state it, its label, then `/` and its two items | `left_of(m1d_land, clk_left)/m1d_land/clk_left/t_clk-top` |
 | A spacing, a width, the same metal, a `left_of` or `above` | its text as `print` writes it, which is also the label that the lowering's reasons quote | `spacing(["clk"], ["tail"], times = 3)` |
 
@@ -370,7 +372,8 @@ counting the row's contacts of both kinds, and a passive device's terminal
   face each other share a via only where no column is written between them.
 - **A free end** is a junction that reaches toward its images (`reaching`). The
   lowering refuses one that no correspondence holds, and `resolve` one without
-  an image, so a free end lowers only once 2e states the correspondences.
+  an image, so a free end lowers only with 2e's correspondences, which the
+  lowered test shows.
 
 ### Correspondences
 
@@ -383,34 +386,60 @@ the pairs from the front end and judges none of the text again
 of the text from the `Variant`, ..."). The expansion pairs the nodes of each two
 points that are images:
 
-- of two sets of contacts or gate straps, contact by contact: under `mirror_x`
-  and `half_turn` the leftmost of one with the rightmost of the other, and under
-  `mirror_y` in their order; each contact's via and escape with its image's. A
-  set and its image whose numbers differ as placed are refused. A set that is
-  its own image is reversed so too: symmetry.rs takes a whole set as one point,
-  so a row's set that spans its axis, as the StrongARM's
-  `contacts(pair, "tail")`, is its own image while it holds several contacts,
-  each of whose image is another of them. Only a node that is its own image
-  alone, the middle contact of an odd set that spans the axis, pairs with
-  itself, which the lowering holds on the axis; the others pair with each other,
-  so that no landing but that one is pinned to the axis;
-- of two joins with columns, their vias; of two free ends, their ends; of a rail
-  end, its continuation's end; and of a point that is its own image and makes
-  one node, a join with a column paired with itself or a via on a gate strap
-  across the axis, that node with itself. A boundary pairs with nothing, as in a
-  picture's expansion.
+- of two sets of contacts or gate straps that a wire, a rail or a strap takes,
+  contact by contact: under `mirror_x` and `half_turn` the leftmost of one with
+  the rightmost of the other, and under `mirror_y` in their order; each
+  contact's via with its image's, or its pin on a rail, as an escape is a
+  segment, which no correspondence pairs. A strap's join is its row's own point,
+  each half's where it names a whole row with halves, as the front end's is, and
+  its via on a passive terminal pairs with its image's. A set and its image
+  whose numbers differ as placed are refused. A set that is its own image is
+  reversed so too: symmetry.rs takes a whole set as one point, so a row's set
+  that spans its axis, as the StrongARM's `contacts(pair, "tail")`, is its own
+  image while it holds several contacts, each of whose image is another of them.
+  Only a node that is its own image alone, the middle contact of an odd set that
+  spans the axis, pairs with itself, which the lowering holds on the axis; the
+  others pair with each other, so that no landing but that one is pinned to the
+  axis. A row's contacts as the rows place them, their pins, pair with nothing,
+  as a picture's terminals don't, nor a terminal that a wire takes on its own
+  metal, which is its pin;
+- of two joins with columns, their vias or junctions; of two free ends, or a
+  free end and a join with a column, their nodes; of two rails' ends where
+  straps land, the straps' vias there; and of a point that is its own image and
+  makes one node, a join with a column paired with itself or a via on a gate
+  strap across the axis, that node with itself, but a free end, which only
+  another image holds, as a picture's (`_ends_held`). A boundary pairs with
+  nothing, as in a picture's expansion.
 
 Each statement is one correspondence, its `about` two contacts that are each
-other's images: of a `half_turn`'s `about`, each set's first contact; otherwise
-a set's first contact and its image's last under `mirror_x` and `half_turn`, or
-its image's first under `mirror_y`, as a picture's `_about` takes them. A
-`mirror_y` or `half_turn` whose lines from `first` to `last` hold no row, as a
-crossing's tracks, has its centre across the lines free (`free`), which its
-pairs alone place, as a picture's does (`_free_y`). Under `mirror_y` and
-`half_turn` the gaps between rows that are each other's images are held equal, a
-statement of the rows' names (`Alike`), and a pinned gap holds its images at its
-length, which the rows' declarations then state, step 1's or, where it doesn't,
-2e's, as `draw` holds a picture's (`_gaps_together`, `_alike`, `_held_images`).
+other's images: of a `half_turn`'s `about`, each set's first contact, which
+binds, so that no other is searched and one that the graph doesn't take is
+refused at its place; otherwise a set's first contact and its image's last under
+`mirror_x` and `half_turn`, or its image's first under `mirror_y`, as a
+picture's `_about` takes them. The front end lists the sets that may give it
+(`Judged::centres`): `about`'s alone; else each set and its image among the
+statement's points, two sets before a set that is its own image, contacts before
+gate straps; and, where the statement needs its centre across the columns alone,
+under `mirror_x` or with its centre free across its lines, and its points hold
+no set, each set of a half of its frame's rows and the other half's of the
+partner net, as a picture's `_about` takes a bundle anywhere in its frame. The
+expansion takes the first whose sets the rows place in equal numbers and whose
+two contacts the graph holds as pins, as the lowering reads the centre from the
+pins of its graph. A `mirror_y` or `half_turn` whose lines from `first` to
+`last` hold no band, as a crossing's tracks, has its centre across the lines
+free (`free`), which its pairs alone place, as a picture's does (`_free_y`).
+Under `mirror_y` and `half_turn` the gaps between rows that are each other's
+images are held equal, a statement of the rows' names (`Alike`), where the
+statement's correspondence pairs nodes, as a picture's declaration that pairs
+nothing keeps no gap (`_gaps_together`, `_alike`): a statement compares points,
+not rows (stick_format.md, "Symmetry"). A pinned gap holds its images as wide as
+the rows place it, the greater of its length and what the rules ask, which the
+lowering holds (`Alike`); the expansion refuses pinned images that the rows
+place at different widths, and another image that they place wider than a pinned
+one, comparing the widths as placed, as `_held_images` does, not the lengths
+stated, since 0 nm and 1 nm may place alike. The rows aren't placed again with
+the images as wide, as `_held_images` places a picture's: the lowering widens
+them, holding them equal.
 
 ### What the expansion refuses
 
@@ -418,14 +447,21 @@ The expansion reads a `Variant`, which passes every check of stick_format.md's
 "Each variant checks", and refuses again nothing that `resolve` checks. It
 refuses, at the diagram's places, what needs the placed rows:
 
-- a set and its image under a symmetry statement whose numbers of contacts or
-  gate straps differ as placed;
+- a set and its image under a symmetry statement, taken by wires or rails, whose
+  numbers of contacts or gate straps differ as placed;
 - a column written between two bands' ends that the rows' widths order the other
   way, which done/stick.md leaves to a refusal once the rows are placed ("Open
   questions", "A column between two bands' ends, ...");
 - a matched group whose centroids the gaps that the lowering derives could move
   apart, as `draw` refuses a picture's (`_check_mirrored_rows`);
-- a symmetry statement whose pairs hold no two contacts that give its centre.
+- a symmetry statement that pairs nodes and has no centre: no set that may give
+  it ([Correspondences](#correspondences)) that the rows place in equal numbers
+  and whose contacts the graph takes;
+- a written `about` whose sets' first contacts the rows place none of, or the
+  graph takes as no pin;
+- two pinned gaps that the statements keep each other's images, which the rows
+  place at different widths, and another such gap that they place wider than the
+  pinned one.
 
 What needs a distance or the PDK's figures is the lowering's to refuse, as
 stick_format.md assigns it: a `cuts` on a via that it doesn't choose, a width's
@@ -752,8 +788,45 @@ than about 3,000 lines, as the pictures' functions that it follows are about
   same lines, and of each refusal pins its pairs; when the centroids' fixtures
   tell a group that asks for a common centroid, one that asks for equal second
   moments and one that asks for neither apart, the last not refused; and when
-  the harness's list and comparison are updated, `symmetry` gone from what it
-  leaves out.
+  the harness's list and comparison are updated. Built: the `Variant`'s
+  `Symmetry::judged` (`Judged`: the images, each two once and a point that is
+  its own image with itself, the lines' images, `free`, the centres' sets) and
+  `Symmetry::text`, which symmetry.rs and resolve.rs fill; `Facts::MatchGroup`'s
+  `common_centroid` and `equal_second_moments`; the expansion's symmetry.rs (the
+  correspondences, the gaps held equal and their pinned images' check, the
+  centroids' refusal) and gaps.rs (the gaps that the statements whose
+  correspondences pair nodes keep images), `Expanded.statements`, and the
+  fixtures `mirror_x`, `mirror_y`, `mirror_y_about`, `half_turn`, `half_turns`
+  (two of one word over the same lines, the second with `about`), `within`,
+  `free_centre`, `ends`, `own_image_set`, `passive_mirror` (a strap's vias on
+  terminals), `image_counts`, `no_centre`, `about_untaken` (a written `about`
+  that nothing takes), `pinned_images` (0 nm and 1 nm, which place alike),
+  `pinned_images_differ`, `pinned_images_wider`, `centroids_common`,
+  `centroids_moments`, `centroids_neither`, `centroids_held`, held by a
+  `mirror_y` over drawn pairs, and `centroids_unpaired`, refused under one that
+  pairs nothing; and the lowered test's mirror_x, mirror_y with its gaps held
+  equal, half_turn, a written `about`, free ends, on both PDKs, and a strap's
+  paired vias on terminals and pinned images that place alike, on gf180mcuD.
+  With 2d's and 2f's statements and the cuts set aside, a scratch check expands
+  each of the seven in its 20 variants with no refusal and no dangling or shared
+  name: each of the 14 symmetry statements of the five diagrams that state any
+  makes its correspondence in every variant where it exists, and the current
+  DAC's and the mirror bank's each hold four sets of gaps equal. In the harness,
+  on 2d, without `symmetry` left out (`stick_layouts.LEFT_OUT`) and with the
+  `Alike`s stated on the layout: the StrongARM's two variants on sky130A pass,
+  the voltage divider's eight and the buck stage's on sky130A still do, and the
+  buck stage on gf180mcuD fails at `finish` as before; the current DAC lowers
+  with its correspondence into the same work limit, and the StrongARM's two on
+  gf180mcuD fail with 2d's unproven trunks. The three free ends clear. The
+  four-track StrongARM's `mirror_x` couldn't pair its step columns, which only
+  that variant has, so its diagram gives that variant a `mirror_x` of its own.
+  The folded cascode's has the same lack, and fails on a contradiction for it,
+  and the Miller OTA's and the mirror bank's statements make a set the image of
+  one that the rows place elsewhere, as the format takes a set's image by its
+  row or half and its net, whatever its pattern, which an MR after 2e decides.
+  The harness stops a lowering at 600 s of CPU time
+  (`stick_layouts.LOWERING_CPU`), as the folded cascode's, on 2c, didn't finish.
+  stick_layouts_failures.py says each.
 
 - **2f. The statements and the cuts.** Each statement of stick_format.md's
   "Other statements" and "Stating a choice" but `require` and the gaps, as

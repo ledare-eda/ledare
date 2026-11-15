@@ -1766,8 +1766,9 @@ _STICK_CHECKED = {
 # the least whose timeout ...": the current DAC's 262 s on gf180mcuD and
 # 252 s on sky130A and the buck stage's 124 and 230 s, so enormous, as four
 # times 230 s is more than large's 900 s; the StrongARM's 76 s on each, so
-# large; the mirror bank's 59 and 63 s, so medium; and the folded cascode's,
-# the Miller OTA's and the voltage divider's, at most 8 s, so small. Nearly
+# large; the mirror bank's 59 and 63 s, so medium; and the Miller OTA's and
+# the voltage divider's, at most 8 s, so small; the folded cascode's beside
+# its entry, from 2e's run. Nearly
 # all of each is the lowering (stick_layouts.stage_times in each test's
 # log): the voltage divider's variants, the only ones that reach DRC and
 # LVS, took under 1 s for each. The twelve took 1068 s of CPU in all. A
@@ -1777,7 +1778,11 @@ _STICK_CHECKED = {
 _STICK_CHECK_SIZES = {
     "buck_stage": "enormous",
     "current_dac": "enormous",
-    "folded_cascode": "small",
+    # Its lowering took 119 s, so large; the harness stops a lowering at
+    # 600 s of CPU time (stick_layouts.LOWERING_CPU), which large's 900 s
+    # holds at a low load, so that one that no longer finishes fails its
+    # variant within the test.
+    "folded_cascode": "large",
     "miller_ota": "small",
     "mirror_bank": "medium",
     "strongarm": "large",

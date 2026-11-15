@@ -57,9 +57,17 @@ pub fn resolve(
     let mut diagnostics = std::mem::take(&mut builder.diagnostics);
     if diagnostics.is_empty() {
         diagnostics.extend(checks::check(&variant, facts));
-        let (unpaired, refused) = symmetry::check(&variant, facts);
-        diagnostics.extend(refused);
-        variant.unpaired = unpaired;
+        let checked = symmetry::check(&variant, facts);
+        diagnostics.extend(checked.diagnostics);
+        variant.unpaired = checked.unpaired;
+        let frames = variant.frames.clone();
+        for (frame, judged) in frames.into_iter().zip(checked.judged) {
+            if let Def::Frame(frame) = &mut variant.things[frame.index()].def {
+                for (symmetry, judged) in frame.symmetry.iter_mut().zip(judged) {
+                    symmetry.judged = judged;
+                }
+            }
+        }
     }
     if diagnostics.is_empty() {
         variant.bound = checks::bound(&variant, facts);
@@ -1276,6 +1284,8 @@ impl<'a> Builder<'a> {
             about_track,
             about,
             range: symmetry.range,
+            text: crate::print::symmetry_text(symmetry),
+            judged: Judged::default(),
         })
     }
 

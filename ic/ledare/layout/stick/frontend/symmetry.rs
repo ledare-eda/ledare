@@ -3,7 +3,10 @@
 //! images of the points between its `first` and `last`, the free ends that
 //! no statement gives an image, which are refused, the vias whose images
 //! say other cuts, which are refused, and the points that the statements
-//! that compare them give no image, which the [`Variant`] lists.
+//! that compare them give no image, which the [`Variant`] lists. Of each
+//! statement the `Variant` holds what it judges here, which the expansion
+//! reads ([`Judged`]): its images, its lines' images, whether its centre is
+//! free across its lines, and the sets whose contacts may give its centre.
 //!
 //! A point is where the written order puts it: a line, which the order of
 //! `rows` places, and a place on it: a column, a net's contacts or gate
@@ -24,31 +27,6 @@ use crate::diagnostic::Diagnostic;
 use crate::document::Span;
 use crate::facts::Facts;
 use crate::variant::*;
-
-/// A line, or an edge of the cell beyond every line.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-enum Line {
-    Line(Id),
-    Edge(Edge),
-}
-
-/// A place on a line.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
-enum Place {
-    Column(Id),
-    /// A net's contacts (`gate` false) or gate straps in a row or a half.
-    Set {
-        of: Of,
-        net: String,
-        gate: bool,
-    },
-    /// A wire's or a rail's end at an edge of the cell.
-    Edge(Edge),
-    /// A rail's end, where a strap lands.
-    RailEnd(Id, Half),
-    /// A wire's free end, at its left or right.
-    End(Id, Half),
-}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum Dir {
@@ -71,7 +49,7 @@ impl Dir {
 }
 
 #[derive(Clone, Debug)]
-struct Point {
+struct Found {
     frame: usize,
     net: String,
     layers: BTreeSet<String>,
@@ -88,7 +66,7 @@ type Key = (Line, Place);
 
 struct Points<'a> {
     ix: &'a Index<'a>,
-    points: BTreeMap<Key, Point>,
+    points: BTreeMap<Key, Found>,
 }
 
 impl<'a> Points<'a> {
@@ -104,7 +82,7 @@ impl<'a> Points<'a> {
         what: impl FnOnce() -> String,
         cuts: Option<Option<Cuts>>,
     ) {
-        let point = self.points.entry(key).or_insert_with(|| Point {
+        let point = self.points.entry(key).or_insert_with(|| Found {
             frame,
             net: net.to_string(),
             layers: BTreeSet::new(),
@@ -204,11 +182,11 @@ impl<'a> Points<'a> {
         for of in self.row_sets(of) {
             let key = (
                 Line::Line(of.band),
-                Place::Set {
+                Place::Set(Set {
                     of,
                     net: net.to_string(),
                     gate,
-                },
+                }),
             );
             if let Some(point) = self.points.get_mut(&key) {
                 point.dirs.insert(dir);
@@ -276,11 +254,11 @@ fn points<'a>(ix: &'a Index<'a>, facts: &'a Facts) -> Points<'a> {
                     p.add(
                         (
                             Line::Line(line),
-                            Place::Set {
+                            Place::Set(Set {
                                 of,
                                 net: net.clone(),
                                 gate,
-                            },
+                            }),
                         ),
                         f,
                         &net,
@@ -428,11 +406,11 @@ fn wire_points(p: &mut Points, id: Id, wire: &Wire) {
                 let what = format!("{:?} at {} {on}", wire.net, p.set_name(*of, net, gate));
                 let key = (
                     line,
-                    Place::Set {
+                    Place::Set(Set {
                         of: *of,
                         net: net.clone(),
                         gate,
-                    },
+                    }),
                 );
                 p.add(
                     key.clone(),
@@ -650,11 +628,11 @@ fn rail_points(p: &mut Points, id: Id, rail: &Rail) {
                 p.add(
                     (
                         line,
-                        Place::Set {
+                        Place::Set(Set {
                             of: c.of,
                             net: c.net.clone(),
                             gate: false,
-                        },
+                        }),
                     ),
                     f,
                     &rail.net,
@@ -778,11 +756,11 @@ fn strap_points(p: &mut Points, strap: &Strap) {
                 for of in p.row_sets(c.of) {
                     let key = (
                         Line::Line(of.band),
-                        Place::Set {
+                        Place::Set(Set {
                             of,
                             net: c.net.clone(),
                             gate: false,
-                        },
+                        }),
                     );
                     if let Some(point) = p.points.get_mut(&key) {
                         point.dirs.extend(&dirs);
@@ -912,24 +890,47 @@ fn line_images(ix: &Index, frame: usize, s: &Symmetry) -> BTreeMap<Line, Option<
     images
 }
 
-/// Checks the variant's symmetry statements: the points that those that
-/// compare them give no image, and the diagnostics of free ends without an
-/// image and of vias whose images say other cuts.
-pub(crate) fn check(variant: &Variant, facts: &Facts) -> (Vec<Unpaired>, Vec<Diagnostic>) {
+/// What [`check`] finds: the points that the statements that compare them
+/// give no image, the diagnostics of free ends without an image and of vias
+/// whose images say other cuts, and what it judges of each statement, frame
+/// by frame in the order of `Variant::frames`, each frame's in the order of
+/// its `symmetry`.
+pub(crate) struct Checked {
+    pub unpaired: Vec<Unpaired>,
+    pub diagnostics: Vec<Diagnostic>,
+    pub judged: Vec<Vec<Judged>>,
+}
+
+/// Checks the variant's symmetry statements, and judges each.
+pub(crate) fn check(variant: &Variant, facts: &Facts) -> Checked {
     let ix = Index::new(variant, facts);
     check_points(&ix, facts)
 }
 
-fn check_points(ix: &Index, facts: &Facts) -> (Vec<Unpaired>, Vec<Diagnostic>) {
+fn point(key: &Key) -> Point {
+    Point {
+        line: key.0,
+        place: key.1.clone(),
+    }
+}
+
+fn check_points(ix: &Index, facts: &Facts) -> Checked {
     let v = ix.variant;
     let p = points(ix, facts);
     let mut diagnostics = Vec::new();
+    let mut judged: Vec<Vec<Judged>> = Vec::new();
     // Each point's statements that compare it, and whether one gives it an
     // image.
     let mut compared: BTreeMap<Key, (Vec<Span>, bool)> = BTreeMap::new();
     for (f, &frame) in v.frames.iter().enumerate() {
+        let mut frame_judged = Vec::new();
         for s in &v.frame(frame).symmetry {
             let images = line_images(ix, f, s);
+            // Each two points that are images once, the first the lesser,
+            // and each point that is its own image with itself: an image
+            // is found from either side, and a pin piece's end has as image
+            // only another, which isn't asked the other way.
+            let mut pairs: BTreeSet<(Key, Key)> = BTreeSet::new();
             for (key, point) in &p.points {
                 if point.frame != f || !images.contains_key(&key.0) {
                     continue;
@@ -939,6 +940,12 @@ fn check_points(ix: &Index, facts: &Facts) -> (Vec<Unpaired>, Vec<Diagnostic>) {
                 entry.0.push(s.range);
                 if let Some(image_key) = image {
                     entry.1 = true;
+                    let pair = if *key <= image_key {
+                        (key.clone(), image_key.clone())
+                    } else {
+                        (image_key.clone(), key.clone())
+                    };
+                    pairs.insert(pair);
                     let other = &p.points[&image_key];
                     if let (Some(mine), Some(theirs)) = (point.cuts, other.cuts)
                         && mine.is_some()
@@ -962,7 +969,9 @@ fn check_points(ix: &Index, facts: &Facts) -> (Vec<Unpaired>, Vec<Diagnostic>) {
                     }
                 }
             }
+            frame_judged.push(judge(ix, &p, f, s, &images, &pairs));
         }
+        judged.push(frame_judged);
     }
     let mut unpaired = Vec::new();
     for (key, point) in &p.points {
@@ -989,7 +998,128 @@ fn check_points(ix: &Index, facts: &Facts) -> (Vec<Unpaired>, Vec<Diagnostic>) {
         }
     }
     unpaired.sort_by(|a, b| (a.range.start, &a.point).cmp(&(b.range.start, &b.point)));
-    (unpaired, diagnostics)
+    Checked {
+        unpaired,
+        diagnostics,
+        judged,
+    }
+}
+
+/// What `resolve` judges of statement `s` of frame `f`, whose images of its
+/// lines are `lines` and whose images of its points are `pairs`.
+fn judge(
+    ix: &Index,
+    p: &Points,
+    f: usize,
+    s: &Symmetry,
+    lines: &BTreeMap<Line, Option<Line>>,
+    pairs: &BTreeSet<(Key, Key)>,
+) -> Judged {
+    let v = ix.variant;
+    let images: Vec<(Point, Point)> = pairs.iter().map(|(a, b)| (point(a), point(b))).collect();
+    // Its lines and their images, each two once, top to bottom.
+    let height = |id: Id| ix.height(id).map_or(usize::MAX, |(_, at)| at);
+    let mut line_pairs: Vec<(Id, Id)> = lines
+        .iter()
+        .filter_map(|(line, image)| match (line, image) {
+            (Line::Line(a), Some(Line::Line(b))) => Some(if height(*a) <= height(*b) {
+                (*a, *b)
+            } else {
+                (*b, *a)
+            }),
+            _ => None,
+        })
+        .collect();
+    line_pairs.sort_by_key(|&(a, b)| (height(a), height(b)));
+    line_pairs.dedup();
+    let band = |id: Id| !matches!(v.thing(id).def, Def::Track(_));
+    let free = s.kind.swaps_y()
+        && !lines
+            .keys()
+            .any(|line| matches!(line, Line::Line(id) if band(*id)));
+    // The sets that may give its centre: `about`'s alone; else a set and its
+    // image among its points, two sets before a set that is its own image,
+    // and contacts before gate straps; else, where its centre across the
+    // columns alone is needed, each set of a half of its frame's rows and
+    // its image across the columns, the other half's of the partner net.
+    let mut centres: Vec<Centre> = Vec::new();
+    if let Some((a, b)) = &s.about {
+        let set = |c: &ContactSet| Set {
+            of: c.of,
+            net: c.net.clone(),
+            gate: false,
+        };
+        // A written centre binds: no other is searched.
+        return Judged {
+            images,
+            lines: line_pairs,
+            free,
+            centres: vec![Centre {
+                a: set(a),
+                b: set(b),
+                last: false,
+            }],
+        };
+    }
+    let mut found: Vec<(bool, bool, Centre)> = pairs
+        .iter()
+        .filter_map(|(a, b)| match (&a.1, &b.1) {
+            (Place::Set(x), Place::Set(y)) => Some((
+                x == y,
+                x.gate,
+                Centre {
+                    a: x.clone(),
+                    b: y.clone(),
+                    last: s.kind.swaps_x(),
+                },
+            )),
+            _ => None,
+        })
+        .collect();
+    if found.is_empty() && (s.kind == SymmetryKind::MirrorX || free) {
+        for (key, point) in &p.points {
+            let (Line::Line(line), Place::Set(set)) = (&key.0, &key.1) else {
+                continue;
+            };
+            let Some(half) = set.of.half else { continue };
+            if point.frame != f || *line != set.of.band || half != Half::Left {
+                continue;
+            }
+            let image = Set {
+                of: Of {
+                    band: set.of.band,
+                    half: Some(Half::Right),
+                },
+                net: s.partner(&set.net).to_string(),
+                gate: set.gate,
+            };
+            if p.points
+                .contains_key(&(Line::Line(*line), Place::Set(image.clone())))
+            {
+                found.push((
+                    false,
+                    set.gate,
+                    Centre {
+                        a: set.clone(),
+                        b: image,
+                        last: true,
+                    },
+                ));
+            }
+        }
+    }
+    found.sort_by_key(|(own, gate, _)| (*own, *gate));
+    for (_, _, centre) in found {
+        if !centres.contains(&centre) {
+            centres.push(centre);
+        }
+    }
+    Judged {
+        images,
+        lines: line_pairs,
+        free,
+        centres,
+    }
 }
 
 /// The key of the image of the point at `key` under `s`, where `s` gives it
@@ -1000,7 +1130,7 @@ fn image(
     s: &Symmetry,
     lines: &BTreeMap<Line, Option<Line>>,
     key: &Key,
-    point: &Point,
+    point: &Found,
 ) -> Option<Key> {
     let line = (*lines.get(&key.0)?)?;
     let net = s.partner(&point.net).to_string();
@@ -1021,11 +1151,11 @@ fn image(
                 None => return end_image(ix, p, s, lines, key),
             },
         },
-        Place::Set {
+        Place::Set(Set {
             of,
             net: set_net,
             gate,
-        } => Place::Set {
+        }) => Place::Set(Set {
             of: Of {
                 band: band(of.band)?,
                 half: if s.kind.swaps_x() {
@@ -1036,7 +1166,7 @@ fn image(
             },
             net: s.partner(set_net).to_string(),
             gate: *gate,
-        },
+        }),
         Place::Edge(edge) => Place::Edge(match (edge, s.kind.swaps_x()) {
             (Edge::Left, true) => Edge::Right,
             (Edge::Right, true) => Edge::Left,

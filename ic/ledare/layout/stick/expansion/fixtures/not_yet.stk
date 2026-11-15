@@ -13,9 +13,6 @@ layout(
                 tail := row("M0", sd = "up"),
                 ground := rail("vss", via(vss_col, cuts = "two_y")),
             ],
-            symmetry = [
-                mirror_x(),
-            ],
         ),
     ],
     statements = [

@@ -1,5 +1,6 @@
-//! An [`Expanded`] as text, one line for each node, segment, access, order
-//! and name's provenance, which the fixtures' golden file holds
+//! An [`Expanded`] as text, one line for each node, segment, access, order,
+//! correspondence and its pairs, statement and name's provenance, which the
+//! fixtures' golden file holds
 //! (proposals/stick_blocks.md, "Where the tests go"). Each field is
 //! written out, a pin's native area, an access's envelope and an order's
 //! layers and label among them, so that the golden pins them explicitly;
@@ -9,7 +10,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
 
 use expansion_rust_proto::ledare::stick::Expanded;
-use graph_rust_proto::ledare::routing::{native_access, node, pin, segment, spatial_order};
+use graph_rust_proto::ledare::routing::{
+    correspondence, native_access, node, pin, segment, spatial_order,
+};
+use statements_rust_proto::ledare::statement;
 
 /// `expanded`, of a diagram of `text` in the file named `file`, as text: its
 /// provenance's ranges as `file:line:column` of their starts.
@@ -122,9 +126,58 @@ pub fn describe(expanded: &Expanded, file: &str, text: &str) -> String {
             let _ = writeln!(out, ", labelled {}", o.label);
         }
     }
-    // What later steps add, which 2d's fixtures hold none of.
+    if !graph.correspondences.is_empty() {
+        out.push_str("correspondences:\n");
+        for c in &graph.correspondences {
+            let transform = match c.transform.as_known() {
+                Some(correspondence::Transform::MIRROR_X) => "mirror_x",
+                Some(correspondence::Transform::MIRROR_Y) => "mirror_y",
+                Some(correspondence::Transform::HALF_TURN) => "half_turn",
+                _ => "unspecified",
+            };
+            let about = c
+                .about
+                .as_option()
+                .map_or(String::new(), |a| format!("{}, {}", a.first, a.second));
+            let free: Vec<&str> = c
+                .free
+                .iter()
+                .map(|axis| match axis.as_known() {
+                    Some(correspondence::Axis::X) => "x",
+                    Some(correspondence::Axis::Y) => "y",
+                    _ => "unspecified",
+                })
+                .collect();
+            let _ = write!(out, "  {}: {transform} about {about}", c.name);
+            if !free.is_empty() {
+                let _ = write!(out, ", free in {}", free.join(", "));
+            }
+            out.push('\n');
+            for pair in &c.pairs {
+                let _ = writeln!(out, "    {} ~ {}", pair.first, pair.second);
+            }
+        }
+    }
+    if !expanded.statements.is_empty() {
+        out.push_str("statements:\n");
+        for st in &expanded.statements {
+            match &st.kind {
+                Some(statement::Kind::Alike(alike)) => {
+                    let gaps: Vec<String> = alike
+                        .gaps
+                        .iter()
+                        .map(|g| format!("{}-{}", g.upper, g.lower))
+                        .collect();
+                    let _ = writeln!(out, "  alike {}: {}", gaps.join(", "), alike.why);
+                }
+                _ => {
+                    let _ = writeln!(out, "  {st:?}");
+                }
+            }
+        }
+    }
+    // What later steps add, which 2e's fixtures hold none of.
     let others = [
-        ("correspondences", graph.correspondences.len()),
         ("spacings", graph.spacings.len()),
         ("widths", graph.widths.len()),
         ("same metals", graph.same_metals.len()),
@@ -148,12 +201,13 @@ pub fn describe(expanded: &Expanded, file: &str, text: &str) -> String {
 }
 
 /// What `expanded` must never hold (stick_blocks.md, "The MRs", 2a): a
-/// name that a segment, an access or a via's `at` or `on` names that no
-/// node has, an export of what is no segment or pin, an order's item that is
-/// no node or segment and has no provenance, as a rows' object that an order
-/// names has, an order of fewer than two items, a name that two nodes,
-/// segments, accesses or orders share, and a name of the graph without its
-/// provenance, or with two.
+/// name that a segment, an access, a via's `at` or `on` or a
+/// correspondence's pair names that no node has, an export of what is no
+/// segment or pin, an order's item that is no node or segment and has no
+/// provenance, as a rows' object that an order names has, an order of fewer
+/// than two items, a name that two nodes, segments, accesses, orders or
+/// correspondences share, and a name of the graph without its provenance,
+/// or with two.
 pub fn problems(expanded: &Expanded) -> Vec<String> {
     let graph = expanded.graph.as_option().cloned().unwrap_or_default();
     let nodes: Vec<&str> = graph
@@ -194,6 +248,12 @@ pub fn problems(expanded: &Expanded) -> Vec<String> {
                 dangling(&v.name, &on.first);
                 dangling(&v.name, &on.second);
             }
+        }
+    }
+    for c in &graph.correspondences {
+        for pair in &c.pairs {
+            dangling(&c.name, &pair.first);
+            dangling(&c.name, &pair.second);
         }
     }
     let segments: BTreeSet<&str> = graph.segments.iter().map(|s| s.name.as_str()).collect();
@@ -245,6 +305,7 @@ pub fn problems(expanded: &Expanded) -> Vec<String> {
         .chain(graph.segments.iter().map(|s| s.name.as_str()))
         .chain(graph.accesses.iter().map(|a| a.name.as_str()))
         .chain(graph.orders.iter().map(|o| o.name.as_str()))
+        .chain(graph.correspondences.iter().map(|c| c.name.as_str()))
         .chain(objects.iter().copied())
         .collect();
     let mut seen: BTreeSet<&str> = BTreeSet::new();

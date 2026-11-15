@@ -1,4 +1,3 @@
-left out: symmetry
 left out: statements
 nodes:
   boundary clkb_left.top on m3 side TOP
@@ -575,6 +574,58 @@ orders:
   above(t_inp_inn_pair, tail)/t_inp_inn_pair.inp/pair.inp.gate.1-inp/row.tail: t_inp_inn_pair.inp/pair.inp.gate.1-inp above row.tail, own, labelled above(t_inp_inn_pair, tail)
   above(pair, t_inp_inn_pair)/row.pair/t_inp_inn_pair.inn/inn-pair.inn.gate.0: row.pair above t_inp_inn_pair.inn/inn-pair.inn.gate.0, own, labelled above(pair, t_inp_inn_pair)
   above(t_inp_inn_pair, tail)/t_inp_inn_pair.inn/inn-pair.inn.gate.0/row.tail: t_inp_inn_pair.inn/inn-pair.inn.gate.0 above row.tail, own, labelled above(t_inp_inn_pair, tail)
+correspondences:
+  mirror_x(nets = {"M1.d": "M10.d", "inp": "inn", "outp": "outn"}, columns = {vss_left: vss_right, clkb_left: clkb_right, vdd_left: vdd_right, m1d_trunk: m10d_trunk, m1d_land: m10d_land, clk_left: clk_right, outp_gates: outn_gates, outn: outp, inp: inn, clk: clk, tail_trunk: tail_trunk}): mirror_x about pmos.M1.d.sd.10, pmos.M10.d.sd.15
+    vdd_left@t_vdd ~ vdd_right@t_vdd
+    outp_gates@t_outp_outn ~ outn_gates@t_outp_outn
+    vdd_left@t_vdd_2 ~ vdd_right@t_vdd_2
+    vdd_left@vdd ~ vdd_right@vdd
+    vdd/pmos.vdd.sd.22 ~ vdd/pmos.vdd.sd.25
+    vdd/pmos.vdd.sd.23 ~ vdd/pmos.vdd.sd.24
+    m1d_land@t_M1_d_outn_outp_M10_d_pmos ~ m10d_land@t_M1_d_outn_outp_M10_d_pmos
+    outn@t_M1_d_outn_outp_M10_d_pmos ~ outp@t_M1_d_outn_outp_M10_d_pmos
+    t_M1_d_outn_outp_M10_d_pmos.M1.d/pmos.M1.d.sd.10.via ~ t_M1_d_outn_outp_M10_d_pmos.M10.d/pmos.M10.d.sd.15.via
+    t_M1_d_outn_outp_M10_d_pmos.M1.d/pmos.M1.d.sd.11.via ~ t_M1_d_outn_outp_M10_d_pmos.M10.d/pmos.M10.d.sd.14.via
+    t_M1_d_outn_outp_M10_d_pmos.M1.d/pmos.M1.d.sd.12.via ~ t_M1_d_outn_outp_M10_d_pmos.M10.d/pmos.M10.d.sd.13.via
+    t_M1_d_outn_outp_M10_d_pmos.outn/pmos.outn.sd.16.via ~ t_M1_d_outn_outp_M10_d_pmos.outp/pmos.outp.sd.21.via
+    t_M1_d_outn_outp_M10_d_pmos.outn/pmos.outn.sd.17.via ~ t_M1_d_outn_outp_M10_d_pmos.outp/pmos.outp.sd.20.via
+    t_M1_d_outn_outp_M10_d_pmos.outn/pmos.outn.sd.18.via ~ t_M1_d_outn_outp_M10_d_pmos.outp/pmos.outp.sd.19.via
+    clk@t_clk_pmos ~ clk@t_clk_pmos
+    t_clk_pmos.clk/pmos.clk.gate.0.via ~ t_clk_pmos.clk/pmos.clk.gate.3.via
+    t_clk_pmos.clk/pmos.clk.gate.1.via ~ t_clk_pmos.clk/pmos.clk.gate.2.via
+    clkb_left@t_clkb_pmos ~ clkb_right@t_clkb_pmos
+    t_clkb_pmos.clkb/pmos.clkb.gate.4.via ~ t_clkb_pmos.clkb/pmos.clkb.gate.7.via
+    t_clkb_pmos.clkb/pmos.clkb.gate.5.via ~ t_clkb_pmos.clkb/pmos.clkb.gate.6.via
+    outp_gates@t_outp_outn_pmos ~ outn_gates@t_outp_outn_pmos
+    t_outp_outn_pmos.outn/pmos.outn.gate.8.via ~ t_outp_outn_pmos.outp/pmos.outp.gate.9.via
+    m1d_trunk@t_M1_d_M10_d ~ m10d_trunk@t_M1_d_M10_d
+    m1d_land@t_M1_d_M10_d ~ m10d_land@t_M1_d_M10_d
+    outp_gates@t_outp_outn_latch ~ outn_gates@t_outp_outn_latch
+    t_outp_outn_latch.outn/latch.outn.gate.0.via ~ t_outp_outn_latch.outp/latch.outp.gate.1.via
+    m1d_trunk@t_M1_d_M10_d_latch ~ m10d_trunk@t_M1_d_M10_d_latch
+    t_M1_d_M10_d_latch.M1.d/latch.M1.d.sd.2.via ~ t_M1_d_M10_d_latch.M10.d/latch.M10.d.sd.3.via
+    outn@t_outn_outp_latch ~ outp@t_outn_outp_latch
+    t_outn_outp_latch.outn/latch.outn.sd.4.via ~ t_outn_outp_latch.outp/latch.outp.sd.5.via
+    clk_left@t_clk ~ clk_right@t_clk
+    clk@t_clk ~ clk@t_clk
+    vss_left@vss2 ~ vss_right@vss2
+    m1d_trunk@t_M1_d_M10_d_pair ~ m10d_trunk@t_M1_d_M10_d_pair
+    t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.2.via ~ t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.7.via
+    t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.3.via ~ t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.6.via
+    t_M1_d_M10_d_pair.M1.d/pair.M1.d.sd.4.via ~ t_M1_d_M10_d_pair.M10.d/pair.M10.d.sd.5.via
+    tail_trunk@t_tail_pair ~ tail_trunk@t_tail_pair
+    t_tail_pair.tail/pair.tail.sd.8.via ~ t_tail_pair.tail/pair.tail.sd.14.via
+    t_tail_pair.tail/pair.tail.sd.9.via ~ t_tail_pair.tail/pair.tail.sd.13.via
+    t_tail_pair.tail/pair.tail.sd.10.via ~ t_tail_pair.tail/pair.tail.sd.12.via
+    t_tail_pair.tail/pair.tail.sd.11.via ~ t_tail_pair.tail/pair.tail.sd.11.via
+    clk_left@t_clk_tail ~ clk_right@t_clk_tail
+    t_clk_tail.clk/tail.clk.gate.0.via ~ t_clk_tail.clk/tail.clk.gate.0.via
+    inp@t_inp_inn_pair ~ inn@t_inp_inn_pair
+    t_inp_inn_pair.inn/pair.inn.gate.0.via ~ t_inp_inn_pair.inp/pair.inp.gate.1.via
+    tail_trunk@t_tail_tail ~ tail_trunk@t_tail_tail
+    t_tail_tail.tail/tail.tail.sd.1.via ~ t_tail_tail.tail/tail.tail.sd.2.via
+    vss_left@vss ~ vss_right@vss
+    vss/tail.vss.sd.3 ~ vss/tail.vss.sd.3
 provenance:
   clkb_left.top: strongarm.stk:11:17: the end of `clkb_left` at the cell's top edge
   outn.top: strongarm.stk:21:17: the end of `outn` at the cell's top edge
@@ -1135,6 +1186,7 @@ provenance:
   above(t_inp_inn_pair, tail)/t_inp_inn_pair.inp/pair.inp.gate.1-inp/row.tail: strongarm.stk:134:17: the order of `t_inp_inn_pair` above `tail`, the nearest band below it in `rows`
   above(pair, t_inp_inn_pair)/row.pair/t_inp_inn_pair.inn/inn-pair.inn.gate.0: strongarm.stk:134:17: the order of `t_inp_inn_pair` below `pair`, the nearest band above it in `rows`
   above(t_inp_inn_pair, tail)/t_inp_inn_pair.inn/inn-pair.inn.gate.0/row.tail: strongarm.stk:134:17: the order of `t_inp_inn_pair` above `tail`, the nearest band below it in `rows`
+  mirror_x(nets = {"M1.d": "M10.d", "inp": "inn", "outp": "outn"}, columns = {vss_left: vss_right, clkb_left: clkb_right, vdd_left: vdd_right, m1d_trunk: m10d_trunk, m1d_land: m10d_land, clk_left: clk_right, outp_gates: outn_gates, outn: outp, inp: inn, clk: clk, tail_trunk: tail_trunk}): strongarm.stk:155:17: the correspondence of a mirror_x
   row.pair: strongarm.stk:122:17: the bound of `pair`, as the rows place it
   row.tail: strongarm.stk:138:17: the bound of `tail`, as the rows place it
   row.vdd: strongarm.stk:73:17: the bound of `vdd`, as the rows place it

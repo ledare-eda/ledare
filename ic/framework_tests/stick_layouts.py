@@ -12,18 +12,22 @@ diagram (step 3):
   `stick_declarations` writes for the variant
   (`Layout.place_declarations`), at the stage `placement`;
 - `stick_expand` on the placed rows (`NativeRows.placed.rows`), at the
-  stage `expansion`, leaving out what steps 2e and 2f draw and the harness
+  stage `expansion`, leaving out what step 2f draws and the harness
   can't yet (`LEFT_OUT`), which it records;
-- the graph read through graph_messages.py and lowered once through
-  routing/lowered.py's `apply_lowering`, with the rows' pins and objects
-  (`objects_of`), as a picture's `draw` lowers, at the stage `lowering`;
+- the graph read through graph_messages.py and the statements that the
+  expansion gives through statements_messages.py, the gaps that its
+  symmetry statements hold equal so far, stated on the layout as `draw`
+  states a picture's, and the graph lowered once through routing/lowered.py's
+  `apply_lowering`, with the rows' pins and objects (`objects_of`), as a
+  picture's `draw` lowers, at the stage `lowering`, stopped where it takes
+  more than `LOWERING_CPU` of CPU time;
 - the cell finished, at the stage `finish`;
 - the cell's DRC and LVS (`check`), as `current_mirror_check_test` checks a
   cell that no block draws, at the stages `drc` and `lvs`.
 
 The statements that the rows draw by and the other statements, with the
-abutting edges and the pins' places, wait for 2f, which states them, and
-the symmetry statements for 2e; the written orders are 2d's. A variant stops at the
+abutting edges and the pins' places, wait for 2f, which states them; the
+written orders are 2d's, and the symmetry statements 2e's. A variant stops at the
 first stage that fails, which `Outcome` gives with what it fails with
 there, as the failure list pins it (stick_layouts_failures.py).
 """
@@ -32,10 +36,12 @@ from __future__ import annotations
 
 import importlib
 import re
+import signal
 import subprocess
 import tempfile
 import time
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
@@ -53,6 +59,7 @@ from ic.ledare.layout.routing.graph import Graph
 from ic.ledare.layout.routing.graph_messages import graph_of_message
 from ic.ledare.layout.routing.lowered import apply_lowering, objects_of
 from ic.ledare.layout.rows.declarations_pb2 import Declarations
+from ic.ledare.layout.statements_messages import statement_of_message
 from ic.ledare.layout.stick.expansion import expansion_pb2
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdk_lib
@@ -63,10 +70,49 @@ from ic.ledare.signoff.lvs import lvs_check
 STAGES = ("placement", "expansion", "lowering", "finish", "drc", "lvs")
 
 # What `stick_expand` leaves out for the harness rather than refuse, as
-# steps 2e and 2f don't draw it yet (`stick_expand --leave-out`), each of
-# which removes its kind, as 2d removed the orders: 2e the symmetry
-# statements, and 2f the other statements and the cuts, and the option.
-LEFT_OUT = ("symmetry", "statements", "cuts")
+# step 2f doesn't draw it yet (`stick_expand --leave-out`), which removes
+# its kinds, as 2d removed the orders and 2e the symmetry statements: the
+# other statements and the cuts, and the option.
+LEFT_OUT = ("statements", "cuts")
+
+# The CPU time, in seconds, that one variant's lowering may take before the
+# harness stops it, as `lowering: over 600 s of CPU time`, so that a
+# lowering that doesn't finish fails its variant rather than its test. CPU
+# time, not wall time, as load stretches the one and not the other. The
+# slowest lowerings that finish, the folded cascode's 119 s and the buck
+# stage's 105 s on sky130A, at a load of the twelve check tests at once
+# (2026-11-15), so 600 s holds them five times over, where a wall-clock
+# deadline would need four times their time under load to hold them
+# (decisions/netlists_and_simulation.md, "A test's size is the least whose
+# timeout ..."). With 2e's correspondences and without 2d's orders, the
+# folded cascode's ran 30 minutes in the single-cut pass's discovery
+# without finishing.
+LOWERING_CPU = 600
+
+
+class LoweringOverrun(BaseException):
+    """A lowering stopped at its deadline (`LOWERING_CPU`): a
+    BaseException, so that no handler of the lowering's own catches it."""
+
+
+@contextmanager
+def _cpu_deadline(seconds: int) -> Iterator[None]:
+    """Raises LoweringOverrun in what runs within it once the process has
+    spent `seconds` of CPU time there (`ITIMER_PROF`). It stops Python's
+    code at once, and a native call, as CP-SAT's, where it returns, which
+    its work limits bound."""
+
+    def stop(signum: int, frame: object) -> None:
+        raise LoweringOverrun
+
+    previous = signal.signal(signal.SIGPROF, stop)
+    signal.setitimer(signal.ITIMER_PROF, seconds)
+    try:
+        yield
+    finally:
+        signal.setitimer(signal.ITIMER_PROF, 0)
+        signal.signal(signal.SIGPROF, previous)
+
 
 # Each block's layout generator, module:attribute of ic.blocks, whose
 # schematic draws each of its variants.
@@ -310,7 +356,11 @@ def draw(
 
     start = time.perf_counter()
     try:
-        apply_lowering(layout, graph, native.pins, objects_of(native))
+        with _cpu_deadline(LOWERING_CPU):
+            layout.state(*(statement_of_message(m) for m in expanded.statements))
+            apply_lowering(layout, graph, native.pins, objects_of(native))
+    except LoweringOverrun:
+        return outcome.failed("lowering", f"over {LOWERING_CPU} s of CPU time")
     except ValueError as error:
         return outcome.failed("lowering", _text(error))
     finally:

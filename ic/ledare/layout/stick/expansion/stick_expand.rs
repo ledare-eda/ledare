@@ -28,15 +28,15 @@
 //! holds it (`stick_expansion::text::describe`), which ic/framework_tests'
 //! golden of the seven diagrams' expansions holds.
 //!
-//! For tests alone, `--leave-out=symmetry,statements,cuts`, or some of
-//! those words, has it leave out what the diagram holds of those kinds,
-//! which steps 2e and 2f draw, rather than refuse it
+//! For tests alone, `--leave-out=statements,cuts`, or one of those words,
+//! has it leave out what the diagram holds of those kinds, which step 2f
+//! draws, rather than refuse it
 //! (`stick_expansion::expand_leaving_out`): 2c's harness, which draws the
 //! seven example diagrams before those steps land. It prints a line `left
 //! out: <kind>` for each kind that the variant holds and it left out,
 //! before any diagnostic, so that a test records what its graph lacks. The
-//! default leaves nothing out. Each of 2e and 2f removes its kind, as 2d
-//! removed the orders', and 2f the flag.
+//! default leaves nothing out. 2f removes its kinds, as 2d removed the
+//! orders' and 2e the symmetry statements', and the flag.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::process::ExitCode;

@@ -9,7 +9,9 @@ the test's arguments give, `--variant=block:name:pdk` each."""
 from __future__ import annotations
 
 import argparse
+import signal
 import sys
+import time
 import unittest
 from pathlib import Path
 
@@ -152,6 +154,20 @@ class StickLayoutsTest(unittest.TestCase):
                 "(no pin)": (1, {"m3": 1}),
             },
         )
+
+    def test_a_lowering_past_its_cpu_deadline_is_stopped(self) -> None:
+        # A loop of Python's, as the folded cascode's discovery is, stopped
+        # once it has spent a second of CPU time; and the timer cleared
+        # where what runs within the deadline ends before it.
+        start = time.process_time()
+        with self.assertRaises(stick_layouts.LoweringOverrun):
+            with stick_layouts._cpu_deadline(1):
+                while True:
+                    pass
+        self.assertLess(time.process_time() - start, 5)
+        with stick_layouts._cpu_deadline(1):
+            pass
+        self.assertEqual(signal.getitimer(signal.ITIMER_PROF), (0.0, 0.0))
 
     def test_the_failure_list_names_only_variants_that_are_drawn(self) -> None:
         drawn = {(name, pdk): block for block, name, pdk in DRAWN}

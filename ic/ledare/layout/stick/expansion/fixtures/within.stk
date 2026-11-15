@@ -1,0 +1,33 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(pair, ground),
+                outn_col := column("outn", to = "top"),
+                inp_col := column("inp", to = "bottom"),
+                inn_col := column("inn", to = "bottom"),
+                outp_col := column("outp", to = "top"),
+                right_end(pair, ground),
+            ],
+            rows = [
+                t_out := track(
+                    wire("outn", [contacts(left(pair), "outn"), outn_col]),
+                    wire("outp", [contacts(right(pair), "outp"), outp_col]),
+                ),
+                pair := row("M1 | M2", sd = "up"),
+                t_gates := track(
+                    wire("inp", [gate(left(pair), "inp"), inp_col]),
+                    wire("inn", [gate(right(pair), "inn"), inn_col]),
+                ),
+                ground := rail("vss"),
+            ],
+            symmetry = [
+                mirror_x(
+                    nets = {"outn": "outp", "inp": "inn"},
+                    columns = {outn_col: outp_col, inp_col: inn_col},
+                    within = [t_out, pair],
+                ),
+            ],
+        ),
+    ],
+)

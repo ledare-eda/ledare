@@ -2,9 +2,11 @@
 # proto-message: ledare.Package
 # The block that every fixture's diagram is of, on gf180mcuD, which copies
 # no block: a differential pair M1 and M2 on a tail M0, their loads M3 and
-# M4, resistors R1 from outp to mid and R2 from mid to vss, and a MIM
-# capacitor C1 from outp to vss. net_images.txtpb pairs the pair's and the
-# loads' nets.
+# M4, resistors R1 from outp to mid and R2 from mid to vss, a MIM capacitor
+# C1 from outp to vss, and three matched pairs of NMOS from outp and outn to
+# vss, the centroids' fixtures', which ask for a common centroid (MA, MB),
+# for equal second moments (MC, MD) and for neither (ME, MF).
+# net_images.txtpb pairs the pair's and the loads' nets.
 top: "fixture"
 modules {
   name: "fixture"
@@ -112,6 +114,102 @@ modules {
       }
     }
     devices {
+      name: "MA"
+      mosfet {
+        d: "outp"
+        g: "bias"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 2
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "MB"
+      mosfet {
+        d: "outn"
+        g: "bias"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 2
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "MC"
+      mosfet {
+        d: "outp"
+        g: "bias"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 2
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "MD"
+      mosfet {
+        d: "outn"
+        g: "bias"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 2
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "ME"
+      mosfet {
+        d: "outp"
+        g: "bias"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 2
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "MF"
+      mosfet {
+        d: "outn"
+        g: "bias"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 2
+        multiplier: 1
+      }
+    }
+    devices {
       name: "R1"
       pdk_resistor {
         a: "outp"
@@ -135,6 +233,24 @@ modules {
         width_nm: 800
         length_nm: 2000
         multiplier: 1
+      }
+    }
+    intents {
+      match {
+        members: [ "MA", "MB" ]
+        geometry: [ UNIT_DEVICES, COMMON_CENTROID ]
+      }
+    }
+    intents {
+      match {
+        members: [ "MC", "MD" ]
+        geometry: [ UNIT_DEVICES, EQUAL_SECOND_MOMENTS ]
+      }
+    }
+    intents {
+      match {
+        members: [ "ME", "MF" ]
+        geometry: [ UNIT_DEVICES, PROXIMITY ]
       }
     }
   }
