@@ -4516,6 +4516,26 @@ picture's layout completes its orders in the lowering's solve, ..."); a layout's
 sameness across edits as an objective (the lowering would weigh a past layout
 that no diagram states).
 
+**A diagram that the lowering fails on, unproven or at its solve's work limit or
+budget, shows a fault of the lowering's, which is fixed in the lowering: the
+diagram states no order or choice to get around it.** A diagram binds fewer
+orders than a picture's drawing, and the lowering completes the rest ("A
+diagram's orders narrow the lowering's choices and never keep a layout legal,
+..."), which costs it work: in proposals/lowering.md's step 10, the IR's rule
+took 682 order choices where the pictures' own took 369. Were a diagram to state
+what the lowering couldn't find, such orders would become a diagram's routine,
+each holding only for one version of the lowering, and the fault would stay. A
+diagram states the orders and the choices that its designer intends, and no
+others. A diagram that fails so stays in Stick's harness's list, with the
+lowering's fault as its reason, until the lowering's fix lands
+(proposals/stick_blocks.md, "The harness"). Raising a work limit or a budget is
+a change to the lowering like any other, which its MR justifies for every block,
+not for one diagram ("The lowering decides every open choice inside one solve,
+..."). The user's decision (2026-11-15). *Rejected:* the diagram stating the
+orders that the solve needs, its MR saying why, as stick_blocks.md had proposed
+(the workaround hides the lowering's fault, and diagrams would carry orders that
+no designer intends).
+
 **The expansion states the written order as the graph's orders of the things'
 own runs, every bound pair whole, labelled by the statement that would state it;
 a run's stops take none.** It reads the pairs that `resolve` judges bound

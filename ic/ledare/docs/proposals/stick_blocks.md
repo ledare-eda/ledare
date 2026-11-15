@@ -87,6 +87,12 @@ against their blocks.
    choices and never keep a layout legal, ...").
 3. **Step 1's bar stays:** for each of the seven, the declarations equal what
    the block's Python declares today, or the MR explains each difference.
+4. **A diagram that the lowering fails on is fixed in the lowering.** Where one
+   of the seven is unproven, or reaches the solve's work limit or budget, the
+   fault is the lowering's, and its fix is the lowering's too: the diagram
+   states no order to get around it, and stays in the harness's list until the
+   fix lands. Step 2 is done when those fixes have landed and the list is empty
+   (decisions/authored_routing.md, "A diagram that the lowering fails on, ...").
 
 ## Steps
 
@@ -698,8 +704,7 @@ than about 3,000 lines, as the pictures' functions that it follows are about
   folded cascode's and the StrongARM's four tracks' for a free end, which needs
   2e's correspondences, and the buck stage's, the current DAC's, the mirror
   bank's and the StrongARM's at the solve's work limit, which 2d's orders and
-  2e's correspondences narrow (Open questions, "A diagram that the solve can't
-  lower within its work limit").
+  2e's correspondences narrow ([Decided](#decided), 4).
 
 - **2d. The written order.** The orders that stick_format.md's "What the order
   binds" says the lowering keeps, as the graph's orders between the things'
@@ -1052,14 +1057,6 @@ not everything that it draws.
   that users can compose; a process costs little beside a lowering. The other
   way, a PyO3 extension of its own, called in the harness's process, would save
   the process and its files; the rows' placement is called so (`_placement`).
-- **A diagram that the solve can't lower within its work limit.** A diagram
-  binds fewer orders than a picture, so the lowering completes more, which costs
-  work: in lowering.md's step 10, the IR's rule took 682 order choices where the
-  pictures' own rule took 369, with the pictures' orders kept, and a diagram
-  keeps fewer. Proposed, where one of the seven runs out: it states the orders
-  that it needs, its MR saying why, as a block states the choice that it needs
-  (decisions.md, "The lowering's input, the IR and the statements, and its
-  objective are a stable contract"), and the limit stays as it is.
 
 ## Not chosen
 
@@ -1077,3 +1074,7 @@ not everything that it draws.
   each later MR shows what it changes of the seven in the harness's list and the
   comparison's table, and a fault of the expansion's or the lowering's on a real
   diagram shows in the MR that makes it.
+- **A diagram that states the orders that the solve needs,** where one of the
+  seven reaches the solve's work limit, its MR saying why: such orders would
+  become a diagram's routine, each one holding only for one version of the
+  lowering, and the lowering's fault would stay ([Decided](#decided), 4).
