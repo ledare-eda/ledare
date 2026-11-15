@@ -64,6 +64,7 @@ from ic.ledare.layout.errors import LayoutError
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.routing import graph_messages, graph_pb2
 from ic.ledare.layout.routing.lowering import lowering_pb2, rows_messages
+from ic.ledare.layout.routing.lowering.constraints import in_64_bits
 from ic.ledare.layout.routing.lowering.failures import (
     By,
     Corner,
@@ -126,6 +127,7 @@ from ic.ledare.layout.routing.lowering.results import (
     Found,
     Lack,
     Unproven,
+    band_unheld,
 )
 from ic.ledare.layout.routing.lowering.rows import Object, Rows
 from ic.ledare.layout.routing.lowering.via_choices import every_way, way
@@ -341,6 +343,11 @@ def failure_of(error: Exception) -> lowering_pb2.Failure:
                 "a ConstraintError with a room or what names its routing "
                 "objects, which its caller adds, not the lowering"
             )
+        past = _constraint_unheld(error)
+        if past:
+            refused = lowering_pb2.Refused(kind=_REFUSED[LayoutError], text=past)
+            present(message.refused, refused)
+            return message
         present(message.conflict, _constraint_failure_message(error))
     elif isinstance(error, Unanchored):
         points = [
@@ -1387,6 +1394,27 @@ def _error_of(message: lowering_pb2.Failure, field: str) -> ValueError:
         kind = value_of(_INVALID, invalid.kind, f"{field}.invalid.kind")
         return kind(invalid.text)
     raise ValueError(f"{field}: its failure is unset")
+
+
+def _constraint_unheld(error: ConstraintError) -> str:
+    """Why ``error``'s message can't hold it, in the order in which the
+    message takes its values: a row of its conflict whose bound passes the
+    64 bits in which a conflict's message holds it, as a conflict that the
+    keep-off's choices explain may hold one (`keep_off._Rounds.explained`),
+    or a crossing whose band passes them (`band_unheld`); "" where each
+    fits. A value derived from the request that the lowering doesn't take
+    (decisions/authored_routing.md, "The lowering's requests and its results
+    ... are messages ..."), refused where the message would take it, so
+    that a caller that catches the error and reads only its crossings, as
+    a room's search does, reads them as before."""
+    for row in error.conflict.rows if error.conflict is not None else ():
+        for bound in (row.lower, row.upper):
+            if bound is not None and not in_64_bits(bound):
+                return (
+                    f"{row.reason}: a bound of {bound} grid steps, past the 64 bits "
+                    "in which a conflict's message holds it"
+                )
+    return band_unheld(error.crossings) if error.crossings is not None else ""
 
 
 def _constraint_failure_message(

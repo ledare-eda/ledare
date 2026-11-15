@@ -1,7 +1,6 @@
 """Write what the Python's lowering gives of first and drawing requests,
 stopped where the Rust of the port stops, a drawing's cuts (`contact_cuts`,
-step 8) and the keep-off that something asks for (7d), which the crate
-`passes`' tests hold the Rust's to (passes_tests.rs's
+step 8), which the crate `passes`' tests hold the Rust's to (passes_tests.rs's
 `each_decided_or_drawn_case_is_the_pythons`): the curated corpus's first and
 drawing requests, and those of a few of the lowering's tests, each made as
 the test makes it, run in this process with the lowering's requests recorded
@@ -22,7 +21,9 @@ refused before the rules' `_core` or the raster takes it (`_cut_edits`);
 and the corpus's drawing
 request with its decision's choices' members edited, refused where one
 names no via of the graph and taken where a via is a member twice, of two
-choices or of none (`_members`).
+choices or of none (`_members`); and the corpus's matched-band first
+request with its gates edited where the keep-off refuses them, each with
+an edit that it takes, either side of the refusal's boundary (`_kept_off`).
 
 Each case is a line: its name, the request's kind, the request as its
 message's bytes in hex, then what the Python gives: "not_yet" where it
@@ -42,11 +43,11 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
+from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import statements_pb2
 from ic.ledare.layout.routing import graph_pb2
 from ic.ledare.layout.routing.lowering import (
     assembly,
-    keep_off,
     lower,
     lowering_corpus_pb2,
     lowering_pb2,
@@ -195,16 +196,8 @@ def _stopped(*args: Any, **kwargs: Any) -> Any:
 def _line(name: str, message: lowering_pb2.LoweringRequest) -> str:
     """The case's line: the request, and what the Python's program gives of
     it, stopped where the Rust stops, with its trace's events."""
-    kept_off = assembly.kept_off
-
-    def kept(request: Any, graph: Any, *args: Any, **kwargs: Any) -> Any:
-        if graph.same_metals or keep_off._intent_groups(request)[0]:
-            raise _NotYet()
-        return kept_off(request, graph, *args, **kwargs)
-
-    saved = (assembly.contact_cuts, assembly.kept_off)
+    saved = assembly.contact_cuts
     setattr(assembly, "contact_cuts", _stopped)
-    setattr(assembly, "kept_off", kept)
     events = []
     try:
         with tracing.recording() as traces:
@@ -216,8 +209,7 @@ def _line(name: str, message: lowering_pb2.LoweringRequest) -> str:
                 result = f"bug:{type(error).__name__}"
             events = [e for t in traces for e in t.events]
     finally:
-        setattr(assembly, "contact_cuts", saved[0])
-        setattr(assembly, "kept_off", saved[1])
+        setattr(assembly, "contact_cuts", saved)
     digest = hashlib.sha256()
     for e in events:
         digest.update(_as_the_rust_writes(e).SerializeToString())
@@ -310,6 +302,80 @@ def _members(paths: list[str]) -> Iterator[tuple[str, lowering_pb2.LoweringReque
         yield f"vias-stated-{name}.1", message
 
 
+def _rect_edited(message: Any, old: tuple[int, ...], new: tuple[int, ...]) -> None:
+    """Each rectangle of ``message`` that is ``old`` made ``new``: a shape
+    drawn before the routing, and the same shape where the native rows
+    name it."""
+    for field, value in message.ListFields():
+        if field.message_type is None:
+            continue
+        for v in value if field.is_repeated else [value]:
+            if v.DESCRIPTOR.name != "Rect":
+                _rect_edited(v, old, new)
+            elif (v.x0, v.y0, v.x1, v.y1) == old:
+                v.x0, v.y0, v.x1, v.y1 = new
+
+
+def _gate_from(first: Any, x0: int) -> None:
+    """``first``, matched-band's first request, with M2's left gate, its
+    poly and the diffusion left of it from ``x0`` rather than 260."""
+    _rect_edited(first, (260, 3820, 1260, 5670), (x0, 3820, 1260, 5670))
+    _rect_edited(first, (260, 4040, 1260, 5040), (x0, 4040, 1260, 5040))
+    _rect_edited(first, (-260, 4040, 260, 5040), (-260, 4040, x0, 5040))
+
+
+def _flat(first: Any, height: int) -> None:
+    """``first``, matched-band's first request, with each gate's channel 5
+    nm wide and ``height`` tall, and diffusion of its drain's net beside it."""
+    for x0, net in ((-2780, "a"), (-1260, "vss"), (260, "b"), (1780, "vss")):
+        _rect_edited(
+            first, (x0, 4040, x0 + 1000, 5040), (x0, 4500, x0 + 5, 4500 + height)
+        )
+        shape = first.placed.shapes.add(layer="diff", net=net)
+        shape.rect.x0, shape.rect.y0 = x0 + 5, 4040
+        shape.rect.x1, shape.rect.y1 = x0 + 1000, 5040
+
+
+def _unrelated(first: Any, x0: int, y1: int) -> None:
+    """``first``, matched-band's first request, with its group asking for
+    no unrelated conductors and its statement of the same metal left out,
+    and M2's left gate from ``x0`` and up to ``y1``."""
+    first.circuit.module.netlist.intents[0].match.geometry.append(
+        circuit_pb2.MatchGroup.NO_UNRELATED_CONDUCTORS
+    )
+    del first.graph.same_metals[:]
+    _rect_edited(first, (260, 3820, 1260, 5670), (x0, 3820, 1260, 5670))
+    _rect_edited(first, (260, 4040, 1260, 5040), (x0, 4040, 1260, y1))
+    _rect_edited(first, (-260, 4040, 260, 5040), (-260, 4040, x0, 5040))
+
+
+# Edits of matched-band's first request that the keep-off refuses, each
+# with one that it takes, on either side of the refusal's boundary: a
+# column's place past its first point narrower than the grid, 4 nm, and a
+# grid step wide; each member's gates less than a grid square in all, and
+# a grid square each; and a group that asks for no unrelated conductors
+# whose gate's edge, off the grid, takes its share of MP.10's 1 % off the
+# grid, and one on the grid.
+KEPT_OFF = (
+    ("matched-band-place-narrow", lambda f: _gate_from(f, 284)),
+    ("matched-band-place-a-step", lambda f: _gate_from(f, 285)),
+    ("matched-band-gates-flat", lambda f: _flat(f, 2)),
+    ("matched-band-gates-square", lambda f: _flat(f, 5)),
+    ("matched-band-share-off-grid", lambda f: _unrelated(f, 261, 5041)),
+    ("matched-band-share-on-grid", lambda f: _unrelated(f, 260, 5040)),
+)
+
+
+def _kept_off(paths: list[str]) -> Iterator[tuple[str, lowering_pb2.LoweringRequest]]:
+    """The corpus's matched-band first request edited by each of
+    `KEPT_OFF`."""
+    for name, edit in KEPT_OFF:
+        message = lowering_pb2.LoweringRequest()
+        message.CopyFrom(_entry(paths, "matched-band").requests[0])
+        edit(message.first)
+        yield f"{name}.0", message
+
+
 def _tests() -> Iterator[tuple[str, lowering_pb2.LoweringRequest]]:
     """The requests that each of `TESTS` makes, at the places that it keeps,
     each named for its test and its place."""
@@ -331,6 +397,7 @@ def main(argv: list[str]) -> None:
         *_wide(corpus),
         *_cut_edits(corpus),
         *_members(corpus),
+        *_kept_off(corpus),
         *_tests(),
     )
     lines = [_line(name, m) for name, m in made]

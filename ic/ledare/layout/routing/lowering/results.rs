@@ -207,14 +207,16 @@ pub fn way(option: &[(String, Way)]) -> Way {
 
 /// A band of the gates of a statement of matching (`Band`): the statement,
 /// by its text; the variable that its gates move with in y, a row's offset,
-/// `$zero` where none, and their bottom and top above it; and the variable
-/// that they move with in x, a frame's offset, `$zero` where none.
+/// `$zero` where none, and their bottom and top above it, exact, as the
+/// Python's ints: a gate's edge of 64 bits less its row's offset passes
+/// them, which a message refuses (`band_unheld`); and the variable that they
+/// move with in x, a frame's offset, `$zero` where none.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Band {
     pub statement: String,
     pub row: String,
-    pub y0: i64,
-    pub y1: i64,
+    pub y0: i128,
+    pub y1: i128,
     pub frame: String,
 }
 
@@ -225,6 +227,29 @@ pub struct Crossing {
     pub owner: String,
     pub layer: String,
     pub band: Band,
+}
+
+/// Why the first of `crossings`, in a message's order (their own), can't
+/// be held by its message (lowering.proto's `Band`): its band's bottom or
+/// top past the 64 bits in which the message holds it (`band_unheld`); none
+/// where each fits. The lowering holds a band exact, as it holds a crossing
+/// between its passes, and refuses one only where a message would take it:
+/// a decision (`passes::decision`) and a ConstraintError's crossings
+/// (`passes::failed`).
+pub fn band_unheld<'a>(crossings: impl IntoIterator<Item = &'a Crossing>) -> Option<String> {
+    let mut sorted: Vec<&Crossing> = crossings.into_iter().collect();
+    sorted.sort();
+    sorted.into_iter().find_map(|c| {
+        let b = &c.band;
+        let fits = |v: i128| i64::try_from(v).is_ok();
+        (!(fits(b.y0) && fits(b.y1))).then(|| {
+            format!(
+                "{}: the band that {} ({}) crosses, {} to {} nm from {}, past the 64 bits in \
+                 which its message holds it",
+                b.statement, c.owner, c.layer, b.y0, b.y1, b.row
+            )
+        })
+    })
 }
 
 /// The orders' candidates of a pass that completes the orders that the

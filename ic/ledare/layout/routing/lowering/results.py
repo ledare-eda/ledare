@@ -10,14 +10,14 @@ types (`DrawnGraph`) is the caller's (``routing.lowered``)."""
 
 from __future__ import annotations
 
-from collections.abc import Callable, Collection, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from types import MappingProxyType
 
 from ic.ledare.layout.cell import Edge as CellEdge
 from ic.ledare.layout.cell import NamedCut, Shape
 from ic.ledare.layout.routing.graph import AccessBound
-from ic.ledare.layout.routing.lowering.constraints import Constraints
+from ic.ledare.layout.routing.lowering.constraints import Constraints, in_64_bits
 from ic.ledare.layout.routing.lowering.failures import Lacking, unproven
 from ic.ledare.layout.routing.lowering.metric import UnspecifiedGeometry
 from ic.ledare.layout.routing.lowering.placing import Footprint
@@ -332,6 +332,38 @@ class Crossing:
     owner: str
     layer: str
     band: Band
+
+
+def band_unheld(crossings: Iterable[Crossing]) -> str:
+    """Why the first of ``crossings``, in a message's order, can't be held by
+    its message (lowering.proto's `Band`): its band's bottom or top, from
+    its row, past the 64 bits in which the message holds it, a value derived
+    from the request that the lowering doesn't take (decisions/
+    authored_routing.md, "The lowering's requests and its results ... are
+    messages ..."); "" where each fits. The lowering holds a band exact, as
+    it holds a crossing between its passes, and refuses one only where a
+    message would take it: a decision (`passes._decision`) and a
+    ConstraintError's crossings (`messages.failure_of`)."""
+    for c in sorted(
+        crossings,
+        key=lambda c: (
+            c.owner,
+            c.layer,
+            c.band.statement,
+            c.band.row,
+            c.band.y0,
+            c.band.y1,
+            c.band.frame,
+        ),
+    ):
+        b = c.band
+        if not (in_64_bits(b.y0) and in_64_bits(b.y1)):
+            return (
+                f"{b.statement}: the band that {c.owner} ({c.layer}) crosses, {b.y0} "
+                f"to {b.y1} nm from {b.row}, past the 64 bits in which its message "
+                "holds it"
+            )
+    return ""
 
 
 class Dried(Exception):

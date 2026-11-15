@@ -42,6 +42,7 @@ from ic.ledare.layout.routing.lowering.metric import (
     _Arrays,
 )
 from ic.ledare.layout.routing.lowering.placing import Expr
+from ic.ledare.layout.routing.lowering.results import Band, Crossing
 from ic.ledare.layout.routing.pictures import (
     draw,
     expand,
@@ -518,6 +519,38 @@ class DirectTest(unittest.TestCase):
             IntegerMetric(["$zero"], rows).solve({})
         self.assertEqual(traces, [])
         IntegerMetric(["$zero"], rows).solve({})
+
+
+class CrossingTest(unittest.TestCase):
+    def test_a_bands_bottom_or_top_past_64_bits_is_written_in_decimal(self) -> None:
+        # A crossing's band holds its bottom and top exact, as the keep-off
+        # finds them; the trace writes each in its sint64 where it fits 64
+        # bits, else in decimal, the sint64 then 0, as the Rust's does
+        # (traces_tests.rs's case of the same crossings, by their bytes).
+        def crossing(y0: int, y1: int) -> trace_pb2.Crossing:
+            band = Band("e", "$row.r", y0, y1, "$zero")
+            return tracing._crossing_message(Crossing("col", "m2", band))
+
+        most = 2**63 - 1
+        past = crossing(most - 807, most + 193)
+        self.assertEqual((past.y0, past.wide_y0), (most - 807, ""))
+        self.assertEqual((past.y1, past.wide_y1), (0, str(most + 193)))
+        low = crossing(-most - 2, 5)
+        self.assertEqual((low.y0, low.wide_y0, low.y1), (0, str(-most - 2), 5))
+        held = crossing(most - 807, most - 7)
+        self.assertEqual((held.wide_y0, held.wide_y1), ("", ""))
+        self.assertEqual(
+            held.SerializeToString(),
+            trace_pb2.Crossing(
+                owner="col",
+                layer="m2",
+                statement="e",
+                row="$row.r",
+                y0=most - 807,
+                y1=most - 7,
+                frame="$zero",
+            ).SerializeToString(),
+        )
 
 
 if __name__ == "__main__":

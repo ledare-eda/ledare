@@ -2,7 +2,7 @@
 //! from a scratch run of the same request (scratch/step7b/probe.py's
 //! `passes_cases`), its library made to stop where the Rust does: a pass
 //! that draws at its cuts (`contact_cuts`, step 8), after its fills and its
-//! proof, and the keep-off that something asks for.
+//! proof.
 //! A first request, the room of its failure and the room that it needs,
 //! of the reading's request (`request_testing::rich`) without its order,
 //! and of each of its edits: of the rows, in a stack and in frames side by
@@ -1521,9 +1521,11 @@ fn each_decided_or_drawn_case_is_the_pythons() {
     // order of two vias that the arrays' rule pairs held, its first
     // requests with an array's reach whose sums pass 64 bits, with a cut
     // whose via's pads or whose arrays' raster pass their bounds, its drawing
-    // request with its decision's choices' members edited, and those of a
-    // few of the lowering's tests, each the Python's outcome and events,
-    // stopped where the port stops, at a drawing's cuts and at the keep-off.
+    // request with its decision's choices' members edited, its matched-band
+    // first request with its gates edited where the keep-off refuses them
+    // and where it takes them, and those of a few of the lowering's tests,
+    // each the Python's outcome and events, stopped where the port stops, at
+    // a drawing's cuts.
     use lowering_rust_proto::ledare::lowering::__buffa::oneof::lowering_request::Request as Kind;
     use lowering_rust_proto::ledare::lowering::__buffa::oneof::result::Result as Given;
     let runfiles = runfiles::Runfiles::create().expect("the test's runfiles");
@@ -1579,7 +1581,7 @@ fn each_decided_or_drawn_case_is_the_pythons() {
             "{name} {kind}"
         );
     }
-    assert_eq!(seen.len(), 38, "{seen:?}");
+    assert_eq!(seen.len(), 44, "{seen:?}");
 }
 
 #[test]
@@ -1625,5 +1627,110 @@ fn a_rooms_constraints_are_built_again_without_a_solve() {
         events
             .iter()
             .all(|e| matches!(e.kind, Some(Event::Assembled(_) | Event::Discovered(_))))
+    );
+}
+
+#[test]
+fn a_failure_or_a_decision_that_its_message_cant_hold_is_refused() {
+    // messages.py's `_constraint_unheld` and passes.py's `_decision`, as
+    // keep_off_test.py holds them: a crossing whose band, from its row,
+    // passes the 64 bits in which a message holds it, and a conflict's row
+    // whose bound passes them (the keep-off's `unheld`), refused where the
+    // failure or the decision would hold them, in their order; within the
+    // 64 bits, the failure as it is.
+    let crossing = |y1: i128| Crossing {
+        owner: "col".into(),
+        layer: "m2".into(),
+        band: results::Band {
+            statement: "e".into(),
+            row: "$row.r".into(),
+            y0: 9_223_372_036_854_775_000,
+            y1,
+            frame: "$zero".into(),
+        },
+    };
+    let (past, held) = (
+        crossing(9_223_372_036_854_776_000),
+        crossing(9_223_372_036_854_775_800),
+    );
+    let words = "e: the band that col (m2) crosses, 9223372036854775000 to \
+                 9223372036854776000 nm from $row.r, past the 64 bits in which its \
+                 message holds it";
+    let constraint =
+        |crossings: Option<BTreeSet<Crossing>>, unheld: Option<&str>| assembly::Error::Constraint {
+            error: metric::Error::Constraint {
+                held: Some(conflicts::Held::RunCycle),
+                reason: String::new(),
+                conflict: None,
+            },
+            orders: Vec::new(),
+            crossings,
+            unheld: unheld.map(String::from),
+        };
+    let refused = |text: &str| Failure::Refused {
+        kind: RefusedKind::Request,
+        text: text.into(),
+    };
+    let failure = |stopped: Stopped| match stopped {
+        Stopped::Failed(failure) => *failure,
+        Stopped::NotYet => panic!("a failure"),
+    };
+    assert_eq!(
+        failure(failed(constraint(
+            Some(BTreeSet::from([past.clone()])),
+            None
+        ))),
+        refused(words)
+    );
+    assert_eq!(
+        failure(failed(constraint(
+            Some(BTreeSet::from([past.clone()])),
+            Some("the row's bound")
+        ))),
+        refused("the row's bound")
+    );
+    assert!(matches!(
+        failure(failed(constraint(
+            Some(BTreeSet::from([held.clone()])),
+            None
+        ))),
+        Failure::Constraint(_)
+    ));
+    // A band's bottom past 64 bits, below them.
+    let mut low = held.clone();
+    low.band.y0 = -9_223_372_036_854_775_809;
+    assert_eq!(
+        failure(failed(constraint(Some(BTreeSet::from([low])), None))),
+        refused(
+            "e: the band that col (m2) crosses, -9223372036854775809 to \
+             9223372036854775800 nm from $row.r, past the 64 bits in which its message \
+             holds it"
+        )
+    );
+    let decided = |crossings: BTreeSet<Crossing>| assembly::Decided {
+        chosen: Ordered::new(),
+        offsets: Ordered::new(),
+        gaps: Some(Vec::new()),
+        orders: Vec::new(),
+        apart: Vec::new(),
+        clusters: Clusters::default(),
+        crossings,
+        found: Found::default(),
+    };
+    let found = Choices {
+        nodes: Ordered::new(),
+        targets: Ordered::new(),
+        stated: BTreeSet::new(),
+        choices: Vec::new(),
+        found: Found::default(),
+    };
+    match decision(decided(BTreeSet::from([past])), &found) {
+        Err(stopped) => assert_eq!(failure(stopped), refused(words)),
+        Ok(_) => panic!("a decision refused"),
+    }
+    let taken = decision(decided(BTreeSet::from([held.clone()])), &found);
+    assert_eq!(
+        taken.ok().map(|d| d.crossings),
+        Some(BTreeSet::from([held]))
     );
 }

@@ -149,6 +149,12 @@ message Group {
   repeated string vias = 1;
 }
 
+// A crossing of a band (results.Crossing): its owner, its layer and its
+// band, the band's bottom and top from its row each in `y0` and `y1` where
+// it fits its 64 bits, else in decimal in `wide_y0` and `wide_y1`, `y0` or
+// `y1` then 0, as the lowering holds a band exact and a message refuses it
+// past them (results.band_unheld). Both sides write a value so, byte for
+// byte alike.
 message Crossing {
   string owner = 1;
   string layer = 2;
@@ -157,6 +163,8 @@ message Crossing {
   sint64 y0 = 5;
   sint64 y1 = 6;
   string frame = 7;
+  string wide_y0 = 8;
+  string wide_y1 = 9;
 }
 
 // results.Clusters: the pairs of vias that the rule holds apart, by cut

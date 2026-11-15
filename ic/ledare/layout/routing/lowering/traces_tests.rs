@@ -213,3 +213,47 @@ fn a_recorders_events_are_the_pythons_byte_for_byte() {
         .collect();
     assert_eq!(found, EXPECTED_EVENTS);
 }
+
+#[test]
+fn a_crossings_band_past_64_bits_is_written_in_decimal() {
+    // tracing.py's `_crossing_message` of the same crossings, by their
+    // bytes (scratch/step7d_g/trace_probe.py): a band's bottom or top in
+    // its sint64 where it fits 64 bits, else in decimal in `wide_y0` or
+    // `wide_y1`, the sint64 then 0.
+    let crossing = |y0: i128, y1: i128| Crossing {
+        owner: "col".into(),
+        layer: "m2".into(),
+        band: results::Band {
+            statement: "e".into(),
+            row: "$row.r".into(),
+            y0,
+            y1,
+            frame: "$zero".into(),
+        },
+    };
+    for (c, expected) in [
+        (
+            crossing(9_223_372_036_854_775_000, 9_223_372_036_854_776_000),
+            "0a03636f6c12026d321a0165220624726f772e7228b0f3ffffffffffffff013a05247a65726f4a13\
+             39323233333732303336383534373736303030",
+        ),
+        (
+            crossing(9_223_372_036_854_775_000, 9_223_372_036_854_775_800),
+            "0a03636f6c12026d321a0165220624726f772e7228b0f3ffffffffffffff0130f0ffffffffffffff\
+             ff013a05247a65726f",
+        ),
+        (
+            crossing(-9_223_372_036_854_775_809, 5),
+            "0a03636f6c12026d321a0165220624726f772e72300a3a05247a65726f42142d3932323333373230\
+             3336383534373735383039",
+        ),
+    ] {
+        let event = discovered(&[], &BTreeSet::from([c]), &Found::default(), &[], &[]);
+        let Some(Kind::Discovered(found)) = event.kind else {
+            panic!("a discovered event");
+        };
+        let bytes = found.crossings[0].encode_to_vec();
+        let hex: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
+        assert_eq!(hex, expected);
+    }
+}

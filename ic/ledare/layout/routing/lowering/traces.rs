@@ -96,6 +96,15 @@ fn expression(e: &Expr) -> trace::Expression {
     }
 }
 
+/// `value` in a sint64 where it fits 64 bits, else 0 and it in decimal, as
+/// the Python's hook writes a crossing's band (`Crossing.wide_y0`).
+fn narrow_or_wide(value: i128) -> (i64, String) {
+    match i64::try_from(value) {
+        Ok(narrow) => (narrow, String::new()),
+        Err(_) => (0, value.to_string()),
+    }
+}
+
 /// A footprint as the trace holds it: its owner, layer and net, each edge,
 /// what it joins, sorted, and for a fill what it is of.
 pub fn footprint(f: &Footprint) -> trace::Footprint {
@@ -475,15 +484,23 @@ pub fn discovered(
             .collect(),
         crossings: crossed
             .iter()
-            .map(|c| trace::Crossing {
-                owner: c.owner.clone(),
-                layer: c.layer.clone(),
-                statement: c.band.statement.clone(),
-                row: c.band.row.clone(),
-                y0: c.band.y0,
-                y1: c.band.y1,
-                frame: c.band.frame.clone(),
-                ..Default::default()
+            .map(|c| {
+                // Each of the band's bottom and top where it fits 64 bits,
+                // else in decimal (`Crossing.wide_y0`, `wide_y1`).
+                let (y0, wide_y0) = narrow_or_wide(c.band.y0);
+                let (y1, wide_y1) = narrow_or_wide(c.band.y1);
+                trace::Crossing {
+                    owner: c.owner.clone(),
+                    layer: c.layer.clone(),
+                    statement: c.band.statement.clone(),
+                    row: c.band.row.clone(),
+                    y0,
+                    y1,
+                    frame: c.band.frame.clone(),
+                    wide_y0,
+                    wide_y1,
+                    ..Default::default()
+                }
             })
             .collect(),
         stated: stated.to_vec(),

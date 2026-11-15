@@ -39,7 +39,7 @@ from ic.ledare.layout.statements import (
     AllowUnrelatedConductors,
     SameMetal,
     block_same_metal_problem,
-    covered_area,
+    clipped,
     stated_problem,
     unequal_shares,
 )
@@ -179,9 +179,10 @@ class _Keeping:
         self.grid = grid
         # Where the routing crosses an edge of a gate of a group that asks for
         # no unrelated conductors: by member, each crossing's variable, the
-        # gate's edge, the sign of its depth (the variable less the edge), and
-        # the length of the member's gates that it covers a unit deep.
-        self.crossed_by: dict[str, list[tuple[str, Expr, int, int]]] = {}
+        # gate's edge and its axis, the sign of its depth (the variable less
+        # the edge), and the length of the member's gates that it covers a
+        # unit deep.
+        self.crossed_by: dict[str, list[tuple[str, Expr, str, int, int]]] = {}
         self.crossed: list[str] = []
 
     def kept_beyond(
@@ -193,10 +194,12 @@ class _Keeping:
         *,
         into: bool,
         owner: str,
+        axis: str,
     ) -> Difference:
         """``high >= low``, where ``high`` is a gate's edge, or a band's,
-        that ``low`` stays short of, or ``low`` one that ``high`` stays
-        beyond (``into``, where crossing it raises the other): where
+        along ``axis``, that ``low`` stays short of, or ``low`` one that
+        ``high`` stays beyond (``into``, where crossing it raises the other):
+        where
         ``covers`` gives the length of each member's gates that crossing it
         a unit deep covers, of a group that asks for no unrelated
         conductors, the other may cross it as deep as the member's share of
@@ -214,7 +217,7 @@ class _Keeping:
         self.constraints.add(name, edge.variable, -edge.offset - deep, reason, ())
         for member, length in covers.items():
             self.crossed_by.setdefault(member, []).append(
-                (name, edge, 1 if into else -1, length)
+                (name, edge, axis, 1 if into else -1, length)
             )
         at = Expr(name, 0)
         if into:
@@ -374,23 +377,55 @@ def _intent_gates(
         for member, channels in held.items():
             area[member] = sum(c.width * c.height for c in channels)
             fixed[member] = sum(
-                union_area(
-                    Rect(
-                        max(r.x0, c.x0),
-                        max(r.y0, c.y0),
-                        min(r.x1, c.x1),
-                        min(r.y1, c.y1),
-                    )
-                    for s in base_shapes
-                    if s.layer in COVERING
-                    and s.net not in own[member]
-                    and (r := s.rect).overlaps(c)
+                _union_held(
+                    [
+                        Rect(
+                            max(r.x0, c.x0),
+                            max(r.y0, c.y0),
+                            min(r.x1, c.x1),
+                            min(r.y1, c.y1),
+                        )
+                        for s in base_shapes
+                        if s.layer in COVERING
+                        and s.net not in own[member]
+                        and (r := s.rect).overlaps(c)
+                    ],
+                    c,
+                    f"{name}: {member}'s gate at {c}: its area under other nets' "
+                    "conductors",
                 )
                 for c in channels
             )
             for rect in channels:
                 gates.append(Gate(name, "none", member, rect, gate_at(member, rect)))
     return area, fixed
+
+
+# The most that the rules' `_core` measures an area in, 128 bits
+# (`geometry.union_area`).
+_MOST_AREA = 2**127 - 1
+
+
+def _union_held(parts: Sequence[Rect], channel: Rect, what: str) -> int:
+    """The area that ``parts``, each within ``channel``, cover together
+    (`geometry.union_area`); refused where it passes the 128 bits in which
+    the rules' `_core` measures it, where that raised, a value derived from
+    the request that the lowering doesn't take (decisions/
+    authored_routing.md, "The lowering's requests and its results ... are
+    messages ..."). Where the channel's own area passes them, measured by
+    its halves, each of which they hold."""
+    if channel.area <= _MOST_AREA:
+        return union_area(parts)
+    middle = channel.y0 + (channel.y1 - channel.y0) // 2
+    total = 0
+    for y0, y1 in ((channel.y0, middle), (middle, channel.y1)):
+        half = Rect(channel.x0, y0, channel.x1, y1)
+        total += union_area(c for r in parts if (c := clipped(r, half)) is not None)
+    if total > _MOST_AREA:
+        raise LayoutError(
+            f"{what}, past the 128 bits in which the rules measure an area"
+        )
+    return total
 
 
 def _bands(gates: Sequence[Gate]) -> dict[Band, list[Gate]]:
@@ -503,6 +538,7 @@ def _beside_gates(
                 keeping.cover(band[:1], "y", intent),
                 into=True,
                 owner=f.owner,
+                axis="x",
             ),
         )
     ]
@@ -528,6 +564,7 @@ def _beside_gates(
                     keeping.cover((g,), "y", intent),
                     into=False,
                     owner=f.owner,
+                    axis="x",
                 ),
                 keeping.kept_beyond(
                     f.x1,
@@ -536,6 +573,7 @@ def _beside_gates(
                     keeping.cover((h,), "y", intent),
                     into=True,
                     owner=f.owner,
+                    axis="x",
                 ),
             )
         )
@@ -548,6 +586,7 @@ def _beside_gates(
                 keeping.cover(band[-1:], "y", intent),
                 into=False,
                 owner=f.owner,
+                axis="x",
             ),
         )
     )
@@ -582,6 +621,7 @@ def _along_gates(
                     keeping.cover(band, "x", intent),
                     into=True,
                     owner=f.owner,
+                    axis="y",
                 ),
             ),
             (
@@ -592,6 +632,7 @@ def _along_gates(
                     keeping.cover(band, "x", intent),
                     into=False,
                     owner=f.owner,
+                    axis="y",
                 ),
             ),
         ],
@@ -635,6 +676,7 @@ def _off_each_gate(
                             keeping.cover((g,), along, intent),
                             into=into,
                             owner=f.owner,
+                            axis="x" if along == "y" else "y",
                         ),
                     )
                     for low, high, word, along, into in sides
@@ -714,10 +756,15 @@ def _budgets(keeping: _Keeping) -> None:
     for member, crossed_here in keeping.crossed_by.items():
         terms: list[tuple[str, int]] = []
         constant = max(0, area[member] // 100 - fixed[member]) // grid * grid
-        for name, edge, sign, length in crossed_here:
+        for name, edge, _, sign, length in crossed_here:
             terms += [(name, sign * length), (edge.variable, -sign * length)]
             constant += sign * length * edge.offset
-        linear, bound = _relative(constraints, terms, constant)
+        linear, bound = _relative(
+            constraints,
+            terms,
+            constant,
+            partial(_off_grid_edges, constraints, member, crossed_here),
+        )
         divisor = gcd(*(abs(k) for _, k in linear)) if linear else 1
         budgets.append(
             Row(
@@ -734,6 +781,32 @@ def _budgets(keeping: _Keeping) -> None:
         )
     if budgets:
         constraints.transient(budgets, ())
+
+
+def _off_grid_edges(
+    constraints: Constraints,
+    member: str,
+    crossed: Sequence[tuple[str, Expr, str, int, int]],
+) -> str:
+    """Why ``member``'s gates' budget of MP.10's 1 % is off the grid: the
+    edges of theirs that the routing crosses that are off it, each where it
+    stands, from its row or frame, or, where that is pinned, as placed
+    (`_budgets`)."""
+    grid = constraints.grid
+    found: list[str] = []
+    for _, edge, axis, _, length in crossed:
+        pinned = constraints.pinned.get(edge.variable)
+        point = edge.offset if pinned is None else edge.offset + pinned
+        if length * point % grid:
+            ref = "$zero" if pinned is not None else edge.variable
+            at = _where(point, axis=axis, ref=ref)
+            if at not in found:
+                found.append(at)
+    return (
+        f"no unrelated conductors over {member}'s gates: the routing crosses their "
+        f"edges at {', '.join(found)}, off the {grid} nm grid on which the solve "
+        "holds their share of MP.10's 1 %"
+    )
 
 
 # A choice of the same metal's, before it is stated: its options, its
@@ -887,9 +960,17 @@ def _covered_equally(
     # By conductor and member: the area of its gates covered wherever the
     # shapes stand, and each place's variable's coefficient in it.
     for layer in COVERING:
-        on = [s for s in base_shapes if s.layer == layer]
+        on = [s.rect for s in base_shapes if s.layer == layer]
         for m, found in channels.items():
-            st.fixed[(layer, m)] = covered_area(found, on) // (grid * grid)
+            covered = sum(
+                _union_held(
+                    [c for r in on if (c := clipped(r, g)) is not None],
+                    g,
+                    f"{name}: {m}'s gate at {g}: its area under {layer}",
+                )
+                for g in found
+            )
+            st.fixed[(layer, m)] = covered // (grid * grid)
     for k, (f, band, axis, spans) in enumerate(crossing):
         _crossing_stated(
             constraints, number, name, members, k, (f, band, axis, spans), reach, st
@@ -963,6 +1044,15 @@ def _crossing_stated(
             *((c, -(points[j] - first) // grid) for j, c in enumerate(inside)),
         ),
         first,
+        lambda: (
+            f"{what}, {across}: "
+            + ", ".join(
+                f"{n} pinned at {um(constraints.pinned[n])} um"
+                for n in (at, ref)
+                if constraints.pinned.get(n, 0) % grid
+            )
+            + f", off the {grid} nm grid on which the solve places it"
+        ),
     )
     st.rows.append(
         Row(
@@ -1096,6 +1186,12 @@ def _places_stated(
         place = f"$past.{number}.{k}.{j}"
         chosen = f"{BINARY}{number}.{k}.{j}"
         width = (q - p) // grid
+        if width == 0:
+            raise LayoutError(
+                f"{what}, {across}: {q - p} nm from {where(p)} to {where(q)}, where "
+                f"its edges meet a gate's, less than the {grid} nm grid on which the "
+                "solve places it"
+            )
         places.append(place)
         inside.append(chosen)
         st.rows.append(
@@ -1144,6 +1240,11 @@ def _shares_held(
             # area less area[i] times j's, within it times both areas,
             # each factor over the areas' greatest common divisor.
             common = gcd(area[i], area[j])
+            if common == 0:
+                raise LayoutError(
+                    f"{name}: {i}'s and {j}'s gates each less than a {grid} nm grid "
+                    "square in area, which the solve's shares count"
+                )
             fi, fj = area[j] // common, area[i] // common
             allowed = area[i] * fi * EQUAL_METAL_PARTS // 10_000
             constant = fi * st.fixed[(layer, i)] - fj * st.fixed[(layer, j)]
@@ -1187,18 +1288,24 @@ def _shares_held(
 
 
 def _relative(
-    constraints: Constraints, terms: Sequence[tuple[str, int]], constant: int
+    constraints: Constraints,
+    terms: Sequence[tuple[str, int]],
+    constant: int,
+    off_grid: Callable[[], str],
 ) -> tuple[tuple[tuple[str, int], ...], int]:
     """``sum(terms) = constant``, ``constant`` in database units, as a row
     of the solve states it: each variable once, the pinned ones and the
-    origin moved to the constant, which is in grid units."""
+    origin moved to the constant, which is in grid units. Refused, in the
+    words that ``off_grid`` gives, where the constant is off the grid, as
+    what the request places is."""
     kept: dict[str, int] = {}
     for n, k in terms:
         if n in constraints.pinned:
             constant -= k * constraints.pinned[n]
         elif n != "$zero":
             kept[n] = kept.get(n, 0) + k
-    assert constant % constraints.grid == 0, constant
+    if constant % constraints.grid:
+        raise LayoutError(off_grid())
     return tuple((n, k) for n, k in kept.items() if k), constant // constraints.grid
 
 
@@ -1444,6 +1551,18 @@ def check_kept_off(
     covering = [s for s in base_shapes if s.layer in COVERING]
     covering += [s for _, s in drawn if s.layer in COVERING]
     for statement, channels in found.items():
+        # Each gate's area under each conductor, as the matching test's
+        # shares measure it (`statements.unequal_shares`), in its order, held
+        # in the 128 bits in which the rules measure it (`_union_held`).
+        for layer in COVERING:
+            on = [s.rect for s in covering if s.layer == layer]
+            for member, gates_of in channels.items():
+                for g in gates_of:
+                    _union_held(
+                        [c for r in on if (c := clipped(r, g)) is not None],
+                        g,
+                        f"{statement}: {member}'s gate at {g}: its area under {layer}",
+                    )
         wrong = unequal_shares(channels, covering)
         if wrong:
             raise LayoutError(
