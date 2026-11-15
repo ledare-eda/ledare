@@ -15,10 +15,14 @@
 //!   `ledare.stick.Expanded` (expansion.proto): its wires, columns, rails,
 //!   straps and pins, the orders that the text binds and states, and its
 //!   symmetry statements' correspondences and the gaps that they hold
-//!   equal, so far (stick_blocks.md, steps 2a, 2b, 2d and 2e), reading the
-//!   placed rows through [`contacts`] and where the lines and columns stand
-//!   through [`lines`]. What step 2f draws it refuses, which a test alone
-//!   may have it leave out ([`expand_leaving_out`]).
+//!   equal, its other statements' spacings, widths and same metals, and
+//!   the layout's statements that its caller states, with the cell's
+//!   abutting edges and its pins' places (stick_blocks.md, step 2), reading
+//!   the placed rows through [`contacts`] and where the lines and columns
+//!   stand through [`lines`].
+//! - [`statements`] gives a diagram's statements as the layout's, those
+//!   that the rows draw by among them, which are stated before the rows
+//!   are placed ([`statements::rows_statements`]).
 //! - [`text`] writes an `Expanded` as text, which the tests' golden files
 //!   hold.
 
@@ -29,7 +33,8 @@ pub mod declarations;
 pub mod expand;
 mod gaps;
 pub mod lines;
+pub mod statements;
 pub mod text;
 
 pub use declarations::declarations;
-pub use expand::{NotYet, expand, expand_leaving_out, not_yet_held};
+pub use expand::expand;

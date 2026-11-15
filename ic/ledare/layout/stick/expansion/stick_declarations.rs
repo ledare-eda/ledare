@@ -3,7 +3,10 @@
 //! its formulas in the variant, resolves it there with every check of
 //! stick_format.md's "Each variant checks", and writes the declarations
 //! that the rows' placement reads, a binary `ledare.rows.Declarations`
-//! (rows/declarations.proto). Where the diagram fails in the variant, or
+//! (rows/declarations.proto), and beside them the statements that the rows
+//! draw by, which the caller states before it places them, a binary
+//! `ledare.Statements` (statements.proto;
+//! `stick_expansion::statements::rows_statements`). Where the diagram fails in the variant, or
 //! the rows' crate refuses its declarations, prints each diagnostic at its
 //! place and exits 1, writing nothing; exits 2 where its inputs don't read.
 //!
@@ -14,7 +17,7 @@
 //!     --message=<parameters message's full name> --pdks=gf180mcuD,sky130A
 //!     --pdk-descriptors=<pdk.proto's descriptor set>
 //!     --variant=<name>:<pdk>:<parameters.binpb>:<circuit.binpb>:<images.binpb>:<pdk.binpb>
-//!     --output=<declarations.binpb>
+//!     --output=<declarations.binpb> --statements=<statements.binpb>
 //! ```
 //!
 //! The variant's files are what its block's targets write, as
@@ -25,6 +28,7 @@ use std::process::ExitCode;
 use std::sync::Arc;
 
 use buffa::Message;
+use statements_rust_proto::ledare::Statements;
 use stick_frontend::{
     DescriptorPool, Diagnostic, DynamicMessage, Facts, Pdk, PdkLayers, Schema, evaluate, read,
     resolve, switches,
@@ -38,6 +42,7 @@ struct Args {
     pdk_descriptors: String,
     variant: [String; 6],
     output: String,
+    statements: String,
 }
 
 fn args() -> Result<Args, String> {
@@ -68,6 +73,7 @@ fn args() -> Result<Args, String> {
         pdk_descriptors: take("--pdk-descriptors")?,
         variant,
         output: take("--output")?,
+        statements: take("--statements")?,
     })
 }
 
@@ -122,12 +128,19 @@ fn run() -> Result<bool, String> {
         let evaluated = evaluate(&document, &values, pdk.clone())?;
         let switches = switches(&document, &values, pdk);
         let resolved = resolve(&document, &switches, &evaluated, &facts)?;
-        stick_expansion::declarations(&resolved, name, &text)
+        let declarations = stick_expansion::declarations(&resolved, name, &text)?;
+        let statements = Statements {
+            statements: stick_expansion::statements::rows_statements(&resolved),
+            ..Default::default()
+        };
+        Ok((declarations, statements))
     });
     match found {
-        Ok(declarations) => {
+        Ok((declarations, statements)) => {
             std::fs::write(&args.output, declarations.encode_to_vec())
                 .map_err(|e| format!("{}: {e}", args.output))?;
+            std::fs::write(&args.statements, statements.encode_to_vec())
+                .map_err(|e| format!("{}: {e}", args.statements))?;
             Ok(true)
         }
         Err(diagnostics) => {

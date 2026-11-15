@@ -168,14 +168,9 @@ def table(outcome: stick_layouts.Outcome, drawn: Picture) -> Iterable[str]:
     shown = (
         "passes `finish`" if outcome.stage is None else f"fails at the {outcome.stage}"
     )
-    without = (
-        f"lowered without {', '.join(outcome.left_out)}"
-        if outcome.left_out
-        else "lowered whole"
-    )
     yield (
         f"Area: from the diagram {mine}; from the picture {drawn.area:.1f} µm². "
-        f"The diagram's variant {shown}, {without}.\n\n"
+        f"The diagram's variant {shown}.\n\n"
     )
     ours = counts(outcome.graph, outcome.pins) if outcome.graph is not None else {}
     theirs = counts(drawn.graph, drawn.pins)

@@ -187,13 +187,9 @@ class StickLayoutsTest(unittest.TestCase):
         )
         for key, entry in FAILURES.items():
             with self.subTest(key):
-                self.assertIn(entry.stage, (None, *stick_layouts.STAGES))
-                self.assertLessEqual(
-                    set(entry.lowered_without), set(stick_layouts.LEFT_OUT)
-                )
+                self.assertIn(entry.stage, stick_layouts.STAGES)
                 self.assertTrue(entry.why)
-                self.assertTrue(entry.stage or entry.lowered_without)
-                self.assertEqual(entry.stage is None, not entry.fails_with)
+                self.assertTrue(entry.fails_with)
 
 
 def main() -> None:

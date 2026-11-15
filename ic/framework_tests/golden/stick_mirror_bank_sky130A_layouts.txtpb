@@ -15,14 +15,14 @@
 entries {
   name: "mirror_bank sky130A"
   drawn {
-    sha256: "c25588a6fcb145eb05e8a66c51e71c9bc4ffaa1f36ea8f414e7b3e5856fc0251"
+    sha256: "4b6a39f8097b4968bec1168b449b248f932169a3bdc8d4210fbe7e34bdfae9be"
     shapes: 5558
     pins: 6
     cells: 1
     bbox { x0: -33.37 y0: -0.28 x1: 37.135 y1: 20.28 }
     description_sha256: "0cd8a954c96a9bf53db39b3480bf20290f5ed65b8f1ebb5d4a6231f008cb058b"
     pins_sha256: "763430562d6aec6159a15521d23b44f9157a90f8a087ccec15bc6db3c68f2d26"
-    shapes_sha256: "df8a209c3c5508d1b6be4da78626e7dc4488cc3a2fa19805894852ddbb03c24b"
+    shapes_sha256: "e6c1b932fd8201d633f96e5eb11e7fd081006d3813922dbdcc605a75d0301ffc"
     other_sha256: "610e6acb9e066f75234919d308659937de2957c2a06c18b8907ad965cdba55ed"
   }
 }

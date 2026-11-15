@@ -264,6 +264,11 @@ impl<'a> Expander<'a> {
                 if let Some(&u) = shared.get(&k) {
                     vias[k] = vias[u].clone();
                     stop_of[k] = None;
+                    // The via that it shares is its join's too, which the
+                    // join's `cuts` names.
+                    if let Some(via) = &vias[u] {
+                        self.join_vias.entry(t.range).or_default().push(via.clone());
+                    }
                     continue;
                 }
                 let (via, via_top) = match &rise {

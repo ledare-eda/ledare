@@ -1,15 +1,13 @@
-//! Runs `stick_expand` on two of the fixtures, as a block's diagram in its
-//! variant on gf180mcuD, each on its rows as the rows' crate places step
-//! 1's declarations of it, which the test writes: one that it expands,
-//! which exits 0 and writes the `Expanded` that the library makes, and with
-//! `--text` that `Expanded` as text too, as `text::describe` writes it; and two
-//! that it refuses, a wire on m1 that takes contacts and joins that state
-//! `cuts`, which a later step draws, each of which exits 1, prints the
-//! diagnostics at their places and writes nothing; and with an argument
-//! that doesn't read, which exits 2. With `--leave-out`, which tests alone
-//! pass, it expands the second of those with its `cuts` left out, printing
-//! that it left them out and no kind that the variant doesn't hold, and
-//! refuses a kind that it doesn't know, exiting 2.
+//! Runs `stick_expand` on three of the fixtures, as a block's diagram in
+//! its variant on gf180mcuD, each on its rows as the rows' crate places
+//! step 1's declarations of it, which the test writes: two that it
+//! expands, which exit 0 and write the `Expanded` that the library makes,
+//! the first with `--text` that `Expanded` as text too, as `text::describe`
+//! writes it, and the second with its joins' `cuts` among its statements;
+//! and one that it refuses, a wire on m1 that takes contacts, which exits
+//! 1, prints the diagnostics at their places and writes nothing; and with
+//! an argument that doesn't read, which exits 2, as an argument that it no
+//! longer takes, `--leave-out`, does.
 
 use std::path::PathBuf;
 use std::process::{Command, Output};
@@ -152,56 +150,34 @@ fn main() {
 
     let (cuts_variant, rows, cuts_facts) = variant_and_rows(&runfiles, "cuts");
     std::fs::write(path("cuts_rows.binpb"), &rows).unwrap();
-    let refused = run(
+    let expands = run(
         &runfiles,
         "cuts",
         &path("cuts_rows.binpb"),
         &path("cuts.binpb"),
     );
-    let out = String::from_utf8_lossy(&refused.stdout);
-    assert_eq!(refused.status.code(), Some(1), "{out}");
-    let cuts = "the expansion doesn't draw a join's `cuts` yet";
-    assert!(out.contains(&format!("cuts.stk:9:44: {cuts}")), "{out}");
-    assert!(out.contains(&format!("cuts.stk:11:46: {cuts}")), "{out}");
-    assert!(!tmp.join("cuts.binpb").exists());
-
-    // Its `cuts` left out, as a test alone asks, and the other statements,
-    // which it holds none of.
-    let left = run_with(
-        &runfiles,
-        "cuts",
-        &path("cuts_rows.binpb"),
-        &path("cuts_left_out.binpb"),
-        &["--leave-out=statements,cuts"],
-    );
-    let out = String::from_utf8_lossy(&left.stdout);
-    let err = String::from_utf8_lossy(&left.stderr);
-    assert_eq!(left.status.code(), Some(0), "{out}{err}");
-    assert_eq!(out, "left out: cuts\n");
-    let written = Expanded::decode_from_slice(&std::fs::read(path("cuts_left_out.binpb")).unwrap())
+    let out = String::from_utf8_lossy(&expands.stdout);
+    let err = String::from_utf8_lossy(&expands.stderr);
+    assert_eq!(expands.status.code(), Some(0), "{out}{err}");
+    assert_eq!(out, "");
+    let written = Expanded::decode_from_slice(&std::fs::read(path("cuts.binpb")).unwrap())
         .expect("an Expanded");
-    let expected = stick_expansion::expand_leaving_out(
-        &cuts_variant,
-        &placed_rows(&rows),
-        &cuts_facts,
-        &[stick_expansion::NotYet::Cuts].into(),
-    )
-    .unwrap();
+    let expected =
+        stick_expansion::expand(&cuts_variant, &placed_rows(&rows), &cuts_facts).unwrap();
     assert_eq!(written, expected);
+    assert_eq!(written.statements.len(), 2, "{:?}", written.statements);
 
     let unknown = run_with(
         &runfiles,
         "cuts",
         &path("cuts_rows.binpb"),
         &path("x.binpb"),
-        &["--leave-out=cuts,orders"],
+        &["--leave-out=cuts"],
     );
     let err = String::from_utf8_lossy(&unknown.stderr);
     assert_eq!(unknown.status.code(), Some(2), "{err}");
-    assert!(
-        err.contains("\"orders\" is no kind that it leaves out"),
-        "{err}"
-    );
+    assert!(err.contains("--leave-out: no flag that it takes"), "{err}");
+    assert!(!tmp.join("x.binpb").exists());
 
     let wrong = run(
         &runfiles,

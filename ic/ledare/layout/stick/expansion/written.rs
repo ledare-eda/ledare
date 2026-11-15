@@ -1,0 +1,278 @@
+//! What the expansion makes of a diagram's statements but the orders and
+//! the symmetry statements (proposals/stick_blocks.md, step 2f): in the
+//! graph, the spacings, widths and same metals that the IR holds, each
+//! named and labelled by its statement's text, as `print` writes it, as a
+//! picture's expansion names them (`_spacings`, `_widths`, `_same_metals`);
+//! the layout's statements that the caller states, each of
+//! [`crate::statements::stated`] but those that the rows draw by, which
+//! `stick_declarations` gives; the cell's abutting edges and its pins'
+//! places; and the vias' cuts that the joins state, by the vias' names in
+//! the graph.
+
+use std::collections::BTreeMap;
+
+use buffa::{EnumValue, MessageField};
+use graph_rust_proto::ledare::routing::{SameMetal, Spacing, Width, same_metal};
+use parameters_rust_proto::ledare::{EdgePin, SingleCuts};
+use statements_rust_proto::ledare::{Statement, TwoCuts, statement, two_cuts};
+use stick_frontend::Span;
+use stick_frontend::variant::{
+    Coverage, Cuts, Def, Id, Item, Join, RailJoin, StatementKind, StrapJoin,
+};
+use units_rust_proto::ledare::{Length, length};
+
+use super::{Expander, all_straps, origin};
+use crate::statements::{SINGLE_CUTS_WHY, draws_rows, stated};
+
+/// What the statements give beside the graph: the layout's statements, the
+/// abutting edges and the pins' places.
+pub(super) struct Written {
+    pub statements: Vec<Statement>,
+    pub abut: Vec<String>,
+    pub pins_at: Vec<EdgePin>,
+}
+
+impl Expander<'_> {
+    /// Each statement's part of the graph, with its provenance, and what
+    /// the caller states of it, in the order of the text.
+    pub(super) fn written(&mut self) -> Written {
+        let variant = self.variant;
+        let mut found = Written {
+            statements: Vec::new(),
+            abut: Vec::new(),
+            pins_at: Vec::new(),
+        };
+        let mut spacings = Vec::new();
+        let mut widths = Vec::new();
+        let mut same_metals = Vec::new();
+        for written in &variant.statements {
+            let text = &written.text;
+            let range = written.range;
+            match &written.kind {
+                StatementKind::Spacing { a, b, times } => {
+                    if self.claim(text, range) {
+                        self.graph.spacings.push(Spacing {
+                            name: text.clone(),
+                            a: a.clone(),
+                            b: b.clone(),
+                            times: *times,
+                            label: text.clone(),
+                            ..Default::default()
+                        });
+                        spacings.push(origin(text, range, format!("the statement {text}")));
+                    }
+                }
+                StatementKind::Width {
+                    nets,
+                    value,
+                    layers,
+                } => {
+                    if self.claim(text, range) {
+                        self.graph.widths.push(Width {
+                            name: text.clone(),
+                            nets: nets.clone(),
+                            nm: *value,
+                            layers: layers.clone().unwrap_or_default(),
+                            label: text.clone(),
+                            ..Default::default()
+                        });
+                        widths.push(origin(text, range, format!("the statement {text}")));
+                    }
+                }
+                StatementKind::SameMetal { devices, coverage } => {
+                    if self.claim(text, range) {
+                        self.graph.same_metals.push(SameMetal {
+                            name: text.clone(),
+                            members: devices.clone(),
+                            coverage: EnumValue::from(match coverage {
+                                Coverage::None => same_metal::Coverage::NONE,
+                                Coverage::Equal => same_metal::Coverage::EQUAL,
+                            }),
+                            ..Default::default()
+                        });
+                        same_metals.push(origin(text, range, format!("the statement {text}")));
+                    }
+                }
+                StatementKind::Abut { edges } => {
+                    for edge in edges {
+                        let edge = edge.as_str().to_string();
+                        if !found.abut.contains(&edge) {
+                            found.abut.push(edge);
+                        }
+                    }
+                }
+                StatementKind::PinsAt { pins } => {
+                    found.pins_at.extend(pins.iter().map(|pin| EdgePin {
+                        port: pin.port.clone(),
+                        at: MessageField::some(Length {
+                            value: Some(length::Value::Nm(pin.at)),
+                            ..Default::default()
+                        }),
+                        ..Default::default()
+                    }));
+                }
+                _ => {}
+            }
+            if !draws_rows(&written.kind)
+                && let Some(statement) = stated(variant, written)
+            {
+                found.statements.push(statement);
+            }
+        }
+        self.statement_origins = [spacings, widths, same_metals].concat();
+        found.statements.extend(self.cuts());
+        found
+    }
+
+    /// The vias' cuts that the joins state, `cuts` on each or on its wire,
+    /// rail or strap: a statement of single cuts at vias for each net, and
+    /// of two cuts for each axis, each naming its vias, sorted, in the
+    /// order of their first joins in the text. A join's `cuts` names the
+    /// vias that the graph holds of it, its column's station or its
+    /// contacts' and gate straps' vias, a column's station among those where
+    /// the column rises from one of them, which two joins' `cuts` must then
+    /// state alike; where a join makes none, as a
+    /// column on its wire's layer, or contacts that a rail or a strap takes
+    /// on their own metal, it says nothing (stick_format.md, "Stating a
+    /// choice"). A via that the lowering doesn't choose for is the
+    /// lowering's to refuse.
+    fn cuts(&mut self) -> Vec<Statement> {
+        let variant = self.variant;
+        // Each join with `cuts`, by its place: its value, its net and its
+        // vias.
+        let mut joins: Vec<(Span, Cuts, String, Vec<String>)> = Vec::new();
+        let join_vias = &self.join_vias;
+        let mut set = |range: Span, cuts: Option<Cuts>, net: &str| {
+            let Some(cuts) = cuts else {
+                return;
+            };
+            // Its contacts' vias, a column's station among them where the
+            // column rises from one, or where one shares the via that it
+            // rises from.
+            let vias = join_vias
+                .get(&range)
+                .into_iter()
+                .flatten()
+                .cloned()
+                .collect();
+            joins.push((range, cuts, net.to_string(), vias));
+        };
+        for thing in &variant.things {
+            match &thing.def {
+                Def::Wire(wire) => {
+                    for join in wire.joins.iter().flat_map(Item::joins) {
+                        match join {
+                            Join::Contacts(c) => set(c.range, c.cuts, &c.net),
+                            Join::Gate(g) => set(g.range, g.cuts, &g.net),
+                            Join::Via(_) | Join::End(_) => {}
+                        }
+                    }
+                }
+                Def::Rail(rail) => {
+                    for join in &rail.joins {
+                        if let RailJoin::Contacts(c) = join {
+                            set(c.range, c.cuts, &c.net);
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+        for strap in all_straps(variant) {
+            for join in strap.joins.iter().flat_map(Item::joins) {
+                match join {
+                    StrapJoin::Contacts(c) => set(c.range, c.cuts, &c.net),
+                    StrapJoin::Gate(g) => set(g.range, g.cuts, &g.net),
+                    StrapJoin::Rail(_) | StrapJoin::Via(_) => {}
+                }
+            }
+        }
+        for (i, thing) in variant.things.iter().enumerate() {
+            let Def::Via(via) = &thing.def else {
+                continue;
+            };
+            let Some(cuts) = via.cuts else {
+                continue;
+            };
+            let id = Id(i as u32);
+            let station = super::stations::line_of_via(variant, id)
+                .and_then(|line| self.stations.get(&(via.column, line)))
+                .map(|s| s.name.clone())
+                .filter(|name| self.vias.contains(name));
+            let net = variant.column(via.column).net.clone();
+            joins.push((thing.range, cuts, net, station.into_iter().collect()));
+        }
+        joins.sort_by_key(|(range, ..)| (range.start, range.end));
+        // A via that two joins name, a column's and its contacts', takes one
+        // `cuts`: two that differ are refused at both places, rather than
+        // one of them taken.
+        let mut stated: BTreeMap<&str, (Cuts, Span)> = BTreeMap::new();
+        let mut differ = Vec::new();
+        for (range, cuts, _, vias) in &joins {
+            for via in vias {
+                match stated.get(via.as_str()) {
+                    Some(&(other, at)) if other != *cuts => differ.push((via.clone(), at, *range)),
+                    Some(_) => {}
+                    None => {
+                        stated.insert(via, (*cuts, *range));
+                    }
+                }
+            }
+        }
+        for (via, first, second) in differ {
+            let message = format!(
+                "this join and another state the via {via} two ways in their `cuts`: \
+                 state one, on either"
+            );
+            self.fail(first, message.clone());
+            self.fail(second, message);
+        }
+        // The vias of each statement, by its net where it states one cut,
+        // else by its axis, in the order of their first joins.
+        let mut groups: Vec<(Cuts, String, Vec<String>)> = Vec::new();
+        for (_, cuts, net, vias) in joins {
+            if vias.is_empty() {
+                continue;
+            }
+            let net = if cuts == Cuts::One {
+                net
+            } else {
+                String::new()
+            };
+            match groups.iter_mut().find(|(c, n, _)| *c == cuts && *n == net) {
+                Some(group) => group.2.extend(vias),
+                None => groups.push((cuts, net, vias)),
+            }
+        }
+        let mut found = Vec::new();
+        for (cuts, net, mut vias) in groups {
+            vias.sort();
+            vias.dedup();
+            let kind = match cuts {
+                Cuts::One => statement::Kind::SingleCuts(Box::new(SingleCuts {
+                    nets: vec![net],
+                    why: Some(SINGLE_CUTS_WHY.to_string()),
+                    at: vias,
+                    ..Default::default()
+                })),
+                Cuts::TwoX | Cuts::TwoY => statement::Kind::TwoCuts(Box::new(TwoCuts {
+                    at: vias,
+                    along: EnumValue::from(if cuts == Cuts::TwoY {
+                        two_cuts::Axis::Y
+                    } else {
+                        two_cuts::Axis::X
+                    }),
+                    ..Default::default()
+                })),
+            };
+            found.push(Statement {
+                kind: Some(kind),
+                ..Default::default()
+            });
+        }
+        found
+    }
+}
+
+/// The vias that a join made, by the join's place, which its `cuts` names.
+pub(super) type JoinVias = BTreeMap<Span, Vec<String>>;

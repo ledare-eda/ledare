@@ -15,14 +15,14 @@
 entries {
   name: "buck_stage sky130A"
   drawn {
-    sha256: "a3835bdb8a6e553ffcf35c4fd2dbbb07abf50c5c0ed89cac252e1ea3714fcfdf"
-    shapes: 21039
+    sha256: "a1b4e72773227ca9a46fefcc9e9254947acf58c5444188cf12e71edbf63bba6f"
+    shapes: 21191
     pins: 5
     cells: 1
-    bbox { x0: -52.415 y0: -0.125 x1: 52.095 y1: 20.57 }
-    description_sha256: "e3e1815c36c8080bbfb02cc7f92ce23d03b4f370a80cf0428d37102c64ac67e1"
-    pins_sha256: "20ed11a4657bd3f3d6c597b1aacd04824613c4184fec2ff9380e73dcf15bafc5"
-    shapes_sha256: "5efa9620bc035576cada6cafad0251a8dcae265f58375a7af4c969c6f318e4b3"
-    other_sha256: "4b72be964cabc87b1b2cf4b481e87d02d07ce8c2c09e55e19dca79b52121e5a9"
+    bbox { x0: -52.415 y0: -0.125 x1: 52.52 y1: 23.935 }
+    description_sha256: "c46a5552603833944a06996f8432781eb9a215c21adf38b3fe9ab3ea7afbdad2"
+    pins_sha256: "069ae30e32cd0b1d864233da56aa248c3cd34cdd6bda972347b5def25dbc5685"
+    shapes_sha256: "f1ae5da23c05a3804ecf32dd64571aea875a37a760f41b4024e093069c32164f"
+    other_sha256: "eeb23b9be84905a200db7312ebab22d58cb41f135a97ab2724c66a5254707bed"
   }
 }

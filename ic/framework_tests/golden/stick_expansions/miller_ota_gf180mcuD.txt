@@ -1,4 +1,3 @@
-left out: statements
 nodes:
   boundary vss_left.top on m3 side TOP
   boundary vss_left.bottom on m3 side BOTTOM
@@ -840,6 +839,14 @@ correspondences:
     t3.inn.right ~ t0.inp.left
     inp_step@t_inp_inn ~ inn_step@t_inp_inn_2
     t_inp_inn.inn.left ~ t_inp_inn_2.inp.right
+widths:
+  width(["vdd", "vss"], p().wire_width): [vdd, vss] 900 nm, labelled width(["vdd", "vss"], p().wire_width)
+  width(["out"], p().wire_width, layers = ["m2", "m3"]): [out] 900 nm on m2, m3, labelled width(["out"], p().wire_width, layers = ["m2", "m3"])
+statements:
+  cleared [input]
+  cleared [load]
+  widened [vdd, vss] 900 nm
+  widened [out] 900 nm on [m2, m3]
 provenance:
   vss_left.top: miller_ota.stk:7:17: the end of `vss_left` at the cell's top edge
   vss_left.bottom: miller_ota.stk:7:17: the end of `vss_left` at the cell's bottom edge
@@ -1628,6 +1635,8 @@ provenance:
   above(t_y_driver_0, ground2)/t_y_driver_0.y/y_link-driver_0.y.gate.0/row.ground2: miller_ota.stk:166:17: the order of `t_y_driver_0` above `ground2`, the nearest band below it in `rows`
   core.mirror_x(nets = {"inn": "inp"}, columns = {vss_left: vss_right, vdd_left: vdd_right, inn_left: inp_right, inp_left: inn_right, tail_left: tail_right, ibias: ibias, inn_step: inp_step}): miller_ota.stk:85:17: the correspondence of a mirror_x of `core`
   core.half_turn(nets = {"inn": "inp"}, columns = {inn_left: inp_right, inp_left: inn_right, inn_step: inp_step, ibias: ibias}, within = [t3, t0]): miller_ota.stk:97:17: the correspondence of a half_turn of `core`
+  width(["vdd", "vss"], p().wire_width): miller_ota.stk:200:9: the statement width(["vdd", "vss"], p().wire_width)
+  width(["out"], p().wire_width, layers = ["m2", "m3"]): miller_ota.stk:201:9: the statement width(["out"], p().wire_width, layers = ["m2", "m3"])
   row.top: miller_ota.stk:38:17: the bound of `top`, as the rows place it
   row.tail: miller_ota.stk:47:17: the bound of `tail`, as the rows place it
   row.input: miller_ota.stk:61:17: the bound of `input`, as the rows place it

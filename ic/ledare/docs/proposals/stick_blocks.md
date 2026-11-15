@@ -1,9 +1,11 @@
 # Proposal: blocks drawn from stick diagrams, and the pictures removed
 
-Status: proposed; steps 1, 1b, 2a to 2e are built, the rest isn't. Step 2 is
-detailed below into six MRs, 2a to 2f ([Step 2 in detail](#step-2-in-detail));
-steps 3 to 7 are to be detailed as step 2 lands. What step 2 needs has landed:
-Stick's front end ([done/stick.md](done/stick.md)), the rows' placement in Rust
+Status: proposed; steps 1, 1b, 2a to 2f are built, the rest isn't, and step 2's
+acceptance waits on four variants that the lowering stops at (2f, below). Step 2
+is detailed below into six MRs, 2a to 2f
+([Step 2 in detail](#step-2-in-detail)); steps 3 to 7 are to be detailed as step
+2 lands. What step 2 needs has landed: Stick's front end
+([done/stick.md](done/stick.md)), the rows' placement in Rust
 ([done/rows_in_rust.md](done/rows_in_rust.md)), which reads `declarations.proto`
 and gives the placed rows (`placed.proto`), and the general IR and its messages
 ([lowering.md](lowering.md), steps 10 and 11).
@@ -511,9 +513,10 @@ the seven from theirs, which 2c builds and every later MR runs:
   (routing/lowered.py's `apply_lowering`), with the rows' pins and objects
   (`objects_of`), as `draw` lowers a picture's; and the cell finished. The
   parameters' `single_cuts` aren't stated: the diagram states its own. Until 2d
-  to 2f draw them, `stick_expand` leaves out, for the harness alone, the orders,
-  the symmetry statements, the other statements and the cuts, and says which a
-  variant holds, which its list's entry records (2a, above).
+  to 2f drew them, `stick_expand` left out, for the harness alone, the orders,
+  the symmetry statements, the other statements and the cuts, and said which a
+  variant held, which its list's entry recorded (2a, above); 2f deleted the
+  option.
 - **The tests,** `stick_<block>_check_test_<pdk>`, one for each block and PDK:
   each variant drawn, finished, and checked by DRC and LVS as
   `current_mirror_check_test` checks a cell that no block draws (`drc_check`,
@@ -860,6 +863,40 @@ than about 3,000 lines, as the pictures' functions that it follows are about
   expansion's option to leave out what it doesn't draw deleted. Done when a
   fixture of each pins its statements, and the harness's list is empty: step 2
   is done, as [Acceptance](#acceptance) says.
+
+  Built: statements.rs (`rows_statements`, the statements that the rows draw by,
+  `least_spaces` of `"poly"` or `"diff"` and `single_cuts` of nets, which
+  `stick_declarations --statements=` writes beside the declarations, a
+  `ledare.Statements`, and each other statement as the layout's) and written.rs
+  (the graph's spacings, widths and same metals, named and labelled by their
+  text, with their provenance; the layout's statements; `Expanded.abut` and
+  `Expanded.pins_at`, which the caller states as `Layout.abut` and
+  `Layout.pins_at`; and the joins' `cuts`, a statement of single cuts at vias
+  for each net and of two cuts for each axis, naming the vias that the graph
+  holds of each join, its column's station or its contacts' and gate straps'
+  vias, and nothing where a join makes none); `stick_expand --leave-out`,
+  `expand_leaving_out` and `NotYet` deleted, and the harness's `LEFT_OUT` and
+  its entries' `lowered_without`; the fixtures `spacing`, `width`,
+  `least_spaces`, `clear`, `same_metal`, `shield`, `allow_unrelated`, `abut`,
+  `pins_at` and `single_cuts` (with `cut_choices`), and `cuts` and `via_cuts`
+  (2a's `not_yet`), the fixtures' block gaining a group that asks for no
+  unrelated conductors, one that asks for the same metal and two ports' edges;
+  and the lowered test's cases of each but `same_metal`, `allow_unrelated` and
+  `pins_at`, whose intents and edges the test's block doesn't declare, on both
+  PDKs. A statement's nets, layers and devices are as the diagram writes them.
+  The single cuts' reason is a fixed text until step 3 gives the BUILD's.
+
+  In the harness, of its 20 variants, 16 pass `finish`, DRC and LVS whole: the
+  buck stage's on both PDKs, gf180mcuD's latch-up gone with its `width`s stated,
+  the mirror bank's, the StrongARM's four, gf180mcuD's unproven trunks gone with
+  its statements stated, and the voltage divider's eight. Four stay in the list
+  (stick_layouts_failures.py), each a limit of the lowering's: the current DAC's
+  on both PDKs reach the work limit in the solve of the wire length, as before;
+  the folded cascode's, its `allow_unrelated_conductors` stated, no longer
+  contradicts the matched groups but runs past the metric solve's budget; and
+  the Miller OTA's proof finds vss's m1 unjoined where `ground`'s metal, taken
+  on beyond its end, meets `ground2`'s rail in the frame beside it, a pair that
+  nothing written binds and that the lowering's completion orders neither way.
 
 Step 1b, 2b, 2d and 2e each change the front end as well as the expansion. 2a
 comes after step 1, whose crate it adds to; 2a and 2b come in order, then 2c,

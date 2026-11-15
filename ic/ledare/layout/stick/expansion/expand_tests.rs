@@ -3,7 +3,6 @@
 //! gf180mcuD against expansion_test.proto's parameters, unset, its rows
 //! placed by the rows' crate from step 1's declarations.
 
-use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use buffa::Message;
@@ -16,7 +15,7 @@ use stick_frontend::{
     switches,
 };
 
-use super::{NotYet, expand_leaving_out};
+use super::expand;
 
 const MESSAGE: &str = "ledare.stick_expansion_test.ExpansionTestParameters";
 
@@ -37,17 +36,6 @@ fn expanded(text: &str) -> Result<Expanded, Vec<String>> {
 fn expanded_with(
     text: &str,
     edit: impl FnOnce(&mut stick_frontend::Variant),
-) -> Result<Expanded, Vec<String>> {
-    expanded_leaving_out(text, edit, &BTreeSet::new())
-}
-
-/// The diagram `text` expanded as [`expanded_with`] expands it, with what
-/// it holds of the kinds of `leave_out` left out
-/// ([`super::expand_leaving_out`]).
-fn expanded_leaving_out(
-    text: &str,
-    edit: impl FnOnce(&mut stick_frontend::Variant),
-    leave_out: &BTreeSet<NotYet>,
 ) -> Result<Expanded, Vec<String>> {
     let messages =
         |found: Vec<stick_frontend::Diagnostic>| found.into_iter().map(|d| d.message).collect();
@@ -71,7 +59,7 @@ fn expanded_leaving_out(
         &PdkDescriptor::decode_from_slice(&runfile("GF180MCUD")).unwrap(),
     )
     .map_err(|problems| vec![problems])?;
-    expand_leaving_out(&variant, &rows, &facts, leave_out).map_err(messages)
+    expand(&variant, &rows, &facts).map_err(messages)
 }
 
 /// A layout of one frame of `rows`, the lines of its `rows` list, whose
@@ -199,56 +187,26 @@ fn a_gate_join_makes_accesses_alone() {
 }
 
 #[test]
-fn what_later_steps_draw_is_refused_until_they_do() {
+fn a_statement_is_the_layouts_and_a_cuts_where_no_via_stands_says_nothing() {
+    // A rail's contacts are strapped to it on m1, through no via, so their
+    // `cuts` names none.
     let text = layout(
         "tail, ground",
         "                tail := row(\"M0\", sd = \"down\"),
-                ground := rail(\"vss\", contacts(tail, \"vss\")),
+                ground := rail(\"vss\", contacts(tail, \"vss\", cuts = \"one\")),
 ",
     )
     .replace(
         "    ],\n)",
         "    ],\n    statements = [cut_choices(\"heuristic\")],\n)",
     );
-    let found = expanded(&text);
-    assert_eq!(
-        found.unwrap_err(),
-        [
-            "the expansion doesn't draw this statement yet, which step 2f of \
-          proposals/stick_blocks.md adds"
-        ]
-    );
-}
-
-#[test]
-fn a_test_alone_may_have_what_later_steps_draw_left_out() {
-    let text = layout(
-        "tail, ground",
-        "                tail := row(\"M0\", sd = \"down\"),
-                ground := rail(\"vss\", contacts(tail, \"vss\")),
-",
-    )
-    .replace(
-        "    ],\n)",
-        "    ],\n    statements = [cut_choices(\"heuristic\")],\n)",
-    );
-    let mut held = BTreeSet::new();
-    let found = expanded_leaving_out(
-        &text,
-        |variant| held = super::not_yet_held(variant),
-        &[NotYet::Statements].into(),
-    )
-    .unwrap();
-    assert_eq!(held, [NotYet::Statements].into());
-    closed(&found);
-    // What it leaves out is no other kind's: the statement is still refused
-    // where the cuts are left out.
-    let refused = expanded_leaving_out(&text, |_| {}, &[NotYet::Cuts].into());
-    assert_eq!(refused.unwrap_err().len(), 1);
-    for kind in NotYet::ALL {
-        assert_eq!(NotYet::of_word(kind.word()), Some(kind));
-    }
-    assert_eq!(NotYet::of_word("gaps"), None);
+    let found = expanded(&text).unwrap();
+    let said: Vec<String> = found
+        .statements
+        .iter()
+        .map(crate::text::statement_text)
+        .collect();
+    assert_eq!(said, ["cut choices heuristic"]);
 }
 
 #[test]

@@ -81,6 +81,26 @@ picture's:
 - ends.stk: two free ends, each the other's image, which only their
   correspondence holds (stick_blocks.md, "Contacts").
 
+And 2f's statements, each stated on the layout as `draw` states a
+picture's, those that the rows draw by before the rows are placed, as
+`stick_declarations` writes them beside the declarations, and the others
+with the abutting edges before the graph is lowered:
+
+- cuts.stk: two cuts along x at a gate strap's via and one cut at each
+  via of a set of contacts, the joins' `cuts`;
+- cuts_shared.stk: one cut at the via that a column rises from, which the
+  contacts' `cuts` names;
+- via_cuts.stk: two cuts along y at a column's via on a rail, and a
+  width;
+- spacing.stk, width.stk, clear.stk, shield.stk: a spacing and a width
+  on a layer, which the graph holds too, rows kept clear and a column
+  shielded;
+- least_spaces.stk: the least space of a net's metal, and of the rows'
+  poly, which the rows draw by;
+- single_cuts.stk: a net's single cuts, which the rows' heads draw by,
+  and the cuts' heuristic mode;
+- abut.stk: the cell's abutting edges.
+
 Each case's rows are the diagram's declarations, which
 `stick_declarations` writes in the variant, placed by
 `Layout.place_declarations`, so that they are what the diagram declares,
@@ -98,17 +118,31 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from collections.abc import Sequence
 from pathlib import Path
 
 from python.runfiles import runfiles
 
 from ic.ledare import units
+from ic.ledare.layout import abutment, statements_pb2
+from ic.ledare.layout.cell import Edge
 from ic.ledare.layout.layout import Layout, NativeRows
 from ic.ledare.layout.routing.graph import Graph, Pin, Via
 from ic.ledare.layout.routing.graph_messages import graph_of_message
 from ic.ledare.layout.routing.lowered import apply_lowering, objects_of
 from ic.ledare.layout.rows.declarations_pb2 import Declarations
-from ic.ledare.layout.statements import Alike, Stated
+from ic.ledare.layout.statements import (
+    Alike,
+    Cleared,
+    CutChoices,
+    LeastSpaces,
+    Shielded,
+    SingleCuts,
+    Spaced,
+    Stated,
+    TwoCuts,
+    Widened,
+)
 from ic.ledare.layout.statements_messages import statement_of_message
 from ic.ledare.layout.stick.expansion import expansion_pb2
 from ic.ledare.pdk import pdk as pdk_lib
@@ -174,6 +208,18 @@ def block(pdk: pdk_lib.Pdk, *, mirrored: bool = False) -> Block:
     )
 
 
+def _edges(words: Sequence[str]) -> tuple[Edge, ...]:
+    """The edges that `words` name, as `Layout.abut` takes them: a
+    ValueError for a word that names none."""
+    found: list[Edge] = []
+    for word in words:
+        edge = next((e for e in abutment.SIDES if e == word), None)
+        if edge is None:
+            raise ValueError(f"{word!r} is no edge of a cell")
+        found.append(edge)
+    return tuple(found)
+
+
 def _variant(work: Path, pdk: str, layout: Layout) -> str:
     """The `--variant` of `layout`'s block on `pdk`, its files written into
     `work`, as `stick_check` and its siblings take it."""
@@ -199,10 +245,14 @@ def _program(name: str, fixture: str, pdk: str, *flags: str) -> list[str]:
     ]
 
 
-def declared(fixture: str, pdk: str, layout: Layout, work: Path) -> Declarations:
+def declared(
+    fixture: str, pdk: str, layout: Layout, work: Path
+) -> tuple[Declarations, list[Stated]]:
     """The declarations of fixture `fixture`'s rows in the variant of
-    `layout`'s block on `pdk`, as `stick_declarations` writes them."""
+    `layout`'s block on `pdk`, and the statements that the rows draw by, as
+    `stick_declarations` writes them."""
     output = work / "declarations.binpb"
+    statements = work / "statements.binpb"
     variant = _variant(work, pdk, layout)
     subprocess.run(
         _program(
@@ -211,10 +261,14 @@ def declared(fixture: str, pdk: str, layout: Layout, work: Path) -> Declarations
             pdk,
             f"--variant={variant}",
             f"--output={output}",
+            f"--statements={statements}",
         ),
         check=True,
     )
-    return Declarations.FromString(output.read_bytes())
+    drawn_by = statements_pb2.Statements.FromString(statements.read_bytes())
+    return Declarations.FromString(output.read_bytes()), [
+        statement_of_message(m) for m in drawn_by.statements
+    ]
 
 
 def expand(
@@ -243,6 +297,8 @@ def expand(
 class LoweredTest(unittest.TestCase):
     # The statements of the last expansion that `lowered` lowered.
     statements: list[Stated]
+    # The statements that the rows of the last that `placed` placed draw by.
+    drawn_by: list[Stated]
 
     def placed(
         self, fixture: str, pdk_name: str, *, mirrored: bool = False
@@ -253,7 +309,10 @@ class LoweredTest(unittest.TestCase):
         pdk = pdk_lib.load(pdk_name)
         layout = Layout(block(pdk, mirrored=mirrored), pdk)
         with tempfile.TemporaryDirectory() as work:
-            declarations = declared(fixture, pdk_name, layout, Path(work))
+            declarations, self.drawn_by = declared(
+                fixture, pdk_name, layout, Path(work)
+            )
+        layout.state(*self.drawn_by)
         return layout, layout.place_declarations(declarations)
 
     def lowered(
@@ -271,8 +330,11 @@ class LoweredTest(unittest.TestCase):
             )
         self.statements = [statement_of_message(m) for m in expanded.statements]
         graph = graph_of_message(expanded.graph)
-        # The gaps that the symmetry statements hold equal, stated as `draw`
-        # states a picture's.
+        # The statements, the gaps that the symmetry statements hold equal
+        # among them, stated as `draw` states a picture's, and the abutting
+        # edges.
+        if expanded.abut:
+            layout.abut(*_edges(expanded.abut))
         layout.state(*self.statements)
         drawn = apply_lowering(layout, graph, native.pins, objects_of(native))
         self.assertTrue(drawn.shapes)
@@ -573,6 +635,81 @@ class LoweredTest(unittest.TestCase):
                 (mirror,) = graph.correspondences
                 self.assertIn(("t_in.inp.right", "t_in.inn.left"), mirror.pairs)
 
+    def test_the_joins_cuts_lower_at_their_vias(self) -> None:
+        for pdk in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=pdk):
+                graph, layout, _ = self.lowered("cuts", pdk)
+                vias = {n.name for n in graph.nodes if isinstance(n, Via)}
+                (two,) = [s for s in self.statements if isinstance(s, TwoCuts)]
+                (one,) = [s for s in self.statements if isinstance(s, SingleCuts)]
+                self.assertEqual(two.along, "x")
+                self.assertEqual(one.nets, ("tail",))
+                self.assertLessEqual({*two.at, *one.at}, vias)
+                self.assertEqual(layout.single_cuts(), (one,))
+
+    def test_a_columns_cuts_on_a_rail_lower_with_a_width(self) -> None:
+        for pdk in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=pdk):
+                self.lowered("via_cuts", pdk)
+                (two,) = [s for s in self.statements if isinstance(s, TwoCuts)]
+                self.assertEqual((two.at, two.along), (("vss_col@ground",), "y"))
+                self.assertIn(Widened(("tail",), 500), self.statements)
+
+    def test_a_spacing_and_a_width_lower_as_the_graph_holds_them(self) -> None:
+        for pdk in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=pdk):
+                graph, _, _ = self.lowered("spacing", pdk)
+                self.assertEqual(
+                    [s.label for s in graph.spacings],
+                    ['spacing(["outn"], ["tail"], times = 2)'],
+                )
+                self.assertIn(Spaced(("outn",), ("tail",), 2), self.statements)
+                graph, _, _ = self.lowered("width", pdk)
+                self.assertEqual(
+                    [(w.nets, w.nm, w.layers) for w in graph.widths],
+                    [(("tail",), 600, ("m2",))],
+                )
+
+    def test_rows_kept_clear_and_a_shielded_column_are_stated(self) -> None:
+        for pdk in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=pdk):
+                self.lowered("clear", pdk)
+                self.assertEqual(self.statements, [Cleared(("pair", "tail", "ground"))])
+                self.lowered("shield", pdk)
+                self.assertEqual(self.statements, [Shielded("tail", "vss")])
+
+    def test_what_the_rows_draw_by_is_stated_before_they_are_placed(self) -> None:
+        for pdk in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=pdk):
+                self.lowered("least_spaces", pdk)
+                (poly,) = self.drawn_by
+                (metal,) = self.statements
+                assert isinstance(poly, LeastSpaces)
+                assert isinstance(metal, LeastSpaces)
+                self.assertEqual((poly.nets, poly.layers), ((), ("poly",)))
+                self.assertEqual((metal.nets, metal.layers), (("tail",), ("m2",)))
+                _, layout, _ = self.lowered("single_cuts", pdk)
+                (single,) = self.drawn_by
+                self.assertIsInstance(single, SingleCuts)
+                self.assertEqual(layout.single_cuts(), (single,))
+                self.assertEqual(self.statements, [CutChoices("heuristic")])
+
+    def test_the_abutting_edges_are_stated(self) -> None:
+        for pdk in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=pdk):
+                _, layout, _ = self.lowered("abut", pdk)
+                self.assertEqual(layout.abutting, {"top", "bottom"})
+
+    def test_a_contacts_cuts_name_the_via_that_a_column_rises_from(self) -> None:
+        # The lower row's contact shares the upper's via, which the column
+        # rises from: the contacts' `cuts` names it.
+        for pdk in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=pdk):
+                _, layout, _ = self.lowered("cuts_shared", pdk)
+                (one,) = [s for s in self.statements if isinstance(s, SingleCuts)]
+                self.assertEqual((one.nets, one.at), (("tail",), ("c@t_tail",)))
+                self.assertEqual(layout.single_cuts(), (one,))
+
     def test_a_wire_that_takes_one_terminal_alone_on_its_metal_is_refused(
         self,
     ) -> None:
@@ -629,6 +766,16 @@ def main() -> None:
         "--passive_mirror",
         "--pinned_images",
         "--ends",
+        "--cuts",
+        "--cuts_shared",
+        "--via_cuts",
+        "--spacing",
+        "--width",
+        "--clear",
+        "--shield",
+        "--least_spaces",
+        "--single_cuts",
+        "--abut",
     ]
     for flag in flags:
         parser.add_argument(flag, required=True)

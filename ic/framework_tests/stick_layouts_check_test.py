@@ -4,9 +4,9 @@ harness"), through the placement, the expansion, the lowering and
 `finish`, its cell checked by DRC and LVS, and the cells that it lowered
 held to a golden:
 
-- **The list.** Each variant passes whole, or fails at the stage and with
-  exactly what the failure list pins (stick_layouts_failures.py), having
-  been lowered without what it says. The test is strict both ways: a
+- **The list.** Each variant passes, or fails at the stage and with
+  exactly what the failure list pins (stick_layouts_failures.py). The test
+  is strict both ways: a
   listed variant that passes, fails at another stage or with anything
   else, and an entry of the block on the PDK for a variant that the test
   doesn't draw, fail it.
@@ -23,16 +23,15 @@ writes its golden file, and checks neither the list nor DRC nor LVS;
 `bazel run //ic/ledare/layout:golden_update` finds it by its tag,
 `layout_golden`, as it finds the others.
 
-**A change that is meant to change what a variant draws** (as 2d, 2e and
-2f do, each first removing its kind from `stick_layouts.LEFT_OUT`):
+**A change that is meant to change what a variant draws:**
 
 1. Run the block's check tests, `bazel test
    //ic/framework_tests:stick_<block>_check_test_<pdk>`. Each variant that
-   differs from the list is printed with its stage, what it fails with and
-   what it was lowered without, and how to change its entry.
+   differs from the list is printed with its stage and what it fails with,
+   and how to change its entry.
 2. Edit the variant's entry in stick_layouts_failures.py by hand to what
    the test printed, with why, add one, or remove it where the variant
-   passes whole.
+   passes.
 3. Write the golden files, `bazel run //ic/ledare/layout:golden_update --
    //ic/framework_tests/...`, which writes these and the expansions'
    (stick_expansions_golden_test.py), or one test's with `bazel run
@@ -63,12 +62,12 @@ from ic.ledare.layout import block_golden, fingers, golden
 # What the test says where a variant differs from the list, which a change
 # that is meant to change it edits by hand.
 _UNLISTED = (
-    "the list doesn't name it, but it fails or was lowered without part of its "
-    "diagram: add its entry to stick_layouts_failures.py, with why"
+    "the list doesn't name it, but it fails: add its entry to "
+    "stick_layouts_failures.py, with why"
 )
 _LISTED = (
     "where the change is meant, edit its entry in stick_layouts_failures.py "
-    "to what it draws, with why, or remove it where it passes whole"
+    "to what it draws, with why, or remove it where it passes"
 )
 
 
@@ -80,25 +79,21 @@ def _runfile(rlocation: str) -> str:
     return found
 
 
-def _said(found: tuple[str | None, str, tuple[str, ...]]) -> str:
-    stage, failure, left_out = found
-    return (
-        f"  stage: {stage!r}\n"
-        f"  fails_with: {failure!r}\n"
-        f"  lowered_without: {left_out!r}\n"
-    )
+def _said(found: tuple[str | None, str]) -> str:
+    stage, failure = found
+    return f"  stage: {stage!r}\n  fails_with: {failure!r}\n"
 
 
 def listed(outcome: stick_layouts.Outcome) -> str:
     """What is wrong of `outcome` against the list, "" for nothing."""
     variant = outcome.variant
     entry = FAILURES.get(variant.key)
-    found = (outcome.stage, outcome.failure, outcome.left_out)
+    found = (outcome.stage, outcome.failure)
     if entry is None:
-        if found == (None, "", ()):
+        if outcome.stage is None:
             return ""
         return f"{variant.label}: {_UNLISTED}. It draws:\n{_said(found)}"
-    pinned = (entry.stage, entry.fails_with, entry.lowered_without)
+    pinned = (entry.stage, entry.fails_with)
     if found == pinned:
         return ""
     return (

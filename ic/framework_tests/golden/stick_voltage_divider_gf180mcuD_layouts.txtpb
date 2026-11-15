@@ -15,56 +15,56 @@
 entries {
   name: "voltage_divider gf180mcuD"
   drawn {
-    sha256: "1afc656b8388290011668689b404b3e99d746c11b4296cd764a2960efddd50ff"
-    shapes: 152
+    sha256: "0b205c996bccf10776e6260221fa72806a14f31e390fca40681b9397974b214c"
+    shapes: 146
     pins: 3
     cells: 1
-    bbox { x0: -2.585 y0: -1.83 x1: 2.895 y1: 7.01 }
+    bbox { x0: -2.765 y0: -1.83 x1: 2.985 y1: 7.01 }
     description_sha256: "76588741ac1f05f2af99e37a761b3e6a5f8149f7a1ef5d7681492dc27c4d3ca4"
-    pins_sha256: "b7d27b393fd74308addd918ba36b0ee92b5d50ce5076de5832d7e7e2663cae74"
-    shapes_sha256: "dd20815663aafd486b69ff8b237efd97a3a233f1bc5d00b2e035288be18e9cbb"
-    other_sha256: "e6bbbecb164593380b3c68c99677c749f367dc34895418e5e1f4a0d3d97de41e"
+    pins_sha256: "2999b637c8b01944448a5486c5e0ad628102797e09765a5da72b6063134a238d"
+    shapes_sha256: "0341ebc4cc159c11efdb5c2d703389ed3560dcb71e0f6cab4f19cb2fe31ff808"
+    other_sha256: "ef6eee94657659d51da5f54118afd0952ea114ec70212eeb2c18d0da068bda82"
   }
 }
 entries {
   name: "voltage_divider_authored gf180mcuD"
   drawn {
-    sha256: "1afc656b8388290011668689b404b3e99d746c11b4296cd764a2960efddd50ff"
-    shapes: 152
+    sha256: "0b205c996bccf10776e6260221fa72806a14f31e390fca40681b9397974b214c"
+    shapes: 146
     pins: 3
     cells: 1
-    bbox { x0: -2.585 y0: -1.83 x1: 2.895 y1: 7.01 }
+    bbox { x0: -2.765 y0: -1.83 x1: 2.985 y1: 7.01 }
     description_sha256: "76588741ac1f05f2af99e37a761b3e6a5f8149f7a1ef5d7681492dc27c4d3ca4"
-    pins_sha256: "b7d27b393fd74308addd918ba36b0ee92b5d50ce5076de5832d7e7e2663cae74"
-    shapes_sha256: "dd20815663aafd486b69ff8b237efd97a3a233f1bc5d00b2e035288be18e9cbb"
-    other_sha256: "e6bbbecb164593380b3c68c99677c749f367dc34895418e5e1f4a0d3d97de41e"
+    pins_sha256: "2999b637c8b01944448a5486c5e0ad628102797e09765a5da72b6063134a238d"
+    shapes_sha256: "0341ebc4cc159c11efdb5c2d703389ed3560dcb71e0f6cab4f19cb2fe31ff808"
+    other_sha256: "ef6eee94657659d51da5f54118afd0952ea114ec70212eeb2c18d0da068bda82"
   }
 }
 entries {
   name: "voltage_divider_units2_2 gf180mcuD"
   drawn {
-    sha256: "fc3ed0f88ee24068adf67abe94ee9be9a4cfeac6b0b357966551809b577f1f40"
-    shapes: 185
+    sha256: "b9e09237111238d470dc91875e6882212c87bf1d1adfbef7661efe08fab092de"
+    shapes: 177
     pins: 3
     cells: 1
-    bbox { x0: -3.285 y0: -1.83 x1: 3.595 y1: 7.01 }
+    bbox { x0: -3.465 y0: -1.83 x1: 3.685 y1: 7.01 }
     description_sha256: "a98da99240baa19e42434342501eab0346b42cfc0611e1b758f6309c5881a29f"
-    pins_sha256: "9928f7bc3901bcc1bd24baed0c20f4bdedba58adc52b282a4ecf2a24ec91f9f8"
-    shapes_sha256: "28d13ffe6be500f791ceb3d2f7cc00e58e5e440d2b0fc0fbb67537f81f463143"
-    other_sha256: "2531b71148a0b4c0e21d65f21d8559d1fc6d26ab3a2dd426fa1c066ca36fda04"
+    pins_sha256: "13b14d7971342b67607d63f0a455ed7f67937e943e6e894342af0cec229c1b4c"
+    shapes_sha256: "766284a3f386226ccc8988f8b974eb30331ebaa1e51f87ab2c65d9f48e5d7e1a"
+    other_sha256: "5de60b4416fcbfee4256183cb55c78611087f9328f61feb536b30dfafda613d2"
   }
 }
 entries {
   name: "voltage_divider_units2_2_authored gf180mcuD"
   drawn {
-    sha256: "fc3ed0f88ee24068adf67abe94ee9be9a4cfeac6b0b357966551809b577f1f40"
-    shapes: 185
+    sha256: "b9e09237111238d470dc91875e6882212c87bf1d1adfbef7661efe08fab092de"
+    shapes: 177
     pins: 3
     cells: 1
-    bbox { x0: -3.285 y0: -1.83 x1: 3.595 y1: 7.01 }
+    bbox { x0: -3.465 y0: -1.83 x1: 3.685 y1: 7.01 }
     description_sha256: "a98da99240baa19e42434342501eab0346b42cfc0611e1b758f6309c5881a29f"
-    pins_sha256: "9928f7bc3901bcc1bd24baed0c20f4bdedba58adc52b282a4ecf2a24ec91f9f8"
-    shapes_sha256: "28d13ffe6be500f791ceb3d2f7cc00e58e5e440d2b0fc0fbb67537f81f463143"
-    other_sha256: "2531b71148a0b4c0e21d65f21d8559d1fc6d26ab3a2dd426fa1c066ca36fda04"
+    pins_sha256: "13b14d7971342b67607d63f0a455ed7f67937e943e6e894342af0cec229c1b4c"
+    shapes_sha256: "766284a3f386226ccc8988f8b974eb30331ebaa1e51f87ab2c65d9f48e5d7e1a"
+    other_sha256: "5de60b4416fcbfee4256183cb55c78611087f9328f61feb536b30dfafda613d2"
   }
 }

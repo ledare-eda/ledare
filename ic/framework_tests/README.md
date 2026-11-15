@@ -54,17 +54,17 @@ What belongs here, for any block:
   that the test pins with their reasons (`stick_declarations_test`;
   ic/ledare/docs/proposals/stick_blocks.md, step 1); and each drawn from its
   diagram in those variants by the harness (stick_layouts.py): its rows placed
-  from those declarations, its graph expanded, lowered and finished, and its
-  cell checked by DRC and LVS (`stick_<block>_check_test_<pdk>`), each variant
-  passing or failing as the list pins it (stick_layouts_failures.py) and each
-  cell that it lowers held to the test's golden; their expansions pinned as
+  from those declarations after the statements that they draw by, its graph
+  expanded, its statements stated, the graph lowered and the cell finished, and
+  its cell checked by DRC and LVS (`stick_<block>_check_test_<pdk>`), each
+  variant passing or failing as the list pins it (stick_layouts_failures.py) and
+  each cell that it lowers held to the test's golden; their expansions pinned as
   text, without lowering (`stick_expansions_golden`); and compared with the
   block's picture layouts by `stick_layouts_compare`, which `bazel run` runs
   (stick_blocks.md, step 2c, "The harness"). A change that is meant to change
-  what a variant draws, as 2d to 2f are, follows the steps in
-  stick_layouts_check_test.py's docstring: run the block's check tests, edit the
-  variant's entry in the list by hand to what they print, and write the golden
-  files with
+  what a variant draws follows the steps in stick_layouts_check_test.py's
+  docstring: run the block's check tests, edit the variant's entry in the list
+  by hand to what they print, and write the golden files with
   `bazel run //ic/ledare/layout:golden_update -- //ic/framework_tests/...`;
 - what a check's rule writes of a real block that no fixture of Ledare's is
   like: `buffer_children_arguments_test`, the children test's arguments of a

@@ -1597,7 +1597,8 @@ rust_test(
 
 # Each diagram's rows' declarations in each declared variant of its block
 # that it passes in (proposals/stick_blocks.md, step 1), as the expansion
-# writes them, a binary ledare.rows.Declarations.
+# writes them, a binary ledare.rows.Declarations, and beside them the
+# statements that the rows draw by, a binary ledare.Statements.
 _STICK_DECLARATIONS = {
     key: files
     for key, files in _STICK_VARIANT_FILES.items()
@@ -1616,7 +1617,10 @@ _STICK_DECLARATIONS = {
             ":%s_parameters_descriptors" % block,
             "//ic/ledare/layout/stick/frontend:pdk_descriptors",
         ] + files,
-        outs = ["stick/%s_%s_declarations.binpb" % (variant, pdk)],
+        outs = [
+            "stick/%s_%s_declarations.binpb" % (variant, pdk),
+            "stick/%s_%s_statements.binpb" % (variant, pdk),
+        ],
         cmd = " ".join([
             "$(execpath //ic/ledare/layout/stick/expansion:stick_declarations)",
             "--diagram=$(execpath stick/%s.stk)" % block,
@@ -1629,7 +1633,8 @@ _STICK_DECLARATIONS = {
                 pdk,
                 ":".join(["$(execpath %s)" % f for f in files]),
             ),
-            "--output=$@",
+            "--output=$(execpath stick/%s_%s_declarations.binpb)" % (variant, pdk),
+            "--statements=$(execpath stick/%s_%s_statements.binpb)" % (variant, pdk),
         ]),
         tools = ["//ic/ledare/layout/stick/expansion:stick_declarations"],
     )
@@ -1710,9 +1715,11 @@ py_library(
     ],
     deps = [
         "//ic/ledare/layout",
+        "//ic/ledare/layout:abutment",
         "//ic/ledare/layout:cells",
         "//ic/ledare/layout:dummies",
         "//ic/ledare/layout:gds",
+        "//ic/ledare/layout:statements_py_pb2",
         "//ic/ledare/layout/routing",
         "//ic/ledare/layout/rows:placement_py_pb2",
         "//ic/ledare/layout/stick/expansion:expansion_py_pb2",
@@ -1736,12 +1743,19 @@ _STICK_BLOCK_DEPS = {
 }
 
 # Each variant's files as the harness takes them (stick_layouts.Variant):
-# its diagram's declarations, then what stick_expand reads of it.
+# its diagram's declarations and the statements that its rows draw by, then
+# what stick_expand reads of it.
 _STICK_LAYOUT_FILES = {
-    key: ["stick/%s_%s_declarations.binpb" % (
-        key[1],
-        key[2],
-    )] + files
+    key: [
+        "stick/%s_%s_declarations.binpb" % (
+            key[1],
+            key[2],
+        ),
+        "stick/%s_%s_statements.binpb" % (
+            key[1],
+            key[2],
+        ),
+    ] + files
     for key, files in _STICK_DECLARATIONS.items()
 }
 
@@ -1778,10 +1792,11 @@ _STICK_CHECKED = {
 _STICK_CHECK_SIZES = {
     "buck_stage": "enormous",
     "current_dac": "enormous",
-    # Its lowering took 119 s, so large; the harness stops a lowering at
-    # 600 s of CPU time (stick_layouts.LOWERING_CPU), which large's 900 s
-    # holds at a low load, so that one that no longer finishes fails its
-    # variant within the test.
+    # Its lowering took 119 s, and 155 s with its statements stated (2f,
+    # beside the other ten check tests), so large; the harness stops a
+    # lowering at 600 s of CPU time (stick_layouts.LOWERING_CPU), which
+    # large's 900 s holds at a low load, so that one that no longer
+    # finishes fails its variant within the test.
     "folded_cascode": "large",
     # Its lowering took 54 s once its correspondence's pairs stood at their
     # contacts' mirror places, which four times holds in medium's 300 s.
