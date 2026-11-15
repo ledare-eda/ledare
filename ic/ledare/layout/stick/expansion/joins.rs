@@ -337,8 +337,7 @@ impl<'a> Expander<'a> {
                                 gate: false,
                             }),
                         };
-                        let words = format!("{} that {} takes", t.set, variant.name(id));
-                        self.made_point(point, Some(at.clone()), c.range, &words);
+                        self.made_point(point, Some(at.clone()), window(t.contact), c.range);
                         let strap = format!("{at}.strap");
                         if !self.claim(&strap, c.range) {
                             continue;

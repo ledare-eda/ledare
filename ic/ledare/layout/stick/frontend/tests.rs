@@ -724,11 +724,11 @@ fn a_statements_images_its_lines_and_its_centre_are_judged() {
     // Each line is its own image under mirror_x.
     assert!(s.judged.lines.iter().all(|(a, b)| a == b));
     assert!(!s.judged.free);
-    // Its centre: its first set and its image, the image's last contact.
+    // Its centre: its first set and its image.
     let centre = &s.judged.centres[0];
     assert_eq!(
-        (&centre.a, &centre.b, centre.last),
-        (&set(Half::Left, "outn"), &set(Half::Right, "outp"), true)
+        (&centre.a, &centre.b),
+        (&set(Half::Left, "outn"), &set(Half::Right, "outp"))
     );
 }
 
@@ -759,6 +759,6 @@ fn a_turn_over_tracks_alone_has_its_centre_free_across_them() {
         s.judged
             .centres
             .iter()
-            .any(|c| c.a == set(Half::Left, "outn") && c.b == set(Half::Right, "outp") && c.last)
+            .any(|c| c.a == set(Half::Left, "outn") && c.b == set(Half::Right, "outp"))
     );
 }

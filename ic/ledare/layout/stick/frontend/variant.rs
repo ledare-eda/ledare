@@ -497,7 +497,10 @@ pub struct Symmetry {
 pub struct Judged {
     /// The points that are each other's images, each two once, and the
     /// points that are their own images, each paired with itself, in the
-    /// order of their points.
+    /// order of their points. Of two sets of contacts or gate straps, the
+    /// text says only that they are each other's images; which contact of
+    /// one is which of the other's image is where the rows place them,
+    /// which the expansion finds (stick_format.md, "Symmetry").
     pub images: Vec<(Point, Point)>,
     /// The lines between its `first` and `last` that have an image, each
     /// with its image, each two once and a line that is its own image with
@@ -507,8 +510,9 @@ pub struct Judged {
     /// crossing's tracks, whose centre across the lines no contacts give,
     /// so that its pairs alone place it.
     pub free: bool,
-    /// The sets whose contacts may give its centre, the first that the rows
-    /// place in equal numbers giving it: of `about` on a `half_turn`, alone,
+    /// The sets whose contacts may give its centre, the first that holds a
+    /// contact and its image as placed giving it: of `about` on a
+    /// `half_turn`, alone,
     /// as a written centre binds; else each set and its image among its
     /// points; and where only its centre
     /// across the columns is needed (`mirror_x`, or a centre free across the
@@ -518,17 +522,16 @@ pub struct Judged {
 }
 
 /// Two sets of contacts or gate straps that are each other's images, whose
-/// contacts give a symmetry statement's centre: midway between the first
-/// of `a` and the first of `b`, or its last where `last`.
+/// contacts give a symmetry statement's centre: of a written `about`, the
+/// first of each; else a contact of `a` and its image in `b`, the contact
+/// of `b` at its mirror place as the rows place them, which the expansion
+/// finds.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Centre {
     /// The one set.
     pub a: Set,
     /// Its image.
     pub b: Set,
-    /// Whether `b`'s last contact is the first one's image, as under
-    /// `mirror_x` and `half_turn`, which reverse left and right.
-    pub last: bool,
 }
 
 /// A point of the symmetry statements (stick_format.md, "Symmetry"): a

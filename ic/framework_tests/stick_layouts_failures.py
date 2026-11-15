@@ -49,130 +49,137 @@ _OPEN_LATER = (
     'lower within its work limit").'
 )
 
-# The contradictions that 2e's correspondences bring, as the diagrams state
-# them and stick_format.md's "Symmetry" resolves them.
+# What the folded cascode's and the Miller OTA's lowerings give.
 _FOLDED_CASCODE = (
-    "ConstraintError: contradictory geometry constraints: these 5 "
-    "can't all hold, as they add up to 0 >= 1.18 um:\n"
-    "  inp_step/t_inp_inn-ic3: up alignment: inp_step@ic3.x = "
-    "inp_step@t_inp_inn.x\n"
-    "  order completed: ic3.inn/inn_pin-right left of "
-    "inp_step/t_inp_inn-ic3: ic3.inn/inn_pin-right left of "
-    "inp_step/t_inp_inn-ic3 on m2, 0.31 um apart on m2 by Ledare's "
+    "ConstraintError: contradictory geometry constraints: these 38 "
+    "can't all hold, whichever of its options each choice among them "
+    "takes:\n"
+    "  x/bottom-t_x_out_ncas (m3, x) left of M2's gate at x = -2.98 "
+    "to -2.42 um: $crossing.1142 <= -2.85 um\n"
+    "  x/bottom-t_x_out_ncas (m3, x) left of M2's gate at x = -2.98 "
+    "to -2.42 um: $crossing.1142 >= x.bottom.x + 0.14 um (option 1)\n"
+    "  x/bottom-t_x_out_ncas: up alignment: x@t_x_out_ncas.x = "
+    "x.bottom.x\n"
+    '  mirror_x(nets = {"f1": "f2", "p1": "p2", "inp": "inn", "x": '
+    '"out"}, columns = {bnc_left: bnc_right, bp_left: bp_right, '
+    "bpc_left: bpc_right, f2_left: f1_right, f1_left: f2_right, "
+    "inp_left: inn_right, p1_left: p2_right, tail_left: tail_right, "
+    "p2_left: p1_right, inn_pin: inp_pin, vss_left: vss_right, x: "
+    "out, vdd_left: vdd_right, ibias_left: ibias_right, inp_step: "
+    "inn_step, f1_step: f2_step, p2_step: p1_step}): mirror_x "
+    "x@t_x_out_ncas, out@t_x_out_ncas about mirror.p1.sd.1, "
+    "mirror.p2.sd.8 (x): x@t_x_out_ncas.x + out@t_x_out_ncas.x = 0 "
+    "um\n"
+    "  out/t_x_out_ncas-casx: up alignment: out@casx.x = "
+    "out@t_x_out_ncas.x\n"
+    "  left_of(out, vss_right): out/casx-top left of "
+    "vss_right/vss_mid-top on m3, 0.31 um apart on m3 by Ledare's "
     "relaxed space, which least_spaces(...) would let stand at the "
-    "least: inp_step@t_inp_inn.x >= ic3.inn.right.x + 0.59 um\n"
-    "  order completed: inp_step/t_inp_inn-ic3 left of "
-    "t_inp_inn.inn/left-inn_right: inp_step/t_inp_inn-ic3 left of "
-    "t_inp_inn.inn/left-inn_right on m2, 0.31 um apart on m2 by "
-    "Ledare's relaxed space, which least_spaces(...) would let stand "
-    "at the least: t_inp_inn.inn.left.x >= inp_step@t_inp_inn.x + "
-    "0.59 um\n"
+    "least: vss_right@vss_mid.x >= out@casx.x + 0.59 um\n"
+    "  vss_right/vss_sink-vss_mid: up alignment: vss_right@vss_mid.x "
+    "= vss_right@vss_sink.x\n"
+    "  vss_right/sink2s-vss_sink: up alignment: vss_right@vss_sink.x "
+    "= vss_right@sink2s.x\n"
+    "  vss_right/vss_tail-sink2s: up alignment: vss_right@sink2s.x = "
+    "vss_right@vss_tail.x\n"
+    "  vss_right/bottom-vss_tail: up alignment: vss_right@vss_tail.x "
+    "= vss_right.bottom.x\n"
+    "  vss_right/bottom-vss_tail (m3, vss) left of M9's gate at x = "
+    "2.42 to 2.98 um: $crossing.2248 >= vss_right.bottom.x + 0.14 um "
+    "(option 1)\n"
+    "  vss_right/bottom-vss_tail (m3, vss) left of M9's gate at x = "
+    "2.42 to 2.98 um: $crossing.2248 <= 2.46 um\n"
     '  mirror_x(nets = {"f1": "f2", "p1": "p2", "inp": "inn", "x": '
     '"out"}, columns = {bnc_left: bnc_right, bp_left: bp_right, '
     "bpc_left: bpc_right, f2_left: f1_right, f1_left: f2_right, "
     "inp_left: inn_right, p1_left: p2_right, tail_left: tail_right, "
     "p2_left: p1_right, inn_pin: inp_pin, vss_left: vss_right, x: "
-    "out, vdd_left: vdd_right, ibias_left: ibias_right}): mirror_x "
-    "inp_step@t_inp_inn, t_inp_inn.inn.left about mirror.p1.sd.1, "
-    "mirror.p2.sd.8 (x): inp_step@t_inp_inn.x + t_inp_inn.inn.left.x "
-    "= 0 um\n"
-    '  mirror_x(nets = {"f1": "f2", "p1": "p2", "inp": "inn", "x": '
-    '"out"}, columns = {bnc_left: bnc_right, bp_left: bp_right, '
-    "bpc_left: bpc_right, f2_left: f1_right, f1_left: f2_right, "
-    "inp_left: inn_right, p1_left: p2_right, tail_left: tail_right, "
-    "p2_left: p1_right, inn_pin: inp_pin, vss_left: vss_right, x: "
-    "out, vdd_left: vdd_right, ibias_left: ibias_right}): mirror_x "
-    "inp_step@ic3, ic3.inn.right about mirror.p1.sd.1, "
-    "mirror.p2.sd.8 (x): inp_step@ic3.x + ic3.inn.right.x = 0 um"
+    "out, vdd_left: vdd_right, ibias_left: ibias_right, inp_step: "
+    "inn_step, f1_step: f2_step, p2_step: p1_step}): mirror_x "
+    "vss_left@vss_mid, vss_right@vss_mid about mirror.p1.sd.1, "
+    "mirror.p2.sd.8 (x): vss_left@vss_mid.x + vss_right@vss_mid.x = "
+    "0 um\n"
+    "  left_of(inn_pin, vss_left): inn_pin/t_inp_inn_quad1-top left "
+    "of vss_left/vss_mid-top on m3, 0.31 um apart on m3 by Ledare's "
+    "relaxed space, which least_spaces(...) would let stand at the "
+    "least: vss_left@vss_mid.x >= inn_pin@t_inp_inn_quad1.x + 0.59 "
+    "um\n"
+    "  inn_pin/t_inn_inp_quad2-t_inp_inn_quad1: up alignment: "
+    "inn_pin@t_inp_inn_quad1.x = inn_pin@t_inn_inp_quad2.x\n"
+    "  inn_pin/ic3-t_inn_inp_quad2: up alignment: "
+    "inn_pin@t_inn_inp_quad2.x = inn_pin@ic3.x\n"
+    '  half_turn(nets = {"inp": "inn"}, columns = {inp_left: '
+    "inn_right, inn_pin: inp_pin, inn_step: inp_step}, within = "
+    "[ic3, ic0]): half_turn inn_pin@ic3, inp_pin@ic0 about "
+    "mirror.vdd.sd.9, mirror.vdd.sd.17 (x): inn_pin@ic3.x + "
+    "inp_pin@ic0.x = 0 um\n"
+    "  inp_pin/bottom-ic0: up alignment: inp_pin@ic0.x = "
+    "inp_pin.bottom.x\n"
+    "  inp_pin/bottom-ic0 (m3, inp) left of M9's gate at x = 3.5 to "
+    "4.06 um: $crossing.2426 >= inp_pin.bottom.x + 0.14 um (option "
+    "1)\n"
+    "  inp_pin/bottom-ic0 (m3, inp) left of M9's gate at x = 3.5 to "
+    "4.06 um: $crossing.2426 <= 3.54 um\n"
+    "  x/bottom-t_x_out_ncas (m3, x) right of M2's gate at x = -2.98 "
+    "to -2.42 um: x.bottom.x >= $crossing.1143 + 0.14 um (option 2)\n"
+    "  x/bottom-t_x_out_ncas (m3, x) right of M2's gate at x = -2.98 "
+    "to -2.42 um: $crossing.1143 >= -2.55 um\n"
+    "  x/bottom-t_x_out_ncas (m3, x) left of M2's gate at x = -1.9 "
+    "to -1.34 um: $crossing.1144 >= x.bottom.x + 0.14 um (option 2)\n"
+    "  x/bottom-t_x_out_ncas (m3, x) left of M2's gate at x = -1.9 "
+    "to -1.34 um: $crossing.1144 <= -1.77 um\n"
+    "  no unrelated conductors over M1/M2: x/bottom-t_x_out_ncas "
+    "(m3, x), across the gates of M1 and M2 from y = 16.975 to "
+    "20.975 um, beside them or between two where it fits (23 of its "
+    "25 places ruled out by the others as the rows stand): one of "
+    "its options 1 to 2 holds\n"
+    "  x/bottom-t_x_out_ncas (m3, x) left of M4's gate at x = -2.78 "
+    "to -1.78 um: $crossing.1240 >= x.bottom.x + 0.14 um (option 1)\n"
+    "  x/bottom-t_x_out_ncas (m3, x) left of M4's gate at x = -2.78 "
+    "to -1.78 um: $crossing.1240 <= -2.54 um\n"
+    "  x/bottom-t_x_out_ncas (m3, x) right of M4's gate at x = -2.78 "
+    "to -1.78 um: x.bottom.x >= $crossing.1241 + 0.14 um (option 2)\n"
+    "  x/bottom-t_x_out_ncas (m3, x) right of M4's gate at x = -2.78 "
+    "to -1.78 um: $crossing.1241 >= -2.02 um\n"
+    "  no unrelated conductors over M3/M4: x/bottom-t_x_out_ncas "
+    "(m3, x), across the gates of M3 and M4 from y = 27.5 to 31.5 "
+    "um, beside them or between two where it fits (23 of its 25 "
+    "places ruled out by the others as the rows stand): one of its "
+    "options 1 to 2 holds\n"
+    "  vss_right/bottom-vss_tail (m3, vss) left of M9's gate at x = "
+    "3.5 to 4.06 um: $crossing.2250 >= vss_right.bottom.x + 0.14 um "
+    "(option 2)\n"
+    "  vss_right/bottom-vss_tail (m3, vss) left of M9's gate at x = "
+    "3.5 to 4.06 um: $crossing.2250 <= 3.54 um\n"
+    "  vss_right/bottom-vss_tail (m3, vss) right of M9's gate at x = "
+    "3.5 to 4.06 um: vss_right.bottom.x >= $crossing.2251 + 0.14 um "
+    "(option 3)\n"
+    "  vss_right/bottom-vss_tail (m3, vss) right of M9's gate at x = "
+    "3.5 to 4.06 um: $crossing.2251 >= 4.02 um\n"
+    "  no unrelated conductors over M10/M9: "
+    "vss_right/bottom-vss_tail (m3, vss), across the gates of M9 and "
+    "M10 from y = 51.035 to 59.035 um, beside them or between two "
+    "where it fits (14 of its 17 places ruled out by the others as "
+    "the rows stand): one of its options 1 to 3 holds\n"
+    "  inp_pin/bottom-ic0 (m3, inp) left of M9's gate at x = 4.58 to "
+    "5.14 um: $crossing.2428 >= inp_pin.bottom.x + 0.14 um (option "
+    "2)\n"
+    "  inp_pin/bottom-ic0 (m3, inp) left of M9's gate at x = 4.58 to "
+    "5.14 um: $crossing.2428 <= 4.62 um\n"
+    "  no unrelated conductors over M10/M9: inp_pin/bottom-ic0 (m3, "
+    "inp), across the gates of M9 and M10 from y = 51.035 to 59.035 "
+    "um, beside them or between two where it fits (15 of its 17 "
+    "places ruled out by the others as the rows stand): one of its "
+    "options 1 to 2 holds"
 )
 
 _MILLER_OTA = (
-    "ConstraintError: contradictory geometry constraints, whatever "
-    "the gaps between the rows and the frames, every row's order and "
-    "x within its frame kept: these 6 can't all hold, as they add up "
-    "to 0 >= 1.18 um:\n"
-    "  order completed: t_inp_inn_2.inp/inp_left-right left of "
-    "inn_step/t0-t_inp_inn_2: t_inp_inn_2.inp/inp_left-right left of "
-    "inn_step/t0-t_inp_inn_2 on m2, 0.31 um apart on m2 by Ledare's "
-    "relaxed space, which least_spaces(...) would let stand at the "
-    "least: inn_step@t0.x >= t_inp_inn_2.inp.right.x + 0.59 um\n"
-    '  core.mirror_x(nets = {"inn": "inp"}, columns = {vss_left: '
-    "vss_right, vdd_left: vdd_right, inn_left: inp_right, inp_left: "
-    "inn_right, tail_left: tail_right, ibias: ibias}): mirror_x "
-    "inn_step@t0, t0.inp.left about tail.ibias.sd.1, tail.ibias.sd.1 "
-    "(x): inn_step@t0.x + t0.inp.left.x = 0 um\n"
-    '  core.half_turn(nets = {"inn": "inp"}, columns = {inn_left: '
-    "inp_right, inp_left: inn_right, inn_step: inp_step, ibias: "
-    "ibias}, within = [t3, t0]): half_turn t3.inn.right, t0.inp.left "
-    "about tail.ibias.sd.1, tail.ibias.sd.1 (x): t3.inn.right.x + "
-    "t0.inp.left.x = 0 um\n"
-    "  order completed: t3.inn/inn_left-right left of "
-    "inp_step/t_inp_inn-t3: t3.inn/inn_left-right left of "
-    "inp_step/t_inp_inn-t3 on m2, 0.31 um apart on m2 by Ledare's "
-    "relaxed space, which least_spaces(...) would let stand at the "
-    "least: inp_step@t_inp_inn.x >= t3.inn.right.x + 0.59 um\n"
-    '  core.mirror_x(nets = {"inn": "inp"}, columns = {vss_left: '
-    "vss_right, vdd_left: vdd_right, inn_left: inp_right, inp_left: "
-    "inn_right, tail_left: tail_right, ibias: ibias}): mirror_x "
-    "inp_step@t_inp_inn, t_inp_inn.inn.left about tail.ibias.sd.1, "
-    "tail.ibias.sd.1 (x): inp_step@t_inp_inn.x + "
-    "t_inp_inn.inn.left.x = 0 um\n"
-    '  core.half_turn(nets = {"inn": "inp"}, columns = {inn_left: '
-    "inp_right, inp_left: inn_right, inn_step: inp_step, ibias: "
-    "ibias}, within = [t3, t0]): half_turn t_inp_inn.inn.left, "
-    "t_inp_inn_2.inp.right about tail.ibias.sd.1, tail.ibias.sd.1 "
-    "(x): t_inp_inn.inn.left.x + t_inp_inn_2.inp.right.x = 0 um"
-)
-
-_MIRROR_BANK = (
-    "ConstraintError: contradictory geometry constraints: these 5 "
-    "can't all hold, as they add up to 0 >= 34.08 um:\n"
-    "  r2.outa.sd.2: native m1 pin window lower x: r2.outa.sd.2.x >= "
-    "17.04 um\n"
-    "  t_outb_outa_r2.outa/r2.outa.sd.2.escape: up alignment: "
-    "t_outb_outa_r2.outa/r2.outa.sd.2.via.x = r2.outa.sd.2.x\n"
-    "  mirror_y(): mirror_y t_outa_outb_r3.outa/r3.outa.sd.2.via, "
-    "t_outb_outa_r2.outa/r2.outa.sd.2.via alike in x: "
-    "t_outa_outb_r3.outa/r3.outa.sd.2.via.x = "
-    "t_outb_outa_r2.outa/r2.outa.sd.2.via.x\n"
-    "  t_outa_outb_r3.outa/r3.outa.sd.2.escape: down alignment: "
-    "r3.outa.sd.2.x = t_outa_outb_r3.outa/r3.outa.sd.2.via.x\n"
-    "  r3.outa.sd.2: native m1 pin window upper x: r3.outa.sd.2.x <= "
-    "-17.04 um"
-)
-
-_MIRROR_BANK_SKY130A = (
-    "ConstraintError: contradictory geometry constraints: these 5 "
-    "can't all hold, as they add up to 0 >= 33.12 um:\n"
-    "  r2.outa.sd.2: native m1 pin window lower x: r2.outa.sd.2.x >= "
-    "16.56 um\n"
-    "  t_outb_outa_r2.outa/r2.outa.sd.2.escape: up alignment: "
-    "t_outb_outa_r2.outa/r2.outa.sd.2.via.x = r2.outa.sd.2.x\n"
-    "  mirror_y(): mirror_y t_outa_outb_r3.outa/r3.outa.sd.2.via, "
-    "t_outb_outa_r2.outa/r2.outa.sd.2.via alike in x: "
-    "t_outa_outb_r3.outa/r3.outa.sd.2.via.x = "
-    "t_outb_outa_r2.outa/r2.outa.sd.2.via.x\n"
-    "  t_outa_outb_r3.outa/r3.outa.sd.2.escape: down alignment: "
-    "r3.outa.sd.2.x = t_outa_outb_r3.outa/r3.outa.sd.2.via.x\n"
-    "  r3.outa.sd.2: native m1 pin window upper x: r3.outa.sd.2.x <= "
-    "-16.56 um"
-)
-
-_MIRROR_BANK_CASE = (
-    "`mirror_y()` makes `r3`'s contacts of \"outa\" the image of `r2`'s, "
-    "but the rows place M1, whose drains they are, left of the axis in `r3` "
-    "(`M1 M1 M0 | M0 M2 M2`) and right of it in `r2` (`M2 M2 M0 | M0 M1 "
-    "M1`), where `mirror_y` keeps x."
-)
-
-_SET_ELSEWHERE = (
-    "Its symmetry statement makes a set of contacts the image of a set that "
-    'the rows place elsewhere, as stick_format.md\'s "Symmetry" takes a '
-    "set's image by its row or half and its net, whatever its pattern: "
-    "{case} The correspondence holds the two at mirror places, which the "
-    "contacts can't stand at, and the lowering refuses it. The diagram needs "
-    "a statement that doesn't pair them, or the format a set's image by where "
-    "its pattern places its devices, which an MR after 2e decides."
+    "Unproven: ground/right_end-vss_right (m1, vss) and "
+    "strap.vss.ground-ground2/ground2 (m1, vss) lack a proven "
+    "separation, as shapes of one net that the routing doesn't join "
+    "on m1; add a spatial order between the relevant segments, "
+    "junctions or placed objects, or change the explicit path. No "
+    "detour was chosen. (2 more pairs lack one too)"
 )
 
 _STATEMENTS_LEFT_OUT = (
@@ -284,43 +291,45 @@ FAILURES: dict[tuple[str, str], Failure] = {
         "lowering",
         _FOLDED_CASCODE,
         ("statements", "cuts"),
-        "Its `mirror_x` doesn't pair the step columns `inp_step` and "
-        "`inn_step`, which its `half_turn` of the input channel pairs, so "
-        "each step's join is the image of a free end, which the format puts "
-        "at the column's mirror place, against the order that `ic3` and "
-        "`t_inp_inn` write between the step and the other net's wire. The "
-        "diagram needs its `mirror_x` to pair the steps, as the StrongARM's "
-        "four-track variant's does. (With 2e on 2c alone, its lowering ran "
-        "30 minutes in the single-cut pass's discovery; with 2d's orders it "
-        "finishes.)",
+        "With the written order (2d) and the correspondences (2e) stated, its "
+        "columns over the matched gates, x's and out's, the inputs' and "
+        "vss's, can't all keep off M1 and M2's, M3 and M4's and M9 and M10's "
+        "gates, as the lowering holds the groups' NO_UNRELATED_CONDUCTORS, "
+        "where the diagram's `allow_unrelated_conductors` of each, left out "
+        "until 2f states it, allows them. (Its `mirror_x` pairs the "
+        "channels' steps, as its half turns do, since a step that it didn't "
+        "pair took a free end's place against the written order.)",
     ),
     ("miller_ota", "gf180mcuD"): Failure(
         "miller_ota",
         "lowering",
         _MILLER_OTA,
         ("statements",),
-        _SET_ELSEWHERE.format(
-            case='`t_x_load` takes the whole of `load`\'s contacts of "x", '
-            "which `mirror_x` makes their own image, reversed, but `load`'s "
-            "pattern, `M3 M4 | M3 M4`, repeats its left half rather than "
-            'mirroring it, so its contacts of "x" don\'t stand about the '
-            "axis."
-        ),
+        "With the written order (2d) and the correspondences (2e) stated, the "
+        "solve lowers, but the proof finds vss's m1 at `ground`'s right end "
+        "and the strap to `ground2`, one net's, unjoined. (Its `core.mirror_x` "
+        "pairs the channel's steps, as its `half_turn` does, since a step "
+        "that it didn't pair took a free end's place against the written "
+        "order; and each contact's image is the one at its mirror place, so "
+        '`load`\'s contacts of "x", whose pattern `M3 M4 | M3 M4` repeats '
+        "rather than mirrors, pair with none.)",
     ),
-    ("mirror_bank", "gf180mcuD"): Failure(
-        "mirror_bank",
-        "lowering",
-        _MIRROR_BANK,
-        ("statements",),
-        _SET_ELSEWHERE.format(case=_MIRROR_BANK_CASE),
-    ),
-    ("mirror_bank", "sky130A"): Failure(
-        "mirror_bank",
-        "lowering",
-        _MIRROR_BANK_SKY130A,
-        ("statements",),
-        _SET_ELSEWHERE.format(case=_MIRROR_BANK_CASE),
-    ),
+    **{
+        ("mirror_bank", pdk): Failure(
+            "mirror_bank",
+            None,
+            "",
+            ("statements",),
+            "It passes `finish`, DRC and LVS, with the written order (2d) and "
+            "the correspondences (2e) stated, each contact paired with the one "
+            "at its mirror place, so that `r3`'s and `r2`'s contacts of "
+            '"outa", which the rows place on opposite sides, pair with none; '
+            "but with its `shield`, `spacing` and `least_spaces` left out, "
+            "which 2f states: nothing holds ibias shielded and spaced from the "
+            "outputs.",
+        )
+        for pdk in ("gf180mcuD", "sky130A")
+    },
     **{
         (name, "gf180mcuD"): Failure(
             "strongarm",

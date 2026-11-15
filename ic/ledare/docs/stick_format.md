@@ -1058,13 +1058,20 @@ along the line:
     `above` or `below`, the tracks from one to the other pair as those of a
     channel that is its own image.
 
-- Places. Under `mirror_y` every column, contact and gate strap is its own
-  image, and `columns` is not written. Under `mirror_x` and `half_turn`:
-  `columns` pairs columns, `{vss_left: vss_right}` (a column paired with itself
-  stands on the axis; a column not written has no image under this statement); a
-  net's contacts or gate straps in a row or a half have as image the partner
-  net's in the image row or half, and the leftmost of the one is the rightmost
-  of the other.
+- Places. Under `mirror_y` every column is its own image, and `columns` is not
+  written. Under `mirror_x` and `half_turn`: `columns` pairs columns,
+  `{vss_left: vss_right}` (a column paired with itself stands on the axis; a
+  column not written has no image under this statement). A net's contacts or
+  gate straps in a row or a half have as image the partner net's in the image
+  row or half, the set as the text names it; and within them, each contact's or
+  gate strap's image is the one at its mirror place as the rows place them: the
+  same across x under `mirror_y`, and mirrored about the centre under `mirror_x`
+  and `half_turn`, the middle of the frame's rows or `about`'s. One with none of
+  the partner net there has no image, and the statement doesn't hold it, as
+  where a row's pattern repeats rather than mirrors (`M3 M4 | M3 M4`), or image
+  rows place a device on opposite sides (`M1 M1 M0 | M0 M2 M2` over
+  `M2 M2 M0 | M0 M1 M1` under `mirror_y`). The front end, which knows no place,
+  compares the sets; the expansion pairs their contacts on the placed rows.
 
 - `nets` pairs nets. A net not written is its own partner.
 
@@ -1379,26 +1386,25 @@ that a new asymmetry is a test's failure. A listed point isn't refused, as a
 point without an image is the construction's, not an intent's shortfall.
 
 The expansion makes each statement a correspondence of the nodes of its pairs,
-two sets' contact by contact, its centre a written `about`'s, which binds, and
-states the gaps that a statement keeps each other's images held equal (`Alike`).
-A statement compares points, not rows: under `mirror_y` and `half_turn` it keeps
-the gaps between rows that are each other's images only where its correspondence
-pairs nodes, as the gaps are what keeps its pairs at mirror places, and one that
-pairs nothing holds no gap. The expansion refuses a set and its image that the
-rows place in other numbers, a statement that pairs nodes and has no centre, a
-written `about` that the graph doesn't take, pinned images that the rows place
-at different widths or another image wider than a pinned one, and a matched
-group whose centroids the gaps that the lowering derives could move apart, as
-`draw` does today. The lowering holds each pair at mirror places, and a point
-that is its own image on the axis; where the contacts keep one off the axis, its
-conflict says where the axis stands. It holds the gaps held equal as wide as
-each other, and refuses images that can't stand. `finish` checks no
-correspondence. The symmetry test compares the extraction through the
-schematic's mirror map, where its `ParasiticSymmetry` asks, and each matched
-group's wiring by the electrical properties that the group asks for; the
-matching test measures the groups' geometry. Neither reads the diagram's
-symmetry statements, so the schematic's symmetry intents hold on the drawn cell
-whatever the diagram pairs.
+two sets' contacts each with the one at its mirror place, its centre a written
+`about`'s, which binds, and states the gaps that a statement keeps each other's
+images held equal (`Alike`). A statement compares points, not rows: under
+`mirror_y` and `half_turn` it keeps the gaps between rows that are each other's
+images only where its correspondence pairs nodes, as the gaps are what keeps its
+pairs at mirror places, and one that pairs nothing holds no gap. The expansion
+refuses a statement that pairs nodes and has no centre, a written `about` that
+the graph doesn't take, pinned images that the rows place at different widths or
+another image wider than a pinned one, and a matched group whose centroids the
+gaps that the lowering derives could move apart, as `draw` does today. The
+lowering holds each pair at mirror places, and a point that is its own image on
+the axis; where the contacts keep one off the axis, its conflict says where the
+axis stands. It holds the gaps held equal as wide as each other, and refuses
+images that can't stand. `finish` checks no correspondence. The symmetry test
+compares the extraction through the schematic's mirror map, where its
+`ParasiticSymmetry` asks, and each matched group's wiring by the electrical
+properties that the group asks for; the matching test measures the groups'
+geometry. Neither reads the diagram's symmetry statements, so the schematic's
+symmetry intents hold on the drawn cell whatever the diagram pairs.
 
 ## Reading and checking
 

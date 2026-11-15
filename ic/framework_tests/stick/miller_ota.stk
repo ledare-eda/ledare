@@ -91,6 +91,7 @@ layout(
                         inp_left: inn_right,
                         tail_left: tail_right,
                         ibias: ibias,
+                        inn_step: inp_step,
                     },
                 ),
                 half_turn(

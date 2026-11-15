@@ -4595,28 +4595,54 @@ already pairs the points of a diagram and judges which orders its text binds,
 without distances ("`resolve` judges a diagram's symmetry, its orders and its
 shields on the text alone, ..."); the `Variant` carries what it finds
 (proposals/stick_blocks.md, step 2), and the expansion refines it on the placed
-rows: two sets of contacts that are images into their contacts' pairs, the
-leftmost of one with the rightmost of the other under `mirror_x` and
-`half_turn`, a statement's sets that may give its centre into the two contacts
+rows: two sets of contacts that are images into their contacts' pairs, each
+contact with the one at its mirror place as the rows place them ("A contact's
+image under a symmetry statement is the partner net's contact at its mirror
+place, ..."), a statement's sets that may give its centre into the two contacts
 of its `about`, and an order between two things into the graph's orders between
 their nodes and segments. Of each symmetry statement it reads `Judged`: its
 points' images, its lines' images, from which it finds the gaps that it keeps
 each other's images, whether its centre is free across its lines, and the sets
-that may give its centre. What it judges itself needs the rows: a set whose
-image has another number of contacts as placed, a column between two bands' ends
-that the rows' widths order against its text, and a matched group whose
-centroids the derived gaps could move apart, as `draw` refuses a picture's.
-Where the `Variant` lacks a judgement that the expansion needs, the front end
-gains it, which the expansion then reads, as the dependency runs that way alone
-("Stick's expansion depends on its front end, never the reverse, ...").
-*Rejected:* the expansion judging the text again (two implementations of one
-rule, which could disagree on a diagram); the expansion reading the `Document`
-(it reads a `Variant` alone, "The front end's results are typed by stage, ...").
+that may give its centre. What it judges itself needs the rows: which contact of
+a set stands at the mirror place of which of its image's, a column between two
+bands' ends that the rows' widths order against its text, and a matched group
+whose centroids the derived gaps could move apart, as `draw` refuses a
+picture's. Where the `Variant` lacks a judgement that the expansion needs, the
+front end gains it, which the expansion then reads, as the dependency runs that
+way alone ("Stick's expansion depends on its front end, never the reverse,
+..."). *Rejected:* the expansion judging the text again (two implementations of
+one rule, which could disagree on a diagram); the expansion reading the
+`Document` (it reads a `Variant` alone, "The front end's results are typed by
+stage, ...").
+
+**A contact's image under a symmetry statement is the partner net's contact at
+its mirror place as the rows place them, its window the same across x under
+`mirror_y` and mirrored about the statement's centre under `mirror_x` and
+`half_turn`; one with none there has no image, which the statement doesn't
+hold.** It is the principle of stick_format.md's "Symmetry", "A point has an
+image when, at its mirror place, there is a point of the partner net", taken to
+the contacts of a set, whose places the front end, which knows no distance,
+can't see: it pairs the sets by their rows or halves and nets, and the expansion
+pairs their contacts on the placed rows (placed.proto's `Contact.shape`), about
+the frame's axis, the rows' `|`, or a written `about`'s midpoint. It needs
+nothing of the lowering's. *Rejected:* pairing by order, the leftmost contact of
+one set with the rightmost of the other under `mirror_x` and `half_turn`, and in
+their order under `mirror_y` (it pairs contacts that stand apart where a row's
+pattern repeats rather than mirrors, as the Miller OTA's `M3 M4 | M3 M4`, or
+image rows place a device on opposite sides, as the mirror bank's `r3` and `r2`
+under `mirror_y()`, which the lowering finds contradictory); refusing two sets
+whose numbers of contacts differ as placed (some of their contacts still stand
+at mirror places, which the statement holds); a parameter on a statement that
+leaves out sets of contacts (new syntax for what the contacts' places already
+say); refusing such a diagram (it turns away a correct symmetric layout, as the
+mirror bank's, whose other points the statement holds); pairing by the patterns'
+places in the front end (a pattern's place isn't a contact's, as fingers split
+and share diffusion, which only the rows' placement knows).
 
 **A symmetry statement's correspondence takes its centre from two contacts that
 the graph holds as pins: a written `about`'s, which binds; else of the first set
-and its image that the front end lists for it and the rows place in equal
-numbers; a statement that needs its centre across the columns alone, a
+and its image that the front end lists for it that hold a contact and its image
+as placed; a statement that needs its centre across the columns alone, a
 `mirror_x` or one free across its lines, may take them from a half of its
 frame's rows and the other half.** The lowering reads `about` from its graph's
 pins, as a picture's are its drawn bundles' contacts. A written `about` on a

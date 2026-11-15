@@ -1057,7 +1057,6 @@ fn judge(
             centres: vec![Centre {
                 a: set(a),
                 b: set(b),
-                last: false,
             }],
         };
     }
@@ -1070,7 +1069,6 @@ fn judge(
                 Centre {
                     a: x.clone(),
                     b: y.clone(),
-                    last: s.kind.swaps_x(),
                 },
             )),
             _ => None,
@@ -1102,7 +1100,6 @@ fn judge(
                     Centre {
                         a: set.clone(),
                         b: image,
-                        last: true,
                     },
                 ));
             }

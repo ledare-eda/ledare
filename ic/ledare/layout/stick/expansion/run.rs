@@ -18,6 +18,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use buffa::EnumValue;
+use cell_rust_proto::ledare::Rect;
 use graph_rust_proto::ledare::routing::{Landing, NativeAccess, Via, native_access, node, segment};
 use placed_rust_proto::ledare::rows::contact::Kind;
 use stick_frontend::Span;
@@ -392,7 +393,6 @@ impl<'a> Expander<'a> {
         // where it names a whole row with halves, each half's.
         for (k, t) in taken.iter().enumerate() {
             let node = node_of(k).filter(|n| self.vias.contains(n));
-            let said = format!("{} that {words} takes", t.set);
             for (line, of) in self.points_of(run.track, t) {
                 let point = Point {
                     line: Line::Line(line),
@@ -402,7 +402,7 @@ impl<'a> Expander<'a> {
                         gate: t.gate,
                     }),
                 };
-                self.made_point(point, node.clone(), t.range, &said);
+                self.made_point(point, node.clone(), window(t.contact), t.range);
             }
         }
         // The stops in the order written: the contacts between two columns
@@ -511,8 +511,7 @@ impl<'a> Expander<'a> {
                                 line: Line::Line(track),
                                 place: Place::End(wire, half),
                             };
-                            let what = format!("the free end of {words}");
-                            self.made_point(point, Some(end.clone()), *range, &what);
+                            self.made_point(point, Some(end.clone()), Rect::default(), *range);
                         }
                         slots.push(Slot::Fixed(Stop {
                             node: end,
@@ -535,8 +534,7 @@ impl<'a> Expander<'a> {
                             line: Line::Line(*rail),
                             place: Place::RailEnd(*rail, half),
                         };
-                        let what = format!("where {words} lands on {}", self.variant.name(*rail));
-                        self.made_point(point, Some(stop.node.clone()), run.range, &what);
+                        self.made_point(point, Some(stop.node.clone()), Rect::default(), run.range);
                         slots.push(Slot::Fixed(stop));
                     }
                 }

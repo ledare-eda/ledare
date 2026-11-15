@@ -387,22 +387,25 @@ of the text from the `Variant`, ..."). The expansion pairs the nodes of each two
 points that are images:
 
 - of two sets of contacts or gate straps that a wire, a rail or a strap takes,
-  contact by contact: under `mirror_x` and `half_turn` the leftmost of one with
-  the rightmost of the other, and under `mirror_y` in their order; each
-  contact's via with its image's, or its pin on a rail, as an escape is a
-  segment, which no correspondence pairs. A strap's join is its row's own point,
-  each half's where it names a whole row with halves, as the front end's is, and
-  its via on a passive terminal pairs with its image's. A set and its image
-  whose numbers differ as placed are refused. A set that is its own image is
-  reversed so too: symmetry.rs takes a whole set as one point, so a row's set
-  that spans its axis, as the StrongARM's `contacts(pair, "tail")`, is its own
-  image while it holds several contacts, each of whose image is another of them.
-  Only a node that is its own image alone, the middle contact of an odd set that
-  spans the axis, pairs with itself, which the lowering holds on the axis; the
-  others pair with each other, so that no landing but that one is pinned to the
-  axis. A row's contacts as the rows place them, their pins, pair with nothing,
-  as a picture's terminals don't, nor a terminal that a wire takes on its own
-  metal, which is its pin;
+  each contact with the image set's contact at its mirror place as the rows
+  place them, its window (placed.proto's `Contact.shape`) the same across x
+  under `mirror_y`, and mirrored about the statement's centre under `mirror_x`
+  and `half_turn`, the frame's axis or a written `about`'s; each contact's via
+  with its image's, or its pin on a rail, as an escape is a segment, which no
+  correspondence pairs (stick_format.md, "Symmetry"). A contact with none of the
+  partner net there has no image, and the statement doesn't hold it: so a row
+  whose pattern repeats rather than mirrors (the Miller OTA's `M3 M4 | M3 M4`),
+  or image rows that place a device on opposite sides (the mirror bank's `r3`
+  and `r2` under `mirror_y`), pair only the contacts that stand at mirror
+  places. A strap's join is its row's own point, each half's where it names a
+  whole row with halves, as the front end's is, and its via on a passive
+  terminal pairs with its image's. symmetry.rs takes a whole set as one point,
+  so a row's set that spans its axis, as the StrongARM's
+  `contacts(pair, "tail")`, is its own image while it holds several contacts,
+  each of whose image is another of them; only one that stands on the axis pairs
+  with itself, which the lowering holds there. A row's contacts as the rows
+  place them, their pins, pair with nothing, as a picture's terminals don't, nor
+  a terminal that a wire takes on its own metal, which is its pin;
 - of two joins with columns, their vias or junctions; of two free ends, or a
   free end and a join with a column, their nodes; of two rails' ends where
   straps land, the straps' vias there; and of a point that is its own image and
@@ -414,32 +417,31 @@ points that are images:
 Each statement is one correspondence, its `about` two contacts that are each
 other's images: of a `half_turn`'s `about`, each set's first contact, which
 binds, so that no other is searched and one that the graph doesn't take is
-refused at its place; otherwise a set's first contact and its image's last under
-`mirror_x` and `half_turn`, or its image's first under `mirror_y`, as a
-picture's `_about` takes them. The front end lists the sets that may give it
-(`Judged::centres`): `about`'s alone; else each set and its image among the
-statement's points, two sets before a set that is its own image, contacts before
-gate straps; and, where the statement needs its centre across the columns alone,
-under `mirror_x` or with its centre free across its lines, and its points hold
-no set, each set of a half of its frame's rows and the other half's of the
-partner net, as a picture's `_about` takes a bundle anywhere in its frame. The
-expansion takes the first whose sets the rows place in equal numbers and whose
-two contacts the graph holds as pins, as the lowering reads the centre from the
-pins of its graph. A `mirror_y` or `half_turn` whose lines from `first` to
-`last` hold no band, as a crossing's tracks, has its centre across the lines
-free (`free`), which its pairs alone place, as a picture's does (`_free_y`).
-Under `mirror_y` and `half_turn` the gaps between rows that are each other's
-images are held equal, a statement of the rows' names (`Alike`), where the
-statement's correspondence pairs nodes, as a picture's declaration that pairs
-nothing keeps no gap (`_gaps_together`, `_alike`): a statement compares points,
-not rows (stick_format.md, "Symmetry"). A pinned gap holds its images as wide as
-the rows place it, the greater of its length and what the rules ask, which the
-lowering holds (`Alike`); the expansion refuses pinned images that the rows
-place at different widths, and another image that they place wider than a pinned
-one, comparing the widths as placed, as `_held_images` does, not the lengths
-stated, since 0 nm and 1 nm may place alike. The rows aren't placed again with
-the images as wide, as `_held_images` places a picture's: the lowering widens
-them, holding them equal.
+refused at its place; otherwise a contact and its image, as above, as a
+picture's `_about` takes a bundle and its mate. The front end lists the sets
+that may give it (`Judged::centres`): `about`'s alone; else each set and its
+image among the statement's points, two sets before a set that is its own image,
+contacts before gate straps; and, where the statement needs its centre across
+the columns alone, under `mirror_x` or with its centre free across its lines,
+and its points hold no set, each set of a half of its frame's rows and the other
+half's of the partner net, as a picture's `_about` takes a bundle anywhere in
+its frame. The expansion takes the first that holds a contact and its image both
+of which the graph holds as pins, as the lowering reads the centre from the pins
+of its graph. A `mirror_y` or `half_turn` whose lines from `first` to `last`
+hold no band, as a crossing's tracks, has its centre across the lines free
+(`free`), which its pairs alone place, as a picture's does (`_free_y`). Under
+`mirror_y` and `half_turn` the gaps between rows that are each other's images
+are held equal, a statement of the rows' names (`Alike`), where the statement's
+correspondence pairs nodes, as a picture's declaration that pairs nothing keeps
+no gap (`_gaps_together`, `_alike`): a statement compares points, not rows
+(stick_format.md, "Symmetry"). A pinned gap holds its images as wide as the rows
+place it, the greater of its length and what the rules ask, which the lowering
+holds (`Alike`); the expansion refuses pinned images that the rows place at
+different widths, and another image that they place wider than a pinned one,
+comparing the widths as placed, as `_held_images` does, not the lengths stated,
+since 0 nm and 1 nm may place alike. The rows aren't placed again with the
+images as wide, as `_held_images` places a picture's: the lowering widens them,
+holding them equal.
 
 ### What the expansion refuses
 
@@ -447,16 +449,14 @@ The expansion reads a `Variant`, which passes every check of stick_format.md's
 "Each variant checks", and refuses again nothing that `resolve` checks. It
 refuses, at the diagram's places, what needs the placed rows:
 
-- a set and its image under a symmetry statement, taken by wires or rails, whose
-  numbers of contacts or gate straps differ as placed;
 - a column written between two bands' ends that the rows' widths order the other
   way, which done/stick.md leaves to a refusal once the rows are placed ("Open
   questions", "A column between two bands' ends, ...");
 - a matched group whose centroids the gaps that the lowering derives could move
   apart, as `draw` refuses a picture's (`_check_mirrored_rows`);
 - a symmetry statement that pairs nodes and has no centre: no set that may give
-  it ([Correspondences](#correspondences)) that the rows place in equal numbers
-  and whose contacts the graph takes;
+  it ([Correspondences](#correspondences)) that holds a contact and its image
+  both of which the graph takes;
 - a written `about` whose sets' first contacts the rows place none of, or the
   graph takes as no pin;
 - two pinned gaps that the statements keep each other's images, which the rows
@@ -779,28 +779,29 @@ than about 3,000 lines, as the pictures' functions that it follows are about
   group asks for a common centroid or for equal second moments, which its
   decoder reads from the circuit's `MatchGroup.geometry`; the correspondences,
   their `about` and `free`, named by their statements' text, the gaps held equal
-  and the pinned gaps' images; the refusals of a set whose image's number
-  differs, of a statement with no centre, and of a matched group whose centroids
-  the derived gaps could move. Done when a fixture of each transform, of
-  `within`, of each `about`, of a free centre, of a free end, of a set of
-  several contacts that is its own image, whose contacts pair with each other
-  and its middle one alone with itself, of two statements of one word over the
-  same lines, and of each refusal pins its pairs; when the centroids' fixtures
-  tell a group that asks for a common centroid, one that asks for equal second
-  moments and one that asks for neither apart, the last not refused; and when
-  the harness's list and comparison are updated. Built: the `Variant`'s
-  `Symmetry::judged` (`Judged`: the images, each two once and a point that is
-  its own image with itself, the lines' images, `free`, the centres' sets) and
-  `Symmetry::text`, which symmetry.rs and resolve.rs fill; `Facts::MatchGroup`'s
-  `common_centroid` and `equal_second_moments`; the expansion's symmetry.rs (the
-  correspondences, the gaps held equal and their pinned images' check, the
-  centroids' refusal) and gaps.rs (the gaps that the statements whose
-  correspondences pair nodes keep images), `Expanded.statements`, and the
-  fixtures `mirror_x`, `mirror_y`, `mirror_y_about`, `half_turn`, `half_turns`
-  (two of one word over the same lines, the second with `about`), `within`,
-  `free_centre`, `ends`, `own_image_set`, `passive_mirror` (a strap's vias on
-  terminals), `image_counts`, `no_centre`, `about_untaken` (a written `about`
-  that nothing takes), `pinned_images` (0 nm and 1 nm, which place alike),
+  and the pinned gaps' images; the refusals (but the first, which the image rule
+  after 2e drops, below) of a set whose image's number differs, of a statement
+  with no centre, and of a matched group whose centroids the derived gaps could
+  move. Done when a fixture of each transform, of `within`, of each `about`, of
+  a free centre, of a free end, of a set of several contacts that is its own
+  image, whose contacts pair with each other and its middle one alone with
+  itself, of two statements of one word over the same lines, and of each refusal
+  pins its pairs; when the centroids' fixtures tell a group that asks for a
+  common centroid, one that asks for equal second moments and one that asks for
+  neither apart, the last not refused; and when the harness's list and
+  comparison are updated. Built: the `Variant`'s `Symmetry::judged` (`Judged`:
+  the images, each two once and a point that is its own image with itself, the
+  lines' images, `free`, the centres' sets) and `Symmetry::text`, which
+  symmetry.rs and resolve.rs fill; `Facts::MatchGroup`'s `common_centroid` and
+  `equal_second_moments`; the expansion's symmetry.rs (the correspondences, the
+  gaps held equal and their pinned images' check, the centroids' refusal) and
+  gaps.rs (the gaps that the statements whose correspondences pair nodes keep
+  images), `Expanded.statements`, and the fixtures `mirror_x`, `mirror_y`,
+  `mirror_y_about`, `half_turn`, `half_turns` (two of one word over the same
+  lines, the second with `about`), `within`, `free_centre`, `ends`,
+  `own_image_set`, `passive_mirror` (a strap's vias on terminals),
+  `unequal_sets`, `no_centre`, `about_untaken` (a written `about` that nothing
+  takes), `pinned_images` (0 nm and 1 nm, which place alike),
   `pinned_images_differ`, `pinned_images_wider`, `centroids_common`,
   `centroids_moments`, `centroids_neither`, `centroids_held`, held by a
   `mirror_y` over drawn pairs, and `centroids_unpaired`, refused under one that
@@ -826,7 +827,20 @@ than about 3,000 lines, as the pictures' functions that it follows are about
   row or half and its net, whatever its pattern, which an MR after 2e decides.
   The harness stops a lowering at 600 s of CPU time
   (`stick_layouts.LOWERING_CPU`), as the folded cascode's, on 2c, didn't finish.
-  stick_layouts_failures.py says each.
+  stick_layouts_failures.py says each. After 2e, a contact's image is the one at
+  its mirror place as the rows place it (stick_format.md, "Symmetry";
+  decisions/authored_routing.md, "A contact's image under a symmetry statement
+  is the partner net's contact at its mirror place, ..."), where 2e took the
+  leftmost of one set for the rightmost of the other and refused sets whose
+  numbers differed: the fixtures `repeating_row` and `swapped_rows` show it, and
+  `unequal_sets` pairs what stands at mirror places of two sets of other
+  numbers, which 2e refused. The folded cascode's `mirror_x` and the Miller
+  OTA's `core.mirror_x` pair their channels' steps, as their half turns do and
+  the four-track StrongARM's does. In the harness, the mirror bank passes again
+  on both PDKs, and the Miller OTA's and the folded cascode's contradictions
+  clear: the Miller OTA's proof finds vss's m1 at a rail's end unjoined, and the
+  folded cascode's columns can't all keep off its matched gates without its
+  `allow_unrelated_conductors`, which 2f states.
 
 - **2f. The statements and the cuts.** Each statement of stick_format.md's
   "Other statements" and "Stating a choice" but `require` and the gaps, as

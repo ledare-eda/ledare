@@ -506,8 +506,6 @@ correspondences:
     t_vss_r3.vss/r3.vss.sd.7.via ~ t_vss_r2.vss/r2.vss.sd.7.via
     ibias@t_ibias_r3_2 ~ ibias@t_ibias_r2
     t_ibias_r3_2.ibias/r3.ibias.sd.1.via ~ t_ibias_r2.ibias/r2.ibias.sd.1.via
-    t_outa_outb_r3.outa/r3.outa.sd.2.via ~ t_outb_outa_r2.outa/r2.outa.sd.2.via
-    t_outa_outb_r3.outb/r3.outb.sd.3.via ~ t_outb_outa_r2.outb/r2.outb.sd.3.via
   mirror_x(nets = {"outa": "outb"}, columns = {outa_left: outb_right, outb_left: outa_right}, within = [r3, r2]): mirror_x about r3.ibias.sd.1, r3.ibias.sd.1
     outa_left@t_outa_outb_r3 ~ outb_right@t_outa_outb_r3
     t_outa_outb_r3.outa/r3.outa.sd.2.via ~ t_outa_outb_r3.outb/r3.outb.sd.3.via
@@ -516,10 +514,6 @@ correspondences:
   half_turn(nets = {"outa": "outb"}, columns = {outa_left: outb_left}, within = [r3, r2], about = [contact_set(r3, "outa"), contact_set(r2, "outb")]): half_turn about r3.outa.sd.2, r2.outb.sd.3
     outa_left@t_outa_outb_r3 ~ outb_left@t_outb_outa_r2
     t_outa_outb_r3.outa/r3.outa.sd.2.via ~ t_outb_outa_r2.outb/r2.outb.sd.3.via
-    t_outa_outb_r3.outb/r3.outb.sd.3.via ~ t_outb_outa_r2.outa/r2.outa.sd.2.via
-  half_turn(nets = {"outa": "outb"}, columns = {outb_left: outa_right, outa_left: outb_right}, within = [r3, r2], about = [contact_set(r3, "outa"), contact_set(r2, "outa")]): half_turn about r3.outa.sd.2, r2.outa.sd.2
-    t_outa_outb_r3.outa/r3.outa.sd.2.via ~ t_outb_outa_r2.outb/r2.outb.sd.3.via
-    t_outa_outb_r3.outb/r3.outb.sd.3.via ~ t_outb_outa_r2.outa/r2.outa.sd.2.via
 statements:
   alike tap3-r5, r0-tap0: the diagram's symmetry statements keep the gaps each other's images
   alike r5-r4, r1-r0: the diagram's symmetry statements keep the gaps each other's images
@@ -985,7 +979,6 @@ provenance:
   mirror_y(): mirror_bank.stk:103:17: the correspondence of a mirror_y
   mirror_x(nets = {"outa": "outb"}, columns = {outa_left: outb_right, outb_left: outa_right}, within = [r3, r2]): mirror_bank.stk:104:17: the correspondence of a mirror_x
   half_turn(nets = {"outa": "outb"}, columns = {outa_left: outb_left}, within = [r3, r2], about = [contact_set(r3, "outa"), contact_set(r2, "outb")]): mirror_bank.stk:109:17: the correspondence of a half_turn
-  half_turn(nets = {"outa": "outb"}, columns = {outb_left: outa_right, outa_left: outb_right}, within = [r3, r2], about = [contact_set(r3, "outa"), contact_set(r2, "outa")]): mirror_bank.stk:115:17: the correspondence of a half_turn
   row.tap3: mirror_bank.stk:21:17: the bound of `tap3`, as the rows place it
   row.r5: mirror_bank.stk:23:17: the bound of `r5`, as the rows place it
   row.r4: mirror_bank.stk:31:17: the bound of `r4`, as the rows place it
