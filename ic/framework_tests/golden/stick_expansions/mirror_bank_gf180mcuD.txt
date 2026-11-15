@@ -1,4 +1,3 @@
-left out: statements
 nodes:
   pin r5.ibias.gate.0 source r5.ibias.gate.0 native_area auto
   via t_ibias_r5.ibias/r5.ibias.gate.0.via m1 to m2
@@ -514,7 +513,12 @@ correspondences:
   half_turn(nets = {"outa": "outb"}, columns = {outa_left: outb_left}, within = [r3, r2], about = [contact_set(r3, "outa"), contact_set(r2, "outb")]): half_turn about r3.outa.sd.2, r2.outb.sd.3
     outa_left@t_outa_outb_r3 ~ outb_left@t_outb_outa_r2
     t_outa_outb_r3.outa/r3.outa.sd.2.via ~ t_outb_outa_r2.outb/r2.outb.sd.3.via
+spacings:
+  spacing(["ibias"], ["outa", "outb"], times = 2): [ibias] from [outa, outb] times 2, labelled spacing(["ibias"], ["outa", "outb"], times = 2)
 statements:
+  shielded ibias by vss
+  spaced [ibias] from [outa, outb] times 2
+  least spaces of [] on [m2]: the rows' m2 tracks at the relaxed space would stand the matched groups' rows 5.17 um apart, past the 5 um that their compactness allows
   alike tap3-r5, r0-tap0: the diagram's symmetry statements keep the gaps each other's images
   alike r5-r4, r1-r0: the diagram's symmetry statements keep the gaps each other's images
   alike r4-tap2, tap1-r1: the diagram's symmetry statements keep the gaps each other's images
@@ -979,6 +983,7 @@ provenance:
   mirror_y(): mirror_bank.stk:103:17: the correspondence of a mirror_y
   mirror_x(nets = {"outa": "outb"}, columns = {outa_left: outb_right, outb_left: outa_right}, within = [r3, r2]): mirror_bank.stk:104:17: the correspondence of a mirror_x
   half_turn(nets = {"outa": "outb"}, columns = {outa_left: outb_left}, within = [r3, r2], about = [contact_set(r3, "outa"), contact_set(r2, "outb")]): mirror_bank.stk:109:17: the correspondence of a half_turn
+  spacing(["ibias"], ["outa", "outb"], times = 2): mirror_bank.stk:126:9: the statement spacing(["ibias"], ["outa", "outb"], times = 2)
   row.tap3: mirror_bank.stk:21:17: the bound of `tap3`, as the rows place it
   row.r5: mirror_bank.stk:23:17: the bound of `r5`, as the rows place it
   row.r4: mirror_bank.stk:31:17: the bound of `r4`, as the rows place it

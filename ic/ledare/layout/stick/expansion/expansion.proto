@@ -5,10 +5,10 @@
 // (decisions/authored_routing.md, "The expansion names what it makes of the
 // graph and the statements from the diagram's labels, ...").
 //
-// `stick_expand` writes it in binary. The statements that the caller states
-// on the layout hold the gaps that the symmetry statements keep each
-// other's images (2e); the others, the cell's abutting edges and its pins'
-// places come with the steps that make them (stick_blocks.md, 2f).
+// `stick_expand` writes it in binary. The statements that the rows draw by
+// aren't here: they are stated before the rows are placed, so
+// `stick_declarations` writes them beside the rows' declarations
+// (`stick_expansion::statements::rows_statements`).
 
 syntax = "proto3";
 
@@ -16,21 +16,32 @@ package ledare.stick;
 
 import "ic/ledare/layout/routing/graph.proto";
 import "ic/ledare/layout/statements.proto";
+import "ic/ledare/parameters.proto";
 
 message Expanded {
   // Its nodes and segments in the order of the diagram's text.
   ledare.routing.Graph graph = 1;
   // Of each name that the graph holds, the rows' contacts' among them, in
-  // the graph's order: nodes, segments, accesses, orders, then
-  // correspondences; and then of each of the rows' objects that an order
-  // names, a row's bound or its tap's rail, its band's definition, in the
-  // order first named.
+  // the graph's order: nodes, segments, accesses, orders, correspondences,
+  // spacings, widths, then same metals; and then of each of the rows'
+  // objects that an order names, a row's bound or its tap's rail, its
+  // band's definition, in the order first named.
   repeated Origin provenance = 2;
   // The statements that the caller states on the layout, as `Layout.state`
-  // states a picture's, in the order of the text: so far each set of gaps
-  // between rows that the diagram's symmetry statements keep each other's
+  // states a picture's, before the graph is lowered: the diagram's
+  // statements in the order of the text, but those that the rows draw by,
+  // the orders, the gaps and `abut` and `pins_at`; then the vias' cuts that
+  // its joins state, a statement of single cuts for each net and of two
+  // cuts for each axis, in the order of their first joins; then each set of
+  // gaps between rows that its symmetry statements keep each other's
   // images, held equal (`Alike`), as `draw` states a picture's.
   repeated ledare.Statement statements = 3;
+  // The edges on which the cell abuts its neighbours (`abut`), which the
+  // caller states as `Layout.abut`: "top", "bottom", "left" or "right".
+  repeated string abut = 4;
+  // Where the ports' pins stand along their edges (`pins_at`), which the
+  // caller states as `Layout.pins_at`, each place in nm.
+  repeated ledare.EdgePin pins_at = 5;
 }
 
 // Where a name of the graph comes from in the diagram.

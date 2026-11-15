@@ -3,10 +3,11 @@
 //! formulas in the variant, resolves it there with every check of
 //! stick_format.md's "Each variant checks", and writes the graph that it
 //! makes on the rows, with each name's provenance, a binary
-//! `ledare.stick.Expanded` (expansion.proto). Its rows, a binary
-//! `ledare.rows.Rows` (rows/placed.proto), are those that the rows'
-//! placement places from the variant's declarations, which
-//! `stick_declarations` writes, before any lowering widens a gap. Where the
+//! `ledare.stick.Expanded` (expansion.proto), with the statements, the
+//! abutting edges and the pins' places that the caller states on the
+//! layout. Its rows, a binary `ledare.rows.Rows` (rows/placed.proto), are
+//! those that the rows' placement places from the variant's declarations,
+//! which `stick_declarations` writes, before any lowering widens a gap. Where the
 //! diagram fails in the variant, or the expansion refuses it on the rows,
 //! prints each diagnostic at its place and exits 1, writing nothing; exits
 //! 2 where its inputs don't read. It is a step with protobuf in and out, as
@@ -27,24 +28,13 @@
 //! it writes the `Expanded` as text there too, as the fixtures' golden
 //! holds it (`stick_expansion::text::describe`), which ic/framework_tests'
 //! golden of the seven diagrams' expansions holds.
-//!
-//! For tests alone, `--leave-out=statements,cuts`, or one of those words,
-//! has it leave out what the diagram holds of those kinds, which step 2f
-//! draws, rather than refuse it
-//! (`stick_expansion::expand_leaving_out`): 2c's harness, which draws the
-//! seven example diagrams before those steps land. It prints a line `left
-//! out: <kind>` for each kind that the variant holds and it left out,
-//! before any diagnostic, so that a test records what its graph lacks. The
-//! default leaves nothing out. 2f removes its kinds, as 2d removed the
-//! orders' and 2e the symmetry statements', and the flag.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::process::ExitCode;
 use std::sync::Arc;
 
 use buffa::Message;
 use placed_rust_proto::ledare::rows::Rows;
-use stick_expansion::NotYet;
 use stick_frontend::{
     DescriptorPool, Diagnostic, DynamicMessage, Facts, Pdk, PdkLayers, Schema, evaluate, read,
     resolve, switches,
@@ -59,8 +49,6 @@ struct Args {
     variant: [String; 6],
     rows: String,
     output: String,
-    /// The kinds to leave out rather than refuse, for tests alone.
-    leave_out: BTreeSet<NotYet>,
     /// Where to write the `Expanded` as text too, if anywhere.
     text: Option<String>,
 }
@@ -82,30 +70,13 @@ fn args() -> Result<Args, String> {
             "--variant={variant}: not name:pdk:parameters:circuit:images:pdk_descriptor"
         ));
     };
-    let leave_out = match flags.remove("--leave-out") {
-        None => BTreeSet::new(),
-        Some(words) => words
-            .split(',')
-            .map(|word| {
-                NotYet::of_word(word).ok_or_else(|| {
-                    let known: Vec<&str> = NotYet::ALL.iter().map(|k| k.word()).collect();
-                    format!(
-                        "--leave-out={words}: {word:?} is no kind that it leaves out, \
-                         which are {}",
-                        known.join(", ")
-                    )
-                })
-            })
-            .collect::<Result<_, _>>()?,
-    };
     let text = flags.remove("--text");
     let mut take = |flag: &str| {
         flags
             .remove(flag)
             .ok_or_else(|| format!("{flag} is required"))
     };
-    Ok(Args {
-        leave_out,
+    let args = Args {
         text,
         diagram: take("--diagram")?,
         descriptors: take("--descriptors")?,
@@ -115,7 +86,11 @@ fn args() -> Result<Args, String> {
         variant,
         rows: take("--rows")?,
         output: take("--output")?,
-    })
+    };
+    if let Some(flag) = flags.keys().next() {
+        return Err(format!("{flag}: no flag that it takes"));
+    }
+    Ok(args)
 }
 
 fn read_file(path: &str) -> Result<Vec<u8>, String> {
@@ -171,12 +146,7 @@ fn run() -> Result<bool, String> {
         let evaluated = evaluate(&document, &values, pdk.clone())?;
         let switches = switches(&document, &values, pdk);
         let resolved = resolve(&document, &switches, &evaluated, &facts)?;
-        for kind in stick_expansion::not_yet_held(&resolved) {
-            if args.leave_out.contains(&kind) {
-                println!("left out: {}", kind.word());
-            }
-        }
-        stick_expansion::expand_leaving_out(&resolved, &rows, &facts, &args.leave_out)
+        stick_expansion::expand(&resolved, &rows, &facts)
     });
     match found {
         Ok(expanded) => {

@@ -8,28 +8,26 @@ diagram (step 3):
   with the parameters' matched devices that keep their layers' least
   enclosures stated, but not their `single_cuts`, as the diagram states its
   own;
-- the rows placed from the diagram's declarations, the `.binpb` that
-  `stick_declarations` writes for the variant
+- the statements that the rows draw by, which `stick_declarations` writes
+  beside the declarations for the variant, stated, and the rows placed from
+  the diagram's declarations, the `.binpb` that it writes
   (`Layout.place_declarations`), at the stage `placement`;
 - `stick_expand` on the placed rows (`NativeRows.placed.rows`), at the
-  stage `expansion`, leaving out what step 2f draws and the harness
-  can't yet (`LEFT_OUT`), which it records;
-- the graph read through graph_messages.py and the statements that the
-  expansion gives through statements_messages.py, the gaps that its
-  symmetry statements hold equal so far, stated on the layout as `draw`
-  states a picture's, and the graph lowered once through routing/lowered.py's
-  `apply_lowering`, with the rows' pins and objects (`objects_of`), as a
-  picture's `draw` lowers, at the stage `lowering`, stopped where it takes
-  more than `LOWERING_CPU` of CPU time;
+  stage `expansion`;
+- the graph read through graph_messages.py; the cell's abutting edges and
+  its pins' places that the expansion gives, stated as `Layout.abut` and
+  `Layout.pins_at`; its statements, read through statements_messages.py,
+  stated on the layout as `draw` states a picture's; and the graph lowered
+  once through routing/lowered.py's `apply_lowering`, with the rows' pins
+  and objects (`objects_of`), as a picture's `draw` lowers, at the stage
+  `lowering`, stopped where it takes more than `LOWERING_CPU` of CPU time;
 - the cell finished, at the stage `finish`;
 - the cell's DRC and LVS (`check`), as `current_mirror_check_test` checks a
   cell that no block draws, at the stages `drc` and `lvs`.
 
-The statements that the rows draw by and the other statements, with the
-abutting edges and the pins' places, wait for 2f, which states them; the
-written orders are 2d's, and the symmetry statements 2e's. A variant stops at the
-first stage that fails, which `Outcome` gives with what it fails with
-there, as the failure list pins it (stick_layouts_failures.py).
+A variant stops at the first stage that fails, which `Outcome` gives with
+what it fails with there, as the failure list pins it
+(stick_layouts_failures.py).
 """
 
 from __future__ import annotations
@@ -47,8 +45,8 @@ from pathlib import Path
 
 from google.protobuf.message import Message
 
-from ic.ledare.layout import dummies, gds
-from ic.ledare.layout.cell import Shape
+from ic.ledare.layout import abutment, dummies, gds
+from ic.ledare.layout.cell import Edge, Shape
 from ic.ledare.layout.layout import (
     Layout,
     LayoutGenerator,
@@ -60,6 +58,7 @@ from ic.ledare.layout.routing.graph_messages import graph_of_message
 from ic.ledare.layout.routing.lowered import apply_lowering, objects_of
 from ic.ledare.layout.rows.declarations_pb2 import Declarations
 from ic.ledare.layout.statements_messages import statement_of_message
+from ic.ledare.layout.statements_pb2 import Statements
 from ic.ledare.layout.stick.expansion import expansion_pb2
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdk_lib
@@ -68,12 +67,6 @@ from ic.ledare.signoff.lvs import lvs_check
 
 # The stages at which a variant can fail, in order.
 STAGES = ("placement", "expansion", "lowering", "finish", "drc", "lvs")
-
-# What `stick_expand` leaves out for the harness rather than refuse, as
-# step 2f doesn't draw it yet (`stick_expand --leave-out`), which removes
-# its kinds, as 2d removed the orders and 2e the symmetry statements: the
-# other statements and the cuts, and the option.
-LEFT_OUT = ("statements", "cuts")
 
 # The CPU time, in seconds, that one variant's lowering may take before the
 # harness stops it, as `lowering: over 600 s of CPU time`, so that a
@@ -154,12 +147,14 @@ class Diagram:
 @dataclass(frozen=True)
 class Variant:
     """A block's declared variant on a PDK, with its diagram's declarations
-    there and the files that `stick_expand` reads of it, by their paths."""
+    there and the statements that its rows draw by, and the files that
+    `stick_expand` reads of it, by their paths."""
 
     block: str
     name: str
     pdk: str
     declarations: str
+    statements: str
     parameters: str
     circuit: str
     images: str
@@ -167,7 +162,8 @@ class Variant:
 
     @staticmethod
     def parse(given: str) -> Variant:
-        """Of `block:name:pdk:declarations:parameters:circuit:images:pdk`,
+        """Of
+        `block:name:pdk:declarations:statements:parameters:circuit:images:pdk`,
         the last four the variant's files as `stick_check` takes them."""
         return Variant(*given.split(":"))
 
@@ -177,6 +173,7 @@ class Variant:
         return replace(
             self,
             declarations=find(self.declarations),
+            statements=find(self.statements),
             parameters=find(self.parameters),
             circuit=find(self.circuit),
             images=find(self.images),
@@ -206,8 +203,8 @@ class Programs:
 class Outcome:
     """How far a variant drew: the stage that it failed at, None where it
     passed every stage drawn, and what it failed with there, as the
-    failure list pins it; what `stick_expand` left out of its graph; how
-    long each stage took, in seconds; and what the stages made, for the
+    failure list pins it; how long each stage took, in seconds; and what
+    the stages made, for the
     goldens and the comparison: its layout, from the placement on, its
     graph and the rows' pins, from the expansion on, and the expansion as
     text (`expansion`)."""
@@ -215,7 +212,6 @@ class Outcome:
     variant: Variant
     stage: str | None = None
     failure: str = ""
-    left_out: tuple[str, ...] = ()
     times: dict[str, float] = field(default_factory=dict)
     layout: Layout | None = None
     graph: Graph | None = None
@@ -261,6 +257,18 @@ def _text(error: Exception) -> str:
     return _SOURCE_LINE.sub(r"\1", f"{type(error).__name__}: {error}")
 
 
+def _edges(words: Sequence[str]) -> tuple[Edge, ...]:
+    """The edges that `words` name, as `Layout.abut` takes them: a
+    ValueError for a word that names none."""
+    found: list[Edge] = []
+    for word in words:
+        edge = next((e for e in abutment.SIDES if e == word), None)
+        if edge is None:
+            raise ValueError(f"{word!r} is no edge of a cell")
+        found.append(edge)
+    return tuple(found)
+
+
 def _expand(
     variant: Variant,
     diagram: Diagram,
@@ -269,7 +277,7 @@ def _expand(
     work: Path,
 ) -> subprocess.CompletedProcess[str]:
     """`stick_expand` on `variant`'s rows `native`, writing into `work` the
-    `Expanded` and, as text, `expanded.txt`, leaving out `LEFT_OUT`."""
+    `Expanded` and, as text, `expanded.txt`."""
     assert native.placed is not None
     rows = work / "rows.binpb"
     rows.write_bytes(native.placed.rows.SerializeToString())
@@ -295,7 +303,6 @@ def _expand(
             f"--rows={rows}",
             f"--output={work / 'expanded.binpb'}",
             f"--text={work / 'expanded.txt'}",
-            f"--leave-out={','.join(LEFT_OUT)}",
         ],
         capture_output=True,
         text=True,
@@ -308,9 +315,9 @@ def draw(
 ) -> Outcome:
     """`variant` drawn from `diagram` through `finish`, or as far as it
     draws; only through the expansion where not `lower`. Its expansion as
-    text (`Outcome.expansion`) is what `stick_expand` says it left out,
-    then the `Expanded` as text, or its diagnostics, or else the stage
-    before it that failed and what it failed with."""
+    text (`Outcome.expansion`) is the `Expanded` as text, or its
+    diagnostics, or else the stage before it that failed and what it failed
+    with."""
     outcome = Outcome(variant)
     params = parameters(variant)
     pdk = pdk_lib.load(variant.pdk)
@@ -319,7 +326,9 @@ def draw(
     layout.state(*parameters_no_matched_enclosures(params))
     outcome.layout = layout
     declarations = Declarations.FromString(Path(variant.declarations).read_bytes())
+    drawn_by = Statements.FromString(Path(variant.statements).read_bytes())
     try:
+        layout.state(*(statement_of_message(m) for m in drawn_by.statements))
         native = layout.place_declarations(declarations)
     except ValueError as error:
         outcome.failed("placement", _text(error))
@@ -334,20 +343,14 @@ def draw(
         ran = _expand(variant, diagram, programs, native, work)
         if ran.returncode not in (0, 1):
             raise RuntimeError(f"stick_expand on {variant.label}: {ran.stderr}")
-        lines = ran.stdout.splitlines(keepends=True)
-        left = [line for line in lines if line.startswith("left out: ")]
-        outcome.left_out = tuple(
-            line.removeprefix("left out: ").strip() for line in left
-        )
         outcome.times["expansion"] = time.perf_counter() - start
         if ran.returncode == 1:
-            said = "".join(line for line in lines if line not in left)
-            outcome.expansion = "".join(left) + said
-            return outcome.failed("expansion", said)
+            outcome.expansion = ran.stdout
+            return outcome.failed("expansion", ran.stdout)
         expanded = expansion_pb2.Expanded.FromString(
             (work / "expanded.binpb").read_bytes()
         )
-        outcome.expansion = "".join(left) + (work / "expanded.txt").read_text()
+        outcome.expansion = (work / "expanded.txt").read_text()
     graph = graph_of_message(expanded.graph)
     outcome.graph = graph
     outcome.pins = native.pins
@@ -357,6 +360,10 @@ def draw(
     start = time.perf_counter()
     try:
         with _cpu_deadline(LOWERING_CPU):
+            if expanded.abut:
+                layout.abut(*_edges(expanded.abut))
+            if expanded.pins_at:
+                layout.pins_at(expanded.pins_at)
             layout.state(*(statement_of_message(m) for m in expanded.statements))
             apply_lowering(layout, graph, native.pins, objects_of(native))
     except LoweringOverrun:

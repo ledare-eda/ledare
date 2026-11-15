@@ -1,4 +1,3 @@
-left out: statements
 nodes:
   boundary pg.top on m3 side TOP
   boundary ng.bottom on m3 side BOTTOM
@@ -1105,6 +1104,14 @@ orders:
   above(t_lx_lower, lower)/t_lx_lower.lx/lower.lx.sd.1-lower.lx.sd.2/row.lower: t_lx_lower.lx/lower.lx.sd.1-lower.lx.sd.2 above row.lower, own, labelled above(t_lx_lower, lower)
   above(ringtop, t_lx_nrow)/row.ringtop/t_lx_nrow.lx/nrow.lx.sd.1-nrow.lx.sd.2: row.ringtop above t_lx_nrow.lx/nrow.lx.sd.1-nrow.lx.sd.2, own, labelled above(ringtop, t_lx_nrow)
   above(t_lx_nrow, nrow)/t_lx_nrow.lx/nrow.lx.sd.1-nrow.lx.sd.2/row.nrow: t_lx_nrow.lx/nrow.lx.sd.1-nrow.lx.sd.2 above row.nrow, own, labelled above(t_lx_nrow, nrow)
+widths:
+  width(["vdd"], p().wire_width, layers = ["m2", "m3", "m4"]): [vdd] 4000 nm on m2, m3, m4, labelled width(["vdd"], p().wire_width, layers = ["m2", "m3", "m4"])
+  width(["vss"], p().wire_width, layers = ["m2", "m3"]): [vss] 4000 nm on m2, m3, labelled width(["vss"], p().wire_width, layers = ["m2", "m3"])
+  width(["lx"], p().lx_width, layers = ["m2", "m3"]): [lx] 8000 nm on m2, m3, labelled width(["lx"], p().lx_width, layers = ["m2", "m3"])
+statements:
+  widened [vdd] 4000 nm on [m2, m3, m4]
+  widened [vss] 4000 nm on [m2, m3]
+  widened [lx] 8000 nm on [m2, m3]
 provenance:
   pg.top: buck_stage.stk:19:17: the end of `pg` at the cell's top edge
   ng.bottom: buck_stage.stk:20:17: the end of `ng` at the cell's bottom edge
@@ -2202,6 +2209,9 @@ provenance:
   above(t_lx_lower, lower)/t_lx_lower.lx/lower.lx.sd.1-lower.lx.sd.2/row.lower: buck_stage.stk:55:17: the order of `t_lx_lower` above `lower`, the nearest band below it in `rows`
   above(ringtop, t_lx_nrow)/row.ringtop/t_lx_nrow.lx/nrow.lx.sd.1-nrow.lx.sd.2: buck_stage.stk:71:17: the order of `t_lx_nrow` below `ringtop`, the nearest band above it in `rows`
   above(t_lx_nrow, nrow)/t_lx_nrow.lx/nrow.lx.sd.1-nrow.lx.sd.2/row.nrow: buck_stage.stk:71:17: the order of `t_lx_nrow` above `nrow`, the nearest band below it in `rows`
+  width(["vdd"], p().wire_width, layers = ["m2", "m3", "m4"]): buck_stage.stk:84:9: the statement width(["vdd"], p().wire_width, layers = ["m2", "m3", "m4"])
+  width(["vss"], p().wire_width, layers = ["m2", "m3"]): buck_stage.stk:85:9: the statement width(["vss"], p().wire_width, layers = ["m2", "m3"])
+  width(["lx"], p().lx_width, layers = ["m2", "m3"]): buck_stage.stk:86:9: the statement width(["lx"], p().lx_width, layers = ["m2", "m3"])
   row.upper: buck_stage.stk:40:17: the bound of `upper`, as the rows place it
   row.mid: buck_stage.stk:47:17: the bound of `mid`, as the rows place it
   row.lower: buck_stage.stk:56:17: the bound of `lower`, as the rows place it

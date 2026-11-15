@@ -1,4 +1,3 @@
-left out: statements
 nodes:
   boundary clkb_left.top on m3 side TOP
   boundary outn.top on m3 side TOP
@@ -626,6 +625,14 @@ correspondences:
     t_tail_tail.tail/tail.tail.sd.1.via ~ t_tail_tail.tail/tail.tail.sd.2.via
     vss_left@vss ~ vss_right@vss
     vss/tail.vss.sd.3 ~ vss/tail.vss.sd.3
+spacings:
+  spacing(["clk"], ["tail"], times = 3, when = gf180): [clk] from [tail] times 3, labelled spacing(["clk"], ["tail"], times = 3, when = gf180)
+statements:
+  spaced [clk] from [tail] times 3
+abut: top, bottom, left, right
+pins at:
+  inp at -590 nm
+  inn at 590 nm
 provenance:
   clkb_left.top: strongarm.stk:11:17: the end of `clkb_left` at the cell's top edge
   outn.top: strongarm.stk:21:17: the end of `outn` at the cell's top edge
@@ -1187,6 +1194,7 @@ provenance:
   above(pair, t_inp_inn_pair)/row.pair/t_inp_inn_pair.inn/inn-pair.inn.gate.0: strongarm.stk:134:17: the order of `t_inp_inn_pair` below `pair`, the nearest band above it in `rows`
   above(t_inp_inn_pair, tail)/t_inp_inn_pair.inn/inn-pair.inn.gate.0/row.tail: strongarm.stk:134:17: the order of `t_inp_inn_pair` above `tail`, the nearest band below it in `rows`
   mirror_x(nets = {"M1.d": "M10.d", "inp": "inn", "outp": "outn"}, columns = {vss_left: vss_right, clkb_left: clkb_right, vdd_left: vdd_right, m1d_trunk: m10d_trunk, m1d_land: m10d_land, clk_left: clk_right, outp_gates: outn_gates, outn: outp, inp: inn, clk: clk, tail_trunk: tail_trunk}): strongarm.stk:155:17: the correspondence of a mirror_x
+  spacing(["clk"], ["tail"], times = 3, when = gf180): strongarm.stk:200:9: the statement spacing(["clk"], ["tail"], times = 3, when = gf180)
   row.pair: strongarm.stk:122:17: the bound of `pair`, as the rows place it
   row.tail: strongarm.stk:138:17: the bound of `tail`, as the rows place it
   row.vdd: strongarm.stk:73:17: the bound of `vdd`, as the rows place it

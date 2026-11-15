@@ -1,4 +1,3 @@
-left out: statements
 nodes:
   boundary c.bottom on m3 side BOTTOM
   boundary cn.bottom on m3 side BOTTOM
@@ -985,7 +984,11 @@ correspondences:
     r3_vss.vss/r3.vss.sd.3.via ~ r2_vss.vss/r2.vss.sd.3.via
     r3_vss.vss/r3.vss.sd.4.via ~ r2_vss.vss/r2.vss.sd.4.via
     middle_xd.xd/r3.xd.sd.7.via ~ middle_xd.xd/r3.xd.sd.7.via
+widths:
+  width(["vss"], p().vss_width): [vss] 500 nm, labelled width(["vss"], p().vss_width)
 statements:
+  cleared [tap3, r5, r4, tap2, r3, r2, tap1, r1, r0, tap0]
+  widened [vss] 500 nm
   alike tap3-r5, r0-tap0: the diagram's symmetry statements keep the gaps each other's images
   alike r5-r4, r1-r0: the diagram's symmetry statements keep the gaps each other's images
   alike r4-tap2, tap1-r1: the diagram's symmetry statements keep the gaps each other's images
@@ -1924,6 +1927,7 @@ provenance:
   above(r0, t_ibias_r0_2)/row.r0/t_ibias_r0_2.ibias/r0.ibias.gate.0.via: current_dac.stk:132:17: the order of `t_ibias_r0_2` below `r0`, the nearest band above it in `rows`
   above(t_ibias_r0_2, tap0)/t_ibias_r0_2.ibias/r0.ibias.gate.0.via/native.tap0.rail: current_dac.stk:132:17: the order of `t_ibias_r0_2` above `tap0`, the nearest band below it in `rows`
   mirror_y(within = [tap3, tap0], about = middle_xd): current_dac.stk:152:17: the correspondence of a mirror_y
+  width(["vss"], p().vss_width): current_dac.stk:158:9: the statement width(["vss"], p().vss_width)
   row.tapc: current_dac.stk:34:17: the bound of `tapc`, as the rows place it
   row.swb: current_dac.stk:38:17: the bound of `swb`, as the rows place it
   row.tapb: current_dac.stk:41:17: the bound of `tapb`, as the rows place it

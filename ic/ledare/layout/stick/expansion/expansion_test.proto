@@ -1,10 +1,12 @@
 // The parameters that the expansion's own tests are typed by: a length
-// that a gap statement reads, which may be unset, and a count.
+// that a gap statement reads, which may be unset, a count, and the pins'
+// places that `pins_at` reads.
 
 edition = "2023";
 
 package ledare.stick_expansion_test;
 
+import "ic/ledare/parameters.proto";
 import "ic/ledare/units.proto";
 
 message ExpansionTestParameters {
@@ -12,4 +14,6 @@ message ExpansionTestParameters {
   int32 count = 1 [default = 2];
   // An Int?, unset in the tests: a gap statement of it doesn't exist.
   ledare.Length gap = 2;
+  // Where the ports' pins stand along their edges.
+  repeated ledare.EdgePin pins = 3;
 }

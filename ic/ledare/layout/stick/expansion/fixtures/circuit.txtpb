@@ -5,14 +5,18 @@
 # M4, resistors R1 from outp to mid and R2 from mid to vss, a MIM capacitor
 # C1 from outp to vss, and three matched pairs of NMOS from outp and outn to
 # vss, the centroids' fixtures', which ask for a common centroid (MA, MB),
-# for equal second moments (MC, MD) and for neither (ME, MF).
+# for equal second moments (MC, MD) and for neither (ME, MF); the pair,
+# which asks for no unrelated conductors over its gates, and the loads,
+# which ask for the same metal over theirs, the statements' fixtures'. A
+# parent joins inp at the left edge and inn at the right, which pins_at.stk
+# places.
 # net_images.txtpb pairs the pair's and the loads' nets.
 top: "fixture"
 modules {
   name: "fixture"
   kind: MANUFACTURABLE
-  ports { name: "inp" direction: INPUT role: SIGNAL }
-  ports { name: "inn" direction: INPUT role: SIGNAL }
+  ports { name: "inp" direction: INPUT role: SIGNAL edge: LEFT }
+  ports { name: "inn" direction: INPUT role: SIGNAL edge: RIGHT }
   ports { name: "outp" direction: OUTPUT role: SIGNAL }
   ports { name: "outn" direction: OUTPUT role: SIGNAL }
   ports { name: "mid" direction: OUTPUT role: SIGNAL }
@@ -251,6 +255,18 @@ modules {
       match {
         members: [ "ME", "MF" ]
         geometry: [ UNIT_DEVICES, PROXIMITY ]
+      }
+    }
+    intents {
+      match {
+        members: [ "M1", "M2" ]
+        geometry: [ UNIT_DEVICES, NO_UNRELATED_CONDUCTORS ]
+      }
+    }
+    intents {
+      match {
+        members: [ "M3", "M4" ]
+        geometry: [ UNIT_DEVICES, EQUAL_METAL_COVERAGE ]
       }
     }
   }

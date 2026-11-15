@@ -2,10 +2,9 @@
 variant of their blocks that they pass in, without lowering: the rows
 placed from the diagram's declarations and `stick_expand` run on them, as
 the harness runs it (stick_layouts.py, `draw` with `lower=False`), each
-variant's file, golden/stick_expansions/<variant>_<pdk>.txt, holding what
-`stick_expand` says it left out and then the `Expanded` as text, as the
-expansion's fixtures' golden holds it (`stick_expansion::text::describe`),
-or its diagnostics. So a change to a variant's graph shows in review even
+variant's file, golden/stick_expansions/<variant>_<pdk>.txt, holding the
+`Expanded` as text, as the expansion's fixtures' golden holds it
+(`stick_expansion::text::describe`), or its diagnostics. So a change to a variant's graph shows in review even
 while its lowering fails, and costs seconds where the check tests'
 lowerings cost minutes (stick_layouts_check_test.py).
 

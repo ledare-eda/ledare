@@ -1,0 +1,24 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(pair, tail, ground),
+                right_end(pair, tail, ground),
+            ],
+            rows = [
+                pair := row("M1 M2", sd = "down"),
+                t_outn := track(wire("outn", contacts(pair, "outn"))),
+                t_outp := track(wire("outp", contacts(pair, "outp"), layer = "m3")),
+                t_tail := track(wire("tail", contacts(pair, "tail"), contacts(tail, "tail"))),
+                tail := row("M0", sd = "up"),
+                ground := rail("vss"),
+            ],
+        ),
+    ],
+    statements = [
+        allow_unrelated_conductors(
+            ["M1", "M2"],
+            why = "the outputs' wires pass over the pair's gates",
+        ),
+    ],
+)

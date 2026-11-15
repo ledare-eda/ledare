@@ -3,7 +3,9 @@
 //! declarations of it, and compares what comes of it with
 //! fixtures_golden.txt: the graph, its pins' native areas and its accesses'
 //! envelopes written out, and each name's provenance; or the diagnostics,
-//! at their places, of the stage that refuses it. A fixture's variant is
+//! at their places, of the stage that refuses it; and before it, the
+//! statements that the rows draw by, which `stick_declarations` writes
+//! beside the declarations. A fixture's variant is
 //! its parameters, `<name>.txtpb` beside it, an `ExpansionTestParameters`,
 //! and the block that its diagram is of, the same for every fixture:
 //! fixtures/circuit.txtpb, a `ledare.Package`, and the images of its nets
@@ -77,10 +79,23 @@ fn outcome(
         Ok(rows) => rows,
         Err(problems) => return format!("rows don't place: {problems}\n"),
     };
-    match stick_expansion::expand(&variant, &rows, &block.facts) {
+    let mut out = String::new();
+    let drawn_by = stick_expansion::statements::rows_statements(&variant);
+    if !drawn_by.is_empty() {
+        out.push_str("rows' statements:\n");
+        for statement in &drawn_by {
+            let _ = writeln!(
+                out,
+                "  {}",
+                stick_expansion::text::statement_text(statement)
+            );
+        }
+    }
+    out += &match stick_expansion::expand(&variant, &rows, &block.facts) {
         Ok(expanded) => stick_expansion::text::describe(&expanded, name, text),
         Err(diagnostics) => render("refused", diagnostics),
-    }
+    };
+    out
 }
 
 fn main() -> ExitCode {

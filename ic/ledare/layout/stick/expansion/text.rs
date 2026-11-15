@@ -1,5 +1,6 @@
 //! An [`Expanded`] as text, one line for each node, segment, access, order,
-//! correspondence and its pairs, statement and name's provenance, which the
+//! correspondence and its pairs, spacing, width, same metal, statement,
+//! pin's place and name's provenance, and the abutting edges, which the
 //! fixtures' golden file holds
 //! (proposals/stick_blocks.md, "Where the tests go"). Each field is
 //! written out, a pin's native area, an access's envelope and an order's
@@ -11,9 +12,10 @@ use std::fmt::Write;
 
 use expansion_rust_proto::ledare::stick::Expanded;
 use graph_rust_proto::ledare::routing::{
-    correspondence, native_access, node, pin, segment, spatial_order,
+    correspondence, native_access, node, pin, same_metal, segment, spatial_order,
 };
-use statements_rust_proto::ledare::statement;
+use statements_rust_proto::ledare::{Statement, cut_choices, statement, two_cuts};
+use units_rust_proto::ledare::length;
 
 /// `expanded`, of a diagram of `text` in the file named `file`, as text: its
 /// provenance's ranges as `file:line:column` of their starts.
@@ -158,33 +160,64 @@ pub fn describe(expanded: &Expanded, file: &str, text: &str) -> String {
             }
         }
     }
+    if !graph.spacings.is_empty() {
+        out.push_str("spacings:\n");
+        for sp in &graph.spacings {
+            let _ = writeln!(
+                out,
+                "  {}: [{}] from [{}] times {}, labelled {}",
+                sp.name,
+                sp.a.join(", "),
+                sp.b.join(", "),
+                sp.times,
+                sp.label
+            );
+        }
+    }
+    if !graph.widths.is_empty() {
+        out.push_str("widths:\n");
+        for w in &graph.widths {
+            let _ = write!(out, "  {}: [{}] {} nm", w.name, w.nets.join(", "), w.nm);
+            if !w.layers.is_empty() {
+                let _ = write!(out, " on {}", w.layers.join(", "));
+            }
+            let _ = writeln!(out, ", labelled {}", w.label);
+        }
+    }
+    if !graph.same_metals.is_empty() {
+        out.push_str("same metals:\n");
+        for m in &graph.same_metals {
+            let coverage = match m.coverage.as_known() {
+                Some(same_metal::Coverage::NONE) => "none",
+                Some(same_metal::Coverage::EQUAL) => "equal",
+                _ => "unspecified",
+            };
+            let _ = writeln!(
+                out,
+                "  {}: [{}] coverage {coverage}",
+                m.name,
+                m.members.join(", ")
+            );
+        }
+    }
     if !expanded.statements.is_empty() {
         out.push_str("statements:\n");
         for st in &expanded.statements {
-            match &st.kind {
-                Some(statement::Kind::Alike(alike)) => {
-                    let gaps: Vec<String> = alike
-                        .gaps
-                        .iter()
-                        .map(|g| format!("{}-{}", g.upper, g.lower))
-                        .collect();
-                    let _ = writeln!(out, "  alike {}: {}", gaps.join(", "), alike.why);
-                }
-                _ => {
-                    let _ = writeln!(out, "  {st:?}");
-                }
-            }
+            let _ = writeln!(out, "  {}", statement_text(st));
         }
     }
-    // What later steps add, which 2e's fixtures hold none of.
-    let others = [
-        ("spacings", graph.spacings.len()),
-        ("widths", graph.widths.len()),
-        ("same metals", graph.same_metals.len()),
-    ];
-    for (what, count) in others {
-        if count > 0 {
-            let _ = writeln!(out, "{what}: {count}");
+    if !expanded.abut.is_empty() {
+        let _ = writeln!(out, "abut: {}", expanded.abut.join(", "));
+    }
+    if !expanded.pins_at.is_empty() {
+        out.push_str("pins at:\n");
+        for pin in &expanded.pins_at {
+            let at = match pin.at.as_option().and_then(|l| l.value.as_ref()) {
+                Some(length::Value::Nm(nm)) => format!("{nm} nm"),
+                Some(length::Value::Um(um)) => format!("{um} um"),
+                None => "nowhere".to_string(),
+            };
+            let _ = writeln!(out, "  {} at {at}", pin.port);
         }
     }
     out.push_str("provenance:\n");
@@ -200,14 +233,95 @@ pub fn describe(expanded: &Expanded, file: &str, text: &str) -> String {
     out
 }
 
+/// A statement as text: its kind and each of its fields.
+pub fn statement_text(st: &Statement) -> String {
+    let list = |items: &[String]| format!("[{}]", items.join(", "));
+    match &st.kind {
+        Some(statement::Kind::Alike(alike)) => {
+            let gaps: Vec<String> = alike
+                .gaps
+                .iter()
+                .map(|g| format!("{}-{}", g.upper, g.lower))
+                .collect();
+            format!("alike {}: {}", gaps.join(", "), alike.why)
+        }
+        Some(statement::Kind::Shielded(s)) => format!("shielded {} by {}", s.net, s.by),
+        Some(statement::Kind::Cleared(c)) => format!("cleared {}", list(&c.rows)),
+        Some(statement::Kind::Spaced(s)) => {
+            format!(
+                "spaced {} from {} times {}",
+                list(&s.a),
+                list(&s.b),
+                s.times
+            )
+        }
+        Some(statement::Kind::Widened(w)) => {
+            let on = if w.layers.is_empty() {
+                String::new()
+            } else {
+                format!(" on {}", list(&w.layers))
+            };
+            format!("widened {} {} nm{on}", list(&w.nets), w.nm)
+        }
+        Some(statement::Kind::SameMetal(m)) => {
+            let coverage = match m.coverage.as_known() {
+                Some(statements_rust_proto::ledare::same_metal::Coverage::NONE) => "none",
+                Some(statements_rust_proto::ledare::same_metal::Coverage::EQUAL) => "equal",
+                _ => "unspecified",
+            };
+            format!("same metal {} coverage {coverage}", list(&m.members))
+        }
+        Some(statement::Kind::SingleCuts(c)) => {
+            let at = if c.at.is_empty() {
+                String::new()
+            } else {
+                format!(" at {}", list(&c.at))
+            };
+            format!(
+                "single cuts {}{at}: {}",
+                list(&c.nets),
+                c.why.as_deref().unwrap_or_default()
+            )
+        }
+        Some(statement::Kind::TwoCuts(t)) => {
+            let along = match t.along.as_known() {
+                Some(two_cuts::Axis::X) => "x",
+                Some(two_cuts::Axis::Y) => "y",
+                _ => "unspecified",
+            };
+            format!("two cuts along {along} at {}", list(&t.at))
+        }
+        Some(statement::Kind::CutChoices(c)) => {
+            let mode = match c.mode.as_known() {
+                Some(cut_choices::Mode::AUTO) => "auto",
+                Some(cut_choices::Mode::HEURISTIC) => "heuristic",
+                _ => "unspecified",
+            };
+            format!("cut choices {mode}")
+        }
+        Some(statement::Kind::LeastSpaces(r)) => {
+            format!(
+                "least spaces of {} on {}: {}",
+                list(&r.nets),
+                list(&r.layers),
+                r.why
+            )
+        }
+        Some(statement::Kind::AllowUnrelatedConductors(a)) => {
+            format!("allow unrelated conductors {}: {}", list(&a.members), a.why)
+        }
+        other => format!("{other:?}"),
+    }
+}
+
 /// What `expanded` must never hold (stick_blocks.md, "The MRs", 2a): a
 /// name that a segment, an access, a via's `at` or `on` or a
 /// correspondence's pair names that no node has, an export of what is no
 /// segment or pin, an order's item that is no node or segment and has no
 /// provenance, as a rows' object that an order names has, an order of fewer
-/// than two items, a name that two nodes, segments, accesses, orders or
-/// correspondences share, and a name of the graph without its provenance,
-/// or with two.
+/// than two items, a name that two nodes, segments, accesses, orders,
+/// correspondences, spacings, widths or same metals share, and a name of
+/// the graph without its provenance, or with two.
 pub fn problems(expanded: &Expanded) -> Vec<String> {
     let graph = expanded.graph.as_option().cloned().unwrap_or_default();
     let nodes: Vec<&str> = graph
@@ -306,6 +420,9 @@ pub fn problems(expanded: &Expanded) -> Vec<String> {
         .chain(graph.accesses.iter().map(|a| a.name.as_str()))
         .chain(graph.orders.iter().map(|o| o.name.as_str()))
         .chain(graph.correspondences.iter().map(|c| c.name.as_str()))
+        .chain(graph.spacings.iter().map(|s| s.name.as_str()))
+        .chain(graph.widths.iter().map(|w| w.name.as_str()))
+        .chain(graph.same_metals.iter().map(|m| m.name.as_str()))
         .chain(objects.iter().copied())
         .collect();
     let mut seen: BTreeSet<&str> = BTreeSet::new();
