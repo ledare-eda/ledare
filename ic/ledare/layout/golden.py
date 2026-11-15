@@ -310,13 +310,15 @@ def text(entries: Sequence[golden_pb2.Golden], target: str) -> str:
         "# file with",
         f"#   {UPDATE_ALL}",
         '# See "Changing what layout code draws" in ic/ledare/docs/layout.md.',
-        "",
     ]
     lines = [
         f"entries {{ {text_format.MessageToString(e, as_one_line=True)} }}"
         for e in entries
     ]
-    return "\n".join(header + lines) + "\n"
+    # A blank line between the header and the entries; none after a header
+    # without entries, whose file would otherwise end in a blank line, which
+    # the textproto check refuses.
+    return "\n".join(header + ([""] + lines if lines else [])) + "\n"
 
 
 def parse(content: str) -> list[golden_pb2.Golden]:
