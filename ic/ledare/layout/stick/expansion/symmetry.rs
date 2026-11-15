@@ -1,0 +1,749 @@
+//! The symmetry statements on the placed rows (proposals/stick_blocks.md,
+//! "Correspondences"): each statement's correspondence, the gaps that the
+//! statements whose correspondences pair nodes keep each other's images
+//! held equal, the refusal of pinned images that the rows place at other
+//! widths, and the refusal of a matched group whose centroids the gaps that
+//! the lowering derives could move apart.
+//!
+//! A statement's pairs are the front end's (`Judged::images`); the
+//! expansion takes each two points that are images to the nodes that it
+//! made of them, as a picture's `_correspond` pairs its points:
+//!
+//! - two sets of contacts or gate straps that a wire, a rail or a strap
+//!   takes, contact by contact: under `mirror_x` and `half_turn` the leftmost of
+//!   one with the rightmost of the other, and under `mirror_y` in their
+//!   order, each contact's via, or its pin on a rail, with its image's. A
+//!   set that is its own image is reversed so too, so that only a node that
+//!   is its own image alone, the middle contact of an odd set that spans the
+//!   axis, pairs with itself, which the lowering holds on the axis. A set
+//!   and its image whose numbers differ as placed are refused. A row's own
+//!   contacts, which the rows place, pair with nothing, as a picture's
+//!   terminals don't;
+//! - two joins with columns, their vias or junctions; two free ends, or a
+//!   free end and a join with a column, their nodes; two ends of rails
+//!   where straps land, the straps' vias there; a point that is its own
+//!   image, its node with itself, but a free end, which only another image
+//!   holds (`_ends_held`). An end at an edge pairs with nothing.
+//!
+//! A statement's `about` is two contacts that are each other's images,
+//! which the graph holds as pins, as the lowering reads the centre from the
+//! pins of its graph, which a picture's bundles' contacts are. A written
+//! `about` on a `half_turn` binds: its sets' first contacts, whatever their
+//! numbers, refused at its place where the rows place none or the graph
+//! takes one as no pin, and no other centre is searched. Else it is of the
+//! first of the statement's candidate sets (`Judged::centres`) that the
+//! rows place in equal numbers and whose contacts the graph takes: the
+//! first contact of one and the last of the other under `mirror_x` and
+//! `half_turn`, or its first under `mirror_y`, as a picture's `_about`
+//! takes them. One whose lines hold no band has its centre across them free
+//! (`free`, as `_free_y`). A statement that pairs nodes and has no centre
+//! is refused.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use buffa::{EnumValue, MessageField};
+use graph_rust_proto::ledare::routing::{
+    Correspondence, Pair,
+    correspondence::{Axis, Transform},
+};
+use placed_rust_proto::ledare::rows::{Contact, Rows, contact::Kind, gap};
+use statements_rust_proto::ledare::{Alike, AlikeGap, Statement, statement};
+use stick_frontend::Facts;
+use stick_frontend::Span;
+use stick_frontend::variant::{
+    Def, Id, Line, Place, Point, Set, StatementKind, Symmetry, SymmetryKind,
+};
+
+use super::{Expander, origin};
+use crate::gaps;
+
+/// What a join made of a point of the symmetry statements: its nodes, one
+/// for each contact or gate strap of a set, left to right as placed, `None`
+/// where it made a pin on the contact's own metal, which pairs with
+/// nothing; and where it is written, in the diagram's words.
+pub(super) struct Made {
+    pub nodes: Vec<Option<String>>,
+    pub range: Span,
+    pub words: String,
+}
+
+/// Why the gaps that a statement keeps images are held equal, which the
+/// sign-off table lists.
+const ALIKE_WHY: &str = "the diagram's symmetry statements keep the gaps each other's images";
+
+impl Expander<'_> {
+    /// Records what a join made of `point`, a node for each of its contacts
+    /// in turn; the first join that makes it holds it.
+    pub(super) fn made_point(
+        &mut self,
+        point: Point,
+        node: Option<String>,
+        range: Span,
+        words: &str,
+    ) {
+        let made = self.points.entry(point).or_insert_with(|| Made {
+            nodes: Vec::new(),
+            range,
+            words: words.to_string(),
+        });
+        if made.range == range {
+            made.nodes.push(node);
+        }
+    }
+
+    /// The node of `point`, of one node: its column's station there, or
+    /// what its join made.
+    fn node_at(&self, point: &Point) -> Option<String> {
+        match (&point.line, &point.place) {
+            (Line::Line(line), Place::Column(column)) => {
+                let name = &self.stations.get(&(*column, *line))?.name;
+                self.made.contains(name).then(|| name.clone())
+            }
+            (Line::Edge(_), _) | (_, Place::Edge(_)) => None,
+            _ => self.points.get(point)?.nodes.first().cloned().flatten(),
+        }
+    }
+
+    /// The name of frame `frame` among several, as the rows' declarations
+    /// name it: its label, else its top labelled band's.
+    fn frame_name(&self, frame: Id) -> String {
+        let variant = self.variant;
+        variant.thing(frame).label.clone().unwrap_or_else(|| {
+            gaps::bands(variant, frame)
+                .into_iter()
+                .find_map(|band| variant.thing(band).label.clone())
+                .unwrap_or_default()
+        })
+    }
+
+    /// Each statement's correspondence, in the order of the text.
+    pub(super) fn correspond(&mut self) {
+        let variant = self.variant;
+        let several = variant.frames.len() > 1;
+        for &frame in &variant.frames {
+            for s in &variant.frame(frame).symmetry {
+                let name = if several {
+                    format!("{}.{}", self.frame_name(frame), s.text)
+                } else {
+                    s.text.clone()
+                };
+                let before = self.diagnostics.len();
+                let pairs = self.pairs(s);
+                // A set refused for its image's number gives no centre
+                // either, which isn't said again.
+                if pairs.is_empty() || self.diagnostics.len() > before {
+                    continue;
+                }
+                let before = self.diagnostics.len();
+                let found = self.about(s);
+                // A written `about` that can't give it is refused at its
+                // place, which says why.
+                if found.is_none() && self.diagnostics.len() > before {
+                    continue;
+                }
+                let Some(about) = found else {
+                    let rows = if s.kind == SymmetryKind::MirrorX || s.judged.free {
+                        ", nor its frame's rows' halves"
+                    } else {
+                        ""
+                    };
+                    self.fail(
+                        s.range,
+                        format!(
+                            "this {} pairs points but has no centre, which two sets of contacts \
+                             that are each other's images give, where the rows place them in \
+                             equal numbers and the graph takes the contacts that give it: its \
+                             points hold none{rows}",
+                            s.kind.word()
+                        ),
+                    );
+                    continue;
+                };
+                if !self.claim(&name, s.range) {
+                    continue;
+                }
+                let transform = match s.kind {
+                    SymmetryKind::MirrorX => Transform::MIRROR_X,
+                    SymmetryKind::MirrorY => Transform::MIRROR_Y,
+                    SymmetryKind::HalfTurn => Transform::HALF_TURN,
+                };
+                let pair = |(first, second): (String, String)| Pair {
+                    first,
+                    second,
+                    ..Default::default()
+                };
+                self.graph.correspondences.push(Correspondence {
+                    name: name.clone(),
+                    pairs: pairs.into_iter().map(pair).collect(),
+                    about: MessageField::some(pair(about)),
+                    transform: EnumValue::from(transform),
+                    free: if s.judged.free {
+                        vec![EnumValue::from(Axis::Y)]
+                    } else {
+                        Vec::new()
+                    },
+                    ..Default::default()
+                });
+                let what = if several {
+                    format!(
+                        "the correspondence of a {} of {}",
+                        s.kind.word(),
+                        variant.name(frame)
+                    )
+                } else {
+                    format!("the correspondence of a {}", s.kind.word())
+                };
+                self.correspondences.push(origin(&name, s.range, what));
+                self.paired.insert(s.range);
+            }
+        }
+    }
+
+    /// The nodes that `s` pairs, each pair once, in the order of its
+    /// points; a set and its image whose numbers differ as placed are
+    /// refused.
+    fn pairs(&mut self, s: &Symmetry) -> Vec<(String, String)> {
+        let mut pairs: Vec<(String, String)> = Vec::new();
+        let mut seen: BTreeSet<(String, String)> = BTreeSet::new();
+        let mut push = |a: String, b: String| {
+            let key = if a <= b {
+                (a.clone(), b.clone())
+            } else {
+                (b.clone(), a.clone())
+            };
+            if seen.insert(key) {
+                pairs.push((a, b));
+            }
+        };
+        for (a, b) in &s.judged.images {
+            match (&a.place, &b.place) {
+                (Place::Set(_), Place::Set(_)) => {
+                    let (Some(x), Some(y)) = (self.points.get(a), self.points.get(b)) else {
+                        continue;
+                    };
+                    let (n, m) = (x.nodes.len(), y.nodes.len());
+                    if n != m {
+                        let message = format!(
+                            "{} number {n} as placed, and their image under this {}, {}, number \
+                             {m}: a set and its image number as many",
+                            x.words,
+                            s.kind.word(),
+                            y.words
+                        );
+                        let (first, second) = (x.range, y.range);
+                        self.fail(first, message.clone());
+                        if second != first {
+                            self.fail(second, message);
+                        }
+                        continue;
+                    }
+                    for i in 0..n {
+                        let j = if s.kind.swaps_x() { n - 1 - i } else { i };
+                        if a == b && j < i {
+                            continue;
+                        }
+                        if let (Some(p), Some(q)) = (&x.nodes[i], &y.nodes[j]) {
+                            push(p.clone(), q.clone());
+                        }
+                    }
+                }
+                // A free end that is its own image holds nothing.
+                (Place::End(..), _) if a == b => {}
+                _ => {
+                    if let (Some(p), Some(q)) = (self.node_at(a), self.node_at(b)) {
+                        push(p, q);
+                    }
+                }
+            }
+        }
+        pairs
+    }
+
+    /// `s`'s centre: two contacts that are each other's images. A written
+    /// `about` binds: where its sets' first contacts can't give it, it is
+    /// refused at its place, and no other is searched.
+    fn about(&mut self, s: &Symmetry) -> Option<(String, String)> {
+        if let Some((x, y)) = &s.about {
+            let centre = s.judged.centres.first()?;
+            let found: Vec<Option<String>> = [(&centre.a, x), (&centre.b, y)]
+                .into_iter()
+                .map(|(set, written)| self.written_centre(set, written))
+                .collect();
+            let [Some(a), Some(b)] = &found[..] else {
+                return None;
+            };
+            return Some((a.clone(), b.clone()));
+        }
+        for centre in &s.judged.centres {
+            let (a, b) = (self.contacts_of(&centre.a), self.contacts_of(&centre.b));
+            let (Some(first), Some(last)) = (a.first(), b.last()) else {
+                continue;
+            };
+            if a.len() != b.len() {
+                continue;
+            }
+            let image = if centre.last { last } else { &b[0] };
+            // The lowering finds the centre from pins of the graph.
+            if !self.pins.contains(&first.name) || !self.pins.contains(&image.name) {
+                continue;
+            }
+            return Some((first.name.clone(), image.name.clone()));
+        }
+        None
+    }
+
+    /// The first contact of `set`, a set that `about` names as `written`,
+    /// which gives the centre with the other's; refused at its place where
+    /// the rows place none, or where the graph takes it as no pin, as the
+    /// lowering finds the centre from the pins of its graph.
+    fn written_centre(
+        &mut self,
+        set: &Set,
+        written: &stick_frontend::variant::ContactSet,
+    ) -> Option<String> {
+        let words = self.set_words(&set.of, "contacts", &set.net);
+        let first = self.contacts_of(set).first().map(|c| c.name.clone());
+        let Some(first) = first else {
+            self.fail(
+                written.range,
+                format!("`about` names {words}, which are none as the rows are placed"),
+            );
+            return None;
+        };
+        if !self.pins.contains(&first) {
+            self.fail(
+                written.range,
+                format!(
+                    "`about` names {words}, whose first contact, {first}, gives the centre, but \
+                     nothing takes it: the lowering finds the centre from the pins of its \
+                     graph, so a wire, rail or strap must take the contact, or `about` name \
+                     another set"
+                ),
+            );
+            return None;
+        }
+        Some(first)
+    }
+
+    /// The contacts of `set` as placed, left to right; none where its row
+    /// isn't placed.
+    fn contacts_of(&self, set: &Set) -> Vec<&Contact> {
+        let variant = self.variant;
+        let band = self.lines.band(set.of.band);
+        let passive = matches!(
+            variant.thing(band).def,
+            Def::Resistors(_) | Def::Capacitors(_)
+        );
+        let kind = match (passive, set.gate) {
+            (true, _) => Kind::TERMINAL,
+            (false, false) => Kind::SD,
+            (false, true) => Kind::GATE,
+        };
+        let name = variant.thing(band).label.clone().unwrap_or_default();
+        match self.placed.row(&name) {
+            Some(row) => self.placed.select(row, kind, &set.net, set.of.half),
+            None => Vec::new(),
+        }
+    }
+
+    /// The gaps that the symmetry statements keep each other's images, each
+    /// set of two or more held equal, by the rows' names, frame by frame.
+    pub(super) fn alike(&self) -> Vec<Statement> {
+        let variant = self.variant;
+        let mut found = Vec::new();
+        for &frame in &variant.frames {
+            let bands = gaps::bands(variant, frame);
+            let name = |k: usize| variant.thing(bands[k]).label.clone().unwrap_or_default();
+            for images in gaps::together(variant, frame, &bands, |s| self.paired(s)) {
+                if images.len() < 2 {
+                    continue;
+                }
+                let gaps = images
+                    .iter()
+                    .map(|&k| AlikeGap {
+                        upper: name(k),
+                        lower: name(k + 1),
+                        ..Default::default()
+                    })
+                    .collect();
+                found.push(Statement {
+                    kind: Some(statement::Kind::Alike(Box::new(Alike {
+                        gaps,
+                        why: ALIKE_WHY.to_string(),
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                });
+            }
+        }
+        found
+    }
+
+    /// Whether `s`'s correspondence pairs nodes, which holds the gaps that it
+    /// keeps each other's images.
+    fn paired(&self, s: &Symmetry) -> bool {
+        self.paired.contains(&s.range)
+    }
+
+    /// The gaps between `rows`' rows, each by the rows above and below it
+    /// (`placed::adjacent`), and the sets of them that move together
+    /// ([`gaps::together`]), by their places among those gaps; `None` where
+    /// the placement states them otherwise.
+    #[allow(clippy::type_complexity)]
+    fn placed_together(&self, rows: &Rows) -> Option<(Vec<(usize, usize)>, Vec<Vec<usize>>)> {
+        let variant = self.variant;
+        let placed = &rows.rows;
+        let row_frames: Vec<&str> = placed.iter().map(|r| r.frame.as_str()).collect();
+        let adjacent = placed::adjacent(&row_frames);
+        if adjacent.len() != rows.stated.len() {
+            return None;
+        }
+        let index: BTreeMap<(usize, usize), usize> = adjacent
+            .iter()
+            .enumerate()
+            .map(|(k, &pair)| (pair, k))
+            .collect();
+        let at: BTreeMap<&str, usize> = placed
+            .iter()
+            .enumerate()
+            .map(|(i, r)| (r.name.as_str(), i))
+            .collect();
+        let mut together: Vec<Vec<usize>> = Vec::new();
+        for &frame in &variant.frames {
+            let frame_bands = gaps::bands(variant, frame);
+            let row_of = |k: usize| {
+                let label = variant.thing(frame_bands[k]).label.clone()?;
+                at.get(label.as_str()).copied()
+            };
+            for images in gaps::together(variant, frame, &frame_bands, |s| self.paired(s)) {
+                let set: Vec<usize> = images
+                    .iter()
+                    .filter_map(|&k| index.get(&(row_of(k)?, row_of(k + 1)?)).copied())
+                    .collect();
+                if !set.is_empty() {
+                    together.push(set);
+                }
+            }
+        }
+        Some((adjacent, together))
+    }
+
+    /// Refuses each set of gaps that the statements keep each other's images
+    /// that holds a pinned one, where the rows place its pinned gaps at
+    /// different widths, or another wider than the pinned, as `draw` refuses
+    /// a picture's (`_held_images`): the rows place a pinned gap at the
+    /// greater of its length and what the rules ask, so two pinned images of
+    /// different lengths may stand alike, and the widths as placed are what
+    /// is compared. The lowering holds the others, held equal (`Alike`), as
+    /// wide as the pinned one.
+    pub(super) fn check_pinned(&mut self, rows: &Rows) {
+        let variant = self.variant;
+        let placed = &rows.rows;
+        let Some((adjacent, together)) = self.placed_together(rows) else {
+            return;
+        };
+        let width = |k: usize| {
+            let (u, v) = adjacent[k];
+            let top = placed[u].envelope.as_option().map_or(0, |e| e.y0);
+            let bottom = placed[v].envelope.as_option().map_or(0, |e| e.y1);
+            top - bottom
+        };
+        let pinned = |k: usize| matches!(rows.stated[k].gap, Some(gap::Gap::Nm(_)));
+        let name = |k: usize| {
+            let (u, v) = adjacent[k];
+            format!(
+                "the gap between `{}` and `{}`",
+                placed[u].name, placed[v].name
+            )
+        };
+        // Where a gap is stated, or, of one that isn't, the statement of the
+        // symmetry that holds it.
+        let place = |k: usize| -> Span {
+            let (u, v) = adjacent[k];
+            let names = [placed[u].name.as_str(), placed[v].name.as_str()];
+            variant
+                .statements
+                .iter()
+                .find(|st| match st.kind {
+                    StatementKind::LeastGap { a, b, .. } | StatementKind::ExactGap { a, b, .. } => {
+                        let label = |id: Id| {
+                            variant
+                                .thing(self.lines.band(id))
+                                .label
+                                .clone()
+                                .unwrap_or_default()
+                        };
+                        let (x, y) = (label(a), label(b));
+                        names.contains(&x.as_str()) && names.contains(&y.as_str()) && x != y
+                    }
+                    _ => false,
+                })
+                .map(|st| st.range)
+                .unwrap_or_default()
+        };
+        let mut refused: Vec<(Span, String)> = Vec::new();
+        for images in together.iter().filter(|images| images.len() > 1) {
+            let held: Vec<usize> = images.iter().copied().filter(|&k| pinned(k)).collect();
+            let Some(&first) = held.first() else {
+                continue;
+            };
+            let at = width(first);
+            if let Some(&other) = held.iter().find(|&&k| width(k) != at) {
+                refused.push((
+                    place(other),
+                    format!(
+                        "the symmetry statements keep {} and {} each other's images, but the rows \
+                         place them {} nm and {at} nm apart, which the layout pins: state both \
+                         {} nm, or each at least that",
+                        name(other),
+                        name(first),
+                        width(other),
+                        width(other).max(at)
+                    ),
+                ));
+                continue;
+            }
+            for &k in images {
+                if !pinned(k) && width(k) > at {
+                    refused.push((
+                        place(k),
+                        format!(
+                            "the rows place {} {} nm apart, by the rules or its `least_gap`, wider \
+                             than its image under the symmetry statements, {}, which the layout \
+                             pins at {at} nm: state that one at least {} nm, or let this one widen",
+                            name(k),
+                            width(k),
+                            name(first),
+                            width(k)
+                        ),
+                    ));
+                }
+            }
+        }
+        for (range, message) in refused {
+            self.fail(range, message);
+        }
+    }
+
+    /// Refuses each matched group that asks for a common centroid or equal
+    /// second moments whose centroids the gaps that the lowering derives on
+    /// `rows` could move apart, as `draw` refuses a picture's
+    /// (`_check_mirrored_rows`): a gap that widens moves the rows on one
+    /// side of it against the others, and the members' centroids by each
+    /// one's share of its places there, apart where the shares differ. Gaps
+    /// that the statements keep each other's images ([`gaps::together`])
+    /// widen together, as the lowering holds them equal, by the shares
+    /// summed, and a pinned one holds its images. Where frames stand side by
+    /// side, a gap between a frame's rows moves its rows away from its
+    /// aligned row against every other frame's, and a gap between frames
+    /// moves the frames right of it, where the lowering may widen it or any
+    /// gap that moves it, as a pinned one is set again between the frames
+    /// at their new heights.
+    pub(super) fn check_centroids(&mut self, rows: &Rows, facts: &Facts) {
+        let variant = self.variant;
+        let placed = &rows.rows;
+        let free: Vec<bool> = rows
+            .stated
+            .iter()
+            .map(|g| matches!(g.gap, Some(gap::Gap::AtLeast(_))))
+            .collect();
+        let frames_free: Vec<bool> = rows
+            .frame_gaps
+            .iter()
+            .map(|g| matches!(g.gap, Some(gap::Gap::AtLeast(_))))
+            .collect();
+        if !free.iter().chain(&frames_free).any(|&f| f) {
+            return;
+        }
+        // Each placed row's band, and the places of each device in it.
+        let bands: BTreeMap<String, Id> = variant
+            .frames
+            .iter()
+            .flat_map(|&frame| gaps::bands(variant, frame))
+            .filter_map(|band| variant.thing(band).label.clone().map(|l| (l, band)))
+            .collect();
+        let places: Vec<BTreeMap<String, i64>> = placed
+            .iter()
+            .map(|row| {
+                let mut counts = BTreeMap::new();
+                if let Some(Def::Row(r)) = bands.get(&row.name).map(|&b| &variant.thing(b).def) {
+                    for device in r.pattern.devices() {
+                        *counts.entry(device.clone()).or_insert(0) += 1;
+                    }
+                }
+                counts
+            })
+            .collect();
+        let row_frames: Vec<&str> = placed.iter().map(|r| r.frame.as_str()).collect();
+        let Some((adjacent, together)) = self.placed_together(rows) else {
+            return;
+        };
+        let frame_names: Vec<&str> = rows.frames.iter().map(|f| f.name.as_str()).collect();
+        let aligned: BTreeMap<&str, usize> = match rows.align.as_option() {
+            Some(align) if frame_names.len() > 1 => {
+                let names: Vec<&str> = placed.iter().map(|r| r.name.as_str()).collect();
+                match placed::aligned(&frame_names, &row_frames, &names, Some(&align_of(align))) {
+                    Ok(found) => frame_names.iter().copied().zip(found).collect(),
+                    Err(_) => BTreeMap::new(),
+                }
+            }
+            _ => BTreeMap::new(),
+        };
+        for group in facts
+            .groups
+            .iter()
+            .filter(|g| g.common_centroid || g.equal_second_moments)
+        {
+            let members = &group.members;
+            let total =
+                |m: &str| -> i64 { places.iter().map(|p| p.get(m).copied().unwrap_or(0)).sum() };
+            let totals: Vec<i64> = members.iter().map(|m| total(m)).collect();
+            let with: Vec<usize> = (0..placed.len())
+                .filter(|&i| {
+                    members
+                        .iter()
+                        .any(|m| places[i].get(m).is_some_and(|&n| n > 0))
+                })
+                .collect();
+            if with.len() < 2 || totals.contains(&0) {
+                continue;
+            }
+            // Each member's places in the rows that gap `k` moves against
+            // the others: those below it in its frame; where frames stand
+            // side by side, those away from its frame's aligned row, which
+            // stays where it is.
+            let away = |k: usize, m: &str| -> i64 {
+                let (upper, lower) = adjacent[k];
+                let frame = row_frames[upper];
+                let side: Vec<usize> = match aligned.get(frame) {
+                    Some(&held) if held >= lower => (0..=upper).collect(),
+                    _ => (lower..placed.len()).collect(),
+                };
+                side.into_iter()
+                    .filter(|&r| row_frames[r] == frame)
+                    .map(|r| places[r].get(m).copied().unwrap_or(0))
+                    .sum()
+            };
+            // Whether the members' shares, each `moved / total`, differ.
+            let unequal = |moved: &dyn Fn(&str) -> i64| -> bool {
+                let shares: Vec<(i64, i64)> = members
+                    .iter()
+                    .zip(&totals)
+                    .map(|(m, &t)| (moved(m), t))
+                    .collect();
+                shares
+                    .windows(2)
+                    .any(|w| w[0].0 * w[1].1 != w[1].0 * w[0].1)
+            };
+            let mut moving: Vec<usize> = together
+                .iter()
+                .filter(|set| set.iter().all(|&k| free[k]))
+                .filter(|set| unequal(&|m| set.iter().map(|&k| away(k, m)).sum()))
+                .flatten()
+                .copied()
+                .collect();
+            moving.sort();
+            let words = members.join("/");
+            if !moving.is_empty() {
+                let (top, bottom) = (&placed[with[0]].name, &placed[with[with.len() - 1]].name);
+                let listed: Vec<String> = moving
+                    .iter()
+                    .map(|&k| {
+                        format!(
+                            "{} to {}",
+                            placed[adjacent[k].0].name, placed[adjacent[k].1].name
+                        )
+                    })
+                    .collect();
+                let (which, those) = if moving.len() == 1 {
+                    (format!("gap {}", listed[0]), "that gap")
+                } else {
+                    (format!("gaps {}", listed.join(", ")), "those gaps")
+                };
+                let range = bands
+                    .get(top)
+                    .map_or(Span::default(), |&b| variant.thing(b).range);
+                self.fail(
+                    range,
+                    format!(
+                        "{words} stand in rows `{top}` to `{bottom}` in unequal shares, and the \
+                         lowering derives the {which}, which could move the members' centroids \
+                         apart, as no symmetry statement pairs each with an image that moves \
+                         them back: state {those} (`exact_gap`), or place each member alike in \
+                         each row and its image and state `mirror_y` (or `half_turn`) within \
+                         [{top}, {bottom}] over points drawn alike, which keeps the gaps that \
+                         it derives each other's images"
+                    ),
+                );
+                continue;
+            }
+            // Across the frames: the members' shares right of each gap
+            // between frames.
+            for k in 0..frame_names.len().saturating_sub(1) {
+                let after: BTreeSet<&str> = frame_names[k + 1..].iter().copied().collect();
+                let right = |m: &str| -> i64 {
+                    (0..placed.len())
+                        .filter(|&r| after.contains(row_frames[r]))
+                        .map(|r| places[r].get(m).copied().unwrap_or(0))
+                        .sum()
+                };
+                if !unequal(&right) {
+                    continue;
+                }
+                // The gaps that a lowering may widen which move this one.
+                let mut movers: Vec<String> = (0..=k)
+                    .filter(|&j| frames_free.get(j).copied().unwrap_or(false))
+                    .map(|j| format!("frames {} to {}", frame_names[j], frame_names[j + 1]))
+                    .collect();
+                let up_to: BTreeSet<&str> = frame_names[..(k + 2).min(frame_names.len())]
+                    .iter()
+                    .copied()
+                    .collect();
+                movers.extend(
+                    adjacent
+                        .iter()
+                        .zip(&free)
+                        .filter(|&(&(u, _), &loose)| loose && up_to.contains(row_frames[u]))
+                        .map(|(&(u, v), _)| format!("{} to {}", placed[u].name, placed[v].name)),
+                );
+                if movers.is_empty() {
+                    continue;
+                }
+                let how = if frames_free.get(k).copied().unwrap_or(false) {
+                    "the lowering derives that gap"
+                } else {
+                    "the rules between the frames set that pinned gap again at the heights \
+                     where the lowering places them"
+                };
+                let range = bands
+                    .get(&placed[with[0]].name)
+                    .map_or(Span::default(), |&b| variant.thing(b).range);
+                self.fail(
+                    range,
+                    format!(
+                        "{words} stand on both sides of the gap between frames {} and {} in \
+                         unequal shares, and {how}, which could move the members' centroids \
+                         apart: state as numbers the gaps that move it ({}), or place each \
+                         member's share of its places on each side of it alike",
+                        frame_names[k],
+                        frame_names[k + 1],
+                        movers.join(", ")
+                    ),
+                );
+                break;
+            }
+        }
+    }
+}
+
+/// The placed rows' alignment as the rows' crate reads it.
+fn align_of(align: &placed_rust_proto::ledare::rows::Align) -> placed::Align {
+    use placed_rust_proto::ledare::rows::align;
+    match &align.align {
+        Some(align::Align::Side(side)) if side.as_known() == Some(align::Side::BOTTOM) => {
+            placed::Align::Bottom
+        }
+        Some(align::Align::Rows(named)) => placed::Align::Named(named.rows.clone()),
+        _ => placed::Align::Top,
+    }
+}

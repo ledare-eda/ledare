@@ -242,8 +242,8 @@ fn a_test_alone_may_have_what_later_steps_draw_left_out() {
     assert_eq!(held, [NotYet::Statements].into());
     closed(&found);
     // What it leaves out is no other kind's: the statement is still refused
-    // where the symmetry statements and the cuts are left out.
-    let refused = expanded_leaving_out(&text, |_| {}, &[NotYet::Symmetry, NotYet::Cuts].into());
+    // where the cuts are left out.
+    let refused = expanded_leaving_out(&text, |_| {}, &[NotYet::Cuts].into());
     assert_eq!(refused.unwrap_err().len(), 1);
     for kind in NotYet::ALL {
         assert_eq!(NotYet::of_word(kind.word()), Some(kind));
@@ -253,8 +253,7 @@ fn a_test_alone_may_have_what_later_steps_draw_left_out() {
 
 #[test]
 fn a_free_end_reaches_toward_its_images_from_its_side_of_the_wire() {
-    // A free end needs a symmetry statement, which 2e draws: the test
-    // drops it from the variant once `resolve` has checked it.
+    // A free end needs a symmetry statement, whose correspondence holds it.
     let text = "layout(
     frames = [
         frame(
@@ -278,14 +277,7 @@ fn a_free_end_reaches_toward_its_images_from_its_side_of_the_wire() {
     ],
 )
 ";
-    let found = expanded_with(text, |variant| {
-        for thing in &mut variant.things {
-            if let stick_frontend::variant::Def::Frame(frame) = &mut thing.def {
-                frame.symmetry.clear();
-            }
-        }
-    })
-    .unwrap();
+    let found = expanded(text).unwrap();
     closed(&found);
     let graph = found.graph.as_option().unwrap();
     let reaching: Vec<&str> = graph
@@ -309,7 +301,12 @@ fn a_free_end_reaches_toward_its_images_from_its_side_of_the_wire() {
             ("t_in.inp/inp_col-right", "inp_col@t_in", "t_in.inp.right"),
             ("t_in.inn/left-inn_col", "t_in.inn.left", "inn_col@t_in"),
         ]
-    );
+    ); // The two ends are each other's images.
+    let held = graph.correspondences[0]
+        .pairs
+        .iter()
+        .any(|p| (p.first.as_str(), p.second.as_str()) == ("t_in.inp.right", "t_in.inn.left"));
+    assert!(held, "{:?}", graph.correspondences);
 }
 
 #[test]

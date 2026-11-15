@@ -36,6 +36,12 @@
 //!   and of a diode, each contact joined on metal 1 to the gate strap beside
 //!   it, or to a joint, on one bus;
 //! - of each `pin`, the export of its piece;
+//! - of each symmetry statement ([`symmetry`]), its correspondence, its
+//!   pairs the front end's images of its points taken to the nodes made of
+//!   them, and of each set of gaps between rows that the statements keep
+//!   each other's images, a statement that holds them equal (`Alike`); and
+//!   it refuses a matched group whose centroids the gaps that the lowering
+//!   derives could move apart;
 //! - and then the orders that the text binds and its `left_of` and `above`
 //!   statements ([`orders`]), as the graph's orders between what the rest
 //!   made and the rows' bounds and rails, each labelled by the statement
@@ -59,22 +65,23 @@
 //! | A via or pin where a strap lands on a rail | the strap, `/`, the rail; its pin with `.pin` | `strap.vss.tap3-vss/tap3.pin` |
 //! | A piece | its wire, column, rail or strap, `/`, the parts of its two nodes, `-` between them, in its direction: a contact by its rows' name, a column's join by the column on a run and by the line on a column, an end by its side | `t_tail.tail/pair.tail.sd.1-tail_col`, `tail_col/t_tail-top` |
 //! | An order | its label, the statement that states it or would, as `print` writes it, `/`, and its two items | `left_of(a, b)/a/t-top/b/t-top`, `above(pair, t_tail)/row.pair/t_tail.tail/...` |
+//! | A correspondence | its statement's text as `print` writes it, without its `when`, after its frame's name and `.` where the layout has several frames | `mirror_x(nets = {"inp": "inn"}, columns = {inp_col: inn_col})` |
 //!
 //! A pin keeps the rows' name of its contact, which a later join that takes
 //! the contact shares. A name that two things would share is refused at
 //! both their places.
 //!
-//! What steps 2e and 2f add, the symmetry statements, the other statements
-//! and the cuts, `expand` refuses at its place until they draw it, so that
-//! no graph leaves out what its diagram says. Only a test may have them left
-//! out, and says which ([`expand_leaving_out`], [`NotYet`]): 2c's harness,
-//! which draws the seven example diagrams through the lowering, `finish`,
-//! DRC and LVS before those steps land. Each of 2e and 2f removes its kind,
-//! as 2d removed the orders', and 2f the option. It refuses, besides, only
-//! what needs the placed rows to see, a column written between two bands'
-//! ends that the rows place the other way among them: what it can't draw
-//! that the text alone shows, `resolve` refuses (stick_format.md, "Each
-//! variant checks", "Drawing").
+//! What step 2f adds, the other statements and the cuts, `expand` refuses
+//! at its place until it draws them, so that no graph leaves out what its
+//! diagram says. Only a test may have them left out, and says which
+//! ([`expand_leaving_out`], [`NotYet`]): 2c's harness, which draws the seven
+//! example diagrams through the lowering, `finish`, DRC and LVS before that
+//! step lands. 2f removes its kinds, as 2d removed the orders' and 2e the
+//! symmetry statements', and the option. It refuses, besides, only what
+//! needs the placed rows to see, a column written between two bands' ends
+//! that the rows place the other way among them: what it can't draw that
+//! the text alone shows, `resolve` refuses (stick_format.md, "Each variant
+//! checks", "Drawing").
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -85,7 +92,8 @@ use graph_rust_proto::ledare::routing::{
 };
 use placed_rust_proto::ledare::rows::{Contact, Row, Rows, contact::Kind};
 use stick_frontend::variant::{
-    Def, Edge, Half, Id, Item, Join, Of, RailJoin, Side, StatementKind, Strap, StrapJoin, Variant,
+    Def, Edge, Half, Id, Item, Join, Of, Point, RailJoin, Side, StatementKind, Strap, StrapJoin,
+    Variant,
 };
 use stick_frontend::{Diagnostic, Facts, Span};
 
@@ -100,6 +108,8 @@ mod orders;
 mod run;
 #[path = "stations.rs"]
 mod stations;
+#[path = "symmetry.rs"]
+mod symmetry;
 
 use stations::Station;
 
@@ -111,12 +121,9 @@ pub fn expand(variant: &Variant, rows: &Rows, facts: &Facts) -> Result<Expanded,
     expand_leaving_out(variant, rows, facts, &BTreeSet::new())
 }
 
-/// What steps 2e and 2f draw, which [`expand`] refuses until they do, by
-/// kind, each the step's that draws it.
+/// What step 2f draws, which [`expand`] refuses until it does, by kind.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum NotYet {
-    /// The symmetry statements, which 2e draws.
-    Symmetry,
     /// The statements but the orders and the gaps, which 2f draws.
     Statements,
     /// A join's `cuts`, or its wire's, rail's or strap's, which 2f draws.
@@ -125,12 +132,11 @@ pub enum NotYet {
 
 impl NotYet {
     /// Every kind, in the order of their steps.
-    pub const ALL: [NotYet; 3] = [NotYet::Symmetry, NotYet::Statements, NotYet::Cuts];
+    pub const ALL: [NotYet; 2] = [NotYet::Statements, NotYet::Cuts];
 
     /// Its word, as `stick_expand --leave-out` takes it.
     pub fn word(self) -> &'static str {
         match self {
-            NotYet::Symmetry => "symmetry",
             NotYet::Statements => "statements",
             NotYet::Cuts => "cuts",
         }
@@ -142,7 +148,7 @@ impl NotYet {
     }
 }
 
-/// The kinds of what steps 2e and 2f draw that `variant` holds, which
+/// The kinds of what step 2f draws that `variant` holds, which
 /// [`expand`] refuses.
 pub fn not_yet_held(variant: &Variant) -> BTreeSet<NotYet> {
     not_yet(variant).into_iter().map(|(kind, _)| kind).collect()
@@ -152,7 +158,7 @@ pub fn not_yet_held(variant: &Variant) -> BTreeSet<NotYet> {
 /// of `leave_out` left out rather than refused: for tests alone, which say
 /// what they leave out ([`not_yet_held`] gives what that is), as 2c's
 /// harness draws the seven example diagrams through the lowering, `finish`,
-/// DRC and LVS before 2e and 2f draw those kinds (proposals/stick_blocks.md,
+/// DRC and LVS before 2f draws those kinds (proposals/stick_blocks.md,
 /// "The harness"). The graph then leaves out what the diagram says, which
 /// `expand` never does.
 pub fn expand_leaving_out(
@@ -187,6 +193,9 @@ pub fn expand_leaving_out(
         orders: Vec::new(),
         objects: Vec::new(),
         on_metal: Vec::new(),
+        points: BTreeMap::new(),
+        correspondences: Vec::new(),
+        paired: BTreeSet::new(),
         diagnostics: refused,
     };
     if !expander.diagnostics.is_empty() {
@@ -211,20 +220,29 @@ pub fn expand_leaving_out(
         return Err(expander.diagnostics);
     }
     expander.orders();
+    expander.correspond();
+    expander.check_pinned(rows);
+    expander.check_centroids(rows, facts);
     if !expander.diagnostics.is_empty() {
+        expander
+            .diagnostics
+            .sort_by_key(|d| (d.range.start, d.range.end));
         return Err(expander.diagnostics);
     }
+    let statements = expander.alike();
     let provenance = [
         expander.nodes,
         expander.segments,
         expander.accesses,
         expander.orders,
+        expander.correspondences,
         expander.objects,
     ]
     .concat();
     Ok(Expanded {
         graph: MessageField::some(expander.graph),
         provenance,
+        statements,
         ..Default::default()
     })
 }
@@ -260,8 +278,8 @@ fn all_straps(variant: &Variant) -> impl Iterator<Item = &Strap> {
         .chain(&variant.straps)
 }
 
-/// What the steps after 2d expand, which `expand` refuses until they do,
-/// each at its place, with its kind.
+/// What step 2f expands, which `expand` refuses until it does, each at its
+/// place, with its kind.
 fn not_yet(variant: &Variant) -> Vec<(NotYet, Diagnostic)> {
     let mut found = Vec::new();
     let mut refuse = |kind: NotYet, range: Span, what: &str, step: &str| {
@@ -313,16 +331,6 @@ fn not_yet(variant: &Variant) -> Vec<(NotYet, Diagnostic)> {
             }
         }
     }
-    for &frame in &variant.frames {
-        for symmetry in &variant.frame(frame).symmetry {
-            refuse(
-                NotYet::Symmetry,
-                symmetry.range,
-                "a symmetry statement",
-                "2e",
-            );
-        }
-    }
     for statement in &variant.statements {
         match statement.kind {
             // The rows' declarations state the gaps (step 1), and the
@@ -359,6 +367,10 @@ struct Taken<'a> {
     range: Span,
     /// Its set in the diagram's words: "`pair`'s contacts of \"tail\"".
     set: String,
+    /// Its set, as the symmetry statements' points name it.
+    of: Of,
+    net: String,
+    gate: bool,
 }
 
 pub(crate) struct Expander<'a> {
@@ -393,6 +405,14 @@ pub(crate) struct Expander<'a> {
     /// Each run's and rail's layer and the nodes on its metal there: its
     /// stops and its landings.
     on_metal: Vec<(String, BTreeSet<String>)>,
+    /// What the joins made of the points of the symmetry statements, but
+    /// their columns' stations.
+    points: BTreeMap<Point, symmetry::Made>,
+    /// The provenance of the correspondences, in the graph's order.
+    correspondences: Vec<Origin>,
+    /// The symmetry statements, by their places, whose correspondences pair
+    /// nodes, which hold the gaps that they keep each other's images.
+    paired: BTreeSet<Span>,
     diagnostics: Vec<Diagnostic>,
 }
 
@@ -647,6 +667,9 @@ impl<'a> Expander<'a> {
                 part,
                 range,
                 set: set.clone(),
+                of: *of,
+                net: net.to_string(),
+                gate,
             })
             .collect()
     }

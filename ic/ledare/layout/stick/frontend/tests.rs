@@ -1,6 +1,7 @@
 //! Tests of the schema, of reading, printing, evaluating and resolving, on
-//! stick_test.proto's parameters. Each rule of reading's diagnostic is fixtures_test's, in
-//! fixtures_golden.txt.
+//! stick_test.proto's parameters, of what `resolve` judges of the symmetry
+//! statements, and of the facts of the matched groups. Each rule of
+//! reading's diagnostic is fixtures_test's, in fixtures_golden.txt.
 
 use super::*;
 use crate::schema::Reading;
@@ -551,5 +552,213 @@ fn the_variant_carries_the_pairs_that_the_written_order_binds() {
     assert_eq!(
         variant.statements[0].text,
         "left_of(e, a, layers = [\"m2\"])"
+    );
+}
+
+#[test]
+fn a_groups_facts_say_whether_it_asks_for_its_centroids_together() {
+    use buffa::EnumValue;
+    use circuit_rust_proto::ledare::{
+        Intent, MatchGroup as Group, Module, Netlist, intent, match_group::Geometry, module,
+    };
+    let group = |members: [&str; 2], geometry: &[Geometry]| Intent {
+        kind: Some(intent::Kind::Match(Box::new(Group {
+            members: members.map(String::from).to_vec(),
+            geometry: geometry.iter().map(|&g| EnumValue::from(g)).collect(),
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let package = circuit_rust_proto::ledare::Package {
+        top: "top".to_string(),
+        modules: vec![Module {
+            name: "top".to_string(),
+            body: Some(module::Body::Netlist(Box::new(Netlist {
+                intents: vec![
+                    group(["A", "B"], &[Geometry::COMMON_CENTROID]),
+                    group(["C", "D"], &[Geometry::EQUAL_SECOND_MOMENTS]),
+                    group(["E", "F"], &[Geometry::PROXIMITY]),
+                ],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let facts = Facts::new(&package, &Default::default(), PdkLayers::default()).unwrap();
+    let asks: Vec<(bool, bool)> = facts
+        .groups
+        .iter()
+        .map(|g| (g.common_centroid, g.equal_second_moments))
+        .collect();
+    assert_eq!(asks, [(true, false), (false, true), (false, false)]);
+}
+
+/// The facts of a differential pair M1 and M2, mirrored, on a tail.
+fn pair_facts() -> Facts {
+    let nmos = |d: &str, g: &str| Device {
+        kind: DeviceKind::Mosfet,
+        terminals: [("d", d), ("g", g), ("s", "tail"), ("b", "vss")]
+            .map(|(t, n)| (t.to_string(), n.to_string()))
+            .into(),
+    };
+    Facts {
+        nets: ["outn", "outp", "inp", "inn", "tail", "vss"]
+            .map(String::from)
+            .into(),
+        devices: [
+            ("M1".to_string(), nmos("outn", "inp")),
+            ("M2".to_string(), nmos("outp", "inn")),
+        ]
+        .into(),
+        ports: [(
+            "vss".to_string(),
+            Port {
+                role: Role::Ground,
+                edge: None,
+            },
+        )]
+        .into(),
+        groups: Vec::new(),
+        images: Default::default(),
+        pdk: PdkLayers {
+            layers: ["m1", "m2", "m3"].map(String::from).into(),
+            metals: ["m1", "m2", "m3"].map(String::from).to_vec(),
+        },
+    }
+}
+
+/// The symmetry statements of `text`'s one frame, resolved on gf180mcuD,
+/// and the variant.
+fn symmetry_of(text: &str) -> (Variant, Vec<variant::Symmetry>) {
+    let document = read(text, &schema()).unwrap();
+    let pdk = Pdk::new("gf180mcuD");
+    let values = evaluate(&document, &unset(), pdk.clone()).unwrap();
+    let switches = switches(&document, &unset(), pdk);
+    let variant = resolve(&document, &switches, &values, &pair_facts()).unwrap();
+    let statements = variant.frame(variant.frames[0]).symmetry.clone();
+    (variant, statements)
+}
+
+/// A frame of the pair, its outputs taken above it and the crossing of two
+/// tracks above those, with `symmetry`.
+fn pair_frame(symmetry: &str) -> String {
+    format!(
+        "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(pair, ground),
+                outn_col := column(\"outn\", to = \"top\"),
+                outp_col := column(\"outp\", to = \"top\"),
+                right_end(pair, ground),
+            ],
+            rows = [
+                t_high := track(wire(\"outn\", outn_col, end()), wire(\"outp\", end(), outp_col)),
+                t_low := track(wire(\"outn\", outn_col, end()), wire(\"outp\", end(), outp_col)),
+                t_out := track(
+                    wire(\"outn\", [contacts(left(pair), \"outn\"), outn_col]),
+                    wire(\"outp\", [contacts(right(pair), \"outp\"), outp_col]),
+                ),
+                pair := row(\"M1 | M2\", sd = \"up\"),
+                ground := rail(\"vss\"),
+            ],
+            symmetry = [
+{symmetry}            ],
+        ),
+    ],
+)
+"
+    )
+}
+
+fn id(variant: &Variant, label: &str) -> variant::Id {
+    let i = variant
+        .things
+        .iter()
+        .position(|t| t.label.as_deref() == Some(label))
+        .unwrap_or_else(|| panic!("nothing is labelled {label}"));
+    variant::Id(i as u32)
+}
+
+#[test]
+fn a_statements_images_its_lines_and_its_centre_are_judged() {
+    use variant::{Half, Line, Of, Place, Point, Set};
+    let (v, found) = symmetry_of(&pair_frame(
+        "                mirror_x(nets = {\"outn\": \"outp\"}, columns = {outn_col: outp_col}),\n",
+    ));
+    let [s] = &found[..] else { panic!("{found:?}") };
+    assert_eq!(
+        s.text,
+        "mirror_x(nets = {\"outn\": \"outp\"}, columns = {outn_col: outp_col})"
+    );
+    let set = |half, net: &str| Set {
+        of: Of {
+            band: id(&v, "pair"),
+            half: Some(half),
+        },
+        net: net.to_string(),
+        gate: false,
+    };
+    let on = |line: &str, set: Set| Point {
+        line: Line::Line(id(&v, line)),
+        place: Place::Set(set),
+    };
+    // A wire's join and its image, once.
+    let joins = (
+        on("t_out", set(Half::Left, "outn")),
+        on("t_out", set(Half::Right, "outp")),
+    );
+    assert_eq!(
+        s.judged.images.iter().filter(|&p| *p == joins).count(),
+        1,
+        "{:?}",
+        s.judged.images
+    );
+    assert!(
+        !s.judged
+            .images
+            .iter()
+            .any(|(a, b)| *a == joins.1 && *b == joins.0)
+    );
+    // Each line is its own image under mirror_x.
+    assert!(s.judged.lines.iter().all(|(a, b)| a == b));
+    assert!(!s.judged.free);
+    // Its centre: its first set and its image, the image's last contact.
+    let centre = &s.judged.centres[0];
+    assert_eq!(
+        (&centre.a, &centre.b, centre.last),
+        (&set(Half::Left, "outn"), &set(Half::Right, "outp"), true)
+    );
+}
+
+#[test]
+fn a_turn_over_tracks_alone_has_its_centre_free_across_them() {
+    use variant::{Half, Of, Set};
+    let (v, found) = symmetry_of(&pair_frame(
+        "                half_turn(
+                    nets = {\"outn\": \"outp\"},
+                    columns = {outn_col: outp_col},
+                    within = [t_high, t_low],
+                ),\n",
+    ));
+    let [s] = &found[..] else { panic!("{found:?}") };
+    assert!(s.judged.free);
+    assert_eq!(s.judged.lines, [(id(&v, "t_high"), id(&v, "t_low"))]);
+    // Its points hold no set, so its centre across the columns is a set of
+    // a half of its frame's rows and the other half's of the partner net.
+    let set = |half, net: &str| Set {
+        of: Of {
+            band: id(&v, "pair"),
+            half: Some(half),
+        },
+        net: net.to_string(),
+        gate: false,
+    };
+    assert!(
+        s.judged
+            .centres
+            .iter()
+            .any(|c| c.a == set(Half::Left, "outn") && c.b == set(Half::Right, "outp") && c.last)
     );
 }

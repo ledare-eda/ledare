@@ -62,8 +62,24 @@ takes (over_strap_even.stk) expands but doesn't lower here: the strap
 between the middle two runs over the contact of another net between them,
 as any two of a net's contacts in the test's rows have one between them.
 
-A free end lowers only where a correspondence holds it, which 2e states,
-so no case here has one (stick_blocks.md, "Contacts").
+And 2e's symmetry statements, each lowered with its correspondence and
+the gaps that it holds equal stated on the layout, as `draw` states a
+picture's:
+
+- mirror_x.stk: a mirrored row's contacts and its columns paired across
+  its axis, and a set that is its own image, its middle contact paired
+  with itself;
+- mirror_y.stk: two rows of one device turned top to bottom, their gaps to
+  the rails held equal;
+- half_turn.stk: two mirrored rows turned about their middle;
+- half_turns.stk: two half turns over the same lines, the second's centre
+  its written `about`, which binds;
+- passive_mirror.stk: two resistors' terminals, each strapped to one
+  column, whose vias the correspondence pairs;
+- pinned_images.stk: two pinned gaps that are images, stated 0 nm and 1 nm,
+  which the rows place alike;
+- ends.stk: two free ends, each the other's image, which only their
+  correspondence holds (stick_blocks.md, "Contacts").
 
 Each case's rows are the diagram's declarations, which
 `stick_declarations` writes in the variant, placed by
@@ -92,8 +108,11 @@ from ic.ledare.layout.routing.graph import Graph, Pin, Via
 from ic.ledare.layout.routing.graph_messages import graph_of_message
 from ic.ledare.layout.routing.lowered import apply_lowering, objects_of
 from ic.ledare.layout.rows.declarations_pb2 import Declarations
+from ic.ledare.layout.statements import Alike, Stated
+from ic.ledare.layout.statements_messages import statement_of_message
 from ic.ledare.layout.stick.expansion import expansion_pb2
 from ic.ledare.pdk import pdk as pdk_lib
+from ic.ledare.schematic.intents import Mirrored
 from ic.ledare.schematic.schematic import (
     Block,
     Netlist,
@@ -118,11 +137,12 @@ def _file(flag: str) -> str:
     return path
 
 
-def block(pdk: pdk_lib.Pdk) -> Block:
+def block(pdk: pdk_lib.Pdk, *, mirrored: bool = False) -> Block:
     """The fixtures' devices and nets (fixtures/circuit.txtpb), at the
     PDK's devices: a differential pair M1 and M2 on a tail M0, their loads
-    M3 and M4, a resistor R1 from outp to mid, and a MIM capacitor C1 from
-    outp to vss."""
+    M3 and M4, resistors R1 from outp to mid and R2 from mid to vss, and a
+    MIM capacitor C1 from outp to vss; the pair mirrored where
+    ``mirrored``, as a row that mirrors them needs."""
     core = pdk.device_class("core")
     nmos = core.nmos(w=units.um(2), l=units.nm(500), fingers=2)
     pmos = core.pmos(w=units.um(2), l=units.nm(500), fingers=2)
@@ -134,8 +154,11 @@ def block(pdk: pdk_lib.Pdk) -> Block:
     netlist.add("M4", pmos, d="outp", g="outn", s="vdd", b="vdd")
     unit = pdk.resistor_class("poly_high").resistor(l=units.um(2))
     netlist.add("R1", unit, a="outp", b="mid", body="vss")
+    netlist.add("R2", unit, a="mid", b="vss", body="vss")
     cap = pdk.capacitor_class("mim").capacitor(w=units.um(5), l=units.um(5))
     netlist.add("C1", cap, a="outp", b="vss")
+    if mirrored:
+        netlist.add_intents(Mirrored(("M1", "M2")))
     return netlist.build(
         "stick_lowered",
         [
@@ -218,29 +241,39 @@ def expand(
 
 
 class LoweredTest(unittest.TestCase):
-    def placed(self, fixture: str, pdk_name: str) -> tuple[Layout, NativeRows]:
+    # The statements of the last expansion that `lowered` lowered.
+    statements: list[Stated]
+
+    def placed(
+        self, fixture: str, pdk_name: str, *, mirrored: bool = False
+    ) -> tuple[Layout, NativeRows]:
         """`fixture`'s rows on `pdk_name`, its diagram's declarations placed
-        in a layout of the test's block."""
+        in a layout of the test's block, its pair mirrored where
+        `mirrored`."""
         pdk = pdk_lib.load(pdk_name)
-        layout = Layout(block(pdk), pdk)
+        layout = Layout(block(pdk, mirrored=mirrored), pdk)
         with tempfile.TemporaryDirectory() as work:
             declarations = declared(fixture, pdk_name, layout, Path(work))
         return layout, layout.place_declarations(declarations)
 
     def lowered(
-        self, fixture: str, pdk_name: str
+        self, fixture: str, pdk_name: str, *, mirrored: bool = False
     ) -> tuple[Graph, Layout, dict[str, tuple[int, int]]]:
-        """Fixture `fixture` on `pdk_name`, its rows placed, expanded and
-        lowered: its graph, its layout and where the lowering put each
-        node."""
-        layout, native = self.placed(fixture, pdk_name)
+        """Fixture `fixture` on `pdk_name`, its rows placed, its pair
+        mirrored where `mirrored`, expanded and lowered: its graph, its
+        layout and where the lowering put each node."""
+        layout, native = self.placed(fixture, pdk_name, mirrored=mirrored)
         with tempfile.TemporaryDirectory() as work:
             ran = expand(fixture, pdk_name, layout, native, Path(work))
             self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
             expanded = expansion_pb2.Expanded.FromString(
                 (Path(work) / "expanded.binpb").read_bytes()
             )
+        self.statements = [statement_of_message(m) for m in expanded.statements]
         graph = graph_of_message(expanded.graph)
+        # The gaps that the symmetry statements hold equal, stated as `draw`
+        # states a picture's.
+        layout.state(*self.statements)
         drawn = apply_lowering(layout, graph, native.pins, objects_of(native))
         self.assertTrue(drawn.shapes)
         return graph, layout, {name: (x, y) for name, x, y in drawn.points}
@@ -472,6 +505,74 @@ class LoweredTest(unittest.TestCase):
                 )
                 self.assertLess(at["trunk@t_pair"][0], at["land@t_pair"][0])
 
+    def test_a_mirror_x_lowers_its_pairs_about_the_rows_axis(self) -> None:
+        for pdk in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=pdk):
+                graph, _, _ = self.lowered("mirror_x", pdk, mirrored=True)
+                (mirror,) = graph.correspondences
+                self.assertEqual(mirror.transform, "mirror_x")
+                # The middle contact of the tail's set is its own image.
+                self.assertIn(("t_tail.tail/pair.tail.sd.5.via",) * 2, mirror.pairs)
+
+    def test_a_mirror_y_lowers_with_its_gaps_held_equal(self) -> None:
+        for pdk in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=pdk):
+                graph, _, _ = self.lowered("mirror_y", pdk)
+                (mirror,) = graph.correspondences
+                self.assertEqual(mirror.transform, "mirror_y")
+                self.assertEqual(
+                    [a.gaps for a in self.statements if isinstance(a, Alike)],
+                    [(("top", "upper"), ("lower", "bottom"))],
+                )
+
+    def test_a_half_turn_lowers_about_the_rows_middle(self) -> None:
+        for pdk in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=pdk):
+                graph, _, _ = self.lowered("half_turn", pdk, mirrored=True)
+                (turn,) = graph.correspondences
+                self.assertEqual(turn.transform, "half_turn")
+
+    def test_a_written_about_binds_and_lowers(self) -> None:
+        for pdk in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=pdk):
+                graph, _, _ = self.lowered("half_turns", pdk, mirrored=True)
+                # The second's written `about`, right(upper)'s and
+                # left(lower)'s first contacts of outp.
+                self.assertEqual(
+                    [c.about for c in graph.correspondences],
+                    [
+                        ("upper.outn.sd.2", "lower.outn.sd.2"),
+                        ("upper.outp.sd.3", "lower.outp.sd.3"),
+                    ],
+                )
+
+    def test_a_straps_vias_on_terminals_lower_paired(self) -> None:
+        graph, _, _ = self.lowered("passive_mirror", "gf180mcuD")
+        (mirror,) = graph.correspondences
+        self.assertIn(
+            (
+                "strap.mid.upper-mid_col/upper.R1.b.via",
+                "strap.mid.lower-mid_col/lower.R2.a.via",
+            ),
+            mirror.pairs,
+        )
+
+    def test_pinned_images_that_place_alike_lower_held_equal(self) -> None:
+        # 0 nm and 1 nm both place at the rows' least.
+        graph, _, _ = self.lowered("pinned_images", "gf180mcuD")
+        self.assertEqual(len(graph.correspondences), 1)
+        self.assertEqual(
+            [a.gaps for a in self.statements if isinstance(a, Alike)],
+            [(("top", "upper"), ("lower", "bottom"))],
+        )
+
+    def test_free_ends_lower_held_by_their_correspondence(self) -> None:
+        for pdk in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=pdk):
+                graph, _, _ = self.lowered("ends", pdk, mirrored=True)
+                (mirror,) = graph.correspondences
+                self.assertIn(("t_in.inp.right", "t_in.inn.left"), mirror.pairs)
+
     def test_a_wire_that_takes_one_terminal_alone_on_its_metal_is_refused(
         self,
     ) -> None:
@@ -521,6 +622,13 @@ def main() -> None:
         "--order_trunk",
         "--order_landings",
         "--order_through",
+        "--mirror_x",
+        "--mirror_y",
+        "--half_turn",
+        "--half_turns",
+        "--passive_mirror",
+        "--pinned_images",
+        "--ends",
     ]
     for flag in flags:
         parser.add_argument(flag, required=True)

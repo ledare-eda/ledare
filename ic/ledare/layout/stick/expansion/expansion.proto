@@ -6,23 +6,31 @@
 // graph and the statements from the diagram's labels, ...").
 //
 // `stick_expand` writes it in binary. The statements that the caller states
-// on the layout, the cell's abutting edges and its pins' places come with
-// the steps that make them (stick_blocks.md, 2f).
+// on the layout hold the gaps that the symmetry statements keep each
+// other's images (2e); the others, the cell's abutting edges and its pins'
+// places come with the steps that make them (stick_blocks.md, 2f).
 
 syntax = "proto3";
 
 package ledare.stick;
 
 import "ic/ledare/layout/routing/graph.proto";
+import "ic/ledare/layout/statements.proto";
 
 message Expanded {
   // Its nodes and segments in the order of the diagram's text.
   ledare.routing.Graph graph = 1;
   // Of each name that the graph holds, the rows' contacts' among them, in
-  // the graph's order: nodes, segments, accesses, then orders; and then of
-  // each of the rows' objects that an order names, a row's bound or its
-  // tap's rail, its band's definition, in the order first named.
+  // the graph's order: nodes, segments, accesses, orders, then
+  // correspondences; and then of each of the rows' objects that an order
+  // names, a row's bound or its tap's rail, its band's definition, in the
+  // order first named.
   repeated Origin provenance = 2;
+  // The statements that the caller states on the layout, as `Layout.state`
+  // states a picture's, in the order of the text: so far each set of gaps
+  // between rows that the diagram's symmetry statements keep each other's
+  // images, held equal (`Alike`), as `draw` states a picture's.
+  repeated ledare.Statement statements = 3;
 }
 
 // Where a name of the graph comes from in the diagram.

@@ -33,7 +33,10 @@ package_group(
 proto_library(
     name = "expansion_proto",
     srcs = ["expansion.proto"],
-    deps = ["//ic/ledare/layout/routing:graph_proto"],
+    deps = [
+        "//ic/ledare/layout:statements_proto",
+        "//ic/ledare/layout/routing:graph_proto",
+    ],
 )
 
 py_proto_library(
@@ -44,7 +47,10 @@ py_proto_library(
 buffa_rust_library(
     name = "expansion_rust_proto",
     proto = ":expansion_proto",
-    deps = ["//ic/ledare/layout/routing:graph_rust_proto"],
+    deps = [
+        "//ic/ledare/layout:statements_rust_proto",
+        "//ic/ledare/layout/routing:graph_rust_proto",
+    ],
 )
 
 # The expansion: a variant's rows' declarations, the message that the rows'
@@ -59,12 +65,14 @@ rust_library(
         "declarations_tests.rs",
         "expand.rs",
         "expand_tests.rs",
+        "gaps.rs",
         "joins.rs",
         "lib.rs",
         "lines.rs",
         "orders.rs",
         "run.rs",
         "stations.rs",
+        "symmetry.rs",
         "text.rs",
         "text_tests.rs",
     ],
@@ -72,7 +80,9 @@ rust_library(
     deps = [
         ":expansion_rust_proto",
         "//ic/ledare/layout:cell_rust_proto",
+        "//ic/ledare/layout:statements_rust_proto",
         "//ic/ledare/layout/routing:graph_rust_proto",
+        "//ic/ledare/layout/rows:placed_rust",
         "//ic/ledare/layout/rows:placed_rust_proto",
         "//ic/ledare/layout/rows:placement_rust_proto",
         "//ic/ledare/layout/rows:rows_rust",
@@ -320,16 +330,21 @@ rust_test(
 # contacts on shared vias, a capacitor's and a resistor's terminals, and a
 # wire that takes one terminal alone, which stick_expand refuses as the
 # lowering refuses its pin; 2b's columns, landings, `over`, rails, straps, a
-# diode, edges with their pins and passive terminals joined by straps; and
-# 2d's orders that the text binds, a `left_of` and an `above`, each drawn
-# as it orders. Small: its 45 lowerings took 5.0 s in all, at a load average
-# of 19 on 32 cores (2026-11-15).
+# diode, edges with their pins and passive terminals joined by straps; 2d's
+# orders that the text binds, a `left_of` and an `above`, each drawn as it
+# orders; and 2e's mirror_x, mirror_y and half_turn, a written `about`, a
+# strap's vias on terminals, pinned images and free ends, with their
+# correspondences. Small: its 45 lowerings of 2d took 5.0 s in all, at a
+# load average of 19 on 32 cores (2026-11-15), and 2e's 31 took 3.0 s.
 _LOWERED = [
     "above",
     "capacitor",
     "columns",
     "contacts",
+    "ends",
     "frames_ordered",
+    "half_turn",
+    "half_turns",
     "landings",
     "layer_change",
     "left_of",
@@ -343,10 +358,14 @@ _LOWERED = [
     "order_through",
     "order_tracks",
     "order_trunk",
+    "mirror_x",
+    "mirror_y",
     "over",
     "over_shared",
+    "passive_mirror",
     "passive_straps",
     "pin_landings",
+    "pinned_images",
     "rails",
     "straps",
     "terminals",

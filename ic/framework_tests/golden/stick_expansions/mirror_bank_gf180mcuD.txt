@@ -1,4 +1,3 @@
-left out: symmetry
 left out: statements
 nodes:
   pin r5.ibias.gate.0 source r5.ibias.gate.0 native_area auto
@@ -467,6 +466,65 @@ orders:
   above(t_outd_r1, r0)/t_outd_r1.outd/r0.outd.sd.1-r1.outd.sd.3/row.r0: t_outd_r1.outd/r0.outd.sd.1-r1.outd.sd.3 above row.r0, own, labelled above(t_outd_r1, r0)
   above(r0, ibias_r0)/row.r0/ibias_r0.ibias/r0.ibias.gate.0-ibias: row.r0 above ibias_r0.ibias/r0.ibias.gate.0-ibias, own, labelled above(r0, ibias_r0)
   above(ibias_r0, tap0)/ibias_r0.ibias/r0.ibias.gate.0-ibias/row.tap0: ibias_r0.ibias/r0.ibias.gate.0-ibias above row.tap0, own, labelled above(ibias_r0, tap0)
+correspondences:
+  mirror_y(): mirror_y about r5.outd.sd.1, r0.outd.sd.1
+    shield_left@strap.vss.tap3-vss ~ shield_left@strap.vss.tap0-vss
+    shield_right@strap.vss.tap3-vss ~ shield_right@strap.vss.tap0-vss
+    vss@strap.vss.tap3-vss ~ vss@strap.vss.tap0-vss
+    strap.vss.tap3-vss/tap3 ~ strap.vss.tap0-vss/tap0
+    ibias@t_ibias_r5 ~ ibias@ibias_r0
+    t_ibias_r5.ibias/r5.ibias.gate.0.via ~ ibias_r0.ibias/r0.ibias.gate.0.via
+    vss@t_vss_r5 ~ vss@vss_r0
+    t_vss_r5.vss/r5.vss.sd.4.via ~ vss_r0.vss/r0.vss.sd.4.via
+    t_vss_r5.vss/r5.vss.sd.5.via ~ vss_r0.vss/r0.vss.sd.5.via
+    t_vss_r5.vss/r5.vss.sd.6.via ~ vss_r0.vss/r0.vss.sd.6.via
+    t_vss_r5.vss/r5.vss.sd.7.via ~ vss_r0.vss/r0.vss.sd.7.via
+    outd@t_outd_r5 ~ outd@t_outd_r1
+    t_outd_r5.outd/r5.outd.sd.1.via ~ t_outd_r1.outd/r0.outd.sd.1.via
+    t_outd_r5.outd/r5.outd.sd.2.via ~ t_outd_r1.outd/r1.outd.sd.3.via
+    t_outd_r5.outd/r5.outd.sd.3.via ~ t_outd_r1.outd/r0.outd.sd.3.via
+    outc@t_outc_r4 ~ outc@t_outc_r1
+    t_outc_r4.outc/r4.outc.sd.1.via ~ t_outc_r1.outc/r1.outc.sd.1.via
+    t_outc_r4.outc/r4.outc.sd.2.via ~ t_outc_r1.outc/r1.outc.sd.2.via
+    vss@t_vss_r4 ~ vss@t_vss_r1
+    t_vss_r4.vss/r4.vss.sd.4.via ~ t_vss_r1.vss/r1.vss.sd.4.via
+    t_vss_r4.vss/r4.vss.sd.5.via ~ t_vss_r1.vss/r1.vss.sd.5.via
+    t_vss_r4.vss/r4.vss.sd.6.via ~ t_vss_r1.vss/r1.vss.sd.6.via
+    t_vss_r4.vss/r4.vss.sd.7.via ~ t_vss_r1.vss/r1.vss.sd.7.via
+    ibias@t_ibias_r4 ~ ibias@ibias_r1
+    t_ibias_r4.ibias/r4.ibias.gate.0.via ~ ibias_r1.ibias/r1.ibias.gate.0.via
+    shield_left@strap.vss.tap2-vss ~ shield_left@strap.vss.tap1-vss
+    shield_right@strap.vss.tap2-vss ~ shield_right@strap.vss.tap1-vss
+    vss@strap.vss.tap2-vss ~ vss@strap.vss.tap1-vss
+    strap.vss.tap2-vss/tap2 ~ strap.vss.tap1-vss/tap1
+    ibias@t_ibias_r3 ~ ibias@t_ibias_r2_2
+    t_ibias_r3.ibias/r3.ibias.gate.0.via ~ t_ibias_r2_2.ibias/r2.ibias.gate.0.via
+    vss@t_vss_r3 ~ vss@t_vss_r2
+    t_vss_r3.vss/r3.vss.sd.4.via ~ t_vss_r2.vss/r2.vss.sd.4.via
+    t_vss_r3.vss/r3.vss.sd.5.via ~ t_vss_r2.vss/r2.vss.sd.5.via
+    t_vss_r3.vss/r3.vss.sd.6.via ~ t_vss_r2.vss/r2.vss.sd.6.via
+    t_vss_r3.vss/r3.vss.sd.7.via ~ t_vss_r2.vss/r2.vss.sd.7.via
+    ibias@t_ibias_r3_2 ~ ibias@t_ibias_r2
+    t_ibias_r3_2.ibias/r3.ibias.sd.1.via ~ t_ibias_r2.ibias/r2.ibias.sd.1.via
+    t_outa_outb_r3.outa/r3.outa.sd.2.via ~ t_outb_outa_r2.outa/r2.outa.sd.2.via
+    t_outa_outb_r3.outb/r3.outb.sd.3.via ~ t_outb_outa_r2.outb/r2.outb.sd.3.via
+  mirror_x(nets = {"outa": "outb"}, columns = {outa_left: outb_right, outb_left: outa_right}, within = [r3, r2]): mirror_x about r3.ibias.sd.1, r3.ibias.sd.1
+    outa_left@t_outa_outb_r3 ~ outb_right@t_outa_outb_r3
+    t_outa_outb_r3.outa/r3.outa.sd.2.via ~ t_outa_outb_r3.outb/r3.outb.sd.3.via
+    outb_left@t_outb_outa_r2 ~ outa_right@t_outb_outa_r2
+    t_outb_outa_r2.outa/r2.outa.sd.2.via ~ t_outb_outa_r2.outb/r2.outb.sd.3.via
+  half_turn(nets = {"outa": "outb"}, columns = {outa_left: outb_left}, within = [r3, r2], about = [contact_set(r3, "outa"), contact_set(r2, "outb")]): half_turn about r3.outa.sd.2, r2.outb.sd.3
+    outa_left@t_outa_outb_r3 ~ outb_left@t_outb_outa_r2
+    t_outa_outb_r3.outa/r3.outa.sd.2.via ~ t_outb_outa_r2.outb/r2.outb.sd.3.via
+    t_outa_outb_r3.outb/r3.outb.sd.3.via ~ t_outb_outa_r2.outa/r2.outa.sd.2.via
+  half_turn(nets = {"outa": "outb"}, columns = {outb_left: outa_right, outa_left: outb_right}, within = [r3, r2], about = [contact_set(r3, "outa"), contact_set(r2, "outa")]): half_turn about r3.outa.sd.2, r2.outa.sd.2
+    t_outa_outb_r3.outa/r3.outa.sd.2.via ~ t_outb_outa_r2.outb/r2.outb.sd.3.via
+    t_outa_outb_r3.outb/r3.outb.sd.3.via ~ t_outb_outa_r2.outa/r2.outa.sd.2.via
+statements:
+  alike tap3-r5, r0-tap0: the diagram's symmetry statements keep the gaps each other's images
+  alike r5-r4, r1-r0: the diagram's symmetry statements keep the gaps each other's images
+  alike r4-tap2, tap1-r1: the diagram's symmetry statements keep the gaps each other's images
+  alike tap2-r3, r2-tap1: the diagram's symmetry statements keep the gaps each other's images
 provenance:
   r5.ibias.gate.0: mirror_bank.stk:22:51: one of `r5`'s gate straps of "ibias"
   t_ibias_r5.ibias/r5.ibias.gate.0.via: mirror_bank.stk:22:51: the via of the wire of "ibias" on `t_ibias_r5` over one of `r5`'s gate straps of "ibias"
@@ -924,6 +982,10 @@ provenance:
   above(t_outd_r1, r0)/t_outd_r1.outd/r0.outd.sd.1-r1.outd.sd.3/row.r0: mirror_bank.stk:82:17: the order of `t_outd_r1` above `r0`, the nearest band below it in `rows`
   above(r0, ibias_r0)/row.r0/ibias_r0.ibias/r0.ibias.gate.0-ibias: mirror_bank.stk:89:17: the order of `ibias_r0` below `r0`, the nearest band above it in `rows`
   above(ibias_r0, tap0)/ibias_r0.ibias/r0.ibias.gate.0-ibias/row.tap0: mirror_bank.stk:89:17: the order of `ibias_r0` above `tap0`, the nearest band below it in `rows`
+  mirror_y(): mirror_bank.stk:103:17: the correspondence of a mirror_y
+  mirror_x(nets = {"outa": "outb"}, columns = {outa_left: outb_right, outb_left: outa_right}, within = [r3, r2]): mirror_bank.stk:104:17: the correspondence of a mirror_x
+  half_turn(nets = {"outa": "outb"}, columns = {outa_left: outb_left}, within = [r3, r2], about = [contact_set(r3, "outa"), contact_set(r2, "outb")]): mirror_bank.stk:109:17: the correspondence of a half_turn
+  half_turn(nets = {"outa": "outb"}, columns = {outb_left: outa_right, outa_left: outb_right}, within = [r3, r2], about = [contact_set(r3, "outa"), contact_set(r2, "outa")]): mirror_bank.stk:115:17: the correspondence of a half_turn
   row.tap3: mirror_bank.stk:21:17: the bound of `tap3`, as the rows place it
   row.r5: mirror_bank.stk:23:17: the bound of `r5`, as the rows place it
   row.r4: mirror_bank.stk:31:17: the bound of `r4`, as the rows place it

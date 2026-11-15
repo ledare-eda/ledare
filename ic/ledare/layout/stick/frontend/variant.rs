@@ -482,6 +482,100 @@ pub struct Symmetry {
     pub about: Option<(ContactSet, ContactSet)>,
     /// The call.
     pub range: Span,
+    /// The call as `print` writes it on one line, without its `when`, which
+    /// names its correspondence (proposals/stick_blocks.md, "Naming").
+    pub text: String,
+    /// What `resolve` judges of it, which the expansion reads.
+    pub judged: Judged,
+}
+
+/// What `resolve` judges of a symmetry statement on the text
+/// (stick_format.md, "Symmetry"), which the expansion takes rather than
+/// judging the text again (decisions/authored_routing.md, "The expansion
+/// takes the front end's judgements of the text from the `Variant`, ...").
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Judged {
+    /// The points that are each other's images, each two once, and the
+    /// points that are their own images, each paired with itself, in the
+    /// order of their points.
+    pub images: Vec<(Point, Point)>,
+    /// The lines between its `first` and `last` that have an image, each
+    /// with its image, each two once and a line that is its own image with
+    /// itself, top to bottom.
+    pub lines: Vec<(Id, Id)>,
+    /// Whether it turns top to bottom over lines that hold no band, as a
+    /// crossing's tracks, whose centre across the lines no contacts give,
+    /// so that its pairs alone place it.
+    pub free: bool,
+    /// The sets whose contacts may give its centre, the first that the rows
+    /// place in equal numbers giving it: of `about` on a `half_turn`, alone,
+    /// as a written centre binds; else each set and its image among its
+    /// points; and where only its centre
+    /// across the columns is needed (`mirror_x`, or a centre free across the
+    /// lines) and its points hold no set, each set of its frame's rows and
+    /// its image across the columns.
+    pub centres: Vec<Centre>,
+}
+
+/// Two sets of contacts or gate straps that are each other's images, whose
+/// contacts give a symmetry statement's centre: midway between the first
+/// of `a` and the first of `b`, or its last where `last`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Centre {
+    /// The one set.
+    pub a: Set,
+    /// Its image.
+    pub b: Set,
+    /// Whether `b`'s last contact is the first one's image, as under
+    /// `mirror_x` and `half_turn`, which reverse left and right.
+    pub last: bool,
+}
+
+/// A point of the symmetry statements (stick_format.md, "Symmetry"): a
+/// line and a place on it, where the written order puts it.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Point {
+    /// Its line.
+    pub line: Line,
+    /// Its place on the line.
+    pub place: Place,
+}
+
+/// A line, or an edge of the cell beyond every line.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Line {
+    /// A band or a track.
+    Line(Id),
+    /// The cell's top or bottom edge.
+    Edge(Edge),
+}
+
+/// A place on a line.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Place {
+    /// A column.
+    Column(Id),
+    /// A net's contacts or gate straps in a row or a half: on the band's
+    /// own line, the row's; on a track or a rail, the join that takes them.
+    Set(Set),
+    /// A wire's or a rail's end at an edge of the cell.
+    Edge(Edge),
+    /// A rail's end, where a strap lands.
+    RailEnd(Id, Half),
+    /// A wire's free end, at its left or right.
+    End(Id, Half),
+}
+
+/// A net's contacts (`gate` false), a passive row's terminals among them,
+/// or gate straps, in a row or a half.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Set {
+    /// Whose.
+    pub of: Of,
+    /// Their net.
+    pub net: String,
+    /// Whether they are gate straps.
+    pub gate: bool,
 }
 
 impl Symmetry {

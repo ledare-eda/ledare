@@ -1,0 +1,32 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(top, upper, lower, bottom),
+                tail_col := column("tail"),
+                right_end(top, upper, lower, bottom),
+            ],
+            rows = [
+                top := rail("vss"),
+                upper := row(
+                    "M0",
+                    below = [t_upper := track(wire("tail", [contacts(upper, "tail"), tail_col]))],
+                    sd = "down",
+                ),
+                lower := row(
+                    "M0",
+                    above = [t_lower := track(wire("tail", [contacts(lower, "tail"), tail_col]))],
+                    sd = "up",
+                ),
+                bottom := rail("vss"),
+            ],
+            symmetry = [
+                mirror_y(),
+            ],
+        ),
+    ],
+    statements = [
+        exact_gap(top, upper, 0),
+        exact_gap(lower, bottom, 1),
+    ],
+)

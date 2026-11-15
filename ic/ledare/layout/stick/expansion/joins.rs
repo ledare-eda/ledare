@@ -30,7 +30,9 @@
 use std::collections::BTreeMap;
 
 use graph_rust_proto::ledare::routing::{Junction, node, segment};
-use stick_frontend::variant::{Edge, Id, Item, Join, Pin, RailJoin, Strap, StrapJoin};
+use stick_frontend::variant::{
+    Edge, Id, Item, Join, Line, Pin, Place, Point, RailJoin, Set, Strap, StrapJoin,
+};
 
 use super::run::{Made, Part, Run};
 use super::stations::{StrapKind, strap_kind};
@@ -91,6 +93,7 @@ impl<'a> Expander<'a> {
             name,
             layer: wire.layer.clone(),
             track: Some(wire.track),
+            wire: Some(id),
             line: wire.track,
             items,
             to: wire.to.clone(),
@@ -326,6 +329,16 @@ impl<'a> Expander<'a> {
                             continue;
                         }
                         pins.push(at.clone());
+                        let point = Point {
+                            line: Line::Line(id),
+                            place: Place::Set(Set {
+                                of: c.of,
+                                net: c.net.clone(),
+                                gate: false,
+                            }),
+                        };
+                        let words = format!("{} that {} takes", t.set, variant.name(id));
+                        self.made_point(point, Some(at.clone()), c.range, &words);
                         let strap = format!("{at}.strap");
                         if !self.claim(&strap, c.range) {
                             continue;
@@ -534,6 +547,7 @@ impl<'a> Expander<'a> {
                     name: name.clone(),
                     layer: strap.layer.clone(),
                     track: None,
+                    wire: None,
                     line,
                     items,
                     to: Vec::new(),

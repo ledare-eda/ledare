@@ -11,18 +11,3 @@
 # file with
 #   bazel run //ic/ledare/layout:golden_update
 # See "Changing what layout code draws" in ic/ledare/docs/layout.md.
-
-entries {
-  name: "mirror_bank sky130A"
-  drawn {
-    sha256: "0fb2bc5d2df1ea6de6b50d297fc0a3f2354b176e6bdf6fafcd3befb6babb618c"
-    shapes: 5560
-    pins: 6
-    cells: 1
-    bbox { x0: -33.37 y0: -0.28 x1: 37.135 y1: 20.22 }
-    description_sha256: "387b750930d2d7206d22f4e00ae279778892c54a12ced1ca5ed213576cd54e2a"
-    pins_sha256: "f76f3b734f875f6670febb26126be49b142cdd17b32d643c2b7f8f0627b96380"
-    shapes_sha256: "73492d7196adfd989f0fed180337d0156485c1d9c8ccef57c858e3b30a7202da"
-    other_sha256: "5aeb5c09268d078f429c784e0ee9e657e2026e1adde928c5b4a3b93dedaf17c8"
-  }
-}

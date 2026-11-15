@@ -1,4 +1,3 @@
-left out: symmetry
 left out: statements
 left out: cuts
 nodes:
@@ -949,6 +948,49 @@ orders:
   above(t_xc_r1, r0)/t_xc_r1.xc/r1.xc.sd.6-r1.xc.sd.7/row.r0: t_xc_r1.xc/r1.xc.sd.6-r1.xc.sd.7 above row.r0, own, labelled above(t_xc_r1, r0)
   above(r0, t_ibias_r0_2)/row.r0/t_ibias_r0_2.ibias/r0.ibias.gate.0.via: row.r0 above t_ibias_r0_2.ibias/r0.ibias.gate.0.via, own, labelled above(r0, t_ibias_r0_2)
   above(t_ibias_r0_2, tap0)/t_ibias_r0_2.ibias/r0.ibias.gate.0.via/native.tap0.rail: t_ibias_r0_2.ibias/r0.ibias.gate.0.via above native.tap0.rail, own, labelled above(t_ibias_r0_2, tap0)
+correspondences:
+  mirror_y(within = [tap3, tap0], about = middle_xd): mirror_y about r5.ibias.sd.1, r0.ibias.sd.1
+    ground_left@strap.vss.ground_left-tap3 ~ ground_left@strap.vss.ground_left-tap0
+    strap.vss.ground_left-tap3/tap3 ~ strap.vss.ground_left-tap0/tap0
+    strap.vss.tap3-ground_right/tap3 ~ strap.vss.tap0-ground_right/tap0
+    t_ibias_r5.ibias/r5.ibias.gate.0.via ~ t_ibias_r0_2.ibias/r0.ibias.gate.0.via
+    ground_left@t_vss_r5 ~ ground_left@t_vss_r0
+    ground_right@t_vss_r5 ~ ground_right@t_vss_r0
+    t_vss_r5.vss/r5.vss.sd.2.via ~ t_vss_r0.vss/r0.vss.sd.2.via
+    t_vss_r5.vss/r5.vss.sd.3.via ~ t_vss_r0.vss/r0.vss.sd.3.via
+    t_vss_r5.vss/r5.vss.sd.4.via ~ t_vss_r0.vss/r0.vss.sd.4.via
+    t_vss_r5.vss/r5.vss.sd.5.via ~ t_vss_r0.vss/r0.vss.sd.5.via
+    ibias@t_ibias_r5_2 ~ ibias@t_ibias_r0
+    t_ibias_r5_2.ibias/r5.ibias.sd.1.via ~ t_ibias_r0.ibias/r0.ibias.sd.1.via
+    t_xc_r5.xc/r5.xc.sd.6.via ~ t_xc_r1.xc/r1.xc.sd.6.via
+    t_xc_r5.xc/r5.xc.sd.7.via ~ t_xc_r1.xc/r1.xc.sd.7.via
+    t_xa_r4.xa/r4.xa.sd.5.via ~ t_xa_r1.xa/r1.xa.sd.5.via
+    ground_left@t_vss_r4 ~ ground_left@t_vss_r1
+    ground_right@t_vss_r4 ~ ground_right@t_vss_r1
+    t_vss_r4.vss/r4.vss.sd.1.via ~ t_vss_r1.vss/r1.vss.sd.1.via
+    t_vss_r4.vss/r4.vss.sd.2.via ~ t_vss_r1.vss/r1.vss.sd.2.via
+    t_vss_r4.vss/r4.vss.sd.3.via ~ t_vss_r1.vss/r1.vss.sd.3.via
+    t_vss_r4.vss/r4.vss.sd.4.via ~ t_vss_r1.vss/r1.vss.sd.4.via
+    ibias@t_ibias_r4 ~ ibias@t_ibias_r1
+    t_ibias_r4.ibias/r4.ibias.gate.0.via ~ t_ibias_r1.ibias/r1.ibias.gate.0.via
+    ground_left@strap.vss.ground_left-tap2 ~ ground_left@strap.vss.ground_left-tap1
+    ground_right@strap.vss.tap2-ground_right ~ ground_right@strap.vss.tap1-ground_right
+    strap.vss.ground_left-tap2/tap2 ~ strap.vss.ground_left-tap1/tap1
+    strap.vss.tap2-ground_right/tap2 ~ strap.vss.tap1-ground_right/tap1
+    ibias@t_ibias_r3 ~ ibias@t_ibias_r2
+    t_ibias_r3.ibias/r3.ibias.gate.0.via ~ t_ibias_r2.ibias/r2.ibias.gate.0.via
+    ground_left@r3_vss ~ ground_left@r2_vss
+    ground_right@r3_vss ~ ground_right@r2_vss
+    r3_vss.vss/r3.vss.sd.1.via ~ r2_vss.vss/r2.vss.sd.1.via
+    r3_vss.vss/r3.vss.sd.2.via ~ r2_vss.vss/r2.vss.sd.2.via
+    r3_vss.vss/r3.vss.sd.3.via ~ r2_vss.vss/r2.vss.sd.3.via
+    r3_vss.vss/r3.vss.sd.4.via ~ r2_vss.vss/r2.vss.sd.4.via
+    middle_xd.xd/r3.xd.sd.7.via ~ middle_xd.xd/r3.xd.sd.7.via
+statements:
+  alike tap3-r5, r0-tap0: the diagram's symmetry statements keep the gaps each other's images
+  alike r5-r4, r1-r0: the diagram's symmetry statements keep the gaps each other's images
+  alike r4-tap2, tap1-r1: the diagram's symmetry statements keep the gaps each other's images
+  alike tap2-r3, r2-tap1: the diagram's symmetry statements keep the gaps each other's images
 provenance:
   c.bottom: current_dac.stk:5:17: the end of `c` at the cell's bottom edge
   cn.bottom: current_dac.stk:6:17: the end of `cn` at the cell's bottom edge
@@ -1882,6 +1924,7 @@ provenance:
   above(t_xc_r1, r0)/t_xc_r1.xc/r1.xc.sd.6-r1.xc.sd.7/row.r0: current_dac.stk:120:17: the order of `t_xc_r1` above `r0`, the nearest band below it in `rows`
   above(r0, t_ibias_r0_2)/row.r0/t_ibias_r0_2.ibias/r0.ibias.gate.0.via: current_dac.stk:132:17: the order of `t_ibias_r0_2` below `r0`, the nearest band above it in `rows`
   above(t_ibias_r0_2, tap0)/t_ibias_r0_2.ibias/r0.ibias.gate.0.via/native.tap0.rail: current_dac.stk:132:17: the order of `t_ibias_r0_2` above `tap0`, the nearest band below it in `rows`
+  mirror_y(within = [tap3, tap0], about = middle_xd): current_dac.stk:152:17: the correspondence of a mirror_y
   row.tapc: current_dac.stk:34:17: the bound of `tapc`, as the rows place it
   row.swb: current_dac.stk:38:17: the bound of `swb`, as the rows place it
   row.tapb: current_dac.stk:41:17: the bound of `tapb`, as the rows place it

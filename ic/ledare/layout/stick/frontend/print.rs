@@ -759,6 +759,17 @@ fn within(within: &Option<Within>) -> Option<P> {
         .map(|within| list(vec![name(&within.first), name(&within.last)], false))
 }
 
+/// A symmetry statement's call on one line, as [`print`] writes it, without
+/// its `when`, which says only in which variants it exists: the name of its
+/// correspondence (proposals/stick_blocks.md, "Naming").
+pub(crate) fn symmetry_text(symmetry: &Symmetry) -> String {
+    let mut p = self::symmetry(symmetry);
+    if let P::Call { keywords, .. } = &mut p {
+        keywords.retain(|(name, _)| *name != "when");
+    }
+    flat(&p)
+}
+
 fn symmetry(symmetry: &Symmetry) -> P {
     let (word, keywords) = match &symmetry.kind {
         SymmetryKind::MirrorX {

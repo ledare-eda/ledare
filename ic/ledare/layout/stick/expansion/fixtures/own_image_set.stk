@@ -1,0 +1,19 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(pair, ground),
+                tail_col := column("tail", to = "bottom"),
+                right_end(pair, ground),
+            ],
+            rows = [
+                pair := row("M1 | M2", sd = "down"),
+                t_tail := track(wire("tail", [contacts(pair, "tail"), tail_col])),
+                ground := rail("vss"),
+            ],
+            symmetry = [
+                mirror_x(columns = {tail_col: tail_col}),
+            ],
+        ),
+    ],
+)

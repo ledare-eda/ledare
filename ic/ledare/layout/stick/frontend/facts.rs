@@ -106,6 +106,13 @@ pub struct MatchGroup {
     /// Whether it asks for no unrelated conductors over its members' gates
     /// (`NO_UNRELATED_CONDUCTORS`), which `allow_unrelated_conductors` names.
     pub no_unrelated_conductors: bool,
+    /// Whether it asks for a common centroid (`COMMON_CENTROID`), which
+    /// keeps its members' centroids together across the rows, as a gap
+    /// between them that the lowering derives could move them apart.
+    pub common_centroid: bool,
+    /// Whether it asks for equal second moments (`EQUAL_SECOND_MOMENTS`),
+    /// which keep them together so too.
+    pub equal_second_moments: bool,
 }
 
 /// The PDK's layers, by Ledare's names (its descriptor's `layout`).
@@ -316,5 +323,7 @@ fn match_group(group: &MatchGroupProto) -> MatchGroup {
         members,
         equal_metal_coverage: asks(match_group::Geometry::EQUAL_METAL_COVERAGE),
         no_unrelated_conductors: asks(match_group::Geometry::NO_UNRELATED_CONDUCTORS),
+        common_centroid: asks(match_group::Geometry::COMMON_CENTROID),
+        equal_second_moments: asks(match_group::Geometry::EQUAL_SECOND_MOMENTS),
     }
 }

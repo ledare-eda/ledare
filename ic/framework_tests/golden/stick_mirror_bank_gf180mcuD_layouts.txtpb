@@ -11,18 +11,3 @@
 # file with
 #   bazel run //ic/ledare/layout:golden_update
 # See "Changing what layout code draws" in ic/ledare/docs/layout.md.
-
-entries {
-  name: "mirror_bank gf180mcuD"
-  drawn {
-    sha256: "714a7b897906ce91a8efdf3ff538cd50f67738d5429536a402158e86282cf16b"
-    shapes: 2724
-    pins: 6
-    cells: 1
-    bbox { x0: -34.49 y0: -0.16 x1: 39.335 y1: 29.04 }
-    description_sha256: "ae84256f6a36ea35b4839705f436a1983fe2ed262b0d0327b69f06d115e76ba5"
-    pins_sha256: "4254458cdbb56c1a80d4aaf64bbd1c5e787ebb94f2fd8d6bc536f63717199e56"
-    shapes_sha256: "ea9ff1fdb4c864723298989d80d4d73a76bb07cf3297a284b9b6a2141fb170c6"
-    other_sha256: "56b3a1a100c34ebb3e7055f9242ff4ebf43e4c26433114e99ac7c50d36b4aca1"
-  }
-}

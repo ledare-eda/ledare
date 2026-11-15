@@ -2336,28 +2336,34 @@ items setting it aside (every site would have to, and a new one would forget).
 
 **Gaps held equal are a statement by the rows' names, `alike(*gaps, why=...)`,
 which any client may state and the sign-off table lists; a routing picture's
-`draw` states it for the picture.** Each gap is named by the row above it and
-the row below it, two adjacent rows of one frame, and a statement holds two gaps
-or more, each once, for a reason (`Alike`, refused otherwise by `stated_problem`
-and `Layout.state`). The lowering reads each statement once, into the gaps'
-places among its rows (`least_gaps.stated_alike`), in the order stated, and
-holds each set equal in its solve and in its errors' rooms, a gap that the
-layout pins holding the others as wide ("A gap between native rows is pinned, or
-at least a value, ..."). `draw` states one for each set of gaps that the
-picture's declarations keep each other's images, in `_gaps_together`'s order,
-for the reason that they do, so a picture's gaps held equal are its statements
-as an author's would be. `finish` records each with its gaps' widths as drawn,
-measured between the rows' envelopes as the rows finally stand in the cell, not
-the statement's or the solve's value (cell.proto's `gaps_alike`), and the
-sign-off table lists them in Rules beside Symmetry, on a line of their own,
-"Gaps held equal" (verification.md, "A layout's gaps held equal have a line of
-the sign-off table, ..."). *Rejected:* the gaps by their places among the rows,
-as an argument of the lowering's (`alike`), as before (an argument that no
-request names, and an index that a placement's other rows shift); the statement
-by the picture's declaration (the lowering can't read a declaration, and no
-other client has one); a statement that only `draw` makes, which the sign-off
-leaves out (authored routing in Python may hold gaps equal as well, and what the
-lowering held should be read where its result is).
+`draw` states it for the picture, and Stick's expansion gives it of a diagram's
+symmetry statements.** Each gap is named by the row above it and the row below
+it, two adjacent rows of one frame, and a statement holds two gaps or more, each
+once, for a reason (`Alike`, refused otherwise by `stated_problem` and
+`Layout.state`). The lowering reads each statement once, into the gaps' places
+among its rows (`least_gaps.stated_alike`), in the order stated, and holds each
+set equal in its solve and in its errors' rooms, a gap that the layout pins
+holding the others as wide ("A gap between native rows is pinned, or at least a
+value, ..."). `draw` states one for each set of gaps that the picture's
+declarations keep each other's images, in `_gaps_together`'s order, for the
+reason that they do, so a picture's gaps held equal are its statements as an
+author's would be; Stick's expansion gives one so for a diagram's statements
+(`Expanded.statements`), which its caller states, of a statement whose
+correspondence pairs nodes, as a statement compares points, not rows, and
+refuses pinned images that the rows place at different widths, as `draw` does
+(`_held_images`), comparing widths as placed, not the lengths stated. `finish`
+records each with its gaps' widths as drawn, measured between the rows'
+envelopes as the rows finally stand in the cell, not the statement's or the
+solve's value (cell.proto's `gaps_alike`), and the sign-off table lists them in
+Rules beside Symmetry, on a line of their own, "Gaps held equal"
+(verification.md, "A layout's gaps held equal have a line of the sign-off table,
+..."). *Rejected:* the gaps by their places among the rows, as an argument of
+the lowering's (`alike`), as before (an argument that no request names, and an
+index that a placement's other rows shift); the statement by the picture's
+declaration (the lowering can't read a declaration, and no other client has
+one); a statement that only `draw` makes, which the sign-off leaves out
+(authored routing in Python may hold gaps equal as well, and what the lowering
+held should be read where its result is).
 
 **A spacing keeps two sets of nets a whole number of each layer's least spacing
 apart, which the IR carries and the lowering keeps.** A picture states orders,
@@ -4272,10 +4278,11 @@ format ([stick_format.md](../stick_format.md)), which Stick's front end, the
 Rust crate `stick_frontend` (`ic/ledare/layout/stick/frontend/`), reads,
 evaluates and checks in each variant of its block, and Stick's expansion
 (`ic/ledare/layout/stick/expansion/`) compiles into the rows' declarations and,
-on the placed rows, into the routing IR, its geometry so far: its wires,
-columns, rails, straps and pins, but not yet its orders, symmetry statements,
-other statements and cuts, which it refuses, or for a test alone leaves out and
-says so. No block draws from one yet: their lowering and the blocks' port are
+on the placed rows, into the routing IR, so far its geometry, its wires,
+columns, rails, straps and pins, and its symmetry statements' correspondences,
+but not yet its orders, other statements and cuts, which it refuses, or for a
+test alone leaves out and says so. No block draws from one yet: their lowering
+and the blocks' port are
 [proposals/stick_blocks.md](../proposals/stick_blocks.md), and how the front end
 was built is [proposals/done/stick.md](../proposals/done/stick.md). A change to
 the format, its front end or its expansion reads this section; a change to
@@ -4559,24 +4566,25 @@ track and its net, and where the track holds two of the net's wires by its first
 join too; a via by its column and what the column joins; a strap by its net and
 its ends; what a set of contacts makes of one contact by its wire and the rows'
 name of the contact; a correspondence by its statement's text as `print` writes
-it, after its frame's name where the layout has several, as two statements of
-one word over the same lines may differ only in their columns and `about` (the
-mirror bank's two `half_turn`s within `[r3, r2]`); and a statement that the
-graph holds, a `left_of` or an `above` among them, by its text as `print` writes
-it, which is also the label that the lowering's reasons quote. A name that two
-things would share is refused, as a fault of the rule. The rows' contacts, rails
-and objects keep the rows' names, the request's pins and objects, which the
-expansion selects by row, kind, net and order, never by their spelling, as the
-lowering reads none (proposals/lowering.md, "Names are the clients' keys"). The
-graph lists its nodes and segments in the order of the text, as the solve breaks
-its ties in the graph's order ("The metric solve breaks its ties in the graph's
-order"). The provenance gives each name its entry's text range and what it is in
-the diagram's words, which the diagnostics at the diagram's places and the
-reports in its names read (proposals/stick_blocks.md, steps 3 and 6).
-*Rejected:* a picture's fall-back to a count (`N+3`, `.2`, a collector's
-`bus0`), which an edit elsewhere moves, so that a statement or a report can't
-name its thing for good; the provenance in graph.proto (the IR keeps no client's
-syntax, proposals/lowering.md, "A program on a general IR").
+it, without its `when`, which says only where it exists, after its frame's name
+where the layout has several, as two statements of one word over the same lines
+may differ only in their columns and `about` (the mirror bank's two `half_turn`s
+within `[r3, r2]`); and a statement that the graph holds, a `left_of` or an
+`above` among them, by its text as `print` writes it, which is also the label
+that the lowering's reasons quote. A name that two things would share is
+refused, as a fault of the rule. The rows' contacts, rails and objects keep the
+rows' names, the request's pins and objects, which the expansion selects by row,
+kind, net and order, never by their spelling, as the lowering reads none
+(proposals/lowering.md, "Names are the clients' keys"). The graph lists its
+nodes and segments in the order of the text, as the solve breaks its ties in the
+graph's order ("The metric solve breaks its ties in the graph's order"). The
+provenance gives each name its entry's text range and what it is in the
+diagram's words, which the diagnostics at the diagram's places and the reports
+in its names read (proposals/stick_blocks.md, steps 3 and 6). *Rejected:* a
+picture's fall-back to a count (`N+3`, `.2`, a collector's `bus0`), which an
+edit elsewhere moves, so that a statement or a report can't name its thing for
+good; the provenance in graph.proto (the IR keeps no client's syntax,
+proposals/lowering.md, "A program on a general IR").
 
 **The expansion takes the front end's judgements of the text from the `Variant`,
 the images of the symmetry statements' points and the pairs that the written
@@ -4587,8 +4595,12 @@ shields on the text alone, ..."); the `Variant` carries what it finds
 (proposals/stick_blocks.md, step 2), and the expansion refines it on the placed
 rows: two sets of contacts that are images into their contacts' pairs, the
 leftmost of one with the rightmost of the other under `mirror_x` and
-`half_turn`, and an order between two things into the graph's orders between
-their nodes and segments. What it judges itself needs the rows: a set whose
+`half_turn`, a statement's sets that may give its centre into the two contacts
+of its `about`, and an order between two things into the graph's orders between
+their nodes and segments. Of each symmetry statement it reads `Judged`: its
+points' images, its lines' images, from which it finds the gaps that it keeps
+each other's images, whether its centre is free across its lines, and the sets
+that may give its centre. What it judges itself needs the rows: a set whose
 image has another number of contacts as placed, a column between two bands' ends
 that the rows' widths order against its text, and a matched group whose
 centroids the derived gaps could move apart, as `draw` refuses a picture's.
@@ -4598,6 +4610,32 @@ gains it, which the expansion then reads, as the dependency runs that way alone
 *Rejected:* the expansion judging the text again (two implementations of one
 rule, which could disagree on a diagram); the expansion reading the `Document`
 (it reads a `Variant` alone, "The front end's results are typed by stage, ...").
+
+**A symmetry statement's correspondence takes its centre from two contacts that
+the graph holds as pins: a written `about`'s, which binds; else of the first set
+and its image that the front end lists for it and the rows place in equal
+numbers; a statement that needs its centre across the columns alone, a
+`mirror_x` or one free across its lines, may take them from a half of its
+frame's rows and the other half.** The lowering reads `about` from its graph's
+pins, as a picture's are its drawn bundles' contacts. A written `about` on a
+`half_turn` is its sets' first contacts, refused at its place where the graph
+doesn't take one, and no other centre is searched: a centre that the text
+states, about a point off the rows' middle, isn't replaced by one that the
+expansion finds, which a probe showed lowering at x = 0 where `about` asked for
+x = -1020 nm. Else the front end lists each set and its image among the
+statement's points, two before one that is its own image, contacts before gate
+straps (`Judged::centres`), and where its points hold none and only the centre
+across the columns is needed, each set of a left half and the right half's of
+the partner net, whose rows' placement mirrors them about the frame's axis, as a
+picture's `_about` takes a bundle anywhere in its frame: the StrongARM's half
+turn of four tracks and the folded cascode's three of channels hold no set. A
+statement that pairs nodes and has none is refused at its place. *Rejected:* a
+pin added for the centre alone (the lowering refuses a pin that nothing meets);
+a written `about` that falls back to another centre (above); refusing a turn
+over tracks alone (the four would be); a set of a row without halves as its own
+image across the columns (its contacts needn't stand about the axis); the axis's
+x from the placed rows (the IR states no coordinate, "The routing IR states no
+coordinate; typed objects place what is given").
 
 **The front end's results are typed by stage: `read` gives a `Document`,
 `switches` and `evaluate` a variant's `Switches` and `Values`, and `resolve` a

@@ -165,14 +165,14 @@ fn main() {
     assert!(out.contains(&format!("cuts.stk:11:46: {cuts}")), "{out}");
     assert!(!tmp.join("cuts.binpb").exists());
 
-    // Its `cuts` left out, as a test alone asks, and the symmetry
-    // statements, which it holds none of.
+    // Its `cuts` left out, as a test alone asks, and the other statements,
+    // which it holds none of.
     let left = run_with(
         &runfiles,
         "cuts",
         &path("cuts_rows.binpb"),
         &path("cuts_left_out.binpb"),
-        &["--leave-out=symmetry,cuts"],
+        &["--leave-out=statements,cuts"],
     );
     let out = String::from_utf8_lossy(&left.stdout);
     let err = String::from_utf8_lossy(&left.stderr);
