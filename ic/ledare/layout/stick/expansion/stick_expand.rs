@@ -28,6 +28,12 @@
 //! it writes the `Expanded` as text there too, as the fixtures' golden
 //! holds it (`stick_expansion::text::describe`), which ic/framework_tests'
 //! golden of the seven diagrams' expansions holds.
+//!
+//! With `--free=<track>,...` or `--free=*`, it leaves out the orders between
+//! each two of those tracks, or of all, that the written order binds
+//! (`stick_expansion::expand_freeing`): the search's own mode, which no
+//! build, nor the harness's draw, nor the framework's entry passes, and
+//! which the `Expanded` records (`freed`).
 
 use std::collections::BTreeMap;
 use std::process::ExitCode;
@@ -51,6 +57,8 @@ struct Args {
     output: String,
     /// Where to write the `Expanded` as text too, if anywhere.
     text: Option<String>,
+    /// What the search frees.
+    free: stick_expansion::Free,
 }
 
 fn args() -> Result<Args, String> {
@@ -71,6 +79,17 @@ fn args() -> Result<Args, String> {
         ));
     };
     let text = flags.remove("--text");
+    let free = match flags.remove("--free").as_deref() {
+        None => stick_expansion::Free::Nothing,
+        Some("*") => stick_expansion::Free::All,
+        Some(labels) => stick_expansion::Free::Tracks(
+            labels
+                .split(',')
+                .filter(|l| !l.is_empty())
+                .map(String::from)
+                .collect(),
+        ),
+    };
     let mut take = |flag: &str| {
         flags
             .remove(flag)
@@ -78,6 +97,7 @@ fn args() -> Result<Args, String> {
     };
     let args = Args {
         text,
+        free,
         diagram: take("--diagram")?,
         descriptors: take("--descriptors")?,
         message: take("--message")?,
@@ -146,7 +166,7 @@ fn run() -> Result<bool, String> {
         let evaluated = evaluate(&document, &values, pdk.clone())?;
         let switches = switches(&document, &values, pdk);
         let resolved = resolve(&document, &switches, &evaluated, &facts)?;
-        stick_expansion::expand(&resolved, &rows, &facts)
+        stick_expansion::expand_freeing(&resolved, &rows, &facts, &args.free)
     });
     match found {
         Ok(expanded) => {

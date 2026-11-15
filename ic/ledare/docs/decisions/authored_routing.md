@@ -4936,6 +4936,27 @@ internals for its work and its levels, as a probe's patches of its modules did
 (they hold for one version of its code, and the lowering is to report them
 itself); a report's own failure kinds (two vocabularies for one outcome).
 
+**The expansion's freeing is the search's own mode: `stick_expand --free=`
+leaves out the orders between each two freed tracks that the written order
+binds, keeping every other; no build, nor the harness's draw, nor the
+framework's entry passes it; and a freed expansion and its draw report say what
+was freed, so that neither is taken for a build's.** The search for a better
+track order (proposals/stick_blocks.md, step 6b) has the lowering choose the
+order of a channel's tracks, or of all, and writes what it chose back as edits
+of the text, which it then lowers strictly, as a build does; the freed lowering
+proposes, never draws a block. The expansion knows which of the graph's orders
+state two tracks' written order (`Bound::Tracks`), so it leaves them out itself
+(`Free`, `expand_freeing`), and records it (`Expanded.freed`), which the draw
+report copies (`DrawReport.freed`); the tracks' orders against the bands, the
+straps and the columns, and the diagram's own `left_of` and `above`, stay. A
+label that no track of the variant has is refused. *Rejected:* the caller
+dropping the graph's orders by their labels, as a scratch probe did (it would
+parse the names, and drop a diagram's own `above` between two tracks with them);
+a statement of the format that frees tracks (an order per diagram is the text's,
+and a freed order is no layout that a block may draw: "A diagram's orders narrow
+the lowering's choices and never keep a layout legal, ..."); a build's option to
+free (the layout would depend on the lowering's choice, which no text records).
+
 **Stick's expansion writes a variant's rows' declarations as Python's API writes
 them, each made and checked by the rows' crate's own parsers and checks, and
 names what a diagram doesn't from its labels, never from a count: a ring by its

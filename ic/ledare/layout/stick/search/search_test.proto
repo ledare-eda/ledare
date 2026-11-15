@@ -1,0 +1,9 @@
+// The parameters that the search's tests read their diagrams with, of
+// which no formula reads anything.
+edition = "2023";
+
+package ledare.stick_search_test;
+
+message SearchTestParameters {
+  int32 count = 1;
+}

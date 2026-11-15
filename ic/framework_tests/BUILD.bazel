@@ -1,5 +1,3 @@
-load("@protobuf//bazel:proto_library.bzl", "proto_library")
-load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
@@ -2070,20 +2068,10 @@ py_test(
     ],
 )
 
-# The draw report: what drawing one declared variant of a block from a
-# stick diagram gives (stick_draw_report.proto), which the search for a
-# better track order reads of each lowering (proposals/stick_blocks.md,
-# step 6b), and the program that writes it on the harness's draw.
-proto_library(
-    name = "stick_draw_report_proto",
-    srcs = ["stick_draw_report.proto"],
-)
-
-py_proto_library(
-    name = "stick_draw_report_py_pb2",
-    deps = [":stick_draw_report_proto"],
-)
-
+# The program that draws one declared variant of a block from a stick
+# diagram and writes its draw report (draw_report.proto, which the search
+# owns in ic/ledare/layout/stick/search), which the search for a better
+# track order reads of each lowering (proposals/stick_blocks.md, step 6b).
 # Every variant's files that the program reads of the diagrams' blocks, and
 # the programs that it runs.
 _STICK_DRAW_DATA = [
@@ -2101,11 +2089,11 @@ py_library(
     srcs = ["stick_draw_report.py"],
     data = _STICK_DRAW_DATA,
     deps = [
-        ":stick_draw_report_py_pb2",
         ":stick_layouts",
         "//ic/ledare/layout/routing/lowering",
         "//ic/ledare/layout/routing/lowering:lowering_py_pb2",
         "//ic/ledare/layout/stick/expansion:expansion_py_pb2",
+        "//ic/ledare/layout/stick/search:draw_report_py_pb2",
         "//tools/python:protobuf",
         "@rules_python//python/runfiles",
     ] + depset([d for deps in _STICK_BLOCK_DEPS.values() for d in deps]).to_list(),
@@ -2178,8 +2166,29 @@ py_test(
     ],
     deps = [
         ":stick_draw_report_library",
-        ":stick_draw_report_py_pb2",
+        "//ic/ledare/layout/stick/search:draw_report_py_pb2",
         "//tools/python:protobuf",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# The search for a better track order of a block's diagram, on one declared
+# variant (stick_search.py, which runs //ic/ledare/layout/stick/search's
+# program with the variant's files and the draw program): `bazel run
+# //ic/framework_tests:stick_search -- --block=B --pdk=P --output=DIR
+# [--variant=V] [--diagram=PATH] [--jobs=N]`. Manual, as the designer runs
+# it, never a build or a test.
+py_binary(
+    name = "stick_search",
+    testonly = True,
+    srcs = ["stick_search.py"],
+    data = [
+        ":stick_draw_report",
+        "//ic/ledare/layout/stick/search:stick_search",
+    ],
+    tags = ["manual"],
+    deps = [
+        ":stick_draw_report_library",
         "@rules_python//python/runfiles",
     ],
 )

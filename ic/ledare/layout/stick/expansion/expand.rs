@@ -88,7 +88,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use buffa::{EnumValue, MessageField};
 use expansion_rust_proto::ledare::stick::{
-    ColumnIndex, Expanded, FrameIndex, Origin, TrackIndex, WireIndex,
+    ColumnIndex, Expanded, FrameIndex, Freed, Origin, TrackIndex, WireIndex,
 };
 use graph_rust_proto::ledare::routing::{
     Export, Graph, Node, Pin, Segment, Via, node, pin, segment,
@@ -124,6 +124,69 @@ use stations::Station;
 /// states on the layout; or the diagnostics, at the diagram's places, of
 /// what it refuses.
 pub fn expand(variant: &Variant, rows: &Rows, facts: &Facts) -> Result<Expanded, Vec<Diagnostic>> {
+    expand_freeing(variant, rows, facts, &Free::Nothing)
+}
+
+/// Which tracks a search frees of their orders against each other: the
+/// search's own mode of the expansion, which no build, nor the harness's
+/// draw, nor the framework's entry takes (decisions/authored_routing.md,
+/// "The expansion's freeing is the search's own mode, ...").
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Free {
+    /// None: every two tracks of a frame keep their written order, as a
+    /// build draws them.
+    Nothing,
+    /// The tracks of these labels: of each two of them, the orders that the
+    /// written order binds are left out, the lowering choosing theirs.
+    Tracks(BTreeSet<String>),
+    /// Every track.
+    All,
+}
+
+impl Free {
+    /// Whether the track labelled `label` is freed.
+    pub fn frees(&self, label: &str) -> bool {
+        match self {
+            Free::Nothing => false,
+            Free::Tracks(labels) => labels.contains(label),
+            Free::All => true,
+        }
+    }
+}
+
+/// [`expand`], with the orders between each two tracks that `free` frees
+/// left out (`Bound::Tracks`), and the freed tracks recorded in the
+/// `Expanded` (`freed`), so that what draws from it is never taken for a
+/// build's. Every other order stays: of the tracks against the bands, the
+/// straps and the columns, and of the diagram's own `left_of` and `above`.
+/// A label of `free` that no track of the variant has is refused.
+pub fn expand_freeing(
+    variant: &Variant,
+    rows: &Rows,
+    facts: &Facts,
+    free: &Free,
+) -> Result<Expanded, Vec<Diagnostic>> {
+    if let Free::Tracks(labels) = free {
+        let tracks: BTreeSet<&str> = variant
+            .things
+            .iter()
+            .filter(|t| matches!(t.def, Def::Track(_)))
+            .filter_map(|t| t.label.as_deref())
+            .collect();
+        let unknown: Vec<Diagnostic> = labels
+            .iter()
+            .filter(|l| !tracks.contains(l.as_str()))
+            .map(|l| {
+                Diagnostic::new(
+                    Span::default(),
+                    format!("`{l}`, which the search frees, labels no track of this variant"),
+                )
+            })
+            .collect();
+        if !unknown.is_empty() {
+            return Err(unknown);
+        }
+    }
     let placed = Placed::new(rows);
     let lines = Lines::new(variant);
     let mut expander = Expander {
@@ -151,6 +214,7 @@ pub fn expand(variant: &Variant, rows: &Rows, facts: &Facts) -> Result<Expanded,
         paired: BTreeSet::new(),
         join_vias: BTreeMap::new(),
         statement_origins: Vec::new(),
+        free,
         diagnostics: Vec::new(),
     };
     expander.find_stations();
@@ -204,6 +268,17 @@ pub fn expand(variant: &Variant, rows: &Rows, facts: &Facts) -> Result<Expanded,
         abut: written.abut,
         pins_at: written.pins_at,
         frames,
+        freed: match free {
+            Free::Nothing => MessageField::none(),
+            Free::Tracks(labels) => MessageField::some(Freed {
+                tracks: labels.iter().cloned().collect(),
+                ..Default::default()
+            }),
+            Free::All => MessageField::some(Freed {
+                all: true,
+                ..Default::default()
+            }),
+        },
         ..Default::default()
     })
 }
@@ -267,6 +342,8 @@ struct Taken<'a> {
 }
 
 pub(crate) struct Expander<'a> {
+    /// The tracks whose orders against each other are left out.
+    free: &'a Free,
     variant: &'a Variant,
     placed: Placed<'a>,
     lines: Lines,
@@ -365,8 +442,11 @@ impl Expander<'_> {
                             .iter()
                             .map(|&w| {
                                 let wire = variant.wire(w);
+                                let range = variant.thing(w).range;
                                 WireIndex {
                                     name: self.wire_name(w),
+                                    start: range.start,
+                                    end: range.end,
                                     net: wire.net.clone(),
                                     layer: wire.layer.clone(),
                                     stops: self
