@@ -28,6 +28,21 @@ Range = tuple[int, int, int, int]
 Place = tuple[int, int]
 
 
+def stacked(size: int, space: int) -> str:
+    """The refusal of cuts `size` wide `space` apart whose pitch isn't
+    positive, where `places` would place them: where it divides a range by
+    the pitch, of 0, or takes a place that the cuts that it took before
+    leave free, as a cut at a pitch under 1 nm rules out no place, its own
+    included, which would be taken again and again; and where cuts.py's
+    `contact_cuts` grows the shapes that a cut lands on by the pitch, below
+    0, to an empty rectangle."""
+    return (
+        f"cuts {size / 1000:g} um wide and {space / 1000:g} um apart, whose pitch, "
+        f"{(size + space) / 1000:g} um, isn't positive, stand on each other where "
+        "the lowering places as many as fit"
+    )
+
+
 @dataclass(frozen=True)
 class Enclosures:
     """How far a cut's conductor below and its conductor above must enclose
@@ -155,7 +170,10 @@ def places(
     `others`; `array_space` apart instead where they are an array of at
     least `array_cuts` both ways (GF180MCU's V*.2b), and on the `grid`, on
     which every shape, cut, bound and size must stand, as a layout's do,
-    else a LayoutError, a refusal of the request's geometry.
+    else a LayoutError, a refusal of the request's geometry; and a
+    LayoutError too where it would place cuts at a pitch, `size` and the
+    space between them, that isn't positive (`stacked`), as they would
+    stand on each other.
     `origin` is the single cut that they replace. Two places or more
     exactly where `fits` finds room for two, and none elsewhere, the single
     cut staying, so that the lowering leaves no single cut that the
@@ -360,6 +378,8 @@ def _paired(
         candidates = [p for p in sorted(tried) if placeable(p)]
         if not candidates:
             break
+        if pitch <= 0:
+            raise LayoutError(stacked(size, space))
         p = min(
             candidates, key=lambda p: (*rank((2 * p[0] + size, 2 * p[1] + size)), p)
         )
@@ -581,9 +601,13 @@ def _centred(
     towards the bottom left where `origin` is at the range's centre."""
     x0, y0, x1, y1 = r
     pitch = size + space
+    if pitch == 0:
+        raise LayoutError(stacked(size, space))
     columns, rows = (x1 - x0) // pitch + 1, (y1 - y0) // pitch + 1
     if array_space and min(columns, rows) >= array_cuts:
         pitch = size + array_space
+        if pitch == 0:
+            raise LayoutError(stacked(size, array_space))
         columns, rows = (x1 - x0) // pitch + 1, (y1 - y0) // pitch + 1
 
     def start(low: int, high: int, count: int, towards: int) -> int:
@@ -627,6 +651,8 @@ def _outward(
         return (*rank((2 * p[0] + size, 2 * p[1] + size)), p)
 
     candidates = _candidates(found, others, size, space)
+    if candidates and size + space <= 0:
+        raise LayoutError(stacked(size, space))
     while candidates:
         x, y = min(candidates, key=key)
         chosen.append((x, y))

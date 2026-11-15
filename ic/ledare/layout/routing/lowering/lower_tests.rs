@@ -2,11 +2,13 @@
 //! command line (2) and help (0), as lower.py's argparse reads them; a
 //! request that it can't read (4), that doesn't decode, of no kind or that
 //! its conversion refuses (1), in lower.py's words, a path that isn't UTF-8
-//! among them; one that it can't lower yet (3), its trace begun; and a
-//! result written whole or not at all, beside it under a name as long as
-//! lower.py's.
+//! among them; one that draws (0), its result and its trace the Python's;
+//! and a result written whole or not at all, beside it under a name as long
+//! as lower.py's.
 
 use std::os::unix::fs::PermissionsExt;
+
+use sha2::{Digest, Sha256};
 
 use super::*;
 
@@ -218,12 +220,12 @@ fn wire_request() -> lowering::Request {
 }
 
 #[test]
-fn a_request_that_it_cant_lower_yet_is_3_its_trace_begun() {
-    // A wire between two pins (`wire_request`), whose decide pass draws,
-    // which the port doesn't lower yet: its trace the single-cut pass's
-    // assembly's event and its discovery's, and the decide pass's, as the
-    // Python's (scratch/step7c/probe.py's `tall_kinds`).
-    let here = directory("not_yet");
+fn a_request_that_draws_is_0_its_result_and_trace_the_pythons() {
+    // A wire between two pins (`wire_request`), whose decide pass draws:
+    // its result the Python's, by its bytes' SHA-256, and its trace the
+    // single-cut pass's assembly's event and its discovery's, and the
+    // decide pass's, with what it drew (scratch/step8/tall.py).
+    let here = directory("drawn");
     let message = lowering::LoweringRequest {
         request: Some(Kind::First(Box::new(wire_request()))),
         ..Default::default()
@@ -233,9 +235,17 @@ fn a_request_that_it_cant_lower_yet_is_3_its_trace_begun() {
         &here,
         &message.encode_to_vec(),
     );
+    assert_eq!((status, err.as_str()), (0, ""));
+    let digest: String = Sha256::digest(&out)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
     assert_eq!(
-        (status, out.len(), err),
-        (3, 0, "lower: first not yet ported\n".to_string())
+        (out.len(), digest.as_str()),
+        (
+            150,
+            "6412d74d6e9798959f53c57190fde2ac2b16699aead752931210bfa96b36ba3a"
+        )
     );
     let written = std::fs::read(here.join("first").join("0.first.binpb")).expect("its trace");
     let trace = Trace::decode_from_slice(&written).expect("a trace");
@@ -246,6 +256,7 @@ fn a_request_that_it_cant_lower_yet_is_3_its_trace_begun() {
         .map(|e| match &e.kind {
             Some(Event::Assembled(_)) => "assembled",
             Some(Event::Discovered(_)) => "discovered",
+            Some(Event::Drawn(_)) => "drawn",
             _ => "another",
         })
         .collect();
@@ -253,7 +264,13 @@ fn a_request_that_it_cant_lower_yet_is_3_its_trace_begun() {
         (trace.entry.as_str(), kinds.as_slice()),
         (
             "first",
-            &["assembled", "discovered", "assembled", "discovered"][..]
+            &[
+                "assembled",
+                "discovered",
+                "assembled",
+                "discovered",
+                "drawn"
+            ][..]
         )
     );
 }

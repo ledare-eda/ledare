@@ -1,9 +1,7 @@
 """Tests the comparison of the Python lowering with the Rust that replaces it
 (compare.py): on the curated corpus whole, each request lowered both ways,
-those that fail, decide or give a room before a drawing's cuts the same,
-and each of the others, first requests and drawings that the Rust stops at
-their cuts (`contact_cuts`, step 8), "not yet" by its entry, every event
-before them the same; a conflict's message rendered from the
+each the same, as none has a matched device's first cut, where the Rust
+stops (step 8b); a conflict's message rendered from the
 Rust's own fields, the same, a factor or a bound that only the text shows
 differing, and a Python message that its fields don't render the
 comparison's own fault; each request's Python run made in a process of its
@@ -36,7 +34,6 @@ import contextlib
 import errno
 import io
 import os
-import re
 import resource
 import subprocess
 import tempfile
@@ -79,28 +76,6 @@ def _files() -> runfiles.Runfiles:
 _FILES = _files()
 _HERE = "_main/ic/ledare/layout/routing/lowering"
 _CORPUS = Path(str(_FILES.Rlocation(f"{_HERE}/corpus_whole")))
-
-
-# The curated corpus's requests that the Rust lowers as the Python does, by
-# their lines' starts (corpus.py's `CURATED`): those that fail, decide or
-# give a room before a drawing's cuts, where the port stops (step 8).
-_SAME = (
-    "frames [0] first:",
-    "matched-band [0] first:",
-    "needed-room [0] room:",
-    "needed-room [1] needed_room:",
-    "needed-room [2] needed_room:",
-    "no-gaps-would-do [0] first:",
-    "no-gaps-would-do [1] room:",
-    "refused [0] first:",
-    "row-named-y [0] first:",
-    "row-named-y [1] room:",
-    "square [0] first:",
-    "unanchored [0] first:",
-    "unfilled [0] first:",
-    "unseparated [0] first:",
-    "vias-stated [0] first:",
-)
 
 
 def _requests() -> list[lowering_pb2.LoweringRequest]:
@@ -191,29 +166,13 @@ class CompareTest(unittest.TestCase):
             self.assertRegex(lines[0], r"^the library's key [0-9a-f]{64}$")
             each = lines[1:-1]
             self.assertEqual(len(each), len(requests))
-            # The requests that the Rust lowers whole, the same; each of the
-            # others not yet, every event but the drawing's own the same.
-            entries = {"first": 0, "drawing": 0, "room_of": 0, "needed_room": 0}
-            names = {"room": "room_of"}
-            for line, request in zip(each, requests, strict=True):
-                if line.startswith(_SAME):
-                    self.assertTrue(line.endswith(": same"), line)
-                    continue
-                kind = str(request.WhichOneof("request"))
-                entry = names.get(kind, kind)
-                found = re.search(
-                    r": not yet: \w+: (\d+) of (\d+) events the same$", line
-                )
-                self.assertIsNotNone(found, line)
-                assert found is not None
-                same, total = int(found[1]), int(found[2])
-                self.assertEqual(same, total - 1, line)
-                entries[entry] += 1
-            by_entry = ", ".join(f"{e} {c}" for e, c in sorted(entries.items()) if c)
+            # Each request the same: the Rust lowers each whole.
+            for line in each:
+                self.assertTrue(line.endswith(": same"), line)
             self.assertEqual(
                 lines[-1],
-                f"{len(requests)} requests: {len(_SAME)} the same, 0 differ, "
-                f"0 malformed, {len(requests) - len(_SAME)} not yet ({by_entry})",
+                f"{len(requests)} requests: {len(requests)} the same, 0 differ, "
+                "0 malformed, 0 not yet (none)",
             )
             made = lines[0].split()[-1]
             self.assertTrue((cache / made).is_dir())

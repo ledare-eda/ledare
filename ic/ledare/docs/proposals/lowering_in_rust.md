@@ -530,10 +530,14 @@ rooms and the failures.
     stretch by spaces and raises a `ValueError`, where the crate `statements`
     words the problem as for any other net, a known difference that a test pins.
   - `cut_room.places` refuses a shape, a cut or bounds off the grid with a
-    `LayoutError`, which no call of cuts.py's reaches; the Rust returns it in
-    the same words (`cut_room::OffGrid`). A result holds it as a refusal of the
-    request (lowering.proto's `Refused`, of kind REQUEST), as the Python's, and
-    any other `ValueError` is a bug's, no result: MR 11.7's binary exits 3.
+    `LayoutError`, which cuts.py's `contact_cuts` reaches where a shape that a
+    cut lands on, another cut near it or the cut's size stands off the grid,
+    and, since step 8a, cuts at a pitch, their size and the space between them,
+    that isn't positive, where it would place them (`stacked`); the Rust returns
+    each in the same words (`cut_room::Refused`). A result holds it as a refusal
+    of the request (lowering.proto's `Refused`, of kind REQUEST), as the
+    Python's, and any other `ValueError` is a bug's, no result: MR 11.7's binary
+    exits 3.
   - A conflict's factor of more than 4,300 digits, which no message holds (the
     decoding refuses more): the Python fails as it writes the conflict's text,
     when its `ConstraintError` is made (`Conflict.describe` writes each factor
@@ -1146,6 +1150,108 @@ else of `//...` reruns.
     and the rooms). It compares whole traces and every result, the failures
     among them; `lower` stops nowhere. Two or three MRs; cut_room_test's random
     mirrored cases come over to Rust.
+
+    Of those lines, what step 7 and the early start didn't bring is about 1,000:
+    cuts.py's `contact_cuts` with its helpers, realization.py's `drawn_graph`
+    with its checks, and what of assembly.py and passes.py reads them. cut_room
+    is whole already, cut_room_test's random mirrored cases among its tests
+    ("Starting early"), and so are the drawing's checks that step 7 brought with
+    their modules (`check_clusters`, `check_kept_off`, `check_single_cuts`) and
+    via_choices' `drew`. On the full recording, every one of the 1,411 requests
+    that are not yet at 7d calls `contact_cuts` and draws: 4 of them fill a
+    via's cuts there, 1 drops two vias' that clash, 14 have a via whose first
+    cut is a matched device's, which `around` holds to the PDK's figure (all on
+    gf180mcuD), and 15 state shields. Two MRs, each with its mark on the full
+    recording:
+
+    - 8a, the drawing but a matched via's metal: `contact_cuts`' fill of each
+      via's first cut as many as fit (`_contact`, `_fitting_cuts` on cut_room's
+      `places`, `_halfway`, `_clashing`, `_cuts_drawn`, `_drawing`), the shields
+      that the whole drawing keeps (`_Shields`, through the crate `statements`'
+      `unshielded_columns`, and `_shrink`), the drawing's check of its arrays,
+      `drawn_graph` with its checks (`_check_exports`, `_at_edges`,
+      `_check_open`, `_check_drawable` and the keep-off's), the trace's `drawn`
+      event, and the passes' drawings with their check of single cuts (`_drew`).
+      A drawing one of whose vias' first cut is a matched device's, which a
+      figure of `around` encloses, stops at its cuts. Every request but those 14
+      is the same. With it, the request-level cases that need a drawing: the
+      review's request of 7d (two matched gates of 2^32 × 2^31 nm under equal
+      coverage, no routing, which draws) and 7d's refusals where a request
+      reaches them now. 7c's mutation of the chosen pads (`Pads.choose`), which
+      the drawing's fills read, is equivalent in the passes that draw: each
+      choice holds one option there, whose pads the assembly already put at each
+      node as the first option's;
+    - 8b, a matched via's metal: its cuts on its one cut's line (`_on_line`),
+      the metal that encloses them by the figure where it keeps every other
+      net's space (`_matched_metal`, `_enclosing`, `_keeps_space`, `_space`),
+      two nets' such metal apart (`_apart`), and its joins to its net's metal
+      (`_unjoined`, `_joined`, `_bridges`, `_beside`). No request is not yet,
+      and `lower` stops nowhere. With it, as decided during 8a: a footprint's
+      shape refused, in both programs, where the 64-bit `Rect` takes the solve's
+      coordinates (`Footprint::shape`, Exactness), a restriction of the input
+      that the lowering.proto entry records; and two bare exceptions of step 6's
+      modules that 8a found, each refused where the Python raises: a cut of no
+      size (`primitives.via`, through graph_footprints' `_via_pads`) and a cut
+      space below 0 (`via_rows.two_cuts`), where the Rust panics.
+
+    Status: 8a is in: cuts.py's `contact_cuts` but a matched via's metal (the
+    crate `cuts`: `_contact`, `_fitting_cuts` on cut_room's `places`,
+    `_halfway`, `_clashing`, `_cuts_drawn`, `_drawing`, and the shields that the
+    whole drawing keeps, `_Shields` through the crate `statements`'
+    `unshielded_columns`, with `_shrink`); realization.py's `drawn_graph` with
+    its checks (`_check_exports`, `_at_edges`, `_check_open`, `_check_drawable`
+    and the keep-off's), in the crate `realization`; the trace's `drawn` event;
+    assembly.py's realization of a pass that draws, its cuts, the drawing's
+    check of its arrays and what it draws; and the passes' drawings, a first
+    request's, its decide pass's where nothing is open, its draw pass's and a
+    drawing request's, with their check of single cuts (`_drew`). A drawing one
+    of whose contacts' vias' first cut is a matched device's, a figure of
+    `around`, stops there, as `_on_line` would put its cuts on its one cut's
+    line (8b). Refused in both programs, in the same words, where the Python
+    raised a bare exception or never returned on a decodable request: cuts at a
+    pitch, their size and the space between them, that isn't positive, where
+    cut_room would place them, as `_centred` divided a range by a pitch of 0, a
+    bare ZeroDivisionError, `_outward` and `_paired` took a place that the cuts
+    that they took left free, again and again, as a cut at such a pitch rules
+    out no place, its own included, and `contact_cuts` grew the shapes that a
+    cut lands on by a pitch below 0 to an empty rectangle, a bare ValueError:
+    "cuts 0.15 um wide and -1 um apart, whose pitch, -0.85 um, isn't positive,
+    stand on each other where the lowering places as many as fit"
+    (`cut_room.stacked`), each where its condition is met, before it divides,
+    loops or grows, so that none takes a result away; a request whose cuts'
+    pitch is below 0 but whose vias' rooms hold no place still draws. `_halfway`
+    snaps each bound by the rules' `_core`, as an i64, which no request passes:
+    each one cut stands on its via's point, the middle of the via's pads, which
+    the proof holds within the decks' 32 bits before the cuts are filled
+    (`_cornered`, of every routed conductor of a named net, and the reading
+    names each via's), so each bound is within 2^31 nm and half the space, and a
+    nm, of 0. On the full recording, of its 2,262 requests, 2,248 are the same,
+    0 differ, 0 are malformed, and 14 are not yet, each with a via whose first
+    cut is a matched device's, all on gf180mcuD: 9 drawing requests and 5 first
+    requests. The same are 1,397 more than 7d's: 565 drawing requests and 832
+    first requests that draw, each to its result, every event the same, and none
+    fails after its cuts, where the drawing checks what it draws.
+    decided_cases.py's requests, which the passes' tests hold the Rust to, reach
+    what the recording doesn't: a drawing's exports and its cell refused, the
+    review's matched gates of 2^63 nm^2 under equal coverage of 7d, which draw,
+    a gate of nearly the whole plane whose area under m1 the drawn wire takes
+    past the 128 bits in which the rules measure it, refused in the drawing's
+    check (7d's A) and one 100 um^2 short, which draws, the cuts' pitch of 0,
+    below 0, where the Python never returned, and above, two vias in parallel,
+    the first request-level fills of a via's cuts, a shielded net's m3 drawn
+    before the routing at the right end of 64 bits, wider than them, and with no
+    routing, each drawn, and a pin exported alone, drawn, and in a finished
+    cell, refused; and contact_cuts' own cases, from the Python's answers, of
+    the paths that the recording takes in 5 requests or none: the fills, the
+    vias that share their shapes or clash, the shields that the cuts keep or
+    lose, and the refusals. 7d's D, B and F stay held by 7d's unit cases: the
+    requests tried for D, a row pinned off the grid, and for F, a band past 64
+    bits, meet the Constraints' conflicts or refusals first, and no request was
+    tried for B. The shields' check that the cuts keep (the crate `statements`'
+    `unshielded_columns`) computes what the Python's int does on any shapes
+    drawn before the routing, as no routing need hold a shielded net's metal
+    within the decks' 32 bits: a column's middle, a strip's width and height, a
+    gap beside it and the room for a wire, exact past 64 bits.
 
 09. **The small suite's expected results:** for each request of MR 11.8's
     curated corpus, its result as textproto; the update command; and the test
