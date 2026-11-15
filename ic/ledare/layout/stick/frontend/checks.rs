@@ -349,38 +349,21 @@ impl<'v> Index<'v> {
         found
     }
 
-    /// Each wire of track `x` and wire of track `y` that pass each other
-    /// left to right on one layer, of `layers` where it names them, and the
-    /// layer: both with columns at their ends, whose places overlap, where
-    /// the written order binds two tracks top to bottom (stick_format.md,
-    /// "What the order binds"). Other wires' places need distances.
-    pub(crate) fn passing(&self, x: Id, y: Id, layers: Option<&[String]>) -> Vec<(Id, Id, String)> {
-        let runs = |t: Id| -> Vec<(Id, String, X, X)> {
-            self.variant
-                .track(t)
-                .wires
-                .iter()
-                .filter_map(|&w| {
-                    let wire = self.variant.wire(w);
-                    let joins: Vec<&Join> = wire.joins.iter().flat_map(Item::joins).collect();
-                    let place = |j: &Join| match j {
-                        Join::Via(v) => self.column.get(&self.variant.via(*v).column).copied(),
-                        _ => None,
-                    };
-                    let (first, last) = (place(joins.first()?)?, place(joins.last()?)?);
-                    Some((w, wire.layer.clone(), first.min(last), first.max(last)))
-                })
-                .collect()
-        };
+    /// Each wire of track `x` and wire of track `y` on one layer, of
+    /// `layers` where it names them, and the layer: where the written order
+    /// binds two tracks of a frame top to bottom, on each layer where both
+    /// have metal (stick_format.md, "What the order binds").
+    pub(crate) fn sharing(&self, x: Id, y: Id, layers: Option<&[String]>) -> Vec<(Id, Id, String)> {
+        let theirs = &self.variant.track(y).wires;
         let mut found = Vec::new();
-        let theirs = runs(y);
-        for (w1, l1, a1, b1) in runs(x) {
-            if !layers.is_none_or(|l| l.contains(&l1)) {
+        for &w1 in &self.variant.track(x).wires {
+            let l1 = &self.variant.wire(w1).layer;
+            if !layers.is_none_or(|l| l.contains(l1)) {
                 continue;
             }
-            for (w2, l2, a2, b2) in &theirs {
-                if l1 == *l2 && a1 < *b2 && *a2 < b1 {
-                    found.push((w1, *w2, l1.clone()));
+            for &w2 in theirs {
+                if self.variant.wire(w2).layer == *l1 {
+                    found.push((w1, w2, l1.clone()));
                 }
             }
         }
@@ -2260,7 +2243,7 @@ impl<'a> Checker<'a> {
     }
 
     /// `left_of` or `above`: two things, not against what the written order
-    /// binds ([`Index::overlap`], [`Index::passing`]).
+    /// binds ([`Index::overlap`], [`Index::sharing`]).
     fn ordered(&mut self, kind: &StatementKind, a: Id, b: Id, range: Span) {
         let layers = match kind {
             StatementKind::LeftOf { layers, .. } | StatementKind::Above { layers, .. } => {
@@ -2333,12 +2316,12 @@ impl<'a> Checker<'a> {
                 if fx != fy || hx < hy {
                     return;
                 }
-                if !self.ix.passing(x, y, layers.as_deref()).is_empty() {
+                if let Some((.., layer)) = self.ix.sharing(x, y, layers.as_deref()).first() {
                     self.fail(
                         range,
                         format!(
-                            "{} stands below {} by the order of `rows`, as their wires pass each \
-                             other on one layer: this statement is against the written order",
+                            "{} stands below {} by the order of `rows`, as both have wires on \
+                             {layer}: this statement is against the written order",
                             self.name(x),
                             self.name(y)
                         ),
@@ -2352,8 +2335,8 @@ impl<'a> Checker<'a> {
 /// The pairs that the written order binds in `variant` ([`Bound`]), as the
 /// checks of `left_of` and `above` judge them: of each frame, each two of
 /// its columns whose metal overlaps in height on one layer, each two of its
-/// tracks whose wires pass each other on one layer, both with columns at
-/// their ends, and each column against each band whose height it reaches.
+/// tracks, a row's own among them, on each layer where both have wires, and
+/// each column against each band whose height it reaches.
 pub(crate) fn bound(variant: &Variant, facts: &Facts) -> Vec<Bound> {
     let ix = Index::new(variant, facts);
     let mut found = Vec::new();
@@ -2386,7 +2369,7 @@ pub(crate) fn bound(variant: &Variant, facts: &Facts) -> Vec<Bound> {
             .collect();
         for (i, &upper) in tracks.iter().enumerate() {
             for &lower in &tracks[i + 1..] {
-                let wires = ix.passing(upper, lower, None);
+                let wires = ix.sharing(upper, lower, None);
                 if !wires.is_empty() {
                     found.push(Bound::Tracks {
                         upper,

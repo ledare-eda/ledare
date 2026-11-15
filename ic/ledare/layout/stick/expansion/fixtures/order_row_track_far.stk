@@ -1,0 +1,18 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(top, pair, lower, ground),
+                right_end(top, pair, lower, ground),
+                c1 := column("vss", to = "bottom"),
+                c2 := column("vss"),
+            ],
+            rows = [
+                top := rail("vss"),
+                pair := row("M1 M2", above = [t := track(wire("vss", c1, c2))], sd = "up"),
+                lower := row("M0", sd = "down"),
+                ground := rail("vss", c2),
+            ],
+        ),
+    ],
+)

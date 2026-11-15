@@ -1,10 +1,10 @@
 # Proposal: blocks drawn from stick diagrams, and the pictures removed
 
-Status: proposed; steps 1, 1b, 2a to 2f are built, the rest isn't, and step 2's
-acceptance waits on three variants that the lowering stops at (2f, below). Step
-2 is detailed below into six MRs, 2a to 2f
-([Step 2 in detail](#step-2-in-detail)); steps 3 to 7 are to be detailed as step
-2 lands. What step 2 needs has landed: Stick's front end
+Status: proposed; steps 1, 1b and 2 are built, the rest isn't: step 2 is done,
+the harness's list empty since a frame's tracks keep their written order
+strictly (2f, below). Step 2 is detailed below into six MRs, 2a to 2f
+([Step 2 in detail](#step-2-in-detail)); steps 3 to 8 are to be detailed as they
+come. What step 2 needs has landed: Stick's front end
 ([done/stick.md](done/stick.md)), the rows' placement in Rust
 ([done/rows_in_rust.md](done/rows_in_rust.md)), which reads `declarations.proto`
 and gives the placed rows (`placed.proto`), and the general IR and its messages
@@ -97,6 +97,11 @@ against their blocks.
    written order binds. The diagram stays in the harness's list until its fix
    lands, and step 2 is done when the list is empty
    (decisions/authored_routing.md, "A diagram that the lowering fails on, ...").
+   So it went: the current DAC and the folded cascode left more open choices
+   than the lowering could complete, and the convention changed, a frame's
+   tracks keeping their written order strictly (decisions/authored_routing.md,
+   "A diagram's orders narrow the lowering's choices and never keep a layout
+   legal, ...").
 
 ## Steps
 
@@ -177,6 +182,26 @@ against their blocks.
 
 6. **Reports in the diagram's names,** after lowering.md's step 6: each open
    choice's value, and the conflicts, by the diagram's labels and places.
+
+   6b. **The search for a better order of a channel's tracks,** which the
+   designer runs, never part of a build, before the pictures are removed, as the
+   user asks it built before this proposal is done. A frame's tracks keep their
+   written order strictly (decisions/authored_routing.md, "A diagram's orders
+   narrow the lowering's choices and never keep a layout legal, ..."), which
+   costs area where another order would pack better. The search frees one
+   channel's tracks at a time, the rest of the diagram strict, lowers every
+   declared variant on each PDK, and proposes an order of the channel's tracks,
+   and a merge of two tracks into one where no variant's wires on them pass each
+   other. It lowers the proposal strictly in every variant and shows the text's
+   diff, with a table of each variant's area and lowering time against the
+   diagram's; the designer accepts it into the text, or doesn't, and no lockfile
+   records it. Its premise is the StrongARM's: its tracks `t_M1_d_M10_d` and
+   `t_outp_outn_latch` written as one track took three of its variants, both of
+   gf180mcuD's and sky130A's four-track one, from +1.4 to +3.4 % over the order
+   that the lowering chose freely to +0.7 to +0.9 %, and sky130A's two-track
+   variant from +1.0 to +1.6 %, the 0.6 % that it costs, which is why the search
+   shows every variant. Its design is to be detailed: whether one channel freed
+   at a time finishes within the lowering's limits is being measured.
 
 7. **The pictures removed:** the `pictures/` package and renaming.py but
    `fingerprints`, which the double tail's authored test uses, the edit tool,
@@ -937,6 +962,25 @@ than about 3,000 lines, as the pictures' functions that it follows are about
   256 on gf180mcuD, every layout that lowers drawn the same. The strap's landing
   at its rail's end, which the format states too, waits for step 8.
 
+  Then the strict order of a frame's tracks, which closed step 2: every two
+  tracks of a frame, a row's `above` and `below` among them, are bound on each
+  layer where both have wires, whether or not their wires pass each other, and
+  every track against the bands, a row's own against those beyond its row
+  (stick_format.md, "What the order binds"; decisions/authored_routing.md, "A
+  diagram's orders narrow the lowering's choices and never keep a layout legal,
+  ..."). `resolve`'s `bound` gives every such pair (`Bound::Tracks`), and its
+  check of `above` refuses one that stands a track below another of its frame
+  where both have wires on one of its layers; the expansion states every such
+  pair, and each track of a row's `above` or `below` against the nearest band
+  beyond its row on each side and the straps on those bands' lines (fixtures
+  order_unpassing, order_row_track and order_row_track_far). A track is a place
+  in the order, not a height: nothing holds its wires at one height. The current
+  DAC lowers at 4368.0 µm² on gf180mcuD and 2601.5 µm² on sky130A, and the
+  folded cascode at 3714.3 µm², against its picture's 3739.7 µm²; the
+  StrongARM's four variants grow by 1.0 to 3.4 %, and the others keep their
+  areas. All 20 variants pass `finish`, DRC and LVS: the harness's list is
+  empty.
+
 Step 1b, 2b, 2d and 2e each change the front end as well as the expansion. 2a
 comes after step 1, whose crate it adds to; 2a and 2b come in order, then 2c,
 after step 1b. 2d comes before 2f, as a shield and a `clear` hold through the
@@ -1038,8 +1082,10 @@ not everything that it draws.
   separately placed landing stacks on one terminal joined by overlays (the
   divider's heads on gf180mcuD, a cut of via1 each side of the label). `cuts` is
   room for cuts in one via, not two landings.
-- That runs which a picture draws on one line stand at one height, where the
-  diagram writes them as two tracks.
+- That runs which a picture draws on one line stand at one height. A diagram
+  writes them as one track, a place in the order whose wires the lowering may
+  stand at different heights; the lowering never held a picture's runs on one
+  line at one height either, as it reads no line.
 - Where along a rail a column lands (a picture says it only at a rail's end).
 - That two columns whose heights do not overlap stand at one place. They may;
   nothing says that they do.
@@ -1058,7 +1104,7 @@ not everything that it draws.
 | Tap row with its rail and its `tap(...)` | `name := rail(net, contact_rows = , width = )` |
 | `ring(...)` around rows | `ring = ` on the rail that is its bottom, naming the rail that is its top |
 | `resistors(...)`, `capacitors(...)` | `name := resistors(pattern, body := rail(net), turned = [...])`, `name := capacitors(pattern, contacts = side, turned = [...])`, its side the one that `capacitors(..., contacts=)` declares; terminals joined by straps |
-| Channel line (a line outside every row's brackets) with runs | `name := track(...)` in `rows` |
+| Channel line (a line outside every row's brackets) with runs | `name := track(...)` in `rows`, its runs its wires: runs on one line, which share a place in the order, are one track |
 | Run on a channel line that today may stand inside the row's outline, over its narrower fingers: its landing on the contact's access (the `•` beside the label) is not on the line next to the row, and every nearer line is empty in that landing's columns | `track(...)` in that row's `above` / `below`, by itself; the line's other runs stay in `rows` |
 | Run on a line inside a row's brackets, with `↑` / `↓` labels | `track(...)` in that row's `above` / `below`, by the arrow and not by which of the band's lines it is drawn on |
 | Named column, or an unnamed vertical run | `name := column(net)` in `columns` |

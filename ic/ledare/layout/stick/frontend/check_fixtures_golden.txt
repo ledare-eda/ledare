@@ -254,10 +254,13 @@ gaps_and_orders.stk:46:9: this statement names `a` twice (in gf180mcuD, sky130A)
 gaps_and_orders.stk:47:9: `b` stands right of `a` by the order of `columns`, as their metal on m3 overlaps in height: this statement is against the written order (in gf180mcuD, sky130A)
         left_of(b, a),
         ^^^^^^^^^^^^^
-gaps_and_orders.stk:49:9: `low` stands below `high` by the order of `rows`, as their wires pass each other on one layer: this statement is against the written order (in gf180mcuD, sky130A)
+gaps_and_orders.stk:49:9: `low` stands below `high` by the order of `rows`, as both have wires on m2: this statement is against the written order (in gf180mcuD, sky130A)
         above(low, high),
         ^^^^^^^^^^^^^^^^
-gaps_and_orders.stk:51:9: `d` stands right of `c` by the order of `columns`, as their metal on m3 overlaps in height: this statement is against the written order (in gf180mcuD, sky130A)
+gaps_and_orders.stk:51:9: `landing` stands below `high` by the order of `rows`, as both have wires on m2: this statement is against the written order (in gf180mcuD, sky130A)
+        above(landing, high),
+        ^^^^^^^^^^^^^^^^^^^^
+gaps_and_orders.stk:53:9: `d` stands right of `c` by the order of `columns`, as their metal on m3 overlaps in height: this statement is against the written order (in gf180mcuD, sky130A)
         left_of(d, c, layers = ["m3"]),
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 

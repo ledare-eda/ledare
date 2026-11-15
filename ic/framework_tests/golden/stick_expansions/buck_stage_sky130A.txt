@@ -2272,12 +2272,33 @@ orders:
   left_of(lx, vss)/lx/t_lx_lower-t_lx_upper/vss/bottom-ringtop: lx/t_lx_lower-t_lx_upper left of vss/bottom-ringtop on m3, own, labelled left_of(lx, vss)
   left_of(lx, well)/lx/t_lx_lower-t_lx_upper/well@mid: lx/t_lx_lower-t_lx_upper left of well@mid on m3, own, labelled left_of(lx, well)
   left_of(lx, well)/lx/t_lx_lower-t_lx_upper/well@vdd_lower: lx/t_lx_lower-t_lx_upper left of well@vdd_lower on m3, own, labelled left_of(lx, well)
+  above(t_pg_upper, t_lx_upper)/t_pg_upper.pg/upper.pg.gate.0.via/t_lx_upper.lx/upper.lx.sd.1-upper.lx.sd.2: t_pg_upper.pg/upper.pg.gate.0.via above t_lx_upper.lx/upper.lx.sd.1-upper.lx.sd.2 on m2, own, labelled above(t_pg_upper, t_lx_upper)
+  above(t_pg_upper, t_lx_lower)/t_pg_upper.pg/upper.pg.gate.0.via/t_lx_lower.lx/lower.lx.sd.1-lower.lx.sd.2: t_pg_upper.pg/upper.pg.gate.0.via above t_lx_lower.lx/lower.lx.sd.1-lower.lx.sd.2 on m2, own, labelled above(t_pg_upper, t_lx_lower)
+  above(t_pg_upper, t_pg_lower)/t_pg_upper.pg/upper.pg.gate.0.via/t_pg_lower.pg/lower.pg.gate.0.via: t_pg_upper.pg/upper.pg.gate.0.via above t_pg_lower.pg/lower.pg.gate.0.via on m2, own, labelled above(t_pg_upper, t_pg_lower)
+  above(t_pg_upper, t_lx_nrow)/t_pg_upper.pg/upper.pg.gate.0.via/t_lx_nrow.lx/nrow.lx.sd.1-nrow.lx.sd.2: t_pg_upper.pg/upper.pg.gate.0.via above t_lx_nrow.lx/nrow.lx.sd.1-nrow.lx.sd.2 on m2, own, labelled above(t_pg_upper, t_lx_nrow)
+  above(t_pg_upper, t_ng_nrow)/t_pg_upper.pg/upper.pg.gate.0.via/t_ng_nrow.ng/nrow.ng.gate.0.via: t_pg_upper.pg/upper.pg.gate.0.via above t_ng_nrow.ng/nrow.ng.gate.0.via on m2, own, labelled above(t_pg_upper, t_ng_nrow)
+  above(t_lx_upper, t_lx_lower)/t_lx_upper.lx/upper.lx.sd.1-upper.lx.sd.2/t_lx_lower.lx/lower.lx.sd.1-lower.lx.sd.2: t_lx_upper.lx/upper.lx.sd.1-upper.lx.sd.2 above t_lx_lower.lx/lower.lx.sd.1-lower.lx.sd.2 on m2, own, labelled above(t_lx_upper, t_lx_lower)
+  above(t_lx_upper, t_pg_lower)/t_lx_upper.lx/upper.lx.sd.1-upper.lx.sd.2/t_pg_lower.pg/lower.pg.gate.0.via: t_lx_upper.lx/upper.lx.sd.1-upper.lx.sd.2 above t_pg_lower.pg/lower.pg.gate.0.via on m2, own, labelled above(t_lx_upper, t_pg_lower)
+  above(t_lx_upper, t_lx_nrow)/t_lx_upper.lx/upper.lx.sd.1-upper.lx.sd.2/t_lx_nrow.lx/nrow.lx.sd.1-nrow.lx.sd.2: t_lx_upper.lx/upper.lx.sd.1-upper.lx.sd.2 above t_lx_nrow.lx/nrow.lx.sd.1-nrow.lx.sd.2 on m2, own, labelled above(t_lx_upper, t_lx_nrow)
+  above(t_lx_upper, t_ng_nrow)/t_lx_upper.lx/upper.lx.sd.1-upper.lx.sd.2/t_ng_nrow.ng/nrow.ng.gate.0.via: t_lx_upper.lx/upper.lx.sd.1-upper.lx.sd.2 above t_ng_nrow.ng/nrow.ng.gate.0.via on m2, own, labelled above(t_lx_upper, t_ng_nrow)
+  above(t_lx_lower, t_pg_lower)/t_lx_lower.lx/lower.lx.sd.1-lower.lx.sd.2/t_pg_lower.pg/lower.pg.gate.0.via: t_lx_lower.lx/lower.lx.sd.1-lower.lx.sd.2 above t_pg_lower.pg/lower.pg.gate.0.via on m2, own, labelled above(t_lx_lower, t_pg_lower)
+  above(t_lx_lower, t_lx_nrow)/t_lx_lower.lx/lower.lx.sd.1-lower.lx.sd.2/t_lx_nrow.lx/nrow.lx.sd.1-nrow.lx.sd.2: t_lx_lower.lx/lower.lx.sd.1-lower.lx.sd.2 above t_lx_nrow.lx/nrow.lx.sd.1-nrow.lx.sd.2 on m2, own, labelled above(t_lx_lower, t_lx_nrow)
+  above(t_lx_lower, t_ng_nrow)/t_lx_lower.lx/lower.lx.sd.1-lower.lx.sd.2/t_ng_nrow.ng/nrow.ng.gate.0.via: t_lx_lower.lx/lower.lx.sd.1-lower.lx.sd.2 above t_ng_nrow.ng/nrow.ng.gate.0.via on m2, own, labelled above(t_lx_lower, t_ng_nrow)
+  above(t_pg_lower, t_lx_nrow)/t_pg_lower.pg/lower.pg.gate.0.via/t_lx_nrow.lx/nrow.lx.sd.1-nrow.lx.sd.2: t_pg_lower.pg/lower.pg.gate.0.via above t_lx_nrow.lx/nrow.lx.sd.1-nrow.lx.sd.2 on m2, own, labelled above(t_pg_lower, t_lx_nrow)
+  above(t_pg_lower, t_ng_nrow)/t_pg_lower.pg/lower.pg.gate.0.via/t_ng_nrow.ng/nrow.ng.gate.0.via: t_pg_lower.pg/lower.pg.gate.0.via above t_ng_nrow.ng/nrow.ng.gate.0.via on m2, own, labelled above(t_pg_lower, t_ng_nrow)
+  above(t_lx_nrow, t_ng_nrow)/t_lx_nrow.lx/nrow.lx.sd.1-nrow.lx.sd.2/t_ng_nrow.ng/nrow.ng.gate.0.via: t_lx_nrow.lx/nrow.lx.sd.1-nrow.lx.sd.2 above t_ng_nrow.ng/nrow.ng.gate.0.via on m2, own, labelled above(t_lx_nrow, t_ng_nrow)
+  above(vdd_upper, t_pg_upper)/native.vdd_upper.rail/t_pg_upper.pg/upper.pg.gate.0.via: native.vdd_upper.rail above t_pg_upper.pg/upper.pg.gate.0.via, own, labelled above(vdd_upper, t_pg_upper)
+  above(t_pg_upper, mid)/t_pg_upper.pg/upper.pg.gate.0.via/native.mid.rail: t_pg_upper.pg/upper.pg.gate.0.via above native.mid.rail, own, labelled above(t_pg_upper, mid)
   above(upper, t_lx_upper)/row.upper/t_lx_upper.lx/upper.lx.sd.1-upper.lx.sd.2: row.upper above t_lx_upper.lx/upper.lx.sd.1-upper.lx.sd.2, own, labelled above(upper, t_lx_upper)
   above(t_lx_upper, mid)/t_lx_upper.lx/upper.lx.sd.1-upper.lx.sd.2/row.mid: t_lx_upper.lx/upper.lx.sd.1-upper.lx.sd.2 above row.mid, own, labelled above(t_lx_upper, mid)
   above(mid, t_lx_lower)/row.mid/t_lx_lower.lx/lower.lx.sd.1-lower.lx.sd.2: row.mid above t_lx_lower.lx/lower.lx.sd.1-lower.lx.sd.2, own, labelled above(mid, t_lx_lower)
   above(t_lx_lower, lower)/t_lx_lower.lx/lower.lx.sd.1-lower.lx.sd.2/row.lower: t_lx_lower.lx/lower.lx.sd.1-lower.lx.sd.2 above row.lower, own, labelled above(t_lx_lower, lower)
+  above(mid, t_pg_lower)/native.mid.rail/t_pg_lower.pg/lower.pg.gate.0.via: native.mid.rail above t_pg_lower.pg/lower.pg.gate.0.via, own, labelled above(mid, t_pg_lower)
+  above(t_pg_lower, vdd_lower)/t_pg_lower.pg/lower.pg.gate.0.via/native.vdd_lower.rail: t_pg_lower.pg/lower.pg.gate.0.via above native.vdd_lower.rail, own, labelled above(t_pg_lower, vdd_lower)
   above(ringtop, t_lx_nrow)/row.ringtop/t_lx_nrow.lx/nrow.lx.sd.1-nrow.lx.sd.2: row.ringtop above t_lx_nrow.lx/nrow.lx.sd.1-nrow.lx.sd.2, own, labelled above(ringtop, t_lx_nrow)
   above(t_lx_nrow, nrow)/t_lx_nrow.lx/nrow.lx.sd.1-nrow.lx.sd.2/row.nrow: t_lx_nrow.lx/nrow.lx.sd.1-nrow.lx.sd.2 above row.nrow, own, labelled above(t_lx_nrow, nrow)
+  above(ringtop, t_ng_nrow)/native.ringtop.rail/t_ng_nrow.ng/nrow.ng.gate.0.via: native.ringtop.rail above t_ng_nrow.ng/nrow.ng.gate.0.via, own, labelled above(ringtop, t_ng_nrow)
+  above(t_ng_nrow, ringbot)/t_ng_nrow.ng/nrow.ng.gate.0.via/native.ringbot.rail: t_ng_nrow.ng/nrow.ng.gate.0.via above native.ringbot.rail, own, labelled above(t_ng_nrow, ringbot)
 widths:
   width(["vdd"], p().wire_width, layers = ["m2", "m3", "m4"]): [vdd] 1500 nm on m2, m3, m4, labelled width(["vdd"], p().wire_width, layers = ["m2", "m3", "m4"])
   width(["vss"], p().wire_width, layers = ["m2", "m3"]): [vss] 1500 nm on m2, m3, labelled width(["vss"], p().wire_width, layers = ["m2", "m3"])
@@ -4551,17 +4572,43 @@ provenance:
   left_of(lx, vss)/lx/t_lx_lower-t_lx_upper/vss/bottom-ringtop: buck_stage.stk:23:17: the order of `lx` left of `vss`, as `columns` writes them and their metal on m3 overlaps in height
   left_of(lx, well)/lx/t_lx_lower-t_lx_upper/well@mid: buck_stage.stk:24:17: the order of `lx` left of `well`, as `columns` writes them and their metal on m3 overlaps in height
   left_of(lx, well)/lx/t_lx_lower-t_lx_upper/well@vdd_lower: buck_stage.stk:24:17: the order of `lx` left of `well`, as `columns` writes them and their metal on m3 overlaps in height
+  above(t_pg_upper, t_lx_upper)/t_pg_upper.pg/upper.pg.gate.0.via/t_lx_upper.lx/upper.lx.sd.1-upper.lx.sd.2: buck_stage.stk:46:17: the order of `t_pg_upper` above `t_lx_upper`, as the frame's lines write them and both have wires on m2
+  above(t_pg_upper, t_lx_lower)/t_pg_upper.pg/upper.pg.gate.0.via/t_lx_lower.lx/lower.lx.sd.1-lower.lx.sd.2: buck_stage.stk:55:17: the order of `t_pg_upper` above `t_lx_lower`, as the frame's lines write them and both have wires on m2
+  above(t_pg_upper, t_pg_lower)/t_pg_upper.pg/upper.pg.gate.0.via/t_pg_lower.pg/lower.pg.gate.0.via: buck_stage.stk:58:30: the order of `t_pg_upper` above `t_pg_lower`, as the frame's lines write them and both have wires on m2
+  above(t_pg_upper, t_lx_nrow)/t_pg_upper.pg/upper.pg.gate.0.via/t_lx_nrow.lx/nrow.lx.sd.1-nrow.lx.sd.2: buck_stage.stk:71:17: the order of `t_pg_upper` above `t_lx_nrow`, as the frame's lines write them and both have wires on m2
+  above(t_pg_upper, t_ng_nrow)/t_pg_upper.pg/upper.pg.gate.0.via/t_ng_nrow.ng/nrow.ng.gate.0.via: buck_stage.stk:74:30: the order of `t_pg_upper` above `t_ng_nrow`, as the frame's lines write them and both have wires on m2
+  above(t_lx_upper, t_lx_lower)/t_lx_upper.lx/upper.lx.sd.1-upper.lx.sd.2/t_lx_lower.lx/lower.lx.sd.1-lower.lx.sd.2: buck_stage.stk:55:17: the order of `t_lx_upper` above `t_lx_lower`, as the frame's lines write them and both have wires on m2
+  above(t_lx_upper, t_pg_lower)/t_lx_upper.lx/upper.lx.sd.1-upper.lx.sd.2/t_pg_lower.pg/lower.pg.gate.0.via: buck_stage.stk:58:30: the order of `t_lx_upper` above `t_pg_lower`, as the frame's lines write them and both have wires on m2
+  above(t_lx_upper, t_lx_nrow)/t_lx_upper.lx/upper.lx.sd.1-upper.lx.sd.2/t_lx_nrow.lx/nrow.lx.sd.1-nrow.lx.sd.2: buck_stage.stk:71:17: the order of `t_lx_upper` above `t_lx_nrow`, as the frame's lines write them and both have wires on m2
+  above(t_lx_upper, t_ng_nrow)/t_lx_upper.lx/upper.lx.sd.1-upper.lx.sd.2/t_ng_nrow.ng/nrow.ng.gate.0.via: buck_stage.stk:74:30: the order of `t_lx_upper` above `t_ng_nrow`, as the frame's lines write them and both have wires on m2
+  above(t_lx_lower, t_pg_lower)/t_lx_lower.lx/lower.lx.sd.1-lower.lx.sd.2/t_pg_lower.pg/lower.pg.gate.0.via: buck_stage.stk:58:30: the order of `t_lx_lower` above `t_pg_lower`, as the frame's lines write them and both have wires on m2
+  above(t_lx_lower, t_lx_nrow)/t_lx_lower.lx/lower.lx.sd.1-lower.lx.sd.2/t_lx_nrow.lx/nrow.lx.sd.1-nrow.lx.sd.2: buck_stage.stk:71:17: the order of `t_lx_lower` above `t_lx_nrow`, as the frame's lines write them and both have wires on m2
+  above(t_lx_lower, t_ng_nrow)/t_lx_lower.lx/lower.lx.sd.1-lower.lx.sd.2/t_ng_nrow.ng/nrow.ng.gate.0.via: buck_stage.stk:74:30: the order of `t_lx_lower` above `t_ng_nrow`, as the frame's lines write them and both have wires on m2
+  above(t_pg_lower, t_lx_nrow)/t_pg_lower.pg/lower.pg.gate.0.via/t_lx_nrow.lx/nrow.lx.sd.1-nrow.lx.sd.2: buck_stage.stk:71:17: the order of `t_pg_lower` above `t_lx_nrow`, as the frame's lines write them and both have wires on m2
+  above(t_pg_lower, t_ng_nrow)/t_pg_lower.pg/lower.pg.gate.0.via/t_ng_nrow.ng/nrow.ng.gate.0.via: buck_stage.stk:74:30: the order of `t_pg_lower` above `t_ng_nrow`, as the frame's lines write them and both have wires on m2
+  above(t_lx_nrow, t_ng_nrow)/t_lx_nrow.lx/nrow.lx.sd.1-nrow.lx.sd.2/t_ng_nrow.ng/nrow.ng.gate.0.via: buck_stage.stk:74:30: the order of `t_lx_nrow` above `t_ng_nrow`, as the frame's lines write them and both have wires on m2
+  above(vdd_upper, t_pg_upper)/native.vdd_upper.rail/t_pg_upper.pg/upper.pg.gate.0.via: buck_stage.stk:42:30: the order of `t_pg_upper` below `vdd_upper`, the nearest band above its row `upper`
+  above(t_pg_upper, mid)/t_pg_upper.pg/upper.pg.gate.0.via/native.mid.rail: buck_stage.stk:42:30: the order of `t_pg_upper` above `mid`, the nearest band below its row `upper`
   above(upper, t_lx_upper)/row.upper/t_lx_upper.lx/upper.lx.sd.1-upper.lx.sd.2: buck_stage.stk:46:17: the order of `t_lx_upper` below `upper`, the nearest band above it in `rows`
   above(t_lx_upper, mid)/t_lx_upper.lx/upper.lx.sd.1-upper.lx.sd.2/row.mid: buck_stage.stk:46:17: the order of `t_lx_upper` above `mid`, the nearest band below it in `rows`
   above(mid, t_lx_lower)/row.mid/t_lx_lower.lx/lower.lx.sd.1-lower.lx.sd.2: buck_stage.stk:55:17: the order of `t_lx_lower` below `mid`, the nearest band above it in `rows`
   above(t_lx_lower, lower)/t_lx_lower.lx/lower.lx.sd.1-lower.lx.sd.2/row.lower: buck_stage.stk:55:17: the order of `t_lx_lower` above `lower`, the nearest band below it in `rows`
+  above(mid, t_pg_lower)/native.mid.rail/t_pg_lower.pg/lower.pg.gate.0.via: buck_stage.stk:58:30: the order of `t_pg_lower` below `mid`, the nearest band above its row `lower`
+  above(t_pg_lower, vdd_lower)/t_pg_lower.pg/lower.pg.gate.0.via/native.vdd_lower.rail: buck_stage.stk:58:30: the order of `t_pg_lower` above `vdd_lower`, the nearest band below its row `lower`
   above(ringtop, t_lx_nrow)/row.ringtop/t_lx_nrow.lx/nrow.lx.sd.1-nrow.lx.sd.2: buck_stage.stk:71:17: the order of `t_lx_nrow` below `ringtop`, the nearest band above it in `rows`
   above(t_lx_nrow, nrow)/t_lx_nrow.lx/nrow.lx.sd.1-nrow.lx.sd.2/row.nrow: buck_stage.stk:71:17: the order of `t_lx_nrow` above `nrow`, the nearest band below it in `rows`
+  above(ringtop, t_ng_nrow)/native.ringtop.rail/t_ng_nrow.ng/nrow.ng.gate.0.via: buck_stage.stk:74:30: the order of `t_ng_nrow` below `ringtop`, the nearest band above its row `nrow`
+  above(t_ng_nrow, ringbot)/t_ng_nrow.ng/nrow.ng.gate.0.via/native.ringbot.rail: buck_stage.stk:74:30: the order of `t_ng_nrow` above `ringbot`, the nearest band below its row `nrow`
   width(["vdd"], p().wire_width, layers = ["m2", "m3", "m4"]): buck_stage.stk:84:9: the statement width(["vdd"], p().wire_width, layers = ["m2", "m3", "m4"])
   width(["vss"], p().wire_width, layers = ["m2", "m3"]): buck_stage.stk:85:9: the statement width(["vss"], p().wire_width, layers = ["m2", "m3"])
   width(["lx"], p().lx_width, layers = ["m2", "m3"]): buck_stage.stk:86:9: the statement width(["lx"], p().lx_width, layers = ["m2", "m3"])
+  native.vdd_upper.rail: buck_stage.stk:39:17: the rail of `vdd_upper`, as the rows place it
+  native.mid.rail: buck_stage.stk:47:17: the rail of `mid`, as the rows place it
   row.upper: buck_stage.stk:40:17: the bound of `upper`, as the rows place it
   row.mid: buck_stage.stk:47:17: the bound of `mid`, as the rows place it
   row.lower: buck_stage.stk:56:17: the bound of `lower`, as the rows place it
+  native.vdd_lower.rail: buck_stage.stk:62:17: the rail of `vdd_lower`, as the rows place it
   row.ringtop: buck_stage.stk:64:17: the bound of `ringtop`, as the rows place it
   row.nrow: buck_stage.stk:72:17: the bound of `nrow`, as the rows place it
+  native.ringtop.rail: buck_stage.stk:64:17: the rail of `ringtop`, as the rows place it
+  native.ringbot.rail: buck_stage.stk:78:17: the rail of `ringbot`, as the rows place it

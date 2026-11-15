@@ -26,17 +26,24 @@
 //!   is held there by the IR's own relation, ..."). Nor has a column that the
 //!   band's rail is taken on to beyond its end, against that band, as the
 //!   rail's own metal joins it there.
-//! - **A track in `rows`** against the nearest band above it and below it,
-//!   whose order the rows' placement keeps, so that these imply the others:
-//!   of each of its wires, its first piece, or its one stop where it has no
-//!   piece. And against each strap between things side by side on that
+//! - **A track** against the nearest band above it and below it, whose
+//!   order the rows' placement keeps, so that these imply the others: a
+//!   track in `rows` against its neighbours there, and a track of a row's
+//!   `above` or `below`, which may lie over its own row, against the nearest
+//!   band beyond that row on each side; of each of its wires, its first piece, or its one
+//!   stop where it has no piece. And against each strap between things side by side on that
 //!   band's line, a rail that it lands on or a row whose terminals it
 //!   takes, which stands at the band's height (stick_format.md, "Straps"),
 //!   in the same order: of the strap, its first piece, or its one stop. A
 //!   strap that joins two rails end to end is on both rails' lines.
-//! - **Two tracks** whose wires pass each other on one layer
-//!   ([`Bound::Tracks`]): of each two wires that do, a piece of each, the
-//!   upper's above the lower's, on that layer.
+//! - **Two tracks** of a frame, a row's own among them, on each layer
+//!   where both have wires ([`Bound::Tracks`]), every two whether or not
+//!   their wires pass each other: of each two wires on the layer, the first
+//!   piece of each, or its one stop, the upper's above the lower's, on that
+//!   layer. Every pair is stated, whether or not a track stands between them
+//!   on the layer: the clearance that a pair needs, as a `spacing` asks it,
+//!   can exceed what the orders through a track between them keep, which
+//!   only the lowering judges.
 //!
 //! These keep the two things' own runs apart (`own`), as the orders that
 //! the lowering completes do: a run is straight, its pieces of one place
@@ -149,19 +156,20 @@ impl<'a> Expander<'a> {
                     let label = format!("above({}, {})", self.label(*upper), self.label(*lower));
                     let range = variant.thing(*lower).range;
                     for (high, low, layer) in wires {
-                        let (Some(a), Some(b)) = (self.first_piece(*high), self.first_piece(*low))
+                        let (Some(a), Some(b)) = (self.wire_item(*high), self.wire_item(*low))
                         else {
                             continue;
                         };
                         let what = format!(
-                            "the order of {} above {}, as their wires pass each other on {layer}",
+                            "the order of {} above {}, as the frame's lines write them and both \
+                             have wires on {layer}",
                             variant.name(*upper),
                             variant.name(*lower)
                         );
                         self.order(
                             Direction::TOP_TO_BOTTOM,
                             &label,
-                            [a, b],
+                            [a.name, b.name],
                             std::slice::from_ref(layer),
                             true,
                             range,
@@ -641,78 +649,97 @@ impl<'a> Expander<'a> {
         );
     }
 
-    /// The first piece of wire `wire`'s run.
-    fn first_piece(&self, wire: Id) -> Option<String> {
-        self.wires_made
-            .get(&wire)?
-            .pieces
-            .first()
-            .map(|p| p.0.clone())
+    /// What stands for wire `wire` in an order: its first piece, of one
+    /// place across its run, or its one stop where it has no piece.
+    fn wire_item(&self, wire: Id) -> Option<Metal> {
+        let made = self.wires_made.get(&wire)?;
+        match (made.pieces.first(), made.stops.as_slice()) {
+            (Some((piece, ..)), _) => Some(Metal {
+                name: piece.clone(),
+                layers: [self.variant.wire(wire).layer.clone()].into(),
+            }),
+            (None, [stop]) => Some(self.node_metal(stop)),
+            _ => None,
+        }
     }
 
-    /// Each track in a frame's `rows` against the nearest band above it and
-    /// below it, and the straps on their lines: of each of its wires, its
-    /// first piece, or its one stop.
+    /// Each track of a frame against the nearest band above it and below
+    /// it, and the straps on their lines: a track in `rows` against its
+    /// neighbours there, and a track of a row's `above` or `below`, which
+    /// may lie over its own row, against the nearest band beyond that row on
+    /// each side. Of each of its wires, its first piece, or its one stop.
     fn tracks_in_rows(&mut self) {
         let variant = self.variant;
         for &frame in &variant.frames {
             let rows = &variant.frame(frame).rows;
-            for (i, &track) in rows.iter().enumerate() {
-                let Def::Track(t) = &variant.thing(track).def else {
-                    continue;
-                };
-                let band = |id: &&Id| !matches!(variant.thing(**id).def, Def::Track(_));
+            let band = |id: &&Id| !matches!(variant.thing(**id).def, Def::Track(_));
+            for (i, &line) in rows.iter().enumerate() {
                 let above = rows[..i].iter().rev().find(band).copied();
                 let below = rows[i + 1..].iter().find(band).copied();
-                let range = variant.thing(track).range;
-                for &wire in &t.wires {
-                    let Some(made) = self.wires_made.get(&wire) else {
-                        continue;
-                    };
-                    let item = match (made.pieces.first(), made.stops.as_slice()) {
-                        (Some((piece, ..)), _) => Metal {
-                            name: piece.clone(),
-                            layers: [variant.wire(wire).layer.clone()].into(),
-                        },
-                        (None, [stop]) => self.node_metal(stop),
-                        _ => continue,
-                    };
-                    for (band, upper) in [(above, true), (below, false)] {
-                        let Some(band) = band else { continue };
-                        self.strap_orders(track, &item, band, upper);
-                        let Some(object) = self.obstacle(band, &item, range) else {
-                            continue;
-                        };
-                        let (items, label, how) = if upper {
-                            (
-                                [object, item.name.clone()],
-                                format!("above({}, {})", self.label(band), self.label(track)),
-                                "below",
-                            )
-                        } else {
-                            (
-                                [item.name.clone(), object],
-                                format!("above({}, {})", self.label(track), self.label(band)),
-                                "above",
-                            )
-                        };
-                        let what = format!(
-                            "the order of {} {how} {}, the nearest band {} it in `rows`",
-                            variant.name(track),
-                            variant.name(band),
-                            if upper { "above" } else { "below" }
-                        );
-                        self.order(
-                            Direction::TOP_TO_BOTTOM,
-                            &label,
-                            items,
-                            &[],
-                            true,
-                            range,
-                            what,
-                        );
+                match &variant.thing(line).def {
+                    Def::Track(_) => self.track_against(line, above, below, None),
+                    Def::Row(row) => {
+                        for &track in row.above.iter().chain(&row.below) {
+                            self.track_against(track, above, below, Some(line));
+                        }
                     }
+                    _ => {}
                 }
+            }
+        }
+    }
+
+    /// Track `track` below band `above` and above band `below`, and the
+    /// straps on their lines; `row` is the row whose `above` or `below`
+    /// holds it, beyond which the bands stand.
+    fn track_against(&mut self, track: Id, above: Option<Id>, below: Option<Id>, row: Option<Id>) {
+        let variant = self.variant;
+        let range = variant.thing(track).range;
+        let Def::Track(t) = &variant.thing(track).def else {
+            return;
+        };
+        for &wire in &t.wires {
+            let Some(item) = self.wire_item(wire) else {
+                continue;
+            };
+            for (band, upper) in [(above, true), (below, false)] {
+                let Some(band) = band else { continue };
+                let side = if upper { "above" } else { "below" };
+                let nearest = match row {
+                    Some(row) => format!("the nearest band {side} its row {}", variant.name(row)),
+                    None => format!("the nearest band {side} it in `rows`"),
+                };
+                self.strap_orders(track, &item, band, upper, &nearest);
+                let Some(object) = self.obstacle(band, &item, range) else {
+                    continue;
+                };
+                let (items, label, how) = if upper {
+                    (
+                        [object, item.name.clone()],
+                        format!("above({}, {})", self.label(band), self.label(track)),
+                        "below",
+                    )
+                } else {
+                    (
+                        [item.name.clone(), object],
+                        format!("above({}, {})", self.label(track), self.label(band)),
+                        "above",
+                    )
+                };
+                let what = format!(
+                    "the order of {} {how} {}, {nearest}",
+                    variant.name(track),
+                    variant.name(band),
+                );
+                self.order(
+                    Direction::TOP_TO_BOTTOM,
+                    &label,
+                    items,
+                    &[],
+                    true,
+                    range,
+                    what,
+                );
             }
         }
     }
@@ -721,9 +748,10 @@ impl<'a> Expander<'a> {
     /// by side on `band`'s line, which stands at the band's height, in the
     /// order that the track keeps against the band: below it where `upper`,
     /// the band above the track. Of the strap, its first piece, or its one
-    /// stop, as a run is straight. A strap on a row of resistors' body is on
+    /// stop, as a run is straight; `nearest` says which band it is to the
+    /// track. A strap on a row of resistors' body is on
     /// its row's band, which `rows` names, and its order names the body.
-    fn strap_orders(&mut self, track: Id, item: &Metal, band: Id, upper: bool) {
+    fn strap_orders(&mut self, track: Id, item: &Metal, band: Id, upper: bool, nearest: &str) {
         let variant = self.variant;
         let band = self.lines.band(band);
         let range = variant.thing(track).range;
@@ -761,9 +789,8 @@ impl<'a> Expander<'a> {
             };
             let what = format!(
                 "the order of {} {how} the strap {strap}, which stands at the height of \
-                 {height}, the nearest band {} it in `rows`",
+                 {height}, {nearest}",
                 variant.name(track),
-                if upper { "above" } else { "below" }
             );
             self.order(
                 Direction::TOP_TO_BOTTOM,

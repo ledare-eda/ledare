@@ -11,7 +11,7 @@ layout(
             ],
             rows = [
                 t_n := track(wire("outn", n1, contacts(pair, "outn"), n2)),
-                t_p := track(wire("outp", p1, contacts(pair, "outp"), p2)),
+                t_p := track(wire("outp", p1, contacts(pair, "outp"), p2, layer = "m4")),
                 pair := row("M1 M2", sd = "up"),
                 ground := rail("vss"),
             ],
