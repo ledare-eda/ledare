@@ -168,16 +168,16 @@ fn cuts_close_across_a_gap_they_face_but_not_at_a_corner() {
             2,
         ),
     ] {
-        let closing = closing(&rects, HALF, &[]);
+        let closing = closing(&rects, HALF, &[]).expect("a closing");
         assert_eq!(closing.of, of);
         assert_eq!((closing.x0, closing.y0, closing.step), (-400, -400, 20));
         assert_eq!((closing.labels.width(), closing.labels.height()), size);
         assert_eq!(closing.labels.cells().iter().max(), Some(&clusters));
-        assert_eq!(closed(&rects, HALF), of);
+        assert_eq!(closed(&rects, HALF), Ok(of));
     }
     // The grid's step divides the lengths given too, as the decks' core
     // and narrow figures.
-    let closing = closing(&[cut(0, 0), cut(620, 0)], HALF, &[905, 1860]);
+    let closing = closing(&[cut(0, 0), cut(620, 0)], HALF, &[905, 1860]).expect("a closing");
     assert_eq!(
         (
             closing.of.clone(),
@@ -194,16 +194,47 @@ fn cuts_close_across_a_gap_they_face_but_not_at_a_corner() {
 #[test]
 fn one_cut_closes_alone() {
     // With no half, on a grid of the cut's own size.
-    let closing = closing(&[cut(-1000, 500)], 0, &[]);
+    let closing = closing(&[cut(-1000, 500)], 0, &[]).expect("a closing");
     assert_eq!(closing.of, [0]);
     assert_eq!(closing.step, i128::from(CUT));
     assert_eq!((closing.labels.width(), closing.labels.height()), (1, 1));
 }
 
 #[test]
+fn a_raster_past_its_squares_is_refused() {
+    // At the limit, 31,250 by 32,000 squares, held; a square past it,
+    // 19,019 by 52,579, refused; and a count past 128 bits, refused too
+    // (array_rule.py's `_squares_held`).
+    assert_eq!(held(31_250, 32_000, 1), Ok(()));
+    let past = Unbounded {
+        width: 19_019,
+        height: 52_579,
+        step: 1,
+    };
+    assert_eq!(held(19_019, 52_579, 1), Err(past));
+    assert!(held(i128::MAX, 2, 1).is_err());
+    // A closing that would pass it is refused before its raster is built:
+    // a cut and one far from it, closed by a half that the grid's step, 1,
+    // doesn't divide.
+    let far = closing(
+        &[rect(0, 0, 1, 1), rect(40_000, 40_000, 40_001, 40_001)],
+        3,
+        &[],
+    );
+    assert_eq!(
+        far,
+        Err(Unbounded {
+            width: 40_013,
+            height: 40_013,
+            step: 1
+        })
+    );
+}
+
+#[test]
 #[should_panic(expected = "cuts to close")]
 fn no_cuts_panic_where_the_python_raises() {
-    closing(&[], HALF, &[]);
+    let _ = closing(&[], HALF, &[]);
 }
 
 /// The dumbbell of array_rule.py's narrow test: two squares 12 across, 4
@@ -351,7 +382,7 @@ fn random_arrays_close_as_the_python_does() {
         if rects.is_empty() {
             rects.push(rect(0, 0, 240, 240));
         }
-        let closing = closing(&rects, HALF, &[900, 1860]);
+        let closing = closing(&rects, HALF, &[900, 1860]).expect("a closing");
         let of = closing.of.iter().map(|&o| o as u64);
         for v in [closing.step, closing.x0, closing.y0]
             .map(|v| v as u64)
@@ -399,7 +430,8 @@ fn a_closing_past_the_edge_of_64_bits_is_the_pythons() {
         ],
         100,
         &[],
-    );
+    )
+    .expect("a closing");
     assert_eq!(
         (closing.x0, closing.y0, closing.step, closing.of),
         (-9_223_372_036_854_775_998, -200, 20, vec![0, 1])

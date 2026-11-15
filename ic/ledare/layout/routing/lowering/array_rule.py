@@ -68,13 +68,25 @@ class _Closing(NamedTuple):
         )
 
 
-def _closing(rects: Sequence[Rect], half: int, *lengths: int) -> _Closing:
-    """``rects`` grown by ``half`` each way, merged and shrunk back by as
-    much: a morphological closing, computed on the grid that their
-    coordinates, ``half`` and ``lengths`` share, where a cut is joined to
-    another across a gap of at most twice ``half`` that they face, or
-    through what other cuts' grown squares fill between them, but not where
-    their grown squares meet only at a corner."""
+# The most squares that a closing's raster takes (`_closing`), as its size
+# follows the arrays' reach against the grid that the cuts share, not the
+# cuts' count (decisions/authored_routing.md, "The lowering's requests and
+# its results ... are messages ..."): about 233 times the most that the
+# full recording's requests ask for, 2,072 by 2,072 squares of 5 nm, where
+# the soundness test's reading (`unspaced_arrays`) reads a drawing's cuts;
+# the lowering's own reading (`_read`) asks for 1,226 by 684 at the most.
+_MOST_SQUARES = 10**9
+
+
+def _closing(layer: str, rects: Sequence[Rect], half: int, *lengths: int) -> _Closing:
+    """``rects``, cuts of ``layer``, grown by ``half`` each way, merged and
+    shrunk back by as much: a morphological closing, computed on the grid
+    that their coordinates, ``half`` and ``lengths`` share, where a cut is
+    joined to another across a gap of at most twice ``half`` that they face,
+    or through what other cuts' grown squares fill between them, but not
+    where their grown squares meet only at a corner. Refused where the
+    raster would have more than `_MOST_SQUARES` squares, before it is
+    built."""
     x0 = min(r.x0 for r in rects) - 2 * half
     y0 = min(r.y0 for r in rects) - 2 * half
     step = reduce(
@@ -84,6 +96,7 @@ def _closing(rects: Sequence[Rect], half: int, *lengths: int) -> _Closing:
     )
     width = (max(r.x1 for r in rects) + 2 * half - x0) // step
     height = (max(r.y1 for r in rects) + 2 * half - y0) // step
+    _squares_held(layer, len(rects), half, step, width, height)
     grown = np.zeros((width, height), dtype=np.uint8)
     k = half // step
     for r in rects:
@@ -98,11 +111,26 @@ def _closing(rects: Sequence[Rect], half: int, *lengths: int) -> _Closing:
     return _Closing(labels, of, x0, y0, step)
 
 
-def _closed(rects: Sequence[Rect], half: int) -> list[int]:
-    """Which of the clusters that growing ``rects`` by ``half`` each way,
-    merging them and shrinking them back by as much makes each of them
-    stands in, numbered from 0 (`_closing`)."""
-    return _closing(rects, half).of
+def _squares_held(
+    layer: str, cuts: int, half: int, step: int, width: int, height: int
+) -> None:
+    """Refuse a closing of ``cuts`` cuts of ``layer`` by ``half`` whose
+    raster, ``width`` by ``height`` squares of ``step``, has more than
+    `_MOST_SQUARES` squares, before it is built."""
+    if width * height > _MOST_SQUARES:
+        raise LayoutError(
+            f"{layer}: {cuts} cuts closed by half the arrays' reach, {half} nm, "
+            f"on a grid of {step} nm: {width} by {height} squares, past the "
+            f"{_MOST_SQUARES} that the arrays' rule's raster takes"
+        )
+
+
+def _closed(layer: str, rects: Sequence[Rect], half: int) -> list[int]:
+    """Which of the clusters that growing ``rects``, cuts of ``layer``, by
+    ``half`` each way, merging them and shrinking them back by as much makes
+    each of them stands in, numbered from 0 (`_closing`), refused as it
+    refuses."""
+    return _closing(layer, rects, half).of
 
 
 def _arrayed(tech: Tech, layer: str) -> bool:
@@ -229,7 +257,8 @@ def _read(rects: Sequence[Rect], cut: pdk_pb2.Cut) -> _Read:
         if len(members) < n * n or box.width < extent or box.height < extent:
             continue
         closed: dict[int, list[int]] = defaultdict(list)
-        for i, c in zip(members, _closed([rects[i] for i in members], reach // 2)):
+        of = _closed(cut.name, [rects[i] for i in members], reach // 2)
+        for i, c in zip(members, of):
             closed[c].append(i)
         for group in closed.values():
             inner = Rect.bounding(rects[i] for i in group)
@@ -352,7 +381,9 @@ def _decks(tech: Tech, rects: Sequence[Rect], cut: pdk_pb2.Cut) -> set[tuple[int
         box = Rect.bounding(rects[i] for i in members)
         if len(members) < n * n or min(box.width, box.height) < extent:
             continue
-        closing = _closing([rects[i] for i in members], reach // 2, core, narrow)
+        closing = _closing(
+            cut.name, [rects[i] for i in members], reach // 2, core, narrow
+        )
         clusters: dict[int, list[int]] = defaultdict(list)
         for k, c in enumerate(closing.of):
             clusters[c].append(members[k])

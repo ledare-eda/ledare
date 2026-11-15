@@ -233,8 +233,23 @@ struct Read {
     arrays: BTreeSet<usize>,
 }
 
-/// `rects`, cuts of `cut`'s layer, as the PDK's decks read them (`_read`).
-fn read(rects: &[Rect], cut: &Cut) -> Read {
+/// The refusal of `cuts` cuts of `layer` closed by `half` on a raster past
+/// the squares that it takes (`raster::MOST_SQUARES`), in the Python's words
+/// (`_closing`).
+fn unbounded(layer: &str, cuts: usize, half: i64, raster: raster::Unbounded) -> Error {
+    Error::Layout(format!(
+        "{layer}: {cuts} cuts closed by half the arrays' reach, {half} nm, on a grid of {} nm: \
+         {} by {} squares, past the {} that the arrays' rule's raster takes",
+        raster.step,
+        raster.width,
+        raster.height,
+        raster::MOST_SQUARES
+    ))
+}
+
+/// `rects`, cuts of `cut`'s layer, as the PDK's decks read them (`_read`);
+/// refused where a cluster's closing would pass the raster's squares.
+fn read(rects: &[Rect], cut: &Cut) -> Result<Read, Error> {
     let n = i128::from(cut.array_cuts);
     let (reach, extent) = (cut.array_reach_nm, i128::from(cut.array_extent_nm));
     let pairs = within(rects, cut);
@@ -246,8 +261,11 @@ fn read(rects: &[Rect], cut: &Cut) -> Read {
             continue;
         }
         let inner: Vec<Rect> = members.iter().map(|&i| rects[i]).collect();
+        let half = reach / 2;
+        let of = raster::closed(&inner, half)
+            .map_err(|raster| unbounded(&cut.name, inner.len(), half, raster))?;
         let mut closed: Ordered<usize, Vec<usize>> = Ordered::new();
-        for (&i, c) in members.iter().zip(raster::closed(&inner, reach / 2)) {
+        for (&i, c) in members.iter().zip(of) {
             closed.setdefault(c, Vec::new).push(i);
         }
         for (_, group) in closed.iter() {
@@ -257,11 +275,11 @@ fn read(rects: &[Rect], cut: &Cut) -> Read {
             }
         }
     }
-    Read {
+    Ok(Read {
         pairs,
         cluster,
         arrays,
-    }
+    })
 }
 
 /// The gaps that the arrays' rule asks between two vias on a layer, by the
@@ -272,8 +290,12 @@ pub type Asked = Ordered<(String, BTreeSet<String>), i128>;
 /// The gaps that `cuts`, each with its via's name, or for one drawn before
 /// the lowering its group's (`before`), ask between vias where the
 /// descriptor says how the PDK's decks read cuts as one array
-/// (`_cluster_gaps`).
-fn cluster_gaps(tech: &Tech, cuts: &[(String, Shape)], before: &BTreeSet<String>) -> Asked {
+/// (`_cluster_gaps`); refused as the reading refuses (`read`).
+fn cluster_gaps(
+    tech: &Tech,
+    cuts: &[(String, Shape)],
+    before: &BTreeSet<String>,
+) -> Result<Asked, Error> {
     let mut by: Ordered<String, Vec<(String, Rect)>> = Ordered::new();
     for (owner, shape) in cuts {
         if arrayed(tech, &shape.layer) {
@@ -290,7 +312,7 @@ fn cluster_gaps(tech: &Tech, cuts: &[(String, Shape)], before: &BTreeSet<String>
             pairs,
             cluster,
             arrays,
-        } = read(&rects, cut);
+        } = read(&rects, cut)?;
         let under: BTreeSet<usize> = pairs
             .iter()
             .filter(|&&(i, j)| arrays.contains(&cluster[i]) && nearer(&rects[i], &rects[j], space))
@@ -321,12 +343,13 @@ fn cluster_gaps(tech: &Tech, cuts: &[(String, Shape)], before: &BTreeSet<String>
             found.insert(pair, had.max(need));
         }
     }
-    found
+    Ok(found)
 }
 
 /// The pairs of `rects`, cuts of `cut`'s layer, by their places, that the
-/// PDK's decks read in an array under its space (`_decks`).
-fn decks(tech: &Tech, rects: &[Rect], cut: &Cut) -> BTreeSet<(usize, usize)> {
+/// PDK's decks read in an array under its space (`_decks`); refused where a
+/// cluster's closing would pass the raster's squares.
+fn decks(tech: &Tech, rects: &[Rect], cut: &Cut) -> Result<BTreeSet<(usize, usize)>, Error> {
     let n = i128::from(cut.array_cuts);
     let (space, reach) = (cut.array_space_nm, cut.array_reach_nm);
     let extent = cut.array_extent_nm;
@@ -346,7 +369,9 @@ fn decks(tech: &Tech, rects: &[Rect], cut: &Cut) -> BTreeSet<(usize, usize)> {
             continue;
         }
         let inner: Vec<Rect> = members.iter().map(|&i| rects[i]).collect();
-        let closing = raster::closing(&inner, reach / 2, &[core, narrow]);
+        let half = reach / 2;
+        let closing = raster::closing(&inner, half, &[core, narrow])
+            .map_err(|raster| unbounded(&cut.name, inner.len(), half, raster))?;
         let mut clusters: Ordered<usize, Vec<usize>> = Ordered::new();
         for (k, &c) in closing.of.iter().enumerate() {
             clusters.setdefault(c, Vec::new).push(members[k]);
@@ -382,7 +407,7 @@ fn decks(tech: &Tech, rects: &[Rect], cut: &Cut) -> BTreeSet<(usize, usize)> {
             held.extend(members.iter().filter(|i| arrayed_cuts.contains(i)));
         }
     }
-    pairs
+    Ok(pairs
         .into_iter()
         .filter(|&(i, j)| {
             held.contains(&i)
@@ -390,15 +415,21 @@ fn decks(tech: &Tech, rects: &[Rect], cut: &Cut) -> BTreeSet<(usize, usize)> {
                 && (arrayed_cuts.contains(&i) || arrayed_cuts.contains(&j))
                 && nearer(&rects[i], &rects[j], space)
         })
-        .collect()
+        .collect())
 }
 
 /// Where the PDK's decks would read `cuts`, with those drawn `before` them,
 /// as an array under its space, as they read it (`unspaced_arrays`): each
 /// layer's two cuts that they hold nearer than its space that `before`
 /// alone don't make so, with how far apart they stand. The soundness
-/// test's, which the swap moves here.
-pub fn unspaced_arrays(tech: &Tech, cuts: &[Shape], before: &[Shape]) -> Vec<String> {
+/// test's, which the swap moves here. Refused as the decks' reading refuses
+/// (`decks`), the cuts with those drawn before first, as the Python reads
+/// them.
+pub fn unspaced_arrays(
+    tech: &Tech,
+    cuts: &[Shape],
+    before: &[Shape],
+) -> Result<Vec<String>, Error> {
     let layers: BTreeSet<&str> = cuts
         .iter()
         .filter(|s| arrayed(tech, &s.layer))
@@ -414,14 +445,15 @@ pub fn unspaced_arrays(tech: &Tech, cuts: &[Shape], before: &[Shape]) -> Vec<Str
             .collect();
         let mut rects = old.clone();
         rects.extend(cuts.iter().filter(|s| s.layer == layer).map(|s| s.rect));
-        let under = |rects: &[Rect]| -> BTreeSet<(Edges, Edges)> {
-            decks(tech, rects, cut)
+        let under = |rects: &[Rect]| -> Result<BTreeSet<(Edges, Edges)>, Error> {
+            Ok(decks(tech, rects, cut)?
                 .into_iter()
                 .map(|(i, j)| (key(&rects[i]), key(&rects[j])))
-                .collect()
+                .collect())
         };
-        let had = under(&old);
-        for (a, b) in under(&rects).difference(&had) {
+        let all = under(&rects)?;
+        let had = under(&old)?;
+        for (a, b) in all.difference(&had) {
             let (a, b) = (Rect::new(a.0, a.1, a.2, a.3), Rect::new(b.0, b.1, b.2, b.3));
             let distance =
                 placing::rounded_root(a.squared_distance(&b).expect("cuts within reach"));
@@ -434,7 +466,7 @@ pub fn unspaced_arrays(tech: &Tech, cuts: &[Shape], before: &[Shape]) -> Vec<Str
             ));
         }
     }
-    problems
+    Ok(problems)
 }
 
 /// A footprint's rectangle about its variables (`_offsets`), as its four
@@ -649,14 +681,13 @@ fn array_rule<S: Solver + Clone>(
         }
         // A group is an array where its own cuts make one as the decks count
         // them.
-        let arrays: BTreeSet<String> = groups
-            .iter()
-            .filter(|(_, members)| {
-                let rects: Vec<Rect> = members.iter().map(|(_, s)| s.rect).collect();
-                !read(&rects, cut).arrays.is_empty()
-            })
-            .map(|(name, _)| name.clone())
-            .collect();
+        let mut arrays: BTreeSet<String> = BTreeSet::new();
+        for (name, members) in groups.iter() {
+            let rects: Vec<Rect> = members.iter().map(|(_, s)| s.rect).collect();
+            if !read(&rects, cut)?.arrays.is_empty() {
+                arrays.insert(name.clone());
+            }
+        }
         let near = arrays_near(tech, constraints, &vias, cut, &groups, &arrays)?;
         // The pairs in a stated order, by their vias sorted.
         let mut sorted: Vec<&BTreeSet<String>> = near.iter().collect();
@@ -765,7 +796,9 @@ pub fn gaps_held(clustered: &Clusters) -> Result<(), Error> {
 /// `before` the lowering, as an array under its space and two of its vias,
 /// or one of its vias and a group of those drawn before, stand nearer than
 /// the gap that the arrays' rule asks (`check_clusters`): the rule's
-/// selection before the solve didn't hold them.
+/// selection before the solve didn't hold them. Refused, a request's
+/// failure, where the decks' reading of them would pass the raster's
+/// squares (`read`).
 pub fn check_clusters(
     tech: &Tech,
     cuts: &[(String, Shape)],
@@ -775,7 +808,7 @@ pub fn check_clusters(
     let names: BTreeSet<String> = named.iter().map(|(n, _)| n.clone()).collect();
     let mut every: Vec<(String, Shape)> = cuts.to_vec();
     every.extend(named.iter().cloned());
-    let asked = cluster_gaps(tech, &every, &names);
+    let asked = cluster_gaps(tech, &every, &names)?;
     let mut by: HashMap<(String, String), Vec<Rect>> = HashMap::new();
     for (owner, shape) in &every {
         by.entry((owner.clone(), shape.layer.clone()))

@@ -502,6 +502,22 @@ rooms and the failures.
     in 64 bits, as its reason is the decks' and GDSII's 32 bits
     (decisions/authored_routing.md, "The lowering's requests and its results ...
     are messages ...").
+  - The arrays' raster: the closing's raster (array_rule.py's `_closing`, the
+    crate `raster`) has as many squares as the arrays' reach against the grid
+    that the cuts share asks, whatever their count; both programs refuse one
+    past 10^9 squares before it is built (`_squares_held`), where NumPy raised a
+    bare ValueError or would exhaust memory and the Rust's count overflowed,
+    about 233 times the most that the full recording asks for
+    (decisions/authored_routing.md, "The lowering's requests and its results ...
+    are messages ..."). A raster that the reach doesn't size, which would drop
+    the limit, waits for the swap.
+  - A via's pads: `_core.via` computes them from the stack's figures, which a
+    descriptor may give past what its sums hold; both programs refuse a via
+    whose pads it could compute past the 64 bits of their area, by one bound
+    that covers each of its sums rather than a copy of them, before it computes
+    them (graph_footprints.py's `_pads_held`), where it panicked. The bound also
+    refuses some figures that gave a result before, as a cut space of 2^62 nm at
+    a via whose cuts fill a region.
   - Rectangles: Python's `Rect` refuses an empty one when it is made, a
     `ValueError`, and `geometry::Rect::new` checks nothing, as its callers'
     rectangles are Python's, already checked. So the program's decoding of a

@@ -5,7 +5,8 @@ Constraints' differences, bounds and coefficients, each where the
 Constraints hold it, before they hold or drop it; the rows of the solve,
 where the lowering makes them; an access's bound, where its record holds
 it; and the widths, lengths and rectangles that the rules' `_core` takes,
-before it takes them. Each on both sides of its boundary, and the cases
+before it takes them, and a via's pads, whose area `_core.via` computes,
+by a bound that covers it. Each on both sides of its boundary, and the cases
 that a review found, where the Rust narrowed sooner than the Python: two
 orders of fixed objects at either end of 64 bits, one held whatever the
 coordinates, which the Python dropped, and one that can't hold, and a near
@@ -31,6 +32,7 @@ from ic.ledare.layout.routing.graph import Graph, NativeAccess, Pin, Segment, Vi
 from ic.ledare.layout.routing.lowering import (
     array_rule,
     assembly,
+    graph_footprints,
     graph_rows,
     least_gaps,
     lower,
@@ -57,6 +59,7 @@ from ic.ledare.layout.routing.orders import SpatialOrder
 from ic.ledare.layout.rows import placed_pb2
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdks
+from ic.ledare.pdk import pdk_pb2
 from ic.ledare.pdk.pdk import Pdk
 
 MOST = 2**63 - 1
@@ -352,7 +355,8 @@ def _box(owner: str, net: str, low: int, high: int) -> Footprint:
 
 class RulesTest(unittest.TestCase):
     """The rules' `_core` takes an int in 64 bits: each width, length and
-    rectangle that the lowering gives it refused past them, before it does."""
+    rectangle that the lowering gives it refused past them, before it does,
+    and a via whose pads' area it would compute past them."""
 
     def test_an_orders_wide_metal(self) -> None:
         # A footprint whose narrower side, the width that the wide metal's
@@ -502,6 +506,54 @@ class RulesTest(unittest.TestCase):
             f"acc: a bound of {MOST + 1} nm above native m1 (n) {obstacle.rect}, past "
             "the 64 bits in which its message holds it",
         )
+
+    def test_a_vias_pads_for_their_area(self) -> None:
+        # sky130A's via1, from m1 to m2: a cut whose pads' bound holds their
+        # area in 64 bits, and one a nm larger; and with a region 2 um
+        # square, a space at the bound and a nm past it, which a via of no
+        # region doesn't read; and a matched device's figure
+        # (`graph_footprints._pads_held`, which the rules' `_core.via`
+        # panicked past).
+        via = Via("v", "m1", "m2")
+
+        def tech(**fields: int) -> Tech:
+            descriptor = pdk_pb2.Pdk()
+            descriptor.CopyFrom(pdks.load("sky130A").descriptor)
+            (cut,) = (c for c in descriptor.layout.cuts if c.name == "via1")
+            for name, value in fields.items():
+                setattr(cut, name, value)
+            return Tech(Pdk(descriptor))
+
+        refused = (
+            "v: its pads 3037000500 nm across, as far as its cuts' rules and "
+            "regions reach, an area past the 64 bits in which the rules take one"
+        )
+        region = {"via1": Rect(-1000, -1000, 1000, 1000)}
+        for name, given, regions, words in (
+            ("size", {"size_nm": 3037000166}, {}, None),
+            ("size", {"size_nm": 3037000167}, {}, refused),
+            ("space", {"space_nm": 1518499008}, region, None),
+            ("space", {"space_nm": 1518499009}, region, refused),
+            ("space", {"space_nm": 1518499009}, {}, None),
+        ):
+            with self.subTest(name, given=given, regions=bool(regions)):
+                try:
+                    graph_footprints._pads_held(tech(**given), via, regions, None)
+                    found = None
+                except LayoutError as error:
+                    found = str(error)
+                self.assertEqual(found, words)
+        # A matched device's figure by which a pad encloses the cut.
+        for figure, words in ((1518500008, None), (1518500009, refused)):
+            with self.subTest("around", figure=figure):
+                try:
+                    graph_footprints._pads_held(
+                        tech(), via, {}, {"via1": {"m1": figure}}
+                    )
+                    found = None
+                except LayoutError as error:
+                    found = str(error)
+                self.assertEqual(found, words)
 
     def test_a_runs_rectangles_for_its_area(self) -> None:
         # A run 10 nm wide, the first length that its area tries, and a pad

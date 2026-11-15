@@ -199,8 +199,10 @@ fn the_rule_reads_cuts_as_the_python_reads_them() {
         let shapes: Vec<Shape> = cuts.iter().map(|(_, s)| s.clone()).collect();
         found.push((
             name.into(),
-            gaps_text(&cluster_gaps(&tech, &cuts, &BTreeSet::new())),
-            unspaced_arrays(&tech, &shapes, &[]).join(" | "),
+            gaps_text(&cluster_gaps(&tech, &cuts, &BTreeSet::new()).expect("the gaps")),
+            unspaced_arrays(&tech, &shapes, &[])
+                .expect("the decks' reading")
+                .join(" | "),
             check_text(&tech, &cuts, &[]),
             selection(&tech, &cuts, &[]),
         ));
@@ -212,7 +214,9 @@ fn the_rule_reads_cuts_as_the_python_reads_them() {
     found.push((
         "square before".into(),
         String::new(),
-        unspaced_arrays(&tech, &shapes, &before).join(" | "),
+        unspaced_arrays(&tech, &shapes, &before)
+            .expect("the decks' reading")
+            .join(" | "),
         check_text(&tech, ours, &before),
         selection(&tech, ours, &before),
     ));
@@ -280,7 +284,7 @@ fn a_cluster_whose_gap_passes_64_bits_reads_as_the_pythons() {
         Shape::new(LAYER, Rect::new(h, 0, 2 * h, h), "a"),
     ));
     assert_eq!(
-        gaps_text(&cluster_gaps(&tech, &cuts, &BTreeSet::new())),
+        gaps_text(&cluster_gaps(&tech, &cuts, &BTreeSet::new()).expect("the gaps")),
         "via2 A,B 9223372036854775811"
     );
     assert_eq!(
@@ -292,6 +296,51 @@ fn a_cluster_whose_gap_passes_64_bits_reads_as_the_pythons() {
     assert_eq!(
         selection(&tech, &cuts, &[]),
         "pairs [] gaps [via2 360 9223372036854775811] tight [A via2] before []"
+    );
+}
+
+#[test]
+fn a_closing_past_the_rasters_squares_is_refused() {
+    // A 4 x 4 array 520 nm apart on via2 with the arrays' reach at 14,902
+    // nm, whose closing by half of it is 31,624 squares of 1 nm both ways,
+    // a little past the raster's limit: refused before the raster is built
+    // in each reading, the gaps that the lowering reads, its check, the
+    // decks' and the rule's selection of a group drawn before, each in the
+    // Python's words (scratch/raster_size/probe.py).
+    let mut descriptor = request_testing::descriptor("gf180mcuD");
+    let layout = descriptor.layout.get_or_insert_default();
+    for cut in layout.cuts.iter_mut().filter(|c| c.name == LAYER) {
+        cut.array_reach_nm = 14_902;
+    }
+    let tech = Tech::new(descriptor).expect("the rules");
+    let cuts = cuts(&grid(0, 0, 4, 4, 260));
+    let shapes: Vec<Shape> = cuts.iter().map(|(_, s)| s.clone()).collect();
+    let refused = Error::Layout(
+        "via2: 16 cuts closed by half the arrays' reach, 7451 nm, on a grid of 1 nm: 31624 by \
+         31624 squares, past the 1000000000 that the arrays' rule's raster takes"
+            .into(),
+    );
+    assert_eq!(
+        cluster_gaps(&tech, &cuts, &BTreeSet::new()).map(|_| ()),
+        Err(refused.clone())
+    );
+    assert_eq!(check_clusters(&tech, &cuts, &[]), Err(refused.clone()));
+    assert_eq!(
+        unspaced_arrays(&tech, &shapes, &[]).map(|_| ()),
+        Err(refused.clone())
+    );
+    let routed = [placing::fixed(
+        "w",
+        &Shape::new(LAYER, Rect::new(10_000, 0, 10_260, 260), "a"),
+    )];
+    let before: Vec<(Footprint, Shape)> = shapes
+        .iter()
+        .map(|s| (placing::fixed("existing geometry", s), s.clone()))
+        .collect();
+    let mut c = Constraints::new(tech.grid(), &[], metric::Native);
+    assert_eq!(
+        array_rule(&tech, &mut c, &routed, &before).map(|_| ()),
+        Err(refused)
     );
 }
 
@@ -437,8 +486,10 @@ fn each_branch_reads_cuts_as_the_python_reads_them() {
             .collect();
         let shapes: Vec<Shape> = cuts.iter().map(|(_, s)| s.clone()).collect();
         let found = (
-            gaps_text(&cluster_gaps(&tech, &cuts, &BTreeSet::new())),
-            unspaced_arrays(&tech, &shapes, &before).join(" | "),
+            gaps_text(&cluster_gaps(&tech, &cuts, &BTreeSet::new()).expect("the gaps")),
+            unspaced_arrays(&tech, &shapes, &before)
+                .expect("the decks' reading")
+                .join(" | "),
             check_text(&tech, &cuts, &before),
             selection(&tech, &cuts, &before),
         );
