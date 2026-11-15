@@ -887,6 +887,9 @@ column that it lists.
 Top to bottom, the lowering keeps the written order between
 
 - a track in `rows` and every band;
+- a track in `rows` and a strap between things side by side on a band's line,
+  which stands at the band's height (see [Straps](#straps)), as the track and
+  the band;
 - two tracks, where a wire of one and a wire of the other pass each other left
   to right on one layer: some place along the rows lies within both runs.
 

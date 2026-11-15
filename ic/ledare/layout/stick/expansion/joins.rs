@@ -36,7 +36,7 @@ use stick_frontend::variant::{
 
 use super::run::{Made, Part, Run};
 use super::stations::{StrapKind, strap_kind};
-use super::{Expander, Taken};
+use super::{Expander, StrapMade, Taken};
 use crate::contacts::{layer_of, window};
 
 /// A node of a column's or a rail's chain: its name, its part of a piece's
@@ -553,7 +553,23 @@ impl<'a> Expander<'a> {
                     range: strap.range,
                     words: format!("the strap {name}"),
                 };
-                self.run(&run);
+                // The bands on whose lines it stands: each rail that it
+                // lands on, and each row whose terminals it takes.
+                let mut bands: Vec<Id> = Vec::new();
+                for join in strap.joins.iter().flat_map(Item::joins) {
+                    let band = match join {
+                        StrapJoin::Rail(rail) => *rail,
+                        StrapJoin::Contacts(c) => c.of.band,
+                        StrapJoin::Gate(g) => g.of.band,
+                        StrapJoin::Via(_) => continue,
+                    };
+                    if !bands.contains(&band) {
+                        bands.push(band);
+                    }
+                }
+                if let Some(made) = self.run(&run) {
+                    self.straps_made.push(StrapMade { name, bands, made });
+                }
             }
         }
     }

@@ -140,6 +140,7 @@ pub fn expand(variant: &Variant, rows: &Rows, facts: &Facts) -> Result<Expanded,
         pins: BTreeSet::new(),
         columns_made: BTreeMap::new(),
         wires_made: BTreeMap::new(),
+        straps_made: Vec::new(),
         orders: Vec::new(),
         objects: Vec::new(),
         on_metal: Vec::new(),
@@ -286,6 +287,9 @@ pub(crate) struct Expander<'a> {
     columns_made: BTreeMap<Id, ColumnMade>,
     /// What each wire's run made, which its orders name.
     wires_made: BTreeMap<Id, run::Made>,
+    /// What each strap between things side by side made, which the
+    /// tracks' orders name, in the order of the text.
+    straps_made: Vec<StrapMade>,
     /// The provenance of the orders, in the graph's order, and of the rows'
     /// objects that they name, in the order first named.
     orders: Vec<Origin>,
@@ -316,6 +320,15 @@ pub(crate) struct Expander<'a> {
 pub(crate) struct ColumnMade {
     chain: Vec<(String, Option<Id>)>,
     pieces: Vec<(String, usize)>,
+}
+
+/// What a strap between things side by side made: its name, the bands on
+/// whose lines it stands, the rails and the rows whose terminals it takes,
+/// and its run.
+pub(crate) struct StrapMade {
+    name: String,
+    bands: Vec<Id>,
+    made: run::Made,
 }
 
 fn origin(name: &str, range: Span, what: String) -> Origin {

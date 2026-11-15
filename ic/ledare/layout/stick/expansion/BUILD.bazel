@@ -374,6 +374,8 @@ _LOWERED = [
     "order_ends",
     "order_frames",
     "order_landings",
+    "order_strap_body",
+    "order_straps",
     "order_through",
     "order_tracks",
     "order_trunk",

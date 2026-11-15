@@ -189,17 +189,29 @@ against their blocks.
    statement or a symmetry does on a picture has its counterpart on Stick
    ([Acceptance](#acceptance)).
 
-8. **A column held within its bands' ends,** once the lowering's IR holds a
-   relation that keeps an item within an object's x-extent, which the lowering
-   adds after its port to Rust (decisions/authored_routing.md, "A column written
-   within a band's ends is held there by the IR's own relation, not by an
-   approximation"): the expansion states it against the row's bound for every
-   column written between a band's `left_end` and `right_end` whose height
-   reaches the band (`Bound::End`, `Against::Within`), with a fixture of it and
-   the lowered test's case of a column within a wide row's and a narrow row's
-   ends, whose drawn x it holds within the narrow one's. Until then the
-   expansion states nothing for such a column. Step 2's acceptance, the
-   harness's empty list, doesn't wait for it.
+8. **A column held within its bands' ends, and a strap's landing at its rail's
+   end,** once the lowering's IR holds the two relations, which the lowering
+   adds after its port to Rust:
+
+   - one that keeps an item within an object's x-extent
+     (decisions/authored_routing.md, "A column written within a band's ends is
+     held there by the IR's own relation, not by an approximation"): the
+     expansion states it against the row's bound for every column written
+     between a band's `left_end` and `right_end` whose height reaches the band
+     (`Bound::End`, `Against::Within`), with a fixture of it and the lowered
+     test's case of a column within a wide row's and a narrow row's ends, whose
+     drawn x it holds within the narrow one's;
+   - one that holds a landing at its rail's end (decisions/authored_routing.md,
+     "A strap's landing at its rail's end is held there by the IR's own
+     relation, not by an approximation"): the expansion states it for every
+     strap between things side by side that lists a rail, at the end on the side
+     where the strap's other joins stand, a rail that is taken on past that end
+     too among them, with a fixture of it, a strap that lands on each end of a
+     rail and one that lands where the rail is taken on, and the lowered test's
+     case of them, whose drawn landings it holds at the rails' ends.
+
+   Until then the expansion states nothing for such a column or landing. Step
+   2's acceptance, the harness's empty list, doesn't wait for it.
 
 ## Step 2 in detail
 
@@ -914,6 +926,16 @@ than about 3,000 lines, as the pictures' functions that it follows are about
   diagram's strap now lists it,
   `strap("vss", ground, vss_right, ground2, layer = "m2")`, which keeps the two
   rails that level the frames, and the Miller OTA passes `finish`, DRC and LVS.
+
+  After 2f, the tracks' orders against the straps on their bands' lines: a strap
+  between things side by side stands at the height of each band on whose line it
+  stands, a rail that it lands on or a row whose terminals it takes, and
+  orders.rs orders each track in `rows` against it as against the nearest band
+  above or below it (stick_format.md, "What the order binds"; fixture
+  order_straps). It took the current DAC's open order choices from 538 to 393 on
+  gf180mcuD and from 387 to 331 on sky130A, and the mirror bank's from 286 to
+  256 on gf180mcuD, every layout that lowers drawn the same. The strap's landing
+  at its rail's end, which the format states too, waits for step 8.
 
 Step 1b, 2b, 2d and 2e each change the front end as well as the expansion. 2a
 comes after step 1, whose crate it adds to; 2a and 2b come in order, then 2c,

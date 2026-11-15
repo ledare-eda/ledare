@@ -29,7 +29,11 @@
 //! - **A track in `rows`** against the nearest band above it and below it,
 //!   whose order the rows' placement keeps, so that these imply the others:
 //!   of each of its wires, its first piece, or its one stop where it has no
-//!   piece.
+//!   piece. And against each strap between things side by side on that
+//!   band's line, a rail that it lands on or a row whose terminals it
+//!   takes, which stands at the band's height (stick_format.md, "Straps"),
+//!   in the same order: of the strap, its first piece, or its one stop. A
+//!   strap that joins two rails end to end is on both rails' lines.
 //! - **Two tracks** whose wires pass each other on one layer
 //!   ([`Bound::Tracks`]): of each two wires that do, a piece of each, the
 //!   upper's above the lower's, on that layer.
@@ -647,7 +651,8 @@ impl<'a> Expander<'a> {
     }
 
     /// Each track in a frame's `rows` against the nearest band above it and
-    /// below it: of each of its wires, its first piece, or its one stop.
+    /// below it, and the straps on their lines: of each of its wires, its
+    /// first piece, or its one stop.
     fn tracks_in_rows(&mut self) {
         let variant = self.variant;
         for &frame in &variant.frames {
@@ -674,6 +679,7 @@ impl<'a> Expander<'a> {
                     };
                     for (band, upper) in [(above, true), (below, false)] {
                         let Some(band) = band else { continue };
+                        self.strap_orders(track, &item, band, upper);
                         let Some(object) = self.obstacle(band, &item, range) else {
                             continue;
                         };
@@ -708,6 +714,66 @@ impl<'a> Expander<'a> {
                     }
                 }
             }
+        }
+    }
+
+    /// Track `track`'s item `item` against each strap between things side
+    /// by side on `band`'s line, which stands at the band's height, in the
+    /// order that the track keeps against the band: below it where `upper`,
+    /// the band above the track. Of the strap, its first piece, or its one
+    /// stop, as a run is straight. A strap on a row of resistors' body is on
+    /// its row's band, which `rows` names, and its order names the body.
+    fn strap_orders(&mut self, track: Id, item: &Metal, band: Id, upper: bool) {
+        let variant = self.variant;
+        let band = self.lines.band(band);
+        let range = variant.thing(track).range;
+        let straps: Vec<(String, Id, String)> = self
+            .straps_made
+            .iter()
+            .filter_map(|s| {
+                let on = *s.bands.iter().find(|&&b| self.lines.band(b) == band)?;
+                let at = match (s.made.pieces.first(), s.made.stops.as_slice()) {
+                    (Some((piece, ..)), _) => piece.clone(),
+                    (None, [stop]) => stop.clone(),
+                    _ => return None,
+                };
+                Some((s.name.clone(), on, at))
+            })
+            .collect();
+        for (strap, on, at) in straps {
+            let (items, label, how) = if upper {
+                (
+                    [at, item.name.clone()],
+                    format!("above({}, {})", self.label(on), self.label(track)),
+                    "below",
+                )
+            } else {
+                (
+                    [item.name.clone(), at],
+                    format!("above({}, {})", self.label(track), self.label(on)),
+                    "above",
+                )
+            };
+            let height = if on == band {
+                variant.name(band)
+            } else {
+                format!("{}, of {}", variant.name(on), variant.name(band))
+            };
+            let what = format!(
+                "the order of {} {how} the strap {strap}, which stands at the height of \
+                 {height}, the nearest band {} it in `rows`",
+                variant.name(track),
+                if upper { "above" } else { "below" }
+            );
+            self.order(
+                Direction::TOP_TO_BOTTOM,
+                &label,
+                items,
+                &[],
+                true,
+                range,
+                what,
+            );
         }
     }
 

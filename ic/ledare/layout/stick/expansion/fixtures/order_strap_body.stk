@@ -1,0 +1,25 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                a := column("outn", to = "top"),
+                b := column("outn", to = "top"),
+                left_end(chain, body, pair, ground),
+                right_end(chain, body, pair, ground),
+                vss := column("vss", to = "bottom"),
+            ],
+            rows = [
+                chain := resistors("R1", body := rail("vss")),
+                t := track(wire("outn", a, b, contacts(pair, "outn"))),
+                pair := row("M1 M0 M2", sd = "up"),
+                ground := rail("vss"),
+            ],
+            straps = [
+                strap("vss", body, vss, layer = "m2"),
+            ],
+        ),
+    ],
+    statements = [
+        width(["vss"], 1500, layers = ["m2"]),
+    ],
+)

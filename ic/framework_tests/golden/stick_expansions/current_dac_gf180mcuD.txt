@@ -888,40 +888,62 @@ orders:
   left_of(r2, xc)/row.r2/xc/t_xc_r5-t_xc_swc: row.r2 left of xc/t_xc_r5-t_xc_swc, own, labelled left_of(r2, xc)
   left_of(tap1, xc)/row.tap1/xc/t_xc_r5-t_xc_swc: row.tap1 left of xc/t_xc_r5-t_xc_swc, own, labelled left_of(tap1, xc)
   left_of(r1, xc)/row.r1/xc/t_xc_r5-t_xc_swc: row.r1 left of xc/t_xc_r5-t_xc_swc, own, labelled left_of(r1, xc)
+  above(top, t_outn_swc)/strap.vss.top-ground_right/top-ground_right/t_outn_swc.outn/swc.outn.sd.3-swc.outn.sd.4: strap.vss.top-ground_right/top-ground_right above t_outn_swc.outn/swc.outn.sd.3-swc.outn.sd.4, own, labelled above(top, t_outn_swc)
   above(top, t_outn_swc)/row.top/t_outn_swc.outn/swc.outn.sd.3-swc.outn.sd.4: row.top above t_outn_swc.outn/swc.outn.sd.3-swc.outn.sd.4, own, labelled above(top, t_outn_swc)
   above(t_outn_swc, swc)/t_outn_swc.outn/swc.outn.sd.3-swc.outn.sd.4/row.swc: t_outn_swc.outn/swc.outn.sd.3-swc.outn.sd.4 above row.swc, own, labelled above(t_outn_swc, swc)
+  above(top, t_outp_swc)/strap.vss.top-ground_right/top-ground_right/t_outp_swc.outp/outp-swc.outp.sd.7: strap.vss.top-ground_right/top-ground_right above t_outp_swc.outp/outp-swc.outp.sd.7, own, labelled above(top, t_outp_swc)
   above(top, t_outp_swc)/row.top/t_outp_swc.outp/outp-swc.outp.sd.7: row.top above t_outp_swc.outp/outp-swc.outp.sd.7, own, labelled above(top, t_outp_swc)
   above(t_outp_swc, swc)/t_outp_swc.outp/outp-swc.outp.sd.7/row.swc: t_outp_swc.outp/outp-swc.outp.sd.7 above row.swc, own, labelled above(t_outp_swc, swc)
+  above(top, t_xc_swc)/strap.vss.top-ground_right/top-ground_right/t_xc_swc.xc/swc.xc.sd.11-swc.xc.sd.12: strap.vss.top-ground_right/top-ground_right above t_xc_swc.xc/swc.xc.sd.11-swc.xc.sd.12, own, labelled above(top, t_xc_swc)
   above(top, t_xc_swc)/row.top/t_xc_swc.xc/swc.xc.sd.11-swc.xc.sd.12: row.top above t_xc_swc.xc/swc.xc.sd.11-swc.xc.sd.12, own, labelled above(top, t_xc_swc)
   above(t_xc_swc, swc)/t_xc_swc.xc/swc.xc.sd.11-swc.xc.sd.12/row.swc: t_xc_swc.xc/swc.xc.sd.11-swc.xc.sd.12 above row.swc, own, labelled above(t_xc_swc, swc)
   above(swc, t_c_swc)/row.swc/t_c_swc.c/c-swc.c.gate.0: row.swc above t_c_swc.c/c-swc.c.gate.0, own, labelled above(swc, t_c_swc)
+  above(t_c_swc, tapc)/t_c_swc.c/c-swc.c.gate.0/strap.vss.tapc-ground_right/tapc-ground_right: t_c_swc.c/c-swc.c.gate.0 above strap.vss.tapc-ground_right/tapc-ground_right, own, labelled above(t_c_swc, tapc)
   above(t_c_swc, tapc)/t_c_swc.c/c-swc.c.gate.0/row.tapc: t_c_swc.c/c-swc.c.gate.0 above row.tapc, own, labelled above(t_c_swc, tapc)
   above(swc, t_cn_swc)/row.swc/t_cn_swc.cn/cn-swc.cn.gate.2: row.swc above t_cn_swc.cn/cn-swc.cn.gate.2, own, labelled above(swc, t_cn_swc)
+  above(t_cn_swc, tapc)/t_cn_swc.cn/cn-swc.cn.gate.2/strap.vss.tapc-ground_right/tapc-ground_right: t_cn_swc.cn/cn-swc.cn.gate.2 above strap.vss.tapc-ground_right/tapc-ground_right, own, labelled above(t_cn_swc, tapc)
   above(t_cn_swc, tapc)/t_cn_swc.cn/cn-swc.cn.gate.2/row.tapc: t_cn_swc.cn/cn-swc.cn.gate.2 above row.tapc, own, labelled above(t_cn_swc, tapc)
+  above(tapc, t_outn_swb)/strap.vss.tapc-ground_right/tapc-ground_right/t_outn_swb.outn/swb.outn.sd.3-swb.outn.sd.4: strap.vss.tapc-ground_right/tapc-ground_right above t_outn_swb.outn/swb.outn.sd.3-swb.outn.sd.4, own, labelled above(tapc, t_outn_swb)
   above(tapc, t_outn_swb)/row.tapc/t_outn_swb.outn/swb.outn.sd.3-swb.outn.sd.4: row.tapc above t_outn_swb.outn/swb.outn.sd.3-swb.outn.sd.4, own, labelled above(tapc, t_outn_swb)
   above(t_outn_swb, swb)/t_outn_swb.outn/swb.outn.sd.3-swb.outn.sd.4/row.swb: t_outn_swb.outn/swb.outn.sd.3-swb.outn.sd.4 above row.swb, own, labelled above(t_outn_swb, swb)
+  above(tapc, t_outp_swb)/strap.vss.tapc-ground_right/tapc-ground_right/t_outp_swb.outp/outp-swb.outp.sd.5: strap.vss.tapc-ground_right/tapc-ground_right above t_outp_swb.outp/outp-swb.outp.sd.5, own, labelled above(tapc, t_outp_swb)
   above(tapc, t_outp_swb)/row.tapc/t_outp_swb.outp/outp-swb.outp.sd.5: row.tapc above t_outp_swb.outp/outp-swb.outp.sd.5, own, labelled above(tapc, t_outp_swb)
   above(t_outp_swb, swb)/t_outp_swb.outp/outp-swb.outp.sd.5/row.swb: t_outp_swb.outp/outp-swb.outp.sd.5 above row.swb, own, labelled above(t_outp_swb, swb)
+  above(tapc, t_xb_swb)/strap.vss.tapc-ground_right/tapc-ground_right/t_xb_swb.xb/swb.xb.sd.7-swb.xb.sd.8: strap.vss.tapc-ground_right/tapc-ground_right above t_xb_swb.xb/swb.xb.sd.7-swb.xb.sd.8, own, labelled above(tapc, t_xb_swb)
   above(tapc, t_xb_swb)/row.tapc/t_xb_swb.xb/swb.xb.sd.7-swb.xb.sd.8: row.tapc above t_xb_swb.xb/swb.xb.sd.7-swb.xb.sd.8, own, labelled above(tapc, t_xb_swb)
   above(t_xb_swb, swb)/t_xb_swb.xb/swb.xb.sd.7-swb.xb.sd.8/row.swb: t_xb_swb.xb/swb.xb.sd.7-swb.xb.sd.8 above row.swb, own, labelled above(t_xb_swb, swb)
   above(swb, t_b_swb)/row.swb/t_b_swb.b/b-swb.b.gate.0: row.swb above t_b_swb.b/b-swb.b.gate.0, own, labelled above(swb, t_b_swb)
+  above(t_b_swb, tapb)/t_b_swb.b/b-swb.b.gate.0/strap.vss.tapb-ground_right/tapb-ground_right: t_b_swb.b/b-swb.b.gate.0 above strap.vss.tapb-ground_right/tapb-ground_right, own, labelled above(t_b_swb, tapb)
   above(t_b_swb, tapb)/t_b_swb.b/b-swb.b.gate.0/row.tapb: t_b_swb.b/b-swb.b.gate.0 above row.tapb, own, labelled above(t_b_swb, tapb)
   above(swb, t_bn_swb)/row.swb/t_bn_swb.bn/bn-swb.bn.gate.2: row.swb above t_bn_swb.bn/bn-swb.bn.gate.2, own, labelled above(swb, t_bn_swb)
+  above(t_bn_swb, tapb)/t_bn_swb.bn/bn-swb.bn.gate.2/strap.vss.tapb-ground_right/tapb-ground_right: t_bn_swb.bn/bn-swb.bn.gate.2 above strap.vss.tapb-ground_right/tapb-ground_right, own, labelled above(t_bn_swb, tapb)
   above(t_bn_swb, tapb)/t_bn_swb.bn/bn-swb.bn.gate.2/row.tapb: t_bn_swb.bn/bn-swb.bn.gate.2 above row.tapb, own, labelled above(t_bn_swb, tapb)
+  above(tapb, t_outn_swa)/strap.vss.tapb-ground_right/tapb-ground_right/t_outn_swa.outn/swa.outn.sd.5-swa.outn.sd.6: strap.vss.tapb-ground_right/tapb-ground_right above t_outn_swa.outn/swa.outn.sd.5-swa.outn.sd.6, own, labelled above(tapb, t_outn_swa)
   above(tapb, t_outn_swa)/row.tapb/t_outn_swa.outn/swa.outn.sd.5-swa.outn.sd.6: row.tapb above t_outn_swa.outn/swa.outn.sd.5-swa.outn.sd.6, own, labelled above(tapb, t_outn_swa)
   above(t_outn_swa, swa)/t_outn_swa.outn/swa.outn.sd.5-swa.outn.sd.6/row.swa: t_outn_swa.outn/swa.outn.sd.5-swa.outn.sd.6 above row.swa, own, labelled above(t_outn_swa, swa)
+  above(tapb, t_outp_swa)/strap.vss.tapb-ground_right/tapb-ground_right/t_outp_swa.outp/outp-swa.outp.sd.7: strap.vss.tapb-ground_right/tapb-ground_right above t_outp_swa.outp/outp-swa.outp.sd.7, own, labelled above(tapb, t_outp_swa)
   above(tapb, t_outp_swa)/row.tapb/t_outp_swa.outp/outp-swa.outp.sd.7: row.tapb above t_outp_swa.outp/outp-swa.outp.sd.7, own, labelled above(tapb, t_outp_swa)
   above(t_outp_swa, swa)/t_outp_swa.outp/outp-swa.outp.sd.7/row.swa: t_outp_swa.outp/outp-swa.outp.sd.7 above row.swa, own, labelled above(t_outp_swa, swa)
+  above(tapb, t_xa_swa)/strap.vss.tapb-ground_right/tapb-ground_right/t_xa_swa.xa/swa.xa.sd.9-swa.xa.sd.10: strap.vss.tapb-ground_right/tapb-ground_right above t_xa_swa.xa/swa.xa.sd.9-swa.xa.sd.10, own, labelled above(tapb, t_xa_swa)
   above(tapb, t_xa_swa)/row.tapb/t_xa_swa.xa/swa.xa.sd.9-swa.xa.sd.10: row.tapb above t_xa_swa.xa/swa.xa.sd.9-swa.xa.sd.10, own, labelled above(tapb, t_xa_swa)
   above(t_xa_swa, swa)/t_xa_swa.xa/swa.xa.sd.9-swa.xa.sd.10/row.swa: t_xa_swa.xa/swa.xa.sd.9-swa.xa.sd.10 above row.swa, own, labelled above(t_xa_swa, swa)
+  above(tapb, t_xd_swa)/strap.vss.tapb-ground_right/tapb-ground_right/t_xd_swa.xd/swa.xd.sd.11-xd: strap.vss.tapb-ground_right/tapb-ground_right above t_xd_swa.xd/swa.xd.sd.11-xd, own, labelled above(tapb, t_xd_swa)
   above(tapb, t_xd_swa)/row.tapb/t_xd_swa.xd/swa.xd.sd.11-xd: row.tapb above t_xd_swa.xd/swa.xd.sd.11-xd, own, labelled above(tapb, t_xd_swa)
   above(t_xd_swa, swa)/t_xd_swa.xd/swa.xd.sd.11-xd/row.swa: t_xd_swa.xd/swa.xd.sd.11-xd above row.swa, own, labelled above(t_xd_swa, swa)
   above(swa, t_a_swa)/row.swa/t_a_swa.a/a-swa.a.gate.0: row.swa above t_a_swa.a/a-swa.a.gate.0, own, labelled above(swa, t_a_swa)
+  above(t_a_swa, tap3)/t_a_swa.a/a-swa.a.gate.0/strap.vss.ground_left-tap3/ground_left-tap3: t_a_swa.a/a-swa.a.gate.0 above strap.vss.ground_left-tap3/ground_left-tap3, own, labelled above(t_a_swa, tap3)
+  above(t_a_swa, tap3)/t_a_swa.a/a-swa.a.gate.0/strap.vss.tap3-ground_right/tap3-ground_right: t_a_swa.a/a-swa.a.gate.0 above strap.vss.tap3-ground_right/tap3-ground_right, own, labelled above(t_a_swa, tap3)
   above(t_a_swa, tap3)/t_a_swa.a/a-swa.a.gate.0/row.tap3: t_a_swa.a/a-swa.a.gate.0 above row.tap3, own, labelled above(t_a_swa, tap3)
   above(swa, t_an_swa)/row.swa/t_an_swa.an/an-swa.an.gate.2: row.swa above t_an_swa.an/an-swa.an.gate.2, own, labelled above(swa, t_an_swa)
+  above(t_an_swa, tap3)/t_an_swa.an/an-swa.an.gate.2/strap.vss.ground_left-tap3/ground_left-tap3: t_an_swa.an/an-swa.an.gate.2 above strap.vss.ground_left-tap3/ground_left-tap3, own, labelled above(t_an_swa, tap3)
+  above(t_an_swa, tap3)/t_an_swa.an/an-swa.an.gate.2/strap.vss.tap3-ground_right/tap3-ground_right: t_an_swa.an/an-swa.an.gate.2 above strap.vss.tap3-ground_right/tap3-ground_right, own, labelled above(t_an_swa, tap3)
   above(t_an_swa, tap3)/t_an_swa.an/an-swa.an.gate.2/row.tap3: t_an_swa.an/an-swa.an.gate.2 above row.tap3, own, labelled above(t_an_swa, tap3)
   above(swa, t_vdd_swa)/row.swa/t_vdd_swa.vdd/vdd-swa.vdd.gate.4: row.swa above t_vdd_swa.vdd/vdd-swa.vdd.gate.4, own, labelled above(swa, t_vdd_swa)
+  above(t_vdd_swa, tap3)/t_vdd_swa.vdd/vdd-swa.vdd.gate.4/strap.vss.ground_left-tap3/ground_left-tap3: t_vdd_swa.vdd/vdd-swa.vdd.gate.4 above strap.vss.ground_left-tap3/ground_left-tap3, own, labelled above(t_vdd_swa, tap3)
+  above(t_vdd_swa, tap3)/t_vdd_swa.vdd/vdd-swa.vdd.gate.4/strap.vss.tap3-ground_right/tap3-ground_right: t_vdd_swa.vdd/vdd-swa.vdd.gate.4 above strap.vss.tap3-ground_right/tap3-ground_right, own, labelled above(t_vdd_swa, tap3)
   above(t_vdd_swa, tap3)/t_vdd_swa.vdd/vdd-swa.vdd.gate.4/row.tap3: t_vdd_swa.vdd/vdd-swa.vdd.gate.4 above row.tap3, own, labelled above(t_vdd_swa, tap3)
+  above(tap3, t_ibias_r5)/strap.vss.ground_left-tap3/ground_left-tap3/t_ibias_r5.ibias/r5.ibias.gate.0.via: strap.vss.ground_left-tap3/ground_left-tap3 above t_ibias_r5.ibias/r5.ibias.gate.0.via, own, labelled above(tap3, t_ibias_r5)
+  above(tap3, t_ibias_r5)/strap.vss.tap3-ground_right/tap3-ground_right/t_ibias_r5.ibias/r5.ibias.gate.0.via: strap.vss.tap3-ground_right/tap3-ground_right above t_ibias_r5.ibias/r5.ibias.gate.0.via, own, labelled above(tap3, t_ibias_r5)
   above(tap3, t_ibias_r5)/native.tap3.rail/t_ibias_r5.ibias/r5.ibias.gate.0.via: native.tap3.rail above t_ibias_r5.ibias/r5.ibias.gate.0.via, own, labelled above(tap3, t_ibias_r5)
   above(t_ibias_r5, r5)/t_ibias_r5.ibias/r5.ibias.gate.0.via/row.r5: t_ibias_r5.ibias/r5.ibias.gate.0.via above row.r5, own, labelled above(t_ibias_r5, r5)
   above(r5, t_xc_r5)/row.r5/t_xc_r5.xc/r5.xc.sd.6-r5.xc.sd.7: row.r5 above t_xc_r5.xc/r5.xc.sd.6-r5.xc.sd.7, own, labelled above(r5, t_xc_r5)
@@ -929,7 +951,11 @@ orders:
   above(r5, t_xa_r4)/row.r5/t_xa_r4.xa/r4.xa.sd.5-xa: row.r5 above t_xa_r4.xa/r4.xa.sd.5-xa, own, labelled above(r5, t_xa_r4)
   above(t_xa_r4, r4)/t_xa_r4.xa/r4.xa.sd.5-xa/row.r4: t_xa_r4.xa/r4.xa.sd.5-xa above row.r4, own, labelled above(t_xa_r4, r4)
   above(r4, t_ibias_r4)/row.r4/t_ibias_r4.ibias/r4.ibias.gate.0.via: row.r4 above t_ibias_r4.ibias/r4.ibias.gate.0.via, own, labelled above(r4, t_ibias_r4)
+  above(t_ibias_r4, tap2)/t_ibias_r4.ibias/r4.ibias.gate.0.via/strap.vss.ground_left-tap2/ground_left-tap2: t_ibias_r4.ibias/r4.ibias.gate.0.via above strap.vss.ground_left-tap2/ground_left-tap2, own, labelled above(t_ibias_r4, tap2)
+  above(t_ibias_r4, tap2)/t_ibias_r4.ibias/r4.ibias.gate.0.via/strap.vss.tap2-ground_right/tap2-ground_right: t_ibias_r4.ibias/r4.ibias.gate.0.via above strap.vss.tap2-ground_right/tap2-ground_right, own, labelled above(t_ibias_r4, tap2)
   above(t_ibias_r4, tap2)/t_ibias_r4.ibias/r4.ibias.gate.0.via/native.tap2.rail: t_ibias_r4.ibias/r4.ibias.gate.0.via above native.tap2.rail, own, labelled above(t_ibias_r4, tap2)
+  above(tap2, t_ibias_r3)/strap.vss.ground_left-tap2/ground_left-tap2/t_ibias_r3.ibias/r3.ibias.gate.0.via: strap.vss.ground_left-tap2/ground_left-tap2 above t_ibias_r3.ibias/r3.ibias.gate.0.via, own, labelled above(tap2, t_ibias_r3)
+  above(tap2, t_ibias_r3)/strap.vss.tap2-ground_right/tap2-ground_right/t_ibias_r3.ibias/r3.ibias.gate.0.via: strap.vss.tap2-ground_right/tap2-ground_right above t_ibias_r3.ibias/r3.ibias.gate.0.via, own, labelled above(tap2, t_ibias_r3)
   above(tap2, t_ibias_r3)/native.tap2.rail/t_ibias_r3.ibias/r3.ibias.gate.0.via: native.tap2.rail above t_ibias_r3.ibias/r3.ibias.gate.0.via, own, labelled above(tap2, t_ibias_r3)
   above(t_ibias_r3, r3)/t_ibias_r3.ibias/r3.ibias.gate.0.via/row.r3: t_ibias_r3.ibias/r3.ibias.gate.0.via above row.r3, own, labelled above(t_ibias_r3, r3)
   above(r3, t_xb_r3)/row.r3/t_xb_r3.xb/r3.xb.sd.5-r3.xb.sd.6: row.r3 above t_xb_r3.xb/r3.xb.sd.5-r3.xb.sd.6, own, labelled above(r3, t_xb_r3)
@@ -937,7 +963,11 @@ orders:
   above(r3, middle_xd)/row.r3/middle_xd.xd/r3.xd.sd.7-xd: row.r3 above middle_xd.xd/r3.xd.sd.7-xd, own, labelled above(r3, middle_xd)
   above(middle_xd, r2)/middle_xd.xd/r3.xd.sd.7-xd/row.r2: middle_xd.xd/r3.xd.sd.7-xd above row.r2, own, labelled above(middle_xd, r2)
   above(r2, t_ibias_r2)/row.r2/t_ibias_r2.ibias/r2.ibias.gate.0.via: row.r2 above t_ibias_r2.ibias/r2.ibias.gate.0.via, own, labelled above(r2, t_ibias_r2)
+  above(t_ibias_r2, tap1)/t_ibias_r2.ibias/r2.ibias.gate.0.via/strap.vss.ground_left-tap1/ground_left-tap1: t_ibias_r2.ibias/r2.ibias.gate.0.via above strap.vss.ground_left-tap1/ground_left-tap1, own, labelled above(t_ibias_r2, tap1)
+  above(t_ibias_r2, tap1)/t_ibias_r2.ibias/r2.ibias.gate.0.via/strap.vss.tap1-ground_right/tap1-ground_right: t_ibias_r2.ibias/r2.ibias.gate.0.via above strap.vss.tap1-ground_right/tap1-ground_right, own, labelled above(t_ibias_r2, tap1)
   above(t_ibias_r2, tap1)/t_ibias_r2.ibias/r2.ibias.gate.0.via/native.tap1.rail: t_ibias_r2.ibias/r2.ibias.gate.0.via above native.tap1.rail, own, labelled above(t_ibias_r2, tap1)
+  above(tap1, t_ibias_r1)/strap.vss.ground_left-tap1/ground_left-tap1/t_ibias_r1.ibias/r1.ibias.gate.0.via: strap.vss.ground_left-tap1/ground_left-tap1 above t_ibias_r1.ibias/r1.ibias.gate.0.via, own, labelled above(tap1, t_ibias_r1)
+  above(tap1, t_ibias_r1)/strap.vss.tap1-ground_right/tap1-ground_right/t_ibias_r1.ibias/r1.ibias.gate.0.via: strap.vss.tap1-ground_right/tap1-ground_right above t_ibias_r1.ibias/r1.ibias.gate.0.via, own, labelled above(tap1, t_ibias_r1)
   above(tap1, t_ibias_r1)/native.tap1.rail/t_ibias_r1.ibias/r1.ibias.gate.0.via: native.tap1.rail above t_ibias_r1.ibias/r1.ibias.gate.0.via, own, labelled above(tap1, t_ibias_r1)
   above(t_ibias_r1, r1)/t_ibias_r1.ibias/r1.ibias.gate.0.via/row.r1: t_ibias_r1.ibias/r1.ibias.gate.0.via above row.r1, own, labelled above(t_ibias_r1, r1)
   above(r1, t_xa_r1)/row.r1/t_xa_r1.xa/r1.xa.sd.5-xa: row.r1 above t_xa_r1.xa/r1.xa.sd.5-xa, own, labelled above(r1, t_xa_r1)
@@ -945,6 +975,8 @@ orders:
   above(r1, t_xc_r1)/row.r1/t_xc_r1.xc/r1.xc.sd.6-r1.xc.sd.7: row.r1 above t_xc_r1.xc/r1.xc.sd.6-r1.xc.sd.7, own, labelled above(r1, t_xc_r1)
   above(t_xc_r1, r0)/t_xc_r1.xc/r1.xc.sd.6-r1.xc.sd.7/row.r0: t_xc_r1.xc/r1.xc.sd.6-r1.xc.sd.7 above row.r0, own, labelled above(t_xc_r1, r0)
   above(r0, t_ibias_r0_2)/row.r0/t_ibias_r0_2.ibias/r0.ibias.gate.0.via: row.r0 above t_ibias_r0_2.ibias/r0.ibias.gate.0.via, own, labelled above(r0, t_ibias_r0_2)
+  above(t_ibias_r0_2, tap0)/t_ibias_r0_2.ibias/r0.ibias.gate.0.via/strap.vss.ground_left-tap0/ground_left-tap0: t_ibias_r0_2.ibias/r0.ibias.gate.0.via above strap.vss.ground_left-tap0/ground_left-tap0, own, labelled above(t_ibias_r0_2, tap0)
+  above(t_ibias_r0_2, tap0)/t_ibias_r0_2.ibias/r0.ibias.gate.0.via/strap.vss.tap0-ground_right/tap0-ground_right: t_ibias_r0_2.ibias/r0.ibias.gate.0.via above strap.vss.tap0-ground_right/tap0-ground_right, own, labelled above(t_ibias_r0_2, tap0)
   above(t_ibias_r0_2, tap0)/t_ibias_r0_2.ibias/r0.ibias.gate.0.via/native.tap0.rail: t_ibias_r0_2.ibias/r0.ibias.gate.0.via above native.tap0.rail, own, labelled above(t_ibias_r0_2, tap0)
 correspondences:
   mirror_y(within = [tap3, tap0], about = middle_xd): mirror_y about r5.ibias.sd.1, r0.ibias.sd.1
@@ -1868,40 +1900,62 @@ provenance:
   left_of(r2, xc)/row.r2/xc/t_xc_r5-t_xc_swc: current_dac.stk:24:17: the order of `xc` right of the right end of `r2`, as `columns` writes them
   left_of(tap1, xc)/row.tap1/xc/t_xc_r5-t_xc_swc: current_dac.stk:24:17: the order of `xc` right of the right end of `tap1`, as `columns` writes them
   left_of(r1, xc)/row.r1/xc/t_xc_r5-t_xc_swc: current_dac.stk:24:17: the order of `xc` right of the right end of `r1`, as `columns` writes them
+  above(top, t_outn_swc)/strap.vss.top-ground_right/top-ground_right/t_outn_swc.outn/swc.outn.sd.3-swc.outn.sd.4: current_dac.stk:28:17: the order of `t_outn_swc` below the strap strap.vss.top-ground_right, which stands at the height of `top`, the nearest band above it in `rows`
   above(top, t_outn_swc)/row.top/t_outn_swc.outn/swc.outn.sd.3-swc.outn.sd.4: current_dac.stk:28:17: the order of `t_outn_swc` below `top`, the nearest band above it in `rows`
   above(t_outn_swc, swc)/t_outn_swc.outn/swc.outn.sd.3-swc.outn.sd.4/row.swc: current_dac.stk:28:17: the order of `t_outn_swc` above `swc`, the nearest band below it in `rows`
+  above(top, t_outp_swc)/strap.vss.top-ground_right/top-ground_right/t_outp_swc.outp/outp-swc.outp.sd.7: current_dac.stk:29:17: the order of `t_outp_swc` below the strap strap.vss.top-ground_right, which stands at the height of `top`, the nearest band above it in `rows`
   above(top, t_outp_swc)/row.top/t_outp_swc.outp/outp-swc.outp.sd.7: current_dac.stk:29:17: the order of `t_outp_swc` below `top`, the nearest band above it in `rows`
   above(t_outp_swc, swc)/t_outp_swc.outp/outp-swc.outp.sd.7/row.swc: current_dac.stk:29:17: the order of `t_outp_swc` above `swc`, the nearest band below it in `rows`
+  above(top, t_xc_swc)/strap.vss.top-ground_right/top-ground_right/t_xc_swc.xc/swc.xc.sd.11-swc.xc.sd.12: current_dac.stk:30:17: the order of `t_xc_swc` below the strap strap.vss.top-ground_right, which stands at the height of `top`, the nearest band above it in `rows`
   above(top, t_xc_swc)/row.top/t_xc_swc.xc/swc.xc.sd.11-swc.xc.sd.12: current_dac.stk:30:17: the order of `t_xc_swc` below `top`, the nearest band above it in `rows`
   above(t_xc_swc, swc)/t_xc_swc.xc/swc.xc.sd.11-swc.xc.sd.12/row.swc: current_dac.stk:30:17: the order of `t_xc_swc` above `swc`, the nearest band below it in `rows`
   above(swc, t_c_swc)/row.swc/t_c_swc.c/c-swc.c.gate.0: current_dac.stk:32:17: the order of `t_c_swc` below `swc`, the nearest band above it in `rows`
+  above(t_c_swc, tapc)/t_c_swc.c/c-swc.c.gate.0/strap.vss.tapc-ground_right/tapc-ground_right: current_dac.stk:32:17: the order of `t_c_swc` above the strap strap.vss.tapc-ground_right, which stands at the height of `tapc`, the nearest band below it in `rows`
   above(t_c_swc, tapc)/t_c_swc.c/c-swc.c.gate.0/row.tapc: current_dac.stk:32:17: the order of `t_c_swc` above `tapc`, the nearest band below it in `rows`
   above(swc, t_cn_swc)/row.swc/t_cn_swc.cn/cn-swc.cn.gate.2: current_dac.stk:33:17: the order of `t_cn_swc` below `swc`, the nearest band above it in `rows`
+  above(t_cn_swc, tapc)/t_cn_swc.cn/cn-swc.cn.gate.2/strap.vss.tapc-ground_right/tapc-ground_right: current_dac.stk:33:17: the order of `t_cn_swc` above the strap strap.vss.tapc-ground_right, which stands at the height of `tapc`, the nearest band below it in `rows`
   above(t_cn_swc, tapc)/t_cn_swc.cn/cn-swc.cn.gate.2/row.tapc: current_dac.stk:33:17: the order of `t_cn_swc` above `tapc`, the nearest band below it in `rows`
+  above(tapc, t_outn_swb)/strap.vss.tapc-ground_right/tapc-ground_right/t_outn_swb.outn/swb.outn.sd.3-swb.outn.sd.4: current_dac.stk:35:17: the order of `t_outn_swb` below the strap strap.vss.tapc-ground_right, which stands at the height of `tapc`, the nearest band above it in `rows`
   above(tapc, t_outn_swb)/row.tapc/t_outn_swb.outn/swb.outn.sd.3-swb.outn.sd.4: current_dac.stk:35:17: the order of `t_outn_swb` below `tapc`, the nearest band above it in `rows`
   above(t_outn_swb, swb)/t_outn_swb.outn/swb.outn.sd.3-swb.outn.sd.4/row.swb: current_dac.stk:35:17: the order of `t_outn_swb` above `swb`, the nearest band below it in `rows`
+  above(tapc, t_outp_swb)/strap.vss.tapc-ground_right/tapc-ground_right/t_outp_swb.outp/outp-swb.outp.sd.5: current_dac.stk:36:17: the order of `t_outp_swb` below the strap strap.vss.tapc-ground_right, which stands at the height of `tapc`, the nearest band above it in `rows`
   above(tapc, t_outp_swb)/row.tapc/t_outp_swb.outp/outp-swb.outp.sd.5: current_dac.stk:36:17: the order of `t_outp_swb` below `tapc`, the nearest band above it in `rows`
   above(t_outp_swb, swb)/t_outp_swb.outp/outp-swb.outp.sd.5/row.swb: current_dac.stk:36:17: the order of `t_outp_swb` above `swb`, the nearest band below it in `rows`
+  above(tapc, t_xb_swb)/strap.vss.tapc-ground_right/tapc-ground_right/t_xb_swb.xb/swb.xb.sd.7-swb.xb.sd.8: current_dac.stk:37:17: the order of `t_xb_swb` below the strap strap.vss.tapc-ground_right, which stands at the height of `tapc`, the nearest band above it in `rows`
   above(tapc, t_xb_swb)/row.tapc/t_xb_swb.xb/swb.xb.sd.7-swb.xb.sd.8: current_dac.stk:37:17: the order of `t_xb_swb` below `tapc`, the nearest band above it in `rows`
   above(t_xb_swb, swb)/t_xb_swb.xb/swb.xb.sd.7-swb.xb.sd.8/row.swb: current_dac.stk:37:17: the order of `t_xb_swb` above `swb`, the nearest band below it in `rows`
   above(swb, t_b_swb)/row.swb/t_b_swb.b/b-swb.b.gate.0: current_dac.stk:39:17: the order of `t_b_swb` below `swb`, the nearest band above it in `rows`
+  above(t_b_swb, tapb)/t_b_swb.b/b-swb.b.gate.0/strap.vss.tapb-ground_right/tapb-ground_right: current_dac.stk:39:17: the order of `t_b_swb` above the strap strap.vss.tapb-ground_right, which stands at the height of `tapb`, the nearest band below it in `rows`
   above(t_b_swb, tapb)/t_b_swb.b/b-swb.b.gate.0/row.tapb: current_dac.stk:39:17: the order of `t_b_swb` above `tapb`, the nearest band below it in `rows`
   above(swb, t_bn_swb)/row.swb/t_bn_swb.bn/bn-swb.bn.gate.2: current_dac.stk:40:17: the order of `t_bn_swb` below `swb`, the nearest band above it in `rows`
+  above(t_bn_swb, tapb)/t_bn_swb.bn/bn-swb.bn.gate.2/strap.vss.tapb-ground_right/tapb-ground_right: current_dac.stk:40:17: the order of `t_bn_swb` above the strap strap.vss.tapb-ground_right, which stands at the height of `tapb`, the nearest band below it in `rows`
   above(t_bn_swb, tapb)/t_bn_swb.bn/bn-swb.bn.gate.2/row.tapb: current_dac.stk:40:17: the order of `t_bn_swb` above `tapb`, the nearest band below it in `rows`
+  above(tapb, t_outn_swa)/strap.vss.tapb-ground_right/tapb-ground_right/t_outn_swa.outn/swa.outn.sd.5-swa.outn.sd.6: current_dac.stk:42:17: the order of `t_outn_swa` below the strap strap.vss.tapb-ground_right, which stands at the height of `tapb`, the nearest band above it in `rows`
   above(tapb, t_outn_swa)/row.tapb/t_outn_swa.outn/swa.outn.sd.5-swa.outn.sd.6: current_dac.stk:42:17: the order of `t_outn_swa` below `tapb`, the nearest band above it in `rows`
   above(t_outn_swa, swa)/t_outn_swa.outn/swa.outn.sd.5-swa.outn.sd.6/row.swa: current_dac.stk:42:17: the order of `t_outn_swa` above `swa`, the nearest band below it in `rows`
+  above(tapb, t_outp_swa)/strap.vss.tapb-ground_right/tapb-ground_right/t_outp_swa.outp/outp-swa.outp.sd.7: current_dac.stk:49:17: the order of `t_outp_swa` below the strap strap.vss.tapb-ground_right, which stands at the height of `tapb`, the nearest band above it in `rows`
   above(tapb, t_outp_swa)/row.tapb/t_outp_swa.outp/outp-swa.outp.sd.7: current_dac.stk:49:17: the order of `t_outp_swa` below `tapb`, the nearest band above it in `rows`
   above(t_outp_swa, swa)/t_outp_swa.outp/outp-swa.outp.sd.7/row.swa: current_dac.stk:49:17: the order of `t_outp_swa` above `swa`, the nearest band below it in `rows`
+  above(tapb, t_xa_swa)/strap.vss.tapb-ground_right/tapb-ground_right/t_xa_swa.xa/swa.xa.sd.9-swa.xa.sd.10: current_dac.stk:50:17: the order of `t_xa_swa` below the strap strap.vss.tapb-ground_right, which stands at the height of `tapb`, the nearest band above it in `rows`
   above(tapb, t_xa_swa)/row.tapb/t_xa_swa.xa/swa.xa.sd.9-swa.xa.sd.10: current_dac.stk:50:17: the order of `t_xa_swa` below `tapb`, the nearest band above it in `rows`
   above(t_xa_swa, swa)/t_xa_swa.xa/swa.xa.sd.9-swa.xa.sd.10/row.swa: current_dac.stk:50:17: the order of `t_xa_swa` above `swa`, the nearest band below it in `rows`
+  above(tapb, t_xd_swa)/strap.vss.tapb-ground_right/tapb-ground_right/t_xd_swa.xd/swa.xd.sd.11-xd: current_dac.stk:51:17: the order of `t_xd_swa` below the strap strap.vss.tapb-ground_right, which stands at the height of `tapb`, the nearest band above it in `rows`
   above(tapb, t_xd_swa)/row.tapb/t_xd_swa.xd/swa.xd.sd.11-xd: current_dac.stk:51:17: the order of `t_xd_swa` below `tapb`, the nearest band above it in `rows`
   above(t_xd_swa, swa)/t_xd_swa.xd/swa.xd.sd.11-xd/row.swa: current_dac.stk:51:17: the order of `t_xd_swa` above `swa`, the nearest band below it in `rows`
   above(swa, t_a_swa)/row.swa/t_a_swa.a/a-swa.a.gate.0: current_dac.stk:53:17: the order of `t_a_swa` below `swa`, the nearest band above it in `rows`
+  above(t_a_swa, tap3)/t_a_swa.a/a-swa.a.gate.0/strap.vss.ground_left-tap3/ground_left-tap3: current_dac.stk:53:17: the order of `t_a_swa` above the strap strap.vss.ground_left-tap3, which stands at the height of `tap3`, the nearest band below it in `rows`
+  above(t_a_swa, tap3)/t_a_swa.a/a-swa.a.gate.0/strap.vss.tap3-ground_right/tap3-ground_right: current_dac.stk:53:17: the order of `t_a_swa` above the strap strap.vss.tap3-ground_right, which stands at the height of `tap3`, the nearest band below it in `rows`
   above(t_a_swa, tap3)/t_a_swa.a/a-swa.a.gate.0/row.tap3: current_dac.stk:53:17: the order of `t_a_swa` above `tap3`, the nearest band below it in `rows`
   above(swa, t_an_swa)/row.swa/t_an_swa.an/an-swa.an.gate.2: current_dac.stk:54:17: the order of `t_an_swa` below `swa`, the nearest band above it in `rows`
+  above(t_an_swa, tap3)/t_an_swa.an/an-swa.an.gate.2/strap.vss.ground_left-tap3/ground_left-tap3: current_dac.stk:54:17: the order of `t_an_swa` above the strap strap.vss.ground_left-tap3, which stands at the height of `tap3`, the nearest band below it in `rows`
+  above(t_an_swa, tap3)/t_an_swa.an/an-swa.an.gate.2/strap.vss.tap3-ground_right/tap3-ground_right: current_dac.stk:54:17: the order of `t_an_swa` above the strap strap.vss.tap3-ground_right, which stands at the height of `tap3`, the nearest band below it in `rows`
   above(t_an_swa, tap3)/t_an_swa.an/an-swa.an.gate.2/row.tap3: current_dac.stk:54:17: the order of `t_an_swa` above `tap3`, the nearest band below it in `rows`
   above(swa, t_vdd_swa)/row.swa/t_vdd_swa.vdd/vdd-swa.vdd.gate.4: current_dac.stk:55:17: the order of `t_vdd_swa` below `swa`, the nearest band above it in `rows`
+  above(t_vdd_swa, tap3)/t_vdd_swa.vdd/vdd-swa.vdd.gate.4/strap.vss.ground_left-tap3/ground_left-tap3: current_dac.stk:55:17: the order of `t_vdd_swa` above the strap strap.vss.ground_left-tap3, which stands at the height of `tap3`, the nearest band below it in `rows`
+  above(t_vdd_swa, tap3)/t_vdd_swa.vdd/vdd-swa.vdd.gate.4/strap.vss.tap3-ground_right/tap3-ground_right: current_dac.stk:55:17: the order of `t_vdd_swa` above the strap strap.vss.tap3-ground_right, which stands at the height of `tap3`, the nearest band below it in `rows`
   above(t_vdd_swa, tap3)/t_vdd_swa.vdd/vdd-swa.vdd.gate.4/row.tap3: current_dac.stk:55:17: the order of `t_vdd_swa` above `tap3`, the nearest band below it in `rows`
+  above(tap3, t_ibias_r5)/strap.vss.ground_left-tap3/ground_left-tap3/t_ibias_r5.ibias/r5.ibias.gate.0.via: current_dac.stk:57:17: the order of `t_ibias_r5` below the strap strap.vss.ground_left-tap3, which stands at the height of `tap3`, the nearest band above it in `rows`
+  above(tap3, t_ibias_r5)/strap.vss.tap3-ground_right/tap3-ground_right/t_ibias_r5.ibias/r5.ibias.gate.0.via: current_dac.stk:57:17: the order of `t_ibias_r5` below the strap strap.vss.tap3-ground_right, which stands at the height of `tap3`, the nearest band above it in `rows`
   above(tap3, t_ibias_r5)/native.tap3.rail/t_ibias_r5.ibias/r5.ibias.gate.0.via: current_dac.stk:57:17: the order of `t_ibias_r5` below `tap3`, the nearest band above it in `rows`
   above(t_ibias_r5, r5)/t_ibias_r5.ibias/r5.ibias.gate.0.via/row.r5: current_dac.stk:57:17: the order of `t_ibias_r5` above `r5`, the nearest band below it in `rows`
   above(r5, t_xc_r5)/row.r5/t_xc_r5.xc/r5.xc.sd.6-r5.xc.sd.7: current_dac.stk:69:17: the order of `t_xc_r5` below `r5`, the nearest band above it in `rows`
@@ -1909,7 +1963,11 @@ provenance:
   above(r5, t_xa_r4)/row.r5/t_xa_r4.xa/r4.xa.sd.5-xa: current_dac.stk:70:17: the order of `t_xa_r4` below `r5`, the nearest band above it in `rows`
   above(t_xa_r4, r4)/t_xa_r4.xa/r4.xa.sd.5-xa/row.r4: current_dac.stk:70:17: the order of `t_xa_r4` above `r4`, the nearest band below it in `rows`
   above(r4, t_ibias_r4)/row.r4/t_ibias_r4.ibias/r4.ibias.gate.0.via: current_dac.stk:81:17: the order of `t_ibias_r4` below `r4`, the nearest band above it in `rows`
+  above(t_ibias_r4, tap2)/t_ibias_r4.ibias/r4.ibias.gate.0.via/strap.vss.ground_left-tap2/ground_left-tap2: current_dac.stk:81:17: the order of `t_ibias_r4` above the strap strap.vss.ground_left-tap2, which stands at the height of `tap2`, the nearest band below it in `rows`
+  above(t_ibias_r4, tap2)/t_ibias_r4.ibias/r4.ibias.gate.0.via/strap.vss.tap2-ground_right/tap2-ground_right: current_dac.stk:81:17: the order of `t_ibias_r4` above the strap strap.vss.tap2-ground_right, which stands at the height of `tap2`, the nearest band below it in `rows`
   above(t_ibias_r4, tap2)/t_ibias_r4.ibias/r4.ibias.gate.0.via/native.tap2.rail: current_dac.stk:81:17: the order of `t_ibias_r4` above `tap2`, the nearest band below it in `rows`
+  above(tap2, t_ibias_r3)/strap.vss.ground_left-tap2/ground_left-tap2/t_ibias_r3.ibias/r3.ibias.gate.0.via: current_dac.stk:83:17: the order of `t_ibias_r3` below the strap strap.vss.ground_left-tap2, which stands at the height of `tap2`, the nearest band above it in `rows`
+  above(tap2, t_ibias_r3)/strap.vss.tap2-ground_right/tap2-ground_right/t_ibias_r3.ibias/r3.ibias.gate.0.via: current_dac.stk:83:17: the order of `t_ibias_r3` below the strap strap.vss.tap2-ground_right, which stands at the height of `tap2`, the nearest band above it in `rows`
   above(tap2, t_ibias_r3)/native.tap2.rail/t_ibias_r3.ibias/r3.ibias.gate.0.via: current_dac.stk:83:17: the order of `t_ibias_r3` below `tap2`, the nearest band above it in `rows`
   above(t_ibias_r3, r3)/t_ibias_r3.ibias/r3.ibias.gate.0.via/row.r3: current_dac.stk:83:17: the order of `t_ibias_r3` above `r3`, the nearest band below it in `rows`
   above(r3, t_xb_r3)/row.r3/t_xb_r3.xb/r3.xb.sd.5-r3.xb.sd.6: current_dac.stk:94:17: the order of `t_xb_r3` below `r3`, the nearest band above it in `rows`
@@ -1917,7 +1975,11 @@ provenance:
   above(r3, middle_xd)/row.r3/middle_xd.xd/r3.xd.sd.7-xd: current_dac.stk:95:17: the order of `middle_xd` below `r3`, the nearest band above it in `rows`
   above(middle_xd, r2)/middle_xd.xd/r3.xd.sd.7-xd/row.r2: current_dac.stk:95:17: the order of `middle_xd` above `r2`, the nearest band below it in `rows`
   above(r2, t_ibias_r2)/row.r2/t_ibias_r2.ibias/r2.ibias.gate.0.via: current_dac.stk:106:17: the order of `t_ibias_r2` below `r2`, the nearest band above it in `rows`
+  above(t_ibias_r2, tap1)/t_ibias_r2.ibias/r2.ibias.gate.0.via/strap.vss.ground_left-tap1/ground_left-tap1: current_dac.stk:106:17: the order of `t_ibias_r2` above the strap strap.vss.ground_left-tap1, which stands at the height of `tap1`, the nearest band below it in `rows`
+  above(t_ibias_r2, tap1)/t_ibias_r2.ibias/r2.ibias.gate.0.via/strap.vss.tap1-ground_right/tap1-ground_right: current_dac.stk:106:17: the order of `t_ibias_r2` above the strap strap.vss.tap1-ground_right, which stands at the height of `tap1`, the nearest band below it in `rows`
   above(t_ibias_r2, tap1)/t_ibias_r2.ibias/r2.ibias.gate.0.via/native.tap1.rail: current_dac.stk:106:17: the order of `t_ibias_r2` above `tap1`, the nearest band below it in `rows`
+  above(tap1, t_ibias_r1)/strap.vss.ground_left-tap1/ground_left-tap1/t_ibias_r1.ibias/r1.ibias.gate.0.via: current_dac.stk:108:17: the order of `t_ibias_r1` below the strap strap.vss.ground_left-tap1, which stands at the height of `tap1`, the nearest band above it in `rows`
+  above(tap1, t_ibias_r1)/strap.vss.tap1-ground_right/tap1-ground_right/t_ibias_r1.ibias/r1.ibias.gate.0.via: current_dac.stk:108:17: the order of `t_ibias_r1` below the strap strap.vss.tap1-ground_right, which stands at the height of `tap1`, the nearest band above it in `rows`
   above(tap1, t_ibias_r1)/native.tap1.rail/t_ibias_r1.ibias/r1.ibias.gate.0.via: current_dac.stk:108:17: the order of `t_ibias_r1` below `tap1`, the nearest band above it in `rows`
   above(t_ibias_r1, r1)/t_ibias_r1.ibias/r1.ibias.gate.0.via/row.r1: current_dac.stk:108:17: the order of `t_ibias_r1` above `r1`, the nearest band below it in `rows`
   above(r1, t_xa_r1)/row.r1/t_xa_r1.xa/r1.xa.sd.5-xa: current_dac.stk:119:17: the order of `t_xa_r1` below `r1`, the nearest band above it in `rows`
@@ -1925,6 +1987,8 @@ provenance:
   above(r1, t_xc_r1)/row.r1/t_xc_r1.xc/r1.xc.sd.6-r1.xc.sd.7: current_dac.stk:120:17: the order of `t_xc_r1` below `r1`, the nearest band above it in `rows`
   above(t_xc_r1, r0)/t_xc_r1.xc/r1.xc.sd.6-r1.xc.sd.7/row.r0: current_dac.stk:120:17: the order of `t_xc_r1` above `r0`, the nearest band below it in `rows`
   above(r0, t_ibias_r0_2)/row.r0/t_ibias_r0_2.ibias/r0.ibias.gate.0.via: current_dac.stk:132:17: the order of `t_ibias_r0_2` below `r0`, the nearest band above it in `rows`
+  above(t_ibias_r0_2, tap0)/t_ibias_r0_2.ibias/r0.ibias.gate.0.via/strap.vss.ground_left-tap0/ground_left-tap0: current_dac.stk:132:17: the order of `t_ibias_r0_2` above the strap strap.vss.ground_left-tap0, which stands at the height of `tap0`, the nearest band below it in `rows`
+  above(t_ibias_r0_2, tap0)/t_ibias_r0_2.ibias/r0.ibias.gate.0.via/strap.vss.tap0-ground_right/tap0-ground_right: current_dac.stk:132:17: the order of `t_ibias_r0_2` above the strap strap.vss.tap0-ground_right, which stands at the height of `tap0`, the nearest band below it in `rows`
   above(t_ibias_r0_2, tap0)/t_ibias_r0_2.ibias/r0.ibias.gate.0.via/native.tap0.rail: current_dac.stk:132:17: the order of `t_ibias_r0_2` above `tap0`, the nearest band below it in `rows`
   mirror_y(within = [tap3, tap0], about = middle_xd): current_dac.stk:152:17: the correspondence of a mirror_y
   width(["vss"], p().vss_width): current_dac.stk:158:9: the statement width(["vss"], p().vss_width)

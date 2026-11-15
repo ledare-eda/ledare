@@ -441,6 +441,7 @@ orders:
   left_of(r2, outd)/row.r2/outd/t_outd_r1-t_outd_r5: row.r2 left of outd/t_outd_r1-t_outd_r5, own, labelled left_of(r2, outd)
   left_of(tap1, outd)/row.tap1/outd/t_outd_r1-t_outd_r5: row.tap1 left of outd/t_outd_r1-t_outd_r5, own, labelled left_of(tap1, outd)
   left_of(r1, outd)/row.r1/outd/t_outd_r1-t_outd_r5: row.r1 left of outd/t_outd_r1-t_outd_r5, own, labelled left_of(r1, outd)
+  above(tap3, t_ibias_r5)/strap.vss.tap3-vss/tap3-shield_left/t_ibias_r5.ibias/r5.ibias.gate.0-ibias: strap.vss.tap3-vss/tap3-shield_left above t_ibias_r5.ibias/r5.ibias.gate.0-ibias, own, labelled above(tap3, t_ibias_r5)
   above(tap3, t_ibias_r5)/row.tap3/t_ibias_r5.ibias/r5.ibias.gate.0-ibias: row.tap3 above t_ibias_r5.ibias/r5.ibias.gate.0-ibias, own, labelled above(tap3, t_ibias_r5)
   above(t_ibias_r5, r5)/t_ibias_r5.ibias/r5.ibias.gate.0-ibias/row.r5: t_ibias_r5.ibias/r5.ibias.gate.0-ibias above row.r5, own, labelled above(t_ibias_r5, r5)
   above(r5, t_outd_r5)/row.r5/t_outd_r5.outd/r5.outd.sd.1-r5.outd.sd.2: row.r5 above t_outd_r5.outd/r5.outd.sd.1-r5.outd.sd.2, own, labelled above(r5, t_outd_r5)
@@ -448,7 +449,9 @@ orders:
   above(r5, t_outc_r4)/row.r5/t_outc_r4.outc/r4.outc.sd.1-r4.outc.sd.2: row.r5 above t_outc_r4.outc/r4.outc.sd.1-r4.outc.sd.2, own, labelled above(r5, t_outc_r4)
   above(t_outc_r4, r4)/t_outc_r4.outc/r4.outc.sd.1-r4.outc.sd.2/row.r4: t_outc_r4.outc/r4.outc.sd.1-r4.outc.sd.2 above row.r4, own, labelled above(t_outc_r4, r4)
   above(r4, t_ibias_r4)/row.r4/t_ibias_r4.ibias/r4.ibias.gate.0-ibias: row.r4 above t_ibias_r4.ibias/r4.ibias.gate.0-ibias, own, labelled above(r4, t_ibias_r4)
+  above(t_ibias_r4, tap2)/t_ibias_r4.ibias/r4.ibias.gate.0-ibias/strap.vss.tap2-vss/tap2-shield_left: t_ibias_r4.ibias/r4.ibias.gate.0-ibias above strap.vss.tap2-vss/tap2-shield_left, own, labelled above(t_ibias_r4, tap2)
   above(t_ibias_r4, tap2)/t_ibias_r4.ibias/r4.ibias.gate.0-ibias/row.tap2: t_ibias_r4.ibias/r4.ibias.gate.0-ibias above row.tap2, own, labelled above(t_ibias_r4, tap2)
+  above(tap2, t_ibias_r3)/strap.vss.tap2-vss/tap2-shield_left/t_ibias_r3.ibias/r3.ibias.gate.0-ibias: strap.vss.tap2-vss/tap2-shield_left above t_ibias_r3.ibias/r3.ibias.gate.0-ibias, own, labelled above(tap2, t_ibias_r3)
   above(tap2, t_ibias_r3)/row.tap2/t_ibias_r3.ibias/r3.ibias.gate.0-ibias: row.tap2 above t_ibias_r3.ibias/r3.ibias.gate.0-ibias, own, labelled above(tap2, t_ibias_r3)
   above(t_ibias_r3, r3)/t_ibias_r3.ibias/r3.ibias.gate.0-ibias/row.r3: t_ibias_r3.ibias/r3.ibias.gate.0-ibias above row.r3, own, labelled above(t_ibias_r3, r3)
   above(r3, t_outb)/row.r3/t_outb.outb/outb_left-outb_right: row.r3 above t_outb.outb/outb_left-outb_right, own, labelled above(r3, t_outb)
@@ -456,7 +459,9 @@ orders:
   above(r3, t_outa)/row.r3/t_outa.outa/outa_left-outa_right: row.r3 above t_outa.outa/outa_left-outa_right, own, labelled above(r3, t_outa)
   above(t_outa, r2)/t_outa.outa/outa_left-outa_right/row.r2: t_outa.outa/outa_left-outa_right above row.r2, own, labelled above(t_outa, r2)
   above(r2, t_ibias_r2_2)/row.r2/t_ibias_r2_2.ibias/r2.ibias.gate.0-ibias: row.r2 above t_ibias_r2_2.ibias/r2.ibias.gate.0-ibias, own, labelled above(r2, t_ibias_r2_2)
+  above(t_ibias_r2_2, tap1)/t_ibias_r2_2.ibias/r2.ibias.gate.0-ibias/strap.vss.tap1-vss/tap1-shield_left: t_ibias_r2_2.ibias/r2.ibias.gate.0-ibias above strap.vss.tap1-vss/tap1-shield_left, own, labelled above(t_ibias_r2_2, tap1)
   above(t_ibias_r2_2, tap1)/t_ibias_r2_2.ibias/r2.ibias.gate.0-ibias/row.tap1: t_ibias_r2_2.ibias/r2.ibias.gate.0-ibias above row.tap1, own, labelled above(t_ibias_r2_2, tap1)
+  above(tap1, ibias_r1)/strap.vss.tap1-vss/tap1-shield_left/ibias_r1.ibias/r1.ibias.gate.0-ibias: strap.vss.tap1-vss/tap1-shield_left above ibias_r1.ibias/r1.ibias.gate.0-ibias, own, labelled above(tap1, ibias_r1)
   above(tap1, ibias_r1)/row.tap1/ibias_r1.ibias/r1.ibias.gate.0-ibias: row.tap1 above ibias_r1.ibias/r1.ibias.gate.0-ibias, own, labelled above(tap1, ibias_r1)
   above(ibias_r1, r1)/ibias_r1.ibias/r1.ibias.gate.0-ibias/row.r1: ibias_r1.ibias/r1.ibias.gate.0-ibias above row.r1, own, labelled above(ibias_r1, r1)
   above(r1, t_outc_r1)/row.r1/t_outc_r1.outc/r1.outc.sd.1-r1.outc.sd.2: row.r1 above t_outc_r1.outc/r1.outc.sd.1-r1.outc.sd.2, own, labelled above(r1, t_outc_r1)
@@ -464,6 +469,7 @@ orders:
   above(r1, t_outd_r1)/row.r1/t_outd_r1.outd/r0.outd.sd.1-r1.outd.sd.3: row.r1 above t_outd_r1.outd/r0.outd.sd.1-r1.outd.sd.3, own, labelled above(r1, t_outd_r1)
   above(t_outd_r1, r0)/t_outd_r1.outd/r0.outd.sd.1-r1.outd.sd.3/row.r0: t_outd_r1.outd/r0.outd.sd.1-r1.outd.sd.3 above row.r0, own, labelled above(t_outd_r1, r0)
   above(r0, ibias_r0)/row.r0/ibias_r0.ibias/r0.ibias.gate.0-ibias: row.r0 above ibias_r0.ibias/r0.ibias.gate.0-ibias, own, labelled above(r0, ibias_r0)
+  above(ibias_r0, tap0)/ibias_r0.ibias/r0.ibias.gate.0-ibias/strap.vss.tap0-vss/tap0-shield_left: ibias_r0.ibias/r0.ibias.gate.0-ibias above strap.vss.tap0-vss/tap0-shield_left, own, labelled above(ibias_r0, tap0)
   above(ibias_r0, tap0)/ibias_r0.ibias/r0.ibias.gate.0-ibias/row.tap0: ibias_r0.ibias/r0.ibias.gate.0-ibias above row.tap0, own, labelled above(ibias_r0, tap0)
 correspondences:
   mirror_y(): mirror_y about r5.outd.sd.1, r0.outd.sd.1
@@ -955,6 +961,7 @@ provenance:
   left_of(r2, outd)/row.r2/outd/t_outd_r1-t_outd_r5: mirror_bank.stk:18:17: the order of `outd` right of the right end of `r2`, as `columns` writes them
   left_of(tap1, outd)/row.tap1/outd/t_outd_r1-t_outd_r5: mirror_bank.stk:18:17: the order of `outd` right of the right end of `tap1`, as `columns` writes them
   left_of(r1, outd)/row.r1/outd/t_outd_r1-t_outd_r5: mirror_bank.stk:18:17: the order of `outd` right of the right end of `r1`, as `columns` writes them
+  above(tap3, t_ibias_r5)/strap.vss.tap3-vss/tap3-shield_left/t_ibias_r5.ibias/r5.ibias.gate.0-ibias: mirror_bank.stk:22:17: the order of `t_ibias_r5` below the strap strap.vss.tap3-vss, which stands at the height of `tap3`, the nearest band above it in `rows`
   above(tap3, t_ibias_r5)/row.tap3/t_ibias_r5.ibias/r5.ibias.gate.0-ibias: mirror_bank.stk:22:17: the order of `t_ibias_r5` below `tap3`, the nearest band above it in `rows`
   above(t_ibias_r5, r5)/t_ibias_r5.ibias/r5.ibias.gate.0-ibias/row.r5: mirror_bank.stk:22:17: the order of `t_ibias_r5` above `r5`, the nearest band below it in `rows`
   above(r5, t_outd_r5)/row.r5/t_outd_r5.outd/r5.outd.sd.1-r5.outd.sd.2: mirror_bank.stk:29:17: the order of `t_outd_r5` below `r5`, the nearest band above it in `rows`
@@ -962,7 +969,9 @@ provenance:
   above(r5, t_outc_r4)/row.r5/t_outc_r4.outc/r4.outc.sd.1-r4.outc.sd.2: mirror_bank.stk:30:17: the order of `t_outc_r4` below `r5`, the nearest band above it in `rows`
   above(t_outc_r4, r4)/t_outc_r4.outc/r4.outc.sd.1-r4.outc.sd.2/row.r4: mirror_bank.stk:30:17: the order of `t_outc_r4` above `r4`, the nearest band below it in `rows`
   above(r4, t_ibias_r4)/row.r4/t_ibias_r4.ibias/r4.ibias.gate.0-ibias: mirror_bank.stk:37:17: the order of `t_ibias_r4` below `r4`, the nearest band above it in `rows`
+  above(t_ibias_r4, tap2)/t_ibias_r4.ibias/r4.ibias.gate.0-ibias/strap.vss.tap2-vss/tap2-shield_left: mirror_bank.stk:37:17: the order of `t_ibias_r4` above the strap strap.vss.tap2-vss, which stands at the height of `tap2`, the nearest band below it in `rows`
   above(t_ibias_r4, tap2)/t_ibias_r4.ibias/r4.ibias.gate.0-ibias/row.tap2: mirror_bank.stk:37:17: the order of `t_ibias_r4` above `tap2`, the nearest band below it in `rows`
+  above(tap2, t_ibias_r3)/strap.vss.tap2-vss/tap2-shield_left/t_ibias_r3.ibias/r3.ibias.gate.0-ibias: mirror_bank.stk:39:17: the order of `t_ibias_r3` below the strap strap.vss.tap2-vss, which stands at the height of `tap2`, the nearest band above it in `rows`
   above(tap2, t_ibias_r3)/row.tap2/t_ibias_r3.ibias/r3.ibias.gate.0-ibias: mirror_bank.stk:39:17: the order of `t_ibias_r3` below `tap2`, the nearest band above it in `rows`
   above(t_ibias_r3, r3)/t_ibias_r3.ibias/r3.ibias.gate.0-ibias/row.r3: mirror_bank.stk:39:17: the order of `t_ibias_r3` above `r3`, the nearest band below it in `rows`
   above(r3, t_outb)/row.r3/t_outb.outb/outb_left-outb_right: mirror_bank.stk:55:17: the order of `t_outb` below `r3`, the nearest band above it in `rows`
@@ -970,7 +979,9 @@ provenance:
   above(r3, t_outa)/row.r3/t_outa.outa/outa_left-outa_right: mirror_bank.stk:56:17: the order of `t_outa` below `r3`, the nearest band above it in `rows`
   above(t_outa, r2)/t_outa.outa/outa_left-outa_right/row.r2: mirror_bank.stk:56:17: the order of `t_outa` above `r2`, the nearest band below it in `rows`
   above(r2, t_ibias_r2_2)/row.r2/t_ibias_r2_2.ibias/r2.ibias.gate.0-ibias: mirror_bank.stk:72:17: the order of `t_ibias_r2_2` below `r2`, the nearest band above it in `rows`
+  above(t_ibias_r2_2, tap1)/t_ibias_r2_2.ibias/r2.ibias.gate.0-ibias/strap.vss.tap1-vss/tap1-shield_left: mirror_bank.stk:72:17: the order of `t_ibias_r2_2` above the strap strap.vss.tap1-vss, which stands at the height of `tap1`, the nearest band below it in `rows`
   above(t_ibias_r2_2, tap1)/t_ibias_r2_2.ibias/r2.ibias.gate.0-ibias/row.tap1: mirror_bank.stk:72:17: the order of `t_ibias_r2_2` above `tap1`, the nearest band below it in `rows`
+  above(tap1, ibias_r1)/strap.vss.tap1-vss/tap1-shield_left/ibias_r1.ibias/r1.ibias.gate.0-ibias: mirror_bank.stk:74:17: the order of `ibias_r1` below the strap strap.vss.tap1-vss, which stands at the height of `tap1`, the nearest band above it in `rows`
   above(tap1, ibias_r1)/row.tap1/ibias_r1.ibias/r1.ibias.gate.0-ibias: mirror_bank.stk:74:17: the order of `ibias_r1` below `tap1`, the nearest band above it in `rows`
   above(ibias_r1, r1)/ibias_r1.ibias/r1.ibias.gate.0-ibias/row.r1: mirror_bank.stk:74:17: the order of `ibias_r1` above `r1`, the nearest band below it in `rows`
   above(r1, t_outc_r1)/row.r1/t_outc_r1.outc/r1.outc.sd.1-r1.outc.sd.2: mirror_bank.stk:81:17: the order of `t_outc_r1` below `r1`, the nearest band above it in `rows`
@@ -978,6 +989,7 @@ provenance:
   above(r1, t_outd_r1)/row.r1/t_outd_r1.outd/r0.outd.sd.1-r1.outd.sd.3: mirror_bank.stk:82:17: the order of `t_outd_r1` below `r1`, the nearest band above it in `rows`
   above(t_outd_r1, r0)/t_outd_r1.outd/r0.outd.sd.1-r1.outd.sd.3/row.r0: mirror_bank.stk:82:17: the order of `t_outd_r1` above `r0`, the nearest band below it in `rows`
   above(r0, ibias_r0)/row.r0/ibias_r0.ibias/r0.ibias.gate.0-ibias: mirror_bank.stk:89:17: the order of `ibias_r0` below `r0`, the nearest band above it in `rows`
+  above(ibias_r0, tap0)/ibias_r0.ibias/r0.ibias.gate.0-ibias/strap.vss.tap0-vss/tap0-shield_left: mirror_bank.stk:89:17: the order of `ibias_r0` above the strap strap.vss.tap0-vss, which stands at the height of `tap0`, the nearest band below it in `rows`
   above(ibias_r0, tap0)/ibias_r0.ibias/r0.ibias.gate.0-ibias/row.tap0: mirror_bank.stk:89:17: the order of `ibias_r0` above `tap0`, the nearest band below it in `rows`
   mirror_y(): mirror_bank.stk:103:17: the correspondence of a mirror_y
   mirror_x(nets = {"outa": "outb"}, columns = {outa_left: outb_right, outb_left: outa_right}, within = [r3, r2]): mirror_bank.stk:104:17: the correspondence of a mirror_x

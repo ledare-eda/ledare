@@ -39,6 +39,10 @@ converted by graph_messages.py and lowered by routing/lowered.py, as
   the text binds, two columns whose metal overlaps in height, columns
   beyond the bands' ends, and two tracks whose wires pass each other, which
   every fixture's tracks in `rows` against the bands come with too;
+- order_straps.stk: tracks in `rows` against the straps that land on the
+  rails beside them, which stand at the rails' heights;
+- order_strap_body.stk: a track below a row of resistors against a wide
+  strap that lands on the row's body;
 - left_of.stk, above.stk: a `left_of` and an `above` between things that
   the written order doesn't bind, against the order of `columns` and of
   `rows`, which the lowering then draws so;
@@ -478,6 +482,54 @@ class LoweredTest(unittest.TestCase):
                 )
                 self.assertGreater(at["n1@t_n"][1], at["p1@t_p"][1])
 
+    def test_tracks_lower_in_their_order_against_the_straps_on_the_rails(
+        self,
+    ) -> None:
+        for pdk in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=pdk):
+                graph, _, at = self.lowered("order_straps", pdk)
+                stated = {o.label: o.items for o in graph.orders if "strap." in o.name}
+                self.assertEqual(
+                    stated,
+                    {
+                        "above(top, t_out)": (
+                            "strap.vdd.top-vdd_col/top-vdd_col",
+                            "t_out.outn/load.outn.sd.1-out_col",
+                        ),
+                        "above(t_tail, ground)": (
+                            "t_tail.tail/tail.tail.sd.1-tail_col",
+                            "strap.vss.ground-vss_col/ground-vss_col",
+                        ),
+                    },
+                )
+                self.assertGreater(
+                    at["vdd_col@strap.vdd.top-vdd_col"][1], at["out_col@t_out"][1]
+                )
+                self.assertGreater(
+                    at["tail_col@t_tail"][1], at["vss_col@strap.vss.ground-vss_col"][1]
+                )
+
+    def test_a_track_lowers_below_a_strap_on_a_row_of_resistors_body(self) -> None:
+        # The strap, 1500 nm wide on m2, stands at the body's height, below
+        # the row of resistors that `rows` names, and the track below them.
+        for pdk in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=pdk):
+                graph, layout, _ = self.lowered("order_strap_body", pdk)
+                stated = {o.label: o.items for o in graph.orders if "strap." in o.name}
+                self.assertEqual(
+                    stated,
+                    {
+                        "above(body, t)": (
+                            "strap.vss.body-vss/body-vss",
+                            "t.outn/a-b",
+                        )
+                    },
+                )
+                m2 = [s for s in layout.cell.shapes if s.layer == "m2"]
+                strap = min(s.rect.y0 for s in m2 if s.net == "vss")
+                track = max(s.rect.y1 for s in m2 if s.net == "outn")
+                self.assertGreater(strap, track)
+
     def test_a_left_of_lowers_against_the_order_of_columns(self) -> None:
         for pdk in ("gf180mcuD", "sky130A"):
             with self.subTest(pdk=pdk):
@@ -751,6 +803,8 @@ def main() -> None:
         "--order_columns",
         "--order_ends",
         "--order_tracks",
+        "--order_straps",
+        "--order_strap_body",
         "--left_of",
         "--above",
         "--order_frames",

@@ -799,6 +799,8 @@ orders:
   above(substrate2, t_out_driver_0)/row.substrate2/t_out_driver_0.out.out_lane/out_lane-out_cc: row.substrate2 above t_out_driver_0.out.out_lane/out_lane-out_cc, own, labelled above(substrate2, t_out_driver_0)
   above(t_out_driver_0, driver_0)/t_out_driver_0.out.out_lane/out_lane-out_cc/row.driver_0: t_out_driver_0.out.out_lane/out_lane-out_cc above row.driver_0, own, labelled above(t_out_driver_0, driver_0)
   above(driver_0, t_y_driver_0)/row.driver_0/t_y_driver_0.y/y_link-driver_0.y.gate.0: row.driver_0 above t_y_driver_0.y/y_link-driver_0.y.gate.0, own, labelled above(driver_0, t_y_driver_0)
+  above(t_y_driver_0, ground2)/t_y_driver_0.y/y_link-driver_0.y.gate.0/strap.vss.ground-ground2/ground-vss_right: t_y_driver_0.y/y_link-driver_0.y.gate.0 above strap.vss.ground-ground2/ground-vss_right, own, labelled above(t_y_driver_0, ground2)
+  above(t_y_driver_0, ground2)/t_y_driver_0.y/y_link-driver_0.y.gate.0/strap.vss.ground2-ground3/ground2-ground3: t_y_driver_0.y/y_link-driver_0.y.gate.0 above strap.vss.ground2-ground3/ground2-ground3, own, labelled above(t_y_driver_0, ground2)
   above(t_y_driver_0, ground2)/t_y_driver_0.y/y_link-driver_0.y.gate.0/row.ground2: t_y_driver_0.y/y_link-driver_0.y.gate.0 above row.ground2, own, labelled above(t_y_driver_0, ground2)
 correspondences:
   core.mirror_x(nets = {"inn": "inp"}, columns = {vss_left: vss_right, vdd_left: vdd_right, inn_left: inp_right, inp_left: inn_right, tail_left: tail_right, ibias: ibias, inn_step: inp_step}): mirror_x about tail.ibias.sd.1, tail.ibias.sd.1
@@ -1633,6 +1635,8 @@ provenance:
   above(substrate2, t_out_driver_0)/row.substrate2/t_out_driver_0.out.out_lane/out_lane-out_cc: miller_ota.stk:161:17: the order of `t_out_driver_0` below `substrate2`, the nearest band above it in `rows`
   above(t_out_driver_0, driver_0)/t_out_driver_0.out.out_lane/out_lane-out_cc/row.driver_0: miller_ota.stk:161:17: the order of `t_out_driver_0` above `driver_0`, the nearest band below it in `rows`
   above(driver_0, t_y_driver_0)/row.driver_0/t_y_driver_0.y/y_link-driver_0.y.gate.0: miller_ota.stk:166:17: the order of `t_y_driver_0` below `driver_0`, the nearest band above it in `rows`
+  above(t_y_driver_0, ground2)/t_y_driver_0.y/y_link-driver_0.y.gate.0/strap.vss.ground-ground2/ground-vss_right: miller_ota.stk:166:17: the order of `t_y_driver_0` above the strap strap.vss.ground-ground2, which stands at the height of `ground2`, the nearest band below it in `rows`
+  above(t_y_driver_0, ground2)/t_y_driver_0.y/y_link-driver_0.y.gate.0/strap.vss.ground2-ground3/ground2-ground3: miller_ota.stk:166:17: the order of `t_y_driver_0` above the strap strap.vss.ground2-ground3, which stands at the height of `ground2`, the nearest band below it in `rows`
   above(t_y_driver_0, ground2)/t_y_driver_0.y/y_link-driver_0.y.gate.0/row.ground2: miller_ota.stk:166:17: the order of `t_y_driver_0` above `ground2`, the nearest band below it in `rows`
   core.mirror_x(nets = {"inn": "inp"}, columns = {vss_left: vss_right, vdd_left: vdd_right, inn_left: inp_right, inp_left: inn_right, tail_left: tail_right, ibias: ibias, inn_step: inp_step}): miller_ota.stk:85:17: the correspondence of a mirror_x of `core`
   core.half_turn(nets = {"inn": "inp"}, columns = {inn_left: inp_right, inp_left: inn_right, inn_step: inp_step, ibias: ibias}, within = [t3, t0]): miller_ota.stk:97:17: the correspondence of a half_turn of `core`
