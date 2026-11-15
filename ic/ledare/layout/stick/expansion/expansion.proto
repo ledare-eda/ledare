@@ -42,6 +42,51 @@ message Expanded {
   // Where the ports' pins stand along their edges (`pins_at`), which the
   // caller states as `Layout.pins_at`, each place in nm.
   repeated ledare.EdgePin pins_at = 5;
+  // Each frame's tracks and columns that exist in the variant, frames left
+  // to right, each with the names of the graph's nodes that it made, so
+  // that a report of a lowering, which places the graph's nodes, can say
+  // where each stands in the diagram's names (proposals/stick_blocks.md,
+  // step 6), reading no name's spelling.
+  repeated FrameIndex frames = 6;
+}
+
+// A frame's tracks and columns.
+message FrameIndex {
+  // Its label, where the diagram writes one.
+  string label = 1;
+  // Its tracks, top to bottom, a row's `above` and `below` in place: the
+  // order that the frame's lines give them, which they keep strictly.
+  repeated TrackIndex tracks = 2;
+  // Its columns, left to right.
+  repeated ColumnIndex columns = 3;
+}
+
+// A track and its wires.
+message TrackIndex {
+  string label = 1;
+  // Its wires that exist, left to right as written.
+  repeated WireIndex wires = 2;
+}
+
+// A wire and the nodes of its run.
+message WireIndex {
+  // Its name in the graph: its label, or its track's and its net's.
+  string name = 1;
+  string net = 2;
+  string layer = 3;
+  // Its run's stops, left to right, by their nodes' names: a straight run,
+  // so they stand at one height.
+  repeated string stops = 4;
+}
+
+// A column and its nodes.
+message ColumnIndex {
+  string label = 1;
+  string net = 2;
+  string layer = 3;
+  // Its nodes, top to bottom, by their names, an edge's boundary among
+  // them: a straight run, so they stand at one place across.
+  repeated string nodes = 4;
 }
 
 // Where a name of the graph comes from in the diagram.

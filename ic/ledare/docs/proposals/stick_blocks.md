@@ -183,6 +183,14 @@ against their blocks.
 6. **Reports in the diagram's names,** after lowering.md's step 6: each open
    choice's value, and the conflicts, by the diagram's labels and places.
 
+   - Its first slice is 6b's draw report (below): of one variant drawn from a
+     diagram, how far it drew and the lowering's failure's kind, the cell's
+     size, what the lowering's discovery opened, and where each track, wire and
+     column stands, by the diagram's labels, which the expansion's index
+     (`Expanded.frames`) gives; its objective's levels and its CP-SAT work are
+     fields that stay unset until the lowering returns them, after its port
+     (lowering_in_rust.md, "Decided", 12).
+
    6b. **The search for a better order of a channel's tracks,** which the
    designer runs, never part of a build, before the pictures are removed, as the
    user asks it built before this proposal is done. A frame's tracks keep their
@@ -213,8 +221,22 @@ against their blocks.
      `//ic/framework_tests:stick_edits_test`, which holds the StrongARM's merge
      of `t_M1_d_M10_d` and `t_outp_outn_latch` and the folded cascode's of
      `drain0` and `t_bnc_bp_tail` accepted in every declared variant, the
-     diagrams unchanged. To come: a draw report, the search with single edits,
-     the lowering's limits as a parameter, and a freed-solve proposer.
+     diagrams unchanged.
+   - Built: the draw report, its second MR (decisions/authored_routing.md, "A
+     report of a lowering in the diagram's names reads the expansion's index,
+     ..."): `//ic/framework_tests:stick_draw_report`, which draws one declared
+     variant of a block from any diagram file, an edited copy outside the source
+     tree too, on the harness's draw (stick_layouts.py), its rows' declarations
+     made from that file, and writes the report (stick_draw_report.proto), with
+     DRC and LVS where `--check` asks; the expansion's index of each frame's
+     tracks, wires and columns with the graph's nodes that each made
+     (`Expanded.frames`); and its tests, `stick_draw_report_test` without a
+     block and `stick_draw_report_voltage_divider_test` on the voltage divider.
+     What the lowering doesn't return today, its objective's levels and its
+     CP-SAT work, per pass and in all, the report holds no value of: its fields
+     stay unset, and the report reads no internal of the lowering's. To come:
+     the search with single edits, the lowering's limits as a parameter, and a
+     freed-solve proposer.
 
 7. **The pictures removed:** the `pictures/` package and renaming.py but
    `fingerprints`, which the double tail's authored test uses, the edit tool,

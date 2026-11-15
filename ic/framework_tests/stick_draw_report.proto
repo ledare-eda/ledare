@@ -1,0 +1,215 @@
+// The draw report: what drawing one declared variant of a block from a stick
+// diagram gives, as stick_draw_report.py draws it on the harness's draw
+// (stick_layouts.py), which the search for a better track order reads for
+// each lowering (proposals/stick_blocks.md, step 6b), and the first slice of
+// the reports in the diagram's names (step 6). Written as text.
+//
+// It holds what the lowering returns today, and has fields for what it
+// doesn't return yet, its objective's levels and its CP-SAT work, which are
+// unset until it does: the lowering reports them after its port to Rust
+// (proposals/lowering_in_rust.md, "Decided", 12), from which this report is
+// then fed, its readers unchanged. A failure's kind is the case of the
+// lowering's own `Failure` (routing/lowering/lowering.proto).
+//
+// Lengths are integer nm, areas nm². Everything but the CPU times is the
+// same from run to run of one diagram: no decision may read those.
+syntax = "proto3";
+
+package ledare.framework_tests;
+
+message DrawReport {
+  // The block, its declared variant (the target's name) and the PDK.
+  string block = 1;
+  string variant = 2;
+  string pdk = 3;
+  // The SHA-256 of the diagram's text, in hex, which tells two candidates'
+  // reports apart without their files.
+  string diagram_sha256 = 4;
+  Outcome outcome = 5;
+  // The objective's levels, where the lowering finished.
+  Objective objective = 6;
+  // The cell, where the lowering finished: drawn and, past `finish`, filled.
+  Cell cell = 7;
+  Work work = 8;
+  // Where each track and column stands, frames left to right, where the
+  // lowering finished.
+  repeated FrameReport frames = 9;
+}
+
+// How far the variant drew.
+message Outcome {
+  // Whether every stage drawn passed: through `finish`, and DRC and LVS
+  // where they were run.
+  bool passed = 1;
+  // Once whether DRC and LVS were asked for, which said they ran where
+  // they didn't: `drc` and `lvs` say what ran.
+  reserved 2;
+  reserved "checked";
+  // DRC's result, and LVS's: each NOT_RUN where it didn't run, as where it
+  // wasn't asked for, or a stage before it failed.
+  CheckResult drc = 6;
+  CheckResult lvs = 7;
+  // The stage that failed, where one did.
+  Stage stage = 3;
+  // Of a failed lowering, its failure's kind.
+  FailureKind kind = 4;
+  // What it failed with: the diagnostics, the error's text, DRC's
+  // violations by rule or LVS's mismatches, as the harness's failure list
+  // pins them (stick_layouts.py, `Outcome.failure`).
+  string message = 5;
+}
+
+// What a check of the finished cell found.
+enum CheckResult {
+  // It didn't run.
+  NOT_RUN = 0;
+  PASSED = 1;
+  FAILED = 2;
+}
+
+// The stages of a draw, in order.
+enum Stage {
+  STAGE_UNSPECIFIED = 0;
+  // The front end and the rows' declarations (`stick_declarations`): the
+  // diagram doesn't read or doesn't check in the variant.
+  DECLARATIONS = 1;
+  // The rows placed from the declarations.
+  PLACEMENT = 2;
+  // `stick_expand` on the placed rows.
+  EXPANSION = 3;
+  // The statements stated and the graph lowered.
+  LOWERING = 4;
+  // `Layout.finish`.
+  FINISH = 5;
+  DRC = 6;
+  LVS = 7;
+}
+
+// A failed lowering's kind: the case of the lowering's `Failure`
+// (lowering.proto), a `WorkLimit` by whether it is the budget's, and a
+// `Refused` by its kind; and the harness's own deadline.
+enum FailureKind {
+  FAILURE_KIND_UNSPECIFIED = 0;
+  // Constraints that can't all hold (`conflict`).
+  CONFLICT = 1;
+  // Coordinates that nothing anchors (`unanchored`).
+  UNANCHORED = 2;
+  // Values that the solve's box decides (`box_dependent`).
+  BOX_DEPENDENT = 3;
+  // Separations that the proof lacks (`unproven`).
+  UNPROVEN = 4;
+  // The metric solve's work limit (`work_limit`).
+  WORK_LIMIT = 5;
+  // Its budget (`work_limit`, `out_of_budget`).
+  OUT_OF_BUDGET = 6;
+  // A refusal of what the request states (`refused`, `REQUEST`), one of
+  // the statements' among them.
+  REFUSED = 7;
+  // Geometry that the request leaves undetermined (`refused`, `GEOMETRY`).
+  UNDETERMINED = 8;
+  // A fault of the solver's or of the lowering's own (`refused`, `FAULT`).
+  FAULT = 9;
+  // A cell's or the PDK descriptor's error (`invalid`).
+  INVALID = 10;
+  // The harness's CPU deadline (stick_layouts.py, `LOWERING_CPU`).
+  DEADLINE = 11;
+}
+
+// The objective's levels, as the lowering ranks them, each by its name in
+// decisions/authored_routing.md, "The lowering's objective is
+// lexicographic: ...". Unset until the lowering returns them.
+message Objective {
+  optional int64 connections_by_one_cut = 1;
+  optional int64 line_ends = 2;
+  // The rows' span: in height, then, of frames side by side, in width.
+  optional int64 rows_span_height = 3;
+  optional int64 rows_span_width = 4;
+  optional int64 wire_length = 5;
+  // The reach of the cell's bounded edges.
+  optional int64 bounded_edges = 6;
+  // The choices other than their preferred options.
+  optional int64 choices_not_preferred = 7;
+}
+
+// The cell's bounding box.
+message Cell {
+  int64 width = 1;
+  int64 height = 2;
+  int64 area = 3;
+}
+
+// What the lowering did.
+message Work {
+  // Each pass of its discovery that found anything, in order, the
+  // single-cut pass's before the decide pass's (results.py, `Discovery`).
+  repeated Pass passes = 1;
+  // CP-SAT's work in all, in its deterministic units; unset until the
+  // lowering returns it.
+  optional double cpsat = 2;
+  // How many constraints its solve held.
+  int64 constraints = 3;
+  // The CPU time of each stage that ran, in seconds, of the drawing
+  // program's own process: informational, as no decision may read it, and
+  // it differs from run to run.
+  repeated StageTime cpu = 4;
+}
+
+// A pass of the lowering's discovery.
+message Pass {
+  // The orders that it stated, as they have one relation (forced).
+  int64 stated = 1;
+  // The open choices that it opened.
+  int64 choices = 2;
+  // Its CP-SAT work; unset until the lowering returns it.
+  optional double cpsat = 3;
+}
+
+message StageTime {
+  Stage stage = 1;
+  double seconds = 2;
+}
+
+// A frame's tracks and columns, where the lowering placed them.
+message FrameReport {
+  // Its label, where the diagram writes one.
+  string label = 1;
+  // Its tracks, top to bottom as written, a row's `above` and `below` in
+  // place.
+  repeated TrackReport tracks = 2;
+  // Its columns, left to right.
+  repeated ColumnReport columns = 3;
+}
+
+message TrackReport {
+  string label = 1;
+  // The lowest and the highest of its wires' heights: a track is a place
+  // in the order, not a height, so its wires may stand at several.
+  int64 y_low = 2;
+  int64 y_high = 3;
+  // To the next track below it in the frame: its lowest wire's height less
+  // that one's highest; unset on the last.
+  optional int64 gap_below = 4;
+  // Its wires, left to right as written.
+  repeated WireReport wires = 5;
+}
+
+message WireReport {
+  // Its name in the graph: its label, or its track's and its net's.
+  string name = 1;
+  string net = 2;
+  string layer = 3;
+  // Its run's height, and the x of its leftmost and rightmost stops.
+  int64 y = 4;
+  int64 x_low = 5;
+  int64 x_high = 6;
+}
+
+message ColumnReport {
+  string label = 1;
+  string net = 2;
+  string layer = 3;
+  // Its x, and the heights of its lowest and highest nodes.
+  int64 x = 4;
+  int64 y_low = 5;
+  int64 y_high = 6;
+}

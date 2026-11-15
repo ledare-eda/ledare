@@ -308,3 +308,92 @@ fn a_column_runs_up_from_each_join_to_the_next_and_on_to_its_edge() {
         Some(node::Kind::Junction(j)) if j.name == "end_col@t_low"
     )));
 }
+
+#[test]
+fn the_index_gives_each_track_and_column_of_a_frame_with_its_nodes() {
+    let found = expanded(
+        &layout(
+            "pair, tail, ground",
+            "                pair := row(
+                    \"M1 M2\",
+                    below = [t_own := track(wire(\"outn\", contacts(pair, \"outn\"), outn_col))],
+                    sd = \"down\",
+                ),
+                t_low := track(wire(\"outn\", outn_col, end_col)),
+                tail := row(\"M0\", sd = \"up\"),
+                ground := rail(\"vss\"),
+",
+        )
+        .replace(
+            "                right_end(pair, tail, ground),",
+            "                right_end(pair, tail, ground),
+                outn_col := column(\"outn\", to = \"top\"),
+                end_col := column(\"outn\", layer = \"m2\"),",
+        ),
+    )
+    .unwrap();
+    closed(&found);
+    let [frame] = &found.frames[..] else {
+        panic!("one frame: {:?}", found.frames);
+    };
+    assert_eq!(frame.label, "");
+    // A row's own track in its place among the lines, top to bottom.
+    let tracks: Vec<&str> = frame.tracks.iter().map(|t| t.label.as_str()).collect();
+    assert_eq!(tracks, ["t_own", "t_low"]);
+    let low = &frame.tracks[1].wires[..];
+    assert_eq!(low.len(), 1);
+    assert_eq!(
+        (
+            low[0].name.as_str(),
+            low[0].net.as_str(),
+            low[0].layer.as_str()
+        ),
+        ("t_low.outn", "outn", "m2")
+    );
+    assert_eq!(low[0].stops, ["outn_col@t_low", "end_col@t_low"]);
+    // Every node that the index names is the graph's.
+    let graph = found.graph.as_option().unwrap();
+    let names: std::collections::BTreeSet<&str> =
+        graph.nodes.iter().filter_map(|n| node_name(n)).collect();
+    let columns: Vec<(&str, &[String])> = frame
+        .columns
+        .iter()
+        .map(|c| (c.label.as_str(), &c.nodes[..]))
+        .collect();
+    assert_eq!(
+        columns,
+        [
+            (
+                "outn_col",
+                &[
+                    "outn_col.top".to_string(),
+                    "outn_col@t_own".to_string(),
+                    "outn_col@t_low".to_string()
+                ][..]
+            ),
+            ("end_col", &["end_col@t_low".to_string()][..]),
+        ]
+    );
+    for name in frame
+        .tracks
+        .iter()
+        .flat_map(|t| &t.wires)
+        .flat_map(|w| &w.stops)
+        .chain(frame.columns.iter().flat_map(|c| &c.nodes))
+    {
+        assert!(
+            names.contains(name.as_str()),
+            "{name} is no node of the graph"
+        );
+    }
+}
+
+/// A node's name, of whatever kind.
+fn node_name(node: &graph_rust_proto::ledare::routing::Node) -> Option<&str> {
+    Some(match node.kind.as_ref()? {
+        node::Kind::Pin(n) => n.name.as_str(),
+        node::Kind::Via(n) => n.name.as_str(),
+        node::Kind::Junction(n) => n.name.as_str(),
+        node::Kind::Boundary(n) => n.name.as_str(),
+    })
+}
