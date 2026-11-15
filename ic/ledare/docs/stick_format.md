@@ -1577,8 +1577,11 @@ placed rows or the PDK's figures, by the expansion, the lowering or `finish`
 (see
 [Intents, and where each statement is checked](#intents-and-where-each-statement-is-checked)).
 The lowering refuses a `cuts` on a via that isn't its to choose, too. Whatever
-else fails in the rows' placement or the lowering is a bug of theirs: the orders
-that a diagram writes only narrow the solve's choices.
+else fails in the rows' placement or the lowering is a bug of theirs, as the
+orders that a diagram writes only narrow the solve's choices, unless the diagram
+leaves the lowering more than it can complete within reasonable work, which the
+diagram then gives it (decisions/authored_routing.md, "A diagram that the
+lowering fails on, ...").
 
 `stick_check` (`//ic/ledare/layout/stick/frontend:stick_check`) checks a diagram
 in every declared variant of its block, from the files that the block's targets

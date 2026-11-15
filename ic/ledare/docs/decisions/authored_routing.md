@@ -4509,32 +4509,43 @@ a layout the same across edits isn't a goal.** The lowering keeps every two
 things apart that the PDK's rules require apart, with no order written
 (proposals/lowering.md, "The orders' completion"), so a diagram with fewer
 orders still draws correctly, and a layout that fails with fewer shows a bug of
-the lowering's, not a binding that the diagram lacks. Where a relation matters,
-the diagram states it: `left_of`, `above`, a gap. *Rejected:* the written order
-preferred where it doesn't bind (none is preferred for a picture either, "A
-picture's layout completes its orders in the lowering's solve, ..."); a layout's
-sameness across edits as an objective (the lowering would weigh a past layout
-that no diagram states).
+the lowering's, not a binding that the diagram lacks, unless the diagram asks
+more than the lowering can complete within reasonable work ("A diagram that the
+lowering fails on, ..."). Where a relation matters, the diagram states it:
+`left_of`, `above`, a gap. *Rejected:* the written order preferred where it
+doesn't bind (none is preferred for a picture either, "A picture's layout
+completes its orders in the lowering's solve, ..."); a layout's sameness across
+edits as an objective (the lowering would weigh a past layout that no diagram
+states).
 
 **A diagram that the lowering fails on, unproven or at its solve's work limit or
-budget, shows a fault of the lowering's, which is fixed in the lowering: the
-diagram states no order or choice to get around it.** A diagram binds fewer
+budget, is diagnosed first: a fault of the lowering's is fixed in the lowering;
+a request beyond what the lowering can reasonably do gets more from the diagram
+than its layout strictly needs; and where diagrams need that often, Stick's
+conventions change so that they give it by default.** A diagram binds fewer
 orders than a picture's drawing, and the lowering completes the rest ("A
 diagram's orders narrow the lowering's choices and never keep a layout legal,
 ..."), which costs it work: in proposals/lowering.md's step 10, the IR's rule
-took 682 order choices where the pictures' own took 369. Were a diagram to state
-what the lowering couldn't find, such orders would become a diagram's routine,
-each holding only for one version of the lowering, and the fault would stay. A
-diagram states the orders and the choices that its designer intends, and no
-others. A diagram that fails so stays in Stick's harness's list, with the
-lowering's fault as its reason, until the lowering's fix lands
-(proposals/stick_blocks.md, "The harness"). Raising a work limit or a budget is
-a change to the lowering like any other, which its MR justifies for every block,
-not for one diagram ("The lowering decides every open choice inside one solve,
-..."). The user's decision (2026-11-15). *Rejected:* the diagram stating the
-orders that the solve needs, its MR saying why, as stick_blocks.md had proposed
-(the workaround hides the lowering's fault, and diagrams would carry orders that
-no designer intends).
+took 682 order choices where the pictures' own took 369, and pictures seldom met
+the lowering's limits. A failure is the lowering's fault where it has a bug, or
+does work that a better rule or model would avoid; that is fixed in the
+lowering, even where the diagram could get around it, and raising a work limit
+or a budget is a change to the lowering like any other, which its MR justifies
+for every block, not for one diagram ("The lowering decides every open choice
+inside one solve, ..."). Where instead the lowering does what it reasonably can
+and the diagram leaves it more than it can complete within reasonable work, the
+diagram states what makes the request feasible, an order or a choice, its MR
+saying why. Working around the lowering isn't to be a diagram's routine: where
+diagrams need such additions often, the format's conventions change instead, for
+instance what the written order binds (stick_format.md, "What the order binds"),
+so that a diagram gives the lowering by default what a picture's drawing gave
+it. A diagram that fails stays in Stick's harness's list, with its reason, until
+its fix lands (proposals/stick_blocks.md, "The harness"). The user's decision
+(2026-11-15). *Rejected:* every failure fixed in the lowering, a diagram never
+stating more than its designer intends (some requests are beyond what any
+lowering can complete within reasonable work); every failure worked around in
+its diagram (the lowering's faults would stay, and the additions would become a
+diagram's routine, each holding for one version of the lowering).
 
 **The expansion states the written order as the graph's orders of the things'
 own runs, every bound pair whole, labelled by the statement that would state it;

@@ -341,7 +341,9 @@ but buffa's, in decisions/pdks_and_tools.md.
   client of the IR, as a picture is.
 - **Its orders narrow the solve's choices; they don't keep the layout legal.** A
   layout that fails with fewer orders shows a bug in the lowering, not a binding
-  that the diagram lacks.
+  that the diagram lacks, unless the diagram asks more than the lowering can
+  complete within reasonable work (decisions/authored_routing.md, "A diagram
+  that the lowering fails on, ...").
 - **No preference for the written order** where it doesn't bind, as for
   pictures.
 - **Keeping a layout the same across edits isn't a goal of its own.** Where a

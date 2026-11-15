@@ -87,11 +87,13 @@ against their blocks.
    choices and never keep a layout legal, ...").
 3. **Step 1's bar stays:** for each of the seven, the declarations equal what
    the block's Python declares today, or the MR explains each difference.
-4. **A diagram that the lowering fails on is fixed in the lowering.** Where one
-   of the seven is unproven, or reaches the solve's work limit or budget, the
-   fault is the lowering's, and its fix is the lowering's too: the diagram
-   states no order to get around it, and stays in the harness's list until the
-   fix lands. Step 2 is done when those fixes have landed and the list is empty
+4. **A diagram that the lowering fails on is diagnosed first.** Where one of the
+   seven is unproven, or reaches the solve's work limit or budget, a fault of
+   the lowering's is fixed in the lowering; a request beyond what the lowering
+   can reasonably do gets more from the diagram, its MR saying why; and where
+   the seven need that often, Stick's conventions change, for instance what the
+   written order binds. The diagram stays in the harness's list until its fix
+   lands, and step 2 is done when the list is empty
    (decisions/authored_routing.md, "A diagram that the lowering fails on, ...").
 
 ## Steps
@@ -1074,7 +1076,7 @@ not everything that it draws.
   each later MR shows what it changes of the seven in the harness's list and the
   comparison's table, and a fault of the expansion's or the lowering's on a real
   diagram shows in the MR that makes it.
-- **A diagram that states the orders that the solve needs,** where one of the
-  seven reaches the solve's work limit, its MR saying why: such orders would
-  become a diagram's routine, each one holding only for one version of the
-  lowering, and the lowering's fault would stay ([Decided](#decided), 4).
+- **Every failure of the lowering's on a diagram either fixed in the lowering or
+  worked around in the diagram:** some requests are beyond what any lowering can
+  complete within reasonable work, and workarounds would become a diagram's
+  routine while the lowering's faults stayed ([Decided](#decided), 4).
