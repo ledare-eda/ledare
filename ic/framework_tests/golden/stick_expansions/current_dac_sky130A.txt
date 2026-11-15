@@ -617,6 +617,338 @@ exports:
   ibias at ibias/bottom-t_ibias_r0_2
   outn at outn/t_outn_swc-top
   vss at ground_right/r2_vss-r3_vss
+orders:
+  left_of(c, cn)/c/bottom-t_c_swc/cn/bottom-t_cn_swc: c/bottom-t_c_swc left of cn/bottom-t_cn_swc on m3, own, labelled left_of(c, cn)
+  left_of(c, b)/c/bottom-t_c_swc/b/bottom-t_b_swb: c/bottom-t_c_swc left of b/bottom-t_b_swb on m3, own, labelled left_of(c, b)
+  left_of(c, bn)/c/bottom-t_c_swc/bn/bottom-t_bn_swb: c/bottom-t_c_swc left of bn/bottom-t_bn_swb on m3, own, labelled left_of(c, bn)
+  left_of(c, a)/c/bottom-t_c_swc/a/bottom-t_a_swa: c/bottom-t_c_swc left of a/bottom-t_a_swa on m3, own, labelled left_of(c, a)
+  left_of(c, an)/c/bottom-t_c_swc/an/bottom-t_an_swa: c/bottom-t_c_swc left of an/bottom-t_an_swa on m3, own, labelled left_of(c, an)
+  left_of(c, vdd)/c/bottom-t_c_swc/vdd/bottom-t_vdd_swa: c/bottom-t_c_swc left of vdd/bottom-t_vdd_swa on m3, own, labelled left_of(c, vdd)
+  left_of(c, ground_left)/c/bottom-t_c_swc/ground_left/t_vss_r5-tap3: c/bottom-t_c_swc left of ground_left/t_vss_r5-tap3 on m3, own, labelled left_of(c, ground_left)
+  left_of(c, outp)/c/bottom-t_c_swc/outp/t_outp_swc-top: c/bottom-t_c_swc left of outp/t_outp_swc-top on m3, own, labelled left_of(c, outp)
+  left_of(c, ibias)/c/bottom-t_c_swc/ibias/t_ibias_r5_2-t_ibias_r5: c/bottom-t_c_swc left of ibias/t_ibias_r5_2-t_ibias_r5 on m3, own, labelled left_of(c, ibias)
+  left_of(c, outn)/c/bottom-t_c_swc/outn/t_outn_swc-top: c/bottom-t_c_swc left of outn/t_outn_swc-top on m3, own, labelled left_of(c, outn)
+  left_of(c, ground_right)/c/bottom-t_c_swc/ground_right/tapc-top: c/bottom-t_c_swc left of ground_right/tapc-top on m3, own, labelled left_of(c, ground_right)
+  left_of(c, xd)/c/bottom-t_c_swc/xd/middle_xd-t_xd_swa: c/bottom-t_c_swc left of xd/middle_xd-t_xd_swa on m3, own, labelled left_of(c, xd)
+  left_of(c, xa)/c/bottom-t_c_swc/xa/t_xa_r4-t_xa_swa: c/bottom-t_c_swc left of xa/t_xa_r4-t_xa_swa on m3, own, labelled left_of(c, xa)
+  left_of(c, xb)/c/bottom-t_c_swc/xb/t_xb_r3-t_xb_swb: c/bottom-t_c_swc left of xb/t_xb_r3-t_xb_swb on m3, own, labelled left_of(c, xb)
+  left_of(c, xc)/c/bottom-t_c_swc/xc/t_xc_r5-t_xc_swc: c/bottom-t_c_swc left of xc/t_xc_r5-t_xc_swc on m3, own, labelled left_of(c, xc)
+  left_of(cn, b)/cn/bottom-t_cn_swc/b/bottom-t_b_swb: cn/bottom-t_cn_swc left of b/bottom-t_b_swb on m3, own, labelled left_of(cn, b)
+  left_of(cn, bn)/cn/bottom-t_cn_swc/bn/bottom-t_bn_swb: cn/bottom-t_cn_swc left of bn/bottom-t_bn_swb on m3, own, labelled left_of(cn, bn)
+  left_of(cn, a)/cn/bottom-t_cn_swc/a/bottom-t_a_swa: cn/bottom-t_cn_swc left of a/bottom-t_a_swa on m3, own, labelled left_of(cn, a)
+  left_of(cn, an)/cn/bottom-t_cn_swc/an/bottom-t_an_swa: cn/bottom-t_cn_swc left of an/bottom-t_an_swa on m3, own, labelled left_of(cn, an)
+  left_of(cn, vdd)/cn/bottom-t_cn_swc/vdd/bottom-t_vdd_swa: cn/bottom-t_cn_swc left of vdd/bottom-t_vdd_swa on m3, own, labelled left_of(cn, vdd)
+  left_of(cn, ground_left)/cn/bottom-t_cn_swc/ground_left/t_vss_r5-tap3: cn/bottom-t_cn_swc left of ground_left/t_vss_r5-tap3 on m3, own, labelled left_of(cn, ground_left)
+  left_of(cn, outp)/cn/bottom-t_cn_swc/outp/t_outp_swc-top: cn/bottom-t_cn_swc left of outp/t_outp_swc-top on m3, own, labelled left_of(cn, outp)
+  left_of(cn, ibias)/cn/bottom-t_cn_swc/ibias/t_ibias_r5_2-t_ibias_r5: cn/bottom-t_cn_swc left of ibias/t_ibias_r5_2-t_ibias_r5 on m3, own, labelled left_of(cn, ibias)
+  left_of(cn, outn)/cn/bottom-t_cn_swc/outn/t_outn_swc-top: cn/bottom-t_cn_swc left of outn/t_outn_swc-top on m3, own, labelled left_of(cn, outn)
+  left_of(cn, ground_right)/cn/bottom-t_cn_swc/ground_right/tapc-top: cn/bottom-t_cn_swc left of ground_right/tapc-top on m3, own, labelled left_of(cn, ground_right)
+  left_of(cn, xd)/cn/bottom-t_cn_swc/xd/middle_xd-t_xd_swa: cn/bottom-t_cn_swc left of xd/middle_xd-t_xd_swa on m3, own, labelled left_of(cn, xd)
+  left_of(cn, xa)/cn/bottom-t_cn_swc/xa/t_xa_r4-t_xa_swa: cn/bottom-t_cn_swc left of xa/t_xa_r4-t_xa_swa on m3, own, labelled left_of(cn, xa)
+  left_of(cn, xb)/cn/bottom-t_cn_swc/xb/t_xb_r3-t_xb_swb: cn/bottom-t_cn_swc left of xb/t_xb_r3-t_xb_swb on m3, own, labelled left_of(cn, xb)
+  left_of(cn, xc)/cn/bottom-t_cn_swc/xc/t_xc_r5-t_xc_swc: cn/bottom-t_cn_swc left of xc/t_xc_r5-t_xc_swc on m3, own, labelled left_of(cn, xc)
+  left_of(b, bn)/b/bottom-t_b_swb/bn/bottom-t_bn_swb: b/bottom-t_b_swb left of bn/bottom-t_bn_swb on m3, own, labelled left_of(b, bn)
+  left_of(b, a)/b/bottom-t_b_swb/a/bottom-t_a_swa: b/bottom-t_b_swb left of a/bottom-t_a_swa on m3, own, labelled left_of(b, a)
+  left_of(b, an)/b/bottom-t_b_swb/an/bottom-t_an_swa: b/bottom-t_b_swb left of an/bottom-t_an_swa on m3, own, labelled left_of(b, an)
+  left_of(b, vdd)/b/bottom-t_b_swb/vdd/bottom-t_vdd_swa: b/bottom-t_b_swb left of vdd/bottom-t_vdd_swa on m3, own, labelled left_of(b, vdd)
+  left_of(b, ground_left)/b/bottom-t_b_swb/ground_left/t_vss_r5-tap3: b/bottom-t_b_swb left of ground_left/t_vss_r5-tap3 on m3, own, labelled left_of(b, ground_left)
+  left_of(b, outp)/b/bottom-t_b_swb/outp/t_outp_swc-top: b/bottom-t_b_swb left of outp/t_outp_swc-top on m3, own, labelled left_of(b, outp)
+  left_of(b, ibias)/b/bottom-t_b_swb/ibias/t_ibias_r5_2-t_ibias_r5: b/bottom-t_b_swb left of ibias/t_ibias_r5_2-t_ibias_r5 on m3, own, labelled left_of(b, ibias)
+  left_of(b, outn)/b/bottom-t_b_swb/outn/t_outn_swc-top: b/bottom-t_b_swb left of outn/t_outn_swc-top on m3, own, labelled left_of(b, outn)
+  left_of(b, ground_right)/b/bottom-t_b_swb/ground_right/tapc-top: b/bottom-t_b_swb left of ground_right/tapc-top on m3, own, labelled left_of(b, ground_right)
+  left_of(b, xd)/b/bottom-t_b_swb/xd/middle_xd-t_xd_swa: b/bottom-t_b_swb left of xd/middle_xd-t_xd_swa on m3, own, labelled left_of(b, xd)
+  left_of(b, xa)/b/bottom-t_b_swb/xa/t_xa_r4-t_xa_swa: b/bottom-t_b_swb left of xa/t_xa_r4-t_xa_swa on m3, own, labelled left_of(b, xa)
+  left_of(b, xb)/b/bottom-t_b_swb/xb/t_xb_r3-t_xb_swb: b/bottom-t_b_swb left of xb/t_xb_r3-t_xb_swb on m3, own, labelled left_of(b, xb)
+  left_of(b, xc)/b/bottom-t_b_swb/xc/t_xc_r5-t_xc_swc: b/bottom-t_b_swb left of xc/t_xc_r5-t_xc_swc on m3, own, labelled left_of(b, xc)
+  left_of(bn, a)/bn/bottom-t_bn_swb/a/bottom-t_a_swa: bn/bottom-t_bn_swb left of a/bottom-t_a_swa on m3, own, labelled left_of(bn, a)
+  left_of(bn, an)/bn/bottom-t_bn_swb/an/bottom-t_an_swa: bn/bottom-t_bn_swb left of an/bottom-t_an_swa on m3, own, labelled left_of(bn, an)
+  left_of(bn, vdd)/bn/bottom-t_bn_swb/vdd/bottom-t_vdd_swa: bn/bottom-t_bn_swb left of vdd/bottom-t_vdd_swa on m3, own, labelled left_of(bn, vdd)
+  left_of(bn, ground_left)/bn/bottom-t_bn_swb/ground_left/t_vss_r5-tap3: bn/bottom-t_bn_swb left of ground_left/t_vss_r5-tap3 on m3, own, labelled left_of(bn, ground_left)
+  left_of(bn, outp)/bn/bottom-t_bn_swb/outp/t_outp_swc-top: bn/bottom-t_bn_swb left of outp/t_outp_swc-top on m3, own, labelled left_of(bn, outp)
+  left_of(bn, ibias)/bn/bottom-t_bn_swb/ibias/t_ibias_r5_2-t_ibias_r5: bn/bottom-t_bn_swb left of ibias/t_ibias_r5_2-t_ibias_r5 on m3, own, labelled left_of(bn, ibias)
+  left_of(bn, outn)/bn/bottom-t_bn_swb/outn/t_outn_swc-top: bn/bottom-t_bn_swb left of outn/t_outn_swc-top on m3, own, labelled left_of(bn, outn)
+  left_of(bn, ground_right)/bn/bottom-t_bn_swb/ground_right/tapc-top: bn/bottom-t_bn_swb left of ground_right/tapc-top on m3, own, labelled left_of(bn, ground_right)
+  left_of(bn, xd)/bn/bottom-t_bn_swb/xd/middle_xd-t_xd_swa: bn/bottom-t_bn_swb left of xd/middle_xd-t_xd_swa on m3, own, labelled left_of(bn, xd)
+  left_of(bn, xa)/bn/bottom-t_bn_swb/xa/t_xa_r4-t_xa_swa: bn/bottom-t_bn_swb left of xa/t_xa_r4-t_xa_swa on m3, own, labelled left_of(bn, xa)
+  left_of(bn, xb)/bn/bottom-t_bn_swb/xb/t_xb_r3-t_xb_swb: bn/bottom-t_bn_swb left of xb/t_xb_r3-t_xb_swb on m3, own, labelled left_of(bn, xb)
+  left_of(bn, xc)/bn/bottom-t_bn_swb/xc/t_xc_r5-t_xc_swc: bn/bottom-t_bn_swb left of xc/t_xc_r5-t_xc_swc on m3, own, labelled left_of(bn, xc)
+  left_of(a, an)/a/bottom-t_a_swa/an/bottom-t_an_swa: a/bottom-t_a_swa left of an/bottom-t_an_swa on m3, own, labelled left_of(a, an)
+  left_of(a, vdd)/a/bottom-t_a_swa/vdd/bottom-t_vdd_swa: a/bottom-t_a_swa left of vdd/bottom-t_vdd_swa on m3, own, labelled left_of(a, vdd)
+  left_of(a, ground_left)/a/bottom-t_a_swa/ground_left/t_vss_r5-tap3: a/bottom-t_a_swa left of ground_left/t_vss_r5-tap3 on m3, own, labelled left_of(a, ground_left)
+  left_of(a, ibias)/a/bottom-t_a_swa/ibias/t_ibias_r5_2-t_ibias_r5: a/bottom-t_a_swa left of ibias/t_ibias_r5_2-t_ibias_r5 on m3, own, labelled left_of(a, ibias)
+  left_of(a, ground_right)/a/bottom-t_a_swa/ground_right/tapc-top: a/bottom-t_a_swa left of ground_right/tapc-top on m3, own, labelled left_of(a, ground_right)
+  left_of(a, xd)/a/bottom-t_a_swa/xd/middle_xd-t_xd_swa: a/bottom-t_a_swa left of xd/middle_xd-t_xd_swa on m3, own, labelled left_of(a, xd)
+  left_of(a, xa)/a/bottom-t_a_swa/xa/t_xa_r4-t_xa_swa: a/bottom-t_a_swa left of xa/t_xa_r4-t_xa_swa on m3, own, labelled left_of(a, xa)
+  left_of(a, xb)/a/bottom-t_a_swa/xb/t_xb_r3-t_xb_swb: a/bottom-t_a_swa left of xb/t_xb_r3-t_xb_swb on m3, own, labelled left_of(a, xb)
+  left_of(a, xc)/a/bottom-t_a_swa/xc/t_xc_r5-t_xc_swc: a/bottom-t_a_swa left of xc/t_xc_r5-t_xc_swc on m3, own, labelled left_of(a, xc)
+  left_of(an, vdd)/an/bottom-t_an_swa/vdd/bottom-t_vdd_swa: an/bottom-t_an_swa left of vdd/bottom-t_vdd_swa on m3, own, labelled left_of(an, vdd)
+  left_of(an, ground_left)/an/bottom-t_an_swa/ground_left/t_vss_r5-tap3: an/bottom-t_an_swa left of ground_left/t_vss_r5-tap3 on m3, own, labelled left_of(an, ground_left)
+  left_of(an, ibias)/an/bottom-t_an_swa/ibias/t_ibias_r5_2-t_ibias_r5: an/bottom-t_an_swa left of ibias/t_ibias_r5_2-t_ibias_r5 on m3, own, labelled left_of(an, ibias)
+  left_of(an, ground_right)/an/bottom-t_an_swa/ground_right/tapc-top: an/bottom-t_an_swa left of ground_right/tapc-top on m3, own, labelled left_of(an, ground_right)
+  left_of(an, xd)/an/bottom-t_an_swa/xd/middle_xd-t_xd_swa: an/bottom-t_an_swa left of xd/middle_xd-t_xd_swa on m3, own, labelled left_of(an, xd)
+  left_of(an, xa)/an/bottom-t_an_swa/xa/t_xa_r4-t_xa_swa: an/bottom-t_an_swa left of xa/t_xa_r4-t_xa_swa on m3, own, labelled left_of(an, xa)
+  left_of(an, xb)/an/bottom-t_an_swa/xb/t_xb_r3-t_xb_swb: an/bottom-t_an_swa left of xb/t_xb_r3-t_xb_swb on m3, own, labelled left_of(an, xb)
+  left_of(an, xc)/an/bottom-t_an_swa/xc/t_xc_r5-t_xc_swc: an/bottom-t_an_swa left of xc/t_xc_r5-t_xc_swc on m3, own, labelled left_of(an, xc)
+  left_of(vdd, ground_left)/vdd/bottom-t_vdd_swa/ground_left/t_vss_r5-tap3: vdd/bottom-t_vdd_swa left of ground_left/t_vss_r5-tap3 on m3, own, labelled left_of(vdd, ground_left)
+  left_of(vdd, ibias)/vdd/bottom-t_vdd_swa/ibias/t_ibias_r5_2-t_ibias_r5: vdd/bottom-t_vdd_swa left of ibias/t_ibias_r5_2-t_ibias_r5 on m3, own, labelled left_of(vdd, ibias)
+  left_of(vdd, ground_right)/vdd/bottom-t_vdd_swa/ground_right/tapc-top: vdd/bottom-t_vdd_swa left of ground_right/tapc-top on m3, own, labelled left_of(vdd, ground_right)
+  left_of(vdd, xd)/vdd/bottom-t_vdd_swa/xd/middle_xd-t_xd_swa: vdd/bottom-t_vdd_swa left of xd/middle_xd-t_xd_swa on m3, own, labelled left_of(vdd, xd)
+  left_of(vdd, xa)/vdd/bottom-t_vdd_swa/xa/t_xa_r4-t_xa_swa: vdd/bottom-t_vdd_swa left of xa/t_xa_r4-t_xa_swa on m3, own, labelled left_of(vdd, xa)
+  left_of(vdd, xb)/vdd/bottom-t_vdd_swa/xb/t_xb_r3-t_xb_swb: vdd/bottom-t_vdd_swa left of xb/t_xb_r3-t_xb_swb on m3, own, labelled left_of(vdd, xb)
+  left_of(vdd, xc)/vdd/bottom-t_vdd_swa/xc/t_xc_r5-t_xc_swc: vdd/bottom-t_vdd_swa left of xc/t_xc_r5-t_xc_swc on m3, own, labelled left_of(vdd, xc)
+  left_of(ground_left, ibias)/ground_left/t_vss_r5-tap3/ibias/t_ibias_r5_2-t_ibias_r5: ground_left/t_vss_r5-tap3 left of ibias/t_ibias_r5_2-t_ibias_r5 on m3, own, labelled left_of(ground_left, ibias)
+  left_of(ground_left, ground_right)/ground_left/t_vss_r5-tap3/ground_right/tapc-top: ground_left/t_vss_r5-tap3 left of ground_right/tapc-top on m3, own, labelled left_of(ground_left, ground_right)
+  left_of(ground_left, ground_right)/ground_left@strap.vss.ground_left-tap3/ground_right@strap.vss.tap3-ground_right: ground_left@strap.vss.ground_left-tap3 left of ground_right@strap.vss.tap3-ground_right on m2, own, labelled left_of(ground_left, ground_right)
+  left_of(ground_left, ground_right)/ground_left@strap.vss.ground_left-tap2/ground_right@strap.vss.tap2-ground_right: ground_left@strap.vss.ground_left-tap2 left of ground_right@strap.vss.tap2-ground_right on m2, own, labelled left_of(ground_left, ground_right)
+  left_of(ground_left, ground_right)/ground_left@strap.vss.ground_left-tap1/ground_right@strap.vss.tap1-ground_right: ground_left@strap.vss.ground_left-tap1 left of ground_right@strap.vss.tap1-ground_right on m2, own, labelled left_of(ground_left, ground_right)
+  left_of(ground_left, ground_right)/ground_left@strap.vss.ground_left-tap0/ground_right@strap.vss.tap0-ground_right: ground_left@strap.vss.ground_left-tap0 left of ground_right@strap.vss.tap0-ground_right on m2, own, labelled left_of(ground_left, ground_right)
+  left_of(ground_left, xd)/ground_left/t_vss_r5-tap3/xd/middle_xd-t_xd_swa: ground_left/t_vss_r5-tap3 left of xd/middle_xd-t_xd_swa on m3, own, labelled left_of(ground_left, xd)
+  left_of(ground_left, xa)/ground_left/t_vss_r5-tap3/xa/t_xa_r4-t_xa_swa: ground_left/t_vss_r5-tap3 left of xa/t_xa_r4-t_xa_swa on m3, own, labelled left_of(ground_left, xa)
+  left_of(ground_left, xb)/ground_left/t_vss_r5-tap3/xb/t_xb_r3-t_xb_swb: ground_left/t_vss_r5-tap3 left of xb/t_xb_r3-t_xb_swb on m3, own, labelled left_of(ground_left, xb)
+  left_of(ground_left, xc)/ground_left/t_vss_r5-tap3/xc/t_xc_r5-t_xc_swc: ground_left/t_vss_r5-tap3 left of xc/t_xc_r5-t_xc_swc on m3, own, labelled left_of(ground_left, xc)
+  left_of(outp, outn)/outp/t_outp_swc-top/outn/t_outn_swc-top: outp/t_outp_swc-top left of outn/t_outn_swc-top on m3, own, labelled left_of(outp, outn)
+  left_of(outp, ground_right)/outp/t_outp_swc-top/ground_right/tapc-top: outp/t_outp_swc-top left of ground_right/tapc-top on m3, own, labelled left_of(outp, ground_right)
+  left_of(outp, xb)/outp/t_outp_swc-top/xb/t_xb_r3-t_xb_swb: outp/t_outp_swc-top left of xb/t_xb_r3-t_xb_swb on m3, own, labelled left_of(outp, xb)
+  left_of(outp, xc)/outp/t_outp_swc-top/xc/t_xc_r5-t_xc_swc: outp/t_outp_swc-top left of xc/t_xc_r5-t_xc_swc on m3, own, labelled left_of(outp, xc)
+  left_of(ibias, ground_right)/ibias/t_ibias_r5_2-t_ibias_r5/ground_right/tapc-top: ibias/t_ibias_r5_2-t_ibias_r5 left of ground_right/tapc-top on m3, own, labelled left_of(ibias, ground_right)
+  left_of(ibias, xd)/ibias/t_ibias_r5_2-t_ibias_r5/xd/middle_xd-t_xd_swa: ibias/t_ibias_r5_2-t_ibias_r5 left of xd/middle_xd-t_xd_swa on m3, own, labelled left_of(ibias, xd)
+  left_of(ibias, xa)/ibias/t_ibias_r5_2-t_ibias_r5/xa/t_xa_r4-t_xa_swa: ibias/t_ibias_r5_2-t_ibias_r5 left of xa/t_xa_r4-t_xa_swa on m3, own, labelled left_of(ibias, xa)
+  left_of(ibias, xb)/ibias/t_ibias_r5_2-t_ibias_r5/xb/t_xb_r3-t_xb_swb: ibias/t_ibias_r5_2-t_ibias_r5 left of xb/t_xb_r3-t_xb_swb on m3, own, labelled left_of(ibias, xb)
+  left_of(ibias, xc)/ibias/t_ibias_r5_2-t_ibias_r5/xc/t_xc_r5-t_xc_swc: ibias/t_ibias_r5_2-t_ibias_r5 left of xc/t_xc_r5-t_xc_swc on m3, own, labelled left_of(ibias, xc)
+  left_of(outn, ground_right)/outn/t_outn_swc-top/ground_right/tapc-top: outn/t_outn_swc-top left of ground_right/tapc-top on m3, own, labelled left_of(outn, ground_right)
+  left_of(outn, xb)/outn/t_outn_swc-top/xb/t_xb_r3-t_xb_swb: outn/t_outn_swc-top left of xb/t_xb_r3-t_xb_swb on m3, own, labelled left_of(outn, xb)
+  left_of(outn, xc)/outn/t_outn_swc-top/xc/t_xc_r5-t_xc_swc: outn/t_outn_swc-top left of xc/t_xc_r5-t_xc_swc on m3, own, labelled left_of(outn, xc)
+  left_of(ground_right, xd)/ground_right/tapc-top/xd/middle_xd-t_xd_swa: ground_right/tapc-top left of xd/middle_xd-t_xd_swa on m3, own, labelled left_of(ground_right, xd)
+  left_of(ground_right, xa)/ground_right/tapc-top/xa/t_xa_r4-t_xa_swa: ground_right/tapc-top left of xa/t_xa_r4-t_xa_swa on m3, own, labelled left_of(ground_right, xa)
+  left_of(ground_right, xb)/ground_right/tapc-top/xb/t_xb_r3-t_xb_swb: ground_right/tapc-top left of xb/t_xb_r3-t_xb_swb on m3, own, labelled left_of(ground_right, xb)
+  left_of(ground_right, xc)/ground_right/tapc-top/xc/t_xc_r5-t_xc_swc: ground_right/tapc-top left of xc/t_xc_r5-t_xc_swc on m3, own, labelled left_of(ground_right, xc)
+  left_of(xd, xa)/xd/middle_xd-t_xd_swa/xa/t_xa_r4-t_xa_swa: xd/middle_xd-t_xd_swa left of xa/t_xa_r4-t_xa_swa on m3, own, labelled left_of(xd, xa)
+  left_of(xd, xb)/xd/middle_xd-t_xd_swa/xb/t_xb_r3-t_xb_swb: xd/middle_xd-t_xd_swa left of xb/t_xb_r3-t_xb_swb on m3, own, labelled left_of(xd, xb)
+  left_of(xd, xc)/xd/middle_xd-t_xd_swa/xc/t_xc_r5-t_xc_swc: xd/middle_xd-t_xd_swa left of xc/t_xc_r5-t_xc_swc on m3, own, labelled left_of(xd, xc)
+  left_of(xa, xb)/xa/t_xa_r4-t_xa_swa/xb/t_xb_r3-t_xb_swb: xa/t_xa_r4-t_xa_swa left of xb/t_xb_r3-t_xb_swb on m3, own, labelled left_of(xa, xb)
+  left_of(xa, xc)/xa/t_xa_r4-t_xa_swa/xc/t_xc_r5-t_xc_swc: xa/t_xa_r4-t_xa_swa left of xc/t_xc_r5-t_xc_swc on m3, own, labelled left_of(xa, xc)
+  left_of(xb, xc)/xb/t_xb_r3-t_xb_swb/xc/t_xc_r5-t_xc_swc: xb/t_xb_r3-t_xb_swb left of xc/t_xc_r5-t_xc_swc on m3, own, labelled left_of(xb, xc)
+  above(t_vss_r5, t_vss_r4)/t_vss_r5.vss/ground_left-r5.vss.sd.2/t_vss_r4.vss/ground_left-r4.vss.sd.1: t_vss_r5.vss/ground_left-r5.vss.sd.2 above t_vss_r4.vss/ground_left-r4.vss.sd.1 on m2, own, labelled above(t_vss_r5, t_vss_r4)
+  above(t_vss_r5, r3_vss)/t_vss_r5.vss/ground_left-r5.vss.sd.2/r3_vss.vss/ground_left-r3.vss.sd.1: t_vss_r5.vss/ground_left-r5.vss.sd.2 above r3_vss.vss/ground_left-r3.vss.sd.1 on m2, own, labelled above(t_vss_r5, r3_vss)
+  above(t_vss_r5, r2_vss)/t_vss_r5.vss/ground_left-r5.vss.sd.2/r2_vss.vss/ground_left-r2.vss.sd.1: t_vss_r5.vss/ground_left-r5.vss.sd.2 above r2_vss.vss/ground_left-r2.vss.sd.1 on m2, own, labelled above(t_vss_r5, r2_vss)
+  above(t_vss_r5, t_vss_r1)/t_vss_r5.vss/ground_left-r5.vss.sd.2/t_vss_r1.vss/ground_left-r1.vss.sd.1: t_vss_r5.vss/ground_left-r5.vss.sd.2 above t_vss_r1.vss/ground_left-r1.vss.sd.1 on m2, own, labelled above(t_vss_r5, t_vss_r1)
+  above(t_vss_r5, t_vss_r0)/t_vss_r5.vss/ground_left-r5.vss.sd.2/t_vss_r0.vss/ground_left-r0.vss.sd.2: t_vss_r5.vss/ground_left-r5.vss.sd.2 above t_vss_r0.vss/ground_left-r0.vss.sd.2 on m2, own, labelled above(t_vss_r5, t_vss_r0)
+  above(t_vss_r4, r3_vss)/t_vss_r4.vss/ground_left-r4.vss.sd.1/r3_vss.vss/ground_left-r3.vss.sd.1: t_vss_r4.vss/ground_left-r4.vss.sd.1 above r3_vss.vss/ground_left-r3.vss.sd.1 on m2, own, labelled above(t_vss_r4, r3_vss)
+  above(t_vss_r4, r2_vss)/t_vss_r4.vss/ground_left-r4.vss.sd.1/r2_vss.vss/ground_left-r2.vss.sd.1: t_vss_r4.vss/ground_left-r4.vss.sd.1 above r2_vss.vss/ground_left-r2.vss.sd.1 on m2, own, labelled above(t_vss_r4, r2_vss)
+  above(t_vss_r4, t_vss_r1)/t_vss_r4.vss/ground_left-r4.vss.sd.1/t_vss_r1.vss/ground_left-r1.vss.sd.1: t_vss_r4.vss/ground_left-r4.vss.sd.1 above t_vss_r1.vss/ground_left-r1.vss.sd.1 on m2, own, labelled above(t_vss_r4, t_vss_r1)
+  above(t_vss_r4, t_vss_r0)/t_vss_r4.vss/ground_left-r4.vss.sd.1/t_vss_r0.vss/ground_left-r0.vss.sd.2: t_vss_r4.vss/ground_left-r4.vss.sd.1 above t_vss_r0.vss/ground_left-r0.vss.sd.2 on m2, own, labelled above(t_vss_r4, t_vss_r0)
+  above(r3_vss, r2_vss)/r3_vss.vss/ground_left-r3.vss.sd.1/r2_vss.vss/ground_left-r2.vss.sd.1: r3_vss.vss/ground_left-r3.vss.sd.1 above r2_vss.vss/ground_left-r2.vss.sd.1 on m2, own, labelled above(r3_vss, r2_vss)
+  above(r3_vss, t_vss_r1)/r3_vss.vss/ground_left-r3.vss.sd.1/t_vss_r1.vss/ground_left-r1.vss.sd.1: r3_vss.vss/ground_left-r3.vss.sd.1 above t_vss_r1.vss/ground_left-r1.vss.sd.1 on m2, own, labelled above(r3_vss, t_vss_r1)
+  above(r3_vss, t_vss_r0)/r3_vss.vss/ground_left-r3.vss.sd.1/t_vss_r0.vss/ground_left-r0.vss.sd.2: r3_vss.vss/ground_left-r3.vss.sd.1 above t_vss_r0.vss/ground_left-r0.vss.sd.2 on m2, own, labelled above(r3_vss, t_vss_r0)
+  above(r2_vss, t_vss_r1)/r2_vss.vss/ground_left-r2.vss.sd.1/t_vss_r1.vss/ground_left-r1.vss.sd.1: r2_vss.vss/ground_left-r2.vss.sd.1 above t_vss_r1.vss/ground_left-r1.vss.sd.1 on m2, own, labelled above(r2_vss, t_vss_r1)
+  above(r2_vss, t_vss_r0)/r2_vss.vss/ground_left-r2.vss.sd.1/t_vss_r0.vss/ground_left-r0.vss.sd.2: r2_vss.vss/ground_left-r2.vss.sd.1 above t_vss_r0.vss/ground_left-r0.vss.sd.2 on m2, own, labelled above(r2_vss, t_vss_r0)
+  above(t_vss_r1, t_vss_r0)/t_vss_r1.vss/ground_left-r1.vss.sd.1/t_vss_r0.vss/ground_left-r0.vss.sd.2: t_vss_r1.vss/ground_left-r1.vss.sd.1 above t_vss_r0.vss/ground_left-r0.vss.sd.2 on m2, own, labelled above(t_vss_r1, t_vss_r0)
+  left_of(c, tapc)/c/bottom-t_c_swc/row.tapc: c/bottom-t_c_swc left of row.tapc, own, labelled left_of(c, tapc)
+  left_of(c, swb)/c/bottom-t_c_swc/row.swb: c/bottom-t_c_swc left of row.swb, own, labelled left_of(c, swb)
+  left_of(c, tapb)/c/bottom-t_c_swc/row.tapb: c/bottom-t_c_swc left of row.tapb, own, labelled left_of(c, tapb)
+  left_of(c, swa)/c/bottom-t_c_swc/row.swa: c/bottom-t_c_swc left of row.swa, own, labelled left_of(c, swa)
+  left_of(c, tap3)/c/bottom-t_c_swc/row.tap3: c/bottom-t_c_swc left of row.tap3, own, labelled left_of(c, tap3)
+  left_of(c, r5)/c/bottom-t_c_swc/row.r5: c/bottom-t_c_swc left of row.r5, own, labelled left_of(c, r5)
+  left_of(c, r4)/c/bottom-t_c_swc/row.r4: c/bottom-t_c_swc left of row.r4, own, labelled left_of(c, r4)
+  left_of(c, tap2)/c/bottom-t_c_swc/row.tap2: c/bottom-t_c_swc left of row.tap2, own, labelled left_of(c, tap2)
+  left_of(c, r3)/c/bottom-t_c_swc/row.r3: c/bottom-t_c_swc left of row.r3, own, labelled left_of(c, r3)
+  left_of(c, r2)/c/bottom-t_c_swc/row.r2: c/bottom-t_c_swc left of row.r2, own, labelled left_of(c, r2)
+  left_of(c, tap1)/c/bottom-t_c_swc/row.tap1: c/bottom-t_c_swc left of row.tap1, own, labelled left_of(c, tap1)
+  left_of(c, r1)/c/bottom-t_c_swc/row.r1: c/bottom-t_c_swc left of row.r1, own, labelled left_of(c, r1)
+  left_of(c, r0)/c/bottom-t_c_swc/row.r0: c/bottom-t_c_swc left of row.r0, own, labelled left_of(c, r0)
+  left_of(c, tap0)/c/bottom-t_c_swc/row.tap0: c/bottom-t_c_swc left of row.tap0, own, labelled left_of(c, tap0)
+  left_of(cn, tapc)/cn/bottom-t_cn_swc/row.tapc: cn/bottom-t_cn_swc left of row.tapc, own, labelled left_of(cn, tapc)
+  left_of(cn, swb)/cn/bottom-t_cn_swc/row.swb: cn/bottom-t_cn_swc left of row.swb, own, labelled left_of(cn, swb)
+  left_of(cn, tapb)/cn/bottom-t_cn_swc/row.tapb: cn/bottom-t_cn_swc left of row.tapb, own, labelled left_of(cn, tapb)
+  left_of(cn, swa)/cn/bottom-t_cn_swc/row.swa: cn/bottom-t_cn_swc left of row.swa, own, labelled left_of(cn, swa)
+  left_of(cn, tap3)/cn/bottom-t_cn_swc/row.tap3: cn/bottom-t_cn_swc left of row.tap3, own, labelled left_of(cn, tap3)
+  left_of(cn, r5)/cn/bottom-t_cn_swc/row.r5: cn/bottom-t_cn_swc left of row.r5, own, labelled left_of(cn, r5)
+  left_of(cn, r4)/cn/bottom-t_cn_swc/row.r4: cn/bottom-t_cn_swc left of row.r4, own, labelled left_of(cn, r4)
+  left_of(cn, tap2)/cn/bottom-t_cn_swc/row.tap2: cn/bottom-t_cn_swc left of row.tap2, own, labelled left_of(cn, tap2)
+  left_of(cn, r3)/cn/bottom-t_cn_swc/row.r3: cn/bottom-t_cn_swc left of row.r3, own, labelled left_of(cn, r3)
+  left_of(cn, r2)/cn/bottom-t_cn_swc/row.r2: cn/bottom-t_cn_swc left of row.r2, own, labelled left_of(cn, r2)
+  left_of(cn, tap1)/cn/bottom-t_cn_swc/row.tap1: cn/bottom-t_cn_swc left of row.tap1, own, labelled left_of(cn, tap1)
+  left_of(cn, r1)/cn/bottom-t_cn_swc/row.r1: cn/bottom-t_cn_swc left of row.r1, own, labelled left_of(cn, r1)
+  left_of(cn, r0)/cn/bottom-t_cn_swc/row.r0: cn/bottom-t_cn_swc left of row.r0, own, labelled left_of(cn, r0)
+  left_of(cn, tap0)/cn/bottom-t_cn_swc/row.tap0: cn/bottom-t_cn_swc left of row.tap0, own, labelled left_of(cn, tap0)
+  left_of(b, tapb)/b/bottom-t_b_swb/row.tapb: b/bottom-t_b_swb left of row.tapb, own, labelled left_of(b, tapb)
+  left_of(b, swa)/b/bottom-t_b_swb/row.swa: b/bottom-t_b_swb left of row.swa, own, labelled left_of(b, swa)
+  left_of(b, tap3)/b/bottom-t_b_swb/row.tap3: b/bottom-t_b_swb left of row.tap3, own, labelled left_of(b, tap3)
+  left_of(b, r5)/b/bottom-t_b_swb/row.r5: b/bottom-t_b_swb left of row.r5, own, labelled left_of(b, r5)
+  left_of(b, r4)/b/bottom-t_b_swb/row.r4: b/bottom-t_b_swb left of row.r4, own, labelled left_of(b, r4)
+  left_of(b, tap2)/b/bottom-t_b_swb/row.tap2: b/bottom-t_b_swb left of row.tap2, own, labelled left_of(b, tap2)
+  left_of(b, r3)/b/bottom-t_b_swb/row.r3: b/bottom-t_b_swb left of row.r3, own, labelled left_of(b, r3)
+  left_of(b, r2)/b/bottom-t_b_swb/row.r2: b/bottom-t_b_swb left of row.r2, own, labelled left_of(b, r2)
+  left_of(b, tap1)/b/bottom-t_b_swb/row.tap1: b/bottom-t_b_swb left of row.tap1, own, labelled left_of(b, tap1)
+  left_of(b, r1)/b/bottom-t_b_swb/row.r1: b/bottom-t_b_swb left of row.r1, own, labelled left_of(b, r1)
+  left_of(b, r0)/b/bottom-t_b_swb/row.r0: b/bottom-t_b_swb left of row.r0, own, labelled left_of(b, r0)
+  left_of(b, tap0)/b/bottom-t_b_swb/row.tap0: b/bottom-t_b_swb left of row.tap0, own, labelled left_of(b, tap0)
+  left_of(bn, tapb)/bn/bottom-t_bn_swb/row.tapb: bn/bottom-t_bn_swb left of row.tapb, own, labelled left_of(bn, tapb)
+  left_of(bn, swa)/bn/bottom-t_bn_swb/row.swa: bn/bottom-t_bn_swb left of row.swa, own, labelled left_of(bn, swa)
+  left_of(bn, tap3)/bn/bottom-t_bn_swb/row.tap3: bn/bottom-t_bn_swb left of row.tap3, own, labelled left_of(bn, tap3)
+  left_of(bn, r5)/bn/bottom-t_bn_swb/row.r5: bn/bottom-t_bn_swb left of row.r5, own, labelled left_of(bn, r5)
+  left_of(bn, r4)/bn/bottom-t_bn_swb/row.r4: bn/bottom-t_bn_swb left of row.r4, own, labelled left_of(bn, r4)
+  left_of(bn, tap2)/bn/bottom-t_bn_swb/row.tap2: bn/bottom-t_bn_swb left of row.tap2, own, labelled left_of(bn, tap2)
+  left_of(bn, r3)/bn/bottom-t_bn_swb/row.r3: bn/bottom-t_bn_swb left of row.r3, own, labelled left_of(bn, r3)
+  left_of(bn, r2)/bn/bottom-t_bn_swb/row.r2: bn/bottom-t_bn_swb left of row.r2, own, labelled left_of(bn, r2)
+  left_of(bn, tap1)/bn/bottom-t_bn_swb/row.tap1: bn/bottom-t_bn_swb left of row.tap1, own, labelled left_of(bn, tap1)
+  left_of(bn, r1)/bn/bottom-t_bn_swb/row.r1: bn/bottom-t_bn_swb left of row.r1, own, labelled left_of(bn, r1)
+  left_of(bn, r0)/bn/bottom-t_bn_swb/row.r0: bn/bottom-t_bn_swb left of row.r0, own, labelled left_of(bn, r0)
+  left_of(bn, tap0)/bn/bottom-t_bn_swb/row.tap0: bn/bottom-t_bn_swb left of row.tap0, own, labelled left_of(bn, tap0)
+  left_of(a, tap3)/a/bottom-t_a_swa/row.tap3: a/bottom-t_a_swa left of row.tap3, own, labelled left_of(a, tap3)
+  left_of(a, r5)/a/bottom-t_a_swa/row.r5: a/bottom-t_a_swa left of row.r5, own, labelled left_of(a, r5)
+  left_of(a, r4)/a/bottom-t_a_swa/row.r4: a/bottom-t_a_swa left of row.r4, own, labelled left_of(a, r4)
+  left_of(a, tap2)/a/bottom-t_a_swa/row.tap2: a/bottom-t_a_swa left of row.tap2, own, labelled left_of(a, tap2)
+  left_of(a, r3)/a/bottom-t_a_swa/row.r3: a/bottom-t_a_swa left of row.r3, own, labelled left_of(a, r3)
+  left_of(a, r2)/a/bottom-t_a_swa/row.r2: a/bottom-t_a_swa left of row.r2, own, labelled left_of(a, r2)
+  left_of(a, tap1)/a/bottom-t_a_swa/row.tap1: a/bottom-t_a_swa left of row.tap1, own, labelled left_of(a, tap1)
+  left_of(a, r1)/a/bottom-t_a_swa/row.r1: a/bottom-t_a_swa left of row.r1, own, labelled left_of(a, r1)
+  left_of(a, r0)/a/bottom-t_a_swa/row.r0: a/bottom-t_a_swa left of row.r0, own, labelled left_of(a, r0)
+  left_of(a, tap0)/a/bottom-t_a_swa/row.tap0: a/bottom-t_a_swa left of row.tap0, own, labelled left_of(a, tap0)
+  left_of(an, tap3)/an/bottom-t_an_swa/row.tap3: an/bottom-t_an_swa left of row.tap3, own, labelled left_of(an, tap3)
+  left_of(an, r5)/an/bottom-t_an_swa/row.r5: an/bottom-t_an_swa left of row.r5, own, labelled left_of(an, r5)
+  left_of(an, r4)/an/bottom-t_an_swa/row.r4: an/bottom-t_an_swa left of row.r4, own, labelled left_of(an, r4)
+  left_of(an, tap2)/an/bottom-t_an_swa/row.tap2: an/bottom-t_an_swa left of row.tap2, own, labelled left_of(an, tap2)
+  left_of(an, r3)/an/bottom-t_an_swa/row.r3: an/bottom-t_an_swa left of row.r3, own, labelled left_of(an, r3)
+  left_of(an, r2)/an/bottom-t_an_swa/row.r2: an/bottom-t_an_swa left of row.r2, own, labelled left_of(an, r2)
+  left_of(an, tap1)/an/bottom-t_an_swa/row.tap1: an/bottom-t_an_swa left of row.tap1, own, labelled left_of(an, tap1)
+  left_of(an, r1)/an/bottom-t_an_swa/row.r1: an/bottom-t_an_swa left of row.r1, own, labelled left_of(an, r1)
+  left_of(an, r0)/an/bottom-t_an_swa/row.r0: an/bottom-t_an_swa left of row.r0, own, labelled left_of(an, r0)
+  left_of(an, tap0)/an/bottom-t_an_swa/row.tap0: an/bottom-t_an_swa left of row.tap0, own, labelled left_of(an, tap0)
+  left_of(vdd, tap3)/vdd/bottom-t_vdd_swa/row.tap3: vdd/bottom-t_vdd_swa left of row.tap3, own, labelled left_of(vdd, tap3)
+  left_of(vdd, r5)/vdd/bottom-t_vdd_swa/row.r5: vdd/bottom-t_vdd_swa left of row.r5, own, labelled left_of(vdd, r5)
+  left_of(vdd, r4)/vdd/bottom-t_vdd_swa/row.r4: vdd/bottom-t_vdd_swa left of row.r4, own, labelled left_of(vdd, r4)
+  left_of(vdd, tap2)/vdd/bottom-t_vdd_swa/row.tap2: vdd/bottom-t_vdd_swa left of row.tap2, own, labelled left_of(vdd, tap2)
+  left_of(vdd, r3)/vdd/bottom-t_vdd_swa/row.r3: vdd/bottom-t_vdd_swa left of row.r3, own, labelled left_of(vdd, r3)
+  left_of(vdd, r2)/vdd/bottom-t_vdd_swa/row.r2: vdd/bottom-t_vdd_swa left of row.r2, own, labelled left_of(vdd, r2)
+  left_of(vdd, tap1)/vdd/bottom-t_vdd_swa/row.tap1: vdd/bottom-t_vdd_swa left of row.tap1, own, labelled left_of(vdd, tap1)
+  left_of(vdd, r1)/vdd/bottom-t_vdd_swa/row.r1: vdd/bottom-t_vdd_swa left of row.r1, own, labelled left_of(vdd, r1)
+  left_of(vdd, r0)/vdd/bottom-t_vdd_swa/row.r0: vdd/bottom-t_vdd_swa left of row.r0, own, labelled left_of(vdd, r0)
+  left_of(vdd, tap0)/vdd/bottom-t_vdd_swa/row.tap0: vdd/bottom-t_vdd_swa left of row.tap0, own, labelled left_of(vdd, tap0)
+  left_of(ground_left, tap3)/ground_left/t_vss_r5-tap3/row.tap3: ground_left/t_vss_r5-tap3 left of row.tap3, own, labelled left_of(ground_left, tap3)
+  left_of(ground_left, r5)/ground_left/t_vss_r5-tap3/row.r5: ground_left/t_vss_r5-tap3 left of row.r5, own, labelled left_of(ground_left, r5)
+  left_of(ground_left, r4)/ground_left/t_vss_r5-tap3/row.r4: ground_left/t_vss_r5-tap3 left of row.r4, own, labelled left_of(ground_left, r4)
+  left_of(ground_left, tap2)/ground_left/t_vss_r5-tap3/row.tap2: ground_left/t_vss_r5-tap3 left of row.tap2, own, labelled left_of(ground_left, tap2)
+  left_of(ground_left, r3)/ground_left/t_vss_r5-tap3/row.r3: ground_left/t_vss_r5-tap3 left of row.r3, own, labelled left_of(ground_left, r3)
+  left_of(ground_left, r2)/ground_left/t_vss_r5-tap3/row.r2: ground_left/t_vss_r5-tap3 left of row.r2, own, labelled left_of(ground_left, r2)
+  left_of(ground_left, tap1)/ground_left/t_vss_r5-tap3/row.tap1: ground_left/t_vss_r5-tap3 left of row.tap1, own, labelled left_of(ground_left, tap1)
+  left_of(ground_left, r1)/ground_left/t_vss_r5-tap3/row.r1: ground_left/t_vss_r5-tap3 left of row.r1, own, labelled left_of(ground_left, r1)
+  left_of(ground_left, r0)/ground_left/t_vss_r5-tap3/row.r0: ground_left/t_vss_r5-tap3 left of row.r0, own, labelled left_of(ground_left, r0)
+  left_of(ground_left, tap0)/ground_left/t_vss_r5-tap3/row.tap0: ground_left/t_vss_r5-tap3 left of row.tap0, own, labelled left_of(ground_left, tap0)
+  left_of(outp, swc)/outp/t_outp_swc-top/row.swc: outp/t_outp_swc-top left of row.swc, own, labelled left_of(outp, swc)
+  left_of(outp, swb)/outp/t_outp_swc-top/row.swb: outp/t_outp_swc-top left of row.swb, own, labelled left_of(outp, swb)
+  left_of(swc, outn)/row.swc/outn/t_outn_swc-top: row.swc left of outn/t_outn_swc-top, own, labelled left_of(swc, outn)
+  left_of(swb, outn)/row.swb/outn/t_outn_swc-top: row.swb left of outn/t_outn_swc-top, own, labelled left_of(swb, outn)
+  left_of(top, ground_right)/row.top/ground_right/tapc-top: row.top left of ground_right/tapc-top, own, labelled left_of(top, ground_right)
+  left_of(swc, ground_right)/row.swc/ground_right/tapc-top: row.swc left of ground_right/tapc-top, own, labelled left_of(swc, ground_right)
+  left_of(tapc, ground_right)/row.tapc/ground_right/tapc-top: row.tapc left of ground_right/tapc-top, own, labelled left_of(tapc, ground_right)
+  left_of(swb, ground_right)/row.swb/ground_right/tapc-top: row.swb left of ground_right/tapc-top, own, labelled left_of(swb, ground_right)
+  left_of(tapb, ground_right)/row.tapb/ground_right/tapc-top: row.tapb left of ground_right/tapc-top, own, labelled left_of(tapb, ground_right)
+  left_of(swa, ground_right)/row.swa/ground_right/tapc-top: row.swa left of ground_right/tapc-top, own, labelled left_of(swa, ground_right)
+  left_of(tap3, ground_right)/row.tap3/ground_right/tapc-top: row.tap3 left of ground_right/tapc-top, own, labelled left_of(tap3, ground_right)
+  left_of(r5, ground_right)/row.r5/ground_right/tapc-top: row.r5 left of ground_right/tapc-top, own, labelled left_of(r5, ground_right)
+  left_of(r4, ground_right)/row.r4/ground_right/tapc-top: row.r4 left of ground_right/tapc-top, own, labelled left_of(r4, ground_right)
+  left_of(tap2, ground_right)/row.tap2/ground_right/tapc-top: row.tap2 left of ground_right/tapc-top, own, labelled left_of(tap2, ground_right)
+  left_of(r3, ground_right)/row.r3/ground_right/tapc-top: row.r3 left of ground_right/tapc-top, own, labelled left_of(r3, ground_right)
+  left_of(r2, ground_right)/row.r2/ground_right/tapc-top: row.r2 left of ground_right/tapc-top, own, labelled left_of(r2, ground_right)
+  left_of(tap1, ground_right)/row.tap1/ground_right/tapc-top: row.tap1 left of ground_right/tapc-top, own, labelled left_of(tap1, ground_right)
+  left_of(r1, ground_right)/row.r1/ground_right/tapc-top: row.r1 left of ground_right/tapc-top, own, labelled left_of(r1, ground_right)
+  left_of(r0, ground_right)/row.r0/ground_right/tapc-top: row.r0 left of ground_right/tapc-top, own, labelled left_of(r0, ground_right)
+  left_of(tap0, ground_right)/row.tap0/ground_right/tapc-top: row.tap0 left of ground_right/tapc-top, own, labelled left_of(tap0, ground_right)
+  left_of(swa, xd)/row.swa/xd/middle_xd-t_xd_swa: row.swa left of xd/middle_xd-t_xd_swa, own, labelled left_of(swa, xd)
+  left_of(tap3, xd)/row.tap3/xd/middle_xd-t_xd_swa: row.tap3 left of xd/middle_xd-t_xd_swa, own, labelled left_of(tap3, xd)
+  left_of(r5, xd)/row.r5/xd/middle_xd-t_xd_swa: row.r5 left of xd/middle_xd-t_xd_swa, own, labelled left_of(r5, xd)
+  left_of(r4, xd)/row.r4/xd/middle_xd-t_xd_swa: row.r4 left of xd/middle_xd-t_xd_swa, own, labelled left_of(r4, xd)
+  left_of(tap2, xd)/row.tap2/xd/middle_xd-t_xd_swa: row.tap2 left of xd/middle_xd-t_xd_swa, own, labelled left_of(tap2, xd)
+  left_of(r3, xd)/row.r3/xd/middle_xd-t_xd_swa: row.r3 left of xd/middle_xd-t_xd_swa, own, labelled left_of(r3, xd)
+  left_of(swa, xa)/row.swa/xa/t_xa_r4-t_xa_swa: row.swa left of xa/t_xa_r4-t_xa_swa, own, labelled left_of(swa, xa)
+  left_of(tap3, xa)/row.tap3/xa/t_xa_r4-t_xa_swa: row.tap3 left of xa/t_xa_r4-t_xa_swa, own, labelled left_of(tap3, xa)
+  left_of(r5, xa)/row.r5/xa/t_xa_r4-t_xa_swa: row.r5 left of xa/t_xa_r4-t_xa_swa, own, labelled left_of(r5, xa)
+  left_of(r4, xa)/row.r4/xa/t_xa_r4-t_xa_swa: row.r4 left of xa/t_xa_r4-t_xa_swa, own, labelled left_of(r4, xa)
+  left_of(tap2, xa)/row.tap2/xa/t_xa_r4-t_xa_swa: row.tap2 left of xa/t_xa_r4-t_xa_swa, own, labelled left_of(tap2, xa)
+  left_of(r3, xa)/row.r3/xa/t_xa_r4-t_xa_swa: row.r3 left of xa/t_xa_r4-t_xa_swa, own, labelled left_of(r3, xa)
+  left_of(r2, xa)/row.r2/xa/t_xa_r4-t_xa_swa: row.r2 left of xa/t_xa_r4-t_xa_swa, own, labelled left_of(r2, xa)
+  left_of(tap1, xa)/row.tap1/xa/t_xa_r4-t_xa_swa: row.tap1 left of xa/t_xa_r4-t_xa_swa, own, labelled left_of(tap1, xa)
+  left_of(r1, xa)/row.r1/xa/t_xa_r4-t_xa_swa: row.r1 left of xa/t_xa_r4-t_xa_swa, own, labelled left_of(r1, xa)
+  left_of(swb, xb)/row.swb/xb/t_xb_r3-t_xb_swb: row.swb left of xb/t_xb_r3-t_xb_swb, own, labelled left_of(swb, xb)
+  left_of(tapb, xb)/row.tapb/xb/t_xb_r3-t_xb_swb: row.tapb left of xb/t_xb_r3-t_xb_swb, own, labelled left_of(tapb, xb)
+  left_of(swa, xb)/row.swa/xb/t_xb_r3-t_xb_swb: row.swa left of xb/t_xb_r3-t_xb_swb, own, labelled left_of(swa, xb)
+  left_of(tap3, xb)/row.tap3/xb/t_xb_r3-t_xb_swb: row.tap3 left of xb/t_xb_r3-t_xb_swb, own, labelled left_of(tap3, xb)
+  left_of(r5, xb)/row.r5/xb/t_xb_r3-t_xb_swb: row.r5 left of xb/t_xb_r3-t_xb_swb, own, labelled left_of(r5, xb)
+  left_of(r4, xb)/row.r4/xb/t_xb_r3-t_xb_swb: row.r4 left of xb/t_xb_r3-t_xb_swb, own, labelled left_of(r4, xb)
+  left_of(tap2, xb)/row.tap2/xb/t_xb_r3-t_xb_swb: row.tap2 left of xb/t_xb_r3-t_xb_swb, own, labelled left_of(tap2, xb)
+  left_of(r3, xb)/row.r3/xb/t_xb_r3-t_xb_swb: row.r3 left of xb/t_xb_r3-t_xb_swb, own, labelled left_of(r3, xb)
+  left_of(swc, xc)/row.swc/xc/t_xc_r5-t_xc_swc: row.swc left of xc/t_xc_r5-t_xc_swc, own, labelled left_of(swc, xc)
+  left_of(tapc, xc)/row.tapc/xc/t_xc_r5-t_xc_swc: row.tapc left of xc/t_xc_r5-t_xc_swc, own, labelled left_of(tapc, xc)
+  left_of(swb, xc)/row.swb/xc/t_xc_r5-t_xc_swc: row.swb left of xc/t_xc_r5-t_xc_swc, own, labelled left_of(swb, xc)
+  left_of(tapb, xc)/row.tapb/xc/t_xc_r5-t_xc_swc: row.tapb left of xc/t_xc_r5-t_xc_swc, own, labelled left_of(tapb, xc)
+  left_of(swa, xc)/row.swa/xc/t_xc_r5-t_xc_swc: row.swa left of xc/t_xc_r5-t_xc_swc, own, labelled left_of(swa, xc)
+  left_of(tap3, xc)/row.tap3/xc/t_xc_r5-t_xc_swc: row.tap3 left of xc/t_xc_r5-t_xc_swc, own, labelled left_of(tap3, xc)
+  left_of(r5, xc)/row.r5/xc/t_xc_r5-t_xc_swc: row.r5 left of xc/t_xc_r5-t_xc_swc, own, labelled left_of(r5, xc)
+  left_of(r4, xc)/row.r4/xc/t_xc_r5-t_xc_swc: row.r4 left of xc/t_xc_r5-t_xc_swc, own, labelled left_of(r4, xc)
+  left_of(tap2, xc)/row.tap2/xc/t_xc_r5-t_xc_swc: row.tap2 left of xc/t_xc_r5-t_xc_swc, own, labelled left_of(tap2, xc)
+  left_of(r3, xc)/row.r3/xc/t_xc_r5-t_xc_swc: row.r3 left of xc/t_xc_r5-t_xc_swc, own, labelled left_of(r3, xc)
+  left_of(r2, xc)/row.r2/xc/t_xc_r5-t_xc_swc: row.r2 left of xc/t_xc_r5-t_xc_swc, own, labelled left_of(r2, xc)
+  left_of(tap1, xc)/row.tap1/xc/t_xc_r5-t_xc_swc: row.tap1 left of xc/t_xc_r5-t_xc_swc, own, labelled left_of(tap1, xc)
+  left_of(r1, xc)/row.r1/xc/t_xc_r5-t_xc_swc: row.r1 left of xc/t_xc_r5-t_xc_swc, own, labelled left_of(r1, xc)
+  above(top, t_outn_swc)/row.top/t_outn_swc.outn/swc.outn.sd.3-swc.outn.sd.4: row.top above t_outn_swc.outn/swc.outn.sd.3-swc.outn.sd.4, own, labelled above(top, t_outn_swc)
+  above(t_outn_swc, swc)/t_outn_swc.outn/swc.outn.sd.3-swc.outn.sd.4/row.swc: t_outn_swc.outn/swc.outn.sd.3-swc.outn.sd.4 above row.swc, own, labelled above(t_outn_swc, swc)
+  above(top, t_outp_swc)/row.top/t_outp_swc.outp/outp-swc.outp.sd.7: row.top above t_outp_swc.outp/outp-swc.outp.sd.7, own, labelled above(top, t_outp_swc)
+  above(t_outp_swc, swc)/t_outp_swc.outp/outp-swc.outp.sd.7/row.swc: t_outp_swc.outp/outp-swc.outp.sd.7 above row.swc, own, labelled above(t_outp_swc, swc)
+  above(top, t_xc_swc)/row.top/t_xc_swc.xc/swc.xc.sd.11-swc.xc.sd.12: row.top above t_xc_swc.xc/swc.xc.sd.11-swc.xc.sd.12, own, labelled above(top, t_xc_swc)
+  above(t_xc_swc, swc)/t_xc_swc.xc/swc.xc.sd.11-swc.xc.sd.12/row.swc: t_xc_swc.xc/swc.xc.sd.11-swc.xc.sd.12 above row.swc, own, labelled above(t_xc_swc, swc)
+  above(swc, t_c_swc)/row.swc/t_c_swc.c/c-swc.c.gate.0: row.swc above t_c_swc.c/c-swc.c.gate.0, own, labelled above(swc, t_c_swc)
+  above(t_c_swc, tapc)/t_c_swc.c/c-swc.c.gate.0/row.tapc: t_c_swc.c/c-swc.c.gate.0 above row.tapc, own, labelled above(t_c_swc, tapc)
+  above(swc, t_cn_swc)/row.swc/t_cn_swc.cn/cn-swc.cn.gate.2: row.swc above t_cn_swc.cn/cn-swc.cn.gate.2, own, labelled above(swc, t_cn_swc)
+  above(t_cn_swc, tapc)/t_cn_swc.cn/cn-swc.cn.gate.2/row.tapc: t_cn_swc.cn/cn-swc.cn.gate.2 above row.tapc, own, labelled above(t_cn_swc, tapc)
+  above(tapc, t_outn_swb)/row.tapc/t_outn_swb.outn/swb.outn.sd.3-swb.outn.sd.4: row.tapc above t_outn_swb.outn/swb.outn.sd.3-swb.outn.sd.4, own, labelled above(tapc, t_outn_swb)
+  above(t_outn_swb, swb)/t_outn_swb.outn/swb.outn.sd.3-swb.outn.sd.4/row.swb: t_outn_swb.outn/swb.outn.sd.3-swb.outn.sd.4 above row.swb, own, labelled above(t_outn_swb, swb)
+  above(tapc, t_outp_swb)/row.tapc/t_outp_swb.outp/outp-swb.outp.sd.5: row.tapc above t_outp_swb.outp/outp-swb.outp.sd.5, own, labelled above(tapc, t_outp_swb)
+  above(t_outp_swb, swb)/t_outp_swb.outp/outp-swb.outp.sd.5/row.swb: t_outp_swb.outp/outp-swb.outp.sd.5 above row.swb, own, labelled above(t_outp_swb, swb)
+  above(tapc, t_xb_swb)/row.tapc/t_xb_swb.xb/swb.xb.sd.7-swb.xb.sd.8: row.tapc above t_xb_swb.xb/swb.xb.sd.7-swb.xb.sd.8, own, labelled above(tapc, t_xb_swb)
+  above(t_xb_swb, swb)/t_xb_swb.xb/swb.xb.sd.7-swb.xb.sd.8/row.swb: t_xb_swb.xb/swb.xb.sd.7-swb.xb.sd.8 above row.swb, own, labelled above(t_xb_swb, swb)
+  above(swb, t_b_swb)/row.swb/t_b_swb.b/b-swb.b.gate.0: row.swb above t_b_swb.b/b-swb.b.gate.0, own, labelled above(swb, t_b_swb)
+  above(t_b_swb, tapb)/t_b_swb.b/b-swb.b.gate.0/row.tapb: t_b_swb.b/b-swb.b.gate.0 above row.tapb, own, labelled above(t_b_swb, tapb)
+  above(swb, t_bn_swb)/row.swb/t_bn_swb.bn/bn-swb.bn.gate.2: row.swb above t_bn_swb.bn/bn-swb.bn.gate.2, own, labelled above(swb, t_bn_swb)
+  above(t_bn_swb, tapb)/t_bn_swb.bn/bn-swb.bn.gate.2/row.tapb: t_bn_swb.bn/bn-swb.bn.gate.2 above row.tapb, own, labelled above(t_bn_swb, tapb)
+  above(tapb, t_outn_swa)/row.tapb/t_outn_swa.outn/swa.outn.sd.5-swa.outn.sd.6: row.tapb above t_outn_swa.outn/swa.outn.sd.5-swa.outn.sd.6, own, labelled above(tapb, t_outn_swa)
+  above(t_outn_swa, swa)/t_outn_swa.outn/swa.outn.sd.5-swa.outn.sd.6/row.swa: t_outn_swa.outn/swa.outn.sd.5-swa.outn.sd.6 above row.swa, own, labelled above(t_outn_swa, swa)
+  above(tapb, t_outp_swa)/row.tapb/t_outp_swa.outp/outp-swa.outp.sd.7: row.tapb above t_outp_swa.outp/outp-swa.outp.sd.7, own, labelled above(tapb, t_outp_swa)
+  above(t_outp_swa, swa)/t_outp_swa.outp/outp-swa.outp.sd.7/row.swa: t_outp_swa.outp/outp-swa.outp.sd.7 above row.swa, own, labelled above(t_outp_swa, swa)
+  above(tapb, t_xa_swa)/row.tapb/t_xa_swa.xa/swa.xa.sd.9-swa.xa.sd.10: row.tapb above t_xa_swa.xa/swa.xa.sd.9-swa.xa.sd.10, own, labelled above(tapb, t_xa_swa)
+  above(t_xa_swa, swa)/t_xa_swa.xa/swa.xa.sd.9-swa.xa.sd.10/row.swa: t_xa_swa.xa/swa.xa.sd.9-swa.xa.sd.10 above row.swa, own, labelled above(t_xa_swa, swa)
+  above(tapb, t_xd_swa)/row.tapb/t_xd_swa.xd/swa.xd.sd.11-xd: row.tapb above t_xd_swa.xd/swa.xd.sd.11-xd, own, labelled above(tapb, t_xd_swa)
+  above(t_xd_swa, swa)/t_xd_swa.xd/swa.xd.sd.11-xd/row.swa: t_xd_swa.xd/swa.xd.sd.11-xd above row.swa, own, labelled above(t_xd_swa, swa)
+  above(swa, t_a_swa)/row.swa/t_a_swa.a/a-swa.a.gate.0: row.swa above t_a_swa.a/a-swa.a.gate.0, own, labelled above(swa, t_a_swa)
+  above(t_a_swa, tap3)/t_a_swa.a/a-swa.a.gate.0/row.tap3: t_a_swa.a/a-swa.a.gate.0 above row.tap3, own, labelled above(t_a_swa, tap3)
+  above(swa, t_an_swa)/row.swa/t_an_swa.an/an-swa.an.gate.2: row.swa above t_an_swa.an/an-swa.an.gate.2, own, labelled above(swa, t_an_swa)
+  above(t_an_swa, tap3)/t_an_swa.an/an-swa.an.gate.2/row.tap3: t_an_swa.an/an-swa.an.gate.2 above row.tap3, own, labelled above(t_an_swa, tap3)
+  above(swa, t_vdd_swa)/row.swa/t_vdd_swa.vdd/vdd-swa.vdd.gate.4: row.swa above t_vdd_swa.vdd/vdd-swa.vdd.gate.4, own, labelled above(swa, t_vdd_swa)
+  above(t_vdd_swa, tap3)/t_vdd_swa.vdd/vdd-swa.vdd.gate.4/row.tap3: t_vdd_swa.vdd/vdd-swa.vdd.gate.4 above row.tap3, own, labelled above(t_vdd_swa, tap3)
+  above(tap3, t_ibias_r5)/native.tap3.rail/t_ibias_r5.ibias/r5.ibias.gate.0.via: native.tap3.rail above t_ibias_r5.ibias/r5.ibias.gate.0.via, own, labelled above(tap3, t_ibias_r5)
+  above(t_ibias_r5, r5)/t_ibias_r5.ibias/r5.ibias.gate.0.via/row.r5: t_ibias_r5.ibias/r5.ibias.gate.0.via above row.r5, own, labelled above(t_ibias_r5, r5)
+  above(r5, t_xc_r5)/row.r5/t_xc_r5.xc/r5.xc.sd.6-r5.xc.sd.7: row.r5 above t_xc_r5.xc/r5.xc.sd.6-r5.xc.sd.7, own, labelled above(r5, t_xc_r5)
+  above(t_xc_r5, r4)/t_xc_r5.xc/r5.xc.sd.6-r5.xc.sd.7/row.r4: t_xc_r5.xc/r5.xc.sd.6-r5.xc.sd.7 above row.r4, own, labelled above(t_xc_r5, r4)
+  above(r5, t_xa_r4)/row.r5/t_xa_r4.xa/r4.xa.sd.5-xa: row.r5 above t_xa_r4.xa/r4.xa.sd.5-xa, own, labelled above(r5, t_xa_r4)
+  above(t_xa_r4, r4)/t_xa_r4.xa/r4.xa.sd.5-xa/row.r4: t_xa_r4.xa/r4.xa.sd.5-xa above row.r4, own, labelled above(t_xa_r4, r4)
+  above(r4, t_ibias_r4)/row.r4/t_ibias_r4.ibias/r4.ibias.gate.0.via: row.r4 above t_ibias_r4.ibias/r4.ibias.gate.0.via, own, labelled above(r4, t_ibias_r4)
+  above(t_ibias_r4, tap2)/t_ibias_r4.ibias/r4.ibias.gate.0.via/native.tap2.rail: t_ibias_r4.ibias/r4.ibias.gate.0.via above native.tap2.rail, own, labelled above(t_ibias_r4, tap2)
+  above(tap2, t_ibias_r3)/native.tap2.rail/t_ibias_r3.ibias/r3.ibias.gate.0.via: native.tap2.rail above t_ibias_r3.ibias/r3.ibias.gate.0.via, own, labelled above(tap2, t_ibias_r3)
+  above(t_ibias_r3, r3)/t_ibias_r3.ibias/r3.ibias.gate.0.via/row.r3: t_ibias_r3.ibias/r3.ibias.gate.0.via above row.r3, own, labelled above(t_ibias_r3, r3)
+  above(r3, t_xb_r3)/row.r3/t_xb_r3.xb/r3.xb.sd.5-r3.xb.sd.6: row.r3 above t_xb_r3.xb/r3.xb.sd.5-r3.xb.sd.6, own, labelled above(r3, t_xb_r3)
+  above(t_xb_r3, r2)/t_xb_r3.xb/r3.xb.sd.5-r3.xb.sd.6/row.r2: t_xb_r3.xb/r3.xb.sd.5-r3.xb.sd.6 above row.r2, own, labelled above(t_xb_r3, r2)
+  above(r3, middle_xd)/row.r3/middle_xd.xd/r3.xd.sd.7-xd: row.r3 above middle_xd.xd/r3.xd.sd.7-xd, own, labelled above(r3, middle_xd)
+  above(middle_xd, r2)/middle_xd.xd/r3.xd.sd.7-xd/row.r2: middle_xd.xd/r3.xd.sd.7-xd above row.r2, own, labelled above(middle_xd, r2)
+  above(r2, t_ibias_r2)/row.r2/t_ibias_r2.ibias/r2.ibias.gate.0.via: row.r2 above t_ibias_r2.ibias/r2.ibias.gate.0.via, own, labelled above(r2, t_ibias_r2)
+  above(t_ibias_r2, tap1)/t_ibias_r2.ibias/r2.ibias.gate.0.via/native.tap1.rail: t_ibias_r2.ibias/r2.ibias.gate.0.via above native.tap1.rail, own, labelled above(t_ibias_r2, tap1)
+  above(tap1, t_ibias_r1)/native.tap1.rail/t_ibias_r1.ibias/r1.ibias.gate.0.via: native.tap1.rail above t_ibias_r1.ibias/r1.ibias.gate.0.via, own, labelled above(tap1, t_ibias_r1)
+  above(t_ibias_r1, r1)/t_ibias_r1.ibias/r1.ibias.gate.0.via/row.r1: t_ibias_r1.ibias/r1.ibias.gate.0.via above row.r1, own, labelled above(t_ibias_r1, r1)
+  above(r1, t_xa_r1)/row.r1/t_xa_r1.xa/r1.xa.sd.5-xa: row.r1 above t_xa_r1.xa/r1.xa.sd.5-xa, own, labelled above(r1, t_xa_r1)
+  above(t_xa_r1, r0)/t_xa_r1.xa/r1.xa.sd.5-xa/row.r0: t_xa_r1.xa/r1.xa.sd.5-xa above row.r0, own, labelled above(t_xa_r1, r0)
+  above(r1, t_xc_r1)/row.r1/t_xc_r1.xc/r1.xc.sd.6-r1.xc.sd.7: row.r1 above t_xc_r1.xc/r1.xc.sd.6-r1.xc.sd.7, own, labelled above(r1, t_xc_r1)
+  above(t_xc_r1, r0)/t_xc_r1.xc/r1.xc.sd.6-r1.xc.sd.7/row.r0: t_xc_r1.xc/r1.xc.sd.6-r1.xc.sd.7 above row.r0, own, labelled above(t_xc_r1, r0)
+  above(r0, t_ibias_r0_2)/row.r0/t_ibias_r0_2.ibias/r0.ibias.gate.0.via: row.r0 above t_ibias_r0_2.ibias/r0.ibias.gate.0.via, own, labelled above(r0, t_ibias_r0_2)
+  above(t_ibias_r0_2, tap0)/t_ibias_r0_2.ibias/r0.ibias.gate.0.via/native.tap0.rail: t_ibias_r0_2.ibias/r0.ibias.gate.0.via above native.tap0.rail, own, labelled above(t_ibias_r0_2, tap0)
 provenance:
   c.bottom: current_dac.stk:5:17: the end of `c` at the cell's bottom edge
   cn.bottom: current_dac.stk:6:17: the end of `cn` at the cell's bottom edge
@@ -1219,3 +1551,354 @@ provenance:
   t_vss_r0.vss/r0.vss.sd.4: current_dac.stk:126:54: the access from the wire of "vss" on `t_vss_r0` to one of `r0`'s contacts of "vss"
   t_vss_r0.vss/r0.vss.sd.5: current_dac.stk:126:54: the access from the wire of "vss" on `t_vss_r0` to one of `r0`'s contacts of "vss"
   t_ibias_r0_2.ibias/r0.ibias.gate.0: current_dac.stk:132:54: the access from the wire of "ibias" on `t_ibias_r0_2` to one of `r0`'s gate straps of "ibias"
+  left_of(c, cn)/c/bottom-t_c_swc/cn/bottom-t_cn_swc: current_dac.stk:6:17: the order of `c` left of `cn`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(c, b)/c/bottom-t_c_swc/b/bottom-t_b_swb: current_dac.stk:7:17: the order of `c` left of `b`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(c, bn)/c/bottom-t_c_swc/bn/bottom-t_bn_swb: current_dac.stk:8:17: the order of `c` left of `bn`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(c, a)/c/bottom-t_c_swc/a/bottom-t_a_swa: current_dac.stk:9:17: the order of `c` left of `a`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(c, an)/c/bottom-t_c_swc/an/bottom-t_an_swa: current_dac.stk:10:17: the order of `c` left of `an`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(c, vdd)/c/bottom-t_c_swc/vdd/bottom-t_vdd_swa: current_dac.stk:11:17: the order of `c` left of `vdd`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(c, ground_left)/c/bottom-t_c_swc/ground_left/t_vss_r5-tap3: current_dac.stk:12:17: the order of `c` left of `ground_left`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(c, outp)/c/bottom-t_c_swc/outp/t_outp_swc-top: current_dac.stk:14:17: the order of `c` left of `outp`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(c, ibias)/c/bottom-t_c_swc/ibias/t_ibias_r5_2-t_ibias_r5: current_dac.stk:16:17: the order of `c` left of `ibias`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(c, outn)/c/bottom-t_c_swc/outn/t_outn_swc-top: current_dac.stk:18:17: the order of `c` left of `outn`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(c, ground_right)/c/bottom-t_c_swc/ground_right/tapc-top: current_dac.stk:20:17: the order of `c` left of `ground_right`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(c, xd)/c/bottom-t_c_swc/xd/middle_xd-t_xd_swa: current_dac.stk:21:17: the order of `c` left of `xd`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(c, xa)/c/bottom-t_c_swc/xa/t_xa_r4-t_xa_swa: current_dac.stk:22:17: the order of `c` left of `xa`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(c, xb)/c/bottom-t_c_swc/xb/t_xb_r3-t_xb_swb: current_dac.stk:23:17: the order of `c` left of `xb`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(c, xc)/c/bottom-t_c_swc/xc/t_xc_r5-t_xc_swc: current_dac.stk:24:17: the order of `c` left of `xc`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(cn, b)/cn/bottom-t_cn_swc/b/bottom-t_b_swb: current_dac.stk:7:17: the order of `cn` left of `b`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(cn, bn)/cn/bottom-t_cn_swc/bn/bottom-t_bn_swb: current_dac.stk:8:17: the order of `cn` left of `bn`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(cn, a)/cn/bottom-t_cn_swc/a/bottom-t_a_swa: current_dac.stk:9:17: the order of `cn` left of `a`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(cn, an)/cn/bottom-t_cn_swc/an/bottom-t_an_swa: current_dac.stk:10:17: the order of `cn` left of `an`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(cn, vdd)/cn/bottom-t_cn_swc/vdd/bottom-t_vdd_swa: current_dac.stk:11:17: the order of `cn` left of `vdd`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(cn, ground_left)/cn/bottom-t_cn_swc/ground_left/t_vss_r5-tap3: current_dac.stk:12:17: the order of `cn` left of `ground_left`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(cn, outp)/cn/bottom-t_cn_swc/outp/t_outp_swc-top: current_dac.stk:14:17: the order of `cn` left of `outp`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(cn, ibias)/cn/bottom-t_cn_swc/ibias/t_ibias_r5_2-t_ibias_r5: current_dac.stk:16:17: the order of `cn` left of `ibias`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(cn, outn)/cn/bottom-t_cn_swc/outn/t_outn_swc-top: current_dac.stk:18:17: the order of `cn` left of `outn`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(cn, ground_right)/cn/bottom-t_cn_swc/ground_right/tapc-top: current_dac.stk:20:17: the order of `cn` left of `ground_right`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(cn, xd)/cn/bottom-t_cn_swc/xd/middle_xd-t_xd_swa: current_dac.stk:21:17: the order of `cn` left of `xd`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(cn, xa)/cn/bottom-t_cn_swc/xa/t_xa_r4-t_xa_swa: current_dac.stk:22:17: the order of `cn` left of `xa`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(cn, xb)/cn/bottom-t_cn_swc/xb/t_xb_r3-t_xb_swb: current_dac.stk:23:17: the order of `cn` left of `xb`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(cn, xc)/cn/bottom-t_cn_swc/xc/t_xc_r5-t_xc_swc: current_dac.stk:24:17: the order of `cn` left of `xc`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(b, bn)/b/bottom-t_b_swb/bn/bottom-t_bn_swb: current_dac.stk:8:17: the order of `b` left of `bn`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(b, a)/b/bottom-t_b_swb/a/bottom-t_a_swa: current_dac.stk:9:17: the order of `b` left of `a`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(b, an)/b/bottom-t_b_swb/an/bottom-t_an_swa: current_dac.stk:10:17: the order of `b` left of `an`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(b, vdd)/b/bottom-t_b_swb/vdd/bottom-t_vdd_swa: current_dac.stk:11:17: the order of `b` left of `vdd`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(b, ground_left)/b/bottom-t_b_swb/ground_left/t_vss_r5-tap3: current_dac.stk:12:17: the order of `b` left of `ground_left`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(b, outp)/b/bottom-t_b_swb/outp/t_outp_swc-top: current_dac.stk:14:17: the order of `b` left of `outp`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(b, ibias)/b/bottom-t_b_swb/ibias/t_ibias_r5_2-t_ibias_r5: current_dac.stk:16:17: the order of `b` left of `ibias`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(b, outn)/b/bottom-t_b_swb/outn/t_outn_swc-top: current_dac.stk:18:17: the order of `b` left of `outn`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(b, ground_right)/b/bottom-t_b_swb/ground_right/tapc-top: current_dac.stk:20:17: the order of `b` left of `ground_right`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(b, xd)/b/bottom-t_b_swb/xd/middle_xd-t_xd_swa: current_dac.stk:21:17: the order of `b` left of `xd`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(b, xa)/b/bottom-t_b_swb/xa/t_xa_r4-t_xa_swa: current_dac.stk:22:17: the order of `b` left of `xa`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(b, xb)/b/bottom-t_b_swb/xb/t_xb_r3-t_xb_swb: current_dac.stk:23:17: the order of `b` left of `xb`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(b, xc)/b/bottom-t_b_swb/xc/t_xc_r5-t_xc_swc: current_dac.stk:24:17: the order of `b` left of `xc`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(bn, a)/bn/bottom-t_bn_swb/a/bottom-t_a_swa: current_dac.stk:9:17: the order of `bn` left of `a`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(bn, an)/bn/bottom-t_bn_swb/an/bottom-t_an_swa: current_dac.stk:10:17: the order of `bn` left of `an`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(bn, vdd)/bn/bottom-t_bn_swb/vdd/bottom-t_vdd_swa: current_dac.stk:11:17: the order of `bn` left of `vdd`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(bn, ground_left)/bn/bottom-t_bn_swb/ground_left/t_vss_r5-tap3: current_dac.stk:12:17: the order of `bn` left of `ground_left`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(bn, outp)/bn/bottom-t_bn_swb/outp/t_outp_swc-top: current_dac.stk:14:17: the order of `bn` left of `outp`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(bn, ibias)/bn/bottom-t_bn_swb/ibias/t_ibias_r5_2-t_ibias_r5: current_dac.stk:16:17: the order of `bn` left of `ibias`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(bn, outn)/bn/bottom-t_bn_swb/outn/t_outn_swc-top: current_dac.stk:18:17: the order of `bn` left of `outn`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(bn, ground_right)/bn/bottom-t_bn_swb/ground_right/tapc-top: current_dac.stk:20:17: the order of `bn` left of `ground_right`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(bn, xd)/bn/bottom-t_bn_swb/xd/middle_xd-t_xd_swa: current_dac.stk:21:17: the order of `bn` left of `xd`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(bn, xa)/bn/bottom-t_bn_swb/xa/t_xa_r4-t_xa_swa: current_dac.stk:22:17: the order of `bn` left of `xa`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(bn, xb)/bn/bottom-t_bn_swb/xb/t_xb_r3-t_xb_swb: current_dac.stk:23:17: the order of `bn` left of `xb`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(bn, xc)/bn/bottom-t_bn_swb/xc/t_xc_r5-t_xc_swc: current_dac.stk:24:17: the order of `bn` left of `xc`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(a, an)/a/bottom-t_a_swa/an/bottom-t_an_swa: current_dac.stk:10:17: the order of `a` left of `an`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(a, vdd)/a/bottom-t_a_swa/vdd/bottom-t_vdd_swa: current_dac.stk:11:17: the order of `a` left of `vdd`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(a, ground_left)/a/bottom-t_a_swa/ground_left/t_vss_r5-tap3: current_dac.stk:12:17: the order of `a` left of `ground_left`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(a, ibias)/a/bottom-t_a_swa/ibias/t_ibias_r5_2-t_ibias_r5: current_dac.stk:16:17: the order of `a` left of `ibias`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(a, ground_right)/a/bottom-t_a_swa/ground_right/tapc-top: current_dac.stk:20:17: the order of `a` left of `ground_right`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(a, xd)/a/bottom-t_a_swa/xd/middle_xd-t_xd_swa: current_dac.stk:21:17: the order of `a` left of `xd`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(a, xa)/a/bottom-t_a_swa/xa/t_xa_r4-t_xa_swa: current_dac.stk:22:17: the order of `a` left of `xa`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(a, xb)/a/bottom-t_a_swa/xb/t_xb_r3-t_xb_swb: current_dac.stk:23:17: the order of `a` left of `xb`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(a, xc)/a/bottom-t_a_swa/xc/t_xc_r5-t_xc_swc: current_dac.stk:24:17: the order of `a` left of `xc`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(an, vdd)/an/bottom-t_an_swa/vdd/bottom-t_vdd_swa: current_dac.stk:11:17: the order of `an` left of `vdd`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(an, ground_left)/an/bottom-t_an_swa/ground_left/t_vss_r5-tap3: current_dac.stk:12:17: the order of `an` left of `ground_left`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(an, ibias)/an/bottom-t_an_swa/ibias/t_ibias_r5_2-t_ibias_r5: current_dac.stk:16:17: the order of `an` left of `ibias`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(an, ground_right)/an/bottom-t_an_swa/ground_right/tapc-top: current_dac.stk:20:17: the order of `an` left of `ground_right`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(an, xd)/an/bottom-t_an_swa/xd/middle_xd-t_xd_swa: current_dac.stk:21:17: the order of `an` left of `xd`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(an, xa)/an/bottom-t_an_swa/xa/t_xa_r4-t_xa_swa: current_dac.stk:22:17: the order of `an` left of `xa`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(an, xb)/an/bottom-t_an_swa/xb/t_xb_r3-t_xb_swb: current_dac.stk:23:17: the order of `an` left of `xb`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(an, xc)/an/bottom-t_an_swa/xc/t_xc_r5-t_xc_swc: current_dac.stk:24:17: the order of `an` left of `xc`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(vdd, ground_left)/vdd/bottom-t_vdd_swa/ground_left/t_vss_r5-tap3: current_dac.stk:12:17: the order of `vdd` left of `ground_left`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(vdd, ibias)/vdd/bottom-t_vdd_swa/ibias/t_ibias_r5_2-t_ibias_r5: current_dac.stk:16:17: the order of `vdd` left of `ibias`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(vdd, ground_right)/vdd/bottom-t_vdd_swa/ground_right/tapc-top: current_dac.stk:20:17: the order of `vdd` left of `ground_right`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(vdd, xd)/vdd/bottom-t_vdd_swa/xd/middle_xd-t_xd_swa: current_dac.stk:21:17: the order of `vdd` left of `xd`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(vdd, xa)/vdd/bottom-t_vdd_swa/xa/t_xa_r4-t_xa_swa: current_dac.stk:22:17: the order of `vdd` left of `xa`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(vdd, xb)/vdd/bottom-t_vdd_swa/xb/t_xb_r3-t_xb_swb: current_dac.stk:23:17: the order of `vdd` left of `xb`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(vdd, xc)/vdd/bottom-t_vdd_swa/xc/t_xc_r5-t_xc_swc: current_dac.stk:24:17: the order of `vdd` left of `xc`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(ground_left, ibias)/ground_left/t_vss_r5-tap3/ibias/t_ibias_r5_2-t_ibias_r5: current_dac.stk:16:17: the order of `ground_left` left of `ibias`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(ground_left, ground_right)/ground_left/t_vss_r5-tap3/ground_right/tapc-top: current_dac.stk:20:17: the order of `ground_left` left of `ground_right`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(ground_left, ground_right)/ground_left@strap.vss.ground_left-tap3/ground_right@strap.vss.tap3-ground_right: current_dac.stk:20:17: the order of `ground_left` left of `ground_right`, as `columns` writes them and their metal on m2 overlaps in height
+  left_of(ground_left, ground_right)/ground_left@strap.vss.ground_left-tap2/ground_right@strap.vss.tap2-ground_right: current_dac.stk:20:17: the order of `ground_left` left of `ground_right`, as `columns` writes them and their metal on m2 overlaps in height
+  left_of(ground_left, ground_right)/ground_left@strap.vss.ground_left-tap1/ground_right@strap.vss.tap1-ground_right: current_dac.stk:20:17: the order of `ground_left` left of `ground_right`, as `columns` writes them and their metal on m2 overlaps in height
+  left_of(ground_left, ground_right)/ground_left@strap.vss.ground_left-tap0/ground_right@strap.vss.tap0-ground_right: current_dac.stk:20:17: the order of `ground_left` left of `ground_right`, as `columns` writes them and their metal on m2 overlaps in height
+  left_of(ground_left, xd)/ground_left/t_vss_r5-tap3/xd/middle_xd-t_xd_swa: current_dac.stk:21:17: the order of `ground_left` left of `xd`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(ground_left, xa)/ground_left/t_vss_r5-tap3/xa/t_xa_r4-t_xa_swa: current_dac.stk:22:17: the order of `ground_left` left of `xa`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(ground_left, xb)/ground_left/t_vss_r5-tap3/xb/t_xb_r3-t_xb_swb: current_dac.stk:23:17: the order of `ground_left` left of `xb`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(ground_left, xc)/ground_left/t_vss_r5-tap3/xc/t_xc_r5-t_xc_swc: current_dac.stk:24:17: the order of `ground_left` left of `xc`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(outp, outn)/outp/t_outp_swc-top/outn/t_outn_swc-top: current_dac.stk:18:17: the order of `outp` left of `outn`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(outp, ground_right)/outp/t_outp_swc-top/ground_right/tapc-top: current_dac.stk:20:17: the order of `outp` left of `ground_right`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(outp, xb)/outp/t_outp_swc-top/xb/t_xb_r3-t_xb_swb: current_dac.stk:23:17: the order of `outp` left of `xb`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(outp, xc)/outp/t_outp_swc-top/xc/t_xc_r5-t_xc_swc: current_dac.stk:24:17: the order of `outp` left of `xc`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(ibias, ground_right)/ibias/t_ibias_r5_2-t_ibias_r5/ground_right/tapc-top: current_dac.stk:20:17: the order of `ibias` left of `ground_right`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(ibias, xd)/ibias/t_ibias_r5_2-t_ibias_r5/xd/middle_xd-t_xd_swa: current_dac.stk:21:17: the order of `ibias` left of `xd`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(ibias, xa)/ibias/t_ibias_r5_2-t_ibias_r5/xa/t_xa_r4-t_xa_swa: current_dac.stk:22:17: the order of `ibias` left of `xa`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(ibias, xb)/ibias/t_ibias_r5_2-t_ibias_r5/xb/t_xb_r3-t_xb_swb: current_dac.stk:23:17: the order of `ibias` left of `xb`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(ibias, xc)/ibias/t_ibias_r5_2-t_ibias_r5/xc/t_xc_r5-t_xc_swc: current_dac.stk:24:17: the order of `ibias` left of `xc`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(outn, ground_right)/outn/t_outn_swc-top/ground_right/tapc-top: current_dac.stk:20:17: the order of `outn` left of `ground_right`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(outn, xb)/outn/t_outn_swc-top/xb/t_xb_r3-t_xb_swb: current_dac.stk:23:17: the order of `outn` left of `xb`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(outn, xc)/outn/t_outn_swc-top/xc/t_xc_r5-t_xc_swc: current_dac.stk:24:17: the order of `outn` left of `xc`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(ground_right, xd)/ground_right/tapc-top/xd/middle_xd-t_xd_swa: current_dac.stk:21:17: the order of `ground_right` left of `xd`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(ground_right, xa)/ground_right/tapc-top/xa/t_xa_r4-t_xa_swa: current_dac.stk:22:17: the order of `ground_right` left of `xa`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(ground_right, xb)/ground_right/tapc-top/xb/t_xb_r3-t_xb_swb: current_dac.stk:23:17: the order of `ground_right` left of `xb`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(ground_right, xc)/ground_right/tapc-top/xc/t_xc_r5-t_xc_swc: current_dac.stk:24:17: the order of `ground_right` left of `xc`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(xd, xa)/xd/middle_xd-t_xd_swa/xa/t_xa_r4-t_xa_swa: current_dac.stk:22:17: the order of `xd` left of `xa`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(xd, xb)/xd/middle_xd-t_xd_swa/xb/t_xb_r3-t_xb_swb: current_dac.stk:23:17: the order of `xd` left of `xb`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(xd, xc)/xd/middle_xd-t_xd_swa/xc/t_xc_r5-t_xc_swc: current_dac.stk:24:17: the order of `xd` left of `xc`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(xa, xb)/xa/t_xa_r4-t_xa_swa/xb/t_xb_r3-t_xb_swb: current_dac.stk:23:17: the order of `xa` left of `xb`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(xa, xc)/xa/t_xa_r4-t_xa_swa/xc/t_xc_r5-t_xc_swc: current_dac.stk:24:17: the order of `xa` left of `xc`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(xb, xc)/xb/t_xb_r3-t_xb_swb/xc/t_xc_r5-t_xc_swc: current_dac.stk:24:17: the order of `xb` left of `xc`, as `columns` writes them and their metal on m3 overlaps in height
+  above(t_vss_r5, t_vss_r4)/t_vss_r5.vss/ground_left-r5.vss.sd.2/t_vss_r4.vss/ground_left-r4.vss.sd.1: current_dac.stk:74:25: the order of `t_vss_r5` above `t_vss_r4`, as their wires pass each other on m2
+  above(t_vss_r5, r3_vss)/t_vss_r5.vss/ground_left-r5.vss.sd.2/r3_vss.vss/ground_left-r3.vss.sd.1: current_dac.stk:87:25: the order of `t_vss_r5` above `r3_vss`, as their wires pass each other on m2
+  above(t_vss_r5, r2_vss)/t_vss_r5.vss/ground_left-r5.vss.sd.2/r2_vss.vss/ground_left-r2.vss.sd.1: current_dac.stk:99:25: the order of `t_vss_r5` above `r2_vss`, as their wires pass each other on m2
+  above(t_vss_r5, t_vss_r1)/t_vss_r5.vss/ground_left-r5.vss.sd.2/t_vss_r1.vss/ground_left-r1.vss.sd.1: current_dac.stk:112:25: the order of `t_vss_r5` above `t_vss_r1`, as their wires pass each other on m2
+  above(t_vss_r5, t_vss_r0)/t_vss_r5.vss/ground_left-r5.vss.sd.2/t_vss_r0.vss/ground_left-r0.vss.sd.2: current_dac.stk:125:25: the order of `t_vss_r5` above `t_vss_r0`, as their wires pass each other on m2
+  above(t_vss_r4, r3_vss)/t_vss_r4.vss/ground_left-r4.vss.sd.1/r3_vss.vss/ground_left-r3.vss.sd.1: current_dac.stk:87:25: the order of `t_vss_r4` above `r3_vss`, as their wires pass each other on m2
+  above(t_vss_r4, r2_vss)/t_vss_r4.vss/ground_left-r4.vss.sd.1/r2_vss.vss/ground_left-r2.vss.sd.1: current_dac.stk:99:25: the order of `t_vss_r4` above `r2_vss`, as their wires pass each other on m2
+  above(t_vss_r4, t_vss_r1)/t_vss_r4.vss/ground_left-r4.vss.sd.1/t_vss_r1.vss/ground_left-r1.vss.sd.1: current_dac.stk:112:25: the order of `t_vss_r4` above `t_vss_r1`, as their wires pass each other on m2
+  above(t_vss_r4, t_vss_r0)/t_vss_r4.vss/ground_left-r4.vss.sd.1/t_vss_r0.vss/ground_left-r0.vss.sd.2: current_dac.stk:125:25: the order of `t_vss_r4` above `t_vss_r0`, as their wires pass each other on m2
+  above(r3_vss, r2_vss)/r3_vss.vss/ground_left-r3.vss.sd.1/r2_vss.vss/ground_left-r2.vss.sd.1: current_dac.stk:99:25: the order of `r3_vss` above `r2_vss`, as their wires pass each other on m2
+  above(r3_vss, t_vss_r1)/r3_vss.vss/ground_left-r3.vss.sd.1/t_vss_r1.vss/ground_left-r1.vss.sd.1: current_dac.stk:112:25: the order of `r3_vss` above `t_vss_r1`, as their wires pass each other on m2
+  above(r3_vss, t_vss_r0)/r3_vss.vss/ground_left-r3.vss.sd.1/t_vss_r0.vss/ground_left-r0.vss.sd.2: current_dac.stk:125:25: the order of `r3_vss` above `t_vss_r0`, as their wires pass each other on m2
+  above(r2_vss, t_vss_r1)/r2_vss.vss/ground_left-r2.vss.sd.1/t_vss_r1.vss/ground_left-r1.vss.sd.1: current_dac.stk:112:25: the order of `r2_vss` above `t_vss_r1`, as their wires pass each other on m2
+  above(r2_vss, t_vss_r0)/r2_vss.vss/ground_left-r2.vss.sd.1/t_vss_r0.vss/ground_left-r0.vss.sd.2: current_dac.stk:125:25: the order of `r2_vss` above `t_vss_r0`, as their wires pass each other on m2
+  above(t_vss_r1, t_vss_r0)/t_vss_r1.vss/ground_left-r1.vss.sd.1/t_vss_r0.vss/ground_left-r0.vss.sd.2: current_dac.stk:125:25: the order of `t_vss_r1` above `t_vss_r0`, as their wires pass each other on m2
+  left_of(c, tapc)/c/bottom-t_c_swc/row.tapc: current_dac.stk:5:17: the order of `c` left of the left end of `tapc`, as `columns` writes them
+  left_of(c, swb)/c/bottom-t_c_swc/row.swb: current_dac.stk:5:17: the order of `c` left of the left end of `swb`, as `columns` writes them
+  left_of(c, tapb)/c/bottom-t_c_swc/row.tapb: current_dac.stk:5:17: the order of `c` left of the left end of `tapb`, as `columns` writes them
+  left_of(c, swa)/c/bottom-t_c_swc/row.swa: current_dac.stk:5:17: the order of `c` left of the left end of `swa`, as `columns` writes them
+  left_of(c, tap3)/c/bottom-t_c_swc/row.tap3: current_dac.stk:5:17: the order of `c` left of the left end of `tap3`, as `columns` writes them
+  left_of(c, r5)/c/bottom-t_c_swc/row.r5: current_dac.stk:5:17: the order of `c` left of the left end of `r5`, as `columns` writes them
+  left_of(c, r4)/c/bottom-t_c_swc/row.r4: current_dac.stk:5:17: the order of `c` left of the left end of `r4`, as `columns` writes them
+  left_of(c, tap2)/c/bottom-t_c_swc/row.tap2: current_dac.stk:5:17: the order of `c` left of the left end of `tap2`, as `columns` writes them
+  left_of(c, r3)/c/bottom-t_c_swc/row.r3: current_dac.stk:5:17: the order of `c` left of the left end of `r3`, as `columns` writes them
+  left_of(c, r2)/c/bottom-t_c_swc/row.r2: current_dac.stk:5:17: the order of `c` left of the left end of `r2`, as `columns` writes them
+  left_of(c, tap1)/c/bottom-t_c_swc/row.tap1: current_dac.stk:5:17: the order of `c` left of the left end of `tap1`, as `columns` writes them
+  left_of(c, r1)/c/bottom-t_c_swc/row.r1: current_dac.stk:5:17: the order of `c` left of the left end of `r1`, as `columns` writes them
+  left_of(c, r0)/c/bottom-t_c_swc/row.r0: current_dac.stk:5:17: the order of `c` left of the left end of `r0`, as `columns` writes them
+  left_of(c, tap0)/c/bottom-t_c_swc/row.tap0: current_dac.stk:5:17: the order of `c` left of the left end of `tap0`, as `columns` writes them
+  left_of(cn, tapc)/cn/bottom-t_cn_swc/row.tapc: current_dac.stk:6:17: the order of `cn` left of the left end of `tapc`, as `columns` writes them
+  left_of(cn, swb)/cn/bottom-t_cn_swc/row.swb: current_dac.stk:6:17: the order of `cn` left of the left end of `swb`, as `columns` writes them
+  left_of(cn, tapb)/cn/bottom-t_cn_swc/row.tapb: current_dac.stk:6:17: the order of `cn` left of the left end of `tapb`, as `columns` writes them
+  left_of(cn, swa)/cn/bottom-t_cn_swc/row.swa: current_dac.stk:6:17: the order of `cn` left of the left end of `swa`, as `columns` writes them
+  left_of(cn, tap3)/cn/bottom-t_cn_swc/row.tap3: current_dac.stk:6:17: the order of `cn` left of the left end of `tap3`, as `columns` writes them
+  left_of(cn, r5)/cn/bottom-t_cn_swc/row.r5: current_dac.stk:6:17: the order of `cn` left of the left end of `r5`, as `columns` writes them
+  left_of(cn, r4)/cn/bottom-t_cn_swc/row.r4: current_dac.stk:6:17: the order of `cn` left of the left end of `r4`, as `columns` writes them
+  left_of(cn, tap2)/cn/bottom-t_cn_swc/row.tap2: current_dac.stk:6:17: the order of `cn` left of the left end of `tap2`, as `columns` writes them
+  left_of(cn, r3)/cn/bottom-t_cn_swc/row.r3: current_dac.stk:6:17: the order of `cn` left of the left end of `r3`, as `columns` writes them
+  left_of(cn, r2)/cn/bottom-t_cn_swc/row.r2: current_dac.stk:6:17: the order of `cn` left of the left end of `r2`, as `columns` writes them
+  left_of(cn, tap1)/cn/bottom-t_cn_swc/row.tap1: current_dac.stk:6:17: the order of `cn` left of the left end of `tap1`, as `columns` writes them
+  left_of(cn, r1)/cn/bottom-t_cn_swc/row.r1: current_dac.stk:6:17: the order of `cn` left of the left end of `r1`, as `columns` writes them
+  left_of(cn, r0)/cn/bottom-t_cn_swc/row.r0: current_dac.stk:6:17: the order of `cn` left of the left end of `r0`, as `columns` writes them
+  left_of(cn, tap0)/cn/bottom-t_cn_swc/row.tap0: current_dac.stk:6:17: the order of `cn` left of the left end of `tap0`, as `columns` writes them
+  left_of(b, tapb)/b/bottom-t_b_swb/row.tapb: current_dac.stk:7:17: the order of `b` left of the left end of `tapb`, as `columns` writes them
+  left_of(b, swa)/b/bottom-t_b_swb/row.swa: current_dac.stk:7:17: the order of `b` left of the left end of `swa`, as `columns` writes them
+  left_of(b, tap3)/b/bottom-t_b_swb/row.tap3: current_dac.stk:7:17: the order of `b` left of the left end of `tap3`, as `columns` writes them
+  left_of(b, r5)/b/bottom-t_b_swb/row.r5: current_dac.stk:7:17: the order of `b` left of the left end of `r5`, as `columns` writes them
+  left_of(b, r4)/b/bottom-t_b_swb/row.r4: current_dac.stk:7:17: the order of `b` left of the left end of `r4`, as `columns` writes them
+  left_of(b, tap2)/b/bottom-t_b_swb/row.tap2: current_dac.stk:7:17: the order of `b` left of the left end of `tap2`, as `columns` writes them
+  left_of(b, r3)/b/bottom-t_b_swb/row.r3: current_dac.stk:7:17: the order of `b` left of the left end of `r3`, as `columns` writes them
+  left_of(b, r2)/b/bottom-t_b_swb/row.r2: current_dac.stk:7:17: the order of `b` left of the left end of `r2`, as `columns` writes them
+  left_of(b, tap1)/b/bottom-t_b_swb/row.tap1: current_dac.stk:7:17: the order of `b` left of the left end of `tap1`, as `columns` writes them
+  left_of(b, r1)/b/bottom-t_b_swb/row.r1: current_dac.stk:7:17: the order of `b` left of the left end of `r1`, as `columns` writes them
+  left_of(b, r0)/b/bottom-t_b_swb/row.r0: current_dac.stk:7:17: the order of `b` left of the left end of `r0`, as `columns` writes them
+  left_of(b, tap0)/b/bottom-t_b_swb/row.tap0: current_dac.stk:7:17: the order of `b` left of the left end of `tap0`, as `columns` writes them
+  left_of(bn, tapb)/bn/bottom-t_bn_swb/row.tapb: current_dac.stk:8:17: the order of `bn` left of the left end of `tapb`, as `columns` writes them
+  left_of(bn, swa)/bn/bottom-t_bn_swb/row.swa: current_dac.stk:8:17: the order of `bn` left of the left end of `swa`, as `columns` writes them
+  left_of(bn, tap3)/bn/bottom-t_bn_swb/row.tap3: current_dac.stk:8:17: the order of `bn` left of the left end of `tap3`, as `columns` writes them
+  left_of(bn, r5)/bn/bottom-t_bn_swb/row.r5: current_dac.stk:8:17: the order of `bn` left of the left end of `r5`, as `columns` writes them
+  left_of(bn, r4)/bn/bottom-t_bn_swb/row.r4: current_dac.stk:8:17: the order of `bn` left of the left end of `r4`, as `columns` writes them
+  left_of(bn, tap2)/bn/bottom-t_bn_swb/row.tap2: current_dac.stk:8:17: the order of `bn` left of the left end of `tap2`, as `columns` writes them
+  left_of(bn, r3)/bn/bottom-t_bn_swb/row.r3: current_dac.stk:8:17: the order of `bn` left of the left end of `r3`, as `columns` writes them
+  left_of(bn, r2)/bn/bottom-t_bn_swb/row.r2: current_dac.stk:8:17: the order of `bn` left of the left end of `r2`, as `columns` writes them
+  left_of(bn, tap1)/bn/bottom-t_bn_swb/row.tap1: current_dac.stk:8:17: the order of `bn` left of the left end of `tap1`, as `columns` writes them
+  left_of(bn, r1)/bn/bottom-t_bn_swb/row.r1: current_dac.stk:8:17: the order of `bn` left of the left end of `r1`, as `columns` writes them
+  left_of(bn, r0)/bn/bottom-t_bn_swb/row.r0: current_dac.stk:8:17: the order of `bn` left of the left end of `r0`, as `columns` writes them
+  left_of(bn, tap0)/bn/bottom-t_bn_swb/row.tap0: current_dac.stk:8:17: the order of `bn` left of the left end of `tap0`, as `columns` writes them
+  left_of(a, tap3)/a/bottom-t_a_swa/row.tap3: current_dac.stk:9:17: the order of `a` left of the left end of `tap3`, as `columns` writes them
+  left_of(a, r5)/a/bottom-t_a_swa/row.r5: current_dac.stk:9:17: the order of `a` left of the left end of `r5`, as `columns` writes them
+  left_of(a, r4)/a/bottom-t_a_swa/row.r4: current_dac.stk:9:17: the order of `a` left of the left end of `r4`, as `columns` writes them
+  left_of(a, tap2)/a/bottom-t_a_swa/row.tap2: current_dac.stk:9:17: the order of `a` left of the left end of `tap2`, as `columns` writes them
+  left_of(a, r3)/a/bottom-t_a_swa/row.r3: current_dac.stk:9:17: the order of `a` left of the left end of `r3`, as `columns` writes them
+  left_of(a, r2)/a/bottom-t_a_swa/row.r2: current_dac.stk:9:17: the order of `a` left of the left end of `r2`, as `columns` writes them
+  left_of(a, tap1)/a/bottom-t_a_swa/row.tap1: current_dac.stk:9:17: the order of `a` left of the left end of `tap1`, as `columns` writes them
+  left_of(a, r1)/a/bottom-t_a_swa/row.r1: current_dac.stk:9:17: the order of `a` left of the left end of `r1`, as `columns` writes them
+  left_of(a, r0)/a/bottom-t_a_swa/row.r0: current_dac.stk:9:17: the order of `a` left of the left end of `r0`, as `columns` writes them
+  left_of(a, tap0)/a/bottom-t_a_swa/row.tap0: current_dac.stk:9:17: the order of `a` left of the left end of `tap0`, as `columns` writes them
+  left_of(an, tap3)/an/bottom-t_an_swa/row.tap3: current_dac.stk:10:17: the order of `an` left of the left end of `tap3`, as `columns` writes them
+  left_of(an, r5)/an/bottom-t_an_swa/row.r5: current_dac.stk:10:17: the order of `an` left of the left end of `r5`, as `columns` writes them
+  left_of(an, r4)/an/bottom-t_an_swa/row.r4: current_dac.stk:10:17: the order of `an` left of the left end of `r4`, as `columns` writes them
+  left_of(an, tap2)/an/bottom-t_an_swa/row.tap2: current_dac.stk:10:17: the order of `an` left of the left end of `tap2`, as `columns` writes them
+  left_of(an, r3)/an/bottom-t_an_swa/row.r3: current_dac.stk:10:17: the order of `an` left of the left end of `r3`, as `columns` writes them
+  left_of(an, r2)/an/bottom-t_an_swa/row.r2: current_dac.stk:10:17: the order of `an` left of the left end of `r2`, as `columns` writes them
+  left_of(an, tap1)/an/bottom-t_an_swa/row.tap1: current_dac.stk:10:17: the order of `an` left of the left end of `tap1`, as `columns` writes them
+  left_of(an, r1)/an/bottom-t_an_swa/row.r1: current_dac.stk:10:17: the order of `an` left of the left end of `r1`, as `columns` writes them
+  left_of(an, r0)/an/bottom-t_an_swa/row.r0: current_dac.stk:10:17: the order of `an` left of the left end of `r0`, as `columns` writes them
+  left_of(an, tap0)/an/bottom-t_an_swa/row.tap0: current_dac.stk:10:17: the order of `an` left of the left end of `tap0`, as `columns` writes them
+  left_of(vdd, tap3)/vdd/bottom-t_vdd_swa/row.tap3: current_dac.stk:11:17: the order of `vdd` left of the left end of `tap3`, as `columns` writes them
+  left_of(vdd, r5)/vdd/bottom-t_vdd_swa/row.r5: current_dac.stk:11:17: the order of `vdd` left of the left end of `r5`, as `columns` writes them
+  left_of(vdd, r4)/vdd/bottom-t_vdd_swa/row.r4: current_dac.stk:11:17: the order of `vdd` left of the left end of `r4`, as `columns` writes them
+  left_of(vdd, tap2)/vdd/bottom-t_vdd_swa/row.tap2: current_dac.stk:11:17: the order of `vdd` left of the left end of `tap2`, as `columns` writes them
+  left_of(vdd, r3)/vdd/bottom-t_vdd_swa/row.r3: current_dac.stk:11:17: the order of `vdd` left of the left end of `r3`, as `columns` writes them
+  left_of(vdd, r2)/vdd/bottom-t_vdd_swa/row.r2: current_dac.stk:11:17: the order of `vdd` left of the left end of `r2`, as `columns` writes them
+  left_of(vdd, tap1)/vdd/bottom-t_vdd_swa/row.tap1: current_dac.stk:11:17: the order of `vdd` left of the left end of `tap1`, as `columns` writes them
+  left_of(vdd, r1)/vdd/bottom-t_vdd_swa/row.r1: current_dac.stk:11:17: the order of `vdd` left of the left end of `r1`, as `columns` writes them
+  left_of(vdd, r0)/vdd/bottom-t_vdd_swa/row.r0: current_dac.stk:11:17: the order of `vdd` left of the left end of `r0`, as `columns` writes them
+  left_of(vdd, tap0)/vdd/bottom-t_vdd_swa/row.tap0: current_dac.stk:11:17: the order of `vdd` left of the left end of `tap0`, as `columns` writes them
+  left_of(ground_left, tap3)/ground_left/t_vss_r5-tap3/row.tap3: current_dac.stk:12:17: the order of `ground_left` left of the left end of `tap3`, as `columns` writes them
+  left_of(ground_left, r5)/ground_left/t_vss_r5-tap3/row.r5: current_dac.stk:12:17: the order of `ground_left` left of the left end of `r5`, as `columns` writes them
+  left_of(ground_left, r4)/ground_left/t_vss_r5-tap3/row.r4: current_dac.stk:12:17: the order of `ground_left` left of the left end of `r4`, as `columns` writes them
+  left_of(ground_left, tap2)/ground_left/t_vss_r5-tap3/row.tap2: current_dac.stk:12:17: the order of `ground_left` left of the left end of `tap2`, as `columns` writes them
+  left_of(ground_left, r3)/ground_left/t_vss_r5-tap3/row.r3: current_dac.stk:12:17: the order of `ground_left` left of the left end of `r3`, as `columns` writes them
+  left_of(ground_left, r2)/ground_left/t_vss_r5-tap3/row.r2: current_dac.stk:12:17: the order of `ground_left` left of the left end of `r2`, as `columns` writes them
+  left_of(ground_left, tap1)/ground_left/t_vss_r5-tap3/row.tap1: current_dac.stk:12:17: the order of `ground_left` left of the left end of `tap1`, as `columns` writes them
+  left_of(ground_left, r1)/ground_left/t_vss_r5-tap3/row.r1: current_dac.stk:12:17: the order of `ground_left` left of the left end of `r1`, as `columns` writes them
+  left_of(ground_left, r0)/ground_left/t_vss_r5-tap3/row.r0: current_dac.stk:12:17: the order of `ground_left` left of the left end of `r0`, as `columns` writes them
+  left_of(ground_left, tap0)/ground_left/t_vss_r5-tap3/row.tap0: current_dac.stk:12:17: the order of `ground_left` left of the left end of `tap0`, as `columns` writes them
+  left_of(outp, swc)/outp/t_outp_swc-top/row.swc: current_dac.stk:14:17: the order of `outp` left of the left end of `swc`, as `columns` writes them
+  left_of(outp, swb)/outp/t_outp_swc-top/row.swb: current_dac.stk:14:17: the order of `outp` left of the left end of `swb`, as `columns` writes them
+  left_of(swc, outn)/row.swc/outn/t_outn_swc-top: current_dac.stk:18:17: the order of `outn` right of the right end of `swc`, as `columns` writes them
+  left_of(swb, outn)/row.swb/outn/t_outn_swc-top: current_dac.stk:18:17: the order of `outn` right of the right end of `swb`, as `columns` writes them
+  left_of(top, ground_right)/row.top/ground_right/tapc-top: current_dac.stk:20:17: the order of `ground_right` right of the right end of `top`, as `columns` writes them
+  left_of(swc, ground_right)/row.swc/ground_right/tapc-top: current_dac.stk:20:17: the order of `ground_right` right of the right end of `swc`, as `columns` writes them
+  left_of(tapc, ground_right)/row.tapc/ground_right/tapc-top: current_dac.stk:20:17: the order of `ground_right` right of the right end of `tapc`, as `columns` writes them
+  left_of(swb, ground_right)/row.swb/ground_right/tapc-top: current_dac.stk:20:17: the order of `ground_right` right of the right end of `swb`, as `columns` writes them
+  left_of(tapb, ground_right)/row.tapb/ground_right/tapc-top: current_dac.stk:20:17: the order of `ground_right` right of the right end of `tapb`, as `columns` writes them
+  left_of(swa, ground_right)/row.swa/ground_right/tapc-top: current_dac.stk:20:17: the order of `ground_right` right of the right end of `swa`, as `columns` writes them
+  left_of(tap3, ground_right)/row.tap3/ground_right/tapc-top: current_dac.stk:20:17: the order of `ground_right` right of the right end of `tap3`, as `columns` writes them
+  left_of(r5, ground_right)/row.r5/ground_right/tapc-top: current_dac.stk:20:17: the order of `ground_right` right of the right end of `r5`, as `columns` writes them
+  left_of(r4, ground_right)/row.r4/ground_right/tapc-top: current_dac.stk:20:17: the order of `ground_right` right of the right end of `r4`, as `columns` writes them
+  left_of(tap2, ground_right)/row.tap2/ground_right/tapc-top: current_dac.stk:20:17: the order of `ground_right` right of the right end of `tap2`, as `columns` writes them
+  left_of(r3, ground_right)/row.r3/ground_right/tapc-top: current_dac.stk:20:17: the order of `ground_right` right of the right end of `r3`, as `columns` writes them
+  left_of(r2, ground_right)/row.r2/ground_right/tapc-top: current_dac.stk:20:17: the order of `ground_right` right of the right end of `r2`, as `columns` writes them
+  left_of(tap1, ground_right)/row.tap1/ground_right/tapc-top: current_dac.stk:20:17: the order of `ground_right` right of the right end of `tap1`, as `columns` writes them
+  left_of(r1, ground_right)/row.r1/ground_right/tapc-top: current_dac.stk:20:17: the order of `ground_right` right of the right end of `r1`, as `columns` writes them
+  left_of(r0, ground_right)/row.r0/ground_right/tapc-top: current_dac.stk:20:17: the order of `ground_right` right of the right end of `r0`, as `columns` writes them
+  left_of(tap0, ground_right)/row.tap0/ground_right/tapc-top: current_dac.stk:20:17: the order of `ground_right` right of the right end of `tap0`, as `columns` writes them
+  left_of(swa, xd)/row.swa/xd/middle_xd-t_xd_swa: current_dac.stk:21:17: the order of `xd` right of the right end of `swa`, as `columns` writes them
+  left_of(tap3, xd)/row.tap3/xd/middle_xd-t_xd_swa: current_dac.stk:21:17: the order of `xd` right of the right end of `tap3`, as `columns` writes them
+  left_of(r5, xd)/row.r5/xd/middle_xd-t_xd_swa: current_dac.stk:21:17: the order of `xd` right of the right end of `r5`, as `columns` writes them
+  left_of(r4, xd)/row.r4/xd/middle_xd-t_xd_swa: current_dac.stk:21:17: the order of `xd` right of the right end of `r4`, as `columns` writes them
+  left_of(tap2, xd)/row.tap2/xd/middle_xd-t_xd_swa: current_dac.stk:21:17: the order of `xd` right of the right end of `tap2`, as `columns` writes them
+  left_of(r3, xd)/row.r3/xd/middle_xd-t_xd_swa: current_dac.stk:21:17: the order of `xd` right of the right end of `r3`, as `columns` writes them
+  left_of(swa, xa)/row.swa/xa/t_xa_r4-t_xa_swa: current_dac.stk:22:17: the order of `xa` right of the right end of `swa`, as `columns` writes them
+  left_of(tap3, xa)/row.tap3/xa/t_xa_r4-t_xa_swa: current_dac.stk:22:17: the order of `xa` right of the right end of `tap3`, as `columns` writes them
+  left_of(r5, xa)/row.r5/xa/t_xa_r4-t_xa_swa: current_dac.stk:22:17: the order of `xa` right of the right end of `r5`, as `columns` writes them
+  left_of(r4, xa)/row.r4/xa/t_xa_r4-t_xa_swa: current_dac.stk:22:17: the order of `xa` right of the right end of `r4`, as `columns` writes them
+  left_of(tap2, xa)/row.tap2/xa/t_xa_r4-t_xa_swa: current_dac.stk:22:17: the order of `xa` right of the right end of `tap2`, as `columns` writes them
+  left_of(r3, xa)/row.r3/xa/t_xa_r4-t_xa_swa: current_dac.stk:22:17: the order of `xa` right of the right end of `r3`, as `columns` writes them
+  left_of(r2, xa)/row.r2/xa/t_xa_r4-t_xa_swa: current_dac.stk:22:17: the order of `xa` right of the right end of `r2`, as `columns` writes them
+  left_of(tap1, xa)/row.tap1/xa/t_xa_r4-t_xa_swa: current_dac.stk:22:17: the order of `xa` right of the right end of `tap1`, as `columns` writes them
+  left_of(r1, xa)/row.r1/xa/t_xa_r4-t_xa_swa: current_dac.stk:22:17: the order of `xa` right of the right end of `r1`, as `columns` writes them
+  left_of(swb, xb)/row.swb/xb/t_xb_r3-t_xb_swb: current_dac.stk:23:17: the order of `xb` right of the right end of `swb`, as `columns` writes them
+  left_of(tapb, xb)/row.tapb/xb/t_xb_r3-t_xb_swb: current_dac.stk:23:17: the order of `xb` right of the right end of `tapb`, as `columns` writes them
+  left_of(swa, xb)/row.swa/xb/t_xb_r3-t_xb_swb: current_dac.stk:23:17: the order of `xb` right of the right end of `swa`, as `columns` writes them
+  left_of(tap3, xb)/row.tap3/xb/t_xb_r3-t_xb_swb: current_dac.stk:23:17: the order of `xb` right of the right end of `tap3`, as `columns` writes them
+  left_of(r5, xb)/row.r5/xb/t_xb_r3-t_xb_swb: current_dac.stk:23:17: the order of `xb` right of the right end of `r5`, as `columns` writes them
+  left_of(r4, xb)/row.r4/xb/t_xb_r3-t_xb_swb: current_dac.stk:23:17: the order of `xb` right of the right end of `r4`, as `columns` writes them
+  left_of(tap2, xb)/row.tap2/xb/t_xb_r3-t_xb_swb: current_dac.stk:23:17: the order of `xb` right of the right end of `tap2`, as `columns` writes them
+  left_of(r3, xb)/row.r3/xb/t_xb_r3-t_xb_swb: current_dac.stk:23:17: the order of `xb` right of the right end of `r3`, as `columns` writes them
+  left_of(swc, xc)/row.swc/xc/t_xc_r5-t_xc_swc: current_dac.stk:24:17: the order of `xc` right of the right end of `swc`, as `columns` writes them
+  left_of(tapc, xc)/row.tapc/xc/t_xc_r5-t_xc_swc: current_dac.stk:24:17: the order of `xc` right of the right end of `tapc`, as `columns` writes them
+  left_of(swb, xc)/row.swb/xc/t_xc_r5-t_xc_swc: current_dac.stk:24:17: the order of `xc` right of the right end of `swb`, as `columns` writes them
+  left_of(tapb, xc)/row.tapb/xc/t_xc_r5-t_xc_swc: current_dac.stk:24:17: the order of `xc` right of the right end of `tapb`, as `columns` writes them
+  left_of(swa, xc)/row.swa/xc/t_xc_r5-t_xc_swc: current_dac.stk:24:17: the order of `xc` right of the right end of `swa`, as `columns` writes them
+  left_of(tap3, xc)/row.tap3/xc/t_xc_r5-t_xc_swc: current_dac.stk:24:17: the order of `xc` right of the right end of `tap3`, as `columns` writes them
+  left_of(r5, xc)/row.r5/xc/t_xc_r5-t_xc_swc: current_dac.stk:24:17: the order of `xc` right of the right end of `r5`, as `columns` writes them
+  left_of(r4, xc)/row.r4/xc/t_xc_r5-t_xc_swc: current_dac.stk:24:17: the order of `xc` right of the right end of `r4`, as `columns` writes them
+  left_of(tap2, xc)/row.tap2/xc/t_xc_r5-t_xc_swc: current_dac.stk:24:17: the order of `xc` right of the right end of `tap2`, as `columns` writes them
+  left_of(r3, xc)/row.r3/xc/t_xc_r5-t_xc_swc: current_dac.stk:24:17: the order of `xc` right of the right end of `r3`, as `columns` writes them
+  left_of(r2, xc)/row.r2/xc/t_xc_r5-t_xc_swc: current_dac.stk:24:17: the order of `xc` right of the right end of `r2`, as `columns` writes them
+  left_of(tap1, xc)/row.tap1/xc/t_xc_r5-t_xc_swc: current_dac.stk:24:17: the order of `xc` right of the right end of `tap1`, as `columns` writes them
+  left_of(r1, xc)/row.r1/xc/t_xc_r5-t_xc_swc: current_dac.stk:24:17: the order of `xc` right of the right end of `r1`, as `columns` writes them
+  above(top, t_outn_swc)/row.top/t_outn_swc.outn/swc.outn.sd.3-swc.outn.sd.4: current_dac.stk:28:17: the order of `t_outn_swc` below `top`, the nearest band above it in `rows`
+  above(t_outn_swc, swc)/t_outn_swc.outn/swc.outn.sd.3-swc.outn.sd.4/row.swc: current_dac.stk:28:17: the order of `t_outn_swc` above `swc`, the nearest band below it in `rows`
+  above(top, t_outp_swc)/row.top/t_outp_swc.outp/outp-swc.outp.sd.7: current_dac.stk:29:17: the order of `t_outp_swc` below `top`, the nearest band above it in `rows`
+  above(t_outp_swc, swc)/t_outp_swc.outp/outp-swc.outp.sd.7/row.swc: current_dac.stk:29:17: the order of `t_outp_swc` above `swc`, the nearest band below it in `rows`
+  above(top, t_xc_swc)/row.top/t_xc_swc.xc/swc.xc.sd.11-swc.xc.sd.12: current_dac.stk:30:17: the order of `t_xc_swc` below `top`, the nearest band above it in `rows`
+  above(t_xc_swc, swc)/t_xc_swc.xc/swc.xc.sd.11-swc.xc.sd.12/row.swc: current_dac.stk:30:17: the order of `t_xc_swc` above `swc`, the nearest band below it in `rows`
+  above(swc, t_c_swc)/row.swc/t_c_swc.c/c-swc.c.gate.0: current_dac.stk:32:17: the order of `t_c_swc` below `swc`, the nearest band above it in `rows`
+  above(t_c_swc, tapc)/t_c_swc.c/c-swc.c.gate.0/row.tapc: current_dac.stk:32:17: the order of `t_c_swc` above `tapc`, the nearest band below it in `rows`
+  above(swc, t_cn_swc)/row.swc/t_cn_swc.cn/cn-swc.cn.gate.2: current_dac.stk:33:17: the order of `t_cn_swc` below `swc`, the nearest band above it in `rows`
+  above(t_cn_swc, tapc)/t_cn_swc.cn/cn-swc.cn.gate.2/row.tapc: current_dac.stk:33:17: the order of `t_cn_swc` above `tapc`, the nearest band below it in `rows`
+  above(tapc, t_outn_swb)/row.tapc/t_outn_swb.outn/swb.outn.sd.3-swb.outn.sd.4: current_dac.stk:35:17: the order of `t_outn_swb` below `tapc`, the nearest band above it in `rows`
+  above(t_outn_swb, swb)/t_outn_swb.outn/swb.outn.sd.3-swb.outn.sd.4/row.swb: current_dac.stk:35:17: the order of `t_outn_swb` above `swb`, the nearest band below it in `rows`
+  above(tapc, t_outp_swb)/row.tapc/t_outp_swb.outp/outp-swb.outp.sd.5: current_dac.stk:36:17: the order of `t_outp_swb` below `tapc`, the nearest band above it in `rows`
+  above(t_outp_swb, swb)/t_outp_swb.outp/outp-swb.outp.sd.5/row.swb: current_dac.stk:36:17: the order of `t_outp_swb` above `swb`, the nearest band below it in `rows`
+  above(tapc, t_xb_swb)/row.tapc/t_xb_swb.xb/swb.xb.sd.7-swb.xb.sd.8: current_dac.stk:37:17: the order of `t_xb_swb` below `tapc`, the nearest band above it in `rows`
+  above(t_xb_swb, swb)/t_xb_swb.xb/swb.xb.sd.7-swb.xb.sd.8/row.swb: current_dac.stk:37:17: the order of `t_xb_swb` above `swb`, the nearest band below it in `rows`
+  above(swb, t_b_swb)/row.swb/t_b_swb.b/b-swb.b.gate.0: current_dac.stk:39:17: the order of `t_b_swb` below `swb`, the nearest band above it in `rows`
+  above(t_b_swb, tapb)/t_b_swb.b/b-swb.b.gate.0/row.tapb: current_dac.stk:39:17: the order of `t_b_swb` above `tapb`, the nearest band below it in `rows`
+  above(swb, t_bn_swb)/row.swb/t_bn_swb.bn/bn-swb.bn.gate.2: current_dac.stk:40:17: the order of `t_bn_swb` below `swb`, the nearest band above it in `rows`
+  above(t_bn_swb, tapb)/t_bn_swb.bn/bn-swb.bn.gate.2/row.tapb: current_dac.stk:40:17: the order of `t_bn_swb` above `tapb`, the nearest band below it in `rows`
+  above(tapb, t_outn_swa)/row.tapb/t_outn_swa.outn/swa.outn.sd.5-swa.outn.sd.6: current_dac.stk:42:17: the order of `t_outn_swa` below `tapb`, the nearest band above it in `rows`
+  above(t_outn_swa, swa)/t_outn_swa.outn/swa.outn.sd.5-swa.outn.sd.6/row.swa: current_dac.stk:42:17: the order of `t_outn_swa` above `swa`, the nearest band below it in `rows`
+  above(tapb, t_outp_swa)/row.tapb/t_outp_swa.outp/outp-swa.outp.sd.7: current_dac.stk:49:17: the order of `t_outp_swa` below `tapb`, the nearest band above it in `rows`
+  above(t_outp_swa, swa)/t_outp_swa.outp/outp-swa.outp.sd.7/row.swa: current_dac.stk:49:17: the order of `t_outp_swa` above `swa`, the nearest band below it in `rows`
+  above(tapb, t_xa_swa)/row.tapb/t_xa_swa.xa/swa.xa.sd.9-swa.xa.sd.10: current_dac.stk:50:17: the order of `t_xa_swa` below `tapb`, the nearest band above it in `rows`
+  above(t_xa_swa, swa)/t_xa_swa.xa/swa.xa.sd.9-swa.xa.sd.10/row.swa: current_dac.stk:50:17: the order of `t_xa_swa` above `swa`, the nearest band below it in `rows`
+  above(tapb, t_xd_swa)/row.tapb/t_xd_swa.xd/swa.xd.sd.11-xd: current_dac.stk:51:17: the order of `t_xd_swa` below `tapb`, the nearest band above it in `rows`
+  above(t_xd_swa, swa)/t_xd_swa.xd/swa.xd.sd.11-xd/row.swa: current_dac.stk:51:17: the order of `t_xd_swa` above `swa`, the nearest band below it in `rows`
+  above(swa, t_a_swa)/row.swa/t_a_swa.a/a-swa.a.gate.0: current_dac.stk:53:17: the order of `t_a_swa` below `swa`, the nearest band above it in `rows`
+  above(t_a_swa, tap3)/t_a_swa.a/a-swa.a.gate.0/row.tap3: current_dac.stk:53:17: the order of `t_a_swa` above `tap3`, the nearest band below it in `rows`
+  above(swa, t_an_swa)/row.swa/t_an_swa.an/an-swa.an.gate.2: current_dac.stk:54:17: the order of `t_an_swa` below `swa`, the nearest band above it in `rows`
+  above(t_an_swa, tap3)/t_an_swa.an/an-swa.an.gate.2/row.tap3: current_dac.stk:54:17: the order of `t_an_swa` above `tap3`, the nearest band below it in `rows`
+  above(swa, t_vdd_swa)/row.swa/t_vdd_swa.vdd/vdd-swa.vdd.gate.4: current_dac.stk:55:17: the order of `t_vdd_swa` below `swa`, the nearest band above it in `rows`
+  above(t_vdd_swa, tap3)/t_vdd_swa.vdd/vdd-swa.vdd.gate.4/row.tap3: current_dac.stk:55:17: the order of `t_vdd_swa` above `tap3`, the nearest band below it in `rows`
+  above(tap3, t_ibias_r5)/native.tap3.rail/t_ibias_r5.ibias/r5.ibias.gate.0.via: current_dac.stk:57:17: the order of `t_ibias_r5` below `tap3`, the nearest band above it in `rows`
+  above(t_ibias_r5, r5)/t_ibias_r5.ibias/r5.ibias.gate.0.via/row.r5: current_dac.stk:57:17: the order of `t_ibias_r5` above `r5`, the nearest band below it in `rows`
+  above(r5, t_xc_r5)/row.r5/t_xc_r5.xc/r5.xc.sd.6-r5.xc.sd.7: current_dac.stk:69:17: the order of `t_xc_r5` below `r5`, the nearest band above it in `rows`
+  above(t_xc_r5, r4)/t_xc_r5.xc/r5.xc.sd.6-r5.xc.sd.7/row.r4: current_dac.stk:69:17: the order of `t_xc_r5` above `r4`, the nearest band below it in `rows`
+  above(r5, t_xa_r4)/row.r5/t_xa_r4.xa/r4.xa.sd.5-xa: current_dac.stk:70:17: the order of `t_xa_r4` below `r5`, the nearest band above it in `rows`
+  above(t_xa_r4, r4)/t_xa_r4.xa/r4.xa.sd.5-xa/row.r4: current_dac.stk:70:17: the order of `t_xa_r4` above `r4`, the nearest band below it in `rows`
+  above(r4, t_ibias_r4)/row.r4/t_ibias_r4.ibias/r4.ibias.gate.0.via: current_dac.stk:81:17: the order of `t_ibias_r4` below `r4`, the nearest band above it in `rows`
+  above(t_ibias_r4, tap2)/t_ibias_r4.ibias/r4.ibias.gate.0.via/native.tap2.rail: current_dac.stk:81:17: the order of `t_ibias_r4` above `tap2`, the nearest band below it in `rows`
+  above(tap2, t_ibias_r3)/native.tap2.rail/t_ibias_r3.ibias/r3.ibias.gate.0.via: current_dac.stk:83:17: the order of `t_ibias_r3` below `tap2`, the nearest band above it in `rows`
+  above(t_ibias_r3, r3)/t_ibias_r3.ibias/r3.ibias.gate.0.via/row.r3: current_dac.stk:83:17: the order of `t_ibias_r3` above `r3`, the nearest band below it in `rows`
+  above(r3, t_xb_r3)/row.r3/t_xb_r3.xb/r3.xb.sd.5-r3.xb.sd.6: current_dac.stk:94:17: the order of `t_xb_r3` below `r3`, the nearest band above it in `rows`
+  above(t_xb_r3, r2)/t_xb_r3.xb/r3.xb.sd.5-r3.xb.sd.6/row.r2: current_dac.stk:94:17: the order of `t_xb_r3` above `r2`, the nearest band below it in `rows`
+  above(r3, middle_xd)/row.r3/middle_xd.xd/r3.xd.sd.7-xd: current_dac.stk:95:17: the order of `middle_xd` below `r3`, the nearest band above it in `rows`
+  above(middle_xd, r2)/middle_xd.xd/r3.xd.sd.7-xd/row.r2: current_dac.stk:95:17: the order of `middle_xd` above `r2`, the nearest band below it in `rows`
+  above(r2, t_ibias_r2)/row.r2/t_ibias_r2.ibias/r2.ibias.gate.0.via: current_dac.stk:106:17: the order of `t_ibias_r2` below `r2`, the nearest band above it in `rows`
+  above(t_ibias_r2, tap1)/t_ibias_r2.ibias/r2.ibias.gate.0.via/native.tap1.rail: current_dac.stk:106:17: the order of `t_ibias_r2` above `tap1`, the nearest band below it in `rows`
+  above(tap1, t_ibias_r1)/native.tap1.rail/t_ibias_r1.ibias/r1.ibias.gate.0.via: current_dac.stk:108:17: the order of `t_ibias_r1` below `tap1`, the nearest band above it in `rows`
+  above(t_ibias_r1, r1)/t_ibias_r1.ibias/r1.ibias.gate.0.via/row.r1: current_dac.stk:108:17: the order of `t_ibias_r1` above `r1`, the nearest band below it in `rows`
+  above(r1, t_xa_r1)/row.r1/t_xa_r1.xa/r1.xa.sd.5-xa: current_dac.stk:119:17: the order of `t_xa_r1` below `r1`, the nearest band above it in `rows`
+  above(t_xa_r1, r0)/t_xa_r1.xa/r1.xa.sd.5-xa/row.r0: current_dac.stk:119:17: the order of `t_xa_r1` above `r0`, the nearest band below it in `rows`
+  above(r1, t_xc_r1)/row.r1/t_xc_r1.xc/r1.xc.sd.6-r1.xc.sd.7: current_dac.stk:120:17: the order of `t_xc_r1` below `r1`, the nearest band above it in `rows`
+  above(t_xc_r1, r0)/t_xc_r1.xc/r1.xc.sd.6-r1.xc.sd.7/row.r0: current_dac.stk:120:17: the order of `t_xc_r1` above `r0`, the nearest band below it in `rows`
+  above(r0, t_ibias_r0_2)/row.r0/t_ibias_r0_2.ibias/r0.ibias.gate.0.via: current_dac.stk:132:17: the order of `t_ibias_r0_2` below `r0`, the nearest band above it in `rows`
+  above(t_ibias_r0_2, tap0)/t_ibias_r0_2.ibias/r0.ibias.gate.0.via/native.tap0.rail: current_dac.stk:132:17: the order of `t_ibias_r0_2` above `tap0`, the nearest band below it in `rows`
+  row.tapc: current_dac.stk:34:17: the bound of `tapc`, as the rows place it
+  row.swb: current_dac.stk:38:17: the bound of `swb`, as the rows place it
+  row.tapb: current_dac.stk:41:17: the bound of `tapb`, as the rows place it
+  row.swa: current_dac.stk:52:17: the bound of `swa`, as the rows place it
+  row.tap3: current_dac.stk:56:17: the bound of `tap3`, as the rows place it
+  row.r5: current_dac.stk:58:17: the bound of `r5`, as the rows place it
+  row.r4: current_dac.stk:71:17: the bound of `r4`, as the rows place it
+  row.tap2: current_dac.stk:82:17: the bound of `tap2`, as the rows place it
+  row.r3: current_dac.stk:84:17: the bound of `r3`, as the rows place it
+  row.r2: current_dac.stk:96:17: the bound of `r2`, as the rows place it
+  row.tap1: current_dac.stk:107:17: the bound of `tap1`, as the rows place it
+  row.r1: current_dac.stk:109:17: the bound of `r1`, as the rows place it
+  row.r0: current_dac.stk:121:17: the bound of `r0`, as the rows place it
+  row.tap0: current_dac.stk:133:17: the bound of `tap0`, as the rows place it
+  row.swc: current_dac.stk:31:17: the bound of `swc`, as the rows place it
+  row.top: current_dac.stk:27:17: the bound of `top`, as the rows place it
+  native.tap3.rail: current_dac.stk:56:17: the rail of `tap3`, as the rows place it
+  native.tap2.rail: current_dac.stk:82:17: the rail of `tap2`, as the rows place it
+  native.tap1.rail: current_dac.stk:107:17: the rail of `tap1`, as the rows place it
+  native.tap0.rail: current_dac.stk:133:17: the rail of `tap0`, as the rows place it

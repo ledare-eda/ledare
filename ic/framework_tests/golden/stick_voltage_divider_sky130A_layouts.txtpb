@@ -12,7 +12,59 @@
 #   bazel run //ic/ledare/layout:golden_update
 # See "Changing what layout code draws" in ic/ledare/docs/layout.md.
 
-entries { name: "voltage_divider sky130A" drawn { sha256: "f7b676aa91294e47ac328ec522e907fc952fc717c0c9d70c292cd57c99519167" shapes: 129 pins: 3 cells: 1 bbox { x0: -1.59 y0: -2.855 x1: 1.59 y1: 21.28 } description_sha256: "da26c914f7c8de7157aaa66ed9e0b112e651a1bfdf1c0cc0a9eaa3bfa50444ee" pins_sha256: "c18d8ca41eaf51dbad745edf760b7183793c2323676ef47e9c795614f3f0f6c8" shapes_sha256: "e30b056469c27ba151b6a89424f71cf8c30271c83832f825e4fdf0a9b179e839" other_sha256: "534abf463e05387468a4d44a9aa169350a7d8393aca2a7d0984b4bd1312d1d99" } }
-entries { name: "voltage_divider_authored sky130A" drawn { sha256: "f7b676aa91294e47ac328ec522e907fc952fc717c0c9d70c292cd57c99519167" shapes: 129 pins: 3 cells: 1 bbox { x0: -1.59 y0: -2.855 x1: 1.59 y1: 21.28 } description_sha256: "da26c914f7c8de7157aaa66ed9e0b112e651a1bfdf1c0cc0a9eaa3bfa50444ee" pins_sha256: "c18d8ca41eaf51dbad745edf760b7183793c2323676ef47e9c795614f3f0f6c8" shapes_sha256: "e30b056469c27ba151b6a89424f71cf8c30271c83832f825e4fdf0a9b179e839" other_sha256: "534abf463e05387468a4d44a9aa169350a7d8393aca2a7d0984b4bd1312d1d99" } }
-entries { name: "voltage_divider_units2_2 sky130A" drawn { sha256: "6491f745d15cb0911ee150efcfdc5659b2ee275c698e95055725ef980ea3272a" shapes: 157 pins: 3 cells: 1 bbox { x0: -2.005 y0: -2.855 x1: 2.005 y1: 16.28 } description_sha256: "d1ad0bb7d4b5c2f1a899cebfc25747ce7a19076d5f3472bc85d09fecc40ec4c4" pins_sha256: "e39454a3b66b3b0910eb1953be57d6314729c0f04eac717468833c1225f3721f" shapes_sha256: "f7a7e650a92c32eb5dce78ce182c5b11a2bcc3b2b2ec486ec4e16bea9cc8d844" other_sha256: "55b35ef263ad4cc8d7d8a2aa00e849ef8320b8087d3ef9c3ef02f4425d0a12f1" } }
-entries { name: "voltage_divider_units2_2_authored sky130A" drawn { sha256: "6491f745d15cb0911ee150efcfdc5659b2ee275c698e95055725ef980ea3272a" shapes: 157 pins: 3 cells: 1 bbox { x0: -2.005 y0: -2.855 x1: 2.005 y1: 16.28 } description_sha256: "d1ad0bb7d4b5c2f1a899cebfc25747ce7a19076d5f3472bc85d09fecc40ec4c4" pins_sha256: "e39454a3b66b3b0910eb1953be57d6314729c0f04eac717468833c1225f3721f" shapes_sha256: "f7a7e650a92c32eb5dce78ce182c5b11a2bcc3b2b2ec486ec4e16bea9cc8d844" other_sha256: "55b35ef263ad4cc8d7d8a2aa00e849ef8320b8087d3ef9c3ef02f4425d0a12f1" } }
+entries {
+  name: "voltage_divider sky130A"
+  drawn {
+    sha256: "e2cf183a4fc37aa8d984bbafa6b036c2fe2680ee91d9c7680d72b8efb082ba8f"
+    shapes: 129
+    pins: 3
+    cells: 1
+    bbox { x0: -2.005 y0: -2.855 x1: 2.005 y1: 21.28 }
+    description_sha256: "da26c914f7c8de7157aaa66ed9e0b112e651a1bfdf1c0cc0a9eaa3bfa50444ee"
+    pins_sha256: "4e707669f327000db3d7dd466c8d61d88501970fbd21fe4fbbacff00dea477ba"
+    shapes_sha256: "345956a134a0a7798cbbe70230b9d6f8ff486bc82ff75d2bbd11718436a0f95f"
+    other_sha256: "b546fc1adfa795016b0dd5bf5d9b7222b6c185f9418257e97e2a2bd6bd5697ad"
+  }
+}
+entries {
+  name: "voltage_divider_authored sky130A"
+  drawn {
+    sha256: "e2cf183a4fc37aa8d984bbafa6b036c2fe2680ee91d9c7680d72b8efb082ba8f"
+    shapes: 129
+    pins: 3
+    cells: 1
+    bbox { x0: -2.005 y0: -2.855 x1: 2.005 y1: 21.28 }
+    description_sha256: "da26c914f7c8de7157aaa66ed9e0b112e651a1bfdf1c0cc0a9eaa3bfa50444ee"
+    pins_sha256: "4e707669f327000db3d7dd466c8d61d88501970fbd21fe4fbbacff00dea477ba"
+    shapes_sha256: "345956a134a0a7798cbbe70230b9d6f8ff486bc82ff75d2bbd11718436a0f95f"
+    other_sha256: "b546fc1adfa795016b0dd5bf5d9b7222b6c185f9418257e97e2a2bd6bd5697ad"
+  }
+}
+entries {
+  name: "voltage_divider_units2_2 sky130A"
+  drawn {
+    sha256: "9c3ebb374b5e715a3e49075085505261beb380e27b4c8cb7bc96d79a8af8ec43"
+    shapes: 157
+    pins: 3
+    cells: 1
+    bbox { x0: -2.42 y0: -2.855 x1: 2.42 y1: 16.28 }
+    description_sha256: "d1ad0bb7d4b5c2f1a899cebfc25747ce7a19076d5f3472bc85d09fecc40ec4c4"
+    pins_sha256: "ba97605dfcc549b24f31f3e2d65ea58448cfaa074d92212521e75577636ebcce"
+    shapes_sha256: "111a78f38aa15f50621913d2d9859b5586ef9eed34572da75527e4f2a3d4c472"
+    other_sha256: "b219fa426ee62b0e2a50c0baac85a4fbe54cacdfe1df840e71cc905817c2e52d"
+  }
+}
+entries {
+  name: "voltage_divider_units2_2_authored sky130A"
+  drawn {
+    sha256: "9c3ebb374b5e715a3e49075085505261beb380e27b4c8cb7bc96d79a8af8ec43"
+    shapes: 157
+    pins: 3
+    cells: 1
+    bbox { x0: -2.42 y0: -2.855 x1: 2.42 y1: 16.28 }
+    description_sha256: "d1ad0bb7d4b5c2f1a899cebfc25747ce7a19076d5f3472bc85d09fecc40ec4c4"
+    pins_sha256: "ba97605dfcc549b24f31f3e2d65ea58448cfaa074d92212521e75577636ebcce"
+    shapes_sha256: "111a78f38aa15f50621913d2d9859b5586ef9eed34572da75527e4f2a3d4c472"
+    other_sha256: "b219fa426ee62b0e2a50c0baac85a4fbe54cacdfe1df840e71cc905817c2e52d"
+  }
+}

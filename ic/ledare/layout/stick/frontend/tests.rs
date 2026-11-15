@@ -449,3 +449,107 @@ layout(
         assert_eq!(found, [side]);
     }
 }
+
+#[test]
+fn the_variant_carries_the_pairs_that_the_written_order_binds() {
+    // `a` and `c` overlap in height, on m3 and at t1 on m2, and so do `b`
+    // and `d` at t2; `f`, from edge to edge, overlaps each on m3. t1's and
+    // t2's wires pass each other on m2; t3's, of one column, passes
+    // neither. `a` reaches `top` within its ends, and `f` both bands right
+    // of theirs.
+    let text = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(top, bottom),
+                a := column(\"x\", to = \"top\"),
+                b := column(\"y\"),
+                c := column(\"x\"),
+                d := column(\"y\"),
+                right_end(top, bottom),
+                e := column(\"z\"),
+                f := column(\"z\", to = [\"top\", \"bottom\"]),
+            ],
+            rows = [
+                top := rail(\"vss\"),
+                t1 := track(wire(\"x\", a, c)),
+                t2 := track(wire(\"y\", b, d)),
+                t3 := track(wire(\"z\", e)),
+                bottom := rail(\"vss\"),
+            ],
+        ),
+    ],
+    statements = [
+        left_of(e, a, layers = [\"m2\"]),
+    ],
+)
+";
+    let document = read(text, &schema()).unwrap();
+    let facts = Facts {
+        nets: ["x", "y", "z", "vss"].map(String::from).into(),
+        devices: Default::default(),
+        ports: [(
+            "vss".to_string(),
+            Port {
+                role: Role::Ground,
+                edge: None,
+            },
+        )]
+        .into(),
+        groups: Vec::new(),
+        images: Default::default(),
+        pdk: PdkLayers {
+            layers: ["m1", "m2", "m3"].map(String::from).into(),
+            metals: ["m1", "m2", "m3"].map(String::from).to_vec(),
+        },
+    };
+    let pdk = Pdk::new("gf180mcuD");
+    let values = evaluate(&document, &unset(), pdk.clone()).unwrap();
+    let switches = switches(&document, &unset(), pdk);
+    let variant = resolve(&document, &switches, &values, &facts).unwrap();
+    let id = |label: &str| {
+        let at = variant
+            .things
+            .iter()
+            .position(|t| t.label.as_deref() == Some(label))
+            .unwrap_or_else(|| panic!("{label}"));
+        variant::Id(at as u32)
+    };
+    let wire = |track: &str| variant.track(id(track)).wires[0];
+    let layers = |l: &[&str]| l.iter().map(|l| l.to_string()).collect::<Vec<_>>();
+    use variant::{Against, Bound};
+    let columns = |left: &str, right: &str, l: &[&str]| Bound::Columns {
+        left: id(left),
+        right: id(right),
+        layers: layers(l),
+    };
+    let end = |column: &str, band: &str, against| Bound::End {
+        column: id(column),
+        band: id(band),
+        against,
+    };
+    assert_eq!(
+        variant.bound,
+        vec![
+            columns("a", "c", &["m3", "m2"]),
+            columns("a", "f", &["m3"]),
+            columns("b", "d", &["m3", "m2"]),
+            columns("b", "f", &["m3"]),
+            columns("c", "f", &["m3"]),
+            columns("d", "f", &["m3"]),
+            columns("e", "f", &["m3"]),
+            Bound::Tracks {
+                upper: id("t1"),
+                lower: id("t2"),
+                wires: vec![(wire("t1"), wire("t2"), "m2".to_string())],
+            },
+            end("a", "top", Against::Within),
+            end("f", "top", Against::Right),
+            end("f", "bottom", Against::Right),
+        ]
+    );
+    assert_eq!(
+        variant.statements[0].text,
+        "left_of(e, a, layers = [\"m2\"])"
+    );
+}

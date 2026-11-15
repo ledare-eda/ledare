@@ -1,15 +1,15 @@
-//! An [`Expanded`] as text, one line for each node, segment, access and
-//! name's provenance, which the fixtures' golden file holds
+//! An [`Expanded`] as text, one line for each node, segment, access, order
+//! and name's provenance, which the fixtures' golden file holds
 //! (proposals/stick_blocks.md, "Where the tests go"). Each field is
-//! written out, a pin's native area and an access's envelope among them,
-//! so that the golden pins them explicitly; and first, [`problems`], what
-//! an expansion must never give.
+//! written out, a pin's native area, an access's envelope and an order's
+//! layers and label among them, so that the golden pins them explicitly;
+//! and first, [`problems`], what an expansion must never give.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
 
 use expansion_rust_proto::ledare::stick::Expanded;
-use graph_rust_proto::ledare::routing::{native_access, node, pin, segment};
+use graph_rust_proto::ledare::routing::{native_access, node, pin, segment, spatial_order};
 
 /// `expanded`, of a diagram of `text` in the file named `file`, as text: its
 /// provenance's ranges as `file:line:column` of their starts.
@@ -103,9 +103,27 @@ pub fn describe(expanded: &Expanded, file: &str, text: &str) -> String {
             let _ = writeln!(out, "  {} at {}{run}", e.net, e.segment);
         }
     }
-    // What later steps add, which 2b's fixtures hold none of.
+    if !graph.orders.is_empty() {
+        out.push_str("orders:\n");
+        for o in &graph.orders {
+            let word = match o.direction.as_known() {
+                Some(spatial_order::Direction::LEFT_TO_RIGHT) => "left of",
+                Some(spatial_order::Direction::TOP_TO_BOTTOM) => "above",
+                Some(spatial_order::Direction::BOTTOM_TO_TOP) => "below",
+                _ => "unspecified",
+            };
+            let _ = write!(out, "  {}: {}", o.name, o.items.join(&format!(" {word} ")));
+            if !o.layers.is_empty() {
+                let _ = write!(out, " on {}", o.layers.join(", "));
+            }
+            if o.own {
+                out.push_str(", own");
+            }
+            let _ = writeln!(out, ", labelled {}", o.label);
+        }
+    }
+    // What later steps add, which 2d's fixtures hold none of.
     let others = [
-        ("orders", graph.orders.len()),
         ("correspondences", graph.correspondences.len()),
         ("spacings", graph.spacings.len()),
         ("widths", graph.widths.len()),
@@ -131,9 +149,11 @@ pub fn describe(expanded: &Expanded, file: &str, text: &str) -> String {
 
 /// What `expanded` must never hold (stick_blocks.md, "The MRs", 2a): a
 /// name that a segment, an access or a via's `at` or `on` names that no
-/// node has, an export of what is no segment or pin, a
-/// name that two nodes, segments or accesses share, and a name of the graph
-/// without its provenance, or with two.
+/// node has, an export of what is no segment or pin, an order's item that is
+/// no node or segment and has no provenance, as a rows' object that an order
+/// names has, an order of fewer than two items, a name that two nodes,
+/// segments, accesses or orders share, and a name of the graph without its
+/// provenance, or with two.
 pub fn problems(expanded: &Expanded) -> Vec<String> {
     let graph = expanded.graph.as_option().cloned().unwrap_or_default();
     let nodes: Vec<&str> = graph
@@ -177,6 +197,32 @@ pub fn problems(expanded: &Expanded) -> Vec<String> {
         }
     }
     let segments: BTreeSet<&str> = graph.segments.iter().map(|s| s.name.as_str()).collect();
+    let traced: BTreeSet<&str> = expanded
+        .provenance
+        .iter()
+        .map(|o| o.name.as_str())
+        .collect();
+    // The rows' objects that the orders name, which are no node or segment.
+    let mut objects: BTreeSet<&str> = BTreeSet::new();
+    for o in &graph.orders {
+        if o.items.len() < 2 {
+            found.push(format!("{} orders fewer than two items", o.name));
+        }
+        for item in &o.items {
+            let item = item.as_str();
+            if known.contains(item) || segments.contains(item) {
+                continue;
+            }
+            if traced.contains(item) {
+                objects.insert(item);
+            } else {
+                found.push(format!(
+                    "{} names {item:?}, which no node, segment or object is",
+                    o.name
+                ));
+            }
+        }
+    }
     let pins: BTreeSet<&str> = graph
         .nodes
         .iter()
@@ -198,6 +244,8 @@ pub fn problems(expanded: &Expanded) -> Vec<String> {
         .copied()
         .chain(graph.segments.iter().map(|s| s.name.as_str()))
         .chain(graph.accesses.iter().map(|a| a.name.as_str()))
+        .chain(graph.orders.iter().map(|o| o.name.as_str()))
+        .chain(objects.iter().copied())
         .collect();
     let mut seen: BTreeSet<&str> = BTreeSet::new();
     for name in &names {

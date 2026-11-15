@@ -165,14 +165,14 @@ fn main() {
     assert!(out.contains(&format!("cuts.stk:11:46: {cuts}")), "{out}");
     assert!(!tmp.join("cuts.binpb").exists());
 
-    // Its `cuts` left out, as a test alone asks, and the orders, which it
-    // holds none of.
+    // Its `cuts` left out, as a test alone asks, and the symmetry
+    // statements, which it holds none of.
     let left = run_with(
         &runfiles,
         "cuts",
         &path("cuts_rows.binpb"),
         &path("cuts_left_out.binpb"),
-        &["--leave-out=orders,cuts"],
+        &["--leave-out=symmetry,cuts"],
     );
     let out = String::from_utf8_lossy(&left.stdout);
     let err = String::from_utf8_lossy(&left.stderr);
@@ -194,12 +194,12 @@ fn main() {
         "cuts",
         &path("cuts_rows.binpb"),
         &path("x.binpb"),
-        &["--leave-out=cuts,gaps"],
+        &["--leave-out=cuts,orders"],
     );
     let err = String::from_utf8_lossy(&unknown.stderr);
     assert_eq!(unknown.status.code(), Some(2), "{err}");
     assert!(
-        err.contains("\"gaps\" is no kind that it leaves out"),
+        err.contains("\"orders\" is no kind that it leaves out"),
         "{err}"
     );
 

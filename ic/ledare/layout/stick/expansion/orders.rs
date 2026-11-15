@@ -1,0 +1,905 @@
+//! The orders that a diagram's text binds, as the graph's orders
+//! (graph.proto's `SpatialOrder`) between what the expansion made and the
+//! rows' objects (stick_format.md, "What the order binds"; proposals/
+//! stick_blocks.md, 2d). The lowering completes every other order by the
+//! IR's rule (proposals/lowering.md, "The orders' completion"), so the graph
+//! states only these, each bound pair whole:
+//!
+//! - **Two columns** whose metal overlaps in height on a layer, which the
+//!   `Variant` carries as `resolve` judges them ([`Bound::Columns`]): on each
+//!   such layer, a piece of each where both run on it, or where one has the
+//!   layer only at a join, that join against the other's piece where its
+//!   run reaches the join's height, or against its join at that height; the
+//!   first written left of the other. Two columns whose runs meet at one
+//!   line alone, where a path of a run's pieces leads from the first's join
+//!   there to the second's, through any stops between, as a trunk and its
+//!   landing, take none: the pieces order them. Two that land there among
+//!   the sets in a wire's brackets, which no path of pieces orders, take
+//!   theirs.
+//! - **A column against a band's end** whose height it reaches
+//!   ([`Bound::End`]), written before its `left_end` or after its
+//!   `right_end`: a piece of the column, or its join at the band, left of
+//!   the band's bound or right of it. A column within the band's ends has no
+//!   order: no order of the IR's holds a thing within another's bound, and
+//!   the IR gains a relation that does, which the expansion then states
+//!   (decisions/authored_routing.md, "A column written within a band's ends
+//!   is held there by the IR's own relation, ..."). Nor has a column that the
+//!   band's rail is taken on to beyond its end, against that band, as the
+//!   rail's own metal joins it there.
+//! - **A track in `rows`** against the nearest band above it and below it,
+//!   whose order the rows' placement keeps, so that these imply the others:
+//!   of each of its wires, its first piece, or its one stop where it has no
+//!   piece.
+//! - **Two tracks** whose wires pass each other on one layer
+//!   ([`Bound::Tracks`]): of each two wires that do, a piece of each, the
+//!   upper's above the lower's, on that layer.
+//!
+//! These keep the two things' own runs apart (`own`), as the orders that
+//! the lowering completes do: a run is straight, its pieces of one place
+//! across it, so that one piece of each orders the whole; a join, which may
+//! stand wider than its run, is named where its layer alone is bound. A
+//! band is its row's bound (`Object.role` `BOUND`), which stands for the
+//! row's own layers; against a tap row's, what has metal on m1 is ordered
+//! against its rail instead, as a picture's `_obstacle_for` orders it. Each
+//! is labelled by the statement that would state it, `left_of(a, b)` or
+//! `above(a, b)` of the things' labels.
+//!
+//! A wire's or a strap's columns against the contacts and gate vias written
+//! before and after them need no order here: the run's pieces, each of
+//! positive length in its direction, already stand its stops in the order
+//! written, and an order between two stops of one run, or of one rail's
+//! metal, would keep their pads, which its metal joins, a space apart.
+//!
+//! **`left_of(a, b)` and `above(a, b)`** order, on each of the statement's
+//! layers, or else each layer that both things have metal on, every join of
+//! `a` with metal on the layer and its piece on the layer nearest `b`,
+//! against every one of `b`'s, with their pads: so every shape of each on
+//! the layer, an interior join's too. An `above` between two joins of one
+//! column that the column's pieces already stand in that order, as one
+//! between its joins in two frames does, which orders the column
+//! ([`Expander::column_order`]), states nothing more. Where a statement's
+//! order and one that the text binds name the same items, the statement's
+//! keeps, with its label and its provenance, as it holds their pads too.
+//!
+//! The expansion refuses, besides, a column written between two bands' ends
+//! that the rows place the other way: `left_end(a), c, left_end(b)` where
+//! `b`'s left end stands at or left of `a`'s, as their widths order them
+//! (proposals/done/stick.md, "Open questions").
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use buffa::EnumValue;
+use graph_rust_proto::ledare::routing::{SpatialOrder, node, spatial_order::Direction};
+use placed_rust_proto::ledare::rows::object::Role;
+use stick_frontend::Span;
+use stick_frontend::variant::{Against, Bound, Def, Edge, Id, StatementKind};
+
+use super::stations::line_of_via;
+use super::{Expander, origin};
+
+/// A piece or a join of a thing, which an order may name: its name and the
+/// layers that it has metal on.
+#[derive(Clone)]
+struct Metal {
+    name: String,
+    layers: BTreeSet<String>,
+}
+
+/// A column's metal in its frame's lines: its layer; its run, a piece that
+/// stands for all of its pieces, from the highest place that it reaches to
+/// the lowest, an edge above or below every line; and each join of its
+/// frame at its line's place.
+struct ColumnMetal {
+    layer: String,
+    run: Option<(String, isize, isize)>,
+    joins: Vec<(Metal, isize)>,
+}
+
+/// A band's end as placed: the band, whether it is its left end, and its x.
+type End = (Id, bool, i64);
+
+/// Two items that an order names, and the layers on which it does.
+type Pairs = Vec<((String, String), Vec<String>)>;
+
+/// A side of a thing that an order faces.
+#[derive(Clone, Copy, PartialEq)]
+enum Side {
+    Left,
+    Right,
+    Top,
+    Bottom,
+}
+
+/// Adds `pair` to `pairs` on `layer`.
+fn add(pairs: &mut Pairs, pair: (String, String), layer: &str) {
+    match pairs.iter_mut().find(|(p, _)| *p == pair) {
+        Some((_, on)) => on.push(layer.to_string()),
+        None => pairs.push((pair, vec![layer.to_string()])),
+    }
+}
+
+impl<'a> Expander<'a> {
+    /// States the orders that the text binds and its `left_of` and `above`
+    /// statements, and refuses a column between two bands' ends that the
+    /// rows place the other way.
+    pub(super) fn orders(&mut self) {
+        let variant = self.variant;
+        self.ends_as_placed();
+        for bound in &variant.bound {
+            match bound {
+                Bound::Columns {
+                    left,
+                    right,
+                    layers,
+                } => self.columns_order(*left, *right, layers),
+                Bound::End {
+                    column,
+                    band,
+                    against,
+                } => self.end_order(*column, *band, *against),
+                Bound::Tracks {
+                    upper,
+                    lower,
+                    wires,
+                } => {
+                    let label = format!("above({}, {})", self.label(*upper), self.label(*lower));
+                    let range = variant.thing(*lower).range;
+                    for (high, low, layer) in wires {
+                        let (Some(a), Some(b)) = (self.first_piece(*high), self.first_piece(*low))
+                        else {
+                            continue;
+                        };
+                        let what = format!(
+                            "the order of {} above {}, as their wires pass each other on {layer}",
+                            variant.name(*upper),
+                            variant.name(*lower)
+                        );
+                        self.order(
+                            Direction::TOP_TO_BOTTOM,
+                            &label,
+                            [a, b],
+                            std::slice::from_ref(layer),
+                            true,
+                            range,
+                            what,
+                        );
+                    }
+                }
+            }
+        }
+        self.tracks_in_rows();
+        for statement in &variant.statements {
+            let (a, b, layers, across) = match &statement.kind {
+                StatementKind::LeftOf { a, b, layers } => (*a, *b, layers, true),
+                StatementKind::Above { a, b, layers } => (*a, *b, layers, false),
+                _ => continue,
+            };
+            if !across && self.column_stands(a, b) {
+                continue;
+            }
+            let (from, to, direction) = if across {
+                (Side::Right, Side::Left, Direction::LEFT_TO_RIGHT)
+            } else {
+                (Side::Bottom, Side::Top, Direction::TOP_TO_BOTTOM)
+            };
+            let on: Vec<String> = match layers {
+                Some(named) => named.clone(),
+                None => {
+                    let both = self
+                        .thing_layers(a)
+                        .intersection(&self.thing_layers(b))
+                        .cloned()
+                        .collect();
+                    self.bottom_up(both)
+                }
+            };
+            let mut pairs: Pairs = Vec::new();
+            for layer in &on {
+                for x in self.facing(a, from, layer) {
+                    for y in self.facing(b, to, layer) {
+                        add(&mut pairs, (x.name.clone(), y.name.clone()), layer);
+                    }
+                }
+            }
+            for ((x, y), layers) in pairs {
+                let what = format!("the order that the statement {} states", statement.text);
+                self.order(
+                    direction,
+                    &statement.text,
+                    [x, y],
+                    &layers,
+                    false,
+                    statement.range,
+                    what,
+                );
+            }
+        }
+    }
+
+    /// Adds an order of `items` in `direction` on `layers`, every layer
+    /// where empty, named after its label and its items; once, as a row of
+    /// resistors and its body, two bands, are one row's bound. Of two that
+    /// name the same items on the same layers, the one that holds their
+    /// pads too (not `own`) keeps, with its label and its provenance.
+    #[allow(clippy::too_many_arguments)]
+    fn order(
+        &mut self,
+        direction: Direction,
+        label: &str,
+        items: [String; 2],
+        layers: &[String],
+        own: bool,
+        range: Span,
+        what: String,
+    ) {
+        let direction = EnumValue::from(direction);
+        let same = self.graph.orders.iter().position(|o| {
+            o.direction == direction && o.items[..] == items[..] && o.layers == layers
+        });
+        if let Some(at) = same {
+            if own || !self.graph.orders[at].own {
+                return;
+            }
+            // The stronger order replaces the weaker, whose name goes.
+            let weaker = self.graph.orders.remove(at);
+            self.orders.retain(|o| o.name != weaker.name);
+            self.names.remove(&weaker.name);
+        }
+        let name = format!("{label}/{}/{}", items[0], items[1]);
+        if !self.claim(&name, range) {
+            return;
+        }
+        self.graph.orders.push(SpatialOrder {
+            direction,
+            items: items.to_vec(),
+            name: name.clone(),
+            layers: layers.to_vec(),
+            own,
+            label: label.to_string(),
+            ..Default::default()
+        });
+        self.orders.push(origin(&name, range, what));
+    }
+
+    /// `layers` bottom up, as the PDK's metals stand.
+    fn bottom_up(&self, layers: BTreeSet<String>) -> Vec<String> {
+        let mut found: Vec<String> = layers.into_iter().collect();
+        found.sort_by_key(|l| self.metal(l).unwrap_or(usize::MAX));
+        found
+    }
+
+    /// The layers that node `name` of the graph has metal on: a via's from
+    /// its bottom to its top, a junction's and a boundary's own; none for a
+    /// pin, whose metal is the rows'.
+    fn node_layers(&self, name: &str) -> BTreeSet<String> {
+        for n in &self.graph.nodes {
+            match &n.kind {
+                Some(node::Kind::Via(v)) if v.name == name => {
+                    return match (self.metal(&v.bottom), self.metal(&v.top)) {
+                        (Some(x), Some(y)) => {
+                            self.metals[x.min(y)..=x.max(y)].iter().cloned().collect()
+                        }
+                        _ => [v.bottom.clone(), v.top.clone()].into(),
+                    };
+                }
+                Some(node::Kind::Junction(j)) if j.name == name => return [j.layer.clone()].into(),
+                Some(node::Kind::Boundary(b)) if b.name == name => return [b.layer.clone()].into(),
+                _ => {}
+            }
+        }
+        BTreeSet::new()
+    }
+
+    /// Whether the graph holds a node named `name`.
+    fn has_node(&self, name: &str) -> bool {
+        self.graph.nodes.iter().any(|n| match &n.kind {
+            Some(node::Kind::Via(v)) => v.name == name,
+            Some(node::Kind::Junction(j)) => j.name == name,
+            Some(node::Kind::Boundary(b)) => b.name == name,
+            Some(node::Kind::Pin(p)) => p.name == name,
+            None => false,
+        })
+    }
+
+    /// The node `name` as an item, with its layers.
+    fn node_metal(&self, name: &str) -> Metal {
+        Metal {
+            name: name.to_string(),
+            layers: self.node_layers(name),
+        }
+    }
+
+    /// The place of `line` among the lines of frame `frame`, top to bottom,
+    /// or `None` for a line of another frame.
+    fn place_in(&self, frame: usize, line: Id) -> Option<isize> {
+        let (f, at) = self.lines.at.get(&line).copied()?;
+        (f == frame).then_some(at as isize)
+    }
+
+    /// The metal of `column` in its frame's lines, as the front end reads a
+    /// column's ([`ColumnMetal`]): its run from its highest join or edge of
+    /// its frame to its lowest, whatever joins of another frame stand
+    /// between, as the column is straight; and its joins of its frame.
+    fn column_metal(&self, column: Id) -> Option<ColumnMetal> {
+        let made = self.columns_made.get(&column)?;
+        let &(frame, _) = self.lines.column.get(&column)?;
+        let c = self.variant.column(column);
+        let mut places: Vec<isize> = Vec::new();
+        let mut joins = Vec::new();
+        for (node, line) in &made.chain {
+            let Some(at) = line.and_then(|line| self.place_in(frame, line)) else {
+                continue;
+            };
+            places.push(at);
+            if self.has_node(node) {
+                joins.push((self.node_metal(node), at));
+            }
+        }
+        if c.to.contains(&Edge::Top) {
+            places.push(-1);
+        }
+        if c.to.contains(&Edge::Bottom) {
+            places.push(isize::MAX / 2);
+        }
+        let run = match (
+            made.pieces.first(),
+            places.iter().min(),
+            places.iter().max(),
+        ) {
+            (Some((piece, _)), Some(&top), Some(&bottom)) => Some((piece.clone(), top, bottom)),
+            _ => None,
+        };
+        Some(ColumnMetal {
+            layer: c.layer.clone(),
+            run,
+            joins,
+        })
+    }
+
+    /// Whether nodes `a` and `b` stand on the metal of one run or rail on
+    /// `layer`: two columns' joins there, which its pieces already stand in
+    /// order and whose pads its metal joins, so that an order on its layer
+    /// would keep them a space apart (decisions/authored_routing.md, "An
+    /// order may name the layers it separates, ...").
+    fn joined_on(&self, a: &str, b: &str, layer: &str) -> bool {
+        self.on_metal
+            .iter()
+            .any(|(l, nodes)| l == layer && nodes.contains(a) && nodes.contains(b))
+    }
+
+    /// Whether a path of a run's pieces leads from node `left` to node
+    /// `right` left to right, through any stops between, so that the run,
+    /// each piece of positive length in its direction, stands them in that
+    /// order: each piece right from the stop before, or left from the stop
+    /// after. A run's pieces stand on one line, so that a path of them never
+    /// leaves the line; a reversed path, or two joins on a rail's metal that
+    /// no piece joins, don't qualify.
+    fn piece_orders(&self, left: &str, right: &str) -> bool {
+        use graph_rust_proto::ledare::routing::segment::Direction as D;
+        let mut reached: BTreeSet<&str> = [left].into();
+        let mut frontier: Vec<&str> = vec![left];
+        while let Some(at) = frontier.pop() {
+            for s in &self.graph.segments {
+                let next = match s.direction.as_known() {
+                    Some(D::RIGHT) if s.start == at => s.end.as_str(),
+                    Some(D::LEFT) if s.end == at => s.start.as_str(),
+                    _ => continue,
+                };
+                if next == right {
+                    return true;
+                }
+                if reached.insert(next) {
+                    frontier.push(next);
+                }
+            }
+        }
+        false
+    }
+
+    /// The items of two columns' metal that face each other on `layer` at
+    /// overlapping heights: their runs where both run on the layer, but two
+    /// that meet at one line alone, where a path of a run's pieces leads from
+    /// the first's join to the second's, which orders them; else a
+    /// join on it of one against the other's run, where the run reaches the
+    /// join's height, or against its join at that height. Two joins on one
+    /// run's or rail's metal of the layer are left out, which its pieces
+    /// order. `None` where nothing of either faces the other there.
+    fn facing_on(
+        &self,
+        a: &ColumnMetal,
+        b: &ColumnMetal,
+        layer: &str,
+    ) -> Option<Vec<(String, String)>> {
+        let run = |c: &ColumnMetal| c.run.clone().filter(|_| c.layer == layer);
+        let joins = |c: &ColumnMetal| -> Vec<(String, isize)> {
+            c.joins
+                .iter()
+                .filter(|(m, _)| m.layers.contains(layer))
+                .map(|(m, at)| (m.name.clone(), *at))
+                .collect()
+        };
+        let (ra, rb) = (run(a), run(b));
+        if let (Some((x, t1, b1)), Some((y, t2, b2))) = (&ra, &rb) {
+            // Two runs that meet at one line alone, where a path of one run's
+            // pieces leads from the first's join there to the second's, in the
+            // order written: the pieces, each of positive length in its
+            // direction, stand them in order, and their runs face nowhere
+            // else. Two joins that are only both on a run's metal, as two
+            // landings among the sets in its brackets, no path of pieces
+            // orders, so their order is stated.
+            let (top, bottom) = ((*t1).max(*t2), (*b1).min(*b2));
+            if top == bottom {
+                let at = |c: &ColumnMetal| -> Vec<String> {
+                    c.joins
+                        .iter()
+                        .filter(|(_, p)| *p == top)
+                        .map(|(m, _)| m.name.clone())
+                        .collect()
+                };
+                let (ja, jb) = (at(a), at(b));
+                let joined = ja
+                    .iter()
+                    .any(|x| jb.iter().any(|y| self.piece_orders(x, y)));
+                if joined {
+                    return Some(Vec::new());
+                }
+            }
+            return Some(vec![(x.clone(), y.clone())]);
+        }
+        let mut candidates: Vec<(String, String)> = Vec::new();
+        match (&ra, &rb) {
+            (Some((x, top, bottom)), None) => {
+                for (y, at) in joins(b) {
+                    if *top <= at && at <= *bottom {
+                        candidates.push((x.clone(), y));
+                    }
+                }
+            }
+            (None, Some((y, top, bottom))) => {
+                for (x, at) in joins(a) {
+                    if *top <= at && at <= *bottom {
+                        candidates.push((x, y.clone()));
+                    }
+                }
+            }
+            _ => {
+                let theirs = joins(b);
+                for (x, p) in joins(a) {
+                    for (y, q) in &theirs {
+                        if p == *q {
+                            candidates.push((x.clone(), y.clone()));
+                        }
+                    }
+                }
+            }
+        }
+        if candidates.is_empty() {
+            return None;
+        }
+        Some(
+            candidates
+                .into_iter()
+                .filter(|(x, y)| !self.joined_on(x, y, layer))
+                .collect(),
+        )
+    }
+
+    /// Two columns that the text binds: on each of `layers`, what of each
+    /// faces the other there ([`Expander::facing_on`]), `left` left of
+    /// `right`; or a diagnostic where nothing faces on a layer that
+    /// `resolve` binds them on, which would leave the pair unordered.
+    fn columns_order(&mut self, left: Id, right: Id, layers: &[String]) {
+        let variant = self.variant;
+        let (Some(a), Some(b)) = (self.column_metal(left), self.column_metal(right)) else {
+            return;
+        };
+        let mut pairs: Pairs = Vec::new();
+        for layer in layers {
+            let Some(found) = self.facing_on(&a, &b, layer) else {
+                let message = format!(
+                    "the expansion finds nothing of {} and {} on {layer} that faces the other, \
+                     where their metal overlaps in height: a fault of the expansion's, which \
+                     would leave their order unstated",
+                    variant.name(left),
+                    variant.name(right)
+                );
+                self.fail(variant.thing(right).range, message);
+                continue;
+            };
+            for pair in found {
+                add(&mut pairs, pair, layer);
+            }
+        }
+        let label = format!("left_of({}, {})", self.label(left), self.label(right));
+        let range = variant.thing(right).range;
+        for ((x, y), on) in pairs {
+            let what = format!(
+                "the order of {} left of {}, as `columns` writes them and their metal on {} \
+                 overlaps in height",
+                variant.name(left),
+                variant.name(right),
+                on.join(", ")
+            );
+            self.order(
+                Direction::LEFT_TO_RIGHT,
+                &label,
+                [x, y],
+                &on,
+                true,
+                range,
+                what,
+            );
+        }
+    }
+
+    /// The object that `band`'s order against `item` names: a tap row's
+    /// rail where `item` has metal on m1, else the row's bound; or a
+    /// diagnostic at `range` where the rows place none.
+    fn obstacle(&mut self, band: Id, item: &Metal, range: Span) -> Option<String> {
+        let row = self.lines.band(band);
+        let name = self.variant.thing(row).label.clone().unwrap_or_default();
+        let tap = matches!(self.variant.thing(row).def, Def::Rail(_));
+        let role = if tap && item.layers.contains("m1") {
+            Role::RAIL
+        } else {
+            Role::BOUND
+        };
+        let Some(object) = self.placed.object(&name, role) else {
+            let message = format!(
+                "{} is placed with no {}, which an order names",
+                self.variant.name(row),
+                if role == Role::RAIL { "rail" } else { "bound" }
+            );
+            self.fail(range, message);
+            return None;
+        };
+        let object = object.name.clone();
+        // Its provenance, once: the band's definition.
+        if !self.objects.iter().any(|o| o.name == object) {
+            let what = match role {
+                Role::RAIL => format!(
+                    "the rail of {}, as the rows place it",
+                    self.variant.name(row)
+                ),
+                _ => format!(
+                    "the bound of {}, as the rows place it",
+                    self.variant.name(row)
+                ),
+            };
+            let range = self.variant.thing(row).range;
+            self.objects.push(origin(&object, range, what));
+        }
+        Some(object)
+    }
+
+    /// Whether `band`'s rail is taken on to `column` beyond its end, which
+    /// joins it there.
+    fn taken_on(&self, column: Id, band: Id) -> bool {
+        self.stations
+            .get(&(column, band))
+            .is_some_and(|s| s.rail.is_some_and(|(_, beyond)| beyond.is_some()))
+    }
+
+    /// A column against the end of a band whose height it reaches: its run,
+    /// whose place across stands for all of it, or where it has none, its
+    /// join at the band.
+    fn end_order(&mut self, column: Id, band: Id, against: Against) {
+        if against == Against::Within || self.taken_on(column, band) {
+            return;
+        }
+        let variant = self.variant;
+        let Some(metal) = self.column_metal(column) else {
+            return;
+        };
+        let Some(&(frame, _)) = self.lines.column.get(&column) else {
+            return;
+        };
+        let at = self.place_in(frame, band);
+        let item = match &metal.run {
+            Some((piece, ..)) => Metal {
+                name: piece.clone(),
+                layers: [metal.layer.clone()].into(),
+            },
+            None => match metal.joins.iter().find(|(_, p)| Some(*p) == at) {
+                Some((join, _)) => join.clone(),
+                None => return,
+            },
+        };
+        let range = variant.thing(column).range;
+        let Some(object) = self.obstacle(band, &item, range) else {
+            return;
+        };
+        let (items, label, side) = match against {
+            Against::Left => (
+                [item.name.clone(), object],
+                format!("left_of({}, {})", self.label(column), self.label(band)),
+                "left of the left end",
+            ),
+            _ => (
+                [object, item.name.clone()],
+                format!("left_of({}, {})", self.label(band), self.label(column)),
+                "right of the right end",
+            ),
+        };
+        let what = format!(
+            "the order of {} {side} of {}, as `columns` writes them",
+            variant.name(column),
+            variant.name(band)
+        );
+        self.order(
+            Direction::LEFT_TO_RIGHT,
+            &label,
+            items,
+            &[],
+            true,
+            range,
+            what,
+        );
+    }
+
+    /// The first piece of wire `wire`'s run.
+    fn first_piece(&self, wire: Id) -> Option<String> {
+        self.wires_made
+            .get(&wire)?
+            .pieces
+            .first()
+            .map(|p| p.0.clone())
+    }
+
+    /// Each track in a frame's `rows` against the nearest band above it and
+    /// below it: of each of its wires, its first piece, or its one stop.
+    fn tracks_in_rows(&mut self) {
+        let variant = self.variant;
+        for &frame in &variant.frames {
+            let rows = &variant.frame(frame).rows;
+            for (i, &track) in rows.iter().enumerate() {
+                let Def::Track(t) = &variant.thing(track).def else {
+                    continue;
+                };
+                let band = |id: &&Id| !matches!(variant.thing(**id).def, Def::Track(_));
+                let above = rows[..i].iter().rev().find(band).copied();
+                let below = rows[i + 1..].iter().find(band).copied();
+                let range = variant.thing(track).range;
+                for &wire in &t.wires {
+                    let Some(made) = self.wires_made.get(&wire) else {
+                        continue;
+                    };
+                    let item = match (made.pieces.first(), made.stops.as_slice()) {
+                        (Some((piece, ..)), _) => Metal {
+                            name: piece.clone(),
+                            layers: [variant.wire(wire).layer.clone()].into(),
+                        },
+                        (None, [stop]) => self.node_metal(stop),
+                        _ => continue,
+                    };
+                    for (band, upper) in [(above, true), (below, false)] {
+                        let Some(band) = band else { continue };
+                        let Some(object) = self.obstacle(band, &item, range) else {
+                            continue;
+                        };
+                        let (items, label, how) = if upper {
+                            (
+                                [object, item.name.clone()],
+                                format!("above({}, {})", self.label(band), self.label(track)),
+                                "below",
+                            )
+                        } else {
+                            (
+                                [item.name.clone(), object],
+                                format!("above({}, {})", self.label(track), self.label(band)),
+                                "above",
+                            )
+                        };
+                        let what = format!(
+                            "the order of {} {how} {}, the nearest band {} it in `rows`",
+                            variant.name(track),
+                            variant.name(band),
+                            if upper { "above" } else { "below" }
+                        );
+                        self.order(
+                            Direction::TOP_TO_BOTTOM,
+                            &label,
+                            items,
+                            &[],
+                            true,
+                            range,
+                            what,
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    /// Whether `a` and `b` are two joins of one column whose pieces already
+    /// stand `a` above `b`.
+    fn column_stands(&self, a: Id, b: Id) -> bool {
+        let variant = self.variant;
+        let (Def::Via(x), Def::Via(y)) = (&variant.thing(a).def, &variant.thing(b).def) else {
+            return false;
+        };
+        if x.column != y.column {
+            return false;
+        }
+        let Some(made) = self.columns_made.get(&x.column) else {
+            return false;
+        };
+        let at = |via: Id| {
+            let line = line_of_via(variant, via)?;
+            made.chain.iter().position(|(_, l)| *l == Some(line))
+        };
+        matches!((at(a), at(b)), (Some(i), Some(j)) if i < j)
+    }
+
+    /// The nodes of thing `id`'s metal and its pieces, as they stand: a
+    /// via's join; a column's joins and edges and its pieces, top to bottom;
+    /// a wire's stops and landings and its pieces, left to right; a track's
+    /// wires'.
+    fn parts(&self, id: Id) -> (Vec<String>, Vec<String>) {
+        let variant = self.variant;
+        match &variant.thing(id).def {
+            Def::Via(via) => {
+                let station = line_of_via(variant, id)
+                    .and_then(|line| self.stations.get(&(via.column, line)))
+                    .map(|s| s.name.clone())
+                    .filter(|name| self.has_node(name));
+                (station.into_iter().collect(), Vec::new())
+            }
+            Def::Column(_) => match self.columns_made.get(&id) {
+                Some(made) => (
+                    made.chain
+                        .iter()
+                        .map(|(n, _)| n.clone())
+                        .filter(|n| self.has_node(n))
+                        .collect(),
+                    made.pieces.iter().map(|(p, _)| p.clone()).collect(),
+                ),
+                None => (Vec::new(), Vec::new()),
+            },
+            Def::Wire(_) => match self.wires_made.get(&id) {
+                Some(made) => (
+                    made.metal.iter().cloned().collect(),
+                    made.pieces.iter().map(|(p, ..)| p.clone()).collect(),
+                ),
+                None => (Vec::new(), Vec::new()),
+            },
+            Def::Track(track) => {
+                let mut nodes = Vec::new();
+                let mut pieces = Vec::new();
+                for &w in &track.wires {
+                    let (n, p) = self.parts(w);
+                    nodes.extend(n);
+                    pieces.extend(p);
+                }
+                (nodes, pieces)
+            }
+            _ => (Vec::new(), Vec::new()),
+        }
+    }
+
+    /// The layers that thing `id` has metal on: its joins' and its pieces'.
+    fn thing_layers(&self, id: Id) -> BTreeSet<String> {
+        let (nodes, pieces) = self.parts(id);
+        let mut layers: BTreeSet<String> = nodes.iter().flat_map(|n| self.node_layers(n)).collect();
+        for p in &pieces {
+            if let Some(s) = self.graph.segments.iter().find(|s| s.name == *p) {
+                layers.insert(s.layer.clone());
+            }
+        }
+        layers
+    }
+
+    /// What of thing `id` has metal on `layer` that a statement orders on
+    /// `side`: of its pieces on the layer, which stand in one line, the one
+    /// nearest that side, with its ends' pads, and every other join of it
+    /// with metal on the layer, an interior one's too; of a track, each
+    /// wire's.
+    fn facing(&self, id: Id, side: Side, layer: &str) -> Vec<Metal> {
+        if let Def::Track(track) = &self.variant.thing(id).def {
+            return track
+                .wires
+                .iter()
+                .flat_map(|&w| self.facing(w, side, layer))
+                .collect();
+        }
+        let (nodes, pieces) = self.parts(id);
+        let mut found: Vec<Metal> = nodes
+            .iter()
+            .map(|n| self.node_metal(n))
+            .filter(|m| m.layers.contains(layer))
+            .collect();
+        let on: Vec<&String> = pieces
+            .iter()
+            .filter(|p| {
+                self.graph
+                    .segments
+                    .iter()
+                    .any(|s| s.name == **p && s.layer == layer)
+            })
+            .collect();
+        // A column's pieces stand top to bottom, a wire's left to right.
+        let column = matches!(self.variant.thing(id).def, Def::Column(_));
+        let piece = match side {
+            Side::Bottom if column => on.last(),
+            Side::Right if !column => on.last(),
+            _ => on.first(),
+        };
+        if let Some(piece) = piece {
+            // The piece holds its ends' pads, which the order keeps with it.
+            if let Some(s) = self.graph.segments.iter().find(|s| s.name == **piece) {
+                found.retain(|m| m.name != s.start && m.name != s.end);
+            }
+            found.push(Metal {
+                name: (*piece).clone(),
+                layers: [layer.to_string()].into(),
+            });
+        }
+        found
+    }
+
+    /// Refuses each column written between two bands' ends that the rows
+    /// place the other way, at the column's place.
+    fn ends_as_placed(&mut self) {
+        let variant = self.variant;
+        // Of each column, the ends that `columns` writes before it and
+        // after it, of the bands whose heights it reaches.
+        let mut ends: BTreeMap<Id, (Vec<End>, Vec<End>)> = BTreeMap::new();
+        for bound in &variant.bound {
+            let Bound::End {
+                column,
+                band,
+                against,
+            } = bound
+            else {
+                continue;
+            };
+            let row = self.lines.band(*band);
+            let name = variant.thing(row).label.clone().unwrap_or_default();
+            let Some(rect) = self
+                .placed
+                .object(&name, Role::BOUND)
+                .and_then(|o| o.rect.as_option())
+            else {
+                continue;
+            };
+            let (left, right) = ((*band, true, rect.x0), (*band, false, rect.x1));
+            let entry = ends.entry(*column).or_default();
+            match against {
+                Against::Left => entry.1.extend([left, right]),
+                Against::Within => {
+                    entry.0.push(left);
+                    entry.1.push(right);
+                }
+                Against::Right => entry.0.extend([left, right]),
+            }
+        }
+        for (column, (before, after)) in ends {
+            let (Some(first), Some(second)) = (
+                before.iter().max_by_key(|e| e.2),
+                after.iter().min_by_key(|e| e.2),
+            ) else {
+                continue;
+            };
+            if first.2 < second.2 {
+                continue;
+            }
+            let end = |(band, left, _): &End| {
+                format!(
+                    "{}'s {} end",
+                    variant.name(*band),
+                    if *left { "left" } else { "right" }
+                )
+            };
+            let message = format!(
+                "{} is written after {} and before {}, but the rows place {} at or right of {}, \
+                 as their widths order them, so that no place lies between them",
+                variant.name(column),
+                end(first),
+                end(second),
+                end(first),
+                end(second)
+            );
+            self.fail(variant.thing(column).range, message);
+        }
+    }
+}

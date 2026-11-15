@@ -62,6 +62,9 @@ pub fn resolve(
         variant.unpaired = unpaired;
     }
     if diagnostics.is_empty() {
+        variant.bound = checks::bound(&variant, facts);
+    }
+    if diagnostics.is_empty() {
         return Ok(variant);
     }
     diagnostics.sort_by(|a, b| {
@@ -566,6 +569,7 @@ impl<'a> Builder<'a> {
             straps,
             statements,
             unpaired: Vec::new(),
+            bound: Vec::new(),
         }
     }
 
@@ -1396,6 +1400,7 @@ impl<'a> Builder<'a> {
             kind,
             why: statement.entry.why.as_ref().map(|w| w.value.clone()),
             range: statement.range,
+            text: crate::print::statement_text(statement),
         })
     }
 }

@@ -12,7 +12,7 @@ diagram (step 3):
   `stick_declarations` writes for the variant
   (`Layout.place_declarations`), at the stage `placement`;
 - `stick_expand` on the placed rows (`NativeRows.placed.rows`), at the
-  stage `expansion`, leaving out what steps 2d to 2f draw and the harness
+  stage `expansion`, leaving out what steps 2e and 2f draw and the harness
   can't yet (`LEFT_OUT`), which it records;
 - the graph read through graph_messages.py and lowered once through
   routing/lowered.py's `apply_lowering`, with the rows' pins and objects
@@ -22,8 +22,8 @@ diagram (step 3):
   cell that no block draws, at the stages `drc` and `lvs`.
 
 The statements that the rows draw by and the other statements, with the
-abutting edges and the pins' places, wait for 2f, which states them; the
-orders for 2d and the symmetry statements for 2e. A variant stops at the
+abutting edges and the pins' places, wait for 2f, which states them, and
+the symmetry statements for 2e; the written orders are 2d's. A variant stops at the
 first stage that fails, which `Outcome` gives with what it fails with
 there, as the failure list pins it (stick_layouts_failures.py).
 """
@@ -63,10 +63,10 @@ from ic.ledare.signoff.lvs import lvs_check
 STAGES = ("placement", "expansion", "lowering", "finish", "drc", "lvs")
 
 # What `stick_expand` leaves out for the harness rather than refuse, as
-# steps 2d to 2f don't draw it yet (`stick_expand --leave-out`), each of
-# which removes its kind: 2d the orders, 2e the symmetry statements, and
-# 2f the other statements and the cuts, and the option.
-LEFT_OUT = ("orders", "symmetry", "statements", "cuts")
+# steps 2e and 2f don't draw it yet (`stick_expand --leave-out`), each of
+# which removes its kind, as 2d removed the orders: 2e the symmetry
+# statements, and 2f the other statements and the cuts, and the option.
+LEFT_OUT = ("symmetry", "statements", "cuts")
 
 # Each block's layout generator, module:attribute of ic.blocks, whose
 # schematic draws each of its variants.

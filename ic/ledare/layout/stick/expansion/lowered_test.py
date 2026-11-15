@@ -34,7 +34,28 @@ converted by graph_messages.py and lowered by routing/lowered.py, as
 - pin_landings.stk: a pin between two columns that land among a set, a
   span of its own, and a rail's own pin, where it has none;
 - frames_ordered.stk: a column joined in two frames, in the order that
-  its `above` states.
+  its `above` states;
+- order_columns.stk, order_ends.stk, order_tracks.stk: the orders that
+  the text binds, two columns whose metal overlaps in height, columns
+  beyond the bands' ends, and two tracks whose wires pass each other, which
+  every fixture's tracks in `rows` against the bands come with too;
+- left_of.stk, above.stk: a `left_of` and an `above` between things that
+  the written order doesn't bind, against the order of `columns` and of
+  `rows`, which the lowering then draws so;
+- order_frames.stk: three columns whose heights overlap, one of them
+  joined in another frame between its joins in its own, each two ordered;
+- left_of_layers.stk: a `left_of` on m4, which a wire has only at an
+  interior join;
+- left_of_bound.stk: a `left_of` that names what the text binds too, whose
+  order keeps, with the pads;
+- order_trunk.stk: a trunk and its landing, whose runs meet at one line
+  alone, where a wire's piece runs from one to the other, ordered by the
+  piece alone;
+- order_through.stk: a trunk and its landing joined through a contact
+  between them on one wire, ordered by the path of its pieces alone;
+- order_landings.stk: two columns whose runs meet at one line alone, both
+  landed among the contacts in a wire's brackets there, which no piece
+  orders, so that their order is stated.
 
 A column over an even set of a transistor's contacts that an m1 strap
 takes (over_strap_even.stk) expands but doesn't lower here: the strap
@@ -206,9 +227,12 @@ class LoweredTest(unittest.TestCase):
             declarations = declared(fixture, pdk_name, layout, Path(work))
         return layout, layout.place_declarations(declarations)
 
-    def lowered(self, fixture: str, pdk_name: str) -> tuple[Graph, Layout]:
+    def lowered(
+        self, fixture: str, pdk_name: str
+    ) -> tuple[Graph, Layout, dict[str, tuple[int, int]]]:
         """Fixture `fixture` on `pdk_name`, its rows placed, expanded and
-        lowered: its graph and its layout."""
+        lowered: its graph, its layout and where the lowering put each
+        node."""
         layout, native = self.placed(fixture, pdk_name)
         with tempfile.TemporaryDirectory() as work:
             ran = expand(fixture, pdk_name, layout, native, Path(work))
@@ -219,12 +243,12 @@ class LoweredTest(unittest.TestCase):
         graph = graph_of_message(expanded.graph)
         drawn = apply_lowering(layout, graph, native.pins, objects_of(native))
         self.assertTrue(drawn.shapes)
-        return graph, layout
+        return graph, layout, {name: (x, y) for name, x, y in drawn.points}
 
     def test_facing_contacts_lower_on_their_shared_vias(self) -> None:
         for pdk in ("gf180mcuD", "sky130A"):
             with self.subTest(pdk=pdk):
-                graph, _ = self.lowered("contacts", pdk)
+                graph, _, _ = self.lowered("contacts", pdk)
                 landings = [a.landing for a in graph.accesses]
                 # Two contacts share a via.
                 self.assertLess(len(set(landings)), len(landings))
@@ -234,7 +258,7 @@ class LoweredTest(unittest.TestCase):
     ) -> None:
         for pdk, on_run in (("gf180mcuD", True), ("sky130A", False)):
             with self.subTest(pdk=pdk):
-                graph, _ = self.lowered("capacitor", pdk)
+                graph, _, _ = self.lowered("capacitor", pdk)
                 landed = [
                     n for n in graph.nodes if isinstance(n, Via) and n.at == "cc.C1.a"
                 ]
@@ -246,11 +270,11 @@ class LoweredTest(unittest.TestCase):
     def test_columns_lower_through_their_joins_to_the_edges(self) -> None:
         for pdk in ("gf180mcuD", "sky130A"):
             with self.subTest(pdk=pdk):
-                graph, _ = self.lowered("columns", pdk)
+                graph, _, _ = self.lowered("columns", pdk)
                 self.assertTrue(any(e.run for e in graph.exports))
 
     def test_a_wire_to_an_edge_lowers_with_its_pin_there(self) -> None:
-        graph, _ = self.lowered("layer_change", "gf180mcuD")
+        graph, _, _ = self.lowered("layer_change", "gf180mcuD")
         self.assertIn(
             "t_outp.outp.change/outp_col-right", [e.segment for e in graph.exports]
         )
@@ -258,7 +282,7 @@ class LoweredTest(unittest.TestCase):
     def test_a_column_lowers_landed_between_two_contacts(self) -> None:
         for pdk in ("gf180mcuD", "sky130A"):
             with self.subTest(pdk=pdk):
-                graph, _ = self.lowered("landings", pdk)
+                graph, _, _ = self.lowered("landings", pdk)
                 landing = next(
                     n
                     for n in graph.nodes
@@ -270,7 +294,7 @@ class LoweredTest(unittest.TestCase):
     def test_a_column_over_contacts_lowers_on_the_middle_or_between_two(
         self,
     ) -> None:
-        graph, _ = self.lowered("over", "gf180mcuD")
+        graph, _, _ = self.lowered("over", "gf180mcuD")
         vias = {n.name: n for n in graph.nodes if isinstance(n, Via)}
         self.assertEqual(vias["odd@t_tail"].bottom, "m1")
         self.assertIsNotNone(vias["even@t_outn"].on)
@@ -280,7 +304,7 @@ class LoweredTest(unittest.TestCase):
     ) -> None:
         for pdk in ("gf180mcuD", "sky130A"):
             with self.subTest(pdk=pdk):
-                graph, _ = self.lowered("rails", pdk)
+                graph, _, _ = self.lowered("rails", pdk)
                 self.assertTrue(any(s.continues for s in graph.segments))
 
     def test_straps_between_rows_a_diode_and_beside_a_rail_lower(self) -> None:
@@ -296,7 +320,7 @@ class LoweredTest(unittest.TestCase):
     ) -> None:
         for pdk in ("gf180mcuD", "sky130A"):
             with self.subTest(pdk=pdk):
-                graph, _ = self.lowered("over_shared", pdk)
+                graph, _, _ = self.lowered("over_shared", pdk)
                 rises = next(
                     n
                     for n in graph.nodes
@@ -307,7 +331,7 @@ class LoweredTest(unittest.TestCase):
     def test_a_pin_between_two_landings_and_a_rails_own_pin_lower(self) -> None:
         for pdk in ("gf180mcuD", "sky130A"):
             with self.subTest(pdk=pdk):
-                graph, _ = self.lowered("pin_landings", pdk)
+                graph, _, _ = self.lowered("pin_landings", pdk)
                 self.assertEqual(
                     sorted(e.segment for e in graph.exports),
                     ["t_vdd.vdd/a-b", "top.pin"],
@@ -316,9 +340,137 @@ class LoweredTest(unittest.TestCase):
     def test_a_column_across_frames_lowers_in_the_order_stated(self) -> None:
         for pdk in ("gf180mcuD", "sky130A"):
             with self.subTest(pdk=pdk):
-                graph, _ = self.lowered("frames_ordered", pdk)
+                graph, _, _ = self.lowered("frames_ordered", pdk)
                 link = next(s for s in graph.segments if s.name == "link/ground-roof")
                 self.assertEqual((link.start, link.end), ("link_ground", "link_roof"))
+
+    def test_two_columns_that_overlap_in_height_lower_in_their_order(self) -> None:
+        for pdk in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=pdk):
+                graph, _, at = self.lowered("order_columns", pdk)
+                self.assertIn(
+                    "left_of(outn_col, outp_col)", {o.label for o in graph.orders}
+                )
+                self.assertLess(at["outn_col@t_out"][0], at["outp_col@t_out"][0])
+
+    def test_columns_beside_the_bands_lower_beyond_their_ends(self) -> None:
+        for pdk in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=pdk):
+                graph, _, at = self.lowered("order_ends", pdk)
+                labels = {o.label for o in graph.orders}
+                self.assertIn("left_of(vss_left, pair)", labels)
+                self.assertIn("left_of(pair, vss_right)", labels)
+                # The column within the bands' ends has no order against
+                # them, nor those that the rail is taken on to against it.
+                self.assertFalse({label for label in labels if "ground" in label})
+                self.assertLess(at["vss_left.top"][0], at["vss_col@t_vss"][0])
+                self.assertLess(at["vss_col@t_vss"][0], at["vss_right.top"][0])
+
+    def test_two_tracks_whose_wires_pass_lower_in_their_order(self) -> None:
+        for pdk in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=pdk):
+                graph, _, at = self.lowered("order_tracks", pdk)
+                labels = {o.label for o in graph.orders}
+                self.assertIn("above(t_n, t_p)", labels)
+                # t_x's wire passes neither, so the graph orders it against
+                # neither.
+                self.assertFalse(
+                    {
+                        label
+                        for label in labels
+                        if "t_x," in label and "pair" not in label
+                    }
+                )
+                self.assertGreater(at["n1@t_n"][1], at["p1@t_p"][1])
+
+    def test_a_left_of_lowers_against_the_order_of_columns(self) -> None:
+        for pdk in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=pdk):
+                graph, _, at = self.lowered("left_of", pdk)
+                self.assertIn(
+                    "left_of(tail_land, outn_col)", {o.label for o in graph.orders}
+                )
+                self.assertLess(at["tail_land"][0], at["outn_col@t_out"][0])
+
+    def test_an_above_lowers_against_the_order_of_rows(self) -> None:
+        for pdk in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=pdk):
+                graph, _, at = self.lowered("above", pdk)
+                self.assertIn("above(t_p, t_n)", {o.label for o in graph.orders})
+                self.assertGreater(at["p1@t_p"][1], at["n1@t_n"][1])
+
+    def test_columns_whose_heights_another_frame_splits_lower_in_their_order(
+        self,
+    ) -> None:
+        # `b`'s run passes `a`'s join, though its pieces' ends stand in two
+        # frames: the orders of `a`, `b` and `c`, each two, hold.
+        for pdk in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=pdk):
+                graph, _, at = self.lowered("order_frames", pdk)
+                labels = {o.label for o in graph.orders}
+                self.assertLessEqual(
+                    {"left_of(a, b)", "left_of(a, c)", "left_of(b, c)"}, labels
+                )
+                self.assertLess(at["a@t_low"][0], at["b_ground"][0])
+                self.assertLess(at["b_ground"][0], at["c@t_out"][0])
+
+    def test_a_left_of_on_a_layer_of_a_wires_interior_join_lowers(self) -> None:
+        # `w`'s metal on m4 is the via up to `hi`, within its run.
+        for pdk in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=pdk):
+                graph, _, at = self.lowered("left_of_layers", pdk)
+                stated = [o for o in graph.orders if o.label.startswith("left_of(w, d")]
+                self.assertEqual([o.items[0] for o in stated], ["hi@t_out"])
+                self.assertLess(at["hi@t_out"][0], at["d@t_tail"][0])
+
+    def test_a_left_of_that_the_text_binds_too_keeps_its_pads(self) -> None:
+        for pdk in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=pdk):
+                graph, _, at = self.lowered("left_of_bound", pdk)
+                pair = ("outn_col/t_out-top", "outp_col/t_out-top")
+                (order,) = [o for o in graph.orders if o.items == pair]
+                self.assertEqual(
+                    (order.label, order.own),
+                    ('left_of(outn_col, outp_col, layers = ["m3"])', False),
+                )
+                self.assertLess(at["outn_col@t_out"][0], at["outp_col@t_out"][0])
+
+    def test_a_trunk_and_its_landing_lower_in_the_order_of_their_run(self) -> None:
+        # Their runs meet at `t_mid` alone, whose wire joins them: its piece
+        # orders them, and no order keeps their runs a space apart.
+        for pdk in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=pdk):
+                graph, _, at = self.lowered("order_trunk", pdk)
+                self.assertFalse(
+                    [o for o in graph.orders if o.label == "left_of(trunk, land)"]
+                )
+                self.assertLess(at["trunk@t_mid"][0], at["land@t_mid"][0])
+
+    def test_a_trunk_and_its_landing_lower_through_a_stop_between(self) -> None:
+        # Their runs meet at `t_mid` alone, whose wire runs from the trunk
+        # through `tail`'s contact to the landing: its pieces order them, and
+        # no order keeps their runs a space apart.
+        for pdk in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=pdk):
+                graph, _, at = self.lowered("order_through", pdk)
+                self.assertFalse(
+                    [o for o in graph.orders if o.label == "left_of(trunk, land)"]
+                )
+                self.assertLess(at["trunk@t_mid"][0], at["land@t_mid"][0])
+
+    def test_two_landings_in_one_wires_brackets_lower_in_their_order(
+        self,
+    ) -> None:
+        # Their runs meet at `t_pair` alone, both landed among the wire's
+        # contacts there, which no piece of the wire orders: the order of
+        # `columns` is stated, and holds.
+        for pdk in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=pdk):
+                graph, _, at = self.lowered("order_landings", pdk)
+                self.assertTrue(
+                    [o for o in graph.orders if o.label == "left_of(trunk, land)"]
+                )
+                self.assertLess(at["trunk@t_pair"][0], at["land@t_pair"][0])
 
     def test_a_wire_that_takes_one_terminal_alone_on_its_metal_is_refused(
         self,
@@ -358,6 +510,17 @@ def main() -> None:
         "--over_shared",
         "--pin_landings",
         "--frames_ordered",
+        "--order_columns",
+        "--order_ends",
+        "--order_tracks",
+        "--left_of",
+        "--above",
+        "--order_frames",
+        "--left_of_layers",
+        "--left_of_bound",
+        "--order_trunk",
+        "--order_landings",
+        "--order_through",
     ]
     for flag in flags:
         parser.add_argument(flag, required=True)

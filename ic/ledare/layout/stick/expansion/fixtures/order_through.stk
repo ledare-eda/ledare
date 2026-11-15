@@ -1,0 +1,19 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(pair, tail, ground),
+                trunk := column("tail", to = "bottom"),
+                land := column("tail"),
+                right_end(pair, tail, ground),
+            ],
+            rows = [
+                t_pair := track(wire("tail", [contacts(pair, "tail"), land])),
+                pair := row("M1 M2", sd = "up"),
+                t_mid := track(wire("tail", trunk, contacts(tail, "tail"), land)),
+                tail := row("M0", sd = "up"),
+                ground := rail("vss"),
+            ],
+        ),
+    ],
+)

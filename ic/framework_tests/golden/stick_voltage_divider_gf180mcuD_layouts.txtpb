@@ -12,7 +12,59 @@
 #   bazel run //ic/ledare/layout:golden_update
 # See "Changing what layout code draws" in ic/ledare/docs/layout.md.
 
-entries { name: "voltage_divider gf180mcuD" drawn { sha256: "cd18bef82a480813a4e048c6115f4c199dc69e4cf2dc500a3d523de697df8531" shapes: 152 pins: 3 cells: 1 bbox { x0: -2.46 y0: -1.83 x1: 2.67 y1: 7.01 } description_sha256: "76588741ac1f05f2af99e37a761b3e6a5f8149f7a1ef5d7681492dc27c4d3ca4" pins_sha256: "130785bc749fba061867d929c34e8db256cd649dd1041b242e73423652a4fc74" shapes_sha256: "418320e986788c7e889c460e02ffc809e017a722a353ac0b4d68e4331f5de026" other_sha256: "61acf3c95bbb288a241c40a017a7ccd8466eb461064631bb47dc02cb0e98d510" } }
-entries { name: "voltage_divider_authored gf180mcuD" drawn { sha256: "cd18bef82a480813a4e048c6115f4c199dc69e4cf2dc500a3d523de697df8531" shapes: 152 pins: 3 cells: 1 bbox { x0: -2.46 y0: -1.83 x1: 2.67 y1: 7.01 } description_sha256: "76588741ac1f05f2af99e37a761b3e6a5f8149f7a1ef5d7681492dc27c4d3ca4" pins_sha256: "130785bc749fba061867d929c34e8db256cd649dd1041b242e73423652a4fc74" shapes_sha256: "418320e986788c7e889c460e02ffc809e017a722a353ac0b4d68e4331f5de026" other_sha256: "61acf3c95bbb288a241c40a017a7ccd8466eb461064631bb47dc02cb0e98d510" } }
-entries { name: "voltage_divider_units2_2 gf180mcuD" drawn { sha256: "75fa1f853d7ca86d0235e3e6cf724d16a340cc44233711baf22625b40bfdfc64" shapes: 185 pins: 3 cells: 1 bbox { x0: -3.16 y0: -1.83 x1: 3.37 y1: 7.01 } description_sha256: "a98da99240baa19e42434342501eab0346b42cfc0611e1b758f6309c5881a29f" pins_sha256: "c999a270df3b4c876013b3b70c463b5e4562c51946cfba039e556791b6cfd921" shapes_sha256: "f50c5f3db5929a3a422039838ae8b26e284064a683d56826b04b675997011f09" other_sha256: "cec31c4b48e445b6989a6e6df342935255e4feb898f992caa591f750beaf9201" } }
-entries { name: "voltage_divider_units2_2_authored gf180mcuD" drawn { sha256: "75fa1f853d7ca86d0235e3e6cf724d16a340cc44233711baf22625b40bfdfc64" shapes: 185 pins: 3 cells: 1 bbox { x0: -3.16 y0: -1.83 x1: 3.37 y1: 7.01 } description_sha256: "a98da99240baa19e42434342501eab0346b42cfc0611e1b758f6309c5881a29f" pins_sha256: "c999a270df3b4c876013b3b70c463b5e4562c51946cfba039e556791b6cfd921" shapes_sha256: "f50c5f3db5929a3a422039838ae8b26e284064a683d56826b04b675997011f09" other_sha256: "cec31c4b48e445b6989a6e6df342935255e4feb898f992caa591f750beaf9201" } }
+entries {
+  name: "voltage_divider gf180mcuD"
+  drawn {
+    sha256: "1afc656b8388290011668689b404b3e99d746c11b4296cd764a2960efddd50ff"
+    shapes: 152
+    pins: 3
+    cells: 1
+    bbox { x0: -2.585 y0: -1.83 x1: 2.895 y1: 7.01 }
+    description_sha256: "76588741ac1f05f2af99e37a761b3e6a5f8149f7a1ef5d7681492dc27c4d3ca4"
+    pins_sha256: "b7d27b393fd74308addd918ba36b0ee92b5d50ce5076de5832d7e7e2663cae74"
+    shapes_sha256: "dd20815663aafd486b69ff8b237efd97a3a233f1bc5d00b2e035288be18e9cbb"
+    other_sha256: "e6bbbecb164593380b3c68c99677c749f367dc34895418e5e1f4a0d3d97de41e"
+  }
+}
+entries {
+  name: "voltage_divider_authored gf180mcuD"
+  drawn {
+    sha256: "1afc656b8388290011668689b404b3e99d746c11b4296cd764a2960efddd50ff"
+    shapes: 152
+    pins: 3
+    cells: 1
+    bbox { x0: -2.585 y0: -1.83 x1: 2.895 y1: 7.01 }
+    description_sha256: "76588741ac1f05f2af99e37a761b3e6a5f8149f7a1ef5d7681492dc27c4d3ca4"
+    pins_sha256: "b7d27b393fd74308addd918ba36b0ee92b5d50ce5076de5832d7e7e2663cae74"
+    shapes_sha256: "dd20815663aafd486b69ff8b237efd97a3a233f1bc5d00b2e035288be18e9cbb"
+    other_sha256: "e6bbbecb164593380b3c68c99677c749f367dc34895418e5e1f4a0d3d97de41e"
+  }
+}
+entries {
+  name: "voltage_divider_units2_2 gf180mcuD"
+  drawn {
+    sha256: "fc3ed0f88ee24068adf67abe94ee9be9a4cfeac6b0b357966551809b577f1f40"
+    shapes: 185
+    pins: 3
+    cells: 1
+    bbox { x0: -3.285 y0: -1.83 x1: 3.595 y1: 7.01 }
+    description_sha256: "a98da99240baa19e42434342501eab0346b42cfc0611e1b758f6309c5881a29f"
+    pins_sha256: "9928f7bc3901bcc1bd24baed0c20f4bdedba58adc52b282a4ecf2a24ec91f9f8"
+    shapes_sha256: "28d13ffe6be500f791ceb3d2f7cc00e58e5e440d2b0fc0fbb67537f81f463143"
+    other_sha256: "2531b71148a0b4c0e21d65f21d8559d1fc6d26ab3a2dd426fa1c066ca36fda04"
+  }
+}
+entries {
+  name: "voltage_divider_units2_2_authored gf180mcuD"
+  drawn {
+    sha256: "fc3ed0f88ee24068adf67abe94ee9be9a4cfeac6b0b357966551809b577f1f40"
+    shapes: 185
+    pins: 3
+    cells: 1
+    bbox { x0: -3.285 y0: -1.83 x1: 3.595 y1: 7.01 }
+    description_sha256: "a98da99240baa19e42434342501eab0346b42cfc0611e1b758f6309c5881a29f"
+    pins_sha256: "9928f7bc3901bcc1bd24baed0c20f4bdedba58adc52b282a4ecf2a24ec91f9f8"
+    shapes_sha256: "28d13ffe6be500f791ceb3d2f7cc00e58e5e440d2b0fc0fbb67537f81f463143"
+    other_sha256: "2531b71148a0b4c0e21d65f21d8559d1fc6d26ab3a2dd426fa1c066ca36fda04"
+  }
+}

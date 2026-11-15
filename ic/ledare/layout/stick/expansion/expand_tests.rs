@@ -242,8 +242,8 @@ fn a_test_alone_may_have_what_later_steps_draw_left_out() {
     assert_eq!(held, [NotYet::Statements].into());
     closed(&found);
     // What it leaves out is no other kind's: the statement is still refused
-    // where the orders and the cuts are left out.
-    let refused = expanded_leaving_out(&text, |_| {}, &[NotYet::Orders, NotYet::Cuts].into());
+    // where the symmetry statements and the cuts are left out.
+    let refused = expanded_leaving_out(&text, |_| {}, &[NotYet::Symmetry, NotYet::Cuts].into());
     assert_eq!(refused.unwrap_err().len(), 1);
     for kind in NotYet::ALL {
         assert_eq!(NotYet::of_word(kind.word()), Some(kind));

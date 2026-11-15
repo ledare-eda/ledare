@@ -1084,6 +1084,27 @@ exports:
   vdd at vdd/mid-top
   lx at lx/bottom-t_lx_nrow
   vss at vss/bottom-ringtop
+orders:
+  left_of(pg, vdd)/pg/t_pg_upper-top/vdd/mid-top: pg/t_pg_upper-top left of vdd/mid-top on m3, own, labelled left_of(pg, vdd)
+  left_of(pg, lx)/pg/t_pg_upper-top/lx/t_lx_lower-t_lx_upper: pg/t_pg_upper-top left of lx/t_lx_lower-t_lx_upper on m3, own, labelled left_of(pg, lx)
+  left_of(pg, well)/pg/t_pg_upper-top/well@vdd_upper: pg/t_pg_upper-top left of well@vdd_upper on m3, own, labelled left_of(pg, well)
+  left_of(pg, well)/pg/t_pg_upper-top/well@mid: pg/t_pg_upper-top left of well@mid on m3, own, labelled left_of(pg, well)
+  left_of(ng, lx)/ng/bottom-t_ng_nrow/lx/t_lx_lower-t_lx_upper: ng/bottom-t_ng_nrow left of lx/t_lx_lower-t_lx_upper on m3, own, labelled left_of(ng, lx)
+  left_of(ng, vss)/ng/bottom-t_ng_nrow/vss/bottom-ringtop: ng/bottom-t_ng_nrow left of vss/bottom-ringtop on m3, own, labelled left_of(ng, vss)
+  left_of(vdd, lx)/vdd/mid-top/lx/t_lx_lower-t_lx_upper: vdd/mid-top left of lx/t_lx_lower-t_lx_upper on m3, own, labelled left_of(vdd, lx)
+  left_of(vdd, well)/vdd/mid-top/well@vdd_upper: vdd/mid-top left of well@vdd_upper on m3, own, labelled left_of(vdd, well)
+  left_of(vdd, well)/vdd/mid-top/well@mid: vdd/mid-top left of well@mid on m3, own, labelled left_of(vdd, well)
+  left_of(vdd, well)/vdd@mid/well@mid: vdd@mid left of well@mid on m2, own, labelled left_of(vdd, well)
+  left_of(lx, vss)/lx/t_lx_lower-t_lx_upper/vss/bottom-ringtop: lx/t_lx_lower-t_lx_upper left of vss/bottom-ringtop on m3, own, labelled left_of(lx, vss)
+  left_of(lx, well)/lx/t_lx_lower-t_lx_upper/well@mid: lx/t_lx_lower-t_lx_upper left of well@mid on m3, own, labelled left_of(lx, well)
+  left_of(lx, well)/lx/t_lx_lower-t_lx_upper/well@vdd_lower: lx/t_lx_lower-t_lx_upper left of well@vdd_lower on m3, own, labelled left_of(lx, well)
+  left_of(lx, well)/lx/t_lx_lower-t_lx_upper/well@outer_top: lx/t_lx_lower-t_lx_upper left of well@outer_top on m3, own, labelled left_of(lx, well)
+  above(upper, t_lx_upper)/row.upper/t_lx_upper.lx/upper.lx.sd.1-upper.lx.sd.2: row.upper above t_lx_upper.lx/upper.lx.sd.1-upper.lx.sd.2, own, labelled above(upper, t_lx_upper)
+  above(t_lx_upper, mid)/t_lx_upper.lx/upper.lx.sd.1-upper.lx.sd.2/row.mid: t_lx_upper.lx/upper.lx.sd.1-upper.lx.sd.2 above row.mid, own, labelled above(t_lx_upper, mid)
+  above(mid, t_lx_lower)/row.mid/t_lx_lower.lx/lower.lx.sd.1-lower.lx.sd.2: row.mid above t_lx_lower.lx/lower.lx.sd.1-lower.lx.sd.2, own, labelled above(mid, t_lx_lower)
+  above(t_lx_lower, lower)/t_lx_lower.lx/lower.lx.sd.1-lower.lx.sd.2/row.lower: t_lx_lower.lx/lower.lx.sd.1-lower.lx.sd.2 above row.lower, own, labelled above(t_lx_lower, lower)
+  above(ringtop, t_lx_nrow)/row.ringtop/t_lx_nrow.lx/nrow.lx.sd.1-nrow.lx.sd.2: row.ringtop above t_lx_nrow.lx/nrow.lx.sd.1-nrow.lx.sd.2, own, labelled above(ringtop, t_lx_nrow)
+  above(t_lx_nrow, nrow)/t_lx_nrow.lx/nrow.lx.sd.1-nrow.lx.sd.2/row.nrow: t_lx_nrow.lx/nrow.lx.sd.1-nrow.lx.sd.2 above row.nrow, own, labelled above(t_lx_nrow, nrow)
 provenance:
   pg.top: buck_stage.stk:19:17: the end of `pg` at the cell's top edge
   ng.bottom: buck_stage.stk:20:17: the end of `ng` at the cell's bottom edge
@@ -2161,3 +2182,28 @@ provenance:
   t_lx_nrow.lx/nrow.lx.sd.37: buck_stage.stk:71:48: the access from the wire of "lx" on `t_lx_nrow` to one of `nrow`'s contacts of "lx"
   t_lx_nrow.lx/nrow.lx.sd.38: buck_stage.stk:71:48: the access from the wire of "lx" on `t_lx_nrow` to one of `nrow`'s contacts of "lx"
   t_ng_nrow.ng/nrow.ng.gate.0: buck_stage.stk:74:61: the access from the wire of "ng" on `t_ng_nrow` to one of `nrow`'s gate straps of "ng"
+  left_of(pg, vdd)/pg/t_pg_upper-top/vdd/mid-top: buck_stage.stk:21:17: the order of `pg` left of `vdd`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(pg, lx)/pg/t_pg_upper-top/lx/t_lx_lower-t_lx_upper: buck_stage.stk:22:17: the order of `pg` left of `lx`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(pg, well)/pg/t_pg_upper-top/well@vdd_upper: buck_stage.stk:24:17: the order of `pg` left of `well`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(pg, well)/pg/t_pg_upper-top/well@mid: buck_stage.stk:24:17: the order of `pg` left of `well`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(ng, lx)/ng/bottom-t_ng_nrow/lx/t_lx_lower-t_lx_upper: buck_stage.stk:22:17: the order of `ng` left of `lx`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(ng, vss)/ng/bottom-t_ng_nrow/vss/bottom-ringtop: buck_stage.stk:23:17: the order of `ng` left of `vss`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(vdd, lx)/vdd/mid-top/lx/t_lx_lower-t_lx_upper: buck_stage.stk:22:17: the order of `vdd` left of `lx`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(vdd, well)/vdd/mid-top/well@vdd_upper: buck_stage.stk:24:17: the order of `vdd` left of `well`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(vdd, well)/vdd/mid-top/well@mid: buck_stage.stk:24:17: the order of `vdd` left of `well`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(vdd, well)/vdd@mid/well@mid: buck_stage.stk:24:17: the order of `vdd` left of `well`, as `columns` writes them and their metal on m2 overlaps in height
+  left_of(lx, vss)/lx/t_lx_lower-t_lx_upper/vss/bottom-ringtop: buck_stage.stk:23:17: the order of `lx` left of `vss`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(lx, well)/lx/t_lx_lower-t_lx_upper/well@mid: buck_stage.stk:24:17: the order of `lx` left of `well`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(lx, well)/lx/t_lx_lower-t_lx_upper/well@vdd_lower: buck_stage.stk:24:17: the order of `lx` left of `well`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(lx, well)/lx/t_lx_lower-t_lx_upper/well@outer_top: buck_stage.stk:24:17: the order of `lx` left of `well`, as `columns` writes them and their metal on m3 overlaps in height
+  above(upper, t_lx_upper)/row.upper/t_lx_upper.lx/upper.lx.sd.1-upper.lx.sd.2: buck_stage.stk:46:17: the order of `t_lx_upper` below `upper`, the nearest band above it in `rows`
+  above(t_lx_upper, mid)/t_lx_upper.lx/upper.lx.sd.1-upper.lx.sd.2/row.mid: buck_stage.stk:46:17: the order of `t_lx_upper` above `mid`, the nearest band below it in `rows`
+  above(mid, t_lx_lower)/row.mid/t_lx_lower.lx/lower.lx.sd.1-lower.lx.sd.2: buck_stage.stk:55:17: the order of `t_lx_lower` below `mid`, the nearest band above it in `rows`
+  above(t_lx_lower, lower)/t_lx_lower.lx/lower.lx.sd.1-lower.lx.sd.2/row.lower: buck_stage.stk:55:17: the order of `t_lx_lower` above `lower`, the nearest band below it in `rows`
+  above(ringtop, t_lx_nrow)/row.ringtop/t_lx_nrow.lx/nrow.lx.sd.1-nrow.lx.sd.2: buck_stage.stk:71:17: the order of `t_lx_nrow` below `ringtop`, the nearest band above it in `rows`
+  above(t_lx_nrow, nrow)/t_lx_nrow.lx/nrow.lx.sd.1-nrow.lx.sd.2/row.nrow: buck_stage.stk:71:17: the order of `t_lx_nrow` above `nrow`, the nearest band below it in `rows`
+  row.upper: buck_stage.stk:40:17: the bound of `upper`, as the rows place it
+  row.mid: buck_stage.stk:47:17: the bound of `mid`, as the rows place it
+  row.lower: buck_stage.stk:56:17: the bound of `lower`, as the rows place it
+  row.ringtop: buck_stage.stk:64:17: the bound of `ringtop`, as the rows place it
+  row.nrow: buck_stage.stk:72:17: the bound of `nrow`, as the rows place it

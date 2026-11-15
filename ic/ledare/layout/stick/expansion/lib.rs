@@ -13,10 +13,11 @@
 //! - [`expand`] makes, on the rows as placed, the routing IR's graph
 //!   (routing/graph.proto) with each name's provenance, the message
 //!   `ledare.stick.Expanded` (expansion.proto): its wires, columns, rails,
-//!   straps and pins so far (stick_blocks.md, steps 2a and 2b), reading the
-//!   placed rows through [`contacts`] and where the lines and columns
-//!   stand through [`lines`]. What steps 2d to 2f draw it refuses, which a
-//!   test alone may have it leave out ([`expand_leaving_out`]).
+//!   straps and pins, and the orders that the text binds and states, so
+//!   far (stick_blocks.md, steps 2a, 2b and 2d), reading the placed rows
+//!   through [`contacts`] and where the lines and columns stand through
+//!   [`lines`]. What steps 2e and 2f draw it refuses, which a test alone may
+//!   have it leave out ([`expand_leaving_out`]).
 //! - [`text`] writes an `Expanded` as text, which the tests' golden files
 //!   hold.
 

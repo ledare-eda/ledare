@@ -809,6 +809,11 @@ fn f<T>(formula: &Formula<T>) -> P {
     P::Formula(formula.node.clone())
 }
 
+/// `written`'s text as [`print`] writes it, on one line.
+pub(crate) fn statement_text(written: &Statement) -> String {
+    flat(&statement(written))
+}
+
 fn statement(statement: &Statement) -> P {
     let k = Keywords::new();
     let (word, args, keywords) = match &statement.kind {

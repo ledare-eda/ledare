@@ -1,0 +1,33 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(pair, ground),
+                right_end(pair, ground),
+                a := column("tail"),
+                b := column("vss", to = "top"),
+                c := column("outn", to = ["top", "bottom"]),
+            ],
+            rows = [
+                t_out := track(wire("outn", contacts(pair, "outn"), c)),
+                pair := row("M1 M2", sd = "up"),
+                t_low := track(wire("tail", contacts(pair, "tail"), a)),
+                ground := rail("vss", b_ground := via(b)),
+            ],
+        ),
+        frame(
+            columns = [
+                left_end(roof, tail),
+                right_end(roof, tail),
+            ],
+            rows = [
+                roof := rail("vss", b_roof := via(b)),
+                tail := row("M0", sd = "down"),
+            ],
+        ),
+    ],
+    align = "bottom",
+    statements = [
+        above(b_roof, b_ground),
+    ],
+)

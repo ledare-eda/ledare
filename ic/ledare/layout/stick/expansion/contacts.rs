@@ -1,7 +1,8 @@
 //! The placed rows as the expansion reads them (proposals/stick_blocks.md,
 //! "Contacts"): each row by its name, which is its band's label, as step 1's
-//! declarations name it, and of a row its contacts of a kind and a net, in
-//! a half or all of them, left to right.
+//! declarations name it, of a row its contacts of a kind and a net, in a
+//! half or all of them, left to right, and its objects by their role, its
+//! bound and its rail, which orders name.
 //!
 //! It selects by row, kind, net and order, and never reads a name's
 //! spelling, as the lowering reads none (proposals/lowering.md, "Names are
@@ -13,13 +14,15 @@
 use std::collections::BTreeMap;
 
 use cell_rust_proto::ledare::Rect;
-use placed_rust_proto::ledare::rows::{Contact, Row, Rows, contact::Kind};
+use placed_rust_proto::ledare::rows::{Contact, Object, Row, Rows, contact::Kind, object::Role};
 use stick_frontend::variant::Half;
 
-/// The placed rows, by name, and the axis of each frame.
+/// The placed rows, by name, the axis of each frame, and each row's
+/// objects by their role.
 pub struct Placed<'a> {
     rows: BTreeMap<&'a str, &'a Row>,
     axes: BTreeMap<&'a str, i64>,
+    objects: BTreeMap<(&'a str, i32), &'a Object>,
 }
 
 impl<'a> Placed<'a> {
@@ -32,7 +35,20 @@ impl<'a> Placed<'a> {
                 .iter()
                 .map(|f| (f.name.as_str(), f.offset))
                 .collect(),
+            objects: rows
+                .objects
+                .iter()
+                .filter(|o| !o.row.is_empty() && o.role.as_known() != Some(Role::NONE))
+                .map(|o| ((o.row.as_str(), o.role.to_i32()), o))
+                .collect(),
         }
+    }
+
+    /// The object of `role` of the row named `row`: its bound, which stands
+    /// for the row's own layers, or its tap's rail, as the rows name them,
+    /// selected by row and role (`Object.row`, `Object.role`).
+    pub fn object(&self, row: &str, role: Role) -> Option<&'a Object> {
+        self.objects.get(&(row, role as i32)).copied()
     }
 
     /// The row named `name`, if one is placed.

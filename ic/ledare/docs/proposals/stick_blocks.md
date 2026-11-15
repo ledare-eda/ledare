@@ -180,6 +180,18 @@ against their blocks.
    statement or a symmetry does on a picture has its counterpart on Stick
    ([Acceptance](#acceptance)).
 
+8. **A column held within its bands' ends,** once the lowering's IR holds a
+   relation that keeps an item within an object's x-extent, which the lowering
+   adds after its port to Rust (decisions/authored_routing.md, "A column written
+   within a band's ends is held there by the IR's own relation, not by an
+   approximation"): the expansion states it against the row's bound for every
+   column written between a band's `left_end` and `right_end` whose height
+   reaches the band (`Bound::End`, `Against::Within`), with a fixture of it and
+   the lowered test's case of a column within a wide row's and a narrow row's
+   ends, whose drawn x it holds within the narrow one's. Until then the
+   expansion states nothing for such a column. Step 2's acceptance, the
+   harness's empty list, doesn't wait for it.
+
 ## Step 2 in detail
 
 ### What the expansion reads and gives
@@ -253,7 +265,7 @@ the graph and the statements from the diagram's labels, ..."):
 | A strap | `strap.`, its net, and its first and last joins, `-` between them, or its one join | `strap.vss.body-vss_pin`, `strap.top1.chain` |
 | What a strap makes of a contact or terminal, or of a rail it lands on | the strap, `/`, the rows' name of the contact or the rail's label; a via with `.via` after it, a rail's pin with `.pin`, a diode's joint beside a contact with `.joint` | `strap.vss.tap3-vss/tap3.pin`, `strap.x.load-load.gate/load.x.sd.2.joint` |
 | A correspondence | its statement's text as `print` writes it, after its frame's name where the layout has several frames | `half_turn(nets = {"outa": "outb"}, columns = {...}, within = [r3, r2], about = [...])` |
-| An order that the text binds | the statement that would state it | `left_of(m1d_land, clk_left)` |
+| An order that the text binds | the statement that would state it, its label, then `/` and its two items | `left_of(m1d_land, clk_left)/m1d_land/clk_left/t_clk-top` |
 | A spacing, a width, the same metal, a `left_of` or `above` | its text as `print` writes it, which is also the label that the lowering's reasons quote | `spacing(["clk"], ["tail"], times = 3)` |
 
 A frame is named as step 1's declarations name it, by its label or else its top
@@ -341,8 +353,11 @@ counting the row's contacts of both kinds, and a passive device's terminal
   widened gap reversed, so that the column's segment ran the wrong way and the
   lowering failed. So the diagram states it, `above(a, b)` between two of the
   column's joins, labelled `via`s, which the column's segment holds; 2b reads
-  those statements for this alone, and 2d gives every `above` its order. A
-  column whose joins in two frames no `above` orders is refused.
+  those statements for this, and 2d gives every other `above` its order: one
+  between two joins of one column that its pieces already stand in that order
+  states nothing more, as two vias that one column joins take no order
+  (decisions/authored_routing.md, "An order may name the layers it separates,
+  ..."). A column whose joins in two frames no `above` orders is refused.
 - **A rail** lands a column within its ends by a via at a pin of the rail, as a
   picture's `_landings`; one beyond an end, which `columns` places, on its m1
   taken on from a pin at that end to each such column in turn and on to the edge
@@ -597,6 +612,7 @@ than about 3,000 lines, as the pictures' functions that it follows are about
   and 2f each remove their kind from the harness's set, and 2f deletes the
   option. Its fixtures are on gf180mcuD alone, and none labels a wire, which
   only a statement's naming it allows; both wait for later MRs.
+
 - **2b. The rest of the geometry.** The columns and their joins with wires,
   rails and straps, the landings in brackets, `over`, the rails and their
   continuation, the straps, the diodes and the joins of two rows, the passive
@@ -622,6 +638,7 @@ than about 3,000 lines, as the pictures' functions that it follows are about
   seven in its 20 variants with no dangling or shared name; `stick_expand`
   refuses them for those statements but the voltage divider's `units2_2`
   variants on sky130A, which hold none, and expand.
+
 - **2c. The seven end to end.** The `Layout` entry that places a `Declarations`
   message, if step 1 doesn't add it, tested in ic/ledare/layout, by which the
   lowered fixtures' test then places its rows; and in `ic/framework_tests` the
@@ -647,6 +664,7 @@ than about 3,000 lines, as the pictures' functions that it follows are about
   bank's and the StrongARM's at the solve's work limit, which 2d's orders and
   2e's correspondences narrow (Open questions, "A diagram that the solve can't
   lower within its work limit").
+
 - **2d. The written order.** The orders that stick_format.md's "What the order
   binds" says the lowering keeps, as the graph's orders between the things'
   nodes, segments and the rows' bounds: two columns whose metal on one layer
@@ -664,6 +682,62 @@ than about 3,000 lines, as the pictures' functions that it follows are about
   a pair that its text doesn't bind and that the graph doesn't order; and the
   harness's list and comparison are updated, `orders` gone from what it leaves
   out.
+
+  Built: orders.rs, which states each pair as the graph's orders, of the things'
+  own runs (`own`), each labelled by the statement that would state it, and the
+  written `left_of` and `above` by their text; the `Variant`'s `bound` pairs
+  (`Bound`: two columns, a column against a band's ends, two tracks), which
+  `resolve` judges by the rule that its checks of `left_of` and `above` read
+  (checks.rs, `bound`, `Index::overlap`, `Index::passing`), and each statement's
+  text as `print` writes it (`Statement.text`); the refusal of a column between
+  two bands' ends that the rows place the other way; fixtures of each kind
+  (order_columns, order_ends, order_tracks, order_frames, order_trunk, left_of,
+  above, left_of_layers, left_of_bound) and of the refusal (ends_reversed), each
+  with pairs that the text doesn't bind and the graph doesn't order, and the
+  lowered test's cases of all nine on both PDKs, each drawn as it orders. What
+  building it showed, which the plan above didn't say:
+
+  - A wire's or a strap's columns against the contacts and gate vias written
+    before and after them take no order of their own: the run's pieces, each of
+    positive length in its direction, stand its stops in the written order
+    already, and an order between two stops of one run, or of one rail's metal,
+    would keep the pads that its metal joins a space apart.
+  - Every bound pair is stated: the current DAC's diagram takes 331 orders. A
+    first form left out each pair that two others seemed to imply, and so lost
+    pairs whose implying orders it never emitted.
+  - One fixture of 2a, terminals.stk, wrote its wire's track above `pair`, where
+    the terminal that it takes, held by `align = "top"`, stands at `pair`'s
+    height: the track now lies over the row, in its `above`.
+  - Two columns of one net whose runs meet at one line alone, where a path of a
+    wire's pieces leads from the first's join to the second's, through any stops
+    between, as the StrongARM's `m1d_trunk` and `m1d_land`, take no order: the
+    pieces stand them in order, and an order between their runs, which `resolve`
+    binds at that line, kept m3's space between them, more than the contacts
+    that they land among leave (order_trunk.stk, order_through.stk). Two that
+    only land among the sets in a wire's brackets there, which no path of pieces
+    orders, take theirs (order_landings.stk).
+  - A column written within a band's ends has no order against them: no order of
+    today's IR holds a thing within another's bound, and the placed rows give no
+    object at a row's end. The user decided (2026-11-15) that the IR gains a
+    relation that holds an item within an object's x-extent, which the lowering
+    adds after its port to Rust, and that until then the expansion states
+    nothing for such a column (decisions/authored_routing.md, "A column written
+    within a band's ends is held there by the IR's own relation, not by an
+    approximation"); step 8 states it.
+
+  With `orders` gone from what the harness leaves out, of its 20 variants the
+  buck stage's on sky130A and the mirror bank's on both PDKs pass `finish`, DRC
+  and LVS too, with what 2e and 2f draw left out, as the voltage divider's eight
+  still do. Of those that the solve's work limit or budget stopped, the buck
+  stage's on gf180mcuD lowers and fails at `finish`, on GF180MCU's I/O latch-up
+  rules, its rows nearer than the widths that 2f states would stand them; the
+  current DAC's lower past the fewest single cuts and reach the limit in the
+  wire length's solve; the StrongARM's on sky130A still reaches it in the first;
+  and the StrongARM's on gf180mcuD lowers, but its proof finds its trunks' and
+  landings' m3, one net's, unjoined where the placed contacts stand them under
+  m3's space apart, which no order can keep apart (stick_layouts_failures.py
+  gives each with why).
+
 - **2e. The symmetry statements.** The `Variant` carries each statement's images
   and its points that are their own images; `Facts::MatchGroup` holds whether a
   group asks for a common centroid or for equal second moments, which its
@@ -680,6 +754,7 @@ than about 3,000 lines, as the pictures' functions that it follows are about
   moments and one that asks for neither apart, the last not refused; and when
   the harness's list and comparison are updated, `symmetry` gone from what it
   leaves out.
+
 - **2f. The statements and the cuts.** Each statement of stick_format.md's
   "Other statements" and "Stating a choice" but `require` and the gaps, as
   statements.proto's, and in the graph those that the IR holds: `shield`,
