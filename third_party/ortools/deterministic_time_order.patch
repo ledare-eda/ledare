@@ -1,0 +1,48 @@
+diff -ru a/ortools/sat/cp_model_presolve.cc b/ortools/sat/cp_model_presolve.cc
+--- a/ortools/sat/cp_model_presolve.cc
++++ b/ortools/sat/cp_model_presolve.cc
+@@ -5815,6 +5815,12 @@
+       DeterministicTimer<{.scale = 5.8e-08, .offset = 1.1e-18}> timer(
+           time_limit_, context_->VarToConstraints(x).size());
+       uint64_t binary_search_work = 0;
++      // The scans of the enforcement literals are counted here and charged
++      // once after the loop: the loop visits the constraints in the iteration
++      // order of a hash set, which differs from table to table, and a
++      // floating-point sum of per-constraint amounts would differ with it.
++      uint64_t num_enforcement_scans = 0;
++      uint64_t enforcement_scan_work = 0;
+       for (const int c : context_->VarToConstraints(x)) {
+         if (c < 0) continue;
+         const ConstraintProto& ct = context_->Constraint(c);
+@@ -5824,14 +5830,12 @@
+         if (num_terms < 2) continue;
+ 
+         // We don't care about enforcement literal, but we don't want x inside.
+-        {
+-          DeterministicTimer<{.scale = 2.2e-09, .offset = 2.3e-08}> timer(
+-              time_limit_, ct.enforcement_literal().size());
+-          for (const int lit : ct.enforcement_literal()) {
+-            if (PositiveRef(lit) == x) {
+-              in_enforcement = true;
+-              break;
+-            }
++        ++num_enforcement_scans;
++        enforcement_scan_work += ct.enforcement_literal().size();
++        for (const int lit : ct.enforcement_literal()) {
++          if (PositiveRef(lit) == x) {
++            in_enforcement = true;
++            break;
+           }
+         }
+ 
+@@ -5848,6 +5852,10 @@
+       if (binary_search_work > 0) {
+         time_limit_->AdvanceDeterministicTime(1.5e-08 * binary_search_work);
+       }
++      if (num_enforcement_scans > 0) {
++        time_limit_->AdvanceDeterministicTime(2.2e-09 * enforcement_scan_work +
++                                              2.3e-08 * num_enforcement_scans);
++      }
+     }
+ 
+     // If a Boolean is used in enforcement, we prefer not to combine it with

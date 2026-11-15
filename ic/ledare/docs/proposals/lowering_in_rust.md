@@ -138,10 +138,12 @@ placed.proto have buffa crates.
   run. The lowering stays out of every extension, so a change to it reruns only
   what lowers. A crash in CP-SAT (an OR-Tools CHECK aborts its process) is
   reported by the caller, rather than ending the layout's process without a
-  word. One request per process also keeps CP-SAT's work independent of what the
-  process solved before (third_party/ortools/README.md). Each call costs a
-  process: its start, the request through a pipe, its decoding, the rules built
-  from the descriptor (`tech::Tech::new`), and the result back.
+  word. One request per process also kept CP-SAT's work independent of what the
+  process solved before, which a patch of OR-Tools' now keeps in any process
+  (third_party/ortools/README.md, "A solve's work and the solves before it on
+  its thread"). Each call costs a process: its start, the request through a
+  pipe, its decoding, the rules built from the descriptor (`tech::Tech::new`),
+  and the result back.
 - **A PyO3 function of bytes.** No process; the same crate in the caller's
   process. It can't be `_core`: `_core` isn't built in OR-Tools' configuration
   (third_party/ortools/native.bzl), and the programs of a block's checks, which
@@ -388,21 +390,24 @@ the Python took 35 s of CPU, the Rust of the default build 12 to 17 s, and with
 
 **A process for each request.** The Python lowers each request in a process of
 its own, as the program does, and the Rust. CP-SAT's deterministic time, the
-work, which the metric sums and holds to its budget (Exactness, "The work"), can
-differ in its last bits with what the same process solved before
-(third_party/ortools/README.md): a comparison that lowered request after request
-in one process gave, on the full recording at 7c, one native event's work a unit
-in the last place below what the Python gives of that request alone, which the
-Rust gives too (supplies_test's abutting cell). So a pool of worker processes
-makes the Python's runs, each started anew (`spawn`) and lowering one request
-before it exits, `--jobs` requests at a time on each side, 8 unless it says
-otherwise, and the comparison prints its verdicts in the recording's order. The
-workers hold BLAS and OpenMP to one thread (ic/ledare/threads.py), as each loads
-numpy anew, which took 3 s of CPU a process without and 0.2 s with. The cache's
-key reads how the runs are made, so that runs made in one process aren't read as
-theirs. The comparison of the full recording, its Python's runs made again, took
-about 5 minutes at 8 jobs, where the Python's runs alone took about 18 in one
-process.
+work, which the metric sums and holds to its budget (Exactness, "The work"),
+could differ in its last bits with what the same process solved before, until a
+patch of OR-Tools' (third_party/ortools/README.md, "A solve's work and the
+solves before it on its thread"): a comparison that lowered request after
+request in one process gave, on the full recording at 7c, one native event's
+work a unit in the last place below what the Python gives of that request alone,
+which the Rust gives too (supplies_test's abutting cell), and with the patch no
+work of the recording's calls moves with what its thread solved before. The
+comparison keeps a process for each request, as the program does. So a pool of
+worker processes makes the Python's runs, each started anew (`spawn`) and
+lowering one request before it exits, `--jobs` requests at a time on each side,
+8 unless it says otherwise, and the comparison prints its verdicts in the
+recording's order. The workers hold BLAS and OpenMP to one thread
+(ic/ledare/threads.py), as each loads numpy anew, which took 3 s of CPU a
+process without and 0.2 s with. The cache's key reads how the runs are made, so
+that runs made in one process aren't read as theirs. The comparison of the full
+recording, its Python's runs made again, took about 5 minutes at 8 jobs, where
+the Python's runs alone took about 18 in one process.
 
 **The small suite,** for good, is MR 11.8's curated corpus: about 20 requests
 from Ledare's own fixtures, one per path of the program, each kind of failure

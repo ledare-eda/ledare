@@ -4,6 +4,7 @@ load(":native.bzl", "NATIVE", "native_test")
 
 # The patches that MODULE.bazel's archive_override of OR-Tools applies.
 exports_files([
+    "deterministic_time_order.patch",
     "lp_solution_assumptions.patch",
     "module.patch",
     "protobuf_33.patch",
@@ -23,11 +24,13 @@ config_setting(
     visibility = ["//visibility:public"],
 )
 
-# The reproducers (README.md): of the three issues of 9.15's wrong answers,
-# and of the level-zero creep that ran 1506bf8c8 out of memory, which c243e84
+# The reproducers (README.md): of the three issues of 9.15's wrong answers;
+# of the level-zero creep that ran 1506bf8c8 out of memory, which c243e84
 # and its companions fixed upstream, each in a child process whose memory is
-# capped. In OR-Tools' configuration: a test binary, compatible with that
-# configuration alone, which the test runs there (native.bzl).
+# capped; and of the work that depended on the hash tables that the thread
+# allocated before, which deterministic_time_order.patch fixes, in a thread
+# for each state. In OR-Tools' configuration: a test binary, compatible with
+# that configuration alone, which the test runs there (native.bzl).
 cc_binary(
     name = "reproducers",
     testonly = True,
@@ -39,6 +42,7 @@ cc_binary(
     ],
     target_compatible_with = NATIVE,
     deps = [
+        "@abseil-cpp//absl/container:flat_hash_set",
         "@googletest//:gtest_main",
         "@or-tools//ortools/sat:cp_model_cc_proto",
         "@or-tools//ortools/sat:cp_model_solver",

@@ -1610,54 +1610,55 @@ conflicts, never in time, as a guard against a solve that runs away, not as a
 target, each limit set from measurement with stated headroom: 10 deterministic
 units and 100,000 conflicts a solve, and 110 units for a metric's solves in all;
 Bazel's timeouts stop a hang.** The units are CP-SAT's own count of its work,
-the same on every machine and at every load, so a solve that reaches a limit
-does so everywhere, and its error says to state some of the lowering's open
-choices ("The lowering decides every open choice inside one solve, ..."). Of the
-11,155 solves that lowering step 3 exported, the most that one took was 1.574
-units, 6.4 times below its limit; at OR-Tools 0ea2bb6cf, a solve of the 59
-layouts takes 1,881 conflicts at most, the double tail's on gf180mcuD, 53 times
-below the limit, and a test's 6,240, in 3.1 units, 16 times below: metric_test's
-minimum of a folded cascode tie-break that HiGHS 1.8.0 called infeasible; and
-the folded cascode's whole layout, every lowering's metrics, took 72.1 units. In
-step 1's ten layouts, drawn afresh, the most that a metric's solves took in all
-was 3.6 units, the folded cascode's, 5.5 times below the budget. The conflict
-limit is a deterministic backstop, as CP-SAT's deterministic time can
-misaccount: without presolve, its search tried a free column's values from the
-box's bottom one conflict at a time, and counted about 5e-7 units a conflict
-(third_party/ortools/README.md); presolve solves that model at once, and the
-conflict limit stopped such a search in about 11 s of CPU. A `Constraints`
-carries its metric's work on to the next one (`settle`). A limit is no target
-for a block's lowering to fit: it is set at about twice the most that every
-block's layout measured, and a block whose solve needs more states some of its
-choices, as the error says. With the vias' rooms, the rows' gaps and the orders
-in one solve (step 3 of proposals/lowering.md), the most that a metric's solves
-took in all, on the 59 layouts, was the current DAC's decide pass on gf180mcuD,
-44.2 units, 22.9 on sky130A, and under 7 everywhere else; the most that one
-solve took was 1.23 units, a run of 24 binary ties ("The metric solve breaks its
-ties in the graph's order"). With the pads' line ends and the connections
-counted by the rooms, the current DAC's decide pass on gf180mcuD took 53.2
-units, 22.0 on sky130A, and every other layout's lowering under 6 in all: the
-basis on which the budget was set, 110 units, 2.07 times that most; the 20
-before fit no decide pass of the current DAC's, which with each binary tie a
-solve of its own took 291.5 units. At OR-Tools 0ea2bb6cf, measured per call of
-the native solver rather than per metric in all, which wasn't measured again,
-the largest call of the 59 layouts' takes 17.8 units, the current DAC's on
-gf180mcuD, its levels in all, and of the tests' 17.9, 6.2 and 6.1 times below
-the budget. Every limit's failure propagates (`metric.WorkLimit`): nothing
-recovers from it by drawing other geometry, as the second cuts' recovery did
-before step 3, and the layout states choices where it says so. The 60 CPU-second
-and 300 wall-second budgets that these replace counted time, which depended on
-the machine and its load: a parallel run of the repository exhausted a 30-second
-wall limit, and then a 30 CPU-second one, on nominal geometry. A golden test of
-many size variants selects a larger Bazel test size and shards
-(`layout_golden_test`'s `size` and `shard_count`, as `ic/framework_tests`' do);
-the blocks' goldens, of their parameters only, are small. *Rejected:* budgets of
-CPU or wall-clock time (above); a limit set as a target, at the most that a
-layout needs (the next layout to need more would fail where nothing runs away);
-no limit (a solve that a block's open choices made too large would run until
-Bazel's timeout stopped it, saying nothing of which choices to state);
-deterministic time alone (it missed the climb above, which ran for as long as it
-was let, and any other that it misses would too).
+the same on every machine, at every load and whatever the thread solved before
+(a patch of OR-Tools' keeps the last, third_party/ortools/README.md), so a solve
+that reaches a limit does so everywhere, and its error says to state some of the
+lowering's open choices ("The lowering decides every open choice inside one
+solve, ..."). Of the 11,155 solves that lowering step 3 exported, the most that
+one took was 1.574 units, 6.4 times below its limit; at OR-Tools 0ea2bb6cf, a
+solve of the 59 layouts takes 1,881 conflicts at most, the double tail's on
+gf180mcuD, 53 times below the limit, and a test's 6,240, in 3.1 units, 16 times
+below: metric_test's minimum of a folded cascode tie-break that HiGHS 1.8.0
+called infeasible; and the folded cascode's whole layout, every lowering's
+metrics, took 72.1 units. In step 1's ten layouts, drawn afresh, the most that a
+metric's solves took in all was 3.6 units, the folded cascode's, 5.5 times below
+the budget. The conflict limit is a deterministic backstop, as CP-SAT's
+deterministic time can misaccount: without presolve, its search tried a free
+column's values from the box's bottom one conflict at a time, and counted about
+5e-7 units a conflict (third_party/ortools/README.md); presolve solves that
+model at once, and the conflict limit stopped such a search in about 11 s of
+CPU. A `Constraints` carries its metric's work on to the next one (`settle`). A
+limit is no target for a block's lowering to fit: it is set at about twice the
+most that every block's layout measured, and a block whose solve needs more
+states some of its choices, as the error says. With the vias' rooms, the rows'
+gaps and the orders in one solve (step 3 of proposals/lowering.md), the most
+that a metric's solves took in all, on the 59 layouts, was the current DAC's
+decide pass on gf180mcuD, 44.2 units, 22.9 on sky130A, and under 7 everywhere
+else; the most that one solve took was 1.23 units, a run of 24 binary ties ("The
+metric solve breaks its ties in the graph's order"). With the pads' line ends
+and the connections counted by the rooms, the current DAC's decide pass on
+gf180mcuD took 53.2 units, 22.0 on sky130A, and every other layout's lowering
+under 6 in all: the basis on which the budget was set, 110 units, 2.07 times
+that most; the 20 before fit no decide pass of the current DAC's, which with
+each binary tie a solve of its own took 291.5 units. At OR-Tools 0ea2bb6cf,
+measured per call of the native solver rather than per metric in all, which
+wasn't measured again, the largest call of the 59 layouts' takes 17.8 units, the
+current DAC's on gf180mcuD, its levels in all, and of the tests' 17.9, 6.2 and
+6.1 times below the budget. Every limit's failure propagates
+(`metric.WorkLimit`): nothing recovers from it by drawing other geometry, as the
+second cuts' recovery did before step 3, and the layout states choices where it
+says so. The 60 CPU-second and 300 wall-second budgets that these replace
+counted time, which depended on the machine and its load: a parallel run of the
+repository exhausted a 30-second wall limit, and then a 30 CPU-second one, on
+nominal geometry. A golden test of many size variants selects a larger Bazel
+test size and shards (`layout_golden_test`'s `size` and `shard_count`, as
+`ic/framework_tests`' do); the blocks' goldens, of their parameters only, are
+small. *Rejected:* budgets of CPU or wall-clock time (above); a limit set as a
+target, at the most that a layout needs (the next layout to need more would fail
+where nothing runs away); no limit (a solve that a block's open choices made too
+large would run until Bazel's timeout stopped it, saying nothing of which
+choices to state); deterministic time alone (it missed the climb above, which
+ran for as long as it was let, and any other that it misses would too).
 
 **The metric solve runs CP-SAT, OR-Tools' solver, at a pinned commit of its
 main, behind a native boundary: C++ builds each model from arrays that Python
