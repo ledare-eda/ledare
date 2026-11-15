@@ -20,7 +20,7 @@ from ic.ledare.layout.routing.lowering.constraints import (
     Difference,
     in_64_bits,
 )
-from ic.ledare.layout.routing.lowering.least_gaps import held_alike
+from ic.ledare.layout.routing.lowering.least_gaps import _gap_held, held_alike
 from ic.ledare.layout.routing.lowering.placing import um
 from ic.ledare.layout.routing.lowering.rows import Frame, Object, Row, Rows
 from ic.ledare.layout.rows.facing import Facing, facing
@@ -113,7 +113,10 @@ def _moved(
 ) -> tuple[dict[str, Shape], dict[str, Object]]:
     """``pins`` and ``objects`` where the rows ``placed`` stand ``moved``:
     each that moves with a row (``_row_of``) by as much as the row, and
-    across by as much as its frame."""
+    across by as much as its frame; refused where it moves past the 64 bits
+    in which a shape holds its rectangle, a value derived from the request
+    that the lowering doesn't take (decisions/authored_routing.md, "The
+    lowering's requests and its results ... are messages ...")."""
     across = {
         f.name: m.offset - f.offset
         for f, m in zip(placed.frames, moved.frames, strict=True)
@@ -122,18 +125,29 @@ def _moved(
         r.name: (across.get(r.frame, 0), m.offset - r.offset)
         for r, m in zip(placed.rows, moved.rows, strict=True)
     }
+
+    def held(rect: Rect, by: tuple[int, int], what: str) -> Rect:
+        # ``rect`` moved ``by``, refused past 64 bits.
+        moved = rect.moved(*by)
+        if not all(in_64_bits(v) for v in (moved.x0, moved.y0, moved.x1, moved.y1)):
+            raise LayoutError(
+                f"{what}: moved with its row to {moved}, past the 64 bits in which "
+                "a shape holds its rectangle"
+            )
+        return moved
+
     windows = {name: shape.rect for name, shape in placed.pins.items()}
     new_pins: dict[str, Shape] = {}
     for name, shape in pins.items():
         row = _row_of(placed, name, shape.rect, windows)
         dx, dy = by[row] if row is not None else (0, 0)
-        new_pins[name] = replace(shape, rect=shape.rect.moved(dx, dy))
+        new_pins[name] = replace(shape, rect=held(shape.rect, (dx, dy), f"pin {name}"))
     new_objects: dict[str, Object] = {}
     bounds = {name: o.rect for name, o in placed.objects.items()}
     for name, o in objects.items():
         row = _row_of(placed, name, o.rect, bounds)
         dx, dy = by[row] if row is not None else (0, 0)
-        new_objects[name] = replace(o, rect=o.rect.moved(dx, dy))
+        new_objects[name] = replace(o, rect=held(o.rect, (dx, dy), f"object {name}"))
     return new_pins, new_objects
 
 
@@ -525,7 +539,8 @@ def frame_gaps_at(
 ) -> tuple[tuple[int, ...], tuple[int, ...]] | None:
     """The gaps between each frame's rows (``Rows.adjacent``) and
     between the frames, left to right, where ``at`` puts the rows' and the
-    frames' offsets; None where it puts every one where it stands."""
+    frames' offsets; None where it puts every one where it stands. Each
+    refused past the 64 bits in which the decision holds it."""
     rows = placed.rows
 
     def y(r: Row) -> int:
@@ -537,11 +552,18 @@ def frame_gaps_at(
     if not any(y(r) for r in rows) and not any(x(f) for f in placed.frames):
         return None
     gaps = tuple(
-        rows[u].envelope.y0 - rows[v].envelope.y1 + y(rows[u]) - y(rows[v])
+        _gap_held(
+            f"{rows[u].name} to {rows[v].name}",
+            rows[u].envelope.y0 - rows[v].envelope.y1 + y(rows[u]) - y(rows[v]),
+        )
         for u, v in placed.adjacent
     )
     apart = tuple(
-        b.envelope.x0 - a.envelope.x1 + x(b) - x(a) for a, b in pairwise(placed.frames)
+        _gap_held(
+            f"frame {a.name} to frame {b.name}",
+            b.envelope.x0 - a.envelope.x1 + x(b) - x(a),
+        )
+        for a, b in pairwise(placed.frames)
     )
     return gaps, apart
 
@@ -555,12 +577,16 @@ def gaps_at(
     """The gaps between ``placed``'s rows, top to bottom, where ``at`` puts
     the rows whose offsets' variables ``names`` give, top to bottom, each
     that it doesn't name where it stands (``rows_at``); None where it puts
-    every row where it stands."""
+    every row where it stands. Each refused past the 64 bits in which the
+    decision holds it."""
     moved = {n: at[n] - rows_at[n] for n in names if n in at}
     if not any(moved.values()):
         return None
     return tuple(
-        upper.envelope.y0 - lower.envelope.y1 + moved.get(u, 0) - moved.get(v, 0)
+        _gap_held(
+            f"{upper.name} to {lower.name}",
+            upper.envelope.y0 - lower.envelope.y1 + moved.get(u, 0) - moved.get(v, 0),
+        )
         for upper, lower, u, v in zip(placed.rows, placed.rows[1:], names, names[1:])
     )
 

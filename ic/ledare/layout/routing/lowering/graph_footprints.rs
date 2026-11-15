@@ -199,6 +199,40 @@ impl Pads {
         out
     }
 
+    /// The pads at each node of the vias whose cuts the solve chooses as
+    /// `chosen` draws them (`_chosen_pads`' `caps`): each node's other pads,
+    /// in their order, then each via's of its chosen option, those at the
+    /// via whole and those of the metals that another node reaches. None of
+    /// them is a first option's pad any longer.
+    pub fn choose(&mut self, chosen: &Ordered<String, usize>) {
+        let at: Vec<(String, Vec<String>)> = self
+            .choice_at
+            .iter()
+            .map(|(n, vias)| (n.clone(), vias.clone()))
+            .collect();
+        for (node, vias) in at {
+            let mut found: Vec<Shape> = self.unchosen(&node).cloned().collect();
+            for v in &vias {
+                let choice = &self.chosen_of.get(v.as_str()).expect("a via's choice").0;
+                let k = *chosen.get(choice.name.as_str()).expect("a chosen option");
+                let option = &self
+                    .option_pads
+                    .get(v.as_str())
+                    .expect("a via's pads by option")[k];
+                let layers = self.layers.get(&node).expect("a node's metals");
+                found.extend(
+                    option
+                        .iter()
+                        .filter(|s| node == *v || layers.contains(&s.layer))
+                        .cloned(),
+                );
+            }
+            self.choice_caps
+                .insert(node.clone(), vec![false; found.len()]);
+            self.caps.insert(node, found);
+        }
+    }
+
     /// The choices of the vias whose pads `caps` holds at `at`, each once,
     /// in the order found (`choices_at`).
     pub fn choices_at(&self, at: &[&str]) -> Vec<CutChoice> {

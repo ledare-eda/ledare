@@ -138,9 +138,10 @@ placed.proto have buffa crates.
   run. The lowering stays out of every extension, so a change to it reruns only
   what lowers. A crash in CP-SAT (an OR-Tools CHECK aborts its process) is
   reported by the caller, rather than ending the layout's process without a
-  word. Each call costs a process: its start, the request through a pipe, its
-  decoding, the rules built from the descriptor (`tech::Tech::new`), and the
-  result back.
+  word. One request per process also keeps CP-SAT's work independent of what the
+  process solved before (third_party/ortools/README.md). Each call costs a
+  process: its start, the request through a pipe, its decoding, the rules built
+  from the descriptor (`tech::Tech::new`), and the result back.
 - **A PyO3 function of bytes.** No process; the same crate in the caller's
   process. It can't be `_core`: `_core` isn't built in OR-Tools' configuration
   (third_party/ortools/native.bzl), and the programs of a block's checks, which
@@ -388,19 +389,20 @@ the Python took 35 s of CPU, the Rust of the default build 12 to 17 s, and with
 **A process for each request.** The Python lowers each request in a process of
 its own, as the program does, and the Rust. CP-SAT's deterministic time, the
 work, which the metric sums and holds to its budget (Exactness, "The work"), can
-differ in its last bits with what the same process solved before: a comparison
-that lowered request after request in one process gave, on the full recording at
-7c, one native event's work a unit in the last place above what the Python gives
-of that request alone, which the Rust gives too (supplies_test's abutting cell).
-So a pool of worker processes makes the Python's runs, each started anew
-(`spawn`) and lowering one request before it exits, `--jobs` requests at a time
-on each side, 8 unless it says otherwise, and the comparison prints its verdicts
-in the recording's order. The workers hold BLAS and OpenMP to one thread
-(ic/ledare/threads.py), as each loads numpy anew, which took 3 s of CPU a
-process without and 0.2 s with. The cache's key reads how the runs are made, so
-that runs made in one process aren't read as theirs. The comparison of the full
-recording, its Python's runs made again, took about 5 minutes at 8 jobs, where
-the Python's runs alone took about 18 in one process.
+differ in its last bits with what the same process solved before
+(third_party/ortools/README.md): a comparison that lowered request after request
+in one process gave, on the full recording at 7c, one native event's work a unit
+in the last place below what the Python gives of that request alone, which the
+Rust gives too (supplies_test's abutting cell). So a pool of worker processes
+makes the Python's runs, each started anew (`spawn`) and lowering one request
+before it exits, `--jobs` requests at a time on each side, 8 unless it says
+otherwise, and the comparison prints its verdicts in the recording's order. The
+workers hold BLAS and OpenMP to one thread (ic/ledare/threads.py), as each loads
+numpy anew, which took 3 s of CPU a process without and 0.2 s with. The cache's
+key reads how the runs are made, so that runs made in one process aren't read as
+theirs. The comparison of the full recording, its Python's runs made again, took
+about 5 minutes at 8 jobs, where the Python's runs alone took about 18 in one
+process.
 
 **The small suite,** for good, is MR 11.8's curated corpus: about 20 requests
 from Ledare's own fixtures, one per path of the program, each kind of failure
@@ -1009,6 +1011,46 @@ else of `//...` reruns.
     ask for the keep-off; 8 more first requests are the same, the refusals of
     single cuts that the single-cut pass's drawing reads; and the drawing
     requests stop at their start.
+
+    7c is in too: array_rule whole, the new crate `array_rule` (the decide
+    pass's selection, `selected` with `_array_rule` and `_arrays_near`, on the
+    crate `raster`; `check_clusters`, which the drawing calls, and the test-only
+    `unspaced_arrays`, held by unit tests); sides whole (the crate `sides`:
+    `near_sides`, the pads that a room brings near other shapes, and
+    `side_choice`); row_places' decision's gaps (`gaps_at`, `frame_gaps_at`),
+    `moves` and the drawing request's pins and objects moved again with the rows
+    (`moved_again`, `_moved`, `_strays`); assembly's `_near_pairs`,
+    `_chosen_pads` and `_decided`, and the draw pass's sides; and passes.py's
+    `_lower_cut_choices`, `_lower_decided`, `_draw_pass` and `_decision`, and
+    `drawing`'s preamble. A first request runs its decide pass to its decision,
+    or, where it leaves every row where it stands, its draw pass, and a drawing
+    request its draw pass, each through its fills and its proof, Unproven where
+    the proof lacks a separation, and stops at its cuts (`contact_cuts`, step
+    8). Refused in both programs, in the same words: a shape's width that the
+    pads' sides give the rules' wide metal past the 64 bits in which they take
+    it (`_near_pair`, a bare OverflowError before); a decision's gap past the 64
+    bits in which its message holds it (`gaps_at`, `frame_gaps_at`), as a room's
+    is; a pin or an object that the drawing request moves again with its row
+    past 64 bits (`_moved`), a new restriction of the input, as 7b's
+    `_moved_with_rows` is; a pass's selection's gap a grid step past a cut
+    layer's arrays' reach past the 64 bits in which its message holds it, where
+    the discovery holds it, once the orders that read it are stated, whose
+    differences the Constraints refuse first (`gaps_held`; before, the trace's
+    message raised a bare ValueError as it took it, and the Rust overflowed);
+    and a member of a drawing request's decision's choices that names no via of
+    the graph (`_members_checked`, a bare KeyError before). The arrays' rule
+    computes its sums of the descriptor's reach, size, space and grid exactly,
+    as the Python's int, so that both programs meet the same refusal. On the
+    full recording, of its 2,262 requests, 805 are the same, 0 differ, 0 are
+    malformed, and 1,457 are not yet. The same are 552 decisions, 149 failures,
+    68 more than 7b's (65 first requests', the draw pass's Unproven among them,
+    and 3 drawing requests' conflicts), and the 104 rooms. Every drawing request
+    that asks for no keep-off (552) and every first request that draws (822: 88
+    whose decide pass draws, as nothing is open, and 734 whose draw pass does)
+    stops at its cuts, every event before them the same; the 83 that ask for the
+    keep-off stop at it. One of those first requests, supplies_test's abutting
+    cell, differed while the comparison lowered every request's Python in one
+    process ("A process for each request").
 
 08. **Realization and the passes,** about 4,140 lines: cuts, cut_room,
     realization, assembly and passes, but what step 7 brings of them (the fills

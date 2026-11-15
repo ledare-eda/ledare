@@ -267,7 +267,7 @@ fn lowered(request: Converted, traces: &mut Option<Traces>) -> Result<lowering::
     };
     let found = match &request {
         Converted::First(first) => passes::first(first, &mut tracing),
-        Converted::Drawing(drawing) => passes::drawing(drawing),
+        Converted::Drawing(drawing) => passes::drawing(drawing, &mut tracing),
         Converted::Room(room) => passes::room_of(room, &mut tracing),
         Converted::NeededRoom(needed) => passes::needed_room(needed, &mut tracing),
     };

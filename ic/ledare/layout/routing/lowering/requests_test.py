@@ -8,7 +8,9 @@ the drawing request reads nothing of the first's in process but its
 request; and the drawing request, with the first and its decision, goes
 through its message and back (messages.py) and draws the same, and so does
 each edit of its message that the records could hold otherwise and that
-the lowering reads as it is. The
+the lowering reads as it is, a decision's members that name the graph's
+vias however they fall among its choices among them; one that names no
+via is refused. The
 decisions carry each field filled, between them: the cuts chosen and the
 single-cut pass's choices, targets and stated vias, the orders that a
 picture's completion took (`own`), the gaps between frames, the arrays'
@@ -409,6 +411,10 @@ class RequestsTest(unittest.TestCase):
             if len(c.options[0].ways) == 2
         ]
         self.assertTrue(two, "a choice whose options take two cuts")
+        self.assertEqual(
+            [[m.via for m in c.members] for c in written.decision.choices],
+            [["v"], ["u"]],
+        )
         rows = written.first.placed.native_rows
         self.assertTrue(rows.objects and rows.reaches and len(rows.stated) == 2)
 
@@ -435,6 +441,17 @@ class RequestsTest(unittest.TestCase):
             # The first option's second cut another way than its first.
             ways = m.decision.choices[two[0]].options[0].ways
             ways[1].way = 2 if ways[0].way == 1 else 1
+
+        def twice(m: Any) -> None:
+            # The first choice's member twice.
+            members = m.decision.choices[0].members
+            members.add().CopyFrom(members[0])
+
+        def in_two(m: Any) -> None:
+            # The first choice's member the second's too.
+            m.decision.choices[1].members.add().CopyFrom(
+                m.decision.choices[0].members[0]
+            )
 
         for name, edit in (
             ("an option's cuts in another order", reordered),
@@ -464,6 +481,18 @@ class RequestsTest(unittest.TestCase):
             (
                 "an alignment where no frames stand",
                 both(lambda r: r.align.rows.rows.append("gone")),
+            ),
+            # A decision's members that name the graph's vias, however they
+            # fall among its choices (passes._members_checked).
+            ("a member twice in its choice", twice),
+            ("a via of two choices", in_two),
+            (
+                "a choice of no member",
+                lambda m: m.decision.choices[0].ClearField("members"),
+            ),
+            (
+                "a via of no choice",
+                lambda m: setattr(m.decision.choices[0].members[0], "via", "u"),
             ),
         ):
             with self.subTest(name):
@@ -514,6 +543,30 @@ class RequestsTest(unittest.TestCase):
                     self.assertIn("as placed, pinned", str(found))
                 else:
                     self.assertIsInstance(found, (Decision, Drawn))
+
+    def test_a_member_that_names_no_via_is_refused(self) -> None:
+        # A decision's choice whose member names no via of the graph, but no
+        # node, a pin or a segment, which the draw pass read as a via's, a
+        # KeyError (passes._members_checked), on STACKED's on the rows.
+        layout, native = _rows()
+        written = _drawing_message(_on(layout, native, STACKED, VIAS_PINS))
+        first = written.decision.choices[0].name
+        for member in ("absent", "w0", "w"):
+            with self.subTest(member=member):
+                message = _edited(
+                    written,
+                    lambda m, member=member: setattr(
+                        m.decision.choices[0].members[0], "via", member
+                    ),
+                )
+                decoded = messages.drawing_of_message(message)
+                with self.assertRaises(LayoutError) as raised:
+                    passes.drawing(decoded)
+                self.assertEqual(
+                    str(raised.exception),
+                    f"{decoded.first.circuit.name}: the decision's choice {first!r} "
+                    f"has member {member!r}, which names no via of the graph",
+                )
 
     def test_an_alignment_past_its_frames_is_taken_and_drawn(self) -> None:
         # An alignment by the rows named, one per frame, with one more

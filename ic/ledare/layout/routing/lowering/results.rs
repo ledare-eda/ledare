@@ -62,15 +62,18 @@ pub struct Before {
 
 /// The arrays' rule as the one solve holds it (`Clusters`): the pairs of
 /// vias, by cut layer, that it holds apart; each such layer's array's space
-/// and a grid step past its reach (`gaps`); the vias whose own cuts on a
-/// layer stand nearer than the array's space, by via and layer (`tight`);
+/// and a grid step past its reach (`gaps`), the latter exact, as the
+/// Python's int, which a pass refuses past 64 bits only once the orders
+/// that read it are stated (`array_rule::gaps_held`); the vias whose own
+/// cuts on a layer stand nearer than the array's space, by via and layer
+/// (`tight`);
 /// and the vias that it holds apart from cuts drawn before the routing, by
 /// via and layer (`before`), which the placed objects that hold those cuts
 /// name.
 #[derive(Clone, Debug, Default)]
 pub struct Clusters {
     pub pairs: BTreeSet<(String, BTreeSet<String>)>,
-    pub gaps: Ordered<String, (i64, i64)>,
+    pub gaps: Ordered<String, (i64, i128)>,
     pub tight: BTreeSet<(String, String)>,
     pub before: Ordered<(String, String), Before>,
 }
@@ -82,7 +85,7 @@ impl Clusters {
     /// `tight` held at a room of two here too. Panics where the layer of a
     /// pair that it holds has no gaps, where the Python raises KeyError,
     /// which the decoding refuses.
-    pub fn gap(&self, a: &Footprint, b: &Footprint, tight: &BTreeSet<(String, String)>) -> i64 {
+    pub fn gap(&self, a: &Footprint, b: &Footprint, tight: &BTreeSet<(String, String)>) -> i128 {
         if a.layer != b.layer || a.owner == b.owner {
             return 0;
         }
@@ -101,7 +104,7 @@ impl Clusters {
         {
             return past;
         }
-        space
+        space.into()
     }
 
     /// The gap that the rule holds between `a`, a cut of a via of the
@@ -116,7 +119,7 @@ impl Clusters {
         a: &Footprint,
         b: &Footprint,
         tight: &BTreeSet<(String, String)>,
-    ) -> i64 {
+    ) -> i128 {
         let own = (a.owner.clone(), a.layer.clone());
         let held = match self.before.get(&own) {
             Some(held) => held,
@@ -129,7 +132,7 @@ impl Clusters {
         if held.crowded || self.tight.contains(&own) || tight.contains(&own) {
             return past;
         }
-        space
+        space.into()
     }
 
     /// The rule where each of `choices` with one option takes it (`held`):
@@ -149,7 +152,7 @@ impl Clusters {
         held
     }
 
-    fn layer_gaps(&self, layer: &str) -> (i64, i64) {
+    fn layer_gaps(&self, layer: &str) -> (i64, i128) {
         *self
             .gaps
             .get(&layer.to_string())

@@ -136,53 +136,126 @@ fn a_malformed_request_is_1_in_lower_pys_words() {
     assert!(!here.join("out.binpb").exists());
 }
 
+/// A first request on sky130A of a wire up m1 from pin p to pin q, 10 um
+/// apart, beside metal of their net drawn before the routing 100 nm to its
+/// right, joined to both pins (past_64_bits_test.py's `_tall_request` at a
+/// height of 10 um): its decide pass draws, which the port doesn't lower
+/// yet.
+fn wire_request() -> lowering::Request {
+    use cell_rust_proto::ledare::{Rect, Shape};
+    use circuit_rust_proto::ledare::{Netlist, Port, module, port};
+    use graph_rust_proto::ledare::routing::__buffa::oneof::node::Kind as NodeKind;
+    use graph_rust_proto::ledare::routing::{Node, Pin, Segment, pin, segment};
+    let rect = |x0, y0, x1, y1| Rect {
+        x0,
+        y0,
+        x1,
+        y1,
+        ..Default::default()
+    };
+    let shape = |r: Rect| Shape {
+        layer: "m1".into(),
+        net: "x".into(),
+        rect: buffa::MessageField::some(r),
+        ..Default::default()
+    };
+    let h = 10_000;
+    let mut m = lowering::Request {
+        completion: buffa::EnumValue::from(lowering::request::Completion::RULE),
+        rules: buffa::MessageField::some(sky130a()),
+        ..Default::default()
+    };
+    let circuit = m.circuit.get_or_insert_default();
+    circuit.name = "review".into();
+    let module = circuit.module.get_or_insert_default();
+    module.name = "review".into();
+    module.kind = buffa::EnumValue::from(module::Kind::MANUFACTURABLE);
+    module.ports.push(Port {
+        name: "x".into(),
+        direction: buffa::EnumValue::from(port::Direction::INOUT),
+        ..Default::default()
+    });
+    module.body = Some(module::Body::Netlist(Box::new(Netlist {
+        nets: vec!["x".into()],
+        ..Default::default()
+    })));
+    let placed = m.placed.get_or_insert_default();
+    for r in [
+        rect(240, -h, 380, h),
+        rect(0, -h, 380, -h + 140),
+        rect(0, h - 140, 380, h),
+    ] {
+        placed.shapes.push(shape(r));
+    }
+    placed.extent = buffa::MessageField::some(rect(0, -h, 380, h));
+    let graph = m.graph.get_or_insert_default();
+    for (name, y0, y1) in [("p", -h, -h + 140), ("q", h - 140, h)] {
+        m.pins.push(placed_rust_proto::ledare::rows::Pin {
+            name: name.into(),
+            shape: buffa::MessageField::some(shape(rect(0, y0, 140, y1))),
+            ..Default::default()
+        });
+        graph.nodes.push(Node {
+            kind: Some(NodeKind::Pin(Box::new(Pin {
+                name: name.into(),
+                source: name.into(),
+                native_area: buffa::EnumValue::from(pin::NativeArea::OFF),
+                ..Default::default()
+            }))),
+            ..Default::default()
+        });
+    }
+    graph.segments.push(Segment {
+        name: "wire".into(),
+        layer: "m1".into(),
+        start: "p".into(),
+        end: "q".into(),
+        direction: buffa::EnumValue::from(segment::Direction::UP),
+        ..Default::default()
+    });
+    m.objects.get_or_insert_default();
+    m
+}
+
 #[test]
 fn a_request_that_it_cant_lower_yet_is_3_its_trace_begun() {
-    // The written drawing request, its rules sky130A's, and its first
-    // request, which the conversion takes, without its order, which names
-    // an object that the request doesn't hold: its trace its single-cut
-    // pass's assembly's event and its discovery's, its one row solving
-    // nothing, and its decide pass's assembly's, before the arrays'
-    // selection, which the port doesn't lower yet; and the drawing's none,
-    // which the port doesn't begin.
-    let mut drawing = lowering::Drawing::decode_from_slice(&drawing()).expect("the drawing");
-    drawing.first.get_or_insert_default().rules = buffa::MessageField::some(sky130a());
-    let mut first = drawing.first.as_option().expect("a first request").clone();
-    first.graph.get_or_insert_default().orders.clear();
+    // A wire between two pins (`wire_request`), whose decide pass draws,
+    // which the port doesn't lower yet: its trace the single-cut pass's
+    // assembly's event and its discovery's, and the decide pass's, as the
+    // Python's (scratch/step7c/probe.py's `tall_kinds`).
     let here = directory("not_yet");
-    for (request, entry, events) in [
+    let message = lowering::LoweringRequest {
+        request: Some(Kind::First(Box::new(wire_request()))),
+        ..Default::default()
+    };
+    let (status, out, err) = ran(
+        &["--trace=first", "-", "-"],
+        &here,
+        &message.encode_to_vec(),
+    );
+    assert_eq!(
+        (status, out.len(), err),
+        (3, 0, "lower: first not yet ported\n".to_string())
+    );
+    let written = std::fs::read(here.join("first").join("0.first.binpb")).expect("its trace");
+    let trace = Trace::decode_from_slice(&written).expect("a trace");
+    use trace_rust_proto::ledare::routing::__buffa::oneof::event::Kind as Event;
+    let kinds: Vec<&str> = trace
+        .events
+        .iter()
+        .map(|e| match &e.kind {
+            Some(Event::Assembled(_)) => "assembled",
+            Some(Event::Discovered(_)) => "discovered",
+            _ => "another",
+        })
+        .collect();
+    assert_eq!(
+        (trace.entry.as_str(), kinds.as_slice()),
         (
-            Kind::First(Box::new(first)),
             "first",
-            &["assembled", "discovered", "assembled"][..],
-        ),
-        (Kind::Drawing(Box::new(drawing)), "drawing", &[][..]),
-    ] {
-        let message = lowering::LoweringRequest {
-            request: Some(request),
-            ..Default::default()
-        };
-        let traces = here.join(entry);
-        let trace_arg = format!("--trace={entry}");
-        let (status, out, err) = ran(&[&trace_arg, "-", "-"], &here, &message.encode_to_vec());
-        assert_eq!(
-            (status, out.len(), err),
-            (3, 0, format!("lower: {entry} not yet ported\n"))
-        );
-        let written = std::fs::read(traces.join(format!("0.{entry}.binpb"))).expect("its trace");
-        let trace = Trace::decode_from_slice(&written).expect("a trace");
-        use trace_rust_proto::ledare::routing::__buffa::oneof::event::Kind as Event;
-        let kinds: Vec<&str> = trace
-            .events
-            .iter()
-            .map(|e| match &e.kind {
-                Some(Event::Assembled(_)) => "assembled",
-                Some(Event::Discovered(_)) => "discovered",
-                _ => "another",
-            })
-            .collect();
-        assert_eq!((trace.entry.as_str(), kinds.as_slice()), (entry, events));
-    }
+            &["assembled", "discovered", "assembled", "discovered"][..]
+        )
+    );
 }
 
 #[test]

@@ -770,7 +770,7 @@ fn lane_metal<S: Solver + Clone>(
                             access.name, own.layer, own.rect
                         ),
                     )?);
-                if !separated(proofs, foot, &theirs, gap, None)? {
+                if !separated(proofs, foot, &theirs, gap.into(), None)? {
                     clear = false;
                     break;
                 }
@@ -1242,6 +1242,10 @@ pub fn order_differences(
                         least.by
                     );
                 }
+                // Exact from here, as the arrays' gap may pass 64 bits,
+                // which the Constraints refuse where they hold the
+                // difference.
+                let mut gap = i128::from(gap);
                 let array = spaces
                     .clustered
                     .gap(first, second, &no_tight)
@@ -1256,7 +1260,7 @@ pub fn order_differences(
                     };
                     why = format!(
                         "{reason}, {} um apart on {on_layer} as cuts of an array",
-                        um(gap.into())
+                        um(gap)
                     );
                 }
                 let (high, low) = if x {
@@ -1267,12 +1271,12 @@ pub fn order_differences(
                 let kept = if !of.is_empty() && own == 0 {
                     gap
                 } else {
-                    gap.max(tech.grid())
+                    gap.max(tech.grid().into())
                 };
                 out.push(Wide {
                     before: high.variable.clone(),
                     after: low.variable.clone(),
-                    distance: high.offset - low.offset + i128::from(kept),
+                    distance: high.offset - low.offset + kept,
                     reason: why,
                     names: vec![a.clone(), b.clone()],
                 });

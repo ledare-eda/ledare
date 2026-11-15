@@ -15,7 +15,11 @@ from ic.ledare.layout.errors import LayoutError
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.routing.graph import AccessBound, Graph, Pin
 from ic.ledare.layout.routing.lowering import graph_footprints, placing, proofs, reading
-from ic.ledare.layout.routing.lowering.array_rule import check_clusters, selected
+from ic.ledare.layout.routing.lowering.array_rule import (
+    check_clusters,
+    gaps_held,
+    selected,
+)
 from ic.ledare.layout.routing.lowering.constraints import Constraints, in_64_bits
 from ic.ledare.layout.routing.lowering.cuts import contact_cuts
 from ic.ledare.layout.routing.lowering.graph_footprints import Assembled
@@ -299,9 +303,10 @@ def _orders_opened(
     dry: bool,
 ) -> _Orders:
     """The clusters that the arrays' rule holds, ``clustered``, else the
-    decide pass's selection (`selected`), but in the single-cut pass; and
-    the orders that the graph leaves open, where the pass is ``completing``
-    (`_Orders`)."""
+    decide pass's selection (`selected`), but in the single-cut pass, its
+    gaps refused past 64 bits where the discovery holds them (`gaps_held`);
+    and the orders that the graph leaves open, where the pass is
+    ``completing`` (`_Orders`)."""
     request = read.request
     graph, terminals, continued, places, objects, base_shapes, spaced = (
         read.graph,
@@ -366,6 +371,10 @@ def _orders_opened(
             joined=read.joined,
         )
         found = replace(found, candidates=candidates)
+    if found.clusters is not None:
+        # The selection's gaps, which the discovery holds in 64 bits, once
+        # the orders that read them are stated.
+        gaps_held(found.clusters)
     return _Orders(clustered, opened, order_ties, found)
 
 

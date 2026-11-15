@@ -708,7 +708,7 @@ fn two_points_are_proven_apart_by_the_differences_or_the_metric() {
         (Expr::new("q", 0), Expr::new("a", 0), 0),
     ];
     let answers = |cs: &mut Constraints<metric::Native>,
-                   cases: &[(Expr, Expr, i64)],
+                   cases: &[(Expr, Expr, i128)],
                    metric: bool| {
         let found: Vec<&str> = cases
             .iter()

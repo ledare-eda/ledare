@@ -543,7 +543,7 @@ fn clusters_of(message: &lowering::Clusters, field: &str) -> Result<Clusters, St
         message
             .gaps
             .iter()
-            .map(|g| Ok((g.layer.clone(), (g.space, g.past)))),
+            .map(|g| Ok((g.layer.clone(), (g.space, i128::from(g.past))))),
         |k| repr(k),
     )?;
     let tight = members(

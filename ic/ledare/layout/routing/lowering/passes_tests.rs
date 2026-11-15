@@ -1,8 +1,8 @@
 //! The passes' entries as far as the port goes, each answer the Python's
 //! from a scratch run of the same request (scratch/step7b/probe.py's
-//! `passes_cases`), its library made to stop where the Rust does: the
-//! decide pass's selection, a drawing's realization and the keep-off that
-//! something asks for.
+//! `passes_cases`), its library made to stop where the Rust does: a pass
+//! that draws at its cuts (`contact_cuts`, step 8), after its fills and its
+//! proof, and the keep-off that something asks for.
 //! A first request, the room of its failure and the room that it needs,
 //! of the reading's request (`request_testing::rich`) without its order,
 //! and of each of its edits: of the rows, in a stack and in frames side by
@@ -17,7 +17,10 @@
 //! the Python's result and events, which room_cases.py writes in the build;
 //! and the room's builds of a failed lowering's constraints, without a
 //! solve; and the review's frames past 64 bits, and a wire and metal of
-//! its net that face each other along more than 64 bits.
+//! its net that face each other along more than 64 bits. And the curated
+//! corpus's first and drawing requests and those of a few of the lowering's
+//! tests, each the Python's outcome and events, stopped where the port
+//! stops, which decided_cases.py writes in the build.
 
 use buffa::Message;
 use lowering_rust_proto::ledare::lowering;
@@ -491,9 +494,9 @@ const EXPECTED: &[(&str, &str, &str, &str, &str)] = &[
     (
         "base",
         "first",
-        "not yet",
-        "",
-        "9 dc52fdf4e81c5bfecf2e4ba82abede528ae99bade8d2f80d66cb8b45369846a1",
+        "refused GEOMETRY: v: native metal rules out every room for its cuts: pa's native pin window holds no pad of x",
+        "325f0802125b763a206e6174697665206d6574616c2072756c6573206f757420657665727920726f6f6d20666f722069747320637574733a2070612773206e61746976652070696e2077696e646f7720686f6c6473206e6f20706164206f662078",
+        "10 158c77bac00106e434ac2e18695428e8973ba085a9089780c7bc632ec8c0760b",
     ),
     (
         "base",
@@ -512,9 +515,9 @@ const EXPECTED: &[(&str, &str, &str, &str, &str)] = &[
     (
         "frames",
         "first",
-        "not yet",
-        "",
-        "9 f018bdf029b47dd531a13560759c967feee370b95cfd0563d56b3ec8918c3f4e",
+        "refused GEOMETRY: v: native metal rules out every room for its cuts: pa's native pin window holds no pad of x",
+        "325f0802125b763a206e6174697665206d6574616c2072756c6573206f757420657665727920726f6f6d20666f722069747320637574733a2070612773206e61746976652070696e2077696e646f7720686f6c6473206e6f20706164206f662078",
+        "10 63db1fdbd9577571896d98d4cd255d9f853f2d75b4992afe078ad57eea17b417",
     ),
     (
         "frames",
@@ -533,9 +536,9 @@ const EXPECTED: &[(&str, &str, &str, &str, &str)] = &[
     (
         "frame of two rows, no gap stated",
         "first",
-        "not yet",
-        "",
-        "10 e24fe7b840f1fba17cdb3916d047119c1a8afb96269cbf9dc0995b1e20fe215b",
+        "refused GEOMETRY: v: native metal rules out every room for its cuts: pa's native pin window holds no pad of x",
+        "325f0802125b763a206e6174697665206d6574616c2072756c6573206f757420657665727920726f6f6d20666f722069747320637574733a2070612773206e61746976652070696e2077696e646f7720686f6c6473206e6f20706164206f662078",
+        "11 2d3e765495aa3ddf4d3792b22e04652ae0e2793f2a588f4995613b0d5067714e",
     ),
     (
         "frame of two rows, no gap stated",
@@ -596,9 +599,9 @@ const EXPECTED: &[(&str, &str, &str, &str, &str)] = &[
     (
         "frames pinned",
         "first",
-        "not yet",
-        "",
-        "9 f018bdf029b47dd531a13560759c967feee370b95cfd0563d56b3ec8918c3f4e",
+        "refused GEOMETRY: v: native metal rules out every room for its cuts: pa's native pin window holds no pad of x",
+        "325f0802125b763a206e6174697665206d6574616c2072756c6573206f757420657665727920726f6f6d20666f722069747320637574733a2070612773206e61746976652070696e2077696e646f7720686f6c6473206e6f20706164206f662078",
+        "10 63db1fdbd9577571896d98d4cd255d9f853f2d75b4992afe078ad57eea17b417",
     ),
     (
         "frames pinned",
@@ -785,9 +788,9 @@ const EXPECTED: &[(&str, &str, &str, &str, &str)] = &[
     (
         "stack stepped",
         "first",
-        "not yet",
-        "",
-        "10 6481426a2724941d5f1c50ae3f3a90e94d2370c97add9ca6c85766a4ddcbedf2",
+        "refused GEOMETRY: v: native metal rules out every room for its cuts: pa's native pin window holds no pad of x",
+        "325f0802125b763a206e6174697665206d6574616c2072756c6573206f757420657665727920726f6f6d20666f722069747320637574733a2070612773206e61746976652070696e2077696e646f7720686f6c6473206e6f20706164206f662078",
+        "11 f4c4d572eb38328eac663d924a60f2c16c995d9d0dcebc14983b2a2fa3c6a8bf",
     ),
     (
         "stack stepped",
@@ -827,9 +830,9 @@ const EXPECTED: &[(&str, &str, &str, &str, &str)] = &[
     (
         "no row of the rows",
         "first",
-        "not yet",
-        "",
-        "3 97afe9fa2ce22217d37fbfeef35a1e55fe49759f6474e5724781e5920820d0b6",
+        "refused GEOMETRY: v: native metal rules out every room for its cuts: pa's native pin window holds no pad of x",
+        "325f0802125b763a206e6174697665206d6574616c2072756c6573206f757420657665727920726f6f6d20666f722069747320637574733a2070612773206e61746976652070696e2077696e646f7720686f6c6473206e6f20706164206f662078",
+        "4 069ddc87789df74cbe89b670d029f6a90263deef6df09344ea1d1cd31cc5757a",
     ),
     (
         "no row of the rows",
@@ -1037,9 +1040,9 @@ const EXPECTED: &[(&str, &str, &str, &str, &str)] = &[
     (
         "no rows",
         "first",
-        "not yet",
-        "",
-        "3 97afe9fa2ce22217d37fbfeef35a1e55fe49759f6474e5724781e5920820d0b6",
+        "refused GEOMETRY: v: native metal rules out every room for its cuts: pa's native pin window holds no pad of x",
+        "325f0802125b763a206e6174697665206d6574616c2072756c6573206f757420657665727920726f6f6d20666f722069747320637574733a2070612773206e61746976652070696e2077696e646f7720686f6c6473206e6f20706164206f662078",
+        "4 069ddc87789df74cbe89b670d029f6a90263deef6df09344ea1d1cd31cc5757a",
     ),
     ("no rows", "room_of", "no_room", "", ""),
     (
@@ -1363,16 +1366,28 @@ fn a_gap_whose_extent_passes_64_bits_reaches_the_pythons_refusal() {
 }
 
 #[test]
-fn a_drawing_request_isnt_ported_yet() {
+fn the_hand_written_drawing_requests_outcome_is_the_pythons() {
+    // The hand-written drawing request on sky130A: its draw pass refuses
+    // an order of an unknown object's, the Python's words and bytes, before
+    // any event (scratch/step7c/probe.py's `drawing_case`).
     let mut drawing = request_testing::drawing();
     drawing.first.get_or_insert_default().rules =
         buffa::MessageField::some(request_testing::descriptor("sky130A"));
-    let drawing = messages::drawing_of_message(&drawing).expect("a drawing request");
-    assert_eq!(passes_drawing(&drawing), Err(Stopped::NotYet));
-}
-
-fn passes_drawing(request: &request::Drawing) -> Result<(), Stopped> {
-    drawing(request).map(drop)
+    let request = messages::drawing_of_message(&drawing).expect("a drawing request");
+    let mut events: Vec<trace::Event> = Vec::new();
+    let (readable, hex) = outcome(super::drawing(&request, &mut events));
+    assert_eq!(
+        (
+            readable.as_str(),
+            hex.as_str(),
+            events_text(&events).as_str()
+        ),
+        (
+            "refused REQUEST: orders[0]: unknown or empty object row.lower",
+            "32300801122c6f72646572735b305d3a20756e6b6e6f776e206f7220656d707479206f626a65637420726f772e6c6f776572",
+            ""
+        )
+    );
 }
 
 /// What an entry gave as the program's result writes it, its bytes in hex,
@@ -1497,6 +1512,73 @@ fn the_rooms_of_room_of_test_and_of_pictures_are_the_pythons() {
             "image_gaps.1"
         ]
     );
+}
+
+#[test]
+fn each_decided_or_drawn_case_is_the_pythons() {
+    // decided_cases.py's cases, which it writes in the build: the curated
+    // corpus's first and drawing requests, its square request with an
+    // order of two vias that the arrays' rule pairs held, its first
+    // requests with an array's reach whose sums pass 64 bits, its drawing
+    // request with its decision's choices' members edited, and those of a
+    // few of the lowering's tests, each the Python's outcome and events,
+    // stopped where the port stops, at a drawing's cuts and at the keep-off.
+    use lowering_rust_proto::ledare::lowering::__buffa::oneof::lowering_request::Request as Kind;
+    use lowering_rust_proto::ledare::lowering::__buffa::oneof::result::Result as Given;
+    let runfiles = runfiles::Runfiles::create().expect("the test's runfiles");
+    let path = std::env::var("DECIDED_CASES").expect("the cases' rlocation path");
+    let text = std::fs::read_to_string(runfiles.rlocation(&path).expect("the cases"))
+        .expect("the cases' text");
+    let mut seen = Vec::new();
+    for line in text.lines() {
+        let [name, kind, request_hex, expected, count, digest] =
+            line.split(' ').collect::<Vec<_>>()[..]
+        else {
+            panic!("a case's line: {line}");
+        };
+        seen.push(name);
+        let message =
+            lowering::LoweringRequest::decode_from_slice(&unhex(request_hex)).expect("decodes");
+        let mut events: Vec<trace::Event> = Vec::new();
+        let found = match (kind, &message.request) {
+            ("first", Some(Kind::First(first))) => super::first(&request(first), &mut events),
+            ("drawing", Some(Kind::Drawing(drawing))) => super::drawing(
+                &messages::drawing_of_message(drawing).expect("a drawing request"),
+                &mut events,
+            ),
+            _ => panic!("{name}: a request of kind {kind}"),
+        };
+        let given = match found {
+            Err(Stopped::NotYet) => None,
+            Ok(Lowered::Decision(decision)) => Some(Given::Decision(Box::new(
+                messages::decision_message(&decision),
+            ))),
+            Err(Stopped::Failed(failure)) => Some(Given::Failure(Box::new(
+                messages::failure_message(&failure).expect("a failure that its message holds"),
+            ))),
+            Ok(_) => panic!("{name}: drew, past where the port stops"),
+        };
+        let hex = given.map_or("not_yet".to_string(), |given| {
+            let bytes = lowering::Result {
+                result: Some(given),
+                ..Default::default()
+            }
+            .encode_to_vec();
+            bytes.iter().map(|b| format!("{b:02x}")).collect()
+        });
+        assert_eq!(hex, expected, "{name} {kind}");
+        let mut sha = Sha256::new();
+        for event in &events {
+            sha.update(event.encode_to_vec());
+        }
+        let events_hex: String = sha.finalize().iter().map(|b| format!("{b:02x}")).collect();
+        assert_eq!(
+            (events.len().to_string(), events_hex),
+            (count.to_string(), digest.to_string()),
+            "{name} {kind}"
+        );
+    }
+    assert_eq!(seen.len(), 35, "{seen:?}");
 }
 
 #[test]

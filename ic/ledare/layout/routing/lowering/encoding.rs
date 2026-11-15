@@ -538,7 +538,10 @@ fn clusters_message(clusters: &Clusters) -> lowering::Clusters {
             .map(|(layer, &(space, past))| lowering::LayerGap {
                 layer: layer.clone(),
                 space,
-                past,
+                // A pass refuses its selection's gap past 64 bits before
+                // the discovery holds it (`array_rule::gaps_held`), and a
+                // drawing's decision holds it in 64.
+                past: i64::try_from(past).expect("a gap held in 64 bits"),
                 ..Default::default()
             })
             .collect(),

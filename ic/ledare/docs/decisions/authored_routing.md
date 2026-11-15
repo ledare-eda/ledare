@@ -469,46 +469,47 @@ it is refused as the request's failure, in both programs, at that point: a
 difference, a bound or a coefficient where the Constraints or a row of the solve
 would hold it (constraints.py's `add`, `kept_row`, ...), before anything holds
 or drops it, an access's bound where its record holds it, and a width, a length
-or a rectangle before the rules' `_core` takes it. Two more restrictions of the
+or a rectangle before the rules' `_core` takes it. More restrictions of the
 input hold at one point in both programs: a shape drawn before the routing, a
 pin or an object that the single-cut pass moves with its row past 64 bits
-(assembly.py's `_moved_with_rows`), refused where it moves it, as no shape holds
-such a rectangle; and, where the proof reads a net's merged metal as the decks
-do (proofs.py's `_cornered`), a layer's least width or space past the 32 bits in
-which KLayout takes a distance, or a rectangle grown by the larger of them, and
-by a nm at least, past the 32 bits in which it takes a coordinate. KLayout,
-which the DRC decks run, and GDSII take 32 bits, so a layout past them can't be
-written or checked; and within a check's reach of them KLayout's checks answer
-wrongly, raise or don't return (a space check reaches by its space, a width
-check by up to its width), which is why the boundary includes the rules' reach.
-It stays after the port's swap, where the crate `cornered` answers in 64 bits.
-So a program in another language, Rust through buffa, reads and writes the
-requests and the results with no value that only one side holds; the
-conversions' tests take a hand-written drawing request to the same bytes in both
-languages, every picture fixture's first request and every block's
-(ic/framework_tests/lowering_messages_test.py), and the decisions and drawing
-requests of requests_test, which draw the same through their messages; and the
-drawings of some picture fixtures, a failed lowering's room's request and its
-room, and rooms, conflicts and failures of every kind (results_messages_test).
-*Rejected:* proto maps (their order isn't defined, and the errors read it); a
-set in the order that Python iterates it (a hash's order, so bytes that differ
-from run to run); an empty message read as None (none of the objects, or an
-empty selection, would come back as None); an edge enum of the lowering's own
-(the port's edge is the schematic's, which circuit.proto holds); the offsets by
-row and by frame now (a change to the decision's code, which the port writes
-once, lowering_in_rust.md's "Deferred until after the swap"); an option read
-with `int()`'s grammar (Unicode's decimal digits, its whitespace, signs and
-underscores, which a Rust decoder would have to copy, for names that the
-lowering never writes); the rail's height past 64 bits, and a shape moved with
-its row past them, as known differences, the Rust panicking where the Python
-went on (a request that decodes would fail in one program alone); the 32 bits of
-the decks' coordinates alone, without the checks' reach (KLayout answers wrongly
-or never within it); the width as an i128 through the graph's crates
-(graph.proto's width is 64 bits, and every crate that reads a segment would
-carry the wider one for a rail that no layout has); such a value carried in 128
-bits through the Constraints and the metric (the solver takes 64 bits, so it
-could only fault there or be dropped as a constant), and a fault in both (a
-bug's exit on a request that decodes).
+(assembly.py's `_moved_with_rows`), and a pin or an object that a drawing
+request moves again with its row past them (row_places.py's `_moved`), each
+refused where it moves it, as no shape holds such a rectangle; and, where the
+proof reads a net's merged metal as the decks do (proofs.py's `_cornered`), a
+layer's least width or space past the 32 bits in which KLayout takes a distance,
+or a rectangle grown by the larger of them, and by a nm at least, past the 32
+bits in which it takes a coordinate. KLayout, which the DRC decks run, and GDSII
+take 32 bits, so a layout past them can't be written or checked; and within a
+check's reach of them KLayout's checks answer wrongly, raise or don't return (a
+space check reaches by its space, a width check by up to its width), which is
+why the boundary includes the rules' reach. It stays after the port's swap,
+where the crate `cornered` answers in 64 bits. So a program in another language,
+Rust through buffa, reads and writes the requests and the results with no value
+that only one side holds; the conversions' tests take a hand-written drawing
+request to the same bytes in both languages, every picture fixture's first
+request and every block's (ic/framework_tests/lowering_messages_test.py), and
+the decisions and drawing requests of requests_test, which draw the same through
+their messages; and the drawings of some picture fixtures, a failed lowering's
+room's request and its room, and rooms, conflicts and failures of every kind
+(results_messages_test). *Rejected:* proto maps (their order isn't defined, and
+the errors read it); a set in the order that Python iterates it (a hash's order,
+so bytes that differ from run to run); an empty message read as None (none of
+the objects, or an empty selection, would come back as None); an edge enum of
+the lowering's own (the port's edge is the schematic's, which circuit.proto
+holds); the offsets by row and by frame now (a change to the decision's code,
+which the port writes once, lowering_in_rust.md's "Deferred until after the
+swap"); an option read with `int()`'s grammar (Unicode's decimal digits, its
+whitespace, signs and underscores, which a Rust decoder would have to copy, for
+names that the lowering never writes); the rail's height past 64 bits, and a
+shape moved with its row past them, as known differences, the Rust panicking
+where the Python went on (a request that decodes would fail in one program
+alone); the 32 bits of the decks' coordinates alone, without the checks' reach
+(KLayout answers wrongly or never within it); the width as an i128 through the
+graph's crates (graph.proto's width is 64 bits, and every crate that reads a
+segment would carry the wider one for a rail that no layout has); such a value
+carried in 128 bits through the Constraints and the metric (the solver takes 64
+bits, so it could only fault there or be dropped as a constant), and a fault in
+both (a bug's exit on a request that decodes).
 
 **The lowering's corpus holds each request whole, as the program reads it, but
 for its checked-in part's PDK descriptors, which it names; that part is a small
