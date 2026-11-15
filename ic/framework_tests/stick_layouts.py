@@ -284,9 +284,13 @@ def _expand(
     programs: Programs,
     native: NativeRows,
     work: Path,
+    free: str | None = None,
 ) -> subprocess.CompletedProcess[str]:
     """`stick_expand` on `variant`'s rows `native`, writing into `work` the
-    `Expanded` and, as text, `expanded.txt`."""
+    `Expanded` and, as text, `expanded.txt`; with `--free=` where `free`
+    names tracks to free, the search's own mode, which the harness never
+    asks for (decisions/authored_routing.md, "The expansion's freeing is the
+    search's own mode, ...")."""
     assert native.placed is not None
     rows = work / "rows.binpb"
     rows.write_bytes(native.placed.rows.SerializeToString())
@@ -312,6 +316,7 @@ def _expand(
             f"--rows={rows}",
             f"--output={work / 'expanded.binpb'}",
             f"--text={work / 'expanded.txt'}",
+            *([] if free is None else [f"--free={free}"]),
         ],
         capture_output=True,
         text=True,
@@ -320,13 +325,19 @@ def _expand(
 
 
 def draw(
-    variant: Variant, diagram: Diagram, programs: Programs, *, lower: bool = True
+    variant: Variant,
+    diagram: Diagram,
+    programs: Programs,
+    *,
+    lower: bool = True,
+    free: str | None = None,
 ) -> Outcome:
     """`variant` drawn from `diagram` through `finish`, or as far as it
     draws; only through the expansion where not `lower`. Its expansion as
     text (`Outcome.expansion`) is the `Expanded` as text, or its
     diagnostics, or else the stage before it that failed and what it failed
-    with."""
+    with. `free`, `stick_expand`'s `--free`, is the search's alone
+    (stick_draw_report.py): the harness's own draws never give it."""
     outcome = Outcome(variant)
     params = parameters(variant)
     pdk = pdk_lib.load(variant.pdk)
@@ -352,7 +363,7 @@ def draw(
     cpu = time.process_time()
     with tempfile.TemporaryDirectory() as directory:
         work = Path(directory)
-        ran = _expand(variant, diagram, programs, native, work)
+        ran = _expand(variant, diagram, programs, native, work, free)
         if ran.returncode not in (0, 1):
             raise RuntimeError(f"stick_expand on {variant.label}: {ran.stderr}")
         outcome.times["expansion"] = time.perf_counter() - start

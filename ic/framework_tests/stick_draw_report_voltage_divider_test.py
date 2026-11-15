@@ -20,7 +20,7 @@ from google.protobuf import text_format
 from python.runfiles import runfiles
 
 from ic.framework_tests import stick_draw_report as report
-from ic.framework_tests import stick_draw_report_pb2 as pb
+from ic.ledare.layout.stick.search import draw_report_pb2 as pb
 
 ARGS = argparse.Namespace()
 
@@ -122,6 +122,25 @@ class VoltageDividerTest(unittest.TestCase):
             (first.outcome.drc, first.outcome.lvs), (pb.NOT_RUN, pb.NOT_RUN)
         )
         self.assertEqual(_without_times(first), _without_times(second))
+
+    def test_a_freed_draw_says_so(self) -> None:
+        # The search's own mode: every track freed, of which the voltage
+        # divider has none, so it draws as strictly, but its report says
+        # that it was freed, which a build's never does.
+        source = Path(_located(ARGS.diagram))
+        strict = _draw(source)
+        freed = report.draw(
+            "voltage_divider",
+            "voltage_divider",
+            "gf180mcuD",
+            source,
+            lambda path: _located(f"_main/{path}"),
+            free="*",
+        )
+        self.assertFalse(strict.HasField("freed"))
+        self.assertTrue(freed.freed.all)
+        self.assertTrue(freed.outcome.passed, freed.outcome.message)
+        self.assertEqual(freed.cell, strict.cell)
 
     def test_a_copy_that_doesnt_check_reports_its_diagnostics(self) -> None:
         source = Path(_located(ARGS.diagram)).read_text()

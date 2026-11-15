@@ -168,6 +168,10 @@ against their blocks.
    - concepts.md's "Layout" and decisions.md's entry "Routing is authored on
      placed terminals, ..." name stick diagrams beside pictures and authored
      routing.
+   - `stick_edit` becomes a target of each block, which makes its edit with
+     `stick_frontend::edit` in every declared variant of the block, as the
+     block's files are then at hand; until then it is the command that makes the
+     checks of the text alone.
 
 4. **The first block, the mirror bank,** through DRC, LVS and post-layout
    simulation, with its sign-off tables before and after in the MR description,
@@ -234,9 +238,27 @@ against their blocks.
      block and `stick_draw_report_voltage_divider_test` on the voltage divider.
      What the lowering doesn't return today, its objective's levels and its
      CP-SAT work, per pass and in all, the report holds no value of: its fields
-     stay unset, and the report reads no internal of the lowering's. To come:
-     the search with single edits, the lowering's limits as a parameter, and a
-     freed-solve proposer.
+     stay unset, and the report reads no internal of the lowering's.
+   - Built: the search's first part, 3a (decisions/authored_routing.md, "The
+     expansion's freeing is the search's own mode, ..."):
+     `stick_expand --free=<tracks>|*` and `stick_draw_report --free`, which
+     leave out the orders between each two freed tracks, recorded in the
+     `Expanded` and the report; the draw report's message moved into the
+     search's crate, `ic/ledare/layout/stick/search/`, which owns it and depends
+     on no block; the crate's channels (the tracks between two neighbouring
+     bands of `rows`, a row's `above` with the channel above it and its `below`
+     with the one below) and its write-back of a freed lowering's heights as
+     track edits, splits, moves and merges, which `stick_frontend::edit` makes
+     and checks; and `stick_search`, run for a block by
+     `//ic/framework_tests:stick_search` (manual), which on one declared variant
+     draws the diagram strictly, frees each channel and then every track at the
+     build's limits, writes each back, and lowers each proposal strictly in
+     parallel draws, its table and texts in a directory. On the StrongARM on
+     gf180mcuD it proposed the freed solve's 285.7 µm², confirmed strictly,
+     against the strict 310.8; its MR gives every variant's. To come, 3b: every
+     declared variant at once, better everywhere or a trade-off, combination and
+     pruning, single edits, `--allow-loss`, the proposal's text, diff and
+     report, and `--apply`.
 
 7. **The pictures removed:** the `pictures/` package and renaming.py but
    `fingerprints`, which the double tail's authored test uses, the edit tool,

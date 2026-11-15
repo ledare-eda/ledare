@@ -48,6 +48,18 @@ message Expanded {
   // where each stands in the diagram's names (proposals/stick_blocks.md,
   // step 6), reading no name's spelling.
   repeated FrameIndex frames = 6;
+  // The tracks that a search freed of their orders against each other
+  // (`expand_freeing`), its own mode, which no build takes; unset where
+  // none was, as a build's expansion.
+  Freed freed = 7;
+}
+
+// What a search freed.
+message Freed {
+  // Every track.
+  bool all = 1;
+  // Else the tracks of these labels, sorted.
+  repeated string tracks = 2;
 }
 
 // A frame's tracks and columns.
@@ -72,6 +84,10 @@ message TrackIndex {
 message WireIndex {
   // Its name in the graph: its label, or its track's and its net's.
   string name = 1;
+  // Its definition's text range, in bytes of the diagram's file, by which
+  // a reader of the document finds it.
+  uint32 start = 5;
+  uint32 end = 6;
   string net = 2;
   string layer = 3;
   // Its run's stops, left to right, by their nodes' names: a straight run,

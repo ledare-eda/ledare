@@ -1,6 +1,6 @@
 """Draws one declared variant of a block from a stick diagram, as the
 harness draws it (stick_layouts.py, `draw`), and writes its draw report
-(stick_draw_report.proto): how far it drew and what failed, the cell's
+(ic/ledare/layout/stick/search/draw_report.proto): how far it drew and what failed, the cell's
 size, what the lowering's discovery opened, and where each track and column
 stands, in the diagram's names. The search for a better track order runs it
 on each candidate in each variant (proposals/stick_blocks.md, step 6b).
@@ -14,12 +14,15 @@ deadline (`LOWERING_CPU`).
 
     bazel run //ic/framework_tests:stick_draw_report -- --block=strongarm \\
         --variant=strongarm --pdk=gf180mcuD --diagram=PATH [--check] \\
-        [--output=report.txtpb]
+        [--output=report.txtpb] [--free=TRACK,...|*]
 
 `--check` takes `--magic` and `--netgen`, their rlocation paths, which the
 BUILD file's `args` give under `bazel run`.
 
-`--variant` is the block's own name where left out, and `--output` stdout.
+`--variant` is the block's own name where left out, and `--output` stdout;
+an output named `*.binpb` is written in binary, as the search reads it.
+`--free` is the search's own mode (stick_expand's `--free`), which the
+report records.
 Under `bazel run`, relative paths are of the directory that it runs from.
 It exits 0 where it wrote a report, whatever the report says, 2 where its
 arguments don't read."""
@@ -38,12 +41,12 @@ from pathlib import Path
 from google.protobuf import text_format
 from python.runfiles import runfiles
 
-from ic.framework_tests import stick_draw_report_pb2 as pb
 from ic.framework_tests import stick_layouts
 from ic.ledare.layout.routing.lowering import lowering_pb2
 from ic.ledare.layout.routing.lowering.messages import failure_of
 from ic.ledare.layout.routing.lowering.metric import ConstraintError
 from ic.ledare.layout.stick.expansion import expansion_pb2
+from ic.ledare.layout.stick.search import draw_report_pb2 as pb
 
 # Each diagram's block's PDKs, which its schema types `pdk()` by, as the
 # BUILD file's `_STICK_DIAGRAMS` gives them.
@@ -126,6 +129,8 @@ def frames(
                 wires.append(
                     pb.WireReport(
                         name=wire.name,
+                        start=wire.start,
+                        end=wire.end,
                         net=wire.net,
                         layer=wire.layer,
                         y=stops[0][1],
@@ -163,9 +168,12 @@ def frames(
     return found
 
 
-def report(outcome: stick_layouts.Outcome, text: str) -> pb.DrawReport:
+def report(
+    outcome: stick_layouts.Outcome, text: str, free: str | None = None
+) -> pb.DrawReport:
     """The draw report of `outcome`, of the diagram whose text is `text`:
-    DRC's and LVS's results where they ran, by the stages that it timed."""
+    DRC's and LVS's results where they ran, by the stages that it timed,
+    and the tracks that `free` freed, `stick_expand`'s `--free`."""
     variant = outcome.variant
     found = pb.DrawReport(
         block=variant.block,
@@ -173,6 +181,7 @@ def report(outcome: stick_layouts.Outcome, text: str) -> pb.DrawReport:
         pdk=variant.pdk,
         diagram_sha256=hashlib.sha256(text.encode()).hexdigest(),
     )
+    _freed(found, free)
     found.outcome.passed = outcome.stage is None
     if "drc" in outcome.times:
         found.outcome.drc = pb.FAILED if outcome.stage == "drc" else pb.PASSED
@@ -203,12 +212,22 @@ def report(outcome: stick_layouts.Outcome, text: str) -> pb.DrawReport:
     return found
 
 
+def _freed(found: pb.DrawReport, free: str | None) -> None:
+    """Records in `found` what `free` frees, `stick_expand`'s `--free`."""
+    if free is None:
+        return
+    if free == "*":
+        found.freed.all = True
+    else:
+        found.freed.tracks.extend(sorted(t for t in free.split(",") if t))
+
+
 def text_of(found: pb.DrawReport) -> str:
     """The report as its file holds it, with the header that names its
     message."""
     return (
-        "# proto-file: ic/framework_tests/stick_draw_report.proto\n"
-        "# proto-message: ledare.framework_tests.DrawReport\n"
+        "# proto-file: ic/ledare/layout/stick/search/draw_report.proto\n"
+        "# proto-message: ledare.stick.search.DrawReport\n"
         + text_format.MessageToString(found)
     )
 
@@ -256,11 +275,15 @@ def draw(
     find: Callable[[str], str],
     *,
     tools: tuple[Path, Path] | None = None,
+    free: str | None = None,
 ) -> pb.DrawReport:
     """The draw report of `block`'s variant `name` on `pdk`, drawn from the
     diagram at `path`; `find` gives a file's path of its path in the main
     repository's runfiles, and DRC and LVS check the finished cell where
-    `tools`, magic and netgen, are given.
+    `tools`, magic and netgen, are given. Where `free` is given, the
+    tracks that it names, or all for `*`, are freed of their orders
+    against each other (`stick_expand`'s `--free`), the search's own mode,
+    which the report records.
 
     It draws from a copy of the diagram named as the block's own,
     `<block>.stk`, so that what the report says of it, as the diagnostics'
@@ -305,6 +328,7 @@ def draw(
                 pdk=pdk,
                 diagram_sha256=hashlib.sha256(text.encode()).hexdigest(),
             )
+            _freed(found, free)
             found.outcome.stage = pb.DECLARATIONS
             found.outcome.message = made
             return found
@@ -314,10 +338,10 @@ def draw(
         programs = stick_layouts.Programs(
             find("ic/ledare/layout/stick/expansion/stick_expand"), pdk_descriptors
         )
-        outcome = stick_layouts.draw(variant, diagram, programs)
+        outcome = stick_layouts.draw(variant, diagram, programs, free=free)
         if tools is not None and outcome.stage is None:
             outcome = stick_layouts.check(outcome, work / "checks", *tools)
-    return report(outcome, text)
+    return report(outcome, text, free)
 
 
 def main(argv: Sequence[str]) -> int:
@@ -328,6 +352,8 @@ def main(argv: Sequence[str]) -> int:
     parser.add_argument("--diagram", required=True, type=Path)
     parser.add_argument("--output", type=Path)
     parser.add_argument("--check", action="store_true")
+    # The search's own mode: the tracks, by their labels, or `*`.
+    parser.add_argument("--free")
     # Magic's and netgen's rlocation paths, which the BUILD file gives.
     parser.add_argument("--magic")
     parser.add_argument("--netgen")
@@ -362,13 +388,16 @@ def main(argv: Sequence[str]) -> int:
         diagram,
         lambda path: located(f"_main/{path}"),
         tools=tools,
+        free=args.free,
     )
-    written = text_of(found)
     if args.output is None:
-        sys.stdout.write(written)
+        sys.stdout.write(text_of(found))
+        return 0
+    output = args.output if args.output.is_absolute() else here / args.output
+    if output.suffix == ".binpb":
+        output.write_bytes(found.SerializeToString())
     else:
-        output = args.output if args.output.is_absolute() else here / args.output
-        output.write_text(written)
+        output.write_text(text_of(found))
     return 0
 
 

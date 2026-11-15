@@ -70,7 +70,7 @@ pub use buffa_descriptor::DescriptorPool;
 pub use buffa_descriptor::reflect::DynamicMessage;
 pub use diagnostic::Diagnostic;
 pub use document::*;
-pub use edit::{Edit, Place, Refusal, Which, apply, edit, edit_text};
+pub use edit::{Edit, Place, Refusal, Which, apply, bound_names, edit, edit_text};
 pub use evaluate::{EdgePin, Evaluated, Source, Switches, Value, Values, evaluate, switches};
 pub use facts::{Device, DeviceKind, Facts, MatchGroup, PdkLayers, Port, Role};
 pub use print::{WIDTH, print};

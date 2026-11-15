@@ -9,11 +9,17 @@ the test's arguments give, `--variant=block:name:pdk` each."""
 from __future__ import annotations
 
 import argparse
+import inspect
 import signal
+import subprocess
 import sys
+import tempfile
 import time
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
+from typing import Any, cast
+from unittest import mock
 
 from python.runfiles import runfiles
 
@@ -168,6 +174,41 @@ class StickLayoutsTest(unittest.TestCase):
         with stick_layouts._cpu_deadline(1):
             pass
         self.assertEqual(signal.getitimer(signal.ITIMER_PROF), (0.0, 0.0))
+
+    def test_the_harnesss_expansion_frees_nothing_unless_asked(self) -> None:
+        # The harness's draw expands with no `--free`, the search's own mode
+        # (decisions/authored_routing.md, "The expansion's freeing is the
+        # search's own mode, ..."); only the draw report's program asks.
+        variant = stick_layouts.Variant(
+            "b", "v", "gf180mcuD", "", "", "p", "c", "i", "d"
+        )
+        diagram = stick_layouts.Diagram("b", "b.stk", "set", "m", "gf180mcuD")
+        programs = stick_layouts.Programs("stick_expand", "pdk")
+        rows = SimpleNamespace(SerializeToString=lambda: b"")
+        native = cast(Any, SimpleNamespace(placed=SimpleNamespace(rows=rows)))
+        ran: list[list[str]] = []
+
+        def run(
+            command: list[str], **kwargs: object
+        ) -> subprocess.CompletedProcess[str]:
+            ran.append(command)
+            return subprocess.CompletedProcess(command, 0, "", "")
+
+        with (
+            tempfile.TemporaryDirectory() as work,
+            mock.patch.object(stick_layouts.subprocess, "run", run),
+        ):
+            stick_layouts._expand(variant, diagram, programs, native, Path(work))
+            stick_layouts._expand(
+                variant, diagram, programs, native, Path(work), "t1,t2"
+            )
+        self.assertFalse([a for a in ran[0] if a.startswith("--free")], ran[0])
+        self.assertIn("--free=t1,t2", ran[1])
+        # The harness's own draws give no `free`, which `draw` defaults to
+        # none.
+        self.assertIsNone(
+            inspect.signature(stick_layouts.draw).parameters["free"].default
+        )
 
     def test_the_failure_list_names_only_variants_that_are_drawn(self) -> None:
         drawn = {(name, pdk): block for block, name, pdk in DRAWN}

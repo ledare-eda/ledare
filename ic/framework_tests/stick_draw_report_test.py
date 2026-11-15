@@ -14,7 +14,6 @@ import unittest
 from google.protobuf import text_format
 
 from ic.framework_tests import stick_draw_report as report
-from ic.framework_tests import stick_draw_report_pb2 as pb
 from ic.framework_tests.stick_layouts import LoweringOverrun
 from ic.ledare.layout.errors import LayoutError
 from ic.ledare.layout.routing.lowering.metric import (
@@ -24,6 +23,7 @@ from ic.ledare.layout.routing.lowering.metric import (
     WorkLimit,
 )
 from ic.ledare.layout.stick.expansion import expansion_pb2
+from ic.ledare.layout.stick.search import draw_report_pb2 as pb
 
 # The test's arguments: each diagram's block's PDKs, as the BUILD file
 # gives them.
@@ -169,7 +169,7 @@ class TextTest(unittest.TestCase):
         text = report.text_of(found)
         self.assertTrue(
             text.startswith(
-                "# proto-file: ic/framework_tests/stick_draw_report.proto\n"
+                "# proto-file: ic/ledare/layout/stick/search/draw_report.proto\n"
             )
         )
         self.assertEqual(text_format.Parse(text, pb.DrawReport()), found)

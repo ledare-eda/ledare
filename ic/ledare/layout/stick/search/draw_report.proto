@@ -1,8 +1,11 @@
 // The draw report: what drawing one declared variant of a block from a stick
-// diagram gives, as stick_draw_report.py draws it on the harness's draw
-// (stick_layouts.py), which the search for a better track order reads for
-// each lowering (proposals/stick_blocks.md, step 6b), and the first slice of
-// the reports in the diagram's names (step 6). Written as text.
+// diagram gives, as ic/framework_tests/stick_draw_report.py draws it on the
+// harness's draw (stick_layouts.py), which the search for a better track
+// order reads for each lowering (proposals/stick_blocks.md, step 6b), and the
+// first slice of the reports in the diagram's names (step 6). The search owns
+// it, so its package holds it, which ic/framework_tests' program writes: as
+// text, or in binary where its file is named `*.binpb`, as the search reads
+// it.
 //
 // It holds what the lowering returns today, and has fields for what it
 // doesn't return yet, its objective's levels and its CP-SAT work, which are
@@ -15,7 +18,7 @@
 // same from run to run of one diagram: no decision may read those.
 syntax = "proto3";
 
-package ledare.framework_tests;
+package ledare.stick.search;
 
 message DrawReport {
   // The block, its declared variant (the target's name) and the PDK.
@@ -34,6 +37,18 @@ message DrawReport {
   // Where each track and column stands, frames left to right, where the
   // lowering finished.
   repeated FrameReport frames = 9;
+  // The tracks that the search freed of their orders against each other
+  // (stick_expand's `--free`), unset where none were, as in a build: a
+  // freed report is never a build's.
+  Freed freed = 10;
+}
+
+// What the search freed.
+message Freed {
+  // Every track.
+  bool all = 1;
+  // Else these tracks, by their labels, sorted.
+  repeated string tracks = 2;
 }
 
 // How far the variant drew.
@@ -196,6 +211,10 @@ message TrackReport {
 message WireReport {
   // Its name in the graph: its label, or its track's and its net's.
   string name = 1;
+  // Its definition's text range, in bytes of the diagram's file, by which
+  // the search finds it in its document.
+  uint32 start = 7;
+  uint32 end = 8;
   string net = 2;
   string layer = 3;
   // Its run's height, and the x of its leftmost and rightmost stops.

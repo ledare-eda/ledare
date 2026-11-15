@@ -37,4 +37,4 @@ pub mod statements;
 pub mod text;
 
 pub use declarations::declarations;
-pub use expand::expand;
+pub use expand::{Free, expand, expand_freeing};

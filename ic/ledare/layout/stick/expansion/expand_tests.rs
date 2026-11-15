@@ -15,8 +15,6 @@ use stick_frontend::{
     switches,
 };
 
-use super::expand;
-
 const MESSAGE: &str = "ledare.stick_expansion_test.ExpansionTestParameters";
 
 fn runfile(variable: &str) -> Vec<u8> {
@@ -36,6 +34,16 @@ fn expanded(text: &str) -> Result<Expanded, Vec<String>> {
 fn expanded_with(
     text: &str,
     edit: impl FnOnce(&mut stick_frontend::Variant),
+) -> Result<Expanded, Vec<String>> {
+    expanded_freeing(text, edit, &super::Free::Nothing)
+}
+
+/// The diagram `text` expanded as [`expanded_with`] expands it, the tracks
+/// that `free` names freed.
+fn expanded_freeing(
+    text: &str,
+    edit: impl FnOnce(&mut stick_frontend::Variant),
+    free: &super::Free,
 ) -> Result<Expanded, Vec<String>> {
     let messages =
         |found: Vec<stick_frontend::Diagnostic>| found.into_iter().map(|d| d.message).collect();
@@ -59,7 +67,7 @@ fn expanded_with(
         &PdkDescriptor::decode_from_slice(&runfile("GF180MCUD")).unwrap(),
     )
     .map_err(|problems| vec![problems])?;
-    expand(&variant, &rows, &facts).map_err(messages)
+    super::expand_freeing(&variant, &rows, &facts, free).map_err(messages)
 }
 
 /// A layout of one frame of `rows`, the lines of its `rows` list, whose
@@ -396,4 +404,88 @@ fn node_name(node: &graph_rust_proto::ledare::routing::Node) -> Option<&str> {
         node::Kind::Junction(n) => n.name.as_str(),
         node::Kind::Boundary(n) => n.name.as_str(),
     })
+}
+
+/// A channel of three tracks, each with a wire on m2, between two rows.
+fn three_tracks() -> String {
+    layout(
+        "pair, tail, ground",
+        "                pair := row(\"M1 M2\", sd = \"down\"),
+                t1 := track(wire(\"outn\", contacts(pair, \"outn\"))),
+                t2 := track(wire(\"outp\", contacts(pair, \"outp\"))),
+                t3 := track(wire(\"tail\", contacts(pair, \"tail\"), contacts(tail, \"tail\"))),
+                tail := row(\"M0\", sd = \"up\"),
+                ground := rail(\"vss\"),
+",
+    )
+}
+
+/// The labels of the graph's orders, each once, sorted.
+fn order_labels(expanded: &Expanded) -> Vec<String> {
+    let mut labels: Vec<String> = expanded
+        .graph
+        .as_option()
+        .unwrap()
+        .orders
+        .iter()
+        .map(|o| o.label.clone())
+        .collect();
+    labels.sort();
+    labels.dedup();
+    labels
+}
+
+#[test]
+fn freeing_leaves_out_the_orders_between_freed_tracks_alone() {
+    use super::Free;
+    let strict = expanded(&three_tracks()).unwrap();
+    closed(&strict);
+    let labels = order_labels(&strict);
+    for pair in ["above(t1, t2)", "above(t1, t3)", "above(t2, t3)"] {
+        assert!(labels.contains(&pair.to_string()), "{pair} in {labels:?}");
+    }
+    assert!(strict.freed.as_option().is_none());
+    let freed = expanded_freeing(
+        &three_tracks(),
+        |_| {},
+        &Free::Tracks(["t1".to_string(), "t2".to_string()].into()),
+    )
+    .unwrap();
+    closed(&freed);
+    let kept = order_labels(&freed);
+    assert!(!kept.contains(&"above(t1, t2)".to_string()), "{kept:?}");
+    assert!(kept.contains(&"above(t1, t3)".to_string()), "{kept:?}");
+    assert!(kept.contains(&"above(t2, t3)".to_string()), "{kept:?}");
+    // The tracks' orders against the bands stay.
+    let bands: Vec<&String> = labels
+        .iter()
+        .filter(|l| l.contains("pair") || l.contains("tail,"))
+        .collect();
+    assert!(!bands.is_empty(), "{labels:?}");
+    for band in &bands {
+        assert!(kept.contains(band), "{band} in {kept:?}");
+    }
+    let record = freed.freed.as_option().unwrap();
+    assert!(!record.all);
+    assert_eq!(record.tracks, ["t1", "t2"]);
+    let all = expanded_freeing(&three_tracks(), |_| {}, &Free::All).unwrap();
+    let left = order_labels(&all);
+    for pair in ["above(t1, t2)", "above(t1, t3)", "above(t2, t3)"] {
+        assert!(!left.contains(&pair.to_string()), "{pair} in {left:?}");
+    }
+    for band in &bands {
+        assert!(left.contains(band), "{band} in {left:?}");
+    }
+    assert!(all.freed.as_option().unwrap().all);
+    // A label of no track of the variant is refused.
+    let unknown = expanded_freeing(
+        &three_tracks(),
+        |_| {},
+        &Free::Tracks(["t9".to_string()].into()),
+    )
+    .unwrap_err();
+    assert_eq!(
+        unknown,
+        ["`t9`, which the search frees, labels no track of this variant"]
+    );
 }

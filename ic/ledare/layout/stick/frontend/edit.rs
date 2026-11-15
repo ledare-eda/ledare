@@ -712,6 +712,17 @@ fn label(labelled: &Option<Spanned<String>>) -> &str {
     labelled.as_ref().map_or("", |l| l.value.as_str())
 }
 
+/// Every name that `document` binds: its labels, of every kind and
+/// alternative, and its formulas' names. A new label, as a split's, is
+/// free where it is none of these.
+pub fn bound_names(document: &Document) -> BTreeSet<String> {
+    definitions(document)
+        .into_iter()
+        .map(|(name, ..)| name)
+        .chain(document.formulas.iter().map(|b| b.name.value.clone()))
+        .collect()
+}
+
 /// Every labelled definition of `document`: its label, its kind and its
 /// range.
 fn definitions(document: &Document) -> Vec<(String, Kind, Span)> {

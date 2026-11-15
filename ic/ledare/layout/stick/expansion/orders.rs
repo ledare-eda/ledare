@@ -153,6 +153,11 @@ impl<'a> Expander<'a> {
                     lower,
                     wires,
                 } => {
+                    // A search's freed pair: the lowering chooses its order.
+                    if self.free.frees(&self.label(*upper)) && self.free.frees(&self.label(*lower))
+                    {
+                        continue;
+                    }
                     let label = format!("above({}, {})", self.label(*upper), self.label(*lower));
                     let range = variant.thing(*lower).range;
                     for (high, low, layer) in wires {
