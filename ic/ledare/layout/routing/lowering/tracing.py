@@ -9,7 +9,9 @@ each request of the lowering (`passes.first`, `drawing`, `room_of`,
   `graph_footprints.assembled` returns them, before the discovery;
 - ``discovered``: what the pass's discovery found, as
   `assembly._orders_opened` gives it to the one solve;
-- ``model``: each `IntegerMetric` built, with the work that it carries in;
+- ``model``: each `IntegerMetric` built, with the work that it carries in
+  from the metric before it, which `Constraints.settle` gives the metric
+  that it builds, 0 for any other;
 - ``solve``, ``minimum``, ``anchored``, ``conflict``: each call on a
   metric, but one within another of its calls, its arguments and its
   result or its failure;
@@ -50,6 +52,7 @@ from ic.ledare.layout.routing.lowering import (
     passes,
     trace_pb2,
 )
+from ic.ledare.layout.routing.lowering.constraints import Constraints
 from ic.ledare.layout.routing.lowering.metric import (
     BoxDependent,
     Conflict,
@@ -79,14 +82,14 @@ def bits(value: float) -> int:
 class _Request:
     """A request's trace as it is written: its message; each metric built,
     held for the request so that no other takes its place, by its place
-    among the trace's models, numbered as built; the models whose first
-    call hasn't begun, whose carried work it fills in then; and each
-    metric's rows' first array, which its native calls are given, held, by
-    its id."""
+    among the trace's models, numbered as built; each metric's model event's
+    own message, whose carried work `Constraints.settle` fills in where it
+    builds the metric; and each metric's rows' first array, which its
+    native calls are given, held, by its id."""
 
     trace: trace_pb2.Trace
     models: dict[IntegerMetric, int] = field(default_factory=dict)
-    uncalled: dict[IntegerMetric, trace_pb2.Model] = field(default_factory=dict)
+    built: dict[IntegerMetric, trace_pb2.Model] = field(default_factory=dict)
     arrays: dict[int, tuple[np.ndarray, int]] = field(default_factory=dict)
     # The metrics whose calls are under way, by their places, innermost
     # last.
@@ -490,19 +493,27 @@ def _metric_built(self: IntegerMetric, *args: Any, **kwargs: Any) -> None:
     starts = self._arrays.starts
     request.arrays[id(starts)] = (starts, place)
     request.trace.events.append(trace_pb2.Event(model=_model(self)))
-    # The event's own message, which its first call fills in.
-    request.uncalled[self] = request.trace.events[-1].model
+    # The event's own message, whose carried work `Constraints.settle` fills
+    # in where it builds the metric.
+    request.built[self] = request.trace.events[-1].model
 
 
-def _begun(request: _Request, called: IntegerMetric) -> int | None:
-    """The place of ``called`` among the request's models, None where it was
-    built outside the request, its carried work set where this is its first
-    call."""
-    place = request.models.get(called)
-    model = request.uncalled.pop(called, None)
-    if model is not None:
-        model.work = bits(called.work)
-    return place
+_settle = Constraints.settle
+
+
+def _settled(self: Constraints, *args: Any, **kwargs: Any) -> Any:
+    """`Constraints.settle`, and the work that the metric that it builds
+    carries in from the one before, on that metric's model event; nothing
+    where it builds none."""
+    before = self.metric
+    found = _settle(self, *args, **kwargs)
+    request = _current()
+    built = self.metric
+    if request is not None and built is not None and built is not before:
+        model = request.built.get(built)
+        if model is not None:
+            model.work = bits(built.work)
+    return found
 
 
 def _call(
@@ -522,7 +533,7 @@ def _call(
                 return method(self, *args, **kwargs)
             finally:
                 request.calling.pop()
-        place = _begun(request, self)
+        place = request.models.get(self)
         assert place is not None
         bound = signature.bind(self, *args, **kwargs)
         bound.apply_defaults()
@@ -667,6 +678,7 @@ def _install() -> None:
     for name in NATIVE:
         _rebind(_cpsat, name, _native(name, getattr(_cpsat, name)))
     setattr(IntegerMetric, "__init__", _metric_built)
+    setattr(Constraints, "settle", _settled)
     for name, made in (
         ("solve", _solve),
         ("minimum", _minimum),

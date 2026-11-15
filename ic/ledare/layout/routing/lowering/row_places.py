@@ -15,12 +15,17 @@ from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.errors import LayoutError
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.routing.graph import Graph, Pin
-from ic.ledare.layout.routing.lowering.constraints import Constraints, Difference
+from ic.ledare.layout.routing.lowering.constraints import (
+    Constraints,
+    Difference,
+    in_64_bits,
+)
 from ic.ledare.layout.routing.lowering.least_gaps import held_alike
 from ic.ledare.layout.routing.lowering.placing import um
 from ic.ledare.layout.routing.lowering.rows import Frame, Object, Row, Rows
 from ic.ledare.layout.rows.facing import Facing, facing
 from ic.ledare.layout.rows.placed import AtLeast, Reach, Stepped
+from ic.ledare.layout.spacing import layer_space, obstacles_of
 from ic.ledare.layout.tech import Tech
 
 
@@ -264,6 +269,16 @@ def _frames_apart(
                 f"frames {frames[i].name} and {frames[k].name}: their shapes "
                 "apart by the rules between them"
             )
+            if not in_64_bits(nearer):
+                # The rules take a distance in 64 bits: refused before
+                # they take it.
+                raise LayoutError(
+                    f"{why}: {nearer} nm nearer than placed, past the 64 bits "
+                    "in which the rules take a distance"
+                )
+            for frame, view in ((frames[k], views[k]), (frames[i], views[i])):
+                _readable(view, frame.name, why)
+            _within_reach(tech, views[i], views[k], nearer, why)
             for f in facing(tech, [views[i]], views[k], nearer):
                 across = -(-(f.need + shift) // grid) * grid
                 options = _sides_apart(f, a, b, shift, across, why)
@@ -294,6 +309,106 @@ def _frames_apart(
             constraints.add(*options[0][0])
         else:
             constraints.one_of(f"frames.pinned.{k}", options, why, (), big)
+
+
+def _readable(view: Rows, frame: str, why: str) -> None:
+    """Refuse a shape of ``view``, frame ``frame``'s rows and shapes, that
+    `facing` can't read, as it reads them, shape by shape: one owned by a
+    row that isn't the frame's, one of no row with no edges, one whose
+    edges `facing` would compute past the 64 bits in which the rules' `_core`
+    takes them, and one whose edges leave it empty where the rows stand;
+    then a row that keeps a clearance whose envelope `facing` would read
+    from its offset past 64 bits: each a request's rows that the decoding
+    takes (decisions/authored_routing.md, "The lowering's requests and its
+    results ... are messages ..."). A shape's edges are each a row, the last
+    of its name, and how far above its offset; a row that the frame doesn't
+    hold stands at 0. A shape that a row owns stands from its row's offset,
+    the first row of that name's, as `facing` reads it."""
+    names = {r.name for r in view.rows}
+    offsets = {r.name: r.offset for r in view.rows}
+    beyond = "past the 64 bits in which the rules take a coordinate"
+    for j, s in enumerate(view.shapes):
+        shape = f"{why}: frame {frame}'s shape {j}, on {s.layer},"
+        owner = view.owners.get(s)
+        if owner is not None:
+            if owner not in names:
+                raise LayoutError(f"{shape} is of row {owner}, which isn't the frame's")
+            own = next(r.offset for r in view.rows if r.name == owner)
+            for edge in (s.rect.y0 - own, s.rect.y1 - own):
+                if not in_64_bits(edge):
+                    raise LayoutError(
+                        f"{shape} has an edge {edge} nm above its row, {beyond}"
+                    )
+            edges = ((owner, s.rect.y0 - own), (owner, s.rect.y1 - own))
+        else:
+            found = view.edges.get(s)
+            if found is None:
+                raise LayoutError(f"{shape} is of no row and has no edges")
+            edges = found
+        (low, bottom), (high, top) = edges
+        for at in (offsets.get(low, 0) + bottom, offsets.get(high, 0) + top):
+            if not in_64_bits(at):
+                raise LayoutError(
+                    f"{shape} has an edge at {at} nm where the rows stand, {beyond}"
+                )
+        if owner is None and offsets.get(low, 0) + bottom >= offsets.get(high, 0) + top:
+            raise LayoutError(
+                f"{shape} is empty between its edges where the rows stand"
+            )
+    for r in view.rows:
+        if not r.clearance:
+            continue
+        for edge in (r.envelope.y0 - r.offset, r.envelope.y1 - r.offset):
+            if not in_64_bits(edge):
+                raise LayoutError(
+                    f"{why}: frame {frame}'s row {r.name}'s envelope has an edge {edge} nm "
+                    f"above its offset, {beyond}"
+                )
+
+
+def _within_reach(tech: Tech, left: Rows, right: Rows, nearer: int, why: str) -> None:
+    """Refuse two frames side by side, ``left`` and ``right``, the earlier
+    and the later frame's rows and shapes, whose sums across `facing` could
+    take past the 64 bits in which the rules' `_core` takes them, before it
+    takes them, a request's rows that the decoding takes
+    (decisions/authored_routing.md, "The lowering's requests and its
+    results ... are messages ..."): a bound that covers each of them, from
+    the frames' extremes, rather than `facing`'s own pairs, which it would
+    copy. Each sum is a right side of the earlier frame's, of a shape or of
+    the envelope of a row that keeps a clearance, widened by a space that
+    `facing` adds (the rules' between the two frames' layers, a shape's own
+    as placement keeps it, a row's clearance) or narrowed by a clearance
+    below 0, less a left side of the later frame's, or less ``nearer``. A
+    rule's failure is the one that `facing` would raise, which reads every
+    figure that this does."""
+    lefts = [s.rect.x1 for s in left.shapes]
+    lefts += [r.envelope.x1 for r in left.rows if r.clearance]
+    rights = [s.rect.x0 for s in right.shapes]
+    rights += [r.envelope.x0 for r in right.rows if r.clearance]
+    if not lefts or not rights:
+        return
+    spaces = [o.space for o in obstacles_of(tech, left.shapes)]
+    spaces += [o.space for o in obstacles_of(tech, right.shapes)]
+    spaces += [
+        layer_space(tech, a, b)
+        for a in sorted({s.layer for s in left.shapes})
+        for b in sorted({s.layer for s in right.shapes})
+    ]
+    clearances = [r.clearance for view in (left, right) for r in view.rows]
+    widest = max([0, *spaces, *clearances])
+    narrowest = min([0, *clearances])
+    high, low = max(lefts) + widest, min(lefts) + narrowest
+    for value in (
+        high,
+        low,
+        high - min(min(rights), nearer),
+        low - max(max(rights), nearer),
+    ):
+        if not in_64_bits(value):
+            raise LayoutError(
+                f"{why}: {value} nm across, as far as the rules between their shapes "
+                "reach, past the 64 bits in which the rules take a distance"
+            )
 
 
 def _sides_apart(
@@ -619,6 +734,17 @@ def _stepped_limits(constraints: Constraints, placed: Rows, big: int) -> None:
         )
         shared.setdefault(needs if len(held) == 1 else stepped.row, []).append(stepped)
     for rows in shared.values():
+        which = ", ".join(r.row for r in rows)
+        steps = len(rows[0].steps)
+        short = next((r for r in rows if len(r.steps) < steps), None)
+        if short is not None:
+            # A row whose limit is stated twice shares one choice: each
+            # option holds every one of its statements at that step.
+            raise LayoutError(
+                f"rows {which} at a step of their latch-up distance: row "
+                f"{short.row}'s limit is stated with {steps} steps and with "
+                f"{len(short.steps)}, which one choice of a step can't hold"
+            )
         options = [
             [
                 *(_reached(r.steps[k].reach) for r in rows),
@@ -629,7 +755,6 @@ def _stepped_limits(constraints: Constraints, placed: Rows, big: int) -> None:
             ]
             for k in range(len(rows[0].steps))
         ]
-        which = ", ".join(r.row for r in rows)
         constraints.one_of(
             "limit." + rows[0].row,
             options,

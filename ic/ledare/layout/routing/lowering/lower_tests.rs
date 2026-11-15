@@ -139,9 +139,10 @@ fn a_malformed_request_is_1_in_lower_pys_words() {
 #[test]
 fn a_request_that_it_cant_lower_yet_is_3_its_trace_begun() {
     // The written drawing request, its rules sky130A's, and its first
-    // request, which the conversion takes, the reading reads and the
-    // assembly assembles, without its order, which names an object that
-    // the request doesn't hold: its trace the assembly's event, and the
+    // request, which the conversion takes, the reading reads, the assembly
+    // assembles and the discovery discovers, without its order, which names
+    // an object that the request doesn't hold: its trace the assembly's
+    // event and the discovery's, its one row solving nothing, and the
     // drawing's none, which the port doesn't begin.
     let mut drawing = lowering::Drawing::decode_from_slice(&drawing()).expect("the drawing");
     drawing.first.get_or_insert_default().rules = buffa::MessageField::some(sky130a());
@@ -149,9 +150,17 @@ fn a_request_that_it_cant_lower_yet_is_3_its_trace_begun() {
     first.graph.get_or_insert_default().orders.clear();
     let here = directory("not_yet");
     for (request, entry, events) in [
-        (Kind::First(Box::new(first.clone())), "first", 1),
-        (Kind::NeededRoom(Box::new(first)), "needed_room", 1),
-        (Kind::Drawing(Box::new(drawing)), "drawing", 0),
+        (
+            Kind::First(Box::new(first.clone())),
+            "first",
+            &["assembled", "discovered"][..],
+        ),
+        (
+            Kind::NeededRoom(Box::new(first)),
+            "needed_room",
+            &["assembled", "discovered"][..],
+        ),
+        (Kind::Drawing(Box::new(drawing)), "drawing", &[][..]),
     ] {
         let message = lowering::LoweringRequest {
             request: Some(request),
@@ -166,13 +175,17 @@ fn a_request_that_it_cant_lower_yet_is_3_its_trace_begun() {
         );
         let written = std::fs::read(traces.join(format!("0.{entry}.binpb"))).expect("its trace");
         let trace = Trace::decode_from_slice(&written).expect("a trace");
-        assert_eq!((trace.entry.as_str(), trace.events.len()), (entry, events));
-        for event in &trace.events {
-            assert!(matches!(
-                event.kind,
-                Some(trace_rust_proto::ledare::routing::__buffa::oneof::event::Kind::Assembled(_))
-            ));
-        }
+        use trace_rust_proto::ledare::routing::__buffa::oneof::event::Kind as Event;
+        let kinds: Vec<&str> = trace
+            .events
+            .iter()
+            .map(|e| match &e.kind {
+                Some(Event::Assembled(_)) => "assembled",
+                Some(Event::Discovered(_)) => "discovered",
+                _ => "another",
+            })
+            .collect();
+        assert_eq!((trace.entry.as_str(), kinds.as_slice()), (entry, events));
     }
 }
 

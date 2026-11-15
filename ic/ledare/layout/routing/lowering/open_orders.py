@@ -14,10 +14,15 @@ from functools import partial
 from types import MappingProxyType
 
 from ic.ledare.layout.cell import Shape
+from ic.ledare.layout.errors import LayoutError
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.routing.graph import Graph, Pin, Segment
 from ic.ledare.layout.routing.lowering import proofs, spacings
-from ic.ledare.layout.routing.lowering.constraints import Constraints, Difference
+from ic.ledare.layout.routing.lowering.constraints import (
+    Constraints,
+    Difference,
+    in_64_bits,
+)
 from ic.ledare.layout.routing.lowering.graph_order import UNHELD, Places, holder
 from ic.ledare.layout.routing.lowering.graph_rows import OrderSpaces, order_differences
 from ic.ledare.layout.routing.lowering.metric import ConstraintError, Row
@@ -605,16 +610,25 @@ def _order_candidates(
     constraints.check_differences()
     found: dict[frozenset[str], dict[tuple[str, tuple[str, ...]], SpatialOrder]] = {}
 
+    def wide_space(f: Footprint, a: Footprint, b: Footprint) -> int:
+        # The space that ``f``'s metal keeps at its width, refused where the
+        # width passes the 64 bits in which the rules take it, before they
+        # take it.
+        width = static_width(f)
+        if not in_64_bits(width):
+            raise LayoutError(
+                f"the orders that a picture leaves open, of {a.owner} and "
+                f"{b.owner}: {f.owner}'s {f.layer}: {width} nm wide, past the 64 "
+                "bits in which the rules take a width"
+            )
+        return tech.wide_space(f.layer, width)
+
     def gap_of(a: Footprint, b: Footprint, drawn_before: bool) -> int:
         gap = layer_space(tech, a.layer, b.layer)
         if a.layer != b.layer and not gap:
             return 0
         if a.layer == b.layer and tech.is_conductor(a.layer):
-            gap = max(
-                gap,
-                tech.wide_space(a.layer, static_width(a)),
-                tech.wide_space(b.layer, static_width(b)),
-            )
+            gap = max(gap, wide_space(a, a, b), wide_space(b, a, b))
         least = spacings.least(spaced, a, b)
         if least is not None and least.distance > gap:
             gap = least.distance

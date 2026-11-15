@@ -1,8 +1,13 @@
 """Tests the comparison of the Python lowering with the Rust that replaces it
 (compare.py): on the curated corpus whole, each request lowered both ways,
-the one that the reading refuses the same and each of the others, which the
-Rust stops at past its assembly, "not yet" by its entry, its first event,
-the assembly's, the same, but a drawing's, which the port doesn't begin;
+the one that the reading refuses and those that fail in their single-cut
+pass the same, and each of the others, which the Rust stops at past its
+single-cut pass's discovery, "not yet" by its entry, its events so far the
+same, but one that the keep-off stops after its assembly, and a drawing's,
+which the port doesn't begin; a conflict's message rendered from the
+Rust's own fields, the same, a factor or a bound that only the text shows
+differing, and a Python message that its fields don't render the
+comparison's own fault;
 its cache read again under its key, rebuilt under another, whose directory
 it removes, taking one removed already as removed, and a directory that is
 no cache's refused, but for a marker half written; a run kept for one
@@ -17,7 +22,11 @@ differing; and the two programs, the Python's and the Rust's, exiting alike
 on a wrong command line, a request that isn't there and malformed ones, in
 the same words, and on a write past the file-size limit (4), which leaves
 nothing beside the result, the Rust's result and its trace's assembly event
-among them, lower.py's at a result's name as long as the Rust's."""
+among them, lower.py's at a result's name as long as the Rust's; of what
+the Rust writes on stderr, only OR-Tools' known lines where it finds itself
+in a test dropped, whole, and any other kept, which differs; and a Rust
+panic of an extension's in the Python, pyo3's PanicException, kept as a
+bug's run."""
 
 from __future__ import annotations
 
@@ -25,23 +34,38 @@ import contextlib
 import errno
 import io
 import os
+import re
 import resource
 import subprocess
 import tempfile
 import unittest
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
 from pathlib import Path
 from unittest import mock
 
 from python.runfiles import runfiles
 
+from ic.ledare.layout.cell import Shape
+from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.routing.lowering import (
     compare,
+    comparison_pb2,
     lower,
     lowering_corpus_pb2,
     lowering_pb2,
     trace_pb2,
+    tracing,
 )
+from ic.ledare.layout.routing.lowering.metric import (
+    ConstraintError,
+    IntegerMetric,
+    Row,
+)
+from ic.ledare.layout.rows.facing import facing
+from ic.ledare.layout.tech import Tech
+from ic.ledare.pdk import pdk as pdks
+from ic.ledare.pdk.pdk import Pdk
 
 
 def _files() -> runfiles.Runfiles:
@@ -55,9 +79,21 @@ _HERE = "_main/ic/ledare/layout/routing/lowering"
 _CORPUS = Path(str(_FILES.Rlocation(f"{_HERE}/corpus_whole")))
 
 
-# The curated corpus's request that the reading refuses (corpus.py's
-# `CURATED`), by its line's start.
-_REFUSED = "refused [0] first:"
+# The curated corpus's requests that the Rust lowers as the Python does, by
+# their lines' starts (corpus.py's `CURATED`): the one that the reading
+# refuses, and those that fail in their single-cut pass, the room of a
+# failed lowering of no gaps that would do among them, and that it gives no
+# room of.
+_SAME = (
+    "no-gaps-would-do [0] first:",
+    "refused [0] first:",
+    "row-named-y [0] first:",
+    "unanchored [0] first:",
+)
+
+# The request that the keep-off of matched gates stops, which the port
+# doesn't lower yet past its assembly.
+_KEPT_OFF = "matched-band [0] first:"
 
 
 def _requests() -> list[lowering_pb2.LoweringRequest]:
@@ -75,6 +111,45 @@ def _compared(*argv: str) -> tuple[int, list[str]]:
     return status, said.getvalue().splitlines()
 
 
+@dataclass(frozen=True)
+class _Row:
+    """A row as the rows' `facing` reads one (rows/facing.py's `_PlacedRow`)."""
+
+    name: str
+    offset: int
+    envelope: Rect
+    clearance: int = 0
+
+
+@dataclass(frozen=True)
+class _Frame:
+    """A frame as the rows' `facing` reads one (rows/facing.py's `_Placed`)."""
+
+    rows: tuple[_Row, ...]
+    shapes: tuple[Shape, ...]
+    owners: Mapping[Shape, str]
+    edges: Mapping[Shape, tuple[tuple[str, int], tuple[str, int]]]
+
+
+def _panic() -> BaseException:
+    """A Rust panic of an extension's, pyo3's PanicException, forced: the
+    rows' `facing` on a shape as far right as 64 bits reach, whose sum with
+    the space past them overflows, which the lowering refuses before it
+    calls `facing` (`row_places._within_reach`)."""
+    tech = Tech(Pdk(pdks.load("gf180mcuD").descriptor))
+    frames = []
+    for name, x0 in (("left", 2**63 - 201), ("right", 1000)):
+        shape = Shape("m1", Rect(x0, 0, x0 + 100, 100), name)
+        frames.append(_Frame((_Row(name, 0, shape.rect),), (shape,), {shape: name}, {}))
+    try:
+        facing(tech, frames[:1], frames[1])
+    except BaseException as error:
+        if not lower.panicked(error):
+            raise
+        return error
+    raise AssertionError("the rows' facing took a sum past 64 bits")
+
+
 class CompareTest(unittest.TestCase):
     def test_the_curated_corpus_is_the_same_as_far_as_the_rust_lowers_it(self) -> None:
         requests = _requests()
@@ -85,28 +160,37 @@ class CompareTest(unittest.TestCase):
             self.assertRegex(lines[0], r"^the library's key [0-9a-f]{64}$")
             each = lines[1:-1]
             self.assertEqual(len(each), len(requests))
-            # The request that the reading refuses, which the Rust lowers
-            # whole; each of the others past its assembly, not yet, its
-            # first event the same, the assembly's, but a drawing's, which
-            # the port doesn't begin.
+            # The requests that the Rust lowers whole, the same; each of the
+            # others not yet, past its assembly and its single-cut pass's
+            # discovery, those events the same, but one that the keep-off
+            # stops after its assembly, and a drawing's, which the port
+            # doesn't begin.
             entries = {"first": 0, "drawing": 0, "room_of": 0, "needed_room": 0}
             names = {"room": "room_of"}
             for line, request in zip(each, requests, strict=True):
-                if line.startswith(f"{_REFUSED} "):
+                if line.startswith(_SAME):
                     self.assertTrue(line.endswith(": same"), line)
                     continue
                 kind = str(request.WhichOneof("request"))
                 entry = names.get(kind, kind)
-                same = 0 if entry == "drawing" else 1
-                self.assertRegex(
-                    line, rf": not yet: \w+: {same} of \d+ events the same$"
+                found = re.search(
+                    r": not yet: \w+: (\d+) of \d+ events the same$", line
                 )
+                self.assertIsNotNone(found, line)
+                assert found is not None
+                same = int(found[1])
+                if entry == "drawing":
+                    self.assertEqual(same, 0, line)
+                elif line.startswith(_KEPT_OFF):
+                    self.assertEqual(same, 1, line)
+                else:
+                    self.assertGreaterEqual(same, 2, line)
                 entries[entry] += 1
             by_entry = ", ".join(f"{e} {c}" for e, c in sorted(entries.items()) if c)
             self.assertEqual(
                 lines[-1],
-                f"{len(requests)} requests: 1 the same, 0 differ, 0 malformed, "
-                f"{len(requests) - 1} not yet ({by_entry})",
+                f"{len(requests)} requests: {len(_SAME)} the same, 0 differ, "
+                f"0 malformed, {len(requests) - len(_SAME)} not yet ({by_entry})",
             )
             made = lines[0].split()[-1]
             self.assertTrue((cache / made).is_dir())
@@ -289,6 +373,118 @@ class CompareTest(unittest.TestCase):
             1, b"", "lower: - is malformed: request.graph: unset\n", ()
         )
         self.assertEqual(compare.compared(refused, other).kind, "differs")
+
+    def test_only_or_tools_known_probe_lines_are_dropped(self) -> None:
+        # What OR-Tools writes where it finds itself in a test: its warning
+        # and each of its probe's three lines, whole, dropped, whatever the
+        # date, time, thread and line; another line of the probe's file, or
+        # one of its lines within another, kept.
+        stop = "lower: first not yet ported\n"
+        known = (
+            "WARNING: All log messages before absl::InitializeLog() is called are "
+            "written to STDERR\n",
+            "I1115 01:09:00.123456 1130036 testing_utils.cc:51] 'TEST_TMPDIR' "
+            "environment variable exists and is non-empty\n",
+            "I0000 00:00:1794702409.006033      32 testing_utils.cc:62] "
+            "ProgramInvocationName() ends with '_test'\n",
+            "I1231 00:00:00.999999 42 testing_utils.cc:71] ProgramInvocationName() "
+            "contains '_test.runfiles/'.\n",
+        )
+        for line in known:
+            with self.subTest(line=line):
+                self.assertEqual(compare._unprobed(line + stop), stop)
+        unknown = (
+            "I0000 00:00:00.000000 1 testing_utils.cc:99] unexpected diagnostic\n",
+            "I1115 01:09:00.123456 1 testing_utils.cc:51] 'TEST_TMPDIR' environment "
+            "variable exists and is non-empty, and more\n",
+            "said: " + known[1],
+        )
+        # A Python that lowered it, and a Rust that stopped where its trace
+        # is the Python's start: "not yet" where it says only that it stops,
+        # else it says more, and differs.
+        python = comparison_pb2.PythonRun(
+            result=lowering_pb2.Result(no_room=True).SerializeToString()
+        )
+        python.traces.add(entry="first")
+        for line in unknown:
+            with self.subTest(line=line):
+                said = compare._unprobed(line + stop)
+                self.assertEqual(said, line + stop)
+                rust = compare.RustRun(3, b"", said, (trace_pb2.Trace(entry="first"),))
+                self.assertEqual(compare.compared(python, rust).kind, "differs")
+        # A known line alone, dropped: the Rust says only that it stops.
+        rust = compare.RustRun(
+            3,
+            b"",
+            compare._unprobed(known[1] + stop),
+            (trace_pb2.Trace(entry="first"),),
+        )
+        self.assertEqual(compare.compared(python, rust).kind, "not yet")
+
+    def test_a_rust_panic_of_an_extension_is_the_pythons_bug(self) -> None:
+        # pyo3's PanicException, which derives from BaseException, forced
+        # (`_panic`): kept as a bug's run, as any other unexpected exception.
+        panic = _panic()
+        request = _requests()[0]
+        with mock.patch.object(lower, "lowered", side_effect=panic):
+            run = compare.python_run(request)
+        self.assertEqual(run.WhichOneof("outcome"), "bug")
+        self.assertEqual(run.bug, f"PanicException: {panic}")
+
+    def test_a_conflicts_message_is_rendered_from_the_rusts_own_fields(
+        self,
+    ) -> None:
+        # A metric's solve that narrows to a conflict, traced by the
+        # Python, with its message; the Rust's alike but with none.
+        rows = [
+            Row((("x", 1),), 5, None, "x past 5"),
+            Row((("x", -1),), -2, None, "x before 2"),
+            Row((("$zero", 1),), 0, 0, "o"),
+        ]
+        with tracing.recording() as traces, tracing.requesting("first"):
+            with self.assertRaises(ConstraintError):
+                IntegerMetric(["$zero", "x"], rows).solve({"x": 1})
+        python = comparison_pb2.PythonRun(traces=traces)
+        (failure,) = [
+            e.solve.failure for e in python.traces[0].events if e.HasField("solve")
+        ]
+        self.assertTrue(failure.message.startswith("contradictory geometry"))
+        said = "lower: first not yet ported\n"
+
+        def rust(edit: Callable[[trace_pb2.Failure], None]) -> compare.RustRun:
+            trace = trace_pb2.Trace()
+            trace.CopyFrom(python.traces[0])
+            for event in trace.events:
+                if event.HasField("solve"):
+                    event.solve.failure.message = ""
+                    edit(event.solve.failure)
+            return compare.RustRun(3, b"", said, (trace,))
+
+        # Its fields the Python's: the same, the text rendered from them.
+        verdict = compare.compared(python, rust(lambda _: None))
+        self.assertEqual(verdict.kind, "not yet", verdict.said)
+        # A factor or a row's bound that only the text shows: differs.
+
+        def factor(f: trace_pb2.Failure) -> None:
+            f.conflict.factors.factors[0] = "2"
+
+        def bound(f: trace_pb2.Failure) -> None:
+            f.conflict.rows[0].lower = 6
+
+        for edit in (factor, bound):
+            with self.subTest(edit=edit.__name__):
+                verdict = compare.compared(python, rust(edit))
+                self.assertEqual(verdict.kind, "differs")
+                self.assertIn("(solve) differs", verdict.said)
+        # A Python message that its fields don't render: the comparison's
+        # own fault, not a difference.
+        odd = comparison_pb2.PythonRun()
+        odd.CopyFrom(python)
+        for event in odd.traces[0].events:
+            if event.HasField("solve"):
+                event.solve.failure.message += " and more"
+        with self.assertRaises(compare.ComparisonFault):
+            compare.compared(odd, rust(lambda _: None))
 
     def test_the_two_programs_exit_alike(self) -> None:
         python = _FILES.Rlocation(f"{_HERE}/lower")

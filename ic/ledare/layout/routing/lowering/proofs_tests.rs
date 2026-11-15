@@ -781,3 +781,159 @@ fa fc 150 True: False
 fa fb 10 False: False
 fb fa 30 False: False
 fa fb 10 True: False"#;
+
+// ---------------------------------------------------------------------------
+// What a rail holds, what the proof takes as one conductor, and the pairs
+// of shapes that it holds apart, each the Python's (scratch/step7a/
+// probe.py's `proofs_cases`): of the reading's request with a via at the
+// rail's pin and one that a wire continuing the rail ends at, its pads
+// within the wire's half width or not; of footprints of one owner, joined,
+// of other nets, through a rail's continuation and a pad that a rail
+// holds; and on sky130A, of one list of footprints and of two.
+
+use python_format::repr;
+
+fn held_text(found: &Ordered<String, (String, String)>) -> String {
+    let each: Vec<String> = found
+        .iter()
+        .map(|(v, (s, l))| format!("({}, ({}, {}))", repr(v), repr(s), repr(l)))
+        .collect();
+    format!("[{}]", each.join(", "))
+}
+
+fn footprint(owner: &str, layer: &str, net: &str, joins: &[&str], half: i64) -> Footprint {
+    placing::at(
+        owner,
+        owner,
+        &Shape::new(layer, geometry::Rect::new(-half, -half, half, half), net),
+        joins.iter().map(|j| j.to_string()).collect(),
+    )
+}
+
+#[test]
+fn what_a_rail_holds_is_the_pythons() {
+    let mut m = request_testing::rich("sky130A");
+    let g = m.graph.get_or_insert_default();
+    g.orders.clear();
+    g.nodes.push(via("hw", "m1", "m2", Some("r"), None));
+    g.nodes.push(via("hx", "m1", "m2", None, None));
+    g.segments
+        .push(segment("cx", "m1", "hx", "k", RIGHT, 340, false));
+    let req = request(&m);
+    let mut terminals: Ordered<String, Shape> = Ordered::new();
+    terminals.insert(
+        "r".into(),
+        req.pins.get("tap.rail").expect("the rail's pin").clone(),
+    );
+    let (first_pin, shape) = req.pins.iter().next().expect("a pin");
+    let _ = first_pin;
+    terminals.insert("pa".into(), shape.clone());
+    let mut sources: Ordered<String, String> = Ordered::new();
+    for n in &req.graph.nodes {
+        if let Some(graph_rust_proto::ledare::routing::__buffa::oneof::node::Kind::Pin(p)) = &n.kind
+        {
+            sources.insert(p.name.clone(), p.source.clone());
+        }
+    }
+    let mut continued: Ordered<String, String> = Ordered::new();
+    continued.insert("c".into(), "tap.rail".into());
+    continued.insert("cx".into(), "tap.rail".into());
+    let (found, covered) = holding(&req, &req.graph, &terminals, &sources, &continued);
+    let covered: Vec<String> = covered
+        .iter()
+        .map(|(v, (s, l, h))| format!("({}, ({}, {}, {h}))", repr(v), repr(s), repr(l)))
+        .collect();
+    let mut lines = vec![format!(
+        "holding {} [{}]",
+        held_text(&found),
+        covered.join(", ")
+    )];
+    for half in [100, 170, 200] {
+        let pads = [
+            footprint("hx", "m1", "vss", &[], half),
+            footprint("hw", "m1", "vss", &[], half),
+        ];
+        let found = held(&req, &req.graph, &terminals, &sources, &pads, &continued);
+        lines.push(format!("held {half} {}", held_text(&found)));
+    }
+    // One conductor.
+    let mut held_by: Ordered<String, (String, String)> = Ordered::new();
+    held_by.insert("w".into(), ("tap.rail".into(), "m1".into()));
+    let mut continued: Ordered<String, String> = Ordered::new();
+    continued.insert("c".into(), "tap.rail".into());
+    let mut sources: Ordered<String, String> = Ordered::new();
+    sources.insert("r".into(), "tap.rail".into());
+    sources.insert("p".into(), "other".into());
+    let f = |owner: &str, layer: &str, net: &str, joins: &[&str]| {
+        footprint(owner, layer, net, joins, 5)
+    };
+    for (a, b) in [
+        (f("a", "m1", "x", &[]), f("a", "m2", "y", &[])),
+        (f("a", "m1", "x", &["n"]), f("b", "m1", "x", &["n"])),
+        (f("a", "m1", "x", &[]), f("b", "m1", "y", &[])),
+        (f("c", "m1", "vss", &[]), f("d", "m1", "vss", &["r"])),
+        (f("d", "m1", "vss", &["r"]), f("c", "m1", "vss", &[])),
+        (f("c", "m1", "vss", &[]), f("d", "m1", "vss", &["p"])),
+        (f("w", "m1", "vss", &[]), f("d", "m1", "vss", &["r"])),
+        (f("w", "m2", "vss", &[]), f("d", "m2", "vss", &["r"])),
+        (f("w", "m1", "vss", &[]), f("d", "m2", "vss", &["r"])),
+        (f("e", "m1", "vss", &[]), f("d", "m1", "vss", &["r"])),
+    ] {
+        let one = one_conductor(&a, &b, &continued, &sources, &held_by);
+        lines.push(format!(
+            "one {} {} {} {} {}",
+            a.owner,
+            a.layer,
+            b.owner,
+            b.layer,
+            if one { "True" } else { "False" }
+        ));
+    }
+    // The pairs that face.
+    let tech = Tech::new(request_testing::descriptor("sky130A")).expect("the rules");
+    let first: Vec<Footprint> = [
+        ("a", "m1"),
+        ("b", "m2"),
+        ("c", "m1"),
+        ("d", "via"),
+        ("e", "li1"),
+    ]
+    .iter()
+    .map(|(o, l)| f(o, l, "x", &[]))
+    .collect();
+    let second: Vec<Footprint> = [("p", "m1"), ("q", "nwell"), ("s", "m2")]
+        .iter()
+        .map(|(o, l)| f(o, l, "y", &[]))
+        .collect();
+    let pairs_text = |found: Vec<(usize, usize)>| -> String {
+        let each: Vec<String> = found.iter().map(|(i, j)| format!("({i}, {j})")).collect();
+        format!("[{}]", each.join(", "))
+    };
+    lines.push(format!(
+        "facing {}",
+        pairs_text(facing(&tech, &first, None).expect("pairs"))
+    ));
+    lines.push(format!(
+        "facing2 {}",
+        pairs_text(facing(&tech, &first, Some(&second)).expect("pairs"))
+    ));
+    assert_eq!(lines.join("\n"), EXPECTED_HELD);
+}
+
+// The Python's answers (scratch/step7a/probe.py's `proofs_cases`).
+const EXPECTED_HELD: &str = r#"holding [('hw', ('tap.rail', 'm1'))] [('hx', ('tap.rail', 'm1', 170))]
+held 100 [('hw', ('tap.rail', 'm1')), ('hx', ('tap.rail', 'm1'))]
+held 170 [('hw', ('tap.rail', 'm1')), ('hx', ('tap.rail', 'm1'))]
+held 200 [('hw', ('tap.rail', 'm1'))]
+one a m1 a m2 True
+one a m1 b m1 True
+one a m1 b m1 False
+one c m1 d m1 True
+one d m1 c m1 True
+one c m1 d m1 False
+one w m1 d m1 True
+one w m2 d m2 False
+one w m1 d m2 False
+one e m1 d m1 False
+facing [(0, 2)]
+facing2 [(0, 0), (1, 2), (2, 0)]"#;

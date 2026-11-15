@@ -184,3 +184,608 @@ const EXPECTED_EMPTY_FRAME: [&str; 2] = [
     "refused: frame left holds no row, where the first frame's bottom row stays where it stands as the rows are placed again",
     "$row.upper $row.cc $frame.left $frame.right / ",
 ];
+
+// ---------------------------------------------------------------------------
+// The discovery's relations of the rows, their span in the solve and what
+// joins it after the discovery (`discovered`, `rows_in_solve`, `later`),
+// each the Python's (scratch/step7a/probe.py's `row_places_cases`): a
+// stack, its gap free or pinned, in the single-cut pass and after it;
+// three rows, their two gaps held alike; and frames side by side, their gap
+// free or pinned. Each Constraints as text.
+
+use constraints::Constraints;
+use python_format::repr;
+
+/// A Constraints as the probe writes it: its pinned variables, its edges,
+/// its rows, its choices and its variables.
+fn constraints_lines<S: Solver + Clone>(c: &Constraints<S>) -> Vec<String> {
+    let pinned: Vec<String> = c.pinned.iter().map(|(n, v)| format!("{n}={v}")).collect();
+    let mut out = vec![format!("pinned {}", pinned.join(", "))];
+    for e in &c.edges {
+        out.push(format!(
+            "edge {} -> {} {} {} [{}]",
+            e.before,
+            e.after,
+            e.distance,
+            repr(&e.reason),
+            e.names.join(", ")
+        ));
+    }
+    for r in c.sums() {
+        let terms: Vec<String> = r.terms.iter().map(|(n, k)| format!("{n}*{k}")).collect();
+        let upper = r.upper.map_or("None".to_string(), |u| u.to_string());
+        out.push(format!(
+            "sum {} [{}, {upper}] {} [{}]",
+            terms.join(" "),
+            r.lower,
+            repr(&r.reason),
+            r.names.join(", ")
+        ));
+    }
+    for choice in &c.choices {
+        for (option, binary) in &choice.options {
+            let each: Vec<String> = option
+                .iter()
+                .map(|d| {
+                    format!(
+                        "{} -> {} {} {}",
+                        d.before,
+                        d.after,
+                        d.distance,
+                        repr(&d.reason)
+                    )
+                })
+                .collect();
+            out.push(format!("choice {binary}: {}", each.join("; ")));
+        }
+    }
+    let variables: Vec<&str> = c.variables.iter().map(String::as_str).collect();
+    out.push(format!("variables {}", variables.join(", ")));
+    out
+}
+
+/// The hand-written rows as one frame's stack: upper above cc, the gap
+/// free.
+fn stack_rows() -> placed_rust_proto::ledare::rows::Rows {
+    let mut given = rows();
+    given.frames.clear();
+    given.frame_gaps.clear();
+    given.align = buffa::MessageField::none();
+    for r in &mut given.rows {
+        r.frame.clear();
+    }
+    given.least.truncate(1);
+    given.stated.truncate(1);
+    given
+}
+
+fn gap(nm: i64, free: bool) -> placed_rust_proto::ledare::rows::Gap {
+    use placed_rust_proto::ledare::rows::__buffa::oneof::gap::Gap;
+    placed_rust_proto::ledare::rows::Gap {
+        gap: Some(if free { Gap::AtLeast(nm) } else { Gap::Nm(nm) }),
+        ..Default::default()
+    }
+}
+
+/// The stack with a third row, low, below cc.
+fn three_rows() -> placed_rust_proto::ledare::rows::Rows {
+    let mut given = stack_rows();
+    given.rows.push(placed_rust_proto::ledare::rows::Row {
+        name: "low".into(),
+        offset: -5000,
+        envelope: buffa::MessageField::some(rect(-500, -6000, 500, -4000)),
+        ..Default::default()
+    });
+    given.least.push(200);
+    given.stated.push(gap(0, true));
+    given
+}
+
+/// The hand-written rows' two frames, their gap free, or pinned at
+/// `pinned`.
+/// The three rows with a fourth, lowest, below low.
+fn four_rows() -> placed_rust_proto::ledare::rows::Rows {
+    let mut given = three_rows();
+    given.rows.push(placed_rust_proto::ledare::rows::Row {
+        name: "lowest".into(),
+        offset: -9000,
+        envelope: buffa::MessageField::some(rect(-500, -10000, 500, -8000)),
+        ..Default::default()
+    });
+    given.least.push(100);
+    given.stated.push(gap(0, true));
+    given
+}
+
+fn framed_rows(pinned: Option<i64>) -> placed_rust_proto::ledare::rows::Rows {
+    let mut given = rows();
+    given.least.clear();
+    given.stated.clear();
+    given.frame_gaps = vec![match pinned {
+        None => gap(0, true),
+        Some(nm) => gap(nm, false),
+    }];
+    given
+}
+
+fn pinned_stack() -> placed_rust_proto::ledare::rows::Rows {
+    let mut given = stack_rows();
+    given.stated = vec![gap(500, false)];
+    given
+}
+
+/// The relations that the discovery, the rows' span and what joins the
+/// solve after it state of `given`, its rows free, on sky130A's grid, the
+/// rows' span's terms, ties and own variables after them.
+fn placed_text(
+    given: placed_rust_proto::ledare::rows::Rows,
+    alike: &[Vec<usize>],
+    dry: bool,
+) -> String {
+    let placed = messages::rows_messages::rows_of_message(&given).expect("rows");
+    let tech = Tech::new(request_testing::descriptor("sky130A")).expect("the rules");
+    let (names, free) = free_rows(Some(&placed), true).expect("free rows");
+    let mut at: Vec<(String, i64)> = placed
+        .rows
+        .iter()
+        .map(|r| (format!("$row.{}", r.name), r.offset))
+        .collect();
+    at.extend(
+        placed
+            .frames
+            .iter()
+            .map(|f| (format!("$frame.{}", f.name), f.offset)),
+    );
+    let pinned: Vec<(&str, i64)> = at
+        .iter()
+        .filter(|(n, _)| !free.contains(n))
+        .map(|(n, v)| (n.as_str(), *v))
+        .collect();
+    let mut c = Constraints::new(tech.grid(), &pinned, metric::Native);
+    let found = discovered(&mut c, Some(&placed), &names, alike)
+        .and_then(|()| rows_in_solve(&mut c, Some(&placed), &names))
+        .and_then(|in_solve| {
+            later(&mut c, &tech, Some(&placed), &names, 1_000_000, dry)?;
+            Ok(in_solve)
+        });
+    let in_solve = match found {
+        Ok(found) => found,
+        Err(error) => return format!("refused {error:?}"),
+    };
+    let mut lines = constraints_lines(&c);
+    let spans: Vec<String> = in_solve
+        .spans
+        .iter()
+        .map(|(n, terms)| {
+            let each: Vec<String> = terms
+                .iter()
+                .map(|(v, k)| format!("{}: {k}", repr(v)))
+                .collect();
+            format!("({}, {{{}}})", repr(n), each.join(", "))
+        })
+        .collect();
+    lines.push(format!("spans [{}]", spans.join(", ")));
+    let quoted = |names: &[String]| -> String {
+        let each: Vec<String> = names.iter().map(|n| repr(n)).collect();
+        format!("[{}]", each.join(", "))
+    };
+    lines.push(format!("ties {}", quoted(&in_solve.ties)));
+    lines.push(format!("own {}", quoted(&in_solve.own)));
+    lines.join("\n")
+}
+
+#[test]
+fn the_rows_relations_in_the_solve_are_the_pythons() {
+    let cases: Vec<(
+        &str,
+        placed_rust_proto::ledare::rows::Rows,
+        Vec<Vec<usize>>,
+        bool,
+    )> = vec![
+        ("stack", stack_rows(), Vec::new(), true),
+        ("stack placed", stack_rows(), Vec::new(), false),
+        ("stack pinned", pinned_stack(), Vec::new(), false),
+        ("three alike", three_rows(), vec![vec![0, 1]], true),
+        ("four", four_rows(), Vec::new(), true),
+        ("frames", framed_rows(None), Vec::new(), true),
+        ("frames placed", framed_rows(None), Vec::new(), false),
+        ("frames pinned", framed_rows(Some(300)), Vec::new(), false),
+    ];
+    let mut found = Vec::new();
+    for (name, given, alike, dry) in cases {
+        found.push(format!("-- {name}\n{}", placed_text(given, &alike, dry)));
+    }
+    assert_eq!(found.join("\n"), EXPECTED_IN_SOLVE);
+}
+
+// The Python's answers (scratch/step7a/probe.py's `row_places_cases`).
+const EXPECTED_IN_SOLVE: &str = r#"-- stack
+pinned $row.cc=-40
+edge $zero -> $row.upper 300 'upper above cc as far as the rules ask' []
+edge $row.upper -> $zero -14960 'held' []
+sum $zero*1 $row.upper*-1 $choice.limit.upper.0*-200000 [-202792, None] 'at 15 um' []
+sum $zero*1 $row.upper*-1 $choice.limit.upper.1*-200000 [-203792, None] 'at 20 um' []
+sum $row.upper*1 $zero*-1 $choice.limit.upper.1*-200000 [-199808, None] 'from the well' []
+sum $choice.limit.upper.0*1 $choice.limit.upper.1*1 [1, None] 'rows upper at a step of their latch-up distance' []
+choice $choice.limit.upper.0: $row.upper -> $zero -2792 'at 15 um'
+choice $choice.limit.upper.1: $row.upper -> $zero -3792 'at 20 um'; $zero -> $row.upper 192 'from the well'
+variables $choice.limit.upper.0, $choice.limit.upper.1, $row.upper, $zero
+spans [("the rows' span", {'$row.upper': 1})]
+ties []
+own []
+-- stack placed
+pinned $row.cc=-40
+edge $zero -> $row.upper 300 'upper above cc as far as the rules ask' []
+edge $row.upper -> $zero -14960 'held' []
+sum $zero*1 $row.upper*-1 $choice.limit.upper.0*-200000 [-202792, None] 'at 15 um' []
+sum $zero*1 $row.upper*-1 $choice.limit.upper.1*-200000 [-203792, None] 'at 20 um' []
+sum $row.upper*1 $zero*-1 $choice.limit.upper.1*-200000 [-199808, None] 'from the well' []
+sum $choice.limit.upper.0*1 $choice.limit.upper.1*1 [1, None] 'rows upper at a step of their latch-up distance' []
+choice $choice.limit.upper.0: $row.upper -> $zero -2792 'at 15 um'
+choice $choice.limit.upper.1: $row.upper -> $zero -3792 'at 20 um'; $zero -> $row.upper 192 'from the well'
+variables $choice.limit.upper.0, $choice.limit.upper.1, $row.upper, $zero
+spans [("the rows' span", {'$row.upper': 1})]
+ties []
+own []
+-- stack pinned
+pinned $row.cc=-40
+edge $zero -> $row.upper 300 'upper above cc as far as the rules ask' []
+edge $row.upper -> $zero -120 'upper above cc as placed, pinned' []
+sum $zero*1 $row.upper*-1 $choice.limit.upper.0*-200000 [-202792, None] 'at 15 um' []
+sum $zero*1 $row.upper*-1 $choice.limit.upper.1*-200000 [-203792, None] 'at 20 um' []
+sum $row.upper*1 $zero*-1 $choice.limit.upper.1*-200000 [-199808, None] 'from the well' []
+sum $choice.limit.upper.0*1 $choice.limit.upper.1*1 [1, None] 'rows upper at a step of their latch-up distance' []
+choice $choice.limit.upper.0: $row.upper -> $zero -2792 'at 15 um'
+choice $choice.limit.upper.1: $row.upper -> $zero -3792 'at 20 um'; $zero -> $row.upper 192 'from the well'
+variables $choice.limit.upper.0, $choice.limit.upper.1, $row.upper, $zero
+spans [("the rows' span", {'$row.upper': 1})]
+ties []
+own []
+-- three alike
+pinned $row.low=-5000
+edge $row.cc -> $row.upper 340 'upper above cc as far as the rules ask' []
+edge $zero -> $row.cc -4800 'cc above low as far as the rules ask' []
+edge $row.upper -> $row.cc -15000 'held' []
+sum $row.upper*1 $row.cc*-2 [430, 430] "the gap upper to cc as wide as cc to low, its image under the picture's symmetry" []
+sum $row.cc*1 $row.upper*-1 $choice.limit.upper.0*-200000 [-202800, None] 'at 15 um' []
+sum $row.cc*1 $row.upper*-1 $choice.limit.upper.1*-200000 [-203800, None] 'at 20 um' []
+sum $row.upper*1 $row.cc*-1 $choice.limit.upper.1*-200000 [-199800, None] 'from the well' []
+sum $choice.limit.upper.0*1 $choice.limit.upper.1*1 [1, None] 'rows upper at a step of their latch-up distance' []
+choice $choice.limit.upper.0: $row.upper -> $row.cc -2800 'at 15 um'
+choice $choice.limit.upper.1: $row.upper -> $row.cc -3800 'at 20 um'; $row.cc -> $row.upper 200 'from the well'
+variables $choice.limit.upper.0, $choice.limit.upper.1, $row.cc, $row.upper, $zero
+spans [("the rows' span", {'$row.upper': 1})]
+ties ['$row.cc']
+own []
+-- four
+pinned $row.lowest=-9000
+edge $row.cc -> $row.upper 340 'upper above cc as far as the rules ask' []
+edge $row.low -> $row.cc 200 'cc above low as far as the rules ask' []
+edge $zero -> $row.low -8900 'low above lowest as far as the rules ask' []
+edge $row.upper -> $row.cc -15000 'held' []
+sum $row.cc*1 $row.upper*-1 $choice.limit.upper.0*-200000 [-202800, None] 'at 15 um' []
+sum $row.cc*1 $row.upper*-1 $choice.limit.upper.1*-200000 [-203800, None] 'at 20 um' []
+sum $row.upper*1 $row.cc*-1 $choice.limit.upper.1*-200000 [-199800, None] 'from the well' []
+sum $choice.limit.upper.0*1 $choice.limit.upper.1*1 [1, None] 'rows upper at a step of their latch-up distance' []
+choice $choice.limit.upper.0: $row.upper -> $row.cc -2800 'at 15 um'
+choice $choice.limit.upper.1: $row.upper -> $row.cc -3800 'at 20 um'; $row.cc -> $row.upper 200 'from the well'
+variables $choice.limit.upper.0, $choice.limit.upper.1, $row.cc, $row.low, $row.upper, $zero
+spans [("the rows' span", {'$row.upper': 1})]
+ties ['$row.low', '$row.cc']
+own []
+-- frames
+pinned $frame.left=-4000, $row.upper=120
+edge $zero -> $row.cc -40 "frame right's cc aligned with frame left's upper" []
+edge $row.cc -> $zero 40 "frame right's cc aligned with frame left's upper" []
+edge $zero -> $frame.right 7400 'frames left and right: their shapes apart by the rules between them' []
+edge $zero -> $ceiling 900 "the frames' span" []
+edge $floor -> $zero -100 "the frames' span" []
+edge $row.cc -> $ceiling 90 "the frames' span" []
+edge $floor -> $row.cc 1960 "the frames' span" []
+sum $row.cc*1 $zero*-1 $choice.limit.upper.0*-200000 [-202776, None] 'at 15 um' []
+sum $row.cc*1 $zero*-1 $choice.limit.upper.1*-200000 [-203776, None] 'at 20 um' []
+sum $zero*1 $row.cc*-1 $choice.limit.upper.1*-200000 [-199824, None] 'from the well' []
+sum $choice.limit.upper.0*1 $choice.limit.upper.1*1 [1, None] 'rows upper at a step of their latch-up distance' []
+choice $choice.limit.upper.0: $zero -> $row.cc -2776 'at 15 um'
+choice $choice.limit.upper.1: $zero -> $row.cc -3776 'at 20 um'; $row.cc -> $zero 176 'from the well'
+variables $ceiling, $choice.limit.upper.0, $choice.limit.upper.1, $floor, $frame.right, $row.cc, $zero
+spans [("the rows' span", {'$ceiling': 1, '$floor': -1}), ("the frames' width", {'$frame.right': 1})]
+ties ['$frame.right']
+own ['$ceiling', '$floor']
+-- frames placed
+pinned $frame.left=-4000, $row.upper=120
+edge $zero -> $row.cc -40 "frame right's cc aligned with frame left's upper" []
+edge $row.cc -> $zero 40 "frame right's cc aligned with frame left's upper" []
+edge $zero -> $frame.right 7400 'frames left and right: their shapes apart by the rules between them' []
+edge $zero -> $ceiling 900 "the frames' span" []
+edge $floor -> $zero -100 "the frames' span" []
+edge $row.cc -> $ceiling 90 "the frames' span" []
+edge $floor -> $row.cc 1960 "the frames' span" []
+sum $row.cc*1 $zero*-1 $choice.limit.upper.0*-200000 [-202776, None] 'at 15 um' []
+sum $row.cc*1 $zero*-1 $choice.limit.upper.1*-200000 [-203776, None] 'at 20 um' []
+sum $zero*1 $row.cc*-1 $choice.limit.upper.1*-200000 [-199824, None] 'from the well' []
+sum $choice.limit.upper.0*1 $choice.limit.upper.1*1 [1, None] 'rows upper at a step of their latch-up distance' []
+choice $choice.limit.upper.0: $zero -> $row.cc -2776 'at 15 um'
+choice $choice.limit.upper.1: $zero -> $row.cc -3776 'at 20 um'; $row.cc -> $zero 176 'from the well'
+variables $ceiling, $choice.limit.upper.0, $choice.limit.upper.1, $floor, $frame.right, $row.cc, $zero
+spans [("the rows' span", {'$ceiling': 1, '$floor': -1}), ("the frames' width", {'$frame.right': 1})]
+ties ['$frame.right']
+own ['$ceiling', '$floor']
+-- frames pinned
+pinned $frame.left=-4000, $row.upper=120
+edge $zero -> $row.cc -40 "frame right's cc aligned with frame left's upper" []
+edge $row.cc -> $zero 40 "frame right's cc aligned with frame left's upper" []
+edge $zero -> $frame.right 7400 'frames left and right: their shapes apart by the rules between them' []
+edge $zero -> $ceiling 900 "the frames' span" []
+edge $floor -> $zero -100 "the frames' span" []
+edge $row.cc -> $ceiling 90 "the frames' span" []
+edge $floor -> $row.cc 1960 "the frames' span" []
+sum $zero*1 $frame.right*-1 $choice.frames.pinned.1.0*-200000 [-201260, None] 'frame right as stated from frame left, or as the rules between their shapes ask' []
+sum $zero*1 $frame.right*-1 $choice.frames.pinned.1.1*-200000 [-201480, None] 'frames left and right: their shapes apart by the rules between them' []
+sum $zero*1 $row.cc*-1 $choice.frames.pinned.1.1*-200000 [-200821, None] 'frames left and right: their shapes apart by the rules between them' []
+sum $choice.frames.pinned.1.0*1 $choice.frames.pinned.1.1*1 [1, None] 'frame right as stated from frame left, or as the rules between their shapes ask' []
+sum $row.cc*1 $zero*-1 $choice.limit.upper.0*-200000 [-202776, None] 'at 15 um' []
+sum $row.cc*1 $zero*-1 $choice.limit.upper.1*-200000 [-203776, None] 'at 20 um' []
+sum $zero*1 $row.cc*-1 $choice.limit.upper.1*-200000 [-199824, None] 'from the well' []
+sum $choice.limit.upper.0*1 $choice.limit.upper.1*1 [1, None] 'rows upper at a step of their latch-up distance' []
+choice $choice.frames.pinned.1.0: $frame.right -> $zero -1260 'frame right as stated from frame left, or as the rules between their shapes ask'
+choice $choice.frames.pinned.1.1: $frame.right -> $zero -1480 'frames left and right: their shapes apart by the rules between them'; $row.cc -> $zero -821 'frames left and right: their shapes apart by the rules between them'
+choice $choice.limit.upper.0: $zero -> $row.cc -2776 'at 15 um'
+choice $choice.limit.upper.1: $zero -> $row.cc -3776 'at 20 um'; $row.cc -> $zero 176 'from the well'
+variables $ceiling, $choice.frames.pinned.1.0, $choice.frames.pinned.1.1, $choice.limit.upper.0, $choice.limit.upper.1, $floor, $frame.right, $row.cc, $zero
+spans [("the rows' span", {'$ceiling': 1, '$floor': -1}), ("the frames' width", {'$frame.right': 1})]
+ties ['$frame.right']
+own ['$ceiling', '$floor']"#;
+
+const MOST: i64 = i64::MAX;
+const LEAST: i64 = i64::MIN;
+const WHY: &str = "frames left and right: their shapes apart by the rules between them";
+
+/// `edit` of the two frames side by side that the review's requests start
+/// from (`request_testing::frames_rows`), as the lowering reads them.
+fn frames_placed(edit: impl FnOnce(&mut placed_rust_proto::ledare::rows::Rows)) -> Rows {
+    let mut given = request_testing::frames_rows();
+    edit(&mut given);
+    messages::rows_messages::rows_of_message(&given).expect("rows")
+}
+
+/// The refusal's words, or None.
+fn refusal(found: Result<(), Error>) -> Option<String> {
+    match found {
+        Ok(()) => None,
+        Err(Error::Metric(metric::Error::Refused(text))) => Some(text),
+        Err(error) => panic!("not a refusal: {error:?}"),
+    }
+}
+
+/// The right frame's shape, unowned, its edges of the right row, `bottom`
+/// and `top` above it.
+fn unowned(given: &mut placed_rust_proto::ledare::rows::Rows, bottom: i64, top: i64) {
+    use placed_rust_proto::ledare::rows::{Edge, Edges};
+    given.owners.truncate(1);
+    let edge = |row: &str, above: i64| {
+        buffa::MessageField::some(Edge {
+            row: row.into(),
+            above,
+            ..Default::default()
+        })
+    };
+    given.edges.push(Edges {
+        shape: 1,
+        bottom: edge("right", bottom),
+        top: edge("right", top),
+        ..Default::default()
+    });
+}
+
+#[test]
+fn a_shape_that_its_row_owns_far_from_it_is_refused() {
+    // The right row at LEAST + 101: its shape's top, 100, stands 2^63 - 1
+    // above it; a nm lower and it passes (past_64_bits_test.py's).
+    for (offset, said) in [
+        (LEAST + 101, None),
+        (
+            LEAST + 100,
+            Some(format!(
+                "{WHY}: frame right's shape 0, on m1, has an edge {} nm above its row, past \
+                 the 64 bits in which the rules take a coordinate",
+                i128::from(MOST) + 1
+            )),
+        ),
+    ] {
+        let placed = frames_placed(|given| given.rows[1].offset = offset);
+        assert_eq!(
+            refusal(readable(&placed, &placed.frames[1], WHY)),
+            said,
+            "{offset}"
+        );
+    }
+}
+
+#[test]
+fn a_shapes_edge_where_its_row_stands_is_refused() {
+    for (above, said) in [
+        (999, None),
+        (
+            1001,
+            Some(format!(
+                "{WHY}: frame right's shape 0, on m1, has an edge at {} nm where the rows \
+                 stand, past the 64 bits in which the rules take a coordinate",
+                i128::from(MOST) + 1
+            )),
+        ),
+    ] {
+        let placed = frames_placed(|given| {
+            given.rows[1].offset = MOST - 1000;
+            unowned(given, 900, above);
+        });
+        assert_eq!(
+            refusal(readable(&placed, &placed.frames[1], WHY)),
+            said,
+            "{above}"
+        );
+    }
+}
+
+#[test]
+fn the_envelope_of_a_row_that_keeps_a_clearance_is_refused() {
+    for (offset, said) in [
+        (LEAST + 101, None),
+        (
+            LEAST + 100,
+            Some(format!(
+                "{WHY}: frame right's row right's envelope has an edge {} nm above its offset, \
+                 past the 64 bits in which the rules take a coordinate",
+                i128::from(MOST) + 1
+            )),
+        ),
+    ] {
+        let placed = frames_placed(|given| {
+            given.rows[1].offset = offset;
+            given.rows[1].clearance = 100;
+            // Its shape of no row, its edges of no row, at 0 and 100.
+            unowned(given, 0, 100);
+            let edges = given.edges.last_mut().expect("its edges");
+            edges.bottom.get_or_insert_default().row.clear();
+            edges.top.get_or_insert_default().row.clear();
+        });
+        assert_eq!(
+            refusal(readable(&placed, &placed.frames[1], WHY)),
+            said,
+            "{offset}"
+        );
+    }
+}
+
+#[test]
+fn the_sums_across_from_the_frames_extremes_are_refused() {
+    type Edit = fn(&mut placed_rust_proto::ledare::rows::Rows);
+    fn place(shape: &mut cell_rust_proto::ledare::Shape, x0: i64, x1: i64) {
+        let r = shape.rect.get_or_insert_default();
+        (r.x0, r.x1) = (x0, x1);
+    }
+    fn left_at(given: &mut placed_rust_proto::ledare::rows::Rows, x0: i64, x1: i64) {
+        place(&mut given.frames[0].shapes[0], x0, x1);
+        place(&mut given.shapes[0], x0, x1);
+    }
+    fn right_at(given: &mut placed_rust_proto::ledare::rows::Rows, x0: i64, x1: i64) {
+        place(&mut given.frames[1].shapes[0], x0, x1);
+        place(&mut given.shapes[1], x0, x1);
+    }
+    let tech = Tech::new(request_testing::descriptor("sky130A")).expect("the rules");
+    let across = |value: i128| {
+        Some(format!(
+            "{WHY}: {value} nm across, as far as the rules between their shapes reach, past \
+             the 64 bits in which the rules take a distance"
+        ))
+    };
+    let most = i128::from(MOST);
+    // sky130A's m1 keeps 140 nm, at its narrow width: the widest that
+    // `facing` adds here, each shape 100 nm wide or narrower than 3 um.
+    let cases: Vec<(&str, Edit, i64, Option<String>)> = vec![
+        (
+            "the earlier's right side",
+            |m| left_at(m, MOST - 240, MOST - 140),
+            0,
+            None,
+        ),
+        (
+            "the earlier's right side, a nm further",
+            |m| left_at(m, MOST - 239, MOST - 139),
+            0,
+            across(most + 1),
+        ),
+        (
+            "narrowed by a clearance below 0",
+            |m| {
+                left_at(m, LEAST, LEAST + 999);
+                m.rows[0].clearance = -1000;
+            },
+            0,
+            across(i128::from(LEAST) - 1),
+        ),
+        (
+            "less the later's left side",
+            |m| right_at(m, LEAST + 241, LEAST + 341),
+            0,
+            None,
+        ),
+        (
+            "less the later's left side, a nm further",
+            |m| right_at(m, LEAST + 240, LEAST + 340),
+            0,
+            across(most + 1),
+        ),
+        ("less nearer", |_| {}, LEAST + 241, None),
+        (
+            "less nearer, a nm further",
+            |_| {},
+            LEAST + 240,
+            across(most + 1),
+        ),
+    ];
+    for (name, edit, nearer, said) in cases {
+        let placed = frames_placed(edit);
+        let found = within_reach(
+            &tech,
+            &placed,
+            &placed.frames[0],
+            &placed.frames[1],
+            nearer,
+            WHY,
+        );
+        assert_eq!(refusal(found), said, "{name}");
+    }
+}
+
+#[test]
+fn a_frames_pair_of_one_way_is_its_differences_not_a_choice() {
+    // The hand-written rows' two frames, aligned at their single rows, their
+    // gap free: the rows held level leave the pair only across, which the
+    // Constraints are given as its difference, the Python's
+    // (scratch/step7a/probe.py's `frames_added_cases`), never as a choice of
+    // one option, whose differences would be the same.
+    let placed = messages::rows_messages::rows_of_message(&framed_rows(None)).expect("rows");
+    let tech = Tech::new(request_testing::descriptor("sky130A")).expect("the rules");
+    let (names, free) = free_rows(Some(&placed), true).expect("free rows");
+    let mut at: Vec<(String, i64)> = placed
+        .rows
+        .iter()
+        .map(|r| (format!("$row.{}", r.name), r.offset))
+        .collect();
+    at.extend(
+        placed
+            .frames
+            .iter()
+            .map(|f| (format!("$frame.{}", f.name), f.offset)),
+    );
+    let pinned: Vec<(&str, i64)> = at
+        .iter()
+        .filter(|(n, _)| !free.contains(n))
+        .map(|(n, v)| (n.as_str(), *v))
+        .collect();
+    let mut c = Constraints::new(tech.grid(), &pinned, metric::Native);
+    discovered(&mut c, Some(&placed), &names, &[]).expect("the discovery's relations");
+    rows_in_solve(&mut c, Some(&placed), &names).expect("the rows in the solve");
+    later(&mut c, &tech, Some(&placed), &names, 1_000_000, true).expect("what joins after");
+    let frames: Vec<&constraints::Added> = c
+        .added()
+        .iter()
+        .filter(|a| match a {
+            constraints::Added::Add { reason, .. } => reason == WHY,
+            constraints::Added::OneOf { name, .. } => name.starts_with("frames."),
+            _ => false,
+        })
+        .collect();
+    assert_eq!(
+        frames,
+        [&constraints::Added::Add {
+            before: "$frame.left".into(),
+            after: "$frame.right".into(),
+            distance: 11400,
+            reason: WHY.into(),
+            names: Vec::new(),
+            source: String::new(),
+        }]
+    );
+}

@@ -5,8 +5,9 @@ a refusal, each result the library's, converted (`messages`), and a fault
 and a work limit that an entry raises, results too; its exit statuses, of a
 request that doesn't decode, is of no kind or that its conversion refuses,
 a graph that repeats a spacing's name among them (1), a wrong command line
-(2), an entry that raises a bug's exception, a bare ValueError among them,
-or whose result holds a factor that no message may (3) and its own I/O (4); and runs of it as a program, through its runfiles:
+(2), an entry that raises a bug's exception, a bare ValueError and a Rust
+panic of an extension's among them, or whose result holds a factor that no
+message may (3) and its own I/O (4); and runs of it as a program, through its runfiles:
 its output the in-process result's bytes, a result that can't be written
 whole leaving the last one there, and a stdout that can't be written
 exiting 4, with nothing more on stderr."""
@@ -21,7 +22,8 @@ import resource
 import subprocess
 import tempfile
 import unittest
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 from unittest import mock
@@ -49,7 +51,10 @@ from ic.ledare.layout.routing.lowering.request import Drawing, Request, RoomRequ
 from ic.ledare.layout.routing.lowering.results import Drawn
 from ic.ledare.layout.routing.orders import SpatialOrder
 from ic.ledare.layout.routing.pictures import fixture_goldens
+from ic.ledare.layout.rows.facing import facing
+from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdks
+from ic.ledare.pdk.pdk import Pdk
 from ic.ledare.schematic.schematic import Netlist, ground, inout
 
 # x's m2 track w, 4 um wide, between two pins beyond the rows, which an
@@ -132,6 +137,45 @@ def _asked(family: str, name: str) -> tuple[list[Request], list[Drawing]]:
     ):
         fixture.drawn("gf180mcuD")
     return firsts, drawings
+
+
+@dataclass(frozen=True)
+class _Row:
+    """A row as the rows' `facing` reads one (rows/facing.py's `_PlacedRow`)."""
+
+    name: str
+    offset: int
+    envelope: Rect
+    clearance: int = 0
+
+
+@dataclass(frozen=True)
+class _Frame:
+    """A frame as the rows' `facing` reads one (rows/facing.py's `_Placed`)."""
+
+    rows: tuple[_Row, ...]
+    shapes: tuple[Shape, ...]
+    owners: Mapping[Shape, str]
+    edges: Mapping[Shape, tuple[tuple[str, int], tuple[str, int]]]
+
+
+def _panic() -> BaseException:
+    """A Rust panic of an extension's, pyo3's PanicException, forced: the
+    rows' `facing` on a shape as far right as 64 bits reach, whose sum with
+    the space past them overflows, which the lowering refuses before it
+    calls `facing` (`row_places._within_reach`)."""
+    tech = Tech(Pdk(pdks.load("gf180mcuD").descriptor))
+    frames = []
+    for name, x0 in (("left", 2**63 - 201), ("right", 1000)):
+        shape = Shape("m1", Rect(x0, 0, x0 + 100, 100), name)
+        frames.append(_Frame((_Row(name, 0, shape.rect),), (shape,), {shape: name}, {}))
+    try:
+        facing(tech, frames[:1], frames[1])
+    except BaseException as error:
+        if not lower.panicked(error):
+            raise
+        return error
+    raise AssertionError("the rows' facing took a sum past 64 bits")
 
 
 class LowerTest(unittest.TestCase):
@@ -273,9 +317,10 @@ class LowerTest(unittest.TestCase):
         data = request.SerializeToString()
         with contextlib.redirect_stderr(io.StringIO()):
             self.assertEqual(lower.main(["only-one"]), 2)
-        # A bug's exception, a bare ValueError among them: its traceback,
-        # and no result.
-        for bug in (AssertionError("a bug"), ValueError("too many values")):
+        # A bug's exception, a bare ValueError among them, and a Rust panic
+        # of an extension's, pyo3's PanicException, which derives from
+        # BaseException: its traceback, and no result.
+        for bug in (AssertionError("a bug"), ValueError("too many values"), _panic()):
             with (
                 self.subTest(bug=type(bug).__name__),
                 mock.patch.object(passes, "first", side_effect=bug),

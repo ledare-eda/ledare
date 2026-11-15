@@ -218,8 +218,8 @@ message OrderOption {
 // An IntegerMetric built: its variables (sorted), its rows, its grid, the
 // binaries of its choices (sorted) and its determined variables; and,
 // apart from them, the bits of the work that it carries in from the metric
-// before it (Constraints.settle), its work when its first call began, 0
-// where none did.
+// before it, which Constraints.settle gives the metric that it builds, 0
+// for any other metric, whether or not it is called.
 message Model {
   repeated string variables = 1;
   repeated Row rows = 2;

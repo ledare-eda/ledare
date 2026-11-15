@@ -217,6 +217,68 @@ pub fn one_frame() -> placed::Rows {
     rows
 }
 
+/// Two frames side by side, left and right, each of one row of its name,
+/// 100 nm square, and an m1 shape that the row owns, aligned at their tops,
+/// their gap free: what the review's requests of frames past 64 bits start
+/// from (past_64_bits_test.py's `_frames_rows`).
+pub fn frames_rows() -> placed::Rows {
+    use placed::__buffa::oneof::align::Align;
+    use placed::__buffa::oneof::gap::Gap;
+    let mut rows = placed::Rows::default();
+    for (name, x) in [("left", 0), ("right", 1000)] {
+        let envelope = rect(x, 0, x + 100, 100);
+        let s = shape("m1", name, envelope.clone());
+        rows.rows.push(placed::Row {
+            name: name.into(),
+            frame: name.into(),
+            envelope: buffa::MessageField::some(envelope.clone()),
+            ..Default::default()
+        });
+        rows.frames.push(placed::Frame {
+            name: name.into(),
+            rows: vec![name.into()],
+            offset: x,
+            envelope: buffa::MessageField::some(envelope.clone()),
+            extent: buffa::MessageField::some(envelope),
+            shapes: vec![s.clone()],
+            ..Default::default()
+        });
+        rows.owners.push(placed::Owner {
+            shape: i32::try_from(rows.shapes.len()).expect("a few shapes"),
+            row: name.into(),
+            ..Default::default()
+        });
+        rows.shapes.push(s);
+    }
+    rows.frame_gaps.push(placed::Gap {
+        gap: Some(Gap::AtLeast(0)),
+        ..Default::default()
+    });
+    rows.align = buffa::MessageField::some(placed::Align {
+        align: Some(Align::Side(buffa::EnumValue::from(
+            placed::align::Side::TOP,
+        ))),
+        ..Default::default()
+    });
+    rows
+}
+
+/// A first request of `rows` alone, on sky130A (past_64_bits_test.py's
+/// `_frames_request`).
+pub fn frames_request(rows: placed::Rows) -> lowering::Request {
+    let mut m = lowering::Request {
+        completion: buffa::EnumValue::from(lowering::request::Completion::RULE),
+        rules: buffa::MessageField::some(descriptor("sky130A")),
+        ..Default::default()
+    };
+    let circuit = m.circuit.get_or_insert_default();
+    circuit.name = "probe".into();
+    circuit.module.get_or_insert_default().name = "probe".into();
+    m.graph.get_or_insert_default();
+    m.placed.get_or_insert_default().native_rows = buffa::MessageField::some(rows);
+    m
+}
+
 /// The request that the reading's tests read, of `pdk`: two rows, a tap
 /// row's rail continued to the cell's edge, a landing on a track, a width,
 /// a spacing and its least spaces, a relaxation of another kind, and

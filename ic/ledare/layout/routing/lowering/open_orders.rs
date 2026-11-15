@@ -1,21 +1,40 @@
 //! An open choice, the orders that a picture leaves open, in Rust
-//! (proposals/lowering_in_rust.md, steps 6 and 7): of open_orders.py, the
-//! orders that the layout states (`stated_orders`), which the passes'
+//! (proposals/lowering_in_rust.md, steps 6 and 7): open_orders.py whole,
+//! the orders that the layout states (`stated_orders`), which the passes'
 //! preamble reads, and those of them that a pass holds at their stated side
 //! (`held_orders`), which the assembly reads; the candidates in the
-//! discovery problem, the options that the completion takes and their rows
-//! and terms in the solve come with step 7.
+//! discovery problem (`order_candidates`), the options that the completion
+//! takes by the rule that the request names (`order_options`, `offered`),
+//! and their rows and terms in the solve (`opened_orders`, `open_orders`,
+//! `order_terms`), with the stated orders held among them (`held_open`,
+//! `held_as_drawn`, `state_held`). A row is exact until the Constraints
+//! take it (`WideRow`), which refuse it there past 64 bits, as the
+//! Python's `transient` does. Orders compare as orders.py's records do, by
+//! each field but the label (`same_order`).
 
-use std::collections::{BTreeSet, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use buffa::EnumValue;
-use exact::Ordered;
+use constraints::{Constraints, row};
+use exact::{Ordered, floor_div_wide};
+use geometry::Rect;
+use graph_order::{Key, Places, UNHELD, holder};
+use graph_rows::{OrderSpaces, Pair, order_differences, pair};
+use graph_rust_proto::ledare::routing::__buffa::oneof::node::Kind;
+use graph_rust_proto::ledare::routing::correspondence::Transform;
 use graph_rust_proto::ledare::routing::spatial_order::Direction;
-use graph_rust_proto::ledare::routing::{Graph, SpatialOrder};
+use graph_rust_proto::ledare::routing::{Graph, Segment, SpatialOrder};
 use lowered_rows::Object;
-use request::Request;
-use routing_ir::{axis, edges, same_order};
+use metric::{Row, Solver};
+use placing::{Footprint, Wide, at, static_width};
+use proofs::{facing, one_conductor, proven};
+use request::{Request, Rule};
+use results::{Candidates, Clusters, Way};
+use routing_ir::{axis, edges, horizontal, labelled, same_order};
+use shapes::Shape;
+use spacings::Asked;
 use statements::{Relation, Stated};
+use tech::Tech;
 
 /// An order that the layout states (`order`) as the graph holds it
 /// (`_spatial`), the inverse of `ordered`: left to right, or else bottom
@@ -131,6 +150,1147 @@ fn node_name(node: &graph_rust_proto::ledare::routing::Node) -> &str {
         Some(Kind::Boundary(boundary)) => &boundary.name,
         None => "",
     }
+}
+
+/// A row of the solve as the open orders make it, exact, its terms and
+/// bounds as the Python's ints hold them, until the Constraints take it
+/// (`transient`), which refuses it there past the 64 bits in which the
+/// solve holds a row, as `kept_row` does.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WideRow {
+    pub terms: Vec<(String, i128)>,
+    pub lower: i128,
+    pub upper: Option<i128>,
+    pub reason: String,
+    pub names: Vec<String>,
+}
+
+impl WideRow {
+    fn new(
+        terms: Vec<(String, i128)>,
+        lower: i128,
+        upper: Option<i128>,
+        reason: &str,
+        names: &[String],
+    ) -> WideRow {
+        WideRow {
+            terms,
+            lower,
+            upper,
+            reason: reason.into(),
+            names: names.to_vec(),
+        }
+    }
+
+    /// The row of the solve, refused past 64 bits (`kept_row`).
+    pub fn kept(&self) -> Result<Row, metric::Error> {
+        row(
+            self.terms.clone(),
+            self.lower,
+            self.upper,
+            &self.reason,
+            &self.names,
+            "",
+            "",
+        )
+    }
+}
+
+/// The orders that a picture leaves open, as the solve takes them
+/// (`Opened`): `stated`, each a pair's one relation, or the one of several
+/// that holds wherever the coordinates stand; `choices`, each pair's
+/// relations by their binaries, in the order that the completion's rule
+/// gives them, which the tie takes first; the rows that hold each relation
+/// where its binary is 1; and each order that the layout states, with the
+/// order by which the solve holds it (`_held_open`), None where the pass
+/// leaves its pair open.
+#[derive(Clone, Debug, Default)]
+pub struct Opened {
+    pub stated: Vec<SpatialOrder>,
+    pub choices: Vec<Vec<(String, SpatialOrder)>>,
+    pub rows: Vec<WideRow>,
+    pub held: Vec<(SpatialOrder, Option<SpatialOrder>)>,
+}
+
+impl Opened {
+    /// Every choice's binaries, in their order (`binaries`).
+    pub fn binaries(&self) -> Vec<String> {
+        self.choices
+            .iter()
+            .flat_map(|options| options.iter().map(|(z, _)| z.clone()))
+            .collect()
+    }
+
+    /// The stated orders, and of each choice the relation whose binary
+    /// `decided` sets, else its first (`chosen`).
+    pub fn chosen(&self, decided: &HashMap<String, i128>) -> Vec<SpatialOrder> {
+        let mut found = self.stated.clone();
+        for options in &self.choices {
+            let taken = options
+                .iter()
+                .find(|(z, _)| decided.get(z).copied().unwrap_or(0) > 0)
+                .unwrap_or(&options[0]);
+            found.push(taken.1.clone());
+        }
+        found
+    }
+}
+
+/// Why the open orders couldn't be stated: a refusal of the request (a
+/// LayoutError) in its words; geometry that the solve leaves undetermined;
+/// the Constraints' failure, with the orders that the room of frames side
+/// by side counts where the completion raised a ConstraintError
+/// (`error.orders`), else none; or the rules'.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Error {
+    Layout(String),
+    Geometry(String),
+    Constraint(metric::Error, Vec<SpatialOrder>),
+    Rules(tech::Error),
+}
+
+impl From<metric::Error> for Error {
+    fn from(error: metric::Error) -> Error {
+        match error {
+            // A refusal of the request, a LayoutError.
+            metric::Error::Refused(text) => Error::Layout(text),
+            error => Error::Constraint(error, Vec::new()),
+        }
+    }
+}
+
+impl From<tech::Error> for Error {
+    fn from(error: tech::Error) -> Error {
+        Error::Rules(error)
+    }
+}
+
+impl From<graph_rows::Error> for Error {
+    fn from(error: graph_rows::Error) -> Error {
+        match error {
+            graph_rows::Error::Layout(text) => Error::Layout(text),
+            graph_rows::Error::Geometry(text) => Error::Geometry(text),
+            graph_rows::Error::Constraint(error) => Error::from(error),
+            graph_rows::Error::Rules(error) => Error::Rules(error),
+        }
+    }
+}
+
+/// An order of `items` along `direction`, named `name`.
+fn order_of(direction: Direction, items: [&str; 2], name: String) -> SpatialOrder {
+    SpatialOrder {
+        direction: EnumValue::from(direction),
+        items: items.iter().map(|i| i.to_string()).collect(),
+        name,
+        ..Default::default()
+    }
+}
+
+/// The name of a completed order of `items` along `direction`, as the
+/// layout reports it (`_completed`): `completed: a below b`, `completed: a
+/// left of b`.
+fn completed(direction: Direction, items: &[String]) -> String {
+    let word = if direction == Direction::LEFT_TO_RIGHT {
+        "left of"
+    } else {
+        "below"
+    };
+    format!("completed: {} {word} {}", items[0], items[1])
+}
+
+/// The IR's rule (`_every_relation`): every relation that keeps `first`
+/// and `second` apart, by line before left to right; by line `first`, the
+/// earlier in the graph's order, above `second` first, left to right
+/// `first` left of `second` first.
+fn every_relation(first: &str, second: &str) -> Vec<SpatialOrder> {
+    let mut found = Vec::new();
+    for (direction, senses) in [
+        (Direction::BOTTOM_TO_TOP, [[second, first], [first, second]]),
+        (Direction::LEFT_TO_RIGHT, [[first, second], [second, first]]),
+    ] {
+        for items in senses {
+            let named: Vec<String> = items.iter().map(|i| i.to_string()).collect();
+            found.push(order_of(direction, items, completed(direction, &named)));
+        }
+    }
+    found
+}
+
+/// The relations that the completion's `rule` offers between `first` and
+/// `second`, the earlier in the graph's order first, in the order in which
+/// a choice's tie takes them (`Completion.offered` of `RULES`): the IR's,
+/// or the IR's reversed (`_reversed`).
+pub fn offered(rule: Rule, first: &str, second: &str) -> Vec<SpatialOrder> {
+    let mut found = every_relation(first, second);
+    if rule == Rule::Reversed {
+        found.reverse();
+    }
+    found
+}
+
+/// `order`, of two objects, as `order` states it (`ordered`). Panics on an
+/// order of other than two items, or of no direction, where the Python
+/// raises ValueError or KeyError, as every order that it reads is of two.
+pub fn ordered(order: &SpatialOrder) -> statements::Ordered {
+    let [first, second] = &order.items[..] else {
+        panic!("an order of two items: too many values to unpack");
+    };
+    let relation = match order.direction.as_known() {
+        Some(Direction::LEFT_TO_RIGHT) => Relation::LeftOf,
+        Some(Direction::BOTTOM_TO_TOP) => Relation::Below,
+        Some(Direction::TOP_TO_BOTTOM) => Relation::Above,
+        _ => panic!("an order's direction"),
+    };
+    statements::Ordered {
+        first: first.clone(),
+        second: second.clone(),
+        relation,
+        layers: order.layers.clone(),
+    }
+}
+
+/// The set of an order's items, as Python's `frozenset(order.items)`.
+fn items_of(order: &SpatialOrder) -> BTreeSet<String> {
+    order.items.iter().cloned().collect()
+}
+
+/// `opened` with the orders that the layout states (`held`) held at their
+/// stated side (`_held_open`): a choice's other relations barred from the
+/// solve, and the others stated after them all (`holding_orders`); with,
+/// of each, the order by which the solve holds it.
+fn held_open<S: Solver + Clone>(
+    mut opened: Opened,
+    held: &[SpatialOrder],
+    forced: &[SpatialOrder],
+    pairs: &[Vec<SpatialOrder>],
+    constraints: &mut Constraints<S>,
+    spaces: &OrderSpaces,
+) -> Result<Opened, Error> {
+    let (rows, late, holding) = holding_orders(&opened, held, forced, pairs);
+    state_held(&late, constraints, spaces)?;
+    opened.stated.extend(late);
+    opened.rows.extend(rows);
+    opened.held = held.iter().cloned().zip(holding).collect();
+    Ok(opened)
+}
+
+/// Of each order that the layout states, with the order by which a
+/// completing pass's solve holds it (`Opened.held`), the order by which the
+/// draw pass holds it (`held_as_drawn`): the completion's relation where it
+/// is the same order, its pair, side and layers alike, else the stated
+/// order on its own.
+pub fn held_as_drawn(held: &[(SpatialOrder, Option<SpatialOrder>)]) -> Vec<SpatialOrder> {
+    held.iter()
+        .map(|(order, found)| match found {
+            Some(found) if side(found) == side(order) => found.clone(),
+            _ => order.clone(),
+        })
+        .collect()
+}
+
+/// `orders` stated in `constraints`, each named by its label or its name
+/// (`labelled`), as the completion states the orders that the layout
+/// states on their own, and as the room's single-cut pass states the
+/// orders by which its pass held them (`state_held`).
+pub fn state_held<S: Solver + Clone>(
+    orders: &[SpatialOrder],
+    constraints: &mut Constraints<S>,
+    spaces: &OrderSpaces,
+) -> Result<(), Error> {
+    for order in orders {
+        for d in order_differences(spaces, order, &labelled(order, 0))? {
+            constraints.add(&d.before, &d.after, d.distance, &d.reason, &d.names, "")?;
+        }
+    }
+    Ok(())
+}
+
+/// How the orders that the layout states (`held`) are held among the open
+/// orders (`opened`, of the candidates `forced` and `pairs`)
+/// (`_holding_orders`): the rows that bar the other relations of a pair's
+/// choice where one of them is the stated order, its side and its layers
+/// alike; the stated orders that stand on their own, after them all; and
+/// the order by which the solve holds each, None where the pair is left
+/// open.
+#[allow(clippy::type_complexity)]
+fn holding_orders(
+    opened: &Opened,
+    held: &[SpatialOrder],
+    forced: &[SpatialOrder],
+    pairs: &[Vec<SpatialOrder>],
+) -> (Vec<WideRow>, Vec<SpatialOrder>, Vec<Option<SpatialOrder>>) {
+    let mut found: HashSet<BTreeSet<String>> = forced.iter().map(items_of).collect();
+    found.extend(pairs.iter().flatten().map(items_of));
+    let mut stated: Ordered<BTreeSet<String>, SpatialOrder> = Ordered::new();
+    for o in &opened.stated {
+        stated.insert(items_of(o), o.clone());
+    }
+    for options in pairs {
+        let Some(taken) = options
+            .iter()
+            .find(|o| opened.stated.iter().any(|s| same_order(s, o)))
+        else {
+            continue;
+        };
+        for o in options {
+            stated.setdefault(items_of(o), || taken.clone());
+        }
+    }
+    let mut choices: Ordered<BTreeSet<String>, &Vec<(String, SpatialOrder)>> = Ordered::new();
+    for c in &opened.choices {
+        for (_, o) in c {
+            choices.insert(items_of(o), c);
+        }
+    }
+    let (mut rows, mut late, mut holding) = (Vec::new(), Vec::new(), Vec::new());
+    for own in held {
+        let pair = items_of(own);
+        let options: &[(String, SpatialOrder)] =
+            choices.get(&pair).map(|c| c.as_slice()).unwrap_or(&[]);
+        let barred: Vec<&String> = options
+            .iter()
+            .filter(|(_, o)| side(o) != side(own))
+            .map(|(z, _)| z)
+            .collect();
+        if barred.len() < options.len() {
+            let why = format!(
+                "{}: stated {}",
+                labelled(own, 0),
+                ordered(own).relation.word()
+            );
+            rows.extend(
+                barred
+                    .iter()
+                    .map(|z| WideRow::new(vec![((*z).clone(), 1)], 0, Some(0), &why, &own.items)),
+            );
+            let kept = options
+                .iter()
+                .find(|(_, o)| side(o) == side(own))
+                .expect("a relation that the barred leave");
+            holding.push(Some(kept.1.clone()));
+        } else if !options.is_empty()
+            || !found.contains(&pair)
+            || stated.get(&pair).is_some_and(|s| side(s) != side(own))
+        {
+            late.push(own.clone());
+            holding.push(Some(own.clone()));
+        } else {
+            holding.push(stated.get(&pair).cloned());
+        }
+    }
+    (rows, late, holding)
+}
+
+/// Of each object that `image` maps, its image, a straight run of several
+/// segments by its first (`run_of`, each run's segments `members`)
+/// (`_run_images`): an object outside the runs onto one outside them, and
+/// a run onto the run whose segments are the images of its own, each
+/// segment of either the image of one of the other's.
+fn run_images(
+    image: &Ordered<String, String>,
+    run_of: &Ordered<String, String>,
+    members: &Ordered<String, Vec<String>>,
+) -> Ordered<String, String> {
+    let mut imaged: Ordered<String, String> = Ordered::new();
+    for (n, m) in image.iter() {
+        if !run_of.contains_key(n) && !run_of.contains_key(m) {
+            imaged.insert(n.clone(), m.clone());
+        }
+    }
+    let onto = |names: &[String]| -> Option<String> {
+        let mapped: Option<BTreeSet<&String>> = names.iter().map(|n| image.get(n)).collect();
+        let mapped = mapped?;
+        let others: BTreeSet<Option<&String>> = mapped.iter().map(|m| run_of.get(*m)).collect();
+        if others.len() != 1 {
+            return None;
+        }
+        let other = (*others.iter().next().expect("one"))?;
+        let own: BTreeSet<&String> = members
+            .get(other)
+            .expect("a run's segments")
+            .iter()
+            .collect();
+        if mapped != own {
+            return None;
+        }
+        Some(other.clone())
+    };
+    for (first, names) in members.iter() {
+        if let Some(other) = onto(names)
+            && onto(members.get(&other).expect("a run's segments")).as_ref() == Some(first)
+        {
+            imaged.insert(first.clone(), other);
+        }
+    }
+    imaged
+}
+
+/// Whether a correspondence's transform turns an order along `direction`
+/// about (`_imaged`'s `flips`): a mirror about x reverses an order left to
+/// right, one about y an order by line, a half turn both.
+fn flips(direction: Direction, transform: Transform) -> bool {
+    match direction {
+        Direction::LEFT_TO_RIGHT => matches!(transform, Transform::MIRROR_X | Transform::HALF_TURN),
+        _ => matches!(transform, Transform::MIRROR_Y | Transform::HALF_TURN),
+    }
+}
+
+/// Each of `own`'s options' binaries with its image's of `other`, the
+/// choice of the pair's image under a correspondence (`image`, by
+/// `transform`) (`_imaged`): of the same direction, and where `other`
+/// offers both senses of it, the one that the transform turns the option
+/// into; None where the two don't offer alike.
+fn imaged(
+    own: &[(String, SpatialOrder)],
+    other: &[(String, SpatialOrder)],
+    image: &Ordered<String, String>,
+    transform: Transform,
+) -> Option<Vec<(String, String)>> {
+    if own.len() != other.len() {
+        return None;
+    }
+    let mut pairs = Vec::new();
+    for (z, o) in own {
+        let mut alike: Vec<&(String, SpatialOrder)> = other
+            .iter()
+            .filter(|(_, u)| u.direction == o.direction)
+            .collect();
+        if alike.len() > 1 {
+            let [first, second] = &o.items[..] else {
+                panic!("an order of two items: too many values to unpack");
+            };
+            let (first, second) = (
+                image.get(first).expect("an item's image"),
+                image.get(second).expect("an item's image"),
+            );
+            let direction = o.direction.as_known().expect("an order's direction");
+            let sense = if flips(direction, transform) {
+                [second, first]
+            } else {
+                [first, second]
+            };
+            alike.retain(|(_, u)| {
+                u.items.len() == 2 && u.items[0] == *sense[0] && u.items[1] == *sense[1]
+            });
+        }
+        let [(w, _)] = alike[..] else {
+            return None;
+        };
+        pairs.push((z.clone(), w.clone()));
+    }
+    Some(pairs)
+}
+
+/// The objective's terms of `opened`'s choices, which prefer no relation
+/// (`_order_terms`): the graph's order, each choice's first option first,
+/// each choice by its two items' places, a choice and its images under the
+/// graph's correspondences once, its images' binaries held to its own
+/// relation by relation. A straight run of several segments (`runs`, the
+/// graph's) is one object here, by its first segment; its image is a run
+/// only where the correspondence maps the whole run onto a whole run. The
+/// rows that hold the images alike, and the ties.
+fn order_terms(
+    opened: &Opened,
+    graph: &Graph,
+    places: &Places,
+    runs: &[Vec<Segment>],
+) -> (Vec<WideRow>, Vec<String>) {
+    let mut by_ends: Ordered<BTreeSet<String>, String> = Ordered::new();
+    for s in &graph.segments {
+        by_ends.insert(
+            BTreeSet::from([s.start.clone(), s.end.clone()]),
+            s.name.clone(),
+        );
+    }
+    // Each segment of a run of several, by the run's first.
+    let mut run_of: Ordered<String, String> = Ordered::new();
+    for run in runs.iter().filter(|r| r.len() > 1) {
+        for s in run {
+            run_of.insert(s.name.clone(), run[0].name.clone());
+        }
+    }
+    let mut members: Ordered<String, Vec<String>> = Ordered::new();
+    for (name, first) in run_of.iter() {
+        members
+            .setdefault(first.clone(), Vec::new)
+            .push(name.clone());
+    }
+    let mut images: Vec<(Ordered<String, String>, Transform)> = Vec::new();
+    for c in &graph.correspondences {
+        let mut image: Ordered<String, String> = Ordered::new();
+        for p in &c.pairs {
+            image.insert(p.first.clone(), p.second.clone());
+        }
+        for p in &c.pairs {
+            image.insert(p.second.clone(), p.first.clone());
+        }
+        for s in &graph.segments {
+            if let (Some(a), Some(b)) = (image.get(&s.start), image.get(&s.end)) {
+                let ends = BTreeSet::from([a.clone(), b.clone()]);
+                if let Some(found) = by_ends.get(&ends) {
+                    let found = found.clone();
+                    image.insert(s.name.clone(), found);
+                }
+            }
+        }
+        let transform = c
+            .transform
+            .as_known()
+            .expect("a correspondence's transform");
+        images.push((run_images(&image, &run_of, &members), transform));
+    }
+    let key = |options: &Vec<(String, SpatialOrder)>| -> Vec<Key> {
+        let mut found: Vec<Key> = options[0].1.items.iter().map(|i| places.of(i)).collect();
+        found.sort();
+        found
+    };
+    let objects = |order: &SpatialOrder| -> Vec<String> {
+        order
+            .items
+            .iter()
+            .map(|i| run_of.get(i).cloned().unwrap_or_else(|| i.clone()))
+            .collect()
+    };
+    let mut choices: Vec<&Vec<(String, SpatialOrder)>> = opened.choices.iter().collect();
+    choices.sort_by_cached_key(|options| key(options));
+    let mut at: Ordered<BTreeSet<String>, usize> = Ordered::new();
+    for (k, options) in choices.iter().enumerate() {
+        at.insert(objects(&options[0].1).into_iter().collect(), k);
+    }
+    let mut parent: Vec<usize> = (0..choices.len()).collect();
+    let find = |parent: &mut Vec<usize>, mut k: usize| -> usize {
+        while parent[k] != k {
+            parent[k] = parent[parent[k]];
+            k = parent[k];
+        }
+        k
+    };
+    let with_objects = |options: &[(String, SpatialOrder)]| -> Vec<(String, SpatialOrder)> {
+        options
+            .iter()
+            .map(|(z, o)| {
+                (
+                    z.clone(),
+                    SpatialOrder {
+                        items: objects(o),
+                        ..o.clone()
+                    },
+                )
+            })
+            .collect()
+    };
+    let mut rows = Vec::new();
+    for (k, options) in choices.iter().enumerate() {
+        for (image, transform) in &images {
+            let items = &options[0].1.items;
+            let pair = objects(&options[0].1);
+            if !pair.iter().all(|i| image.contains_key(i)) {
+                continue;
+            }
+            let mapped: BTreeSet<String> = pair
+                .iter()
+                .map(|i| image.get(i).expect("an item's image").clone())
+                .collect();
+            let Some(&other) = at.get(&mapped) else {
+                continue;
+            };
+            let pairs = imaged(
+                &with_objects(options),
+                &with_objects(choices[other]),
+                image,
+                *transform,
+            );
+            let (a, b) = (find(&mut parent, k), find(&mut parent, other));
+            let Some(pairs) = pairs else {
+                continue;
+            };
+            if a == b {
+                continue;
+            }
+            parent[a.max(b)] = a.min(b);
+            let why = format!(
+                "the orders of {}: as their images' under the picture's symmetry",
+                items.join(" and ")
+            );
+            rows.extend(
+                pairs
+                    .into_iter()
+                    .map(|(z, w)| WideRow::new(vec![(z, 1), (w, -1)], 0, Some(0), &why, items)),
+            );
+        }
+    }
+    let mut ties = Vec::new();
+    for (k, options) in choices.iter().enumerate() {
+        if find(&mut parent, k) == k {
+            // The last option's binary first: each held as low as it can
+            // be in turn, the choice takes the first option that the terms
+            // before allow, then the second, and so on.
+            ties.extend(options[1..].iter().rev().map(|(z, _)| z.clone()));
+        }
+    }
+    (rows, ties)
+}
+
+/// The orders of `forced` and of `pairs`' candidates in `constraints`
+/// (`_open_orders`): a pair's one relation stated, unless the differences
+/// rule it out; of a pair's several relations, those that the differences
+/// rule out drop out; one left is stated, as is one that holds wherever
+/// the coordinates stand; more are a choice of the solve's where `choose`,
+/// each relation's rows relaxed by as little as the differences allow
+/// where its binary is 0 (`big` at most), and otherwise left open.
+fn open_orders<S: Solver + Clone>(
+    constraints: &mut Constraints<S>,
+    forced: &[SpatialOrder],
+    pairs: &[Vec<SpatialOrder>],
+    differences: &dyn Fn(&SpatialOrder) -> Result<Vec<Wide>, Error>,
+    big: i128,
+    choose: bool,
+) -> Result<Opened, Error> {
+    let grid = i128::from(constraints.grid);
+    let units_big = -floor_div_wide(-big, grid);
+    let ruled_out = |constraints: &mut Constraints<S>, d: &Wide| -> Result<bool, Error> {
+        let (ua, ub, units) = constraints.unpinned(&d.before, &d.after, d.distance);
+        if ua == ub {
+            return Ok(units > 0);
+        }
+        let back = constraints.distance(&ub, &ua)?;
+        Ok(back.is_some_and(|back| back + units * grid > 0))
+    };
+    let any_ruled_out = |constraints: &mut Constraints<S>, found: &[Wide]| -> Result<bool, Error> {
+        for d in found {
+            if ruled_out(constraints, d)? {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    };
+    let add = |constraints: &mut Constraints<S>, found: &[Wide]| -> Result<(), Error> {
+        for d in found {
+            constraints.add(&d.before, &d.after, d.distance, &d.reason, &d.names, "")?;
+        }
+        Ok(())
+    };
+    let mut opened = Opened::default();
+    for order in forced {
+        let found = differences(order)?;
+        if any_ruled_out(constraints, &found)? {
+            continue;
+        }
+        add(constraints, &found)?;
+        opened.stated.push(order.clone());
+    }
+    for (i, options) in pairs.iter().enumerate() {
+        let mut taken: Vec<(String, SpatialOrder)> = Vec::new();
+        let mut rows_of: Vec<WideRow> = Vec::new();
+        let mut holds: Option<&SpatialOrder> = None;
+        for (k, order) in options.iter().enumerate() {
+            let z = format!("$binary.order.{i}.{k}");
+            let mut rows_k = Vec::new();
+            let found = differences(order)?;
+            if any_ruled_out(constraints, &found)? {
+                continue;
+            }
+            for d in &found {
+                let (ua, ub, units) = constraints.unpinned(&d.before, &d.after, d.distance);
+                if ua == ub {
+                    continue;
+                }
+                let low = constraints.distance(&ua, &ub)?;
+                let slack = match low {
+                    None => units_big,
+                    Some(low) => units_big.min(units - floor_div_wide(low, grid)),
+                };
+                if slack > 0 {
+                    rows_k.push(WideRow::new(
+                        vec![(ub, 1), (ua, -1), (z.clone(), -slack)],
+                        units - slack,
+                        None,
+                        &d.reason,
+                        &d.names,
+                    ));
+                }
+            }
+            if rows_k.is_empty() {
+                holds = Some(order);
+                break;
+            }
+            taken.push((z, order.clone()));
+            rows_of.extend(rows_k);
+        }
+        if holds.is_some() || taken.len() == 1 {
+            let order = holds.cloned().unwrap_or_else(|| taken[0].1.clone());
+            add(constraints, &differences(&order)?)?;
+            opened.stated.push(order);
+        } else if !taken.is_empty() && choose {
+            opened.rows.extend(rows_of);
+            let items = &taken[0].1.items;
+            opened.rows.push(WideRow::new(
+                taken.iter().map(|(z, _)| (z.clone(), 1)).collect(),
+                1,
+                None,
+                &format!(
+                    "the orders of {}: one of the relations that keep them apart",
+                    items.join(" and ")
+                ),
+                items,
+            ));
+            opened.choices.push(taken);
+        }
+    }
+    Ok(opened)
+}
+
+/// What the orders' candidates read of a lowering's
+/// (`_order_candidates`' arguments): its rules, the shapes' ways of their
+/// vias (`ways`, the kind pads), the stated spaces, the arrays' rule, what
+/// the proof takes as one conductor (`one`), the graph's orders that the
+/// candidates leave alone (`given`), the completion's options
+/// (`relations`), each straight run's last segment by its first's name
+/// (`run_ends`), and the graph's order.
+pub struct Candidating<'a> {
+    pub tech: &'a Tech,
+    pub ways: &'a Ordered<String, Ordered<Way, Vec<Shape>>>,
+    pub spaced: &'a Asked,
+    pub clustered: &'a Clusters,
+    pub one: &'a dyn Fn(&Footprint, &Footprint) -> bool,
+    pub given: &'a [SpatialOrder],
+    pub relations: &'a dyn Fn(&Lack) -> Result<Vec<SpatialOrder>, Error>,
+    pub run_ends: &'a Ordered<String, Segment>,
+    pub places: &'a Places,
+}
+
+/// Two shapes that the separation proof lacks apart, by their owners and
+/// layers, the earlier in the graph's order first (results.py's `Lack`,
+/// of no fill).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Lack {
+    pub first: String,
+    pub first_layer: String,
+    pub second: String,
+    pub second_layer: String,
+}
+
+/// The space that `f`'s layer's metal of its static width keeps
+/// (`Tech.wide_space`), `pair` the two shapes that it keeps apart: refused
+/// where the width passes the 64 bits in which the rules take it, before
+/// they take it.
+fn candidate_wide_space(tech: &Tech, f: &Footprint, pair: (&str, &str)) -> Result<i64, Error> {
+    let width = static_width(f);
+    let Ok(taken) = i64::try_from(width) else {
+        return Err(Error::Layout(format!(
+            "the orders that a picture leaves open, of {} and {}: {}'s {}: {width} nm wide, \
+             past the 64 bits in which the rules take a width",
+            pair.0, pair.1, f.owner, f.layer
+        )));
+    };
+    Ok(tech.wide_space(&f.layer, taken)?)
+}
+
+/// A pair's relations as the candidates merge them, by direction and
+/// items, each with the layers of the shapes that it keeps apart.
+type Merged = Ordered<(i32, Vec<String>), SpatialOrder>;
+
+/// The orders that a picture leaves open, a structure pass
+/// (`_order_candidates`): every pair of shapes that the proof holds apart
+/// and that the differences prove apart on none of its four sides, a choice
+/// via's pad at one cut about its point, with the relations that the
+/// completion offers between their objects, the earlier in the graph's
+/// order first, a straight run of several segments read as one footprint,
+/// merged by the pair of objects, each relation along a straight run
+/// naming the run's end that faces the other object, each of its items'
+/// own shapes, but those that an order of the graph's already keeps apart
+/// on those layers, and none of a shape drawn before the routing that no
+/// object holds: those with one relation, forced; those with more in the
+/// order in which the completion offers them.
+fn order_candidates<S: Solver + Clone>(
+    constraints: &mut Constraints<S>,
+    footprints: &[Footprint],
+    base: &[Footprint],
+    given: &Candidating<'_>,
+) -> Result<(Vec<SpatialOrder>, Vec<Vec<SpatialOrder>>), Error> {
+    let tech = given.tech;
+    let routing: Vec<Footprint> = footprints
+        .iter()
+        .map(|f| {
+            let Some(ways) = given.ways.get(&f.owner) else {
+                return f.clone();
+            };
+            let boxes = ways
+                .get(&Way::One)
+                .map(|pads| pads.iter().filter(|s| s.layer == f.layer).map(|s| s.rect))
+                .into_iter()
+                .flatten();
+            match Rect::bounding(boxes) {
+                Some(bounds) => at(
+                    &f.owner,
+                    &f.owner,
+                    &Shape::new(&f.layer, bounds, &f.net),
+                    f.joins.clone(),
+                ),
+                None => f.clone(),
+            }
+        })
+        .collect();
+    constraints.check_differences()?;
+    let no_tight = BTreeSet::new();
+    let gap_of = |a: &Footprint, b: &Footprint, drawn_before: bool| -> Result<i64, Error> {
+        let mut gap = spacing::layer_space(tech, &a.layer, &b.layer)?;
+        if a.layer != b.layer && gap == 0 {
+            return Ok(0);
+        }
+        if a.layer == b.layer && tech.is_conductor(&a.layer) {
+            let pair = (a.owner.as_str(), b.owner.as_str());
+            gap = gap
+                .max(candidate_wide_space(tech, a, pair)?)
+                .max(candidate_wide_space(tech, b, pair)?);
+        }
+        if let Some(least) = spacings::least(given.spaced, a, b)
+            && least.distance > gap
+        {
+            gap = least.distance;
+        }
+        Ok(if drawn_before {
+            gap.max(given.clustered.before_gap(a, b, &no_tight))
+        } else {
+            gap.max(given.clustered.gap(a, b, &no_tight))
+        })
+    };
+    let mut found: Ordered<BTreeSet<String>, Merged> = Ordered::new();
+    let mut consider = |constraints: &mut Constraints<S>,
+                        a: &Footprint,
+                        b: &Footprint,
+                        drawn_before: bool|
+     -> Result<(), Error> {
+        let gap = gap_of(a, b, drawn_before)?;
+        if gap == 0 {
+            return Ok(());
+        }
+        for (low, high) in [
+            (&b.x0, &a.x1),
+            (&a.x0, &b.x1),
+            (&b.y0, &a.y1),
+            (&a.y0, &b.y1),
+        ] {
+            if proven(constraints, low, high, gap, false)? {
+                return Ok(());
+            }
+        }
+        if a.owner == UNHELD || b.owner == UNHELD {
+            // An order names objects, so none keeps apart a shape drawn
+            // before the routing that no object holds: the pair's lack
+            // stays the proof's.
+            return Ok(());
+        }
+        // The earlier in the graph's order first.
+        let (a, b) = if given.places.of(&b.owner) < given.places.of(&a.owner) {
+            (b, a)
+        } else {
+            (a, b)
+        };
+        let options = (given.relations)(&Lack {
+            first: a.owner.clone(),
+            first_layer: a.layer.clone(),
+            second: b.owner.clone(),
+            second_layer: b.layer.clone(),
+        })?;
+        if options.is_empty() {
+            return Ok(());
+        }
+        let merged = found.setdefault(items_of(&options[0]), Ordered::new);
+        for o in options {
+            let relation = (o.direction.to_i32(), o.items.clone());
+            match merged.get_mut(&relation) {
+                None => merged.insert(relation, o),
+                Some(known) => {
+                    if !known.layers.is_empty() && !o.layers.is_empty() {
+                        let mut layers: Vec<String> = Vec::new();
+                        for l in known.layers.iter().chain(&o.layers) {
+                            if !layers.contains(l) {
+                                layers.push(l.clone());
+                            }
+                        }
+                        known.layers = layers;
+                    } else {
+                        known.layers = Vec::new();
+                    }
+                }
+            }
+        }
+        Ok(())
+    };
+    for (i, j) in facing(tech, &routing, None)? {
+        let (a, b) = (&routing[i], &routing[j]);
+        if !(given.one)(a, b) {
+            consider(constraints, a, b, false)?;
+        }
+    }
+    // A shape drawn before the routing, of another net or of the
+    // footprint's own that the proof doesn't take as one conductor with it,
+    // as the proof holds them apart.
+    for (i, j) in facing(tech, &routing, Some(base))? {
+        let (a, b) = (&routing[i], &base[j]);
+        if a.net != b.net || !(given.one)(a, b) {
+            consider(constraints, a, b, true)?;
+        }
+    }
+    let is_given = |order: &SpatialOrder| {
+        given.given.iter().any(|o| {
+            o.items == order.items
+                && (o.layers.is_empty()
+                    || (!order.layers.is_empty()
+                        && order.layers.iter().all(|l| o.layers.contains(l))))
+        })
+    };
+    let (mut forced, mut choices) = (Vec::new(), Vec::new());
+    for (_, merged) in found.iter() {
+        let options: Vec<SpatialOrder> = merged
+            .iter()
+            .map(|(_, o)| SpatialOrder {
+                own: true,
+                ..facing_end(o, given.run_ends)
+            })
+            .collect();
+        if options.iter().any(is_given) {
+            continue;
+        }
+        if options.len() == 1 {
+            forced.extend(options);
+        } else {
+            choices.push(options);
+        }
+    }
+    Ok((forced, choices))
+}
+
+/// `order`, of two objects, with the one before the other along its axis,
+/// where that is a straight run of several segments along the axis, named
+/// by the run's last segment (`run_ends`, by the run's first's name), and
+/// its name naming the last too (`_facing_end`). Panics on an order of
+/// other than two items, where the Python raises ValueError: a candidate
+/// is of two.
+fn facing_end(order: &SpatialOrder, run_ends: &Ordered<String, Segment>) -> SpatialOrder {
+    let [(low, _)] = &edges(order)[..] else {
+        panic!("an order of two items: too many values to unpack");
+    };
+    let Some(last) = run_ends.get(low) else {
+        return order.clone();
+    };
+    if horizontal(last) != (axis(order) == "x") {
+        return order.clone();
+    }
+    let items: Vec<String> = order
+        .items
+        .iter()
+        .map(|i| {
+            if i == low {
+                last.name.clone()
+            } else {
+                i.clone()
+            }
+        })
+        .collect();
+    let direction = order.direction.as_known().expect("an order's direction");
+    SpatialOrder {
+        name: completed(direction, &items),
+        items,
+        ..order.clone()
+    }
+}
+
+/// What `opened_orders` reads of a lowering's: its request, its graph as
+/// read, its rules, the footprints of its routing and the shapes drawn
+/// before it, each with its joints, the objects, the graph's order, what
+/// moves with the rows (`moving`), the vias' pads by their ways, the stated
+/// spaces, the arrays' rule, the pins' terminals, the segments that
+/// continue a rail, what the orders keep apart by, the straight runs, more
+/// than any distance of the solve (`big`), and the vias that the graph's
+/// segments and tracks join.
+pub struct Opening<'a> {
+    pub request: &'a Request,
+    pub graph: &'a Graph,
+    pub tech: &'a Tech,
+    pub footprints: &'a [Footprint],
+    pub base_shapes: &'a [Shape],
+    pub joints: &'a [BTreeSet<String>],
+    pub objects: &'a Ordered<String, Object>,
+    pub places: &'a Places,
+    pub moving: &'a dyn Fn(&str, &Shape) -> Footprint,
+    pub kind_pads: &'a Ordered<String, Ordered<Way, Vec<Shape>>>,
+    pub spaced: &'a Asked,
+    pub clustered: &'a Clusters,
+    pub terminals: &'a Ordered<String, Shape>,
+    pub continued: &'a Ordered<String, String>,
+    pub order_spaces: &'a OrderSpaces<'a>,
+    pub runs: &'a [Vec<Segment>],
+    pub big: i128,
+    pub dry: bool,
+    pub joined: &'a Ordered<Pair, BTreeSet<String>>,
+}
+
+/// The orders that the graph leaves open, by the rule that the request
+/// names (`order_options`), which the solve states or chooses, in the
+/// graph's order (`order_candidates`, `open_orders`), with their choices'
+/// ties (`order_terms`): the pass that decides nothing (`dry`) states those
+/// that it needn't choose. And the candidates as found, which the discovery
+/// reports (`opened_orders`).
+pub fn opened_orders<S: Solver + Clone>(
+    constraints: &mut Constraints<S>,
+    given: &Opening<'_>,
+) -> Result<(Opened, Vec<String>, Candidates), Error> {
+    let (request, graph, tech) = (given.request, given.graph, given.tech);
+    let held = held_orders(request, graph, true);
+    let mut sources_of: Ordered<String, String> = Ordered::new();
+    for n in &graph.nodes {
+        if let Some(Kind::Pin(pin)) = &n.kind {
+            sources_of.insert(pin.name.clone(), pin.source.clone());
+        }
+    }
+    let held_by = proofs::held(
+        request,
+        graph,
+        given.terminals,
+        &sources_of,
+        given.footprints,
+        given.continued,
+    );
+    assert_eq!(
+        given.base_shapes.len(),
+        given.joints.len(),
+        "a joint of each shape drawn before the routing"
+    );
+    let base: Vec<Footprint> = given
+        .base_shapes
+        .iter()
+        .zip(given.joints)
+        .map(|(shape, j)| Footprint {
+            joins: j.clone(),
+            ..(given.moving)(&holder(given.objects, &shape.rect, given.places), shape)
+        })
+        .collect();
+    let one =
+        |a: &Footprint, b: &Footprint| one_conductor(a, b, given.continued, &sources_of, &held_by);
+    let others: Vec<SpatialOrder> = graph
+        .orders
+        .iter()
+        .filter(|o| !held.iter().any(|h| same_order(h, o)))
+        .cloned()
+        .collect();
+    let relations = |lack: &Lack| order_options(tech, given.joined, lack, request.completion);
+    let mut run_ends: Ordered<String, Segment> = Ordered::new();
+    for run in given.runs.iter().filter(|r| r.len() > 1) {
+        run_ends.insert(run[0].name.clone(), run[run.len() - 1].clone());
+    }
+    let (mut forced, mut pairs) = order_candidates(
+        constraints,
+        given.footprints,
+        &base,
+        &Candidating {
+            tech,
+            ways: given.kind_pads,
+            spaced: given.spaced,
+            clustered: given.clustered,
+            one: &one,
+            given: &others,
+            relations: &relations,
+            run_ends: &run_ends,
+            places: given.places,
+        },
+    )?;
+    let found = (forced.clone(), pairs.clone());
+    // In the graph's order, by their two items' places.
+    let places = given.places;
+    let key = |o: &SpatialOrder| -> Vec<Key> {
+        let mut found: Vec<Key> = o.items.iter().map(|i| places.of(i)).collect();
+        found.sort();
+        found
+    };
+    forced.sort_by_cached_key(key);
+    pairs.sort_by_cached_key(|os| key(&os[0]));
+    let spaces = given.order_spaces;
+    let differences = |order: &SpatialOrder| -> Result<Vec<Wide>, Error> {
+        Ok(order_differences(spaces, order, &labelled(order, 0))?)
+    };
+    let opened = open_orders(
+        constraints,
+        &forced,
+        &pairs,
+        &differences,
+        given.big,
+        !given.dry,
+    )
+    .and_then(|opened| held_open(opened, &held, &forced, &pairs, constraints, spaces))
+    .map_err(|error| match error {
+        // The room of frames side by side counts the orders that it
+        // states (`passes.room_of`).
+        Error::Constraint(error @ metric::Error::Constraint { .. }, _) => {
+            Error::Constraint(error, forced.clone())
+        }
+        error => error,
+    })?;
+    let (images, order_ties) = order_terms(&opened, graph, places, given.runs);
+    if !opened.rows.is_empty() {
+        let mut kept = Vec::new();
+        for r in opened.rows.iter().chain(&images) {
+            kept.push(r.kept()?);
+        }
+        constraints.transient(kept, &opened.binaries(), &[]);
+    }
+    Ok((opened, order_ties, found))
+}
+
+/// The options of the order that the lowering's solve completes between
+/// two objects that its proof can't relate without one (`lack`, the
+/// earlier in the graph's order first), by the completion's `rule`
+/// (`order_options`): each on the layer of the two shapes, but for the
+/// layers on which the graph joins them (`joined`), whose pads there are
+/// one conductor (`completing`).
+pub fn order_options(
+    tech: &Tech,
+    joined: &Ordered<Pair, BTreeSet<String>>,
+    lack: &Lack,
+    rule: Rule,
+) -> Result<Vec<SpatialOrder>, Error> {
+    let options = offered(rule, &lack.first, &lack.second);
+    if lack.first_layer == lack.second_layer && !lack.first_layer.is_empty() {
+        let mut found = Vec::new();
+        for o in options {
+            let runs = match &o.items[..] {
+                [a, b] => joined.get(&pair(a, b)),
+                _ => None,
+            };
+            let layers = completing(tech, &lack.first_layer, runs)?;
+            found.push(SpatialOrder { layers, ..o });
+        }
+        return Ok(found);
+    }
+    Ok(options
+        .into_iter()
+        .map(|o| SpatialOrder {
+            layers: Vec::new(),
+            ..o
+        })
+        .collect())
+}
+
+/// The layers of an order that keeps apart two shapes on `layer`
+/// (`_completing`): that layer alone; with a cut, the metals whose pads
+/// enclose it, but for the layers of `runs` that join the two objects, two
+/// vias, whose pads on them are one conductor.
+fn completing(
+    tech: &Tech,
+    layer: &str,
+    runs: Option<&BTreeSet<String>>,
+) -> Result<Vec<String>, Error> {
+    if !tech.is_cut(layer) {
+        return Ok(vec![layer.to_string()]);
+    }
+    let mut found = vec![layer.to_string()];
+    for m in tech.connects(layer)? {
+        if tech.is_metal(m) && !runs.is_some_and(|r| r.contains(m)) {
+            found.push(m.to_string());
+        }
+    }
+    Ok(found)
 }
 
 #[cfg(test)]

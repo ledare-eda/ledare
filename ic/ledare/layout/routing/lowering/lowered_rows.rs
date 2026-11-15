@@ -13,7 +13,7 @@ use std::collections::BTreeSet;
 
 use exact::Ordered;
 use geometry::Rect;
-use placed::{Align, Gap, Reach, Stepped, Unaligned};
+use placed::{Align, Gap, Reach, Stepped};
 use shapes::Shape;
 
 /// What a native row's object is of its row (`Role`).
@@ -170,12 +170,49 @@ impl Rows {
     }
 
     /// Each frame's row that the alignment holds where it stands, by its
-    /// index in `rows`, left to right (`aligned`).
-    pub fn aligned(&self) -> Result<Vec<usize>, Unaligned> {
+    /// index in `rows`, left to right (`aligned`). Refused, in the
+    /// Python's words, frame by frame as `placed::aligned` reads them,
+    /// where it can't be read: a frame that holds no row, and, but for
+    /// frames aligned at their tops or bottoms, a frame of which the
+    /// alignment names no row, or names one that isn't of it.
+    pub fn aligned(&self) -> Result<Vec<usize>, String> {
         let frames: Vec<&str> = self.frames.iter().map(|f| f.name.as_str()).collect();
         let row_frames: Vec<&str> = self.rows.iter().map(|r| r.frame.as_str()).collect();
         let row_names: Vec<&str> = self.rows.iter().map(|r| r.name.as_str()).collect();
-        placed::aligned(&frames, &row_frames, &row_names, self.align.as_ref())
+        let named: &[String] = match &self.align {
+            Some(Align::Named(names)) => names,
+            _ => &[],
+        };
+        let why = "where each frame's rows are aligned with the first frame's";
+        for (k, frame) in frames.iter().enumerate() {
+            let own: Vec<&str> = row_frames
+                .iter()
+                .zip(&row_names)
+                .filter(|(f, _)| *f == frame)
+                .map(|(_, n)| *n)
+                .collect();
+            if own.is_empty() {
+                return Err(format!("frame {frame} holds no row, {why}"));
+            }
+            if matches!(self.align, Some(Align::Top | Align::Bottom)) {
+                continue;
+            }
+            let Some(name) = named.get(k) else {
+                return Err(format!(
+                    "frame {frame}: the frames' alignment names no row of it, {why}"
+                ));
+            };
+            if !own.contains(&name.as_str()) {
+                return Err(format!(
+                    "frame {frame}: the frames' alignment names {name}, which is no row of it, \
+                     {why}"
+                ));
+            }
+        }
+        Ok(
+            placed::aligned(&frames, &row_frames, &row_names, self.align.as_ref())
+                .unwrap_or_else(|unaligned| panic!("an alignment that reads: {unaligned:?}")),
+        )
     }
 
     /// The rows of each gap of `stated`, above and below, by their index

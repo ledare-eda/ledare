@@ -29,6 +29,16 @@ then, and prints as:
 - differs, saying where: anything else, a "not yet" whose traces so far
   aren't the start of the Python's among them.
 
+A metric's call that fails with a conflict carries its fields in the trace,
+and the Python's its text too, which the failures' formatter renders from
+them (`ConstraintError`'s message); the Rust writes the fields alone, as it
+writes no text that the formatter renders. So before comparing, each such
+failure of the Rust's, with no message, gets the text that the formatter
+renders of its own fields, its conflict's, its lead's and its notes, and
+nothing of the Python's event; and each of the Python's is checked to be
+what its own fields render, a fault of the comparison where it isn't,
+which it reports as such, not as a difference.
+
 The Python's runs are kept in the cache, `<recording>.python` unless
 `--cache` names another: a directory for each key of the library, which
 holds each request's run, a `PythonRun` (comparison.proto) at `<entry's
@@ -45,8 +55,9 @@ directory that holds anything but is no cache's, which the cache marks, is
 refused, so that nothing else is removed; what a run leaves as it marks
 one, its marker half written, doesn't make it another's.
 
-Its exit status: 0 where none differs, 1 where some do, 2 for a wrong
-command line or a cache that it won't write over."""
+Its exit status: 0 where none differs, 1 where some do or the comparison
+can't compare one, 2 for a wrong command line or a cache that it won't
+write over."""
 
 from __future__ import annotations
 
@@ -70,9 +81,11 @@ from python.runfiles import runfiles
 
 from ic.ledare.layout.routing.lowering import (
     comparison_pb2,
+    failures,
     lower,
     lowering_corpus_pb2,
     lowering_pb2,
+    metric,
     trace_pb2,
     tracing,
 )
@@ -172,6 +185,11 @@ def python_run(request: lowering_pb2.LoweringRequest) -> comparison_pb2.PythonRu
             run.malformed = str(error)
         except Exception as error:  # noqa: BLE001 - a bug's, kept as one.
             run.bug = f"{type(error).__name__}: {error}"
+        except BaseException as error:
+            # A Rust panic of an extension's, a bug's too (`lower.panicked`).
+            if not lower.panicked(error):
+                raise
+            run.bug = f"{type(error).__name__}: {error}"
     run.traces.extend(traces)
     return run
 
@@ -189,7 +207,32 @@ def rust_run(program: str, request: lowering_pb2.LoweringRequest) -> RustRun:
         traces = sorted(Path(directory).glob("*.binpb"), key=_place)
         found = tuple(trace_pb2.Trace.FromString(t.read_bytes()) for t in traces)
     said = ran.stderr.decode(errors="replace")
-    return RustRun(ran.returncode, ran.stdout, said, found)
+    return RustRun(ran.returncode, ran.stdout, _unprobed(said), found)
+
+
+# What OR-Tools writes on stderr where it finds itself in a test, as the
+# Rust program does under compare_test, with absl's log unset: its warning
+# that the log isn't set up, and its probe's line (ortools/util/
+# testing_utils.cc's `UncachedProbablyRunningInsideUnitTest`), each of which
+# a run outside a test writes none of. Whole lines, each of the probe's
+# three messages word for word, only absl's prefix varying: the date and
+# time (its seconds since the epoch where absl's log isn't set up, as
+# "I0000 00:00:1794702409.006033"), the thread and the line.
+_PROBED = re.compile(
+    r"^(?:WARNING: All log messages before absl::InitializeLog\(\) is called are "
+    r"written to STDERR"
+    r"|I\d{4} \d{2}:\d{2}:\d+\.\d{6} +\d+ testing_utils\.cc:\d+\] "
+    r"(?:'TEST_TMPDIR' environment variable exists and is non-empty"
+    r"|ProgramInvocationName\(\) ends with '_test'"
+    r"|ProgramInvocationName\(\) contains '_test\.runfiles/'\.))\n",
+    re.MULTILINE,
+)
+
+
+def _unprobed(said: str) -> str:
+    """``said`` without what OR-Tools writes where it finds itself in a
+    test (`_PROBED`)."""
+    return _PROBED.sub("", said)
 
 
 def _place(path: Path) -> int:
@@ -197,8 +240,104 @@ def _place(path: Path) -> int:
     return int(path.name.split(".", 1)[0])
 
 
+class ComparisonFault(Exception):
+    """A fault of the comparison's own: a Python trace's conflict whose
+    message isn't what the failures' formatter renders of its fields, so
+    that rendering the Rust's from its fields wouldn't compare them."""
+
+
+# The calls of a metric's whose event may hold a failure.
+_CALLS = ("solve", "minimum", "anchored", "conflict")
+
+
+def _row(row: trace_pb2.Row) -> metric.Row:
+    return metric.Row(
+        tuple(
+            (t.variable, int(t.wide) if t.wide else t.coefficient) for t in row.terms
+        ),
+        row.lower,
+        row.upper if row.HasField("upper") else None,
+        row.reason,
+        tuple(row.names),
+        row.unit,
+        row.source,
+    )
+
+
+def rendered(failure: trace_pb2.Failure) -> str:
+    """The message of a conflict's failure as the failures' formatter
+    renders it from the failure's fields alone (`ConstraintError`'s
+    message): its conflict described after its lead, then its notes."""
+    held = failure.conflict
+    conflict = metric.Conflict(
+        tuple(_row(r) for r in held.rows),
+        held.grid,
+        tuple(int(f) for f in held.factors.factors)
+        if held.HasField("factors")
+        else None,
+        held.of,
+        held.stopped,
+        held.off_grid,
+        held.chooses,
+    )
+    lead = failures.LEADS[failure.lead]  # ty: ignore[invalid-argument-type]
+    return "\n".join((conflict.describe(None, lead), *failure.notes))
+
+
+def _conflicts(
+    traces: Sequence[trace_pb2.Trace],
+) -> Iterator[trace_pb2.Failure]:
+    """Each failure of a metric's call in ``traces`` that holds a conflict
+    and no kind, whose message the formatter renders from its conflict."""
+    for trace in traces:
+        for event in trace.events:
+            kind = event.WhichOneof("kind")
+            if kind not in _CALLS:
+                continue
+            call = getattr(event, kind)
+            if call.WhichOneof("result") != "failure":
+                continue
+            failure = call.failure
+            if (
+                failure.kind == trace_pb2.Failure.CONSTRAINT
+                and failure.HasField("conflict")
+                and not failure.held
+            ):
+                yield failure
+
+
+def _checked(python: Sequence[trace_pb2.Trace]) -> None:
+    """Each of the Python's conflicts' messages held to what its own fields
+    render: else the comparison's fault (`ComparisonFault`)."""
+    for failure in _conflicts(python):
+        if rendered(failure) != failure.message:
+            raise ComparisonFault(
+                "a conflict's message isn't what its fields render:\n"
+                f"  its message: {failure.message!r}\n"
+                f"  its fields': {rendered(failure)!r}"
+            )
+
+
+def _rendered(rust: Sequence[trace_pb2.Trace]) -> tuple[trace_pb2.Trace, ...]:
+    """The Rust's traces, each conflict's empty message filled with what
+    its own fields render."""
+    found = []
+    for trace in rust:
+        copied = trace_pb2.Trace()
+        copied.CopyFrom(trace)
+        for failure in _conflicts([copied]):
+            if not failure.message:
+                failure.message = rendered(failure)
+        found.append(copied)
+    return tuple(found)
+
+
 def compared(python: comparison_pb2.PythonRun, rust: RustRun) -> Verdict:
-    """How the Rust's run of a request compares with the Python's."""
+    """How the Rust's run of a request compares with the Python's, each of
+    the Rust's conflicts' messages rendered from its fields, the Python's
+    held to its own (`ComparisonFault`)."""
+    _checked(python.traces)
+    rust = RustRun(rust.status, rust.out, rust.said, _rendered(rust.traces))
     outcome = python.WhichOneof("outcome")
     said = rust.said.strip()
     stopped = _NOT_YET.fullmatch(rust.said)
@@ -401,7 +540,10 @@ def main(argv: Sequence[str]) -> int:
             for n, request in enumerate(entry.requests):
                 # The Rust runs as the Python does, or is read.
                 rust = running.submit(rust_run, program, request)
-                verdict = compared(cache.run(name, n, request), rust.result())
+                try:
+                    verdict = compared(cache.run(name, n, request), rust.result())
+                except ComparisonFault as fault:
+                    verdict = Verdict("a fault of the comparison", said=str(fault))
                 found[verdict.kind] += 1
                 if verdict.kind == "not yet":
                     not_yet[verdict.entry] += 1
@@ -412,12 +554,15 @@ def main(argv: Sequence[str]) -> int:
         running.shutdown()
         cache.close()
     by_entry = ", ".join(f"{e} {c}" for e, c in sorted(not_yet.items()))
+    faults = found["a fault of the comparison"]
+    if faults:
+        print(f"COMPARISON FAULT: {faults} requests the comparison can't compare")
     print(
         f"{sum(found.values())} requests: {found['same']} the same, "
         f"{found['differs']} differ, {found['malformed']} malformed, "
         f"{found['not yet']} not yet ({by_entry or 'none'})"
     )
-    return 1 if found["differs"] else 0
+    return 1 if found["differs"] or faults else 0
 
 
 if __name__ == "__main__":

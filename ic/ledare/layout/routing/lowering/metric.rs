@@ -9,10 +9,13 @@
 //! The solver is a parameter ([`Solver`]): [`Native`] calls cpsat.h through
 //! the crate `cpsat`, [`Traced`] records each call as a trace's `native`
 //! event holds it, and a test may answer as the Python's tests patch
-//! `_cpsat`. A failure is data ([`Error`]); its text is the Python's, but a
-//! conflict's, which its fields render where the failures' formatter is
-//! ported. Its rows and its conflict, plain data, are the crate
-//! `conflicts`', which it re-exports.
+//! `_cpsat`. The solver is also told of each metric built ([`Model`]) and
+//! of each of its calls with what it gave ([`Called`]), which a trace
+//! records as tracing.py's hook does, and which the others ignore. A
+//! failure is data ([`Error`]); its text is the Python's, but a conflict's,
+//! which its fields render (the failures' formatter, Python's). Its rows
+//! and its conflict, plain data, are the crate `conflicts`', which it
+//! re-exports.
 
 use std::collections::{BTreeSet, HashMap};
 
@@ -184,6 +187,57 @@ pub trait Solver {
         rows: &cpsat::Rows<'_>,
         budget: f64,
     ) -> Result<cpsat::Conflict, cpsat::Fault>;
+
+    /// The metric that this solver serves, as built, with the work that it
+    /// carries in (a trace's `model` event); nothing but in a trace.
+    fn built(&mut self, _model: &Model<'_>) {}
+
+    /// A call of the metric's that no other of its calls made, with its
+    /// arguments and what it gave (a trace's `solve`, `minimum`,
+    /// `anchored` or `conflict` event); nothing but in a trace.
+    fn called(&mut self, _call: &Called<'_>) {}
+}
+
+/// A metric as built, as a trace's `model` event holds it
+/// (`IntegerMetric.__init__`): its variables, sorted, its rows, its grid,
+/// the binaries of its choices, the variables that others determine, and
+/// the work that it carries in from the metric before it, which
+/// `Constraints::settle` gives it, 0 for any other.
+#[derive(Clone, Copy, Debug)]
+pub struct Model<'a> {
+    pub names: &'a [String],
+    pub rows: &'a [Row],
+    pub grid: i64,
+    pub choices: &'a BTreeSet<String>,
+    pub determined: &'a [Determined],
+    pub work: f64,
+}
+
+/// A call of a metric's, with each argument as given and what it gave,
+/// as a trace records it: `solve`, `minimum`, `anchored` or `conflict`.
+#[derive(Clone, Copy, Debug)]
+pub enum Called<'a> {
+    Solve {
+        objective: &'a [(String, i64)],
+        extent: Option<&'a [(String, i64)]>,
+        ties: &'a [String],
+        rest: bool,
+        narrow: bool,
+        levels: &'a [(String, Vec<(String, i64)>)],
+        preference: Option<&'a [(String, i64)]>,
+        result: &'a Result<Vec<(String, i64)>, Error>,
+    },
+    Minimum {
+        terms: &'a [(String, i64)],
+        result: &'a Result<i64, Error>,
+    },
+    Anchored {
+        values: &'a [(String, i128)],
+        result: &'a Result<bool, Error>,
+    },
+    Conflict {
+        result: &'a Result<Conflict, Error>,
+    },
 }
 
 /// The native solver, CP-SAT behind cpsat.h.
@@ -550,6 +604,84 @@ impl<S: Solver> IntegerMetric<S> {
         }
     }
 
+    /// Tell its solver of it as built, with the work that it carries in
+    /// (`Solver::built`), which a trace's `model` event holds; its
+    /// `Constraints` tell it once they have set that work.
+    pub fn traced(&mut self) {
+        let model = Model {
+            names: &self.names,
+            rows: &self.rows,
+            grid: self.grid,
+            choices: &self.choices,
+            determined: &self.determined,
+            work: self.work,
+        };
+        self.solver.built(&model);
+    }
+
+    /// The least that `terms` add up to where the rows hold, over the box
+    /// (`minimum`), once for each set of terms: a call that the cache
+    /// answers calls no solver. Its solver is told of the call
+    /// (`Solver::called`).
+    pub fn minimum(&mut self, terms: &[(String, i64)]) -> Result<i64, Error> {
+        let result = self.minimum_of(terms);
+        self.solver.called(&Called::Minimum {
+            terms,
+            result: &result,
+        });
+        result
+    }
+
+    /// Whether a point that meets the rows has `values`, every other
+    /// coordinate within half the box (`anchored`). Its solver is told of
+    /// the call.
+    pub fn anchored(&mut self, values: &[(String, i128)]) -> Result<bool, Error> {
+        let result = self.anchored_of(values);
+        self.solver.called(&Called::Anchored {
+            values,
+            result: &result,
+        });
+        result
+    }
+
+    /// The values that minimize each of `levels` in turn, then
+    /// `objective`, `extent` and `preference`, then the ties (`solve`, as
+    /// `solve_of` says). Its solver is told of the call, not of the
+    /// conflict that it narrows to, which the call gives.
+    #[allow(clippy::too_many_arguments)]
+    pub fn solve(
+        &mut self,
+        objective: &[(String, i64)],
+        extent: Option<&[(String, i64)]>,
+        ties: &[String],
+        rest: bool,
+        narrow: bool,
+        levels: &[(String, Vec<(String, i64)>)],
+        preference: Option<&[(String, i64)]>,
+    ) -> Result<Vec<(String, i64)>, Error> {
+        let result = self.solve_of(objective, extent, ties, rest, narrow, levels, preference);
+        self.solver.called(&Called::Solve {
+            objective,
+            extent,
+            ties,
+            rest,
+            narrow,
+            levels,
+            preference,
+            result: &result,
+        });
+        result
+    }
+
+    /// Rows that can't all hold, each of them needed, of rows that the
+    /// solver called infeasible (`conflict`, as `conflict_of` says). Its
+    /// solver is told of the call.
+    pub fn conflict(&mut self) -> Result<Conflict, Error> {
+        let result = self.conflict_of();
+        self.solver.called(&Called::Conflict { result: &result });
+        result
+    }
+
     /// The budget that the solves may still take (`_left`).
     fn left(&self) -> Result<f64, Error> {
         let left = BUDGET - self.work;
@@ -580,7 +712,7 @@ impl<S: Solver> IntegerMetric<S> {
     /// The least that `terms` add up to where the rows hold, over the box
     /// (`minimum`), once for each set of terms: a call that the cache
     /// answers calls no solver.
-    pub fn minimum(&mut self, terms: &[(String, i64)]) -> Result<i64, Error> {
+    fn minimum_of(&mut self, terms: &[(String, i64)]) -> Result<i64, Error> {
         let mut key: Vec<(String, i64)> = terms.iter().filter(|(_, c)| *c != 0).cloned().collect();
         key.sort();
         if let Some(&found) = self.bounds.get(&key) {
@@ -623,7 +755,7 @@ impl<S: Solver> IntegerMetric<S> {
     /// Whether a point that meets the rows has `values`, every other
     /// coordinate within half the box (`anchored`): none where a value is
     /// beyond it, however far, as the Python's int may be.
-    pub fn anchored(&mut self, values: &[(String, i128)]) -> Result<bool, Error> {
+    fn anchored_of(&mut self, values: &[(String, i128)]) -> Result<bool, Error> {
         let half = cpsat::BOX / 2;
         if values
             .iter()
@@ -705,7 +837,7 @@ impl<S: Solver> IntegerMetric<S> {
     /// the rows, a ConstraintError with a conflict among them, or, where
     /// not `narrow`, without one.
     #[allow(clippy::too_many_arguments)]
-    pub fn solve(
+    fn solve_of(
         &mut self,
         objective: &[(String, i64)],
         extent: Option<&[(String, i64)]>,
@@ -830,7 +962,7 @@ impl<S: Solver> IntegerMetric<S> {
                 if !narrow {
                     return Err(Error::held(Held::Unheld, ""));
                 }
-                Err(Error::of(self.conflict()?))
+                Err(Error::of(self.conflict_of()?))
             }
             cpsat::Outcome::Unanchored => {
                 let point: HashMap<&str, i64> = self
@@ -871,7 +1003,7 @@ impl<S: Solver> IntegerMetric<S> {
     /// of the rows, the origin at 0 and each equality's two differences one
     /// unit, then their sum where one proves them (`certificates`), else
     /// the elimination within the box, listed along their chain.
-    pub fn conflict(&mut self) -> Result<Conflict, Error> {
+    fn conflict_of(&mut self) -> Result<Conflict, Error> {
         let of = i64::try_from(self.rows.len()).expect("a count of 64 bits");
         let mut rows: Vec<Row> = Vec::new();
         for row in constraints(&self.rows.iter().map(at_origin).collect::<Vec<_>>()) {

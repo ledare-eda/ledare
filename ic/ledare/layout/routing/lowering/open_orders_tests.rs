@@ -172,3 +172,775 @@ bottom_to_top w,v [] m2 False []
 -- 2 False
 -- 1 True
 -- 1 False";
+
+// ---------------------------------------------------------------------------
+// The completion's rule, the objective's terms of its choices and their
+// images, and the stated orders held among them: completion_test.py's,
+// run_orders_test.py's and held_orders_test.py's cases, each answer the
+// Python's as those tests assert it.
+
+use graph_rust_proto::ledare::routing::segment::Direction as SegmentDirection;
+use graph_rust_proto::ledare::routing::{Correspondence, Pair as GraphPair};
+
+/// An order of `items` towards `direction` on `layers`.
+fn order(direction: Direction, items: [&str; 2], layers: &[&str]) -> SpatialOrder {
+    spatial_order(direction, items, layers, false, "", "")
+}
+
+/// A choice's relations by their binaries, `$z.<name>.<k>` (`_choice`).
+fn choice(name: &str, options: &[SpatialOrder]) -> Vec<(String, SpatialOrder)> {
+    options
+        .iter()
+        .enumerate()
+        .map(|(k, o)| (format!("$z.{name}.{k}"), o.clone()))
+        .collect()
+}
+
+/// The graph's order of `of`, by name.
+fn places(of: &[(&str, usize)]) -> Places {
+    Places {
+        graph: of.iter().map(|&(n, k)| (n.to_string(), k)).collect(),
+        ..Places::default()
+    }
+}
+
+/// A graph of `segments` with a mirror about x of `pairs`, about `about`.
+fn mirrored(pairs: &[(&str, &str)], about: (&str, &str), segments: Vec<Segment>) -> Graph {
+    let pair = |(a, b): (&str, &str)| GraphPair {
+        first: a.into(),
+        second: b.into(),
+        ..Default::default()
+    };
+    Graph {
+        segments,
+        correspondences: vec![Correspondence {
+            name: "mirror".into(),
+            pairs: pairs.iter().copied().map(pair).collect(),
+            about: buffa::MessageField::some(pair(about)),
+            transform: EnumValue::from(Transform::MIRROR_X),
+            ..Default::default()
+        }],
+        ..Default::default()
+    }
+}
+
+/// A row's terms, as the Python's tests compare them.
+fn row_terms(rows: &[WideRow]) -> Vec<Vec<(String, i128)>> {
+    let mut found: Vec<Vec<(String, i128)>> = rows.iter().map(|r| r.terms.clone()).collect();
+    found.sort();
+    found
+}
+
+fn terms(pairs: &[(&str, i128)]) -> Vec<(String, i128)> {
+    pairs.iter().map(|&(n, k)| (n.to_string(), k)).collect()
+}
+
+fn sorted(mut ties: Vec<String>) -> Vec<String> {
+    ties.sort();
+    ties
+}
+
+fn strings(of: &[&str]) -> Vec<String> {
+    of.iter().map(|s| s.to_string()).collect()
+}
+
+#[test]
+fn the_irs_rule_offers_every_relation_by_line_first() {
+    use Direction::{BOTTOM_TO_TOP, LEFT_TO_RIGHT};
+    let found: Vec<(Direction, Vec<String>, String)> = offered(Rule::Rule, "A", "B")
+        .into_iter()
+        .map(|o| (o.direction.as_known().unwrap(), o.items, o.name))
+        .collect();
+    assert_eq!(
+        found,
+        [
+            (
+                BOTTOM_TO_TOP,
+                strings(&["B", "A"]),
+                "completed: B below A".into()
+            ),
+            (
+                BOTTOM_TO_TOP,
+                strings(&["A", "B"]),
+                "completed: A below B".into()
+            ),
+            (
+                LEFT_TO_RIGHT,
+                strings(&["A", "B"]),
+                "completed: A left of B".into()
+            ),
+            (
+                LEFT_TO_RIGHT,
+                strings(&["B", "A"]),
+                "completed: B left of A".into()
+            ),
+        ]
+    );
+    let mut reversed = offered(Rule::Rule, "A", "B");
+    reversed.reverse();
+    assert_eq!(offered(Rule::Reversed, "A", "B"), reversed);
+}
+
+/// B's image under a mirror about x is D, A's C.
+fn mirror_graph() -> Graph {
+    mirrored(&[("A", "C"), ("B", "D")], ("A", "C"), Vec::new())
+}
+
+#[test]
+fn a_choice_and_its_images_prefer_none_and_tie_as_offered() {
+    // Each of A and B's four relations is held to its image's, the one of
+    // its direction whose sense the mirror gives, by line as it is, left to
+    // right turned round; none is preferred, and the tie takes the first as
+    // offered.
+    let opened = Opened {
+        choices: vec![
+            choice("ab", &offered(Rule::Rule, "A", "B")),
+            choice("cd", &offered(Rule::Rule, "C", "D")),
+        ],
+        ..Opened::default()
+    };
+    let at = places(&[("A", 0), ("B", 1), ("C", 2), ("D", 3)]);
+    let (rows, ties) = order_terms(&opened, &mirror_graph(), &at, &[]);
+    assert_eq!(sorted(ties), strings(&["$z.ab.1", "$z.ab.2", "$z.ab.3"]));
+    assert_eq!(
+        row_terms(&rows),
+        [
+            terms(&[("$z.ab.0", 1), ("$z.cd.0", -1)]),
+            terms(&[("$z.ab.1", 1), ("$z.cd.1", -1)]),
+            terms(&[("$z.ab.2", 1), ("$z.cd.3", -1)]),
+            terms(&[("$z.ab.3", 1), ("$z.cd.2", -1)]),
+        ]
+    );
+    // Each row equal, both its bounds 0, and named for its choice's first
+    // relation's items, B below A.
+    for r in &rows {
+        assert_eq!((r.lower, r.upper), (0, Some(0)));
+        assert_eq!(
+            r.reason,
+            "the orders of B and A: as their images' under the picture's symmetry"
+        );
+        assert_eq!(r.names, strings(&["B", "A"]));
+    }
+}
+
+#[test]
+fn another_rules_choices_hold_alike_by_their_sense() {
+    let opened = Opened {
+        choices: vec![
+            choice("ab", &offered(Rule::Reversed, "A", "B")),
+            choice("cd", &offered(Rule::Reversed, "C", "D")),
+        ],
+        ..Opened::default()
+    };
+    let at = places(&[("A", 0), ("B", 1), ("C", 2), ("D", 3)]);
+    let (rows, ties) = order_terms(&opened, &mirror_graph(), &at, &[]);
+    assert_eq!(sorted(ties), strings(&["$z.ab.1", "$z.ab.2", "$z.ab.3"]));
+    assert_eq!(
+        row_terms(&rows),
+        [
+            terms(&[("$z.ab.0", 1), ("$z.cd.1", -1)]),
+            terms(&[("$z.ab.1", 1), ("$z.cd.0", -1)]),
+            terms(&[("$z.ab.2", 1), ("$z.cd.2", -1)]),
+            terms(&[("$z.ab.3", 1), ("$z.cd.3", -1)]),
+        ]
+    );
+}
+
+#[test]
+fn an_order_of_two_vias_joined_on_a_layer_keeps_their_cuts_apart_alone() {
+    // A and B joined on m2 and m3, B and C on m3 (completion_test.py's
+    // JoinedTest): an order of A's and B's via2 cuts keeps their cuts
+    // apart, not their pads, which are one conductor; B's and C's keeps
+    // m2's too. Of two layers, or of none, an order keeps every layer.
+    let tech = Tech::new(request_testing::descriptor("gf180mcuD")).expect("the rules");
+    let mut joined: Ordered<Pair, BTreeSet<String>> = Ordered::new();
+    joined.insert(pair("A", "B"), BTreeSet::from(["m2".into(), "m3".into()]));
+    joined.insert(pair("B", "C"), BTreeSet::from(["m3".into()]));
+    let lack = |first: &str, first_layer: &str, second: &str, second_layer: &str| Lack {
+        first: first.into(),
+        first_layer: first_layer.into(),
+        second: second.into(),
+        second_layer: second_layer.into(),
+    };
+    let layers = |found: Vec<SpatialOrder>| -> BTreeSet<Vec<String>> {
+        found.into_iter().map(|o| o.layers).collect()
+    };
+    let options = |l: &Lack| order_options(&tech, &joined, l, Rule::Rule).expect("options");
+    assert_eq!(
+        layers(options(&lack("A", "via2", "B", "via2"))),
+        BTreeSet::from([strings(&["via2"])])
+    );
+    assert_eq!(
+        layers(options(&lack("B", "via2", "C", "via2"))),
+        BTreeSet::from([strings(&["via2", "m2"])])
+    );
+    assert_eq!(
+        layers(options(&lack("A", "m2", "C", "m2"))),
+        BTreeSet::from([strings(&["m2"])])
+    );
+    for l in [lack("A", "m2", "C", "m3"), lack("A", "", "C", "")] {
+        assert_eq!(layers(options(&l)), BTreeSet::from([Vec::new()]));
+    }
+    // Each relation the rule's, by line first.
+    let found = options(&lack("A", "via2", "B", "via2"));
+    let offered: Vec<Vec<String>> = offered(Rule::Rule, "A", "B")
+        .into_iter()
+        .map(|o| o.items)
+        .collect();
+    assert_eq!(
+        found.into_iter().map(|o| o.items).collect::<Vec<_>>(),
+        offered
+    );
+}
+
+/// The relation that the solve takes between A and B, two points free in a
+/// box 1000 nm square, kept 100 nm apart by the relations of `rule`, A the
+/// earlier in the graph's order, where an objective before the ties costs 1
+/// for each relation of `costly`, by its place among the rule's
+/// (completion_test.py's `_taken`).
+fn taken(costly: &[usize], rule: Rule) -> SpatialOrder {
+    let mut c = Constraints::new(1, &[], metric::Native);
+    let names = ["A.x", "A.y", "B.x", "B.y"];
+    for name in names {
+        c.add("$zero", name, 0, &format!("{name} from 0"), &[], "")
+            .expect("held");
+        c.add(name, "$zero", -1000, &format!("{name} up to 1000"), &[], "")
+            .expect("held");
+    }
+    let differences = |o: &SpatialOrder| -> Result<Vec<Wide>, Error> {
+        let axis = if o.direction == Direction::BOTTOM_TO_TOP {
+            "y"
+        } else {
+            "x"
+        };
+        let (low, high) = (&o.items[0], &o.items[1]);
+        Ok(vec![Wide::new(
+            &format!("{low}.{axis}"),
+            &format!("{high}.{axis}"),
+            100,
+            &labelled(o, 0),
+            &[low, high],
+        )])
+    };
+    let given = offered(rule, "A", "B");
+    let opened = open_orders(&mut c, &[], &[given], &differences, 10_000, true).expect("opened");
+    let (rows, ties) = order_terms(
+        &opened,
+        &Graph::default(),
+        &places(&[("A", 0), ("B", 1)]),
+        &[],
+    );
+    let kept = opened
+        .rows
+        .iter()
+        .chain(&rows)
+        .map(|r| r.kept().expect("of 64 bits"))
+        .collect();
+    c.transient(kept, &opened.binaries(), &[]);
+    let options = &opened.choices[0];
+    c.objective = Ordered::new();
+    for &k in costly {
+        c.objective.insert(options[k].0.clone(), 1);
+    }
+    c.ties = ties;
+    c.ties.extend(names.map(String::from));
+    let solved: HashMap<String, i128> = c.solve().expect("solved").into_iter().collect();
+    let found: Vec<&SpatialOrder> = options
+        .iter()
+        .filter(|(z, _)| solved[z] > 0)
+        .map(|(_, o)| o)
+        .collect();
+    let [taken] = found[..] else {
+        panic!("one relation taken: {found:?}");
+    };
+    taken.clone()
+}
+
+#[test]
+fn the_tie_takes_the_first_relation_that_the_terms_before_allow() {
+    // A above B, A below B, A left of B, B left of A: where the objective
+    // costs the first k, the solve takes the next.
+    for (k, relation) in offered(Rule::Rule, "A", "B").iter().enumerate() {
+        let costly: Vec<usize> = (0..k).collect();
+        assert_eq!(&taken(&costly, Rule::Rule), relation, "costly {k}");
+    }
+}
+
+#[test]
+fn the_rule_reversed_takes_them_the_other_way_round() {
+    for (k, relation) in offered(Rule::Rule, "A", "B").iter().rev().enumerate() {
+        let costly: Vec<usize> = (0..k).collect();
+        assert_eq!(&taken(&costly, Rule::Reversed), relation, "costly {k}");
+    }
+}
+
+fn run_segment(name: &str, start: &str, end: &str) -> Segment {
+    request_testing::segment(name, "m2", start, end, SegmentDirection::RIGHT, 0, false)
+}
+
+/// Every relation between a run, its `first` and `last` segments, and
+/// `other`, as the candidates name them: by line by its first, left to
+/// right by the end that faces `other` (`_run_choices`).
+fn run_choices(first: &str, last: &str, other: &str, name: &str) -> Vec<(String, SpatialOrder)> {
+    use Direction::{BOTTOM_TO_TOP, LEFT_TO_RIGHT};
+    choice(
+        name,
+        &[
+            order(BOTTOM_TO_TOP, [first, other], &[]),
+            order(BOTTOM_TO_TOP, [other, first], &[]),
+            order(LEFT_TO_RIGHT, [last, other], &[]),
+            order(LEFT_TO_RIGHT, [other, first], &[]),
+        ],
+    )
+}
+
+#[test]
+fn a_runs_choice_is_held_to_its_images_whichever_end_it_names() {
+    // R, r0 then r1, mirrored about x onto S, s0 then s1, whose first
+    // segment is r1's image; B's image is D. R below B is S below D, B below
+    // R D below S, R left of B (r1 left of B) D left of S, and B left of R S
+    // left of D (s1 left of D), though r0's own image is s1.
+    let runs = vec![
+        vec![run_segment("r0", "p0", "p1"), run_segment("r1", "p1", "p2")],
+        vec![run_segment("s0", "q0", "q1"), run_segment("s1", "q1", "q2")],
+    ];
+    let graph = mirrored(
+        &[("p0", "q2"), ("p1", "q1"), ("p2", "q0"), ("B", "D")],
+        ("B", "D"),
+        runs.iter().flatten().cloned().collect(),
+    );
+    use Direction::{BOTTOM_TO_TOP, LEFT_TO_RIGHT};
+    let rb = choice(
+        "rb",
+        &[
+            order(BOTTOM_TO_TOP, ["r0", "B"], &[]),
+            order(BOTTOM_TO_TOP, ["B", "r0"], &[]),
+            order(LEFT_TO_RIGHT, ["r1", "B"], &[]),
+            order(LEFT_TO_RIGHT, ["B", "r0"], &[]),
+        ],
+    );
+    let sd = choice(
+        "sd",
+        &[
+            order(BOTTOM_TO_TOP, ["s0", "D"], &[]),
+            order(BOTTOM_TO_TOP, ["D", "s0"], &[]),
+            order(LEFT_TO_RIGHT, ["s1", "D"], &[]),
+            order(LEFT_TO_RIGHT, ["D", "s0"], &[]),
+        ],
+    );
+    let at = places(&[
+        ("r0", 0),
+        ("r1", 1),
+        ("s0", 2),
+        ("s1", 3),
+        ("B", 4),
+        ("D", 5),
+    ]);
+    let opened = Opened {
+        choices: vec![rb, sd],
+        ..Opened::default()
+    };
+    let (rows, ties) = order_terms(&opened, &graph, &at, &runs);
+    assert_eq!(sorted(ties), strings(&["$z.rb.1", "$z.rb.2", "$z.rb.3"]));
+    assert_eq!(
+        row_terms(&rows),
+        [
+            terms(&[("$z.rb.0", 1), ("$z.sd.0", -1)]),
+            terms(&[("$z.rb.1", 1), ("$z.sd.1", -1)]),
+            terms(&[("$z.rb.2", 1), ("$z.sd.3", -1)]),
+            terms(&[("$z.rb.3", 1), ("$z.sd.2", -1)]),
+        ]
+    );
+    // Without the runs, r0 and r1 are objects of their own, and the
+    // choices aren't each other's images.
+    let (rows, _) = order_terms(&opened, &graph, &at, &[]);
+    assert!(rows.is_empty());
+}
+
+#[test]
+fn a_run_mapped_in_part_is_held_to_no_image() {
+    // R's middle segment is S's middle one's image, but their ends are no
+    // one's: the two choices stay apart, each breaking its own ties.
+    let run = |r: &str, p: &str| -> Vec<Segment> {
+        (0..3)
+            .map(|i| {
+                run_segment(
+                    &format!("{r}{i}"),
+                    &format!("{p}{i}"),
+                    &format!("{p}{}", i + 1),
+                )
+            })
+            .collect()
+    };
+    let runs = vec![run("r", "p"), run("s", "q")];
+    let graph = mirrored(
+        &[("p1", "q2"), ("p2", "q1"), ("B", "D")],
+        ("B", "D"),
+        runs.iter().flatten().cloned().collect(),
+    );
+    let mut named: Vec<(String, usize)> = Vec::new();
+    for (k, r) in ["r", "s"].iter().enumerate() {
+        for i in 0..3 {
+            named.push((format!("{r}{i}"), 3 * k + i));
+        }
+    }
+    named.push(("B".into(), 6));
+    named.push(("D".into(), 7));
+    let at = Places {
+        graph: named.into_iter().collect(),
+        ..Places::default()
+    };
+    let opened = Opened {
+        choices: vec![
+            run_choices("r0", "r2", "B", "rb"),
+            run_choices("s0", "s2", "D", "sd"),
+        ],
+        ..Opened::default()
+    };
+    let (rows, ties) = order_terms(&opened, &graph, &at, &runs);
+    assert!(rows.is_empty());
+    assert_eq!(
+        sorted(ties),
+        strings(&[
+            "$z.rb.1", "$z.rb.2", "$z.rb.3", "$z.sd.1", "$z.sd.2", "$z.sd.3"
+        ])
+    );
+}
+
+/// Two runs of three segments, each by its first's name, as
+/// `straight_runs` gives them: right and up (run_orders_test.py's `ENDS`).
+fn run_ends() -> Ordered<String, Segment> {
+    let mut ends = Ordered::new();
+    ends.insert(
+        "h0".into(),
+        request_testing::segment("h2", "m2", "b", "c", SegmentDirection::RIGHT, 0, false),
+    );
+    ends.insert(
+        "v0".into(),
+        request_testing::segment("v2", "m3", "e", "f", SegmentDirection::UP, 0, false),
+    );
+    ends
+}
+
+#[test]
+fn a_run_before_the_other_along_it_is_named_by_its_last() {
+    use Direction::{BOTTOM_TO_TOP, LEFT_TO_RIGHT, TOP_TO_BOTTOM};
+    for (given, named) in [
+        (order(LEFT_TO_RIGHT, ["h0", "y"], &["m2"]), ["h2", "y"]),
+        (order(BOTTOM_TO_TOP, ["v0", "y"], &["m2"]), ["v2", "y"]),
+        // "Above" spelt the other way round: the run is still below.
+        (order(TOP_TO_BOTTOM, ["y", "v0"], &["m2"]), ["y", "v2"]),
+    ] {
+        let found = facing_end(&given, &run_ends());
+        assert_eq!(found.items, strings(&named));
+        assert_eq!(
+            (found.direction, found.layers),
+            (given.direction, given.layers)
+        );
+    }
+}
+
+#[test]
+fn otherwise_the_order_is_as_given() {
+    use Direction::{BOTTOM_TO_TOP, LEFT_TO_RIGHT, TOP_TO_BOTTOM};
+    for given in [
+        // After the other: its first faces it.
+        order(LEFT_TO_RIGHT, ["y", "h0"], &["m2"]),
+        order(TOP_TO_BOTTOM, ["v0", "y"], &["m2"]),
+        // Across the run.
+        order(BOTTOM_TO_TOP, ["h0", "y"], &["m2"]),
+        order(LEFT_TO_RIGHT, ["v0", "y"], &["m2"]),
+        // A segment that ends no run of several.
+        order(LEFT_TO_RIGHT, ["h1", "y"], &["m2"]),
+    ] {
+        assert_eq!(facing_end(&given, &run_ends()), given);
+    }
+}
+
+#[test]
+fn its_name_names_the_runs_last_too() {
+    let given = spatial_order(
+        Direction::LEFT_TO_RIGHT,
+        ["h0", "y"],
+        &[],
+        false,
+        "",
+        "completed: h0 left of y",
+    );
+    assert_eq!(
+        facing_end(&given, &run_ends()).name,
+        "completed: h2 left of y"
+    );
+}
+
+/// The pair's candidate relations, as `_order_candidates` merges them
+/// (held_orders_test.py's).
+const LAYERS: [&str; 3] = ["via1", "m1", "m2"];
+
+fn below(layers: &[&str]) -> SpatialOrder {
+    order(Direction::BOTTOM_TO_TOP, ["A", "B"], layers)
+}
+
+fn left_of(layers: &[&str]) -> SpatialOrder {
+    order(Direction::LEFT_TO_RIGHT, ["A", "B"], layers)
+}
+
+/// The pair as the solve's choice, a binary each.
+fn opened_pair() -> Opened {
+    Opened {
+        choices: vec![vec![
+            ("$z.below".into(), below(&LAYERS)),
+            ("$z.left".into(), left_of(&LAYERS)),
+        ]],
+        ..Opened::default()
+    }
+}
+
+#[test]
+fn the_same_scope_bars_the_other_relation() {
+    // Its layers in another order, and "above" spelt the other way round,
+    // are the same order.
+    let mut reversed = LAYERS;
+    reversed.reverse();
+    for own in [
+        below(&LAYERS),
+        below(&reversed),
+        order(Direction::TOP_TO_BOTTOM, ["B", "A"], &LAYERS),
+    ] {
+        let pair = vec![below(&LAYERS), left_of(&LAYERS)];
+        let (rows, late, holding) =
+            holding_orders(&opened_pair(), std::slice::from_ref(&own), &[], &[pair]);
+        assert_eq!(row_terms(&rows), [terms(&[("$z.left", 1)])]);
+        assert!(late.is_empty());
+        // The solve holds it by the choice's relation of its side.
+        assert_eq!(holding, [Some(below(&LAYERS))]);
+        // Each row pins its binary at 0, named by the stated order.
+        let why = format!("orders[0]: stated {}", ordered(&own).relation.word());
+        for r in &rows {
+            assert_eq!((r.lower, r.upper, &r.reason), (0, Some(0), &why));
+            assert_eq!(r.names, own.items);
+        }
+    }
+}
+
+#[test]
+fn a_choice_is_found_by_either_relations_pair() {
+    // Along a straight run, the relation names the run's end that faces
+    // the other object, C, and across it the run's first, A: a statement
+    // of the one along the run is held at its side.
+    let along = order(Direction::LEFT_TO_RIGHT, ["C", "B"], &LAYERS);
+    let opened = Opened {
+        choices: vec![vec![
+            ("$z.below".into(), below(&LAYERS)),
+            ("$z.left".into(), along.clone()),
+        ]],
+        ..Opened::default()
+    };
+    let (rows, late, holding) = holding_orders(
+        &opened,
+        std::slice::from_ref(&along),
+        &[],
+        &[vec![below(&LAYERS), along.clone()]],
+    );
+    assert_eq!(row_terms(&rows), [terms(&[("$z.below", 1)])]);
+    assert!(late.is_empty());
+    assert_eq!(holding, [Some(along)]);
+}
+
+#[test]
+fn a_resolved_pair_is_found_by_either_relations_pair() {
+    // The pair resolved to its relation along the run, C left of B: a
+    // statement of the other relation, across the run, stands on its own,
+    // and a statement of the resolved one bars nothing, as it holds.
+    let along = order(Direction::LEFT_TO_RIGHT, ["C", "B"], &LAYERS);
+    let opened = Opened {
+        stated: vec![along.clone()],
+        ..Opened::default()
+    };
+    for (own, late) in [
+        (below(&LAYERS), vec![below(&LAYERS)]),
+        (along.clone(), Vec::new()),
+    ] {
+        let (rows, found, holding) =
+            holding_orders(&opened, &[own], &[], &[vec![below(&LAYERS), along.clone()]]);
+        assert!(rows.is_empty());
+        assert_eq!(found, late);
+        // On its own, or by the relation that the pair resolved to.
+        let by = late.first().cloned().unwrap_or_else(|| along.clone());
+        assert_eq!(holding, [Some(by)]);
+    }
+}
+
+#[test]
+fn another_scope_stands_on_its_own() {
+    for layers in [&["m1"][..], &["via1", "m1", "m2", "m3"][..], &[][..]] {
+        let own = below(layers);
+        let pair = vec![below(&LAYERS), left_of(&LAYERS)];
+        let (rows, late, holding) =
+            holding_orders(&opened_pair(), std::slice::from_ref(&own), &[], &[pair]);
+        assert!(rows.is_empty());
+        assert_eq!(late, std::slice::from_ref(&own));
+        assert_eq!(holding, [Some(own)]);
+    }
+}
+
+#[test]
+fn a_pair_resolved_to_another_scope_stands_on_its_own() {
+    // Of one relation, stated by the open orders: the statement of another
+    // scope stands beside it; of the same, it is that one.
+    let opened = Opened {
+        stated: vec![below(&LAYERS)],
+        ..Opened::default()
+    };
+    for (own, alone) in [(below(&["m1"]), true), (below(&LAYERS), false)] {
+        let (_, late, holding) =
+            holding_orders(&opened, std::slice::from_ref(&own), &[below(&LAYERS)], &[]);
+        if alone {
+            assert_eq!(late, std::slice::from_ref(&own));
+            assert_eq!(holding, [Some(own)]);
+        } else {
+            assert!(late.is_empty());
+            assert_eq!(holding, [Some(below(&LAYERS))]);
+        }
+    }
+}
+
+#[test]
+fn a_pair_left_open_holds_it_by_nothing() {
+    // A pass that decides nothing leaves a pair of several relations open,
+    // with no choice: its statement is left as it is open, and held by no
+    // order.
+    let pair = vec![below(&LAYERS), left_of(&LAYERS)];
+    let (rows, late, holding) = holding_orders(&Opened::default(), &[below(&LAYERS)], &[], &[pair]);
+    assert!(rows.is_empty() && late.is_empty());
+    assert_eq!(holding, [None]);
+}
+
+#[test]
+fn the_draw_pass_holds_by_the_same_order_alone() {
+    // By the completion's relation where it is the same order, its pair,
+    // side and layers alike; else the statement on its own, where the
+    // relation names another element of the run, or none holds it.
+    let own = SpatialOrder {
+        own: true,
+        name: "completed".into(),
+        ..below(&LAYERS)
+    };
+    let along = SpatialOrder {
+        own: true,
+        ..order(Direction::LEFT_TO_RIGHT, ["C", "B"], &LAYERS)
+    };
+    let stated = order(Direction::LEFT_TO_RIGHT, ["A", "B"], &LAYERS);
+    assert_eq!(
+        held_as_drawn(&[
+            (below(&LAYERS), Some(own.clone())),
+            (stated.clone(), Some(along)),
+            (left_of(&LAYERS), None),
+        ]),
+        [own, stated, left_of(&LAYERS)]
+    );
+}
+
+/// A pair's relations in the solve where the differences bound one
+/// relation and rule another out (scratch/step7a/probe.py's
+/// `open_orders_cases`): B at least 50 nm right of A, so that B left of A
+/// drops out, A left of B is relaxed by what is left of its 100 nm, and the
+/// relations by line by the most; chosen, or left open by a pass that
+/// decides nothing.
+#[test]
+fn a_pairs_relations_are_relaxed_by_as_little_as_the_differences_allow() {
+    let mut found = Vec::new();
+    for choose in [true, false] {
+        let mut c = Constraints::new(5, &[], metric::Native);
+        for name in ["A.x", "A.y", "B.x", "B.y"] {
+            c.add("$zero", name, 0, &format!("{name} from 0"), &[], "")
+                .expect("held");
+        }
+        c.add("A.x", "B.x", 50, "B right of A", &[], "")
+            .expect("held");
+        let differences = |o: &SpatialOrder| -> Result<Vec<Wide>, Error> {
+            let axis = if o.direction == Direction::BOTTOM_TO_TOP {
+                "y"
+            } else {
+                "x"
+            };
+            let (low, high) = (&o.items[0], &o.items[1]);
+            Ok(vec![Wide::new(
+                &format!("{low}.{axis}"),
+                &format!("{high}.{axis}"),
+                100,
+                &labelled(o, 0),
+                &[low, high],
+            )])
+        };
+        let given = offered(Rule::Rule, "A", "B");
+        let opened =
+            open_orders(&mut c, &[], &[given], &differences, 10_000, choose).expect("opened");
+        let direction = |o: &SpatialOrder| match o.direction.as_known() {
+            Some(Direction::BOTTOM_TO_TOP) => "'bottom_to_top'",
+            Some(Direction::LEFT_TO_RIGHT) => "'left_to_right'",
+            _ => "'top_to_bottom'",
+        };
+        let items = |names: &[String]| {
+            let each: Vec<String> = names.iter().map(|n| python_format::repr(n)).collect();
+            format!("({})", each.join(", "))
+        };
+        found.push(format!(
+            "-- choose {}",
+            if choose { "True" } else { "False" }
+        ));
+        let stated: Vec<String> = opened
+            .stated
+            .iter()
+            .map(|o| format!("({}, {})", direction(o), items(&o.items)))
+            .collect();
+        found.push(format!("stated [{}]", stated.join(", ")));
+        let choices: Vec<String> = opened
+            .choices
+            .iter()
+            .map(|options| {
+                let each: Vec<String> = options
+                    .iter()
+                    .map(|(z, o)| {
+                        format!(
+                            "({}, {}, {})",
+                            python_format::repr(z),
+                            direction(o),
+                            items(&o.items)
+                        )
+                    })
+                    .collect();
+                format!("[{}]", each.join(", "))
+            })
+            .collect();
+        found.push(format!("choices [{}]", choices.join(", ")));
+        for r in &opened.rows {
+            let terms: Vec<String> = r
+                .terms
+                .iter()
+                .map(|(n, k)| format!("({}, {k})", python_format::repr(n)))
+                .collect();
+            let upper = r.upper.map_or("None".to_string(), |u| u.to_string());
+            found.push(format!(
+                "row ({}) [{}, {upper}] {} {}",
+                terms.join(", "),
+                r.lower,
+                python_format::repr(&r.reason),
+                items(&r.names)
+            ));
+        }
+    }
+    assert_eq!(found.join("\n"), EXPECTED_OPEN);
+}
+
+// The Python's answers (scratch/step7a/probe.py's `open_orders_cases`).
+const EXPECTED_OPEN: &str = r#"-- choose True
+stated []
+choices [[('$binary.order.0.0', 'bottom_to_top', ('B', 'A')), ('$binary.order.0.1', 'bottom_to_top', ('A', 'B')), ('$binary.order.0.2', 'left_to_right', ('A', 'B'))]]
+row (('A.y', 1), ('B.y', -1), ('$binary.order.0.0', -2000)) [-1980, None] 'order completed: B below A' ('B', 'A')
+row (('B.y', 1), ('A.y', -1), ('$binary.order.0.1', -2000)) [-1980, None] 'order completed: A below B' ('A', 'B')
+row (('B.x', 1), ('A.x', -1), ('$binary.order.0.2', -10)) [10, None] 'order completed: A left of B' ('A', 'B')
+row (('$binary.order.0.0', 1), ('$binary.order.0.1', 1), ('$binary.order.0.2', 1)) [1, None] 'the orders of B and A: one of the relations that keep them apart' ('B', 'A')
+-- choose False
+stated []
+choices []"#;

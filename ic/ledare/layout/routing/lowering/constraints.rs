@@ -812,17 +812,14 @@ impl<S: Solver + Clone> Constraints<S> {
                 "",
             )?;
         }
-        let old = self.metric.take();
+        // The budget is the solve's, across the metrics that settling its
+        // choices makes: the next carries on the work of the last.
+        let carried = self.metric.take().map_or(0.0, |old| old.work);
         self.metric = if !self.sums.is_empty() || !self.extent.is_empty() {
-            Some(self.metric_of())
+            Some(self.carrying(carried))
         } else {
             None
         };
-        if let (Some(old), Some(new)) = (&old, &mut self.metric) {
-            // The budget is the solve's, across the metrics that settling
-            // its choices makes.
-            new.work = old.work;
-        }
         Ok(coordinates
             .iter()
             .filter(|(n, _)| !binaries.contains(n))
@@ -1124,8 +1121,16 @@ impl<S: Solver + Clone> Constraints<S> {
     }
 
     /// The metric solve of the relations, its rows in the order that they
-    /// were added (`_metric`).
+    /// were added (`_metric`), its solver told of it as built
+    /// (`IntegerMetric::traced`), carrying in no work.
     pub fn metric_of(&self) -> IntegerMetric<S> {
+        self.carrying(0.0)
+    }
+
+    /// The metric solve of the relations (`metric_of`), carrying in `work`
+    /// from the metric before it, as `settle` carries it, which its solver
+    /// is told of with it.
+    fn carrying(&self, work: f64) -> IntegerMetric<S> {
         let mut rows: Vec<Row> = self
             .edges
             .iter()
@@ -1148,14 +1153,17 @@ impl<S: Solver + Clone> Constraints<S> {
             .collect();
         choices.extend(self.auxiliary.iter().cloned());
         let names: Vec<String> = self.variables.iter().cloned().collect();
-        IntegerMetric::new(
+        let mut metric = IntegerMetric::new(
             &names,
             rows,
             self.grid,
             choices,
             self.determined.clone(),
             self.solver.clone(),
-        )
+        );
+        metric.work = work;
+        metric.traced();
+        metric
     }
 
     /// Coordinates that meet every relation: the metric solve's where sums

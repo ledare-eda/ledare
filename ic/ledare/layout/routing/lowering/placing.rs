@@ -304,6 +304,12 @@ pub fn rounded_root(square: u128) -> u128 {
     root + u128::from(square - root * root > root)
 }
 
+/// `nm` in um, as the refusals say a length (`um`, `f"{nm / 1000:g}"`),
+/// exact as Python's division of ints, past 64 bits too.
+pub fn um(nm: i128) -> String {
+    python_format::format_g(exact::true_divide_wide(nm, 1000))
+}
+
 #[cfg(test)]
 #[path = "placing_tests.rs"]
 mod tests;
