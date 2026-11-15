@@ -1,34 +1,34 @@
 # The points that miller_ota.stk's symmetry statements leave without an image, in the variants that pass, as stick_diagrams_test writes them.
-miller_ota.stk:43:21: "vdd" at `vdd_link` on `top` has no image under the symmetry statement at line 83 that compares it (in miller_ota on gf180mcuD)
-                    vdd_link,
-                    ^^^^^^^^
-miller_ota.stk:48:54: "ibias" at `tail`'s gate straps of "ibias" on `t_ibias_tail` has no image under the symmetry statement at line 83 that compares it (in miller_ota on gf180mcuD)
-                t_ibias_tail := track(wire("ibias", [gate(tail, "ibias"), ibias], ibias_link)),
-                                                     ^^^^^^^^^^^^^^^^^^^
-miller_ota.stk:48:75: "ibias" at `ibias` on `t_ibias_tail` has no image under the symmetry statement at line 83 that compares it (in miller_ota on gf180mcuD)
-                t_ibias_tail := track(wire("ibias", [gate(tail, "ibias"), ibias], ibias_link)),
-                                                                          ^^^^^
-miller_ota.stk:48:83: "ibias" at `ibias_link` on `t_ibias_tail` has no image under the symmetry statement at line 83 that compares it (in miller_ota on gf180mcuD)
-                t_ibias_tail := track(wire("ibias", [gate(tail, "ibias"), ibias], ibias_link)),
-                                                                                  ^^^^^^^^^^
-miller_ota.stk:60:69: "y" at `y` on `t_y_input` has no image under the symmetry statement at line 83 that compares it (in miller_ota on gf180mcuD)
+miller_ota.stk:43:21: "vdd" at `vdd_link` on `top` has no image under the symmetry statement at line 85 that compares it (in miller_ota on gf180mcuD)
+                    vdd_link_top := via(vdd_link),
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+miller_ota.stk:49:36: "ibias" at `tail`'s gate straps of "ibias" on `t_ibias_tail` has no image under the symmetry statement at line 85 that compares it (in miller_ota on gf180mcuD)
+                    wire("ibias", [gate(tail, "ibias"), ibias], ibias_link_tail := via(ibias_link)),
+                                   ^^^^^^^^^^^^^^^^^^^
+miller_ota.stk:49:57: "ibias" at `ibias` on `t_ibias_tail` has no image under the symmetry statement at line 85 that compares it (in miller_ota on gf180mcuD)
+                    wire("ibias", [gate(tail, "ibias"), ibias], ibias_link_tail := via(ibias_link)),
+                                                        ^^^^^
+miller_ota.stk:49:65: "ibias" at `ibias_link` on `t_ibias_tail` has no image under the symmetry statement at line 85 that compares it (in miller_ota on gf180mcuD)
+                    wire("ibias", [gate(tail, "ibias"), ibias], ibias_link_tail := via(ibias_link)),
+                                                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+miller_ota.stk:62:69: "y" at `y` on `t_y_input` has no image under the symmetry statement at line 85 that compares it (in miller_ota on gf180mcuD)
                 t_y_input := track(wire("y", [contacts(input, "y"), y])),
                                                                     ^
-miller_ota.stk:61:69: "x" at `x` on `t_x_input` has no image under the symmetry statement at line 83 that compares it (in miller_ota on gf180mcuD)
+miller_ota.stk:63:69: "x" at `x` on `t_x_input` has no image under the symmetry statement at line 85 that compares it (in miller_ota on gf180mcuD)
                 t_x_input := track(wire("x", [contacts(input, "x"), x])),
                                                                     ^
-miller_ota.stk:73:46: "y" at `load`'s contacts of "y" on `t_y_load` has no image under the symmetry statement at line 83 that compares it (in miller_ota on gf180mcuD)
-                t_y_load := track(wire("y", [contacts(load, "y"), y], y_link)),
+miller_ota.stk:75:46: "y" at `load`'s contacts of "y" on `t_y_load` has no image under the symmetry statement at line 85 that compares it (in miller_ota on gf180mcuD)
+                t_y_load := track(wire("y", [contacts(load, "y"), y], y_link_load := via(y_link))),
                                              ^^^^^^^^^^^^^^^^^^^
-miller_ota.stk:73:67: "y" at `y` on `t_y_load` has no image under the symmetry statement at line 83 that compares it (in miller_ota on gf180mcuD)
-                t_y_load := track(wire("y", [contacts(load, "y"), y], y_link)),
+miller_ota.stk:75:67: "y" at `y` on `t_y_load` has no image under the symmetry statement at line 85 that compares it (in miller_ota on gf180mcuD)
+                t_y_load := track(wire("y", [contacts(load, "y"), y], y_link_load := via(y_link))),
                                                                   ^
-miller_ota.stk:73:71: "y" at `y_link` on `t_y_load` has no image under the symmetry statement at line 83 that compares it (in miller_ota on gf180mcuD)
-                t_y_load := track(wire("y", [contacts(load, "y"), y], y_link)),
-                                                                      ^^^^^^
-miller_ota.stk:74:67: "x" at `x` on `t_x_load` has no image under the symmetry statement at line 83 that compares it (in miller_ota on gf180mcuD)
+miller_ota.stk:75:71: "y" at `y_link` on `t_y_load` has no image under the symmetry statement at line 85 that compares it (in miller_ota on gf180mcuD)
+                t_y_load := track(wire("y", [contacts(load, "y"), y], y_link_load := via(y_link))),
+                                                                      ^^^^^^^^^^^^^^^^^^^^^^^^^^
+miller_ota.stk:76:67: "x" at `x` on `t_x_load` has no image under the symmetry statement at line 85 that compares it (in miller_ota on gf180mcuD)
                 t_x_load := track(wire("x", [contacts(load, "x"), x])),
                                                                   ^
-miller_ota.stk:178:9: "vss" at `ground`'s right end has no image under the symmetry statement at line 83 that compares it (in miller_ota on gf180mcuD)
+miller_ota.stk:186:9: "vss" at `ground`'s right end has no image under the symmetry statement at line 85 that compares it (in miller_ota on gf180mcuD)
         strap("vss", ground, ground2, layer = "m2"),
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

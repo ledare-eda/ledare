@@ -1,0 +1,29 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                far := column("vss", to = "bottom", pin = "bottom"),
+                left_end(top, load, pair, tail, ground),
+                vdd_col := column("vdd", to = "top", pin = True),
+                vss_in := column("vss", layer = "m2"),
+                right_end(top, load, pair, tail, ground),
+                near := column("vss"),
+            ],
+            rows = [
+                top := rail("vdd", contacts(load, "vdd"), vdd_col, to = "right", pin = True),
+                load := row("M3 M4", sd = "up"),
+                pair := row("M1 M2", sd = "up"),
+                tail := row("M0", sd = "down"),
+                ground := rail(
+                    "vss",
+                    contacts(tail, "vss"),
+                    far,
+                    vss_in,
+                    near,
+                    to = ["left", "right"],
+                    pin = "left",
+                ),
+            ],
+        ),
+    ],
+)

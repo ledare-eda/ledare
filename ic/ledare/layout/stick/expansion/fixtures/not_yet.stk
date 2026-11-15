@@ -11,14 +11,15 @@ layout(
                 pair := row("M1 M2", sd = "down"),
                 t_tail := track(wire("tail", [contacts(pair, "tail"), tail_col])),
                 tail := row("M0", sd = "up"),
-                ground := rail("vss", vss_col),
+                ground := rail("vss", via(vss_col, cuts = "two_y")),
             ],
-            straps = [
-                strap("tail", contacts(pair, "tail"), contacts(tail, "tail")),
+            symmetry = [
+                mirror_x(),
             ],
         ),
     ],
     statements = [
         width(["tail"], 500),
+        left_of(tail_col, vss_col),
     ],
 )

@@ -59,7 +59,11 @@ rust_library(
         "declarations_tests.rs",
         "expand.rs",
         "expand_tests.rs",
+        "joins.rs",
         "lib.rs",
+        "lines.rs",
+        "run.rs",
+        "stations.rs",
         "text.rs",
         "text_tests.rs",
     ],
@@ -311,12 +315,29 @@ rust_test(
 # Some fixtures expanded by stick_expand and lowered through
 # routing/lowered.py on rows that `Layout` places, on blocks of the test's
 # own (lowered_test.py), its rows written in the test and held to the
-# diagram's declarations, which stick_declarations writes: two rows' facing contacts on shared vias, on both
-# PDKs; a capacitor's terminal a on its metal on gf180mcuD and landed on
-# from below on sky130A; a resistor's terminal landed on; and a wire that
-# takes one terminal alone, which stick_expand refuses as the lowering
-# refuses its pin. Small: its six lowerings took 0.8 s in all
-# (2026-11-15).
+# diagram's declarations, which stick_declarations writes: 2a's facing
+# contacts on shared vias, a capacitor's and a resistor's terminals, and a
+# wire that takes one terminal alone, which stick_expand refuses as the
+# lowering refuses its pin; and 2b's columns, landings, `over`, rails,
+# straps, a diode, edges with their pins and passive terminals joined by
+# straps. Small: its 23 lowerings took 2.6 s in all (2026-11-15).
+_LOWERED = [
+    "capacitor",
+    "columns",
+    "contacts",
+    "frames_ordered",
+    "landings",
+    "layer_change",
+    "lone_terminal",
+    "over",
+    "over_shared",
+    "passive_straps",
+    "pin_landings",
+    "rails",
+    "straps",
+    "terminals",
+]
+
 py_test(
     name = "lowered_test",
     size = "small",
@@ -330,18 +351,9 @@ py_test(
         "--sky130A=$(rlocationpath //ic/ledare/pdk:sky130A_descriptor_binpb)",
     ] + [
         "--%s=$(rlocationpath fixtures/%s.stk)" % (fixture, fixture)
-        for fixture in [
-            "capacitor",
-            "contacts",
-            "lone_terminal",
-            "terminals",
-        ]
+        for fixture in _LOWERED
     ],
-    data = [
-        "fixtures/capacitor.stk",
-        "fixtures/contacts.stk",
-        "fixtures/lone_terminal.stk",
-        "fixtures/terminals.stk",
+    data = ["fixtures/%s.stk" % fixture for fixture in _LOWERED] + [
         ":expansion_test_descriptors",
         ":stick_declarations",
         ":stick_expand",

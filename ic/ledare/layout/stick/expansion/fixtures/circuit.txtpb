@@ -2,9 +2,9 @@
 # proto-message: ledare.Package
 # The block that every fixture's diagram is of, on gf180mcuD, which copies
 # no block: a differential pair M1 and M2 on a tail M0, their loads M3 and
-# M4, a resistor R1 from outp to mid, and a MIM capacitor C1 from outp to
-# vss. net_images.txtpb pairs the
-# pair's and the loads' nets.
+# M4, resistors R1 from outp to mid and R2 from mid to vss, and a MIM
+# capacitor C1 from outp to vss. net_images.txtpb pairs the pair's and the
+# loads' nets.
 top: "fixture"
 modules {
   name: "fixture"
@@ -116,6 +116,19 @@ modules {
       pdk_resistor {
         a: "outp"
         b: "mid"
+        body: "vss"
+        cell: "ppolyf_u"
+        device_class: "poly_p"
+        width_nm: 800
+        length_nm: 2000
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "R2"
+      pdk_resistor {
+        a: "mid"
+        b: "vss"
         body: "vss"
         cell: "ppolyf_u"
         device_class: "poly_p"

@@ -399,6 +399,29 @@ fn same_layers(layers: &[String]) -> BTreeSet<&str> {
     layers.iter().map(String::as_str).collect()
 }
 
+/// What joins a column at a line: the via, the layer of what joins it, and
+/// whether it lands among the sets in its brackets.
+type Joined = (Id, String, bool);
+
+/// An item of a wire's or a side-by-side strap's joins: whether it is in
+/// brackets, its columns' vias, and its sets of contacts and gate straps.
+type RunItem<'v> = (bool, Vec<Id>, Vec<(Of, &'v str, bool)>);
+
+/// A wire's or a side-by-side strap's line, layer and items.
+type RunItems<'v> = (Option<Id>, String, Vec<RunItem<'v>>);
+
+/// Whether `strap` is a diode: the contacts and the gate straps of one net
+/// in one row of transistors, and nothing else.
+fn diode(variant: &Variant, strap: &Strap) -> bool {
+    let joins: Vec<&StrapJoin> = strap.joins.iter().flat_map(Item::joins).collect();
+    matches!(
+        joins[..],
+        [StrapJoin::Contacts(c), StrapJoin::Gate(g)]
+            if c.of == g.of && c.net == g.net
+                && matches!(variant.thing(c.of.band).def, Def::Row(_))
+    )
+}
+
 /// Every strap: each frame's, then the layout's.
 pub(crate) fn all_straps(variant: &Variant) -> impl Iterator<Item = &Strap> {
     variant
@@ -500,6 +523,390 @@ impl<'a> Checker<'a> {
             }
         }
         self.statements();
+        self.port_edges();
+        self.drawable();
+    }
+
+    /// Checks what Stick's expansion can't draw, which the text alone shows
+    /// (stick_format.md, "Each variant checks", "Drawing"): a strap of
+    /// columns alone; a column that nothing joins, or whose `pin = True` has
+    /// no piece; a column in brackets with sets that something else joins
+    /// at that height, or that isn't above its run's layer; an `over` that
+    /// no run places; a column on m1 that lands on a rail; a diode, or a
+    /// strap over a transistor's contacts, on another layer than m1; a strap
+    /// on m1 that lands on a rail; a pin between a thing and itself; and a rail's
+    /// pin between two columns that it doesn't list itself, or that don't
+    /// both stand beyond one of its ends.
+    fn drawable(&mut self) {
+        let v = self.v;
+        // What joins each column at each line: the via, its layer, and
+        // whether it lands among the sets in its brackets.
+        let mut joins: BTreeMap<(Id, Id), Vec<Joined>> = BTreeMap::new();
+        let mut listed: BTreeSet<Id> = BTreeSet::new();
+        // The columns that a run places on the sets that their `over` names.
+        let mut placed: BTreeSet<Id> = BTreeSet::new();
+        let sets = |joins: &[(Of, &str, bool)], over: &ContactSet| {
+            joins
+                .iter()
+                .any(|&(of, net, gate)| !gate && of == over.of && net == over.net)
+        };
+        let mut runs: Vec<RunItems> = Vec::new();
+        for (i, thing) in v.things.iter().enumerate() {
+            match &thing.def {
+                Def::Wire(wire) => {
+                    let items = wire
+                        .joins
+                        .iter()
+                        .map(|item| {
+                            let mut vias = Vec::new();
+                            let mut found = Vec::new();
+                            for join in item.joins() {
+                                match join {
+                                    Join::Via(via) => vias.push(*via),
+                                    Join::Contacts(c) => found.push((c.of, c.net.as_str(), false)),
+                                    Join::Gate(g) => found.push((g.of, g.net.as_str(), true)),
+                                    Join::End(_) => {}
+                                }
+                            }
+                            (matches!(item, Item::Group(_)), vias, found)
+                        })
+                        .collect();
+                    runs.push((Some(wire.track), wire.layer.clone(), items));
+                }
+                Def::Rail(rail) => {
+                    for join in &rail.joins {
+                        if let RailJoin::Via(via) = join {
+                            let column = v.via(*via).column;
+                            listed.insert(column);
+                            joins.entry((column, Id(i as u32))).or_default().push((
+                                *via,
+                                "m1".to_string(),
+                                false,
+                            ));
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+        for strap in all_straps(v) {
+            let line = self.ix.strap_line(strap);
+            if line.is_none() {
+                self.fail(
+                    strap.range,
+                    "a strap of columns alone stands at no height that the diagram gives: join \
+                     them with a wire on a track",
+                );
+            }
+            let diode = diode(v, strap);
+            let transistors = strap
+                .joins
+                .iter()
+                .flat_map(Item::joins)
+                .find_map(|j| match j {
+                    StrapJoin::Contacts(Contacts { of, range, .. })
+                    | StrapJoin::Gate(Gate { of, range, .. })
+                        if matches!(v.thing(of.band).def, Def::Row(_)) =>
+                    {
+                        Some(*range)
+                    }
+                    _ => None,
+                });
+            if strap.layer != "m1" {
+                if diode {
+                    self.fail(
+                        strap.range,
+                        format!(
+                            "a diode joins each contact to the gate strap beside it on m1, the \
+                             rows' metal, not on {}",
+                            strap.layer
+                        ),
+                    );
+                } else if let Some(range) = transistors {
+                    self.fail(
+                        range,
+                        format!(
+                            "these are a transistor's contacts or gate straps, on m1, which no \
+                             via stands on, as its pad is wider than their window: a strap \
+                             joins them on m1, and a wire on {} takes them from its track",
+                            strap.layer
+                        ),
+                    );
+                }
+            }
+            if !Index::vertical(strap) && !diode {
+                let rails = strap
+                    .joins
+                    .iter()
+                    .flat_map(Item::joins)
+                    .any(|j| matches!(j, StrapJoin::Rail(_)));
+                if rails && Index::level(self.facts, &strap.layer) <= Index::level(self.facts, "m1")
+                {
+                    self.fail(
+                        strap.range,
+                        format!(
+                            "a strap on {} lands on a rail's metal, m1, by a via up to its own \
+                             layer, which isn't above it: join the rail on m1 by listing its \
+                             columns on the rail",
+                            strap.layer
+                        ),
+                    );
+                }
+                let items = strap
+                    .joins
+                    .iter()
+                    .map(|item| {
+                        let mut vias = Vec::new();
+                        let mut found = Vec::new();
+                        for join in item.joins() {
+                            match join {
+                                StrapJoin::Via(via) => vias.push(*via),
+                                StrapJoin::Contacts(c) => found.push((c.of, c.net.as_str(), false)),
+                                StrapJoin::Gate(g) => found.push((g.of, g.net.as_str(), true)),
+                                StrapJoin::Rail(_) => {}
+                            }
+                        }
+                        (matches!(item, Item::Group(_)), vias, found)
+                    })
+                    .collect();
+                runs.push((line, strap.layer.clone(), items));
+            }
+        }
+        for (line, layer, items) in &runs {
+            for (bracket, vias, found) in items {
+                let among = *bracket && !found.is_empty();
+                for &via in vias {
+                    let column = v.via(via).column;
+                    listed.insert(column);
+                    let c = v.column(column);
+                    if among {
+                        if let Some(over) = &c.over
+                            && sets(found, over)
+                        {
+                            placed.insert(column);
+                        }
+                        if Index::level(self.facts, &c.layer) <= Index::level(self.facts, layer) {
+                            self.fail(
+                                v.thing(via).range,
+                                format!(
+                                    "{} lands on the run among the sets in its brackets, from \
+                                     the run's layer, {layer}, up to its own, {}, which isn't \
+                                     above it",
+                                    self.name(column),
+                                    c.layer
+                                ),
+                            );
+                        }
+                    }
+                    if let Some(line) = line {
+                        joins
+                            .entry((column, *line))
+                            .or_default()
+                            .push((via, layer.clone(), among));
+                    }
+                }
+            }
+        }
+        for ((column, line), found) in &joins {
+            if found.iter().any(|j| j.2) && found.len() > 1 {
+                for (via, ..) in found {
+                    self.fail(
+                        v.thing(*via).range,
+                        format!(
+                            "{} lands here on a run, in brackets with its contacts or gate \
+                             straps, and is joined at that height by something else too, which a \
+                             landing can't be",
+                            self.name(*column)
+                        ),
+                    );
+                }
+            }
+            let c = v.column(*column);
+            let rail = matches!(v.thing(*line).def, Def::Rail(_));
+            let within = match (self.ix.column.get(column), self.ix.ends.get(line)) {
+                (Some(at), Some((left, right))) => left < at && at < right,
+                _ => false,
+            };
+            if rail && within && c.layer == "m1" && found.iter().all(|j| j.1 == "m1") {
+                self.fail(
+                    v.thing(found[0].0).range,
+                    format!(
+                        "{} is on m1, the rail's metal, so no via lands it on the rail: a column \
+                         that lands on a rail is on m2 or above",
+                        self.name(*column)
+                    ),
+                );
+            }
+        }
+        for (i, thing) in v.things.iter().enumerate() {
+            let id = Id(i as u32);
+            let pin = match &thing.def {
+                Def::Column(c) => c.pin.as_ref(),
+                Def::Wire(w) => w.pin.as_ref(),
+                Def::Rail(r) => r.pin.as_ref(),
+                _ => None,
+            };
+            if let Some(Pin::Between(a, b)) = pin
+                && a == b
+            {
+                self.fail(
+                    thing.range,
+                    format!(
+                        "{}'s pin is between {} and itself, which is no piece of it",
+                        self.name(id),
+                        self.name(*a)
+                    ),
+                );
+                continue;
+            }
+            match &thing.def {
+                Def::Column(column) => {
+                    if !listed.contains(&id) && column.to.len() < 2 {
+                        self.fail(
+                            thing.range,
+                            format!(
+                                "{} joins nothing: no wire, rail or strap lists it, and it runs \
+                                 from one edge to the other only with both in `to`, so nothing \
+                                 of it is drawn",
+                                self.name(id)
+                            ),
+                        );
+                        continue;
+                    }
+                    if let Some(over) = &column.over
+                        && !placed.contains(&id)
+                    {
+                        self.fail(
+                            over.range,
+                            format!(
+                                "no wire or strap lists {} in brackets with the contacts that \
+                                 its `over` names, so nothing places it on them",
+                                self.name(id)
+                            ),
+                        );
+                    }
+                    let lines: BTreeSet<Id> = joins
+                        .keys()
+                        .filter(|(c, _)| *c == id)
+                        .map(|&(_, l)| l)
+                        .collect();
+                    if column.pin == Some(Pin::Whole) && lines.len() + column.to.len() < 2 {
+                        self.fail(
+                            thing.range,
+                            format!(
+                                "{}'s pin is all of it, which has no height: it joins one line \
+                                 and runs on to no edge",
+                                self.name(id)
+                            ),
+                        );
+                    }
+                }
+                Def::Rail(rail) => {
+                    if let Some(Pin::Between(a, b)) = rail.pin {
+                        // Its pieces beyond an end run through the columns
+                        // that it lists itself, not those that a strap joins.
+                        let lists = |column: Id| {
+                            rail.joins.iter().any(
+                                |j| matches!(j, RailJoin::Via(via) if v.via(*via).column == column),
+                            )
+                        };
+                        for end in [a, b] {
+                            if !lists(end) {
+                                self.fail(
+                                    thing.range,
+                                    format!(
+                                        "{}'s pin is between two columns, which is a piece of \
+                                         its metal only between columns that it lists, and it \
+                                         doesn't list {}",
+                                        self.name(id),
+                                        self.name(end)
+                                    ),
+                                );
+                            }
+                        }
+                        let own = id;
+                        let side = |column: Id| {
+                            let at = self.ix.column.get(&column)?;
+                            let (left, right) = self.ix.ends.get(&own)?;
+                            if at < left {
+                                Some(Edge::Left)
+                            } else if at > right {
+                                Some(Edge::Right)
+                            } else {
+                                None
+                            }
+                        };
+                        let (x, y) = (side(a), side(b));
+                        if x.is_none() || x != y {
+                            self.fail(
+                                thing.range,
+                                format!(
+                                    "{}'s pin is between two columns, which is a piece of its \
+                                     metal only where its metal is taken on beyond one of its \
+                                     ends to both: they don't both stand beyond the same end",
+                                    self.name(id)
+                                ),
+                            );
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+
+    /// Checks that each port which the schematic says a parent joins at an
+    /// edge, and which the diagram makes a pin of, has a pin that reaches
+    /// that edge: `pin = edge`, or `pin = True` on a thing whose `to` runs
+    /// it on to the edge, as a picture's `draw` checked (`_check_edges`). A
+    /// port of which the diagram makes no pin is `Layout.finish`'s, which
+    /// checks the pins whoever draws them.
+    fn port_edges(&mut self) {
+        let mut pins: BTreeMap<&str, Vec<(Id, bool)>> = BTreeMap::new();
+        for (id, thing) in self.v.things.iter().enumerate() {
+            let (net, pin, to) = match &thing.def {
+                Def::Wire(w) => (&w.net, &w.pin, &w.to),
+                Def::Rail(r) => (&r.net, &r.pin, &r.to),
+                Def::Column(c) => (&c.net, &c.pin, &c.to),
+                _ => continue,
+            };
+            let Some(pin) = pin else { continue };
+            let Some(edge) = self
+                .facts
+                .ports
+                .get(net.as_str())
+                .and_then(|port| port.edge)
+                .and_then(Edge::new)
+            else {
+                continue;
+            };
+            let reaches = match pin {
+                Pin::Edge(e) => *e == edge,
+                Pin::Whole => to.contains(&edge),
+                Pin::Between(..) => false,
+            };
+            pins.entry(net.as_str())
+                .or_default()
+                .push((Id(id as u32), reaches));
+        }
+        for (net, found) in pins {
+            if found.iter().any(|&(_, reaches)| reaches) {
+                continue;
+            }
+            let edge = self.facts.ports[net].edge.unwrap_or_default();
+            for (id, _) in found {
+                self.fail(
+                    self.v.thing(id).range,
+                    format!(
+                        "{}'s pin doesn't reach the {edge} edge, where the schematic says that a \
+                         parent joins {net:?}, and no other pin of {net:?} that the diagram makes \
+                         does: run one on to that edge (`to`) and make it, or its piece there, \
+                         the pin",
+                        self.name(id)
+                    ),
+                );
+            }
+        }
     }
 
     /// The place of a band's ends, or a diagnostic.

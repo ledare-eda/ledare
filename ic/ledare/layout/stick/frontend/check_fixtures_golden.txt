@@ -32,6 +32,9 @@ clears.stk:8:17: `bias_col` on "bias" stands within the rows' ends over the band
 clears.stk:9:17: `bias_link` on "bias" stands within the rows' ends over the bands that a `clear` keeps clear of other nets (in gf180mcuD, sky130A)
                 bias_link := column("bias"),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+clears.stk:11:17: `spare` joins nothing: no wire, rail or strap lists it, and it runs from one edge to the other only with both in `to`, so nothing of it is drawn (in gf180mcuD, sky130A)
+                spare := column("vdd"),
+                ^^^^^^^^^^^^^^^^^^^^^^
 clears.stk:17:33: this wire on "bias" runs within the rows' ends over the bands that a `clear` keeps clear of other nets (in gf180mcuD, sky130A)
                 t_bias := track(wire("bias", bias_col, bias_link)),
                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -155,6 +158,60 @@ declarations.stk:16:47: rail_width is 0; a rail's width is a positive whole numb
 
 == defaults.stk
 passes on: gf180mcuD, sky130A
+
+== drawable_columns.stk
+passes on: 
+drawable_columns.stk:6:17: `lone` joins nothing: no wire, rail or strap lists it, and it runs from one edge to the other only with both in `to`, so nothing of it is drawn (in gf180mcuD, sky130A)
+                lone := column("tail"),
+                ^^^^^^^^^^^^^^^^^^^^^^
+drawable_columns.stk:7:51: no wire or strap lists `unplaced` in brackets with the contacts that its `over` names, so nothing places it on them (in gf180mcuD, sky130A)
+                unplaced := column("tail", over = contact_set(pair, "tail")),
+                                                  ^^^^^^^^^^^^^^^^^^^^^^^^^
+drawable_columns.stk:17:59: `landed` lands here on a run, in brackets with its contacts or gate straps, and is joined at that height by something else too, which a landing can't be (in gf180mcuD, sky130A)
+                    wire("tail", [contacts(pair, "tail"), landed]),
+                                                          ^^^^^^
+drawable_columns.stk:18:34: `landed` lands here on a run, in brackets with its contacts or gate straps, and is joined at that height by something else too, which a landing can't be (in gf180mcuD, sky130A)
+                    wire("tail", landed, beyond),
+                                 ^^^^^^
+drawable_columns.stk:21:67: `low` lands on the run among the sets in its brackets, from the run's layer, m3, up to its own, m2, which isn't above it (in gf180mcuD, sky130A)
+                t3 := track(wire("tail", [contacts(pair, "tail"), low], layer = "m3")),
+                                                                  ^^^
+drawable_columns.stk:23:39: `on_m1` is on m1, the rail's metal, so no via lands it on the rail: a column that lands on a rail is on m2 or above (in gf180mcuD, sky130A)
+                ground := rail("vss", on_m1),
+                                      ^^^^^
+
+== drawable_pins.stk
+passes on: 
+drawable_pins.stk:6:17: `flat`'s pin is all of it, which has no height: it joins one line and runs on to no edge (in gf180mcuD, sky130A)
+                flat := column("tail", pin = True),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+drawable_pins.stk:13:17: `self_pin`'s pin is between `t_tail` and itself, which is no piece of it (in gf180mcuD, sky130A)
+                self_pin := column("tail", pin = [t_tail, t_tail]),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+drawable_pins.stk:19:17: `ground`'s pin is between two columns, which is a piece of its metal only where its metal is taken on beyond one of its ends to both: they don't both stand beyond the same end (in gf180mcuD, sky130A)
+                ground := rail("vss", x, y, pin = [x, y]),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+drawable_pins.stk:22:17: `floor`'s pin is between two columns, which is a piece of its metal only between columns that it lists, and it doesn't list `v` (in gf180mcuD, sky130A)
+                floor := rail("vss", z, pin = [z, v]),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== drawable_straps.stk
+passes on: 
+drawable_straps.stk:20:17: a strap of columns alone stands at no height that the diagram gives: join them with a wire on a track (in gf180mcuD, sky130A)
+                strap("tail", a, b, layer = "m2"),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+drawable_straps.stk:21:17: a diode joins each contact to the gate strap beside it on m1, the rows' metal, not on m2 (in gf180mcuD, sky130A)
+                strap("outn", contacts(load, "outn"), gate(load, "outn"), layer = "m2"),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+drawable_straps.stk:22:31: these are a transistor's contacts or gate straps, on m1, which no via stands on, as its pad is wider than their window: a strap joins them on m1, and a wire on m2 takes them from its track (in gf180mcuD, sky130A)
+                strap("outp", contacts(load, "outp"), contacts(pair, "outp"), layer = "m2"),
+                              ^^^^^^^^^^^^^^^^^^^^^^
+drawable_straps.stk:23:31: these are a transistor's contacts or gate straps, on m1, which no via stands on, as its pad is wider than their window: a strap joins them on m1, and a wire on m2 takes them from its track (in gf180mcuD, sky130A)
+                strap("tail", contacts(tail, "tail"), tail_col, layer = "m2"),
+                              ^^^^^^^^^^^^^^^^^^^^^^
+drawable_straps.stk:24:17: a strap on m1 lands on a rail's metal, m1, by a via up to its own layer, which isn't above it: join the rail on m1 by listing its columns on the rail (in gf180mcuD, sky130A)
+                strap("vss", ground, vss_col),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == empty_frames.stk
 passes on: gf180mcuD, sky130A
@@ -320,13 +377,13 @@ passes on: gf180mcuD, sky130A
 
 == mirror_y_pins.stk
 passes on: gf180mcuD, sky130A
-unpaired: mirror_y_pins.stk:13:45: "vss" at `b` on `low` has no image under the symmetry statement at line 17 that compares it (in gf180mcuD, sky130A)
-                low := track(wire("vss", a, b)),
-                                            ^
 
 == nets.stk
 passes on: 
 nets.stk:6:51: `outn_col` is on "outn", and stands over contacts of "outp": `over` names the column's own net's contacts (in gf180mcuD, sky130A)
+                outn_col := column("outn", over = contact_set(pair, "outp")),
+                                                  ^^^^^^^^^^^^^^^^^^^^^^^^^
+nets.stk:6:51: no wire or strap lists `outn_col` in brackets with the contacts that its `over` names, so nothing places it on them (in gf180mcuD, sky130A)
                 outn_col := column("outn", over = contact_set(pair, "outp")),
                                                   ^^^^^^^^^^^^^^^^^^^^^^^^^
 nets.stk:12:36: `vss_col` is on "vss", where a rail on "vdd" lists only columns of its own net (in gf180mcuD, sky130A)
@@ -419,9 +476,9 @@ unpaired: passes.stk:20:83: "outp" at `outp_col` on `t_out` has no image under t
 
 == pin_ends.stk
 passes on: gf180mcuD, sky130A
-unpaired: pin_ends.stk:13:59: "outn" at `a` on `t1` has no image under the symmetry statement at line 21 that compares it (in gf180mcuD, sky130A)
-                    wire("outn", [contacts(pair, "outn"), a]),
-                                                          ^
+unpaired: pin_ends.stk:6:17: `a`'s end at the top edge has no image under the symmetry statement at line 21 that compares it (in gf180mcuD, sky130A)
+                a := column("outn", to = "top", pin = True),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 unpaired: pin_ends.stk:16:17: `pair`'s gate straps of "inn" in its right half has no image under the symmetry statement at line 21 that compares it (in gf180mcuD, sky130A)
                 pair := row("M1 | M2", sd = "up"),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -434,6 +491,9 @@ unpaired: pin_ends.stk:17:42: "outn" at `a` on `t2` has no image under the symme
 
 == pins.stk
 passes on: 
+pins.stk:6:17: `outn_col`'s pin doesn't reach the top edge, where the schematic says that a parent joins "outn", and no other pin of "outn" that the diagram makes does: run one on to that edge (`to`) and make it, or its piece there, the pin (in gf180mcuD, sky130A)
+                outn_col := column("outn", to = "top", pin = "bottom"),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 pins.stk:6:17: `outn_col`'s pin is from the bottom edge, which it doesn't run on to: `to` has no "bottom" (in gf180mcuD, sky130A)
                 outn_col := column("outn", to = "top", pin = "bottom"),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -449,12 +509,33 @@ pins.stk:9:17: `vss_col`'s pin is between things joined to it, and `t_tail` isn'
 pins.stk:12:17: `top`'s pin is from the right edge, which it doesn't run on to: `to` has no "right" (in gf180mcuD, sky130A)
                 top := rail("vdd", to = "left", pin = "right"),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+pins.stk:14:21: a wire's pin doesn't reach the top edge, where the schematic says that a parent joins "outn", and no other pin of "outn" that the diagram makes does: run one on to that edge (`to`) and make it, or its piece there, the pin (in gf180mcuD, sky130A)
+                    wire("outn", [contacts(pair, "outn"), outn_col], pin = [outn_col, vss_col]),
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 pins.stk:14:21: a wire's pin is between things joined to it, and `vss_col` isn't (in gf180mcuD, sky130A)
                     wire("outn", [contacts(pair, "outn"), outn_col], pin = [outn_col, vss_col]),
                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 pins.stk:18:17: `bottom`'s pin is between things joined to it, and `tail_col` isn't (in gf180mcuD, sky130A)
                 bottom := rail("vss", vss_col, pin = [vss_col, tail_col]),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+pins.stk:18:17: `bottom`'s pin is between two columns, which is a piece of its metal only between columns that it lists, and it doesn't list `tail_col` (in gf180mcuD, sky130A)
+                bottom := rail("vss", vss_col, pin = [vss_col, tail_col]),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+pins.stk:18:17: `bottom`'s pin is between two columns, which is a piece of its metal only where its metal is taken on beyond one of its ends to both: they don't both stand beyond the same end (in gf180mcuD, sky130A)
+                bottom := rail("vss", vss_col, pin = [vss_col, tail_col]),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== port_edges.stk
+passes on: 
+port_edges.stk:6:17: `outn_col`'s pin doesn't reach the top edge, where the schematic says that a parent joins "outn", and no other pin of "outn" that the diagram makes does: run one on to that edge (`to`) and make it, or its piece there, the pin (in gf180mcuD, sky130A)
+                outn_col := column("outn", to = "bottom", pin = "bottom"),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+port_edges.stk:8:17: `inp_col`'s pin doesn't reach the bottom edge, where the schematic says that a parent joins "inp", and no other pin of "inp" that the diagram makes does: run one on to that edge (`to`) and make it, or its piece there, the pin (in gf180mcuD, sky130A)
+                inp_col := column("inp", pin = [t_inp, t_inp_2]),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+port_edges.stk:19:21: a wire's pin doesn't reach the bottom edge, where the schematic says that a parent joins "inp", and no other pin of "inp" that the diagram makes does: run one on to that edge (`to`) and make it, or its piece there, the pin (in gf180mcuD, sky130A)
+                    wire("inp", [gate(pair, "inp"), inp_col], to = "right", pin = True),
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == rows.stk
 passes on: 
@@ -530,6 +611,9 @@ schematic.stk:20:9: "nowhere" is no net of the schematic (in gf180mcuD, sky130A)
 
 == shields.stk
 passes on: 
+shields.stk:33:59: `inp_col` lands on the run among the sets in its brackets, from the run's layer, m2, up to its own, m2, which isn't above it (in gf180mcuD, sky130A)
+                    wire("inp", [gate(left(pair), "inp"), inp_col]),
+                                                          ^^^^^^^
 shields.stk:41:9: "vss" doesn't shield `outp_col`: `loose` at its right at `t1` joins no rail of "vss" and isn't its pin (in gf180mcuD, sky130A)
         shield("outp", by = "vss"),
         ^^^^^^^^^^^^^^^^^^^^^^^^^^

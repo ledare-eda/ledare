@@ -12,9 +12,10 @@
 //!   theirs (stick_blocks.md, step 1).
 //! - [`expand`] makes, on the rows as placed, the routing IR's graph
 //!   (routing/graph.proto) with each name's provenance, the message
-//!   `ledare.stick.Expanded` (expansion.proto): its wires with their
-//!   contacts and gate straps so far (stick_blocks.md, step 2a), reading the
-//!   placed rows through [`contacts`].
+//!   `ledare.stick.Expanded` (expansion.proto): its wires, columns, rails,
+//!   straps and pins so far (stick_blocks.md, steps 2a and 2b), reading the
+//!   placed rows through [`contacts`] and where the lines and columns
+//!   stand through [`lines`].
 //! - [`text`] writes an `Expanded` as text, which the tests' golden files
 //!   hold.
 
@@ -23,6 +24,7 @@
 pub mod contacts;
 pub mod declarations;
 pub mod expand;
+pub mod lines;
 pub mod text;
 
 pub use declarations::declarations;

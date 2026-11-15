@@ -9,7 +9,7 @@ layout(
                 bias_col := column("bias"),
                 sr := column("vss", to = "bottom"),
                 right_end(tail),
-                outn_col := column("outn", layer = "m2"),
+                outn_col := column("outn"),
                 right_end(top, pair, bottom),
             ],
             rows = [
