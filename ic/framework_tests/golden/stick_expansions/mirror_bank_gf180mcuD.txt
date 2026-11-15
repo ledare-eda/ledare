@@ -1,0 +1,687 @@
+left out: symmetry
+left out: statements
+nodes:
+  pin r5.ibias.gate.0 source r5.ibias.gate.0 native_area auto
+  via t_ibias_r5.ibias/r5.ibias.gate.0.via m1 to m2
+  via ibias@t_ibias_r5 m2 to m3
+  pin r5.vss.sd.4 source r5.vss.sd.4 native_area auto
+  via t_vss_r5.vss/r5.vss.sd.4.via m1 to m2
+  pin r5.vss.sd.5 source r5.vss.sd.5 native_area auto
+  via t_vss_r5.vss/r5.vss.sd.5.via m1 to m2
+  pin r5.vss.sd.6 source r5.vss.sd.6 native_area auto
+  via t_vss_r5.vss/r5.vss.sd.6.via m1 to m2
+  pin r5.vss.sd.7 source r5.vss.sd.7 native_area auto
+  via t_vss_r5.vss/r5.vss.sd.7.via m1 to m2
+  via vss@t_vss_r5 m2 to m3
+  pin r5.outd.sd.1 source r5.outd.sd.1 native_area auto
+  via t_outd_r5.outd/r5.outd.sd.1.via m1 to m2
+  pin r5.outd.sd.2 source r5.outd.sd.2 native_area auto
+  via t_outd_r5.outd/r5.outd.sd.2.via m1 to m2
+  pin r5.outd.sd.3 source r5.outd.sd.3 native_area auto
+  via t_outd_r5.outd/r5.outd.sd.3.via m1 to m2
+  pin r4.outd.sd.3 source r4.outd.sd.3 native_area auto
+  via outd@t_outd_r5 m2 to m3
+  pin r4.outc.sd.1 source r4.outc.sd.1 native_area auto
+  via t_outc_r4.outc/r4.outc.sd.1.via m1 to m2
+  pin r4.outc.sd.2 source r4.outc.sd.2 native_area auto
+  via t_outc_r4.outc/r4.outc.sd.2.via m1 to m2
+  via outc@t_outc_r4 m2 to m3
+  pin r4.vss.sd.4 source r4.vss.sd.4 native_area auto
+  via t_vss_r4.vss/r4.vss.sd.4.via m1 to m2
+  pin r4.vss.sd.5 source r4.vss.sd.5 native_area auto
+  via t_vss_r4.vss/r4.vss.sd.5.via m1 to m2
+  pin r4.vss.sd.6 source r4.vss.sd.6 native_area auto
+  via t_vss_r4.vss/r4.vss.sd.6.via m1 to m2
+  pin r4.vss.sd.7 source r4.vss.sd.7 native_area auto
+  via t_vss_r4.vss/r4.vss.sd.7.via m1 to m2
+  via vss@t_vss_r4 m2 to m3
+  pin r4.ibias.gate.0 source r4.ibias.gate.0 native_area auto
+  via t_ibias_r4.ibias/r4.ibias.gate.0.via m1 to m2
+  via ibias@t_ibias_r4 m2 to m3
+  pin r3.ibias.gate.0 source r3.ibias.gate.0 native_area auto
+  via t_ibias_r3.ibias/r3.ibias.gate.0.via m1 to m2
+  via ibias@t_ibias_r3 m2 to m3
+  pin r3.vss.sd.4 source r3.vss.sd.4 native_area auto
+  via t_vss_r3.vss/r3.vss.sd.4.via m1 to m2
+  pin r3.vss.sd.5 source r3.vss.sd.5 native_area auto
+  via t_vss_r3.vss/r3.vss.sd.5.via m1 to m2
+  pin r3.vss.sd.6 source r3.vss.sd.6 native_area auto
+  via t_vss_r3.vss/r3.vss.sd.6.via m1 to m2
+  pin r3.vss.sd.7 source r3.vss.sd.7 native_area auto
+  via t_vss_r3.vss/r3.vss.sd.7.via m1 to m2
+  via vss@t_vss_r3 m2 to m3
+  pin r3.ibias.sd.1 source r3.ibias.sd.1 native_area auto
+  via t_ibias_r3_2.ibias/r3.ibias.sd.1.via m1 to m2
+  via ibias@t_ibias_r3_2 m2 to m3
+  pin r3.outa.sd.2 source r3.outa.sd.2 native_area auto
+  via t_outa_outb_r3.outa/r3.outa.sd.2.via m1 to m2
+  via outa_left@t_outa_outb_r3 m2 to m3
+  pin r3.outb.sd.3 source r3.outb.sd.3 native_area auto
+  via t_outa_outb_r3.outb/r3.outb.sd.3.via m1 to m2
+  via outb_right@t_outa_outb_r3 m2 to m3
+  via outb_left@t_outb m2 to m3
+  via outb_right@t_outb m2 to m3
+  via outa_left@t_outa m2 to m3
+  via outa_right@t_outa m2 to m3
+  pin r2.outb.sd.3 source r2.outb.sd.3 native_area auto
+  via t_outb_outa_r2.outb/r2.outb.sd.3.via m1 to m2
+  via outb_left@t_outb_outa_r2 m2 to m3
+  pin r2.outa.sd.2 source r2.outa.sd.2 native_area auto
+  via t_outb_outa_r2.outa/r2.outa.sd.2.via m1 to m2
+  via outa_right@t_outb_outa_r2 m2 to m3
+  pin r2.ibias.sd.1 source r2.ibias.sd.1 native_area auto
+  via t_ibias_r2.ibias/r2.ibias.sd.1.via m1 to m2
+  via ibias@t_ibias_r2 m2 to m3
+  pin r2.vss.sd.4 source r2.vss.sd.4 native_area auto
+  via t_vss_r2.vss/r2.vss.sd.4.via m1 to m2
+  pin r2.vss.sd.5 source r2.vss.sd.5 native_area auto
+  via t_vss_r2.vss/r2.vss.sd.5.via m1 to m2
+  pin r2.vss.sd.6 source r2.vss.sd.6 native_area auto
+  via t_vss_r2.vss/r2.vss.sd.6.via m1 to m2
+  pin r2.vss.sd.7 source r2.vss.sd.7 native_area auto
+  via t_vss_r2.vss/r2.vss.sd.7.via m1 to m2
+  via vss@t_vss_r2 m2 to m3
+  pin r2.ibias.gate.0 source r2.ibias.gate.0 native_area auto
+  via t_ibias_r2_2.ibias/r2.ibias.gate.0.via m1 to m2
+  via ibias@t_ibias_r2_2 m2 to m3
+  pin r1.ibias.gate.0 source r1.ibias.gate.0 native_area auto
+  via ibias_r1.ibias/r1.ibias.gate.0.via m1 to m2
+  via ibias@ibias_r1 m2 to m3
+  pin r1.vss.sd.4 source r1.vss.sd.4 native_area auto
+  via t_vss_r1.vss/r1.vss.sd.4.via m1 to m2
+  pin r1.vss.sd.5 source r1.vss.sd.5 native_area auto
+  via t_vss_r1.vss/r1.vss.sd.5.via m1 to m2
+  pin r1.vss.sd.6 source r1.vss.sd.6 native_area auto
+  via t_vss_r1.vss/r1.vss.sd.6.via m1 to m2
+  pin r1.vss.sd.7 source r1.vss.sd.7 native_area auto
+  via t_vss_r1.vss/r1.vss.sd.7.via m1 to m2
+  via vss@t_vss_r1 m2 to m3
+  pin r1.outc.sd.1 source r1.outc.sd.1 native_area auto
+  via t_outc_r1.outc/r1.outc.sd.1.via m1 to m2
+  pin r1.outc.sd.2 source r1.outc.sd.2 native_area auto
+  via t_outc_r1.outc/r1.outc.sd.2.via m1 to m2
+  via outc@t_outc_r1 m2 to m3
+  pin r1.outd.sd.3 source r1.outd.sd.3 native_area auto
+  via t_outd_r1.outd/r1.outd.sd.3.via m1 to m2
+  pin r0.outd.sd.1 source r0.outd.sd.1 native_area auto
+  via t_outd_r1.outd/r0.outd.sd.1.via m1 to m2
+  pin r0.outd.sd.3 source r0.outd.sd.3 native_area auto
+  via t_outd_r1.outd/r0.outd.sd.3.via m1 to m2
+  pin r0.outd.sd.2 source r0.outd.sd.2 native_area auto
+  via outd@t_outd_r1 m2 to m3
+  pin r0.vss.sd.4 source r0.vss.sd.4 native_area auto
+  via vss_r0.vss/r0.vss.sd.4.via m1 to m2
+  pin r0.vss.sd.5 source r0.vss.sd.5 native_area auto
+  via vss_r0.vss/r0.vss.sd.5.via m1 to m2
+  pin r0.vss.sd.6 source r0.vss.sd.6 native_area auto
+  via vss_r0.vss/r0.vss.sd.6.via m1 to m2
+  pin r0.vss.sd.7 source r0.vss.sd.7 native_area auto
+  via vss_r0.vss/r0.vss.sd.7.via m1 to m2
+  via vss@vss_r0 m2 to m3
+  pin r0.ibias.gate.0 source r0.ibias.gate.0 native_area auto
+  via ibias_r0.ibias/r0.ibias.gate.0.via m1 to m2
+  via ibias@ibias_r0 m2 to m3
+  pin strap.vss.tap3-vss/tap3.pin source tap3.rail native_area off
+  via strap.vss.tap3-vss/tap3 m1 to m2 at strap.vss.tap3-vss/tap3.pin
+  via shield_left@strap.vss.tap3-vss m2 to m3
+  via shield_right@strap.vss.tap3-vss m2 to m3
+  via vss@strap.vss.tap3-vss m2 to m3
+  pin strap.vss.tap2-vss/tap2.pin source tap2.rail native_area off
+  via strap.vss.tap2-vss/tap2 m1 to m2 at strap.vss.tap2-vss/tap2.pin
+  via shield_left@strap.vss.tap2-vss m2 to m3
+  via shield_right@strap.vss.tap2-vss m2 to m3
+  via vss@strap.vss.tap2-vss m2 to m3
+  pin strap.vss.tap1-vss/tap1.pin source tap1.rail native_area off
+  via strap.vss.tap1-vss/tap1 m1 to m2 at strap.vss.tap1-vss/tap1.pin
+  via shield_left@strap.vss.tap1-vss m2 to m3
+  via shield_right@strap.vss.tap1-vss m2 to m3
+  via vss@strap.vss.tap1-vss m2 to m3
+  pin strap.vss.tap0-vss/tap0.pin source tap0.rail native_area off
+  via strap.vss.tap0-vss/tap0 m1 to m2 at strap.vss.tap0-vss/tap0.pin
+  via shield_left@strap.vss.tap0-vss m2 to m3
+  via shield_right@strap.vss.tap0-vss m2 to m3
+  via vss@strap.vss.tap0-vss m2 to m3
+segments:
+  outb_left/t_outb_outa_r2-t_outb on m3: outb_left@t_outb_outa_r2 up to outb_left@t_outb
+  outa_left/t_outa-t_outa_outb_r3 on m3: outa_left@t_outa up to outa_left@t_outa_outb_r3
+  outb_right/t_outb-t_outa_outb_r3 on m3: outb_right@t_outb up to outb_right@t_outa_outb_r3
+  outa_right/t_outb_outa_r2-t_outa on m3: outa_right@t_outb_outa_r2 up to outa_right@t_outa
+  shield_left/tap2-tap3 on m3: shield_left@strap.vss.tap2-vss up to shield_left@strap.vss.tap3-vss
+  shield_left/tap1-tap2 on m3: shield_left@strap.vss.tap1-vss up to shield_left@strap.vss.tap2-vss
+  shield_left/tap0-tap1 on m3: shield_left@strap.vss.tap0-vss up to shield_left@strap.vss.tap1-vss
+  ibias/t_ibias_r4-t_ibias_r5 on m3: ibias@t_ibias_r4 up to ibias@t_ibias_r5
+  ibias/t_ibias_r3-t_ibias_r4 on m3: ibias@t_ibias_r3 up to ibias@t_ibias_r4
+  ibias/t_ibias_r3_2-t_ibias_r3 on m3: ibias@t_ibias_r3_2 up to ibias@t_ibias_r3
+  ibias/t_ibias_r2-t_ibias_r3_2 on m3: ibias@t_ibias_r2 up to ibias@t_ibias_r3_2
+  ibias/t_ibias_r2_2-t_ibias_r2 on m3: ibias@t_ibias_r2_2 up to ibias@t_ibias_r2
+  ibias/ibias_r1-t_ibias_r2_2 on m3: ibias@ibias_r1 up to ibias@t_ibias_r2_2
+  ibias/ibias_r0-ibias_r1 on m3: ibias@ibias_r0 up to ibias@ibias_r1
+  shield_right/tap2-tap3 on m3: shield_right@strap.vss.tap2-vss up to shield_right@strap.vss.tap3-vss
+  shield_right/tap1-tap2 on m3: shield_right@strap.vss.tap1-vss up to shield_right@strap.vss.tap2-vss
+  shield_right/tap0-tap1 on m3: shield_right@strap.vss.tap0-vss up to shield_right@strap.vss.tap1-vss
+  vss/t_vss_r5-tap3 on m3: vss@t_vss_r5 up to vss@strap.vss.tap3-vss
+  vss/t_vss_r4-t_vss_r5 on m3: vss@t_vss_r4 up to vss@t_vss_r5
+  vss/tap2-t_vss_r4 on m3: vss@strap.vss.tap2-vss up to vss@t_vss_r4
+  vss/t_vss_r3-tap2 on m3: vss@t_vss_r3 up to vss@strap.vss.tap2-vss
+  vss/t_vss_r2-t_vss_r3 on m3: vss@t_vss_r2 up to vss@t_vss_r3
+  vss/tap1-t_vss_r2 on m3: vss@strap.vss.tap1-vss up to vss@t_vss_r2
+  vss/t_vss_r1-tap1 on m3: vss@t_vss_r1 up to vss@strap.vss.tap1-vss
+  vss/vss_r0-t_vss_r1 on m3: vss@vss_r0 up to vss@t_vss_r1
+  vss/tap0-vss_r0 on m3: vss@strap.vss.tap0-vss up to vss@vss_r0
+  outc/t_outc_r1-t_outc_r4 on m3: outc@t_outc_r1 up to outc@t_outc_r4
+  outd/t_outd_r1-t_outd_r5 on m3: outd@t_outd_r1 up to outd@t_outd_r5
+  t_ibias_r5.ibias/r5.ibias.gate.0.escape on m1: r5.ibias.gate.0 up to t_ibias_r5.ibias/r5.ibias.gate.0.via
+  t_ibias_r5.ibias/r5.ibias.gate.0-ibias on m2: t_ibias_r5.ibias/r5.ibias.gate.0.via right to ibias@t_ibias_r5
+  t_vss_r5.vss/r5.vss.sd.4.escape on m1: r5.vss.sd.4 up to t_vss_r5.vss/r5.vss.sd.4.via
+  t_vss_r5.vss/r5.vss.sd.5.escape on m1: r5.vss.sd.5 up to t_vss_r5.vss/r5.vss.sd.5.via
+  t_vss_r5.vss/r5.vss.sd.6.escape on m1: r5.vss.sd.6 up to t_vss_r5.vss/r5.vss.sd.6.via
+  t_vss_r5.vss/r5.vss.sd.7.escape on m1: r5.vss.sd.7 up to t_vss_r5.vss/r5.vss.sd.7.via
+  t_vss_r5.vss/r5.vss.sd.4-r5.vss.sd.5 on m2: t_vss_r5.vss/r5.vss.sd.4.via right to t_vss_r5.vss/r5.vss.sd.5.via
+  t_vss_r5.vss/r5.vss.sd.5-r5.vss.sd.6 on m2: t_vss_r5.vss/r5.vss.sd.5.via right to t_vss_r5.vss/r5.vss.sd.6.via
+  t_vss_r5.vss/r5.vss.sd.6-r5.vss.sd.7 on m2: t_vss_r5.vss/r5.vss.sd.6.via right to t_vss_r5.vss/r5.vss.sd.7.via
+  t_vss_r5.vss/r5.vss.sd.7-vss on m2: t_vss_r5.vss/r5.vss.sd.7.via right to vss@t_vss_r5
+  t_outd_r5.outd/r5.outd.sd.1.escape on m1: r5.outd.sd.1 down to t_outd_r5.outd/r5.outd.sd.1.via
+  t_outd_r5.outd/r5.outd.sd.2.escape on m1: r5.outd.sd.2 down to t_outd_r5.outd/r5.outd.sd.2.via
+  t_outd_r5.outd/r5.outd.sd.3.escape on m1: r5.outd.sd.3 down to t_outd_r5.outd/r5.outd.sd.3.via
+  t_outd_r5.outd/r4.outd.sd.3.escape on m1: r4.outd.sd.3 up to t_outd_r5.outd/r5.outd.sd.2.via
+  t_outd_r5.outd/r5.outd.sd.1-r5.outd.sd.2 on m2: t_outd_r5.outd/r5.outd.sd.1.via right to t_outd_r5.outd/r5.outd.sd.2.via
+  t_outd_r5.outd/r5.outd.sd.2-r5.outd.sd.3 on m2: t_outd_r5.outd/r5.outd.sd.2.via right to t_outd_r5.outd/r5.outd.sd.3.via
+  t_outd_r5.outd/r5.outd.sd.3-outd on m2: t_outd_r5.outd/r5.outd.sd.3.via right to outd@t_outd_r5
+  t_outc_r4.outc/r4.outc.sd.1.escape on m1: r4.outc.sd.1 up to t_outc_r4.outc/r4.outc.sd.1.via
+  t_outc_r4.outc/r4.outc.sd.2.escape on m1: r4.outc.sd.2 up to t_outc_r4.outc/r4.outc.sd.2.via
+  t_outc_r4.outc/r4.outc.sd.1-r4.outc.sd.2 on m2: t_outc_r4.outc/r4.outc.sd.1.via right to t_outc_r4.outc/r4.outc.sd.2.via
+  t_outc_r4.outc/r4.outc.sd.2-outc on m2: t_outc_r4.outc/r4.outc.sd.2.via right to outc@t_outc_r4
+  t_vss_r4.vss/r4.vss.sd.4.escape on m1: r4.vss.sd.4 down to t_vss_r4.vss/r4.vss.sd.4.via
+  t_vss_r4.vss/r4.vss.sd.5.escape on m1: r4.vss.sd.5 down to t_vss_r4.vss/r4.vss.sd.5.via
+  t_vss_r4.vss/r4.vss.sd.6.escape on m1: r4.vss.sd.6 down to t_vss_r4.vss/r4.vss.sd.6.via
+  t_vss_r4.vss/r4.vss.sd.7.escape on m1: r4.vss.sd.7 down to t_vss_r4.vss/r4.vss.sd.7.via
+  t_vss_r4.vss/r4.vss.sd.4-r4.vss.sd.5 on m2: t_vss_r4.vss/r4.vss.sd.4.via right to t_vss_r4.vss/r4.vss.sd.5.via
+  t_vss_r4.vss/r4.vss.sd.5-r4.vss.sd.6 on m2: t_vss_r4.vss/r4.vss.sd.5.via right to t_vss_r4.vss/r4.vss.sd.6.via
+  t_vss_r4.vss/r4.vss.sd.6-r4.vss.sd.7 on m2: t_vss_r4.vss/r4.vss.sd.6.via right to t_vss_r4.vss/r4.vss.sd.7.via
+  t_vss_r4.vss/r4.vss.sd.7-vss on m2: t_vss_r4.vss/r4.vss.sd.7.via right to vss@t_vss_r4
+  t_ibias_r4.ibias/r4.ibias.gate.0.escape on m1: r4.ibias.gate.0 down to t_ibias_r4.ibias/r4.ibias.gate.0.via
+  t_ibias_r4.ibias/r4.ibias.gate.0-ibias on m2: t_ibias_r4.ibias/r4.ibias.gate.0.via right to ibias@t_ibias_r4
+  t_ibias_r3.ibias/r3.ibias.gate.0.escape on m1: r3.ibias.gate.0 up to t_ibias_r3.ibias/r3.ibias.gate.0.via
+  t_ibias_r3.ibias/r3.ibias.gate.0-ibias on m2: t_ibias_r3.ibias/r3.ibias.gate.0.via right to ibias@t_ibias_r3
+  t_vss_r3.vss/r3.vss.sd.4.escape on m1: r3.vss.sd.4 up to t_vss_r3.vss/r3.vss.sd.4.via
+  t_vss_r3.vss/r3.vss.sd.5.escape on m1: r3.vss.sd.5 up to t_vss_r3.vss/r3.vss.sd.5.via
+  t_vss_r3.vss/r3.vss.sd.6.escape on m1: r3.vss.sd.6 up to t_vss_r3.vss/r3.vss.sd.6.via
+  t_vss_r3.vss/r3.vss.sd.7.escape on m1: r3.vss.sd.7 up to t_vss_r3.vss/r3.vss.sd.7.via
+  t_vss_r3.vss/r3.vss.sd.4-r3.vss.sd.5 on m2: t_vss_r3.vss/r3.vss.sd.4.via right to t_vss_r3.vss/r3.vss.sd.5.via
+  t_vss_r3.vss/r3.vss.sd.5-r3.vss.sd.6 on m2: t_vss_r3.vss/r3.vss.sd.5.via right to t_vss_r3.vss/r3.vss.sd.6.via
+  t_vss_r3.vss/r3.vss.sd.6-r3.vss.sd.7 on m2: t_vss_r3.vss/r3.vss.sd.6.via right to t_vss_r3.vss/r3.vss.sd.7.via
+  t_vss_r3.vss/r3.vss.sd.7-vss on m2: t_vss_r3.vss/r3.vss.sd.7.via right to vss@t_vss_r3
+  t_ibias_r3_2.ibias/r3.ibias.sd.1.escape on m1: r3.ibias.sd.1 up to t_ibias_r3_2.ibias/r3.ibias.sd.1.via
+  t_ibias_r3_2.ibias/r3.ibias.sd.1-ibias on m2: t_ibias_r3_2.ibias/r3.ibias.sd.1.via right to ibias@t_ibias_r3_2
+  t_outa_outb_r3.outa/r3.outa.sd.2.escape on m1: r3.outa.sd.2 down to t_outa_outb_r3.outa/r3.outa.sd.2.via
+  t_outa_outb_r3.outa/r3.outa.sd.2-outa_left on m2: t_outa_outb_r3.outa/r3.outa.sd.2.via right to outa_left@t_outa_outb_r3
+  t_outa_outb_r3.outb/r3.outb.sd.3.escape on m1: r3.outb.sd.3 down to t_outa_outb_r3.outb/r3.outb.sd.3.via
+  t_outa_outb_r3.outb/outb_right-r3.outb.sd.3 on m2: outb_right@t_outa_outb_r3 right to t_outa_outb_r3.outb/r3.outb.sd.3.via
+  t_outb.outb/outb_left-outb_right on m2: outb_left@t_outb right to outb_right@t_outb
+  t_outa.outa/outa_left-outa_right on m2: outa_left@t_outa right to outa_right@t_outa
+  t_outb_outa_r2.outb/r2.outb.sd.3.escape on m1: r2.outb.sd.3 up to t_outb_outa_r2.outb/r2.outb.sd.3.via
+  t_outb_outa_r2.outb/outb_left-r2.outb.sd.3 on m2: outb_left@t_outb_outa_r2 right to t_outb_outa_r2.outb/r2.outb.sd.3.via
+  t_outb_outa_r2.outa/r2.outa.sd.2.escape on m1: r2.outa.sd.2 up to t_outb_outa_r2.outa/r2.outa.sd.2.via
+  t_outb_outa_r2.outa/r2.outa.sd.2-outa_right on m2: t_outb_outa_r2.outa/r2.outa.sd.2.via right to outa_right@t_outb_outa_r2
+  t_ibias_r2.ibias/r2.ibias.sd.1.escape on m1: r2.ibias.sd.1 down to t_ibias_r2.ibias/r2.ibias.sd.1.via
+  t_ibias_r2.ibias/r2.ibias.sd.1-ibias on m2: t_ibias_r2.ibias/r2.ibias.sd.1.via right to ibias@t_ibias_r2
+  t_vss_r2.vss/r2.vss.sd.4.escape on m1: r2.vss.sd.4 down to t_vss_r2.vss/r2.vss.sd.4.via
+  t_vss_r2.vss/r2.vss.sd.5.escape on m1: r2.vss.sd.5 down to t_vss_r2.vss/r2.vss.sd.5.via
+  t_vss_r2.vss/r2.vss.sd.6.escape on m1: r2.vss.sd.6 down to t_vss_r2.vss/r2.vss.sd.6.via
+  t_vss_r2.vss/r2.vss.sd.7.escape on m1: r2.vss.sd.7 down to t_vss_r2.vss/r2.vss.sd.7.via
+  t_vss_r2.vss/r2.vss.sd.4-r2.vss.sd.5 on m2: t_vss_r2.vss/r2.vss.sd.4.via right to t_vss_r2.vss/r2.vss.sd.5.via
+  t_vss_r2.vss/r2.vss.sd.5-r2.vss.sd.6 on m2: t_vss_r2.vss/r2.vss.sd.5.via right to t_vss_r2.vss/r2.vss.sd.6.via
+  t_vss_r2.vss/r2.vss.sd.6-r2.vss.sd.7 on m2: t_vss_r2.vss/r2.vss.sd.6.via right to t_vss_r2.vss/r2.vss.sd.7.via
+  t_vss_r2.vss/r2.vss.sd.7-vss on m2: t_vss_r2.vss/r2.vss.sd.7.via right to vss@t_vss_r2
+  t_ibias_r2_2.ibias/r2.ibias.gate.0.escape on m1: r2.ibias.gate.0 down to t_ibias_r2_2.ibias/r2.ibias.gate.0.via
+  t_ibias_r2_2.ibias/r2.ibias.gate.0-ibias on m2: t_ibias_r2_2.ibias/r2.ibias.gate.0.via right to ibias@t_ibias_r2_2
+  ibias_r1.ibias/r1.ibias.gate.0.escape on m1: r1.ibias.gate.0 up to ibias_r1.ibias/r1.ibias.gate.0.via
+  ibias_r1.ibias/r1.ibias.gate.0-ibias on m2: ibias_r1.ibias/r1.ibias.gate.0.via right to ibias@ibias_r1
+  t_vss_r1.vss/r1.vss.sd.4.escape on m1: r1.vss.sd.4 up to t_vss_r1.vss/r1.vss.sd.4.via
+  t_vss_r1.vss/r1.vss.sd.5.escape on m1: r1.vss.sd.5 up to t_vss_r1.vss/r1.vss.sd.5.via
+  t_vss_r1.vss/r1.vss.sd.6.escape on m1: r1.vss.sd.6 up to t_vss_r1.vss/r1.vss.sd.6.via
+  t_vss_r1.vss/r1.vss.sd.7.escape on m1: r1.vss.sd.7 up to t_vss_r1.vss/r1.vss.sd.7.via
+  t_vss_r1.vss/r1.vss.sd.4-r1.vss.sd.5 on m2: t_vss_r1.vss/r1.vss.sd.4.via right to t_vss_r1.vss/r1.vss.sd.5.via
+  t_vss_r1.vss/r1.vss.sd.5-r1.vss.sd.6 on m2: t_vss_r1.vss/r1.vss.sd.5.via right to t_vss_r1.vss/r1.vss.sd.6.via
+  t_vss_r1.vss/r1.vss.sd.6-r1.vss.sd.7 on m2: t_vss_r1.vss/r1.vss.sd.6.via right to t_vss_r1.vss/r1.vss.sd.7.via
+  t_vss_r1.vss/r1.vss.sd.7-vss on m2: t_vss_r1.vss/r1.vss.sd.7.via right to vss@t_vss_r1
+  t_outc_r1.outc/r1.outc.sd.1.escape on m1: r1.outc.sd.1 down to t_outc_r1.outc/r1.outc.sd.1.via
+  t_outc_r1.outc/r1.outc.sd.2.escape on m1: r1.outc.sd.2 down to t_outc_r1.outc/r1.outc.sd.2.via
+  t_outc_r1.outc/r1.outc.sd.1-r1.outc.sd.2 on m2: t_outc_r1.outc/r1.outc.sd.1.via right to t_outc_r1.outc/r1.outc.sd.2.via
+  t_outc_r1.outc/r1.outc.sd.2-outc on m2: t_outc_r1.outc/r1.outc.sd.2.via right to outc@t_outc_r1
+  t_outd_r1.outd/r1.outd.sd.3.escape on m1: r1.outd.sd.3 down to t_outd_r1.outd/r1.outd.sd.3.via
+  t_outd_r1.outd/r0.outd.sd.1.escape on m1: r0.outd.sd.1 up to t_outd_r1.outd/r0.outd.sd.1.via
+  t_outd_r1.outd/r0.outd.sd.2.escape on m1: r0.outd.sd.2 up to t_outd_r1.outd/r1.outd.sd.3.via
+  t_outd_r1.outd/r0.outd.sd.3.escape on m1: r0.outd.sd.3 up to t_outd_r1.outd/r0.outd.sd.3.via
+  t_outd_r1.outd/r0.outd.sd.1-r1.outd.sd.3 on m2: t_outd_r1.outd/r0.outd.sd.1.via right to t_outd_r1.outd/r1.outd.sd.3.via
+  t_outd_r1.outd/r1.outd.sd.3-r0.outd.sd.3 on m2: t_outd_r1.outd/r1.outd.sd.3.via right to t_outd_r1.outd/r0.outd.sd.3.via
+  t_outd_r1.outd/r0.outd.sd.3-outd on m2: t_outd_r1.outd/r0.outd.sd.3.via right to outd@t_outd_r1
+  vss_r0.vss/r0.vss.sd.4.escape on m1: r0.vss.sd.4 down to vss_r0.vss/r0.vss.sd.4.via
+  vss_r0.vss/r0.vss.sd.5.escape on m1: r0.vss.sd.5 down to vss_r0.vss/r0.vss.sd.5.via
+  vss_r0.vss/r0.vss.sd.6.escape on m1: r0.vss.sd.6 down to vss_r0.vss/r0.vss.sd.6.via
+  vss_r0.vss/r0.vss.sd.7.escape on m1: r0.vss.sd.7 down to vss_r0.vss/r0.vss.sd.7.via
+  vss_r0.vss/r0.vss.sd.4-r0.vss.sd.5 on m2: vss_r0.vss/r0.vss.sd.4.via right to vss_r0.vss/r0.vss.sd.5.via
+  vss_r0.vss/r0.vss.sd.5-r0.vss.sd.6 on m2: vss_r0.vss/r0.vss.sd.5.via right to vss_r0.vss/r0.vss.sd.6.via
+  vss_r0.vss/r0.vss.sd.6-r0.vss.sd.7 on m2: vss_r0.vss/r0.vss.sd.6.via right to vss_r0.vss/r0.vss.sd.7.via
+  vss_r0.vss/r0.vss.sd.7-vss on m2: vss_r0.vss/r0.vss.sd.7.via right to vss@vss_r0
+  ibias_r0.ibias/r0.ibias.gate.0.escape on m1: r0.ibias.gate.0 down to ibias_r0.ibias/r0.ibias.gate.0.via
+  ibias_r0.ibias/r0.ibias.gate.0-ibias on m2: ibias_r0.ibias/r0.ibias.gate.0.via right to ibias@ibias_r0
+  strap.vss.tap3-vss/tap3-shield_left on m2: strap.vss.tap3-vss/tap3 right to shield_left@strap.vss.tap3-vss
+  strap.vss.tap3-vss/shield_left-shield_right on m2: shield_left@strap.vss.tap3-vss right to shield_right@strap.vss.tap3-vss
+  strap.vss.tap3-vss/shield_right-vss on m2: shield_right@strap.vss.tap3-vss right to vss@strap.vss.tap3-vss
+  strap.vss.r5-r4/r4.vss.sd.4-r5.vss.sd.4 on m1: r4.vss.sd.4 up to r5.vss.sd.4
+  strap.vss.r5-r4/r4.vss.sd.5-r5.vss.sd.5 on m1: r4.vss.sd.5 up to r5.vss.sd.5
+  strap.vss.r5-r4/r4.vss.sd.6-r5.vss.sd.6 on m1: r4.vss.sd.6 up to r5.vss.sd.6
+  strap.vss.r5-r4/r4.vss.sd.7-r5.vss.sd.7 on m1: r4.vss.sd.7 up to r5.vss.sd.7
+  strap.vss.tap2-vss/tap2-shield_left on m2: strap.vss.tap2-vss/tap2 right to shield_left@strap.vss.tap2-vss
+  strap.vss.tap2-vss/shield_left-shield_right on m2: shield_left@strap.vss.tap2-vss right to shield_right@strap.vss.tap2-vss
+  strap.vss.tap2-vss/shield_right-vss on m2: shield_right@strap.vss.tap2-vss right to vss@strap.vss.tap2-vss
+  strap.ibias.r3-r2/r2.ibias.sd.1-r3.ibias.sd.1 on m1: r2.ibias.sd.1 up to r3.ibias.sd.1
+  strap.vss.r3-r2/r2.vss.sd.4-r3.vss.sd.4 on m1: r2.vss.sd.4 up to r3.vss.sd.4
+  strap.vss.r3-r2/r2.vss.sd.5-r3.vss.sd.5 on m1: r2.vss.sd.5 up to r3.vss.sd.5
+  strap.vss.r3-r2/r2.vss.sd.6-r3.vss.sd.6 on m1: r2.vss.sd.6 up to r3.vss.sd.6
+  strap.vss.r3-r2/r2.vss.sd.7-r3.vss.sd.7 on m1: r2.vss.sd.7 up to r3.vss.sd.7
+  strap.vss.tap1-vss/tap1-shield_left on m2: strap.vss.tap1-vss/tap1 right to shield_left@strap.vss.tap1-vss
+  strap.vss.tap1-vss/shield_left-shield_right on m2: shield_left@strap.vss.tap1-vss right to shield_right@strap.vss.tap1-vss
+  strap.vss.tap1-vss/shield_right-vss on m2: shield_right@strap.vss.tap1-vss right to vss@strap.vss.tap1-vss
+  strap.vss.r1-r0/r0.vss.sd.4-r1.vss.sd.4 on m1: r0.vss.sd.4 up to r1.vss.sd.4
+  strap.vss.r1-r0/r0.vss.sd.5-r1.vss.sd.5 on m1: r0.vss.sd.5 up to r1.vss.sd.5
+  strap.vss.r1-r0/r0.vss.sd.6-r1.vss.sd.6 on m1: r0.vss.sd.6 up to r1.vss.sd.6
+  strap.vss.r1-r0/r0.vss.sd.7-r1.vss.sd.7 on m1: r0.vss.sd.7 up to r1.vss.sd.7
+  strap.vss.tap0-vss/tap0-shield_left on m2: strap.vss.tap0-vss/tap0 right to shield_left@strap.vss.tap0-vss
+  strap.vss.tap0-vss/shield_left-shield_right on m2: shield_left@strap.vss.tap0-vss right to shield_right@strap.vss.tap0-vss
+  strap.vss.tap0-vss/shield_right-vss on m2: shield_right@strap.vss.tap0-vss right to vss@strap.vss.tap0-vss
+accesses:
+  t_ibias_r5.ibias/r5.ibias.gate.0 of r5.ibias.gate.0 at t_ibias_r5.ibias/r5.ibias.gate.0.via up, envelope []
+  t_vss_r5.vss/r5.vss.sd.4 of r5.vss.sd.4 at t_vss_r5.vss/r5.vss.sd.4.via up, envelope [t_vss_r5.vss/r5.vss.sd.4.via, t_vss_r5.vss/r5.vss.sd.5.via, t_vss_r5.vss/r5.vss.sd.6.via, t_vss_r5.vss/r5.vss.sd.7.via]
+  t_vss_r5.vss/r5.vss.sd.5 of r5.vss.sd.5 at t_vss_r5.vss/r5.vss.sd.5.via up, envelope [t_vss_r5.vss/r5.vss.sd.4.via, t_vss_r5.vss/r5.vss.sd.5.via, t_vss_r5.vss/r5.vss.sd.6.via, t_vss_r5.vss/r5.vss.sd.7.via]
+  t_vss_r5.vss/r5.vss.sd.6 of r5.vss.sd.6 at t_vss_r5.vss/r5.vss.sd.6.via up, envelope [t_vss_r5.vss/r5.vss.sd.4.via, t_vss_r5.vss/r5.vss.sd.5.via, t_vss_r5.vss/r5.vss.sd.6.via, t_vss_r5.vss/r5.vss.sd.7.via]
+  t_vss_r5.vss/r5.vss.sd.7 of r5.vss.sd.7 at t_vss_r5.vss/r5.vss.sd.7.via up, envelope [t_vss_r5.vss/r5.vss.sd.4.via, t_vss_r5.vss/r5.vss.sd.5.via, t_vss_r5.vss/r5.vss.sd.6.via, t_vss_r5.vss/r5.vss.sd.7.via]
+  t_outd_r5.outd/r5.outd.sd.1 of r5.outd.sd.1 at t_outd_r5.outd/r5.outd.sd.1.via down, envelope [t_outd_r5.outd/r5.outd.sd.1.via, t_outd_r5.outd/r5.outd.sd.2.via, t_outd_r5.outd/r5.outd.sd.3.via]
+  t_outd_r5.outd/r5.outd.sd.2 of r5.outd.sd.2 at t_outd_r5.outd/r5.outd.sd.2.via down, envelope [t_outd_r5.outd/r5.outd.sd.1.via, t_outd_r5.outd/r5.outd.sd.2.via, t_outd_r5.outd/r5.outd.sd.3.via]
+  t_outd_r5.outd/r5.outd.sd.3 of r5.outd.sd.3 at t_outd_r5.outd/r5.outd.sd.3.via down, envelope [t_outd_r5.outd/r5.outd.sd.1.via, t_outd_r5.outd/r5.outd.sd.2.via, t_outd_r5.outd/r5.outd.sd.3.via]
+  t_outd_r5.outd/r4.outd.sd.3 of r4.outd.sd.3 at t_outd_r5.outd/r5.outd.sd.2.via up, envelope [t_outd_r5.outd/r5.outd.sd.1.via, t_outd_r5.outd/r5.outd.sd.2.via, t_outd_r5.outd/r5.outd.sd.3.via]
+  t_outc_r4.outc/r4.outc.sd.1 of r4.outc.sd.1 at t_outc_r4.outc/r4.outc.sd.1.via up, envelope [t_outc_r4.outc/r4.outc.sd.1.via, t_outc_r4.outc/r4.outc.sd.2.via]
+  t_outc_r4.outc/r4.outc.sd.2 of r4.outc.sd.2 at t_outc_r4.outc/r4.outc.sd.2.via up, envelope [t_outc_r4.outc/r4.outc.sd.1.via, t_outc_r4.outc/r4.outc.sd.2.via]
+  t_vss_r4.vss/r4.vss.sd.4 of r4.vss.sd.4 at t_vss_r4.vss/r4.vss.sd.4.via down, envelope [t_vss_r4.vss/r4.vss.sd.4.via, t_vss_r4.vss/r4.vss.sd.5.via, t_vss_r4.vss/r4.vss.sd.6.via, t_vss_r4.vss/r4.vss.sd.7.via]
+  t_vss_r4.vss/r4.vss.sd.5 of r4.vss.sd.5 at t_vss_r4.vss/r4.vss.sd.5.via down, envelope [t_vss_r4.vss/r4.vss.sd.4.via, t_vss_r4.vss/r4.vss.sd.5.via, t_vss_r4.vss/r4.vss.sd.6.via, t_vss_r4.vss/r4.vss.sd.7.via]
+  t_vss_r4.vss/r4.vss.sd.6 of r4.vss.sd.6 at t_vss_r4.vss/r4.vss.sd.6.via down, envelope [t_vss_r4.vss/r4.vss.sd.4.via, t_vss_r4.vss/r4.vss.sd.5.via, t_vss_r4.vss/r4.vss.sd.6.via, t_vss_r4.vss/r4.vss.sd.7.via]
+  t_vss_r4.vss/r4.vss.sd.7 of r4.vss.sd.7 at t_vss_r4.vss/r4.vss.sd.7.via down, envelope [t_vss_r4.vss/r4.vss.sd.4.via, t_vss_r4.vss/r4.vss.sd.5.via, t_vss_r4.vss/r4.vss.sd.6.via, t_vss_r4.vss/r4.vss.sd.7.via]
+  t_ibias_r4.ibias/r4.ibias.gate.0 of r4.ibias.gate.0 at t_ibias_r4.ibias/r4.ibias.gate.0.via down, envelope []
+  t_ibias_r3.ibias/r3.ibias.gate.0 of r3.ibias.gate.0 at t_ibias_r3.ibias/r3.ibias.gate.0.via up, envelope []
+  t_vss_r3.vss/r3.vss.sd.4 of r3.vss.sd.4 at t_vss_r3.vss/r3.vss.sd.4.via up, envelope [t_vss_r3.vss/r3.vss.sd.4.via, t_vss_r3.vss/r3.vss.sd.5.via, t_vss_r3.vss/r3.vss.sd.6.via, t_vss_r3.vss/r3.vss.sd.7.via]
+  t_vss_r3.vss/r3.vss.sd.5 of r3.vss.sd.5 at t_vss_r3.vss/r3.vss.sd.5.via up, envelope [t_vss_r3.vss/r3.vss.sd.4.via, t_vss_r3.vss/r3.vss.sd.5.via, t_vss_r3.vss/r3.vss.sd.6.via, t_vss_r3.vss/r3.vss.sd.7.via]
+  t_vss_r3.vss/r3.vss.sd.6 of r3.vss.sd.6 at t_vss_r3.vss/r3.vss.sd.6.via up, envelope [t_vss_r3.vss/r3.vss.sd.4.via, t_vss_r3.vss/r3.vss.sd.5.via, t_vss_r3.vss/r3.vss.sd.6.via, t_vss_r3.vss/r3.vss.sd.7.via]
+  t_vss_r3.vss/r3.vss.sd.7 of r3.vss.sd.7 at t_vss_r3.vss/r3.vss.sd.7.via up, envelope [t_vss_r3.vss/r3.vss.sd.4.via, t_vss_r3.vss/r3.vss.sd.5.via, t_vss_r3.vss/r3.vss.sd.6.via, t_vss_r3.vss/r3.vss.sd.7.via]
+  t_ibias_r3_2.ibias/r3.ibias.sd.1 of r3.ibias.sd.1 at t_ibias_r3_2.ibias/r3.ibias.sd.1.via up, envelope [t_ibias_r3_2.ibias/r3.ibias.sd.1.via]
+  t_outa_outb_r3.outa/r3.outa.sd.2 of r3.outa.sd.2 at t_outa_outb_r3.outa/r3.outa.sd.2.via down, envelope [t_outa_outb_r3.outa/r3.outa.sd.2.via]
+  t_outa_outb_r3.outb/r3.outb.sd.3 of r3.outb.sd.3 at t_outa_outb_r3.outb/r3.outb.sd.3.via down, envelope [t_outa_outb_r3.outb/r3.outb.sd.3.via]
+  t_outb_outa_r2.outb/r2.outb.sd.3 of r2.outb.sd.3 at t_outb_outa_r2.outb/r2.outb.sd.3.via up, envelope [t_outb_outa_r2.outb/r2.outb.sd.3.via]
+  t_outb_outa_r2.outa/r2.outa.sd.2 of r2.outa.sd.2 at t_outb_outa_r2.outa/r2.outa.sd.2.via up, envelope [t_outb_outa_r2.outa/r2.outa.sd.2.via]
+  t_ibias_r2.ibias/r2.ibias.sd.1 of r2.ibias.sd.1 at t_ibias_r2.ibias/r2.ibias.sd.1.via down, envelope [t_ibias_r2.ibias/r2.ibias.sd.1.via]
+  t_vss_r2.vss/r2.vss.sd.4 of r2.vss.sd.4 at t_vss_r2.vss/r2.vss.sd.4.via down, envelope [t_vss_r2.vss/r2.vss.sd.4.via, t_vss_r2.vss/r2.vss.sd.5.via, t_vss_r2.vss/r2.vss.sd.6.via, t_vss_r2.vss/r2.vss.sd.7.via]
+  t_vss_r2.vss/r2.vss.sd.5 of r2.vss.sd.5 at t_vss_r2.vss/r2.vss.sd.5.via down, envelope [t_vss_r2.vss/r2.vss.sd.4.via, t_vss_r2.vss/r2.vss.sd.5.via, t_vss_r2.vss/r2.vss.sd.6.via, t_vss_r2.vss/r2.vss.sd.7.via]
+  t_vss_r2.vss/r2.vss.sd.6 of r2.vss.sd.6 at t_vss_r2.vss/r2.vss.sd.6.via down, envelope [t_vss_r2.vss/r2.vss.sd.4.via, t_vss_r2.vss/r2.vss.sd.5.via, t_vss_r2.vss/r2.vss.sd.6.via, t_vss_r2.vss/r2.vss.sd.7.via]
+  t_vss_r2.vss/r2.vss.sd.7 of r2.vss.sd.7 at t_vss_r2.vss/r2.vss.sd.7.via down, envelope [t_vss_r2.vss/r2.vss.sd.4.via, t_vss_r2.vss/r2.vss.sd.5.via, t_vss_r2.vss/r2.vss.sd.6.via, t_vss_r2.vss/r2.vss.sd.7.via]
+  t_ibias_r2_2.ibias/r2.ibias.gate.0 of r2.ibias.gate.0 at t_ibias_r2_2.ibias/r2.ibias.gate.0.via down, envelope []
+  ibias_r1.ibias/r1.ibias.gate.0 of r1.ibias.gate.0 at ibias_r1.ibias/r1.ibias.gate.0.via up, envelope []
+  t_vss_r1.vss/r1.vss.sd.4 of r1.vss.sd.4 at t_vss_r1.vss/r1.vss.sd.4.via up, envelope [t_vss_r1.vss/r1.vss.sd.4.via, t_vss_r1.vss/r1.vss.sd.5.via, t_vss_r1.vss/r1.vss.sd.6.via, t_vss_r1.vss/r1.vss.sd.7.via]
+  t_vss_r1.vss/r1.vss.sd.5 of r1.vss.sd.5 at t_vss_r1.vss/r1.vss.sd.5.via up, envelope [t_vss_r1.vss/r1.vss.sd.4.via, t_vss_r1.vss/r1.vss.sd.5.via, t_vss_r1.vss/r1.vss.sd.6.via, t_vss_r1.vss/r1.vss.sd.7.via]
+  t_vss_r1.vss/r1.vss.sd.6 of r1.vss.sd.6 at t_vss_r1.vss/r1.vss.sd.6.via up, envelope [t_vss_r1.vss/r1.vss.sd.4.via, t_vss_r1.vss/r1.vss.sd.5.via, t_vss_r1.vss/r1.vss.sd.6.via, t_vss_r1.vss/r1.vss.sd.7.via]
+  t_vss_r1.vss/r1.vss.sd.7 of r1.vss.sd.7 at t_vss_r1.vss/r1.vss.sd.7.via up, envelope [t_vss_r1.vss/r1.vss.sd.4.via, t_vss_r1.vss/r1.vss.sd.5.via, t_vss_r1.vss/r1.vss.sd.6.via, t_vss_r1.vss/r1.vss.sd.7.via]
+  t_outc_r1.outc/r1.outc.sd.1 of r1.outc.sd.1 at t_outc_r1.outc/r1.outc.sd.1.via down, envelope [t_outc_r1.outc/r1.outc.sd.1.via, t_outc_r1.outc/r1.outc.sd.2.via]
+  t_outc_r1.outc/r1.outc.sd.2 of r1.outc.sd.2 at t_outc_r1.outc/r1.outc.sd.2.via down, envelope [t_outc_r1.outc/r1.outc.sd.1.via, t_outc_r1.outc/r1.outc.sd.2.via]
+  t_outd_r1.outd/r1.outd.sd.3 of r1.outd.sd.3 at t_outd_r1.outd/r1.outd.sd.3.via down, envelope [t_outd_r1.outd/r1.outd.sd.3.via, t_outd_r1.outd/r0.outd.sd.1.via, t_outd_r1.outd/r0.outd.sd.3.via]
+  t_outd_r1.outd/r0.outd.sd.1 of r0.outd.sd.1 at t_outd_r1.outd/r0.outd.sd.1.via up, envelope [t_outd_r1.outd/r1.outd.sd.3.via, t_outd_r1.outd/r0.outd.sd.1.via, t_outd_r1.outd/r0.outd.sd.3.via]
+  t_outd_r1.outd/r0.outd.sd.2 of r0.outd.sd.2 at t_outd_r1.outd/r1.outd.sd.3.via up, envelope [t_outd_r1.outd/r1.outd.sd.3.via, t_outd_r1.outd/r0.outd.sd.1.via, t_outd_r1.outd/r0.outd.sd.3.via]
+  t_outd_r1.outd/r0.outd.sd.3 of r0.outd.sd.3 at t_outd_r1.outd/r0.outd.sd.3.via up, envelope [t_outd_r1.outd/r1.outd.sd.3.via, t_outd_r1.outd/r0.outd.sd.1.via, t_outd_r1.outd/r0.outd.sd.3.via]
+  vss_r0.vss/r0.vss.sd.4 of r0.vss.sd.4 at vss_r0.vss/r0.vss.sd.4.via down, envelope [vss_r0.vss/r0.vss.sd.4.via, vss_r0.vss/r0.vss.sd.5.via, vss_r0.vss/r0.vss.sd.6.via, vss_r0.vss/r0.vss.sd.7.via]
+  vss_r0.vss/r0.vss.sd.5 of r0.vss.sd.5 at vss_r0.vss/r0.vss.sd.5.via down, envelope [vss_r0.vss/r0.vss.sd.4.via, vss_r0.vss/r0.vss.sd.5.via, vss_r0.vss/r0.vss.sd.6.via, vss_r0.vss/r0.vss.sd.7.via]
+  vss_r0.vss/r0.vss.sd.6 of r0.vss.sd.6 at vss_r0.vss/r0.vss.sd.6.via down, envelope [vss_r0.vss/r0.vss.sd.4.via, vss_r0.vss/r0.vss.sd.5.via, vss_r0.vss/r0.vss.sd.6.via, vss_r0.vss/r0.vss.sd.7.via]
+  vss_r0.vss/r0.vss.sd.7 of r0.vss.sd.7 at vss_r0.vss/r0.vss.sd.7.via down, envelope [vss_r0.vss/r0.vss.sd.4.via, vss_r0.vss/r0.vss.sd.5.via, vss_r0.vss/r0.vss.sd.6.via, vss_r0.vss/r0.vss.sd.7.via]
+  ibias_r0.ibias/r0.ibias.gate.0 of r0.ibias.gate.0 at ibias_r0.ibias/r0.ibias.gate.0.via down, envelope []
+exports:
+  ibias at ibias/ibias_r0-ibias_r1
+  vss at vss/tap0-vss_r0
+  outc at outc/t_outc_r1-t_outc_r4, its whole straight run
+  outd at outd/t_outd_r1-t_outd_r5, its whole straight run
+  outb at t_outb.outb/outb_left-outb_right, its whole straight run
+  outa at t_outa.outa/outa_left-outa_right, its whole straight run
+provenance:
+  r5.ibias.gate.0: mirror_bank.stk:22:51: one of `r5`'s gate straps of "ibias"
+  t_ibias_r5.ibias/r5.ibias.gate.0.via: mirror_bank.stk:22:51: the via of the wire of "ibias" on `t_ibias_r5` over one of `r5`'s gate straps of "ibias"
+  ibias@t_ibias_r5: mirror_bank.stk:22:70: the via where `ibias` joins the wire of "ibias" on `t_ibias_r5`
+  r5.vss.sd.4: mirror_bank.stk:25:60: one of `r5`'s contacts of "vss"
+  t_vss_r5.vss/r5.vss.sd.4.via: mirror_bank.stk:25:60: the via of the wire of "vss" on `t_vss_r5` over one of `r5`'s contacts of "vss"
+  r5.vss.sd.5: mirror_bank.stk:25:60: one of `r5`'s contacts of "vss"
+  t_vss_r5.vss/r5.vss.sd.5.via: mirror_bank.stk:25:60: the via of the wire of "vss" on `t_vss_r5` over one of `r5`'s contacts of "vss"
+  r5.vss.sd.6: mirror_bank.stk:25:60: one of `r5`'s contacts of "vss"
+  t_vss_r5.vss/r5.vss.sd.6.via: mirror_bank.stk:25:60: the via of the wire of "vss" on `t_vss_r5` over one of `r5`'s contacts of "vss"
+  r5.vss.sd.7: mirror_bank.stk:25:60: one of `r5`'s contacts of "vss"
+  t_vss_r5.vss/r5.vss.sd.7.via: mirror_bank.stk:25:60: the via of the wire of "vss" on `t_vss_r5` over one of `r5`'s contacts of "vss"
+  vss@t_vss_r5: mirror_bank.stk:25:81: the via where `vss` joins the wire of "vss" on `t_vss_r5`
+  r5.outd.sd.1: mirror_bank.stk:29:49: one of `r5`'s contacts of "outd"
+  t_outd_r5.outd/r5.outd.sd.1.via: mirror_bank.stk:29:49: the via of the wire of "outd" on `t_outd_r5` over one of `r5`'s contacts of "outd"
+  r5.outd.sd.2: mirror_bank.stk:29:49: one of `r5`'s contacts of "outd"
+  t_outd_r5.outd/r5.outd.sd.2.via: mirror_bank.stk:29:49: the via of the wire of "outd" on `t_outd_r5` over one of `r5`'s contacts of "outd" and the one of `r4`'s contacts of "outd" that faces it
+  r5.outd.sd.3: mirror_bank.stk:29:49: one of `r5`'s contacts of "outd"
+  t_outd_r5.outd/r5.outd.sd.3.via: mirror_bank.stk:29:49: the via of the wire of "outd" on `t_outd_r5` over one of `r5`'s contacts of "outd"
+  r4.outd.sd.3: mirror_bank.stk:29:71: one of `r4`'s contacts of "outd"
+  outd@t_outd_r5: mirror_bank.stk:29:93: the via where `outd` joins the wire of "outd" on `t_outd_r5`
+  r4.outc.sd.1: mirror_bank.stk:30:49: one of `r4`'s contacts of "outc"
+  t_outc_r4.outc/r4.outc.sd.1.via: mirror_bank.stk:30:49: the via of the wire of "outc" on `t_outc_r4` over one of `r4`'s contacts of "outc"
+  r4.outc.sd.2: mirror_bank.stk:30:49: one of `r4`'s contacts of "outc"
+  t_outc_r4.outc/r4.outc.sd.2.via: mirror_bank.stk:30:49: the via of the wire of "outc" on `t_outc_r4` over one of `r4`'s contacts of "outc"
+  outc@t_outc_r4: mirror_bank.stk:30:71: the via where `outc` joins the wire of "outc" on `t_outc_r4`
+  r4.vss.sd.4: mirror_bank.stk:33:60: one of `r4`'s contacts of "vss"
+  t_vss_r4.vss/r4.vss.sd.4.via: mirror_bank.stk:33:60: the via of the wire of "vss" on `t_vss_r4` over one of `r4`'s contacts of "vss"
+  r4.vss.sd.5: mirror_bank.stk:33:60: one of `r4`'s contacts of "vss"
+  t_vss_r4.vss/r4.vss.sd.5.via: mirror_bank.stk:33:60: the via of the wire of "vss" on `t_vss_r4` over one of `r4`'s contacts of "vss"
+  r4.vss.sd.6: mirror_bank.stk:33:60: one of `r4`'s contacts of "vss"
+  t_vss_r4.vss/r4.vss.sd.6.via: mirror_bank.stk:33:60: the via of the wire of "vss" on `t_vss_r4` over one of `r4`'s contacts of "vss"
+  r4.vss.sd.7: mirror_bank.stk:33:60: one of `r4`'s contacts of "vss"
+  t_vss_r4.vss/r4.vss.sd.7.via: mirror_bank.stk:33:60: the via of the wire of "vss" on `t_vss_r4` over one of `r4`'s contacts of "vss"
+  vss@t_vss_r4: mirror_bank.stk:33:81: the via where `vss` joins the wire of "vss" on `t_vss_r4`
+  r4.ibias.gate.0: mirror_bank.stk:37:51: one of `r4`'s gate straps of "ibias"
+  t_ibias_r4.ibias/r4.ibias.gate.0.via: mirror_bank.stk:37:51: the via of the wire of "ibias" on `t_ibias_r4` over one of `r4`'s gate straps of "ibias"
+  ibias@t_ibias_r4: mirror_bank.stk:37:70: the via where `ibias` joins the wire of "ibias" on `t_ibias_r4`
+  r3.ibias.gate.0: mirror_bank.stk:39:51: one of `r3`'s gate straps of "ibias"
+  t_ibias_r3.ibias/r3.ibias.gate.0.via: mirror_bank.stk:39:51: the via of the wire of "ibias" on `t_ibias_r3` over one of `r3`'s gate straps of "ibias"
+  ibias@t_ibias_r3: mirror_bank.stk:39:70: the via where `ibias` joins the wire of "ibias" on `t_ibias_r3`
+  r3.vss.sd.4: mirror_bank.stk:43:55: one of `r3`'s contacts of "vss"
+  t_vss_r3.vss/r3.vss.sd.4.via: mirror_bank.stk:43:55: the via of the wire of "vss" on `t_vss_r3` over one of `r3`'s contacts of "vss"
+  r3.vss.sd.5: mirror_bank.stk:43:55: one of `r3`'s contacts of "vss"
+  t_vss_r3.vss/r3.vss.sd.5.via: mirror_bank.stk:43:55: the via of the wire of "vss" on `t_vss_r3` over one of `r3`'s contacts of "vss"
+  r3.vss.sd.6: mirror_bank.stk:43:55: one of `r3`'s contacts of "vss"
+  t_vss_r3.vss/r3.vss.sd.6.via: mirror_bank.stk:43:55: the via of the wire of "vss" on `t_vss_r3` over one of `r3`'s contacts of "vss"
+  r3.vss.sd.7: mirror_bank.stk:43:55: one of `r3`'s contacts of "vss"
+  t_vss_r3.vss/r3.vss.sd.7.via: mirror_bank.stk:43:55: the via of the wire of "vss" on `t_vss_r3` over one of `r3`'s contacts of "vss"
+  vss@t_vss_r3: mirror_bank.stk:43:76: the via where `vss` joins the wire of "vss" on `t_vss_r3`
+  r3.ibias.sd.1: mirror_bank.stk:44:61: one of `r3`'s contacts of "ibias"
+  t_ibias_r3_2.ibias/r3.ibias.sd.1.via: mirror_bank.stk:44:61: the via of the wire of "ibias" on `t_ibias_r3_2` over one of `r3`'s contacts of "ibias"
+  ibias@t_ibias_r3_2: mirror_bank.stk:44:84: the via where `ibias` joins the wire of "ibias" on `t_ibias_r3_2`
+  r3.outa.sd.2: mirror_bank.stk:48:42: one of `r3`'s contacts of "outa"
+  t_outa_outb_r3.outa/r3.outa.sd.2.via: mirror_bank.stk:48:42: the via of the wire of "outa" on `t_outa_outb_r3` over one of `r3`'s contacts of "outa"
+  outa_left@t_outa_outb_r3: mirror_bank.stk:48:64: the via where `outa_left` joins the wire of "outa" on `t_outa_outb_r3`
+  r3.outb.sd.3: mirror_bank.stk:49:54: one of `r3`'s contacts of "outb"
+  t_outa_outb_r3.outb/r3.outb.sd.3.via: mirror_bank.stk:49:54: the via of the wire of "outb" on `t_outa_outb_r3` over one of `r3`'s contacts of "outb"
+  outb_right@t_outa_outb_r3: mirror_bank.stk:49:42: the via where `outb_right` joins the wire of "outb" on `t_outa_outb_r3`
+  outb_left@t_outb: mirror_bank.stk:55:46: the via where `outb_left` joins the wire of "outb" on `t_outb`
+  outb_right@t_outb: mirror_bank.stk:55:57: the via where `outb_right` joins the wire of "outb" on `t_outb`
+  outa_left@t_outa: mirror_bank.stk:56:46: the via where `outa_left` joins the wire of "outa" on `t_outa`
+  outa_right@t_outa: mirror_bank.stk:56:57: the via where `outa_right` joins the wire of "outa" on `t_outa`
+  r2.outb.sd.3: mirror_bank.stk:61:53: one of `r2`'s contacts of "outb"
+  t_outb_outa_r2.outb/r2.outb.sd.3.via: mirror_bank.stk:61:53: the via of the wire of "outb" on `t_outb_outa_r2` over one of `r2`'s contacts of "outb"
+  outb_left@t_outb_outa_r2: mirror_bank.stk:61:42: the via where `outb_left` joins the wire of "outb" on `t_outb_outa_r2`
+  r2.outa.sd.2: mirror_bank.stk:62:42: one of `r2`'s contacts of "outa"
+  t_outb_outa_r2.outa/r2.outa.sd.2.via: mirror_bank.stk:62:42: the via of the wire of "outa" on `t_outb_outa_r2` over one of `r2`'s contacts of "outa"
+  outa_right@t_outb_outa_r2: mirror_bank.stk:62:64: the via where `outa_right` joins the wire of "outa" on `t_outb_outa_r2`
+  r2.ibias.sd.1: mirror_bank.stk:66:59: one of `r2`'s contacts of "ibias"
+  t_ibias_r2.ibias/r2.ibias.sd.1.via: mirror_bank.stk:66:59: the via of the wire of "ibias" on `t_ibias_r2` over one of `r2`'s contacts of "ibias"
+  ibias@t_ibias_r2: mirror_bank.stk:66:82: the via where `ibias` joins the wire of "ibias" on `t_ibias_r2`
+  r2.vss.sd.4: mirror_bank.stk:67:55: one of `r2`'s contacts of "vss"
+  t_vss_r2.vss/r2.vss.sd.4.via: mirror_bank.stk:67:55: the via of the wire of "vss" on `t_vss_r2` over one of `r2`'s contacts of "vss"
+  r2.vss.sd.5: mirror_bank.stk:67:55: one of `r2`'s contacts of "vss"
+  t_vss_r2.vss/r2.vss.sd.5.via: mirror_bank.stk:67:55: the via of the wire of "vss" on `t_vss_r2` over one of `r2`'s contacts of "vss"
+  r2.vss.sd.6: mirror_bank.stk:67:55: one of `r2`'s contacts of "vss"
+  t_vss_r2.vss/r2.vss.sd.6.via: mirror_bank.stk:67:55: the via of the wire of "vss" on `t_vss_r2` over one of `r2`'s contacts of "vss"
+  r2.vss.sd.7: mirror_bank.stk:67:55: one of `r2`'s contacts of "vss"
+  t_vss_r2.vss/r2.vss.sd.7.via: mirror_bank.stk:67:55: the via of the wire of "vss" on `t_vss_r2` over one of `r2`'s contacts of "vss"
+  vss@t_vss_r2: mirror_bank.stk:67:76: the via where `vss` joins the wire of "vss" on `t_vss_r2`
+  r2.ibias.gate.0: mirror_bank.stk:72:53: one of `r2`'s gate straps of "ibias"
+  t_ibias_r2_2.ibias/r2.ibias.gate.0.via: mirror_bank.stk:72:53: the via of the wire of "ibias" on `t_ibias_r2_2` over one of `r2`'s gate straps of "ibias"
+  ibias@t_ibias_r2_2: mirror_bank.stk:72:72: the via where `ibias` joins the wire of "ibias" on `t_ibias_r2_2`
+  r1.ibias.gate.0: mirror_bank.stk:74:49: one of `r1`'s gate straps of "ibias"
+  ibias_r1.ibias/r1.ibias.gate.0.via: mirror_bank.stk:74:49: the via of the wire of "ibias" on `ibias_r1` over one of `r1`'s gate straps of "ibias"
+  ibias@ibias_r1: mirror_bank.stk:74:68: the via where `ibias` joins the wire of "ibias" on `ibias_r1`
+  r1.vss.sd.4: mirror_bank.stk:77:60: one of `r1`'s contacts of "vss"
+  t_vss_r1.vss/r1.vss.sd.4.via: mirror_bank.stk:77:60: the via of the wire of "vss" on `t_vss_r1` over one of `r1`'s contacts of "vss"
+  r1.vss.sd.5: mirror_bank.stk:77:60: one of `r1`'s contacts of "vss"
+  t_vss_r1.vss/r1.vss.sd.5.via: mirror_bank.stk:77:60: the via of the wire of "vss" on `t_vss_r1` over one of `r1`'s contacts of "vss"
+  r1.vss.sd.6: mirror_bank.stk:77:60: one of `r1`'s contacts of "vss"
+  t_vss_r1.vss/r1.vss.sd.6.via: mirror_bank.stk:77:60: the via of the wire of "vss" on `t_vss_r1` over one of `r1`'s contacts of "vss"
+  r1.vss.sd.7: mirror_bank.stk:77:60: one of `r1`'s contacts of "vss"
+  t_vss_r1.vss/r1.vss.sd.7.via: mirror_bank.stk:77:60: the via of the wire of "vss" on `t_vss_r1` over one of `r1`'s contacts of "vss"
+  vss@t_vss_r1: mirror_bank.stk:77:81: the via where `vss` joins the wire of "vss" on `t_vss_r1`
+  r1.outc.sd.1: mirror_bank.stk:81:49: one of `r1`'s contacts of "outc"
+  t_outc_r1.outc/r1.outc.sd.1.via: mirror_bank.stk:81:49: the via of the wire of "outc" on `t_outc_r1` over one of `r1`'s contacts of "outc"
+  r1.outc.sd.2: mirror_bank.stk:81:49: one of `r1`'s contacts of "outc"
+  t_outc_r1.outc/r1.outc.sd.2.via: mirror_bank.stk:81:49: the via of the wire of "outc" on `t_outc_r1` over one of `r1`'s contacts of "outc"
+  outc@t_outc_r1: mirror_bank.stk:81:71: the via where `outc` joins the wire of "outc" on `t_outc_r1`
+  r1.outd.sd.3: mirror_bank.stk:82:49: one of `r1`'s contacts of "outd"
+  t_outd_r1.outd/r1.outd.sd.3.via: mirror_bank.stk:82:49: the via of the wire of "outd" on `t_outd_r1` over one of `r1`'s contacts of "outd" and the one of `r0`'s contacts of "outd" that faces it
+  r0.outd.sd.1: mirror_bank.stk:82:71: one of `r0`'s contacts of "outd"
+  t_outd_r1.outd/r0.outd.sd.1.via: mirror_bank.stk:82:71: the via of the wire of "outd" on `t_outd_r1` over one of `r0`'s contacts of "outd"
+  r0.outd.sd.3: mirror_bank.stk:82:71: one of `r0`'s contacts of "outd"
+  t_outd_r1.outd/r0.outd.sd.3.via: mirror_bank.stk:82:71: the via of the wire of "outd" on `t_outd_r1` over one of `r0`'s contacts of "outd"
+  r0.outd.sd.2: mirror_bank.stk:82:71: one of `r0`'s contacts of "outd"
+  outd@t_outd_r1: mirror_bank.stk:82:93: the via where `outd` joins the wire of "outd" on `t_outd_r1`
+  r0.vss.sd.4: mirror_bank.stk:85:58: one of `r0`'s contacts of "vss"
+  vss_r0.vss/r0.vss.sd.4.via: mirror_bank.stk:85:58: the via of the wire of "vss" on `vss_r0` over one of `r0`'s contacts of "vss"
+  r0.vss.sd.5: mirror_bank.stk:85:58: one of `r0`'s contacts of "vss"
+  vss_r0.vss/r0.vss.sd.5.via: mirror_bank.stk:85:58: the via of the wire of "vss" on `vss_r0` over one of `r0`'s contacts of "vss"
+  r0.vss.sd.6: mirror_bank.stk:85:58: one of `r0`'s contacts of "vss"
+  vss_r0.vss/r0.vss.sd.6.via: mirror_bank.stk:85:58: the via of the wire of "vss" on `vss_r0` over one of `r0`'s contacts of "vss"
+  r0.vss.sd.7: mirror_bank.stk:85:58: one of `r0`'s contacts of "vss"
+  vss_r0.vss/r0.vss.sd.7.via: mirror_bank.stk:85:58: the via of the wire of "vss" on `vss_r0` over one of `r0`'s contacts of "vss"
+  vss@vss_r0: mirror_bank.stk:85:79: the via where `vss` joins the wire of "vss" on `vss_r0`
+  r0.ibias.gate.0: mirror_bank.stk:89:49: one of `r0`'s gate straps of "ibias"
+  ibias_r0.ibias/r0.ibias.gate.0.via: mirror_bank.stk:89:49: the via of the wire of "ibias" on `ibias_r0` over one of `r0`'s gate straps of "ibias"
+  ibias@ibias_r0: mirror_bank.stk:89:68: the via where `ibias` joins the wire of "ibias" on `ibias_r0`
+  strap.vss.tap3-vss/tap3.pin: mirror_bank.stk:93:17: the pin where the strap strap.vss.tap3-vss lands on `tap3`
+  strap.vss.tap3-vss/tap3: mirror_bank.stk:93:17: the via where the strap strap.vss.tap3-vss lands on `tap3`
+  shield_left@strap.vss.tap3-vss: mirror_bank.stk:93:36: the via where `shield_left` joins the strap strap.vss.tap3-vss
+  shield_right@strap.vss.tap3-vss: mirror_bank.stk:93:49: the via where `shield_right` joins the strap strap.vss.tap3-vss
+  vss@strap.vss.tap3-vss: mirror_bank.stk:93:63: the via where `vss` joins the strap strap.vss.tap3-vss
+  strap.vss.tap2-vss/tap2.pin: mirror_bank.stk:95:17: the pin where the strap strap.vss.tap2-vss lands on `tap2`
+  strap.vss.tap2-vss/tap2: mirror_bank.stk:95:17: the via where the strap strap.vss.tap2-vss lands on `tap2`
+  shield_left@strap.vss.tap2-vss: mirror_bank.stk:95:36: the via where `shield_left` joins the strap strap.vss.tap2-vss
+  shield_right@strap.vss.tap2-vss: mirror_bank.stk:95:49: the via where `shield_right` joins the strap strap.vss.tap2-vss
+  vss@strap.vss.tap2-vss: mirror_bank.stk:95:63: the via where `vss` joins the strap strap.vss.tap2-vss
+  strap.vss.tap1-vss/tap1.pin: mirror_bank.stk:98:17: the pin where the strap strap.vss.tap1-vss lands on `tap1`
+  strap.vss.tap1-vss/tap1: mirror_bank.stk:98:17: the via where the strap strap.vss.tap1-vss lands on `tap1`
+  shield_left@strap.vss.tap1-vss: mirror_bank.stk:98:36: the via where `shield_left` joins the strap strap.vss.tap1-vss
+  shield_right@strap.vss.tap1-vss: mirror_bank.stk:98:49: the via where `shield_right` joins the strap strap.vss.tap1-vss
+  vss@strap.vss.tap1-vss: mirror_bank.stk:98:63: the via where `vss` joins the strap strap.vss.tap1-vss
+  strap.vss.tap0-vss/tap0.pin: mirror_bank.stk:100:17: the pin where the strap strap.vss.tap0-vss lands on `tap0`
+  strap.vss.tap0-vss/tap0: mirror_bank.stk:100:17: the via where the strap strap.vss.tap0-vss lands on `tap0`
+  shield_left@strap.vss.tap0-vss: mirror_bank.stk:100:36: the via where `shield_left` joins the strap strap.vss.tap0-vss
+  shield_right@strap.vss.tap0-vss: mirror_bank.stk:100:49: the via where `shield_right` joins the strap strap.vss.tap0-vss
+  vss@strap.vss.tap0-vss: mirror_bank.stk:100:63: the via where `vss` joins the strap strap.vss.tap0-vss
+  outb_left/t_outb_outa_r2-t_outb: mirror_bank.stk:8:17: a piece of `outb_left`
+  outa_left/t_outa-t_outa_outb_r3: mirror_bank.stk:9:17: a piece of `outa_left`
+  outb_right/t_outb-t_outa_outb_r3: mirror_bank.stk:10:17: a piece of `outb_right`
+  outa_right/t_outb_outa_r2-t_outa: mirror_bank.stk:11:17: a piece of `outa_right`
+  shield_left/tap2-tap3: mirror_bank.stk:13:17: a piece of `shield_left`
+  shield_left/tap1-tap2: mirror_bank.stk:13:17: a piece of `shield_left`
+  shield_left/tap0-tap1: mirror_bank.stk:13:17: a piece of `shield_left`
+  ibias/t_ibias_r4-t_ibias_r5: mirror_bank.stk:14:17: a piece of `ibias`
+  ibias/t_ibias_r3-t_ibias_r4: mirror_bank.stk:14:17: a piece of `ibias`
+  ibias/t_ibias_r3_2-t_ibias_r3: mirror_bank.stk:14:17: a piece of `ibias`
+  ibias/t_ibias_r2-t_ibias_r3_2: mirror_bank.stk:14:17: a piece of `ibias`
+  ibias/t_ibias_r2_2-t_ibias_r2: mirror_bank.stk:14:17: a piece of `ibias`
+  ibias/ibias_r1-t_ibias_r2_2: mirror_bank.stk:14:17: a piece of `ibias`
+  ibias/ibias_r0-ibias_r1: mirror_bank.stk:14:17: a piece of `ibias`
+  shield_right/tap2-tap3: mirror_bank.stk:15:17: a piece of `shield_right`
+  shield_right/tap1-tap2: mirror_bank.stk:15:17: a piece of `shield_right`
+  shield_right/tap0-tap1: mirror_bank.stk:15:17: a piece of `shield_right`
+  vss/t_vss_r5-tap3: mirror_bank.stk:16:17: a piece of `vss`
+  vss/t_vss_r4-t_vss_r5: mirror_bank.stk:16:17: a piece of `vss`
+  vss/tap2-t_vss_r4: mirror_bank.stk:16:17: a piece of `vss`
+  vss/t_vss_r3-tap2: mirror_bank.stk:16:17: a piece of `vss`
+  vss/t_vss_r2-t_vss_r3: mirror_bank.stk:16:17: a piece of `vss`
+  vss/tap1-t_vss_r2: mirror_bank.stk:16:17: a piece of `vss`
+  vss/t_vss_r1-tap1: mirror_bank.stk:16:17: a piece of `vss`
+  vss/vss_r0-t_vss_r1: mirror_bank.stk:16:17: a piece of `vss`
+  vss/tap0-vss_r0: mirror_bank.stk:16:17: a piece of `vss`
+  outc/t_outc_r1-t_outc_r4: mirror_bank.stk:17:17: a piece of `outc`
+  outd/t_outd_r1-t_outd_r5: mirror_bank.stk:18:17: a piece of `outd`
+  t_ibias_r5.ibias/r5.ibias.gate.0.escape: mirror_bank.stk:22:51: the escape from one of `r5`'s gate straps of "ibias" to the wire of "ibias" on `t_ibias_r5`
+  t_ibias_r5.ibias/r5.ibias.gate.0-ibias: mirror_bank.stk:22:37: a piece of the wire of "ibias" on `t_ibias_r5`
+  t_vss_r5.vss/r5.vss.sd.4.escape: mirror_bank.stk:25:60: the escape from one of `r5`'s contacts of "vss" to the wire of "vss" on `t_vss_r5`
+  t_vss_r5.vss/r5.vss.sd.5.escape: mirror_bank.stk:25:60: the escape from one of `r5`'s contacts of "vss" to the wire of "vss" on `t_vss_r5`
+  t_vss_r5.vss/r5.vss.sd.6.escape: mirror_bank.stk:25:60: the escape from one of `r5`'s contacts of "vss" to the wire of "vss" on `t_vss_r5`
+  t_vss_r5.vss/r5.vss.sd.7.escape: mirror_bank.stk:25:60: the escape from one of `r5`'s contacts of "vss" to the wire of "vss" on `t_vss_r5`
+  t_vss_r5.vss/r5.vss.sd.4-r5.vss.sd.5: mirror_bank.stk:25:48: a piece of the wire of "vss" on `t_vss_r5`
+  t_vss_r5.vss/r5.vss.sd.5-r5.vss.sd.6: mirror_bank.stk:25:48: a piece of the wire of "vss" on `t_vss_r5`
+  t_vss_r5.vss/r5.vss.sd.6-r5.vss.sd.7: mirror_bank.stk:25:48: a piece of the wire of "vss" on `t_vss_r5`
+  t_vss_r5.vss/r5.vss.sd.7-vss: mirror_bank.stk:25:48: a piece of the wire of "vss" on `t_vss_r5`
+  t_outd_r5.outd/r5.outd.sd.1.escape: mirror_bank.stk:29:49: the escape from one of `r5`'s contacts of "outd" to the wire of "outd" on `t_outd_r5`
+  t_outd_r5.outd/r5.outd.sd.2.escape: mirror_bank.stk:29:49: the escape from one of `r5`'s contacts of "outd" to the wire of "outd" on `t_outd_r5`
+  t_outd_r5.outd/r5.outd.sd.3.escape: mirror_bank.stk:29:49: the escape from one of `r5`'s contacts of "outd" to the wire of "outd" on `t_outd_r5`
+  t_outd_r5.outd/r4.outd.sd.3.escape: mirror_bank.stk:29:71: the escape from one of `r4`'s contacts of "outd" to the wire of "outd" on `t_outd_r5`
+  t_outd_r5.outd/r5.outd.sd.1-r5.outd.sd.2: mirror_bank.stk:29:36: a piece of the wire of "outd" on `t_outd_r5`
+  t_outd_r5.outd/r5.outd.sd.2-r5.outd.sd.3: mirror_bank.stk:29:36: a piece of the wire of "outd" on `t_outd_r5`
+  t_outd_r5.outd/r5.outd.sd.3-outd: mirror_bank.stk:29:36: a piece of the wire of "outd" on `t_outd_r5`
+  t_outc_r4.outc/r4.outc.sd.1.escape: mirror_bank.stk:30:49: the escape from one of `r4`'s contacts of "outc" to the wire of "outc" on `t_outc_r4`
+  t_outc_r4.outc/r4.outc.sd.2.escape: mirror_bank.stk:30:49: the escape from one of `r4`'s contacts of "outc" to the wire of "outc" on `t_outc_r4`
+  t_outc_r4.outc/r4.outc.sd.1-r4.outc.sd.2: mirror_bank.stk:30:36: a piece of the wire of "outc" on `t_outc_r4`
+  t_outc_r4.outc/r4.outc.sd.2-outc: mirror_bank.stk:30:36: a piece of the wire of "outc" on `t_outc_r4`
+  t_vss_r4.vss/r4.vss.sd.4.escape: mirror_bank.stk:33:60: the escape from one of `r4`'s contacts of "vss" to the wire of "vss" on `t_vss_r4`
+  t_vss_r4.vss/r4.vss.sd.5.escape: mirror_bank.stk:33:60: the escape from one of `r4`'s contacts of "vss" to the wire of "vss" on `t_vss_r4`
+  t_vss_r4.vss/r4.vss.sd.6.escape: mirror_bank.stk:33:60: the escape from one of `r4`'s contacts of "vss" to the wire of "vss" on `t_vss_r4`
+  t_vss_r4.vss/r4.vss.sd.7.escape: mirror_bank.stk:33:60: the escape from one of `r4`'s contacts of "vss" to the wire of "vss" on `t_vss_r4`
+  t_vss_r4.vss/r4.vss.sd.4-r4.vss.sd.5: mirror_bank.stk:33:48: a piece of the wire of "vss" on `t_vss_r4`
+  t_vss_r4.vss/r4.vss.sd.5-r4.vss.sd.6: mirror_bank.stk:33:48: a piece of the wire of "vss" on `t_vss_r4`
+  t_vss_r4.vss/r4.vss.sd.6-r4.vss.sd.7: mirror_bank.stk:33:48: a piece of the wire of "vss" on `t_vss_r4`
+  t_vss_r4.vss/r4.vss.sd.7-vss: mirror_bank.stk:33:48: a piece of the wire of "vss" on `t_vss_r4`
+  t_ibias_r4.ibias/r4.ibias.gate.0.escape: mirror_bank.stk:37:51: the escape from one of `r4`'s gate straps of "ibias" to the wire of "ibias" on `t_ibias_r4`
+  t_ibias_r4.ibias/r4.ibias.gate.0-ibias: mirror_bank.stk:37:37: a piece of the wire of "ibias" on `t_ibias_r4`
+  t_ibias_r3.ibias/r3.ibias.gate.0.escape: mirror_bank.stk:39:51: the escape from one of `r3`'s gate straps of "ibias" to the wire of "ibias" on `t_ibias_r3`
+  t_ibias_r3.ibias/r3.ibias.gate.0-ibias: mirror_bank.stk:39:37: a piece of the wire of "ibias" on `t_ibias_r3`
+  t_vss_r3.vss/r3.vss.sd.4.escape: mirror_bank.stk:43:55: the escape from one of `r3`'s contacts of "vss" to the wire of "vss" on `t_vss_r3`
+  t_vss_r3.vss/r3.vss.sd.5.escape: mirror_bank.stk:43:55: the escape from one of `r3`'s contacts of "vss" to the wire of "vss" on `t_vss_r3`
+  t_vss_r3.vss/r3.vss.sd.6.escape: mirror_bank.stk:43:55: the escape from one of `r3`'s contacts of "vss" to the wire of "vss" on `t_vss_r3`
+  t_vss_r3.vss/r3.vss.sd.7.escape: mirror_bank.stk:43:55: the escape from one of `r3`'s contacts of "vss" to the wire of "vss" on `t_vss_r3`
+  t_vss_r3.vss/r3.vss.sd.4-r3.vss.sd.5: mirror_bank.stk:43:43: a piece of the wire of "vss" on `t_vss_r3`
+  t_vss_r3.vss/r3.vss.sd.5-r3.vss.sd.6: mirror_bank.stk:43:43: a piece of the wire of "vss" on `t_vss_r3`
+  t_vss_r3.vss/r3.vss.sd.6-r3.vss.sd.7: mirror_bank.stk:43:43: a piece of the wire of "vss" on `t_vss_r3`
+  t_vss_r3.vss/r3.vss.sd.7-vss: mirror_bank.stk:43:43: a piece of the wire of "vss" on `t_vss_r3`
+  t_ibias_r3_2.ibias/r3.ibias.sd.1.escape: mirror_bank.stk:44:61: the escape from one of `r3`'s contacts of "ibias" to the wire of "ibias" on `t_ibias_r3_2`
+  t_ibias_r3_2.ibias/r3.ibias.sd.1-ibias: mirror_bank.stk:44:47: a piece of the wire of "ibias" on `t_ibias_r3_2`
+  t_outa_outb_r3.outa/r3.outa.sd.2.escape: mirror_bank.stk:48:42: the escape from one of `r3`'s contacts of "outa" to the wire of "outa" on `t_outa_outb_r3`
+  t_outa_outb_r3.outa/r3.outa.sd.2-outa_left: mirror_bank.stk:48:29: a piece of the wire of "outa" on `t_outa_outb_r3`
+  t_outa_outb_r3.outb/r3.outb.sd.3.escape: mirror_bank.stk:49:54: the escape from one of `r3`'s contacts of "outb" to the wire of "outb" on `t_outa_outb_r3`
+  t_outa_outb_r3.outb/outb_right-r3.outb.sd.3: mirror_bank.stk:49:29: a piece of the wire of "outb" on `t_outa_outb_r3`
+  t_outb.outb/outb_left-outb_right: mirror_bank.stk:55:33: a piece of the wire of "outb" on `t_outb`
+  t_outa.outa/outa_left-outa_right: mirror_bank.stk:56:33: a piece of the wire of "outa" on `t_outa`
+  t_outb_outa_r2.outb/r2.outb.sd.3.escape: mirror_bank.stk:61:53: the escape from one of `r2`'s contacts of "outb" to the wire of "outb" on `t_outb_outa_r2`
+  t_outb_outa_r2.outb/outb_left-r2.outb.sd.3: mirror_bank.stk:61:29: a piece of the wire of "outb" on `t_outb_outa_r2`
+  t_outb_outa_r2.outa/r2.outa.sd.2.escape: mirror_bank.stk:62:42: the escape from one of `r2`'s contacts of "outa" to the wire of "outa" on `t_outb_outa_r2`
+  t_outb_outa_r2.outa/r2.outa.sd.2-outa_right: mirror_bank.stk:62:29: a piece of the wire of "outa" on `t_outb_outa_r2`
+  t_ibias_r2.ibias/r2.ibias.sd.1.escape: mirror_bank.stk:66:59: the escape from one of `r2`'s contacts of "ibias" to the wire of "ibias" on `t_ibias_r2`
+  t_ibias_r2.ibias/r2.ibias.sd.1-ibias: mirror_bank.stk:66:45: a piece of the wire of "ibias" on `t_ibias_r2`
+  t_vss_r2.vss/r2.vss.sd.4.escape: mirror_bank.stk:67:55: the escape from one of `r2`'s contacts of "vss" to the wire of "vss" on `t_vss_r2`
+  t_vss_r2.vss/r2.vss.sd.5.escape: mirror_bank.stk:67:55: the escape from one of `r2`'s contacts of "vss" to the wire of "vss" on `t_vss_r2`
+  t_vss_r2.vss/r2.vss.sd.6.escape: mirror_bank.stk:67:55: the escape from one of `r2`'s contacts of "vss" to the wire of "vss" on `t_vss_r2`
+  t_vss_r2.vss/r2.vss.sd.7.escape: mirror_bank.stk:67:55: the escape from one of `r2`'s contacts of "vss" to the wire of "vss" on `t_vss_r2`
+  t_vss_r2.vss/r2.vss.sd.4-r2.vss.sd.5: mirror_bank.stk:67:43: a piece of the wire of "vss" on `t_vss_r2`
+  t_vss_r2.vss/r2.vss.sd.5-r2.vss.sd.6: mirror_bank.stk:67:43: a piece of the wire of "vss" on `t_vss_r2`
+  t_vss_r2.vss/r2.vss.sd.6-r2.vss.sd.7: mirror_bank.stk:67:43: a piece of the wire of "vss" on `t_vss_r2`
+  t_vss_r2.vss/r2.vss.sd.7-vss: mirror_bank.stk:67:43: a piece of the wire of "vss" on `t_vss_r2`
+  t_ibias_r2_2.ibias/r2.ibias.gate.0.escape: mirror_bank.stk:72:53: the escape from one of `r2`'s gate straps of "ibias" to the wire of "ibias" on `t_ibias_r2_2`
+  t_ibias_r2_2.ibias/r2.ibias.gate.0-ibias: mirror_bank.stk:72:39: a piece of the wire of "ibias" on `t_ibias_r2_2`
+  ibias_r1.ibias/r1.ibias.gate.0.escape: mirror_bank.stk:74:49: the escape from one of `r1`'s gate straps of "ibias" to the wire of "ibias" on `ibias_r1`
+  ibias_r1.ibias/r1.ibias.gate.0-ibias: mirror_bank.stk:74:35: a piece of the wire of "ibias" on `ibias_r1`
+  t_vss_r1.vss/r1.vss.sd.4.escape: mirror_bank.stk:77:60: the escape from one of `r1`'s contacts of "vss" to the wire of "vss" on `t_vss_r1`
+  t_vss_r1.vss/r1.vss.sd.5.escape: mirror_bank.stk:77:60: the escape from one of `r1`'s contacts of "vss" to the wire of "vss" on `t_vss_r1`
+  t_vss_r1.vss/r1.vss.sd.6.escape: mirror_bank.stk:77:60: the escape from one of `r1`'s contacts of "vss" to the wire of "vss" on `t_vss_r1`
+  t_vss_r1.vss/r1.vss.sd.7.escape: mirror_bank.stk:77:60: the escape from one of `r1`'s contacts of "vss" to the wire of "vss" on `t_vss_r1`
+  t_vss_r1.vss/r1.vss.sd.4-r1.vss.sd.5: mirror_bank.stk:77:48: a piece of the wire of "vss" on `t_vss_r1`
+  t_vss_r1.vss/r1.vss.sd.5-r1.vss.sd.6: mirror_bank.stk:77:48: a piece of the wire of "vss" on `t_vss_r1`
+  t_vss_r1.vss/r1.vss.sd.6-r1.vss.sd.7: mirror_bank.stk:77:48: a piece of the wire of "vss" on `t_vss_r1`
+  t_vss_r1.vss/r1.vss.sd.7-vss: mirror_bank.stk:77:48: a piece of the wire of "vss" on `t_vss_r1`
+  t_outc_r1.outc/r1.outc.sd.1.escape: mirror_bank.stk:81:49: the escape from one of `r1`'s contacts of "outc" to the wire of "outc" on `t_outc_r1`
+  t_outc_r1.outc/r1.outc.sd.2.escape: mirror_bank.stk:81:49: the escape from one of `r1`'s contacts of "outc" to the wire of "outc" on `t_outc_r1`
+  t_outc_r1.outc/r1.outc.sd.1-r1.outc.sd.2: mirror_bank.stk:81:36: a piece of the wire of "outc" on `t_outc_r1`
+  t_outc_r1.outc/r1.outc.sd.2-outc: mirror_bank.stk:81:36: a piece of the wire of "outc" on `t_outc_r1`
+  t_outd_r1.outd/r1.outd.sd.3.escape: mirror_bank.stk:82:49: the escape from one of `r1`'s contacts of "outd" to the wire of "outd" on `t_outd_r1`
+  t_outd_r1.outd/r0.outd.sd.1.escape: mirror_bank.stk:82:71: the escape from one of `r0`'s contacts of "outd" to the wire of "outd" on `t_outd_r1`
+  t_outd_r1.outd/r0.outd.sd.2.escape: mirror_bank.stk:82:71: the escape from one of `r0`'s contacts of "outd" to the wire of "outd" on `t_outd_r1`
+  t_outd_r1.outd/r0.outd.sd.3.escape: mirror_bank.stk:82:71: the escape from one of `r0`'s contacts of "outd" to the wire of "outd" on `t_outd_r1`
+  t_outd_r1.outd/r0.outd.sd.1-r1.outd.sd.3: mirror_bank.stk:82:36: a piece of the wire of "outd" on `t_outd_r1`
+  t_outd_r1.outd/r1.outd.sd.3-r0.outd.sd.3: mirror_bank.stk:82:36: a piece of the wire of "outd" on `t_outd_r1`
+  t_outd_r1.outd/r0.outd.sd.3-outd: mirror_bank.stk:82:36: a piece of the wire of "outd" on `t_outd_r1`
+  vss_r0.vss/r0.vss.sd.4.escape: mirror_bank.stk:85:58: the escape from one of `r0`'s contacts of "vss" to the wire of "vss" on `vss_r0`
+  vss_r0.vss/r0.vss.sd.5.escape: mirror_bank.stk:85:58: the escape from one of `r0`'s contacts of "vss" to the wire of "vss" on `vss_r0`
+  vss_r0.vss/r0.vss.sd.6.escape: mirror_bank.stk:85:58: the escape from one of `r0`'s contacts of "vss" to the wire of "vss" on `vss_r0`
+  vss_r0.vss/r0.vss.sd.7.escape: mirror_bank.stk:85:58: the escape from one of `r0`'s contacts of "vss" to the wire of "vss" on `vss_r0`
+  vss_r0.vss/r0.vss.sd.4-r0.vss.sd.5: mirror_bank.stk:85:46: a piece of the wire of "vss" on `vss_r0`
+  vss_r0.vss/r0.vss.sd.5-r0.vss.sd.6: mirror_bank.stk:85:46: a piece of the wire of "vss" on `vss_r0`
+  vss_r0.vss/r0.vss.sd.6-r0.vss.sd.7: mirror_bank.stk:85:46: a piece of the wire of "vss" on `vss_r0`
+  vss_r0.vss/r0.vss.sd.7-vss: mirror_bank.stk:85:46: a piece of the wire of "vss" on `vss_r0`
+  ibias_r0.ibias/r0.ibias.gate.0.escape: mirror_bank.stk:89:49: the escape from one of `r0`'s gate straps of "ibias" to the wire of "ibias" on `ibias_r0`
+  ibias_r0.ibias/r0.ibias.gate.0-ibias: mirror_bank.stk:89:35: a piece of the wire of "ibias" on `ibias_r0`
+  strap.vss.tap3-vss/tap3-shield_left: mirror_bank.stk:93:17: a piece of the strap strap.vss.tap3-vss
+  strap.vss.tap3-vss/shield_left-shield_right: mirror_bank.stk:93:17: a piece of the strap strap.vss.tap3-vss
+  strap.vss.tap3-vss/shield_right-vss: mirror_bank.stk:93:17: a piece of the strap strap.vss.tap3-vss
+  strap.vss.r5-r4/r4.vss.sd.4-r5.vss.sd.4: mirror_bank.stk:94:17: the piece of the strap strap.vss.r5-r4 from one of `r4`'s contacts of "vss" up to the one of `r5`'s contacts of "vss" that faces it
+  strap.vss.r5-r4/r4.vss.sd.5-r5.vss.sd.5: mirror_bank.stk:94:17: the piece of the strap strap.vss.r5-r4 from one of `r4`'s contacts of "vss" up to the one of `r5`'s contacts of "vss" that faces it
+  strap.vss.r5-r4/r4.vss.sd.6-r5.vss.sd.6: mirror_bank.stk:94:17: the piece of the strap strap.vss.r5-r4 from one of `r4`'s contacts of "vss" up to the one of `r5`'s contacts of "vss" that faces it
+  strap.vss.r5-r4/r4.vss.sd.7-r5.vss.sd.7: mirror_bank.stk:94:17: the piece of the strap strap.vss.r5-r4 from one of `r4`'s contacts of "vss" up to the one of `r5`'s contacts of "vss" that faces it
+  strap.vss.tap2-vss/tap2-shield_left: mirror_bank.stk:95:17: a piece of the strap strap.vss.tap2-vss
+  strap.vss.tap2-vss/shield_left-shield_right: mirror_bank.stk:95:17: a piece of the strap strap.vss.tap2-vss
+  strap.vss.tap2-vss/shield_right-vss: mirror_bank.stk:95:17: a piece of the strap strap.vss.tap2-vss
+  strap.ibias.r3-r2/r2.ibias.sd.1-r3.ibias.sd.1: mirror_bank.stk:96:17: the piece of the strap strap.ibias.r3-r2 from one of `r2`'s contacts of "ibias" up to the one of `r3`'s contacts of "ibias" that faces it
+  strap.vss.r3-r2/r2.vss.sd.4-r3.vss.sd.4: mirror_bank.stk:97:17: the piece of the strap strap.vss.r3-r2 from one of `r2`'s contacts of "vss" up to the one of `r3`'s contacts of "vss" that faces it
+  strap.vss.r3-r2/r2.vss.sd.5-r3.vss.sd.5: mirror_bank.stk:97:17: the piece of the strap strap.vss.r3-r2 from one of `r2`'s contacts of "vss" up to the one of `r3`'s contacts of "vss" that faces it
+  strap.vss.r3-r2/r2.vss.sd.6-r3.vss.sd.6: mirror_bank.stk:97:17: the piece of the strap strap.vss.r3-r2 from one of `r2`'s contacts of "vss" up to the one of `r3`'s contacts of "vss" that faces it
+  strap.vss.r3-r2/r2.vss.sd.7-r3.vss.sd.7: mirror_bank.stk:97:17: the piece of the strap strap.vss.r3-r2 from one of `r2`'s contacts of "vss" up to the one of `r3`'s contacts of "vss" that faces it
+  strap.vss.tap1-vss/tap1-shield_left: mirror_bank.stk:98:17: a piece of the strap strap.vss.tap1-vss
+  strap.vss.tap1-vss/shield_left-shield_right: mirror_bank.stk:98:17: a piece of the strap strap.vss.tap1-vss
+  strap.vss.tap1-vss/shield_right-vss: mirror_bank.stk:98:17: a piece of the strap strap.vss.tap1-vss
+  strap.vss.r1-r0/r0.vss.sd.4-r1.vss.sd.4: mirror_bank.stk:99:17: the piece of the strap strap.vss.r1-r0 from one of `r0`'s contacts of "vss" up to the one of `r1`'s contacts of "vss" that faces it
+  strap.vss.r1-r0/r0.vss.sd.5-r1.vss.sd.5: mirror_bank.stk:99:17: the piece of the strap strap.vss.r1-r0 from one of `r0`'s contacts of "vss" up to the one of `r1`'s contacts of "vss" that faces it
+  strap.vss.r1-r0/r0.vss.sd.6-r1.vss.sd.6: mirror_bank.stk:99:17: the piece of the strap strap.vss.r1-r0 from one of `r0`'s contacts of "vss" up to the one of `r1`'s contacts of "vss" that faces it
+  strap.vss.r1-r0/r0.vss.sd.7-r1.vss.sd.7: mirror_bank.stk:99:17: the piece of the strap strap.vss.r1-r0 from one of `r0`'s contacts of "vss" up to the one of `r1`'s contacts of "vss" that faces it
+  strap.vss.tap0-vss/tap0-shield_left: mirror_bank.stk:100:17: a piece of the strap strap.vss.tap0-vss
+  strap.vss.tap0-vss/shield_left-shield_right: mirror_bank.stk:100:17: a piece of the strap strap.vss.tap0-vss
+  strap.vss.tap0-vss/shield_right-vss: mirror_bank.stk:100:17: a piece of the strap strap.vss.tap0-vss
+  t_ibias_r5.ibias/r5.ibias.gate.0: mirror_bank.stk:22:51: the access from the wire of "ibias" on `t_ibias_r5` to one of `r5`'s gate straps of "ibias"
+  t_vss_r5.vss/r5.vss.sd.4: mirror_bank.stk:25:60: the access from the wire of "vss" on `t_vss_r5` to one of `r5`'s contacts of "vss"
+  t_vss_r5.vss/r5.vss.sd.5: mirror_bank.stk:25:60: the access from the wire of "vss" on `t_vss_r5` to one of `r5`'s contacts of "vss"
+  t_vss_r5.vss/r5.vss.sd.6: mirror_bank.stk:25:60: the access from the wire of "vss" on `t_vss_r5` to one of `r5`'s contacts of "vss"
+  t_vss_r5.vss/r5.vss.sd.7: mirror_bank.stk:25:60: the access from the wire of "vss" on `t_vss_r5` to one of `r5`'s contacts of "vss"
+  t_outd_r5.outd/r5.outd.sd.1: mirror_bank.stk:29:49: the access from the wire of "outd" on `t_outd_r5` to one of `r5`'s contacts of "outd"
+  t_outd_r5.outd/r5.outd.sd.2: mirror_bank.stk:29:49: the access from the wire of "outd" on `t_outd_r5` to one of `r5`'s contacts of "outd"
+  t_outd_r5.outd/r5.outd.sd.3: mirror_bank.stk:29:49: the access from the wire of "outd" on `t_outd_r5` to one of `r5`'s contacts of "outd"
+  t_outd_r5.outd/r4.outd.sd.3: mirror_bank.stk:29:71: the access from the wire of "outd" on `t_outd_r5` to one of `r4`'s contacts of "outd"
+  t_outc_r4.outc/r4.outc.sd.1: mirror_bank.stk:30:49: the access from the wire of "outc" on `t_outc_r4` to one of `r4`'s contacts of "outc"
+  t_outc_r4.outc/r4.outc.sd.2: mirror_bank.stk:30:49: the access from the wire of "outc" on `t_outc_r4` to one of `r4`'s contacts of "outc"
+  t_vss_r4.vss/r4.vss.sd.4: mirror_bank.stk:33:60: the access from the wire of "vss" on `t_vss_r4` to one of `r4`'s contacts of "vss"
+  t_vss_r4.vss/r4.vss.sd.5: mirror_bank.stk:33:60: the access from the wire of "vss" on `t_vss_r4` to one of `r4`'s contacts of "vss"
+  t_vss_r4.vss/r4.vss.sd.6: mirror_bank.stk:33:60: the access from the wire of "vss" on `t_vss_r4` to one of `r4`'s contacts of "vss"
+  t_vss_r4.vss/r4.vss.sd.7: mirror_bank.stk:33:60: the access from the wire of "vss" on `t_vss_r4` to one of `r4`'s contacts of "vss"
+  t_ibias_r4.ibias/r4.ibias.gate.0: mirror_bank.stk:37:51: the access from the wire of "ibias" on `t_ibias_r4` to one of `r4`'s gate straps of "ibias"
+  t_ibias_r3.ibias/r3.ibias.gate.0: mirror_bank.stk:39:51: the access from the wire of "ibias" on `t_ibias_r3` to one of `r3`'s gate straps of "ibias"
+  t_vss_r3.vss/r3.vss.sd.4: mirror_bank.stk:43:55: the access from the wire of "vss" on `t_vss_r3` to one of `r3`'s contacts of "vss"
+  t_vss_r3.vss/r3.vss.sd.5: mirror_bank.stk:43:55: the access from the wire of "vss" on `t_vss_r3` to one of `r3`'s contacts of "vss"
+  t_vss_r3.vss/r3.vss.sd.6: mirror_bank.stk:43:55: the access from the wire of "vss" on `t_vss_r3` to one of `r3`'s contacts of "vss"
+  t_vss_r3.vss/r3.vss.sd.7: mirror_bank.stk:43:55: the access from the wire of "vss" on `t_vss_r3` to one of `r3`'s contacts of "vss"
+  t_ibias_r3_2.ibias/r3.ibias.sd.1: mirror_bank.stk:44:61: the access from the wire of "ibias" on `t_ibias_r3_2` to one of `r3`'s contacts of "ibias"
+  t_outa_outb_r3.outa/r3.outa.sd.2: mirror_bank.stk:48:42: the access from the wire of "outa" on `t_outa_outb_r3` to one of `r3`'s contacts of "outa"
+  t_outa_outb_r3.outb/r3.outb.sd.3: mirror_bank.stk:49:54: the access from the wire of "outb" on `t_outa_outb_r3` to one of `r3`'s contacts of "outb"
+  t_outb_outa_r2.outb/r2.outb.sd.3: mirror_bank.stk:61:53: the access from the wire of "outb" on `t_outb_outa_r2` to one of `r2`'s contacts of "outb"
+  t_outb_outa_r2.outa/r2.outa.sd.2: mirror_bank.stk:62:42: the access from the wire of "outa" on `t_outb_outa_r2` to one of `r2`'s contacts of "outa"
+  t_ibias_r2.ibias/r2.ibias.sd.1: mirror_bank.stk:66:59: the access from the wire of "ibias" on `t_ibias_r2` to one of `r2`'s contacts of "ibias"
+  t_vss_r2.vss/r2.vss.sd.4: mirror_bank.stk:67:55: the access from the wire of "vss" on `t_vss_r2` to one of `r2`'s contacts of "vss"
+  t_vss_r2.vss/r2.vss.sd.5: mirror_bank.stk:67:55: the access from the wire of "vss" on `t_vss_r2` to one of `r2`'s contacts of "vss"
+  t_vss_r2.vss/r2.vss.sd.6: mirror_bank.stk:67:55: the access from the wire of "vss" on `t_vss_r2` to one of `r2`'s contacts of "vss"
+  t_vss_r2.vss/r2.vss.sd.7: mirror_bank.stk:67:55: the access from the wire of "vss" on `t_vss_r2` to one of `r2`'s contacts of "vss"
+  t_ibias_r2_2.ibias/r2.ibias.gate.0: mirror_bank.stk:72:53: the access from the wire of "ibias" on `t_ibias_r2_2` to one of `r2`'s gate straps of "ibias"
+  ibias_r1.ibias/r1.ibias.gate.0: mirror_bank.stk:74:49: the access from the wire of "ibias" on `ibias_r1` to one of `r1`'s gate straps of "ibias"
+  t_vss_r1.vss/r1.vss.sd.4: mirror_bank.stk:77:60: the access from the wire of "vss" on `t_vss_r1` to one of `r1`'s contacts of "vss"
+  t_vss_r1.vss/r1.vss.sd.5: mirror_bank.stk:77:60: the access from the wire of "vss" on `t_vss_r1` to one of `r1`'s contacts of "vss"
+  t_vss_r1.vss/r1.vss.sd.6: mirror_bank.stk:77:60: the access from the wire of "vss" on `t_vss_r1` to one of `r1`'s contacts of "vss"
+  t_vss_r1.vss/r1.vss.sd.7: mirror_bank.stk:77:60: the access from the wire of "vss" on `t_vss_r1` to one of `r1`'s contacts of "vss"
+  t_outc_r1.outc/r1.outc.sd.1: mirror_bank.stk:81:49: the access from the wire of "outc" on `t_outc_r1` to one of `r1`'s contacts of "outc"
+  t_outc_r1.outc/r1.outc.sd.2: mirror_bank.stk:81:49: the access from the wire of "outc" on `t_outc_r1` to one of `r1`'s contacts of "outc"
+  t_outd_r1.outd/r1.outd.sd.3: mirror_bank.stk:82:49: the access from the wire of "outd" on `t_outd_r1` to one of `r1`'s contacts of "outd"
+  t_outd_r1.outd/r0.outd.sd.1: mirror_bank.stk:82:71: the access from the wire of "outd" on `t_outd_r1` to one of `r0`'s contacts of "outd"
+  t_outd_r1.outd/r0.outd.sd.2: mirror_bank.stk:82:71: the access from the wire of "outd" on `t_outd_r1` to one of `r0`'s contacts of "outd"
+  t_outd_r1.outd/r0.outd.sd.3: mirror_bank.stk:82:71: the access from the wire of "outd" on `t_outd_r1` to one of `r0`'s contacts of "outd"
+  vss_r0.vss/r0.vss.sd.4: mirror_bank.stk:85:58: the access from the wire of "vss" on `vss_r0` to one of `r0`'s contacts of "vss"
+  vss_r0.vss/r0.vss.sd.5: mirror_bank.stk:85:58: the access from the wire of "vss" on `vss_r0` to one of `r0`'s contacts of "vss"
+  vss_r0.vss/r0.vss.sd.6: mirror_bank.stk:85:58: the access from the wire of "vss" on `vss_r0` to one of `r0`'s contacts of "vss"
+  vss_r0.vss/r0.vss.sd.7: mirror_bank.stk:85:58: the access from the wire of "vss" on `vss_r0` to one of `r0`'s contacts of "vss"
+  ibias_r0.ibias/r0.ibias.gate.0: mirror_bank.stk:89:49: the access from the wire of "ibias" on `ibias_r0` to one of `r0`'s gate straps of "ibias"

@@ -1,0 +1,56 @@
+
+Circuit 1 cell ppolyf_u_1k and Circuit 2 cell ppolyf_u_1k are black boxes.
+Warning: Equate pins:  cell ppolyf_u_1k is a placeholder, treated as a black box.
+Warning: Equate pins:  cell ppolyf_u_1k is a placeholder, treated as a black box.
+
+Subcircuit pins:
+Circuit 1: ppolyf_u_1k                     |Circuit 2: ppolyf_u_1k                     
+-------------------------------------------|-------------------------------------------
+1                                          |1                                          
+2                                          |2                                          
+3                                          |3                                          
+---------------------------------------------------------------------------------------
+Cell pin lists are equivalent.
+Device classes ppolyf_u_1k and ppolyf_u_1k are equivalent.
+
+Class voltage_divider_23ceb2d91843 (0):  Merged 1 series devices.
+Class voltage_divider_23ceb2d91843 (1):  Merged 1 series devices.
+Subcircuit summary:
+Circuit 1: voltage_divider_23ceb2d91843    |Circuit 2: voltage_divider_23ceb2d91843    
+-------------------------------------------|-------------------------------------------
+ppolyf_u_1k (3->2)                         |ppolyf_u_1k (3->2)                         
+Number of devices: 2                       |Number of devices: 2                       
+Number of nets: 3                          |Number of nets: 3                          
+---------------------------------------------------------------------------------------
+Netlists match uniquely with property errors.
+ppolyf_u_1k:0 vs. ppolyf_u_1k:R0:
+ r_length circuit1: 1.2e-05   circuit2: 8e-06   (delta=40%, cutoff=1%)
+Circuit 1 parallel/series network does not match Circuit 2
+Circuit 1 instance ppolyf_u_1k:0 network:
+  r_length = 1.2e-05
+  r_width = 1e-06
+  S = 1
+Circuit 2 instance ppolyf_u_1k:R0 network:
+  m = 1
+  r_length = 8e-06
+  r_width = 1e-06
++
+  m = 1
+  r_length = 6e-06
+  r_width = 3e-06
+
+Subcircuit pins:
+Circuit 1: voltage_divider_23ceb2d91843    |Circuit 2: voltage_divider_23ceb2d91843    
+-------------------------------------------|-------------------------------------------
+vin                                        |vin                                        
+vss                                        |vss                                        
+out                                        |out                                        
+---------------------------------------------------------------------------------------
+Cell pin lists are equivalent.
+Device classes voltage_divider_23ceb2d91843 and voltage_divider_23ceb2d91843 are equivalent.
+
+Final result: Circuits match uniquely.
+Property errors were found.
+
+The following cells had property errors:
+ voltage_divider_23ceb2d91843

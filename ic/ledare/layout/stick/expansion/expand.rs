@@ -63,9 +63,13 @@
 //! statements and the cuts, `expand` refuses at its place until they draw
 //! it, so that no graph leaves out what its diagram says; but an `above`
 //! between two joins of one column in two frames, which the column's segment
-//! states. It refuses, besides, only what needs the placed rows to see:
-//! what it can't draw that the text alone shows, `resolve` refuses
-//! (stick_format.md, "Each variant checks", "Drawing").
+//! states. Only a test may have them left out, and says which
+//! ([`expand_leaving_out`], [`NotYet`]): 2c's harness, which draws the seven
+//! example diagrams through the lowering, `finish`, DRC and LVS before those
+//! steps land. Each of 2d to 2f removes its kind, and 2f the option. It
+//! refuses, besides, only what needs the placed rows to see: what it can't
+//! draw that the text alone shows, `resolve` refuses (stick_format.md, "Each
+//! variant checks", "Drawing").
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -97,6 +101,72 @@ use stations::Station;
 /// widens a gap, with `facts`, what its checks read of its block; or the
 /// diagnostics, at the diagram's places, of what it refuses.
 pub fn expand(variant: &Variant, rows: &Rows, facts: &Facts) -> Result<Expanded, Vec<Diagnostic>> {
+    expand_leaving_out(variant, rows, facts, &BTreeSet::new())
+}
+
+/// What steps 2d to 2f draw, which [`expand`] refuses until they do, by
+/// kind, each the step's that draws it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum NotYet {
+    /// `left_of` and `above`, which 2d draws.
+    Orders,
+    /// The symmetry statements, which 2e draws.
+    Symmetry,
+    /// The statements but the orders and the gaps, which 2f draws.
+    Statements,
+    /// A join's `cuts`, or its wire's, rail's or strap's, which 2f draws.
+    Cuts,
+}
+
+impl NotYet {
+    /// Every kind, in the order of their steps.
+    pub const ALL: [NotYet; 4] = [
+        NotYet::Orders,
+        NotYet::Symmetry,
+        NotYet::Statements,
+        NotYet::Cuts,
+    ];
+
+    /// Its word, as `stick_expand --leave-out` takes it.
+    pub fn word(self) -> &'static str {
+        match self {
+            NotYet::Orders => "orders",
+            NotYet::Symmetry => "symmetry",
+            NotYet::Statements => "statements",
+            NotYet::Cuts => "cuts",
+        }
+    }
+
+    /// The kind of `word`, `None` for no kind's.
+    pub fn of_word(word: &str) -> Option<NotYet> {
+        NotYet::ALL.into_iter().find(|kind| kind.word() == word)
+    }
+}
+
+/// The kinds of what steps 2d to 2f draw that `variant` holds, which
+/// [`expand`] refuses.
+pub fn not_yet_held(variant: &Variant) -> BTreeSet<NotYet> {
+    not_yet(variant).into_iter().map(|(kind, _)| kind).collect()
+}
+
+/// The graph that [`expand`] makes, with what `variant` holds of the kinds
+/// of `leave_out` left out rather than refused: for tests alone, which say
+/// what they leave out ([`not_yet_held`] gives what that is), as 2c's
+/// harness draws the seven example diagrams through the lowering, `finish`,
+/// DRC and LVS before 2d to 2f draw those kinds (proposals/stick_blocks.md,
+/// "The harness"). The graph then leaves out what the diagram says, which
+/// `expand` never does.
+pub fn expand_leaving_out(
+    variant: &Variant,
+    rows: &Rows,
+    facts: &Facts,
+    leave_out: &BTreeSet<NotYet>,
+) -> Result<Expanded, Vec<Diagnostic>> {
+    let refused = not_yet(variant)
+        .into_iter()
+        .filter(|(kind, _)| !leave_out.contains(kind))
+        .map(|(_, diagnostic)| diagnostic)
+        .collect();
     let placed = Placed::new(rows);
     let lines = Lines::new(variant);
     let mut expander = Expander {
@@ -113,7 +183,7 @@ pub fn expand(variant: &Variant, rows: &Rows, facts: &Facts) -> Result<Expanded,
         accesses: Vec::new(),
         names: BTreeMap::new(),
         pins: BTreeSet::new(),
-        diagnostics: not_yet(variant),
+        diagnostics: refused,
     };
     if !expander.diagnostics.is_empty() {
         return Err(expander.diagnostics);
@@ -176,21 +246,24 @@ fn all_straps(variant: &Variant) -> impl Iterator<Item = &Strap> {
 }
 
 /// What the steps after 2b expand, which `expand` refuses until they do,
-/// each at its place.
-fn not_yet(variant: &Variant) -> Vec<Diagnostic> {
+/// each at its place, with its kind.
+fn not_yet(variant: &Variant) -> Vec<(NotYet, Diagnostic)> {
     let mut found = Vec::new();
-    let mut refuse = |range: Span, what: &str, step: &str| {
-        found.push(Diagnostic::new(
-            range,
-            format!(
-                "the expansion doesn't draw {what} yet, which step {step} of \
-                 proposals/stick_blocks.md adds"
+    let mut refuse = |kind: NotYet, range: Span, what: &str, step: &str| {
+        found.push((
+            kind,
+            Diagnostic::new(
+                range,
+                format!(
+                    "the expansion doesn't draw {what} yet, which step {step} of \
+                     proposals/stick_blocks.md adds"
+                ),
             ),
         ));
     };
     let mut cuts = |range: Span, set: Option<stick_frontend::variant::Cuts>| {
         if set.is_some() {
-            refuse(range, "a join's `cuts`", "2f");
+            refuse(NotYet::Cuts, range, "a join's `cuts`", "2f");
         }
     };
     for thing in &variant.things {
@@ -227,7 +300,12 @@ fn not_yet(variant: &Variant) -> Vec<Diagnostic> {
     }
     for &frame in &variant.frames {
         for symmetry in &variant.frame(frame).symmetry {
-            refuse(symmetry.range, "a symmetry statement", "2e");
+            refuse(
+                NotYet::Symmetry,
+                symmetry.range,
+                "a symmetry statement",
+                "2e",
+            );
         }
     }
     for statement in &variant.statements {
@@ -238,12 +316,12 @@ fn not_yet(variant: &Variant) -> Vec<Diagnostic> {
             // orders the column's segments, which 2b draws.
             StatementKind::Above { a, b, .. } if stations::orders_a_column(variant, a, b) => {}
             StatementKind::LeftOf { .. } | StatementKind::Above { .. } => {
-                refuse(statement.range, "an order", "2d");
+                refuse(NotYet::Orders, statement.range, "an order", "2d");
             }
-            _ => refuse(statement.range, "this statement", "2f"),
+            _ => refuse(NotYet::Statements, statement.range, "this statement", "2f"),
         }
     }
-    found.sort_by_key(|d| (d.range.start, d.range.end));
+    found.sort_by_key(|(_, d)| (d.range.start, d.range.end));
     found
 }
 

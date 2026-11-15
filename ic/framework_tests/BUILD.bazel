@@ -1693,3 +1693,280 @@ py_test(
         "@rules_python//python/runfiles",
     ],
 )
+
+# The harness that draws the seven diagrams end to end, in each declared
+# variant of their blocks that they pass in (proposals/stick_blocks.md,
+# "The harness"): the rows placed from step 1's declarations, the graph
+# that stick_expand makes on them, lowered once, the cell finished and
+# checked by DRC and LVS (stick_layouts.py), and the variants that fail,
+# each with what it fails with (stick_layouts_failures.py). It imports the
+# blocks by name: each test depends on its block's.
+py_library(
+    name = "stick_layouts",
+    testonly = True,
+    srcs = [
+        "stick_layouts.py",
+        "stick_layouts_failures.py",
+    ],
+    deps = [
+        "//ic/ledare/layout",
+        "//ic/ledare/layout:cells",
+        "//ic/ledare/layout:dummies",
+        "//ic/ledare/layout:gds",
+        "//ic/ledare/layout/routing",
+        "//ic/ledare/layout/rows:placement_py_pb2",
+        "//ic/ledare/layout/stick/expansion:expansion_py_pb2",
+        "//ic/ledare/pdk",
+        "//ic/ledare/signoff/drc:drc_check",
+        "//ic/ledare/signoff/lvs:lvs_check",
+        "//tools/python:protobuf",
+    ],
+)
+
+# The block's targets that the harness imports of each diagram's block:
+# its layout generator, and each variant's parameters library.
+_STICK_BLOCK_DEPS = {
+    block: [
+        "//ic/blocks/folded_cascode:folded_cascode_library" if block == "folded_cascode" else "//ic/blocks/" + block,
+    ] + [
+        "//ic/blocks/%s:%s_parameters" % (block, variant)
+        for variant in _STICK_VARIANTS[block]
+    ]
+    for block in _STICK_DIAGRAMS
+}
+
+# Each variant's files as the harness takes them (stick_layouts.Variant):
+# its diagram's declarations, then what stick_expand reads of it.
+_STICK_LAYOUT_FILES = {
+    key: ["stick/%s_%s_declarations.binpb" % (
+        key[1],
+        key[2],
+    )] + files
+    for key, files in _STICK_DECLARATIONS.items()
+}
+
+# Each block's variants on each PDK that the diagram passes in.
+_STICK_CHECKED = {
+    (block, pdk): [v for (b, v, p) in _STICK_DECLARATIONS if b == block and p == pdk]
+    for block, (_, pdks) in _STICK_DIAGRAMS.items()
+    for pdk in pdks
+    if (block, pdk) != ("miller_ota", "sky130A")
+}
+
+# Each block's variants on each PDK drawn once by the harness, checked
+# against the list, the cells that they lower held to the test's golden,
+# golden/stick_<block>_<pdk>_layouts.txtpb, which `--update` writes, and
+# checked by DRC and LVS (stick_layouts_check_test.py). Tagged
+# layout_golden, so that golden_update writes their goldens.
+#
+# Each block's tests' size, which its PDKs' tests share, by the longest
+# that they took in four runs that started at load averages of 2 to 9.7 on
+# 32 cores (2026-11-15), of the twelve at once, alone or beside the other
+# stick tests, and decisions/netlists_and_simulation.md, "A test's size is
+# the least whose timeout ...": the current DAC's 262 s on gf180mcuD and
+# 252 s on sky130A and the buck stage's 124 and 230 s, so enormous, as four
+# times 230 s is more than large's 900 s; the StrongARM's 76 s on each, so
+# large; the mirror bank's 59 and 63 s, so medium; and the folded cascode's,
+# the Miller OTA's and the voltage divider's, at most 8 s, so small. Nearly
+# all of each is the lowering (stick_layouts.stage_times in each test's
+# log): the voltage divider's variants, the only ones that reach DRC and
+# LVS, took under 1 s for each. The twelve took 1068 s of CPU in all. A
+# block's variants on a PDK are one test, unsharded, as its golden holds
+# only those that lower: the slowest, the buck stage's and the current
+# DAC's, are one variant each.
+_STICK_CHECK_SIZES = {
+    "buck_stage": "enormous",
+    "current_dac": "enormous",
+    "folded_cascode": "small",
+    "miller_ota": "small",
+    "mirror_bank": "medium",
+    "strongarm": "large",
+    "voltage_divider": "small",
+}
+
+[
+    py_test(
+        name = "stick_%s_check_test_%s" % (block, pdk),
+        size = _STICK_CHECK_SIZES[block],
+        srcs = ["stick_layouts_check_test.py"],
+        args = [
+            "--golden=$(rlocationpath golden/stick_%s_%s_layouts.txtpb)" % (block, pdk),
+            "--source=ic/framework_tests/golden/stick_%s_%s_layouts.txtpb" % (block, pdk),
+            "--target=//ic/framework_tests:stick_%s_check_test_%s" % (block, pdk),
+            "--stick_expand=$(rlocationpath //ic/ledare/layout/stick/expansion:stick_expand)",
+            "--pdk-descriptors=$(rlocationpath //ic/ledare/layout/stick/frontend:pdk_descriptors)",
+            "--magic=$(rlocationpath //tools/magic)",
+            "--netgen=$(rlocationpath @eda//:netgen)",
+            "--diagram=%s:$(rlocationpath stick/%s.stk):$(rlocationpath :%s_parameters_descriptors):%s:%s" % (
+                block,
+                block,
+                block,
+                _STICK_DIAGRAMS[block][0],
+                ",".join(_STICK_DIAGRAMS[block][1]),
+            ),
+        ] + [
+            "--variant=%s:%s:%s:%s" % (
+                block,
+                variant,
+                pdk,
+                ":".join([
+                    "$(rlocationpath %s)" % f
+                    for f in _STICK_LAYOUT_FILES[(block, variant, pdk)]
+                ]),
+            )
+            for variant in variants
+        ],
+        data = [
+            "golden/stick_%s_%s_layouts.txtpb" % (block, pdk),
+            "stick/%s.stk" % block,
+            ":%s_parameters_descriptors" % block,
+            "//ic/ledare/layout/stick/expansion:stick_expand",
+            "//ic/ledare/layout/stick/frontend:pdk_descriptors",
+            "//tools/magic",
+            "@eda//:netgen",
+        ] + depset([
+            f
+            for variant in variants
+            for f in _STICK_LAYOUT_FILES[(block, variant, pdk)]
+        ]).to_list(),
+        main = "stick_layouts_check_test.py",
+        tags = ["layout_golden"],
+        deps = [
+            ":stick_layouts",
+            "//ic/ledare/layout:block_golden",
+            "//ic/ledare/layout:fingers",
+            "//ic/ledare/layout:golden",
+            "//ic/ledare/pdk:%s_verification" % pdk,
+            "@rules_python//python/runfiles",
+        ] + _STICK_BLOCK_DEPS[block],
+    )
+    for (block, pdk), variants in _STICK_CHECKED.items()
+]
+
+# A golden of the seven diagrams' expansions in each of their 20 variants,
+# without lowering, a text file each in golden/stick_expansions/
+# (stick_expansions_golden_test.py), so that a change to a variant's graph
+# shows in review even while its lowering fails. Small: its 20 expansions,
+# each placing its rows and running stick_expand, took 2.5 s in all
+# (2026-11-15).
+py_test(
+    name = "stick_expansions_golden",
+    size = "small",
+    srcs = ["stick_expansions_golden_test.py"],
+    args = [
+        "--stick_expand=$(rlocationpath //ic/ledare/layout/stick/expansion:stick_expand)",
+        "--pdk-descriptors=$(rlocationpath //ic/ledare/layout/stick/frontend:pdk_descriptors)",
+    ] + [
+        "--diagram=%s:$(rlocationpath stick/%s.stk):$(rlocationpath :%s_parameters_descriptors):%s:%s" % (
+            block,
+            block,
+            block,
+            message,
+            ",".join(pdks),
+        )
+        for block, (message, pdks) in _STICK_DIAGRAMS.items()
+    ] + [
+        "--variant=%s:%s:%s:%s" % (
+            block,
+            variant,
+            pdk,
+            ":".join(["$(rlocationpath %s)" % f for f in files]),
+        )
+        for (block, variant, pdk), files in _STICK_LAYOUT_FILES.items()
+    ] + [
+        "--file=$(rlocationpath %s)" % f
+        for f in glob(
+            ["golden/stick_expansions/*.txt"],
+            allow_empty = True,
+        )
+    ],
+    data = [
+        "//ic/ledare/layout/stick/expansion:stick_expand",
+        "//ic/ledare/layout/stick/frontend:pdk_descriptors",
+    ] + [
+        "stick/%s.stk" % block
+        for block in _STICK_DIAGRAMS
+    ] + [
+        ":%s_parameters_descriptors" % block
+        for block in _STICK_DIAGRAMS
+    ] + glob(
+        ["golden/stick_expansions/*.txt"],
+        allow_empty = True,
+    ) + depset([f for files in _STICK_LAYOUT_FILES.values() for f in files]).to_list(),
+    main = "stick_expansions_golden_test.py",
+    tags = ["layout_golden"],
+    deps = [
+        ":stick_layouts",
+        "@rules_python//python/runfiles",
+    ] + depset([d for deps in _STICK_BLOCK_DEPS.values() for d in deps]).to_list(),
+)
+
+# The comparison of each variant's layout drawn from its diagram with its
+# block's picture layout: the cell's area, and per net the graph's vias and
+# segments by layer (stick_layouts_compare.py). No test: run it with
+# `bazel run`, and give its table in the MR's description.
+py_binary(
+    name = "stick_layouts_compare",
+    testonly = True,
+    srcs = ["stick_layouts_compare.py"],
+    args = [
+        "--stick_expand=$(rlocationpath //ic/ledare/layout/stick/expansion:stick_expand)",
+        "--pdk-descriptors=$(rlocationpath //ic/ledare/layout/stick/frontend:pdk_descriptors)",
+    ] + [
+        "--diagram=%s:$(rlocationpath stick/%s.stk):$(rlocationpath :%s_parameters_descriptors):%s:%s" % (
+            block,
+            block,
+            block,
+            message,
+            ",".join(pdks),
+        )
+        for block, (message, pdks) in _STICK_DIAGRAMS.items()
+    ] + [
+        "--variant=%s:%s:%s:%s" % (
+            block,
+            variant,
+            pdk,
+            ":".join(["$(rlocationpath %s)" % f for f in files]),
+        )
+        for (block, variant, pdk), files in _STICK_LAYOUT_FILES.items()
+    ],
+    data = [
+        "//ic/ledare/layout/stick/expansion:stick_expand",
+        "//ic/ledare/layout/stick/frontend:pdk_descriptors",
+    ] + [
+        "stick/%s.stk" % block
+        for block in _STICK_DIAGRAMS
+    ] + [
+        ":%s_parameters_descriptors" % block
+        for block in _STICK_DIAGRAMS
+    ] + depset([f for files in _STICK_LAYOUT_FILES.values() for f in files]).to_list(),
+    deps = [
+        ":stick_layouts",
+        "//ic/ledare/layout:cells",
+        "//ic/ledare/layout/routing",
+        "//ic/ledare/layout/routing/lowering",
+        "//ic/ledare/pdk",
+        "@rules_python//python/runfiles",
+    ] + depset([d for deps in _STICK_BLOCK_DEPS.values() for d in deps]).to_list(),
+)
+
+# The harness's own functions, without a block, on real reports of netgen
+# (netgen_reports/), and that the failure list names only the variants that
+# it draws (stick_layouts_test.py).
+py_test(
+    name = "stick_layouts_test",
+    size = "small",
+    srcs = ["stick_layouts_test.py"],
+    args = [
+        "--variant=%s:%s:%s" % key
+        for key in _STICK_LAYOUT_FILES
+    ],
+    data = glob(["netgen_reports/*.report"]),
+    deps = [
+        ":stick_layouts",
+        ":stick_layouts_compare",
+        "//ic/ledare/layout:cells",
+        "//ic/ledare/layout/routing",
+        "@rules_python//python/runfiles",
+    ],
+)

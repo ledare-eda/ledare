@@ -1,9 +1,10 @@
 # Proposal: blocks drawn from stick diagrams, and the pictures removed
 
-Status: proposed; steps 1, 1b, 2a and 2b are built, the rest isn't. Step 2 is
-detailed below into six MRs, 2a to 2f ([Step 2 in detail](#step-2-in-detail));
-steps 3 to 7 are to be detailed as step 2 lands. What step 2 needs has landed:
-Stick's front end ([done/stick.md](done/stick.md)), the rows' placement in Rust
+Status: proposed; steps 1, 1b, 2a, 2b and 2c are built, the rest isn't. Step 2
+is detailed below into six MRs, 2a to 2f
+([Step 2 in detail](#step-2-in-detail)); steps 3 to 7 are to be detailed as step
+2 lands. What step 2 needs has landed: Stick's front end
+([done/stick.md](done/stick.md)), the rows' placement in Rust
 ([done/rows_in_rust.md](done/rows_in_rust.md)), which reads `declarations.proto`
 and gives the placed rows (`placed.proto`), and the general IR and its messages
 ([lowering.md](lowering.md), steps 10 and 11).
@@ -450,7 +451,10 @@ the seven from theirs, which 2c builds and every later MR runs:
   the graph lowered once, through the caller's side of the lowering
   (routing/lowered.py's `apply_lowering`), with the rows' pins and objects
   (`objects_of`), as `draw` lowers a picture's; and the cell finished. The
-  parameters' `single_cuts` aren't stated: the diagram states its own.
+  parameters' `single_cuts` aren't stated: the diagram states its own. Until 2d
+  to 2f draw them, `stick_expand` leaves out, for the harness alone, the orders,
+  the symmetry statements, the other statements and the cuts, and says which a
+  variant holds, which its list's entry records (2a, above).
 - **The tests,** `stick_<block>_check_test_<pdk>`, one for each block and PDK:
   each variant drawn, finished, and checked by DRC and LVS as
   `current_mirror_check_test` checks a cell that no block draws (`drc_check`,
@@ -462,14 +466,19 @@ the seven from theirs, which 2c builds and every later MR runs:
   it fails: placement, the expansion, the lowering, `finish`, DRC or LVS; what
   it fails with there, which the test pins whole: the diagnostics or the error's
   text, `finish`'s problems, DRC's violations by rule with their counts, or
-  LVS's mismatches; and why. The test is strict both ways, as
-  stick_diagrams_test's `_STICK_FAILURES` is: a listed variant that passes,
-  fails at another stage or with anything else, and an entry for a variant that
-  isn't drawn, fail it. So a regression within a failing variant shows, and the
-  test stays green as 2c to 2f empty the list.
+  LVS's mismatches; what its graph was lowered without; and why. A variant that
+  passes every stage with part of its diagram left out is listed too, with no
+  stage, so that the list is empty only when every variant passes whole. The
+  test is strict both ways, as stick_diagrams_test's `_STICK_FAILURES` is: a
+  listed variant that passes, fails at another stage or with anything else, and
+  an entry for a variant that isn't drawn, fail it. So a regression within a
+  failing variant shows, and the test stays green as 2c to 2f empty the list.
 - **A golden** of each block's layouts drawn from its diagram, as the size
   variants' are (`layout_golden_test`), so that a change that moves one shows in
-  review.
+  review: each check test holds the cells that it lowers to a golden file of its
+  own, which it writes with `--update`, so that each variant is lowered once;
+  and a golden of each variant's expansion as text, without lowering, shows a
+  change to its graph while its lowering fails.
 - **The comparison,** `stick_layouts_compare`, run with `bazel run`, no test:
   for each variant, the cell's area and, by net, the graph's vias and its
   segments by layer, drawn from the diagram and from the block's picture as the
@@ -577,8 +586,17 @@ than about 3,000 lines, as the pictures' functions that it follows are about
   statements but the gaps), so that no graph leaves out what its diagram says;
   each MR lifts its own. So `stick_expand` refused each of the seven diagrams
   until 2b, and after 2b refuses each for the statements of 2d to 2f that it
-  holds. Its fixtures are on gf180mcuD alone, and none labels a wire, which only
-  a statement's naming it allows; both wait for later MRs.
+  holds. So that the harness shows the lowering, `finish`, DRC and LVS before
+  2f, 2c adds a way for a test alone to have them left out, and say so:
+  `stick_expansion::expand_leaving_out` and `stick_expand --leave-out=` of the
+  kinds `orders`, `symmetry`, `statements` and `cuts`, which prints
+  `left out: <kind>` for each that the variant holds. The default leaves out
+  nothing, so that the expansion's contract stays that no graph silently leaves
+  out what its diagram says. The harness passes the kinds not built yet, and
+  each entry of its list records what its variant was lowered without; 2d, 2e
+  and 2f each remove their kind from the harness's set, and 2f deletes the
+  option. Its fixtures are on gf180mcuD alone, and none labels a wire, which
+  only a statement's naming it allows; both wait for later MRs.
 - **2b. The rest of the geometry.** The columns and their joins with wires,
   rails and straps, the landings in brackets, `over`, the rails and their
   continuation, the straps, the diodes and the joins of two rows, the passive
@@ -612,7 +630,23 @@ than about 3,000 lines, as the pictures' functions that it follows are about
   comparison. It comes after step 1b, so that the Miller OTA's rows place. Done
   when the harness draws the seven in their 20 variants, each passing or listed
   with its stage, what it fails with and why, and the MR's description gives the
-  comparison's table and the tests' measured times.
+  comparison's table and the tests' measured times. Built:
+  `Layout.place_declarations` (ic/ledare/layout/rows/from_message.py), tested in
+  `//ic/ledare/layout:place_declarations_test`, by which lowered_test.py now
+  places its rows, rows/declared.py staying for stick_declarations_test;
+  `expand_leaving_out` and `stick_expand --leave-out` (2a, above); and in
+  `ic/framework_tests` the harness (stick_layouts.py), its tests
+  `stick_<block>_check_test_<pdk>`, the list (stick_layouts_failures.py), the
+  goldens of the cells that lower, which those tests hold, and of the expansions
+  as text, without lowering (`stick_expansions_golden`), and
+  `stick_layouts_compare`. Of the 20 variants, the voltage divider's eight pass
+  `finish`, DRC and LVS, six of them with their `width` statement or a via's
+  `cuts` left out; the other twelve fail at the lowering: the Miller OTA's, the
+  folded cascode's and the StrongARM's four tracks' for a free end, which needs
+  2e's correspondences, and the buck stage's, the current DAC's, the mirror
+  bank's and the StrongARM's at the solve's work limit, which 2d's orders and
+  2e's correspondences narrow (Open questions, "A diagram that the solve can't
+  lower within its work limit").
 - **2d. The written order.** The orders that stick_format.md's "What the order
   binds" says the lowering keeps, as the graph's orders between the things'
   nodes, segments and the rows' bounds: two columns whose metal on one layer
@@ -628,7 +662,8 @@ than about 3,000 lines, as the pictures' functions that it follows are about
   that the rows order the other way. Done when each fixture's graph orders
   exactly the pairs that its text binds, one fixture for each kind, and one with
   a pair that its text doesn't bind and that the graph doesn't order; and the
-  harness's list and comparison are updated.
+  harness's list and comparison are updated, `orders` gone from what it leaves
+  out.
 - **2e. The symmetry statements.** The `Variant` carries each statement's images
   and its points that are their own images; `Facts::MatchGroup` holds whether a
   group asks for a common centroid or for equal second moments, which its
@@ -643,7 +678,8 @@ than about 3,000 lines, as the pictures' functions that it follows are about
   same lines, and of each refusal pins its pairs; when the centroids' fixtures
   tell a group that asks for a common centroid, one that asks for equal second
   moments and one that asks for neither apart, the last not refused; and when
-  the harness's list and comparison are updated.
+  the harness's list and comparison are updated, `symmetry` gone from what it
+  leaves out.
 - **2f. The statements and the cuts.** Each statement of stick_format.md's
   "Other statements" and "Stating a choice" but `require` and the gaps, as
   statements.proto's, and in the graph those that the IR holds: `shield`,
@@ -651,7 +687,8 @@ than about 3,000 lines, as the pictures' functions that it follows are about
   `allow_unrelated_conductors`, `width`, `single_cuts`, `cuts = ` on a join,
   wire, rail or strap (statements of single cuts at vias and of two cuts along
   an axis), `cut_choices`, `abut` and `pins_at`; the statements that the rows
-  draw by, which step 1's action gives beside its declarations. Done when a
+  draw by, which step 1's action gives beside its declarations; and the
+  expansion's option to leave out what it doesn't draw deleted. Done when a
   fixture of each pins its statements, and the harness's list is empty: step 2
   is done, as [Acceptance](#acceptance) says.
 

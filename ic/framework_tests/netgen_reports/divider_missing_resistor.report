@@ -1,0 +1,67 @@
+
+Circuit 1 cell ppolyf_u_1k and Circuit 2 cell ppolyf_u_1k are black boxes.
+Warning: Equate pins:  cell ppolyf_u_1k is a placeholder, treated as a black box.
+Warning: Equate pins:  cell ppolyf_u_1k is a placeholder, treated as a black box.
+
+Subcircuit pins:
+Circuit 1: ppolyf_u_1k                     |Circuit 2: ppolyf_u_1k                     
+-------------------------------------------|-------------------------------------------
+1                                          |1                                          
+2                                          |2                                          
+3                                          |3                                          
+---------------------------------------------------------------------------------------
+Cell pin lists are equivalent.
+Device classes ppolyf_u_1k and ppolyf_u_1k are equivalent.
+
+Cell voltage_divider_23ceb2d91843 (1) disconnected node: out
+Class voltage_divider_23ceb2d91843 (0):  Merged 1 series devices.
+Class voltage_divider_23ceb2d91843 (1):  Merged 1 series devices.
+Cell voltage_divider_23ceb2d91843 (1) disconnected node: out
+Subcircuit summary:
+Circuit 1: voltage_divider_23ceb2d91843    |Circuit 2: voltage_divider_23ceb2d91843    
+-------------------------------------------|-------------------------------------------
+ppolyf_u_1k (3->2)                         |ppolyf_u_1k (2->1) **Mismatch**            
+Number of devices: 2 **Mismatch**          |Number of devices: 1 **Mismatch**          
+Number of nets: 3 **Mismatch**             |Number of nets: 2 **Mismatch**             
+---------------------------------------------------------------------------------------
+NET mismatches: Class fragments follow (with fanout counts):
+Circuit 1: voltage_divider_23ceb2d91843    |Circuit 2: voltage_divider_23ceb2d91843    
+
+---------------------------------------------------------------------------------------
+Net: vss                                   |(no matching net)                          
+  ppolyf_u_1k/3 = 2                        |                                           
+  ppolyf_u_1k/(1|2) = 1                    |                                           
+---------------------------------------------------------------------------------------
+
+---------------------------------------------------------------------------------------
+Net: vin                                   |Net: vin                                   
+  ppolyf_u_1k/(1|2) = 1                    |  ppolyf_u_1k/(1|2) = 1                    
+---------------------------------------------------------------------------------------
+
+---------------------------------------------------------------------------------------
+Net: out                                   |Net: vss                                   
+  ppolyf_u_1k/(1|2) = 2                    |  ppolyf_u_1k/(1|2) = 1                    
+                                           |  ppolyf_u_1k/3 = 1                        
+---------------------------------------------------------------------------------------
+DEVICE mismatches: Class fragments follow (with node fanout counts):
+Circuit 1: voltage_divider_23ceb2d91843    |Circuit 2: voltage_divider_23ceb2d91843    
+
+---------------------------------------------------------------------------------------
+Instance: ppolyf_u_1k:0                    |Instance: ppolyf_u_1k:R0                   
+  (1,2) = (2,1)                            |  (1,2) = (2,1)                            
+  3 = 3                                    |  3 = 2                                    
+                                           |                                           
+Instance: ppolyf_u_1k:1                    |(no matching instance)                     
+  (1,2) = (3,2)                            |                                           
+  3 = 3                                    |                                           
+                                           |                                           
+---------------------------------------------------------------------------------------
+Netlists do not match.
+
+Subcircuit pins:
+Circuit 1: voltage_divider_23ceb2d91843    |Circuit 2: voltage_divider_23ceb2d91843    
+-------------------------------------------|-------------------------------------------
+Cell pin lists are equivalent.
+Device classes voltage_divider_23ceb2d91843 and voltage_divider_23ceb2d91843 are equivalent.
+
+Final result: Netlists do not match.

@@ -122,6 +122,8 @@ from ic.ledare.layout.devices import mos, passives, primitives
 from ic.ledare.layout.errors import LayoutError
 from ic.ledare.layout.fill import fill_exclusion
 from ic.ledare.layout.geometry import Rect, Transform
+from ic.ledare.layout.rows import declarations_pb2 as rows_declarations_pb2
+from ic.ledare.layout.rows import from_message as rows_from_message
 from ic.ledare.layout.rows import inputs as rows_inputs
 from ic.ledare.layout.rows import native as native_rows
 from ic.ledare.layout.rows.declarations import (
@@ -1748,6 +1750,31 @@ class Layout:
         except RowsError as error:
             raise LayoutError(f"{self.schematic.name}: {error}") from error
         return self._draw_native(drawn)
+
+    def place_declarations(
+        self, declarations: rows_declarations_pb2.Declarations
+    ) -> NativeRows:
+        """Draw the native rows that a `ledare.rows.Declarations` message
+        declares (rows/declarations.proto), as `place_rows` draws one frame
+        of no name and `place_frames` draws named frames, with the
+        message's gaps and alignment, each declaration with its source, the
+        place that the message names, which the rows' errors then name. A
+        stick diagram's declarations are such a message, which Stick's
+        expansion writes (`stick_declarations`), so that the rows of a
+        layout drawn from a diagram are what the diagram declares, written
+        nowhere else (proposals/stick_blocks.md, "The harness"). The rows
+        are then as `place_rows` or `place_frames` placed them: a lowering
+        widens their gaps and places them again alike. What Python's
+        declarations can't hold, as an item that is no declaration, is a
+        LayoutError, and the rest is refused as those calls refuse it."""
+        try:
+            found = rows_from_message.declared(declarations)
+        except RowsError as error:
+            raise LayoutError(f"{self.schematic.name}: {error}") from error
+        if found.rows is not None:
+            return self.place_rows(*found.rows, gaps=found.gaps)
+        assert found.frames is not None and found.align is not None
+        return self.place_frames(*found.frames, gaps=found.gaps, align=found.align)
 
     def _check_unplaced(self, rows: Sequence[Native]) -> None:
         """That no rows are drawn yet in this cell, and none of the passive

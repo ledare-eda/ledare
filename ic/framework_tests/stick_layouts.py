@@ -1,0 +1,399 @@
+"""The harness that draws the seven example stick diagrams (stick/*.stk)
+end to end, in each declared variant of their blocks
+(proposals/stick_blocks.md, "The harness"), until a block draws from its
+diagram (step 3):
+
+- the variant's `Layout`, of its schematic and parameters, as the layout
+  action makes it (ic/ledare/layout/generate.py, `LayoutGenerator.draw`),
+  with the parameters' matched devices that keep their layers' least
+  enclosures stated, but not their `single_cuts`, as the diagram states its
+  own;
+- the rows placed from the diagram's declarations, the `.binpb` that
+  `stick_declarations` writes for the variant
+  (`Layout.place_declarations`), at the stage `placement`;
+- `stick_expand` on the placed rows (`NativeRows.placed.rows`), at the
+  stage `expansion`, leaving out what steps 2d to 2f draw and the harness
+  can't yet (`LEFT_OUT`), which it records;
+- the graph read through graph_messages.py and lowered once through
+  routing/lowered.py's `apply_lowering`, with the rows' pins and objects
+  (`objects_of`), as a picture's `draw` lowers, at the stage `lowering`;
+- the cell finished, at the stage `finish`;
+- the cell's DRC and LVS (`check`), as `current_mirror_check_test` checks a
+  cell that no block draws, at the stages `drc` and `lvs`.
+
+The statements that the rows draw by and the other statements, with the
+abutting edges and the pins' places, wait for 2f, which states them; the
+orders for 2d and the symmetry statements for 2e. A variant stops at the
+first stage that fails, which `Outcome` gives with what it fails with
+there, as the failure list pins it (stick_layouts_failures.py).
+"""
+
+from __future__ import annotations
+
+import importlib
+import re
+import subprocess
+import tempfile
+import time
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, field, replace
+from pathlib import Path
+
+from google.protobuf.message import Message
+
+from ic.ledare.layout import dummies, gds
+from ic.ledare.layout.cell import Shape
+from ic.ledare.layout.layout import (
+    Layout,
+    LayoutGenerator,
+    NativeRows,
+    parameters_no_matched_enclosures,
+)
+from ic.ledare.layout.routing.graph import Graph
+from ic.ledare.layout.routing.graph_messages import graph_of_message
+from ic.ledare.layout.routing.lowered import apply_lowering, objects_of
+from ic.ledare.layout.rows.declarations_pb2 import Declarations
+from ic.ledare.layout.stick.expansion import expansion_pb2
+from ic.ledare.layout.tech import Tech
+from ic.ledare.pdk import pdk as pdk_lib
+from ic.ledare.signoff.drc import drc_check
+from ic.ledare.signoff.lvs import lvs_check
+
+# The stages at which a variant can fail, in order.
+STAGES = ("placement", "expansion", "lowering", "finish", "drc", "lvs")
+
+# What `stick_expand` leaves out for the harness rather than refuse, as
+# steps 2d to 2f don't draw it yet (`stick_expand --leave-out`), each of
+# which removes its kind: 2d the orders, 2e the symmetry statements, and
+# 2f the other statements and the cuts, and the option.
+LEFT_OUT = ("orders", "symmetry", "statements", "cuts")
+
+# Each block's layout generator, module:attribute of ic.blocks, whose
+# schematic draws each of its variants.
+GENERATORS = {
+    "buck_stage": "buck_stage.buck_stage_layout:buck_stage_layout",
+    "current_dac": "current_dac.current_dac_layout:current_dac_layout",
+    "folded_cascode": "folded_cascode.folded_cascode_layout:folded_cascode_layout",
+    "miller_ota": "miller_ota.miller_ota_layout:miller_ota_layout",
+    "mirror_bank": "mirror_bank.mirror_bank_layout:mirror_bank_layout",
+    "strongarm": "strongarm.strongarm_layout:strongarm_layout",
+    "voltage_divider": "voltage_divider.voltage_divider_layout:voltage_divider_layout",
+}
+
+
+@dataclass(frozen=True)
+class Diagram:
+    """A block's diagram and its schema, as `stick_check` reads them: the
+    diagram, the descriptors of its block's parameters, their message's
+    full name and the block's PDKs, by their paths."""
+
+    block: str
+    path: str
+    descriptors: str
+    message: str
+    pdks: str
+
+    @staticmethod
+    def parse(given: str) -> Diagram:
+        """Of `block:diagram:descriptors:message:pdks`."""
+        block, path, descriptors, message, pdks = given.split(":")
+        return Diagram(block, path, descriptors, message, pdks)
+
+    def located(self, find: Callable[[str], str]) -> Diagram:
+        """With its files' paths `find` gives of theirs, as a test's
+        runfiles give their rlocation paths'."""
+        return replace(self, path=find(self.path), descriptors=find(self.descriptors))
+
+
+@dataclass(frozen=True)
+class Variant:
+    """A block's declared variant on a PDK, with its diagram's declarations
+    there and the files that `stick_expand` reads of it, by their paths."""
+
+    block: str
+    name: str
+    pdk: str
+    declarations: str
+    parameters: str
+    circuit: str
+    images: str
+    descriptor: str
+
+    @staticmethod
+    def parse(given: str) -> Variant:
+        """Of `block:name:pdk:declarations:parameters:circuit:images:pdk`,
+        the last four the variant's files as `stick_check` takes them."""
+        return Variant(*given.split(":"))
+
+    def located(self, find: Callable[[str], str]) -> Variant:
+        """With its files' paths `find` gives of theirs, as a test's
+        runfiles give their rlocation paths'."""
+        return replace(
+            self,
+            declarations=find(self.declarations),
+            parameters=find(self.parameters),
+            circuit=find(self.circuit),
+            images=find(self.images),
+            descriptor=find(self.descriptor),
+        )
+
+    @property
+    def key(self) -> tuple[str, str]:
+        """The variant and its PDK, which the failure list is keyed by."""
+        return (self.name, self.pdk)
+
+    @property
+    def label(self) -> str:
+        return f"{self.name} on {self.pdk}"
+
+
+@dataclass(frozen=True)
+class Programs:
+    """The programs that the harness runs, and what they read beside a
+    variant's files, by their paths."""
+
+    stick_expand: str
+    pdk_descriptors: str
+
+
+@dataclass
+class Outcome:
+    """How far a variant drew: the stage that it failed at, None where it
+    passed every stage drawn, and what it failed with there, as the
+    failure list pins it; what `stick_expand` left out of its graph; how
+    long each stage took, in seconds; and what the stages made, for the
+    goldens and the comparison: its layout, from the placement on, its
+    graph and the rows' pins, from the expansion on, and the expansion as
+    text (`expansion`)."""
+
+    variant: Variant
+    stage: str | None = None
+    failure: str = ""
+    left_out: tuple[str, ...] = ()
+    times: dict[str, float] = field(default_factory=dict)
+    layout: Layout | None = None
+    graph: Graph | None = None
+    pins: Mapping[str, Shape] = field(default_factory=dict)
+    expansion: str = ""
+
+    @property
+    def drawn(self) -> bool:
+        """Whether it was lowered, so that its cell holds its routing."""
+        return self.stage not in ("placement", "expansion", "lowering")
+
+    def failed(self, stage: str, failure: str) -> Outcome:
+        self.stage = stage
+        self.failure = failure
+        return self
+
+
+def generator(block: str) -> LayoutGenerator[Message]:
+    """`block`'s layout generator, whose schematic each of its variants is
+    drawn of."""
+    module, _, attribute = f"ic.blocks.{GENERATORS[block]}".partition(":")
+    found = getattr(importlib.import_module(module), attribute)
+    assert isinstance(found, LayoutGenerator)
+    return found
+
+
+def parameters(variant: Variant) -> Message:
+    """`variant`'s parameters, from its parameters library, as the layout
+    action reads them."""
+    return importlib.import_module(
+        f"ic.blocks.{variant.block}.{variant.name}_parameters"
+    ).parameters(variant.pdk)
+
+
+# A source location in an error's text, `layout.py:1234`, whose line an
+# edit above it moves.
+_SOURCE_LINE = re.compile(r"(\b[\w.-]+\.py):\d+\b")
+
+
+def _text(error: Exception) -> str:
+    """`error`'s type and text, its Python source lines without their
+    numbers, as a golden pins an error (golden.py, `failed`)."""
+    return _SOURCE_LINE.sub(r"\1", f"{type(error).__name__}: {error}")
+
+
+def _expand(
+    variant: Variant,
+    diagram: Diagram,
+    programs: Programs,
+    native: NativeRows,
+    work: Path,
+) -> subprocess.CompletedProcess[str]:
+    """`stick_expand` on `variant`'s rows `native`, writing into `work` the
+    `Expanded` and, as text, `expanded.txt`, leaving out `LEFT_OUT`."""
+    assert native.placed is not None
+    rows = work / "rows.binpb"
+    rows.write_bytes(native.placed.rows.SerializeToString())
+    files = ":".join(
+        [
+            variant.name,
+            variant.pdk,
+            variant.parameters,
+            variant.circuit,
+            variant.images,
+            variant.descriptor,
+        ]
+    )
+    return subprocess.run(
+        [
+            programs.stick_expand,
+            f"--diagram={diagram.path}",
+            f"--descriptors={diagram.descriptors}",
+            f"--message={diagram.message}",
+            f"--pdks={diagram.pdks}",
+            f"--pdk-descriptors={programs.pdk_descriptors}",
+            f"--variant={files}",
+            f"--rows={rows}",
+            f"--output={work / 'expanded.binpb'}",
+            f"--text={work / 'expanded.txt'}",
+            f"--leave-out={','.join(LEFT_OUT)}",
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+def draw(
+    variant: Variant, diagram: Diagram, programs: Programs, *, lower: bool = True
+) -> Outcome:
+    """`variant` drawn from `diagram` through `finish`, or as far as it
+    draws; only through the expansion where not `lower`. Its expansion as
+    text (`Outcome.expansion`) is what `stick_expand` says it left out,
+    then the `Expanded` as text, or its diagnostics, or else the stage
+    before it that failed and what it failed with."""
+    outcome = Outcome(variant)
+    params = parameters(variant)
+    pdk = pdk_lib.load(variant.pdk)
+    start = time.perf_counter()
+    layout = Layout(generator(variant.block).schematic(params, pdk), pdk)
+    layout.state(*parameters_no_matched_enclosures(params))
+    outcome.layout = layout
+    declarations = Declarations.FromString(Path(variant.declarations).read_bytes())
+    try:
+        native = layout.place_declarations(declarations)
+    except ValueError as error:
+        outcome.failed("placement", _text(error))
+        outcome.expansion = f"placement: {outcome.failure}\n"
+        return outcome
+    finally:
+        outcome.times["placement"] = time.perf_counter() - start
+
+    start = time.perf_counter()
+    with tempfile.TemporaryDirectory() as directory:
+        work = Path(directory)
+        ran = _expand(variant, diagram, programs, native, work)
+        if ran.returncode not in (0, 1):
+            raise RuntimeError(f"stick_expand on {variant.label}: {ran.stderr}")
+        lines = ran.stdout.splitlines(keepends=True)
+        left = [line for line in lines if line.startswith("left out: ")]
+        outcome.left_out = tuple(
+            line.removeprefix("left out: ").strip() for line in left
+        )
+        outcome.times["expansion"] = time.perf_counter() - start
+        if ran.returncode == 1:
+            said = "".join(line for line in lines if line not in left)
+            outcome.expansion = "".join(left) + said
+            return outcome.failed("expansion", said)
+        expanded = expansion_pb2.Expanded.FromString(
+            (work / "expanded.binpb").read_bytes()
+        )
+        outcome.expansion = "".join(left) + (work / "expanded.txt").read_text()
+    graph = graph_of_message(expanded.graph)
+    outcome.graph = graph
+    outcome.pins = native.pins
+    if not lower:
+        return outcome
+
+    start = time.perf_counter()
+    try:
+        apply_lowering(layout, graph, native.pins, objects_of(native))
+    except ValueError as error:
+        return outcome.failed("lowering", _text(error))
+    finally:
+        outcome.times["lowering"] = time.perf_counter() - start
+
+    start = time.perf_counter()
+    try:
+        layout.finish()
+    except ValueError as error:
+        return outcome.failed("finish", _text(error))
+    finally:
+        outcome.times["finish"] = time.perf_counter() - start
+    return outcome
+
+
+def check(outcome: Outcome, directory: Path, magic: Path, netgen: Path) -> Outcome:
+    """`outcome`'s finished cell checked by DRC and then LVS in
+    `directory`, as `current_mirror_check_test` checks a cell: DRC's
+    violations by rule, with their counts, or LVS's mismatches, as netgen's
+    report gives them (`mismatches`)."""
+    layout = outcome.layout
+    assert outcome.stage is None and layout is not None
+    pdk = layout.pdk
+    directory.mkdir(parents=True, exist_ok=True)
+    drawing = directory / "layout.gds"
+    spice = directory / "schematic.spice"
+    gds.write(layout.cell, Tech(pdk), drawing)
+    spice.write_text(
+        dummies.netlist(
+            layout.schematic.package, dummies.by_module(layout.cell), pdk.descriptor
+        )
+    )
+    start = time.perf_counter()
+    drc = drc_check.drc_report(pdk, drawing, directory / "drc")
+    outcome.times["drc"] = time.perf_counter() - start
+    if drc.violations:
+        rules = sorted((r.name, r.violations) for r in drc.rules)
+        return outcome.failed("drc", "".join(f"{n}: {count}\n" for n, count in rules))
+    start = time.perf_counter()
+    lvs = lvs_check.lvs_report(magic, netgen, pdk, drawing, spice, directory / "lvs")
+    outcome.times["lvs"] = time.perf_counter() - start
+    if not (lvs.netlists_match and lvs.properties_match):
+        report = (directory / "lvs" / "lvs.report").read_text()
+        return outcome.failed("lvs", mismatches(lvs.result, report))
+    return outcome
+
+
+# The lines of netgen's report that mark a mismatch of the netlists.
+_MISMATCHES = ("**Mismatch**", "(no matching", "disconnected node")
+
+
+def mismatches(result: str, report: str) -> str:
+    """What netgen's `report` says differs, after its final `result`, each
+    line's runs of spaces one space, in the report's order: each line of
+    its subcircuits' summaries that it marks `**Mismatch**`, each net or
+    device that it finds no match for, `(no matching net)` or `(no
+    matching instance)`, and each node that it finds disconnected; and of
+    netlists that match with property errors, each block that says so,
+    from that line to the blank line after it, which names the devices
+    compared, each property and its two values, and their networks, and
+    the cells that it lists as having property errors."""
+    said = [f"Final result: {result}\n"]
+    block = False
+    listed = False
+    for line in report.splitlines():
+        words = re.sub(r"\s+", " ", line.strip())
+        if "with property errors" in line:
+            block = True
+        elif block and not words:
+            block = False
+        elif "The following cells had property errors" in line:
+            listed = True
+        elif listed and not words:
+            listed = False
+        if block or listed or any(mark in line for mark in _MISMATCHES):
+            said.append(words + "\n")
+    return "".join(said)
+
+
+def stage_times(outcomes: Sequence[Outcome]) -> str:
+    """Each outcome's times by stage, a line each, for a test's log."""
+    lines = []
+    for outcome in outcomes:
+        times = ", ".join(f"{k} {v:.1f} s" for k, v in outcome.times.items())
+        lines.append(f"{outcome.variant.label}: {times}\n")
+    return "".join(lines)

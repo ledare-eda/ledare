@@ -314,8 +314,8 @@ rust_test(
 
 # Some fixtures expanded by stick_expand and lowered through
 # routing/lowered.py on rows that `Layout` places, on blocks of the test's
-# own (lowered_test.py), its rows written in the test and held to the
-# diagram's declarations, which stick_declarations writes: 2a's facing
+# own (lowered_test.py), its rows the diagram's declarations, which
+# stick_declarations writes and Layout.place_declarations places: 2a's facing
 # contacts on shared vias, a capacitor's and a resistor's terminals, and a
 # wire that takes one terminal alone, which stick_expand refuses as the
 # lowering refuses its pin; and 2b's columns, landings, `over`, rails,
@@ -367,7 +367,7 @@ py_test(
         "//ic/ledare/layout",
         "//ic/ledare/layout:cells",
         "//ic/ledare/layout/routing",
-        "//ic/ledare/layout/rows:declared",
+        "//ic/ledare/layout/rows:placement_py_pb2",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD_descriptor",
         "//ic/ledare/pdk:sky130A_descriptor",

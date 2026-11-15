@@ -1,0 +1,1204 @@
+left out: symmetry
+left out: statements
+nodes:
+  boundary vss_left.top on m3 side TOP
+  boundary vss_left.bottom on m3 side BOTTOM
+  boundary vdd_left.top on m3 side TOP
+  boundary vdd_left.bottom on m3 side BOTTOM
+  boundary inn_left.top on m3 side TOP
+  boundary ibias.top on m3 side TOP
+  boundary inp_right.top on m3 side TOP
+  boundary vdd_right.top on m3 side TOP
+  boundary vdd_right.bottom on m3 side BOTTOM
+  boundary vss_right.top on m3 side TOP
+  boundary vss_right.bottom on m3 side BOTTOM
+  via inn_left@t3 m2 to m3
+  junction t3.inn.right on m2 reaching
+  junction inp_step@t3 on m2
+  via inp_right@t3 m2 to m3
+  via inp_left@t_inp_inn m2 to m3
+  junction inp_step@t_inp_inn on m2
+  junction t_inp_inn.inn.left on m2 reaching
+  via inn_right@t_inp_inn m2 to m3
+  via inp_left@t_inp_inn_2 m2 to m3
+  junction t_inp_inn_2.inp.right on m2 reaching
+  junction inn_step@t_inp_inn_2 on m2
+  via inn_right@t_inp_inn_2 m2 to m3
+  via inn_left@t0 m2 to m3
+  junction inn_step@t0 on m2
+  junction t0.inp.left on m2 reaching
+  via inp_right@t0 m2 to m3
+  pin tail.vdd.sd.8 source tail.vdd.sd.8 native_area auto
+  pin top/tail.vdd.sd.8 source top.rail native_area off
+  pin tail.vdd.sd.9 source tail.vdd.sd.9 native_area auto
+  pin top/tail.vdd.sd.9 source top.rail native_area off
+  pin tail.vdd.sd.10 source tail.vdd.sd.10 native_area auto
+  pin top/tail.vdd.sd.10 source top.rail native_area off
+  pin tail.vdd.sd.11 source tail.vdd.sd.11 native_area auto
+  pin top/tail.vdd.sd.11 source top.rail native_area off
+  pin tail.vdd.sd.12 source tail.vdd.sd.12 native_area auto
+  pin top/tail.vdd.sd.12 source top.rail native_area off
+  pin tail.vdd.sd.13 source tail.vdd.sd.13 native_area auto
+  pin top/tail.vdd.sd.13 source top.rail native_area off
+  pin tail.vdd.sd.14 source tail.vdd.sd.14 native_area auto
+  pin top/tail.vdd.sd.14 source top.rail native_area off
+  pin tail.vdd.sd.15 source tail.vdd.sd.15 native_area auto
+  pin top/tail.vdd.sd.15 source top.rail native_area off
+  pin vdd_left@top.pin source top.rail native_area off
+  via vdd_left@top m1 to m3 at vdd_left@top.pin
+  pin vdd_right@top.pin source top.rail native_area off
+  via vdd_right@top m1 to m3 at vdd_right@top.pin
+  via vdd_link_top m1 to m3
+  pin top.right_end source top.rail native_area off
+  pin tail.tail.sd.2 source tail.tail.sd.2 native_area auto
+  via t_tail_tail.tail/tail.tail.sd.2.via m1 to m2
+  pin tail.tail.sd.3 source tail.tail.sd.3 native_area auto
+  via t_tail_tail.tail/tail.tail.sd.3.via m1 to m2
+  pin tail.tail.sd.4 source tail.tail.sd.4 native_area auto
+  via t_tail_tail.tail/tail.tail.sd.4.via m1 to m2
+  pin tail.tail.sd.5 source tail.tail.sd.5 native_area auto
+  via t_tail_tail.tail/tail.tail.sd.5.via m1 to m2
+  pin tail.tail.sd.6 source tail.tail.sd.6 native_area auto
+  via t_tail_tail.tail/tail.tail.sd.6.via m1 to m2
+  pin tail.tail.sd.7 source tail.tail.sd.7 native_area auto
+  via t_tail_tail.tail/tail.tail.sd.7.via m1 to m2
+  via tail_left@t_tail_tail m2 to m3 on t_tail_tail.tail/tail.tail.sd.2.via t_tail_tail.tail/tail.tail.sd.7.via
+  via tail_right@t_tail_tail m2 to m3 on t_tail_tail.tail/tail.tail.sd.2.via t_tail_tail.tail/tail.tail.sd.7.via
+  pin tail.ibias.gate.0 source tail.ibias.gate.0 native_area auto
+  via t_ibias_tail.ibias/tail.ibias.gate.0.via m1 to m2
+  via ibias_link_tail m2 to m3
+  via ibias@t_ibias_tail m2 to m3 on t_ibias_tail.ibias/tail.ibias.gate.0.via t_ibias_tail.ibias/tail.ibias.gate.0.via
+  pin input.vdd.gate.4 source input.vdd.gate.4 native_area auto
+  via t_vdd_input.vdd.input.left.gate/input.vdd.gate.4.via m1 to m2
+  via vdd_left@t_vdd_input m2 to m3 on t_vdd_input.vdd.input.left.gate/input.vdd.gate.4.via t_vdd_input.vdd.input.left.gate/input.vdd.gate.4.via
+  pin input.vdd.gate.5 source input.vdd.gate.5 native_area auto
+  via t_vdd_input.vdd.input.right.gate/input.vdd.gate.5.via m1 to m2
+  via vdd_right@t_vdd_input m2 to m3 on t_vdd_input.vdd.input.right.gate/input.vdd.gate.5.via t_vdd_input.vdd.input.right.gate/input.vdd.gate.5.via
+  pin input.inn.gate.0 source input.inn.gate.0 native_area auto
+  via t_inn_inp_input.inn.input.left.gate/input.inn.gate.0.via m1 to m2
+  via inn_left@t_inn_inp_input m2 to m3 on t_inn_inp_input.inn.input.left.gate/input.inn.gate.0.via t_inn_inp_input.inn.input.left.gate/input.inn.gate.0.via
+  pin input.inp.gate.2 source input.inp.gate.2 native_area auto
+  via t_inn_inp_input.inp.input.left.gate/input.inp.gate.2.via m1 to m2
+  via inp_left@t_inn_inp_input m2 to m3 on t_inn_inp_input.inp.input.left.gate/input.inp.gate.2.via t_inn_inp_input.inp.input.left.gate/input.inp.gate.2.via
+  pin input.inn.gate.1 source input.inn.gate.1 native_area auto
+  via t_inn_inp_input.inn.input.right.gate/input.inn.gate.1.via m1 to m2
+  via inn_right@t_inn_inp_input m2 to m3 on t_inn_inp_input.inn.input.right.gate/input.inn.gate.1.via t_inn_inp_input.inn.input.right.gate/input.inn.gate.1.via
+  pin input.inp.gate.3 source input.inp.gate.3 native_area auto
+  via t_inn_inp_input.inp.input.right.gate/input.inp.gate.3.via m1 to m2
+  via inp_right@t_inn_inp_input m2 to m3 on t_inn_inp_input.inp.input.right.gate/input.inp.gate.3.via t_inn_inp_input.inp.input.right.gate/input.inp.gate.3.via
+  pin input.y.sd.19 source input.y.sd.19 native_area auto
+  via t_y_input.y/input.y.sd.19.via m1 to m2
+  pin input.y.sd.20 source input.y.sd.20 native_area auto
+  via t_y_input.y/input.y.sd.20.via m1 to m2
+  pin input.y.sd.21 source input.y.sd.21 native_area auto
+  via t_y_input.y/input.y.sd.21.via m1 to m2
+  pin input.y.sd.22 source input.y.sd.22 native_area auto
+  via t_y_input.y/input.y.sd.22.via m1 to m2
+  via y@t_y_input m2 to m3 on t_y_input.y/input.y.sd.20.via t_y_input.y/input.y.sd.21.via
+  pin input.x.sd.15 source input.x.sd.15 native_area auto
+  via t_x_input.x/input.x.sd.15.via m1 to m2
+  pin input.x.sd.16 source input.x.sd.16 native_area auto
+  via t_x_input.x/input.x.sd.16.via m1 to m2
+  pin input.x.sd.17 source input.x.sd.17 native_area auto
+  via t_x_input.x/input.x.sd.17.via m1 to m2
+  pin input.x.sd.18 source input.x.sd.18 native_area auto
+  via t_x_input.x/input.x.sd.18.via m1 to m2
+  via x@t_x_input m2 to m3 on t_x_input.x/input.x.sd.16.via t_x_input.x/input.x.sd.17.via
+  pin input.tail.sd.6 source input.tail.sd.6 native_area auto
+  via t_tail_input.tail/input.tail.sd.6.via m1 to m2
+  pin input.tail.sd.7 source input.tail.sd.7 native_area auto
+  via t_tail_input.tail/input.tail.sd.7.via m1 to m2
+  pin input.tail.sd.8 source input.tail.sd.8 native_area auto
+  via t_tail_input.tail/input.tail.sd.8.via m1 to m2
+  pin input.tail.sd.9 source input.tail.sd.9 native_area auto
+  via t_tail_input.tail/input.tail.sd.9.via m1 to m2
+  pin input.tail.sd.10 source input.tail.sd.10 native_area auto
+  via t_tail_input.tail/input.tail.sd.10.via m1 to m2
+  pin input.tail.sd.11 source input.tail.sd.11 native_area auto
+  via t_tail_input.tail/input.tail.sd.11.via m1 to m2
+  pin input.tail.sd.12 source input.tail.sd.12 native_area auto
+  via t_tail_input.tail/input.tail.sd.12.via m1 to m2
+  pin input.tail.sd.13 source input.tail.sd.13 native_area auto
+  via t_tail_input.tail/input.tail.sd.13.via m1 to m2
+  pin input.tail.sd.14 source input.tail.sd.14 native_area auto
+  via t_tail_input.tail/input.tail.sd.14.via m1 to m2
+  via tail_left@t_tail_input m2 to m3 on t_tail_input.tail/input.tail.sd.6.via t_tail_input.tail/input.tail.sd.14.via
+  via tail_right@t_tail_input m2 to m3 on t_tail_input.tail/input.tail.sd.6.via t_tail_input.tail/input.tail.sd.14.via
+  pin vdd_left@well.pin source well.rail native_area off
+  via vdd_left@well m1 to m3 at vdd_left@well.pin
+  pin vdd_right@well.pin source well.rail native_area off
+  via vdd_right@well m1 to m3 at vdd_right@well.pin
+  pin load.vss.sd.1 source load.vss.sd.1 native_area auto
+  pin substrate/load.vss.sd.1 source substrate.rail native_area off
+  pin load.vss.sd.2 source load.vss.sd.2 native_area auto
+  pin substrate/load.vss.sd.2 source substrate.rail native_area off
+  pin load.vss.sd.3 source load.vss.sd.3 native_area auto
+  pin substrate/load.vss.sd.3 source substrate.rail native_area off
+  pin load.vss.sd.4 source load.vss.sd.4 native_area auto
+  pin substrate/load.vss.sd.4 source substrate.rail native_area off
+  pin load.vss.sd.5 source load.vss.sd.5 native_area auto
+  pin substrate/load.vss.sd.5 source substrate.rail native_area off
+  via vss_left@substrate m1 to m3
+  via vss_right@substrate m1 to m3
+  pin substrate.left_end source substrate.rail native_area off
+  pin substrate.right_end source substrate.rail native_area off
+  pin load.y.sd.8 source load.y.sd.8 native_area auto
+  via t_y_load.y/load.y.sd.8.via m1 to m2
+  pin load.y.sd.9 source load.y.sd.9 native_area auto
+  via t_y_load.y/load.y.sd.9.via m1 to m2
+  via y_link_load m2 to m3
+  via y@t_y_load m2 to m3 on t_y_load.y/load.y.sd.8.via t_y_load.y/load.y.sd.9.via
+  pin load.x.sd.6 source load.x.sd.6 native_area auto
+  via t_x_load.x/load.x.sd.6.via m1 to m2
+  pin load.x.sd.7 source load.x.sd.7 native_area auto
+  via t_x_load.x/load.x.sd.7.via m1 to m2
+  via x@t_x_load m2 to m3 on t_x_load.x/load.x.sd.6.via t_x_load.x/load.x.sd.7.via
+  via vss_left@ground m1 to m3
+  via vss_right@ground m1 to m3
+  pin ground.left_end source ground.rail native_area off
+  pin ground.right_end source ground.rail native_area off
+  pin tail.ibias.sd.1 source tail.ibias.sd.1 native_area auto
+  pin load.x.gate.0 source load.x.gate.0 native_area auto
+  junction strap.x.load-load.gate/load.x.sd.6.joint on m1
+  junction strap.x.load-load.gate/load.x.sd.7.joint on m1
+  boundary vss2.top on m3 side TOP
+  boundary vss2.bottom on m3 side BOTTOM
+  boundary ibias2.top on m3 side TOP
+  boundary out.top on m3 side TOP
+  boundary out.bottom on m3 side BOTTOM
+  boundary vdd2.top on m3 side TOP
+  boundary vdd2.bottom on m3 side BOTTOM
+  pin source_0.vdd.sd.10 source source_0.vdd.sd.10 native_area auto
+  pin well2/source_0.vdd.sd.10 source well2.rail native_area off
+  pin source_0.vdd.sd.11 source source_0.vdd.sd.11 native_area auto
+  pin well2/source_0.vdd.sd.11 source well2.rail native_area off
+  pin source_0.vdd.sd.12 source source_0.vdd.sd.12 native_area auto
+  pin well2/source_0.vdd.sd.12 source well2.rail native_area off
+  pin source_0.vdd.sd.13 source source_0.vdd.sd.13 native_area auto
+  pin well2/source_0.vdd.sd.13 source well2.rail native_area off
+  pin source_0.vdd.sd.14 source source_0.vdd.sd.14 native_area auto
+  pin well2/source_0.vdd.sd.14 source well2.rail native_area off
+  pin source_0.vdd.sd.15 source source_0.vdd.sd.15 native_area auto
+  pin well2/source_0.vdd.sd.15 source well2.rail native_area off
+  pin source_0.vdd.sd.16 source source_0.vdd.sd.16 native_area auto
+  pin well2/source_0.vdd.sd.16 source well2.rail native_area off
+  pin source_0.vdd.sd.17 source source_0.vdd.sd.17 native_area auto
+  pin well2/source_0.vdd.sd.17 source well2.rail native_area off
+  pin source_0.vdd.sd.18 source source_0.vdd.sd.18 native_area auto
+  pin well2/source_0.vdd.sd.18 source well2.rail native_area off
+  pin source_0.vdd.sd.19 source source_0.vdd.sd.19 native_area auto
+  pin well2/source_0.vdd.sd.19 source well2.rail native_area off
+  via vdd_link_well2 m1 to m3
+  pin vdd2@well2.pin source well2.rail native_area off
+  via vdd2@well2 m1 to m3 at vdd2@well2.pin
+  pin well2.left_end source well2.rail native_area off
+  pin source_0.out.sd.1 source source_0.out.sd.1 native_area auto
+  via t_out_source_0.out/source_0.out.sd.1.via m1 to m2
+  pin source_0.out.sd.2 source source_0.out.sd.2 native_area auto
+  via t_out_source_0.out/source_0.out.sd.2.via m1 to m2
+  pin source_0.out.sd.3 source source_0.out.sd.3 native_area auto
+  via t_out_source_0.out/source_0.out.sd.3.via m1 to m2
+  pin source_0.out.sd.4 source source_0.out.sd.4 native_area auto
+  via t_out_source_0.out/source_0.out.sd.4.via m1 to m2
+  pin source_0.out.sd.5 source source_0.out.sd.5 native_area auto
+  via t_out_source_0.out/source_0.out.sd.5.via m1 to m2
+  pin source_0.out.sd.6 source source_0.out.sd.6 native_area auto
+  via t_out_source_0.out/source_0.out.sd.6.via m1 to m2
+  pin source_0.out.sd.7 source source_0.out.sd.7 native_area auto
+  via t_out_source_0.out/source_0.out.sd.7.via m1 to m2
+  pin source_0.out.sd.8 source source_0.out.sd.8 native_area auto
+  via t_out_source_0.out/source_0.out.sd.8.via m1 to m2
+  pin source_0.out.sd.9 source source_0.out.sd.9 native_area auto
+  via t_out_source_0.out/source_0.out.sd.9.via m1 to m2
+  via out@t_out_source_0 m2 to m3 on t_out_source_0.out/source_0.out.sd.1.via t_out_source_0.out/source_0.out.sd.9.via
+  pin source_0.ibias.gate.0 source source_0.ibias.gate.0 native_area auto
+  via t_ibias_source_0.ibias/source_0.ibias.gate.0.via m1 to m2
+  via ibias_link_source m2 to m3
+  via ibias2@t_ibias_source_0 m2 to m3 on t_ibias_source_0.ibias/source_0.ibias.gate.0.via t_ibias_source_0.ibias/source_0.ibias.gate.0.via
+  pin vdd2@well_mid.pin source well_mid.rail native_area off
+  via vdd2@well_mid m1 to m3 at vdd2@well_mid.pin
+  pin source_1.ibias.gate.0 source source_1.ibias.gate.0 native_area auto
+  via t_ibias_source_1.ibias/source_1.ibias.gate.0.via m1 to m2
+  via ibias2@t_ibias_source_1 m2 to m3 on t_ibias_source_1.ibias/source_1.ibias.gate.0.via t_ibias_source_1.ibias/source_1.ibias.gate.0.via
+  pin source_1.out.sd.1 source source_1.out.sd.1 native_area auto
+  via t_out_source_1.out/source_1.out.sd.1.via m1 to m2
+  pin source_1.out.sd.2 source source_1.out.sd.2 native_area auto
+  via t_out_source_1.out/source_1.out.sd.2.via m1 to m2
+  pin source_1.out.sd.3 source source_1.out.sd.3 native_area auto
+  via t_out_source_1.out/source_1.out.sd.3.via m1 to m2
+  pin source_1.out.sd.4 source source_1.out.sd.4 native_area auto
+  via t_out_source_1.out/source_1.out.sd.4.via m1 to m2
+  pin source_1.out.sd.5 source source_1.out.sd.5 native_area auto
+  via t_out_source_1.out/source_1.out.sd.5.via m1 to m2
+  pin source_1.out.sd.6 source source_1.out.sd.6 native_area auto
+  via t_out_source_1.out/source_1.out.sd.6.via m1 to m2
+  pin source_1.out.sd.7 source source_1.out.sd.7 native_area auto
+  via t_out_source_1.out/source_1.out.sd.7.via m1 to m2
+  pin source_1.out.sd.8 source source_1.out.sd.8 native_area auto
+  via t_out_source_1.out/source_1.out.sd.8.via m1 to m2
+  pin source_1.out.sd.9 source source_1.out.sd.9 native_area auto
+  via t_out_source_1.out/source_1.out.sd.9.via m1 to m2
+  via out@t_out_source_1 m2 to m3 on t_out_source_1.out/source_1.out.sd.1.via t_out_source_1.out/source_1.out.sd.9.via
+  pin source_1.vdd.sd.10 source source_1.vdd.sd.10 native_area auto
+  pin well_bottom/source_1.vdd.sd.10 source well_bottom.rail native_area off
+  pin source_1.vdd.sd.11 source source_1.vdd.sd.11 native_area auto
+  pin well_bottom/source_1.vdd.sd.11 source well_bottom.rail native_area off
+  pin source_1.vdd.sd.12 source source_1.vdd.sd.12 native_area auto
+  pin well_bottom/source_1.vdd.sd.12 source well_bottom.rail native_area off
+  pin source_1.vdd.sd.13 source source_1.vdd.sd.13 native_area auto
+  pin well_bottom/source_1.vdd.sd.13 source well_bottom.rail native_area off
+  pin source_1.vdd.sd.14 source source_1.vdd.sd.14 native_area auto
+  pin well_bottom/source_1.vdd.sd.14 source well_bottom.rail native_area off
+  pin source_1.vdd.sd.15 source source_1.vdd.sd.15 native_area auto
+  pin well_bottom/source_1.vdd.sd.15 source well_bottom.rail native_area off
+  pin source_1.vdd.sd.16 source source_1.vdd.sd.16 native_area auto
+  pin well_bottom/source_1.vdd.sd.16 source well_bottom.rail native_area off
+  pin source_1.vdd.sd.17 source source_1.vdd.sd.17 native_area auto
+  pin well_bottom/source_1.vdd.sd.17 source well_bottom.rail native_area off
+  pin source_1.vdd.sd.18 source source_1.vdd.sd.18 native_area auto
+  pin well_bottom/source_1.vdd.sd.18 source well_bottom.rail native_area off
+  pin source_1.vdd.sd.19 source source_1.vdd.sd.19 native_area auto
+  pin well_bottom/source_1.vdd.sd.19 source well_bottom.rail native_area off
+  pin vdd2@well_bottom.pin source well_bottom.rail native_area off
+  via vdd2@well_bottom m1 to m3 at vdd2@well_bottom.pin
+  pin driver_0.vss.sd.7 source driver_0.vss.sd.7 native_area auto
+  pin substrate2/driver_0.vss.sd.7 source substrate2.rail native_area off
+  pin driver_0.vss.sd.8 source driver_0.vss.sd.8 native_area auto
+  pin substrate2/driver_0.vss.sd.8 source substrate2.rail native_area off
+  pin driver_0.vss.sd.9 source driver_0.vss.sd.9 native_area auto
+  pin substrate2/driver_0.vss.sd.9 source substrate2.rail native_area off
+  pin driver_0.vss.sd.10 source driver_0.vss.sd.10 native_area auto
+  pin substrate2/driver_0.vss.sd.10 source substrate2.rail native_area off
+  pin driver_0.vss.sd.11 source driver_0.vss.sd.11 native_area auto
+  pin substrate2/driver_0.vss.sd.11 source substrate2.rail native_area off
+  pin driver_0.vss.sd.12 source driver_0.vss.sd.12 native_area auto
+  pin substrate2/driver_0.vss.sd.12 source substrate2.rail native_area off
+  pin driver_0.vss.sd.13 source driver_0.vss.sd.13 native_area auto
+  pin substrate2/driver_0.vss.sd.13 source substrate2.rail native_area off
+  pin vss2@substrate2.pin source substrate2.rail native_area off
+  via vss2@substrate2 m1 to m3 at vss2@substrate2.pin
+  pin driver_0.out.sd.1 source driver_0.out.sd.1 native_area auto
+  via t_out_driver_0.out.driver_0/driver_0.out.sd.1.via m1 to m2
+  pin driver_0.out.sd.2 source driver_0.out.sd.2 native_area auto
+  via t_out_driver_0.out.driver_0/driver_0.out.sd.2.via m1 to m2
+  pin driver_0.out.sd.3 source driver_0.out.sd.3 native_area auto
+  via t_out_driver_0.out.driver_0/driver_0.out.sd.3.via m1 to m2
+  pin driver_0.out.sd.4 source driver_0.out.sd.4 native_area auto
+  via t_out_driver_0.out.driver_0/driver_0.out.sd.4.via m1 to m2
+  pin driver_0.out.sd.5 source driver_0.out.sd.5 native_area auto
+  via t_out_driver_0.out.driver_0/driver_0.out.sd.5.via m1 to m2
+  pin driver_0.out.sd.6 source driver_0.out.sd.6 native_area auto
+  via t_out_driver_0.out.driver_0/driver_0.out.sd.6.via m1 to m2
+  via out_lane@t_out_driver_0 m2 to m4
+  via out@t_out_driver_0 m2 to m3 on t_out_driver_0.out.driver_0/driver_0.out.sd.1.via t_out_driver_0.out.driver_0/driver_0.out.sd.6.via
+  junction out_cc_driver on m4
+  pin driver_0.y.gate.0 source driver_0.y.gate.0 native_area auto
+  via t_y_driver_0.y/driver_0.y.gate.0.via m1 to m2
+  pin rz.RZ.a source rz.RZ.a native_area off
+  via t_y_driver_0.y/rz.RZ.a.via m1 to m2 at rz.RZ.a
+  via y_link_driver m2 to m3
+  pin vss2@ground2.pin source ground2.rail native_area off
+  via vss2@ground2 m1 to m3 at vss2@ground2.pin
+  pin cc.CC.a source cc.CC.a native_area off
+  pin rz.RZ.b source rz.RZ.b native_area off
+  via strap.n.cc-rz/rz.RZ.b.via m1 to m5 at rz.RZ.b
+  pin strap.vss.ground-ground2/ground.pin source ground.rail native_area off
+  via strap.vss.ground-ground2/ground m1 to m2 at strap.vss.ground-ground2/ground.pin
+  pin strap.vss.ground-ground2/ground2.pin source ground2.rail native_area off
+  via strap.vss.ground-ground2/ground2 m1 to m2 at strap.vss.ground-ground2/ground2.pin
+  pin strap.vss.ground2-ground3/ground2.pin source ground2.rail native_area off
+  via strap.vss.ground2-ground3/ground2 m1 to m2 at strap.vss.ground2-ground3/ground2.pin
+  pin strap.vss.ground2-ground3/ground3.pin source rz.rail native_area off
+  via strap.vss.ground2-ground3/ground3 m1 to m2 at strap.vss.ground2-ground3/ground3.pin
+  pin cc.CC.b source cc.CC.b native_area off
+  via out_cc_cc m4 to m5
+segments:
+  vss_left/substrate-top on m3: vss_left@substrate up to vss_left.top
+  vss_left/ground-substrate on m3: vss_left@ground up to vss_left@substrate
+  vss_left/bottom-ground on m3: vss_left.bottom up to vss_left@ground
+  vdd_left/top-top on m3: vdd_left@top up to vdd_left.top
+  vdd_left/t_vdd_input-top on m3: vdd_left@t_vdd_input up to vdd_left@top
+  vdd_left/well-t_vdd_input on m3: vdd_left@well up to vdd_left@t_vdd_input
+  vdd_left/bottom-well on m3: vdd_left.bottom up to vdd_left@well
+  inn_left/t3-top on m3: inn_left@t3 up to inn_left.top
+  inn_left/t0-t3 on m3: inn_left@t0 up to inn_left@t3
+  inn_left/t_inn_inp_input-t0 on m3: inn_left@t_inn_inp_input up to inn_left@t0
+  inp_left/t_inp_inn_2-t_inp_inn on m3: inp_left@t_inp_inn_2 up to inp_left@t_inp_inn
+  inp_left/t_inn_inp_input-t_inp_inn_2 on m3: inp_left@t_inn_inp_input up to inp_left@t_inp_inn_2
+  tail_left/t_tail_input-t_tail_tail on m3: tail_left@t_tail_input up to tail_left@t_tail_tail
+  y/t_y_load-t_y_input on m3: y@t_y_load up to y@t_y_input
+  inn_step/t0-t_inp_inn_2 on m2: inn_step@t0 up to inn_step@t_inp_inn_2
+  ibias/t_ibias_tail-top on m3: ibias@t_ibias_tail up to ibias.top
+  inp_step/t_inp_inn-t3 on m2: inp_step@t_inp_inn up to inp_step@t3
+  x/t_x_load-t_x_input on m3: x@t_x_load up to x@t_x_input
+  tail_right/t_tail_input-t_tail_tail on m3: tail_right@t_tail_input up to tail_right@t_tail_tail
+  inn_right/t_inp_inn_2-t_inp_inn on m3: inn_right@t_inp_inn_2 up to inn_right@t_inp_inn
+  inn_right/t_inn_inp_input-t_inp_inn_2 on m3: inn_right@t_inn_inp_input up to inn_right@t_inp_inn_2
+  inp_right/t3-top on m3: inp_right@t3 up to inp_right.top
+  inp_right/t0-t3 on m3: inp_right@t0 up to inp_right@t3
+  inp_right/t_inn_inp_input-t0 on m3: inp_right@t_inn_inp_input up to inp_right@t0
+  vdd_right/top-top on m3: vdd_right@top up to vdd_right.top
+  vdd_right/t_vdd_input-top on m3: vdd_right@t_vdd_input up to vdd_right@top
+  vdd_right/well-t_vdd_input on m3: vdd_right@well up to vdd_right@t_vdd_input
+  vdd_right/bottom-well on m3: vdd_right.bottom up to vdd_right@well
+  vdd_link/top-well2 on m3: vdd_link_top up to vdd_link_well2
+  vss_right/substrate-top on m3: vss_right@substrate up to vss_right.top
+  vss_right/ground-substrate on m3: vss_right@ground up to vss_right@substrate
+  vss_right/bottom-ground on m3: vss_right.bottom up to vss_right@ground
+  ibias_link/t_ibias_tail-t_ibias_source_0 on m3: ibias_link_tail up to ibias_link_source
+  y_link/t_y_driver_0-t_y_load on m3: y_link_driver up to y_link_load
+  t3.inn/inn_left-right on m2: inn_left@t3 right to t3.inn.right
+  t3.inp/inp_step-inp_right on m2: inp_step@t3 right to inp_right@t3
+  t_inp_inn.inp/inp_left-inp_step on m2: inp_left@t_inp_inn right to inp_step@t_inp_inn
+  t_inp_inn.inn/left-inn_right on m2: t_inp_inn.inn.left right to inn_right@t_inp_inn
+  t_inp_inn_2.inp/inp_left-right on m2: inp_left@t_inp_inn_2 right to t_inp_inn_2.inp.right
+  t_inp_inn_2.inn/inn_step-inn_right on m2: inn_step@t_inp_inn_2 right to inn_right@t_inp_inn_2
+  t0.inn/inn_left-inn_step on m2: inn_left@t0 right to inn_step@t0
+  t0.inp/left-inp_right on m2: t0.inp.left right to inp_right@t0
+  top/tail.vdd.sd.8.strap on m1: tail.vdd.sd.8 up to top/tail.vdd.sd.8
+  top/tail.vdd.sd.9.strap on m1: tail.vdd.sd.9 up to top/tail.vdd.sd.9
+  top/tail.vdd.sd.10.strap on m1: tail.vdd.sd.10 up to top/tail.vdd.sd.10
+  top/tail.vdd.sd.11.strap on m1: tail.vdd.sd.11 up to top/tail.vdd.sd.11
+  top/tail.vdd.sd.12.strap on m1: tail.vdd.sd.12 up to top/tail.vdd.sd.12
+  top/tail.vdd.sd.13.strap on m1: tail.vdd.sd.13 up to top/tail.vdd.sd.13
+  top/tail.vdd.sd.14.strap on m1: tail.vdd.sd.14 up to top/tail.vdd.sd.14
+  top/tail.vdd.sd.15.strap on m1: tail.vdd.sd.15 up to top/tail.vdd.sd.15
+  top/right_end-vdd_link on m1: top.right_end right to vdd_link_top, continues
+  t_tail_tail.tail/tail.tail.sd.2.escape on m1: tail.tail.sd.2 up to t_tail_tail.tail/tail.tail.sd.2.via
+  t_tail_tail.tail/tail.tail.sd.3.escape on m1: tail.tail.sd.3 up to t_tail_tail.tail/tail.tail.sd.3.via
+  t_tail_tail.tail/tail.tail.sd.4.escape on m1: tail.tail.sd.4 up to t_tail_tail.tail/tail.tail.sd.4.via
+  t_tail_tail.tail/tail.tail.sd.5.escape on m1: tail.tail.sd.5 up to t_tail_tail.tail/tail.tail.sd.5.via
+  t_tail_tail.tail/tail.tail.sd.6.escape on m1: tail.tail.sd.6 up to t_tail_tail.tail/tail.tail.sd.6.via
+  t_tail_tail.tail/tail.tail.sd.7.escape on m1: tail.tail.sd.7 up to t_tail_tail.tail/tail.tail.sd.7.via
+  t_tail_tail.tail/tail.tail.sd.2-tail.tail.sd.3 on m2: t_tail_tail.tail/tail.tail.sd.2.via right to t_tail_tail.tail/tail.tail.sd.3.via
+  t_tail_tail.tail/tail.tail.sd.3-tail.tail.sd.4 on m2: t_tail_tail.tail/tail.tail.sd.3.via right to t_tail_tail.tail/tail.tail.sd.4.via
+  t_tail_tail.tail/tail.tail.sd.4-tail.tail.sd.5 on m2: t_tail_tail.tail/tail.tail.sd.4.via right to t_tail_tail.tail/tail.tail.sd.5.via
+  t_tail_tail.tail/tail.tail.sd.5-tail.tail.sd.6 on m2: t_tail_tail.tail/tail.tail.sd.5.via right to t_tail_tail.tail/tail.tail.sd.6.via
+  t_tail_tail.tail/tail.tail.sd.6-tail.tail.sd.7 on m2: t_tail_tail.tail/tail.tail.sd.6.via right to t_tail_tail.tail/tail.tail.sd.7.via
+  t_ibias_tail.ibias/tail.ibias.gate.0.escape on m1: tail.ibias.gate.0 down to t_ibias_tail.ibias/tail.ibias.gate.0.via
+  t_ibias_tail.ibias/tail.ibias.gate.0-ibias_link on m2: t_ibias_tail.ibias/tail.ibias.gate.0.via right to ibias_link_tail
+  t_vdd_input.vdd.input.left.gate/input.vdd.gate.4.escape on m1: input.vdd.gate.4 up to t_vdd_input.vdd.input.left.gate/input.vdd.gate.4.via
+  t_vdd_input.vdd.input.right.gate/input.vdd.gate.5.escape on m1: input.vdd.gate.5 up to t_vdd_input.vdd.input.right.gate/input.vdd.gate.5.via
+  t_inn_inp_input.inn.input.left.gate/input.inn.gate.0.escape on m1: input.inn.gate.0 up to t_inn_inp_input.inn.input.left.gate/input.inn.gate.0.via
+  t_inn_inp_input.inp.input.left.gate/input.inp.gate.2.escape on m1: input.inp.gate.2 up to t_inn_inp_input.inp.input.left.gate/input.inp.gate.2.via
+  t_inn_inp_input.inn.input.right.gate/input.inn.gate.1.escape on m1: input.inn.gate.1 up to t_inn_inp_input.inn.input.right.gate/input.inn.gate.1.via
+  t_inn_inp_input.inp.input.right.gate/input.inp.gate.3.escape on m1: input.inp.gate.3 up to t_inn_inp_input.inp.input.right.gate/input.inp.gate.3.via
+  t_y_input.y/input.y.sd.19.escape on m1: input.y.sd.19 down to t_y_input.y/input.y.sd.19.via
+  t_y_input.y/input.y.sd.20.escape on m1: input.y.sd.20 down to t_y_input.y/input.y.sd.20.via
+  t_y_input.y/input.y.sd.21.escape on m1: input.y.sd.21 down to t_y_input.y/input.y.sd.21.via
+  t_y_input.y/input.y.sd.22.escape on m1: input.y.sd.22 down to t_y_input.y/input.y.sd.22.via
+  t_y_input.y/input.y.sd.19-input.y.sd.20 on m2: t_y_input.y/input.y.sd.19.via right to t_y_input.y/input.y.sd.20.via
+  t_y_input.y/input.y.sd.20-input.y.sd.21 on m2: t_y_input.y/input.y.sd.20.via right to t_y_input.y/input.y.sd.21.via
+  t_y_input.y/input.y.sd.21-input.y.sd.22 on m2: t_y_input.y/input.y.sd.21.via right to t_y_input.y/input.y.sd.22.via
+  t_x_input.x/input.x.sd.15.escape on m1: input.x.sd.15 down to t_x_input.x/input.x.sd.15.via
+  t_x_input.x/input.x.sd.16.escape on m1: input.x.sd.16 down to t_x_input.x/input.x.sd.16.via
+  t_x_input.x/input.x.sd.17.escape on m1: input.x.sd.17 down to t_x_input.x/input.x.sd.17.via
+  t_x_input.x/input.x.sd.18.escape on m1: input.x.sd.18 down to t_x_input.x/input.x.sd.18.via
+  t_x_input.x/input.x.sd.15-input.x.sd.16 on m2: t_x_input.x/input.x.sd.15.via right to t_x_input.x/input.x.sd.16.via
+  t_x_input.x/input.x.sd.16-input.x.sd.17 on m2: t_x_input.x/input.x.sd.16.via right to t_x_input.x/input.x.sd.17.via
+  t_x_input.x/input.x.sd.17-input.x.sd.18 on m2: t_x_input.x/input.x.sd.17.via right to t_x_input.x/input.x.sd.18.via
+  t_tail_input.tail/input.tail.sd.6.escape on m1: input.tail.sd.6 down to t_tail_input.tail/input.tail.sd.6.via
+  t_tail_input.tail/input.tail.sd.7.escape on m1: input.tail.sd.7 down to t_tail_input.tail/input.tail.sd.7.via
+  t_tail_input.tail/input.tail.sd.8.escape on m1: input.tail.sd.8 down to t_tail_input.tail/input.tail.sd.8.via
+  t_tail_input.tail/input.tail.sd.9.escape on m1: input.tail.sd.9 down to t_tail_input.tail/input.tail.sd.9.via
+  t_tail_input.tail/input.tail.sd.10.escape on m1: input.tail.sd.10 down to t_tail_input.tail/input.tail.sd.10.via
+  t_tail_input.tail/input.tail.sd.11.escape on m1: input.tail.sd.11 down to t_tail_input.tail/input.tail.sd.11.via
+  t_tail_input.tail/input.tail.sd.12.escape on m1: input.tail.sd.12 down to t_tail_input.tail/input.tail.sd.12.via
+  t_tail_input.tail/input.tail.sd.13.escape on m1: input.tail.sd.13 down to t_tail_input.tail/input.tail.sd.13.via
+  t_tail_input.tail/input.tail.sd.14.escape on m1: input.tail.sd.14 down to t_tail_input.tail/input.tail.sd.14.via
+  t_tail_input.tail/input.tail.sd.6-input.tail.sd.7 on m2: t_tail_input.tail/input.tail.sd.6.via right to t_tail_input.tail/input.tail.sd.7.via
+  t_tail_input.tail/input.tail.sd.7-input.tail.sd.8 on m2: t_tail_input.tail/input.tail.sd.7.via right to t_tail_input.tail/input.tail.sd.8.via
+  t_tail_input.tail/input.tail.sd.8-input.tail.sd.9 on m2: t_tail_input.tail/input.tail.sd.8.via right to t_tail_input.tail/input.tail.sd.9.via
+  t_tail_input.tail/input.tail.sd.9-input.tail.sd.10 on m2: t_tail_input.tail/input.tail.sd.9.via right to t_tail_input.tail/input.tail.sd.10.via
+  t_tail_input.tail/input.tail.sd.10-input.tail.sd.11 on m2: t_tail_input.tail/input.tail.sd.10.via right to t_tail_input.tail/input.tail.sd.11.via
+  t_tail_input.tail/input.tail.sd.11-input.tail.sd.12 on m2: t_tail_input.tail/input.tail.sd.11.via right to t_tail_input.tail/input.tail.sd.12.via
+  t_tail_input.tail/input.tail.sd.12-input.tail.sd.13 on m2: t_tail_input.tail/input.tail.sd.12.via right to t_tail_input.tail/input.tail.sd.13.via
+  t_tail_input.tail/input.tail.sd.13-input.tail.sd.14 on m2: t_tail_input.tail/input.tail.sd.13.via right to t_tail_input.tail/input.tail.sd.14.via
+  substrate/load.vss.sd.1.strap on m1: load.vss.sd.1 up to substrate/load.vss.sd.1
+  substrate/load.vss.sd.2.strap on m1: load.vss.sd.2 up to substrate/load.vss.sd.2
+  substrate/load.vss.sd.3.strap on m1: load.vss.sd.3 up to substrate/load.vss.sd.3
+  substrate/load.vss.sd.4.strap on m1: load.vss.sd.4 up to substrate/load.vss.sd.4
+  substrate/load.vss.sd.5.strap on m1: load.vss.sd.5 up to substrate/load.vss.sd.5
+  substrate/left_end-vss_left on m1: substrate.left_end left to vss_left@substrate, continues
+  substrate/right_end-vss_right on m1: substrate.right_end right to vss_right@substrate, continues
+  t_y_load.y/load.y.sd.8.escape on m1: load.y.sd.8 up to t_y_load.y/load.y.sd.8.via
+  t_y_load.y/load.y.sd.9.escape on m1: load.y.sd.9 up to t_y_load.y/load.y.sd.9.via
+  t_y_load.y/load.y.sd.8-load.y.sd.9 on m2: t_y_load.y/load.y.sd.8.via right to t_y_load.y/load.y.sd.9.via
+  t_y_load.y/load.y.sd.9-y_link on m2: t_y_load.y/load.y.sd.9.via right to y_link_load
+  t_x_load.x/load.x.sd.6.escape on m1: load.x.sd.6 up to t_x_load.x/load.x.sd.6.via
+  t_x_load.x/load.x.sd.7.escape on m1: load.x.sd.7 up to t_x_load.x/load.x.sd.7.via
+  t_x_load.x/load.x.sd.6-load.x.sd.7 on m2: t_x_load.x/load.x.sd.6.via right to t_x_load.x/load.x.sd.7.via
+  ground/left_end-vss_left on m1: ground.left_end left to vss_left@ground, continues
+  ground/right_end-vss_right on m1: ground.right_end right to vss_right@ground, continues
+  strap.ibias.tail-tail.gate/tail.ibias.sd.1 on m1: tail.ibias.sd.1 down to tail.ibias.gate.0
+  strap.x.load-load.gate/load.x.sd.6 on m1: load.x.sd.6 down to strap.x.load-load.gate/load.x.sd.6.joint
+  strap.x.load-load.gate/load.x.sd.7 on m1: load.x.sd.7 down to strap.x.load-load.gate/load.x.sd.7.joint
+  strap.x.load-load.gate/load.x.sd.6-load.x.gate.0 on m1: strap.x.load-load.gate/load.x.sd.6.joint right to load.x.gate.0
+  strap.x.load-load.gate/load.x.gate.0-load.x.sd.7 on m1: load.x.gate.0 right to strap.x.load-load.gate/load.x.sd.7.joint
+  vss2/substrate2-top on m3: vss2@substrate2 up to vss2.top
+  vss2/ground2-substrate2 on m3: vss2@ground2 up to vss2@substrate2
+  vss2/bottom-ground2 on m3: vss2.bottom up to vss2@ground2
+  ibias2/t_ibias_source_0-top on m3: ibias2@t_ibias_source_0 up to ibias2.top
+  ibias2/t_ibias_source_1-t_ibias_source_0 on m3: ibias2@t_ibias_source_1 up to ibias2@t_ibias_source_0
+  out/t_out_source_0-top on m3: out@t_out_source_0 up to out.top
+  out/t_out_source_1-t_out_source_0 on m3: out@t_out_source_1 up to out@t_out_source_0
+  out/t_out_driver_0-t_out_source_1 on m3: out@t_out_driver_0 up to out@t_out_source_1
+  out/bottom-t_out_driver_0 on m3: out.bottom up to out@t_out_driver_0
+  vdd2/well2-top on m3: vdd2@well2 up to vdd2.top
+  vdd2/well_mid-well2 on m3: vdd2@well_mid up to vdd2@well2
+  vdd2/well_bottom-well_mid on m3: vdd2@well_bottom up to vdd2@well_mid
+  vdd2/bottom-well_bottom on m3: vdd2.bottom up to vdd2@well_bottom
+  out_cc/t_out_driver_0-cc on m4: out_cc_driver up to out_cc_cc
+  well2/source_0.vdd.sd.10.strap on m1: source_0.vdd.sd.10 up to well2/source_0.vdd.sd.10
+  well2/source_0.vdd.sd.11.strap on m1: source_0.vdd.sd.11 up to well2/source_0.vdd.sd.11
+  well2/source_0.vdd.sd.12.strap on m1: source_0.vdd.sd.12 up to well2/source_0.vdd.sd.12
+  well2/source_0.vdd.sd.13.strap on m1: source_0.vdd.sd.13 up to well2/source_0.vdd.sd.13
+  well2/source_0.vdd.sd.14.strap on m1: source_0.vdd.sd.14 up to well2/source_0.vdd.sd.14
+  well2/source_0.vdd.sd.15.strap on m1: source_0.vdd.sd.15 up to well2/source_0.vdd.sd.15
+  well2/source_0.vdd.sd.16.strap on m1: source_0.vdd.sd.16 up to well2/source_0.vdd.sd.16
+  well2/source_0.vdd.sd.17.strap on m1: source_0.vdd.sd.17 up to well2/source_0.vdd.sd.17
+  well2/source_0.vdd.sd.18.strap on m1: source_0.vdd.sd.18 up to well2/source_0.vdd.sd.18
+  well2/source_0.vdd.sd.19.strap on m1: source_0.vdd.sd.19 up to well2/source_0.vdd.sd.19
+  well2/left_end-vdd_link on m1: well2.left_end left to vdd_link_well2, continues
+  t_out_source_0.out/source_0.out.sd.1.escape on m1: source_0.out.sd.1 up to t_out_source_0.out/source_0.out.sd.1.via
+  t_out_source_0.out/source_0.out.sd.2.escape on m1: source_0.out.sd.2 up to t_out_source_0.out/source_0.out.sd.2.via
+  t_out_source_0.out/source_0.out.sd.3.escape on m1: source_0.out.sd.3 up to t_out_source_0.out/source_0.out.sd.3.via
+  t_out_source_0.out/source_0.out.sd.4.escape on m1: source_0.out.sd.4 up to t_out_source_0.out/source_0.out.sd.4.via
+  t_out_source_0.out/source_0.out.sd.5.escape on m1: source_0.out.sd.5 up to t_out_source_0.out/source_0.out.sd.5.via
+  t_out_source_0.out/source_0.out.sd.6.escape on m1: source_0.out.sd.6 up to t_out_source_0.out/source_0.out.sd.6.via
+  t_out_source_0.out/source_0.out.sd.7.escape on m1: source_0.out.sd.7 up to t_out_source_0.out/source_0.out.sd.7.via
+  t_out_source_0.out/source_0.out.sd.8.escape on m1: source_0.out.sd.8 up to t_out_source_0.out/source_0.out.sd.8.via
+  t_out_source_0.out/source_0.out.sd.9.escape on m1: source_0.out.sd.9 up to t_out_source_0.out/source_0.out.sd.9.via
+  t_out_source_0.out/source_0.out.sd.1-source_0.out.sd.2 on m2: t_out_source_0.out/source_0.out.sd.1.via right to t_out_source_0.out/source_0.out.sd.2.via
+  t_out_source_0.out/source_0.out.sd.2-source_0.out.sd.3 on m2: t_out_source_0.out/source_0.out.sd.2.via right to t_out_source_0.out/source_0.out.sd.3.via
+  t_out_source_0.out/source_0.out.sd.3-source_0.out.sd.4 on m2: t_out_source_0.out/source_0.out.sd.3.via right to t_out_source_0.out/source_0.out.sd.4.via
+  t_out_source_0.out/source_0.out.sd.4-source_0.out.sd.5 on m2: t_out_source_0.out/source_0.out.sd.4.via right to t_out_source_0.out/source_0.out.sd.5.via
+  t_out_source_0.out/source_0.out.sd.5-source_0.out.sd.6 on m2: t_out_source_0.out/source_0.out.sd.5.via right to t_out_source_0.out/source_0.out.sd.6.via
+  t_out_source_0.out/source_0.out.sd.6-source_0.out.sd.7 on m2: t_out_source_0.out/source_0.out.sd.6.via right to t_out_source_0.out/source_0.out.sd.7.via
+  t_out_source_0.out/source_0.out.sd.7-source_0.out.sd.8 on m2: t_out_source_0.out/source_0.out.sd.7.via right to t_out_source_0.out/source_0.out.sd.8.via
+  t_out_source_0.out/source_0.out.sd.8-source_0.out.sd.9 on m2: t_out_source_0.out/source_0.out.sd.8.via right to t_out_source_0.out/source_0.out.sd.9.via
+  t_ibias_source_0.ibias/source_0.ibias.gate.0.escape on m1: source_0.ibias.gate.0 down to t_ibias_source_0.ibias/source_0.ibias.gate.0.via
+  t_ibias_source_0.ibias/ibias_link-source_0.ibias.gate.0 on m2: ibias_link_source right to t_ibias_source_0.ibias/source_0.ibias.gate.0.via
+  t_ibias_source_1.ibias/source_1.ibias.gate.0.escape on m1: source_1.ibias.gate.0 up to t_ibias_source_1.ibias/source_1.ibias.gate.0.via
+  t_out_source_1.out/source_1.out.sd.1.escape on m1: source_1.out.sd.1 down to t_out_source_1.out/source_1.out.sd.1.via
+  t_out_source_1.out/source_1.out.sd.2.escape on m1: source_1.out.sd.2 down to t_out_source_1.out/source_1.out.sd.2.via
+  t_out_source_1.out/source_1.out.sd.3.escape on m1: source_1.out.sd.3 down to t_out_source_1.out/source_1.out.sd.3.via
+  t_out_source_1.out/source_1.out.sd.4.escape on m1: source_1.out.sd.4 down to t_out_source_1.out/source_1.out.sd.4.via
+  t_out_source_1.out/source_1.out.sd.5.escape on m1: source_1.out.sd.5 down to t_out_source_1.out/source_1.out.sd.5.via
+  t_out_source_1.out/source_1.out.sd.6.escape on m1: source_1.out.sd.6 down to t_out_source_1.out/source_1.out.sd.6.via
+  t_out_source_1.out/source_1.out.sd.7.escape on m1: source_1.out.sd.7 down to t_out_source_1.out/source_1.out.sd.7.via
+  t_out_source_1.out/source_1.out.sd.8.escape on m1: source_1.out.sd.8 down to t_out_source_1.out/source_1.out.sd.8.via
+  t_out_source_1.out/source_1.out.sd.9.escape on m1: source_1.out.sd.9 down to t_out_source_1.out/source_1.out.sd.9.via
+  t_out_source_1.out/source_1.out.sd.1-source_1.out.sd.2 on m2: t_out_source_1.out/source_1.out.sd.1.via right to t_out_source_1.out/source_1.out.sd.2.via
+  t_out_source_1.out/source_1.out.sd.2-source_1.out.sd.3 on m2: t_out_source_1.out/source_1.out.sd.2.via right to t_out_source_1.out/source_1.out.sd.3.via
+  t_out_source_1.out/source_1.out.sd.3-source_1.out.sd.4 on m2: t_out_source_1.out/source_1.out.sd.3.via right to t_out_source_1.out/source_1.out.sd.4.via
+  t_out_source_1.out/source_1.out.sd.4-source_1.out.sd.5 on m2: t_out_source_1.out/source_1.out.sd.4.via right to t_out_source_1.out/source_1.out.sd.5.via
+  t_out_source_1.out/source_1.out.sd.5-source_1.out.sd.6 on m2: t_out_source_1.out/source_1.out.sd.5.via right to t_out_source_1.out/source_1.out.sd.6.via
+  t_out_source_1.out/source_1.out.sd.6-source_1.out.sd.7 on m2: t_out_source_1.out/source_1.out.sd.6.via right to t_out_source_1.out/source_1.out.sd.7.via
+  t_out_source_1.out/source_1.out.sd.7-source_1.out.sd.8 on m2: t_out_source_1.out/source_1.out.sd.7.via right to t_out_source_1.out/source_1.out.sd.8.via
+  t_out_source_1.out/source_1.out.sd.8-source_1.out.sd.9 on m2: t_out_source_1.out/source_1.out.sd.8.via right to t_out_source_1.out/source_1.out.sd.9.via
+  well_bottom/source_1.vdd.sd.10.strap on m1: source_1.vdd.sd.10 down to well_bottom/source_1.vdd.sd.10
+  well_bottom/source_1.vdd.sd.11.strap on m1: source_1.vdd.sd.11 down to well_bottom/source_1.vdd.sd.11
+  well_bottom/source_1.vdd.sd.12.strap on m1: source_1.vdd.sd.12 down to well_bottom/source_1.vdd.sd.12
+  well_bottom/source_1.vdd.sd.13.strap on m1: source_1.vdd.sd.13 down to well_bottom/source_1.vdd.sd.13
+  well_bottom/source_1.vdd.sd.14.strap on m1: source_1.vdd.sd.14 down to well_bottom/source_1.vdd.sd.14
+  well_bottom/source_1.vdd.sd.15.strap on m1: source_1.vdd.sd.15 down to well_bottom/source_1.vdd.sd.15
+  well_bottom/source_1.vdd.sd.16.strap on m1: source_1.vdd.sd.16 down to well_bottom/source_1.vdd.sd.16
+  well_bottom/source_1.vdd.sd.17.strap on m1: source_1.vdd.sd.17 down to well_bottom/source_1.vdd.sd.17
+  well_bottom/source_1.vdd.sd.18.strap on m1: source_1.vdd.sd.18 down to well_bottom/source_1.vdd.sd.18
+  well_bottom/source_1.vdd.sd.19.strap on m1: source_1.vdd.sd.19 down to well_bottom/source_1.vdd.sd.19
+  substrate2/driver_0.vss.sd.7.strap on m1: driver_0.vss.sd.7 up to substrate2/driver_0.vss.sd.7
+  substrate2/driver_0.vss.sd.8.strap on m1: driver_0.vss.sd.8 up to substrate2/driver_0.vss.sd.8
+  substrate2/driver_0.vss.sd.9.strap on m1: driver_0.vss.sd.9 up to substrate2/driver_0.vss.sd.9
+  substrate2/driver_0.vss.sd.10.strap on m1: driver_0.vss.sd.10 up to substrate2/driver_0.vss.sd.10
+  substrate2/driver_0.vss.sd.11.strap on m1: driver_0.vss.sd.11 up to substrate2/driver_0.vss.sd.11
+  substrate2/driver_0.vss.sd.12.strap on m1: driver_0.vss.sd.12 up to substrate2/driver_0.vss.sd.12
+  substrate2/driver_0.vss.sd.13.strap on m1: driver_0.vss.sd.13 up to substrate2/driver_0.vss.sd.13
+  t_out_driver_0.out.driver_0/driver_0.out.sd.1.escape on m1: driver_0.out.sd.1 up to t_out_driver_0.out.driver_0/driver_0.out.sd.1.via
+  t_out_driver_0.out.driver_0/driver_0.out.sd.2.escape on m1: driver_0.out.sd.2 up to t_out_driver_0.out.driver_0/driver_0.out.sd.2.via
+  t_out_driver_0.out.driver_0/driver_0.out.sd.3.escape on m1: driver_0.out.sd.3 up to t_out_driver_0.out.driver_0/driver_0.out.sd.3.via
+  t_out_driver_0.out.driver_0/driver_0.out.sd.4.escape on m1: driver_0.out.sd.4 up to t_out_driver_0.out.driver_0/driver_0.out.sd.4.via
+  t_out_driver_0.out.driver_0/driver_0.out.sd.5.escape on m1: driver_0.out.sd.5 up to t_out_driver_0.out.driver_0/driver_0.out.sd.5.via
+  t_out_driver_0.out.driver_0/driver_0.out.sd.6.escape on m1: driver_0.out.sd.6 up to t_out_driver_0.out.driver_0/driver_0.out.sd.6.via
+  t_out_driver_0.out.driver_0/driver_0.out.sd.1-driver_0.out.sd.2 on m2: t_out_driver_0.out.driver_0/driver_0.out.sd.1.via right to t_out_driver_0.out.driver_0/driver_0.out.sd.2.via
+  t_out_driver_0.out.driver_0/driver_0.out.sd.2-driver_0.out.sd.3 on m2: t_out_driver_0.out.driver_0/driver_0.out.sd.2.via right to t_out_driver_0.out.driver_0/driver_0.out.sd.3.via
+  t_out_driver_0.out.driver_0/driver_0.out.sd.3-driver_0.out.sd.4 on m2: t_out_driver_0.out.driver_0/driver_0.out.sd.3.via right to t_out_driver_0.out.driver_0/driver_0.out.sd.4.via
+  t_out_driver_0.out.driver_0/driver_0.out.sd.4-driver_0.out.sd.5 on m2: t_out_driver_0.out.driver_0/driver_0.out.sd.4.via right to t_out_driver_0.out.driver_0/driver_0.out.sd.5.via
+  t_out_driver_0.out.driver_0/driver_0.out.sd.5-driver_0.out.sd.6 on m2: t_out_driver_0.out.driver_0/driver_0.out.sd.5.via right to t_out_driver_0.out.driver_0/driver_0.out.sd.6.via
+  t_out_driver_0.out.driver_0/driver_0.out.sd.6-out_lane on m2: t_out_driver_0.out.driver_0/driver_0.out.sd.6.via right to out_lane@t_out_driver_0
+  t_out_driver_0.out.out_lane/out_lane-out_cc on m4: out_lane@t_out_driver_0 right to out_cc_driver
+  t_y_driver_0.y/driver_0.y.gate.0.escape on m1: driver_0.y.gate.0 down to t_y_driver_0.y/driver_0.y.gate.0.via
+  t_y_driver_0.y/y_link-driver_0.y.gate.0 on m2: y_link_driver right to t_y_driver_0.y/driver_0.y.gate.0.via
+  t_y_driver_0.y/driver_0.y.gate.0-rz.RZ.a on m2: t_y_driver_0.y/driver_0.y.gate.0.via right to t_y_driver_0.y/rz.RZ.a.via
+  strap.n.cc-rz/rz.RZ.b-cc.CC.a on m5: strap.n.cc-rz/rz.RZ.b.via up to cc.CC.a
+  strap.vss.ground-ground2/ground-ground2 on m2: strap.vss.ground-ground2/ground right to strap.vss.ground-ground2/ground2
+  strap.vss.ground2-ground3/ground2-ground3 on m2: strap.vss.ground2-ground3/ground2 right to strap.vss.ground2-ground3/ground3
+  strap.out.out_cc_cc-cc/out_cc-cc.CC.b on m5: out_cc_cc right to cc.CC.b
+accesses:
+  t_tail_tail.tail/tail.tail.sd.2 of tail.tail.sd.2 at t_tail_tail.tail/tail.tail.sd.2.via up, envelope [t_tail_tail.tail/tail.tail.sd.2.via, t_tail_tail.tail/tail.tail.sd.3.via, t_tail_tail.tail/tail.tail.sd.4.via, t_tail_tail.tail/tail.tail.sd.5.via, t_tail_tail.tail/tail.tail.sd.6.via, t_tail_tail.tail/tail.tail.sd.7.via]
+  t_tail_tail.tail/tail.tail.sd.3 of tail.tail.sd.3 at t_tail_tail.tail/tail.tail.sd.3.via up, envelope [t_tail_tail.tail/tail.tail.sd.2.via, t_tail_tail.tail/tail.tail.sd.3.via, t_tail_tail.tail/tail.tail.sd.4.via, t_tail_tail.tail/tail.tail.sd.5.via, t_tail_tail.tail/tail.tail.sd.6.via, t_tail_tail.tail/tail.tail.sd.7.via]
+  t_tail_tail.tail/tail.tail.sd.4 of tail.tail.sd.4 at t_tail_tail.tail/tail.tail.sd.4.via up, envelope [t_tail_tail.tail/tail.tail.sd.2.via, t_tail_tail.tail/tail.tail.sd.3.via, t_tail_tail.tail/tail.tail.sd.4.via, t_tail_tail.tail/tail.tail.sd.5.via, t_tail_tail.tail/tail.tail.sd.6.via, t_tail_tail.tail/tail.tail.sd.7.via]
+  t_tail_tail.tail/tail.tail.sd.5 of tail.tail.sd.5 at t_tail_tail.tail/tail.tail.sd.5.via up, envelope [t_tail_tail.tail/tail.tail.sd.2.via, t_tail_tail.tail/tail.tail.sd.3.via, t_tail_tail.tail/tail.tail.sd.4.via, t_tail_tail.tail/tail.tail.sd.5.via, t_tail_tail.tail/tail.tail.sd.6.via, t_tail_tail.tail/tail.tail.sd.7.via]
+  t_tail_tail.tail/tail.tail.sd.6 of tail.tail.sd.6 at t_tail_tail.tail/tail.tail.sd.6.via up, envelope [t_tail_tail.tail/tail.tail.sd.2.via, t_tail_tail.tail/tail.tail.sd.3.via, t_tail_tail.tail/tail.tail.sd.4.via, t_tail_tail.tail/tail.tail.sd.5.via, t_tail_tail.tail/tail.tail.sd.6.via, t_tail_tail.tail/tail.tail.sd.7.via]
+  t_tail_tail.tail/tail.tail.sd.7 of tail.tail.sd.7 at t_tail_tail.tail/tail.tail.sd.7.via up, envelope [t_tail_tail.tail/tail.tail.sd.2.via, t_tail_tail.tail/tail.tail.sd.3.via, t_tail_tail.tail/tail.tail.sd.4.via, t_tail_tail.tail/tail.tail.sd.5.via, t_tail_tail.tail/tail.tail.sd.6.via, t_tail_tail.tail/tail.tail.sd.7.via]
+  t_ibias_tail.ibias/tail.ibias.gate.0 of tail.ibias.gate.0 at t_ibias_tail.ibias/tail.ibias.gate.0.via down, envelope []
+  t_vdd_input.vdd.input.left.gate/input.vdd.gate.4 of input.vdd.gate.4 at t_vdd_input.vdd.input.left.gate/input.vdd.gate.4.via up, envelope []
+  t_vdd_input.vdd.input.right.gate/input.vdd.gate.5 of input.vdd.gate.5 at t_vdd_input.vdd.input.right.gate/input.vdd.gate.5.via up, envelope []
+  t_inn_inp_input.inn.input.left.gate/input.inn.gate.0 of input.inn.gate.0 at t_inn_inp_input.inn.input.left.gate/input.inn.gate.0.via up, envelope []
+  t_inn_inp_input.inp.input.left.gate/input.inp.gate.2 of input.inp.gate.2 at t_inn_inp_input.inp.input.left.gate/input.inp.gate.2.via up, envelope []
+  t_inn_inp_input.inn.input.right.gate/input.inn.gate.1 of input.inn.gate.1 at t_inn_inp_input.inn.input.right.gate/input.inn.gate.1.via up, envelope []
+  t_inn_inp_input.inp.input.right.gate/input.inp.gate.3 of input.inp.gate.3 at t_inn_inp_input.inp.input.right.gate/input.inp.gate.3.via up, envelope []
+  t_y_input.y/input.y.sd.19 of input.y.sd.19 at t_y_input.y/input.y.sd.19.via down, envelope [t_y_input.y/input.y.sd.19.via, t_y_input.y/input.y.sd.20.via, t_y_input.y/input.y.sd.21.via, t_y_input.y/input.y.sd.22.via]
+  t_y_input.y/input.y.sd.20 of input.y.sd.20 at t_y_input.y/input.y.sd.20.via down, envelope [t_y_input.y/input.y.sd.19.via, t_y_input.y/input.y.sd.20.via, t_y_input.y/input.y.sd.21.via, t_y_input.y/input.y.sd.22.via]
+  t_y_input.y/input.y.sd.21 of input.y.sd.21 at t_y_input.y/input.y.sd.21.via down, envelope [t_y_input.y/input.y.sd.19.via, t_y_input.y/input.y.sd.20.via, t_y_input.y/input.y.sd.21.via, t_y_input.y/input.y.sd.22.via]
+  t_y_input.y/input.y.sd.22 of input.y.sd.22 at t_y_input.y/input.y.sd.22.via down, envelope [t_y_input.y/input.y.sd.19.via, t_y_input.y/input.y.sd.20.via, t_y_input.y/input.y.sd.21.via, t_y_input.y/input.y.sd.22.via]
+  t_x_input.x/input.x.sd.15 of input.x.sd.15 at t_x_input.x/input.x.sd.15.via down, envelope [t_x_input.x/input.x.sd.15.via, t_x_input.x/input.x.sd.16.via, t_x_input.x/input.x.sd.17.via, t_x_input.x/input.x.sd.18.via]
+  t_x_input.x/input.x.sd.16 of input.x.sd.16 at t_x_input.x/input.x.sd.16.via down, envelope [t_x_input.x/input.x.sd.15.via, t_x_input.x/input.x.sd.16.via, t_x_input.x/input.x.sd.17.via, t_x_input.x/input.x.sd.18.via]
+  t_x_input.x/input.x.sd.17 of input.x.sd.17 at t_x_input.x/input.x.sd.17.via down, envelope [t_x_input.x/input.x.sd.15.via, t_x_input.x/input.x.sd.16.via, t_x_input.x/input.x.sd.17.via, t_x_input.x/input.x.sd.18.via]
+  t_x_input.x/input.x.sd.18 of input.x.sd.18 at t_x_input.x/input.x.sd.18.via down, envelope [t_x_input.x/input.x.sd.15.via, t_x_input.x/input.x.sd.16.via, t_x_input.x/input.x.sd.17.via, t_x_input.x/input.x.sd.18.via]
+  t_tail_input.tail/input.tail.sd.6 of input.tail.sd.6 at t_tail_input.tail/input.tail.sd.6.via down, envelope [t_tail_input.tail/input.tail.sd.6.via, t_tail_input.tail/input.tail.sd.7.via, t_tail_input.tail/input.tail.sd.8.via, t_tail_input.tail/input.tail.sd.9.via, t_tail_input.tail/input.tail.sd.10.via, t_tail_input.tail/input.tail.sd.11.via, t_tail_input.tail/input.tail.sd.12.via, t_tail_input.tail/input.tail.sd.13.via, t_tail_input.tail/input.tail.sd.14.via]
+  t_tail_input.tail/input.tail.sd.7 of input.tail.sd.7 at t_tail_input.tail/input.tail.sd.7.via down, envelope [t_tail_input.tail/input.tail.sd.6.via, t_tail_input.tail/input.tail.sd.7.via, t_tail_input.tail/input.tail.sd.8.via, t_tail_input.tail/input.tail.sd.9.via, t_tail_input.tail/input.tail.sd.10.via, t_tail_input.tail/input.tail.sd.11.via, t_tail_input.tail/input.tail.sd.12.via, t_tail_input.tail/input.tail.sd.13.via, t_tail_input.tail/input.tail.sd.14.via]
+  t_tail_input.tail/input.tail.sd.8 of input.tail.sd.8 at t_tail_input.tail/input.tail.sd.8.via down, envelope [t_tail_input.tail/input.tail.sd.6.via, t_tail_input.tail/input.tail.sd.7.via, t_tail_input.tail/input.tail.sd.8.via, t_tail_input.tail/input.tail.sd.9.via, t_tail_input.tail/input.tail.sd.10.via, t_tail_input.tail/input.tail.sd.11.via, t_tail_input.tail/input.tail.sd.12.via, t_tail_input.tail/input.tail.sd.13.via, t_tail_input.tail/input.tail.sd.14.via]
+  t_tail_input.tail/input.tail.sd.9 of input.tail.sd.9 at t_tail_input.tail/input.tail.sd.9.via down, envelope [t_tail_input.tail/input.tail.sd.6.via, t_tail_input.tail/input.tail.sd.7.via, t_tail_input.tail/input.tail.sd.8.via, t_tail_input.tail/input.tail.sd.9.via, t_tail_input.tail/input.tail.sd.10.via, t_tail_input.tail/input.tail.sd.11.via, t_tail_input.tail/input.tail.sd.12.via, t_tail_input.tail/input.tail.sd.13.via, t_tail_input.tail/input.tail.sd.14.via]
+  t_tail_input.tail/input.tail.sd.10 of input.tail.sd.10 at t_tail_input.tail/input.tail.sd.10.via down, envelope [t_tail_input.tail/input.tail.sd.6.via, t_tail_input.tail/input.tail.sd.7.via, t_tail_input.tail/input.tail.sd.8.via, t_tail_input.tail/input.tail.sd.9.via, t_tail_input.tail/input.tail.sd.10.via, t_tail_input.tail/input.tail.sd.11.via, t_tail_input.tail/input.tail.sd.12.via, t_tail_input.tail/input.tail.sd.13.via, t_tail_input.tail/input.tail.sd.14.via]
+  t_tail_input.tail/input.tail.sd.11 of input.tail.sd.11 at t_tail_input.tail/input.tail.sd.11.via down, envelope [t_tail_input.tail/input.tail.sd.6.via, t_tail_input.tail/input.tail.sd.7.via, t_tail_input.tail/input.tail.sd.8.via, t_tail_input.tail/input.tail.sd.9.via, t_tail_input.tail/input.tail.sd.10.via, t_tail_input.tail/input.tail.sd.11.via, t_tail_input.tail/input.tail.sd.12.via, t_tail_input.tail/input.tail.sd.13.via, t_tail_input.tail/input.tail.sd.14.via]
+  t_tail_input.tail/input.tail.sd.12 of input.tail.sd.12 at t_tail_input.tail/input.tail.sd.12.via down, envelope [t_tail_input.tail/input.tail.sd.6.via, t_tail_input.tail/input.tail.sd.7.via, t_tail_input.tail/input.tail.sd.8.via, t_tail_input.tail/input.tail.sd.9.via, t_tail_input.tail/input.tail.sd.10.via, t_tail_input.tail/input.tail.sd.11.via, t_tail_input.tail/input.tail.sd.12.via, t_tail_input.tail/input.tail.sd.13.via, t_tail_input.tail/input.tail.sd.14.via]
+  t_tail_input.tail/input.tail.sd.13 of input.tail.sd.13 at t_tail_input.tail/input.tail.sd.13.via down, envelope [t_tail_input.tail/input.tail.sd.6.via, t_tail_input.tail/input.tail.sd.7.via, t_tail_input.tail/input.tail.sd.8.via, t_tail_input.tail/input.tail.sd.9.via, t_tail_input.tail/input.tail.sd.10.via, t_tail_input.tail/input.tail.sd.11.via, t_tail_input.tail/input.tail.sd.12.via, t_tail_input.tail/input.tail.sd.13.via, t_tail_input.tail/input.tail.sd.14.via]
+  t_tail_input.tail/input.tail.sd.14 of input.tail.sd.14 at t_tail_input.tail/input.tail.sd.14.via down, envelope [t_tail_input.tail/input.tail.sd.6.via, t_tail_input.tail/input.tail.sd.7.via, t_tail_input.tail/input.tail.sd.8.via, t_tail_input.tail/input.tail.sd.9.via, t_tail_input.tail/input.tail.sd.10.via, t_tail_input.tail/input.tail.sd.11.via, t_tail_input.tail/input.tail.sd.12.via, t_tail_input.tail/input.tail.sd.13.via, t_tail_input.tail/input.tail.sd.14.via]
+  t_y_load.y/load.y.sd.8 of load.y.sd.8 at t_y_load.y/load.y.sd.8.via up, envelope [t_y_load.y/load.y.sd.8.via, t_y_load.y/load.y.sd.9.via]
+  t_y_load.y/load.y.sd.9 of load.y.sd.9 at t_y_load.y/load.y.sd.9.via up, envelope [t_y_load.y/load.y.sd.8.via, t_y_load.y/load.y.sd.9.via]
+  t_x_load.x/load.x.sd.6 of load.x.sd.6 at t_x_load.x/load.x.sd.6.via up, envelope [t_x_load.x/load.x.sd.6.via, t_x_load.x/load.x.sd.7.via]
+  t_x_load.x/load.x.sd.7 of load.x.sd.7 at t_x_load.x/load.x.sd.7.via up, envelope [t_x_load.x/load.x.sd.6.via, t_x_load.x/load.x.sd.7.via]
+  t_out_source_0.out/source_0.out.sd.1 of source_0.out.sd.1 at t_out_source_0.out/source_0.out.sd.1.via up, envelope [t_out_source_0.out/source_0.out.sd.1.via, t_out_source_0.out/source_0.out.sd.2.via, t_out_source_0.out/source_0.out.sd.3.via, t_out_source_0.out/source_0.out.sd.4.via, t_out_source_0.out/source_0.out.sd.5.via, t_out_source_0.out/source_0.out.sd.6.via, t_out_source_0.out/source_0.out.sd.7.via, t_out_source_0.out/source_0.out.sd.8.via, t_out_source_0.out/source_0.out.sd.9.via]
+  t_out_source_0.out/source_0.out.sd.2 of source_0.out.sd.2 at t_out_source_0.out/source_0.out.sd.2.via up, envelope [t_out_source_0.out/source_0.out.sd.1.via, t_out_source_0.out/source_0.out.sd.2.via, t_out_source_0.out/source_0.out.sd.3.via, t_out_source_0.out/source_0.out.sd.4.via, t_out_source_0.out/source_0.out.sd.5.via, t_out_source_0.out/source_0.out.sd.6.via, t_out_source_0.out/source_0.out.sd.7.via, t_out_source_0.out/source_0.out.sd.8.via, t_out_source_0.out/source_0.out.sd.9.via]
+  t_out_source_0.out/source_0.out.sd.3 of source_0.out.sd.3 at t_out_source_0.out/source_0.out.sd.3.via up, envelope [t_out_source_0.out/source_0.out.sd.1.via, t_out_source_0.out/source_0.out.sd.2.via, t_out_source_0.out/source_0.out.sd.3.via, t_out_source_0.out/source_0.out.sd.4.via, t_out_source_0.out/source_0.out.sd.5.via, t_out_source_0.out/source_0.out.sd.6.via, t_out_source_0.out/source_0.out.sd.7.via, t_out_source_0.out/source_0.out.sd.8.via, t_out_source_0.out/source_0.out.sd.9.via]
+  t_out_source_0.out/source_0.out.sd.4 of source_0.out.sd.4 at t_out_source_0.out/source_0.out.sd.4.via up, envelope [t_out_source_0.out/source_0.out.sd.1.via, t_out_source_0.out/source_0.out.sd.2.via, t_out_source_0.out/source_0.out.sd.3.via, t_out_source_0.out/source_0.out.sd.4.via, t_out_source_0.out/source_0.out.sd.5.via, t_out_source_0.out/source_0.out.sd.6.via, t_out_source_0.out/source_0.out.sd.7.via, t_out_source_0.out/source_0.out.sd.8.via, t_out_source_0.out/source_0.out.sd.9.via]
+  t_out_source_0.out/source_0.out.sd.5 of source_0.out.sd.5 at t_out_source_0.out/source_0.out.sd.5.via up, envelope [t_out_source_0.out/source_0.out.sd.1.via, t_out_source_0.out/source_0.out.sd.2.via, t_out_source_0.out/source_0.out.sd.3.via, t_out_source_0.out/source_0.out.sd.4.via, t_out_source_0.out/source_0.out.sd.5.via, t_out_source_0.out/source_0.out.sd.6.via, t_out_source_0.out/source_0.out.sd.7.via, t_out_source_0.out/source_0.out.sd.8.via, t_out_source_0.out/source_0.out.sd.9.via]
+  t_out_source_0.out/source_0.out.sd.6 of source_0.out.sd.6 at t_out_source_0.out/source_0.out.sd.6.via up, envelope [t_out_source_0.out/source_0.out.sd.1.via, t_out_source_0.out/source_0.out.sd.2.via, t_out_source_0.out/source_0.out.sd.3.via, t_out_source_0.out/source_0.out.sd.4.via, t_out_source_0.out/source_0.out.sd.5.via, t_out_source_0.out/source_0.out.sd.6.via, t_out_source_0.out/source_0.out.sd.7.via, t_out_source_0.out/source_0.out.sd.8.via, t_out_source_0.out/source_0.out.sd.9.via]
+  t_out_source_0.out/source_0.out.sd.7 of source_0.out.sd.7 at t_out_source_0.out/source_0.out.sd.7.via up, envelope [t_out_source_0.out/source_0.out.sd.1.via, t_out_source_0.out/source_0.out.sd.2.via, t_out_source_0.out/source_0.out.sd.3.via, t_out_source_0.out/source_0.out.sd.4.via, t_out_source_0.out/source_0.out.sd.5.via, t_out_source_0.out/source_0.out.sd.6.via, t_out_source_0.out/source_0.out.sd.7.via, t_out_source_0.out/source_0.out.sd.8.via, t_out_source_0.out/source_0.out.sd.9.via]
+  t_out_source_0.out/source_0.out.sd.8 of source_0.out.sd.8 at t_out_source_0.out/source_0.out.sd.8.via up, envelope [t_out_source_0.out/source_0.out.sd.1.via, t_out_source_0.out/source_0.out.sd.2.via, t_out_source_0.out/source_0.out.sd.3.via, t_out_source_0.out/source_0.out.sd.4.via, t_out_source_0.out/source_0.out.sd.5.via, t_out_source_0.out/source_0.out.sd.6.via, t_out_source_0.out/source_0.out.sd.7.via, t_out_source_0.out/source_0.out.sd.8.via, t_out_source_0.out/source_0.out.sd.9.via]
+  t_out_source_0.out/source_0.out.sd.9 of source_0.out.sd.9 at t_out_source_0.out/source_0.out.sd.9.via up, envelope [t_out_source_0.out/source_0.out.sd.1.via, t_out_source_0.out/source_0.out.sd.2.via, t_out_source_0.out/source_0.out.sd.3.via, t_out_source_0.out/source_0.out.sd.4.via, t_out_source_0.out/source_0.out.sd.5.via, t_out_source_0.out/source_0.out.sd.6.via, t_out_source_0.out/source_0.out.sd.7.via, t_out_source_0.out/source_0.out.sd.8.via, t_out_source_0.out/source_0.out.sd.9.via]
+  t_ibias_source_0.ibias/source_0.ibias.gate.0 of source_0.ibias.gate.0 at t_ibias_source_0.ibias/source_0.ibias.gate.0.via down, envelope []
+  t_ibias_source_1.ibias/source_1.ibias.gate.0 of source_1.ibias.gate.0 at t_ibias_source_1.ibias/source_1.ibias.gate.0.via up, envelope []
+  t_out_source_1.out/source_1.out.sd.1 of source_1.out.sd.1 at t_out_source_1.out/source_1.out.sd.1.via down, envelope [t_out_source_1.out/source_1.out.sd.1.via, t_out_source_1.out/source_1.out.sd.2.via, t_out_source_1.out/source_1.out.sd.3.via, t_out_source_1.out/source_1.out.sd.4.via, t_out_source_1.out/source_1.out.sd.5.via, t_out_source_1.out/source_1.out.sd.6.via, t_out_source_1.out/source_1.out.sd.7.via, t_out_source_1.out/source_1.out.sd.8.via, t_out_source_1.out/source_1.out.sd.9.via]
+  t_out_source_1.out/source_1.out.sd.2 of source_1.out.sd.2 at t_out_source_1.out/source_1.out.sd.2.via down, envelope [t_out_source_1.out/source_1.out.sd.1.via, t_out_source_1.out/source_1.out.sd.2.via, t_out_source_1.out/source_1.out.sd.3.via, t_out_source_1.out/source_1.out.sd.4.via, t_out_source_1.out/source_1.out.sd.5.via, t_out_source_1.out/source_1.out.sd.6.via, t_out_source_1.out/source_1.out.sd.7.via, t_out_source_1.out/source_1.out.sd.8.via, t_out_source_1.out/source_1.out.sd.9.via]
+  t_out_source_1.out/source_1.out.sd.3 of source_1.out.sd.3 at t_out_source_1.out/source_1.out.sd.3.via down, envelope [t_out_source_1.out/source_1.out.sd.1.via, t_out_source_1.out/source_1.out.sd.2.via, t_out_source_1.out/source_1.out.sd.3.via, t_out_source_1.out/source_1.out.sd.4.via, t_out_source_1.out/source_1.out.sd.5.via, t_out_source_1.out/source_1.out.sd.6.via, t_out_source_1.out/source_1.out.sd.7.via, t_out_source_1.out/source_1.out.sd.8.via, t_out_source_1.out/source_1.out.sd.9.via]
+  t_out_source_1.out/source_1.out.sd.4 of source_1.out.sd.4 at t_out_source_1.out/source_1.out.sd.4.via down, envelope [t_out_source_1.out/source_1.out.sd.1.via, t_out_source_1.out/source_1.out.sd.2.via, t_out_source_1.out/source_1.out.sd.3.via, t_out_source_1.out/source_1.out.sd.4.via, t_out_source_1.out/source_1.out.sd.5.via, t_out_source_1.out/source_1.out.sd.6.via, t_out_source_1.out/source_1.out.sd.7.via, t_out_source_1.out/source_1.out.sd.8.via, t_out_source_1.out/source_1.out.sd.9.via]
+  t_out_source_1.out/source_1.out.sd.5 of source_1.out.sd.5 at t_out_source_1.out/source_1.out.sd.5.via down, envelope [t_out_source_1.out/source_1.out.sd.1.via, t_out_source_1.out/source_1.out.sd.2.via, t_out_source_1.out/source_1.out.sd.3.via, t_out_source_1.out/source_1.out.sd.4.via, t_out_source_1.out/source_1.out.sd.5.via, t_out_source_1.out/source_1.out.sd.6.via, t_out_source_1.out/source_1.out.sd.7.via, t_out_source_1.out/source_1.out.sd.8.via, t_out_source_1.out/source_1.out.sd.9.via]
+  t_out_source_1.out/source_1.out.sd.6 of source_1.out.sd.6 at t_out_source_1.out/source_1.out.sd.6.via down, envelope [t_out_source_1.out/source_1.out.sd.1.via, t_out_source_1.out/source_1.out.sd.2.via, t_out_source_1.out/source_1.out.sd.3.via, t_out_source_1.out/source_1.out.sd.4.via, t_out_source_1.out/source_1.out.sd.5.via, t_out_source_1.out/source_1.out.sd.6.via, t_out_source_1.out/source_1.out.sd.7.via, t_out_source_1.out/source_1.out.sd.8.via, t_out_source_1.out/source_1.out.sd.9.via]
+  t_out_source_1.out/source_1.out.sd.7 of source_1.out.sd.7 at t_out_source_1.out/source_1.out.sd.7.via down, envelope [t_out_source_1.out/source_1.out.sd.1.via, t_out_source_1.out/source_1.out.sd.2.via, t_out_source_1.out/source_1.out.sd.3.via, t_out_source_1.out/source_1.out.sd.4.via, t_out_source_1.out/source_1.out.sd.5.via, t_out_source_1.out/source_1.out.sd.6.via, t_out_source_1.out/source_1.out.sd.7.via, t_out_source_1.out/source_1.out.sd.8.via, t_out_source_1.out/source_1.out.sd.9.via]
+  t_out_source_1.out/source_1.out.sd.8 of source_1.out.sd.8 at t_out_source_1.out/source_1.out.sd.8.via down, envelope [t_out_source_1.out/source_1.out.sd.1.via, t_out_source_1.out/source_1.out.sd.2.via, t_out_source_1.out/source_1.out.sd.3.via, t_out_source_1.out/source_1.out.sd.4.via, t_out_source_1.out/source_1.out.sd.5.via, t_out_source_1.out/source_1.out.sd.6.via, t_out_source_1.out/source_1.out.sd.7.via, t_out_source_1.out/source_1.out.sd.8.via, t_out_source_1.out/source_1.out.sd.9.via]
+  t_out_source_1.out/source_1.out.sd.9 of source_1.out.sd.9 at t_out_source_1.out/source_1.out.sd.9.via down, envelope [t_out_source_1.out/source_1.out.sd.1.via, t_out_source_1.out/source_1.out.sd.2.via, t_out_source_1.out/source_1.out.sd.3.via, t_out_source_1.out/source_1.out.sd.4.via, t_out_source_1.out/source_1.out.sd.5.via, t_out_source_1.out/source_1.out.sd.6.via, t_out_source_1.out/source_1.out.sd.7.via, t_out_source_1.out/source_1.out.sd.8.via, t_out_source_1.out/source_1.out.sd.9.via]
+  t_out_driver_0.out.driver_0/driver_0.out.sd.1 of driver_0.out.sd.1 at t_out_driver_0.out.driver_0/driver_0.out.sd.1.via up, envelope [t_out_driver_0.out.driver_0/driver_0.out.sd.1.via, t_out_driver_0.out.driver_0/driver_0.out.sd.2.via, t_out_driver_0.out.driver_0/driver_0.out.sd.3.via, t_out_driver_0.out.driver_0/driver_0.out.sd.4.via, t_out_driver_0.out.driver_0/driver_0.out.sd.5.via, t_out_driver_0.out.driver_0/driver_0.out.sd.6.via]
+  t_out_driver_0.out.driver_0/driver_0.out.sd.2 of driver_0.out.sd.2 at t_out_driver_0.out.driver_0/driver_0.out.sd.2.via up, envelope [t_out_driver_0.out.driver_0/driver_0.out.sd.1.via, t_out_driver_0.out.driver_0/driver_0.out.sd.2.via, t_out_driver_0.out.driver_0/driver_0.out.sd.3.via, t_out_driver_0.out.driver_0/driver_0.out.sd.4.via, t_out_driver_0.out.driver_0/driver_0.out.sd.5.via, t_out_driver_0.out.driver_0/driver_0.out.sd.6.via]
+  t_out_driver_0.out.driver_0/driver_0.out.sd.3 of driver_0.out.sd.3 at t_out_driver_0.out.driver_0/driver_0.out.sd.3.via up, envelope [t_out_driver_0.out.driver_0/driver_0.out.sd.1.via, t_out_driver_0.out.driver_0/driver_0.out.sd.2.via, t_out_driver_0.out.driver_0/driver_0.out.sd.3.via, t_out_driver_0.out.driver_0/driver_0.out.sd.4.via, t_out_driver_0.out.driver_0/driver_0.out.sd.5.via, t_out_driver_0.out.driver_0/driver_0.out.sd.6.via]
+  t_out_driver_0.out.driver_0/driver_0.out.sd.4 of driver_0.out.sd.4 at t_out_driver_0.out.driver_0/driver_0.out.sd.4.via up, envelope [t_out_driver_0.out.driver_0/driver_0.out.sd.1.via, t_out_driver_0.out.driver_0/driver_0.out.sd.2.via, t_out_driver_0.out.driver_0/driver_0.out.sd.3.via, t_out_driver_0.out.driver_0/driver_0.out.sd.4.via, t_out_driver_0.out.driver_0/driver_0.out.sd.5.via, t_out_driver_0.out.driver_0/driver_0.out.sd.6.via]
+  t_out_driver_0.out.driver_0/driver_0.out.sd.5 of driver_0.out.sd.5 at t_out_driver_0.out.driver_0/driver_0.out.sd.5.via up, envelope [t_out_driver_0.out.driver_0/driver_0.out.sd.1.via, t_out_driver_0.out.driver_0/driver_0.out.sd.2.via, t_out_driver_0.out.driver_0/driver_0.out.sd.3.via, t_out_driver_0.out.driver_0/driver_0.out.sd.4.via, t_out_driver_0.out.driver_0/driver_0.out.sd.5.via, t_out_driver_0.out.driver_0/driver_0.out.sd.6.via]
+  t_out_driver_0.out.driver_0/driver_0.out.sd.6 of driver_0.out.sd.6 at t_out_driver_0.out.driver_0/driver_0.out.sd.6.via up, envelope [t_out_driver_0.out.driver_0/driver_0.out.sd.1.via, t_out_driver_0.out.driver_0/driver_0.out.sd.2.via, t_out_driver_0.out.driver_0/driver_0.out.sd.3.via, t_out_driver_0.out.driver_0/driver_0.out.sd.4.via, t_out_driver_0.out.driver_0/driver_0.out.sd.5.via, t_out_driver_0.out.driver_0/driver_0.out.sd.6.via]
+  t_y_driver_0.y/driver_0.y.gate.0 of driver_0.y.gate.0 at t_y_driver_0.y/driver_0.y.gate.0.via down, envelope []
+exports:
+  vss at vss_left/substrate-top, its whole straight run
+  vdd at vdd_left/top-top, its whole straight run
+  inn at inn_left/t3-top, its whole straight run
+  ibias at ibias/t_ibias_tail-top
+  inp at inp_right/t3-top, its whole straight run
+  vdd at vdd_right/top-top, its whole straight run
+  vss at vss_right/substrate-top, its whole straight run
+  vss at vss2/substrate2-top, its whole straight run
+  ibias at ibias2/t_ibias_source_0-top
+  out at out/t_out_source_0-top, its whole straight run
+  vdd at vdd2/well2-top, its whole straight run
+provenance:
+  vss_left.top: miller_ota.stk:7:17: the end of `vss_left` at the cell's top edge
+  vss_left.bottom: miller_ota.stk:7:17: the end of `vss_left` at the cell's bottom edge
+  vdd_left.top: miller_ota.stk:9:17: the end of `vdd_left` at the cell's top edge
+  vdd_left.bottom: miller_ota.stk:9:17: the end of `vdd_left` at the cell's bottom edge
+  inn_left.top: miller_ota.stk:11:17: the end of `inn_left` at the cell's top edge
+  ibias.top: miller_ota.stk:16:17: the end of `ibias` at the cell's top edge
+  inp_right.top: miller_ota.stk:21:17: the end of `inp_right` at the cell's top edge
+  vdd_right.top: miller_ota.stk:23:17: the end of `vdd_right` at the cell's top edge
+  vdd_right.bottom: miller_ota.stk:23:17: the end of `vdd_right` at the cell's bottom edge
+  vss_right.top: miller_ota.stk:26:17: the end of `vss_right` at the cell's top edge
+  vss_right.bottom: miller_ota.stk:26:17: the end of `vss_right` at the cell's bottom edge
+  inn_left@t3: miller_ota.stk:31:41: the via where `inn_left` joins the wire of "inn" on `t3`
+  t3.inn.right: miller_ota.stk:31:51: the free end of the wire of "inn" on `t3`
+  inp_step@t3: miller_ota.stk:31:71: the junction where `inp_step` joins the wire of "inp" on `t3`
+  inp_right@t3: miller_ota.stk:31:81: the via where `inp_right` joins the wire of "inp" on `t3`
+  inp_left@t_inp_inn: miller_ota.stk:32:48: the via where `inp_left` joins the wire of "inp" on `t_inp_inn`
+  inp_step@t_inp_inn: miller_ota.stk:32:58: the junction where `inp_step` joins the wire of "inp" on `t_inp_inn`
+  t_inp_inn.inn.left: miller_ota.stk:32:81: the free end of the wire of "inn" on `t_inp_inn`
+  inn_right@t_inp_inn: miller_ota.stk:32:88: the via where `inn_right` joins the wire of "inn" on `t_inp_inn`
+  inp_left@t_inp_inn_2: miller_ota.stk:34:33: the via where `inp_left` joins the wire of "inp" on `t_inp_inn_2`
+  t_inp_inn_2.inp.right: miller_ota.stk:34:43: the free end of the wire of "inp" on `t_inp_inn_2`
+  inn_step@t_inp_inn_2: miller_ota.stk:35:33: the junction where `inn_step` joins the wire of "inn" on `t_inp_inn_2`
+  inn_right@t_inp_inn_2: miller_ota.stk:35:43: the via where `inn_right` joins the wire of "inn" on `t_inp_inn_2`
+  inn_left@t0: miller_ota.stk:37:41: the via where `inn_left` joins the wire of "inn" on `t0`
+  inn_step@t0: miller_ota.stk:37:51: the junction where `inn_step` joins the wire of "inn" on `t0`
+  t0.inp.left: miller_ota.stk:37:74: the free end of the wire of "inp" on `t0`
+  inp_right@t0: miller_ota.stk:37:81: the via where `inp_right` joins the wire of "inp" on `t0`
+  tail.vdd.sd.8: miller_ota.stk:40:21: one of `tail`'s contacts of "vdd"
+  top/tail.vdd.sd.8: miller_ota.stk:40:21: the pin of `top` where one of `tail`'s contacts of "vdd" is strapped to it
+  tail.vdd.sd.9: miller_ota.stk:40:21: one of `tail`'s contacts of "vdd"
+  top/tail.vdd.sd.9: miller_ota.stk:40:21: the pin of `top` where one of `tail`'s contacts of "vdd" is strapped to it
+  tail.vdd.sd.10: miller_ota.stk:40:21: one of `tail`'s contacts of "vdd"
+  top/tail.vdd.sd.10: miller_ota.stk:40:21: the pin of `top` where one of `tail`'s contacts of "vdd" is strapped to it
+  tail.vdd.sd.11: miller_ota.stk:40:21: one of `tail`'s contacts of "vdd"
+  top/tail.vdd.sd.11: miller_ota.stk:40:21: the pin of `top` where one of `tail`'s contacts of "vdd" is strapped to it
+  tail.vdd.sd.12: miller_ota.stk:40:21: one of `tail`'s contacts of "vdd"
+  top/tail.vdd.sd.12: miller_ota.stk:40:21: the pin of `top` where one of `tail`'s contacts of "vdd" is strapped to it
+  tail.vdd.sd.13: miller_ota.stk:40:21: one of `tail`'s contacts of "vdd"
+  top/tail.vdd.sd.13: miller_ota.stk:40:21: the pin of `top` where one of `tail`'s contacts of "vdd" is strapped to it
+  tail.vdd.sd.14: miller_ota.stk:40:21: one of `tail`'s contacts of "vdd"
+  top/tail.vdd.sd.14: miller_ota.stk:40:21: the pin of `top` where one of `tail`'s contacts of "vdd" is strapped to it
+  tail.vdd.sd.15: miller_ota.stk:40:21: one of `tail`'s contacts of "vdd"
+  top/tail.vdd.sd.15: miller_ota.stk:40:21: the pin of `top` where one of `tail`'s contacts of "vdd" is strapped to it
+  vdd_left@top.pin: miller_ota.stk:41:21: the pin of `top` where `vdd_left` lands on `top`
+  vdd_left@top: miller_ota.stk:41:21: the via where `vdd_left` lands on `top`
+  vdd_right@top.pin: miller_ota.stk:42:21: the pin of `top` where `vdd_right` lands on `top`
+  vdd_right@top: miller_ota.stk:42:21: the via where `vdd_right` lands on `top`
+  vdd_link_top: miller_ota.stk:43:21: the via where `vdd_link` lands on `top`
+  top.right_end: miller_ota.stk:38:17: the pin at `top`'s right end
+  tail.tail.sd.2: miller_ota.stk:46:52: one of `tail`'s contacts of "tail"
+  t_tail_tail.tail/tail.tail.sd.2.via: miller_ota.stk:46:52: the via of the wire of "tail" on `t_tail_tail` over one of `tail`'s contacts of "tail"
+  tail.tail.sd.3: miller_ota.stk:46:52: one of `tail`'s contacts of "tail"
+  t_tail_tail.tail/tail.tail.sd.3.via: miller_ota.stk:46:52: the via of the wire of "tail" on `t_tail_tail` over one of `tail`'s contacts of "tail"
+  tail.tail.sd.4: miller_ota.stk:46:52: one of `tail`'s contacts of "tail"
+  t_tail_tail.tail/tail.tail.sd.4.via: miller_ota.stk:46:52: the via of the wire of "tail" on `t_tail_tail` over one of `tail`'s contacts of "tail"
+  tail.tail.sd.5: miller_ota.stk:46:52: one of `tail`'s contacts of "tail"
+  t_tail_tail.tail/tail.tail.sd.5.via: miller_ota.stk:46:52: the via of the wire of "tail" on `t_tail_tail` over one of `tail`'s contacts of "tail"
+  tail.tail.sd.6: miller_ota.stk:46:52: one of `tail`'s contacts of "tail"
+  t_tail_tail.tail/tail.tail.sd.6.via: miller_ota.stk:46:52: the via of the wire of "tail" on `t_tail_tail` over one of `tail`'s contacts of "tail"
+  tail.tail.sd.7: miller_ota.stk:46:52: one of `tail`'s contacts of "tail"
+  t_tail_tail.tail/tail.tail.sd.7.via: miller_ota.stk:46:52: the via of the wire of "tail" on `t_tail_tail` over one of `tail`'s contacts of "tail"
+  tail_left@t_tail_tail: miller_ota.stk:46:76: the landing of `tail_left` on the wire of "tail" on `t_tail_tail` among the sets in its brackets
+  tail_right@t_tail_tail: miller_ota.stk:46:87: the landing of `tail_right` on the wire of "tail" on `t_tail_tail` among the sets in its brackets
+  tail.ibias.gate.0: miller_ota.stk:49:36: one of `tail`'s gate straps of "ibias"
+  t_ibias_tail.ibias/tail.ibias.gate.0.via: miller_ota.stk:49:36: the via of the wire of "ibias" on `t_ibias_tail` over one of `tail`'s gate straps of "ibias"
+  ibias_link_tail: miller_ota.stk:49:65: the via where `ibias_link` joins the wire of "ibias" on `t_ibias_tail`
+  ibias@t_ibias_tail: miller_ota.stk:49:57: the landing of `ibias` on the wire of "ibias" on `t_ibias_tail` among the sets in its brackets
+  input.vdd.gate.4: miller_ota.stk:52:34: one of `input`'s gate straps of "vdd" in its left half
+  t_vdd_input.vdd.input.left.gate/input.vdd.gate.4.via: miller_ota.stk:52:34: the via of the wire of "vdd" on `t_vdd_input` over one of `input`'s gate straps of "vdd" in its left half
+  vdd_left@t_vdd_input: miller_ota.stk:52:60: the landing of `vdd_left` on the wire of "vdd" on `t_vdd_input` among the sets in its brackets
+  input.vdd.gate.5: miller_ota.stk:53:34: one of `input`'s gate straps of "vdd" in its right half
+  t_vdd_input.vdd.input.right.gate/input.vdd.gate.5.via: miller_ota.stk:53:34: the via of the wire of "vdd" on `t_vdd_input` over one of `input`'s gate straps of "vdd" in its right half
+  vdd_right@t_vdd_input: miller_ota.stk:53:61: the landing of `vdd_right` on the wire of "vdd" on `t_vdd_input` among the sets in its brackets
+  input.inn.gate.0: miller_ota.stk:56:34: one of `input`'s gate straps of "inn" in its left half
+  t_inn_inp_input.inn.input.left.gate/input.inn.gate.0.via: miller_ota.stk:56:34: the via of the wire of "inn" on `t_inn_inp_input` over one of `input`'s gate straps of "inn" in its left half
+  inn_left@t_inn_inp_input: miller_ota.stk:56:60: the landing of `inn_left` on the wire of "inn" on `t_inn_inp_input` among the sets in its brackets
+  input.inp.gate.2: miller_ota.stk:57:34: one of `input`'s gate straps of "inp" in its left half
+  t_inn_inp_input.inp.input.left.gate/input.inp.gate.2.via: miller_ota.stk:57:34: the via of the wire of "inp" on `t_inn_inp_input` over one of `input`'s gate straps of "inp" in its left half
+  inp_left@t_inn_inp_input: miller_ota.stk:57:60: the landing of `inp_left` on the wire of "inp" on `t_inn_inp_input` among the sets in its brackets
+  input.inn.gate.1: miller_ota.stk:58:34: one of `input`'s gate straps of "inn" in its right half
+  t_inn_inp_input.inn.input.right.gate/input.inn.gate.1.via: miller_ota.stk:58:34: the via of the wire of "inn" on `t_inn_inp_input` over one of `input`'s gate straps of "inn" in its right half
+  inn_right@t_inn_inp_input: miller_ota.stk:58:61: the landing of `inn_right` on the wire of "inn" on `t_inn_inp_input` among the sets in its brackets
+  input.inp.gate.3: miller_ota.stk:59:34: one of `input`'s gate straps of "inp" in its right half
+  t_inn_inp_input.inp.input.right.gate/input.inp.gate.3.via: miller_ota.stk:59:34: the via of the wire of "inp" on `t_inn_inp_input` over one of `input`'s gate straps of "inp" in its right half
+  inp_right@t_inn_inp_input: miller_ota.stk:59:61: the landing of `inp_right` on the wire of "inp" on `t_inn_inp_input` among the sets in its brackets
+  input.y.sd.19: miller_ota.stk:62:47: one of `input`'s contacts of "y"
+  t_y_input.y/input.y.sd.19.via: miller_ota.stk:62:47: the via of the wire of "y" on `t_y_input` over one of `input`'s contacts of "y"
+  input.y.sd.20: miller_ota.stk:62:47: one of `input`'s contacts of "y"
+  t_y_input.y/input.y.sd.20.via: miller_ota.stk:62:47: the via of the wire of "y" on `t_y_input` over one of `input`'s contacts of "y"
+  input.y.sd.21: miller_ota.stk:62:47: one of `input`'s contacts of "y"
+  t_y_input.y/input.y.sd.21.via: miller_ota.stk:62:47: the via of the wire of "y" on `t_y_input` over one of `input`'s contacts of "y"
+  input.y.sd.22: miller_ota.stk:62:47: one of `input`'s contacts of "y"
+  t_y_input.y/input.y.sd.22.via: miller_ota.stk:62:47: the via of the wire of "y" on `t_y_input` over one of `input`'s contacts of "y"
+  y@t_y_input: miller_ota.stk:62:69: the landing of `y` on the wire of "y" on `t_y_input` among the sets in its brackets
+  input.x.sd.15: miller_ota.stk:63:47: one of `input`'s contacts of "x"
+  t_x_input.x/input.x.sd.15.via: miller_ota.stk:63:47: the via of the wire of "x" on `t_x_input` over one of `input`'s contacts of "x"
+  input.x.sd.16: miller_ota.stk:63:47: one of `input`'s contacts of "x"
+  t_x_input.x/input.x.sd.16.via: miller_ota.stk:63:47: the via of the wire of "x" on `t_x_input` over one of `input`'s contacts of "x"
+  input.x.sd.17: miller_ota.stk:63:47: one of `input`'s contacts of "x"
+  t_x_input.x/input.x.sd.17.via: miller_ota.stk:63:47: the via of the wire of "x" on `t_x_input` over one of `input`'s contacts of "x"
+  input.x.sd.18: miller_ota.stk:63:47: one of `input`'s contacts of "x"
+  t_x_input.x/input.x.sd.18.via: miller_ota.stk:63:47: the via of the wire of "x" on `t_x_input` over one of `input`'s contacts of "x"
+  x@t_x_input: miller_ota.stk:63:69: the landing of `x` on the wire of "x" on `t_x_input` among the sets in its brackets
+  input.tail.sd.6: miller_ota.stk:65:35: one of `input`'s contacts of "tail"
+  t_tail_input.tail/input.tail.sd.6.via: miller_ota.stk:65:35: the via of the wire of "tail" on `t_tail_input` over one of `input`'s contacts of "tail"
+  input.tail.sd.7: miller_ota.stk:65:35: one of `input`'s contacts of "tail"
+  t_tail_input.tail/input.tail.sd.7.via: miller_ota.stk:65:35: the via of the wire of "tail" on `t_tail_input` over one of `input`'s contacts of "tail"
+  input.tail.sd.8: miller_ota.stk:65:35: one of `input`'s contacts of "tail"
+  t_tail_input.tail/input.tail.sd.8.via: miller_ota.stk:65:35: the via of the wire of "tail" on `t_tail_input` over one of `input`'s contacts of "tail"
+  input.tail.sd.9: miller_ota.stk:65:35: one of `input`'s contacts of "tail"
+  t_tail_input.tail/input.tail.sd.9.via: miller_ota.stk:65:35: the via of the wire of "tail" on `t_tail_input` over one of `input`'s contacts of "tail"
+  input.tail.sd.10: miller_ota.stk:65:35: one of `input`'s contacts of "tail"
+  t_tail_input.tail/input.tail.sd.10.via: miller_ota.stk:65:35: the via of the wire of "tail" on `t_tail_input` over one of `input`'s contacts of "tail"
+  input.tail.sd.11: miller_ota.stk:65:35: one of `input`'s contacts of "tail"
+  t_tail_input.tail/input.tail.sd.11.via: miller_ota.stk:65:35: the via of the wire of "tail" on `t_tail_input` over one of `input`'s contacts of "tail"
+  input.tail.sd.12: miller_ota.stk:65:35: one of `input`'s contacts of "tail"
+  t_tail_input.tail/input.tail.sd.12.via: miller_ota.stk:65:35: the via of the wire of "tail" on `t_tail_input` over one of `input`'s contacts of "tail"
+  input.tail.sd.13: miller_ota.stk:65:35: one of `input`'s contacts of "tail"
+  t_tail_input.tail/input.tail.sd.13.via: miller_ota.stk:65:35: the via of the wire of "tail" on `t_tail_input` over one of `input`'s contacts of "tail"
+  input.tail.sd.14: miller_ota.stk:65:35: one of `input`'s contacts of "tail"
+  t_tail_input.tail/input.tail.sd.14.via: miller_ota.stk:65:35: the via of the wire of "tail" on `t_tail_input` over one of `input`'s contacts of "tail"
+  tail_left@t_tail_input: miller_ota.stk:65:60: the landing of `tail_left` on the wire of "tail" on `t_tail_input` among the sets in its brackets
+  tail_right@t_tail_input: miller_ota.stk:65:71: the landing of `tail_right` on the wire of "tail" on `t_tail_input` among the sets in its brackets
+  vdd_left@well.pin: miller_ota.stk:67:37: the pin of `well` where `vdd_left` lands on `well`
+  vdd_left@well: miller_ota.stk:67:37: the via where `vdd_left` lands on `well`
+  vdd_right@well.pin: miller_ota.stk:67:47: the pin of `well` where `vdd_right` lands on `well`
+  vdd_right@well: miller_ota.stk:67:47: the via where `vdd_right` lands on `well`
+  load.vss.sd.1: miller_ota.stk:70:21: one of `load`'s contacts of "vss"
+  substrate/load.vss.sd.1: miller_ota.stk:70:21: the pin of `substrate` where one of `load`'s contacts of "vss" is strapped to it
+  load.vss.sd.2: miller_ota.stk:70:21: one of `load`'s contacts of "vss"
+  substrate/load.vss.sd.2: miller_ota.stk:70:21: the pin of `substrate` where one of `load`'s contacts of "vss" is strapped to it
+  load.vss.sd.3: miller_ota.stk:70:21: one of `load`'s contacts of "vss"
+  substrate/load.vss.sd.3: miller_ota.stk:70:21: the pin of `substrate` where one of `load`'s contacts of "vss" is strapped to it
+  load.vss.sd.4: miller_ota.stk:70:21: one of `load`'s contacts of "vss"
+  substrate/load.vss.sd.4: miller_ota.stk:70:21: the pin of `substrate` where one of `load`'s contacts of "vss" is strapped to it
+  load.vss.sd.5: miller_ota.stk:70:21: one of `load`'s contacts of "vss"
+  substrate/load.vss.sd.5: miller_ota.stk:70:21: the pin of `substrate` where one of `load`'s contacts of "vss" is strapped to it
+  vss_left@substrate: miller_ota.stk:71:21: the via where `vss_left` lands on `substrate`
+  vss_right@substrate: miller_ota.stk:72:21: the via where `vss_right` lands on `substrate`
+  substrate.left_end: miller_ota.stk:68:17: the pin at `substrate`'s left end
+  substrate.right_end: miller_ota.stk:68:17: the pin at `substrate`'s right end
+  load.y.sd.8: miller_ota.stk:75:46: one of `load`'s contacts of "y"
+  t_y_load.y/load.y.sd.8.via: miller_ota.stk:75:46: the via of the wire of "y" on `t_y_load` over one of `load`'s contacts of "y"
+  load.y.sd.9: miller_ota.stk:75:46: one of `load`'s contacts of "y"
+  t_y_load.y/load.y.sd.9.via: miller_ota.stk:75:46: the via of the wire of "y" on `t_y_load` over one of `load`'s contacts of "y"
+  y_link_load: miller_ota.stk:75:71: the via where `y_link` joins the wire of "y" on `t_y_load`
+  y@t_y_load: miller_ota.stk:75:67: the landing of `y` on the wire of "y" on `t_y_load` among the sets in its brackets
+  load.x.sd.6: miller_ota.stk:76:46: one of `load`'s contacts of "x"
+  t_x_load.x/load.x.sd.6.via: miller_ota.stk:76:46: the via of the wire of "x" on `t_x_load` over one of `load`'s contacts of "x"
+  load.x.sd.7: miller_ota.stk:76:46: one of `load`'s contacts of "x"
+  t_x_load.x/load.x.sd.7.via: miller_ota.stk:76:46: the via of the wire of "x" on `t_x_load` over one of `load`'s contacts of "x"
+  x@t_x_load: miller_ota.stk:76:67: the landing of `x` on the wire of "x" on `t_x_load` among the sets in its brackets
+  vss_left@ground: miller_ota.stk:78:39: the via where `vss_left` lands on `ground`
+  vss_right@ground: miller_ota.stk:78:49: the via where `vss_right` lands on `ground`
+  ground.left_end: miller_ota.stk:78:17: the pin at `ground`'s left end
+  ground.right_end: miller_ota.stk:78:17: the pin at `ground`'s right end
+  tail.ibias.sd.1: miller_ota.stk:81:32: one of `tail`'s contacts of "ibias"
+  load.x.gate.0: miller_ota.stk:82:49: one of `load`'s gate straps of "x"
+  strap.x.load-load.gate/load.x.sd.6.joint: miller_ota.stk:82:28: the joint of the diode strap.x.load-load.gate beside one of `load`'s contacts of "x", at its gate straps' height
+  strap.x.load-load.gate/load.x.sd.7.joint: miller_ota.stk:82:28: the joint of the diode strap.x.load-load.gate beside one of `load`'s contacts of "x", at its gate straps' height
+  vss2.top: miller_ota.stk:120:17: the end of `vss2` at the cell's top edge
+  vss2.bottom: miller_ota.stk:120:17: the end of `vss2` at the cell's bottom edge
+  ibias2.top: miller_ota.stk:121:17: the end of `ibias2` at the cell's top edge
+  out.top: miller_ota.stk:122:17: the end of `out` at the cell's top edge
+  out.bottom: miller_ota.stk:122:17: the end of `out` at the cell's bottom edge
+  vdd2.top: miller_ota.stk:123:17: the end of `vdd2` at the cell's top edge
+  vdd2.bottom: miller_ota.stk:123:17: the end of `vdd2` at the cell's bottom edge
+  source_0.vdd.sd.10: miller_ota.stk:140:21: one of `source_0`'s contacts of "vdd"
+  well2/source_0.vdd.sd.10: miller_ota.stk:140:21: the pin of `well2` where one of `source_0`'s contacts of "vdd" is strapped to it
+  source_0.vdd.sd.11: miller_ota.stk:140:21: one of `source_0`'s contacts of "vdd"
+  well2/source_0.vdd.sd.11: miller_ota.stk:140:21: the pin of `well2` where one of `source_0`'s contacts of "vdd" is strapped to it
+  source_0.vdd.sd.12: miller_ota.stk:140:21: one of `source_0`'s contacts of "vdd"
+  well2/source_0.vdd.sd.12: miller_ota.stk:140:21: the pin of `well2` where one of `source_0`'s contacts of "vdd" is strapped to it
+  source_0.vdd.sd.13: miller_ota.stk:140:21: one of `source_0`'s contacts of "vdd"
+  well2/source_0.vdd.sd.13: miller_ota.stk:140:21: the pin of `well2` where one of `source_0`'s contacts of "vdd" is strapped to it
+  source_0.vdd.sd.14: miller_ota.stk:140:21: one of `source_0`'s contacts of "vdd"
+  well2/source_0.vdd.sd.14: miller_ota.stk:140:21: the pin of `well2` where one of `source_0`'s contacts of "vdd" is strapped to it
+  source_0.vdd.sd.15: miller_ota.stk:140:21: one of `source_0`'s contacts of "vdd"
+  well2/source_0.vdd.sd.15: miller_ota.stk:140:21: the pin of `well2` where one of `source_0`'s contacts of "vdd" is strapped to it
+  source_0.vdd.sd.16: miller_ota.stk:140:21: one of `source_0`'s contacts of "vdd"
+  well2/source_0.vdd.sd.16: miller_ota.stk:140:21: the pin of `well2` where one of `source_0`'s contacts of "vdd" is strapped to it
+  source_0.vdd.sd.17: miller_ota.stk:140:21: one of `source_0`'s contacts of "vdd"
+  well2/source_0.vdd.sd.17: miller_ota.stk:140:21: the pin of `well2` where one of `source_0`'s contacts of "vdd" is strapped to it
+  source_0.vdd.sd.18: miller_ota.stk:140:21: one of `source_0`'s contacts of "vdd"
+  well2/source_0.vdd.sd.18: miller_ota.stk:140:21: the pin of `well2` where one of `source_0`'s contacts of "vdd" is strapped to it
+  source_0.vdd.sd.19: miller_ota.stk:140:21: one of `source_0`'s contacts of "vdd"
+  well2/source_0.vdd.sd.19: miller_ota.stk:140:21: the pin of `well2` where one of `source_0`'s contacts of "vdd" is strapped to it
+  vdd_link_well2: miller_ota.stk:141:21: the via where `vdd_link` lands on `well2`
+  vdd2@well2.pin: miller_ota.stk:142:21: the pin of `well2` where `vdd2` lands on `well2`
+  vdd2@well2: miller_ota.stk:142:21: the via where `vdd2` lands on `well2`
+  well2.left_end: miller_ota.stk:138:17: the pin at `well2`'s left end
+  source_0.out.sd.1: miller_ota.stk:145:54: one of `source_0`'s contacts of "out"
+  t_out_source_0.out/source_0.out.sd.1.via: miller_ota.stk:145:54: the via of the wire of "out" on `t_out_source_0` over one of `source_0`'s contacts of "out"
+  source_0.out.sd.2: miller_ota.stk:145:54: one of `source_0`'s contacts of "out"
+  t_out_source_0.out/source_0.out.sd.2.via: miller_ota.stk:145:54: the via of the wire of "out" on `t_out_source_0` over one of `source_0`'s contacts of "out"
+  source_0.out.sd.3: miller_ota.stk:145:54: one of `source_0`'s contacts of "out"
+  t_out_source_0.out/source_0.out.sd.3.via: miller_ota.stk:145:54: the via of the wire of "out" on `t_out_source_0` over one of `source_0`'s contacts of "out"
+  source_0.out.sd.4: miller_ota.stk:145:54: one of `source_0`'s contacts of "out"
+  t_out_source_0.out/source_0.out.sd.4.via: miller_ota.stk:145:54: the via of the wire of "out" on `t_out_source_0` over one of `source_0`'s contacts of "out"
+  source_0.out.sd.5: miller_ota.stk:145:54: one of `source_0`'s contacts of "out"
+  t_out_source_0.out/source_0.out.sd.5.via: miller_ota.stk:145:54: the via of the wire of "out" on `t_out_source_0` over one of `source_0`'s contacts of "out"
+  source_0.out.sd.6: miller_ota.stk:145:54: one of `source_0`'s contacts of "out"
+  t_out_source_0.out/source_0.out.sd.6.via: miller_ota.stk:145:54: the via of the wire of "out" on `t_out_source_0` over one of `source_0`'s contacts of "out"
+  source_0.out.sd.7: miller_ota.stk:145:54: one of `source_0`'s contacts of "out"
+  t_out_source_0.out/source_0.out.sd.7.via: miller_ota.stk:145:54: the via of the wire of "out" on `t_out_source_0` over one of `source_0`'s contacts of "out"
+  source_0.out.sd.8: miller_ota.stk:145:54: one of `source_0`'s contacts of "out"
+  t_out_source_0.out/source_0.out.sd.8.via: miller_ota.stk:145:54: the via of the wire of "out" on `t_out_source_0` over one of `source_0`'s contacts of "out"
+  source_0.out.sd.9: miller_ota.stk:145:54: one of `source_0`'s contacts of "out"
+  t_out_source_0.out/source_0.out.sd.9.via: miller_ota.stk:145:54: the via of the wire of "out" on `t_out_source_0` over one of `source_0`'s contacts of "out"
+  out@t_out_source_0: miller_ota.stk:145:81: the landing of `out` on the wire of "out" on `t_out_source_0` among the sets in its brackets
+  source_0.ibias.gate.0: miller_ota.stk:151:26: one of `source_0`'s gate straps of "ibias"
+  t_ibias_source_0.ibias/source_0.ibias.gate.0.via: miller_ota.stk:151:26: the via of the wire of "ibias" on `t_ibias_source_0` over one of `source_0`'s gate straps of "ibias"
+  ibias_link_source: miller_ota.stk:150:25: the via where `ibias_link` joins the wire of "ibias" on `t_ibias_source_0`
+  ibias2@t_ibias_source_0: miller_ota.stk:151:51: the landing of `ibias2` on the wire of "ibias" on `t_ibias_source_0` among the sets in its brackets
+  vdd2@well_mid.pin: miller_ota.stk:154:41: the pin of `well_mid` where `vdd2` lands on `well_mid`
+  vdd2@well_mid: miller_ota.stk:154:41: the via where `vdd2` lands on `well_mid`
+  source_1.ibias.gate.0: miller_ota.stk:155:58: one of `source_1`'s gate straps of "ibias"
+  t_ibias_source_1.ibias/source_1.ibias.gate.0.via: miller_ota.stk:155:58: the via of the wire of "ibias" on `t_ibias_source_1` over one of `source_1`'s gate straps of "ibias"
+  ibias2@t_ibias_source_1: miller_ota.stk:155:83: the landing of `ibias2` on the wire of "ibias" on `t_ibias_source_1` among the sets in its brackets
+  source_1.out.sd.1: miller_ota.stk:157:54: one of `source_1`'s contacts of "out"
+  t_out_source_1.out/source_1.out.sd.1.via: miller_ota.stk:157:54: the via of the wire of "out" on `t_out_source_1` over one of `source_1`'s contacts of "out"
+  source_1.out.sd.2: miller_ota.stk:157:54: one of `source_1`'s contacts of "out"
+  t_out_source_1.out/source_1.out.sd.2.via: miller_ota.stk:157:54: the via of the wire of "out" on `t_out_source_1` over one of `source_1`'s contacts of "out"
+  source_1.out.sd.3: miller_ota.stk:157:54: one of `source_1`'s contacts of "out"
+  t_out_source_1.out/source_1.out.sd.3.via: miller_ota.stk:157:54: the via of the wire of "out" on `t_out_source_1` over one of `source_1`'s contacts of "out"
+  source_1.out.sd.4: miller_ota.stk:157:54: one of `source_1`'s contacts of "out"
+  t_out_source_1.out/source_1.out.sd.4.via: miller_ota.stk:157:54: the via of the wire of "out" on `t_out_source_1` over one of `source_1`'s contacts of "out"
+  source_1.out.sd.5: miller_ota.stk:157:54: one of `source_1`'s contacts of "out"
+  t_out_source_1.out/source_1.out.sd.5.via: miller_ota.stk:157:54: the via of the wire of "out" on `t_out_source_1` over one of `source_1`'s contacts of "out"
+  source_1.out.sd.6: miller_ota.stk:157:54: one of `source_1`'s contacts of "out"
+  t_out_source_1.out/source_1.out.sd.6.via: miller_ota.stk:157:54: the via of the wire of "out" on `t_out_source_1` over one of `source_1`'s contacts of "out"
+  source_1.out.sd.7: miller_ota.stk:157:54: one of `source_1`'s contacts of "out"
+  t_out_source_1.out/source_1.out.sd.7.via: miller_ota.stk:157:54: the via of the wire of "out" on `t_out_source_1` over one of `source_1`'s contacts of "out"
+  source_1.out.sd.8: miller_ota.stk:157:54: one of `source_1`'s contacts of "out"
+  t_out_source_1.out/source_1.out.sd.8.via: miller_ota.stk:157:54: the via of the wire of "out" on `t_out_source_1` over one of `source_1`'s contacts of "out"
+  source_1.out.sd.9: miller_ota.stk:157:54: one of `source_1`'s contacts of "out"
+  t_out_source_1.out/source_1.out.sd.9.via: miller_ota.stk:157:54: the via of the wire of "out" on `t_out_source_1` over one of `source_1`'s contacts of "out"
+  out@t_out_source_1: miller_ota.stk:157:81: the landing of `out` on the wire of "out" on `t_out_source_1` among the sets in its brackets
+  source_1.vdd.sd.10: miller_ota.stk:158:44: one of `source_1`'s contacts of "vdd"
+  well_bottom/source_1.vdd.sd.10: miller_ota.stk:158:44: the pin of `well_bottom` where one of `source_1`'s contacts of "vdd" is strapped to it
+  source_1.vdd.sd.11: miller_ota.stk:158:44: one of `source_1`'s contacts of "vdd"
+  well_bottom/source_1.vdd.sd.11: miller_ota.stk:158:44: the pin of `well_bottom` where one of `source_1`'s contacts of "vdd" is strapped to it
+  source_1.vdd.sd.12: miller_ota.stk:158:44: one of `source_1`'s contacts of "vdd"
+  well_bottom/source_1.vdd.sd.12: miller_ota.stk:158:44: the pin of `well_bottom` where one of `source_1`'s contacts of "vdd" is strapped to it
+  source_1.vdd.sd.13: miller_ota.stk:158:44: one of `source_1`'s contacts of "vdd"
+  well_bottom/source_1.vdd.sd.13: miller_ota.stk:158:44: the pin of `well_bottom` where one of `source_1`'s contacts of "vdd" is strapped to it
+  source_1.vdd.sd.14: miller_ota.stk:158:44: one of `source_1`'s contacts of "vdd"
+  well_bottom/source_1.vdd.sd.14: miller_ota.stk:158:44: the pin of `well_bottom` where one of `source_1`'s contacts of "vdd" is strapped to it
+  source_1.vdd.sd.15: miller_ota.stk:158:44: one of `source_1`'s contacts of "vdd"
+  well_bottom/source_1.vdd.sd.15: miller_ota.stk:158:44: the pin of `well_bottom` where one of `source_1`'s contacts of "vdd" is strapped to it
+  source_1.vdd.sd.16: miller_ota.stk:158:44: one of `source_1`'s contacts of "vdd"
+  well_bottom/source_1.vdd.sd.16: miller_ota.stk:158:44: the pin of `well_bottom` where one of `source_1`'s contacts of "vdd" is strapped to it
+  source_1.vdd.sd.17: miller_ota.stk:158:44: one of `source_1`'s contacts of "vdd"
+  well_bottom/source_1.vdd.sd.17: miller_ota.stk:158:44: the pin of `well_bottom` where one of `source_1`'s contacts of "vdd" is strapped to it
+  source_1.vdd.sd.18: miller_ota.stk:158:44: one of `source_1`'s contacts of "vdd"
+  well_bottom/source_1.vdd.sd.18: miller_ota.stk:158:44: the pin of `well_bottom` where one of `source_1`'s contacts of "vdd" is strapped to it
+  source_1.vdd.sd.19: miller_ota.stk:158:44: one of `source_1`'s contacts of "vdd"
+  well_bottom/source_1.vdd.sd.19: miller_ota.stk:158:44: the pin of `well_bottom` where one of `source_1`'s contacts of "vdd" is strapped to it
+  vdd2@well_bottom.pin: miller_ota.stk:158:71: the pin of `well_bottom` where `vdd2` lands on `well_bottom`
+  vdd2@well_bottom: miller_ota.stk:158:71: the via where `vdd2` lands on `well_bottom`
+  driver_0.vss.sd.7: miller_ota.stk:159:43: one of `driver_0`'s contacts of "vss"
+  substrate2/driver_0.vss.sd.7: miller_ota.stk:159:43: the pin of `substrate2` where one of `driver_0`'s contacts of "vss" is strapped to it
+  driver_0.vss.sd.8: miller_ota.stk:159:43: one of `driver_0`'s contacts of "vss"
+  substrate2/driver_0.vss.sd.8: miller_ota.stk:159:43: the pin of `substrate2` where one of `driver_0`'s contacts of "vss" is strapped to it
+  driver_0.vss.sd.9: miller_ota.stk:159:43: one of `driver_0`'s contacts of "vss"
+  substrate2/driver_0.vss.sd.9: miller_ota.stk:159:43: the pin of `substrate2` where one of `driver_0`'s contacts of "vss" is strapped to it
+  driver_0.vss.sd.10: miller_ota.stk:159:43: one of `driver_0`'s contacts of "vss"
+  substrate2/driver_0.vss.sd.10: miller_ota.stk:159:43: the pin of `substrate2` where one of `driver_0`'s contacts of "vss" is strapped to it
+  driver_0.vss.sd.11: miller_ota.stk:159:43: one of `driver_0`'s contacts of "vss"
+  substrate2/driver_0.vss.sd.11: miller_ota.stk:159:43: the pin of `substrate2` where one of `driver_0`'s contacts of "vss" is strapped to it
+  driver_0.vss.sd.12: miller_ota.stk:159:43: one of `driver_0`'s contacts of "vss"
+  substrate2/driver_0.vss.sd.12: miller_ota.stk:159:43: the pin of `substrate2` where one of `driver_0`'s contacts of "vss" is strapped to it
+  driver_0.vss.sd.13: miller_ota.stk:159:43: one of `driver_0`'s contacts of "vss"
+  substrate2/driver_0.vss.sd.13: miller_ota.stk:159:43: the pin of `substrate2` where one of `driver_0`'s contacts of "vss" is strapped to it
+  vss2@substrate2.pin: miller_ota.stk:159:70: the pin of `substrate2` where `vss2` lands on `substrate2`
+  vss2@substrate2: miller_ota.stk:159:70: the via where `vss2` lands on `substrate2`
+  driver_0.out.sd.1: miller_ota.stk:161:34: one of `driver_0`'s contacts of "out"
+  t_out_driver_0.out.driver_0/driver_0.out.sd.1.via: miller_ota.stk:161:34: the via of the wire of "out" on `t_out_driver_0` over one of `driver_0`'s contacts of "out"
+  driver_0.out.sd.2: miller_ota.stk:161:34: one of `driver_0`'s contacts of "out"
+  t_out_driver_0.out.driver_0/driver_0.out.sd.2.via: miller_ota.stk:161:34: the via of the wire of "out" on `t_out_driver_0` over one of `driver_0`'s contacts of "out"
+  driver_0.out.sd.3: miller_ota.stk:161:34: one of `driver_0`'s contacts of "out"
+  t_out_driver_0.out.driver_0/driver_0.out.sd.3.via: miller_ota.stk:161:34: the via of the wire of "out" on `t_out_driver_0` over one of `driver_0`'s contacts of "out"
+  driver_0.out.sd.4: miller_ota.stk:161:34: one of `driver_0`'s contacts of "out"
+  t_out_driver_0.out.driver_0/driver_0.out.sd.4.via: miller_ota.stk:161:34: the via of the wire of "out" on `t_out_driver_0` over one of `driver_0`'s contacts of "out"
+  driver_0.out.sd.5: miller_ota.stk:161:34: one of `driver_0`'s contacts of "out"
+  t_out_driver_0.out.driver_0/driver_0.out.sd.5.via: miller_ota.stk:161:34: the via of the wire of "out" on `t_out_driver_0` over one of `driver_0`'s contacts of "out"
+  driver_0.out.sd.6: miller_ota.stk:161:34: one of `driver_0`'s contacts of "out"
+  t_out_driver_0.out.driver_0/driver_0.out.sd.6.via: miller_ota.stk:161:34: the via of the wire of "out" on `t_out_driver_0` over one of `driver_0`'s contacts of "out"
+  out_lane@t_out_driver_0: miller_ota.stk:161:67: the via where `out_lane` joins the wire of "out" on `t_out_driver_0`
+  out@t_out_driver_0: miller_ota.stk:161:61: the landing of `out` on the wire of "out" on `t_out_driver_0` among the sets in its brackets
+  out_cc_driver: miller_ota.stk:162:43: the junction where `out_cc` joins the wire of "out" on `t_out_driver_0`
+  driver_0.y.gate.0: miller_ota.stk:166:61: one of `driver_0`'s gate straps of "y"
+  t_y_driver_0.y/driver_0.y.gate.0.via: miller_ota.stk:166:61: the via of the wire of "y" on `t_y_driver_0` over one of `driver_0`'s gate straps of "y"
+  rz.RZ.a: miller_ota.stk:166:82: one of `rz`'s terminals of "y"
+  t_y_driver_0.y/rz.RZ.a.via: miller_ota.stk:166:82: the via of the wire of "y" on `t_y_driver_0` on one of `rz`'s terminals of "y"
+  y_link_driver: miller_ota.stk:166:31: the via where `y_link` joins the wire of "y" on `t_y_driver_0`
+  vss2@ground2.pin: miller_ota.stk:168:40: the pin of `ground2` where `vss2` lands on `ground2`
+  vss2@ground2: miller_ota.stk:168:40: the via where `vss2` lands on `ground2`
+  cc.CC.a: miller_ota.stk:181:28: one of `cc`'s terminals of "n"
+  rz.RZ.b: miller_ota.stk:181:47: one of `rz`'s terminals of "n"
+  strap.n.cc-rz/rz.RZ.b.via: miller_ota.stk:181:47: the via of the strap strap.n.cc-rz on one of `rz`'s terminals of "n"
+  strap.vss.ground-ground2/ground.pin: miller_ota.stk:186:9: the pin where the strap strap.vss.ground-ground2 lands on `ground`
+  strap.vss.ground-ground2/ground: miller_ota.stk:186:9: the via where the strap strap.vss.ground-ground2 lands on `ground`
+  strap.vss.ground-ground2/ground2.pin: miller_ota.stk:186:9: the pin where the strap strap.vss.ground-ground2 lands on `ground2`
+  strap.vss.ground-ground2/ground2: miller_ota.stk:186:9: the via where the strap strap.vss.ground-ground2 lands on `ground2`
+  strap.vss.ground2-ground3/ground2.pin: miller_ota.stk:187:9: the pin where the strap strap.vss.ground2-ground3 lands on `ground2`
+  strap.vss.ground2-ground3/ground2: miller_ota.stk:187:9: the via where the strap strap.vss.ground2-ground3 lands on `ground2`
+  strap.vss.ground2-ground3/ground3.pin: miller_ota.stk:187:9: the pin where the strap strap.vss.ground2-ground3 lands on `ground3`
+  strap.vss.ground2-ground3/ground3: miller_ota.stk:187:9: the via where the strap strap.vss.ground2-ground3 lands on `ground3`
+  cc.CC.b: miller_ota.stk:188:48: one of `cc`'s terminals of "out"
+  out_cc_cc: miller_ota.stk:188:22: the via where `out_cc` joins the strap strap.out.out_cc_cc-cc
+  vss_left/substrate-top: miller_ota.stk:7:17: a piece of `vss_left`
+  vss_left/ground-substrate: miller_ota.stk:7:17: a piece of `vss_left`
+  vss_left/bottom-ground: miller_ota.stk:7:17: a piece of `vss_left`
+  vdd_left/top-top: miller_ota.stk:9:17: a piece of `vdd_left`
+  vdd_left/t_vdd_input-top: miller_ota.stk:9:17: a piece of `vdd_left`
+  vdd_left/well-t_vdd_input: miller_ota.stk:9:17: a piece of `vdd_left`
+  vdd_left/bottom-well: miller_ota.stk:9:17: a piece of `vdd_left`
+  inn_left/t3-top: miller_ota.stk:11:17: a piece of `inn_left`
+  inn_left/t0-t3: miller_ota.stk:11:17: a piece of `inn_left`
+  inn_left/t_inn_inp_input-t0: miller_ota.stk:11:17: a piece of `inn_left`
+  inp_left/t_inp_inn_2-t_inp_inn: miller_ota.stk:12:17: a piece of `inp_left`
+  inp_left/t_inn_inp_input-t_inp_inn_2: miller_ota.stk:12:17: a piece of `inp_left`
+  tail_left/t_tail_input-t_tail_tail: miller_ota.stk:13:17: a piece of `tail_left`
+  y/t_y_load-t_y_input: miller_ota.stk:14:17: a piece of `y`
+  inn_step/t0-t_inp_inn_2: miller_ota.stk:15:17: a piece of `inn_step`
+  ibias/t_ibias_tail-top: miller_ota.stk:16:17: a piece of `ibias`
+  inp_step/t_inp_inn-t3: miller_ota.stk:17:17: a piece of `inp_step`
+  x/t_x_load-t_x_input: miller_ota.stk:18:17: a piece of `x`
+  tail_right/t_tail_input-t_tail_tail: miller_ota.stk:19:17: a piece of `tail_right`
+  inn_right/t_inp_inn_2-t_inp_inn: miller_ota.stk:20:17: a piece of `inn_right`
+  inn_right/t_inn_inp_input-t_inp_inn_2: miller_ota.stk:20:17: a piece of `inn_right`
+  inp_right/t3-top: miller_ota.stk:21:17: a piece of `inp_right`
+  inp_right/t0-t3: miller_ota.stk:21:17: a piece of `inp_right`
+  inp_right/t_inn_inp_input-t0: miller_ota.stk:21:17: a piece of `inp_right`
+  vdd_right/top-top: miller_ota.stk:23:17: a piece of `vdd_right`
+  vdd_right/t_vdd_input-top: miller_ota.stk:23:17: a piece of `vdd_right`
+  vdd_right/well-t_vdd_input: miller_ota.stk:23:17: a piece of `vdd_right`
+  vdd_right/bottom-well: miller_ota.stk:23:17: a piece of `vdd_right`
+  vdd_link/top-well2: miller_ota.stk:25:17: a piece of `vdd_link`
+  vss_right/substrate-top: miller_ota.stk:26:17: a piece of `vss_right`
+  vss_right/ground-substrate: miller_ota.stk:26:17: a piece of `vss_right`
+  vss_right/bottom-ground: miller_ota.stk:26:17: a piece of `vss_right`
+  ibias_link/t_ibias_tail-t_ibias_source_0: miller_ota.stk:27:17: a piece of `ibias_link`
+  y_link/t_y_driver_0-t_y_load: miller_ota.stk:28:17: a piece of `y_link`
+  t3.inn/inn_left-right: miller_ota.stk:31:29: a piece of the wire of "inn" on `t3`
+  t3.inp/inp_step-inp_right: miller_ota.stk:31:59: a piece of the wire of "inp" on `t3`
+  t_inp_inn.inp/inp_left-inp_step: miller_ota.stk:32:36: a piece of the wire of "inp" on `t_inp_inn`
+  t_inp_inn.inn/left-inn_right: miller_ota.stk:32:69: a piece of the wire of "inn" on `t_inp_inn`
+  t_inp_inn_2.inp/inp_left-right: miller_ota.stk:34:21: a piece of the wire of "inp" on `t_inp_inn_2`
+  t_inp_inn_2.inn/inn_step-inn_right: miller_ota.stk:35:21: a piece of the wire of "inn" on `t_inp_inn_2`
+  t0.inn/inn_left-inn_step: miller_ota.stk:37:29: a piece of the wire of "inn" on `t0`
+  t0.inp/left-inp_right: miller_ota.stk:37:62: a piece of the wire of "inp" on `t0`
+  top/tail.vdd.sd.8.strap: miller_ota.stk:40:21: the strap on m1 from one of `tail`'s contacts of "vdd" to `top`
+  top/tail.vdd.sd.9.strap: miller_ota.stk:40:21: the strap on m1 from one of `tail`'s contacts of "vdd" to `top`
+  top/tail.vdd.sd.10.strap: miller_ota.stk:40:21: the strap on m1 from one of `tail`'s contacts of "vdd" to `top`
+  top/tail.vdd.sd.11.strap: miller_ota.stk:40:21: the strap on m1 from one of `tail`'s contacts of "vdd" to `top`
+  top/tail.vdd.sd.12.strap: miller_ota.stk:40:21: the strap on m1 from one of `tail`'s contacts of "vdd" to `top`
+  top/tail.vdd.sd.13.strap: miller_ota.stk:40:21: the strap on m1 from one of `tail`'s contacts of "vdd" to `top`
+  top/tail.vdd.sd.14.strap: miller_ota.stk:40:21: the strap on m1 from one of `tail`'s contacts of "vdd" to `top`
+  top/tail.vdd.sd.15.strap: miller_ota.stk:40:21: the strap on m1 from one of `tail`'s contacts of "vdd" to `top`
+  top/right_end-vdd_link: miller_ota.stk:38:17: `top`'s metal taken on beyond its right end
+  t_tail_tail.tail/tail.tail.sd.2.escape: miller_ota.stk:46:52: the escape from one of `tail`'s contacts of "tail" to the wire of "tail" on `t_tail_tail`
+  t_tail_tail.tail/tail.tail.sd.3.escape: miller_ota.stk:46:52: the escape from one of `tail`'s contacts of "tail" to the wire of "tail" on `t_tail_tail`
+  t_tail_tail.tail/tail.tail.sd.4.escape: miller_ota.stk:46:52: the escape from one of `tail`'s contacts of "tail" to the wire of "tail" on `t_tail_tail`
+  t_tail_tail.tail/tail.tail.sd.5.escape: miller_ota.stk:46:52: the escape from one of `tail`'s contacts of "tail" to the wire of "tail" on `t_tail_tail`
+  t_tail_tail.tail/tail.tail.sd.6.escape: miller_ota.stk:46:52: the escape from one of `tail`'s contacts of "tail" to the wire of "tail" on `t_tail_tail`
+  t_tail_tail.tail/tail.tail.sd.7.escape: miller_ota.stk:46:52: the escape from one of `tail`'s contacts of "tail" to the wire of "tail" on `t_tail_tail`
+  t_tail_tail.tail/tail.tail.sd.2-tail.tail.sd.3: miller_ota.stk:46:38: a piece of the wire of "tail" on `t_tail_tail`
+  t_tail_tail.tail/tail.tail.sd.3-tail.tail.sd.4: miller_ota.stk:46:38: a piece of the wire of "tail" on `t_tail_tail`
+  t_tail_tail.tail/tail.tail.sd.4-tail.tail.sd.5: miller_ota.stk:46:38: a piece of the wire of "tail" on `t_tail_tail`
+  t_tail_tail.tail/tail.tail.sd.5-tail.tail.sd.6: miller_ota.stk:46:38: a piece of the wire of "tail" on `t_tail_tail`
+  t_tail_tail.tail/tail.tail.sd.6-tail.tail.sd.7: miller_ota.stk:46:38: a piece of the wire of "tail" on `t_tail_tail`
+  t_ibias_tail.ibias/tail.ibias.gate.0.escape: miller_ota.stk:49:36: the escape from one of `tail`'s gate straps of "ibias" to the wire of "ibias" on `t_ibias_tail`
+  t_ibias_tail.ibias/tail.ibias.gate.0-ibias_link: miller_ota.stk:49:21: a piece of the wire of "ibias" on `t_ibias_tail`
+  t_vdd_input.vdd.input.left.gate/input.vdd.gate.4.escape: miller_ota.stk:52:34: the escape from one of `input`'s gate straps of "vdd" in its left half to the wire of "vdd" on `t_vdd_input`
+  t_vdd_input.vdd.input.right.gate/input.vdd.gate.5.escape: miller_ota.stk:53:34: the escape from one of `input`'s gate straps of "vdd" in its right half to the wire of "vdd" on `t_vdd_input`
+  t_inn_inp_input.inn.input.left.gate/input.inn.gate.0.escape: miller_ota.stk:56:34: the escape from one of `input`'s gate straps of "inn" in its left half to the wire of "inn" on `t_inn_inp_input`
+  t_inn_inp_input.inp.input.left.gate/input.inp.gate.2.escape: miller_ota.stk:57:34: the escape from one of `input`'s gate straps of "inp" in its left half to the wire of "inp" on `t_inn_inp_input`
+  t_inn_inp_input.inn.input.right.gate/input.inn.gate.1.escape: miller_ota.stk:58:34: the escape from one of `input`'s gate straps of "inn" in its right half to the wire of "inn" on `t_inn_inp_input`
+  t_inn_inp_input.inp.input.right.gate/input.inp.gate.3.escape: miller_ota.stk:59:34: the escape from one of `input`'s gate straps of "inp" in its right half to the wire of "inp" on `t_inn_inp_input`
+  t_y_input.y/input.y.sd.19.escape: miller_ota.stk:62:47: the escape from one of `input`'s contacts of "y" to the wire of "y" on `t_y_input`
+  t_y_input.y/input.y.sd.20.escape: miller_ota.stk:62:47: the escape from one of `input`'s contacts of "y" to the wire of "y" on `t_y_input`
+  t_y_input.y/input.y.sd.21.escape: miller_ota.stk:62:47: the escape from one of `input`'s contacts of "y" to the wire of "y" on `t_y_input`
+  t_y_input.y/input.y.sd.22.escape: miller_ota.stk:62:47: the escape from one of `input`'s contacts of "y" to the wire of "y" on `t_y_input`
+  t_y_input.y/input.y.sd.19-input.y.sd.20: miller_ota.stk:62:36: a piece of the wire of "y" on `t_y_input`
+  t_y_input.y/input.y.sd.20-input.y.sd.21: miller_ota.stk:62:36: a piece of the wire of "y" on `t_y_input`
+  t_y_input.y/input.y.sd.21-input.y.sd.22: miller_ota.stk:62:36: a piece of the wire of "y" on `t_y_input`
+  t_x_input.x/input.x.sd.15.escape: miller_ota.stk:63:47: the escape from one of `input`'s contacts of "x" to the wire of "x" on `t_x_input`
+  t_x_input.x/input.x.sd.16.escape: miller_ota.stk:63:47: the escape from one of `input`'s contacts of "x" to the wire of "x" on `t_x_input`
+  t_x_input.x/input.x.sd.17.escape: miller_ota.stk:63:47: the escape from one of `input`'s contacts of "x" to the wire of "x" on `t_x_input`
+  t_x_input.x/input.x.sd.18.escape: miller_ota.stk:63:47: the escape from one of `input`'s contacts of "x" to the wire of "x" on `t_x_input`
+  t_x_input.x/input.x.sd.15-input.x.sd.16: miller_ota.stk:63:36: a piece of the wire of "x" on `t_x_input`
+  t_x_input.x/input.x.sd.16-input.x.sd.17: miller_ota.stk:63:36: a piece of the wire of "x" on `t_x_input`
+  t_x_input.x/input.x.sd.17-input.x.sd.18: miller_ota.stk:63:36: a piece of the wire of "x" on `t_x_input`
+  t_tail_input.tail/input.tail.sd.6.escape: miller_ota.stk:65:35: the escape from one of `input`'s contacts of "tail" to the wire of "tail" on `t_tail_input`
+  t_tail_input.tail/input.tail.sd.7.escape: miller_ota.stk:65:35: the escape from one of `input`'s contacts of "tail" to the wire of "tail" on `t_tail_input`
+  t_tail_input.tail/input.tail.sd.8.escape: miller_ota.stk:65:35: the escape from one of `input`'s contacts of "tail" to the wire of "tail" on `t_tail_input`
+  t_tail_input.tail/input.tail.sd.9.escape: miller_ota.stk:65:35: the escape from one of `input`'s contacts of "tail" to the wire of "tail" on `t_tail_input`
+  t_tail_input.tail/input.tail.sd.10.escape: miller_ota.stk:65:35: the escape from one of `input`'s contacts of "tail" to the wire of "tail" on `t_tail_input`
+  t_tail_input.tail/input.tail.sd.11.escape: miller_ota.stk:65:35: the escape from one of `input`'s contacts of "tail" to the wire of "tail" on `t_tail_input`
+  t_tail_input.tail/input.tail.sd.12.escape: miller_ota.stk:65:35: the escape from one of `input`'s contacts of "tail" to the wire of "tail" on `t_tail_input`
+  t_tail_input.tail/input.tail.sd.13.escape: miller_ota.stk:65:35: the escape from one of `input`'s contacts of "tail" to the wire of "tail" on `t_tail_input`
+  t_tail_input.tail/input.tail.sd.14.escape: miller_ota.stk:65:35: the escape from one of `input`'s contacts of "tail" to the wire of "tail" on `t_tail_input`
+  t_tail_input.tail/input.tail.sd.6-input.tail.sd.7: miller_ota.stk:65:21: a piece of the wire of "tail" on `t_tail_input`
+  t_tail_input.tail/input.tail.sd.7-input.tail.sd.8: miller_ota.stk:65:21: a piece of the wire of "tail" on `t_tail_input`
+  t_tail_input.tail/input.tail.sd.8-input.tail.sd.9: miller_ota.stk:65:21: a piece of the wire of "tail" on `t_tail_input`
+  t_tail_input.tail/input.tail.sd.9-input.tail.sd.10: miller_ota.stk:65:21: a piece of the wire of "tail" on `t_tail_input`
+  t_tail_input.tail/input.tail.sd.10-input.tail.sd.11: miller_ota.stk:65:21: a piece of the wire of "tail" on `t_tail_input`
+  t_tail_input.tail/input.tail.sd.11-input.tail.sd.12: miller_ota.stk:65:21: a piece of the wire of "tail" on `t_tail_input`
+  t_tail_input.tail/input.tail.sd.12-input.tail.sd.13: miller_ota.stk:65:21: a piece of the wire of "tail" on `t_tail_input`
+  t_tail_input.tail/input.tail.sd.13-input.tail.sd.14: miller_ota.stk:65:21: a piece of the wire of "tail" on `t_tail_input`
+  substrate/load.vss.sd.1.strap: miller_ota.stk:70:21: the strap on m1 from one of `load`'s contacts of "vss" to `substrate`
+  substrate/load.vss.sd.2.strap: miller_ota.stk:70:21: the strap on m1 from one of `load`'s contacts of "vss" to `substrate`
+  substrate/load.vss.sd.3.strap: miller_ota.stk:70:21: the strap on m1 from one of `load`'s contacts of "vss" to `substrate`
+  substrate/load.vss.sd.4.strap: miller_ota.stk:70:21: the strap on m1 from one of `load`'s contacts of "vss" to `substrate`
+  substrate/load.vss.sd.5.strap: miller_ota.stk:70:21: the strap on m1 from one of `load`'s contacts of "vss" to `substrate`
+  substrate/left_end-vss_left: miller_ota.stk:68:17: `substrate`'s metal taken on beyond its left end
+  substrate/right_end-vss_right: miller_ota.stk:68:17: `substrate`'s metal taken on beyond its right end
+  t_y_load.y/load.y.sd.8.escape: miller_ota.stk:75:46: the escape from one of `load`'s contacts of "y" to the wire of "y" on `t_y_load`
+  t_y_load.y/load.y.sd.9.escape: miller_ota.stk:75:46: the escape from one of `load`'s contacts of "y" to the wire of "y" on `t_y_load`
+  t_y_load.y/load.y.sd.8-load.y.sd.9: miller_ota.stk:75:35: a piece of the wire of "y" on `t_y_load`
+  t_y_load.y/load.y.sd.9-y_link: miller_ota.stk:75:35: a piece of the wire of "y" on `t_y_load`
+  t_x_load.x/load.x.sd.6.escape: miller_ota.stk:76:46: the escape from one of `load`'s contacts of "x" to the wire of "x" on `t_x_load`
+  t_x_load.x/load.x.sd.7.escape: miller_ota.stk:76:46: the escape from one of `load`'s contacts of "x" to the wire of "x" on `t_x_load`
+  t_x_load.x/load.x.sd.6-load.x.sd.7: miller_ota.stk:76:35: a piece of the wire of "x" on `t_x_load`
+  ground/left_end-vss_left: miller_ota.stk:78:17: `ground`'s metal taken on beyond its left end
+  ground/right_end-vss_right: miller_ota.stk:78:17: `ground`'s metal taken on beyond its right end
+  strap.ibias.tail-tail.gate/tail.ibias.sd.1: miller_ota.stk:81:32: the diode strap.ibias.tail-tail.gate's strap from one of `tail`'s contacts of "ibias" to its gate straps
+  strap.x.load-load.gate/load.x.sd.6: miller_ota.stk:82:28: the diode strap.x.load-load.gate's strap from one of `load`'s contacts of "x" to its gate straps
+  strap.x.load-load.gate/load.x.sd.7: miller_ota.stk:82:28: the diode strap.x.load-load.gate's strap from one of `load`'s contacts of "x" to its gate straps
+  strap.x.load-load.gate/load.x.sd.6-load.x.gate.0: miller_ota.stk:82:17: a piece of the diode strap.x.load-load.gate's bus
+  strap.x.load-load.gate/load.x.gate.0-load.x.sd.7: miller_ota.stk:82:17: a piece of the diode strap.x.load-load.gate's bus
+  vss2/substrate2-top: miller_ota.stk:120:17: a piece of `vss2`
+  vss2/ground2-substrate2: miller_ota.stk:120:17: a piece of `vss2`
+  vss2/bottom-ground2: miller_ota.stk:120:17: a piece of `vss2`
+  ibias2/t_ibias_source_0-top: miller_ota.stk:121:17: a piece of `ibias2`
+  ibias2/t_ibias_source_1-t_ibias_source_0: miller_ota.stk:121:17: a piece of `ibias2`
+  out/t_out_source_0-top: miller_ota.stk:122:17: a piece of `out`
+  out/t_out_source_1-t_out_source_0: miller_ota.stk:122:17: a piece of `out`
+  out/t_out_driver_0-t_out_source_1: miller_ota.stk:122:17: a piece of `out`
+  out/bottom-t_out_driver_0: miller_ota.stk:122:17: a piece of `out`
+  vdd2/well2-top: miller_ota.stk:123:17: a piece of `vdd2`
+  vdd2/well_mid-well2: miller_ota.stk:123:17: a piece of `vdd2`
+  vdd2/well_bottom-well_mid: miller_ota.stk:123:17: a piece of `vdd2`
+  vdd2/bottom-well_bottom: miller_ota.stk:123:17: a piece of `vdd2`
+  out_cc/t_out_driver_0-cc: miller_ota.stk:135:17: a piece of `out_cc`
+  well2/source_0.vdd.sd.10.strap: miller_ota.stk:140:21: the strap on m1 from one of `source_0`'s contacts of "vdd" to `well2`
+  well2/source_0.vdd.sd.11.strap: miller_ota.stk:140:21: the strap on m1 from one of `source_0`'s contacts of "vdd" to `well2`
+  well2/source_0.vdd.sd.12.strap: miller_ota.stk:140:21: the strap on m1 from one of `source_0`'s contacts of "vdd" to `well2`
+  well2/source_0.vdd.sd.13.strap: miller_ota.stk:140:21: the strap on m1 from one of `source_0`'s contacts of "vdd" to `well2`
+  well2/source_0.vdd.sd.14.strap: miller_ota.stk:140:21: the strap on m1 from one of `source_0`'s contacts of "vdd" to `well2`
+  well2/source_0.vdd.sd.15.strap: miller_ota.stk:140:21: the strap on m1 from one of `source_0`'s contacts of "vdd" to `well2`
+  well2/source_0.vdd.sd.16.strap: miller_ota.stk:140:21: the strap on m1 from one of `source_0`'s contacts of "vdd" to `well2`
+  well2/source_0.vdd.sd.17.strap: miller_ota.stk:140:21: the strap on m1 from one of `source_0`'s contacts of "vdd" to `well2`
+  well2/source_0.vdd.sd.18.strap: miller_ota.stk:140:21: the strap on m1 from one of `source_0`'s contacts of "vdd" to `well2`
+  well2/source_0.vdd.sd.19.strap: miller_ota.stk:140:21: the strap on m1 from one of `source_0`'s contacts of "vdd" to `well2`
+  well2/left_end-vdd_link: miller_ota.stk:138:17: `well2`'s metal taken on beyond its left end
+  t_out_source_0.out/source_0.out.sd.1.escape: miller_ota.stk:145:54: the escape from one of `source_0`'s contacts of "out" to the wire of "out" on `t_out_source_0`
+  t_out_source_0.out/source_0.out.sd.2.escape: miller_ota.stk:145:54: the escape from one of `source_0`'s contacts of "out" to the wire of "out" on `t_out_source_0`
+  t_out_source_0.out/source_0.out.sd.3.escape: miller_ota.stk:145:54: the escape from one of `source_0`'s contacts of "out" to the wire of "out" on `t_out_source_0`
+  t_out_source_0.out/source_0.out.sd.4.escape: miller_ota.stk:145:54: the escape from one of `source_0`'s contacts of "out" to the wire of "out" on `t_out_source_0`
+  t_out_source_0.out/source_0.out.sd.5.escape: miller_ota.stk:145:54: the escape from one of `source_0`'s contacts of "out" to the wire of "out" on `t_out_source_0`
+  t_out_source_0.out/source_0.out.sd.6.escape: miller_ota.stk:145:54: the escape from one of `source_0`'s contacts of "out" to the wire of "out" on `t_out_source_0`
+  t_out_source_0.out/source_0.out.sd.7.escape: miller_ota.stk:145:54: the escape from one of `source_0`'s contacts of "out" to the wire of "out" on `t_out_source_0`
+  t_out_source_0.out/source_0.out.sd.8.escape: miller_ota.stk:145:54: the escape from one of `source_0`'s contacts of "out" to the wire of "out" on `t_out_source_0`
+  t_out_source_0.out/source_0.out.sd.9.escape: miller_ota.stk:145:54: the escape from one of `source_0`'s contacts of "out" to the wire of "out" on `t_out_source_0`
+  t_out_source_0.out/source_0.out.sd.1-source_0.out.sd.2: miller_ota.stk:145:41: a piece of the wire of "out" on `t_out_source_0`
+  t_out_source_0.out/source_0.out.sd.2-source_0.out.sd.3: miller_ota.stk:145:41: a piece of the wire of "out" on `t_out_source_0`
+  t_out_source_0.out/source_0.out.sd.3-source_0.out.sd.4: miller_ota.stk:145:41: a piece of the wire of "out" on `t_out_source_0`
+  t_out_source_0.out/source_0.out.sd.4-source_0.out.sd.5: miller_ota.stk:145:41: a piece of the wire of "out" on `t_out_source_0`
+  t_out_source_0.out/source_0.out.sd.5-source_0.out.sd.6: miller_ota.stk:145:41: a piece of the wire of "out" on `t_out_source_0`
+  t_out_source_0.out/source_0.out.sd.6-source_0.out.sd.7: miller_ota.stk:145:41: a piece of the wire of "out" on `t_out_source_0`
+  t_out_source_0.out/source_0.out.sd.7-source_0.out.sd.8: miller_ota.stk:145:41: a piece of the wire of "out" on `t_out_source_0`
+  t_out_source_0.out/source_0.out.sd.8-source_0.out.sd.9: miller_ota.stk:145:41: a piece of the wire of "out" on `t_out_source_0`
+  t_ibias_source_0.ibias/source_0.ibias.gate.0.escape: miller_ota.stk:151:26: the escape from one of `source_0`'s gate straps of "ibias" to the wire of "ibias" on `t_ibias_source_0`
+  t_ibias_source_0.ibias/ibias_link-source_0.ibias.gate.0: miller_ota.stk:148:21: a piece of the wire of "ibias" on `t_ibias_source_0`
+  t_ibias_source_1.ibias/source_1.ibias.gate.0.escape: miller_ota.stk:155:58: the escape from one of `source_1`'s gate straps of "ibias" to the wire of "ibias" on `t_ibias_source_1`
+  t_out_source_1.out/source_1.out.sd.1.escape: miller_ota.stk:157:54: the escape from one of `source_1`'s contacts of "out" to the wire of "out" on `t_out_source_1`
+  t_out_source_1.out/source_1.out.sd.2.escape: miller_ota.stk:157:54: the escape from one of `source_1`'s contacts of "out" to the wire of "out" on `t_out_source_1`
+  t_out_source_1.out/source_1.out.sd.3.escape: miller_ota.stk:157:54: the escape from one of `source_1`'s contacts of "out" to the wire of "out" on `t_out_source_1`
+  t_out_source_1.out/source_1.out.sd.4.escape: miller_ota.stk:157:54: the escape from one of `source_1`'s contacts of "out" to the wire of "out" on `t_out_source_1`
+  t_out_source_1.out/source_1.out.sd.5.escape: miller_ota.stk:157:54: the escape from one of `source_1`'s contacts of "out" to the wire of "out" on `t_out_source_1`
+  t_out_source_1.out/source_1.out.sd.6.escape: miller_ota.stk:157:54: the escape from one of `source_1`'s contacts of "out" to the wire of "out" on `t_out_source_1`
+  t_out_source_1.out/source_1.out.sd.7.escape: miller_ota.stk:157:54: the escape from one of `source_1`'s contacts of "out" to the wire of "out" on `t_out_source_1`
+  t_out_source_1.out/source_1.out.sd.8.escape: miller_ota.stk:157:54: the escape from one of `source_1`'s contacts of "out" to the wire of "out" on `t_out_source_1`
+  t_out_source_1.out/source_1.out.sd.9.escape: miller_ota.stk:157:54: the escape from one of `source_1`'s contacts of "out" to the wire of "out" on `t_out_source_1`
+  t_out_source_1.out/source_1.out.sd.1-source_1.out.sd.2: miller_ota.stk:157:41: a piece of the wire of "out" on `t_out_source_1`
+  t_out_source_1.out/source_1.out.sd.2-source_1.out.sd.3: miller_ota.stk:157:41: a piece of the wire of "out" on `t_out_source_1`
+  t_out_source_1.out/source_1.out.sd.3-source_1.out.sd.4: miller_ota.stk:157:41: a piece of the wire of "out" on `t_out_source_1`
+  t_out_source_1.out/source_1.out.sd.4-source_1.out.sd.5: miller_ota.stk:157:41: a piece of the wire of "out" on `t_out_source_1`
+  t_out_source_1.out/source_1.out.sd.5-source_1.out.sd.6: miller_ota.stk:157:41: a piece of the wire of "out" on `t_out_source_1`
+  t_out_source_1.out/source_1.out.sd.6-source_1.out.sd.7: miller_ota.stk:157:41: a piece of the wire of "out" on `t_out_source_1`
+  t_out_source_1.out/source_1.out.sd.7-source_1.out.sd.8: miller_ota.stk:157:41: a piece of the wire of "out" on `t_out_source_1`
+  t_out_source_1.out/source_1.out.sd.8-source_1.out.sd.9: miller_ota.stk:157:41: a piece of the wire of "out" on `t_out_source_1`
+  well_bottom/source_1.vdd.sd.10.strap: miller_ota.stk:158:44: the strap on m1 from one of `source_1`'s contacts of "vdd" to `well_bottom`
+  well_bottom/source_1.vdd.sd.11.strap: miller_ota.stk:158:44: the strap on m1 from one of `source_1`'s contacts of "vdd" to `well_bottom`
+  well_bottom/source_1.vdd.sd.12.strap: miller_ota.stk:158:44: the strap on m1 from one of `source_1`'s contacts of "vdd" to `well_bottom`
+  well_bottom/source_1.vdd.sd.13.strap: miller_ota.stk:158:44: the strap on m1 from one of `source_1`'s contacts of "vdd" to `well_bottom`
+  well_bottom/source_1.vdd.sd.14.strap: miller_ota.stk:158:44: the strap on m1 from one of `source_1`'s contacts of "vdd" to `well_bottom`
+  well_bottom/source_1.vdd.sd.15.strap: miller_ota.stk:158:44: the strap on m1 from one of `source_1`'s contacts of "vdd" to `well_bottom`
+  well_bottom/source_1.vdd.sd.16.strap: miller_ota.stk:158:44: the strap on m1 from one of `source_1`'s contacts of "vdd" to `well_bottom`
+  well_bottom/source_1.vdd.sd.17.strap: miller_ota.stk:158:44: the strap on m1 from one of `source_1`'s contacts of "vdd" to `well_bottom`
+  well_bottom/source_1.vdd.sd.18.strap: miller_ota.stk:158:44: the strap on m1 from one of `source_1`'s contacts of "vdd" to `well_bottom`
+  well_bottom/source_1.vdd.sd.19.strap: miller_ota.stk:158:44: the strap on m1 from one of `source_1`'s contacts of "vdd" to `well_bottom`
+  substrate2/driver_0.vss.sd.7.strap: miller_ota.stk:159:43: the strap on m1 from one of `driver_0`'s contacts of "vss" to `substrate2`
+  substrate2/driver_0.vss.sd.8.strap: miller_ota.stk:159:43: the strap on m1 from one of `driver_0`'s contacts of "vss" to `substrate2`
+  substrate2/driver_0.vss.sd.9.strap: miller_ota.stk:159:43: the strap on m1 from one of `driver_0`'s contacts of "vss" to `substrate2`
+  substrate2/driver_0.vss.sd.10.strap: miller_ota.stk:159:43: the strap on m1 from one of `driver_0`'s contacts of "vss" to `substrate2`
+  substrate2/driver_0.vss.sd.11.strap: miller_ota.stk:159:43: the strap on m1 from one of `driver_0`'s contacts of "vss" to `substrate2`
+  substrate2/driver_0.vss.sd.12.strap: miller_ota.stk:159:43: the strap on m1 from one of `driver_0`'s contacts of "vss" to `substrate2`
+  substrate2/driver_0.vss.sd.13.strap: miller_ota.stk:159:43: the strap on m1 from one of `driver_0`'s contacts of "vss" to `substrate2`
+  t_out_driver_0.out.driver_0/driver_0.out.sd.1.escape: miller_ota.stk:161:34: the escape from one of `driver_0`'s contacts of "out" to the wire of "out" on `t_out_driver_0`
+  t_out_driver_0.out.driver_0/driver_0.out.sd.2.escape: miller_ota.stk:161:34: the escape from one of `driver_0`'s contacts of "out" to the wire of "out" on `t_out_driver_0`
+  t_out_driver_0.out.driver_0/driver_0.out.sd.3.escape: miller_ota.stk:161:34: the escape from one of `driver_0`'s contacts of "out" to the wire of "out" on `t_out_driver_0`
+  t_out_driver_0.out.driver_0/driver_0.out.sd.4.escape: miller_ota.stk:161:34: the escape from one of `driver_0`'s contacts of "out" to the wire of "out" on `t_out_driver_0`
+  t_out_driver_0.out.driver_0/driver_0.out.sd.5.escape: miller_ota.stk:161:34: the escape from one of `driver_0`'s contacts of "out" to the wire of "out" on `t_out_driver_0`
+  t_out_driver_0.out.driver_0/driver_0.out.sd.6.escape: miller_ota.stk:161:34: the escape from one of `driver_0`'s contacts of "out" to the wire of "out" on `t_out_driver_0`
+  t_out_driver_0.out.driver_0/driver_0.out.sd.1-driver_0.out.sd.2: miller_ota.stk:161:21: a piece of the wire of "out" on `t_out_driver_0`
+  t_out_driver_0.out.driver_0/driver_0.out.sd.2-driver_0.out.sd.3: miller_ota.stk:161:21: a piece of the wire of "out" on `t_out_driver_0`
+  t_out_driver_0.out.driver_0/driver_0.out.sd.3-driver_0.out.sd.4: miller_ota.stk:161:21: a piece of the wire of "out" on `t_out_driver_0`
+  t_out_driver_0.out.driver_0/driver_0.out.sd.4-driver_0.out.sd.5: miller_ota.stk:161:21: a piece of the wire of "out" on `t_out_driver_0`
+  t_out_driver_0.out.driver_0/driver_0.out.sd.5-driver_0.out.sd.6: miller_ota.stk:161:21: a piece of the wire of "out" on `t_out_driver_0`
+  t_out_driver_0.out.driver_0/driver_0.out.sd.6-out_lane: miller_ota.stk:161:21: a piece of the wire of "out" on `t_out_driver_0`
+  t_out_driver_0.out.out_lane/out_lane-out_cc: miller_ota.stk:162:21: a piece of the wire of "out" on `t_out_driver_0`
+  t_y_driver_0.y/driver_0.y.gate.0.escape: miller_ota.stk:166:61: the escape from one of `driver_0`'s gate straps of "y" to the wire of "y" on `t_y_driver_0`
+  t_y_driver_0.y/y_link-driver_0.y.gate.0: miller_ota.stk:166:21: a piece of the wire of "y" on `t_y_driver_0`
+  t_y_driver_0.y/driver_0.y.gate.0-rz.RZ.a: miller_ota.stk:166:21: a piece of the wire of "y" on `t_y_driver_0`
+  strap.n.cc-rz/rz.RZ.b-cc.CC.a: miller_ota.stk:181:17: the piece of the strap strap.n.cc-rz from one of `rz`'s terminals of "n" up to the one of `cc`'s terminals of "n" that faces it
+  strap.vss.ground-ground2/ground-ground2: miller_ota.stk:186:9: a piece of the strap strap.vss.ground-ground2
+  strap.vss.ground2-ground3/ground2-ground3: miller_ota.stk:187:9: a piece of the strap strap.vss.ground2-ground3
+  strap.out.out_cc_cc-cc/out_cc-cc.CC.b: miller_ota.stk:188:9: a piece of the strap strap.out.out_cc_cc-cc
+  t_tail_tail.tail/tail.tail.sd.2: miller_ota.stk:46:52: the access from the wire of "tail" on `t_tail_tail` to one of `tail`'s contacts of "tail"
+  t_tail_tail.tail/tail.tail.sd.3: miller_ota.stk:46:52: the access from the wire of "tail" on `t_tail_tail` to one of `tail`'s contacts of "tail"
+  t_tail_tail.tail/tail.tail.sd.4: miller_ota.stk:46:52: the access from the wire of "tail" on `t_tail_tail` to one of `tail`'s contacts of "tail"
+  t_tail_tail.tail/tail.tail.sd.5: miller_ota.stk:46:52: the access from the wire of "tail" on `t_tail_tail` to one of `tail`'s contacts of "tail"
+  t_tail_tail.tail/tail.tail.sd.6: miller_ota.stk:46:52: the access from the wire of "tail" on `t_tail_tail` to one of `tail`'s contacts of "tail"
+  t_tail_tail.tail/tail.tail.sd.7: miller_ota.stk:46:52: the access from the wire of "tail" on `t_tail_tail` to one of `tail`'s contacts of "tail"
+  t_ibias_tail.ibias/tail.ibias.gate.0: miller_ota.stk:49:36: the access from the wire of "ibias" on `t_ibias_tail` to one of `tail`'s gate straps of "ibias"
+  t_vdd_input.vdd.input.left.gate/input.vdd.gate.4: miller_ota.stk:52:34: the access from the wire of "vdd" on `t_vdd_input` to one of `input`'s gate straps of "vdd" in its left half
+  t_vdd_input.vdd.input.right.gate/input.vdd.gate.5: miller_ota.stk:53:34: the access from the wire of "vdd" on `t_vdd_input` to one of `input`'s gate straps of "vdd" in its right half
+  t_inn_inp_input.inn.input.left.gate/input.inn.gate.0: miller_ota.stk:56:34: the access from the wire of "inn" on `t_inn_inp_input` to one of `input`'s gate straps of "inn" in its left half
+  t_inn_inp_input.inp.input.left.gate/input.inp.gate.2: miller_ota.stk:57:34: the access from the wire of "inp" on `t_inn_inp_input` to one of `input`'s gate straps of "inp" in its left half
+  t_inn_inp_input.inn.input.right.gate/input.inn.gate.1: miller_ota.stk:58:34: the access from the wire of "inn" on `t_inn_inp_input` to one of `input`'s gate straps of "inn" in its right half
+  t_inn_inp_input.inp.input.right.gate/input.inp.gate.3: miller_ota.stk:59:34: the access from the wire of "inp" on `t_inn_inp_input` to one of `input`'s gate straps of "inp" in its right half
+  t_y_input.y/input.y.sd.19: miller_ota.stk:62:47: the access from the wire of "y" on `t_y_input` to one of `input`'s contacts of "y"
+  t_y_input.y/input.y.sd.20: miller_ota.stk:62:47: the access from the wire of "y" on `t_y_input` to one of `input`'s contacts of "y"
+  t_y_input.y/input.y.sd.21: miller_ota.stk:62:47: the access from the wire of "y" on `t_y_input` to one of `input`'s contacts of "y"
+  t_y_input.y/input.y.sd.22: miller_ota.stk:62:47: the access from the wire of "y" on `t_y_input` to one of `input`'s contacts of "y"
+  t_x_input.x/input.x.sd.15: miller_ota.stk:63:47: the access from the wire of "x" on `t_x_input` to one of `input`'s contacts of "x"
+  t_x_input.x/input.x.sd.16: miller_ota.stk:63:47: the access from the wire of "x" on `t_x_input` to one of `input`'s contacts of "x"
+  t_x_input.x/input.x.sd.17: miller_ota.stk:63:47: the access from the wire of "x" on `t_x_input` to one of `input`'s contacts of "x"
+  t_x_input.x/input.x.sd.18: miller_ota.stk:63:47: the access from the wire of "x" on `t_x_input` to one of `input`'s contacts of "x"
+  t_tail_input.tail/input.tail.sd.6: miller_ota.stk:65:35: the access from the wire of "tail" on `t_tail_input` to one of `input`'s contacts of "tail"
+  t_tail_input.tail/input.tail.sd.7: miller_ota.stk:65:35: the access from the wire of "tail" on `t_tail_input` to one of `input`'s contacts of "tail"
+  t_tail_input.tail/input.tail.sd.8: miller_ota.stk:65:35: the access from the wire of "tail" on `t_tail_input` to one of `input`'s contacts of "tail"
+  t_tail_input.tail/input.tail.sd.9: miller_ota.stk:65:35: the access from the wire of "tail" on `t_tail_input` to one of `input`'s contacts of "tail"
+  t_tail_input.tail/input.tail.sd.10: miller_ota.stk:65:35: the access from the wire of "tail" on `t_tail_input` to one of `input`'s contacts of "tail"
+  t_tail_input.tail/input.tail.sd.11: miller_ota.stk:65:35: the access from the wire of "tail" on `t_tail_input` to one of `input`'s contacts of "tail"
+  t_tail_input.tail/input.tail.sd.12: miller_ota.stk:65:35: the access from the wire of "tail" on `t_tail_input` to one of `input`'s contacts of "tail"
+  t_tail_input.tail/input.tail.sd.13: miller_ota.stk:65:35: the access from the wire of "tail" on `t_tail_input` to one of `input`'s contacts of "tail"
+  t_tail_input.tail/input.tail.sd.14: miller_ota.stk:65:35: the access from the wire of "tail" on `t_tail_input` to one of `input`'s contacts of "tail"
+  t_y_load.y/load.y.sd.8: miller_ota.stk:75:46: the access from the wire of "y" on `t_y_load` to one of `load`'s contacts of "y"
+  t_y_load.y/load.y.sd.9: miller_ota.stk:75:46: the access from the wire of "y" on `t_y_load` to one of `load`'s contacts of "y"
+  t_x_load.x/load.x.sd.6: miller_ota.stk:76:46: the access from the wire of "x" on `t_x_load` to one of `load`'s contacts of "x"
+  t_x_load.x/load.x.sd.7: miller_ota.stk:76:46: the access from the wire of "x" on `t_x_load` to one of `load`'s contacts of "x"
+  t_out_source_0.out/source_0.out.sd.1: miller_ota.stk:145:54: the access from the wire of "out" on `t_out_source_0` to one of `source_0`'s contacts of "out"
+  t_out_source_0.out/source_0.out.sd.2: miller_ota.stk:145:54: the access from the wire of "out" on `t_out_source_0` to one of `source_0`'s contacts of "out"
+  t_out_source_0.out/source_0.out.sd.3: miller_ota.stk:145:54: the access from the wire of "out" on `t_out_source_0` to one of `source_0`'s contacts of "out"
+  t_out_source_0.out/source_0.out.sd.4: miller_ota.stk:145:54: the access from the wire of "out" on `t_out_source_0` to one of `source_0`'s contacts of "out"
+  t_out_source_0.out/source_0.out.sd.5: miller_ota.stk:145:54: the access from the wire of "out" on `t_out_source_0` to one of `source_0`'s contacts of "out"
+  t_out_source_0.out/source_0.out.sd.6: miller_ota.stk:145:54: the access from the wire of "out" on `t_out_source_0` to one of `source_0`'s contacts of "out"
+  t_out_source_0.out/source_0.out.sd.7: miller_ota.stk:145:54: the access from the wire of "out" on `t_out_source_0` to one of `source_0`'s contacts of "out"
+  t_out_source_0.out/source_0.out.sd.8: miller_ota.stk:145:54: the access from the wire of "out" on `t_out_source_0` to one of `source_0`'s contacts of "out"
+  t_out_source_0.out/source_0.out.sd.9: miller_ota.stk:145:54: the access from the wire of "out" on `t_out_source_0` to one of `source_0`'s contacts of "out"
+  t_ibias_source_0.ibias/source_0.ibias.gate.0: miller_ota.stk:151:26: the access from the wire of "ibias" on `t_ibias_source_0` to one of `source_0`'s gate straps of "ibias"
+  t_ibias_source_1.ibias/source_1.ibias.gate.0: miller_ota.stk:155:58: the access from the wire of "ibias" on `t_ibias_source_1` to one of `source_1`'s gate straps of "ibias"
+  t_out_source_1.out/source_1.out.sd.1: miller_ota.stk:157:54: the access from the wire of "out" on `t_out_source_1` to one of `source_1`'s contacts of "out"
+  t_out_source_1.out/source_1.out.sd.2: miller_ota.stk:157:54: the access from the wire of "out" on `t_out_source_1` to one of `source_1`'s contacts of "out"
+  t_out_source_1.out/source_1.out.sd.3: miller_ota.stk:157:54: the access from the wire of "out" on `t_out_source_1` to one of `source_1`'s contacts of "out"
+  t_out_source_1.out/source_1.out.sd.4: miller_ota.stk:157:54: the access from the wire of "out" on `t_out_source_1` to one of `source_1`'s contacts of "out"
+  t_out_source_1.out/source_1.out.sd.5: miller_ota.stk:157:54: the access from the wire of "out" on `t_out_source_1` to one of `source_1`'s contacts of "out"
+  t_out_source_1.out/source_1.out.sd.6: miller_ota.stk:157:54: the access from the wire of "out" on `t_out_source_1` to one of `source_1`'s contacts of "out"
+  t_out_source_1.out/source_1.out.sd.7: miller_ota.stk:157:54: the access from the wire of "out" on `t_out_source_1` to one of `source_1`'s contacts of "out"
+  t_out_source_1.out/source_1.out.sd.8: miller_ota.stk:157:54: the access from the wire of "out" on `t_out_source_1` to one of `source_1`'s contacts of "out"
+  t_out_source_1.out/source_1.out.sd.9: miller_ota.stk:157:54: the access from the wire of "out" on `t_out_source_1` to one of `source_1`'s contacts of "out"
+  t_out_driver_0.out.driver_0/driver_0.out.sd.1: miller_ota.stk:161:34: the access from the wire of "out" on `t_out_driver_0` to one of `driver_0`'s contacts of "out"
+  t_out_driver_0.out.driver_0/driver_0.out.sd.2: miller_ota.stk:161:34: the access from the wire of "out" on `t_out_driver_0` to one of `driver_0`'s contacts of "out"
+  t_out_driver_0.out.driver_0/driver_0.out.sd.3: miller_ota.stk:161:34: the access from the wire of "out" on `t_out_driver_0` to one of `driver_0`'s contacts of "out"
+  t_out_driver_0.out.driver_0/driver_0.out.sd.4: miller_ota.stk:161:34: the access from the wire of "out" on `t_out_driver_0` to one of `driver_0`'s contacts of "out"
+  t_out_driver_0.out.driver_0/driver_0.out.sd.5: miller_ota.stk:161:34: the access from the wire of "out" on `t_out_driver_0` to one of `driver_0`'s contacts of "out"
+  t_out_driver_0.out.driver_0/driver_0.out.sd.6: miller_ota.stk:161:34: the access from the wire of "out" on `t_out_driver_0` to one of `driver_0`'s contacts of "out"
+  t_y_driver_0.y/driver_0.y.gate.0: miller_ota.stk:166:61: the access from the wire of "y" on `t_y_driver_0` to one of `driver_0`'s gate straps of "y"
