@@ -1,0 +1,29 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(pair, tail, ground, bottom, floor),
+                flat := column("tail", pin = True),
+                x := column("vss"),
+                y := column("vss"),
+                right_end(pair, tail, ground, bottom, floor),
+                z := column("vss"),
+                w := column("vss"),
+                v := column("vss"),
+                self_pin := column("tail", pin = [t_tail, t_tail]),
+            ],
+            rows = [
+                pair := row("M1 M2", sd = "down"),
+                t_tail := track(wire("tail", [contacts(pair, "tail"), flat], self_pin)),
+                tail := row("M0", sd = "up"),
+                ground := rail("vss", x, y, pin = [x, y]),
+                t_vss := track(wire("vss", x, y)),
+                bottom := rail("vss", z, w, pin = [z, w]),
+                floor := rail("vss", z, pin = [z, v]),
+            ],
+            straps = [
+                strap("vss", floor, v, layer = "m2"),
+            ],
+        ),
+    ],
+)

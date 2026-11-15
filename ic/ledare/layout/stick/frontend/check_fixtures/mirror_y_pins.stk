@@ -4,7 +4,7 @@ layout(
             columns = [
                 left_end(top, bottom),
                 a := column("vss"),
-                b := column("vss", pin = True),
+                b := column("vss", to = ["top", "bottom"], pin = True),
                 right_end(top, bottom),
             ],
             rows = [

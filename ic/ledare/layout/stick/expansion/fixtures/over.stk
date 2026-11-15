@@ -1,0 +1,22 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(top, load, pair, tail, ground),
+                odd := column("tail", over = contact_set(pair, "tail")),
+                even := column("outn", over = contact_set(load, "outn"), to = "top"),
+                right_end(top, load, pair, tail, ground),
+            ],
+            rows = [
+                top := rail("vdd"),
+                t_outn := track(wire("outn", [contacts(load, "outn"), even])),
+                load := row("M3 M4 M3", sd = "up"),
+                pair := row("M1 M2", sd = "down"),
+                t_tail := track(wire("tail", [contacts(pair, "tail"), odd])),
+                t_tail_2 := track(wire("tail", [contacts(tail, "tail"), odd])),
+                tail := row("M0", sd = "up"),
+                ground := rail("vss"),
+            ],
+        ),
+    ],
+)

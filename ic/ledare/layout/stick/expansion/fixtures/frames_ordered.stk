@@ -1,0 +1,29 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(pair, ground),
+                right_end(pair, ground),
+                link := column("vss"),
+            ],
+            rows = [
+                pair := row("M1 M2", sd = "up"),
+                ground := rail("vss", link_ground := via(link)),
+            ],
+        ),
+        frame(
+            columns = [
+                left_end(roof, tail),
+                right_end(roof, tail),
+            ],
+            rows = [
+                roof := rail("vss", link_roof := via(link)),
+                tail := row("M0", sd = "down"),
+            ],
+        ),
+    ],
+    align = "bottom",
+    statements = [
+        above(link_roof, link_ground),
+    ],
+)

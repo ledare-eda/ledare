@@ -1,0 +1,103 @@
+//! Where a variant's things stand, as the expansion reads them: each line's
+//! frame and place among its frame's lines, top to bottom; each column's
+//! place in its frame's `columns`; and each band's ends there.
+//!
+//! The place of a line orders a column's joins within a frame. Between the
+//! lines of two frames, which stand side by side, nothing here orders them:
+//! the diagram states it ([`crate::expand`]'s `column_order`).
+
+use std::collections::BTreeMap;
+
+use stick_frontend::variant::{ColumnsEntry, Def, Id, Variant};
+
+/// A place left to right: a frame's index among the frames, then an index
+/// in its `columns`.
+pub type X = (usize, usize);
+
+/// Where a variant's lines and columns stand.
+pub struct Lines {
+    /// Each line, a band or a track, by its frame and its place among its
+    /// frame's lines, top to bottom, a row's own tracks around it; a row of
+    /// resistors' body at its row's.
+    pub at: BTreeMap<Id, (usize, usize)>,
+    /// Each column's place.
+    pub column: BTreeMap<Id, X>,
+    /// Each band's ends: the places of its `left_end` and its `right_end`.
+    pub ends: BTreeMap<Id, (X, X)>,
+    /// Of a row of resistors' body, the row.
+    pub body: BTreeMap<Id, Id>,
+}
+
+impl Lines {
+    /// Where the things of `variant` stand.
+    pub fn new(variant: &Variant) -> Lines {
+        let mut lines = Lines {
+            at: BTreeMap::new(),
+            column: BTreeMap::new(),
+            ends: BTreeMap::new(),
+            body: BTreeMap::new(),
+        };
+        for (f, &frame) in variant.frames.iter().enumerate() {
+            let frame = variant.frame(frame);
+            let mut list = Vec::new();
+            for &id in &frame.rows {
+                match &variant.thing(id).def {
+                    Def::Row(row) => {
+                        list.extend(&row.above);
+                        list.push(id);
+                        list.extend(&row.below);
+                    }
+                    Def::Resistors(row) => {
+                        lines.body.insert(row.body, id);
+                        list.push(id);
+                    }
+                    _ => list.push(id),
+                }
+            }
+            for (at, &id) in list.iter().enumerate() {
+                lines.at.insert(id, (f, at));
+            }
+            let mut lefts = BTreeMap::new();
+            for (at, entry) in frame.columns.iter().enumerate() {
+                match entry {
+                    ColumnsEntry::Column(id) => {
+                        lines.column.insert(*id, (f, at));
+                    }
+                    ColumnsEntry::LeftEnd(bands) => {
+                        for band in bands {
+                            lefts.insert(*band, (f, at));
+                        }
+                    }
+                    ColumnsEntry::RightEnd(bands) => {
+                        for band in bands {
+                            if let Some(&left) = lefts.get(band) {
+                                lines.ends.insert(*band, (left, (f, at)));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        // A body stands at its row's line.
+        let bodies: Vec<(Id, Id)> = lines.body.iter().map(|(&b, &r)| (b, r)).collect();
+        for (body, row) in bodies {
+            if let Some(&at) = lines.at.get(&row) {
+                lines.at.insert(body, at);
+            }
+        }
+        lines
+    }
+
+    /// Where `line` stands top to bottom: its frame, its place among the
+    /// frame's lines, and 1 for a row of resistors' body, which stands below
+    /// its row, else 0; `None` for no line.
+    pub fn height(&self, line: Id) -> Option<(usize, usize, usize)> {
+        let (f, at) = self.at.get(&line).copied()?;
+        Some((f, at, usize::from(self.body.contains_key(&line))))
+    }
+
+    /// The band that stands at `line`: a body's row, else the line itself.
+    pub fn band(&self, line: Id) -> Id {
+        self.body.get(&line).copied().unwrap_or(line)
+    }
+}

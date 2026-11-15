@@ -15,6 +15,34 @@ converted by graph_messages.py and lowered by routing/lowered.py, as
 - lone_terminal.stk: a wire that takes one terminal alone on its own
   metal, which `stick_expand` refuses, as the lowering refuses its pin
   that nothing meets.
+- columns.stk: columns joined by wires above, below and on their own
+  layer, run on to the cell's edges, their pins there and whole;
+- layer_change.stk: a column of no height where a run changes layer, and
+  a wire to the cell's edge with its pin there;
+- landings.stk: a column landed on a track between two contacts, and one
+  on a track of one gate via (`Via.on`);
+- over.stk: a column over a set's middle contact, whose via rises to it,
+  and one over the gap between the middle two;
+- rails.stk: a rail's contacts strapped to it, a column landed on it and
+  columns beyond its ends on its metal taken on, on to the cell's edges;
+- straps.stk: straps between two rows, on m1, a diode, and a strap beside
+  a rail on m2 to columns beyond it;
+- passive_straps.stk: a capacitor's and a resistor's terminals joined one
+  above the other, and terminals and a body joined to columns beside them;
+- over_shared.stk: a column over the lower row's contact that shares the
+  upper row's via, which rises to the column;
+- pin_landings.stk: a pin between two columns that land among a set, a
+  span of its own, and a rail's own pin, where it has none;
+- frames_ordered.stk: a column joined in two frames, in the order that
+  its `above` states.
+
+A column over an even set of a transistor's contacts that an m1 strap
+takes (over_strap_even.stk) expands but doesn't lower here: the strap
+between the middle two runs over the contact of another net between them,
+as any two of a net's contacts in the test's rows have one between them.
+
+A free end lowers only where a correspondence holds it, which 2e states,
+so no case here has one (stick_blocks.md, "Contacts").
 
 The rows are written in the test, as `Layout.place_rows` and
 `place_frames` take them, until `Layout` places a diagram's declarations
@@ -38,6 +66,7 @@ import tempfile
 import unittest
 from collections.abc import Callable
 from pathlib import Path
+from typing import Literal
 
 from google.protobuf import text_format
 from python.runfiles import runfiles
@@ -148,11 +177,86 @@ def _terminal_rows(layout: Layout) -> NativeRows:
     )
 
 
+def _columns_rows(layout: Layout) -> NativeRows:
+    return layout.place_rows(
+        row("M1 M2", name="pair", sd="up"),
+        row("M0", name="tail", sd="up"),
+        tap("vss", name="ground"),
+    )
+
+
+def _layer_change_rows(layout: Layout) -> NativeRows:
+    return layout.place_rows(
+        row("M1 M2", name="pair", sd="up"),
+        tap("vss", name="ground"),
+    )
+
+
+def _landings_rows(layout: Layout) -> NativeRows:
+    return layout.place_rows(
+        row("M1 M2 | M2 M1", name="pair", sd="down"),
+        row("M0", name="tail", sd="up"),
+        tap("vss", name="ground"),
+    )
+
+
+def _over_rows(layout: Layout) -> NativeRows:
+    return layout.place_rows(
+        tap("vdd", name="top"),
+        row("M3 M4 M3", name="load", sd="up"),
+        row("M1 M2", name="pair", sd="down"),
+        row("M0", name="tail", sd="up"),
+        tap("vss", name="ground"),
+    )
+
+
+def _four_rows(
+    layout: Layout, load: Literal["up", "down"], tail: Literal["up", "down"]
+) -> NativeRows:
+    return layout.place_rows(
+        tap("vdd", name="top"),
+        row("M3 M4", name="load", sd=load),
+        row("M1 M2", name="pair", sd="up"),
+        row("M0", name="tail", sd=tail),
+        tap("vss", name="ground"),
+    )
+
+
+def _load_rows(layout: Layout) -> NativeRows:
+    return layout.place_rows(
+        tap("vdd", name="top"),
+        row("M3 M4", name="load", sd="down"),
+    )
+
+
+def _frames_rows(layout: Layout) -> NativeRows:
+    return layout.place_frames(
+        frame(
+            "pair",
+            row("M1 M2", name="pair", sd="up"),
+            tap("vss", name="ground"),
+        ),
+        frame(
+            "roof",
+            tap("vss", name="roof"),
+            row("M0", name="tail", sd="down"),
+        ),
+        align="bottom",
+    )
+
+
+def _passive_rows(layout: Layout) -> NativeRows:
+    return layout.place_rows(
+        capacitors("C1", name="cc", contacts="right"),
+        resistors("R1", name="chain"),
+    )
+
+
 def _variant(work: Path, pdk: str, layout: Layout) -> str:
     """The `--variant` of `layout`'s block on `pdk`, its files written into
     `work`, as `stick_check` and its siblings take it."""
     (work / "circuit.binpb").write_bytes(layout.schematic.package.SerializeToString())
-    # No net's image matters to 2a's expansion, nor does a parameter.
+    # No net's image matters to the expansion so far, nor does a parameter.
     (work / "images.binpb").write_bytes(b"")
     (work / "parameters.binpb").write_bytes(b"")
     files = [work / f"{name}.binpb" for name in ("parameters", "circuit", "images")]
@@ -280,6 +384,87 @@ class LoweredTest(unittest.TestCase):
     def test_a_resistors_terminal_lowers_landed_on(self) -> None:
         self.lowered("terminals", "gf180mcuD", _terminal_rows)
 
+    def test_columns_lower_through_their_joins_to_the_edges(self) -> None:
+        for pdk in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=pdk):
+                graph, _ = self.lowered("columns", pdk, _columns_rows)
+                self.assertTrue(any(e.run for e in graph.exports))
+
+    def test_a_wire_to_an_edge_lowers_with_its_pin_there(self) -> None:
+        graph, _ = self.lowered("layer_change", "gf180mcuD", _layer_change_rows)
+        self.assertIn(
+            "t_outp.outp.change/outp_col-right", [e.segment for e in graph.exports]
+        )
+
+    def test_a_column_lowers_landed_between_two_contacts(self) -> None:
+        for pdk in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=pdk):
+                graph, _ = self.lowered("landings", pdk, _landings_rows)
+                landing = next(
+                    n
+                    for n in graph.nodes
+                    if isinstance(n, Via) and n.name == "tail_col@t_tail"
+                )
+                assert landing.on is not None
+                self.assertNotEqual(landing.on[0], landing.on[1])
+
+    def test_a_column_over_contacts_lowers_on_the_middle_or_between_two(
+        self,
+    ) -> None:
+        graph, _ = self.lowered("over", "gf180mcuD", _over_rows)
+        vias = {n.name: n for n in graph.nodes if isinstance(n, Via)}
+        self.assertEqual(vias["odd@t_tail"].bottom, "m1")
+        self.assertIsNotNone(vias["even@t_outn"].on)
+
+    def test_a_rails_contacts_landings_and_metal_beyond_its_ends_lower(
+        self,
+    ) -> None:
+        for pdk in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=pdk):
+                graph, _ = self.lowered(
+                    "rails", pdk, lambda layout: _four_rows(layout, "up", "down")
+                )
+                self.assertTrue(any(s.continues for s in graph.segments))
+
+    def test_straps_between_rows_a_diode_and_beside_a_rail_lower(self) -> None:
+        for pdk in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=pdk):
+                self.lowered(
+                    "straps", pdk, lambda layout: _four_rows(layout, "down", "up")
+                )
+
+    def test_passive_terminals_joined_by_straps_lower(self) -> None:
+        self.lowered("passive_straps", "gf180mcuD", _passive_rows)
+
+    def test_a_column_over_a_contact_that_shares_a_via_rises_from_it(
+        self,
+    ) -> None:
+        for pdk in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=pdk):
+                graph, _ = self.lowered("over_shared", pdk, _contacts_rows)
+                rises = next(
+                    n
+                    for n in graph.nodes
+                    if isinstance(n, Via) and n.name == "c@t_tail"
+                )
+                self.assertEqual((rises.bottom, rises.top), ("m1", "m3"))
+
+    def test_a_pin_between_two_landings_and_a_rails_own_pin_lower(self) -> None:
+        for pdk in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=pdk):
+                graph, _ = self.lowered("pin_landings", pdk, _load_rows)
+                self.assertEqual(
+                    sorted(e.segment for e in graph.exports),
+                    ["t_vdd.vdd/a-b", "top.pin"],
+                )
+
+    def test_a_column_across_frames_lowers_in_the_order_stated(self) -> None:
+        for pdk in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=pdk):
+                graph, _ = self.lowered("frames_ordered", pdk, _frames_rows)
+                link = next(s for s in graph.segments if s.name == "link/ground-roof")
+                self.assertEqual((link.start, link.end), ("link_ground", "link_roof"))
+
     def test_a_wire_that_takes_one_terminal_alone_on_its_metal_is_refused(
         self,
     ) -> None:
@@ -308,6 +493,16 @@ def main() -> None:
         "--capacitor",
         "--terminals",
         "--lone_terminal",
+        "--columns",
+        "--layer_change",
+        "--landings",
+        "--over",
+        "--rails",
+        "--straps",
+        "--passive_straps",
+        "--over_shared",
+        "--pin_landings",
+        "--frames_ordered",
     ]
     for flag in flags:
         parser.add_argument(flag, required=True)

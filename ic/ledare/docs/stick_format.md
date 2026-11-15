@@ -514,6 +514,14 @@ is written: `align = "top"` holds the tops of the frames' top rows level, and
 `align = "bottom"` the bottoms of their bottom rows. (Today's third way, the
 middles of two named rails, is a strap between the two rails.)
 
+So where a column joins lines of two frames, nothing says which of its joins
+there stands above the other, and its run from one to the other would go up or
+down by gaps that the lowering chooses. The diagram states it: it labels the two
+joins, `via`s, and writes `above(a, b)` for the one above, as the Miller OTA's
+`vdd_link_well2 := via(vdd_link)` on one frame's rail and `vdd_link_top` on the
+other's, with `above(vdd_link_well2, vdd_link_top)`. A column whose joins in two
+frames no `above` orders is refused, with what to write.
+
 A strap whose joins are all of one frame is written in that frame. One that
 joins things of two frames is written in the layout's `straps`. Symmetry
 statements go in their frame's `symmetry`, and every other statement in the
@@ -1458,7 +1466,10 @@ These need the variant's parameters, its PDK and its schematic:
   images take their cuts alike; one `cut_choices` at most.
 - **Pins:** an edge in `pin` is in `to`; `pin = [a, b]` names two things joined
   to the thing; each pin of `pins_at` is of a port of the schematic that
-  declares an edge, with a place, and no port's twice.
+  declares an edge, with a place, and no port's twice; of a port that the
+  schematic says a parent joins at an edge, and that the diagram makes a pin of,
+  one pin reaches that edge: `pin = edge`, or `pin = True` on a thing whose `to`
+  has the edge.
 - **Widths:** a `width`'s `nets` name a net at least; its value is more than 0
   nm, and its `layers` are metals from m2 up, at least one where it is written
   (`layers = []` would read as every metal, so it is refused); one `width` sizes
@@ -1479,6 +1490,27 @@ These need the variant's parameters, its PDK and its schematic:
   and at each landing every layer from what it lands on to its own. A statement
   that names a via reads the metal of that landing alone, and one that names a
   column all of the column's. Other pairs are the lowering's to judge.
+- **Drawing:** what the expansion can't draw, which the text alone shows: a
+  strap of columns alone, which stands at no height; a column that nothing joins
+  and that doesn't run from one edge to the other; a column whose `pin = True`
+  has no height, as it joins one line and runs to no edge; a column in brackets
+  with contacts or gate straps that something else joins at that height, or that
+  isn't above its run's layer, as it lands on the run by a via up from it; an
+  `over` that no wire or strap places, by listing the column in brackets with
+  the contacts that it names; a column on m1 that lands on a rail within its
+  ends; a diode on another layer than m1; a strap on another layer than m1 over
+  a transistor's contacts or gate straps, on which no via stands; a strap on m1
+  that lands on a rail; a pin between a thing and itself; and a rail's pin
+  between two columns that it doesn't list itself, or that don't both stand
+  beyond one of its ends, as only there is a piece of its metal between them.
+  What needs the placed rows is the expansion's to refuse: contacts between two
+  columns that the rows place against the written order, a contact of a strap
+  between rows that faces none or two, a landing among terminals on a run's own
+  metal, a wire's pin that is no piece of its run, and a column `over` a
+  transistor's contacts that a strap takes where they are odd in number as
+  placed, as it would rise from a via on the middle one, which its window can't
+  hold; over an even number, it rises from a via of the strap between the middle
+  two.
 - **Symmetry:** a free end has an image; the points that no statement gives an
   image are listed (see
   [The symmetry statements](#the-symmetry-statements-and-their-listed-points)).

@@ -92,10 +92,20 @@ pub fn describe(expanded: &Expanded, file: &str, text: &str) -> String {
             a.envelope.join(", ")
         );
     }
-    // What later steps add, which 2a's fixtures hold none of.
+    if !graph.exports.is_empty() {
+        out.push_str("exports:\n");
+        for e in &graph.exports {
+            let run = if e.run {
+                ", its whole straight run"
+            } else {
+                ""
+            };
+            let _ = writeln!(out, "  {} at {}{run}", e.net, e.segment);
+        }
+    }
+    // What later steps add, which 2b's fixtures hold none of.
     let others = [
         ("orders", graph.orders.len()),
-        ("exports", graph.exports.len()),
         ("correspondences", graph.correspondences.len()),
         ("spacings", graph.spacings.len()),
         ("widths", graph.widths.len()),
@@ -120,7 +130,8 @@ pub fn describe(expanded: &Expanded, file: &str, text: &str) -> String {
 }
 
 /// What `expanded` must never hold (stick_blocks.md, "The MRs", 2a): a
-/// name that a segment, an access or an export names that no node has, a
+/// name that a segment, an access or a via's `at` or `on` names that no
+/// node has, an export of what is no segment or pin, a
 /// name that two nodes, segments or accesses share, and a name of the graph
 /// without its provenance, or with two.
 pub fn problems(expanded: &Expanded) -> Vec<String> {
@@ -154,11 +165,30 @@ pub fn problems(expanded: &Expanded) -> Vec<String> {
             dangling(&a.name, v);
         }
     }
+    for n in &graph.nodes {
+        if let Some(node::Kind::Via(v)) = &n.kind {
+            if let Some(at) = &v.at {
+                dangling(&v.name, at);
+            }
+            if let Some(on) = v.on.as_option() {
+                dangling(&v.name, &on.first);
+                dangling(&v.name, &on.second);
+            }
+        }
+    }
     let segments: BTreeSet<&str> = graph.segments.iter().map(|s| s.name.as_str()).collect();
+    let pins: BTreeSet<&str> = graph
+        .nodes
+        .iter()
+        .filter_map(|n| match &n.kind {
+            Some(node::Kind::Pin(p)) => Some(p.name.as_str()),
+            _ => None,
+        })
+        .collect();
     for e in &graph.exports {
-        if !segments.contains(e.segment.as_str()) {
+        if !segments.contains(e.segment.as_str()) && !pins.contains(e.segment.as_str()) {
             found.push(format!(
-                "an export names {:?}, which no segment is",
+                "an export names {:?}, which no segment or pin is",
                 e.segment
             ));
         }

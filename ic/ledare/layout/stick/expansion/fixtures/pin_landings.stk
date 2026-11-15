@@ -1,0 +1,17 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(top, load),
+                a := column("vdd", to = "bottom"),
+                b := column("vdd", to = "bottom"),
+                right_end(top, load),
+            ],
+            rows = [
+                top := rail("vdd", pin = True),
+                load := row("M3 M4", sd = "down"),
+                t_vdd := track(wire("vdd", [contacts(load, "vdd"), a, b], pin = [a, b])),
+            ],
+        ),
+    ],
+)

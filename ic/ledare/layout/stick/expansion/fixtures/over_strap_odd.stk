@@ -1,0 +1,18 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(pair, ground),
+                c := column("tail", over = contact_set(pair, "tail"), to = "bottom"),
+                right_end(pair, ground),
+            ],
+            rows = [
+                pair := row("M1 M2", sd = "down"),
+                ground := rail("vss"),
+            ],
+            straps = [
+                strap("tail", [contacts(pair, "tail"), c]),
+            ],
+        ),
+    ],
+)

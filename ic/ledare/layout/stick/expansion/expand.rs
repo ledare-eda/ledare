@@ -2,37 +2,40 @@
 //! with each name's provenance (proposals/stick_blocks.md, "Step 2 in
 //! detail"): [`expand`].
 //!
-//! It makes, of each wire, in the order of the text:
+//! It makes, of each column, rail, wire and strap, in the order of the
+//! text:
 //!
-//! - of each contact that a `contacts` join takes, an access as a
-//!   collector's (`Design.collect`): the contact's pin, which keeps the
-//!   rows' name, a via from its metal up to the wire's layer on the wire's
-//!   track, and the escape on the contact's metal from the pin up or down to
-//!   the via, on the side of the row that the track stands on, as a
-//!   picture's arrow gives it, not the contact's own `up`. Its pin's native
-//!   area is `auto`, as a bundle's (`Design.bundle`), and its envelope the
-//!   vias of every contact that the wire takes, which share its track;
-//! - of each gate strap that a `gate` join takes, an access alone
-//!   (`Design.access`): the same, with no envelope;
-//! - where a contact of the row above and one of the row below face each
-//!   other on the wire, their windows overlapping across x, one via for the
-//!   two (stick_format.md, "Wires and joins"), the upper one's;
-//! - of each terminal of a passive row of a neighbouring frame that it
-//!   takes, the terminal's pin, on the wire's run where the wire is on the
-//!   terminal's metal, else under a via from that metal up to the wire's;
-//! - the run: a segment on the wire's layer between each two of those vias
-//!   and pins that stand next to each other, left to right as the rows
-//!   place them.
-//!
-//! A wire that takes one terminal alone, on the terminal's metal, would draw
-//! nothing beyond it, and is refused: a picture's run that starts at a
-//! terminal always runs on to something, and the lowering refuses a pin
-//! that nothing meets.
-//!
-//! The rest of what a diagram says comes with the steps after 2a
-//! (stick_blocks.md, "The MRs"): until then, `expand` refuses it at its
-//! place, so that no graph leaves out what its diagram says, a `contacts`
-//! or `gate` join's own `cuts` among it (2f).
+//! - of a wire, its run on its track ([`run`]): of each contact that a
+//!   `contacts` join takes, an access as a collector's (`Design.collect`),
+//!   the contact's pin, a via up to the wire's layer and the escape to it,
+//!   on the side of the row that the track stands on; of each gate strap
+//!   that a `gate` join takes, the same, as `Design.access` makes it; of
+//!   each terminal of a passive row of a neighbouring frame, its pin, on the
+//!   run where the wire is on the terminal's metal, else under a via; of
+//!   each column that it lists, the via or junction where the column joins
+//!   it; of an `end()`, a junction that reaches toward its images; and of
+//!   each edge in its `to`, a boundary. Its run is a segment between each
+//!   two of those that stand next to each other: a column where the text
+//!   writes it, and the contacts between the columns as the rows place
+//!   them. A column in brackets with contacts or gate straps lands on the
+//!   run between the vias of the first and the last of them (`Via.on`), as
+//!   `Design.land` lands one, and a column `over` them rises from the
+//!   middle one, or lands between the middle two, as a collector's spine;
+//! - of a column ([`joins`]), its segments between the vias and junctions
+//!   where things join it, top to bottom, and on to the edges in its `to`:
+//!   within a frame in the order of its lines, and between two frames, whose
+//!   heights the text doesn't relate, in the order that an `above` between
+//!   two of its joins states, without which it is refused;
+//! - of a rail, each contact that it takes strapped on metal 1 to it, each
+//!   column within its ends landed on it by a via at its pin, and each
+//!   column beyond an end reached by its metal 1 taken on from that end
+//!   (`continues`), on to the cell's edge where its `to` says;
+//! - of a strap, its pieces: between things side by side one run, as a
+//!   wire's, which lands on a rail's metal by a via; between things one
+//!   above the other one piece for each contact and the one that faces it;
+//!   and of a diode, each contact joined on metal 1 to the gate strap beside
+//!   it, or to a joint, on one bus;
+//! - of each `pin`, the export of its piece.
 //!
 //! Every name comes from the diagram's labels and words, never from a count
 //! (decisions/authored_routing.md, "The expansion names what it makes of the
@@ -42,38 +45,68 @@
 //! | -- | -- | -- |
 //! | A wire with a label | its label | `bias_wire` |
 //! | A wire without one | its track and its net, and where the track holds two wires of the net, its first join | `t_tail.tail`, `t_vdd.vdd.input.left.gate` |
-//! | A join, in a wire's name | a column by its label, or its via's; `contacts(of, net)` by its `of`; `gate(of, net)` by its `of` and `gate`; `of` by its band's label, and a half after it | `pair`, `pair.left.gate` |
-//! | What a join makes of one contact, gate strap or terminal | the wire, `/`, the rows' name of the contact: its access so, its via and its escape after it | `t_tail.tail/pair.tail.sd.4`, `.via`, `.escape` |
-//! | A piece of a wire's run | the wire, `/`, the rows' names of the contacts at its two ends, joined by `-` | `t_tail.tail/pair.tail.sd.1-pair.tail.sd.4` |
+//! | A join, in a wire's or a strap's name | a column by its label, or its via's; a rail by its label; `contacts(of, net)` by its `of`; `gate(of, net)` by its `of` and `gate`; `of` by its band's label, and a half after it | `pair`, `pair.left.gate` |
+//! | A strap | `strap.`, its net, and its first and last joins, `-` between them, or its one join | `strap.vss.tap3-vss`, `strap.top1.chain` |
+//! | Where a column joins a line: a via, a junction or a landing | the via's label, or the column, `@`, and the track, rail or strap there | `tail_col@t_tail`, `vss@strap.vss.tap3-vss` |
+//! | What a join makes of one contact, gate strap or terminal | the wire or strap, `/`, the rows' name of the contact: its access so, its via and its escape after it | `t_tail.tail/pair.tail.sd.4`, `.via`, `.escape` |
+//! | A rail's strap to a contact | the rail, `/`, the contact: its pin on the rail so, its strap with `.strap` after it | `ground/tail.vss.sd.1.strap` |
+//! | A diode's joint, beside a contact | the strap, `/`, the contact, `.joint` | `strap.x.load-load.gate/load.x.sd.2.joint` |
+//! | A free end, an edge, a rail's end | the wire, column or rail, `.`, its side or edge; a rail's end with `_end` | `outn.top`, `t_in.inn.right`, `ground.left_end` |
+//! | A via or pin where a strap lands on a rail | the strap, `/`, the rail; its pin with `.pin` | `strap.vss.tap3-vss/tap3.pin` |
+//! | A piece | its wire, column, rail or strap, `/`, the parts of its two nodes, `-` between them, in its direction: a contact by its rows' name, a column's join by the column on a run and by the line on a column, an end by its side | `t_tail.tail/pair.tail.sd.1-tail_col`, `tail_col/t_tail-top` |
 //!
 //! A pin keeps the rows' name of its contact, which a later join that takes
 //! the contact shares. A name that two things would share is refused at
 //! both their places.
+//!
+//! What steps 2d to 2f add, the orders, the symmetry statements, the other
+//! statements and the cuts, `expand` refuses at its place until they draw
+//! it, so that no graph leaves out what its diagram says; but an `above`
+//! between two joins of one column in two frames, which the column's segment
+//! states. It refuses, besides, only what needs the placed rows to see:
+//! what it can't draw that the text alone shows, `resolve` refuses
+//! (stick_format.md, "Each variant checks", "Drawing").
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use buffa::{EnumValue, MessageField};
 use expansion_rust_proto::ledare::stick::{Expanded, Origin};
 use graph_rust_proto::ledare::routing::{
-    Graph, NativeAccess, Node, Pin, Segment, Via, native_access, node, pin, segment,
+    Export, Graph, Node, Pin, Segment, Via, node, pin, segment,
 };
 use placed_rust_proto::ledare::rows::{Contact, Row, Rows, contact::Kind};
 use stick_frontend::variant::{
-    Def, Half, Id, Item, Join, Of, RailJoin, Side, StatementKind, Variant,
+    Def, Edge, Half, Id, Item, Join, Of, RailJoin, Side, StatementKind, Strap, StrapJoin, Variant,
 };
 use stick_frontend::{Diagnostic, Facts, Span};
 
-use crate::contacts::{Placed, layer_of, window};
+use crate::contacts::Placed;
+use crate::lines::Lines;
+
+#[path = "joins.rs"]
+mod joins;
+#[path = "run.rs"]
+mod run;
+#[path = "stations.rs"]
+mod stations;
+
+use stations::Station;
 
 /// The graph that `variant` makes on `rows`, the rows as the rows'
 /// placement places step 1's declarations of it, before any lowering
 /// widens a gap, with `facts`, what its checks read of its block; or the
 /// diagnostics, at the diagram's places, of what it refuses.
 pub fn expand(variant: &Variant, rows: &Rows, facts: &Facts) -> Result<Expanded, Vec<Diagnostic>> {
+    let placed = Placed::new(rows);
+    let lines = Lines::new(variant);
     let mut expander = Expander {
         variant,
-        placed: Placed::new(rows),
+        placed,
+        lines,
         metals: &facts.pdk.metals,
+        stations: BTreeMap::new(),
+        made: BTreeSet::new(),
+        vias: BTreeSet::new(),
         graph: Graph::default(),
         nodes: Vec::new(),
         segments: Vec::new(),
@@ -85,13 +118,20 @@ pub fn expand(variant: &Variant, rows: &Rows, facts: &Facts) -> Result<Expanded,
     if !expander.diagnostics.is_empty() {
         return Err(expander.diagnostics);
     }
-    let mut wires: Vec<Id> = (0..variant.things.len())
-        .map(|i| Id(i as u32))
-        .filter(|&id| matches!(variant.thing(id).def, Def::Wire(_)))
-        .collect();
-    wires.sort_by_key(|&id| variant.thing(id).range.start);
-    for id in wires {
-        expander.wire(id);
+    expander.find_stations();
+    if !expander.diagnostics.is_empty() {
+        return Err(expander.diagnostics);
+    }
+    for entry in entries(variant) {
+        match entry {
+            Entry::Thing(id) => match &variant.thing(id).def {
+                Def::Column(_) => expander.column(id),
+                Def::Rail(_) => expander.rail(id),
+                Def::Wire(_) => expander.wire(id),
+                _ => {}
+            },
+            Entry::Strap(strap) => expander.strap(strap),
+        }
     }
     if !expander.diagnostics.is_empty() {
         return Err(expander.diagnostics);
@@ -104,7 +144,38 @@ pub fn expand(variant: &Variant, rows: &Rows, facts: &Facts) -> Result<Expanded,
     })
 }
 
-/// What the steps after 2a expand, which `expand` refuses until they do,
+/// What the expansion expands, in the order of the text.
+enum Entry<'v> {
+    /// A column, a rail or a wire.
+    Thing(Id),
+    /// A frame's strap or the layout's.
+    Strap(&'v Strap),
+}
+
+fn entries(variant: &Variant) -> Vec<Entry<'_>> {
+    let mut found: Vec<(u32, Entry)> = Vec::new();
+    for (i, thing) in variant.things.iter().enumerate() {
+        if matches!(thing.def, Def::Column(_) | Def::Rail(_) | Def::Wire(_)) {
+            found.push((thing.range.start, Entry::Thing(Id(i as u32))));
+        }
+    }
+    for strap in all_straps(variant) {
+        found.push((strap.range.start, Entry::Strap(strap)));
+    }
+    found.sort_by_key(|(start, _)| *start);
+    found.into_iter().map(|(_, entry)| entry).collect()
+}
+
+/// Every strap: each frame's, then the layout's.
+fn all_straps(variant: &Variant) -> impl Iterator<Item = &Strap> {
+    variant
+        .frames
+        .iter()
+        .flat_map(|&f| variant.frame(f).straps.iter())
+        .chain(&variant.straps)
+}
+
+/// What the steps after 2b expand, which `expand` refuses until they do,
 /// each at its place.
 fn not_yet(variant: &Variant) -> Vec<Diagnostic> {
     let mut found = Vec::new();
@@ -117,56 +188,55 @@ fn not_yet(variant: &Variant) -> Vec<Diagnostic> {
             ),
         ));
     };
+    let mut cuts = |range: Span, set: Option<stick_frontend::variant::Cuts>| {
+        if set.is_some() {
+            refuse(range, "a join's `cuts`", "2f");
+        }
+    };
     for thing in &variant.things {
         match &thing.def {
-            Def::Column(_) => refuse(thing.range, "a column", "2b"),
             Def::Wire(wire) => {
                 for join in wire.joins.iter().flat_map(Item::joins) {
                     match join {
-                        Join::End(range) => refuse(*range, "a free end", "2b"),
-                        // A wire's own `cuts` reaches its joins with
-                        // columns alone, which are refused with the columns.
-                        Join::Contacts(c) if c.cuts.is_some() => {
-                            refuse(c.range, "a join's `cuts`", "2f");
-                        }
-                        Join::Gate(g) if g.cuts.is_some() => {
-                            refuse(g.range, "a join's `cuts`", "2f");
-                        }
-                        _ => {}
+                        Join::Contacts(c) => cuts(c.range, c.cuts),
+                        Join::Gate(g) => cuts(g.range, g.cuts),
+                        Join::Via(_) | Join::End(_) => {}
                     }
-                }
-                if !wire.to.is_empty() || wire.pin.is_some() {
-                    refuse(thing.range, "a wire's `to` or `pin`", "2b");
                 }
             }
             Def::Rail(rail) => {
                 for join in &rail.joins {
-                    if let RailJoin::Contacts(contacts) = join {
-                        refuse(contacts.range, "a rail's contacts", "2b");
+                    if let RailJoin::Contacts(c) = join {
+                        cuts(c.range, c.cuts);
                     }
                 }
-                if !rail.to.is_empty() || rail.pin.is_some() {
-                    refuse(thing.range, "a rail's `to` or `pin`", "2b");
-                }
             }
-            Def::Frame(frame) => {
-                for strap in &frame.straps {
-                    refuse(strap.range, "a strap", "2b");
-                }
-                for symmetry in &frame.symmetry {
-                    refuse(symmetry.range, "a symmetry statement", "2e");
-                }
-            }
+            // Its own `cuts`, or its wire's, rail's or strap's.
+            Def::Via(via) => cuts(thing.range, via.cuts),
             _ => {}
         }
     }
-    for strap in &variant.straps {
-        refuse(strap.range, "a strap", "2b");
+    for strap in all_straps(variant) {
+        for join in strap.joins.iter().flat_map(Item::joins) {
+            match join {
+                StrapJoin::Contacts(c) => cuts(c.range, c.cuts),
+                StrapJoin::Gate(g) => cuts(g.range, g.cuts),
+                StrapJoin::Rail(_) | StrapJoin::Via(_) => {}
+            }
+        }
+    }
+    for &frame in &variant.frames {
+        for symmetry in &variant.frame(frame).symmetry {
+            refuse(symmetry.range, "a symmetry statement", "2e");
+        }
     }
     for statement in &variant.statements {
         match statement.kind {
             // The rows' declarations state the gaps (step 1).
             StatementKind::LeastGap { .. } | StatementKind::ExactGap { .. } => {}
+            // An `above` between two joins of one column in two frames
+            // orders the column's segments, which 2b draws.
+            StatementKind::Above { a, b, .. } if stations::orders_a_column(variant, a, b) => {}
             StatementKind::LeftOf { .. } | StatementKind::Above { .. } => {
                 refuse(statement.range, "an order", "2d");
             }
@@ -177,38 +247,40 @@ fn not_yet(variant: &Variant) -> Vec<Diagnostic> {
     found
 }
 
-/// A contact, gate strap or terminal that a wire takes.
+/// A contact, gate strap or terminal that a run or a strap takes.
 struct Taken<'a> {
     /// The placed contact.
     contact: &'a Contact,
-    /// A transistor's contact or gate strap, escaping up or down to the
-    /// wire's track; `None` for a passive device's terminal.
+    /// Of a wire's transistor contact or gate strap, the side of its row
+    /// that the wire's track stands on, which it escapes up or down to;
+    /// `None` for a terminal, and for what a strap takes.
     side: Option<Side>,
+    /// Whether it is a transistor's, whose pin's native area is `auto`.
+    transistor: bool,
     /// Whether it is a source or drain contact, of a `contacts` join.
     sd: bool,
     /// The band, for the contacts of two rows that face each other.
     band: Id,
+    /// The join's item and its place in the item, in its run.
+    item: usize,
+    part: usize,
     /// The join's call.
     range: Span,
     /// Its set in the diagram's words: "`pair`'s contacts of \"tail\"".
     set: String,
 }
 
-/// A node on a wire's track: a via, or a terminal's pin on the wire's
-/// layer.
-struct Stop {
-    /// The node.
-    node: String,
-    /// Its part of a run's piece's name: the rows' name of its contact.
-    key: String,
-    /// The middle of its contact's window, which orders the run.
-    x: i64,
-}
-
-struct Expander<'a> {
+pub(crate) struct Expander<'a> {
     variant: &'a Variant,
     placed: Placed<'a>,
+    lines: Lines,
     metals: &'a [String],
+    /// Where each column joins a line, by the column and the line.
+    stations: BTreeMap<(Id, Id), Station>,
+    /// The stations whose nodes the graph holds.
+    made: BTreeSet<String>,
+    /// The names of the vias that the graph holds.
+    vias: BTreeSet<String>,
     graph: Graph,
     /// The provenance of the nodes, the segments and the accesses, each in
     /// the graph's order.
@@ -229,6 +301,17 @@ fn origin(name: &str, range: Span, what: String) -> Origin {
         end: range.end,
         what,
         ..Default::default()
+    }
+}
+
+/// An edge's side of a boundary.
+fn boundary_side(edge: Edge) -> graph_rust_proto::ledare::routing::boundary::Side {
+    use graph_rust_proto::ledare::routing::boundary::Side as B;
+    match edge {
+        Edge::Top => B::TOP,
+        Edge::Bottom => B::BOTTOM,
+        Edge::Left => B::LEFT,
+        Edge::Right => B::RIGHT,
     }
 }
 
@@ -253,8 +336,8 @@ impl<'a> Expander<'a> {
         true
     }
 
-    /// The label of `id`, or its word where it has none, which a band and
-    /// a track always have.
+    /// The label of `id`, or its word where it has none, which a band, a
+    /// track, a rail and a column always have.
     fn label(&self, id: Id) -> String {
         let thing = self.variant.thing(id);
         thing
@@ -307,40 +390,47 @@ impl<'a> Expander<'a> {
         }
     }
 
+    /// A column's join in a name: its via's label, else the column's.
+    fn via_name(&self, via: Id) -> String {
+        match &self.variant.thing(via).label {
+            Some(label) => label.clone(),
+            None => self.label(self.variant.via(via).column),
+        }
+    }
+
     /// A join in a wire's name.
     fn join_name(&self, join: &Join) -> String {
         match join {
-            Join::Via(via) => match &self.variant.thing(*via).label {
-                Some(label) => label.clone(),
-                None => self.label(self.variant.via(*via).column),
-            },
+            Join::Via(via) => self.via_name(*via),
             Join::Contacts(contacts) => self.of_name(&contacts.of),
             Join::Gate(gate) => format!("{}.gate", self.of_name(&gate.of)),
             Join::End(_) => "end".to_string(),
         }
     }
 
-    /// The bands and tracks of the frame that holds `track`, top to bottom,
-    /// a row's own tracks above and below it.
-    fn heights(&self, track: Id) -> Vec<Id> {
-        let variant = self.variant;
-        for &frame in &variant.frames {
-            let mut found = Vec::new();
-            for &id in &variant.frame(frame).rows {
-                match &variant.thing(id).def {
-                    Def::Row(row) => {
-                        found.extend(&row.above);
-                        found.push(id);
-                        found.extend(&row.below);
-                    }
-                    _ => found.push(id),
-                }
-            }
-            if found.contains(&track) {
-                return found;
-            }
+    /// A join in a strap's name.
+    fn strap_join_name(&self, join: &StrapJoin) -> String {
+        match join {
+            StrapJoin::Rail(rail) => self.label(*rail),
+            StrapJoin::Via(via) => self.via_name(*via),
+            StrapJoin::Contacts(contacts) => self.of_name(&contacts.of),
+            StrapJoin::Gate(gate) => format!("{}.gate", self.of_name(&gate.of)),
         }
-        Vec::new()
+    }
+
+    /// A strap's name: its net and its first and last joins, or its one
+    /// join.
+    fn strap_name(&self, strap: &Strap) -> String {
+        let joins: Vec<&StrapJoin> = strap.joins.iter().flat_map(Item::joins).collect();
+        let first = joins.first().map(|j| self.strap_join_name(j));
+        let last = joins.last().map(|j| self.strap_join_name(j));
+        match (first, last) {
+            (Some(first), Some(last)) if first != last => {
+                format!("strap.{}.{first}-{last}", strap.net)
+            }
+            (Some(first), _) => format!("strap.{}.{first}", strap.net),
+            _ => format!("strap.{}", strap.net),
+        }
     }
 
     /// The index of `layer` among the metals, bottom up.
@@ -348,8 +438,10 @@ impl<'a> Expander<'a> {
         self.metals.iter().position(|m| m == layer)
     }
 
-    /// The placed row of band `band`, or a diagnostic at `range`.
+    /// The placed row of band `band`, a row of resistors' for its body, or
+    /// a diagnostic at `range`.
     fn row(&mut self, band: Id, range: Span) -> Option<&'a Row> {
+        let band = self.lines.band(band);
         let name = self.variant.thing(band).label.clone().unwrap_or_default();
         let found = self.placed.row(&name);
         if found.is_none() {
@@ -362,16 +454,35 @@ impl<'a> Expander<'a> {
         found
     }
 
-    /// What a wire's `contacts` or `gate` join takes, left to right as
-    /// placed; refused where it takes nothing as placed.
+    /// The placed rail of rail `rail`, a tap row's or a row of resistors'
+    /// body's, or a diagnostic at `range`.
+    fn rail_contact(&mut self, rail: Id, range: Span) -> Option<&'a Contact> {
+        let row = self.row(rail, range)?;
+        let found = row.rail.as_option();
+        if found.is_none() {
+            let message = format!(
+                "{} is placed with no rail",
+                self.variant.name(self.lines.band(rail))
+            );
+            self.fail(range, message);
+        }
+        found
+    }
+
+    /// What a `contacts` or `gate` join of a run or a strap takes, left to
+    /// right as placed; refused where it takes nothing as placed. Where
+    /// `track` is a wire's, a transistor's contacts and gate straps escape
+    /// to it, on the side of their row that it stands on.
+    #[allow(clippy::too_many_arguments)]
     fn take(
         &mut self,
-        wire: Id,
-        heights: &[Id],
+        track: Option<Id>,
         of: &Of,
         net: &str,
         gate: bool,
         range: Span,
+        item: usize,
+        part: usize,
     ) -> Vec<Taken<'a>> {
         let variant = self.variant;
         let passive = matches!(
@@ -384,25 +495,27 @@ impl<'a> Expander<'a> {
             (false, true) => (Kind::GATE, "gate straps"),
         };
         let set = self.set_words(of, what, net);
-        let side = if passive {
-            None
-        } else {
-            let track = variant.wire(wire).track;
-            let at = |id: Id| heights.iter().position(|&h| h == id);
-            match (at(track), at(of.band)) {
-                (Some(t), Some(b)) => Some(if t < b { Side::Up } else { Side::Down }),
-                _ => {
-                    self.fail(
-                        range,
-                        format!(
-                            "{} stands in another frame than the wire's track, {}",
-                            variant.name(of.band),
-                            variant.name(track)
-                        ),
-                    );
-                    return Vec::new();
+        let side = match track {
+            Some(track) if !passive => {
+                let at = |id: Id| self.lines.at.get(&id).copied();
+                match (at(track), at(of.band)) {
+                    (Some((tf, t)), Some((bf, b))) if tf == bf => {
+                        Some(if t < b { Side::Up } else { Side::Down })
+                    }
+                    _ => {
+                        self.fail(
+                            range,
+                            format!(
+                                "{} stands in another frame than the wire's track, {}",
+                                variant.name(of.band),
+                                variant.name(track)
+                            ),
+                        );
+                        return Vec::new();
+                    }
                 }
             }
+            _ => None,
         };
         let Some(row) = self.row(of.band, range) else {
             return Vec::new();
@@ -417,8 +530,11 @@ impl<'a> Expander<'a> {
             .map(|contact| Taken {
                 contact,
                 side,
+                transistor: !passive,
                 sd: kind == Kind::SD,
                 band: of.band,
+                item,
+                part,
                 range,
                 set: set.clone(),
             })
@@ -426,6 +542,9 @@ impl<'a> Expander<'a> {
     }
 
     fn node(&mut self, kind: node::Kind, name: &str, range: Span, what: String) {
+        if matches!(kind, node::Kind::Via(_)) {
+            self.vias.insert(name.to_string());
+        }
         self.graph.nodes.push(Node {
             kind: Some(kind),
             ..Default::default()
@@ -441,6 +560,7 @@ impl<'a> Expander<'a> {
         start: &str,
         end: &str,
         direction: segment::Direction,
+        continues: bool,
         range: Span,
         what: String,
     ) {
@@ -450,21 +570,23 @@ impl<'a> Expander<'a> {
             start: start.to_string(),
             end: end.to_string(),
             direction: EnumValue::from(direction),
+            continues,
             ..Default::default()
         });
         self.segments.push(origin(name, range, what));
     }
 
-    /// The pin of `taken`'s contact, once in the graph.
-    fn pin(&mut self, taken: &Taken) {
-        let name = &taken.contact.name;
+    /// The pin of `contact`, once in the graph, with the native area of a
+    /// transistor's contact, `auto`, as a bundle's, or else `off`.
+    fn contact_pin(&mut self, contact: &Contact, transistor: bool, range: Span, set: &str) {
+        let name = &contact.name;
         if !self.pins.insert(name.clone()) {
             return;
         }
-        if !self.claim(name, taken.range) {
+        if !self.claim(name, range) {
             return;
         }
-        let area = if taken.side.is_some() {
+        let area = if transistor {
             pin::NativeArea::AUTO
         } else {
             pin::NativeArea::OFF
@@ -475,7 +597,28 @@ impl<'a> Expander<'a> {
             native_area: EnumValue::from(area),
             ..Default::default()
         }));
-        self.node(kind, name, taken.range, format!("one of {}", taken.set));
+        self.node(kind, name, range, format!("one of {set}"));
+    }
+
+    /// The pin of `taken`'s contact, once in the graph.
+    fn pin(&mut self, taken: &Taken) {
+        self.contact_pin(taken.contact, taken.transistor, taken.range, &taken.set);
+    }
+
+    /// A pin named `name` on the rows' `source`, a rail, whose native area
+    /// is off, as `Design.pin`'s default.
+    fn rail_pin(&mut self, name: &str, source: &str, range: Span, what: String) -> bool {
+        if !self.claim(name, range) {
+            return false;
+        }
+        let kind = node::Kind::Pin(Box::new(Pin {
+            name: name.to_string(),
+            source: source.to_string(),
+            native_area: EnumValue::from(pin::NativeArea::OFF),
+            ..Default::default()
+        }));
+        self.node(kind, name, range, what);
+        true
     }
 
     fn via(&mut self, name: &str, bottom: &str, top: &str, at: Option<&str>) -> node::Kind {
@@ -488,241 +631,30 @@ impl<'a> Expander<'a> {
         }))
     }
 
-    /// Expands wire `id`.
-    fn wire(&mut self, id: Id) {
-        let variant = self.variant;
-        let wire = variant.wire(id);
-        let name = self.wire_name(id);
-        let range = variant.thing(id).range;
-        if !self.claim(&name, range) {
-            return;
+    /// A boundary named `name` on `layer` at `edge`.
+    fn boundary(&mut self, name: &str, layer: &str, edge: Edge, range: Span, what: String) -> bool {
+        if !self.claim(name, range) {
+            return false;
         }
-        let words = format!("the wire of {:?} on {}", wire.net, variant.name(wire.track));
-        let heights = self.heights(wire.track);
-        let mut taken: Vec<Taken<'a>> = Vec::new();
-        for join in wire.joins.iter().flat_map(Item::joins) {
-            let found = match join {
-                Join::Contacts(c) => self.take(id, &heights, &c.of, &c.net, false, c.range),
-                Join::Gate(g) => self.take(id, &heights, &g.of, &g.net, true, g.range),
-                // Refused until 2b (not_yet).
-                Join::Via(_) | Join::End(_) => Vec::new(),
-            };
-            taken.extend(found);
-        }
-        let wire_layer = wire.layer.clone();
-        let top = self.metal(&wire_layer);
-        // Each contact of the row below that faces one of the row above:
-        // its via is the upper one's.
-        let mut shared: BTreeMap<usize, usize> = BTreeMap::new();
-        for (k, lower) in taken.iter().enumerate() {
-            if !lower.sd || lower.side != Some(Side::Up) {
-                continue;
-            }
-            let w = window(lower.contact);
-            if let Some(u) = taken.iter().position(|upper| {
-                let v = window(upper.contact);
-                upper.sd
-                    && upper.side == Some(Side::Down)
-                    && upper.band != lower.band
-                    && v.x0 < w.x1
-                    && w.x0 < v.x1
-                    && !shared.values().any(|&s| s == k)
-            }) {
-                shared.insert(k, u);
-            }
-        }
-        let mut stops: Vec<Stop> = Vec::new();
-        // The joins refused, each once.
-        let mut refused: BTreeSet<u32> = BTreeSet::new();
-        let mut vias: Vec<Option<String>> = Vec::new();
-        for (k, t) in taken.iter().enumerate() {
-            self.pin(t);
-            let contact = &t.contact.name;
-            let base = format!("{name}/{contact}");
-            let layer = layer_of(t.contact).to_string();
-            let x = {
-                let w = window(t.contact);
-                (w.x0 + w.x1) / 2
-            };
-            if t.side.is_some() {
-                if top.is_none_or(|top| Some(top) <= self.metal(&layer)) {
-                    vias.push(None);
-                    if !refused.insert(t.range.start) {
-                        continue;
-                    }
-                    self.fail(
-                        t.range,
-                        format!(
-                            "{} escape on {layer} to a via up to the wire's layer, which \
-                             {wire_layer} isn't above",
-                            t.set
-                        ),
-                    );
-                    continue;
-                }
-                if let Some(&u) = shared.get(&k) {
-                    vias.push(vias[u].clone());
-                    continue;
-                }
-                let via = format!("{base}.via");
-                if !self.claim(&via, t.range) {
-                    vias.push(None);
-                    continue;
-                }
-                let what = match shared.iter().find(|&(_, &u)| u == k) {
-                    Some((&lower, _)) => format!(
-                        "the via of {words} over one of {} and the one of {} that faces it",
-                        t.set, taken[lower].set
-                    ),
-                    None => format!("the via of {words} over one of {}", t.set),
-                };
-                let kind = self.via(&via, &layer, &wire_layer, None);
-                self.node(kind, &via, t.range, what);
-                stops.push(Stop {
-                    node: via.clone(),
-                    key: contact.clone(),
-                    x,
-                });
-                vias.push(Some(via));
-            } else {
-                vias.push(None);
-                if refused.contains(&t.range.start) {
-                    continue;
-                }
-                let (Some(top), Some(bottom)) = (top, self.metal(&layer)) else {
-                    refused.insert(t.range.start);
-                    self.fail(t.range, format!("{} are on {layer}, no metal", t.set));
-                    continue;
-                };
-                if top < bottom {
-                    refused.insert(t.range.start);
-                    self.fail(
-                        t.range,
-                        format!(
-                            "{} are on {layer}, above the wire's layer, {wire_layer}, which a \
-                             via from their metal up to the wire can't reach",
-                            t.set
-                        ),
-                    );
-                    continue;
-                }
-                if top == bottom {
-                    stops.push(Stop {
-                        node: contact.clone(),
-                        key: contact.clone(),
-                        x,
-                    });
-                    continue;
-                }
-                let via = format!("{base}.via");
-                if !self.claim(&via, t.range) {
-                    continue;
-                }
-                let kind = self.via(&via, &layer, &wire_layer, Some(contact));
-                self.node(
-                    kind,
-                    &via,
-                    t.range,
-                    format!("the via of {words} on one of {}", t.set),
-                );
-                stops.push(Stop {
-                    node: via,
-                    key: contact.clone(),
-                    x,
-                });
-            }
-        }
-        // The escapes, then the run.
-        for (t, via) in taken.iter().zip(&vias) {
-            let (Some(side), Some(via)) = (t.side, via) else {
-                continue;
-            };
-            let escape = format!("{name}/{}.escape", t.contact.name);
-            if !self.claim(&escape, t.range) {
-                continue;
-            }
-            let direction = match side {
-                Side::Up => segment::Direction::UP,
-                Side::Down => segment::Direction::DOWN,
-            };
-            self.segment(
-                &escape,
-                layer_of(t.contact),
-                &t.contact.name,
-                via,
-                direction,
-                t.range,
-                format!("the escape from one of {} to {words}", t.set),
-            );
-        }
-        stops.sort_by_key(|s| s.x);
-        // A wire that takes one terminal alone, on the terminal's own
-        // metal, would be its pin and nothing else: no via, escape or run,
-        // which the lowering refuses as a terminal that nothing meets.
-        if let [stop] = &stops[..]
-            && stop.node == stop.key
-            && taken.len() == 1
-        {
-            self.fail(
-                taken[0].range,
-                format!(
-                    "{words} takes one of {} alone, on its own metal, {wire_layer}, so it draws \
-                     nothing beyond the terminal",
-                    taken[0].set
-                ),
-            );
-            return;
-        }
-        for pair in stops.windows(2) {
-            let piece = format!("{name}/{}-{}", pair[0].key, pair[1].key);
-            if !self.claim(&piece, range) {
-                continue;
-            }
-            self.segment(
-                &piece,
-                &wire_layer,
-                &pair[0].node,
-                &pair[1].node,
-                segment::Direction::RIGHT,
-                range,
-                format!("a piece of {words}"),
-            );
-        }
-        // The accesses: a contact's envelope the vias of every contact
-        // that the wire takes, a gate strap's none.
-        let mut envelope: Vec<String> = Vec::new();
-        for (t, via) in taken.iter().zip(&vias) {
-            if let (true, Some(via)) = (t.sd, via)
-                && !envelope.contains(via)
-            {
-                envelope.push(via.clone());
-            }
-        }
-        for (t, via) in taken.iter().zip(&vias) {
-            let (Some(side), Some(via)) = (t.side, via) else {
-                continue;
-            };
-            let access = format!("{name}/{}", t.contact.name);
-            if !self.claim(&access, t.range) {
-                continue;
-            }
-            self.graph.accesses.push(NativeAccess {
-                name: access.clone(),
-                pin: t.contact.name.clone(),
-                landing: via.clone(),
-                side: EnumValue::from(match side {
-                    Side::Up => native_access::Side::UP,
-                    Side::Down => native_access::Side::DOWN,
-                }),
-                envelope: if t.sd { envelope.clone() } else { Vec::new() },
-                ..Default::default()
-            });
-            self.accesses.push(origin(
-                &access,
-                t.range,
-                format!("the access from {words} to one of {}", t.set),
-            ));
-        }
+        let kind = node::Kind::Boundary(Box::new(graph_rust_proto::ledare::routing::Boundary {
+            name: name.to_string(),
+            layer: layer.to_string(),
+            side: EnumValue::from(boundary_side(edge)),
+            ..Default::default()
+        }));
+        self.node(kind, name, range, what);
+        true
+    }
+
+    /// Makes `at`, a segment or a pin, a pin of port `net`; with `run`, the
+    /// whole straight run that the segment is in.
+    fn export(&mut self, net: &str, at: &str, run: bool) {
+        self.graph.exports.push(Export {
+            net: net.to_string(),
+            segment: at.to_string(),
+            run,
+            ..Default::default()
+        });
     }
 }
 

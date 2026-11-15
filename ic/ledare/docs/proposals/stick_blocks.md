@@ -1,6 +1,6 @@
 # Proposal: blocks drawn from stick diagrams, and the pictures removed
 
-Status: proposed; steps 1, 1b and 2a are built, the rest isn't. Step 2 is
+Status: proposed; steps 1, 1b, 2a and 2b are built, the rest isn't. Step 2 is
 detailed below into six MRs, 2a to 2f ([Step 2 in detail](#step-2-in-detail));
 steps 3 to 7 are to be detailed as step 2 lands. What step 2 needs has landed:
 Stick's front end ([done/stick.md](done/stick.md)), the rows' placement in Rust
@@ -243,12 +243,14 @@ the graph and the statements from the diagram's labels, ..."):
 | -- | -- | -- |
 | A labelled thing's wire or column | its label | `tail_trunk` |
 | A wire without a label | its track and its net; where the track holds two wires of the net, also its first join | `t_clk.clk`, `high.outp.outp_gates` |
-| A via where a column joins a wire, a rail or a strap | the column and what it joins | `vdd_left@t_vdd` |
+| Where a column joins a line: a via, a junction or a landing, one for each column and line | its via's label, or the column, `@`, and the track, rail or strap that joins it there first in the text; a landing on a rail's metal with `.pin` after it for its pin | `vdd_left@t_vdd`, `vss@strap.vss.tap3-vss`, `vss_in@ground.pin` |
 | A join, where a wire's name holds it | a column by its label, or its via's; `contacts(of, net)` by its `of`, `gate(of, net)` by its `of` and `gate`; an `of` by its band's label, and its half after it | `pair.left`, `pair.right.gate` |
 | What a `contacts` or `gate` join makes of one contact or gate strap: its access, its via, its escape, its landing | the wire or strap, `/`, and the rows' name of the contact; the access so, its via and escape with `.via` and `.escape` after it, as `Design.access` names them | `t_tail_pair.tail/pair.tail.sd.4`, `t_tail_pair.tail/pair.tail.sd.4.via` |
-| A segment | its wire, column, rail or strap, `/`, and its two nodes' own parts, `-` between them: a contact's via by the rows' name of the contact | `t_tail.tail/pair.tail.sd.4-pair.tail.sd.5` |
-| A free end, an end at an edge | its wire or column, and its side or edge | `outn.top` |
-| A strap | its net and its first and last joins | `strap.vss.body-vss_pin` |
+| A segment | its wire, column, rail or strap, `/`, and its two nodes' own parts, `-` between them, in its direction: a contact's via by the rows' name of the contact, a column's join by the column on a run and by its line on the column, an end by its side or edge | `t_tail.tail/pair.tail.sd.4-pair.tail.sd.5`, `tail_col/t_tail-top` |
+| A free end, an end at an edge, a rail's end | its wire, column or rail, `.`, and its side or edge; a rail's end, its pin, with `_end` after it | `outn.top`, `t_in.inp.right`, `ground.left_end` |
+| A rail's strap to a contact | the rail, `/`, the rows' name of the contact: its pin on the rail so, the strap with `.strap` after it | `ground/tail.vss.sd.1.strap` |
+| A strap | `strap.`, its net, and its first and last joins, `-` between them, or its one join | `strap.vss.body-vss_pin`, `strap.top1.chain` |
+| What a strap makes of a contact or terminal, or of a rail it lands on | the strap, `/`, the rows' name of the contact or the rail's label; a via with `.via` after it, a rail's pin with `.pin`, a diode's joint beside a contact with `.joint` | `strap.vss.tap3-vss/tap3.pin`, `strap.x.load-load.gate/load.x.sd.2.joint` |
 | A correspondence | its statement's text as `print` writes it, after its frame's name where the layout has several frames | `half_turn(nets = {"outa": "outb"}, columns = {...}, within = [r3, r2], about = [...])` |
 | An order that the text binds | the statement that would state it | `left_of(m1d_land, clk_left)` |
 | A spacing, a width, the same metal, a `left_of` or `above` | its text as `print` writes it, which is also the label that the lowering's reasons quote | `spacing(["clk"], ["tail"], times = 3)` |
@@ -259,13 +261,14 @@ labelled band's, and one with neither, or that shares a name, is refused there
 declarations as Python's API writes them, ..."). A correspondence is named by
 its statement's whole text, as a spacing is, since two statements of one word
 over the same lines may differ only in their columns and `about`, as the mirror
-bank's two `half_turn`s within `[r3, r2]` do. 2a settles the spelling, which its
-fixtures pin. A name that two things would share is a fault of the rule, which
-the expansion refuses with both entries' places, never told apart by a number.
-The rows' contacts, rails and objects keep the rows' names, which are the
-request's pins and objects; a name that the expansion makes of one contact
-carries the rows' name of the contact, which changes with the fingers, as the
-contact does, and which no statement names.
+bank's two `half_turn`s within `[r3, r2]` do. 2a settles the spelling of the
+wires' names and 2b those of the columns, rails and straps, which their fixtures
+pin. A name that two things would share is a fault of the rule, which the
+expansion refuses with both entries' places, never told apart by a number. The
+rows' contacts, rails and objects keep the rows' names, which are the request's
+pins and objects; a name that the expansion makes of one contact carries the
+rows' name of the contact, which changes with the fingers, as the contact does,
+and which no statement names.
 
 ### Contacts
 
@@ -315,7 +318,43 @@ counting the row's contacts of both kinds, and a passive device's terminal
   vias of the first and the last contact or gate strap in them, as `Design.land`
   lands one (`Via.on`).
 - **A strap between rows** pairs each contact of the upper row with the one of
-  the lower that faces it, by x, as a picture's join does (`_facing_pairs`).
+  the lower that faces it, their windows overlapping across x, or the only two
+  there are, as a picture's join does (`_facing_pairs`); a contact that faces
+  none, or more than one, is refused. A transistor's contacts are strapped on
+  m1, their own metal: no via stands on one, as its pad is wider than the
+  contact's window, which 2b's lowered test shows, so a strap on another layer
+  over them is refused, and a wire on that layer takes them through its
+  accesses. A passive row's terminals are taken under a via, or on their own
+  metal, as a wire takes them.
+- **A diode** joins each contact on m1 to the gate strap that overlaps it across
+  x, else to a joint at the gate straps' height, and the gate straps and joints
+  by one bus on m1, as `_diode` does; on another layer it is refused.
+- **A column's joins** are one node for each column and line, a track, a rail or
+  the line of a side-by-side strap, whatever joins it there: a via from the
+  lowest layer that meets there to the highest, or a junction where they are
+  one. Its segments run up from each to the next, top to bottom, and on to the
+  edges of its `to`. Within a frame the text orders its lines; between frames,
+  which stand side by side, it doesn't (stick_format.md, "The layout and its
+  frames"), and no estimate of the heights holds at every gap that the lowering
+  may choose: 2b's first form ordered them by the placed rows' heights, which a
+  widened gap reversed, so that the column's segment ran the wrong way and the
+  lowering failed. So the diagram states it, `above(a, b)` between two of the
+  column's joins, labelled `via`s, which the column's segment holds; 2b reads
+  those statements for this alone, and 2d gives every `above` its order. A
+  column whose joins in two frames no `above` orders is refused.
+- **A rail** lands a column within its ends by a via at a pin of the rail, as a
+  picture's `_landings`; one beyond an end, which `columns` places, on its m1
+  taken on from a pin at that end to each such column in turn and on to the edge
+  of its `to`, each piece continuing the rail (`continues`), as `_beyond` and
+  `_rails_to_edges` do. Its `contacts` are strapped on m1 straight up or down to
+  pins of their own on the rail (`_rail_straps`).
+- **The order of a wire's joins** places its columns: the contacts between two
+  columns stand as placed, and each group right of the one before, which the
+  expansion refuses where the rows place them the other way. Two contacts that
+  face each other share a via only where no column is written between them.
+- **A free end** is a junction that reaches toward its images (`reaching`). The
+  lowering refuses one that no correspondence holds, and `resolve` one without
+  an image, so a free end lowers only once 2e states the correspondences.
 
 ### Correspondences
 
@@ -376,10 +415,24 @@ What needs a distance or the PDK's figures is the lowering's to refuse, as
 stick_format.md assigns it: a `cuts` on a via that it doesn't choose, a width's
 layer or value, an `exact_gap` that can't hold the wider wires, a free end whose
 mirror place isn't free, two contacts too near for a via each. What the drawn
-cell must hold is `finish`'s. One check of `draw`'s needs neither and moves to
+cell must hold is `finish`'s. One check of `draw`'s needs neither and moved to
 `resolve` with 2b: that a port which the schematic says a parent joins at an
 edge, and which the diagram makes a pin of, has a pin piece that reaches that
-edge (`_check_edges`), which stick_format.md's "Each variant checks" then lists.
+edge (`_check_edges`), which stick_format.md's "Each variant checks" lists. The
+pictures keep their own until they go (step 7).
+
+2b's expansion refuses, besides, what it can't draw and needs the placed rows to
+see: the contacts between two columns that the rows place against the written
+order, a contact of a strap between rows that faces none or two, a landing among
+terminals on the run's own metal, where no via stands, a wire's pin that is no
+piece of its run, and a column `over` an odd number of a transistor's contacts
+that a strap takes, which would rise from a via on the middle one, whose window
+can't hold it; over an even number it rises from a via of the strap between the
+middle two. What it can't draw that the text alone shows is `resolve`'s, which
+2b adds to stick_format.md's "Each variant checks" ("Drawing"), so that
+`stick_check` passes no diagram that the expansion always refuses. The expansion
+also refuses a column joined in two frames whose joins there no `above` orders,
+as it reads the statements' pairs.
 
 ### The harness
 
@@ -522,15 +575,35 @@ than about 3,000 lines, as the pictures' functions that it follows are about
   place what they add (columns, straps, a rail's contacts, `end()`, `to`, `pin`,
   a `contacts` or `gate` join's own `cuts`, the symmetry statements and the
   statements but the gaps), so that no graph leaves out what its diagram says;
-  each MR lifts its own. So `stick_expand` refuses each of the seven diagrams
-  until 2b. Its fixtures are on gf180mcuD alone, and none labels a wire, which
-  only a statement's naming it allows; both wait for later MRs.
+  each MR lifts its own. So `stick_expand` refused each of the seven diagrams
+  until 2b, and after 2b refuses each for the statements of 2d to 2f that it
+  holds. Its fixtures are on gf180mcuD alone, and none labels a wire, which only
+  a statement's naming it allows; both wait for later MRs.
 - **2b. The rest of the geometry.** The columns and their joins with wires,
   rails and straps, the landings in brackets, `over`, the rails and their
   continuation, the straps, the diodes and the joins of two rows, the passive
   rows' terminals joined by straps, `end()`, `to`, the pins and their exports;
   and `resolve`'s check of the ports' edges. Its tests are fixtures of each, in
-  the crate, done as 2a's are.
+  the crate, done as 2a's are. Built: stations.rs (where each column joins each
+  line), run.rs (a wire's or a side-by-side strap's run, its landings and
+  `over`), joins.rs (columns, rails, straps, diodes and pins), lines.rs (the
+  lines' places), the refusals above, `resolve`'s checks of what the expansion
+  can't draw (checks.rs, `drawable`), fixtures of each with one for each
+  refusal, the lowered test's cases of a column landing between two contacts,
+  `over`, columns to edges with their pins, a wire to an edge with its pin, a
+  rail's contacts, landings and metal beyond its ends, straps between rows, a
+  diode and a strap beside a rail, and passive terminals joined by straps; and
+  `resolve`'s check of the ports' edges (checks.rs, `port_edges`), with its
+  check fixture. A free end is drawn and tested on a variant whose symmetry
+  statement a unit test drops, as it lowers only with 2e's correspondences. The
+  Miller OTA's diagram labels the joins of its four columns joined in two frames
+  (`vdd_link`, `ibias_link`, `y_link`, `out_cc`) and states their order by
+  `above`, as its picture draws them; with `y_link` the other way the lowering
+  finds the rows' heights contradictory whatever the gaps. With the statements
+  of 2d to 2f set aside in the variant, a scratch check expands each of the
+  seven in its 20 variants with no dangling or shared name; `stick_expand`
+  refuses them for those statements but the voltage divider's `units2_2`
+  variants on sky130A, which hold none, and expand.
 - **2c. The seven end to end.** The `Layout` entry that places a `Declarations`
   message, if step 1 doesn't add it, tested in ic/ledare/layout, by which the
   lowered fixtures' test then places its rows; and in `ic/framework_tests` the

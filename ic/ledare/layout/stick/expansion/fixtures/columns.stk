@@ -1,0 +1,26 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(pair, tail, ground),
+                outn_col := column("outn", to = "top", pin = "top"),
+                tail_col := column("tail", layer = "m2"),
+                right_end(pair, tail, ground),
+                outp_col := column("outp", to = ["top", "bottom"], pin = True),
+                step := column("outp", layer = "m4"),
+            ],
+            rows = [
+                t_out := track(
+                    wire("outn", contacts(pair, "outn"), outn_col),
+                    wire("outp", contacts(pair, "outp"), outp_col, step),
+                ),
+                t_step := track(wire("outp", outp_col, step, layer = "m4", pin = [outp_col, step])),
+                pair := row("M1 M2", sd = "up"),
+                t_tail := track(wire("tail", contacts(pair, "tail"), tail_col)),
+                t_tail_m3 := track(wire("tail", contacts(tail, "tail"), tail_col, layer = "m3")),
+                tail := row("M0", sd = "up"),
+                ground := rail("vss"),
+            ],
+        ),
+    ],
+)

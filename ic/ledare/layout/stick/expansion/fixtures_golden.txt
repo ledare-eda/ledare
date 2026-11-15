@@ -1,9 +1,39 @@
 # What each fixture of fixtures/ expands to on gf180mcuD, as fixtures_test writes it.
 
 == below_terminal.stk
-refused: below_terminal.stk:10:58: `cc`'s terminals of "outp" are on m5, above the wire's layer, m3, which a via from their metal up to the wire can't reach
+refused: below_terminal.stk:10:58: `cc`'s terminals of "outp" are on m5, above the layer of the wire of "outp" on `t_outp`, m3, which a via from their metal up to it can't reach
                     wire("outp", contacts(pair, "outp"), contacts(cc, "outp"), layer = "m3"),
                                                          ^^^^^^^^^^^^^^^^^^^^
+
+== body_column.stk
+nodes:
+  boundary vss_col.bottom on m3 side BOTTOM
+  pin chain.R2.b source chain.R2.b native_area off
+  via strap.vss.chain-vss_col/chain.R2.b.via m1 to m2 at chain.R2.b
+  via vss_col@strap.vss.chain-vss_col m2 to m3
+  pin strap.vss.body-vss_col/body.pin source chain.rail native_area off
+  via strap.vss.body-vss_col/body m1 to m2 at strap.vss.body-vss_col/body.pin
+  via vss_col@strap.vss.body-vss_col m2 to m3
+segments:
+  vss_col/body-chain on m3: vss_col@strap.vss.body-vss_col up to vss_col@strap.vss.chain-vss_col
+  vss_col/bottom-body on m3: vss_col.bottom up to vss_col@strap.vss.body-vss_col
+  strap.vss.chain-vss_col/chain.R2.b-vss_col on m2: strap.vss.chain-vss_col/chain.R2.b.via right to vss_col@strap.vss.chain-vss_col
+  strap.vss.body-vss_col/body-vss_col on m2: strap.vss.body-vss_col/body right to vss_col@strap.vss.body-vss_col
+accesses:
+exports:
+  vss at vss_col/bottom-body
+provenance:
+  vss_col.bottom: body_column.stk:7:17: the end of `vss_col` at the cell's bottom edge
+  chain.R2.b: body_column.stk:13:30: one of `chain`'s terminals of "vss"
+  strap.vss.chain-vss_col/chain.R2.b.via: body_column.stk:13:30: the via of the strap strap.vss.chain-vss_col on one of `chain`'s terminals of "vss"
+  vss_col@strap.vss.chain-vss_col: body_column.stk:13:54: the via where `vss_col` joins the strap strap.vss.chain-vss_col
+  strap.vss.body-vss_col/body.pin: body_column.stk:14:17: the pin where the strap strap.vss.body-vss_col lands on `body`
+  strap.vss.body-vss_col/body: body_column.stk:14:17: the via where the strap strap.vss.body-vss_col lands on `body`
+  vss_col@strap.vss.body-vss_col: body_column.stk:14:36: the via where `vss_col` joins the strap strap.vss.body-vss_col
+  vss_col/body-chain: body_column.stk:7:17: a piece of `vss_col`
+  vss_col/bottom-body: body_column.stk:7:17: a piece of `vss_col`
+  strap.vss.chain-vss_col/chain.R2.b-vss_col: body_column.stk:13:17: a piece of the strap strap.vss.chain-vss_col
+  strap.vss.body-vss_col/body-vss_col: body_column.stk:14:17: a piece of the strap strap.vss.body-vss_col
 
 == capacitor.stk
 nodes:
@@ -30,6 +60,112 @@ refused: collision.stk:10:46: the expansion names two things "t_tail.tail/pair.t
 refused: collision.stk:10:70: the expansion names two things "t_tail.tail/pair.tail.sd.6.via", of this entry and another, which its rule of names doesn't tell apart
                 t_tail := track(wire("tail", contacts(pair, "tail"), contacts(left(pair), "tail"))),
                                                                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== columns.stk
+nodes:
+  boundary outn_col.top on m3 side TOP
+  boundary outp_col.top on m3 side TOP
+  boundary outp_col.bottom on m3 side BOTTOM
+  pin pair.outn.sd.2 source pair.outn.sd.2 native_area auto
+  via t_out.outn/pair.outn.sd.2.via m1 to m2
+  via outn_col@t_out m2 to m3
+  pin pair.outp.sd.3 source pair.outp.sd.3 native_area auto
+  via t_out.outp/pair.outp.sd.3.via m1 to m2
+  via outp_col@t_out m2 to m3
+  via step@t_out m2 to m4
+  via outp_col@t_step m3 to m4
+  junction step@t_step on m4
+  pin pair.tail.sd.4 source pair.tail.sd.4 native_area auto
+  via t_tail.tail/pair.tail.sd.4.via m1 to m2
+  pin pair.tail.sd.5 source pair.tail.sd.5 native_area auto
+  via t_tail.tail/pair.tail.sd.5.via m1 to m2
+  pin pair.tail.sd.6 source pair.tail.sd.6 native_area auto
+  via t_tail.tail/pair.tail.sd.6.via m1 to m2
+  junction tail_col@t_tail on m2
+  pin tail.tail.sd.1 source tail.tail.sd.1 native_area auto
+  via t_tail_m3.tail/tail.tail.sd.1.via m1 to m3
+  via tail_col@t_tail_m3 m2 to m3
+segments:
+  outn_col/t_out-top on m3: outn_col@t_out up to outn_col.top
+  tail_col/t_tail_m3-t_tail on m2: tail_col@t_tail_m3 up to tail_col@t_tail
+  outp_col/t_out-top on m3: outp_col@t_out up to outp_col.top
+  outp_col/t_step-t_out on m3: outp_col@t_step up to outp_col@t_out
+  outp_col/bottom-t_step on m3: outp_col.bottom up to outp_col@t_step
+  step/t_step-t_out on m4: step@t_step up to step@t_out
+  t_out.outn/pair.outn.sd.2.escape on m1: pair.outn.sd.2 up to t_out.outn/pair.outn.sd.2.via
+  t_out.outn/pair.outn.sd.2-outn_col on m2: t_out.outn/pair.outn.sd.2.via right to outn_col@t_out
+  t_out.outp/pair.outp.sd.3.escape on m1: pair.outp.sd.3 up to t_out.outp/pair.outp.sd.3.via
+  t_out.outp/pair.outp.sd.3-outp_col on m2: t_out.outp/pair.outp.sd.3.via right to outp_col@t_out
+  t_out.outp/outp_col-step on m2: outp_col@t_out right to step@t_out
+  t_step.outp/outp_col-step on m4: outp_col@t_step right to step@t_step
+  t_tail.tail/pair.tail.sd.4.escape on m1: pair.tail.sd.4 down to t_tail.tail/pair.tail.sd.4.via
+  t_tail.tail/pair.tail.sd.5.escape on m1: pair.tail.sd.5 down to t_tail.tail/pair.tail.sd.5.via
+  t_tail.tail/pair.tail.sd.6.escape on m1: pair.tail.sd.6 down to t_tail.tail/pair.tail.sd.6.via
+  t_tail.tail/pair.tail.sd.4-pair.tail.sd.5 on m2: t_tail.tail/pair.tail.sd.4.via right to t_tail.tail/pair.tail.sd.5.via
+  t_tail.tail/pair.tail.sd.5-pair.tail.sd.6 on m2: t_tail.tail/pair.tail.sd.5.via right to t_tail.tail/pair.tail.sd.6.via
+  t_tail.tail/pair.tail.sd.6-tail_col on m2: t_tail.tail/pair.tail.sd.6.via right to tail_col@t_tail
+  t_tail_m3.tail/tail.tail.sd.1.escape on m1: tail.tail.sd.1 up to t_tail_m3.tail/tail.tail.sd.1.via
+  t_tail_m3.tail/tail.tail.sd.1-tail_col on m3: t_tail_m3.tail/tail.tail.sd.1.via right to tail_col@t_tail_m3
+accesses:
+  t_out.outn/pair.outn.sd.2 of pair.outn.sd.2 at t_out.outn/pair.outn.sd.2.via up, envelope [t_out.outn/pair.outn.sd.2.via]
+  t_out.outp/pair.outp.sd.3 of pair.outp.sd.3 at t_out.outp/pair.outp.sd.3.via up, envelope [t_out.outp/pair.outp.sd.3.via]
+  t_tail.tail/pair.tail.sd.4 of pair.tail.sd.4 at t_tail.tail/pair.tail.sd.4.via down, envelope [t_tail.tail/pair.tail.sd.4.via, t_tail.tail/pair.tail.sd.5.via, t_tail.tail/pair.tail.sd.6.via]
+  t_tail.tail/pair.tail.sd.5 of pair.tail.sd.5 at t_tail.tail/pair.tail.sd.5.via down, envelope [t_tail.tail/pair.tail.sd.4.via, t_tail.tail/pair.tail.sd.5.via, t_tail.tail/pair.tail.sd.6.via]
+  t_tail.tail/pair.tail.sd.6 of pair.tail.sd.6 at t_tail.tail/pair.tail.sd.6.via down, envelope [t_tail.tail/pair.tail.sd.4.via, t_tail.tail/pair.tail.sd.5.via, t_tail.tail/pair.tail.sd.6.via]
+  t_tail_m3.tail/tail.tail.sd.1 of tail.tail.sd.1 at t_tail_m3.tail/tail.tail.sd.1.via up, envelope [t_tail_m3.tail/tail.tail.sd.1.via]
+exports:
+  outn at outn_col/t_out-top
+  outp at outp_col/t_out-top, its whole straight run
+  outp at t_step.outp/outp_col-step
+provenance:
+  outn_col.top: columns.stk:6:17: the end of `outn_col` at the cell's top edge
+  outp_col.top: columns.stk:9:17: the end of `outp_col` at the cell's top edge
+  outp_col.bottom: columns.stk:9:17: the end of `outp_col` at the cell's bottom edge
+  pair.outn.sd.2: columns.stk:14:34: one of `pair`'s contacts of "outn"
+  t_out.outn/pair.outn.sd.2.via: columns.stk:14:34: the via of the wire of "outn" on `t_out` over one of `pair`'s contacts of "outn"
+  outn_col@t_out: columns.stk:14:58: the via where `outn_col` joins the wire of "outn" on `t_out`
+  pair.outp.sd.3: columns.stk:15:34: one of `pair`'s contacts of "outp"
+  t_out.outp/pair.outp.sd.3.via: columns.stk:15:34: the via of the wire of "outp" on `t_out` over one of `pair`'s contacts of "outp"
+  outp_col@t_out: columns.stk:15:58: the via where `outp_col` joins the wire of "outp" on `t_out`
+  step@t_out: columns.stk:15:68: the via where `step` joins the wire of "outp" on `t_out`
+  outp_col@t_step: columns.stk:17:46: the via where `outp_col` joins the wire of "outp" on `t_step`
+  step@t_step: columns.stk:17:56: the junction where `step` joins the wire of "outp" on `t_step`
+  pair.tail.sd.4: columns.stk:19:46: one of `pair`'s contacts of "tail"
+  t_tail.tail/pair.tail.sd.4.via: columns.stk:19:46: the via of the wire of "tail" on `t_tail` over one of `pair`'s contacts of "tail"
+  pair.tail.sd.5: columns.stk:19:46: one of `pair`'s contacts of "tail"
+  t_tail.tail/pair.tail.sd.5.via: columns.stk:19:46: the via of the wire of "tail" on `t_tail` over one of `pair`'s contacts of "tail"
+  pair.tail.sd.6: columns.stk:19:46: one of `pair`'s contacts of "tail"
+  t_tail.tail/pair.tail.sd.6.via: columns.stk:19:46: the via of the wire of "tail" on `t_tail` over one of `pair`'s contacts of "tail"
+  tail_col@t_tail: columns.stk:19:70: the junction where `tail_col` joins the wire of "tail" on `t_tail`
+  tail.tail.sd.1: columns.stk:20:49: one of `tail`'s contacts of "tail"
+  t_tail_m3.tail/tail.tail.sd.1.via: columns.stk:20:49: the via of the wire of "tail" on `t_tail_m3` over one of `tail`'s contacts of "tail"
+  tail_col@t_tail_m3: columns.stk:20:73: the via where `tail_col` joins the wire of "tail" on `t_tail_m3`
+  outn_col/t_out-top: columns.stk:6:17: a piece of `outn_col`
+  tail_col/t_tail_m3-t_tail: columns.stk:7:17: a piece of `tail_col`
+  outp_col/t_out-top: columns.stk:9:17: a piece of `outp_col`
+  outp_col/t_step-t_out: columns.stk:9:17: a piece of `outp_col`
+  outp_col/bottom-t_step: columns.stk:9:17: a piece of `outp_col`
+  step/t_step-t_out: columns.stk:10:17: a piece of `step`
+  t_out.outn/pair.outn.sd.2.escape: columns.stk:14:34: the escape from one of `pair`'s contacts of "outn" to the wire of "outn" on `t_out`
+  t_out.outn/pair.outn.sd.2-outn_col: columns.stk:14:21: a piece of the wire of "outn" on `t_out`
+  t_out.outp/pair.outp.sd.3.escape: columns.stk:15:34: the escape from one of `pair`'s contacts of "outp" to the wire of "outp" on `t_out`
+  t_out.outp/pair.outp.sd.3-outp_col: columns.stk:15:21: a piece of the wire of "outp" on `t_out`
+  t_out.outp/outp_col-step: columns.stk:15:21: a piece of the wire of "outp" on `t_out`
+  t_step.outp/outp_col-step: columns.stk:17:33: a piece of the wire of "outp" on `t_step`
+  t_tail.tail/pair.tail.sd.4.escape: columns.stk:19:46: the escape from one of `pair`'s contacts of "tail" to the wire of "tail" on `t_tail`
+  t_tail.tail/pair.tail.sd.5.escape: columns.stk:19:46: the escape from one of `pair`'s contacts of "tail" to the wire of "tail" on `t_tail`
+  t_tail.tail/pair.tail.sd.6.escape: columns.stk:19:46: the escape from one of `pair`'s contacts of "tail" to the wire of "tail" on `t_tail`
+  t_tail.tail/pair.tail.sd.4-pair.tail.sd.5: columns.stk:19:33: a piece of the wire of "tail" on `t_tail`
+  t_tail.tail/pair.tail.sd.5-pair.tail.sd.6: columns.stk:19:33: a piece of the wire of "tail" on `t_tail`
+  t_tail.tail/pair.tail.sd.6-tail_col: columns.stk:19:33: a piece of the wire of "tail" on `t_tail`
+  t_tail_m3.tail/tail.tail.sd.1.escape: columns.stk:20:49: the escape from one of `tail`'s contacts of "tail" to the wire of "tail" on `t_tail_m3`
+  t_tail_m3.tail/tail.tail.sd.1-tail_col: columns.stk:20:36: a piece of the wire of "tail" on `t_tail_m3`
+  t_out.outn/pair.outn.sd.2: columns.stk:14:34: the access from the wire of "outn" on `t_out` to one of `pair`'s contacts of "outn"
+  t_out.outp/pair.outp.sd.3: columns.stk:15:34: the access from the wire of "outp" on `t_out` to one of `pair`'s contacts of "outp"
+  t_tail.tail/pair.tail.sd.4: columns.stk:19:46: the access from the wire of "tail" on `t_tail` to one of `pair`'s contacts of "tail"
+  t_tail.tail/pair.tail.sd.5: columns.stk:19:46: the access from the wire of "tail" on `t_tail` to one of `pair`'s contacts of "tail"
+  t_tail.tail/pair.tail.sd.6: columns.stk:19:46: the access from the wire of "tail" on `t_tail` to one of `pair`'s contacts of "tail"
+  t_tail_m3.tail/tail.tail.sd.1: columns.stk:20:49: the access from the wire of "tail" on `t_tail_m3` to one of `tail`'s contacts of "tail"
 
 == contacts.stk
 nodes:
@@ -94,6 +230,36 @@ refused: cuts.stk:9:44: the expansion doesn't draw a join's `cuts` yet, which st
 refused: cuts.stk:11:46: the expansion doesn't draw a join's `cuts` yet, which step 2f of proposals/stick_blocks.md adds
                 t_tail := track(wire("tail", contacts(pair, "tail", cuts = "one"))),
                                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== ends.stk
+refused: ends.stk:20:17: the expansion doesn't draw a symmetry statement yet, which step 2e of proposals/stick_blocks.md adds
+                mirror_x(nets = {"inp": "inn"}, columns = {inp_col: inn_col}),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== frames_ordered.stk
+nodes:
+  via link_ground m1 to m3
+  pin ground.right_end source ground.rail native_area off
+  via link_roof m1 to m3
+  pin roof.left_end source roof.rail native_area off
+segments:
+  link/ground-roof on m3: link_ground up to link_roof
+  ground/right_end-link on m1: ground.right_end right to link_ground, continues
+  roof/left_end-link on m1: roof.left_end left to link_roof, continues
+accesses:
+provenance:
+  link_ground: frames_ordered.stk:11:39: the via where `link` lands on `ground`
+  ground.right_end: frames_ordered.stk:11:17: the pin at `ground`'s right end
+  link_roof: frames_ordered.stk:20:37: the via where `link` lands on `roof`
+  roof.left_end: frames_ordered.stk:20:17: the pin at `roof`'s left end
+  link/ground-roof: frames_ordered.stk:7:17: a piece of `link`
+  ground/right_end-link: frames_ordered.stk:11:17: `ground`'s metal taken on beyond its right end
+  roof/left_end-link: frames_ordered.stk:20:17: `roof`'s metal taken on beyond its left end
+
+== frames_unordered.stk
+refused: frames_unordered.stk:7:17: `link` joins `ground` and `roof`, in two frames, whose heights the text doesn't relate, and no statement says which of its joins there stands above the other: label them, as `x := via(link)`, and write `above(x, y)` for the one above
+                link := column("vss"),
+                ^^^^^^^^^^^^^^^^^^^^^
 
 == gates.stk
 nodes:
@@ -185,29 +351,506 @@ provenance:
   t_tail.tail.pair.left/pair.tail.sd.6: halves.stk:20:34: the access from the wire of "tail" on `t_tail` to one of `pair`'s contacts of "tail" in its left half
   t_tail.tail.pair.right/pair.tail.sd.7: halves.stk:21:34: the access from the wire of "tail" on `t_tail` to one of `pair`'s contacts of "tail" in its right half
 
+== landing_on_pins.stk
+refused: landing_on_pins.stk:10:69: this column lands on the wire of "mid" on `t_mid` among the sets in its brackets, between the vias of their first and last contacts, but `chain`'s terminals of "mid" stand on the run's own metal, with no via
+                t_mid := track(wire("mid", [contacts(chain, "mid"), mid_col], layer = "m1")),
+                                                                    ^^^^^^^
+refused: landing_on_pins.stk:10:45: the wire of "mid" on `t_mid` takes one of `chain`'s terminals of "mid" alone, on its own metal, m1, so it draws nothing beyond the terminal
+                t_mid := track(wire("mid", [contacts(chain, "mid"), mid_col], layer = "m1")),
+                                            ^^^^^^^^^^^^^^^^^^^^^^
+
+== landings.stk
+nodes:
+  boundary inp_col.bottom on m3 side BOTTOM
+  boundary tail_col.bottom on m3 side BOTTOM
+  pin pair.tail.sd.6 source pair.tail.sd.6 native_area auto
+  via t_tail.tail/pair.tail.sd.6.via m1 to m2
+  pin pair.tail.sd.7 source pair.tail.sd.7 native_area auto
+  via t_tail.tail/pair.tail.sd.7.via m1 to m2
+  pin tail.tail.sd.1 source tail.tail.sd.1 native_area auto
+  via t_tail.tail/tail.tail.sd.1.via m1 to m2
+  via tail_col@t_tail m2 to m3 on t_tail.tail/pair.tail.sd.6.via t_tail.tail/pair.tail.sd.7.via
+  pin pair.inp.gate.1 source pair.inp.gate.1 native_area auto
+  via t_inp.inp/pair.inp.gate.1.via m1 to m2
+  via inp_col@t_inp m2 to m3 on t_inp.inp/pair.inp.gate.1.via t_inp.inp/pair.inp.gate.1.via
+segments:
+  inp_col/bottom-t_inp on m3: inp_col.bottom up to inp_col@t_inp
+  tail_col/bottom-t_tail on m3: tail_col.bottom up to tail_col@t_tail
+  t_tail.tail/pair.tail.sd.6.escape on m1: pair.tail.sd.6 down to t_tail.tail/pair.tail.sd.6.via
+  t_tail.tail/pair.tail.sd.7.escape on m1: pair.tail.sd.7 down to t_tail.tail/pair.tail.sd.7.via
+  t_tail.tail/tail.tail.sd.1.escape on m1: tail.tail.sd.1 up to t_tail.tail/tail.tail.sd.1.via
+  t_tail.tail/pair.tail.sd.6-tail.tail.sd.1 on m2: t_tail.tail/pair.tail.sd.6.via right to t_tail.tail/tail.tail.sd.1.via
+  t_tail.tail/tail.tail.sd.1-pair.tail.sd.7 on m2: t_tail.tail/tail.tail.sd.1.via right to t_tail.tail/pair.tail.sd.7.via
+  t_inp.inp/pair.inp.gate.1.escape on m1: pair.inp.gate.1 down to t_inp.inp/pair.inp.gate.1.via
+accesses:
+  t_tail.tail/pair.tail.sd.6 of pair.tail.sd.6 at t_tail.tail/pair.tail.sd.6.via down, envelope [t_tail.tail/pair.tail.sd.6.via, t_tail.tail/pair.tail.sd.7.via, t_tail.tail/tail.tail.sd.1.via]
+  t_tail.tail/pair.tail.sd.7 of pair.tail.sd.7 at t_tail.tail/pair.tail.sd.7.via down, envelope [t_tail.tail/pair.tail.sd.6.via, t_tail.tail/pair.tail.sd.7.via, t_tail.tail/tail.tail.sd.1.via]
+  t_tail.tail/tail.tail.sd.1 of tail.tail.sd.1 at t_tail.tail/tail.tail.sd.1.via up, envelope [t_tail.tail/pair.tail.sd.6.via, t_tail.tail/pair.tail.sd.7.via, t_tail.tail/tail.tail.sd.1.via]
+  t_inp.inp/pair.inp.gate.1 of pair.inp.gate.1 at t_inp.inp/pair.inp.gate.1.via down, envelope []
+provenance:
+  inp_col.bottom: landings.stk:6:17: the end of `inp_col` at the cell's bottom edge
+  tail_col.bottom: landings.stk:7:17: the end of `tail_col` at the cell's bottom edge
+  pair.tail.sd.6: landings.stk:13:35: one of `pair`'s contacts of "tail"
+  t_tail.tail/pair.tail.sd.6.via: landings.stk:13:35: the via of the wire of "tail" on `t_tail` over one of `pair`'s contacts of "tail"
+  pair.tail.sd.7: landings.stk:13:35: one of `pair`'s contacts of "tail"
+  t_tail.tail/pair.tail.sd.7.via: landings.stk:13:35: the via of the wire of "tail" on `t_tail` over one of `pair`'s contacts of "tail"
+  tail.tail.sd.1: landings.stk:13:59: one of `tail`'s contacts of "tail"
+  t_tail.tail/tail.tail.sd.1.via: landings.stk:13:59: the via of the wire of "tail" on `t_tail` over one of `tail`'s contacts of "tail"
+  tail_col@t_tail: landings.stk:13:83: the landing of `tail_col` on the wire of "tail" on `t_tail` among the sets in its brackets
+  pair.inp.gate.1: landings.stk:15:45: one of `pair`'s gate straps of "inp" in its left half
+  t_inp.inp/pair.inp.gate.1.via: landings.stk:15:45: the via of the wire of "inp" on `t_inp` over one of `pair`'s gate straps of "inp" in its left half
+  inp_col@t_inp: landings.stk:15:70: the landing of `inp_col` on the wire of "inp" on `t_inp` among the sets in its brackets
+  inp_col/bottom-t_inp: landings.stk:6:17: a piece of `inp_col`
+  tail_col/bottom-t_tail: landings.stk:7:17: a piece of `tail_col`
+  t_tail.tail/pair.tail.sd.6.escape: landings.stk:13:35: the escape from one of `pair`'s contacts of "tail" to the wire of "tail" on `t_tail`
+  t_tail.tail/pair.tail.sd.7.escape: landings.stk:13:35: the escape from one of `pair`'s contacts of "tail" to the wire of "tail" on `t_tail`
+  t_tail.tail/tail.tail.sd.1.escape: landings.stk:13:59: the escape from one of `tail`'s contacts of "tail" to the wire of "tail" on `t_tail`
+  t_tail.tail/pair.tail.sd.6-tail.tail.sd.1: landings.stk:13:21: a piece of the wire of "tail" on `t_tail`
+  t_tail.tail/tail.tail.sd.1-pair.tail.sd.7: landings.stk:13:21: a piece of the wire of "tail" on `t_tail`
+  t_inp.inp/pair.inp.gate.1.escape: landings.stk:15:45: the escape from one of `pair`'s gate straps of "inp" in its left half to the wire of "inp" on `t_inp`
+  t_tail.tail/pair.tail.sd.6: landings.stk:13:35: the access from the wire of "tail" on `t_tail` to one of `pair`'s contacts of "tail"
+  t_tail.tail/pair.tail.sd.7: landings.stk:13:35: the access from the wire of "tail" on `t_tail` to one of `pair`'s contacts of "tail"
+  t_tail.tail/tail.tail.sd.1: landings.stk:13:59: the access from the wire of "tail" on `t_tail` to one of `tail`'s contacts of "tail"
+  t_inp.inp/pair.inp.gate.1: landings.stk:15:45: the access from the wire of "inp" on `t_inp` to one of `pair`'s gate straps of "inp" in its left half
+
+== layer_change.stk
+nodes:
+  boundary outp_col.top on m3 side TOP
+  pin pair.outp.sd.3 source pair.outp.sd.3 native_area auto
+  via t_outp.outp.pair/pair.outp.sd.3.via m1 to m2
+  via change@t_outp m2 to m4
+  via outp_col@t_outp m3 to m4
+  boundary t_outp.outp.change.right on m4 side RIGHT
+segments:
+  outp_col/t_outp-top on m3: outp_col@t_outp up to outp_col.top
+  t_outp.outp.pair/pair.outp.sd.3.escape on m1: pair.outp.sd.3 up to t_outp.outp.pair/pair.outp.sd.3.via
+  t_outp.outp.pair/pair.outp.sd.3-change on m2: t_outp.outp.pair/pair.outp.sd.3.via right to change@t_outp
+  t_outp.outp.change/change-outp_col on m4: change@t_outp right to outp_col@t_outp
+  t_outp.outp.change/outp_col-right on m4: outp_col@t_outp right to t_outp.outp.change.right
+accesses:
+  t_outp.outp.pair/pair.outp.sd.3 of pair.outp.sd.3 at t_outp.outp.pair/pair.outp.sd.3.via up, envelope [t_outp.outp.pair/pair.outp.sd.3.via]
+exports:
+  outp at outp_col/t_outp-top
+  outp at t_outp.outp.change/outp_col-right
+provenance:
+  outp_col.top: layer_change.stk:8:17: the end of `outp_col` at the cell's top edge
+  pair.outp.sd.3: layer_change.stk:12:34: one of `pair`'s contacts of "outp"
+  t_outp.outp.pair/pair.outp.sd.3.via: layer_change.stk:12:34: the via of the wire of "outp" on `t_outp` over one of `pair`'s contacts of "outp"
+  change@t_outp: layer_change.stk:12:58: the via where `change` joins the wire of "outp" on `t_outp`
+  outp_col@t_outp: layer_change.stk:13:42: the via where `outp_col` joins the wire of "outp" on `t_outp`
+  t_outp.outp.change.right: layer_change.stk:13:21: the end of the wire of "outp" on `t_outp` at the cell's right edge
+  outp_col/t_outp-top: layer_change.stk:8:17: a piece of `outp_col`
+  t_outp.outp.pair/pair.outp.sd.3.escape: layer_change.stk:12:34: the escape from one of `pair`'s contacts of "outp" to the wire of "outp" on `t_outp`
+  t_outp.outp.pair/pair.outp.sd.3-change: layer_change.stk:12:21: a piece of the wire of "outp" on `t_outp`
+  t_outp.outp.change/change-outp_col: layer_change.stk:13:21: a piece of the wire of "outp" on `t_outp`
+  t_outp.outp.change/outp_col-right: layer_change.stk:13:21: a piece of the wire of "outp" on `t_outp`
+  t_outp.outp.pair/pair.outp.sd.3: layer_change.stk:12:34: the access from the wire of "outp" on `t_outp` to one of `pair`'s contacts of "outp"
+
 == lone_terminal.stk
 refused: lone_terminal.stk:11:44: the wire of "mid" on `t_mid` takes one of `chain`'s terminals of "mid" alone, on its own metal, m1, so it draws nothing beyond the terminal
                 t_mid := track(wire("mid", contacts(chain, "mid"), layer = "m1")),
                                            ^^^^^^^^^^^^^^^^^^^^^^
 
 == not_yet.stk
-refused: not_yet.stk:6:17: the expansion doesn't draw a column yet, which step 2b of proposals/stick_blocks.md adds
-                tail_col := column("tail"),
-                ^^^^^^^^^^^^^^^^^^^^^^^^^^
-refused: not_yet.stk:8:17: the expansion doesn't draw a column yet, which step 2b of proposals/stick_blocks.md adds
-                vss_col := column("vss"),
-                ^^^^^^^^^^^^^^^^^^^^^^^^
-refused: not_yet.stk:17:17: the expansion doesn't draw a strap yet, which step 2b of proposals/stick_blocks.md adds
-                strap("tail", contacts(pair, "tail"), contacts(tail, "tail")),
-                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+refused: not_yet.stk:14:39: the expansion doesn't draw a join's `cuts` yet, which step 2f of proposals/stick_blocks.md adds
+                ground := rail("vss", via(vss_col, cuts = "two_y")),
+                                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+refused: not_yet.stk:17:17: the expansion doesn't draw a symmetry statement yet, which step 2e of proposals/stick_blocks.md adds
+                mirror_x(),
+                ^^^^^^^^^^
 refused: not_yet.stk:22:9: the expansion doesn't draw this statement yet, which step 2f of proposals/stick_blocks.md adds
         width(["tail"], 500),
         ^^^^^^^^^^^^^^^^^^^^
+refused: not_yet.stk:23:9: the expansion doesn't draw an order yet, which step 2d of proposals/stick_blocks.md adds
+        left_of(tail_col, vss_col),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == on_m1.stk
 refused: on_m1.stk:10:46: `pair`'s contacts of "tail" escape on m1 to a via up to the wire's layer, which m1 isn't above
                 t_tail := track(wire("tail", contacts(pair, "tail"), layer = "m1")),
                                              ^^^^^^^^^^^^^^^^^^^^^^
+
+== over.stk
+nodes:
+  boundary even.top on m3 side TOP
+  pin load.outn.sd.1 source load.outn.sd.1 native_area auto
+  via t_outn.outn/load.outn.sd.1.via m1 to m2
+  pin load.outn.sd.2 source load.outn.sd.2 native_area auto
+  via t_outn.outn/load.outn.sd.2.via m1 to m2
+  via even@t_outn m2 to m3 on t_outn.outn/load.outn.sd.1.via t_outn.outn/load.outn.sd.2.via
+  pin pair.tail.sd.4 source pair.tail.sd.4 native_area auto
+  via t_tail.tail/pair.tail.sd.4.via m1 to m2
+  pin pair.tail.sd.5 source pair.tail.sd.5 native_area auto
+  via odd@t_tail m1 to m3
+  pin pair.tail.sd.6 source pair.tail.sd.6 native_area auto
+  via t_tail.tail/pair.tail.sd.6.via m1 to m2
+  pin tail.tail.sd.1 source tail.tail.sd.1 native_area auto
+  via t_tail_2.tail/tail.tail.sd.1.via m1 to m2
+  via odd@t_tail_2 m2 to m3 on t_tail_2.tail/tail.tail.sd.1.via t_tail_2.tail/tail.tail.sd.1.via
+segments:
+  odd/t_tail_2-t_tail on m3: odd@t_tail_2 up to odd@t_tail
+  even/t_outn-top on m3: even@t_outn up to even.top
+  t_outn.outn/load.outn.sd.1.escape on m1: load.outn.sd.1 up to t_outn.outn/load.outn.sd.1.via
+  t_outn.outn/load.outn.sd.2.escape on m1: load.outn.sd.2 up to t_outn.outn/load.outn.sd.2.via
+  t_outn.outn/load.outn.sd.1-load.outn.sd.2 on m2: t_outn.outn/load.outn.sd.1.via right to t_outn.outn/load.outn.sd.2.via
+  t_tail.tail/pair.tail.sd.4.escape on m1: pair.tail.sd.4 down to t_tail.tail/pair.tail.sd.4.via
+  t_tail.tail/pair.tail.sd.5.escape on m1: pair.tail.sd.5 down to odd@t_tail
+  t_tail.tail/pair.tail.sd.6.escape on m1: pair.tail.sd.6 down to t_tail.tail/pair.tail.sd.6.via
+  t_tail.tail/pair.tail.sd.4-pair.tail.sd.5 on m2: t_tail.tail/pair.tail.sd.4.via right to odd@t_tail
+  t_tail.tail/pair.tail.sd.5-pair.tail.sd.6 on m2: odd@t_tail right to t_tail.tail/pair.tail.sd.6.via
+  t_tail_2.tail/tail.tail.sd.1.escape on m1: tail.tail.sd.1 up to t_tail_2.tail/tail.tail.sd.1.via
+accesses:
+  t_outn.outn/load.outn.sd.1 of load.outn.sd.1 at t_outn.outn/load.outn.sd.1.via up, envelope [t_outn.outn/load.outn.sd.1.via, t_outn.outn/load.outn.sd.2.via]
+  t_outn.outn/load.outn.sd.2 of load.outn.sd.2 at t_outn.outn/load.outn.sd.2.via up, envelope [t_outn.outn/load.outn.sd.1.via, t_outn.outn/load.outn.sd.2.via]
+  t_tail.tail/pair.tail.sd.4 of pair.tail.sd.4 at t_tail.tail/pair.tail.sd.4.via down, envelope [t_tail.tail/pair.tail.sd.4.via, odd@t_tail, t_tail.tail/pair.tail.sd.6.via]
+  t_tail.tail/pair.tail.sd.5 of pair.tail.sd.5 at odd@t_tail down, envelope [t_tail.tail/pair.tail.sd.4.via, odd@t_tail, t_tail.tail/pair.tail.sd.6.via]
+  t_tail.tail/pair.tail.sd.6 of pair.tail.sd.6 at t_tail.tail/pair.tail.sd.6.via down, envelope [t_tail.tail/pair.tail.sd.4.via, odd@t_tail, t_tail.tail/pair.tail.sd.6.via]
+  t_tail_2.tail/tail.tail.sd.1 of tail.tail.sd.1 at t_tail_2.tail/tail.tail.sd.1.via up, envelope [t_tail_2.tail/tail.tail.sd.1.via]
+provenance:
+  even.top: over.stk:7:17: the end of `even` at the cell's top edge
+  load.outn.sd.1: over.stk:12:47: one of `load`'s contacts of "outn"
+  t_outn.outn/load.outn.sd.1.via: over.stk:12:47: the via of the wire of "outn" on `t_outn` over one of `load`'s contacts of "outn"
+  load.outn.sd.2: over.stk:12:47: one of `load`'s contacts of "outn"
+  t_outn.outn/load.outn.sd.2.via: over.stk:12:47: the via of the wire of "outn" on `t_outn` over one of `load`'s contacts of "outn"
+  even@t_outn: over.stk:12:71: the landing of `even` on the wire of "outn" on `t_outn` among the sets in its brackets
+  pair.tail.sd.4: over.stk:15:47: one of `pair`'s contacts of "tail"
+  t_tail.tail/pair.tail.sd.4.via: over.stk:15:47: the via of the wire of "tail" on `t_tail` over one of `pair`'s contacts of "tail"
+  pair.tail.sd.5: over.stk:15:47: one of `pair`'s contacts of "tail"
+  odd@t_tail: over.stk:15:47: the via of the wire of "tail" on `t_tail` over the middle one of `pair`'s contacts of "tail", which `odd` rises from
+  pair.tail.sd.6: over.stk:15:47: one of `pair`'s contacts of "tail"
+  t_tail.tail/pair.tail.sd.6.via: over.stk:15:47: the via of the wire of "tail" on `t_tail` over one of `pair`'s contacts of "tail"
+  tail.tail.sd.1: over.stk:16:49: one of `tail`'s contacts of "tail"
+  t_tail_2.tail/tail.tail.sd.1.via: over.stk:16:49: the via of the wire of "tail" on `t_tail_2` over one of `tail`'s contacts of "tail"
+  odd@t_tail_2: over.stk:16:73: the landing of `odd` on the wire of "tail" on `t_tail_2` among the sets in its brackets
+  odd/t_tail_2-t_tail: over.stk:6:17: a piece of `odd`
+  even/t_outn-top: over.stk:7:17: a piece of `even`
+  t_outn.outn/load.outn.sd.1.escape: over.stk:12:47: the escape from one of `load`'s contacts of "outn" to the wire of "outn" on `t_outn`
+  t_outn.outn/load.outn.sd.2.escape: over.stk:12:47: the escape from one of `load`'s contacts of "outn" to the wire of "outn" on `t_outn`
+  t_outn.outn/load.outn.sd.1-load.outn.sd.2: over.stk:12:33: a piece of the wire of "outn" on `t_outn`
+  t_tail.tail/pair.tail.sd.4.escape: over.stk:15:47: the escape from one of `pair`'s contacts of "tail" to the wire of "tail" on `t_tail`
+  t_tail.tail/pair.tail.sd.5.escape: over.stk:15:47: the escape from one of `pair`'s contacts of "tail" to the wire of "tail" on `t_tail`
+  t_tail.tail/pair.tail.sd.6.escape: over.stk:15:47: the escape from one of `pair`'s contacts of "tail" to the wire of "tail" on `t_tail`
+  t_tail.tail/pair.tail.sd.4-pair.tail.sd.5: over.stk:15:33: a piece of the wire of "tail" on `t_tail`
+  t_tail.tail/pair.tail.sd.5-pair.tail.sd.6: over.stk:15:33: a piece of the wire of "tail" on `t_tail`
+  t_tail_2.tail/tail.tail.sd.1.escape: over.stk:16:49: the escape from one of `tail`'s contacts of "tail" to the wire of "tail" on `t_tail_2`
+  t_outn.outn/load.outn.sd.1: over.stk:12:47: the access from the wire of "outn" on `t_outn` to one of `load`'s contacts of "outn"
+  t_outn.outn/load.outn.sd.2: over.stk:12:47: the access from the wire of "outn" on `t_outn` to one of `load`'s contacts of "outn"
+  t_tail.tail/pair.tail.sd.4: over.stk:15:47: the access from the wire of "tail" on `t_tail` to one of `pair`'s contacts of "tail"
+  t_tail.tail/pair.tail.sd.5: over.stk:15:47: the access from the wire of "tail" on `t_tail` to one of `pair`'s contacts of "tail"
+  t_tail.tail/pair.tail.sd.6: over.stk:15:47: the access from the wire of "tail" on `t_tail` to one of `pair`'s contacts of "tail"
+  t_tail_2.tail/tail.tail.sd.1: over.stk:16:49: the access from the wire of "tail" on `t_tail_2` to one of `tail`'s contacts of "tail"
+
+== over_shared.stk
+nodes:
+  boundary c.bottom on m3 side BOTTOM
+  pin pair.tail.sd.4 source pair.tail.sd.4 native_area auto
+  via t_tail.tail/pair.tail.sd.4.via m1 to m2
+  pin pair.tail.sd.5 source pair.tail.sd.5 native_area auto
+  via c@t_tail m1 to m3
+  pin pair.tail.sd.6 source pair.tail.sd.6 native_area auto
+  via t_tail.tail/pair.tail.sd.6.via m1 to m2
+  pin tail.tail.sd.1 source tail.tail.sd.1 native_area auto
+segments:
+  c/bottom-t_tail on m3: c.bottom up to c@t_tail
+  t_tail.tail/pair.tail.sd.4.escape on m1: pair.tail.sd.4 down to t_tail.tail/pair.tail.sd.4.via
+  t_tail.tail/pair.tail.sd.5.escape on m1: pair.tail.sd.5 down to c@t_tail
+  t_tail.tail/pair.tail.sd.6.escape on m1: pair.tail.sd.6 down to t_tail.tail/pair.tail.sd.6.via
+  t_tail.tail/tail.tail.sd.1.escape on m1: tail.tail.sd.1 up to c@t_tail
+  t_tail.tail/pair.tail.sd.4-pair.tail.sd.5 on m2: t_tail.tail/pair.tail.sd.4.via right to c@t_tail
+  t_tail.tail/pair.tail.sd.5-pair.tail.sd.6 on m2: c@t_tail right to t_tail.tail/pair.tail.sd.6.via
+accesses:
+  t_tail.tail/pair.tail.sd.4 of pair.tail.sd.4 at t_tail.tail/pair.tail.sd.4.via down, envelope [t_tail.tail/pair.tail.sd.4.via, c@t_tail, t_tail.tail/pair.tail.sd.6.via]
+  t_tail.tail/pair.tail.sd.5 of pair.tail.sd.5 at c@t_tail down, envelope [t_tail.tail/pair.tail.sd.4.via, c@t_tail, t_tail.tail/pair.tail.sd.6.via]
+  t_tail.tail/pair.tail.sd.6 of pair.tail.sd.6 at t_tail.tail/pair.tail.sd.6.via down, envelope [t_tail.tail/pair.tail.sd.4.via, c@t_tail, t_tail.tail/pair.tail.sd.6.via]
+  t_tail.tail/tail.tail.sd.1 of tail.tail.sd.1 at c@t_tail up, envelope [t_tail.tail/pair.tail.sd.4.via, c@t_tail, t_tail.tail/pair.tail.sd.6.via]
+provenance:
+  c.bottom: over_shared.stk:6:17: the end of `c` at the cell's bottom edge
+  pair.tail.sd.4: over_shared.stk:11:47: one of `pair`'s contacts of "tail"
+  t_tail.tail/pair.tail.sd.4.via: over_shared.stk:11:47: the via of the wire of "tail" on `t_tail` over one of `pair`'s contacts of "tail"
+  pair.tail.sd.5: over_shared.stk:11:47: one of `pair`'s contacts of "tail"
+  c@t_tail: over_shared.stk:11:47: the via of the wire of "tail" on `t_tail` over the middle one of `pair`'s contacts of "tail", which `c` rises from
+  pair.tail.sd.6: over_shared.stk:11:47: one of `pair`'s contacts of "tail"
+  t_tail.tail/pair.tail.sd.6.via: over_shared.stk:11:47: the via of the wire of "tail" on `t_tail` over one of `pair`'s contacts of "tail"
+  tail.tail.sd.1: over_shared.stk:11:71: one of `tail`'s contacts of "tail"
+  c/bottom-t_tail: over_shared.stk:6:17: a piece of `c`
+  t_tail.tail/pair.tail.sd.4.escape: over_shared.stk:11:47: the escape from one of `pair`'s contacts of "tail" to the wire of "tail" on `t_tail`
+  t_tail.tail/pair.tail.sd.5.escape: over_shared.stk:11:47: the escape from one of `pair`'s contacts of "tail" to the wire of "tail" on `t_tail`
+  t_tail.tail/pair.tail.sd.6.escape: over_shared.stk:11:47: the escape from one of `pair`'s contacts of "tail" to the wire of "tail" on `t_tail`
+  t_tail.tail/tail.tail.sd.1.escape: over_shared.stk:11:71: the escape from one of `tail`'s contacts of "tail" to the wire of "tail" on `t_tail`
+  t_tail.tail/pair.tail.sd.4-pair.tail.sd.5: over_shared.stk:11:33: a piece of the wire of "tail" on `t_tail`
+  t_tail.tail/pair.tail.sd.5-pair.tail.sd.6: over_shared.stk:11:33: a piece of the wire of "tail" on `t_tail`
+  t_tail.tail/pair.tail.sd.4: over_shared.stk:11:47: the access from the wire of "tail" on `t_tail` to one of `pair`'s contacts of "tail"
+  t_tail.tail/pair.tail.sd.5: over_shared.stk:11:47: the access from the wire of "tail" on `t_tail` to one of `pair`'s contacts of "tail"
+  t_tail.tail/pair.tail.sd.6: over_shared.stk:11:47: the access from the wire of "tail" on `t_tail` to one of `pair`'s contacts of "tail"
+  t_tail.tail/tail.tail.sd.1: over_shared.stk:11:71: the access from the wire of "tail" on `t_tail` to one of `tail`'s contacts of "tail"
+
+== over_strap_even.stk
+nodes:
+  boundary c.bottom on m3 side BOTTOM
+  pin pair.tail.sd.6 source pair.tail.sd.6 native_area auto
+  pin pair.tail.sd.7 source pair.tail.sd.7 native_area auto
+  via c@strap.tail.pair-c m1 to m3
+segments:
+  c/bottom-pair on m3: c.bottom up to c@strap.tail.pair-c
+  strap.tail.pair-c/pair.tail.sd.6-c on m1: pair.tail.sd.6 right to c@strap.tail.pair-c
+  strap.tail.pair-c/c-pair.tail.sd.7 on m1: c@strap.tail.pair-c right to pair.tail.sd.7
+accesses:
+provenance:
+  c.bottom: over_strap_even.stk:6:17: the end of `c` at the cell's bottom edge
+  pair.tail.sd.6: over_strap_even.stk:14:32: one of `pair`'s contacts of "tail"
+  pair.tail.sd.7: over_strap_even.stk:14:32: one of `pair`'s contacts of "tail"
+  c@strap.tail.pair-c: over_strap_even.stk:14:56: the via of the strap strap.tail.pair-c where `c` rises between the middle two of the terminals that it stands over
+  c/bottom-pair: over_strap_even.stk:6:17: a piece of `c`
+  strap.tail.pair-c/pair.tail.sd.6-c: over_strap_even.stk:14:17: a piece of the strap strap.tail.pair-c
+  strap.tail.pair-c/c-pair.tail.sd.7: over_strap_even.stk:14:17: a piece of the strap strap.tail.pair-c
+
+== over_strap_odd.stk
+refused: over_strap_odd.stk:14:32: a column stands over `pair`'s contacts of "tail", which the strap strap.tail.pair-c takes on m1, and they are odd in number as placed, so it would rise from a via on the middle one, and no via stands on a transistor's contact, as its pad is wider than its window: a wire on a track takes them, with the column in brackets with them
+                strap("tail", [contacts(pair, "tail"), c]),
+                               ^^^^^^^^^^^^^^^^^^^^^^
+
+== passive_straps.stk
+nodes:
+  boundary mid_col.bottom on m3 side BOTTOM
+  boundary outp_col.top on m3 side TOP
+  boundary vss_col.bottom on m3 side BOTTOM
+  pin cc.C1.a source cc.C1.a native_area off
+  pin chain.R1.a source chain.R1.a native_area off
+  via strap.outp.cc-chain/chain.R1.a.via m1 to m5 at chain.R1.a
+  via strap.outp.chain-outp_col/chain.R1.a.via m1 to m2 at chain.R1.a
+  via outp_col@strap.outp.chain-outp_col m2 to m3
+  pin chain.R1.b source chain.R1.b native_area off
+  via strap.mid.chain-mid_col/chain.R1.b.via m1 to m2 at chain.R1.b
+  via mid_col@strap.mid.chain-mid_col m2 to m3 on strap.mid.chain-mid_col/chain.R1.b.via strap.mid.chain-mid_col/chain.R1.b.via
+  pin strap.vss.body-vss_col/body.pin source chain.rail native_area off
+  via strap.vss.body-vss_col/body m1 to m2 at strap.vss.body-vss_col/body.pin
+  via vss_col@strap.vss.body-vss_col m2 to m3
+  pin cc.C1.b source cc.C1.b native_area off
+  via vss_col@strap.vss.cc-vss_col m3 to m5
+segments:
+  mid_col/bottom-chain on m3: mid_col.bottom up to mid_col@strap.mid.chain-mid_col
+  outp_col/chain-top on m3: outp_col@strap.outp.chain-outp_col up to outp_col.top
+  vss_col/body-cc on m3: vss_col@strap.vss.body-vss_col up to vss_col@strap.vss.cc-vss_col
+  vss_col/bottom-body on m3: vss_col.bottom up to vss_col@strap.vss.body-vss_col
+  strap.outp.cc-chain/chain.R1.a-cc.C1.a on m5: strap.outp.cc-chain/chain.R1.a.via up to cc.C1.a
+  strap.outp.chain-outp_col/chain.R1.a-outp_col on m2: strap.outp.chain-outp_col/chain.R1.a.via right to outp_col@strap.outp.chain-outp_col
+  strap.vss.body-vss_col/body-vss_col on m2: strap.vss.body-vss_col/body right to vss_col@strap.vss.body-vss_col
+  strap.vss.cc-vss_col/cc.C1.b-vss_col on m5: cc.C1.b right to vss_col@strap.vss.cc-vss_col
+accesses:
+exports:
+  mid at mid_col/bottom-chain
+  outp at outp_col/chain-top
+  vss at vss_col/bottom-body
+provenance:
+  mid_col.bottom: passive_straps.stk:6:17: the end of `mid_col` at the cell's bottom edge
+  outp_col.top: passive_straps.stk:8:17: the end of `outp_col` at the cell's top edge
+  vss_col.bottom: passive_straps.stk:9:17: the end of `vss_col` at the cell's bottom edge
+  cc.C1.a: passive_straps.stk:16:31: one of `cc`'s terminals of "outp"
+  chain.R1.a: passive_straps.stk:16:53: one of `chain`'s terminals of "outp"
+  strap.outp.cc-chain/chain.R1.a.via: passive_straps.stk:16:53: the via of the strap strap.outp.cc-chain on one of `chain`'s terminals of "outp"
+  strap.outp.chain-outp_col/chain.R1.a.via: passive_straps.stk:17:31: the via of the strap strap.outp.chain-outp_col on one of `chain`'s terminals of "outp"
+  outp_col@strap.outp.chain-outp_col: passive_straps.stk:17:56: the via where `outp_col` joins the strap strap.outp.chain-outp_col
+  chain.R1.b: passive_straps.stk:18:31: one of `chain`'s terminals of "mid"
+  strap.mid.chain-mid_col/chain.R1.b.via: passive_straps.stk:18:31: the via of the strap strap.mid.chain-mid_col on one of `chain`'s terminals of "mid"
+  mid_col@strap.mid.chain-mid_col: passive_straps.stk:18:55: the landing of `mid_col` on the strap strap.mid.chain-mid_col among the sets in its brackets
+  strap.vss.body-vss_col/body.pin: passive_straps.stk:19:17: the pin where the strap strap.vss.body-vss_col lands on `body`
+  strap.vss.body-vss_col/body: passive_straps.stk:19:17: the via where the strap strap.vss.body-vss_col lands on `body`
+  vss_col@strap.vss.body-vss_col: passive_straps.stk:19:36: the via where `vss_col` joins the strap strap.vss.body-vss_col
+  cc.C1.b: passive_straps.stk:20:30: one of `cc`'s terminals of "vss"
+  vss_col@strap.vss.cc-vss_col: passive_straps.stk:20:51: the via where `vss_col` joins the strap strap.vss.cc-vss_col
+  mid_col/bottom-chain: passive_straps.stk:6:17: a piece of `mid_col`
+  outp_col/chain-top: passive_straps.stk:8:17: a piece of `outp_col`
+  vss_col/body-cc: passive_straps.stk:9:17: a piece of `vss_col`
+  vss_col/bottom-body: passive_straps.stk:9:17: a piece of `vss_col`
+  strap.outp.cc-chain/chain.R1.a-cc.C1.a: passive_straps.stk:16:17: the piece of the strap strap.outp.cc-chain from one of `chain`'s terminals of "outp" up to the one of `cc`'s terminals of "outp" that faces it
+  strap.outp.chain-outp_col/chain.R1.a-outp_col: passive_straps.stk:17:17: a piece of the strap strap.outp.chain-outp_col
+  strap.vss.body-vss_col/body-vss_col: passive_straps.stk:19:17: a piece of the strap strap.vss.body-vss_col
+  strap.vss.cc-vss_col/cc.C1.b-vss_col: passive_straps.stk:20:17: a piece of the strap strap.vss.cc-vss_col
+
+== pin_landings.stk
+nodes:
+  boundary a.bottom on m3 side BOTTOM
+  boundary b.bottom on m3 side BOTTOM
+  pin top.pin source top.rail native_area off
+  pin load.vdd.sd.3 source load.vdd.sd.3 native_area auto
+  via t_vdd.vdd/load.vdd.sd.3.via m1 to m2
+  pin load.vdd.sd.4 source load.vdd.sd.4 native_area auto
+  via t_vdd.vdd/load.vdd.sd.4.via m1 to m2
+  pin load.vdd.sd.5 source load.vdd.sd.5 native_area auto
+  via t_vdd.vdd/load.vdd.sd.5.via m1 to m2
+  via a@t_vdd m2 to m3 on t_vdd.vdd/load.vdd.sd.3.via t_vdd.vdd/load.vdd.sd.5.via
+  via b@t_vdd m2 to m3 on t_vdd.vdd/load.vdd.sd.3.via t_vdd.vdd/load.vdd.sd.5.via
+segments:
+  a/bottom-t_vdd on m3: a.bottom up to a@t_vdd
+  b/bottom-t_vdd on m3: b.bottom up to b@t_vdd
+  t_vdd.vdd/load.vdd.sd.3.escape on m1: load.vdd.sd.3 down to t_vdd.vdd/load.vdd.sd.3.via
+  t_vdd.vdd/load.vdd.sd.4.escape on m1: load.vdd.sd.4 down to t_vdd.vdd/load.vdd.sd.4.via
+  t_vdd.vdd/load.vdd.sd.5.escape on m1: load.vdd.sd.5 down to t_vdd.vdd/load.vdd.sd.5.via
+  t_vdd.vdd/load.vdd.sd.3-load.vdd.sd.4 on m2: t_vdd.vdd/load.vdd.sd.3.via right to t_vdd.vdd/load.vdd.sd.4.via
+  t_vdd.vdd/load.vdd.sd.4-load.vdd.sd.5 on m2: t_vdd.vdd/load.vdd.sd.4.via right to t_vdd.vdd/load.vdd.sd.5.via
+  t_vdd.vdd/a-b on m2: a@t_vdd right to b@t_vdd
+accesses:
+  t_vdd.vdd/load.vdd.sd.3 of load.vdd.sd.3 at t_vdd.vdd/load.vdd.sd.3.via down, envelope [t_vdd.vdd/load.vdd.sd.3.via, t_vdd.vdd/load.vdd.sd.4.via, t_vdd.vdd/load.vdd.sd.5.via]
+  t_vdd.vdd/load.vdd.sd.4 of load.vdd.sd.4 at t_vdd.vdd/load.vdd.sd.4.via down, envelope [t_vdd.vdd/load.vdd.sd.3.via, t_vdd.vdd/load.vdd.sd.4.via, t_vdd.vdd/load.vdd.sd.5.via]
+  t_vdd.vdd/load.vdd.sd.5 of load.vdd.sd.5 at t_vdd.vdd/load.vdd.sd.5.via down, envelope [t_vdd.vdd/load.vdd.sd.3.via, t_vdd.vdd/load.vdd.sd.4.via, t_vdd.vdd/load.vdd.sd.5.via]
+exports:
+  vdd at top.pin
+  vdd at t_vdd.vdd/a-b
+provenance:
+  a.bottom: pin_landings.stk:6:17: the end of `a` at the cell's bottom edge
+  b.bottom: pin_landings.stk:7:17: the end of `b` at the cell's bottom edge
+  top.pin: pin_landings.stk:11:17: the pin of `top`, the port's
+  load.vdd.sd.3: pin_landings.stk:13:45: one of `load`'s contacts of "vdd"
+  t_vdd.vdd/load.vdd.sd.3.via: pin_landings.stk:13:45: the via of the wire of "vdd" on `t_vdd` over one of `load`'s contacts of "vdd"
+  load.vdd.sd.4: pin_landings.stk:13:45: one of `load`'s contacts of "vdd"
+  t_vdd.vdd/load.vdd.sd.4.via: pin_landings.stk:13:45: the via of the wire of "vdd" on `t_vdd` over one of `load`'s contacts of "vdd"
+  load.vdd.sd.5: pin_landings.stk:13:45: one of `load`'s contacts of "vdd"
+  t_vdd.vdd/load.vdd.sd.5.via: pin_landings.stk:13:45: the via of the wire of "vdd" on `t_vdd` over one of `load`'s contacts of "vdd"
+  a@t_vdd: pin_landings.stk:13:68: the landing of `a` on the wire of "vdd" on `t_vdd` among the sets in its brackets
+  b@t_vdd: pin_landings.stk:13:71: the landing of `b` on the wire of "vdd" on `t_vdd` among the sets in its brackets
+  a/bottom-t_vdd: pin_landings.stk:6:17: a piece of `a`
+  b/bottom-t_vdd: pin_landings.stk:7:17: a piece of `b`
+  t_vdd.vdd/load.vdd.sd.3.escape: pin_landings.stk:13:45: the escape from one of `load`'s contacts of "vdd" to the wire of "vdd" on `t_vdd`
+  t_vdd.vdd/load.vdd.sd.4.escape: pin_landings.stk:13:45: the escape from one of `load`'s contacts of "vdd" to the wire of "vdd" on `t_vdd`
+  t_vdd.vdd/load.vdd.sd.5.escape: pin_landings.stk:13:45: the escape from one of `load`'s contacts of "vdd" to the wire of "vdd" on `t_vdd`
+  t_vdd.vdd/load.vdd.sd.3-load.vdd.sd.4: pin_landings.stk:13:32: a piece of the wire of "vdd" on `t_vdd`
+  t_vdd.vdd/load.vdd.sd.4-load.vdd.sd.5: pin_landings.stk:13:32: a piece of the wire of "vdd" on `t_vdd`
+  t_vdd.vdd/a-b: pin_landings.stk:13:32: the piece of the wire of "vdd" on `t_vdd` between `a` and `b`, its pin
+  t_vdd.vdd/load.vdd.sd.3: pin_landings.stk:13:45: the access from the wire of "vdd" on `t_vdd` to one of `load`'s contacts of "vdd"
+  t_vdd.vdd/load.vdd.sd.4: pin_landings.stk:13:45: the access from the wire of "vdd" on `t_vdd` to one of `load`'s contacts of "vdd"
+  t_vdd.vdd/load.vdd.sd.5: pin_landings.stk:13:45: the access from the wire of "vdd" on `t_vdd` to one of `load`'s contacts of "vdd"
+
+== placed_order.stk
+refused: placed_order.stk:11:73: the rows place `pair`'s contacts of "tail" left of `tail`'s contacts of "tail", which the wire of "tail" on `t_tail` writes before it with a column between
+                t_tail := track(wire("tail", contacts(tail, "tail"), a, contacts(pair, "tail"))),
+                                                                        ^^^^^^^^^^^^^^^^^^^^^^
+
+== rails.stk
+nodes:
+  boundary far.bottom on m3 side BOTTOM
+  boundary vdd_col.top on m3 side TOP
+  pin load.vdd.sd.3 source load.vdd.sd.3 native_area auto
+  pin top/load.vdd.sd.3 source top.rail native_area off
+  pin load.vdd.sd.4 source load.vdd.sd.4 native_area auto
+  pin top/load.vdd.sd.4 source top.rail native_area off
+  pin load.vdd.sd.5 source load.vdd.sd.5 native_area auto
+  pin top/load.vdd.sd.5 source top.rail native_area off
+  pin vdd_col@top.pin source top.rail native_area off
+  via vdd_col@top m1 to m3 at vdd_col@top.pin
+  pin top.right_end source top.rail native_area off
+  boundary top.right on m1 side RIGHT
+  pin tail.vss.sd.2 source tail.vss.sd.2 native_area auto
+  pin ground/tail.vss.sd.2 source ground.rail native_area off
+  pin tail.vss.sd.3 source tail.vss.sd.3 native_area auto
+  pin ground/tail.vss.sd.3 source ground.rail native_area off
+  via far@ground m1 to m3
+  pin vss_in@ground.pin source ground.rail native_area off
+  via vss_in@ground m1 to m2 at vss_in@ground.pin
+  via near@ground m1 to m3
+  pin ground.left_end source ground.rail native_area off
+  boundary ground.left on m1 side LEFT
+  pin ground.right_end source ground.rail native_area off
+  boundary ground.right on m1 side RIGHT
+segments:
+  far/bottom-ground on m3: far.bottom up to far@ground
+  vdd_col/top-top on m3: vdd_col@top up to vdd_col.top
+  top/load.vdd.sd.3.strap on m1: load.vdd.sd.3 up to top/load.vdd.sd.3
+  top/load.vdd.sd.4.strap on m1: load.vdd.sd.4 up to top/load.vdd.sd.4
+  top/load.vdd.sd.5.strap on m1: load.vdd.sd.5 up to top/load.vdd.sd.5
+  top/right_end-right on m1: top.right_end right to top.right, continues
+  ground/tail.vss.sd.2.strap on m1: tail.vss.sd.2 down to ground/tail.vss.sd.2
+  ground/tail.vss.sd.3.strap on m1: tail.vss.sd.3 down to ground/tail.vss.sd.3
+  ground/left_end-far on m1: ground.left_end left to far@ground, continues
+  ground/far-left on m1: far@ground left to ground.left, continues
+  ground/right_end-near on m1: ground.right_end right to near@ground, continues
+  ground/near-right on m1: near@ground right to ground.right, continues
+accesses:
+exports:
+  vss at far/bottom-ground
+  vdd at vdd_col/top-top, its whole straight run
+  vdd at top/right_end-right
+  vss at ground/far-left
+provenance:
+  far.bottom: rails.stk:5:17: the end of `far` at the cell's bottom edge
+  vdd_col.top: rails.stk:7:17: the end of `vdd_col` at the cell's top edge
+  load.vdd.sd.3: rails.stk:13:36: one of `load`'s contacts of "vdd"
+  top/load.vdd.sd.3: rails.stk:13:36: the pin of `top` where one of `load`'s contacts of "vdd" is strapped to it
+  load.vdd.sd.4: rails.stk:13:36: one of `load`'s contacts of "vdd"
+  top/load.vdd.sd.4: rails.stk:13:36: the pin of `top` where one of `load`'s contacts of "vdd" is strapped to it
+  load.vdd.sd.5: rails.stk:13:36: one of `load`'s contacts of "vdd"
+  top/load.vdd.sd.5: rails.stk:13:36: the pin of `top` where one of `load`'s contacts of "vdd" is strapped to it
+  vdd_col@top.pin: rails.stk:13:59: the pin of `top` where `vdd_col` lands on `top`
+  vdd_col@top: rails.stk:13:59: the via where `vdd_col` lands on `top`
+  top.right_end: rails.stk:13:17: the pin at `top`'s right end
+  top.right: rails.stk:13:17: the end of `top`'s metal at the cell's right edge
+  tail.vss.sd.2: rails.stk:19:21: one of `tail`'s contacts of "vss"
+  ground/tail.vss.sd.2: rails.stk:19:21: the pin of `ground` where one of `tail`'s contacts of "vss" is strapped to it
+  tail.vss.sd.3: rails.stk:19:21: one of `tail`'s contacts of "vss"
+  ground/tail.vss.sd.3: rails.stk:19:21: the pin of `ground` where one of `tail`'s contacts of "vss" is strapped to it
+  far@ground: rails.stk:20:21: the via where `far` lands on `ground`
+  vss_in@ground.pin: rails.stk:21:21: the pin of `ground` where `vss_in` lands on `ground`
+  vss_in@ground: rails.stk:21:21: the via where `vss_in` lands on `ground`
+  near@ground: rails.stk:22:21: the via where `near` lands on `ground`
+  ground.left_end: rails.stk:17:17: the pin at `ground`'s left end
+  ground.left: rails.stk:17:17: the end of `ground`'s metal at the cell's left edge
+  ground.right_end: rails.stk:17:17: the pin at `ground`'s right end
+  ground.right: rails.stk:17:17: the end of `ground`'s metal at the cell's right edge
+  far/bottom-ground: rails.stk:5:17: a piece of `far`
+  vdd_col/top-top: rails.stk:7:17: a piece of `vdd_col`
+  top/load.vdd.sd.3.strap: rails.stk:13:36: the strap on m1 from one of `load`'s contacts of "vdd" to `top`
+  top/load.vdd.sd.4.strap: rails.stk:13:36: the strap on m1 from one of `load`'s contacts of "vdd" to `top`
+  top/load.vdd.sd.5.strap: rails.stk:13:36: the strap on m1 from one of `load`'s contacts of "vdd" to `top`
+  top/right_end-right: rails.stk:13:17: `top`'s metal taken on beyond its right end
+  ground/tail.vss.sd.2.strap: rails.stk:19:21: the strap on m1 from one of `tail`'s contacts of "vss" to `ground`
+  ground/tail.vss.sd.3.strap: rails.stk:19:21: the strap on m1 from one of `tail`'s contacts of "vss" to `ground`
+  ground/left_end-far: rails.stk:17:17: `ground`'s metal taken on beyond its left end
+  ground/far-left: rails.stk:17:17: `ground`'s metal taken on beyond its left end
+  ground/right_end-near: rails.stk:17:17: `ground`'s metal taken on beyond its right end
+  ground/near-right: rails.stk:17:17: `ground`'s metal taken on beyond its right end
+
+== straps.stk
+nodes:
+  boundary vss_col.bottom on m3 side BOTTOM
+  pin load.outn.sd.1 source load.outn.sd.1 native_area auto
+  pin load.outn.gate.0 source load.outn.gate.0 native_area auto
+  junction strap.outn.load-load.gate/load.outn.sd.1.joint on m1
+  pin pair.outn.sd.2 source pair.outn.sd.2 native_area auto
+  pin load.outp.sd.2 source load.outp.sd.2 native_area auto
+  pin pair.outp.sd.3 source pair.outp.sd.3 native_area auto
+  pin strap.vss.ground-vss_col/ground.pin source ground.rail native_area off
+  via strap.vss.ground-vss_col/ground m1 to m2 at strap.vss.ground-vss_col/ground.pin
+  via shield@strap.vss.ground-vss_col m2 to m3
+  via vss_col@strap.vss.ground-vss_col m2 to m3
+segments:
+  vss_col/bottom-ground on m3: vss_col.bottom up to vss_col@strap.vss.ground-vss_col
+  strap.outn.load-load.gate/load.outn.sd.1 on m1: load.outn.sd.1 up to strap.outn.load-load.gate/load.outn.sd.1.joint
+  strap.outn.load-load.gate/load.outn.sd.1-load.outn.gate.0 on m1: strap.outn.load-load.gate/load.outn.sd.1.joint right to load.outn.gate.0
+  strap.outn.load-pair/pair.outn.sd.2-load.outn.sd.1 on m1: pair.outn.sd.2 up to load.outn.sd.1
+  strap.outp.load-pair/pair.outp.sd.3-load.outp.sd.2 on m1: pair.outp.sd.3 up to load.outp.sd.2
+  strap.vss.ground-vss_col/ground-shield on m2: strap.vss.ground-vss_col/ground right to shield@strap.vss.ground-vss_col
+  strap.vss.ground-vss_col/shield-vss_col on m2: shield@strap.vss.ground-vss_col right to vss_col@strap.vss.ground-vss_col
+accesses:
+exports:
+  vss at vss_col/bottom-ground
+provenance:
+  vss_col.bottom: straps.stk:8:17: the end of `vss_col` at the cell's bottom edge
+  load.outn.sd.1: straps.stk:18:31: one of `load`'s contacts of "outn"
+  load.outn.gate.0: straps.stk:18:55: one of `load`'s gate straps of "outn"
+  strap.outn.load-load.gate/load.outn.sd.1.joint: straps.stk:18:31: the joint of the diode strap.outn.load-load.gate beside one of `load`'s contacts of "outn", at its gate straps' height
+  pair.outn.sd.2: straps.stk:19:55: one of `pair`'s contacts of "outn"
+  load.outp.sd.2: straps.stk:20:31: one of `load`'s contacts of "outp"
+  pair.outp.sd.3: straps.stk:20:55: one of `pair`'s contacts of "outp"
+  strap.vss.ground-vss_col/ground.pin: straps.stk:21:17: the pin where the strap strap.vss.ground-vss_col lands on `ground`
+  strap.vss.ground-vss_col/ground: straps.stk:21:17: the via where the strap strap.vss.ground-vss_col lands on `ground`
+  shield@strap.vss.ground-vss_col: straps.stk:21:38: the via where `shield` joins the strap strap.vss.ground-vss_col
+  vss_col@strap.vss.ground-vss_col: straps.stk:21:46: the via where `vss_col` joins the strap strap.vss.ground-vss_col
+  vss_col/bottom-ground: straps.stk:8:17: a piece of `vss_col`
+  strap.outn.load-load.gate/load.outn.sd.1: straps.stk:18:31: the diode strap.outn.load-load.gate's strap from one of `load`'s contacts of "outn" to its gate straps
+  strap.outn.load-load.gate/load.outn.sd.1-load.outn.gate.0: straps.stk:18:17: a piece of the diode strap.outn.load-load.gate's bus
+  strap.outn.load-pair/pair.outn.sd.2-load.outn.sd.1: straps.stk:19:17: the piece of the strap strap.outn.load-pair from one of `pair`'s contacts of "outn" up to the one of `load`'s contacts of "outn" that faces it
+  strap.outp.load-pair/pair.outp.sd.3-load.outp.sd.2: straps.stk:20:17: the piece of the strap strap.outp.load-pair from one of `pair`'s contacts of "outp" up to the one of `load`'s contacts of "outp" that faces it
+  strap.vss.ground-vss_col/ground-shield: straps.stk:21:17: a piece of the strap strap.vss.ground-vss_col
+  strap.vss.ground-vss_col/shield-vss_col: straps.stk:21:17: a piece of the strap strap.vss.ground-vss_col
 
 == terminals.stk
 nodes:
@@ -228,3 +871,16 @@ provenance:
   t_outp.outp/pair.outp.sd.3.escape: terminals.stk:9:46: the escape from one of `pair`'s contacts of "outp" to the wire of "outp" on `t_outp`
   t_outp.outp/pair.outp.sd.3-chain.R1.a: terminals.stk:9:33: a piece of the wire of "outp" on `t_outp`
   t_outp.outp/pair.outp.sd.3: terminals.stk:9:46: the access from the wire of "outp" on `t_outp` to one of `pair`'s contacts of "outp"
+
+== unfaced.stk
+refused: unfaced.stk:14:31: pair.tail.sd.4 of `pair`'s contacts of "tail" faces none of `tail`'s contacts of "tail" as the rows are placed, where a strap between rows joins each to the one that faces it
+                strap("tail", contacts(pair, "tail"), contacts(tail, "tail")),
+                              ^^^^^^^^^^^^^^^^^^^^^^
+refused: unfaced.stk:14:31: pair.tail.sd.6 of `pair`'s contacts of "tail" faces none of `tail`'s contacts of "tail" as the rows are placed, where a strap between rows joins each to the one that faces it
+                strap("tail", contacts(pair, "tail"), contacts(tail, "tail")),
+                              ^^^^^^^^^^^^^^^^^^^^^^
+
+== wire_no_piece.stk
+refused: wire_no_piece.stk:12:33: a wire's pin is no piece of its run as the expansion draws it
+                t_bias := track(wire("bias", [gate(tail, "bias"), bias_col], pin = True)),
+                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

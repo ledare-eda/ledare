@@ -1,0 +1,25 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(top, load, pair, tail, ground),
+                right_end(top, load, pair, tail, ground),
+                shield := column("vss"),
+                vss_col := column("vss", to = "bottom", pin = "bottom"),
+            ],
+            rows = [
+                top := rail("vdd"),
+                load := row("M3 M4", sd = "down"),
+                pair := row("M1 M2", sd = "up"),
+                tail := row("M0", sd = "up"),
+                ground := rail("vss"),
+            ],
+            straps = [
+                strap("outn", contacts(load, "outn"), gate(load, "outn")),
+                strap("outn", contacts(load, "outn"), contacts(pair, "outn")),
+                strap("outp", contacts(load, "outp"), contacts(pair, "outp")),
+                strap("vss", ground, shield, vss_col, layer = "m2"),
+            ],
+        ),
+    ],
+)
