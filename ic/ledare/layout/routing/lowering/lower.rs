@@ -1,28 +1,27 @@
-//! The lowering as a program, in Rust (proposals/lowering_in_rust.md, "The
-//! program"), which replaces lower.py at the swap: it reads a request
+//! The lowering as a program (proposals/lowering_in_rust.md, "The
+//! program"; routing.md, "Lowering a request"): it reads a request
 //! (lowering.proto's `LoweringRequest`), lowers it, and writes its result
 //! (`Result`):
 //!
-//!     bazel run //ic/ledare/layout/routing/lowering:lower_rust -- \
+//!     bazel run //ic/ledare/layout/routing/lowering:lower -- \
 //!         [--trace=<dir>] <request> <result>
 //!
 //! Each is a binary protobuf file, its path relative to where `bazel run`
-//! was invoked, or `-` for stdin or stdout, as lower.py takes them. With
-//! `--trace`, each request of the lowering writes its trace (trace.proto) to
-//! `<dir>/<n>.<entry>.binpb`, numbered in the order in which they began, its
-//! header first and each event appended as it happens (`traces::Events`),
-//! so that a trace cut short decodes as its events so far.
+//! was invoked, or `-` for stdin or stdout. It is the lowering's interface
+//! for every caller, `Layout`'s own process among them, which runs it as a
+//! process of its own on each request, the request on stdin and the result
+//! on stdout (routing/lowered.py). With `--trace`, each request of the
+//! lowering writes its trace (trace.proto) to `<dir>/<n>.<entry>.binpb`,
+//! numbered in the order in which they began, its header first and each
+//! event appended as it happens (`traces::Events`), so that a trace cut
+//! short decodes as its events so far.
 //!
-//! During the port it lowers each request as far as the port goes (the
-//! crate `passes`): it reads the request, refuses a malformed one as
-//! lower.py does, in its words, begins the request's trace, and writes its
-//! result, a drawing, a decision, a room, none, or the failure that it meets
-//! on the way, the Python's; past what is ported, a matched device's first
-//! cut (step 8b), it stops, saying `lower: <entry> not yet ported`, exit 3,
-//! which the comparison (compare.py) counts by entry. That line and its
-//! handling go at the swap (lowering_in_rust.md, step 10).
+//! It reads the request, refuses a malformed one in the words of the
+//! messages' conversion, begins the request's trace, lowers it (the crate
+//! `passes`), and writes its result, a drawing, a decision, a room, none,
+//! or the failure that it meets on the way.
 //!
-//! Its exit status is lower.py's:
+//! Its exit status is numbered as the solver's kernel numbers its own:
 //!
 //! - 0: the result is written, a failure among them;
 //! - 1: the request is malformed: its bytes don't decode, its kind is
@@ -30,8 +29,7 @@
 //!   says;
 //! - 2: the command line is wrong;
 //! - 3: a bug, a panic, whose message stderr gives, and no result is
-//!   written, as where the result holds what no message may; during the
-//!   port, a request that it can't lower yet;
+//!   written, as where the result holds what no message may;
 //! - 4: its own I/O failed: it couldn't read the request, or write the
 //!   result or a trace.
 //!
@@ -243,19 +241,16 @@ impl Events for Tracing {
     }
 }
 
-/// Why a request wasn't lowered: an entry that isn't ported yet as far
-/// as the request goes, by its name; its trace that couldn't be written;
-/// or a result that no message holds, in the encoder's words (lower.py's
+/// Why a request wasn't lowered: its trace that couldn't be written; or a
+/// result that no message holds, in the encoder's words (lower.py's
 /// traceback, exit 3).
 enum Stopped {
-    NotYet(&'static str),
     Trace(io::Error),
     Unwritable(String),
 }
 
 /// The result of lowering `request`, its traces written to `traces`: what
-/// its entry gave, or the failure that it met (lower.py's `lowered`). During
-/// the port an entry stops past what is ported.
+/// its entry gave, or the failure that it met (lower.py's `lowered`).
 fn lowered(request: Converted, traces: &mut Option<Traces>) -> Result<lowering::Result, Stopped> {
     let entry = request.entry();
     let mut tracing = Tracing {
@@ -286,7 +281,6 @@ fn lowered(request: Converted, traces: &mut Option<Traces>) -> Result<lowering::
         Err(passes::Stopped::Failed(failure)) => Given::Failure(Box::new(
             messages::failure_message(&failure).map_err(Stopped::Unwritable)?,
         )),
-        Err(passes::Stopped::NotYet) => return Err(Stopped::NotYet(entry)),
     };
     Ok(lowering::Result {
         result: Some(given),
@@ -350,10 +344,6 @@ fn run(
     });
     let result = match lowered(request, &mut traces) {
         Ok(result) => result,
-        Err(Stopped::NotYet(entry)) => {
-            let _ = writeln!(err, "lower: {entry} not yet ported");
-            return BUG;
-        }
         Err(Stopped::Trace(error)) => {
             let directory = traces.map(|t| t.directory).unwrap_or_default();
             let _ = writeln!(err, "lower: can't write {}: {error}", directory.display());

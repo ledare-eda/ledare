@@ -1331,18 +1331,20 @@ layouts across all future PDK and framework changes.
 
 ## Lowering a request
 
-The lowering is a program as well as a library: `lower` reads a request and
-writes its result, each a binary protobuf file of
-`routing/lowering/lowering.proto`:
+The lowering is a program: `lower` reads a request and writes its result, each a
+binary protobuf file of `routing/lowering/lowering.proto`:
 
 ```sh
 bazel run //ic/ledare/layout/routing/lowering:lower -- request.binpb result.binpb
 ```
 
 Its paths are relative to where `bazel run` was invoked, and `-` reads stdin or
-writes stdout. It is the lowering's interface for every caller but the layout's
-own process, which calls the library's entries in it. A request
-(`LoweringRequest`) is one of the four that the entries take:
+writes stdout; `--trace=<dir>` writes each request's trace there
+(`trace.proto`). It is the lowering's interface for every caller, the layout's
+own process among them, which runs it as a process of its own on each request,
+the request on stdin and the result on stdout (`routing.lowered`), and raises a
+failure of the class that the lowering raised. A request (`LoweringRequest`) is
+one of the four that the entries take:
 
 - `first`, a first request (`Request`, `passes.first`): the PDK's descriptor,
   the schematic's module and its ports' edges, the statements, the placed
@@ -1376,14 +1378,32 @@ Its exit status is numbered as the solver's kernel numbers its own:
   the messages' own rules is malformed before the lowering sees it, though the
   library would refuse it in its own words: a graph that repeats a spacing's
   name is refused as
-  `request.graph: graph.spacings: the name 'apart' repeats, ...`, where the
-  library says `spacing 'apart': spacings need unique, nonempty names`
-  (authoring_test's case);
+  `request.graph: graph.spacings: the name 'apart' repeats, ...`, which a
+  layout's lowering raises as a `LayoutError` in those words, where the Python
+  library said `spacing 'apart': spacings need unique, nonempty names`
+  (authoring_test's case), and so for each name that the lowering asks to be
+  unique: the nodes' and segments' together, the correspondences', the native
+  accesses', the widths' and the same metals' (lowered_test's cases). A layout's
+  lowering refuses too, as a `LayoutError` in the message's words, a graph's
+  record that its message can't hold, a word that its enum doesn't hold, as it
+  encodes the request: a same metal's coverage "half" is refused as
+  `coverage 'half': not one of none, equal`, where the Python library said
+  `same_metal off: ...: coverage='half': say "none", ...`, and so a segment's
+  direction, a boundary's or a native access's side, an order's direction, a
+  pin's native area and a correspondence's transform or free axis outside their
+  words, an object's role outside its words, a pin shape's source that is none
+  of cell.proto's and a pair or a landing of other than two names; and, in any
+  value of a first request's, a drawing request's or a room's but the
+  statements', a whole number past the 64 bits in which its message holds it,
+  but a conflict's factors, or a str that doesn't encode to UTF-8, in words that
+  name the field and its bound (proposals/lowering_in_rust.md, step 10b, lists
+  each);
 - 2: its command line is wrong;
-- 3: the entry raised what is none of the lowering's failures, an unexpected
-  exception, a bug, whose traceback stderr gives, and it wrote no result; so too
+- 3: a bug, a panic, whose message stderr gives, and it wrote no result; so too
   where its result holds what no message may, a conflict's factor of more than
-  the 4,300 digits that the result's decoding takes, which stderr says;
+  the 4,300 digits that the result's decoding takes, which stderr says. A
+  layout's lowering raises it as `routing.lowered.ProgramError`, as it does a
+  signal that ends the program, such as an abort of the solver's;
 - 4: it couldn't read the request or write the result.
 
 It writes a result whole or not at all: to a file beside the result's, which

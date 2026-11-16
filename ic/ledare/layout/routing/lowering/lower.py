@@ -1,9 +1,12 @@
-"""The lowering as a program, the lowering's interface for every caller but
-`Layout`'s own process (ic/ledare/docs/routing.md, "Lowering a request"):
-it reads a request (lowering.proto's `LoweringRequest`), lowers it, and
-writes its result (`Result`):
+"""The Python lowering as a program, which the Rust program (lower.rs,
+`:lower`) replaced as the lowering's interface for every caller
+(ic/ledare/docs/routing.md, "Lowering a request"), and which goes with the
+Python lowering (proposals/lowering_in_rust.md, step 10c): it reads a
+request (lowering.proto's `LoweringRequest`), lowers it, and writes its
+result (`Result`):
 
-    bazel run //ic/ledare/layout/routing/lowering:lower -- <request> <result>
+    bazel run //ic/ledare/layout/routing/lowering:lower_python -- \
+        <request> <result>
 
 Each is a binary protobuf file, its path relative to where `bazel run` was
 invoked, or `-` for stdin or stdout. A request is one of the four that the

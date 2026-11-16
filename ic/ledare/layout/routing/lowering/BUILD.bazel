@@ -195,6 +195,7 @@ py_test(
         "//ic/ledare/layout:cell_py_pb2",
         "//ic/ledare/layout:cells",
         "//ic/ledare/layout:statements",
+        "//ic/ledare/layout/routing",
         "//ic/ledare/layout/routing:ir",
         "//ic/ledare/layout/routing/pictures:fixture_goldens",
         "//ic/ledare/layout/rows:placed_py_pb2",
@@ -249,6 +250,7 @@ py_test(
     size = "small",
     srcs = ["tracing_test.py"],
     deps = [
+        ":in_process",
         ":lowering",
         ":trace_py_pb2",
         ":tracing",
@@ -271,6 +273,7 @@ py_binary(
     testonly = True,
     srcs = ["trace_fixtures.py"],
     deps = [
+        ":in_process",
         ":trace_py_pb2",
         ":tracing",
         "//ic/ledare/layout/routing/pictures:fixture_goldens",
@@ -363,7 +366,7 @@ py_test(
     size = "small",
     srcs = ["imports_test.py"],
     deps = [
-        ":lower",
+        ":lower_python",
         ":lowering",
     ],
 )
@@ -410,8 +413,6 @@ cc_binary(
     ],
 )
 
-# Named by the checks that a program which draws nothing carries no
-# drawing (ic/ledare/ledare.bzl, ic/ledare/signoff/heavy.bzl).
 native_extension(
     name = "cpsat_extension",
     extension = ":_cpsat.so",
@@ -699,6 +700,7 @@ py_test(
     deps = [
         ":cpsat",
         ":lowering",
+        ":lowering_py_pb2",
         "//ic/ledare/layout",
         "//ic/ledare/layout:cells",
         "//ic/ledare/layout/devices",
@@ -801,10 +803,12 @@ py_test(
     size = "small",
     srcs = ["notch_test.py"],
     deps = [
+        ":in_process",
         ":lowering",
         ":notch_case",
         "//ic/ledare/layout",
         "//ic/ledare/layout:cells",
+        "//ic/ledare/layout/routing",
         "//ic/ledare/pdk:gf180mcuD_descriptor",
         "//ic/ledare/pdk:sky130A_descriptor",
     ],
@@ -1155,11 +1159,11 @@ py_binary(
         "compare.py",
         "compare_main.py",
     ],
-    data = [":lower_rust"],
+    data = [":lower"],
     main = "compare_main.py",
     deps = [
         ":comparison_py_pb2",
-        ":lower",
+        ":lower_python",
         ":lowering",
         ":lowering_corpus_py_pb2",
         ":lowering_py_pb2",
@@ -1188,13 +1192,13 @@ py_test(
     data = [
         ":corpus_whole",
         ":lower",
-        ":lower_rust",
+        ":lower_python",
     ],
     tags = ["cpu:4"],
     deps = [
         ":compare",
         ":comparison_py_pb2",
-        ":lower",
+        ":lower_python",
         ":lowering",
         ":lowering_corpus_py_pb2",
         ":lowering_py_pb2",
@@ -1208,16 +1212,16 @@ py_test(
     ],
 )
 
-# The lowering as a program in Rust (lower.rs), which replaces `:lower` at the
-# swap, private to the package and the comparison until then: it reads a
-# request, refuses a malformed one in lower.py's words, lowers it (the crate
-# `passes`) and writes its result, the failure that it meets on the way among
-# them, with its trace. Its line for an entry that stops where the port
-# hasn't reached, "lower: <entry> not yet ported", exit 3, which no entry
-# reaches since step 8b, goes at the swap (step 10). Built in OR-Tools'
-# configuration, as it links the solver.
+# The lowering as a program (lower.rs; routing.md, "Lowering a request"),
+# the lowering's interface for every caller, `Layout`'s own process among
+# them, which runs it on each request (routing/lowered.py): `bazel run` with
+# a LoweringRequest's file and the Result's to write. It reads a request,
+# refuses a malformed one in the messages' conversion's words, lowers it
+# (the crate `passes`) and writes its result, the failure that it meets on
+# the way among them, with its trace where it is asked for one. Built in
+# OR-Tools' configuration, as it links the solver.
 rust_binary(
-    name = "lower_rust_binary",
+    name = "lower_binary",
     srcs = [
         "lower.rs",
         "lower_tests.rs",
@@ -1239,9 +1243,9 @@ rust_binary(
 )
 
 native_binary(
-    name = "lower_rust",
-    binary = ":lower_rust_binary",
-    visibility = ["//visibility:private"],
+    name = "lower",
+    binary = ":lower_binary",
+    visibility = ["//visibility:public"],
 )
 
 # Its command line, exit statuses and writes, as lower.py's, a failure and no
@@ -1250,10 +1254,10 @@ native_binary(
 rust_test(
     name = "lower_rust_unit_test",
     size = "small",
-    crate = ":lower_rust_binary",
+    crate = ":lower_binary",
     data = [
         ":drawing_binpb",
-        ":lower_rust_binary",
+        ":lower_binary",
         ":room_request_binpb",
         "//ic/ledare/pdk:sky130A_descriptor_binpb",
     ],
@@ -1287,7 +1291,7 @@ native_clippy(
 
 native_clippy(
     name = "lower_rust_clippy",
-    crate = ":lower_rust_binary",
+    crate = ":lower_binary",
 )
 
 # The replay's refusals of a path that doesn't exist and of a selection
@@ -2307,7 +2311,7 @@ py_binary(
     srcs = ["room_cases.py"],
     visibility = ["//visibility:private"],
     deps = [
-        ":lower",
+        ":lower_python",
         ":lowering",
         ":lowering_py_pb2",
         ":recording",
@@ -2346,7 +2350,7 @@ py_binary(
     srcs = ["decided_cases.py"],
     visibility = ["//visibility:private"],
     deps = [
-        ":lower",
+        ":lower_python",
         ":lowering",
         ":lowering_corpus_py_pb2",
         ":lowering_py_pb2",
@@ -3027,7 +3031,7 @@ py_test(
         "testdata/rows.txtpb",
     ],
     deps = [
-        ":lower",
+        ":lower_python",
         ":lowering",
         ":lowering_py_pb2",
         "//ic/ledare/layout",
@@ -3078,7 +3082,7 @@ py_test(
     srcs = ["assembled_test.py"],
     data = ["testdata/drawing.txtpb"],
     deps = [
-        ":lower",
+        ":lower_python",
         ":lowering",
         ":lowering_py_pb2",
         "//ic/ledare/layout:cells",
@@ -3104,7 +3108,7 @@ py_test(
     size = "small",
     srcs = ["past_64_bits_test.py"],
     deps = [
-        ":lower",
+        ":lower_python",
         ":lowering",
         ":lowering_py_pb2",
         "//ic/ledare/circuit:circuit_py_pb2",
@@ -3128,13 +3132,16 @@ py_test(
     deps = [":lowering"],
 )
 
-# The lowering as a program, its interface for every caller but `Layout`'s
-# own process (lower.py; routing.md, "Lowering a request"): `bazel run` with
-# a LoweringRequest's file and the Result's to write.
+# The Python lowering as a program (lower.py), which `:lower` replaced as
+# the lowering's program (proposals/lowering_in_rust.md, step 10b), and
+# which goes with the Python lowering (step 10c): the comparison and the
+# recorder run its function in their process (`lowered`), and its own test
+# and the curated corpus's run it as a program.
 py_binary(
-    name = "lower",
+    name = "lower_python",
     srcs = ["lower.py"],
-    visibility = ["//visibility:public"],
+    main = "lower.py",
+    visibility = ["//ic/framework_tests:__pkg__"],
     deps = [
         ":lowering",
         ":lowering_py_pb2",
@@ -3150,9 +3157,9 @@ py_test(
     name = "lower_test",
     size = "small",
     srcs = ["lower_test.py"],
-    data = [":lower"],
+    data = [":lower_python"],
     deps = [
-        ":lower",
+        ":lower_python",
         ":lowering",
         ":lowering_py_pb2",
         "//ic/ledare:units",
@@ -3182,8 +3189,25 @@ py_proto_library(
     deps = [":lowering_corpus_proto"],
 )
 
+# The caller's side's lowerings by the Python library in its process
+# (in_process.py), for what observes the Python library while a layout
+# draws, the test-only hook's test and its tool and the white-box tests that
+# patch its internals, until it goes (proposals/lowering_in_rust.md, step
+# 10c).
+py_library(
+    name = "in_process",
+    testonly = True,
+    srcs = ["in_process.py"],
+    deps = [
+        ":lower_python",
+        "//ic/ledare/layout/routing",
+    ],
+)
+
 # The lowering's requests as its callers make them, recorded as the program
-# reads them (recording.py), for the corpus's recorder.
+# reads them (recording.py), for the corpus's recorder: those that the
+# caller's side hands the program, and those that reach the library's
+# entries.
 py_library(
     name = "recording",
     testonly = True,
@@ -3191,6 +3215,7 @@ py_library(
     deps = [
         ":lowering",
         ":lowering_py_pb2",
+        "//ic/ledare/layout/routing",
     ],
 )
 
@@ -3244,12 +3269,12 @@ py_test(
     srcs = ["lowering_corpus_test.py"],
     data = _CORPUS + [
         ":corpus_whole",
-        ":lower",
+        ":lower_python",
     ],
     tags = ["cpu:2"],
     deps = [
         ":corpus",
-        ":lower",
+        ":lower_python",
         ":lowering_corpus_py_pb2",
         ":lowering_py_pb2",
         "//ic/ledare/pdk:pdk_py_pb2",
@@ -3280,7 +3305,7 @@ py_library(
         "metric_corpus.binpb",
         "testdata/drawing.txtpb",
         "testdata/rows.txtpb",
-        ":lower",
+        ":lower_python",
         "//tools/magic",
         "@eda//:netgen",
     ],
@@ -3289,7 +3314,8 @@ py_library(
         ":array_conformance_py",
         ":cluster_cases",
         ":cpsat",
-        ":lower",
+        ":in_process",
+        ":lower_python",
         ":lowering",
         ":lowering_py_pb2",
         ":message_edits",

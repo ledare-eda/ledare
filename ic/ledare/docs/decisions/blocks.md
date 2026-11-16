@@ -691,8 +691,14 @@ modules are `layout.layout` and the public routing packages,
 and `eval` and the simulator's immediate API; code that reads files is testonly,
 which block code can't depend on; the spec's determinism test builds the circuit
 twice; and ty checks it, warnings as errors. The checks catch mistakes, not
-determined circumvention. *Rejected:* relying on convention (a side effect
-breaks caching silently, far from the code that caused it).
+determined circumvention. The rule is block code's, which the purity test reads:
+Ledare's own code that a block calls may run a program that is a deterministic
+function of its input, run hermetically from the runfiles, as the layout's
+lowering of its routing runs the lowering's program on each request
+(authored_routing.md, "The lowering is a pure function from data to data, ..."),
+which is no breach of it, as the action that draws the layout stays a function
+of its inputs, which Bazel caches. *Rejected:* relying on convention (a side
+effect breaks caching silently, far from the code that caused it).
 
 **Optimizers live outside generators.** Sizing is an external search over the
 parameters that a block declares, ranked by its spec's margins. Generators never

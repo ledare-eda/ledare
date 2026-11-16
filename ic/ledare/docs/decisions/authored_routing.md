@@ -326,40 +326,56 @@ from a name's spelling. Protobuf messages are the boundary (the proposal's step
 11), and the code keeps frozen dataclasses: a message's class isn't hashable,
 and the code tells the IR's kinds apart by their types; an order that the
 solve's tie-breaks read, the graph's or the netlist's, a message keeps in a
-repeated field. The program on the messages (`lower`, lower.py) is the
-lowering's interface for every caller but the layout's own process, which calls
-the library's entries in it: it reads any of the four requests and writes the
-entry's result or failure, a request that the messages can't carry malformed,
-and an exception that is none of the lowering's failures a bug's, with no result
-(routing.md, "Lowering a request"). A change adds nothing that the lowering
-writes outside its result, or reads of its caller but the request: the
-lowering's library (`routing/lowering/`, whose entries are `passes.first`,
-`passes.drawing`, `passes.room_of` and `passes.needed_room`) imports none of
-layout.py, techniques.py and the rows' placement (its `imports_test`), and
-builds its `Tech` from the request's PDK descriptor, not the caller's, whose own
-options (`Tech.least_rows`) are the rows' placement's; the caller's side, which
-builds the requests from its snapshot (`request_of`, its rows by `rows_of`),
-places the rows between them, builds its own types from the drawing
-(`DrawnGraph`, `Routed`) and holds the room's request as a function on its
-error, is `routing/lowered.py`'s (`lower`). *Rejected:* drawing into the
-`Layout` with an undo for each trial, as before step 2 (what a trial leaves
-behind makes the drawing depend on the trials before it, and derived gaps would
-then draw otherwise than stated, "A gap between native rows is pinned, ..."); a
-copy of the `Layout` for each trial (a cell copied a trial, the result still
-read from a mutable object); the failed lowering's constraints in a list that
-the loops pass for it to fill (an output parameter); the caller's objects as the
-input, as step 2 left them (a snapshot holds identities, the layout's `Tech` and
-the rows' declarations, which no other program can read, and the input is
-whatever the code reaches, not a stated list); the rows' placement in the
-lowering, their declarations in the request (one request, but the placement's
-code in the program and an input shaped by the declarations); the rows moved as
-data between the passes (not exact: a ring's columns gain contacts as the rows
-part, and the latch-up check and the placement's refusals wouldn't run); the
-messages as the code's types (above); the conflict and the work limit as result
-values in the code (each raise and catch changed, for what the boundary's
-message holds); the caller's error a subclass (a type that `located`, `noted`,
-`whatever_the_gaps` and each catch would keep, for a slot that the solve's own
-errors leave empty too).
+repeated field. The program on the messages (`lower`, lower.rs) is the
+lowering's interface for every caller, the layout's own process among them,
+which runs it as a process of its own on each request, the request on its stdin
+and the result on its stdout (`routing/lowered.py`'s `result_of`): a layout runs
+the very program that users run, no extension carries the lowering, so that a
+change to it reruns only what lowers, and an abort of the solver's is the
+caller's error rather than the end of its process
+(proposals/lowering_in_rust.md, Decided 13). It reads any of the four requests
+and writes the entry's result or failure, which the caller raises again of the
+class that the lowering raised (`messages.error_of_message`); a request that the
+messages can't carry is malformed, which the caller raises as a `LayoutError` in
+the conversion's words; and a bug's panic writes no result, which the caller
+raises as `ProgramError` (routing.md, "Lowering a request"). A process costs its
+start, the request's encoding and decoding, the rules built from the descriptor
+and the result's way back: over the full recording's 2,262 requests, 24 s
+against the lowering's own 683 s (proposals/lowering_in_rust.md, step 10b). A
+change adds nothing that the lowering writes outside its result, or reads of its
+caller but the request: the lowering's library (`routing/lowering/`, whose
+entries are `passes.first`, `passes.drawing`, `passes.room_of` and
+`passes.needed_room`) imports none of layout.py, techniques.py and the rows'
+placement (its `imports_test`), and builds its `Tech` from the request's PDK
+descriptor, not the caller's, whose own options (`Tech.least_rows`) are the
+rows' placement's; the caller's side, which builds the requests from its
+snapshot (`request_of`, its rows by `rows_of`), places the rows between them,
+runs the program on each, builds its own types from the drawing (`DrawnGraph`,
+`Routed`) and holds the room's request as a function on its error, is
+`routing/lowered.py`'s (`lower`). *Rejected:* the program's crate in the
+caller's process, a PyO3 extension of its own (`_lowering`, built as `_cpsat.so`
+is, as `_core` isn't built in OR-Tools' configuration and the checks' programs,
+which carry `_core`, may not carry the lowering: a crash of the solver's would
+end the layout's process, and the process's cost, a few per cent of the
+lowering's time, didn't call for it; it is the fallback were that cost to grow);
+drawing into the `Layout` with an undo for each trial, as before step 2 (what a
+trial leaves behind makes the drawing depend on the trials before it, and
+derived gaps would then draw otherwise than stated, "A gap between native rows
+is pinned, ..."); a copy of the `Layout` for each trial (a cell copied a trial,
+the result still read from a mutable object); the failed lowering's constraints
+in a list that the loops pass for it to fill (an output parameter); the caller's
+objects as the input, as step 2 left them (a snapshot holds identities, the
+layout's `Tech` and the rows' declarations, which no other program can read, and
+the input is whatever the code reaches, not a stated list); the rows' placement
+in the lowering, their declarations in the request (one request, but the
+placement's code in the program and an input shaped by the declarations); the
+rows moved as data between the passes (not exact: a ring's columns gain contacts
+as the rows part, and the latch-up check and the placement's refusals wouldn't
+run); the messages as the code's types (above); the conflict and the work limit
+as result values in the code (each raise and catch changed, for what the
+boundary's message holds); the caller's error a subclass (a type that `located`,
+`noted`, `whatever_the_gaps` and each catch would keep, for a slot that the
+solve's own errors leave empty too).
 
 **The routing graph's message (graph.proto, beside graph.py in the IR's library)
 holds each of graph.py's and orders.py's records field for field, in their
@@ -473,64 +489,94 @@ input hold at one point in both programs: a statement that passes the Python's
 check but that no statement's message holds, refused by its own check
 (statements.rs's), after the Python's, in its own words, as no message can carry
 it to the lowering (proposals/lowering_in_rust.md, Exactness): a spacing's
-`times` or a width's `nm` past 64 bits; an order's `layers` that aren't names,
-or, not iterable, the TypeError of iterating them, as the Python's message of
-the statement raised it; a word of a set (a same metal's coverage, a via's
-`along`, the cuts' mode, an order's relation) that equals the word, as Python's
-`==` finds it, but is no str of it; and a str that doesn't encode to UTF-8 (a
-lone surrogate), a value of no type that the statements' checks take, refused
-where the Python took it for a name and written by its repr; in the statements'
-checks, a value that contradicts its field's annotation, or a value of a
-subclass of a built-in type that overrides its methods or depends on object
+`times` or a width's `nm` past 64 bits, and, of each request that the caller's
+side encodes, a first request, a drawing request or a room's, any whole number
+that its message holds past those 64 bits, but a conflict's factors, which it
+holds in decimal, refused where it is encoded, before the message is set, a
+LayoutError that names the field and its bound (graph_messages.py's `held`),
+which takes away what the Python lowering drew of a pin's rectangle, an object's
+rectangle or space and a pin's position past them, gives words where it raised a
+bare OverflowError of a segment's width or a placed shape's rectangle, and
+changes those of its refusals of the others (step 10b lists them); an order's
+`layers` that aren't names, or, not iterable, the TypeError of iterating them,
+as the Python's message of the statement raised it; a word of a set (a same
+metal's coverage, a via's `along`, the cuts' mode, an order's relation) that
+equals the word, as Python's `==` finds it, but is no str of it; and a str that
+doesn't encode to UTF-8 (a lone surrogate), a value of no type that the
+statements' checks take, refused where the Python took it for a name and written
+by its repr, and in any value but the statements' of a request that the caller's
+side encodes, where it is encoded, before the message is set, a LayoutError that
+names the field (graph_messages.py's `held`), which takes away what the Python
+lowering drew of such a str as a label, as a pin's or an object's key, or as an
+object's layer, net or row, and changes the words of what it refused otherwise
+or raised as a bare UnicodeEncodeError (step 10b lists them by kind); in the
+statements' checks, a value that contradicts its field's annotation, or a value
+of a subclass of a built-in type that overrides its methods or depends on object
 identity, is read as the crate reads it, and its result may differ from the old
-Python's; a via whose pads `_core.via` could compute past the 64 bits of their
-area, refused before it computes them (graph_footprints.py's `_pads_held`), by
-one bound from its stack's largest figures and its cuts' regions that covers
-every sum that it computes, which also takes away descriptors that gave a result
-before, as a cut space of 2^62 nm at a via whose cuts fill a region (a conflict
-before) or an array space of 2^63 − 1 nm (a decision before); a descriptor whose
-grid isn't positive, refused as the rules' error where the lowering builds its
-rules from the descriptor, before anything reads them (passes.py's `_rules`), as
-no PDK has such a grid and no length snaps to one of 0, which takes away the
-drawings that a grid below 0 happened to give, as vias-stated's drawing
-request's at 5 nm below 0, its cuts and wires on no grid, and the words of the
-refusals that a request whose grid is 0 or below met first for other reasons; a
-shape drawn before the routing, a pin or an object that the single-cut pass
-moves with its row past 64 bits (assembly.py's `_moved_with_rows`), and a pin or
-an object that a drawing request moves again with its row past them
-(row_places.py's `_moved`), each refused where it moves it, as no shape holds
-such a rectangle; a footprint whose edge, at the solve's coordinates, passes 64
-bits (placing.py's `Footprint.shape`), refused where the shape takes it, at its
-first such edge of its left, bottom, right and top, for the same reason, and as
-neither GDSII nor the decks could take the drawing: no request measured gives a
-result that this takes away, but it changes the words of the requests that the
-proof refused past 32 bits (`_cornered`, below) to its own, as it refuses them
-sooner, and a footprint of no net, which the proof doesn't read, is a keep-off's
-gate, taken as a shape only where its rows are pinned where the request places
-them, as its own 64-bit rectangle; rejected: shapes kept exact through the
-realization, a wide shape through the fills, the proof and the cuts, refused at
-every `_core` call and at the drawn message, and leaving it to the port's swap,
-which needs it settled first; and, where the proof reads a net's merged metal as
-the decks do (proofs.py's `_cornered`), a layer's least width or space past the
-32 bits in which KLayout takes a distance, or a rectangle grown by the larger of
-them, and by a nm at least, past the 32 bits in which it takes a coordinate.
-KLayout, which the DRC decks run, and GDSII take 32 bits, so a layout past them
-can't be written or checked; and within a check's reach of them KLayout's checks
-answer wrongly, raise or don't return (a space check reaches by its space, a
-width check by up to its width), which is why the boundary includes the rules'
-reach. It stays after the port's swap, where the crate `cornered` answers in 64
-bits. And the arrays' rule's closing (array_rule.py's `_closing`), a raster
-whose squares follow the arrays' reach against the grid that the cuts share, not
-their count, holds at most 10^9 of them (`_MOST_SQUARES`), refused past them
-before the raster is built (`_squares_held`), where NumPy raised a bare
-ValueError or built a raster as large as the reach asks, and the Rust's raster
-overflowed its count: about 233 times the most that the full recording's
-requests ask for, 2,072 by 2,072 squares of 5 nm where the soundness test reads
-a drawing's cuts (the lowering's own reading asks for 1,226 by 684 at the most).
-So a program in another language, Rust through buffa, reads and writes the
-requests and the results with no value that only one side holds; the
-conversions' tests take a hand-written drawing request to the same bytes in both
-languages, every picture fixture's first request and every block's
+Python's; in the request's records too, the graph's, the pins' and the objects',
+a value whose Python type contradicts its field's annotation fails where the
+request is encoded, as protobuf's type check raises it, a None in a str field
+taken as empty, which block code can't reach, as ty checks what it hands Design;
+and in a graph's record or a request's object built by hand, a value whose word
+contradicts its field's annotation is refused where the caller's side encodes
+the request, a `LayoutError` in the message's words (routing/lowered.py), which
+takes away what the Python lowering drew of a pin's `native_area="maybe"`, a
+correspondence's free axis "z" and an object's role "wall", and refuses a pair
+or a landing of other than two names, which it refused in other words or raised
+a bare ValueError of, and which block code can't reach, as ty holds what it
+gives Design to its annotations and the pictures write their own words; a
+shape's source that is none of cell.proto's `Shape.Source`, refused alike as the
+request is encoded, in the message's words, a restriction of its own, as the
+field is typed int, which the rule of the annotations doesn't cover, and which
+takes away what the Python lowering drew of a pin of such a source; a via whose
+pads `_core.via` could compute past the 64 bits of their area, refused before it
+computes them (graph_footprints.py's `_pads_held`), by one bound from its
+stack's largest figures and its cuts' regions that covers every sum that it
+computes, which also takes away descriptors that gave a result before, as a cut
+space of 2^62 nm at a via whose cuts fill a region (a conflict before) or an
+array space of 2^63 − 1 nm (a decision before); a descriptor whose grid isn't
+positive, refused as the rules' error where the lowering builds its rules from
+the descriptor, before anything reads them (passes.py's `_rules`), as no PDK has
+such a grid and no length snaps to one of 0, which takes away the drawings that
+a grid below 0 happened to give, as vias-stated's drawing request's at 5 nm
+below 0, its cuts and wires on no grid, and the words of the refusals that a
+request whose grid is 0 or below met first for other reasons; a shape drawn
+before the routing, a pin or an object that the single-cut pass moves with its
+row past 64 bits (assembly.py's `_moved_with_rows`), and a pin or an object that
+a drawing request moves again with its row past them (row_places.py's `_moved`),
+each refused where it moves it, as no shape holds such a rectangle; a footprint
+whose edge, at the solve's coordinates, passes 64 bits (placing.py's
+`Footprint.shape`), refused where the shape takes it, at its first such edge of
+its left, bottom, right and top, for the same reason, and as neither GDSII nor
+the decks could take the drawing: no request measured gives a result that this
+takes away, but it changes the words of the requests that the proof refused past
+32 bits (`_cornered`, below) to its own, as it refuses them sooner, and a
+footprint of no net, which the proof doesn't read, is a keep-off's gate, taken
+as a shape only where its rows are pinned where the request places them, as its
+own 64-bit rectangle; rejected: shapes kept exact through the realization, a
+wide shape through the fills, the proof and the cuts, refused at every `_core`
+call and at the drawn message, and leaving it to the port's swap, which needs it
+settled first; and, where the proof reads a net's merged metal as the decks do
+(proofs.py's `_cornered`), a layer's least width or space past the 32 bits in
+which KLayout takes a distance, or a rectangle grown by the larger of them, and
+by a nm at least, past the 32 bits in which it takes a coordinate. KLayout,
+which the DRC decks run, and GDSII take 32 bits, so a layout past them can't be
+written or checked; and within a check's reach of them KLayout's checks answer
+wrongly, raise or don't return (a space check reaches by its space, a width
+check by up to its width), which is why the boundary includes the rules' reach.
+It stays after the port's swap, where the crate `cornered` answers in 64 bits.
+And the arrays' rule's closing (array_rule.py's `_closing`), a raster whose
+squares follow the arrays' reach against the grid that the cuts share, not their
+count, holds at most 10^9 of them (`_MOST_SQUARES`), refused past them before
+the raster is built (`_squares_held`), where NumPy raised a bare ValueError or
+built a raster as large as the reach asks, and the Rust's raster overflowed its
+count: about 233 times the most that the full recording's requests ask for,
+2,072 by 2,072 squares of 5 nm where the soundness test reads a drawing's cuts
+(the lowering's own reading asks for 1,226 by 684 at the most). So a program in
+another language, Rust through buffa, reads and writes the requests and the
+results with no value that only one side holds; the conversions' tests take a
+hand-written drawing request to the same bytes in both languages, every picture
+fixture's first request and every block's
 (ic/framework_tests/lowering_messages_test.py), and the decisions and drawing
 requests of requests_test, which draw the same through their messages; and the
 drawings of some picture fixtures, a failed lowering's room's request and its

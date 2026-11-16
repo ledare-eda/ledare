@@ -14,7 +14,7 @@ Each request is lowered both ways: by the Python, in a process of its own,
 through the program's own function (lower.py's `lowered`) within the
 test-only hook's recording (tracing.py), which gives its result or its
 refusal and the trace of each request of the lowering that it made; and by
-the Rust program (`:lower_rust`, with `--trace`), as a process. Each
+the Rust program (`:lower`, with `--trace`), as a process. Each
 request has a process of its own on both sides, as the program has. The
 solver's work, a double that the lowering sums and holds to its budget,
 could differ in its last bits with what its process solved before, so that a
@@ -32,12 +32,7 @@ then, and prints as:
   (exit 3, no result), the Rust's traces the Python's up to it, whatever
   each says of it, a traceback and a panic's message;
 - malformed: both refuse it, the Rust in the Python's words;
-- not yet: the Rust stopped at an entry that it doesn't lower yet, saying
-  only `lower: <entry> not yet ported` (exit 3) and writing no result, its
-  last trace that entry's, and each of its traces so far is the Python's of
-  the same place, as far as it goes; counted by entry;
-- differs, saying where: anything else, a "not yet" whose traces so far
-  aren't the start of the Python's among them.
+- differs, saying where: anything else.
 
 A metric's call that fails with a conflict carries its fields in the trace,
 and the Python's its text too, which the failures' formatter renders from
@@ -105,7 +100,7 @@ from ic.ledare.layout.routing.lowering import (
 )
 
 # The Rust program, by its place in the runfiles.
-_PROGRAM = "_main/ic/ledare/layout/routing/lowering/lower_rust"
+_PROGRAM = "_main/ic/ledare/layout/routing/lowering/lower"
 
 # The library's place in the runfiles, which the cache's key reads, and the
 # comparison's own sources, which it doesn't.
@@ -122,9 +117,6 @@ _HOW = b"each request lowered in a process of its own"
 # The requests lowered at a time on each side, unless `--jobs` says
 # otherwise.
 _JOBS = 8
-
-# All that the Rust says where it doesn't lower an entry yet.
-_NOT_YET = re.compile(r"lower: (first|drawing|room_of|needed_room) not yet ported\n")
 
 # What the Rust says before a malformed request's refusal, its request read
 # from stdin.
@@ -144,12 +136,10 @@ class RustRun:
 
 @dataclass(frozen=True)
 class Verdict:
-    """How a request compared: "same", "malformed", "not yet" or "differs";
-    the entry that the Rust doesn't lower yet, for "not yet"; and what to
-    say of it."""
+    """How a request compared: "same", "malformed" or "differs"; and what
+    to say of it."""
 
     kind: str
-    entry: str = ""
     said: str = ""
 
 
@@ -412,21 +402,6 @@ def compared(python: comparison_pb2.PythonRun, rust: RustRun) -> Verdict:
     rust = RustRun(rust.status, rust.out, rust.said, _rendered(rust.traces))
     outcome = python.WhichOneof("outcome")
     said = rust.said.strip()
-    stopped = _NOT_YET.fullmatch(rust.said)
-    if (
-        stopped
-        and rust.status == lower.BUG
-        and not rust.out
-        and rust.traces
-        and rust.traces[-1].entry == stopped[1]
-    ):
-        entry = stopped[1]
-        apart = _prefix(python.traces, rust.traces)
-        if apart:
-            return Verdict("differs", entry, f"stopped at {entry}: {apart}")
-        events = sum(len(t.events) for t in rust.traces)
-        of = sum(len(t.events) for t in python.traces)
-        return Verdict("not yet", entry, f"{entry}: {events} of {of} events the same")
     if outcome == "malformed":
         if rust.status == lower.MALFORMED and said == _MALFORMED + python.malformed:
             return Verdict("malformed")
@@ -441,7 +416,7 @@ def compared(python: comparison_pb2.PythonRun, rust: RustRun) -> Verdict:
                 "differs",
                 said=f"the Python raised {python.bug}; the Rust: exit {rust.status}",
             )
-        apart = _prefix(python.traces, rust.traces, whole=True)
+        apart = _apart(python.traces, rust.traces)
         if apart:
             return Verdict(
                 "differs", said=f"a bug's both ways ({python.bug}), but {apart}"
@@ -455,34 +430,27 @@ def compared(python: comparison_pb2.PythonRun, rust: RustRun) -> Verdict:
             said=f"the results differ: {len(rust.out)} bytes, the Python's "
             f"{len(python.result)}",
         )
-    apart = _prefix(python.traces, rust.traces, whole=True)
+    apart = _apart(python.traces, rust.traces)
     if apart:
         return Verdict("differs", said=apart)
     return Verdict("same")
 
 
-def _prefix(
-    python: Sequence[trace_pb2.Trace],
-    rust: Sequence[trace_pb2.Trace],
-    whole: bool = False,
-) -> str:
-    """Where the Rust's traces aren't the start of the Python's, each of the
-    Python's of its place, as far as it goes; or, ``whole``, the Python's;
-    "" where they are."""
-    if len(rust) > len(python) or (whole and len(rust) != len(python)):
+def _apart(python: Sequence[trace_pb2.Trace], rust: Sequence[trace_pb2.Trace]) -> str:
+    """Where the Rust's traces aren't the Python's, each of the Python's of
+    its place, event for event; "" where they are."""
+    if len(rust) != len(python):
         return f"{len(rust)} traces, the Python's {len(python)}"
-    for n, (given, expected) in enumerate(zip(rust, python, strict=False)):
+    for n, (given, expected) in enumerate(zip(rust, python, strict=True)):
         if given.entry != expected.entry:
             return f"trace {n} of {given.entry!r}, the Python's of {expected.entry!r}"
-        if len(given.events) > len(expected.events) or (
-            whole and len(given.events) != len(expected.events)
-        ):
+        if len(given.events) != len(expected.events):
             return (
                 f"trace {n}: {len(given.events)} events, the Python's "
                 f"{len(expected.events)}"
             )
         for i, (event, wrote) in enumerate(
-            zip(given.events, expected.events, strict=False)
+            zip(given.events, expected.events, strict=True)
         ):
             if event != wrote:
                 kind = wrote.WhichOneof("kind")
@@ -627,7 +595,6 @@ def main(argv: Sequence[str]) -> int:
     program = files.Rlocation(_PROGRAM)
     assert program is not None, "the Rust program"
     found: Counter[str] = Counter()
-    not_yet: Counter[str] = Counter()
 
     def report(pending: _Pending) -> None:
         """``pending`` compared, once both of its runs are in, and printed;
@@ -641,8 +608,6 @@ def main(argv: Sequence[str]) -> int:
         except ComparisonFault as fault:
             verdict = Verdict("a fault of the comparison", said=str(fault))
         found[verdict.kind] += 1
-        if verdict.kind == "not yet":
-            not_yet[verdict.entry] += 1
         said = f": {verdict.said}" if verdict.said else ""
         print(f"{pending.name} [{pending.n}] {pending.kind}: {verdict.kind}{said}")
 
@@ -674,13 +639,11 @@ def main(argv: Sequence[str]) -> int:
         fresh.close()
         running.shutdown(cancel_futures=True)
         cache.close()
-    by_entry = ", ".join(f"{e} {c}" for e, c in sorted(not_yet.items()))
     faults = found["a fault of the comparison"]
     if faults:
         print(f"COMPARISON FAULT: {faults} requests the comparison can't compare")
     print(
         f"{sum(found.values())} requests: {found['same']} the same, "
-        f"{found['differs']} differ, {found['malformed']} malformed, "
-        f"{found['not yet']} not yet ({by_entry or 'none'})"
+        f"{found['differs']} differ, {found['malformed']} malformed"
     )
     return 1 if found["differs"] or faults else 0

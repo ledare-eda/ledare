@@ -4292,9 +4292,10 @@ def _block_checks(
     # any PDK nor Ledare's copies of their models, which they don't read
     # (decisions/pdks_and_tools.md, "DRC, LVS and extraction depend on the
     # PDK's files that their tools read, ..."), and with `layout_srcs`, none
-    # of the block's layout's code, nor the routing or HiGHS, which only
-    # drawing uses (decisions/blocks.md, "A block's layout code is apart
-    # from its other code, ..."); and that its spec checks' planners carry
+    # of the block's layout's code, nor the routing, the lowering's program
+    # or HiGHS, which only drawing uses (decisions/blocks.md, "A block's
+    # layout code is apart from its other code, ..."); and that its spec
+    # checks' planners carry
     # neither scipy's quantiles, which only the reports bound statistics
     # with, nor, with `layout_srcs`, scipy, so that a dependency that
     # brought them back fails here, at analysis.
@@ -4306,7 +4307,7 @@ def _block_checks(
     drawing = [
         "//ic/ledare/layout/routing",
         "//ic/ledare/layout/routing/lowering",
-        "//ic/ledare/layout/routing/lowering:cpsat_extension",
+        "//ic/ledare/layout/routing/lowering:lower",
     ] if layout_files else []
     if checking:
         no_dependency_test(

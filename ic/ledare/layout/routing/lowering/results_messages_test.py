@@ -136,9 +136,11 @@ def _placed() -> tuple[Layout, NativeRows]:
 
 
 def _drawn(drawn: Callable[[], object]) -> list[Drawn]:
-    """What each request of the lowering that ``drawn`` asks drew."""
+    """What each request of the lowering that ``drawn`` asks drew, as the
+    caller's side reads it from the program (`lowered.first`,
+    `lowered.drawing`)."""
     found: list[Drawn] = []
-    first, drawing = passes.first, passes.drawing
+    first, drawing = lowered.first, lowered.drawing
 
     def firsts(*args: Any, **kwargs: Any) -> Any:
         result = first(*args, **kwargs)
@@ -152,8 +154,8 @@ def _drawn(drawn: Callable[[], object]) -> list[Drawn]:
         return result
 
     with (
-        mock.patch.object(passes, "first", firsts),
-        mock.patch.object(passes, "drawing", drawings),
+        mock.patch.object(lowered, "first", firsts),
+        mock.patch.object(lowered, "drawing", drawings),
     ):
         drawn()
     return found

@@ -25,7 +25,7 @@ from unittest import mock
 from google.protobuf import text_format
 
 from ic.ledare.layout import statements_messages, statements_oracle, statements_pb2
-from ic.ledare.layout.routing.lowering import passes
+from ic.ledare.layout.routing import lowered
 from ic.ledare.layout.routing.pictures import fixture_goldens
 from ic.ledare.layout.statements import (
     Alike,
@@ -221,7 +221,7 @@ def _stated(drawn: Callable[[], object]) -> tuple[Stated, ...]:
         found.append(request.stated)
         raise _Stop
 
-    with mock.patch.object(passes, "first", first):
+    with mock.patch.object(lowered, "first", first):
         try:
             drawn()
         except _Stop:

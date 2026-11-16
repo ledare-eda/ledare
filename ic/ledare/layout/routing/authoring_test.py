@@ -353,13 +353,17 @@ class NamedTest(unittest.TestCase):
                 "spacing apart: link and vss have no shapes on one metal of m2, m3, "
                 "m4, m5, so it keeps nothing apart",
             ),
+            # A name twice, which the request's message can't carry: the
+            # lowering's program refuses it as malformed, in its conversion's
+            # words (routing.md, "Lowering a request").
             (
                 "transition",
                 (
                     Spacing("apart", ("link",), ("vss",), 2),
                     Spacing("apart", ("link",), ("vss",), 3),
                 ),
-                "spacing 'apart': spacings need unique, nonempty names",
+                "request.graph: graph.spacings: the name 'apart' repeats, where the "
+                "lowering asks for unique names",
             ),
             (
                 "transition",

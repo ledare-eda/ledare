@@ -16,7 +16,6 @@ import functools
 import unittest
 from collections.abc import Iterator, Sequence
 from dataclasses import replace
-from typing import Any
 from unittest import mock
 
 from ic.ledare import units
@@ -35,7 +34,6 @@ from ic.ledare.layout.layout import (
 from ic.ledare.layout.routing import graph as core
 from ic.ledare.layout.routing import lowered
 from ic.ledare.layout.routing.lowered import apply_lowering, objects_of
-from ic.ledare.layout.routing.lowering import assembly, keep_off, passes, results
 from ic.ledare.layout.routing.lowering.constraints import Constraints, Difference
 from ic.ledare.layout.routing.lowering.keep_off import (
     Gate,
@@ -45,8 +43,10 @@ from ic.ledare.layout.routing.lowering.keep_off import (
     _ruled_out,
     check_kept_off,
 )
-from ic.ledare.layout.routing.lowering.metric import ConstraintError
+from ic.ledare.layout.routing.lowering.metric import ConstraintError, Room
 from ic.ledare.layout.routing.lowering.placing import Expr, Footprint
+from ic.ledare.layout.routing.lowering.request import Request, RoomRequest
+from ic.ledare.layout.routing.lowering.results import Decision, Drawn
 from ic.ledare.layout.routing.orders import SpatialOrder, left_to_right
 from ic.ledare.layout.routing.pictures import (
     PictureError,
@@ -423,20 +423,20 @@ _EQUAL_OFF = (core.SameMetal("off", ("M1", "M2"), "equal"),)
 
 
 @contextlib.contextmanager
-def _crossings_found() -> Iterator[list[str]]:
-    """The owners of the shapes that a lowering finds to cross a matched
-    band under equal coverage (`keep_off._crossing`), as it finds them."""
-    found: list[str] = []
-    crossing = keep_off._crossing
+def _rooms_asked() -> Iterator[list[RoomRequest]]:
+    """The rooms' requests of failed lowerings that the caller's side hands
+    the program within it (`lowered.room_of`), as their rooms are asked for,
+    each after it is asked."""
+    asked: list[RoomRequest] = []
+    room_of = lowered.room_of
 
-    def recorded(*args: Any) -> Any:
-        crosses = crossing(*args)
-        if crosses is not None:
-            found.append(args[1].owner)
-        return crosses
+    def asking(request: RoomRequest) -> Room | None:
+        found = room_of(request)
+        asked.append(request)
+        return found
 
-    with mock.patch.object(keep_off, "_crossing", recorded):
-        yield found
+    with mock.patch.object(lowered, "room_of", asking):
+        yield asked
 
 
 def _shares(layout: Layout, layer: str) -> dict[str, float]:
@@ -601,22 +601,22 @@ class EqualTest(unittest.TestCase):
 
     def test_a_crossing_that_only_pinned_gaps_prove_is_kept_off(self) -> None:
         # The columns of ABSOLUTE are kept off the gates in every pass, the
-        # draw pass on its pinned rows too: no pass finds a crossing.
-        with _crossings_found() as found:
-            equal = _lowered("gf180mcuD", self.COLUMNS, self.ABSOLUTE, True, "equal")
-        self.assertEqual(found, [])
+        # draw pass on its pinned rows too: neither covers a gate. That no
+        # pass finds a crossing is the keep-off's, which its crate's tests
+        # hold (keep_off_tests.rs).
+        equal = _lowered("gf180mcuD", self.COLUMNS, self.ABSOLUTE, True, "equal")
         share = _shares(equal, "m3")
         self.assertEqual((share["M1"], share["M2"]), (0, 0))
 
     def test_the_room_keeps_off_a_crossing_that_only_pinned_gaps_prove(self) -> None:
         # The constraints that lowering the columns of ABSOLUTE would state
-        # on the rows as placed, for the room that they need (`room`), find
-        # the crossings in the discovery problem, not on the pinned rows.
+        # on the rows as placed, for the room that they need (`room`), which
+        # find the crossings in the discovery problem, not on the pinned
+        # rows, as the passes' tests hold of the crate (passes_tests.rs): a
+        # room.
         layout, _ = _placed("gf180mcuD")
         graph = replace(self.COLUMNS, same_metals=_EQUAL_OFF)
-        with _crossings_found() as found:
-            self.assertIsNotNone(lowered.room(layout.snapshot(), graph, self.ABSOLUTE))
-        self.assertEqual(found, [])
+        self.assertIsNotNone(lowered.room(layout.snapshot(), graph, self.ABSOLUTE))
 
     def test_a_reported_room_keeps_off_a_crossing_that_only_pinned_gaps_prove(
         self,
@@ -624,11 +624,13 @@ class EqualTest(unittest.TestCase):
         # The pair's rows in a frame beside another, the columns of ABSOLUTE
         # with c and d, which windows in the pair's row hold over M1's gates
         # and beyond M2's, so that no place gives the members one share: the
-        # lowering fails, and the room that it reports on frames side by
-        # side is built again with the orders that it stated (`lower`), here
-        # one of b and d, as a picture's states those that it leaves open.
-        # The rebuild takes the crossings that the failed lowering found in
-        # the discovery problem, c's, and keeps a and b off the gates.
+        # lowering fails, with the crossings that it found in the discovery
+        # problem, c's, which its failure holds, and the room that it
+        # reports on frames side by side, a request of its own that holds
+        # them, is built again with the orders that it stated, here one of
+        # b and d, which its failure is given here as a picture's would hold
+        # those that it leaves open; that the rebuild keeps a and b off the
+        # gates is the crate `assembly`'s (assembly_tests.rs).
         pdk = _pdk("gf180mcuD")
         layout = Layout(_block(pdk), pdk)
         native = layout.place_frames(
@@ -677,33 +679,30 @@ class EqualTest(unittest.TestCase):
             ),
             same_metals=_EQUAL_OFF,
         )
-        stating = passes._lower_cut_choices
-        rebuilt: list[object] = []
-        built = passes._built
+        order = left_to_right(["b", "d"])
+        first = lowered.first
 
-        def stated(*args: Any, **kwargs: Any) -> Any:
+        def stated(request: Request) -> Drawn | Decision:
             try:
-                return stating(*args, **kwargs)
+                return first(request)
             except ConstraintError as error:
-                error.orders = (left_to_right(["b", "d"]),)
+                error.orders = (order,)
                 raise
 
-        def rebuild(*args: Any, **kwargs: Any) -> Any:
-            rebuilt.append(built(*args, **kwargs))
-            return rebuilt[-1]
-
         with (
-            mock.patch.object(passes, "_lower_cut_choices", stated),
-            mock.patch.object(passes, "_built", rebuild),
-            _crossings_found() as found,
+            mock.patch.object(lowered, "first", stated),
+            _rooms_asked() as asked,
+            self.assertRaises(ConstraintError) as raised,
         ):
-            with self.assertRaises(ConstraintError) as raised:
-                apply_lowering(layout, graph, {**absolute, **within}, widen=False)
-            # The room is a request of its own, built when it is asked for.
-            _ = raised.exception.room
-        self.assertEqual(len(rebuilt), 1)
-        self.assertIsNotNone(rebuilt[0])
-        self.assertEqual(set(found), {"c"})
+            apply_lowering(layout, graph, {**absolute, **within}, widen=False)
+        crossings = raised.exception.crossings
+        assert crossings is not None
+        self.assertEqual({c.owner for c in crossings}, {"c"})
+        # The room is a request of its own, asked for when it is first read.
+        self.assertEqual(asked, [])
+        _ = raised.exception.room
+        (request,) = asked
+        self.assertEqual((request.orders, request.crossings), ((order,), crossings))
 
     # BranchTest's pins of v, p's window in M2's band as tall as gf180mcuD's
     # m2 pad at one cut, 0.28 um, so that the via's y is fixed, and wide, so
@@ -717,49 +716,30 @@ class EqualTest(unittest.TestCase):
     }
 
     def test_the_room_finds_the_crossings_that_the_decide_pass_finds(self) -> None:
-        # BranchTest's via v at FIXED_PAD under equal coverage. The room
-        # reads the crossings in the decide pass's discovery problem, not at
-        # one cut, and finds those that the decide pass finds.
+        # BranchTest's via v at FIXED_PAD under equal coverage: the room that
+        # the request needs, and the drawing. The room reads the crossings
+        # in the decide pass's discovery problem, not at one cut, and finds
+        # those that the decide pass finds, as the passes' tests hold of the
+        # crate (passes_tests.rs, assembly_tests.rs).
         layout, _ = _placed("gf180mcuD")
         graph = replace(BranchTest.PAD, same_metals=_EQUAL_OFF)
         pins = self.FIXED_PAD
-        decided: list[object] = []
-        roomed: list[object] = []
-        lower, build = assembly.lower, passes._build
-
-        def deciding(*args: Any, **kwargs: Any) -> Any:
-            # The decide pass's: every gap free, neither dry nor built only.
-            found = kwargs.get("free_gaps") and not (
-                kwargs.get("dry") or kwargs.get("build_only")
-            )
-            try:
-                return lower(*args, **kwargs)
-            except results.Decided as decision:
-                decided.extend([decision.crossings] if found else [])
-                raise
-
-        def built(*args: Any, **kwargs: Any) -> Any:
-            # The crossings that the room's constraints take.
-            roomed.extend([args[-1]] if args[-1] is not None else [])
-            return build(*args, **kwargs)
-
-        with (
-            mock.patch.object(assembly, "lower", deciding),
-            mock.patch.object(passes, "_build", built),
-        ):
-            self.assertIsNotNone(lowered.room(layout.snapshot(), graph, pins))
-            apply_lowering(layout, graph, pins)
-        self.assertEqual(len(decided), 1)
-        self.assertEqual(roomed, decided)
+        self.assertIsNotNone(lowered.room(layout.snapshot(), graph, pins))
+        apply_lowering(layout, graph, pins)
+        share = _shares(layout, "m2")
+        self.assertAlmostEqual(share["M1"], share["M2"])
 
     def test_a_failed_decide_pass_reports_the_room_by_its_crossings(self) -> None:
         # v at FIXED_PAD, and x's m2 track w, 4 um wide, which an order holds
         # between the pair's row and vss's, whose gap the rows pin at 0: the
         # single-cut pass, every gap free, holds, and the decide pass, the
-        # pinned gap held, fails. The room that the error reports reads the
-        # single-cut pass's constraints, every via one cut, as designed, but
-        # with the crossings that the decide pass found, rather than the
-        # single-cut pass's own, which v's pads are among.
+        # pinned gap held, fails, with the crossings that it found, none,
+        # which its failure holds. The room that the error reports, a
+        # request of its own that holds them, reads the single-cut pass's
+        # constraints, every via one cut, as designed, but with the
+        # crossings that the decide pass found, rather than the single-cut
+        # pass's own, which v's pads are among, as the assembly's tests hold
+        # of the crate (assembly_tests.rs).
         layout, native = _placed("gf180mcuD")
         graph = core.Graph(
             (*BranchTest.PAD.nodes, core.Pin("w0", "w0"), core.Pin("w1", "w1")),
@@ -773,52 +753,19 @@ class EqualTest(unittest.TestCase):
             "w0": Shape("m2", Rect(-12000, -4000, -8000, 12000), "x"),
             "w1": Shape("m2", Rect(8000, -4000, 12000, 12000), "x"),
         }
-        decided: list[object] = []
-        kept: dict[int, object] = {}
-        made: list[results.Made | None] = []
-        lower, keep, single = assembly.lower, assembly.kept_off, passes._single_room
-
-        def deciding(*args: Any, **kwargs: Any) -> Any:
-            # The decide pass's: every gap free, neither dry nor built only.
-            found = kwargs.get("free_gaps") and not (
-                kwargs.get("dry") or kwargs.get("build_only")
+        with _rooms_asked() as asked, self.assertRaises(ConstraintError) as raised:
+            apply_lowering(
+                layout,
+                graph,
+                pins,
+                objects_of(native),
+                widen=False,
             )
-            try:
-                return lower(*args, **kwargs)
-            except ConstraintError as error:
-                decided.extend([error.crossings] if found else [])
-                raise
-
-        def keeping(*args: Any, **kwargs: Any) -> Any:
-            # Each set of constraints' crossings, by the constraints.
-            gates, ruled_out, crossed = keep(*args, **kwargs)
-            kept[id(args[2])] = crossed
-            return gates, ruled_out, crossed
-
-        def rebuilt(*args: Any, **kwargs: Any) -> Any:
-            # The single-cut pass's constraints, which the room reads.
-            made.append(single(*args, **kwargs))
-            return made[-1]
-
-        with (
-            mock.patch.object(assembly, "lower", deciding),
-            mock.patch.object(assembly, "kept_off", keeping),
-            mock.patch.object(passes, "_single_room", rebuilt),
-        ):
-            with self.assertRaises(ConstraintError) as raised:
-                apply_lowering(
-                    layout,
-                    graph,
-                    pins,
-                    objects_of(native),
-                    widen=False,
-                )
-            # The room is a request of its own, built when it is asked for.
-            _ = raised.exception.room
-        self.assertEqual(decided, [frozenset()])
-        (room,) = made
-        assert room is not None
-        self.assertEqual(kept[id(room[0])], frozenset())
+        self.assertEqual(raised.exception.crossings, frozenset())
+        # The room is a request of its own, asked for when it is first read.
+        self.assertIsNotNone(raised.exception.room)
+        (request,) = asked
+        self.assertEqual(request.crossings, frozenset())
 
     def test_shares_that_no_place_matches_name_the_conflict(self) -> None:
         # b's windows beyond M2's gates: nothing covers M2's, while a

@@ -38,7 +38,6 @@ from ic.ledare.layout.routing.lowering import (
     _cpsat,
     assembly,
     least_gaps,
-    passes,
     results,
 )
 from ic.ledare.layout.routing.lowering.constraints import Constraints
@@ -354,9 +353,9 @@ class RoomTest(unittest.TestCase):
     def test_a_failed_lowering_leaves_the_rows_as_given(self) -> None:
         # The track's picture on rows at their least, auto: the lowering
         # needs them further apart, and its solve places them again, wider,
-        # on its snapshot; a failure there, a fault of the check that
-        # follows here, leaves them where they were given, by lower and by
-        # draw, so that the caller's rows are the layout's again.
+        # on its snapshot; a failure there, of the drawing request on the
+        # rows placed again, leaves them where they were given, by lower
+        # and by draw, so that the caller's rows are the layout's again.
         pdk = pdks.load("gf180mcuD")
         for how in ("lower", "draw"):
             with self.subTest(how=how):
@@ -365,16 +364,9 @@ class RoomTest(unittest.TestCase):
                 expansion = expand(
                     _CASE.routing(), native, name="track", symmetry=_CASE.symmetry
                 )
-                real = passes.check_single_cuts
-
-                def fails_once_widened(*args: Any, **kwargs: Any) -> Any:
-                    # The rows that the lowering drew on: its request's.
-                    if args[0].placed.native_rows is not native:
-                        raise LayoutError("a fault on the rows placed again")
-                    return real(*args, **kwargs)
-
+                fault = LayoutError("a fault on the rows placed again")
                 with (
-                    mock.patch.object(passes, "check_single_cuts", fails_once_widened),
+                    mock.patch.object(lowered, "drawing", side_effect=fault) as asked,
                     self.assertRaisesRegex(LayoutError, "a fault on the rows"),
                 ):
                     if how == "lower":
@@ -386,6 +378,10 @@ class RoomTest(unittest.TestCase):
                         )
                     else:
                         draw(layout, expansion, native)
+                (request,) = [call.args[0] for call in asked.call_args_list]
+                self.assertNotEqual(
+                    request.native_rows, request.first.placed.native_rows
+                )
                 self.assertIs(layout.native_rows, native)
                 self.assertEqual(layout.cell.shapes, shapes)
                 self.assertEqual(layout.describe(), described)
