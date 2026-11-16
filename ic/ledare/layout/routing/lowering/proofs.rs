@@ -72,7 +72,8 @@ pub use placing::um;
 
 /// Whether `constraints` prove `low` at least `gap` past `high` (`proven`):
 /// by the differences' longest path, else, with `metric`, by the last
-/// solve's metric's minimum (`Constraints.bound`). The metric's error where
+/// solve's metric's minimum (`Constraints::proves`), which a point that
+/// its minima stood at refutes without a solve. The metric's error where
 /// its query raises one.
 pub fn proven<S: Solver + Clone>(
     constraints: &mut Constraints<S>,
@@ -90,8 +91,7 @@ pub fn proven<S: Solver + Clone>(
     if !metric {
         return Ok(false);
     }
-    let distance = constraints.bound(&high.variable, &low.variable)?;
-    Ok(distance.is_some_and(|d| d >= need))
+    constraints.proves(&high.variable, &low.variable, need)
 }
 
 /// Whether `constraints` prove `a` and `b` `space` apart, on one side of

@@ -715,6 +715,27 @@ fn two_points_are_proven_apart_by_the_differences_or_the_metric() {
 }
 
 #[test]
+fn a_proof_that_a_minimums_point_refutes_asks_no_solve() {
+    // `proof_constraints` with b held 100 past a: c - a = 1000 - 2a and
+    // c - b = 900 - 2a, a within 0 and 400, which no path of differences
+    // bounds from below.
+    let mut cs = proof_constraints();
+    cs.add("b", "a", -100, "b at most 100 past a", &[], "")
+        .expect("added");
+    cs.solve().expect("a point");
+    let solves = |cs: &Constraints<metric::Native>| cs.metric.as_ref().expect("a metric").solves;
+    let first = solves(&cs);
+    // c 200 past a: the metric's least, 200, at a = 400 alone, (a, b, c) =
+    // (400, 500, 600), a solve.
+    let (a, b, c) = (Expr::new("a", 0), Expr::new("b", 0), Expr::new("c", 0));
+    assert!(proven(&mut cs, &c, &a, 200, true).expect("a proof"));
+    assert_eq!(solves(&cs), first + 1);
+    // c 150 past b: 100 there, so not proven, without a solve.
+    assert!(!proven(&mut cs, &c, &b, 150, true).expect("a proof"));
+    assert_eq!(solves(&cs), first + 1);
+}
+
+#[test]
 fn two_footprints_are_separated_on_a_side_that_a_proof_holds() {
     let mut cs = proof_constraints();
     cs.solve().expect("a point");
