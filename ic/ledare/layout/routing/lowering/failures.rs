@@ -1,12 +1,15 @@
-//! The lowering's failures as values, in Rust (proposals/lowering_in_rust.md,
-//! step 5): what a request's result holds where the lowering failed
-//! (lowering.proto's `Failure`), each the Python's exception by its fields:
-//! a ConstraintError (`ConstraintFailure`), the metric's Unanchored and
-//! BoxDependent, results.py's Unproven with failures.py's `Lacking` and
-//! `Lack`, a work limit or the budget run out, and the failures that stay
-//! text, refused or invalid, by their class. The text of a failure that the
-//! Python renders from its fields is the failures' formatter's, not yet
-//! ported; the crate `messages` decodes a failure from its message.
+//! The lowering's failures as values: what a request's result holds where
+//! the lowering failed (lowering.proto's `Failure`), each failure by its
+//! fields, from which the caller's side raises it again of its class
+//! (decisions/authored_routing.md, "A lowering's failure holds as records
+//! what its passes composed as words, ..."): a ConstraintError
+//! (`ConstraintFailure`), the metric's Unanchored and BoxDependent, an
+//! Unproven with what it lacks (`Lacking`, `Lack`), a work limit or the
+//! budget run out, and the failures that stay text, refused or invalid, by
+//! their class. The caller's side renders the text of a failure from its
+//! fields (failures.py, and metric.py's `describe` of a conflict and of a
+//! room), and the lowering writes none of it; the crate `messages` decodes
+//! a failure from its message and writes it (`encoding`).
 
 use std::collections::BTreeSet;
 
@@ -24,7 +27,7 @@ pub enum Lead {
 }
 
 impl Lead {
-    /// Its word, as the Python's `Lead` spells it.
+    /// Its word, as failures.py's `Lead` spells it.
     pub fn name(self) -> &'static str {
         match self {
             Lead::Conflict => "conflict",
@@ -162,7 +165,7 @@ pub enum InvalidKind {
 }
 
 /// How a request of the lowering failed (lowering.proto's `Failure`).
-/// Unanchored's names are sorted, as the Python's exception sorts them.
+/// Unanchored's names are sorted, as metric.py's `Unanchored` sorts them.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Failure {
     Constraint(ConstraintFailure),

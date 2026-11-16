@@ -1,23 +1,22 @@
-//! One lowering, the one solve's assembly, in Rust
-//! (proposals/lowering_in_rust.md, steps 7 and 8): of assembly.py's
-//! `lower`, as far as the port goes. It reads its graph (the crate
-//! `reading`), states the graph's relations (`graph_footprints`), writes
-//! the pass's `assembled` event, and then states what the discovery finds
-//! (`discovery`): the rows' relations in the discovery problem, the
-//! keep-off of matched groups' gates (the crate `keep_off`), and the rows'
-//! span in the solve;
-//! the orders that the graph leaves open (`orders_opened`), whose
-//! `discovered` event it writes; the one solve of a pass with no choices
-//! of cuts (`solved`): what joins the solve after the discovery, the
-//! accesses' bounds, the solve under the objective (`decide`) and the
-//! coordinates settled; and the realization from the solved geometry
-//! (`realized`): what the single-cut pass moves with the rows, the fills
-//! (the crate `realization`) and the proof (`proofs::lacks`), which give
-//! what a pass that draws nothing would draw (`FirstPass`), and else the
-//! cuts (the crate `cuts`), the drawing's check of its arrays and what it
-//! draws (`realization::drawn_graph`), whose `drawn` event it writes. A
-//! pass that builds only (`build_only`) gives its constraints (`Built`),
-//! with what the accesses' bounds read, which the room makes again.
+//! One lowering, the one solve's assembly (decisions/authored_routing.md,
+//! "The lowering decides every open choice inside one solve, ..."). It
+//! reads its graph (the crate `reading`), states the graph's relations
+//! (`graph_footprints`), writes the pass's `assembled` event, and then
+//! states what the discovery finds (`discovery`): the rows' relations in
+//! the discovery problem, the keep-off of matched groups' gates (the crate
+//! `keep_off`), and the rows' span in the solve; the orders that the graph
+//! leaves open (`orders_opened`), whose `discovered` event it writes; the
+//! one solve of a pass with no choices of cuts (`solved`): what joins the
+//! solve after the discovery, the accesses' bounds, the solve under the
+//! objective (`decide`) and the coordinates settled; and the realization
+//! from the solved geometry (`realized`): what the single-cut pass moves
+//! with the rows, the fills (the crate `realization`) and the proof
+//! (`proofs::lacks`), which give what a pass that draws nothing would draw
+//! (`FirstPass`), and else the cuts (the crate `cuts`), the drawing's check
+//! of its arrays and what it draws (`realization::drawn_graph`), whose
+//! `drawn` event it writes. A pass that builds only (`build_only`) gives
+//! its constraints (`Built`), with what the accesses' bounds read, which
+//! the room makes again.
 
 use std::collections::{BTreeSet, HashMap};
 
@@ -45,14 +44,14 @@ use tech::Tech;
 use trace_rust_proto::ledare::routing as trace;
 use via_rows::{choose_cuts, site_picks};
 
-/// Why a lowering gave nothing (assembly.py's raises): a refusal of the
-/// request (a LayoutError) in its words; geometry left undetermined (an
-/// UnspecifiedGeometry); a ConstraintError, with what the room's request
-/// reads of it, the orders that it stated of those that a picture leaves
-/// open and the shapes that its discovery found to cross a matched band,
-/// None where it failed before it made its constraints; any other failure
-/// of the metric's (an Unanchored, a BoxDependent, a work limit, the budget
-/// run out or a fault); or the rules'.
+/// Why a lowering gave nothing: a refusal of the request (a LayoutError) in
+/// its words; geometry left undetermined (an UnspecifiedGeometry); a
+/// ConstraintError, with what the room's request reads of it, the orders
+/// that it stated of those that a picture leaves open and the shapes that
+/// its discovery found to cross a matched band, None where it failed before
+/// it made its constraints; any other failure of the metric's (an
+/// Unanchored, a BoxDependent, a work limit, the budget run out or a
+/// fault); or the rules'.
 #[derive(Clone, Debug, PartialEq)]
 #[allow(
     clippy::large_enum_variant,
@@ -235,9 +234,9 @@ impl From<proofs::Failed> for Error {
     }
 }
 
-/// How a lowering lowers (`lower`'s keywords): with `build_only`, it gives
-/// its constraints once it has made them (`Built`); with `dry`, every gap
-/// between the rows is free, the pass that decides nothing, as the
+/// How a lowering lowers, the options of `lower`: with `build_only`, it
+/// gives its constraints once it has made them (`Built`); with `dry`, every
+/// gap between the rows is free, the pass that decides nothing, as the
 /// single-cut pass is; the clusters that the arrays' rule holds
 /// (`clustered`), else the decide pass's selection; the crossings that a
 /// failed lowering found (`crossings`); the vias whose cuts the solve
@@ -265,12 +264,12 @@ pub struct How<'a> {
 /// solve holds it, None where it leaves the pair open (`Opened.held`).
 pub type Held = Vec<(SpatialOrder, Option<SpatialOrder>)>;
 
-/// What a lowering that builds only made (`Built`): its constraints and
-/// the count of what they were given, what its accesses' bounds read
-/// (results.py's `Made`, whose `bounds` holds them), the shapes that its
-/// discovery found to cross a matched band, and, where it built on through
-/// its completion, the orders by which its solve holds those that the
-/// layout states (`Opened.held`), else none.
+/// What a lowering that builds only made (`Built`): its constraints and the
+/// count of what they were given, what its accesses' bounds read, which the
+/// room reads (`made`), the shapes that its discovery found to cross a
+/// matched band, and, where it built on through its completion, the orders
+/// by which its solve holds those that the layout states (`Opened.held`),
+/// else none.
 pub struct Built<S: Solver + Clone> {
     pub constraints: Constraints<S>,
     pub added: usize,
@@ -291,10 +290,10 @@ impl<S: Solver + Clone> Built<S> {
     }
 }
 
-/// What a lowering states after the graph's relations and before its
-/// solve (`_Discovery`): the keep-off's gates, the conflict that rules it
-/// out, if any, and the crossings (`kept_off`); more than any distance of
-/// the solve (`big`); and the rows' terms in the solve (`rows_in_solve`).
+/// What a lowering states after the graph's relations and before its solve:
+/// the keep-off's gates, the conflict that rules it out, if any, and the
+/// crossings (`kept_off`); more than any distance of the solve (`big`); and
+/// the rows' terms in the solve (`rows_in_solve`).
 struct Discovery {
     kept: KeptOff,
     big: i128,
@@ -303,7 +302,7 @@ struct Discovery {
 
 /// The clusters whose gaps the arrays' rule holds, the orders that a
 /// picture leaves open as the solve takes them, with the ties of their
-/// choices, and what the discovery found of both (`_Orders`).
+/// choices, and what the discovery found of both.
 struct Orders {
     clustered: Clusters,
     opened: Opened,
@@ -312,8 +311,7 @@ struct Orders {
 }
 
 /// The rows as the solve holds them, of `held_rows`: the rows whose offsets
-/// it decides, none where it decides none (`placed if free_rows else
-/// None`).
+/// it decides, none where it decides none.
 fn placed_in_solve<'a>(held_rows: &RowsHeld<'a>) -> Option<&'a lowered_rows::Rows> {
     if held_rows.free_rows.is_empty() {
         None
@@ -322,18 +320,18 @@ fn placed_in_solve<'a>(held_rows: &RowsHeld<'a>) -> Option<&'a lowered_rows::Row
     }
 }
 
-/// What the discovery gives (`_discovery`): where the lowering builds
-/// only, the crossings that it found, with which it gives its constraints
+/// What the discovery gives (`discovery`): where the lowering builds only,
+/// the crossings that it found, with which it gives its constraints
 /// (`Built`); else what the solve takes.
 enum Discovered {
     Built(BTreeSet<Crossing>),
     Found(Box<Discovery>),
 }
 
-/// What a lowering states after the graph's relations (`_discovery`): the
-/// rows' gaps in the discovery problem (`row_places::discovered`), the
-/// keep-off (`kept_off`), and, but where it builds only, the rows' span in
-/// the solve; with `build_only`, `holding` stated, and the lowering builds.
+/// What a lowering states after the graph's relations: the rows' gaps in
+/// the discovery problem (`row_places::discovered`), the keep-off
+/// (`kept_off`), and, but where it builds only, the rows' span in the
+/// solve; with `build_only`, `holding` stated, and the lowering builds.
 fn discovery<S: Solver + Clone>(
     read: &Read<'_>,
     held_rows: &RowsHeld<'_>,
@@ -398,8 +396,7 @@ fn discovery<S: Solver + Clone>(
 /// cuts drawn before the routing, each where it moves with its row and its
 /// frame, but in the single-cut pass (`dry`), its gaps refused past 64 bits
 /// where the discovery holds them (`array_rule::gaps_held`); and the orders
-/// that the graph leaves open, where the pass is `completing`
-/// (`_orders_opened`).
+/// that the graph leaves open, where the pass is `completing`.
 fn orders_opened<S: Solver + Clone>(
     read: &Read<'_>,
     held_rows: &RowsHeld<'_>,
@@ -492,7 +489,7 @@ fn orders_opened<S: Solver + Clone>(
 /// The accesses' bounds, stated, and of each access whose cuts the solve
 /// chooses, by option, as rows of the option, an option that native metal
 /// in its lane obstructs ruled out; the bounds that the drawing carries, of
-/// each access's first option (`_bounds_by_option`).
+/// each access's first option.
 fn bounds_by_option<S: Solver + Clone>(
     assembled: &mut Assembled<'_, '_, S>,
 ) -> Result<Vec<AccessBound>, Error> {
@@ -530,28 +527,27 @@ fn bounds_by_option<S: Solver + Clone>(
     Ok(access_bounds)
 }
 
-/// `difference` stated (`constraints.add(*difference)`).
+/// `difference` stated (`Constraints::add`).
 fn add<S: Solver + Clone>(constraints: &mut Constraints<S>, d: &Wide) -> Result<(), Error> {
     constraints.add(&d.before, &d.after, d.distance, &d.reason, &d.names, "")?;
     Ok(())
 }
 
-/// What the one solve decided (`_Solved`): the option that it took of each
-/// choice, the coordinates, and the accesses' bounds that the drawing
-/// carries.
+/// What the one solve decided: the option that it took of each choice, the
+/// coordinates, and the accesses' bounds that the drawing carries.
 pub struct Solved {
     chosen: Ordered<String, usize>,
     coordinates: Vec<(String, i128)>,
     access_bounds: Vec<AccessBound>,
 }
 
-/// The option that the solve takes of each of `choices` (`_decide`): where
-/// any choice, gap or order is open, or a decide pass has choices, of their
-/// every way, the solve under the objective's terms in their order, which
-/// in the single-cut pass (`dry`) fixes the rows where it put them, with
-/// the variables of its own that place them (`own_variables`); else each
+/// The option that the solve takes of each of `choices`: where any choice,
+/// gap or order is open, or a decide pass has choices, of their every way,
+/// the solve under the objective's terms in their order, which in the
+/// single-cut pass (`dry`) fixes the rows where it put them, with the
+/// variables of its own that place them (`own_variables`); else each
 /// choice's one option. A decide pass ends at its solve, with what it
-/// decided (`Chosen::Decided`, `_decided`).
+/// decided (`Chosen::Decided`, `decided_pass`).
 #[allow(clippy::too_many_arguments)]
 fn decide<S: Solver + Clone>(
     constraints: &mut Constraints<S>,
@@ -648,21 +644,21 @@ fn decide<S: Solver + Clone>(
     Ok(Chosen::Options(chosen))
 }
 
-/// What the solve chose (`_decide`'s outcome): each choice's option, or, in
+/// What the solve chose (`decide`'s outcome): each choice's option, or, in
 /// a decide pass, what it decided, which ends it.
 enum Chosen {
     Options(Ordered<String, usize>),
     Decided(Box<Decided>),
 }
 
-/// What a decide pass decided (results.py's `Decided`): each choice's
-/// option; the offsets that its point gives the rows and the frames whose
-/// variables are free; the gaps between the rows there, top to bottom, and
-/// between frames side by side, left to right, or None where it put every
-/// row and frame where it stands; the orders that it took of those that
-/// the picture leaves open; and what it found in the discovery problem:
-/// the vias that the arrays' rule holds apart, its selection, the shapes
-/// that cross a matched band, and what `lower` gives it.
+/// What a decide pass decided: each choice's option; the offsets that its
+/// point gives the rows and the frames whose variables are free; the gaps
+/// between the rows there, top to bottom, and between frames side by side,
+/// left to right, or None where it put every row and frame where it stands;
+/// the orders that it took of those that the picture leaves open; and what
+/// it found in the discovery problem: the vias that the arrays' rule holds
+/// apart, its selection, the shapes that cross a matched band, and what
+/// `lower` gives it.
 pub struct Decided {
     pub chosen: Ordered<String, usize>,
     pub offsets: Ordered<String, i128>,
@@ -674,12 +670,12 @@ pub struct Decided {
     pub found: Found,
 }
 
-/// What a decide pass decided (`_decided`): `chosen`, each choice's option;
-/// the offsets that `decided`, its point, gives the rows and the frames of
-/// `held_rows`' free variables; the gaps between the rows there, refused
-/// past the 64 bits in which the decision holds them
-/// (`row_places::gaps_at`, `frame_gaps_at`); the orders that it took; and
-/// what it found in the discovery problem (`discovered`).
+/// What a decide pass decided: `chosen`, each choice's option; the offsets
+/// that `decided`, its point, gives the rows and the frames of `held_rows`'
+/// free variables; the gaps between the rows there, refused past the 64
+/// bits in which the decision holds them (`row_places::gaps_at`,
+/// `frame_gaps_at`); the orders that it took; and what it found in the
+/// discovery problem (`discovered`).
 fn decided_pass(
     chosen: Ordered<String, usize>,
     decided: &HashMap<String, i128>,
@@ -716,14 +712,14 @@ fn decided_pass(
     })
 }
 
-/// The one solve (`_solved`): what joins it after the discovery
-/// (`row_places::later`), the accesses' bounds (`bounds_by_option`), the
-/// choices as rows of the solve (`choose_cuts`), and the solve under the
-/// objective (`decide`), then the coordinates, settled; with the pads that
-/// a room brings near other shapes (`near_pairs`), which the choices state
-/// but in the draw pass, where each takes a side of what it comes near that
-/// the graph's order takes first. A decide pass ends at its solve, with
-/// what it decided.
+/// The one solve: what joins it after the discovery (`row_places::later`),
+/// the accesses' bounds (`bounds_by_option`), the choices as rows of the
+/// solve (`choose_cuts`), and the solve under the objective (`decide`),
+/// then the coordinates, settled; with the pads that a room brings near
+/// other shapes (`near_pairs`), which the choices state but in the draw
+/// pass, where each takes a side of what it comes near that the graph's
+/// order takes first. A decide pass ends at its solve, with what it
+/// decided.
 fn solved<S: Solver + Clone>(
     read: &Read<'_>,
     held_rows: &RowsHeld<'_>,
@@ -777,7 +773,7 @@ fn solved<S: Solver + Clone>(
         // right, below, above, before the coordinates.
         let mut side_ties: Vec<String> = Vec::new();
         for (i, pair) in near.iter().enumerate() {
-            // The last choice of the via's, as a dict of them keeps it.
+            // The via's last choice, where more than one names it.
             let c = how
                 .choices
                 .iter()
@@ -792,7 +788,7 @@ fn solved<S: Solver + Clone>(
                     pair,
                     discovery.big,
                 )?;
-                // `[:0:-1]`: but the first, last first.
+                // The binaries but the first, last first.
                 side_ties.extend(binaries.iter().skip(1).rev().cloned());
             }
         }
@@ -809,10 +805,10 @@ fn solved<S: Solver + Clone>(
 }
 
 /// The pads of the vias of `choices` that a room brings near other shapes
-/// (`_near_pairs`, `sides::near_sides`), of the footprints and the shapes
-/// drawn before the routing, each moving with its row and joining what
-/// stands at its pins, in the graph's order: by the pad's via, its layer,
-/// and the shape that it comes near.
+/// (`sides::near_sides`), of the footprints and the shapes drawn before the
+/// routing, each moving with its row and joining what stands at its pins,
+/// in the graph's order: by the pad's via, its layer, and the shape that it
+/// comes near.
 fn near_pairs<S: Solver + Clone>(
     read: &Read<'_>,
     held_rows: &RowsHeld<'_>,
@@ -893,8 +889,8 @@ pub enum Lowered<S: Solver + Clone> {
 
 /// What moves of a request's shapes drawn before the routing, pins and
 /// objects with the rows, where the single-cut pass moves the rows and the
-/// frames by `moved`, by their variables (row_places.py's `moves`): across
-/// with its frame, up with its row.
+/// frames by `moved`, by their variables: across with its frame, up with
+/// its row.
 fn moves(
     moved: &HashMap<String, i128>,
     frame: Option<&String>,
@@ -909,10 +905,12 @@ fn moves(
     (by(frame), by(row))
 }
 
-/// `rect` moved by `(dx, dy)`, refused where it passes the 64 bits in
-/// which a shape holds its rectangle, `what` the shape, a pin or an object:
-/// a value that the single-cut pass derives from the request that no shape
-/// holds, refused where it moves it, in both programs.
+/// `rect` moved by `(dx, dy)`, refused where it passes the 64 bits in which
+/// a shape holds its rectangle, `what` the shape, a pin or an object: a
+/// value derived from the request that no shape holds, refused as the
+/// request's failure where the single-cut pass moves it
+/// (decisions/authored_routing.md, "The lowering's requests and its
+/// results, ...").
 fn moved_rect(rect: &Rect, (dx, dy): (i128, i128), what: &str) -> Result<Rect, Error> {
     let [x0, y0, x1, y1] = [(rect.x0, dx), (rect.y0, dy), (rect.x1, dx), (rect.y1, dy)]
         .map(|(edge, by)| i128::from(edge) + by);
@@ -939,11 +937,11 @@ struct Moved {
 }
 
 /// `read`'s shapes drawn before the routing, its pins and its objects, as
-/// the single-cut pass moves them with the rows (`_moved_with_rows`):
-/// where it draws nothing (`dry`) and the solve places rows, what stands on
-/// them moves with them, as its relations move it, rather than the rows
-/// placed again. Each refused, shapes then pins then objects, where its
-/// rectangle passes 64 bits.
+/// the single-cut pass moves them with the rows: where it draws nothing
+/// (`dry`) and the solve places rows, what stands on them moves with them,
+/// as its relations move it, rather than the rows placed again. Each
+/// refused, shapes then pins then objects, where its rectangle passes 64
+/// bits.
 fn moved_with_rows(
     read: &Read<'_>,
     held_rows: &RowsHeld<'_>,
@@ -1009,9 +1007,9 @@ fn moved_with_rows(
 }
 
 /// The fills appended to the footprints (`realization::filled`) and the
-/// proof (`proofs::lacks`) (`_filled_and_proven`): Unproven where it lacks a
-/// separation, the first lack's in full, but in a dry pass, which gives
-/// what it would draw (`FirstPass`), whether or not its proof lacks one.
+/// proof (`proofs::lacks`): Unproven where it lacks a separation, the first
+/// lack's in full, but in a dry pass, which gives what it would draw
+/// (`FirstPass`), whether or not its proof lacks one.
 fn filled_and_proven<S: Solver + Clone>(
     read: &Read<'_>,
     assembled: &mut Assembled<'_, '_, S>,
@@ -1094,7 +1092,7 @@ enum Realized {
     Drawn(Box<Drawn>),
 }
 
-/// The realization from the solved geometry (`_realized`): the chosen pads
+/// The realization from the solved geometry: the chosen pads
 /// (`chosen_pads`), what the single-cut pass moves with the rows
 /// (`moved_with_rows`), the fills and the proof (`filled_and_proven`),
 /// which give what a dry pass would draw; and else the cuts
@@ -1169,8 +1167,7 @@ fn realized<S: Solver + Clone>(
     Ok(Realized::Drawn(Box::new(drawn)))
 }
 
-/// The shields that the layout states, which the cuts keep (`_realized`'s
-/// `[s for s in request.stated if isinstance(s, Shielded)]`).
+/// The shields that the layout states, in their order, which the cuts keep.
 fn shields_of(stated: &[Stated]) -> Vec<Shielded> {
     stated
         .iter()
@@ -1181,11 +1178,10 @@ fn shields_of(stated: &[Stated]) -> Vec<Shielded> {
         .collect()
 }
 
-/// The drawing's check of its cuts as the decks would read them
-/// (`_realized`'s `check_clusters`): the cuts of `footprints`, each as drawn
-/// at `coordinates` with its owner, and the cuts drawn before the routing,
-/// a fault of the lowering's where the arrays' rule held no gap that they
-/// ask (`array_rule::check_clusters`).
+/// The drawing's check of its cuts as the decks would read them: the cuts
+/// of `footprints`, each as drawn at `coordinates` with its owner, and the
+/// cuts drawn before the routing, a fault of the lowering's where the
+/// arrays' rule held no gap that they ask (`array_rule::check_clusters`).
 fn clusters_checked(
     tech: &Tech,
     footprints: &[Footprint],
@@ -1212,7 +1208,7 @@ fn clusters_checked(
 }
 
 /// The footprints and the pads at each node of the vias of `choices` as
-/// `chosen` draws them (`_chosen_pads`), for the realization and the proof.
+/// `chosen` draws them, for the realization and the proof.
 fn chosen_pads<S: Solver + Clone>(
     read: &Read<'_>,
     assembled: &mut Assembled<'_, '_, S>,
@@ -1233,17 +1229,17 @@ fn chosen_pads<S: Solver + Clone>(
     assembled.pad_sets.choose(chosen);
 }
 
-/// One lowering of a request's (assembly.py's `lower`), of `graph` on what
-/// `request` places, by the rules `tech`, the request's own, as `how` asks:
-/// its reading, its assembly, whose `assembled` event goes to `events`, its
-/// discovery, the orders that the graph leaves open, whose `discovered`
-/// event goes to `events` too, and its one solve, its Constraints' solves
-/// by `solver`. The room's single-cut pass, building only and completing
-/// without `holding`, builds on through its completion, to find how it
-/// holds the stated orders. A ConstraintError raised after the discovery
-/// carries what the room's request reads of it: the orders that the
-/// lowering stated of those that a picture leaves open, and the crossings
-/// that its discovery found, or those given.
+/// One lowering of a request's, of `graph` on what `request` places, by the
+/// rules `tech`, the request's own, as `how` asks: its reading, its
+/// assembly, whose `assembled` event goes to `events`, its discovery, the
+/// orders that the graph leaves open, whose `discovered` event goes to
+/// `events` too, and its one solve, its Constraints' solves by `solver`.
+/// The room's single-cut pass, building only and completing without
+/// `holding`, builds on through its completion, to find how it holds the
+/// stated orders. A ConstraintError raised after the discovery carries what
+/// the room's request reads of it: the orders that the lowering stated of
+/// those that a picture leaves open, and the crossings that its discovery
+/// found, or those given.
 #[allow(clippy::too_many_arguments)]
 pub fn lower<S: Solver + Clone>(
     request: &Request,
@@ -1256,8 +1252,7 @@ pub fn lower<S: Solver + Clone>(
     events: &dyn Fn(trace::Event),
 ) -> Result<Lowered<S>, Error> {
     let mut read = reading::read(request, graph, pins, objects, tech)?;
-    // The rows as held, of the graph as read, as the Python's `rows_held`
-    // reads `read.graph`.
+    // The rows as held, of the graph as read (`read.graph`).
     let held_rows = reading::rows_held(request, &read.graph, pins, &read.objects, how.free_gaps)?;
     let mut found = assembled(
         &mut read,
@@ -1302,11 +1297,12 @@ pub fn lower<S: Solver + Clone>(
     };
     let crossed = discovery.kept.crossed.clone();
     let mut opened = Opened::default();
-    // The one solve, as decisions/authored_routing.md's contract reads: the
-    // orders that the picture leaves open, the choices as rows of the
-    // solve, and the solve under the objective; and the realization from
-    // the solved geometry. A ConstraintError on the way carries what the
-    // room's request reads of it.
+    // The one solve (decisions/authored_routing.md, "The lowering decides
+    // every open choice inside one solve, ..."): the orders that the
+    // picture leaves open, the choices as rows of the solve, and the solve
+    // under the objective; and the realization from the solved geometry. A
+    // ConstraintError on the way carries what the room's request reads of
+    // it.
     let attempt = (|| -> Result<Result<Outcome, Held>, Error> {
         if let Some(conflict) = &discovery.kept.ruled_out {
             return Err(match metric::Error::of(conflict.clone()) {

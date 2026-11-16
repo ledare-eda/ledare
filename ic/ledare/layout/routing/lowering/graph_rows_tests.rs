@@ -1,11 +1,11 @@
-//! The straight runs, the landings' tracks and the joined vias as
-//! graph_rows.py gives them, each value the Python's from a scratch run:
-//! runs chained by layer, width and direction, a segment that runs left or
-//! down turned, a fork, a merge, an aliased end and a segment from a point
-//! to itself; a cycle refused; a track's ends along its run either way
-//! round, a track of one via, and a landing that no run joins, a run that
-//! stands upright among them; and the vias joined by a segment, by a track
-//! and by two landings on one track.
+//! The straight runs, the landings' tracks and the joined vias, on small
+//! graphs whose expected values are recorded: runs chained by layer, width
+//! and direction, a segment that runs left or down turned, a fork, a merge,
+//! an aliased end and a segment from a point to itself; a cycle refused; a
+//! track's ends along its run either way round, a track of one via, and a
+//! landing that no run joins, a run that stands upright among them; and
+//! the vias joined by a segment, by a track and by two landings on one
+//! track.
 
 use graph_rust_proto::ledare::routing::__buffa::oneof::node::Kind;
 use graph_rust_proto::ledare::routing::{Landing, Node, Pin};

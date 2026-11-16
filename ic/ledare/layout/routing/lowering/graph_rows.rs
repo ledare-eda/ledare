@@ -1,22 +1,25 @@
-//! What the routing IR states, as rows of the solve, in Rust
-//! (proposals/lowering_in_rust.md, step 6): graph_rows.py, the straight
-//! runs (`straight_runs`) and their least lengths (`least_length`), the
-//! landings' tracks (`Track`, `tracks`) and the vias whose pads on a layer
-//! are one conductor (`joined`), which the reading reads; the accesses'
-//! bounds in their lanes (`Lanes`, `access_bounds`), the correspondences,
-//! the orders' differences (`OrderSpaces`, `order_differences`,
-//! `graph_orders`), the anchors, the landings that the rules keep from
-//! their tracks' cuts (`unstacked`), the cell's edges and the reaching
-//! ends' pulls (`reach`), which the assembly states. The graph is
-//! graph.proto's messages, its names unique, as the reading's check holds
-//! them (proofs.py's `checked`); its mappings keep their order of
-//! insertion, as the Python's dicts do (`exact::Ordered`). Each refusal is
-//! the Python's, in its words, the first that it meets. Its arithmetic on a
-//! request's coordinates is exact, as the Python's ints are; a difference
-//! is refused past the 64 bits of the Constraints where they take it
+//! What the routing IR states, as rows of the solve: the straight runs
+//! (`straight_runs`) and their least lengths (`least_length`), the landings'
+//! tracks (`Track`, `tracks`) and the vias whose pads on a layer are one
+//! conductor (`joined`), which the reading reads; the accesses' bounds in
+//! their lanes (`Lanes`, `access_bounds`), the correspondences, the orders'
+//! differences (`OrderSpaces`, `order_differences`, `graph_orders`), the
+//! anchors, the landings that the rules keep from their tracks' cuts
+//! (`unstacked`), the cell's edges and the reaching ends' pulls (`reach`),
+//! which the assembly states. The graph is graph.proto's messages, its names
+//! unique, as the reading's check holds them (the crate `proofs`' `checked`);
+//! its mappings keep their order of insertion (`exact::Ordered`), never a
+//! hash's, as the order reaches the solve's rows, its tie-breaks and the
+//! refusals (decisions.md, "Results are reproducible, ...";
+//! decisions/authored_routing.md, "The metric solve breaks its ties in the
+//! graph's order"). Each refusal is the first that it meets. Its arithmetic
+//! on a request's coordinates is exact, in i128, which holds every sum,
+//! difference and midpoint of 64-bit coordinates; a difference is refused
+//! past the 64 bits of the Constraints where they take it
 //! (`Constraints::add`), an access's bound past those of its message, and a
-//! width or a rectangle past those of the rules' `_core` before it takes
-//! it, each in the Python's words.
+//! width or a rectangle past those of the rules before they take it, each a
+//! restriction of the input (decisions/authored_routing.md, "The lowering's
+//! requests and its results, ... are messages ...").
 
 use std::cell::RefCell;
 use std::collections::{BTreeSet, HashMap, HashSet};
@@ -46,7 +49,7 @@ use spacings::Asked;
 use tech::{LeastRows, Tech};
 
 /// Why the graph's relations can't be stated: the lowering's refusal, in
-/// the Python's words (`LayoutError`); an UnspecifiedGeometry, metal that
+/// its own words (`LayoutError`); an UnspecifiedGeometry, metal that
 /// the routing doesn't say how to clear; the relations' own failure, a
 /// ConstraintError (a reflection off the grid, the differences' cycle that a
 /// proof checks first) or the metric's, which a proof's bound raises; or
@@ -90,9 +93,8 @@ impl From<spacings::Error> for Error {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RunCycle;
 
-/// `alias`'s point of `name`. Panics where it has none, where the Python
-/// raises KeyError: every end of a segment is a node, as the reading's
-/// check holds them.
+/// `alias`'s point of `name`. Panics where it has none, a bug: every end
+/// of a segment is a node, as the reading's check holds them.
 fn alias_of<'a>(alias: &'a Ordered<String, String>, name: &str) -> &'a str {
     alias.get(name).expect("a node's alias")
 }
@@ -101,9 +103,8 @@ fn alias_of<'a>(alias: &'a Ordered<String, String>, name: &str) -> &'a str {
 /// the crate `straight_runs` finds them: each segment that runs left or
 /// down turned to run right or up, its ends swapped, and each run in the
 /// graph's order of its first segment. RunCycle where some segments chain
-/// only in a cycle. Panics on an end that `alias` doesn't name, where the
-/// Python raises KeyError: every end of a segment is a node, as the
-/// reading's check holds them.
+/// only in a cycle. Panics on an end that `alias` doesn't name, a bug:
+/// every end of a segment is a node, as the reading's check holds them.
 pub fn straight_runs(
     segments: &[Segment],
     alias: &Ordered<String, String>,
@@ -196,8 +197,8 @@ pub fn tracks(
     Ok(found)
 }
 
-/// Two vias' names as a pair that is the same either way round (Python's
-/// `frozenset((a, b))` of two).
+/// Two vias' names as a pair that is the same either way round, the lesser
+/// first.
 pub type Pair = (String, String);
 
 /// `a` and `b` as a pair.
@@ -314,7 +315,7 @@ pub fn joined_of(graph: &Graph) -> Result<Ordered<Pair, BTreeSet<String>>, Joine
 }
 
 /// Why `joined_of` can't read a graph: its runs in a cycle, or a landing's
-/// track that no run joins, in the Python's words.
+/// track that no run joins, in the lowering's words.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum JoinedError {
     RunCycle,
@@ -322,7 +323,7 @@ pub enum JoinedError {
 }
 
 /// A node of `nodes` by name as a via, None where it is none or isn't
-/// there (`isinstance(nodes.get(name), Via)`).
+/// there.
 fn via_of<'a>(nodes: &'a Ordered<String, Node>, name: &str) -> Option<&'a Via> {
     match nodes.get(name).and_then(|n| n.kind.as_ref()) {
         Some(Kind::Via(via)) => Some(via),
@@ -338,8 +339,9 @@ fn boundary_of(node: Option<&Node>) -> Option<&Boundary> {
     }
 }
 
-/// A boundary's side as the Python spells it. Panics on one that
-/// graph.proto doesn't know, which the request's decoding refuses.
+/// A boundary's side by its name, as graph.py's `Side` spells it. Panics
+/// on one that graph.proto doesn't know, which the request's decoding
+/// refuses.
 fn side_name(side: &EnumValue<Side>) -> &'static str {
     match side.as_known() {
         Some(Side::TOP) => "top",
@@ -350,7 +352,7 @@ fn side_name(side: &EnumValue<Side>) -> &'static str {
     }
 }
 
-/// A side as how far a rectangle reaches toward it (abutment.py's `reach`).
+/// A side as how far a rectangle reaches toward it (`Rect::reach`).
 fn reaching(side: &str) -> Reaching {
     match side {
         "top" => Reaching::Top,
@@ -360,13 +362,14 @@ fn reaching(side: &str) -> Reaching {
     }
 }
 
-/// How far `rect` reaches toward `side` (abutment.py's `reach`), exact.
+/// How far `rect` reaches toward `side` (`Rect::reach`), exact.
 fn reach_of(rect: &Rect, side: &str) -> i128 {
     i128::from(rect.reach(reaching(side)))
 }
 
-/// A correspondence's transform as the Python spells it, "" for one that
-/// graph.proto doesn't know, which the request's decoding refuses.
+/// A correspondence's transform by its name, as the graph's records spell
+/// it and the reasons name it, "" for one that graph.proto doesn't know,
+/// which the request's decoding refuses.
 fn transform_name(transform: &EnumValue<Transform>) -> &'static str {
     match transform.as_known() {
         Some(Transform::MIRROR_X) => "mirror_x",
@@ -376,10 +379,9 @@ fn transform_name(transform: &EnumValue<Transform>) -> &'static str {
     }
 }
 
-/// The space that `layer`'s metal `width` wide keeps (`_wide_space`,
-/// `Tech::wide_space`), `what` that metal: refused where the width passes
-/// the 64 bits in which the rules take it, before they take it, in the
-/// Python's words.
+/// The space that `layer`'s metal `width` wide keeps (`Tech::wide_space`),
+/// `what` that metal: refused where the width passes the 64 bits in which
+/// the rules take it, before they take it.
 fn wide_space(tech: &Tech, layer: &str, width: i128, what: &str) -> Result<i64, Error> {
     placing::wide_space(tech, layer, width, what).map_err(|error| match error {
         placing::Wider::Layout(text) => Error::Layout(text),
@@ -387,8 +389,8 @@ fn wide_space(tech: &Tech, layer: &str, width: i128, what: &str) -> Result<i64, 
     })
 }
 
-/// `difference` stated (`constraints.add(*difference)`), refused where the
-/// Constraints would hold it past their 64 bits.
+/// `difference` stated (`Constraints::add`), refused where the Constraints
+/// would hold it past their 64 bits.
 fn add<S: Solver + Clone>(
     constraints: &mut Constraints<S>,
     difference: &Wide,
@@ -429,7 +431,7 @@ pub struct Lanes<'a> {
 /// What the accesses' bounds read (`Lanes`), owned, for a lowering's
 /// constraints that outlive its reading: those that a lowering that builds
 /// only gives, which the room reads, its bounds made again with the rows
-/// free (results.py's `Made`, whose `bounds` holds the lanes).
+/// free (`least_gaps::Made`, whose `lanes` they are).
 #[derive(Clone, Debug)]
 pub struct OwnedLanes {
     graph: Graph,
@@ -498,8 +500,7 @@ pub type Caps<'c> = &'c dyn Fn(&str) -> Vec<Shape>;
 /// they move. The pads at each node as `capsf` gives them, else `caps`';
 /// those of the access `only` alone where given, else of each access but
 /// those whose cuts the solve chooses (`access_choice`), which the caller
-/// bounds by option. Each access's refusal in the Python's words, in the
-/// graph's order.
+/// bounds by option. Each access's refusal in the graph's order.
 pub fn access_bounds<S: Solver + Clone>(
     lanes: &Lanes,
     proofs: &mut Constraints<S>,
@@ -511,8 +512,7 @@ pub fn access_bounds<S: Solver + Clone>(
     let caps_here = |n: &str| -> Vec<Shape> {
         match capsf {
             Some(f) => f(n),
-            // Python's KeyError where `caps` doesn't hold the node: it holds
-            // every node.
+            // `caps` holds every node; one that it doesn't is a bug.
             None => lanes.caps.get(n).expect("a node's pads").clone(),
         }
     };
@@ -550,10 +550,10 @@ fn runs_to(segment: &Segment, side: &EnumValue<AccessSide>) -> bool {
 }
 
 /// `access`'s pin's terminal, the x of its landing's lane, from its pads,
-/// and the landing's envelope about its point (`_access_lane`); a
-/// LayoutError for an access without a native pin, a via, a vertical side,
-/// native metal of its net over its window, its straight escape, a fixed
-/// lane, or an envelope of vias on its landing's track.
+/// and the landing's envelope about its point; a LayoutError for an access
+/// without a native pin, a via, a vertical side, native metal of its net
+/// over its window, its straight escape, a fixed lane, or an envelope of
+/// vias on its landing's track.
 fn access_lane<S: Solver + Clone>(
     lanes: &Lanes,
     proofs: &mut Constraints<S>,
@@ -586,8 +586,8 @@ fn access_lane<S: Solver + Clone>(
     }) {
         return refused("missing selected straight native escape");
     }
-    // Python's ValueError of no rectangles where the pin has no pad on its
-    // layer: its escape's end has one, which the check above holds.
+    // The pin has a pad on its layer: its escape's end, which the check
+    // above holds, has one.
     let pad = Rect::bounding(
         caps_here(&access.pin)
             .iter()
@@ -631,8 +631,7 @@ fn access_lane<S: Solver + Clone>(
 
 /// The native metal on `access`'s pin's layer in its landing's lane that
 /// `proofs` don't prove its landing clear of, below its window and above
-/// it (`_lane_metal`); an UnspecifiedGeometry for metal in the lane beside
-/// its window.
+/// it; an UnspecifiedGeometry for metal in the lane beside its window.
 fn lane_metal<S: Solver + Clone>(
     lanes: &Lanes,
     proofs: &mut Constraints<S>,
@@ -739,8 +738,10 @@ fn lane_metal<S: Solver + Clone>(
     Ok((below, above))
 }
 
-/// The first of `shapes` whose key is the greatest, as Python's `max`
-/// returns the first of equal keys.
+/// The first of `shapes` whose key is the greatest, not the last, as
+/// `Iterator::max_by_key` would give: of shapes whose keys tie, which may
+/// differ in layer or y0, the bound's record and its reason name the first
+/// in `shapes`' order (proposals/done/lowering_in_rust.md, "Exactness").
 fn first_max<K: Ord>(shapes: &[Shape], key: impl Fn(&Shape) -> K) -> &Shape {
     let mut best = &shapes[0];
     for s in &shapes[1..] {
@@ -751,7 +752,8 @@ fn first_max<K: Ord>(shapes: &[Shape], key: impl Fn(&Shape) -> K) -> &Shape {
     best
 }
 
-/// The first of `shapes` whose key is the least, as Python's `min` does.
+/// The first of `shapes` whose key is the least, as `first_max` takes the
+/// first of the greatest.
 fn first_min<K: Ord>(shapes: &[Shape], key: impl Fn(&Shape) -> K) -> &Shape {
     let mut best = &shapes[0];
     for s in &shapes[1..] {
@@ -764,9 +766,9 @@ fn first_min<K: Ord>(shapes: &[Shape], key: impl Fn(&Shape) -> K) -> &Shape {
 
 /// `edges` and `bounds` with `access`'s landing kept above the highest of
 /// the metal `below` its window and below the lowest of that `above` it,
-/// each from the offset of the row that the metal is of (`_lane_bounds`).
-/// A bound's limit is refused past the 64 bits in which its record holds
-/// it, as its message does, before the record holds it (`_limit`).
+/// each from the offset of the row that the metal is of. A bound's limit
+/// is refused past the 64 bits in which its record holds it, as its message
+/// does, before the record holds it (`limit_of`).
 fn lane_bounds(
     lanes: &Lanes,
     access: &NativeAccess,
@@ -835,7 +837,7 @@ fn lane_bounds(
 
 /// `access`'s landing's bound `side` the native `obstacle`, `limit`,
 /// refused where it passes the 64 bits in which its record and its message
-/// hold it (`_limit`), in the Python's words.
+/// hold it.
 fn limit_of(
     access: &NativeAccess,
     obstacle: &Shape,
@@ -851,7 +853,7 @@ fn limit_of(
     })
 }
 
-/// Whether `node` is a boundary on a side that `axis` crosses (`_across`).
+/// Whether `node` is a boundary on a side that `axis` crosses.
 fn across(node: Option<&Node>, axis: &str) -> bool {
     match boundary_of(node) {
         None => false,
@@ -869,9 +871,10 @@ fn across(node: Option<&Node>, axis: &str) -> bool {
 /// pair's points reflected about the centre of its two native pins, which
 /// moves with their rows (`pin_rows`, across the frames `pin_frames`), or
 /// about a free centre, or alike where the transform keeps the axis, each
-/// of their rows carrying the correspondence's name. Each refusal in the
-/// Python's words, and a ConstraintError of a reflection off the grid; a
-/// total narrows to the 64 bits of the Constraints.
+/// of their rows carrying the correspondence's name. A LayoutError for a
+/// correspondence that the lowering refuses, and a ConstraintError of a
+/// reflection off the grid; a total narrows to the 64 bits of the
+/// Constraints.
 #[allow(clippy::too_many_arguments)]
 pub fn correspondences<S: Solver + Clone>(
     constraints: &mut Constraints<S>,
@@ -1003,8 +1006,8 @@ pub fn correspondences<S: Solver + Clone>(
                     } else {
                         &about_frames
                     };
-                    // Python's KeyError where `rows_at` doesn't hold a pin's
-                    // row: it holds every row's and frame's offset.
+                    // `rows_at` holds every row's and frame's offset; a pin's
+                    // row without one is a bug.
                     let moved: i128 = rows
                         .iter()
                         .map(|r| i128::from(*rows_at.get(r.as_str()).expect("an offset")))
@@ -1056,7 +1059,7 @@ pub struct OrderSpaces<'a> {
     pub wide: RefCell<HashMap<(String, i128), i64>>,
 }
 
-/// A shape's layer; an object's own, else None: every layer (`_layers_of`).
+/// A shape's layer; an object's own, else None: every layer.
 fn layers_of(objects: &Ordered<String, Object>, f: &Footprint) -> Option<Vec<String>> {
     if !f.layer.is_empty() {
         return Some(vec![f.layer.clone()]);
@@ -1077,14 +1080,14 @@ fn order_word(order: &SpatialOrder) -> Option<&'static str> {
     }
 }
 
-/// The differences that `order` states, as `Constraints.add` takes them
+/// The differences that `order` states, as `Constraints::add` takes them
 /// (`order_differences`): every pair of its items' shapes, of a segment its
 /// own alone where the order is of its items' own (`order.own`), kept the
-/// space that the order's layers and theirs ask (`_order_gap`), each
+/// space that the order's layers and theirs ask (`order_gap`), each
 /// shape's wide metal's, an object's own, a stated space and a cluster's
 /// gap, the largest. Panics on an item that `extents` doesn't hold, or a
-/// direction of no order, where the Python raises KeyError, which its
-/// callers check first (`graph_orders`).
+/// direction of no order, a bug: its callers check both first
+/// (`graph_orders`).
 pub fn order_differences(
     spaces: &OrderSpaces,
     order: &SpatialOrder,
@@ -1095,8 +1098,8 @@ pub fn order_differences(
         if !tech.is_conductor(&f.layer) {
             return Ok(0);
         }
-        // The rules' `_core` takes the width in 64 bits: refused past them,
-        // before it takes it (`_wide_space`).
+        // The rules take the width in 64 bits: refused past them, before
+        // they take it (`wide_space`).
         let width = static_width(f);
         let key = (f.layer.clone(), width);
         if let Some(&found) = spaces.wide.borrow().get(&key) {
@@ -1314,7 +1317,7 @@ pub fn anchors(
         ) else {
             continue;
         };
-        // Along the rail, which _continuing has checked; a segment that goes
+        // Along the rail, which `continuing` has checked; a segment that goes
         // on from the end of one is aligned with it, through its start.
         let t = terminal.rect;
         let half = floor_div_wide(i128::from(s.width), 2);
@@ -1348,8 +1351,7 @@ pub fn anchors(
             continue;
         };
         let exported: Vec<&Segment> = if export.run {
-            // Python's StopIteration where no run holds the segment: the
-            // runs hold every segment.
+            // The runs hold every segment; one that none holds is a bug.
             runs.iter()
                 .find(|r| r.iter().any(|s| s.name == export.segment))
                 .expect("a run of every segment")
@@ -1402,8 +1404,7 @@ pub fn unstacked(
         }
     }
     for (name, _) in landings.iter() {
-        // Python's KeyError where `tracks` doesn't hold a landing: it holds
-        // every one.
+        // `tracks` holds every landing; one that it doesn't is a bug.
         let track = tracks.get(name.as_str()).expect("a landing's track");
         let on: HashSet<&str> = match &track.run {
             Some(run) => run
@@ -1452,8 +1453,8 @@ pub fn unstacked(
 pub type EdgeOption<'o> = &'o mut dyn FnMut(&str, usize, Wide);
 
 /// The margins that `shapes` keep from an edge where the cell abuts there
-/// (abutment.py's `margins`), at the lowering's rules, which keep no
-/// layout's least rows.
+/// (the crate `margins`), at the lowering's rules, which keep no layout's
+/// least rows.
 fn margins_of(tech: &Tech, shapes: &[Shape]) -> Result<Vec<i64>, Error> {
     let shapes: Vec<spacing::Shape> = shapes
         .iter()
@@ -1468,7 +1469,7 @@ fn margins_of(tech: &Tech, shapes: &[Shape]) -> Result<Vec<i64>, Error> {
 
 /// `sign` times the most that `sign` times each of `shapes`' reach toward
 /// `side` with its margin comes to (`sign * max(sign * reach + margin)`);
-/// None where none is given, where the Python's `max` raises ValueError.
+/// None where none is given.
 fn reach_with(side: &str, sign: i128, shapes: &[(&Rect, i64)]) -> Option<i128> {
     shapes
         .iter()
@@ -1643,11 +1644,11 @@ pub fn edges<S: Solver + Clone>(
 }
 
 /// The cell's `side` edge beyond what is drawn before the routing, where
-/// frames stand side by side (`_frames_edge`): each frame's shapes, its
-/// implants and wells among them, moving with its top row or its bottom one
-/// (top and bottom) or across with it (left and right), and what else is
-/// drawn where it is; with their margins where the cell abuts there
-/// (`keep`, `shapes` and their `margins`).
+/// frames stand side by side: each frame's shapes, its implants and wells
+/// among them, moving with its top row or its bottom one (top and bottom)
+/// or across with it (left and right), and what else is drawn where it is;
+/// with their margins where the cell abuts there (`keep`, `shapes` and
+/// their `margins`).
 #[allow(clippy::too_many_arguments)]
 fn frames_edge<S: Solver + Clone>(
     request: &Request,
@@ -1709,10 +1710,9 @@ fn frames_edge<S: Solver + Clone>(
             "frame {}'s shapes drawn before within the cell's {side} edge{abuts}",
             f.name
         );
-        // Python's KeyError where `rows_at` doesn't hold the frame's top or
-        // bottom row or the frame: it holds every row's and frame's offset,
-        // and the decoding refuses a frame's top or bottom row that names
-        // no row.
+        // `rows_at` holds the frame's top and bottom rows and the frame: it
+        // holds every row's and frame's offset, and the decoding refuses a
+        // frame's top or bottom row that names no row.
         let value = reach - i128::from(*rows_at.get(base.as_str()).expect("an offset"));
         if outward {
             constraints.add(&base, &edge, value, &reason, &[], "")?;
@@ -1747,7 +1747,7 @@ fn frames_edge<S: Solver + Clone>(
 }
 
 /// The refusal of a frame of no row where the cell's edges move with its
-/// rows (`_frames_edge`).
+/// rows (`frames_edge`).
 pub fn frame_of_no_row(frame: &str) -> String {
     format!(
         "frame {frame} holds no row, where the cell's edges move with each frame's top and \
@@ -1756,7 +1756,7 @@ pub fn frame_of_no_row(frame: &str) -> String {
 }
 
 /// The refusal of a frame none of whose shapes is drawn before the routing,
-/// where the cell abuts at `side` (`_frames_edge`).
+/// where the cell abuts at `side` (`frames_edge`).
 pub fn frame_undrawn(frame: &str, side: &str) -> String {
     format!(
         "frame {frame}: none of its shapes is among those drawn before the routing, whose \
@@ -1775,10 +1775,10 @@ pub fn extent_undrawn(side: &str) -> String {
 
 /// The space that an order keeps between two of its items' shapes, on the
 /// layers `first` and `second` stand for (None: a layerless object, every
-/// layer), or None where they don't face (`_order_gap`): the largest of the
-/// rules' spaces between their layers; with the order's layers, only on
-/// the same one of those, but against a layerless object, which faces
-/// everything at the graph's largest space.
+/// layer), or None where they don't face: the largest of the rules' spaces
+/// between their layers; with the order's layers, only on the same one of
+/// those, but against a layerless object, which faces everything at the
+/// graph's largest space.
 fn order_gap(
     tech: &Tech,
     order: &[String],
@@ -1804,14 +1804,14 @@ fn order_gap(
         let space = spacing::layer_space(tech, x, y)?;
         most = Some(most.map_or(space, |m| m.max(space)));
     }
-    // A layer of each, which `_layers_of` gives, so a pair at least.
+    // A layer of each, which `layers_of` gives, so a pair at least.
     Ok(Some(most.expect("a pair of layers")))
 }
 
 /// The space of its own (`Object.spaces`, by layer) that an object among
 /// `first` and `second` keeps from the other, a shape, on the shape's
 /// layer, where an order of `order`'s layers keeps them apart there; and
-/// what keeps it, for a reason: 0 where neither does (`_own_space`).
+/// what keeps it, for a reason: 0 where neither does.
 fn own_space(
     objects: &Ordered<String, Object>,
     order: &[String],
@@ -1839,9 +1839,9 @@ fn own_space(
 }
 
 /// Whether native `metal` of an access's net, above or below its `window`,
-/// overlaps the access's `lane` across by less than its layer's least width
-/// (`_unjoinable`): a landing that comes within the space of it could join
-/// it by no fill, so it keeps the space from it, as from another net's.
+/// overlaps the access's `lane` across by less than its layer's least
+/// width: a landing that comes within the space of it could join it by no
+/// fill, so it keeps the space from it, as from another net's.
 fn unjoinable(
     tech: &Tech,
     layer: &str,
@@ -1862,9 +1862,8 @@ fn unjoinable(
 /// layer, `before` and `after` about their points, the vias' pads above
 /// all, which are one conductor with it; on the grid, and checked at every
 /// length from there to the wire's own, at which the wire alone suffices.
-/// Each rectangle exact, as the Python's `Rect` of ints is, and refused
-/// where one passes the 64 bits in which the rules' `_core` takes it,
-/// before it takes them, in the Python's words.
+/// Each rectangle exact, in i128 (`Region`), and refused where one passes
+/// the 64 bits in which the rules take it, before they take them.
 pub fn least_length(
     tech: &Tech,
     run: &Segment,
@@ -1952,8 +1951,8 @@ pub fn reach<S: Solver + Clone>(
                 {
                     continue;
                 }
-                // Python's KeyError where no segment ends at a reaching end:
-                // the reading's check holds that one does.
+                // A segment ends at every reaching end, as the reading's
+                // check holds.
                 let axis = along.get(end).expect("a reaching end's segment");
                 let gap = format!("$reach.{}.{end}.{other}", c.name);
                 let reason = format!("{}: {end} reaches toward {other} ({axis})", c.name);

@@ -1,10 +1,10 @@
 //! Where cuts fit within the shapes that a cut lands on, by a PDK's
-//! enclosures and spaces, as cut_room.py finds it (proposals/
-//! lowering_in_rust.md, "Starting early"): where the lowering draws a
-//! via's cuts after the solve ([`places`], which cuts.py's `contact_cuts`
-//! reads), and whether two fit ([`fits`]). The connections that cuts make,
-//! which the redundant cuts' check reads, are
-//! ic/ledare/layout/cut_connections.py's.
+//! enclosures and spaces (decisions/authored_routing.md, "The lowering
+//! makes room for a second cut at every via that would make a ..."): where
+//! the lowering draws a via's cuts after the solve ([`places`], which the
+//! crate `cuts`' `contact_cuts` reads), and whether two fit ([`fits`]). The
+//! connections that cuts make, which the redundant cuts' check reads, are
+//! the crate `cut_connections`' (ic/ledare/layout/cut_connections.rs).
 //!
 //! A cut lies within one shape of the conductor below and one of the
 //! conductor above, each enclosing it by its sides on two opposite sides
@@ -15,19 +15,19 @@
 //! left corner, and a range of places, (x0, y0, x1, y1), is closed, so it
 //! may be a line or a point, as a rectangle can't.
 //!
-//! Each function gives what the Python's gives, in the same order. The
-//! Python sorts every set before it iterates one, as a `BTreeSet` keeps
-//! them here; each of its `min`s by a key ends the key with the candidate
-//! itself, so that no two tie, and where candidates tie otherwise, in
-//! `_frame` and `_placed`, the first wins, as here; and its `//` and `%`
-//! are Python's (`exact`), as `_paired`'s axes divide coordinates that may
-//! be negative. Coordinates are exact as Python's ints are: the shapes'
-//! edges, 64 bits, are taken as i128, in which every sum, difference,
-//! doubling and mirror image of them runs (a frame's mirror image of a shape
-//! about the single cut's centre may pass 64 bits); a range's area is a
-//! u128, and the square of a distance, which may pass 128 bits, a 256-bit
-//! pair of halves (`Squared`). Places and ranges are i128 too, which narrow
-//! where the Python's do, at the cuts' message.
+//! The places follow from the shapes, never from the order of a set's
+//! iteration: every set is a `BTreeSet`, sorted; each least by a key ends
+//! the key with the candidate itself, so that no two tie, and where
+//! candidates tie otherwise, in [`frame`] and [`placed`], the first wins.
+//! Division and modulo round down (floor, `exact`'s), alike on either side
+//! of 0, as [`paired`]'s axes divide coordinates that may be below 0.
+//! Coordinates are exact (proposals/done/lowering_in_rust.md, "Exactness"):
+//! the shapes' edges, 64 bits, are taken as i128, in which every sum,
+//! difference, doubling and mirror image of them runs (a frame's mirror
+//! image of a shape about the single cut's centre may pass 64 bits); a
+//! range's area is a u128, and the square of a distance, which may pass
+//! 128 bits, a 256-bit pair of halves ([`Squared`]). Places and ranges are
+//! i128 too, which narrow to 64 bits at the cuts' message.
 
 use std::cmp::Reverse;
 use std::collections::BTreeSet;
@@ -37,9 +37,9 @@ use exact::{floor_div_wide, floor_mod_wide, true_divide_wide};
 use geometry::Rect;
 use python_format::{format_g, true_divide};
 
-/// A closed range of places, (x0, y0, x1, y1), in nm, exact as the
-/// Python's ints: past 64 bits in a mirror image's frame, and where an
-/// enclosure below 0 or a size below 1 nm reaches past a shape's edges.
+/// A closed range of places, (x0, y0, x1, y1), in nm, exact, in i128: past
+/// 64 bits in a mirror image's frame, and where an enclosure below 0 or a
+/// size below 1 nm reaches past a shape's edges.
 pub type Range = (i128, i128, i128, i128);
 
 /// A place: a cut's bottom left corner, (x, y), in nm, exact alike.
@@ -96,11 +96,11 @@ pub struct Enclosures {
     pub above: (i64, i64),
 }
 
-/// What [`places`] refuses, in the words of the Python's `LayoutError`, a
+/// What [`places`] refuses, a `LayoutError` in the lowering's words, a
 /// refusal of the request's geometry, which a result holds as `Refused` of
-/// kind REQUEST (lowering.proto): a shape, another cut or the single cut off
-/// the grid, or the cut's size or its bounds; or cuts `size` wide `space`
-/// apart whose pitch isn't positive, where it would place them (`_stacked`):
+/// kind REQUEST (lowering.proto): a shape, another cut or the single cut
+/// off the grid, or the cut's size or its bounds; or cuts `size` wide
+/// `space` apart whose pitch isn't positive, where it would place them:
 /// where it divides a range by the pitch, of 0, or would take a place that
 /// the cuts that it took before leave free, as a cut at a pitch under 1 nm
 /// rules out no place, its own included, which it would take again and
@@ -244,13 +244,13 @@ pub fn clear(at: Place, cuts: &[Rect], size: i64, space: i64) -> bool {
     clear_of(at, &boxes(cuts), wide(size), wide(space))
 }
 
-/// A rectangle's edges, (x0, y0, x1, y1), in nm, exact as the Python's
-/// ints: a cut placed past a shape's edges by an enclosure below 0, which
-/// may pass 64 bits.
+/// A rectangle's edges, (x0, y0, x1, y1), in nm, exact, in i128: a cut
+/// placed past a shape's edges by an enclosure below 0, which may pass 64
+/// bits.
 pub type Edges = (i128, i128, i128, i128);
 
-/// [`clear`] of `cuts` whose edges are exact (`clear`), as cuts.py's
-/// `_clashing` reads the cuts that [`places`] gives.
+/// [`clear`] of `cuts` whose edges are exact, as the crate `cuts`'
+/// `clashing` reads the cuts that [`places`] gives.
 pub fn clear_exact(at: Place, cuts: &[Edges], size: i64, space: i64) -> bool {
     let cuts: Vec<Box4> = cuts
         .iter()
@@ -345,9 +345,9 @@ pub fn fits(
 /// image, and a mirror image of the configuration may take the image of
 /// another fill, up to a pitch from it.
 ///
-/// Panics where `grid` is 0, as the Python raises, or where `size` isn't
-/// positive and a cut is drawn, as the Python's `Rect` raises: a fault,
-/// not a refusal.
+/// Panics where `grid` is 0, which no PDK's is and the lowering refuses
+/// first as the rules' error, or where `size` isn't positive and a cut is
+/// drawn, as no rectangle is empty: a fault, not a refusal.
 #[allow(clippy::too_many_arguments)]
 pub fn places(
     lows: &[Rect],
@@ -430,8 +430,7 @@ fn is_array_of(places: &[Point], cuts: i128) -> bool {
         .is_ok_and(|cuts| cuts > 0 && count(|p| p.0) >= cuts && count(|p| p.1) >= cuts)
 }
 
-/// The ranges of places within `lows` and `highs`, cut to `bounds`
-/// (`_within`).
+/// The ranges of places within `lows` and `highs`, cut to `bounds`.
 fn within(
     lows: &[Box4],
     highs: &[Box4],
@@ -451,15 +450,14 @@ fn within(
 }
 
 /// Of a configuration that is its own mirror image under `keeping`, the
-/// places `found` where they are their own images too; else a fill that
-/// is, of two cuts or more, where one fits: the more of those of `found`
-/// whose images are places too and of cuts placed a mirror image's set at
-/// a time ([`paired`]), the first where they tie. Where none fits under
-/// all of `keeping`, as where the axis would cut each cut of a row across
-/// two shapes, a fill that is its own image under one of them, the first
-/// of the mirror images about the vertical, the horizontal and both that
-/// has one; and `found` only where none of them has a fill of two
-/// (`_symmetric`).
+/// places `found` where they are their own images too; else a fill that is,
+/// of two cuts or more, where one fits: the more of those of `found` whose
+/// images are places too and of cuts placed a mirror image's set at a time
+/// ([`paired`]), the first where they tie. Where none fits under all of
+/// `keeping`, as where the axis would cut each cut of a row across two
+/// shapes, a fill that is its own image under one of them, the first of the
+/// mirror images about the vertical, the horizontal and both that has one;
+/// and `found` only where none of them has a fill of two.
 #[allow(clippy::too_many_arguments)]
 fn symmetric(
     found: Vec<Point>,
@@ -507,7 +505,7 @@ fn symmetric(
 /// tried are the free places at the ranges' extremes, and those moved onto
 /// each axis of `keeping`, where a cut can stand on it, and to the nearest
 /// place a pitch from its image across it, as a pair about an axis at half
-/// a grid step must stand (`_paired`).
+/// a grid step must stand.
 fn paired(
     within: &[Span],
     others: &[Box4],
@@ -518,7 +516,7 @@ fn paired(
     keeping: &[Flip],
 ) -> Result<Vec<Point>, Refused> {
     let pitch = size + space;
-    // The other cuts, then those taken, as the Python's `[*others, *taken]`.
+    // The other cuts, then those taken.
     let mut taken: Vec<Box4> = others.to_vec();
     let mut chosen = BTreeSet::new();
     let snapped = |v: i128| floor_div_wide(v, grid) * grid;
@@ -593,9 +591,8 @@ fn paired(
 }
 
 /// A mirror image about the vertical, the horizontal or both through a
-/// point, each twice its coordinate, or none, as `None`; of a rectangle,
-/// of a cut's corner and of a range of corners of cuts `size` wide
-/// (`_Flip`).
+/// point, each twice its coordinate, or none, as `None`; of a rectangle, of
+/// a cut's corner and of a range of corners of cuts `size` wide.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Flip {
     x: Option<i128>,
@@ -626,16 +623,17 @@ impl Flip {
 
 /// How a frame sees the shapes below, the shapes above and the other cuts,
 /// each relative to the single cut's centre, doubled, and the bounds, none
-/// where none are given: compared as the Python compares its tuples.
+/// where none are given: compared lexicographically, as tuples and lists
+/// compare.
 type Seen = (Vec<[i128; 4]>, Vec<[i128; 4]>, Vec<[i128; 4]>, Vec<i128>);
 
 /// Of `origin`'s frame and its mirror images about its centre's vertical,
 /// horizontal and both, the one that sees the least serialisation of the
-/// shapes, the other cuts and `bounds`, each relative to `origin`'s
-/// centre, sorted, the first of those that tie: a configuration and its
-/// mirror image choose frames in which they are one configuration. And the
-/// mirror images that the configuration is its own image under, which see
-/// what its own frame does (`_frame`).
+/// shapes, the other cuts and `bounds`, each relative to `origin`'s centre,
+/// sorted, the first of those that tie: a configuration and its mirror
+/// image choose frames in which they are one configuration. And the mirror
+/// images that the configuration is its own image under, which see what its
+/// own frame does.
 fn frame(
     lows: &[Box4],
     highs: &[Box4],
@@ -675,8 +673,7 @@ fn frame(
         flip(Some(cx), Some(cy)),
     ];
     let seeing: Vec<Seen> = flips.iter().map(seen).collect();
-    // The first of the least, as Python's `min` and `index` find it, as
-    // `min_by` does.
+    // The first of the least, which `min_by` gives of equal ones.
     let (least, _) = seeing
         .iter()
         .enumerate()
@@ -692,7 +689,7 @@ fn frame(
 }
 
 /// [`places`] in the frame that it chose, before the choice of a fill that
-/// is its own mirror image (`_placed`).
+/// is its own mirror image.
 #[allow(clippy::too_many_arguments)]
 fn placed(
     lows: &[Box4],
@@ -765,19 +762,20 @@ type Rank = (Squared, Squared, Vec<Squared>, Vec<Squared>);
 /// How a doubled point ranks, by squares of distances, smaller first: its
 /// distance to `origin`'s centre, then to the middle of the cuts that the
 /// ranges `found` hold, then its distances to the centres of the `others`,
-/// sorted, then those to the corners of the `shapes`, sorted (`_ranking`).
-/// A mirror image of the shapes, the other cuts and `origin` keeps each of
-/// them, so two places tie only where they stand as far from `origin` and
-/// from the ranges' middle and see one multiset of distances to the other
-/// cuts and one to the shapes' corners, as two places that are each
-/// other's image under a symmetry of the configuration do, about its
-/// diagonal or turned a quarter; only those go by the bottom left of the
-/// frame that [`places`] chose, which a mirror image chooses too.
+/// sorted, then those to the corners of the `shapes`, sorted. A mirror
+/// image of the shapes, the other cuts and `origin` keeps each of them, so
+/// two places tie only where they stand as far from `origin` and from the
+/// ranges' middle and see one multiset of distances to the other cuts and
+/// one to the shapes' corners, as two places that are each other's image
+/// under a symmetry of the configuration do, about its diagonal or turned a
+/// quarter; only those go by the bottom left of the frame that [`places`]
+/// chose, which a mirror image chooses too.
 struct Ranking {
     centre: Point,
     middle: Point,
     near: Vec<Point>,
-    // Each corner once, as the Python's set of them.
+    // Each corner once, sorted: a corner that two shapes share counts once
+    // in a place's distances.
     corners: Vec<Point>,
 }
 
@@ -815,16 +813,16 @@ impl Ranking {
 }
 
 /// Twice the centre of the cuts `size` wide at `places`, in nm, so that it
-/// is a whole number (`_centre`).
+/// is a whole number.
 fn centre(places: &[Point], size: i128) -> Point {
     let (x0, x1) = bounds_of(places.iter().map(|p| p.0));
     let (y0, y1) = bounds_of(places.iter().map(|p| p.1));
     (x0 + x1 + size, y0 + y1 + size)
 }
 
-/// The square of a distance, exact as the Python's int is: its high and its
-/// low 128 bits, which order as it does. The points' coordinates, doubled
-/// and in a mirror image's frame, pass 64 bits, and their squares 128.
+/// The square of a distance, exact: its high and its low 128 bits, which
+/// order as the square does. The points' coordinates, doubled and in a
+/// mirror image's frame, pass 64 bits, and their squares 128.
 pub type Squared = (u128, u128);
 
 /// `a` times `b`, its high and its low 128 bits.
@@ -841,7 +839,7 @@ fn product(a: u128, b: u128) -> Squared {
     )
 }
 
-/// The square of the distance between two points (`_squared`).
+/// The square of the distance between two points.
 pub fn squared(a: Point, b: Point) -> Squared {
     let (dx, dy) = ((a.0 - b.0).unsigned_abs(), (a.1 - b.1).unsigned_abs());
     let ((x1, x0), (y1, y0)) = (product(dx, dx), product(dy, dy));
@@ -850,7 +848,7 @@ pub fn squared(a: Point, b: Point) -> Squared {
 }
 
 /// Twice the middle of the cuts `size` wide that the ranges `found` hold,
-/// in nm, (0, 0) for none (`_middle`).
+/// in nm, (0, 0) for none.
 fn middle(found: &[Span], size: i128) -> Point {
     if found.is_empty() {
         return (0, 0);
@@ -863,11 +861,11 @@ fn middle(found: &[Span], size: i128) -> Point {
     )
 }
 
-/// The places of the largest array of cuts `size` wide whose corners are
-/// in `r`, centred in it, on the `grid`: where its slack is an odd number
-/// of grid steps, half a step towards `origin`'s centre, or towards the
-/// bottom left where `origin` is at the range's centre (`_centred`). By
-/// rows, from the bottom, each from the left.
+/// The places of the largest array of cuts `size` wide whose corners are in
+/// `r`, centred in it, on the `grid`: where its slack is an odd number of
+/// grid steps, half a step towards `origin`'s centre, or towards the bottom
+/// left where `origin` is at the range's centre. By rows, from the bottom,
+/// each from the left.
 fn centred(
     r: Span,
     size: i128,
@@ -916,7 +914,7 @@ fn centred(
 }
 
 /// The free places at the extremes of the ranges `found`, each once, in
-/// order (`_candidates`).
+/// order.
 fn candidates(found: &[Span], cuts: &[Box4], size: i128, space: i128) -> Vec<Point> {
     let places: BTreeSet<Point> = found
         .iter()
@@ -927,7 +925,7 @@ fn candidates(found: &[Span], cuts: &[Box4], size: i128, space: i128) -> Vec<Poi
 
 /// Cuts placed one at a time in the ranges `found`, from the single cut
 /// outward: each at the free place that ranks first ([`Ranking`]), the
-/// nearest the single cut, then the bottom left (`_outward`).
+/// nearest the single cut, then the bottom left.
 fn outward(
     found: &[Span],
     others: &[Box4],
@@ -935,7 +933,7 @@ fn outward(
     space: i128,
     rank: &Ranking,
 ) -> Result<Vec<Point>, Refused> {
-    // The other cuts, then those taken, as the Python's `[*others, *taken]`.
+    // The other cuts, then those taken.
     let mut taken: Vec<Box4> = others.to_vec();
     let mut chosen = Vec::new();
     let mut left = candidates(found, others, size, space);
@@ -956,7 +954,7 @@ fn outward(
 /// The two free places of the ranges `found` furthest apart along x, a
 /// pitch or more, else along y; of several at one extreme, the one nearest
 /// `origin` across, then the one that ranks first ([`Ranking`]), then the
-/// bottom left. None where no two are a pitch apart (`_furthest`).
+/// bottom left. None where no two are a pitch apart.
 fn furthest(
     found: &[Span],
     others: &[Box4],
@@ -1007,9 +1005,10 @@ fn bounds_of(values: impl Iterator<Item = i128>) -> (i128, i128) {
 }
 
 /// The cut `size` wide at `place`, which panics where `size` isn't
-/// positive, in the words that the Python's `Rect` raises: its edges in um,
-/// each as Python's ":g" writes its true quotient, which past 64 bits, where
-/// no layout reaches, is the float's of the float's.
+/// positive, as no rectangle is empty, in the words in which a `Rect`
+/// refuses one (geometry's `Empty`): its edges in um, each as Python's ":g"
+/// writes its true quotient, as every refusal's numbers are written, which
+/// past 64 bits, where no layout reaches, is the float's of the float's.
 fn cut(place: Point, size: i128) -> Box4 {
     let (x, y) = place;
     if size <= 0 {

@@ -324,8 +324,9 @@ UNWRITABLE = (
 class UnwritableTest(unittest.TestCase):
     """A conflict whose text can't be written, refused where its error is
     made (`metric.Unwritable`), ends the lowering where it is met
-    (proposals/lowering_in_rust.md, "Exactness"), which least_gaps_tests.rs
-    and passes_tests.rs hold; the caller's side says so of a room."""
+    (proposals/done/lowering_in_rust.md, "Exactness"), which
+    least_gaps_tests.rs and passes_tests.rs hold; the caller's side says so
+    of a room."""
 
     def test_the_entries_raise_it_as_the_refusal_in_its_words(self) -> None:
         # `lower`'s error, whose room is found when it is asked for, says

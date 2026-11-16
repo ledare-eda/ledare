@@ -1,18 +1,21 @@
-//! The vias' rooms in the solve, in Rust (proposals/lowering_in_rust.md,
-//! step 6): via_rows.py, each option's pads and footprints
-//! (`choice_footprints`, `chosen_footprints`, `two_cuts`, `within_two`),
-//! the bounds at the sites where the options of several choices meet
-//! (`edge_bounds`, `pin_windows`, `site_picks`, `free_groups`,
-//! `free_picks`), and the choices as rows of the solve, with the
-//! objective's terms (`OptionRows`, `choose_cuts`). Its mappings keep their
-//! order of insertion, as the Python's dicts do (`exact::Ordered`), and a
-//! pick of the choices' options keeps its choices' order, as the Python's
-//! dict does. Each refusal is the Python's, in its words, the first that it
-//! meets. Its arithmetic is exact, as the Python's ints are; a difference
-//! or a row is refused past the 64 bits of the Constraints and the metric
-//! where they take it (`constraints::row`, `Constraints::add`), and a
-//! length past those of the rules' `_core` before it takes it, in the
-//! Python's words.
+//! The vias' rooms in the solve (decisions/authored_routing.md, "The
+//! lowering makes room for a second cut at every via that would make a
+//! ..."): each option's pads and footprints (`choice_footprints`,
+//! `chosen_footprints`, `two_cuts`, `within_two`), the bounds at the sites
+//! where the options of several choices meet (`edge_bounds`,
+//! `pin_windows`, `site_picks`, `free_groups`, `free_picks`), and the
+//! choices as rows of the solve, with the objective's terms (`OptionRows`,
+//! `choose_cuts`; "The lowering's objective is lexicographic: ..."). Its
+//! mappings keep their order of insertion (`exact::Ordered`), and a pick of
+//! the choices' options keeps its choices' order, so that the solve's rows
+//! and ties and the refusals' words depend on no hash's order
+//! (decisions.md, "Results are reproducible, ..."). Each refusal is the
+//! first that it meets, in the lowering's own words. Its arithmetic is
+//! exact: a difference or a row is refused past the 64 bits of the
+//! Constraints and the metric where they take it (`constraints::row`,
+//! `Constraints::add`), and a length past those of the rules before they
+//! take it, a restriction of the input (decisions/authored_routing.md, "The
+//! lowering's requests and its results ... are messages ...").
 
 use std::collections::BTreeSet;
 
@@ -30,11 +33,11 @@ use shapes::Shape;
 use sides::NearPair;
 use tech::Tech;
 
-/// Why the vias' rooms can't be stated: the lowering's refusal, in the
-/// Python's words (`LayoutError`); an UnspecifiedGeometry, native metal
-/// that rules out what the routing leaves open; the relations' own failure
-/// (a ConstraintError, the differences' cycle that a distance checks
-/// first); or the rules' (`TechError`).
+/// Why the vias' rooms can't be stated: the lowering's refusal
+/// (`LayoutError`); an UnspecifiedGeometry, native metal that rules out
+/// what the routing leaves open; the relations' own failure (a
+/// ConstraintError, the differences' cycle that a distance checks first);
+/// or the rules' (`TechError`).
 #[derive(Clone, Debug, PartialEq)]
 pub enum Error {
     Layout(String),
@@ -63,15 +66,15 @@ impl From<devices::Error> for Error {
     fn from(error: devices::Error) -> Error {
         match error {
             devices::Error::Tech(error) => Error::Rules(error),
-            // The Python's own exceptions of the devices, a bug's, which no
-            // array's inset or count of cuts raises on the rules.
+            // The devices' other errors, a bug's here: no array's inset or
+            // count of cuts meets one on the rules.
             other => panic!("{other}"),
         }
     }
 }
 
 /// A pick of the options of some choices, each choice by name with its
-/// option's index, in the order of its choices (the Python's dict).
+/// option's index, in the order of its choices.
 pub type Pick = Vec<(String, usize)>;
 
 /// `pick`'s option of the choice `name`, None where it names none.
@@ -80,7 +83,7 @@ fn picked(pick: &Pick, name: &str) -> Option<usize> {
 }
 
 /// A way of a choice's cuts as the refusals name it: two along x or y, or
-/// one cut (`way(o) or "one cut"`).
+/// one cut.
 fn way_word(way: Way) -> &'static str {
     match way {
         Way::X => "x",
@@ -89,8 +92,8 @@ fn way_word(way: Way) -> &'static str {
     }
 }
 
-/// `difference` stated (`constraints.add(*difference)`), refused where the
-/// Constraints would hold it past their 64 bits.
+/// `difference` stated (`Constraints::add`), refused where the Constraints
+/// would hold it past their 64 bits.
 fn add<S: Solver + Clone>(
     constraints: &mut Constraints<S>,
     difference: &Wide,
@@ -114,8 +117,7 @@ fn add<S: Solver + Clone>(
 /// solve of its own (`$pad.<via>.<layer>.<edge>`), the edge rounded out to
 /// the grid. With those variables, and each option's differences, which
 /// hold its edges where its shapes stand. Panics where an option draws
-/// nothing on a layer that the first draws, where the Python's
-/// `Rect.bounding` raises ValueError, as no via's options do.
+/// nothing on a layer that the first draws, as no via's options do.
 pub fn choice_footprints(
     via: &str,
     net: &str,
@@ -254,7 +256,7 @@ pub type WindowOf<'w> = &'w dyn Fn(&str, &Shape, &Pick) -> Result<Vec<Wide>, Err
 /// choices' vias form without statements, each alone (`free_groups`), but
 /// jointly at a rail that several centre (`free_picks`). A LayoutError for
 /// a terminal that nothing reaches on its layer, or a site whose bounds
-/// couple too many ways, in the Python's words.
+/// couple too many ways.
 #[allow(clippy::too_many_arguments)]
 pub fn pin_windows<S: Solver + Clone>(
     terminals: &Ordered<String, Shape>,
@@ -268,8 +270,7 @@ pub fn pin_windows<S: Solver + Clone>(
 ) -> Result<(), Error> {
     for (name, terminal) in terminals.iter() {
         let landing = landings(name);
-        // Python's KeyError where `caps` doesn't hold a pin: it holds every
-        // node.
+        // `caps` holds every node's pads, a pin's among them.
         let pads = caps.get(name.as_str()).expect("a node's pads");
         if !exported.contains(name) && !pads.iter().any(|s| s.layer == terminal.layer) {
             return Err(Error::Layout(format!(
@@ -346,11 +347,10 @@ pub fn pin_windows<S: Solver + Clone>(
 /// that a bound which couples them reads (`site_picks`): 3 x 3 at a run's
 /// two ends, which most sites need at most; more is refused, as a model
 /// that grows as 3 to the power of the choices would run into the work
-/// limit unseen (`_JOINT`).
+/// limit unseen.
 pub const JOINT: u32 = 81;
 
-/// Each combination of `ways`, by the choices' `names`, the last varying
-/// fastest, as Python's `itertools.product`.
+/// Each combination of `ways`, in order, the last varying fastest.
 fn product<T: Clone>(ways: &[Vec<T>]) -> Vec<Vec<T>> {
     let mut found: Vec<Vec<T>> = vec![Vec::new()];
     for options in ways {
@@ -368,7 +368,8 @@ fn product<T: Clone>(ways: &[Vec<T>]) -> Vec<Vec<T>> {
     found
 }
 
-/// The product of `counts`, exact, as Python's `math.prod` of ints.
+/// The product of `counts`, exact: a count past 64 bits is refused as more
+/// than `JOINT` all the same, and said whole.
 fn count_of(counts: impl Iterator<Item = usize>) -> BigUint {
     counts.fold(BigUint::from(1u32), |total, n| total * BigUint::from(n))
 }
@@ -510,8 +511,9 @@ pub fn free_picks(choices: &[CutChoice], site: &str) -> Result<Vec<Pick>, Error>
     Ok(product(&picks)
         .into_iter()
         .map(|combination| {
-            // As the Python's dict of each pick's entries in turn: a later
-            // entry of a choice replaces an earlier, at its place.
+            // The picks' entries in turn, a later entry of a choice
+            // replacing an earlier one at its place, so that the choices
+            // keep the order in which they first come.
             let mut merged: Pick = Vec::new();
             for pick in combination {
                 for (name, k) in pick {
@@ -543,8 +545,7 @@ pub struct OptionRows {
 impl OptionRows {
     /// The rows of `pick`: its option's, of one choice, else a joint
     /// option's, new (`of`). Panics where `by` doesn't hold the choice or
-    /// its option, where the Python raises KeyError or IndexError, as it
-    /// holds every choice's options.
+    /// its option: it holds every choice's options.
     pub fn of(&mut self, pick: &Pick) -> &mut Vec<Wide> {
         if let [(name, k)] = pick.as_slice() {
             return &mut self.by.get_mut(name.as_str()).expect("a choice's options")[*k];
@@ -570,8 +571,8 @@ impl OptionRows {
 pub type Kept = Ordered<usize, (String, Vec<Wide>)>;
 
 /// A row of the metric, its terms, bounds and words, refused where a value
-/// of it passes the 64 bits in which the metric holds it, as the Python's
-/// `kept_row` refuses it where it makes it (`constraints::row`).
+/// of it passes the 64 bits in which the metric holds it, where it is made
+/// (`constraints::row`).
 fn row(
     terms: Vec<(String, i128)>,
     lower: i128,
@@ -585,12 +586,12 @@ fn row(
 }
 
 /// The rows of `option_rows`' joint options, by the binaries of the options
-/// that each choice keeps (`out`) (`_joint_rows`): each difference of a
-/// pick held where each of its choices takes its option, relaxed by
-/// `units_big` for each that doesn't, a choice that keeps one option taking
-/// it; none for a pick of an option that the solve never takes; and each
-/// pick that native metal rules out barred, an UnspecifiedGeometry where
-/// every choice of it keeps its option alone.
+/// that each choice keeps (`out`): each difference of a pick held where
+/// each of its choices takes its option, relaxed by `units_big` for each
+/// that doesn't, a choice that keeps one option taking it; none for a pick
+/// of an option that the solve never takes; and each pick that native metal
+/// rules out barred, an UnspecifiedGeometry where every choice of it keeps
+/// its option alone.
 fn joint_rows<S: Solver + Clone>(
     constraints: &mut Constraints<S>,
     option_rows: &OptionRows,
@@ -655,16 +656,15 @@ fn joint_rows<S: Solver + Clone>(
     Ok(rows)
 }
 
-/// The open choices of vias' cuts as the solve decides them (`Decision`,
-/// via_rows.py's): its levels before the wires' length, the fewest single
-/// cuts and the pads' line ends; its preference after the extent; the
-/// binaries' ties, the cuts' alone; each choice's options that may hold,
-/// by index, each with its binary and the differences that it states,
-/// which the caller states as decided; the solve's rows of its own and
-/// their binaries, which the caller drops then, by the ids that the
-/// Constraints gave them (`ids`, `Constraints::release`); and of each pad
-/// of `near` that takes a side, by its index, its sides' binaries, by the
-/// side's index.
+/// The open choices of vias' cuts as the solve decides them: its levels
+/// before the wires' length, the fewest single cuts and the pads' line
+/// ends; its preference after the extent; the binaries' ties, the cuts'
+/// alone; each choice's options that may hold, by index, each with its
+/// binary and the differences that it states, which the caller states as
+/// decided; the solve's rows of its own and their binaries, which the
+/// caller drops then, by the ids that the Constraints gave them (`ids`,
+/// `Constraints::release`); and of each pad of `near` that takes a side, by
+/// its index, its sides' binaries, by the side's index.
 #[derive(Clone, Debug)]
 pub struct Decision {
     pub levels: Vec<(String, Ordered<String, i64>)>,
@@ -677,7 +677,7 @@ pub struct Decision {
     pub sides: Vec<(usize, Vec<(usize, String)>)>,
 }
 
-/// What `choose_cuts` states of its choices, as it goes (`_Choosing`).
+/// What `choose_cuts` states of its choices, as it goes.
 #[derive(Default)]
 struct Choosing {
     rows: Vec<Row>,
@@ -756,8 +756,8 @@ pub fn choose_cuts<S: Solver + Clone>(
         }
     }
     for (i, pair) in near.iter().enumerate() {
-        // Python's KeyError where no choice holds a near pair's via: each
-        // is a choice's.
+        // Each near pair's via is a choice's: `near_sides` reads only the
+        // choices' pads.
         let c = group_of
             .get(pair.via.as_str())
             .expect("a near pair's choice");
@@ -788,12 +788,11 @@ pub fn choose_cuts<S: Solver + Clone>(
     })
 }
 
-/// `c` as rows of the solve (`_choice_stated`): its options that the placed
-/// geometry leaves, a binary each, one of them 1, each difference of theirs
-/// one row, its objective's terms and ties, and its pads' edges determined
-/// by its vias' points and its binaries; a choice of one option states its
-/// differences; an UnspecifiedGeometry where the geometry rules out every
-/// option.
+/// `c` as rows of the solve: its options that the placed geometry leaves,
+/// a binary each, one of them 1, each difference of theirs one row, its
+/// objective's terms and ties, and its pads' edges determined by its vias'
+/// points and its binaries; a choice of one option states its differences;
+/// an UnspecifiedGeometry where the geometry rules out every option.
 fn choice_stated<S: Solver + Clone>(
     constraints: &mut Constraints<S>,
     c: &CutChoice,
@@ -822,8 +821,7 @@ fn choice_stated<S: Solver + Clone>(
             whys.join("; ")
         )));
     }
-    // Python's KeyError or IndexError where `by` doesn't hold an option:
-    // it holds every choice's.
+    // `by` holds every option of every choice.
     let by = option_rows
         .by
         .get(c.name.as_str())
@@ -900,10 +898,10 @@ fn choice_stated<S: Solver + Clone>(
 }
 
 /// `pair`, the `i`th pad that its way brings near another shape, of a via
-/// of `c`, as rows of the solve (`_near_stated`): a side of the shape that
-/// it stands on, a binary each but for those that the differences rule
-/// out, one exactly where a way that brings it near is taken; nothing where
-/// the differences already hold it on a side.
+/// of `c`, as rows of the solve: a side of the shape that it stands on, a
+/// binary each but for those that the differences rule out, one exactly
+/// where a way that brings it near is taken; nothing where the differences
+/// already hold it on a side.
 fn near_stated<S: Solver + Clone>(
     constraints: &mut Constraints<S>,
     i: usize,
@@ -913,8 +911,7 @@ fn near_stated<S: Solver + Clone>(
     st: &mut Choosing,
 ) -> Result<(), Error> {
     let grid = i128::from(constraints.grid);
-    // Python's KeyError where the choice isn't stated: `choose_cuts` states
-    // every choice first.
+    // `choose_cuts` states every choice first, so `c` is stated.
     let options = st.out.get(c.name.as_str()).expect("a stated choice");
     let single = options.len() == 1;
     let taking: Vec<String> = options
@@ -974,7 +971,7 @@ fn near_stated<S: Solver + Clone>(
         std::slice::from_ref(&pair.via),
     )?);
     if !sides.is_empty() {
-        // No tie: the draw pass takes the side (`choose_cuts`).
+        // No tie: the draw pass takes the side (`sides::side_choice`).
         st.binaries.extend(sides.iter().map(|(_, s)| s.clone()));
         st.side_binaries.push((i, sides));
     }
@@ -991,11 +988,10 @@ fn along(axis: &Option<String>) -> Option<Way> {
 }
 
 /// The objective's terms of `c`'s options that the placed geometry leaves
-/// (`keep`, each with its binary) (`_option_terms`): the cuts that each
-/// keeps single; the cuts of each room of two that stands across the line
-/// that they stand on, each the end of a short line that asks for an end
-/// pad; and each room other than two cuts along the axis that the group's
-/// wires all run along.
+/// (`keep`, each with its binary): the cuts that each keeps single; the
+/// cuts of each room of two that stands across the line that they stand on,
+/// each the end of a short line that asks for an end pad; and each room
+/// other than two cuts along the axis that the group's wires all run along.
 fn option_terms(c: &CutChoice, keep: &[usize], binaries: &[String], st: &mut Choosing) {
     let line = along(&c.line);
     let axis = along(&c.axis);
@@ -1053,9 +1049,8 @@ pub fn chosen_footprints(
         .cloned()
         .collect();
     for (v, (c, _)) in chosen_of.iter() {
-        // Python's KeyError where the solve chose no option of the choice,
-        // or the via has no pads by option: it chooses each, and each via
-        // of a choice has them.
+        // The solve chooses an option of every choice, and each via of a
+        // choice has its pads by option.
         let k = *chosen.get(c.name.as_str()).expect("a chosen option");
         let pads = &option_pads.get(v.as_str()).expect("a via's pads by option")[k];
         for s in pads {
@@ -1080,9 +1075,8 @@ fn around_of<'a>(around: Option<&'a primitives::Around>, cut: &str) -> Option<&'
 }
 
 /// How many of `cut`'s cuts fit in a row `length` long at `via`
-/// (`_cut_count`, `primitives::cut_count`): refused where the length passes
-/// the 64 bits in which the rules take it, before they take it, in the
-/// Python's words.
+/// (`primitives::cut_count`): refused where the length passes the 64 bits
+/// in which the rules take it, before they take it.
 fn cut_count(tech: &Tech, via: &Via, cut: &str, length: i128) -> Result<i128, Error> {
     let Ok(taken) = i64::try_from(length) else {
         return Err(Error::Layout(format!(
@@ -1099,8 +1093,8 @@ fn cut_count(tech: &Tech, via: &Via, cut: &str, length: i128) -> Result<i128, Er
 /// names, whose region holds fewer: as wide as the two cuts, their space
 /// and the inset that their pads hold them by (`array_inset`), the PDK's
 /// figure for a matched device's first via where `around` gives it, about
-/// the via's point (`two_cuts`). Each region exact, as the Python's `Rect`
-/// of ints is, until the rules take it; refused where it is empty.
+/// the via's point (`two_cuts`). Each region exact, in i128, until the
+/// rules take it; refused where it is empty.
 pub fn two_cuts(
     tech: &Tech,
     via: &Via,
@@ -1143,8 +1137,7 @@ pub fn two_cuts(
         let along = 2 * size + space + 2 * inset;
         let across = size + 2 * inset;
         // Refused where a space or an inset below 0 leaves the region empty,
-        // as the Python's `Rect` raises ValueError, a request's descriptor
-        // that the decoding takes.
+        // as a descriptor that the request's decoding takes may give them.
         if along <= 0 || across <= 0 {
             return Err(Error::Layout(format!(
                 "{}: two {} cuts side by side, {size} nm wide and {space} nm apart, and their \
@@ -1164,8 +1157,8 @@ pub fn two_cuts(
 
 /// For a via at a matched resistor's terminal, whose metal encloses its cut
 /// by the PDK's figure (`matched_vias`' `within`), the two cuts that `axes`
-/// stands there, enclosed alike (`within_two`), each square exact, as the
-/// Python's `Rect` of ints is.
+/// stands there, enclosed alike (`within_two`), each square exact, in
+/// i128.
 pub fn within_two(
     tech: &Tech,
     via: &Via,
@@ -1179,8 +1172,8 @@ pub fn within_two(
     if !within.contains_key(at.as_str()) || !terminals.contains_key(at.as_str()) {
         return Ok(());
     }
-    // Python's IndexError where the stack has no cut: the reading refuses a
-    // via whose layers aren't ordered.
+    // A via's stack has a cut: the reading refuses a via whose layers
+    // aren't ordered.
     let index = *tech.stack(&via.bottom, &via.top)?.first().expect("a cut");
     let cut = &tech.pdk().layout.cuts[index];
     let Some(&axis) = axes.get(cut.name.as_str()) else {

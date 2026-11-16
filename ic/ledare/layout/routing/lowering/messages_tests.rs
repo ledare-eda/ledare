@@ -666,8 +666,8 @@ fn the_drawing_request_refuses_what_its_decision_cant_hold() {
             "drawing.decision.offsets: '$row.upper' comes twice",
         ),
         (
-            // Its vias sorted, which a Python set's repr orders by their
-            // hashes.
+            // Its vias sorted, so that the words don't follow a hash's
+            // order.
             Box::new(|m| {
                 let pair = clusters(m).pairs[0].clone();
                 clusters(m).pairs.push(pair);
@@ -2046,8 +2046,8 @@ use lowering::__buffa::oneof::failure::Failure as F;
 use lowering::__buffa::oneof::unproven::Lacking as K;
 use lowering::conflict_row::Axis;
 
-/// The least length in nm whose um the Python's float can't hold
-/// (message_edits.py's `PAST_FLOAT`).
+/// The least length in nm whose um no float holds
+/// (`conflicts::past_float`).
 fn past_float_nm() -> BigInt {
     BigInt::from(1000) * ((BigInt::from(1) << 1024) - (BigInt::from(1) << 970))
 }
@@ -2064,8 +2064,7 @@ fn failed_conflict(m: &mut lowering::Failure) -> &mut lowering::Conflict {
 }
 
 /// The written failure, the variable of `row`'s `term` `name`, with no
-/// axis, as a choice's binary's name gives (message_edits.py's
-/// `_variable`).
+/// axis, as a choice's binary's name gives.
 fn variable(row: usize, term: usize, name: &str) -> Edit<lowering::Failure> {
     let name = name.to_string();
     Box::new(move |m| {
@@ -2076,8 +2075,7 @@ fn variable(row: usize, term: usize, name: &str) -> Edit<lowering::Failure> {
 }
 
 /// A conflict, its text saying its excess (neither stopped, choosing nor
-/// off the grid), on a grid of 1 nm, its factors' excess `excess`
-/// (message_edits.py's `_past_float`).
+/// off the grid), on a grid of 1 nm, its factors' excess `excess`.
 fn past_float(c: &mut lowering::Conflict, excess: &BigInt) {
     c.stopped.clear();
     c.chooses = false;
@@ -2094,7 +2092,7 @@ fn past_float(c: &mut lowering::Conflict, excess: &BigInt) {
 
 /// The written failure's conflict of 33 rows, copies of its first after
 /// it, without factors, `row`'s first variable `name`, its narrowing
-/// stopped unless not `stopped` (message_edits.py's `_many`).
+/// stopped unless not `stopped`.
 fn many(row: usize, name: &str, stopped: bool) -> Edit<lowering::Failure> {
     let rename = variable(row, 0, name);
     Box::new(move |m| {
@@ -2619,7 +2617,7 @@ fn each_other_failure_gives_its_every_value() {
         })
         .expect("taken")
     };
-    // Unanchored's names sorted, as the Python's exception sorts them,
+    // Unanchored's names sorted, as metric.py's `Unanchored` sorts them,
     // after its points checked in the message's order.
     let mut u = unanchored_message(&[("b", Axis::Y), ("a", Axis::X)]);
     u.names = vec!["b.y".into(), "a.x".into()];

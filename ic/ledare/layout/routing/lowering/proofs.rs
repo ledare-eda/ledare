@@ -1,16 +1,19 @@
-//! The lowering's proofs, in Rust (proposals/lowering_in_rust.md, steps 6
-//! and 7): of proofs.py, the graph's checks against its request
-//! (`checked`), which the reading reads, each refusal in the Python's
-//! words and the first that it meets; and whether the relations prove two
-//! shapes apart (`proven`, `separated`), which the accesses' bounds read;
-//! and the joints of each shape drawn before the routing (`native_joints`),
-//! which the assembly finds once; what the separation proof lacks, what it
-//! takes as one conductor, the gaps that no fill closes and the final check
-//! of the connections by one cut come with step 7. The graph is graph.proto's
-//! messages; its mappings keep their order of insertion, as the Python's
-//! dicts do (`exact::Ordered`). A rail's height, which a segment that
-//! continues it takes as its width, is exact past 64 bits, as Python's
-//! ints are, until the segment carries it.
+//! The lowering's proofs: the graph's checks against its request
+//! (`checked`), which the reading reads, each refusal in its own words and
+//! the first that it meets; whether the relations prove two shapes apart
+//! (`proven`, `separated`), which the accesses' bounds read; the joints of
+//! each shape drawn before the routing (`native_joints`), which the
+//! assembly finds once; and what the separation proof lacks (`lacks`),
+//! what it takes as one conductor (`one_conductor`), the gaps that no fill
+//! closes and the final check of the connections by one cut
+//! (`check_single_cuts`), as decisions/authored_routing.md, "The
+//! separation proof holds whatever the solve prefers: ...", and "The
+//! lowering fills the gap between two shapes of one net ...", hold them.
+//! The graph is graph.proto's messages; its mappings keep their order of
+//! insertion (`exact::Ordered`), by which a refusal names the first node or
+//! object that it meets. A rail's height, which a segment that continues it
+//! takes as its width, is exact past 64 bits until the segment carries it,
+//! where one past them is refused, as no message carries such a width.
 
 use std::cell::OnceCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
@@ -37,10 +40,10 @@ use spacings::Asked;
 use tech::Tech;
 
 /// Why the graph doesn't hold together against its request: the
-/// lowering's refusal, in the Python's words (`LayoutError`), or the
-/// rules' (`TechError`, or Python's own of the rules' arithmetic, as an
-/// overflow; the lowering's rules have a grid of more than 0, the passes'
-/// `rules`).
+/// lowering's refusal, in its own words (a `LayoutError`), or the rules'
+/// (a `TechError`, or an error of the rules' arithmetic, as a length past
+/// 64 bits; the lowering's rules have a grid of more than 0, the crate
+/// `passes`' `rules`).
 #[derive(Clone, Debug, PartialEq)]
 pub enum Error {
     Layout(String),
@@ -96,7 +99,7 @@ pub fn proven<S: Solver + Clone>(
 /// so given their rectangles at one, `at`, as the solve chose it, only the
 /// sides on which they are that far apart there are tried. Every cheap
 /// proof is tried before any bound is solved for, each side in turn, left,
-/// right, below and above, as the Python's `any` stops at the first.
+/// right, below and above, the first that holds ending the search.
 pub fn separated<S: Solver + Clone>(
     constraints: &mut Constraints<S>,
     a: &Footprint,
@@ -135,14 +138,13 @@ pub fn separated<S: Solver + Clone>(
     Ok(false)
 }
 
-/// A graph as `checked` checks it against its request (`_Checked`): the
-/// graph with each segment that continues a rail as wide as the rail; the
-/// names of its nodes, its segments and the objects; each node by name;
-/// the pins' terminals; the metals that each node reaches; each point's
-/// alias, a via at a pin or a junction being at it; the landings on
-/// tracks; the segments that continue a rail, each with the rail's
-/// source; the boundaries and the reaching junctions, by name; and each
-/// node's net.
+/// A graph as `checked` checks it against its request: the graph with
+/// each segment that continues a rail as wide as the rail; the names of
+/// its nodes, its segments and the objects; each node by name; the pins'
+/// terminals; the metals that each node reaches; each point's alias, a via
+/// at a pin or a junction being at it; the landings on tracks; the
+/// segments that continue a rail, each with the rail's source; the
+/// boundaries and the reaching junctions, by name; and each node's net.
 #[derive(Clone, Debug)]
 pub struct Checked {
     pub graph: Graph,
@@ -160,10 +162,10 @@ pub struct Checked {
 
 /// `graph` checked against `request`, `pins` and `objects`, with their
 /// layers and spaces of their own (`checked`); refused where it doesn't
-/// hold together, in the Python's order: the objects' own spaces, the
-/// names, the nodes, what the vias reach, the segments that continue a
-/// rail, the segments, the boundaries and the reaching junctions, and the
-/// nets.
+/// hold together, by the first of its checks that fails, in this order:
+/// the objects' own spaces, the names, the nodes, what the vias reach, the
+/// segments that continue a rail, the segments, the boundaries and the
+/// reaching junctions, and the nets.
 pub fn checked(
     request: &Request,
     graph: &Graph,
@@ -225,8 +227,7 @@ fn is_metal(tech: &Tech, layer: &str) -> bool {
 }
 
 /// Refuse a space of its own of an object on a layer that the object
-/// doesn't stand for, or not in nonnegative nm, positive only on a metal
-/// (`_check_objects`).
+/// doesn't stand for, or not in nonnegative nm, positive only on a metal.
 fn check_objects(tech: &Tech, objects: &Ordered<String, Object>) -> Result<(), Error> {
     for (name, o) in objects.iter() {
         for (layer, &nm) in o.spaces.iter() {
@@ -255,9 +256,9 @@ type NodesChecked = (
 
 /// The pins' terminals, the metals that each node reaches, each node's
 /// links to the nodes that it stands at or on, and each point's alias, a
-/// via at a pin or a junction being at it (`_nodes_checked`); refused for
-/// a pin of no terminal, a via's layers out of order, a via at what is no
-/// pin or junction, and a landing on no track.
+/// via at a pin or a junction being at it; refused for a pin of no
+/// terminal, a via's layers out of order, a via at what is no pin or
+/// junction, and a landing on no track.
 fn nodes_checked(
     tech: &Tech,
     graph: &Graph,
@@ -355,7 +356,7 @@ fn ordered_layers(via: &Via) -> Error {
 
 /// Refuse a via that doesn't reach the layer of what it stands at, a
 /// landing on a track of a layer that the track's ends don't reach, and a
-/// node off the metals (`_check_reaches`).
+/// node off the metals.
 fn check_reaches(
     tech: &Tech,
     graph: &Graph,
@@ -398,8 +399,9 @@ fn check_reaches(
     Ok(())
 }
 
-/// A segment's direction as the Python spells it. Panics on one that
-/// graph.proto doesn't know, which the request's decoding refuses.
+/// A segment's direction as a word, as the refusals write it. Panics on
+/// one that graph.proto doesn't know, which the request's decoding
+/// refuses.
 pub fn direction(segment: &Segment) -> &'static str {
     match segment.direction.as_known() {
         Some(Direction::RIGHT) => "right",
@@ -411,9 +413,9 @@ pub fn direction(segment: &Segment) -> &'static str {
 }
 
 /// Refuse a segment under its layer's least width, or whose ends don't
-/// reach its layer; and link each segment's ends (`_check_segments`). A
-/// direction that the Python's check refuses, graph.proto's decoding
-/// refuses first.
+/// reach its layer; and link each segment's ends. A segment of no
+/// direction that graph.proto knows, the request's decoding refuses
+/// first.
 fn check_segments(
     tech: &Tech,
     graph: &Graph,
@@ -456,9 +458,8 @@ fn check_segments(
     Ok(())
 }
 
-/// The way a segment runs into a boundary on `side` (`_OUTWARD`). Panics
-/// on a side that graph.proto doesn't know, which the request's decoding
-/// refuses.
+/// The way a segment runs into a boundary on `side`. Panics on a side
+/// that graph.proto doesn't know, which the request's decoding refuses.
 fn outward(side: Side) -> &'static str {
     match side {
         Side::TOP => "up",
@@ -469,7 +470,7 @@ fn outward(side: Side) -> &'static str {
     }
 }
 
-/// A boundary's side as the Python spells it.
+/// A boundary's side as a word, as the refusal of a boundary writes it.
 fn side_word(side: Side) -> &'static str {
     match side {
         Side::TOP => "top",
@@ -480,7 +481,7 @@ fn side_word(side: Side) -> &'static str {
     }
 }
 
-/// The direction in which `segment` runs to its end `node` (`_towards`).
+/// The direction in which `segment` runs to its end `node`.
 fn towards(segment: &Segment, node: &str) -> &'static str {
     let along = direction(segment);
     if node == segment.end {
@@ -498,10 +499,10 @@ fn towards(segment: &Segment, node: &str) -> &'static str {
 type Ends = (Ordered<String, Boundary>, Ordered<String, Junction>);
 
 /// `graph`'s boundaries and its reaching junctions, the ends of segments
-/// at nothing, by name (`_ends_checked`); refused for a boundary that
-/// doesn't end one segment running out to its edge, and a reaching
-/// junction that ends more than one segment or has no counterpart. A side
-/// that the Python's check refuses, graph.proto's decoding refuses first.
+/// at nothing, by name; refused for a boundary that doesn't end one
+/// segment running out to its edge, and a reaching junction that ends more
+/// than one segment or has no counterpart. A boundary of no side that
+/// graph.proto knows, the request's decoding refuses first.
 fn ends_checked(graph: &Graph) -> Result<Ends, Error> {
     let mut boundaries = Ordered::new();
     let mut reaching = Ordered::new();
@@ -554,15 +555,16 @@ fn ends_checked(graph: &Graph) -> Result<Ends, Error> {
     Ok((boundaries, reaching))
 }
 
-/// A list of strs as Python's repr writes it.
+/// A list of strs written as Python's `repr` writes it, as every
+/// refusal's words are.
 fn repr_list<'a>(items: impl IntoIterator<Item = &'a str>) -> String {
     let reprs: Vec<String> = items.into_iter().map(repr).collect();
     format!("[{}]", reprs.join(", "))
 }
 
 /// Each node's net, the one of the terminals that its component of the
-/// graph's links reaches, each component's nodes sorted (`_nets`);
-/// refused for a component with none, or more than one, or one of no name.
+/// graph's links reaches, each component's nodes sorted; refused for a
+/// component with none, or more than one, or one of no name.
 fn nets(
     nodes: &Ordered<String, Node>,
     links: &HashMap<String, BTreeSet<String>>,
@@ -613,14 +615,14 @@ type End = (String, &'static str, i128, String);
 
 /// `graph` with each segment that continues a tap row's rail
 /// (`Segment.continues`) as wide as the rail is tall, and those segments,
-/// each with the rail's source (`_continuing`): from a pin of the rail, or
-/// on from the end of a segment that continues it, the same way, on the
-/// rail's layer; refused where a segment continues what is no rail, across
-/// it, on another layer, from no pin of one nor the end of a continuing
-/// segment, or another way than that segment, where two continue it from
-/// one point, where it is wide otherwise than the rail is tall, or the
-/// rail an odd number of grid steps tall; and where the rail is taller
-/// than a wire's width holds in its 64 bits, which no message carries.
+/// each with the rail's source: from a pin of the rail, or on from the end
+/// of a segment that continues it, the same way, on the rail's layer;
+/// refused where a segment continues what is no rail, across it, on
+/// another layer, from no pin of one nor the end of a continuing segment,
+/// or another way than that segment, where two continue it from one
+/// point, where it is wide otherwise than the rail is tall, or the rail an
+/// odd number of grid steps tall; and where the rail is taller than a
+/// wire's width holds in its 64 bits, which no message carries.
 fn continuing(
     request: &Request,
     graph: &Graph,
@@ -794,10 +796,10 @@ fn continuing(
 /// layer that stands at one of those pins, the pin among its joints or an
 /// access's landing from it; and the landing of every access from a pin of
 /// its net on its layer. `footprints` are the routing's own, before any
-/// fill. A shape on a cut layer, or of no net, has none. Each a set, as the
-/// Python's frozensets, whose order reaches nothing. Refuses an access from
-/// a pin of the routing whose landing names no node, in the words of the
-/// accesses' bounds, which come after (graph_rows' `_access_lane`).
+/// fill. A shape on a cut layer, or of no net, has none. Each a set, whose
+/// order reaches nothing. Refuses an access from a pin of the routing
+/// whose landing names no node, in the words of the accesses' bounds,
+/// which come after (the crate `graph_rows`' `access_lane`).
 pub fn native_joints(
     tech: &Tech,
     graph: &Graph,
@@ -815,8 +817,8 @@ pub fn native_joints(
             _ => (name(n), name(n)),
         })
         .collect();
-    // Python's KeyError where a pin of the routing is no node: the
-    // reading's checks hold them to the graph's.
+    // Every pin of the routing is a node, as the reading's checks hold
+    // them to the graph's; one that isn't is a bug.
     let alias_of = |n: &str| -> String { (*alias.get(n).expect("a node's alias")).to_string() };
     // Each access's landing, by its joint, with the pins of the accesses
     // that land there; and the landings by the pins' layer and net.
@@ -870,7 +872,8 @@ pub fn native_joints(
     // One hop: what stands at a pin of a piece on its layer, or at the
     // landing of an access from it, joins the piece.
     let layer_of = |pin: &str| -> &str {
-        // Python's KeyError where a pin has no terminal: each of these has.
+        // Each of these pins has a terminal, as `pin_pieces` and
+        // `landing_pins` hold only pins that have one.
         &terminals.get(pin).expect("a pin's terminal").layer
     };
     for f in footprints {
@@ -921,8 +924,8 @@ pub fn native_joints(
 }
 
 /// Each of `shapes`' piece, by the index of its first shape: the shapes of
-/// its net on its layer that touch it, joined in turn (`_pieces`, geometry.py's
-/// `regions_by`, as `Layout.finish`'s connectivity joins them); a shape of
+/// its net on its layer that touch it, joined in turn (as geometry.py's
+/// `regions_by` and `Layout.finish`'s connectivity join them); a shape of
 /// no net a piece of its own.
 fn pieces(shapes: &[Shape]) -> Vec<usize> {
     let mut by: HashMap<(&str, &str), Vec<usize>> = HashMap::new();
@@ -1059,8 +1062,7 @@ pub fn held(
     found
 }
 
-/// The sources of the pins among `joins` (`{sources[j] for j in joins if
-/// j in sources}`).
+/// The sources of the pins among `joins`.
 fn joined_sources<'a>(
     joins: &BTreeSet<String>,
     sources: &'a Ordered<String, String>,
@@ -1202,7 +1204,7 @@ pub type One<'a> = &'a dyn Fn(&Footprint, &Footprint) -> bool;
 /// fill closes (`unfilled`); where a net's merged metal meets itself
 /// corner to corner (`corners`); and how many pairs lack one, a fill's lack
 /// being one for each of its objects. Each shape where the solve put it
-/// (`at`), each proof by `constraints`, in the order of the Python's pairs.
+/// (`at`), each proof by `constraints`, in the order of `facing`'s pairs.
 #[allow(clippy::too_many_arguments)]
 pub fn lacks<S: Solver + Clone>(
     tech: &Tech,
@@ -1317,12 +1319,13 @@ pub fn lacks<S: Solver + Clone>(
 /// the layer's space outside it or its least width inside it, as the decks
 /// find it (the crate `cornered`), at a corner of a routed shape: a lack of
 /// the two shapes whose corners meet there, a fill's naming its objects, at
-/// the point that the solve chose (`_cornered`). Refused, net by net in
-/// the Python's order, where the layer's width or space passes the 32 bits
-/// in which the decks take a distance, or a rectangle grown by the larger
-/// of them, and by a nm at least, the 32 bits in which they take a
+/// the point that the solve chose. Refused, net by net, by layer and then
+/// net in sorted order, where the layer's width or space passes the 32
+/// bits in which the decks take a distance, or a rectangle grown by the
+/// larger of them, and by a nm at least, the 32 bits in which they take a
 /// coordinate, where KLayout's checks would raise, give a wrong answer or
-/// not return.
+/// not return (decisions/authored_routing.md, "The lowering's requests and
+/// its results, ... are messages ...").
 fn corners(
     tech: &Tech,
     footprints: &[Footprint],
@@ -1378,7 +1381,8 @@ fn corners(
                     .filter(|(_, r)| on_boundary(point, r))
                     .map(|&(k, _)| k)
                     .collect();
-                // The routed shapes first, as the Python's stable sort.
+                // The routed shapes first, each kind in its order (a
+                // stable sort): the lack names the first.
                 on.sort_by_key(|&k| k >= routed);
                 on
             });
@@ -1419,16 +1423,15 @@ fn corners(
     Ok(lacks)
 }
 
-/// The square of the distance between points `a` and `b`, exact
-/// (`_squared`): the corners that a meeting of a net's metal with itself
-/// stands between.
+/// The square of the distance between points `a` and `b`, exact: the
+/// corners that a meeting of a net's metal with itself stands between.
 fn squared(a: (i64, i64), b: (i64, i64)) -> u128 {
     let dx = (i128::from(a.0) - i128::from(b.0)).unsigned_abs();
     let dy = (i128::from(a.1) - i128::from(b.1)).unsigned_abs();
     dx * dx + dy * dy
 }
 
-/// Whether `point` is on `r`'s edge (`_on_boundary`).
+/// Whether `point` is on `r`'s edge.
 fn on_boundary(point: (i64, i64), r: &Rect) -> bool {
     let (x, y) = point;
     let inside = r.x0 <= x && x <= r.x1 && r.y0 <= y && y <= r.y1;
@@ -1436,10 +1439,9 @@ fn on_boundary(point: (i64, i64), r: &Rect) -> bool {
 }
 
 /// Each net's metal on each layer as the solve placed it, the routing's
-/// footprints, fills among them, and the shapes drawn before the routing
-/// (`_Metal`), which `unfilled` reads only where two shapes of one
-/// conductor face each other across a gap, and so gathers once, at the
-/// first.
+/// footprints, fills among them, and the shapes drawn before the routing,
+/// which `unfilled` reads only where two shapes of one conductor face each
+/// other across a gap, and so gathers once, at the first.
 struct Metal<'a> {
     footprints: &'a [Footprint],
     base_shapes: &'a [Shape],
@@ -1491,13 +1493,14 @@ impl<'a> Metal<'a> {
 
 /// Nothing, if `a` and `b`, which the proof takes as one conductor, leave
 /// no gap between them that the fills don't close; else what it lacks,
-/// with what it says of them (`_unfilled`): where the solve put them, on a
-/// conductor, they face each other along x or y across a gap under the
-/// layer's space, or the wide metal's, which the net's metal, routed, the
-/// fills among it, or drawn before the routing (`metal`), doesn't cover. A
-/// width past the 64 bits in which the rules take it is refused before
-/// they take it; their common extent across the gap is exact, as Python's
-/// int (`placing::facing_gap`), past 64 bits too.
+/// with what it says of them: where the solve put them, on a conductor,
+/// they face each other along x or y across a gap under the layer's space,
+/// or the wide metal's, which the net's metal, routed, the fills among it,
+/// or drawn before the routing (`metal`), doesn't cover. A width past the
+/// 64 bits in which the rules take it is refused before they take it;
+/// their common extent across the gap is exact past 64 bits too
+/// (`placing::facing_gap`), and narrowed only where it is under the
+/// layer's least width, which 64 bits hold.
 fn unfilled(
     tech: &Tech,
     a: &Footprint,
@@ -1560,7 +1563,7 @@ fn unfilled(
 }
 
 /// What the proof lacks of `a` and `b`, with `lacking`, what it says of
-/// them (`_lacked`): a fill's lack is its objects', whose shapes it joins
+/// them: a fill's lack is its objects', whose shapes it joins
 /// (`Footprint.of`), as it stands within what they span.
 fn lacked(a: &Footprint, b: &Footprint, lacking: Lacking) -> Vec<Lacked> {
     let of = |f: &Footprint| {
@@ -1594,12 +1597,12 @@ fn lacked(a: &Footprint, b: &Footprint, lacking: Lacking) -> Vec<Lacked> {
     found
 }
 
-/// What `check_separation` reads beyond its two shapes (`_check_separation`'s
-/// keywords): the spacings that the statements ask (`spaced`), none for
-/// none; the space that a MIM capacitor's bottom plate keeps from another
-/// net (`plate`); whether the second is a top plate's projection, which
-/// the first may only enclose (`edge`); the arrays' rule (`clustered`); and
-/// whether the second is drawn before the routing (`drawn_before`).
+/// What `check_separation` reads beyond its two shapes: the spacings that
+/// the statements ask (`spaced`), none for none; the space that a MIM
+/// capacitor's bottom plate keeps from another net (`plate`); whether the
+/// second is a top plate's projection, which the first may only enclose
+/// (`edge`); the arrays' rule (`clustered`); and whether the second is
+/// drawn before the routing (`drawn_before`).
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Separation<'a> {
     pub spaced: Option<&'a Asked>,
@@ -1609,17 +1612,17 @@ pub struct Separation<'a> {
     pub drawn_before: bool,
 }
 
-/// Nothing, if the proof keeps `a` and `b` apart (`_check_separation`), by
-/// the rules or, for two nets that a spacing keeps apart on their layer,
-/// by its distance, or, for two vias' cuts that the arrays' rule holds
-/// apart, by its gap, or a via's cut and a cut drawn before the routing
-/// the gap that it gives them, or, where `b` is a MIM capacitor's bottom
-/// plate, by the plate's space from another net; or by enclosure of a top
-/// plate where `b` is its projection; else what it lacks, with what it
-/// says of them. The proof is sought only on the sides on which the two are
-/// that far apart where the solve put them (`at`, `separated`). A width
-/// past the 64 bits in which the rules take it is refused before they take
-/// it.
+/// Nothing, if the proof keeps `a` and `b` apart, by the rules or, for two
+/// nets that a spacing keeps apart on their layer, by its distance, or,
+/// for two vias' cuts that the arrays' rule holds apart, by its gap, or a
+/// via's cut and a cut drawn before the routing the gap that it gives
+/// them, or, where `b` is a MIM capacitor's bottom plate, by the plate's
+/// space from another net; or by enclosure of a top plate where `b` is its
+/// projection; else what it lacks, with what it says of them. The proof is
+/// sought only on the sides on which the two are that far apart where the
+/// solve put them (`at`, `separated`), as decisions/authored_routing.md,
+/// "A clearance proof is sought only where ...", says. A width past the 64
+/// bits in which the rules take it is refused before they take it.
 pub fn check_separation<S: Solver + Clone>(
     tech: &Tech,
     constraints: &mut Constraints<S>,
@@ -1816,8 +1819,8 @@ pub fn check_single_cuts(
 /// The vias whose cut, of a cut layer, a connection has alone in a
 /// lowering's drawing (`routed`, each shape with its owner), with what was
 /// drawn before it (`base`), by name, each with those cut layers, but on
-/// the nets of `single` (`_targets`). A connection is read as the redundant
-/// cuts' check reads one (`cut_connections::connections`).
+/// the nets of `single`. A connection is read as the redundant cuts' check
+/// reads one (`cut_connections::connections`).
 fn targets_drawn(
     tech: &Tech,
     base: &[Shape],
@@ -1831,7 +1834,7 @@ fn targets_drawn(
             .setdefault(shape.layer.clone(), Vec::new)
             .push(shape);
     }
-    // The last owner of a place, as the Python's mapping takes it.
+    // Of two vias' cuts at one place, the later's owner.
     let mut owners: HashMap<(&str, Rect), &str> = HashMap::new();
     for (owner, shape) in routed {
         if matches!(
@@ -1851,8 +1854,7 @@ fn targets_drawn(
         {
             continue;
         }
-        // Each layer below once, at its first place, as the Python's
-        // mapping of them.
+        // Each layer below once, at its first place in the cut's list.
         let mut below: Vec<&str> = Vec::new();
         for layer in &cut.below {
             if !below.contains(&layer.as_str()) {

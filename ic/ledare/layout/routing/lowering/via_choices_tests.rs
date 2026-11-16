@@ -1,12 +1,10 @@
-//! via_choices.py's choices of the vias' rooms, each answer the Python's: a
-//! choice of one cut and every way of it, a pick's axes, the choices of a
-//! graph's targets by the kind's modes and the statements of two cuts with
-//! their refusals, the targets that a connection makes by one cut, the
-//! statements of single cuts with theirs, what a drawing found, and the
-//! choices of a crossing, on the hand-written request's
-//! edits on both PDKs. Each case's answer is written as text, as
-//! scratch/vias/probe.py writes the Python's on the same edits; a case's
-//! header is `--`.
+//! The choices of the vias' rooms: a choice of one cut and every way of
+//! it, a pick's axes, the choices of a graph's targets by the kind's modes
+//! and the statements of two cuts with their refusals, the targets that a
+//! connection makes by one cut, the statements of single cuts with theirs,
+//! what a drawing found, and the choices of a crossing, on the hand-written
+//! request's edits on both PDKs. Each case's answer is written as text and
+//! held to a recorded text; a case's header is `--`.
 
 use buffa::Message;
 use geometry::Rect;
@@ -89,10 +87,9 @@ fn access(name: &str, pin: &str, landing: &str, envelope: &[&str]) -> NativeAcce
     }
 }
 
-/// The probe's `choices_graph`: pins pa and pb, vias v and u at them and t
-/// at a junction, a landing L on v and u's track, wires w and x1 along m2,
-/// z up m4 and q up m3, an access from pb to t, and v and u each other's
-/// images.
+/// A graph of choices: pins pa and pb, vias v and u at them and t at a
+/// junction, a landing L on v and u's track, wires w and x1 along m2, z up
+/// m4 and q up m3, an access from pb to t, and v and u each other's images.
 fn choices_graph(m: &mut Message_) {
     without_two_cuts(m);
     let g = m.graph.get_or_insert_default();
@@ -118,9 +115,9 @@ fn choices_graph(m: &mut Message_) {
     g.correspondences = vec![correspondence("c1", Transform::MIRROR_X, &[("v", "u")])];
 }
 
-/// The probe's `crossing_graph`: wires s1 and s2 on m2, a to b and c to d,
-/// each other's images under c2, vias up from m1 at a and d, lifts to m3 at
-/// all four ends, and an access whose envelope holds lb and lc.
+/// A crossing's graph: wires s1 and s2 on m2, a to b and c to d, each
+/// other's images under c2, vias up from m1 at a and d, lifts to m3 at all
+/// four ends, and an access whose envelope holds lb and lc.
 fn crossing_graph(m: &mut Message_) {
     without_two_cuts(m);
     let g = m.graph.get_or_insert_default();
@@ -235,7 +232,7 @@ fn choices_text(choices: &[CutChoice]) -> Vec<String> {
                     ways.join(",")
                 })
                 .collect();
-            // Sorted by str, as the probe sorts them: None, x, y.
+            // Sorted by word, None, x, y, as the recorded texts list them.
             let mut left: Vec<Way> = c.left_out.iter().copied().collect();
             left.sort_by_key(|w| word(*w));
             let left: Vec<&str> = left.iter().map(|w| w.repr()).collect();
@@ -260,7 +257,7 @@ fn failure(e: &Error) -> String {
     }
 }
 
-/// `lines` against the Python's `expected`, line by line.
+/// `lines` against the recorded `expected`, line by line.
 fn check(lines: &[String], expected: &str) {
     let found = lines.join("\n");
     if found != expected {
@@ -578,17 +575,17 @@ fn a_drawing_finds_the_stated_vias_and_the_cuts_that_they_drew() {
 }
 
 // ---------------------------------------------------------------------------
-// The Python's answers.
+// The answers, as recorded.
 
-/// What the Python's `one_cut` gives on these cases (scratch/vias/probe.py).
+/// What `one_cut` gives on these cases, as recorded.
 const ONE_CUT: &str = r#"v [v:via1,via2] [via1=None,via2=None] axis=None line=None left_out=[] free=''
 v [v:via1] [via1=x | via1=y | via1=None] axis=None line=None left_out=['x', 'y'] free=''"#;
 
-/// What the Python's `axes_of` gives on these cases (scratch/vias/probe.py).
+/// What `axes_of` gives on these cases, as recorded.
 const AXES_OF: &str = r#"{'via1': 'x'}
 {'via2': 'y'}"#;
 
-/// What the Python's `cut_choices` gives on these cases (scratch/vias/probe.py).
+/// What `cut_choices` gives on these cases, as recorded.
 const CUT_CHOICES: &str = r#"--
 named 
 u [v:via1; u:via1] [via1=x | via1=y | via1=None] axis=x line=None left_out=[] free=''
@@ -664,7 +661,7 @@ t [t:via2,via3] [via2=y,via3=y] axis=None line=None left_out=[] free=''
 va [va:via1; vd:via1] [via1=x | via1=None] axis=x line=x left_out=[] free=''
 la [la:via2; lb:via2; lc:via2; ld:via2] [via2=x | via2=None] axis=x line=x left_out=[] free=''"#;
 
-/// What the Python's `room_targets` gives on these cases (scratch/vias/probe.py).
+/// What `room_targets` gives on these cases, as recorded.
 const ROOM_TARGETS: &str = r#"--
 v=via1; u=via1; t=via2,via3; L=via2
 --
@@ -682,7 +679,7 @@ t=via2,via3; L=via2
 --
 u=via1; t=via2,via3; L=via2"#;
 
-/// What the Python's `stated_vias` gives on these cases (scratch/vias/probe.py).
+/// What `stated_vias` gives on these cases, as recorded.
 const STATED_VIAS: &str = r#"--
 found u, v
 --
@@ -704,7 +701,7 @@ LayoutError: pair: single_cuts("x", at=("v", "t"), why='room'): names v but not 
 --
 found "#;
 
-/// What the Python's `drew` gives on these cases (scratch/vias/probe.py).
+/// What `drew` gives on these cases, as recorded.
 const DREW: &str = r#"--
 found [] cuts 
 --

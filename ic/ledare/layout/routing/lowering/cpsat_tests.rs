@@ -1,11 +1,10 @@
-//! The solver through the C ABI, as cpsat_test.py holds it through the
-//! Python binding: its optima, verdicts and work, its levels and their
-//! tie-breaks, and its narrowing of a conflict; each call's failures, and
-//! the exceptions of its C++, which none lets unwind; the constants copied
-//! from cpsat.h; and metric_corpus.binpb's solves, as recorded, as
-//! metric_corpus_test.py holds the binding to them, and as
-//! metric_expectations_update recorded the crate's calls on them, to the
-//! bits of their work (metric_expectations.txtpb).
+//! The solver through the C ABI: its optima, verdicts and work, its levels
+//! and their tie-breaks, and its narrowing of a conflict; each call's
+//! failures, and the exceptions of its C++, which none lets unwind; the
+//! constants copied from cpsat.h; and metric_corpus.binpb's solves, their
+//! verdicts, optima and conflicts as recorded, and the crate's calls on them
+//! as metric_expectations_update recorded them, to the bits of their work
+//! (metric_expectations.txtpb).
 
 use buffa::Message;
 use metric_corpus_rust_proto::ledare::routing::metric_model::Verdict;

@@ -39,7 +39,8 @@ fn keys<V>(map: &Ordered<String, V>) -> String {
         .join(" ")
 }
 
-/// What `checked` gives of `m`, as the scratch run writes the Python's.
+/// What `checked` gives of `m`, as a text that the cases compare: a
+/// refusal's words, or what it checked, each mapping in its order.
 fn checked_text(m: &lowering::Request) -> String {
     let req = request(m);
     let tech = Tech::new(req.rules.clone()).expect("rules");
@@ -425,7 +426,9 @@ fn cases() -> Vec<(&'static str, Edit)> {
     ]
 }
 
-/// The Python's answers, case by case.
+/// The recorded answers, case by case: a change that moves one changes
+/// what the reading takes of a graph, or which refusal a graph meets
+/// first, or its words.
 const EXPECTED: &[(&str, &str)] = &[
     (
         "base",
@@ -625,7 +628,9 @@ fn the_graph_is_checked_against_its_request_as_the_python_checks_it() {
 
 #[test]
 fn a_length_in_um_is_pythons_past_64_bits() {
-    // Python's `f"{nm / 1000:g}"` of ints, each from a scratch run.
+    // Each as Python writes `f"{nm / 1000:g}"` of an int, as failures.py's
+    // formatters write the rest of a refusal's text, past 64 bits too:
+    // recorded values.
     for (nm, written) in [
         (0, "0"),
         (1, "0.001"),
@@ -648,11 +653,11 @@ fn a_length_in_um_is_pythons_past_64_bits() {
 }
 
 // ---------------------------------------------------------------------------
-// The proofs of two shapes apart, `proven` and `separated`, each answer the
-// Python's (scratch/vias/probe.py): by the differences, and by the metric
-// of a solve whose reflection the differences can't see through.
+// The proofs of two shapes apart, `proven` and `separated`, each answer
+// recorded: by the differences, and by the metric of a solve whose
+// reflection the differences can't see through.
 
-/// The probe's relations: b at least 100 past a, a between 0 and 400, and
+/// The cases' relations: b at least 100 past a, a between 0 and 400, and
 /// c its mirror image about 500.
 fn proof_constraints() -> Constraints<metric::Native> {
     let mut cs = Constraints::new(5, &[], metric::Native);
@@ -760,12 +765,13 @@ fn two_footprints_are_separated_on_a_side_that_a_proof_holds() {
     assert_eq!(lines.join("\n"), SEPARATED);
 }
 
-/// What the Python's `proven` gives on these cases (scratch/vias/probe.py).
+/// What `proven` gives on these cases, recorded: the differences prove
+/// what b's 100 past a gives, the metric what c's reflection gives too.
 const PROVEN: &str = r#"differences True False True False False False False False
 metric True False True True True False True
 no metric True False True False False False False"#;
 
-/// What the Python's `separated` gives on these cases (scratch/vias/probe.py).
+/// What `separated` gives on these cases, recorded.
 const SEPARATED: &str = r#"fa fc 100 False: True
 fa fc 180 False: True
 fa fc 181 False: False
@@ -784,9 +790,9 @@ fn tech(pdk: &str) -> Tech {
 
 #[test]
 fn the_proofs_widths_past_64_bits_are_refused() {
-    // past_64_bits_test.py's `test_the_proofs_widths`: two nets' shapes on
-    // m2, the first 2^63 nm high and as wide, or a nm less, and of one
-    // conductor.
+    // Two nets' shapes on m2, the first 2^63 nm high and as wide, or a nm
+    // less, and of one conductor: a width past the 64 bits in which the
+    // rules take it is refused before they take it.
     let tech = tech("sky130A");
     let coordinates: placing::Coordinates = [("$zero".to_string(), 0)].into();
     let at = |f: &Footprint| f.shape(&coordinates);
@@ -834,10 +840,10 @@ fn the_proofs_widths_past_64_bits_are_refused() {
 
 #[test]
 fn a_gap_whose_extent_passes_64_bits_is_lacked_as_the_pythons() {
-    // The review's: two shapes of one conductor on sky130A's m1, 2^62 + 500
-    // nm long either side of the origin and 100 nm apart, along x and along
-    // y, whose common extent passes 64 bits: the gap unfilled, its extent
-    // over the least width (scratch/step7b/unreached.py's `facing`).
+    // Two shapes of one conductor on sky130A's m1, 2^62 + 500 nm long
+    // either side of the origin and 100 nm apart, along x and along y,
+    // whose common extent passes 64 bits: the gap unfilled, its extent
+    // over the least width.
     let tech = tech("sky130A");
     let coordinates: placing::Coordinates = [("$zero".to_string(), 0)].into();
     let at = |f: &Footprint| f.shape(&coordinates);
@@ -860,11 +866,10 @@ fn a_gap_whose_extent_passes_64_bits_is_lacked_as_the_pythons() {
 
 #[test]
 fn the_corners_of_a_layout_past_32_bits_are_refused() {
-    // past_64_bits_test.py's `test_the_corners_of_a_layout_past_32_bits`:
-    // sky130A's m1, 140 nm wide and apart, at each end of the 32 bits in
-    // which the decks take a coordinate less its 140 nm, and a nm past it,
-    // along x and along y; and its least width at the end of the 32 bits in
-    // which they take a distance, and past it.
+    // A shape on sky130A's m1, 140 nm wide and apart, at each end of the
+    // 32 bits in which the decks take a coordinate less its 140 nm, and a
+    // nm past it, along x and along y; and its least width at the end of
+    // the 32 bits in which they take a distance, and past it.
     let top: i64 = (1 << 31) - 1;
     let bottom: i64 = -(1 << 31);
     let coordinates: placing::Coordinates = [("$zero".to_string(), 0)].into();
@@ -923,8 +928,8 @@ fn the_corners_of_a_layout_past_32_bits_are_refused() {
     }
 }
 
-/// What the proof lacks, as the scratch run writes the Python's: each lack
-/// and what it says of its pair, a line each.
+/// What the proof lacks, as a text that the cases compare: each lack and
+/// what it says of its pair, a line each.
 fn lacked_text(found: &[Lacked]) -> Vec<String> {
     let flag = |b: bool| if b { "True" } else { "False" };
     found
@@ -1014,12 +1019,11 @@ fn fixed_box(
 
 #[test]
 fn a_fills_lack_names_its_objects() {
-    // notch_test.py's: a fill between two vias' pads that the proof lacks
-    // apart from a third via's, of another net: one lack for each of the
-    // fill's objects against it, marked a fill's; and a native end's fill
-    // from a run's pad, which it lacks apart from another net's native rail:
-    // the lack names the fill's pad's via. On gf180mcuD, the Python's
-    // (scratch/step7b/probe.py's `separation_cases`).
+    // A fill between two vias' pads that the proof lacks apart from a
+    // third via's, of another net: one lack for each of the fill's objects
+    // against it, marked a fill's; and a native end's fill from a run's
+    // pad, which it lacks apart from another net's native rail: the lack
+    // names the fill's pad's via. On gf180mcuD; recorded answers.
     let tech = tech("gf180mcuD");
     let boxed = |owner: &str, net: &str, r: (i64, i64, i64, i64), of: &[&str]| {
         let (x, y) = (format!("{owner}.x"), format!("{owner}.y"));
@@ -1083,8 +1087,8 @@ fn the_single_cuts_that_a_drawing_makes_are_the_pythons() {
     // m2, via w's two joining b's, as the single-cut pass's targets count v
     // or not, a statement names it, the solve chose two cuts at v, the
     // targets count w, which draws none by one cut, or a statement keeps
-    // single cuts on v's net a; each answer the Python's
-    // (scratch/step7b/probe.py's `single_cuts_cases`).
+    // single cuts on v's net a; each answer recorded, a fault's words
+    // among them.
     let mut m = request_testing::first("sky130A");
     m.placed.get_or_insert_default().shapes.clear();
     let req = request(&m);

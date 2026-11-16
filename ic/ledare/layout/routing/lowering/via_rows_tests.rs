@@ -1,6 +1,7 @@
 //! Conditional option feasibility and named joint-site limits, derived on
-//! small inputs. Footprint, window and region parity checks remain separate
-//! from these solved contracts; no pick or joint-row dump is their oracle.
+//! small inputs. The footprints', windows' and regions' checks against
+//! recorded texts are apart from these solved contracts; no recorded pick
+//! or joint row is their oracle.
 
 use std::collections::BTreeSet;
 
@@ -47,7 +48,7 @@ fn way_of(word: Option<&str>) -> Way {
     }
 }
 
-/// A choice of `members`' cuts `cuts` by `ways`, as the probe's `choice`.
+/// A choice of `members`' cuts `cuts`, an option for each of `ways`.
 fn choice(name: &str, members: &[&str], ways: &[Option<&str>], cuts: &[&str]) -> CutChoice {
     let cuts_set: BTreeSet<String> = cuts.iter().map(|c| c.to_string()).collect();
     CutChoice {
@@ -73,7 +74,7 @@ const ALL: [Option<&str>; 3] = [Some("x"), Some("y"), None];
 mod choice_tests;
 
 // ---------------------------------------------------------------------------
-// The text of the answers, as the probe writes the Python's.
+// The text of the answers, as the recorded texts write them.
 
 fn w(d: &Wide) -> String {
     format!(
@@ -182,7 +183,7 @@ fn option_rows_text(o: &OptionRows) -> Vec<String> {
     out
 }
 
-/// `lines` against the Python's `expected`, line by line.
+/// `lines` against the recorded `expected`, line by line.
 fn check(lines: &[String], expected: &str) {
     let found = lines.join("\n");
     if found != expected {
@@ -258,8 +259,8 @@ fn the_bounds_that_every_option_holds_are_the_least_of_each_pair() {
     check(&lines, EDGE_BOUNDS);
 }
 
-/// A pin's window's differences as the probe's `window_of` gives them: by
-/// the sum of the pick's options, its window contradictory where it is 2.
+/// A pin's window's differences, a stand-in for the lowering's: by the sum
+/// of the pick's options, its window contradictory where it is 2.
 fn window_of(name: &str, terminal: &Shape, pick: &Pick) -> Result<Vec<Wide>, Error> {
     let total: i128 = pick.iter().map(|&(_, k)| k as i128).sum();
     let r = terminal.rect;
@@ -560,9 +561,9 @@ fn two_cuts_regions_and_the_squares_within_a_matched_pin_are_the_pythons() {
 }
 
 // ---------------------------------------------------------------------------
-// The Python's answers.
+// The answers, as recorded.
 
-/// What the Python's `choice_footprints` gives on these cases (scratch/vias/probe.py).
+/// What `choice_footprints` gives on these cases, as recorded.
 const CHOICE_FOOTPRINTS: &str = r#"--
 v via1 n $pad.v.via1.x0+0 v.y-75 $pad.v.via1.x1+0 v.y+75 joins=[pa] of=[]
 v m1 n $pad.v.m1.x0+0 $pad.v.m1.y0+0 $pad.v.m1.x1+0 $pad.v.m1.y1+0 joins=[pa] of=[]
@@ -646,7 +647,7 @@ option 2:
   v.y -> $pad.v.m1.y1 100 'v: its m1 by its cuts' [v]
   $pad.v.m1.y1 -> v.y -100 'v: its m1 by its cuts' [v]"#;
 
-/// What the Python's `edge_bounds` gives on these cases (scratch/vias/probe.py).
+/// What `edge_bounds` gives on these cases, as recorded.
 const EDGE_BOUNDS: &str = r#"--
 a -> b 3 'r' [v]
 --
@@ -657,7 +658,7 @@ x -> y 5 'first' [v]
 --
 --"#;
 
-/// What the Python's `pin_windows` gives on these cases (scratch/vias/probe.py).
+/// What `pin_windows` gives on these cases, as recorded.
 const PIN_WINDOWS: &str = r#"--
 edges:
   $zero -> pa.x 80 'pa: lower x' [pa] ''
@@ -773,7 +774,7 @@ dropped ca.2: pa's native pin window holds no pad of one cut
 barred {cr1:1, cr2:1}: rail's native pin window holds no pad of y, one cut
 barred {cr1:2, cr2:0}: rail's native pin window holds no pad of one cut, x"#;
 
-/// What the Python's `chosen_footprints` gives on these cases (scratch/vias/probe.py).
+/// What `chosen_footprints` gives on these cases, as recorded.
 const CHOSEN_FOOTPRINTS: &str = r#"--
 u m2 n u.x-100 u.y-100 u.x+100 u.y+100 joins=[u] of=[]
 v via1 n v.x-200 v.y-75 v.x-50 v.y+75 joins=[] of=[]
@@ -785,7 +786,7 @@ u m2 n u.x-100 u.y-100 u.x+100 u.y+100 joins=[u] of=[]
 v via1 n v.x-75 v.y-75 v.x+75 v.y+75 joins=[] of=[]
 w m1 n w.x+0 w.y+0 w.x+20 w.y+20 joins=[q] of=[]"#;
 
-/// What the Python's `two_cuts` gives on these cases (scratch/vias/probe.py).
+/// What `two_cuts` gives on these cases, as recorded.
 const TWO_CUTS: &str = r#"--
 via2: (-385, -185, 385, 185)
 --
@@ -1067,7 +1068,8 @@ within elsewhere gf180mcuD m1: 0"#;
 
 // ---------------------------------------------------------------------------
 // Values past 64 bits, refused where a 64-bit type takes them, each on both
-// sides of its boundary, in the words of past_64_bits_test.py.
+// sides of its boundary (decisions/authored_routing.md, "The lowering's
+// requests and its results ... are messages ...").
 
 const MOST: i128 = i64::MAX as i128;
 
@@ -1077,7 +1079,7 @@ fn a_near_pairs_relaxation_past_64_bits_is_refused_where_its_row_is_made() {
     // whose first side the differences leave open, its row relaxed by
     // `big`, and whose second side already holds, which drops that row:
     // refused where `big`'s grid steps pass 64 bits, as the row holds them
-    // as a coefficient (the review's case, which the Rust narrowed).
+    // as a coefficient.
     let graph = Graph {
         nodes: vec![Node {
             kind: Some(Kind::Via(Box::new(Via {
@@ -1141,9 +1143,9 @@ fn a_near_pairs_relaxation_past_64_bits_is_refused_where_its_row_is_made() {
 
 #[test]
 fn two_cuts_region_left_empty_is_refused() {
-    // drawable_test.py's, the Python's answers: sky130A's via1, 150 nm
-    // wide, its pads' inset 85 nm: two cuts side by side 470 nm apart below
-    // 0 leave a region 0 nm long, refused, and 465 nm 5 nm.
+    // On sky130A, via1's cuts 150 nm wide, their pads' inset 85 nm: two
+    // cuts side by side 470 nm apart below 0 leave a region 0 nm long,
+    // refused, and 465 nm 5 nm.
     let v = Via {
         name: "v".into(),
         bottom: "m1".into(),

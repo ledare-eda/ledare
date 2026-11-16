@@ -1,10 +1,11 @@
-//! Python's random numbers, for the tests of the lowering's crates whose
-//! cases a Python test draws from its seeds (proposals/lowering_in_rust.md,
-//! "Exactness"): CPython's `random.Random`, its Mersenne Twister seeded by
-//! an int below 2^32, and its `getrandbits`, `randrange`, `randint` and
-//! `random` as CPython 3.12 computes them, so that a Rust test draws the
-//! Python test's cases from the same seed in the same order. Testonly: no
-//! lowering draws a random number.
+//! Python's random numbers, from which the seeded tests of the lowering's
+//! crates draw their cases (proposals/done/lowering_in_rust.md,
+//! "Exactness", "Seeded cases"): CPython's `random.Random`, its Mersenne
+//! Twister seeded by an int below 2^32, and its `getrandbits`, `randrange`,
+//! `randint` and `random` as CPython 3.12 computes them, so that a seed
+//! gives a test the cases that it gives in Python, in the same order, one
+//! generator for every crate's tests. Testonly: no lowering draws a random
+//! number.
 
 /// The words of the Mersenne Twister's state.
 const WORDS: usize = 624;

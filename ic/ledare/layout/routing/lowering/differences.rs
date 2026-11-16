@@ -1,17 +1,24 @@
 //! The lowering's differences, `after - before >= distance` between
-//! variables, as constraints.py computes with them (proposals/
-//! lowering_in_rust.md, "Starting early"): the longest paths along them
-//! (`_longest`), the paths between the classes of variables that equalities
-//! tie (`_Tied`), and Bellman-Ford's check that no cycle of them adds up to
-//! more than nothing, which stops once its passes repeat (`_positive_cycle`
-//! and `_period`). Each gives what the Python gives: the same lengths, the
-//! same predecessors and variable, and the same pass at which the check
-//! stops, iterating in the orders that the Python's dicts keep
-//! (`exact::Ordered`). Python's ints are unbounded: each edge's distance
-//! is of 64 bits, as the Constraints hold it, and what the paths and passes
-//! add up of them is of 128 bits, which holds a sum of fewer than 2^64 of
-//! them exactly, as many as no lowering has; the crate's overflow checks
-//! make anything past that panic rather than wrap.
+//! variables, as the Constraints compute with them: the longest paths along
+//! them (`longest`), the paths between the classes of variables that
+//! equalities tie (`Tied`), and Bellman-Ford's check that no cycle of them
+//! adds up to more than nothing, which stops once its passes repeat
+//! (`positive_cycle` and `period`; decisions/authored_routing.md, "An
+//! infeasible lowering reports a conflict: ...").
+//!
+//! `longest` visits outgoing edges in their adjacency's first-encounter
+//! order (`exact::Ordered`), and `Tied` builds its classes and adjacency in
+//! input-edge order. The cycle check instead receives variables indexed in
+//! sorted-name order by `Constraints::check_differences`. The indices only
+//! identify variables: its passes relax edges in input order, which sets
+//! the predecessors and so the cycle that a conflict names. No traversal
+//! depends on a hash's iteration order (decisions.md, "Results are
+//! reproducible, ...").
+//!
+//! Each edge's distance is of 64 bits, as the Constraints hold it, and what
+//! the paths and passes add up of them is of 128 bits, which holds a sum
+//! of fewer than 2^64 of them exactly, as many as no lowering has; the
+//! crate's overflow checks make anything past that panic rather than wrap.
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::hash::Hash;
@@ -26,7 +33,7 @@ pub type Adjacency<K> = Ordered<K, Ordered<K, i128>>;
 /// The longest paths from `start` along `edges`, which have no cycle that
 /// adds up to more than nothing, by the variable that each reaches, in the
 /// order in which a path first reached it: each edge relaxed from a queue
-/// of the variables whose paths grew (constraints.py's `_longest`).
+/// of the variables whose paths grew.
 pub fn longest<K: Clone + Eq + Hash>(start: &K, edges: &Adjacency<K>) -> Ordered<K, i128> {
     let mut found = Ordered::new();
     found.insert(start.clone(), 0);
@@ -52,11 +59,10 @@ pub fn longest<K: Clone + Eq + Hash>(start: &K, edges: &Adjacency<K>) -> Ordered
 }
 
 /// The longest paths between the classes of variables that equalities tie,
-/// two differences `b - a >= d` and `a - b >= -d` (constraints.py's
-/// `_Tied`): each class a variable of it, its root, and each variable its
-/// offset from its root, so that a path between two variables is the path
-/// between their roots, less the first's offset and plus the second's. For
-/// differences without a positive cycle.
+/// two differences `b - a >= d` and `a - b >= -d`: each class a variable of
+/// it, its root, and each variable its offset from its root, so that a path
+/// between two variables is the path between their roots, less the first's
+/// offset and plus the second's. For differences without a positive cycle.
 #[derive(Clone, Debug)]
 pub struct Tied<K> {
     parent: HashMap<K, K>,
@@ -72,7 +78,7 @@ pub struct Tied<K> {
 impl<K: Clone + Eq + Hash + Ord> Tied<K> {
     /// The classes of `edges`, each `(before, after, distance)`, in their
     /// order; of two edges between the same variables the same way, the
-    /// later's distance counts, as the Python's dict of them keeps it.
+    /// later's distance counts.
     pub fn new(edges: &[(K, K, i64)]) -> Self {
         let mut distances: Ordered<(K, K), i64> = Ordered::new();
         for (a, b, d) in edges {
@@ -147,9 +153,9 @@ impl<K: Clone + Eq + Hash + Ord> Tied<K> {
 
     /// The longest path from `before` to `after`, by the paths between
     /// their classes from `before`'s; or, where `after` is an anchor (the
-    /// origin or a row's offset, which the Python tells by their names),
-    /// into `after`'s class from all of them at once. None where none
-    /// reaches it.
+    /// origin or a row's offset, which `Constraints::distance` tells by
+    /// their names), into `after`'s class from all of them at once. None
+    /// where none reaches it.
     pub fn distance(&mut self, before: &K, after: &K, anchor: bool) -> Option<i128> {
         let (p, x) = self.at.get(before).cloned().unwrap_or((before.clone(), 0));
         let (q, y) = self.at.get(after).cloned().unwrap_or((after.clone(), 0));
@@ -175,8 +181,7 @@ impl<K: Clone + Eq + Hash + Ord> Tied<K> {
 /// last.
 pub type Cycle = (Vec<Option<usize>>, usize);
 
-/// The longest period of the passes that the cycle check recognises
-/// (constraints.py's `_PERIOD`).
+/// The longest period of the passes that the cycle check recognises.
 pub const PERIOD: usize = 32;
 
 /// A pass's values as it started, the edges that it relaxed, and each
@@ -184,16 +189,15 @@ pub const PERIOD: usize = 32;
 type Pass = (Vec<i128>, Vec<usize>, Vec<i128>);
 
 /// Bellman-Ford's passes over `edges`, each `(before, after, distance)` by
-/// the variables' indices, from every one of `variables` at 0
-/// (constraints.py's `_positive_cycle`): as many passes as there are
-/// variables, but where one changes nothing, which gives None; else each
-/// variable's parent edge, None for none, and the variable that the last
-/// pass changed last, as the passes leave them. Where the passes repeat,
-/// with a period of up to [`PERIOD`] passes, their values grown by as much
-/// each period, and no margin would change its sign by the last pass, the
-/// passes stop at the one of the last one's phase, which leaves what the
-/// last would. `zero`, the origin's index, is the variable where no pass
-/// changes one.
+/// the variables' indices, from every one of `variables` at 0: as many
+/// passes as there are variables, but where one changes nothing, which
+/// gives None; else each variable's parent edge, None for none, and the
+/// variable that the last pass changed last, as the passes leave them.
+/// Where the passes repeat, with a period of up to [`PERIOD`] passes, their
+/// values grown by as much each period, and no margin would change its sign
+/// by the last pass, the passes stop at the one of the last one's phase,
+/// which leaves what the last would. `zero`, the origin's index, is the
+/// variable where no pass changes one.
 pub fn positive_cycle(
     variables: usize,
     edges: &[(usize, usize, i64)],
@@ -264,14 +268,14 @@ fn checked(variables: usize, edges: &[(usize, usize, i64)], zero: usize) -> (Opt
 }
 
 /// The period with which the last passes of `history` repeat, the last of
-/// them pass `p` of `passes`, as [`positive_cycle`] takes it
-/// (constraints.py's `_period`): the same edges relaxed in each of three
-/// periods, the values at each pass's start grown by as much in the second
-/// as in the first, and no margin of the third's that would change its sign
-/// by the last pass of its phase; or 0. A period whose passes repeat but
-/// some margin of which would change its sign goes in `waiting`, with the
-/// pass at which the first does, before which neither it nor its multiples
-/// are tried again, and in `waited`, with `p`, for the tests.
+/// them pass `p` of `passes`, as [`positive_cycle`] takes it: the same
+/// edges relaxed in each of three periods, the values at each pass's start
+/// grown by as much in the second as in the first, and no margin of the
+/// third's that would change its sign by the last pass of its phase; or 0.
+/// A period whose passes repeat but some margin of which would change its
+/// sign goes in `waiting`, with the pass at which the first does, before
+/// which neither it nor its multiples are tried again, and in `waited`,
+/// with `p`, for the tests.
 fn period(
     history: &[Pass],
     passes: usize,

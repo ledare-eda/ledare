@@ -1,12 +1,12 @@
 // The metric solve's solver (cpsat.h) behind a C ABI, for the lowering's Rust
-// (proposals/lowering_in_rust.md, step 3): each array as a pointer and a
-// length, which the caller owns and which must outlive the call, and a result
-// that the solver owns until LedareCpsatFree releases it. No exception crosses
-// the boundary: each call catches every one that its C++ raises, as
-// std::bad_alloc where memory runs out, and answers with a status that says
-// so and a message of static storage, allocating nothing; and a result's
-// message is empty unless the solver failed or raised, as the Python
-// binding's is (cpsat_binding.cc).
+// (the crate `cpsat`, cpsat.rs): each array as a pointer and a length, which
+// the caller owns and which must outlive the call, and a result that the
+// solver owns until LedareCpsatFree releases it. No exception crosses the
+// boundary, as none may unwind into Rust: each call catches every one that its
+// C++ raises, as std::bad_alloc where memory runs out, and answers with a
+// status that says so and a message of static storage, allocating nothing;
+// and a result's message is empty unless the solver failed or raised, so that
+// a caller tells a result from a failure by the status alone.
 
 #ifndef IC_LEDARE_LAYOUT_ROUTING_LOWERING_CPSAT_C_H_
 #define IC_LEDARE_LAYOUT_ROUTING_LOWERING_CPSAT_C_H_

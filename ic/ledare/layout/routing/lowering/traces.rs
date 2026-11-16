@@ -1,17 +1,16 @@
-//! The Rust lowering's trace (proposals/lowering_in_rust.md, "Comparing"):
-//! where a request's events go as they happen (`Events`), and the
-//! lowering's values as trace.proto's messages, as tracing.py writes the
-//! Python's, so that the two compare event by event: a pass's footprints
-//! and its constraints as assembled (`assembled`), what its discovery found
+//! The lowering's trace (trace.proto), what a request's lowering did, event
+//! by event, which `lower --trace` writes and the metric's replay reads
+//! (replay.rs): where a request's events go as they happen (`Events`), and
+//! the lowering's values as trace.proto's messages: a pass's footprints and
+//! its constraints as assembled (`assembled`), what its discovery found
 //! (`discovered`), what it drew (`drawn`), and each metric built, each of
 //! its calls and each call of the native solver, which a solver that
 //! records them writes as they happen ([`Recorder`]). Each repeated field
-//! holds the Python's sequence in its order, a set sorted, a mapping in its
-//! order of insertion. A footprint's edge, or a value, past 64 bits is
-//! written in decimal (`Expression.wide`, `Term.wide`), as the Python's
-//! hook writes it. A conflict's failure is written as its fields, with no
-//! message, which the failures' formatter, Python's, renders from them: the
-//! comparison renders it so before it compares (compare.py).
+//! holds its sequence in the lowering's order, a set sorted, a mapping in
+//! its order of insertion. A footprint's edge, or a value, past 64 bits is
+//! written in decimal (`Expression.wide`, `Term.wide`). A conflict's
+//! failure is written as its fields, with no message, which the caller's
+//! side renders from them (metric.py's `Conflict.describe`).
 
 use std::cell::RefCell;
 use std::collections::BTreeSet;
@@ -61,9 +60,8 @@ pub fn terms<'t>(terms: impl IntoIterator<Item = (&'t String, &'t i64)>) -> Vec<
         .collect()
 }
 
-/// A row of the metric solve as the trace holds it (`row_message`): its
-/// terms, bounds, reason, names, unit and source, and each term's axis and
-/// edge.
+/// A row of the metric solve as the trace holds it: its terms, bounds,
+/// reason, names, unit and source, and each term's axis and edge.
 pub fn row(row: &Row) -> trace::Row {
     trace::Row {
         terms: terms(row.terms.iter().map(|(n, k)| (n, k))),
@@ -80,8 +78,7 @@ pub fn row(row: &Row) -> trace::Row {
 }
 
 /// An edge of a footprint: its variable and its offset, in its sint64
-/// where it fits 64 bits, else in decimal (`Expression.wide`), as the
-/// Python's hook writes it.
+/// where it fits 64 bits, else in decimal (`Expression.wide`).
 fn expression(e: &Expr) -> trace::Expression {
     match i64::try_from(e.offset) {
         Ok(offset) => trace::Expression {
@@ -98,7 +95,7 @@ fn expression(e: &Expr) -> trace::Expression {
 }
 
 /// `value` in a sint64 where it fits 64 bits, else 0 and it in decimal, as
-/// the Python's hook writes a crossing's band (`Crossing.wide_y0`).
+/// a crossing's band is written (`Crossing.wide_y0`).
 fn narrow_or_wide(value: i128) -> (i64, String) {
     match i64::try_from(value) {
         Ok(narrow) => (narrow, String::new()),
@@ -124,10 +121,9 @@ pub fn footprint(f: &Footprint) -> trace::Footprint {
 }
 
 /// A Constraints as the trace holds it: its grid; its pinned variables, as
-/// `pinned` gives them, in the order that the Python's dict keeps, which
-/// its constructor was given; its differences, in their order; its rows
-/// other than differences; its objective, extent and ties; and its
-/// variables, sorted.
+/// `pinned` gives them, in the order in which its constructor was given
+/// them; its differences, in their order; its rows other than differences;
+/// its objective, extent and ties; and its variables, sorted.
 pub fn constraints<S: Solver + Clone>(
     constraints: &Constraints<S>,
     pinned: &[(String, i64)],
@@ -193,9 +189,9 @@ pub fn value(variable: &str, value: i128) -> trace::Term {
     }
 }
 
-/// A conflict as the trace holds it (`_conflict`): its rows, grid, factors
-/// in decimal, the count of the solve's rows, why the narrowing stopped,
-/// and whether it contradicts only on the grid or chooses.
+/// A conflict as the trace holds it: its rows, grid, factors in decimal,
+/// the count of the solve's rows, why the narrowing stopped, and whether it
+/// contradicts only on the grid or chooses.
 pub fn conflict(conflict: &Conflict) -> trace::Conflict {
     let mut message = trace::Conflict {
         rows: conflict.rows.iter().map(row).collect(),
@@ -213,11 +209,11 @@ pub fn conflict(conflict: &Conflict) -> trace::Conflict {
     message
 }
 
-/// What a call of the metric raised (`failure_message`): its kind by its
-/// class, its message, the Python's first argument, but a conflict's,
-/// which its fields render (left empty); for a ConstraintError, its kind
-/// where it holds no conflict, the constraint's reason, its lead and its
-/// conflict; for an Unanchored or a BoxDependent, its names.
+/// What a call of the metric failed with: its kind, its message, but a
+/// conflict's, which its fields render (left empty); for a constraint's
+/// error (`Error::Constraint`), its kind where it holds no conflict, the
+/// constraint's reason, its lead and its conflict; for an unanchored or a
+/// box-dependent one, its names.
 pub fn failure(error: &Error) -> trace::Failure {
     let kind = match error {
         Error::Constraint { .. } => failure::Kind::CONSTRAINT,
@@ -290,9 +286,9 @@ pub fn native(place: Option<u32>, call: &Call) -> trace::Native {
     }
 }
 
-/// A metric's `model` event (`_model`): its variables, its rows, its
-/// grid, its choices, sorted, its determined variables and the work that
-/// it carries in.
+/// A metric's `model` event: its variables, its rows, its grid, its
+/// choices, sorted, its determined variables and the work that it carries
+/// in.
 pub fn model(model: &Model<'_>) -> trace::Event {
     let message = trace::Model {
         variables: model.names.to_vec(),
@@ -326,9 +322,8 @@ fn terms_message(given: &[(String, i64)]) -> trace::Terms {
     }
 }
 
-/// A call of the trace's `place`th metric as its event (`_solve`,
-/// `_minimum`, `_anchored`, `_conflict_call`): each argument, and what it
-/// gave or its failure.
+/// A call of the trace's `place`th metric as its event: each argument, and
+/// what it gave or its failure.
 pub fn called(place: u32, call: &Called<'_>) -> trace::Event {
     let kind = match *call {
         Called::Solve {
@@ -405,10 +400,10 @@ pub fn called(place: u32, call: &Called<'_>) -> trace::Event {
     }
 }
 
-/// The arrays' rule as the trace holds it (`_clusters`): its pairs, each's
-/// vias sorted, sorted; its layers' gaps in their order; its tight vias,
-/// sorted; and the vias held apart from cuts drawn before the routing, in
-/// their order, each's holders sorted.
+/// The arrays' rule as the trace holds it: its pairs, each's vias sorted,
+/// sorted; its layers' gaps in their order; its tight vias, sorted; and the
+/// vias held apart from cuts drawn before the routing, in their order,
+/// each's holders sorted.
 pub fn clusters(clusters: &Clusters) -> trace::Clusters {
     trace::Clusters {
         pairs: clusters
@@ -457,8 +452,8 @@ pub fn clusters(clusters: &Clusters) -> trace::Clusters {
     }
 }
 
-/// A pass's `discovered` event (`_discovered`), as its one solve takes it
-/// (assembly's `_orders_opened`): each of `choices`' vias, sorted; the
+/// A pass's `discovered` event, as its one solve takes it (assembly's
+/// `orders_opened`): each of `choices`' vias, sorted; the
 /// shapes that cross a matched band (`crossed`), sorted; the arrays'
 /// selection and the orders' candidates that it `found`, each absent where
 /// it found none; and the orders that a picture leaves open, as the solve
@@ -550,13 +545,12 @@ struct Shared<'e> {
     models: u32,
 }
 
-/// A solver that writes, as they happen, the events of the metrics that
-/// it serves (tracing.py's patches of `IntegerMetric` and `_cpsat`): each
-/// metric built, numbered as built ([`Solver::built`]), each of its calls
-/// ([`Solver::called`]), and each of its calls of the native solver, which
-/// `inner` answers, of the metric whose solver it is, else of the one
-/// built last. Its clones, which a `Constraints` gives each metric, share
-/// where the events go, with whatever else the request writes there
+/// A solver that writes, as they happen, the events of the metrics that it
+/// serves: each metric built, numbered as built ([`Solver::built`]), each
+/// of its calls ([`Solver::called`]), and each of its calls of the native
+/// solver, which `inner` answers, of the metric whose solver it is, else of
+/// the one built last. Its clones, which a `Constraints` gives each metric,
+/// share where the events go, with whatever else the request writes there
 /// ([`Recorder::event`]), so that they are in the order in which they
 /// happen.
 pub struct Recorder<'e, S = Native> {
@@ -676,8 +670,8 @@ impl<S: Solver> Solver for Recorder<'_, S> {
     }
 }
 
-/// A pass's `drawn` event (`_drawn`): what it drew, each shape with its
-/// owner, in their order (assembly's `_realized`).
+/// A pass's `drawn` event: what it drew, each shape with its owner, in
+/// their order (assembly's `realized`).
 pub fn drawn(drawn: &[(String, Shape)]) -> trace::Event {
     let message = trace::Drawn {
         shapes: drawn

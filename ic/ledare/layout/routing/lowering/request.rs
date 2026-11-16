@@ -1,16 +1,20 @@
-//! The lowering's requests as values, in Rust (proposals/
-//! lowering_in_rust.md, step 5): request.py's `Circuit`, `Placed`,
-//! `Request`, `Drawing` and `RoomRequest`, with the rule by which a request
-//! completes the orders that the graph leaves open (`Rule`); the edge of a
-//! cell that a port declares or that the cell abuts at is the crate
-//! `shapes`' (`Edge`, cell.py's). The PDK's descriptor, the
+//! The lowering's requests as values: a first request (`Request`), its
+//! schematic (`Circuit`) and what is drawn before the routing (`Placed`), a
+//! drawing request (`Drawing`) and a room's request (`RoomRequest`), as
+//! request.py holds them on the caller's side, with the rule by which a
+//! request completes the orders that the graph leaves open (`Rule`); the
+//! edge of a cell that a port declares or that the cell abuts at is the
+//! crate `shapes`' (`Edge`, cell.py's). The PDK's descriptor, the
 //! schematic's module and the graph are their messages, which the lowering
 //! reads as they are; the statements are the crate `statements`' `Stated`,
-//! and the native rows and the objects `lowered_rows`' records. Its mappings
-//! keep their order of insertion, as the Python's do (`exact::Ordered`).
-//! The crate `messages` decodes each from its message (lowering.proto's
-//! `Request`, `Drawing` and `RoomRequest`), refusing what the records can't hold or the
-//! lowering would read wrongly, as messages.py does.
+//! and the native rows and the objects `lowered_rows`' records. Its
+//! mappings keep their order of insertion (`exact::Ordered`), which their
+//! messages keep and by which the lowering's errors name the first stale
+//! pin or bad object (decisions/authored_routing.md, "The lowering's
+//! requests and its results, ... are messages ..."). The crate `messages`
+//! decodes each from its message (lowering.proto's `Request`, `Drawing` and
+//! `RoomRequest`), refusing what the records can't hold or the lowering
+//! would read wrongly, as messages.py does.
 
 use std::collections::{BTreeSet, HashSet};
 
@@ -39,7 +43,7 @@ pub enum Rule {
 }
 
 impl Rule {
-    /// The rule as the Python names it: "rule" or "reversed".
+    /// The rule as request.py's `Rule` names it: "rule" or "reversed".
     pub fn name(self) -> &'static str {
         match self {
             Rule::Rule => "rule",
@@ -62,9 +66,9 @@ pub struct Circuit {
 /// What is drawn before the routing that a request draws (`Placed`): every
 /// shape drawn so far and their extent, None where nothing is; the edges at
 /// which the cell abuts its neighbours; the parameters' pins' places on the
-/// edges, by port; the terminals of the matched passives, each once, as the
-/// Python's set holds them; whether the cell is finished; and the native
-/// rows, None where there are none.
+/// edges, by port; the terminals of the matched passives, each once, a
+/// set; whether the cell is finished; and the native rows, None where there
+/// are none.
 #[derive(Clone, Debug)]
 pub struct Placed {
     pub shapes: Vec<Shape>,
@@ -76,14 +80,14 @@ pub struct Placed {
     pub native_rows: Option<Rows>,
 }
 
-/// What the lowering's first request reads (`Request`, `passes.first`): the
-/// rules, the PDK's descriptor, from which it builds its `Tech`; the circuit;
-/// the techniques stated of the layout; what is drawn before the routing;
-/// the graph, with the pins that it lands on and the objects that it keeps
-/// its shapes from, None where the request gives none; whether the gaps that
-/// the layout pins may widen in the room of a conflict (`widen`), which its
-/// caller reads; and the rule by which it completes the orders that the
-/// graph leaves open (`completion`).
+/// What the lowering's first request reads (`Request`, `passes::first`):
+/// the rules, the PDK's descriptor, from which it builds its `Tech`; the
+/// circuit; the techniques stated of the layout; what is drawn before the
+/// routing; the graph, with the pins that it lands on and the objects that
+/// it keeps its shapes from, None where the request gives none; whether the
+/// gaps that the layout pins may widen in the room of a conflict (`widen`),
+/// which its caller reads; and the rule by which it completes the orders
+/// that the graph leaves open (`completion`).
 #[derive(Clone, Debug)]
 pub struct Request {
     pub rules: Pdk,
@@ -97,7 +101,7 @@ pub struct Request {
     pub completion: Rule,
 }
 
-/// The lowering's drawing request (`Drawing`, `passes.drawing`): the first
+/// The lowering's drawing request (`Drawing`, `passes::drawing`): the first
 /// request whole, its decision, and the native rows that the caller placed
 /// at the decision's gaps, with the shapes drawn so far as the rows stand
 /// there and their extent, which placing the rows again changes.
@@ -110,7 +114,7 @@ pub struct Drawing {
     pub extent: Option<Rect>,
 }
 
-/// The room's request (`RoomRequest`, `passes.room_of`): the failed first
+/// The room's request (`RoomRequest`, `passes::room_of`): the failed first
 /// request, its conflict, the orders that it stated of those that a picture
 /// leaves open, and the shapes that its discovery found to cross a matched
 /// band.

@@ -1,22 +1,21 @@
-//! The lowering's shape (proposals/lowering_in_rust.md, "Helpers outside
-//! the package"): cell.py's `Shape` as the lowering holds it, a rectangle
-//! on a layer, part of a net, with where it came from (`source`, cell.proto's
-//! `Shape.Source`) and whether it is a relaxed strip. It compares and hashes
-//! without its source, as Python's frozen dataclass does (`source` is
-//! `compare=False`), so that it sits in sets and keys as the Python's does:
-//! of two shapes that differ only in their source, a set holds the first,
-//! and a mapping keeps the first as its key. The lowering's own, apart from
-//! `joined::Shape`, which `_core` links and which has no source. With it,
-//! cell.py's other values that the lowering's messages carry: a cell's edge
-//! (`Edge`) and a cut that a via named in a statement of single cuts drew
-//! (`NamedCut`).
+//! The lowering's shape (proposals/done/lowering_in_rust.md, "Helpers
+//! outside the package"): cell.py's `Shape` as the lowering holds it, a
+//! rectangle on a layer, part of a net, with where it came from (`source`,
+//! cell.proto's `Shape.Source`) and whether it is a relaxed strip. It
+//! compares and hashes without its source, as cell.py's `Shape` does
+//! (`source` is `compare=False`): of two shapes that differ only in their
+//! source, a set holds the first, and a mapping keeps the first as its key.
+//! The lowering's own, apart from `joined::Shape`, which `_core` links and
+//! which has no source. With it, cell.py's other values that the lowering's
+//! messages carry: a cell's edge (`Edge`) and a cut that a via named in a
+//! statement of single cuts drew (`NamedCut`).
 
 use std::hash::{Hash, Hasher};
 
 use geometry::Rect;
 
 /// cell.proto's `Shape.Source` of a shape that came from nowhere known,
-/// the Python's default (`UNKNOWN`).
+/// cell.py's `Shape`'s default (`UNKNOWN`).
 pub const UNKNOWN: i32 = 0;
 
 /// A rectangle on a layer, part of `net` ("" for wells, implants and
@@ -33,7 +32,7 @@ pub struct Shape {
 }
 
 impl Shape {
-    /// A shape of no known source and no relaxed strip, as the Python's
+    /// A shape of no known source and no relaxed strip, as cell.py's
     /// `Shape(layer, rect, net)` is.
     pub fn new(layer: &str, rect: Rect, net: &str) -> Shape {
         Shape {
@@ -77,7 +76,7 @@ pub enum Edge {
 }
 
 impl Edge {
-    /// The edge as the Python names it.
+    /// The edge as cell.py's `Edge` names it.
     pub fn name(self) -> &'static str {
         match self {
             Edge::Top => "top",

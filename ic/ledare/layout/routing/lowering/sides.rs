@@ -1,11 +1,14 @@
-//! The pads' sides, in Rust (proposals/lowering_in_rust.md, steps 6 and
-//! 7): sides.py, an open choice of the solve's. The pads that a way of
+//! The pads' sides, an open choice of the solve's: the pads that a way of
 //! their via's cuts brings near another shape (`near_sides`, `NearPair`),
 //! which the choices of the vias' cuts state as rows of the solve
-//! (via_rows' `choose_cuts`), and the side of it that each stands on in the
-//! draw pass (`side_choice`). Each answer the Python's; the width of a
-//! shape that the rules take for its wide metal's space is refused past
-//! the 64 bits in which they take it, before they take it.
+//! (via_rows' `choose_cuts`), so that the solve keeps each option's pads
+//! apart as it keeps any pad (decisions/authored_routing.md, "The lowering
+//! makes room for a second cut at every via that would make a ..."), and
+//! the side of it that each stands on in the draw pass (`side_choice`). The
+//! width of a shape that the rules take for its wide metal's space is
+//! refused past the 64 bits in which they take it, before they take it, a
+//! restriction of the input (decisions/authored_routing.md, "The lowering's
+//! requests and its results ... are messages ...").
 
 use std::collections::BTreeSet;
 
@@ -72,8 +75,8 @@ impl From<placing::Wider> for Error {
 }
 
 /// The least that `low` can stand above `high` by the differences: how far
-/// apart they are at the nearest (`_nearest`), None where nothing bounds
-/// it, the Python's `-inf`.
+/// apart they are at the nearest, None where nothing bounds it, which is
+/// under every gap (`under`).
 fn nearest<S: Solver + Clone>(
     constraints: &mut Constraints<S>,
     low: &Expr,
@@ -91,8 +94,8 @@ fn nearest<S: Solver + Clone>(
     Ok(Some(least + shift + low.offset - high.offset))
 }
 
-/// Whether `found`, a distance or the Python's `-inf` (None), is under
-/// `gap`.
+/// Whether `found`, a distance or None where nothing bounds it, is under
+/// `gap`: one that nothing bounds is under every gap.
 fn under(found: Option<i128>, gap: i128) -> bool {
     found.is_none_or(|d| d < gap)
 }
@@ -105,12 +108,11 @@ pub type Holding = (
     Ordered<String, (String, String, i64)>,
 );
 
-/// A pad of a via whose cuts the solve chooses, as `near_sides` reads it
-/// (`_Pad`): the ways of its cuts that make it larger than its one cut,
-/// each with its box about the via's point; the pad at its largest; the
-/// layers that the rules keep a space from it on; each way's pad about the
-/// via's point; and what the proof takes the rails to hold where that way
-/// is taken.
+/// A pad of a via whose cuts the solve chooses, as `near_sides` reads it:
+/// the ways of its cuts that make it larger than its one cut, each with its
+/// box about the via's point; the pad at its largest; the layers that the
+/// rules keep a space from it on; each way's pad about the via's point; and
+/// what the proof takes the rails to hold where that way is taken.
 struct Pad {
     larger: Ordered<Way, Rect>,
     big: Footprint,
@@ -127,7 +129,7 @@ fn bounding_on(shapes: &[Shape], layer: &str) -> Rect {
 }
 
 /// A footprint of the routing's or one drawn before it, by its place among
-/// them, as the Python tells them apart by identity.
+/// them, so that two equal footprints stay two.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Of {
     Routed(usize),
@@ -135,7 +137,7 @@ enum Of {
 }
 
 /// `p`, a pad of a via whose cuts the solve chooses, as `near_sides` reads
-/// it (`_pad_ways`); None where no way makes it larger than its one cut.
+/// it; None where no way makes it larger than its one cut.
 fn pad_ways(
     tech: &Tech,
     p: &Footprint,
@@ -299,13 +301,13 @@ pub fn near_sides<S: Solver + Clone>(
     Ok(found)
 }
 
-/// `p`'s pad near `q` (`_near_pair`), `q`'s largest `largest` where it is
-/// a choice pad, `drawn` the shape drawn before the routing that `q` stands
-/// for, where it does: with the ways that bring it within the rules' space
-/// of `q` wherever the differences let the two stand and the sides of `q`
-/// that it may stand on; None where the proof takes them as one conductor,
-/// the rules keep no space between them, a relation proves them apart, or
-/// no way brings the pad near. `q`'s width for its wide metal's space is
+/// `p`'s pad near `q`, `q`'s largest `largest` where it is a choice pad,
+/// `drawn` the shape drawn before the routing that `q` stands for, where it
+/// does: with the ways that bring it within the rules' space of `q`
+/// wherever the differences let the two stand and the sides of `q` that it
+/// may stand on; None where the proof takes them as one conductor, the
+/// rules keep no space between them, a relation proves them apart, or no
+/// way brings the pad near. `q`'s width for its wide metal's space is
 /// refused past the 64 bits in which the rules take it.
 fn near_pair<S: Solver + Clone>(
     constraints: &mut Constraints<S>,
@@ -359,7 +361,8 @@ fn near_pair<S: Solver + Clone>(
         gap = least.distance;
     }
     let own = BTreeSet::from([(p.owner.clone(), p.layer.clone())]);
-    // Exact from here, as the Python's int, an arrays' gap among them.
+    // In i128 from here, as an arrays' gap among them is, so that the
+    // larger of the two is held exactly.
     let gap = i128::from(gap).max(if drawn.is_some() {
         given.clustered.before_gap(p, q, &own)
     } else {
@@ -391,7 +394,8 @@ fn near_pair<S: Solver + Clone>(
             (&w.x0, &w.x1, &other.x0, &other.x1),
             (&w.y0, &w.y1, &other.y0, &other.y1),
         ] {
-            // Python's `all` of `and`s, which stops at the first false.
+            // Near only where it comes within the gap on both axes, both
+            // ways: the first distance that doesn't settles it.
             if !under(nearest(constraints, pad_low, other_high)?, gap)
                 || !under(nearest(constraints, other_low, pad_high)?, gap)
             {

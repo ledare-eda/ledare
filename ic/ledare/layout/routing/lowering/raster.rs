@@ -1,16 +1,22 @@
-//! The array rule's raster, as array_rule.py computes it with NumPy and
-//! SciPy (proposals/lowering_in_rust.md, "Starting early"): cuts closed as
-//! the PDK's decks close them, grown, merged and shrunk back on the grid
-//! that their coordinates share (`_closing`), SciPy's `minimum_filter1d`
-//! and `maximum_filter1d` with zeros beyond the edge, and its `label`'s
+//! The arrays' rule's raster (decisions/authored_routing.md, "Where the
+//! lowering's cuts, with those drawn before the routing, make a cluster
+//! ..."): cuts closed as the PDK's decks close them, grown, merged and
+//! shrunk back on the grid that their coordinates share ([`closing`]), by
+//! filters of the least and the greatest along an axis with zeros beyond
+//! the edge, as SciPy's `minimum_filter1d` and `maximum_filter1d`, and the
 //! four-connected clusters, numbered in the order that a scan in C order
-//! meets them; the test of a cluster's narrow parts (`_narrow`); and the
-//! opening that keeps a cluster's cores (`_decks`'). Each gives what the
-//! Python gives, to the square: a grid is NumPy's array of shape
+//! meets them, as SciPy's `label`; the test of a cluster's narrow parts
+//! ([`narrow`]); and the opening that keeps a cluster's cores
+//! ([`opened`]). A grid is stored as NumPy stores an array of shape
 //! (width, height), indexed by x and then y, in C order.
 //!
-//! The coordinates are i64, which the crate's overflow checks make panic
-//! rather than wrap, and the Python's `//` and `math.gcd` are `exact`'s.
+//! A cut's coordinates are i64, and what the closing derives of them, the
+//! grid's origin, its step and its size, i128, as its margin may take them
+//! past 64 bits (proposals/done/lowering_in_rust.md, "Exactness"); the
+//! crate's overflow checks make an overflow panic rather than wrap.
+//! Division rounds down (floors) and the step is a greatest common divisor,
+//! both `exact`'s: a raster's size, which [`held`] reads before a half
+//! below 0 is refused, may be below 0.
 
 use std::collections::VecDeque;
 use std::ops::Range;
@@ -86,8 +92,8 @@ impl<T: Copy + Default> Grid<T> {
 /// square the least of the `size` squares along `axis` centred on it, a
 /// zero standing beyond the edge. `size` is odd, and it panics on an even
 /// one: SciPy's even window reaches a square further towards the lower
-/// indices than the higher, which no caller asks for, as array_rule.py's
-/// windows are `2 * k + 1` squares.
+/// indices than the higher, which no caller asks for, as the closing's and
+/// the opening's windows are `2 * k + 1` squares.
 pub fn minimum_filter1d(grid: &Grid<u8>, size: usize, axis: usize) -> Grid<u8> {
     filtered(grid, size, axis, |a, b| a <= b)
 }
@@ -185,7 +191,7 @@ pub fn label(grid: &Grid<u8>) -> (Grid<u32>, u32) {
 
 /// Cuts closed as the decks close them ([`closing`]): the clusters,
 /// numbered from 1 on the grid's squares, 0 where none is; each cut's
-/// cluster, numbered from 0; the grid's origin and its step (`_Closing`).
+/// cluster, numbered from 0; the grid's origin and its step.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Closing {
     pub labels: Grid<u32>,
@@ -197,11 +203,11 @@ pub struct Closing {
     pub step: i128,
 }
 
-/// The most squares that a closing's raster takes (array_rule.py's
-/// `_MOST_SQUARES`): a raster past them is refused before it is built, as
-/// its size follows the arrays' reach against the grid that the cuts share,
-/// not the cuts' count (decisions/authored_routing.md, "The lowering's
-/// requests and its results ... are messages ...").
+/// The most squares that a closing's raster takes: a raster past them is
+/// refused before it is built, as its size follows the arrays' reach
+/// against the grid that the cuts share, not the cuts' count
+/// (decisions/authored_routing.md, "The lowering's requests and its results
+/// ... are messages ...").
 pub const MOST_SQUARES: i128 = 1_000_000_000;
 
 /// A closing's raster past [`MOST_SQUARES`], which [`closing`] refuses to
@@ -214,8 +220,7 @@ pub struct Unbounded {
 }
 
 /// Why [`closing`] builds no raster: past [`MOST_SQUARES`] squares
-/// (`_squares_held`), or of cuts grown by a half below 0, where NumPy
-/// raised.
+/// ([`held`]), or of cuts grown by a half below 0, which would shrink them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Refused {
     Unbounded(Unbounded),
@@ -223,8 +228,8 @@ pub enum Refused {
 }
 
 /// A raster of `width` by `height` squares of `step`, refused where it has
-/// more than [`MOST_SQUARES`] squares (`_squares_held`); a product past 128
-/// bits is past them too.
+/// more than [`MOST_SQUARES`] squares; a product past 128 bits is past them
+/// too.
 pub fn held(width: i128, height: i128, step: i128) -> Result<(), Unbounded> {
     if width.checked_mul(height).is_none_or(|n| n > MOST_SQUARES) {
         return Err(Unbounded {
@@ -256,13 +261,13 @@ impl Closing {
 /// `half` and `lengths` share, where a cut is joined to another across a
 /// gap of at most twice `half` that they face, or through what other cuts'
 /// grown squares fill between them, but not where their grown squares
-/// meet only at a corner (`_closing`). Refused where the raster would have
-/// more than [`MOST_SQUARES`] squares, before it is built, and then where
-/// `half` is below 0, as an array's reach below 0 halves to, where NumPy
-/// raised (a raster of fewer than no squares, a filter of no size). Panics
-/// on no rectangles, where the Python raises.
+/// meet only at a corner. Refused where the raster would have more than
+/// [`MOST_SQUARES`] squares, before it is built, and then where `half` is
+/// below 0, as an array's reach below 0 halves to, which no raster can grow
+/// cuts by (a raster of fewer than no squares, a filter of no size). Panics
+/// on no rectangles: its callers close a cluster's cuts, one at least.
 pub fn closing(rects: &[Rect], half: i64, lengths: &[i64]) -> Result<Closing, Refused> {
-    // In i128, as Python's ints: the margin may pass a cut's 64-bit edges.
+    // In i128: the margin may take the grid past a cut's 64-bit edges.
     let edges = |r: &Rect| [r.x0, r.y0, r.x1, r.y1].map(i128::from);
     let half = i128::from(half);
     let x0 = rects
@@ -333,7 +338,7 @@ pub fn closing(rects: &[Rect], half: i64, lengths: &[i64]) -> Result<Closing, Re
 
 /// Which of the clusters that growing `rects` by `half` each way, merging
 /// them and shrinking them back by as much makes each of them stands in,
-/// numbered from 0 ([`closing`]; `_closed`), refused as it refuses.
+/// numbered from 0 ([`closing`]), refused as it refuses.
 pub fn closed(rects: &[Rect], half: i64) -> Result<Vec<usize>, Refused> {
     Ok(closing(rects, half, &[])?.of)
 }
@@ -341,7 +346,7 @@ pub fn closed(rects: &[Rect], half: i64) -> Result<Vec<usize>, Refused> {
 /// Whether `cluster`, a closed cluster's squares on its grid, has a part
 /// narrower than `width` squares as a width check with projection limits
 /// reads one: two of its edges, on either side of its inside, nearer than
-/// `width` and facing each other along `width` or more (`_narrow`).
+/// `width` and facing each other along `width` or more.
 pub fn narrow(cluster: &Grid<bool>, width: i64) -> bool {
     let (w, h) = (cluster.width, cluster.height);
     narrow_along(w, h, |x, y| cluster.get(x, y), width)
@@ -392,7 +397,8 @@ fn narrow_along(w: usize, h: usize, inside: impl Fn(usize, usize) -> bool, width
 
 /// What an opening by a square `2 * k + 1` squares across keeps of `mask`:
 /// its least along x, then along y, then its greatest along x, then along
-/// y, a zero standing beyond the edge, as `_decks` keeps a cluster's cores.
+/// y, a zero standing beyond the edge, as the decks' reading keeps a
+/// cluster's cores (array_rule's `decks`).
 pub fn opened(mask: &Grid<u8>, k: usize) -> Grid<u8> {
     let size = 2 * k + 1;
     let kept = minimum_filter1d(mask, size, 0);
@@ -410,7 +416,8 @@ pub fn any_of(grid: &Grid<u8>, squares: &(Range<usize>, Range<usize>)) -> bool {
         .any(|x| squares.1.clone().any(|y| grid.get(x, y) != 0))
 }
 
-/// An index as Python's int.
+/// An index as a signed number, as the narrow parts' test subtracts
+/// indices; a grid's index holds in 63 bits.
 fn index(i: usize) -> i64 {
     i64::try_from(i).expect("an index of 63 bits")
 }

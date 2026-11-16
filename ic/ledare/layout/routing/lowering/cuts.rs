@@ -1,16 +1,17 @@
-//! The realization's cuts, in Rust (proposals/lowering_in_rust.md, steps 6
-//! and 8): cuts.py's first vias above a matched device's metal and how
-//! their first cut's conductors enclose it (`matched_vias`), which the
-//! assembly reads; and each via's first cut, as many as fit within the
-//! shapes that it lands on, after the solve (`contact_cuts`), which the
-//! drawing reads, with the metal that encloses a matched device's first
-//! vias' cuts by the PDK's figure and its joins to its net's metal. The
-//! graph is graph.proto's messages; its
-//! mappings keep their order of insertion, as the Python's dicts do
-//! (`exact::Ordered`). The cuts that a via's room holds are exact, as the
-//! Python's ints are: a cut placed past a shape's edges by an enclosure
-//! below 0 may pass 64 bits, which a footprint holds in its offsets until
-//! a shape takes them.
+//! The realization's cuts: the first vias above a matched device's metal
+//! and how their first cut's conductors enclose it (`matched_vias`;
+//! decisions/authored_routing.md, "A matched device's first vias, ..."),
+//! which the assembly reads; and each via's first cut, as many as fit
+//! within the shapes that it lands on, after the solve (`contact_cuts`;
+//! "The lowering makes room for a second cut at every via that would make a
+//! ..."), which the drawing reads, with the metal that encloses a matched
+//! device's first vias' cuts by the PDK's figure and its joins to its net's
+//! metal. The graph is graph.proto's messages; its mappings keep their
+//! order of insertion (`exact::Ordered`), so that what the crate gives
+//! follows the graph's order, never a hash's. The cuts that a via's room
+//! holds are exact, in i128: a cut placed past a shape's edges by an
+//! enclosure below 0 may pass 64 bits, which a footprint holds in its
+//! offsets until a shape takes them (`Footprint::shape`).
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::convert::Infallible;
@@ -32,23 +33,23 @@ use tech::Tech;
 /// The first vias above a matched device's metal, as `primitives.via`'s
 /// `around` takes them, by via; and by pin, the squares within which the
 /// cut of each that stands at the pin stands, about the pin's point, each
-/// exact, as the Python's `Rect` of ints is.
+/// exact, a [`Region`] in i128, as a cut's size grown by the figure may
+/// pass 64 bits.
 pub type Matched = (Ordered<String, Around>, Ordered<String, Vec<Region>>);
 
 /// The first vias above a matched device's metal (`matched_vias`): by name,
 /// how far each one's first cut's conductors must enclose that cut on every
-/// side, by the cut's name and the conductor's, its bottom's then the
-/// cut's top's; and by pin, where the cut of each that stands at the pin
-/// must stand within it, about the pin's point. They are, where the PDK
-/// gives figures for a matched device's cuts (`Tech::matched_enclosure`),
-/// the vias whose lowest metal the routing joins to a matched device's
-/// strap or head on its layer (`_joined_vias`), and the vias at a pin of a
-/// matched device's metal, a resistor's terminal, whose pad below stays one
-/// cut's, the cut kept within the pin's metal by the figure instead. The
-/// rules' error where the PDK's answer gives no figure; refused, as the
-/// Python's LayoutError, where a cut of no size or less, or the figure below
-/// 0, leaves the square or its room empty, where the Python's `Rect`
-/// raises.
+/// side, by the cut's name and the conductor's, its bottom's then the cut's
+/// top's; and by pin, where the cut of each that stands at the pin must
+/// stand within it, about the pin's point. They are, where the PDK gives
+/// figures for a matched device's cuts (`Tech::matched_enclosure`), the
+/// vias whose lowest metal the routing joins to a matched device's strap or
+/// head on its layer ([`joined_vias`]), and the vias at a pin of a matched
+/// device's metal, a resistor's terminal, whose pad below stays one cut's,
+/// the cut kept within the pin's metal by the figure instead. The rules'
+/// error where the PDK's answer gives no figure; refused, a LayoutError,
+/// where a cut of no size or less, or the figure below 0, leaves the square
+/// or its room empty, as no rectangle is.
 pub fn matched_vias(
     request: &Request,
     graph: &Graph,
@@ -89,7 +90,7 @@ pub fn matched_vias(
         .filter(|c| c.matched)
         .map(|c| c.shape.layer.as_str())
         .collect();
-    // Python's KeyError where a drawn name is no pin: each is `pins`' own.
+    // Each of `drawn` is a name of `pins`, which it is taken from.
     layers.extend(
         drawn
             .iter()
@@ -105,8 +106,8 @@ pub fn matched_vias(
         if !landings.contains(via.name.as_str()) && !at_pin {
             continue;
         }
-        // Python's IndexError where the stack has no cut: the reading
-        // refuses a via whose layers aren't ordered.
+        // A via's stack holds a cut: the reading refuses a via whose layers
+        // aren't ordered.
         let cut = &cuts[*tech.stack(&via.bottom, &via.top)?.first().expect("a cut")];
         // The via's bottom and the metal above its first cut, two layers.
         let mut figures: Vec<(String, i64)> = Vec::new();
@@ -123,9 +124,10 @@ pub fn matched_vias(
                 .expect("the bottom's figure");
             let below = tech.snap_up(figures.remove(place).1)?;
             if below != 0 {
-                // Refused where the square or its room would be empty, as
-                // the Python's `Rect` raises ValueError, a request's
-                // descriptor that the decoding takes.
+                // Refused, as the request's failure, where the square or
+                // its room would be empty, as no rectangle is: the
+                // descriptor, which the decoding takes as it is, may give a
+                // cut of no size or a figure below 0.
                 let size = i128::from(cut.size_nm);
                 if size <= 0 {
                     return Err(Error::Layout(format!(
@@ -159,10 +161,10 @@ pub fn matched_vias(
 }
 
 /// The vias of `graph` whose bottom's metal, on one of `layers`, joins a
-/// pin of one of `sources`, native metal, on its layer (`_joined_vias`):
-/// through the segments on that layer, the accesses' escapes, the vias at a
-/// pin or on a track, and the pins of one native metal. A set, whose order
-/// reaches nothing, as what a walk reaches is the same in any order.
+/// pin of one of `sources`, native metal, on its layer: through the
+/// segments on that layer, the accesses' escapes, the vias at a pin or on a
+/// track, and the pins of one native metal. A set, whose order reaches
+/// nothing, as what a walk reaches is the same in any order.
 fn joined_vias<'g>(
     graph: &'g Graph,
     nodes: &Ordered<String, Node>,
@@ -270,8 +272,8 @@ impl From<devices::Error> for Error {
     fn from(error: devices::Error) -> Error {
         match error {
             devices::Error::Tech(error) => Error::Rules(error),
-            // The Python's own exceptions of the statements' check, a bug's,
-            // which the rules don't raise.
+            // The shields' check's other errors, a bug's, which the rules
+            // don't raise.
             other => panic!("{other}"),
         }
     }
@@ -288,13 +290,13 @@ impl From<statements::Unshielded> for Error {
     }
 }
 
-/// A contact's via, as `contact_cuts` fills it (`_Contact`): its one cut,
-/// by its place among the footprints, of the cut layer `cut`, at `rect`, on
-/// its net, and the shapes that the cut lands on, of the conductor below
-/// and the conductor above, sorted; how far each must enclose the cuts;
-/// and, for the first via above a matched device's metal, how far each
-/// must enclose every cut on every side (`around`), else 0; and the two
-/// conductors, below and above.
+/// A contact's via, as `contact_cuts` fills it: its one cut, by its place
+/// among the footprints, of the cut layer `cut`, at `rect`, on its net, and
+/// the shapes that the cut lands on, of the conductor below and the
+/// conductor above, sorted; how far each must enclose the cuts; and, for
+/// the first via above a matched device's metal, how far each must enclose
+/// every cut on every side (`around`), else 0; and the two conductors,
+/// below and above.
 struct Contact<'t> {
     single: usize,
     cut: &'t Cut,
@@ -308,8 +310,8 @@ struct Contact<'t> {
 }
 
 /// The cuts that `contact_cuts` fills, by contact, in the contacts' order,
-/// as the Python's dict keeps them: it inserts them by contact and deletes
-/// or replaces them in place.
+/// the graph's: it inserts them by contact and deletes or replaces them in
+/// place, so that a map by the contact's place keeps that order.
 type Filled = BTreeMap<usize, Vec<Edges>>;
 
 /// The metal that encloses each matched contact's cuts by the figure, by
@@ -452,7 +454,7 @@ pub fn contact_cuts(
                 .map(|(&j, shapes)| (j, shapes.clone()))
                 .collect();
             let found = shielding.added(&drawing(&given, &contacts, &without, &bare)?)?;
-            // Python's `<` of two sets: a proper subset.
+            // A proper subset.
             if found.len() < added.len() && found.is_subset(&added) {
                 needed.insert(i);
             }
@@ -502,12 +504,12 @@ impl Given<'_> {
     }
 }
 
-/// `via`'s first cut as `contact_cuts` fills it (`_contact`): its one cut,
-/// the shapes of its net that it lands on below and above, each on its one
-/// cut's line where a matched via's figure holds it (`on_line`), and how
-/// far each must enclose its cuts, by the PDK and by a matched device's
-/// figure of `around`; None where it has no one cut of its own, or an
-/// access's landing (`landings`) lands on no native metal of its net.
+/// `via`'s first cut as `contact_cuts` fills it: its one cut, the shapes of
+/// its net that it lands on below and above, each on its one cut's line
+/// where a matched via's figure holds it (`on_line`), and how far each must
+/// enclose its cuts, by the PDK and by a matched device's figure of
+/// `around`; None where it has no one cut of its own, or an access's
+/// landing (`landings`) lands on no native metal of its net.
 fn contact<'t>(
     given: &Given<'t>,
     via: &Via,
@@ -516,8 +518,8 @@ fn contact<'t>(
     landings: &BTreeSet<&str>,
 ) -> Result<Option<Contact<'t>>, Error> {
     let tech = given.tech;
-    // Python's IndexError where the stack has no cut: the reading refuses a
-    // via whose layers aren't ordered.
+    // A via's stack holds a cut: the reading refuses a via whose layers
+    // aren't ordered.
     let cut = &tech.pdk().layout.cuts[*tech.stack(&via.bottom, &via.top)?.first().expect("a cut")];
     let net = nets
         .get(via.name.as_str())
@@ -559,8 +561,9 @@ fn contact<'t>(
             .collect();
         Ok(found.into_iter().collect())
     };
-    // `around.get(via.name, {}).get(cut.name, {})`: the figures of the via's
-    // first cut by conductor, the last given of each, as a dict keeps it.
+    // The figures of the via's first cut by conductor, 0 where `around`
+    // gives none, the last given of each, as a later entry of a mapping
+    // replaces an earlier one.
     let figure = |layer: &str| -> i64 {
         around
             .get(via.name.as_str())
@@ -596,24 +599,23 @@ fn contact<'t>(
     }))
 }
 
-/// How far `layer` must enclose `cut`, on its sides and its ends
-/// (`_sides_and_ends`).
+/// How far `layer` must enclose `cut`, on its sides and its ends.
 fn sides_and_ends(tech: &Tech, layer: &str, cut: &str) -> Result<(i64, i64), Error> {
     let enclosure = tech.enclosure(layer, cut)?;
     Ok((enclosure.sides, enclosure.ends))
 }
 
-/// Whether `a` and `b`, each sorted, share a rectangle (`set(a) & set(b)`).
+/// Whether `a` and `b`, each sorted, share a rectangle.
 fn share(a: &[Rect], b: &[Rect]) -> bool {
     a.iter().any(|r| b.binary_search(r).is_ok())
 }
 
 /// The cuts of each of `contacts` where two or more fit, by its place in
-/// `contacts` (`_fitting_cuts`): within its shapes below and above, each the
-/// cut layer's space from every other cut, and on its side of the line
-/// halfway between it and the contacts that share its shapes; refused where
-/// a pitch below 0 leaves nothing of the shapes grown by it, as
-/// `cut_room::places` refuses cuts at a pitch that isn't positive.
+/// `contacts`: within its shapes below and above, each the cut layer's
+/// space from every other cut, and on its side of the line halfway between
+/// it and the contacts that share its shapes; refused where a pitch below 0
+/// leaves nothing of the shapes grown by it, as `cut_room::places` refuses
+/// cuts at a pitch that isn't positive.
 fn fitting_cuts(given: &Given<'_>, contacts: &[Contact<'_>]) -> Result<Filled, Error> {
     let tech = given.tech;
     let mut filled = Filled::new();
@@ -687,8 +689,8 @@ fn fitting_cuts(given: &Given<'_>, contacts: &[Contact<'_>]) -> Result<Filled, E
     Ok(filled)
 }
 
-/// The least rectangle that holds every one of `rects` (`Rect.bounding`),
-/// exact; Python's ValueError, in its words, of none.
+/// The least rectangle that holds every one of `rects`, exact, in i128;
+/// panics on none, in the words of geometry.py's `Rect.bounding`.
 fn bounding<'r>(rects: impl Iterator<Item = &'r Rect>) -> Region {
     let mut found: Option<Region> = None;
     for r in rects {
@@ -707,7 +709,7 @@ fn bounding<'r>(rects: impl Iterator<Item = &'r Rect>) -> Region {
 }
 
 /// The contacts of `filled` whose cuts stand nearer another's than the
-/// space, which both keep one cut, as neither comes first (`_clashing`).
+/// space, which both keep one cut, as neither comes first.
 fn clashing(contacts: &[Contact<'_>], filled: &Filled) -> BTreeSet<usize> {
     let mut found = BTreeSet::new();
     let keys: Vec<usize> = filled.keys().copied().collect();
@@ -731,11 +733,10 @@ fn clashing(contacts: &[Contact<'_>], filled: &Filled) -> BTreeSet<usize> {
 }
 
 /// What `contact_cuts` draws of the footprints with the cuts of `filled`
-/// and the matched metal of `metal` (`_drawing`, `_cuts_drawn`): each
-/// contact's one cut replaced by its cuts, where the solve placed them, as
-/// footprints of its via; the metal that encloses each matched contact's
-/// cuts, as footprints of its via; and the joins of that metal to its
-/// net's (`joined`).
+/// and the matched metal of `metal`: each contact's one cut replaced by its
+/// cuts, where the solve placed them, as footprints of its via; the metal
+/// that encloses each matched contact's cuts, as footprints of its via; and
+/// the joins of that metal to its net's (`joined`).
 fn drawing(
     given: &Given<'_>,
     contacts: &[Contact<'_>],
@@ -794,8 +795,8 @@ fn fixed(owner: &str, shape: &Shape) -> Footprint {
     }
 }
 
-/// The square of the distance between the centres of `a` and `b`, doubled
-/// (`_squared_distance`), exact.
+/// The square of the distance between the centres of `a` and `b`, doubled,
+/// exact.
 fn squared_distance(a: &Edges, b: &Rect) -> cut_room::Squared {
     let (x0, y0, x1, y1) = *a;
     cut_room::squared(
@@ -808,8 +809,8 @@ fn squared_distance(a: &Edges, b: &Rect) -> cut_room::Squared {
 }
 
 /// Contact `i`'s cuts of `filled` without those furthest from its one cut,
-/// those as far alike, its metal around those left, and without the
-/// contact where one cut is left (`_shrink`).
+/// those as far alike, its metal around those left, and without the contact
+/// where one cut is left.
 fn shrink(contact: &Contact<'_>, i: usize, filled: &mut Filled, metal: &mut Metal) {
     let cuts = &filled[&i];
     let furthest = cuts
@@ -835,12 +836,13 @@ fn shrink(contact: &Contact<'_>, i: usize, filled: &mut Filled, metal: &mut Meta
 
 /// `shapes`, each narrower across than `cut` and `least` each side made
 /// exactly that wide about `cut`'s middle there, so that the cuts placed
-/// within it by `least` stand on `cut`'s line (`_on_line`): what a matched
-/// via's cuts may fill, the metal around them drawn where it isn't. Each
-/// edge is within 64 bits: the one cut stands within its via's pads, which
-/// are drawn by `least` on this layer and which the proof holds within the
-/// decks' 32 bits before the cuts are filled (`_cornered`). Panics where a
-/// figure below 0 empties it, where the Python's `Rect` raises ValueError.
+/// within it by `least` stand on `cut`'s line: what a matched via's cuts
+/// may fill, the metal around them drawn where it isn't. Each edge is
+/// within 64 bits: the one cut stands within its via's pads, which are
+/// drawn by `least` on this layer and which the proof holds within the
+/// decks' 32 bits before the cuts are filled (the crate `proofs`'
+/// `corners`). Panics where a figure below 0 empties it, as no rectangle is
+/// empty.
 fn on_line(shapes: &[Rect], cut: &Rect, least: i64) -> Vec<Rect> {
     let wide = i128::from;
     let need = wide(cut.x1) - wide(cut.x0) + 2 * wide(least);
@@ -866,11 +868,10 @@ fn on_line(shapes: &[Rect], cut: &Rect, least: i64) -> Vec<Rect> {
 }
 
 /// The metal that encloses each matched contact's cuts of `filled` by the
-/// PDK's figure, on each layer, where it keeps from every other net's
-/// shape the space that the proof holds between them (`space`); else
-/// `filled` with the cuts furthest from its one cut dropped, those as far
-/// alike, until it does, and without the contact where one cut is left
-/// (`_matched_metal`).
+/// PDK's figure, on each layer, where it keeps from every other net's shape
+/// the space that the proof holds between them (`space`); else `filled`
+/// with the cuts furthest from its one cut dropped, those as far alike,
+/// until it does, and without the contact where one cut is left.
 fn matched_metal(
     given: &Given<'_>,
     contacts: &[Contact<'_>],
@@ -916,12 +917,12 @@ fn matched_metal(
 }
 
 /// The metal that encloses a matched `contact`'s `cuts` and its one cut by
-/// the PDK's figure, on each layer that it gives one (`_enclosing`). Each
-/// edge is within 64 bits, as the cuts stand within its shapes on a layer
-/// whose figure isn't 0, which encloses them by it at least, and those are
-/// its net's metal on its pads' layer, which the proof holds within the
-/// decks' 32 bits, or its one cut's line (`on_line`). Panics where a figure
-/// below 0 empties it, where the Python's `Rect` raises ValueError.
+/// the PDK's figure, on each layer that it gives one. Each edge is within
+/// 64 bits, as the cuts stand within its shapes on a layer whose figure
+/// isn't 0, which encloses them by it at least, and those are its net's
+/// metal on its pads' layer, which the proof holds within the decks' 32
+/// bits, or its one cut's line (`on_line`). Panics where a figure below 0
+/// empties it, as no rectangle is empty.
 fn enclosing(contact: &Contact<'_>, cuts: &[Edges]) -> Vec<Shape> {
     let r = &contact.rect;
     let (mut x0, mut y0, mut x1, mut y1) = (
@@ -955,9 +956,9 @@ fn enclosing(contact: &Contact<'_>, cuts: &[Edges]) -> Vec<Shape> {
     found
 }
 
-/// Whether `shape` keeps the space that the proof holds between their
-/// nets' shapes (`space`) from every shape of another net on its layer,
-/// drawn before the lowering or by it (`_keeps_space`).
+/// Whether `shape` keeps the space that the proof holds between their nets'
+/// shapes (`space`) from every shape of another net on its layer, drawn
+/// before the lowering or by it.
 fn keeps_space(given: &Given<'_>, shape: &Shape, spaced: Option<&Asked>) -> Result<bool, Error> {
     let layer = shape.layer.as_str();
     let mut others: Vec<(&str, Rect)> = given
@@ -980,14 +981,14 @@ fn keeps_space(given: &Given<'_>, shape: &Shape, spaced: Option<&Asked>) -> Resu
     Ok(true)
 }
 
-/// The space that the separation proof holds between `shape` and a shape
-/// of `net` at `other` on its layer (`_space`): the layer's, or the wide
-/// metal's, or what a spacing statement asks between the two nets, or the
-/// layout's drawn space between two nets where no `least_spaces`
-/// statement covers them (`spacings::asked`), the largest. The other
-/// shape's width past the 64 bits in which the rules take it, as a shape
-/// of a net that the routing doesn't draw there may be, is refused before
-/// they take it (`placing::wide_space`).
+/// The space that the separation proof holds between `shape` and a shape of
+/// `net` at `other` on its layer: the layer's, or the wide metal's, or what
+/// a spacing statement asks between the two nets, or the layout's drawn
+/// space between two nets where no `least_spaces` statement covers them
+/// (`spacings::asked`), the largest. The other shape's width past the 64
+/// bits in which the rules take it, as a shape of a net that the routing
+/// doesn't draw there may be, is refused before they take it
+/// (`placing::wide_space`).
 fn space(
     tech: &Tech,
     spaced: Option<&Asked>,
@@ -1022,7 +1023,7 @@ fn space(
 }
 
 /// How far apart `a` and `b` stand, along x or along y, whichever is
-/// further: 0 where they touch or overlap (`_gap`), exact.
+/// further: 0 where they touch or overlap, exact.
 fn gap(a: &Rect, b: &Rect) -> i128 {
     let w = i128::from;
     0.max(w(b.x0) - w(a.x1))
@@ -1033,7 +1034,7 @@ fn gap(a: &Rect, b: &Rect) -> i128 {
 
 /// The matched contacts whose metal stands nearer another net's than the
 /// space that the proof holds between them (`space`), which both keep one
-/// cut, as neither comes first (`_apart`).
+/// cut, as neither comes first.
 fn apart(
     tech: &Tech,
     contacts: &[Contact<'_>],
@@ -1067,8 +1068,8 @@ fn apart(
     Ok(found)
 }
 
-/// The metal of `shape`'s net on its layer, drawn before the lowering or
-/// by it (`footprints`, where the solve put them) (`_own_net`).
+/// The metal of `shape`'s net on its layer, drawn before the lowering or by
+/// it (`footprints`, where the solve put them).
 fn own_net<'f>(
     given: &Given<'_>,
     shape: &Shape,
@@ -1089,11 +1090,10 @@ fn own_net<'f>(
 }
 
 /// The matched contacts beside whose metal (`metal`) the metal of its net,
-/// drawn before the lowering, by it or another contact's, would leave a
-/// gap that `joined` doesn't close: one whose common extent across is
-/// under the layer's least width, which no join as narrow closes, or one
-/// between a join and metal of the net, which isn't joined in turn
-/// (`_unjoined`).
+/// drawn before the lowering, by it or another contact's, would leave a gap
+/// that `joined` doesn't close: one whose common extent across is under the
+/// layer's least width, which no join as narrow closes, or one between a
+/// join and metal of the net, which isn't joined in turn.
 fn unjoined(given: &Given<'_>, metal: &Metal) -> Result<BTreeSet<usize>, Error> {
     let mut refused = BTreeSet::new();
     for (&i, shapes) in metal {
@@ -1127,9 +1127,9 @@ fn unjoined(given: &Given<'_>, metal: &Metal) -> Result<BTreeSet<usize>, Error> 
 /// The metal that joins `shape` to each of `mine`, metal of its net on its
 /// layer, that faces it along x or along y across a gap under the layer's
 /// space, or the wide metal's, which that metal doesn't cover already: the
-/// gap, within their common extent across it; and whether one of them
-/// would be narrower across than the layer's least width, a width
-/// violation, which none is drawn (`_bridges`).
+/// gap, within their common extent across it; and whether one of them would
+/// be narrower across than the layer's least width, a width violation,
+/// which none is drawn.
 fn bridges(tech: &Tech, shape: &Shape, mine: &[Rect]) -> Result<(Vec<Rect>, bool), Error> {
     let (a, layer) = (shape.rect, shape.layer.as_str());
     let least = tech.width(layer)?;
@@ -1155,10 +1155,10 @@ fn bridges(tech: &Tech, shape: &Shape, mine: &[Rect]) -> Result<(Vec<Rect>, bool
     Ok((found, narrow))
 }
 
-/// The space that `a` and `b` on `layer` keep, the layer's or, where
-/// either is wide metal, the wide metal's (`_gap_space`). Both are of a
-/// matched via's net on its pads' layer, or joins between them, which the
-/// proof holds within the decks' 32 bits.
+/// The space that `a` and `b` on `layer` keep, the layer's or, where either
+/// is wide metal, the wide metal's. Both are of a matched via's net on its
+/// pads' layer, or joins between them, which the proof holds within the
+/// decks' 32 bits.
 fn gap_space(tech: &Tech, layer: &str, a: &Rect, b: &Rect) -> Result<i64, Error> {
     Ok(tech
         .space(layer, None)?
@@ -1167,7 +1167,7 @@ fn gap_space(tech: &Tech, layer: &str, a: &Rect, b: &Rect) -> Result<i64, Error>
 }
 
 /// Whether one of `bridges` faces one of `metal`, of its net on `layer`,
-/// across a gap under the space that neither covers (`_beside`).
+/// across a gap under the space that neither covers.
 fn beside(tech: &Tech, layer: &str, bridges: &[Rect], metal: &[Rect]) -> Result<bool, Error> {
     let drawn: Vec<Rect> = metal.iter().chain(bridges).copied().collect();
     for bridge in bridges {
@@ -1192,8 +1192,8 @@ fn beside(tech: &Tech, layer: &str, bridges: &[Rect], metal: &[Rect]) -> Result<
 /// that stands nearer it than the layer's space, or the wide metal's, along
 /// x or along y, across what they share of the other axis, where the net's
 /// metal doesn't cover that gap already and it is at least the layer's
-/// least width (`bridges`), by layer and rectangle (`_joined`): a notch
-/// that DRC would find, which nothing of another net can stand in.
+/// least width (`bridges`), by layer and rectangle: a notch that DRC would
+/// find, which nothing of another net can stand in.
 fn joined(
     given: &Given<'_>,
     added: &[Shape],
@@ -1212,19 +1212,18 @@ fn joined(
 }
 
 /// Where the corners of the cuts of a contact's via whose one cut is `rect`
-/// may stand (`_halfway`), on its side of the line halfway between it and
-/// each of `sharing`, the one cuts of the contacts' vias that share its
-/// shapes, along the axis on which they stand further apart (x where
-/// equal), less half the layer's `space`, so that two vias' cuts keep it
-/// across the line; rounded away from the line to the grid. None without
-/// `sharing`. The rules snap each bound as an i64, as the Python's `_core`
-/// does, which no request passes: each one cut stands on its via's point,
-/// the middle of the via's pads, which the proof holds within the decks'
-/// 32 bits before the cuts are filled (`proofs::lacks`' cornered metal, of
-/// every routed conductor of a named net, and the reading names each
-/// via's), so each bound is within 2^31 of a quarter of the space, which
-/// 64 bits hold; past them it would be the rules' error, as the Python's
-/// OverflowError.
+/// may stand, on its side of the line halfway between it and each of
+/// `sharing`, the one cuts of the contacts' vias that share its shapes,
+/// along the axis on which they stand further apart (x where equal), less
+/// half the layer's `space`, so that two vias' cuts keep it across the
+/// line; rounded away from the line to the grid. None without `sharing`.
+/// The rules snap each bound as an i64, whose 64 bits no request's bound
+/// passes: each one cut stands on its via's point, the middle of the via's
+/// pads, which the proof holds within the decks' 32 bits before the cuts
+/// are filled (`proofs::lacks`' cornered metal, of every routed conductor
+/// of a named net, and the reading names each via's), so each bound is
+/// within 2^31 of a quarter of the space, which 64 bits hold; past them it
+/// would be the rules' error (`tech::Error::Overflow`).
 fn halfway(
     tech: &Tech,
     rect: &Rect,
@@ -1272,11 +1271,11 @@ fn halfway(
 }
 
 /// The shields that the layout states, as their check reads them
-/// (`_Shields`, `unshielded_columns`) on the shapes drawn before the
-/// lowering and by it: what `contact_cuts` draws may add no problem to
-/// what that check finds without it, which it reads once, where the
-/// shields are stated. As what it draws is never a shield's landing, every
-/// shape of a shield's net is taken as landed.
+/// (`unshielded_columns`) on the shapes drawn before the lowering and by
+/// it: what `contact_cuts` draws may add no problem to what that check
+/// finds without it, which it reads once, where the shields are stated. As
+/// what it draws is never a shield's landing, every shape of a shield's net
+/// is taken as landed.
 struct Shields<'a> {
     tech: &'a Tech,
     shields: &'a [Shielded],
@@ -1288,7 +1287,7 @@ struct Shields<'a> {
 
 impl Shields<'_> {
     /// What the shields' check finds with `drawing` drawn, every shape of a
-    /// shield's net landed (`_check`).
+    /// shield's net landed.
     fn check(&self, drawing: &[Footprint]) -> Result<BTreeSet<String>, Error> {
         let drawn: Vec<Shape> = drawing
             .iter()

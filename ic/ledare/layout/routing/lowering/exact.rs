@@ -1,17 +1,23 @@
-//! What the lowering's crates compute as Python does, where Rust's own
-//! would differ or has none (proposals/lowering_in_rust.md, "Exactness"):
-//! Python's floor division and remainder, which Rust's `/` and `%`
-//! truncate, `math.gcd`, its true division of ints past 64 bits, and its
-//! dicts' order of insertion, which Rust's `HashMap` doesn't keep. One
-//! implementation, which every crate of the port reads.
+//! The exact arithmetic and the ordered map that the lowering's crates
+//! share, where Rust's own would differ from what the lowering computes or
+//! has none (proposals/done/lowering_in_rust.md, "Exactness"): division
+//! and remainder that round down (floor), as Python's `//` and `%` do,
+//! where Rust's `/` and `%` truncate, so that a coordinate below the origin
+//! rounds as one above it does; the greatest common divisor; the true
+//! division of ints past 64 bits, as a refusal says a length in um; and a
+//! map that keeps its keys' order of insertion, which Rust's `HashMap`
+//! doesn't, where an order reaches a model, a result or a reason's words.
+//! One implementation, which every crate of the lowering reads.
 
 use std::borrow::Borrow;
 use std::collections::HashMap;
 use std::hash::Hash;
 
-/// Python's floor division of `a` by `b`, `a // b`: the quotient rounded
-/// down, where Rust's `/` rounds towards zero. Panics where `b` is 0, as
-/// Python raises, and at `i64::MIN // -1`, whose 2^63 Python's int holds.
+/// The quotient of `a` by `b` rounded down (floored), Python's `a // b`,
+/// where Rust's `/` rounds towards zero: they differ where the quotient is
+/// below 0 and not whole, as of a coordinate below the origin. Panics where
+/// `b` is 0, and at `i64::MIN // -1`, whose quotient, 2^63, 64 bits can't
+/// hold.
 pub fn floor_div(a: i64, b: i64) -> i64 {
     let quotient = a / b;
     if (a % b != 0) && ((a < 0) != (b < 0)) {
@@ -21,8 +27,9 @@ pub fn floor_div(a: i64, b: i64) -> i64 {
     }
 }
 
-/// Python's remainder of `a` by `b`, `a % b`: of `b`'s sign, where Rust's
-/// `%` takes `a`'s. Panics where `b` is 0, as Python raises.
+/// The remainder of `a` by `b` that goes with `floor_div`, Python's
+/// `a % b`: of `b`'s sign, where Rust's `%` takes `a`'s. Panics where `b`
+/// is 0.
 pub fn floor_mod(a: i64, b: i64) -> i64 {
     // Wrapping only at `i64::MIN % -1`, whose remainder is 0.
     let remainder = a.wrapping_rem(b);
@@ -33,10 +40,10 @@ pub fn floor_mod(a: i64, b: i64) -> i64 {
     }
 }
 
-/// Python's floor division `a // b` of wider ints, as of coordinates that
-/// sums, doublings and mirror images take past 64 bits (`floor_div`'s).
-/// Panics at `i128::MIN // -1`, where Python gives 2^127: its operands are
-/// a few 64-bit values added or doubled, within 2^70, never `i128::MIN`.
+/// `floor_div` of wider ints, as of coordinates that sums, doublings and
+/// mirror images take past 64 bits. Panics at `i128::MIN // -1`, whose
+/// quotient is 2^127: its operands are a few 64-bit values added or
+/// doubled, within 2^70, never `i128::MIN`.
 pub fn floor_div_wide(a: i128, b: i128) -> i128 {
     let quotient = a / b;
     if (a % b != 0) && ((a < 0) != (b < 0)) {
@@ -46,7 +53,8 @@ pub fn floor_div_wide(a: i128, b: i128) -> i128 {
     }
 }
 
-/// Python's remainder `a % b` of wider ints (`floor_mod`'s).
+/// `floor_mod` of wider ints, the remainder that goes with
+/// `floor_div_wide`.
 pub fn floor_mod_wide(a: i128, b: i128) -> i128 {
     let remainder = a.wrapping_rem(b);
     if remainder != 0 && ((remainder < 0) != (b < 0)) {
@@ -56,9 +64,9 @@ pub fn floor_mod_wide(a: i128, b: i128) -> i128 {
     }
 }
 
-/// Python's `math.gcd(a, b)` of wider ints, as of coordinates' differences
-/// that pass 64 bits (`gcd`'s). Panics at `gcd(i128::MIN, 0)`, 2^127 in
-/// Python: its operands are differences of 64-bit values, within 2^66.
+/// `gcd` of wider ints, as of coordinates' differences that pass 64 bits.
+/// Panics at `gcd(i128::MIN, 0)`, which is 2^127: its operands are
+/// differences of 64-bit values, within 2^66.
 pub fn gcd_wide(a: i128, b: i128) -> i128 {
     let (mut a, mut b) = (a.unsigned_abs(), b.unsigned_abs());
     while b != 0 {
@@ -67,9 +75,9 @@ pub fn gcd_wide(a: i128, b: i128) -> i128 {
     i128::try_from(a).expect("a divisor of 127 bits")
 }
 
-/// Python's `math.gcd(a, b)`: the greatest common divisor of their
-/// magnitudes, 0 for two zeros. Panics where it is 2^63, as of `i64::MIN`
-/// and 0, which Python's int holds.
+/// The greatest common divisor of `a`'s and `b`'s magnitudes, 0 for two
+/// zeros. Panics where it is 2^63, as of `i64::MIN` and 0, which 64 bits
+/// can't hold.
 pub fn gcd(a: i64, b: i64) -> i64 {
     let (mut a, mut b) = (a.unsigned_abs(), b.unsigned_abs());
     while b != 0 {
@@ -80,9 +88,10 @@ pub fn gcd(a: i64, b: i64) -> i64 {
 
 /// `n / d` as Python divides two ints, of a dividend past 64 bits, as a
 /// length that two 64-bit edges span: the float nearest the exact quotient,
-/// ties to the even (python_format's `true_divide`, of 64 bits). Panics
-/// where `d` is 0, as Python raises, and where `n` passes 127 bits, as no
-/// sum of a few 64-bit values does.
+/// ties to the even (python_format's `true_divide`, of 64 bits), so that a
+/// refusal writes such a length in um as it writes any other. Panics where
+/// `d` is 0, and where `n` passes 127 bits, as no sum of a few 64-bit
+/// values does.
 pub fn true_divide_wide(n: i128, d: i64) -> f64 {
     assert!(d != 0, "division by zero");
     let negative = (n < 0) != (d < 0);
@@ -113,8 +122,11 @@ pub fn true_divide_wide(n: i128, d: i64) -> f64 {
     if negative { -magnitude } else { magnitude }
 }
 
-/// A map that keeps the order in which its keys were first inserted, as a
-/// Python dict does, a key inserted again keeping its place.
+/// A map that keeps the order in which its keys were first inserted, a key
+/// inserted again keeping its place: where the lowering iterates a mapping
+/// whose order reaches a model, a tie-break, a result or a reason's words,
+/// as no result may depend on a hash's order (decisions.md, "Results are
+/// reproducible, ...").
 #[derive(Clone, Debug)]
 pub struct Ordered<K, V> {
     entries: Vec<(K, V)>,
@@ -145,8 +157,7 @@ impl<K: Clone + Eq + Hash, V> Ordered<K, V> {
         self.index.get(key).map(|&i| &self.entries[i].1)
     }
 
-    /// `key`'s value, to change in place, as a Python dict's value is
-    /// changed where it is.
+    /// `key`'s value, to change in place.
     pub fn get_mut<Q>(&mut self, key: &Q) -> Option<&mut V>
     where
         K: Borrow<Q>,
@@ -156,7 +167,7 @@ impl<K: Clone + Eq + Hash, V> Ordered<K, V> {
         Some(&mut self.entries[i].1)
     }
 
-    /// Whether it holds `key` (Python's `in`).
+    /// Whether it holds `key`.
     pub fn contains_key<Q>(&self, key: &Q) -> bool
     where
         K: Borrow<Q>,
@@ -176,8 +187,7 @@ impl<K: Clone + Eq + Hash, V> Ordered<K, V> {
         }
     }
 
-    /// `key`'s value, inserted by `make` where it has none, as Python's
-    /// `setdefault` does.
+    /// `key`'s value, inserted by `make`, last, where it has none.
     pub fn setdefault(&mut self, key: K, make: impl FnOnce() -> V) -> &mut V {
         let i = match self.index.get(&key) {
             Some(&i) => i,

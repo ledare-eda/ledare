@@ -1,7 +1,7 @@
-//! The metric's calls as metric.py gives them: metric_test.py's cases of
-//! `IntegerMetric` itself, those that patch `_cpsat` answered by a solver
-//! of the test's own; conflict_test.py's conflicts of a metric's own rows;
-//! and metric_cases.txtpb's rows that versions of HiGHS got wrong.
+//! The metric's calls: cases of `IntegerMetric` itself, those of the
+//! solver's verdicts and faults answered by a solver of the test's own
+//! (`Answering`); conflicts of a metric's own rows; and metric_cases.txtpb's
+//! rows that versions of HiGHS got wrong.
 
 use super::*;
 
@@ -35,7 +35,9 @@ fn metric(variables: &[&str], rows: Vec<Row>) -> IntegerMetric {
     )
 }
 
-/// A solve of `objective` alone, as `metric.solve(objective)` asks it.
+/// A solve of `objective` alone: no extent, ties, levels or preference,
+/// the rest of the variables tied by name, and a conflict where the rows
+/// can't hold.
 fn solved(
     metric: &mut IntegerMetric<impl Solver>,
     objective: &[(&str, i64)],
@@ -43,8 +45,8 @@ fn solved(
     metric.solve(&terms(objective), None, &[], true, true, &[], None)
 }
 
-/// A solver that answers each call as given, as a test of the Python's
-/// patches `_cpsat`, and calls the native solver for the rest.
+/// A solver that answers each call as given, in the native solver's place,
+/// and calls the native solver for the rest.
 #[derive(Default)]
 struct Answering {
     minimize: Option<Result<cpsat::Solution, cpsat::Fault>>,
@@ -338,8 +340,7 @@ fn cases() -> MetricCases {
     MetricCases::decode_from_slice(&bytes).expect("the cases decode")
 }
 
-/// The case's metric, the variable that it minimizes, and its point
-/// (metric_test.py's `_case`).
+/// The case's metric, the variable that it minimizes, and its point.
 fn case(case: &MetricCase) -> (IntegerMetric, String, Vec<i64>) {
     let variables: Vec<String> = (0..case.variables)
         .map(|i| {
@@ -556,8 +557,8 @@ fn conflict_of(found: Result<Vec<(String, i64)>, Error>) -> Conflict {
 
 #[test]
 fn a_row_beyond_the_box_needs_the_boxs_bound() {
-    // conflict_test.py's: x past the box's top, which holds in integers but
-    // not within the box; the conflict adds the box's bound to it.
+    // x past the box's top, which holds in integers but not within the box;
+    // the conflict adds the box's bound to it.
     let mut m = metric(
         &["x"],
         vec![Row::new(
@@ -748,7 +749,7 @@ fn a_conflict_keeps_an_equality_whole_and_reads_along_its_chain() {
     // a >= 10 (2 at a grid of 5), b - a >= 10 and a + b = 20, the last as
     // its two halves of one reason, which the conflict shows as one: its
     // sum takes a's bound twice and the equality's upper bound once, in the
-    // order that reads along them, as the Python gives it.
+    // order that reads along them.
     let rows = vec![
         Row::new(&[("a", 1), ("b", 1)], 4, None, "a and b about 2"),
         Row::new(&[("b", 1), ("a", -1)], 2, None, "b past a"),
@@ -807,8 +808,8 @@ const M: i64 = i64::MAX;
 
 #[test]
 fn coefficients_that_pass_64_bits_before_they_cancel_are_one_row() {
-    // The Python adds a row's coefficients of a name up in its ints: M + 1
-    // - M is 1, so a >= 0, whose least is 0.
+    // A row's coefficients of a name add up in 128 bits: M + 1 - M is 1,
+    // so a >= 0, whose least is 0.
     let mut m = metric(
         &["a"],
         vec![Row::new(
@@ -836,7 +837,7 @@ fn coefficients_that_pass_64_bits_before_they_cancel_are_one_row() {
 #[test]
 #[should_panic(expected = "Python int too large to convert to C long")]
 fn coefficients_that_add_up_past_64_bits_are_a_fault() {
-    // The Python's NumPy raises OverflowError on the sum, M + 1.
+    // The sum, M + 1, passes 64 bits: a fault, which panics.
     metric(
         &["a"],
         vec![Row::new(&[("a", M), ("a", 1)], 0, None, "past 64 bits")],
@@ -854,8 +855,7 @@ fn added_up() -> Vec<Row> {
 
 #[test]
 fn levels_come_before_the_objective_and_a_preference_after_it() {
-    // The Python's answers: b as high as it can be first, then c as low;
-    // an empty level is none.
+    // b as high as it can be first, then c as low; an empty level is none.
     let mut m = metric(&["a", "b", "c"], added_up());
     let levels = vec![
         ("first".to_string(), terms(&[("b", -1)])),
@@ -969,8 +969,8 @@ fn work_from_minimum_solve_and_witness_queries_shares_one_budget() {
 
 #[test]
 fn rows_without_terms_are_their_own_conflict() {
-    // Each the Python's: a row of no terms past 1, a row whose terms
-    // cancel, and one below -1, which its upper bound shows, by -1.
+    // A row of no terms past 1, a row whose terms cancel, and one below -1,
+    // which its upper bound shows, by -1: each its own conflict.
     for (row, factor) in [
         (Row::new(&[], 1, None, "nothing past 1"), 1),
         (
@@ -1045,7 +1045,8 @@ fn the_narrowings_exits_are_the_pythons() {
             (rows.clone(), None)
         );
         assert_eq!(conflict.stopped, stopped);
-        // The first solve's work, the Python's, and the narrowing's 1.5.
+        // The first solve's work, the native solver's recorded value, and
+        // the narrowing's 1.5.
         assert_eq!((m.work, m.solves), (1.500000665, 4));
     }
     let failing = Answering {
@@ -1080,10 +1081,10 @@ fn the_narrowings_exits_are_the_pythons() {
 
 #[test]
 fn a_conflict_whose_text_cant_be_written_is_refused_where_its_error_is_made() {
-    // ConstraintError.of's answers: an Unwritable, a LayoutError that ends
-    // the lowering, where the conflict's text can't be written, in
-    // `Conflict::unwritable`'s words, and the error of the conflict where it
-    // can.
+    // `Error::of`'s answers: an Unwritable, a LayoutError that ends the
+    // lowering, where the conflict's text can't be written, in
+    // `Conflict::unwritable`'s words, and the error of the conflict where
+    // it can.
     let conflict = |factor: BigInt| Conflict {
         rows: vec![Row::new(&[("a", 1)], 1, None, "r")],
         grid: 1,

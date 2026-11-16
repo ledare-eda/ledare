@@ -1,14 +1,14 @@
-//! The gaps that the statements hold equal as least_gaps.py's
-//! `stated_alike` gives them, each answer the Python's from a scratch run
-//! on the hand-written rows in one frame, three of them: two gaps held
-//! equal, two statements of them in either order, and a gap upside down
-//! and one of rows that aren't adjacent, refused; and none without native
-//! rows. A room's gap past the 64 bits in which its message holds it,
-//! refused on both sides of the boundary; the rooms themselves are the
-//! passes' tests'. And a conflict whose text can't be written, which the
-//! room's search meets on a chain of relations that can't hold, of rows
-//! stacked and of frames side by side: raised, which ends the lowering, as
-//! room_of_test.py's `UnwritableTest` holds the Python's.
+//! The gaps that the statements hold equal as `stated_alike` gives them,
+//! each answer recorded, on the hand-written rows in one frame, three of
+//! them: two gaps held equal, two statements of them in either order, and
+//! a gap upside down and one of rows that aren't adjacent, refused; and
+//! none without native rows. A room's gap past the 64 bits in which its
+//! message holds it, refused on both sides of the boundary; the rooms
+//! themselves are the passes' tests'. And a conflict whose text can't be
+//! written, which the room's search meets on a chain of relations that
+//! can't hold, of rows stacked and of frames side by side: raised, which
+//! ends the lowering, and which the caller's side says of a room
+//! (room_of_test.py's `UnwritableTest`).
 
 #[path = "request_testing.rs"]
 mod request_testing;
@@ -112,7 +112,8 @@ fn the_gaps_held_equal_are_by_their_places_among_the_rows_gaps() {
     );
 }
 
-// The Python's answers.
+// The recorded answers: each set's gaps by their places in
+// `Rows.adjacent`, or the refusal's words.
 const EXPECTED_ALIKE: [&str; 4] = [
     "0,1",
     "1,0; 0,1",
@@ -141,14 +142,13 @@ fn a_rooms_gap_past_64_bits_is_refused() {
     }
 }
 
-// A chain of relations that can't hold, each of them needed
-// (room_of_test.py's): v0 at least 1 nm; each next v at least K / (K + 1)
-// of the one before, (K + 1) v[i + 1] = K v[i] + s[i] with s[i] at least
-// 0; and v35 at most 0. The sum that cancels every variable takes v0's row
-// K^35 times, link i's K^(34 - i) (K + 1)^i, s[i]'s as link i's and v35's
-// (K + 1)^35: it says 0 >= K^35 nm, as v0's row alone is bound by more
-// than 0. That excess, 10^315 nm, is past `past_float`, so its text can't
-// be written.
+// A chain of relations that can't hold, each of them needed: v0 at least
+// 1 nm; each next v at least K / (K + 1) of the one before,
+// (K + 1) v[i + 1] = K v[i] + s[i] with s[i] at least 0; and v35 at most
+// 0. The sum that cancels every variable takes v0's row K^35 times, link
+// i's K^(34 - i) (K + 1)^i, s[i]'s as link i's and v35's (K + 1)^35: it
+// says 0 >= K^35 nm, as v0's row alone is bound by more than 0. That
+// excess, 10^315 nm, is past `past_float`, so its text can't be written.
 const K: i64 = 1_000_000_000;
 const LINKS: usize = 35;
 const UNWRITABLE: &str = "a conflict's factors add up to an excess past a float's range in um, \

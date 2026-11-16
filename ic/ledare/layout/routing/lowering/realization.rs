@@ -1,12 +1,15 @@
-//! The realization from the solved geometry, in Rust
-//! (proposals/lowering_in_rust.md, steps 7 and 8): realization.py's fills
-//! of the small same-net notches that the drawing leaves (`filled`), which
-//! the single-cut pass's drawing, and so the decide pass, reads; and what
-//! the lowering draws (`drawn_graph`), with its checks. Each fill is a
-//! footprint whose edges are those of the shapes that it joins, so that
-//! the separation proof follows them wherever the solve could put them. A
-//! width that the rules take past their 64 bits is refused before they take
-//! it, in the Python's words.
+//! The realization from the solved geometry: the fills of the small
+//! same-net notches that the drawing leaves (`filled`), which the
+//! single-cut pass's drawing, and so the decide pass, reads
+//! (decisions/authored_routing.md, "The lowering fills the gap between two
+//! shapes of one net ..." and "The lowering fills the notch between a pad
+//! and the native metal ..."); and what the lowering draws (`drawn_graph`),
+//! with its checks. Each fill is a footprint whose edges are those of the
+//! shapes that it joins, so that the separation proof follows them wherever
+//! the solve could put them. A width that the rules take past their 64 bits
+//! is refused before they take it, in its own words, as the request's
+//! failure (decisions/authored_routing.md, "The lowering's requests and its
+//! results, ...").
 
 use std::collections::BTreeSet;
 
@@ -84,9 +87,8 @@ impl One {
 /// What the fills read of a lowering (`filled`'s arguments): its request,
 /// rules and graph, each node by name and its alias, the pins' terminals,
 /// the pads at each node, the straight runs, the landings' tracks, the
-/// wires that continue a rail, the shapes drawn before the routing with
-/// the joints of each, and the solve's coordinates. Each helper reads what
-/// the Python's is given.
+/// wires that continue a rail, the shapes drawn before the routing with the
+/// joints of each, and the solve's coordinates.
 pub struct Given<'a> {
     pub request: &'a Request,
     pub tech: &'a Tech,
@@ -110,8 +112,8 @@ impl Given<'_> {
         f.shape(self.coordinates).map_err(Error::Layout)
     }
 
-    /// The solve's coordinate of `variable`; Python's KeyError where it has
-    /// none, as every point of the graph's has its.
+    /// The solve's coordinate of `variable`, which every point of the
+    /// graph's has; a missing one is a bug's.
     fn coordinate(&self, variable: &str) -> i128 {
         *self
             .coordinates
@@ -126,7 +128,7 @@ impl Given<'_> {
             .unwrap_or_else(|| panic!("KeyError: '{name}'"))
     }
 
-    /// Whether `name` is a via of the graph's (`isinstance(nodes.get(name), Via)`).
+    /// Whether `name` names a via of the graph's.
     fn is_via(&self, name: &str) -> bool {
         matches!(
             self.nodes.get(name).and_then(|n| n.kind.as_ref()),
@@ -215,16 +217,15 @@ fn joins_at(
         .collect()
 }
 
-/// The largest of `rects` by area, then x0, y0, x1 and y1 (`max(..., key=
-/// lambda r: (r.area, r.x0, r.y0, r.x1, r.y1))`), the area exact, as the
-/// Python's int is: a rectangle of 64-bit edges may span more.
+/// The largest of `rects` by area, then x0, y0, x1 and y1, the area exact
+/// (proposals/done/lowering_in_rust.md, "Exactness"): a rectangle of 64-bit
+/// edges may span more than 64 bits.
 fn largest(rects: impl IntoIterator<Item = Rect>) -> Option<Rect> {
     let area = |r: &Rect| {
         let span = |low: i64, high: i64| (i128::from(high) - i128::from(low)).unsigned_abs();
         span(r.x0, r.x1) * span(r.y0, r.y1)
     };
-    // The first of equal keys, as Python's `max`; equal keys are one
-    // rectangle.
+    // The first of equal keys, which are one rectangle.
     rects
         .into_iter()
         .fold(None, |best: Option<Rect>, r| match best {
@@ -247,10 +248,9 @@ fn terminal_of<'a>(given: &'a Given<'_>, access: &NativeAccess) -> &'a Shape {
 /// `footprints` with the fill between each access's pad and its native bar
 /// appended, where a narrow escape leaves a notch under the layer's space
 /// between them, and they overlap across the lane by the layer's least
-/// width (`_native_joins`). Refused where the bar, which the accesses'
-/// bounds found covering the access's window, no longer covers it where the
-/// single-cut pass moves the rows, which the Python's `max` of nothing
-/// raised on.
+/// width. Refused where the bar, which the accesses' bounds found covering
+/// the access's window, no longer covers it where the single-cut pass moves
+/// the rows, as no metal of its net is left to fill against.
 fn native_joins(given: &Given<'_>, footprints: &mut Vec<Footprint>) -> Result<(), Error> {
     let tech = given.tech;
     for access in &given.graph.accesses {
@@ -321,10 +321,10 @@ fn native_joins(given: &Given<'_>, footprints: &mut Vec<Footprint>) -> Result<()
 
 /// The fills between the pad of `access`'s landing, on its native layer,
 /// and native metal of its net, but for the metal that holds its pin, which
-/// the pad faces across its lane under the spacing (`_native_notches`): the
-/// facing gap, within their common extent across the lane, unless a
-/// same-net shape covers it or that extent is under the layer's least
-/// width, each joining what the pad joins and what the metal does.
+/// the pad faces across its lane under the spacing: the facing gap, within
+/// their common extent across the lane, unless a same-net shape covers it
+/// or that extent is under the layer's least width, each joining what the
+/// pad joins and what the metal does.
 fn native_notches(
     given: &Given<'_>,
     access: &NativeAccess,
@@ -400,7 +400,7 @@ fn native_notches(
 }
 
 /// The pins whose terminals native metal `shape` holds, by their joints,
-/// which a fill that touches it joins (`_held_pins`).
+/// which a fill that touches it joins.
 fn held_pins(given: &Given<'_>, shape: &Shape) -> BTreeSet<String> {
     given
         .terminals
@@ -414,8 +414,7 @@ fn held_pins(given: &Given<'_>, shape: &Shape) -> BTreeSet<String> {
 
 /// `footprints` with the fill between two via pads side by side on one
 /// straight run appended, where they face each other across a gap under the
-/// space within a common extent across the run of the layer's least width
-/// (`_pad_joins`).
+/// space within a common extent across the run of the layer's least width.
 fn pad_joins(given: &Given<'_>, footprints: &mut Vec<Footprint>) -> Result<(), Error> {
     let tech = given.tech;
     for run in given.runs {
@@ -503,8 +502,9 @@ fn pad_joins(given: &Given<'_>, footprints: &mut Vec<Footprint>) -> Result<(), E
             fill.owner = format!("$pad_join:{}:{i}", first.name);
             found.push(fill);
         }
-        // Appended as the Python's loop appends each, which no later pair of
-        // this run reads, as the fills are no via's.
+        // Appended once the run's pairs are read, which draws as appending
+        // each as it is made would: no later pair of this run reads them,
+        // as the fills are no via's.
         footprints.extend(found);
     }
     Ok(())
@@ -518,15 +518,13 @@ pub enum Axis {
 }
 
 /// The fill between `a` and `b`, drawn at `r` and `s`, which face each
-/// other along `axis` across a gap, and where it is drawn (`_between`): the
-/// gap, from the facing edge of one to the other's, within their common
-/// extent across it, each edge the inner of the two. Its edges are theirs,
-/// symbolic.
+/// other along `axis` across a gap, and where it is drawn: the gap, from
+/// the facing edge of one to the other's, within their common extent across
+/// it, each edge the inner of the two. Its edges are theirs, symbolic.
 pub fn between(a: &Footprint, b: &Footprint, r: &Rect, s: &Rect, axis: Axis) -> (Footprint, Rect) {
     let (x0, y0, x1, y1, drawn) = match axis {
         Axis::X => {
-            // By their left edges, `a` first where they tie, as the
-            // Python's stable sort.
+            // By their left edges, `a` first where they tie.
             let ((left, lr), (right, rr)) = if s.x0 < r.x0 {
                 ((b, s), (a, r))
             } else {
@@ -608,11 +606,11 @@ fn objects_of(f: &Footprint) -> Vec<String> {
 type Sides = (i64, i64, i64, i64);
 
 /// The fills between each via pad on a run that leaves a native pin and the
-/// native metal that holds the pin, on the run's layer and of the pin's net,
-/// where their facing gap is under the spacing and their common extent
-/// across is at least the layer's least width (`_native_ends`): the facing
-/// gap, within that extent, unless a same-net shape covers it, one of these
-/// too, taken in the order of their own rectangles.
+/// native metal that holds the pin, on the run's layer and of the pin's
+/// net, where their facing gap is under the spacing and their common extent
+/// across is at least the layer's least width: the facing gap, within that
+/// extent, unless a same-net shape covers it, one of these too, taken in
+/// the order of their own rectangles.
 fn native_ends(given: &Given<'_>, footprints: &[Footprint]) -> Result<Vec<Footprint>, Error> {
     let mut candidates: Vec<(Sides, Footprint, Shape)> = Vec::new();
     for run in given.runs {
@@ -654,11 +652,11 @@ fn native_ends(given: &Given<'_>, footprints: &[Footprint]) -> Result<Vec<Footpr
                 .map(|(name, _)| given.alias_of(name).to_string())
                 .collect();
             for pad in footprints {
-                // A via at the end's own pin is left out, as the Python
-                // leaves it out. No request tells the two apart, as the
-                // pin's window holds the via's pad within the pin, and so
-                // within the native metal, where no gap faces it; a unit
-                // case holds it.
+                // A via at the end's own pin is left out. Taking it would
+                // draw the same on every request, as the pin's window holds
+                // the via's pad within the pin, and so within the native
+                // metal, where no gap faces it; a unit case holds that it
+                // is left out.
                 if !(given.is_via(&pad.owner)
                     && pad.layer == terminal.layer
                     && pad.net == terminal.net
@@ -680,7 +678,8 @@ fn native_ends(given: &Given<'_>, footprints: &[Footprint]) -> Result<Vec<Footpr
         .iter()
         .map(|f| given.at(f))
         .collect::<Result<_, _>>()?;
-    // By their own rectangles, as the Python's stable sort.
+    // By their own rectangles, stably: the order decides which of two fills
+    // that cover each other is kept.
     candidates.sort_by_key(|(key, _, _)| *key);
     let mut fills = Vec::new();
     for (_, fill, shape) in candidates {
@@ -699,7 +698,7 @@ fn native_ends(given: &Given<'_>, footprints: &[Footprint]) -> Result<Vec<Footpr
 /// The fill between `native` and `pad` along `run`'s direction, if they
 /// face across a gap under the spacing within a common extent across of the
 /// layer's least width, joining the pad and the pins `held` on the native
-/// metal (`_native_end`).
+/// metal.
 fn native_end(
     given: &Given<'_>,
     run: &Segment,
@@ -819,11 +818,10 @@ type Joined<'a> = (&'a Shape, &'a BTreeSet<String>);
 /// one of them and a shape drawn before the routing of its net there, each
 /// with its joints, that the proof takes as one conductor (`one`), where
 /// they face each other along x or y across a gap under the layer's space,
-/// or the wide metal's (`_joined_gaps`): the gap, within their common
-/// extent across it, unless the net's metal covers it already, or that
-/// extent is under the layer's least width. The nearest pairs first, then
-/// by the fill's own rectangle; a fill isn't paired with other shapes in
-/// turn.
+/// or the wide metal's: the gap, within their common extent across it,
+/// unless the net's metal covers it already, or that extent is under the
+/// layer's least width. The nearest pairs first, then by the fill's own
+/// rectangle; a fill isn't paired with other shapes in turn.
 fn joined_gaps(
     given: &Given<'_>,
     footprints: &[Footprint],
@@ -877,7 +875,8 @@ fn joined_gaps(
         let least = i128::from(tech.width(layer)?);
         let mut added: Vec<Rect> = Vec::new();
         // The nearest first, and of those as near, by the fill's own
-        // rectangle, as the Python's stable sort.
+        // rectangle, stably: the order decides which fill closes a gap
+        // where another's covers it.
         pairs.sort_by_key(|p| (p.gap, p.key));
         for pair in pairs {
             let across = match pair.axis {
@@ -914,8 +913,8 @@ fn joined_gaps(
 }
 
 /// Two shapes of one net that face each other across a gap that a fill
-/// would close (`_facing_pairs`' tuples): the gap, the fill's rectangle as
-/// a key, the fill, its rectangle, and the axis.
+/// would close: the gap, the fill's rectangle as a key, the fill, its
+/// rectangle, and the axis.
 struct Pair {
     gap: i128,
     key: (i64, i64, i64, i64),
@@ -928,11 +927,10 @@ struct Pair {
 /// `rects`, the first `routed` of them the routing's and the others drawn
 /// before it, that face each other along x or y across a gap under the
 /// layer's space, or the wide metal's, and that the proof takes as one
-/// conductor (`one`), of which one at least is the routing's
-/// (`_facing_pairs`). A fill beside a shape drawn before the routing names
-/// the routing's object alone. A width past the 64 bits in which the rules
-/// take one is refused before they take it, the first in the members'
-/// order.
+/// conductor (`one`), of which one at least is the routing's. A fill beside
+/// a shape drawn before the routing names the routing's object alone. A
+/// width past the 64 bits in which the rules take one is refused before
+/// they take it, the first in the members' order.
 #[allow(clippy::too_many_arguments)]
 fn facing_pairs(
     tech: &Tech,
@@ -1065,16 +1063,15 @@ pub struct Drawing<'a> {
 }
 
 /// What the lowering draws (`drawn_graph`), its footprints at the solved
-/// coordinates, its exports checked, as plain values (`Drawn`): each
-/// node's point, the shapes, the runs, the accesses' bounds, the orders
-/// that the solve took, and what its caller applies, with the exports'
-/// pins, the wires at the cell's edges, the spacings and widths that
-/// `finish` checks, and the cuts chosen. Refused, as the Python's
-/// LayoutError, for an export that the graph doesn't hold, for a shape that
-/// the layout couldn't draw on what the request places, and where other
-/// nets' metal stands on a matched group's gates beyond the keep-off
-/// (`check_kept_off`); a CellError where the cell is finished
-/// (`Error::Cell`).
+/// coordinates, its exports checked, as plain values (`Drawn`): each node's
+/// point, the shapes, the runs, the accesses' bounds, the orders that the
+/// solve took, and what its caller applies, with the exports' pins, the
+/// wires at the cell's edges, the spacings and widths that `finish` checks,
+/// and the cuts chosen. Refused, a LayoutError, for an export that the
+/// graph doesn't hold, for a shape that the layout couldn't draw on what
+/// the request places, and where other nets' metal stands on a matched
+/// group's gates beyond the keep-off (`check_kept_off`); a CellError where
+/// the cell is finished (`Error::Cell`).
 pub fn drawn_graph(given: &Drawing<'_>) -> Result<Drawn, Error> {
     check_exports(given)?;
     let mut sorted: Vec<&Footprint> = given.footprints.iter().collect();
@@ -1213,9 +1210,9 @@ pub fn drawn_graph(given: &Drawing<'_>) -> Result<Drawn, Error> {
     })
 }
 
-/// Refuse an export that the graph doesn't hold (`_check_exports`): of a
-/// port that the module lacks, of a segment or pin that the graph lacks,
-/// of another net, or a run's that names no segment of it.
+/// Refuse an export that the graph doesn't hold: of a port that the module
+/// lacks, of a segment or pin that the graph lacks, of another net, or a
+/// run's that names no segment of it.
 fn check_exports(given: &Drawing<'_>) -> Result<(), Error> {
     let segments: BTreeSet<&str> = given
         .graph
@@ -1265,7 +1262,8 @@ fn check_exports(given: &Drawing<'_>) -> Result<(), Error> {
     Ok(())
 }
 
-/// An export as the Python's dataclass writes it (`Export.__repr__`).
+/// An export as Python's `repr` writes graph.py's `Export`, as the
+/// refusals' words name it.
 fn export_text(export: &Export) -> String {
     format!(
         "Export(net={}, segment={}, run={})",
@@ -1275,11 +1273,11 @@ fn export_text(export: &Export) -> String {
     )
 }
 
-/// What a lowering draws at the cell's edges (`_at_edges`): the exports'
-/// pins, each with its net; the wires to the cell's edges, each with its
-/// side; and those of them that may meet a neighbour's there, the exported
-/// ones and those marked to continue a native terminal. A CellError where
-/// the cell is finished and it exports a pin.
+/// What a lowering draws at the cell's edges: the exports' pins, each with
+/// its net; the wires to the cell's edges, each with its side; and those of
+/// them that may meet a neighbour's there, the exported ones and those
+/// marked to continue a native terminal. A CellError where the cell is
+/// finished and it exports a pin.
 #[allow(clippy::type_complexity)]
 fn at_edges(
     given: &Drawing<'_>,
@@ -1357,7 +1355,8 @@ fn edge_of(boundary: &Boundary) -> Edge {
 }
 
 /// A CellError where the cell that `request` draws is finished, as
-/// `Layout.apply` couldn't draw in it (`_check_open`).
+/// `Layout.apply` couldn't draw in it, in the words of cell.py's
+/// `_check_open`.
 fn check_open(request: &Request) -> Result<(), Error> {
     if request.placed.frozen {
         return Err(Error::Cell(format!(
@@ -1369,9 +1368,9 @@ fn check_open(request: &Request) -> Result<(), Error> {
 }
 
 /// Refuse where `Layout.apply` couldn't draw `shape` as routing on what
-/// `request` places, as `Layout._add_generated` would (`_check_drawable`):
-/// in a finished cell (a CellError), on a layer that the PDK hasn't, by
-/// `tech`, or on a net that the schematic hasn't.
+/// `request` places, as `Layout._add_generated` would: in a finished cell
+/// (a CellError), on a layer that the PDK hasn't, by `tech`, or on a net
+/// that the schematic hasn't.
 fn check_drawable(request: &Request, tech: &Tech, shape: &Shape) -> Result<(), Error> {
     check_open(request)?;
     let view = spacing::Shape {

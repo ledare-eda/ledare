@@ -272,8 +272,8 @@ fn a_chain_of_83_rows_needs_factors_past_128_bits() {
     factors.push(BigInt::from(-1));
     assert_eq!(factors[0].bits(), 129);
     assert_eq!(certificate(&chain), Some(factors));
-    // The elimination's sum leaves out the rows past the box's top, which
-    // the Python gives up on.
+    // The elimination's sum leaves out the rows past the box's top, so it
+    // gives up.
     assert_eq!(in_the_box(&chain, BOX), None);
 }
 
@@ -357,8 +357,8 @@ fn a_sum_proves_rows_only_without_a_variable_and_past_nothing() {
 
 #[test]
 fn a_sum_too_short_disproves_before_it_panics() {
-    // The Python's strict zip raises only once it has read the rows that
-    // have a factor; a factor of 0 among those disproves first.
+    // A sum too short panics only once it has read the rows that have a
+    // factor; a factor of 0 among those disproves first.
     let rows = [
         row(&[("x", 1)], 1, None),
         row(&[("x", -1)], 0, None),
@@ -370,8 +370,6 @@ fn a_sum_too_short_disproves_before_it_panics() {
 #[test]
 #[should_panic(expected = "a factor for each row")]
 fn a_sum_too_short_panics() {
-    // The Python raises ValueError: "zip() argument 2 is shorter than
-    // argument 1".
     let rows = [row(&[("x", 1)], 1, None), row(&[("x", -1)], 0, None)];
     proves(&rows, &ints(&[1]));
 }

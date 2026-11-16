@@ -1,9 +1,9 @@
 """Edits of the lowering's hand-written messages, testdata/drawing.txtpb's
 drawing request and testdata/rows.txtpb's rows, that their decoding
 refuses, each with words of its refusal, or takes: messages_test and
-rows_messages_test hold the Python's decoding to them (messages.py,
-rows_messages.py). The refusals name the field and come in the
-Python's order: a message left unset that a record requires, an enum
+rows_messages_test hold the caller's side's decoding to them (messages.py,
+rows_messages.py). The refusals name the field and come in the decoding's
+order: a message left unset that a record requires, an enum
 UNSPECIFIED or unknown, a key or a member that comes twice, a rectangle
 unset or empty and a shape's source unknown, and after the field that holds
 it what the statements', the graph's and the rows' own conversions refuse,

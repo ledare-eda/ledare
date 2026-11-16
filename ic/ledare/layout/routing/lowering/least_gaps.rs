@@ -1,14 +1,16 @@
-//! The room that a lowering that can't hold reports, in Rust
-//! (proposals/lowering_in_rust.md, steps 6 and 7): least_gaps.py whole.
-//! The sets of gaps between the rows that the statements hold equal
-//! (`stated_alike`), which the passes' preamble reads, and those gaps held
-//! equal in the solve (`held_alike`), which the discovery states; and the
-//! least gaps between the native rows, and between frames side by side, at
-//! which a lowering's constraints hold (`lowest_room`), and the room that
-//! a failed lowering reports (`reported`), each solved by the Constraints
-//! that it is given, freed, their accesses' bounds made again with the
-//! rows free. A gap that the room gives past the 64 bits in which its
-//! message holds it is refused before the room holds it.
+//! The room that a lowering that can't hold reports. The sets of gaps
+//! between the rows that the statements hold equal (`stated_alike`), which
+//! the passes' preamble reads, and those gaps held equal in the solve
+//! (`held_alike`), which the discovery states (decisions/
+//! authored_routing.md, "Gaps held equal are a statement by the rows'
+//! names, ..."); and the least gaps between the native rows, and between
+//! frames side by side, at which a lowering's constraints hold
+//! (`lowest_room`), and the room that a failed lowering reports
+//! (`reported`), each solved by the Constraints that it is given, freed,
+//! their accesses' bounds made again with the rows free ("A lowering that
+//! can't hold on native rows says what room between them it needs"). A
+//! gap that the room gives past the 64 bits in which its message holds it
+//! is refused before the room holds it.
 
 use std::collections::{BTreeSet, HashMap};
 
@@ -31,8 +33,8 @@ pub fn stated_alike(placed: Option<&Rows>, stated: &[Stated]) -> Result<Vec<Vec<
         return Ok(Vec::new());
     };
     let names: Vec<&str> = placed.rows.iter().map(|r| r.name.as_str()).collect();
-    // As a dict's comprehension keeps them: of a pair that two gaps share,
-    // the later's place.
+    // Of a pair of rows' names that two gaps share, the later's place, as
+    // a later entry replaces an earlier.
     let index: HashMap<(&str, &str), usize> = placed
         .adjacent()
         .into_iter()
@@ -65,7 +67,8 @@ pub fn stated_alike(placed: Option<&Rows>, stated: &[Stated]) -> Result<Vec<Vec<
 /// offsets and what it was placed at beyond it, so two gaps equal are a
 /// relation of four offsets, of the rows that no relation frees as of
 /// those that it does. A pinned gap among them is held as placed, so the
-/// others are held to it. Its constant exact, as the Python's int.
+/// others are held to it. Its constant exact, as the sums and differences
+/// of the request's coordinates are held.
 pub fn held_alike<S: Solver + Clone>(
     freed: &mut Constraints<S>,
     placed: &Rows,
@@ -127,10 +130,9 @@ impl From<Error> for Failed {
     }
 }
 
-/// A lowering's constraints as the room reads them (results.py's `Made`):
-/// the constraints, how many of what they were given came before the
-/// accesses' bounds, and what those bounds read, which are made again with
-/// the rows free.
+/// A lowering's constraints as the room reads them: the constraints, how
+/// many of what they were given came before the accesses' bounds, and what
+/// those bounds read, which are made again with the rows free.
 pub struct Made<'a, S: Solver + Clone> {
     pub constraints: &'a Constraints<S>,
     pub given: usize,
@@ -159,10 +161,10 @@ pub fn reported<S: Solver + Clone>(
 }
 
 /// What room between the `placed` rows the constraints need for their
-/// `conflict` (`_room`): none to report where the rows are fewer than two
-/// or the conflict relates nothing across the rows; else the least gaps at
-/// which they can hold (`lowest_room`). With `hold`, the gaps that the
-/// layout pins stay as they are.
+/// `conflict`: none to report where the rows are fewer than two or the
+/// conflict relates nothing across the rows; else the least gaps at which
+/// they can hold (`lowest_room`). With `hold`, the gaps that the layout
+/// pins stay as they are.
 fn room<S: Solver + Clone>(
     found: &Made<'_, S>,
     placed: &Rows,
@@ -195,13 +197,13 @@ pub fn across_rows(conflict: &Conflict, framed: bool) -> bool {
     })
 }
 
-/// What the room's solve gives of `error` (`lowest_room`'s and
-/// `_frames_room`'s `except` clauses): a conflict, the room of none; what
-/// leaves the gaps undetermined, the room of none that says why; geometry
-/// that the accesses' bounds leave unspecified, the room of none; a work
-/// limit, the budget run out among them, and a conflict whose text can't
-/// be written (`Unwritable`), raised, as the rules' failure is; and any
-/// other refusal of the solve's, no room.
+/// What the room's solve gives of `error`, in `lowest_room` and
+/// `frames_room`: a conflict, the room of none; what leaves the gaps
+/// undetermined, the room of none that says why; geometry that the
+/// accesses' bounds leave unspecified, the room of none; a work limit, the
+/// budget run out among them, and a conflict whose text can't be written
+/// (`Unwritable`), raised, as the rules' failure is; and any other refusal
+/// of the solve's, no room.
 fn unsolved(error: Error, framed: bool) -> Result<Option<Room>, Failed> {
     let none = |conflict: Option<Conflict>, undetermined: Option<Undetermined>| Room {
         gaps: None,
@@ -370,10 +372,10 @@ pub fn lowest_room<S: Solver + Clone>(
     }))
 }
 
-/// `lowest_room` where frames stand side by side (`_frames_room`): each
-/// frame's rows' offsets freed but its aligned row's, held where it stands,
-/// and each frame's offset across freed but the first's, each gap between
-/// the frames at least as wide as placed; with `hold`, the gaps that the
+/// `lowest_room` where frames stand side by side: each frame's rows'
+/// offsets freed but its aligned row's, held where it stands, and each
+/// frame's offset across freed but the first's, each gap between the
+/// frames at least as wide as placed; with `hold`, the gaps that the
 /// layout pins stay as they are. The least gaps: the frames' span the
 /// least, then their width, then each row in turn, from the aligned row
 /// on, as near it as it can be, then each frame as far left as it can be.
@@ -458,8 +460,8 @@ fn frames_room<S: Solver + Clone>(
 
 /// Which gaps between the rows a lowering may widen, each gap of rows
 /// that the layout states none of pinned, as the decoding and the passes
-/// read it (`placed.free or (False,) * len(placed.adjacent)`). The
-/// decoding refuses a stated list of another length.
+/// read it: where the list is empty, each gap of `Rows.adjacent` is
+/// pinned. The decoding refuses a stated list of another length.
 fn stated_free(placed: &Rows) -> Vec<bool> {
     let free = placed.free();
     if free.is_empty() {
@@ -474,7 +476,7 @@ fn stated_free(placed: &Rows) -> Vec<bool> {
 /// stands (`kept`), each gap between the rows and between the frames at
 /// least as wide as placed and, with `hold`, those that the layout pins as
 /// they are, a gap of rows that the layout states none of pinned, and the
-/// rows' latch-up reaches (`_frames_held`).
+/// rows' latch-up reaches.
 fn frames_held<S: Solver + Clone>(
     freed: &mut Constraints<S>,
     placed: &Rows,
@@ -555,7 +557,7 @@ fn frames_held<S: Solver + Clone>(
 /// the others' envelopes, below them and above them, and their width, to
 /// the last frame's envelope; and the ties by which their least gaps are
 /// taken: each row from its frame's aligned one on, as near it as it can
-/// be, then each frame but the first (`_frames_span_least`).
+/// be, then each frame but the first.
 fn frames_span_least<S: Solver + Clone>(
     freed: &mut Constraints<S>,
     placed: &Rows,
@@ -623,9 +625,8 @@ fn frames_span_least<S: Solver + Clone>(
 }
 
 /// The gaps between each frame's rows and between the frames, left to
-/// right, as placed and where `values`, the least room's, put them
-/// (`_frames_gaps`), each refused past the 64 bits in which its message
-/// holds it.
+/// right, as placed and where `values`, the least room's, put them, each
+/// refused past the 64 bits in which its message holds it.
 fn frames_gaps(
     placed: &Rows,
     names: &[String],

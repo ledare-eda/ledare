@@ -6,7 +6,7 @@
 //! that the algorithms, the spacing, the devices' drawing (the crate
 //! `devices`), the tap distance (the crate `taps`) and the routing
 //! lowering's port (`facing_gap`, connectivity.py's, and `reach`,
-//! abutment.py's: proposals/lowering_in_rust.md) read, each a copy of
+//! abutment.py's: proposals/done/lowering_in_rust.md) read, each a copy of
 //! Python's `Rect`'s or of its arithmetic, which
 //! core_extension.rs's `mirrored!` lists and mirrored_test.py holds to it
 //! (decisions/layout_library.md, "A value type's data may be in both

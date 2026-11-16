@@ -1,9 +1,9 @@
-//! The widths as widths.py gives them, each value the Python's from a
-//! scratch run: the segments that a width sizes, on m2 up or its layers,
-//! with the reason that it says; its refusals; the width that names a net;
-//! and the regions that a via's cuts fill with arrays, by the stated
-//! widths, a layer that the width leaves out, a rail and the matched
-//! figure, and a landing's track.
+//! The widths, against values derived beside each test or recorded: the
+//! segments that a width sizes, on m2 up or its layers, with the reason
+//! that it says; its refusals; the width that names a net; and the regions
+//! that a via's cuts fill with arrays, by the stated widths, a layer that
+//! the width leaves out, a rail and the matched figure, and a landing's
+//! track.
 
 use circuit_rust_proto::ledare::{Netlist, module};
 
@@ -399,7 +399,7 @@ type Edges = (i128, i128, i128, i128);
 #[test]
 fn the_arrays_of_the_widest_wires_are_the_pythons() {
     // Wires 2^63 - 2 nm wide, whose regions' margins pass 64 bits before
-    // they are halved: widths.py's regions, from a scratch run of it.
+    // they are halved: the regions as recorded.
     let tech = tech("sky130A");
     let v = via("v", "m1", "m3", Some("pa"), None);
     let wide = i64::MAX - 1;
@@ -513,8 +513,7 @@ fn a_landings_track_bounds_its_array_across() {
 #[test]
 fn a_grid_whose_two_steps_pass_64_bits_refuses_a_width_as_the_python_does() {
     // sky130A's rules on a grid of 2^62 nm, whose two steps no 64 bits
-    // hold: the width's odd number of steps, in the Python's words, from a
-    // scratch run, not an overflow.
+    // hold: the width's odd number of steps, refused, not an overflow.
     use buffa::Message;
     let runfiles = runfiles::Runfiles::create().expect("the test's runfiles");
     let path = std::env::var("SKY130A").expect("an rlocation path");

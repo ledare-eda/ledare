@@ -1,13 +1,13 @@
-//! The native rows as the lowering reads them, in Rust (proposals/
-//! lowering_in_rust.md, step 5): rows.py's records, `Rows`, `Row`, `Frame`
-//! and `Contact`, and the objects that the routing keeps its shapes from
-//! (`Object`), with what the rows say of their pins, gaps and frames, from
-//! the placement's own crate `placed` (`free`, `adjacent`, `aligned`), as
-//! the Python reads rows/placed.py. Its mappings keep their order of
-//! insertion, as the Python's do (`exact::Ordered`). A shape is the
-//! lowering's own (`shapes::Shape`), which keeps its source and compares as
-//! Python's `Shape` does, without it. The crate is named for the lowering's reading, as the rows' own
-//! crate is `rows`.
+//! The native rows as the lowering reads them: their records, `Rows`,
+//! `Row`, `Frame` and `Contact`, and the objects that the routing keeps its
+//! shapes from (`Object`), as rows.py holds them on the caller's side, with
+//! what the rows say of their pins, gaps and frames, from the placement's
+//! own crate `placed` (`free`, `adjacent`, `aligned`), which rows.py reads
+//! through rows/placed.py. Its mappings keep their order of insertion
+//! (`exact::Ordered`), which their messages keep. A shape is the lowering's
+//! own (`shapes::Shape`), which keeps its source and compares as cell.py's
+//! `Shape` does, without it. The crate is named for the lowering's reading,
+//! as the rows' own crate is `rows`.
 
 use std::collections::BTreeSet;
 
@@ -170,10 +170,10 @@ impl Rows {
     }
 
     /// Each frame's row that the alignment holds where it stands, by its
-    /// index in `rows`, left to right (`aligned`). Refused, in the
-    /// Python's words, frame by frame as `placed::aligned` reads them,
-    /// where it can't be read: a frame that holds no row, and, but for
-    /// frames aligned at their tops or bottoms, a frame of which the
+    /// index in `rows`, left to right (`aligned`). Refused, in rows.py's
+    /// words (`Rows.aligned`), frame by frame as `placed::aligned` reads
+    /// them, where it can't be read: a frame that holds no row, and, but
+    /// for frames aligned at their tops or bottoms, a frame of which the
     /// alignment names no row, or names one that isn't of it.
     pub fn aligned(&self) -> Result<Vec<usize>, String> {
         let frames: Vec<&str> = self.frames.iter().map(|f| f.name.as_str()).collect();

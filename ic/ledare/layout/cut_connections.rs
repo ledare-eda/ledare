@@ -1,19 +1,20 @@
 //! The connections that cuts make, each between a piece of the conductor
-//! below and one above, as cut_connections.py finds them (proposals/
+//! below and one above, as cut_connections.py finds them (proposals/done/
 //! lowering_in_rust.md, "Helpers outside the package"): the redundant cuts'
 //! check reads them (signoff/redundant_cuts/redundant_cuts.py), and the
 //! lowering makes room for a second cut at a via that makes one alone
 //! (`connections`); and the pieces that a layer's shapes make (`pieces`),
 //! which the matched cuts' check reads too. Canonical Rust, which those
-//! checks and the lowering call at the port's swap; apart from where the
+//! checks call through `_core` and the lowering links; apart from where the
 //! lowering draws cuts (the crate `cut_room`), so that the checks read the
 //! connections as the lowering does without depending on it.
 //!
-//! Each gives what the Python gives, in its order: the pieces by the
-//! index of their first rectangle, the connections in the order that their
-//! first cuts come, and the conductors below in the order given, as the
-//! Python's dict of them. The index's squares divide coordinates that may
-//! be negative by a positive side, by `div_euclid`, Python's `//` there.
+//! Each gives its answers in a stated order: the pieces by the index of
+//! their first rectangle, the connections in the order that their first
+//! cuts come, and the conductors below in the order given. The index's
+//! squares divide coordinates that may be negative by a positive side, by
+//! `div_euclid`, which rounds down, so that a square holds the same span
+//! of coordinates on either side of 0.
 
 use std::collections::{BTreeSet, HashMap};
 

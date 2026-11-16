@@ -1,15 +1,13 @@
-// A lowering request's trace (proposals/lowering_in_rust.md, "Comparing"):
-// what the lowering assembled, discovered, built and solved, and drew, one
-// event at a time, in the order in which it did, so that the Python
-// lowering and the Rust that replaces it write the same events and a
-// difference prints as text. The Python's are written by its test-only hook
-// (tracing.py), which patches the library at import.
+// A lowering request's trace: what the lowering assembled, discovered,
+// built and solved, and drew, one event at a time, in the order in which
+// it did, which `lower --trace` writes (traces.rs) and the metric's replay
+// reads (replay.rs).
 //
 // A trace is written as its header's fields and then each event as it
 // happens, appended: the encoding of a `Trace` whose events come one by
 // one, so that a trace cut short after any event decodes as the events so
-// far. Each repeated field holds the Python's sequence in its order, a set
-// sorted, a mapping in its order of insertion as entries.
+// far. Each repeated field holds the lowering's sequence in its order, a
+// set sorted, a mapping in its order of insertion as entries.
 
 syntax = "proto3";
 
@@ -19,7 +17,7 @@ import "ic/ledare/layout/routing/graph.proto";
 
 message Trace {
   // The request's entry: "first", "drawing", "room_of" or "needed_room"
-  // (passes.py).
+  // (the crate `passes`).
   string entry = 1;
   repeated Event events = 2;
 }
@@ -41,8 +39,7 @@ message Event {
 // A variable and its coefficient, or its value: in `coefficient` where it
 // fits its 64 bits, else in decimal in `wide`, `coefficient` then 0, as a
 // value that the Constraints give back, exact, may pass them (an anchored
-// value of a path's length). Both sides write a value so, byte for byte
-// alike.
+// value of a path's length).
 message Term {
   string variable = 1;
   sint64 coefficient = 2;
@@ -54,9 +51,9 @@ message Terms {
   repeated Term terms = 1;
 }
 
-// A row of the metric solve (metric.py's `Row`): lower <= terms <= upper,
-// its reason, the routing objects that it names, its unit, its source, and
-// each term's axis and edge, "" for none.
+// A row of the metric solve (the crate `metric`'s `Row`): lower <= terms <=
+// upper, its reason, the routing objects that it names, its unit, its
+// source, and each term's axis and edge, "" for none.
 message Row {
   repeated Term terms = 1;
   sint64 lower = 2;
@@ -73,15 +70,15 @@ message Row {
 // The assembly and the discovery.
 
 // A pass's footprints and its constraints as assembled, before its
-// discovery (graph_footprints.assembled).
+// discovery (the crate `graph_footprints`' `assembled`).
 message Assembled {
   repeated Footprint footprints = 1;
   Constraints constraints = 2;
 }
 
-// A footprint (placing.py): its owner, layer and net, each edge a
-// variable and an offset, the objects whose shapes it joins (sorted) and,
-// for a fill, those that it is of.
+// A footprint (the crate `placing`'s `Footprint`): its owner, layer and net,
+// each edge a variable and an offset, the objects whose shapes it joins
+// (sorted) and, for a fill, those that it is of.
 message Footprint {
   string owner = 1;
   string layer = 2;
@@ -103,7 +100,7 @@ message Expression {
   string wide = 3;
 }
 
-// A Constraints as assembled (constraints.py): its grid, its pinned
+// A Constraints as assembled (the crate `constraints`): its grid, its pinned
 // variables, its differences, its rows other than differences, its
 // objective, extent and ties, and its variables (sorted).
 message Constraints {
@@ -118,7 +115,7 @@ message Constraints {
 }
 
 // after - before >= distance, in nm, with its reason, the routing objects
-// that it names and its source (constraints.py's `Edge`).
+// that it names and its source (the crate `constraints`' `Edge`).
 message Difference {
   string before = 1;
   string after = 2;
@@ -128,14 +125,14 @@ message Difference {
   string source = 6;
 }
 
-// What a pass's discovery found, as its one solve takes it
-// (assembly._orders_opened): the groups of vias whose cuts it chooses
+// What a pass's discovery found, as its one solve takes it (the crate
+// `assembly`'s `orders_opened`): the groups of vias whose cuts it chooses
 // together, each choice's vias (sorted); the shapes that cross a matched
 // band (sorted by owner, layer and band); the arrays' selection and the
-// orders' candidates (results.Found), each absent where the pass found
-// none; and the orders that a picture leaves open, as the solve takes
-// them (open_orders.Opened): those stated, and each pair's relations by
-// their binaries.
+// orders' candidates (the crate `results`' `Found`), each absent where the
+// pass found none; and the orders that a picture leaves open, as the solve
+// takes them (the crate `open_orders`' `Opened`): those stated, and each
+// pair's relations by their binaries.
 message Discovered {
   repeated Group groups = 1;
   repeated Crossing crossings = 2;
@@ -149,12 +146,11 @@ message Group {
   repeated string vias = 1;
 }
 
-// A crossing of a band (results.Crossing): its owner, its layer and its
-// band, the band's bottom and top from its row each in `y0` and `y1` where
-// it fits its 64 bits, else in decimal in `wide_y0` and `wide_y1`, `y0` or
-// `y1` then 0, as the lowering holds a band exact and a message refuses it
-// past them (results.band_unheld). Both sides write a value so, byte for
-// byte alike.
+// A crossing of a band (the crate `results`' `Crossing`): its owner, its
+// layer and its band, the band's bottom and top from its row each in `y0`
+// and `y1` where it fits its 64 bits, else in decimal in `wide_y0` and
+// `wide_y1`, `y0` or `y1` then 0, as the lowering holds a band exact and a
+// message refuses it past them (the crate `results`' `band_unheld`).
 message Crossing {
   string owner = 1;
   string layer = 2;
@@ -167,10 +163,10 @@ message Crossing {
   string wide_y1 = 9;
 }
 
-// results.Clusters: the pairs of vias that the rule holds apart, by cut
-// layer; each layer's space and a grid step past its reach; the vias that
-// stand tight on a layer; and the vias held apart from cuts drawn before
-// the routing, each sorted.
+// The crate `results`' `Clusters`: the pairs of vias that the rule holds
+// apart, by cut layer; each layer's space and a grid step past its reach;
+// the vias that stand tight on a layer; and the vias held apart from cuts
+// drawn before the routing, each sorted.
 message Clusters {
   repeated ClusterPair pairs = 1;
   repeated ClusterGap gaps = 2;
@@ -201,7 +197,8 @@ message ClusterBefore {
   bool crowded = 4;
 }
 
-// results.Candidates: the orders forced, and each pair's candidates.
+// The crate `results`' `Candidates`: the orders forced, and each pair's
+// candidates.
 message Candidates {
   repeated SpatialOrder forced = 1;
   repeated Orders pairs = 2;
@@ -224,10 +221,10 @@ message OrderOption {
 // The metric.
 
 // An IntegerMetric built: its variables (sorted), its rows, its grid, the
-// binaries of its choices (sorted) and its determined variables; and,
-// apart from them, the bits of the work that it carries in from the metric
-// before it, which Constraints.settle gives the metric that it builds, 0
-// for any other metric, whether or not it is called.
+// binaries of its choices (sorted) and its determined variables; and, apart
+// from them, the bits of the work that it carries in from the metric before
+// it, which `Constraints::settle` gives the metric that it builds, 0 for any
+// other metric, whether or not it is called.
 message Model {
   repeated string variables = 1;
   repeated Row rows = 2;
@@ -242,7 +239,7 @@ message Determined {
   repeated string after = 2;
 }
 
-// A call of IntegerMetric.solve, on the metric of the trace's `metric`th
+// A call of `IntegerMetric::solve`, on the metric of the trace's `metric`th
 // Model event: each argument, defaults applied, and its values, or its
 // failure. Its native call's events come before it.
 message Solve {
@@ -265,7 +262,7 @@ message Level {
   repeated Term terms = 2;
 }
 
-// A call of IntegerMetric.minimum: its terms and its least, or its
+// A call of `IntegerMetric::minimum`: its terms and its least, or its
 // failure. A call that the metric's cache answers has no native event.
 message Minimum {
   uint32 metric = 1;
@@ -276,7 +273,7 @@ message Minimum {
   }
 }
 
-// A call of IntegerMetric.conflict, made of the metric directly, not
+// A call of `IntegerMetric::conflict`, made of the metric directly, not
 // within another of its calls: the conflict, or the failure.
 message ConflictCall {
   uint32 metric = 1;
@@ -286,7 +283,7 @@ message ConflictCall {
   }
 }
 
-// A call of IntegerMetric.anchored: its values and its answer, or its
+// A call of `IntegerMetric::anchored`: its values and its answer, or its
 // failure.
 message Anchored {
   uint32 metric = 1;
@@ -297,30 +294,30 @@ message Anchored {
   }
 }
 
-// What a call raised: its kind, by its class (tracing.py's `FAILURES`),
-// and its message (its first argument, which for a ConstraintError is its
-// text without a room); for a ConstraintError, its kind where it has no
+// What a call failed with (the crate `metric`'s `Error`): its kind, and its
+// message, empty for a conflict, whose fields render it (metric.py's
+// `Conflict.describe`); for a constraint's error, its kind where it has no
 // conflict, the constraint's reason, its lead, its notes and its conflict;
-// for an Unanchored or a BoxDependent, its names.
+// for an unanchored or a box-dependent one, its names.
 message Failure {
   enum Kind {
     KIND_UNSPECIFIED = 0;
-    // metric.ConstraintError.
+    // A constraint's error (`Error::Constraint`).
     CONSTRAINT = 1;
-    // metric.Unanchored.
+    // `Error::Unanchored`.
     UNANCHORED = 2;
-    // metric.BoxDependent.
+    // `Error::BoxDependent`.
     BOX_DEPENDENT = 3;
     // A WorkLimit: the budget ran out.
     OUT_OF_BUDGET = 4;
     // A WorkLimit: a solve reached its work limit.
     WORK_LIMIT = 5;
-    // Any other LayoutError: a refusal of the request, or geometry left
-    // undetermined.
+    // Any other LayoutError: a refusal of the request (`Error::Refused`),
+    // or of a conflict whose text can't be written (`Error::Unwritable`).
     LAYOUT = 6;
-    // An exception that is no LayoutError.
+    // An error of none of the other kinds, which the metric doesn't give.
     OTHER = 7;
-    // metric.Fault: a fault of the solver's or of the lowering's own.
+    // A fault of the solver's or of the lowering's own (`Error::Fault`).
     FAULT = 8;
   }
   Kind kind = 1;
@@ -333,10 +330,10 @@ message Failure {
   repeated string names = 8;
 }
 
-// metric.Conflict: its rows, grid, factors (decimal, as a certificate's
-// can pass 64 bits; absent where it has none), the count of the solve's
-// rows, why the narrowing stopped, and whether the rows contradict only on
-// the grid or choose.
+// A conflict (the crate `metric`'s `Conflict`): its rows, grid, factors
+// (decimal, as a certificate's can pass 64 bits; absent where it has none),
+// the count of the solve's rows, why the narrowing stopped, and whether the
+// rows contradict only on the grid or choose.
 message Conflict {
   repeated Row rows = 1;
   int64 grid = 2;
@@ -351,16 +348,16 @@ message Factors {
   repeated string factors = 1;
 }
 
-// A call of the native solver (cpsat.h, through _cpsat), of the trace's
-// `metric`th Model's: the metric whose rows it was given, else the one whose
-// call is under way, else the one built last, absent where the request has
-// built none. Its entry ("solve", "minimize" or
-// "narrow"); a SHA-256 of each array that it was given, in their order, of
-// their bytes as they lie; the bits of its budget; and what came back: the
-// solver's message, empty unless it failed, and the result's outcome (by
-// name), level, objective, optima, a SHA-256 of its point, its rows, the
-// bits of its work, its conflicts and its solves, each where the entry's
-// result has it.
+// A call of the native solver (cpsat.h, through the crate `cpsat`), of the
+// trace's `metric`th Model's: the metric whose rows it was given, else the
+// one whose call is under way, else the one built last, absent where the
+// request has built none. Its entry ("solve", "minimize" or "narrow"); a
+// SHA-256 of each array that it was given, in their order, of their bytes as
+// they lie; the bits of its budget; and what came back: the solver's
+// message, empty unless it failed, and the result's outcome (by name),
+// level, objective, optima, a SHA-256 of its point, its rows, the bits of
+// its work, its conflicts and its solves, each where the entry's result has
+// it.
 message Native {
   optional uint32 metric = 1;
   string entry = 2;
@@ -381,8 +378,8 @@ message Native {
 // ---------------------------------------------------------------------------
 // The realization.
 
-// What a pass drew (assembly._realized): each shape with its owner, in
-// their order.
+// What a pass drew (the crate `assembly`'s `realized`): each shape with
+// its owner, in their order.
 message Drawn {
   repeated OwnedShape shapes = 1;
 }

@@ -1,9 +1,11 @@
 //! The graph's refusals as graph_messages.py's `graph_of_message` makes them,
-//! which the Rust lowering, reading graph.proto's messages as they are,
-//! makes at decoding: a node's kind unset, an enum UNSPECIFIED or of a value
-//! that graph.proto doesn't know, a correspondence's `about` unset, and a
-//! name that repeats where the lowering asks for unique ones, each in the
-//! Python's words and order; and an access's bound decoded as its
+//! which the lowering, reading graph.proto's messages as they are, makes at
+//! decoding: a node's kind unset, an enum UNSPECIFIED or of a value that
+//! graph.proto doesn't know, a correspondence's `about` unset, and a name
+//! that repeats where the lowering asks for unique ones, each in its words
+//! and order, so that the lowering refuses what the graph's conversion
+//! refuses (decisions/authored_routing.md, "The routing graph's message
+//! (graph.proto, ..."); and an access's bound decoded as its
 //! `access_bound_of_message` decodes it.
 
 use std::collections::HashSet;
@@ -111,8 +113,8 @@ pub fn access_bound_of_message(
     })
 }
 
-/// A node's refusal (`_node_of`): its kind unset, a pin's native area or a
-/// boundary's side UNSPECIFIED or unknown.
+/// A node's refusal (graph_messages.py's `_node_of`): its kind unset, a
+/// pin's native area or a boundary's side UNSPECIFIED or unknown.
 fn check_node(kind: &Option<Kind>, field: &str) -> Result<(), String> {
     match kind {
         Some(Kind::Pin(pin)) => word(&pin.native_area, &format!("{field}.pin.native_area")),
@@ -137,8 +139,8 @@ fn node_name(kind: &Option<Kind>) -> &str {
 }
 
 /// Refuse an enum UNSPECIFIED (0) or of a value that graph.proto doesn't
-/// know (`_back`): every value that it knows but 0 is a word of the Python's
-/// mappings.
+/// know, as graph_messages.py's `_back` does: every value that it knows but
+/// 0 is a word of the graph's records.
 fn word<E: Enumeration>(value: &EnumValue<E>, field: &str) -> Result<(), String> {
     match value {
         _ if value.to_i32() == 0 => Err(format!("{field}: unspecified")),
@@ -147,7 +149,8 @@ fn word<E: Enumeration>(value: &EnumValue<E>, field: &str) -> Result<(), String>
     }
 }
 
-/// Refuse a name that `names` repeats, of the graph's `fields` (`_unique`).
+/// Refuse a name that `names` repeats, of the graph's `fields`
+/// (graph_messages.py's `_unique`).
 fn unique<'a>(names: impl Iterator<Item = &'a str>, fields: &str) -> Result<(), String> {
     let mut seen = HashSet::new();
     for name in names {

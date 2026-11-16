@@ -68,7 +68,7 @@ fn segment(name: &str, layer: &str, start: &str, end: &str, direction: Direction
     }
 }
 
-/// `rect` on `layer` about its owner's point (fill_widths_test.py's `_pad`).
+/// `rect` on `layer` about its owner's point.
 fn pad(owner: &str, layer: &str, rect: Rect) -> Footprint {
     let (x, y) = (format!("{owner}.x"), format!("{owner}.y"));
     Footprint {
@@ -154,8 +154,8 @@ impl Case {
     }
 }
 
-// fill_widths_test.py's: a bar of n's m1, the pin p on it, an access from p
-// up to its landing, whose m1 pad stands about its point.
+// A bar of n's m1, the pin p on it, an access from p up to its landing,
+// whose m1 pad stands about its point.
 const BAR: Rect = Rect {
     x0: -1000,
     y0: 0,
@@ -184,7 +184,7 @@ fn access() -> NativeAccess {
 }
 
 /// The landing's point, its pad's right edge at `right` and its bottom
-/// `gap` above the bar (fill_widths_test.py's `_landing`).
+/// `gap` above the bar.
 fn landing(right: i64, gap: i64) -> Coordinates {
     coordinates(&[
         ("$zero", 0),
@@ -334,8 +334,8 @@ fn pads_on_a_run_are_ordered_along_it() {
     // Two vias' m2 pads twice m2's width across a run, a grid step under
     // m2's space apart along it, the second a grid step aside across it
     // either way, along x and along y: the pads face each other along the
-    // run whatever way their centres order across it. Each fill the
-    // Python's (scratch/step7b/pad_order.py).
+    // run whatever way their centres order across it. Each fill a recorded
+    // value.
     let t = tech();
     let (width, space, grid) = (
         t.width("m2").unwrap(),
@@ -432,10 +432,9 @@ fn a_runs_pad_is_joined_to_its_pins_metal_no_narrower() {
 
 #[test]
 fn a_fill_narrower_than_the_layers_width_is_left_open() {
-    // notch_test.py's: two pads of one conductor facing each other along x
-    // under m2's space, overlapping across by the least width, or a grid
-    // step less: the first is filled across their overlap, the second left;
-    // and alike along y.
+    // Two pads of one conductor facing each other along x under m2's space,
+    // overlapping across by the least width, or a grid step less: the first
+    // is filled across their overlap, the second left; and alike along y.
     let t = tech();
     let (width, space, grid) = (
         t.width("m2").unwrap(),
@@ -482,9 +481,8 @@ fn a_fill_narrower_than_the_layers_width_is_left_open() {
     }
 }
 
-/// A fill as the scratch run writes the Python's
-/// (scratch/step7b/unreached.py): its owner, its edges, where `points` put
-/// it, what it joins and the objects that it names.
+/// A fill as a line of text: its owner, its edges, where `points` put it,
+/// what it joins and the objects that it names.
 fn fill_text(f: &Footprint, points: &Coordinates) -> String {
     let expr = |e: &Expr| format!("{}{:+}", e.variable, e.offset);
     let r = f.shape(points).expect("a shape").rect;
@@ -521,7 +519,7 @@ fn an_accesss_join_down_to_its_bar_needs_a_gap() {
     // An access down from p on the bar to its landing, whose pad's top
     // stands a grid step under m1's space below the bar, abuts it, or
     // stands the space below it, over its left end by m1's width: only the
-    // first is filled, the Python's (scratch/step7b/unreached.py).
+    // first is filled, its fill a recorded value.
     let t = tech();
     let (width, space, grid) = (
         t.width("m1").unwrap(),
@@ -570,11 +568,10 @@ fn an_accesss_join_down_to_its_bar_needs_a_gap() {
 fn an_accesss_notches_are_the_pythons() {
     // The landing's pad a grid step under m1's space above the bar that
     // holds the pin: no notch to the pin's own metal. The landing's pad
-    // over the bar, a strap of n above it a grid step under the space
-    // (fill_widths_test.py's): the notch is filled where another net's
-    // metal covers it, not where its own net's does, and where the strap
-    // holds a pin, the fill joins the pin as well as what joins the
-    // landing. Each the Python's (scratch/step7b/unreached.py).
+    // over the bar, a strap of n above it a grid step under the space: the
+    // notch is filled where another net's metal covers it, not where its
+    // own net's does, and where the strap holds a pin, the fill joins the
+    // pin as well as what joins the landing. Each fill a recorded value.
     let t = tech();
     let (width, space, grid) = (
         t.width("m1").unwrap(),
@@ -684,7 +681,7 @@ fn the_native_ends_are_the_pythons() {
     // up, from p on a bar far right to v and from q on the bar to w, each
     // filled, in the order of their fills' rectangles; and v's pad's left
     // edge at the bar's: the fill's left edge is the pad's, which follows
-    // v. Each the Python's (scratch/step7b/unreached.py).
+    // v. Each fill a recorded value.
     let t = tech();
     let (width, space, grid) = (
         t.width("m1").unwrap(),
@@ -838,8 +835,10 @@ fn refusal<T>(found: Result<T, Error>) -> Option<String> {
 
 #[test]
 fn the_fills_widths_past_64_bits_are_refused() {
-    // past_64_bits_test.py's `test_the_fills_widths`: a routed shape 2^63
-    // nm high and as wide, or a nm less, beside a small one of its net.
+    // A routed shape 2^63 nm high and as wide, or a nm less, beside a small
+    // one of its net: past the 64 bits in which the rules take a width,
+    // refused before they take it (decisions/authored_routing.md, "The
+    // lowering's requests and its results, ...").
     let points = coordinates(&[("$zero", 0)]);
     let case = Case::new(Graph::default(), points.clone());
     for (size, refused) in [(i128::from(MOST), false), (i128::from(MOST) + 1, true)] {
@@ -902,8 +901,8 @@ fn a_native_ends_width_past_64_bits_is_refused() {
 
 #[test]
 fn an_accesss_window_that_its_bar_no_longer_covers_is_refused() {
-    // past_64_bits_test.py's: the bar that held the access's window, where
-    // the single-cut pass moved the rows, no longer under it.
+    // The bar that held the access's window, where the single-cut pass
+    // moved the rows, no longer under it.
     let graph = Graph {
         nodes: vec![pin_node("p"), via_node("land", "m1", "m2")],
         accesses: vec![access()],

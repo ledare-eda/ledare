@@ -342,7 +342,8 @@ class StatementsMessagesTest(unittest.TestCase):
         # Of every kind, on every combination of values (for an order's
         # two objects, of names and some others), a statement that its check
         # passes has a message, whose own statement the check passes too, as
-        # the lowering reads it (proposals/lowering_in_rust.md, Exactness).
+        # the lowering reads it (proposals/done/lowering_in_rust.md,
+        # Exactness).
         # A generator, which the check reads up, gives a message what is
         # left of it, so a statement that holds one is left out.
         passed = 0

@@ -1,8 +1,8 @@
-//! The pads near other shapes and the sides that they take, each answer
-//! the Python's: a distance that nothing bounds; a shape's width that the
-//! pads' sides give the rules' wide metal on both sides of the 64 bits in
-//! which they take it (past_64_bits_test.py's); and a pad under a wire that
-//! continues a rail, which the rail holds while it stays within the wire.
+//! The pads near other shapes and the sides that they take: a distance
+//! that nothing bounds; a shape's width that the pads' sides give the
+//! rules' wide metal on both sides of the 64 bits in which they take it;
+//! and a pad under a wire that continues a rail, which the rail holds while
+//! it stays within the wire.
 
 #[path = "request_testing.rs"]
 mod request_testing;
@@ -20,9 +20,8 @@ fn a_distance_that_nothing_bounds_is_under_every_gap() {
 
 #[test]
 fn a_shapes_width_beside_a_pads_sides_past_64_bits_is_refused() {
-    // past_64_bits_test.py's `test_a_shapes_width_beside_a_pads_sides`: a
-    // via's m1 pad, wider two cuts along x, beside another net's m1 2^63 nm
-    // wide and high, or a nm less.
+    // A via's m1 pad, wider two cuts along x, beside another net's m1 2^63
+    // nm wide and high, refused, or a nm less, taken.
     let tech = Tech::new(request_testing::descriptor("sky130A")).expect("the rules");
     let one = vec![Shape::new("m1", Rect::new(-100, -100, 100, 100), "n")];
     let wide = vec![Shape::new("m1", Rect::new(-200, -100, 200, 100), "n")];
@@ -85,9 +84,9 @@ fn a_pad_under_a_wire_that_continues_a_rail_is_the_rails_while_it_stays_within_i
     // m1 and two along x 780 nm wide, under a wire that continues a rail
     // and covers it, of a half width just under, at and over the larger
     // pad's reach of 390 nm: what the proof takes the rails to hold where
-    // the larger way is taken, each the Python's (scratch/step7c/probe.py's
-    // `pad_ways_cases`). Another via covered, and a pad that a rail holds,
-    // stay held whatever the way.
+    // the larger way is taken, V held by its rail only where the half width
+    // is at least the pad's reach. Another via covered, and a pad that a
+    // rail holds, stay held whatever the way.
     let tech = Tech::new(request_testing::descriptor("gf180mcuD")).expect("the rules");
     let one = Shape::new("m1", Rect::new(-130, -130, 130, 130), "a");
     let two = Shape::new("m1", Rect::new(-390, -130, 390, 130), "a");

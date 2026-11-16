@@ -1642,11 +1642,11 @@ mod _core {
     }
 
     // The helpers that the routing lowering shares with the checks,
-    // `Layout` and the pictures (proposals/lowering_in_rust.md, "Helpers
-    // outside the package"): the crates `cut_connections`, which
+    // `Layout` and the pictures (proposals/done/lowering_in_rust.md,
+    // "Helpers outside the package"): the crates `cut_connections`, which
     // cut_connections.py calls, `margins`, which abutment.py calls,
     // `cornered`, which connectivity.py calls, `fingers`, which fingers.py
-    // calls, and `straight_runs`, which graph_rows.py calls.
+    // calls, and `straight_runs`, which routing/runs.py calls.
 
     /// Which piece of `rects` each is in, by its first's index, of `nets`,
     /// "" joining none (`cut_connections::pieces`).
@@ -2552,7 +2552,7 @@ mod _core {
     /// statement is of the first of `kinds` that it is an instance of, as
     /// the check's `isinstance` reads it, and one of none is read no
     /// further; one that its own check refuses or that no record holds the
-    /// checks of others don't read (proposals/lowering_in_rust.md,
+    /// checks of others don't read (proposals/done/lowering_in_rust.md,
     /// Exactness), and what a check raises raises.
     #[allow(clippy::type_complexity)]
     fn typing<'py>(

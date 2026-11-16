@@ -1,27 +1,31 @@
-//! The keep-off of matched groups' gates, in Rust
-//! (proposals/lowering_in_rust.md, step 7): keep_off.py whole, a technique,
-//! the same metal over a matched group's gates. The keep-off holds the
-//! routing's metal off the gates (a statement's coverage "none", and the
-//! matched groups that ask for no unrelated conductors, `intent_groups`),
-//! and equal coverage places what crosses them so that each member's share
-//! under it is the same; each a generator of the solve's choices
-//! (`kept_off`) and a check of the drawing (`check_kept_off`).
+//! The keep-off of matched groups' gates, a technique, the same metal over
+//! a matched group's gates. The keep-off holds the routing's metal off the
+//! gates (a statement's coverage "none", and the matched groups that ask
+//! for no unrelated conductors, `intent_groups`), and equal coverage
+//! places what crosses them so that each member's share under it is the
+//! same; each a generator of the solve's choices (`kept_off`) and a check
+//! of the drawing (`check_kept_off`), as decisions/authored_routing.md, "A
+//! statement of the same metal over a matched group's gates, ...", "A
+//! statement of the same metal by equal coverage, ..." and "The lowering
+//! keeps other nets' routing off the gates of a matched group that ...",
+//! hold them.
 //!
-//! It computes as the Python's ints do: the coordinates' sums and
-//! differences in i128, which holds every such value of 64-bit edges; the
-//! areas, which a product of two spans makes, and what multiplies them, in
-//! `BigInt`; a value that the solve takes is refused past its 64 bits where
-//! the Python's Constraints refuse it, in their words (`add_wide`,
-//! `kept_rows`). Its iterations keep the Python's orders: its mappings are
-//! insertion-ordered (`exact::Ordered`), its sets sorted where the Python
-//! sorts them. Where the Python raised a bare exception on a decodable
-//! request, both refuse the request there, in the same words (a crossing's
+//! It computes exactly: the coordinates' sums and differences in i128,
+//! which holds every such value of 64-bit edges; the areas, which a
+//! product of two spans makes, and what multiplies them, in `BigInt`; a
+//! value that the solve takes is refused past its 64 bits as the
+//! Constraints refuse one, in their words (`add_wide`, `kept_rows`), a
+//! restriction of the input (decisions/authored_routing.md, "The
+//! lowering's requests and its results, ... are messages ..."). Its
+//! iterations keep a stated order, never a hash's, as the order reaches
+//! the solve's rows and a refusal's words: its mappings are
+//! insertion-ordered (`exact::Ordered`), its sets sorted. A decodable
+//! request that it can't lower it refuses, in its own words (a crossing's
 //! place narrower than the grid, a row's constant off the grid, gates less
 //! than a grid square, an area past the rules' 128 bits); what panics is
-//! what no decodable request reaches, each in the Python's words. A
-//! crossing's band and a conflict's bound it holds exact, and a message
-//! that takes them refuses them past 64 bits (`results::band_unheld`,
-//! `KeptOff::unheld`).
+//! what no decodable request reaches. A crossing's band and a conflict's
+//! bound it holds exact, and a message that takes them refuses them past
+//! 64 bits (`results::band_unheld`, `KeptOff::unheld`).
 
 use std::collections::{BTreeSet, HashMap};
 
@@ -70,8 +74,8 @@ pub struct KeptOff {
     pub crossed: BTreeSet<Crossing>,
 }
 
-/// A module's netlist, an empty one where its body is none, as the
-/// Python's message reads an unset field.
+/// A module's netlist, an empty one where its body is none, as a
+/// message's unset field reads.
 fn netlist(module: &Module) -> &Netlist {
     static EMPTY: std::sync::OnceLock<Netlist> = std::sync::OnceLock::new();
     match &module.body {
@@ -81,14 +85,14 @@ fn netlist(module: &Module) -> &Netlist {
 }
 
 /// `key`'s value in `map`, which holds every key that the keep-off asks
-/// it of, as the Python's dicts do.
+/// it of; a missing one is a bug.
 fn entry<'m, V>(map: &'m Ordered<String, V>, key: &str) -> &'m V {
     map.get(key).expect("a member's entry")
 }
 
 /// A matched group that asks for no unrelated conductors, named for a
 /// reason, with its members; and each member's own nets, its terminals'
-/// (`_intent_groups`).
+/// (`intent_groups`).
 pub type IntentGroups = (
     Vec<(String, Vec<String>)>,
     Ordered<String, BTreeSet<String>>,
@@ -97,8 +101,7 @@ pub type IntentGroups = (
 /// The matched groups that ask for no unrelated conductors, but those that
 /// the layout allows them over (`allow_unrelated_conductors`), each named
 /// for a reason, with its members that are MOSFETs of the schematic, of
-/// two or more; and each member's own nets, its terminals'
-/// (`_intent_groups`).
+/// two or more; and each member's own nets, its terminals'.
 pub fn intent_groups(request: &Request) -> IntentGroups {
     let allowed: Vec<BTreeSet<&str>> = request
         .stated
@@ -149,7 +152,7 @@ pub fn intent_groups(request: &Request) -> IntentGroups {
     (groups, own)
 }
 
-/// The MOSFETs of `module`, by name, as the Python's `mosfets` maps them.
+/// The MOSFETs of `module`, by name, in `statements::mosfets`' order.
 fn mosfets_of(module: &Module) -> Ordered<String, Mosfet> {
     let mut found = Ordered::new();
     for (name, mosfet) in statements::mosfets(module) {
@@ -164,8 +167,8 @@ fn mosfets_of(module: &Module) -> Ordered<String, Mosfet> {
 /// this lowering's problem, which is the discovery problem where the rows'
 /// offsets are free (`free`, of `names`) or there are none. Panics on
 /// pinned rows where the graph states equal coverage and no crossings are
-/// given, where the Python raises AssertionError, a bug's: a lowering on
-/// pinned rows is given the crossings that the discovery problem found.
+/// given, a bug: a lowering on pinned rows is given the crossings that the
+/// discovery problem found.
 pub fn classifying<'c>(
     graph: &Graph,
     crossings: Option<&'c BTreeSet<Crossing>>,
@@ -184,8 +187,8 @@ pub fn classifying<'c>(
     crossings
 }
 
-/// A statement's coverage as the Python's graph holds it, "none" or
-/// "equal": the decoding refuses any other (graph_messages.rs).
+/// A statement's coverage as a word, "none" or "equal", as a gate holds it
+/// (`Gate.coverage`): the decoding refuses any other (graph_messages.rs).
 fn coverage_word(coverage: &buffa::EnumValue<Coverage>) -> &'static str {
     match coverage.as_known() {
         Some(Coverage::EQUAL) => "equal",
@@ -194,8 +197,9 @@ fn coverage_word(coverage: &buffa::EnumValue<Coverage>) -> &'static str {
 }
 
 /// The crossing of `f`'s owner and layer of the band `band` (`Crossing`),
-/// its bottom and top exact, as the Python's ints: a message that takes it
-/// refuses it past 64 bits (`results::band_unheld`).
+/// its bottom and top exact, as every value derived from the request's
+/// coordinates is held: a message that takes it refuses it past 64 bits
+/// (`results::band_unheld`).
 fn crossing_of(f: &Footprint, band: &Band) -> Crossing {
     Crossing {
         owner: f.owner.clone(),
@@ -205,7 +209,7 @@ fn crossing_of(f: &Footprint, band: &Band) -> Crossing {
 }
 
 /// Where the routing crosses an edge of a gate of a group that asks for no
-/// unrelated conductors (`_Keeping.crossed_by`'s entries): the crossing's
+/// unrelated conductors (`Keeping::crossed_by`'s entries): the crossing's
 /// variable, the gate's edge and its axis, the sign of its depth (the
 /// variable less the edge), and the length of the member's gates that it
 /// covers a unit deep.
@@ -218,11 +222,11 @@ struct Crossed {
     length: i128,
 }
 
-/// What `kept_off`'s relations read and add as they go (`_Keeping`): the
-/// constraints; each member's gate area, and the area of it under the
-/// conductors of other nets drawn before the routing, of the groups that
-/// ask for no unrelated conductors; and the routing's crossings of their
-/// gates' edges, each a variable of the solve's (`crossed`), by member
+/// What `kept_off`'s relations read and add as they go: the constraints;
+/// each member's gate area, and the area of it under the conductors of
+/// other nets drawn before the routing, of the groups that ask for no
+/// unrelated conductors; and the routing's crossings of their gates'
+/// edges, each a variable of the solve's (`crossed`), by member
 /// (`crossed_by`).
 struct Keeping<'c, S: Solver + Clone> {
     constraints: &'c mut Constraints<S>,
@@ -340,9 +344,9 @@ fn cover(band: &[Gate], along: char, intent: bool) -> Ordered<String, i128> {
     out
 }
 
-/// `b >= a + distance` as `Constraints::add` takes it, of a distance that
-/// may pass 128 bits, as the Python's int: refused where `add` would refuse
-/// it, past the pinned variables' values and rounded up to the grid, in its
+/// `b >= a + distance` as `Constraints::add` takes it, of a distance held
+/// exactly, which may pass 128 bits: refused where `add` would refuse it,
+/// past the pinned variables' values and rounded up to the grid, in its
 /// words, where it passes what `add` computes in.
 fn add_wide<S: Solver + Clone>(
     constraints: &mut Constraints<S>,
@@ -373,8 +377,8 @@ fn add_wide<S: Solver + Clone>(
 }
 
 /// A row of the solve as the keep-off makes it, before the Constraints take
-/// it: each coefficient and bound exact, as the Python's ints, which
-/// `kept_rows` holds in the solve's 64 bits.
+/// it: each coefficient and bound exact, which `kept_rows` holds in the
+/// solve's 64 bits or refuses.
 #[derive(Clone, Debug)]
 struct WideRow {
     terms: Vec<(String, BigInt)>,
@@ -406,8 +410,7 @@ impl WideRow {
 
 /// `rows`, each refused where a coefficient or a bound of it passes the 64
 /// bits in which the solve holds a row, the first in their order, as the
-/// Python's `transient` refuses them (constraints.py's `kept_row`), in its
-/// words.
+/// crate `constraints`' `row` refuses one, in its words.
 fn kept_rows(rows: Vec<WideRow>) -> Result<Vec<Row>, Error> {
     let narrow = |v: &BigInt| v.to_i64().filter(|v| in_64_bits(i128::from(*v)));
     let mut kept = Vec::with_capacity(rows.len());
@@ -623,7 +626,7 @@ struct Given<'a> {
     crossings: Option<&'a BTreeSet<Crossing>>,
 }
 
-/// `member`'s gate, `rect`, moving with its row and its frame (`_gate_at`).
+/// `member`'s gate, `rect`, moving with its row and its frame.
 fn gate_at(
     member: &str,
     rect: &Rect,
@@ -665,10 +668,10 @@ fn spacing_shapes(shapes: &[Shape]) -> Vec<spacing::Shape<'_>> {
 }
 
 /// The gates that `graph`'s statements of the same metal hold the
-/// routing's metal over (`_stated_gates`): each member's channels among the
-/// shapes drawn before the routing; refused for a statement without a
-/// unique name, written wrongly, of no matched group, or of a member whose
-/// fingers aren't all drawn before the routing.
+/// routing's metal over: each member's channels among the shapes drawn
+/// before the routing; refused for a statement without a unique name,
+/// written wrongly, of no matched group, or of a member whose fingers
+/// aren't all drawn before the routing.
 fn stated_gates(
     request: &Request,
     graph: &Graph,
@@ -754,13 +757,12 @@ fn stated_gates(
     Ok(gates)
 }
 
-/// The area that `parts`, each within a gate's channel, cover together
-/// (`_union_held`), as the rules' `_core` measures it, in 128 bits; refused
-/// past them, in words that `what` begins, a value derived from the request
-/// that the lowering doesn't take (decisions/authored_routing.md, "The
-/// lowering's requests and its results ... are messages ..."). The crate
-/// `geometry` gives none exactly where the area passes them, as the
-/// Python's halves of a channel find it.
+/// The area that `parts`, each within a gate's channel, cover together,
+/// as the crate `geometry` measures it, in 128 bits; refused past them, in
+/// words that `what` begins, a value derived from the request that the
+/// lowering doesn't take (decisions/authored_routing.md, "The lowering's
+/// requests and its results, ... are messages ..."). The crate `geometry`
+/// gives none exactly where the area passes them.
 fn union_held(parts: &[Rect], what: &str) -> Result<BigInt, Error> {
     match geometry::union_area(parts) {
         Some(area) => Ok(BigInt::from(area)),
@@ -775,9 +777,9 @@ fn union_held(parts: &[Rect], what: &str) -> Result<BigInt, Error> {
 type Areas = (Ordered<String, BigInt>, Ordered<String, BigInt>);
 
 /// `gates` with the gates of the groups that ask for no unrelated
-/// conductors (`_intent_gates`); and each member's gate area and the area
-/// of it under the conductors of other nets that are drawn before the
-/// routing, which the routing's share of MP.10's 1 % leaves out.
+/// conductors; and each member's gate area and the area of it under the
+/// conductors of other nets that are drawn before the routing, which the
+/// routing's share of MP.10's 1 % leaves out.
 fn intent_gates(
     intent_groups: &[(String, Vec<String>)],
     own: &Ordered<String, BTreeSet<String>>,
@@ -845,8 +847,8 @@ fn intent_gates(
 }
 
 /// `gates` by band (`Band`), the gates of one statement, of one extent in y
-/// and of one row and frame, each from left to right (`_bands`). A gate's
-/// bottom and top move with one row (`gate_at`).
+/// and of one row and frame, each from left to right. A gate's bottom and
+/// top move with one row (`gate_at`).
 fn bands(gates: &[Gate]) -> Ordered<Band, Vec<Gate>> {
     let mut bands: Ordered<Band, Vec<Gate>> = Ordered::new();
     for gate in gates {
@@ -872,7 +874,7 @@ fn bands(gates: &[Gate]) -> Ordered<Band, Vec<Gate>> {
 }
 
 /// A choice of the same metal's, before it is stated: its options, its
-/// reason and the routing object that it keeps off a gate (`_Pending`).
+/// reason and the routing object that it keeps off a gate.
 type Pending = (Vec<Vec<Wide>>, String, String);
 
 /// A choice of the same metal's, before its routing object: its options,
@@ -881,12 +883,12 @@ type Choice = (Vec<Vec<Wide>>, String);
 
 /// A gate's member, its extent along the axis on which a shape that crosses
 /// it stands, from its frame or row, and how far across that axis the
-/// shape covers it, wherever it stands along the axis (`_Span`).
+/// shape covers it, wherever it stands along the axis.
 type Span = (String, i128, i128, i128);
 
 /// A shape of a fixed extent that crosses a band of a statement of equal
 /// coverage, the band, the axis along which the solve places it, and each
-/// gate that it can cover (`_Crossing`).
+/// gate that it can cover.
 #[derive(Clone, Debug)]
 struct CrossingShape {
     f: Footprint,
@@ -895,14 +897,14 @@ struct CrossingShape {
     spans: Vec<Span>,
 }
 
-/// `high >= low` as a difference `b >= a + distance`: a, b and the distance
-/// (`_before`).
+/// `high >= low` as a difference `b >= a + distance`: a, b and the
+/// distance.
 fn before<'e>(low: &'e Expr, high: &'e Expr) -> (&'e str, &'e str, i128) {
     (&low.variable, &high.variable, low.offset - high.offset)
 }
 
 /// `high >= low`, with `reason`, a difference of a choice's option, which
-/// names `owner`, the routing object that it keeps off (`_difference`).
+/// names `owner`, the routing object that it keeps off.
 fn difference(low: &Expr, high: &Expr, reason: &str, owner: &str) -> Wide {
     let (a, b, distance) = before(low, high);
     Wide::new(a, b, distance, reason, &[owner])
@@ -920,10 +922,10 @@ fn holds<S: Solver + Clone>(
 
 /// The choices that keep `f`, a footprint on a conductor that the matching
 /// test reads, off the gates of each of `bands` that the differences don't
-/// keep it off already (`_footprint_kept`): beside a band's gates or
-/// between two where it fits, below or above them, or on one side of each
-/// gate; or, under a statement of equal coverage, its crossing of the band
-/// (`crossing`, `crossed`).
+/// keep it off already: beside a band's gates or between two where it
+/// fits, below or above them, or on one side of each gate; or, under a
+/// statement of equal coverage, its crossing of the band (`crossing`,
+/// `crossed`).
 fn footprint_kept<S: Solver + Clone>(
     keeping: &mut Keeping<'_, S>,
     f: &Footprint,
@@ -1008,7 +1010,7 @@ fn footprint_kept<S: Solver + Clone>(
 
 /// The choice of `f`, which the differences hold across `band` in y, as a
 /// column over its row: beside its gates, or between two of them where it
-/// fits (`_beside_gates`).
+/// fits.
 #[allow(clippy::too_many_arguments)]
 fn beside_gates<S: Solver + Clone>(
     keeping: &mut Keeping<'_, S>,
@@ -1089,7 +1091,7 @@ fn beside_gates<S: Solver + Clone>(
 }
 
 /// The choice of `f`, which the differences hold across `band` in x, as a
-/// track along it: below its gates or above them (`_along_gates`).
+/// track along it: below its gates or above them.
 fn along_gates<S: Solver + Clone>(
     keeping: &mut Keeping<'_, S>,
     f: &Footprint,
@@ -1130,8 +1132,8 @@ fn along_gates<S: Solver + Clone>(
 }
 
 /// The choices of `f`, which the differences hold across `band` neither
-/// way, of a side of each of its gates that they don't keep it off already
-/// (`_off_each_gate`).
+/// way, of a side of each of its gates that they don't keep it off
+/// already.
 fn off_each_gate<S: Solver + Clone>(
     keeping: &mut Keeping<'_, S>,
     f: &Footprint,
@@ -1182,11 +1184,11 @@ fn off_each_gate<S: Solver + Clone>(
     Ok(choices)
 }
 
-/// `pending`, the choices that keep the routing off the gates, stated
-/// (`_stated_choices`): each with the options that the others leave it, as
-/// the rows are placed, replayed whole (`Constraints::freed`), for the room
-/// between the rows, where the rows move; where one can't hold, each stated
-/// whole, as the error asks for that room; and that one's conflict.
+/// `pending`, the choices that keep the routing off the gates, stated:
+/// each with the options that the others leave it, as the rows are placed,
+/// replayed whole (`Constraints::freed`), for the room between the rows,
+/// where the rows move; where one can't hold, each stated whole, as the
+/// error asks for that room; and that one's conflict.
 fn stated_choices<S: Solver + Clone>(
     constraints: &mut Constraints<S>,
     request: &Request,
@@ -1232,11 +1234,11 @@ fn stated_choices<S: Solver + Clone>(
     Ok(explained)
 }
 
-/// A conflict that propagating the choices found (`explained`'s), each row
-/// with its lower bound exact, as the Python's int: a choice's option's
-/// difference, in grid steps, less one, which `Constraints::one_of` holds in
-/// 64 bits, passes them at their least; the row holds it within them until
-/// `held` takes it.
+/// A conflict that propagating the choices found (`explained`'s), each
+/// row with its lower bound exact: a choice's option's difference, in grid
+/// steps, less one, which `Constraints::one_of` holds in 64 bits, passes
+/// them at their least; the row holds it within them until `held` takes
+/// it.
 #[derive(Clone, Debug)]
 struct Explained {
     rows: Vec<(Row, i128)>,
@@ -1269,7 +1271,7 @@ impl Explained {
     /// the request that the lowering doesn't take, refused where the
     /// program's failure would hold it (`passes::failed`), so that a caller
     /// that reads only the failure's crossings, as a room's search does,
-    /// reads them as before.
+    /// still reads them.
     fn held(self) -> (Conflict, Option<String>) {
         let unheld = self.rows.iter().find_map(|(row, lower)| {
             i64::try_from(*lower).is_err().then(|| {
@@ -1290,11 +1292,11 @@ impl Explained {
 type Propagated = (Vec<Vec<usize>>, Option<Explained>);
 
 /// The options of each of `pending`'s choices that the differences leave,
-/// by index, and the conflict of a choice that they leave none, if one is
-/// (`_propagated`): an option is ruled out where the differences rule one
-/// of its differences out (the greatest that they let its `b - a` be is
-/// less than its distance), and a choice left one option takes it, whose
-/// differences then rule out others', in rounds, as a unit propagates in a
+/// by index, and the conflict of a choice that they leave none, if one is:
+/// an option is ruled out where the differences rule one of its
+/// differences out (the greatest that they let its `b - a` be is less than
+/// its distance), and a choice left one option takes it, whose differences
+/// then rule out others', in rounds, as a unit propagates in a
 /// satisfiability solver, until none changes. The conflict shows each
 /// choice that it takes from, with each option's rows and what rules each
 /// out, through the options that the choices before it were left; one that
@@ -1372,9 +1374,9 @@ fn propagated<S: Solver + Clone>(
 }
 
 /// The rounds in which `propagated` rules choices' options out and takes
-/// the one option that a choice is left (`_Rounds`): what rules an option
-/// out in a round is the differences and the options taken before it,
-/// which explain each other in the order taken, never in a circle.
+/// the one option that a choice is left: what rules an option out in a
+/// round is the differences and the options taken before it, which explain
+/// each other in the order taken, never in a circle.
 struct Rounds<'a, S: Solver + Clone> {
     constraints: &'a Constraints<S>,
     pending: &'a [Pending],
@@ -1579,8 +1581,7 @@ impl<'a, S: Solver + Clone> Rounds<'a, S> {
 }
 
 /// Whether the differences rule `option` out: the greatest that they let
-/// one of its differences' `b - a` be is less than its distance
-/// (`_ruled_out`).
+/// one of its differences' `b - a` be is less than its distance.
 fn ruled_out<S: Solver + Clone>(
     constraints: &mut Constraints<S>,
     option: &[Wide],
@@ -1594,7 +1595,7 @@ fn ruled_out<S: Solver + Clone>(
     Ok(false)
 }
 
-/// `terms` without the origin, which is 0 (`_at_zero`).
+/// `terms` without the origin, which is 0.
 fn at_zero(terms: &[(&String, i64)]) -> Vec<(String, i64)> {
     terms
         .iter()
@@ -1603,7 +1604,7 @@ fn at_zero(terms: &[(&String, i64)]) -> Vec<(String, i64)> {
         .collect()
 }
 
-/// A gate as a constraint's reason names it (`_gate_named`).
+/// A gate as a constraint's reason names it.
 fn gate_named(gate: &Gate) -> String {
     let c = &gate.channel;
     format!(
@@ -1615,7 +1616,7 @@ fn gate_named(gate: &Gate) -> String {
 }
 
 /// The members whose gates `band` holds, in its order, as a reason lists
-/// them: `M1`, `M1 and M2`, `M1, M0 and M2` (`_listed_members`).
+/// them: `M1`, `M1 and M2`, `M1, M0 and M2`.
 fn listed_members(band: &[Gate]) -> String {
     let mut members: Vec<&str> = Vec::new();
     for g in band {
@@ -1631,11 +1632,11 @@ fn listed_members(band: &[Gate]) -> String {
 }
 
 /// How `f` crosses `band`, where the solve can place it for a statement of
-/// equal coverage (`_crossing`): a shape of a fixed width whose overlap
-/// with the gates in y the differences fix, as a column across the band or
-/// one that ends at a point in it, placed along x, from the gates' frame;
-/// or one of a fixed height whose overlap with each gate in x they fix, as
-/// a track along the band, placed along y, from their row. Its area over a
+/// equal coverage: a shape of a fixed width whose overlap with the gates in
+/// y the differences fix, as a column across the band or one that ends at
+/// a point in it, placed along x, from the gates' frame; or one of a fixed
+/// height whose overlap with each gate in x they fix, as a track along the
+/// band, placed along y, from their row. Its area over a
 /// gate is then linear in where it stands along that axis, between the
 /// points where its edges meet the gate's. None where neither holds, which
 /// the statement keeps off the gates.
@@ -1690,7 +1691,7 @@ fn crossing_shape<S: Solver + Clone>(
 
 /// Where `edge` stands from `reference`, clamped to `low` and `high`, if
 /// the differences fix it so: None where it can stand on either side of a
-/// point between them (`_clamped`).
+/// point between them.
 fn clamped<S: Solver + Clone>(
     constraints: &mut Constraints<S>,
     edge: &Expr,
@@ -1714,8 +1715,7 @@ fn clamped<S: Solver + Clone>(
 }
 
 /// `constraints` with each statement of equal coverage held over its
-/// gates, by the shapes that cross them (`_equal_statements`,
-/// `covered_equally`).
+/// gates, by the shapes that cross them (`covered_equally`).
 fn equal_statements<S: Solver + Clone>(
     constraints: &mut Constraints<S>,
     graph: &Graph,
@@ -1746,10 +1746,10 @@ fn equal_statements<S: Solver + Clone>(
     Ok(())
 }
 
-/// What `covered_equally` states as it goes (`_Shares`): its rows, their
-/// auxiliary variables, those that others determine, and by conductor and
-/// member the area of its gates covered wherever the shapes stand
-/// (`fixed`) and each place's variable's coefficient in it (`moving`).
+/// What `covered_equally` states as it goes: its rows, their auxiliary
+/// variables, those that others determine, and by conductor and member the
+/// area of its gates covered wherever the shapes stand (`fixed`) and each
+/// place's variable's coefficient in it (`moving`).
 #[derive(Default)]
 struct Shares {
     rows: Vec<WideRow>,
@@ -1785,13 +1785,13 @@ fn covered_area(
 }
 
 /// `constraints` that hold the equal coverage of statement `name`, the
-/// graph's `number`, which names its variables, over `members`' `gates`
-/// (`_covered_equally`): on each conductor that the matching test reads,
-/// the members' shares of their gate area under metal within its tolerance
-/// of each other (`statements::EQUAL_METAL`). A member's share is the area
-/// of its gates under the shapes drawn before the routing, which move with
-/// the gates, and under the shapes that cross a band of them, `crossing`,
-/// which the solve places along an axis (`crossing_shape`). Between the
+/// graph's `number`, which names its variables, over `members`' `gates`:
+/// on each conductor that the matching test reads, the members' shares of
+/// their gate area under metal within its tolerance of each other
+/// (`statements::EQUAL_METAL`). A member's share is the area of its gates
+/// under the shapes drawn before the routing, which move with the gates,
+/// and under the shapes that cross a band of them, `crossing`, which the
+/// solve places along an axis (`crossing_shape`). Between the
 /// points at which an edge of such a shape meets an edge of a gate, the
 /// area that it covers of each member's gates is linear in where it
 /// stands: which of the places between two such points it stands in is a
@@ -1869,9 +1869,9 @@ fn covered_equally<S: Solver + Clone>(
 }
 
 /// The `k`th shape that crosses the gates of statement `name`, the graph's
-/// `number`, as rows of the solve (`_crossing_stated`): the places where it
-/// may stand, one of which it stands in, and where it stands from its frame
-/// or row, each member's covered area linear in them.
+/// `number`, as rows of the solve: the places where it may stand, one of
+/// which it stands in, and where it stands from its frame or row, each
+/// member's covered area linear in them.
 #[allow(clippy::too_many_arguments)]
 fn crossing_stated<S: Solver + Clone>(
     constraints: &mut Constraints<S>,
@@ -1984,9 +1984,9 @@ fn crossing_stated<S: Solver + Clone>(
     Ok(())
 }
 
-/// Where `f`, which crosses `band`, stands along `axis` (`_crossing_axis`):
-/// its variable, the band's frame or row, its edges' offsets about its
-/// point, and where it crosses, as a report says it.
+/// Where `f`, which crosses `band`, stands along `axis`: its variable,
+/// the band's frame or row, its edges' offsets about its point, and where
+/// it crosses, as a report says it.
 fn crossing_axis(f: &Footprint, band: &[Gate], axis: char) -> (String, String, i128, i128, String) {
     let listed = listed_members(band);
     if axis == 'x' {
@@ -2019,7 +2019,7 @@ fn crossing_axis(f: &Footprint, band: &[Gate], axis: char) -> (String, String, i
 
 /// The least that the differences let `at` stand from `reference`, and the
 /// points between that and the most where an edge of the shape meets an
-/// edge of a gate (`_crossing_points`).
+/// edge of a gate.
 fn crossing_points<S: Solver + Clone>(
     constraints: &mut Constraints<S>,
     at: &str,
@@ -2050,7 +2050,7 @@ fn crossing_points<S: Solver + Clone>(
 
 /// The area of `member`'s gates under a shape that crosses them, `off0` to
 /// `off1` about its point, where it stands at `point` from the frame or
-/// row, in grid units squared (`_covered_at`).
+/// row, in grid units squared.
 fn covered_at(
     point: i128,
     member: &str,
@@ -2069,7 +2069,7 @@ fn covered_at(
     total.div_floor(&(BigInt::from(grid) * BigInt::from(grid)))
 }
 
-/// `point` from the frame or row, as a report says it (`_where`).
+/// `point` from the frame or row, as a report says it.
 fn where_at(point: i128, axis: char, reference: &str) -> String {
     if reference == "$zero" {
         return format!("{axis} = {} um", um(point));
@@ -2095,7 +2095,7 @@ struct Place<'a> {
 
 /// The places between `points` where the `k`th crossing may stand, each how
 /// far it stands past its start and a binary of its being there, each
-/// member's covered area linear in them (`_places_stated`).
+/// member's covered area linear in them.
 fn places_stated(
     place: &Place<'_>,
     points: &[i128],
@@ -2161,7 +2161,9 @@ fn places_stated(
     Ok((places, inside))
 }
 
-/// Python's float of an int: the double nearest `value`, ties to the even.
+/// The double nearest `value`, ties to the even, as Python's `float` of an
+/// int gives it: the keep-off's words write an area in um2 as Python
+/// writes `area / 1e6`, as they write the rest.
 fn to_float(value: &BigInt) -> f64 {
     let magnitude = value.magnitude();
     let bits = magnitude.bits();
@@ -2189,7 +2191,7 @@ fn to_float(value: &BigInt) -> f64 {
 
 /// The rows that hold the shares of statement `name`'s `members` of their
 /// gate area under each conductor within the tolerance of each other, as
-/// linear in where the crossings stand (`_shares_held`).
+/// linear in where the crossings stand.
 fn shares_held(
     name: &str,
     members: &[String],
@@ -2285,10 +2287,10 @@ fn shares_held(
 }
 
 /// `sum(terms) = constant`, `constant` in database units, as a row of the
-/// solve states it (`_relative`): each variable once, the pinned ones and
-/// the origin moved to the constant, which is in grid units. Refused, in
-/// the words that `off_grid` gives, where the constant is off the grid, as
-/// what the request places is.
+/// solve states it: each variable once, the pinned ones and the origin
+/// moved to the constant, which is in grid units. Refused, in the words
+/// that `off_grid` gives, where the constant is off the grid, as what the
+/// request places is.
 fn relative<S: Solver + Clone>(
     constraints: &Constraints<S>,
     terms: &[(String, BigInt)],
@@ -2317,10 +2319,10 @@ fn relative<S: Solver + Clone>(
     ))
 }
 
-/// Why `member`'s gates' budget of MP.10's 1 % is off the grid
-/// (`_off_grid_edges`): the edges of theirs that the routing crosses that
-/// are off it, each where it stands, from its row or frame, or, where that
-/// is pinned, as placed (`budgets`).
+/// Why `member`'s gates' budget of MP.10's 1 % is off the grid: the edges
+/// of theirs that the routing crosses that are off it, each where it
+/// stands, from its row or frame, or, where that is pinned, as placed
+/// (`budgets`).
 fn off_grid_edges<S: Solver + Clone>(
     constraints: &Constraints<S>,
     member: &str,
@@ -2355,7 +2357,7 @@ fn off_grid_edges<S: Solver + Clone>(
 
 /// `keeping`'s constraints with each member's gates under the routing's
 /// crossings, with what is drawn over them before it, within MP.10's 1 % of
-/// their area (`_budgets`).
+/// their area.
 fn budgets<S: Solver + Clone>(keeping: &mut Keeping<'_, S>) -> Result<(), Error> {
     let grid = BigInt::from(keeping.grid);
     let mut rows: Vec<WideRow> = Vec::new();

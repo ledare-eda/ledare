@@ -1,8 +1,8 @@
-//! A row's variables read as points and as the cell's edges, each as
-//! metric.py reads them, from a scratch run of it when the crate `metric`
-//! held them; and what a conflict's text reads of it, a choice's binary's
-//! option, its excess and the rows that it shows, each metric.py's in a
-//! scratch run.
+//! A row's variables read as points and as the cell's edges; and what a
+//! conflict's text reads of it, a choice's binary's option, its excess and
+//! the rows that it shows: each held to values recorded from metric.py,
+//! which reads them on the caller's side, so that a change that moves one
+//! reads a conflict otherwise than its text does.
 
 use super::*;
 
@@ -137,12 +137,12 @@ fn a_conflicts_excess_and_the_rows_that_its_text_shows() {
 
 #[test]
 fn a_conflict_whose_text_cant_be_written_says_why() {
-    // metric.py's answers: the excess that its factors add up to, in nm,
-    // at the least past a float's range in um and a nm short of it; a
-    // factor of 10^4300, more than 4300 digits, and one short of it; the
-    // excess first, as the text's head says it before its rows; and none
-    // where the text says neither, without factors, stopped, choosing or
-    // off the grid.
+    // As metric.py's `Conflict.unwritable` answers: the excess that its
+    // factors add up to, in nm, at the least past a float's range in um and
+    // a nm short of it; a factor of 10^4300, more than 4300 digits, and one
+    // short of it; the excess first, as the text's head says it before its
+    // rows; and none where the text says neither, without factors, stopped,
+    // choosing or off the grid.
     let past = past_float();
     let conflict = |factors: Vec<BigInt>, lowers: &[i64]| Conflict {
         rows: lowers

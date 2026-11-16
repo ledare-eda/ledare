@@ -1,17 +1,19 @@
-//! The graph's footprints and relations in one lowering's solve, in Rust
-//! (proposals/lowering_in_rust.md, step 6): graph_footprints.py's
-//! `assembled`, the pads at each node and of each choice (`Pads`), the
-//! segments' and the straight runs' footprints and what they join, the
-//! pins' windows, the anchors, the cell's edges, the extents, the orders and
-//! the accesses' bounds, in the graph's order, which the Python's calls
-//! follow one for one. Its mappings keep their order of insertion, as the
-//! Python's dicts do (`exact::Ordered`). Each refusal is the Python's, in
-//! its words, the first that it meets. Its arithmetic on a request's
-//! coordinates is exact, as the Python's ints are; a value derived from the
-//! request that passes 64 bits where a 64-bit type takes it is refused
-//! there, in the Python's words: a difference where the Constraints hold it
+//! The graph's footprints and relations in one lowering's solve
+//! (`assembled`): the pads at each node and of each choice (`Pads`), the
+//! segments' and the straight runs' footprints and what they join, the pins'
+//! windows, the anchors, the cell's edges, the extents, the orders and the
+//! accesses' bounds, each in the graph's order. Its mappings keep their order
+//! of insertion (`exact::Ordered`), never a hash's, as the order reaches the
+//! solve's rows, its tie-breaks and the refusals (decisions.md, "Results are
+//! reproducible, ..."; decisions/authored_routing.md, "The metric solve
+//! breaks its ties in the graph's order"). Each refusal is the first that it
+//! meets. Its arithmetic on a request's coordinates is exact, in i128; a
+//! value derived from the request that passes 64 bits where a 64-bit type
+//! takes it is refused there, a restriction of the input
+//! (decisions/authored_routing.md, "The lowering's requests and its results,
+//! ... are messages ..."): a difference where the Constraints hold it
 //! (`Constraints::add`), and a via's regions and a rail window's middle
-//! before the rules' `_core` takes them.
+//! before the rules take them.
 
 use std::cell::RefCell;
 use std::collections::{BTreeSet, HashMap};
@@ -35,7 +37,7 @@ use tech::{LeastRows, Tech};
 use via_rows::{OptionRows, Pick};
 
 /// Why the graph's relations can't be assembled: the lowering's refusal,
-/// in the Python's words (`LayoutError`); an UnspecifiedGeometry; the
+/// in its own words (`LayoutError`); an UnspecifiedGeometry; the
 /// relations' own failure, a ConstraintError (a reflection off the grid);
 /// or the rules' (`TechError`).
 #[derive(Clone, Debug, PartialEq)]
@@ -106,8 +108,8 @@ impl From<devices::Error> for Error {
     fn from(error: devices::Error) -> Error {
         match error {
             devices::Error::Tech(error) => Error::Rules(error),
-            // The Python's own exceptions of the devices, a bug's, which no
-            // via's pads raise on the rules.
+            // The devices' own errors, a bug's, which no via's pads raise on
+            // the rules once `pads_drawable` has held them.
             other => panic!("{other}"),
         }
     }
@@ -129,14 +131,13 @@ impl From<widths::Error> for Error {
 /// ways, the squares within its pin that its first cut keeps by option,
 /// its footprints and the edges that the solve places where the options
 /// differ, what of `caps` its options' pads are, and the nodes that hold
-/// them; the metals that each node reaches (`layers`) (`_Pads`).
+/// them; the metals that each node reaches (`layers`).
 #[derive(Clone, Debug)]
 pub struct Pads {
     pub caps: Ordered<String, Vec<Shape>>,
     /// Of each node's `caps`, by place, whether it is a pad of a via whose
-    /// cuts the solve chooses, its first option's: the Python's
-    /// `choice_ids`, which holds those shapes by their identity, as two
-    /// equal shapes may be of different vias.
+    /// cuts the solve chooses, its first option's: by place rather than by
+    /// the shape, as two equal shapes may be of different vias.
     choice_caps: HashMap<String, Vec<bool>>,
     pub chosen_of: Ordered<String, (CutChoice, BTreeSet<String>)>,
     pub layers: HashMap<String, BTreeSet<String>>,
@@ -150,10 +151,9 @@ pub struct Pads {
 
 impl Pads {
     /// `shape` among `node`'s pads, last; `chosen` where it is a pad of a
-    /// via whose cuts the solve chooses (`choice_ids`).
+    /// via whose cuts the solve chooses.
     fn push(&mut self, node: &str, shape: Shape, chosen: bool) {
-        // Python's KeyError where `caps` doesn't hold the node: it holds
-        // every node.
+        // `caps` holds every node; one that it doesn't is a bug.
         self.caps.get_mut(node).expect("a node's pads").push(shape);
         self.choice_caps
             .entry(node.to_string())
@@ -162,8 +162,7 @@ impl Pads {
     }
 
     /// Whether `node`'s `index`th pad is one of a via whose cuts the solve
-    /// chooses, by its first option (`id(s) in choice_ids`). Each pad is
-    /// marked as it is pushed.
+    /// chooses, by its first option. Each pad is marked as it is pushed.
     pub fn of_choice(&self, node: &str, index: usize) -> bool {
         self.choice_caps
             .get(node)
@@ -209,10 +208,10 @@ impl Pads {
     }
 
     /// The pads at each node of the vias whose cuts the solve chooses as
-    /// `chosen` draws them (`_chosen_pads`' `caps`): each node's other pads,
-    /// in their order, then each via's of its chosen option, those at the
-    /// via whole and those of the metals that another node reaches. None of
-    /// them is a first option's pad any longer.
+    /// `chosen` draws them: each node's other pads, in their order, then
+    /// each via's of its chosen option, those at the via whole and those of
+    /// the metals that another node reaches. None of them is a first
+    /// option's pad any longer.
     pub fn choose(&mut self, chosen: &Ordered<String, usize>) {
         let at: Vec<(String, Vec<String>)> = self
             .choice_at
@@ -301,8 +300,8 @@ impl<S: Solver + Clone> Assembled<'_, '_, S> {
     }
 
     /// `shape`, `owner`'s, drawn before the routing, moving with its row
-    /// and its frame (`moving`, `_shape_moving`), where the constraints
-    /// don't pin them.
+    /// and its frame (`placing::moving`), where the constraints don't pin
+    /// them.
     pub fn moving(&self, held: &RowsHeld, owner: &str, shape: &Shape) -> Footprint {
         placing::moving(
             &self.constraints.pinned,
@@ -315,8 +314,8 @@ impl<S: Solver + Clone> Assembled<'_, '_, S> {
     }
 }
 
-/// `difference` stated (`constraints.add(*difference)`), refused where the
-/// Constraints would hold it past their 64 bits.
+/// `difference` stated (`Constraints::add`), refused where the Constraints
+/// would hold it past their 64 bits.
 fn add<S: Solver + Clone>(
     constraints: &mut Constraints<S>,
     difference: &Wide,
@@ -332,20 +331,20 @@ fn add<S: Solver + Clone>(
     Ok(())
 }
 
-/// The names of a relation, as the Python's tuples of them.
+/// The names of a relation, in their order.
 fn names(of: &[&str]) -> Vec<String> {
     of.iter().map(|n| n.to_string()).collect()
 }
 
-/// `name`'s value in `map`. Panics where it has none, where the Python
-/// raises KeyError: the reading holds every node's.
+/// `name`'s value in `map`. Panics where it has none, a bug: the reading
+/// holds every node's.
 fn of<'m, V>(map: &'m Ordered<String, V>, name: &str) -> &'m V {
     map.get(name)
         .unwrap_or_else(|| panic!("{name}, a KeyError in the Python"))
 }
 
-/// A via's pads as the rules draw them, of no known source, as the
-/// Python's `Shape(layer, rect, net)`.
+/// A via's pads as the rules draw them, of no known source
+/// (`Shape::new`).
 fn shapes_of(drawn: Vec<devices::Shape>) -> Vec<Shape> {
     drawn
         .into_iter()
@@ -353,10 +352,9 @@ fn shapes_of(drawn: Vec<devices::Shape>) -> Vec<Shape> {
         .collect()
 }
 
-/// `regions`, by cut, that via `n`'s cuts fill, as the rules' `_core` takes
-/// them (`_regions_held`): refused where an edge of one passes the 64 bits
-/// in which it takes a rectangle, before it takes them, in the Python's
-/// words.
+/// `regions`, by cut, that via `n`'s cuts fill, as the rules take them:
+/// refused where an edge of one passes the 64 bits in which they take a
+/// rectangle, before they take them.
 fn regions_held(n: &Via, regions: &Ordered<String, Region>) -> Result<Vec<(String, Rect)>, Error> {
     regions
         .iter()
@@ -373,9 +371,11 @@ fn regions_held(n: &Via, regions: &Ordered<String, Region>) -> Result<Vec<(Strin
 }
 
 /// Via `n` whose pads `primitives::via` could compute past the 64 bits in
-/// which the rules take their area, where it panicked, refused before it
-/// computes them, in the Python's words (`_pads_held`): a bound that covers
-/// each of its sums, from its stack's largest figures, rather than its own.
+/// which the rules take their area, refused before it computes them, a
+/// restriction of the input (decisions/authored_routing.md, "The lowering's
+/// requests and its results, ... are messages ..."): a bound that covers
+/// each of its sums, from its stack's largest figures, rather than an exact
+/// condition, which would copy its sums and change with them.
 /// Its pads stand within half a cut's size, an enclosure of one of its cuts
 /// by a rule, a figure of `around`, half a conductor's least width and two
 /// grid steps, the largest of each, and a nm, of its point, and the
@@ -446,20 +446,19 @@ fn pads_held(
 }
 
 /// Refuse via `n` whose pads `primitives::via` would draw empty, or whose
-/// cuts in a region it would count at a pitch of 0, its errors, which the
-/// Python's `_core` raises as ValueError and ZeroDivisionError, before it
-/// draws them, a request's descriptor that the decoding takes
-/// (`_pads_drawable`). As it draws each cut of the stack in turn, at the
-/// via's point: a cut of no size or less; its region (`regions`) of which
-/// the inset by which the pads hold the cuts (`primitives::array_inset`)
-/// leaves nothing; a pitch of 0, the array's among them, where the region
-/// holds a cut; and each conductor's pad, which an enclosure below 0
-/// empties, the rules' of the cuts, which stand alone or as the array that
-/// the region holds, or the PDK's figure for a matched device's cuts
-/// (`around`). Each is refused where `primitives::via` would fail, under
-/// exactly its condition, in its order, and every rule that it reads before
-/// is read in turn, so that its rules' error comes first where it would (a
-/// conductor of no least width before a later pad left empty).
+/// cuts in a region it would count at a pitch of 0, its own errors, which the
+/// lowering takes as a bug's, before it draws them, a request's descriptor
+/// that the decoding takes. As it draws each cut of the stack in turn, at the
+/// via's point: a cut of no size or less; its region (`regions`) of which the
+/// inset by which the pads hold the cuts (`primitives::array_inset`) leaves
+/// nothing; a pitch of 0, the array's among them, where the region holds a
+/// cut; and each conductor's pad, which an enclosure below 0 empties, the
+/// rules' of the cuts, which stand alone or as the array that the region
+/// holds, or the PDK's figure for a matched device's cuts (`around`). Each is
+/// refused where `primitives::via` would fail, under exactly its condition,
+/// in its order, and every rule that it reads before is read in turn, so that
+/// its rules' error comes first where it would (a conductor of no least width
+/// before a later pad left empty).
 fn pads_drawable(
     tech: &Tech,
     n: &Via,
@@ -542,10 +541,10 @@ fn pads_drawable(
 }
 
 /// How wide and how tall `primitives::via` draws the array of `cut`'s cuts
-/// in a region `w` by `h` inside its pads' inset (`primitives::cuts`,
-/// `_array_extent`): as many as fit at the cut's space, or at its array's
-/// where they are an array, each count at least one; refused at a pitch of
-/// 0, where it would divide by it.
+/// in a region `w` by `h` inside its pads' inset (`primitives::cuts`): as
+/// many as fit at the cut's space, or at its array's where they are an
+/// array, each count at least one; refused at a pitch of 0, where it would
+/// divide by it.
 fn array_extent(
     n: &Via,
     cut: &pdk_rust_proto::ledare::Cut,
@@ -576,7 +575,7 @@ fn array_extent(
     Ok((size + (columns - 1) * pitch, size + (rows - 1) * pitch))
 }
 
-/// What `_pads` gives besides the pads: the access landings that a small
+/// What `pads` gives besides the pads: the access landings that a small
 /// native gate pad sizes, by the pin's layer; the first vias above a
 /// matched device's metal, with how far their first cut's pads enclose it,
 /// and the squares that it keeps within each pin (`matched_vias`); and the
@@ -589,8 +588,7 @@ struct Padded {
 }
 
 /// The pads at each node, none yet, and of the vias of `choices` (`Pads`);
-/// what `Padded` holds; and each choice's options' rows, none yet
-/// (`_pads`).
+/// what `Padded` holds; and each choice's options' rows, none yet.
 fn pads(
     read: &Read,
     pins: &Ordered<String, Shape>,
@@ -677,13 +675,13 @@ fn pads(
 }
 
 /// A via's pads, the layer of the native pin whose landing it sizes, and
-/// the regions that its cuts fill with arrays (`_via_pads`).
+/// the regions that its cuts fill with arrays.
 type ViaPads = (Vec<Shape>, Option<String>, Ordered<String, widths::Region>);
 
 /// Via `n`'s pads, its first option's where the solve chooses its cuts,
 /// with its pads for each of the kind's ways and by option (`pad_sets`);
 /// the layer of the native pin whose landing it sizes, if it does; and the
-/// regions that its cuts fill with arrays (`_via_pads`).
+/// regions that its cuts fill with arrays.
 fn via_pads(read: &Read, pad_sets: &mut Pads, n: &Via, padded: &Padded) -> Result<ViaPads, Error> {
     let tech = read.tech;
     let alias = of(&read.alias, &n.name);
@@ -788,7 +786,8 @@ fn via_pads(read: &Read, pad_sets: &mut Pads, n: &Via, padded: &Padded) -> Resul
     Ok((pads, sized, regions))
 }
 
-/// The area of `r`, exact, as the Python's int of two spans.
+/// The area of `r`, exact: the product of its two spans, each below 2^64,
+/// in u128, which holds every such product.
 fn area(r: &Rect) -> u128 {
     let span = |low: i64, high: i64| (i128::from(high) - i128::from(low)).unsigned_abs();
     span(r.x0, r.x1) * span(r.y0, r.y1)
@@ -797,7 +796,7 @@ fn area(r: &Rect) -> u128 {
 /// Via `n`'s `pads` as footprints and at the nodes that hold them, by
 /// option where the solve chooses its cuts, at its pin or junction and on
 /// its track; and why its pads are as wide as they are, and whether a
-/// landing's pad meets its pin's native area (`_via_placed`).
+/// landing's pad meets its pin's native area.
 #[allow(clippy::too_many_arguments)]
 fn via_placed<S: Solver + Clone>(
     read: &mut Read,
@@ -930,7 +929,7 @@ fn via_placed<S: Solver + Clone>(
 }
 
 /// Why each point at the end of a wire of a stated width is as wide as it
-/// is, where nothing else says (`read.widened_by`, `_ends_widened`).
+/// is, where nothing else says (`read.widened_by`).
 fn ends_widened(read: &mut Read) {
     if read.stated.is_empty() {
         return;
@@ -963,8 +962,7 @@ fn ends_widened(read: &mut Read) {
 }
 
 /// Each segment's relations, along and across, its length in the
-/// objective, its pads at its ends (`pad_sets.caps`) and its footprint
-/// (`_segment_footprints`).
+/// objective, its pads at its ends (`pad_sets.caps`) and its footprint.
 fn segment_footprints<S: Solver + Clone>(
     read: &Read,
     pad_sets: &mut Pads,
@@ -1069,7 +1067,7 @@ type RunKey = (String, bool, i128, Vec<Rect>, Vec<Rect>);
 
 /// How long `run` must be between the pads `before` and `after` it
 /// (`graph_rows::least_length`), held in `least_lengths` by what it
-/// depends on (`_run_length`).
+/// depends on.
 fn run_length(
     tech: &Tech,
     least_lengths: &mut HashMap<RunKey, i128>,
@@ -1101,8 +1099,7 @@ fn run_length(
 
 /// `footprints` with each straight run's segments as one footprint, each
 /// run as long as its pads' area needs, by option where the solve chooses
-/// its pads (`site_picks`); and each segment's own footprint
-/// (`_run_footprints`).
+/// its pads (`site_picks`); and each segment's own footprint.
 fn run_footprints<S: Solver + Clone>(
     read: &Read,
     pad_sets: &Pads,
@@ -1192,8 +1189,7 @@ fn run_footprints<S: Solver + Clone>(
                     .of(pick)
                     .push(Wide::new(&from, &to, length, &area, &run_refs));
             }
-            // Python's ValueError of `min` where no pick is free: every
-            // group gives one at least.
+            // Every group gives a free pick at least, so `least` is set.
             least.expect("a free pick")
         } else {
             run_length(
@@ -1243,7 +1239,7 @@ fn run_footprints<S: Solver + Clone>(
 /// What each of `footprints` is joined to of the metal that it may
 /// overlap: a landing's pad on its track's layer, the track's run, and a
 /// run's ends, the run; and the landings refused that the rules keep from
-/// their tracks' cuts (`unstacked`) (`_joins`).
+/// their tracks' cuts (`unstacked`).
 fn joins(read: &Read, footprints: &mut [Footprint]) -> Result<(), Error> {
     // A landing's pad on its track's layer is the track's metal: joined to
     // the track's run, to its ends, and, through the run, to the other pads
@@ -1295,7 +1291,7 @@ fn joins(read: &Read, footprints: &mut [Footprint]) -> Result<(), Error> {
             }
         }
         if !joins.is_empty() {
-            // As the Python makes the footprint again, of no fill's objects.
+            // Joined, the footprint is of no fill's objects (`of`).
             f.joins.extend(joins);
             f.of = Vec::new();
         }
@@ -1314,9 +1310,8 @@ fn joins(read: &Read, footprints: &mut [Footprint]) -> Result<(), Error> {
 /// the pin's point, `native`, exact): its terminal shrunk by them, across
 /// the rows from the row's offset, which the pin moves with, across the
 /// frames from its frame's; with `centred`, at its middle across a rail,
-/// whose height a conflict says (`rail`) (`_window`). Refused where that
-/// middle passes the 64 bits in which the rules' `_core` takes it, before it
-/// takes it, in the Python's words.
+/// whose height a conflict says (`rail`). Refused where that middle passes
+/// the 64 bits in which the rules take it, before they take it.
 fn window(
     tech: &Tech,
     held_rows: &RowsHeld,
@@ -1356,8 +1351,8 @@ fn window(
     ] {
         let at = i128::from(held_rows.rows_at.get(base).copied().unwrap_or(0));
         if centred && axis == "y" && low < high {
-            // The rules' `_core` takes the middle in 64 bits: refused past
-            // them, before it takes it.
+            // The rules take the middle in 64 bits (`Tech::snap_down`):
+            // refused past them, before they take it.
             let middle = floor_div_wide(low + high, 2);
             let Ok(taken) = i64::try_from(middle) else {
                 return Err(via_rows::Error::Layout(format!(
@@ -1413,7 +1408,7 @@ fn window(
 }
 
 /// Each pin's window, which holds what lands on it, by option where the
-/// solve chooses the cuts of what lands on it (`pin_windows`, `_windows`).
+/// solve chooses the cuts of what lands on it (`pin_windows`).
 fn windows<S: Solver + Clone>(
     read: &Read,
     held_rows: &RowsHeld,
@@ -1495,7 +1490,7 @@ fn windows<S: Solver + Clone>(
 }
 
 /// Each node where `anchors` holds it, across the rows from its pin's
-/// row's offset, across the frames from its frame's (`_anchored_nodes`).
+/// row's offset, across the frames from its frame's.
 fn anchored_nodes<S: Solver + Clone>(
     read: &Read,
     held_rows: &RowsHeld,
@@ -1528,7 +1523,7 @@ fn anchored_nodes<S: Solver + Clone>(
 }
 
 /// The cell's edges, beyond every node's pads, by option where the solve
-/// chooses them (`edges`, `_cell_edges`).
+/// chooses them (`edges`).
 fn cell_edges<S: Solver + Clone>(
     read: &Read,
     held_rows: &RowsHeld,
@@ -1613,7 +1608,7 @@ fn cell_edges<S: Solver + Clone>(
 /// apart (`OrderSpaces`): a node's pads, a segment's own and its ends', and
 /// an object's box, which moves with its row and frame; and each segment's
 /// own, which an order of its items' own shapes keeps apart
-/// (`SpatialOrder.own`) (`_extents`).
+/// (`SpatialOrder.own`).
 type Extents = (
     Ordered<String, Vec<Footprint>>,
     Ordered<String, Vec<Footprint>>,
@@ -1717,7 +1712,7 @@ fn extents(
 /// reaching ends' pulls, which break the solve's ties after the cell's
 /// edges; the space that a layerless object keeps, what the orders keep
 /// apart by, and the orders that the layout states of those that a picture
-/// leaves open (`held_orders`) (`_orders`).
+/// leaves open (`held_orders`).
 #[allow(clippy::too_many_arguments)]
 fn orders<'a, S: Solver + Clone>(
     read: &'a Read,
@@ -1731,7 +1726,7 @@ fn orders<'a, S: Solver + Clone>(
 ) -> Result<(i64, OrderSpaces<'a>, Vec<SpatialOrder>), Error> {
     let tech = read.tech;
     // The space that a layerless object keeps from everything, as the
-    // layout draws two nets' shapes apart (`Tech.drawn_space`).
+    // layout draws two nets' shapes apart (`Tech::drawn_space`).
     let mut default_space: Option<i64> = None;
     for s in &read.graph.segments {
         let space = tech.drawn_space(&s.layer, None, LeastRows::default())?;
@@ -1788,7 +1783,7 @@ fn orders<'a, S: Solver + Clone>(
 
 /// The accesses whose cuts the solve chooses, with their choices; and what
 /// the accesses' bounds by native metal in their lanes read
-/// (`graph_rows::Lanes`) (`_accesses_bounded`).
+/// (`graph_rows::Lanes`).
 fn accesses_bounded<'a>(
     read: &'a Read,
     held_rows: &'a RowsHeld,
@@ -1836,7 +1831,7 @@ fn accesses_bounded<'a>(
 
 /// The variables that a lowering's Constraints pin (`assembled`): each
 /// row's and frame's offset that the solve doesn't decide, at its value, in
-/// the rows' order, as the Python's dict keeps them.
+/// the rows' order, as `rows_at` keeps them.
 pub fn pinned(held_rows: &RowsHeld) -> Vec<(String, i64)> {
     held_rows
         .rows_at
@@ -1852,8 +1847,8 @@ pub fn pinned(held_rows: &RowsHeld) -> Vec<(String, i64)> {
 /// where `completing` (`held_orders`) (`assembled`). It sets in `read` why
 /// a via's or a wire's end's pads are as wide as they are
 /// (`widened_by`), and the landings' pads that meet their pins' native area
-/// (`native_area`), as the Python's does, before what it gives borrows
-/// `read`. Its Constraints solve by `solver`.
+/// (`native_area`), before what it gives borrows `read`. Its Constraints
+/// solve by `solver`.
 pub fn assembled<'a, 'r, S: Solver + Clone>(
     read: &'a mut Read<'r>,
     held_rows: &'a RowsHeld<'_>,

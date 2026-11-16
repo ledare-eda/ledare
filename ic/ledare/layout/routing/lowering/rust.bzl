@@ -3,8 +3,8 @@
 Every crate of the lowering's package, its libraries', binaries' and tests',
 builds with overflow checks (`-Coverflow-checks=on`), so that an overflow
 past a crate's types faults rather than wraps
-(proposals/lowering_in_rust.md, "Exactness"); a flag on a binary or a test
-doesn't reach its dependencies, so each crate takes it. The package's
+(proposals/done/lowering_in_rust.md, "Exactness"); a flag on a binary or a
+test doesn't reach its dependencies, so each crate takes it. The package's
 BUILD.bazel loads these in place of rules_rust's, so that a new crate can't
 leave the flags out. The generated protobuf crates (`buffa_rust_library`)
 hold no arithmetic of the lowering's and keep their rule's flags."""

@@ -1,11 +1,12 @@
 //! How far a cell's shapes keep from an edge where it abuts a neighbour, as
-//! abutment.py's `margins` finds it (proposals/lowering_in_rust.md,
+//! abutment.py's `margins` finds it (proposals/done/lowering_in_rust.md,
 //! "Helpers outside the package"): the lowering keeps the margin where it
 //! places the edges that its wires reach, and `Layout.finish` checks the
-//! drawn cell by it (abutment.py's `crowded`). Canonical Rust, which those
-//! call at the port's swap, on the rules of the crate `tech` and the
-//! spacing of the crate `spacing`, at the rows' figures that the layout
-//! keeps at the least (`LeastRows`, Python's `Tech.least_rows`).
+//! drawn cell by it (abutment.py's `crowded`). Canonical Rust, which
+//! abutment.py calls through `_core` and the lowering links, on the rules
+//! of the crate `tech` and the spacing of the crate `spacing`, at the rows'
+//! figures that the layout keeps at the least (`LeastRows`, Python's
+//! `Tech.least_rows`).
 
 use spacing::{Shape, layer_space, obstacles_of};
 use tech::{Error, LeastRows, Tech};

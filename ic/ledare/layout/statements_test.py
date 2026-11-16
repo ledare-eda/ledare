@@ -192,7 +192,7 @@ class StatedProblemTest(unittest.TestCase):
             found, ("raised", "ValueError", "too many values to unpack (expected 2)")
         )
         # Its record would read it again: it types to none, which no check
-        # of others reads (proposals/lowering_in_rust.md, Exactness).
+        # of others reads (proposals/done/lowering_in_rust.md, Exactness).
         with self.assertRaises(ValueError):
             statements_messages.message_of(Alike((cast(Any, gap), ("c", "d")), "why"))
 

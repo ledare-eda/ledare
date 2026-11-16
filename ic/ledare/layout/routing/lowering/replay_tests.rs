@@ -1,5 +1,5 @@
 //! The replay's refusals of what it can't read, and its check of each
-//! row's axes and edges, which the Rust derives from the row's terms.
+//! row's axes and edges, which the metric's row derives from its terms.
 
 use super::*;
 
@@ -91,7 +91,7 @@ fn an_anchored_value_past_64_bits_is_read_in_decimal() {
     // x at least -5: a point within the box has x at 3 or at 0, none at
     // 2^63 - 1, past half the box, nor at 2^64 - 2, past 64 bits, which the
     // trace writes in decimal (`Term.wide`), its coefficient 0; each
-    // replayed as the Python answered.
+    // replayed as the traced answer says.
     let row = |terms: Vec<trace::Term>, lower: i64, upper: Option<i64>, reason: &str| trace::Row {
         terms,
         lower,

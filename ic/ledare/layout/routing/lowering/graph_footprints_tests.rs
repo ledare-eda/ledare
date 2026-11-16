@@ -1,7 +1,7 @@
-//! The assembly's refusals of what the rules' `_core` would take past 64
-//! bits or draw empty, each in its own words: a via's pads whose area the
-//! rules would take past 64 bits, a via whose pads they would draw empty,
-//! an array's pad held by its sides and ends, the rule that the rules' `via`
+//! The assembly's refusals of what the rules would take past 64 bits or
+//! draw empty, each in its own words: a via's pads whose area the rules
+//! would take past 64 bits, a via whose pads they would draw empty, an
+//! array's pad held by its sides and ends, the rule that `primitives::via`
 //! reads first failing before a later pad, a via's regions past 64 bits and
 //! a rail window's middle past them.
 
@@ -18,8 +18,8 @@ fn a_vias_pads_that_the_rules_would_take_past_64_bits_are_refused() {
     // more refused, its pads' bound past the 64 bits of their area; and with
     // a region 2 um square, its space at 1,518,499,008 nm held and a nm more
     // refused, which a via of no region doesn't read; and the figure of a
-    // matched device's enclosure (`_pads_held`, the Python's answers from
-    // scratch/raster_size/pads.py).
+    // matched device's enclosure. Each boundary is a recorded value: one
+    // that moves changes which descriptors the lowering takes.
     let via = Via {
         name: "v".into(),
         bottom: "m1".into(),
@@ -71,12 +71,11 @@ fn a_vias_pads_that_the_rules_would_take_past_64_bits_are_refused() {
 
 #[test]
 fn a_via_whose_pads_the_rules_would_draw_empty_is_refused() {
-    // drawable_test.py's cases, each the Python's answer: on sky130A, a cut
-    // of no size and of 5 nm; m1's enclosure of via1, 150 nm wide, half of
-    // it below 0 and 5 nm less; a matched device's figure as far; via2's
-    // region that its pads' inset of 85 nm leaves nothing of, 170 nm
-    // across, and 175 nm; and via2's cuts in a region at a pitch of 0, the
-    // array's too, and of 5 nm (`_pads_drawable`).
+    // On sky130A, a cut of no size and of 5 nm; m1's enclosure of via1,
+    // 150 nm wide, half of it below 0 and 5 nm less; a matched device's
+    // figure as far; via2's region that its pads' inset of 85 nm leaves
+    // nothing of, 170 nm across, and 175 nm; and via2's cuts in a region at
+    // a pitch of 0, the array's too, and of 5 nm.
     let via = |bottom: &str, top: &str| Via {
         name: "v".into(),
         bottom: bottom.into(),
@@ -194,12 +193,11 @@ fn a_via_whose_pads_the_rules_would_draw_empty_is_refused() {
 
 #[test]
 fn an_arrays_pad_is_held_by_its_sides_and_its_ends() {
-    // drawable_test.py's ArrayPadsTest, the Python's answers: via2's cuts,
-    // 200 nm wide and apart, in a region that its pads' inset of 85 nm
-    // leaves 1,000 by 200 nm, three columns in one row; m2's sides 100 nm
-    // below 0 empty its pad across y; and an array of three or more both
-    // ways at 100 nm apart, which one row is none, with m3's sides, across
-    // x, of 450 nm below 0 held and of 500 nm refused.
+    // via2's cuts, 200 nm wide and apart, in a region that its pads' inset
+    // of 85 nm leaves 1,000 by 200 nm, three columns in one row; m2's sides
+    // 100 nm below 0 empty its pad across y; and an array of three or more
+    // both ways at 100 nm apart, which one row is none, with m3's sides,
+    // across x, of 450 nm below 0 held and of 500 nm refused.
     let via = Via {
         name: "v".into(),
         bottom: "m2".into(),
@@ -240,11 +238,10 @@ fn an_arrays_pad_is_held_by_its_sides_and_its_ends() {
 
 #[test]
 fn a_rule_that_the_rules_via_reads_first_fails_before_a_later_pad() {
-    // drawable_test.py's RulesFirstTest, the Python's answers: sky130A's
-    // via from m1 to m3, m3's enclosure of via2 100 nm below 0, which
-    // empties its pad, with m2's least width as the descriptor gives it,
-    // refused there, and of 0, which `primitives::via` reads at m2's pad
-    // of via1, before, the rules' error there.
+    // sky130A's via from m1 to m3, m3's enclosure of via2 100 nm below 0,
+    // which empties its pad, with m2's least width as the descriptor gives
+    // it, refused there, and of 0, which `primitives::via` reads at m2's
+    // pad of via1, before, the rules' error there.
     let via = Via {
         name: "v".into(),
         bottom: "m1".into(),

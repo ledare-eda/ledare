@@ -1,13 +1,12 @@
-//! The orders that the layout states as open_orders.py's `stated_orders`
-//! gives them, each answer the Python's from a scratch run: of each
-//! relation, with layers and without, between nodes, segments and
-//! objects, and none of an order that names what the graph doesn't hold;
-//! and those of them that a pass holds (`held_orders`), each derived from
-//! the rule that a completed order holds a statement of its side: completing
-//! or not, beside a completed order of the same side or the other, its
-//! layers equal, disjoint or a superset, one of the side not own, its
-//! label another, and of an order that differs from the statement's by its
-//! name.
+//! The orders that the layout states as `stated_orders` gives them, each
+//! answer recorded: of each relation, with layers and without, between
+//! nodes, segments and objects, and none of an order that names what the
+//! graph doesn't hold; and those of them that a pass holds
+//! (`held_orders`), each derived from the rule that a completed order
+//! holds a statement of its side: completing or not, beside a completed
+//! order of the same side or the other, its layers equal, disjoint or a
+//! superset, one of the side not own, its label another, and of an order
+//! that differs from the statement's by its name.
 
 #[path = "request_testing.rs"]
 mod request_testing;
@@ -231,15 +230,14 @@ fn a_pass_holds_the_stated_orders_that_a_completed_order_holds() {
     }
 }
 
-// The Python's answers.
+// The recorded answers: the graph's orders, its own first, and the
+// statements that name what it holds.
 const EXPECTED_ORDERS: &str = "top_to_bottom row.upper,w,row.lower []  False []\nleft_to_right pa,w []  False []\nleft_to_right R1.a,w [] m2 False []\nbottom_to_top v,row.upper []  False []\nbottom_to_top pb,u [] m1,m2 False []";
 const EXPECTED_USED: &str = "order('pa', 'w', 'left of')\norder('w', 'R1.a', 'right of', layers=('m2',))\norder('v', 'row.upper', 'below')\norder('u', 'pb', 'above', layers=('m1', 'm2'))";
 
 // ---------------------------------------------------------------------------
 // The completion's rule, the objective's terms of its choices and their
-// images, and the stated orders held among them: completion_test.py's,
-// run_orders_test.py's and held_orders_test.py's cases, each answer the
-// Python's as those tests assert it.
+// images, and the stated orders held among them.
 
 use graph_rust_proto::ledare::routing::segment::Direction as SegmentDirection;
 use graph_rust_proto::ledare::routing::{Correspondence, Pair as GraphPair};
@@ -249,7 +247,7 @@ fn order(direction: Direction, items: [&str; 2], layers: &[&str]) -> SpatialOrde
     spatial_order(direction, items, layers, false, "", "")
 }
 
-/// A choice's relations by their binaries, `$z.<name>.<k>` (`_choice`).
+/// A choice's relations by their binaries, `$z.<name>.<k>`.
 fn choice(name: &str, options: &[SpatialOrder]) -> Vec<(String, SpatialOrder)> {
     options
         .iter()
@@ -286,7 +284,8 @@ fn mirrored(pairs: &[(&str, &str)], about: (&str, &str), segments: Vec<Segment>)
     }
 }
 
-/// A row's terms, as the Python's tests compare them.
+/// The rows' terms, sorted, so that a case compares them whatever the
+/// rows' order.
 fn row_terms(rows: &[WideRow]) -> Vec<Vec<(String, i128)>> {
     let mut found: Vec<Vec<(String, i128)>> = rows.iter().map(|r| r.terms.clone()).collect();
     found.sort();
@@ -410,10 +409,10 @@ fn another_rules_choices_hold_alike_by_their_sense() {
 
 #[test]
 fn an_order_of_two_vias_joined_on_a_layer_keeps_their_cuts_apart_alone() {
-    // A and B joined on m2 and m3, B and C on m3 (completion_test.py's
-    // JoinedTest): an order of A's and B's via2 cuts keeps their cuts
-    // apart, not their pads, which are one conductor; B's and C's keeps
-    // m2's too. Of two layers, or of none, an order keeps every layer.
+    // A and B joined on m2 and m3, B and C on m3: an order of A's and B's
+    // via2 cuts keeps their cuts apart, not their pads, which are one
+    // conductor; B's and C's keeps m2's too. Of two layers, or of none, an
+    // order keeps every layer.
     let tech = Tech::new(request_testing::descriptor("gf180mcuD")).expect("the rules");
     let graph = Graph {
         nodes: ["A", "B", "C"]
@@ -468,8 +467,7 @@ fn an_order_of_two_vias_joined_on_a_layer_keeps_their_cuts_apart_alone() {
 /// The relation that the solve takes between A and B, two points free in a
 /// box 1000 nm square, kept 100 nm apart by the relations of `rule`, A the
 /// earlier in the graph's order, where an objective before the ties costs 1
-/// for each relation of `costly`, by its place among the rule's
-/// (completion_test.py's `_taken`).
+/// for each relation of `costly`, by its place among the rule's.
 fn taken(costly: &[usize], rule: Rule) -> SpatialOrder {
     let mut c = Constraints::new(1, &[], metric::Native);
     let names = ["A.x", "A.y", "B.x", "B.y"];
@@ -552,7 +550,7 @@ fn run_segment(name: &str, start: &str, end: &str) -> Segment {
 
 /// Every relation between a run, its `first` and `last` segments, and
 /// `other`, as the candidates name them: by line by its first, left to
-/// right by the end that faces `other` (`_run_choices`).
+/// right by the end that faces `other`.
 fn run_choices(first: &str, last: &str, other: &str, name: &str) -> Vec<(String, SpatialOrder)> {
     use Direction::{BOTTOM_TO_TOP, LEFT_TO_RIGHT};
     choice(
@@ -680,7 +678,7 @@ fn a_run_mapped_in_part_is_held_to_no_image() {
 }
 
 /// Two runs of three segments, each by its first's name, as
-/// `straight_runs` gives them: right and up (run_orders_test.py's `ENDS`).
+/// `straight_runs` gives them: right and up.
 fn run_ends() -> Ordered<String, Segment> {
     let mut ends = Ordered::new();
     ends.insert(
@@ -745,8 +743,7 @@ fn its_name_names_the_runs_last_too() {
     );
 }
 
-/// The pair's candidate relations, as `_order_candidates` merges them
-/// (held_orders_test.py's).
+/// The pair's candidate relations, as `order_candidates` merges them.
 const LAYERS: [&str; 3] = ["via1", "m1", "m2"];
 
 fn below(layers: &[&str]) -> SpatialOrder {
@@ -914,11 +911,10 @@ fn the_draw_pass_holds_by_the_same_order_alone() {
 }
 
 /// A pair's relations in the solve where the differences bound one
-/// relation and rule another out (scratch/step7a/probe.py's
-/// `open_orders_cases`): B at least 50 nm right of A, so that B left of A
-/// drops out, A left of B is relaxed by what is left of its 100 nm, and the
-/// relations by line by the most; chosen, or left open by a pass that
-/// decides nothing.
+/// relation and rule another out: B at least 50 nm right of A, so that
+/// B left of A drops out, A left of B is relaxed by what is left of its
+/// 100 nm, and the relations by line by the most; chosen, or left open by
+/// a pass that decides nothing.
 #[test]
 fn a_pairs_relations_are_relaxed_by_as_little_as_the_differences_allow() {
     let mut found = Vec::new();
@@ -1005,7 +1001,7 @@ fn a_pairs_relations_are_relaxed_by_as_little_as_the_differences_allow() {
     assert_eq!(found.join("\n"), EXPECTED_OPEN);
 }
 
-// The Python's answers (scratch/step7a/probe.py's `open_orders_cases`).
+// The recorded answers.
 const EXPECTED_OPEN: &str = r#"-- choose True
 stated []
 choices [[('$binary.order.0.0', 'bottom_to_top', ('B', 'A')), ('$binary.order.0.1', 'bottom_to_top', ('A', 'B')), ('$binary.order.0.2', 'left_to_right', ('A', 'B'))]]

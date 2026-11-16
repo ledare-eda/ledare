@@ -1,8 +1,8 @@
-//! The spacings as spacings.py gives them, each value the Python's from a
-//! scratch run: what two spacings ask on both PDKs, by nets and metal, a
-//! larger one replacing a smaller in its place; the drawn space where a
-//! PDK gives it and a least_spaces statement doesn't cover the nets; and
-//! the spacings' refusals and statements.
+//! The spacings, against values derived beside each test or recorded: what
+//! two spacings ask on both PDKs, by nets and metal, a larger one replacing
+//! a smaller in its place; the drawn space where a PDK gives it and a
+//! least_spaces statement doesn't cover the nets; and the spacings'
+//! refusals and statements.
 
 use graph_rust_proto::ledare::routing::Spacing;
 use statements::Relaxed;
@@ -113,7 +113,9 @@ fn the_drawn_space_is_the_pdks_where_no_statement_lets_the_least_stand() {
             by: DRAWN.into(),
         })
     };
-    // Each the Python's: what `least` finds, `asked`, and `between`.
+    // Of each pair, as recorded: what `least` finds without the
+    // least_spaces statement and with it, and what `between` gives without
+    // it and with it; `asked` is the distance that `least` finds without it.
     for (layer, a, b, plain_found, least_found, between_plain, between_least) in [
         ("m2", "a", "b", wide.clone(), wide.clone(), 310, 280),
         ("m2", "a", "c", relaxed(310), None, 310, 280),
@@ -229,9 +231,8 @@ fn descriptor(name: &str, space: Option<i64>) -> pdk_rust_proto::ledare::Pdk {
     pdk
 }
 
-/// What a spacing of `times` between nets a and b asks on `tech`, as the
-/// scratch run writes the Python's: each nets' pair, layer and distance,
-/// or its refusal.
+/// What a spacing of `times` between nets a and b asks on `tech`, as text:
+/// each nets' pair, layer and distance, or its refusal.
 fn asked_of(tech: &Tech, times: i64) -> String {
     match spaces_asked(tech, &[spacing("apart", &["a"], &["b"], times, "")], &[]) {
         Ok(found) => found
@@ -263,12 +264,10 @@ fn a_spacings_distance_past_64_bits_is_refused_at_its_first_metal() {
 
 #[test]
 fn a_drawn_space_past_64_bits_is_refused() {
-    // spacings_test.py's `test_a_drawn_space_past_64_bits_is_refused`, the
-    // Python's answers: gf180mcuD's m2 least spacing at the most whose drawn
-    // space, relaxed by its 10%, the rules compute in 64 bits, its
-    // hundredths and the 99 that rounds them up just within them, computed;
-    // a nm past it refused; and on sky130A, which gives no relaxed space, no
-    // drawn space at all.
+    // gf180mcuD's m2 least spacing at the most whose drawn space, relaxed
+    // by its 10%, the rules compute in 64 bits, its hundredths and the 99
+    // that rounds them up just within them, computed; a nm past it refused;
+    // and on sky130A, which gives no relaxed space, no drawn space at all.
     let held = (i64::MAX - 99) / 10;
     let asked = |pdk: &str, space: i64| {
         let mut descriptor = descriptor(pdk, None);
@@ -291,8 +290,8 @@ fn a_drawn_space_past_64_bits_is_refused() {
     assert!(asked("sky130A", held + 1).expect("asked").drawn.is_empty());
 }
 
-/// The Python's answers, by PDK: at the limit, one grid step past it, and
-/// of 2^62 times its own spaces.
+/// The answers, as recorded, by PDK: at the limit, one grid step past it,
+/// and of 2^62 times its own spaces.
 const EXPECTED_TIMES: &[(&str, &str, &str, &str)] = &[
     (
         "sky130A",

@@ -1,12 +1,11 @@
 //! The program's command line, its exit statuses and its writes: a wrong
-//! command line (2) and help (0), as lower.py's argparse reads them; a
-//! request that it can't read (4), that doesn't decode, of no kind or that
-//! its conversion refuses (1), in lower.py's words, a path that isn't UTF-8
-//! among them; one that draws (0), its result and its trace the Python's;
-//! a trace whose header or event can't be written (4), with no result; a
-//! stdout that can't be written (4); and a result written whole or not at
-//! all, beside it under a name as long as lower.py's, one whose write fails
-//! partway (4) leaving the last.
+//! command line (2) and help (0); a request that it can't read (4), that
+//! doesn't decode, of no kind or that its conversion refuses (1), in the
+//! conversion's words, a path that isn't UTF-8 among them; one that draws
+//! (0), its result and its trace; a trace whose header or event can't be
+//! written (4), with no result; a stdout that can't be written (4); and a
+//! result written whole or not at all, beside it under a name 18 bytes
+//! longer, one whose write fails partway (4) leaving the last.
 
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::process::CommandExt;
@@ -111,8 +110,8 @@ fn a_malformed_request_is_1_in_lower_pys_words() {
     assert_eq!(status, 1);
     assert!(err.starts_with("lower: can't decode -: "), "{err}");
     // No kind, and a first request whose conversion refuses it, in the
-    // words that lower.py writes (lower_test's cases, the conversion's
-    // held to the Python's by the crate `messages`' tests).
+    // conversion's words, which name the field (the crate `messages`'
+    // tests hold the conversion's refusals).
     let unset = lowering::LoweringRequest::default().encode_to_vec();
     let (status, _, err) = ran(&["-", "-"], &here, &unset);
     assert_eq!(
@@ -141,9 +140,8 @@ fn a_malformed_request_is_1_in_lower_pys_words() {
 }
 
 /// A first request on sky130A of a wire up m1 from pin p to pin q, from
-/// -10 to +10 um, beside metal of their net drawn before the routing 100 nm to its
-/// right, joined to both pins (past_64_bits_test.py's `_tall_request` at a
-/// height of 10 um): its decide pass draws.
+/// -10 to +10 um, beside metal of their net drawn before the routing 100
+/// nm to its right, joined to both pins: its decide pass draws.
 fn wire_request() -> lowering::Request {
     use cell_rust_proto::ledare::{Rect, Shape};
     use circuit_rust_proto::ledare::{Netlist, Port, module, port};
@@ -599,8 +597,8 @@ fn an_unexpected_panic_is_3_and_leaves_no_result() {
 fn a_refusal_of_the_assembly_is_its_result_written_whole() {
     // The written drawing request's first request, its order naming an
     // object that the request doesn't hold, which the assembly refuses
-    // (graph_orders.py's `graph_orders`), as the Python does: the refusal
-    // its result, and its trace no event, the assembly's ending in it.
+    // (the crate `graph_rows`' `graph_orders`): the refusal its result, and
+    // its trace no event, the assembly's ending in it.
     let mut drawing = lowering::Drawing::decode_from_slice(&drawing()).expect("the drawing");
     drawing.first.get_or_insert_default().rules = buffa::MessageField::some(sky130a());
     let first = drawing.first.as_option().expect("a first request").clone();
@@ -656,9 +654,9 @@ fn sky130a() -> pdk_rust_proto::ledare::Pdk {
 #[test]
 fn a_failure_on_the_way_is_its_result_written_whole() {
     // The written drawing request's first request, of a descriptor of no
-    // layout rules: the rules' failure (lower_test's and the passes' own
-    // cases hold its words to the Python's), written as the result, exit
-    // 0, to a file and to stdout alike, its trace begun.
+    // layout rules: the rules' failure (the passes' own cases hold its
+    // words), written as the result, exit 0, to a file and to stdout alike,
+    // its trace begun.
     let drawing = lowering::Drawing::decode_from_slice(&drawing()).expect("the drawing");
     let first = drawing.first.as_option().expect("a first request").clone();
     let message = lowering::LoweringRequest {
@@ -752,7 +750,7 @@ fn a_result_is_written_whole_or_not_at_all() {
 #[test]
 fn a_path_that_isnt_utf8_is_read_as_its_bytes() {
     // An empty request, of no kind, at a name with a byte that isn't UTF-8:
-    // malformed (1), as lower.py's surrogates read it, not a panic.
+    // malformed (1), stderr naming it with that byte replaced, not a panic.
     let here = directory("bytes");
     let name = OsString::from_vec(b"request-\xff.binpb".to_vec());
     std::fs::write(here.join(&name), b"").expect("written");
@@ -766,10 +764,9 @@ fn a_path_that_isnt_utf8_is_read_as_its_bytes() {
 
 #[test]
 fn a_result_takes_a_name_as_long_as_lower_py_takes() {
-    // Its temporary, `.<name>.<eight>.partial`, as long as mkstemp's: 18
-    // bytes past the name, which a name of 237 bytes keeps within a file
-    // name's 255 and one of 238 passes, so that it fails (ENAMETOOLONG)
-    // where lower.py fails, nothing left beside it.
+    // Its temporary, `.<name>.<eight>.partial`, is 18 bytes past the name,
+    // which a name of 237 bytes keeps within a file name's 255 and one of
+    // 238 passes: that one fails (ENAMETOOLONG), nothing left beside it.
     let here = directory("long");
     let long = here.join("x".repeat(237));
     written(&long, b"kept").expect("written");
@@ -782,7 +779,7 @@ fn a_result_takes_a_name_as_long_as_lower_py_takes() {
         .map(|e| e.expect("an entry").file_name())
         .collect();
     assert_eq!(names, [OsString::from("x".repeat(237))]);
-    // A temporary's form: eight of mkstemp's letters between the dots.
+    // A temporary's form: eight of `LETTERS` between the dots.
     let (temporary, file) = beside(&here, OsStr::new("r")).expect("made");
     drop(file);
     let made = temporary
@@ -797,8 +794,8 @@ fn a_result_takes_a_name_as_long_as_lower_py_takes() {
 #[test]
 fn no_room_is_its_result_written_whole() {
     // The written room's request, its failed request the written drawing
-    // request's first, of sky130A's rules and no native rows: no room
-    // (lower.py's `no_room`), exit 0.
+    // request's first, of sky130A's rules and no native rows: no room,
+    // exit 0.
     let mut room = lowering::RoomRequest::decode_from_slice(&runfile(
         "_main/ic/ledare/layout/routing/lowering/room_request.binpb",
     ))

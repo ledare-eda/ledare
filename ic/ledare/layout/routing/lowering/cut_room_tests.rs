@@ -1,20 +1,20 @@
-//! Where cuts fit within the shapes that a cut lands on, as cut_room.py
-//! finds it: cut_room_test.py's cases, on GF180MCU's via1, 0.26 um, 0.26 um
-//! apart, enclosed by m1 by 0 on its sides and 0.06 at its ends, and by m2
-//! by 0.01 and 0.06, its random ones drawn from its seeds by Python's
-//! generator (`py_random`), each checked against what it must hold;
-//! native_access_test.py's reading of the ranges, on the heads that its
-//! lowering drew; and what those miss: no shapes, shapes that touch or
+//! Where cuts fit within the shapes that a cut lands on: cases on
+//! GF180MCU's via1, 0.26 um, 0.26 um apart, enclosed by m1 by 0 on its
+//! sides and 0.06 at its ends, and by m2 by 0.01 and 0.06, the random ones
+//! drawn from their seeds (`py_random`), each checked against what it must
+//! hold; native_access_test.py's reading of the ranges, on the heads that
+//! its lowering drew; and the rest: no shapes, shapes that touch or
 //! overlap, the extremes of a space, the refusals' words, bounds, places at
-//! negative coordinates, where Python's floor division matters, and a pitch
-//! that isn't positive, refused where cuts would stand on each other.
+//! negative coordinates, where division that rounds down (floors) differs
+//! from truncation, and a pitch that isn't positive, refused where cuts
+//! would stand on each other.
 
 use super::*;
 use exact::{floor_div, floor_mod, floor_mod_wide};
 use py_random::Random;
 
-// GF180MCU's via1 (gf180mcuD.txtpb), which cut_room_test.py reads from the
-// descriptor: its size, space, array space and array, and the grid.
+// GF180MCU's via1 (gf180mcuD.txtpb): its size, space, array space and
+// array, and the grid.
 const SIZE: i64 = 260;
 const SPACE: i64 = 260;
 const PITCH: i64 = SIZE + SPACE;
@@ -47,7 +47,7 @@ fn square(x: i64, y: i64) -> Rect {
 
 /// The places of via1's cuts within `lows` and `highs`, replacing the
 /// single cut `origin`, by default centred on the first low across and the
-/// first high along, on the grid (cut_room_test.py's `_places`).
+/// first high along, on the grid.
 fn placed_in(lows: &[Rect], highs: &[Rect], others: &[Rect], origin: Option<Rect>) -> Vec<Place> {
     let origin = origin.unwrap_or_else(|| {
         Rect::centered(
@@ -337,9 +337,9 @@ fn near(rng: &mut Random, r: &Rect, dx: i64, dy: i64) -> Rect {
     rect(x0, y0, x0 + along, y0 + width(rng))
 }
 
-/// A random case: a head, with a second below it in a third of the cases,
-/// a track along it, with a second above it in another third, the single
-/// cut on the head and up to two other cuts near it (`_case`).
+/// A random case: a head, with a second below it in a third of the cases, a
+/// track along it, with a second above it in another third, the single cut
+/// on the head and up to two other cuts near it.
 fn random_case(rng: &mut Random, i: usize) -> Case {
     let (x, y) = (rng.randrange(0, 2000, GRID), rng.randrange(0, 2000, GRID));
     let along = length(rng);
@@ -401,8 +401,7 @@ type Image = fn(Rect, i64) -> Rect;
 
 /// Shapes and other cuts about a single cut, with their images about the
 /// diagonal through its centre, turned a quarter about it three times, or
-/// mirrored about its vertical, its horizontal or both, by turns
-/// (`_symmetric`).
+/// mirrored about its vertical, its horizontal or both, by turns.
 fn symmetric_case(rng: &mut Random, i: usize) -> Case {
     let d = rng.randrange(-PITCH, 2 * PITCH, GRID);
     let origin = square(d, d);
@@ -430,7 +429,7 @@ fn symmetric_case(rng: &mut Random, i: usize) -> Case {
 
 /// The mirror images about the single cut's centre, twice its coordinates
 /// about its vertical, its horizontal or both, under which the
-/// configuration is its own image (`_own_images`).
+/// configuration is its own image.
 fn own_images(case: &Case) -> Vec<(Option<i64>, Option<i64>)> {
     let (lows, highs, origin, others) = case;
     let (cx, cy) = (origin.x0 + origin.x1, origin.y0 + origin.y1);
@@ -853,8 +852,8 @@ fn an_array_is_as_many_columns_and_rows() {
 #[test]
 fn what_is_off_the_grid_is_refused_in_the_pythons_words() {
     // The first shape off the grid, of the lows, the highs, the others and
-    // the single cut in turn, or the cut's size or its bounds, as
-    // cut_room.py's ValueError words it.
+    // the single cut in turn, or the cut's size or its bounds, in the
+    // refusal's words.
     let on = rect(0, 0, 1000, 460);
     let origin = square(0, 0);
     let refused = |lows: &[Rect],
@@ -946,9 +945,9 @@ fn bounded(lows: &[Rect], highs: &[Rect], origin: &Rect, bounds: Option<Range>) 
 fn bounds_keep_the_places_within_them() {
     // The head that holds three cuts holds two left of x = 0, and none
     // where the bounds leave a range shorter than a pitch, or one place;
-    // bounds far beyond any layout, at 2^60 nm, as cuts.py gives a via that
-    // shares its shapes with no other, whose doubled coordinates the frame
-    // compares, hold what no bounds do: each as cut_room.py places them.
+    // bounds far beyond any layout, at 2^60 nm, as the crate `cuts` gives a
+    // via on a side where no via that shares its shapes stands, whose
+    // doubled coordinates the frame compares, hold what no bounds do.
     let head = rect(-700, 0, 700, HEAD_HEIGHT);
     let origin = square(-130, 100);
     let big = i128::from(floor_div(1 << 60, GRID) * GRID);
@@ -973,15 +972,15 @@ fn bounds_keep_the_places_within_them() {
 
 #[test]
 fn each_way_places_as_the_python_does_below_and_left_of_the_origin() {
-    // Cases at negative coordinates whose places each way decides, found
-    // at random, with the places that cut_room.py gives: pairs about an
-    // axis of a configuration that is its own mirror image (`paired`), of a
-    // cut whose pitch, 75 nm, puts a pair's corners at half a nm from it;
-    // and of a single cut a grid step and a half wider than a cut, whose
-    // centre's axis no cut's corner stands on; and the two free places
-    // furthest apart, where neither an array nor the cuts placed outward
-    // hold two (`furthest`), of a configuration that is its own mirror image
-    // too in the first.
+    // Cases at negative coordinates whose places each way decides, found at
+    // random, with the places recorded for them: pairs about an axis of a
+    // configuration that is its own mirror image (`paired`), of a cut whose
+    // pitch, 75 nm, puts a pair's corners at half a nm from it; and of a
+    // single cut a grid step and a half wider than a cut, whose centre's
+    // axis no cut's corner stands on; and the two free places furthest
+    // apart, where neither an array nor the cuts placed outward hold two
+    // (`furthest`), of a configuration that is its own mirror image too in
+    // the first.
     let case = |lows: &[Rect], highs: &[Rect], origin: Rect, figures, enclosures| {
         let (size, space) = figures;
         places(
@@ -1119,10 +1118,11 @@ fn moved(case: &Case, dx: i64, dy: i64) -> Case {
 #[test]
 fn places_far_below_and_left_of_the_origin_move_with_the_shapes() {
     // The mirror test's cases, moved by whole grid steps far into negative
-    // coordinates, give the places moved alike, for via1 and for a cut whose
-    // pitch is an odd number of nm, so that a pair about an axis stands at
-    // half a nm and the grid's steps from it, which Python's floor division
-    // takes downward at every sign where Rust's would take them towards 0.
+    // coordinates, give the places moved alike, for via1 and for a cut
+    // whose pitch is an odd number of nm, so that a pair about an axis
+    // stands at half a nm and the grid's steps from it, which division that
+    // rounds down (floors) takes downward at every sign, where truncation
+    // would take them towards 0.
     let mut rng = Random::new(2);
     let mut cases: Vec<Case> = (0..100).map(|i| random_case(&mut rng, i)).collect();
     cases.extend((0..100).map(|i| symmetric_case(&mut rng, i)));
@@ -1173,8 +1173,8 @@ fn places_far_below_and_left_of_the_origin_move_with_the_shapes() {
 #[test]
 #[should_panic(expected = "empty rectangle")]
 fn a_cut_of_no_size_panics_as_the_pythons_rect_raises() {
-    // cut_room.py's `Rect` of a cut of no size raises, as this panics: a
-    // fault, which no PDK's cut reaches.
+    // A cut of no size, which no rectangle holds, panics: a fault, which no
+    // PDK's cut reaches.
     let head = rect(-700, 0, 700, HEAD_HEIGHT);
     let _ = places(
         &[head],
@@ -1193,10 +1193,10 @@ fn a_cut_of_no_size_panics_as_the_pythons_rect_raises() {
 
 #[test]
 fn a_squared_distance_past_128_bits_is_the_pythons() {
-    // cut_room.py's `_squared` of the farthest points of 64 bits, past 128
-    // bits, of two as far apart along x alone, and of doubled coordinates
-    // past 64 bits, as a mirror image's frame holds them, from a scratch run
-    // of it, as high and low 128 bits.
+    // The squares of the distances between the farthest points of 64 bits,
+    // past 128 bits, 2 (2^64 - 1)^2, between two as far apart along x
+    // alone, (2^64 - 1)^2, and between doubled coordinates past 64 bits, as
+    // a mirror image's frame holds them, as high and low 128 bits.
     let (min, max) = (i128::from(i64::MIN), i128::from(i64::MAX));
     let far = squared((min, min), (max, max));
     let along = squared((min, 0), (max, 0));
@@ -1216,8 +1216,8 @@ fn a_squared_distance_past_128_bits_is_the_pythons() {
 
 #[test]
 fn places_in_shapes_past_half_of_64_bits_are_the_pythons() {
-    // Shapes whose sums and mirror images pass 64 bits, which the Python's
-    // ints hold: its places, from a scratch run of cut_room.py.
+    // Shapes whose sums and mirror images pass 64 bits, which the crate
+    // holds in i128: the places recorded for them.
     let big = 1i64 << 62;
     let wide = rect(-big, -10, big, 10);
     let none = Enclosures {
@@ -1261,7 +1261,7 @@ fn places_in_shapes_past_half_of_64_bits_are_the_pythons() {
 #[test]
 fn places_past_the_end_of_64_bits_by_a_negative_enclosure_are_the_pythons() {
     // A shape at the top of 64 bits, its enclosures 300 nm below 0, which
-    // take the places past it: cut_room.py's, from a scratch run of it.
+    // take the places past it: the places recorded for the case.
     let top = i64::MAX;
     let shape = rect(top - 200, 0, top, 200);
     let under = Enclosures {
@@ -1292,22 +1292,20 @@ fn places_past_the_end_of_64_bits_by_a_negative_enclosure_are_the_pythons() {
     assert!(found.iter().any(|p| p.0 > w));
 }
 
-/// A place of these tests' own, within 64 bits, as a cut's rectangle's edge.
 /// The refusal of cuts `size` wide `space` apart whose pitch isn't
-/// positive, in the Python's words.
+/// positive.
 fn stacked(size: i128, space: i128) -> String {
     Refused::Pitch { size, space }.to_string()
 }
 
 #[test]
 fn a_pitch_that_isnt_positive_is_refused_where_cuts_would_stand_on_each_other() {
-    // scratch/step8/pitch.py: a head 0.40 um by 0.46 of m1 under a track of
-    // m2, the single cut at its middle, and cuts 260 nm wide at each
-    // space; the Python's refusals where the pitch is 0, as `_centred`
-    // divides by it, and below 0, as `_outward` would take a place that its
-    // cuts leave free again and again, and its places where it is 5 nm or
-    // 60; and none at a pitch below 0 where nothing fits, as `_outward`
-    // finds no place.
+    // A head 0.40 um by 0.46 of m1 under a track of m2, the single cut at
+    // its middle, and cuts 260 nm wide at each space: refused where the
+    // pitch is 0, as `centred` divides by it, and below 0, as `outward`
+    // would take a place that its cuts leave free again and again; the
+    // places where it is 5 nm or 60; and none at a pitch below 0 where
+    // nothing fits, as `outward` finds no place.
     let head = [rect(0, 0, 400, 460)];
     let origin = rect(70, 100, 330, 360);
     let at = |space: i64| {
@@ -1365,11 +1363,11 @@ fn a_pitch_that_isnt_positive_is_refused_where_cuts_would_stand_on_each_other() 
 
 #[test]
 fn an_arrays_pitch_that_isnt_positive_is_refused_too() {
-    // scratch/step8/pitch.py: a square of m1 and m2 1.9 um across, the
-    // single cut at its middle, the cuts 260 nm apart, an array of 4 x 4 or
-    // more apart by each array space: the Python's refusals where the
-    // array's pitch is 0, in `_centred`, and below 0, in `_outward`'s pass
-    // over the array, and its places where it is 160 nm and GF180MCU's.
+    // A square of m1 and m2 1.9 um across, the single cut at its middle,
+    // the cuts 260 nm apart, an array of 4 x 4 or more apart by each array
+    // space: refused where the array's pitch is 0, in `centred`, and below
+    // 0, in `outward`'s pass over the array; the places where it is 160 nm
+    // and GF180MCU's.
     let square_ = [rect(0, 0, 1900, 1900)];
     let origin = rect(820, 820, 1080, 1080);
     let at = |array_space: i64| {
@@ -1403,10 +1401,10 @@ fn an_arrays_pitch_that_isnt_positive_is_refused_too() {
 
 #[test]
 fn a_pair_at_a_pitch_that_isnt_positive_is_refused() {
-    // scratch/step8/pitch.py: `_paired` alone, in a range 1,040 nm by 200
-    // of places, about the vertical through x = 650, which `places` reaches
-    // only past `_outward`, which refuses first: the Python's refusals at a
-    // pitch of 0 and below, and its places at a pitch of 60 nm and 520.
+    // `paired` alone, in a range 1,040 nm by 200 of places, about the
+    // vertical through x = 650, which `places` reaches only past `outward`,
+    // which refuses first: refused at a pitch of 0 and below; the places at
+    // a pitch of 60 nm and 520.
     let within: [Span; 1] = [(0, 0, 1040, 200)];
     let origin = Box4::of(&rect(520, 0, 780, 260));
     let rank = Ranking::new(&origin, &within, 260, &[], &[]);
@@ -1444,6 +1442,7 @@ fn a_pair_at_a_pitch_that_isnt_positive_is_refused() {
     assert_eq!(at(260), Ok(vec![(0, 0), (520, 0), (1040, 0)]));
 }
 
+/// A place of these tests' own, within 64 bits, as a cut's rectangle's edge.
 fn narrow(v: i128) -> i64 {
     i64::try_from(v).expect("a place of 64 bits")
 }

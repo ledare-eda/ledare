@@ -1,11 +1,11 @@
-//! The metric solve's solver, CP-SAT behind cpsat.h, for the lowering's
-//! Rust (proposals/lowering_in_rust.md, step 3): the three calls that the
-//! Python binding makes (cpsat_binding.cc), through cpsat.h's C ABI
-//! (cpsat_c.h), on slices that the caller owns. Each answers with its
-//! result, or with the solver's message where the solver failed, as the
-//! binding's message does, or where its C++ raised an exception, which the
-//! C ABI catches, so that none unwinds into Rust; the C++ checks the arrays,
-//! and this crate checks nothing that it checks.
+//! The metric solve's solver, CP-SAT behind cpsat.h, for the lowering
+//! (decisions/authored_routing.md, "The metric solve runs CP-SAT, ..."):
+//! cpsat.h's three calls, `minimize`, `solve` and `narrow`, through its C
+//! ABI (cpsat_c.h), on slices that the caller owns. Each answers with its
+//! result, or with the solver's message where the solver failed, or where
+//! its C++ raised an exception, which the C ABI catches, so that none
+//! unwinds into Rust; the C++ checks the arrays, and this crate checks
+//! nothing that it checks.
 
 use std::ffi::{c_char, c_void};
 use std::fmt;

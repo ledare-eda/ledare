@@ -1,12 +1,11 @@
-//! A technique, the widths, in Rust (proposals/lowering_in_rust.md, step
-//! 6): widths.py's segments that a width sizes, its refusals in the
-//! Python's words, the width that sizes a net as a message names it, and
-//! the regions that a via's cuts fill with arrays where segments of a
-//! stated width meet it, by the landings' tracks (graph_rows' `Track`).
-//! The graph is graph.proto's
-//! messages; the request's fields that the widths read (the circuit's
-//! module and name, whether the layout is finished, its statements) are
-//! their arguments.
+//! A technique, the widths (decisions/authored_routing.md, "A width is a
+//! statement on nets, `width(nets, nm)`, ..."): the segments that a width
+//! sizes, its refusals in the lowering's own words, the width that sizes a
+//! net as a message names it, and the regions that a via's cuts fill with
+//! arrays where segments of a stated width meet it, by the landings' tracks
+//! (graph_rows' `Track`). The graph is graph.proto's messages; the
+//! request's fields that the widths read (the circuit's module and name,
+//! whether the layout is finished, its statements) are their arguments.
 
 use std::collections::{BTreeSet, HashMap};
 use std::fmt;
@@ -20,9 +19,8 @@ use shapes::Shape;
 use statements::{Stated, routed_width_problem, widened, width_problem};
 use tech::Tech;
 
-/// Why the widths can't be read: the lowering's own refusal, in the
-/// Python's words (`LayoutError`), the rules' (`TechError`), or a via's
-/// drawing's.
+/// Why the widths can't be read: the lowering's own refusal
+/// (`LayoutError`), the rules' (`TechError`), or a via's drawing's.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Error {
     Layout(String),
@@ -84,8 +82,8 @@ pub type Sized = (Graph, BTreeSet<String>, Ordered<String, String>);
 /// The graph with each segment of a net that a width sizes, on a metal
 /// from m2 up or on one that the width's layers name, that wide; the
 /// segments that widths size; and for each, its width as a reason says it
-/// (`widths`). Panics where a segment's net isn't among `nets`, where the
-/// Python raises KeyError.
+/// (`widths`). Panics where a segment's net isn't among `nets`, which the
+/// graph's check refuses before (`proofs::checked`).
 pub fn widths(
     request: Asking<'_>,
     graph: &Graph,
@@ -175,7 +173,7 @@ fn upper_metals(metals: &[String]) -> Vec<String> {
 
 /// The width that sizes each net, by its place among the graph's widths,
 /// each refused where it can't mean anything apart from the segments that
-/// it sizes (`_widths_by_net`).
+/// it sizes.
 fn widths_by_net(
     request: Asking<'_>,
     graph: &Graph,
@@ -219,9 +217,9 @@ fn widths_by_net(
             )));
         }
         let grid = tech.grid();
-        // Exact as the Python's ints, a grid's two steps past 64 bits too;
-        // the lowering's rules have a grid of more than 0 (the passes'
-        // `rules`).
+        // In i128, as a grid's two steps may pass 64 bits: a width is then
+        // an odd number of them, refused as one, not an overflow. The
+        // lowering's rules have a grid of more than 0 (the passes' `rules`).
         if i128::from(w.nm) % (2 * i128::from(grid)) != 0 {
             return Err(Error::Layout(format!(
                 "{what}: {} um is an odd number of {}'s {grid} nm grid steps, which a wire centred on its points can't be",
@@ -258,7 +256,7 @@ fn widths_by_net(
 }
 
 /// The width that sizes `net`, as a message names it (`named`). Panics
-/// where none does, where the Python raises StopIteration.
+/// where none does: its callers name only a net that a stated width sizes.
 pub fn named(widths: &[Width], net: &str) -> String {
     what(
         widths
@@ -319,8 +317,8 @@ pub fn arrays(
         if left.contains(&low) || left.contains(&high) {
             continue;
         }
-        // Exact as the Python's ints, widths of 64 bits and their margins
-        // passing it, the region's half within it.
+        // In i128, as a width of 64 bits with its margins passes them, and
+        // the region's half may too.
         let height = |r: &Rect| i128::from(r.y1) - i128::from(r.y0);
         let mut side = i128::from(
             here.iter()
@@ -348,7 +346,7 @@ pub fn arrays(
             }
         }
         // The inset by which the figure holds the array, past the layers'
-        // own (`primitives.array_inset`).
+        // own (`primitives::array_inset`).
         let joined: Vec<&str> = [low.as_str(), high.as_str()]
             .into_iter()
             .filter(|layer| conductors.contains(layer))
@@ -377,8 +375,9 @@ pub fn arrays(
             y1: half(across),
         };
         if region.x0 >= region.x1 || region.y0 >= region.y1 {
-            // Python's `Rect` raises, in these words, of the region's edges
-            // in um as its `__str__` writes them.
+            // An empty region panics in the words in which geometry's
+            // `Rect` refuses an empty rectangle, its edges in um as `:g`
+            // writes them.
             let um = |nm: i128| match i64::try_from(nm) {
                 Ok(nm) => format_g(true_divide(nm, 1000)),
                 Err(_) => format_g(nm as f64 / 1000.0),

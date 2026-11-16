@@ -1,32 +1,35 @@
-//! The lowering's requests and its results from their messages, in Rust
-//! (proposals/lowering_in_rust.md, step 5): messages.py's
-//! `request_of_message`, `drawing_of_message`, `decision_of_message`,
-//! `room_request_of_message`, `conflict_of_message`, `room_of_message` and
-//! `drawn_of_message`, with the parts that its conversions share
-//! (message_parts.py), the native rows', a shape's and an object's decoding
-//! (rows_messages.py, the module `rows_messages`) and the graph's refusals
-//! (graph_messages.py, the module `graph_messages`). Each refusal is the words of the ValueError that the
-//! Python raises, naming the field, and the first that the Python meets,
-//! as it reads the message in its order: a message that a record requires
-//! left unset; an enum UNSPECIFIED or of a value that its file doesn't
-//! know; a key of a mapping, or a member of a set, that comes twice; a
-//! rectangle unset or empty; a shape's source that cell.proto doesn't
-//! know; after the field that holds it, what the statements', the graph's
-//! and the rows' own conversions refuse; native rows whose names of rows
-//! and frames, or whose gaps' lists, don't hold together (`rows_of`); a
-//! choice of cuts with no option, or an option with no cut or with other
+//! The lowering's requests and its results from their messages, as the
+//! program reads them (decisions/authored_routing.md, "The lowering's
+//! requests and its results, ... are messages ..."): `request_of_message`,
+//! `drawing_of_message`, `decision_of_message`, `room_request_of_message`,
+//! `conflict_of_message`, `room_of_message`, `drawn_of_message` and
+//! `error_of_message`, as messages.py's functions of those names decode
+//! them, with the parts that the conversions share (message_parts.py), the
+//! native rows', a shape's and an object's decoding (the module
+//! `rows_messages`, rows_messages.py's) and the graph's refusals (the
+//! module `graph_messages`, graph_messages.py's). Each refusal is the words
+//! of messages.py's ValueError, naming the field, and the first that the
+//! decoding meets as it reads the message in its order: a message that a
+//! record requires left unset; an enum UNSPECIFIED or of a value that its
+//! file doesn't know; a key of a mapping, or a member of a set, that comes
+//! twice; a rectangle unset or empty; a shape's source that cell.proto
+//! doesn't know; after the field that holds it, what the statements', the
+//! graph's and the rows' own conversions refuse; native rows whose names of
+//! rows and frames, or whose gaps' lists, don't hold together (`rows_of`);
+//! a choice of cuts with no option, or an option with no cut or with other
 //! cuts than the first's; a chosen option that is none of its choice's
 //! every way, or a way that its options leave out, or a choice with none
 //! chosen; a layer that the arrays' rule reads without its gaps; and a
 //! drawing request whose first request places no native rows, or whose rows
 //! and frames aren't its first request's, in their order; a conflict's
 //! factors that aren't one for each row, or a factor that isn't an integer
-//! in decimal, as `str` writes it; a row whose axes or edges aren't what its
-//! terms give; and a drawing's kept statement that is no spacing, width or
-//! statement of the same metal, or an order chosen or found that is no
+//! in decimal, as `str` writes it; a row whose axes or edges aren't what
+//! its terms give; and a drawing's kept statement that is no spacing, width
+//! or statement of the same metal, or an order chosen or found that is no
 //! order. The PDK's descriptor, the module, the graph and the orders are
-//! copies of their messages. The results' way to their messages, the
-//! Python's `message_of` and `failure_of`, is the module `encoding`.
+//! copies of their messages. The results' way to their messages, as
+//! messages.py's `message_of` and `failure_of` write them, is the module
+//! `encoding`.
 
 pub mod encoding;
 pub mod graph_messages;
@@ -208,8 +211,8 @@ fn placed_of(message: &lowering::Placed, field: &str) -> Result<Placed, String> 
             .map(|p| Ok((p.port.clone(), p.at))),
         |k| repr(k),
     )?;
-    // Every shape read, as the Python's tuple is, before a member that
-    // comes twice.
+    // Every shape read, and refused where it is, before a member that comes
+    // twice, as messages.py reads them.
     let terminals = shapes_of(
         &message.matched_terminals,
         &format!("{field}.matched_terminals"),
@@ -235,7 +238,8 @@ fn drawing_of(message: &lowering::Drawing, field: &str) -> Result<Drawing, Strin
     let decision = required(message.decision.as_option(), "decision", field)?;
     let rows = required(message.native_rows.as_option(), "native_rows", field)?;
     let first = request_of(first, &format!("{field}.first"))?;
-    // passes.drawing: assert given.placed.native_rows is not None.
+    // The drawing entry (`passes::drawing`) expects the first request's
+    // native rows.
     let given = first.placed.native_rows.as_ref().ok_or_else(|| {
         format!(
             "{field}.first.placed.native_rows: unset, where a drawing request's first \
@@ -243,9 +247,9 @@ fn drawing_of(message: &lowering::Drawing, field: &str) -> Result<Drawing, Strin
         )
     })?;
     let native_rows = rows_of(rows, &format!("{field}.native_rows"))?;
-    // row_places._moved: zip(placed.frames, moved.frames, strict=True) and
-    // the rows alike, which pairs the drawing's with the first request's by
-    // their order and moves what stands on each by the other's offset.
+    // `row_places::moved` pairs the drawing's frames and rows with the
+    // first request's by their order, and moves what stands on each by the
+    // other's offset.
     let rows_of_names =
         |rows: &Rows| -> Vec<String> { rows.rows.iter().map(|r| r.name.clone()).collect() };
     let frames_of =
@@ -346,8 +350,8 @@ fn check_chosen(
 ) -> Result<(), String> {
     let mut by_name: HashMap<&str, &CutChoice> = HashMap::new();
     for (i, c) in choices.iter().enumerate() {
-        // via_rows: st.out[c.name] and the binaries
-        // "$binary.cuts.<name>.<k>", keyed by the choice's name.
+        // The crate `via_rows` keys a choice's options and their binaries,
+        // "$binary.cuts.<name>.<k>", by the choice's name.
         if by_name.insert(&c.name, c).is_some() {
             return Err(format!(
                 "{field}.choices[{i}].name: {} comes twice",
@@ -360,8 +364,9 @@ fn check_chosen(
             continue; // read by no choice
         };
         let every = choice.every_way();
-        // passes._draw_pass: c.options[chosen[c.name]] of every_way(c): an
-        // index past them fails, and one below 0 takes another option.
+        // The draw pass (`passes::draw_pass`) takes the chosen option of
+        // the choice's every way by its place, and expects that place among
+        // them.
         let index = usize::try_from(option)
             .ok()
             .filter(|&k| k < every.options.len());
@@ -373,8 +378,9 @@ fn check_chosen(
             ));
         };
         let taken = way(&every.options[index]);
-        // via_rows: an option whose way its choice leaves out gives no
-        // room (`keep`), and the draw pass's choice of that one alone none.
+        // The crate `via_rows` keeps no option whose way its choice leaves
+        // out (`keep`), so the draw pass's choice of that one alone keeps
+        // none.
         if every.left_out.contains(&taken) {
             let words = match taken {
                 Way::X => "x",
@@ -388,7 +394,7 @@ fn check_chosen(
         }
     }
     for c in choices {
-        // passes._draw_pass: chosen[c.name] for each choice.
+        // The draw pass expects an option chosen for each choice.
         if chosen.get(&c.name).is_none() {
             return Err(format!("{field}.chosen: none for choice {}", repr(&c.name)));
         }
@@ -402,15 +408,15 @@ fn check_chosen(
 /// cut's (`every_way`, `way`). Its options' cuts in another order, or ways
 /// that differ at an option's cuts, are taken: `every_way` reads them so.
 fn choice_of(message: &lowering::CutChoice, field: &str) -> Result<CutChoice, String> {
-    // via_choices.every_way: choice.options[0].
+    // `CutChoice::every_way` reads the first option's cuts.
     let Some(first) = message.options.first() else {
         return Err(format!(
             "{field}.options: none, where a choice has one or more"
         ));
     };
     let cuts: Vec<String> = first.ways.iter().map(|w| w.cut.clone()).collect();
-    // via_choices.way: option[0][1], of every option, which have the first's
-    // cuts.
+    // `way` reads each option's first cut's way, every option holding the
+    // first's cuts.
     if cuts.is_empty() {
         return Err(format!(
             "{field}.options[0].ways: none, where an option has one"
@@ -494,20 +500,21 @@ fn way_of(value: &EnumValue<lowering::cut_choice::Way>, field: &str) -> Result<W
 /// The arrays' rule that `message` holds (`_clusters_of`): refused also
 /// where a layer of a pair of two vias, or of a via held apart from some
 /// holders' cuts drawn before, has no gaps, which the rule reads there
-/// (`Clusters.gap`, `Clusters.before_gap`). A pair of other than two vias
+/// (`Clusters::gap`, `Clusters::before_gap`). A pair of other than two vias
 /// holds no two cuts apart, nor a via of no holders, and each is taken.
 fn clusters_of(message: &lowering::Clusters, field: &str) -> Result<Clusters, String> {
     let layers: HashSet<&str> = message.gaps.iter().map(|g| g.layer.as_str()).collect();
     let mut read: Vec<(String, &str)> = Vec::new();
     for (i, p) in message.pairs.iter().enumerate() {
-        // Clusters.gap: self.gaps[a.layer], for a pair of two vias alone.
+        // `Clusters::gap` reads the layer's gaps for a pair of two vias
+        // alone.
         if p.vias.iter().collect::<HashSet<_>>().len() == 2 {
             read.push((format!("pairs[{i}]"), &p.layer));
         }
     }
     for (i, b) in message.before.iter().enumerate() {
-        // Clusters.before_gap: self.gaps[a.layer], where the via is held
-        // apart from some holder's cuts; from none it reads no gap.
+        // `Clusters::before_gap` reads them where the via is held apart
+        // from some holder's cuts; from none it reads no gap.
         if !b.holders.is_empty() {
             read.push((format!("before[{i}]"), &b.layer));
         }
@@ -720,8 +727,8 @@ fn integer(text: &str, field: &str) -> Result<BigInt, String> {
 }
 
 /// A conflict's row (`_row_of`): refused where an axis or an edge is
-/// UNSPECIFIED or unknown, or they aren't what its terms give (`Row.axes`,
-/// `Row.edges`), which the message holds for its readers.
+/// UNSPECIFIED or unknown, or they aren't what its terms give
+/// (`Row::axes`, `Row::edges`), which the message holds for its readers.
 fn row_of(message: &lowering::ConflictRow, field: &str) -> Result<Row, String> {
     use lowering::conflict_row::{Axis as A, Edge as E};
     let row = Row {
@@ -864,8 +871,8 @@ fn class_of(s: &Stated) -> &'static str {
 /// a statement or an access's bound is refused after the field that holds
 /// it, a kept statement is no spacing, width or statement of the same
 /// metal, an order chosen or found is no order, a shape is unset or
-/// refused, or a side or a way is UNSPECIFIED or unknown; in the Python's
-/// order, the kept statements first.
+/// refused, or a side or a way is UNSPECIFIED or unknown; in the order in
+/// which it reads them, the kept statements first.
 fn drawn_of(message: &lowering::Drawn, field: &str) -> Result<Drawn, String> {
     let discovery = required(message.discovery.as_option(), "discovery", field)?;
     let statements = |name: &str, given: &[statements_rust_proto::ledare::Statement]| {
@@ -1065,7 +1072,7 @@ fn error_of(message: &lowering::Failure, field: &str) -> Result<Failure, String>
 /// A ConstraintError (`_constraint_error_of`): refused where its kind or its
 /// lead is UNSPECIFIED or unknown, its conflict is refused, neither is set,
 /// or, where its text is its conflict's, a choice's binary that the text
-/// numbers ends with no number (`_check_options`).
+/// numbers ends with no number (`check_text`).
 fn constraint_of(
     message: &lowering::ConstraintFailure,
     field: &str,
@@ -1182,7 +1189,7 @@ fn described(room: &Room) -> bool {
 
 /// An Unanchored (`_unanchored_of`): refused where a point's axis is
 /// UNSPECIFIED or unknown, or the points aren't what the names give
-/// (`point_of`); its names sorted, as the Python's exception sorts them.
+/// (`point_of`); its names sorted, as metric.py's `Unanchored` holds them.
 fn unanchored_of(message: &lowering::Unanchored, field: &str) -> Result<Failure, String> {
     use lowering::conflict_row::Axis as A;
     let points = message
@@ -1448,8 +1455,8 @@ fn edge_of(value: &EnumValue<port::Edge>, field: &str) -> Result<Edge, String> {
 }
 
 /// The value of an enum (`value_of`): refused where it is UNSPECIFIED (0)
-/// or unknown. Every value that its file knows but 0 is a word of the
-/// Python's mapping, so that the caller's match takes each of them.
+/// or unknown. Every value that its file knows but 0 is a word, so that
+/// the caller's match takes each of them.
 fn word<E: Enumeration>(value: &EnumValue<E>, field: &str) -> Result<E, String> {
     match value {
         _ if value.to_i32() == 0 => Err(format!("{field}: unspecified")),

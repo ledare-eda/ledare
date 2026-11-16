@@ -1,21 +1,20 @@
-//! The lowering's results as values, in Rust (proposals/
-//! lowering_in_rust.md, step 5): results.py's `Decision` and what it
-//! carries, the arrays' rule's selection (`Clusters`, `Before`), a choice of
-//! vias' cuts (`CutChoice`), the shapes that cross a matched band
+//! The lowering's results as values: a decision (`Decision`) and what it
+//! carries, the arrays' rule's selection (`Clusters`, `Before`), a choice
+//! of vias' cuts (`CutChoice`), the shapes that cross a matched band
 //! (`Crossing`, `Band`) and what the discovery problem found (`Discovery`,
-//! `Found`, `Candidates`), with via_choices.py's `way` and `every_way`,
-//! which the drawing reads of a choice; a lowering solved with every via
-//! one cut, before it draws (`FirstPass`); the room between native rows that a
-//! failed request's constraints need (metric.py's `Room`, `RowGap`,
-//! `FrameGap`, failures.py's `Undetermined`); and what a request drew
-//! (`Drawn`), with an access's bound (graph.py's `AccessBound`) and the
-//! statements that it kept (`Kept`). An order is graph.proto's
-//! `SpatialOrder`, as the Rust lowering reads the graph's messages. Its
-//! mappings keep their order of insertion, as the Python's do
-//! (`exact::Ordered`), and its sets are sorted, which the Python's
-//! frozensets are not: nothing reads their order. The crate `messages`
-//! decodes each from its message (lowering.proto's `Decision`, `Room` and
-//! `Drawn`).
+//! `Found`, `Candidates`), with an option's way and a choice's every way
+//! (`way`, `CutChoice::every_way`), which the drawing reads of a choice; a
+//! lowering solved with every via one cut, before it draws (`FirstPass`);
+//! the room between native rows that a failed request's constraints need
+//! (`Room`, `RowGap`, `FrameGap`, `Undetermined`); and what a request drew
+//! (`Drawn`), with an access's bound (`AccessBound`) and the statements
+//! that it kept (`Kept`). The caller's side holds the records that a result
+//! carries alike (results.py, metric.py, failures.py, graph.py). An order
+//! is graph.proto's `SpatialOrder`, as the lowering reads the graph's
+//! messages. Its mappings keep their order of insertion (`exact::Ordered`),
+//! which their messages keep, and its sets are sorted: nothing reads their
+//! order. The crate `messages` decodes each from its message
+//! (lowering.proto's `Decision`, `Room` and `Drawn`).
 
 use std::collections::BTreeSet;
 
@@ -27,7 +26,7 @@ use shapes::{Edge, NamedCut, Shape};
 use statements::{Ordered as Order, SameMetal, Spaced, Widened};
 
 /// The way of a via's cuts that a choice's option takes: two along x or
-/// along y, or one cut (the Python's None).
+/// along y, or one cut, which results.py's records hold as None.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Way {
     X,
@@ -62,14 +61,12 @@ pub struct Before {
 
 /// The arrays' rule as the one solve holds it (`Clusters`): the pairs of
 /// vias, by cut layer, that it holds apart; each such layer's array's space
-/// and a grid step past its reach (`gaps`), the latter exact, as the
-/// Python's int, which a pass refuses past 64 bits only once the orders
-/// that read it are stated (`array_rule::gaps_held`); the vias whose own
-/// cuts on a layer stand nearer than the array's space, by via and layer
-/// (`tight`);
-/// and the vias that it holds apart from cuts drawn before the routing, by
-/// via and layer (`before`), which the placed objects that hold those cuts
-/// name.
+/// and a grid step past its reach (`gaps`), the latter exact, in i128,
+/// which a pass refuses past 64 bits only once the orders that read it are
+/// stated (`array_rule::gaps_held`); the vias whose own cuts on a layer
+/// stand nearer than the array's space, by via and layer (`tight`); and the
+/// vias that it holds apart from cuts drawn before the routing, by via and
+/// layer (`before`), which the placed objects that hold those cuts name.
 #[derive(Clone, Debug, Default)]
 pub struct Clusters {
     pub pairs: BTreeSet<(String, BTreeSet<String>)>,
@@ -83,8 +80,7 @@ impl Clusters {
     /// different vias on one layer, or 0 (`gap`): the array's space where
     /// both keep it among their own cuts, else a grid step past the reach,
     /// `tight` held at a room of two here too. Panics where the layer of a
-    /// pair that it holds has no gaps, where the Python raises KeyError,
-    /// which the decoding refuses.
+    /// pair that it holds has no gaps, which the decoding refuses.
     pub fn gap(&self, a: &Footprint, b: &Footprint, tight: &BTreeSet<(String, String)>) -> i128 {
         if a.layer != b.layer || a.owner == b.owner {
             return 0;
@@ -179,11 +175,10 @@ pub struct CutChoice {
 }
 
 impl CutChoice {
-    /// The choice as the decide pass takes it (via_choices.py's
-    /// `every_way`): its options every way of its first option's cuts, two
-    /// along x, two along y and one, and those that its own don't hold left
-    /// out. Panics where it has no option or an option no cut, where the
-    /// Python raises IndexError, which the decoding refuses.
+    /// The choice as the decide pass takes it: its options every way of its
+    /// first option's cuts, two along x, two along y and one, and those that
+    /// its own don't hold left out. Panics where it has no option or an
+    /// option no cut, which the decoding refuses.
     pub fn every_way(&self) -> CutChoice {
         let cuts: Vec<&String> = self.options[0].iter().map(|(cut, _)| cut).collect();
         let ways: BTreeSet<Way> = self.options.iter().map(|o| way(o)).collect();
@@ -198,19 +193,18 @@ impl CutChoice {
     }
 }
 
-/// The way that an option of a choice of cuts takes (via_choices.py's
-/// `way`): its first cut's, alike at each cut. Panics where it has no cut,
-/// as `every_way` does.
+/// The way that an option of a choice of cuts takes: its first cut's,
+/// alike at each cut. Panics where it has no cut, as `every_way` does.
 pub fn way(option: &[(String, Way)]) -> Way {
     option[0].1
 }
 
 /// A band of the gates of a statement of matching (`Band`): the statement,
 /// by its text; the variable that its gates move with in y, a row's offset,
-/// `$zero` where none, and their bottom and top above it, exact, as the
-/// Python's ints: a gate's edge of 64 bits less its row's offset passes
-/// them, which a message refuses (`band_unheld`); and the variable that they
-/// move with in x, a frame's offset, `$zero` where none.
+/// `$zero` where none, and their bottom and top above it, exact, in i128:
+/// a gate's edge of 64 bits less its row's offset passes 64 bits, which a
+/// message refuses (`band_unheld`); and the variable that they move with in
+/// x, a frame's offset, `$zero` where none.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Band {
     pub statement: String,
@@ -267,7 +261,7 @@ pub struct Found {
 }
 
 impl Found {
-    /// Whether it found nothing, as the Python's `Found()` is.
+    /// Whether it found nothing, as `Found::default()` is.
     pub fn is_empty(&self) -> bool {
         self.clusters.is_none() && self.candidates.is_none()
     }
@@ -322,11 +316,10 @@ pub struct Decision {
     pub discovery: Discovery,
 }
 
-/// A lowering solved with every via one cut, before it draws
-/// (`FirstPass`, the single-cut pass of `_lower_cut_choices`): each node's
-/// point, by name; the shapes that it would draw, each with its owner; what
-/// was drawn before it; each node's net; and the native pins' shapes, by
-/// node.
+/// A lowering solved with every via one cut, before it draws (`FirstPass`,
+/// the single-cut pass's, `passes::single_cut`): each node's point, by
+/// name; the shapes that it would draw, each with its owner; what was drawn
+/// before it; each node's net; and the native pins' shapes, by node.
 #[derive(Clone, Debug, Default)]
 pub struct FirstPass {
     pub points: Ordered<String, (i64, i64)>,

@@ -1,23 +1,23 @@
-//! The passes of a lowering, in Rust (proposals/lowering_in_rust.md, steps
-//! 6 to 8): passes.py's entries as far as the port goes. A first request
-//! (`first`), a drawing request (`drawing`), a failed lowering's room
-//! (`room_of`) and the room that a request needs (`needed_room`) each run
-//! their preamble, the checks of the request that come before any pass
-//! (`_current`, `_unreserved`, the rules built from the request's PDK
-//! descriptor, `stated_orders`, `stated_alike`), and their passes in the
-//! Python's order (`assembly::lower`), whose events, and each metric's, go
-//! to their trace (`traces::Recorder`): a first request its single-cut
-//! pass, which finds the vias whose connections may be by one cut and
-//! their choices (`_choices_of`), and its decide pass, which decides them
-//! or, where it leaves every row where it stands or nothing is open, draws,
-//! through its draw pass; a drawing request its draw pass alone; each
-//! drawing with its check of single cuts (`_drew`); and a room its builds
-//! and the least gaps at which they hold (`reported`, `lowest_room`). A
-//! failure on
-//! the way is the Python's, as the program's result holds it (`Failure`);
-//! where the Python's entries catch it, a room's request and a request's
-//! room, the result is theirs, no room. An error that is none of the
-//! lowering's failures, the Python's bare exception, is a bug's, a panic.
+//! The passes of a lowering, run by the program's entries
+//! (decisions/authored_routing.md, "The lowering is a pure function from
+//! data to data, ..."). A first request (`first`), a drawing request
+//! (`drawing`), a failed lowering's room (`room_of`) and the room that a
+//! request needs (`needed_room`) each run their preamble, the checks of the
+//! request that come before any pass (`current`, `unreserved`, the rules
+//! built from the request's PDK descriptor, `stated_orders`,
+//! `stated_alike`), and their passes (`assembly::lower`), whose events, and
+//! each metric's, go to their trace (`traces::Recorder`): a first request
+//! its single-cut pass, which finds the vias whose connections may be by
+//! one cut and their choices (`choices_of`), and its decide pass, which
+//! decides them or, where it leaves every row where it stands or nothing is
+//! open, draws, through its draw pass; a drawing request its draw pass
+//! alone; each drawing with its check of single cuts (`drew_checked`); and
+//! a room its builds and the least gaps at which they hold (`reported`,
+//! `lowest_room`). A failure on the way is the program's result
+//! (`Failure`); where a room's entry catches a build's failure
+//! (`room_failed`), its result is no room. An error that is none of the
+//! lowering's failures is a bug's, a panic, after which the program writes
+//! no result.
 
 use std::collections::BTreeSet;
 
@@ -36,8 +36,8 @@ use shapes::Shape;
 use tech::Tech;
 use traces::{Events, Recorder};
 
-/// What an entry gives (lower.py's `_result`): what a request drew, its
-/// decision, a room, or no room.
+/// What an entry gives, which the program writes as its result: what a
+/// request drew, its decision, a room, or no room.
 #[derive(Clone, Debug)]
 pub enum Lowered {
     Drawn(Box<Drawn>),
@@ -46,8 +46,7 @@ pub enum Lowered {
     NoRoom,
 }
 
-/// Why an entry gave nothing: it failed, as the Python's raises, which the
-/// program's result holds.
+/// Why an entry gave nothing: it failed, which the program's result holds.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Stopped {
     Failed(Box<Failure>),
@@ -62,15 +61,16 @@ fn refused(text: String) -> Stopped {
 }
 
 /// The failure of the rules' `error`: a `TechError`, which the result
-/// holds; else Python's own error of the rules', a bug's.
+/// holds; else a bug's.
 fn rules_failed(error: tech::Error) -> Stopped {
     match error {
         tech::Error::Rules(text) => Stopped::Failed(Box::new(Failure::Invalid {
             kind: InvalidKind::TechError,
             text,
         })),
-        // Python's OverflowError or IndexError; its ZeroDivisionError of a
-        // grid of 0 can't be, as `rules` refuses the grid first.
+        // A length past 64 bits or a tap distance with no step (`Overflow`,
+        // `NoStep`), a bug's; a grid of 0 (`NoGrid`) can't be, as `rules`
+        // refuses the grid first.
         other => panic!("the rules' {other}"),
     }
 }
@@ -79,7 +79,7 @@ fn rules_failed(error: tech::Error) -> Stopped {
 /// result holds it: a refusal, an UnspecifiedGeometry, a ConstraintError
 /// with the orders and the crossings that the lowering gave it, the
 /// metric's other failures (an Unanchored, a BoxDependent, a work limit or
-/// the budget run out, a fault), or the rules'; or where the port stops.
+/// the budget run out, a fault), or the rules'.
 fn failed(error: assembly::Error) -> Stopped {
     let failure = match error {
         assembly::Error::Layout(text) => Failure::Refused {
@@ -152,12 +152,11 @@ fn failed(error: assembly::Error) -> Stopped {
     Stopped::Failed(Box::new(failure))
 }
 
-/// What a room's build gives of a lowering's `error` (`except (WorkLimit,
-/// Unwritable): raise; except LayoutError: return None`): a work limit, the
+/// What a room's build gives of a lowering's `error`: a work limit, the
 /// budget run out among them, and a conflict whose text can't be written
-/// (`Unwritable`), raised, as the rules' failure and a cell's, which is no
-/// LayoutError, are; any other error is a LayoutError, which gives none
-/// (`None`).
+/// (`Unwritable`), raised, as nothing recovers from either, and so are the
+/// rules' failure and a cell's, which are no LayoutError; any other error
+/// is a LayoutError, which gives none (`None`).
 fn room_failed(error: assembly::Error) -> Result<(), Stopped> {
     match error {
         error @ (assembly::Error::Metric(
@@ -169,18 +168,16 @@ fn room_failed(error: assembly::Error) -> Result<(), Stopped> {
     }
 }
 
-/// The lowering's first request (`first`): refused where its pins and
-/// objects are of the rows as they stood before a lowering placed them
-/// again (`_current`), or it names a node, a segment or an object as the
-/// lowering names its own (`_unreserved`); its rules built from its PDK
-/// descriptor (`_rules`), its graph with the orders that the layout
-/// states (`stated_orders`) and the gaps that the statements hold equal
-/// (`stated_alike`); its single-cut pass (`_lower_cut_choices`,
-/// `_choices_of`), every via one cut and every gap free, completing the
-/// graph's open orders, which finds the choices of the vias' cuts; and its
-/// decide pass (`_lower_decided`, `_deciding`), each choice every way of
-/// its cuts, as far as its assembly, its events going to `events`; the
-/// arrays' selection, which follows, isn't ported yet.
+/// The lowering's first request: refused where its pins and objects are of
+/// the rows as they stood before a lowering placed them again (`current`),
+/// or it names a node, a segment or an object as the lowering names its
+/// own (`unreserved`); its rules built from its PDK descriptor (`rules`),
+/// its graph with the orders that the layout states (`stated_orders`) and
+/// the gaps that the statements hold equal (`stated_alike`); its single-cut
+/// pass (`choices_of`), every via one cut and every gap free, completing
+/// the graph's open orders, which finds the choices of the vias' cuts; and
+/// its decide pass (`lower_decided`), each choice every way of its cuts,
+/// its events going to `events`.
 pub fn first(request: &Request, events: &mut dyn Events) -> Result<Lowered, Stopped> {
     let objects = request.objects.clone().unwrap_or_default();
     current(request, &request.pins, &objects).map_err(refused)?;
@@ -244,13 +241,12 @@ enum Decided {
     Drawn(Box<Drawn>),
 }
 
-/// `assembly::lower` in two passes (`_lower_decided`): the decide pass,
-/// each of `choices` every way (`every_way`), which decides them and what
-/// the discovery finds; where it leaves every row where it stands, the
-/// draw pass on the rows, each choice, order and finding as decided
-/// (`draw_pass`), with what the decide pass found; else what the decide
-/// pass decided, for the decision. Where nothing is open, the decide pass
-/// draws.
+/// `assembly::lower` in two passes: the decide pass, each of `choices`
+/// every way (`every_way`), which decides them and what the discovery
+/// finds; where it leaves every row where it stands, the draw pass on the
+/// rows, each choice, order and finding as decided (`draw_pass`), with what
+/// the decide pass found; else what the decide pass decided, for the
+/// decision. Where nothing is open, the decide pass draws.
 #[allow(clippy::too_many_arguments)]
 fn lower_decided<'e>(
     request: &Request,
@@ -302,11 +298,11 @@ fn lower_decided<'e>(
     })))
 }
 
-/// The draw pass of `lower_decided` and `drawing` (`_draw_pass`):
-/// `assembly::lower` on `request`'s rows, pinned, with each choice of
-/// `every` at its option that the decide pass `chosen`, the `orders` that
-/// it took stated, and what its discovery found (`clusters`, `crossings`);
-/// what it drew, with those orders.
+/// The draw pass of `lower_decided` and `drawing`: `assembly::lower` on
+/// `request`'s rows, pinned, with each choice of `every` at its option that
+/// the decide pass `chosen`, the `orders` that it took stated, and what its
+/// discovery found (`clusters`, `crossings`); what it drew, with those
+/// orders.
 #[allow(clippy::too_many_arguments)]
 fn draw_pass<'e>(
     request: &Request,
@@ -354,15 +350,15 @@ fn draw_pass<'e>(
         assembly::Lowered::Dried(_) | assembly::Lowered::Built(_) => {
             unreachable!("a draw pass that draws")
         }
-        // Python's uncaught Decided, a bug's: a draw pass holds every
-        // choice at one option, no gap free and no order open.
+        // A bug's: a draw pass holds every choice at one option, no gap
+        // free and no order open, so it leaves nothing to decide.
         assembly::Lowered::Decided(_) => panic!("a draw pass that decided"),
     }
 }
 
 /// What the decide pass `decided` and the single-cut pass `found` give the
-/// drawing request (`_decision`, `Decision`); refused where a crossing's
-/// band passes the 64 bits in which the decision's message holds it
+/// drawing request (`Decision`); refused where a crossing's band passes the
+/// 64 bits in which the decision's message holds it
 /// (`results::band_unheld`).
 fn decision(decided: assembly::Decided, found: &Choices) -> Result<Decision, Stopped> {
     if let Some(past) = results::band_unheld(&decided.crossings) {
@@ -474,12 +470,11 @@ pub fn drawing(request: &Drawing, events: &mut dyn Events) -> Result<Lowered, St
     })))
 }
 
-/// `drawn`, a lowering of `graph` on `request` that drew (`_drew`), its
-/// connections by one cut held to the single-cut pass's (`targets`) and
-/// those that statements of single cuts name (`stated`), a fault of the
-/// lowering's own where they aren't (`proofs::check_single_cuts`), with
-/// what statements of single and of two cuts name found
-/// (`via_choices::drew`).
+/// `drawn`, a lowering of `graph` on `request` that drew, its connections
+/// by one cut held to the single-cut pass's (`targets`) and those that
+/// statements of single cuts name (`stated`), a fault of the lowering's own
+/// where they aren't (`proofs::check_single_cuts`), with what statements of
+/// single and of two cuts name found (`via_choices::drew`).
 #[allow(clippy::too_many_arguments)]
 fn drew_checked(
     request: &Request,
@@ -501,11 +496,12 @@ fn drew_checked(
 }
 
 /// Refuse, for the cell `name`, a member of a decision's `choices` that
-/// names no via of `graph` (`_members_checked`), before the draw pass reads
-/// it as one, by its place among the graph's nodes and by its pads, where
-/// the Python raised a KeyError and the Rust panicked: a choice that no
-/// first request of the graph makes. A member that names a via, whatever
-/// its cuts, and a via of no member or of several, the draw pass reads.
+/// names no via of `graph`, before the draw pass reads it as one, by its
+/// place among the graph's nodes and by its pads, which a name of no via
+/// doesn't have: a choice that no first request of the graph makes, the
+/// request's failure rather than a bug's. A member that names a via,
+/// whatever its cuts, and a via of no member or of several, the draw pass
+/// reads.
 fn members_checked(graph: &Graph, choices: &[CutChoice], name: &str) -> Result<(), String> {
     let vias: BTreeSet<&str> = graph
         .nodes
@@ -531,10 +527,10 @@ fn members_checked(graph: &Graph, choices: &[CutChoice], name: &str) -> Result<(
 }
 
 /// The room between the native rows that a failed lowering's conflict
-/// needs (`room_of`): none where the rows aren't native; refused where its
-/// request names what the lowering names its own (`_unreserved`) or a gap
-/// that no two adjacent rows are (`stated_alike`); and the constraints that
-/// the room reads, built again without a solve (`_room_made`), and the
+/// needs: none where the rows aren't native; refused where its request
+/// names what the lowering names its own (`unreserved`) or a gap that no
+/// two adjacent rows are (`stated_alike`); and the constraints that the
+/// room reads, built again without a solve (`room_made`), and the
 /// least gaps at which they hold (`reported`), each build's events and the
 /// room's solves' going to `events`. None where they couldn't be built, or
 /// pin no row.
@@ -571,14 +567,14 @@ pub fn room_of(room: &RoomRequest, events: &mut dyn Events) -> Result<Lowered, S
     ))
 }
 
-/// The constraints that the room of a failed lowering of `graph` reads
-/// (`_room_made`), built again without a solve: the single-cut pass's on
-/// the rows as given, every via one cut and every gap free, as that pass
-/// makes them before its solve (`_single_room`), with `crossings`; and
-/// where frames stand side by side and the failed lowering stated
-/// `orders`, those that lowering `graph` with them would state on the rows
-/// as placed (`_built`), or the single-cut pass's where those couldn't be
-/// made. None where the single-cut pass's couldn't be, or pin no row.
+/// The constraints that the room of a failed lowering of `graph` reads,
+/// built again without a solve: the single-cut pass's on the rows as given,
+/// every via one cut and every gap free, as that pass makes them before its
+/// solve (`single_room`), with `crossings`; and where frames stand side by
+/// side and the failed lowering stated `orders`, those that lowering
+/// `graph` with them would state on the rows as placed (`built`), or the
+/// single-cut pass's where those couldn't be made. None where the
+/// single-cut pass's couldn't be, or pin no row.
 #[allow(clippy::too_many_arguments)]
 fn room_made<'e>(
     request: &Request,
@@ -626,15 +622,14 @@ fn room_made<'e>(
     Ok(Some(found))
 }
 
-/// The single-cut pass's constraints, which the room that a failed
-/// lowering reports reads, built again (`_single_room`), with `crossings`,
-/// the shapes that the failed lowering's discovery found to cross a
-/// matched band: first through its completion, to find the orders by which
-/// its solve holds those that the layout states (`Opened.held`), each as
-/// the draw pass holds it (`held_as_drawn`), or each stated order on its
-/// own where the completion itself fails (`held_orders`); then with those
-/// stated before its completion, which it doesn't reach. None where they
-/// couldn't be made.
+/// The single-cut pass's constraints, which the room that a failed lowering
+/// reports reads, built again, with `crossings`, the shapes that the failed
+/// lowering's discovery found to cross a matched band: first through its
+/// completion, to find the orders by which its solve holds those that the
+/// layout states (`Opened.held`), each as the draw pass holds it
+/// (`held_as_drawn`), or each stated order on its own where the completion
+/// itself fails (`held_orders`); then with those stated before its
+/// completion, which it doesn't reach. None where they couldn't be made.
 #[allow(clippy::too_many_arguments)]
 fn single_room<'e>(
     request: &Request,
@@ -685,9 +680,9 @@ fn single_room<'e>(
 
 /// The least gaps between the native rows of `request` at which the
 /// constraints that lowering its graph there would state hold
-/// (`needed_room`): its rules (`_rules`), the gaps that the statements
+/// (`needed_room`): its rules (`rules`), the gaps that the statements
 /// hold equal (`stated_alike`), the constraints built as the decide pass's
-/// discovery finds the crossings (`_built`, `_discovery_crossings`), and
+/// discovery finds the crossings (`built`, `discovery_crossings`), and
 /// the least gaps at which they hold with the gaps that the layout pins
 /// held (`lowest_room`), each pass's events and the room's solves' going to
 /// `events`; none where the rows aren't native, which it builds the
@@ -718,10 +713,10 @@ pub fn needed_room(request: &Request, events: &mut dyn Events) -> Result<Lowered
     ))
 }
 
-/// The rules that `request` reads (`_rules`): a `Tech` of its own, built
-/// from its PDK descriptor, never its caller's; the rules' failure where
-/// the descriptor has none, or gives a grid that isn't positive, before
-/// anything reads them.
+/// The rules that `request` reads: a `Tech` of its own, built from its PDK
+/// descriptor, never its caller's; the rules' failure where the descriptor
+/// has none, or gives a grid that isn't positive, before anything reads
+/// them.
 fn rules(request: &Request) -> Result<Tech, Stopped> {
     let tech = Tech::new(request.rules.clone()).map_err(rules_failed)?;
     if tech.grid() <= 0 {
@@ -734,7 +729,7 @@ fn rules(request: &Request) -> Result<Tech, Stopped> {
     Ok(tech)
 }
 
-/// One lowering of `graph` on `request` (`assembly.lower`) as `how` asks,
+/// One lowering of `graph` on `request` (`assembly::lower`) as `how` asks,
 /// its Constraints' solves and its events recorded by `recorder`.
 fn lowered<'e>(
     request: &Request,
@@ -757,9 +752,9 @@ fn lowered<'e>(
     )
 }
 
-/// The single-cut pass (`_single_cut`): `assembly.lower` with every via
-/// one cut and every gap free (`dry`), completing the graph's open orders
-/// where `completing`, which gives what it would draw (`Dried`).
+/// The single-cut pass: `assembly::lower` with every via one cut and every
+/// gap free (`dry`), completing the graph's open orders where `completing`,
+/// which gives what it would draw (`Dried`).
 #[allow(clippy::too_many_arguments)]
 fn single_cut<'e>(
     request: &Request,
@@ -781,11 +776,10 @@ fn single_cut<'e>(
     lowered(request, graph, pins, objects, &how, tech, recorder)
 }
 
-/// The single-cut pass's choices of a lowering's solve (`_Choices`): the
-/// graph's nodes by name; the vias whose cut a connection has alone, with
-/// those cuts, but at the vias that statements of single cuts name
-/// (`stated`); the choices of those vias' cuts; and what the pass found in
-/// its discovery problem.
+/// The single-cut pass's choices of a lowering's solve: the graph's nodes
+/// by name; the vias whose cut a connection has alone, with those cuts, but
+/// at the vias that statements of single cuts name (`stated`); the choices
+/// of those vias' cuts; and what the pass found in its discovery problem.
 struct Choices {
     nodes: Ordered<String, Node>,
     targets: Ordered<String, BTreeSet<String>>,
@@ -795,8 +789,8 @@ struct Choices {
 }
 
 impl Choices {
-    /// What the single-cut pass found (`_Choices.discovery`): each choice's
-    /// vias, sorted, once, in the order found, and its own finding.
+    /// What the single-cut pass found: each choice's vias, sorted, once, in
+    /// the order found, and its own finding.
     fn discovery(&self) -> Discovery {
         let mut groups: Vec<Vec<String>> = Vec::new();
         for c in &self.choices {
@@ -822,11 +816,11 @@ fn chose(error: via_choices::Error) -> assembly::Error {
     }
 }
 
-/// The single-cut pass of `_lower_cut_choices`, every via one cut and every
-/// gap free, which decides nothing (`_choices_of`): the vias whose cut a
-/// connection has alone by the rooms (`room_targets`), each group of them,
-/// images or a crossing's (`mirror_groups`, `coupled_groups`), a choice of
-/// its cuts (`cut_choices`), and each that the block states one cut at
+/// The single-cut pass, every via one cut and every gap free, which decides
+/// nothing: the vias whose cut a connection has alone by the rooms
+/// (`room_targets`), each group of them, images or a crossing's
+/// (`mirror_groups`, `coupled_groups`), a choice of its cuts
+/// (`cut_choices`), and each that the block states one cut at
 /// (`stated_vias`) one of one cut (`one_cut`), each with its group without
 /// statements. Where `completing`, as in the first request and not in the
 /// crossings' discovery, it completes the orders that the graph leaves open
@@ -901,9 +895,9 @@ fn choices_of<'e>(
     })
 }
 
-/// The decide pass (`_deciding`): `assembly.lower` with each choice's every
-/// way (`every`), each via's pads bounded by all its rooms, and every gap
-/// free, completing the graph's open orders where `completing`; with
+/// The decide pass: `assembly::lower` with each choice's every way
+/// (`every`), each via's pads bounded by all its rooms, and every gap free,
+/// completing the graph's open orders where `completing`; with
 /// `build_only`, it gives its constraints once they are made.
 #[allow(clippy::too_many_arguments)]
 fn deciding<'e>(
@@ -929,12 +923,12 @@ fn deciding<'e>(
     lowered(request, graph, pins, objects, &how, tech, recorder)
 }
 
-/// What a room's search of the crossings gives of a lowering's `error`
-/// (`_discovery_crossings`' `except` clauses): a ConstraintError's
-/// crossings, none where it failed before its discovery; a work limit, the
-/// budget run out among them, and a conflict whose text can't be written,
-/// raised, as the rules' failure is, and where the port stops, it stops;
-/// any other error a LayoutError, which gives none.
+/// What a room's search of the crossings (`discovery_crossings`) gives of
+/// a lowering's `error`: a ConstraintError's crossings, none where it
+/// failed before its discovery; a work limit, the budget run out among
+/// them, and a conflict whose text can't be written, raised, as the rules'
+/// failure is (`room_failed`); any other error a LayoutError, which gives
+/// none.
 fn crossings_failed(error: assembly::Error) -> Result<Option<BTreeSet<Crossing>>, Stopped> {
     match error {
         assembly::Error::Constraint { crossings, .. } => Ok(crossings),
@@ -943,11 +937,10 @@ fn crossings_failed(error: assembly::Error) -> Result<Option<BTreeSet<Crossing>>
 }
 
 /// The shapes that cross a matched band under equal coverage as the
-/// lowering of `graph` finds them in its discovery problem
-/// (`_discovery_crossings`): the decide pass's, of the single-cut pass's
-/// choices, each with every way of its cuts, built rather than solved;
-/// where the single-cut pass fails, as it found them. None where they
-/// couldn't be found.
+/// lowering of `graph` finds them in its discovery problem: the decide
+/// pass's, of the single-cut pass's choices, each with every way of its
+/// cuts, built rather than solved; where the single-cut pass fails, as it
+/// found them. None where they couldn't be found.
 #[allow(clippy::too_many_arguments)]
 fn discovery_crossings<'e>(
     request: &Request,
@@ -978,9 +971,9 @@ fn discovery_crossings<'e>(
     }
 }
 
-/// What `assembly.lower`'s `build_only` makes on `request`, on the rows as
-/// placed, every via one cut, with `crossings` (`_build`); None where it
-/// couldn't make it.
+/// What `assembly::lower`'s `build_only` makes on `request`, on the rows
+/// as placed, every via one cut, with `crossings`; None where it couldn't
+/// make it.
 #[allow(clippy::too_many_arguments)]
 fn build<'e>(
     request: &Request,
@@ -1012,10 +1005,10 @@ fn build<'e>(
 }
 
 /// The constraints that lowering `graph` on `request` would state on the
-/// rows as placed, every via one cut, for the room that they need
-/// (`_built`), the crossings as a failed lowering found them
-/// (`crossings`), else as the decide pass's discovery finds them, each set
-/// of `alike` held equal; None where they couldn't be made.
+/// rows as placed, every via one cut, for the room that they need, the
+/// crossings as a failed lowering found them (`crossings`), else as the
+/// decide pass's discovery finds them, each set of `alike` held equal; None
+/// where they couldn't be made.
 #[allow(clippy::too_many_arguments)]
 fn built<'e>(
     request: &Request,
@@ -1060,10 +1053,9 @@ fn room_given(found: Result<Option<Room>, least_gaps::Failed>) -> Result<Lowered
     }
 }
 
-/// Refuse pins and objects of the layout's native rows as they stood
-/// before a lowering placed them again, wider (`_current`): what was drawn
-/// on them would stand where the rows aren't. The first by the pins, then
-/// the objects.
+/// Refuse pins and objects of the layout's native rows as they stood before
+/// a lowering placed them again, wider: what was drawn on them would stand
+/// where the rows aren't. The first by the pins, then the objects.
 fn current(
     request: &Request,
     pins: &Ordered<String, Shape>,
@@ -1097,11 +1089,11 @@ fn current(
     }
 }
 
-/// Refuse a node, a segment or an object named `UNHELD`, the lowering's
-/// own name for the shapes drawn before the routing that no object holds
-/// (`_unreserved`): the owners of shapes, of lacks and of the cuts that an
-/// array holds apart are names, one namespace with it. The nodes first,
-/// then the segments, then the objects.
+/// Refuse a node, a segment or an object named `UNHELD`, the lowering's own
+/// name for the shapes drawn before the routing that no object holds: the
+/// owners of shapes, of lacks and of the cuts that an array holds apart are
+/// names, one namespace with it. The nodes first, then the segments, then
+/// the objects.
 fn unreserved(graph: &Graph, objects: &Ordered<String, Object>) -> Result<(), String> {
     let reserved = |kind: &str| {
         format!(

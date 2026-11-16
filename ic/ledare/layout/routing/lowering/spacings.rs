@@ -1,10 +1,12 @@
-//! A technique, the spacings, in Rust (proposals/lowering_in_rust.md, step
-//! 6): spacings.py's distance that a spacing asks between two nets' shapes
-//! on a layer, the layout's drawn space between them, and the spacings as
-//! statements for `finish` to check. Each gives what the Python gives, its
-//! refusals' words too. The graph is graph.proto's messages; the request's
-//! three fields that `check_spacings` reads (the circuit's name, whether the
-//! layout is finished, its statements) are its arguments.
+//! A technique, the spacings (decisions/authored_routing.md, "A spacing
+//! keeps two sets of nets a whole number of each layer's least spacing
+//! ..."): the distance that a spacing asks between two nets' shapes on a
+//! layer, the layout's drawn space between them, and the spacings as
+//! statements for `finish` to check, each refused where it can't mean
+//! anything, in the lowering's own words. The graph is graph.proto's
+//! messages; the request's three fields that `check_spacings` reads (the
+//! circuit's name, whether the layout is finished, its statements) are its
+//! arguments.
 
 use std::cell::RefCell;
 use std::collections::{BTreeSet, HashMap};
@@ -22,8 +24,8 @@ use statements::{
 };
 use tech::{LeastRows, Tech};
 
-/// Why the spacings can't be read: the lowering's own refusal, in the
-/// Python's words (`LayoutError`), or the rules' (`TechError`).
+/// Why the spacings can't be read: the lowering's own refusal
+/// (`LayoutError`), or the rules' (`TechError`).
 #[derive(Clone, Debug, PartialEq)]
 pub enum Error {
     Layout(String),
@@ -46,14 +48,15 @@ impl fmt::Display for Error {
 }
 
 /// The distance that a spacing asks between two nets' shapes on a layer,
-/// and the spacing, as a reason names it (`_Least`).
+/// and the spacing, as a reason names it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Least {
     pub distance: i64,
     pub by: String,
 }
 
-/// Two nets, as a set of them (Python's `frozenset((a, b))`), and a layer.
+/// Two nets, as a set of them, sorted, and a layer: the nets either way
+/// round key one entry.
 pub type Key = (Vec<String>, String);
 
 fn key(a: &str, b: &str, layer: &str) -> Key {
@@ -86,7 +89,7 @@ impl Asked {
     }
 
     /// What spacings ask, by the two nets, sorted, and the layer, in the
-    /// order in which they first asked it (the Python's `items`).
+    /// order in which they first asked it.
     pub fn entries(&self) -> impl Iterator<Item = (&Key, &Least)> {
         self.asked.iter()
     }
@@ -96,7 +99,7 @@ impl Asked {
         self.asked.len()
     }
 
-    /// Whether it asks nothing and draws nothing apart (`__bool__`).
+    /// Whether it asks nothing and draws nothing apart.
     pub fn is_empty(&self) -> bool {
         self.drawn.is_empty() && self.asked.is_empty()
     }
@@ -124,12 +127,14 @@ impl Asked {
 /// where a `least_spaces` statement lets them stand at the least
 /// (`spaces_asked`). The lowering's rules keep no layout's least rows.
 /// Refused where a spacing's `times` its layer's least spacing, rounded up
-/// to the grid, passes the 64 bits of a layout's lengths, the first
-/// spacing and metal that does, by the Python's condition, before
-/// `least_spacing` snaps it: `times × space` past `(2^63 − 1) // grid ×
-/// grid`, on the lowering's rules, whose grid is more than 0 (the passes'
+/// to the grid, passes the 64 bits of a layout's lengths, at the first
+/// spacing and metal that does, before `least_spacing` snaps it: `times ×
+/// space` past `(2^63 − 1) // grid × grid`, the most that the snap holds,
+/// on the lowering's rules, whose grid is more than 0 (the passes'
 /// `rules`); and before, where the rules would compute a metal's drawn
-/// space past them (`relaxed_held`).
+/// space past them (`relaxed_held`). Each a restriction of the input
+/// (decisions/authored_routing.md, "The lowering's requests and its results
+/// ... are messages ...").
 pub fn spaces_asked(
     tech: &Tech,
     spacings: &[Spacing],
@@ -192,8 +197,8 @@ pub fn spaces_asked(
 /// bits of a layout's lengths, where they fail (`tech::Error::Overflow`),
 /// before they compute it, under exactly their condition: the percent's
 /// hundredths of the space, with the 99 that rounds them up, the increase
-/// on the grid or the sum past 64 bits (`_relaxed_held`). The rules' own
-/// error where they give the metal no space, as they give it first.
+/// on the grid or the sum past 64 bits. The rules' own error where they
+/// give the metal no space, as they give it first.
 fn relaxed_held(tech: &Tech, layer: &str) -> Result<(), Error> {
     let Some(percent) = tech.pdk().layout.relaxed_space_percent else {
         return Ok(());
@@ -239,8 +244,7 @@ pub fn asked(spaced: Option<&Asked>, layer: &str, a: &str, b: &str) -> i64 {
         .map_or(0, |l| l.distance)
 }
 
-/// What `least` finds between nets `a` and `b` on `layer`, once
-/// (`_between`).
+/// What `least` finds between nets `a` and `b` on `layer`, once.
 fn between(spaced: &Asked, layer: &str, a: &str, b: &str) -> Option<Least> {
     let k = (layer.to_string(), a.to_string(), b.to_string());
     if let Some(found) = spaced.found.borrow().get(&k) {
@@ -252,7 +256,7 @@ fn between(spaced: &Asked, layer: &str, a: &str, b: &str) -> Option<Least> {
 }
 
 /// What a spacing asks, or the drawn space between two nets where that is
-/// more and no `least_spaces` statement covers them (`_asked`).
+/// more and no `least_spaces` statement covers them.
 fn what(spaced: &Asked, layer: &str, a: &str, b: &str) -> Option<Least> {
     let found = spaced.get(a, b, layer).cloned();
     if a.is_empty() || b.is_empty() || a == b {
@@ -276,7 +280,8 @@ fn what(spaced: &Asked, layer: &str, a: &str, b: &str) -> Option<Least> {
 /// can't mean anything (`check_spacings`): `name`, `frozen` and `stated`
 /// are the request's circuit's name, whether its layout is finished, and
 /// its statements. Panics where a segment's or a via's net isn't among
-/// `nets`, or a via's layer among the metals, where the Python raises.
+/// `nets`, or a via's layer among the metals, which the graph's check
+/// refuses before (`proofs::checked`).
 #[allow(clippy::too_many_arguments)]
 pub fn check_spacings(
     name: &str,

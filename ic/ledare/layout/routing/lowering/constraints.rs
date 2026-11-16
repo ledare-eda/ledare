@@ -1,29 +1,32 @@
-//! The lowering's relations in Rust (proposals/lowering_in_rust.md, step
-//! 5): constraints.py's `Constraints`, the differences `b >= a + distance`
-//! rounded to the grid, the pinned variables solved as the origin, the rows
-//! of reflections, sums, choices and transient rows, the checks and paths
-//! of the differences (the crate `differences`), and the metric solves of
-//! them all (the crate `metric`), with the work that settling a choice
-//! carries on to the next metric. Each gives what the Python gives: the
-//! same edges, rows, values and failures, the same metrics built in the same
-//! order, and so the same calls of the native solver.
+//! The lowering's relations (`Constraints`): the differences `b >= a +
+//! distance` rounded to the grid, the pinned variables solved as the
+//! origin, the rows of reflections, sums, choices and transient rows, the
+//! checks and paths of the differences (the crate `differences`), and the
+//! metric solves of them all (the crate `metric`), with the work that
+//! settling a choice carries on to the next metric, against one budget
+//! (decisions/authored_routing.md, "Budget the metric solve's work in
+//! CP-SAT's deterministic time and its conflicts, ..."). Its edges and rows
+//! keep the order in which they were added, which each metric that it
+//! builds takes, so that the same relations give the same model
+//! (proposals/done/lowering_in_rust.md, "Exactness").
 //!
-//! It takes each distance, total and bound exact, as the Python's ints are,
-//! and holds each difference, bound and coefficient in the 64 bits of the
-//! solve, refusing one past them where it would hold it, before anything
-//! holds or drops it, in the Python's words (`Error::Refused`): a value
-//! derived from the request that the lowering doesn't take
-//! (decisions/authored_routing.md, "The lowering's requests and its results
-//! ... are messages ..."). A row of the solve that the lowering makes
-//! elsewhere is made by [`row`], which refuses it alike. What it gives back,
-//! a path's length, a bound, a coordinate, is exact too, of 128 bits.
+//! It takes each distance, total and bound exact, in 128 bits, and holds
+//! each difference, bound and coefficient in the 64 bits of the solve,
+//! refusing one past them where it would hold it, before anything holds or
+//! drops it, in its own words (`Error::Refused`): a value derived from the
+//! request that the lowering doesn't take (decisions/authored_routing.md,
+//! "The lowering's requests and its results ... are messages ..."). A row
+//! of the solve that the lowering makes elsewhere is made by [`row`], which
+//! refuses it alike. What it gives back, a path's length, a bound, a
+//! coordinate, is exact too, of 128 bits.
 //!
-//! A row that a caller hands in and takes back again by itself, as
-//! `transient` and `release` do with the Python's rows by their identity,
-//! is held by the id that `transient` gives it. The cycle check reads the
-//! variables in the order of their names, where the Python reads a set:
-//! its passes compare values variable by variable and relax the edges in
-//! their order, so no order of the variables changes what it finds.
+//! A row that a caller hands in and takes back again by itself
+//! (`transient`, `release`) is held by the id that `transient` gives it,
+//! not by its value, which another row may share. The cycle check indexes
+//! the variables in sorted-name order (`variables`, a `BTreeSet`), and
+//! relaxes edges in their input order, which sets the predecessors. The
+//! period check compares each variable's values across passes; changing
+//! the variables' indices changes neither check's result.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
@@ -70,8 +73,8 @@ impl Difference {
     }
 }
 
-/// What a Constraints was given, as given (`_Added`), which `freed` gives a
-/// Constraints again: each value exact, as the Python's ints are.
+/// What a Constraints was given, as given, which `freed` gives a
+/// Constraints again: each value exact, in 128 bits.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Added {
     Add {
@@ -122,15 +125,15 @@ pub enum Added {
     },
 }
 
-/// A choice that the metric solve makes (`_Choice`): its options, each its
-/// differences in grid units with its binary, and its rows, by their ids.
+/// A choice that the metric solve makes: its options, each its differences
+/// in grid units with its binary, and its rows, by their ids.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Choice {
     pub options: Vec<(Vec<Difference>, String)>,
     pub rows: Vec<usize>,
 }
 
-/// The terms of a + b: 2 a where they are one (`_sum`).
+/// The terms of a + b: 2 a where they are one.
 fn sum(a: &str, b: &str) -> Vec<(String, i64)> {
     if a == b {
         vec![(a.into(), 2)]
@@ -145,7 +148,7 @@ fn up(distance: i128, grid: i64) -> i128 {
 }
 
 /// Whether `value` fits the 64 bits in which the solve holds a difference,
-/// a bound or a coefficient, and the rules' `_core` takes an int
+/// a bound or a coefficient, and the rules (the crate `tech`) take an int
 /// (`in_64_bits`).
 pub fn in_64_bits(value: i128) -> bool {
     i64::try_from(value).is_ok()
@@ -157,7 +160,7 @@ fn narrow(value: i128) -> i64 {
 }
 
 /// The refusal of the difference `b - a >= value` of `reason` that the solve
-/// would hold past its 64 bits, in `unit` (`_difference`).
+/// would hold past its 64 bits, in `unit`.
 fn difference_refused(a: &str, b: &str, value: i128, unit: &str, reason: &str) -> Error {
     Error::Refused(format!(
         "{reason}: {b} - {a} >= {value} {unit}, past the 64 bits in which the solve holds a \
@@ -167,9 +170,9 @@ fn difference_refused(a: &str, b: &str, value: i128, unit: &str, reason: &str) -
 
 /// A row of the solve, its terms, bounds and words, refused where a
 /// coefficient or a bound of it passes the 64 bits in which the solve holds
-/// a row, the first in its order, in the Python's words (`kept_row`): each
-/// row that the lowering makes is made so, where it makes it, before
-/// anything holds or drops it.
+/// a row, the first in its order, in its own words: each row that the
+/// lowering makes is made so, where it makes it, before anything holds or
+/// drops it.
 pub fn row(
     terms: Vec<(String, i128)>,
     lower: i128,
@@ -646,7 +649,7 @@ impl<S: Solver + Clone> Constraints<S> {
     /// Rows of the solve's alone, over `auxiliary` variables of their own,
     /// which `settle` drops with the choices (`transient`): their ids, for
     /// `release`. Each row is of 64 bits already, as [`row`] made it, which
-    /// refused it where the Python's `transient` refuses it.
+    /// refused one past them where the lowering made it.
     pub fn transient(
         &mut self,
         rows: Vec<Row>,
@@ -1059,7 +1062,7 @@ impl<S: Solver + Clone> Constraints<S> {
                     return Err(Error::BoxDependent(names.to_vec()));
                 }
             }
-            // A dict of the names, as the Python's: each once, where first.
+            // Each name once, where first.
             let mut seen = BTreeSet::new();
             return Ok(names
                 .iter()
@@ -1121,8 +1124,8 @@ impl<S: Solver + Clone> Constraints<S> {
     }
 
     /// The metric solve of the relations, its rows in the order that they
-    /// were added (`_metric`), its solver told of it as built
-    /// (`IntegerMetric::traced`), carrying in no work.
+    /// were added, its solver told of it as built (`IntegerMetric::traced`),
+    /// carrying in no work.
     pub fn metric_of(&self) -> IntegerMetric<S> {
         self.carrying(0.0)
     }
@@ -1230,8 +1233,8 @@ impl<S: Solver + Clone> Constraints<S> {
         Ok(())
     }
 
-    /// The cycle that the predecessors lead to from `last` (`_cycle`), each
-    /// edge a step forward, from the origin where the cycle passes it.
+    /// The cycle that the predecessors lead to from `last`, each edge a
+    /// step forward, from the origin where the cycle passes it.
     fn cycle(&self, parents: &HashMap<String, usize>, last: String) -> Conflict {
         let mut last = last;
         for _ in &self.variables {

@@ -1,17 +1,18 @@
-//! The metric replayed (proposals/lowering_in_rust.md, "Comparing"): each
-//! `model` event of the Python's traces built as the Rust metric (the crate
+//! The metric replayed: each `model` event of the lowering's traces
+//! (`lower --trace`, trace.proto) built again as the metric (the crate
 //! `metric`), with the work that it carries in, and its calls replayed in
 //! their order, each result and each native call compared with the event
-//! that the Python wrote.
+//! that the trace holds.
 //!
 //!     bazel run //ic/ledare/layout/routing/lowering:replay -- <trace or directory>...
 //!
 //! It reads every `.binpb` under each directory, in order. A failure
-//! compares field by field, but a conflict's message, which its fields
-//! render (`Conflict.describe`, not yet in Rust); a native call that failed
-//! compares its arguments and the solver's message alone, as a fault has no
-//! result. It prints each difference, at most three a trace, and a summary,
-//! and exits 1 where any event differs.
+//! compares field by field, but a conflict's message, which the metric
+//! leaves to the caller's side to render from its fields (metric.py's
+//! `Conflict.describe`); a native call that failed compares its arguments
+//! and the solver's message alone, as a fault has no result. It prints each
+//! difference, at most three a trace, and a summary, and exits 1 where any
+//! event differs.
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -109,8 +110,9 @@ fn conflict_message(conflict: &Conflict) -> trace::Conflict {
     message
 }
 
-/// `error` as the hook writes it, its message the Python's where the Rust
-/// renders none (a conflict's).
+/// `error` as a trace holds it (the crate `traces`' `failure`), its
+/// message the traced failure's, `python`, where the metric renders none
+/// (a conflict's).
 fn failure(error: &Error, python: Option<&trace::Failure>) -> trace::Failure {
     let kind = match error {
         Error::Constraint { .. } => failure::Kind::CONSTRAINT,
@@ -213,7 +215,7 @@ fn metric_of(model: &trace::Model) -> Metric {
             calls: Vec::new(),
         },
     );
-    // The work that it carries in, which `Constraints.settle` set before
+    // The work that it carries in, which `Constraints::settle` set before
     // its first call.
     built.work = f64::from_bits(model.work);
     built
@@ -229,7 +231,8 @@ struct Tally {
     traces_differing: usize,
 }
 
-/// A call's event as the Rust gives it, of `python`'s arguments.
+/// A call's event as the replayed metric gives it, of the traced event's
+/// arguments.
 fn replayed(metric: &mut Metric, kind: &Kind) -> Kind {
     match kind {
         Kind::Solve(python) => {
@@ -342,8 +345,9 @@ fn replay(name: &str, given: &trace::Trace, tally: &mut Tally) {
             Kind::Model(model) => {
                 tally.models += 1;
                 let built = metric_of(model);
-                // Each row's axes and edges, which the Rust derives from its
-                // terms (`Row::axes`, `Row::edges`), as the Python's.
+                // Each row's axes and edges, as the trace holds them,
+                // against those that the row derives from its terms
+                // (`Row::axes`, `Row::edges`).
                 for (r, (python, rust)) in model.rows.iter().zip(&built.rows).enumerate() {
                     if python.axes != rust.axes() || python.edges != rust.edges() {
                         differ(

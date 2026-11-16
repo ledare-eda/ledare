@@ -220,8 +220,9 @@ py_proto_library(
     deps = [":statements_proto"],
 )
 
-# The statements in Rust, for the lowering's port (proposals/
-# lowering_in_rust.md).
+# The statements' messages in Rust, for the Rust that reads or writes
+# them: the crate `statements`, the lowering's crates and Stick's
+# expansion.
 buffa_rust_library(
     name = "statements_rust_proto",
     proto = ":statements_proto",
@@ -490,9 +491,10 @@ rust_test(
 )
 
 # The connections that cuts make and the pieces of a layer's shapes
-# (proposals/lowering_in_rust.md, "Helpers outside the package"): the crate
-# `cut_connections`, canonical, which cut_connections.py calls through
-# `_core` for the redundant and matched cuts' checks and the lowering.
+# (proposals/done/lowering_in_rust.md, "Helpers outside the package"): the
+# crate `cut_connections`, canonical, which the lowering's crates read and
+# cut_connections.py calls through `_core` for the redundant and matched
+# cuts' checks.
 rust_library(
     name = "cut_connections_rust",
     srcs = [
@@ -519,10 +521,10 @@ rust_test(
 )
 
 # Where one net's merged metal meets itself corner to corner under a rule
-# (proposals/lowering_in_rust.md, "Helpers outside the package"): the crate
-# `cornered`, canonical, KLayout's width and space checks of a flat region
-# copied in integers, which connectivity.py's `cornered` calls through
-# `_core` for `finish` and the lowering.
+# (proposals/done/lowering_in_rust.md, "Helpers outside the package"): the
+# crate `cornered`, canonical, KLayout's width and space checks of a flat
+# region copied in integers, which the lowering's proofs read and
+# connectivity.py's `cornered` calls through `_core` for `finish`.
 rust_library(
     name = "cornered_rust",
     srcs = [
@@ -637,11 +639,11 @@ binary_proto(
     message = "ic.ledare.layout.cornered_pb2.CorneredCases",
 )
 
-# How far a cell's shapes keep from an abutting edge (proposals/
+# How far a cell's shapes keep from an abutting edge (proposals/done/
 # lowering_in_rust.md, "Helpers outside the package"): the crate `margins`,
 # canonical, on the rules of the crate `tech` and the crate `spacing`,
-# which abutment.py's `margins` calls through `_core` for `Layout.finish`
-# and the lowering.
+# which the lowering's crates read and abutment.py's `margins` calls
+# through `_core` for `Layout.finish`.
 rust_library(
     name = "margins_rust",
     srcs = [
@@ -684,11 +686,11 @@ rust_test(
     ],
 )
 
-# The fingers that a cell's channels are (proposals/lowering_in_rust.md,
-# "Helpers outside the package"): the crate `fingers`, canonical:
-# `channels`, `finger` and `beside`, which the statements' checks read and
-# fingers.py calls through `_core` for its own recognition, latchup.py and
-# techniques.py.
+# The fingers that a cell's channels are (proposals/done/
+# lowering_in_rust.md, "Helpers outside the package"): the crate `fingers`,
+# canonical: `channels`, `finger` and `beside`, which the statements' checks
+# read and fingers.py calls through `_core` for its own recognition,
+# latchup.py and techniques.py.
 rust_library(
     name = "fingers_rust",
     srcs = [
@@ -717,12 +719,12 @@ rust_test(
     crate = ":fingers_rust",
 )
 
-# The statements' checks (proposals/lowering_in_rust.md, "Helpers outside
-# the package"): the crate `statements`, canonical, on records that mirror
-# statements.py's `Stated`, decoded from statements.proto's messages or read
-# of Python's dataclasses as written, which statements.py calls through
-# `_core` for layout.py, techniques.py, the routing's authoring, the pictures
-# and the lowering.
+# The statements' checks (proposals/done/lowering_in_rust.md, "Helpers
+# outside the package"): the crate `statements`, canonical, on records that
+# mirror statements.py's `Stated`, decoded from statements.proto's messages
+# or read of Python's dataclasses as written, which the lowering's crates
+# read and statements.py calls through `_core` for layout.py, techniques.py,
+# the routing's authoring and the pictures.
 rust_library(
     name = "statements_rust",
     srcs = [
