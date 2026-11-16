@@ -331,6 +331,73 @@ fn a_failure_of_the_solver_is_its_fault() {
     );
 }
 
+#[test]
+fn the_points_that_its_minima_stood_at_bound_each_query_from_above() {
+    // a and b in [0, 10] with a + b = 10. b - a = 10 - 2a, least -10 at
+    // (a, b) = (10, 0) alone; a - b = 2a - 10, least -10 at (0, 10)
+    // alone. Each optimum is unique, so whatever solver finds them, the
+    // points are these.
+    let rows = vec![
+        Row::new(&[("a", 1)], 0, Some(10), "a within 0 and 10"),
+        Row::new(&[("b", 1)], 0, Some(10), "b within 0 and 10"),
+        Row::new(&[("a", 1), ("b", 1)], 10, Some(10), "a and b about 5"),
+    ];
+    let mut m = metric(&["a", "b"], rows);
+    // No minimum yet: no point bounds anything.
+    assert_eq!(m.least_found(&terms(&[("a", 1)])), None);
+    assert_eq!(m.minimum(&terms(&[("b", 1), ("a", -1)])), Ok(-10));
+    // One point, (10, 0): b - a = -10, a - b = 10, a = 10; a sign turned
+    // would give 10 for b - a.
+    assert_eq!(m.least_found(&terms(&[("b", 1), ("a", -1)])), Some(-10));
+    assert_eq!(m.least_found(&terms(&[("a", 1), ("b", -1)])), Some(10));
+    assert_eq!(m.least_found(&terms(&[("a", 1)])), Some(10));
+    assert_eq!(m.minimum(&terms(&[("a", 1), ("b", -1)])), Ok(-10));
+    // Two points, (10, 0) and (0, 10): each query's least over both, the
+    // earlier point's for b - a (the later alone, or the greater, would
+    // give 10), the later's for a - b and for a, and a coefficient's
+    // weight counted: b - 3a is -30 and 10, where b - a would be -10.
+    assert_eq!(m.least_found(&terms(&[("b", 1), ("a", -1)])), Some(-10));
+    assert_eq!(m.least_found(&terms(&[("a", 1), ("b", -1)])), Some(-10));
+    assert_eq!(m.least_found(&terms(&[("a", 1)])), Some(0));
+    assert_eq!(m.least_found(&terms(&[("b", 1), ("a", -3)])), Some(-30));
+    // A variable that the metric doesn't hold bounds nothing: `minimum`
+    // refuses it.
+    assert_eq!(m.least_found(&terms(&[("a", 1), ("q", -1)])), None);
+    // No solve for any of these.
+    assert_eq!(m.solves, 2);
+}
+
+#[test]
+fn a_point_beyond_the_box_bounds_no_query() {
+    // a <= 0 alone: the box's least is -2^31. A solver that answers a
+    // point below the box, which meets the row, shows nothing of the
+    // minimum over the box, so no query may read it; one inside does.
+    let rows = vec![Row::new(&[("a", -1)], 0, None, "a at most 0")];
+    for (a, kept) in [
+        (-2 * cpsat::BOX, None),
+        (-cpsat::BOX, Some(-cpsat::BOX)),
+        (-5, Some(-5)),
+    ] {
+        let solver = Answering {
+            minimize: Some(Ok(cpsat::Solution {
+                outcome: cpsat::Outcome::Optimal,
+                objective: a,
+                point: vec![a],
+                work: 0.0,
+                conflicts: 0,
+            })),
+            ..Answering::default()
+        };
+        let mut m = answered(&["a"], rows.clone(), solver);
+        assert_eq!(m.minimum(&terms(&[("a", 1)])), Ok(a));
+        assert_eq!(
+            m.least_found(&terms(&[("a", 1)])),
+            kept.map(i128::from),
+            "{a}"
+        );
+    }
+}
+
 fn cases() -> MetricCases {
     let runfiles = runfiles::Runfiles::create().expect("the test's runfiles");
     let path = runfiles

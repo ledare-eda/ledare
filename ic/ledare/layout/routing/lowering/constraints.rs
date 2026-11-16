@@ -989,6 +989,24 @@ impl<S: Solver + Clone> Constraints<S> {
         Ok(Some(i128::from(value) * i128::from(self.grid)))
     }
 
+    /// Whether `after - before` is at least `least` wherever the relations
+    /// hold (`proves`), exact: as the least that `bound` gives says, but
+    /// false without a solve where a point that one of the last solve's
+    /// metric's minima stood at holds it less, as the least is at most its
+    /// value there (`IntegerMetric::least_found`). So a proof asks the
+    /// solver only where no point found so far refutes it.
+    pub fn proves(&mut self, before: &str, after: &str, least: i128) -> Result<bool, Error> {
+        if before != after
+            && !self.sums.is_empty()
+            && let Some(metric) = &self.metric
+            && let Some(found) = metric.least_found(&[(after.into(), 1), (before.into(), -1)])
+            && found * i128::from(self.grid) < least
+        {
+            return Ok(false);
+        }
+        Ok(self.bound(before, after)?.is_some_and(|b| b >= least))
+    }
+
     /// These relations again, or the first `given` of them, with the pinned
     /// variables `free` free (`freed`).
     pub fn freed(&self, free: &[String], given: Option<usize>) -> Result<Constraints<S>, Error> {

@@ -2411,20 +2411,46 @@ box); an unanchored room's solve said as "wouldn't let them all hold", as before
 (it says nothing of whether some gaps would).
 
 **A clearance proof is sought only where the chosen coordinates keep the shapes
-apart.** A proof through the metric solver rests on its optimum, and only the
-solver's point is checked exactly, which bounds the true minimum from above, not
-below: a wrong optimum would claim clearance that the drawn shapes lack, and
-only DRC would catch it. A sound proof holds at every feasible point, the chosen
-one among them, so `check_separation` asks for one only on the sides of the
-other shape on which a shape stands the space apart at the chosen coordinates
-(`separated`): no proof can claim a clearance that the drawn shapes lack, and a
-large picture's lowering asks far fewer, most pairs being apart on one side
-alone. The proofs that decide an access lane's envelope come before the solve,
-from exact difference paths, and don't rest on the solver. *Rejected:* asking
-every side, and raising a `LayoutError` where one was proven but the chosen
-coordinates kept the shapes the space apart on none, as it did (as safe, at the
-cost of proofs sought on sides that can't hold); solving every proof again
-without presolve (a second solve for each of them); trusting the solver.
+apart, and holds by the differences' longest path, else by the exact minimum of
+the last solve's metric, which a point that an earlier minimum of that metric
+stood at refutes without a solve.** A proof through the metric solver rests on
+its optimum, and only the solver's point is checked exactly, which bounds the
+true minimum from above, not below: a wrong optimum would claim clearance that
+the drawn shapes lack, and only DRC would catch it. A sound proof holds at every
+feasible point, the chosen one among them, so `check_separation` asks for one
+only on the sides of the other shape on which a shape stands the space apart at
+the chosen coordinates (`separated`): no proof can claim a clearance that the
+drawn shapes lack, and a large picture's lowering asks far fewer, most pairs
+being apart on one side alone. The proofs that decide an access lane's envelope
+come before the solve, from exact difference paths, and don't rest on the
+solver. A side is proven first by the longest path of the differences, which
+asks no solver; where that falls short, by the least that the solve's metric,
+its choices settled into differences, gives the side's difference over the box
+(`Constraints::bound`, `proofs::proven`). The metric keeps the point of each
+minimum that it solves, which meets every row and lies in the box
+(`IntegerMetric::least_found`), so that point bounds every later minimum from
+above, and a side whose need a kept point falls short of is refuted without a
+solve (`Constraints::proves`): the solver is asked only where no kept point
+refutes. Every verdict is the exact minimum's, so the proof proves the same
+pairs, and only its work changes, which spends the pass's budget ("Budget the
+metric solve's work in CP-SAT's deterministic time and its conflicts, ..."): on
+the folded cascode's stick diagram drawn with its tracks freed, on gf180mcuD,
+the single-cut pass's proof made 517 minimizations in 107.0 units, the last
+stopped by the budget; with the kept points, it makes 31, in 6.2 units, and 982
+sides are refuted by a point. On the 59 block layouts, the proofs ask the metric
+only in the single-cut pass, 144 minimizations, 0.86 units, now 55, 0.28 units.
+*Rejected:* asking every side, and raising a `LayoutError` where one was proven
+but the chosen coordinates kept the shapes the space apart on none, as it did
+(as safe, at the cost of proofs sought on sides that can't hold); solving every
+proof again without presolve (a second solve for each of them); trusting the
+solver; a lower bound before the minimum, from a relaxation whose dual
+certificate is checked in integers (it needs a solver of linear programs, a
+second set of faults: "The metric solve runs CP-SAT, ..."), or from the longest
+paths through the differences and the two-variable rows, a mirror image's (it
+saves only the minima that prove a side, 31 of the layouts' 144 and 6 of the
+folded cascode's 517, where the points refute most of the rest); the minima kept
+across a settle (its rows differ, so a point of the metric before may break a
+settled option).
 
 **A native row's bound stands for the row's own layers.** An object's record
 that `lower` takes (`Object.layers`) gives some placed objects layers, and an

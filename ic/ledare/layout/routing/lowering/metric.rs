@@ -1,13 +1,15 @@
 //! The metric solve (`IntegerMetric`; decisions/authored_routing.md, "The
 //! metric solve runs CP-SAT, ..."): its rows as the native solver takes
-//! them, its three calls (`minimum`, `anchored`, `solve`) and the conflict
-//! that an infeasible solve narrows to, with its certificate (the crate
-//! `certificates`; "An infeasible lowering reports a conflict: ..."). Its
-//! work, a double, is added up in the order of its solves, against its
-//! budget ("Budget the metric solve's work in CP-SAT's deterministic time
-//! and its conflicts, ..."): the same additions in the same order give the
-//! same bits, so the order of the solves is part of the result
-//! (proposals/done/lowering_in_rust.md, "Exactness").
+//! them, its three calls (`minimum`, `anchored`, `solve`), the points that
+//! its minima stood at, which bound every later minimum from above
+//! (`least_found`; "A clearance proof is sought only where ..."), and the
+//! conflict that an infeasible solve narrows to, with its certificate (the
+//! crate `certificates`; "An infeasible lowering reports a conflict:
+//! ..."). Its work, a double, is added up in the order of its solves,
+//! against its budget ("Budget the metric solve's work in CP-SAT's
+//! deterministic time and its conflicts, ..."): the same additions in the
+//! same order give the same bits, so the order of the solves is part of
+//! the result (proposals/done/lowering_in_rust.md, "Exactness").
 //!
 //! The solver is a parameter ([`Solver`]), so that another backend could
 //! stand in: [`Native`] calls cpsat.h through the crate `cpsat`, [`Traced`]
@@ -531,6 +533,23 @@ impl Arrays {
         }
     }
 
+    /// Whether every column of `point` lies within its own bounds, or the
+    /// box where it has none: where the minimum ranges.
+    fn boxed(&self, point: &[i64]) -> bool {
+        point.len() == self.column_lower.len()
+            && point.iter().enumerate().all(|(c, &v)| {
+                let lower = match self.column_lower[c] {
+                    cpsat::NO_LOWER => -cpsat::BOX,
+                    own => own,
+                };
+                let upper = match self.column_upper[c] {
+                    cpsat::NO_UPPER => cpsat::BOX,
+                    own => own,
+                };
+                lower <= v && v <= upper
+            })
+    }
+
     /// The first row that `point` breaks, None where it meets every row,
     /// exactly, in 128 bits, as every point is checked in exact integers
     /// (decisions/authored_routing.md, "The metric solve runs CP-SAT,
@@ -593,6 +612,12 @@ pub struct IntegerMetric<S: Solver = Native> {
     pub solves: i64,
     pub solver: S,
     bounds: HashMap<Vec<(String, i64)>, i64>,
+    /// The points that its minima stood at, each meeting every row within
+    /// the box, which bound every minimum after them from above
+    /// (`least_found`).
+    points: Vec<Vec<i64>>,
+    /// Each name's column, the last of one that recurs, as `indices` gives.
+    index: HashMap<String, usize>,
     arrays: Arrays,
 }
 
@@ -611,6 +636,11 @@ impl<S: Solver> IntegerMetric<S> {
         let mut names = names.to_vec();
         names.sort();
         let arrays = Arrays::of(&rows, &names);
+        let index = names
+            .iter()
+            .enumerate()
+            .map(|(i, n)| (n.clone(), i))
+            .collect();
         IntegerMetric {
             names,
             rows,
@@ -621,6 +651,8 @@ impl<S: Solver> IntegerMetric<S> {
             solves: 0,
             solver,
             bounds: HashMap::new(),
+            points: Vec::new(),
+            index,
             arrays,
         }
     }
@@ -651,6 +683,24 @@ impl<S: Solver> IntegerMetric<S> {
             result: &result,
         });
         result
+    }
+
+    /// The least that `terms` add up to at the points that its minima
+    /// stood at (`least_found`), exact, in 128 bits; None before any
+    /// minimum, and where a term's variable isn't its own, which `minimum`
+    /// doesn't take. No solver is called and none is told: each point
+    /// meets every row and lies in the box, so every minimum of `terms` is
+    /// at most this, and a proof that needs more fails without one
+    /// (`Constraints::proves`).
+    pub fn least_found(&self, terms: &[(String, i64)]) -> Option<i128> {
+        let columns: Vec<(usize, i128)> = terms
+            .iter()
+            .map(|(n, k)| self.index.get(n).map(|&c| (c, i128::from(*k))))
+            .collect::<Option<_>>()?;
+        self.points
+            .iter()
+            .map(|point| columns.iter().map(|&(c, k)| k * i128::from(point[c])).sum())
+            .min()
     }
 
     /// Whether a point that meets the rows has `values`, every other
@@ -770,6 +820,9 @@ impl<S: Solver> IntegerMetric<S> {
             .sum();
         let least = i64::try_from(least).expect("a least of 64 bits");
         self.bounds.insert(key, least);
+        if self.arrays.boxed(&solution.point) {
+            self.points.push(solution.point);
+        }
         Ok(least)
     }
 

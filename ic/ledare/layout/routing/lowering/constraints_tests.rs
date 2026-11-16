@@ -731,6 +731,170 @@ fn an_infeasible_clearance_query_after_a_feasible_solve_is_a_solver_fault() {
     );
 }
 
+/// a within 0 and 400 nm on a grid of 5, b held 100 past a, and c a's
+/// mirror image about 500: c - a = 1000 - 2a, c - b = 900 - 2a and a - c
+/// = 2a - 1000, which no path of differences bounds from below.
+fn mirrored() -> Constraints<Native> {
+    let mut c = constraints(5, &[]);
+    add(&mut c, "$zero", "a", 0, "a from 0");
+    add(&mut c, "a", "$zero", -400, "a up to 400");
+    add(&mut c, "a", "b", 100, "b 100 past a");
+    add(&mut c, "b", "a", -100, "b 100 past a");
+    c.reflected("a", "c", 1000, "c a's mirror image", &[], &[], "")
+        .expect("on the grid");
+    c
+}
+
+/// The solves of the last solve's metric.
+fn solves(c: &Constraints<Native>) -> i64 {
+    c.metric.as_ref().expect("a metric").solves
+}
+
+#[test]
+fn a_point_that_a_minimum_stood_at_refutes_a_proof_without_a_solve() {
+    let mut c = mirrored();
+    c.solve().expect("a point");
+    let first = solves(&c);
+    // c - a = 1000 - 2a is least, 200, at a = 400 alone: the point P =
+    // (a, b, c) = (400, 500, 600). No point stood before it: a solve.
+    assert_eq!(c.proves("a", "c", 200), Ok(true));
+    assert_eq!(solves(&c), first + 1);
+    // P's c - a is 200, not less than 200: it refutes nothing (a check by
+    // `<=` would), and the least, cached, proves it again.
+    assert_eq!(c.proves("a", "c", 200), Ok(true));
+    // a - c is -200 at P, which refutes nothing at -500, but its least is
+    // -1000, at a = 0 alone, Q = (0, 100, 1000): neither P nor a path of
+    // differences proves it, and the metric's least refutes it, a solve.
+    assert_eq!(c.proves("c", "a", -500), Ok(false));
+    assert_eq!(solves(&c), first + 2);
+    // c - b = 900 - 2a is 100 at P and 900 at Q: P refutes 150 without a
+    // solve, where Q alone, or the greater of the two, wouldn't.
+    assert_eq!(c.proves("b", "c", 150), Ok(false));
+    assert_eq!(solves(&c), first + 2);
+    // Neither P nor Q is below 50: 100 and 900 nm. A check that read P in
+    // grid steps, 20, or b - c, its sign turned, -100, would refute it. So
+    // a solve, whose least, 100, proves it.
+    assert_eq!(c.proves("b", "c", 50), Ok(true));
+    assert_eq!(solves(&c), first + 3);
+}
+
+#[test]
+fn a_point_of_the_metric_before_a_settle_refutes_nothing_after_it() {
+    // `mirrored`, with a choice: a up to 100, or from 300. The tie takes a
+    // at 0, in the first option, which settling keeps.
+    let mut c = mirrored();
+    c.one_of(
+        "side",
+        &[
+            vec![Wide::new("a", "$zero", -100, "a up to 100", &[])],
+            vec![Wide::new("$zero", "a", 300, "a from 300", &[])],
+        ],
+        "a off the middle",
+        &[],
+        10_000,
+        None,
+    )
+    .expect("a choice of 64 bits");
+    c.ties = names(&["a"]);
+    let point = c.solve().expect("a point");
+    assert!(point.contains(&(s("a"), 0)));
+    // Before the settle, a may stand at 400, by the second option, where
+    // c - a is 200: the least, at that point.
+    assert_eq!(c.proves("a", "c", 200), Ok(true));
+    assert_eq!(c.proves("a", "c", 201), Ok(false));
+    c.settle(&point).expect("settled");
+    // After it, a is at most 100, so c - a at least 800. The point at 400
+    // is the metric's before, whose 200 would refute 500.
+    assert_eq!(c.proves("a", "c", 500), Ok(true));
+    assert_eq!(c.proves("a", "c", 800), Ok(true));
+    assert_eq!(c.proves("a", "c", 801), Ok(false));
+}
+
+#[test]
+fn a_proof_by_the_points_or_the_metric_is_the_exact_least() {
+    // Small systems, their integral points enumerated and each pair's
+    // least difference taken from them, without the lowering: a, b and c
+    // within [-2, 2] grid steps, a + b = total, c at least gap past a.
+    // Each pair is asked about its least in rounds, from above it to below,
+    // so that the points of other pairs' minima refute some before their
+    // own minimum is solved. Every answer is the exact least's: proven
+    // where least * grid >= need.
+    let pairs = [
+        ("a", "b"),
+        ("b", "a"),
+        ("a", "c"),
+        ("c", "a"),
+        ("b", "c"),
+        ("c", "b"),
+    ];
+    let at = |point: &[i64; 3], name: &str| point[usize::from(name.as_bytes()[0] - b'a')];
+    let (mut asked, mut proven, mut refuted) = (0, 0, 0);
+    for grid in [1, 5] {
+        for total in -2..=2 {
+            for gap in -1..=2 {
+                let mut points: Vec<[i64; 3]> = Vec::new();
+                for a in -2..=2 {
+                    for b in -2..=2 {
+                        for cc in -2..=2 {
+                            if a + b == total && cc >= a + gap {
+                                points.push([a, b, cc]);
+                            }
+                        }
+                    }
+                }
+                if points.is_empty() {
+                    continue;
+                }
+                let mut c = constraints(grid, &[]);
+                for name in ["a", "b", "c"] {
+                    add(&mut c, "$zero", name, -2 * grid, "within -2 steps");
+                    add(&mut c, name, "$zero", -2 * grid, "within 2 steps");
+                }
+                add(&mut c, "a", "c", gap * grid, "c past a");
+                c.reflected("a", "b", i128::from(total * grid), "a + b", &[], &[], "")
+                    .expect("on the grid");
+                c.solve().expect("a point");
+                let mut solved: BTreeSet<(&str, &str)> = BTreeSet::new();
+                // Above the least, at it, just below it, and below it by a
+                // step; on the grid of 5, a need off the grid either side.
+                for (steps, off) in [(1, 0), (0, 1), (0, 0), (0, -1), (-1, 0)] {
+                    if grid == 1 && off != 0 {
+                        continue;
+                    }
+                    for &(x, y) in &pairs {
+                        let least = points.iter().map(|p| at(p, y) - at(p, x)).min().unwrap();
+                        let need = i128::from((least + steps) * grid + off);
+                        let before = solves(&c);
+                        let found = c.proves(x, y, need);
+                        let expected = i128::from(least * grid) >= need;
+                        assert_eq!(
+                            found,
+                            Ok(expected),
+                            "grid {grid}, total {total}, gap {gap}: {y} - {x} >= {need}"
+                        );
+                        asked += 1;
+                        proven += usize::from(expected);
+                        if solves(&c) > before {
+                            solved.insert((x, y));
+                        } else if !solved.contains(&(x, y)) {
+                            // No solve, and none of its own before: a point
+                            // of another pair's minimum refuted it.
+                            assert!(!expected);
+                            refuted += 1;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    // Each of the 20 systems on each grid holds a point (a = min(0, total)
+    // with b = total - a and c = 2 meets c >= a + 2 at worst); on the grid
+    // of 1, 3 needs, on the grid of 5, all 5, for each of the 6 pairs.
+    assert_eq!(asked, 20 * 6 * 3 + 20 * 6 * 5);
+    assert!(proven > 0 && proven < asked);
+    assert!(refuted > 0, "no point refuted a pair before its minimum");
+}
+
 #[test]
 fn values_that_the_box_decides_are_refused() {
     for least in [false, true] {
