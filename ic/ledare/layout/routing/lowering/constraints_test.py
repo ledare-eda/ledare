@@ -13,10 +13,7 @@ from ic.ledare.layout.routing.lowering.metric import (
     BoxDependent,
     ConstraintError,
     IntegerMetric,
-    Room,
     Row,
-    RowGap,
-    WorkLimit,
 )
 
 
@@ -251,105 +248,6 @@ class ConstraintsTest(unittest.TestCase):
         with self.assertRaises(ConstraintError) as caught:
             c.lowest(["a", "b"])
         self.assertIsNone(caught.exception.conflict)
-
-
-class RoomTest(unittest.TestCase):
-    def conflict(self) -> ConstraintError:
-        c = Constraints(5)
-        c.add("$zero", "a", 100, "a after the origin")
-        c.add("a", "$zero", -50, "a before 50")
-        with self.assertRaises(ConstraintError) as caught:
-            c.solve()
-        return caught.exception
-
-    def test_a_room_that_cant_be_found_leaves_the_conflict(self) -> None:
-        # The room is found when the message is asked for; a fault in
-        # finding it says so, after the conflict, rather than hiding it.
-        error = self.conflict()
-        assert error.conflict is not None
-
-        def broken() -> Room | None:
-            raise KeyError("$row.tail")
-
-        faulty = ConstraintError.of(error.conflict, broken)
-        message = str(faulty)
-        self.assertTrue(message.startswith(str(error)), message)
-        self.assertTrue(
-            message.endswith(
-                "\nThe room between the rows that they need couldn't be found: "
-                "KeyError: '$row.tail'"
-            ),
-            message,
-        )
-        self.assertIsNone(faulty.room)
-
-    def test_a_room_that_runs_into_a_work_limit_raises_it(self) -> None:
-        # A limit on the metric solve's work propagates, where finding the
-        # room runs into it too, rather than reading as a room unfound.
-        error = self.conflict()
-        assert error.conflict is not None
-
-        def limited() -> Room | None:
-            raise WorkLimit("the metric solve exceeded its budget")
-
-        faulty = ConstraintError.of(error.conflict, limited)
-        with self.assertRaisesRegex(WorkLimit, "exceeded its budget"):
-            faulty.room
-        with self.assertRaisesRegex(WorkLimit, "exceeded its budget"):
-            str(faulty)
-
-    def test_a_room_that_cant_be_found_is_said_by_its_copies(self) -> None:
-        # Located or noted, each says it (and by line after draw's turns:
-        # room_test).
-        error = self.conflict()
-        assert error.conflict is not None
-
-        def broken() -> Room | None:
-            raise KeyError("$row.tail")
-
-        faulty = ConstraintError.of(error.conflict, broken)
-        self.assertIsNone(faulty.room)
-        said = "couldn't be found: KeyError: '$row.tail'"
-        for copy in (faulty.located(lambda name: name), faulty.noted("(a note)")):
-            with self.subTest(copy=copy):
-                self.assertTrue(str(copy).endswith(said), str(copy))
-
-    def test_whatever_the_gaps_leads_with_the_rooms_conflict(self) -> None:
-        # Where the room says that no gaps would do, with the constraints
-        # that can't hold whatever the gaps, the error leads with those;
-        # with a room of gaps, or none, it stays as it is.
-        error = self.conflict()
-        assert error.conflict is not None
-        freed = self.conflict().conflict
-        assert freed is not None
-        nowhere = ConstraintError.of(error.conflict, Room(None, conflict=freed))
-        led = nowhere.whatever_the_gaps()
-        self.assertIs(led.conflict, freed)
-        self.assertEqual(
-            str(led),
-            freed.describe(
-                lead="contradictory geometry constraints, whatever the gaps "
-                "between the rows, every row's order and x kept"
-            ),
-        )
-        room = Room((RowGap("upper", "lower", 160, 445, True),))
-        for kept in (ConstraintError.of(error.conflict, room), error):
-            with self.subTest(room=kept.room):
-                self.assertIs(kept.whatever_the_gaps(), kept)
-
-    def test_a_note_keeps_the_room(self) -> None:
-        # A note goes after the conflict, and the room, with its text, stays.
-        error = self.conflict()
-        assert error.conflict is not None
-        room = Room((RowGap("upper", "lower", 160, 445),))
-        noted = ConstraintError.of(error.conflict, room).noted("(a note)")
-        self.assertIs(noted.room, room)
-        self.assertEqual(
-            str(noted),
-            f"{error}\n(a note)\nMore room between the rows would let them all "
-            "hold, at the least upper to lower 445 nm (placed 160): "
-            "Layout.place_rows's gaps=[445] nm, top to bottom.",
-        )
 
 
 def _boxed(c: Constraints, low: int, high: int) -> None:

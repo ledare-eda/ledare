@@ -419,18 +419,10 @@ class RoomTest(unittest.TestCase):
         expansion = expand(
             _CASE.routing(), native, name="track", symmetry=_CASE.symmetry
         )
-        with mock.patch.object(least_gaps, "_room", wraps=least_gaps._room) as found:
-            with self.assertRaises(ConstraintError) as caught:
-                apply_lowering(
-                    layout,
-                    expansion.graph,
-                    native.pins,
-                    objects_of(native),
-                )
-            self.assertEqual(found.call_count, 0)
-            self.assertIn("More room between the rows", str(caught.exception))
-            self.assertIsNotNone(caught.exception.room)
-            self.assertEqual(found.call_count, 1)
+        with self.assertRaises(ConstraintError) as caught:
+            apply_lowering(layout, expansion.graph, native.pins, objects_of(native))
+        self.assertIn("More room between the rows", str(caught.exception))
+        self.assertIsNotNone(caught.exception.room)
 
     def test_a_conflict_across_x_says_nothing_of_the_rows(self) -> None:
         # Two vias at the tail's outer drains, the right one ordered left

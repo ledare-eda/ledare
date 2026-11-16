@@ -1,15 +1,34 @@
-"""Tests the lowering's records of the objects that the routing keeps its
-shapes from (`rows.Object`): each holds frozen values of its own, whatever
-its caller gives it and does with what it gave afterwards."""
+"""Retained request/result records and lazy room callbacks: immutable caller
+snapshots, diagnostic point names, and errors that preserve their conflict
+when their room is found, unavailable, or fails."""
 
 from __future__ import annotations
 
 import unittest
+from collections.abc import Callable
 from types import MappingProxyType
 from typing import cast
 
 from ic.ledare.layout.geometry import Rect
+from ic.ledare.layout.routing.lowering.metric import (
+    Conflict,
+    ConstraintError,
+    Room,
+    RoomUnfound,
+    Row,
+    RowGap,
+    Unanchored,
+    WorkLimit,
+)
+from ic.ledare.layout.routing.lowering.results import (
+    Before,
+    Candidates,
+    Clusters,
+    Discovery,
+    Found,
+)
 from ic.ledare.layout.routing.lowering.rows import Object
+from ic.ledare.layout.routing.orders import SpatialOrder
 
 
 class ObjectTest(unittest.TestCase):
@@ -43,6 +62,253 @@ class ObjectTest(unittest.TestCase):
         self.assertEqual(
             (o.layers, dict(o.spaces), o.row, o.role, o.net), ((), {}, "", None, "")
         )
+
+
+def conflict_error() -> ConstraintError:
+    # a >= 20 and -a >= -10 in 5 nm units add to 0 >= 50 nm.
+    # The callback API needs the record, not a solver invocation.
+    conflict = Conflict(
+        (
+            Row((("a", 1),), 20, None, "a after the origin"),
+            Row((("a", -1),), -10, None, "a before 50"),
+        ),
+        5,
+        (1, 1),
+        2,
+    )
+    return ConstraintError.of(conflict)
+
+
+class RoomTest(unittest.TestCase):
+    def test_a_room_that_cant_be_found_leaves_the_conflict(self) -> None:
+        # The room is found when the message is asked for; a fault in
+        # finding it says so, after the conflict, rather than hiding it.
+        error = conflict_error()
+        assert error.conflict is not None
+
+        def broken() -> Room | None:
+            raise KeyError("$row.tail")
+
+        faulty = ConstraintError.of(error.conflict, broken)
+        message = str(faulty)
+        self.assertTrue(message.startswith(str(error)), message)
+        self.assertTrue(
+            message.endswith(
+                "\nThe room between the rows that they need couldn't be found: "
+                "KeyError: '$row.tail'"
+            ),
+            message,
+        )
+        self.assertIsNone(faulty.room)
+
+    def test_a_room_that_runs_into_a_work_limit_raises_it(self) -> None:
+        # A limit on the metric solve's work propagates, where finding the
+        # room runs into it too, rather than reading as a room unfound.
+        error = conflict_error()
+        assert error.conflict is not None
+
+        def limited() -> Room | None:
+            raise WorkLimit("the metric solve exceeded its budget")
+
+        faulty = ConstraintError.of(error.conflict, limited)
+        with self.assertRaisesRegex(WorkLimit, "exceeded its budget"):
+            faulty.room
+        with self.assertRaisesRegex(WorkLimit, "exceeded its budget"):
+            str(faulty)
+
+    def test_a_room_that_cant_be_found_is_said_by_its_copies(self) -> None:
+        # Located or noted, each says it (and by line after draw's turns:
+        # room_test).
+        error = conflict_error()
+        assert error.conflict is not None
+
+        def broken() -> Room | None:
+            raise KeyError("$row.tail")
+
+        faulty = ConstraintError.of(error.conflict, broken)
+        self.assertIsNone(faulty.room)
+        said = "couldn't be found: KeyError: '$row.tail'"
+        for copy in (faulty.located(lambda name: name), faulty.noted("(a note)")):
+            with self.subTest(copy=copy):
+                self.assertTrue(str(copy).endswith(said), str(copy))
+
+    def test_whatever_the_gaps_leads_with_the_rooms_conflict(self) -> None:
+        # Where the room says that no gaps would do, with the constraints
+        # that can't hold whatever the gaps, the error leads with those;
+        # with a room of gaps, or none, it stays as it is.
+        error = conflict_error()
+        assert error.conflict is not None
+        freed = conflict_error().conflict
+        assert freed is not None
+        nowhere = ConstraintError.of(error.conflict, Room(None, conflict=freed))
+        led = nowhere.whatever_the_gaps()
+        self.assertIs(led.conflict, freed)
+        self.assertEqual(
+            str(led),
+            freed.describe(
+                lead="contradictory geometry constraints, whatever the gaps "
+                "between the rows, every row's order and x kept"
+            ),
+        )
+        room = Room((RowGap("upper", "lower", 160, 445, True),))
+        for kept in (ConstraintError.of(error.conflict, room), error):
+            with self.subTest(room=kept.room):
+                self.assertIs(kept.whatever_the_gaps(), kept)
+
+    def test_a_note_keeps_the_room(self) -> None:
+        # A note goes after the conflict, and the room, with its text, stays.
+        error = conflict_error()
+        assert error.conflict is not None
+        room = Room((RowGap("upper", "lower", 160, 445),))
+        noted = ConstraintError.of(error.conflict, room).noted("(a note)")
+        self.assertIs(noted.room, room)
+        self.assertEqual(
+            str(noted),
+            f"{error}\n(a note)\nMore room between the rows would let them all "
+            "hold, at the least upper to lower 445 nm (placed 160): "
+            "Layout.place_rows's gaps=[445] nm, top to bottom.",
+        )
+
+
+class UnfoundTest(unittest.TestCase):
+    def test_a_room_that_couldnt_be_found_is_said_where_it_says_why(self) -> None:
+        # The room's function raises RoomUnfound: with why, the error says
+        # so after its conflict; with nothing, it says its conflict alone,
+        # as an error with no room does.
+        row = Row((("p.y", 1),), 0, None, "order.p.q: p below q")
+        conflict = Conflict((row,), 5, None, 10, "")
+        said = conflict.describe()
+
+        def unfound(why: str) -> Callable[[], Room | None]:
+            def find() -> Room | None:
+                raise RoomUnfound(why)
+
+            return find
+
+        self.assertEqual(str(ConstraintError.of(conflict, unfound(""))), said)
+        self.assertEqual(
+            str(ConstraintError.of(conflict, unfound("no rows"))),
+            f"{said}\nThe room between the rows that they need couldn't be found: "
+            "no rows",
+        )
+
+
+class PointRecordTest(unittest.TestCase):
+    def test_an_unanchored_error_gives_each_variable_as_a_point_and_an_axis(
+        self,
+    ) -> None:
+        # A point's coordinate as the point, its name dotted as it may be,
+        # and its axis, by its suffix, a free centre's among them; another
+        # variable whole and with no axis: the lowering's own, its name begun
+        # with $, the offset of a row named x as of a row named otherwise,
+        # or one with nothing before its suffix.
+        error = Unanchored(
+            ["v.y", "end.C27.load+2.x", "$centre.pair.x", "$row.x", "$row.upper", "y"]
+        )
+        self.assertEqual(
+            error.points,
+            (
+                ("$centre.pair", "x"),
+                ("$row.upper", ""),
+                ("$row.x", ""),
+                ("end.C27.load+2", "x"),
+                ("v", "y"),
+                ("y", ""),
+            ),
+        )
+
+
+class DiscoveryRecordTest(unittest.TestCase):
+    def test_discovery_snapshots_mutable_groups_passes_and_selection(self) -> None:
+        # Constructors copy caller collections; clearing them cannot alter
+        # a returned discovery or the data later supplied to a drawing.
+        groups = [["v"]]
+        gaps = {"via1": (360, 405)}
+        before = {("v", "via1"): Before(frozenset({"old"}), True)}
+        pairs = {("via1", frozenset(("v", "u")))}
+        tight = {("v", "via1")}
+        forced = [SpatialOrder("left_to_right", ("u", "v"))]
+        alternatives = [[SpatialOrder("bottom_to_top", ("v", "u"))]]
+        found = Found(
+            Clusters(frozenset(pairs), gaps, frozenset(tight), before),
+            cast("Candidates", (forced, alternatives)),
+        )
+        passes = [found]
+        discovery = Discovery(
+            cast("tuple[tuple[str, ...], ...]", groups),
+            cast("tuple[Found, ...]", passes),
+        )
+        groups[0].clear()
+        groups.clear()
+        passes.clear()
+        gaps.clear()
+        before.clear()
+        pairs.clear()
+        tight.clear()
+        forced.clear()
+        alternatives[0].clear()
+        alternatives.clear()
+        self.assertIsInstance(discovery.groups, tuple)
+        self.assertIsInstance(discovery.groups[0], tuple)
+        self.assertIsInstance(discovery.passes, tuple)
+        self.assertIsInstance(found.candidates, tuple)
+        self.assertIsInstance(clusters_before := found.clusters, Clusters)
+        assert clusters_before is not None
+        self.assertIsInstance(clusters_before.before, MappingProxyType)
+        self.assertEqual(discovery.groups, (("v",),))
+        self.assertEqual(len(discovery.passes), 1)
+        clusters = discovery.passes[0].clusters
+        assert clusters is not None
+        self.assertEqual(dict(clusters.gaps), {"via1": (360, 405)})
+        self.assertIsInstance(clusters.gaps, MappingProxyType)
+        self.assertEqual(clusters.pairs, frozenset({("via1", frozenset(("v", "u")))}))
+        self.assertEqual(clusters.tight, frozenset({("v", "via1")}))
+        self.assertEqual(
+            dict(clusters.before), {("v", "via1"): Before(frozenset({"old"}), True)}
+        )
+        self.assertEqual(
+            found.candidates,
+            (
+                (SpatialOrder("left_to_right", ("u", "v")),),
+                ((SpatialOrder("bottom_to_top", ("v", "u")),),),
+            ),
+        )
+
+
+class LazyRoomTest(unittest.TestCase):
+    def test_room_callback_runs_once_on_text_or_room_access(self) -> None:
+        for text_first in (False, True):
+            calls: list[str] = []
+            room = Room((RowGap("upper", "lower", 160, 445, True),))
+
+            def find() -> Room:
+                calls.append("room")
+                return room
+
+            conflict = conflict_error().conflict
+            assert conflict is not None
+            error = ConstraintError.of(conflict, find)
+            self.assertEqual(calls, [])
+            if text_first:
+                self.assertIn("More room between the rows", str(error))
+            self.assertEqual(error.room, room)
+            self.assertIn("More room between the rows", str(error))
+            self.assertEqual(error.room, room)
+            self.assertEqual(calls, ["room"])
+
+    def test_callback_fault_is_said_after_the_original_conflict(self) -> None:
+        conflict = conflict_error().conflict
+        assert conflict is not None
+
+        def broken() -> Room | None:
+            raise RuntimeError("a fault")
+
+        error = ConstraintError.of(conflict, broken)
+        self.assertEqual(
+            str(error),
+            f"{conflict.describe()}\nThe room between the rows that they need couldn't be found: RuntimeError: a fault",
+        )
+        self.assertIsNone(error.room)
 
 
 if __name__ == "__main__":

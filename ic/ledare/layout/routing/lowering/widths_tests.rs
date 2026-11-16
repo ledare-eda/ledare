@@ -525,3 +525,21 @@ fn a_grid_whose_two_steps_pass_64_bits_refuses_a_width_as_the_python_does() {
         ))
     );
 }
+
+#[test]
+fn width_reasons_use_the_label_else_the_whole_literal_name() {
+    for (name, label, reason) in [
+        ("wide", "width(a, 1000)", "width(a, 1000)"),
+        ("wide", "", "width wide"),
+        ("width(a, 1000)", "", "width width(a, 1000)"),
+    ] {
+        let (segments, stated, reasons) =
+            sized(vec![width(name, &["a"], 1000, &[], label)], None, false).expect("legal width");
+        // 1000 nm is even in 5 nm grid steps, above m2's least width.
+        // Only s0 belongs to a on m2; the reason copies the label or
+        // prefixes the complete name, without parsing its spelling.
+        assert_eq!(segments, pairs(&[("s0", 1000), ("s1", 0), ("s2", 0)]));
+        assert_eq!(stated, ["s0"]);
+        assert_eq!(reasons, [("s0".into(), format!("1 um wide by {reason}"))]);
+    }
+}

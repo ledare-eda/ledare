@@ -58,7 +58,7 @@ fn footprint(layer: &str, net: &str) -> Footprint {
 
 #[test]
 fn two_spacings_ask_the_larger_by_nets_and_metal() {
-    for (pdk, m2, m3, m5) in [("sky130A", 420, 900, 4800), ("gf180mcuD", 840, 840, 1380)] {
+    for pdk in ["sky130A", "gf180mcuD"] {
         let tech = tech(pdk);
         let found = spaces_asked(&tech, &two(), &[]).expect("asked");
         let asked: Vec<(Vec<String>, String, i64, String)> = found
@@ -68,7 +68,11 @@ fn two_spacings_ask_the_larger_by_nets_and_metal() {
             .collect();
         let mut expected = Vec::new();
         for pair in [["a", "b"], ["b", "c"]] {
-            for (layer, distance) in [("m2", m2), ("m3", m3), ("m4", m3), ("m5", m5)] {
+            // s1 asks 2*least for a/b; s2 asks 3*least for a/b
+            // and b/c. The maximum wins on every upper metal. m1
+            // is deliberately absent: spacing statements start at m2.
+            for layer in ["m2", "m3", "m4", "m5"] {
+                let distance = 3 * tech.space(layer, None).expect("least space");
                 expected.push((
                     pair.iter().map(|n| n.to_string()).collect::<Vec<_>>(),
                     layer.to_string(),
@@ -303,3 +307,31 @@ const EXPECTED_TIMES: &[(&str, &str, &str, &str)] = &[
         "refused: spacing apart: times=4611686018427387904 times m2's least spacing, 0.28 um, is past the 64 bits of a layout's lengths",
     ),
 ];
+
+#[test]
+fn spacing_reasons_use_the_label_else_the_whole_literal_name() {
+    let tech = tech("sky130A");
+    for (name, label, reason) in [
+        ("apart", "wide apart", "wide apart"),
+        ("apart", "", "spacing apart"),
+        (
+            "spacing(a, b, times=2)",
+            "",
+            "spacing spacing(a, b, times=2)",
+        ),
+    ] {
+        let found =
+            spaces_asked(&tech, &[spacing(name, &["a"], &["b"], 2, label)], &[]).expect("spacing");
+        // Names are opaque identifiers. A picture-looking prefix is not
+        // a label; only the explicit label suppresses "spacing ".
+        let asked = found
+            .asked
+            .get(&(vec!["a".into(), "b".into()], "m2".into()))
+            .expect("a/b on m2");
+        assert_eq!(
+            asked.distance,
+            2 * tech.space("m2", None).expect("least m2 space")
+        );
+        assert_eq!(asked.by, reason);
+    }
+}
