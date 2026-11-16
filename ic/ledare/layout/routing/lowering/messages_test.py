@@ -38,11 +38,11 @@ from unittest import mock
 from google.protobuf import text_format
 
 from ic.ledare.layout import cell_pb2
+from ic.ledare.layout.routing import lowered
 from ic.ledare.layout.routing.lowering import (
     lowering_pb2,
     message_edits,
     messages,
-    passes,
 )
 from ic.ledare.layout.routing.lowering.request import Circuit, Drawing, Request
 from ic.ledare.layout.routing.lowering.results import (
@@ -69,7 +69,7 @@ def _first(drawn: Callable[[], object]) -> Request:
         found.append(request)
         raise _Stop
 
-    with mock.patch.object(passes, "first", first):
+    with mock.patch.object(lowered, "first", first):
         try:
             drawn()
         except _Stop:

@@ -47,13 +47,10 @@ pub enum Lowered {
 }
 
 /// Why an entry gave nothing: it failed, as the Python's raises, which the
-/// program's result holds; or the port stops here, where what follows
-/// isn't ported yet, which since step 8b no entry does: the swap removes it
-/// with the program's line for it (step 10).
+/// program's result holds.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Stopped {
     Failed(Box<Failure>),
-    NotYet,
 }
 
 /// The lowering's refusal of a request, in its words (a `LayoutError`).

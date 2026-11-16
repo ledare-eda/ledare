@@ -29,8 +29,8 @@ from python.runfiles import runfiles
 from ic.framework_tests import stick_layouts
 from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.geometry import Rect
+from ic.ledare.layout.routing import lowered
 from ic.ledare.layout.routing.graph import Graph, Pin, Via
-from ic.ledare.layout.routing.lowering import passes
 from ic.ledare.layout.routing.lowering.request import Request
 from ic.ledare.pdk import pdk as pdk_lib
 
@@ -135,13 +135,13 @@ def picture(variant: stick_layouts.Variant) -> Picture:
     """`variant`'s block's layout, drawn from its parameters as the layout
     action draws it, with its first request of the lowering."""
     requests: list[Request] = []
-    first = passes.first
+    first = lowered.first
 
     def recorded(request: Request) -> Any:
         requests.append(request)
         return first(request)
 
-    with mock.patch.object(passes, "first", recorded):
+    with mock.patch.object(lowered, "first", recorded):
         layout = stick_layouts.generator(variant.block).draw(
             stick_layouts.parameters(variant), pdk_lib.load(variant.pdk)
         )

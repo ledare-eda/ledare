@@ -15,6 +15,14 @@ with its source; a mapping as its entries in its order; a set as its
 members sorted, by what lowering.proto says; and None as a message or an
 optional field left unset.
 
+The way there refuses what a record holds that its message can't, before
+the message is set: a word that its enum doesn't hold
+(`graph_messages.Unheld`), and a whole number past the 64 bits in which its
+message holds it, and a str that doesn't encode to UTF-8, of each value of
+the caller's that a request's message sets, a first request's, a drawing
+request's and a room's (`graph_messages.held`), each a LayoutError that
+names the field.
+
 The way back refuses, with a ValueError that names the field, what the
 records can't hold: a message that a record requires left unset; an enum
 UNSPECIFIED or of a value that the file doesn't know; a key of a mapping,
@@ -63,6 +71,7 @@ from ic.ledare.layout.cell import CellError, Edge, NamedCut, Shape
 from ic.ledare.layout.errors import LayoutError
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.routing import graph_messages, graph_pb2
+from ic.ledare.layout.routing.graph_messages import held
 from ic.ledare.layout.routing.lowering import lowering_pb2, rows_messages
 from ic.ledare.layout.routing.lowering.constraints import in_64_bits
 from ic.ledare.layout.routing.lowering.failures import (
@@ -383,7 +392,21 @@ def error_of_message(message: lowering_pb2.Failure) -> ValueError:
     return _error_of(message, "failure")
 
 
+# The record's fields that a message holds as wide as they are, in decimal.
+_FACTORS = frozenset({(Conflict, "factors")})
+
+
 def _request_message(request: Request) -> lowering_pb2.Request:
+    # What the message holds of the caller's values, each str and whole
+    # number checked before the message is set (`graph_messages.held`):
+    # the graph's in its own conversion; the statements are held to what
+    # their messages take as they are stated (statements_messages.py); the
+    # rules and the schematic's module are messages already.
+    held(request.pins, "pins")
+    held(request.objects, "objects")
+    held(request.placed, "placed")
+    held(request.circuit.name, "circuit.name")
+    held(request.circuit.edges, "circuit.edges")
     message = lowering_pb2.Request(
         stated=[statements_messages.message_of(s) for s in request.stated],
         pins=[
@@ -526,6 +549,11 @@ def _object_of(message: placed_pb2.Object, field: str) -> Object:
 
 
 def _drawing_message(drawing: Drawing) -> lowering_pb2.Drawing:
+    # Its first request's values are checked as the first request's.
+    held(drawing.decision, "drawing.decision")
+    held(drawing.native_rows, "drawing.native_rows")
+    held(drawing.shapes, "drawing.shapes")
+    held(drawing.extent, "drawing.extent")
     message = lowering_pb2.Drawing(
         shapes=[rows_messages.shape_message(s) for s in drawing.shapes]
     )
@@ -1041,6 +1069,11 @@ def _extent_of(
 
 
 def _room_request_message(room: RoomRequest) -> lowering_pb2.RoomRequest:
+    # Its request's values are checked as a first request's; a conflict's
+    # factors are decimal, as wide as they are (`_factor_text`).
+    held(room.conflict, "room.conflict", unbounded=_FACTORS)
+    held(room.orders, "room.orders")
+    held(room.crossings, "room.crossings")
     message = lowering_pb2.RoomRequest(
         orders=[graph_messages.order_message(o) for o in room.orders],
         crossings=_crossings_message(room.crossings),

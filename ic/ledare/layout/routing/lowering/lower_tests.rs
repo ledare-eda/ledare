@@ -327,7 +327,7 @@ fn trace_write_fails(name: &str, first: lowering::Request, limit: u64) -> Vec<u8
     .encode_to_vec();
     let runfiles = runfiles::Runfiles::create().expect("the test's runfiles");
     let program = runfiles
-        .rlocation("_main/ic/ledare/layout/routing/lowering/lower_rust_binary")
+        .rlocation("_main/ic/ledare/layout/routing/lowering/lower_binary")
         .expect("the program");
     let result_path = here.join("result.binpb");
     for (result, previous) in [

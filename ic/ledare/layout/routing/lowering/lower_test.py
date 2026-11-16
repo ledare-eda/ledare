@@ -122,11 +122,13 @@ def _stacked() -> lowering_pb2.LoweringRequest:
 
 def _asked(family: str, name: str) -> tuple[list[Request], list[Drawing]]:
     """The first requests and the drawing requests that drawing the
-    picture fixture ``name`` of ``family`` asks, on gf180mcuD."""
+    picture fixture ``name`` of ``family`` asks, on gf180mcuD, as its
+    caller's side hands them to the program (`lowered.first`,
+    `lowered.drawing`)."""
     (fixture,) = (f for f in fixture_goldens.fixtures(family) if f.name == name)
     firsts: list[Request] = []
     drawings: list[Drawing] = []
-    first, drawing = passes.first, passes.drawing
+    first, drawing = lowered.first, lowered.drawing
 
     def asked(kept: list[Any], entry: Callable[[Any], Any]) -> Callable[[Any], Any]:
         def call(request: Any) -> Any:
@@ -136,8 +138,8 @@ def _asked(family: str, name: str) -> tuple[list[Request], list[Drawing]]:
         return call
 
     with (
-        mock.patch.object(passes, "first", asked(firsts, first)),
-        mock.patch.object(passes, "drawing", asked(drawings, drawing)),
+        mock.patch.object(lowered, "first", asked(firsts, first)),
+        mock.patch.object(lowered, "drawing", asked(drawings, drawing)),
     ):
         fixture.drawn("gf180mcuD")
     return firsts, drawings
@@ -471,7 +473,9 @@ class LowerTest(unittest.TestCase):
         writing its result to ``result``."""
         files = runfiles.Create()
         assert files is not None
-        program = files.Rlocation("_main/ic/ledare/layout/routing/lowering/lower")
+        program = files.Rlocation(
+            "_main/ic/ledare/layout/routing/lowering/lower_python"
+        )
         assert program is not None
         asked = _stacked() if request is None else request
         Path(directory, "request.binpb").write_bytes(asked.SerializeToString())

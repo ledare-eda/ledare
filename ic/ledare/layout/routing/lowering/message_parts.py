@@ -15,6 +15,7 @@ from google.protobuf.message import Message
 from ic.ledare.layout import cell_pb2
 from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.geometry import Rect
+from ic.ledare.layout.routing.graph_messages import Unheld
 from ic.ledare.layout.routing.lowering import rows_messages
 
 
@@ -60,10 +61,11 @@ def nested[M, T](field: str, convert: Callable[[M], T], message: M) -> T:
 
 def number_of[K, E: int](mapping: Mapping[K, E], value: K, what: str) -> E:
     """``value``'s number in ``mapping``, its enum's: refused where
-    ``mapping`` holds no such value, naming it as ``what``."""
+    ``mapping`` holds no such value, naming it as ``what``, a word that the
+    enum doesn't hold (`graph_messages.Unheld`)."""
     if value not in mapping:
         known = ", ".join(repr(k) for k in mapping)
-        raise ValueError(f"{what} {value!r}: not one of {known}")
+        raise Unheld(f"{what} {value!r}: not one of {known}")
     return mapping[value]
 
 

@@ -34,7 +34,14 @@ from ic.ledare.layout.routing import graph as core
 from ic.ledare.layout.routing import lowered
 from ic.ledare.layout.routing.graph import AccessBound
 from ic.ledare.layout.routing.lowered import objects_of, rows_of
-from ic.ledare.layout.routing.lowering import _cpsat, assembly, least_gaps, passes
+from ic.ledare.layout.routing.lowering import (
+    _cpsat,
+    assembly,
+    least_gaps,
+    lowering_pb2,
+    messages,
+    passes,
+)
 from ic.ledare.layout.routing.lowering.constraints import Constraints
 from ic.ledare.layout.routing.lowering.metric import (
     Conflict,
@@ -545,7 +552,8 @@ class UnwritableTest(unittest.TestCase):
         # class that a request's result holds and its caller reads; and
         # `lower`'s error, whose room is found when it is asked for, says
         # after its conflict that the room couldn't be found, for that
-        # refusal, as for any other failure of the room's request.
+        # refusal, which the program's result of the room's request holds,
+        # as for any other failure of the room's request.
         layout, native, error = _failed()
         assert error.conflict is not None and error.crossings is not None
         request = lowered.request_of(
@@ -560,6 +568,18 @@ class UnwritableTest(unittest.TestCase):
                 passes.room_of(room)
             with self.assertRaises(LayoutError) as needed:
                 passes.needed_room(request)
+        program = lowered.result_of
+
+        def refusing(
+            given: lowering_pb2.LoweringRequest,
+        ) -> lowering_pb2.Result:
+            if given.WhichOneof("request") == "room":
+                return lowering_pb2.Result(
+                    failure=messages.failure_of(of_room.exception)
+                )
+            return program(given)
+
+        with mock.patch.object(lowered, "result_of", refusing):
             with self.assertRaises(ConstraintError) as raised:
                 lowered.lower(
                     layout.snapshot(),

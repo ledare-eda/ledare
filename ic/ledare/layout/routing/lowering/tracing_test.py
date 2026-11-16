@@ -1,8 +1,9 @@
-"""The lowering's trace, written by its test-only hook (tracing.py): on a
-picture fixture, and on the landing fixture's track with its rows too near,
-the room that they need, and image_gaps_test.py's rows whose solve narrows
-its conflict, every kind of event and every request
-occurs; the hook changes nothing that the lowering draws; each call names
+"""The lowering's trace, written by its test-only hook (tracing.py), of the
+Python library, which lowers the layouts' requests in this process here
+(in_process.py): on a picture fixture, and on the landing fixture's track
+with its rows too near, the room that they need, and image_gaps_test.py's
+rows whose solve narrows its conflict, every kind of event and every
+request occurs; the hook changes nothing that the lowering draws; each call names
 its metric, after its native calls; a trace cut after any event decodes as
 the events so far; a request through the package's export is traced; and on
 metrics called directly, a minimum that the cache answers calls no solver, a
@@ -29,7 +30,13 @@ from ic.ledare.layout.errors import LayoutError
 from ic.ledare.layout.layout import Layout, auto, row, tap
 from ic.ledare.layout.routing import lowered, lowering
 from ic.ledare.layout.routing.lowered import objects_of
-from ic.ledare.layout.routing.lowering import _cpsat, passes, trace_pb2, tracing
+from ic.ledare.layout.routing.lowering import (
+    _cpsat,
+    in_process,
+    passes,
+    trace_pb2,
+    tracing,
+)
 from ic.ledare.layout.routing.lowering import metric as metric_module
 from ic.ledare.layout.routing.lowering.constraints import Constraints
 from ic.ledare.layout.routing.lowering.metric import (
@@ -147,7 +154,7 @@ class TracingTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         pdk = pdks.load("sky130A")
-        with tracing.recording() as traces:
+        with in_process.python_lowering(), tracing.recording() as traces:
             for family, name, pdk_name in _FIXTURES:
                 (fixture,) = (
                     f for f in fixture_goldens.fixtures(family) if f.name == name
@@ -191,10 +198,11 @@ class TracingTest(unittest.TestCase):
     def test_the_hook_changes_nothing_that_the_lowering_draws(self) -> None:
         family, name, pdk_name = _FIXTURES[0]
         (fixture,) = (f for f in fixture_goldens.fixtures(family) if f.name == name)
-        with tracing.recording() as traces:
-            traced = fixture.entry(pdk_name)
-        self.assertTrue(traces)
-        self.assertEqual(traced, fixture.entry(pdk_name))
+        with in_process.python_lowering():
+            with tracing.recording() as traces:
+                traced = fixture.entry(pdk_name)
+            self.assertTrue(traces)
+            self.assertEqual(traced, fixture.entry(pdk_name))
 
     def test_each_call_names_its_metric_after_its_native_calls(self) -> None:
         for trace in self.traces:
@@ -442,13 +450,13 @@ class DirectTest(unittest.TestCase):
         family, name, pdk_name = _FIXTURES[0]
         (fixture,) = (f for f in fixture_goldens.fixtures(family) if f.name == name)
         requests: list[Any] = []
-        traced = passes.first
+        asked = lowered.first
 
         def first(request: Any) -> Any:
             requests.append(request)
-            return traced(request)
+            return asked(request)
 
-        with mock.patch.object(passes, "first", first):
+        with mock.patch.object(lowered, "first", first):
             fixture.drawn(pdk_name)
         with tracing.recording() as traces:
             lowering.first(requests[0])

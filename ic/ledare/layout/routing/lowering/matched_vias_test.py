@@ -34,7 +34,7 @@ from ic.ledare.layout.routing.graph import (
     Via,
 )
 from ic.ledare.layout.routing.lowered import apply_lowering, objects_of, request_of
-from ic.ledare.layout.routing.lowering import assembly, cut_room
+from ic.ledare.layout.routing.lowering import assembly, cut_room, passes
 from ic.ledare.layout.routing.lowering.cuts import (
     _apart,
     _Contact,
@@ -494,9 +494,10 @@ class SpacesTest(unittest.TestCase):
                 self.assertEqual(bool(metal), kept)
 
     def test_the_lowering_hands_the_cuts_its_proof_s_spaces(self) -> None:
-        # A via at a matched resistor's head, lowered: the matched vias'
-        # cuts read the spaces that the proof holds, gf180mcuD's drawn
-        # space between two nets on m2 among them.
+        # A via at a matched resistor's head, its first request lowered by
+        # the library in this process: the matched vias' cuts read the
+        # spaces that the proof holds, gf180mcuD's drawn space between two
+        # nets on m2 among them.
         layout, pins = _chain()
         graph = Graph(
             nodes=(
@@ -513,7 +514,7 @@ class SpacesTest(unittest.TestCase):
             return contact_cuts(*args, **kwargs)
 
         with mock.patch.object(assembly, "contact_cuts", cuts):
-            apply_lowering(layout, graph, pins)
+            passes.first(request_of(layout.snapshot(), graph, pins))
         self.assertTrue(handed)
         for spaced in handed:
             self.assertEqual(asked(spaced, "m2", "a", "z"), GF180.drawn_space("m2"))

@@ -1,32 +1,28 @@
 """Tests the comparison of the Python lowering with the Rust that replaces it
 (compare.py): on the curated corpus whole, each request lowered both ways,
-each the same, as none has a matched device's first cut, where the Rust
-stops (step 8b); a conflict's message rendered from the
-Rust's own fields, the same, a factor or a bound that only the text shows
-differing, and a Python message that its fields don't render the
-comparison's own fault; each request's Python run made in a process of its
-own, none twice and none the comparison's, two requests at a time;
-its cache read again under its key, rebuilt under another, whose directory
-it removes, taking one removed already as removed, and a directory that is
-no cache's refused, but for a marker half written, as is a count of jobs
-under one; a run kept for one request not read as another's at its place,
-and a cache of another key, held at the same time, neither read nor
-written; the key changed by how the comparison runs the library; a request
-whose Rust trace
-so far is the Python's start, which is "not yet" until one event of the
-Python's trace is changed by hand, or the Rust says more than that it
-stops, writes a result or begins no trace of its entry; a result that is the
-same until the Python's is changed by hand, a bug's both ways that is the
-same only with the Python's traces, and a refusal in other words, each then
-differing; and the two programs, the Python's and the Rust's, exiting alike
-on a wrong command line, a request that isn't there and malformed ones, in
-the same words, and on a write past the file-size limit (4), which leaves
-nothing beside the result, the Rust's result and its trace's assembly event
-among them, lower.py's at a result's name as long as the Rust's; of what
-the Rust writes on stderr, only OR-Tools' known lines where it finds itself
-in a test dropped, whole, and any other kept, which differs; and a Rust
-panic of an extension's in the Python, pyo3's PanicException, kept as a
-bug's run."""
+each the same; a conflict's message rendered from the Rust's own fields, the
+same, a factor or a bound that only the text shows differing, and a Python
+message that its fields don't render the comparison's own fault; each
+request's Python run made in a process of its own, none twice and none the
+comparison's, two requests at a time; its cache read again under its key,
+rebuilt under another, whose directory it removes, taking one removed
+already as removed, and a directory that is no cache's refused, but for a
+marker half written, as is a count of jobs under one; a run kept for one
+request not read as another's at its place, and a cache of another key, held
+at the same time, neither read nor written; the key changed by how the
+comparison runs the library; a request that the Rust lowers as the Python
+did, the same until one event of the Python's trace or its result is changed
+by hand, or the Rust's traces fall short of the Python's or it writes no
+result, a bug's both ways that is the same only with the Python's traces,
+and a refusal in other words, each then differing; and the two programs, the
+Python's and the Rust's, exiting alike on a wrong command line, a request
+that isn't there and malformed ones, in the same words, and on a write past
+the file-size limit (4), which leaves nothing beside the result, the Rust's
+result and its trace's assembly event among them, lower.py's at a result's
+name as long as the Rust's; of what the Rust writes on stderr, only
+OR-Tools' known lines where it finds itself in a test dropped, whole, and
+any other kept, which differs; and a Rust panic of an extension's in the
+Python, pyo3's PanicException, kept as a bug's run."""
 
 from __future__ import annotations
 
@@ -150,7 +146,7 @@ def _panic() -> BaseException:
 
 
 class CompareTest(unittest.TestCase):
-    def test_the_curated_corpus_is_the_same_as_far_as_the_rust_lowers_it(self) -> None:
+    def test_the_curated_corpus_is_the_same(self) -> None:
         requests = _requests()
         with tempfile.TemporaryDirectory() as directory:
             cache = Path(directory, "cache")
@@ -172,7 +168,7 @@ class CompareTest(unittest.TestCase):
             self.assertEqual(
                 lines[-1],
                 f"{len(requests)} requests: {len(requests)} the same, 0 differ, "
-                "0 malformed, 0 not yet (none)",
+                "0 malformed",
             )
             made = lines[0].split()[-1]
             self.assertTrue((cache / made).is_dir())
@@ -274,7 +270,7 @@ class CompareTest(unittest.TestCase):
 
     def test_a_trace_or_a_result_changed_by_hand_differs(self) -> None:
         # The first request of the corpus that draws or decides, its traces
-        # of events, and a Rust that stopped after three events of its first.
+        # of events, and a Rust that lowered it as the Python did.
         for request in _requests():
             python = compare.python_run(request)
             result = lowering_pb2.Result.FromString(python.result)
@@ -285,45 +281,30 @@ class CompareTest(unittest.TestCase):
         first = python.traces[0]
         self.assertGreater(len(first.events), 3)
         so_far = trace_pb2.Trace(entry=first.entry, events=first.events[:3])
-        stopped = compare.RustRun(
-            3, b"", f"lower: {first.entry} not yet ported\n", (so_far,)
-        )
-        verdict = compare.compared(python, stopped)
-        self.assertEqual((verdict.kind, verdict.entry), ("not yet", first.entry))
-        # One event of the Python's trace changed by hand, within what the
-        # Rust gave and past it.
+        done = compare.RustRun(0, python.result, "", tuple(python.traces))
+        self.assertEqual(compare.compared(python, done).kind, "same")
+        # One event of the Python's trace changed by hand: differs, saying
+        # where.
         changed = type(python)()
         changed.CopyFrom(python)
         changed.traces[0].events[1].CopyFrom(first.events[2])
-        verdict = compare.compared(changed, stopped)
+        verdict = compare.compared(changed, done)
         self.assertEqual(verdict.kind, "differs")
         self.assertIn("trace 0, event 1", verdict.said)
-        past = type(python)()
-        past.CopyFrom(python)
-        past.traces[0].events[3].CopyFrom(first.events[0])
-        self.assertEqual(compare.compared(past, stopped).kind, "not yet")
-        # A Rust that says more than that it stops, as a panic's message
-        # before it, or writes a result, or begins no trace of its entry.
+        # A Rust that stopped with no result, a panic's or a refusal's, or
+        # wrote one with a trace of another entry.
         for odd in (
             compare.RustRun(
-                3,
-                b"",
-                "thread 'main' panicked at lower.rs:1:1:\nbug\n" + stopped.said,
-                (so_far,),
+                3, b"", "thread 'main' panicked at lower.rs:1:1:\nbug\n", (so_far,)
             ),
-            compare.RustRun(3, b"\x08\x01", stopped.said, (so_far,)),
-            compare.RustRun(3, b"", stopped.said, ()),
+            compare.RustRun(1, b"", "lower: - is malformed: request.rules: unset", ()),
             compare.RustRun(
-                3, b"", stopped.said, (trace_pb2.Trace(entry="needed_room"),)
+                0, python.result, "", (trace_pb2.Trace(entry="needed_room"),)
             ),
-            compare.RustRun(3, b"", stopped.said.strip(), (so_far,)),
         ):
             with self.subTest(odd=odd):
                 self.assertEqual(compare.compared(python, odd).kind, "differs")
-        # A Rust that lowered it as the Python did, and the Python's result
-        # changed by hand.
-        done = compare.RustRun(0, python.result, "", tuple(python.traces))
-        self.assertEqual(compare.compared(python, done).kind, "same")
+        # The Python's result changed by hand.
         if result.HasField("drawn"):
             result.drawn.constraints += 1
         else:
@@ -368,7 +349,7 @@ class CompareTest(unittest.TestCase):
         # and each of its probe's three lines, whole, dropped, whatever the
         # date, time, thread and line; another line of the probe's file, or
         # one of its lines within another, kept.
-        stop = "lower: first not yet ported\n"
+        stop = "lower: - is malformed: request.rules: unset\n"
         known = (
             "WARNING: All log messages before absl::InitializeLog() is called are "
             "written to STDERR\n",
@@ -388,27 +369,19 @@ class CompareTest(unittest.TestCase):
             "variable exists and is non-empty, and more\n",
             "said: " + known[1],
         )
-        # A Python that lowered it, and a Rust that stopped where its trace
-        # is the Python's start: "not yet" where it says only that it stops,
+        # A Python that refused it as malformed, and a Rust that refused it:
+        # "malformed" where it says only its refusal, in the Python's words,
         # else it says more, and differs.
-        python = comparison_pb2.PythonRun(
-            result=lowering_pb2.Result(no_room=True).SerializeToString()
-        )
-        python.traces.add(entry="first")
+        python = comparison_pb2.PythonRun(malformed="request.rules: unset")
         for line in unknown:
             with self.subTest(line=line):
                 said = compare._unprobed(line + stop)
                 self.assertEqual(said, line + stop)
-                rust = compare.RustRun(3, b"", said, (trace_pb2.Trace(entry="first"),))
+                rust = compare.RustRun(1, b"", said, ())
                 self.assertEqual(compare.compared(python, rust).kind, "differs")
-        # A known line alone, dropped: the Rust says only that it stops.
-        rust = compare.RustRun(
-            3,
-            b"",
-            compare._unprobed(known[1] + stop),
-            (trace_pb2.Trace(entry="first"),),
-        )
-        self.assertEqual(compare.compared(python, rust).kind, "not yet")
+        # A known line alone, dropped: the Rust says only its refusal.
+        rust = compare.RustRun(1, b"", compare._unprobed(known[1] + stop), ())
+        self.assertEqual(compare.compared(python, rust).kind, "malformed")
 
     def test_a_rust_panic_of_an_extension_is_the_pythons_bug(self) -> None:
         # pyo3's PanicException, which derives from BaseException, forced
@@ -433,12 +406,12 @@ class CompareTest(unittest.TestCase):
         with tracing.recording() as traces, tracing.requesting("first"):
             with self.assertRaises(ConstraintError):
                 IntegerMetric(["$zero", "x"], rows).solve({"x": 1})
-        python = comparison_pb2.PythonRun(traces=traces)
+        result = lowering_pb2.Result(no_room=True).SerializeToString()
+        python = comparison_pb2.PythonRun(result=result, traces=traces)
         (failure,) = [
             e.solve.failure for e in python.traces[0].events if e.HasField("solve")
         ]
         self.assertTrue(failure.message.startswith("contradictory geometry"))
-        said = "lower: first not yet ported\n"
 
         def rust(edit: Callable[[trace_pb2.Failure], None]) -> compare.RustRun:
             trace = trace_pb2.Trace()
@@ -447,11 +420,11 @@ class CompareTest(unittest.TestCase):
                 if event.HasField("solve"):
                     event.solve.failure.message = ""
                     edit(event.solve.failure)
-            return compare.RustRun(3, b"", said, (trace,))
+            return compare.RustRun(0, result, "", (trace,))
 
         # Its fields the Python's: the same, the text rendered from them.
         verdict = compare.compared(python, rust(lambda _: None))
-        self.assertEqual(verdict.kind, "not yet", verdict.said)
+        self.assertEqual(verdict.kind, "same", verdict.said)
         # A factor or a row's bound that only the text shows: differs.
 
         def factor(f: trace_pb2.Failure) -> None:
@@ -476,8 +449,8 @@ class CompareTest(unittest.TestCase):
             compare.compared(odd, rust(lambda _: None))
 
     def test_the_two_programs_exit_alike(self) -> None:
-        python = _FILES.Rlocation(f"{_HERE}/lower")
-        rust = _FILES.Rlocation(f"{_HERE}/lower_rust")
+        python = _FILES.Rlocation(f"{_HERE}/lower_python")
+        rust = _FILES.Rlocation(f"{_HERE}/lower")
         assert python is not None and rust is not None
         unset = lowering_pb2.LoweringRequest(first=lowering_pb2.Request())
         with tempfile.TemporaryDirectory() as directory:
@@ -542,8 +515,8 @@ class CompareTest(unittest.TestCase):
         # and leaves nothing beside the result. And the Rust under a limit
         # that its trace's header fits, past which the assembly's event
         # goes: it fails (4) at the event, leaving the trace begun.
-        python = _FILES.Rlocation(f"{_HERE}/lower")
-        rust = _FILES.Rlocation(f"{_HERE}/lower_rust")
+        python = _FILES.Rlocation(f"{_HERE}/lower_python")
+        rust = _FILES.Rlocation(f"{_HERE}/lower")
         assert python is not None and rust is not None
         needed = next(
             r for r in _requests() if r.WhichOneof("request") == "needed_room"

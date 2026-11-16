@@ -12,7 +12,6 @@ import unittest
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import replace
 from typing import cast
-from unittest.mock import patch
 
 from ic.blocks.ota import ota_layout as layout_module
 from ic.blocks.ota import ota_parameters
@@ -39,7 +38,6 @@ from ic.ledare.layout.routing import (
 )
 from ic.ledare.layout.routing.lowered import objects_of
 from ic.ledare.layout.routing.lowering import Object
-from ic.ledare.layout.routing.lowering.constraints import Constraints
 from ic.ledare.layout.routing.pictures import (
     Expansion,
     Explained,
@@ -190,13 +188,11 @@ class OtaPictureTest(unittest.TestCase):
             if against:
                 self.assertFalse(order.layers, order)
         self.assertTrue(any(o.layers for o in orders))
-        # Lowered, a layered order separates fewer shape pairs than the same
-        # order on every layer, so the lowering states fewer rows; every one
-        # of its layers is one its items have, or the lowering refuses it.
-        # The rows are counted as stated: the lowering keeps only the largest
-        # distance between two variables, and on the OTA that leaves as many
-        # either way.
-        stated = []
+        # Lowered, each draws: every one of a layered order's layers is one
+        # its items have, or the lowering refuses it; and the same orders on
+        # every layer draw too. That a layered order separates fewer shape
+        # pairs, so that the lowering states fewer rows, is the crate
+        # `graph_rows`' (graph_rows_relations_tests.rs's scoped orders).
         for layered in (False, True):
             layout = Layout(ota(params(pdk.name), pdk), pdk)
             native = place_ota(layout)
@@ -205,12 +201,9 @@ class OtaPictureTest(unittest.TestCase):
                 graph = expansion.graph
                 every = tuple(replace(o, layers=()) for o in graph.orders)
                 expansion = replace(expansion, graph=replace(graph, orders=every))
-            with patch.object(
-                Constraints, "add", autospec=True, side_effect=Constraints.add
-            ) as add:
+            with self.subTest(layered=layered):
                 draw(layout, expansion, native)
-            stated.append(add.call_count)
-        self.assertLess(stated[1], stated[0])
+                self.assertTrue(layout.cell.shapes)
 
     def test_explain_says_what_each_element_became(self) -> None:
         pdk = pdks.load("gf180mcuD")

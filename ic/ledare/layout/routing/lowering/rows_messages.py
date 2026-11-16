@@ -16,6 +16,7 @@ from typing import Literal
 from ic.ledare.layout import cell_pb2
 from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.geometry import Rect
+from ic.ledare.layout.routing.graph_messages import Unheld
 from ic.ledare.layout.routing.lowering.rows import (
     Contact,
     Frame,
@@ -214,7 +215,11 @@ def rows_of_message(message: placed_pb2.Rows) -> Rows:
 
 def shape_message(s: Shape) -> cell_pb2.Shape:
     """``s`` as cell.proto's `Shape`, its source too, which the lowering's
-    requests carry (messages.py)."""
+    requests carry (messages.py): an `Unheld` where its source is none of
+    cell.proto's `Shape.Source`."""
+    if s.source not in cell_pb2.Shape.Source.values():
+        known = ", ".join(cell_pb2.Shape.Source.keys())
+        raise Unheld(f"shape source {s.source!r}: not one of {known}")
     return cell_pb2.Shape(
         layer=s.layer,
         net=s.net,
@@ -312,7 +317,11 @@ def _row_of(m: placed_pb2.Row, field: str) -> Row:
 
 def object_message(name: str, o: Object) -> placed_pb2.Object:
     """``o``, keyed ``name``, as placed.proto's `Object`, which the
-    lowering's requests carry (messages.py)."""
+    lowering's requests carry (messages.py): an `Unheld` where its role is
+    none of an object's."""
+    if o.role not in _ROLES:
+        known = ", ".join(repr(r) for r in _ROLES)
+        raise Unheld(f"object {name!r}: role {o.role!r}: not one of {known}")
     return placed_pb2.Object(
         name=name,
         rect=o.rect.proto(),

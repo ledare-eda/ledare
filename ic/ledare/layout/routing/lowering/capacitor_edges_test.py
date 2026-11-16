@@ -286,9 +286,9 @@ class CapacitorEdgesTest(unittest.TestCase):
                 cover = Shape("m1", Rect.bounding(s.rect for s in plates), "top")
                 self.assertEqual(plate_problems(layout.tech, [*shapes, cover]), [])
 
-    def test_finish_and_lowering_skip_projection_work_without_restricted_layers(
-        self,
-    ) -> None:
+    def test_finish_skips_projection_work_without_restricted_layers(self) -> None:
+        # The lowering's projection work, its proof's, is the crate
+        # `proofs`', in the lowering's program.
         layout = _layout("gf180mcuD")
         with mock.patch(
             "ic.ledare.layout.layout._plate_problems",
@@ -296,21 +296,6 @@ class CapacitorEdgesTest(unittest.TestCase):
         ):
             with self.assertRaises(LayoutError):
                 layout.finish()  # The fixture's resistor is not drawn.
-        layout = _layout("gf180mcuD")
-        pins = {
-            n: Shape("m1", Rect.centered(x, -3000, 230, 230), "wire")
-            for n, x in (("a", -3000), ("b", 14000))
-        }
-        for shape in pins.values():
-            layout.add(shape.layer, shape.rect, shape.net)
-        d = Design("without_projection")
-        a, b = d.pin("a", source="a"), d.pin("b", source="b")
-        d.wire("across", a, b, layer="m1", direction="right")
-        with mock.patch(
-            "ic.ledare.layout.routing.lowering.proofs.plate_obstacles",
-            side_effect=AssertionError("unused"),
-        ):
-            apply_lowering(layout, d.finish().graph(), pins)
 
 
 if __name__ == "__main__":

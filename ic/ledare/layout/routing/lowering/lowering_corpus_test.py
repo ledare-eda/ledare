@@ -47,7 +47,7 @@ def _program() -> tuple[str, dict[str, str]]:
     """The program, through the test's runfiles, and its environment."""
     files = runfiles.Create()
     assert files is not None
-    program = files.Rlocation("_main/ic/ledare/layout/routing/lowering/lower")
+    program = files.Rlocation("_main/ic/ledare/layout/routing/lowering/lower_python")
     assert program is not None
     return program, {**os.environ, **files.EnvVars()}
 

@@ -1,6 +1,7 @@
 """Writes the traces of the lowering's requests that drawing the picture
-fixtures makes (fixture_goldens), each fixture on each PDK, through the
-test-only hook (tracing.py): for the comparison of the Python lowering with
+fixtures makes (fixture_goldens), each fixture on each PDK, each lowered by
+the Python library in this process (in_process.py), through the test-only
+hook (tracing.py): for the comparison of the Python lowering with
 the Rust that replaces it (proposals/lowering_in_rust.md, "Comparing").
 
     bazel run //ic/ledare/layout/routing/lowering:trace_fixtures -- \\
@@ -23,7 +24,7 @@ from pathlib import Path
 
 from google.protobuf import text_format
 
-from ic.ledare.layout.routing.lowering import trace_pb2, tracing
+from ic.ledare.layout.routing.lowering import in_process, trace_pb2, tracing
 from ic.ledare.layout.routing.pictures import fixture_goldens
 
 
@@ -71,7 +72,7 @@ def main(argv: list[str]) -> int:
                 continue
             for pdk in args.pdk or fixture_goldens.PDKS:
                 said = ""
-                with tracing.recording() as traces:
+                with in_process.python_lowering(), tracing.recording() as traces:
                     try:
                         fixture.drawn(pdk)
                     except Exception as error:

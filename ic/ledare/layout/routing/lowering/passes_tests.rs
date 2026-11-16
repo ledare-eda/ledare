@@ -19,15 +19,14 @@ use request_testing::{junction, object, rect, request, rich, segment};
 use super::*;
 
 /// How an entry's outcome reads, as the scratch run writes the Python's:
-/// its result's kind, "not yet", or its failure, readable and as its
-/// message's bytes in hex.
+/// its result's kind, or its failure, readable and as its message's bytes
+/// in hex.
 fn outcome(found: Result<Lowered, Stopped>) -> (String, String) {
     let failure = match found {
         Ok(Lowered::NoRoom) => return ("no_room".into(), String::new()),
         Ok(Lowered::Drawn(_)) => return ("drawn".into(), String::new()),
         Ok(Lowered::Decision(_)) => return ("decision".into(), String::new()),
         Ok(Lowered::Room(_)) => return ("room".into(), String::new()),
-        Err(Stopped::NotYet) => return ("not yet".into(), String::new()),
         Err(Stopped::Failed(failure)) => failure,
     };
     let readable = match failure.as_ref() {
@@ -298,7 +297,6 @@ fn result_hex(found: Result<Lowered, Stopped>) -> String {
         Err(Stopped::Failed(failure)) => Given::Failure(Box::new(
             messages::failure_message(&failure).expect("a failure that its message holds"),
         )),
-        Err(Stopped::NotYet) => return "not yet".into(),
     };
     let bytes = lowering::Result {
         result: Some(given),
@@ -465,29 +463,24 @@ fn each_decided_or_drawn_case_is_the_pythons() {
             _ => panic!("{name}: a request of kind {kind}"),
         };
         let given = match found {
-            Err(Stopped::NotYet) => None,
-            Ok(Lowered::Decision(decision)) => Some(Given::Decision(Box::new(
-                messages::decision_message(&decision),
-            ))),
-            Ok(Lowered::Drawn(drawn)) => {
-                Some(Given::Drawn(Box::new(messages::drawn_message(&drawn))))
+            Ok(Lowered::Decision(decision)) => {
+                Given::Decision(Box::new(messages::decision_message(&decision)))
             }
-            Ok(Lowered::Room(room)) => Some(Given::Room(Box::new(
+            Ok(Lowered::Drawn(drawn)) => Given::Drawn(Box::new(messages::drawn_message(&drawn))),
+            Ok(Lowered::Room(room)) => Given::Room(Box::new(
                 messages::room_message(&room).expect("a room that its message holds"),
-            ))),
-            Ok(Lowered::NoRoom) => Some(Given::NoRoom(true)),
-            Err(Stopped::Failed(failure)) => Some(Given::Failure(Box::new(
+            )),
+            Ok(Lowered::NoRoom) => Given::NoRoom(true),
+            Err(Stopped::Failed(failure)) => Given::Failure(Box::new(
                 messages::failure_message(&failure).expect("a failure that its message holds"),
-            ))),
+            )),
         };
-        let hex = given.map_or("not_yet".to_string(), |given| {
-            let bytes = lowering::Result {
-                result: Some(given),
-                ..Default::default()
-            }
-            .encode_to_vec();
-            bytes.iter().map(|b| format!("{b:02x}")).collect()
-        });
+        let bytes = lowering::Result {
+            result: Some(given),
+            ..Default::default()
+        }
+        .encode_to_vec();
+        let hex: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
         assert_eq!(hex, expected, "{name} {kind}");
         let mut sha = Sha256::new();
         for event in &events {
@@ -573,10 +566,7 @@ fn a_failure_or_a_decision_that_its_message_cant_hold_is_refused() {
         kind: RefusedKind::Request,
         text: text.into(),
     };
-    let failure = |stopped: Stopped| match stopped {
-        Stopped::Failed(failure) => *failure,
-        Stopped::NotYet => panic!("a failure"),
-    };
+    let failure = |Stopped::Failed(failure): Stopped| *failure;
     assert_eq!(
         failure(failed(constraint(
             Some(BTreeSet::from([past.clone()])),
@@ -1460,9 +1450,7 @@ fn the_first_unrepresentable_choice_bound_is_a_request_refusal() {
             crossings: Some(BTreeSet::new()),
             unheld,
         });
-        let Stopped::Failed(failure) = stopped else {
-            panic!("a completed failure")
-        };
+        let Stopped::Failed(failure) = stopped;
         let message = messages::failure_message(&failure).expect("an encodable failure");
         use lowering::failure::Failure as Kind;
         match message.failure {

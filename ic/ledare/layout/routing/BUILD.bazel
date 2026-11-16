@@ -140,7 +140,8 @@ py_test(
 
 # Authored routing (authoring.py, assistance.py) and the lowering's caller's
 # side (lowered.py), which builds the lowering's requests from a snapshot of
-# a layout and applies what they drew, apart from the lowering's library.
+# a layout, runs the lowering's program on each as a process of its own,
+# and applies what they drew, apart from the lowering's library.
 py_library(
     name = "routing",
     srcs = [
@@ -150,16 +151,21 @@ py_library(
         "lowered.py",
         "native_ports.py",
     ],
+    data = ["//ic/ledare/layout/routing/lowering:lower"],
     deps = [
         ":ir",
         "//ic/ledare/circuit",
         "//ic/ledare/layout",
         "//ic/ledare/layout:cells",
+        "//ic/ledare/layout:errors",
         "//ic/ledare/layout:techniques",
         "//ic/ledare/layout/routing/lowering",
+        "//ic/ledare/layout/routing/lowering:lowering_py_pb2",
         "//ic/ledare/layout/rows:placement",
         "//ic/ledare/pdk:pdk_py_pb2",
         "//ic/ledare/schematic",
+        "//tools/python:protobuf",
+        "@rules_python//python/runfiles",
     ],
 )
 
@@ -204,6 +210,28 @@ py_library(
         "orders",
     ]
 ]
+
+# The caller's side's runs of the program (lowered.py), on a program that
+# stands in for it: a result that doesn't decode, that its messages refuse
+# or of no kind, a failure raised in its own class, each exit status and a
+# signal; and on the program, each repeated name of the graph's refused as
+# malformed.
+py_test(
+    name = "lowered_test",
+    size = "small",
+    srcs = ["lowered_test.py"],
+    deps = [
+        ":ir",
+        ":routing",
+        ":segment_cases",
+        "//ic/ledare/layout:cells",
+        "//ic/ledare/layout:errors",
+        "//ic/ledare/layout/routing/lowering",
+        "//ic/ledare/layout/routing/lowering:lowering_py_pb2",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
+    ],
+)
 
 [
     py_test(

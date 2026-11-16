@@ -1,7 +1,8 @@
 # Proposal: the lowering in Rust
 
-Status: started; step 1 (this proposal) and step 3 (CP-SAT from Rust) are done.
-It starts once step 11 of [lowering.md](lowering.md) and
+Status: started; steps 1 to 9, 10a and 10b are done: the layouts' and every
+other caller's lowerings run the Rust program, and 10c deletes the Python. It
+starts once step 11 of [lowering.md](lowering.md) and
 [rows_in_rust.md](done/rows_in_rust.md) are done; steps 2 and 3 below, and some
 leaf algorithms of steps 5 to 8, may start before
 ([Starting early](#starting-early)). Step 11's MRs are named here as its plan
@@ -175,6 +176,13 @@ timeout; where it doesn't, the swap stops and asks, with `_lowering` the
 fallback. Small lowerings are where a process costs most: on main the tests that
 lower build about 11,600 of the metric's models, against 226 for the 59 layouts,
 most of them in the pictures' tests (`choices_alone_test`, `derived_gaps_test`).
+Step 10b's measurement found that it serves: over the full recording's 2,262
+requests, the 91 of the 51 layouts that lower and the 2,171 of the lowering's
+and the pictures' tests, all that isn't the Rust's lowering, the process, the
+request's encoding and decoding, the rules and the result's way back, took 24 s
+against the lowering's own 683 s, 3.5 %; the tests of those packages, run with
+the program in place of the library in their process, took 717 s against the
+library's 923 s, none more than a second slower.
 
 **The convention on subprocesses.** Block code runs no subprocess (AGENTS.md,
 "Conventions"; decisions/blocks.md, "Strict scope, enforced by the build") so
@@ -1459,6 +1467,138 @@ nothing else of `//...` reruns.
         lowering's is, the helpers that `_core` links being no drawing;
       - the conventions' records say that the lowering runs as a program.
 
+      Done. The Python program is `:lower_python` until 10c. A test of what the
+      lowering promises that observed the Python's internals as a layout drew
+      reads the program's results instead, at the caller's side
+      (`lowered.first`, `drawing`, `room_of`, `needed_room`, `result_of`), or
+      loses what only the internals show to the crates' tests; the Python's own
+      white-box tests, and the hook's test and tool, which observe the Python as
+      a layout draws, lower in their process (in_process.py) until 10c. The
+      recorder records at lowered.py's call to the program too.
+
+      Refusals at the program's boundary, whose class is unchanged, a
+      `LayoutError`, and whose words are the messages': a request that the
+      messages can't carry is refused before the lowering reads it, where the
+      Python library refused it in its own words (lowered_test.py holds each).
+      The program refuses as malformed a graph that repeats a name where the
+      lowering asks for unique ones (routing.md, "Lowering a request"), in the
+      words
+      `request.graph: graph.<field>: the name '<name>' repeats, where the lowering asks for unique names`,
+      where the library said:
+
+      - of the nodes' and segments' names together (`nodes and segments`),
+        `graph objects need unique, nonempty names without a $ prefix`;
+      - of the correspondences', `correspondences need unique names`;
+      - of the native accesses', `native accesses need unique names`;
+      - of the spacings',
+        `spacing 'apart': spacings need unique, nonempty names without a $ prefix`;
+      - of the widths',
+        `width 'wide': widths need unique, nonempty names without a $ prefix`;
+      - of the same metals',
+        `same_metal 'off': statements of the same metal need unique, nonempty names without a $ prefix`.
+
+      And the caller's side refuses, as it encodes the request, a graph's record
+      that holds a word that its message's enum doesn't hold, in the message's
+      words, where the library said:
+
+      - a same metal's coverage "half", whose field is typed `str`:
+        `coverage 'half': not one of none, equal`, where it said
+        `same_metal off: same_metal("R0", "R1", coverage="half"): coverage='half': say "none", ...`;
+      - a segment's direction "diagonal":
+        `segment direction 'diagonal': not one of right, left, up, down`, where
+        it said `link.rise: unknown direction diagonal`;
+      - a boundary's side "middle":
+        `boundary side 'middle': not one of top, bottom, left, right`, where it
+        said `e: unknown side middle`;
+      - an order's direction "right_to_left":
+        `order direction 'right_to_left': not one of left_to_right, bottom_to_top, top_to_bottom`,
+        where it said `orders[0]: unsupported direction`;
+      - a native access's side "sideways":
+        `access side 'sideways': not one of up, down`, where it said
+        `acc: access needs a native pin, via and vertical side`;
+      - a correspondence's transform "twist":
+        `transform 'twist': not one of mirror_x, mirror_y, half_turn`, where it
+        said `c: correspondence needs pairs and a supported transform`.
+
+      Three such values that the library drew, a pin's `native_area="maybe"`, a
+      correspondence's free axis "z" and an object's role "wall", which
+      contradict their fields' annotations, and a pin shape's source that is
+      none of cell.proto's, typed int, are refused alike, restrictions of the
+      input (decisions/authored_routing.md, "The lowering's requests and its
+      results ... are messages ..."); so is a correspondence's pair or about, or
+      a via's landing, of other than two names,
+      `pair ('a', 'b', 'x'): not two names`, where the library raised a bare
+      ValueError of a pair (`too many values to unpack (expected 2)`) and said
+      `c: about must name two native pins` of an about and
+      `a_lift: a landing stands on a track between two of its vias, at no pin or junction`
+      of a landing.
+
+      And the caller's side refuses, as it encodes a request, a first request, a
+      drawing request or a room's, a str that doesn't encode to UTF-8, a lone
+      surrogate, in any of its values but the statements', which their own check
+      holds, `<field>: 'x\ud800', which isn't UTF-8`, where the library, by the
+      kind of field that a layout's request holds:
+
+      - of a graph's name, a node's or a segment's, raised a bare
+        UnicodeEncodeError, or refused what the name joins in its own words
+        (`native_a: a_lift is not an endpoint on m1; declare a Via for a layer change`);
+      - of a name that a graph's record refers to, a pin's source, an order's
+        items, an export's net, a same metal's members, a spacing's or a width's
+        nets, refused it in its own words, as `a: unknown terminal R0.a\ud800`
+        or `spacing apart: name a net, or nets, on each side`;
+      - of a graph's layer, a segment's, a junction's or a width's, and of a
+        pin's layer or net, refused it in its own words, as
+        `width wide: layers='m\ud800': name a metal, or metals, from m2 up`;
+      - of an object's space's layer, refused it in its own words;
+      - of a graph's label, a spacing's or a width's, of a pin's or an object's
+        key, and of an object's layer, net or row, drew.
+
+      A value whose Python type contradicts its field's annotation, in the
+      graph's records, the pins or the objects, fails where the request is
+      encoded, as protobuf's type check raises it, a None in a str field taken
+      as empty: 10a's rule, that such a value is read as the code reads it and
+      its result may differ, widened to the request (the same entry).
+
+      And the caller's side refuses, as it encodes a request, a first request, a
+      drawing request or a room's, any whole number past the 64 bits in which
+      its message holds it, but a conflict's factors, which it holds in decimal,
+      in words that name the field and its bound,
+      `<field>: <value>, past the 64 bits in which its message holds it` (or
+      below them), where the library, of the probe's values a step past them:
+
+      - of a segment's width below them, said
+        `link.rise: -9.22337e+15 um wide, under m3's least width, 0.28 um`, and
+        past them raised a bare OverflowError;
+      - of a spacing's times, said
+        `spacing apart: times=9223372036854775808 times m2's least spacing, 0.28 um, is past the 64 bits of a layout's lengths`
+        past them and
+        `spacing apart: times=-9223372036854775809: a whole number of times each layer's least spacing, at least 2 (once is the rule's own)`
+        below;
+      - of a width's nm, said
+        `width wide: 9.22337e+15 um is an odd number of gf180mcuD's 5 nm grid steps, which a wire centred on its points can't be`
+        past them and
+        `width wide: -9223372036854775809: a width is a whole number of nm, more than 0`
+        below;
+      - of a pin's rectangle's edge below them, said
+        `m1 (link) of native_a: its left edge at -9223372036854775815 nm, past the 64 bits in which a shape holds its rectangle`,
+        and past them drew;
+      - of an object's space below them, said
+        `far: a space of its own is on a layer that it stands for, in nonnegative nm (positive only on metals), not -9223372036854775809 on m1`,
+        and past them drew;
+      - of an object's rectangle and a pin's position, drew;
+      - of a placed shape's rectangle, which `Layout.add` takes, raised a bare
+        OverflowError.
+
+      The drawings that this takes away are a restriction of the input, beside
+      the statements' 64 bits (the same entry). An empty name, or one with a `$`
+      prefix, which the conversion takes, the lowering still refuses in its own
+      words. The conversion's other refusals are of what the caller's side
+      doesn't make: its rows, pins, objects and shapes come from its snapshot,
+      and its statements are checked as they are stated; none of the full
+      recording's requests is malformed. Block code meets none of the encoding's
+      refusals: ty holds what it gives Design to its annotations, Design checks
+      a same metal's coverage, and the pictures write their own words.
+
     - **Porting the tests, before 10c:** first a triage of the white-box cases
       of the Python tests that go in 10c, into tests of what the lowering
       promises, which are ported as tests of the Rust, each with its reason
@@ -1471,10 +1611,11 @@ nothing else of `//...` reruns.
     - **10c, the deletion:**
 
       - the Python lowering's algorithms go, with its white-box tests, the hook,
-        the comparison, MR 11.7's Python binary, 11.8's curated corpus and its
-        test of that binary (lowering_corpus_test), `_cpsat`, its stub and
-        tests, nanobind, and the lowering's NumPy and SciPy; the tests elsewhere
-        that reach internals read results or go;
+        in_process.py, the comparison, MR 11.7's Python binary
+        (`:lower_python`), 11.8's curated corpus and its test of that binary
+        (lowering_corpus_test), `_cpsat`, its stub and tests, nanobind, and the
+        lowering's NumPy and SciPy; the tests elsewhere that reach internals
+        read results or go;
       - message_cases.py, which writes in the build what the Python's decoding
         says of each edited message, its genrule, and the comparison that holds
         the Rust's decoding to it (message_cases_tests.rs) go with the Python
@@ -1495,8 +1636,9 @@ nothing else of `//...` reruns.
         leave the checks' logic in two languages, each change to a check made in
         both;
       - the recorder (`//ic/framework_tests:lowering_requests_record`) stays,
-        cut down: it records at lowered.py's call to the program, without
-        `--curated` or `--compare`;
+        cut down: it records at lowered.py's call to the program, as it does
+        since 10b, and no longer at the library's entries, without `--curated`
+        or `--compare`;
       - metric_expectations_update is ported to Rust, so that
         metric_expectations.txtpb can still be written again when OR-Tools
         moves.

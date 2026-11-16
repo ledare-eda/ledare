@@ -3,7 +3,7 @@ lowers, for the tests of its messages (graph_messages_test.py,
 statements_messages_test.py, lowering_messages_test.py): each layout drawn
 from its parameters library's parameters on each PDK that it has, as the
 layout action draws it, and stopped where it first asks the lowering's first
-request (`passes.first`), before any solve (`first_request`)."""
+request (`lowered.first`), before any solve (`first_request`)."""
 
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ from unittest import mock
 from google.protobuf.message import Message
 
 from ic.ledare.layout.layout import LayoutGenerator
-from ic.ledare.layout.routing.lowering import passes
+from ic.ledare.layout.routing import lowered
 from ic.ledare.layout.routing.lowering.request import Request
 from ic.ledare.pdk import pdk as pdk_lib
 
@@ -128,7 +128,7 @@ def first_request(target: Target, pdk_name: str) -> Request:
         requests.append(request)
         raise _Stop
 
-    with mock.patch.object(passes, "first", first):
+    with mock.patch.object(lowered, "first", first):
         try:
             draw(target, pdk_name)
         except _Stop:

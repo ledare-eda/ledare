@@ -7,6 +7,11 @@ oneof's case, each tuple a repeated field in its order and each `Literal`
 an enum (ic/ledare/docs/proposals/lowering.md, "The messages and the
 program").
 
+The way there refuses what a record holds that its message can't: a word
+that its enum doesn't hold (`Unheld`), and a whole number past the 64 bits
+in which its message holds it or a str that doesn't encode to UTF-8 (`held`,
+a LayoutError that names the field), each before the message is set.
+
 The way back refuses, with a ValueError that names the field, what the
 records can't hold or what the lowering would read wrongly: a oneof or a
 required message left unset, an enum UNSPECIFIED or of a value that the
@@ -16,11 +21,13 @@ correspondences', accesses', spacings', widths' and same metals')."""
 
 from __future__ import annotations
 
+import dataclasses
 from collections.abc import Iterable, Mapping
 from typing import Literal, TypeVar
 
 from ic.ledare.layout import cell_pb2
 from ic.ledare.layout.cell import Shape
+from ic.ledare.layout.errors import LayoutError
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.routing import graph_pb2
 from ic.ledare.layout.routing.graph import (
@@ -99,10 +106,143 @@ _COVERAGES: dict[str, graph_pb2.SameMetal.Coverage] = {
 }
 
 
+# The least and the most of a message's 64-bit whole number.
+LEAST_64, MOST_64 = -(2**63), 2**63 - 1
+
+
+class Unheld(ValueError):
+    """A word of a record's that its message's enum doesn't hold, refused
+    where the record is encoded: one that contradicts its field's
+    annotation, or a same metal's coverage other than "none" and "equal".
+    The lowering's caller refuses the request that holds it for it, a
+    LayoutError in its words (routing/lowered.py)."""
+
+
+def held_64(value: int, field: str) -> int:
+    """``value``, which ``field``, a message's 64-bit whole number, holds:
+    refused, a LayoutError that names the field and its bound, where it
+    is past those 64 bits, before the message is set. A value that is no
+    whole number is the message's to refuse, as its type is."""
+    if isinstance(value, int) and not LEAST_64 <= value <= MOST_64:
+        bound = "below" if value < LEAST_64 else "past"
+        raise LayoutError(
+            f"{field}: {value}, {bound} the 64 bits in which its message holds it"
+        )
+    return value
+
+
+# A place within a value that `held` walks: the field's name at the root,
+# and below it the place above and the step to it, a field's name, an
+# index or a key, which a refusal alone writes out.
+type _Place = str | tuple[_Place, str, object]
+
+
+def held(
+    value: object, field: str, *, unbounded: frozenset[tuple[type, str]] = frozenset()
+) -> None:
+    """Refuse what ``value``, which ``field`` names, holds that a message
+    can't, before the message is set, each a LayoutError that names the
+    field: a str that doesn't encode to UTF-8, as a lone surrogate, and a
+    whole number past the 64 bits in which a message holds it (`held_64`),
+    each within the records, tuples, sets and mappings that it holds, keys
+    and members among them, but a record's fields that ``unbounded``
+    names by its class, as a conflict's factors, which a message holds in
+    decimal. Every whole number of the lowering's requests is a 64-bit
+    field of its message's, or its message's own index of it."""
+    _held(value, field, unbounded)
+
+
+def _held(value: object, place: _Place, unbounded: frozenset[tuple[type, str]]) -> None:
+    kind = type(value)
+    if kind is Rect:
+        # The most common record, its four edges at once; an edge of
+        # another type than a whole number is the message's to refuse.
+        assert isinstance(value, Rect)
+        try:
+            inside = (
+                LEAST_64 <= value.x0 <= MOST_64
+                and LEAST_64 <= value.y0 <= MOST_64
+                and LEAST_64 <= value.x1 <= MOST_64
+                and LEAST_64 <= value.y1 <= MOST_64
+            )
+        except TypeError:
+            inside = False
+        if not inside:
+            for edge in ("x0", "y0", "x1", "y1"):
+                _held(getattr(value, edge), (place, "field", edge), unbounded)
+        return
+    if kind is str:
+        assert isinstance(value, str)
+        if not value.isascii():
+            _utf_8(value, place)
+        return
+    if value is None or isinstance(value, (bool, float)):
+        return
+    if isinstance(value, str):
+        if not value.isascii():
+            _utf_8(value, place)
+    elif isinstance(value, int):
+        if not LEAST_64 <= value <= MOST_64:
+            held_64(value, _written(place))
+    elif isinstance(value, (tuple, list)):
+        for i, item in enumerate(value):
+            _held(item, (place, "index", i), unbounded)
+    elif isinstance(value, (set, frozenset)):
+        for i, item in enumerate(sorted(value, key=repr)):
+            _held(item, (place, "member", i), unbounded)
+    elif isinstance(value, Mapping):
+        for key, item in value.items():
+            _held(key, (place, "key", key), unbounded)
+            _held(item, (place, "index", key), unbounded)
+    elif dataclasses.is_dataclass(value) and not isinstance(value, type):
+        names = _FIELDS.get(kind)
+        if names is None:
+            names = _FIELDS[kind] = tuple(f.name for f in dataclasses.fields(value))
+        for name in names:
+            if (kind, name) not in unbounded:
+                _held(getattr(value, name), (place, "field", name), unbounded)
+
+
+# The names of each record class's fields, as `held` reads them.
+_FIELDS: dict[type, tuple[str, ...]] = {}
+
+
+def _utf_8(text: str, place: _Place) -> None:
+    try:
+        text.encode("utf-8")
+    except UnicodeEncodeError:
+        if isinstance(place, tuple) and place[1] == "key":
+            above = _written(place[0])
+            raise LayoutError(f"{above}: the key {text!r}, which isn't UTF-8") from None
+        raise LayoutError(f"{_written(place)}: {text!r}, which isn't UTF-8") from None
+
+
+def _written(place: _Place) -> str:
+    """``place`` as a refusal names it: ``graph.segments[0].width``,
+    ``pins['R0.a'].rect.x1``, a set's member by its place in the order of
+    its members' reprs, a mapping's key as its entry's."""
+    if isinstance(place, str):
+        return place
+    above, step, part = place
+    if step == "field":
+        return f"{_written(above)}.{part}"
+    if step == "index" and isinstance(part, int):
+        return f"{_written(above)}[{part}]"
+    if step == "index":
+        return f"{_written(above)}[{part!r}]"
+    if step == "member":
+        return f"{_written(above)} member {part}"
+    return f"{_written(above)}'s key"
+
+
 def message_of(graph: Graph) -> graph_pb2.Graph:
-    """``graph`` as a message, each of its tuples in its order. A
-    ValueError where a field holds what its message can't, as a same
-    metal's coverage other than "none" and "equal"."""
+    """``graph`` as a message, each of its tuples in its order. An `Unheld`
+    where a field holds a word that its enum doesn't, as a same metal's
+    coverage other than "none" and "equal", or a pair other than two
+    names, and a LayoutError where a whole number is past the 64 bits
+    that its message holds or a str doesn't encode to UTF-8 (`held`), each
+    before the message is set."""
+    held(graph, "graph")
     return graph_pb2.Graph(
         nodes=[_node_message(n) for n in graph.nodes],
         segments=[
@@ -144,7 +284,11 @@ def message_of(graph: Graph) -> graph_pb2.Graph:
         ],
         spacings=[
             graph_pb2.Spacing(
-                name=s.name, a=list(s.a), b=list(s.b), times=s.times, label=s.label
+                name=s.name,
+                a=list(s.a),
+                b=list(s.b),
+                times=s.times,
+                label=s.label,
             )
             for s in graph.spacings
         ],
@@ -312,7 +456,7 @@ def _node_message(node: Node) -> graph_pb2.Node:
         elif node.native_area is False:
             area = graph_pb2.Pin.OFF
         else:
-            raise ValueError(f"pin {node.name}: native_area {node.native_area!r}")
+            raise Unheld(f"pin {node.name}: native_area {node.native_area!r}")
         return graph_pb2.Node(
             pin=graph_pb2.Pin(name=node.name, source=node.source, native_area=area)
         )
@@ -326,8 +470,9 @@ def _node_message(node: Node) -> graph_pb2.Node:
         via = graph_pb2.Via(name=node.name, bottom=node.bottom, top=node.top)
         if node.at is not None:
             via.at = node.at
-        if node.on is not None:
-            via.on.CopyFrom(graph_pb2.Landing(first=node.on[0], second=node.on[1]))
+        on = _two(node.on, f"via {node.name}: on")
+        if on is not None:
+            via.on.CopyFrom(graph_pb2.Landing(first=on[0], second=on[1]))
         return graph_pb2.Node(via=via)
     return graph_pb2.Node(
         boundary=graph_pb2.Boundary(
@@ -395,7 +540,15 @@ def order_of_message(message: graph_pb2.SpatialOrder, field: str) -> SpatialOrde
 
 
 def _pair(pair: tuple[str, str]) -> graph_pb2.Pair:
-    return graph_pb2.Pair(first=pair[0], second=pair[1])
+    return graph_pb2.Pair(first=_two(pair, "pair")[0], second=pair[1])
+
+
+def _two[T: tuple[str, str] | None](pair: T, what: str) -> T:
+    """``pair``, which a message holds as two names: an `Unheld` where it
+    is a tuple of other than two."""
+    if isinstance(pair, tuple) and len(pair) != 2:
+        raise Unheld(f"{what} {pair!r}: not two names")
+    return pair
 
 
 def _pair_of(
@@ -408,9 +561,10 @@ def _pair_of(
 
 
 def _to(mapping: Mapping[_L, _E], value: _L, what: str) -> _E:
-    """``value``'s number in ``mapping``, its enum's."""
+    """``value``'s number in ``mapping``, its enum's: an `Unheld` where
+    it holds none."""
     if value not in mapping:
-        raise ValueError(f"{what} {value!r}: not one of {', '.join(mapping)}")
+        raise Unheld(f"{what} {value!r}: not one of {', '.join(mapping)}")
     return mapping[value]
 
 
