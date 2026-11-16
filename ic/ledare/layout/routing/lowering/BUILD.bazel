@@ -499,9 +499,9 @@ cc_library(
     alwayslink = True,
 )
 
-# What the Python binding gave on each of metric_corpus.binpb's models
-# (metric_expectations.proto), which the crate's tests hold the C ABI to:
-# the textproto that metric_expectations_update writes, and its binary.
+# What the crate's calls gave on each of metric_corpus.binpb's models
+# (metric_expectations.proto), which its tests hold them to: the textproto
+# that metric_expectations_update writes, and its binary.
 proto_library(
     name = "metric_expectations_proto",
     srcs = ["metric_expectations.proto"],
@@ -519,18 +519,65 @@ buffa_rust_library(
     visibility = ["//visibility:private"],
 )
 
-py_binary(
-    name = "metric_expectations_update",
-    srcs = ["metric_expectations_update.py"],
-    data = ["metric_corpus.binpb"],
-    deps = [
-        ":cpsat",
-        ":metric_corpus_py_pb2",
-        ":metric_expectations_py_pb2",
-        "//tools/python:protobuf",
-        "@pypi//numpy",
-        "@rules_python//python/runfiles",
+# Writes metric_expectations.txtpb from the crate `cpsat`'s calls on
+# metric_corpus.binpb, run with `bazel run` where OR-Tools, cpsat.h or the
+# corpus changes what they give; in OR-Tools' configuration, as what links
+# the crate is.
+rust_binary(
+    name = "metric_expectations_update_binary",
+    srcs = [
+        "metric_expectations_update.rs",
+        "metric_expectations_update_tests.rs",
     ],
+    compile_data = ["metric_corpus.binpb"],
+    crate_name = "metric_expectations_update",
+    rustc_env = {"METRIC_CORPUS": "$(execpath metric_corpus.binpb)"},
+    tags = ["manual"],
+    target_compatible_with = NATIVE,
+    visibility = ["//visibility:private"],
+    deps = [
+        ":cpsat_rust",
+        ":metric_corpus_rust_proto",
+        "@crates//:buffa",
+        "@crates//:sha2",
+    ],
+)
+
+native_binary(
+    name = "metric_expectations_update",
+    binary = ":metric_expectations_update_binary",
+)
+
+native_clippy(
+    name = "metric_expectations_update_clippy",
+    crate = ":metric_expectations_update_binary",
+)
+
+# The updater's write, whole or not at all: the expectations as they were
+# where it fails. `manual`, as lint's own configuration can't check it
+# (native.bzl's `native_clippy`).
+rust_test(
+    name = "metric_expectations_update_unit_test",
+    size = "small",
+    crate = ":metric_expectations_update_binary",
+    tags = ["manual"],
+    target_compatible_with = NATIVE,
+    visibility = ["//visibility:private"],
+)
+
+native_test(
+    name = "metric_expectations_update_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    test = ":metric_expectations_update_unit_test",
+)
+
+native_clippy(
+    name = "metric_expectations_update_unit_test_clippy",
+    testonly = True,
+    crate = ":metric_expectations_update_unit_test",
 )
 
 py_binary(

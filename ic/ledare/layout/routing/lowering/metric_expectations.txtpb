@@ -1,10 +1,10 @@
 # proto-file: ic/ledare/layout/routing/lowering/metric_expectations.proto
 # proto-message: ledare.routing.MetricExpectations
 #
-# What the Python binding of the native solver gave on each of
+# What the native solver gave, through the crate `cpsat`, on each of
 # metric_corpus.binpb's models, minimized from its hint and narrowed, each
-# with a budget of 20, which cpsat_tests.rs holds the C ABI to. Written by
-# metric_expectations_update.py; don't edit it by hand.
+# with a budget of 20, which cpsat_tests.rs holds the crate's calls to.
+# Written by metric_expectations_update.rs; don't edit it by hand.
 
 calls {
   layout: "buck_stage_gf180mcuD"

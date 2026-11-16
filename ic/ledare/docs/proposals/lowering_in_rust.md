@@ -800,7 +800,7 @@ nothing else of `//...` reruns.
     (cpsat.rs); and its 33 tests (cpsat_tests.rs), which `native_test` runs in
     OR-Tools' configuration, among them every call on metric_corpus.binpb held
     to what the Python binding gave, the work to its bits
-    (metric_expectations.txtpb, which metric_expectations_update.py writes), and
+    (metric_expectations.txtpb, which metric_expectations_update writes), and
     each call's C++ made to raise std::bad_alloc by a test allocator
     (cpsat_c_testing.cc). Lint's own configuration builds OR-Tools' C++ as
     C++17, which it doesn't build in, and a test's clippy check reads what it
@@ -1641,7 +1641,9 @@ nothing else of `//...` reruns.
         or `--compare`;
       - metric_expectations_update is ported to Rust, so that
         metric_expectations.txtpb can still be written again when OR-Tools
-        moves.
+        moves. Done: metric_expectations_update.rs, a binary in OR-Tools'
+        configuration, calls the crate `cpsat` as the Python called the binding
+        and writes the file that the Python wrote, but for its header.
 
       It deletes about 16,000 lines of the library, the binding's 280 and the
       white-box tests' 3,700, rewrites parts of about 20 other tests, and adds
