@@ -2082,6 +2082,7 @@ rust_library(
     name = "keep_off_rust",
     srcs = [
         "keep_off.rs",
+        "keep_off_coverage_tests.rs",
         "keep_off_tests.rs",
         "request_testing.rs",
     ],
@@ -2112,8 +2113,8 @@ rust_library(
     ],
 )
 
-# The groups, the crossings that it takes, and its cases, each the Python's
-# answer to the same case text. Built in OR-Tools' configuration alone,
+# Groups, crossing classification, derived coverage and placement boundaries,
+# and propagated conflicts. Built in OR-Tools' configuration alone,
 # which `keep_off_rust_test` runs there.
 rust_test(
     name = "keep_off_rust_unit_test",
