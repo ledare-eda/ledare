@@ -1945,3 +1945,68 @@ fn a_conflict_whose_text_cant_be_written_ends_the_rooms_builds_and_is_the_refusa
     assert_eq!(room_failed(other()), Ok(()));
     assert_eq!(crossings_failed(other()), Ok(None));
 }
+
+#[test]
+fn the_first_unrepresentable_choice_bound_is_a_request_refusal() {
+    for apart in [1_i128 << 63, (1_i128 << 63) - 1] {
+        // A chosen b-a >= -apart appears as b-a-binary >= -apart-1
+        // in its diagnostic conflict. The adjacent values are thus
+        // -2^63-1 (unwritable) and -2^63 (an ordinary conflict).
+        let exact = -apart - 1;
+        let row = metric::Row::new(
+            &[("b", 1), ("a", -1), ("$choice.0.0", -1)],
+            i64::try_from(exact).unwrap_or(i64::MIN),
+            None,
+            "b well below a",
+        );
+        let conflict = metric::Conflict {
+            rows: vec![row],
+            grid: 1,
+            factors: None,
+            of: 1,
+            stopped: String::new(),
+            off_grid: false,
+            chooses: true,
+        };
+        let words = format!(
+            "b well below a: a bound of {exact} grid steps, past the 64 bits in which a conflict's message holds it"
+        );
+        // KeptOff carries the exact-bound refusal separately because
+        // its Conflict rows themselves have int64 bounds.
+        let unheld = i64::try_from(exact).is_err().then_some(words.clone());
+        let stopped = failed(assembly::Error::Constraint {
+            error: metric::Error::Constraint {
+                held: None,
+                reason: String::new(),
+                conflict: Some(Box::new(conflict.clone())),
+            },
+            orders: Vec::new(),
+            crossings: Some(BTreeSet::new()),
+            unheld,
+        });
+        let Stopped::Failed(failure) = stopped else {
+            panic!("a completed failure")
+        };
+        let message = messages::failure_message(&failure).expect("an encodable failure");
+        use lowering::failure::Failure as Kind;
+        match message.failure {
+            Some(Kind::Refused(refused)) if exact < i128::from(i64::MIN) => {
+                assert_eq!(
+                    refused.kind.as_known(),
+                    Some(lowering::refused::Kind::REQUEST)
+                );
+                assert_eq!(refused.text, words);
+            }
+            Some(Kind::Conflict(held)) if exact == i128::from(i64::MIN) => {
+                // The representable neighbor keeps its bound and reason
+                // through the pass and protobuf, and stays a conflict.
+                let held = held.conflict.as_option().unwrap();
+                assert_eq!(held.rows.len(), 1);
+                assert_eq!(held.rows[0].lower, i64::MIN);
+                assert_eq!(held.rows[0].reason, "b well below a");
+                assert_eq!(messages::conflict_of_message(held).unwrap(), conflict);
+            }
+            other => panic!("wrong failure kind: {other:?}"),
+        }
+    }
+}
