@@ -20,7 +20,8 @@
 //! iterations keep a stated order, never a hash's, as the order reaches
 //! the solve's rows and a refusal's words: its mappings are
 //! insertion-ordered (`exact::Ordered`), its sets sorted. A decodable
-//! request that it can't lower it refuses, in its own words (a crossing's
+//! request that it can't lower it refuses, in its own words (a gate's edge
+//! off the grid that the routing may cross within MP.10's 1 %, a crossing's
 //! place narrower than the grid, a row's constant off the grid, gates less
 //! than a grid square, an area past the rules' 128 bits); what panics is
 //! what no decodable request reaches. A crossing's band and a conflict's
@@ -211,14 +212,12 @@ fn crossing_of(f: &Footprint, band: &Band) -> Crossing {
 
 /// Where the routing crosses an edge of a gate of a group that asks for no
 /// unrelated conductors (`Keeping::crossed_by`'s entries): the crossing's
-/// variable, the gate's edge and its axis, the sign of its depth (the
-/// variable less the edge), and the length of the member's gates that it
-/// covers a unit deep.
+/// variable, the gate's edge, the sign of its depth (the variable less the
+/// edge), and the length of the member's gates that it covers a unit deep.
 #[derive(Clone, Debug)]
 struct Crossed {
     name: String,
     edge: Expr,
-    axis: char,
     sign: i128,
     length: i128,
 }
@@ -248,7 +247,9 @@ impl<S: Solver + Clone> Keeping<'_, S> {
     /// may cross it as deep as the member's share of MP.10's 1 % lets it,
     /// at a point of the solve's between the edge and that depth, which the
     /// member's row holds within its share (`crossed_by`); else it stays
-    /// beyond the edge.
+    /// beyond the edge. Refused, in words that name `statement`, the gate
+    /// and the edge, where the edge that it may cross stands off the grid
+    /// (`on_grid`).
     #[allow(clippy::too_many_arguments)]
     fn kept_beyond(
         &mut self,
@@ -259,11 +260,13 @@ impl<S: Solver + Clone> Keeping<'_, S> {
         into: bool,
         owner: &str,
         axis: char,
+        statement: &str,
     ) -> Result<Wide, Error> {
         if covers.is_empty() {
             return Ok(difference(low, high, reason, owner));
         }
         let edge = if into { high } else { low };
+        self.on_grid(edge, axis, &format!("{statement}: {reason}"))?;
         let deepest = self.depth(covers);
         let name = format!("$crossing.{}", self.crossed.len());
         self.crossed.push(name.clone());
@@ -293,7 +296,6 @@ impl<S: Solver + Clone> Keeping<'_, S> {
                 .push(Crossed {
                     name: name.clone(),
                     edge: edge.clone(),
-                    axis,
                     sign: if into { 1 } else { -1 },
                     length: *length,
                 });
@@ -304,6 +306,35 @@ impl<S: Solver + Clone> Keeping<'_, S> {
         } else {
             difference(&at, high, reason, owner)
         })
+    }
+
+    /// Refuses `edge`, of gates that the routing may cross, where it stands
+    /// off the grid, from its row or frame or, where that is pinned, as
+    /// placed, in words that `what` begins (`on_grid`). A crossing's depth
+    /// is a coordinate of the solve's, on the grid, and the member's row
+    /// counts the crossing of every option, taken or not: one not taken
+    /// stands at its edge, which off the grid it can't, so the row would
+    /// count a depth that nothing covers, and the lowering would fail where
+    /// a layout exists. No layout that `finish` passes has a shape off the
+    /// grid (decisions/authored_routing.md, "The lowering's requests and
+    /// its results, ... are messages ...").
+    fn on_grid(&self, edge: &Expr, axis: char, what: &str) -> Result<(), Error> {
+        let pinned = self.constraints.pinned.get(&edge.variable);
+        let point = edge.offset + pinned.map_or(0, |&v| i128::from(v));
+        if exact::floor_mod_wide(point, self.grid.into()) == 0 {
+            return Ok(());
+        }
+        let reference = if pinned.is_some() {
+            "$zero"
+        } else {
+            edge.variable.as_str()
+        };
+        Err(Error::Refused(format!(
+            "{what}: the edge at {}, off the {} nm grid on which the solve holds how deep the \
+             routing crosses it",
+            where_at(point, axis, reference),
+            self.grid
+        )))
     }
 
     /// How deep a crossing may go into gates that it covers so: the least
@@ -1031,6 +1062,7 @@ fn beside_gates<S: Solver + Clone>(
         true,
         &f.owner,
         'x',
+        statement,
     )?]];
     let mut narrow = 0;
     for pair in band.windows(2) {
@@ -1052,6 +1084,7 @@ fn beside_gates<S: Solver + Clone>(
             false,
             &f.owner,
             'x',
+            statement,
         )?;
         let left = keeping.kept_beyond(
             &f.x1,
@@ -1061,6 +1094,7 @@ fn beside_gates<S: Solver + Clone>(
             true,
             &f.owner,
             'x',
+            statement,
         )?;
         options.push(vec![right, left]);
     }
@@ -1072,6 +1106,7 @@ fn beside_gates<S: Solver + Clone>(
         false,
         &f.owner,
         'x',
+        statement,
     )?]);
     let fits = if narrow > 0 {
         format!(", {narrow} of the gaps between them narrower than it")
@@ -1111,6 +1146,7 @@ fn along_gates<S: Solver + Clone>(
         true,
         &f.owner,
         'y',
+        statement,
     )?;
     let above = keeping.kept_beyond(
         &first.y1,
@@ -1120,6 +1156,7 @@ fn along_gates<S: Solver + Clone>(
         false,
         &f.owner,
         'y',
+        statement,
     )?;
     Ok((
         vec![vec![below], vec![above]],
@@ -1172,6 +1209,7 @@ fn off_each_gate<S: Solver + Clone>(
                 into,
                 &f.owner,
                 if along == 'y' { 'x' } else { 'y' },
+                statement,
             )?]);
         }
         choices.push((
@@ -2373,42 +2411,6 @@ fn relative<S: Solver + Clone>(
     ))
 }
 
-/// Why `member`'s gates' budget of MP.10's 1 % is off the grid: the edges
-/// of theirs that the routing crosses that are off it, each where it
-/// stands, from its row or frame, or, where that is pinned, as placed
-/// (`budgets`).
-fn off_grid_edges<S: Solver + Clone>(
-    constraints: &Constraints<S>,
-    member: &str,
-    crossed: &[Crossed],
-) -> String {
-    let grid = constraints.grid;
-    let mut found: Vec<String> = Vec::new();
-    for c in crossed {
-        let pinned = constraints.pinned.get(&c.edge.variable);
-        let point = c.edge.offset + pinned.map_or(0, |&v| i128::from(v));
-        if !(BigInt::from(c.length) * BigInt::from(point))
-            .mod_floor(&BigInt::from(grid))
-            .is_zero()
-        {
-            let reference = if pinned.is_some() {
-                "$zero"
-            } else {
-                c.edge.variable.as_str()
-            };
-            let at = where_at(point, c.axis, reference);
-            if !found.contains(&at) {
-                found.push(at);
-            }
-        }
-    }
-    format!(
-        "no unrelated conductors over {member}'s gates: the routing crosses their edges at {}, \
-         off the {grid} nm grid on which the solve holds their share of MP.10's 1 %",
-        found.join(", ")
-    )
-}
-
 /// `keeping`'s constraints with each member's gates under the routing's
 /// crossings, with what is drawn over them before it, within MP.10's 1 % of
 /// their area.
@@ -2428,8 +2430,11 @@ fn budgets<S: Solver + Clone>(keeping: &mut Keeping<'_, S>) -> Result<(), Error>
             terms.push((c.edge.variable.clone(), -k.clone()));
             constant += k * BigInt::from(c.edge.offset);
         }
+        // On the grid: the share is, and each edge's term, its length times
+        // where the edge stands, as `on_grid` refused every crossed edge
+        // that stands off it.
         let (linear, bound) = relative(keeping.constraints, &terms, constant, &|| {
-            off_grid_edges(keeping.constraints, member, crossed_here)
+            unreachable!("{member}'s budget off the grid, of edges that `on_grid` held on it")
         })?;
         let divisor = if linear.is_empty() {
             BigInt::one()

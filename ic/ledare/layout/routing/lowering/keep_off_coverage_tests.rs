@@ -385,41 +385,281 @@ fn equal_coverage_needs_one_grid_square_of_gate_area() {
 }
 
 #[test]
-fn the_501_nm_gate_keeps_its_width_when_its_edge_shares_become_integral() {
+fn a_gate_edge_off_the_grid_that_a_column_may_cross_is_refused_and_one_on_it_lowers() {
+    // Two matched one-finger MOSFETs that ask for no unrelated conductors,
+    // 1000 nm tall, M2 at x = 1000 to 1500, and another net's m2 column,
+    // 200 nm wide at p.x, 0 <= p.x <= 2000, across their row. It may cross
+    // a gate's edge by as much of its member's 1 % as is left, a depth that
+    // the solve holds on the 5 nm grid from the edge; its options, in
+    // order: left of M1, between M1 and M2 (right of M1, left of M2), and
+    // right of M2.
     let req = pair_request(NC, None);
-    for (height, width, row) in [
-        (1001, 501, None),
-        (1001, 501, Some(0)),
-        (1000, 501, None),
-        (1000, 500, None),
-    ] {
+    let m2 = Rect::new(1000, 0, 1500, 1000);
+    let column = footprint(
+        "col",
+        "m2",
+        [Expr::new("p.x", -100), Expr::new("p.x", 100)],
+        [fixed(-500), fixed(1500)],
+    );
+    let kept = |m1: Rect, c: &mut Constraints<metric::Native>| {
+        between(c, "p.x", 0, 2000);
+        c.ties.push("p.x".into());
+        keep(&req, c, [m1, m2], std::slice::from_ref(&column), None)
+    };
+    // M1 at x = 1 to 502: both edges off the grid, though the terms that
+    // they add to M1's budget, 1000 * 1 and 1000 * 502 nm2, are multiples
+    // of 5. At p.x = 600 the
+    // column covers 2 * 1000 = 2,000 nm2 of M1, within its 1 % of
+    // 501,000, and none of M2, so a layout exists. But a crossing's depth
+    // stands on the grid, so the rows would count the crossing left of
+    // M1, which the column doesn't make, 5 - 1 nm deep, and the one right
+    // of it at x = 500 wherever the column stood: 1,000 * 4 + 1,000 * 2 =
+    // 6,000 nm2, past M1's 5,010, a conflict where a layout exists. The
+    // first crossing that the options make, left of M1, is refused at
+    // M1's left edge.
+    let mut c = Constraints::new(5, &[], metric::Native);
+    assert_eq!(
+        refused_text(kept(Rect::new(1, 0, 502, 1000), &mut c)),
+        "no unrelated conductors over M1/M2: col (m2, x) left of M1's gate at x = 0.001 to 0.502 um: the edge at x = 0.001 um, off the 5 nm grid on which the solve holds how deep the routing crosses it"
+    );
+    // M1 at x = 0 to 501: its left edge on the grid, its right edge off
+    // it, which the column, beyond it, crosses the other way: refused
+    // there, at the option between M1 and M2, as an edge that the column
+    // leaves is held as one that it enters.
+    let mut c = Constraints::new(5, &[], metric::Native);
+    assert_eq!(
+        refused_text(kept(Rect::new(0, 0, 501, 1000), &mut c)),
+        "no unrelated conductors over M1/M2: col (m2, x) right of M1's gate at x = 0 to 0.501 um: the edge at x = 0.501 um, off the 5 nm grid on which the solve holds how deep the routing crosses it"
+    );
+    // M1 at x = 1 to 101: its 1 % of 100,000 nm2, 1,000 nm2, is 1 nm of
+    // the column's 1,000 nm height, 0 on the 5 nm grid. A crossing of its
+    // left edge as deep as that would stand from up(1) = 5 to down(1 + 0)
+    // = 0, and one of its right edge from up(101) = 105 to down(101) =
+    // 100: ranges of no point, contradictions of their own differences.
+    // The edge is refused first, as at any depth.
+    let mut c = Constraints::new(5, &[], metric::Native);
+    assert_eq!(
+        refused_text(kept(Rect::new(1, 0, 101, 1000), &mut c)),
+        "no unrelated conductors over M1/M2: col (m2, x) left of M1's gate at x = 0.001 to 0.101 um: the edge at x = 0.001 um, off the 5 nm grid on which the solve holds how deep the routing crosses it"
+    );
+    // M1 at x = 0 to 500, on the grid: each member's 1 % is 5,000 nm2, 5
+    // nm of the column's 1,000 nm height. The places where it covers at
+    // most that of each gate, enumerated: right of M1's right edge less
+    // 5 (p.x - 100 >= 495) and left of M2's left edge plus 5 (p.x + 100
+    // <= 1005), or right of M2's right edge less 5 (p.x - 100 >= 1495).
+    let m1 = Rect::new(0, 0, 500, 1000);
+    let legal: Vec<i64> = (0..=2000)
+        .step_by(5)
+        .filter(|&x| {
+            let drawn = Rect::new(x - 100, -500, x + 100, 1500);
+            overlap(m1, drawn) * 100 <= 500_000 && overlap(m2, drawn) * 100 <= 500_000
+        })
+        .collect();
+    assert_eq!(
+        legal,
+        (595..=905)
+            .step_by(5)
+            .chain((1595..=2000).step_by(5))
+            .collect::<Vec<_>>()
+    );
+    let mut c = Constraints::new(5, &[], metric::Native);
+    let found = kept(m1, &mut c).unwrap();
+    assert!(found.ruled_out.is_none());
+    // The least legal place, at which the column covers M1 by exactly its
+    // 1 %: a budget held below it (`<`) would stand it at 600.
+    let at = solved(&mut c);
+    assert_eq!(at["p.x"], 595);
+    let drawn = column.shape(&at).unwrap().rect;
+    assert_eq!((overlap(m1, drawn), overlap(m2, drawn)), (5 * 1000, 0));
+}
+
+#[test]
+fn a_track_crosses_a_rows_gate_edges_where_they_stand_on_the_grid_as_placed() {
+    // M1 at x = 0 to 500 and M2 at 1000 to 1500, y = 0 to 1000, in a row
+    // placed at y = 1, so their bottom and top stand 1 nm below and 999 nm
+    // above the row; another net's m1 track along both, 200 nm tall at
+    // q.y, 0 <= q.y <= 2000.
+    let req = pair_request(NC, None);
+    let channels = [Rect::new(0, 0, 500, 1000), Rect::new(1000, 0, 1500, 1000)];
+    let track = footprint(
+        "trk",
+        "m1",
+        [fixed(-500), fixed(2000)],
+        [Expr::new("q.y", -100), Expr::new("q.y", 100)],
+    );
+    let kept = |c: &mut Constraints<metric::Native>| {
+        between(c, "q.y", 0, 2000);
+        c.ties.push("q.y".into());
+        keep(&req, c, channels, std::slice::from_ref(&track), Some(1))
+    };
+    // Free, the row stands where the solve puts it, on the grid, so its
+    // gates' edges stand 1 nm off it: refused at the first that the track
+    // may cross, the bottom, named from the row.
+    let mut c = Constraints::new(5, &[], metric::Native);
+    assert_eq!(
+        refused_text(kept(&mut c)),
+        "no unrelated conductors over M1/M2: trk (m1, x) below M1 and M2's gates: the edge at $row.r - 0.001 um, off the 5 nm grid on which the solve holds how deep the routing crosses it"
+    );
+    // Pinned at y = 1, the row holds them at y = 0 and 1000, on the grid,
+    // where an edge judged by its offset from the row alone would be
+    // refused. Each member's 1 % is 5,000 nm2, 10 nm of its 500 nm width:
+    // the track stands above them, from y = 1000 - 10 (q.y - 100 >= 990),
+    // as below them it would stand at q.y <= 10 - 100, under 0. At q.y =
+    // 1085 it would cover 15 * 500 = 7,500 nm2 of each.
+    let legal: Vec<i64> = (0..=2000)
+        .step_by(5)
+        .filter(|&y| {
+            let drawn = Rect::new(-500, y - 100, 2000, y + 100);
+            channels
+                .iter()
+                .all(|&gate| overlap(gate, drawn) * 100 <= 500_000)
+        })
+        .collect();
+    assert_eq!(legal, (1090..=2000).step_by(5).collect::<Vec<_>>());
+    let mut c = Constraints::new(5, &[("$row.r", 1)], metric::Native);
+    assert!(kept(&mut c).unwrap().ruled_out.is_none());
+    let at = solved(&mut c);
+    assert_eq!(at["q.y"], 1090);
+    let drawn = track.shape(&at).unwrap().rect;
+    for gate in channels {
+        assert_eq!(overlap(gate, drawn), 10 * 500);
+    }
+}
+
+#[test]
+fn gate_edges_off_the_grid_that_no_crossing_crosses_are_accepted() {
+    // M1 at x = 1 to 502, both its x edges off the grid, M2 at x = 1000
+    // to 1500, both y = 0 to 1000; another net's m1 track along both,
+    // 200 nm tall at q.y, 0 <= q.y <= 2000. The track may cross their
+    // bottom or top, which stand on the grid, and never their x edges.
+    let req = pair_request(NC, None);
+    let channels = [Rect::new(1, 0, 502, 1000), Rect::new(1000, 0, 1500, 1000)];
+    let track = footprint(
+        "trk",
+        "m1",
+        [fixed(-500), fixed(2000)],
+        [Expr::new("q.y", -100), Expr::new("q.y", 100)],
+    );
+    // M1's 1 % is 5,010 nm2, 10 nm of its 501 nm width; M2's 5,000 nm2,
+    // 10 nm of its 500. The places where the track covers at most that of
+    // each, enumerated: above them from y = 1000 - 10, as below them it
+    // would stand at q.y <= 10 - 100, under 0.
+    let legal: Vec<i64> = (0..=2000)
+        .step_by(5)
+        .filter(|&y| {
+            let drawn = Rect::new(-500, y - 100, 2000, y + 100);
+            overlap(channels[0], drawn) * 100 <= 501_000
+                && overlap(channels[1], drawn) * 100 <= 500_000
+        })
+        .collect();
+    assert_eq!(legal, (1090..=2000).step_by(5).collect::<Vec<_>>());
+    let mut c = Constraints::new(5, &[], metric::Native);
+    between(&mut c, "q.y", 0, 2000);
+    c.ties.push("q.y".into());
+    let found = keep(&req, &mut c, channels, std::slice::from_ref(&track), None).unwrap();
+    assert!(found.ruled_out.is_none());
+    let at = solved(&mut c);
+    assert_eq!(at["q.y"], 1090);
+    let drawn = track.shape(&at).unwrap().rect;
+    assert_eq!(
+        (overlap(channels[0], drawn), overlap(channels[1], drawn)),
+        (10 * 501, 10 * 500)
+    );
+}
+
+#[test]
+fn a_column_crosses_a_frames_gate_edges_where_they_stand_on_the_grid_as_placed() {
+    // M1 at x = 0 to 500 and M2 at 1000 to 1500, y = 0 to 1000, in a
+    // frame placed at x = 1, so their x edges stand 1 nm left of 0, 500,
+    // 1000 and 1500 from the frame; another net's m2 column across both,
+    // 200 nm wide at p.x, 0 <= p.x <= 2000.
+    let req = pair_request(NC, None);
+    let channels = [Rect::new(0, 0, 500, 1000), Rect::new(1000, 0, 1500, 1000)];
+    let column = footprint(
+        "col",
+        "m2",
+        [Expr::new("p.x", -100), Expr::new("p.x", 100)],
+        [fixed(-500), fixed(1500)],
+    );
+    let kept = |c: &mut Constraints<metric::Native>| {
+        between(c, "p.x", 0, 2000);
+        c.ties.push("p.x".into());
+        keep_moved(
+            &req,
+            c,
+            channels,
+            std::slice::from_ref(&column),
+            None,
+            Some(1),
+        )
+    };
+    // Free, the frame stands where the solve puts it, on the grid, so its
+    // gates' edges stand 1 nm off it: refused at the first that the column
+    // may cross, M1's left, named from the frame.
+    let mut c = Constraints::new(5, &[], metric::Native);
+    assert_eq!(
+        refused_text(kept(&mut c)),
+        "no unrelated conductors over M1/M2: col (m2, x) left of M1's gate at x = 0 to 0.5 um: the edge at $frame.f - 0.001 um, off the 5 nm grid on which the solve holds how deep the routing crosses it"
+    );
+    // Pinned at x = 1, the frame holds them at 0, 500, 1000 and 1500, on
+    // the grid, where the column stands as without a frame
+    // (`a_gate_edge_off_the_grid_that_a_column_may_cross_is_refused_and_one_on_it_lowers`'s
+    // control): at p.x = 595, the least of the places, enumerated there,
+    // where it covers at most 5 nm of each gate's 1,000 nm height.
+    let mut c = Constraints::new(5, &[("$frame.f", 1)], metric::Native);
+    assert!(kept(&mut c).unwrap().ruled_out.is_none());
+    let at = solved(&mut c);
+    assert_eq!(at["p.x"], 595);
+    let drawn = column.shape(&at).unwrap().rect;
+    assert_eq!(
+        (overlap(channels[0], drawn), overlap(channels[1], drawn)),
+        (5 * 1000, 0)
+    );
+}
+
+#[test]
+fn an_edge_off_the_grid_is_refused_before_a_crossings_depth_past_64_bits() {
+    // M1 of two fingers: the first at x = x0 to x0 + 500 or 501, y = 0 to
+    // 1000, beside M2 at x = 1000 to 1500; the second far off, from
+    // (10^6, 10^6) to (2^60, 2^60), in a band of its own that the column
+    // stays below. M1's 1 % of both fingers' area, over the first
+    // finger's 1,000 nm height, is how deep the column may cross the first
+    // finger's left edge: past the 64 bits in which the solve holds a
+    // difference.
+    let far = Rect::new(1_000_000, 1_000_000, 1 << 60, 1 << 60);
+    let mut req = pair_request(NC, None);
+    req.placed.shapes.extend(finger(far, "d1"));
+    let column = footprint(
+        "col",
+        "m2",
+        [Expr::new("p.x", -100), Expr::new("p.x", 100)],
+        [fixed(-500), fixed(1500)],
+    );
+    let kept = |first: Rect| {
         let mut c = Constraints::new(5, &[], metric::Native);
         between(&mut c, "p.x", 0, 2000);
-        let channels = [
-            Rect::new(1, 0, 1 + width, height),
-            Rect::new(1000, 0, 1500, height),
-        ];
-        let reference = if row.is_some() { "$row.r" } else { "$zero" };
-        let column = footprint(
-            "col",
-            "m2",
-            [Expr::new("p.x", -100), Expr::new("p.x", 100)],
-            [Expr::new(reference, -500), Expr::new(reference, 1500)],
-        );
-        // An edge's share constant is height*x_edge, divided by the
-        // 5 nm grid. At height 1001: 1001*1 ≡ 1, 1001*502 ≡ 2 mod 5.
-        // At height 1000 both products are divisible, with width still 501.
-        let found = keep(&req, &mut c, channels, &[column], row);
-        if height == 1001 {
-            assert_eq!(
-                refused_text(found),
-                "no unrelated conductors over M1's gates: the routing crosses their edges at x = 0.001 um, x = 0.502 um, off the 5 nm grid on which the solve holds their share of MP.10's 1 %"
-            );
-        } else {
-            assert!(found.unwrap().ruled_out.is_none());
-            // Construction accepts integral shares, with off-grid edges.
-        }
-    }
+        let channels = [first, Rect::new(1000, 0, 1500, 1000)];
+        keep(&req, &mut c, channels, std::slice::from_ref(&column), None)
+    };
+    // On the grid, at x = 0 to 500: the crossing left of M1 stands at most
+    // that deep past the edge at 0, a difference that the solve can't
+    // hold, refused at its bound, down to the grid.
+    let side = BigInt::from((1_i64 << 60) - 1_000_000);
+    let area = BigInt::from(500 * 1000) + &side * &side;
+    let deep = area / 100 / 1000 / 5 * 5;
+    assert!(deep > BigInt::from(i64::MAX));
+    assert_eq!(
+        refused_text(kept(Rect::new(0, 0, 500, 1000))),
+        format!(
+            "col (m2, x) left of M1's gate at x = 0 to 0.5 um: $zero - $crossing.0 >= -{deep} nm, past the 64 bits in which the solve holds a difference"
+        )
+    );
+    // Off the grid, at x = 1 to 502, as in the task's example: the edge
+    // is refused first, before the crossing's range is stated.
+    assert_eq!(
+        refused_text(kept(Rect::new(1, 0, 502, 1000))),
+        "no unrelated conductors over M1/M2: col (m2, x) left of M1's gate at x = 0.001 to 0.502 um: the edge at x = 0.001 um, off the 5 nm grid on which the solve holds how deep the routing crosses it"
+    );
 }
 
 #[test]
