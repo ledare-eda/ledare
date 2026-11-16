@@ -299,7 +299,7 @@ def inverter(p: InverterParameters, pdk: Pdk) -> dict[str, Part]:
 A bench inherits `Bench` and separates request construction from result
 interpretation. It builds a testbench containing the block as `DUT`, ideal
 sources and loads, and returns `Simulation` instructions. The framework executes
-those instructions before checks receive the bench:
+those instructions before a spec's tests receive their results:
 
 ```python
 class InverterBench(Bench):
@@ -384,24 +384,19 @@ class InverterSpec(
 
     # Its activity, `@activity` on `cycling` (below).
 
-    def _load_bench(self, condition: Condition) -> BenchUse[InverterBench]:
-        load = self.requirements.load.farads
+    def _delay_bench(self, condition: Condition) -> BenchUse[InverterBench]:
         return use(
             self._bench(condition),
-            InverterBench.propagation_delay.call(load),
-            InverterBench.energy_per_cycle.call(load),
+            InverterBench.propagation_delay.call(self.requirements.load.farads),
         )
 
-    @spec(pvt, benches=((_bench, InverterBench.transfer_curve.call()),))
-    def test_static_levels(self, condition: Condition, bench: InverterBench) -> None:
-        curve = bench.transfer_curve()
+    @spec(pvt, curve=(_bench, InverterBench.transfer_curve.call()))
+    def test_static_levels(self, condition: Condition, curve: TransferCurve) -> None:
         expect(curve.high, "output_high", "V").at_least(0.95 * condition.vdd)
 
-    @spec(corners(), benches=(_load_bench,))
-    def test_delay(self, condition: Condition, bench: InverterBench) -> None:
-        required = self.requirements
-        delay = bench.propagation_delay(required.load.farads)
-        expect(delay, "delay", "s").at_most(required.max_delay.seconds)
+    @spec(corners(), delay=_delay_bench)
+    def test_delay(self, condition: Condition, delay: float) -> None:
+        expect(delay, "delay", "s").at_most(self.requirements.max_delay.seconds)
 ```
 
 - Conditions combine with `*`: `corners()` (the MOSFETs'), `passive_corners()`
@@ -442,16 +437,18 @@ class InverterSpec(
   requirements, and other tests are a spec of their own
   ([decisions/specs.md](decisions/specs.md#a-specs-class)).
 
-- A bench declaration in `@spec(benches=...)` runs when the class is defined,
-  before there is a `self`, so a measurement that takes a value of the
-  requirements, such as the load, is declared by a bench factory that returns
-  `use(bench, *calls)`, as `_load_bench` does (see
+- A test names each measurement that it reads,
+  `curve=(_bench, InverterBench.transfer_curve.call())`, and receives its result
+  as the parameter of that name, which `@spec` checks. The declaration runs when
+  the class is defined, before there is a `self`, so a measurement that takes a
+  value of the requirements, such as the load, is declared by a bench factory
+  that returns `use(bench, call)`, as `_delay_bench` does (see
   [simulations.md](simulations.md#ordinary-specs)).
 
-- For statistics, wrap a bench declaration in
-  `MonteCarlo(declaration, samples=n)` or `Gradients(declaration)`. The check
-  receives `BenchSamples[BenchType]` and computes its statistic over prepared
-  data. There are no inline simulation or condition sampling callbacks. See
+- For statistics, wrap a measurement's declaration in
+  `MonteCarlo(declaration, samples=n)` or `Gradients(declaration)`. The test
+  receives a `Samples` of its results, one a sample, and computes its statistic
+  over them. There are no inline simulation or condition sampling callbacks. See
   [simulations.md](simulations.md).
 
 - Reduce Monte Carlo samples with `sigma` and `mean`:
@@ -622,9 +619,9 @@ whose offset a gradient across its layout would move, declares its offset
 measurements under gradients:
 
 ```python
-@spec(benches=(Gradients((_bench, OtaBench.offset.call())),))
-def test_gradient(self, condition: Condition, benches: BenchSamples[OtaBench]) -> None:
-    gradient = gradient_sensitivity([bench.offset() for bench in benches])
+@spec(offsets=Gradients((_bench, OtaBench.offset.call())))
+def test_gradient(self, condition: Condition, offsets: Samples[float]) -> None:
+    gradient = gradient_sensitivity(offsets)
     budget = _GRADIENT_SHARE * self.requirements.max_offset_3sigma.volts
     expect(gradient.threshold.worst, "offset_per_threshold_gradient", "m").at_most(
         budget / process.THRESHOLD_GRADIENT_V_PER_M[self.pdk.name]

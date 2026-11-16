@@ -1,5 +1,5 @@
-"""A block whose spec reads its requirements: a bench declaration takes a
-level from them, and a test a limit."""
+"""A block whose spec reads its requirements: a measurement's declaration
+takes a level from them, and a test a limit."""
 
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.parameters_pb2 import NoParameters
@@ -62,10 +62,8 @@ class RequiredSpec(
             LevelBench.level.call(self.requirements.level.volts),
         )
 
-    @spec(benches=(_level_bench,))
-    def test_level(self, condition: Condition, bench: LevelBench) -> None:
+    @spec(level=_level_bench)
+    def test_level(self, condition: Condition, level: float) -> None:
         volts = self.requirements.level.volts
-        expect(bench.level(volts), "level", "V").within(volts, 1e-9)
-        expect(bench.level(volts), "max_level", "V").at_most(
-            self.requirements.max_level.volts
-        )
+        expect(level, "level", "V").within(volts, 1e-9)
+        expect(level, "max_level", "V").at_most(self.requirements.max_level.volts)

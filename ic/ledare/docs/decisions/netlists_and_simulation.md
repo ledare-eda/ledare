@@ -748,8 +748,10 @@ unlabelled nets after a terminal, `M1.d`).
 
 ## Running bench measurements in Bazel
 
-**Bench measurements declare solver work before checks run.** Specs name bench
-factories and typed measurement calls in `@spec(benches=...)`. Factories
+**Bench measurements declare solver work before checks run.** A test names each
+measurement that it reads in its `@spec`, a bench factory and a typed
+measurement call, and receives its result by that name (specs.md, "A test
+receives each measurement's result by the name that declares it"). Factories
 configure benches; preparation functions produce simulation requests, and
 readers consume completed, read-only waveform data. Population declarations own
 Monte Carlo and gradient cases. Undeclared calls fail instead of executing a

@@ -481,8 +481,9 @@ def benches(instance: spec_lib.Spec) -> list[tuple[str, Block]]:
     the first stage of each measurement builds them, and each DC state and
     each activity that its spec declares at the nominal condition, each
     with the name of what declares it: "bench
-    <test>/<condition>/<bench>/<sample>/<measurement>/<simulation>", each a
-    position, "operating point <method>" or "activity <method>"."""
+    <test>/<condition>/<measurement>/<sample>/<simulation>", the
+    measurement by its name and the others by their positions, "operating
+    point <method>" or "activity <method>"."""
     found: list[tuple[str, Block]] = []
     # The benches' modules alone, which the estimates of a mismatch that
     # a sample deals don't change: it plans nothing.

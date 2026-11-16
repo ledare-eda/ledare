@@ -44,12 +44,11 @@ class PowerSwitchSpec(
             PowerSwitchBench.drop.call(self.requirements.load_current.amperes),
         )
 
-    @spec(pvt, benches=(_drop_bench,))
-    def test_drop(self, condition: Condition, bench: PowerSwitchBench) -> None:
+    @spec(pvt, drop=_drop_bench)
+    def test_drop(self, condition: Condition, drop: float) -> None:
         """How far the domain's supply stands below vdd at its current,
         pin to pin, the switch's resistance and its wiring's together."""
         required = self.requirements
-        drop = bench.drop(required.load_current.amperes)
         # The switch passes the current from vdd to vvdd, so vvdd is below
         # vdd: a floor that checks the measurement (its sign).
         expect(drop, "drop", "V").at_least(0)
@@ -60,12 +59,11 @@ class PowerSwitchSpec(
             required.max_drop_per_supply * condition.vdd
         )
 
-    @spec(pvt, benches=((_bench, PowerSwitchBench.off_current.call()),))
-    def test_off_current(self, condition: Condition, bench: PowerSwitchBench) -> None:
+    @spec(pvt, current=(_bench, PowerSwitchBench.off_current.call()))
+    def test_off_current(self, condition: Condition, current: float) -> None:
         """What the switch leaks into the domain while it is off, the domain
         at ground: its cost while the domain sleeps."""
         required = self.requirements
-        current = bench.off_current()
         expect(current, "off_current", "A").at_least(0)
         expect(current, "supply_current_budget", "A").at_most(
             required.max_off_current_per_load * required.load_current.amperes
@@ -77,11 +75,10 @@ class PowerSwitchSpec(
             PowerSwitchBench.gate_energy.call(self.requirements.load_current.amperes),
         )
 
-    @spec(corners() * temperatures(-40, 125), benches=(_gate_bench,))
-    def test_gate_energy(self, condition: Condition, bench: PowerSwitchBench) -> None:
+    @spec(corners() * temperatures(-40, 125), energy=_gate_bench)
+    def test_gate_energy(self, condition: Condition, energy: float) -> None:
         """The energy that a cycle of sleep, off and on again, takes from
         what drives the gate."""
-        energy = bench.gate_energy(self.requirements.load_current.amperes)
         expect(energy, "energy", "J").at_least(0)
         expect(energy, "energy_budget", "J").at_most(
             self.requirements.max_gate_energy.joules

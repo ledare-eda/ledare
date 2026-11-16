@@ -16,8 +16,8 @@ py_proto_library(
 
 # A block whose spec reads its requirements, for testing that
 # `ledare_block` checks its requirement file and gives it to the spec test
-# and to the planning of its simulations: a bench declaration takes a value
-# of the requirements, and a test a limit. Without the file in either,
+# and to the planning of its simulations: a measurement's declaration takes a
+# value of the requirements, and a test a limit. Without the file in either,
 # reading the requirements fails, and so does the test.
 ledare_block(
     name = "required",

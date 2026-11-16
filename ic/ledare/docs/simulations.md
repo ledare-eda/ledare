@@ -1,14 +1,14 @@
 # Declared bench measurements
 
-Specs declare their bench work before their checks run. The framework prepares
-that work and injects benches whose measurement methods read completed data.
-Checks cannot start simulations or discover additional work.
+Specs declare their bench work before their checks run. A test names each
+measurement that it reads in its `@spec`, and receives the measurement's result
+by that name, which the framework reads from the completed data. Checks cannot
+start simulations or discover additional work.
 
 ## Ordinary specs
 
 A bench factory constructs a configured bench. Refer to the unbound factory
-inside the spec class; `self` does not exist while decorators are evaluated. The
-outer tuple needs its trailing comma:
+inside the spec class; `self` does not exist while decorators are evaluated:
 
 ```python
 class OtaSpec(
@@ -27,37 +27,48 @@ class OtaSpec(
         """The follower of half the supply, as test_gain simulates it."""
         return self._bench(condition).follower_testbench()
 
-    @spec(pvt, benches=((_bench, OtaBench.follower.call()),))
-    def test_gain(self, condition: Condition, bench: OtaBench) -> None:
-        follower = bench.follower()
+    @spec(pvt, follower=(_bench, OtaBench.follower.call()))
+    def test_gain(self, condition: Condition, follower: Follower) -> None:
         expect(follower.dc_gain_db, "gain", "dB").at_least(40)
 ```
 
-`OtaBench.follower.call()` is a typed declaration, not an invocation. The
-`@operating_point` method is a hook that checks of the layout read, the OTA's DC
-state, which builds its testbench without simulating it; every spec declares its
-block's DC states or refuses them, and its activities, `@activity` methods that
-build a testbench, its transient and the period that it ends with, or refuses
-them, as the OTA, biased at DC, does; and a block with a differential pair at
-its inputs marks the hooks that hold each input above the other, `steered=`, or
-refuses, as the OTA, a follower, does
-([writing_a_block.md](writing_a_block.md#spec)). A bench can declare several
-methods or argument combinations in the same tuple:
+`OtaBench.follower.call()` is a typed declaration, not an invocation; the test
+receives what `OtaBench.follower` returns, a `Follower`, as its parameter
+`follower`. The `@operating_point` method is a hook that checks of the layout
+read, the OTA's DC state, which builds its testbench without simulating it;
+every spec declares its block's DC states or refuses them, and its activities,
+`@activity` methods that build a testbench, its transient and the period that it
+ends with, or refuses them, as the OTA, biased at DC, does; and a block with a
+differential pair at its inputs marks the hooks that hold each input above the
+other, `steered=`, or refuses, as the OTA, a follower, does
+([writing_a_block.md](writing_a_block.md#spec)).
+
+Each name declares one measurement, so a test that reads several declares a name
+for each, in any order:
 
 ```python
-benches=((_bench, OtaBench.follower.call(), OtaBench.loop.call()),)
+@spec(
+    pvt,
+    follower=(_bench, OtaBench.follower.call()),
+    loop=(_bench, OtaBench.loop.call()),
+)
+def test_frequency_response(
+    self, condition: Condition, follower: Follower, loop: Loop
+) -> None:
 ```
 
-The decorator's bench order is the order of the injected arguments after
-`condition`. The normal method signatures and domain return types remain
-available to the type checker. Undeclared methods or argument combinations raise
-an error; they never fall back to running a solver. Argument identity preserves
-types and signed zeros; positional/keyword spelling and omitted defaults are
-normalized through the preparation signature.
+The test's parameters after `condition` must be the declared names, which
+`@spec` checks as the class is defined; `conditions` is positional, so any name
+is free. Declaring by name keeps two results of one type apart, such as a
+measurement at the test's condition and the same at a nominal one, which an
+order would swap silently. The test's annotations are its own: ty can't check
+them against the measurements' return types through the decorator. Two names
+whose measurements make the same request share its simulation, as the pool runs
+each request once.
 
 When measurement arguments depend on the condition, the parameters or the
-requirements (a load), use a factory returning `BenchUse` instead of evaluating
-them in the decorator:
+requirements (a load), use a factory returning `BenchUse` of one call instead of
+evaluating them in the decorator:
 
 ```python
 def _swing(self, condition: Condition) -> BenchUse[OtaBench]:
@@ -66,11 +77,13 @@ def _swing(self, condition: Condition) -> BenchUse[OtaBench]:
         OtaBench.transfer_curve.call(span=condition.vdd / 10, step=1e-4),
     )
 
-@spec(pvt, benches=(_swing,))
-def test_swing(self, condition: Condition, bench: OtaBench) -> None:
-    curve = bench.transfer_curve(span=condition.vdd / 10, step=1e-4)
+@spec(pvt, curve=_swing)
+def test_swing(self, condition: Condition, curve: TransferCurve) -> None:
     expect(curve.high, "high", "V").at_least(0.7 * condition.vdd)
 ```
+
+The results are read before the test runs, so a reader that raises fails the
+test at that condition before any of its expectations.
 
 ## Bench preparation and reading
 
@@ -106,7 +119,10 @@ blocks, conditions and protobuf messages. No files, environment, subprocesses or
 unseeded randomness belong in block code. Standalone framework tools and
 numerical bench tests can explicitly execute `use(...)` declarations through
 `ic.ledare.spec.preparation.prepare`; this executor cannot be imported by
-blocks.
+blocks. They then call the bench's methods with their declarations' arguments,
+which identify a measurement by value: argument identity preserves types and
+signed zeros; positional/keyword spelling and omitted defaults are normalized
+through the preparation signature.
 
 Several independent sessions do not require an adaptive workflow. The current
 DAC's transition preparation returns a transient request and a final-state
@@ -115,15 +131,14 @@ final target remains independent of the transient's last sample.
 
 ## Populations
 
-Wrap a bench declaration in `MonteCarlo` or `Gradients`, from
-`ic.ledare.spec.spec`:
+Wrap a measurement's declaration in `MonteCarlo` or `Gradients`, from
+`ic.ledare.spec.spec`; the test receives a `Samples` of its results, one a
+sample:
 
 ```python
-@spec(benches=(MonteCarlo((_bench, OtaBench.follower.call()), samples=50),))
-def test_offset(
-    self, condition: Condition, benches: BenchSamples[OtaBench]
-) -> None:
-    offsets = [bench.follower().offset for bench in benches]
+@spec(followers=MonteCarlo((_bench, OtaBench.follower.call()), samples=50))
+def test_offset(self, condition: Condition, followers: Samples[Follower]) -> None:
+    offsets = [follower.offset for follower in followers]
     expect(3 * sigma(offsets), "offset_3sigma", "V").at_most(
         self.requirements.max_offset_3sigma.volts
     )
@@ -170,11 +185,11 @@ and Ledare's estimate, with the tests that rest on them
 figure that the copy puts back.
 
 `Gradients(declaration)` supplies the sixteen signed cases in the framework's
-stable order. Use `gradient_sensitivity([bench.offset() for bench in benches])`
-for scalar values, or `gradient_sensitivities([...])` for mappings of values.
-These preserve the original central differences, reference gradients and units.
-Case IDs do not change random seeds. There is no condition sampling or
-simulation callback API inside a check.
+stable order. Use `gradient_sensitivity(offsets)` for a `Samples` of scalar
+values, or `gradient_sensitivities([...])` for mappings of values. These
+preserve the original central differences, reference gradients and units. Case
+IDs do not change random seeds. There is no condition sampling or simulation
+callback API inside a check.
 
 ## Adaptive measurements
 
@@ -196,8 +211,8 @@ The [StrongARM bench](../../blocks/strongarm/strongarm_bench.py) demonstrates
 both forms: `decision_threshold` performs a coarse and a result-centred fine
 scan, while `regeneration_offset` performs one coarse scan and up to three
 centring scans with the existing early-stop rule. Their state messages are in
-[measurements.proto](../../blocks/strongarm/measurements.proto). Their specs use
-the same declaration and ordinary method call as any other measurement.
+[measurements.proto](../../blocks/strongarm/measurements.proto). Their specs
+declare them, and receive their results, as any other measurement.
 
 ## Bazel ownership and caching
 

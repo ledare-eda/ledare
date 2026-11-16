@@ -351,8 +351,8 @@ class _LoadedSpec(
     def test_width(self, condition: Condition) -> None:
         expect(units.length_m(self.parameters.w), "width", "m").at_most(1e-5)
 
-    @spec(benches=((_bench, _LoadBench.value.call()),))
-    def test_loaded(self, condition: Condition, bench: _LoadBench) -> None:
+    @spec(value=(_bench, _LoadBench.value.call()))
+    def test_loaded(self, condition: Condition, value: float) -> None:
         raise AssertionError("the sweep doesn't run test_loaded")
 
 
@@ -557,7 +557,7 @@ class UndeclaredTest(unittest.TestCase):
             list(report.undeclared),
             [
                 sweep_pb2.UndeclaredInstance(
-                    instance="bench test_loaded/0/0/0/0/0: XL",
+                    instance="bench test_loaded/0/value/0/0: XL",
                     generator=f"{__name__}:_STAGE",
                     child="l",
                     target="//ic/blocks/stage",
@@ -644,9 +644,9 @@ class _BiasedStageSpec(
     def _bench(self, condition: Condition) -> _BiasBench:
         return _BiasBench(self.dut, condition)
 
-    @spec(benches=((_bench, _BiasBench.gate.call()),))
-    def test_gate(self, condition: Condition, bench: _BiasBench) -> None:
-        expect(bench.gate(), "gate", "V").within(0.1, 3.0)
+    @spec(gate=(_bench, _BiasBench.gate.call()))
+    def test_gate(self, condition: Condition, gate: float) -> None:
+        expect(gate, "gate", "V").within(0.1, 3.0)
 
 
 # A forked worker's simulations, one line each, which the test reads. The
@@ -1427,7 +1427,7 @@ class TableTest(unittest.TestCase):
                             ],
                         },
                         {
-                            "instance": "bench test_delay/0/0/0/0/0: XL",
+                            "instance": "bench test_delay/0/delays/0/0: XL",
                             "generator": "ic.blocks.load.load:load",
                             "target": "//ic/blocks/load",
                         },
@@ -1462,7 +1462,7 @@ class TableTest(unittest.TestCase):
                 "parameters that are no child's: they differ from second "
                 "(//ic/blocks/buffer:inverter_x3)'s in wn.um: 3.0, not 2.52; "
                 "l.um: 0.3, not 0.15 (and 1 more instance)",
-                "  wide: bench test_delay/0/0/0/0/0: XL: made by "
+                "  wide: bench test_delay/0/delays/0/0: XL: made by "
                 "ic.blocks.load.load:load, the code of //ic/blocks/load, which is "
                 "no child: name its target in children",
             ],

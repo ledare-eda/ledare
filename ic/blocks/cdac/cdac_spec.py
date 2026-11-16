@@ -10,11 +10,11 @@ from __future__ import annotations
 
 import numpy as np
 
-from ic.blocks.cdac.cdac_bench import CdacBench
+from ic.blocks.cdac.cdac_bench import CdacBench, Weights
 from ic.blocks.cdac.cdac_pb2 import CdacParameters, CdacRequirements
 from ic.ledare import units
 from ic.ledare.spec.conditions import Condition
-from ic.ledare.spec.spec import BenchSamples, MonteCarlo, Spec, expect, sigma, spec
+from ic.ledare.spec.spec import MonteCarlo, Samples, Spec, expect, sigma, spec
 
 _SAMPLES = 50
 
@@ -27,15 +27,14 @@ class CdacSpec(
     def _bench(self, condition: Condition) -> CdacBench:
         return CdacBench(self.dut, condition, self.parameters.bits)
 
-    @spec(benches=((_bench, CdacBench.weights.call()),))
-    def test_linearity(self, condition: Condition, bench: CdacBench) -> None:
+    @spec(weights=(_bench, CdacBench.weights.call()))
+    def test_linearity(self, condition: Condition, weights: Weights) -> None:
         """DNL and INL from the bits' weights, the gain, and the array's
         capacitance with its top plate's, without mismatch. Corners and
         temperature don't change the ratios: the PDKs' corners vary only
         transistors, and the capacitors' temperature coefficients scale
         every unit alike."""
         required = self.requirements
-        weights = bench.weights()
         expect(float(np.abs(weights.dnl()).max()), "dnl", "LSB").at_most(
             required.max_systematic_lsb
         )
@@ -65,14 +64,11 @@ class CdacSpec(
             self.requirements.max_area.square_meters
         )
 
-    @spec(benches=(MonteCarlo((_bench, CdacBench.weights.call()), samples=_SAMPLES),))
-    def test_mismatch(
-        self, condition: Condition, benches: BenchSamples[CdacBench]
-    ) -> None:
+    @spec(weights=MonteCarlo((_bench, CdacBench.weights.call()), samples=_SAMPLES))
+    def test_mismatch(self, condition: Condition, weights: Samples[Weights]) -> None:
         """The spread of DNL and INL from the capacitors' mismatch, at the
         code where it is largest, over Monte Carlo samples."""
-
-        samples = [(bench.weights().dnl(), bench.weights().inl()) for bench in benches]
+        samples = [(sample.dnl(), sample.inl()) for sample in weights]
         dnl = np.array([dnl for dnl, _ in samples])
         inl = np.array([inl for _, inl in samples])
         limit = self.requirements.max_mismatch_3sigma_lsb

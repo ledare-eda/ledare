@@ -38,6 +38,7 @@ from ic.ledare.spec import (
     runner,
     spec_report_pb2,
 )
+from ic.ledare.spec.bench import Bench, MeasurementData, Simulation, measurement
 from ic.ledare.spec.conditions import (
     SUPPLY_CLASS,
     Condition,
@@ -60,9 +61,11 @@ from ic.ledare.spec.spec import (
     LayoutSize,
     MonteCarlo,
     Spec,
+    conditions_of,
     expect,
     expect_true,
     mean,
+    measurements_of,
     parameters_type,
     record,
     requirements_type,
@@ -543,6 +546,11 @@ class _ExampleSpec(
         """Not a test: has no @spec."""
 
 
+def _unplanned(spec: object, condition: Condition) -> object:
+    """A measurement's factory that no test here plans."""
+    raise AssertionError("planned a measurement that only its declaration serves")
+
+
 class _PopulationSpec(
     Spec[NoParameters, NoRequirements],
     no_operating_point="a fixture of specs, which simulates nothing",
@@ -556,11 +564,11 @@ class _PopulationSpec(
     def test_nominal(self, condition: Condition) -> None:
         expect(1.0, "one").at_least(0)
 
-    @spec(benches=(MonteCarlo(None, samples=2),))
+    @spec(samples=MonteCarlo(_unplanned, samples=2))
     def test_offset(self, condition: Condition, samples: object) -> None:
         expect(1.0, "one").at_least(0)
 
-    @spec(benches=(Gradients(None),))
+    @spec(values=Gradients(_unplanned))
     def test_gradient(self, condition: Condition, values: object) -> None:
         expect(1.0, "one").at_least(0)
 
@@ -570,7 +578,7 @@ class _StatisticalSpec(
     no_operating_point="a fixture of specs, which simulates nothing",
     no_activity="a fixture of specs, which simulates nothing",
 ):
-    @spec(benches=(MonteCarlo(None, samples=2),))
+    @spec(samples=MonteCarlo(_unplanned, samples=2))
     def test_offset(self, condition: Condition, samples: object) -> None:
         expect(1.0, "one").at_least(0)
 
@@ -597,7 +605,7 @@ class SimulatedTest(unittest.TestCase):
         with self.assertRaisesRegex(
             ValueError,
             "unsimulated names gradients, but _StatisticalSpec has no test that "
-            "declares a Gradients bench: remove it",
+            "declares a Gradients measurement: remove it",
         ):
             runner.simulated(_StatisticalSpec, ["gradients"])
         with self.assertRaisesRegex(ValueError, "no test that declares a MonteCarlo"):
@@ -614,6 +622,83 @@ class SimulatedTest(unittest.TestCase):
             ValueError, "statistics is no simulation that a spec check leaves out"
         ):
             runner.simulated(_PopulationSpec, ["statistics"])
+
+
+class _Bench(Bench):
+    """A bench whose measurement only declarations name."""
+
+    def _request(self) -> Simulation:
+        raise AssertionError("prepared a measurement that only a declaration names")
+
+    @measurement(prepare=_request)
+    def value(self, data: MeasurementData) -> float:
+        raise AssertionError("read a measurement that only a declaration names")
+
+
+class DeclarationTest(unittest.TestCase):
+    """A test's declarations of its measurements, by the names of its
+    parameters, which `spec` checks as it marks the test."""
+
+    def test_names_each_measurement_by_a_parameter(self) -> None:
+        def factory(spec: object, condition: Condition) -> _Bench:
+            raise AssertionError("built a bench of a declaration alone")
+
+        declaration = (factory, _Bench.value.call())
+
+        # `conditions` is positional only, so a measurement may be so named.
+        @spec(pvt, conditions=declaration, samples=MonteCarlo(declaration, 2))
+        def test_named(
+            self: object, condition: Condition, samples: object, conditions: float
+        ) -> None:
+            raise AssertionError("ran a test of a declaration alone")
+
+        self.assertIs(conditions_of(test_named), pvt)
+        self.assertEqual(list(measurements_of(test_named)), ["conditions", "samples"])
+        self.assertIs(measurements_of(test_named)["conditions"], declaration)
+
+    def test_refuses_parameters_other_than_the_names(self) -> None:
+        def factory(spec: object, condition: Condition) -> _Bench:
+            raise AssertionError("built a bench of a declaration alone")
+
+        with self.assertRaisesRegex(TypeError, "test_missing: .*; no parameter value"):
+
+            @spec(value=(factory, _Bench.value.call()))
+            def test_missing(self: object, condition: Condition) -> None:
+                raise AssertionError("ran a test of a declaration alone")
+
+        with self.assertRaisesRegex(
+            TypeError, "test_extra: .*; nothing declares value"
+        ):
+
+            @spec()
+            def test_extra(self: object, condition: Condition, value: float) -> None:
+                raise AssertionError("ran a test of a declaration alone")
+
+        # The runner passes the results by keyword.
+        with self.assertRaisesRegex(
+            TypeError, "test_positional: .*value can't be positional only"
+        ):
+
+            @spec(value=(factory, _Bench.value.call()))
+            def test_positional(
+                self: object, condition: Condition, value: float, /
+            ) -> None:
+                raise AssertionError("ran a test of a declaration alone")
+
+    def test_refuses_a_declaration_of_another_form(self) -> None:
+        def factory(spec: object, condition: Condition) -> _Bench:
+            raise AssertionError("built a bench of a declaration alone")
+
+        with self.assertRaisesRegex(TypeError, "by a name of its own"):
+            spec(value=(factory, _Bench.value.call(), _Bench.value.call()))
+        with self.assertRaisesRegex(TypeError, "value= declares one measurement"):
+            spec(value=(_Bench.value.call(),))
+        with self.assertRaisesRegex(TypeError, "value= declares one measurement"):
+            spec(value=(_Bench.value.call(), factory))
+        with self.assertRaisesRegex(TypeError, "value= declares one measurement"):
+            spec(value=(factory, factory))
+        with self.assertRaisesRegex(TypeError, "value= expects"):
+            spec(value=MonteCarlo(3, 2))
 
 
 class ParametersTypeTest(unittest.TestCase):

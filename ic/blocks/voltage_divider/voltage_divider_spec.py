@@ -7,7 +7,10 @@ whose comments say where each comes from.
 
 from __future__ import annotations
 
-from ic.blocks.voltage_divider.voltage_divider_bench import VoltageDividerBench
+from ic.blocks.voltage_divider.voltage_divider_bench import (
+    DividerMeasurement,
+    VoltageDividerBench,
+)
 from ic.blocks.voltage_divider.voltage_divider_pb2 import (
     VoltageDividerParameters,
     VoltageDividerRequirements,
@@ -17,8 +20,8 @@ from ic.ledare.schematic.schematic import Block
 from ic.ledare.spec.conditions import Condition, corners, temperatures
 from ic.ledare.spec.spec import (
     RESISTOR_SIZE,
-    BenchSamples,
     MonteCarlo,
+    Samples,
     Spec,
     expect,
     operating_point,
@@ -50,19 +53,18 @@ class VoltageDividerSpec(
 
     @spec(
         corners() * temperatures(-40, 27, 125),
-        benches=((_bench, VoltageDividerBench.measure.call()),),
+        measured=(_bench, VoltageDividerBench.measure.call()),
     )
-    def test_ratio(self, condition: Condition, bench: VoltageDividerBench) -> None:
+    def test_ratio(self, condition: Condition, measured: DividerMeasurement) -> None:
         p = self.parameters
-        measured = bench.measure()
         target = p.bottom_units / (p.top_units + p.bottom_units)
         expect(measured.ratio, "ratio").within_relative(
             target, self.requirements.max_ratio_error
         )
 
-    @spec(benches=(MonteCarlo((_bench, VoltageDividerBench.measure.call()), _SAMPLES),))
+    @spec(measured=MonteCarlo((_bench, VoltageDividerBench.measure.call()), _SAMPLES))
     def test_ratio_spread(
-        self, condition: Condition, samples: BenchSamples[VoltageDividerBench]
+        self, condition: Condition, measured: Samples[DividerMeasurement]
     ) -> None:
         """The ratio's 3-sigma spread from its units' mismatch, relative
         to its target, over Monte Carlo samples at the nominal condition:
@@ -71,24 +73,25 @@ class VoltageDividerSpec(
         (`RESISTOR_SIZE`), which the sign-off table rates by it."""
         p = self.parameters
         target = p.bottom_units / (p.top_units + p.bottom_units)
-        ratios = [bench.measure().ratio for bench in samples]
+        ratios = [sample.ratio for sample in measured]
         expect(3 * sigma(ratios) / target, "ratio_3sigma", holds=RESISTOR_SIZE).at_most(
             self.requirements.max_ratio_3sigma
         )
 
     @spec(
         corners() * temperatures(-40, 27, 125),
-        benches=((_bench, VoltageDividerBench.measure.call()),),
+        measured=(_bench, VoltageDividerBench.measure.call()),
     )
-    def test_current(self, condition: Condition, bench: VoltageDividerBench) -> None:
+    def test_current(self, condition: Condition, measured: DividerMeasurement) -> None:
         """The current that the divider draws from its input, the supply."""
-        measured = bench.measure()
         expect(measured.current, "current_budget", "A").at_most(
             self.requirements.max_current.amperes
         )
 
-    @spec(benches=((_bench, VoltageDividerBench.measure.call()),))
-    def test_resistance(self, condition: Condition, bench: VoltageDividerBench) -> None:
+    @spec(measured=(_bench, VoltageDividerBench.measure.call()))
+    def test_resistance(
+        self, condition: Condition, measured: DividerMeasurement
+    ) -> None:
         """The total resistance is close to the estimate from the PDK's sheet
         and end resistance, at the nominal condition: a check of the
         circuit against the PDK's descriptor, not what a use requires."""
@@ -98,7 +101,6 @@ class VoltageDividerSpec(
         squares = units.length_nm(p.unit_length) / width
         unit = resistor.sheet_resistance.ohms * squares + resistor.end_resistance.ohms
         estimate = unit * (p.top_units + p.bottom_units)
-        measured = bench.measure()
         expect(measured.total_resistance, "total_resistance", "ohm").within_relative(
             estimate, 0.1
         )

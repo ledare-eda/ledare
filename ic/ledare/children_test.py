@@ -313,8 +313,8 @@ class _ParentSpec(
     def _bench(self, condition: Condition) -> _ParentBench:
         return _ParentBench(self.dut, condition)
 
-    @spec(benches=((_bench, _ParentBench.value.call()),))
-    def test_value(self, condition: Condition, bench: _ParentBench) -> None:
+    @spec(value=(_bench, _ParentBench.value.call()))
+    def test_value(self, condition: Condition, value: float) -> None:
         raise AssertionError("the children test runs no test")
 
 
@@ -373,14 +373,14 @@ class BenchesTest(unittest.TestCase):
         schematic = _parent(_STAGE(_SHORT, _PDK), _STAGE(_LONG, _PDK))
         roots = [("", schematic)] + benches(_ParentSpec(schematic, _PDK, _SHORT))
         self.assertEqual(
-            [name for name, _ in roots], ["", "bench test_value/0/0/0/0/0"]
+            [name for name, _ in roots], ["", "bench test_value/0/value/0/0"]
         )
         # The parent under test in the bench is the parent's, whose
         # children are its children; the load is no child's.
         self.assertEqual(
             misplaced(roots, _PARENT_GENERATOR, _CHILDREN, _OTHERS),
             [
-                f"bench test_value/0/0/0/0/0: XL: made by {_STAGES}:stage at "
+                f"bench test_value/0/value/0/0: XL: made by {_STAGES}:stage at "
                 "parameters that are no child's: they differ from first "
                 "(//ic/blocks/stage)'s in nm: 400, not 150"
             ],

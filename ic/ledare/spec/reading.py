@@ -417,7 +417,7 @@ def estimate_problems(report: spec_report_pb2.SpecReport) -> list[str]:
 # What a target's spec checks leave out, by the key of its `unsimulated`
 # (ic/ledare/listing.bzl's UNSIMULATED, runner.py's, as
 # :unsimulated_kinds_test checks), as the tables name the tests that
-# declare a bench of that kind.
+# declare a measurement of that kind.
 UNSIMULATED = {
     "gradients": "under the gradients across the die",
     "monte_carlo": "of Monte Carlo samples",

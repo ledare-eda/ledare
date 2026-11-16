@@ -1,11 +1,11 @@
 # Ledare design decisions: specs
 
 Whether a block has a spec, which of its simulations a target leaves out, that
-it derives from `Spec` directly, where a spec's conditions and limits live (a
-use's requirements), what a spec bounds (area, power, delay, offsets under
-gradients across the die), how it and a test check a statistic of Monte Carlo
-samples, the hooks that checks read (its DC states and activities), and sweeps.
-How measurements run is in
+it derives from `Spec` directly and how its tests receive their measurements,
+where a spec's conditions and limits live (a use's requirements), what a spec
+bounds (area, power, delay, offsets under gradients across the die), how it and
+a test check a statistic of Monte Carlo samples, the hooks that checks read (its
+DC states and activities), and sweeps. How measurements run is in
 [netlists_and_simulation.md](netlists_and_simulation.md).
 
 Its sections are by topic: a change reads the one for it, and any entry
@@ -45,7 +45,7 @@ gradients unsimulated, each kind with why, which its spec checks then neither
 plan nor run, and its tables rate Unchecked; it is then unfinished.**
 `unsimulated = {"monte_carlo": "why", "gradients": "why"}`, on `ledare_block`
 and `ledare_variant`, the target's own, the same on every process, names the
-kinds that the runner leaves out: every test whose benches declare a
+kinds that the runner leaves out: every test that declares a measurement of a
 `MonteCarlo` population or the `Gradients` cases, before layout and after it.
 The BUILD file fails to load on a key that isn't one of the two (`UNSIMULATED`
 in ic/ledare/listing.bzl), a blank reason, a reason with a line break, and a
@@ -259,6 +259,36 @@ without its decorator); a derived spec that adds a check or loosens a limit (the
 check belongs in the block's spec, where every use gets it, and the limit in the
 requirements, as data).
 
+**A test receives each measurement's result by the name that declares it.**
+`@spec(pvt, follower=(_bench, OtaBench.follower.call()))` passes what
+`OtaBench.follower` returns to the test's parameter `follower`, and `MonteCarlo`
+or `Gradients` around a declaration passes the population's `Samples`, one
+result a sample. A name declares one call: a tuple of a bench factory and the
+call, or a method that returns `use(bench, call)` where the call's arguments
+depend on the condition or the spec. As the class is defined, `@spec` refuses a
+tuple of another form, a declaration that is neither, and a test whose
+parameters after `condition` aren't the declared names, each passed by keyword;
+a factory that returns other than one call is refused where the spec's
+measurements are resolved, which calls it. `conditions` is positional only, so
+no name is reserved. The runner reads the results before the test runs, which
+never sees a bench. A test so states each measurement once, and then
+expectations on results, a step towards specs that a document could state: a
+test that received its bench called each measurement again with its
+declaration's arguments, which had to match, six of them in the current DAC's
+transition. Two names whose measurements make the same request share its
+simulation, as the pool runs each request once; a test that reads several calls
+whose arguments the spec computes has a factory for each, as the buffer's delays
+and energy. *Rejected:* results by position, in the declarations' order (two
+results of one type swap silently, as the low-offset OTA's offset at its
+condition and at the nominal one would, and a population of several calls needs
+a rule of its own); a parameter that finds the bench's method of its name (it
+passes no arguments, can't read one measurement twice, and finds by a name, as
+"The hooks that a check reads are declared, ..." rejects); passing the bench, as
+tests did before (each measurement stated twice); checking the parameters'
+annotations against the measurements' return types (ty can't see through the
+decorator, and resolving string annotations of generics such as `Samples[float]`
+is fragile).
+
 ## Requirements
 
 **What a use requires of a block is data, which its spec reads.** A block's
@@ -287,12 +317,12 @@ pools and the sweep read the built file from the block's LedareBlockInfo
 that read the block's LedareBlockInfo, ...", and verification.md, "The symmetry
 and matching tests' simulations and arguments are rules ..."). The spec declares
 both types, `Spec[InverterParameters, InverterRequirements]`, and reads
-`self.requirements`, which ty checks field by field. A bench declaration in
-`@spec(benches=...)` runs when the class is defined, before there is a `self`,
-so a measurement that takes a value of the requirements is declared by a bench
-factory, a method that has `self` and returns `use(bench, *calls)`. A limit that
-depends on what the spec varies stays derived: the file holds the energy per
-load C V², and the spec multiplies it by the load and the supply's square at
+`self.requirements`, which ty checks field by field. A test's declaration of a
+measurement in its `@spec` runs when the class is defined, before there is a
+`self`, so a measurement that takes a value of the requirements is declared by a
+bench factory, a method that has `self` and returns `use(bench, call)`. A limit
+that depends on what the spec varies stays derived: the file holds the energy
+per load C V², and the spec multiplies it by the load and the supply's square at
 each condition. A limit that is a constant per process is one value, with its
 provenance in its comment: the inverter's area on sky130A is
 `max_area { square_meters: 30.5e-12 }`, "1.25 times the 24.4 µm² that its cell

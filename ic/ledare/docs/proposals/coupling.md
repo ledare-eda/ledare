@@ -1013,7 +1013,7 @@ def test_coupling(self, condition: Condition) -> None:
   schematic as metadata for these names, classifications and structural images;
   this does not add devices or intents to their simulated SPICE.
 - This is a pure query and needs no declared solver session. Behavioral tests
-  use `@spec(benches=...)` and typed bench calls, as described in
+  declare their measurements by name in `@spec`, as described in
   [simulations.md](../simulations.md). Checks consume prepared results; they do
   not run the original spike's immediate simulator calls.
 - Unknown or non-sensitive query nets raise an error even before layout. A bare

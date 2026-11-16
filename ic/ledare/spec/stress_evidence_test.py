@@ -53,7 +53,7 @@ from ic.ledare.spec.bench import (
     measurement,
 )
 from ic.ledare.spec.conditions import Condition
-from ic.ledare.spec.spec import BenchSamples, MonteCarlo, Spec, expect, spec
+from ic.ledare.spec.spec import MonteCarlo, Samples, Spec, expect, spec
 
 _ESTIMATE = "estimated_diffusion_stress"
 
@@ -134,9 +134,9 @@ class _Simulated(
     def _bench(self, condition: Condition) -> _InverterBench:
         return _InverterBench(self.dut, condition)
 
-    @spec(benches=((_bench, _InverterBench.output.call()),))
-    def test_output(self, condition: Condition, bench: _InverterBench) -> None:
-        expect(bench.output(), "output", "V").at_least(0)
+    @spec(output=(_bench, _InverterBench.output.call()))
+    def test_output(self, condition: Condition, output: float) -> None:
+        expect(output, "output", "V").at_least(0)
 
 
 class _Rebuilt(
@@ -147,9 +147,9 @@ class _Rebuilt(
     def _bench(self, condition: Condition) -> _InverterBench:
         return _InverterBench(self.dut, condition, rebuilt=True)
 
-    @spec(benches=((_bench, _InverterBench.output.call()),))
-    def test_output(self, condition: Condition, bench: _InverterBench) -> None:
-        expect(bench.output(), "output", "V").at_least(0)
+    @spec(output=(_bench, _InverterBench.output.call()))
+    def test_output(self, condition: Condition, output: float) -> None:
+        expect(output, "output", "V").at_least(0)
 
 
 class _OtherScale(
@@ -160,9 +160,9 @@ class _OtherScale(
     def _bench(self, condition: Condition) -> _InverterBench:
         return _InverterBench(self.dut, condition, scale=1.0)
 
-    @spec(benches=((_bench, _InverterBench.output.call()),))
-    def test_output(self, condition: Condition, bench: _InverterBench) -> None:
-        expect(bench.output(), "output", "V").at_least(0)
+    @spec(output=(_bench, _InverterBench.output.call()))
+    def test_output(self, condition: Condition, output: float) -> None:
+        expect(output, "output", "V").at_least(0)
 
 
 class _Staged(
@@ -173,9 +173,9 @@ class _Staged(
     def _bench(self, condition: Condition) -> _InverterBench:
         return _InverterBench(self.dut, condition)
 
-    @spec(benches=((_bench, _InverterBench.staged.call()),))
-    def test_output(self, condition: Condition, bench: _InverterBench) -> None:
-        expect(bench.staged(), "output", "V").at_least(0)
+    @spec(output=(_bench, _InverterBench.staged.call()))
+    def test_output(self, condition: Condition, output: float) -> None:
+        expect(output, "output", "V").at_least(0)
 
 
 class _Sampled(
@@ -186,11 +186,9 @@ class _Sampled(
     def _bench(self, condition: Condition) -> _InverterBench:
         return _InverterBench(self.dut, condition)
 
-    @spec(benches=(MonteCarlo((_bench, _InverterBench.output.call()), 3),))
-    def test_output(
-        self, condition: Condition, benches: BenchSamples[_InverterBench]
-    ) -> None:
-        expect(min(bench.output() for bench in benches), "output", "V").at_least(0)
+    @spec(outputs=MonteCarlo((_bench, _InverterBench.output.call()), 3))
+    def test_output(self, condition: Condition, outputs: Samples[float]) -> None:
+        expect(min(outputs), "output", "V").at_least(0)
 
 
 def _extracted(pdk: pdk_lib.Pdk) -> Block:

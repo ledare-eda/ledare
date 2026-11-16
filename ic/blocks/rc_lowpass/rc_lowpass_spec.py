@@ -31,25 +31,39 @@ class RcLowpassSpec(
         return use(
             self._bench(condition),
             RcLowpassBench.cutoff_frequency.call(target / 100, target * 100),
-            RcLowpassBench.passband_gain_db.call(target / 100),
-            RcLowpassBench.input_capacitance.call(target / 100),
         )
 
-    @spec(corners() * temperatures(-40, 27, 125), benches=(_cutoff_bench,))
-    def test_cutoff(self, condition: Condition, bench: RcLowpassBench) -> None:
+    def _gain_bench(self, condition: Condition) -> BenchUse[RcLowpassBench]:
+        target = self.parameters.target_cutoff.hertz
+        return use(
+            self._bench(condition), RcLowpassBench.passband_gain_db.call(target / 100)
+        )
+
+    def _capacitance_bench(self, condition: Condition) -> BenchUse[RcLowpassBench]:
+        target = self.parameters.target_cutoff.hertz
+        return use(
+            self._bench(condition), RcLowpassBench.input_capacitance.call(target / 100)
+        )
+
+    @spec(
+        corners() * temperatures(-40, 27, 125),
+        cutoff=_cutoff_bench,
+        gain=_gain_bench,
+        capacitance=_capacitance_bench,
+    )
+    def test_cutoff(
+        self, condition: Condition, cutoff: float, gain: float, capacitance: float
+    ) -> None:
         required = self.requirements
         target = self.parameters.target_cutoff.hertz
-        cutoff = bench.cutoff_frequency(target / 100, target * 100)
         expect(cutoff, "cutoff", "Hz").within_relative(
             target, required.max_cutoff_error
         )
-        gain = bench.passband_gain_db(target / 100)
         # A check of the circuit, not a requirement: unloaded, a first-order
         # low-pass passes a hundredth of its cutoff at 0 dB (less 0.0004 dB),
         # so a gain further from it says that something else divides the
         # signal.
         expect(gain, "passband_gain", "dB").within(0, 0.05)
-        capacitance = bench.input_capacitance(target / 100)
         # The capacitor's plates alone, at the PDK's density, without their
         # edges or the wiring: a floor that checks the measurement (its
         # sign, its frequency).

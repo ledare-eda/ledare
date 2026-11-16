@@ -13,7 +13,6 @@ from __future__ import annotations
 import unittest
 from collections.abc import Sequence
 from dataclasses import replace
-from unittest import mock
 
 import numpy as np
 
@@ -377,10 +376,7 @@ class DecisionBracketTest(unittest.TestCase):
         for bracket, failed in cases:
             with self.subTest(bracket=bracket):
                 recording = record("test_systematic_offset", condition)
-                with mock.patch.object(
-                    StrongArmBench, "decision_threshold", return_value=bracket
-                ):
-                    spec.test_systematic_offset(condition, spec._bench(condition))
+                spec.test_systematic_offset(condition, bracket)
                 self.assertEqual(
                     [m.label for m in recording.measurements if not m.passed], failed
                 )

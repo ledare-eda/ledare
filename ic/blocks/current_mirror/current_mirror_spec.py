@@ -9,8 +9,6 @@ conditions, which stay here.
 
 from __future__ import annotations
 
-import numpy as np
-
 from ic.blocks.current_mirror.current_mirror_bench import CurrentMirrorBench
 from ic.blocks.current_mirror.current_mirror_pb2 import (
     CurrentMirrorParameters,
@@ -20,8 +18,8 @@ from ic.ledare.schematic.schematic import Block
 from ic.ledare.spec.bench import BenchUse, use
 from ic.ledare.spec.conditions import Condition, corners, sweep, temperatures
 from ic.ledare.spec.spec import (
-    BenchSamples,
     MonteCarlo,
+    Samples,
     Spec,
     expect,
     mean,
@@ -69,12 +67,10 @@ class CurrentMirrorSpec(
         corners()
         * temperatures(-40, 27, 125)
         * sweep("iin", _LOWEST_INPUT, _HIGHEST_INPUT),
-        benches=(_ratio_bench,),
+        output=_ratio_bench,
     )
-    def test_ratio(self, condition: Condition, bench: CurrentMirrorBench) -> None:
-        input_current = condition["iin"]
-        output = bench.output_current(input_current, condition.vdd / 2)
-        ratio = output / input_current
+    def test_ratio(self, condition: Condition, output: float) -> None:
+        ratio = output / condition["iin"]
         expect(ratio, "current_ratio").within_relative(
             self.parameters.ratio, self.requirements.max_ratio_error
         )
@@ -85,11 +81,10 @@ class CurrentMirrorSpec(
             CurrentMirrorBench.output_current.call(_HIGHEST_INPUT, condition.vdd / 2),
         )
 
-    @spec(corners() * temperatures(-40, 27, 125), benches=(_current_bench,))
-    def test_current(self, condition: Condition, bench: CurrentMirrorBench) -> None:
+    @spec(corners() * temperatures(-40, 27, 125), output=_current_bench)
+    def test_current(self, condition: Condition, output: float) -> None:
         """The output's current at the highest input of test_ratio, with the
         output at half the supply."""
-        output = bench.output_current(_HIGHEST_INPUT, condition.vdd / 2)
         expect(output, "current_budget", "A").at_most(
             self.requirements.max_output_current.amperes
         )
@@ -107,21 +102,12 @@ class CurrentMirrorSpec(
             CurrentMirrorBench.output_current.call(_TYPICAL_INPUT, condition.vdd / 2),
         )
 
-    @spec(benches=(MonteCarlo(_mismatch_bench, samples=40),))
-    def test_mismatch(
-        self, condition: Condition, samples: BenchSamples[CurrentMirrorBench]
-    ) -> None:
+    @spec(outputs=MonteCarlo(_mismatch_bench, samples=40))
+    def test_mismatch(self, condition: Condition, outputs: Samples[float]) -> None:
         """The spread of the current ratio from device mismatch, over Monte
         Carlo samples at the nominal condition."""
         target = self.parameters.ratio
-
-        ratios = np.array(
-            [
-                bench.output_current(_TYPICAL_INPUT, bench.condition.vdd / 2)
-                / _TYPICAL_INPUT
-                for bench in samples
-            ]
-        )
+        ratios = [output / _TYPICAL_INPUT for output in outputs]
         three_sigma = 3 * sigma(ratios) / target
         required = self.requirements
         expect(three_sigma, "ratio_3sigma").at_most(required.max_ratio_3sigma)

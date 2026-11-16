@@ -63,7 +63,7 @@ requires nothing declares NoRequirements, and reads it empty.
 
 With --unsimulated, which a target's `unsimulated` gives the planning and
 the reports alike, the check leaves out each test of the spec that declares
-a bench of that kind, `monte_carlo` a `MonteCarlo` population and
+a measurement of that kind, `monte_carlo` a `MonteCarlo` population and
 `gradients` the `Gradients` cases (`UNSIMULATED`): it plans none of their
 simulations and runs none of them, so its reports have nothing of them,
 and the tables say why, from the target's BUILD.bazel. A kind of which the
@@ -930,13 +930,13 @@ class SpecRun:
                 self._prepare()
                 assert self.prepared is not None
                 index = list(declared.resolve(self.spec.pdk)).index(condition)
-                arguments = self.catalog.bind(
-                    (name, index), self.prepared, self.results
-                )
                 try:
-                    method(condition, *arguments)
+                    measured = self.catalog.read(
+                        (name, index), self.prepared, self.results
+                    )
                 finally:
                     self.catalog.release((name, index))
+                method(condition, **measured)
             except Exception as error:  # noqa: BLE001 - reported as a test error.
                 raise_transient(error)
                 return recording.measurements, spec_report_pb2.TestError(
@@ -1004,9 +1004,9 @@ class SpecRun:
 
 # The simulations that a target's spec checks may leave out, by its key in
 # `unsimulated` (`UNSIMULATED` in ic/ledare/listing.bzl, which has the same
-# keys, as :unsimulated_kinds_test checks), and the bench whose declaration
-# asks for them: a population of Monte Carlo samples, or the gradients'
-# cases.
+# keys, as :unsimulated_kinds_test checks), and the declaration of a
+# measurement that asks for them: a population of Monte Carlo samples, or
+# the gradients' cases.
 UNSIMULATED: dict[str, type[spec_lib.MonteCarlo] | type[spec_lib.Gradients]] = {
     "gradients": spec_lib.Gradients,
     "monte_carlo": spec_lib.MonteCarlo,
@@ -1016,7 +1016,7 @@ UNSIMULATED: dict[str, type[spec_lib.MonteCarlo] | type[spec_lib.Gradients]] = {
 def simulated(spec_class: type[spec_lib.Spec], unsimulated: Sequence[str]) -> list[str]:
     """The tests of `spec_class` that a check runs when its target leaves
     out the simulations of `unsimulated`, keys of `UNSIMULATED`: every test
-    but those that declare a bench of one of those kinds, which the check
+    but those that declare a measurement of one of those kinds, which the check
     neither plans nor runs. Raises ValueError, naming the kind, where the
     spec has no test of a kind that `unsimulated` names, so that a kind
     can't outlive its tests, and where it leaves no test to run."""
@@ -1025,8 +1025,8 @@ def simulated(spec_class: type[spec_lib.Spec], unsimulated: Sequence[str]) -> li
         name: {
             kind
             for kind, declaration in UNSIMULATED.items()
-            for bench in spec_lib.benches_of(getattr(spec_class, name))
-            if isinstance(bench, declaration)
+            for measured in spec_lib.measurements_of(getattr(spec_class, name)).values()
+            if isinstance(measured, declaration)
         }
         for name in names
     }
@@ -1039,7 +1039,7 @@ def simulated(spec_class: type[spec_lib.Spec], unsimulated: Sequence[str]) -> li
         if not any(kind in found for found in kinds.values()):
             raise ValueError(
                 f"unsimulated names {kind}, but {spec_class.__name__} has no test "
-                f"that declares a {UNSIMULATED[kind].__name__} bench: remove it"
+                f"that declares a {UNSIMULATED[kind].__name__} measurement: remove it"
             )
     kept = [name for name in names if not kinds[name] & set(unsimulated)]
     if not kept:
