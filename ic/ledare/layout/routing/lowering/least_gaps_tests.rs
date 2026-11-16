@@ -272,3 +272,517 @@ fn the_rooms_search_ends_at_a_conflict_whose_text_cant_be_written() {
         Err(Failed::Metric(Error::Unwritable(UNWRITABLE.into())))
     );
 }
+
+// Rooms with independently derived minima, without a placed block or a
+// recorded request. Envelopes and offsets are nm; constraint rows use 5 nm.
+mod rooms {
+    use super::*;
+    use metric::{Conflict, Row};
+    use placed_rust_proto::ledare::rows::__buffa::oneof::gap::Gap;
+
+    /// Three small rows, with envelope gaps 240 and 160 nm. No tap reach
+    /// limits how far these diagnostic rows may move.
+    fn stack() -> Rows {
+        let mut native = placed::Rows::default();
+        for (name, offset, height) in [("upper", 700, 100), ("middle", 300, 160), ("lower", 0, 140)]
+        {
+            native.rows.push(placed::Row {
+                name: name.into(),
+                offset,
+                envelope: buffa::MessageField::some(rect(0, offset, 100, offset + height)),
+                ..Default::default()
+            });
+        }
+        native.least = vec![400, 300];
+        native.stated = vec![
+            placed::Gap {
+                gap: Some(Gap::Nm(240)),
+                ..Default::default()
+            },
+            placed::Gap {
+                gap: Some(Gap::AtLeast(160)),
+                ..Default::default()
+            },
+        ];
+        decoded(native)
+    }
+
+    fn decoded(native: placed::Rows) -> Rows {
+        request(&frames_request(native))
+            .placed
+            .native_rows
+            .expect("native rows")
+    }
+
+    /// Two frames of two rows, aligned at their tops. Metal extends 500 nm
+    /// below the left bottom row and 100 nm below the right bottom row.
+    fn frames() -> Rows {
+        let mut native = frames_rows();
+        native.shapes.clear();
+        native.owners.clear();
+        native.rows.clear();
+        for (frame, x, bottom) in [("left", 0, -800), ("right", 1000, -400)] {
+            let f = native
+                .frames
+                .iter_mut()
+                .find(|f| f.name == frame)
+                .expect("frame");
+            f.rows = vec![format!("{frame}_top"), format!("{frame}_bottom")];
+            f.envelope = buffa::MessageField::some(rect(x, bottom, x + 100, 50));
+            f.extent = f.envelope.clone();
+            f.shapes.clear();
+            for (suffix, offset) in [("top", 0), ("bottom", -300)] {
+                native.rows.push(placed::Row {
+                    name: format!("{frame}_{suffix}"),
+                    frame: frame.into(),
+                    offset,
+                    envelope: buffa::MessageField::some(rect(x, offset - 50, x + 100, offset + 50)),
+                    ..Default::default()
+                });
+            }
+        }
+        native.least = vec![300, 300];
+        native.stated = vec![
+            placed::Gap {
+                gap: Some(Gap::AtLeast(200)),
+                ..Default::default()
+            };
+            2
+        ];
+        decoded(native)
+    }
+
+    fn constraints(native: &Rows) -> Constraints<Native> {
+        let mut pins: Vec<(String, i64)> = native
+            .rows
+            .iter()
+            .map(|r| (format!("$row.{}", r.name), r.offset))
+            .collect();
+        pins.extend(
+            native
+                .frames
+                .iter()
+                .map(|f| (format!("$frame.{}", f.name), f.offset)),
+        );
+        let pins: Vec<(&str, i64)> = pins.iter().map(|(n, v)| (n.as_str(), *v)).collect();
+        Constraints::new(5, &pins, Native)
+    }
+
+    /// No graph means no accesses to re-bound: only the visible constraints
+    /// and the row/frame geometry contribute to these rooms.
+    fn with_made<T>(c: &Constraints<Native>, run: impl FnOnce(&Made<'_, Native>) -> T) -> T {
+        let tech = Tech::new(descriptor("sky130A")).expect("rules");
+        let graph = request_testing::graph::Graph::default();
+        let (nodes, shape_rows, shape_frames, rows_at) = (
+            Ordered::new(),
+            Ordered::new(),
+            Ordered::new(),
+            Ordered::new(),
+        );
+        let spaced = Asked::default();
+        run(&Made {
+            constraints: c,
+            given: c.added().len(),
+            lanes: Lanes {
+                tech: &tech,
+                graph: &graph,
+                nodes: &nodes,
+                caps: Ordered::new(),
+                access_choice: Ordered::new(),
+                placed_shapes: &[],
+                placed_terminals: Ordered::new(),
+                drawn_by_layer: Ordered::new(),
+                default_space: 0,
+                spaced: &spaced,
+                shape_rows: &shape_rows,
+                shape_frames: &shape_frames,
+                rows_at: &rows_at,
+            },
+        })
+    }
+
+    fn searched(c: &Constraints<Native>, native: &Rows, hold: bool, alike: &[Vec<usize>]) -> Room {
+        with_made(c, |made| lowest_room(made, native, hold, alike))
+            .expect("room search")
+            .expect("a room diagnostic")
+    }
+
+    fn gaps(room: &Room) -> Vec<i64> {
+        assert!(room.conflict.is_none() && room.undetermined.is_none());
+        room.gaps
+            .as_ref()
+            .expect("recommended gaps")
+            .iter()
+            .map(|g| g.least)
+            .collect()
+    }
+
+    fn conflict(terms: &[(&str, i64)]) -> Conflict {
+        // The supplied diagnostic terms determine eligibility. Room
+        // reconstruction uses its constraints, not this conflict's sum.
+        Conflict {
+            rows: vec![Row::new(terms, 1, None, "failed relation")],
+            grid: 5,
+            factors: None,
+            of: 1,
+            stopped: String::new(),
+            off_grid: false,
+            chooses: false,
+        }
+    }
+
+    #[test]
+    fn a_room_is_offered_only_for_coordinates_or_cell_edges_that_gaps_can_move() {
+        for framed in [false, true] {
+            let native = if framed { frames() } else { stack() };
+            let c = constraints(&native);
+            for name in [
+                "p.y", "$top", "$bottom", "p.x", "$left", "$right", "$row.y", "$row.x", "$frame.y",
+            ] {
+                let found = with_made(&c, |made| {
+                    reported(made, &native, &conflict(&[(name, 1)]), &[])
+                })
+                .expect("diagnostic");
+                // Vertical coordinates/edges can change in a stack;
+                // frames additionally move horizontal coordinates/edges.
+                // Row/frame offsets carry no axis, even if named x or y.
+                let eligible = matches!(name, "p.y" | "$top" | "$bottom")
+                    || (framed && matches!(name, "p.x" | "$left" | "$right"));
+                assert_eq!(found.is_some(), eligible, "{name}, framed={framed}");
+                if let Some(room) = found {
+                    assert_eq!(
+                        gaps(&room),
+                        if framed {
+                            vec![200, 200]
+                        } else {
+                            vec![240, 160]
+                        }
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn holding_the_pinned_gap_puts_extra_room_in_the_free_gap() {
+        let native = stack();
+        let mut c = constraints(&native);
+        difference(
+            &mut c,
+            "$row.lower",
+            "$row.upper",
+            1700,
+            "1000 more than placed",
+        );
+        let held = searched(&c, &native, true, &[]);
+        let free = searched(&c, &native, false, &[]);
+        // U>=1700, M>=300, U-M>=400. Held: U-M=400, hence
+        // (U,M)=(1700,1300). Free: M is minimized after U, hence
+        // (1700,300). Envelope gaps add the offset increments.
+        assert_eq!(gaps(&held), [240, 1160]);
+        assert!(held.widens());
+        assert_eq!(gaps(&free), [1240, 160]);
+        assert!(!free.widens());
+        let reported = with_made(&c, |made| {
+            reported(made, &native, &conflict(&[("p.y", 1)]), &[])
+        })
+        .expect("reported room")
+        .expect("room");
+        assert_eq!(reported, held);
+    }
+
+    #[test]
+    fn span_is_minimized_before_the_bottom_up_row_ties() {
+        let native = stack();
+        let mut c = constraints(&native);
+        c.reflected(
+            "$row.upper",
+            "$row.middle",
+            3000,
+            "upper plus middle",
+            &[],
+            &[],
+            "",
+        )
+        .expect("sum on grid");
+        let room = searched(&c, &native, false, &[]);
+        // U+M=3000 and U-M>=400 imply U>=1700. Equality is
+        // attained at M=1300: both move up 1000. Minimizing M first
+        // would choose M=300,U=2700, an unnecessarily tall stack.
+        assert_eq!(gaps(&room), [240, 1160]);
+    }
+
+    #[test]
+    fn the_lowest_moved_frame_envelope_decides_the_room_span() {
+        let native = frames();
+        let mut c = constraints(&native);
+        c.reflected(
+            "$row.left_bottom",
+            "$row.right_bottom",
+            -1200,
+            "600 more depth",
+            &[],
+            &[],
+            "",
+        )
+        .expect("sum on grid");
+        let room = searched(&c, &native, false, &[]);
+        // Downward moves l,r>=0 sum to 600. The bottom envelopes are
+        // -800-l and -400-r, so the depth is max(800+l,400+r).
+        // With r=600-l this is max(800+l,1000-l), uniquely minimized
+        // at l=100,r=500, depth 900. Ignoring span and minimizing the
+        // first row's move picks l=0,r=600, depth 1000; using row bottoms
+        // instead balances l=r=300, depth 1100. The frame width stays
+        // least, so its 900 nm horizontal gap is unchanged.
+        assert_eq!(gaps(&room), [300, 700]);
+        assert!(room.framed);
+        assert_eq!(room.frames.len(), 1);
+        assert_eq!((room.frames[0].placed, room.frames[0].least), (900, 900));
+    }
+
+    #[test]
+    fn no_gap_can_fix_three_inconsistent_relations() {
+        let native = stack();
+        let mut c = constraints(&native);
+        difference(&mut c, "$zero", "a", 100, "a at least 100");
+        difference(&mut c, "$zero", "b", 0, "b nonnegative");
+        c.reflected("a", "b", 50, "a plus b is 50", &[], &[], "")
+            .expect("reflection");
+        let room = searched(&c, &native, false, &[]);
+        assert!(room.gaps.is_none() && room.undetermined.is_none());
+        let found = room.conflict.expect("conflict whatever the gaps");
+        // a+b>=100 contradicts a+b=50. Each of the three units is
+        // necessary: after removing it, respectively (a,b)=(50,0),
+        // (100,-50), or (100,0) is a witness (in 5 nm grid units below).
+        // The reported units must still contradict each other: a reason
+        // alone would also accept a weakened bound or half the equality.
+        assert_eq!(found.rows.len(), 3);
+        for (reason, terms, lower, upper) in [
+            ("a at least 100", vec![("a".into(), 1)], 20, None),
+            ("b nonnegative", vec![("b".into(), 1)], 0, None),
+            (
+                "a plus b is 50",
+                vec![("a".into(), 1), ("b".into(), 1)],
+                10,
+                Some(10),
+            ),
+        ] {
+            let row = found.rows.iter().find(|r| r.reason == reason).unwrap();
+            assert_eq!((&row.terms, row.lower, row.upper), (&terms, lower, upper));
+        }
+        for (removed, point) in [
+            ("a at least 100", [10, 0]),
+            ("b nonnegative", [20, -10]),
+            ("a plus b is 50", [20, 0]),
+        ] {
+            for row in found.rows.iter().filter(|r| r.reason != removed) {
+                let value: i64 = row
+                    .terms
+                    .iter()
+                    .map(|(n, k)| {
+                        k * match n.as_str() {
+                            "a" => point[0],
+                            "b" => point[1],
+                            _ => panic!("unexpected term {n}"),
+                        }
+                    })
+                    .sum();
+                assert!(value >= row.lower && row.upper.is_none_or(|u| value <= u));
+            }
+        }
+    }
+
+    #[test]
+    fn a_room_minimum_set_by_an_auxiliary_columns_box_is_not_recommended() {
+        for framed in [false, true] {
+            let native = if framed { frames() } else { stack() };
+            let moved = if framed { "$frame.right" } else { "$row.upper" };
+            for factor in [75000, 65536] {
+                let mut c = constraints(&native);
+                c.summed(
+                    &[(moved.into(), 1), ("t".into(), -1)],
+                    50000 * 5,
+                    "offset less t",
+                    &[],
+                )
+                .expect("sum");
+                if factor == 75000 {
+                    c.summed(
+                        &[("y".into(), 1), ("t".into(), -factor)],
+                        0,
+                        "y scales t",
+                        &[],
+                    )
+                    .expect("sum");
+                } else {
+                    // Sixteen reflections y=2^16*t exercise the same
+                    // box dependence without one large coefficient.
+                    for k in 0..16 {
+                        let before = if k == 0 { "t".into() } else { format!("x{k}") };
+                        let after = if k == 15 {
+                            "y".into()
+                        } else {
+                            format!("x{}", k + 1)
+                        };
+                        c.reflected_about(
+                            &after,
+                            "$zero",
+                            &before,
+                            "twice its predecessor",
+                            &[],
+                            "",
+                        );
+                    }
+                }
+                // |y|<=2^31 implies t>=ceil(-2^31/factor). Minimizing
+                // moved chooses that negative t. Its magnitude exceeds
+                // half the box divided by factor, so no half-box witness
+                // holds the minimum even though moved itself is small.
+                let t = -(1_i64 << 31) / factor;
+                assert!(t * factor < -(1_i64 << 30));
+                assert!(50000 + t > 0);
+                let room = searched(&c, &native, false, &[]);
+                assert!(room.gaps.is_none() && room.conflict.is_none());
+                assert_eq!(room.undetermined, Some(Undetermined { names: None }));
+            }
+        }
+    }
+
+    #[test]
+    fn differences_need_a_half_box_witness_even_when_the_gaps_are_small() {
+        let native = stack();
+        for far in [None, Some(1_i64 << 30), Some((1_i64 << 30) + 1)] {
+            let mut c = constraints(&native);
+            difference(&mut c, "$zero", "$row.upper", 800, "100 more room");
+            if let Some(units) = far {
+                difference(
+                    &mut c,
+                    "$zero",
+                    "bad.y",
+                    i128::from(units) * 5,
+                    "far coordinate",
+                );
+                difference(&mut c, "bad.y", "$top", 0, "within top");
+            }
+            let room = searched(&c, &native, false, &[]);
+            if far.is_some_and(|units| units > (1_i64 << 30)) {
+                // bad.y >= (half-box+1)*grid has no witness within
+                // half-box, independent of any row offset.
+                assert!(room.gaps.is_none() && room.conflict.is_none());
+                assert_eq!(room.undetermined, Some(Undetermined { names: None }));
+            } else {
+                // U=800, M=300, L=0 meets every difference. At the
+                // boundary, bad.y=$top=half-box is still a witness.
+                assert_eq!(gaps(&room), [340, 160]);
+            }
+        }
+    }
+
+    #[test]
+    fn unanchored_row_and_frame_optima_name_their_variables_without_recommending_gaps() {
+        for (framed, past) in [(false, 0), (false, 1), (true, 0), (true, 1)] {
+            let units = (1_i128 << 30) + past;
+            let native = if framed { frames() } else { stack() };
+            let moved = if framed { "$frame.right" } else { "$row.upper" };
+            let mut c = constraints(&native);
+            difference(&mut c, "$zero", moved, units * 5, "at or past half the box");
+            c.summed(&[("z".into(), 1)], 0, "force a metric solve", &[])
+                .expect("sum");
+            let room = searched(&c, &native, false, &[]);
+            if !framed && past == 0 {
+                // With sums present, the metric must accept the boundary
+                // too: U=half-box*grid, M=300, so U-(M+160) is the gap.
+                let gap = i64::try_from(units * 5).unwrap() - 460;
+                assert_eq!(gaps(&room), [gap, 160]);
+                continue;
+            }
+            assert!(room.gaps.is_none() && room.conflict.is_none());
+            // Frame width=right+100 nm: at the boundary only width is
+            // unanchored; one step past, both width and offset are.
+            let expected = match (framed, past) {
+                (true, 0) => vec!["$width".into()],
+                (true, _) => vec!["$frame.right".into(), "$width".into()],
+                _ => vec!["$row.upper".into()],
+            };
+            assert_eq!(
+                room.undetermined,
+                Some(Undetermined {
+                    names: Some(expected)
+                })
+            );
+        }
+    }
+
+    #[test]
+    fn reflected_gaps_keep_the_equality_unit_in_the_pinned_conflict() {
+        let mut native = stack();
+        // Give the two gaps equal 240 nm baselines.
+        native.rows[1].offset = 380;
+        native.rows[1].envelope.y0 = 380;
+        native.least = vec![320, 380];
+        native.stated = vec![::placed::Gap::Pinned(240), ::placed::Gap::AtLeast(240)];
+        let mut c = constraints(&native);
+        difference(
+            &mut c,
+            "$row.lower",
+            "$row.middle",
+            480,
+            "two tracks need 340 nm",
+        );
+        let room = searched(&c, &native, true, &[vec![0, 1]]);
+        assert!(room.gaps.is_none() && room.undetermined.is_none());
+        let found = room.conflict.expect("pinned image cannot widen");
+        let reasons: BTreeSet<&str> = found.rows.iter().map(|r| r.reason.as_str()).collect();
+        let equality = "the gap upper to middle as wide as middle to lower, its image under the picture's symmetry";
+        // M>=480; the pinned upper gap gives U-M=320; equal envelope
+        // gaps give U-2M=-60. Together the last two fix M=380.
+        assert_eq!(
+            reasons,
+            BTreeSet::from([
+                "two tracks need 340 nm",
+                "upper above middle as placed, pinned",
+                equality
+            ])
+        );
+        // An equality is one unit with both bounds. Only U-2M>=-60
+        // admits U=800,M=480 with both other units, so reasons and
+        // removal witnesses alone cannot establish the contradiction.
+        let equalities: Vec<_> = found.rows.iter().filter(|r| r.reason == equality).collect();
+        assert_eq!(equalities.len(), 1);
+        assert_eq!(
+            equalities[0].terms,
+            vec![("$row.upper".into(), 1), ("$row.middle".into(), -2)]
+        );
+        assert_eq!((equalities[0].lower, equalities[0].upper), (-12, Some(-12)));
+        // Remove track bound: U=700,M=380. Remove pinned upper bound:
+        // U=900,M=480. Remove the whole equality: U=800,M=480.
+        for (removed, u, m) in [
+            ("two tracks need 340 nm", 700, 380),
+            ("upper above middle as placed, pinned", 900, 480),
+            (equality, 800, 480),
+        ] {
+            for row in &found.rows {
+                let value: i64 = row
+                    .terms
+                    .iter()
+                    .map(|(n, k)| {
+                        k * match n.as_str() {
+                            "$row.upper" => u / 5,
+                            "$row.middle" => m / 5,
+                            _ => panic!("unexpected term {n}"),
+                        }
+                    })
+                    .sum();
+                assert_eq!(
+                    value >= row.lower && row.upper.is_none_or(|v| value <= v),
+                    row.reason != removed
+                );
+            }
+        }
+        // Freeing the pinned gap lets both images become 340 nm.
+        assert_eq!(
+            gaps(&searched(&c, &native, false, &[vec![0, 1]])),
+            [340, 340]
+        );
+    }
+}
