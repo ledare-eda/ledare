@@ -1019,8 +1019,8 @@ any decision in [decisions/](../decisions/); git keeps this list's history.
   expansion read rather than its kind.
 
 - **Two room solvers** (!217, !220). So that every one-frame layout's room is
-  what it was, the lowering (`least_gaps.py`) finds the frames' room by
-  `_frames_room` beside `lowest_room`, which solves by differences' least values
+  what it was, the lowering (the crate `least_gaps`) finds the frames' room by
+  `frames_room` beside `lowest_room`, which solves by differences' least values
   where it can, where the frames' room always runs the metric solve, as its
   objective needs sums. A fix in one solver misses the other. *Proposal:* one
   solver, a one-frame layout being one frame, in a change that may move

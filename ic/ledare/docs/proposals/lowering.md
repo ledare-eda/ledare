@@ -18,11 +18,11 @@ is discrete; ...", "The lowering decides every open choice inside one solve,
 here too: the solve's limits on its work, not its time ("Without a lockfile"), a
 lockfile only if a block needs it (step 7), and each kind's default, the solve's
 choice under the contract's objective ("Open choices"). The rest is decided as
-each step records it in decisions/authored_routing.md. Steps 9 to 11, proposed,
-come before step 6: the lowering's input and result as protobuf messages, so
-that it could run as a program of its own, on an IR that its clients expand into
-alike ("A program on a general IR"). After step 11 the lowering moves to Rust as
-that program ([lowering_in_rust.md](lowering_in_rust.md)), and step 6 comes
+each step records it in decisions/authored_routing.md. Steps 9 to 11 were done
+before step 6: the lowering's input and result as protobuf messages, so that it
+could run as a program of its own, on an IR that its clients expand into alike
+("A program on a general IR"). After step 11 the lowering moved to Rust as that
+program ([done/lowering_in_rust.md](done/lowering_in_rust.md)), and step 6 comes
 after that swap, written once in Rust (lowering_in_rust.md's Decided, 12).
 
 The lowering (`ic/ledare/layout/routing/lowering/`) binds a routing graph, the
@@ -163,15 +163,15 @@ The loops, by count, and CPU seconds:
 - **Arrays' re-solves**: `_lower_clustered`'s solves again for the gaps that its
   cuts' clusters ask: none in any of the 59 layouts.
 
-The loops take the time, not the solver. `draw`'s repeats are 95 % of the folded
-cascode's drawing and 15 to 75 % of the other pictures'. HiGHS takes 2 to 32 %
-of the CPU; the rest is Python, spread over the lowering's constraints, its
-separation proof and its check of the differences' cycles, no function over 9 %
-of cProfile's own time on the folded cascode. None of today's solves branched:
+The loops took the time, not the solver. `draw`'s repeats were 95 % of the
+folded cascode's drawing and 15 to 75 % of the other pictures'. HiGHS took 2 to
+32 % of the CPU; the rest was Python, spread over the lowering's constraints,
+its separation proof and its check of the differences' cycles, no function over
+9 % of cProfile's own time on the folded cascode. None of those solves branched:
 of the 17,885 solves of the 55 layouts that route, none took more than one node,
 which says nothing of a solve with the loops' choices inside it (below). The
-largest, four of 1.1 to 1.2 s, find the rooms by which `draw` widens the folded
-cascode's rows, the rows' offsets free; its median solve takes 4.9 ms.
+largest, four of 1.1 to 1.2 s, found the rooms by which `draw` widened the
+folded cascode's rows, the rows' offsets free; its median solve took 4.9 ms.
 
 By kind:
 
@@ -571,8 +571,8 @@ only if stating choices in the layout file isn't enough for some block.
 
 ## The files
 
-All of the lowering's code moves into one directory, a `lowering/` package in
-`ic/ledare/layout/routing/`, in step 8:
+Step 8 gathered the Python lowering into one directory, a `lowering/` package in
+`ic/ledare/layout/routing/`, before its port to Rust:
 
 - lowering.py, split by responsibility into modules: the passes and the one
   solve's assembly; the open choices (the vias' rooms, the pads' sides, the
@@ -594,16 +594,16 @@ All of the lowering's code moves into one directory, a `lowering/` package in
   `ic/ledare/layout/`), and the lowering's fixtures and corpora
   (cluster_cases.py, notch_case.py, the metric's cases and corpus).
 
-The package's modules: passes.py and assembly.py, with reading.py, what a
-lowering reads of its graph, and graph_footprints.py, the graph's footprints and
-relations in its solve; the open choices, via_choices.py, via_rows.py, sides.py
-and open_orders.py; the techniques, spacings.py, widths.py, keep_off.py and
-array_rule.py; row_places.py and least_gaps.py, the rows' and frames' places and
-the room that a failure reports; realization.py and cuts.py; proofs.py;
-graph_rows.py, what the IR states as rows of the solve; graph_order.py,
-placing.py and results.py.
+The package's Python modules were passes.py and assembly.py, with reading.py,
+what a lowering reads of its graph, and graph_footprints.py, the graph's
+footprints and relations in its solve; the open choices, via_choices.py,
+via_rows.py, sides.py and open_orders.py; the techniques, spacings.py,
+widths.py, keep_off.py and array_rule.py; row_places.py and least_gaps.py, the
+rows' and frames' places and the room that a failure reports; realization.py and
+cuts.py; proofs.py; graph_rows.py, what the IR states as rows of the solve;
+graph_order.py, placing.py and results.py.
 
-What stays:
+What stayed outside the package:
 
 - the IR (graph.py, orders.py, transforms.py, in a library of its own,
   `//ic/ledare/layout/routing:ir`), as the lowering's input, and the pictures
@@ -619,10 +619,16 @@ What stays:
 
 The targets: no module over about 1,500 lines, and no function over about 100.
 `assembly.lower` (`_lower` before the package) and every other function over 100
-lines is broken up. A split by lines alone would keep the coupling of the loops
+lines was broken up. A split by lines alone would keep the coupling of the loops
 that steps 3 and 5 removed, so it comes after step 5, and before steps 6 and 7
-(step 8). Step 11 adds graph.proto to the IR's library, and lowering.proto, the
-program's binary and the requests' corpus to the package.
+(step 8). Step 11 added graph.proto to the IR's library, and lowering.proto, the
+program's binary and the requests' corpus to the package. The port to Rust
+([done/lowering_in_rust.md](done/lowering_in_rust.md)) made each of the
+package's modules above a crate of its name, the native solver's binding and
+stub and the curated corpus went with the Python, and the package's Python is
+the face of the contract: the requests' and the results' records (request.py,
+rows.py, results.py, failures.py, metric.py's errors and their formatters) and
+their messages (messages.py, rows_messages.py).
 
 ## Steps
 
@@ -904,7 +910,7 @@ the loop did, and its goldens move with it.
       requests and the room, failures included; and a full recording of every
       block's requests and the lowering's tests', made on demand outside the
       source tree, for the port to Rust
-      ([lowering_in_rust.md](lowering_in_rust.md)).
+      ([done/lowering_in_rust.md](done/lowering_in_rust.md)).
 
     Status: the order completion's rule is a field of the request
     (`Request.completion`), the IR's or the IR's reversed, which the caller's
@@ -930,44 +936,65 @@ the loop did, and its goldens move with it.
     requests that requests_test's solves give. The decision's offsets stay keyed
     by the lowering's variables (`$row.<row>`, `$frame.<frame>`), as the code
     holds them; keying them by row and by frame, which would name the client's
-    objects, waits for the port ([lowering_in_rust.md](lowering_in_rust.md),
-    "Deferred until after the swap"). The room's request, a conflict with its
-    rows, a room and what a drawing drew are messages too, the rows' axes and
-    edges among them, which their terms give and the way back checks. So is a
-    failure that a request raised (`Failure`): those that the lowering holds as
-    records by their fields, and the others by their text and kind, a refusal of
-    the request, geometry left undetermined, a fault of the solver's or the
+    objects, is deferred to step 12 below. The room's request, a conflict with
+    its rows, a room and what a drawing drew are messages too, the rows' axes
+    and edges among them, which their terms give and the way back checks. So is
+    a failure that a request raised (`Failure`): those that the lowering holds
+    as records by their fields, and the others by their text and kind, a refusal
+    of the request, geometry left undetermined, a fault of the solver's or the
     lowering's (`Fault`), or a cell's or the PDK descriptor's error of the
     request's values; raised again, each is of the class that the lowering
     raised, with the same text. Any other exception is a bug's, which no failure
-    holds. The program is `lower` (lower.py, routing.md's "Lowering a request"),
-    which reads any of the four requests (`LoweringRequest`) and writes the
-    entry's result or failure (`Result`), its exit statuses numbered as the
-    solver kernel's: 0 for a result, a failure among them; 1 for a malformed
-    request, one that the messages can't carry among them; 2 for a wrong command
-    line; 3 for a bug, an exception that is none of the lowering's failures,
-    with no result; and 4 for its own I/O. lower_test holds it to the library on
-    the lowering's own requests, and runs it once as a program. The corpus is
+    holds. The program is `lower` (lower.py before the port to Rust,
+    routing.md's "Lowering a request"), which reads any of the four requests
+    (`LoweringRequest`) and writes the entry's result or failure (`Result`), its
+    exit statuses numbered as the solver kernel's: 0 for a result, a failure
+    among them; 1 for a malformed request, one that the messages can't carry
+    among them; 2 for a wrong command line; 3 for a bug, an exception that is
+    none of the lowering's failures, with no result; and 4 for its own I/O.
+    Before the port, lower_test held it to the library on the lowering's own
+    requests, and ran it once as a program. The corpus was
     lowering_corpus.proto's entries, each the requests that one case's lowerings
     made, in their order, as the program reads them. The curated corpus
     (`routing/lowering/corpus/`, 14 entries of 23 requests, 392 KB), of Ledare's
     own tests and fixtures, one for each path of the program that a small
-    request reaches without a patch, is checked in, each request's PDK
-    descriptor named alone, which a build step fills in from the tree's
-    (`:corpus_whole`); lowering_corpus_test lowers each request through the
+    request reaches without a patch, was checked in, each request's PDK
+    descriptor named alone, which a build step filled in from the tree's
+    (`:corpus_whole`); lowering_corpus_test lowered each request through the
     program and through the library for the same results, of the kinds that its
     case is there for. The full recording of every layout's requests and the
     lowering's and the pictures' tests', whole, is made on demand by
     `//ic/framework_tests:lowering_requests_record`, outside the source tree,
-    and its `--compare` lowers each request both ways: of 2,262 requests, all
-    gave the same results. Step 11 is done. The curated corpus and its test, and
-    the recorder's `--curated` and `--compare`, went with the port's comparisons
-    ([lowering_in_rust.md](lowering_in_rust.md), step 10c).
+    and its former `--compare` lowered each request both ways: of 2,262
+    requests, all gave the same results. Step 11 is done. The curated corpus and
+    its test, and the recorder's `--curated` and `--compare`, went with the
+    port's comparisons ([done/lowering_in_rust.md](done/lowering_in_rust.md),
+    step 10c).
 
-Steps 9 to 11 come after step 8. Step 6, which reports each open choice's value
-as a field of their result, by the graph's names, comes after the lowering's
-swap to Rust, written there once ([lowering_in_rust.md](lowering_in_rust.md),
-Decided, 12).
+12. **The changes that the port to Rust deferred,** each written once, in Rust
+    ([done/lowering_in_rust.md](done/lowering_in_rust.md), "Deferred until after
+    the swap"):
+
+    - **A stated order that the decide pass's differences rule out.** Where
+      every relation of a stated order's pair is ruled out by the decide pass's
+      differences, the decide pass drops the order, and the lowering fails only
+      in the drawing request. Stating it late in the decide pass (`choose=True`)
+      would make the first request fail and name the order. It moves only
+      lowerings that fail either way, their messages, rooms and failing models,
+      and no successful layout's model or cell; room_test's case of two tap rows
+      on sky130A shows it.
+    - **A decision's offsets by row and by frame.** `Decision.offsets`, and
+      lowering.proto's `Offset`, key each row's offset and each frame's across
+      by the lowering's variable (`$row.<row>`, `$frame.<frame>`), which the
+      drawing request reads back by building the key. Two fields, the rows'
+      offsets by row and the frames' by frame, would name the client's objects,
+      not the lowering's variables. It changes the decision's code and message,
+      and no model or cell.
+
+Steps 9 to 11 come after step 8, and step 12 after the swap. Step 6, which
+reports each open choice's value as a field of their result, by the graph's
+names, comes after the lowering's swap to Rust, written there once
+([done/lowering_in_rust.md](done/lowering_in_rust.md), Decided, 12).
 
 ## Open questions
 

@@ -1696,9 +1696,15 @@ OR-Tools asks newer releases, are pinned at the repository's, which ngspice,
 KLayout, Magic and Tcl build with, and protobuf stays at 33.4, which a patch
 lets OR-Tools build with. A transition (third_party/ortools/native.bzl) builds
 OR-Tools' targets, and the code that uses them, optimized and as C++20, whose
-other C++ builds as C++17 at the default mode; those targets are compatible with
-that configuration alone, so that `bazel build //...` reaches them through the
-transition, and lint's configuration sets its flag, so that clang-tidy reads
+other C++ builds as C++17 at the default mode. The code that uses them is the
+solver's C++ (routing/lowering/cpsat.h and its C ABI), the pin's reproducers
+(third_party/ortools/reproducers_test.cc), and the Rust that links the solver,
+the lowering's program and the crates' tests that solve, which native.bzl's
+`native_binary` and `native_test` build there; `native_clippy` checks such a
+target's Rust there for `--config=lint`, as lint's own configuration builds
+OR-Tools' C++ as C++17, which it doesn't build in. Those targets are compatible
+with that configuration alone, so that `bazel build //...` reaches them through
+the transition, and lint's configuration sets its flag, so that clang-tidy reads
 them. A cold build of CP-SAT's library took 67 s on 32 cores, 1,858 s of its
 actions, and 3 s from the disk cache. The patches, the reproducers of the issues
 whose fixes the pin holds, and when to move it are in
@@ -1803,31 +1809,29 @@ the repository's own that a crate builds from, its dependencies' whatever their
 package, so that mirrored_test reads all that each extension links
 (layout_library.md, "A value type's data may be in both languages, ..."). Each
 extension has a Python test in its package, which imports it as a layout's
-program would. Built optimized, as CP-SAT's binding is, in a configuration of
-its own unless the build is optimized itself, an extension adds `<module>.so`
-and its stub to a program's runfiles, and nothing else. Each piece brought its
-crate when it moved, and its Python calls it (layout_library.md, "A ported
-piece's Python holds its Rust value and keeps its API, ..."); rows.md's "The
-rows' placement is a package of its own, ..." lists the crates and what each
-extension links. Two extensions, as the Bazel targets are kept apart
-(proposals/done/rows_in_rust.md, "The extension"): `ic.ledare.layout._core`
-(//ic/ledare/layout:core_extension), which the routing lowering may import, with
-the helpers that the lowering shares with `Layout`, the checks and the pictures
-(proposals/lowering_in_rust.md, "Helpers outside the package"), and
-`ic.ledare.layout.rows._placement`
+program would. Built optimized, in a configuration of its own unless the build
+is optimized itself, an extension adds `<module>.so` and its stub to a program's
+runfiles, and nothing else. Each piece brought its crate when it moved, and its
+Python calls it (layout_library.md, "A ported piece's Python holds its Rust
+value and keeps its API, ..."); rows.md's "The rows' placement is a package of
+its own, ..." lists the crates and what each extension links. Two extensions, as
+the Bazel targets are kept apart (proposals/done/rows_in_rust.md, "The
+extension"): `ic.ledare.layout._core` (//ic/ledare/layout:core_extension), which
+the lowering's records and conversions (`routing/lowering:lowering`) may import,
+with the helpers whose crates the lowering's program links and `Layout`, the
+checks and the pictures call through it (proposals/done/lowering_in_rust.md,
+"Helpers outside the package"), and `ic.ledare.layout.rows._placement`
 (//ic/ledare/layout/rows:placement_extension), the placement's stages and its
-entry, `place`, which it may not: the lowering's records and conversions
-(`routing/lowering:lowering`) depend on no module of the rows but rows:placed.
-The second links its own copy of the first's crates that it reads, and no Rust
-value crosses between them. *Rejected:* nanobind, as CP-SAT's binding used (the
-code behind it is Rust, as the Stick front end is, which reads the rows' crates
-too); PyO3 from crate_universe (its build scripts would need the annotations
-that the module's own crates carry); stubs written by hand, with a test that
-holds them to the extension (as `_cpsat.pyi`'s was; stubgen's are what the
-extension defines, its doc comments among them); an unoptimized extension in a
-fastbuild build (the rules and the spacing are called often and in small
-pieces); one extension (the lowering would carry the placement); a wheel built
-outside Bazel, by maturin.
+entry, `place`, which they may not: they depend on no module of the rows but
+rows:placed. The second links its own copy of the first's crates that it reads,
+and no Rust value crosses between them. *Rejected:* nanobind (the code behind it
+is Rust, as the Stick front end is, which reads the rows' crates too); PyO3 from
+crate_universe (its build scripts would need the annotations that the module's
+own crates carry); stubs written by hand, with a test that holds them to the
+extension (stubgen's are what the extension defines, its doc comments among
+them); an unoptimized extension in a fastbuild build (the rules and the spacing
+are called often and in small pieces); one extension (the lowering's records
+would carry the placement); a wheel built outside Bazel, by maturin.
 
 **ngspice built from source by Bazel.** Hermetic, relocatable, and usable with
 remote execution. Includes KLU and OSDI.

@@ -192,8 +192,8 @@ against their blocks.
      size, what the lowering's discovery opened, and where each track, wire and
      column stands, by the diagram's labels, which the expansion's index
      (`Expanded.frames`) gives; its objective's levels and its CP-SAT work are
-     fields that stay unset until the lowering returns them, after its port
-     (lowering_in_rust.md, "Decided", 12).
+     fields that stay unset until the lowering returns them (lowering.md, step
+     6).
 
    6b. **The search for a better track order,** which the designer runs, never
    part of a build (stick_format.md, "Searching for a better track order";
@@ -289,7 +289,7 @@ against their blocks.
 
 8. **A column held within its bands' ends, and a strap's landing at its rail's
    end,** once the lowering's IR holds the two relations, which the lowering
-   adds after its port to Rust:
+   adds in Rust:
 
    - one that keeps an item within an object's x-extent
      (decisions/authored_routing.md, "A column written within a band's ends is
@@ -363,8 +363,8 @@ A program, `stick_expand`, reads a variant's files as step 1's
 `stick_declarations` and `stick_check` read them, and the placed rows, and
 writes the `Expanded`, or the diagnostics at their places and exits 1, so that
 the expansion is a step with protobuf in and out, as the lowering is
-(lowering_in_rust.md, "The program"), and the harness and later the framework
-reach it through that contract ([Open questions](#open-questions)).
+(done/lowering_in_rust.md, "The program"), and the harness and later the
+framework reach it through that contract ([Open questions](#open-questions)).
 
 ### Naming
 
@@ -659,12 +659,11 @@ the seven from theirs, which 2c builds and every later MR runs:
   on gives its table in its description.
 
 The harness reaches the lowering only through routing/lowered.py, whose `lower`
-builds the request from the layout's snapshot and, after the lowering's swap to
-Rust, sends it to the `lower` program (lowering_in_rust.md, Decided, 8 and 13),
-so the swap changes nothing in it. The expansion builds the graph in Rust and
-could lower in its own process once the lowering is Rust (lowering_in_rust.md,
-"Why", "Rust's own clients"); the harness doesn't, as the cell that `finish`
-checks is a `Layout`'s.
+builds the request from the layout's snapshot and sends it to the Rust `lower`
+program (done/lowering_in_rust.md, Decided, 8 and 13). The expansion builds the
+graph in Rust and could call the lowering's crates in its own process
+(done/lowering_in_rust.md, "Why", "Rust's own clients"); the harness doesn't, as
+the cell that `finish` checks is a `Layout`'s.
 
 ### Where the tests go
 
@@ -876,10 +875,10 @@ than about 3,000 lines, as the pictures' functions that it follows are about
     today's IR holds a thing within another's bound, and the placed rows give no
     object at a row's end. The user decided (2026-11-15) that the IR gains a
     relation that holds an item within an object's x-extent, which the lowering
-    adds after its port to Rust, and that until then the expansion states
-    nothing for such a column (decisions/authored_routing.md, "A column written
-    within a band's ends is held there by the IR's own relation, not by an
-    approximation"); step 8 states it.
+    adds in Rust, and that until then the expansion states nothing for such a
+    column (decisions/authored_routing.md, "A column written within a band's
+    ends is held there by the IR's own relation, not by an approximation"); step
+    8 states it.
 
   With `orders` gone from what the harness leaves out, of its 20 variants the
   buck stage's on sky130A and the mirror bank's on both PDKs pass `finish`, DRC
@@ -1249,11 +1248,12 @@ not everything that it draws.
   `stick_expand` on the rows that it placed, as it will run `lower`, which the
   harness does.
 - **The expansion as a program or as an extension.** Proposed: a program,
-  `stick_expand`, protobuf in and out, as the lowering is (lowering_in_rust.md,
-  Decided, 8 and 13) and step 1's `stick_declarations` is, so that it is a step
-  that users can compose; a process costs little beside a lowering. The other
-  way, a PyO3 extension of its own, called in the harness's process, would save
-  the process and its files; the rows' placement is called so (`_placement`).
+  `stick_expand`, protobuf in and out, as the lowering is
+  (done/lowering_in_rust.md, Decided, 8 and 13) and step 1's
+  `stick_declarations` is, so that it is a step that users can compose; a
+  process costs little beside a lowering. The other way, a PyO3 extension of its
+  own, called in the harness's process, would save the process and its files;
+  the rows' placement is called so (`_placement`).
 
 ## Not chosen
 

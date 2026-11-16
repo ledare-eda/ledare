@@ -10,8 +10,8 @@ of its own, ..." lists the crates and the extensions),
 [decisions/layout_library.md](../../decisions/layout_library.md) (the port's
 state, and "A value type's data may be in both languages, ...") and
 decisions/pdks_and_tools.md (the extensions' build). The rest of the core moves
-later ([Open questions](#open-questions)), the lowering as
-[lowering_in_rust.md](../lowering_in_rust.md) proposes.
+later ([Open questions](#open-questions)); the lowering moved as
+[lowering_in_rust.md](lowering_in_rust.md) records.
 
 Built, MR by MR:
 
@@ -56,8 +56,9 @@ What changed from the plan:
   them, with their words, as a request may come from a writer other than
   Python's, such as the Stick front end.
 - **`rows:placed`'s logic is a crate of its own, `placed`,** which `_core`
-  links, as the lowering may import `_core` but not `_placement`, and the rows'
-  crate links too; with it a pin's landing window (`vertical_window`).
+  links, as the lowering's Python records may import `_core` but not
+  `_placement`, and the rows' crate links too; with it a pin's landing window
+  (`vertical_window`).
 - **CPython's set order and words.** Where Python's placement iterated a set of
   ints, the crate takes CPython's set order (`text::set_order`), and it writes a
   str as Python's repr does, by tables of the hermetic interpreter's Unicode,
@@ -113,9 +114,9 @@ Each piece moves to Rust once, and every Python caller calls it there:
 | The rules (`Tech`) | tech.py, and what of ic/ledare/pdk/pdk.py and figures.py it reads | `Layout`, the lowering, `finish` and the checks |
 | The spacing | spacing.py | the lowering's proofs, orders and sides; abutment.py; `Layout` |
 | Geometry's algorithms over many rectangles | geometry.py's `encloses`, `union_area`, `covered`, `within`, `regions`, `Region`, `joined` | the devices' drawing, the tap distance and the rows; the lowering, connectivity, extraction, the fill, latchup.py and the checks |
-| The devices' drawing | primitives.py, mos.py, passives.py | the lowering's vias' pads (`primitives.via`, routing/lowering/graph_footprints.py); `Layout`'s resistors, capacitors, capacitor units, diodes and substrate taps (`mos.tap_row`); techniques.py's and sign-off's fixtures' `mos.dimensions`; sign-off's `source_taps`, which draws rows and taps again (`mos.tap_row`, `mos.Row`, `mos.Group`) |
+| The devices' drawing | primitives.py, mos.py, passives.py | the lowering's vias' pads (the crates `devices` and `graph_footprints`); `Layout`'s resistors, capacitors, capacitor units, diodes and substrate taps (`mos.tap_row`); techniques.py's and sign-off's fixtures' `mos.dimensions`; sign-off's `source_taps`, which draws rows and taps again (`mos.tap_row`, `mos.Row`, `mos.Group`) |
 | The tap distance | taps/taps.py | sign-off's tap distance, tap contacts, `source_taps` and its main; latchup.py's `near_taps`, in `finish` |
-| The rows' gaps, reaches, steps and facing (`rows:placed`) | placed.py, facing.py | the lowering, which moves the rows in its solve (routing/lowering/row_places.py, rows.py) |
+| The rows' gaps, reaches, steps and facing (`rows:placed`) | placed.py, facing.py | the lowering, which moves the rows in its solve (the crates `row_places` and `rows`) |
 | The declarations' checks and the rows' patterns | rows/declarations.py, and the constructors in rows/native.py | the declarations' API (`row`, `tap`, `ring`, `frame`, `resistors`, `capacitors`); the Stick crate, which parses patterns itself today (stick/resolve.rs) |
 | The placement's stages | rows/checking, mirroring, planning, building, stacking, rings, taps and native, and native_ports.py's `vertical_window`, a pin's landing window | `Layout.place_rows`, `place_frames` and their re-placing; `source_taps` (`building.build_mos`, `shifted`, `turned`, `planning.MosRow`, `rings.Columns`, `stacking.least_gap`); latchup.py, which reads the rows' declarations; fingers_test.py (`planning.plan`) |
 
@@ -127,8 +128,8 @@ not its own code.
 
 What stays in Python, written once:
 
-- `Layout`, the lowering, connectivity and the checks: the later parts of
-  layout_library.md's port.
+- `Layout`, connectivity and the checks: the later parts of layout_library.md's
+  port. The lowering moved in [lowering_in_rust.md](lowering_in_rust.md).
 - The value types, `Rect`, `Transform`, `Shape` and `Pin`, which the extension
   takes and returns as Python's values. Their data is in Rust as well, as the
   Rust's own structs. A method of theirs that the Rust needs (`width`, `union`,
@@ -155,13 +156,13 @@ What stays in Python, written once:
 
 - **PyO3**, by rules_rust_pyo3 (`pyo3_extension`), at the version of rules_rust
   that the repository pins (0.73.0, PyO3 0.29), built for the hermetic
-  interpreter, with type stubs for ty, as the CP-SAT binding has (`_cpsat.pyi`).
-- **Split as the Bazel targets are kept apart.** The lowering may read
-  `rows:placed` but not the placement (routing/lowering/imports_test), so the
-  rules, the spacing, the devices' drawing, the tap distance and `rows:placed`
-  are in one extension, and the placement's stages in another, which links the
-  first's crates. Rust values never cross from one extension to the other: they
-  exchange Python's values or messages.
+  interpreter, with type stubs for ty.
+- **Split as the Bazel targets are kept apart.** The lowering's Python records
+  and conversions may read `rows:placed` but not the placement, so the rules,
+  the spacing, the devices' drawing, the tap distance and `rows:placed` are in
+  one extension, and the placement's stages in another, which links the first's
+  crates. Rust values never cross from one extension to the other: they exchange
+  Python's values or messages.
 - **Calls stay small where Python's are today:** a rule of `Tech`, a space, a
   row drawn. Python's `Tech` keeps its own caches where a call into the
   extension costs more than it did, as the step that moves it measures.
@@ -341,11 +342,12 @@ MR 10.4. (MR 10.5, which 12 waited for, has merged.)
 
 - **The rest of the core:** connectivity, and `Layout`'s wiring and spacing,
   which layout_library.md lists. Each moves later, behind the same extension.
-  The lowering moves otherwise, once its step 11 is done: whole, as a program on
-  messages, beside its Python until a comparison holds the two alike
+  The lowering moved whole, as a program on messages; its Python and the
+  comparison that held the two alike were deleted
   ([lowering_in_rust.md](lowering_in_rust.md)).
-- **The value types in Rust for Python,** which layout_library.md lists with the
-  core. They stay Python's until the lowering moves, which makes most of them.
+- **The value types in Rust for Python:** see
+  [layout_library.md](../../decisions/layout_library.md#the-layout-library), "A
+  value type's data may be in both languages, ...", for the open question.
 
 ## Not chosen
 
@@ -369,5 +371,7 @@ MR 10.4. (MR 10.5, which 12 waited for, has merged.)
   result depend on a file outside the request.
 - **The declarations' checks made only when the rows are placed.** An error
   would then stand away from the line that wrote the row.
-- **The lowering ported at the same time.** It is being refactored (lowering.md,
-  steps 10 and 11), and its port is a step of its own of layout_library.md's.
+- **The lowering ported at the same time.** Its refactoring (lowering.md, steps
+  10 and 11) came first, and its port followed in
+  [lowering_in_rust.md](lowering_in_rust.md), as layout_library.md's entry
+  records.
