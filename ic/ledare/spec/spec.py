@@ -1276,6 +1276,28 @@ def _holding(
         )
 
 
+def _keyed(
+    values: Mapping[Any, V] | Iterable[V], start: int, name: str
+) -> list[tuple[Any, V]]:
+    """`values` by their keys: a mapping's own, other values' positions,
+    counted from `start` as `enumerate` counts; for `every` and `each`,
+    `name`, which raise for none."""
+    if isinstance(values, Mapping):
+        if start:
+            raise TypeError(
+                f"{name}: a mapping's keys name its values, and `start` numbers "
+                "the positions of other values"
+            )
+        items = list(values.items())
+    else:
+        items = [(start + n, value) for n, value in enumerate(values)]
+    if not items:
+        raise ValueError(
+            f"{name}: no values, and a check of none would pass measuring nothing"
+        )
+    return items
+
+
 @dataclass(frozen=True)
 class Every:
     """Several values, every one of which an expectation holds to its
@@ -1313,19 +1335,7 @@ def every(
     statistic that the expectation records, as the CDAC's spread at its
     end codes is 0 by the line through them; `expect`'s `holds` is
     checked on every value. `expect_true` takes `every` of conditions."""
-    if isinstance(values, Mapping):
-        if start:
-            raise TypeError(
-                "every: a mapping's keys name its values, and `start` numbers "
-                "the positions of other values"
-            )
-        items = [(str(key), value) for key, value in values.items()]
-    else:
-        items = [(str(start + n), value) for n, value in enumerate(values)]
-    if not items:
-        raise ValueError(
-            "every: no values, and a check of none would pass measuring nothing"
-        )
+    items = [(str(key), value) for key, value in _keyed(values, start, "every")]
     sampled = [isinstance(value, Estimate) for _, value in items]
     if any(sampled) and not all(sampled):
         raise TypeError(
@@ -1338,6 +1348,67 @@ def every(
             for key, value in items
         )
     )
+
+
+@dataclass(frozen=True)
+class Each:
+    """Values that expectations hold to their limits one by one, each a
+    measurement of its own, by its key (`each`)."""
+
+    values: tuple[tuple[Any, float | Estimate | Every], ...]
+
+
+def each(
+    values: Mapping[Any, float | Estimate | Every] | Iterable[float | Estimate | Every],
+    *,
+    start: int = 0,
+) -> Each:
+    """Values that `expect` holds to their limits one by one, each a
+    measurement of its own, as requirements on every output's ratio, or on
+    each code's current, state them. The label names each by its key in
+    `{}`, and a limit is a number, the same for every key, or a mapping of
+    a number to each key, its own:
+
+        ratios = {net: point.currents[net] / reference for net in nets}
+        expect(each(ratios), "ratio_{}").within_relative(weights, tolerance)
+        expect(each(curve.current_budget_a), "current_code{}", "A").at_most(limit)
+
+    A mapping's keys name its values, and other values' positions do,
+    counted from `start` as `enumerate` counts; a limit's mapping has the
+    same keys, a mapping's own or the positions, as numbers. A value may be
+    several
+    (`every`), which its measurement holds to the limit every one of:
+
+        expect(each({"dnl": every(dnl_spreads), "inl": every(inl_spreads)}),
+               "{}_3sigma", "LSB").at_most(limit)
+
+    One measurement holds values that one requirement covers alike
+    (`every`); `each` gives values that the report should name apart a
+    measurement each."""
+    return Each(tuple(_keyed(values, start, "each")))
+
+
+def _at_least(limit: float) -> measurement_pb2.Limit:
+    return measurement_pb2.Limit(at_least=limit)
+
+
+def _at_most(limit: float) -> measurement_pb2.Limit:
+    return measurement_pb2.Limit(at_most=limit)
+
+
+def _between(low: float, high: float) -> measurement_pb2.Limit:
+    if not low <= high:
+        raise ValueError(f"empty range [{low}, {high}]")
+    return measurement_pb2.Limit(between=measurement_pb2.Range(low=low, high=high))
+
+
+def _within(target: float, tolerance: float) -> measurement_pb2.Limit:
+    return _between(target - tolerance, target + tolerance)
+
+
+def _within_relative(target: float, fraction: float) -> measurement_pb2.Limit:
+    tolerance = abs(target) * fraction
+    return _between(target - tolerance, target + tolerance)
 
 
 class Expectation:
@@ -1358,8 +1429,8 @@ class Expectation:
         )
         self._every = isinstance(value, Every)
         if holds is not None:
-            for key, each in self._values:
-                _holding(each, self._named(label, key), unit, holds)
+            for key, one in self._values:
+                _holding(one, self._named(label, key), unit, holds)
         self._label = label
         self._unit = unit
         self._holds = holds_pb2.HOLDS_UNSPECIFIED if holds is None else holds
@@ -1425,35 +1496,121 @@ class Expectation:
         return passed
 
     def at_least(self, limit: float) -> bool:
-        return self._record(measurement_pb2.Limit(at_least=limit))
+        return self._record(_at_least(limit))
 
     def at_most(self, limit: float) -> bool:
-        return self._record(measurement_pb2.Limit(at_most=limit))
+        return self._record(_at_most(limit))
 
     def between(self, low: float, high: float) -> bool:
-        if not low <= high:
-            raise ValueError(f"empty range [{low}, {high}]")
-        return self._record(
-            measurement_pb2.Limit(between=measurement_pb2.Range(low=low, high=high))
-        )
+        return self._record(_between(low, high))
 
     def within(self, target: float, tolerance: float) -> bool:
         """Within `tolerance` of `target`, in absolute terms."""
-        return self.between(target - tolerance, target + tolerance)
+        return self._record(_within(target, tolerance))
 
     def within_relative(self, target: float, fraction: float) -> bool:
         """Within `fraction` of `target`, e.g. 0.05 for ±5 %."""
-        tolerance = abs(target) * fraction
-        return self.between(target - tolerance, target + tolerance)
+        return self._record(_within_relative(target, fraction))
 
 
+# A limit of expectations of values by their keys (`each`): a number, the
+# same for every key, or a mapping of a number to each key.
+_PerKey = float | Mapping[Any, float]
+
+
+class Expectations:
+    """Values' expectations, one a key, waiting for their limits (`each`),
+    each recorded as a measurement of its own, by its label with its key
+    in `{}`."""
+
+    def __init__(
+        self, values: Each, label: str, unit: str, holds: holds_pb2.Holds | None
+    ) -> None:
+        if label.count("{}") != 1:
+            raise ValueError(
+                f"{label}: a label of several values' expectations (`each`) "
+                "names each by its key in `{}`, once"
+            )
+        labels = [label.replace("{}", str(key)) for key, _ in values.values]
+        if len(set(labels)) != len(labels):
+            raise ValueError(f"{label}: two keys name one measurement, of {labels}")
+        self._label = label
+        self._expectations = [
+            (key, Expectation(value, named, unit, holds))
+            for (key, value), named in zip(values.values, labels)
+        ]
+
+    def _limit(self, limit: _PerKey, key: Any) -> float:
+        """`limit` at `key`: its own, of a mapping, or the number."""
+        if not isinstance(limit, Mapping):
+            return limit
+        if set(limit) != {key for key, _ in self._expectations}:
+            raise ValueError(
+                f"{self._label}: a limit's keys "
+                f"{sorted(map(str, limit))} aren't the values' "
+                f"{sorted(str(key) for key, _ in self._expectations)}"
+            )
+        return limit[key]
+
+    def _check(
+        self, limit: Callable[..., measurement_pb2.Limit], *bounds: _PerKey
+    ) -> bool:
+        """Checks every key's expectation against its limit, made by
+        `limit` of its `bounds`, and whether they all passed. Every key's
+        limit is made before any is recorded, so that one that can't be, as
+        an empty range, refuses the statement whole."""
+        limits = [
+            (expectation, limit(*(self._limit(bound, key) for bound in bounds)))
+            for key, expectation in self._expectations
+        ]
+        passed = [expectation._record(made) for expectation, made in limits]
+        return all(passed)
+
+    def at_least(self, limit: _PerKey) -> bool:
+        return self._check(_at_least, limit)
+
+    def at_most(self, limit: _PerKey) -> bool:
+        return self._check(_at_most, limit)
+
+    def between(self, low: _PerKey, high: _PerKey) -> bool:
+        return self._check(_between, low, high)
+
+    def within(self, target: _PerKey, tolerance: _PerKey) -> bool:
+        """Within `tolerance` of `target`, in absolute terms."""
+        return self._check(_within, target, tolerance)
+
+    def within_relative(self, target: _PerKey, fraction: _PerKey) -> bool:
+        """Within `fraction` of `target`, e.g. 0.05 for ±5 %."""
+        return self._check(_within_relative, target, fraction)
+
+
+@overload
+def expect(
+    value: Each,
+    label: str,
+    unit: str = "",
+    *,
+    holds: holds_pb2.Holds | None = None,
+) -> Expectations: ...
+
+
+@overload
 def expect(
     value: float | Estimate | Every,
     label: str,
     unit: str = "",
     *,
     holds: holds_pb2.Holds | None = None,
-) -> Expectation:
+) -> Expectation: ...
+
+
+def expect(
+    value: float | Estimate | Every | Each,
+    label: str,
+    unit: str = "",
+    *,
+    holds: holds_pb2.Holds | None = None,
+) -> Expectation | Expectations:
     """Starts an expectation on a measured value. Complete it with a limit:
 
         expect(gain_db, "dc_gain", "dB").at_least(60)
@@ -1468,6 +1625,12 @@ def expect(
 
         expect(every(c.decision_time for c in cycles), "decision_time",
                "s").at_most(limit)
+
+    Of values that the report names apart (`each`), it starts an
+    expectation of each, its label naming it by its key in `{}`, which
+    its limit holds by a number or by a mapping of one to each key:
+
+        expect(each(ratios), "ratio_{}").within_relative(weights, tolerance)
 
     `holds` says what the limit holds beside the use's requirement, a
     guideline of the PDK's that only a limit of the block's spec can hold,
@@ -1490,6 +1653,8 @@ def expect(
     the limit's upper bound; a lower one, as `between` and `within` give,
     is the spec's own.
     """
+    if isinstance(value, Each):
+        return Expectations(value, label, unit, holds)
     return Expectation(value, label, unit, holds)
 
 
@@ -1640,6 +1805,11 @@ def expect_true(condition: bool | Every, label: str) -> bool:
             "correct_decisions",
         )
     """
+    if isinstance(condition, Each):
+        raise TypeError(
+            f"{label}: a functional check holds conditions every one (`every`), "
+            "not each a measurement (`each`)"
+        )
     if not isinstance(condition, Every):
         return Expectation(1.0 if condition else 0.0, label, "").at_least(1.0)
     if any(isinstance(value, Estimate) for _, value in condition.values):

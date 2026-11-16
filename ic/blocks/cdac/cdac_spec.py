@@ -18,6 +18,7 @@ from ic.ledare.spec.spec import (
     MonteCarlo,
     Samples,
     Spec,
+    each,
     every,
     expect,
     sigma,
@@ -81,10 +82,11 @@ class CdacSpec(
         samples = [(sample.dnl(), sample.inl()) for sample in weights]
         dnl = np.array([dnl for dnl, _ in samples])
         inl = np.array([inl for _, inl in samples])
-        limit = self.requirements.max_mismatch_3sigma_lsb
         # A step's DNL is named by the code that it reaches, from 1.
-        for name, errors, first in (("dnl", dnl, 1), ("inl", inl, 0)):
-            spreads = every(
-                (3 * sigma(errors[:, k]) for k in range(errors.shape[1])), start=first
-            )
-            expect(spreads, f"{name}_3sigma", "LSB").at_most(limit)
+        spreads = {
+            "dnl": every([3 * sigma(dnl[:, k]) for k in range(dnl.shape[1])], start=1),
+            "inl": every(3 * sigma(inl[:, k]) for k in range(inl.shape[1])),
+        }
+        expect(each(spreads), "{}_3sigma", "LSB").at_most(
+            self.requirements.max_mismatch_3sigma_lsb
+        )
