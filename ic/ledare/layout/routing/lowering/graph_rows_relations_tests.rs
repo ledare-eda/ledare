@@ -1,4 +1,5 @@
-//! graph_rows.py's relations, each answer the Python's: the correspondences
+//! Run-area optima derived from end-pad unions, and parity checks of
+//! graph_rows.py's relations: the correspondences
 //! and their refusals, the reaching ends' pulls, the anchors of rails and
 //! exports, the landings that the rules keep from their tracks' cuts, the
 //! runs' least lengths, the cell's edges by the pads, the options, the rows
@@ -2727,5 +2728,27 @@ fn a_layerless_order_keeps_each_adjacent_gap_and_disjoint_scopes_add_none() {
                 .unwrap()
                 .is_empty()
         );
+    }
+}
+
+#[test]
+fn a_runs_area_rule_sets_length_and_no_area_leaves_one_grid_step() {
+    let run = seg("run", "m2", "a", "b", RIGHT, 0);
+    let pads = [s("m2", -190, -140, 190, 140)];
+    for area in [0, 144400] {
+        let mut pdk = descriptor("gf180mcuD");
+        pdk.layout
+            .get_or_insert_default()
+            .layers
+            .iter_mut()
+            .find(|l| l.name == "m2")
+            .unwrap()
+            .min_area_nm2 = area;
+        let tech = Tech::new(pdk).unwrap();
+        let length = least_length(&tech, &run, &pads, &pads, 280).unwrap();
+        // The overlapping 380-by-280 pads and the wire form a rectangle
+        // (length+380)*280. At 135 it is 144200, at 140 it is 145600.
+        // With no area rule the directed run needs just one 5 nm step.
+        assert_eq!(length, if area == 0 { 5 } else { 140 });
     }
 }

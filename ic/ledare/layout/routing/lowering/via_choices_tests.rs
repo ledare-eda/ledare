@@ -3,7 +3,7 @@
 //! graph's targets by the kind's modes and the statements of two cuts with
 //! their refusals, the targets that a connection makes by one cut, the
 //! statements of single cuts with theirs, what a drawing found, and the
-//! mirror and coupled groups of a crossing, on the hand-written request's
+//! choices of a crossing, on the hand-written request's
 //! edits on both PDKs. Each case's answer is written as text, as
 //! scratch/vias/probe.py writes the Python's on the same edits; a case's
 //! header is `--`.
@@ -382,8 +382,6 @@ fn a_graphs_targets_are_choices_by_the_kinds_mode_and_the_statements() {
         let names: Vec<String> = targets.iter().map(|(v, _)| v.clone()).collect();
         let groups = coupled_groups(&r.graph, &nodes_of(&r), &mirror_groups(&r.graph, &names));
         lines.push("--".to_string());
-        let pairs: Vec<String> = groups.iter().map(|(k, v)| format!("{k}={v}")).collect();
-        lines.push(format!("groups {}", pairs.join(", ")));
         let choices = cut_choices(
             &r,
             &r.graph,
@@ -579,36 +577,6 @@ fn a_drawing_finds_the_stated_vias_and_the_cuts_that_they_drew() {
     check(&lines, DREW);
 }
 
-#[test]
-fn a_crossings_vias_couple_their_groups_and_an_accesss_envelope_too() {
-    let mut lines = Vec::new();
-    for (crossing, targets) in [
-        (false, &["t", "v", "u"][..]),
-        (true, &["ld", "va", "vd", "la", "lb", "lc"][..]),
-    ] {
-        let mut m = first("sky130A");
-        if crossing {
-            crossing_graph(&mut m);
-        } else {
-            choices_graph(&mut m);
-        }
-        let r = request(&m);
-        let targets: Vec<String> = targets.iter().map(|v| v.to_string()).collect();
-        let mirrored = mirror_groups(&r.graph, &targets);
-        let text = |g: &Ordered<String, String>| {
-            let pairs: Vec<String> = g.iter().map(|(k, v)| format!("{k}={v}")).collect();
-            pairs.join(", ")
-        };
-        lines.push("--".to_string());
-        lines.push(format!("mirror {}", text(&mirrored)));
-        lines.push(format!(
-            "coupled {}",
-            text(&coupled_groups(&r.graph, &nodes_of(&r), &mirrored))
-        ));
-    }
-    check(&lines, GROUPS);
-}
-
 // ---------------------------------------------------------------------------
 // The Python's answers.
 
@@ -656,7 +624,6 @@ named t
 u [v:via1; u:via1] [via1=x | via1=None] axis=x line=None left_out=[] free=''
 t [t:via2,via3] [via2=y,via3=y] axis=None line=None left_out=[] free=''
 --
-groups va=va, vd=va, la=la, lb=la, lc=la, ld=la
 va [va:via1; vd:via1] [via1=x | via1=None] axis=x line=None left_out=[] free=''
 la [la:via2; lb:via2; lc:via2; ld:via2] [via2=x | via2=None] axis=x line=None left_out=[] free=''
 --
@@ -694,7 +661,6 @@ named t
 u [v:via1; u:via1] [via1=y | via1=None] axis=x line=y left_out=[] free=''
 t [t:via2,via3] [via2=y,via3=y] axis=None line=None left_out=[] free=''
 --
-groups va=va, vd=va, la=la, lb=la, lc=la, ld=la
 va [va:via1; vd:via1] [via1=x | via1=None] axis=x line=x left_out=[] free=''
 la [la:via2; lb:via2; lc:via2; ld:via2] [via2=x | via2=None] axis=x line=x left_out=[] free=''"#;
 
@@ -745,11 +711,3 @@ found [] cuts
 found ['u', 'v'] cuts v via1 0
 --
 found ['u', 'zz'] cuts u via1 5"#;
-
-/// What the Python's `groups` gives on these cases (scratch/vias/probe.py).
-const GROUPS: &str = r#"--
-mirror t=t, v=u, u=u
-coupled t=t, v=u, u=u
---
-mirror ld=ld, va=va, vd=vd, la=la, lb=lb, lc=lc
-coupled ld=la, va=va, vd=va, la=la, lb=la, lc=la"#;

@@ -1,11 +1,7 @@
-//! One lowering as far as the port goes: the single-cut pass of the
-//! reading's request (`request_testing::rich`), what it would draw, with
-//! what it found; a shape that it moves with its row past 64 bits refused,
-//! on both sides of the boundary; the room's
-//! builds of it, through its completion and with the orders that it holds
-//! stated before it; and what a ConstraintError carries, raised before the
-//! discovery and after it. Each pass's events as the passes' tests hold
-//! them to the Python's (passes_tests.rs); here what a caller reads of it.
+//! Lowering passes and selected-pad contracts: conditional geometry,
+//! returned discovery groups, native clearances, and bounded construction.
+//! The small inputs derive their optima from cut enclosures, metal area,
+//! connected components, and independently stated model-size limits.
 
 #[path = "request_testing.rs"]
 mod request_testing;
@@ -295,4 +291,1049 @@ fn the_shields_are_the_statements_of_shields() {
     ];
     assert_eq!(shields_of(&stated), [shield("s"), shield("t")]);
     assert_eq!(shields_of(&[]), Vec::<Shielded>::new());
+}
+
+// Small selected-pad inputs. No native rows are needed: the pins anchor
+// the geometry and the PDK supplies all widths, enclosures and areas.
+use request_testing::graph as g;
+use results::Way;
+
+type SmallRequest = lowering_rust_proto::ledare::lowering::Request;
+
+fn small_request() -> SmallRequest {
+    let mut m = SmallRequest {
+        rules: buffa::MessageField::some(request_testing::descriptor("gf180mcuD")),
+        completion: buffa::EnumValue::from(
+            lowering_rust_proto::ledare::lowering::request::Completion::RULE,
+        ),
+        ..Default::default()
+    };
+    let circuit = m.circuit.get_or_insert_default();
+    circuit.name = "pads".into();
+    let module = circuit.module.get_or_insert_default();
+    module.name = "pads".into();
+    module.body = Some(circuit_rust_proto::ledare::module::Body::Netlist(Box::new(
+        circuit_rust_proto::ledare::Netlist {
+            nets: vec!["x".into(), "y".into(), "other".into()],
+            ..Default::default()
+        },
+    )));
+    m.graph.get_or_insert_default();
+    m.placed.get_or_insert_default();
+    m
+}
+
+fn small_pin(m: &mut SmallRequest, name: &str, layer: &str, net: &str, rect: Rect) {
+    let s = request_testing::shape(
+        layer,
+        net,
+        request_testing::rect(rect.x0, rect.y0, rect.x1, rect.y1),
+    );
+    m.pins.push(request_testing::request_pin(name, s.clone()));
+    m.placed.get_or_insert_default().shapes.push(s);
+    m.graph
+        .get_or_insert_default()
+        .nodes
+        .push(request_testing::pin(name, name, g::pin::NativeArea::OFF));
+}
+
+fn small_via(name: &str, bottom: &str, top: &str, at: Option<&str>) -> g::Node {
+    request_testing::via(name, bottom, top, at, None)
+}
+
+fn cut_statement(m: &mut SmallRequest, names: &[&str], way: Way) {
+    use statements_rust_proto::ledare::{Statement, TwoCuts, statement::Kind, two_cuts::Axis};
+    let kind = match way {
+        Way::One => Kind::SingleCuts(Box::new(parameters_rust_proto::ledare::SingleCuts {
+            nets: vec!["x".into()],
+            at: names.iter().map(|n| (*n).into()).collect(),
+            why: Some("the selected room".into()),
+            ..Default::default()
+        })),
+        _ => Kind::TwoCuts(Box::new(TwoCuts {
+            at: names.iter().map(|n| (*n).into()).collect(),
+            along: buffa::EnumValue::from(if way == Way::X { Axis::X } else { Axis::Y }),
+            ..Default::default()
+        })),
+    };
+    m.stated.push(Statement {
+        kind: Some(kind),
+        ..Default::default()
+    });
+}
+
+fn draw_small(m: &SmallRequest) -> results::Drawn {
+    match passes::first(&request(m), &mut traces::Untraced).expect("a small drawing") {
+        passes::Lowered::Drawn(drawn) => *drawn,
+        other => panic!("no rows need moving: {other:?}"),
+    }
+}
+
+fn point_of(drawn: &results::Drawn, name: &str) -> (i64, i64) {
+    let (_, x, y) = drawn
+        .points
+        .iter()
+        .find(|(n, _, _)| n == name)
+        .expect("a point");
+    (*x, *y)
+}
+
+/// No wire on m2: both vias' pads there must meet minimum area themselves.
+/// A separate, lower m1 wire reaches the right edge, so its endpoint is
+/// controlled by the junction's pads rather than its own wire length.
+fn pad_junction() -> SmallRequest {
+    use g::boundary::Side::{LEFT, RIGHT as EDGE_RIGHT};
+    let mut m = small_request();
+    small_pin(&mut m, "a", "m1", "x", Rect::new(-120, 0, 120, 2000));
+    small_pin(
+        &mut m,
+        "b",
+        "m1",
+        "x",
+        Rect::new(-4000, -3000, -3000, -2760),
+    );
+    let graph = m.graph.get_or_insert_default();
+    graph.nodes.extend([
+        junction("j", "m2", false),
+        small_via("v1", "m1", "m2", Some("j")),
+        small_via("v2", "m2", "m3", Some("j")),
+        request_testing::boundary("w", "m3", LEFT),
+        request_testing::boundary("e", "m1", EDGE_RIGHT),
+    ]);
+    graph.segments = vec![
+        segment("rise", "m1", "a", "v1", UP, 0, false),
+        segment(
+            "back",
+            "m3",
+            "v2",
+            "w",
+            g::segment::Direction::LEFT,
+            0,
+            false,
+        ),
+        segment("out", "m1", "b", "e", RIGHT, 0, false),
+    ];
+    m
+}
+
+#[test]
+fn the_junction_edge_and_both_drawn_pads_follow_the_selected_rooms() {
+    for way in [Way::Y, Way::One] {
+        let mut m = pad_junction();
+        cut_statement(&mut m, &["v1", "v2"], way);
+        let drawn = draw_small(&m);
+        let (x, y) = point_of(&drawn, "j");
+        // gf180's cuts are 260 square with 60 enclosure on m2. Two
+        // along y: width=260+2*60=380, height=2*260+260+2*10=800.
+        // One cut: ceil(144400/280) rounded to 10 nm is 520,
+        // so 520*280=145600 meets area, while 510*280=142800 does not.
+        // Thus the right edge is max(pad.x1) = j.x + 190 or +260.
+        let (width, height) = if way == Way::Y {
+            (260 + 2 * 60, 800)
+        } else {
+            (520, 280)
+        };
+        // The boundary point is the wire centre; the drawn endcap
+        // extends half the m1 wire width beyond it to the cell edge.
+        let bbox = Rect::bounding(drawn.shapes.iter().map(|(_, s)| s.rect)).unwrap();
+        assert_eq!(bbox.x1 - x, width / 2);
+        let out = drawn.shapes.iter().find(|(o, _)| o == "out").unwrap();
+        assert_eq!(out.1.rect.x1 - x, width / 2);
+        for owner in ["v1", "v2"] {
+            let pads: Vec<_> = drawn
+                .shapes
+                .iter()
+                .filter(|(o, s)| o == owner && s.layer == "m2")
+                .collect();
+            assert_eq!(pads.len(), 1, "each selected via contributes its m2 pad");
+            assert_eq!(
+                pads[0].1.rect,
+                Rect::new(x - width / 2, y - height / 2, x + width / 2, y + height / 2)
+            );
+        }
+        assert_eq!(
+            drawn
+                .shapes
+                .iter()
+                .filter(|(_, s)| s.layer == "m2")
+                .map(|(_, s)| s.rect.width())
+                .collect::<BTreeSet<_>>(),
+            BTreeSet::from([width])
+        );
+    }
+}
+
+/// A horizontal m2 run with two via end pads. With one-cut rooms, each
+/// end contributes a 380-by-280 nm pad; the 280-wide run joins them.
+fn two_ended_run(mirrored: bool) -> SmallRequest {
+    let mut m = small_request();
+    small_pin(&mut m, "p", "m1", "x", Rect::new(-400, 0, 400, 2000));
+    let graph = m.graph.get_or_insert_default();
+    graph.nodes.extend([
+        small_via("vp", "m1", "m2", Some("p")),
+        small_via("vq", "m2", "m3", None),
+    ]);
+    graph.segments = vec![segment("run", "m2", "vp", "vq", RIGHT, 0, false)];
+    if mirrored {
+        // Pair the two ends about the native pin centre. Both cut layers
+        // use the same figures, so their selected m2 pads are identical.
+        graph.correspondences.push(g::Correspondence {
+            name: "ends".into(),
+            pairs: vec![g::Pair {
+                first: "vp".into(),
+                second: "vq".into(),
+                ..Default::default()
+            }],
+            about: buffa::MessageField::some(g::Pair {
+                first: "p".into(),
+                second: "p".into(),
+                ..Default::default()
+            }),
+            transform: buffa::EnumValue::from(g::correspondence::Transform::MIRROR_X),
+            ..Default::default()
+        });
+    }
+    m
+}
+
+fn m2_area_at(length: i64) -> i128 {
+    // The 380-by-280 end pads overlap at these lengths; the 280-wide
+    // wire stays inside their union, a rectangle (length+380) by 280.
+    i128::from(length + 380) * 280
+}
+
+#[test]
+fn a_run_meets_area_with_both_selected_end_pads_in_open_and_split_groups() {
+    let need = 144400;
+    // 520*280=145600 >= 144400, but 515*280=144200 < 144400.
+    // The first grid length meeting area is 520-380=140.
+    assert_eq!(m2_area_at(140), 145600);
+    assert!(m2_area_at(135) < need);
+    let mut drawings = Vec::new();
+    for split in [false, true] {
+        let mut m = two_ended_run(true);
+        if split {
+            cut_statement(&mut m, &["vp", "vq"], Way::One);
+        }
+        // Without the statement, a narrow native window excludes both
+        // two-cut orientations at vp, hence at both paired vias; single cuts win by
+        // feasibility. Stating the whole group must keep that optimum.
+        m.pins[0].shape.get_or_insert_default().rect =
+            buffa::MessageField::some(request_testing::rect(-250, 0, 250, 500));
+        // The supplied pin is a placement window; its source geometry
+        // is outside this unit drawing. Only routed pads contribute area.
+        m.placed.get_or_insert_default().shapes.clear();
+        let drawn = draw_small(&m);
+        assert_eq!(point_of(&drawn, "vq").0 - point_of(&drawn, "vp").0, 140);
+        assert!(drawn.cuts_chosen.iter().all(|(_, w)| *w == Way::One));
+        let rects: Vec<_> = drawn
+            .shapes
+            .iter()
+            .filter(|(_, s)| s.layer == "m2")
+            .map(|(_, s)| s.rect)
+            .collect();
+        assert_eq!(geometry::union_area(&rects), Some(m2_area_at(140)));
+        drawings.push(drawn.shapes);
+    }
+    assert_eq!(
+        drawings[0], drawings[1],
+        "pinning the chosen group keeps its geometry"
+    );
+}
+
+#[test]
+fn a_two_choice_run_has_the_derived_area_optimum_or_one_step_without_area() {
+    for area in [0, 144400] {
+        let mut m = two_ended_run(false);
+        cut_statement(&mut m, &["vp", "vq"], Way::One);
+        m.rules
+            .get_or_insert_default()
+            .layout
+            .get_or_insert_default()
+            .layers
+            .iter_mut()
+            .find(|l| l.name == "m2")
+            .unwrap()
+            .min_area_nm2 = area;
+        let drawn = draw_small(&m);
+        let length = point_of(&drawn, "vq").0 - point_of(&drawn, "vp").0;
+        // ceil_grid(144400/280 - 380)=140; without area, one grid step.
+        assert_eq!(length, if area == 0 { 5 } else { 140 });
+        assert!(m2_area_at(length) >= i128::from(area));
+    }
+}
+
+/// A collector with n vertical m1 escapes and one horizontal m2 track.
+/// Each access's envelope names all its landings, one free group. A whole
+/// single-cut statement splits its choices, while its free group stays one.
+fn collector(n: usize) -> (SmallRequest, Vec<CutChoice>) {
+    let mut m = small_request();
+    let names: Vec<String> = (0..n).map(|i| format!("v{i}")).collect();
+    for i in 0..n {
+        let x = i64::try_from(i).unwrap() * 2000;
+        small_pin(
+            &mut m,
+            &format!("p{i}"),
+            "m1",
+            "x",
+            Rect::new(x - 115, 0, x + 115, 2000),
+        );
+        let graph = m.graph.get_or_insert_default();
+        graph.nodes.push(small_via(&names[i], "m1", "m2", None));
+        graph.segments.push(segment(
+            &format!("escape{i}"),
+            "m1",
+            &format!("p{i}"),
+            &names[i],
+            UP,
+            0,
+            false,
+        ));
+        graph.accesses.push(g::NativeAccess {
+            name: format!("access{i}"),
+            pin: format!("p{i}"),
+            landing: names[i].clone(),
+            side: buffa::EnumValue::from(g::native_access::Side::UP),
+            envelope: names.clone(),
+            ..Default::default()
+        });
+        if i > 0 {
+            graph.segments.push(segment(
+                &format!("track{i}"),
+                "m2",
+                &names[i - 1],
+                &names[i],
+                RIGHT,
+                0,
+                false,
+            ));
+        }
+    }
+    let refs: Vec<_> = names.iter().map(String::as_str).collect();
+    cut_statement(&mut m, &refs, Way::One);
+    let choices = names
+        .into_iter()
+        .map(|name| {
+            CutChoice {
+                free: "collector".into(),
+                ..via_choices::one_cut(&name, &BTreeSet::from(["via1".into()]))
+            }
+            .every_way()
+        })
+        .collect();
+    (m, choices)
+}
+
+#[test]
+fn a_wholly_stated_collectors_option_and_joint_contributions_grow_affinely() {
+    let mut sizes = Vec::new();
+    for n in [3, 6, 12] {
+        let (m, choices) = collector(n);
+        let req = request(&m);
+        let tech = Tech::new(req.rules.clone()).unwrap();
+        let mut read =
+            reading::read(&req, &req.graph, &req.pins, req.objects.as_ref(), &tech).unwrap();
+        let held = reading::rows_held(&req, &read.graph, &req.pins, &read.objects, false).unwrap();
+        let mut made = assembled(
+            &mut read,
+            &held,
+            &req.pins,
+            &choices,
+            None,
+            false,
+            metric::Native,
+        )
+        .unwrap();
+        // Include the access-envelope contributions which are added after
+        // assembly, rather than counting only one helper's invocations.
+        bounds_by_option(&mut made).unwrap();
+        let rows = &made.option_rows;
+        let options: usize = rows
+            .by
+            .iter()
+            .map(|(_, os)| os.iter().map(Vec::len).sum::<usize>())
+            .sum();
+        let joint_rows: usize = rows.joint.iter().map(|(_, rs)| rs.len()).sum();
+        sizes.push([options, joint_rows, rows.joint.len()]);
+    }
+    for k in 0..3 {
+        let [a, b, c] = [sizes[0][k], sizes[1][k], sizes[2][k]];
+        // Adding six members contributes twice what adding three does;
+        // fixed endpoints may supply an intercept, so test affine O(n).
+        assert!(b >= a, "nondecreasing contributions: {sizes:?}");
+        assert_eq!(c - b, 2 * (b - a), "{sizes:?}");
+    }
+}
+
+/// Two mirrored vertical m3 tracks, lifted from m2 at both ends, with
+/// m4 lifts at the diagonally opposite ends. The extra via is disconnected
+/// from this construction and anchored on its own native pin.
+fn small_crossing() -> SmallRequest {
+    let mut m = small_request();
+    small_pin(
+        &mut m,
+        "unrelated_pin",
+        "m2",
+        "other",
+        Rect::new(-500, -6500, 500, -5500),
+    );
+    m.graph.get_or_insert_default().nodes.push(small_via(
+        "unrelated",
+        "m2",
+        "m3",
+        Some("unrelated_pin"),
+    ));
+    let mut pairs = Vec::new();
+    for (side, x, net) in [("left", -4000, "x"), ("right", 4000, "y")] {
+        for (end, y) in [("low", 0), ("high", 6000)] {
+            let name = format!("{side}_{end}");
+            let feed = format!("{name}_feed");
+            small_pin(
+                &mut m,
+                &feed,
+                "m2",
+                net,
+                Rect::new(x - 500, y - 500, x + 500, y + 500),
+            );
+            let graph = m.graph.get_or_insert_default();
+            graph.nodes.extend([
+                junction(&name, "m3", false),
+                small_via(&format!("{name}_lift"), "m2", "m3", Some(&name)),
+            ]);
+            let direction = if end == "high" {
+                UP
+            } else if side == "left" {
+                g::segment::Direction::LEFT
+            } else {
+                RIGHT
+            };
+            graph.segments.push(segment(
+                &format!("{name}_wire"),
+                "m2",
+                &format!("{name}_lift"),
+                &feed,
+                direction,
+                0,
+                false,
+            ));
+        }
+        m.graph.get_or_insert_default().segments.push(segment(
+            &format!("{side}_track"),
+            "m3",
+            &format!("{side}_low"),
+            &format!("{side}_high"),
+            UP,
+            0,
+            false,
+        ));
+    }
+    for end in ["low", "high"] {
+        for suffix in ["", "_lift", "_feed"] {
+            pairs.push(g::Pair {
+                first: format!("left_{end}{suffix}"),
+                second: format!("right_{end}{suffix}"),
+                ..Default::default()
+            });
+        }
+    }
+    let graph = m.graph.get_or_insert_default();
+    graph.nodes.extend([
+        small_via("cross_a", "m3", "m4", Some("right_low")),
+        small_via("cross_b", "m3", "m4", Some("left_high")),
+    ]);
+    graph.correspondences.push(g::Correspondence {
+        name: "tracks".into(),
+        pairs,
+        about: buffa::MessageField::some(g::Pair {
+            first: "left_low_feed".into(),
+            second: "right_low_feed".into(),
+            ..Default::default()
+        }),
+        transform: buffa::EnumValue::from(g::correspondence::Transform::MIRROR_X),
+        ..Default::default()
+    });
+    m
+}
+
+fn discovered_groups(drawn: &results::Drawn) -> BTreeSet<Vec<String>> {
+    // The returned group members are sorted by name. Compare components,
+    // not internal representative IDs or the order of union operations.
+    drawn.discovery.groups.iter().cloned().collect()
+}
+
+fn groups_named(groups: &[&[&str]]) -> BTreeSet<Vec<String>> {
+    groups
+        .iter()
+        .map(|members| {
+            let mut names: Vec<String> = members.iter().map(|s| (*s).into()).collect();
+            names.sort();
+            names
+        })
+        .collect()
+}
+
+#[test]
+fn an_access_landing_and_its_collector_track_choose_their_room_together() {
+    let (mut m, _) = collector(3);
+    m.stated.clear();
+    let drawn = draw_small(&m);
+    // Each access's envelope contains its landing and the two other
+    // vias on the connected m2 track. Their shared membership joins all
+    // three into one group; there is no unrelated target in this graph.
+    assert_eq!(
+        discovered_groups(&drawn),
+        groups_named(&[&["v0", "v1", "v2"]])
+    );
+    let cuts: HashMap<_, _> = drawn.cuts_chosen.iter().cloned().collect();
+    assert_eq!(cuts.len(), 3);
+    assert_eq!(cuts["v0"], cuts["v1"]);
+    assert_eq!(cuts["v1"], cuts["v2"]);
+}
+
+#[test]
+fn crossing_discovery_couples_both_heights_and_leaves_the_unrelated_via_alone() {
+    let expected = groups_named(&[
+        &["cross_a", "cross_b"],
+        &[
+            "left_low_lift",
+            "right_low_lift",
+            "left_high_lift",
+            "right_high_lift",
+        ],
+        &["unrelated"],
+    ]);
+    for aliases in ["all", "vias", "junctions"] {
+        let mut m = small_crossing();
+        if aliases != "all" {
+            m.graph.get_or_insert_default().correspondences[0]
+                .pairs
+                .retain(|p| {
+                    if aliases == "vias" {
+                        p.first.ends_with("_lift")
+                    } else {
+                        !p.first.ends_with("_lift")
+                    }
+                });
+        }
+        let drawn = draw_small(&m);
+        assert_eq!(discovered_groups(&drawn), expected, "{aliases}");
+        let cuts: HashMap<_, _> = drawn.cuts_chosen.iter().cloned().collect();
+        for group in &expected {
+            let w = cuts[&group[0]];
+            assert!(
+                group.iter().all(|v| cuts[v] == w),
+                "a coupled group chooses one room"
+            );
+        }
+    }
+}
+
+#[test]
+fn mirrored_or_incomplete_crossings_keep_the_two_heights_separate() {
+    for edit in ["mirrored", "one_lift", "one_track"] {
+        let mut m = small_crossing();
+        let graph = m.graph.get_or_insert_default();
+        if edit == "mirrored" {
+            graph.nodes.extend([
+                small_via("cross_c", "m3", "m4", Some("left_low")),
+                small_via("cross_d", "m3", "m4", Some("right_high")),
+            ]);
+        } else if edit == "one_lift" {
+            graph.nodes.retain(|n| !matches!(&n.kind,Some(g::__buffa::oneof::node::Kind::Via(v)) if v.name == "cross_b"));
+        } else {
+            graph.segments.retain(|s| s.name != "left_track");
+        }
+        let drawn = draw_small(&m);
+        let mut expected = groups_named(&[
+            &["unrelated"],
+            &["left_low_lift", "right_low_lift"],
+            &["left_high_lift", "right_high_lift"],
+            &["cross_a"],
+        ]);
+        if edit != "one_lift" {
+            expected.insert(vec!["cross_b".into()]);
+        }
+        if edit == "mirrored" {
+            expected.insert(vec!["cross_c".into()]);
+            expected.insert(vec!["cross_d".into()]);
+        }
+        assert_eq!(discovered_groups(&drawn), expected, "{edit}");
+        assert_eq!(
+            drawn.cuts_chosen.len(),
+            expected.iter().map(Vec::len).sum::<usize>()
+        );
+    }
+}
+
+/// General model-building unit: these are supplied independent groups,
+/// not targets claimed to have been discovered by a public request.
+/// Five at one pin need 5*3 contributions, not a refused 3^5 joint site.
+fn independent_pin_model(n: usize) -> [usize; 4] {
+    let mut m = small_request();
+    small_pin(&mut m, "a", "m1", "x", Rect::new(-2000, -2000, 2000, 2000));
+    let mut choices = Vec::new();
+    for i in 0..n {
+        let name = format!("v{i}");
+        m.graph
+            .get_or_insert_default()
+            .nodes
+            .push(small_via(&name, "m1", "m2", Some("a")));
+        let mut choice = via_choices::one_cut(&name, &BTreeSet::from(["via1".into()])).every_way();
+        choice.left_out.clear(); // All three ways are open in this supplied group.
+        choices.push(choice);
+    }
+    let graph = m.graph.get_or_insert_default();
+    graph.nodes.push(request_testing::boundary(
+        "edge",
+        "m2",
+        g::boundary::Side::RIGHT,
+    ));
+    graph
+        .segments
+        .push(segment("out", "m2", "v0", "edge", RIGHT, 0, false));
+    let req = request(&m);
+    let tech = Tech::new(req.rules.clone()).unwrap();
+    let mut read = reading::read(&req, &req.graph, &req.pins, req.objects.as_ref(), &tech).unwrap();
+    let held = reading::rows_held(&req, &read.graph, &req.pins, &read.objects, false).unwrap();
+    let made = assembled(
+        &mut read,
+        &held,
+        &req.pins,
+        &choices,
+        None,
+        false,
+        metric::Native,
+    )
+    .unwrap();
+    // Count the actual edge/window model contributions. The run touches
+    // only v0; the remaining groups must add independently at a's window
+    // and the common boundary. Counting calls to free_groups would miss a
+    // Cartesian product materialized inside one call.
+    let option_rows = made
+        .option_rows
+        .by
+        .iter()
+        .map(|(_, os)| os.iter().map(Vec::len).sum::<usize>())
+        .sum();
+    let base_rows = made.constraints.edges.len();
+    let joint_rows = made.option_rows.joint.iter().map(|(_, rs)| rs.len()).sum();
+    [
+        option_rows,
+        base_rows,
+        joint_rows,
+        made.option_rows.joint.len(),
+    ]
+}
+
+#[test]
+fn independent_edges_and_windows_use_linear_model_space_including_five_groups() {
+    let sizes = [
+        independent_pin_model(3),
+        independent_pin_model(6),
+        independent_pin_model(12),
+    ];
+    for k in 0..4 {
+        if k < 2 {
+            assert!(sizes[1][k] > sizes[0][k]);
+        } else {
+            assert!(sizes[1][k] >= sizes[0][k]);
+        }
+        assert_eq!(
+            sizes[2][k] - sizes[1][k],
+            2 * (sizes[1][k] - sizes[0][k]),
+            "{sizes:?}"
+        );
+    }
+    // Five supplied groups are a general supported unit input even though
+    // discovery cannot produce these five targets at one point. Each is
+    // one third of the 3-to-6 increment past the three-group model.
+    let five = independent_pin_model(5);
+    for k in 0..4 {
+        assert_eq!(3 * (five[k] - sizes[0][k]), 2 * (sizes[1][k] - sizes[0][k]));
+    }
+}
+
+#[test]
+fn corresponding_final_points_and_pads_reflect_about_each_pin_axis() {
+    for horizontal in [true, false] {
+        let mut m = small_request();
+        small_pin(&mut m, "p", "m1", "x", Rect::new(0, 0, 1000, 1000));
+        let rect = if horizontal {
+            Rect::new(3000, 0, 4000, 1000)
+        } else {
+            Rect::new(0, 3000, 1000, 4000)
+        };
+        small_pin(&mut m, "q", "m1", "y", rect);
+        let graph = m.graph.get_or_insert_default();
+        graph.nodes.extend([
+            small_via("vp", "m1", "m2", Some("p")),
+            small_via("vq", "m1", "m2", Some("q")),
+        ]);
+        graph.correspondences.push(g::Correspondence {
+            name: "reflection".into(),
+            pairs: vec![g::Pair {
+                first: "vp".into(),
+                second: "vq".into(),
+                ..Default::default()
+            }],
+            about: buffa::MessageField::some(g::Pair {
+                first: "p".into(),
+                second: "q".into(),
+                ..Default::default()
+            }),
+            transform: buffa::EnumValue::from(if horizontal {
+                g::correspondence::Transform::MIRROR_X
+            } else {
+                g::correspondence::Transform::MIRROR_Y
+            }),
+            ..Default::default()
+        });
+        cut_statement(&mut m, &["vp", "vq"], Way::Y);
+        let drawn = draw_small(&m);
+        let (p, q) = (point_of(&drawn, "vp"), point_of(&drawn, "vq"));
+        // Source centres 500 and 3500 give axis sum 4000. The other
+        // coordinate is preserved. A rectangle reflects its high edge
+        // into the other's low edge: low'=4000-high.
+        if horizontal {
+            assert_eq!((p.0 + q.0, p.1 - q.1), (4000, 0));
+        } else {
+            assert_eq!((p.1 + q.1, p.0 - q.0), (4000, 0));
+        }
+        for (_, s) in drawn.shapes.iter().filter(|(o, _)| o == "vp") {
+            let r = s.rect;
+            let reflected = if horizontal {
+                Rect::new(4000 - r.x1, r.y0, 4000 - r.x0, r.y1)
+            } else {
+                Rect::new(r.x0, 4000 - r.y1, r.x1, 4000 - r.y0)
+            };
+            assert!(
+                drawn
+                    .shapes
+                    .iter()
+                    .any(|(o, t)| o == "vq" && t.layer == s.layer && t.rect == reflected)
+            );
+        }
+    }
+}
+
+#[test]
+fn a_width_scoped_to_m2_keeps_the_other_drawn_wires_at_their_least_widths() {
+    let mut m = small_request();
+    small_pin(&mut m, "p", "m1", "x", Rect::new(-120, 0, 120, 1000));
+    small_pin(&mut m, "q", "m3", "x", Rect::new(3860, 5000, 4140, 6000));
+    let graph = m.graph.get_or_insert_default();
+    graph.nodes.extend([
+        small_via("v1", "m1", "m2", None),
+        small_via("v2", "m2", "m3", None),
+    ]);
+    graph.segments = vec![
+        segment("m1wire", "m1", "p", "v1", UP, 0, false),
+        segment("m2wire", "m2", "v1", "v2", RIGHT, 0, false),
+        segment("m3wire", "m3", "v2", "q", UP, 0, false),
+    ];
+    graph.widths.push(g::Width {
+        name: "wide".into(),
+        nets: vec!["x".into()],
+        nm: 600,
+        layers: vec!["m2".into()],
+        ..Default::default()
+    });
+    cut_statement(&mut m, &["v1", "v2"], Way::One);
+    let drawn = draw_small(&m);
+    for (owner, width, horizontal) in [
+        ("m1wire", 230, false),
+        ("m2wire", 600, true),
+        ("m3wire", 280, false),
+    ] {
+        let rect = drawn
+            .shapes
+            .iter()
+            .find(|(o, _)| o == owner)
+            .unwrap()
+            .1
+            .rect;
+        // Only m2 is in layers=. Its exact stated width is 600; the
+        // perpendicular extents of m1 and m3 stay at their PDK minima.
+        assert_eq!(
+            if horizontal {
+                rect.height()
+            } else {
+                rect.width()
+            },
+            width
+        );
+    }
+}
+
+#[test]
+fn an_access_landing_exactly_at_minimum_area_adds_no_length() {
+    let mut drawings = Vec::new();
+    for area in [0, 260 * 380] {
+        let (mut m, _) = collector(1);
+        let pin = m.pins[0].shape.get_or_insert_default();
+        pin.rect = buffa::MessageField::some(request_testing::rect(-115, 0, 115, 230));
+        m.placed.get_or_insert_default().shapes[0] = pin.clone();
+        if let Some(g::__buffa::oneof::node::Kind::Pin(p)) =
+            &mut m.graph.get_or_insert_default().nodes[0].kind
+        {
+            p.native_area = buffa::EnumValue::from(g::pin::NativeArea::AUTO);
+        }
+        m.rules
+            .get_or_insert_default()
+            .layout
+            .get_or_insert_default()
+            .layers
+            .iter_mut()
+            .find(|l| l.name == "m1")
+            .unwrap()
+            .min_area_nm2 = area;
+        let drawn = draw_small(&m);
+        // 260 nm cut, zero side enclosure and 60 nm end enclosure:
+        // the landing pad's 260*380=98800 area meets the rule exactly.
+        // The native pin is only 230^2=52900; it cannot credit this area.
+        let pad = drawn
+            .shapes
+            .iter()
+            .find(|(o, s)| o == "v0" && s.layer == "m1")
+            .unwrap()
+            .1
+            .rect;
+        assert_eq!(
+            i128::from(pad.width()) * i128::from(pad.height()),
+            260 * 380
+        );
+        // With area already met, the directed escape needs one grid step.
+        assert_eq!(point_of(&drawn, "v0").1 - point_of(&drawn, "p0").1, 5);
+        drawings.push(drawn.shapes);
+    }
+    assert_eq!(drawings[0], drawings[1]);
+}
+
+fn small_ordered<K: Clone + Eq + std::hash::Hash, V>(
+    entries: impl IntoIterator<Item = (K, V)>,
+) -> Ordered<K, V> {
+    let mut out = Ordered::new();
+    for (k, v) in entries {
+        out.insert(k, v);
+    }
+    out
+}
+
+/// A local pad-side solve. The footprints describe one via's selected
+/// pad and a native rectangle; the metric's interval is the surrounding
+/// routing's available room. Classification uses the real native-piece
+/// relation, and only final feasibility/clearance is asserted.
+fn larger_pad_position(
+    old_cuts: bool,
+    joined: bool,
+    cut_only: bool,
+    coordinate_tie: bool,
+    impossible: bool,
+) -> Result<(i128, Way), via_rows::Error> {
+    let tech = Tech::new(request_testing::descriptor("gf180mcuD")).unwrap();
+    let (layer, one, large, native) = if old_cuts {
+        (
+            "via1",
+            Rect::new(-130, -130, 130, 130),
+            Rect::new(-650, -130, 130, 130),
+            Rect::new(-260, -130, 0, 130),
+        )
+    } else {
+        (
+            "m1",
+            Rect::new(-180, -180, 180, 180),
+            Rect::new(-450, -180, 450, 180),
+            Rect::new(-100, -100, 100, 100),
+        )
+    };
+    let sh = |r| Shape::new(layer, r, "x");
+    let options = vec![vec![sh(large)], vec![sh(one)]];
+    let (fps, _, by) = via_rows::choice_footprints("v", "x", &options, "a", 5);
+    let graph = g::Graph {
+        nodes: vec![
+            request_testing::pin("a", "a", g::pin::NativeArea::OFF),
+            small_via("v", "m1", "m2", Some("a")),
+        ],
+        ..Default::default()
+    };
+    let base = sh(native);
+    let mut fixed = placing::fixed("native", &base);
+    if !old_cuts {
+        let terminal = Shape::new(
+            "m1",
+            if joined {
+                native
+            } else {
+                Rect::new(-4000, -100, -3800, 100)
+            },
+            "x",
+        );
+        let terminals = small_ordered([(String::from("a"), terminal)]);
+        fixed.joins =
+            proofs::native_joints(&tech, &graph, &terminals, &fps, std::slice::from_ref(&base))
+                .unwrap()
+                .remove(0);
+    }
+    let mut cs = Constraints::new(5, &[("v.y", 0)], metric::Native);
+    let (low, high) = if old_cuts {
+        (950, 2000)
+    } else {
+        (
+            if impossible { -700 } else { -1000 },
+            if impossible {
+                700
+            } else if coordinate_tie {
+                1000
+            } else {
+                300
+            },
+        )
+    };
+    cs.add("$zero", "v.x", low, "available interval", &[], "")
+        .unwrap();
+    cs.add("v.x", "$zero", -high, "available interval", &[], "")
+        .unwrap();
+    if !coordinate_tie {
+        cs.objective
+            .insert("v.x".into(), if old_cuts { 1 } else { -1 });
+    }
+    let ways = small_ordered([(
+        String::from("v"),
+        small_ordered([(Way::X, vec![sh(large)]), (Way::One, vec![sh(one)])]),
+    )]);
+    let mut clustered = Clusters::default();
+    if old_cuts {
+        clustered.gaps.insert("via1".into(), (360, 405));
+        clustered.before.insert(
+            ("v".into(), "via1".into()),
+            results::Before {
+                holders: BTreeSet::from(["native".into()]),
+                crowded: false,
+            },
+        );
+    }
+    let pairs = sides::near_sides(
+        &mut cs,
+        &fps,
+        &[(fixed, base)],
+        &sides::Near {
+            tech: &tech,
+            ways: &ways,
+            spaced: &Default::default(),
+            clustered: &clustered,
+            continued: &Ordered::new(),
+            sources: &small_ordered([("a".into(), "a".into())]),
+            holding: &(Ordered::new(), Ordered::new()),
+        },
+    )
+    .unwrap();
+    let choice = CutChoice {
+        name: "v".into(),
+        members: vec![("v".into(), BTreeSet::from(["via1".into()]))],
+        options: vec![
+            vec![("via1".into(), Way::X)],
+            vec![("via1".into(), Way::One)],
+        ],
+        axis: None,
+        line: None,
+        left_out: if cut_only {
+            BTreeSet::from([Way::One])
+        } else {
+            BTreeSet::new()
+        },
+        free: String::new(),
+    };
+    let rows = via_rows::OptionRows {
+        by: small_ordered([("v".into(), by)]),
+        ..Default::default()
+    };
+    let decision = choose_cuts(
+        &mut cs,
+        &graph,
+        std::slice::from_ref(&choice),
+        &rows,
+        &Ordered::new(),
+        &pairs,
+        10000,
+    )?;
+    let mut ties = decision.ties.clone();
+    ties.push("v.x".into());
+    let levels: Vec<_> = decision
+        .levels
+        .iter()
+        .map(|(n, t)| (n.clone(), t.iter().map(|(n, c)| (n.clone(), *c)).collect()))
+        .collect();
+    let preference: Vec<_> = decision
+        .preference
+        .iter()
+        .map(|(n, c)| (n.clone(), *c))
+        .collect();
+    let solved: HashMap<_, _> = cs
+        .decide(&levels, &preference, &ties)?
+        .into_iter()
+        .collect();
+    // The first objective selects two cuts whenever feasible, including
+    // with the same room pinned; no selected-pad side may be lost.
+    let options = decision.options.get("v").unwrap();
+    let selected = options
+        .iter()
+        .find(|(_, (binary, _))| options.len() == 1 || solved[binary] != 0)
+        .unwrap()
+        .0;
+    Ok((solved["v.x"], results::way(&choice.options[*selected])))
+}
+
+#[test]
+fn a_larger_selected_pad_keeps_unjoined_metal_and_held_old_cuts_clear() {
+    // C's left edge -100, pad's right offset 450, m1 space 230:
+    // x <= -100-450-230 = -780. Its right side needs x>=780,
+    // outside the available interval ending at 300. Maximal x is -780.
+    assert_eq!(
+        larger_pad_position(false, false, true, false, false),
+        Ok((-780, Way::X))
+    );
+    // A native piece containing the routing's pin is joined, so it adds
+    // no separation; the interval's own upper end, 300, remains feasible.
+    assert_eq!(
+        larger_pad_position(false, true, true, false, false),
+        Ok((300, Way::X))
+    );
+    // Old cuts end at 0. The enlarged cut box reaches 650 left of v.
+    // Its 260 pitch-space is below array space, requiring reach+grid=405:
+    // x>=0+650+405=1055, rather than 950 (a merely 300 nm gap).
+    assert_eq!(
+        larger_pad_position(true, false, true, false, false),
+        Ok((650 + 405, Way::X))
+    );
+}
+
+#[test]
+fn pad_sides_do_not_preempt_the_callers_coordinate_tie_when_cuts_are_pinned() {
+    // Both left and right are feasible in [-1000,1000]. Among two-cut
+    // optima the caller minimizes x, hence -1000. Stating that cut room
+    // keeps this result: a side binary must not win the tie before x.
+    for pinned in [false, true] {
+        assert_eq!(
+            larger_pad_position(false, false, pinned, true, false),
+            Ok((-1000, Way::X))
+        );
+    }
+}
+
+#[test]
+fn a_room_with_no_possible_side_is_excluded_and_fails_when_pinned() {
+    // In [-700,700], neither x<=-780 nor x>=780 fits. The y=0
+    // pad also overlaps vertically, so no side admits the larger room.
+    // The one-cut pad reaches 180: at x=700 its gap from the
+    // native edge at 100 is 420, above the required 230.
+    assert_eq!(
+        larger_pad_position(false, false, false, false, true),
+        Ok((700, Way::One))
+    );
+    assert!(matches!(
+        larger_pad_position(false, false, true, false, true),
+        Err(via_rows::Error::Constraint(
+            metric::Error::Constraint { .. }
+        ))
+    ));
 }
