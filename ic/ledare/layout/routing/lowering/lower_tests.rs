@@ -3,9 +3,10 @@
 //! request that it can't read (4), that doesn't decode, of no kind or that
 //! its conversion refuses (1), in lower.py's words, a path that isn't UTF-8
 //! among them; one that draws (0), its result and its trace the Python's;
-//! a trace whose header or event can't be written (4), with no result; and
-//! a result written whole or not at all, beside it under a name as long as
-//! lower.py's.
+//! a trace whose header or event can't be written (4), with no result; a
+//! stdout that can't be written (4); and a result written whole or not at
+//! all, beside it under a name as long as lower.py's, one whose write fails
+//! partway (4) leaving the last.
 
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::process::CommandExt;
@@ -293,6 +294,77 @@ unsafe extern "C" {
     fn setrlimit(resource: c_int, limit: *const FileSizeLimit) -> c_int;
 }
 
+/// The program as its own binary, to run as a process.
+fn program() -> PathBuf {
+    let runfiles = runfiles::Runfiles::create().expect("the test's runfiles");
+    runfiles
+        .rlocation("_main/ic/ledare/layout/routing/lowering/lower_binary")
+        .expect("the program")
+}
+
+/// A first request of a descriptor of no layout rules, "toy", its circuit,
+/// placement and graph empty: its rules' failure, before any trace event
+/// or solve.
+fn ruleless() -> lowering::Request {
+    let mut first = lowering::Request {
+        completion: buffa::EnumValue::from(lowering::request::Completion::RULE),
+        ..Default::default()
+    };
+    first.rules.get_or_insert_default().name = "toy".into();
+    first
+        .circuit
+        .get_or_insert_default()
+        .module
+        .get_or_insert_default();
+    first.placed.get_or_insert_default();
+    first.graph.get_or_insert_default();
+    first
+}
+
+/// The program run as its own process in `here` on `argv`, `request` on
+/// its stdin, under a file-size limit of `limit` bytes (RLIMIT_FSIZE, 1)
+/// that only the child gets: its exit status, stdout and stderr.
+fn ran_limited(
+    here: &Path,
+    argv: &[&str],
+    request: &[u8],
+    limit: u64,
+) -> (Option<i32>, Vec<u8>, String) {
+    let mut command = Command::new(program());
+    command
+        .args(argv)
+        .current_dir(here)
+        .env("BUILD_WORKING_DIRECTORY", here)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    // SAFETY: after fork this calls only setrlimit, which needs no
+    // allocation or lock; its argument is a live C-layout value.
+    unsafe {
+        command.pre_exec(move || {
+            let limit = FileSizeLimit {
+                current: limit,
+                maximum: limit,
+            };
+            if setrlimit(1, &limit) == 0 {
+                Ok(())
+            } else {
+                Err(io::Error::last_os_error())
+            }
+        });
+    }
+    let mut child = command.spawn().expect("the program started");
+    child
+        .stdin
+        .take()
+        .expect("stdin")
+        .write_all(request)
+        .expect("the request written");
+    let output = child.wait_with_output().expect("the program finished");
+    let err = String::from_utf8(output.stderr).expect("text");
+    (output.status.code(), output.stdout, err)
+}
+
 /// Fail a trace's write at `limit` bytes, checking the program's contract
 /// for stdout, a new result file and an existing one. Return the trace so
 /// far, to distinguish a header failure from an event failure.
@@ -303,10 +375,6 @@ fn trace_write_fails(name: &str, first: lowering::Request, limit: u64) -> Vec<u8
         ..Default::default()
     }
     .encode_to_vec();
-    let runfiles = runfiles::Runfiles::create().expect("the test's runfiles");
-    let program = runfiles
-        .rlocation("_main/ic/ledare/layout/routing/lowering/lower_binary")
-        .expect("the program");
     let result_path = here.join("result.binpb");
     for (result, previous) in [
         ("-", None),
@@ -316,46 +384,12 @@ fn trace_write_fails(name: &str, first: lowering::Request, limit: u64) -> Vec<u8
         if let Some(previous) = previous {
             std::fs::write(&result_path, previous).expect("the last result");
         }
-        let mut command = Command::new(&program);
-        command
-            .args(["--trace=traces", "-", result])
-            .current_dir(&here)
-            .env("BUILD_WORKING_DIRECTORY", &here)
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped());
-        // SAFETY: after fork this calls only setrlimit, which needs no
-        // allocation or lock; its argument is a live C-layout value.
-        unsafe {
-            command.pre_exec(move || {
-                let limit = FileSizeLimit {
-                    current: limit,
-                    maximum: limit,
-                };
-                if setrlimit(1, &limit) == 0 {
-                    Ok(())
-                } else {
-                    Err(io::Error::last_os_error())
-                }
-            });
-        }
-        let mut child = command.spawn().expect("the program started");
-        child
-            .stdin
-            .take()
-            .expect("stdin")
-            .write_all(&request)
-            .expect("the request written");
-        let output = child.wait_with_output().expect("the program finished");
-        let err = String::from_utf8(output.stderr).expect("text");
+        let (status, out, err) =
+            ran_limited(&here, &["--trace=traces", "-", result], &request, limit);
         // Trace I/O is the program's own failure (4), even when lowering
         // could return a result. It stops before writing that result, to
         // stdout or a file alike, so the previous result stays unchanged.
-        assert_eq!(
-            (output.status.code(), output.stdout),
-            (Some(4), Vec::new()),
-            "{result}: {err}"
-        );
+        assert_eq!((status, out), (Some(4), Vec::new()), "{result}: {err}");
         // Name the trace, not a result-file write that the same limit
         // could also stop if the trace's error were ignored.
         assert!(
@@ -377,25 +411,141 @@ fn trace_write_fails(name: &str, first: lowering::Request, limit: u64) -> Vec<u8
 }
 
 #[test]
+fn a_result_whose_write_fails_partway_is_4_and_leaves_the_last() {
+    // The ruleless request's result, its rules' failure, is 44 bytes:
+    // Result's `failure` (field 5) holds Failure's `invalid` (7), which
+    // holds its `kind`, TECH_ERROR (2), a tag and a byte, and its `text`,
+    // "toy's descriptor has no layout rules", a tag, a length and 36
+    // bytes, 40 in all; each message around it adds a tag and a one-byte
+    // length, 42 and then 44.
+    let request = lowering::LoweringRequest {
+        request: Some(Kind::First(Box::new(ruleless()))),
+        ..Default::default()
+    }
+    .encode_to_vec();
+    let here = directory("result_cut_short");
+    let (status, whole, err) = ran(&["-", "-"], &here, &request);
+    assert_eq!((status, whole.len(), err.as_str()), (0, 44, ""));
+    // Under a limit of 32 bytes, which nothing else that the program
+    // writes meets (its request comes on stdin, and it writes no trace),
+    // the temporary's first write takes 32 of the 44 bytes and the next,
+    // at the limit, fails with EFBIG (27), SIGXFSZ ignored: the result's
+    // write fails partway, a part of it written. The program says so and
+    // exits 4, and removes the temporary rather than putting its part in
+    // the last result's place: the last result stays, byte for byte, and
+    // alone.
+    let path = here.join("result.binpb");
+    std::fs::write(&path, b"the last result").expect("the last result");
+    let (status, out, err) = ran_limited(&here, &["-", "result.binpb"], &request, 32);
+    assert_eq!(
+        (status, out, err),
+        (
+            Some(4),
+            Vec::new(),
+            format!(
+                "lower: can't write result.binpb: {}\n",
+                io::Error::from_raw_os_error(27)
+            )
+        )
+    );
+    assert_eq!(
+        std::fs::read(&path).expect("the last result"),
+        b"the last result"
+    );
+    let names: Vec<OsString> = std::fs::read_dir(&here)
+        .expect("listed")
+        .map(|e| e.expect("an entry").file_name())
+        .collect();
+    assert_eq!(names, [OsString::from("result.binpb")]);
+}
+
+#[test]
 fn a_trace_header_that_cant_be_written_is_4_and_leaves_no_result() {
     // A first request's header is a string field: its tag, its length and
     // "first" (seven bytes). A one-byte file limit allows only the tag.
     // No layout rules means refusal before any event: a later event's
     // write must not mask a header error that the program ignored.
-    let mut first = lowering::Request {
-        completion: buffa::EnumValue::from(lowering::request::Completion::RULE),
-        ..Default::default()
-    };
-    first.rules.get_or_insert_default().name = "toy".into();
-    first
-        .circuit
-        .get_or_insert_default()
-        .module
-        .get_or_insert_default();
-    first.placed.get_or_insert_default();
-    first.graph.get_or_insert_default();
-    let written = trace_write_fails("trace_header_failed", first, 1);
+    let written = trace_write_fails("trace_header_failed", ruleless(), 1);
     assert_eq!(written, [0x0a]);
+}
+
+#[test]
+fn a_stdout_that_cant_be_written_is_4_and_says_so() {
+    // The ruleless request, refused as its rules are built: where stdout
+    // takes it, its result is that failure, exit 0. Where stdout can't, a
+    // full device (a write to /dev/full fails with ENOSPC, 28) or a pipe
+    // whose reader is gone (EPIPE, 32, as Rust's runtime ignores SIGPIPE,
+    // so the write fails rather than the signal ending the program), the
+    // result is lost, which is the program's own I/O: exit 4, stderr naming
+    // stdout, `-`, and the write's error, and nothing else. Neither keeps a
+    // byte of what was written to it.
+    let request = lowering::LoweringRequest {
+        request: Some(Kind::First(Box::new(ruleless()))),
+        ..Default::default()
+    }
+    .encode_to_vec();
+    let here = directory("stdout");
+    let ran = |stdout: Stdio, reader_gone: bool| {
+        let mut child = Command::new(program())
+            .args(["-", "-"])
+            .current_dir(&here)
+            .env("BUILD_WORKING_DIRECTORY", &here)
+            .stdin(Stdio::piped())
+            .stdout(stdout)
+            .stderr(Stdio::piped())
+            .spawn()
+            .expect("the program started");
+        if reader_gone {
+            // Before the request is written, so before the program, which
+            // reads the whole request first, writes anything.
+            drop(child.stdout.take());
+        }
+        child
+            .stdin
+            .take()
+            .expect("stdin")
+            .write_all(&request)
+            .expect("the request written");
+        let output = child.wait_with_output().expect("the program finished");
+        let err = String::from_utf8(output.stderr).expect("text");
+        (output.status.code(), output.stdout, err)
+    };
+    let (status, out, err) = ran(Stdio::piped(), false);
+    assert_eq!((status, err.as_str()), (Some(0), ""));
+    let result = lowering::Result::decode_from_slice(&out).expect("a result");
+    let Some(Given::Failure(failure)) = &result.result else {
+        panic!("a failure: {result:?}");
+    };
+    let Some(lowering::__buffa::oneof::failure::Failure::Invalid(invalid)) = &failure.failure
+    else {
+        panic!("invalid: {failure:?}");
+    };
+    assert_eq!(
+        (invalid.kind.as_known(), invalid.text.as_str()),
+        (
+            Some(lowering::invalid::Kind::TECH_ERROR),
+            "toy's descriptor has no layout rules"
+        )
+    );
+    let full = File::options()
+        .write(true)
+        .open("/dev/full")
+        .expect("the full device");
+    for (stdout, reader_gone, error) in [(Stdio::from(full), false, 28), (Stdio::piped(), true, 32)]
+    {
+        let (status, _, err) = ran(stdout, reader_gone);
+        assert_eq!(
+            (status, err),
+            (
+                Some(4),
+                format!(
+                    "lower: can't write -: {}\n",
+                    io::Error::from_raw_os_error(error)
+                )
+            ),
+            "reader gone: {reader_gone}"
+        );
+    }
 }
 
 #[test]

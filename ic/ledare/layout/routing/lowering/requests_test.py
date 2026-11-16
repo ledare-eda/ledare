@@ -748,8 +748,7 @@ class RequestsTest(unittest.TestCase):
 
 class PathsTest(unittest.TestCase):
     """The program's paths, on readable constructions, through its public
-    messages alone. These assertions stay when the Python passes go: the
-    same :lower target then runs the Rust (lowering_in_rust.md, step 9)."""
+    messages alone: the :lower target, run as a process of its own."""
 
     def program(
         self, entry: str, request: Request | Drawing | RoomRequest
@@ -1143,7 +1142,7 @@ class PathsTest(unittest.TestCase):
 def _parsed(native: NativeRows, name: str) -> tuple[str | None, str]:
     """The role and the net of the placement's object ``name`` as the
     graph's order parsed them from the name before the records
-    (`graph_order.places`): a row's bound, ``row.``; a box of one net's
+    (graph_order.rs's `places`): a row's bound, ``row.``; a box of one net's
     metal, ``metal.``, its net the name's last part; a rail or a contact's
     support, ``native.``, a rail's name ending in ``.rail``, its net its
     pin's."""

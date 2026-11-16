@@ -307,7 +307,7 @@ class RoomTest(unittest.TestCase):
     ) -> None:
         # On rows that the layout pins, the lowering raises an error of its
         # own, with the room; it keeps what the room's request reads of the
-        # lowering that failed (`passes.room_of`), the orders that it stated
+        # lowering that failed (passes.rs's `room_of`), the orders that it stated
         # and the crossings that its discovery found, as the errors made
         # from it do.
         pdk = pdks.load("gf180mcuD")

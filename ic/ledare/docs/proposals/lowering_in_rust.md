@@ -1,11 +1,10 @@
 # Proposal: the lowering in Rust
 
-Status: started; steps 1 to 9, 10a and 10b are done: the layouts' and every
-other caller's lowerings run the Rust program, and 10c deletes the Python, in
-four MRs, of which 10c-A, the updater, and 10c-B, the comparisons, are done
-("10c, the deletion"). It starts once step 11 of [lowering.md](lowering.md) and
-[rows_in_rust.md](done/rows_in_rust.md) are done; steps 2 and 3 below, and some
-leaf algorithms of steps 5 to 8, may start before
+Status: started; steps 1 to 10 are done: the layouts' and every other caller's
+lowerings run the Rust program, and the Python lowering is deleted (10c); step
+11, the decisions and the guides, remains. It starts once step 11 of
+[lowering.md](lowering.md) and [rows_in_rust.md](done/rows_in_rust.md) are done;
+steps 2 and 3 below, and some leaf algorithms of steps 5 to 8, may start before
 ([Starting early](#starting-early)). Step 11's MRs are named here as its plan
 numbers them: 11.1 the completion's rule a field of the request, 11.2 a crossing
 as a record and each conflict term's axis, 11.3 graph.proto, 11.4
@@ -1675,7 +1674,21 @@ nothing else of `//...` reruns.
       lowering_corpus_test; the recorder's `--curated` and `--compare`, and its
       recording at the library's entries; and the counts that the seeded tests
       asserted of the Python (Exactness, "Seeded cases"). `native_test`'s `data`
-      and `env`, which only the generated sets used, went with them.
+      and `env`, which only the generated sets used, went with them. 10c-C1 is
+      done: the tests that reached the library's internals read results through
+      `Layout` and routing/lowered.py, or lose those assertions to the crates'
+      tests, each removed case held by a test that reaches its path or dropped
+      with the triage's reason. And 10c-C2 is done, which completes 10c: the
+      library's 22 modules, metric.py's solver, the Python program (`lower.py`,
+      `:lower_python`) and its test, the hook (tracing.py), its test and its
+      tool, in_process.py, `_cpsat` with its binding, stub and tests, nanobind
+      and `native_extension`, the white-box test files and the lowering's NumPy
+      and SciPy. What stays in Python is the face of the contract: the requests'
+      and the results' records (request.py, results.py, rows.py, failures.py,
+      metric.py's errors and their formatters) and their messages (messages.py,
+      rows_messages.py), cut loose of the library, `in_64_bits`, `way` and
+      `every_way` moved into results.py and `straight_runs` into
+      routing/runs.py.
 
 11. **The decisions and the guides.** decisions/authored_routing.md: "The metric
     solve runs CP-SAT, ...", whose arrays the Rust hands over and whose

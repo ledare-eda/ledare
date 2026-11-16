@@ -1,82 +1,47 @@
-load("@nanobind_bazel//:helpers.bzl", "nb_common_opts")
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
-load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
-load("//third_party/ortools:native.bzl", "NATIVE", "native_binary", "native_clippy", "native_extension", "native_test")
+load("//third_party/ortools:native.bzl", "NATIVE", "native_binary", "native_clippy", "native_test")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
 load("//tools/proto:binary_proto.bzl", "binary_proto")
 load(":rust.bzl", "rust_binary", "rust_library", "rust_test")
 
 package(default_visibility = ["//ic/ledare:users"])
 
-# The lowering (docs/proposals/lowering.md, "The files"): its passes, what
-# it reads of its graph, the graph's footprints and relations, the one
-# solve's assembly, the open choices, the techniques, the realization and
-# the proofs, the metric solve and the constraints, and where cuts fit
-# (cut_room.py). One library: metric.py reads the lowering's types, as its
-# errors carry what a failed lowering made, and every layout that lowers
-# loads all of it. Apart from its caller's side (routing/lowered.py), it
-# depends on none of layout.py, techniques.py and the rows' placement
-# (imports_test).
+# The lowering's requests and results as records (request.py, rows.py,
+# results.py, metric.py's records, failures.py) and their conversions to
+# and from lowering.proto's messages (messages.py, rows_messages.py,
+# message_parts.py). The lowering is the program `:lower` (lower.rs), which
+# routing/lowered.py, their caller's side, runs; this library depends on
+# none of layout.py, techniques.py and the rows' placement.
 py_library(
     name = "lowering",
     srcs = [
         "__init__.py",
-        "array_rule.py",
-        "assembly.py",
-        "constraints.py",
-        "cut_room.py",
-        "cuts.py",
         "failures.py",
-        "graph_footprints.py",
-        "graph_order.py",
-        "graph_rows.py",
-        "keep_off.py",
-        "least_gaps.py",
         "message_parts.py",
         "messages.py",
         "metric.py",
-        "open_orders.py",
-        "passes.py",
-        "placing.py",
-        "proofs.py",
-        "reading.py",
-        "realization.py",
         "request.py",
         "results.py",
-        "row_places.py",
         "rows.py",
         "rows_messages.py",
-        "sides.py",
-        "spacings.py",
-        "via_choices.py",
-        "via_rows.py",
-        "widths.py",
     ],
     deps = [
-        ":cpsat",
         ":lowering_py_pb2",
-        "//ic/ledare/circuit",
         "//ic/ledare/circuit:circuit_py_pb2",
-        "//ic/ledare/layout:abutment",
         "//ic/ledare/layout:cell_py_pb2",
         "//ic/ledare/layout:cells",
-        "//ic/ledare/layout:cut_connections",
         "//ic/ledare/layout:errors",
         "//ic/ledare/layout:statements",
-        "//ic/ledare/layout/devices",
         "//ic/ledare/layout/routing:graph_py_pb2",
         "//ic/ledare/layout/routing:ir",
         "//ic/ledare/layout/rows:placed",
         "//ic/ledare/layout/rows:placed_py_pb2",
-        "//ic/ledare/pdk",
         "//ic/ledare/pdk:pdk_py_pb2",
-        "@pypi//numpy",
-        "@pypi//scipy",
     ],
 )
 
@@ -202,17 +167,11 @@ py_test(
 )
 
 # A lowering request's trace (proposals/lowering_in_rust.md, "Comparing"):
-# its events, which the Python's test-only hook (tracing.py) and the Rust's
-# `lower --trace` write.
+# its events, which `lower --trace` writes.
 proto_library(
     name = "trace_proto",
     srcs = ["trace.proto"],
     deps = ["//ic/ledare/layout/routing:graph_proto"],
-)
-
-py_proto_library(
-    name = "trace_py_pb2",
-    deps = [":trace_proto"],
 )
 
 buffa_rust_library(
@@ -220,77 +179,6 @@ buffa_rust_library(
     proto = ":trace_proto",
     visibility = ["//visibility:private"],
     deps = ["//ic/ledare/layout/routing:graph_rust_proto"],
-)
-
-# The Python lowering's hook, test-only: it patches the library at import
-# so that, within `tracing.recording`, each request writes its trace.
-py_library(
-    name = "tracing",
-    testonly = True,
-    srcs = ["tracing.py"],
-    deps = [
-        ":cpsat",
-        ":lowering",
-        ":trace_py_pb2",
-        "//ic/ledare/layout/routing:ir",
-        "@pypi//numpy",
-    ],
-)
-
-# The hook on a picture fixture and on the landing fixture's track with its
-# rows too near and image_gaps_test.py's rows whose solve narrows its
-# conflict, where every kind of event and every request occurs, and on
-# metrics called directly.
-py_test(
-    name = "tracing_test",
-    size = "small",
-    srcs = ["tracing_test.py"],
-    deps = [
-        ":in_process",
-        ":lowering",
-        ":trace_py_pb2",
-        ":tracing",
-        "//ic/ledare:units",
-        "//ic/ledare/layout",
-        "//ic/ledare/layout/routing",
-        "//ic/ledare/layout/routing/pictures",
-        "//ic/ledare/layout/routing/pictures:fixture_goldens",
-        "//ic/ledare/layout/routing/pictures:landing_cases",
-        "//ic/ledare/pdk",
-        "//ic/ledare/pdk:sky130A_descriptor",
-        "//ic/ledare/schematic",
-    ],
-)
-
-# Writes the traces of the requests that drawing the picture fixtures
-# makes, `bazel run` with --output=<dir> (trace_fixtures.py).
-py_binary(
-    name = "trace_fixtures",
-    testonly = True,
-    srcs = ["trace_fixtures.py"],
-    deps = [
-        ":in_process",
-        ":trace_py_pb2",
-        ":tracing",
-        "//ic/ledare/layout/routing/pictures:fixture_goldens",
-        "//ic/ledare/pdk:gf180mcuD_descriptor",
-        "//ic/ledare/pdk:sky130A_descriptor",
-        "//tools/python:protobuf",
-    ],
-)
-
-# The lowering's distances in whole nm by integers: `rounded_root` against
-# Python's `round` of the float root, and squares compared as the float
-# distances that they replace (proposals/lowering_in_rust.md, "Exactness").
-py_test(
-    name = "placing_test",
-    size = "small",
-    srcs = ["placing_test.py"],
-    deps = [
-        ":lowering",
-        "//ic/ledare/layout:cells",
-        "//ic/ledare/layout:errors",
-    ],
 )
 
 # The lowering's records of the objects that the routing keeps its shapes
@@ -334,44 +222,10 @@ py_test(
     ],
 )
 
-# The conflict that propagating the discovery's choices finds
-# (keep_off._propagated), and the keep-off's refusals of what it can't hold,
-# each on both sides of its boundary.
-py_test(
-    name = "keep_off_test",
-    size = "small",
-    srcs = ["keep_off_test.py"],
-    data = ["testdata/drawing.txtpb"],
-    deps = [
-        ":lowering",
-        ":lowering_py_pb2",
-        "//ic/ledare/circuit:circuit_py_pb2",
-        "//ic/ledare/layout:cells",
-        "//ic/ledare/layout/routing:graph_py_pb2",
-        "//ic/ledare/pdk",
-        "//ic/ledare/pdk:sky130A_descriptor",
-        "//tools/python:protobuf",
-    ],
-)
-
-# The lowering's library imports none of its caller's modules: every module
-# of it, and its program's (lower.py), imports in a process that depends on
-# them alone, which carries none of them.
-py_test(
-    name = "imports_test",
-    size = "small",
-    srcs = ["imports_test.py"],
-    deps = [
-        ":lower_python",
-        ":lowering",
-    ],
-)
-
 # The metric solve's solver, CP-SAT behind a native boundary
 # (decisions/authored_routing.md, "The metric solve runs CP-SAT, ..."): C++
-# that builds its models from Python's arrays (cpsat.h), and its binding,
-# ic.ledare.layout.routing.lowering._cpsat, built as OR-Tools needs, in a
-# configuration of their own (third_party/ortools/native.bzl).
+# that builds its models from arrays (cpsat.h), built as OR-Tools needs, in
+# a configuration of its own (third_party/ortools/native.bzl).
 cc_library(
     name = "cpsat_library",
     srcs = ["cpsat.cc"],
@@ -393,39 +247,9 @@ cc_library(
     ],
 )
 
-cc_binary(
-    name = "_cpsat.so",
-    srcs = ["cpsat_binding.cc"],
-    copts = ["-std=c++20"] + nb_common_opts(),
-    linkshared = True,
-    linkstatic = True,
-    target_compatible_with = NATIVE,
-    visibility = ["//visibility:private"],
-    deps = [
-        ":cpsat_library",
-        "@abseil-cpp//absl/status:statusor",
-        "@abseil-cpp//absl/types:span",
-        "@nanobind_bazel//:nanobind",
-    ],
-)
-
-native_extension(
-    name = "cpsat_extension",
-    extension = ":_cpsat.so",
-)
-
-# The binding's types for ty, which can't read the extension: the
-# lowering's, and its tests'.
-py_library(
-    name = "cpsat",
-    data = [":cpsat_extension"],
-    pyi_srcs = ["_cpsat.pyi"],
-    visibility = ["//ic/ledare/layout/routing:__subpackages__"],
-)
-
 # The solver behind a C ABI (cpsat_c.h), for the lowering's Rust
 # (proposals/lowering_in_rust.md, step 3), in OR-Tools' configuration as the
-# binding is.
+# solver is.
 cc_library(
     name = "cpsat_c",
     srcs = ["cpsat_c.cc"],
@@ -626,38 +450,8 @@ buffa_rust_library(
     visibility = ["//visibility:private"],
 )
 
-py_proto_library(
-    name = "metric_corpus_py_pb2",
-    visibility = ["//scratch:__subpackages__"],
-    deps = [":metric_corpus_proto"],
-)
-
-py_test(
-    name = "metric_corpus_test",
-    size = "small",
-    srcs = ["metric_corpus_test.py"],
-    data = ["metric_corpus.binpb"],
-    deps = [
-        ":cpsat",
-        ":metric_corpus_py_pb2",
-        "@pypi//numpy",
-        "@rules_python//python/runfiles",
-    ],
-)
-
-py_test(
-    name = "cpsat_test",
-    size = "small",
-    srcs = ["cpsat_test.py"],
-    data = ["_cpsat.pyi"],
-    deps = [
-        ":cpsat",
-        "@pypi//numpy",
-        "@rules_python//python/runfiles",
-    ],
-)
-
-# Rows of metric solves that HiGHS 1.8.0 got wrong, for metric_test.
+# Rows of metric solves that HiGHS 1.8.0 got wrong, for the crate `metric`'s
+# tests (metric_rust_unit_test).
 proto_library(
     name = "metric_cases_proto",
     srcs = ["metric_cases.proto"],
@@ -691,7 +485,6 @@ py_test(
         size = "small",
         srcs = [name + "_test.py"],
         deps = [
-            ":cpsat",
             ":lowering",
             "//ic/ledare/layout",
             "//ic/ledare/layout:cells",
@@ -703,7 +496,6 @@ py_test(
             "//ic/ledare/pdk:pdk_py_pb2",
             "//ic/ledare/pdk:sky130A_descriptor",
             "//ic/ledare/schematic",
-            "@pypi//scipy",
         ],
     )
     for name in [
@@ -711,19 +503,12 @@ py_test(
         "capacitor_edges",
         "completion",
         "conflict",
-        "constraints",
-        "crossing_cuts",
-        "fill_widths",
-        "held_orders",
         "matched_vias",
         "own_net",
         "own_orders",
-        "run_orders",
         "segments",
         "single_cut_vias",
         "site_bounds",
-        "spacings",
-        "widths",
     ]
 ]
 
@@ -735,7 +520,6 @@ py_test(
     size = "medium",
     srcs = ["room_of_test.py"],
     deps = [
-        ":cpsat",
         ":lowering",
         ":lowering_py_pb2",
         "//ic/ledare/layout",
@@ -748,7 +532,6 @@ py_test(
         "//ic/ledare/pdk:pdk_py_pb2",
         "//ic/ledare/pdk:sky130A_descriptor",
         "//ic/ledare/schematic",
-        "@pypi//scipy",
     ],
 )
 
@@ -758,8 +541,8 @@ py_test(
 # capacitors, for the rows' objects' records.
 py_test(
     name = "requests_test",
-    # The public path cases start the program for each request as well as
-    # the in-process tests: medium leaves room for those processes to load.
+    # Each request starts the program, the public path cases' as the
+    # others': medium leaves room for those processes to load.
     size = "medium",
     srcs = ["requests_test.py"],
     data = [":lower"],
@@ -776,41 +559,6 @@ py_test(
         "//ic/ledare/pdk:sky130A_descriptor",
         "//ic/ledare/schematic",
         "@rules_python//python/runfiles",
-    ],
-)
-
-# Medium: its mirror test places 20,000 random cases and 1,000 symmetric
-# ones, each with its two mirror images, which took 25 s of the test's
-# 27 s on a quiet machine, near small's 60 s at a load of 40.
-py_test(
-    name = "cut_room_test",
-    size = "medium",
-    srcs = ["cut_room_test.py"],
-    deps = [
-        ":lowering",
-        "//ic/ledare/layout:cells",
-        "//ic/ledare/layout:errors",
-        "//ic/ledare/pdk",
-        "//ic/ledare/pdk:gf180mcuD_descriptor",
-    ],
-)
-
-# A via whose pads the rules would draw empty, or whose cuts in a region
-# they would count at a pitch of 0, and two cuts' region left empty, each
-# refused before, on both sides of where the rules would raise.
-py_test(
-    name = "drawable_test",
-    size = "small",
-    srcs = ["drawable_test.py"],
-    deps = [
-        ":lowering",
-        "//ic/ledare/layout:cells",
-        "//ic/ledare/layout:errors",
-        "//ic/ledare/layout/devices",
-        "//ic/ledare/layout/routing:ir",
-        "//ic/ledare/pdk",
-        "//ic/ledare/pdk:pdk_py_pb2",
-        "//ic/ledare/pdk:sky130A_descriptor",
     ],
 )
 
@@ -882,30 +630,15 @@ py_test(
 ]
 
 # Groups of via2 cuts placed by hand that gf180mcuD's decks read as an
-# array or don't (cluster_cases.py): the lowering's reading of them, and
-# DRC of them on gf180mcuD, whose decks give the reading (the PDK's and the
-# DRC package's), one KLayout run a case.
+# array or don't (cluster_cases.py): the lowering's reading of them (the
+# test-only Rust adapter, array_conformance.rs), and DRC of them on
+# gf180mcuD, whose decks give the reading (the PDK's and the DRC
+# package's), one KLayout run a case.
 py_library(
     name = "cluster_cases",
     testonly = True,
     srcs = ["cluster_cases.py"],
     deps = ["//ic/ledare/layout:cells"],
-)
-
-py_test(
-    name = "cluster_gaps_test",
-    size = "small",
-    srcs = ["cluster_gaps_test.py"],
-    deps = [
-        ":cluster_cases",
-        ":lowering",
-        "//ic/ledare/layout:cells",
-        "//ic/ledare/layout:errors",
-        "//ic/ledare/pdk",
-        "//ic/ledare/pdk:gf180mcuD_descriptor",
-        "//ic/ledare/pdk:pdk_py_pb2",
-        "//ic/ledare/pdk:sky130A_descriptor",
-    ],
 )
 
 py_test(
@@ -2308,7 +2041,6 @@ rust_test(
     deps = _REQUEST_TESTING_DEPS + [
         ":conflicts_rust",
         ":trace_rust_proto",
-        "@crates//:sha2",
     ],
 )
 
@@ -2838,80 +2570,33 @@ rust_test(
     deps = [":py_random_rust"],
 )
 
-# The reading's refusals of what no message holds, or of what raised a bare
-# exception, on a request that decodes: a spacing's distance past the 64
-# bits of the snap at both sides of its bound on both PDKs and as a first
-# request's result, a rail past 64 bits that a segment continues, and the
-# frames' first frame of no row.
+# The program's refusal of a first request whose spacing's distance passes
+# the 64 bits of a layout's lengths, as its result.
 py_test(
     name = "reading_test",
     size = "small",
     srcs = ["reading_test.py"],
-    data = [
-        "testdata/drawing.txtpb",
-        "testdata/rows.txtpb",
-    ],
+    data = ["testdata/drawing.txtpb"],
     deps = [
-        ":lower_python",
-        ":lowering",
         ":lowering_py_pb2",
-        "//ic/ledare/layout",
-        "//ic/ledare/layout:errors",
         "//ic/ledare/layout/routing",
-        "//ic/ledare/layout/routing:graph_py_pb2",
-        "//ic/ledare/layout/routing:ir",
-        "//ic/ledare/layout/rows:placed_py_pb2",
         "//ic/ledare/pdk",
-        "//ic/ledare/pdk:gf180mcuD_descriptor",
         "//ic/ledare/pdk:sky130A_descriptor",
         "//tools/python:protobuf",
     ],
 )
 
-# The cell's edges' refusals of what raised a bare exception on a request
-# that decodes: a frame of no row, a frame none of whose shapes is drawn
-# where the cell abuts, and an extent without shapes where it abuts.
-py_test(
-    name = "edges_test",
-    size = "small",
-    srcs = ["edges_test.py"],
-    data = [
-        "testdata/drawing.txtpb",
-        "testdata/rows.txtpb",
-    ],
-    deps = [
-        ":lowering",
-        ":lowering_py_pb2",
-        "//ic/ledare/circuit:circuit_py_pb2",
-        "//ic/ledare/layout:cells",
-        "//ic/ledare/layout:errors",
-        "//ic/ledare/layout/routing:graph_py_pb2",
-        "//ic/ledare/layout/routing:ir",
-        "//ic/ledare/layout/rows:placed_py_pb2",
-        "//ic/ledare/pdk",
-        "//ic/ledare/pdk:gf180mcuD_descriptor",
-        "//ic/ledare/pdk:sky130A_descriptor",
-        "//tools/python:protobuf",
-    ],
-)
-
-# The assembly's refusals of what raised a bare exception on a request that
-# decodes, an access whose landing names no node, and of the values that it
-# gives the rules in 64 bits, a via's regions and a rail window's middle.
+# The program's refusal of an access whose landing names no node, and of one
+# from no pin of the routing, as its result.
 py_test(
     name = "assembled_test",
     size = "small",
     srcs = ["assembled_test.py"],
     data = ["testdata/drawing.txtpb"],
     deps = [
-        ":lower_python",
-        ":lowering",
         ":lowering_py_pb2",
-        "//ic/ledare/layout:cells",
-        "//ic/ledare/layout:errors",
         "//ic/ledare/layout/routing",
         "//ic/ledare/layout/routing:graph_py_pb2",
-        "//ic/ledare/layout/routing:ir",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD_descriptor",
         "//ic/ledare/pdk:sky130A_descriptor",
@@ -2919,31 +2604,24 @@ py_test(
     ],
 )
 
-# The refusals of a value derived from the request past a 64-bit type where
-# it takes it: the Constraints' differences, bounds and coefficients, the
-# rows of the solve, an access's bound, and the widths, lengths and
-# rectangles that the rules take, each on both sides of its boundary, the
-# cases that the Rust narrowed sooner than the Python on, frames side by side
-# whose shapes the rows' `facing` would compute past 64 bits, and a wire and
-# metal of its net that face each other along more than 64 bits.
+# The program's refusals of requests whose values pass a 64-bit type where it
+# takes them, as their results: two orders of fixed objects at either end of
+# 64 bits, frames side by side whose shapes the rows' `facing` would compute
+# past 64 bits, and a wire and metal of its net that face each other along
+# more than 64 bits.
 py_test(
     name = "past_64_bits_test",
     size = "small",
     srcs = ["past_64_bits_test.py"],
     deps = [
-        ":lower_python",
-        ":lowering",
         ":lowering_py_pb2",
         "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/layout:cell_py_pb2",
         "//ic/ledare/layout:cells",
-        "//ic/ledare/layout:errors",
         "//ic/ledare/layout/routing",
         "//ic/ledare/layout/routing:graph_py_pb2",
-        "//ic/ledare/layout/routing:ir",
         "//ic/ledare/layout/rows:placed_py_pb2",
         "//ic/ledare/pdk",
-        "//ic/ledare/pdk:pdk_py_pb2",
         "//ic/ledare/pdk:sky130A_descriptor",
     ],
 )
@@ -2954,49 +2632,6 @@ py_test(
     size = "small",
     srcs = ["failures_test.py"],
     deps = [":lowering"],
-)
-
-# The Python lowering as a program (lower.py), which `:lower` replaced as
-# the lowering's program (proposals/lowering_in_rust.md, step 10b), and
-# which goes with the Python lowering (step 10c): in_process.py runs its
-# function in its process (`lowered`), and its own test runs it as a
-# program.
-py_binary(
-    name = "lower_python",
-    srcs = ["lower.py"],
-    main = "lower.py",
-    deps = [
-        ":lowering",
-        ":lowering_py_pb2",
-        "//tools/python:protobuf",
-    ],
-)
-
-# The program on the lowering's own requests, in its process: each kind of
-# request and of result, each equal to the library's; its exit statuses;
-# and runs of it as a program, through its runfiles, writes that fail among
-# them.
-py_test(
-    name = "lower_test",
-    size = "small",
-    srcs = ["lower_test.py"],
-    data = [":lower_python"],
-    deps = [
-        ":lower_python",
-        ":lowering",
-        ":lowering_py_pb2",
-        "//ic/ledare:units",
-        "//ic/ledare/layout",
-        "//ic/ledare/layout:cells",
-        "//ic/ledare/layout/routing",
-        "//ic/ledare/layout/routing:ir",
-        "//ic/ledare/layout/routing/pictures:fixture_goldens",
-        "//ic/ledare/layout/rows:placed",
-        "//ic/ledare/pdk",
-        "//ic/ledare/pdk:gf180mcuD_descriptor",
-        "//ic/ledare/schematic",
-        "@rules_python//python/runfiles",
-    ],
 )
 
 # A recording's entry: the requests that one case's lowerings made, each a
@@ -3010,21 +2645,6 @@ proto_library(
 py_proto_library(
     name = "lowering_corpus_py_pb2",
     deps = [":lowering_corpus_proto"],
-)
-
-# The caller's side's lowerings by the Python library in its process
-# (in_process.py), for what observes the Python library while a layout
-# draws, the test-only hook's test and its tool and the white-box tests that
-# patch its internals, until it goes (proposals/lowering_in_rust.md, step
-# 10c).
-py_library(
-    name = "in_process",
-    testonly = True,
-    srcs = ["in_process.py"],
-    deps = [
-        ":lower_python",
-        "//ic/ledare/layout/routing",
-    ],
 )
 
 # The lowering's requests as its callers make them, recorded as the program
@@ -3048,12 +2668,8 @@ py_library(
     testonly = True,
     srcs = glob(["*_test.py"]),
     data = [
-        "_cpsat.pyi",
-        "metric_cases.txtpb",
-        "metric_corpus.binpb",
         "testdata/drawing.txtpb",
         "testdata/rows.txtpb",
-        ":lower_python",
         "//tools/magic",
         "@eda//:netgen",
     ],
@@ -3061,17 +2677,10 @@ py_library(
     deps = [
         ":array_conformance_py",
         ":cluster_cases",
-        ":cpsat",
-        ":in_process",
-        ":lower_python",
         ":lowering",
         ":lowering_py_pb2",
         ":message_edits",
-        ":metric_cases_py_pb2",
-        ":metric_corpus_py_pb2",
         ":notch_case",
-        ":trace_py_pb2",
-        ":tracing",
         "//ic/ledare:units",
         "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/layout",
@@ -3085,9 +2694,7 @@ py_library(
         "//ic/ledare/layout/routing:graph_py_pb2",
         "//ic/ledare/layout/routing:ir",
         "//ic/ledare/layout/routing:segment_cases",
-        "//ic/ledare/layout/routing/pictures",
         "//ic/ledare/layout/routing/pictures:fixture_goldens",
-        "//ic/ledare/layout/routing/pictures:landing_cases",
         "//ic/ledare/layout/routing/pictures:ring_cases",
         "//ic/ledare/layout/rows:placed",
         "//ic/ledare/layout/rows:placed_py_pb2",
@@ -3105,8 +2712,6 @@ py_library(
         "//ic/ledare/signoff/lvs:lvs_check",
         "//ic/ledare/sim:netlister",
         "//tools/python:protobuf",
-        "@pypi//numpy",
-        "@pypi//scipy",
         "@rules_python//python/runfiles",
     ],
 )

@@ -7,7 +7,7 @@ cuts hold every connection to two cuts ..."; decisions/authored_routing.md,
 pieces that a layer's shapes make (`pieces`), which the matched cuts' check
 reads too. The crate `cut_connections` (cut_connections.rs) finds them,
 which this module calls through ic.ledare.layout._core. Apart from where
-the lowering draws cuts (cut_room.py), so that the checks read the
+the lowering draws cuts (cut_room.rs), so that the checks read the
 connections as the lowering does without depending on it."""
 
 from __future__ import annotations

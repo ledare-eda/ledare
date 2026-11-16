@@ -407,7 +407,7 @@ class OtaPictureTest(unittest.TestCase):
         # draws the cell that the picture draws, shape for shape: its solve
         # puts every pair apart, from the contacts' fixed coordinates where
         # the proof finds them so, else by the orders that the lowering
-        # completes, as it completes every graph's (`passes.first`), and its
+        # completes, as it completes every graph's (passes.rs's `first`), and its
         # objective and tie-breaks choose the same layout. But on gf180mcuD,
         # where the input pair's gate accesses stand their two cuts along y,
         # the picture's orders that keep them between row.bias and row.pair,

@@ -11,8 +11,8 @@ package(default_visibility = ["//ic/ledare:users"])
 
 # The routing IR, which pictures and authored routing expand into and the
 # lowering binds to placed geometry: a library of its own, which the
-# lowering reads without the package's __init__.py, which re-exports the
-# lowering.
+# lowering's records and messages read without the package's __init__.py,
+# which re-exports them.
 py_library(
     name = "ir",
     srcs = [
@@ -91,7 +91,7 @@ rust_test(
 
 # The graph's straight runs (proposals/lowering_in_rust.md, "Helpers outside
 # the package"): the crate `straight_runs`, canonical, on the graph's
-# messages, which the lowering's crate `graph_rows` reads and graph_rows.py's
+# messages, which the lowering's crate `graph_rows` reads and runs.py's
 # `straight_runs` calls through `_core` for the pictures' expansion.
 rust_library(
     name = "straight_runs_rust",
@@ -107,7 +107,7 @@ rust_library(
 )
 
 # Runs chained and stopped, segments turned, a cycle and an end of no alias
-# refused, each as graph_rows.py gives it.
+# refused.
 rust_test(
     name = "straight_runs_rust_test",
     size = "small",
@@ -138,10 +138,12 @@ py_test(
     ],
 )
 
-# Authored routing (authoring.py, assistance.py) and the lowering's caller's
+# Authored routing (authoring.py, assistance.py), the lowering's caller's
 # side (lowered.py), which builds the lowering's requests from a snapshot of
 # a layout, runs the lowering's program on each as a process of its own,
-# and applies what they drew, apart from the lowering's library.
+# and applies what they drew, apart from the lowering's records and
+# messages; and the graph's straight runs (runs.py), which the pictures'
+# expansion reads.
 py_library(
     name = "routing",
     srcs = [
@@ -150,6 +152,7 @@ py_library(
         "authoring.py",
         "lowered.py",
         "native_ports.py",
+        "runs.py",
     ],
     data = ["//ic/ledare/layout/routing/lowering:lower"],
     deps = [
@@ -201,7 +204,6 @@ py_library(
             "//ic/ledare/pdk:pdk_py_pb2",
             "//ic/ledare/pdk:sky130A_descriptor",
             "//ic/ledare/schematic",
-            "@pypi//scipy",
         ],
     )
     for name in [

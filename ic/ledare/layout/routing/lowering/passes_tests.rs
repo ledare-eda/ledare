@@ -6,7 +6,6 @@
 use buffa::Message;
 use lowering_rust_proto::ledare::lowering;
 use placed_rust_proto::ledare::rows as placed;
-use sha2::{Digest, Sha256};
 use trace_rust_proto::ledare::routing as trace;
 
 #[path = "request_testing.rs"]
@@ -63,24 +62,6 @@ fn native(m: &mut lowering::Request) -> &mut placed::Rows {
         .get_or_insert_default()
         .native_rows
         .get_or_insert_default()
-}
-
-/// A trace's events as the scratch run writes the Python's: how many, and
-/// the SHA-256 of their messages' bytes, one after another; none "".
-fn events_text(events: &[trace::Event]) -> String {
-    if events.is_empty() {
-        return String::new();
-    }
-    let mut digest = Sha256::new();
-    for event in events {
-        digest.update(event.encode_to_vec());
-    }
-    let hex: String = digest
-        .finalize()
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect();
-    format!("{} {hex}", events.len())
 }
 
 /// A gap of the rows' message, pinned at `nm` or at least it.
@@ -259,28 +240,35 @@ fn a_gap_whose_extent_passes_64_bits_reaches_the_pythons_refusal() {
 }
 
 #[test]
-fn the_hand_written_drawing_requests_outcome_is_the_pythons() {
-    // The hand-written drawing request on sky130A: its draw pass refuses
-    // an order of an unknown object's, the Python's words and bytes, before
-    // any event (scratch/step7c/probe.py's `drawing_case`).
+fn the_hand_written_drawing_requests_draw_pass_refuses_its_order_of_no_object() {
+    // testdata/drawing.txtpb on sky130A: its graph's order, orders[0],
+    // stands row.upper, w and row.lower top to bottom, but the request's
+    // objects are row.upper and R1.a alone, so row.lower names no object.
+    // The draw pass refuses the request in the words of an order's item
+    // that names none, the request's refusal (REQUEST), before any event.
     let mut drawing = request_testing::drawing();
     drawing.first.get_or_insert_default().rules =
         buffa::MessageField::some(request_testing::descriptor("sky130A"));
     let request = messages::drawing_of_message(&drawing).expect("a drawing request");
+    let first = &drawing.first;
+    let objects: Vec<&str> = first
+        .objects
+        .objects
+        .iter()
+        .map(|o| o.name.as_str())
+        .collect();
+    assert_eq!(objects, ["row.upper", "R1.a"]);
+    let order = &first.graph.orders[0];
+    assert_eq!(order.items, ["row.upper", "w", "row.lower"]);
     let mut events: Vec<trace::Event> = Vec::new();
-    let (readable, hex) = outcome(super::drawing(&request, &mut events));
-    assert_eq!(
-        (
-            readable.as_str(),
-            hex.as_str(),
-            events_text(&events).as_str()
+    match super::drawing(&request, &mut events) {
+        Err(stopped) => assert_eq!(
+            stopped,
+            refused("orders[0]: unknown or empty object row.lower".into())
         ),
-        (
-            "refused REQUEST: orders[0]: unknown or empty object row.lower",
-            "32300801122c6f72646572735b305d3a20756e6b6e6f776e206f7220656d707479206f626a65637420726f772e6c6f776572",
-            ""
-        )
-    );
+        Ok(_) => panic!("the drawing request drew"),
+    }
+    assert!(events.is_empty());
 }
 
 #[test]
@@ -1217,6 +1205,46 @@ fn a_conflict_whose_text_cant_be_written_ends_the_rooms_builds_and_is_the_refusa
         undetermined: None,
     };
     assert!(matches!(room_given(Ok(Some(room))), Ok(Lowered::Room(_))));
+}
+
+#[test]
+fn a_work_limit_the_budget_run_out_and_a_fault_are_failures_of_their_own() {
+    // What the metric raises that no small request reaches, as `failed`
+    // makes the result's failure of it (lowering.proto's WorkLimit and
+    // Refused): a solve's work limit, of its words, not out of budget; the
+    // budget run out, a work limit too, but out of budget, of the metric's
+    // words (`Error::message`: BUDGET, 110.0, as `%g` writes it, "110"),
+    // as the error holds none; a fault, a refusal of kind FAULT, of its
+    // words. The two work limits' flags differ, so a flag written as a
+    // constant, either way, gets one of them wrong.
+    let failure = |error: metric::Error| {
+        let Stopped::Failed(failure) = failed(assembly::Error::from(error));
+        *failure
+    };
+    let limit = "the metric solve of x reached its work limit";
+    assert_eq!(
+        failure(metric::Error::WorkLimit(limit.into())),
+        Failure::WorkLimit {
+            text: limit.into(),
+            out_of_budget: false,
+        }
+    );
+    assert_eq!(
+        failure(metric::Error::OutOfBudget),
+        Failure::WorkLimit {
+            text: "the metric solve exceeded its budget of 110 of CP-SAT's deterministic units"
+                .into(),
+            out_of_budget: true,
+        }
+    );
+    let fault = "the metric solver failed: x: a fault of the solver";
+    assert_eq!(
+        failure(metric::Error::Fault(fault.into())),
+        Failure::Refused {
+            kind: RefusedKind::Fault,
+            text: fault.into(),
+        }
+    );
 }
 
 #[test]
@@ -3146,6 +3174,51 @@ mod program_boundaries {
         refused(first_of(&m), words);
         refused(room_entry(&m), words);
         no_room(needed(&m));
+    }
+
+    #[test]
+    fn needed_room_refuses_a_grid_that_isnt_positive_before_it_reads_the_rows() {
+        // lower_test.py's grids of 0 and of 5 nm below 0, sent through
+        // needed_room's entry, which builds its rules (`rules`) first: each
+        // refused in the rules' words, the descriptor's name, sky130A, and
+        // the grid as given; with no event, as nothing was built or solved
+        // before the refusal; and ahead of the alike check, which refuses a
+        // backwards alike (`backwards_alike`) only once the rules are taken.
+        // Rules built without the grid's check would give the alike's
+        // refusal, or with no alike go on to build the stack's room on that
+        // grid; a check after the build would leave its events.
+        for grid in [0, -5] {
+            for alike in [true, false] {
+                let mut m = stack();
+                m.rules.get_or_insert_default().grid_nm = grid;
+                if alike {
+                    backwards_alike(&mut m);
+                }
+                let mut events: Vec<trace::Event> = Vec::new();
+                let found = needed_room(&request(&m), &mut events);
+                let Err(Stopped::Failed(failure)) = found else {
+                    panic!("grid {grid}, alike {alike}: refused, not {found:?}");
+                };
+                assert_eq!(
+                    *failure,
+                    Failure::Invalid {
+                        kind: InvalidKind::TechError,
+                        text: format!(
+                            "sky130A's descriptor gives a grid of {grid} nm, which isn't positive"
+                        )
+                    },
+                    "grid {grid}, alike {alike}"
+                );
+                assert!(events.is_empty(), "grid {grid}, alike {alike}: {events:?}");
+            }
+        }
+        // At sky130A's own grid, 5 nm, the entry goes on: the discovery
+        // pass solves the stack's constraints, recording its events, and its
+        // room is the gap pinned at the 800 nm placed. So no event above is
+        // a refusal before the build, not what the stack gives anyway.
+        let mut events: Vec<trace::Event> = Vec::new();
+        row_gap(needed_room(&request(&stack()), &mut events), 800);
+        assert!(!events.is_empty());
     }
 
     #[test]

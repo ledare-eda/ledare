@@ -65,7 +65,7 @@ Rule = Literal["rule", "reversed"]
 
 @dataclass(frozen=True)
 class Request:
-    """What the lowering's first request reads (`passes.first`): the rules,
+    """What the lowering's first request reads (passes.rs's `first`): the rules,
     the PDK's descriptor, from which it builds its `Tech`; the circuit; the
     techniques stated of the layout; what is drawn before the routing; the
     graph, with the pins that it lands on and the objects that it keeps its
@@ -74,7 +74,7 @@ class Request:
     reads; and the rule by which it completes the orders that the graph
     leaves open (``completion``, `Rule`), the IR's unless a test perturbs
     it. The gaps between the rows that it holds equal are its statements'
-    (`Alike`, `least_gaps.stated_alike`)."""
+    (`Alike`, least_gaps.rs's `stated_alike`)."""
 
     rules: pdk_pb2.Pdk
     circuit: Circuit
@@ -89,7 +89,7 @@ class Request:
 
 @dataclass(frozen=True)
 class Drawing:
-    """The lowering's drawing request (`passes.drawing`): the first request
+    """The lowering's drawing request (passes.rs's `drawing`): the first request
     whole, its decision, and the native rows that the caller placed at the
     decision's gaps (``Snapshot.widened``), with the shapes drawn so far as
     the rows stand there and their extent, which placing the rows again
@@ -104,7 +104,7 @@ class Drawing:
 
 @dataclass(frozen=True)
 class RoomRequest:
-    """The room's request (`passes.room_of`): the failed first request, its
+    """The room's request (passes.rs's `room_of`): the failed first request, its
     conflict, the orders that it stated of those that a picture leaves
     open, and the shapes that its discovery found to cross a matched band."""
 

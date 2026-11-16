@@ -43,11 +43,7 @@ from ic.ledare.layout.routing.authoring import (
     Wire,
 )
 from ic.ledare.layout.routing.lowered import DrawnGraph, lower, objects_of
-from ic.ledare.layout.routing.lowering import (
-    Lack,
-    Unproven,
-    straight_runs,
-)
+from ic.ledare.layout.routing.lowering import Lack, Unproven
 from ic.ledare.layout.routing.lowering.metric import ConstraintError, Room, Unanchored
 from ic.ledare.layout.routing.orders import SpatialOrder
 from ic.ledare.layout.routing.pictures import contacts, glyphs, statements
@@ -68,6 +64,7 @@ from ic.ledare.layout.routing.pictures.picture import (
 )
 from ic.ledare.layout.routing.pictures.picture import attachments as attachments
 from ic.ledare.layout.routing.pictures.picture import kept_label as _drawn
+from ic.ledare.layout.routing.runs import straight_runs
 from ic.ledare.layout.routing.transforms import transformed_side
 from ic.ledare.layout.rows.declarations import Transistors
 from ic.ledare.layout.rows.native import (
@@ -242,7 +239,7 @@ class Expansion:
     # The pairs of vias that a run joins, by their names, and the layers
     # of the runs that join them, on which their pads are one conductor: the
     # expansion orders no two that a column joins. The lowering reads its own
-    # of the graph (`graph_rows.joined`), not these pairs: it also joins two
+    # of the graph (graph_rows.rs's `joined`), not these pairs: it also joins two
     # vias that a collector's bus joins, and a landing to every via and
     # landing of its track, but the completion's options come out the same.
     joined: Mapping[frozenset[str], frozenset[str]] = field(default_factory=dict)
@@ -3302,7 +3299,7 @@ class _Expander:
         """The column that vertical ``run`` is in, from its top down: the
         runs of its layer that go on from it straight up and down through
         the vias and joints on it, as far as one does, as the lowering's
-        straight run goes on (`lowering.straight_runs`)."""
+        straight run goes on (`runs.straight_runs`)."""
         p = self.picture
 
         def going(run: Run, up: bool) -> list[Run]:

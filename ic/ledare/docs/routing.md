@@ -50,10 +50,9 @@ layout.apply(drawn.routed)
 (`layout.snapshot()`) and draws nothing into it, returning what it drew, which
 the caller applies (`layout.apply(drawn.routed)`). It is the lowering's caller's
 side (`routing/lowered.py`): it builds the lowering's requests, plain values,
-from the snapshot, and the lowering's library (`routing/lowering/`) reads them
-alone. A caller that tries lowerings discards those it doesn't apply; `apply`
-refuses a result once anything is drawn or stated in the layout after its
-snapshot.
+from the snapshot, and the lowering, the program `lower`, reads them alone. A
+caller that tries lowerings discards those it doesn't apply; `apply` refuses a
+result once anything is drawn or stated in the layout after its snapshot.
 
 The terminals must be on the same schematic net (`link` here), which must be a
 module port if exported. `export` also accepts a terminal: its placed window is
@@ -176,7 +175,7 @@ lowering draws as many cuts between the native layer and the next as fit within
 the shapes that its one cut lands on, where the solve put them, the rows' metal
 and the via's pad and escape below, the segment that it joins and the via's pad
 above, each cut the layer's space from every other cut drawn before the lowering
-or by it (`cut_room.places`, by the rule by which the redundant cuts' check
+or by it (`cut_room::places`, by the rule by which the redundant cuts' check
 reads room for a second cut, see [layout.md](layout.md#checks)). A gate's access
 under a track that runs along a matched head on gf180mcuD, 0.46 um tall, holds
 two or more; a track of the least width crossing a strap holds one, which stays
@@ -623,23 +622,23 @@ as it chooses coordinates: a column that the differences hold across a row of
 the members' gates stands beside them or between two where it fits; a track that
 they hold along it, below or above them; any other shape on one side of each
 gate. A choice is a disjunction of options, each differences
-(`Constraints.one_of`): a binary for each option relaxes its rows where it is 0,
-and their sum is at least one. The binaries break no tie; the coordinates, each
-minimised in the graph's order, decide them. Once solved, each choice is the
-option that the point stands in (`Constraints.settle`), so the separation proof
-asks about the point's sides, as for any order. Before the solve, an option that
-the differences rule out is left out, and a choice left one option takes it, in
-rounds, which rules out others'; a choice left none raises `ConstraintError`
-with its options' rows, numbered, and the differences that rule out each,
-through the options taken before it. Each choice is stated with the options left
-as the rows stand, and `Constraints.freed` states it whole again, for the room
-between the rows, where they move. A fill drawn after the solve that stands over
-a gate raises a `LayoutError`. Lowering refuses a statement whose name is empty,
-starts with `$` or names another one too, members that the schematic doesn't
-group so, or a member with other than its fingers drawn before it. It keeps the
-statement for `finish`, which checks the drawn cell, the rows' own metal, what
-is drawn after the routing and placed blocks' metal included
-(`techniques.covered_gates`).
+(`Constraints::one_of`): a binary for each option relaxes its rows where it is
+0, and their sum is at least one. The binaries break no tie; the coordinates,
+each minimised in the graph's order, decide them. Once solved, each choice is
+the option that the point stands in (`Constraints::settle`), so the separation
+proof asks about the point's sides, as for any order. Before the solve, an
+option that the differences rule out is left out, and a choice left one option
+takes it, in rounds, which rules out others'; a choice left none raises
+`ConstraintError` with its options' rows, numbered, and the differences that
+rule out each, through the options taken before it. Each choice is stated with
+the options left as the rows stand, and `Constraints::freed` states it whole
+again, for the room between the rows, where they move. A fill drawn after the
+solve that stands over a gate raises a `LayoutError`. Lowering refuses a
+statement whose name is empty, starts with `$` or names another one too, members
+that the schematic doesn't group so, or a member with other than its fingers
+drawn before it. It keeps the statement for `finish`, which checks the drawn
+cell, the rows' own metal, what is drawn after the routing and placed blocks'
+metal included (`techniques.covered_gates`).
 
 With `coverage="equal"` the lowering places what crosses the members' gates for
 each member's share of its gate area under each such conductor within 1 % of the
@@ -659,7 +658,7 @@ binary each, one of which holds, and how far into it a variable from 0 to the
 place's width there (`$binary.<statement>.<shape>.<place>`, of `metric.BINARY`,
 and `$past.<statement>.<shape>.<place>`), in which where it stands and the area
 are linear; a row for each pair of members and conductor holds their shares.
-`Constraints.transient` adds these rows and variables, which break no tie, the
+`Constraints::transient` adds these rows and variables, which break no tie, the
 tie-breaks fix once the shape's coordinate is fixed (`determined`), `settle`
 drops and `freed` leaves out. What stands over the gates before the routing
 counts as it stands; any other shape is kept off the gates, as with `"none"`.
@@ -1250,7 +1249,7 @@ choice's binaries break no tie, as the coordinates decide them. So renaming an
 object moves nothing; reordering the code that adds them may. Metric compaction
 and its tie-breaks may choose dimensions, but clearance proofs query the
 original constraints, with each choice's option that the point stands in
-(`Constraints.settle`), rather than treating a chosen optimum as an author
+(`Constraints::settle`), rather than treating a chosen optimum as an author
 order. The metric solver, CP-SAT on one worker with presolve but without its
 dual reductions, behind a native boundary (`routing/lowering/cpsat.h`), runs a
 solve's levels in one call, each solve after the first from the point before it,
@@ -1346,15 +1345,16 @@ the request on stdin and the result on stdout (`routing.lowered`), and raises a
 failure of the class that the lowering raised. A request (`LoweringRequest`) is
 one of the four that the entries take:
 
-- `first`, a first request (`Request`, `passes.first`): the PDK's descriptor,
+- `first`, a first request (`Request`, `passes::first`): the PDK's descriptor,
   the schematic's module and its ports' edges, the statements, the placed
   geometry and the native rows, the graph, the pins and the objects;
-- `drawing`, a drawing request (`Drawing`, `passes.drawing`): a first request
+- `drawing`, a drawing request (`Drawing`, `passes::drawing`): a first request
   that decided, its decision, and the rows placed again where the decision puts
   them;
-- `room`, a failed lowering's room (`RoomRequest`, `passes.room_of`): the failed
-  first request, its conflict, and the orders and the crossings that it found;
-- `needed_room`, the room that a first request needs (`passes.needed_room`).
+- `room`, a failed lowering's room (`RoomRequest`, `passes::room_of`): the
+  failed first request, its conflict, and the orders and the crossings that it
+  found;
+- `needed_room`, the room that a first request needs (`passes::needed_room`).
 
 Its result (`Result`) is what the entry returned, or the failure that it raised:
 
@@ -1441,11 +1441,12 @@ each request where the caller's side hands it to the program
 ## Implementation and migration
 
 The supported package separates `authoring.py`, `graph.py`, `transforms.py`,
-`orders.py` and the lowering's package, `lowering/`, with its `constraints.py`
-and `metric.py`. Neither production code nor its tests depend on the research
-package or blocks. Tests use placed passive devices and synthetic native metal;
-the tests of routing on native rows that use real blocks, the current mirror's
-among them, are in `ic/framework_tests`. The terminal-window utility lives in
+`orders.py` and the lowering's package, `lowering/`, whose Rust crates are the
+lowering and whose Python holds its requests and results and their messages.
+Neither production code nor its tests depend on the research package or blocks.
+Tests use placed passive devices and synthetic native metal; the tests of
+routing on native rows that use real blocks, the current mirror's among them,
+are in `ic/framework_tests`. The terminal-window utility lives in
 `layout/native_ports.py`, shared with rows; `routing/native_ports.py` preserves
 its earlier import and LayoutError contract.
 

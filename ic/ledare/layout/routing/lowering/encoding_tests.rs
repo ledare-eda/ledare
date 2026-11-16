@@ -1,10 +1,11 @@
 //! The results' encoding, its own cases: the hand-written messages, each
 //! written as messages.py writes its records (its sets sorted), written
 //! again as they are; each value that a message gives written back to a
-//! message that gives it again, None and none told apart; an order written
-//! of its own fields alone; and a conflict's factor of more than 4300
-//! digits refused, in messages.py's words, of a conflict alone, a room's
-//! and a failure's.
+//! message that gives it again, None and none told apart; a work limit and
+//! the budget run out written apart, and each refusal of its own kind; an
+//! order written of its own fields alone; and a conflict's factor of more
+//! than 4300 digits refused, in messages.py's words, of a conflict alone, a
+//! room's and a failure's.
 
 use buffa::{Message, MessageField};
 use geometry::Rect;
@@ -129,6 +130,78 @@ fn a_failures_none_and_its_none_are_told_apart() {
     held.held = Some(Held::OffGrid);
     held.conflict = None;
     assert_eq!(again(&held), Failure::Constraint(held));
+}
+
+/// What `failure_message` writes of `failure`, which holds no conflict.
+fn failure_written(failure: &Failure) -> lowering::__buffa::oneof::failure::Failure {
+    failure_message(failure)
+        .expect("no factor to refuse")
+        .failure
+        .expect("a failure's kind")
+}
+
+#[test]
+fn a_work_limit_and_the_budget_run_out_are_written_apart() {
+    use lowering::__buffa::oneof::failure::Failure as F;
+    // lowering.proto's WorkLimit: a solve that reached its work limit, or
+    // the metric's budget run out, `out_of_budget`, each with its text as
+    // given. The flag is the failure's own, so the two failures write the
+    // two flags: a flag written as a constant, either way, writes one of
+    // them wrongly. The texts differ, so a text taken from the other
+    // failure shows too.
+    let limit = "the metric solve of x reached its work limit";
+    let budget = "the metric solve exceeded its budget of 110 of CP-SAT's deterministic units";
+    for (text, out_of_budget) in [(limit, false), (budget, true)] {
+        let failure = Failure::WorkLimit {
+            text: text.into(),
+            out_of_budget,
+        };
+        let F::WorkLimit(written) = failure_written(&failure) else {
+            panic!("a work limit: {failure:?}");
+        };
+        assert_eq!(
+            (written.text.as_str(), written.out_of_budget),
+            (text, out_of_budget),
+            "{failure:?}"
+        );
+    }
+}
+
+#[test]
+fn each_refusals_kind_is_written_as_its_own() {
+    use lowering::__buffa::oneof::failure::Failure as F;
+    use lowering::refused::Kind;
+    // lowering.proto's Refused.kind, one for each class of a refusal that
+    // stays text: REQUEST for a LayoutError, GEOMETRY for an
+    // UnspecifiedGeometry, FAULT for the lowering's own Fault, its text as
+    // given. Three classes to three kinds: writing one class as another's
+    // kind, a Fault as GEOMETRY among them, writes two rows alike.
+    for (kind, text, written_kind) in [
+        (
+            RefusedKind::Request,
+            "w1: unknown terminal w1",
+            Kind::REQUEST,
+        ),
+        (RefusedKind::Geometry, "the box decides x", Kind::GEOMETRY),
+        (
+            RefusedKind::Fault,
+            "the metric solver failed: x: a fault of the solver",
+            Kind::FAULT,
+        ),
+    ] {
+        let failure = Failure::Refused {
+            kind,
+            text: text.into(),
+        };
+        let F::Refused(written) = failure_written(&failure) else {
+            panic!("a refusal: {failure:?}");
+        };
+        assert_eq!(
+            (written.kind.as_known(), written.text.as_str()),
+            (Some(written_kind), text),
+            "{failure:?}"
+        );
+    }
 }
 
 #[test]

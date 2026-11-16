@@ -27,12 +27,13 @@ from ic.ledare.layout.routing.graph import (
     path,
 )
 from ic.ledare.layout.routing.lowered import DrawnGraph, apply_lowering
-from ic.ledare.layout.routing.lowering import Object, straight_runs
+from ic.ledare.layout.routing.lowering import Object
 from ic.ledare.layout.routing.lowering.metric import (
     ConstraintError,
     UnspecifiedGeometry,
 )
 from ic.ledare.layout.routing.orders import SpatialOrder, bottom_to_top, left_to_right
+from ic.ledare.layout.routing.runs import straight_runs
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdks
 

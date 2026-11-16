@@ -1,30 +1,28 @@
-"""Small integer metric solve after topology and obstacle sides are selected,
-but for the choices that its rows make (CHOICE), each of which holds one of
-its options, as a statement of the same metal over matched devices' gates
-keeps the routing off them.
+"""The metric solve's records and their text: its rows (`Row`), a conflict
+among them (`Conflict`), the room between native rows that a failed
+lowering needs (`Room`, `RowGap`, `FrameGap`), and the errors that a
+lowering's failure raises again in its caller (`ConstraintError`,
+`Unanchored`, `BoxDependent`, `Fault`, `WorkLimit`, `OutOfBudget`,
+`Unwritable`), each with its text rendered from its fields.
 
-All coordinates are integer grid units. Optimization fixes dimensions only;
-separation proofs query the original constraints, with each choice's option
-that the chosen point stands in (Constraints.settle), never the chosen
-optimum.
-A solve that can't meet its rows reports a conflict: some of them that can't
-all hold, each of them needed (see Conflict).
+The solve itself is the Rust program's (metric.rs, which calls CP-SAT
+through the crate `cpsat`): all coordinates are integer grid units, but for
+the binaries of the choices that its rows make (CHOICE), each of which holds
+one of its options, as a statement of the same metal over matched devices'
+gates keeps the routing off them. A solve that can't meet its rows reports
+a conflict: some of them that can't all hold, each of them needed (see
+Conflict).
 """
 
 from __future__ import annotations
 
 import re
-from collections.abc import Callable, Collection, Mapping, Sequence
-from dataclasses import dataclass, replace
-from fractions import Fraction
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
 from functools import cached_property
-from math import gcd, lcm
 from typing import TYPE_CHECKING, Literal
 
-import numpy as np
-
 from ic.ledare.layout.errors import LayoutError
-from ic.ledare.layout.routing.lowering import _cpsat
 from ic.ledare.layout.routing.lowering.failures import (
     LEADS,
     Held,
@@ -45,7 +43,7 @@ Axis = Literal["x", "y", ""]
 # The cell's edge that a variable is, "" for one that is none (`EDGES`).
 Edge = Literal["top", "bottom", "left", "right", ""]
 
-# The cell's edges as the lowering's variables (graph_rows.py), each by its
+# The cell's edges as the lowering's variables (graph_rows.rs), each by its
 # side.
 EDGES: Mapping[str, Edge] = {
     "$top": "top",
@@ -55,8 +53,8 @@ EDGES: Mapping[str, Edge] = {
 }
 
 # The prefix of a free centre's coordinates (``$centre.<name>.x``,
-# graph_rows.correspondences): the one variable of the lowering's own, its
-# name begun with ``$``, that is a point's coordinate.
+# graph_rows.rs's `correspondences`): the one variable of the lowering's own,
+# its name begun with ``$``, that is a point's coordinate.
 CENTRE = "$centre."
 
 
@@ -76,8 +74,8 @@ class Row:
     # The graph's object that the row comes from, by its name, where a
     # client reads which, as a field rather than from ``reason``: a
     # correspondence's rows carry its name, its reflections' and
-    # equalities' (graph_rows.correspondences) and its reaching ends' pulls
-    # (graph_rows.reach).
+    # equalities' (graph_rows.rs's `correspondences`) and its reaching ends'
+    # pulls (graph_rows.rs's `reach`).
     source: str = ""
 
     def value(self, values: Mapping[str, int]) -> int:
@@ -88,9 +86,8 @@ class Row:
         """Of each of ``terms``, by its place, the axis of the point's
         coordinate that its variable is, "" where it is none (`point_of`),
         which a reader reads rather than the variable's name
-        (`least_gaps.across_rows`): made from the terms where it is read, so
-        that the solve, which makes rows by the thousand, pays nothing for
-        it."""
+        (least_gaps.rs's `across_rows`): made from the terms where it is
+        first read, so that a row pays nothing for it until then."""
         return tuple(point_of(n)[1] for n, _ in self.terms)
 
     @cached_property
@@ -105,12 +102,12 @@ _SHOWN = 30
 
 # The prefix of the binaries of a choice that the solve makes, one for each
 # of its options, 1 where the point stands in that option
-# (Constraints.one_of): no tie-break is solved for them, and a report
+# (constraints.rs's `one_of`): no tie-break is solved for them, and a report
 # shows an option's row as the relation that it states there.
 CHOICE = "$choice."
 
 # The prefix of other binaries, of rows that aren't a choice's options
-# (Constraints.transient): from 0 to 1, as a choice's are, but a report
+# (constraints.rs's `transient`): from 0 to 1, as a choice's are, but a report
 # shows their rows whole, each binary a term of them.
 BINARY = "$binary."
 
@@ -132,12 +129,12 @@ class Conflict:
     variable and needs 0 >= ``excess`` grid units, which is positive. They
     are None where the rows contradict only on the grid (``off_grid``: they
     could hold off it), the narrowing stopped, or telling the two apart
-    took too long (``_in_the_box``). Where the rows contradict only within
-    the box that the solver's coordinates stand in (cpsat.h), the bounds of
-    the box that their sum needs are among them. Each row is needed
-    (without any one of them, the rest can hold) unless ``stopped`` says why
-    the narrowing stopped before it showed that, as where the solve's budget
-    ran out. ``of`` counts the solve's rows."""
+    took too long (certificates.rs's `in_the_box`). Where the rows
+    contradict only within the box that the solver's coordinates stand in
+    (cpsat.h), the bounds of the box that their sum needs are among them.
+    Each row is needed (without any one of them, the rest can hold) unless
+    ``stopped`` says why the narrowing stopped before it showed that, as
+    where the solve's budget ran out. ``of`` counts the solve's rows."""
 
     rows: tuple[Row, ...]
     grid: int
@@ -145,7 +142,7 @@ class Conflict:
     of: int
     stopped: str = ""
     off_grid: bool = False
-    # Whether binaries are among them, of choices (Constraints.one_of),
+    # Whether binaries are among them, of choices (constraints.rs's `one_of`),
     # each option of which another row rules out, or others (BINARY): they
     # hold with fractions of binaries, so neither a sum nor the grid shows
     # why.
@@ -415,7 +412,7 @@ class Unwritable(LayoutError):
     (proposals/lowering_in_rust.md, "Exactness"). So each of them, as a
     room's search (``except LayoutError``), raises it again, as it raises a
     WorkLimit again; and the lowering's entries raise it as the LayoutError
-    in its words (`passes._refusing`), which a request's result holds
+    in its words (passes.rs's `failed`), which a request's result holds
     (lowering.proto's `Refused`, of kind REQUEST) and its caller reads."""
 
 
@@ -432,13 +429,14 @@ class ConstraintError(LayoutError):
     constraint's ``reason`` (`failures.HELD`); then a client's ``notes``
     (``noted``), and its room, or why it couldn't be found.
 
-    The lowering's passes raise it with plain values: its conflict, and what
-    the room's request reads of their failure (``orders``, ``crossings``).
-    ``lowered.lower``, their caller, raises one of the same class with the
-    room as a function of that request (``passes.room_of``), called once,
-    when it is first asked for (by ``room`` or the message), as finding it
-    builds the failed lowering's constraints again and solves them. The
-    solve's own errors hold no room either.
+    A failed request's result is raised again as one, with plain values
+    (`messages.error_of_message`): its conflict, and what the room's request
+    reads of the failure (``orders``, ``crossings``). ``lowered.lower``, the
+    requests' caller, raises one of the same class with the room as a
+    function of that request (``lowered.room_of``), called once, when it is
+    first asked for (by ``room`` or the message), as finding it builds the
+    failed lowering's constraints again and solves them. The solve's own
+    errors hold no room either.
 
     Made of a conflict whose text can't be written (`Conflict.unwritable`),
     it raises an Unwritable in its words instead, a refusal of the request
@@ -472,12 +470,12 @@ class ConstraintError(LayoutError):
         # Why the room couldn't be found, where finding it failed.
         self._unfound: Unfound | None = None
         # What the room's request reads of the failed lowering
-        # (``passes.room_of``), set by the lowering that raised it and kept
+        # (passes.rs's `room_of`), set from the failure that raised it and kept
         # by the errors made from this one (`_copy`, `whatever_the_gaps`,
         # ``lowered.lower``'s): the orders that it stated of those that a
         # picture leaves open, which the room of frames side by side holds,
         # and the shapes that its discovery found to cross a matched band
-        # (`keep_off.kept_off`), None where it failed before it made its
+        # (keep_off.rs's `kept_off`), None where it failed before it made its
         # constraints.
         self.orders: tuple[SpatialOrder, ...] = ()
         self.crossings: frozenset[Crossing] | None = None
@@ -628,7 +626,7 @@ class Unanchored(UnspecifiedGeometry):
 def point_of(variable: str) -> tuple[str, Axis]:
     """``variable`` split into its point and its axis, by the suffix that
     the lowering gives a point's coordinates, ``<point>.x`` and
-    ``<point>.y`` (`placing.at`): the graph's object, or a free centre
+    ``<point>.y`` (placing.rs's `at`): the graph's object, or a free centre
     (``$centre.<name>.x``, `CENTRE`); ``variable`` itself, whole and with
     no axis, where it is no point's coordinate: one of the lowering's own
     others, whose names begin with ``$`` as no graph object's may (a row's
@@ -648,7 +646,7 @@ class BoxDependent(UnspecifiedGeometry):
     """Values of ``names`` that a solve found, which hold only with other
     coordinates beyond half the box that the solver's coordinates stand in
     (cpsat.h), where nothing anchors them: the box decides them, not the
-    relations (``IntegerMetric.anchored``)."""
+    relations (metric.rs's `anchored`)."""
 
     def __init__(self, names: Sequence[str]) -> None:
         self.names = tuple(names)
@@ -750,7 +748,7 @@ def _whole_row(row: Row, grid: int) -> str:
 
 def option_number(name: str) -> int | None:
     """The number of the option, from 0, that a choice's binary ``name`` ends
-    with, its last part, read as Constraints.one_of writes it, ASCII digits
+    with, its last part, read as constraints.rs's `one_of` writes it, ASCII digits
     alone; None where it ends with none, or with one that `int()` can't read
     or whose number from 1 `str()` can't write, which the decoding of a
     failure refuses (messages.py): more than `DIGITS` digit characters,
@@ -779,7 +777,7 @@ _NINES = "9" * DIGITS
 
 def _option(name: str) -> str:
     """The number of the option of a choice's binary ``name``, from 1, as a
-    report numbers it: its last part, from 0 (Constraints.one_of)."""
+    report numbers it: its last part, from 0 (constraints.rs's `one_of`)."""
     number = option_number(name)
     assert number is not None, f"{name}: a choice's binary without its option"
     return str(number + 1)
@@ -792,121 +790,6 @@ def _expression(terms: Sequence[tuple[str, int]]) -> str:
         sign = ("-" if k < 0 else "") if i == 0 else (" - " if k < 0 else " + ")
         words.append(f"{sign}{'' if abs(k) == 1 else f'{abs(k)} '}{name}")
     return "".join(words) or "0"
-
-
-# Variables that others determine, wherever a point meets the rows: the
-# others, and these. Where the point could stand otherwise with the others
-# where they are, it doesn't change what the rows allow the rest.
-Determined = tuple[tuple[str, ...], tuple[str, ...]]
-
-
-# The deterministic time, in CP-SAT's units, that a metric's solves may take
-# in all, and a Constraints' metrics in turn (Constraints.settle), each solve
-# within _cpsat.WORK_LIMIT of it (decisions/authored_routing.md, "Budget the
-# metric solve's work in CP-SAT's deterministic time, ..."): about twice the
-# most that the 59 layouts measured, the current DAC's 53.2 on gf180mcuD.
-BUDGET = 110.0
-
-
-@dataclass(frozen=True)
-class _Arrays:
-    """Rows in compressed sparse rows, their bounds and their columns', as
-    the native solver (_cpsat) takes them: each row's terms with a name's
-    coefficients added up and those of 0 left out, NO_UPPER where a row has
-    no upper bound, and a binary's column from 0 to 1, any other's free."""
-
-    starts: np.ndarray
-    columns: np.ndarray
-    coefficients: np.ndarray
-    lower: np.ndarray
-    upper: np.ndarray
-    column_lower: np.ndarray
-    column_upper: np.ndarray
-
-    @staticmethod
-    def of(rows: Sequence[Row], names: Sequence[str]) -> _Arrays:
-        index = {n: i for i, n in enumerate(names)}
-        starts = [0]
-        columns: list[int] = []
-        coefficients: list[int] = []
-        for row in rows:
-            summed: dict[int, int] = {}
-            for name, k in row.terms:
-                summed[index[name]] = summed.get(index[name], 0) + k
-            for column, k in summed.items():
-                if k:
-                    columns.append(column)
-                    coefficients.append(k)
-            starts.append(len(columns))
-        chosen = np.array([binary(n) for n in names], dtype=bool)
-        return _Arrays(
-            np.array(starts, dtype=np.int64),
-            np.array(columns, dtype=np.int32),
-            np.array(coefficients, dtype=np.int64),
-            np.array([row.lower for row in rows], dtype=np.int64),
-            np.array(
-                [_cpsat.NO_UPPER if row.upper is None else row.upper for row in rows],
-                dtype=np.int64,
-            ),
-            np.where(chosen, 0, _cpsat.NO_LOWER).astype(np.int64),
-            np.where(chosen, 1, _cpsat.NO_UPPER).astype(np.int64),
-        )
-
-    def rows(
-        self,
-    ) -> tuple[
-        np.ndarray,
-        np.ndarray,
-        np.ndarray,
-        np.ndarray,
-        np.ndarray,
-        np.ndarray,
-        np.ndarray,
-    ]:
-        return (
-            self.starts,
-            self.columns,
-            self.coefficients,
-            self.lower,
-            self.upper,
-            self.column_lower,
-            self.column_upper,
-        )
-
-    def broken(self, point: np.ndarray) -> int | None:
-        """The first row that ``point``, one value per column, breaks, in
-        exact integers; None where it meets every row. Within the box no
-        row's terms can add up past int64 (cpsat.h), which the solver
-        refuses to model otherwise."""
-        lengths = np.diff(self.starts)
-        values = np.zeros(len(lengths), dtype=np.int64)
-        np.add.at(
-            values,
-            np.repeat(np.arange(len(lengths)), lengths),
-            self.coefficients * point[self.columns],
-        )
-        bad = np.flatnonzero((values < self.lower) | (values > self.upper))
-        return int(bad[0]) if bad.size else None
-
-
-def _terms(
-    terms: Mapping[str, int], index: Mapping[str, int]
-) -> tuple[np.ndarray, np.ndarray]:
-    """An objective's columns and costs, those of 0 left out."""
-    kept = [(index[n], c) for n, c in terms.items() if c]
-    return (
-        np.array([i for i, _ in kept], dtype=np.int32),
-        np.array([c for _, c in kept], dtype=np.int64),
-    )
-
-
-def _csr(
-    groups: Sequence[Sequence[int]], dtype: type = np.int32
-) -> tuple[np.ndarray, np.ndarray]:
-    """``groups`` as starts and values, as _cpsat takes groups."""
-    starts = np.cumsum([0, *(len(g) for g in groups)]).astype(np.int64)
-    values = np.array([v for g in groups for v in g], dtype=dtype)
-    return starts, values
 
 
 class Fault(LayoutError):
@@ -922,13 +805,6 @@ class Fault(LayoutError):
     records ...")."""
 
 
-def _solver_fault(message: str) -> Fault:
-    return Fault(
-        f"the metric solver failed: {message}: a fault of the solver, not "
-        "contradictory geometry"
-    )
-
-
 class WorkLimit(LayoutError):
     """The metric solve reached a limit on its work, its budget or a solve's
     work limit: it proves nothing of the layouts that the routing states,
@@ -941,555 +817,3 @@ class OutOfBudget(WorkLimit):
     """The metric solve's budget of deterministic time ran out, which a
     request's result tells apart from a solve's work limit, as the solve's
     narrowing does."""
-
-
-def _out_of_budget() -> OutOfBudget:
-    return OutOfBudget(
-        f"the metric solve exceeded its budget of {BUDGET:g} of CP-SAT's "
-        "deterministic units"
-    )
-
-
-def _work_limit(what: str) -> WorkLimit:
-    return WorkLimit(
-        f"the metric solve of {what} reached its work limit, "
-        f"{_cpsat.WORK_LIMIT:g} of CP-SAT's deterministic units: it proves "
-        "nothing of the layouts that the routing states; state some of the "
-        "lowering's open choices"
-    )
-
-
-def _at_origin(row: Row) -> Row:
-    """``row`` with the origin, ``$zero``, at 0."""
-    return replace(row, terms=tuple((n, k) for n, k in row.terms if n != "$zero"))
-
-
-_Half = tuple[tuple[tuple[str, int], ...], int, str]
-
-
-def _half(terms: Sequence[tuple[str, int]], lower: int, reason: str) -> _Half:
-    return tuple(sorted(terms)), lower, reason
-
-
-def _constraints(rows: Sequence[Row]) -> list[Row]:
-    """``rows``, with each pair of opposite differences of one reason (an
-    alignment's, an equality's) as the one equality that they state, where
-    the first of them was: the unit that a conflict keeps or drops, so that
-    it shows no more than it uses."""
-    halves = {_half(r.terms, r.lower, r.reason) for r in rows if r.upper is None}
-    merged: list[Row] = []
-    seen: set[_Half] = set()
-    for row in rows:
-        if row.upper is None:
-            opposite = _half([(n, -k) for n, k in row.terms], -row.lower, row.reason)
-            if opposite in seen:
-                continue
-            if opposite in halves:
-                seen.add(_half(row.terms, row.lower, row.reason))
-                row = replace(row, upper=row.lower)
-        merged.append(row)
-    return merged
-
-
-def _chain(
-    rows: Sequence[Row], factors: Sequence[int] | None
-) -> tuple[tuple[Row, ...], tuple[int, ...] | None]:
-    """``rows`` and their ``factors`` in the order that reads along them:
-    from a bound, each next row one that shares a variable with the last,
-    as a cycle of differences reads."""
-    left = list(range(len(rows)))
-    order: list[int] = []
-    names: set[str] = set()
-    while left:
-        last = {n for n, _ in rows[order[-1]].terms} if order else set()
-        follows = [i for i in left if last & {n for n, _ in rows[i].terms}]
-        joined = [i for i in left if names & {n for n, _ in rows[i].terms}]
-        bounds = [i for i in left if len(rows[i].terms) == 1]
-        i = (follows or joined or bounds or left)[0]
-        left.remove(i)
-        order.append(i)
-        names.update(n for n, _ in rows[i].terms)
-    chained = tuple(rows[i] for i in order)
-    return chained, (tuple(factors[i] for i in order) if factors else None)
-
-
-def _holds_without_terms(row: Row) -> bool:
-    return row.lower <= 0 and (row.upper is None or row.upper >= 0)
-
-
-def _proves(rows: Sequence[Row], factors: Sequence[int]) -> bool:
-    """Whether adding up ``rows``, each times its factor, leaves no variable
-    and needs 0 >= a positive number, in exact arithmetic."""
-    total: dict[str, int] = {}
-    excess = 0
-    for row, f in zip(rows, factors, strict=True):
-        if f == 0 or (f < 0 and row.upper is None):
-            return False
-        excess += f * (row.lower if f > 0 else row.upper or 0)
-        for name, k in row.terms:
-            total[name] = total.get(name, 0) + f * k
-    return excess > 0 and not any(total.values())
-
-
-def _whole(vector: Sequence[Fraction]) -> tuple[int, ...]:
-    scale = lcm(*(v.denominator for v in vector))
-    whole = [int(v * scale) for v in vector]
-    common = gcd(*whole) or 1
-    return tuple(v // common for v in whole)
-
-
-def _null_space(columns: list[list[Fraction]], width: int) -> list[list[Fraction]]:
-    """A basis of the vectors y with sum(c[i] * y[i]) = 0 for each of
-    ``columns``' rows c, which have ``width`` entries each, exactly."""
-    matrix = [list(row) for row in columns]
-    pivots: list[int] = []
-    r = 0
-    for c in range(width):
-        pivot = next((i for i in range(r, len(matrix)) if matrix[i][c]), None)
-        if pivot is None:
-            continue
-        matrix[r], matrix[pivot] = matrix[pivot], matrix[r]
-        head = matrix[r][c]
-        matrix[r] = [v / head for v in matrix[r]]
-        for i in range(len(matrix)):
-            if i != r and matrix[i][c]:
-                k = matrix[i][c]
-                matrix[i] = [a - k * b for a, b in zip(matrix[i], matrix[r])]
-        pivots.append(c)
-        r += 1
-    basis = []
-    for free in (c for c in range(width) if c not in pivots):
-        y = [Fraction(0)] * width
-        y[free] = Fraction(1)
-        for i, c in enumerate(pivots):
-            y[c] = -matrix[i][free]
-        basis.append(y)
-    return basis
-
-
-def _certificate(rows: Sequence[Row]) -> tuple[int, ...] | None:
-    """Factors that prove ``rows`` contradictory by adding them up (see
-    Conflict), exactly; None if there are none, as where the rows
-    contradict only on the grid, or none of their one way to add up to
-    nothing, as where some row isn't needed."""
-    names = sorted({n for row in rows for n, _ in row.terms})
-    index = {n: i for i, n in enumerate(names)}
-    columns = [[Fraction(0)] * len(rows) for _ in names]
-    for i, row in enumerate(rows):
-        for name, k in row.terms:
-            columns[index[name]][i] += k
-    basis = _null_space(columns, len(rows))
-    if len(basis) != 1:
-        return None
-    # The rows of a linear conflict whose every row is needed add up to
-    # nothing in one way only, but for its scale and sign.
-    y = _whole(basis[0])
-    return next((f for f in (y, tuple(-v for v in y)) if _proves(rows, f)), None)
-
-
-# The reason of a bound of the box that the solver's coordinates stand in
-# (cpsat.h), where a conflict needs it (_in_the_box).
-_BOX = "the box that the metric solver's coordinates stand in"
-
-# The most inequalities that _in_the_box builds as it eliminates a
-# variable, beyond which it gives up before building them: a conflict's rows
-# are few, and they rarely need it.
-_MOST_KEPT = 4096
-
-# An inequality of _in_the_box's: its terms, with no coefficient of 0, its
-# bound, terms >= bound, and how many times it takes each of its rows: the
-# lower bound for a positive count, the upper for a negative.
-_Inequality = tuple[dict[str, Fraction], Fraction, dict[int, Fraction]]
-
-
-def _eliminated(inequalities: Sequence[_Inequality], name: str) -> list[_Inequality]:
-    """``inequalities`` with ``name`` eliminated: those without it, and each
-    one with it positive added to each one with it negative, scaled so that
-    it adds up to nothing (Fourier-Motzkin)."""
-    kept = [q for q in inequalities if name not in q[0]]
-    above = [q for q in inequalities if q[0].get(name, 0) > 0]
-    below = [q for q in inequalities if q[0].get(name, 0) < 0]
-    for terms, bound, times in above:
-        for other, other_bound, other_times in below:
-            a, b = terms[name], -other[name]
-            summed = {n: b * k for n, k in terms.items()}
-            for n, k in other.items():
-                summed[n] = summed.get(n, 0) + a * k
-            counts = {i: b * k for i, k in times.items()}
-            for i, k in other_times.items():
-                counts[i] = counts.get(i, 0) + a * k
-            kept.append(
-                (
-                    {n: k for n, k in summed.items() if k},
-                    b * bound + a * other_bound,
-                    counts,
-                )
-            )
-    return kept
-
-
-def _in_the_box(
-    rows: Sequence[Row],
-) -> tuple[tuple[Row, ...], tuple[int, ...]] | Literal[True] | None:
-    """Whether ``rows``, which can't hold on the grid, each of them needed,
-    could hold off it within the box that every coordinate stands in
-    (cpsat.h): True where they could; else, where they can't over the
-    rationals either, they and the bounds of the box that their sum needs,
-    and its factors (see Conflict), as a row x >= the box's top and the
-    box's bound need each other; None where eliminating a variable would
-    build more than _MOST_KEPT inequalities, which it counts before it
-    builds them, or the sum leaves out one of ``rows``. Exact, by
-    eliminating the variables one at a time (Fourier-Motzkin), each
-    inequality counting the rows that it adds up."""
-    names = sorted({n for row in rows for n, _ in row.terms})
-    every = (*rows, *(Row(((n, 1),), -_cpsat.BOX, _cpsat.BOX, _BOX) for n in names))
-    inequalities: list[_Inequality] = []
-    for i, row in enumerate(every):
-        terms: dict[str, Fraction] = {}
-        for name, k in row.terms:
-            terms[name] = terms.get(name, Fraction(0)) + k
-        terms = {n: k for n, k in terms.items() if k}
-        inequalities.append((terms, Fraction(row.lower), {i: Fraction(1)}))
-        if row.upper is not None:
-            negated = {n: -k for n, k in terms.items()}
-            inequalities.append((negated, Fraction(-row.upper), {i: Fraction(-1)}))
-    left = set(names)
-    while True:
-        for terms, bound, times in inequalities:
-            if not terms and bound > 0:
-                if not all(times.get(i) for i in range(len(rows))):
-                    return None
-                used = [i for i in range(len(every)) if times.get(i)]
-                shown = tuple(every[i] for i in used)
-                factors = _whole([times[i] for i in used])
-                return (shown, factors) if _proves(shown, factors) else None
-        if not left:
-            return True
-        # Of each variable, how many inequalities have it positive and how
-        # many negative: eliminating it keeps the rest and builds one for
-        # each pair of those.
-        signs = {n: [0, 0] for n in left}
-        for terms, _, _ in inequalities:
-            for n, k in terms.items():
-                signs[n][k < 0] += 1
-        name = min(sorted(left), key=lambda n: signs[n][0] * signs[n][1])
-        above, below = signs[name]
-        if len(inequalities) - above - below + above * below > _MOST_KEPT:
-            return None
-        left.remove(name)
-        inequalities = [q for q in _eliminated(inequalities, name) if q[0] or q[1] > 0]
-
-
-class IntegerMetric:
-    def __init__(
-        self,
-        names: Sequence[str],
-        rows: Sequence[Row],
-        *,
-        grid: int = 1,
-        choices: Collection[str] = (),
-        determined: Sequence[Determined] = (),
-    ) -> None:
-        self.names = tuple(sorted(names))
-        self.rows = tuple(rows)
-        # The binaries of the choices that the rows make, which follow from
-        # the coordinates and break no tie (Constraints.one_of).
-        self.choices = frozenset(choices)
-        # Variables that others determine, as a point stands: once those
-        # are fixed, the tie-breaks fix these where the point has them
-        # (Constraints.transient).
-        self.determined = tuple(determined)
-        # The size of a unit, in nm, for reports.
-        self.grid = grid
-        # The deterministic time that its solves have taken, of BUDGET, and
-        # how many they were; a Constraints carries the time on to its next
-        # metric (Constraints.settle).
-        self.work = 0.0
-        self.solves = 0
-        self._bounds: dict[tuple[tuple[str, int], ...], int] = {}
-        self._index = {n: i for i, n in enumerate(self.names)}
-        # The rows as the solver takes them, built once: every solve shares
-        # them, and its result is checked against them exactly.
-        self._arrays = _Arrays.of(self.rows, self.names)
-
-    def _left(self) -> float:
-        """The budget that the solves may still take."""
-        left = BUDGET - self.work
-        if left <= 0:
-            raise _out_of_budget()
-        return left
-
-    def _point(self, point: np.ndarray) -> dict[str, int]:
-        """``point`` by name, after checking it against every row in exact
-        integers, apart from the solver's own check."""
-        broken = self._arrays.broken(point)
-        if broken is not None:
-            raise Fault(
-                f"metric solver returned invalid geometry: {self.rows[broken].reason}"
-            )
-        return {n: int(v) for n, v in zip(self.names, point.tolist(), strict=True)}
-
-    def minimum(self, terms: Mapping[str, int]) -> int:
-        """The least that ``terms`` add up to where the rows hold, over the
-        box that every solve's free coordinates stand in (cpsat.h), and so
-        a bound for every drawing, whatever its sign, as every point that a
-        solve gives lies in the box. Where nothing else bounds it, it is
-        near the box's edge; where the box binds a variable through
-        another, it may be anywhere. Raises ConstraintError where the solver
-        calls the rows infeasible."""
-        key = tuple(sorted((n, c) for n, c in terms.items() if c))
-        if key not in self._bounds:
-            columns, costs = _terms(dict(key), self._index)
-            error, solution = _cpsat.minimize(
-                *self._arrays.rows(),
-                columns,
-                costs,
-                np.zeros(0, dtype=np.int64),
-                self._left(),
-            )
-            if error:
-                raise _solver_fault(error)
-            self.work += solution.work
-            self.solves += 1
-            outcome = solution.outcome
-            if outcome == _cpsat.Outcome.INFEASIBLE:
-                raise ConstraintError("unheld")
-            if outcome == _cpsat.Outcome.BUDGET:
-                raise _out_of_budget()
-            if outcome == _cpsat.Outcome.WORK_LIMIT:
-                raise _work_limit(f"the minimum of {_expression(key)}")
-            values = self._point(solution.point)
-            self._bounds[key] = sum(c * values[n] for n, c in key)
-        return self._bounds[key]
-
-    def anchored(self, values: Mapping[str, int]) -> bool:
-        """Whether a point that meets the rows has ``values``, with every
-        other coordinate within half the box: a witness that values which a
-        solve found don't depend on the box (cpsat.h). A solve that leaves
-        the rest anywhere (``solve``'s ``rest`` False) may find its results
-        only by taking an untied coordinate to the box's edge, where no
-        drawing stands, as a room's solve between native rows can. It shows
-        that such a point exists, not that a solve whose objectives and
-        tie-breaks choose its point chooses one."""
-        half = _cpsat.BOX // 2
-        if any(abs(v) > half for v in values.values()):
-            return False
-        arrays = self._arrays
-        lower = np.where(
-            arrays.column_lower == _cpsat.NO_LOWER, -half, arrays.column_lower
-        )
-        upper = np.where(
-            arrays.column_upper == _cpsat.NO_UPPER, half, arrays.column_upper
-        )
-        for name, value in values.items():
-            lower[self._index[name]] = upper[self._index[name]] = value
-        error, solution = _cpsat.minimize(
-            *arrays.rows()[:5],
-            lower.astype(np.int64),
-            upper.astype(np.int64),
-            np.zeros(0, dtype=np.int32),
-            np.zeros(0, dtype=np.int64),
-            np.zeros(0, dtype=np.int64),
-            self._left(),
-        )
-        if error:
-            raise _solver_fault(error)
-        self.work += solution.work
-        self.solves += 1
-        outcome = solution.outcome
-        if outcome == _cpsat.Outcome.INFEASIBLE:
-            return False
-        if outcome == _cpsat.Outcome.BUDGET:
-            raise _out_of_budget()
-        if outcome == _cpsat.Outcome.WORK_LIMIT:
-            raise _work_limit(f"a point within half the box at {sorted(values)}")
-        self._point(solution.point)
-        if np.any((solution.point < lower) | (solution.point > upper)):
-            raise _solver_fault("its point within half the box lies beyond it")
-        return True
-
-    def solve(
-        self,
-        objective: Mapping[str, int],
-        extent: Mapping[str, int] | None = None,
-        ties: Sequence[str] = (),
-        *,
-        rest: bool = True,
-        narrow: bool = True,
-        levels: Sequence[tuple[str, Mapping[str, int]]] = (),
-        preference: Mapping[str, int] | None = None,
-    ) -> dict[str, int]:
-        """The values that minimize each of ``levels`` in turn, as many
-        objectives before ``objective``, each named for a report (the
-        fewest single cuts, the rows' span); among those, those that
-        minimize ``objective``; among those, ``extent`` (the cell's, by its
-        edges' variables); among those, ``preference``; then each variable
-        in turn at its least, those in ``ties`` first, in their order, and
-        then, unless ``rest`` is False, the rest by name, each by a solve of
-        its own but where the rows settle it: where they fix it, given those
-        broken before it, or the point is at a lower bound of it that
-        differences from fixed variables give, which is then its least. All
-        of them are one call of the native solver (_cpsat.solve), each solve
-        after the first from the point before it. Where no values meet the
-        rows, raises ConstraintError with a conflict among them (see
-        ``conflict``), or, if ``narrow`` is False, without one."""
-        leads = [dict(terms) for _, terms in levels if terms]
-        what = [name for name, terms in levels if terms]
-        leads.append(dict(objective))
-        what.append("the wire length")
-        if extent:
-            # A tie in the objective, such as a via's escape against the pin
-            # below it while the pin's minimum area sets the cell's edge, goes
-            # to the smaller cell, on every side alike.
-            leads.append(dict(extent))
-            what.append("the cell's extent")
-        if preference:
-            leads.append(dict(preference))
-            what.append("the preference")
-        # A mathematical tie-break, independent of solver enumeration order:
-        # in the order given, which the lowering takes from its graph, so
-        # that renaming an object moves nothing. The rest follow by name:
-        # the free centres of reflections ($centre.*), which the coordinates
-        # of their pairs, broken before them, already fix.
-        names = set(self.names)
-        given = [n for n in dict.fromkeys(ties) if n in names]
-        others = sorted(names - set(given) - self.choices) if rest else []
-        order = [n for n in (*given, *others) if n != "$zero"]
-        objectives = [_terms(lead, self._index) for lead in leads]
-        lead_starts = np.cumsum([0, *(len(c) for c, _ in objectives)])
-        before = _csr([[self._index[n] for n in b] for b, _ in self.determined])
-        after = _csr([[self._index[n] for n in a] for _, a in self.determined])
-        error, solved = _cpsat.solve(
-            *self._arrays.rows(),
-            lead_starts.astype(np.int64),
-            np.concatenate([c for c, _ in objectives]).astype(np.int32),
-            np.concatenate([k for _, k in objectives]).astype(np.int64),
-            np.array([self._index[n] for n in order], dtype=np.int32),
-            *before,
-            *after,
-            self._left(),
-        )
-        if error:
-            raise _solver_fault(error)
-        self.work += solved.work
-        self.solves += solved.solves
-        level = solved.level
-        what += [f"the tie-break for {n}" for n in order]
-        outcome = solved.outcome
-        if outcome == _cpsat.Outcome.OPTIMAL:
-            values = self._point(solved.point)
-            for lead, optimum, name in zip(leads, solved.optima, what, strict=False):
-                if sum(c * values[n] for n, c in lead.items()) != optimum:
-                    raise Fault(
-                        f"the metric solver's point doesn't hold {name} at its "
-                        "optimum: a fault of the solver"
-                    )
-            return values
-        if outcome == _cpsat.Outcome.INFEASIBLE:
-            if level:
-                raise Fault(
-                    f"the metric solver called {what[level]} infeasible, though "
-                    "the point before it met every row: a fault of the solver, "
-                    "not contradictory geometry"
-                )
-            if not narrow:
-                raise ConstraintError("unheld")
-            raise ConstraintError.of(self.conflict()) from None
-        if outcome == _cpsat.Outcome.UNANCHORED:
-            # Results of the solve, its ties and its objectives' variables,
-            # beyond half the box, which no layout comes near: nothing
-            # anchors them.
-            point = dict(zip(self.names, solved.point.tolist(), strict=True))
-            results = dict.fromkeys([*order, *(n for lead in leads for n in lead)])
-            raise Unanchored(
-                [
-                    n
-                    for n in results
-                    if not binary(n) and abs(point[n]) > _cpsat.BOX // 2
-                ]
-            )
-        if outcome == _cpsat.Outcome.BUDGET:
-            raise _out_of_budget()
-        raise _work_limit(what[level])
-
-    def conflict(self) -> Conflict:
-        """Rows that can't all hold, each of them needed, of rows that the
-        solver called infeasible: of the groups of rows that share
-        variables, the smallest that can't hold by itself, then the rows
-        that CP-SAT's assumptions single out of it, then a deletion filter,
-        which drops rows and keeps each drop where the rest still can't
-        hold, keeping what it can't drop in the order that it tries them,
-        all in one call of the native solver (_cpsat.narrow). An equality's
-        two differences of one reason, such as an alignment's, are one
-        unit, kept or dropped together. Within the solve's budget: where it
-        runs out, the conflict says so, with the rows left so far. Without
-        binaries, a sum of the rows shows why, found and checked in exact
-        integers: rows that can't hold in integers, each needed, and can't
-        in rationals either, have one sum but for its scale. Where there is
-        none, the rows could hold over the rationals, but whether within the
-        box that every coordinate stands in, off the grid, or only beyond
-        it, an exact elimination tells (``_in_the_box``), which in the
-        second case adds the box's bounds that the sum needs to the rows.
-        The rows are listed along their chain (``_chain``)."""
-        rows: list[Row] = []
-        for row in _constraints([_at_origin(r) for r in self.rows]):
-            summed: dict[str, int] = {}
-            for name, k in row.terms:
-                summed[name] = summed.get(name, 0) + k
-            if any(summed.values()):
-                rows.append(row)
-            elif not _holds_without_terms(row):
-                factor = 1 if row.lower > 0 else -1
-                return Conflict((row,), self.grid, (factor,), len(self.rows))
-        names = sorted({n for row in rows for n, _ in row.terms})
-        stopped = ""
-        try:
-            error, narrowed = _cpsat.narrow(
-                *_Arrays.of(rows, names).rows(), self._left()
-            )
-        except OutOfBudget:
-            return Conflict(
-                tuple(rows),
-                self.grid,
-                None,
-                len(self.rows),
-                "the metric solve's budget ran out",
-            )
-        if error:
-            raise _solver_fault(error)
-        self.work += narrowed.work
-        self.solves += narrowed.solves
-        outcome = narrowed.outcome
-        if outcome == _cpsat.Outcome.OPTIMAL:
-            raise Fault(
-                "the metric solver called the rows infeasible, but each group "
-                "of them that shares variables holds when asked again: a fault "
-                "of the solver, not contradictory geometry"
-            )
-        core = [rows[i] for i in narrowed.rows.tolist()]
-        if outcome == _cpsat.Outcome.BUDGET:
-            stopped = "the metric solve's budget ran out"
-        elif outcome == _cpsat.Outcome.WORK_LIMIT:
-            stopped = "the solver stopped at its work limit"
-        if stopped:
-            return Conflict(tuple(core), self.grid, None, len(self.rows), stopped)
-        chooses = any(binary(n) for r in core for n, _ in r.terms)
-        # A sum through a choice's rows would show its relaxation, not the
-        # geometry.
-        factors = None if chooses else _certificate(core)
-        off_grid = False
-        if not chooses and factors is None:
-            boxed = _in_the_box(core)
-            if isinstance(boxed, tuple):
-                core, factors = list(boxed[0]), boxed[1]
-            else:
-                off_grid = boxed is True
-        shown, factors = _chain(core, factors)
-        return Conflict(
-            shown,
-            self.grid,
-            factors,
-            len(self.rows),
-            off_grid=off_grid,
-            chooses=chooses,
-        )

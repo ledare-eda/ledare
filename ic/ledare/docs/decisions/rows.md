@@ -1018,8 +1018,9 @@ shares with them, `statements`, `fingers`, `cut_connections`, `margins`,
 `cornered` and `straight_runs` (proposals/lowering_in_rust.md, "Helpers outside
 the package"); `ic.ledare.layout.rows._placement` links `rows`, with its own
 copy of the crates that it reads: the declarations' checks, the stages and
-`place`, which the lowering may not import (routing/lowering/imports_test). No
-Rust value crosses between them.
+`place`, which the lowering's records and conversions don't import (their
+library, `routing/lowering:lowering`, depends on no module of the rows but
+rows:placed). No Rust value crosses between them.
 
 What stays Python's:
 

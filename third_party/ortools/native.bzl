@@ -1,8 +1,8 @@
 """C++ that uses OR-Tools, built as OR-Tools needs, in a configuration of its
 own: optimized, as C++20, which OR-Tools needs, and with `:native` set, so
 that a target whose `target_compatible_with` is `NATIVE` is built there
-alone, through `native_extension`, `native_test` and `native_binary`, never in the
-repository's own configuration, whose C++17 OR-Tools doesn't build in. Lint's
+alone, through `native_test` and `native_binary`, never in the repository's
+own configuration, whose C++17 OR-Tools doesn't build in. Lint's
 configuration sets `:native` too, so that clang-tidy reads those targets
 (.bazelrc)."""
 
@@ -28,16 +28,6 @@ _native = transition(
         "//command_line_option:cxxopt",
         "//third_party/ortools:native",
     ],
-)
-
-def _native_extension_impl(ctx):
-    files = ctx.attr.extension[0][DefaultInfo].files
-    return [DefaultInfo(files = files, runfiles = ctx.runfiles(transitive_files = files))]
-
-native_extension = rule(
-    implementation = _native_extension_impl,
-    doc = "A Python extension module, a `cc_binary` with `linkshared`, built in the native configuration.",
-    attrs = {"extension": attr.label(cfg = _native, mandatory = True)},
 )
 
 def _linked(ctx, built):

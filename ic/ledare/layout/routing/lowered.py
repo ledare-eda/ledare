@@ -21,8 +21,9 @@ raises `ProgramError`, or OSError where the program's own I/O failed; a
 request that the messages can't carry, which the program refuses as
 malformed, whose message's enum can't hold a word of it or whose whole
 number passes the 64 bits of its message, is refused in the messages' words
-(`LayoutError`). The lowering's library imports none
-of this module, layout.py, techniques.py or the rows' placement."""
+(`LayoutError`). The lowering's records and messages (routing/lowering)
+import none of this module, layout.py, techniques.py or the rows'
+placement."""
 
 from __future__ import annotations
 

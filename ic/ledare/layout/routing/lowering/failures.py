@@ -74,7 +74,7 @@ _AFTER = (
 @dataclass(frozen=True)
 class Corner:
     """Two shapes of a net's metal that meet corner to corner nearer than
-    their layer's least width or space, which DRC finds (``proofs``): the
+    their layer's least width or space, which DRC finds (proofs.rs): the
     shapes' owners, their layer and net, how far apart they meet, in nm,
     and the rule, its kind as DRC names it and its figure in nm."""
 
@@ -104,7 +104,7 @@ class Corner:
 class Unfilled:
     """Two shapes that the proof takes as one conductor, which face each
     other nearer than their layer's space with nothing to fill the gap
-    (``proofs._unfilled``): their owners and nets, the layer, the gap and
+    (proofs.rs's `unfilled`): their owners and nets, the layer, the gap and
     the space in nm; and why no fill closes it: one of them is a fill
     (``fill``), and their common extent across the gap under the layer's
     least width (``across`` and ``least``, in nm; ``across`` None where it
@@ -151,7 +151,7 @@ By = Literal["", "top_plate", "bottom_plate", "spacing", "array"]
 @dataclass(frozen=True)
 class Unseparated:
     """Two shapes that the proof lacks a separation between
-    (``proofs.lacking``): their owners, layers and nets; what the gap
+    (proofs.rs's `check_separation`): their owners, layers and nets; what the gap
     that it lacks is of (``by``): nothing more than their layers' space
     (""), a MIM capacitor's top plate (``top_plate``), its bottom plate on
     another net (``bottom_plate``), a statement of a spacing
