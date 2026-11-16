@@ -735,7 +735,7 @@ each block's limits and where they come from.
   `ic/blocks/ota/ota_spec.py` does, 33 µA in its requirement files:
 
   ```python
-  expect(follower.supply_current, "supply_current_budget", "A").at_most(
+  expect(supply_current, "supply_current_budget", "A").at_most(
       self.requirements.max_supply_current.amperes
   )
   ```

@@ -334,9 +334,9 @@ def spec(
     """Marks a method of a Spec as a test, run at each of `conditions`,
     which receives each of `measurements`' results by its name:
 
-        @spec(pvt, follower=(_bench, OtaBench.follower.call()))
-        def test_gain(self, condition: Condition, follower: Follower) -> None:
-            expect(follower.dc_gain_db, "gain", "dB").at_least(40)
+        @spec(pvt, dc_gain_db=(_bench, OtaBench.dc_gain_db.call()))
+        def test_gain(self, condition: Condition, dc_gain_db: float) -> None:
+            expect(dc_gain_db, "gain", "dB").at_least(40)
 
     A name declares one measurement: `(factory, Bench.method.call(...))`,
     a method of the spec that returns `use(bench, Bench.method.call(...))`
