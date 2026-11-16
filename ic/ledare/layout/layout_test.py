@@ -13,7 +13,13 @@ import unittest
 from typing import Any, cast
 
 from ic.ledare import units, units_pb2
-from ic.ledare.layout import cell_pb2, connectivity, inverter_case
+from ic.ledare.layout import (
+    cell_pb2,
+    connectivity,
+    inverter_case,
+    statements_oracle,
+    techniques,
+)
 from ic.ledare.layout.cell import (
     GapsAlikeStatement,
     RelaxationStatement,
@@ -25,11 +31,14 @@ from ic.ledare.layout.layout import (
     Layout,
     LayoutError,
     LayoutGenerator,
+    Ordered,
     Pin,
     Rect,
     Routed,
     Shape,
+    Spaced,
     Transistors,
+    Widened,
     _stated_field,
     alike,
     at_least,
@@ -1233,6 +1242,94 @@ class AlikeTest(unittest.TestCase):
                 )
             ],
         )
+
+
+class StatedValuesTest(unittest.TestCase):
+    """A statement's values as a block gives them: its own check refuses
+    one whose values its kind can't hold, and `state`'s checks of one
+    statement against the others of its call read only those that their
+    own checks pass (proposals/lowering_in_rust.md, Exactness)."""
+
+    def setUp(self) -> None:
+        pdk = pdk_lib.load("sky130A")
+        self.layout = Layout(inverter(units.um(1), pdk), pdk)
+        inverter_case.place_inverter(self.layout)
+
+    def test_a_statement_that_its_kind_cant_hold_is_refused_by_its_own_check(
+        self,
+    ) -> None:
+        # What passes the Python's checks but no message holds: an int past
+        # 64 bits, and an order's layers that aren't names.
+        for statement, words in (
+            (
+                Spaced(("a",), ("y",), 2**63),
+                'spacing("a", "y", times=9223372036854775808): times='
+                "9223372036854775808 passes the 64 bits that a statement's "
+                "message holds",
+            ),
+            (
+                Widened(("a",), 2**63),
+                'width("a", 9223372036854775808): 9223372036854775808 passes '
+                "the 64 bits that a statement's message holds",
+            ),
+            (
+                Ordered("p", "q", "below", cast(Any, (3,))),
+                "order('p', 'q', 'below', layers=(3,)): layers=(3,): name each "
+                "layer by its name",
+            ),
+        ):
+            with self.subTest(statement=str(statement)):
+                with self.assertRaises(LayoutError) as refused:
+                    self.layout.state(statement)
+                self.assertEqual(
+                    str(refused.exception), f"{self.layout.schematic.name}: {words}"
+                )
+        # One short of the bound passes its check.
+        self.assertEqual(techniques.stated_problem(Widened(("a",), 2**63 - 1)), "")
+
+    def test_a_later_statement_built_by_hand_is_refused_in_its_own_words(
+        self,
+    ) -> None:
+        # The width of a is checked against the others of the call, which
+        # read the later one only once its own check passes: the call is
+        # refused in the later one's words.
+        with self.assertRaises(LayoutError) as refused:
+            self.layout.state(
+                techniques.widened("a", 600), Widened(("a",), cast(int, 1.5))
+            )
+        self.assertEqual(
+            str(refused.exception),
+            f'{self.layout.schematic.name}: width("a", 1.5): 1.5: a width is a '
+            "whole number of nm, more than 0",
+        )
+        self.assertEqual(self.layout._stated, [])
+
+    def test_widths_compare_their_layers_as_python_does(self) -> None:
+        # A tuple and a list of the same layers, or a set and a list, are
+        # two Python values, which `state` compares as the Python did: two
+        # widths that size a's wires otherwise. Two sets of the same
+        # layers are one value, whatever their order.
+        schematic = self.layout.schematic
+        nets = set(schematic.module.netlist.nets)
+        for one, other in ((("m2",), ["m2"]), ({"m2"}, ["m2"])):
+            a = Widened(("a",), 600, cast(Any, one))
+            b = Widened(("a",), 600, cast(Any, other))
+            expected = statements_oracle.block_width_problem(
+                self.layout.tech, a, [a, b], nets, schematic.name
+            )
+            self.assertIn("already sized on m2", expected)
+            with self.subTest(one=one, other=other):
+                with self.assertRaises(LayoutError) as refused:
+                    self.layout.state(a, b)
+                self.assertEqual(
+                    str(refused.exception), f"{schematic.name}: {expected}"
+                )
+        self.layout.state(
+            Widened(("a",), 600, cast(Any, {"m2", "m3"})),
+            Widened(("a",), 600, cast(Any, {"m3", "m2"})),
+        )
+        # Equal, they are stated once.
+        self.assertEqual(len(self.layout._stated), 1)
 
 
 class StatedFieldTest(unittest.TestCase):

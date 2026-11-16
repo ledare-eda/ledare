@@ -34,7 +34,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use circuit_rust_proto::ledare::{Mosfet, Polarity};
 use python_format::{format_g, repr};
 
-use crate::declarations::{CellRow, Ordered, Taps, Transistors, is_sd, taps_repr};
+use crate::declarations::{CellRow, InOrder, Taps, Transistors, is_sd, taps_repr};
 
 /// What is wrong with one of the rows of transistors and taps (rows/
 /// declarations.py's `Problem`): the row's path, "rows[2]", or "" for the
@@ -232,8 +232,8 @@ fn row_devices(row: &Transistors, devices: &Devices) -> Vec<(String, String)> {
 
 /// Each device's number of places in the rows, and the first row it is in,
 /// in the order that the rows first name them.
-fn places<'a>(transistors: &[(usize, &'a Transistors)]) -> Ordered<&'a String, (i64, usize)> {
-    let mut found: Ordered<&String, (i64, usize)> = Ordered::default();
+fn places<'a>(transistors: &[(usize, &'a Transistors)]) -> InOrder<&'a String, (i64, usize)> {
+    let mut found: InOrder<&String, (i64, usize)> = InOrder::default();
     for &(k, row) in transistors {
         for name in row.names() {
             found.setdefault(name, (0, k)).0 += 1;
@@ -345,7 +345,7 @@ fn ordinal(n: i64) -> String {
 fn mirrored(transistors: &[(usize, &Transistors)], devices: &Devices) -> Vec<Problem> {
     let places = places(transistors);
     let places = |name: &String| places.get(&name).map_or(0, |(count, _)| *count);
-    let mut found: Ordered<&String, &String> = Ordered::default();
+    let mut found: InOrder<&String, &String> = InOrder::default();
     let mut seen: BTreeSet<(&String, &String)> = BTreeSet::new();
     let mut problems = Vec::new();
     for &(k, row) in transistors {
@@ -632,7 +632,7 @@ fn taps(rows: &[CellRow], devices: &Devices, breaks: &BTreeSet<usize>) -> Vec<Pr
 /// alone.
 fn rings(rows: &[CellRow], bulks: &[&str], breaks: &BTreeSet<usize>) -> Vec<Problem> {
     let mut problems = Vec::new();
-    let mut at: Ordered<&str, Vec<usize>> = Ordered::default();
+    let mut at: InOrder<&str, Vec<usize>> = InOrder::default();
     for (k, row) in rows.iter().enumerate() {
         if let CellRow::Taps(taps) = row
             && !taps.ring.is_empty()

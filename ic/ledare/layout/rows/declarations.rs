@@ -833,7 +833,7 @@ pub fn resistor_images(row: &Resistors) -> Vec<(String, String)> {
     let Some(right) = &row.right else {
         return Vec::new();
     };
-    let mut found = Ordered::default();
+    let mut found = InOrder::default();
     for (a, b) in row.left.iter().zip(right.iter().rev()) {
         found.insert(a.clone(), b.clone());
         found.insert(b.clone(), a.clone());
@@ -931,15 +931,15 @@ pub fn check_frame(name: &Value, rows: usize) -> Result<(), Wrong> {
 
 /// A dict of Python's, in the order that its keys were first inserted, a
 /// key inserted again keeping its place.
-pub(crate) struct Ordered<K, V>(pub Vec<(K, V)>);
+pub(crate) struct InOrder<K, V>(pub Vec<(K, V)>);
 
-impl<K, V> Default for Ordered<K, V> {
+impl<K, V> Default for InOrder<K, V> {
     fn default() -> Self {
-        Ordered(Vec::new())
+        InOrder(Vec::new())
     }
 }
 
-impl<K: PartialEq, V> Ordered<K, V> {
+impl<K: PartialEq, V> InOrder<K, V> {
     pub fn get(&self, key: &K) -> Option<&V> {
         self.0.iter().find(|(k, _)| k == key).map(|(_, v)| v)
     }

@@ -32,8 +32,7 @@ from functools import partial
 from itertools import pairwise
 from typing import NamedTuple
 
-import klayout.db as kdb
-
+from ic.ledare.layout import _core
 from ic.ledare.layout.cell import Pin, Shape
 from ic.ledare.layout.geometry import Rect, Transform, covered, regions
 from ic.ledare.layout.tech import Tech
@@ -727,49 +726,23 @@ def cornered(rects: Sequence[Rect], width: int, space: int) -> list[Cornered]:
     """Where the merged metal of ``rects``, one net's on a layer, meets
     itself corner to corner nearer than ``width`` inside it or ``space``
     outside it, as the PDKs' decks find it: their width and space checks,
-    with a euclidean metric, on the merged layer, KLayout's own, whose edge
-    pairs whose projections on each other don't overlap are these, at a
-    corner gap, a neck between two concave corners, or a corner that the
-    metal touches at a point (decisions/layout_library.md, "Every shape has
-    a net, ..."); a pair that faces across a strip is `notches`' facing gap
-    or a width that `narrow` reads. One thread: KLayout's checks of a flat
-    region run on the calling thread alone."""
-    region = kdb.Region()
-    for r in rects:
-        region.insert(kdb.Box(r.x0, r.y0, r.x1, r.y1))
-    found: set[Cornered] = set()
-    for kind, pairs in (
-        ("width", region.width_check(width, False, kdb.Metrics.Euclidian)),
-        ("space", region.space_check(space, False, kdb.Metrics.Euclidian)),
-    ):
-        for pair in pairs.each():
-            a, b = pair.first, pair.second
-            if _projected(a, b) > 0:
-                continue
-            p, q = min(
-                ((p, q) for p in (a.p1, a.p2) for q in (b.p1, b.p2)),
-                key=lambda pq: (pq[0].x - pq[1].x) ** 2 + (pq[0].y - pq[1].y) ** 2,
-            )
-            first, second = sorted(((p.x, p.y), (q.x, q.y)))
-            # The square root of the exact square, correctly rounded, as
-            # IEEE 754 requires of every platform's sqrt and as the crate
-            # `cornered` computes it: `** 0.5` is libm's pow, which needn't
-            # round correctly and differs between libms.
-            distance = math.sqrt((p.x - q.x) ** 2 + (p.y - q.y) ** 2)
-            found.add(Cornered(kind, distance, first, second))
-    return sorted(found)
-
-
-def _projected(a: kdb.Edge, b: kdb.Edge) -> int:
-    """How far two parallel axis-aligned edges overlap, projected on each
-    other: 0 where they don't, or meet at a point."""
-    if a.p1.y == a.p2.y and b.p1.y == b.p2.y:
-        low, high = sorted((a.p1.x, a.p2.x)), sorted((b.p1.x, b.p2.x))
-    elif a.p1.x == a.p2.x and b.p1.x == b.p2.x:
-        low, high = sorted((a.p1.y, a.p2.y)), sorted((b.p1.y, b.p2.y))
-    else:
-        return 0
-    return max(0, min(low[1], high[1]) - max(low[0], high[0]))
+    with a euclidean metric, on the merged layer, whose edge pairs whose
+    projections on each other don't overlap are these, at a corner gap, a
+    neck between two concave corners, or a corner that the metal touches at
+    a point (decisions/layout_library.md, "Every shape has a net, ..."); a
+    pair that faces across a strip is `notches`' facing gap or a width that
+    `narrow` reads. In Python's order, each once. The crate `cornered`
+    (cornered.rs) finds them, through ic.ledare.layout._core: KLayout's
+    checks copied, which cornered_rust_test holds to KLayout's answers,
+    recorded (testdata/cornered.txtpb), and cornered_answers_test holds
+    the record to KLayout. Refused where KLayout, which `finish` ran
+    before, refused, in its class and words and in its order: a side past
+    its 32 bits, and then a width or a space that it doesn't read as an
+    unsigned 32-bit int."""
+    return [
+        Cornered(kind, distance, first, second)
+        for kind, distance, first, second in _core.cornered(rects, width, space)
+    ]
 
 
 def _pairs(items: list[str]) -> Iterator[tuple[str, str]]:

@@ -1013,10 +1013,13 @@ The crates, each a `rust_library` with its tests beside it:
 The two extensions are split as the Bazel targets are kept apart:
 `ic.ledare.layout._core` links `tech`, `figures`, `geometry`, `joined`,
 `spacing`, `devices`, `taps` and `placed`, which the lowering, sign-off and
-`Layout` call, and the lowering may import; `ic.ledare.layout.rows._placement`
-links `rows`, with its own copy of the crates that it reads: the declarations'
-checks, the stages and `place`, which the lowering may not import
-(routing/lowering/imports_test). No Rust value crosses between them.
+`Layout` call, and the lowering may import, and the helpers that the lowering
+shares with them, `statements`, `fingers`, `cut_connections`, `margins`,
+`cornered` and `straight_runs` (proposals/lowering_in_rust.md, "Helpers outside
+the package"); `ic.ledare.layout.rows._placement` links `rows`, with its own
+copy of the crates that it reads: the declarations' checks, the stages and
+`place`, which the lowering may not import (routing/lowering/imports_test). No
+Rust value crosses between them.
 
 What stays Python's:
 

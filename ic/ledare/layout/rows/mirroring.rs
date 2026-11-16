@@ -16,7 +16,7 @@
 use std::collections::BTreeSet;
 
 use crate::checking::Devices;
-use crate::declarations::{CellRow, Ordered, located};
+use crate::declarations::{CellRow, InOrder, located};
 
 /// Each mirrored device, its image and the number of the first row that
 /// mirrors it, in a dict's order.
@@ -31,7 +31,7 @@ pub type Map = Vec<(String, String)>;
 /// them. Halves of different lengths are an error, after the row's source,
 /// not names left out; and so is a device mirrored to two.
 pub fn images(rows: &[CellRow]) -> Result<Images, String> {
-    let mut found: Ordered<String, (String, usize)> = Ordered::default();
+    let mut found: InOrder<String, (String, usize)> = InOrder::default();
     for (k, row) in rows.iter().enumerate() {
         let CellRow::Transistors(row) = row else {
             continue;
@@ -80,7 +80,7 @@ pub fn mirror_map(rows: &[CellRow], devices: &Devices) -> Result<(Map, Map), Str
     }
     let mut sorted: Vec<&(String, String)> = device_image.iter().collect();
     sorted.sort();
-    let mut candidates: Ordered<&str, BTreeSet<&str>> = Ordered::default();
+    let mut candidates: InOrder<&str, BTreeSet<&str>> = InOrder::default();
     for (a, b) in sorted {
         let (ma, mb) = (&devices[a], &devices[b]);
         let size = |m: &circuit_rust_proto::ledare::Mosfet| {

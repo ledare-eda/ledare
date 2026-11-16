@@ -1812,7 +1812,9 @@ piece's Python holds its Rust value and keeps its API, ..."); rows.md's "The
 rows' placement is a package of its own, ..." lists the crates and what each
 extension links. Two extensions, as the Bazel targets are kept apart
 (proposals/done/rows_in_rust.md, "The extension"): `ic.ledare.layout._core`
-(//ic/ledare/layout:core_extension), which the routing lowering may import, and
+(//ic/ledare/layout:core_extension), which the routing lowering may import, with
+the helpers that the lowering shares with `Layout`, the checks and the pictures
+(proposals/lowering_in_rust.md, "Helpers outside the package"), and
 `ic.ledare.layout.rows._placement`
 (//ic/ledare/layout/rows:placement_extension), the placement's stages and its
 entry, `place`, which it may not (routing/lowering:imports_test refuses every

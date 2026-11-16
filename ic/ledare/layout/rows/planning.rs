@@ -28,7 +28,7 @@ use circuit_rust_proto::ledare::Mosfet;
 use devices::mos::{self, Group, MARKS, NMOS, SHARE};
 
 use crate::checking::{Devices, in_well};
-use crate::declarations::{CellRow, Ordered, Source, Transistors, located, tap_item};
+use crate::declarations::{CellRow, InOrder, Source, Transistors, located, tap_item};
 use crate::text::Value;
 
 /// A row of transistors as planned.
@@ -506,7 +506,7 @@ pub fn shared(groups: &[Group], images: &[Group], marks: &[String]) -> Result<i6
 /// mirrored, which turns each of their fingers the other way. A row turned
 /// over keeps its left and right.
 pub fn directions(groups: &[Group], images: &[Group]) -> Counts {
-    let mut out: Ordered<String, (i64, i64)> = Ordered::default();
+    let mut out: InOrder<String, (i64, i64)> = InOrder::default();
     for (half, mirrored) in [(groups, false), (images, true)] {
         for g in half {
             if g.s == g.d {
@@ -760,7 +760,7 @@ fn parallel(planned: &mut [Row], ways: &BTreeMap<usize, Vec<Way>>, current: &[Ve
     // ways and the count, in the order of a dict keyed by the counts.
     let mut options: Vec<(usize, Vec<Choice>)> = Vec::new();
     for (&i, turnings) in ways {
-        let mut by_counts: Ordered<Counts, Choice> = Ordered::default();
+        let mut by_counts: InOrder<Counts, Choice> = InOrder::default();
         for (k, (groups, images)) in turnings.iter().enumerate() {
             let found: Totals = directions(groups, images).into_iter().collect();
             let unflipped = groups.iter().filter(|g| !g.flipped).count() as i64;
@@ -858,7 +858,7 @@ fn strs_repr(items: &[&str]) -> String {
 /// current direction where turning them can ([`parallel`]).
 pub fn plan(rows: &[CellRow], given: &Given<'_>) -> Result<Vec<Row>> {
     let devices = given.devices;
-    let mut counts: Ordered<&str, i64> = Ordered::default();
+    let mut counts: InOrder<&str, i64> = InOrder::default();
     for row in rows {
         if let CellRow::Transistors(row) = row {
             for name in row.names() {

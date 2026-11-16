@@ -23,9 +23,9 @@ from __future__ import annotations
 
 from collections.abc import Collection, Iterable, Mapping, Sequence
 
+from ic.ledare.layout import _core
 from ic.ledare.layout.cell import Edge, Pin, Shape
 from ic.ledare.layout.geometry import Rect
-from ic.ledare.layout.spacing import layer_space, obstacles_of
 from ic.ledare.layout.tech import Tech
 
 SIDES: tuple[Edge, ...] = ("top", "bottom", "left", "right")
@@ -36,29 +36,14 @@ def margins(tech: Tech, shapes: Sequence[Shape]) -> list[int]:
     neighbour, in order, on the grid: far enough that a neighbour's shape
     across the edge, keeping its own margin, is as far from it as the
     rules want (`spacing.obstacles_of`). A shape that needs no more than
-    its layer's spacing keeps half of it; one that needs more (wide metal;
-    a MIM capacitor's bottom plate, which `shapes` shows under its top
-    plate) keeps what it needs less the half that a neighbour's narrow
-    shape keeps. 0 on a layer that has no spacing (markers)."""
-    halves = [_half(tech, shape.layer) for shape in shapes]
-    spaced = [shape for shape, half in zip(shapes, halves) if half]
-    needs = iter(o.space for o in obstacles_of(tech, spaced))
-    return [
-        tech.snap_up(max(half, next(needs) - half)) if half else 0 for half in halves
-    ]
-
-
-def _half(tech: Tech, layer: str) -> int:
-    """Half `layer`'s spacing, on the grid, its drawn space on a metal
+    its layer's spacing keeps half of it, its drawn space on a metal
     (`Tech.drawn_space`), as two cells' shapes across the edge are two
-    nets' that the layout places; 0 if it has none."""
-    try:
-        space = layer_space(tech, layer, layer)
-    except ValueError:
-        return 0
-    if layer in tech.metals:
-        space = tech.drawn_space(layer)
-    return tech.snap_up(-(-space // 2))
+    nets' that the layout places; one that needs more (wide metal; a MIM
+    capacitor's bottom plate, which `shapes` shows under its top plate)
+    keeps what it needs less the half that a neighbour's narrow shape
+    keeps. 0 on a layer that has no spacing (markers). The crate `margins`
+    finds them (margins.rs), through ic.ledare.layout._core."""
+    return _core.margins(tech._core, shapes, tech.least_rows)
 
 
 def reach(rect: Rect, side: Edge) -> int:

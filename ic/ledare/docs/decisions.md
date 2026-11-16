@@ -281,8 +281,8 @@ modules. Drawing needs only the PDK's descriptor, no PDK files. Connectivity is
 checked as shapes are drawn; `finish` reports shorts, opens, floating
 conductors, one net's facing gaps under its layer's least space and where its
 merged metal meets itself corner to corner under the space or the least width,
-by the decks' own engine, before physical verification.
-[Details](decisions/layout_library.md#the-layout-library).
+as the decks' engine finds it, which a test holds it to, before physical
+verification. [Details](decisions/layout_library.md#the-layout-library).
 
 **A child's layout never depends on its parent.** The parent places and connects
 the child's fixed pins; a different arrangement is a variant. Nothing is solved

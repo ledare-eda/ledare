@@ -469,55 +469,68 @@ difference, a bound or a coefficient where the Constraints or a row of the solve
 would hold it (constraints.py's `add`, `kept_row`, ...), before anything holds
 or drops it, an access's bound where its record holds it, and a width, a length
 or a rectangle before the rules' `_core` takes it. More restrictions of the
-input hold at one point in both programs: a via whose pads `_core.via` could
-compute past the 64 bits of their area, refused before it computes them
-(graph_footprints.py's `_pads_held`), by one bound from its stack's largest
-figures and its cuts' regions that covers every sum that it computes, which also
-takes away descriptors that gave a result before, as a cut space of 2^62 nm at a
-via whose cuts fill a region (a conflict before) or an array space of 2^63 − 1
-nm (a decision before); a descriptor whose grid isn't positive, refused as the
-rules' error where the lowering builds its rules from the descriptor, before
-anything reads them (passes.py's `_rules`), as no PDK has such a grid and no
-length snaps to one of 0, which takes away the drawings that a grid below 0
-happened to give, as vias-stated's drawing request's at 5 nm below 0, its cuts
-and wires on no grid, and the words of the refusals that a request whose grid is
-0 or below met first for other reasons; a shape drawn before the routing, a pin
-or an object that the single-cut pass moves with its row past 64 bits
-(assembly.py's `_moved_with_rows`), and a pin or an object that a drawing
-request moves again with its row past them (row_places.py's `_moved`), each
-refused where it moves it, as no shape holds such a rectangle; a footprint whose
-edge, at the solve's coordinates, passes 64 bits (placing.py's
-`Footprint.shape`), refused where the shape takes it, at its first such edge of
-its left, bottom, right and top, for the same reason, and as neither GDSII nor
-the decks could take the drawing: no request measured gives a result that this
-takes away, but it changes the words of the requests that the proof refused past
-32 bits (`_cornered`, below) to its own, as it refuses them sooner, and a
-footprint of no net, which the proof doesn't read, is a keep-off's gate, taken
-as a shape only where its rows are pinned where the request places them, as its
-own 64-bit rectangle; rejected: shapes kept exact through the realization, a
-wide shape through the fills, the proof and the cuts, refused at every `_core`
-call and at the drawn message, and leaving it to the port's swap, which needs it
-settled first; and, where the proof reads a net's merged metal as the decks do
-(proofs.py's `_cornered`), a layer's least width or space past the 32 bits in
-which KLayout takes a distance, or a rectangle grown by the larger of them, and
-by a nm at least, past the 32 bits in which it takes a coordinate. KLayout,
-which the DRC decks run, and GDSII take 32 bits, so a layout past them can't be
-written or checked; and within a check's reach of them KLayout's checks answer
-wrongly, raise or don't return (a space check reaches by its space, a width
-check by up to its width), which is why the boundary includes the rules' reach.
-It stays after the port's swap, where the crate `cornered` answers in 64 bits.
-And the arrays' rule's closing (array_rule.py's `_closing`), a raster whose
-squares follow the arrays' reach against the grid that the cuts share, not their
-count, holds at most 10^9 of them (`_MOST_SQUARES`), refused past them before
-the raster is built (`_squares_held`), where NumPy raised a bare ValueError or
-built a raster as large as the reach asks, and the Rust's raster overflowed its
-count: about 233 times the most that the full recording's requests ask for,
-2,072 by 2,072 squares of 5 nm where the soundness test reads a drawing's cuts
-(the lowering's own reading asks for 1,226 by 684 at the most). So a program in
-another language, Rust through buffa, reads and writes the requests and the
-results with no value that only one side holds; the conversions' tests take a
-hand-written drawing request to the same bytes in both languages, every picture
-fixture's first request and every block's
+input hold at one point in both programs: a statement that passes the Python's
+check but that no statement's message holds, refused by its own check
+(statements.rs's), after the Python's, in its own words, as no message can carry
+it to the lowering (proposals/lowering_in_rust.md, Exactness): a spacing's
+`times` or a width's `nm` past 64 bits; an order's `layers` that aren't names,
+or, not iterable, the TypeError of iterating them, as the Python's message of
+the statement raised it; a word of a set (a same metal's coverage, a via's
+`along`, the cuts' mode, an order's relation) that equals the word, as Python's
+`==` finds it, but is no str of it; and a str that doesn't encode to UTF-8 (a
+lone surrogate), a value of no type that the statements' checks take, refused
+where the Python took it for a name and written by its repr; in the statements'
+checks, a value that contradicts its field's annotation, or a value of a
+subclass of a built-in type that overrides its methods or depends on object
+identity, is read as the crate reads it, and its result may differ from the old
+Python's; a via whose pads `_core.via` could compute past the 64 bits of their
+area, refused before it computes them (graph_footprints.py's `_pads_held`), by
+one bound from its stack's largest figures and its cuts' regions that covers
+every sum that it computes, which also takes away descriptors that gave a result
+before, as a cut space of 2^62 nm at a via whose cuts fill a region (a conflict
+before) or an array space of 2^63 − 1 nm (a decision before); a descriptor whose
+grid isn't positive, refused as the rules' error where the lowering builds its
+rules from the descriptor, before anything reads them (passes.py's `_rules`), as
+no PDK has such a grid and no length snaps to one of 0, which takes away the
+drawings that a grid below 0 happened to give, as vias-stated's drawing
+request's at 5 nm below 0, its cuts and wires on no grid, and the words of the
+refusals that a request whose grid is 0 or below met first for other reasons; a
+shape drawn before the routing, a pin or an object that the single-cut pass
+moves with its row past 64 bits (assembly.py's `_moved_with_rows`), and a pin or
+an object that a drawing request moves again with its row past them
+(row_places.py's `_moved`), each refused where it moves it, as no shape holds
+such a rectangle; a footprint whose edge, at the solve's coordinates, passes 64
+bits (placing.py's `Footprint.shape`), refused where the shape takes it, at its
+first such edge of its left, bottom, right and top, for the same reason, and as
+neither GDSII nor the decks could take the drawing: no request measured gives a
+result that this takes away, but it changes the words of the requests that the
+proof refused past 32 bits (`_cornered`, below) to its own, as it refuses them
+sooner, and a footprint of no net, which the proof doesn't read, is a keep-off's
+gate, taken as a shape only where its rows are pinned where the request places
+them, as its own 64-bit rectangle; rejected: shapes kept exact through the
+realization, a wide shape through the fills, the proof and the cuts, refused at
+every `_core` call and at the drawn message, and leaving it to the port's swap,
+which needs it settled first; and, where the proof reads a net's merged metal as
+the decks do (proofs.py's `_cornered`), a layer's least width or space past the
+32 bits in which KLayout takes a distance, or a rectangle grown by the larger of
+them, and by a nm at least, past the 32 bits in which it takes a coordinate.
+KLayout, which the DRC decks run, and GDSII take 32 bits, so a layout past them
+can't be written or checked; and within a check's reach of them KLayout's checks
+answer wrongly, raise or don't return (a space check reaches by its space, a
+width check by up to its width), which is why the boundary includes the rules'
+reach. It stays after the port's swap, where the crate `cornered` answers in 64
+bits. And the arrays' rule's closing (array_rule.py's `_closing`), a raster
+whose squares follow the arrays' reach against the grid that the cuts share, not
+their count, holds at most 10^9 of them (`_MOST_SQUARES`), refused past them
+before the raster is built (`_squares_held`), where NumPy raised a bare
+ValueError or built a raster as large as the reach asks, and the Rust's raster
+overflowed its count: about 233 times the most that the full recording's
+requests ask for, 2,072 by 2,072 squares of 5 nm where the soundness test reads
+a drawing's cuts (the lowering's own reading asks for 1,226 by 684 at the most).
+So a program in another language, Rust through buffa, reads and writes the
+requests and the results with no value that only one side holds; the
+conversions' tests take a hand-written drawing request to the same bytes in both
+languages, every picture fixture's first request and every block's
 (ic/framework_tests/lowering_messages_test.py), and the decisions and drawing
 requests of requests_test, which draw the same through their messages; and the
 drawings of some picture fixtures, a failed lowering's room's request and its
@@ -1946,19 +1959,20 @@ space outside it or the least width inside it: a corner gap, a neck between two
 concave corners, or a corner that it touches at a point, which both PDKs' decks
 find by a space and a width check with a euclidean metric on the merged layer,
 on every routing conductor (`corner_check_test`, on corner_cases.py's shapes).
-It reads them with KLayout's own checks, the decks' engine at their version
-(`connectivity.cornered`), of which these are the edge pairs whose projections
-on each other don't overlap, the facing ones being the gaps above; the lack
-names the two shapes whose corners meet there, a fill's its objects. It judges
-the merged metal, not two shapes: a third shape can move a concave corner of two
-without widening their junction, which each pair's own geometry holds. No fill
-closes such a meeting: it would stand beyond the shapes, where nothing of the
-solve's keeps room. No layout of the blocks, their size variants or Ledare's
-fixtures draws one (!499); the two pairs of one conductor corner to corner that
-!491 found, the buck stage's on sky130A and the `widths wide` fixture's on
-gf180mcuD, have the net's metal between their corners. What the lowering doesn't
-see, native metal and direct drawing, `finish` names (layout_library.md, "Every
-shape has a net, ...").
+It reads them as the decks' engine finds them, which a test holds it to
+(`connectivity.cornered`, the crate `cornered`: layout_library.md, "Every shape
+has a net, ..."), the edge pairs of KLayout's checks whose projections on each
+other don't overlap, the facing ones being the gaps above; the lack names the
+two shapes whose corners meet there, a fill's its objects. It judges the merged
+metal, not two shapes: a third shape can move a concave corner of two without
+widening their junction, which each pair's own geometry holds. No fill closes
+such a meeting: it would stand beyond the shapes, where nothing of the solve's
+keeps room. No layout of the blocks, their size variants or Ledare's fixtures
+draws one (!499); the two pairs of one conductor corner to corner that !491
+found, the buck stage's on sky130A and the `widths wide` fixture's on gf180mcuD,
+have the net's metal between their corners. What the lowering doesn't see,
+native metal and direct drawing, `finish` names (layout_library.md, "Every shape
+has a net, ...").
 
 Holding a routed shape apart from its net's metal drawn before the routing only
 where their nets differed let the solve reach a gap that `finish` refuses, a
@@ -2017,9 +2031,9 @@ them (a third shape over a concave corner of two left the merged metal's
 junction 80.6 nm wide on sky130A's `m1`, which both decks refuse and no pair
 showed, and two corners touching at a point were none: corner_cases' NECK_MOVED
 and CORNER_TOUCH); the merged metal's boundary and edge pairs in Ledare's own
-geometry (the decks' engine decides where its edges face, at a point and at an
-angle, which an implementation of its own would follow only as far as its cases
-did).
+geometry, not KLayout's checks copied and held to its answers (the decks' engine
+decides where its edges face, at a point and at an angle, which an
+implementation of its own would follow only as far as its cases did).
 
 **The lowering fills the notch between a pad and the native metal that its run
 leaves.** A run that leaves a native pin and lifts just past the end of the

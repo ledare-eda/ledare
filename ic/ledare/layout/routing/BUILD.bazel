@@ -3,7 +3,7 @@ load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
-load("@rules_rust//rust:defs.bzl", "rust_test")
+load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
 load("//tools/proto:binary_proto.bzl", "binary_proto")
 
@@ -87,6 +87,34 @@ rust_test(
         ":graph_rust_proto",
         "@crates//:buffa",
     ],
+)
+
+# The graph's straight runs (proposals/lowering_in_rust.md, "Helpers outside
+# the package"): the crate `straight_runs`, canonical, on the graph's
+# messages, which the lowering's crate `graph_rows` reads and graph_rows.py's
+# `straight_runs` calls through `_core` for the pictures' expansion.
+rust_library(
+    name = "straight_runs_rust",
+    srcs = [
+        "straight_runs.rs",
+        "straight_runs_tests.rs",
+    ],
+    crate_name = "straight_runs",
+    deps = [
+        ":graph_rust_proto",
+        "@crates//:buffa",
+    ],
+)
+
+# Runs chained and stopped, segments turned, a cycle and an end of no alias
+# refused, each as graph_rows.py gives it.
+rust_test(
+    name = "straight_runs_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":straight_runs_rust",
 )
 
 # The graph's conversions both ways: on graphs built by hand, on the

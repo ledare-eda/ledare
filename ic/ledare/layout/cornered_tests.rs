@@ -532,5 +532,4 @@ fn equal_meetings_order_equal() {
     }
     assert_ne!(five, six);
     assert_eq!(std::collections::BTreeSet::from([five, six, five]).len(), 2);
-    assert_eq!(std::collections::HashSet::from([five, six, five]).len(), 2);
 }

@@ -322,3 +322,23 @@ fn a_region_beside_a_channel_across_all_of_64_bits() {
     let below = shape("diff", Rect::new(i64::MIN, -5, i64::MAX, 0), "d");
     assert_eq!(beside(&wide, Side::Bottom, &[below]), BTreeSet::from(["d"]));
 }
+
+#[test]
+fn equal_channels_are_each_their_own_shape() {
+    // Two channels of one rectangle, each of its own shape: each by its
+    // index, in the shapes' order.
+    let channel = rect(1, 0, 2, 2);
+    let shapes = [
+        shape("poly", rect(1, -1, 2, 3), "ga"),
+        shape("diff", rect(0, 0, 1, 2), "sa"),
+        shape("diff", channel, ""),
+        shape("diff", channel, ""),
+        shape("diff", rect(2, 0, 3, 2), "da"),
+    ];
+    let at = channels_at(&shapes, &mosfets());
+    assert_eq!(at, [("MA".to_string(), 2), ("MA".to_string(), 3)]);
+    assert_eq!(
+        channels(&shapes, &mosfets()),
+        [("MA".to_string(), channel), ("MA".to_string(), channel)]
+    );
+}

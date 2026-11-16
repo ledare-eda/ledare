@@ -1,6 +1,7 @@
 //! The statements' checks as statements.py gives them: a statement of
 //! every kind, each refusal of `stated_problem` and its words, and the
-//! text of each kind; statements_messages_test.py's refusals of a message
+//! text of each kind, typed and as written of values that no record holds
+//! (`as_written`); statements_messages_test.py's refusals of a message
 //! that no statement holds; the normalizers; a block's width, spacing,
 //! same metal and generated shapes against a module, on sky130A; what a
 //! block's statements state; the gates and their shares under metal; and
@@ -362,6 +363,12 @@ fn each_statement_is_written_and_refused_as_the_python_does() {
         ),
     ];
     for (statement, expected) in cases {
+        // Its written form types back to it, or to its refusal.
+        let back = match expected.strip_prefix("err ") {
+            Some(wrong) => Err(wrong.to_string()),
+            None => Ok(statement.clone()),
+        };
+        assert_eq!(typed(&written(&statement)), back);
         assert_eq!(decoded(statement), expected);
     }
 }
@@ -488,6 +495,9 @@ fn every_kind_of_the_textproto_decodes_to_its_record() {
         }),
     ];
     assert_eq!(found, expected);
+    for record in found {
+        assert_eq!(typed(&written(&record)), Ok(record));
+    }
 }
 
 #[test]
@@ -1683,4 +1693,617 @@ fn a_column_between_named_with_a_space_is_refused() {
              3 um: a name with a space, which the shields' check doesn't take"
         )))
     );
+}
+
+/// Statements as Python holds them, of any values, each with the words of
+/// statements.py's `stated_problem` and `__str__`, or of the TypeError
+/// that they raise; but of what the Python passes and no record holds,
+/// which the written check refuses after the Python's checks.
+mod as_written {
+    use super::*;
+
+    fn s(text: &str) -> Value {
+        Value::Str(text.into())
+    }
+
+    fn t(items: &[Value]) -> Value {
+        Value::Tuple(items.to_vec())
+    }
+
+    fn l(items: &[Value]) -> Value {
+        Value::List(items.to_vec())
+    }
+
+    /// A value of Python's as the tests give it, which isn't iterable:
+    /// its repr, which is its text too, its truth, its type's name, which
+    /// the TypeError of iterating it names, and, of an int past 64 bits,
+    /// whether it is less than 0.
+    #[derive(Debug)]
+    struct Given {
+        repr: String,
+        truthy: bool,
+        kind: &'static str,
+        wide: Option<bool>,
+    }
+
+    impl Object for Given {
+        fn repr(&self) -> Result<String, Failure> {
+            Ok(self.repr.clone())
+        }
+
+        fn text(&self) -> Result<String, Failure> {
+            Ok(self.repr.clone())
+        }
+
+        fn truthy(&self) -> Result<bool, Failure> {
+            Ok(self.truthy)
+        }
+
+        fn items(&self) -> Result<Items<'_>, Failure> {
+            Err(Failure::Type(format!(
+                "'{}' object is not iterable",
+                self.kind
+            )))
+        }
+
+        fn length(&self) -> Result<usize, Failure> {
+            Err(Failure::Type(format!(
+                "object of type '{}' has no len()",
+                self.kind
+            )))
+        }
+
+        fn blank(&self, _: Blank) -> Result<bool, Failure> {
+            Ok(true)
+        }
+
+        fn equals(&self, _: &Value, _: bool) -> Result<bool, Failure> {
+            Ok(false)
+        }
+
+        fn distinct(&self) -> Result<usize, Failure> {
+            self.length()
+        }
+
+        fn common(&self, _: &Value, _: &Value) -> Result<Vec<Value>, Failure> {
+            Err(self.items().err().expect("a value that isn't iterable"))
+        }
+
+        fn twice(&self, _: bool) -> Result<Vec<Value>, Failure> {
+            Err(self.items().err().expect("a value that isn't iterable"))
+        }
+
+        fn type_name(&self) -> Result<String, Failure> {
+            Ok(self.kind.to_string())
+        }
+
+        fn is_word(&self, _: &str) -> Result<bool, Failure> {
+            Ok(false)
+        }
+
+        fn str(&self) -> Option<&str> {
+            None
+        }
+
+        fn is_tuple(&self) -> bool {
+            false
+        }
+
+        fn wide(&self) -> Option<bool> {
+            self.wide
+        }
+
+        fn as_any(&self) -> &dyn std::any::Any {
+            self
+        }
+    }
+
+    fn other(repr: &str, truthy: bool, kind: &'static str) -> Value {
+        Value::Object(std::rc::Rc::new(Given {
+            repr: repr.into(),
+            truthy,
+            kind,
+            wide: None,
+        }))
+    }
+
+    fn float(x: f64) -> Value {
+        other(&x.to_string(), x != 0.0, "float")
+    }
+
+    fn none() -> Value {
+        other("None", false, "NoneType")
+    }
+
+    /// An int of int's own past 64 bits, by its digits.
+    fn wide(digits: &str) -> Value {
+        Value::Object(std::rc::Rc::new(Given {
+            repr: digits.into(),
+            truthy: true,
+            kind: "int",
+            wide: Some(digits.starts_with('-')),
+        }))
+    }
+
+    fn shielded(net: Value, by: Value) -> Written {
+        Written::Shielded { net, by }
+    }
+
+    fn cleared(rows: Value) -> Written {
+        Written::Cleared { rows }
+    }
+
+    fn alike(gaps: Value, why: Value) -> Written {
+        Written::Alike { gaps, why }
+    }
+
+    fn spaced(a: Value, b: Value, times: Value) -> Written {
+        Written::Spaced { a, b, times }
+    }
+
+    fn widened(nets: Value, nm: Value, layers: Value) -> Written {
+        Written::Widened { nets, nm, layers }
+    }
+
+    fn same(members: Value, coverage: Value) -> Written {
+        Written::SameMetal { members, coverage }
+    }
+
+    fn single(nets: Value, why: Value, at: Value) -> Written {
+        Written::SingleCuts { nets, why, at }
+    }
+
+    fn relaxed(kind: Relaxed, nets: Value, layers: Value, why: Value) -> Written {
+        Written::Relaxation {
+            kind,
+            nets,
+            layers,
+            why,
+        }
+    }
+
+    fn declined(devices: Value, why: Value) -> Written {
+        Written::NoMatchedEnclosures { devices, why }
+    }
+
+    fn allowed(members: Value, why: Value) -> Written {
+        Written::AllowUnrelatedConductors { members, why }
+    }
+
+    fn order(first: Value, second: Value, relation: Value, layers: Value) -> Written {
+        Written::Ordered {
+            first,
+            second,
+            relation,
+            layers,
+        }
+    }
+
+    fn two(at: Value, along: Value) -> Written {
+        Written::TwoCuts { at, along }
+    }
+
+    fn choices(mode: Value) -> Written {
+        Written::CutChoices { mode }
+    }
+
+    /// A check's answer as the tests write it: "ok", "err" and the
+    /// refusal, or the TypeError that the Python raises.
+    fn answer(found: Result<Option<String>, Failure>) -> String {
+        match found {
+            Ok(None) => "ok".to_string(),
+            Ok(Some(wrong)) => format!("err {wrong}"),
+            Err(failure) => failure.to_string(),
+        }
+    }
+
+    /// The written check's answer, with the statement's text where it
+    /// passes it.
+    fn checked(statement: &Written) -> String {
+        match answer(written_problem(statement)).as_str() {
+            "ok" => format!("ok {}", statement.text().expect("a text")),
+            found => found.to_string(),
+        }
+    }
+
+    #[test]
+    fn each_kind_of_any_values_is_checked_and_written_as_the_python_does() {
+        let cases = [
+            (
+                spaced(t(&[s("clk")]), t(&[s("out")]), float(2.5)),
+                "err spacing(\"clk\", \"out\", times=2.5): times=2.5: a whole number of times each layer's least spacing, at least 2 (once is the rule's own)",
+            ),
+            (
+                spaced(t(&[s("clk")]), t(&[s("out")]), Value::Bool(true)),
+                "err spacing(\"clk\", \"out\", times=True): times=True: a whole number of times each layer's least spacing, at least 2 (once is the rule's own)",
+            ),
+            (
+                spaced(t(&[s("clk")]), t(&[s("out")]), Value::Bool(false)),
+                "err spacing(\"clk\", \"out\", times=False): times=False: a whole number of times each layer's least spacing, at least 2 (once is the rule's own)",
+            ),
+            (
+                spaced(t(&[s("clk")]), t(&[s("out")]), none()),
+                "err spacing(\"clk\", \"out\", times=None): times=None: a whole number of times each layer's least spacing, at least 2 (once is the rule's own)",
+            ),
+            (
+                spaced(t(&[s("clk")]), t(&[s("out")]), wide("-9223372036854775809")),
+                "err spacing(\"clk\", \"out\", times=-9223372036854775809): times=-9223372036854775809: a whole number of times each layer's least spacing, at least 2 (once is the rule's own)",
+            ),
+            (
+                spaced(t(&[s("clk")]), t(&[s("out")]), Value::Int(i64::MAX)),
+                "ok spacing(\"clk\", \"out\", times=9223372036854775807)",
+            ),
+            (
+                spaced(s("clk"), s("ck"), Value::Int(2)),
+                "err spacing((\"c\", \"l\", \"k\"), (\"c\", \"k\"), times=2): c and k are on both sides",
+            ),
+            (
+                spaced(s("ab"), s("c"), Value::Int(2)),
+                "ok spacing((\"a\", \"b\"), \"c\", times=2)",
+            ),
+            (
+                spaced(Value::Int(5), t(&[s("x")]), Value::Int(2)),
+                "TypeError: 'int' object is not iterable",
+            ),
+            (
+                spaced(Value::Int(0), t(&[s("x")]), Value::Int(2)),
+                "TypeError: 'int' object is not iterable",
+            ),
+            (
+                spaced(t(&[s("a"), Value::Int(1)]), t(&[s("x")]), Value::Int(2)),
+                "err spacing((\"a\", 1), \"x\", times=2): name a net, or nets, on each side",
+            ),
+            (
+                spaced(l(&[s("a")]), l(&[s("b"), s("a")]), Value::Int(3)),
+                "err spacing(\"a\", (\"b\", \"a\"), times=3): a is on both sides",
+            ),
+            (
+                widened(t(&[s("out")]), float(1.5), t(&[])),
+                "err width(\"out\", 1.5): 1.5: a width is a whole number of nm, more than 0",
+            ),
+            (
+                widened(t(&[s("out")]), Value::Bool(true), t(&[])),
+                "err width(\"out\", True): True: a width is a whole number of nm, more than 0",
+            ),
+            (
+                widened(t(&[s("out")]), wide("-9223372036854775809"), t(&[])),
+                "err width(\"out\", -9223372036854775809): -9223372036854775809: a width is a whole number of nm, more than 0",
+            ),
+            (
+                widened(t(&[s("out")]), Value::Int(i64::MAX), t(&[])),
+                "ok width(\"out\", 9223372036854775807)",
+            ),
+            (
+                widened(t(&[s("out")]), Value::Int(600), t(&[Value::Int(3)])),
+                "err width(\"out\", 600, layers=3): layers=3: name a metal, or metals, from m2 up",
+            ),
+            (
+                widened(t(&[s("out")]), Value::Int(600), s("m3")),
+                "ok width(\"out\", 600, layers=(\"m\", \"3\"))",
+            ),
+            (
+                widened(t(&[s("out")]), Value::Int(600), s("m ")),
+                "err width(\"out\", 600, layers=(\"m\", \" \")): layers=(\"m\", \" \"): name a metal, or metals, from m2 up",
+            ),
+            (
+                widened(t(&[s("out")]), Value::Int(600), Value::Int(5)),
+                "TypeError: 'int' object is not iterable",
+            ),
+            (
+                widened(t(&[s("out")]), Value::Int(600), none()),
+                "TypeError: 'NoneType' object is not iterable",
+            ),
+            (
+                widened(Value::Int(0), Value::Int(600), t(&[])),
+                "TypeError: 'int' object is not iterable",
+            ),
+            (
+                same(t(&[s("M1"), s("M2")]), s("some")),
+                "err same_metal(\"M1\", \"M2\", coverage=\"some\"): coverage='some': say \"none\", no metal over any member's gates, or \"equal\", the same share of each member's gates under each metal",
+            ),
+            (
+                same(t(&[s("M1"), s("M2")]), Value::Int(1)),
+                "err same_metal(\"M1\", \"M2\", coverage=1): coverage=1: say \"none\", no metal over any member's gates, or \"equal\", the same share of each member's gates under each metal",
+            ),
+            (
+                same(t(&[s("M1"), Value::Int(2)]), s("none")),
+                "err same_metal(\"M1\", 2, coverage=\"none\"): name each member, a device of the schematic's",
+            ),
+            (
+                same(s("M1"), s("none")),
+                "ok same_metal(\"M\", \"1\", coverage=\"none\")",
+            ),
+            (
+                same(s("MM"), s("equal")),
+                "err same_metal(\"M\", \"M\", coverage=\"equal\"): name the members of a matched group, at least two devices",
+            ),
+            (
+                same(Value::Int(5), s("equal")),
+                "TypeError: 'int' object is not iterable",
+            ),
+            (
+                same(t(&[]), s("equal")),
+                "err same_metal(, coverage=\"equal\"): name the members of a matched group, at least two devices",
+            ),
+            (
+                order(s("a"), s("b"), s("beside"), t(&[])),
+                "err order('a', 'b', 'beside'): relate the two by 'left of', 'right of', 'below', 'above'",
+            ),
+            (
+                order(Value::Int(1), s("b"), s("below"), t(&[])),
+                "err order(1, 'b', 'below'): name two objects of the routing",
+            ),
+            (
+                order(s("a"), s("b"), s("below"), t(&[Value::Int(3)])),
+                "err order('a', 'b', 'below', layers=(3,)): layers=(3,): name each layer by its name",
+            ),
+            // Layers that aren't iterable raise as iterating them does, as
+            // the Python's message of the statement did.
+            (
+                order(s("a"), s("b"), s("below"), none()),
+                "TypeError: 'NoneType' object is not iterable",
+            ),
+            (
+                order(s("a"), s("b"), s("below"), s("m2")),
+                "ok order('a', 'b', 'below', layers='m2')",
+            ),
+            (
+                order(s("a"), s("b"), s("below"), l(&[s("m2")])),
+                "ok order('a', 'b', 'below', layers=['m2'])",
+            ),
+            (
+                alike(t(&[t(&[s("a")]), t(&[s("c"), s("d")])]), s("w")),
+                "err alike(('a',), ('c', 'd'), why='w'): ('a',): name a gap by the row above it and the row below it",
+            ),
+            (
+                alike(
+                    t(&[t(&[s("a"), Value::Int(1)]), t(&[s("c"), s("d")])]),
+                    s("w"),
+                ),
+                "err alike(('a', 1), ('c', 'd'), why='w'): ('a', 1): name a gap by the row above it and the row below it",
+            ),
+            (
+                alike(s("ab"), s("w")),
+                "err alike('a', 'b', why='w'): 'a': name a gap by the row above it and the row below it",
+            ),
+            (
+                alike(Value::Int(5), s("w")),
+                "TypeError: object of type 'int' has no len()",
+            ),
+            (
+                alike(l(&[t(&[s("a"), s("b")]), t(&[s("c"), s("d")])]), s("w")),
+                "ok alike(('a', 'b'), ('c', 'd'), why='w')",
+            ),
+            (
+                alike(t(&[l(&[s("a"), s("b")]), t(&[s("c"), s("d")])]), s("w")),
+                "err alike(['a', 'b'], ('c', 'd'), why='w'): ['a', 'b']: name a gap by the row above it and the row below it",
+            ),
+            (
+                alike(t(&[t(&[s("a"), s("b")]), t(&[s("c"), s("d")])]), none()),
+                "err alike(('a', 'b'), ('c', 'd'), why=None): say why the gaps are held equal (why=...)",
+            ),
+            (cleared(s("ab")), "ok clear(\"a\", \"b\")"),
+            (cleared(s("aa")), "err clear(\"a\", \"a\"): names a twice"),
+            (
+                cleared(t(&[Value::Int(1)])),
+                "err clear(\"1\"): 1 names no row",
+            ),
+            (
+                cleared(Value::Int(0)),
+                "err clear(): name the rows to keep clear",
+            ),
+            (
+                cleared(Value::Int(3)),
+                "TypeError: 'int' object is not iterable",
+            ),
+            (
+                shielded(Value::Int(1), s("vss")),
+                "err shield(\"1\", by=\"vss\"): name the net to shield",
+            ),
+            (
+                shielded(s("a"), none()),
+                "err shield(\"a\", by=\"None\"): name the net that shields it",
+            ),
+            (
+                single(t(&[s("vdd")]), Value::Int(5), t(&[])),
+                "err single_cuts(\"vdd\", why=5): say why the nets keep single cuts (why=...), which the sign-off table names",
+            ),
+            (
+                single(t(&[s("vdd")]), Value::Int(5), Value::Int(7)),
+                "TypeError: 'int' object is not iterable",
+            ),
+            (
+                single(t(&[s("vdd")]), s("w"), s("vv")),
+                "err single_cuts(\"vdd\", at=(\"v\", \"v\"), why='w'): names v twice",
+            ),
+            (
+                single(t(&[s("vdd")]), s("w"), Value::Int(0)),
+                "TypeError: 'int' object is not iterable",
+            ),
+            (
+                single(none(), s("w"), t(&[])),
+                "TypeError: 'NoneType' object is not iterable",
+            ),
+            (
+                two(t(&[s("v")]), s("z")),
+                "err two_cuts(at=\"v\", along='z'): along=\"x\" or along=\"y\", the axis of the two cuts",
+            ),
+            (
+                two(t(&[s("v")]), Value::Int(1)),
+                "err two_cuts(at=\"v\", along=1): along=\"x\" or along=\"y\", the axis of the two cuts",
+            ),
+            (
+                two(Value::Int(0), s("x")),
+                "TypeError: 'int' object is not iterable",
+            ),
+            (
+                two(s("vv"), s("x")),
+                "err two_cuts(at=(\"v\", \"v\"), along='x'): names v twice",
+            ),
+            (
+                choices(s("fast")),
+                "err cut_choices('fast'): \"auto\", one cut or two along either axis, or \"heuristic\", one cut or two along the wires' axis",
+            ),
+            (
+                choices(none()),
+                "err cut_choices(None): \"auto\", one cut or two along either axis, or \"heuristic\", one cut or two along the wires' axis",
+            ),
+            (
+                relaxed(Relaxed::LeastWidths, t(&[]), t(&[]), Value::Int(1)),
+                "err least_widths(why=1): say why the block keeps this minimum rule",
+            ),
+            (
+                relaxed(Relaxed::LeastSpaces, t(&[Value::Int(1)]), t(&[]), s("w")),
+                "err least_spaces(nets=1, why='w'): name valid nets",
+            ),
+            (
+                relaxed(Relaxed::NoEndPads, t(&[]), Value::Int(3), s("w")),
+                "TypeError: 'int' object is not iterable",
+            ),
+            (
+                relaxed(Relaxed::LeastEndCaps, s("g"), t(&[Value::Int(3)]), s("w")),
+                "err least_end_caps(nets=\"g\", why='w'): name valid metal layers",
+            ),
+            (
+                relaxed(
+                    Relaxed::NoNotchFill,
+                    Value::Int(0),
+                    Value::Int(0),
+                    Value::Int(0),
+                ),
+                "err no_notch_fill(why=0): say why the block keeps this minimum rule",
+            ),
+            (
+                declined(t(&[Value::Int(1)]), s("w")),
+                "err no_matched_enclosures(1, why='w'): name valid devices",
+            ),
+            (
+                declined(t(&[]), none()),
+                "err no_matched_enclosures(why=None): say why the devices keep their cuts' least enclosures (why=...), which the sign-off table names",
+            ),
+            (
+                declined(Value::Int(4), s("w")),
+                "TypeError: 'int' object is not iterable",
+            ),
+            (
+                allowed(s("M1"), s("w")),
+                "ok allow_unrelated_conductors('M', '1', why='w')",
+            ),
+            (
+                allowed(Value::Int(5), s("w")),
+                "TypeError: 'int' object is not iterable",
+            ),
+            (
+                allowed(t(&[s("M1"), s("M2")]), Value::Bool(true)),
+                "err allow_unrelated_conductors('M1', 'M2', why=True): say why the layout allows other nets' conductors over the group's gates (why=...), which the sign-off table names",
+            ),
+        ];
+        for (statement, expected) in cases {
+            assert_eq!(checked(&statement), expected);
+            // Only what the check passes types, and its refusal is the
+            // check's.
+            let refusals = |wrong: &str| [format!("err {wrong}"), wrong.to_string()];
+            match typed(&statement) {
+                Ok(_) => assert!(expected.starts_with("ok "), "{expected}"),
+                Err(wrong) => assert!(refusals(&wrong).contains(&expected.to_string())),
+            }
+        }
+    }
+
+    #[test]
+    fn the_field_checks_of_any_values_are_the_pythons() {
+        let cases = [
+            (
+                written_spacing_problem(&s("clk"), &s("ck"), &Value::Int(2)),
+                "err c and k are on both sides",
+            ),
+            (
+                written_spacing_problem(&t(&[s("a")]), &t(&[s("b")]), &float(2.5)),
+                "err times=2.5: a whole number of times each layer's least spacing, at least 2 (once is the rule's own)",
+            ),
+            (
+                written_spacing_problem(&t(&[s("a")]), &Value::Int(3), &Value::Int(2)),
+                "TypeError: 'int' object is not iterable",
+            ),
+            (
+                written_width_problem(&t(&[s("out")]), &float(1.5), &t(&[])),
+                "err 1.5: a width is a whole number of nm, more than 0",
+            ),
+            (
+                written_width_problem(&t(&[s("out")]), &Value::Int(600), &t(&[Value::Int(3)])),
+                "err layers=3: name a metal, or metals, from m2 up",
+            ),
+            (
+                written_same_metal_problem(&t(&[s("M1"), s("M2")]), &s("some")),
+                "err coverage='some': say \"none\", no metal over any member's gates, or \"equal\", the same share of each member's gates under each metal",
+            ),
+            (
+                written_same_metal_problem(&Value::Int(1), &s("none")),
+                "TypeError: 'int' object is not iterable",
+            ),
+        ];
+        for (found, expected) in cases {
+            assert_eq!(answer(found), expected);
+        }
+    }
+
+    #[test]
+    fn an_int_past_64_bits_passes_the_pythons_checks_and_is_refused_after_them() {
+        let (most, past) = (Value::Int(i64::MAX), wide("9223372036854775808"));
+        let spacing = |times: &Value| spaced(t(&[s("a")]), t(&[s("b")]), times.clone());
+        let width = |nm: &Value| widened(t(&[s("a")]), nm.clone(), t(&[]));
+        assert_eq!(
+            typed(&spacing(&most)),
+            Ok(Stated::Spaced(Spaced {
+                a: v(&["a"]),
+                b: v(&["b"]),
+                times: i64::MAX,
+            }))
+        );
+        assert_eq!(
+            typed(&width(&most)),
+            Ok(Stated::Widened(Widened {
+                nets: v(&["a"]),
+                nm: i64::MAX,
+                layers: vec![],
+            }))
+        );
+        assert_eq!(
+            checked(&spacing(&past)),
+            "err spacing(\"a\", \"b\", times=9223372036854775808): times=9223372036854775808 \
+             passes the 64 bits that a statement's message holds"
+        );
+        assert_eq!(
+            checked(&width(&past)),
+            "err width(\"a\", 9223372036854775808): 9223372036854775808 passes the 64 bits \
+             that a statement's message holds"
+        );
+        assert!(typed(&spacing(&past)).is_err() && typed(&width(&past)).is_err());
+    }
+
+    #[test]
+    fn a_value_is_written_as_pythons_repr_and_format_write_it() {
+        let cases = [
+            (Value::Bool(true), "True", "True"),
+            (Value::Bool(false), "False", "False"),
+            (Value::Int(-1), "-1", "-1"),
+            (s("it's"), "\"it's\"", "it's"),
+            (t(&[]), "()", "()"),
+            (t(&[s("a")]), "('a',)", "('a',)"),
+            (t(&[s("a"), Value::Int(1)]), "('a', 1)", "('a', 1)"),
+            (l(&[]), "[]", "[]"),
+            (
+                l(&[t(&[s("a")]), Value::Bool(true)]),
+                "[('a',), True]",
+                "[('a',), True]",
+            ),
+            (none(), "None", "None"),
+        ];
+        for (value, repr, text) in cases {
+            assert_eq!(
+                (value.repr().ok(), value.text().ok()),
+                (Some(repr.to_string()), Some(text.to_string()))
+            );
+        }
+    }
 }

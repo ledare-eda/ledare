@@ -20,20 +20,25 @@ whole, as a program that reads a request and writes its result, the messages
 that lowering.md's step 11 defines (lowering.proto). The program becomes the way
 that Ledare lowers. The Rust is written beside the Python, which stays the
 reference until the two agree on every request that Ledare's blocks and tests
-make; then one MR switches the callers to the Rust and deletes the Python.
-CP-SAT stays the solver, called through the C++ that calls it today (cpsat.h),
-so that the Rust gets the same answers and the same work. No layout moves.
+make; then three MRs switch the callers to the Rust and delete the Python
+(Decided 02). CP-SAT stays the solver, called through the C++ that calls it
+today (cpsat.h), so that the Rust gets the same answers and the same work. No
+layout moves.
 
 ## Decided
 
 01. The port starts after lowering.md's step 11 and the rows' port.
 02. The whole lowering is ported beside the Python one and compared with it;
-    once they agree, one MR swaps the callers to the Rust and deletes the
-    Python. Only the steps that change Python (steps 2 and 10) run the full
-    suite.
+    once they agree, three MRs swap the callers to the Rust and delete the
+    Python (step 10): 10a the helpers to `_core`, 10b the callers to the
+    program, 10c the deletion. Three, not one: 10a isolates `finish`'s corners,
+    which every block's `finish` runs on, so that a moved result would show
+    alone; each MR's review stays small; and each runs the full suite. Only the
+    steps that change Python (steps 2 and 10a to 10c) run the full suite.
 03. A helper from outside the lowering's package may be copied if it is trivial;
     any other has one implementation, in Rust, which Python's other callers call
-    through PyO3, as in the rows' port. They switch in the swap's MR.
+    through PyO3, as in the rows' port. They switch in step 10a, and the Python
+    lowering calls them there until 10c.
 04. The lowering is to run in WebAssembly, which is why it moves to Rust. That,
     and the work on OR-Tools, C++ and Bazel that it needs, is deferred: the port
     runs natively, and the Rust calls cpsat.h's C++ as the Python does.
@@ -77,13 +82,14 @@ so that the Rust gets the same answers and the same work. No layout moves.
     flags what the decks flag, held to KLayout's recorded answers by two tests.
     cornered_rust_test holds the crate to testdata/cornered.txtpb, a few dozen
     cases chosen by what they tell apart, which cornered_update writes through
-    connectivity.py's `cornered`; cornered_answers_test recomputes them through
-    KLayout, so that an upgrade that changes an answer fails until the file is
-    written again. `finish` calls the crate at the swap, where decisions.md's
-    "by the decks' own engine" becomes "as the decks' engine finds it, which a
-    test holds it to". As decided for helpers (03), and as a lowering in
-    WebAssembly can't carry KLayout; two implementations of one rule, `finish`
-    keeping KLayout, weren't chosen.
+    KLayout (cornered_answers.py's `klayout_cornered`); cornered_answers_test
+    recomputes them through KLayout, so that an upgrade that changes an answer
+    fails until the file is written again, and holds `finish`'s `cornered` to
+    KLayout on them and on KLayout's own refusals. `finish` calls the crate
+    since step 10a, where decisions.md's "by the decks' own engine" became "as
+    the decks' engine finds it, which a test holds it to". As decided for
+    helpers (03), and as a lowering in WebAssembly can't carry KLayout; two
+    implementations of one rule, `finish` keeping KLayout, weren't chosen.
 12. Lowering.md's step 6, reporting and pinning each open choice's value, comes
     after the swap, written once in Rust; never during the port, when it would
     be written twice. Step 7's lockfile likewise.
@@ -244,13 +250,13 @@ origin/main):
 | `Shape`, `Pin`, `Edge`, `NamedCut`, `CellError` | cell.py |  | Messages already (cell.proto); a marked struct of `Shape` with its `source` |
 | `Graph` and its records, `SpatialOrder` | routing/graph.py, orders.py | 265, 74 | Messages in step 11 (MR 11.3) |
 | `Stated` and its 18 kinds | statements.py | about 350 | Messages in step 11 (MR 11.4) |
-| The statements' checks: `stated_problem`, `spacing_problem`, `width_problem`, `least_spacing`, `block_same_metal_problem`, `generated_problem`, the routed problems, `single_nets`, `single_vias`, `unequal_shares`, `unshielded_columns` and their helpers | statements.py | about 800 | Canonical Rust, a crate `statements`; layout.py, techniques.py, routing/authoring.py and the pictures' statements.py and expansion.py call it through `_core` at the swap. Ported, beside the Python, on records that mirror `Stated`, decoded from statements.proto's messages (`from_message`) with statements_messages.py's refusals and then `stated_problem`'s; `unequal_shares` writes its shares with step 2's `.3g` (`format_general`) |
+| The statements' checks: `stated_problem`, `spacing_problem`, `width_problem`, `least_spacing`, `block_same_metal_problem`, `generated_problem`, the routed problems, `single_nets`, `single_vias`, `unequal_shares`, `unshielded_columns` and their helpers | statements.py | about 800 | Canonical Rust, a crate `statements`; layout.py, techniques.py, routing/authoring.py, the pictures' statements.py and expansion.py and the Python lowering call it through `_core` since step 10a, which holds a statement's values as Python gave them for its own check and its text, and reads typed records after it. Ported, beside the Python, on records that mirror `Stated`, decoded from statements.proto's messages (`from_message`) with statements_messages.py's refusals and then `stated_problem`'s; `unequal_shares` writes its shares with step 2's `.3g` (`format_general`) |
 | `gates`, `mosfets`, `COVERING`, `EQUAL_METAL` | statements.py | about 35 | In the crate `statements`, ported; `gates` reads fingers.py's `channels` (next row) |
-| `channels`, `_finger`, `_beside`, which `gates` reads | fingers.py | about 130 | Canonical Rust, the crate `fingers`, beside the Python, ported; latchup.py and techniques.py call it at the swap. intervening_rows.py's own `channels` is another function |
-| `cornered` | connectivity.py | 50, KLayout's checks | Canonical Rust, new, `finish`'s and the lowering's (Decided 11); `finish` calls it at the swap. Written: the crate `cornered`, held to KLayout's recorded answers |
+| `channels`, `_finger`, `_beside`, which `gates` reads | fingers.py | about 130 | Canonical Rust, the crate `fingers`, ported; fingers.py's own recognition, latchup.py and techniques.py call it through `_core` since step 10a. intervening_rows.py's own `channels` is another function |
+| `cornered` | connectivity.py | 50, KLayout's checks | Canonical Rust, new, `finish`'s and the lowering's (Decided 11); `finish` calls it through `_core` since step 10a. Written: the crate `cornered`, held to KLayout's recorded answers |
 | `facing_gap` | connectivity.py | 25 | A copy: a listed method of `geometry::Rect`, which narrows the common extent to 64 bits; the proof's `_unfilled` reads a copy of the lowering's own, placing.rs's `facing_gap`, which keeps it exact, as Python's int |
-| `connections`, `pieces` | cut_connections.py | 96 | Canonical Rust; the redundant and matched cuts' checks call it at the swap. Ported: the crate `cut_connections`, beside the Python, with its `Index` |
-| `margins`; `reach` | abutment.py | about 30; 5 | `margins` canonical Rust, a crate of its own; `reach` a listed method of `Rect`. Ported: the crate `margins`, beside the Python, with the rows' figures at the least passed as `LeastRows`, which Python's `Tech` carries |
+| `connections`, `pieces` | cut_connections.py | 96 | Canonical Rust; the redundant and matched cuts' checks and the Python lowering call it through `_core` since step 10a. Ported: the crate `cut_connections`, with its `Index` |
+| `margins`; `reach` | abutment.py | about 30; 5 | `margins` canonical Rust, a crate of its own; `reach` a listed method of `Rect`. Ported: the crate `margins`, with the rows' figures at the least passed as `LeastRows`, which Python's `Tech` carries; abutment.py calls it through `_core` since step 10a |
 | `transformed_side` | routing/transforms.py | 33 | A copy |
 | `LayoutError` | errors.py | 8 | The failure's kind |
 | `circuit_pb2`, `pdk_pb2`, `Pdk` |  |  | Messages, with buffa crates already |
@@ -265,9 +271,10 @@ what they tell apart, recorded from KLayout by a script (Decided 11).
 
 The other way round, Python outside the package reads the lowering's own
 helpers: the pictures' expansion reads `straight_runs` (82 lines), which becomes
-canonical Rust beside the graph's crate, called through `_core` at the swap;
-proof_soundness_test reads `array_rule.unspaced_arrays`, and native_access_test
-`cut_room.ranges`, each moved into a Rust test or read from the result.
+canonical Rust beside the graph's crate, the crate `straight_runs`, called
+through `_core` since step 10a; proof_soundness_test reads
+`array_rule.unspaced_arrays`, and native_access_test `cut_room.ranges`, each
+moved into a Rust test or read from the result.
 
 ## Side by side
 
@@ -280,8 +287,8 @@ a binary. Nothing of `_core` links them until the swap, and after step 2 the
 port edits no crate that `_core` links: the lowering calls only methods of
 `Rect` that `geometry::Rect` already holds and lists, step 2's full run takes
 the two copies that the helpers add to it (`facing_gap`, `reach`), and the new
-helpers are crates of their own, which `_core` links at the swap. So during the
-port only the Rust's unit tests and the comparison depend on the new crates;
+helpers are crates of their own, which `_core` links since step 10a. So during
+the port only the Rust's unit tests and the comparison depend on the new crates;
 `bazel test //...` reruns those alone.
 
 Each module's unit tests are Rust, in a `_tests.rs` beside it as the rows'
@@ -545,6 +552,60 @@ comparison go at the swap. The blocks' goldens still hold their drawings.
     `_with_a_space`), which the lowering reads in its drawing's check of shields
     (cuts.py's `_Shields`); the stretches are told apart as the Rust told them,
     by their kind and names, not their words.
+  - A statement's values as a block gives them: since step 10a, Python's callers
+    of the statements' checks call the crate `statements`, whose fields Python's
+    dataclasses may hold of any type (`times=2.5`, `True`, a set, a coverage
+    outside its set, a gap of one row, a cyclic list). The crate holds each
+    value but an exact str, an exact int within 64 bits and a bool as the Python
+    object (`Object`), which it reads through Python only where the Python's
+    check read it, in its order: its repr, format, truth, iteration, length,
+    `count`, `isinstance(x, tuple)` and comparison with a word, a Python
+    exception raised by one raising as itself; and a refusal's text is the
+    statement's own `str`. The cross-checks (`block_width_problem`,
+    `spaced_from_shield`) compare statements, fields and nets by Python's `==`
+    and `in`, through the binding, reading only the kinds that they read. The
+    typed records are made of what the check read, each field read once, in
+    Python's order. statements_messages_test holds `_core` to the Python's
+    former checks, kept as a test's oracle until 10c (statements_oracle.py), on
+    about 600,000 statements of every kind, their acceptance, words and
+    exceptions, and their only differences are the recorded restrictions: a
+    statement that passes the Python's check but that no record holds is refused
+    by its own check after the Python's, in words of its own, as no message
+    holds it: a spacing's `times` or a width's `nm` past the 64 bits that a
+    statement's message holds, an order's `layers` that aren't names (or, not
+    iterable, the TypeError of iterating them, as the Python's message of the
+    statement raised it), a word of a set that equals the word by Python's `==`
+    but is no str of it, and a str that doesn't encode to UTF-8 where a name is
+    asked (decisions/authored_routing.md, "The lowering's requests and its
+    results ... are messages ..."). A value that contradicts its field's
+    annotation, or a value of a subclass of a built-in type that overrides its
+    methods or depends on object identity, is read as the crate reads it, and
+    its result may differ from the old Python's (the same entry): as a str
+    subclass's own methods, which the crate calls where the Python's own check
+    called them but where another statement's check reads its typed record
+    doesn't; a `__class__` that an object claims, which `isinstance` reads and
+    the crate's type checks don't; and the cross-checks' typing of the other
+    statements of a call, below. Where the crate hands a Python operation a
+    value that came from Python, it hands the caller's own object, an exact
+    str's too, as the Python's check did. A statement that the Python's check
+    passed and that no record holds still passes, as an `Alike` whose gap's
+    `len` is 2 and whose iteration gives other than two names: the checks of
+    others don't read it, and its message is refused as the Python's was. One
+    known difference stays: `Layout.state` checks each statement against the
+    others of its call (`block_width_problem`, `spaced_from_shield`), which read
+    only the statements whose own checks pass, as only those type. So where a
+    later statement of the call fails its own check, the call is refused in that
+    statement's own words when its turn comes, where the Python reported an
+    earlier statement's conflict with it:
+    `state(widened("a", 600), widened("a", -1))` is refused as
+    `width("a", -1): -1: a width is a whole number of nm, more than 0`, where
+    the Python said that a is already -0.001 um wide. Both refuse; being exact
+    would mean typing a statement that its own check refuses. Typing them runs
+    each one's own check, which calls truth, iteration and, in a refusal's
+    words, repr and format of a statement's values where the Python's
+    cross-check didn't, and a cross-check's refusal writes the statements by
+    their typed records' text: what differs of that is of the values that the
+    general restriction above names.
   - `cut_room.places` refuses a shape, a cut or bounds off the grid with a
     `LayoutError`, which cuts.py's `contact_cuts` reaches where a shape that a
     cut lands on, another cut near it or the cut's size stands off the grid,
@@ -674,9 +735,9 @@ comparison go at the swap. The blocks' goldens still hold their drawings.
 
 ## Steps
 
-Each step is an MR, or a few. Steps 2 and 10 change Python and run the full
-suite; each other runs the Rust's unit tests and the comparison, and nothing
-else of `//...` reruns.
+Each step is an MR, or a few. Steps 2 and 10a to 10c change Python and run the
+full suite; each other runs the Rust's unit tests and the comparison, and
+nothing else of `//...` reruns.
 
 01. **This proposal,** and the records that it changes first:
     decisions/layout_library.md's "The layout's geometric core moves to Rust in
@@ -963,7 +1024,7 @@ else of `//...` reruns.
     proofs' `proven` and `separated` and sides' `NearPair` with 6b, in their
     modules' crates). It compares each `discovered` event and every model and
     solve of the single-cut and decide passes; `finish` calls the Rust
-    `cornered` at the swap (Decided 11). It brings three things of step 8's
+    `cornered` since step 10a (Decided 11). It brings three things of step 8's
     modules too. realization.py's fills (`filled` and its helpers) come with it,
     as the decide pass reads the single-cut pass's drawing with its fills. The
     rooms (least_gaps' and passes.py's `room_of` and `needed_room` with their
@@ -1359,53 +1420,90 @@ else of `//...` reruns.
     panic exit. Existing `Layout` tests and Rust unit tests hold the other
     paths. No expected results of recorded requests, nor an update command.
 
-10. **The swap,** one MR. First the measurement of "The program", whose numbers
-    the MR gives, and which checks that the subprocess serves (Decided, 13), the
-    swap stopping to ask where it doesn't; and the full comparison once more on
-    the branch, every request to its end. Then:
+10. **The swap,** three MRs, each running the full suite, with a stage that
+    ports tests before the last (Decided 02). No golden moves in any.
 
-    - lowered.py encodes each request, runs the program as a subprocess and
-      decodes its result, raising a failure's class as MR 11.6c's `raised()`
-      does;
-    - Python's other callers of the helpers call them through `_core`;
-    - the `no_dependency_test`s forbid what then carries the lowering in a
-      program's runfiles, in place of `cpsat_extension`: the program. The test
-      reads the files of a program's runfiles, not what is linked into them, so
-      it can't see a crate linked into `_core`; and no crate of the lowering's
-      is, the helpers that `_core` links at the swap being no drawing;
-    - the Python lowering's algorithms go, with its white-box tests, the hook,
-      the comparison, MR 11.7's Python binary, 11.8's curated corpus and its
-      test of that binary, `_cpsat`, its stub and tests, nanobind, and the
-      lowering's NumPy and SciPy; the tests elsewhere that reach internals read
-      results or go;
-    - message_cases.py, which writes in the build what the Python's decoding
-      says of each edited message, its genrule, and the comparison that holds
-      the Rust's decoding to it (message_cases_tests.rs) go with the Python
-      decoders that they call, and nothing of them is frozen; so do
-      assembled_cases.py, which writes in the build what the Python's assembly
-      gives on the cases of the assembly's tests, its genrule, and the test that
-      holds the Rust's assembly to it (graph_footprints_tests.rs's
-      `each_assembly_is_the_pythons`, with assembled_testing.rs's text). The
-      decoders' own tests (messages_tests.rs), each kind of refusal and each
-      edit that the decoding takes with the Python's words written in the test,
-      stay, as do the assembly's tests of its refusals past 64 bits. Freezing
-      either comparison's output into a checked-in file was rejected: a large
-      golden with no use once the Python is gone;
-    - before it, each known difference that the Exactness bullet records is
-      fixed, or shown to give the same program result as the Python's, its exit
-      status and its failure (`Footprint::shape` is settled in step 8b; the
-      shields' check of a name with a space and a conflict whose text can't be
-      written are refused in both programs, as Exactness says; the command line
-      beyond its documented forms goes with lower.py);
-    - the comparison, before it goes, finds no request of the full recording
-      "not yet": the Rust lowers every entry. Then `lower`'s line
-      `lower: <entry> not yet ported` and its exit 3 for it go, with the
-      comparison's handling of them, and `:lower_rust` becomes `:lower`;
-    - the conventions' records say that the lowering runs as a program.
+    - **10a, the helpers to `_core`:** the PyO3 bindings of the crates
+      `statements`, `fingers`, `cut_connections`, `margins` and `cornered`, as
+      the rows' port bound its crates (Decided 03), and `straight_runs` moved to
+      a crate of its own beside the graph's messages, for the pictures'
+      expansion; `finish` calls the crate `cornered` in place of KLayout
+      (Decided 11). The Python versions go: their tests then hold the Rust
+      through `_core`, and the Python lowering calls them there until 10c. The
+      records that this makes untrue change with it: decisions.md's `finish`
+      corners entry, the entries on the core's port and PyO3's extensions, and
+      the guides where they name a helper's Python module.
 
-    No golden moves; the full suite runs once. It deletes about 16,000 lines of
-    the library, the binding's 280 and the white-box tests' 3,700, rewrites
-    parts of about 20 other tests, and adds about 500 lines.
+    - **10b, the callers to the program.** First the measurement of "The
+      program", whose numbers the MR gives, and which checks that the subprocess
+      serves (Decided, 13), the swap stopping to ask where it doesn't; and the
+      full comparison once more on the branch, every request to its end, which
+      finds no request "not yet": the Rust lowers every entry. Before it, each
+      known difference that the Exactness bullet records is fixed, or shown to
+      give the same program result as the Python's, its exit status and its
+      failure (`Footprint::shape` is settled in step 8b; the shields' check of a
+      name with a space and a conflict whose text can't be written are refused
+      in both programs, as Exactness says; the command line beyond its
+      documented forms goes with lower.py). Then:
+
+      - lowered.py encodes each request, runs `:lower` as a subprocess and
+        decodes its result, raising a failure's class as MR 11.6c's `raised()`
+        does;
+      - `lower`'s line `lower: <entry> not yet ported` and its exit 3 for it go,
+        with the comparison's handling of them, and `:lower_rust` becomes
+        `:lower`;
+      - the `no_dependency_test`s forbid what then carries the lowering in a
+        program's runfiles, in place of `cpsat_extension`: the program. The test
+        reads the files of a program's runfiles, not what is linked into them,
+        so it can't see a crate linked into `_core`; and no crate of the
+        lowering's is, the helpers that `_core` links being no drawing;
+      - the conventions' records say that the lowering runs as a program.
+
+    - **Porting the tests, before 10c:** first a triage of the white-box cases
+      of the Python tests that go in 10c, into tests of what the lowering
+      promises, which are ported as tests of the Rust, each with its reason
+      written in, and tests of internal mechanics, which are dropped, each with
+      its reason. It covers too what only statements_oracle.py checks: the
+      statements' restrictions' words, the acceptance of odd values and the
+      exceptions' classes become reasoned tests of the crate `statements`
+      through `_core`, as for the lowering's white-box tests.
+
+    - **10c, the deletion:**
+
+      - the Python lowering's algorithms go, with its white-box tests, the hook,
+        the comparison, MR 11.7's Python binary, 11.8's curated corpus and its
+        test of that binary (lowering_corpus_test), `_cpsat`, its stub and
+        tests, nanobind, and the lowering's NumPy and SciPy; the tests elsewhere
+        that reach internals read results or go;
+      - message_cases.py, which writes in the build what the Python's decoding
+        says of each edited message, its genrule, and the comparison that holds
+        the Rust's decoding to it (message_cases_tests.rs) go with the Python
+        decoders that they call, and nothing of them is frozen; so do
+        assembled_cases.py, which writes in the build what the Python's assembly
+        gives on the cases of the assembly's tests, its genrule, and the test
+        that holds the Rust's assembly to it (graph_footprints_tests.rs's
+        `each_assembly_is_the_pythons`, with assembled_testing.rs's text). The
+        decoders' own tests (messages_tests.rs), each kind of refusal and each
+        edit that the decoding takes with the Python's words written in the
+        test, stay, as do the assembly's tests of its refusals past 64 bits.
+        Freezing either comparison's output into a checked-in file was rejected:
+        a large golden with no use once the Python is gone;
+      - statements_oracle.py, the Python's former statements' checks kept as a
+        test's oracle in 10a, goes, with the comparisons against it
+        (statements_test's, statements_messages_test's and layout_test's), as
+        port machinery like the lowering's comparisons: kept for good, it would
+        leave the checks' logic in two languages, each change to a check made in
+        both;
+      - the recorder (`//ic/framework_tests:lowering_requests_record`) stays,
+        cut down: it records at lowered.py's call to the program, without
+        `--curated` or `--compare`;
+      - metric_expectations_update is ported to Rust, so that
+        metric_expectations.txtpb can still be written again when OR-Tools
+        moves.
+
+      It deletes about 16,000 lines of the library, the binding's 280 and the
+      white-box tests' 3,700, rewrites parts of about 20 other tests, and adds
+      about 500 lines.
 
 11. **The decisions and the guides.** decisions/authored_routing.md: "The metric
     solve runs CP-SAT, ...", whose arrays the Rust hands over and whose
@@ -1413,10 +1511,9 @@ else of `//...` reruns.
     function from data to data, ...", a program; layout_library.md's entries on
     the core's port, where the Rust `Rect` as Python's one type was deferred
     until the lowering moved; pdks_and_tools.md's on PyO3's extensions and
-    OR-Tools' configuration; decisions.md's on `finish`'s corners, as Decided 11
-    has them; routing.md and layout.md where they name the lowering's modules or
-    its corpus, and its "Lowering a request", which then describes the Rust
-    `lower`. The proposal moves to `done/`.
+    OR-Tools' configuration; routing.md and layout.md where they name the
+    lowering's modules or its corpus, and its "Lowering a request", which then
+    describes the Rust `lower`. The proposal moves to `done/`.
 
 Steps 2 and 3 don't depend on each other; step 4 needs MR 11.8; steps 5 to 8
 come in order after 3 and 4; 9 after 8; 10 after 9.

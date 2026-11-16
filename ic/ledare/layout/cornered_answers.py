@@ -1,6 +1,7 @@
 """The cases that testdata/cornered.txtpb records, each with the meetings
-that connectivity.py's `cornered` finds through KLayout's width and space
-checks, which the crate `cornered` is held to (cornered_tests.rs). Each case
+that KLayout's width and space checks find (`klayout_cornered`), which the
+crate `cornered` is held to (cornered_tests.rs), and with it `finish`'s
+corners (connectivity.py's `cornered`) and the lowering's. Each case
 is chosen by what it tells apart, not by volume: corner_cases.py's cases at
 sky130A's m1; each behaviour of the crate's doc; a polygon past the box
 scanner's 100 edges; and, for each of five ways to get KLayout's order or
@@ -21,10 +22,14 @@ crate against KLayout found among millions and shrank:
 cornered_answers_test recomputes them through KLayout.
 """
 
+import math
+from collections.abc import Sequence
 from dataclasses import astuple
 
+import klayout.db as kdb
+
 from ic.ledare.layout import corner_cases, cornered_pb2
-from ic.ledare.layout.connectivity import cornered
+from ic.ledare.layout.connectivity import Cornered
 from ic.ledare.layout.geometry import Rect
 
 PATH = "ic/ledare/layout/testdata/cornered.txtpb"
@@ -33,9 +38,8 @@ HEADER = """# proto-file: ic/ledare/layout/cornered.proto
 # proto-message: ledare.CorneredCases
 #
 # KLayout's answers that the crate `cornered` is held to: each case's
-# meetings as connectivity.py's `cornered` finds them through KLayout's width
-# and space checks (cornered_answers.py). Written by cornered_update; don't
-# edit it by hand.
+# meetings as KLayout's width and space checks find them
+# (cornered_answers.py). Written by cornered_update; don't edit it by hand.
 
 """
 
@@ -172,11 +176,57 @@ CASES: list[tuple[str, list[Box], int, int]] = [
 ]
 
 
+def klayout_cornered(rects: Sequence[Rect], width: int, space: int) -> list[Cornered]:
+    """Where the merged metal of ``rects`` meets itself corner to corner
+    nearer than ``width`` inside it or ``space`` outside it, as KLayout
+    finds it, the PDKs' decks' engine: its width and space checks, with a
+    euclidean metric, on a flat region of the rectangles, whose edge pairs
+    whose projections on each other don't overlap are these, each by its
+    two nearest ends, in Python's order. One thread: KLayout's checks of a
+    flat region run on the calling thread alone."""
+    region = kdb.Region()
+    for r in rects:
+        region.insert(kdb.Box(r.x0, r.y0, r.x1, r.y1))
+    found: set[Cornered] = set()
+    for kind, pairs in (
+        ("width", region.width_check(width, False, kdb.Metrics.Euclidian)),
+        ("space", region.space_check(space, False, kdb.Metrics.Euclidian)),
+    ):
+        for pair in pairs.each():
+            a, b = pair.first, pair.second
+            if _projected(a, b) > 0:
+                continue
+            p, q = min(
+                ((p, q) for p in (a.p1, a.p2) for q in (b.p1, b.p2)),
+                key=lambda pq: (pq[0].x - pq[1].x) ** 2 + (pq[0].y - pq[1].y) ** 2,
+            )
+            first, second = sorted(((p.x, p.y), (q.x, q.y)))
+            # The square root of the exact square, correctly rounded, as
+            # IEEE 754 requires of every platform's sqrt and as the crate
+            # `cornered` computes it: `** 0.5` is libm's pow, which needn't
+            # round correctly and differs between libms.
+            distance = math.sqrt((p.x - q.x) ** 2 + (p.y - q.y) ** 2)
+            found.add(Cornered(kind, distance, first, second))
+    return sorted(found)
+
+
+def _projected(a: kdb.Edge, b: kdb.Edge) -> int:
+    """How far two parallel axis-aligned edges overlap, projected on each
+    other: 0 where they don't, or meet at a point."""
+    if a.p1.y == a.p2.y and b.p1.y == b.p2.y:
+        low, high = sorted((a.p1.x, a.p2.x)), sorted((b.p1.x, b.p2.x))
+    elif a.p1.x == a.p2.x and b.p1.x == b.p2.x:
+        low, high = sorted((a.p1.y, a.p2.y)), sorted((b.p1.y, b.p2.y))
+    else:
+        return 0
+    return max(0, min(low[1], high[1]) - max(low[0], high[0]))
+
+
 def answer(rects: list[Box], width: int, space: int) -> list[tuple]:
     """The meetings that KLayout gives, as (kind, squared, first, second,
     distance)."""
     found = []
-    for m in cornered([Rect(*r) for r in rects], width, space):
+    for m in klayout_cornered([Rect(*r) for r in rects], width, space):
         (ax, ay), (bx, by) = m.first, m.second
         squared = (ax - bx) ** 2 + (ay - by) ** 2
         found.append((m.kind, squared, m.first, m.second, m.distance))
