@@ -260,18 +260,18 @@ check belongs in the block's spec, where every use gets it, and the limit in the
 requirements, as data).
 
 **A test receives each measurement's result by the name that declares it.**
-`@spec(pvt, follower=(_bench, OtaBench.follower.call()))` passes what
-`OtaBench.follower` returns to the test's parameter `follower`, and `MonteCarlo`
-or `Gradients` around a declaration passes the population's `Samples`, one
-result a sample. A name declares one call: a tuple of a bench factory and the
-call, or a method that returns `use(bench, call)` where the call's arguments
-depend on the condition or the spec. As the class is defined, `@spec` refuses a
-tuple of another form, a declaration that is neither, and a test whose
-parameters after `condition` aren't the declared names, each passed by keyword;
-a factory that returns other than one call is refused where the spec's
-measurements are resolved, which calls it. `conditions` is positional only, so
-no name is reserved. The runner reads the results before the test runs, which
-never sees a bench. A test so states each measurement once, and then
+`@spec(pvt, dc_gain_db=(_bench, OtaBench.dc_gain_db.call()))` passes what
+`OtaBench.dc_gain_db` returns to the test's parameter `dc_gain_db`, and
+`MonteCarlo` or `Gradients` around a declaration passes the population's
+`Samples`, one result a sample. A name declares one call: a tuple of a bench
+factory and the call, or a method that returns `use(bench, call)` where the
+call's arguments depend on the condition or the spec. As the class is defined,
+`@spec` refuses a tuple of another form, a declaration that is neither, and a
+test whose parameters after `condition` aren't the declared names, each passed
+by keyword; a factory that returns other than one call is refused where the
+spec's measurements are resolved, which calls it. `conditions` is positional
+only, so no name is reserved. The runner reads the results before the test runs,
+which never sees a bench. A test so states each measurement once, and then
 expectations on results, a step towards specs that a document could state: a
 test that received its bench called each measurement again with its
 declaration's arguments, which had to match, six of them in the current DAC's
@@ -288,6 +288,29 @@ tests did before (each measurement stated twice); checking the parameters'
 annotations against the measurements' return types (ty can't see through the
 decorator, and resolving string annotations of generics such as `Samples[float]`
 is fragile).
+
+**A test of Monte Carlo samples or gradients reads a measurement that simulates
+only what the test reads.** Each sample simulates its measurement's analyses
+again, at each of 16 gradient cases or of 30 to 100 Monte Carlo samples, and a
+Monte Carlo sample's request shares its session with no other's ("Requests that
+differ only in their testbenches' own sources' DC values ..." in
+netlists_and_simulation.md), so an analysis that the test doesn't read costs it
+at every sample: the OTA's `test_offset` read the offset of a measurement that
+ran an AC analysis too, whose chunk of 8 seeds after layout on sky130A took 2.50
+s where the operating point alone takes 2.21 s (the low-offset OTA's, 8.21 and
+6.35 s). So the OTAs' offsets (`OtaBench.offset`), and the folded cascode's and
+the Miller OTA's beside their `open_loop`, are measurements of an operating
+point alone. At other conditions a bench may give each figure a measurement of
+its own, as `OtaBench` its offset, supply current and DC gain, which costs no
+session: the requests of a testbench's operating points and AC analyses at a
+corner and temperature, with the same probes, in one stage, share one, as their
+decks differ only after the lines that they share; or it may keep together the
+figures of one simulation that its tests read, as the folded cascode's
+`open_loop`. *Rejected:* a measurement of all that a simulation gives for a test
+of samples (the OTA's former `follower`, above); a measurement for each figure
+in every bench (the figures of one analysis are read together, as
+`OtaBench.loop`'s unity-gain frequency and phase margin, and a bundle costs
+nothing where its requests share a session).
 
 ## Requirements
 

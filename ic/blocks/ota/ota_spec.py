@@ -8,7 +8,7 @@ each comes from.
 
 from __future__ import annotations
 
-from ic.blocks.ota.ota_bench import Follower, Loop, OtaBench, TransferCurve
+from ic.blocks.ota.ota_bench import Loop, OtaBench, TransferCurve
 from ic.blocks.ota.ota_pb2 import OtaParameters, OtaRequirements
 from ic.ledare.schematic.schematic import Block
 from ic.ledare.spec.conditions import Condition, corners, temperatures
@@ -54,16 +54,16 @@ class OtaSpec(
 
     @spec(
         corners() * temperatures(-40, 27, 125),
-        follower=(_bench, OtaBench.follower.call()),
+        dc_gain_db=(_bench, OtaBench.dc_gain_db.call()),
         loop=(_bench, OtaBench.loop.call()),
     )
     def test_frequency_response(
-        self, condition: Condition, follower: Follower, loop: Loop
+        self, condition: Condition, dc_gain_db: float, loop: Loop
     ) -> None:
         """Open-loop gain, and the unity-gain frequency and phase margin of
         the loop, driving the load, as a follower of half the supply."""
         required = self.requirements
-        expect(follower.dc_gain_db, "dc_gain", "dB").at_least(required.min_dc_gain_db)
+        expect(dc_gain_db, "dc_gain", "dB").at_least(required.min_dc_gain_db)
         # The follower's own loop, as in use, whose output `inn`'s
         # capacitance loads, which the open-loop bench leaves out, as it
         # holds `inn`: the loop's unity-gain frequency is 2.4 to 7.0 % below
@@ -78,20 +78,21 @@ class OtaSpec(
 
     @spec(
         corners() * temperatures(-40, 27, 125),
-        follower=(_bench, OtaBench.follower.call()),
+        supply_current=(_bench, OtaBench.supply_current.call()),
+        offset=(_bench, OtaBench.offset.call()),
     )
-    def test_operating_point(self, condition: Condition, follower: Follower) -> None:
+    def test_operating_point(
+        self, condition: Condition, supply_current: float, offset: float
+    ) -> None:
         """The supply current, and the offset without mismatch."""
         required = self.requirements
         bias = self.parameters.bias_current.amperes
         expected = bias * (1 + self.parameters.tail_ratio)
-        expect(follower.supply_current, "supply_current", "A").within_relative(
-            expected, 0.2
-        )
-        expect(follower.supply_current, "supply_current_budget", "A").at_most(
+        expect(supply_current, "supply_current", "A").within_relative(expected, 0.2)
+        expect(supply_current, "supply_current_budget", "A").at_most(
             required.max_supply_current.amperes
         )
-        expect(follower.offset, "systematic_offset", "V").within(
+        expect(offset, "systematic_offset", "V").within(
             0, required.max_systematic_offset.volts
         )
 
@@ -122,11 +123,10 @@ class OtaSpec(
             self.requirements.max_area.square_meters
         )
 
-    @spec(followers=MonteCarlo((_bench, OtaBench.follower.call()), 50))
-    def test_offset(self, condition: Condition, followers: Samples[Follower]) -> None:
+    @spec(offsets=MonteCarlo((_bench, OtaBench.offset.call()), 50))
+    def test_offset(self, condition: Condition, offsets: Samples[float]) -> None:
         """Input-referred offset from device mismatch, over Monte Carlo
         samples at the nominal condition."""
-        offsets = [follower.offset for follower in followers]
         required = self.requirements
         expect(3 * sigma(offsets), "offset_3sigma", "V").at_most(
             required.max_offset_3sigma.volts

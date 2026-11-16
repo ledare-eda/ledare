@@ -27,14 +27,14 @@ class OtaSpec(
         """The follower of half the supply, as test_gain simulates it."""
         return self._bench(condition).follower_testbench()
 
-    @spec(pvt, follower=(_bench, OtaBench.follower.call()))
-    def test_gain(self, condition: Condition, follower: Follower) -> None:
-        expect(follower.dc_gain_db, "gain", "dB").at_least(40)
+    @spec(pvt, dc_gain_db=(_bench, OtaBench.dc_gain_db.call()))
+    def test_gain(self, condition: Condition, dc_gain_db: float) -> None:
+        expect(dc_gain_db, "gain", "dB").at_least(40)
 ```
 
-`OtaBench.follower.call()` is a typed declaration, not an invocation; the test
-receives what `OtaBench.follower` returns, a `Follower`, as its parameter
-`follower`. The `@operating_point` method is a hook that checks of the layout
+`OtaBench.dc_gain_db.call()` is a typed declaration, not an invocation; the test
+receives what `OtaBench.dc_gain_db` returns, a `float`, as its parameter
+`dc_gain_db`. The `@operating_point` method is a hook that checks of the layout
 read, the OTA's DC state, which builds its testbench without simulating it;
 every spec declares its block's DC states or refuses them, and its activities,
 `@activity` methods that build a testbench, its transient and the period that it
@@ -49,11 +49,11 @@ for each, in any order:
 ```python
 @spec(
     pvt,
-    follower=(_bench, OtaBench.follower.call()),
+    dc_gain_db=(_bench, OtaBench.dc_gain_db.call()),
     loop=(_bench, OtaBench.loop.call()),
 )
 def test_frequency_response(
-    self, condition: Condition, follower: Follower, loop: Loop
+    self, condition: Condition, dc_gain_db: float, loop: Loop
 ) -> None:
 ```
 
@@ -93,25 +93,42 @@ the same order in `MeasurementData.sessions`:
 
 ```python
 class OtaBench(Bench):
-    def _prepare_follower(self) -> Simulation:
+    def _prepare_operating_point(self) -> Simulation:
         return Simulation(
             bench=self.follower_testbench(),
             condition=self.condition,
-            analyses=(Op(), Ac(_AC_START_HZ, _AC_STOP_HZ, 20)),
+            analyses=(Op(),),
         )
 
-    @measurement(prepare=_prepare_follower)
-    def follower(self, data: MeasurementData) -> Follower:
-        op, ac = data.sessions[0]
-        return read_follower(op, ac)
+    @measurement(prepare=_prepare_operating_point)
+    def offset(self, data: MeasurementData) -> float:
+        op = data.sessions[0][0]
+        return op.scalar_v("inp") - op.scalar_v("out")
+
+    @measurement(prepare=_prepare_operating_point)
+    def supply_current(self, data: MeasurementData) -> float:
+        return -data.sessions[0][0].scalar_i("VDD")
 ```
+
+A test of Monte Carlo samples or gradients reads a measurement that simulates
+only what it reads, as the OTA's `test_offset` reads `offset`, since each sample
+simulates its measurement's analyses again
+([decisions/specs.md](decisions/specs.md), "A test of Monte Carlo samples or
+gradients reads ..."). Elsewhere a bench may give each figure its own
+measurement, as `OtaBench` does its offset, its supply current and its DC gain,
+at no cost: measurements that prepare the same request read one simulation of
+it, as `offset` and `supply_current` do, and the requests of a testbench's
+operating points and AC analyses that differ only in those analyses and its own
+sources' DC values simulate in one session
+([Bazel ownership and caching](#bazel-ownership-and-caching)), as `dc_gain_db`'s
+does with their operating point at each corner and temperature.
 
 `Simulation`, `MeasurementData`, `Bench`, `BenchUse`, `use`, `measurement`,
 `Step` and `Done` live in `ic.ledare.spec.bench`. Typed analyses and `Result`
 live in `ic.ledare.sim.simulator`; it exposes no public immediate simulator.
 Simulation results provide `v`, `i`, `scalar_v`, `scalar_i` and `x` as before.
-Vectors are read-only. Domain objects such as `Follower` and `Weights` are
-ordinary Python values and do not require protobuf serialization.
+Vectors are read-only. Domain objects such as `Loop` and `Weights` are ordinary
+Python values and do not require protobuf serialization.
 
 Preparation and reading are pure computation. Bench constructors contain
 configuration, not mutable execution state. Configuration uses values, circuit
@@ -136,9 +153,8 @@ Wrap a measurement's declaration in `MonteCarlo` or `Gradients`, from
 sample:
 
 ```python
-@spec(followers=MonteCarlo((_bench, OtaBench.follower.call()), samples=50))
-def test_offset(self, condition: Condition, followers: Samples[Follower]) -> None:
-    offsets = [follower.offset for follower in followers]
+@spec(offsets=MonteCarlo((_bench, OtaBench.offset.call()), samples=50))
+def test_offset(self, condition: Condition, offsets: Samples[float]) -> None:
     expect(3 * sigma(offsets), "offset_3sigma", "V").at_most(
         self.requirements.max_offset_3sigma.volts
     )

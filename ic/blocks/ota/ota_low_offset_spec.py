@@ -22,7 +22,7 @@ from __future__ import annotations
 from dataclasses import replace
 
 from ic.blocks import process
-from ic.blocks.ota.ota_bench import Follower, Loop, OtaBench, TransferCurve
+from ic.blocks.ota.ota_bench import Loop, OtaBench, TransferCurve
 from ic.blocks.ota.ota_pb2 import OtaLowOffsetRequirements, OtaParameters
 from ic.ledare.schematic.schematic import Block
 from ic.ledare.spec.bench import BenchUse, use
@@ -87,17 +87,17 @@ class OtaLowOffsetSpec(
 
     @spec(
         corners() * temperatures(-40, 27, 125),
-        follower=(_bench, OtaBench.follower.call()),
+        dc_gain_db=(_bench, OtaBench.dc_gain_db.call()),
         loop=(_bench, OtaBench.loop.call()),
     )
     def test_frequency_response(
-        self, condition: Condition, follower: Follower, loop: Loop
+        self, condition: Condition, dc_gain_db: float, loop: Loop
     ) -> None:
         """Open-loop gain, and the unity-gain frequency and phase margin of
         the loop, driving the load, as a follower of the reference, as the
         base OTA's spec measures them."""
         required = self.requirements
-        expect(follower.dc_gain_db, "dc_gain", "dB").at_least(required.min_dc_gain_db)
+        expect(dc_gain_db, "dc_gain", "dB").at_least(required.min_dc_gain_db)
         expect(loop.unity_gain_hz, "unity_gain_frequency", "Hz").at_least(
             required.min_unity_gain_frequency.hertz
         )
@@ -105,39 +105,42 @@ class OtaLowOffsetSpec(
             required.min_phase_margin.degrees
         )
 
-    def _nominal_follower(self, condition: Condition) -> BenchUse[OtaBench]:
+    def _nominal_offset(self, condition: Condition) -> BenchUse[OtaBench]:
         return use(
             self._bench(
                 replace(condition, corner="tt", temperature_c=27.0, supply_scale=1.0)
             ),
-            OtaBench.follower.call(),
+            OtaBench.offset.call(),
         )
 
     @spec(
         corners() * temperatures(-40, 27, 125) * supplies(0.9, 1.0, 1.1),
-        follower=(_bench, OtaBench.follower.call()),
-        nominal=_nominal_follower,
+        supply_current=(_bench, OtaBench.supply_current.call()),
+        offset=(_bench, OtaBench.offset.call()),
+        nominal=_nominal_offset,
     )
     def test_operating_point(
-        self, condition: Condition, follower: Follower, nominal: Follower
+        self,
+        condition: Condition,
+        supply_current: float,
+        offset: float,
+        nominal: float,
     ) -> None:
         """The supply current, and the offset without mismatch: its value,
         and how far it is from the part the divider absorbs, its value at
         the nominal condition scaled with the supply."""
         required = self.requirements
-        absorbed = condition.supply_scale * nominal.offset
+        absorbed = condition.supply_scale * nominal
         bias = self.parameters.bias_current.amperes
         expected = bias * (1 + self.parameters.tail_ratio)
-        expect(follower.supply_current, "supply_current", "A").within_relative(
-            expected, 0.2
-        )
-        expect(follower.supply_current, "supply_current_budget", "A").at_most(
+        expect(supply_current, "supply_current", "A").within_relative(expected, 0.2)
+        expect(supply_current, "supply_current_budget", "A").at_most(
             required.max_supply_current.amperes
         )
-        expect(follower.offset, "systematic_offset", "V").within(
+        expect(offset, "systematic_offset", "V").within(
             0, required.max_systematic_offset.volts
         )
-        expect(follower.offset - absorbed, "systematic_drift", "V").within(
+        expect(offset - absorbed, "systematic_drift", "V").within(
             0, required.max_systematic_drift_per_reference * self._reference(condition)
         )
 
@@ -163,11 +166,10 @@ class OtaLowOffsetSpec(
             self.requirements.max_area.square_meters
         )
 
-    @spec(followers=MonteCarlo((_bench, OtaBench.follower.call()), _SAMPLES))
-    def test_offset(self, condition: Condition, followers: Samples[Follower]) -> None:
+    @spec(offsets=MonteCarlo((_bench, OtaBench.offset.call()), _SAMPLES))
+    def test_offset(self, condition: Condition, offsets: Samples[float]) -> None:
         """Input-referred offset from device mismatch, over Monte Carlo
         samples at the nominal condition."""
-        offsets = [follower.offset for follower in followers]
         required = self.requirements
         reference = self._reference(condition)
         expect(3 * sigma(offsets), "offset_3sigma", "V").at_most(

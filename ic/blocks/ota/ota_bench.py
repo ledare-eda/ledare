@@ -7,9 +7,16 @@ at its DC level for AC analysis, so that the loop is closed at DC (which
 sets the operating point whatever the offset) and open at every frequency
 the AC analysis looks at, which gives the open-loop gain at DC. With `inn`
 held, its capacitance doesn't load the output, as it does in a follower,
-where `inn` is the output, so `follower` gives no unity-gain frequency or
-phase margin: `loop` measures the follower's loop gain with `inn` joined to
-`out`, from which the specs read them.
+where `inn` is the output, so `dc_gain_db`'s analysis gives no unity-gain
+frequency or phase margin: `loop` measures the follower's loop gain with
+`inn` joined to `out`, from which the specs read them.
+
+Each figure is a measurement of its own, `offset`, `supply_current` and
+`dc_gain_db`: the first two read one operating point, which merging
+simulates in one session with `dc_gain_db`'s AC analysis at each corner
+and temperature, and a test of Monte Carlo samples or gradients reads
+`offset`, which simulates nothing else (decisions/specs.md, "A test of
+Monte Carlo samples or gradients reads ...").
 """
 
 from __future__ import annotations
@@ -38,19 +45,6 @@ _FEEDBACK_FARADS = 1.0
 # its unity-gain frequency.
 _AC_START_HZ = 1.0
 _AC_STOP_HZ = 10e9
-
-
-@dataclass(frozen=True)
-class Follower:
-    """The OTA as a unity-gain follower."""
-
-    # The input-referred offset: v(inp) - v(out), the differential input the
-    # OTA needs to hold its output at the input's level, in volts.
-    offset: float
-    # From the supply, including the bias current, in amperes.
-    supply_current: float
-    # The open-loop gain from inp to out at the lowest frequency, in dB.
-    dc_gain_db: float
 
 
 @dataclass(frozen=True)
@@ -107,7 +101,7 @@ class OtaBench(Bench):
 
     def follower_testbench(self) -> Block:
         """The OTA as a follower of the common-mode level, closed at DC and
-        open at the frequencies that `follower` analyses."""
+        open at the frequencies that `dc_gain_db` analyses."""
         netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
         netlist.add(
             "DUT",
@@ -127,39 +121,41 @@ class OtaBench(Bench):
         netlist.add("CF", parts.capacitor(_FEEDBACK_FARADS), a="inn", b=GROUND)
         return netlist.build("testbench", [ground(GROUND)])
 
-    def _prepare_follower(self) -> Simulation:
-        return Simulation(
-            bench=self.follower_testbench(),
-            condition=self.condition,
-            analyses=[Op(), Ac(_AC_START_HZ, _AC_STOP_HZ, 20)],
-        )
-
-    @measurement(prepare=_prepare_follower)
-    def follower(self, data: MeasurementData) -> Follower:
-        """The operating point and open-loop gain at DC of the OTA as a
-        follower of the common-mode level, in one simulation."""
-        (op, ac) = data.sessions[0]
-        response = np.asarray(ac.v("out"))
-        return Follower(
-            offset=op.scalar_v("inp") - op.scalar_v("out"),
-            # The source's current flows from p through it to n; the OTA
-            # draws current out of p.
-            supply_current=-op.scalar_i("VDD"),
-            dc_gain_db=float(analysis.db(response)[0]),
-        )
-
-    def _prepare_offset(self) -> Simulation:
+    def _prepare_operating_point(self) -> Simulation:
         return Simulation(
             bench=self.follower_testbench(), condition=self.condition, analyses=(Op(),)
         )
 
-    @measurement(prepare=_prepare_offset)
+    @measurement(prepare=_prepare_operating_point)
     def offset(self, data: MeasurementData) -> float:
-        """The follower's input-referred offset, as `follower` measures it,
-        from its operating point alone: what a measurement that only needs
-        the offset, such as one under gradients, simulates."""
+        """The follower's input-referred offset: v(inp) - v(out), the
+        differential input the OTA needs to hold its output at the input's
+        level, in volts, from its operating point alone."""
         op = data.sessions[0][0]
         return op.scalar_v("inp") - op.scalar_v("out")
+
+    @measurement(prepare=_prepare_operating_point)
+    def supply_current(self, data: MeasurementData) -> float:
+        """The follower's current from the supply, including the bias
+        current, in amperes, from the operating point that `offset`
+        reads."""
+        # The source's current flows from p through it to n; the OTA draws
+        # current out of p.
+        return -data.sessions[0][0].scalar_i("VDD")
+
+    def _prepare_dc_gain(self) -> Simulation:
+        return Simulation(
+            bench=self.follower_testbench(),
+            condition=self.condition,
+            analyses=(Ac(_AC_START_HZ, _AC_STOP_HZ, 20),),
+        )
+
+    @measurement(prepare=_prepare_dc_gain)
+    def dc_gain_db(self, data: MeasurementData) -> float:
+        """The follower's open-loop gain from inp to out at the lowest
+        frequency, in dB, from an AC analysis alone."""
+        (ac,) = data.sessions[0]
+        return float(analysis.db(np.asarray(ac.v("out")))[0])
 
     def _prepare_loop(self) -> Simulation:
         netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
@@ -190,10 +186,10 @@ class OtaBench(Bench):
         """The loop gain of the OTA as the unity-gain follower it is in use,
         `inn` joined to `out`, so that what `inn` adds to the output's load
         is in it: its wiring, and M2's gate, whose capacitance to the tail
-        and the bulk `follower` leaves out (M2's overlap with its drain,
-        `out`, which `follower` counts as load, is shorted here). From the
-        closed loop's response T, as T / (1 - T), the gain that gives T in
-        unity feedback."""
+        and the bulk the follower testbench leaves out (M2's overlap with
+        its drain, `out`, which that testbench counts as load, is shorted
+        here). From the closed loop's response T, as T / (1 - T), the gain
+        that gives T in unity feedback."""
         (_, ac) = data.sessions[0]
         closed = np.asarray(ac.v("out"))
         unity_gain_hz, phase_margin_deg = _unity_gain(ac.x, closed / (1 - closed))
