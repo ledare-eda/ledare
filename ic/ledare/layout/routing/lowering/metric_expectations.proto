@@ -2,11 +2,11 @@ syntax = "proto3";
 
 package ledare.routing;
 
-// What the Python binding of the native solver (_cpsat, cpsat_binding.cc)
-// gave on each of metric_corpus.binpb's models, which the crate `cpsat`'s
-// tests hold the C ABI to (metric_expectations.txtpb): each model minimized
-// as metric_corpus_test minimizes it, from its hint with a budget of 20, and
-// narrowed with a budget of 20, in the corpus's order.
+// What the native solver gave, through the crate `cpsat`, on each of
+// metric_corpus.binpb's models, which the crate's tests hold its calls to
+// (metric_expectations.txtpb, which metric_expectations_update writes): each
+// model minimized from its hint with a budget of 20, and narrowed with a
+// budget of 20, in the corpus's order.
 message MetricExpectations {
   repeated MetricExpectation calls = 1;
 }

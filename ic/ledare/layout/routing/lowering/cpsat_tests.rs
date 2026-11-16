@@ -3,8 +3,9 @@
 //! tie-breaks, and its narrowing of a conflict; each call's failures, and
 //! the exceptions of its C++, which none lets unwind; the constants copied
 //! from cpsat.h; and metric_corpus.binpb's solves, as recorded, as
-//! metric_corpus_test.py holds the binding to them, and as the Python
-//! binding gave them, to the bits of their work (metric_expectations.txtpb).
+//! metric_corpus_test.py holds the binding to them, and as
+//! metric_expectations_update recorded the crate's calls on them, to the
+//! bits of their work (metric_expectations.txtpb).
 
 use buffa::Message;
 use metric_corpus_rust_proto::ledare::routing::metric_model::Verdict;
@@ -731,7 +732,8 @@ fn every_solve_of_the_corpus_is_solved_as_recorded() {
     }
 }
 
-/// What the Python binding gave on metric_corpus.binpb's models.
+/// What metric_expectations_update recorded of the calls on
+/// metric_corpus.binpb's models.
 fn expectations() -> MetricExpectations {
     let runfiles = runfiles::Runfiles::create().expect("the test's runfiles");
     let path = runfiles
@@ -761,11 +763,11 @@ fn outcome_value(outcome: Outcome) -> i32 {
 }
 
 #[test]
-fn every_call_on_the_corpus_gives_what_the_python_binding_gave() {
+fn every_call_on_the_corpus_gives_what_was_recorded() {
     // Each model minimized from its hint and narrowed, each with a budget of
-    // 20, as metric_expectations_update.py called the Python binding: the
-    // same outcome, optimum, point, work to its bits, conflicts, rows and
-    // solves.
+    // 20, as metric_expectations_update calls them: the same outcome,
+    // optimum, point, work to its bits, conflicts, rows and solves. Where
+    // OR-Tools or cpsat.h moves what they give, the update records it again.
     let corpus = corpus();
     let expected = expectations();
     assert_eq!(expected.calls.len(), 2 * corpus.models.len());
