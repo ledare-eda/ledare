@@ -451,3 +451,40 @@ fn a_closing_past_the_edge_of_64_bits_is_the_pythons() {
         (-9_223_372_036_854_775_998, -200, 20, vec![0, 1])
     );
 }
+
+#[test]
+fn two_eight_cut_blocks_join_only_across_a_facing_reach() {
+    let block = |x: i64, y: i64| {
+        (0..2)
+            .flat_map(move |i| {
+                (0..4).map(move |j| {
+                    rect(
+                        x + i * 520,
+                        y + j * 520,
+                        x + i * 520 + 260,
+                        y + j * 520 + 260,
+                    )
+                })
+            })
+            .collect::<Vec<_>>()
+    };
+    for (x, y, joined) in [
+        (780 + 400, 0, true),
+        (780 + 405, 0, false),
+        (780 + 300, 1820 + 300, false),
+    ] {
+        let mut cuts = block(0, 0);
+        cuts.extend(block(x, y));
+        let labels = closed(&cuts, 200).unwrap();
+        // Growth by 200 on each side bridges the facing 400-nm gap.
+        // At 405 a gap remains. With 300-nm gaps on both axes, shrinking
+        // removes the diagonal bridge: there is no facing row or column.
+        // Each eight-cut block stays one component in every case.
+        for (i, &label) in labels.iter().enumerate() {
+            assert_eq!(label == labels[0], i < 8 || joined);
+            if i >= 8 {
+                assert_eq!(label, labels[8]);
+            }
+        }
+    }
+}

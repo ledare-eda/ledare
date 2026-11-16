@@ -59,6 +59,7 @@ from ic.ledare.layout.layout import (
     alike,
     auto,
     frame,
+    order,
     resistors,
     row,
     single_cuts,
@@ -95,6 +96,7 @@ from ic.ledare.layout.routing.lowering.results import (
 from ic.ledare.layout.routing.orders import SpatialOrder
 from ic.ledare.layout.routing.pictures import fixture_goldens
 from ic.ledare.layout.rows.placed import Gap
+from ic.ledare.layout.statements import Ordered
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdks
 from ic.ledare.schematic.intents import moderate_match
@@ -1079,6 +1081,68 @@ class PathsTest(unittest.TestCase):
             ],
         )
         self.assertEqual(drawn.discovery, decision.discovery)
+
+    def test_a_stated_paired_array_order_survives_replay_once_and_keeps_its_gap(
+        self,
+    ) -> None:
+        # Four 2 x 2 via2 blocks can make 16 cuts together. Their 260-nm
+        # internal space is below 360, so a selected pair needs reach+grid
+        # =400+5=405. State one relation in the layout, replacing the
+        # picture's orders of this pair. The completion separates via2
+        # cuts and the m2/m3 landing pads; m1 is held inside the tap rail.
+        # State that same scope so replay needs only one relation.
+        given = _picture("widths", "square_small", "gf180mcuD")
+        pair = ("vss.landing", "vss.landing.2")
+        given = dataclasses.replace(
+            given,
+            graph=dataclasses.replace(
+                given.graph,
+                orders=tuple(
+                    o for o in given.graph.orders if set(o.items) != set(pair)
+                ),
+            ),
+            snapshot=dataclasses.replace(
+                given.snapshot,
+                stated=(
+                    *(
+                        s
+                        for s in given.snapshot.stated
+                        if not isinstance(s, Ordered)
+                        or {s.first, s.second} != set(pair)
+                    ),
+                    order(pair[0], pair[1], "left of", layers=("via2", "m2", "m3")),
+                ),
+            ),
+        )
+        self.assertEqual(
+            sum(
+                isinstance(s, Ordered) and {s.first, s.second} == set(pair)
+                for s in given.snapshot.stated
+            ),
+            1,
+        )
+        decision, drawn = self.decided(given)
+        for orders in (decision.orders, drawn.orders):
+            self.assertEqual(
+                [(o.direction, o.items) for o in orders if set(o.items) == set(pair)],
+                [("left_to_right", pair)],
+                repr(orders),
+            )
+        by_owner = {
+            owner: [
+                shape.rect
+                for name, shape in drawn.shapes
+                if name == owner and shape.layer == "via2"
+            ]
+            for owner in pair
+        }
+        # Each selected small block retains its 2*2 cuts; the left block's
+        # rightmost edge is at least 405 before the right block's left edge.
+        self.assertEqual([len(by_owner[o]) for o in pair], [2 * 2, 2 * 2])
+        self.assertGreaterEqual(
+            min(r.x0 for r in by_owner[pair[1]]) - max(r.x1 for r in by_owner[pair[0]]),
+            405,
+        )
 
     def test_the_reversed_rule_reverses_a_readable_pair_of_tracks(self) -> None:
         # Two horizontal m2 tracks have the same x windows: neither fits
