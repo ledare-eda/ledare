@@ -35,11 +35,12 @@ from __future__ import annotations
 
 import math
 from collections import defaultdict
-from collections.abc import Collection, Iterable, Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Literal
+from typing import Literal, cast
 
 from ic.ledare.circuit import circuit_pb2
+from ic.ledare.layout import _core
 from ic.ledare.layout.cell import Cell, Shape
 from ic.ledare.layout.geometry import Rect, Region, Within
 
@@ -189,14 +190,14 @@ def fingers(cell: Cell, package: circuit_pb2.Package) -> list[Finger]:
         polys = [s for s in shapes if s.layer == "poly" and s.net]
         regions = [s for s in shapes if s.layer == "diff" and s.net]
         own: list[Finger] = []
+        recognition = _core.Fingers(polys, regions, mosfets | dummies, dummies)
         for channel in (s.rect for s in shapes if s.layer == "diff" and not s.net):
-            recognised = _finger(
-                channel, polys, regions, mosfets | dummies, set(dummies)
-            )
-            if isinstance(recognised, str):
-                problems.append(f"{where}: channel at {channel}{recognised}")
+            recognised, wrong = recognition.finger(channel)
+            if recognised is None:
+                problems.append(f"{where}: channel at {channel}{wrong}")
                 continue
-            device, direction, source = recognised
+            device, gate, end = recognised
+            direction, source = cast(Direction, gate), cast(Side | None, end)
             run = _run(channel, direction, diffusion)
             well, region = wells.lying(channel)
             nearby = [e for e in outline if e.distance(channel) <= WELL_REACH_NM]
@@ -250,134 +251,10 @@ def channels(
     device of each, from the bottom left: before the cell is finished, as
     a routing statement over matched devices' gates reads them (the rows'
     dummies, which the cell reports once finished, and channels of no
-    device, or of several, are left out, which `fingers` names)."""
-    shapes = list(shapes)
-    polys = [s for s in shapes if s.layer == "poly" and s.net]
-    regions = [s for s in shapes if s.layer == "diff" and s.net]
-    found: list[tuple[str, Rect]] = []
-    for channel in (s.rect for s in shapes if s.layer == "diff" and not s.net):
-        recognised = _finger(channel, polys, regions, mosfets)
-        if not isinstance(recognised, str):
-            found.append((recognised[0], channel))
-    found.sort(key=lambda f: (f[1].y0, f[1].x0, f[0]))
-    return found
-
-
-def _finger(
-    channel: Rect,
-    polys: Sequence[Shape],
-    regions: Sequence[Shape],
-    mosfets: Mapping[str, circuit_pb2.Mosfet],
-    dummies: Collection[str] = (),
-) -> tuple[str, Direction, Side | None] | str:
-    """The device of the finger whose channel is `channel`, one of
-    `mosfets`, which way its gate runs and which side its source is on; or
-    what is wrong with it, to follow the channel's place in an error.
-    `dummies` are those of `mosfets` that are dummies that the cell
-    reports, which it reports apart by size where they are on the same
-    nets: of those, the channel is the one of its width and length."""
-    over = [p for p in polys if p.rect.overlaps(channel)]
-    if not over:
-        return " has no gate over it"
-    gates = sorted({p.net for p in over})
-    if len(gates) > 1:
-        return f" has gates of {' and '.join(gates)} over it"
-    gate = gates[0]
-    box = Rect.bounding(p.rect for p in over)
-    beside = {side: _beside(channel, side, regions) for side in _SIDES}
-    # A gate crosses its channel: past it on two opposite sides, and over
-    # it from one of the other two to the other. Poly past all four sides
-    # crosses it the way that has diffusion on the other two.
-    crossing: list[Direction] = []
-    if box.y0 < channel.y0 and box.y1 > channel.y1:
-        if box.x0 <= channel.x0 and box.x1 >= channel.x1:
-            crossing.append("y")
-    if box.x0 < channel.x0 and box.x1 > channel.x1:
-        if box.y0 <= channel.y0 and box.y1 >= channel.y1:
-            crossing.append("x")
-    if len(crossing) > 1:
-        crossing = [
-            d for d in crossing if all(beside[side] for side in _ENDS[d])
-        ] or crossing
-    if len(crossing) != 1:
-        return f" ({gate}): the poly over it doesn't cross it one way"
-    direction = crossing[0]
-    first, second = _ENDS[direction]
-    for side in (first, second):
-        if not beside[side]:
-            return f" ({gate}): no diffusion on its {_NAMES[side]}"
-        if len(beside[side]) > 1:
-            nets = " and ".join(sorted(beside[side]))
-            return f" ({gate}): diffusion of {nets} on its {_NAMES[side]}"
-    a, b = next(iter(beside[first])), next(iter(beside[second]))
-    candidates = [
-        name
-        for name, m in sorted(mosfets.items())
-        if m.g == gate and {m.s, m.d} == {a, b}
-    ]
-    between = f" (gate {gate}, between {a} and {b})"
-    if not candidates:
-        if dummies:
-            return f"{between} is no MOSFET of the module or dummy of the cell"
-        return f"{between} is no MOSFET of the module"
-    if len(candidates) > 1 and set(candidates) <= set(dummies):
-        width, length = (
-            (channel.height, channel.width)
-            if direction == "y"
-            else (channel.width, channel.height)
-        )
-        candidates = [
-            name
-            for name in candidates
-            if (mosfets[name].finger_width_nm, mosfets[name].length_nm)
-            == (width, length)
-        ] or candidates
-    if len(candidates) > 1:
-        return (
-            f"{between} is {' or '.join(candidates)}, which are on the same nets: "
-            "the fingers of parallel devices can't be told apart (LVS merges "
-            "those of one cell and length)"
-        )
-    device = candidates[0]
-    m = mosfets[device]
-    source: Side | None = None
-    if m.s != m.d:
-        source = first if a == m.s else second
-    return device, direction, source
-
-
-_SIDES: tuple[Side, ...] = ("left", "right", "bottom", "top")
-# The sides of a channel that its source and drain are on, by its gate's
-# direction: the first is where `Finger.sa` is measured to.
-_ENDS: dict[Direction, tuple[Side, Side]] = {
-    "y": ("left", "right"),
-    "x": ("bottom", "top"),
-}
-# How errors name a side.
-_NAMES: dict[Side, str] = {
-    "left": "left",
-    "right": "right",
-    "bottom": "lower side",
-    "top": "upper side",
-}
-
-
-def _beside(channel: Rect, side: Side, regions: Sequence[Shape]) -> set[str]:
-    """The nets of the diffusion `regions` that touch `channel` on `side`:
-    reach its edge there from outside, along a stretch of it."""
-    c = channel
-    nets: set[str] = set()
-    for shape in regions:
-        r = shape.rect
-        if side in ("left", "right"):
-            along = min(r.y1, c.y1) - max(r.y0, c.y0) > 0
-            touches = r.x0 < c.x0 <= r.x1 if side == "left" else r.x0 <= c.x1 < r.x1
-        else:
-            along = min(r.x1, c.x1) - max(r.x0, c.x0) > 0
-            touches = r.y0 < c.y0 <= r.y1 if side == "bottom" else r.y0 <= c.y1 < r.y1
-        if along and touches:
-            nets.add(shape.net)
-    return nets
+    device, or of several, are left out, which `fingers` names). The crate
+    `fingers` recognises them (fingers.rs), as it does each channel of
+    `fingers`, through ic.ledare.layout._core."""
+    return _core.finger_channels(shapes, mosfets)
 
 
 def _run(channel: Rect, direction: Direction, diffusion: Sequence[Rect]) -> Rect:

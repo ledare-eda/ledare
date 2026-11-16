@@ -7,15 +7,16 @@ from __future__ import annotations
 
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
-from typing import NamedTuple
+from typing import NamedTuple, cast
 
-from ic.ledare.layout import abutment
+from ic.ledare.layout import _core, abutment
 from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.errors import LayoutError
 from ic.ledare.layout.geometry import Rect, union_area
 from ic.ledare.layout.routing.graph import (
     AccessBound,
     Boundary,
+    Direction,
     Graph,
     Junction,
     NativeAccess,
@@ -60,57 +61,29 @@ def straight_runs(
 
     A perpendicular branch or via may use an interior point. Ambiguous forks
     along the same direction stop a run. Endpoint spelling does not determine
-    physical direction: normalize left/down segments before finding chains.
-    Names and intermediate coordinates remain in the authored graph.
+    physical direction: left/down segments are turned before finding chains,
+    their ends swapped. Names and intermediate coordinates remain in the
+    authored graph. In the graph's order of each run's first segment. The
+    crate `straight_runs` finds them (routing/straight_runs.rs), through
+    ic.ledare.layout._core; a KeyError of a point that `alias` doesn't name.
     """
-    segments = tuple(
-        replace(
-            s, start=s.end, end=s.start, direction="right" if s.horizontal else "up"
-        )
-        if s.direction in ("left", "down")
-        else s
-        for s in segments
-    )
-    # By what a successor shares with the segment before it, in order.
-    starting: dict[tuple[str, int, str, str], list[Segment]] = {}
-    for t in segments:
-        starting.setdefault((t.layer, t.width, t.direction, alias[t.start]), []).append(
-            t
-        )
-    successors = {
-        s.name: [
-            t
-            for t in starting.get((s.layer, s.width, s.direction, alias[s.end]), ())
-            if s is not t
-        ]
-        for s in segments
-    }
-    predecessors = {s.name: [] for s in segments}
-    for s in segments:
-        for t in successors[s.name]:
-            predecessors[t.name].append(s)
-    following = {
-        s.name: successors[s.name][0]
-        for s in segments
-        if len(successors[s.name]) == 1
-        and len(predecessors[successors[s.name][0].name]) == 1
-    }
-    continued = {s.name for s in following.values()}
-    runs: list[tuple[Segment, ...]] = []
-    visited: set[str] = set()
-    # In the graph's order, so that what follows the runs' order (the
-    # separations that the proof lacks, first of all) doesn't follow names.
-    for first in segments:
-        if first.name in continued:
-            continue
-        chain = [first]
-        while chain[-1].name in following:
-            chain.append(following[chain[-1].name])
-        visited.update(s.name for s in chain)
-        runs.append(tuple(chain))
-    if len(visited) != len(segments):
+    found = _core.straight_runs(segments, alias)
+    if found is None:
         raise ConstraintError("run_cycle")
-    return tuple(runs)
+    return tuple(
+        tuple(
+            replace(
+                segments[i],
+                start=segments[i].end,
+                end=segments[i].start,
+                direction=cast(Direction, turned),
+            )
+            if turned
+            else segments[i]
+            for i, turned in run
+        )
+        for run in found
+    )
 
 
 class Lanes(NamedTuple):

@@ -10,6 +10,7 @@ path."""
 
 from __future__ import annotations
 
+import functools
 import itertools
 import math
 import random
@@ -19,13 +20,13 @@ import unittest
 from collections.abc import Callable, Iterator
 from fractions import Fraction
 from pathlib import Path
-from typing import Any, NamedTuple
+from typing import Any, NamedTuple, cast
 
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import _core
 from ic.ledare.layout.abutment import reach
 from ic.ledare.layout.cell import Edge, Shape
-from ic.ledare.layout.connectivity import facing_gap
+from ic.ledare.layout.connectivity import Cornered, facing_gap
 from ic.ledare.layout.devices import mos, passives
 from ic.ledare.layout.devices.mos import Dimensions, Group
 from ic.ledare.layout.geometry import Rect
@@ -42,6 +43,29 @@ from ic.ledare.layout.rows.native import (
 )
 from ic.ledare.layout.rows.placed import AtLeast, Gap
 from ic.ledare.layout.spacing import Obstacle
+from ic.ledare.layout.statements import (
+    Alike,
+    AllowUnrelatedConductors,
+    Cleared,
+    CutChoices,
+    LeastEnclosures,
+    LeastEndCaps,
+    LeastSpaces,
+    LeastWidths,
+    NoEndPads,
+    NoMatchedEnclosures,
+    NoNotchFill,
+    Ordered,
+    SameMetal,
+    Shielded,
+    SingleCuts,
+    Spaced,
+    Stated,
+    TwoCuts,
+    Widened,
+    spaced,
+    widened,
+)
 from ic.ledare.layout.taps.taps import Furthest
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdk_lib
@@ -426,6 +450,159 @@ def _taps_fields(net: str, found: Any) -> None:
     )
 
 
+def _cornereds() -> Iterator[tuple[Cornered, Cornered]]:
+    """Pairs of meetings of either kind, at points whose distances tie as
+    floats where their squares don't, at one point and at the ends of 64
+    bits: every order of their fields."""
+    far = 1 << 26
+    points = [
+        ((0, 0), (0, 0)),
+        ((0, 0), (3, 4)),
+        ((3, 4), (6, 8)),
+        ((0, 0), (far, 0)),
+        ((0, 0), (far, 1)),
+        ((-1, 0), (far, 0)),
+        ((_LOW, 0), (_HIGH, 0)),
+    ]
+    meetings = [
+        Cornered(kind, math.sqrt((ax - bx) ** 2 + (ay - by) ** 2), (ax, ay), (bx, by))
+        for kind in ("space", "width")
+        for (ax, ay), (bx, by) in points
+    ]
+    yield from itertools.product(meetings, meetings)
+
+
+# Names as a block may write them: plain, quoted, spaced, of other scripts,
+# with a backslash.
+_WORDS = ["a", "vss", "M1", 'x"y', "it's", "a b", "µ", "\\n", "名", "q\\"]
+
+
+def _typed(kind: type) -> Iterator[tuple[Stated]]:
+    """Statements of `kind` that their checks pass, of every field's
+    form: one name or more, each sort of word, and the optional fields
+    given and not."""
+    w, pairs = _WORDS, list(itertools.combinations(_WORDS, 2))
+    made: list[Stated]
+    if kind is Shielded:
+        made = [Shielded(a, b) for a, b in pairs]
+    elif kind is Cleared:
+        made = [Cleared(tuple(w[: k + 1])) for k in range(len(w))]
+        made.append(Cleared(tuple(reversed(w))))
+    elif kind is Alike:
+        made = [Alike(((a, b), (b, a)), why) for (a, b), why in zip(pairs, w * 5)]
+    elif kind is Spaced:
+        made = [spaced(a, (b, "z"), k + 2) for k, (a, b) in enumerate(pairs)]
+    elif kind is Widened:
+        made = [
+            widened((a, b), 100 * k + 1, ("m3",) * (k % 2))
+            for k, (a, b) in enumerate(pairs)
+        ]
+    elif kind is SameMetal:
+        made = [
+            SameMetal((a, b), ("none", "equal")[k % 2])
+            for k, (a, b) in enumerate(pairs)
+        ]
+    elif kind is SingleCuts:
+        made = [SingleCuts((a,), b, (b,) * (k % 2)) for k, (a, b) in enumerate(pairs)]
+    elif kind is TwoCuts:
+        made = [TwoCuts((a, b), "xy"[k % 2]) for k, (a, b) in enumerate(pairs)]
+    elif kind is CutChoices:
+        made = [CutChoices(m) for m in ("auto", "heuristic") for _ in range(6)]
+    elif kind is NoMatchedEnclosures:
+        made = [
+            NoMatchedEnclosures((a,) * (k % 2), b) for k, (a, b) in enumerate(pairs)
+        ]
+    elif kind is AllowUnrelatedConductors:
+        made = [AllowUnrelatedConductors((a, b), b) for a, b in pairs]
+    elif kind is Ordered:
+        relations = ("left of", "right of", "below", "above")
+        made = [
+            Ordered(a, b, relations[k % 4], ("m2",) * (k % 3))
+            for k, (a, b) in enumerate(pairs)
+        ]
+    else:
+        relaxations = (
+            LeastWidths,
+            NoEndPads,
+            NoNotchFill,
+            LeastEndCaps,
+            LeastEnclosures,
+            LeastSpaces,
+        )
+        made = [
+            relaxation((a,) * (k % 2), ("m2", "m3")[: k % 3], b)
+            for relaxation in relaxations
+            for k, (a, b) in enumerate(pairs[:8])
+        ]
+    for statement in made:
+        yield (statement,)
+
+
+def _as_written() -> Iterator[tuple[Any]]:
+    """Statements of every kind, typed and of values that their kinds
+    can't hold: floats, bools, None, ints past 64 bits, strs and lists
+    where tuples are, words outside their sets, gaps of other arities."""
+    for kind in (Shielded, Cleared, Alike, Spaced, Widened, SameMetal, Ordered):
+        yield from itertools.islice(_typed(kind), 3)
+    for value in (2.5, True, False, None, 2**63, -(2**63) - 1, 0, "2", (2,)):
+        yield (Spaced(("a",), ("b",), cast(int, value)),)
+        yield (Widened(("a",), cast(int, value)),)
+    for nets in ("ab", ["a", "b"], (), (1, "a"), ("",), 5, None):
+        yield (Spaced(cast(Any, nets), ("z",), 2),)
+        yield (Widened(cast(Any, nets), 600, ("m2",)),)
+        yield (Cleared(cast(Any, nets)),)
+        yield (SingleCuts(cast(Any, nets), "why", cast(Any, nets)),)
+    for word in ("some", "", None, 3, "None"):
+        yield (SameMetal(("M1", "M2"), cast(str, word)),)
+        yield (TwoCuts(("v",), cast(str, word)),)
+        yield (CutChoices(cast(str, word)),)
+        yield (Ordered("a", "b", cast(str, word), cast(Any, (word,))),)
+        yield (Shielded(cast(str, word), "vss"),)
+    for gap in (("a",), ("a", 1), "ab", ["a", "b"], ("a", "b", "c")):
+        yield (Alike(cast(Any, (gap, ("c", "d"))), "why"),)
+        yield (LeastSpaces(cast(Any, gap), cast(Any, gap), cast(str, gap)),)
+
+
+def _texts(statement: Any, found: Any) -> None:
+    """The statement's text, or the words of the TypeError that Python
+    raises writing it."""
+    try:
+        expected: tuple[str | None, str | None] = (str(statement), None)
+    except TypeError as error:
+        expected = (None, str(error))
+    _equal(tuple(found), expected)
+
+
+def _spacings() -> Iterator[tuple[list[str], list[str], int]]:
+    for a, b in itertools.product(itertools.combinations(_WORDS[:5], 2), repeat=2):
+        yield list(a), list(b), 2
+    yield ["b", "a", "b"], ["a"], 3
+    yield ["z"], ["a", "a"], 2**63 - 1
+
+
+def _spaced_sides(a: list[str], b: list[str], times: int, found: Any) -> None:
+    s = spaced(a, b, times)
+    _equal(tuple(found), (list(s.a), list(s.b), s.times))
+
+
+def _widths() -> Iterator[tuple[list[str], int, list[str]]]:
+    for k, nets in enumerate(itertools.combinations(_WORDS, 3)):
+        layers = [["m3", "m2", "m3"], [], ["m4"]][k % 3]
+        yield list(nets), 100 * k + 1, layers
+
+
+def _widened_sides(nets: list[str], nm: int, layers: list[str], found: Any) -> None:
+    w = widened(nets, nm, layers)
+    _equal(tuple(found), (list(w.nets), w.nm, list(w.layers)))
+
+
+def _covers() -> Iterator[tuple[LeastSpaces, str, str, str]]:
+    for nets, layers in itertools.product(((), ("a",), ("a", "b")), ((), ("m2",))):
+        statement = LeastSpaces(nets, layers, "why")
+        for a, b, layer in itertools.product(("a", "b", "c"), ("b", "c"), ("m2", "m3")):
+            yield statement, a, b, layer
+
+
 def _sign(a: Any, b: Any) -> int:
     return (a > b) - (a < b)
 
@@ -741,6 +918,59 @@ CASES: dict[
         _facings,
         lambda a, f: _int(f, a.need),
     ),
+    "cornered::Cornered::PartialEq::eq": (
+        "Cornered.__eq__",
+        _cornereds,
+        lambda a, b, f: _equal(f, a == b),
+    ),
+    "cornered::Cornered::Ord::cmp": (
+        "Cornered.__lt__",
+        _cornereds,
+        lambda a, b, f: _equal(f, _sign(a, b)),
+    ),
+    "cornered::Cornered::PartialOrd::partial_cmp": (
+        "Cornered.__le__",
+        _cornereds,
+        lambda a, b, f: _equal(f, _sign(a, b)),
+    ),
+    "statements::Written::text": ("Stated.__str__, of any values", _as_written, _texts),
+    "statements::Spaced::sorted": ("statements.spaced", _spacings, _spaced_sides),
+    "statements::Widened::sorted": ("statements.widened", _widths, _widened_sides),
+    "statements::Relaxation::covers": (
+        "LeastSpaces.covers",
+        _covers,
+        lambda s, a, b, layer, f: _equal(f, s.covers(a, b, layer)),
+    ),
+    **{
+        f"statements::{name}::Display::fmt": (
+            python,
+            functools.partial(_typed, kind),
+            lambda s, f: _equal(f, str(s)),
+        )
+        for name, python, kind in (
+            ("Shielded", "Shielded.__str__", Shielded),
+            ("Cleared", "Cleared.__str__", Cleared),
+            ("Alike", "Alike.__str__", Alike),
+            ("Spaced", "Spaced.__str__", Spaced),
+            ("Widened", "Widened.__str__", Widened),
+            ("SameMetal", "SameMetal.__str__", SameMetal),
+            ("SingleCuts", "SingleCuts.__str__", SingleCuts),
+            ("TwoCuts", "TwoCuts.__str__", TwoCuts),
+            ("CutChoices", "CutChoices.__str__", CutChoices),
+            (
+                "Relaxation",
+                "LeastWidths.__str__, ..., LeastSpaces.__str__",
+                LeastSpaces,
+            ),
+            ("NoMatchedEnclosures", "NoMatchedEnclosures.__str__", NoMatchedEnclosures),
+            ("Ordered", "Ordered.__str__", Ordered),
+            (
+                "AllowUnrelatedConductors",
+                "AllowUnrelatedConductors.__str__",
+                AllowUnrelatedConductors,
+            ),
+        )
+    },
     "rows::facing::Facing::faces": (
         "Facing.faces",
         _facings,

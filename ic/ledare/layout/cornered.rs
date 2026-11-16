@@ -4,9 +4,10 @@
 //! `cornered`, which runs `width_check(width, False, Euclidian)` and
 //! `space_check(space, False, Euclidian)` on a `Region` of the rectangles
 //! and keeps the edge pairs whose edges, projected on each other, overlap
-//! by nothing, each by its two nearest ends. Canonical Rust, which the
-//! lowering calls at the port's swap (proposals/lowering_in_rust.md,
-//! "Helpers outside the package"); nothing reads it before. It gives
+//! by nothing, each by its two nearest ends. Canonical Rust, which
+//! connectivity.py's `cornered` calls through `_core`, for `finish` and
+//! the lowering (proposals/lowering_in_rust.md, "Helpers outside the
+//! package"). It gives
 //! Python's `sorted(set(...))` of its `Cornered`s, distances and order
 //! included, as the DRC decks, which run KLayout, would flag them, and its
 //! tests hold it to KLayout's answers on cases chosen by what they tell
@@ -110,6 +111,8 @@ pub enum Kind {
 /// field is, the distance by its bits, as the order compares it, so that
 /// equal values order equal; the crate computes the distance from the
 /// square, so that its values are equal as Python's are.
+///
+/// Mirrored: `ic.ledare.layout.connectivity.Cornered`.
 #[derive(Clone, Copy, Debug)]
 pub struct Cornered {
     pub kind: Kind,
@@ -119,37 +122,18 @@ pub struct Cornered {
     pub second: (i64, i64),
 }
 
-impl Cornered {
-    /// Every field, the distance by its bits, which `total_cmp` orders.
-    fn key(&self) -> (Kind, u128, u64, (i64, i64), (i64, i64)) {
-        (
-            self.kind,
-            self.squared,
-            self.distance.to_bits(),
-            self.first,
-            self.second,
-        )
-    }
-}
-
 impl PartialEq for Cornered {
     fn eq(&self, other: &Cornered) -> bool {
-        self.key() == other.key()
+        self.cmp(other) == std::cmp::Ordering::Equal
     }
 }
 
 impl Eq for Cornered {}
 
-impl std::hash::Hash for Cornered {
-    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
-        self.key().hash(state);
-    }
-}
-
 impl Ord for Cornered {
     fn cmp(&self, other: &Cornered) -> std::cmp::Ordering {
         // A distance is never negative nor NaN: total_cmp is Python's <, and
-        // Equal where the bits are, as `eq` has it.
+        // Equal where the bits are.
         self.kind
             .cmp(&other.kind)
             .then(self.distance.total_cmp(&other.distance))

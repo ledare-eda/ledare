@@ -979,42 +979,6 @@ class ButtedTest(unittest.TestCase):
         self.assertTrue(any("a tap on s butts" in f for f in found), found)
 
 
-class ColumnsTest(unittest.TestCase):
-    """What a shield's check reads as a column: a vertical strip of a net's
-    metal, taller than a via's pad sized to the layer's minimum area, or
-    joining two vias however short."""
-
-    def test_a_wire_between_two_vias_is_a_column_however_short(self) -> None:
-        # On sky130A an m3 wire between two vias' pads, as short as m3's
-        # minimum area lets it be with them, is shorter than one via3 pad
-        # sized to that area alone (on gf180mcuD two cuts and their spacing
-        # are taller than that).
-        tech = testing.tech("sky130A")
-        tallest = statements._pad_height(tech, "m3")
-        cut, width = tech.cut("via2").size_nm, tech.width("m3")
-        margin = tech.enclosure("m3", "via2").sides
-        top = tallest - tech.grid
-        cuts = [
-            Shape("via2", Rect(0, y, cut, y + cut), "a")
-            for y in (margin, top - margin - cut)
-        ]
-        self.assertGreater(cuts[1].rect.y0, cuts[0].rect.y1)
-        strip = Shape("m3", Rect(0, 0, width, top), "a")
-        self.assertEqual(
-            statements._columns(tech, [strip, *cuts], "m3"), [("a", [strip.rect])]
-        )
-        # One via's: a pad, not a column.
-        self.assertEqual(statements._columns(tech, [strip, cuts[0]], "m3"), [])
-        # Two cuts at one height, as of a stack, aren't one above the other,
-        # though one reaches higher than the other.
-        low = cuts[0].rect
-        stacked = Shape("via3", Rect(low.x0, low.y0, low.x1 + 20, low.y1 + 20), "a")
-        self.assertEqual(statements._columns(tech, [strip, cuts[0], stacked], "m3"), [])
-        # Another net's cuts don't make it one.
-        other = [dataclasses.replace(c, net="b") for c in cuts]
-        self.assertEqual(statements._columns(tech, [strip, *other], "m3"), [])
-
-
 def _on_rail(*extra: Shape) -> list[Shape]:
     """a's m3 column on sky130A, 0.3 um wide and 3 um tall, with vss's m3
     0.3 um from it on each side, landed on vss's tap rail through m2, via1

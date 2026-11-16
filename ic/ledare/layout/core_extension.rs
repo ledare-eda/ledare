@@ -41,6 +41,7 @@ mod _core {
     use pyo3::prelude::*;
     use pyo3::pybacked::PyBackedStr;
     use pyo3::types::{PyDict, PyIterator, PyList, PyTuple, PyType};
+    use std::collections::BTreeSet;
     use tech::{Error, LeastRows, Resistances, Reversing, TapError};
 
     /// The conductors that the electromigration check's network makes
@@ -1640,6 +1641,1466 @@ mod _core {
         }
     }
 
+    // The helpers that the routing lowering shares with the checks,
+    // `Layout` and the pictures (proposals/lowering_in_rust.md, "Helpers
+    // outside the package"): the crates `cut_connections`, which
+    // cut_connections.py calls, `margins`, which abutment.py calls,
+    // `cornered`, which connectivity.py calls, `fingers`, which fingers.py
+    // calls, and `straight_runs`, which graph_rows.py calls.
+
+    /// Which piece of `rects` each is in, by its first's index, of `nets`,
+    /// "" joining none (`cut_connections::pieces`).
+    #[pyfunction]
+    fn cut_pieces(rects: &Bound<'_, PyAny>, nets: &Bound<'_, PyAny>) -> PyResult<Vec<usize>> {
+        let rects = self::rects(rects)?;
+        let nets: Vec<PyBackedStr> = nets
+            .try_iter()?
+            .map(|n| n?.extract())
+            .collect::<PyResult<_>>()?;
+        if nets.len() != rects.len() {
+            return Err(PyValueError::new_err("a net for each rectangle"));
+        }
+        let nets: Vec<&str> = nets.iter().map(|n| &**n).collect();
+        Ok(::cut_connections::pieces(&rects, &nets))
+    }
+
+    /// A sequence of (`Rect`, net) pairs, its strs where Python holds them.
+    fn placed_nets(shapes: &Bound<'_, PyAny>) -> PyResult<Vec<(Rect, PyBackedStr)>> {
+        shapes
+            .try_iter()?
+            .map(|item| {
+                let (r, net) = pair(&item?)?;
+                Ok((rect(&r)?, net.extract()?))
+            })
+            .collect()
+    }
+
+    /// (`Rect`, net) pairs with their nets borrowed.
+    fn borrowed(shapes: &[(Rect, PyBackedStr)]) -> Vec<(Rect, &str)> {
+        shapes.iter().map(|(r, net)| (*r, &**net)).collect()
+    }
+
+    /// The connections that `cuts` make between a piece of `lows`', a
+    /// mapping of layers to (`Rect`, net) pairs, in its order, and one of
+    /// `highs`', each with the layer below and its cuts by index
+    /// (`cut_connections::connections`).
+    #[pyfunction]
+    fn cut_connections(
+        cuts: &Bound<'_, PyAny>,
+        lows: &Bound<'_, PyAny>,
+        highs: &Bound<'_, PyAny>,
+    ) -> PyResult<Vec<(String, Vec<usize>)>> {
+        let cuts = rects(cuts)?;
+        let lows = items(Some(lows))?
+            .into_iter()
+            .map(|(layer, shapes)| Ok((layer, placed_nets(&shapes)?)))
+            .collect::<PyResult<Vec<_>>>()?;
+        let highs = placed_nets(highs)?;
+        let low_shapes: Vec<Vec<(Rect, &str)>> = lows.iter().map(|(_, s)| borrowed(s)).collect();
+        let lows: Vec<(&str, &[(Rect, &str)])> = lows
+            .iter()
+            .zip(&low_shapes)
+            .map(|((layer, _), shapes)| (layer.as_str(), shapes.as_slice()))
+            .collect();
+        Ok(
+            ::cut_connections::connections(&cuts, &lows, &borrowed(&highs))
+                .into_iter()
+                .map(|(layer, members)| (layer.to_string(), members))
+                .collect(),
+        )
+    }
+
+    /// How far each of `shapes` keeps from an edge where the cell abuts a
+    /// neighbour (`margins::margins`), at the rows' figures that the layout
+    /// keeps at the least. The rules' errors are the `Tech`'s.
+    #[pyfunction]
+    fn margins(
+        py: Python<'_>,
+        tech: &Bound<'_, Tech>,
+        shapes: &Bound<'_, PyAny>,
+        least_rows: &Bound<'_, PyAny>,
+    ) -> PyResult<Vec<i64>> {
+        let tech = tech.get();
+        let read = read(shapes)?;
+        let found = ::margins::margins(&tech.tech, &self::shapes(&read), least(least_rows)?);
+        tech.check(py, found)
+    }
+
+    /// Where the merged metal of `rects`, one net's on a layer, meets
+    /// itself corner to corner under `width` inside it or `space` outside
+    /// it (`cornered::cornered`), in Python's order: each meeting's kind,
+    /// distance and two points. Refused where KLayout, which `finish` ran
+    /// before, refused, in its class and words, in its order: each
+    /// rectangle's sides, as `Box(left, bottom, right, top)` takes them in
+    /// 32 bits, then the width and then the space, as `width_check` and
+    /// `space_check` take them, unsigned, in 32 bits.
+    #[pyfunction]
+    #[allow(clippy::type_complexity)]
+    fn cornered(
+        rects: &Bound<'_, PyAny>,
+        width: &Bound<'_, PyAny>,
+        space: &Bound<'_, PyAny>,
+    ) -> PyResult<Vec<(&'static str, f64, (i64, i64), (i64, i64))>> {
+        let mut read = Vec::new();
+        for r in rects.try_iter()? {
+            let r = r?;
+            // Python read the four attributes before `Box` converted them.
+            let given = [
+                r.getattr(intern!(r.py(), "x0"))?,
+                r.getattr(intern!(r.py(), "y0"))?,
+                r.getattr(intern!(r.py(), "x1"))?,
+                r.getattr(intern!(r.py(), "y1"))?,
+            ];
+            let mut sides = [0i64; 4];
+            for (k, name) in ["left", "bottom", "right", "top"].into_iter().enumerate() {
+                sides[k] = klayout_coordinate(&given[k], k + 1, name)?;
+            }
+            // KLayout's `Box` orders its sides, as truncation may meet them.
+            read.push(Rect::new(
+                sides[0].min(sides[2]),
+                sides[1].min(sides[3]),
+                sides[0].max(sides[2]),
+                sides[1].max(sides[3]),
+            ));
+        }
+        let width = klayout_distance(width, "width_check")?;
+        let space = klayout_distance(space, "space_check")?;
+        Ok(::cornered::cornered(&read, width, space)
+            .into_iter()
+            .map(|m| (kind_name(m.kind), m.distance, m.first, m.second))
+            .collect())
+    }
+
+    /// An int's value modulo 2^64, as C reads it, of an int or a bool, of a
+    /// subclass too, by the C API alone: no method of a subclass's is
+    /// called, as none of KLayout's conversion was.
+    fn masked(value: &Bound<'_, PyAny>) -> PyResult<u64> {
+        // SAFETY: `value` is a live int, which the caller has checked, and
+        // the call holds the GIL that `value`'s `Bound` holds.
+        let found = unsafe { pyo3::ffi::PyLong_AsUnsignedLongLongMask(value.as_ptr()) };
+        match PyErr::take(value.py()) {
+            Some(error) => Err(error),
+            None => Ok(found),
+        }
+    }
+
+    /// A float's own double, by the C API alone, of a subclass too.
+    fn double(value: &Bound<'_, pyo3::types::PyFloat>) -> f64 {
+        value.value()
+    }
+
+    /// A float as C casts it to a 64-bit int, as KLayout's conversion does
+    /// on x86-64: truncated, and NaN or one from 2^63 the least int.
+    fn cast(x: f64) -> i64 {
+        if !(-9_223_372_036_854_775_808.0..9_223_372_036_854_775_808.0).contains(&x) {
+            i64::MIN
+        } else {
+            x as i64
+        }
+    }
+
+    /// A coordinate as KLayout's `Box(left, bottom, right, top)` reads its
+    /// argument `#number` (`name`), a signed 32-bit int, or its error in
+    /// KLayout's class and words: None as 0, an int or a bool by its value,
+    /// a RuntimeError past 64 bits, a float truncated, refused past 2^63 as
+    /// written with `%.12g`, and any other value refused as no int, read
+    /// by the C API alone, calling no method of a subclass's.
+    fn klayout_coordinate(value: &Bound<'_, PyAny>, number: usize, name: &str) -> PyResult<i64> {
+        use pyo3::types::{PyFloat, PyInt};
+        let argument = format!("for argument #{number} ('{name}') in Box.__init__");
+        let read: i64 = if value.is_none() {
+            0
+        } else if value.is_instance_of::<PyInt>() {
+            // SAFETY: as `masked`'s, of a live int.
+            let found = unsafe { pyo3::ffi::PyLong_AsLongLong(value.as_ptr()) };
+            if let Some(error) = PyErr::take(value.py()) {
+                if !error.is_instance_of::<PyOverflowError>(value.py()) {
+                    return Err(error);
+                }
+                return Err(PyRuntimeError::new_err(format!(
+                    "OverflowError: int too big to convert {argument}"
+                )));
+            }
+            found
+        } else if let Ok(x) = value.cast::<PyFloat>() {
+            let x = double(x);
+            let most = 9_223_372_036_854_775_808.0_f64;
+            if x > most {
+                return Err(pyo3::exceptions::PyTypeError::new_err(format!(
+                    "Value out of range: {}, max value is 9.22337203685e+18 {argument}",
+                    python_format::format_general(x, 12)
+                )));
+            }
+            if x < -most {
+                return Err(pyo3::exceptions::PyTypeError::new_err(format!(
+                    "Value out of range: {}, min value is -9.22337203685e+18 {argument}",
+                    python_format::format_general(x, 12)
+                )));
+            }
+            cast(x)
+        } else {
+            return Err(pyo3::exceptions::PyTypeError::new_err(format!(
+                "Value cannot be converted to an integer {argument}"
+            )));
+        };
+        if i32::try_from(read).is_err() {
+            let (bound, limit) = if read < 0 {
+                ("min", i32::MIN)
+            } else {
+                ("max", i32::MAX)
+            };
+            return Err(pyo3::exceptions::PyTypeError::new_err(format!(
+                "Value out of range: {read}, {bound} value is {limit} {argument}"
+            )));
+        }
+        Ok(read)
+    }
+
+    /// A distance as KLayout's `Region.width_check` and `space_check` read
+    /// their argument, an unsigned 32-bit int, or its TypeError in their
+    /// words: None as 0, an int or a bool modulo 2^64, a float truncated, a
+    /// negative one or one past 2^64 refused as written with `%.12g`, NaN
+    /// as 2^63, and any other value refused as no int, read by the C API
+    /// alone, calling no method of a subclass's.
+    fn klayout_distance(value: &Bound<'_, PyAny>, check: &str) -> PyResult<i64> {
+        use pyo3::types::{PyFloat, PyInt};
+        let refused = |words: String| {
+            pyo3::exceptions::PyTypeError::new_err(format!(
+                "{words} for argument #1 ('d') in Region.{check}"
+            ))
+        };
+        let read: u64 = if value.is_none() {
+            0
+        } else if value.is_instance_of::<PyInt>() {
+            masked(value)?
+        } else if let Ok(x) = value.cast::<PyFloat>() {
+            let x = double(x);
+            // 2^64, the most that the conversion takes.
+            let most = 18_446_744_073_709_551_616.0_f64;
+            if x.is_nan() {
+                1 << 63
+            } else if x < 0.0 {
+                return Err(refused(format!(
+                    "Value out of range: {}, min value is 0",
+                    python_format::format_general(x, 12)
+                )));
+            } else if x > most {
+                return Err(refused(format!(
+                    "Value out of range: {}, max value is 1.84467440737e+19",
+                    python_format::format_general(x, 12)
+                )));
+            } else if x == most {
+                0
+            } else {
+                x as u64
+            }
+        } else {
+            return Err(refused(
+                "Value cannot be converted to an integer".to_string(),
+            ));
+        };
+        if read > u64::from(u32::MAX) {
+            return Err(refused(format!(
+                "Value out of range: {read}, max value is {}",
+                u32::MAX
+            )));
+        }
+        Ok(read as i64)
+    }
+
+    /// A meeting's kind by connectivity.py's name.
+    fn kind_name(kind: ::cornered::Kind) -> &'static str {
+        match kind {
+            ::cornered::Kind::Space => "space",
+            ::cornered::Kind::Width => "width",
+        }
+    }
+
+    /// What the fingers' recognition reads of a MOSFET: its nets and its
+    /// size.
+    fn finger_mosfet(mosfet: &Bound<'_, PyAny>) -> PyResult<circuit_rust_proto::ledare::Mosfet> {
+        let py = mosfet.py();
+        let net = |name: &Bound<'_, pyo3::types::PyString>| -> PyResult<String> {
+            mosfet.getattr(name)?.extract()
+        };
+        Ok(circuit_rust_proto::ledare::Mosfet {
+            d: net(intern!(py, "d"))?,
+            g: net(intern!(py, "g"))?,
+            s: net(intern!(py, "s"))?,
+            finger_width_nm: mosfet.getattr(intern!(py, "finger_width_nm"))?.extract()?,
+            length_nm: mosfet.getattr(intern!(py, "length_nm"))?.extract()?,
+            ..Default::default()
+        })
+    }
+
+    /// A mapping of names to MOSFETs, in its order.
+    fn finger_mosfets(
+        mosfets: &Bound<'_, PyAny>,
+    ) -> PyResult<Vec<(String, circuit_rust_proto::ledare::Mosfet)>> {
+        items(Some(mosfets))?
+            .into_iter()
+            .map(|(name, mosfet)| Ok((name, finger_mosfet(&mosfet)?)))
+            .collect()
+    }
+
+    /// The channels among a cell's own `shapes` that are each a finger of
+    /// one of `mosfets`, a mapping of names to MOSFETs, with the device of
+    /// each, from the bottom left (`fingers::channels_at`): each device's
+    /// name and the channel, the very `Rect` of its shape in `shapes`.
+    #[pyfunction]
+    fn finger_channels<'py>(
+        shapes: &Bound<'py, PyAny>,
+        mosfets: &Bound<'py, PyAny>,
+    ) -> PyResult<Vec<(String, Bound<'py, PyAny>)>> {
+        let py = shapes.py();
+        let mut given = Vec::new();
+        let mut read = Vec::new();
+        for shape in shapes.try_iter()? {
+            let shape = shape?;
+            let object = shape.getattr(intern!(py, "rect"))?;
+            read.push(Read {
+                layer: shape.getattr(intern!(py, "layer"))?.extract()?,
+                rect: rect(&object)?,
+                net: shape.getattr(intern!(py, "net"))?.extract()?,
+            });
+            given.push(object);
+        }
+        let mosfets = finger_mosfets(mosfets)?;
+        let found = ::fingers::channels_at(&self::shapes(&read), &mosfets);
+        Ok(found
+            .into_iter()
+            .map(|(device, at)| (device, given[at].clone()))
+            .collect())
+    }
+
+    /// The fingers' recognition of a cell's channels, on its poly and
+    /// diffusion of a net and the MOSFETs and dummies that may be its
+    /// fingers (`fingers::finger`).
+    #[pyclass(frozen)]
+    struct Fingers {
+        polys: Vec<Read>,
+        regions: Vec<Read>,
+        mosfets: Vec<(String, circuit_rust_proto::ledare::Mosfet)>,
+        dummies: Vec<String>,
+    }
+
+    #[pymethods]
+    impl Fingers {
+        #[new]
+        fn new(
+            polys: &Bound<'_, PyAny>,
+            regions: &Bound<'_, PyAny>,
+            mosfets: &Bound<'_, PyAny>,
+            dummies: &Bound<'_, PyAny>,
+        ) -> PyResult<Self> {
+            Ok(Fingers {
+                polys: read(polys)?,
+                regions: read(regions)?,
+                mosfets: finger_mosfets(mosfets)?,
+                dummies: strs(dummies)?,
+            })
+        }
+
+        /// The device of the finger whose channel is `channel`, which way
+        /// its gate runs, "x" or "y", and which side its source is on, or
+        /// None, and no words; or none and what is wrong with it, to follow
+        /// the channel's place in an error.
+        #[allow(clippy::type_complexity)]
+        fn finger(
+            &self,
+            channel: &Bound<'_, PyAny>,
+        ) -> PyResult<(
+            Option<(String, &'static str, Option<&'static str>)>,
+            Option<String>,
+        )> {
+            let dummies: Vec<&str> = self.dummies.iter().map(String::as_str).collect();
+            let found = ::fingers::finger(
+                &rect(channel)?,
+                &shapes(&self.polys),
+                &shapes(&self.regions),
+                &self.mosfets,
+                &dummies,
+            );
+            Ok(match found {
+                Ok((device, direction, source)) => {
+                    let direction = match direction {
+                        ::fingers::Direction::X => "x",
+                        ::fingers::Direction::Y => "y",
+                    };
+                    (Some((device, direction, source.map(side_name))), None)
+                }
+                Err(wrong) => (None, Some(wrong)),
+            })
+        }
+    }
+
+    /// A channel's side by fingers.py's `Side`.
+    fn side_name(side: ::fingers::Side) -> &'static str {
+        match side {
+            ::fingers::Side::Left => "left",
+            ::fingers::Side::Right => "right",
+            ::fingers::Side::Bottom => "bottom",
+            ::fingers::Side::Top => "top",
+        }
+    }
+
+    /// A graph.py `Segment`, by the fields that its runs read.
+    fn segment_of(
+        segment: &Bound<'_, PyAny>,
+    ) -> PyResult<graph_rust_proto::ledare::routing::Segment> {
+        use graph_rust_proto::ledare::routing::segment::Direction;
+        let py = segment.py();
+        let text = |name: &Bound<'_, pyo3::types::PyString>| -> PyResult<String> {
+            segment.getattr(name)?.extract()
+        };
+        let direction = match text(intern!(py, "direction"))?.as_str() {
+            "right" => Direction::RIGHT,
+            "left" => Direction::LEFT,
+            "up" => Direction::UP,
+            "down" => Direction::DOWN,
+            other => {
+                return Err(PyValueError::new_err(format!(
+                    "no direction {other:?} of a segment"
+                )));
+            }
+        };
+        Ok(graph_rust_proto::ledare::routing::Segment {
+            name: text(intern!(py, "name"))?,
+            layer: text(intern!(py, "layer"))?,
+            start: text(intern!(py, "start"))?,
+            end: text(intern!(py, "end"))?,
+            direction: buffa::EnumValue::from(direction),
+            width: segment.getattr(intern!(py, "width"))?.extract()?,
+            ..Default::default()
+        })
+    }
+
+    /// The straight runs of `segments`, graph.py's, with `alias`, a mapping
+    /// of each point to the node that it is (`straight_runs::runs`): each
+    /// run its segments by index, each with the direction that it runs
+    /// once turned, "right" or "up", where it runs left or down, else None.
+    /// None where some segments chain only in a cycle; a KeyError of the
+    /// first end that `alias` doesn't name.
+    #[pyfunction]
+    #[allow(clippy::type_complexity)]
+    fn straight_runs(
+        segments: &Bound<'_, PyAny>,
+        alias: &Bound<'_, PyAny>,
+    ) -> PyResult<Option<Vec<Vec<(usize, Option<&'static str>)>>>> {
+        use graph_rust_proto::ledare::routing::segment::Direction;
+        let segments = segments
+            .try_iter()?
+            .map(|s| segment_of(&s?))
+            .collect::<PyResult<Vec<_>>>()?;
+        let alias: std::collections::HashMap<String, String> = items(Some(alias))?
+            .into_iter()
+            .map(|(name, at)| Ok((name, at.extract()?)))
+            .collect::<PyResult<_>>()?;
+        let found = ::straight_runs::runs(&segments, |name| alias.get(name).map(String::as_str));
+        let runs = match found {
+            Ok(runs) => runs,
+            Err(::straight_runs::Error::Cycle) => return Ok(None),
+            Err(::straight_runs::Error::Unaliased(name)) => return Err(PyKeyError::new_err(name)),
+        };
+        let turned = |i: usize| {
+            ::straight_runs::turned(&segments[i]).map(|d| match d {
+                Direction::UP => "up",
+                _ => "right",
+            })
+        };
+        Ok(Some(
+            runs.into_iter()
+                .map(|run| run.into_iter().map(|i| (i, turned(i))).collect())
+                .collect(),
+        ))
+    }
+
+    // The statements' checks, of the crate `statements`, which
+    // statements.py calls. A statement crosses as statements.py's
+    // dataclass, of the kind that its class is an instance of, in the order
+    // in which the Python's `stated_problem` asked (`written`), and its
+    // fields' values as Python holds them (`statements::Written`), which
+    // the crate reads through Python's own operations where the Python's
+    // check read them (`Held`); a refusal's text is the statement's own
+    // `__format__`'s. The other checks read the typed records of the
+    // statements that type (`typing`), each kept with its place among
+    // those given and its object, by which they compare as Python does.
+
+    /// A value of Python's that the statements' checks read where the
+    /// Python's check read it, through Python's own operations, each of
+    /// which raises as itself (`statements::Object`). A str's contents,
+    /// whether it is a tuple and an int's sign are read as it crosses, as
+    /// Python reads them of its type alone.
+    #[derive(Debug)]
+    struct Held {
+        object: Py<PyAny>,
+        text: Option<String>,
+        tuple: bool,
+        wide: Option<bool>,
+    }
+
+    /// `read`, Python attached, what it raises kept for the crate to give
+    /// back (`statements::Failure::Raised`).
+    fn kept<T>(read: impl FnOnce(Python<'_>) -> PyResult<T>) -> Result<T, statements::Failure> {
+        Python::attach(read).map_err(|e| statements::Failure::Raised(Box::new(e)))
+    }
+
+    impl statements::Object for Held {
+        fn repr(&self) -> Result<String, statements::Failure> {
+            kept(|py| Ok(self.object.bind(py).repr()?.to_str()?.to_string()))
+        }
+
+        fn text(&self) -> Result<String, statements::Failure> {
+            kept(|py| Ok(formatted(self.object.bind(py))?.to_str()?.to_string()))
+        }
+
+        fn truthy(&self) -> Result<bool, statements::Failure> {
+            kept(|py| self.object.bind(py).is_truthy())
+        }
+
+        fn items(&self) -> Result<statements::Items<'_>, statements::Failure> {
+            let items = kept(|py| Ok(self.object.bind(py).try_iter()?.unbind()))?;
+            Ok(Box::new(std::iter::from_fn(move || {
+                let next = Python::attach(|py| {
+                    Some(items.bind(py).clone().next()?.and_then(|i| given(&i)))
+                });
+                next.map(|item| item.map_err(|e| statements::Failure::Raised(Box::new(e))))
+            })))
+        }
+
+        fn length(&self) -> Result<usize, statements::Failure> {
+            kept(|py| self.object.bind(py).len())
+        }
+
+        fn blank(&self, form: statements::Blank) -> Result<bool, statements::Failure> {
+            kept(|py| {
+                let value = self.object.bind(py);
+                Ok(match form {
+                    statements::Blank::Spaces => {
+                        !value.is_truthy()?
+                            || value.call_method0(intern!(py, "isspace"))?.is_truthy()?
+                    }
+                    statements::Blank::Stripped => {
+                        !value.call_method0(intern!(py, "strip"))?.is_truthy()?
+                    }
+                })
+            })
+        }
+
+        fn is_word(&self, word: &str) -> Result<bool, statements::Failure> {
+            kept(|py| {
+                pyo3::types::PyString::new(py, word)
+                    .as_any()
+                    .eq(self.object.bind(py))
+            })
+        }
+
+        fn equals(
+            &self,
+            other: &statements::Value,
+            reflected: bool,
+        ) -> Result<bool, statements::Failure> {
+            kept(|py| {
+                let (this, that) = (self.object.bind(py), python_of(py, other)?);
+                if reflected {
+                    that.eq(this)
+                } else {
+                    this.eq(that)
+                }
+            })
+        }
+
+        fn distinct(&self) -> Result<usize, statements::Failure> {
+            kept(|py| {
+                let set = py.get_type::<pyo3::types::PySet>();
+                set.call1((self.object.bind(py),))?.len()
+            })
+        }
+
+        fn common(
+            &self,
+            first: &statements::Value,
+            second: &statements::Value,
+        ) -> Result<Vec<statements::Value>, statements::Failure> {
+            kept(|py| {
+                let set = py.get_type::<pyo3::types::PySet>();
+                let first = set.call1((python_of(py, first)?,))?;
+                let second = set.call1((python_of(py, second)?,))?;
+                sorted(&first.bitand(second)?)
+            })
+        }
+
+        fn twice(&self, listed: bool) -> Result<Vec<statements::Value>, statements::Failure> {
+            kept(|py| {
+                let value = self.object.bind(py);
+                let again = pyo3::types::PySet::empty(py)?;
+                for item in value.try_iter()? {
+                    let item = item?;
+                    let within = if listed {
+                        py.get_type::<PyList>().call1((value,))?
+                    } else {
+                        value.clone()
+                    };
+                    if within.call_method1(intern!(py, "count"), (&item,))?.gt(1)? {
+                        again.add(if listed { item.str()?.into_any() } else { item })?;
+                    }
+                }
+                sorted(&again)
+            })
+        }
+
+        fn type_name(&self) -> Result<String, statements::Failure> {
+            kept(|py| {
+                Ok(self
+                    .object
+                    .bind(py)
+                    .get_type()
+                    .name()?
+                    .to_str()?
+                    .to_string())
+            })
+        }
+
+        fn str(&self) -> Option<&str> {
+            self.text.as_deref()
+        }
+
+        fn is_tuple(&self) -> bool {
+            self.tuple
+        }
+
+        fn wide(&self) -> Option<bool> {
+            self.wide
+        }
+
+        fn as_any(&self) -> &dyn std::any::Any {
+            self
+        }
+    }
+
+    /// A value as statements.py's checks read it: a bool apart from an
+    /// int, as `type(value) is int` tells them apart, an int of int's own
+    /// within 64 bits, a str of str's own that is UTF-8, and any other as
+    /// Python holds it (`Held`).
+    fn given(value: &Bound<'_, PyAny>) -> PyResult<statements::Value> {
+        use pyo3::types::{PyBool, PyInt, PyString};
+        use statements::Value;
+        if let Ok(b) = value.cast::<PyBool>() {
+            return Ok(Value::Bool(b.is_true()));
+        }
+        // An int of int's own, compared as ints compare, by no method of a
+        // value's own.
+        let mut wide = None;
+        if value.is_exact_instance_of::<PyInt>() {
+            let negative = value.lt(0)?;
+            let within = if negative {
+                value.ge(i64::MIN)?
+            } else {
+                value.le(i64::MAX)?
+            };
+            if within {
+                return Ok(Value::Int(value.extract()?));
+            }
+            wide = Some(negative);
+        }
+        // A str's contents, where they are UTF-8: one that isn't is of no
+        // type that the checks take (decisions/authored_routing.md), told
+        // by the error of encoding it, the binding's own, which no check of
+        // the Python's made.
+        let text = match value.cast::<PyString>() {
+            Ok(text) => text.to_str().ok().map(str::to_string),
+            Err(_) => None,
+        };
+        Ok(match text {
+            // The exact str's own object kept with it, which a call of
+            // Python's on it takes as itself.
+            Some(text) if value.is_exact_instance_of::<PyString>() => {
+                Value::Str(statements::Text {
+                    text: text.clone(),
+                    given: Some(std::rc::Rc::new(Held {
+                        object: value.clone().unbind(),
+                        text: Some(text),
+                        tuple: false,
+                        wide: None,
+                    })),
+                })
+            }
+            text => Value::Object(std::rc::Rc::new(Held {
+                object: value.clone().unbind(),
+                text,
+                tuple: value.is_instance_of::<PyTuple>(),
+                wide,
+            })),
+        })
+    }
+
+    /// A value that a check gives back to Python: Python's own object, an
+    /// exact str's too, or one made of the crate's.
+    fn python_of<'py>(py: Python<'py>, value: &statements::Value) -> PyResult<Bound<'py, PyAny>> {
+        use statements::Value;
+        Ok(match value {
+            Value::Str(text) => match text
+                .given
+                .as_ref()
+                .and_then(|given| given.as_any().downcast_ref::<Held>())
+            {
+                Some(held) => held.object.bind(py).clone(),
+                None => pyo3::types::PyString::new(py, text).into_any(),
+            },
+            Value::Int(n) => n.into_pyobject(py)?.into_any(),
+            Value::Bool(b) => pyo3::types::PyBool::new(py, *b).to_owned().into_any(),
+            Value::Object(o) => match o.as_any().downcast_ref::<Held>() {
+                Some(held) => held.object.bind(py).clone(),
+                None => return Err(PyValueError::new_err("a value of no Python's")),
+            },
+            Value::Tuple(_) | Value::List(_) => {
+                return Err(PyValueError::new_err("a value of no Python's"));
+            }
+        })
+    }
+
+    /// Python's `sorted(values)`, each as the checks read it.
+    fn sorted(values: &Bound<'_, PyAny>) -> PyResult<Vec<statements::Value>> {
+        let py = values.py();
+        let sorted = py
+            .import(intern!(py, "builtins"))?
+            .getattr(intern!(py, "sorted"))?;
+        sorted
+            .call1((values,))?
+            .try_iter()?
+            .map(|item| given(&item?))
+            .collect()
+    }
+
+    /// `format(value, "")`, as an f-string writes it.
+    fn formatted<'py>(value: &Bound<'py, PyAny>) -> PyResult<Bound<'py, pyo3::types::PyString>> {
+        let py = value.py();
+        let format = py
+            .import(intern!(py, "builtins"))?
+            .getattr(intern!(py, "format"))?;
+        Ok(format.call1((value, ""))?.cast_into()?)
+    }
+
+    /// What a statement's check raises: Python's own exception, or a
+    /// TypeError in Python's words.
+    fn reraised(failure: statements::Failure) -> PyErr {
+        match failure {
+            statements::Failure::Type(words) => pyo3::exceptions::PyTypeError::new_err(words),
+            statements::Failure::Value(words) => PyValueError::new_err(words),
+            statements::Failure::Raised(error) => match error.downcast::<PyErr>() {
+                Ok(error) => *error,
+                Err(_) => PyRuntimeError::new_err("an exception of no Python's"),
+            },
+        }
+    }
+
+    /// statements.py's classes of statements but `Cleared`, which it gives
+    /// once as it is imported (`statement_classes`).
+    static STATEMENT_CLASSES: pyo3::sync::PyOnceLock<Py<PyTuple>> = pyo3::sync::PyOnceLock::new();
+
+    /// Keeps statements.py's `classes`, in the order in which the Python's
+    /// `stated_problem` asked `isinstance`, by which the checks tell a
+    /// statement's kind.
+    #[pyfunction]
+    fn statement_classes(classes: &Bound<'_, PyTuple>) {
+        let _ = STATEMENT_CLASSES.set(classes.py(), classes.clone().unbind());
+    }
+
+    /// The kind of `statement`: the name of statements.py's first class in
+    /// `STATEMENT_CLASSES`' order that it is an instance of; "" of any
+    /// other value.
+    fn kind_of(statement: &Bound<'_, PyAny>) -> PyResult<String> {
+        let py = statement.py();
+        let classes = STATEMENT_CLASSES
+            .get(py)
+            .ok_or_else(|| PyRuntimeError::new_err("statements.py gives its classes"))?;
+        for class in classes.bind(py).iter() {
+            if statement.is_instance(&class)? {
+                return Ok(class.cast_into::<PyType>()?.name()?.to_str()?.to_string());
+            }
+        }
+        Ok(String::new())
+    }
+
+    /// A statement of statements.py's as Python holds it, of its kind
+    /// (`kind_of`), by its fields; any other value a `Cleared`, by its
+    /// `rows`.
+    fn written(statement: &Bound<'_, PyAny>) -> PyResult<statements::Written> {
+        written_as(statement, &kind_of(statement)?)
+    }
+
+    /// `written`, of kind `class`.
+    fn written_as(statement: &Bound<'_, PyAny>, class: &str) -> PyResult<statements::Written> {
+        use statements::{Relaxed, Written};
+        let field =
+            |name: &str| -> PyResult<statements::Value> { given(&statement.getattr(name)?) };
+        let relaxed = |kind: Relaxed| -> PyResult<Written> {
+            Ok(Written::Relaxation {
+                kind,
+                nets: field("nets")?,
+                layers: field("layers")?,
+                why: field("why")?,
+            })
+        };
+        Ok(match class {
+            "Shielded" => Written::Shielded {
+                net: field("net")?,
+                by: field("by")?,
+            },
+            "Alike" => Written::Alike {
+                gaps: field("gaps")?,
+                why: field("why")?,
+            },
+            "Spaced" => Written::Spaced {
+                a: field("a")?,
+                b: field("b")?,
+                times: field("times")?,
+            },
+            "Widened" => Written::Widened {
+                nets: field("nets")?,
+                nm: field("nm")?,
+                layers: field("layers")?,
+            },
+            "SameMetal" => Written::SameMetal {
+                members: field("members")?,
+                coverage: field("coverage")?,
+            },
+            "SingleCuts" => Written::SingleCuts {
+                nets: field("nets")?,
+                why: field("why")?,
+                at: field("at")?,
+            },
+            "LeastWidths" => relaxed(Relaxed::LeastWidths)?,
+            "NoEndPads" => relaxed(Relaxed::NoEndPads)?,
+            "NoNotchFill" => relaxed(Relaxed::NoNotchFill)?,
+            "LeastEndCaps" => relaxed(Relaxed::LeastEndCaps)?,
+            "LeastEnclosures" => relaxed(Relaxed::LeastEnclosures)?,
+            "LeastSpaces" => relaxed(Relaxed::LeastSpaces)?,
+            "NoMatchedEnclosures" => Written::NoMatchedEnclosures {
+                devices: field("devices")?,
+                why: field("why")?,
+            },
+            "AllowUnrelatedConductors" => Written::AllowUnrelatedConductors {
+                members: field("members")?,
+                why: field("why")?,
+            },
+            "Ordered" => Written::Ordered {
+                first: field("first")?,
+                second: field("second")?,
+                relation: field("relation")?,
+                layers: field("layers")?,
+            },
+            "TwoCuts" => Written::TwoCuts {
+                at: field("at")?,
+                along: field("along")?,
+            },
+            "CutChoices" => Written::CutChoices {
+                mode: field("mode")?,
+            },
+            _ => Written::Cleared {
+                rows: field("rows")?,
+            },
+        })
+    }
+
+    /// The words of a written check: "" where nothing is wrong.
+    fn words(found: Result<Option<String>, statements::Failure>) -> PyResult<String> {
+        Ok(found.map_err(reraised)?.unwrap_or_default())
+    }
+
+    /// `refusal` of `statement`, after its text where the Python wrote
+    /// `f"{statement}: {words}"`.
+    fn refused<'py>(
+        statement: &Bound<'py, PyAny>,
+        refusal: statements::Refusal,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let words = pyo3::types::PyString::new(statement.py(), &refusal.words);
+        if !refusal.of_text {
+            return Ok(words.into_any());
+        }
+        formatted(statement)?.add(": ")?.add(words)
+    }
+
+    /// The typed record of `statement`, a ValueError of the check's words
+    /// where it refuses it, as the checks that read typed records are given
+    /// a statement that its own check passed.
+    fn typed(statement: &Bound<'_, PyAny>) -> PyResult<statements::Stated> {
+        match statements::checked(&written(statement)?).map_err(reraised)? {
+            Ok(Some(record)) => Ok(record),
+            Ok(None) => Err(PyValueError::new_err("a statement that no record holds")),
+            Err(refusal) => Err(PyValueError::new_err(refused(statement, refusal)?.unbind())),
+        }
+    }
+
+    /// statements.py's class of statements named `name`.
+    fn class_named<'py>(py: Python<'py>, name: &str) -> PyResult<Bound<'py, PyAny>> {
+        let classes = STATEMENT_CLASSES
+            .get(py)
+            .ok_or_else(|| PyRuntimeError::new_err("statements.py gives its classes"))?;
+        for class in classes.bind(py).iter() {
+            if class.cast::<PyType>()?.name()?.to_str()? == name {
+                return Ok(class);
+            }
+        }
+        Err(PyRuntimeError::new_err(format!(
+            "no statement's class {name}"
+        )))
+    }
+
+    /// The statements of `stated` of `kinds`, the kinds that a check reads,
+    /// that type, each its record, its place among them and its object: a
+    /// statement is of the first of `kinds` that it is an instance of, as
+    /// the check's `isinstance` reads it, and one of none is read no
+    /// further; one that its own check refuses or that no record holds the
+    /// checks of others don't read (proposals/lowering_in_rust.md,
+    /// Exactness), and what a check raises raises.
+    #[allow(clippy::type_complexity)]
+    fn typing<'py>(
+        stated: &Bound<'py, PyAny>,
+        kinds: &[&str],
+    ) -> PyResult<(Vec<statements::Stated>, Vec<usize>, Vec<Bound<'py, PyAny>>)> {
+        let py = stated.py();
+        let classes = (kinds.iter())
+            .map(|kind| class_named(py, kind))
+            .collect::<PyResult<Vec<_>>>()?;
+        let (mut found, mut places, mut objects) = (Vec::new(), Vec::new(), Vec::new());
+        for (i, statement) in stated.try_iter()?.enumerate() {
+            let statement = statement?;
+            let mut kind = None;
+            for (name, class) in kinds.iter().zip(&classes) {
+                if statement.is_instance(class)? {
+                    kind = Some(*name);
+                    break;
+                }
+            }
+            let Some(kind) = kind else {
+                continue;
+            };
+            let written = written_as(&statement, kind)?;
+            if let Ok(Some(record)) = statements::checked(&written).map_err(reraised)? {
+                found.push(record);
+                places.push(i);
+                objects.push(statement);
+            }
+        }
+        Ok((found, places, objects))
+    }
+
+    /// What is wrong with `statement`, a statement of statements.py's, as
+    /// written; "" if nothing is (`statements::checked`).
+    #[pyfunction]
+    fn stated_problem<'py>(statement: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
+        match statements::checked(&written(statement)?).map_err(reraised)? {
+            Ok(_) => Ok(pyo3::types::PyString::new(statement.py(), "").into_any()),
+            Err(refusal) => refused(statement, refusal),
+        }
+    }
+
+    /// What is wrong with keeping nets `a` from nets `b` `times` the least
+    /// spacing apart, as a block gives them; "" if nothing is.
+    #[pyfunction]
+    fn spacing_problem(
+        a: &Bound<'_, PyAny>,
+        b: &Bound<'_, PyAny>,
+        times: &Bound<'_, PyAny>,
+    ) -> PyResult<String> {
+        words(statements::written_spacing_problem(
+            &given(a)?,
+            &given(b)?,
+            &given(times)?,
+        ))
+    }
+
+    /// What is wrong with drawing nets `nets`' wires `nm` wide on `layers`,
+    /// as a block gives them; "" if nothing is.
+    #[pyfunction]
+    fn width_problem(
+        nets: &Bound<'_, PyAny>,
+        nm: &Bound<'_, PyAny>,
+        layers: &Bound<'_, PyAny>,
+    ) -> PyResult<String> {
+        words(statements::written_width_problem(
+            &given(nets)?,
+            &given(nm)?,
+            &given(layers)?,
+        ))
+    }
+
+    /// What is wrong with keeping the metal over devices `members`' gates
+    /// by `coverage`, as a block gives them; "" if nothing is.
+    #[pyfunction]
+    fn same_metal_problem(
+        members: &Bound<'_, PyAny>,
+        coverage: &Bound<'_, PyAny>,
+    ) -> PyResult<String> {
+        words(statements::written_same_metal_problem(
+            &given(members)?,
+            &given(coverage)?,
+        ))
+    }
+
+    /// The typed record of a statement of one kind, a ValueError of
+    /// another.
+    fn widened(statement: &Bound<'_, PyAny>) -> PyResult<statements::Widened> {
+        match typed(statement)? {
+            statements::Stated::Widened(w) => Ok(w),
+            _ => Err(PyValueError::new_err("not a width")),
+        }
+    }
+
+    fn same_metal(statement: &Bound<'_, PyAny>) -> PyResult<statements::SameMetal> {
+        match typed(statement)? {
+            statements::Stated::SameMetal(s) => Ok(s),
+            _ => Err(PyValueError::new_err("not a same metal")),
+        }
+    }
+
+    /// Why a width's layers aren't metals that a width sizes on `tech`;
+    /// "" if they are (`statements::layers_problem`).
+    #[pyfunction]
+    fn layers_problem(tech: &Bound<'_, Tech>, statement: &Bound<'_, PyAny>) -> PyResult<String> {
+        let found = statements::checked_layers_problem(&tech.get().tech, &widened(statement)?);
+        Ok(found.map_err(no_metals)?.unwrap_or_default())
+    }
+
+    /// Python's IndexError of a PDK of no metals, where a width names a
+    /// layer (`statements::NoMetals`).
+    fn no_metals(_: statements::NoMetals) -> PyErr {
+        PyIndexError::new_err(statements::NoMetals::WORDS)
+    }
+
+    /// The metals whose wires a width sizes on `tech`
+    /// (`statements::sized_layers`).
+    #[pyfunction]
+    fn sized_layers(tech: &Bound<'_, Tech>, statement: &Bound<'_, PyAny>) -> PyResult<Vec<String>> {
+        Ok(statements::sized_layers(
+            &tech.get().tech,
+            &widened(statement)?,
+        ))
+    }
+
+    /// The distance that `times` `layer`'s least spacing is, on the grid
+    /// (`statements::least_spacing`). The rules' errors are the `Tech`'s.
+    #[pyfunction]
+    fn least_spacing(
+        py: Python<'_>,
+        tech: &Bound<'_, Tech>,
+        layer: &str,
+        times: i64,
+    ) -> PyResult<i64> {
+        let tech = tech.get();
+        tech.check(py, statements::least_spacing(&tech.tech, layer, times))
+    }
+
+    /// Why a width isn't stated with `stated`, in block `name`, whose nets
+    /// are `nets`, on `tech`; "" if it can be (`statements::block_width_problem`).
+    /// Each width's layers compared with `statement`'s as Python compares
+    /// them, by `==`, which tells a tuple from a list.
+    #[pyfunction]
+    fn block_width_problem(
+        tech: &Bound<'_, Tech>,
+        statement: &Bound<'_, PyAny>,
+        stated: &Bound<'_, PyAny>,
+        nets: &Bound<'_, PyAny>,
+        name: &str,
+    ) -> PyResult<String> {
+        let nets = strs(nets)?;
+        let nets: BTreeSet<&str> = nets.iter().map(String::as_str).collect();
+        let (records, _, objects) = typing(stated, &["Widened"])?;
+        let layers = intern!(statement.py(), "layers");
+        let own = statement.getattr(layers)?;
+        let same = |k: usize| objects[k].getattr(layers)?.eq(&own);
+        let tech = &tech.get().tech;
+        let widened = widened(statement)?;
+        // A PDK of no metals raises where the Python read its first.
+        statements::checked_layers_problem(tech, &widened).map_err(no_metals)?;
+        Ok(
+            statements::block_width_problem_by(tech, &widened, &records, &nets, name, same)?
+                .unwrap_or_default(),
+        )
+    }
+
+    /// Why a shield or a spacing isn't stated with `stated`; "" if it can
+    /// be (`statements::spaced_from_shield_by`): the statements compared by
+    /// Python's `==`, and a net found in a spacing's side by Python's `in`.
+    #[pyfunction]
+    fn spaced_from_shield(
+        statement: &Bound<'_, PyAny>,
+        stated: &Bound<'_, PyAny>,
+    ) -> PyResult<String> {
+        let py = statement.py();
+        let (records, _, objects) = typing(stated, &["Shielded", "Spaced"])?;
+        let is = |k: usize| Ok(objects[k].is(statement) || objects[k].eq(statement)?);
+        // `held.net in apart.a`: the shield's own net, in the spacing's own
+        // side, by Python's `in`.
+        let holds = |k: usize, b: bool, h: usize, by: bool| {
+            let net = if by {
+                intern!(py, "by")
+            } else {
+                intern!(py, "net")
+            };
+            let side = if b {
+                intern!(py, "b")
+            } else {
+                intern!(py, "a")
+            };
+            let net = objects[h].getattr(net)?;
+            objects[k].getattr(side)?.contains(net)
+        };
+        Ok(statements::spaced_from_shield_by(&records, is, holds)?.unwrap_or_default())
+    }
+
+    /// `[*stated, statement]`, as the routed problems read them.
+    fn and<'py>(
+        stated: &Bound<'py, PyAny>,
+        statement: &Bound<'py, PyAny>,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let all = PyList::new(
+            statement.py(),
+            stated.try_iter()?.collect::<PyResult<Vec<_>>>()?,
+        )?;
+        all.append(statement)?;
+        Ok(all.into_any())
+    }
+
+    /// `statement`'s refusal of block `name`, which is finished.
+    fn finished(statement: &Bound<'_, PyAny>, name: &str) -> PyResult<String> {
+        Ok(format!(
+            "{}: {name} is finished",
+            formatted(statement)?.to_str()?
+        ))
+    }
+
+    /// The nets that `stated` keeps to single cuts whole
+    /// (`statements::single_nets`), sorted.
+    #[pyfunction]
+    fn single_nets(stated: &Bound<'_, PyAny>) -> PyResult<Vec<String>> {
+        let (stated, _, _) = typing(stated, &["SingleCuts"])?;
+        Ok(statements::single_nets(&stated).into_iter().collect())
+    }
+
+    /// The vias that `stated` keeps to one cut, each with the place of the
+    /// statement that names it, in the Python's dict's order
+    /// (`statements::single_vias`).
+    #[pyfunction]
+    fn single_vias(stated: &Bound<'_, PyAny>) -> PyResult<Vec<(String, usize)>> {
+        let (stated, places, _) = typing(stated, &["SingleCuts"])?;
+        Ok(statements::single_vias(&stated)
+            .into_iter()
+            .map(|(via, cuts)| {
+                let at = stated
+                    .iter()
+                    .position(
+                        |s| matches!(s, statements::Stated::SingleCuts(c) if std::ptr::eq(c, cuts)),
+                    )
+                    .expect("a statement of those given");
+                (via, places[at])
+            })
+            .collect())
+    }
+
+    /// The vias that `stated` stands two cuts at, each with its axis and
+    /// the place of the statement that names it, in the Python's dict's
+    /// order (`statements::stated_two_cut_vias`).
+    #[pyfunction]
+    fn stated_two_cut_vias(
+        stated: &Bound<'_, PyAny>,
+    ) -> PyResult<Vec<(String, &'static str, usize)>> {
+        let (stated, places, _) = typing(stated, &["TwoCuts"])?;
+        Ok(statements::stated_two_cut_vias(&stated)
+            .into_iter()
+            .map(|(via, (axis, two))| {
+                let at = stated
+                    .iter()
+                    .position(
+                        |s| matches!(s, statements::Stated::TwoCuts(t) if std::ptr::eq(t, two)),
+                    )
+                    .expect("a statement of those given");
+                (via, axis.word(), places[at])
+            })
+            .collect())
+    }
+
+    /// The mode in which the lowering chooses the vias' cuts
+    /// (`statements::cut_mode`).
+    #[pyfunction]
+    fn cut_mode(stated: &Bound<'_, PyAny>) -> PyResult<&'static str> {
+        Ok(statements::cut_mode(&typing(stated, &["CutChoices"])?.0).word())
+    }
+
+    /// A schematic's module, from circuit_pb2's message.
+    fn module_of(module: &Bound<'_, PyAny>) -> PyResult<circuit_rust_proto::ledare::Module> {
+        let bytes: Vec<u8> = module
+            .call_method0(intern!(module.py(), "SerializeToString"))?
+            .extract()?;
+        circuit_rust_proto::ledare::Module::decode_from_slice(&bytes)
+            .map_err(|e| PyValueError::new_err(format!("the module doesn't decode: {e}")))
+    }
+
+    /// The place among `module`'s devices of each of its MOSFETs, by name,
+    /// in their order, a name's last MOSFET kept at its first's place, as
+    /// Python's dict keeps it (`statements::mosfets`).
+    #[pyfunction]
+    fn mosfets(module: &Bound<'_, PyAny>) -> PyResult<Vec<(String, usize)>> {
+        let module = module_of(module)?;
+        let found = statements::mosfets(&module);
+        let devices = match &module.body {
+            Some(circuit_rust_proto::ledare::module::Body::Netlist(netlist)) => {
+                &netlist.devices[..]
+            }
+            _ => &[],
+        };
+        Ok(found
+            .into_iter()
+            .map(|(name, _)| {
+                let at = devices
+                    .iter()
+                    .rposition(|d| {
+                        d.name == name
+                            && matches!(
+                                d.kind,
+                                Some(circuit_rust_proto::ledare::device::Kind::Mosfet(_))
+                            )
+                    })
+                    .expect("a MOSFET of the module");
+                (name, at)
+            })
+            .collect())
+    }
+
+    /// Why a same metal isn't stated of block `name`, whose module is
+    /// `module`, finished where `frozen`; "" if it can be
+    /// (`statements::block_same_metal_problem`).
+    #[pyfunction]
+    fn block_same_metal_problem(
+        module: &Bound<'_, PyAny>,
+        name: &str,
+        frozen: bool,
+        statement: &Bound<'_, PyAny>,
+    ) -> PyResult<String> {
+        Ok(statements::block_same_metal_problem(
+            &module_of(module)?,
+            name,
+            frozen,
+            &same_metal(statement)?,
+        )
+        .unwrap_or_default())
+    }
+
+    /// Why the lowering can't keep a spacing in block `name`'s layout with
+    /// `stated`; "" if it can (`statements::routed_spacing_problem`).
+    #[pyfunction]
+    fn routed_spacing_problem(
+        name: &str,
+        frozen: bool,
+        stated: &Bound<'_, PyAny>,
+        statement: &Bound<'_, PyAny>,
+    ) -> PyResult<String> {
+        if frozen {
+            return finished(statement, name);
+        }
+        spaced_from_shield(statement, &and(stated, statement)?)
+    }
+
+    /// Why the lowering can't draw a width in block `name`'s layout with
+    /// `stated`; "" if it can (`statements::routed_width_problem`).
+    #[pyfunction]
+    fn routed_width_problem(
+        tech: &Bound<'_, Tech>,
+        module: &Bound<'_, PyAny>,
+        name: &str,
+        frozen: bool,
+        stated: &Bound<'_, PyAny>,
+        statement: &Bound<'_, PyAny>,
+    ) -> PyResult<String> {
+        if frozen {
+            return finished(statement, name);
+        }
+        let py = module.py();
+        let nets = module
+            .getattr(intern!(py, "netlist"))?
+            .getattr(intern!(py, "nets"))?;
+        block_width_problem(tech, statement, &and(stated, statement)?, &nets, name)
+    }
+
+    /// Why `shape` can't be drawn as routing in block `name`'s layout, whose
+    /// module's nets are `nets`; "" if it can
+    /// (`statements::generated_problem`).
+    #[pyfunction]
+    fn generated_problem(
+        tech: &Bound<'_, Tech>,
+        nets: &Bound<'_, PyAny>,
+        name: &str,
+        shape: &Bound<'_, PyAny>,
+    ) -> PyResult<String> {
+        use circuit_rust_proto::ledare::{Module, Netlist, module::Body};
+        let module = Module {
+            body: Some(Body::Netlist(Box::new(Netlist {
+                nets: strs(nets)?,
+                ..Default::default()
+            }))),
+            ..Default::default()
+        };
+        let read = read(PyTuple::new(shape.py(), [shape])?.as_any())?;
+        Ok(
+            statements::generated_problem(&tech.get().tech, &module, name, &shapes(&read)[0])
+                .unwrap_or_default(),
+        )
+    }
+
+    /// Channels by member, a mapping of names to `Rect`s, as the shares
+    /// read them.
+    fn channels_of(found: &Bound<'_, PyAny>) -> PyResult<Vec<(String, Vec<Rect>)>> {
+        items(Some(found))?
+            .into_iter()
+            .map(|(member, channels)| Ok((member, rects(&channels)?)))
+            .collect()
+    }
+
+    /// The gates of a same metal's members among `shapes`, each its
+    /// fingers' channels, the `Rect`s that `shapes` holds, by member in the
+    /// statement's order (`statements::gates`).
+    #[pyfunction]
+    fn gates<'py>(
+        shapes: &Bound<'py, PyAny>,
+        statement: &Bound<'py, PyAny>,
+        mosfets: &Bound<'py, PyAny>,
+    ) -> PyResult<Vec<(String, Vec<Bound<'py, PyAny>>)>> {
+        let py = shapes.py();
+        let mut given = Vec::new();
+        let mut read = Vec::new();
+        for shape in shapes.try_iter()? {
+            let shape = shape?;
+            let object = shape.getattr(intern!(py, "rect"))?;
+            read.push(Read {
+                layer: shape.getattr(intern!(py, "layer"))?.extract()?,
+                rect: rect(&object)?,
+                net: shape.getattr(intern!(py, "net"))?.extract()?,
+            });
+            given.push(object);
+        }
+        let found = statements::gates_at(
+            &self::shapes(&read),
+            &same_metal(statement)?,
+            &finger_mosfets(mosfets)?,
+        );
+        Ok(found
+            .into_iter()
+            .map(|(member, at)| (member, at.into_iter().map(|i| given[i].clone()).collect()))
+            .collect())
+    }
+
+    /// The exception that Python raises where the shares' arithmetic
+    /// fails, of its class, in its words (`statements::Arithmetic`).
+    fn arithmetic(failure: statements::Arithmetic) -> PyErr {
+        let words = failure.to_string();
+        match failure {
+            statements::Arithmetic::ZeroDivision => PyZeroDivisionError::new_err(words),
+            statements::Arithmetic::Overflow(_) => PyOverflowError::new_err(words),
+            statements::Arithmetic::Empty => PyValueError::new_err(words),
+        }
+    }
+
+    /// Each member's share of its gate area under `covering`'s shapes on
+    /// `layer` (`statements::checked_shares`).
+    #[pyfunction]
+    fn shares(
+        found: &Bound<'_, PyAny>,
+        covering: &Bound<'_, PyAny>,
+        layer: &str,
+    ) -> PyResult<Vec<(String, f64)>> {
+        let read = read(covering)?;
+        statements::checked_shares(&channels_of(found)?, &shapes(&read), layer).map_err(arithmetic)
+    }
+
+    /// The area of `channels` under `shapes`, in decimal, as it can pass
+    /// 128 bits (`statements::checked_covered_area`).
+    #[pyfunction]
+    fn covered_area(channels: &Bound<'_, PyAny>, shapes: &Bound<'_, PyAny>) -> PyResult<String> {
+        let read = read(shapes)?;
+        let area = statements::checked_covered_area(&rects(channels)?, &self::shapes(&read));
+        Ok(area.map_err(arithmetic)?.to_string())
+    }
+
+    /// Each conductor on which the members' shares of their gate area
+    /// under `covering` are further apart than the same metal allows
+    /// (`statements::checked_unequal_shares`).
+    #[pyfunction]
+    fn unequal_shares(
+        found: &Bound<'_, PyAny>,
+        covering: &Bound<'_, PyAny>,
+    ) -> PyResult<Vec<String>> {
+        let read = read(covering)?;
+        statements::checked_unequal_shares(&channels_of(found)?, &shapes(&read)).map_err(arithmetic)
+    }
+
+    /// The part of `rect` within `to`, by its four sides, None where they
+    /// don't overlap (`statements::clipped`).
+    #[pyfunction]
+    fn clipped(
+        rect: &Bound<'_, PyAny>,
+        to: &Bound<'_, PyAny>,
+    ) -> PyResult<Option<(i64, i64, i64, i64)>> {
+        Ok(statements::clipped(&self::rect(rect)?, &self::rect(to)?)
+            .map(|r| (r.x0, r.y0, r.x1, r.y1)))
+    }
+
+    /// How a cell's `shapes` and `pins` break `shields`, on `tech`
+    /// (`statements::unshielded_columns`): a drawing's errors as the
+    /// devices' are, and `layout_error`, the caller's `LayoutError`, where
+    /// the check refuses the cell.
+    #[pyfunction]
+    fn unshielded_columns(
+        tech: &Bound<'_, Tech>,
+        shapes: &Bound<'_, PyAny>,
+        pins: &Bound<'_, PyAny>,
+        shields: &Bound<'_, PyAny>,
+        layout_error: &Bound<'_, PyType>,
+    ) -> PyResult<Vec<String>> {
+        let drawn_shapes = read(shapes)?;
+        let pins = read(pins)?;
+        let pins: Vec<statements::Pin<'_>> = pins
+            .iter()
+            .map(|p| statements::Pin {
+                net: &p.net,
+                layer: &p.layer,
+                rect: p.rect,
+            })
+            .collect();
+        let shields = shields
+            .try_iter()?
+            .map(|s| match typed(&s?)? {
+                statements::Stated::Shielded(s) => Ok(s),
+                _ => Err(PyValueError::new_err("not a shield")),
+            })
+            .collect::<PyResult<Vec<_>>>()?;
+        statements::unshielded_columns(
+            &tech.get().tech,
+            &self::shapes(&drawn_shapes),
+            &pins,
+            &shields,
+        )
+        .map_err(|failure| match failure {
+            statements::Unshielded::Draw(failure) => drawn(tech, None, None, failure),
+            statements::Unshielded::Refused(words) => PyErr::from_type(layout_error.clone(), words),
+        })
+    }
+
+    /// The conductors over a gate that the matching test's same metal
+    /// reads (`statements::COVERING`).
+    #[pyfunction]
+    fn covering() -> Vec<&'static str> {
+        statements::COVERING.to_vec()
+    }
+
+    /// The same metal's tolerance, in parts of 10,000
+    /// (`statements::EQUAL_METAL_PARTS`), and as a fraction
+    /// (`statements::EQUAL_METAL`).
+    #[pyfunction]
+    fn equal_metal() -> (i64, f64) {
+        (statements::EQUAL_METAL_PARTS, statements::EQUAL_METAL)
+    }
+
     /// The Rust copies of Python's value types' methods, each with the
     /// Python that it copies, for the test that holds each to it
     /// (mirrored_test.py; decisions/layout_library.md, "A value type's
@@ -1757,6 +3218,81 @@ mod _core {
             }
         }
 
+        /// connectivity.py's `Cornered`, its square computed from its two
+        /// points, as the crate computes it.
+        struct C(::cornered::Cornered);
+
+        impl<'py> FromPyObject<'_, 'py> for C {
+            type Error = PyErr;
+
+            fn extract(meeting: Borrowed<'_, 'py, PyAny>) -> PyResult<Self> {
+                let (kind, distance, first, second): (String, f64, (i64, i64), (i64, i64)) =
+                    meeting.extract()?;
+                let kind = match kind.as_str() {
+                    "space" => ::cornered::Kind::Space,
+                    "width" => ::cornered::Kind::Width,
+                    _ => return Err(PyValueError::new_err(format!("no kind {kind:?}"))),
+                };
+                let along = |a: i64, b: i64| (i128::from(a) - i128::from(b)).unsigned_abs();
+                let (dx, dy) = (along(first.0, second.0), along(first.1, second.1));
+                Ok(C(::cornered::Cornered {
+                    kind,
+                    squared: dx * dx + dy * dy,
+                    distance,
+                    first,
+                    second,
+                }))
+            }
+        }
+
+        /// A statement of statements.py's as Python holds it.
+        struct W(statements::Written);
+
+        impl<'py> FromPyObject<'_, 'py> for W {
+            type Error = PyErr;
+
+            fn extract(statement: Borrowed<'_, 'py, PyAny>) -> PyResult<Self> {
+                Ok(W(super::written(&statement)?))
+            }
+        }
+
+        /// A statement of statements.py's that its check passes, typed.
+        struct St(statements::Stated);
+
+        impl<'py> FromPyObject<'_, 'py> for St {
+            type Error = PyErr;
+
+            fn extract(statement: Borrowed<'_, 'py, PyAny>) -> PyResult<Self> {
+                Ok(St(super::typed(&statement)?))
+            }
+        }
+
+        /// The words of what a statement's text raised, as its exception's
+        /// `str`.
+        fn said(failure: statements::Failure) -> String {
+            Python::attach(|py| super::reraised(failure).value(py).to_string())
+        }
+
+        /// A typed statement's text, by its record's own `Display`.
+        fn shown(statement: statements::Stated) -> String {
+            use statements::Stated;
+            match statement {
+                Stated::Shielded(x) => x.to_string(),
+                Stated::Cleared(x) => x.to_string(),
+                Stated::Alike(x) => x.to_string(),
+                Stated::Spaced(x) => x.to_string(),
+                Stated::Widened(x) => x.to_string(),
+                Stated::SameMetal(x) => x.to_string(),
+                Stated::SingleCuts(x) => x.to_string(),
+                Stated::Relaxation(x) => x.to_string(),
+                Stated::NoMatchedEnclosures(x) => x.to_string(),
+                Stated::AllowUnrelatedConductors(x) => x.to_string(),
+                Stated::Ordered(x) => x.to_string(),
+                Stated::TwoCuts(x) => x.to_string(),
+                Stated::CutChoices(x) => x.to_string(),
+            }
+        }
+
         /// A value or the words of its error, as Python's answer or its
         /// exception's `str`.
         type Answer<T> = (Option<T>, Option<String>);
@@ -1851,6 +3387,45 @@ mod _core {
             rows::facing::Facing::faces as "Facing.faces" => |f: F| f.0.faces();
             devices::mos::Dimensions::strap_width as "Dimensions.strap_widths"
                 => |d: D, layer: String| answer(d.0.strap_width(&layer));
+            cornered::Cornered::PartialEq::eq as "Cornered.__eq__"
+                => |a: C, b: C| a.0 == b.0;
+            cornered::Cornered::Ord::cmp as "Cornered.__lt__"
+                => |a: C, b: C| a.0.cmp(&b.0) as i8;
+            cornered::Cornered::PartialOrd::partial_cmp as "Cornered.__le__"
+                => |a: C, b: C| a.0.partial_cmp(&b.0).map(|o| o as i8);
+            statements::Written::text as "Stated.__str__, of any values"
+                => |s: W| answer(s.0.text().map_err(said));
+            statements::Spaced::sorted as "statements.spaced"
+                => |a: Vec<String>, b: Vec<String>, times: i64| {
+                    let s = statements::Spaced::sorted(&a, &b, times);
+                    (s.a, s.b, s.times)
+                };
+            statements::Widened::sorted as "statements.widened"
+                => |nets: Vec<String>, nm: i64, layers: Vec<String>| {
+                    let w = statements::Widened::sorted(&nets, nm, &layers);
+                    (w.nets, w.nm, w.layers)
+                };
+            statements::Relaxation::covers as "LeastSpaces.covers"
+                => |s: St, a: String, b: String, layer: String| match s.0 {
+                    statements::Stated::Relaxation(r) => r.covers(&a, &b, &layer),
+                    _ => false,
+                };
+            statements::Shielded::Display::fmt as "Shielded.__str__" => |s: St| shown(s.0);
+            statements::Cleared::Display::fmt as "Cleared.__str__" => |s: St| shown(s.0);
+            statements::Alike::Display::fmt as "Alike.__str__" => |s: St| shown(s.0);
+            statements::Spaced::Display::fmt as "Spaced.__str__" => |s: St| shown(s.0);
+            statements::Widened::Display::fmt as "Widened.__str__" => |s: St| shown(s.0);
+            statements::SameMetal::Display::fmt as "SameMetal.__str__" => |s: St| shown(s.0);
+            statements::SingleCuts::Display::fmt as "SingleCuts.__str__" => |s: St| shown(s.0);
+            statements::TwoCuts::Display::fmt as "TwoCuts.__str__" => |s: St| shown(s.0);
+            statements::CutChoices::Display::fmt as "CutChoices.__str__" => |s: St| shown(s.0);
+            statements::Relaxation::Display::fmt as "LeastWidths.__str__, ..., LeastSpaces.__str__"
+                => |s: St| shown(s.0);
+            statements::NoMatchedEnclosures::Display::fmt as "NoMatchedEnclosures.__str__"
+                => |s: St| shown(s.0);
+            statements::Ordered::Display::fmt as "Ordered.__str__" => |s: St| shown(s.0);
+            statements::AllowUnrelatedConductors::Display::fmt as "AllowUnrelatedConductors.__str__"
+                => |s: St| shown(s.0);
         }
     }
 

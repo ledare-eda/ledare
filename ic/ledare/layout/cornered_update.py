@@ -1,6 +1,6 @@
 """Writes testdata/cornered.txtpb: cornered_answers.py's cases, each with the
-meetings that KLayout gives through connectivity.py's `cornered`, which the
-crate `cornered` is held to. Run it where the cases change, or where a KLayout
+meetings that KLayout's width and space checks give, which the crate
+`cornered` is held to. Run it where the cases change, or where a KLayout
 upgrade changes an answer and cornered_answers_test fails:
 
     bazel run //ic/ledare/layout:cornered_update

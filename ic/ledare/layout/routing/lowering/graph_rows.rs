@@ -97,89 +97,31 @@ fn alias_of<'a>(alias: &'a Ordered<String, String>, name: &str) -> &'a str {
     alias.get(name).expect("a node's alias")
 }
 
-/// The graph's explicit, monotone, same-layer chains (`straight_runs`):
-/// each segment that runs left or down turned to run right or up, its ends
-/// swapped, and each chained to the one that starts where it ends, on its
-/// layer, of its width and its direction, where that one is the only one
-/// and it is the only one that ends there; each run in the graph's order of
-/// its first segment. RunCycle where some segments chain only in a cycle.
+/// The graph's explicit, monotone, same-layer chains (`straight_runs`), as
+/// the crate `straight_runs` finds them: each segment that runs left or
+/// down turned to run right or up, its ends swapped, and each run in the
+/// graph's order of its first segment. RunCycle where some segments chain
+/// only in a cycle. Panics on an end that `alias` doesn't name, where the
+/// Python raises KeyError: every end of a segment is a node, as the
+/// reading's check holds them.
 pub fn straight_runs(
     segments: &[Segment],
     alias: &Ordered<String, String>,
 ) -> Result<Vec<Vec<Segment>>, RunCycle> {
-    let segments: Vec<Segment> = segments
-        .iter()
-        .map(|s| match s.direction.as_known() {
-            Some(Direction::LEFT | Direction::DOWN) => Segment {
-                start: s.end.clone(),
-                end: s.start.clone(),
-                direction: EnumValue::from(if horizontal(s) {
-                    Direction::RIGHT
-                } else {
-                    Direction::UP
-                }),
-                ..s.clone()
-            },
-            _ => s.clone(),
-        })
-        .collect();
-    // By what a successor shares with the segment before it, in order: its
-    // layer, width and direction, and the point where the one ends and the
-    // other starts.
-    let shared = |s: &Segment, end: &str| -> (String, i64, i32, String) {
-        (
-            s.layer.clone(),
-            s.width,
-            s.direction.to_i32(),
-            alias_of(alias, end).to_string(),
-        )
+    let found = ::straight_runs::runs(segments, |name| alias.get(name).map(String::as_str));
+    let runs = match found {
+        Ok(runs) => runs,
+        Err(::straight_runs::Error::Cycle) => return Err(RunCycle),
+        Err(::straight_runs::Error::Unaliased(name)) => panic!("a node's alias: {name}"),
     };
-    let mut starting: HashMap<(String, i64, i32, String), Vec<usize>> = HashMap::new();
-    for (i, t) in segments.iter().enumerate() {
-        starting.entry(shared(t, &t.start)).or_default().push(i);
-    }
-    let successors: Vec<Vec<usize>> = segments
-        .iter()
-        .enumerate()
-        .map(|(i, s)| {
-            starting
-                .get(&shared(s, &s.end))
-                .map(|ts| ts.iter().copied().filter(|&t| t != i).collect())
-                .unwrap_or_default()
+    Ok(runs
+        .into_iter()
+        .map(|run| {
+            run.into_iter()
+                .map(|i| ::straight_runs::as_run(&segments[i]))
+                .collect()
         })
-        .collect();
-    let mut predecessors: Vec<Vec<usize>> = vec![Vec::new(); segments.len()];
-    for (s, following) in successors.iter().enumerate() {
-        for &t in following {
-            predecessors[t].push(s);
-        }
-    }
-    let following: HashMap<usize, usize> = successors
-        .iter()
-        .enumerate()
-        .filter(|(_, next)| next.len() == 1 && predecessors[next[0]].len() == 1)
-        .map(|(s, next)| (s, next[0]))
-        .collect();
-    let continued: HashSet<usize> = following.values().copied().collect();
-    let mut runs = Vec::new();
-    let mut visited = HashSet::new();
-    // In the graph's order, so that what follows the runs' order (the
-    // separations that the proof lacks, first of all) doesn't follow names.
-    for first in 0..segments.len() {
-        if continued.contains(&first) {
-            continue;
-        }
-        let mut chain = vec![first];
-        while let Some(&next) = following.get(chain.last().expect("a segment")) {
-            chain.push(next);
-        }
-        visited.extend(chain.iter().copied());
-        runs.push(chain.iter().map(|&i| segments[i].clone()).collect());
-    }
-    if visited.len() != segments.len() {
-        return Err(RunCycle);
-    }
-    Ok(runs)
+        .collect())
 }
 
 /// The track that a landing (`Via.on`) stands on (`Track`): its straight

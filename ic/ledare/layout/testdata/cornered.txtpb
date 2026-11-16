@@ -2,9 +2,8 @@
 # proto-message: ledare.CorneredCases
 #
 # KLayout's answers that the crate `cornered` is held to: each case's
-# meetings as connectivity.py's `cornered` finds them through KLayout's width
-# and space checks (cornered_answers.py). Written by cornered_update; don't
-# edit it by hand.
+# meetings as KLayout's width and space checks find them
+# (cornered_answers.py). Written by cornered_update; don't edit it by hand.
 
 cases {
   name: "corner_cases_corner"

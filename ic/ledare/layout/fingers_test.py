@@ -21,7 +21,7 @@ from collections.abc import Iterator, Mapping
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import fingers as fingers_lib
 from ic.ledare.layout import rows_check_test
-from ic.ledare.layout.cell import Cell
+from ic.ledare.layout.cell import Cell, Shape
 from ic.ledare.layout.devices import mos
 from ic.ledare.layout.fingers import Edge, Finger, FingerError, Side
 from ic.ledare.layout.geometry import Rect, Transform
@@ -579,6 +579,24 @@ class ShapesTest(unittest.TestCase):
 
     def setUp(self) -> None:
         self.pdk = pdk_lib.load("gf180mcuD")
+
+    def test_channels_are_the_shapes_own_rectangles(self) -> None:
+        # Two equal channels, each a Rect of its own: each comes back as
+        # itself, in the shapes' order, as Python's `channels` gave them.
+        first, second = Rect(1, 0, 2, 2), Rect(1, 0, 2, 2)
+        self.assertIsNot(first, second)
+        shapes = [
+            Shape("poly", Rect(1, -1, 2, 3), "g"),
+            Shape("diff", Rect(0, 0, 1, 2), "s"),
+            Shape("diff", first),
+            Shape("diff", second),
+            Shape("diff", Rect(2, 0, 3, 2), "d"),
+        ]
+        mosfet = circuit_pb2.Mosfet(d="d", g="g", s="s", b="b")
+        found = fingers_lib.channels(shapes, {"M": mosfet})
+        self.assertEqual([device for device, _ in found], ["M", "M"])
+        self.assertIs(found[0][1], first)
+        self.assertIs(found[1][1], second)
 
     def test_gates_either_way(self) -> None:
         """MA's gate runs along y, its source on the left; MB's along x, its

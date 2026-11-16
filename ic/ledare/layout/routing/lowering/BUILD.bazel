@@ -1695,6 +1695,7 @@ rust_library(
         "//ic/ledare/layout:spacing_rust",
         "//ic/ledare/layout:tech_rust",
         "//ic/ledare/layout/routing:graph_rust_proto",
+        "//ic/ledare/layout/routing:straight_runs_rust",
         "@crates//:buffa",
     ],
 )

@@ -64,6 +64,16 @@ fn ends(direction: Direction) -> (Side, Side) {
 /// matched devices' gates reads them. A channel of no device, or of
 /// several, is left out, which the Python's `fingers` names.
 pub fn channels(shapes: &[Shape<'_>], mosfets: &[(String, Mosfet)]) -> Vec<(String, Rect)> {
+    channels_at(shapes, mosfets)
+        .into_iter()
+        .map(|(device, at)| (device, shapes[at].rect))
+        .collect()
+}
+
+/// [`channels`], each channel by its index among `shapes`, so that a
+/// caller gives back its own rectangle of each, as the Python's did: two
+/// equal channels are two of its rectangles, in their order.
+pub fn channels_at(shapes: &[Shape<'_>], mosfets: &[(String, Mosfet)]) -> Vec<(String, usize)> {
     let polys: Vec<Shape<'_>> = shapes
         .iter()
         .filter(|s| s.layer == "poly" && !s.net.is_empty())
@@ -74,16 +84,21 @@ pub fn channels(shapes: &[Shape<'_>], mosfets: &[(String, Mosfet)]) -> Vec<(Stri
         .filter(|s| s.layer == "diff" && !s.net.is_empty())
         .copied()
         .collect();
-    let mut found: Vec<(String, Rect)> = shapes
+    let mut found: Vec<(String, usize)> = shapes
         .iter()
-        .filter(|s| s.layer == "diff" && s.net.is_empty())
-        .filter_map(|s| {
+        .enumerate()
+        .filter(|(_, s)| s.layer == "diff" && s.net.is_empty())
+        .filter_map(|(at, s)| {
             finger(&s.rect, &polys, &regions, mosfets, &[])
                 .ok()
-                .map(|(device, _, _)| (device, s.rect))
+                .map(|(device, _, _)| (device, at))
         })
         .collect();
-    found.sort_by(|a, b| (a.1.y0, a.1.x0, &a.0).cmp(&(b.1.y0, b.1.x0, &b.0)));
+    // Python's sort is stable, as Rust's: equal keys keep the shapes' order.
+    found.sort_by(|a, b| {
+        let (r, s) = (&shapes[a.1].rect, &shapes[b.1].rect);
+        (r.y0, r.x0, &a.0).cmp(&(s.y0, s.x0, &b.0))
+    });
     found
 }
 
