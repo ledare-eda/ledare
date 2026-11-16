@@ -134,7 +134,13 @@ of the rows over the box hides the contradiction, unconfirmed. No layout's solve
 or test's reaches it (`kConflictLimit` stays 100,000: a limit under the
 descent's start would leave too little room over the solves' conflicts,
 decisions/authored_routing.md, "Budget the metric solve's work in CP-SAT's
-deterministic time and its conflicts, ..."). The upstream issue is to be filed.
+deterministic time and its conflicts, ..."). `lp_primal_tolerance` stays at
+CP-SAT's default, 1e-7: the metric solve's parameters are one pinned
+configuration for every solve, whose work the limits were measured in and
+metric_expectations.txtpb holds to its bits (the same entry), and 1e-10 moves
+that work (!572) to end a case that no layout's solve or test's reaches, that
+the work limit bounds and whose cause is unconfirmed. The upstream issue is to
+be filed.
 
 ## Presolve's dual reductions
 

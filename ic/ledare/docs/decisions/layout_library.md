@@ -16,9 +16,9 @@ one.
 
 **The layout's geometric core moves to Rust in stages, from the rows' placement,
 each piece behind an in-process Python extension that every Python caller of it
-calls, so that no logic is in both languages; the routing's lowering moves
+calls, so that no logic is in both languages; the routing's lowering moved
 whole, as a program on messages, written beside its Python and switched to once
-the two agree on every request.** In Python, a block's author can read and step
+the two agreed on every request.** In Python, a block's author can read and step
 through the code that draws the block, and speed is no reason yet. The stages
 remain functions of plain data, and the rows' checks return structured problems
 for Python to render. The rows' placement moves first, as the Stick front end
@@ -41,39 +41,38 @@ Python keeps only the calls that callers outside the crate need.
 Then, as the model holds: `connectivity`, `cell`'s `Shape` and `Pin` and
 `geometry`'s values, and `Layout`'s wiring and spacing (`connect`'s via stacks,
 `side_by_side`, the clearances), which call the core through the extension until
-they move. The routing's lowering moves otherwise, once proposals/lowering.md's
-step 11 has made it a pure function of a request message
-(proposals/lowering_in_rust.md): whole, as a program that reads a request and
-writes its result, which becomes the way that Ledare lowers; its Rust is written
+they move. The routing's lowering moved otherwise, once proposals/lowering.md's
+step 11 had made it a pure function of a request message
+(proposals/done/lowering_in_rust.md): whole, as a program that reads a request
+and writes its result, which is the way that Ledare lowers; its Rust was written
 beside the Python, held to it by a comparison of every model and result over
 every request that the blocks and Ledare's tests make, and switched to once they
-agree, in three MRs (proposals/lowering_in_rust.md, Decided 02): the helpers
-that it shares with Python's other callers first, the statements' checks,
-`fingers`, `cut_connections`, `margins`, `cornered` and `straight_runs`, each a
-crate of its own in `_core`, which those callers and the Python lowering then
-called; then the callers to the program; then the Python's deletion, done. Its
+agreed, in three MRs (proposals/done/lowering_in_rust.md, Decided 02): the
+helpers that it shares with Python's other callers first, the statements'
+checks, `fingers`, `cut_connections`, `margins`, `cornered` and `straight_runs`,
+each a crate of its own, which those callers call through `_core` and the
+program links; then the callers to the program; then the Python's deletion. Its
 entry is one function of a few coarse requests, with one caller, and its modules
 pass internal values (constraints, footprints) among themselves, which a
-boundary between ported and unported stages would convert across the extension,
-each stage a change to `_core` and a run of the suite; beside the Python, its
-duplication lasts the port alone, and the comparison holds the whole function on
-every request, not a sample of a shared piece's inputs. Until the lowering
-moves, Python's value types (`Rect`, `Transform`, `Shape`, `Pin`) cross the
-extension as they are, their data is in both languages, and a method of theirs
-is in both only as "A value type's data may be in both languages, ..." allows;
-geometry's algorithms over many rectangles (`regions`, `union_area`, `encloses`,
-...) move with the first piece that reads them. Python retains block APIs, GDS
-writing and external-tool orchestration; the extension includes type stubs for
-its public types. *Rejected:* porting only the rows' placement, with the rules
-and geometry it shares written again in Rust (two implementations of shared
-rules, which tests of a sample of inputs don't hold together); the core ported
-beside Python and switched whole at the end, the lowering aside (each piece
-would be in both languages for the whole port); the lowering in stages behind
-the extension (above); a subprocess for each geometry call (repeats setup on a
-fine-grained API); moving before the model stabilizes (requires porting it
-twice); staying in Python for good (enumeration and a solver need the speed, and
-Rust's types show what Python's don't, such as which stage changes data that
-other stages read).
+boundary between ported and unported stages would have converted across the
+extension, each stage a change to `_core` and a run of the suite; beside the
+Python, its duplication lasted the port alone, and the comparison held the whole
+function on every request, not a sample of a shared piece's inputs. Python's
+value types (`Rect`, `Transform`, `Shape`, `Pin`) cross the extension as they
+are, their data is in both languages, and a method of theirs is in both only as
+"A value type's data may be in both languages, ..." allows; geometry's
+algorithms over many rectangles (`regions`, `union_area`, `encloses`, ...) move
+with the first piece that reads them. Python retains block APIs, GDS writing and
+external-tool orchestration; the extension includes type stubs for its public
+types. *Rejected:* porting only the rows' placement, with the rules and geometry
+it shares written again in Rust (two implementations of shared rules, which
+tests of a sample of inputs don't hold together); the core ported beside Python
+and switched whole at the end, the lowering aside (each piece would be in both
+languages for the whole port); the lowering in stages behind the extension
+(above); a subprocess for each geometry call (repeats setup on a fine-grained
+API); moving before the model stabilizes (requires porting it twice); staying in
+Python for good (enumeration and a solver need the speed, and Rust's types show
+what Python's don't, such as which stage changes data that other stages read).
 
 **A ported piece's Python holds its Rust value and keeps its API: the Rust value
 holds what the PDK's descriptor decides, a layout's own option goes with each
@@ -110,8 +109,8 @@ check reads it (the crate `statements`' `Value` and `Object`), so that its own
 check and its text give the Python's words and exceptions on any value; the
 checks of one statement against others compare them by Python's `==`, and read
 the typed records of the statements that pass their own checks
-(proposals/lowering_in_rust.md, Exactness). A piece with caches holds them in
-its Rust value: the tap distance's `Distances` (taps/taps.py) holds a
+(proposals/done/lowering_in_rust.md, Exactness). A piece with caches holds them
+in its Rust value: the tap distance's `Distances` (taps/taps.py) holds a
 `taps::Distances`, which keeps each region's paths as it finds them; its drawing
 gives back the `Rect`s that it was given. A value's data may be in both
 languages, and its own methods only as "A value type's data may be in both
@@ -262,17 +261,19 @@ Review must catch what a scan of the sources can't:
 - a type that the extensions don't build from, and an impl hidden from the
   scan's reading of the source, as one named through a type alias.
 
-Every other piece of logic is in Rust alone, its Python a call. *Rejected:* the
-Rust `Rect` as the one Python type, with Python's methods calling it (deferred
-until the lowering moves: an attribute's read through the extension in the
-lowering's loops costs more than Python's); copies kept alike by review alone
-(they drift, and no test of a sample of callers' answers would show it); copies
-tested where they are written, each by its own test (nothing would catch a copy
-that has none); a list of the types and packages in the test (a new one would be
-out until listed); a method's type by its name alone (two crates' `Shape`s, of
-which one could hold an untested copy); a scanner that parses Rust fully (a
-source heuristic, with its gaps listed, does what is needed, as the rule forbids
-what it misses).
+Every other piece of logic is in Rust alone, its Python a call. *Open:* the Rust
+`Rect` as the one Python type, with Python's methods calling it. What held it
+back, an attribute's read through the extension in the lowering's loops costing
+more than Python's, no longer applies, as the lowering is Rust and reads no
+Python values, and no other reason is recorded; until a proposal takes it up,
+the value types stay mirrored as this entry says. *Rejected:* copies kept alike
+by review alone (they drift, and no test of a sample of callers' answers would
+show it); copies tested where they are written, each by its own test (nothing
+would catch a copy that has none); a list of the types and packages in the test
+(a new one would be out until listed); a method's type by its name alone (two
+crates' `Shape`s, of which one could hold an untested copy); a scanner that
+parses Rust fully (a source heuristic, with its gaps listed, does what is
+needed, as the rule forbids what it misses).
 
 **Ledare draws layouts itself, and layouts are data.** A layout is a cell of
 rectangles on named layers, each with the net it belongs to, in integer
@@ -562,24 +563,24 @@ holds it to: the crate `cornered` (`connectivity.cornered`, through `_core`),
 KLayout's width and space checks of a flat region of the net's merged metal,
 with the options that the decks give, copied in integers, where KLayout computes
 in doubles with its own doubles, the one implementation that `finish` and the
-lowering share (proposals/lowering_in_rust.md, Decided 11). cornered_rust_test
-holds it to KLayout's answers on cases chosen by what they tell apart
-(testdata/cornered.txtpb), and cornered_answers_test computes them again through
-the pinned `klayout` package, at the version that runs DRC, so that an upgrade
-that changes an answer fails until the file is written again. Its cost is a
-fraction of a percent of drawing the largest layouts (!499). The wide metal's
-space, where the decks' measures differ, stays DRC's. *Rejected:* only LVS;
-KLayout's LayoutToNetlist (it reports clusters of shapes rather than which nets
-meet, and needs a KLayout layout); one net's wide metal's space too (a DRC of
-Ledare's own, where the decks' measures differ by PDK); corner gaps and necks
-judged by pairs of shapes (a third shape can move a concave corner of two
-without widening their junction, which no pair shows, authored_routing.md, "The
-lowering fills the gap between two shapes of one net ..."); the merged metal's
-edge pairs in Ledare's own geometry, not KLayout's checks copied and held to its
-answers (it would follow the decks' engine, where edges face at a point or an
-angle, only as far as its cases did); KLayout's checks called at run time in
-`finish`, beside the crate in the lowering (two implementations of one rule,
-which a lowering in WebAssembly can't share).
+lowering share (proposals/done/lowering_in_rust.md, Decided 11).
+cornered_rust_test holds it to KLayout's answers on cases chosen by what they
+tell apart (testdata/cornered.txtpb), and cornered_answers_test computes them
+again through the pinned `klayout` package, at the version that runs DRC, so
+that an upgrade that changes an answer fails until the file is written again.
+Its cost is a fraction of a percent of drawing the largest layouts (!499). The
+wide metal's space, where the decks' measures differ, stays DRC's. *Rejected:*
+only LVS; KLayout's LayoutToNetlist (it reports clusters of shapes rather than
+which nets meet, and needs a KLayout layout); one net's wide metal's space too
+(a DRC of Ledare's own, where the decks' measures differ by PDK); corner gaps
+and necks judged by pairs of shapes (a third shape can move a concave corner of
+two without widening their junction, which no pair shows, authored_routing.md,
+"The lowering fills the gap between two shapes of one net ..."); the merged
+metal's edge pairs in Ledare's own geometry, not KLayout's checks copied and
+held to its answers (it would follow the decks' engine, where edges face at a
+point or an angle, only as far as its cases did); KLayout's checks called at run
+time in `finish`, beside the crate in the lowering (two implementations of one
+rule, which a lowering in WebAssembly can't share).
 
 **Layers have Ledare's names, the same on every PDK.** `m1` is the first metal
 everywhere, `li` SKY130's local interconnect, `contact` the cut from diffusion
