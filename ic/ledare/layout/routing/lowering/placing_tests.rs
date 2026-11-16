@@ -222,6 +222,21 @@ fn a_footprints_shape_has_no_source() {
 }
 
 #[test]
+fn the_two_integer_squares_beside_a_half_root_choose_opposite_nearest_roots() {
+    let r = (1_u128 << 24) - 1;
+    // (r+1/2)^2 = r^2+r+1/4. The largest integer square input below
+    // that threshold is r^2+r, and the first above is r^2+r+1.
+    // Scaling by four makes both strict comparisons exact integers.
+    let below = r * r + r;
+    let above = below + 1;
+    let half_squared_times_four = (2 * r + 1) * (2 * r + 1);
+    assert_eq!(4 * below + 1, half_squared_times_four);
+    assert_eq!(4 * above - 3, half_squared_times_four);
+    assert_eq!(rounded_root(below), r);
+    assert_eq!(rounded_root(above), r + 1);
+}
+
+#[test]
 fn a_root_rounds_to_the_nearest_whole_nm() {
     // As placing.py's `rounded_root`, and Python's `round` of the float root
     // below 2^25 nm, where no root of a whole square is a half.

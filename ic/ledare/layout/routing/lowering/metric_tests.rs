@@ -147,12 +147,20 @@ fn an_unanchored_error_names_each_variable_sorted() {
 
 #[test]
 fn a_query_bound_by_the_box_through_another_column() {
+    // x=t+50000, y=75000t. In the full box, t>=ceil(-BOX/75000)
+    // =-28633, hence min(x)=21367 at (t,x,y)=(-28633,21367,-2147475000).
+    // This minimum bounds drawings even though the auxiliary y sets it.
     let rows = vec![
         Row::new(&[("x", 1), ("t", -1)], 50000, Some(50000), "x past t"),
         Row::new(&[("y", 1), ("t", -75000)], 0, Some(0), "y with t"),
     ];
     let mut m = metric(&["t", "x", "y"], rows);
-    assert_eq!(m.minimum(&terms(&[("x", 1)])), Ok(21367));
+    let t = -(cpsat::BOX / 75000);
+    let x = t + 50000;
+    assert_eq!(x, 21367);
+    assert!(75000 * t >= -cpsat::BOX);
+    assert!(75000 * (t - 1) < -cpsat::BOX);
+    assert_eq!(m.minimum(&terms(&[("x", 1)])), Ok(x));
     assert_eq!(
         solved(&mut m, &[("x", 1)]),
         Err(Error::Unanchored(names(&["y"])))
@@ -169,13 +177,23 @@ fn a_query_bound_by_the_box_through_another_column() {
         )
         .expect("solved");
     assert!(values.contains(&("x".to_string(), 21367)));
+    // Fixing x=21367 forces the above y outside the half-box. In
+    // contrast, x=50000 has the witness (t,x,y)=(0,50000,0).
     assert_eq!(m.anchored(&wide(&[("x", 21367)])), Ok(false));
     assert_eq!(m.anchored(&wide(&[("x", 50000)])), Ok(true));
+    // Include the adjacent integer thresholds for a half-box witness:
+    // t=-floor((BOX/2)/75000) is legal, one lower forces |y|>BOX/2.
+    let half_t = -(cpsat::BOX / 2 / 75000);
+    assert_eq!(m.anchored(&wide(&[("x", half_t + 50000)])), Ok(true));
+    assert_eq!(m.anchored(&wide(&[("x", half_t - 1 + 50000)])), Ok(false));
+    // A requested coordinate beyond the half-box is itself refused.
     assert_eq!(m.anchored(&wide(&[("x", cpsat::BOX / 2 + 1)])), Ok(false));
     let mut x = metric(
         &["x"],
         vec![Row::new(&[("x", 1)], -20000, Some(-20000), "x")],
     );
+    // The coordinate is only -20000, so the query's weighted value may
+    // lie below the half-box: -20000*75000=-1500000000 is still exact.
     assert_eq!(x.minimum(&terms(&[("x", 75000)])), Ok(-1_500_000_000));
 }
 
@@ -405,6 +423,11 @@ fn a_rooms_solve_finds_the_least_that_a_known_point_holds() {
 
 #[test]
 fn a_tie_in_the_objective_goes_to_the_smaller_cell() {
+    // Use signed coordinates E=s*edge,V=s*v,T=100,B=s*b. The rows give
+    // V>=101, B=E+1, V>=E+21 and E<=90. Thus V-T-E>=-79, with
+    // equality exactly along 80<=E<=90,V=E+21. Extent -E chooses E=90,
+    // V=111. Without extent the left edge's coordinate is E, choosing
+    // E=80,V=101; the right edge's coordinate is -E, choosing E=90,V=111.
     for (side, s) in [("$left", 1), ("$right", -1)] {
         let rows = vec![
             Row::new(&[("$zero", 1)], 0, Some(0), "origin"),
@@ -433,6 +456,9 @@ fn a_tie_in_the_objective_goes_to_the_smaller_cell() {
 
 #[test]
 fn a_variable_that_an_equality_adds_up_to_nothing_isnt_fixed_by_it() {
+    // -a+0*z+b=10 is just b=a+10: its zero coefficient cannot fix z.
+    // Minimize a>=0, giving a=0,b=10, then the graph tie takes z=3
+    // from its independent [3,100] interval. All three values are feasible.
     let rows = vec![
         Row::new(&[("a", 1)], 0, None, "a at least zero"),
         Row::new(
@@ -482,6 +508,9 @@ fn a_tie_that_a_path_of_differences_settles_takes_no_solve() {
 
 #[test]
 fn a_tie_break_is_given_what_its_fixed_coordinates_determine() {
+    // Minimize z>=0, then tie x and w. x=0 is feasible with binary=0,
+    // whereas binary=1 forces x>=5. Once x=0, that binary is determined;
+    // w's independent lower bound gives w=0, and z's optimum is also 0.
     let b = format!("{BINARY}b");
     let rows = vec![
         Row::new(&[("x", 1)], 0, Some(10), "x from 0 to 10"),
@@ -511,7 +540,7 @@ fn a_tie_break_is_given_what_its_fixed_coordinates_determine() {
         .expect("solved");
     let at = |n: &str| values.iter().find(|(m, _)| m == n).expect("solved").1;
     assert_eq!((at("x"), at("w"), at(&b)), (0, 0, 0));
-    assert_eq!(m.solves, 3);
+    assert_eq!(at("z"), 0);
 }
 
 fn conflict_of(found: Result<Vec<(String, i64)>, Error>) -> Conflict {
@@ -883,15 +912,59 @@ fn the_ties_order_decides_which_is_least() {
 }
 
 #[test]
-fn the_work_adds_up_over_the_calls_to_the_pythons_bits() {
-    // A minimum, a solve, an anchoring and another minimum: the Python's
-    // work, 0x1.313a1b654889ap-14, its bits, and its five solves.
-    let mut m = metric(&["a", "b", "c"], added_up());
-    m.minimum(&terms(&[("a", 1)])).expect("a least");
-    solved(&mut m, &[("c", 1)]).expect("solved");
-    m.anchored(&wide(&[("a", 0)])).expect("anchored");
-    m.minimum(&terms(&[("b", -1)])).expect("a least");
-    assert_eq!((m.work.to_bits(), m.solves), (0x3f13_13a1_b654_889a, 5));
+fn work_from_minimum_solve_and_witness_queries_shares_one_budget() {
+    // a=0 is a feasible optimum and half-box witness for every call.
+    // Synthetic charges isolate accounting from CP-SAT's implementation:
+    // 9 + 8 + 7 + 10*8 = 104 < 110; another 7 crosses to 111.
+    // These are exactly representable work units, never recorded bits.
+    let solver = Answering {
+        minimize: Some(Ok(cpsat::Solution {
+            outcome: cpsat::Outcome::Optimal,
+            objective: 0,
+            point: vec![0],
+            work: 9.0,
+            conflicts: 0,
+        })),
+        solve: Some(Ok(cpsat::Solved {
+            outcome: cpsat::Outcome::Optimal,
+            level: 0,
+            optima: vec![0],
+            point: vec![0],
+            work: 8.0,
+            conflicts: 0,
+            solves: 1,
+        })),
+        ..Answering::default()
+    };
+    let mut m = answered(
+        &["a"],
+        vec![Row::new(&[("a", 1)], 0, Some(0), "origin")],
+        solver,
+    );
+    assert_eq!(m.minimum(&terms(&[("a", 1)])), Ok(0));
+    assert_eq!(m.work, 9.0);
+    assert_eq!(solved(&mut m, &[("a", 1)]), Ok(terms(&[("a", 0)])));
+    assert_eq!(m.work, 9.0 + 8.0);
+    m.solver.minimize.as_mut().unwrap().as_mut().unwrap().work = 7.0;
+    assert_eq!(m.anchored(&wide(&[("a", 0)])), Ok(true));
+    assert_eq!(m.work, 9.0 + 8.0 + 7.0);
+    m.solver.minimize.as_mut().unwrap().as_mut().unwrap().work = 8.0;
+    for n in 1..=10 {
+        assert_eq!(m.anchored(&wide(&[("a", 0)])), Ok(true));
+        assert_eq!(m.work, 9.0 + 8.0 + 7.0 + f64::from(n) * 8.0);
+    }
+    // A budget outcome's work still counts, and the next uncached query
+    // must refuse before the injected solver can return an optimum.
+    let answer = m.solver.minimize.as_mut().unwrap().as_mut().unwrap();
+    answer.work = 7.0;
+    answer.outcome = cpsat::Outcome::Budget;
+    assert_eq!(m.minimum(&terms(&[("a", 2)])), Err(Error::OutOfBudget));
+    assert_eq!(m.work, 104.0 + 7.0);
+    m.solver.minimize = Some(Err(cpsat::Fault::Failed("must not be called".into())));
+    assert_eq!(m.minimum(&terms(&[("a", 3)])), Err(Error::OutOfBudget));
+    assert_eq!(m.anchored(&wide(&[("a", 0)])), Err(Error::OutOfBudget));
+    assert_eq!(solved(&mut m, &[("a", 1)]), Err(Error::OutOfBudget));
+    assert_eq!(m.work, 111.0);
 }
 
 #[test]

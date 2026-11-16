@@ -293,6 +293,26 @@ fn read(rects: &[Rect]) -> impl Iterator<Item = Result<Rect, Infallible>> + '_ {
 }
 
 #[test]
+fn squared_clearance_keeps_the_strict_integer_boundary_at_large_offsets() {
+    let dx = 1_i64 << 27;
+    let dy = 1_i64 << 14;
+    let space = dx + 1;
+    let a = r(0, 0, 1, 1);
+    let b = r(1 + dx, 1 + dy, 2 + dx, 2 + dy);
+    // Unit rectangles leave exactly dx,dy between their nearest edges.
+    // dx^2+dy^2 = 2^54+2^28; (dx+1)^2 = 2^54+2^28+1.
+    // Thus they are strictly under the required space by one square nm,
+    // while space-1=dx is too small. No floating root decides this.
+    let squared = a.squared_distance(&b).expect("distance fits in u128");
+    let required = (space as u128) * (space as u128);
+    assert_eq!(squared, (1_u128 << 54) + (1_u128 << 28));
+    assert_eq!(squared + 1, required);
+    assert!(squared < required);
+    assert!(squared > (dx as u128) * (dx as u128));
+    assert_eq!(b.squared_distance(&a), Some(squared));
+}
+
+#[test]
 fn a_gap_is_joined_where_filled_and_a_corner_by_the_bounding_rectangle() {
     let (arm, strap, rail) = (
         r(0, 0, 1000, 200),
