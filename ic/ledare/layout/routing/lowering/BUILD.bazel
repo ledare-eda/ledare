@@ -2271,7 +2271,11 @@ rust_test(
     tags = ["manual"],
     target_compatible_with = NATIVE,
     visibility = ["//visibility:private"],
-    deps = _REQUEST_TESTING_DEPS,
+    deps = _REQUEST_TESTING_DEPS + [
+        ":passes_rust",
+        ":via_choices_rust",
+        "//ic/ledare:parameters_rust_proto",
+    ],
 )
 
 native_test(
@@ -2664,6 +2668,7 @@ rust_library(
     name = "via_rows_rust",
     srcs = [
         "via_rows.rs",
+        "via_rows_choice_tests.rs",
         "via_rows_tests.rs",
     ],
     crate_name = "via_rows",
