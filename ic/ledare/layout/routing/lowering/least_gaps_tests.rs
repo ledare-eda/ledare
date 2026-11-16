@@ -97,8 +97,19 @@ fn the_gaps_held_equal_are_by_their_places_among_the_rows_gaps() {
             expected
         );
     }
-    let req = request(&first("sky130A"));
-    assert_eq!(stated_alike(None, &req.stated), Ok(Vec::new()));
+    // With no native rows there are no gaps between rows for a statement to
+    // hold equal: an alike that the rows above refuse, upside down, holds
+    // none and is refused by none, as the room isn't the rows'.
+    let mut m = first("sky130A");
+    m.placed.get_or_insert_default().native_rows = buffa::MessageField::none();
+    m.stated.extend(cases[2].iter().cloned());
+    let req = request(&m);
+    assert!(req.placed.native_rows.is_none());
+    assert!(req.stated.iter().any(|s| matches!(s, Stated::Alike(_))));
+    assert_eq!(
+        stated_alike(req.placed.native_rows.as_ref(), &req.stated),
+        Ok(Vec::new())
+    );
 }
 
 // The Python's answers.

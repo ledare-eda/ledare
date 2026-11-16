@@ -1197,6 +1197,26 @@ fn a_conflict_whose_text_cant_be_written_ends_the_rooms_builds_and_is_the_refusa
     let other = || assembly::Error::from(metric::Error::Refused(said.into()));
     assert_eq!(room_failed(other()), Ok(()));
     assert_eq!(crossings_failed(other()), Ok(None));
+    // The entries' answer of the room's search (`room_given`, of
+    // `lowest_room` in `needed_room` and of `reported` in `room_of`): the
+    // search's Unwritable, which least_gaps_tests.rs's chain makes it give,
+    // is the refusal, not "no room"; a room that the search finds is it; and
+    // a search that finds none is no room.
+    let unwritable = least_gaps::Failed::Metric(metric::Error::Unwritable(said.into()));
+    match room_given(Err(unwritable)) {
+        Err(stopped) => assert_eq!(stopped, refused()),
+        Ok(_) => panic!("the search's Unwritable gave an answer"),
+    }
+    assert!(matches!(room_given(Ok(None)), Ok(Lowered::NoRoom)));
+    let room = Room {
+        gaps: Some(Vec::new()),
+        of: String::new(),
+        conflict: None,
+        frames: Vec::new(),
+        framed: false,
+        undetermined: None,
+    };
+    assert!(matches!(room_given(Ok(Some(room))), Ok(Lowered::Room(_))));
 }
 
 #[test]

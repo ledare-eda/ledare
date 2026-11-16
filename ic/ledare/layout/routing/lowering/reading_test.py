@@ -15,10 +15,9 @@ from pathlib import Path
 from google.protobuf import text_format
 
 from ic.ledare.layout.errors import LayoutError
-from ic.ledare.layout.routing import graph_pb2
+from ic.ledare.layout.routing import graph_pb2, lowered
 from ic.ledare.layout.routing.graph import Spacing
 from ic.ledare.layout.routing.lowering import (
-    lower,
     lowering_pb2,
     messages,
     proofs,
@@ -90,7 +89,7 @@ class SpacingTest(unittest.TestCase):
         shape = first.placed.shapes.add(layer="m2", net="vss")
         shape.rect.x0, shape.rect.y0, shape.rect.x1, shape.rect.y1 = 2000, 0, 2400, 400
         first.graph.spacings.add(name="apart", a=["x"], b=["vss"], times=2**62)
-        result = lower.lowered(lowering_pb2.LoweringRequest(first=first))
+        result = lowered.result_of(lowering_pb2.LoweringRequest(first=first))
         refused = result.failure.refused
         self.assertEqual(refused.kind, lowering_pb2.Refused.REQUEST)
         self.assertEqual(

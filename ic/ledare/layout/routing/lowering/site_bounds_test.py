@@ -5,22 +5,20 @@ unlanded m2 pads at one junction, which are 520 by 280 nm at one cut and 380
 by 800 at two along y, the drawn edge as far past the junction as the pads
 that the vias draw; and a run between two vias stated at one cut, each a
 choice of one via (`one_cut`), as long as minimum area needs with both at
-one cut. Each read from the drawing. The joint options' rows hold where each
-of their choices takes its option, a choice of one option taking it, and bar
-a combination that native metal rules out (`_joint_rows`); the least of the
-options holds where any does only of the pairs that every option bounds
-(`edge_bounds`). A many-membered group stated at one cut draws, as its model
-grows in proportion to its vias, never as 3 to the power of them. What the
-decide pass reads before its solve, by option, and how many ways a site's
-bound couples, are the crate `via_rows`' (via_rows_tests.rs,
-via_rows_choice_tests.rs), and the pads that the realization reads at a node
-the crate `assembly`'s (assembly_tests.rs's
+one cut. Each read from the drawing. A many-membered group stated at one cut
+draws, as its model
+grows in proportion to its vias, never as 3 to the power of them. The joint
+options' rows, the options' least bounds, what the decide pass reads before
+its solve, by option, and how many ways a site's bound couples, are the
+crate `via_rows`' (via_rows_tests.rs, via_rows_choice_tests.rs), and the
+pads that the realization reads at a node the crate `assembly`'s
+(assembly_tests.rs's
 `the_junction_edge_and_both_drawn_pads_follow_the_selected_rooms`)."""
 
 from __future__ import annotations
 
 import unittest
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 
 from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.geometry import Rect
@@ -35,17 +33,6 @@ from ic.ledare.layout.routing.graph import (
     Pin,
     Segment,
     Via,
-)
-from ic.ledare.layout.routing.lowering.constraints import Constraints
-from ic.ledare.layout.routing.lowering.metric import (
-    ConstraintError,
-    Row,
-    UnspecifiedGeometry,
-)
-from ic.ledare.layout.routing.lowering.via_rows import (
-    OptionRows,
-    _joint_rows,
-    edge_bounds,
 )
 from ic.ledare.pdk import pdk as pdks
 
@@ -147,94 +134,6 @@ class SolvedBoundsTest(unittest.TestCase):
         _, drawn = drawn_alone(graph, pins, statement)
         x = {n: x for n, x, _ in drawn.points}
         self.assertEqual(x["vq"] - x["vp"], 140)
-
-
-class JointRowsTest(unittest.TestCase):
-    """A joint option's rows, solved: b at least 190 past a where choices c1
-    and c2 take option 1 each, else at least 5, b as low as it can be."""
-
-    def solved(
-        self,
-        taken: Mapping[str, int],
-        kept: Mapping[str, Sequence[int]],
-        barred: bool = False,
-    ) -> int:
-        c = Constraints(5)
-        c.add("$zero", "a", 0, "a at the origin")
-        c.add("a", "$zero", 0, "a at the origin")
-        c.add("a", "b", 5, "b past a")
-        c.objective["b"] = 1
-        rows = OptionRows({name: [[], [], []] for name in kept})
-        pick = {"c1": 1, "c2": 1}
-        if barred:
-            rows.barred.append((pick, "native metal"))
-        else:
-            rows.joint.append((pick, [("a", "b", 190, "both at 1", ())]))
-        out = {
-            name: {k: (f"$binary.cuts.{name}.{k}", []) for k in ks}
-            for name, ks in kept.items()
-        }
-        open_ = {name: options for name, options in out.items() if len(options) > 1}
-        binaries = [z for options in open_.values() for z, _ in options.values()]
-        joint = _joint_rows(c, rows, out, 1000)
-        one = [
-            Row(tuple((z, 1) for z, _ in options.values()), 1, 1, f"{name}: one")
-            for name, options in open_.items()
-        ]
-        chosen = [
-            Row(((open_[name][k][0], 1),), 1, 1, f"{name} takes {k}")
-            for name, k in taken.items()
-            if name in open_
-        ]
-        c.transient([*joint, *one, *chosen], binaries)
-        values = c.solve()
-        return values["b"] - values["a"]
-
-    def test_the_rows_hold_where_every_option_is_taken(self) -> None:
-        self.assertEqual(
-            self.solved({"c1": 1, "c2": 1}, {"c1": [0, 1], "c2": [0, 1]}), 190
-        )
-
-    def test_the_rows_are_relaxed_where_one_is_not(self) -> None:
-        for taken in ({"c1": 0, "c2": 1}, {"c1": 1, "c2": 0}, {"c1": 0, "c2": 0}):
-            with self.subTest(taken=taken):
-                self.assertEqual(self.solved(taken, {"c1": [0, 1], "c2": [0, 1]}), 5)
-
-    def test_a_choice_of_one_option_takes_it(self) -> None:
-        # c2 keeps option 1 alone: the rows hold where c1 takes 1; c2
-        # keeping 0 alone, never.
-        for taken, kept, distance in (
-            ({"c1": 1}, {"c1": [0, 1], "c2": [1]}, 190),
-            ({"c1": 0}, {"c1": [0, 1], "c2": [1]}, 5),
-            ({"c1": 1}, {"c1": [0, 1], "c2": [0]}, 5),
-            ({}, {"c1": [1], "c2": [1]}, 190),
-        ):
-            with self.subTest(taken=taken, kept=kept):
-                self.assertEqual(self.solved(taken, kept), distance)
-
-    def test_a_barred_combination_is_never_taken(self) -> None:
-        self.assertEqual(
-            self.solved({"c1": 1, "c2": 0}, {"c1": [0, 1], "c2": [0, 1]}, True), 5
-        )
-        with self.assertRaises(ConstraintError):
-            self.solved({"c1": 1, "c2": 1}, {"c1": [0, 1], "c2": [0, 1]}, True)
-        with self.assertRaisesRegex(UnspecifiedGeometry, "native metal"):
-            self.solved({}, {"c1": [1], "c2": [1]}, True)
-
-
-class EdgeBoundsTest(unittest.TestCase):
-    def test_a_pair_that_an_option_leaves_free_is_bound_by_none(self) -> None:
-        # Both options bound a to b, by 9 and 5: by 5 wherever either holds.
-        # One bounds a to c by 7, which the other leaves free: not at all,
-        # as 7 would bind the other. An option that bounds nothing leaves
-        # every pair free.
-        one = [("a", "b", 9, "one", ()), ("a", "c", 7, "one", ())]
-        other = [("a", "b", 5, "other", ())]
-        least = [("a", "b", 5, "other", ())]
-        self.assertEqual(edge_bounds([one, other]), least)
-        self.assertEqual(edge_bounds([other, one]), least)
-        self.assertEqual(edge_bounds([one]), one)
-        self.assertEqual(edge_bounds([one, []]), [])
 
 
 class ManyMembersTest(unittest.TestCase):

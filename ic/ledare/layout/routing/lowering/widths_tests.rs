@@ -253,7 +253,26 @@ fn a_matched_rail_array_preserves_capacity_and_fits_the_rail_height() {
     let meeting = [segment("w", "m2", "v", "j", 900)];
     let stated: BTreeSet<String> = ["w".into()].into();
     let rails: BTreeSet<String> = ["rail".into()].into();
-    for (height, matched) in [(1020, false), (1020, true), (500, false), (500, true)] {
+    // The via1 regions. Along the rail, a region is as wide as the 900 nm
+    // wire. Across it, it is as tall as the wire, but no taller than the
+    // rail. gf180mcuD's own inset of via1 is 60 nm, the end enclosure by
+    // m1 and by m2; the matched figure's is 120 nm. A matched region is
+    // therefore wider by 2 * (120 - 60) = 120 nm each way, 1020 nm, and
+    // then held to the rail's height across it. A plain region takes none
+    // of that widening:
+    // - 1020 nm rail, plain: 900 x min(900, 1020) = 900 x 900.
+    // - 1020 nm rail, matched: 1020 x min(1020, 1020) = 1020 x 1020.
+    // - 500 nm rail, plain: 900 x min(900, 500) = 900 x 500.
+    // - 500 nm rail, matched: 1020 x min(500 + 120, 500) = 1020 x 500.
+    // Widening the plain region too would make it 1020 x 1020 and 1020 x
+    // 500. Not holding the matched region to the rail after widening would
+    // make it 620 tall on the 500 nm rail.
+    for (height, matched, region) in [
+        (1020, false, (-450, -450, 450, 450)),
+        (1020, true, (-510, -510, 510, 510)),
+        (500, false, (-450, -250, 450, 250)),
+        (500, true, (-510, -250, 510, 250)),
+    ] {
         let mut terminals = Ordered::new();
         let rail = Rect::new(-5000, -height / 2, 5000, height / 2);
         terminals.insert("rail".into(), Shape::new("m1", rail, "a"));
@@ -275,6 +294,11 @@ fn a_matched_rail_array_preserves_capacity_and_fits_the_rail_height() {
             Some(&around),
         )
         .expect("rail window");
+        let found: Vec<(&str, Edges)> = regions
+            .iter()
+            .map(|(k, r)| (k.as_str(), (r.x0, r.y0, r.x1, r.y1)))
+            .collect();
+        assert_eq!(found, vec![("via1", region)], "{height} {matched}");
         let out = draw_arrays(&tech, "m2", &regions, around, vec!["m1".into()]);
         // The ordinary 900 nm region has 60 nm inset. A matched figure
         // adds 2*(120-60), giving 1020; its 120 nm inset leaves the same

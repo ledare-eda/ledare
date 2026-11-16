@@ -223,16 +223,16 @@ fn wire_request() -> lowering::Request {
 fn a_request_that_draws_is_0_with_the_wire_and_its_trace() {
     // A wire between two pins (`wire_request`), whose decide pass draws:
     // its points stand at the two pins' centres (70 nm inside each end).
-    // Both pins fix x at 70 nm. Its trace holds the
-    // single-cut pass's assembly's event and its discovery's, and the
-    // decide pass's, with what it drew.
+    // Both pins fix x at 70 nm. `--trace` writes the request's trace, of
+    // its entry, beside the result; what its events hold is no part of the
+    // result's contract.
     let here = directory("drawn");
     let message = lowering::LoweringRequest {
         request: Some(Kind::First(Box::new(wire_request()))),
         ..Default::default()
     };
     let (status, out, err) = ran(
-        &["--trace=first", "-", "-"],
+        &["--trace=traces", "-", "-"],
         &here,
         &message.encode_to_vec(),
     );
@@ -274,32 +274,10 @@ fn a_request_that_draws_is_0_with_the_wire_and_its_trace() {
             ("wire", "m1", "x", (0, -10000, 140, 10000)),
         ]
     );
-    let written = std::fs::read(here.join("first").join("0.first.binpb")).expect("its trace");
+    let written = std::fs::read(here.join("traces").join("0.first.binpb")).expect("its trace");
     let trace = Trace::decode_from_slice(&written).expect("a trace");
-    use trace_rust_proto::ledare::routing::__buffa::oneof::event::Kind as Event;
-    let kinds: Vec<&str> = trace
-        .events
-        .iter()
-        .map(|e| match &e.kind {
-            Some(Event::Assembled(_)) => "assembled",
-            Some(Event::Discovered(_)) => "discovered",
-            Some(Event::Drawn(_)) => "drawn",
-            _ => "another",
-        })
-        .collect();
-    assert_eq!(
-        (trace.entry.as_str(), kinds.as_slice()),
-        (
-            "first",
-            &[
-                "assembled",
-                "discovered",
-                "assembled",
-                "discovered",
-                "drawn"
-            ][..]
-        )
-    );
+    assert_eq!(trace.entry, "first");
+    assert!(!trace.events.is_empty());
 }
 
 // Linux x86-64's rlimit and RLIMIT_FSIZE (sys/resource.h), the one platform

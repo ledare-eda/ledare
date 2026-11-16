@@ -679,15 +679,9 @@ py_test(
     name = "metric_test",
     size = "small",
     srcs = ["metric_test.py"],
-    data = ["metric_cases.txtpb"],
     deps = [
-        ":cpsat",
         ":lowering",
-        ":metric_cases_py_pb2",
-        "//ic/ledare/layout",
         "//ic/ledare/layout/routing:ir",
-        "@pypi//numpy",
-        "@rules_python//python/runfiles",
     ],
 )
 
@@ -821,9 +815,8 @@ py_test(
 )
 
 # Two-cut vias either side of an axis over a via between them, whose
-# notches the lowering fills: the fill, the proof's lack of what nothing
-# fills and finish's check of it (notch_test), and DRC and LVS of the
-# specimen on each PDK.
+# notches the lowering fills: the fill and finish's check of it
+# (notch_test), and DRC and LVS of the specimen on each PDK.
 py_library(
     name = "notch_case",
     testonly = True,
@@ -846,7 +839,6 @@ py_test(
     size = "small",
     srcs = ["notch_test.py"],
     deps = [
-        ":in_process",
         ":lowering",
         ":notch_case",
         "//ic/ledare/layout",
@@ -2865,6 +2857,7 @@ py_test(
         ":lowering_py_pb2",
         "//ic/ledare/layout",
         "//ic/ledare/layout:errors",
+        "//ic/ledare/layout/routing",
         "//ic/ledare/layout/routing:graph_py_pb2",
         "//ic/ledare/layout/routing:ir",
         "//ic/ledare/layout/rows:placed_py_pb2",
@@ -2916,6 +2909,7 @@ py_test(
         ":lowering_py_pb2",
         "//ic/ledare/layout:cells",
         "//ic/ledare/layout:errors",
+        "//ic/ledare/layout/routing",
         "//ic/ledare/layout/routing:graph_py_pb2",
         "//ic/ledare/layout/routing:ir",
         "//ic/ledare/pdk",
@@ -2944,6 +2938,7 @@ py_test(
         "//ic/ledare/layout:cell_py_pb2",
         "//ic/ledare/layout:cells",
         "//ic/ledare/layout:errors",
+        "//ic/ledare/layout/routing",
         "//ic/ledare/layout/routing:graph_py_pb2",
         "//ic/ledare/layout/routing:ir",
         "//ic/ledare/layout/rows:placed_py_pb2",
@@ -3352,12 +3347,21 @@ rust_library(
     ],
 )
 
-# Holder areas across the full coordinate range, without generated requests.
+# Holder areas across the full coordinate range, and a native object's key
+# by its whole net's place where the net's name holds a dot, on gf180mcuD's
+# layers, read through the runfiles, without generated requests.
 rust_test(
     name = "graph_order_rust_test",
     size = "small",
     args = ["--test-threads=1"],
     crate = ":graph_order_rust",
+    data = ["//ic/ledare/pdk:gf180mcuD_descriptor_binpb"],
+    env = {"GF180MCUD": "$(rlocationpath //ic/ledare/pdk:gf180mcuD_descriptor_binpb)"},
+    deps = [
+        "//ic/ledare/pdk:pdk_rust_proto",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
 )
 
 # The metric's conflict as plain data, in Rust (proposals/lowering_in_rust.md,

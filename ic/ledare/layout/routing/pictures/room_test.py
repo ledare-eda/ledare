@@ -13,7 +13,6 @@ import dataclasses
 import math
 import unittest
 from collections.abc import Callable, Sequence
-from typing import Any
 from unittest import mock
 
 from ic.ledare import units
@@ -25,29 +24,19 @@ from ic.ledare.layout.layout import (
     Ordered,
     at_least,
     auto,
-    frame,
-    resistors,
     row,
     single_cuts,
     tap,
 )
-from ic.ledare.layout.routing import Design, lowered, segment_cases
+from ic.ledare.layout.routing import Design, lowered
 from ic.ledare.layout.routing.lowered import apply_lowering, lower, objects_of
-from ic.ledare.layout.routing.lowering import (
-    Object,
-    _cpsat,
-    assembly,
-    least_gaps,
-    results,
-)
-from ic.ledare.layout.routing.lowering.constraints import Constraints
-from ic.ledare.layout.routing.lowering.metric import ConstraintError, Room, RowGap
+from ic.ledare.layout.routing.lowering import Object
+from ic.ledare.layout.routing.lowering.metric import ConstraintError, RowGap
 from ic.ledare.layout.routing.pictures import (
     crossing_cases,
     derived_gaps,
     draw,
     expand,
-    frame_cases,
     mirror_x,
     parse,
 )
@@ -102,17 +91,6 @@ def _draw(pdk: pdks.Pdk, gaps: Sequence[Gap]) -> Layout:
     draw(layout, expansion, native)
     layout.finish()
     return layout
-
-
-def _framed(row_name: str = "alone", frame_name: str = "single") -> NativeRows:
-    """The segment fixture's two resistors, each in a one-row frame."""
-    pdk = pdks.load("gf180mcuD")
-    layout = Layout(segment_cases.prepare(pdk, "bend").block, pdk)
-    return layout.place_frames(
-        frame(frame_name, resistors("R0", name=row_name)),
-        frame("other", resistors("R1", name="second")),
-        align="bottom",
-    )
 
 
 def _refused(
@@ -512,62 +490,6 @@ class RoomTest(unittest.TestCase):
                 self.assertEqual(message.startswith(lead), leads, message)
                 self.assertIn("$row.tail >= pin.y", message)
 
-    def test_the_cells_edges_move_with_the_rows_at_the_top_and_bottom(self) -> None:
-        # A wire from the upper row's gate up to the cell's top edge, and one
-        # from vss's rail down to its bottom edge: each edge is beyond what
-        # is drawn before the lowering, which the top row, upper, and the
-        # bottom one, vss, set, so the lowering states each from that row's
-        # offset. (The edges bound nothing that the room's solve minimises,
-        # so where they stand changes no room: this pins what moves with
-        # the rows.)
-        pdk = pdks.load("gf180mcuD")
-        layout, native = _placed(pdk, (600, 600))
-        upper, _, vss = native.rows
-        assert vss.rail is not None
-        (gate, *_) = upper.sources("x", kind="gate")
-        d = Design("edges")
-        up = d.access("up", d.pin("gate", source=gate), layer="m2", side="up")
-        d.wire(
-            "to_top",
-            up.landing,
-            d.boundary("top", layer="m2", side="top"),
-            layer="m2",
-            direction="up",
-        )
-        rail = d.via(
-            "rail_via", bottom="m1", top="m2", at=d.pin("rail", source=vss.rail.name)
-        )
-        d.wire(
-            "to_bottom",
-            rail,
-            d.boundary("bottom", layer="m2", side="bottom"),
-            layer="m2",
-            direction="down",
-        )
-        graph = d.finish().graph()
-        with self.assertRaises(results.Built) as built:
-            assembly.lower(
-                lowered.request_of(
-                    layout.snapshot(),
-                    graph,
-                    native.pins,
-                    _layerless(native),
-                ),
-                graph,
-                native.pins,
-                _layerless(native),
-                build_only=True,
-                tech=Tech(pdk),
-            )
-        stated = [
-            (arguments[0], arguments[1])
-            for method, arguments in built.exception.made[0].added
-            if method == "add" and "shapes drawn before" in str(arguments[3])
-        ]
-        self.assertEqual(
-            sorted(stated), [("$bottom", "$row.vss"), ("$row.upper", "$top")]
-        )
-
     def test_the_latch_up_distance_keeps_the_rows_within_reach_of_their_tap(
         self,
     ) -> None:
@@ -948,274 +870,6 @@ class WidenedTest(unittest.TestCase):
         )
         with self.assertRaisesRegex(LayoutError, "drawn before the routing"):
             draw(layout, expansion, native)
-
-
-def _lowest(
-    native: NativeRows, *relations: tuple[str, str, int], hold: bool = True
-) -> Room | None:
-    """The room that ``relations`` (b >= a + distance, of the rows' offset
-    variables) need on ``native``'s rows, as the lowering finds it."""
-    constraints = Constraints(
-        5, {"$row." + r.declaration.name: r.offset for r in native.rows}
-    )
-    for a, b, distance in relations:
-        constraints.add(a, b, distance, f"{b} at least {distance} nm above {a}")
-    return least_gaps.lowest_room(
-        constraints,
-        len(constraints.added),
-        lambda _: ([], []),
-        lowered.rows_of(native),
-        hold=hold,
-    )
-
-
-class FramesRoomTest(unittest.TestCase):
-    def test_the_frames_span_reaches_down_to_their_lowest_envelope(self) -> None:
-        # TOP's frames, aligned at their tops, on the rows' own relations:
-        # the room's span, which it makes least, runs from the aligned rows
-        # down to the lowest of the frames' envelopes where it puts their
-        # rows, each frame's envelope below its lowest row's offset.
-        loaded = pdks.load("gf180mcuD")
-        case = frame_cases.CASES["top"]
-        native = case.place(Layout(case.block(loaded), loaded))
-        offsets = {"$row." + r.declaration.name: r.offset for r in native.rows}
-        offsets.update({"$frame." + f.name: f.offset for f in native.frames})
-        constraints = Constraints(5, offsets)
-        found: list[dict[str, int]] = []
-        least = Constraints.least
-
-        def recorded(self: Constraints, *args: Any) -> dict[str, int]:
-            values = least(self, *args)
-            found.append(values)
-            return values
-
-        with mock.patch.object(Constraints, "least", recorded):
-            room = least_gaps.lowest_room(
-                constraints,
-                len(constraints.added),
-                lambda _: ([], []),
-                lowered.rows_of(native),
-            )
-        assert room is not None and room.gaps is not None
-        (values,) = found
-        bottoms = []
-        for f in native.frames:
-            lowest = [r for r in native.rows if r.frame == f.name][-1]
-            at = values["$row." + lowest.declaration.name]
-            self.assertLess(f.envelope.y0, lowest.offset)
-            bottoms.append(f.envelope.y0 - lowest.offset + at)
-        self.assertEqual(values["$floor"], min(bottoms))
-
-
-class LowestRoomTest(unittest.TestCase):
-    """The room's solve on TRACK's rows, on relations of the rows' offsets
-    alone: upper's offset 1000 nm above vss's, more than placed."""
-
-    def native(self, gaps: Sequence[Gap]) -> NativeRows:
-        return _placed(pdks.load("gf180mcuD"), gaps)[1]
-
-    def test_a_free_gap_takes_the_room_that_a_pinned_one_would(self) -> None:
-        # Upper 1000 nm further above vss: held, the pinned gap between
-        # upper and tail stays, and the free one below takes the room;
-        # free, the room goes where each row is as low as it can be from
-        # the bottom up, to the upper gap, which the layout pins.
-        native = self.native((0, auto))
-        upper, _, vss = native.rows
-        need = upper.offset - vss.offset + 1000
-        held = _lowest(native, ("$row.vss", "$row.upper", need))
-        assert held is not None and held.gaps is not None
-        self.assertEqual([g.least - g.placed for g in held.gaps], [0, 1000])
-        self.assertTrue(held.widens)
-        free = _lowest(native, ("$row.vss", "$row.upper", need), hold=False)
-        assert free is not None and free.gaps is not None
-        self.assertEqual([g.least - g.placed for g in free.gaps], [1000, 0])
-        self.assertFalse(free.widens)
-
-    def test_the_span_is_the_least_before_each_row(self) -> None:
-        # upper + tail 2000 nm more than placed, as a sum (a reflection's
-        # kind of relation, which the metric solve decides): the least span
-        # lifts both rows 1000 nm, the lower gap taking it; tail as low as
-        # it can be first would lift upper 2000 nm.
-        native = self.native((auto, auto))
-        upper, tail, _ = native.rows
-        constraints = Constraints(
-            5, {"$row." + r.declaration.name: r.offset for r in native.rows}
-        )
-        for point, offset in (("a", "$row.upper"), ("b", "$row.tail")):
-            constraints.equal(offset, point, f"{point} with {offset}")
-        constraints.reflected(
-            "a", "b", upper.offset + tail.offset + 2000, "upper and tail", ()
-        )
-        room = least_gaps.lowest_room(
-            constraints,
-            len(constraints.added),
-            lambda _: ([], []),
-            lowered.rows_of(native),
-        )
-        assert room is not None and room.gaps is not None
-        self.assertEqual([g.least - g.placed for g in room.gaps], [0, 1000])
-
-    def test_a_room_that_no_gaps_give_names_its_conflict(self) -> None:
-        # Relations that no gaps meet, with a reflection's, which the metric
-        # solve decides: the room names some that can't hold, narrowed.
-        native = self.native((auto, auto))
-        constraints = Constraints(
-            5, {"$row." + r.declaration.name: r.offset for r in native.rows}
-        )
-        constraints.add("$zero", "a", 100, "a after the origin")
-        constraints.add("$zero", "b", 0, "b after the origin")
-        constraints.reflected("a", "b", 50, "a + b", ())
-        room = least_gaps.lowest_room(
-            constraints,
-            len(constraints.added),
-            lambda _: ([], []),
-            lowered.rows_of(native),
-        )
-        assert room is not None
-        self.assertIsNone(room.gaps)
-        assert room.conflict is not None
-        self.assertEqual(
-            sorted(row.reason for row in room.conflict.rows),
-            ["a + b", "a after the origin", "b after the origin"],
-        )
-
-    def test_a_room_that_the_box_decides_gives_no_gaps(self) -> None:
-        # A row's or frame's offset less t is 31000 or 35000 grid units, and
-        # y is t times 75000, or 2^16 by sixteen reflections, each point the
-        # image of the origin about the one before it: y within the box
-        # holds t to -28633 or -32768 at least, so that the offset's least,
-        # 2367 or 2232 units (within upper's latch-up reach of vss, 4056),
-        # is the box's, at which y stands beyond half of it, where nothing
-        # anchors it, and a drawing at those gaps finds y unanchored.
-        # Whether a point within half the box holds the room's values tells
-        # the two apart.
-        def times(constraints: Constraints) -> None:
-            constraints.summed((("y", 1), ("t", -75000)), 0, "y = 75000 t")
-
-        def reflected(constraints: Constraints) -> None:
-            for k in range(16):
-                before = f"x{k}" if k else "t"
-                after = f"x{k + 1}" if k < 15 else "y"
-                constraints.reflected_about(
-                    after, "$zero", before, f"{after} = 2 {before}"
-                )
-
-        for native in (self.native((auto, auto)), _framed()):
-            framed = bool(native.frames)
-            moved = "$frame.other" if framed else "$row.upper"
-            for factor, apart in ((times, 31000), (reflected, 35000)):
-                with self.subTest(framed=framed, factor=factor.__name__):
-                    constraints = Constraints(
-                        5,
-                        {
-                            **{
-                                "$row." + r.declaration.name: r.offset
-                                for r in native.rows
-                            },
-                            **{"$frame." + f.name: f.offset for f in native.frames},
-                        },
-                    )
-                    constraints.summed(
-                        ((moved, 1), ("t", -1)), apart * 5, "offset less t"
-                    )
-                    factor(constraints)
-                    room = least_gaps.lowest_room(
-                        constraints,
-                        len(constraints.added),
-                        lambda _: ([], []),
-                        lowered.rows_of(native),
-                    )
-                    assert room is not None
-                    self.assertIsNone(room.gaps)
-                    self.assertIsNone(room.conflict)
-                    where = "the rows and the frames" if framed else "the rows"
-                    self.assertEqual(
-                        room.describe(),
-                        f"The room between {where} could not be determined "
-                        "because its least gaps depend on the metric solver's "
-                        "box: at them, some coordinates stand only beyond half "
-                        "of it, where nothing anchors them. No gaps are "
-                        "recommended.",
-                    )
-
-    def test_a_room_of_differences_needs_a_witness_too(self) -> None:
-        # Upper 100 nm higher than placed, and bad.y at least half the box
-        # and a grid step, $top above it: only differences, whose least
-        # values hold every relation at once, but with bad.y beyond half
-        # the box, where nothing in a layout stands, so that a drawing at
-        # the room's gaps finds bad.y and $top unanchored. Without bad.y,
-        # the least values are the witness, and the room is the gaps.
-        native = self.native((auto, auto))
-        pins = {"$row." + r.declaration.name: r.offset for r in native.rows}
-        for far in (False, True):
-            with self.subTest(far=far):
-                constraints = Constraints(5, pins)
-                constraints.add(
-                    "$zero", "$row.upper", pins["$row.upper"] + 100, "more room"
-                )
-                if far:
-                    constraints.add(
-                        "$zero", "bad.y", (_cpsat.BOX // 2 + 1) * 5, "bad.y far up"
-                    )
-                    constraints.add("bad.y", "$top", 0, "bad.y within the top")
-                room = least_gaps.lowest_room(
-                    constraints,
-                    len(constraints.added),
-                    lambda _: ([], []),
-                    lowered.rows_of(native),
-                )
-                assert room is not None
-                if far:
-                    self.assertIsNone(room.gaps)
-                    self.assertIn("depend on the metric solver's box", room.describe())
-                else:
-                    assert room.gaps is not None
-                    self.assertEqual([g.least for g in room.gaps], [340, 160])
-
-    def test_a_room_whose_solve_is_unanchored_says_so(self) -> None:
-        # A row's or frame's offset at least half the box and a grid step:
-        # the room's own solve puts it beyond half the box, unanchored,
-        # which says nothing of whether some gaps would let the relations
-        # hold. A sum puts them in a metric solve.
-        pdk = pdks.load("gf180mcuD")
-        layout = Layout(segment_cases.prepare(pdk, "bend").block, pdk)
-        plain = layout.place_rows(
-            resistors("R0", name="upper"), resistors("R1", name="lower")
-        )
-        for native, unanchored in (
-            (plain, "['$row.upper']"),
-            (_framed(), "['$frame.other', '$width']"),
-        ):
-            framed = bool(native.frames)
-            moved = "$frame.other" if framed else "$row.upper"
-            with self.subTest(framed=framed):
-                constraints = Constraints(
-                    5,
-                    {
-                        **{"$row." + r.declaration.name: r.offset for r in native.rows},
-                        **{"$frame." + f.name: f.offset for f in native.frames},
-                    },
-                )
-                constraints.add(
-                    "$zero", moved, (_cpsat.BOX // 2 + 1) * 5, "far from the origin"
-                )
-                constraints.summed((("z", 1),), 0, "z at the origin")
-                room = least_gaps.lowest_room(
-                    constraints,
-                    len(constraints.added),
-                    lambda _: ([], []),
-                    lowered.rows_of(native),
-                )
-                assert room is not None
-                self.assertIsNone(room.gaps)
-                self.assertIsNone(room.conflict)
-                where = "the rows and the frames" if framed else "the rows"
-                self.assertEqual(
-                    room.describe(),
-                    f"The room between {where} could not be determined because "
-                    f"its solve is unanchored: nothing anchors {unanchored}. No "
-                    "gaps are recommended.",
-                )
 
 
 if __name__ == "__main__":

@@ -1119,19 +1119,43 @@ fn small_ordered<K: Clone + Eq + std::hash::Hash, V>(
     out
 }
 
+/// An old via1 cut's case of `larger_pad_position`: the arrays' rule as
+/// the solve holds it, and the lower end of v's available interval in x.
+struct OldCut {
+    clustered: Clusters,
+    low: i128,
+}
+
+/// The arrays' rule that holds via v apart, on via1, from the cuts drawn
+/// before the routing that the placed objects `holders` hold: via1's
+/// array space, 360 nm, and its reach and a grid step, 405 nm.
+fn arrays_holding(holders: &[&str]) -> Clusters {
+    let mut clustered = Clusters::default();
+    clustered.gaps.insert("via1".into(), (360, 405));
+    clustered.before.insert(
+        ("v".into(), "via1".into()),
+        results::Before {
+            holders: holders.iter().map(|h| h.to_string()).collect(),
+            crowded: false,
+        },
+    );
+    clustered
+}
+
 /// A local pad-side solve. The footprints describe one via's selected
-/// pad and a native rectangle; the metric's interval is the surrounding
-/// routing's available room. Classification uses the real native-piece
-/// relation, and only final feasibility/clearance is asserted.
+/// pad and a native rectangle, of via1 where `old_cuts` gives its case;
+/// the metric's interval is the surrounding routing's available room.
+/// Classification uses the real native-piece relation, and only final
+/// feasibility/clearance is asserted.
 fn larger_pad_position(
-    old_cuts: bool,
+    old_cuts: Option<OldCut>,
     joined: bool,
     cut_only: bool,
     coordinate_tie: bool,
     impossible: bool,
 ) -> Result<(i128, Way), via_rows::Error> {
     let tech = Tech::new(request_testing::descriptor("gf180mcuD")).unwrap();
-    let (layer, one, large, native) = if old_cuts {
+    let (layer, one, large, native) = if old_cuts.is_some() {
         (
             "via1",
             Rect::new(-130, -130, 130, 130),
@@ -1158,7 +1182,7 @@ fn larger_pad_position(
     };
     let base = sh(native);
     let mut fixed = placing::fixed("native", &base);
-    if !old_cuts {
+    if old_cuts.is_none() {
         let terminal = Shape::new(
             "m1",
             if joined {
@@ -1175,8 +1199,8 @@ fn larger_pad_position(
                 .remove(0);
     }
     let mut cs = Constraints::new(5, &[("v.y", 0)], metric::Native);
-    let (low, high) = if old_cuts {
-        (950, 2000)
+    let (low, high) = if let Some(old) = &old_cuts {
+        (old.low, 2000)
     } else {
         (
             if impossible { -700 } else { -1000 },
@@ -1195,23 +1219,13 @@ fn larger_pad_position(
         .unwrap();
     if !coordinate_tie {
         cs.objective
-            .insert("v.x".into(), if old_cuts { 1 } else { -1 });
+            .insert("v.x".into(), if old_cuts.is_some() { 1 } else { -1 });
     }
     let ways = small_ordered([(
         String::from("v"),
         small_ordered([(Way::X, vec![sh(large)]), (Way::One, vec![sh(one)])]),
     )]);
-    let mut clustered = Clusters::default();
-    if old_cuts {
-        clustered.gaps.insert("via1".into(), (360, 405));
-        clustered.before.insert(
-            ("v".into(), "via1".into()),
-            results::Before {
-                holders: BTreeSet::from(["native".into()]),
-                crowded: false,
-            },
-        );
-    }
+    let clustered = old_cuts.map(|old| old.clustered).unwrap_or_default();
     let pairs = sides::near_sides(
         &mut cs,
         &fps,
@@ -1289,22 +1303,61 @@ fn a_larger_selected_pad_keeps_unjoined_metal_and_held_old_cuts_clear() {
     // x <= -100-450-230 = -780. Its right side needs x>=780,
     // outside the available interval ending at 300. Maximal x is -780.
     assert_eq!(
-        larger_pad_position(false, false, true, false, false),
+        larger_pad_position(None, false, true, false, false),
         Ok((-780, Way::X))
     );
     // A native piece containing the routing's pin is joined, so it adds
     // no separation; the interval's own upper end, 300, remains feasible.
     assert_eq!(
-        larger_pad_position(false, true, true, false, false),
+        larger_pad_position(None, true, true, false, false),
         Ok((300, Way::X))
     );
     // Old cuts end at 0. The enlarged cut box reaches 650 left of v.
     // Its 260 pitch-space is below array space, requiring reach+grid=405:
     // x>=0+650+405=1055, rather than 950 (a merely 300 nm gap).
+    let held = OldCut {
+        clustered: arrays_holding(&["native"]),
+        low: 950,
+    };
     assert_eq!(
-        larger_pad_position(true, false, true, false, false),
+        larger_pad_position(Some(held), false, true, false, false),
         Ok((650 + 405, Way::X))
     );
+}
+
+#[test]
+fn a_larger_selected_pad_keeps_only_the_cut_space_from_an_old_cut_that_no_rule_holds() {
+    // The old cut, of placed object native, that the arrays' rule doesn't
+    // hold v apart from: where the solve holds no rule, or one that holds
+    // v apart from another object's cuts alone. The enlarged cut box,
+    // from 650 left of v, keeps via1's space, 260, from the cut's right
+    // edge at 0, not the rule's 405: x >= 0+650+260 = 910. Its left side,
+    // x+130 <= -260-260, is outside the interval, and y is fixed at 0,
+    // where the two overlap in y.
+    for clustered in [Clusters::default(), arrays_holding(&["array"])] {
+        // From 950, the box's left edge stands 300 from the cut, past its
+        // 260: the differences prove them apart, so the pad takes no side
+        // and v stands at the interval's lower end, 950, not 1055.
+        let old = OldCut {
+            clustered: clustered.clone(),
+            low: 950,
+        };
+        assert_eq!(
+            larger_pad_position(Some(old), false, true, false, false),
+            Ok((950, Way::X))
+        );
+        // From 800, the box could stand 150 from the cut: it takes the
+        // right side, at the cut's space, 910, between the interval's 800
+        // and the held rule's 1055.
+        let old = OldCut {
+            clustered,
+            low: 800,
+        };
+        assert_eq!(
+            larger_pad_position(Some(old), false, true, false, false),
+            Ok((650 + 260, Way::X))
+        );
+    }
 }
 
 #[test]
@@ -1314,7 +1367,7 @@ fn pad_sides_do_not_preempt_the_callers_coordinate_tie_when_cuts_are_pinned() {
     // keeps this result: a side binary must not win the tie before x.
     for pinned in [false, true] {
         assert_eq!(
-            larger_pad_position(false, false, pinned, true, false),
+            larger_pad_position(None, false, pinned, true, false),
             Ok((-1000, Way::X))
         );
     }
@@ -1327,11 +1380,11 @@ fn a_room_with_no_possible_side_is_excluded_and_fails_when_pinned() {
     // The one-cut pad reaches 180: at x=700 its gap from the
     // native edge at 100 is 420, above the required 230.
     assert_eq!(
-        larger_pad_position(false, false, false, false, true),
+        larger_pad_position(None, false, false, false, true),
         Ok((700, Way::One))
     );
     assert!(matches!(
-        larger_pad_position(false, false, true, false, true),
+        larger_pad_position(None, false, true, false, true),
         Err(via_rows::Error::Constraint(
             metric::Error::Constraint { .. }
         ))

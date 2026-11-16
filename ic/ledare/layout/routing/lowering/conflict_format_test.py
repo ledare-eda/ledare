@@ -2,7 +2,14 @@
 
 import unittest
 
-from ic.ledare.layout.routing.lowering.metric import Conflict, ConstraintError, Row
+from ic.ledare.layout.routing.lowering.metric import (
+    BINARY,
+    CHOICE,
+    Conflict,
+    ConstraintError,
+    Row,
+    _relation,
+)
 
 
 class ConflictFormatTest(unittest.TestCase):
@@ -196,6 +203,41 @@ class ConflictFormatTest(unittest.TestCase):
             text.split("\n")[0],
             "contradictory geometry constraints: this one can't hold:",
         )
+
+    def test_a_report_shows_rows_of_binaries_that_arent_options_whole(
+        self,
+    ) -> None:
+        # A choice's option shows the relation that it states there; a row
+        # of other binaries shows both bounds, each binary a term, as a
+        # length where its bounds are, as it is in a row of another unit,
+        # and a row of binaries alone as a count.
+        rows_and_texts = (
+            (
+                Row((("x", 1), (f"{CHOICE}k.1", -10)), -6, None, "option"),
+                "x >= 0.02 um (option 2)",
+            ),
+            (
+                Row((("p", 1), (f"{BINARY}0.1.2", -4)), 0, None, "place"),
+                f"p - 0.02 um {BINARY}0.1.2 >= 0 um",
+            ),
+            (
+                Row(
+                    (("p", 1), ("q", -1), (f"{BINARY}b", 21)),
+                    -85,
+                    -69,
+                    "shares",
+                    unit="in 0.16 um2",
+                ),
+                f"-85 <= p - q + 21 {BINARY}b <= -69 (in 0.16 um2)",
+            ),
+            (
+                Row(((f"{BINARY}a", 1), (f"{BINARY}b", 1)), 1, 1, "one"),
+                f"{BINARY}a + {BINARY}b = 1",
+            ),
+        )
+        for row, text in rows_and_texts:
+            with self.subTest(row=row.reason):
+                self.assertEqual(_relation(row, 0, 5), text)
 
 
 if __name__ == "__main__":

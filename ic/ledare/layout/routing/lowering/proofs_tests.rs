@@ -1301,6 +1301,62 @@ fn native_identity_follows_touching_metal_and_only_one_routing_hop() {
     assert!(matches!(&found[0].1, Lacking::Unseparated(u) if u.one_net));
 }
 
+/// Pin a's terminal on A, n's m1 from (0, 0) to (1000, 400); B, n's m1
+/// touching A's right edge at x = 1000; another net's m1 touching A's top
+/// edge at y = 400; and n's m2 over the whole of A.
+fn pin_piece_and_its_neighbours() -> Physical {
+    let mut scene = Physical::new("gf180mcuD");
+    scene.pin("a", Rect::new(100, 100, 300, 300), "n");
+    let a = Rect::new(0, 0, 1000, 400);
+    scene.base = vec![
+        Shape::new("m1", a, "n"),
+        Shape::new("m1", Rect::new(1000, 0, 1400, 2000), "n"),
+        Shape::new("m1", Rect::new(0, 400, 1000, 800), "other"),
+        Shape::new("m2", a, "n"),
+    ];
+    scene
+}
+
+#[test]
+fn a_pins_native_piece_takes_no_metal_of_another_net_or_layer() {
+    let scene = pin_piece_and_its_neighbours();
+    let joints = native_joints(
+        &scene.tech,
+        &scene.graph,
+        &scene.terminals,
+        &[],
+        &scene.base,
+    )
+    .expect("native conductors");
+    // A piece is the shapes of one net on one layer that touch, joined in
+    // turn. Pin a's terminal, n's on m1, lies on A, so A's piece joins a;
+    // B touches A, of its net and layer, so it is of that piece. The other
+    // net's m1 touches A too, but of another net it is a piece of its own,
+    // which holds no pin; n's m2 lies over A, but on m2, where no pin's
+    // terminal is, it is a piece of its own too.
+    let pin_a = BTreeSet::from(["a".to_string()]);
+    assert_eq!(
+        joints,
+        vec![pin_a.clone(), pin_a, BTreeSet::new(), BTreeSet::new()]
+    );
+}
+
+#[test]
+fn metal_over_a_pins_piece_on_another_layer_is_held_apart_from_the_pins_via() {
+    let scene = pin_piece_and_its_neighbours();
+    // v's m2 pad at pin a, joining a, touching n's m2 over A at x = 1000.
+    // That m2 joins no pin (the test above), so the two share no joint and
+    // the proof holds them m2's space apart, as two routed shapes of one
+    // net: touching, they lack it. Were n's m2 of A's piece through A
+    // below it, it would join a, the two would be one conductor, and
+    // touching, they would leave no gap to fill and lack nothing. The
+    // merged m2, (0, 0) to (1400, 400), has no corner to lack.
+    let pad = fixed_box("v", "m2", "n", (1000, 0, 1400, 400), &["a"]);
+    let found = scene.proof(&[pad], &[]);
+    assert_eq!(names(&found), vec![named_lack("v", "m2", UNHELD)]);
+    assert!(matches!(&found[0].1, Lacking::Unseparated(u) if u.one_net));
+}
+
 #[test]
 fn an_access_landing_can_join_another_native_piece_only_on_its_layer_and_net() {
     use graph_rust_proto::ledare::routing::{NativeAccess, native_access};
@@ -1345,6 +1401,56 @@ fn an_access_landing_can_join_another_native_piece_only_on_its_layer_and_net() {
             }
         );
     }
+}
+
+#[test]
+fn an_access_landing_joins_every_piece_of_its_pins_net_on_its_layer_and_no_other() {
+    use graph_rust_proto::ledare::routing::{NativeAccess, native_access};
+    // The escape lands pin p, n's on m1, at land. Four shapes are drawn
+    // before the routing, apart from each other, so each is a piece of its
+    // own: 0, n's m1 holding p; 1, n's m1 holding no pin; 2, other's m1;
+    // and 3, n's m2. The landing joins the pieces of p's net on p's layer,
+    // 0 and 1, so that the escape's pad there is one conductor with them.
+    // Piece 0 also joins p, whose terminal lies on it. Piece 2 is of
+    // another net and piece 3 on another layer, so neither joins anything.
+    // Landings keyed by layer alone would join piece 2 too; keyed by net
+    // alone, piece 3; joining only the pin's own piece would leave out
+    // piece 1.
+    let mut scene = Physical::new("gf180mcuD");
+    scene.pin("p", Rect::new(100, 100, 300, 300), "n");
+    scene.graph.nodes.push(via("land", "m1", "m2", None, None));
+    scene.graph.accesses.push(NativeAccess {
+        name: "escape".into(),
+        pin: "p".into(),
+        landing: "land".into(),
+        side: native_access::Side::UP.into(),
+        ..Default::default()
+    });
+    scene.base = vec![
+        Shape::new("m1", Rect::new(0, 0, 1000, 400), "n"),
+        Shape::new("m1", Rect::new(3000, 0, 4000, 400), "n"),
+        Shape::new("m1", Rect::new(0, 2000, 1000, 2400), "other"),
+        Shape::new("m2", Rect::new(3000, 2000, 4000, 2400), "n"),
+    ];
+    let joints = native_joints(
+        &scene.tech,
+        &scene.graph,
+        &scene.terminals,
+        &[],
+        &scene.base,
+    )
+    .expect("native conductors");
+    let joined =
+        |names: &[&str]| -> BTreeSet<String> { names.iter().map(|n| n.to_string()).collect() };
+    assert_eq!(
+        joints,
+        vec![
+            joined(&["land", "p"]),
+            joined(&["land"]),
+            joined(&[]),
+            joined(&[]),
+        ]
+    );
 }
 
 #[test]
@@ -1625,6 +1731,45 @@ fn diagonal_gaps_and_necks_are_checked_on_the_merged_metal() {
             .collect::<Vec<_>>(),
         vec![(CornerKind::Space, 0, space), (CornerKind::Width, 0, width)]
     );
+}
+
+#[test]
+fn a_diagonal_gap_that_the_nets_metal_covers_is_no_lack() {
+    let scene = Physical::new("gf180mcuD");
+    let (width, space, grid) = (
+        scene.tech.width("m1").unwrap(),
+        scene.tech.space("m1", None).unwrap(),
+        scene.tech.grid(),
+    );
+    // v's lower left corner a grid step inside the 3-4-5 boundary from u's
+    // upper right, (1000, 1000): sqrt(dx² + dy²) < space, a diagonal gap
+    // that the merged metal leaves, so the proof lacks u and v.
+    let (dx, dy) = (3 * space / 5 - grid, 4 * space / 5 - grid);
+    assert!(dx * dx + dy * dy < space * space);
+    let pair = joined_pair((1000 + dx, 1000 + dy, 2000 + dx, 2000 + dy));
+    assert_eq!(
+        names(&scene.proof(&pair, &[])),
+        vec![named_lack("u", "m1", "v")]
+    );
+    // w, of their conductor, from m1's width inside u's corner to m1's
+    // width past v's, holds both corners inside it, so the merged metal
+    // has no gap between them. Where w meets u, the two concave corners,
+    // (1000 - width, 1000) and (1000, 1000 - width), stand width·√2 apart,
+    // as do the two where it meets v: no neck under the width. No lack,
+    // whether w is routed or a fill.
+    let cover = metal(
+        "w",
+        (
+            1000 - width,
+            1000 - width,
+            1000 + dx + width,
+            1000 + dy + width,
+        ),
+        &["j"],
+    );
+    let routed: Vec<Footprint> = pair.iter().cloned().chain([cover.clone()]).collect();
+    assert_eq!(names(&scene.proof(&routed, &[])), vec![]);
+    assert_eq!(names(&scene.proof(&pair, &[cover])), vec![]);
 }
 
 #[test]

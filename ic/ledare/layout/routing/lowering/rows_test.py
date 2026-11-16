@@ -10,6 +10,7 @@ from types import MappingProxyType
 from typing import cast
 
 from ic.ledare.layout.geometry import Rect
+from ic.ledare.layout.routing.lowering.failures import Undetermined
 from ic.ledare.layout.routing.lowering.metric import (
     Conflict,
     ConstraintError,
@@ -167,6 +168,42 @@ class RoomTest(unittest.TestCase):
             f"{error}\n(a note)\nMore room between the rows would let them all "
             "hold, at the least upper to lower 445 nm (placed 160): "
             "Layout.place_rows's gaps=[445] nm, top to bottom.",
+        )
+
+
+class UndeterminedRoomTest(unittest.TestCase):
+    def test_a_room_that_its_solve_couldnt_determine_says_why_and_no_gaps(
+        self,
+    ) -> None:
+        # A room whose solve couldn't determine its gaps (`undetermined`)
+        # gives none, saying why, neither that some gaps would do nor that
+        # none would: where its least gaps depend on the box, or where its
+        # solve is unanchored, of the rows or of the rows and the frames.
+        box = (
+            "its least gaps depend on the metric solver's box: at them, some "
+            "coordinates stand only beyond half of it, where nothing anchors them"
+        )
+        unanchored = "its solve is unanchored: nothing anchors ['$row.upper']"
+        for why, said in (
+            (Undetermined(), box),
+            (Undetermined(("$row.upper",)), unanchored),
+        ):
+            for framed, where in (
+                (False, "the rows"),
+                (True, "the rows and the frames"),
+            ):
+                with self.subTest(said=said, framed=framed):
+                    room = Room(None, framed=framed, undetermined=why)
+                    self.assertEqual(
+                        room.describe(),
+                        f"The room between {where} could not be determined because "
+                        f"{said}. No gaps are recommended.",
+                    )
+        # Without it, a room of no gaps and no conflict says that no gaps
+        # would let them hold, which an undetermined room mustn't say.
+        self.assertEqual(
+            Room(None).describe(),
+            "More room between the rows wouldn't let them all hold.",
         )
 
 

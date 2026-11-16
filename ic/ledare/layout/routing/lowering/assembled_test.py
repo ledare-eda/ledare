@@ -19,8 +19,8 @@ from google.protobuf import text_format
 from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.errors import LayoutError
 from ic.ledare.layout.geometry import Rect
-from ic.ledare.layout.routing import graph_pb2
-from ic.ledare.layout.routing.lowering import graph_footprints, lower, lowering_pb2
+from ic.ledare.layout.routing import graph_pb2, lowered
+from ic.ledare.layout.routing.lowering import graph_footprints, lowering_pb2
 from ic.ledare.pdk import pdk as pdks
 
 TESTDATA = Path(__file__).parent / "testdata"
@@ -47,7 +47,7 @@ class AccessTest(unittest.TestCase):
             m.graph.accesses.add(
                 name="acc", pin="pa", landing="nowhere", side=graph_pb2.NativeAccess.UP
             )
-            result = lower.lowered(lowering_pb2.LoweringRequest(first=m))
+            result = lowered.result_of(lowering_pb2.LoweringRequest(first=m))
             with self.subTest(pdk=pdk):
                 self.assertEqual(
                     result.failure.refused.kind, lowering_pb2.Refused.REQUEST
@@ -61,7 +61,7 @@ class AccessTest(unittest.TestCase):
         m.graph.accesses.add(
             name="acc", pin="nothing", landing="nowhere", side=graph_pb2.NativeAccess.UP
         )
-        result = lower.lowered(lowering_pb2.LoweringRequest(first=m))
+        result = lowered.result_of(lowering_pb2.LoweringRequest(first=m))
         self.assertEqual(
             result.failure.refused.text,
             "acc: access needs a native pin, via and vertical side",
