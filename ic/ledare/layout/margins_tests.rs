@@ -58,7 +58,7 @@ fn layers(tech: &Tech) -> Vec<String> {
 }
 
 #[test]
-fn every_layer_keeps_what_the_python_gives() {
+fn every_layer_keeps_its_abutment_margin_independent_of_shape_size() {
     // A shape of each layer and cut ten of its least widths long, and one
     // 30 um square, and one of a layer that the descriptor lacks, which
     // keeps nothing: the margins that abutment.py gives, which wide metal
@@ -131,7 +131,7 @@ fn a_bottom_plate_keeps_what_its_capacitor_needs() {
 }
 
 #[test]
-fn a_grid_of_nothing_is_the_pythons_division_by_zero() {
+fn a_zero_grid_is_refused_only_where_a_margin_needs_snapping() {
     // The half of a layer's space snaps to the grid, which a grid of 0
     // can't, where the Python raises ZeroDivisionError; a layer of no
     // spacing needs no grid.

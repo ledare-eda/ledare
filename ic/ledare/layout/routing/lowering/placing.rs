@@ -51,12 +51,14 @@ pub struct Region {
 }
 
 impl Region {
-    /// A rectangle `w` by `h` about the origin, from `(-w // 2, -h // 2)`
+    /// A rectangle `w` by `h` about the origin, from `(-(w // 2), -(h // 2))`
     /// to `(w - w // 2, h - h // 2)`, `//` rounding down (`floor_div_wide`).
+    /// This ideal bound is not snapped; drawing callers account for that
+    /// displacement before adding an inset or enclosure.
     pub fn about(w: i128, h: i128) -> Region {
         Region {
-            x0: floor_div_wide(-w, 2),
-            y0: floor_div_wide(-h, 2),
+            x0: -floor_div_wide(w, 2),
+            y0: -floor_div_wide(h, 2),
             x1: w - floor_div_wide(w, 2),
             y1: h - floor_div_wide(h, 2),
         }

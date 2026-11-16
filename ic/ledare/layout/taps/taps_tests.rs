@@ -278,7 +278,7 @@ fn the_drawing_reads_n_type_diffusion_before_n_type_taps() {
 }
 
 #[test]
-fn a_window_grown_empty_is_python_s_error() {
+fn a_window_grown_empty_reports_its_edges() {
     let distances = drawn(vec![], vec![], vec![r(0, 0, 10, 10)]);
     assert_eq!(
         distances

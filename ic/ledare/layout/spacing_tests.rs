@@ -92,7 +92,7 @@ fn the_capacitors_spaces_keep_the_order_in_which_their_rules_find_them() {
 }
 
 #[test]
-fn a_plates_problems_are_written_as_python_wrote_them() {
+fn plate_checks_report_straddling_shapes_and_keep_problem_order() {
     let tech = sky130(|_| {});
     let shapes = [
         shape("capm", 0, 0, 10_000, 10_000, "top"),

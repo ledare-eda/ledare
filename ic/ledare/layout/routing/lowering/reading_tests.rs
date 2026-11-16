@@ -58,7 +58,9 @@ fn read_text(m: &lowering::Request) -> String {
         .and_then(|r| rows_held(&req, &r.graph, &req.pins, &r.objects, true).map(|h| (r, h)));
     let (r, h) = match found {
         Ok(found) => found,
-        Err(Error::Layout(text)) => return format!("refused LayoutError: {text}"),
+        Err(Error::Layout(text) | Error::Unwritable(text)) => {
+            return format!("refused LayoutError: {text}");
+        }
         Err(Error::RunCycle) => {
             return format!(
                 "refused ConstraintError: {}",
@@ -312,7 +314,7 @@ const EXPECTED: &[(&str, &str)] = &[
 ];
 
 #[test]
-fn a_lowering_reads_its_graph_on_its_request_as_the_python_reads_it() {
+fn reading_binds_graph_nodes_tracks_and_native_geometry() {
     let cases = cases();
     assert_eq!(cases.len(), EXPECTED.len());
     for ((name, pdk, edit), (expected_name, expected)) in cases.into_iter().zip(EXPECTED) {

@@ -101,6 +101,7 @@ impl From<reading::Error> for Error {
     fn from(error: reading::Error) -> Error {
         match error {
             reading::Error::Layout(text) => Error::Layout(text),
+            reading::Error::Unwritable(text) => Error::Metric(metric::Error::Unwritable(text)),
             // The graph's straight runs in a cycle: a ConstraintError that
             // the lowering raises before it makes its constraints.
             reading::Error::RunCycle => Error::Constraint {
@@ -695,12 +696,14 @@ fn decided_pass(
         }
     }
     // The decision names the client's rows and frames; their offsets'
-    // variables are the lowering's own.
+    // variables are the lowering's own. `held_rows` registers each free
+    // row's and frame's variable in the constraints, and a successful solve
+    // gives a coordinate for each registered variable.
     let free: HashSet<&str> = held_rows.free_rows.iter().map(String::as_str).collect();
     let at = |variable: &str| -> i128 {
         *decided
             .get(variable)
-            .unwrap_or_else(|| panic!("KeyError: '{variable}'"))
+            .unwrap_or_else(|| panic!("the decide pass omits row or frame variable {variable}"))
     };
     let (mut row_offsets, mut frame_offsets) = (Ordered::new(), Ordered::new());
     for r in held_rows.placed.iter().flat_map(|p| &p.rows) {
@@ -788,6 +791,7 @@ fn solved<S: Solver + Clone>(
         // shape on the side of it that the graph's order takes first, left,
         // right, below, above, before the coordinates.
         let mut side_ties: Vec<String> = Vec::new();
+        // `near` is discovered only for pads of `how.choices`' vias.
         for (i, pair) in near.iter().enumerate() {
             // The via's last choice, where more than one names it.
             let c = how
@@ -795,7 +799,7 @@ fn solved<S: Solver + Clone>(
                 .iter()
                 .rev()
                 .find(|c| c.members.iter().any(|(v, _)| *v == pair.via))
-                .unwrap_or_else(|| panic!("KeyError: '{}'", pair.via));
+                .unwrap_or_else(|| panic!("nearby via {} has no cut choice", pair.via));
             let k = *chosen.get(c.name.as_str()).expect("a chosen option");
             if pair.ways.contains(&way(&c.options[k])) {
                 let binaries = sides::side_choice(
@@ -972,17 +976,19 @@ fn moved_with_rows(
     if !(dry && !held_rows.free_rows.is_empty()) {
         return Ok(found);
     }
+    // Both maps come from `held_rows`: every free variable has its placed
+    // offset and is registered for a coordinate in the successful solve.
     let moved: HashMap<String, i128> = held_rows
         .free_rows
         .iter()
         .map(|n| {
             let at = coordinates
                 .get(n.as_str())
-                .unwrap_or_else(|| panic!("KeyError: '{n}'"));
+                .unwrap_or_else(|| panic!("moving row or frame {n} has no coordinate"));
             let placed = held_rows
                 .rows_at
                 .get(n.as_str())
-                .unwrap_or_else(|| panic!("KeyError: '{n}'"));
+                .unwrap_or_else(|| panic!("moving row or frame {n} has no placed offset"));
             (n.clone(), at - i128::from(*placed))
         })
         .collect();

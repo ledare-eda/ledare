@@ -1915,11 +1915,16 @@ fn metals(tech: &Tech) -> &[String] {
 
 /// Why `statement`'s layers aren't metals that a width sizes on `tech`:
 /// each from the second metal up; None if they are, or if it names none
-/// (`layers_problem`). Panics where Python raises
-/// ([`checked_layers_problem`]).
+/// (`layers_problem`). A descriptor with no metals cannot size a named
+/// layer; the lowering refuses it here. The Python extension uses
+/// [`checked_layers_problem`] to preserve its exception interface.
 pub fn layers_problem(tech: &Tech, statement: &Widened) -> Option<String> {
-    checked_layers_problem(tech, statement)
-        .unwrap_or_else(|NoMetals| panic!("IndexError: {}", NoMetals::WORDS))
+    checked_layers_problem(tech, statement).unwrap_or_else(|NoMetals| {
+        Some(format!(
+            "{statement}: {}'s descriptor has no metals",
+            tech.name()
+        ))
+    })
 }
 
 /// That `tech` has no metals, where the Python read its first, as a width
@@ -2398,9 +2403,18 @@ impl Arithmetic {
         }
     }
 
-    /// Panics in Python's words, as the lowering's callers do.
+    /// A violated arithmetic invariant. The lowering's coverage reads
+    /// nonempty channels of nonempty rectangles, bounds covered unions in
+    /// 128 bits before reading shares, and divides positive gate areas.
+    /// Its shares are finite; arbitrary quotients use `checked_quotient`.
     fn raise(self) -> ! {
-        panic!("{}: {self}", self.class())
+        match self {
+            Arithmetic::ZeroDivision => panic!("gate coverage needs a nonzero denominator"),
+            Arithmetic::Empty => panic!("gate coverage needs at least one member"),
+            Arithmetic::Overflow(words) => {
+                panic!("gate coverage arithmetic is out of range: {words}")
+            }
+        }
     }
 }
 

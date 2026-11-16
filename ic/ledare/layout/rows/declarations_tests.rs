@@ -26,7 +26,7 @@ fn transistors(left: &[&str], right: Option<&[&str]>) -> Transistors {
 }
 
 #[test]
-fn a_pattern_splits_at_pythons_whitespace() {
+fn a_pattern_splits_at_whitespace_including_information_separators() {
     // The separators U+001C to U+001F are Python's whitespace, not Rust's;
     // a zero-width space is neither's.
     assert_eq!(

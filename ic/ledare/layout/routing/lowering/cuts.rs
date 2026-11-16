@@ -521,9 +521,10 @@ fn contact<'t>(
     // A via's stack holds a cut: the reading refuses a via whose layers
     // aren't ordered.
     let cut = &tech.pdk().layout.cuts[*tech.stack(&via.bottom, &via.top)?.first().expect("a cut")];
+    // `proofs::checked` derives a net for every via before cuts are filled.
     let net = nets
         .get(via.name.as_str())
-        .unwrap_or_else(|| panic!("KeyError: {}", python_format::repr(&via.name)));
+        .unwrap_or_else(|| panic!("via {} has no net", python_format::repr(&via.name)));
     let own: Vec<usize> = given
         .routed_on(&cut.name)
         .iter()
@@ -841,8 +842,9 @@ fn shrink(contact: &Contact<'_>, i: usize, filled: &mut Filled, metal: &mut Meta
 /// within 64 bits: the one cut stands within its via's pads, which are
 /// drawn by `least` on this layer and which the proof holds within the
 /// decks' 32 bits before the cuts are filled (the crate `proofs`'
-/// `corners`). Panics where a figure below 0 empties it, as no rectangle is
-/// empty.
+/// `corners`). No replacement can empty a shape, even with `least` below
+/// zero: the one cut is square, so either positive span is replaced only
+/// by a strictly larger `need`.
 fn on_line(shapes: &[Rect], cut: &Rect, least: i64) -> Vec<Rect> {
     let wide = i128::from;
     let need = wide(cut.x1) - wide(cut.x0) + 2 * wide(least);

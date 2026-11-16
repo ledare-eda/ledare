@@ -72,8 +72,10 @@ pub enum Error {
     /// the 64 bits in which the solve holds a difference, a bound or a
     /// coefficient, in its words (the crate `constraints`' `add` and `row`).
     Refused(String),
-    /// An Unwritable, a LayoutError that ends the lowering: a conflict whose
-    /// text can't be written, refused where its error is made (`Error::of`),
+    /// An Unwritable, a LayoutError that ends the lowering: a request value
+    /// that cannot be represented (a summed coefficient or a named width
+    /// layer on a descriptor with no metals), or a conflict whose text
+    /// can't be written, refused where its error is made (`Error::of`),
     /// which every handler that goes on from a refusal raises again, as it
     /// raises a work limit again, and which the entries give as the refusal
     /// in its words (lowering.proto's `Refused`, of kind REQUEST).
@@ -485,9 +487,13 @@ impl Arrays {
             for (column, k) in summed {
                 if k != 0 {
                     columns.push(i32::try_from(column).expect("a column of 32 bits"));
-                    // Where the sum passes 64 bits, this panics, a fault.
-                    coefficients
-                        .push(i64::try_from(k).expect("Python int too large to convert to C long"));
+                    // Request-derived coefficients pass `constraints::row`,
+                    // which refuses a summed coefficient past 64 bits;
+                    // fixed rows use only coefficients of magnitude <= 2.
+                    // A sum past this bound is therefore an internal fault.
+                    coefficients.push(
+                        i64::try_from(k).expect("a row's summed coefficient must fit in 64 bits"),
+                    );
                 }
             }
             starts.push(i64::try_from(columns.len()).expect("a count of 64 bits"));

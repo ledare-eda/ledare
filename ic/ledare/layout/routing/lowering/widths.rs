@@ -24,6 +24,8 @@ use tech::Tech;
 #[derive(Clone, Debug, PartialEq)]
 pub enum Error {
     Layout(String),
+    /// A named layer that the descriptor has no metals to represent.
+    Unwritable(String),
     Rules(tech::Error),
     Draw(devices::Error),
 }
@@ -43,7 +45,7 @@ impl From<devices::Error> for Error {
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Error::Layout(message) => f.write_str(message),
+            Error::Layout(message) | Error::Unwritable(message) => f.write_str(message),
             Error::Rules(error) => write!(f, "{error}"),
             Error::Draw(error) => write!(f, "{error}"),
         }
@@ -245,11 +247,21 @@ fn widths_by_net(
             request.stated,
             &statement,
         ) {
-            return Err(Error::Layout(if wrong.starts_with(&what) {
+            let text = if wrong.starts_with(&what) {
                 wrong
             } else {
                 format!("{what}: {wrong}")
-            }));
+            };
+            // The no-metals refusal ends room searches too: moving rows
+            // cannot supply a named layer's missing descriptor metals.
+            // Other existing width refusals keep their search behavior.
+            return Err(
+                if !request.frozen && tech.pdk().layout.metals.is_empty() && !w.layers.is_empty() {
+                    Error::Unwritable(text)
+                } else {
+                    Error::Layout(text)
+                },
+            );
         }
     }
     Ok(by_net)

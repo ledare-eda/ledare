@@ -13,8 +13,9 @@
 //! It takes each distance, total and bound exact, in 128 bits, and holds
 //! each difference, bound and coefficient in the 64 bits of the solve,
 //! refusing one past them where it would hold it, before anything holds or
-//! drops it, in its own words (`Error::Refused`): a value derived from the
-//! request that the lowering doesn't take (decisions/authored_routing.md,
+//! drops it, in its own words (`Error::Refused`, or `Unwritable` for a
+//! final summed coefficient, which ends room searches too): a value
+//! derived from the request that the lowering doesn't take (decisions/authored_routing.md,
 //! "The lowering's requests and its results ... are messages ..."). A row
 //! of the solve that the lowering makes elsewhere is made by [`row`], which
 //! refuses it alike. What it gives back, a path's length, a bound, a
@@ -169,10 +170,10 @@ fn difference_refused(a: &str, b: &str, value: i128, unit: &str, reason: &str) -
 }
 
 /// A row of the solve, its terms, bounds and words, refused where a
-/// coefficient or a bound of it passes the 64 bits in which the solve holds
-/// a row, the first in its order, in its own words: each row that the
-/// lowering makes is made so, where it makes it, before anything holds or
-/// drops it.
+/// coefficient, its final sum by variable, or a bound passes the 64 bits
+/// in which the solve holds a row, the first in its order, in its own
+/// words: each row that the lowering makes is made so, where it makes it,
+/// before anything holds or drops it.
 pub fn row(
     terms: Vec<(String, i128)>,
     lower: i128,
@@ -185,6 +186,20 @@ pub fn row(
     for (name, k) in &terms {
         if !in_64_bits(*k) {
             return Err(Error::Refused(format!(
+                "{reason}: {name}'s coefficient {k}, past the 64 bits in which the solve \
+                 holds a row"
+            )));
+        }
+    }
+    // The native matrix has one coefficient per variable. Check its sum
+    // after all terms, since intermediate sums may pass 64 bits and cancel.
+    let mut summed: Ordered<&str, i128> = Ordered::new();
+    for (name, k) in &terms {
+        *summed.setdefault(name.as_str(), || 0) += k;
+    }
+    for (name, k) in summed.iter() {
+        if !in_64_bits(*k) {
+            return Err(Error::Unwritable(format!(
                 "{reason}: {name}'s coefficient {k}, past the 64 bits in which the solve \
                  holds a row"
             )));

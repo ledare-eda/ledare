@@ -780,11 +780,13 @@ pub fn selected<S: Solver + Clone>(
         if held.iter().any(|h| routing_ir::same_order(h, order)) {
             continue;
         }
+        // `graph_rows::graph_orders` has refused unknown or empty order items
+        // before the arrays' selection restates any of their differences.
         let touches = order.items.iter().any(|item| {
             spaces
                 .extents
                 .get(item.as_str())
-                .unwrap_or_else(|| panic!("KeyError: '{item}'"))
+                .unwrap_or_else(|| panic!("ordered object {item} has no extents"))
                 .iter()
                 .any(|f| vias.contains(&f.owner))
         });

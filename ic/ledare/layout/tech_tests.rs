@@ -87,7 +87,7 @@ fn a_grid_of_0_snaps_nothing() {
 }
 
 #[test]
-fn divisions_round_down_as_pythons() {
+fn division_floors_at_every_sign() {
     for (a, b, quotient) in [
         (7, 5, 1),
         (-7, 5, -2),
@@ -199,7 +199,7 @@ fn a_space_below_every_step_has_no_step() {
 }
 
 #[test]
-fn the_well_space_is_asked_in_pythons_order_and_its_error_kept() {
+fn the_well_space_checks_base_then_each_combination_and_keeps_errors() {
     let tech = tap_rules(vec![
         rule(5000, &[(0, 10_000), (1000, 20_000)]),
         rule(9000, &[(0, 15_000), (2000, 30_000)]),

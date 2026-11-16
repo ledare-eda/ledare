@@ -36,7 +36,7 @@ fn drawn(seed: u32) -> Drawn {
 }
 
 #[test]
-fn the_numbers_are_pythons() {
+fn seeded_mt19937_bits_ranges_integers_and_floats_keep_draw_order() {
     let expected: [(u32, Drawn); 4] = [
         (
             0,
@@ -85,7 +85,7 @@ fn the_numbers_are_pythons() {
 }
 
 #[test]
-fn ranges_as_wide_as_64_bits_are_pythons() {
+fn full_width_ranges_keep_rejection_draw_order() {
     // A step as long as i64's greatest, from its least, and ranges at its
     // ends, whose width or bound passes 64 bits, each followed by a draw of
     // 32 bits that shows as many words drawn: as CPython 3.12 drew them.
@@ -128,7 +128,7 @@ fn ranges_as_wide_as_64_bits_are_pythons() {
 }
 
 #[test]
-fn draws_wider_than_a_word_are_pythons() {
+fn multiword_draws_use_low_words_first_and_drop_unused_low_bits() {
     // Bits of more than one word, the least significant first, the last
     // word's low bits dropped, and ranges that ask for them: 2^32 numbers,
     // which ask for 33 bits, 2^33, every i64, and `randint` of every i64,
@@ -161,6 +161,6 @@ fn draws_wider_than_a_word_are_pythons() {
 
 #[test]
 #[should_panic(expected = "empty range")]
-fn an_empty_range_panics_as_python_raises() {
+fn an_empty_range_panics() {
     Random::new(0).randrange(5, 5, 1);
 }

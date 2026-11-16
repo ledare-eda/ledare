@@ -119,6 +119,7 @@ impl From<widths::Error> for Error {
     fn from(error: widths::Error) -> Error {
         match error {
             widths::Error::Layout(text) => Error::Layout(text),
+            widths::Error::Unwritable(text) => Error::Constraint(metric::Error::Unwritable(text)),
             widths::Error::Rules(error) => Error::Rules(error),
             widths::Error::Draw(error) => Error::from(error),
         }
@@ -340,7 +341,7 @@ fn names(of: &[&str]) -> Vec<String> {
 /// holds every node's.
 fn of<'m, V>(map: &'m Ordered<String, V>, name: &str) -> &'m V {
     map.get(name)
-        .unwrap_or_else(|| panic!("{name}, a KeyError in the Python"))
+        .unwrap_or_else(|| panic!("the checked graph has no value for {name}"))
 }
 
 /// A via's pads as the rules draw them, of no known source
@@ -1630,9 +1631,16 @@ fn extents(
         .filter(|f| !local_segments.contains_key(f.owner.as_str()))
         .chain(local_segments.iter().map(|(_, f)| f));
     for f in routed {
+        // A routed footprint belongs to a checked node or segment, each
+        // initialized in `extents` from `read.names` above.
         extents
             .get_mut(f.owner.as_str())
-            .unwrap_or_else(|| panic!("{}, a KeyError in the Python", f.owner))
+            .unwrap_or_else(|| {
+                panic!(
+                    "footprint owner {} is absent from the checked graph",
+                    f.owner
+                )
+            })
             .push(f.clone());
     }
     for n in &read.graph.nodes {

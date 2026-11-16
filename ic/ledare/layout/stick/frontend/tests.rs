@@ -245,7 +245,7 @@ fn strings_print_as_json_writes_them() {
 }
 
 #[test]
-fn escapes_read_as_python_reads_them() {
+fn string_escapes_decode_hex_octal_and_unicode_values() {
     let text = file(
         "",
         "        require(True, why = \"\\ufffd \\u00e9 \\\\ud800\"),\n        \

@@ -201,8 +201,8 @@ pub fn across_rows(conflict: &Conflict, framed: bool) -> bool {
 /// `frames_room`: a conflict, the room of none; what leaves the gaps
 /// undetermined, the room of none that says why; geometry that the
 /// accesses' bounds leave unspecified, the room of none; a work limit, the
-/// budget run out among them, and a conflict whose text can't be written
-/// (`Unwritable`), raised, as the rules' failure is; and any other refusal
+/// budget run out among them, and an unrepresentable request value or
+/// conflict text (`Unwritable`), raised, as the rules' failure is; any other refusal
 /// of the solve's, no room.
 fn unsolved(error: Error, framed: bool) -> Result<Option<Room>, Failed> {
     let none = |conflict: Option<Conflict>, undetermined: Option<Undetermined>| Room {
@@ -346,7 +346,11 @@ pub fn lowest_room<S: Solver + Clone>(
     let mut at: HashMap<&str, i128> = lowest.iter().map(|(n, v)| (n.as_str(), *v)).collect();
     let last = rows.last().expect("two rows");
     at.insert(names[names.len() - 1].as_str(), i128::from(last.offset));
-    let value = |name: &str| *at.get(name).unwrap_or_else(|| panic!("KeyError: '{name}'"));
+    // `lowest` returns each named row but the last, placed explicitly above.
+    let value = |name: &str| {
+        *at.get(name)
+            .unwrap_or_else(|| panic!("the least room omits row or frame variable {name}"))
+    };
     let mut gaps = Vec::new();
     for (upper, lower, u, v, loose) in pairs() {
         let between = format!("{} to {}", upper.name, lower.name);
@@ -633,10 +637,11 @@ fn frames_gaps(
     values: &HashMap<String, i128>,
 ) -> Result<(Vec<RowGap>, Vec<FrameGap>), Failed> {
     let rows = &placed.rows;
+    // The room's solve registers every row and frame variable in `names`.
     let value = |name: &str| {
         *values
             .get(name)
-            .unwrap_or_else(|| panic!("KeyError: '{name}'"))
+            .unwrap_or_else(|| panic!("the least room omits row or frame variable {name}"))
     };
     let mut gaps = Vec::new();
     for (&(u, v), loose) in placed.adjacent().iter().zip(stated_free(placed)) {

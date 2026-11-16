@@ -11,6 +11,32 @@ use super::*;
 
 use buffa::Message;
 
+#[test]
+fn a_region_has_its_requested_size_with_an_odd_extra_nm_on_the_positive_side() {
+    // Split each dimension into floor(n / 2) below the origin and the
+    // remainder above it. Odd, unequal dimensions distinguish negating
+    // before division (-5 // 2 = -3) from after it (-(5 // 2) = -2),
+    // and distinguish truncating both ends or exchanging the axes.
+    assert_eq!(
+        Region::about(5, 7),
+        Region {
+            x0: -2,
+            y0: -3,
+            x1: 3,
+            y1: 4
+        }
+    );
+    assert_eq!(
+        Region::about(8, 3),
+        Region {
+            x0: -4,
+            y0: -1,
+            x1: 4,
+            y1: 2
+        }
+    );
+}
+
 fn shape(layer: &str, rect: (i64, i64, i64, i64), net: &str) -> Shape {
     Shape::new(layer, Rect::new(rect.0, rect.1, rect.2, rect.3), net)
 }
@@ -255,7 +281,7 @@ fn a_root_rounds_to_the_nearest_whole_nm() {
 }
 
 #[test]
-fn offsets_and_the_extent_past_64_bits_are_the_pythons() {
+fn offsets_and_extent_are_exact_past_64_bits() {
     // A shape at the left edge of 64 bits moving with its row and its frame,
     // whose offsets pass 64 bits, each edge less its row's or frame's
     // offset, -2^63 - 5 and so on; and the extent of a shape across all of
@@ -279,7 +305,7 @@ fn offsets_and_the_extent_past_64_bits_are_the_pythons() {
 }
 
 #[test]
-fn two_rectangles_face_each_other_as_the_pythons() {
+fn facing_rectangles_report_space_and_common_extent_on_either_axis() {
     // Along x, along y, either first, at the space and touching along each,
     // and at a corner; and two rectangles 2^62 + 500 nm long either side of
     // the origin, their common extent past 64 bits, along x and along y:

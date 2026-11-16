@@ -118,14 +118,14 @@ impl Given<'_> {
         *self
             .coordinates
             .get(variable)
-            .unwrap_or_else(|| panic!("KeyError: '{variable}'"))
+            .unwrap_or_else(|| panic!("the solved coordinates omit {variable}"))
     }
 
     /// `name`'s alias; every node of the graph has one.
     fn alias_of(&self, name: &str) -> &str {
         self.alias
             .get(name)
-            .unwrap_or_else(|| panic!("KeyError: '{name}'"))
+            .unwrap_or_else(|| panic!("node {name} has no alias"))
     }
 
     /// Whether `name` names a via of the graph's.
@@ -196,7 +196,7 @@ fn pad_of(given: &Given<'_>, node: &str, layer: &str) -> Rect {
     let caps = given
         .caps
         .get(node)
-        .unwrap_or_else(|| panic!("KeyError: '{node}'"));
+        .unwrap_or_else(|| panic!("landing {node} has no pads"));
     Rect::bounding(caps.iter().filter(|s| s.layer == layer).map(|s| s.rect))
         .expect("a landing's pad on its escape's layer")
 }
@@ -242,7 +242,7 @@ fn terminal_of<'a>(given: &'a Given<'_>, access: &NativeAccess) -> &'a Shape {
     given
         .terminals
         .get(access.pin.as_str())
-        .unwrap_or_else(|| panic!("KeyError: '{}'", access.pin))
+        .unwrap_or_else(|| panic!("access pin {} has no terminal", access.pin))
 }
 
 /// `footprints` with the fill between each access's pad and its native bar
@@ -1110,11 +1110,13 @@ pub fn drawn_graph(given: &Drawing<'_>) -> Result<Drawn, Error> {
         check_drawable(given.request, given.tech, shape)?;
     }
     let (pins, to_edges, meeting) = at_edges(given)?;
+    // The reading registers both coordinates of every node, and the solve
+    // returns every registered variable before realization begins.
     let coordinate = |name: String| -> i64 {
         let value = *given
             .coordinates
             .get(&name)
-            .unwrap_or_else(|| panic!("KeyError: {}", repr(&name)));
+            .unwrap_or_else(|| panic!("the solved coordinates omit {}", repr(&name)));
         // A point of the solve's, whose footprints' shapes held it in 64
         // bits.
         i64::try_from(value).expect("a point of 64 bits")
@@ -1135,11 +1137,12 @@ pub fn drawn_graph(given: &Drawing<'_>) -> Result<Drawn, Error> {
         .into_iter()
         .map(|(via, _)| via)
         .collect();
+    // The solve selects one option of every choice passed to it.
     let option = |c: &CutChoice| -> Way {
         let k = *given
             .chosen
             .get(c.name.as_str())
-            .unwrap_or_else(|| panic!("KeyError: {}", repr(&c.name)));
+            .unwrap_or_else(|| panic!("choice {} has no chosen option", repr(&c.name)));
         results::way(&c.options[k])
     };
     let mut kept: Vec<Kept> = given.kept.iter().cloned().map(Kept::Spaced).collect();
@@ -1238,13 +1241,15 @@ fn check_exports(given: &Drawing<'_>) -> Result<(), Error> {
                 "export {shown}: needs a selected segment or pin and module port"
             )));
         }
+        // The membership check above admits only a terminal or a segment;
+        // graph_footprints constructs a local footprint for every segment.
         let net = match given.terminals.get(segment) {
             Some(terminal) => &terminal.net,
             None => {
                 &given
                     .local_segments
                     .get(segment)
-                    .unwrap_or_else(|| panic!("KeyError: {}", repr(segment)))
+                    .unwrap_or_else(|| panic!("segment {} has no local footprint", repr(segment)))
                     .net
             }
         };
@@ -1289,11 +1294,13 @@ fn at_edges(
     ),
     Error,
 > {
+    // `exports_checked` admits only existing segments or terminals. This
+    // closure reads segments alone; terminals are handled separately below.
     let at = |segment: &str| -> Result<Shape, Error> {
         given
             .local_segments
             .get(segment)
-            .unwrap_or_else(|| panic!("KeyError: {}", repr(segment)))
+            .unwrap_or_else(|| panic!("segment {} has no local footprint", repr(segment)))
             .shape(given.coordinates)
             .map_err(Error::Layout)
     };

@@ -204,15 +204,18 @@ fn tall(height: i64, transposed: bool) -> lowering::Request {
 }
 
 #[test]
-fn a_gap_whose_extent_passes_64_bits_reaches_the_pythons_refusal() {
+fn a_gap_past_64_bits_is_refused_by_the_decks_coordinate_bound() {
     // A wire and the metal of its net beside it 100 nm away, along y and
     // along x, their common extent 2^63 - 8 nm long, within 64 bits, and
     // 1000 nm longer, past them, which the proof takes exactly as far as
     // the decks' 32 bits (decisions/authored_routing.md, "The lowering's
     // requests and its results, ..."): a first request refuses both, and a
     // request's room finds none. The refusal names the wire's rectangle,
-    // (0, -h)-(140, h) or its transpose, in um; its words are a recorded
-    // value.
+    // (0, -h)-(140, h) or its transpose, in um. Here
+    // h=floor(2^62/5)*5=4,611,686,018,427,387,900 or that plus 500 nm;
+    // h/1000 rounds to 4.61169e+15 at six significant digits in both
+    // cases, and 140/1000=0.14. The 140 nm check reach is the larger
+    // of m1's least width and space, both 140 nm.
     let base = (1_i64 << 62) / 5 * 5;
     for height in [base, base + 500] {
         for transposed in [false, true] {
@@ -1902,6 +1905,214 @@ mod program_wiring {
             &messages::drawing_of_message(m).expect("valid drawing request"),
             &mut Vec::new(),
         )
+    }
+
+    #[test]
+    fn chosen_orders_of_one_or_three_items_are_request_refusals() {
+        // Graph orders can be chains, but a decision reports each chosen
+        // order as one two-item statement. These disjoint objects admit
+        // each chain geometrically, so its length is the only refusal.
+        for count in [1, 2, 3] {
+            let mut m = replay(&wire());
+            let first = m.first.get_or_insert_default();
+            first.objects.get_or_insert_default().objects.extend([
+                object("A", rect(5000, 0, 5100, 100)),
+                object("B", rect(6000, 0, 6100, 100)),
+                object("C", rect(7000, 0, 7100, 100)),
+            ]);
+            m.decision
+                .get_or_insert_default()
+                .orders
+                .push(order(Direction::LEFT_TO_RIGHT, &["A", "B", "C"][..count]));
+            if count == 2 {
+                let Ok(Lowered::Drawn(drawn)) = drawing_of(&m) else {
+                    panic!("a pair draws")
+                };
+                assert_eq!(drawn.orders_chosen.len(), 1);
+                assert_eq!(
+                    (
+                        &drawn.orders_chosen[0].first,
+                        &drawn.orders_chosen[0].second
+                    ),
+                    (&"A".to_string(), &"B".to_string())
+                );
+            } else {
+                refused(
+                    drawing_of(&m),
+                    &format!("chosen order 0: needs two items, got {count}"),
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_named_width_layer_needs_metals_in_the_descriptor() {
+        // An empty graph still reads width statements on nets of the pins
+        // supplied by the request. No node or via can fail earlier for
+        // lack of metals; the m2 layer and its rules remain present.
+        let mut m = wire();
+        graph(&mut m).widths.push(graph::Width {
+            name: "wide".into(),
+            nets: vec!["x".into()],
+            nm: 400,
+            layers: vec!["m2".into()],
+            ..Default::default()
+        });
+        assert!(matches!(first_of(&m), Ok(Lowered::Drawn(_))));
+        graph(&mut m).nodes.clear();
+        graph(&mut m).segments.clear();
+        m.rules
+            .get_or_insert_default()
+            .layout
+            .get_or_insert_default()
+            .metals
+            .clear();
+        let words =
+            "width wide: width(\"x\", 400, layers=\"m2\"): sky130A's descriptor has no metals";
+        for rows in [false, true] {
+            if rows {
+                native(&mut m).rows.push(placed::Row {
+                    name: "base".into(),
+                    envelope: buffa::MessageField::some(rect(-2000, -2000, 2000, -1000)),
+                    ..Default::default()
+                });
+            }
+            refused(first_of(&m), words);
+            let converted = request(&m);
+            refused(needed_room(&converted, &mut Vec::new()), words);
+            if rows {
+                // This entry rebuilds before consulting the conflict.
+                // An empty conflict suffices to reach that build; no
+                // search can create metals absent from the descriptor.
+                let room = RoomRequest {
+                    request: converted,
+                    conflict: metric::Conflict {
+                        rows: Vec::new(),
+                        grid: 5,
+                        factors: None,
+                        of: 0,
+                        stopped: String::new(),
+                        off_grid: false,
+                        chooses: false,
+                    },
+                    orders: Vec::new(),
+                    crossings: BTreeSet::new(),
+                };
+                refused(room_of(&room, &mut Vec::new()), words);
+            }
+        }
+        // A finished layout still meets its existing refusal first,
+        // which remains recoverable by a room query in this MR's scope.
+        m.placed.get_or_insert_default().frozen = true;
+        refused(
+            first_of(&m),
+            "width wide: width(\"x\", 400, layers=\"m2\"): wire is finished",
+        );
+        assert!(matches!(
+            needed_room(&request(&m), &mut Vec::new()),
+            Ok(Lowered::NoRoom)
+        ));
+    }
+
+    #[test]
+    fn matched_terminals_enclose_drawn_two_cuts_on_a_three_nm_grid() {
+        use pdk_rust_proto::ledare::{CutEnclosure, MatchedCutRules, matched_cuts};
+        use statements_rust_proto::ledare::{Statement, TwoCuts, statement, two_cuts};
+        for transposed in [false, true] {
+            let mut m = wire();
+            let pdk = m.rules.get_or_insert_default();
+            pdk.grid_nm = 3;
+            let layout = pdk.layout.get_or_insert_default();
+            // Keep the review's 6 nm minimum wires and zero minimum
+            // area: normal 140 nm pads would force the cuts far enough
+            // inside to hide a 2 nm error in their matched window.
+            for layer in &mut layout.layers {
+                if ["m1", "m2"].contains(&layer.name.as_str()) {
+                    layer.min_width_nm = 6;
+                    layer.min_area_nm2 = 0;
+                }
+            }
+            let cut = layout
+                .cuts
+                .iter_mut()
+                .find(|c| c.name == "via1")
+                .expect("via1");
+            cut.size_nm = 3;
+            cut.space_nm = 3;
+            for rule in &mut layout.rules {
+                if rule.other == "via1" && ["m1", "m2"].contains(&rule.layer.as_str()) {
+                    rule.enclosure_nm = Some(0);
+                    rule.end_enclosure_nm = Some(0);
+                }
+            }
+            pdk.signoff
+                .get_or_insert_default()
+                .matched_cuts
+                .get_or_insert_default()
+                .answer = Some(matched_cuts::Answer::Limits(Box::new(MatchedCutRules {
+                enclosures: vec![CutEnclosure {
+                    cut: "via1".into(),
+                    layer: "m1".into(),
+                    enclosure_nm: 9,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            })));
+            let at = |x0, y0, x1, y1| {
+                if transposed {
+                    rect(y0, x0, y1, x1)
+                } else {
+                    rect(x0, y0, x1, y1)
+                }
+            };
+            for (pin, x0) in m.pins.iter_mut().zip([-298, 302]) {
+                pin.shape.get_or_insert_default().rect =
+                    buffa::MessageField::some(at(x0, -300, x0 + 300, 300));
+            }
+            m.placed.get_or_insert_default().matched_terminals = m
+                .pins
+                .iter()
+                .map(|p| p.shape.as_option().expect("pin shape").clone())
+                .collect();
+            // Keep the reproducer's graph order p, vp, q, vq too.
+            graph(&mut m).nodes.swap(1, 2);
+            if transposed {
+                graph(&mut m).segments[0].direction = UP.into();
+            }
+            m.stated = vec![Statement {
+                kind: Some(statement::Kind::TwoCuts(Box::new(TwoCuts {
+                    at: vec!["vp".into(), "vq".into()],
+                    along: if transposed {
+                        two_cuts::Axis::Y
+                    } else {
+                        two_cuts::Axis::X
+                    }
+                    .into(),
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            }];
+            let d = drawn(&m);
+            for (owner, pin) in ["vp", "vq"].into_iter().zip(&m.pins) {
+                let terminal = &pin.shape.rect;
+                let cuts: Vec<_> = d
+                    .shapes
+                    .iter()
+                    .filter(|s| s.owner == owner && s.shape.layer == "via1")
+                    .collect();
+                assert_eq!(cuts.len(), 2);
+                // The ideal two-cut bound [-4,5] snaps to [-6,3].
+                // Each emitted cut must keep the required 9 nm at all
+                // terminal edges, including the review's -298 nm edge.
+                for cut in cuts {
+                    let r = &cut.shape.rect;
+                    assert!(r.x0 - terminal.x0 >= 9, "{owner}: {r:?}");
+                    assert!(r.y0 - terminal.y0 >= 9, "{owner}: {r:?}");
+                    assert!(terminal.x1 - r.x1 >= 9, "{owner}: {r:?}");
+                    assert!(terminal.y1 - r.y1 >= 9, "{owner}: {r:?}");
+                }
+            }
+        }
     }
 
     #[test]

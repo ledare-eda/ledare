@@ -150,7 +150,7 @@ fn a_lowering_on_pinned_rows_takes_the_crossings_that_the_discovery_found() {
 }
 
 #[test]
-fn ints_convert_as_pythons_do() {
+fn integer_to_float_conversion_rounds_once_to_nearest_even() {
     // Python 3.12's `float(v)` of ints, by their bits: one rounding, to the
     // nearest, ties to the even, past 53 bits too.
     let big = |text: &str| text.parse::<BigInt>().expect("an int");

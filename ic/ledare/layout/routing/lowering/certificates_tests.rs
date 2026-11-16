@@ -167,7 +167,7 @@ fn signed_sums_distinguish_linear_grid_and_box_conflicts() {
 }
 
 #[test]
-fn the_routing_and_pictures_conflicts_get_the_pythons_certificates() {
+fn routing_and_picture_conflicts_keep_their_elimination_certificates() {
     // routing/authoring_test.py's transform that frees an axis that it
     // reflects, the pictures' room_test.py's room that no gaps give,
     // shared_tracks_test.py's column on the axis over an asymmetric row,
@@ -399,7 +399,7 @@ fn a_vector_is_made_whole_with_its_signs() {
 type Vectors = Vec<Vec<BigRational>>;
 
 #[test]
-fn the_null_space_is_the_pythons_basis() {
+fn null_space_basis_handles_empty_full_rank_and_dependent_rows() {
     let column = |values: &[(i64, i64)]| fractions(values);
     let cases: [(Vectors, usize, Vectors); 7] = [
         (

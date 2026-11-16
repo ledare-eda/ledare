@@ -401,7 +401,7 @@ fn the_distance_is_a_correctly_rounded_root() {
 }
 
 #[test]
-fn meetings_in_python_s_order_by_float_distance() {
+fn meetings_break_float_distance_ties_by_their_first_points() {
     // 2^26 nm apart, the squares 2^52 + 1 and 2^52 have one float distance:
     // Python orders them by their first points, the greater square first.
     let far = 1 << 26;

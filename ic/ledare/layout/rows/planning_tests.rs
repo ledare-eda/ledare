@@ -357,7 +357,7 @@ const PRIMES: [u64; 25] = [
 ];
 
 #[test]
-fn a_whole_number_computes_as_pythons_int() {
+fn whole_numbers_compute_exactly_past_128_bits() {
     let mut random = Random(0x77_686f_6c65);
     for _ in 0..2000 {
         let (a, b) = (random.next(), random.next());
@@ -386,7 +386,7 @@ fn a_whole_number_computes_as_pythons_int() {
 }
 
 #[test]
-fn the_scale_is_pythons_lcm_and_apart_counts_in_it() {
+fn the_scale_is_the_finger_counts_lcm_and_apart_counts_in_it() {
     assert_eq!(lcm([]), Whole::of(1));
     assert_eq!(lcm([4, 6]), Whole::of(12));
     assert_eq!(lcm([4, 0, 6]), Whole::default());
@@ -566,7 +566,7 @@ fn of_ways_together_that_rank_alike_the_first_in_the_products_order_wins() {
 }
 
 #[test]
-fn a_planning_raises_what_python_raised() {
+fn planning_refuses_missing_devices_invalid_splits_marks_and_dummies() {
     let devices = mosfets(&[("M1", "a", "b", 2), ("M2", "a", "c", 1)]);
     // A device that the schematic lacks.
     assert_eq!(
@@ -1306,7 +1306,7 @@ fn random_pictures(name: &str) -> Vec<(String, String, Vec<Drawn>)> {
 /// pictures of each family on each PDK, as testing.py's `random_picture`
 /// draws them in Python.
 #[test]
-fn the_random_pictures_are_pythons() {
+fn seeded_pictures_keep_random_draws_and_generated_device_order() {
     let mut rng = PyRandom::new("sky130A");
     assert_eq!(rng.random(), 0.9891379272450161);
     assert_eq!(rng.randint(2, 4), 2);

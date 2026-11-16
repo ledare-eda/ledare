@@ -565,7 +565,7 @@ fn an_accesss_join_down_to_its_bar_needs_a_gap() {
 }
 
 #[test]
-fn an_accesss_notches_are_the_pythons() {
+fn access_notches_join_native_metal_and_keep_net_membership() {
     // The landing's pad a grid step under m1's space above the bar that
     // holds the pin: no notch to the pin's own metal. The landing's pad
     // over the bar, a strap of n above it a grid step under the space: the
@@ -674,7 +674,7 @@ fn an_accesss_notches_are_the_pythons() {
 }
 
 #[test]
-fn the_native_ends_are_the_pythons() {
+fn native_run_ends_fill_subspacing_gaps_in_rectangle_order() {
     // A run up from pin p on the bar to via v, whose m1 pad stands a grid
     // step under m1's space above the bar's right end: no fill where v
     // stands at p itself, by its alias, and one where it doesn't; two runs

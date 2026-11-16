@@ -1378,7 +1378,12 @@ Its result (`Result`) is what the entry returned, or the failure that it raised:
 Its exit status is numbered as the solver's kernel numbers its own:
 
 - 0: it wrote the result, a failure among them, a fault that the lowering
-  recognises (`Fault`) too;
+  recognises (`Fault`) too. A request refusal includes a width that names a
+  layer when the descriptor has no metals, a drawing request's chosen order of
+  other than two items where the draw pass reports its statement, and a row's
+  coefficient whose final sum for a variable passes 64 bits. The no-metals and
+  summed-coefficient refusals end room queries too; they give a request failure
+  rather than `no_room`;
 - 1: the request is malformed: its bytes don't decode, its kind is unset, or its
   conversion refuses it, which stderr names by its field. A request that breaks
   the messages' own rules is malformed before the lowering sees it: a graph that
@@ -1402,11 +1407,12 @@ Its exit status is numbered as the solver's kernel numbers its own:
   name the field and its bound (proposals/done/lowering_in_rust.md, step 10b,
   lists each);
 - 2: its command line is wrong;
-- 3: a bug, a panic, whose message stderr gives, and it wrote no result; so too
-  where its result holds what no message may, a conflict's factor of more than
-  the 4,300 digits that the result's decoding takes, which stderr says. A
-  layout's lowering raises it as `routing.lowered.ProgramError`, as it does a
-  signal that ends the program, such as an abort of the solver's;
+- 3: a bug, a panic, whose message names the failed invariant on stderr, and it
+  wrote no result; so too where its result holds what no message may, a
+  conflict's factor of more than the 4,300 digits that the result's decoding
+  takes, which stderr says. A layout's lowering raises it as
+  `routing.lowered.ProgramError`, as it does a signal that ends the program,
+  such as an abort of the solver's;
 - 4: it couldn't read the request or write the result.
 
 It writes a result whole or not at all: to a file beside the result's, which

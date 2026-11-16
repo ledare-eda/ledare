@@ -111,9 +111,9 @@ fn conflict_message(conflict: &Conflict) -> trace::Conflict {
 }
 
 /// `error` as a trace holds it (the crate `traces`' `failure`), its
-/// message the traced failure's, `python`, where the metric renders none
+/// message the traced failure's, `recorded`, where the metric renders none
 /// (a conflict's).
-fn failure(error: &Error, python: Option<&trace::Failure>) -> trace::Failure {
+fn failure(error: &Error, recorded: Option<&trace::Failure>) -> trace::Failure {
     let kind = match error {
         Error::Constraint { .. } => failure::Kind::CONSTRAINT,
         Error::Unanchored(_) => failure::Kind::UNANCHORED,
@@ -127,7 +127,7 @@ fn failure(error: &Error, python: Option<&trace::Failure>) -> trace::Failure {
         kind: buffa::EnumValue::Known(kind),
         message: error
             .message()
-            .unwrap_or_else(|| python.map(|p| p.message.clone()).unwrap_or_default()),
+            .unwrap_or_else(|| recorded.map(|p| p.message.clone()).unwrap_or_default()),
         ..Default::default()
     };
     match error {
@@ -235,77 +235,77 @@ struct Tally {
 /// arguments.
 fn replayed(metric: &mut Metric, kind: &Kind) -> Kind {
     match kind {
-        Kind::Solve(python) => {
-            let extent = python.extent.as_option().map(|t| terms(&t.terms));
-            let preference = python.preference.as_option().map(|t| terms(&t.terms));
-            let levels: Vec<(String, Vec<(String, i64)>)> = python
+        Kind::Solve(recorded) => {
+            let extent = recorded.extent.as_option().map(|t| terms(&t.terms));
+            let preference = recorded.preference.as_option().map(|t| terms(&t.terms));
+            let levels: Vec<(String, Vec<(String, i64)>)> = recorded
                 .levels
                 .iter()
                 .map(|l| (l.name.clone(), terms(&l.terms)))
                 .collect();
             let found = metric.solve(
-                &terms(&python.objective),
+                &terms(&recorded.objective),
                 extent.as_deref(),
-                &python.ties,
-                python.rest,
-                python.narrow,
+                &recorded.ties,
+                recorded.rest,
+                recorded.narrow,
                 &levels,
                 preference.as_deref(),
             );
-            let python_failure = match &python.result {
+            let recorded_failure = match &recorded.result {
                 Some(solve::Result::Failure(f)) => Some(&**f),
                 _ => None,
             };
-            let mut rust = (**python).clone();
-            rust.result = Some(match found {
+            let mut computed = (**recorded).clone();
+            computed.result = Some(match found {
                 Ok(values) => solve::Result::Values(Box::new(trace::Terms {
                     terms: term_messages(&values),
                     ..Default::default()
                 })),
-                Err(e) => solve::Result::Failure(Box::new(failure(&e, python_failure))),
+                Err(e) => solve::Result::Failure(Box::new(failure(&e, recorded_failure))),
             });
-            Kind::Solve(Box::new(rust))
+            Kind::Solve(Box::new(computed))
         }
-        Kind::Minimum(python) => {
-            let found = metric.minimum(&terms(&python.terms));
-            let python_failure = match &python.result {
+        Kind::Minimum(recorded) => {
+            let found = metric.minimum(&terms(&recorded.terms));
+            let recorded_failure = match &recorded.result {
                 Some(minimum::Result::Failure(f)) => Some(&**f),
                 _ => None,
             };
-            let mut rust = (**python).clone();
-            rust.result = Some(match found {
+            let mut computed = (**recorded).clone();
+            computed.result = Some(match found {
                 Ok(least) => minimum::Result::Least(least),
-                Err(e) => minimum::Result::Failure(Box::new(failure(&e, python_failure))),
+                Err(e) => minimum::Result::Failure(Box::new(failure(&e, recorded_failure))),
             });
-            Kind::Minimum(Box::new(rust))
+            Kind::Minimum(Box::new(computed))
         }
-        Kind::Anchored(python) => {
-            let found = metric.anchored(&values(&python.values));
-            let python_failure = match &python.result {
+        Kind::Anchored(recorded) => {
+            let found = metric.anchored(&values(&recorded.values));
+            let recorded_failure = match &recorded.result {
                 Some(anchored::Result::Failure(f)) => Some(&**f),
                 _ => None,
             };
-            let mut rust = (**python).clone();
-            rust.result = Some(match found {
+            let mut computed = (**recorded).clone();
+            computed.result = Some(match found {
                 Ok(held) => anchored::Result::Anchored(held),
-                Err(e) => anchored::Result::Failure(Box::new(failure(&e, python_failure))),
+                Err(e) => anchored::Result::Failure(Box::new(failure(&e, recorded_failure))),
             });
-            Kind::Anchored(Box::new(rust))
+            Kind::Anchored(Box::new(computed))
         }
-        Kind::Conflict(python) => {
+        Kind::Conflict(recorded) => {
             let found = metric.conflict();
-            let python_failure = match &python.result {
+            let recorded_failure = match &recorded.result {
                 Some(conflict_call::Result::Failure(f)) => Some(&**f),
                 _ => None,
             };
-            let mut rust = (**python).clone();
-            rust.result = Some(match found {
+            let mut computed = (**recorded).clone();
+            computed.result = Some(match found {
                 Ok(conflict) => {
                     conflict_call::Result::Conflict(Box::new(conflict_message(&conflict)))
                 }
-                Err(e) => conflict_call::Result::Failure(Box::new(failure(&e, python_failure))),
+                Err(e) => conflict_call::Result::Failure(Box::new(failure(&e, recorded_failure))),
             });
-            Kind::Conflict(Box::new(rust))
+            Kind::Conflict(Box::new(computed))
         }
         _ => unreachable!("a call's event"),
     }
@@ -348,16 +348,16 @@ fn replay(name: &str, given: &trace::Trace, tally: &mut Tally) {
                 // Each row's axes and edges, as the trace holds them,
                 // against those that the row derives from its terms
                 // (`Row::axes`, `Row::edges`).
-                for (r, (python, rust)) in model.rows.iter().zip(&built.rows).enumerate() {
-                    if python.axes != rust.axes() || python.edges != rust.edges() {
+                for (r, (recorded, computed)) in model.rows.iter().zip(&built.rows).enumerate() {
+                    if recorded.axes != computed.axes() || recorded.edges != computed.edges() {
                         differ(
                             format!(
-                                "event {i}: row {r}'s axes or edges differ\n  python: {:?} \
-                                 {:?}\n  rust:   {:?} {:?}",
-                                python.axes,
-                                python.edges,
-                                rust.axes(),
-                                rust.edges()
+                                "event {i}: row {r}'s axes or edges differ\n  recorded: {:?} \
+                                 {:?}\n  computed: {:?} {:?}",
+                                recorded.axes,
+                                recorded.edges,
+                                computed.axes(),
+                                computed.edges()
                             ),
                             tally,
                         );
@@ -377,7 +377,7 @@ fn replay(name: &str, given: &trace::Trace, tally: &mut Tally) {
                     continue;
                 };
                 metric.solver.calls.clear();
-                let rust = replayed(metric, kind);
+                let computed = replayed(metric, kind);
                 let called: Vec<trace::Native> = metric
                     .solver
                     .calls
@@ -388,15 +388,17 @@ fn replay(name: &str, given: &trace::Trace, tally: &mut Tally) {
                 if called != natives {
                     differ(
                         format!(
-                            "event {i}: its native calls differ\n  python: {natives:?}\n  rust:   \
+                            "event {i}: its native calls differ\n  recorded: {natives:?}\n  computed: \
                              {called:?}"
                         ),
                         tally,
                     );
                 }
-                if &rust != kind {
+                if &computed != kind {
                     differ(
-                        format!("event {i} differs\n  python: {kind:?}\n  rust:   {rust:?}"),
+                        format!(
+                            "event {i} differs\n  recorded: {kind:?}\n  computed: {computed:?}"
+                        ),
                         tally,
                     );
                 }

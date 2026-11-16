@@ -123,14 +123,14 @@ fn an_anchored_value_past_64_bits_is_read_in_decimal() {
         (i64::MAX, "", false),
         (0, "18446744073709551614", false),
     ] {
-        let python = Kind::Anchored(Box::new(trace::Anchored {
+        let recorded = Kind::Anchored(Box::new(trace::Anchored {
             values: vec![term("x", coefficient, wide)],
             result: Some(anchored::Result::Anchored(held)),
             ..Default::default()
         }));
         assert_eq!(
-            replayed(&mut metric, &python),
-            python,
+            replayed(&mut metric, &recorded),
+            recorded,
             "{coefficient} {wide}"
         );
     }

@@ -244,8 +244,20 @@ fn a_closing_by_a_half_below_0_is_refused() {
 }
 
 #[test]
+fn a_negative_half_is_refused_before_its_dimensions_are_counted() {
+    // With half=-10,000 and step=gcd(10,000, 1)=1, both dimensions
+    // computed from this unit cut would be 1 + 4*(-10,000) = -39,999.
+    // Their product is 1,599,920,001 > MOST_SQUARES, but negative dimensions
+    // do not count squares: the invalid half must win over that limit.
+    assert_eq!(
+        closing(&[rect(0, 0, 1, 1)], -10_000, &[]),
+        Err(Refused::BelowZero)
+    );
+}
+
+#[test]
 #[should_panic(expected = "cuts to close")]
-fn no_cuts_panic_where_the_python_raises() {
+fn closing_needs_at_least_one_cut() {
     let _ = closing(&[], HALF, &[]);
 }
 
@@ -578,7 +590,7 @@ fn random_arrays_close_with_each_outcome() {
 }
 
 #[test]
-fn a_closing_past_the_edge_of_64_bits_is_the_pythons() {
+fn closing_keeps_its_origin_past_64_bits_and_uses_the_shared_grid() {
     // Two cuts at the left edge of 64 bits, whose closing's margin passes
     // it: the grid's origin twice the half left of and below the cuts,
     // past 64 bits, its step the greatest common divisor of the half and of

@@ -284,6 +284,40 @@ fn the_rooms_search_ends_at_a_conflict_whose_text_cant_be_written() {
     );
 }
 
+#[test]
+fn a_summed_coefficient_that_cannot_be_written_ends_room_searches() {
+    // M+1 is not a native coefficient even though both terms fit alone.
+    // The unrepresentable sum must survive both room-search handlers, for
+    // stacked rows and frames, as the same request refusal.
+    let past = i128::from(i64::MAX) + 1;
+    let error = constraints::row(
+        vec![("a".into(), i128::from(i64::MAX)), ("a".into(), 1)],
+        0,
+        None,
+        "sum",
+        &[],
+        "",
+        "",
+    )
+    .expect_err("M+1 cannot be written");
+    assert_eq!(
+        error,
+        Error::Unwritable(format!(
+            "sum: a's coefficient {past}, past the 64 bits in which the solve holds a row"
+        ))
+    );
+    for framed in [false, true] {
+        assert_eq!(
+            unsolved(error.clone(), framed),
+            Err(Failed::Metric(error.clone()))
+        );
+        assert_eq!(
+            unbounded(graph_rows::Error::Constraint(error.clone()), framed),
+            Err(Failed::Metric(error.clone()))
+        );
+    }
+}
+
 // Rooms with independently derived minima, without a placed block or a
 // recorded request. Envelopes and offsets are nm; constraint rows use 5 nm.
 mod rooms {

@@ -497,30 +497,30 @@ carries a length past 64 bits. Likewise a value derived from the request that
 passes a 64-bit type where that type takes it is refused as the request's
 failure at that point: a difference, a bound or a coefficient where the
 Constraints or a row of the solve would hold it (the crate `constraints`' `add`,
-`row`, ...), before anything holds or drops it, an access's bound where its
-record holds it, and a width, a length or a rectangle before the rules' crates
-(`tech`, `devices`) take it. More restrictions of the input hold at one point: a
-statement that passes the Python's check but that no statement's message holds,
-refused by its own check (statements.rs's), after the Python's, in its own
-words, as no message can carry it to the lowering
-(proposals/done/lowering_in_rust.md, Exactness): a spacing's `times` or a
-width's `nm` past 64 bits, and, of each request that the caller's side encodes,
-a first request, a drawing request or a room's, any whole number that its
-message holds past those 64 bits, but a conflict's factors, which it holds in
-decimal, refused where it is encoded, before the message is set, a LayoutError
-that names the field and its bound (graph_messages.py's `held`), which takes
-away what the Python lowering drew of a pin's rectangle, an object's rectangle
-or space and a pin's position past them, gives words where it raised a bare
-OverflowError of a segment's width or a placed shape's rectangle, and changes
-those of its refusals of the others (step 10b lists them); an order's `layers`
-that aren't names, or, not iterable, the TypeError of iterating them, as the
-Python's message of the statement raised it; a word of a set (a same metal's
-coverage, a via's `along`, the cuts' mode, an order's relation) that equals the
-word, as Python's `==` finds it, but is no str of it; and a str that doesn't
-encode to UTF-8 (a lone surrogate), a value of no type that the statements'
-checks take, refused where the Python took it for a name and written by its
-repr, and in any value but the statements' of a request that the caller's side
-encodes, where it is encoded, before the message is set, a LayoutError that
+`row`, ...), a coefficient's final sum by variable too, before anything holds or
+drops it, an access's bound where its record holds it, and a width, a length or
+a rectangle before the rules' crates (`tech`, `devices`) take it. More
+restrictions of the input hold at one point: a statement that passes the
+Python's check but that no statement's message holds, refused by its own check
+(statements.rs's), after the Python's, in its own words, as no message can carry
+it to the lowering (proposals/done/lowering_in_rust.md, Exactness): a spacing's
+`times` or a width's `nm` past 64 bits, and, of each request that the caller's
+side encodes, a first request, a drawing request or a room's, any whole number
+that its message holds past those 64 bits, but a conflict's factors, which it
+holds in decimal, refused where it is encoded, before the message is set, a
+LayoutError that names the field and its bound (graph_messages.py's `held`),
+which takes away what the Python lowering drew of a pin's rectangle, an object's
+rectangle or space and a pin's position past them, gives words where it raised a
+bare OverflowError of a segment's width or a placed shape's rectangle, and
+changes those of its refusals of the others (step 10b lists them); an order's
+`layers` that aren't names, or, not iterable, the TypeError of iterating them,
+as the Python's message of the statement raised it; a word of a set (a same
+metal's coverage, a via's `along`, the cuts' mode, an order's relation) that
+equals the word, as Python's `==` finds it, but is no str of it; and a str that
+doesn't encode to UTF-8 (a lone surrogate), a value of no type that the
+statements' checks take, refused where the Python took it for a name and written
+by its repr, and in any value but the statements' of a request that the caller's
+side encodes, where it is encoded, before the message is set, a LayoutError that
 names the field (graph_messages.py's `held`), which takes away what the Python
 lowering drew of such a str as a label, as a pin's or an object's key, or as an
 object's layer, net or row, and changes the words of what it refused otherwise
@@ -584,15 +584,16 @@ the rules' reach. It stays after the port's swap, where the crate `cornered`
 answers in 64 bits. And the arrays' rule's closing (the crate `raster`'s
 `closing`), a raster whose squares follow the arrays' reach against the grid
 that the cuts share, not their count, holds at most 10^9 of them
-(`MOST_SQUARES`), refused past them before the raster is built (`held`), where
-NumPy raised a bare ValueError or built a raster as large as the reach asks, and
-the Rust's raster overflowed its count: about 233 times the most that the full
-recording's requests ask for, 2,072 by 2,072 squares of 5 nm where the soundness
-test reads a drawing's cuts (the lowering's own reading asks for 1,226 by 684 at
-the most). So a program in another language, Rust through buffa, reads and
-writes the requests and the results with no value that only one side holds; the
-conversions' tests take a hand-written drawing request to the same bytes in both
-languages, every picture fixture's first request and every block's
+(`MOST_SQUARES`), refused past them before the raster is built (`held`); a
+negative half-reach is refused before its dimensions are counted, as negative
+dimensions count no raster squares. The limit bounds memory and square counts:
+about 233 times the most that the full recording's requests ask for, 2,072 by
+2,072 squares of 5 nm where the soundness test reads a drawing's cuts (the
+lowering's own reading asks for 1,226 by 684 at the most). So a program in
+another language, Rust through buffa, reads and writes the requests and the
+results with no value that only one side holds; the conversions' tests take a
+hand-written drawing request to the same bytes in both languages, every picture
+fixture's first request and every block's
 (ic/framework_tests/lowering_messages_test.py), and the decisions and drawing
 requests of requests_test, which draw the same through their messages; and the
 drawings of some picture fixtures, a failed lowering's room's request and its
@@ -675,7 +676,18 @@ What stays text, and why:
 - **The lowering's refusals of a request.** Each keeps its raise's text, among
   them the texts that the statements' checks (the crate `statements`) and the
   realization compose and the lowering passes through. No caller parses them,
-  and the tests that reach them hold their words.
+  and the tests that reach them hold their words. A width naming a layer on a
+  descriptor with no metals is a request refusal at the layers' check, which
+  ends room queries too; a row whose summed coefficient cannot be held in 64
+  bits likewise ends their builds and searches. Both travel as `Unwritable`
+  internally, as an unrepresentable conflict does, and become a request refusal
+  at the entry; moving rows cannot repair either. A drawing request's chosen
+  order of other than two items is one where the draw pass reports it as a
+  two-item statement; room queries never report chosen statements. Internal
+  invariants name the missing value or bound in the lowering's own terms; a
+  decoded request that can violate one is refused there instead. An exception
+  class in a panic cannot make that failure a result, and calling a request's
+  error a bug loses its refusal at the process boundary.
 - **A conflict's `stopped`.** It is one of two constant phrases, set where the
   narrowing stops.
 - **The work limit's texts and the faults'.** They are composed at their raises,
@@ -1942,6 +1954,22 @@ lose the integrality checks, as binaries' runs of 24 don't, and HiGHS's
 lexicographic objectives solve each in turn too, without settling what the rows
 fix or checking each point exactly), or skipping a tie-break where the point
 merely seems least, either of which could break a tie otherwise.
+
+**A two-cut region and a matched terminal's window enclose the cuts after
+snapping, before adding the pads' inset or the matched enclosure.** A region
+about the origin (`placing::Region::about`) splits a span `w` at `-(w // 2)` and
+`w - w // 2`, as `geometry::Rect::centered` does. Drawing the cuts
+(`primitives::cuts`) then snaps their low edges down to the grid and keeps their
+span. The two-cut region (`via_rows::two_cuts`) holds that snapped cut bound
+plus the pad's inset each side; a matched terminal's window (`within_two`) holds
+the same bound plus its required enclosure. For 3 nm cuts and space on a 3 nm
+grid, two cuts along x have ideal bound [-4, 5], drawn as [-6, 3]; the window
+must include that negative reach. A request's descriptor may give an odd cut
+size or grid step. *Rejected:* growing only the ideal centred bound (it
+under-encloses the snapped cuts); flooring the negated span at the low edge (an
+odd dimension gains a nanometer but still need not hold a whole grid step's
+displacement); requiring even descriptor lengths (an extra restriction on valid
+requests).
 
 **The lowering fills the gap between two shapes of one net that its proof takes
 as one conductor, routed or drawn before the routing, where they face each other

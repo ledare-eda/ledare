@@ -835,7 +835,7 @@ fn coefficients_that_pass_64_bits_before_they_cancel_are_one_row() {
 }
 
 #[test]
-#[should_panic(expected = "Python int too large to convert to C long")]
+#[should_panic(expected = "a row's summed coefficient must fit in 64 bits")]
 fn coefficients_that_add_up_past_64_bits_are_a_fault() {
     // The sum, M + 1, passes 64 bits: a fault, which panics.
     metric(
@@ -1016,7 +1016,7 @@ fn a_conflict_of_binaries_chooses_and_sums_nothing() {
 }
 
 #[test]
-fn the_narrowings_exits_are_the_pythons() {
+fn narrowing_reports_budget_limits_solver_faults_and_unexpected_feasibility() {
     let rows = vec![
         Row::new(&[("a", 1)], 5, None, "a past 5"),
         Row::new(&[("a", -1)], -2, None, "a at most 2"),
