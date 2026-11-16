@@ -1685,52 +1685,6 @@ fn a_grid_that_isnt_positive_is_refused_as_the_rules_are_built() {
 }
 
 #[test]
-fn a_rooms_constraints_are_built_again_without_a_solve() {
-    // room_of_test.py's `test_the_room_is_built_again_from_the_error_without_a_solve`:
-    // the room's builds of a failed lowering's constraints make no metric.
-    use lowering_rust_proto::ledare::lowering::__buffa::oneof::lowering_request::Request as Kind;
-    let runfiles = runfiles::Runfiles::create().expect("the test's runfiles");
-    let path = std::env::var("ROOM_CASES").expect("the cases' rlocation path");
-    let text = std::fs::read_to_string(runfiles.rlocation(&path).expect("the cases"))
-        .expect("the cases' text");
-    let line = text.lines().next().expect("the first case, a room's");
-    let request_hex = line.split(' ').nth(2).expect("its request");
-    let message =
-        lowering::LoweringRequest::decode_from_slice(&unhex(request_hex)).expect("decodes");
-    let Some(Kind::Room(room)) = &message.request else {
-        panic!("a room's request");
-    };
-    let room = messages::room_request_of_message(room).expect("a room's request");
-    let given = &room.request;
-    let tech = rules(given).expect("the rules");
-    let objects = given.objects.clone().unwrap_or_default();
-    let (stated, _) = open_orders::stated_orders(given, &given.graph, &objects);
-    let mut events: Vec<trace::Event> = Vec::new();
-    let recorder = Recorder::new(metric::Native, &mut events);
-    let made = room_made(
-        given,
-        &stated,
-        &given.pins,
-        given.objects.as_ref(),
-        &room.orders,
-        &room.crossings,
-        &[],
-        &tech,
-        &recorder,
-    )
-    .expect("its builds");
-    assert!(made.is_some());
-    drop(made);
-    drop(recorder);
-    use trace_rust_proto::ledare::routing::__buffa::oneof::event::Kind as Event;
-    assert!(
-        events
-            .iter()
-            .all(|e| matches!(e.kind, Some(Event::Assembled(_) | Event::Discovered(_))))
-    );
-}
-
-#[test]
 fn a_failure_or_a_decision_that_its_message_cant_hold_is_refused() {
     // messages.py's `_constraint_unheld` and passes.py's `_decision`, as
     // keep_off_test.py holds them: a crossing whose band, from its row,
@@ -1833,6 +1787,680 @@ fn a_failure_or_a_decision_that_its_message_cant_hold_is_refused() {
         taken.ok().map(|d| d.crossings),
         Some(BTreeSet::from([held]))
     );
+}
+
+// These requests state their geometry here. Events below are only call
+// counters for the promised zero-solve rebuild, never expected traces.
+mod rooms {
+    use super::*;
+    use circuit_rust_proto::ledare::{
+        Device, Intent, MatchGroup, Mosfet, Netlist, device, intent, match_group, module,
+    };
+    use request_testing::graph::{
+        self as graph, pin::NativeArea, spatial_order::Direction::TOP_TO_BOTTOM,
+    };
+    use request_testing::{frames_request, pin, request_pin, shape, via};
+    use statements_rust_proto::ledare::{
+        Ordered as StatedOrder, Statement, ordered::Relation::BELOW, statement,
+    };
+
+    fn order(items: &[&str], own: bool) -> graph::SpatialOrder {
+        graph::SpatialOrder {
+            direction: buffa::EnumValue::from(TOP_TO_BOTTOM),
+            items: items.iter().map(|n| n.to_string()).collect(),
+            own,
+            ..Default::default()
+        }
+    }
+
+    /// A 1000 nm m3 track between two row bounds, initially 400 nm apart.
+    /// Its broad pin windows are outside the rows and do not move with them.
+    fn track_request() -> lowering::Request {
+        let mut native = placed::Rows::default();
+        for (name, y) in [("upper", 500), ("lower", 0)] {
+            let envelope = rect(-3000, y, 5000, y + 100);
+            native.rows.push(placed::Row {
+                name: name.into(),
+                offset: y,
+                envelope: buffa::MessageField::some(envelope.clone()),
+                ..Default::default()
+            });
+            native.objects.push(placed::Object {
+                name: format!("row.{name}"),
+                row: name.into(),
+                rect: buffa::MessageField::some(envelope),
+                layers: vec!["m3".into()],
+                role: buffa::EnumValue::from(placed::object::Role::BOUND),
+                ..Default::default()
+            });
+        }
+        native.least = vec![500];
+        native.stated.push(gap(400, false));
+        let mut m = frames_request(native.clone());
+        m.objects.get_or_insert_default().objects = native.objects;
+        m.circuit
+            .get_or_insert_default()
+            .module
+            .get_or_insert_default()
+            .body = Some(module::Body::Netlist(Box::new(Netlist {
+            nets: vec!["x".into(), "y".into()],
+            ..Default::default()
+        })));
+        let g = m.graph.get_or_insert_default();
+        g.nodes.extend([
+            pin("wide0", "wide0", NativeArea::OFF),
+            pin("wide1", "wide1", NativeArea::OFF),
+        ]);
+        g.segments
+            .push(segment("wide", "m3", "wide0", "wide1", RIGHT, 1000, false));
+        g.orders
+            .push(order(&["row.upper", "wide", "row.lower"], false));
+        for (name, x) in [("wide0", -12000), ("wide1", 10000)] {
+            m.pins.push(request_pin(
+                name,
+                shape("m3", "x", rect(x, -8000, x + 2000, 12000)),
+            ));
+        }
+        m
+    }
+
+    /// w's run is below v, but its far end's large native pad overlaps v
+    /// in y and lies entirely to its right. Only an own-scoped order fits.
+    fn held_request() -> lowering::Request {
+        let mut m = track_request();
+        for (name, layer, net, r) in [
+            ("a", "m2", "x", rect(-2500, -10080, -1500, -9920)),
+            ("n0", "m2", "x", rect(3500, -10500, 4500, -9500)),
+            ("v0", "m2", "y", rect(-160, -9860, 160, -9540)),
+        ] {
+            m.pins.push(request_pin(name, shape(layer, net, r)));
+            m.graph
+                .get_or_insert_default()
+                .nodes
+                .push(pin(name, name, NativeArea::OFF));
+        }
+        let g = m.graph.get_or_insert_default();
+        g.nodes.extend([
+            via("n", "m1", "m2", Some("n0"), None),
+            via("v", "m1", "m2", Some("v0"), None),
+        ]);
+        g.segments
+            .push(segment("w", "m2", "a", "n", RIGHT, 0, false));
+        m.stated.push(Statement {
+            kind: Some(statement::Kind::Ordered(Box::new(StatedOrder {
+                first: "w".into(),
+                second: "v".into(),
+                relation: buffa::EnumValue::from(BELOW),
+                layers: vec!["m2".into()],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        });
+        let mut single = Statement {
+            kind: Some(statement::Kind::SingleCuts(Box::default())),
+            ..Default::default()
+        };
+        if let Some(statement::Kind::SingleCuts(s)) = &mut single.kind {
+            s.nets = vec!["x".into(), "y".into()];
+            s.why = Some("one cut leaves the order and room as the only choices".into());
+        }
+        m.stated.push(single);
+        m
+    }
+
+    fn failed_request(m: &lowering::Request) -> RoomRequest {
+        let req = request(m);
+        let mut events = Vec::new();
+        let Err(Stopped::Failed(failure)) = first(&req, &mut events) else {
+            panic!("pinned rows refuse the track");
+        };
+        let Failure::Constraint(failure) = *failure else {
+            panic!("a constraint failure: {failure:?}");
+        };
+        RoomRequest {
+            request: req,
+            conflict: failure.conflict.expect("located conflict"),
+            orders: failure.orders,
+            crossings: failure.crossings.expect("discovery completed"),
+        }
+    }
+
+    fn room_of_request(room: &RoomRequest) -> Room {
+        match room_of(room, &mut traces::Untraced).expect("room request") {
+            Lowered::Room(room) => *room,
+            found => panic!("a room: {found:?}"),
+        }
+    }
+
+    fn least(room: &Room) -> Vec<i64> {
+        assert!(
+            room.conflict.is_none() && room.undetermined.is_none(),
+            "{room:?}"
+        );
+        room.gaps
+            .as_ref()
+            .expect("recommended gaps")
+            .iter()
+            .map(|g| g.least)
+            .collect()
+    }
+
+    fn track_room(req: &Request) -> i64 {
+        // Between the facing row edges the track needs its 1000 nm width
+        // and m3's clearance on each side. No other shape limits this gap.
+        let tech = rules(req).expect("rules");
+        1000 + 2 * tech.space("m3", None).expect("m3 space")
+    }
+
+    fn call_counts(events: &[trace::Event]) -> (usize, usize) {
+        use trace_rust_proto::ledare::routing::__buffa::oneof::event::Kind;
+        events
+            .iter()
+            .fold((0, 0), |(metric, native), e| match e.kind {
+                Some(
+                    Kind::Model(_)
+                    | Kind::Solve(_)
+                    | Kind::Minimum(_)
+                    | Kind::Anchored(_)
+                    | Kind::Conflict(_),
+                ) => (metric + 1, native),
+                Some(Kind::Native(_)) => (metric, native + 1),
+                _ => (metric, native),
+            })
+    }
+
+    #[test]
+    fn a_rooms_constraints_are_built_again_without_a_solve() {
+        for frames in [false, true] {
+            let mut m = held_request();
+            move_upper(&mut m, 1800 - 400);
+            // wide0's own mirror in y about the two broad pin windows
+            // fixes its y to (-8000+12000)/2=2000. The straight track
+            // shares that y. Its reflected sum survives every build,
+            // so Constraints::solve cannot take the untraced
+            // from_variable fast path. At the placed 1800 nm gap, the
+            // differences alone are feasible (900<=wide.y<=1100);
+            // only the sum makes the request fail, after metric entry.
+            m.graph
+                .get_or_insert_default()
+                .correspondences
+                .push(graph::Correspondence {
+                    name: "track height".into(),
+                    pairs: vec![graph::Pair {
+                        first: "wide0".into(),
+                        second: "wide0".into(),
+                        ..Default::default()
+                    }],
+                    about: buffa::MessageField::some(graph::Pair {
+                        first: "wide0".into(),
+                        second: "wide1".into(),
+                        ..Default::default()
+                    }),
+                    transform: buffa::EnumValue::from(graph::correspondence::Transform::MIRROR_Y),
+                    ..Default::default()
+                });
+            if frames {
+                framed(&mut m);
+            }
+            let room = failed_request(&m);
+            // In frames this reaches room_made's second build, with
+            // the failed pass's carried completed orders in its graph.
+            assert!(!room.orders.is_empty());
+            let req = &room.request;
+            let tech = rules(req).expect("rules");
+            let objects = req.objects.clone().unwrap_or_default();
+            let (stated, _) = open_orders::stated_orders(req, &req.graph, &objects);
+            let mut events = Vec::new();
+            {
+                let recorder = Recorder::new(metric::Native, &mut events);
+                let mut made = room_made(
+                    req,
+                    &stated,
+                    &req.pins,
+                    req.objects.as_ref(),
+                    &room.orders,
+                    &room.crossings,
+                    &[],
+                    &tech,
+                    &recorder,
+                )
+                .expect("reconstruction")
+                .expect("constraints");
+                assert!(made.added > 0);
+                assert!(!made.constraints.sums().is_empty());
+                made.constraints
+                    .check_differences()
+                    .expect("no early cycle refusal");
+            }
+            // Metric construction/queries and every native solve,
+            // minimize and narrow call are counted. No event schedule
+            // or payload is an expectation; the fixture rules out the
+            // two untraced exits before metric entry, above.
+            assert_eq!(call_counts(&events), (0, 0), "frames={frames}");
+            let found = room_of_request(&room);
+            // Track top=2000+500; upper's facing edge must clear it by
+            // m3 space. Subtract the lower row's 100 nm envelope top.
+            assert_eq!(
+                least(&found),
+                [2400 + tech.space("m3", None).expect("space")]
+            );
+            assert_eq!(found.framed, frames);
+            // Positive control: an actual solve on this request enters
+            // both the metric and native counters, even though it fails.
+            let mut events = Vec::new();
+            let _ = first(req, &mut events);
+            let (metric, native) = call_counts(&events);
+            assert!(metric > 0 && native > 0);
+        }
+    }
+
+    fn move_upper(m: &mut lowering::Request, by: i64) {
+        let native = native(m);
+        native.rows[0].offset += by;
+        let envelope = native.rows[0].envelope.get_or_insert_default();
+        envelope.y0 += by;
+        envelope.y1 += by;
+        let r = native.objects[0].rect.get_or_insert_default();
+        r.y0 += by;
+        r.y1 += by;
+        m.objects.get_or_insert_default().objects = native.objects.clone();
+    }
+
+    #[test]
+    fn held_and_completed_own_orders_give_the_same_room_at_its_rebuilt_gaps() {
+        let mut m = held_request();
+        let failed = failed_request(&m);
+        let expected = track_room(&failed.request);
+        assert_eq!(least(&room_of_request(&failed)), [expected]);
+        move_upper(&mut m, expected - 400);
+        let req = request(&m);
+        let Lowered::Drawn(drawn) = first(&req, &mut traces::Untraced).expect("draws at its room")
+        else {
+            panic!("pinned drawing");
+        };
+        let completed: Vec<_> = drawn
+            .orders
+            .iter()
+            .filter(|o| {
+                o.items.iter().map(String::as_str).collect::<BTreeSet<_>>()
+                    == BTreeSet::from(["w", "v"])
+            })
+            .cloned()
+            .collect();
+        // w's source window lies below v's window, while n0 reaches
+        // -9500 and overlaps v's [-9860,-9540] window in y. The completion
+        // must exclude w's end pad from this below-order; that pad stands
+        // far to v's right and is separated from it horizontally.
+        assert_eq!(completed.len(), 1);
+        assert!(completed[0].own);
+        assert_eq!(completed[0].items, ["w", "v"]);
+        assert_eq!(
+            completed[0].direction.as_known(),
+            Some(graph::spatial_order::Direction::BOTTOM_TO_TOP)
+        );
+        assert_eq!(completed[0].layers, ["m2"]);
+        m.graph.get_or_insert_default().orders.extend(completed);
+        // Rebuild from the original 400 nm gap, now free. Keeping the
+        // placement at expected with a pinned declaration would impose
+        // the claimed minimum even if rebuilding lost the track's space.
+        move_upper(&mut m, 400 - expected);
+        native(&mut m).stated[0].gap = Some(placed::__buffa::oneof::gap::Gap::AtLeast(400));
+        // Build the completed graph through the public entry that holds
+        // it as the draw pass does, deriving the room again from below.
+        let Lowered::Room(room) =
+            needed_room(&request(&m), &mut traces::Untraced).expect("completed graph's room")
+        else {
+            panic!("native room");
+        };
+        assert_eq!(least(&room), [expected]);
+        assert_eq!(room.gaps.as_ref().expect("gap")[0].placed, 400);
+    }
+
+    /// The same two rows, now with two 1000 x 200 nm matched channels in
+    /// the upper row, and no m3 row obstacle to obscure the gate keep-off.
+    fn gate_request() -> lowering::Request {
+        let mut m = track_request();
+        let native = native(&mut m);
+        native.rows[0].envelope.get_or_insert_default().y1 = 1500;
+        native.objects[0].rect.get_or_insert_default().y1 = 1500;
+        for o in &mut native.objects {
+            o.layers = vec!["m2".into()];
+        }
+        m.objects.get_or_insert_default().objects = native.objects.clone();
+        // A wide m2 track supplies a decide-pass failure at the pinned
+        // gap. All gate tests can also remove it to isolate discovery.
+        m.graph.get_or_insert_default().segments[0].layer = "m2".into();
+        for p in &mut m.pins {
+            p.shape.get_or_insert_default().layer = "m2".into();
+        }
+        let Some(module::Body::Netlist(netlist)) = &mut m
+            .circuit
+            .get_or_insert_default()
+            .module
+            .get_or_insert_default()
+            .body
+        else {
+            unreachable!("netlist");
+        };
+        for (name, x, d) in [("M1", -1500, "d1"), ("M2", 500, "d2")] {
+            netlist.devices.push(Device {
+                name: name.into(),
+                kind: Some(device::Kind::Mosfet(Box::new(Mosfet {
+                    d: d.into(),
+                    g: "g".into(),
+                    s: "s".into(),
+                    b: "b".into(),
+                    fingers: 1,
+                    multiplier: 1,
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            });
+            for s in [
+                shape("diff", "", rect(x, 800, x + 1000, 1000)),
+                shape("poly", "g", rect(x, 700, x + 1000, 1100)),
+                shape("diff", "s", rect(x - 200, 800, x, 1000)),
+                shape("diff", d, rect(x + 1000, 800, x + 1200, 1000)),
+            ] {
+                let native = m
+                    .placed
+                    .get_or_insert_default()
+                    .native_rows
+                    .get_or_insert_default();
+                native.owners.push(placed::Owner {
+                    shape: i32::try_from(native.shapes.len()).expect("few shapes"),
+                    row: "upper".into(),
+                    ..Default::default()
+                });
+                native.shapes.push(s.clone());
+                m.placed.get_or_insert_default().shapes.push(s);
+            }
+        }
+        let Some(module::Body::Netlist(netlist)) = &mut m
+            .circuit
+            .get_or_insert_default()
+            .module
+            .get_or_insert_default()
+            .body
+        else {
+            unreachable!("netlist");
+        };
+        netlist.intents.push(Intent {
+            kind: Some(intent::Kind::Match(Box::new(MatchGroup {
+                members: vec!["M1".into(), "M2".into()],
+                geometry: vec![buffa::EnumValue::from(
+                    match_group::Geometry::EQUAL_METAL_COVERAGE,
+                )],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        });
+        m.graph
+            .get_or_insert_default()
+            .same_metals
+            .push(graph::SameMetal {
+                name: "equal".into(),
+                members: vec!["M1".into(), "M2".into()],
+                coverage: buffa::EnumValue::from(graph::same_metal::Coverage::EQUAL),
+                ..Default::default()
+            });
+        m
+    }
+
+    fn absolute_column(m: &mut lowering::Request, name: &str, x: i64) {
+        for (suffix, y) in [("p", 200), ("q", 1600)] {
+            let n = format!("{name}{suffix}");
+            m.pins.push(request_pin(
+                &n,
+                shape("m3", "x", rect(x, y, x + 400, y + 400)),
+            ));
+            m.graph
+                .get_or_insert_default()
+                .nodes
+                .push(pin(&n, &n, NativeArea::OFF));
+        }
+        m.graph.get_or_insert_default().segments.push(segment(
+            name,
+            "m3",
+            &format!("{name}p"),
+            &format!("{name}q"),
+            UP,
+            0,
+            false,
+        ));
+    }
+
+    fn without_track(m: &mut lowering::Request) {
+        m.graph.get_or_insert_default().segments.remove(0);
+        m.graph.get_or_insert_default().orders.clear();
+        m.graph.get_or_insert_default().nodes.drain(..2);
+        m.pins.drain(..2);
+    }
+
+    /// Put the pair in the left frame, beside one inert 100 nm row.
+    /// Bottom alignment leaves upper free to move, as in the plain stack.
+    fn framed(m: &mut lowering::Request) {
+        let rows = native(m);
+        let top = rows.rows.iter().map(|r| r.envelope.y1).max().expect("rows");
+        for r in &mut rows.rows {
+            r.frame = "left".into();
+        }
+        rows.rows.push(placed::Row {
+            name: "other".into(),
+            frame: "right".into(),
+            envelope: buffa::MessageField::some(rect(10000, 0, 10100, 100)),
+            ..Default::default()
+        });
+        for (name, offset, names, envelope) in [
+            (
+                "left",
+                0,
+                vec!["upper".into(), "lower".into()],
+                rect(-3000, 0, 5000, top),
+            ),
+            (
+                "right",
+                10000,
+                vec!["other".into()],
+                rect(10000, 0, 10100, 100),
+            ),
+        ] {
+            rows.frames.push(placed::Frame {
+                name: name.into(),
+                rows: names,
+                offset,
+                envelope: buffa::MessageField::some(envelope.clone()),
+                extent: buffa::MessageField::some(envelope),
+                ..Default::default()
+            });
+        }
+        rows.frame_gaps.push(gap(5000, true));
+        rows.align = buffa::MessageField::some(placed::Align {
+            align: Some(placed::__buffa::oneof::align::Align::Side(
+                buffa::EnumValue::from(placed::align::Side::BOTTOM),
+            )),
+            ..Default::default()
+        });
+    }
+
+    #[test]
+    fn a_crossing_proved_only_on_pinned_rows_is_kept_off_in_the_room() {
+        let mut m = gate_request();
+        without_track(&mut m);
+        absolute_column(&mut m, "a", -1400);
+        let failed = failed_request(&m);
+        assert!(failed.crossings.is_empty());
+        let room = room_of_request(&failed);
+        // A pinned column spans the gates, but freeing upper lets that
+        // band move past its absolute ends, so it is not a crossing.
+        // At x inside M1 only, horizontal keep-off is impossible. Its
+        // top end must be at least 1600+width/2, so its top cap reaches
+        // 1600+width; upper's gate bottom is U+300. Hence U>=1300+width
+        // and the envelope gap is U-100 >= 1200+width.
+        let width = rules(&failed.request)
+            .expect("rules")
+            .width("m3")
+            .expect("width");
+        assert_eq!(least(&room), [1200 + width]);
+    }
+
+    #[test]
+    fn a_failed_room_carries_only_the_track_anchored_across_the_gate_band() {
+        let mut m = gate_request();
+        without_track(&mut m);
+        absolute_column(&mut m, "a", -1400);
+        for (name, x) in [("cp", -2200), ("cq", 1800)] {
+            m.pins.push(request_pin(
+                name,
+                shape("m3", "x", rect(x, 700, x + 400, 1100)),
+            ));
+            m.graph
+                .get_or_insert_default()
+                .nodes
+                .push(pin(name, name, NativeArea::OFF));
+        }
+        m.graph
+            .get_or_insert_default()
+            .segments
+            .push(segment("c", "m3", "cp", "cq", RIGHT, 0, false));
+        for frames in [false, true] {
+            let mut m = m.clone();
+            if frames {
+                framed(&mut m);
+            }
+            let room = failed_request(&m);
+            // c's ends move with upper and stand beyond both gates in x.
+            // a's ends do not move, so only c crosses at every placement.
+            assert_eq!(
+                room.crossings,
+                BTreeSet::from([Crossing {
+                    owner: "c".into(),
+                    layer: "m3".into(),
+                    band: results::Band {
+                        statement: "equal".into(),
+                        row: "$row.upper".into(),
+                        y0: 300,
+                        y1: 500,
+                        frame: if frames {
+                            "$frame.left".into()
+                        } else {
+                            "$zero".into()
+                        },
+                    },
+                }])
+            );
+            // c covers both 1000 x 200 nm gates alike; a must stay off.
+            // The plain room's cap/band equation gives 1500 nm.
+            // Rediscovering on pinned rows would classify a as crossing
+            // too, although moving the rows invalidates that crossing.
+            if frames {
+                // In frames the room also holds the forced completed order
+                // c above a. c's highest permitted centre is U+450, so its
+                // bottom is at most U+300. Above a's cap at 1900 with 300
+                // nm of m3 space requires U>=1900: the gap is 1800 nm.
+                assert_eq!(room.orders.len(), 1);
+                let held = &room.orders[0];
+                assert_eq!(held.items, ["a", "c"]);
+                assert_eq!(
+                    held.direction.as_known(),
+                    Some(graph::spatial_order::Direction::BOTTOM_TO_TOP)
+                );
+                assert_eq!(held.layers, ["m3"]);
+                assert!(held.own);
+            }
+            let found = room_of_request(&room);
+            assert_eq!(least(&found), [if frames { 1800 } else { 1500 }]);
+            assert_eq!(found.framed, frames);
+            if frames {
+                assert_eq!(found.frames[0].least, 5000);
+            }
+        }
+    }
+
+    #[test]
+    fn a_failed_decide_carries_its_empty_crossings_into_the_single_cut_room() {
+        let mut m = gate_request();
+        m.rules = buffa::MessageField::some(request_testing::descriptor("gf180mcuD"));
+        for (name, layer, r) in [
+            ("p", "m2", rect(-2000, 850, 2000, 1130)),
+            ("q", "m3", rect(5000, -8000, 5600, 12000)),
+        ] {
+            m.pins.push(request_pin(name, shape(layer, "x", r)));
+            m.graph
+                .get_or_insert_default()
+                .nodes
+                .push(pin(name, name, NativeArea::OFF));
+        }
+        let g = m.graph.get_or_insert_default();
+        g.nodes.push(via("v", "m2", "m3", Some("p"), None));
+        g.segments
+            .push(segment("out", "m3", "v", "q", RIGHT, 0, false));
+        let req = request(&m);
+        let tech = rules(&req).expect("rules");
+        let how = How {
+            dry: true,
+            build_only: true,
+            free_gaps: true,
+            ..How::default()
+        };
+        let assembly::Lowered::Built(single) = assembly::lower(
+            &req,
+            &req.graph,
+            &req.pins,
+            req.objects.as_ref(),
+            &how,
+            &tech,
+            metric::Native,
+            &|_| {},
+        )
+        .expect("one-cut build") else {
+            panic!("built");
+        };
+        // At one cut, gf180's m2 pad (260+2*10=280 nm) is fixed in p's
+        // 280 nm height, while its x end enclosure widens the pad to 380.
+        // Its bottom is 850, overlapping the gates by 150 nm.
+        // Across all cut rooms the pads' ends can move, so that overlap
+        // is no longer fixed. The horizontal out wire's free left end
+        // fixes no x overlap with the gates either.
+        assert!(
+            single.crossed.iter().any(|c| c.owner == "v"),
+            "{:?}",
+            single.crossed
+        );
+        let failed = failed_request(&m);
+        assert!(failed.crossings.is_empty(), "{:?}", failed.crossings);
+        let mut untraced = traces::Untraced;
+        let rebuilt = single_room(
+            &failed.request,
+            &failed.request.graph,
+            &failed.request.pins,
+            failed.request.objects.as_ref(),
+            &[],
+            &failed.crossings,
+            &tech,
+            &Recorder::new(metric::Native, &mut untraced),
+        )
+        .expect("single-cut reconstruction")
+        .expect("rebuilt constraints");
+        // The one-cut discovery above found v. Reconstruction must use
+        // the decide pass's supplied empty set instead of rediscovering
+        // that one-cut crossing; both policies permit the same room.
+        assert_eq!(rebuilt.crossed, failed.crossings);
+        let found = room_of_request(&failed);
+        // Keeping v and out right of both gates is possible, so the only
+        // extra room is for wide: 1000 nm plus m2 clearance either side.
+        let expected = 1000 + 2 * tech.space("m2", None).expect("space");
+        assert_eq!(least(&found), [expected]);
+        // With that gap free, the public needed-room entry discovers the
+        // same all-room crossing set and must give the same minimum.
+        native(&mut m).stated[0].gap = Some(placed::__buffa::oneof::gap::Gap::AtLeast(400));
+        let Lowered::Room(needed) =
+            needed_room(&request(&m), &mut traces::Untraced).expect("needed room")
+        else {
+            panic!("native room");
+        };
+        assert_eq!(least(&needed), [expected]);
+    }
 }
 
 #[test]
