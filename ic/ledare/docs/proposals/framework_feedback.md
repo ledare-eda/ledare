@@ -107,67 +107,6 @@ any decision in [decisions/](../decisions/); git keeps this list's history.
   requests' content, or a variant that states that its checks before layout are
   its block's.
 
-- **Two shapes of one net at one x that `draw` can't order** (!206, !215; gap 18
-  in [routing_pictures.md](routing_pictures.md)). Where the proof lacks them
-  apart, `draw` adds only the order that `Expansion.relate` finds from the two
-  objects' extents in the picture, and an access's escape has none (only a
-  collector's escapes take their collector's); so `draw` raises, whatever order
-  the picture draws them in. (The notch that the lowering fills at a gate's
-  access had none either; a lack of a fill's proof now names the objects whose
-  shapes it joins, there the access's landing.) Met in the preamplifier, and
-  again in the current DAC, whose M0 drains, accessed below their rows with the
-  gates accessed above at one x, cost two drafts; and in the resistor-load
-  preamplifier (!210), whose reference drain, joined (`ref.sd↕`) to the
-  replica's source facing it, which a collector takes too, the proof lacks apart
-  from the collector's via on that contact, which a stub to the via replaced.
-  The Miller OTA (!229) met it where M8's gates' access and its drain's escape
-  shared `ibias` at x = 0. Joining M8's drain to its gates in the row
-  (`ibias.sd+g`) left the same lack between the gates' access and the diode bus
-  at some sizes and gaps: after !268's bottom-rail alignment, gf180mcuD needed
-  `at_least(825)`, not 800. An unproven pair widens no gap, so whether the proof
-  holds can depend on a gap that other routing sets. Where `_completions` adds
-  no order, `draw` re-raises the lowering's `Unproven`, which names the two
-  objects without their cells (gap 18 quotes the three:
-  `tail.ibias.gate.access.via (m1, ibias) and tail.ibias.sd.diode_bus (m1, ibias) lack a proven separation`,
-  `r5.ibias.gate.access.via ... and r5.ibias.sd.access.escape ...`,
-  `replica.ref.sd.collect.via1 ... and reference.ref.sd.join ...`) and asks for
-  "a spatial order between the relevant segments", which a picture can't state
-  against an annotation's strap or an access's escape, which it draws no place
-  for (!215 met it again with the straps of its dropped join, `↔`). *Proposal:*
-  an access's escape and its notch take the access's extent, as a collector's
-  escapes take the collector's, so that `draw` orders them as drawn; or gap 18's
-  own; and `draw` locates both objects of a lack that it can't complete, as it
-  locates a conflict's, saying which has no extent. Since step 10's first MR of
-  [lowering.md](lowering.md), the completion offers every relation that keeps
-  two objects apart and reads no extent, so these lacks are completed where any
-  relation fits; the blocks keep their workarounds (the preamplifier's diode
-  track, the current DAC's drains collected below their rows, the resistor-load
-  preamplifier's stub, the Miller OTA's `at_least(825)`), which nothing has
-  tried without, which remains to do.
-
-- **Two runs that leave one terminal on one line are kept apart** (!210). The
-  resistor-load preamplifier's loads' upper terminals each start two `m1` runs,
-  to the other load's and to `vdd`'s strap at the cell's edge
-  (`R1.a ─── R2.a────]───•`), which the expansion orders left to right as
-  neighbours on the line, `m1`'s spacing apart, both within the terminal's
-  window: a strip's head, 0.18 µm of window with one strip a load, can't hold
-  them, and `drawable` refuses fewer than two strips a load by name. *Proposal:*
-  runs that start at one terminal's label are one conductor there, with no order
-  between them.
-
-- **A picture can't join a terminal to its row's rail on `m1`** (!213). A run
-  can't end at a rail, and a landing of `m1` alone joins nothing (pictures.md,
-  "Landings on a rail"), so the voltage divider's last unit, whose ground end
-  stands just above its tap's rail, joins it through vias and `m2`, where the
-  authored construction draws one straight `m1` wire to the rail's pin: first a
-  via each end, which with the rail as the ground's pin stood in the chain's
-  path and put the ratio 0.14 % off on gf180mcuD, past its limit, and now an
-  `m1` run to `vss`'s strap, the rail landed at its end and fed on `m2` to the
-  strap. *Proposal:* an `m1` run that ends at a rail, on the rail's line, joins
-  it, as a wire to the rail's pin does in authored routing: a column `│` down
-  from the terminal's label to a tee (`┴`) drawn in the rail, which `parse`
-  refuses now ("a bend's arms don't meet runs on every side").
-
 - **An `m1` pin can't be widened for `connect`** (!213). `connect` lands a via
   stack on each pin, whose pad on the pin's layer must fit within the pin's
   height, 0.38 µm on gf180mcuD and 0.32 µm on sky130A, and `width` sizes wires
@@ -216,28 +155,6 @@ any decision in [decisions/](../decisions/); git keeps this list's history.
   measuring the drawn wells, which holds while those rows' wells reach as far.
   *Proposal:* a gap between frames stated between two layers' edges,
   `at_least(5000, layer="nwell")`, where a block needs it.
-
-- **A row's straps to its rail aren't on the lines between them** (!268). With
-  the Miller OTA's second stage's top rail 2.4 µm above the core's, `vdd`'s step
-  from a landing beyond the core's top bracket stands on the core's top rail's
-  line, which in the second stage's columns is a channel line between its top
-  rail and M7's row, crossed by M7's straps to the rail. Drawn right of `vss`'s
-  strap W, nothing ordered the landing against those straps, which the picture
-  draws no place for, and the proof lacked them apart (`top.landing.3` and
-  `source_0.vdd.sd.strap`); left of W, on `m3`, W's order against the second
-  stage's rows holds it, at 0.33 µm of width. *Proposal:* a row's straps to a
-  rail count as the row's on the lines between them, so that what faces them
-  there is ordered against the row.
-
-- **A step shorter than a spacing can't be drawn** (!229). Two runs that a
-  column joins, one on each of two lines, face each other at the column's cells,
-  and the expansion orders them a spacing apart there, as two items of different
-  lines: the Miller OTA's sky130A `vss` run from the core's ground rail to the
-  resistor's, drawn with a step to the resistor's rail's line, needed 0.63 µm
-  between the step's runs on `m4`, where the two rails stood 50 nm apart, the
-  frames aligned at their rows' bottoms (the block aligns them at the rails
-  since, `align=("ground", "rz")`). *Proposal:* no order between two runs that
-  the column between them joins, at the column's cells.
 
 - **A parent's `connect` across a block needs a free `m4` lane below the edge
   that its pins reach, which the block's own metal can take** (!229, !234,
@@ -326,23 +243,14 @@ any decision in [decisions/](../decisions/); git keeps this list's history.
   terminal had one cut, so each took two landings on each head, one each side of
   its label, which then stands between them: the divider's cuts carry 0.72 of
   their limit, where one would carry 1.42, and the preamplifier's 0.71 and 0.75,
-  where one would carry 1.40. A cell holds one glyph, so a run through a
-  terminal's line can't pass over its label: the divider's chain and the
-  preamplifier's `vdd` join each head's two landings by an overlay (the divider
-  a second where they rise to `m3`; the edit check composed one overlay until
-  !257), and the preamplifier's outputs, which a width can't size without sizing
-  their crossings and their tracks over the quad too, as it names nets and
-  layers, take two runs at `m2`'s least width, one from each landing, on two
-  more lines of the loads' row, the second a line clear of the upper terminals'
-  landings, as the parser refuses a bend beside a via ("two vias touch").
-  Neither block lists a shortfall now. *Proposal:* a run of `m2` or above in the
-  base picture passes a passive terminal's label between two landings, joining
-  them, as a run passes a crossing: `•R1.a•` on a run is one wire over the
-  terminal, landed on at both ends, and no overlay is needed; and a width that
-  sizes a named net's `m1` runs where they aren't a row's contacts' lanes, for a
-  run that can't move to `m2`. Terminal landings now fill the available
-  first-cut room (`lowering.cuts.contact_cuts`); the two blocks still draw their
-  two landings and overlays.
+  where one would carry 1.40. The preamplifier's outputs, which a width can't
+  size without sizing their crossings and their tracks over the quad too, as it
+  names nets and layers, take two runs at `m2`'s least width, one from each
+  landing. Neither block lists a shortfall now. *Proposal:* a width that sizes a
+  named net's `m1` runs where they aren't a row's contacts' lanes, for a run
+  that can't move to `m2`. Terminal landings now fill the available first-cut
+  room (`lowering.cuts.contact_cuts`); the two blocks still draw their two
+  landings.
 
 - **A spec fixes its Monte Carlo sample count** (`MonteCarlo(bench, samples)` in
   `@spec`, !192). No sweep or command line can scale it, so an 800-sample
@@ -425,39 +333,6 @@ any decision in [decisions/](../decisions/); git keeps this list's history.
   *Proposal:* `finish` gives each well the net that its taps tie it to, which
   `_ties` already computes, so that a check reads a well's net as it reads a
   wire's.
-
-- **The edits check misses an order that a row's bracket implies** (!294). With
-  the StrongARM's columns of `vss` on `m3`, beyond the pair's bracket, the
-  picture test's edits check reports a line inserted between `vss2` and the pair
-  (`insert_lines 23`) as changing the routing: it gains
-  `left_to_right(wire.C10.vss2-vss, wire.A.latch+1-pair)` on `m3`. Yet that line
-  draws the same cell on both PDKs, and `draw` completes no order on the columns
-  of `vss` on either layer (the review's probe). On the only lines where both
-  columns stand, `vss2`'s and the pair's, the pair's bracket is between them:
-  the expansion orders each against the row, and an order against a row keeps
-  only the row's own layers, though it keeps the item's other shapes on their
-  side of it, so `_implied` (`routing/pictures/testing.py`), which follows a
-  chain of orders a layer at a time, finds no `m3` path through the row's bound.
-  The block draws the columns on `m2` instead, which shares no layer with A's
-  column. That costs each input 30 to 31 aF and the clock 42 (gf180mcuD) and 60
-  aF (sky130A) more coupling to `vss`, 1.8 and 4.2 % more, and nothing of the
-  clock's coupling into each output (518.2 aF either way on gf180mcuD, against
-  its 520 aF ceiling). *Proposal:* the expansion states the order between items
-  either side of a bracket on the layers that they share; or `_implied` counts a
-  chain through a row's bound on every layer, as the row's order keeps an item
-  wholly on its side. Then the columns go back to `m3`.
-
-- **A picture's via shows only the layers of the runs that it joins** (!298). A
-  landing on a rail, or a via at a contact, reaches down to `m1` in the cell,
-  but its node in the picture has only its column's layer, so a statement's
-  check that reads the picture (`statements._width` through `_metal`) can't tell
-  on which layers a net has its vias' pads. The width's check refused a named
-  layer on which a net had no run, as the only way to refuse one where it had no
-  metal at all; !298 left that to `finish`, which reads the cell, so the
-  picture's explain says such a width holds where only the drawn cell says
-  whether it sizes anything. *Proposal:* the expansion gives each via the layers
-  of its stack, from the contact's or the rail's `m1`, which the statements'
-  checks and explain read.
 
 - **A landing's stacked pads stand across the rail** (!296). The power switch's
   W, the column of `vdd` that joins the tap rows beyond its rows' gates to the
@@ -689,31 +564,6 @@ any decision in [decisions/](../decisions/); git keeps this list's history.
   without. *Proposal:* the suites in a package of their own,
   `//ic/blocks/suites`, so that the root's `:all` holds its own targets alone.
 
-- **An overlay's column can stand on either side of the picture's below and draw
-  the same** (!388). The lowering keeps no order between an overlay's column and
-  a column of the picture that it is drawn over: the double tail's crossing
-  turns at T and U, between its clkb risers K and L, but moved outside them
-  (columns 34 and 92), T and U draw the identical cell on both PDKs, the high
-  line's m4 turning on the axis side of K, as drawn, either way. So a picture
-  shows an order that its drawing needn't keep, and a reader can't tell from it
-  which side of a riser a turn stands. *Proposal:* the lowering orders an
-  overlay's column against the base's columns that it stands beside, as it
-  orders the base's own; or explain says where it doesn't.
-
-- **`relabelled_fingerprints` can't tell that a test's draw left a statement's
-  vias behind** (!332). A block's parameters that name the vias that keep one
-  cut (`single_cuts`'s `at`) name them after the picture's columns and lines,
-  which the test relabels; the test's draw states them, relabelled by
-  `relabelled_statements` with the relabelling that `relabelled_fingerprints`
-  gives it, but a draw that states them as they were draws the same layout
-  wherever the named vias can't take a second cut, as on the folded cascode: the
-  lowering tries, fails and keeps one. `fingerprints`, which holds the layout,
-  fails where the renamed lowering finds other vias; the folded cascode's draw
-  checks that the lowering found each named via itself, and another block's test
-  that states `at` must do the same. *Proposal:* the test's draw returns its
-  layout, from which `relabelled_fingerprints` takes the fingerprint and checks
-  the vias that the lowering found.
-
 - **A testbench may place its block's module only once** (!285). The
   electromigration and voltage checks find the block under test in an activity's
   or a DC state's testbench by its module (`operating_point._flat_devices`),
@@ -868,9 +718,8 @@ any decision in [decisions/](../decisions/); git keeps this list's history.
   lack, "via.O.cc+1 (m4, out) and row.cc (m4, out) lack a proven separation of
   1.2 um from a MIM capacitor's bottom plate, which nothing joins; add a spatial
   order ...", whose remedy doesn't help: the order is there, too narrow.
-  *Proposal:* the message names `object_spaces` where the object holds a plate,
-  or `lower` takes the native rows whole (see "`lower` takes the native rows as
-  parallel mappings").
+  *Proposal:* the message names an object's missing space where the object holds
+  a plate.
 
 - **A net's shapes overlap, so a check that reads them as wires counts metal
   twice** (!238). Ledare's layouts draw a net's metal on a layer as rectangles
@@ -933,17 +782,6 @@ any decision in [decisions/](../decisions/); git keeps this list's history.
   either way. *Proposal:* the pool's plan says, for each DC state, how many
   sessions it shares with the typical one, which a spec's author reads in its
   log.
-
-- **A feed from a collector's end contact on another layer fails in the
-  lowering, in the routing IR's words** (!272). Drawing the Miller OTA's lane to
-  CC on `m4` straight from M6's drains' track's end contact (`out.sd↑ •┅┅┅`)
-  expands, and the lowering refuses it: "wire.well.Q+11-K:
-  driver_0.out.sd.collect.via5 is not an endpoint on m4; declare a Via for a
-  layer change". A contact's via reaches its track's layer alone; the picture's
-  fix is a one-cell run on the track's layer to a via of its own (`•━•┅┅┅`),
-  which the message doesn't say. *Proposal:* `expand` refuses a run of another
-  layer than the track's at a collector's contact via, naming its cell and
-  saying to draw a via a cell along.
 
 - **A completion spaces a column from the via at the end of its own hop**
   (!272). With the Miller OTA's lane to CC on `m4`, `draw` completes
@@ -1060,17 +898,6 @@ any decision in [decisions/](../decisions/); git keeps this list's history.
   limit, so that a reach needn't leave it; or `Furthest` states its tolerance
   beside its value, so that whoever derives a slack from it sees the tolerance.
 
-- **A band's comment hides a column drawn past its start** (!294). The parser
-  reads everything after `#` as a comment, so the StrongARM's columns of `vss`,
-  drawn at the cell's right side past the pair's and the tail's comments
-  (`]  # M1 | M2`, `# M0 | M0`), vanished on those lines, and `check` said only
-  that a run ends at nothing, on the line above, without naming the comment that
-  cut it. Each comment had to be moved past the column by hand. *Proposal:* the
-  parser names a comment that starts left of a column whose run goes on above
-  and below it ("the comment at line 28, column 100, covers column 138's run");
-  or the formatter keeps the bands' comments right of the picture's rightmost
-  column.
-
 - **A parameter that changes only the layout makes two cells of one name**
   (!297). Cells are named after their circuit's hash (layout_library.md, "A
   layout is a cell per module, ..."), and the inverter's `well_tap_between_rows`
@@ -1150,24 +977,6 @@ any decision in [decisions/](../decisions/); git keeps this list's history.
   decisions/verification.md, "Ledare renders every block's and variant's
   sign-off table, ...".)
 
-- **The resistor preamplifier on sky130A draws other cells at its derived gaps
-  stated** (!405). Its layout's rows are all `auto`, and drawn again with the
-  gaps that they derived pinned, two of tail1's collector's vias stand along the
-  other axis, which `derived_gaps_test` in ic/framework_tests holds to differing
-  (`UNLIKE`, which pins the difference): on the derived gaps, the second cuts'
-  recovery forces the turns of the groups that conflicts found with the free
-  gaps freed can shrink along alone (`_forced_turn`: the landings at A's bias
-  and mid lines, then E's, F's, G's and H's vias), and stated, no gap is free,
-  so `_second_cut_room` gives no conflict and every group that the placed
-  conflicts name turns, tail1's collector's vias with the landings. Every other
-  block's layout whose rows' gaps derive, the folded cascode's among them (drawn
-  so once, at 1f3f4d28, which the test leaves out for its time), and every
-  picture fixture with such gaps, draws the same cells stated. *Proposal:* where
-  no gap is free, the recovery forces the sole group that can shrink along a
-  placed conflict's one axis, as it does along a freed one, so that stated gaps
-  turn the vias that derived ones do; which layouts it changes, a draw of every
-  block shows.
-
 ## Usability and ergonomics
 
 - **A layout's decision memory that its schematic doesn't show stopped its
@@ -1202,20 +1011,6 @@ any decision in [decisions/](../decisions/); git keeps this list's history.
   which a probe or the sign-off table can show, so that a block's author sees
   where the strict default costs area.
 
-- **`lower` takes the native rows as parallel mappings** (!216). `pins`,
-  `objects`, `object_layers` and now `object_spaces` are four views of
-  `NativeRows` that every caller passes and `renaming.reversing` renames one by
-  one, and `room_test` calls `_lower` positionally, so the new argument failed
-  its type check until it was made keyword-only. Frames side by side (!217) made
-  `anchored` return five mappings (the rows' and frames' offsets, each pin's and
-  object's row, and each one's frame), and the x of native geometry, from
-  `$zero` before, from its frame's offset in seven places of `assembly.lower`
-  and its helpers: pin windows, a rail's continuing wire, objects, shapes that
-  move in a proof, correspondences' centres, the cell's edges and pins moved
-  with the rows. *Proposal:* `lower` and `room` take one value of named objects
-  with their layers and spaces, which `NativeRows` gives, each object's row and
-  frame among them.
-
 - **Passive rows still need kind-specific branches after placement** (!216).
   `PassiveRow` and `_passive_row` now share their terminals, optional rail and
   bounds, but `native.py`, `layout.py` and the picture expansion still branch on
@@ -1223,23 +1018,13 @@ any decision in [decisions/](../decisions/); git keeps this list's history.
   data once, including the lines its labels stand on, which the layout and
   expansion read rather than its kind.
 
-- **Two readers of a picture's rows and rails, and two room solvers** (!217,
-  !220). So that every one-frame picture reads, errs and expands as it did, and
-  every one-frame layout's room is what it was, `picture.py` reads frames' rows
-  and rails by readers of their own (`_frame_bands`, `_frame_rails`,
-  `_frame_rail_labels`) beside `_bands` and the rail lines, and the lowering
-  (`least_gaps.py`) finds the frames' room by `_frames_room` beside
-  `lowest_room`, which solves by differences' least values where it can, where
-  the frames' room always runs the metric solve, as its objective needs sums. A
-  fix in one reader or solver misses the other. And two widening loops,
-  `lower`'s and `draw`'s, each of which decides whether a gap may widen and
-  calls `Layout._widened`: !220 changed the room's hold in `_frames_room` alone,
-  but had to change the question whether any gap may widen in five places (both
-  loops, `reported` and `_check_mirrored_rows`), now `NativeRows.any_free`, and
-  the call in both loops. *Proposal:* one reader and one solver, a one-frame
-  picture and layout being one frame, in a change that may move one-frame rooms'
-  tie-breaks and messages, with the goldens and the picture tests as its check;
-  and one widening loop that `lower` and `draw` share.
+- **Two room solvers** (!217, !220). So that every one-frame layout's room is
+  what it was, the lowering (`least_gaps.py`) finds the frames' room by
+  `_frames_room` beside `lowest_room`, which solves by differences' least values
+  where it can, where the frames' room always runs the metric solve, as its
+  objective needs sums. A fix in one solver misses the other. *Proposal:* one
+  solver, a one-frame layout being one frame, in a change that may move
+  one-frame rooms' tie-breaks and messages, with the goldens as its check.
 
 - **A finger doesn't say which diffusion its source and drain are** (!238).
   `fingers.Finger` gives the side of its channel that its source is on, and
@@ -1306,16 +1091,6 @@ any decision in [decisions/](../decisions/); git keeps this list's history.
   (`entering._flat_name`), and a report's net to a probe takes the other.
   *Proposal:* the flat netlist's names in the reports too.
 
-- **The edit tool can't redraw a run on another layer** (!272). Moving the
-  Miller OTA's lane to CC onto `m4` changed nine lines' glyphs in their cells by
-  hand: the tool's edits refuse any change to what the picture says, and `check`
-  only says that the picture reads and is in its kept form, not that nothing but
-  the runs' layers changed, which a diff of explain's output showed. *Proposal:*
-  an edit that redraws a run, or a column's runs between two lines, in another
-  layer's style, refusing anything else that would change, and reporting what a
-  `layers=` statement sized there that it no longer sizes, or the reverse, as no
-  other edit changes what a width sizes (pictures.md, "Techniques").
-
 - **Three things are named `unchecked`** (!278). A block's `unchecked` says that
   one of its checks has nothing to read in it (the electromigration test where
   its spec declares no DC state and no activity); a PDK's `Unchecked` answer to
@@ -1352,15 +1127,6 @@ any decision in [decisions/](../decisions/); git keeps this list's history.
   rule". *Proposal:* DRC's action records the rules that Magic's deck checks,
   its tech file's descriptions, as `DrcDeck` records its options, which 2e's
   table could say too.
-
-- **A conformance fixture can't break the tap distance with the rows alone**
-  (!283). The rows hold a row to its taps by the module that the sign-off check
-  holds the cell to, so they refuse to draw an NMOS beyond its tap: the fixture
-  draws one within reach and then adds an n-well between them with `Layout.add`,
-  which the rows never saw. A hazard that the rows guard needs such a later
-  shape; one that they hold exactly the same (a flat figure on sky130A, with no
-  well) has no fixture at all. *Proposal:* none needed yet; a step whose hazard
-  the rows hold to the check's own figure says how its fixture gets past them.
 
 - **A check of the circuit alone has its conformance fixture drawn** (!286). The
   sign-off checks' action, and so the conformance suite (`main.measure`), takes
@@ -1410,31 +1176,6 @@ any decision in [decisions/](../decisions/); git keeps this list's history.
   follows (`opt_out = "voltages"`), so that a target names the pool's checks
   once, which changes decision 1 and so is the user's.
 
-- **A block's picture tests pin positions by column number** (!294). Three
-  columns inserted at each side of the StrongARM's pictures, for its tap row's
-  columns of `vss` beyond the rows' brackets, moved every position that
-  `strongarm_picture_test` pins: the edits' summaries (`EDITS`,
-  `FOUR_TRACKS_EDITS`, about 60 numbers), the comments that explain them (about
-  25), explain's notes' keys and the cells they cite, and the cells in two
-  errors. The summaries were pinned again by copying the failure's text, the
-  comments by hand, each number checked against the tool. Element names count
-  from the nearest header column to their left (`end.T+3.low`,
-  `wire.latch+1.A-I+16`), so those stayed; but a column with no header letter
-  left of it is named by its number, so the `vdd` columns' names moved from C10
-  to C13 (`wire.C13.L3-low+2`, which `FOUR_TRACKS_EDITS` pins). *Proposal:* the
-  summaries and notes name a position by the nearest header column and an
-  offset, as element names do, and a line by the nearest named line, so that an
-  edit outside them leaves the pins as they were.
-
-- **A picture that a variant in another package chooses has no explain** (!297).
-  `picture_explain` takes its layout as a module of the package of the
-  parameters that it explains, so the inverter's binary explains `ROUTING` at
-  the inverter's parameters, and no binary or test explains `WELL_TAP`, which
-  only inverter_x3, in the buffer's package, sets: neither package can name the
-  other's layout and parameters together, and `--layout` changes the layout
-  alone. *Proposal:* `picture_explain` takes a layout's label and module, as
-  `ledare_block` names its generator, or a binary takes `--parameters=<target>`.
-
 - **A notch that asks to move an access's landing names nothing that moves it**
   (!308). The StrongARM's latch head, 0.46 µm wide since 8c, faced its PMOS
   row's `outp` gate access's pad across 15 nm under m1's spacing, and the
@@ -1447,73 +1188,6 @@ any decision in [decisions/](../decisions/); git keeps this list's history.
   widens one for spacing.
 
 ## Tooling and iteration time
-
-- **The Miller OTA's draw lowers its graph 17 times since two cuts by default,
-  against 10** (!325, !334, !344). The pictures' layout tests took two to three
-  times as long after !325: the low-offset OTA's layout test 16 to 37 s against
-  7.3 s, the double tail's authored construction's 15 to 30 s against 9.0 s, the
-  current DAC's test 86 to 142 s against 52 s and the Miller OTA's layout test
-  130 to 194 s against 57 s, at a low load, and !334 moved 27 tests a size up
-  (decisions/netlists_and_simulation.md, "A test's size is the least whose
-  timeout ..."). Profiled on gf180mcuD (!344): at !325's parent the Miller OTA's
-  draw lowered its graph 7 times with every via one cut and 3 times for the room
-  between its rows, and placed the rows again 3 times; since, 9 times with one
-  cut, 4 with second cuts and 4 for the room, and 4 times again, as the second
-  cuts' first tries contradict the rows' gaps, which widen once more. On each
-  placement but the first, draw lowers again from scratch and first finds again
-  the order that it added on the nearer rows, 4 of the 17: kept, the draw would
-  lower 14 times and take 25 % less, but the layout would then depend on the
-  gaps tried (!405; decisions/authored_routing.md, "A gap between native rows is
-  pinned, ..."). A lowering costs about what it did, so the draw takes 5.8 to
-  6.2 s against 3.5 to 3.9 s (where scipy's HiGHS 1.8.0 took more than one
-  thread, 5.0 s of CPU). HiGHS's own time is 21 % of it, the rest Python: the
-  separation proof 18 %, and the frames' placement 13 %, of which
-  `spacing.clearance`, which compares every pair of two frames' shapes, 8 %.
-  *Proposal:* the proof's pairs with each footprint drawn and each path of
-  differences found once, which !344 tried, 5 % off the Miller OTA's draw, and
-  the frames' clearance by an index of their shapes, together: each is below the
-  10 % that !344 kept a speed-up for.
-
-- **Second cuts at a net's vias cost the folded cascode's draw 1.64 times the
-  solves** (!332, !344). The folded cascode states the vias that keep one cut by
-  name (`single_cuts`'s `at`), where it stated `f1`, `f2`, `p1`, `p2`, `pb` and
-  `tail` whole, and the lowering makes room for a second cut at every other via
-  of those nets: 221 solves against 135, the rows placed again 9 times against
-  6, 256 to 279 s in one process over three draws against 158 to 173 s, as draws
-  spread about 5 % run to run. With `f1` and `f2` alone stated by their vias,
-  261 solves; with `p1`/`p2` on top, 295, and with `tail`, 311: a via that ends
-  at one cut costs the lowering a try, a turn and a failed solve before it keeps
-  one, and which vias fail depends on what else takes two, so naming them all
-  took the fewest. Over a third of that time was the cycle check's, which ran
-  all its passes where their period was 5 or more; since !344 stops them there,
-  the draw takes 182 to 198 s against 266 to 295 s, its solves as many. Of that,
-  HiGHS's own time is 30 %, the cycle check's 4.5 %, the separation proof 17 %,
-  the statements of the same metal 10 %, half of it the fingers of their gates,
-  which each of the 221 solves recognises again, and the room between the rows
-  that each failure with second cuts finds before it turns a via, 4 %. !344
-  tried the proof's pairs with each footprint drawn and each path found once (1
-  to 8 % off, in pairs of draws under load), an index of each channel's
-  neighbours for its finger (5 %), the room found only where no via turns (2.5
-  %) and a cycle kept for the checks that ask again (about 1 %): each below the
-  10 % that it kept a speed-up for. In the last placement every one of the 233
-  vias that the first solve finds making a connection by one cut takes two; of
-  its 13 tries with second cuts, 5 turn vias for contradictions and 7 are a
-  chain of two collect tracks' vias that the proof lacks apart, `pcas`'s `x` and
-  `p1`, each turn bringing the next pair. Built and dropped (!405;
-  decisions/authored_routing.md, "The lowering makes room for a second cut
-  ..."): a way that the first solve's relations leave no place clear of the
-  native metal of the via's row, never tried, changed none of the folded
-  cascode's 221 solves, as the 13 vias that its nearer rows keep "between native
-  pins that the rows fix" (in a traced draw at 1f3f4d28, on its fifth to seventh
-  placements of nine) stand in chains of 10 to 24 relations from one pin's
-  window to another's, through wires, vias and orders, which no test against
-  native metal alone sees; it drew five other blocks' cells smaller, but kept a
-  via1 and a via2 of the StrongARM's `tail` at one cut on a size variant that
-  draws two, and tried after the other way rather than never, it drew every
-  layout as before. *Proposal:* a via's two cuts tried against the first solve's
-  differences with the rows' offsets freed, each of its pads' edges grown by the
-  second cut, for a cycle that the growth closes, which would see those chains
-  and no failure that rows placed wider mend, before the solve with second cuts.
 
 - **A cut's edges multiply the electromigration mesh's cells, by up to 13.6
   times** (!330). A cut's edges are grid lines across its whole piece, and
@@ -1792,20 +1466,6 @@ any decision in [decisions/](../decisions/); git keeps this list's history.
   module that the simulator imports and the netlister takes as an argument, so
   that a change to it reruns planning and the reports alone.
 
-- **Each check that reads the pool is a tool of its own in every block's
-  package, each with a runfiles tree** (G2). `_POOL_CHECKS` gives every block a
-  `py_binary` per check and PDK (ledare.bzl, `<block>_<pdk>_<check>_tool`),
-  whose runfiles hold the block's code, the check's program and the PDK's files,
-  a tree of links each; G2's two poly checks add two per block and PDK. During
-  G2, a build of every block's checks, beside other builds, ran the filesystem
-  out of inodes; a fresh output base and `--noreuse_sandbox_directories` let it
-  finish. *Proposal, a later step:* one tool for the checks that read the pool
-  beside the electromigration check, which runs a check's program by its key, so
-  that a block's pool checks share one tree. It goes against
-  decisions/verification.md's "A report is in a file that only its readers
-  load", by which each check's program holds its own check's code alone, so that
-  an edit of one check reruns no other's actions: the user's to weigh.
-
 - **A check's action can be rerun only from its command line** (!237). To time a
   spec check's report action, or to step through a check in it, its arguments
   come from
@@ -1976,10 +1636,6 @@ any decision in [decisions/](../decisions/); git keeps this list's history.
   lower nothing. One took 10 minutes to find. *Proposal:* check at `expand` the
   spacings that the contacts fix.
 
-- **The lowering keeps much of its work in one large function** (!188). At !188,
-  `lowering.py` had about 2,770 lines, `_lower` about 1,140 of them; a rebase
-  conflicted in five places. *Proposal:* split the lowering into stages.
-
 - **`measure_entering` holds two checks in one loop** (!255). The
   electromigration check's DC states and its activities are recorded in one
   250-line function, component by component, through `solve` and `record`; !254
@@ -1990,26 +1646,6 @@ any decision in [decisions/](../decisions/); git keeps this list's history.
   have merged into one column had `solve` not returned each vector's column.
   *Proposal:* a function each for a DC state's figures and an activity's, which
   take a component's solutions, so that a change to one leaves the other.
-
-- **A solver action's start outweighs a session on gf180mcuD** (!249). Each
-  session of a pool is an action of its own (`_solve` in
-  ic/ledare/spec/simulation.bzl), most of whose time on gf180mcuD is the
-  kernel's start, Python and its imports, not ngspice's, so the electromigration
-  check's sessions cost several times the proposal's estimate
-  (done/electromigration.md, step 3, gives the figures); on sky130A, whose
-  sessions took about 7.7 s of CPU (step 4), it didn't matter, and since a deck
-  loads a corner's sections alone (!253), a sky130A session's loading, about 1
-  s, is still six times the start, about 0.15 s. A Monte Carlo sample on
-  gf180mcuD was a session of its own, most of whose time was the start, in about
-  10,000 of a full build's 20,000 sessions; !253 simulates eight to a session
-  there, as on sky130A, which made five pools' 280 Monte Carlo actions 37.
-  *Proposal:* if gf180mcuD's pools' cost comes to matter, a solver action that
-  runs several of a stage's requests, trading a request's own cache entry for
-  fewer starts. Since the kernel became a Rust program
-  (decisions/netlists_and_simulation.md, "A solver action runs the kernel alone,
-  ..."), it takes 3 to 8 ms of a session where Python took 160 to 220 ms, and
-  its sandbox links 11 runfiles where it linked 1,928; what remains of the
-  action's own cost is Bazel's.
 
 - **An electromigration report keeps one wire a layer** (!254). For each net's
   layer it keeps the wire nearest its limit, with the figure that puts it there,
@@ -2154,16 +1790,6 @@ any decision in [decisions/](../decisions/); git keeps this list's history.
   its committed sweeps' files, as its golden test draws its targets, with
   nothing simulated.
 
-- **A band inserted in a picture re-pins its framework test by hand** (!301).
-  `miller_ota_picture_test` pins point names relative to the band above them
-  ("via.B.tail+2" became "via.B.well_mid+1"), its techniques' brackets by line,
-  the edit tools' report by line and name, and the lowerings' count, digest and
-  gaps: four constants for one tap row, each re-pinned from a failure that shows
-  only its first difference, and `DRAWS`' from a print added to the test, as its
-  failure stops at the first of its five assertions. *Proposal:* `--update` for
-  a picture test's pinned constants, as the goldens have, printing them to
-  paste.
-
 - **A record's verdict goes stale without a word, and its run names no commit**
   (!302). The mirror bank's qualification record said that its 7.2 µm point met
   its output range after layout, from a run on 2026-10-26; on main before the
@@ -2300,95 +1926,3 @@ any decision in [decisions/](../decisions/); git keeps this list's history.
   and how many sessions it simulated and how many it read from the run's shared
   results (session_cache.py's `execute` can count both), which the progress line
   prints.
-
-## Deferred
-
-Tooling to author and edit pictures, which the user has deferred.
-
-- **A picture can't be edited structurally, so a sweep can't vary its counts or
-  its alternatives** (!190, !192, !206, !210, !213, !215). A picture draws one
-  count of what it names, devices or the places of a row's fingers, and one
-  choice of each structural alternative, as a crossing's style and the channel
-  it stands in, and only a hand edit changes either. Six of the twelve picture
-  blocks refuse other counts by name: `drawable` in the preamplifier, the folded
-  cascode and the resistor-load preamplifier and `_drawable` in the current DAC,
-  the mirror bank's four reference fingers, and the voltage divider, which has a
-  picture of each chain that its targets declare (!213); it is the most common
-  reason why a picture block can't be swept over a size, which the agent-led
-  search of concepts.md, "Where layout is going", needs; gap 20, a collector of
-  one side of a row's bundle ([routing_pictures.md](routing_pictures.md)), would
-  draw the folded cascode's and the resistor-load preamplifier's quad's fingers
-  at any count in the notation. The rows engine stated a crossing's style as a
-  plan statement that parameters could set; a picture draws one, so the
-  StrongARM's crossing on four tracks is a picture of its own, which a parameter
-  of its own chooses (`output_crossing`), a field per technique that a block
-  keeps. Authors wrote generators for their pictures in scratch code instead:
-  four of them, two of about 600 lines and two of about 340 (!190, !192, !206,
-  !210), for the current DAC's 58 lines and the resistor-load preamplifier's 59,
-  each with its overlay, each draft of the routing a change to the generator;
-  one of 60 lines for the voltage divider's pictures, of five lines then (!213);
-  and for !215's four pictures of ten lines (its dropped branch, 63b2c448), one
-  that placed text at given columns, after four hand-typed drafts were refused;
-  and one of about 100 lines that placed the voltage divider's gf180mcuD
-  pictures' text, with their overlays, at given columns, through five drafts
-  (!258). The edit tools insert, delete, move and swap columns but only insert
-  and delete lines, so the resistor-load preamplifier's redraws used them for
-  none: one moved its sources' track from next to the quad's rows to between its
-  outputs' tracks, and its generator kept each side the other's mirror image.
-  Trying a draft meant a scratch binary that places a block's rows at given
-  parameters and draws a picture from a file (!213, !215). !215 drew the
-  divider's every chain with a notation of its own, labels by net and an
-  annotation that strapped neighbouring resistors (`↔`), which the user decided
-  against: it worked unlike the rest of the notation, the picture showing
-  neither the units nor which joints were strapped, which the schematic's nets
-  decided, and it fixed one instance of this gap, where the user prefers a
-  general means (the divider still took four pictures, one for each pair of its
-  legs' parities). *Direction, deferred by the user:* a picture-editing tool,
-  used from code and from the command line, that edits a picture's structure:
-  the edits that keep what it says, as today's tools make, and explicit ones
-  that change it, such as repeating a fragment with its labels renumbered,
-  moving or swapping lines or mirroring a region, or changing a crossing's style
-  or its channel; and with it, scaffolding a picture's bands and header from the
-  placed rows, and drawing a draft on a block's rows at given parameters. A
-  sweep would vary counts and structural alternatives through it, and authors
-  and agents would stop writing generators of their own. Its design must
-  reconcile that with what a block's pictures are, module-level constants that
-  the edit tools, the formatter, explain and the picture tests read, not
-  generated from the parameters (decisions/authored_routing.md, "A block's
-  pictures are module-level constants ..."; decisions/blocks.md, the voltage
-  divider's rejected "picture generated from the parameters"), and with a
-  sweep's varying parameters only (decisions.md, "What a use requires of a block
-  is data, which its spec reads"). Not designed; agents edit pictures by hand or
-  with generators meanwhile, which they manage.
-- **The edit tools refuse an edit that moves one label's word past another's on
-  another line**, though the expansion orders neither (!215). Which elements'
-  columns overlap from one line to another is part of what an edit must keep
-  (`columns_changed`), and a label's word counts as an element, a port's, a
-  terminal's and an annotation's too, which no order of the expansion names. In
-  the voltage divider's `UNITS2_1_SKY130A`, every insertion of a column from
-  column 11 to 20, from just right of `vin`'s strap to just right of `R0.a`'s
-  and `R0.b`'s words, is refused: `@vin↕`, beside the strap, overlaps `R0.a` and
-  `R0.b` below it by one column, and the edit shifts one word and not the others
-  (at columns 19 and 20, `R0.b`'s run moves past it too). So a word's length
-  decides which edits are taken (!234): `@inp↕` in the Miller OTA's gf180mcuD
-  picture, a column wider than `@inp`, which starts a column further left, made
-  the insertion of a column at 92 acceptable, which the tools refused on main
-  ("which elements face each other from one line to another"), and the picture
-  test's pinned summary of the edits changed with it. *Proposal:* the words of
-  ports, of terminals' labels and of annotations don't face (`Span.faces`), as
-  nothing is ordered against them, keeping a collector's labels, whose columns
-  its track's extent takes.
-- **A picture of frames is wide, and was composed by a script** (!217, !229).
-  The fixtures' pictures are 16 and 18 lines by about 125 columns, three frames
-  side by side, and composition.md's gf180mcuD Miller drawing about 250. Each
-  was composed by a scratch script that puts strings at columns, as a gap's
-  columns must meet the frames' rows on every line, and each draft was tried by
-  a scratch binary that explains or draws a picture from a file on the fixtures'
-  rows; of the edit tools, only `check` and the formatter served. The Miller
-  OTA's pictures (!229), 31 lines by 252 columns on gf180mcuD and 40 by 182 on
-  sky130A, began as composition.md's drawings and were tried the same way, by a
-  scratch binary that places the block's frames and parses, explains or draws a
-  picture from a file, and four more that measured the drawn wells, pins, metal
-  over the matched rows and size variants. This is the editing-tool direction's
-  (!215's "A picture can't be edited structurally, ..."), which frames make
-  wider, not another.

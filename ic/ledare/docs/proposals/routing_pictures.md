@@ -52,10 +52,10 @@ original numbers so references remain valid:
 | 8, 17, 18, 20, 22 | Open: shared vias for offset contacts, parameter-dependent routes, same-net proofs, half-row collectors and orders against a row's own accesses/tracks. |
 | 11 | Supported limitation: a block may choose different picture text per PDK. No new notation is proposed. |
 
-Structural editing and fragment repetition for sweeps are
-[deferred by the user](framework_feedback.md#deferred). A separate cold-reading
-test that predicts rendered layouts has no completion recorded here; the agent
-reading tests are complete. [Next](#next) lists only outstanding work.
+Structural picture editing and fragment repetition for sweeps are superseded by
+[the move to Stick](stick_blocks.md). A separate cold-reading test that predicts
+rendered layouts has no completion recorded here; the agent reading tests are
+complete. [Next](#next) lists only outstanding work.
 
 ## Why
 
@@ -2184,13 +2184,12 @@ work, without a priority order:
 - **Reading evaluation:** the agent read/edit/write tests are complete. The
   separate proposal to read pictures cold and predict their renders has no
   completion recorded here.
-- **Deferred tooling:** structural picture edits, including fragment repetition,
-  to vary counts and alternatives in sweeps. The direction and the user's
-  deferral are in [framework_feedback.md](framework_feedback.md#deferred). The
-  divider-specific chain notation (!215) was declined; it is not planned
-  language work.
+- **Superseded tooling:** structural picture edits, including fragment
+  repetition, to vary counts and alternatives in sweeps. The pictures are to be
+  replaced by [Stick](stick_blocks.md). The divider-specific chain notation
+  (!215) was declined; it is not planned language work.
 
 The original questions about glyphs, brackets, channel-label row selection and
 annotations are embodied in the current language and documented in
 [pictures.md](../pictures.md). Alternatives use composed pictures or separate
-pictures selected by parameters; structural editing of them remains deferred.
+pictures selected by parameters; Stick supersedes their structural editing.
