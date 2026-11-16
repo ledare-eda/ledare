@@ -223,7 +223,8 @@ def _decision(**edit: object) -> Decision:
     """A decision of nothing, edited."""
     nothing = Decision(
         chosen={},
-        offsets={},
+        row_offsets={},
+        frame_offsets={},
         gaps=(),
         orders=(),
         apart=(),
@@ -457,10 +458,17 @@ _PATHS: tuple[
     ),
     (
         int,
-        "drawing.decision.offsets['$row.a']: ",
+        "drawing.decision.row_offsets['a']: ",
         lowered.drawing,
-        lambda r, v: _drawing(r, decision=_decision(offsets={"$row.a": v})),
-        lambda m: m.drawing.decision.offsets[0].value,
+        lambda r, v: _drawing(r, decision=_decision(row_offsets={"a": v})),
+        lambda m: m.drawing.decision.row_offsets[0].offset,
+    ),
+    (
+        int,
+        "drawing.decision.frame_offsets['f']: ",
+        lowered.drawing,
+        lambda r, v: _drawing(r, decision=_decision(frame_offsets={"f": v})),
+        lambda m: m.drawing.decision.frame_offsets[0].offset,
     ),
     (
         int,

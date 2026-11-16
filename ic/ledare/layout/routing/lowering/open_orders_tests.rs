@@ -777,8 +777,13 @@ fn the_same_scope_bars_the_other_relation() {
         order(Direction::TOP_TO_BOTTOM, ["B", "A"], &LAYERS),
     ] {
         let pair = vec![below(&LAYERS), left_of(&LAYERS)];
-        let (rows, late, holding) =
-            holding_orders(&opened_pair(), std::slice::from_ref(&own), &[], &[pair]);
+        let (rows, late, holding) = holding_orders(
+            &opened_pair(),
+            std::slice::from_ref(&own),
+            &[],
+            &[pair],
+            true,
+        );
         assert_eq!(row_terms(&rows), [terms(&[("$z.left", 1)])]);
         assert!(late.is_empty());
         // The solve holds it by the choice's relation of its side.
@@ -810,6 +815,7 @@ fn a_choice_is_found_by_either_relations_pair() {
         std::slice::from_ref(&along),
         &[],
         &[vec![below(&LAYERS), along.clone()]],
+        true,
     );
     assert_eq!(row_terms(&rows), [terms(&[("$z.below", 1)])]);
     assert!(late.is_empty());
@@ -830,8 +836,13 @@ fn a_resolved_pair_is_found_by_either_relations_pair() {
         (below(&LAYERS), vec![below(&LAYERS)]),
         (along.clone(), Vec::new()),
     ] {
-        let (rows, found, holding) =
-            holding_orders(&opened, &[own], &[], &[vec![below(&LAYERS), along.clone()]]);
+        let (rows, found, holding) = holding_orders(
+            &opened,
+            &[own],
+            &[],
+            &[vec![below(&LAYERS), along.clone()]],
+            true,
+        );
         assert!(rows.is_empty());
         assert_eq!(found, late);
         // On its own, or by the relation that the pair resolved to.
@@ -845,8 +856,13 @@ fn another_scope_stands_on_its_own() {
     for layers in [&["m1"][..], &["via1", "m1", "m2", "m3"][..], &[][..]] {
         let own = below(layers);
         let pair = vec![below(&LAYERS), left_of(&LAYERS)];
-        let (rows, late, holding) =
-            holding_orders(&opened_pair(), std::slice::from_ref(&own), &[], &[pair]);
+        let (rows, late, holding) = holding_orders(
+            &opened_pair(),
+            std::slice::from_ref(&own),
+            &[],
+            &[pair],
+            true,
+        );
         assert!(rows.is_empty());
         assert_eq!(late, std::slice::from_ref(&own));
         assert_eq!(holding, [Some(own)]);
@@ -862,8 +878,13 @@ fn a_pair_resolved_to_another_scope_stands_on_its_own() {
         ..Opened::default()
     };
     for (own, alone) in [(below(&["m1"]), true), (below(&LAYERS), false)] {
-        let (_, late, holding) =
-            holding_orders(&opened, std::slice::from_ref(&own), &[below(&LAYERS)], &[]);
+        let (_, late, holding) = holding_orders(
+            &opened,
+            std::slice::from_ref(&own),
+            &[below(&LAYERS)],
+            &[],
+            true,
+        );
         if alone {
             assert_eq!(late, std::slice::from_ref(&own));
             assert_eq!(holding, [Some(own)]);
@@ -880,9 +901,48 @@ fn a_pair_left_open_holds_it_by_nothing() {
     // with no choice: its statement is left as it is open, and held by no
     // order.
     let pair = vec![below(&LAYERS), left_of(&LAYERS)];
-    let (rows, late, holding) = holding_orders(&Opened::default(), &[below(&LAYERS)], &[], &[pair]);
+    let (rows, late, holding) =
+        holding_orders(&Opened::default(), &[below(&LAYERS)], &[], &[pair], false);
     assert!(rows.is_empty() && late.is_empty());
     assert_eq!(holding, [None]);
+}
+
+#[test]
+fn a_statement_whose_every_relation_is_ruled_out_stands_on_its_own_where_the_pass_chooses() {
+    // A candidate that the open orders neither state nor choose: a pair of
+    // several relations, or of one (forced), in a pass that chooses, is
+    // one whose every relation the differences rule out (`open_orders`),
+    // and its statement stands on its own, held by itself, which the solve
+    // holds or the pass fails on; a pass that decides nothing leaves it by
+    // nothing, as above. The same Opened (nothing stated, no choice) in each:
+    // only `choose` and where the candidate is found differ. An
+    // implementation that never stood it on its own (the pass dropping
+    // the statement), or always, or only for a pair of several relations,
+    // fails one of the four.
+    let own = below(&LAYERS);
+    let pair = vec![below(&LAYERS), left_of(&LAYERS)];
+    for (forced, pairs, choose, alone) in [
+        (&[][..], &[pair.clone()][..], true, true),
+        (&[own.clone()][..], &[][..], true, true),
+        (&[][..], &[pair][..], false, false),
+        (&[own.clone()][..], &[][..], false, false),
+    ] {
+        let (rows, late, holding) = holding_orders(
+            &Opened::default(),
+            std::slice::from_ref(&own),
+            forced,
+            pairs,
+            choose,
+        );
+        assert!(rows.is_empty());
+        if alone {
+            assert_eq!(late, std::slice::from_ref(&own), "forced {}", forced.len());
+            assert_eq!(holding, [Some(own.clone())]);
+        } else {
+            assert!(late.is_empty(), "forced {}", forced.len());
+            assert_eq!(holding, [None]);
+        }
+    }
 }
 
 #[test]

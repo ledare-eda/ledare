@@ -579,17 +579,26 @@ class RoomTest(unittest.TestCase):
                 for less in (1, grid):
                     with self.subTest(less=less):
                         lower = limit - less
-                        with self.assertRaises(ConstraintError) as caught:
+                        with (
+                            mock.patch.object(
+                                lowered, "drawing", wraps=lowered.drawing
+                            ) as drawing,
+                            self.assertRaises(ConstraintError) as caught,
+                        ):
                             _draw_between_taps(
                                 _limited(pdk, lower),
                                 orders=wide_layout._orders_chosen,
                             )
-                        # No gaps would do. On sky130A the passes hold one
-                        # of the stated orders by nothing, as they leave
-                        # its pair open, and the draw pass, which fails on
-                        # it, on its own: so does the room
-                        # (`held_as_drawn`), which without it offered gaps
-                        # at which the drawing failed on it.
+                        # The first request fails, and no drawing is asked
+                        # for. On sky130A the single-cut pass holds one of
+                        # the stated orders by nothing, as it leaves its
+                        # pair open, and the decide pass, whose differences
+                        # rule out its pair's every relation, on its own,
+                        # which it fails on, as the draw pass would; so
+                        # does the room (`held_as_drawn`), which without it
+                        # offered gaps at which the drawing failed on it.
+                        # No gaps would do.
+                        drawing.assert_not_called()
                         self.assertIsNone(caught.exception.room)
                         slack = max(
                             math.floor(lower - t - far),

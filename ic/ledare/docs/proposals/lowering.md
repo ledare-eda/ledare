@@ -23,7 +23,8 @@ before step 6: the lowering's input and result as protobuf messages, so that it
 could run as a program of its own, on an IR that its clients expand into alike
 ("A program on a general IR"). After step 11 the lowering moved to Rust as that
 program ([done/lowering_in_rust.md](done/lowering_in_rust.md)), and step 6 comes
-after that swap, written once in Rust (lowering_in_rust.md's Decided, 12).
+after that swap, written once in Rust (lowering_in_rust.md's Decided, 12). Step
+12, the changes that the port deferred, is done.
 
 The lowering (`ic/ledare/layout/routing/lowering/`) binds a routing graph, the
 IR that pictures and authored routing expand into, to placed geometry. This
@@ -933,27 +934,26 @@ the loop did, and its goldens move with it.
     are messages (lowering.proto, with a Rust crate), which messages.py converts
     both ways, tested on a drawing request written by hand, every picture
     fixture's first request and every block's, and the decisions and drawing
-    requests that requests_test's solves give. The decision's offsets stay keyed
-    by the lowering's variables (`$row.<row>`, `$frame.<frame>`), as the code
-    holds them; keying them by row and by frame, which would name the client's
-    objects, is deferred to step 12 below. The room's request, a conflict with
-    its rows, a room and what a drawing drew are messages too, the rows' axes
-    and edges among them, which their terms give and the way back checks. So is
-    a failure that a request raised (`Failure`): those that the lowering holds
-    as records by their fields, and the others by their text and kind, a refusal
-    of the request, geometry left undetermined, a fault of the solver's or the
-    lowering's (`Fault`), or a cell's or the PDK descriptor's error of the
-    request's values; raised again, each is of the class that the lowering
-    raised, with the same text. Any other exception is a bug's, which no failure
-    holds. The program is `lower` (lower.py before the port to Rust,
-    routing.md's "Lowering a request"), which reads any of the four requests
-    (`LoweringRequest`) and writes the entry's result or failure (`Result`), its
-    exit statuses numbered as the solver kernel's: 0 for a result, a failure
-    among them; 1 for a malformed request, one that the messages can't carry
-    among them; 2 for a wrong command line; 3 for a bug, an exception that is
-    none of the lowering's failures, with no result; and 4 for its own I/O.
-    Before the port, lower_test held it to the library on the lowering's own
-    requests, and ran it once as a program. The corpus was
+    requests that requests_test's solves give. This step kept the decision's
+    offsets keyed by the lowering's variables (`$row.<row>`, `$frame.<frame>`),
+    as the code held them; step 12 below keys them by row and by frame. The
+    room's request, a conflict with its rows, a room and what a drawing drew are
+    messages too, the rows' axes and edges among them, which their terms give
+    and the way back checks. So is a failure that a request raised (`Failure`):
+    those that the lowering holds as records by their fields, and the others by
+    their text and kind, a refusal of the request, geometry left undetermined, a
+    fault of the solver's or the lowering's (`Fault`), or a cell's or the PDK
+    descriptor's error of the request's values; raised again, each is of the
+    class that the lowering raised, with the same text. Any other exception is a
+    bug's, which no failure holds. The program is `lower` (lower.py before the
+    port to Rust, routing.md's "Lowering a request"), which reads any of the
+    four requests (`LoweringRequest`) and writes the entry's result or failure
+    (`Result`), its exit statuses numbered as the solver kernel's: 0 for a
+    result, a failure among them; 1 for a malformed request, one that the
+    messages can't carry among them; 2 for a wrong command line; 3 for a bug, an
+    exception that is none of the lowering's failures, with no result; and 4 for
+    its own I/O. Before the port, lower_test held it to the library on the
+    lowering's own requests, and ran it once as a program. The corpus was
     lowering_corpus.proto's entries, each the requests that one case's lowerings
     made, in their order, as the program reads them. The curated corpus
     (`routing/lowering/corpus/`, 14 entries of 23 requests, 392 KB), of Ledare's
@@ -990,6 +990,37 @@ the loop did, and its goldens move with it.
       offsets by row and the frames' by frame, would name the client's objects,
       not the lowering's variables. It changes the decision's code and message,
       and no model or cell.
+
+    Status: done, both. The decide pass holds a stated order whose pair its
+    differences leave no relation of on its own, on its own layers, after the
+    open orders, as it holds one whose pair they resolve to another side, and as
+    the draw pass holds it: the solve holds it where it can hold, as on fewer
+    layers than the pair's relations it may, and the first request fails on it,
+    naming it among the constraints that can't all hold, only where it can't;
+    the single-cut pass, which decides nothing, still holds it by nothing
+    (decisions/authored_routing.md, "The lowering's input, the IR and the
+    statements, ..."). So where it can't hold, the lowering fails a request
+    sooner: room_test's case of two tap rows on sky130A, whose first request
+    fails where it decided and its drawing request failed, the error's words the
+    same, as they lead with the room's conflict, which no gaps hold, and its
+    room the same; on gf180mcuD its first request failed already. Where it can,
+    the decision's orders report it, as they report every statement held on its
+    own, and so the drawing's `orders_chosen`, which left it out: a lowering
+    that drew still draws, as its drawing is a point of the decide pass's
+    problem with the statement held, its cell moving only where the statement
+    moves the solve's optimum. None of the 59 block layouts moved, its orders
+    among them; passes_tests' two vias on gf180mcuD, p below q on m2 and p left
+    of q on m3, draw at the same points as before, the two statements now among
+    their orders. A decision gives its offsets in two fields of lowering.proto,
+    `row_offsets` by the row's name and `frame_offsets` by the frame's
+    (`RowOffset`, `FrameOffset`; field 2 reserved, `Offset` gone), which
+    `Decision.row_offsets` and `Decision.frame_offsets` hold in both languages,
+    so that a row and a frame of one name, as `frames_rows`', each keep their
+    own. The decoding refuses a name that comes twice in either, and the drawing
+    request's decoding an offset of a row or a frame that its rows don't hold,
+    which the drawing would pass over (decisions/authored_routing.md, "The
+    lowering's requests and its results, ... are messages ..."), which moves no
+    model or cell. The 59 block layouts' 295 outputs are the same bytes.
 
 Steps 9 to 11 come after step 8, and step 12 after the swap. Step 6, which
 reports each open choice's value as a field of their result, by the graph's

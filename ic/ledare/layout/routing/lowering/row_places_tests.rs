@@ -855,9 +855,16 @@ fn a_pin_moved_again_past_64_bits_is_refused() {
     );
     for (by, refused) in [(i64::MAX - 1100, false), (i64::MAX - 1099, true)] {
         let again = frames_placed(|rows| rows.frames[1].offset += by);
-        let mut offsets = Ordered::new();
-        offsets.insert("$frame.right".to_string(), 1000 + by);
-        let found = moved_again(&given, &again, &offsets, &pins, &Ordered::new(), "probe");
+        let mut frames = Ordered::new();
+        frames.insert("right".to_string(), 1000 + by);
+        let found = moved_again(
+            &given,
+            &again,
+            (&Ordered::new(), &frames),
+            &pins,
+            &Ordered::new(),
+            "probe",
+        );
         let wide = |v: i64| i128::from(v) + i128::from(by);
         assert_eq!(
             refused_text(found),
@@ -900,12 +907,12 @@ fn a_frame_placed_again_elsewhere_than_the_solve_put_it_is_refused() {
     // decision put them.
     let given = frames_placed(|_| {});
     let again = frames_placed(|rows| rows.frames[1].offset += 200);
-    let mut offsets = Ordered::new();
-    offsets.insert("$frame.right".to_string(), 1000);
+    let mut frames = Ordered::new();
+    frames.insert("right".to_string(), 1000);
     let found = moved_again(
         &given,
         &again,
-        &offsets,
+        (&Ordered::new(), &frames),
         &Ordered::new(),
         &Ordered::new(),
         "probe",
@@ -915,6 +922,59 @@ fn a_frame_placed_again_elsewhere_than_the_solve_put_it_is_refused() {
         Some(
             "probe: rows frame right placed again at the gaps that the solve chose stand \
              elsewhere than it put them, which placing them again moves as a whole"
+        )
+    );
+}
+
+#[test]
+fn a_row_and_a_frame_of_one_name_are_each_held_to_its_own_offset() {
+    // frames_rows' right row stands in its own frame, also named right: the
+    // frame placed again 200 nm further across, at 1200, the row where it
+    // stood, at 0 up. The decision gives the row's offset by the row's name
+    // and the frame's by the frame's, so each is where the solve put it,
+    // and a pin on the row moves 200 nm across with its frame. One mapping
+    // of both by name would hold the row to 1200 or the frame to 0, and
+    // refuse one of them as a stray.
+    let given = frames_placed(|_| {});
+    let again = frames_placed(|rows| rows.frames[1].offset += 200);
+    assert_eq!((again.rows[1].offset, again.frames[1].offset), (0, 1200));
+    let (mut rows, mut frames) = (Ordered::new(), Ordered::new());
+    rows.insert("right".to_string(), 0);
+    frames.insert("right".to_string(), 1200);
+    let mut pins = Ordered::new();
+    pins.insert(
+        "p".to_string(),
+        Shape::new("m1", Rect::new(1000, 0, 1100, 100), "right"),
+    );
+    let (moved, _) = moved_again(
+        &given,
+        &again,
+        (&rows, &frames),
+        &pins,
+        &Ordered::new(),
+        "probe",
+    )
+    .unwrap_or_else(|error| panic!("each where the solve put it: {error:?}"));
+    let p = moved.get(&"p".to_string()).expect("the pin");
+    assert_eq!(p.rect, Rect::new(1200, 0, 1300, 100));
+    // The row's offset read by its name: where the decision puts the row 1
+    // nm up, at 1, and the frame where it stands, the row standing at 0 is
+    // a stray, and the frame isn't. A reading that took the rows' offsets
+    // by any other key would find no offset of the row, and none a stray.
+    rows.insert("right".to_string(), 1);
+    let found = moved_again(
+        &given,
+        &again,
+        (&rows, &frames),
+        &pins,
+        &Ordered::new(),
+        "probe",
+    );
+    assert_eq!(
+        refused_text(found).as_deref(),
+        Some(
+            "probe: rows right placed again at the gaps that the solve chose stand elsewhere \
+             than it put them, which placing them again moves as a whole"
         )
     );
 }

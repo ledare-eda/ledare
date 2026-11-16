@@ -360,17 +360,19 @@ fn items_of(order: &SpatialOrder) -> BTreeSet<String> {
 
 /// `opened` with the orders that the layout states (`held`) held at their
 /// stated side: a choice's other relations barred from the solve, and the
-/// others stated after them all (`holding_orders`); with, of each, the
-/// order by which the solve holds it.
+/// others stated after them all (`holding_orders`), in a pass that chooses
+/// (`choose`) those whose every relation the differences rule out among
+/// them; with, of each, the order by which the solve holds it.
 fn held_open<S: Solver + Clone>(
     mut opened: Opened,
     held: &[SpatialOrder],
     forced: &[SpatialOrder],
     pairs: &[Vec<SpatialOrder>],
+    choose: bool,
     constraints: &mut Constraints<S>,
     spaces: &OrderSpaces,
 ) -> Result<Opened, Error> {
-    let (rows, late, holding) = holding_orders(&opened, held, forced, pairs);
+    let (rows, late, holding) = holding_orders(&opened, held, forced, pairs, choose);
     state_held(&late, constraints, spaces)?;
     opened.stated.extend(late);
     opened.rows.extend(rows);
@@ -414,13 +416,23 @@ pub fn state_held<S: Solver + Clone>(
 /// that bar the other relations of a pair's choice where one of them is
 /// the stated order, its side and its layers alike; the stated orders that
 /// stand on their own, after them all; and the order by which the solve
-/// holds each, None where the pair is left open.
+/// holds each, None where the pair is left open. A candidate's pair that
+/// the open orders neither state nor choose, in a pass that chooses
+/// (`choose`), is one whose every relation the differences rule out
+/// (`open_orders`), each keeping the two apart on every layer that they
+/// share: its statement stands on its own, on its own layers, as the draw
+/// pass holds it, so that the solve holds it where it can hold, as on
+/// fewer layers it may, and the pass fails on it, naming it among the
+/// constraints that can't all hold, only where it can't; a pass that
+/// decides nothing holds it by nothing, as every statement whose pair it
+/// leaves open.
 #[allow(clippy::type_complexity)]
 fn holding_orders(
     opened: &Opened,
     held: &[SpatialOrder],
     forced: &[SpatialOrder],
     pairs: &[Vec<SpatialOrder>],
+    choose: bool,
 ) -> (Vec<WideRow>, Vec<SpatialOrder>, Vec<Option<SpatialOrder>>) {
     let mut found: HashSet<BTreeSet<String>> = forced.iter().map(items_of).collect();
     found.extend(pairs.iter().flatten().map(items_of));
@@ -474,6 +486,7 @@ fn holding_orders(
         } else if !options.is_empty()
             || !found.contains(&pair)
             || stated.get(&pair).is_some_and(|s| side(s) != side(own))
+            || (choose && stated.get(&pair).is_none())
         {
             late.push(own.clone());
             holding.push(Some(own.clone()));
@@ -1221,7 +1234,17 @@ pub fn opened_orders<S: Solver + Clone>(
         given.big,
         !given.dry,
     )
-    .and_then(|opened| held_open(opened, &held, &forced, &pairs, constraints, spaces))
+    .and_then(|opened| {
+        held_open(
+            opened,
+            &held,
+            &forced,
+            &pairs,
+            !given.dry,
+            constraints,
+            spaces,
+        )
+    })
     .map_err(|error| match error {
         // The room of frames side by side counts the orders that it
         // states (`passes::room_of`).

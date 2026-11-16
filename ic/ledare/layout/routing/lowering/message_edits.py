@@ -98,6 +98,17 @@ def misread(first: str, decision: str) -> list[tuple[Edit, str]]:
             "are ['upper'], in their order",
         ),
         (
+            # The decision's offsets name the first request's rows and
+            # frames: a row that it doesn't place, and a frame, of none
+            # where its rows stand in none, though a row is so named.
+            lambda m: m.decision.row_offsets.add(row="lower"),
+            f"{decision}.row_offsets[1].row: 'lower' names no row",
+        ),
+        (
+            lambda m: m.decision.frame_offsets.add(frame="upper", offset=-4000),
+            f"{decision}.frame_offsets[0].frame: 'upper' names no frame",
+        ),
+        (
             lambda m: m.native_rows.owners.add(shape=3, row="upper"),
             "drawing.native_rows: owners: shape 3 of 0 shapes is none of them",
         ),
@@ -346,8 +357,13 @@ def refused(first: str, decision: str) -> list[tuple[Edit, str]]:
             f"{first}.objects.objects[1]: object 'R1.a''s spaces: 'm1' comes twice",
         ),
         (
-            lambda m: m.decision.offsets.add(variable="$row.upper"),
-            f"{decision}.offsets: '$row.upper' comes twice",
+            lambda m: m.decision.row_offsets.add(row="upper"),
+            f"{decision}.row_offsets: 'upper' comes twice",
+        ),
+        (
+            # Twice, of no frame: the decision comes to the first.
+            lambda m: [m.decision.frame_offsets.add(frame="left") for _ in range(2)],
+            f"{decision}.frame_offsets: 'left' comes twice",
         ),
         (
             lambda m: m.decision.clusters.before.add().CopyFrom(
@@ -480,6 +496,22 @@ def refused(first: str, decision: str) -> list[tuple[Edit, str]]:
             # The shapes before the extent.
             lambda m: (setattr(m.extent, "y1", 1450), m.shapes[0].ClearField("rect")),
             "drawing.shapes[0].rect: unset",
+        ),
+        (
+            # The decision whole before the names of its offsets, and they
+            # before the shapes.
+            lambda m: (
+                setattr(m.decision.row_offsets[0], "row", "lower"),
+                m.decision.stated.append("v"),
+            ),
+            f"{decision}.stated: 'v' comes twice",
+        ),
+        (
+            lambda m: (
+                setattr(m.decision.row_offsets[0], "row", "lower"),
+                m.shapes[0].ClearField("rect"),
+            ),
+            f"{decision}.row_offsets[0].row: 'lower' names no row",
         ),
         (
             lambda m: m.first.placed.abutting.append(_number(1)),
@@ -732,6 +764,13 @@ def taken() -> list[tuple[str, Edit]]:
                     r.least.append(0),
                     r.stated.add(nm=0),
                 )
+            ),
+        ),
+        (
+            "a frame's offset, the rows standing in it",
+            lambda m: (
+                both(framed(["upper"]))(m),
+                m.decision.frame_offsets.add(frame="f", offset=-4000),
             ),
         ),
     ]

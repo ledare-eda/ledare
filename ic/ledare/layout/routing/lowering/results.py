@@ -321,8 +321,9 @@ class Decision:
     that its caller places at ``gaps`` and ``apart`` (``Snapshot.widened``),
     so that nothing is solved twice. The decide pass's, as assembly.rs's
     `Decided` holds them: the option that the solve chose of each choice of
-    vias' cuts, by name; each row's offset and each frame's across, by
-    variable; the gaps between the rows there, top to bottom; the orders
+    vias' cuts, by name; the offset of each row whose offset it decides, by
+    the row's name, and across, of each such frame side by side, by the
+    frame's name; the gaps between the rows there, top to bottom; the orders
     that it took of those that a picture leaves open; the gaps between
     frames side by side, left to right; the vias that the arrays' rule
     holds apart; and the shapes that cross a matched band under equal
@@ -335,7 +336,8 @@ class Decision:
     Its mappings are read-only copies, its sequences tuples."""
 
     chosen: Mapping[str, int]
-    offsets: Mapping[str, int]
+    row_offsets: Mapping[str, int]
+    frame_offsets: Mapping[str, int]
     gaps: tuple[int, ...]
     orders: tuple[SpatialOrder, ...]
     apart: tuple[int, ...]

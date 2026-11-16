@@ -119,12 +119,23 @@ message Drawing {
 // What a first request decided where its solve put the native rows elsewhere
 // than they stand (`Decision`).
 message Decision {
+  // Field 2 held the offsets by the lowering's variables ($row.<name>,
+  // $frame.<name>), whose entries' bytes are a RowOffset's: reserved, so that
+  // no reader takes them for another field's.
+  reserved 2;
+  reserved "offsets";
+
   // The option that the solve chose of each choice of vias' cuts, by the
   // choice's name, in their order.
   repeated Chosen chosen = 1;
-  // Each row's offset and each frame's across, by the lowering's variable
-  // ($row.<name>, $frame.<name>), in their order.
-  repeated Offset offsets = 2;
+  // The offset of each row whose offset the solve decides, by the row's
+  // name, top to bottom: every row but the bottom one, or where frames stand
+  // side by side the first frame's bottom row, which stays where it stands as
+  // placing the rows again keeps it.
+  repeated RowOffset row_offsets = 12;
+  // The offset across of each frame side by side whose offset the solve
+  // decides, by the frame's name, left to right: every frame but the first.
+  repeated FrameOffset frame_offsets = 13;
   // The gaps between the rows, top to bottom.
   repeated int64 gaps = 3;
   // The orders that it took of those that a picture leaves open.
@@ -150,9 +161,14 @@ message Chosen {
   int64 option = 2;
 }
 
-message Offset {
-  string variable = 1;
-  int64 value = 2;
+message RowOffset {
+  string row = 1;
+  int64 offset = 2;
+}
+
+message FrameOffset {
+  string frame = 1;
+  int64 offset = 2;
 }
 
 message Target {

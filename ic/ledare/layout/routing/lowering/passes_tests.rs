@@ -377,7 +377,8 @@ fn a_failure_or_a_decision_that_its_message_cant_hold_is_refused() {
     );
     let decided = |crossings: BTreeSet<Crossing>| assembly::Decided {
         chosen: Ordered::new(),
-        offsets: Ordered::new(),
+        row_offsets: Ordered::new(),
+        frame_offsets: Ordered::new(),
         gaps: Some(Vec::new()),
         orders: Vec::new(),
         apart: Vec::new(),
@@ -415,7 +416,7 @@ mod rooms {
     };
     use request_testing::{frames_request, pin, request_pin, shape, via};
     use statements_rust_proto::ledare::{
-        Ordered as StatedOrder, Statement, ordered::Relation::BELOW, statement,
+        Ordered as StatedOrder, Statement, ordered, ordered::Relation::BELOW, statement,
     };
 
     fn order(items: &[&str], own: bool) -> graph::SpatialOrder {
@@ -520,6 +521,280 @@ mod rooms {
         }
         m.stated.push(single);
         m
+    }
+
+    /// The track between the two rows, its gap free (at least 400 nm), so
+    /// that the decide pass widens it to the track's room and the first
+    /// request decides; and two vias of m1 to m2, p of net x and q of net
+    /// y, each at its pin on m2, both pins the one 320 nm square, off the
+    /// rows. A pin holds its via's m2 pad within it, so the two points
+    /// stand at most 320 nm less a pad apart on either axis, while any
+    /// relation that keeps the pads apart needs them a pad and m2's space
+    /// apart on one: the differences rule out each of the four. Each via
+    /// keeps one cut, so that the gap and the order are the only choices.
+    fn covered_request() -> lowering::Request {
+        let mut m = track_request();
+        native(&mut m).stated[0] = gap(400, true);
+        for (name, net) in [("p0", "x"), ("q0", "y")] {
+            m.pins.push(request_pin(
+                name,
+                shape("m2", net, rect(-8000, -9000, -7680, -8680)),
+            ));
+            graph(&mut m).nodes.push(pin(name, name, NativeArea::OFF));
+        }
+        graph(&mut m).nodes.extend([
+            via("p", "m1", "m2", Some("p0"), None),
+            via("q", "m1", "m2", Some("q0"), None),
+        ]);
+        let mut single = Statement {
+            kind: Some(statement::Kind::SingleCuts(Box::default())),
+            ..Default::default()
+        };
+        if let Some(statement::Kind::SingleCuts(s)) = &mut single.kind {
+            s.nets = vec!["x".into(), "y".into()];
+            s.why = Some("one cut leaves the gap and the order as the only choices".into());
+        }
+        m.stated.push(single);
+        m
+    }
+
+    #[test]
+    fn a_stated_order_whose_every_relation_is_ruled_out_fails_the_first_request() {
+        // Unstated, the pair is left to the proof, which the drawing then
+        // lacks, and the first request decides the track's gap.
+        let mut m = covered_request();
+        let req = request(&m);
+        let tech = rules(&req).expect("rules");
+        let space = tech.space("m2", None).expect("m2 space");
+        let pad = tech.width("m2").expect("m2 width");
+        // The premise: the most that the square lets the two points stand
+        // apart is less than what any relation needs, two half pads of at
+        // least m2's least width and m2's space.
+        assert!(320 - pad < pad + space, "{pad} {space}");
+        assert!(matches!(
+            first(&req, &mut traces::Untraced),
+            Ok(Lowered::Decision(_))
+        ));
+        // Stated, p below q on every layer, which can't hold: the decide
+        // pass holds it on its own, as no relation of the pair is left, and
+        // fails on it, naming it among the constraints that can't all
+        // hold, where the drawing request failed on it before. A decide
+        // pass that dropped it decides.
+        m.stated.push(Statement {
+            kind: Some(statement::Kind::Ordered(Box::new(StatedOrder {
+                first: "p".into(),
+                second: "q".into(),
+                relation: buffa::EnumValue::from(BELOW),
+                ..Default::default()
+            }))),
+            ..Default::default()
+        });
+        let req = request(&m);
+        let failure = match first(&req, &mut traces::Untraced) {
+            Err(Stopped::Failed(failure)) => *failure,
+            found => panic!("the first request fails on the statement: {found:?}"),
+        };
+        let Failure::Constraint(failure) = failure else {
+            panic!("a constraint failure: {failure:?}");
+        };
+        let conflict = failure.conflict.expect("a conflict");
+        let named: Vec<&str> = conflict.rows.iter().map(|r| r.reason.as_str()).collect();
+        assert!(named.contains(&"orders[0]: p below q"), "{named:?}");
+        // Its room holds the statement on its own, as the drawing does
+        // (`held_as_drawn`), so that no gaps would do, and says so.
+        let room = room_of_request(&RoomRequest {
+            request: req,
+            conflict,
+            orders: failure.orders,
+            crossings: failure.crossings.expect("discovery completed"),
+        });
+        assert_eq!(room.gaps, None);
+        let rows = room
+            .conflict
+            .expect("what can't hold whatever the gaps")
+            .rows;
+        assert!(
+            rows.iter().any(|r| r.reason == "orders[0]: p below q"),
+            "{rows:?}"
+        );
+    }
+
+    /// An order of p and q as a statement gives it, on `layers`.
+    fn stated_order(relation: ordered::Relation, layers: &[&str]) -> Statement {
+        Statement {
+            kind: Some(statement::Kind::Ordered(Box::new(StatedOrder {
+                first: "p".into(),
+                second: "q".into(),
+                relation: buffa::EnumValue::from(relation),
+                layers: layers.iter().map(|l| l.to_string()).collect(),
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }
+    }
+
+    /// p's and q's pins on m1, 440 nm squares, q's `right` nm right of
+    /// p's and 600 nm above it.
+    fn squares(right: i64) -> [geometry::Rect; 2] {
+        [
+            geometry::Rect::new(-8220, -10220, -7780, -9780),
+            geometry::Rect::new(-8220 + right, -9620, -7780 + right, -9180),
+        ]
+    }
+
+    /// The track between the two rows on gf180mcuD, its gap free, so that
+    /// the first request decides; and two vias of m1 to m3 that keep one
+    /// cut, p of net x and q of net y, at their pins (`squares(right)`),
+    /// with the statements p below q on m2 and p left of q on m3.
+    fn stacked_request(right: i64) -> lowering::Request {
+        let mut m = track_request();
+        m.rules = buffa::MessageField::some(request_testing::descriptor("gf180mcuD"));
+        native(&mut m).stated[0] = gap(400, true);
+        for ((name, net), at) in [("p0", "x"), ("q0", "y")].into_iter().zip(squares(right)) {
+            m.pins.push(request_pin(
+                name,
+                shape("m1", net, rect(at.x0, at.y0, at.x1, at.y1)),
+            ));
+            graph(&mut m).nodes.push(pin(name, name, NativeArea::OFF));
+        }
+        graph(&mut m).nodes.extend([
+            via("p", "m1", "m3", Some("p0"), None),
+            via("q", "m1", "m3", Some("q0"), None),
+        ]);
+        let mut single = Statement {
+            kind: Some(statement::Kind::SingleCuts(Box::default())),
+            ..Default::default()
+        };
+        if let Some(statement::Kind::SingleCuts(s)) = &mut single.kind {
+            s.nets = vec!["x".into(), "y".into()];
+            s.why = Some("one cut leaves the gap and the orders as the only choices".into());
+        }
+        m.stated.extend([
+            single,
+            stated_order(BELOW, &["m2"]),
+            stated_order(ordered::Relation::LEFT_OF, &["m3"]),
+        ]);
+        m
+    }
+
+    /// What `m` draws: its first request's decision, and the drawing
+    /// request of it on the rows placed at its gap, the upper row moved up
+    /// from its 400 nm gap as the caller places it again.
+    fn decided_and_drawn(m: &lowering::Request) -> (Decision, Drawn) {
+        let req = request(m);
+        let decision = match first(&req, &mut traces::Untraced) {
+            Ok(Lowered::Decision(decision)) => *decision,
+            found => panic!("a decision: {found:?}"),
+        };
+        let mut again = m.clone();
+        move_upper(&mut again, decision.gaps[0] - 400);
+        let placed = request(&again).placed;
+        let asked = Drawing {
+            first: req,
+            decision: decision.clone(),
+            native_rows: placed.native_rows.expect("the rows"),
+            shapes: placed.shapes,
+            extent: placed.extent,
+        };
+        match drawing(&asked, &mut traces::Untraced) {
+            Ok(Lowered::Drawn(drawn)) => (decision, *drawn),
+            found => panic!("a drawing: {found:?}"),
+        }
+    }
+
+    #[test]
+    fn a_statement_on_fewer_layers_than_a_pairs_ruled_out_relations_holds_and_draws() {
+        let given = stacked_request(600);
+        let (decision, drawn) = decided_and_drawn(&given);
+        let tech = rules(&request(&given)).expect("rules");
+        let space = |layer: &str| tech.space(layer, None).expect("a space");
+        let pad = |owner: &str, layer: &str| -> geometry::Rect {
+            geometry::Rect::bounding(
+                drawn
+                    .shapes
+                    .iter()
+                    .filter(|(o, s)| o == owner && s.layer == layer)
+                    .map(|(_, s)| s.rect),
+            )
+            .unwrap_or_else(|| panic!("{owner}'s {layer} pad"))
+        };
+        let point = |name: &str| -> (i64, i64) {
+            let (_, x, y) = drawn
+                .points
+                .iter()
+                .find(|(n, _, _)| n == name)
+                .expect("a point");
+            (*x, *y)
+        };
+        let ((px, py), (qx, qy)) = (point("p"), point("q"));
+        let [p0, q0] = squares(600);
+        let (p1, q1) = (pad("p", "m1"), pad("q", "m1"));
+        // Each pin holds its via's m1 pad, so q stands at most this far
+        // right of p and above it.
+        let most_x = (q0.x1 - (q1.x1 - qx)) - (p0.x0 + (px - p1.x0));
+        let most_y = (q0.y1 - (q1.y1 - qy)) - (p0.y0 + (py - p1.y0));
+        // And p at most this far right of q and above it: not at all.
+        let back_x = (p0.x1 - (p1.x1 - px)) - (q0.x0 + (qx - q1.x0));
+        let back_y = (p0.y1 - (p1.y1 - py)) - (q0.y0 + (qy - q1.y0));
+        assert!(back_x <= 0 && back_y <= 0, "{back_x} {back_y}");
+        // The completion's relation of the pair keeps their pads apart on
+        // every layer that they share, which p left of q can't on m2 and p
+        // below q can't on m3: each needs more than the squares give. Its
+        // other two, q left of p and q below p, need p to the right of q or
+        // above it, which the squares never let it be. So the decide pass
+        // found the pair a candidate and the differences left it no
+        // relation.
+        let (p2, q2, p3, q3) = (
+            pad("p", "m2"),
+            pad("q", "m2"),
+            pad("p", "m3"),
+            pad("q", "m3"),
+        );
+        let along_m2 = (p2.x1 - px) + space("m2") + (qx - q2.x0);
+        let up_m3 = (p3.y1 - py) + space("m3") + (qy - q3.y0);
+        assert!(along_m2 > most_x, "{along_m2} {most_x}");
+        assert!(up_m3 > most_y, "{up_m3} {most_y}");
+        let found = decision
+            .discovery
+            .passes
+            .last()
+            .and_then(|f| f.candidates.as_ref())
+            .expect("the decide pass's candidates");
+        let pair = BTreeSet::from(["p".to_string(), "q".to_string()]);
+        assert!(
+            found.1.iter().flatten().chain(&found.0).any(|o| o
+                .items
+                .iter()
+                .cloned()
+                .collect::<BTreeSet<_>>()
+                == pair),
+            "{found:?}"
+        );
+        // Each statement holds on its own layer: the decide pass states
+        // them independently, and the solve takes each point as low as its
+        // square lets it, each m1 pad at its square's lower left, where
+        // both statements hold.
+        assert_eq!((p1.x0, p1.y0, q1.x0, q1.y0), (p0.x0, p0.y0, q0.x0, q0.y0));
+        assert!(q2.y0 - p2.y1 >= space("m2"), "{p2:?} {q2:?}");
+        assert!(q3.x0 - p3.x1 >= space("m3"), "{p3:?} {q3:?}");
+        // It reports them among the orders that it took, as it reports a
+        // statement that it holds on its own whose pair no candidate is:
+        // q's square 5 um further right, which the differences keep
+        // apart across.
+        let stated = [
+            "order('p', 'q', 'below', layers=('m2',))",
+            "order('p', 'q', 'left of', layers=('m3',))",
+        ];
+        for right in [600, 5600] {
+            let (decision, drawn) = if right == 600 {
+                (decision.clone(), drawn.clone())
+            } else {
+                decided_and_drawn(&stacked_request(right))
+            };
+            let chosen: Vec<String> = drawn.orders_chosen.iter().map(|o| o.to_string()).collect();
+            assert_eq!(chosen, stated, "{right}");
+            assert_eq!(decision.orders.len(), 2, "{right}");
+        }
     }
 
     fn failed_request(m: &lowering::Request) -> RoomRequest {

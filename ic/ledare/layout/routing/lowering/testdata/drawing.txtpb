@@ -3,11 +3,13 @@
 #
 # A drawing request written by hand: its first request and its decision with
 # every field of each message of lowering.proto set, and some left at their
-# defaults or unset. messages_test takes it to the drawing and back to the
-# same message, and lowering_rust_proto_test decodes it and encodes it back
-# to the same bytes. Its PDK's descriptor and its module are small, as the
-# conversion copies them; its statements, graph and rows are each a few of
-# their messages' own (statements.txtpb, graph.txtpb, rows_messages_test).
+# defaults or unset, but the decision's frames' offsets, as its rows stand in
+# no frame, which edits of message_edits.py and messages_tests.rs that frame
+# them set. messages_test takes it to the drawing and back to the same
+# message, and lowering_rust_proto_test decodes it and encodes it back to the
+# same bytes. Its PDK's descriptor and its module are small, as the conversion
+# copies them; its statements, graph and rows are each a few of their
+# messages' own (statements.txtpb, graph.txtpb, rows_messages_test).
 
 first {
   rules { name: "toy" family: "toy" grid_nm: 5 }
@@ -119,8 +121,7 @@ first {
 decision {
   chosen { choice: "v" option: 2 }
   chosen { choice: "u" option: 1 }
-  offsets { variable: "$row.upper" value: 1520 }
-  offsets { variable: "$frame.left" value: -4000 }
+  row_offsets { row: "upper" offset: 1520 }
   gaps: 1400
   gaps: 0
   orders {
