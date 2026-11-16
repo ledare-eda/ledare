@@ -1362,13 +1362,13 @@ fn moved(
 /// as its frame (`moved`), the rows and the frames paired by their places,
 /// which the decoding holds to the first request's, by name. Refused, for
 /// the cell `name`, where a row or a frame of `again` stands elsewhere than
-/// the solve put it, by `offsets` (`strays`); and where a pin or an object
-/// moves past 64 bits.
+/// the solve put it, by `offsets`, the rows' and the frames' by their names
+/// (`strays`); and where a pin or an object moves past 64 bits.
 #[allow(clippy::type_complexity)]
 pub fn moved_again(
     given: &Rows,
     again: &Rows,
-    offsets: &Ordered<String, i64>,
+    offsets: (&Ordered<String, i64>, &Ordered<String, i64>),
     pins: &Ordered<String, Shape>,
     objects: &Ordered<String, Object>,
     name: &str,
@@ -1385,21 +1385,27 @@ pub fn moved_again(
 }
 
 /// The rows and the frames of `again`, the rows placed again, that stand
-/// elsewhere than `offsets`, the solve's, put them, by their variables'
-/// names.
-fn strays(again: &Rows, offsets: &Ordered<String, i64>) -> Vec<String> {
-    let off = |key: String, offset: i64| offsets.get(&key).copied().unwrap_or(offset);
+/// elsewhere than the solve put them: the rows' offsets and the frames'
+/// across, each by its name, of those whose offsets it decided (`rows`,
+/// `frames`); of a row or a frame whose offset they don't give, none.
+fn strays(
+    again: &Rows,
+    (rows, frames): (&Ordered<String, i64>, &Ordered<String, i64>),
+) -> Vec<String> {
+    let moved = |offsets: &Ordered<String, i64>, name: &String, offset: i64| {
+        offsets.get(name).is_some_and(|&at| at != offset)
+    };
     let mut found: Vec<String> = again
         .rows
         .iter()
-        .filter(|r| r.offset != off(format!("$row.{}", r.name), r.offset))
+        .filter(|r| moved(rows, &r.name, r.offset))
         .map(|r| r.name.clone())
         .collect();
     found.extend(
         again
             .frames
             .iter()
-            .filter(|f| f.offset != off(format!("$frame.{}", f.name), f.offset))
+            .filter(|f| moved(frames, &f.name, f.offset))
             .map(|f| format!("frame {}", f.name)),
     );
     found

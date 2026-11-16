@@ -660,10 +660,22 @@ fn the_drawing_request_refuses_what_its_decision_cant_hold() {
         ),
         (
             Box::new(|m| {
-                let offset = decision(m).offsets[0].clone();
-                decision(m).offsets.push(offset);
+                let offset = decision(m).row_offsets[0].clone();
+                decision(m).row_offsets.push(offset);
             }),
-            "drawing.decision.offsets: '$row.upper' comes twice",
+            "drawing.decision.row_offsets: 'upper' comes twice",
+        ),
+        (
+            // Twice, of no frame: the decision comes to the first.
+            Box::new(|m| {
+                for _ in 0..2 {
+                    decision(m).frame_offsets.push(lowering::FrameOffset {
+                        frame: "left".into(),
+                        ..Default::default()
+                    });
+                }
+            }),
+            "drawing.decision.frame_offsets: 'left' comes twice",
         ),
         (
             // Its vias sorted, so that the words don't follow a hash's
@@ -852,6 +864,28 @@ fn the_drawing_request_refuses_a_decision_that_the_lowering_would_misread() {
             "drawing.native_rows: owners: shape 3 of 0 shapes is none of them",
         ),
         (
+            // The decision's offsets name the first request's rows and
+            // frames: a row that it doesn't place, and a frame, of none
+            // where its rows stand in none, though a row is so named.
+            Box::new(|m| {
+                decision(m).row_offsets.push(lowering::RowOffset {
+                    row: "lower".into(),
+                    ..Default::default()
+                })
+            }),
+            "drawing.decision.row_offsets[1].row: 'lower' names no row",
+        ),
+        (
+            Box::new(|m| {
+                decision(m).frame_offsets.push(lowering::FrameOffset {
+                    frame: "upper".into(),
+                    offset: -4000,
+                    ..Default::default()
+                })
+            }),
+            "drawing.decision.frame_offsets[0].frame: 'upper' names no frame",
+        ),
+        (
             Box::new(|m| m.extent.get_or_insert_default().y1 = 1450),
             "drawing.extent: empty rectangle (-0.7, 1.45)-(0.7, 1.45) um",
         ),
@@ -894,6 +928,22 @@ fn the_drawing_request_refuses_the_first_refusal_that_the_python_meets() {
                 drop(m.shapes[0].rect.take());
             }),
             "drawing.shapes[0].rect: unset",
+        ),
+        (
+            // The decision whole before the names of its offsets, and they
+            // before the shapes.
+            Box::new(|m| {
+                decision(m).row_offsets[0].row = "lower".into();
+                decision(m).stated.push("v".into());
+            }),
+            "drawing.decision.stated: 'v' comes twice",
+        ),
+        (
+            Box::new(|m| {
+                decision(m).row_offsets[0].row = "lower".into();
+                drop(m.shapes[0].rect.take());
+            }),
+            "drawing.decision.row_offsets[0].row: 'lower' names no row",
         ),
     ];
     assert_refused(&written(), drawing_of_message, cases);
@@ -1036,6 +1086,20 @@ fn accepted_drawing_edits_preserve_the_fields_their_rules_allow() {
                 })
             }),
         ),
+        (
+            "a frame's offset, the rows standing in it",
+            Box::new(|m| {
+                for r in both_rows(m) {
+                    r.frames.push(frame(&["upper"]));
+                    r.rows[0].frame = "f".into();
+                }
+                decision(m).frame_offsets.push(lowering::FrameOffset {
+                    frame: "f".into(),
+                    offset: -4000,
+                    ..Default::default()
+                });
+            }),
+        ),
     ];
     for (name, edit) in cases {
         let mut edited = written();
@@ -1063,6 +1127,27 @@ fn accepted_drawing_edits_preserve_the_fields_their_rules_allow() {
                 assert_eq!(
                     taken.decision.discovery.groups,
                     [vec!["u".to_string(), "v".to_string()]]
+                );
+            }
+            "a frame's offset, the rows standing in it" => {
+                // Each by its own name: the frame's beside the row's.
+                let named = |offsets: &Ordered<String, i64>| -> Vec<(String, i64)> {
+                    offsets.iter().map(|(k, &v)| (k.clone(), v)).collect()
+                };
+                assert_eq!(
+                    named(&taken.decision.frame_offsets),
+                    [("f".to_string(), -4000)]
+                );
+                assert_eq!(
+                    named(&taken.decision.row_offsets),
+                    [("upper".to_string(), 1520)]
+                );
+                // And written back as they were, the frame's below 0.
+                let given = edited.decision.as_option().expect("a decision");
+                let back = decision_message(&taken.decision);
+                assert_eq!(
+                    (back.row_offsets, back.frame_offsets),
+                    (given.row_offsets.clone(), given.frame_offsets.clone())
                 );
             }
             "no objects" => assert!(taken.first.objects.is_none()),
@@ -1279,8 +1364,13 @@ fn the_written_drawing_request_gives_its_every_value() {
     let c = &d.decision;
     let chosen: Vec<(&str, i64)> = c.chosen.iter().map(|(k, v)| (k.as_str(), *v)).collect();
     assert_eq!(chosen, [("v", 2), ("u", 1)]);
-    let offsets: Vec<(&str, i64)> = c.offsets.iter().map(|(k, v)| (k.as_str(), *v)).collect();
-    assert_eq!(offsets, [("$row.upper", 1520), ("$frame.left", -4000)]);
+    let rows: Vec<(&str, i64)> = c
+        .row_offsets
+        .iter()
+        .map(|(k, v)| (k.as_str(), *v))
+        .collect();
+    assert_eq!(rows, [("upper", 1520)]);
+    assert!(c.frame_offsets.is_empty());
     assert_eq!(
         (c.gaps.clone(), c.apart.clone()),
         (vec![1400, 0], vec![800])

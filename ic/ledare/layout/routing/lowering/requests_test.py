@@ -283,7 +283,8 @@ def _rebuilt(decision: Decision) -> Decision:
     found = decision.discovery
     return Decision(
         chosen=dict(decision.chosen),
-        offsets=dict(decision.offsets),
+        row_offsets=dict(decision.row_offsets),
+        frame_offsets=dict(decision.frame_offsets),
         gaps=tuple(decision.gaps),
         orders=copy.deepcopy(decision.orders),
         apart=tuple(decision.apart),
@@ -556,7 +557,21 @@ class RequestsTest(unittest.TestCase):
             _on(layout, native, FRAMES, FRAMES_PINS)
         )
         left, right = native.frames
-        self.assertGreater(decision.apart[0], right.envelope.x0 - left.envelope.x1)
+        placed = right.envelope.x0 - left.envelope.x1
+        self.assertGreater(decision.apart[0], placed)
+        # The decision names the rows and the frames whose offsets the solve
+        # decides, by the client's names: every row but the first frame's
+        # bottom one, lt, which stays where it stands, as does the first
+        # frame; and frame two across by as much as the gap between the
+        # frames widens, the first frame standing where it stood.
+        self.assertEqual(
+            [r.declaration.name for r in native.rows], ["left", "lt", "right", "rt"]
+        )
+        self.assertEqual(list(decision.row_offsets), ["left", "right", "rt"])
+        self.assertEqual(
+            dict(decision.frame_offsets),
+            {"two": right.offset + decision.apart[0] - placed},
+        )
 
     def test_a_pictures_decision_with_completed_orders_draws_its_cell(self) -> None:
         # The frames fixture TOP with auto gaps on gf180mcuD: the cuts

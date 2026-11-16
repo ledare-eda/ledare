@@ -18,7 +18,7 @@
 //! its constraints (`Built`), with what the accesses' bounds read, which
 //! the room makes again.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use geometry::Rect;
 use graph_rows::OwnedLanes;
@@ -652,16 +652,17 @@ enum Chosen {
 }
 
 /// What a decide pass decided: each choice's option; the offsets that its
-/// point gives the rows and the frames whose variables are free; the gaps
-/// between the rows there, top to bottom, and between frames side by side,
-/// left to right, or None where it put every row and frame where it stands;
-/// the orders that it took of those that the picture leaves open; and what
-/// it found in the discovery problem: the vias that the arrays' rule holds
-/// apart, its selection, the shapes that cross a matched band, and what
-/// `lower` gives it.
+/// point gives the rows and the frames whose variables are free, by the
+/// row's and the frame's name; the gaps between the rows there, top to
+/// bottom, and between frames side by side, left to right, or None where it
+/// put every row and frame where it stands; the orders that it took of
+/// those that the picture leaves open; and what it found in the discovery
+/// problem: the vias that the arrays' rule holds apart, its selection, the
+/// shapes that cross a matched band, and what `lower` gives it.
 pub struct Decided {
     pub chosen: Ordered<String, usize>,
-    pub offsets: Ordered<String, i128>,
+    pub row_offsets: Ordered<String, i128>,
+    pub frame_offsets: Ordered<String, i128>,
     pub gaps: Option<Vec<i64>>,
     pub orders: Vec<SpatialOrder>,
     pub apart: Vec<i64>,
@@ -672,10 +673,10 @@ pub struct Decided {
 
 /// What a decide pass decided: `chosen`, each choice's option; the offsets
 /// that `decided`, its point, gives the rows and the frames of `held_rows`'
-/// free variables; the gaps between the rows there, refused past the 64
-/// bits in which the decision holds them (`row_places::gaps_at`,
-/// `frame_gaps_at`); the orders that it took; and what it found in the
-/// discovery problem (`discovered`).
+/// free variables, by the row's and the frame's name, in their order; the
+/// gaps between the rows there, refused past the 64 bits in which the
+/// decision holds them (`row_places::gaps_at`, `frame_gaps_at`); the orders
+/// that it took; and what it found in the discovery problem (`discovered`).
 fn decided_pass(
     chosen: Ordered<String, usize>,
     decided: &HashMap<String, i128>,
@@ -693,16 +694,31 @@ fn decided_pass(
             (gaps, apart) = (Some(found), between);
         }
     }
-    let mut offsets = Ordered::new();
-    for name in &held_rows.free_rows {
-        let value = *decided
-            .get(name.as_str())
-            .unwrap_or_else(|| panic!("KeyError: '{name}'"));
-        offsets.insert(name.clone(), value);
+    // The decision names the client's rows and frames; their offsets'
+    // variables are the lowering's own.
+    let free: HashSet<&str> = held_rows.free_rows.iter().map(String::as_str).collect();
+    let at = |variable: &str| -> i128 {
+        *decided
+            .get(variable)
+            .unwrap_or_else(|| panic!("KeyError: '{variable}'"))
+    };
+    let (mut row_offsets, mut frame_offsets) = (Ordered::new(), Ordered::new());
+    for r in held_rows.placed.iter().flat_map(|p| &p.rows) {
+        let variable = format!("$row.{}", r.name);
+        if free.contains(variable.as_str()) {
+            row_offsets.insert(r.name.clone(), at(&variable));
+        }
+    }
+    for f in held_rows.placed.iter().flat_map(|p| &p.frames) {
+        let variable = format!("$frame.{}", f.name);
+        if free.contains(variable.as_str()) {
+            frame_offsets.insert(f.name.clone(), at(&variable));
+        }
     }
     Ok(Decided {
         chosen,
-        offsets,
+        row_offsets,
+        frame_offsets,
         gaps,
         orders: opened.chosen(decided),
         apart,

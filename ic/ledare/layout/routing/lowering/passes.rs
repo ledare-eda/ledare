@@ -368,17 +368,21 @@ fn decision(decided: assembly::Decided, found: &Choices) -> Result<Decision, Sto
     for (name, k) in decided.chosen.iter() {
         chosen.insert(name.clone(), i64::try_from(*k).expect("an option's place"));
     }
-    let mut offsets = Ordered::new();
-    for (name, value) in decided.offsets.iter() {
-        // A solve's value, which the metric's 64 bits hold.
-        offsets.insert(
-            name.clone(),
-            i64::try_from(*value).expect("a solve's value"),
-        );
-    }
+    // A solve's value, which the metric's 64 bits hold.
+    let narrow = |offsets: &Ordered<String, i128>| -> Ordered<String, i64> {
+        let mut found = Ordered::new();
+        for (name, value) in offsets.iter() {
+            found.insert(
+                name.clone(),
+                i64::try_from(*value).expect("a solve's value"),
+            );
+        }
+        found
+    };
     Ok(Decision {
         chosen,
-        offsets,
+        row_offsets: narrow(&decided.row_offsets),
+        frame_offsets: narrow(&decided.frame_offsets),
         gaps: decided.gaps.expect("a decision's gaps"),
         orders: decided.orders,
         apart: decided.apart,
@@ -420,7 +424,7 @@ pub fn drawing(request: &Drawing, events: &mut dyn Events) -> Result<Lowered, St
     let (moved_pins, moved_objects) = row_places::moved_again(
         first_rows,
         &request.native_rows,
-        &decision.offsets,
+        (&decision.row_offsets, &decision.frame_offsets),
         &given.pins,
         &objects,
         &given.circuit.name,

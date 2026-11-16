@@ -36,19 +36,20 @@ or a way that its options leave out, or a choice with none chosen; a layer
 that the arrays' rule reads without its gaps; native rows whose names of
 rows and frames, or whose gaps' lists, don't hold together (`_rows_of`); a
 drawing request whose first request places no native rows, or whose rows
-and frames aren't its first request's, in their order; a conflict's factors
-that aren't one for each row, or a factor that isn't an integer in decimal,
-as `str` writes it; a row whose axes or edges aren't what its terms give
-(`metric.Row.axes`, `Row.edges`, cached properties that the message holds
-for its readers); a drawing's kept statement that is no spacing, width or
-statement of the same metal, or an order chosen or found that is no order;
-a failure whose kind, or an unproven's lacking, is unset; a conflict's
-failure that holds neither its kind nor a conflict, which its text would
-read; a conflict whose text can't be written, a failure's that its text
-describes or a room's that a text describes (`_check_text`): its factors'
-excess past a float's range in um, or a choice's binary that it numbers
-without its option's number; and an unanchored's points that aren't what
-its names give (`metric.point_of`).
+and frames aren't its first request's, in their order, or whose decision
+gives an offset of a row or a frame that they don't hold
+(`_check_offsets`); a conflict's factors that aren't one for each row, or a
+factor that isn't an integer in decimal, as `str` writes it; a row whose
+axes or edges aren't what its terms give (`metric.Row.axes`, `Row.edges`,
+cached properties that the message holds for its readers); a drawing's kept
+statement that is no spacing, width or statement of the same metal, or an
+order chosen or found that is no order; a failure whose kind, or an
+unproven's lacking, is unset; a conflict's failure that holds neither its
+kind nor a conflict, which its text would read; a conflict whose text can't
+be written, a failure's that its text describes or a room's that a text
+describes (`_check_text`): its factors' excess past a float's range in um,
+or a choice's binary that it numbers without its option's number; and an
+unanchored's points that aren't what its names give (`metric.point_of`).
 
 A failure holds the fields of those that the lowering holds as records
 (decisions/authored_routing.md, "A lowering's failure holds as records
@@ -590,13 +591,37 @@ def _drawing_of(message: lowering_pb2.Drawing, field: str) -> Drawing:
                 f"{field}.native_rows.{what}: {[r.name for r in again]}, where the "
                 f"first request's are {[r.name for r in before]}, in their order"
             )
+    decision = _decision_of(message.decision, f"{field}.decision")
+    _check_offsets(decision, given, f"{field}.decision")
     return Drawing(
         first=first,
-        decision=_decision_of(message.decision, f"{field}.decision"),
+        decision=decision,
         native_rows=native_rows,
         shapes=_shapes_of(message.shapes, f"{field}.shapes"),
         extent=_extent_of(message, field),
     )
+
+
+def _check_offsets(decision: Decision, rows: Rows, field: str) -> None:
+    """Refuse an offset of ``decision``'s of a row or a frame that
+    ``rows``, the first request's, don't hold: the decision names the
+    client's rows and frames, and the drawing reads each of its own rows'
+    and frames' offsets by its name (row_places.rs's `strays`), so that it
+    would pass over such an offset without a word."""
+    for what, offsets, word, names in (
+        ("row_offsets", decision.row_offsets, "row", {r.name for r in rows.rows}),
+        (
+            "frame_offsets",
+            decision.frame_offsets,
+            "frame",
+            {f.name for f in rows.frames},
+        ),
+    ):
+        for i, name in enumerate(offsets):
+            if name not in names:
+                raise ValueError(
+                    f"{field}.{what}[{i}].{word}: {name!r} names no {word}"
+                )
 
 
 def _rows_of(message: placed_pb2.Rows, field: str) -> Rows:
@@ -689,9 +714,13 @@ def _decision_message(decision: Decision) -> lowering_pb2.Decision:
         chosen=[
             lowering_pb2.Chosen(choice=c, option=o) for c, o in decision.chosen.items()
         ],
-        offsets=[
-            lowering_pb2.Offset(variable=v, value=x)
-            for v, x in decision.offsets.items()
+        row_offsets=[
+            lowering_pb2.RowOffset(row=r, offset=x)
+            for r, x in decision.row_offsets.items()
+        ],
+        frame_offsets=[
+            lowering_pb2.FrameOffset(frame=f, offset=x)
+            for f, x in decision.frame_offsets.items()
         ],
         gaps=decision.gaps,
         orders=[graph_messages.order_message(o) for o in decision.orders],
@@ -719,8 +748,12 @@ def _decision_of(message: lowering_pb2.Decision, field: str) -> Decision:
     _check_chosen(choices, chosen, field)
     return Decision(
         chosen=chosen,
-        offsets=unique(
-            f"{field}.offsets", ((o.variable, o.value) for o in message.offsets)
+        row_offsets=unique(
+            f"{field}.row_offsets", ((o.row, o.offset) for o in message.row_offsets)
+        ),
+        frame_offsets=unique(
+            f"{field}.frame_offsets",
+            ((o.frame, o.offset) for o in message.frame_offsets),
         ),
         gaps=tuple(message.gaps),
         orders=_orders_of(message.orders, f"{field}.orders"),

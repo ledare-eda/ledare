@@ -1218,11 +1218,14 @@ picture leaves open, as where its specs need one, states it with
 relation `"left of"`, `"right of"`, `"below"` or `"above"`, on `layers=` where
 it names them, as authored routing does with `Design.order`, which the solve
 holds at that side among the orders that the graph leaves open, found as if it
-weren't stated; it also settles a larger pad's side of a shape that it comes
-near, between the via and the shape's object. The layout reports the orders that
-the solve took, the stated ones among them (`DrawnGraph.routed.orders_chosen`),
-as `order` would state them; one that pins an order that the solve took holds
-what that order holds.
+weren't stated, or on its own, on its layers, where the differences leave the
+pair none of the completion's relations, which keep the two apart on every layer
+that they share; the first request fails on it, naming it among the constraints
+that can't all hold, only where it can't hold. It also settles a larger pad's
+side of a shape that it comes near, between the via and the shape's object. The
+layout reports the orders that the solve took, every stated one that it held
+among them (`DrawnGraph.routed.orders_chosen`), as `order` would state them; one
+that pins an order that the solve took holds what that order holds.
 
 A matched group that asks for no unrelated conductors (GF180MCU's MP.10) has
 other nets' routing kept off its members' gates, all of a member's crossings
@@ -1360,7 +1363,10 @@ Its result (`Result`) is what the entry returned, or the failure that it raised:
 
 - `drawn`, what a first request or a drawing request drew;
 - `decision`, where a first request's solve moves the native rows, which its
-  caller places there before it asks for the drawing;
+  caller places there before it asks for the drawing: the gaps, and the offsets
+  of the rows and the frames that the solve placed, each by its row's or its
+  frame's name (`row_offsets`, `frame_offsets`), which the drawing request holds
+  the rows placed again to;
 - `room`, or `no_room` where the rows aren't native or the room couldn't be
   found;
 - `failure` (`Failure`): a conflict, an unanchored coordinate, values that the

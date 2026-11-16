@@ -48,12 +48,21 @@ pub fn decision_message(decision: &Decision) -> lowering::Decision {
                 ..Default::default()
             })
             .collect(),
-        offsets: decision
-            .offsets
+        row_offsets: decision
+            .row_offsets
             .iter()
-            .map(|(variable, &value)| lowering::Offset {
-                variable: variable.clone(),
-                value,
+            .map(|(row, &offset)| lowering::RowOffset {
+                row: row.clone(),
+                offset,
+                ..Default::default()
+            })
+            .collect(),
+        frame_offsets: decision
+            .frame_offsets
+            .iter()
+            .map(|(frame, &offset)| lowering::FrameOffset {
+                frame: frame.clone(),
+                offset,
                 ..Default::default()
             })
             .collect(),

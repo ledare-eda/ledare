@@ -293,18 +293,22 @@ impl Discovery {
 /// What a lowering's first request decided where its solve put the native
 /// rows elsewhere than they stand (`Decision`), which the drawing request
 /// draws by: the option that the solve chose of each choice of vias' cuts,
-/// by name; each row's offset and each frame's across, by variable; the
-/// gaps between the rows there, top to bottom; the orders that it took of
-/// those that a picture leaves open; the gaps between frames side by side,
-/// left to right; the vias that the arrays' rule holds apart; the shapes
-/// that cross a matched band under equal coverage; the single-cut pass's
-/// choices of vias' cuts, the vias whose cut a connection has alone, with
-/// those cuts (`targets`), and those that statements of single cuts name
-/// (`stated`); and what the two passes' discovery problems found.
+/// by name; the offset of each row whose offset it decides, by the row's
+/// name, and across, of each such frame, by the frame's name, so that the
+/// decision names the client's rows and frames, not the lowering's
+/// variables; the gaps between the rows there, top to bottom; the orders
+/// that it took of those that a picture leaves open; the gaps between
+/// frames side by side, left to right; the vias that the arrays' rule holds
+/// apart; the shapes that cross a matched band under equal coverage; the
+/// single-cut pass's choices of vias' cuts, the vias whose cut a connection
+/// has alone, with those cuts (`targets`), and those that statements of
+/// single cuts name (`stated`); and what the two passes' discovery problems
+/// found.
 #[derive(Clone, Debug)]
 pub struct Decision {
     pub chosen: Ordered<String, i64>,
-    pub offsets: Ordered<String, i64>,
+    pub row_offsets: Ordered<String, i64>,
+    pub frame_offsets: Ordered<String, i64>,
     pub gaps: Vec<i64>,
     pub orders: Vec<SpatialOrder>,
     pub apart: Vec<i64>,

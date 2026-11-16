@@ -21,7 +21,8 @@
 //! every way, or a way that its options leave out, or a choice with none
 //! chosen; a layer that the arrays' rule reads without its gaps; and a
 //! drawing request whose first request places no native rows, or whose rows
-//! and frames aren't its first request's, in their order; a conflict's
+//! and frames aren't its first request's, in their order, or whose decision
+//! gives an offset of a row or a frame that they don't hold; a conflict's
 //! factors that aren't one for each row, or a factor that isn't an integer
 //! in decimal, as `str` writes it; a row whose axes or edges aren't what
 //! its terms give; and a drawing's kept statement that is no spacing, width
@@ -267,6 +268,7 @@ fn drawing_of(message: &lowering::Drawing, field: &str) -> Result<Drawing, Strin
         }
     }
     let decision = decision_of(decision, &format!("{field}.decision"))?;
+    offsets_named(&decision, given, &format!("{field}.decision"))?;
     let shapes = shapes_of(&message.shapes, &format!("{field}.shapes"))?;
     let extent = extent_of(message.extent.as_option(), field)?;
     Ok(Drawing {
@@ -276,6 +278,38 @@ fn drawing_of(message: &lowering::Drawing, field: &str) -> Result<Drawing, Strin
         shapes,
         extent,
     })
+}
+
+/// Refuse an offset of `decision`'s of a row or a frame that `rows`, the
+/// first request's, don't hold (`_check_offsets`): the decision names the
+/// client's rows and frames, and the drawing reads each of its own rows'
+/// and frames' offsets by its name, so that it would pass over such an
+/// offset without a word.
+fn offsets_named(decision: &Decision, rows: &Rows, field: &str) -> Result<(), String> {
+    for (what, offsets, word, names) in [
+        (
+            "row_offsets",
+            &decision.row_offsets,
+            "row",
+            rows.rows.iter().map(|r| &r.name).collect::<HashSet<_>>(),
+        ),
+        (
+            "frame_offsets",
+            &decision.frame_offsets,
+            "frame",
+            rows.frames.iter().map(|f| &f.name).collect::<HashSet<_>>(),
+        ),
+    ] {
+        for (i, (name, _)) in offsets.iter().enumerate() {
+            if !names.contains(name) {
+                return Err(format!(
+                    "{field}.{what}[{i}].{word}: {} names no {word}",
+                    repr(name)
+                ));
+            }
+        }
+    }
+    Ok(())
 }
 
 fn decision_of(message: &lowering::Decision, field: &str) -> Result<Decision, String> {
@@ -296,12 +330,20 @@ fn decision_of(message: &lowering::Decision, field: &str) -> Result<Decision, St
         |k| repr(k),
     )?;
     check_chosen(&choices, &chosen, field)?;
-    let offsets = unique(
-        &format!("{field}.offsets"),
+    let row_offsets = unique(
+        &format!("{field}.row_offsets"),
         message
-            .offsets
+            .row_offsets
             .iter()
-            .map(|o| Ok((o.variable.clone(), o.value))),
+            .map(|o| Ok((o.row.clone(), o.offset))),
+        |k| repr(k),
+    )?;
+    let frame_offsets = unique(
+        &format!("{field}.frame_offsets"),
+        message
+            .frame_offsets
+            .iter()
+            .map(|o| Ok((o.frame.clone(), o.offset))),
         |k| repr(k),
     )?;
     let orders = orders_of(&message.orders, &format!("{field}.orders"))?;
@@ -327,7 +369,8 @@ fn decision_of(message: &lowering::Decision, field: &str) -> Result<Decision, St
     let discovery = discovery_of(discovery, &format!("{field}.discovery"))?;
     Ok(Decision {
         chosen,
-        offsets,
+        row_offsets,
+        frame_offsets,
         gaps: message.gaps.clone(),
         orders,
         apart: message.apart.clone(),

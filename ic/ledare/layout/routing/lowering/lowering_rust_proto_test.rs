@@ -39,12 +39,14 @@ fn decodes_the_first_request() {
 fn decodes_the_decision() {
     let drawing = drawing();
     let decision = drawing.decision.as_option().expect("the decision is set");
-    let offsets: Vec<(&str, i64)> = decision
-        .offsets
+    let rows: Vec<(&str, i64)> = decision
+        .row_offsets
         .iter()
-        .map(|o| (o.variable.as_str(), o.value))
+        .map(|o| (o.row.as_str(), o.offset))
         .collect();
-    assert_eq!(offsets, [("$row.upper", 1520), ("$frame.left", -4000)]);
+    assert_eq!(rows, [("upper", 1520)]);
+    // Of no frame, as the rows stand in none.
+    assert!(decision.frame_offsets.is_empty());
     assert_eq!(decision.gaps, [1400, 0]);
     let clusters = decision.clusters.as_option().expect("the clusters are set");
     assert_eq!(clusters.gaps[0].past, 405);

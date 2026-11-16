@@ -14,7 +14,8 @@ chosen option out of its choice's every way or left out, a choice with none,
 a choice without options or cuts or with options of other cuts, a layer of
 the arrays' rule without its gaps, native rows whose names or gaps' lists
 don't hold together, and a drawing request's rows that aren't its first
-request's (what the lowering reads as it is, which the records could hold
+request's, or whose decision gives an offset of a row or a frame that they
+don't hold (what the lowering reads as it is, which the records could hold
 otherwise, requests_test takes and draws), each the first that it meets,
 and takes what the lowering reads no more of, each edit message_edits.py's;
 and the way out refuses a word that its enum doesn't hold. requests_test
@@ -202,6 +203,19 @@ class MessagesTest(unittest.TestCase):
                 edit(message)
                 with self.assertRaisesRegex(ValueError, re.escape(refused)):
                     messages.drawing_of_message(message)
+
+    def test_a_decisions_offsets_go_both_ways_by_name(self) -> None:
+        # The written drawing with its rows in a frame, f, and the
+        # decision's offset of f across, -4000 nm, below 0, beside the
+        # row's, 1520 nm (message_edits.py's edit): each decoded by its
+        # name, with its sign, and encoded back to the same message.
+        message = _written()
+        edit = dict(message_edits.taken())["a frame's offset, the rows standing in it"]
+        edit(message)
+        decision = messages.drawing_of_message(message).decision
+        self.assertEqual(dict(decision.row_offsets), {"upper": 1520})
+        self.assertEqual(dict(decision.frame_offsets), {"f": -4000})
+        self.assertEqual(messages.message_of(decision), message.decision)
 
     def test_the_way_back_takes_what_the_lowering_reads_no_more_of(self) -> None:
         for name, edit in message_edits.taken():
