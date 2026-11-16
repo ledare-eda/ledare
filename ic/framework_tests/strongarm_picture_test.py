@@ -355,7 +355,7 @@ class StrongArmPictureTest(unittest.TestCase):
         # channel 405 nm wider than 500 nm, for clkb's gate track, which
         # stands in it between the clock's and the outputs', as a landing
         # keeps the layer's space from native metal of its own net that it
-        # can't join (lowering/graph_rows.py's _unjoinable).
+        # can't join (lowering/graph_rows.rs's `unjoinable`).
         cases = {
             "gf180mcuD": (
                 (160, 1545, 1110, 160, 715, 160),

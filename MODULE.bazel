@@ -289,9 +289,6 @@ bazel_dep(name = "googletest", version = "1.18.0", dev_dependency = True)
 # The metric solver's own C++ uses abseil, at the release that OR-Tools needs.
 bazel_dep(name = "abseil-cpp", version = "20260817.0")
 
-# Python's binding of the metric solver's C++.
-bazel_dep(name = "nanobind_bazel", version = "3.1.0.bcr.1")
-
 # OR-Tools asks for newer releases of these, which would rebuild the tools
 # that the repository already builds with them; it builds with these.
 single_version_override(

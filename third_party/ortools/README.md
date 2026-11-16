@@ -22,10 +22,10 @@ checksum, rather than copying them in, as neither carries a license; and the
 creep's three rows, on which 1506bf8c8, the pin before, ran out of memory.
 
 Move to v10.0's tag once it exists, with this package's patches, dropping each
-that the tag makes moot, and check that `reproducers_test`,
-`//ic/ledare/layout/routing/lowering:cpsat_test`, `metric_corpus_test` and
-`cpsat_rust_test` pass, regenerating `metric_expectations.txtpb` where only the
-work moves (`metric_expectations_update`), and that the layouts' goldens hold.
+that the tag makes moot, and check that `reproducers_test` and
+`//ic/ledare/layout/routing/lowering:cpsat_rust_test` pass, regenerating
+`metric_expectations.txtpb` where only the work moves
+(`metric_expectations_update`), and that the layouts' goldens hold.
 
 ## Patches
 
@@ -42,8 +42,7 @@ work moves (`metric_expectations_update`), and that the layouts' goldens hold.
   assumed literal was reported OPTIMAL with every literal false, as two rows
   that can't both hold, `x - y >= 1` and `y - x >= 1`, each under one, are; the
   metric solve's narrowing assumes a literal for each of its rows.
-  `cpsat_test`'s
-  `NarrowTest.test_assumptions_hold_where_the_lp_solution_is_integral` fails
+  `cpsat_rust_test`'s `assumptions_hold_where_the_lp_solution_is_integral` fails
   without it. Drop it once OR-Tools has the fix: the upstream issue is to be
   filed.
 - `deterministic_time_order.patch` makes a solve's deterministic time, the
@@ -85,8 +84,9 @@ solves at once, which is one reason the metric solve runs with presolve
 (decisions/authored_routing.md, "The metric solve runs CP-SAT, ..."); it bounds
 each solve's conflicts too (`kConflictLimit` in cpsat.h, 100,000, where a
 layout's solves take 1,881 at most and a test's 6,240), a deterministic backstop
-for a clock that can misaccount, and `cpsat_test` holds that the model solves at
-once, by itself and in a narrowing. The upstream issue is to be filed.
+for a clock that can misaccount, and `cpsat_rust_test`
+(`a_model_whose_search_climbed_a_domain_solves_at_once`) holds that the model
+solves at once, by itself and in a narrowing. The upstream issue is to be filed.
 
 ## A level-zero propagation that crept across the box
 
@@ -112,8 +112,9 @@ under them the pin's search took its 10 units on these rows in one run of ten),
 and case 2643's first solve, seven rows that hold them among others, with the
 metric solve's parameters, each in a child process whose address space may grow
 by a gibibyte at most: 1506bf8c8 runs out of it in 3 s on each, and the pin
-solves each in tens of milliseconds, the fork's included. `cpsat_test` holds the
-metric solve's first solve of the three rows.
+solves each in tens of milliseconds, the fork's included. `reproducers_test`
+(`LevelZeroPropagationThatCreepsEnds`) holds the metric solve's first solve of
+the three rows.
 
 ## A narrowing's search that descends a level per value
 

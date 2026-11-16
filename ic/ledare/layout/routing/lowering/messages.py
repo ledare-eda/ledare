@@ -73,7 +73,6 @@ from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.routing import graph_messages, graph_pb2
 from ic.ledare.layout.routing.graph_messages import held
 from ic.ledare.layout.routing.lowering import lowering_pb2, rows_messages
-from ic.ledare.layout.routing.lowering.constraints import in_64_bits
 from ic.ledare.layout.routing.lowering.failures import (
     By,
     Corner,
@@ -137,9 +136,11 @@ from ic.ledare.layout.routing.lowering.results import (
     Lack,
     Unproven,
     band_unheld,
+    every_way,
+    in_64_bits,
+    way,
 )
 from ic.ledare.layout.routing.lowering.rows import Object, Rows
-from ic.ledare.layout.routing.lowering.via_choices import every_way, way
 from ic.ledare.layout.routing.orders import SpatialOrder
 from ic.ledare.layout.rows import placed_pb2
 from ic.ledare.layout.statements import Ordered, SameMetal, Spaced, Stated, Widened
@@ -570,14 +571,14 @@ def _drawing_of(message: lowering_pb2.Drawing, field: str) -> Drawing:
         required(message, name, field)
     first = _request_of(message.first, f"{field}.first")
     given = first.placed.native_rows
-    # passes.drawing: assert given.placed.native_rows is not None.
+    # passes.rs's `drawing` expects the first request's native rows.
     if given is None:
         raise ValueError(
             f"{field}.first.placed.native_rows: unset, where a drawing request's "
             "first request places native rows"
         )
     native_rows = _rows_of(message.native_rows, f"{field}.native_rows")
-    # row_places._moved: zip(placed.frames, moved.frames, strict=True) and
+    # row_places.rs's `moved`: zip(placed.frames, moved.frames, strict=True) and
     # the rows alike, which pairs the drawing's with the first request's by
     # their order and moves what stands on each by the other's offset.
     for what, again, before in (
@@ -613,11 +614,11 @@ def _rows_of(message: placed_pb2.Rows, field: str) -> Rows:
     names = {r.name for r in rows.rows}
     frames = {f.name for f in rows.frames}
     for i, r in enumerate(rows.rows):
-        # row_places._frame_of: "$frame." + r.frame, where frames stand.
+        # row_places.rs's `frame_of`: "$frame." + r.frame, where frames stand.
         if frames and r.frame not in frames:
             raise ValueError(f"{field}.rows[{i}].frame: {r.frame!r} names no frame")
     named = [
-        # graph_rows._frames_edge: "$row." + f.rows[0] and f.rows[-1], a
+        # graph_rows.rs's `frames_edge`: "$row." + f.rows[0] and f.rows[-1], a
         # frame's top and bottom rows; it reads no other. An empty list is
         # taken, which it refuses where it runs: most requests never read
         # it.
@@ -626,19 +627,19 @@ def _rows_of(message: placed_pb2.Rows, field: str) -> Rows:
             for i, f in enumerate(message.frames)
             for n in ((f.rows[0], f.rows[-1]) if f.rows else ())
         ),
-        # row_places._row_of: placed.anchors[name], which _moved reads as
+        # row_places.rs's `row_of`: placed.anchors[name], which `moved` reads as
         # by[row].
         *((f"anchors[{i}].row", a.row) for i, a in enumerate(message.anchors)),
-        # reading.py: "$row." + r of each owner; row_places.shape_frames:
+        # reading.rs: "$row." + r of each owner; row_places.rs's `shape_frames`:
         # frame_of[r].
         *((f"owners[{i}].row", o.row) for i, o in enumerate(message.owners)),
-        # least_gaps: "$row." + reach.upper and reach.lower.
+        # least_gaps.rs: "$row." + reach.upper and reach.lower.
         *(
             (f"reaches[{i}]", n)
             for i, r in enumerate(message.reaches)
             for n in (r.lower, r.upper)
         ),
-        # row_places._stepped_limits: _reached(step.reach) and
+        # row_places.rs's `stepped_limits`: _reached(step.reach) and
         # "$row." + a.lower, a.upper of each step's apart.
         *(
             (f"stepped[{i}].steps[{j}]", n)
@@ -651,7 +652,7 @@ def _rows_of(message: placed_pb2.Rows, field: str) -> Rows:
             )
         ),
         # rows/placed.rs:185, `aligned` (Rows.aligned, through _core), which
-        # least_gaps._frames_room and row_places._frame_rows read where
+        # least_gaps.rs's `frames_room` and row_places.rs's `frame_rows` read where
         # frames stand alone: the first entry per frame, each a row of its
         # frame; it reads none past them.
         *(
@@ -667,12 +668,12 @@ def _rows_of(message: placed_pb2.Rows, field: str) -> Rows:
         if name not in names:
             raise ValueError(f"{field}.{where}: {name!r} names no row")
     for what, listed, gaps, read in (
-        # row_places: zip(placed.adjacent, placed.least, strict=True).
+        # row_places.rs: zip(placed.adjacent, placed.least, strict=True).
         ("least", rows.least, len(rows.adjacent), True),
-        # row_places._stated_gaps: placed.free or (False,) * len(adjacent),
+        # row_places.rs's `stated_gaps`: placed.free or (False,) * len(adjacent),
         # zipped strictly with adjacent: none reads as every gap pinned.
         ("stated", rows.stated, len(rows.adjacent), bool(rows.stated)),
-        # row_places: zip(pairwise(frames), placed.frame_gaps, ...,
+        # row_places.rs: zip(pairwise(frames), placed.frame_gaps, ...,
         # strict=True), where frames stand.
         ("frame_gaps", rows.frame_gaps, max(len(rows.frames) - 1, 0), bool(frames)),
     ):
@@ -753,7 +754,7 @@ def _check_chosen(
     it, that the choice doesn't leave out, as the decide pass takes none."""
     by_name: dict[str, CutChoice] = {}
     for i, c in enumerate(choices):
-        # via_rows: st.out[c.name] and the binaries
+        # via_rows.rs: st.out[c.name] and the binaries
         # "$binary.cuts.<name>.<k>", keyed by the choice's name.
         if c.name in by_name:
             raise ValueError(f"{field}.choices[{i}].name: {c.name!r} comes twice")
@@ -763,7 +764,7 @@ def _check_chosen(
         if choice is None:
             continue  # read by no choice
         every = every_way(choice)
-        # passes._draw_pass: c.options[chosen[c.name]] of every_way(c): an
+        # passes.rs's `draw_pass`: c.options[chosen[c.name]] of every_way(c): an
         # index past them fails, and one below 0 takes another option.
         if not 0 <= option < len(every.options):
             raise ValueError(
@@ -771,7 +772,7 @@ def _check_chosen(
                 f"has {len(every.options)}"
             )
         taken = way(every.options[option])
-        # via_rows: an option whose way its choice leaves out gives no
+        # via_rows.rs: an option whose way its choice leaves out gives no
         # room (`keep`), and the draw pass's choice of that one alone none.
         if taken in every.left_out:
             raise ValueError(
@@ -779,7 +780,7 @@ def _check_chosen(
                 "a way that its options leave out"
             )
     for name in by_name:
-        # passes._draw_pass: chosen[c.name] for each choice.
+        # passes.rs's `draw_pass`: chosen[c.name] for each choice.
         if name not in chosen:
             raise ValueError(f"{field}.chosen: none for choice {name!r}")
 
@@ -849,14 +850,16 @@ def _clusters_of(message: lowering_pb2.Clusters, field: str) -> Clusters:
     cuts apart, nor a via of no holders, and each is taken."""
     layers = {g.layer for g in message.gaps}
     read = [
-        # Clusters.gap: self.gaps[a.layer], for a pair of two vias alone.
+        # results.rs's `Clusters::gap`: self.gaps[a.layer], for a pair of two
+        # vias alone.
         *(
             (f"pairs[{i}]", p.layer)
             for i, p in enumerate(message.pairs)
             if len(set(p.vias)) == 2
         ),
-        # Clusters.before_gap: self.gaps[a.layer], where the via is held
-        # apart from some holder's cuts; from none it reads no gap.
+        # results.rs's `Clusters::before_gap`: self.gaps[a.layer], where the
+        # via is held apart from some holder's cuts; from none it reads no
+        # gap.
         *((f"before[{i}]", b.layer) for i, b in enumerate(message.before) if b.holders),
     ]
     for where, layer in read:
@@ -933,11 +936,11 @@ def _choice_of(message: lowering_pb2.CutChoice, field: str) -> CutChoice:
     the decide pass reads as every option's, each option's way its first
     cut's (`every_way`, `way`). Its options' cuts in another order, or ways
     that differ at an option's cuts, are taken: `every_way` reads them so."""
-    # via_choices.every_way: choice.options[0].
+    # `every_way`: choice.options[0].
     if not message.options:
         raise ValueError(f"{field}.options: none, where a choice has one or more")
     cuts = [w.cut for w in message.options[0].ways]
-    # via_choices.way: option[0][1], of every option, which have the first's
+    # `way`: option[0][1], of every option, which have the first's
     # cuts.
     if not cuts:
         raise ValueError(f"{field}.options[0].ways: none, where an option has one")
@@ -1433,7 +1436,7 @@ def _constraint_unheld(error: ConstraintError) -> str:
     """Why ``error``'s message can't hold it, in the order in which the
     message takes its values: a row of its conflict whose bound passes the
     64 bits in which a conflict's message holds it, as a conflict that the
-    keep-off's choices explain may hold one (`keep_off._Rounds.explained`),
+    keep-off's choices explain may hold one (keep_off.rs's `Rounds::explained`),
     or a crossing whose band passes them (`band_unheld`); "" where each
     fits. A value derived from the request that the lowering doesn't take
     (decisions/authored_routing.md, "The lowering's requests and its results

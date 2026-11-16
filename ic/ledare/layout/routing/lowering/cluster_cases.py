@@ -1,7 +1,7 @@
 """Groups of gf180mcuD's via2 cuts placed by hand, each cut a via of its
 own, that the PDK's decks read as an array under its space or don't
-(`array_rule._cluster_gaps`): for the lowering's reading of them, and for
-its check against both decks that Ledare runs (cluster_gaps_check_test).
+(array_rule.rs's `cluster_gaps`): for the lowering's reading of them,
+checked against both decks that Ledare runs (cluster_gaps_check_test).
 
 - STAGGER: rows of four cuts, each next row's in the gaps of the row
   before, 0.04 um along x from each neighbour and 0.30 um above it: no

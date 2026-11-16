@@ -915,7 +915,7 @@ py_test(
 # The connections that cuts make, which the redundant cuts' check reads and
 # the lowering reads as the check does, and the pieces that a layer's shapes
 # make, which the matched cuts' check reads: apart from where the lowering
-# draws cuts (routing/lowering/cut_room.py), so that the checks don't depend
+# draws cuts (routing/lowering/cut_room.rs), so that the checks don't depend
 # on the lowering.
 py_library(
     name = "cut_connections",

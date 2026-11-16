@@ -6,7 +6,7 @@ The via2s' m2 pads, wider than their m3 pads, stand nearer each other than
 m2's space where the PDK's enclosures make them so (gf180mcuD, 0.18 um,
 not sky130A), and the m2 between them, the run's and the via1's, is less
 tall than they are, so that m2 leaves a notch above it and one below,
-which the lowering fills (`realization._joined_gaps`) and `Layout.finish`
+which the lowering fills (realization.rs's `joined_gaps`) and `Layout.finish`
 finds where nothing fills them (`connectivity.notches`)."""
 
 from __future__ import annotations

@@ -152,7 +152,7 @@ COVERAGES = ("none", "equal")
 # their gate area under each conductor within this of each other
 # (matching_measures.METAL, which a test holds this to), in parts of 10,000,
 # which the routing lowering's rows compute in whole numbers
-# (keep_off.py), and as a fraction, the same float as 0.01.
+# (keep_off.rs), and as a fraction, the same float as 0.01.
 EQUAL_METAL_PARTS, EQUAL_METAL = _core.equal_metal()
 
 

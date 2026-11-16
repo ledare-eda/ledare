@@ -807,7 +807,7 @@ class RefusalsTest(unittest.TestCase):
         # metal isn't the routing's: at the terminal's layer, no array of
         # the width's but the room of two cuts that the solve chooses there,
         # as at any via of the lowering's, around which the realization
-        # adds none (`lowering.cuts.contact_cuts`); an array above it, where
+        # adds none (cuts.rs's `contact_cuts`); an array above it, where
         # only stated widths meet.
         p = pdks.load("gf180mcuD")
         layout = Layout(switch(p), p)

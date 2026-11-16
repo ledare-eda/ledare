@@ -22,7 +22,7 @@ class CarriedTest(unittest.TestCase):
     ) -> None:
         """What the room's request reads of a failed lowering, the orders
         that it stated and the crossings that its discovery found
-        (`passes.room_of`), stays on the errors made from its: located,
+        (passes.rs's `room_of`), stays on the errors made from its: located,
         noted, or led by what can't hold whatever the gaps."""
         row = Row((("p.y", 1),), 0, None, "order.p.q: p below q")
         conflict = Conflict((row,), 5, None, 10, "")

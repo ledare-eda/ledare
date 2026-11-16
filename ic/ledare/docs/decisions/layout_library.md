@@ -51,11 +51,11 @@ agree, in three MRs (proposals/lowering_in_rust.md, Decided 02): the helpers
 that it shares with Python's other callers first, the statements' checks,
 `fingers`, `cut_connections`, `margins`, `cornered` and `straight_runs`, each a
 crate of its own in `_core`, which those callers and the Python lowering then
-call; then the callers to the program; then the Python's deletion. Its entry is
-one function of a few coarse requests, with one caller, and its modules pass
-internal values (constraints, footprints) among themselves, which a boundary
-between ported and unported stages would convert across the extension, each
-stage a change to `_core` and a run of the suite; beside the Python, its
+called; then the callers to the program; then the Python's deletion, done. Its
+entry is one function of a few coarse requests, with one caller, and its modules
+pass internal values (constraints, footprints) among themselves, which a
+boundary between ported and unported stages would convert across the extension,
+each stage a change to `_core` and a run of the suite; beside the Python, its
 duplication lasts the port alone, and the comparison holds the whole function on
 every request, not a sample of a shared piece's inputs. Until the lowering
 moves, Python's value types (`Rect`, `Transform`, `Shape`, `Pin`) cross the

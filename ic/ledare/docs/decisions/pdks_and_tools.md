@@ -1680,11 +1680,10 @@ members with a trailing underscore, `kConstants`, `PATH_TO_FILE_H_` guards),
 every warning an error, in the repository's own headers alone, which its
 `HeaderFilterRegex` names, as rules_lint 2.9.0 quotes its own filter so that
 clang-tidy takes it for a file. Errors are `absl::Status` and `absl::StatusOr`,
-never exceptions: a Python binding returns a status as a message, which Python
-raises (routing/lowering/cpsat_binding.cc), nanobind's own conversions alone
-throwing within it. *Rejected:* cpplint (rules_lint has no linter for it, and
-clang-tidy's `google-*` checks hold what it would); clang-format alone (it
-checks no names).
+never exceptions: the solver's C ABI catches every exception that its C++ raises
+and answers with a status that says so (routing/lowering/cpsat_c.cc).
+*Rejected:* cpplint (rules_lint has no linter for it, and clang-tidy's
+`google-*` checks hold what it would); clang-format alone (it checks no names).
 
 **OR-Tools' CP-SAT is built from source by Bazel, at a pinned commit of
 OR-Tools' main, in a configuration of its own: optimized, and C++20, which
@@ -1817,17 +1816,18 @@ the helpers that the lowering shares with `Layout`, the checks and the pictures
 (proposals/lowering_in_rust.md, "Helpers outside the package"), and
 `ic.ledare.layout.rows._placement`
 (//ic/ledare/layout/rows:placement_extension), the placement's stages and its
-entry, `place`, which it may not (routing/lowering:imports_test refuses every
-module of the rows but rows:placed's). The second links its own copy of the
-first's crates that it reads, and no Rust value crosses between them.
-*Rejected:* nanobind, as CP-SAT's binding uses (the code behind it is Rust, as
-the Stick front end is, which reads the rows' crates too); PyO3 from
-crate_universe (its build scripts would need the annotations that the module's
-own crates carry); stubs written by hand, with a test that holds them to the
-extension (`_cpsat.pyi`'s; stubgen's are what the extension defines, its doc
-comments among them); an unoptimized extension in a fastbuild build (the rules
-and the spacing are called often and in small pieces); one extension (the
-lowering would carry the placement); a wheel built outside Bazel, by maturin.
+entry, `place`, which it may not: the lowering's records and conversions
+(`routing/lowering:lowering`) depend on no module of the rows but rows:placed.
+The second links its own copy of the first's crates that it reads, and no Rust
+value crosses between them. *Rejected:* nanobind, as CP-SAT's binding used (the
+code behind it is Rust, as the Stick front end is, which reads the rows' crates
+too); PyO3 from crate_universe (its build scripts would need the annotations
+that the module's own crates carry); stubs written by hand, with a test that
+holds them to the extension (as `_cpsat.pyi`'s was; stubgen's are what the
+extension defines, its doc comments among them); an unoptimized extension in a
+fastbuild build (the rules and the spacing are called often and in small
+pieces); one extension (the lowering would carry the placement); a wheel built
+outside Bazel, by maturin.
 
 **ngspice built from source by Bazel.** Hermetic, relocatable, and usable with
 remote execution. Includes KLU and OSDI.

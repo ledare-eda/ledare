@@ -45,7 +45,7 @@ class Object:
     metal, by layer ("A row of a capacitor's bound keeps other metal of its
     bottom plate's layer the plate's space, ..."); and, of a native row's,
     the row that holds it, what it is of that row (``role``) and its net, ""
-    for a bound, which the graph's order reads (`graph_order.places`) in
+    for a bound, which the graph's order reads (graph_order.rs's `places`) in
     place of the object's name. One that no row holds has no row, role or
     net. Its layers are a tuple and its spaces a read-only copy, whatever
     it is given."""

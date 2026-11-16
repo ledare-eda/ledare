@@ -311,8 +311,9 @@ py_test(
 # ic.ledare.layout.rows._placement: the rows' placement's stages in Rust, as
 # the rows' port moves them (proposals/done/rows_in_rust.md, "The extension"),
 # which Python calls where a caller outside the crate needs a stage, and the
-# routing lowering may not import (routing/lowering:imports_test refuses
-# every module of the rows but rows:placed's). Where the stages read the
+# routing lowering's records and messages don't import (routing/
+# lowering:lowering depends on no module of the rows but rows:placed's).
+# Where the stages read the
 # core's crates (//ic/ledare/layout:core_extension), it links its own copy
 # of them, as no Rust value crosses between extensions
 # (decisions/pdks_and_tools.md, "Ledare's Rust reaches Python through PyO3
