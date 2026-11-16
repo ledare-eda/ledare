@@ -274,18 +274,38 @@ fn keep(
     footprints: &[Footprint],
     row: Option<i64>,
 ) -> Result<KeptOff, Error> {
+    keep_moved(req, c, channels, footprints, row, None)
+}
+
+/// `keep`, where a supplied frame offset also moves every native shape
+/// with that frame, `$frame.f`, across.
+fn keep_moved(
+    req: &Request,
+    c: &mut Constraints<metric::Native>,
+    channels: [Rect; 2],
+    footprints: &[Footprint],
+    row: Option<i64>,
+    frame: Option<i64>,
+) -> Result<KeptOff, Error> {
     let shapes: Vec<Shape> = finger(channels[0], "d1")
         .into_iter()
         .chain(finger(channels[1], "d2"))
         .chain(req.placed.shapes.iter().cloned())
         .collect();
     let mut shape_rows = Ordered::new();
+    let mut shape_frames = Ordered::new();
     let mut rows_at = Ordered::new();
     if let Some(at) = row {
         for shape in &shapes {
             shape_rows.insert(shape.clone(), "$row.r".into());
         }
         rows_at.insert("$row.r".into(), at);
+    }
+    if let Some(at) = frame {
+        for shape in &shapes {
+            shape_frames.insert(shape.clone(), "$frame.f".into());
+        }
+        rows_at.insert("$frame.f".into(), at);
     }
     kept_off(
         req,
@@ -294,7 +314,7 @@ fn keep(
         footprints,
         &shapes,
         &shape_rows,
-        &Ordered::new(),
+        &shape_frames,
         &rows_at,
         None,
         &Tech::new(req.rules.clone()).expect("the rules"),
@@ -1010,6 +1030,7 @@ fn crossing_depth_and_budget_hold_both_signed_64_bit_boundaries_and_wider_depths
             true,
             "col",
             'x',
+            "group",
         );
         if depth == 1_i128 << 63 {
             edge.unwrap();
@@ -1024,7 +1045,6 @@ fn crossing_depth_and_budget_hold_both_signed_64_bit_boundaries_and_wider_depths
             vec![Crossed {
                 name: "z".into(),
                 edge: fixed(0),
-                axis: 'x',
                 sign: 1,
                 length: 1,
             }],
@@ -1077,26 +1097,9 @@ fn a_partial_remaining_depth_rounds_down_before_the_gap_is_tested() {
 }
 
 #[test]
-fn only_fractional_edge_shares_are_named_and_empty_gates_add_no_keep_off() {
-    let c = Constraints::new(5, &[], metric::Native);
-    let crossed: Vec<_> = [(1, 1000), (501, 1000), (2000, 1001), (2501, 1001)]
-        .into_iter()
-        .map(|(x, height)| Crossed {
-            name: "depth".into(),
-            edge: fixed(x),
-            axis: 'x',
-            sign: 1,
-            length: height,
-        })
-        .collect();
-    // The first finger's two constants and the second's left edge are
-    // multiples of five; only 2501*1001 has a fractional grid share.
-    assert_eq!(
-        off_grid_edges(&c, "M1", &crossed),
-        "no unrelated conductors over M1's gates: the routing crosses their edges at x = 2.501 um, off the 5 nm grid on which the solve holds their share of MP.10's 1 %"
-    );
+fn no_gates_add_no_keep_off_and_a_contradiction_before_adds_none() {
     let req = pair_request(NC, None);
-    let mut c = c;
+    let mut c = Constraints::new(5, &[], metric::Native);
     let column = footprint(
         "col",
         "m2",

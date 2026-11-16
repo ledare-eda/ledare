@@ -555,45 +555,66 @@ rules from the descriptor, before anything reads them (the crate `passes`'
 `rules`), as no PDK has such a grid and no length snaps to one of 0, which takes
 away the drawings that a grid below 0 happened to give, as vias-stated's drawing
 request's at 5 nm below 0, its cuts and wires on no grid, and the words of the
-refusals that a request whose grid is 0 or below met first for other reasons; a
-shape drawn before the routing, a pin or an object that the single-cut pass
-moves with its row past 64 bits (the crate `assembly`'s `moved_with_rows`), and
-a pin or an object that a drawing request moves again with its row past them
-(the crate `row_places`' `moved`), each refused where it moves it, as no shape
-holds such a rectangle; a footprint whose edge, at the solve's coordinates,
-passes 64 bits (the crate `placing`'s `Footprint::shape`), refused where the
-shape takes it, at its first such edge of its left, bottom, right and top, for
-the same reason, and as neither GDSII nor the decks could take the drawing: no
-request measured gives a result that this takes away, but it changes the words
-of the requests that the proof refused past 32 bits (the proof's check of the
-merged metal, below) to its own, as it refuses them sooner, and a footprint of
-no net, which the proof doesn't read, is a keep-off's gate, taken as a shape
-only where its rows are pinned where the request places them, as its own 64-bit
-rectangle; rejected: shapes kept exact through the realization, a wide shape
-through the fills, the proof and the cuts, refused at every `_core` call and at
-the drawn message, and leaving it to the port's swap, which needs it settled
-first; and, where the proof reads a net's merged metal as the decks do (the
-crate `proofs`, by the crate `cornered`), a layer's least width or space past
-the 32 bits in which KLayout takes a distance, or a rectangle grown by the
-larger of them, and by a nm at least, past the 32 bits in which it takes a
-coordinate. KLayout, which the DRC decks run, and GDSII take 32 bits, so a
-layout past them can't be written or checked; and within a check's reach of them
-KLayout's checks answer wrongly, raise or don't return (a space check reaches by
-its space, a width check by up to its width), which is why the boundary includes
-the rules' reach. It stays after the port's swap, where the crate `cornered`
-answers in 64 bits. And the arrays' rule's closing (the crate `raster`'s
-`closing`), a raster whose squares follow the arrays' reach against the grid
-that the cuts share, not their count, holds at most 10^9 of them
-(`MOST_SQUARES`), refused past them before the raster is built (`held`); a
-negative half-reach is refused before its dimensions are counted, as negative
-dimensions count no raster squares. The limit bounds memory and square counts:
-about 233 times the most that the full recording's requests ask for, 2,072 by
-2,072 squares of 5 nm where the soundness test reads a drawing's cuts (the
-lowering's own reading asks for 1,226 by 684 at the most). So a program in
-another language, Rust through buffa, reads and writes the requests and the
-results with no value that only one side holds; the conversions' tests take a
-hand-written drawing request to the same bytes in both languages, every picture
-fixture's first request and every block's
+refusals that a request whose grid is 0 or below met first for other reasons; an
+edge off the grid of a gate that the routing may cross, of a group that asks for
+no unrelated conductors (the crate `keep_off`'s `Keeping::on_grid`), refused
+where the crossing is made, in words that name the group, the shape, the gate
+and the edge, as no layout that `finish` passes has a shape off the grid, nor
+does the PDK make a device of a size off it, while a crossing's depth is a
+coordinate of the solve's, on the grid, from the edge: one that the routing
+doesn't make stands at the edge, which off the grid it can't, so the member's
+row would count a depth that nothing covers, and a lowering fail where a layout
+exists (a gate 501 nm wide at x = 1 nm on a 5 nm grid, which a column can cross
+2 nm deep within its 1 %); this takes away no block's drawing, but the drawings
+of requests whose rows' count fit all the same (such a gate at x = 0), the
+conflicts of those whose count didn't, or whose crossing's range held no point,
+and the words of the refusal of those whose edge's length times its place stood
+off the grid, which named those edges; the check comes as the crossing is made,
+before its range is stated, so before the construction's later failures, a
+crossing's depth past 64 bits among them, whose words such a request no longer
+meets; rejected: such an edge held exactly (a variable of the solve's for each,
+the depth of its partial first grid step, as a crossing's area is convex in its
+place on the grid and no one row of the place holds it, for gates that no block
+draws) and the edges rounded (inward, the conflict; outward, a crossing that the
+routing doesn't make covers less than nothing, which lets another pass the 1 %,
+for the drawing's check to refuse after the solve); a shape drawn before the
+routing, a pin or an object that the single-cut pass moves with its row past 64
+bits (the crate `assembly`'s `moved_with_rows`), and a pin or an object that a
+drawing request moves again with its row past them (the crate `row_places`'
+`moved`), each refused where it moves it, as no shape holds such a rectangle; a
+footprint whose edge, at the solve's coordinates, passes 64 bits (the crate
+`placing`'s `Footprint::shape`), refused where the shape takes it, at its first
+such edge of its left, bottom, right and top, for the same reason, and as
+neither GDSII nor the decks could take the drawing: no request measured gives a
+result that this takes away, but it changes the words of the requests that the
+proof refused past 32 bits (the proof's check of the merged metal, below) to its
+own, as it refuses them sooner, and a footprint of no net, which the proof
+doesn't read, is a keep-off's gate, taken as a shape only where its rows are
+pinned where the request places them, as its own 64-bit rectangle; rejected:
+shapes kept exact through the realization, a wide shape through the fills, the
+proof and the cuts, refused at every `_core` call and at the drawn message, and
+leaving it to the port's swap, which needs it settled first; and, where the
+proof reads a net's merged metal as the decks do (the crate `proofs`, by the
+crate `cornered`), a layer's least width or space past the 32 bits in which
+KLayout takes a distance, or a rectangle grown by the larger of them, and by a
+nm at least, past the 32 bits in which it takes a coordinate. KLayout, which the
+DRC decks run, and GDSII take 32 bits, so a layout past them can't be written or
+checked; and within a check's reach of them KLayout's checks answer wrongly,
+raise or don't return (a space check reaches by its space, a width check by up
+to its width), which is why the boundary includes the rules' reach. It stays
+after the port's swap, where the crate `cornered` answers in 64 bits. And the
+arrays' rule's closing (the crate `raster`'s `closing`), a raster whose squares
+follow the arrays' reach against the grid that the cuts share, not their count,
+holds at most 10^9 of them (`MOST_SQUARES`), refused past them before the raster
+is built (`held`); a negative half-reach is refused before its dimensions are
+counted, as negative dimensions count no raster squares. The limit bounds memory
+and square counts: about 233 times the most that the full recording's requests
+ask for, 2,072 by 2,072 squares of 5 nm where the soundness test reads a
+drawing's cuts (the lowering's own reading asks for 1,226 by 684 at the most).
+So a program in another language, Rust through buffa, reads and writes the
+requests and the results with no value that only one side holds; the
+conversions' tests take a hand-written drawing request to the same bytes in both
+languages, every picture fixture's first request and every block's
 (ic/framework_tests/lowering_messages_test.py), and the decisions and drawing
 requests of requests_test, which draw the same through their messages; and the
 drawings of some picture fixtures, a failed lowering's room's request and its
@@ -3184,28 +3205,31 @@ All of a member's crossings together cover at most 1 % of its gate area, less
 what other nets' metal drawn before the routing covers already, in one row of
 the solve a member, as MP.10 counts a member's whole area under every intruder
 (`kept_off`), and the drawn cell is checked against it after the solve
-(`check_kept_off`). Where no place fits, the lowering's conflict names the group
-and the shape. A block whose group can't be kept so states
-`allow_unrelated_conductors(*members, why=...)`, a picture statement and the
-layout's (routing.md, "The lowering's choices and their statements"): it names
-one matched group by all its members, is refused unless they are a group whose
-intent asks for no unrelated conductors, and needs its reason. Its only effect
-is on the keep-off: the matching test still measures the group, the sign-off
-table lists the waiver's reason with the group, as it lists `single_cuts`'
-reasons, and the block's known violation records the shortfall. The folded
-cascode states it for M1/M2, M3/M4 and M9/M10, whose quad's vss trunk crosses
-the input pair's band and fits between none of its gates (its BUILD.bazel's
-`_QUAD_METAL`); the StrongARM's matched gates on sky130A meet the rule with the
-keep-off, and their known violation is gone. Ten of the double tail's picture
-size variants, and twelve of its authored construction's, record the keep-off's
-error, a clock column whose x its gate fixes crossing the input pair by more
-than the rule: they broke MP.10 unseen before, as size variants get no sign-off
-(ic/framework_tests/BUILD.bazel). *Rejected:* each crossing its own 1 % (a
-member's crossings could add up past the rule); a statement per block that keeps
-the metal off (the intent states it already); the waiver per shape or per
-variant (the reason is the group's, and a variant's sizes state nothing); the
-keep-off as a check after the solve alone (the solve places the shapes, so only
-it can keep them off); a spec-aware term (the lowering models no spec).
+(`check_kept_off`). A crossing's depth stands on the grid, from the edge, so the
+lowering refuses an edge off the grid that the routing may cross, a restriction
+of the request ("The lowering's requests and its results, ..."). Where no place
+fits, the lowering's conflict names the group and the shape. A block whose group
+can't be kept so states `allow_unrelated_conductors(*members, why=...)`, a
+picture statement and the layout's (routing.md, "The lowering's choices and
+their statements"): it names one matched group by all its members, is refused
+unless they are a group whose intent asks for no unrelated conductors, and needs
+its reason. Its only effect is on the keep-off: the matching test still measures
+the group, the sign-off table lists the waiver's reason with the group, as it
+lists `single_cuts`' reasons, and the block's known violation records the
+shortfall. The folded cascode states it for M1/M2, M3/M4 and M9/M10, whose
+quad's vss trunk crosses the input pair's band and fits between none of its
+gates (its BUILD.bazel's `_QUAD_METAL`); the StrongARM's matched gates on
+sky130A meet the rule with the keep-off, and their known violation is gone. Ten
+of the double tail's picture size variants, and twelve of its authored
+construction's, record the keep-off's error, a clock column whose x its gate
+fixes crossing the input pair by more than the rule: they broke MP.10 unseen
+before, as size variants get no sign-off (ic/framework_tests/BUILD.bazel).
+*Rejected:* each crossing its own 1 % (a member's crossings could add up past
+the rule); a statement per block that keeps the metal off (the intent states it
+already); the waiver per shape or per variant (the reason is the group's, and a
+variant's sizes state nothing); the keep-off as a check after the solve alone
+(the solve places the shapes, so only it can keep them off); a spec-aware term
+(the lowering models no spec).
 
 **Explain warns when an access or collector can stand over narrower fingers
 inside a row's outline.** A collector is marked only when all its contacts stop
