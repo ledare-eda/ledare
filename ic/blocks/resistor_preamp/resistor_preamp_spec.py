@@ -33,6 +33,7 @@ from ic.ledare.spec.spec import (
     MonteCarlo,
     Samples,
     Spec,
+    each,
     expect,
     gradient_sensitivity,
     mean,
@@ -157,9 +158,10 @@ class ResistorPreampSpec(
     def test_recovery(self, condition: Condition, result: Recovery) -> None:
         small = self.requirements.smallest_input.volts
         expect(result.output, "output_after_large_input", "V").at_least(small)
-        for name, (low, high) in result.nodes.items():
-            expect(low, name + "_recovery_min", "V").at_least(0)
-            expect(high, name + "_recovery_max", "V").at_most(condition.vdd)
+        lows = {name: low for name, (low, _) in result.nodes.items()}
+        highs = {name: high for name, (_, high) in result.nodes.items()}
+        expect(each(lows), "{}_recovery_min", "V").at_least(0)
+        expect(each(highs), "{}_recovery_max", "V").at_most(condition.vdd)
 
     def _offset(self, condition: Condition) -> BenchUse[PreampBench]:
         return use(self._bench(condition), PreampBench.offset.call())
@@ -207,8 +209,7 @@ class ResistorPreampSpec(
     def test_bias_headroom(
         self, condition: Condition, headroom: dict[str, float]
     ) -> None:
-        for name, voltage in headroom.items():
-            expect(voltage, name + "_voltage", "V").between(0, condition.vdd)
+        expect(each(headroom), "{}_voltage", "V").between(0, condition.vdd)
 
     @spec()
     def test_area(self, condition: Condition) -> None:

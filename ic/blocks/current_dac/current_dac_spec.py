@@ -33,6 +33,7 @@ from ic.ledare.spec.spec import (
     MonteCarlo,
     Samples,
     Spec,
+    each,
     every,
     expect,
     gradient_sensitivities,
@@ -129,8 +130,9 @@ class CurrentDacSpec(
 
     def _check_linearity(self, curve: TransferCurve) -> None:
         required = self.requirements
-        for name, value in curve.linearity().items():
-            expect(value, name, "LSB").within(0, required.max_systematic_error_lsb)
+        expect(each(curve.linearity()), "{}", "LSB").within(
+            0, required.max_systematic_error_lsb
+        )
         expect(curve.gain_error, "gain_error").within(0, required.max_gain_error)
         expect(curve.offset_lsb, "offset", "LSB").within(0, required.max_offset_lsb)
 
@@ -169,13 +171,12 @@ class CurrentDacSpec(
         expect(every(curve.current_budget_a), "current_budget", "A").at_most(
             required.max_current.amperes
         )
-        for code, current in enumerate(curve.current_budget_a):
-            expect(float(current), f"current_code{code}", "A").within_relative(
-                expected, _CURRENT_TOLERANCE
-            )
-            expect(
-                float(curve.input_voltage_v[code]), f"input_voltage_code{code}", "V"
-            ).at_most(condition.vdd - required.min_source_headroom.volts)
+        expect(each(curve.current_budget_a), "current_code{}", "A").within_relative(
+            expected, _CURRENT_TOLERANCE
+        )
+        expect(each(curve.input_voltage_v), "input_voltage_code{}", "V").at_most(
+            condition.vdd - required.min_source_headroom.volts
+        )
 
     @spec()
     def test_area(self, condition: Condition) -> None:
@@ -204,11 +205,12 @@ class CurrentDacSpec(
         """
         # Each sample's signed errors, never an absolute maximum.
         samples = [curve.linearity() for curve in curves]
-        for name in samples[0]:
-            spread = 3 * sigma([sample[name] for sample in samples])
-            expect(spread, f"{name}_3sigma", "LSB").at_most(
-                self.requirements.max_matching_3sigma_lsb
-            )
+        spreads = {
+            name: 3 * sigma([sample[name] for sample in samples]) for name in samples[0]
+        }
+        expect(each(spreads), "{}_3sigma", "LSB").at_most(
+            self.requirements.max_matching_3sigma_lsb
+        )
 
     @spec(curves=Gradients(_middle_transfer_bench))
     def test_gradient(
@@ -225,19 +227,17 @@ class CurrentDacSpec(
         budget = _GRADIENT_SHARE * self.requirements.max_matching_3sigma_lsb
         threshold = budget / process.THRESHOLD_GRADIENT_V_PER_M[self.pdk.name]
         factor = budget / process.CURRENT_FACTOR_GRADIENT_PERCENT_PER_MM[self.pdk.name]
-        for name, gradient in gradient_sensitivities(
-            [curve.linearity() for curve in curves]
-        ).items():
-            expect(
-                gradient.threshold.worst,
-                f"{name}_per_threshold_gradient",
-                "LSB*m/V",
-            ).at_most(threshold)
-            expect(
-                gradient.current_factor.worst,
-                f"{name}_per_current_factor_gradient",
-                "LSB/(%/mm)",
-            ).at_most(factor)
+        gradients = gradient_sensitivities([curve.linearity() for curve in curves])
+        expect(
+            each({name: g.threshold.worst for name, g in gradients.items()}),
+            "{}_per_threshold_gradient",
+            "LSB*m/V",
+        ).at_most(threshold)
+        expect(
+            each({name: g.current_factor.worst for name, g in gradients.items()}),
+            "{}_per_current_factor_gradient",
+            "LSB/(%/mm)",
+        ).at_most(factor)
 
     def _code_transition_bench(self, condition: Condition) -> BenchUse[CurrentDacBench]:
         before, after = _TRANSITIONS[int(condition["transition"])]

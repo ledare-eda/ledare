@@ -36,6 +36,7 @@ from ic.ledare.spec.spec import (
     MonteCarlo,
     Samples,
     Spec,
+    each,
     expect,
     gradient_sensitivities,
     operating_point,
@@ -112,10 +113,10 @@ class MirrorBankSpec(
         current that the bank takes, the reference's and the outputs'."""
         required = self.requirements
         reference = self.parameters.reference_current.amperes
-        for net, weight in OUTPUTS.values():
-            expect(point.currents[net] / reference, f"ratio_{net}").within_relative(
-                weight, required.max_ratio_error
-            )
+        ratios = {net: point.currents[net] / reference for net, _ in OUTPUTS.values()}
+        expect(each(ratios), "ratio_{}").within_relative(
+            dict(OUTPUTS.values()), required.max_ratio_error
+        )
         expect(point.input_voltage, "input_voltage", "V").at_most(
             condition.vdd - required.min_source_headroom.volts
         )
@@ -155,18 +156,21 @@ class MirrorBankSpec(
         expect(response.bias_kick_v, "step_ibias_kick", "V").at_most(
             required.max_step_kick.volts
         )
-        for output in ("outa", "outb", "outc"):
-            expect(
-                abs(response.current_error(output, 20e-9)), f"step_error_20ns_{output}"
-            ).at_most(required.max_step_error_20ns)
-            expect(
-                response.settling_s(output, 0.01), f"step_settling_1pct_{output}", "s"
-            ).at_most(required.max_step_settling_1pct.seconds)
-            expect(
-                response.settling_s(output, 0.002),
-                f"step_settling_0p2pct_{output}",
-                "s",
-            ).at_most(required.max_step_settling_0p2pct.seconds)
+        others = ("outa", "outb", "outc")
+        expect(
+            each({o: abs(response.current_error(o, 20e-9)) for o in others}),
+            "step_error_20ns_{}",
+        ).at_most(required.max_step_error_20ns)
+        expect(
+            each({o: response.settling_s(o, 0.01) for o in others}),
+            "step_settling_1pct_{}",
+            "s",
+        ).at_most(required.max_step_settling_1pct.seconds)
+        expect(
+            each({o: response.settling_s(o, 0.002) for o in others}),
+            "step_settling_0p2pct_{}",
+            "s",
+        ).at_most(required.max_step_settling_0p2pct.seconds)
 
     def _output_range_bench(self, condition: Condition) -> BenchUse[MirrorBankBench]:
         highest_supply = max(c.vdd for c in pvt.resolve(self.pdk))
@@ -185,14 +189,16 @@ class MirrorBankSpec(
         # share one simulation.
         required = self.requirements
         reference = self.parameters.reference_current.amperes
-        for net, weight in OUTPUTS.values():
-            low, high = curve.span(net, weight * reference, required.max_output_error)
-            expect(low, f"compliance_{net}", "V").at_most(
-                required.lowest_output_per_supply * condition.vdd
-            )
-            expect(high, f"highest_{net}", "V").at_least(
-                required.highest_output_per_supply * condition.vdd
-            )
+        spans = {
+            net: curve.span(net, weight * reference, required.max_output_error)
+            for net, weight in OUTPUTS.values()
+        }
+        expect(
+            each({net: low for net, (low, _) in spans.items()}), "compliance_{}", "V"
+        ).at_most(required.lowest_output_per_supply * condition.vdd)
+        expect(
+            each({net: high for net, (_, high) in spans.items()}), "highest_{}", "V"
+        ).at_least(required.highest_output_per_supply * condition.vdd)
 
     @spec(_MATCHING_CONDITIONS, points=MonteCarlo(_ratios_bench, _SAMPLES))
     def test_matching(
@@ -202,12 +208,15 @@ class MirrorBankSpec(
         samples at each condition, with the outputs at their nominal
         voltage."""
         reference = self.parameters.reference_current.amperes
-        for net, weight in OUTPUTS.values():
-            ratios = np.array([point.currents[net] for point in points]) / reference
-            three_sigma = 3 * sigma(ratios) / weight
-            expect(three_sigma, f"ratio_3sigma_{net}").at_most(
-                self.requirements.max_ratio_3sigma
-            )
+        spreads = {
+            net: 3
+            * sigma(np.array([point.currents[net] for point in points]) / reference)
+            / weight
+            for net, weight in OUTPUTS.values()
+        }
+        expect(each(spreads), "ratio_3sigma_{}").at_most(
+            self.requirements.max_ratio_3sigma
+        )
 
     @spec(points=Gradients(_ratios_bench))
     def test_gradient(
@@ -238,13 +247,13 @@ class MirrorBankSpec(
                 for point in points
             ]
         )
-        for net, _ in OUTPUTS.values():
-            gradient = gradients[net]
-            expect(
-                gradient.threshold.worst, f"ratio_per_threshold_gradient_{net}", "m/V"
-            ).at_most(threshold)
-            expect(
-                gradient.current_factor.worst,
-                f"ratio_per_current_factor_gradient_{net}",
-                "/(%/mm)",
-            ).at_most(current_factor)
+        expect(
+            each({net: g.threshold.worst for net, g in gradients.items()}),
+            "ratio_per_threshold_gradient_{}",
+            "m/V",
+        ).at_most(threshold)
+        expect(
+            each({net: g.current_factor.worst for net, g in gradients.items()}),
+            "ratio_per_current_factor_gradient_{}",
+            "/(%/mm)",
+        ).at_most(current_factor)

@@ -432,6 +432,15 @@ class InverterSpec(
   which cycle it was. `expect_true(every(...), label)` holds every condition
   true ([decisions/specs.md](decisions/specs.md#expectations)).
 
+- State a requirement on values that the report names apart with `each`, never a
+  `for` loop: `expect(each(ratios), "ratio_{}").within_relative(weights, tol)`
+  records a measurement a key, `ratio_outa` to `ratio_outd`, its label naming it
+  by its key in `{}`. A limit is a number, the same for every key, or a mapping
+  of one to each key (the values' own keys, or their positions), and a key's
+  value may be several:
+  `each({"dnl": every(dnl_spreads), "inl": every(inl_spreads)})`
+  ([decisions/specs.md](decisions/specs.md#expectations)).
+
 - `self.dut`, `self.pdk`, `self.parameters` and `self.requirements` are the
   block under test, its PDK, its parameters and what its use requires on the
   PDK, from its requirement file, and `self.layout_size()` the size of its

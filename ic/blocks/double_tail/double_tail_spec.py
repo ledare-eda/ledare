@@ -36,6 +36,7 @@ from ic.ledare.spec.spec import (
     Samples,
     Spec,
     activity,
+    each,
     every,
     expect,
     expect_true,
@@ -117,22 +118,24 @@ class DoubleTailSpec(
         the 0.1 VDD differential swing, the integrating nodes half of
         45 mV, and clocks the supply. The weights keep the coupling's
         regression comparison (README.md, "Coupling regression")."""
-        for net in ("inp", "inn"):
-            contributions = self.coupling(net)
-            swings = {
-                "outp": condition.vdd * 0.05,
-                "outn": condition.vdd * 0.05,
-                "fn": 0.0225,
-                "fp": 0.0225,
-                "clk": condition.vdd,
-                "clkb": condition.vdd,
-            }
-            charge = sum(
-                abs(c) * swings[aggressor] for aggressor, c in contributions.items()
+        swings = {
+            "outp": condition.vdd * 0.05,
+            "outn": condition.vdd * 0.05,
+            "fn": 0.0225,
+            "fp": 0.0225,
+            "clk": condition.vdd,
+            "clkb": condition.vdd,
+        }
+        charges = {
+            net: sum(
+                abs(c) * swings[aggressor]
+                for aggressor, c in self.coupling(net).items()
             )
-            expect(charge, f"{net}_coupling", "C").at_most(
-                self.requirements.max_input_coupling.coulombs
-            )
+            for net in ("inp", "inn")
+        }
+        expect(each(charges), "{}_coupling", "C").at_most(
+            self.requirements.max_input_coupling.coulombs
+        )
 
     def _bench(
         self, condition: Condition, clkb_delay_s: float = 0.0

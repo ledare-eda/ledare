@@ -131,9 +131,29 @@ values differently, and a measurement shared between blocks would carry them
 all); `max` and `min` in the test (each states by hand the direction that its
 limit already states, and the report loses which value it was); the worst by the
 estimate, or by the value before its bound (a statistic of fewer samples can be
-nearer failing with a smaller estimate); a measurement of each value (a
+nearer failing with a smaller estimate); a measurement of each value, `each` (a
 requirement that covers the values alike would be as many rows of the report and
 the tables).
+
+**Values that the report names apart are expectations of `each`, a measurement a
+key, never a loop of expectations.** A requirement on each output's ratio, each
+code's current or each node's recovery names each value in the report and the
+tables, `ratio_outa` to `ratio_outd`, which reports, sweeps and optimizers track
+by label. So a test gives `expect` `each(values)`, named by a mapping's keys or
+by positions as `every`'s are, with a label that names each by its key in `{}`
+(`"ratio_{}"`), and a limit that is a number, the same for every key, or a
+mapping of one to each key, the values' own keys or positions, as each output's
+weight is (`within_relative(weights, tolerance)`). Every key's limit is made
+before any is recorded, so that one that can't be, as an empty range, refuses
+the statement whole. A key's value may be several (`every`), as the CDAC's DNL
+and INL are at every code. One statement then states one requirement, as a
+document's row would, and a test's measurements come out grouped by label rather
+than by key, an order that no reader depends on. *Rejected:* a `for` loop of
+expectations (its statements are code that a document can't state, and the loop
+hides that they are one requirement); a label made by a function of the key (a
+document can't hold a function, where a template reads as the label that it
+makes); one measurement of all the values, `every` (the report would lose each
+value's margin).
 
 **A test names the passive corners at which it measures, as it names its MOSFET
 corners; one that names none measures with typical resistors and capacitors.**

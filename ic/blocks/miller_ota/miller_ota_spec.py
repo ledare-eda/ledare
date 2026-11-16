@@ -29,6 +29,7 @@ from ic.ledare.spec.spec import (
     Samples,
     Spec,
     activity,
+    each,
     expect,
     mean,
     operating_point,
@@ -209,13 +210,17 @@ class MillerOtaSpec(
         """The open-loop gain and the phase margin at the ends of the
         output's range, where the stage settles to after a step across it,
         as test_frequency_response checks them where it idles."""
-        for name, measured in (("low", at_low), ("high", at_high)):
-            expect(measured.dc_gain_db, f"dc_gain_at_output_{name}", "dB").at_least(
-                self._min_dc_gain_db()
-            )
-            expect(
-                measured.phase_margin_deg, f"phase_margin_at_output_{name}", "deg"
-            ).at_least(self.requirements.min_phase_margin.degrees)
+        ends = {"low": at_low, "high": at_high}
+        expect(
+            each({end: loop.dc_gain_db for end, loop in ends.items()}),
+            "dc_gain_at_output_{}",
+            "dB",
+        ).at_least(self._min_dc_gain_db())
+        expect(
+            each({end: loop.phase_margin_deg for end, loop in ends.items()}),
+            "phase_margin_at_output_{}",
+            "deg",
+        ).at_least(self.requirements.min_phase_margin.degrees)
 
     def _step(
         self, condition: Condition

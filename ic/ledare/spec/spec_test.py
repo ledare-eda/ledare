@@ -62,6 +62,7 @@ from ic.ledare.spec.spec import (
     MonteCarlo,
     Spec,
     conditions_of,
+    each,
     every,
     expect,
     expect_true,
@@ -658,6 +659,108 @@ class EveryTest(unittest.TestCase):
             TypeError, "^correct: a functional check takes conditions"
         ):
             expect_true(every([sigma(_SAMPLES)]), "correct")
+
+
+class EachTest(unittest.TestCase):
+    def test_each_value_is_a_measurement_of_its_own(self) -> None:
+        """Each value is held to its limit as a measurement of its own, its
+        label naming it by its key; a limit is a number, the same for every
+        key, or a mapping of one to each key."""
+        (condition,) = nominal.resolve(_sky130())
+        recording = record("test_x", condition)
+        ratios = {"outa": 1.01, "outb": 0.9, "outc": 2.02}
+        weights = {"outa": 1.0, "outb": 1.0, "outc": 2.0}
+        self.assertFalse(
+            expect(each(ratios), "ratio_{}").within_relative(weights, 0.05)
+        )
+        self.assertTrue(
+            expect(each([1.0, 2.0], start=3), "current_code{}", "A").at_most(2.0)
+        )
+        self.assertEqual(
+            [(m.label, m.value, m.passed) for m in recording.measurements],
+            [
+                ("ratio_outa", 1.01, True),
+                ("ratio_outb", 0.9, False),
+                ("ratio_outc", 2.02, True),
+                ("current_code3", 1.0, True),
+                ("current_code4", 2.0, True),
+            ],
+        )
+        outc = recording.measurements[2]
+        self.assertAlmostEqual(outc.limit.between.low, 1.9)
+        self.assertAlmostEqual(outc.limit.between.high, 2.1)
+        self.assertFalse(outc.HasField("every"))
+        # The unit and what the limit holds are every key's.
+        self.assertTrue(
+            expect(
+                each({"vdd": 0.01, "vss": 0.02}), "{}_drop", "V", holds=SUPPLY_WIRING
+            ).at_most(0.05)
+        )
+        self.assertEqual(
+            [(m.label, m.unit, m.holds) for m in recording.measurements[-2:]],
+            [("vdd_drop", "V", SUPPLY_WIRING), ("vss_drop", "V", SUPPLY_WIRING)],
+        )
+
+    def test_a_value_may_be_several_or_a_statistic(self) -> None:
+        """A key's value may be several (`every`), which its measurement
+        holds to the limit every one of, or a statistic of samples, held by
+        its bound."""
+        (condition,) = nominal.resolve(_sky130())
+        recording = record("test_x", condition)
+        spreads = each({"dnl": every([0.1, 0.3]), "inl": every([0.2, 0.1])})
+        self.assertTrue(expect(spreads, "{}_3sigma", "LSB").at_most(0.5))
+        self.assertTrue(expect(each([3 * sigma(_SAMPLES)]), "spread_{}").at_most(10.0))
+        dnl, inl, spread = recording.measurements
+        self.assertEqual(
+            (dnl.label, dnl.value, dnl.every.key), ("dnl_3sigma", 0.3, "1")
+        )
+        self.assertEqual(
+            (inl.label, inl.value, inl.every.key), ("inl_3sigma", 0.2, "0")
+        )
+        self.assertEqual((spread.label, spread.sampled.estimate), ("spread_0", 3.0))
+
+    def test_a_label_and_a_limit_name_every_key(self) -> None:
+        (condition,) = nominal.resolve(_sky130())
+        recording = record("test_x", condition)
+        for label in ("ratio", "ratio_{}_{}"):
+            with (
+                self.subTest(label),
+                self.assertRaisesRegex(
+                    ValueError,
+                    r"a label of several values' expectations \(`each`\) names "
+                    r"each by its key in `\{\}`, once",
+                ),
+            ):
+                expect(each({"outa": 1.0}), label)
+        with self.assertRaisesRegex(
+            ValueError, r"^x_\{\}: two keys name one measurement"
+        ):
+            expect(each({1: 1.0, "1": 2.0}), "x_{}")
+        ratios = each({"outa": 1.0, "outb": 1.0})
+        for limit, keys in (
+            ({"outa": 2.0}, r"\['outa'\]"),
+            ({"outa": 2.0, "outb": 2.0, "outc": 2.0}, r"\['outa', 'outb', 'outc'\]"),
+        ):
+            with (
+                self.subTest(keys),
+                self.assertRaisesRegex(
+                    ValueError,
+                    rf"^ratio_\{{\}}: a limit's keys {keys} aren't the values' "
+                    r"\['outa', 'outb'\]",
+                ),
+            ):
+                expect(ratios, "ratio_{}").at_most(limit)
+        # A key's limit that can't be made, an empty range, refuses them all
+        # before any is recorded.
+        with self.assertRaisesRegex(ValueError, r"^empty range \[0.5, 0.4\]"):
+            expect(ratios, "ratio_{}").between(0.5, {"outa": 2.0, "outb": 0.4})
+        self.assertEqual(list(recording.measurements), [])
+        with self.assertRaisesRegex(
+            TypeError, "^ports: a functional check holds conditions every one"
+        ):
+            expect_true(each([True]), "ports")  # ty: ignore[invalid-argument-type]
+        with self.assertRaisesRegex(ValueError, "^each: no values"):
+            each([])
 
 
 class _ExampleSpec(
