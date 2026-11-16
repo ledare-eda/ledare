@@ -172,9 +172,8 @@ class WidthsTest(unittest.TestCase):
         self.assertLess(max(len(c) for c in clusters), 16)
 
     def test_the_small_square_draws_the_squares_landings_on_each_pdk(self) -> None:
-        """SQUARE_SMALL, the square on a switch of 6 fingers, which the
-        lowering's curated corpus holds, draws on each PDK, its vss landings
-        through as many cuts of via2 as the square's."""
+        """SQUARE_SMALL, the square on a switch of 6 fingers, draws on each
+        PDK, its vss landings through as many cuts of via2 as the square's."""
         for pdk in _PDKS:
             with self.subTest(pdk=pdk):
                 counts = []

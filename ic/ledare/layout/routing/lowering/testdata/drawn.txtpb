@@ -5,7 +5,7 @@
 # set: wires at the cell's edge, cuts kept and chosen of each way, the vias
 # that statements name and the cuts that they drew, a kept statement of each
 # kind, and a discovery. message_edits.py edits it into what the way back
-# refuses, which message_cases records for the Rust's decoding.
+# refuses.
 
 points { name: "p" y: 5 }
 points { name: "q" x: -10 y: 20 }

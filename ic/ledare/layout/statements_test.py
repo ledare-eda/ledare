@@ -1,15 +1,13 @@
 """Tests statements.py's checks through `_core` where a value's type, a
 statement's class or the shares' arithmetic could make them answer
-otherwise than the Python did before the crate `statements` took them
-(statements_oracle.py): a cyclic or a deeply nested field; a set, a dict,
-a range and a generator, read in Python's order and as often as it read
-them; a str's subclass, which keeps its repr, and a str that doesn't encode
-to UTF-8; a value whose repr or format the check never needs, or raises; a
-subclass of a statement and a class of a statement's name; the
-cross-checks' comparisons of tuples, lists and sets, and of a net in a
-spacing's side; the shares of no gate area and of no member; a PDK of no
-metals; and the gates' own rectangles. statements_messages_test holds every
-kind to the Python on every combination of values."""
+otherwise than a check written for the field's type: a cyclic or a deeply
+nested field; a set, a dict, a range and a generator, read in their order
+and as often as the check reads them; a str's subclass, which keeps its
+repr, and a str that doesn't encode to UTF-8; a value whose repr or format
+the check never needs, or raises; a subclass of a statement and a class of
+a statement's name; the cross-checks' comparisons of tuples, lists and
+sets, and of a net in a spacing's side; the shares of no gate area and of
+no member; a PDK of no metals; and the gates' own rectangles."""
 
 from __future__ import annotations
 
@@ -20,7 +18,7 @@ from dataclasses import dataclass
 from typing import Any, cast
 
 from ic.ledare.circuit import circuit_pb2
-from ic.ledare.layout import layout, statements_messages, statements_oracle
+from ic.ledare.layout import layout, statements_messages
 from ic.ledare.layout import statements as rules
 from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.errors import LayoutError
@@ -162,23 +160,19 @@ class _WidenedSpacing(Widened, Spaced):
 
 
 class StatedProblemTest(unittest.TestCase):
-    def assert_as_before(self, made: Callable[[], Stated]) -> tuple[object, ...]:
-        """The check of the statement that `made` makes answers, or raises,
-        as the Python's did, each of its own statement; its answer."""
-        found = _answer(lambda: stated_problem(made()))
-        self.assertEqual(
-            found, _answer(lambda: statements_oracle.stated_problem(made()))
-        )
-        return found
+    def answer_of(self, made: Callable[[], Stated]) -> tuple[object, ...]:
+        """What the check of the statement that `made` makes gives: its
+        answer, or its exception's class and words."""
+        return _answer(lambda: stated_problem(made()))
 
     def test_a_field_read_once_by_the_python_is_read_once(self) -> None:
         # The typed record is made of what the check read: nets read a
         # second time would raise.
         self.assertEqual(
-            self.assert_as_before(lambda: _W(cast(Any, _Nets()), 600)), ("answered", "")
+            self.answer_of(lambda: _W(cast(Any, _Nets()), 600)), ("answered", "")
         )
         # What a read raises raises as itself, never refused instead.
-        found = self.assert_as_before(lambda: _W(cast(Any, _Nets(fails=0)), 600))
+        found = self.answer_of(lambda: _W(cast(Any, _Nets(fails=0)), 600))
         self.assertEqual(found, ("raised", "RuntimeError", "read again"))
 
     def test_a_gap_is_measured_by_its_len_and_read_by_its_iteration(self) -> None:
@@ -187,13 +181,13 @@ class StatedProblemTest(unittest.TestCase):
         gap = _Gap(("a", "b"))
         self.assertEqual(len(gap), 2)
         self.assertEqual(
-            self.assert_as_before(lambda: Alike((cast(Any, gap), ("c", "d")), "why")),
+            self.answer_of(lambda: Alike((cast(Any, gap), ("c", "d")), "why")),
             ("answered", ""),
         )
         # Named twice, a gap unpacks to its rows as its iteration gives
         # them, which raises where it gives three.
         twice = (cast(Any, gap), cast(Any, _Gap(("a", "b"))))
-        found = self.assert_as_before(lambda: Alike(twice, "why"))
+        found = self.answer_of(lambda: Alike(twice, "why"))
         self.assertEqual(
             found, ("raised", "ValueError", "too many values to unpack (expected 2)")
         )
@@ -213,7 +207,6 @@ class StatedProblemTest(unittest.TestCase):
         ):
             with self.subTest(raised=raised):
                 made = Ordered("a", "b", "below", cast(Any, layers))
-                self.assertEqual(statements_oracle.stated_problem(made), "")
                 self.assertEqual(
                     _answer(lambda: stated_problem(made)), ("raised", *raised)
                 )
@@ -240,7 +233,7 @@ class StatedProblemTest(unittest.TestCase):
             gap = _Counted(("a", "b"))
             return Alike((cast(Any, gap), cast(Any, gap)), "why")
 
-        found = self.assert_as_before(made)
+        found = self.answer_of(made)
         self.assertEqual(
             found,
             (
@@ -259,12 +252,10 @@ class StatedProblemTest(unittest.TestCase):
             lambda: Spaced((cast(str, _Like("a")),), ("x",), 2),
         ):
             with self.subTest(statement=repr(made())):
-                self.assertNotEqual(self.assert_as_before(made), ("answered", ""))
+                self.assertNotEqual(self.answer_of(made), ("answered", ""))
         # The names that a second iteration gives are joined as Python's
         # `join` joins them: no name, a TypeError.
-        found = self.assert_as_before(
-            lambda: SingleCuts(("n",), "why", cast(Any, _Twice()))
-        )
+        found = self.answer_of(lambda: SingleCuts(("n",), "why", cast(Any, _Twice())))
         self.assertEqual(
             found,
             (
@@ -289,7 +280,7 @@ class StatedProblemTest(unittest.TestCase):
             (lambda: Ordered(_Same("a"), "b", "below"), "names a twice"),
         ):
             with self.subTest(words=words):
-                found = self.assert_as_before(made)
+                found = self.answer_of(made)
                 self.assertEqual(found[0], "answered")
                 self.assertTrue(cast(str, found[1]).endswith(words))
 
@@ -300,10 +291,11 @@ class StatedProblemTest(unittest.TestCase):
             'width("a", [[...]]): [[...]]: a width is a whole number of nm, more than 0'
         )
         self.assertEqual(
-            self.assert_as_before(lambda: Widened(("a",), cast(int, cyclic))),
+            self.answer_of(lambda: Widened(("a",), cast(int, cyclic))),
             ("answered", words),
         )
-        self.assert_as_before(lambda: Widened(cast(Any, cyclic), 600))
+        # Cyclic nets answer, rather than iterating for ever.
+        self.answer_of(lambda: Widened(cast(Any, cyclic), 600))
         # The public constructor refuses it in the check's words.
         with self.assertRaises(LayoutError) as refused:
             layout.width("a", cast(int, cyclic))
@@ -313,9 +305,10 @@ class StatedProblemTest(unittest.TestCase):
         deep: list[object] = []
         for _ in range(100_000):
             deep = [deep]
-        found = self.assert_as_before(lambda: Widened(("a",), cast(int, deep)))
+        found = self.answer_of(lambda: Widened(("a",), cast(int, deep)))
         self.assertEqual(found[:2], ("raised", "RecursionError"))
-        self.assert_as_before(lambda: Widened(cast(Any, deep), 600))
+        # As nets, it answers, or raises, rather than overflowing the stack.
+        self.answer_of(lambda: Widened(cast(Any, deep), 600))
 
     def test_any_iterable_is_read_in_its_order_as_often_as_python_read_it(
         self,
@@ -332,7 +325,7 @@ class StatedProblemTest(unittest.TestCase):
             # A set has no `count`, which the twice check calls.
             (lambda: SingleCuts(("n",), "why", cast(Any, {"v"})), None),
         ):
-            found = self.assert_as_before(made)
+            found = self.answer_of(made)
             if expected is not None:
                 self.assertEqual(found, ("answered", expected))
         self.assertEqual(
@@ -348,7 +341,7 @@ class StatedProblemTest(unittest.TestCase):
     def test_a_strs_subclass_keeps_its_repr_and_a_str_that_doesnt_encode_is_written_by_its_repr(
         self,
     ) -> None:
-        found = self.assert_as_before(lambda: CutChoices(_Mode.BAD))
+        found = self.answer_of(lambda: CutChoices(_Mode.BAD))
         self.assertEqual(
             found,
             (
@@ -358,20 +351,17 @@ class StatedProblemTest(unittest.TestCase):
             ),
         )
         self.assertEqual(
-            self.assert_as_before(lambda: CutChoices(_Mode.AUTO)), ("answered", "")
+            self.answer_of(lambda: CutChoices(_Mode.AUTO)), ("answered", "")
         )
         # Of no type that the checks take, a str that doesn't encode is a
         # word of no set, written by its repr, and the text is Python's.
-        found = self.assert_as_before(lambda: CutChoices("\ud800"))
+        found = self.answer_of(lambda: CutChoices("\ud800"))
         self.assertEqual(found[0], "answered")
         self.assertIn("cut_choices('\\ud800'): ", cast(str, found[1]))
         # Nor is it a name, which the Python took it for: a restriction.
         self.assertEqual(
             _answer(lambda: stated_problem(Shielded("\ud800", "vss"))),
             ("answered", 'shield("\ud800", by="vss"): name the net to shield'),
-        )
-        self.assertEqual(
-            statements_oracle.stated_problem(Shielded("\ud800", "vss")), ""
         )
 
     def test_a_value_is_read_only_where_python_read_it(self) -> None:
@@ -386,7 +376,7 @@ class StatedProblemTest(unittest.TestCase):
             def __repr__(self) -> str:
                 raise KeyError("its repr raises")
 
-        found = self.assert_as_before(lambda: widened("a", cast(int, OddWidth())))
+        found = self.answer_of(lambda: widened("a", cast(int, OddWidth())))
         self.assertEqual(
             found,
             (
@@ -395,7 +385,7 @@ class StatedProblemTest(unittest.TestCase):
                 "than 0",
             ),
         )
-        found = self.assert_as_before(lambda: Widened(("a",), cast(int, Unwritten())))
+        found = self.answer_of(lambda: Widened(("a",), cast(int, Unwritten())))
         self.assertEqual(found, ("raised", "KeyError", "'its repr raises'"))
 
     def test_a_statement_is_of_the_kind_that_its_class_is_an_instance_of(
@@ -414,15 +404,13 @@ class StatedProblemTest(unittest.TestCase):
             fields = {"nets": ("a",), "nm": 600, "layers": ()}
             return type("Widened", (), fields)()
 
+        self.assertEqual(self.answer_of(lambda: Custom(("a",), 600)), ("answered", ""))
         self.assertEqual(
-            self.assert_as_before(lambda: Custom(("a",), 600)), ("answered", "")
-        )
-        self.assertEqual(
-            self.assert_as_before(lambda: Told(("a",), 0)),
+            self.answer_of(lambda: Told(("a",), 0)),
             ("answered", "told: 0: a width is a whole number of nm, more than 0"),
         )
         for made in (unrelated, object):
-            found = self.assert_as_before(cast(Callable[[], Stated], made))
+            found = self.answer_of(cast(Callable[[], Stated], made))
             self.assertEqual(found[:2], ("raised", "AttributeError"))
 
 
@@ -432,24 +420,24 @@ class CrossChecksTest(unittest.TestCase):
 
     def test_a_statement_that_a_check_reads_raises_as_it_raises(self) -> None:
         # A width of other nm, whose nets raise where they are read, raises
-        # as the Python's check of a width against it did; a statement of
-        # another kind, which the check doesn't read, isn't read.
+        # what reading them raises; a statement of another kind, which the
+        # check of widths doesn't read, isn't read, so a's width alone
+        # answers, with nothing wrong.
         tech = Tech(pdk_lib.load("sky130A"))
         a = widened("a", 600)
-        for other in (
-            Widened(cast(Any, _Nets(fails=0)), 800),
-            SingleCuts(cast(Any, _Nets(fails=0)), "why"),
+        for other, expected in (
+            (
+                Widened(cast(Any, _Nets(fails=0)), 800),
+                ("raised", "RuntimeError", "read again"),
+            ),
+            (SingleCuts(cast(Any, _Nets(fails=0)), "why"), ("answered", "")),
         ):
             with self.subTest(other=type(other).__name__):
                 self.assertEqual(
                     _answer(
                         lambda: block_width_problem(tech, a, [a, other], {"a"}, "b")
                     ),
-                    _answer(
-                        lambda: statements_oracle.block_width_problem(
-                            tech, a, [a, other], {"a"}, "b"
-                        )
-                    ),
+                    expected,
                 )
 
     def test_a_check_reads_a_statement_of_the_kind_that_it_asks_for(self) -> None:
@@ -459,10 +447,6 @@ class CrossChecksTest(unittest.TestCase):
         a = widened("a", 600)
         other = _WidenedSpacing(("p",), ("q",), 2, ("a",), 800)
         found = block_width_problem(tech, a, [a, other], {"a"}, "b")
-        self.assertEqual(
-            found,
-            statements_oracle.block_width_problem(tech, a, [a, other], {"a"}, "b"),
-        )
         self.assertIn("already 0.8 um wide", found)
 
     def test_a_shield_finds_its_own_net_in_a_spacing_by_pythons_in(self) -> None:
@@ -471,9 +455,6 @@ class CrossChecksTest(unittest.TestCase):
         shield = Shielded(_Like("q"), "vss")
         spacing = Spaced(("x",), ("vss",), 2)
         found = spaced_from_shield(shield, [shield, spacing])
-        self.assertEqual(
-            found, statements_oracle.spaced_from_shield(shield, [shield, spacing])
-        )
         self.assertTrue(found)
 
     def test_a_check_hands_python_the_callers_own_str(self) -> None:
@@ -490,10 +471,6 @@ class CrossChecksTest(unittest.TestCase):
             __hash__ = str.__hash__
 
         statement = Shielded(original, Name("shield"))
-        self.assertEqual(
-            _answer(lambda: stated_problem(statement)),
-            _answer(lambda: statements_oracle.stated_problem(statement)),
-        )
         self.assertEqual(stated_problem(statement), "")
 
     def test_widths_compare_their_layers_as_python_does(self) -> None:
@@ -508,28 +485,18 @@ class CrossChecksTest(unittest.TestCase):
             b = Widened(("a",), 600, cast(Any, other))
             with self.subTest(one=one, other=other):
                 found = block_width_problem(tech, a, [a, b], {"a"}, "block")
-                self.assertEqual(
-                    found,
-                    statements_oracle.block_width_problem(
-                        tech, a, [a, b], {"a"}, "block"
-                    ),
-                )
                 self.assertEqual(bool(found), refused)
 
     def test_a_shield_finds_its_nets_in_a_spacing_as_python_does(self) -> None:
-        # "ab" is in the str "abc", which Python's `in` reads as a substring.
+        # "ab" is in the str "abc", which Python's `in` reads as a substring,
+        # and in no side of the names "a" and "b", which `in` reads item by
+        # item.
         shield = Shielded("ab", "x")
-        for spacing in (
-            Spaced(cast(Any, "abc"), ("x",), 2),
-            Spaced(("a", "b"), ("x",), 2),
-        ):
-            with self.subTest(spacing=spacing):
-                self.assertEqual(
-                    spaced_from_shield(shield, [shield, spacing]),
-                    statements_oracle.spaced_from_shield(shield, [shield, spacing]),
-                )
         self.assertTrue(
             spaced_from_shield(shield, [shield, Spaced(cast(Any, "abc"), ("x",), 2)])
+        )
+        self.assertEqual(
+            spaced_from_shield(shield, [shield, Spaced(("a", "b"), ("x",), 2)]), ""
         )
 
     def test_a_pdk_of_no_metals_raises_where_python_read_its_first(self) -> None:
@@ -598,7 +565,7 @@ class SharesTest(unittest.TestCase):
 
 
 class BindingRulesTest(unittest.TestCase):
-    """Rules of the Python boundary, with expectations independent of the oracle."""
+    """Rules of the Python boundary, each expectation derived beside it."""
 
     def test_an_empty_clear_refuses_without_formatting_the_statement(self) -> None:
         # The false-rows rule already supplies the whole refusal. Formatting

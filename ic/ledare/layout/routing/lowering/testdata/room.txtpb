@@ -5,8 +5,7 @@
 # finds holds its gaps, or its conflict, or why it couldn't determine them:
 # gaps between rows and between frames, what it is for, a conflict with
 # factors of either sign, and an unanchored solve. message_edits.py edits it
-# into what the way back refuses, which message_cases records for the Rust's
-# decoding.
+# into what the way back refuses.
 
 gaps {
   gaps { upper: "upper" lower: "lower" placed: 160 least: 475 }

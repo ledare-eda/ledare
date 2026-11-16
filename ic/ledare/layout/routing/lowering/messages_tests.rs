@@ -9,9 +9,7 @@
 //! messages give. Of testdata/room_request.txtpb's room's request and its
 //! conflict, room.txtpb's room, drawn.txtpb's drawing's result and
 //! failure.txtpb's failure alike, a conflict whose text can't be written
-//! among the refusals. message_cases_tests.rs holds the decoding to the
-//! Python's on every edit of message_edits.py while the Python decoders
-//! stand; these stay after them.
+//! among the refusals.
 
 use buffa::{EnumValue, Message, MessageField};
 use graph_rust_proto::ledare::routing::{Correspondence, Pair, Width};

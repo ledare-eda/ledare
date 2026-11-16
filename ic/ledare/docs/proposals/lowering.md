@@ -960,7 +960,9 @@ the loop did, and its goldens move with it.
     lowering's and the pictures' tests', whole, is made on demand by
     `//ic/framework_tests:lowering_requests_record`, outside the source tree,
     and its `--compare` lowers each request both ways: of 2,262 requests, all
-    gave the same results. Step 11 is done.
+    gave the same results. Step 11 is done. The curated corpus and its test, and
+    the recorder's `--curated` and `--compare`, went with the port's comparisons
+    ([lowering_in_rust.md](lowering_in_rust.md), step 10c).
 
 Steps 9 to 11 come after step 8. Step 6, which reports each open choice's value
 as a field of their result, by the graph's names, comes after the lowering's

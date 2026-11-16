@@ -609,33 +609,24 @@ in the Rust after the swap); and no limit on the raster (a reach large against
 the grid fails without a result where the request decodes, an unplanned error on
 accepted input).
 
-**The lowering's corpus holds each request whole, as the program reads it, but
-for its checked-in part's PDK descriptors, which it names; that part is a small
-curated set of requests, without results.** An entry (lowering_corpus.proto's
-`CorpusEntry`) is the requests that one case's lowerings made, in their order,
-each a `LoweringRequest`: a drawing request holds its first request again, and a
-room's request its failed one, so that each can be given to `lower` as it is.
-The full recording of every layout's and test's requests is made on demand,
-outside the source tree, whole, for the port to Rust. The curated corpus, a few
-small entries of Ledare's own tests and fixtures, holds each request's rules,
-the PDK's descriptor, as the descriptor's name alone, which names the tree's
-descriptor of that name and which a build step fills back in (`:corpus_whole`),
-so that it holds no PDK data; it follows the tree's descriptors, so the paths
-that an entry reaches can drift with a PDK's rules, which re-recording it
-refreshes. It holds no results: its test lowers each request, whole, through the
-program and through the library and compares them, so a change that moves a
-result changes no file; and each case names, in code, the kinds of the results
-that it is there for (corpus.py's `CURATED`), a line apiece, which the test
-holds its entry to, so that a re-recording or an edit of a PDK's rules that
-moves an entry off its path fails. A case's requests are reached without a
-patch: a mock that decides a result is lost in the request. *Rejected:* the
-descriptors checked in in each request (PDK data, a third of the corpus, beside
-the descriptors themselves); a request that names the one that it holds by its
-place (no request could be given to the program as it is, and a second encoding
-would be kept in step with lowering.proto, for a size that the curated corpus
-doesn't need and the recording, outside the tree, can afford); the results
-checked in beside the requests (a golden file of every result, which each change
-that moves one would update).
+**The lowering's recording holds each request whole, as the program reads it,
+and none of it is checked in.** An entry (lowering_corpus.proto's `CorpusEntry`)
+is the requests that one case's lowerings made, in their order, each a
+`LoweringRequest`: a drawing request holds its first request again, and a room's
+request its failed one, so that each can be given to `lower` as it is. The
+recording of every layout's and test's requests is made on demand, outside the
+source tree, at the caller's side's call of the program (routing/lowered.py's
+`result_of`; `//ic/framework_tests:lowering_requests_record`). The program's
+paths are held by reasoned tests on small, readable inputs, which say what each
+result must hold and why (proposals/lowering_in_rust.md, Decided 07).
+*Rejected:* a curated corpus of recordings checked in, which held the Python
+library to its binary during the port and went with them (its requests are
+recordings of tests whose reasoning lives in their source, and neither they nor
+their results make a diff that a reader can explain); a request that names the
+one that it holds by its place (no request could be given to the program as it
+is, and a second encoding would be kept in step with lowering.proto); the
+results checked in beside the requests (a golden file of every result, which
+each change that moves one would update).
 
 **A lowering's failure holds as records what its passes composed as words, and
 `failures.py` renders them; the texts that the failure carries from where they

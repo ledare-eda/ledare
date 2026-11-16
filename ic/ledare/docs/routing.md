@@ -1424,9 +1424,9 @@ first request from a layout's snapshot (`routing.lowered.request_of`) and its
 message by `messages.message_of`.
 
 The requests that layouts and tests make are recorded on demand, each case's as
-an entry of the lowering's corpus (`lowering_corpus.proto`'s `CorpusEntry`): the
-requests that its lowerings made, in their order, each whole, a drawing request
-holding its first request again, so that each can be given to `lower` as it is.
+an entry of a recording (`lowering_corpus.proto`'s `CorpusEntry`): the requests
+that its lowerings made, in their order, each whole, a drawing request holding
+its first request again, so that each can be given to `lower` as it is.
 
 ```sh
 bazel run //ic/framework_tests:lowering_requests_record -- --output=<dir>
@@ -1434,18 +1434,9 @@ bazel run //ic/framework_tests:lowering_requests_record -- --output=<dir>
 
 draws each block's and variant's layout that lowers on each of its PDKs, and
 runs each test of the lowering's and the pictures' packages, writing an entry of
-each, whole, into `<dir>`, a new directory outside the source tree; `--compare`
-lowers each request of such a recording through the program and through the
-library and counts those with the same result, those that differ and those that
-are malformed. With `--curated`, it writes the curated corpus,
-`routing/lowering/corpus/`, a few small entries of Ledare's own tests and
-fixtures, one for each path of the program, which `lowering_corpus_test` lowers
-through the program and through the library for the same results. It leaves out
-a request that the messages can't carry, which the program would refuse as
-malformed, and holds each request's rules, the PDK's descriptor, as its name
-alone, so that it holds no PDK data: a build step of the lowering's package,
-`:corpus_whole`, writes it whole with the tree's descriptors, which the test
-reads.
+each, whole, into `<dir>`, a new directory outside the source tree. It records
+each request where the caller's side hands it to the program
+(routing/lowered.py's `result_of`).
 
 ## Implementation and migration
 

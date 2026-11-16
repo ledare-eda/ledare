@@ -1,8 +1,9 @@
 # Proposal: the lowering in Rust
 
 Status: started; steps 1 to 9, 10a and 10b are done: the layouts' and every
-other caller's lowerings run the Rust program, and 10c deletes the Python. It
-starts once step 11 of [lowering.md](lowering.md) and
+other caller's lowerings run the Rust program, and 10c deletes the Python, in
+four MRs, of which 10c-A, the updater, and 10c-B, the comparisons, are done
+("10c, the deletion"). It starts once step 11 of [lowering.md](lowering.md) and
 [rows_in_rust.md](done/rows_in_rust.md) are done; steps 2 and 3 below, and some
 leaf algorithms of steps 5 to 8, may start before
 ([Starting early](#starting-early)). Step 11's MRs are named here as its plan
@@ -12,9 +13,9 @@ statements.proto, 11.5 lowering.proto's requests and decision, 11.6a the
 failures as records with one formatter per kind, 11.6c the results and failures
 as messages, 11.7 the binary, `lower`, and 11.8 the curated corpus and the full
 recording. Step 11 is complete: the requests, the results and the failures are
-messages, `lower` is the program, and the curated corpus
-(`routing/lowering/corpus/`) and the recorder of the full recording
-(`//ic/framework_tests:lowering_requests_record`) are in.
+messages, `lower` is the program, and the recorder of the full recording
+(`//ic/framework_tests:lowering_requests_record`) is in; the curated corpus
+(`routing/lowering/corpus/`) was in until 10c-B.
 
 The routing's lowering (`ic/ledare/layout/routing/lowering/`) moves to Rust
 whole, as a program that reads a request and writes its result, the messages
@@ -72,7 +73,7 @@ layout moves.
     tests whose reasoning lives in their source. The corpus and its test of the
     Python library against the Python binary go with that binary at the swap; no
     expected results are checked in beside the recordings
-    (decisions/authored_routing.md, "The lowering's corpus holds each request
+    (decisions/authored_routing.md, "The lowering's recording holds each request
     whole, ...").
 10. The lowering's refusals, about 90 raise sites of `LayoutError`, stay text,
     which the Rust writes word for word, with a coarse kind where the result
@@ -573,36 +574,36 @@ comparison go at the swap. The blocks' goldens still hold their drawings.
     `spaced_from_shield`) compare statements, fields and nets by Python's `==`
     and `in`, through the binding, reading only the kinds that they read. The
     typed records are made of what the check read, each field read once, in
-    Python's order. statements_messages_test holds `_core` to the Python's
-    former checks, kept as a test's oracle until 10c (statements_oracle.py), on
-    about 600,000 statements of every kind, their acceptance, words and
-    exceptions, and their only differences are the recorded restrictions: a
-    statement that passes the Python's check but that no record holds is refused
-    by its own check after the Python's, in words of its own, as no message
-    holds it: a spacing's `times` or a width's `nm` past the 64 bits that a
-    statement's message holds, an order's `layers` that aren't names (or, not
-    iterable, the TypeError of iterating them, as the Python's message of the
-    statement raised it), a word of a set that equals the word by Python's `==`
-    but is no str of it, and a str that doesn't encode to UTF-8 where a name is
-    asked (decisions/authored_routing.md, "The lowering's requests and its
-    results ... are messages ..."). A value that contradicts its field's
-    annotation, or a value of a subclass of a built-in type that overrides its
-    methods or depends on object identity, is read as the crate reads it, and
-    its result may differ from the old Python's (the same entry): as a str
-    subclass's own methods, which the crate calls where the Python's own check
-    called them but where another statement's check reads its typed record
-    doesn't; a `__class__` that an object claims, which `isinstance` reads and
-    the crate's type checks don't; and the cross-checks' typing of the other
-    statements of a call, below. Where the crate hands a Python operation a
-    value that came from Python, it hands the caller's own object, an exact
-    str's too, as the Python's check did. A statement that the Python's check
-    passed and that no record holds still passes, as an `Alike` whose gap's
-    `len` is 2 and whose iteration gives other than two names: the checks of
-    others don't read it, and its message is refused as the Python's was. One
-    known difference stays: `Layout.state` checks each statement against the
-    others of its call (`block_width_problem`, `spaced_from_shield`), which read
-    only the statements whose own checks pass, as only those type. So where a
-    later statement of the call fails its own check, the call is refused in that
+    Python's order. statements_messages_test held `_core` to the Python's former
+    checks, kept as a test's oracle until 10c-B (statements_oracle.py), on about
+    600,000 statements of every kind, their acceptance, words and exceptions,
+    and their only differences were the recorded restrictions: a statement that
+    passes the Python's check but that no record holds is refused by its own
+    check after the Python's, in words of its own, as no message holds it: a
+    spacing's `times` or a width's `nm` past the 64 bits that a statement's
+    message holds, an order's `layers` that aren't names (or, not iterable, the
+    TypeError of iterating them, as the Python's message of the statement raised
+    it), a word of a set that equals the word by Python's `==` but is no str of
+    it, and a str that doesn't encode to UTF-8 where a name is asked
+    (decisions/authored_routing.md, "The lowering's requests and its results ...
+    are messages ..."). A value that contradicts its field's annotation, or a
+    value of a subclass of a built-in type that overrides its methods or depends
+    on object identity, is read as the crate reads it, and its result may differ
+    from the old Python's (the same entry): as a str subclass's own methods,
+    which the crate calls where the Python's own check called them but where
+    another statement's check reads its typed record doesn't; a `__class__` that
+    an object claims, which `isinstance` reads and the crate's type checks
+    don't; and the cross-checks' typing of the other statements of a call,
+    below. Where the crate hands a Python operation a value that came from
+    Python, it hands the caller's own object, an exact str's too, as the
+    Python's check did. A statement that the Python's check passed and that no
+    record holds still passes, as an `Alike` whose gap's `len` is 2 and whose
+    iteration gives other than two names: the checks of others don't read it,
+    and its message is refused as the Python's was. One known difference stays:
+    `Layout.state` checks each statement against the others of its call
+    (`block_width_problem`, `spaced_from_shield`), which read only the
+    statements whose own checks pass, as only those type. So where a later
+    statement of the call fails its own check, the call is refused in that
     statement's own words when its turn comes, where the Python reported an
     earlier statement's conflict with it:
     `state(widened("a", 600), widened("a", -1))` is refused as
@@ -695,8 +696,17 @@ comparison go at the swap. The blocks' goldens still hold their drawings.
   with the same seed and the same cases: the testonly crate `py_random` holds
   CPython's Mersenne Twister and its `getrandbits`, `randrange`, `randint` and
   `random`, held to numbers that CPython 3.12 drew, and a crate's tests read it
-  rather than a generator of their own, and assert the counts that the Python
-  gives on the cases, which pin them.
+  rather than a generator of their own. During the port such a test also
+  asserted the counts that the Python gave on the cases, which pinned them to
+  the Python's. Once the Python is gone those counts are frozen answers, so
+  10c-B removed them: a seeded test keeps its seed and its cases, and checks
+  each case's result against a reference that the result's definition gives,
+  written to read as obviously right (a mask's labels, a cluster's narrow parts
+  and cores, a filter by every window, a fit by its geometry), or against a
+  property that the result must have (a mirror image's places, a closing that
+  holds what it closes), and asserts of the population only what is derived
+  beside the assertion, as that the cases reach each outcome that the test
+  reads.
 
 - **Words.** A model's reasons and units are output, as a conflict quotes them,
   and the refusals' words too, which stay text (Decided, 10), and a failure's
@@ -1648,6 +1658,24 @@ nothing else of `//...` reruns.
       It deletes about 16,000 lines of the library, the binding's 280 and the
       white-box tests' 3,700, rewrites parts of about 20 other tests, and adds
       about 500 lines.
+
+      It came to about 38,000 lines deleted, with the comparisons, the generated
+      sets and the tests' white-box parts, so it is four MRs: 10c-A,
+      metric_expectations_update in Rust; 10c-B, the comparisons; 10c-C1, the
+      tests that reach the library's internals read results; and 10c-C2, the
+      library. 10c-A is done (above), and 10c-B: message_cases.py,
+      assembled_cases.py, decided_cases.py and room_cases.py, with their
+      genrules and the four Rust tests that read them (message_cases_tests.rs,
+      `each_assembly_is_the_pythons`,
+      `each_decided_or_drawn_case_is_the_pythons` and
+      `the_rooms_of_room_of_test_and_of_pictures_are_the_pythons`), of which the
+      porting stage left the last two to 10c; compare.py and its test;
+      statements_oracle.py and the comparisons against it, each test that made
+      one keeping its own assertions; the curated corpus, corpus.py and
+      lowering_corpus_test; the recorder's `--curated` and `--compare`, and its
+      recording at the library's entries; and the counts that the seeded tests
+      asserted of the Python (Exactness, "Seeded cases"). `native_test`'s `data`
+      and `env`, which only the generated sets used, went with them.
 
 11. **The decisions and the guides.** decisions/authored_routing.md: "The metric
     solve runs CP-SAT, ...", whose arrays the Rust hands over and whose

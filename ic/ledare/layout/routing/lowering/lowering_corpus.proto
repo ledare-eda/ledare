@@ -1,17 +1,11 @@
 // The lowering's requests as its callers made them (proposals/lowering.md,
 // step 11): each entry the requests that one case's lowerings made, in their
-// order, each what the program reads (lower.py's `LoweringRequest`). A request
-// that holds another, a drawing request its first request or a room's request
-// the failed one, holds it again rather than naming it, so that any request
-// can be given to the program as it is. The full recording, which the recorder
-// writes on demand (//ic/framework_tests:lowering_requests_record), holds each
-// whole. The curated corpus (corpus/*.binpb) holds each request's rules, the
-// PDK's descriptor, its nested requests' too, as the descriptor's name alone,
-// which names the tree's descriptor of that name, and a build step writes it
-// whole (corpus.py, `:corpus_whole`). So the corpus follows the tree's
-// descriptors: an edit of a PDK's rules changes what its requests read. Its
-// test compares two implementations, which still holds, but the paths that an
-// entry reaches can drift, which re-recording it refreshes.
+// order, each what the program reads (lowering.proto's `LoweringRequest`). A
+// request that holds another, a drawing request its first request or a room's
+// request the failed one, holds it again rather than naming it, so that any
+// request can be given to the program as it is. The recording, which the
+// recorder writes on demand (//ic/framework_tests:lowering_requests_record),
+// outside the source tree, holds each whole.
 
 syntax = "proto3";
 

@@ -13,9 +13,6 @@ load(":rust.bzl", "rust_binary", "rust_library", "rust_test")
 
 package(default_visibility = ["//ic/ledare:users"])
 
-# The curated corpus's checked-in entries (corpus/*.binpb).
-_CORPUS = glob(["corpus/*.binpb"])
-
 # The lowering (docs/proposals/lowering.md, "The files"): its passes, what
 # it reads of its graph, the graph's footprints and relations, the one
 # solve's assembly, the open choices, the techniques, the realization and
@@ -161,8 +158,7 @@ rust_test(
 
 # Edits of the hand-written drawing request and rows that their decoding
 # refuses or takes, each with words of its refusal, which messages_test and
-# rows_messages_test hold the Python's to and message_cases records for the
-# Rust's.
+# rows_messages_test hold the Python's to.
 py_library(
     name = "message_edits",
     testonly = True,
@@ -206,8 +202,8 @@ py_test(
 )
 
 # A lowering request's trace (proposals/lowering_in_rust.md, "Comparing"):
-# its events, which the Python's test-only hook (tracing.py) writes and the
-# Rust's comparison reads.
+# its events, which the Python's test-only hook (tracing.py) and the Rust's
+# `lower --trace` write.
 proto_library(
     name = "trace_proto",
     srcs = ["trace.proto"],
@@ -1177,86 +1173,6 @@ rust_binary(
 native_binary(
     name = "replay",
     binary = ":replay_rust",
-)
-
-# What the Python lowering gave of a request, as the comparison keeps it
-# (comparison.proto).
-proto_library(
-    name = "comparison_proto",
-    testonly = True,
-    srcs = ["comparison.proto"],
-    deps = [":trace_proto"],
-)
-
-py_proto_library(
-    name = "comparison_py_pb2",
-    testonly = True,
-    deps = [":comparison_proto"],
-)
-
-# The Python lowering and the Rust that replaces it compared on a recording's
-# requests (compare.py), `bazel run` on the recording's directory: each
-# request's result and traces both ways, each in a process of its own, the
-# Python's kept beside it. Its main module (compare_main.py) holds BLAS and
-# OpenMP to one thread, in its process and in the Python's workers.
-py_binary(
-    name = "compare",
-    testonly = True,
-    srcs = [
-        "compare.py",
-        "compare_main.py",
-    ],
-    data = [":lower"],
-    main = "compare_main.py",
-    deps = [
-        ":comparison_py_pb2",
-        ":lower_python",
-        ":lowering",
-        ":lowering_corpus_py_pb2",
-        ":lowering_py_pb2",
-        ":trace_py_pb2",
-        ":tracing",
-        "//ic/ledare:threads",
-        "@rules_python//python/runfiles",
-    ],
-)
-
-# The comparison on the curated corpus whole (22 requests), each request's
-# Python run in a process of its own, two requests at a time on each side
-# (cpu:4); its cache read, rebuilt, pruned and refused, a run kept for its own
-# request and key, the key changed by how the library runs, a trace and a
-# result changed by hand, bugs and stops that say more, the two programs'
-# exits on bad requests and past the file-size limit, OR-Tools' known stderr
-# lines dropped and no other, and a Rust panic of an extension's a bug's. The
-# Python lowers the corpus twice, in its workers, and a few requests more in
-# the test's process: about 9 s alone (3.4 s in one process), so up to about
-# 18 s in a full run, which a small test's minute doesn't hold four times;
-# its cache, under the test's temporary directory, is about 1 MB.
-py_test(
-    name = "compare_test",
-    size = "medium",
-    srcs = ["compare_test.py"],
-    data = [
-        ":corpus_whole",
-        ":lower",
-        ":lower_python",
-    ],
-    tags = ["cpu:4"],
-    deps = [
-        ":compare",
-        ":comparison_py_pb2",
-        ":lower_python",
-        ":lowering",
-        ":lowering_corpus_py_pb2",
-        ":lowering_py_pb2",
-        ":trace_py_pb2",
-        ":tracing",
-        "//ic/ledare/layout:cells",
-        "//ic/ledare/layout/rows:placed",
-        "//ic/ledare/pdk",
-        "//ic/ledare/pdk:gf180mcuD_descriptor",
-        "@rules_python//python/runfiles",
-    ],
 )
 
 # The lowering as a program (lower.rs; routing.md, "Lowering a request"),
@@ -2347,81 +2263,6 @@ native_clippy(
     crate = ":assembly_rust_unit_test",
 )
 
-# What the Python's lowering gives on room_of_test.py's cases, each request
-# built through `Layout` as that test builds it, and on the rooms that the
-# pictures' drawings of frames and of rows each the image of its own ask
-# for, which the passes' Rust tests hold the Rust's to, as text that
-# room_cases.py writes in the build.
-py_binary(
-    name = "room_cases",
-    testonly = True,
-    srcs = ["room_cases.py"],
-    visibility = ["//visibility:private"],
-    deps = [
-        ":lower_python",
-        ":lowering",
-        ":lowering_py_pb2",
-        ":recording",
-        ":trace_py_pb2",
-        ":tracing",
-        "//ic/ledare:units",
-        "//ic/ledare/layout",
-        "//ic/ledare/layout:cells",
-        "//ic/ledare/layout/routing",
-        "//ic/ledare/layout/routing:ir",
-        "//ic/ledare/layout/routing/pictures",
-        "//ic/ledare/layout/routing/pictures:frame_cases",
-        "//ic/ledare/pdk",
-        "//ic/ledare/pdk:gf180mcuD_descriptor",
-        "//ic/ledare/pdk:sky130A_descriptor",
-        "//ic/ledare/schematic",
-    ],
-)
-
-genrule(
-    name = "room_cases_txt",
-    testonly = True,
-    outs = ["room_cases.txt"],
-    cmd = "$(execpath :room_cases) $@",
-    tools = [":room_cases"],
-)
-
-# What the Python's lowering gives of the curated corpus's first and drawing
-# requests, of those of a few of the lowering's tests whose decide or draw
-# pass reaches what the corpus's don't, and of requests edited from them or
-# built by hand, which the passes' Rust tests hold the Rust's to, as text that
-# decided_cases.py writes in the build.
-py_binary(
-    name = "decided_cases",
-    testonly = True,
-    srcs = ["decided_cases.py"],
-    visibility = ["//visibility:private"],
-    deps = [
-        ":lower_python",
-        ":lowering",
-        ":lowering_corpus_py_pb2",
-        ":lowering_py_pb2",
-        ":recording",
-        ":tests",
-        ":trace_py_pb2",
-        ":tracing",
-        "//ic/ledare/circuit:circuit_py_pb2",
-        "//ic/ledare/layout:cells",
-        "//ic/ledare/layout:statements",
-        "//ic/ledare/layout:statements_py_pb2",
-        "//ic/ledare/layout/routing:graph_py_pb2",
-    ],
-)
-
-genrule(
-    name = "decided_cases_txt",
-    testonly = True,
-    srcs = [":corpus_whole"],
-    outs = ["decided_cases.txt"],
-    cmd = "$(execpath :decided_cases) $@ $(execpaths :corpus_whole)",
-    tools = [":decided_cases"],
-)
-
 # The passes of a lowering in Rust (proposals/lowering_in_rust.md, steps 6
 # to 8): passes.py's entries, their preamble, their passes' reading,
 # assembly, discovery, solve and drawing, whose events and whose metrics'
@@ -2460,10 +2301,9 @@ rust_library(
     ],
 )
 
-# Each entry's outcome on the reading's request and its edits, and its
-# `assembled` event, each the Python's, its discovery stopped where it
-# begins, built in OR-Tools' configuration alone, as the crate reads the
-# reading's, which links the solver, which `passes_rust_test` runs there.
+# The passes' entries on small requests, their results, refusals and rooms,
+# built in OR-Tools' configuration alone, as the crate reads the reading's,
+# which links the solver, which `passes_rust_test` runs there.
 rust_test(
     name = "passes_rust_unit_test",
     size = "small",
@@ -2486,18 +2326,6 @@ native_test(
     # One thread, as every test uses one CPU unless it declares more
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
-    # The Python's rooms of room_of_test.py's cases, and its outcomes of the
-    # corpus's, some tests' and the edited requests of decided_cases.py,
-    # written in the repository's own configuration, with their tools, rather
-    # than in OR-Tools', where the test is built.
-    data = [
-        ":decided_cases_txt",
-        ":room_cases_txt",
-    ],
-    env = {
-        "DECIDED_CASES": "$(rlocationpath :decided_cases_txt)",
-        "ROOM_CASES": "$(rlocationpath :room_cases_txt)",
-    },
     test = ":passes_rust_unit_test",
 )
 
@@ -2864,7 +2692,6 @@ native_clippy(
 rust_library(
     name = "graph_footprints_rust",
     srcs = [
-        "assembled_testing.rs",
         "graph_footprints.rs",
         "graph_footprints_tests.rs",
         "request_testing.rs",
@@ -2897,50 +2724,9 @@ rust_library(
     ],
 )
 
-# What the Python's assembly gives on the cases of the crate
-# `graph_footprints`' tests, the same edits of the hand-written first request
-# and of the reading's request, as text, which assembled_cases.py writes in
-# the build.
-py_binary(
-    name = "assembled_cases",
-    testonly = True,
-    srcs = ["assembled_cases.py"],
-    visibility = ["//visibility:private"],
-    deps = [
-        ":lowering",
-        ":lowering_py_pb2",
-        "//ic/ledare/layout:cell_py_pb2",
-        "//ic/ledare/layout:cells",
-        "//ic/ledare/layout:errors",
-        "//ic/ledare/layout:statements_py_pb2",
-        "//ic/ledare/layout/routing:graph_py_pb2",
-        "//ic/ledare/layout/routing:ir",
-        "//ic/ledare/layout/rows:placed_py_pb2",
-        "//ic/ledare/pdk",
-        "//ic/ledare/pdk:gf180mcuD_descriptor",
-        "//ic/ledare/pdk:sky130A_descriptor",
-        "//tools/python:protobuf",
-    ],
-)
-
-genrule(
-    name = "assembled_cases_txt",
-    testonly = True,
-    srcs = [
-        "testdata/drawing.txtpb",
-        "testdata/rows.txtpb",
-    ],
-    outs = ["assembled_cases.txt"],
-    cmd = "$(execpath :assembled_cases) $(execpath testdata/drawing.txtpb) " +
-          "$(execpath testdata/rows.txtpb) $@",
-    tools = [":assembled_cases"],
-)
-
-# The assembly of the reading's request and of its edits on both PDKs,
-# with choices and without, matched vias, correspondences, rows and frames,
-# and each refusal, each the Python's (assembled_cases.txt), built in
-# OR-Tools' configuration alone, which `graph_footprints_rust_test` runs
-# there.
+# The assembly's refusals of what the rules' `_core` would take past 64
+# bits or draw empty, built in OR-Tools' configuration alone, which
+# `graph_footprints_rust_test` runs there.
 rust_test(
     name = "graph_footprints_rust_unit_test",
     size = "small",
@@ -2962,10 +2748,6 @@ native_test(
     # One thread, as every test uses one CPU unless it declares more
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
-    # The Python's text, written in the repository's own configuration, with
-    # its tool, rather than in OR-Tools', where the test is built.
-    data = [":assembled_cases_txt"],
-    env = {"ASSEMBLED_CASES": "$(rlocationpath :assembled_cases_txt)"},
     test = ":graph_footprints_rust_unit_test",
 )
 
@@ -3181,14 +2963,13 @@ py_test(
 
 # The Python lowering as a program (lower.py), which `:lower` replaced as
 # the lowering's program (proposals/lowering_in_rust.md, step 10b), and
-# which goes with the Python lowering (step 10c): the comparison and the
-# recorder run its function in their process (`lowered`), and its own test
-# and the curated corpus's run it as a program.
+# which goes with the Python lowering (step 10c): in_process.py runs its
+# function in its process (`lowered`), and its own test runs it as a
+# program.
 py_binary(
     name = "lower_python",
     srcs = ["lower.py"],
     main = "lower.py",
-    visibility = ["//ic/framework_tests:__pkg__"],
     deps = [
         ":lowering",
         ":lowering_py_pb2",
@@ -3223,7 +3004,7 @@ py_test(
     ],
 )
 
-# The corpus's entry: the requests that one case's lowerings made, each a
+# A recording's entry: the requests that one case's lowerings made, each a
 # LoweringRequest whole (lowering_corpus.proto).
 proto_library(
     name = "lowering_corpus_proto",
@@ -3252,100 +3033,25 @@ py_library(
 )
 
 # The lowering's requests as its callers make them, recorded as the program
-# reads them (recording.py), for the corpus's recorder: those that the
-# caller's side hands the program, and those that reach the library's
-# entries.
+# reads them (recording.py), for the recorder of the lowering's requests:
+# those that the caller's side hands the program.
 py_library(
     name = "recording",
     testonly = True,
     srcs = ["recording.py"],
     deps = [
-        ":lowering",
         ":lowering_py_pb2",
         "//ic/ledare/layout/routing",
     ],
 )
 
-# The curated corpus's entries without the PDK's descriptors, and whole
-# again (corpus.py), which the corpus's recorder strips and the build step
-# below fills in.
-py_library(
-    name = "corpus",
-    testonly = True,
-    srcs = ["corpus.py"],
-    deps = [
-        ":lowering_corpus_py_pb2",
-        ":lowering_py_pb2",
-        "//ic/ledare/pdk:pdk_py_pb2",
-    ],
-)
-
-py_binary(
-    name = "corpus_fill",
-    testonly = True,
-    srcs = ["corpus.py"],
-    main = "corpus.py",
-    deps = [":corpus"],
-)
-
-# The checked-in entries (corpus/*.binpb), each request's rules the PDK's
-# descriptor's name alone, written whole into corpus_whole/ with the tree's
-# descriptors, as the program reads them.
-genrule(
-    name = "corpus_whole",
-    testonly = True,
-    srcs = _CORPUS + ["//ic/ledare/pdk:descriptors"],
-    outs = ["corpus_whole/" + f[len("corpus/"):] for f in _CORPUS],
-    cmd = " ".join([
-        "$(execpath :corpus_fill)",
-        "--descriptors $(execpaths //ic/ledare/pdk:descriptors)",
-        "--output $(RULEDIR)/corpus_whole",
-        "--entries",
-    ] + ["$(execpath %s)" % f for f in _CORPUS]),
-    tools = [":corpus_fill"],
-)
-
-# The curated corpus, whole (`:corpus_whole`): each request through the
-# program and through the library, to the same result, of the kind that its
-# case is there for; and the checked-in entries hold no more of a
-# descriptor than its name. The program, given its request first, lowers at
-# once with the library (cpu:2); the corpus's entries take about 8 s.
-py_test(
-    name = "lowering_corpus_test",
-    size = "small",
-    srcs = ["lowering_corpus_test.py"],
-    data = _CORPUS + [
-        ":corpus_whole",
-        ":lower_python",
-    ],
-    tags = ["cpu:2"],
-    deps = [
-        ":corpus",
-        ":lower_python",
-        ":lowering_corpus_py_pb2",
-        ":lowering_py_pb2",
-        "//ic/ledare/pdk:pdk_py_pb2",
-        "@rules_python//python/runfiles",
-    ],
-)
-
-# The lowering's tests as a library, which the corpus's recorder
-# (//ic/framework_tests:lowering_requests_record) runs in its process to
-# record their requests, and decided_cases.py a few of them; nothing else
-# depends on it.
+# The lowering's tests as a library, which the recorder of the lowering's
+# requests (//ic/framework_tests:lowering_requests_record) runs in its
+# process to record their requests; nothing else depends on it.
 py_library(
     name = "tests",
     testonly = True,
-    # lowering_corpus_test's own tags (cpu:2) would make its compiled file
-    # another action's, and it reads the corpus that the recorder writes, as
-    # compare_test does, which lowers the corpus's requests again.
-    srcs = glob(
-        ["*_test.py"],
-        exclude = [
-            "compare_test.py",
-            "lowering_corpus_test.py",
-        ],
-    ),
+    srcs = glob(["*_test.py"]),
     data = [
         "_cpsat.pyi",
         "metric_cases.txtpb",
@@ -3514,7 +3220,6 @@ rust_library(
         "encoding.rs",
         "encoding_tests.rs",
         "graph_messages.rs",
-        "message_cases_tests.rs",
         "messages.rs",
         "messages_tests.rs",
         "rows_messages.rs",
@@ -3543,74 +3248,6 @@ rust_library(
         "@crates//:buffa",
         "@crates//:num-bigint",
     ],
-)
-
-# The lowering's messages with what the Python's decoding says of each, for
-# the crate `messages`' tests (message_cases.proto): the hand-written first
-# request and rows, as written and as each edit of message_edits.py leaves
-# them, which message_cases.py writes in the build.
-proto_library(
-    name = "message_cases_proto",
-    testonly = True,
-    srcs = ["message_cases.proto"],
-    deps = [
-        ":lowering_proto",
-        "//ic/ledare/layout/rows:placed_proto",
-    ],
-)
-
-py_proto_library(
-    name = "message_cases_py_pb2",
-    testonly = True,
-    visibility = ["//visibility:private"],
-    deps = [":message_cases_proto"],
-)
-
-buffa_rust_library(
-    name = "message_cases_rust_proto",
-    testonly = True,
-    proto = ":message_cases_proto",
-    visibility = ["//visibility:private"],
-    deps = [
-        ":lowering_rust_proto",
-        "//ic/ledare/layout/rows:placed_rust_proto",
-    ],
-)
-
-py_binary(
-    name = "message_cases",
-    testonly = True,
-    srcs = ["message_cases.py"],
-    visibility = ["//visibility:private"],
-    deps = [
-        ":lowering",
-        ":lowering_py_pb2",
-        ":message_cases_py_pb2",
-        ":message_edits",
-        "//ic/ledare/layout/routing:ir",
-        "//ic/ledare/layout/rows:placed_py_pb2",
-        "//tools/python:protobuf",
-    ],
-)
-
-genrule(
-    name = "message_cases_binpb",
-    testonly = True,
-    srcs = [
-        "testdata/drawing.txtpb",
-        "testdata/drawn.txtpb",
-        "testdata/failure.txtpb",
-        "testdata/room.txtpb",
-        "testdata/room_request.txtpb",
-        "testdata/rows.txtpb",
-    ],
-    outs = ["message_cases.binpb"],
-    cmd = "$(execpath :message_cases) $(execpath testdata/drawing.txtpb) " +
-          "$(execpath testdata/rows.txtpb) " +
-          "$(execpath testdata/room_request.txtpb) " +
-          "$(execpath testdata/room.txtpb) $(execpath testdata/drawn.txtpb) " +
-          "$(execpath testdata/failure.txtpb) $@",
-    tools = [":message_cases"],
 )
 
 # testdata/rows.txtpb, room_request.txtpb, room.txtpb, drawn.txtpb and
@@ -3663,10 +3300,7 @@ binary_proto(
 # The decoders' own cases, each refusal's words written in the test, of the
 # hand-written drawing request, rows, room's request, room, drawing's result
 # and failure, edited into each kind of refusal, and what they take and give;
-# the encoders' own, the written results written again as they are; and each
-# message of message_cases.binpb decoded as the Python decodes it, refused in
-# its words, or taken, giving what it gives and written again as the Python
-# writes it.
+# and the encoders' own, the written results written again as they are.
 rust_test(
     name = "messages_rust_test",
     size = "small",
@@ -3678,7 +3312,6 @@ rust_test(
         ":drawing_binpb",
         ":drawn_binpb",
         ":failure_binpb",
-        ":message_cases_binpb",
         ":room_binpb",
         ":room_request_binpb",
         ":rows_binpb",
@@ -3687,16 +3320,11 @@ rust_test(
         "DRAWING": "$(rlocationpath :drawing_binpb)",
         "DRAWN": "$(rlocationpath :drawn_binpb)",
         "FAILURE": "$(rlocationpath :failure_binpb)",
-        "MESSAGE_CASES": "$(rlocationpath :message_cases_binpb)",
         "ROOM": "$(rlocationpath :room_binpb)",
         "ROOM_REQUEST": "$(rlocationpath :room_request_binpb)",
         "ROWS": "$(rlocationpath :rows_binpb)",
     },
-    deps = [
-        ":message_cases_rust_proto",
-        "@crates//:sha2",
-        "@rules_rust//rust/runfiles",
-    ],
+    deps = ["@rules_rust//rust/runfiles"],
 )
 
 # The graph's order, the key that breaks the objective's ties, and the

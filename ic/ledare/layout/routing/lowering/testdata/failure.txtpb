@@ -6,8 +6,7 @@
 # one of its options and a difference, with factors of either sign, after
 # its lead; a note; an order that it stated; and a shape that crosses a
 # matched band. message_edits.py edits it into what the way back refuses,
-# and into each other kind of failure, which message_cases records for the
-# Rust's decoding.
+# and into each other kind of failure.
 
 conflict {
   conflict {

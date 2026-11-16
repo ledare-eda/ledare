@@ -44,8 +44,7 @@ the top edge: vss's left of the gate's, out's right of it.
   the deck reads as one of 4 x 4 cuts under its space, stand a pitch
   apart, so that it reads none.
 - SQUARE_SMALL: SQUARE on a switch of 6 fingers: the same arrays and the
-  same selection of the arrays' rule, in a request a quarter of the size,
-  which the lowering's curated corpus holds (routing/lowering/corpus.py).
+  same selection of the arrays' rule, in a request a quarter of the size.
 
 The blocks are the tests' own, not a block's, as routing and its tests
 don't depend on blocks.
