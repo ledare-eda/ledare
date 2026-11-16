@@ -11,7 +11,8 @@
 #[path = "request_testing.rs"]
 mod request_testing;
 
-use request_testing::{first, request};
+use request_testing::graph::pin::NativeArea;
+use request_testing::{first, pin, request, segment, via};
 use statements_rust_proto::ledare::{Ordered as OrderedMessage, Statement, ordered, statement};
 
 use super::*;
@@ -353,9 +354,19 @@ fn an_order_of_two_vias_joined_on_a_layer_keeps_their_cuts_apart_alone() {
     // apart, not their pads, which are one conductor; B's and C's keeps
     // m2's too. Of two layers, or of none, an order keeps every layer.
     let tech = Tech::new(request_testing::descriptor("gf180mcuD")).expect("the rules");
-    let mut joined: Ordered<Pair, BTreeSet<String>> = Ordered::new();
-    joined.insert(pair("A", "B"), BTreeSet::from(["m2".into(), "m3".into()]));
-    joined.insert(pair("B", "C"), BTreeSet::from(["m3".into()]));
+    let graph = Graph {
+        nodes: ["A", "B", "C"]
+            .into_iter()
+            .map(|n| via(n, "m1", "m3", None, None))
+            .collect(),
+        segments: vec![
+            segment("ab", "m3", "A", "B", SegmentDirection::UP, 400, false),
+            segment("bc", "m3", "B", "C", SegmentDirection::UP, 400, false),
+            segment("ab2", "m2", "A", "B", SegmentDirection::UP, 400, false),
+        ],
+        ..Default::default()
+    };
+    let joined = graph_rows::joined_of(&graph).expect("the graph's joins");
     let lack = |first: &str, first_layer: &str, second: &str, second_layer: &str| Lack {
         first: first.into(),
         first_layer: first_layer.into(),
@@ -475,7 +486,7 @@ fn the_rule_reversed_takes_them_the_other_way_round() {
 }
 
 fn run_segment(name: &str, start: &str, end: &str) -> Segment {
-    request_testing::segment(name, "m2", start, end, SegmentDirection::RIGHT, 0, false)
+    segment(name, "m2", start, end, SegmentDirection::RIGHT, 0, false)
 }
 
 /// Every relation between a run, its `first` and `last` segments, and
@@ -613,11 +624,11 @@ fn run_ends() -> Ordered<String, Segment> {
     let mut ends = Ordered::new();
     ends.insert(
         "h0".into(),
-        request_testing::segment("h2", "m2", "b", "c", SegmentDirection::RIGHT, 0, false),
+        segment("h2", "m2", "b", "c", SegmentDirection::RIGHT, 0, false),
     );
     ends.insert(
         "v0".into(),
-        request_testing::segment("v2", "m3", "e", "f", SegmentDirection::UP, 0, false),
+        segment("v2", "m3", "e", "f", SegmentDirection::UP, 0, false),
     );
     ends
 }
@@ -944,6 +955,140 @@ row (('$binary.order.0.0', 1), ('$binary.order.0.1', 1), ('$binary.order.0.2', 1
 -- choose False
 stated []
 choices []"#;
+
+#[test]
+fn landing_completion_excludes_track_metal_but_keeps_unjoined_pads_and_cuts() {
+    let tech = Tech::new(request_testing::descriptor("gf180mcuD")).unwrap();
+    let mut graph = Graph {
+        nodes: ["T0", "T1", "T2"]
+            .into_iter()
+            .map(|n| via(n, "m1", "m2", None, None))
+            .collect(),
+        segments: vec![run_segment("s0", "T0", "T1"), run_segment("s1", "T1", "T2")],
+        ..Default::default()
+    };
+    for n in ["L", "M"] {
+        graph
+            .nodes
+            .push(via(n, "m2", "m3", None, Some(("T0", "T2"))));
+    }
+    let joined = graph_rows::joined_of(&graph).unwrap();
+    for (a, layer_a, b, layer_b, scope) in [
+        // Each landing is on the entire track, including its middle via
+        // and the other landing. Their m2 pads are the track's own metal.
+        ("T0", "via1", "T1", "via1", vec!["via1", "m1"]),
+        ("T1", "via1", "T2", "via1", vec!["via1", "m1"]),
+        ("L", "via2", "M", "via2", vec!["via2", "m3"]),
+        // Nonadjacent end vias have no direct m2 join: do not silently
+        // infer that every pair along the track shares its pad identity.
+        ("T0", "via1", "T2", "via1", vec!["via1", "m1", "m2"]),
+        // Same metal scopes just that layer; mixed layers cannot scope
+        // an order to their empty intersection, so the scope stays whole.
+        ("L", "m2", "T0", "m2", vec!["m2"]),
+        ("L", "m2", "T0", "via1", vec![]),
+    ] {
+        let lack = Lack {
+            first: a.into(),
+            first_layer: layer_a.into(),
+            second: b.into(),
+            second_layer: layer_b.into(),
+        };
+        let found = order_options(&tech, &joined, &lack, Rule::Rule).unwrap();
+        assert_eq!(found.len(), 4); // Two vertical and two horizontal directions.
+        for option in found {
+            assert_eq!(option.layers, strings(&scope));
+        }
+    }
+}
+
+#[test]
+fn a_disconnected_native_piece_gets_a_holder_order_and_unheld_geometry_gets_none() {
+    let tech = Tech::new(request_testing::descriptor("gf180mcuD")).unwrap();
+    let graph = Graph {
+        nodes: vec![
+            pin("a", "a", NativeArea::OFF),
+            via("w", "m1", "m2", None, None),
+        ],
+        ..Default::default()
+    };
+    let mut terminals = Ordered::new();
+    terminals.insert(
+        "a".into(),
+        Shape::new("m1", Rect::new(100, 100, 300, 300), "n"),
+    );
+    let a = Shape::new("m1", Rect::new(0, 0, 1000, 400), "n");
+    let none = Ordered::new();
+    let held = Ordered::new();
+    let one = |a: &Footprint, b: &Footprint| one_conductor(a, b, &none, &none, &held);
+    let relation = |lack: &Lack| {
+        Ok(vec![order(
+            Direction::LEFT_TO_RIGHT,
+            [&lack.first, &lack.second],
+            &["m1"],
+        )])
+    };
+    for (x, owner, expected) in [
+        (1000, "piece", false),
+        (3000, "piece", true),
+        (3000, UNHELD, false),
+    ] {
+        let base = [
+            a.clone(),
+            Shape::new("m1", Rect::new(x, 0, x + 400, 2000), "n"),
+        ];
+        let run = at(
+            "run",
+            "run",
+            &Shape::new("m1", Rect::new(0, 0, 280, 1000), "n"),
+            BTreeSet::from(["a".into(), "w".into()]),
+        );
+        let pad = at(
+            "w",
+            "w",
+            &Shape::new("m1", Rect::new(-200, -200, 200, 200), "n"),
+            BTreeSet::from(["w".into()]),
+        );
+        let joints =
+            proofs::native_joints(&tech, &graph, &terminals, &[run, pad.clone()], &base).unwrap();
+        let native = [Footprint {
+            joins: joints[1].clone(),
+            ..placing::fixed(owner, &base[1])
+        }];
+        let mut cs = Constraints::new(tech.grid(), &[], metric::Native);
+        let (forced, choices) = order_candidates(
+            &mut cs,
+            &[pad],
+            &native,
+            &Candidating {
+                tech: &tech,
+                ways: &Ordered::new(),
+                spaced: &Asked::default(),
+                clustered: &Clusters::default(),
+                one: &one,
+                given: &[],
+                relations: &relation,
+                run_ends: &Ordered::new(),
+                places: &places(&[("w", 0)]),
+            },
+        )
+        .unwrap();
+        // The touching native piece is joined through a's run; the
+        // disconnected one needs the sole offered relation, naming its
+        // holder. An order cannot name unheld geometry at any distance.
+        assert!(choices.is_empty());
+        assert_eq!(
+            forced,
+            if expected {
+                vec![SpatialOrder {
+                    own: true,
+                    ..order(Direction::LEFT_TO_RIGHT, ["w", "piece"], &["m1"])
+                }]
+            } else {
+                vec![]
+            }
+        );
+    }
+}
 
 #[test]
 fn completion_forces_the_held_old_array_relation_and_leaves_unheld_cuts_alone() {

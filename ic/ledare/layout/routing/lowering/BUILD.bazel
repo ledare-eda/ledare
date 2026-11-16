@@ -1787,7 +1787,7 @@ rust_test(
     tags = ["manual"],
     target_compatible_with = NATIVE,
     visibility = ["//visibility:private"],
-    deps = _REQUEST_TESTING_DEPS,
+    deps = _REQUEST_TESTING_DEPS + [":cpsat_rust"],
 )
 
 native_test(
@@ -2194,7 +2194,7 @@ rust_test(
     tags = ["manual"],
     target_compatible_with = NATIVE,
     visibility = ["//visibility:private"],
-    deps = _REQUEST_TESTING_DEPS,
+    deps = _REQUEST_TESTING_DEPS + [":constraints_rust"],
 )
 
 native_test(
@@ -3643,33 +3643,12 @@ rust_library(
     ],
 )
 
-# The graph's order on the written first request with the written rows, on
-# both PDKs, and the holders of shapes drawn before the routing, each the
-# Python's.
+# Holder areas across the full coordinate range, without generated requests.
 rust_test(
     name = "graph_order_rust_test",
     size = "small",
-    # One thread, as every test uses one CPU unless it declares more
-    # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":graph_order_rust",
-    data = [
-        ":message_cases_binpb",
-        "//ic/ledare/pdk:gf180mcuD_descriptor_binpb",
-        "//ic/ledare/pdk:sky130A_descriptor_binpb",
-    ],
-    env = {
-        "GF180MCUD": "$(rlocationpath //ic/ledare/pdk:gf180mcuD_descriptor_binpb)",
-        "MESSAGE_CASES": "$(rlocationpath :message_cases_binpb)",
-        "SKY130A": "$(rlocationpath //ic/ledare/pdk:sky130A_descriptor_binpb)",
-    },
-    deps = [
-        ":message_cases_rust_proto",
-        ":messages_rust",
-        "//ic/ledare/pdk:pdk_rust_proto",
-        "@crates//:buffa",
-        "@rules_rust//rust/runfiles",
-    ],
 )
 
 # The metric's conflict as plain data, in Rust (proposals/lowering_in_rust.md,

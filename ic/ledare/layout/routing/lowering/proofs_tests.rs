@@ -1,23 +1,6 @@
-//! The graph's checks against its request as proofs.py's `checked` gives
-//! them, each answer the Python's from a scratch run of the same edits of
-//! the hand-written request on sky130A: what it gives of the request as
-//! written, of a boundary, a reaching junction held and a rail continued,
-//! on and as wide as it is tall; and each of its refusals, the first that
-//! it meets, the objects' own spaces, the names, the nodes, what the vias
-//! reach, the rails' continuations, a rail past 64 bits among them, the
-//! segments, the boundaries and the reaching junctions, and the nets; and
-//! whether the relations prove two points and two footprints apart, by the
-//! differences and by a solve's metric (`proven`, `separated`); what the
-//! separation proof lacks (`lacks`), of two nets, of one conductor, of a
-//! fill, of one net, of a shape drawn before the routing and where a net's
-//! metal meets itself corner to corner, and notch_test.py's lacks of a fill
-//! (`check_separation`); of a MIM capacitor's plates, a width's corner on
-//! a layer whose width and space differ, an extent at the least width and
-//! a cut drawn before the routing that the arrays' rule holds apart; a gap
-//! whose extent passes 64 bits; the single cuts that a drawing makes
-//! against what its solve counted (`check_single_cuts`); and the widths
-//! past 64 bits and the decks' 32 bits, each refused on both sides of its
-//! boundary.
+//! Graph validation and clearance proofs, including numeric refusals.
+//! Physical cases derive native conductor membership, gap coverage, plate
+//! enclosure, corner and neck limits, and ordered public lack diagnostics.
 
 use lowering_rust_proto::ledare::lowering;
 
@@ -32,6 +15,7 @@ use request_testing::{
 };
 
 use super::*;
+use graph_order::UNHELD;
 
 fn shape_text(s: &Shape) -> String {
     let r = &s.rect;
@@ -793,161 +777,6 @@ fb fa 30 False: False
 fa fb 10 True: False"#;
 
 // ---------------------------------------------------------------------------
-// What a rail holds, what the proof takes as one conductor, and the pairs
-// of shapes that it holds apart, each the Python's (scratch/step7a/
-// probe.py's `proofs_cases`): of the reading's request with a via at the
-// rail's pin and one that a wire continuing the rail ends at, its pads
-// within the wire's half width or not; of footprints of one owner, joined,
-// of other nets, through a rail's continuation and a pad that a rail
-// holds; and on sky130A, of one list of footprints and of two.
-
-use python_format::repr;
-
-fn held_text(found: &Ordered<String, (String, String)>) -> String {
-    let each: Vec<String> = found
-        .iter()
-        .map(|(v, (s, l))| format!("({}, ({}, {}))", repr(v), repr(s), repr(l)))
-        .collect();
-    format!("[{}]", each.join(", "))
-}
-
-fn footprint(owner: &str, layer: &str, net: &str, joins: &[&str], half: i64) -> Footprint {
-    placing::at(
-        owner,
-        owner,
-        &Shape::new(layer, geometry::Rect::new(-half, -half, half, half), net),
-        joins.iter().map(|j| j.to_string()).collect(),
-    )
-}
-
-#[test]
-fn what_a_rail_holds_is_the_pythons() {
-    let mut m = request_testing::rich("sky130A");
-    let g = m.graph.get_or_insert_default();
-    g.orders.clear();
-    g.nodes.push(via("hw", "m1", "m2", Some("r"), None));
-    g.nodes.push(via("hx", "m1", "m2", None, None));
-    g.segments
-        .push(segment("cx", "m1", "hx", "k", RIGHT, 340, false));
-    let req = request(&m);
-    let mut terminals: Ordered<String, Shape> = Ordered::new();
-    terminals.insert(
-        "r".into(),
-        req.pins.get("tap.rail").expect("the rail's pin").clone(),
-    );
-    let (first_pin, shape) = req.pins.iter().next().expect("a pin");
-    let _ = first_pin;
-    terminals.insert("pa".into(), shape.clone());
-    let mut sources: Ordered<String, String> = Ordered::new();
-    for n in &req.graph.nodes {
-        if let Some(graph_rust_proto::ledare::routing::__buffa::oneof::node::Kind::Pin(p)) = &n.kind
-        {
-            sources.insert(p.name.clone(), p.source.clone());
-        }
-    }
-    let mut continued: Ordered<String, String> = Ordered::new();
-    continued.insert("c".into(), "tap.rail".into());
-    continued.insert("cx".into(), "tap.rail".into());
-    let (found, covered) = holding(&req, &req.graph, &terminals, &sources, &continued);
-    let covered: Vec<String> = covered
-        .iter()
-        .map(|(v, (s, l, h))| format!("({}, ({}, {}, {h}))", repr(v), repr(s), repr(l)))
-        .collect();
-    let mut lines = vec![format!(
-        "holding {} [{}]",
-        held_text(&found),
-        covered.join(", ")
-    )];
-    for half in [100, 170, 200] {
-        let pads = [
-            footprint("hx", "m1", "vss", &[], half),
-            footprint("hw", "m1", "vss", &[], half),
-        ];
-        let found = held(&req, &req.graph, &terminals, &sources, &pads, &continued);
-        lines.push(format!("held {half} {}", held_text(&found)));
-    }
-    // One conductor.
-    let mut held_by: Ordered<String, (String, String)> = Ordered::new();
-    held_by.insert("w".into(), ("tap.rail".into(), "m1".into()));
-    let mut continued: Ordered<String, String> = Ordered::new();
-    continued.insert("c".into(), "tap.rail".into());
-    let mut sources: Ordered<String, String> = Ordered::new();
-    sources.insert("r".into(), "tap.rail".into());
-    sources.insert("p".into(), "other".into());
-    let f = |owner: &str, layer: &str, net: &str, joins: &[&str]| {
-        footprint(owner, layer, net, joins, 5)
-    };
-    for (a, b) in [
-        (f("a", "m1", "x", &[]), f("a", "m2", "y", &[])),
-        (f("a", "m1", "x", &["n"]), f("b", "m1", "x", &["n"])),
-        (f("a", "m1", "x", &[]), f("b", "m1", "y", &[])),
-        (f("c", "m1", "vss", &[]), f("d", "m1", "vss", &["r"])),
-        (f("d", "m1", "vss", &["r"]), f("c", "m1", "vss", &[])),
-        (f("c", "m1", "vss", &[]), f("d", "m1", "vss", &["p"])),
-        (f("w", "m1", "vss", &[]), f("d", "m1", "vss", &["r"])),
-        (f("w", "m2", "vss", &[]), f("d", "m2", "vss", &["r"])),
-        (f("w", "m1", "vss", &[]), f("d", "m2", "vss", &["r"])),
-        (f("e", "m1", "vss", &[]), f("d", "m1", "vss", &["r"])),
-    ] {
-        let one = one_conductor(&a, &b, &continued, &sources, &held_by);
-        lines.push(format!(
-            "one {} {} {} {} {}",
-            a.owner,
-            a.layer,
-            b.owner,
-            b.layer,
-            if one { "True" } else { "False" }
-        ));
-    }
-    // The pairs that face.
-    let tech = Tech::new(request_testing::descriptor("sky130A")).expect("the rules");
-    let first: Vec<Footprint> = [
-        ("a", "m1"),
-        ("b", "m2"),
-        ("c", "m1"),
-        ("d", "via"),
-        ("e", "li1"),
-    ]
-    .iter()
-    .map(|(o, l)| f(o, l, "x", &[]))
-    .collect();
-    let second: Vec<Footprint> = [("p", "m1"), ("q", "nwell"), ("s", "m2")]
-        .iter()
-        .map(|(o, l)| f(o, l, "y", &[]))
-        .collect();
-    let pairs_text = |found: Vec<(usize, usize)>| -> String {
-        let each: Vec<String> = found.iter().map(|(i, j)| format!("({i}, {j})")).collect();
-        format!("[{}]", each.join(", "))
-    };
-    lines.push(format!(
-        "facing {}",
-        pairs_text(facing(&tech, &first, None).expect("pairs"))
-    ));
-    lines.push(format!(
-        "facing2 {}",
-        pairs_text(facing(&tech, &first, Some(&second)).expect("pairs"))
-    ));
-    assert_eq!(lines.join("\n"), EXPECTED_HELD);
-}
-
-// The Python's answers (scratch/step7a/probe.py's `proofs_cases`).
-const EXPECTED_HELD: &str = r#"holding [('hw', ('tap.rail', 'm1'))] [('hx', ('tap.rail', 'm1', 170))]
-held 100 [('hw', ('tap.rail', 'm1')), ('hx', ('tap.rail', 'm1'))]
-held 170 [('hw', ('tap.rail', 'm1')), ('hx', ('tap.rail', 'm1'))]
-held 200 [('hw', ('tap.rail', 'm1'))]
-one a m1 a m2 True
-one a m1 b m1 True
-one a m1 b m1 False
-one c m1 d m1 True
-one d m1 c m1 True
-one c m1 d m1 False
-one w m1 d m1 True
-one w m2 d m2 False
-one w m1 d m2 False
-one e m1 d m1 False
-facing [(0, 2)]
-facing2 [(0, 0), (1, 2), (2, 0)]"#;
-
 /// The rules of `pdk`, "sky130A" or "gf180mcuD".
 fn tech(pdk: &str) -> Tech {
     Tech::new(request_testing::descriptor(pdk)).expect("the rules")
@@ -973,7 +802,6 @@ fn the_proofs_widths_past_64_bits_are_refused() {
             "x",
             (i64::MIN, i64::MIN, corner, corner),
             &["j"],
-            &[],
         );
         let x = edge(i128::from(i64::MIN) + size + 100);
         let near = (x, 0, x + 500, 500);
@@ -990,10 +818,10 @@ fn the_proofs_widths_past_64_bits_are_refused() {
             Err(error) => panic!("not a refusal: {error:?}"),
         };
         let mut c = Constraints::new(tech.grid(), &[], metric::Native);
-        let other = fixed_box("small", "m2", "y", near, &["j"], &[]);
+        let other = fixed_box("small", "m2", "y", near, &["j"]);
         let found = check_separation(&tech, &mut c, &big, &other, &at, &Separation::default());
         assert_eq!(refusal(found), said, "separation {size}");
-        let same = fixed_box("small", "m2", "x", near, &["j"], &[]);
+        let same = fixed_box("small", "m2", "x", near, &["j"]);
         let both = [big.clone(), same.clone()];
         let metal = Metal::new(&both, &[], &at);
         assert_eq!(
@@ -1018,8 +846,8 @@ fn a_gap_whose_extent_passes_64_bits_is_lacked_as_the_pythons() {
         ((0, -h, 140, h), (240, -h, 380, h)),
         ((-h, 0, h, 140), (-h, 240, h, 380)),
     ] {
-        let a = fixed_box("a", "m1", "x", a, &["j"], &[]);
-        let b = fixed_box("b", "m1", "x", b, &["j"], &[]);
+        let a = fixed_box("a", "m1", "x", a, &["j"]);
+        let b = fixed_box("b", "m1", "x", b, &["j"]);
         let both = [a.clone(), b.clone()];
         let metal = Metal::new(&both, &[], &at);
         let found = unfilled(&tech, &a, &b, &at, &metal).expect("a lack");
@@ -1059,7 +887,7 @@ fn the_corners_of_a_layout_past_32_bits_are_refused() {
         ((0, bottom + 140, 500, bottom + 640), false),
         ((0, bottom + 139, 500, bottom + 639), true),
     ] {
-        let a = fixed_box("a", "m1", "x", r, &["j"], &[]);
+        let a = fixed_box("a", "m1", "x", r, &["j"]);
         let found = match corners(&tech, &[a], &[], &at) {
             Ok(_) => None,
             Err(Failed::Layout(text)) => Some(text),
@@ -1085,7 +913,7 @@ fn the_corners_of_a_layout_past_32_bits_are_refused() {
             }
         }
         let wide = Tech::new(descriptor).expect("the rules");
-        let a = fixed_box("a", "m1", "x", (0, 0, 500, 500), &["j"], &[]);
+        let a = fixed_box("a", "m1", "x", (0, 0, 500, 500), &["j"]);
         let found = match corners(&wide, &[a], &[], &at) {
             Ok(_) => None,
             Err(Failed::Layout(text)) => Some(text),
@@ -1163,14 +991,13 @@ fn lacked_text(found: &[Lacked]) -> Vec<String> {
         .collect()
 }
 
-/// A footprint fixed at `r`, with `joins` and of `of`.
+/// A footprint fixed at `r`, with its explicit conductor joints.
 fn fixed_box(
     owner: &str,
     layer: &str,
     net: &str,
     r: (i64, i64, i64, i64),
     joins: &[&str],
-    of: &[&str],
 ) -> Footprint {
     Footprint {
         owner: owner.into(),
@@ -1181,405 +1008,8 @@ fn fixed_box(
         x1: Expr::new("$zero", r.2.into()),
         y1: Expr::new("$zero", r.3.into()),
         joins: joins.iter().map(|j| j.to_string()).collect(),
-        of: of.iter().map(|o| o.to_string()).collect(),
+        of: Vec::new(),
     }
-}
-
-#[test]
-fn what_the_proof_lacks_is_the_pythons() {
-    let tech = tech("sky130A");
-    let m: i64 = 1 << 31;
-    let shape = |layer: &str, r: (i64, i64, i64, i64), net: &str| {
-        Shape::new(layer, Rect::new(r.0, r.1, r.2, r.3), net)
-    };
-    let cases: Vec<(&str, Vec<Footprint>, Vec<Shape>)> = vec![
-        (
-            "two nets",
-            vec![
-                fixed_box("a", "m2", "x", (0, 0, 500, 500), &[], &[]),
-                fixed_box("b", "m2", "y", (600, 0, 1100, 500), &[], &[]),
-            ],
-            vec![],
-        ),
-        (
-            "one conductor",
-            vec![
-                fixed_box("a", "m2", "x", (0, 0, 500, 500), &["j"], &[]),
-                fixed_box("b", "m2", "x", (600, 0, 1100, 500), &["j"], &[]),
-            ],
-            vec![],
-        ),
-        (
-            "a fill",
-            vec![
-                fixed_box(
-                    "$pad_join:p:q:0",
-                    "m2",
-                    "x",
-                    (0, 0, 500, 500),
-                    &["j"],
-                    &["p", "q"],
-                ),
-                fixed_box("b", "m2", "x", (600, 0, 1100, 500), &["j"], &[]),
-            ],
-            vec![],
-        ),
-        (
-            "one net",
-            vec![
-                fixed_box("a", "m2", "x", (0, 0, 500, 500), &[], &[]),
-                fixed_box("b", "m2", "x", (600, 0, 1100, 500), &[], &[]),
-            ],
-            vec![],
-        ),
-        (
-            "drawn before",
-            vec![fixed_box("a", "m1", "x", (0, 0, 500, 500), &[], &[])],
-            vec![shape("m1", (600, 0, 1100, 500), "y")],
-        ),
-        (
-            "corner",
-            vec![fixed_box("a", "m1", "x", (0, 0, 500, 500), &["j"], &[])],
-            vec![shape("m1", (500, 500, 1000, 1000), "x")],
-        ),
-        (
-            "corners routed",
-            vec![
-                fixed_box("a", "m1", "x", (0, 0, 500, 500), &["j"], &[]),
-                fixed_box("b", "m1", "x", (500, 500, 1000, 1000), &["j"], &[]),
-            ],
-            vec![],
-        ),
-        (
-            "apart",
-            vec![
-                fixed_box("a", "m2", "x", (0, 0, 500, 500), &[], &[]),
-                fixed_box("b", "m2", "y", (1000, 0, 1500, 500), &[], &[]),
-            ],
-            vec![],
-        ),
-        (
-            "at 32 bits",
-            vec![fixed_box(
-                "a",
-                "m1",
-                "x",
-                (m - 641, 0, m - 141, 500),
-                &["j"],
-                &[],
-            )],
-            vec![shape("m1", (m - 1141, 0, m - 641, 500), "x")],
-        ),
-        (
-            "past 32 bits",
-            vec![fixed_box(
-                "a",
-                "m1",
-                "x",
-                (m - 640, 0, m - 140, 500),
-                &["j"],
-                &[],
-            )],
-            vec![shape("m1", (m - 1140, 0, m - 640, 500), "x")],
-        ),
-        (
-            "below 32 bits",
-            vec![fixed_box(
-                "a",
-                "m1",
-                "x",
-                (-m + 139, 0, -m + 639, 500),
-                &["j"],
-                &[],
-            )],
-            vec![],
-        ),
-        (
-            "past 64 bits",
-            vec![
-                fixed_box(
-                    "a",
-                    "m2",
-                    "x",
-                    (i64::MIN, -(1 << 62), i64::MAX, 1 << 62),
-                    &[],
-                    &[],
-                ),
-                fixed_box(
-                    "b",
-                    "m2",
-                    "y",
-                    (0, (1 << 62) + 50, 500, (1 << 62) + 550),
-                    &[],
-                    &[],
-                ),
-            ],
-            vec![],
-        ),
-    ];
-    let coordinates: placing::Coordinates = [("$zero".to_string(), 0)].into();
-    let at = |f: &Footprint| f.shape(&coordinates);
-    let none: Ordered<String, String> = Ordered::new();
-    let held: Ordered<String, (String, String)> = Ordered::new();
-    let one = |a: &Footprint, b: &Footprint| one_conductor(a, b, &none, &none, &held);
-    let places = Places::default();
-    let mut found = Vec::new();
-    for (name, footprints, base) in cases {
-        let joints: Vec<BTreeSet<String>> = base
-            .iter()
-            .map(|_| BTreeSet::from(["j".to_string()]))
-            .collect();
-        let mut c = Constraints::new(tech.grid(), &[], metric::Native);
-        let text = match lacks(
-            &tech,
-            &mut c,
-            &footprints,
-            &base,
-            &joints,
-            &Ordered::new(),
-            &places,
-            &Asked::default(),
-            &Clusters::default(),
-            &at,
-            &one,
-        ) {
-            Ok((lacks, pairs)) => {
-                let mut lines = lacked_text(&lacks);
-                lines.push(format!("pairs {pairs}"));
-                lines.join("\n")
-            }
-            Err(Failed::Layout(text)) => format!("refused: {text}"),
-            Err(error) => panic!("{name}: {error:?}"),
-        };
-        found.push((name, text));
-    }
-    let expected: Vec<(&str, String)> = EXPECTED_LACKS
-        .iter()
-        .map(|(n, t)| (*n, t.to_string()))
-        .collect();
-    assert_eq!(found, expected);
-}
-
-// The Python's answers (scratch/step7b/probe.py's `lacks_cases`).
-const EXPECTED_LACKS: &[(&str, &str)] = &[
-    (
-        "two nets",
-        "a m2 b m2 [] [] | unseparated a m2 x b m2 y [] 0 [] False\npairs 1",
-    ),
-    (
-        "one conductor",
-        "a m2 b m2 [] [] | unfilled a x b x m2 100 140 False None 140\npairs 1",
-    ),
-    (
-        "a fill",
-        "p m2 b m2 [$pad_join:p:q:0] [] | unfilled $pad_join:p:q:0 x b x m2 100 140 True None 140\nq m2 b m2 [$pad_join:p:q:0] [] | unfilled $pad_join:p:q:0 x b x m2 100 140 True None 140\npairs 1",
-    ),
-    (
-        "one net",
-        "a m2 b m2 [] [] | unseparated a m2 x b m2 x [] 0 [] True\npairs 1",
-    ),
-    (
-        "drawn before",
-        "a m1 existing geometry m1 [] [] | unseparated a m1 x existing geometry m1 y [] 0 [] False\npairs 1",
-    ),
-    (
-        "corner",
-        "a m1 existing geometry m1 [] [] | corner a existing geometry m1 x 0 space 140\na m1 existing geometry m1 [] [] | corner a existing geometry m1 x 0 width 140\npairs 1",
-    ),
-    (
-        "corners routed",
-        "a m1 b m1 [] [] | corner a b m1 x 0 space 140\na m1 b m1 [] [] | corner a b m1 x 0 width 140\npairs 1",
-    ),
-    ("apart", "pairs 0"),
-    ("at 32 bits", "pairs 0"),
-    (
-        "past 32 bits",
-        "refused: m1 (x): (2.14748e+06, 0)-(2.14748e+06, 0.5) um, with the rules' 140 nm around it, past the 32 bits in which the decks take a coordinate",
-    ),
-    (
-        "below 32 bits",
-        "refused: m1 (x): (-2.14748e+06, 0)-(-2.14748e+06, 0.5) um, with the rules' 140 nm around it, past the 32 bits in which the decks take a coordinate",
-    ),
-    (
-        "past 64 bits",
-        "refused: the proof of a and b: a's m2 (-9.22337e+15, -4.61169e+15)-(9.22337e+15, 4.61169e+15) um: 9223372036854775808 nm wide, past the 64 bits in which the rules take a width",
-    ),
-];
-
-#[test]
-fn what_the_proof_lacks_of_plates_corners_and_cuts_is_the_pythons() {
-    // A poly shape under a MIM capacitor's top plate, lacked apart from the
-    // plate's projection on poly, not from those on the other layers that
-    // the rules keep poly from; m1 that encloses the projection on m1; m3
-    // of the bottom plate's net, not one conductor with it, and of another
-    // net, each 500 nm from the plate, of which only the other net keeps the
-    // plate's space; m5 of one net meeting itself corner to corner on
-    // gf180mcuD, whose m5 is 440 nm wide and 460 apart at least; two
-    // shapes of one conductor 100 nm apart, over m2's least width across
-    // and a grid step less; and a routed via's cut 200 nm from a cut drawn
-    // before the routing that the arrays' rule holds it 250 nm apart from.
-    // Each the Python's (scratch/step7b/unreached.py).
-    let shape = |layer: &str, r: (i64, i64, i64, i64), net: &str| {
-        Shape::new(layer, Rect::new(r.0, r.1, r.2, r.3), net)
-    };
-    let plate = shape("capm", (0, 0, 2000, 2000), "c");
-    let mut before = Clusters::default();
-    before.gaps.insert("via1".into(), (250, 255));
-    before.before.insert(
-        ("v".into(), "via1".into()),
-        results::Before {
-            holders: BTreeSet::from([graph_order::UNHELD.to_string()]),
-            crowded: false,
-        },
-    );
-    type Case = (
-        &'static str,
-        &'static str,
-        Vec<Footprint>,
-        Vec<Shape>,
-        Clusters,
-    );
-    let cases: Vec<Case> = vec![
-        (
-            "a projection on another layer",
-            "sky130A",
-            vec![fixed_box(
-                "a",
-                "poly",
-                "x",
-                (500, 500, 1500, 1500),
-                &[],
-                &[],
-            )],
-            vec![plate.clone()],
-            Clusters::default(),
-        ),
-        (
-            "a plate enclosed",
-            "sky130A",
-            vec![fixed_box(
-                "a",
-                "m1",
-                "y",
-                (-500, -500, 2500, 2500),
-                &[],
-                &[],
-            )],
-            vec![plate.clone()],
-            Clusters::default(),
-        ),
-        (
-            "a bottom plate's own net",
-            "sky130A",
-            vec![
-                fixed_box("a", "m3", "x", (3000, 0, 3500, 500), &["k"], &[]),
-                fixed_box("o", "m3", "y", (0, 3000, 500, 3500), &["k"], &[]),
-            ],
-            vec![plate.clone(), shape("m3", (-500, -500, 2500, 2500), "x")],
-            Clusters::default(),
-        ),
-        (
-            "a width's corner",
-            "gf180mcuD",
-            vec![fixed_box("a", "m5", "x", (0, 0, 1000, 1000), &["j"], &[])],
-            vec![shape("m5", (1000, 1000, 2000, 2000), "x")],
-            Clusters::default(),
-        ),
-        (
-            "an extent at the least",
-            "sky130A",
-            vec![
-                fixed_box("a", "m2", "x", (0, 0, 500, 500), &["j"], &[]),
-                fixed_box("b", "m2", "x", (600, 360, 1100, 860), &["j"], &[]),
-            ],
-            vec![],
-            Clusters::default(),
-        ),
-        (
-            "an extent under the least",
-            "sky130A",
-            vec![
-                fixed_box("a", "m2", "x", (0, 0, 500, 500), &["j"], &[]),
-                fixed_box("b", "m2", "x", (600, 365, 1100, 865), &["j"], &[]),
-            ],
-            vec![],
-            Clusters::default(),
-        ),
-        (
-            "a cut drawn before",
-            "sky130A",
-            vec![fixed_box("v", "via1", "x", (0, 0, 150, 150), &[], &[])],
-            vec![shape("via1", (350, 0, 500, 150), "y")],
-            before,
-        ),
-    ];
-    let coordinates: placing::Coordinates = [("$zero".to_string(), 0)].into();
-    let at = |f: &Footprint| f.shape(&coordinates);
-    let none: Ordered<String, String> = Ordered::new();
-    let held: Ordered<String, (String, String)> = Ordered::new();
-    let one = |a: &Footprint, b: &Footprint| one_conductor(a, b, &none, &none, &held);
-    let places = Places::default();
-    let mut found = Vec::new();
-    for (name, pdk, footprints, base, clustered) in cases {
-        let tech = tech(pdk);
-        let joints: Vec<BTreeSet<String>> = base
-            .iter()
-            .map(|_| BTreeSet::from(["j".to_string()]))
-            .collect();
-        let mut c = Constraints::new(tech.grid(), &[], metric::Native);
-        let (lacks, pairs) = lacks(
-            &tech,
-            &mut c,
-            &footprints,
-            &base,
-            &joints,
-            &Ordered::new(),
-            &places,
-            &Asked::default(),
-            &clustered,
-            &at,
-            &one,
-        )
-        .unwrap_or_else(|error| panic!("{name}: {error:?}"));
-        let mut lines = lacked_text(&lacks);
-        lines.push(format!("pairs {pairs}"));
-        found.push((name, lines.join("\n")));
-    }
-    let expected: Vec<(&str, String)> = [
-        (
-            "a projection on another layer",
-            "a poly existing geometry poly [] [] | unseparated a poly x existing geometry poly c \
-             [top_plate] 0 [] False\npairs 1",
-        ),
-        ("a plate enclosed", "pairs 0"),
-        (
-            "a bottom plate's own net",
-            "o m3 existing geometry m3 [] [] | unseparated o m3 y existing geometry m3 x \
-             [bottom_plate] 1200 [] False\npairs 1",
-        ),
-        (
-            "a width's corner",
-            "a m5 existing geometry m5 [] [] | corner a existing geometry m5 x 0 space 460\na m5 \
-             existing geometry m5 [] [] | corner a existing geometry m5 x 0 width 440\npairs 1",
-        ),
-        (
-            "an extent at the least",
-            "a m2 b m2 [] [] | unfilled a x b x m2 100 140 False None 140\npairs 1",
-        ),
-        (
-            "an extent under the least",
-            "a m2 b m2 [] [] | unfilled a x b x m2 100 140 False 135 140\npairs 1",
-        ),
-        (
-            "a cut drawn before",
-            "v via1 existing geometry via1 [] [] | unseparated v via1 x existing geometry via1 y \
-             [array] 250 [] False\npairs 1",
-        ),
-    ]
-    .iter()
-    .map(|(n, t)| (*n, t.to_string()))
-    .collect();
-    assert_eq!(found, expected);
 }
 
 #[test]
@@ -1755,4 +1185,998 @@ fn the_single_cuts_that_a_drawing_makes_are_the_pythons() {
     .map(|(n, t): &(&str, &str)| (*n, t.to_string()))
     .collect();
     assert_eq!(found, expected);
+}
+
+/// Physical inputs to the proof. Native membership is computed from the
+/// original routing, before fills: a fill must not propagate a second hop.
+struct Physical {
+    tech: Tech,
+    graph: Graph,
+    terminals: Ordered<String, Shape>,
+    base: Vec<Shape>,
+    objects: Ordered<String, Object>,
+    places: Places,
+    clustered: Clusters,
+    sources: Ordered<String, String>,
+    continued: Ordered<String, String>,
+    held: Ordered<String, (String, String)>,
+}
+
+impl Physical {
+    fn new(pdk: &str) -> Self {
+        Self {
+            tech: tech(pdk),
+            graph: Graph::default(),
+            terminals: Ordered::new(),
+            base: Vec::new(),
+            objects: Ordered::new(),
+            places: Places::default(),
+            clustered: Clusters::default(),
+            sources: Ordered::new(),
+            continued: Ordered::new(),
+            held: Ordered::new(),
+        }
+    }
+
+    fn pin(&mut self, name: &str, rect: Rect, net: &str) {
+        self.graph.nodes.push(pin(name, name, NativeArea::OFF));
+        self.terminals
+            .insert(name.into(), Shape::new("m1", rect, net));
+    }
+
+    fn proof(&self, original: &[Footprint], fills: &[Footprint]) -> Vec<Lacked> {
+        let joints = native_joints(
+            &self.tech,
+            &self.graph,
+            &self.terminals,
+            original,
+            &self.base,
+        )
+        .expect("native conductors");
+        let all: Vec<Footprint> = original.iter().chain(fills).cloned().collect();
+        let coordinates = [("$zero".into(), 0)].into();
+        let at = |f: &Footprint| f.shape(&coordinates);
+        let one = |a: &Footprint, b: &Footprint| {
+            one_conductor(a, b, &self.continued, &self.sources, &self.held)
+        };
+        let mut cs = Constraints::new(self.tech.grid(), &[], metric::Native);
+        lacks(
+            &self.tech,
+            &mut cs,
+            &all,
+            &self.base,
+            &joints,
+            &self.objects,
+            &self.places,
+            &Asked::default(),
+            &self.clustered,
+            &at,
+            &one,
+        )
+        .expect("physical proof")
+        .0
+    }
+}
+
+fn metal(owner: &str, r: (i64, i64, i64, i64), joins: &[&str]) -> Footprint {
+    fixed_box(owner, "m1", "n", r, joins)
+}
+
+fn named_lack(first: &str, layer: &str, second: &str) -> Lack {
+    Lack {
+        first: first.into(),
+        first_layer: layer.into(),
+        second: second.into(),
+        second_layer: layer.into(),
+        first_fill: String::new(),
+        second_fill: String::new(),
+    }
+}
+
+fn names(found: &[Lacked]) -> Vec<Lack> {
+    found.iter().map(|(lack, _)| lack.clone()).collect()
+}
+
+#[test]
+fn native_identity_follows_touching_metal_and_only_one_routing_hop() {
+    let mut scene = Physical::new("gf180mcuD");
+    scene.pin("a", Rect::new(100, 100, 300, 300), "n");
+    scene.base = vec![
+        Shape::new("m1", Rect::new(0, 0, 1000, 400), "n"),
+        Shape::new("m1", Rect::new(1000, 0, 1400, 2000), "n"),
+    ];
+    let gap = scene.tech.space("m1", None).unwrap() - scene.tech.grid();
+    let run = metal("run", (100, 100, 1400, 400), &["a", "w"]);
+    let pad = metal("w", (600 - gap, 800, 1000 - gap, 1200), &["w"]);
+    let fill = metal("fill", (1000 - gap, 800, 1000, 1200), &["w"]);
+    // B touches A on x=1000: the run's end w joins B through pin a.
+    // The explicit strip covers the pad's entire facing gap to B.
+    assert!(scene.proof(&[run.clone(), pad], &[fill]).is_empty());
+    // Propagation stops after the run. A pad at a second end x still
+    // needs ordinary space from B, despite sharing its net.
+    let second = metal("x", (600 - gap, 800, 1000 - gap, 1200), &["x"]);
+    let on = fixed_box("on", "m2", "n", (100, 100, 1400, 400), &["w", "x"]);
+    let found = scene.proof(&[run, on, second], &[]);
+    assert_eq!(names(&found), vec![named_lack("x", "m1", UNHELD)]);
+    assert!(matches!(&found[0].1, Lacking::Unseparated(u) if u.one_net));
+}
+
+#[test]
+fn an_access_landing_can_join_another_native_piece_only_on_its_layer_and_net() {
+    use graph_rust_proto::ledare::routing::{NativeAccess, native_access};
+    let mut scene = Physical::new("gf180mcuD");
+    scene.pin("p", Rect::new(100, 100, 300, 300), "n");
+    scene.graph.nodes.push(via("land", "m1", "m2", None, None));
+    scene.graph.accesses.push(NativeAccess {
+        name: "escape".into(),
+        pin: "p".into(),
+        landing: "land".into(),
+        side: native_access::Side::UP.into(),
+        ..Default::default()
+    });
+    let gap = scene.tech.space("m1", None).unwrap() - scene.tech.grid();
+    let landing = metal("land", (1600 - gap, 0, 2000 - gap, 400), &["land"]);
+    let bridge = metal("fill", (2000 - gap, 0, 2000, 400), &["land"]);
+    for (layer, net, legal) in [
+        ("m1", "n", true),
+        ("m1", "other", false),
+        ("m2", "n", false),
+    ] {
+        scene.base = vec![
+            Shape::new("m1", Rect::new(0, 0, 1000, 400), "n"),
+            Shape::new(layer, Rect::new(2000, 0, 2400, 400), net),
+        ];
+        let mut routed = landing.clone();
+        routed.layer = layer.into();
+        let mut fill = bridge.clone();
+        fill.layer = layer.into();
+        let found = scene.proof(&[routed], &[fill]);
+        // The escape authorizes a join to all native n/m1 pieces, not to
+        // another net or to metal above that layer, even at the same place.
+        assert_eq!(
+            names(&found),
+            if legal {
+                vec![]
+            } else {
+                vec![
+                    named_lack("land", layer, UNHELD),
+                    named_lack("fill", layer, UNHELD),
+                ]
+            }
+        );
+    }
+}
+
+#[test]
+fn separate_same_net_metal_keeps_space_even_when_a_strip_covers_the_gap() {
+    let mut scene = Physical::new("gf180mcuD");
+    scene
+        .base
+        .push(Shape::new("m1", Rect::new(1000, 0, 1400, 1000), "n"));
+    let space = scene.tech.space("m1", None).unwrap();
+    for gap in [space, space - scene.tech.grid()] {
+        let pad = metal("pad", (600 - gap, 200, 1000 - gap, 600), &["w"]);
+        let found = scene.proof(std::slice::from_ref(&pad), &[]);
+        // No native pin joins this piece: clearance is space, with the
+        // boundary accepted and one grid step under it lacking a proof.
+        assert_eq!(
+            names(&found),
+            optional_lack(gap != space, named_lack("pad", "m1", UNHELD))
+        );
+        if gap < space {
+            let cover = metal("cover", (1000 - gap, 200, 1000, 600), &["w"]);
+            let found = scene.proof(&[pad], &[cover]);
+            assert_eq!(
+                names(&found),
+                vec![
+                    named_lack("pad", "m1", UNHELD),
+                    named_lack("cover", "m1", UNHELD),
+                ]
+            );
+            assert!(
+                found
+                    .iter()
+                    .all(|(_, why)| matches!(why, Lacking::Unseparated(u) if u.one_net))
+            );
+        }
+    }
+}
+
+#[test]
+fn a_joined_gap_needs_actual_coverage_at_and_below_the_minimum_fill_width() {
+    let mut scene = Physical::new("gf180mcuD");
+    scene.pin("c", Rect::new(1100, 100, 1300, 300), "n");
+    scene
+        .base
+        .push(Shape::new("m1", Rect::new(1000, 0, 1400, 2000), "n"));
+    let (space, width, grid) = (
+        scene.tech.space("m1", None).unwrap(),
+        scene.tech.width("m1").unwrap(),
+        scene.tech.grid(),
+    );
+    for across in [width - grid, width] {
+        let gap = space - grid;
+        let pad = metal("pad", (600 - gap, 2000 - across, 1000 - gap, 2400), &["c"]);
+        let found = scene.proof(std::slice::from_ref(&pad), &[]);
+        assert_eq!(names(&found), vec![named_lack("pad", "m1", UNHELD)]);
+        // Facing extent = 2000-(2000-across). Even at the least width,
+        // an absent strip is not coverage. A narrower strip records why
+        // realization cannot fill it legally.
+        assert_eq!(
+            found[0].1,
+            Lacking::Unfilled(Unfilled {
+                first: "pad".into(),
+                first_net: "n".into(),
+                second: UNHELD.into(),
+                second_net: "n".into(),
+                layer: "m1".into(),
+                gap,
+                space,
+                fill: false,
+                across: (across < width).then_some(across),
+                least: width,
+            })
+        );
+        // A broad same-net rectangle covers the entire strip, including
+        // both ends. Coverage of the union is sufficient at either extent.
+        let cover = metal("over", (0, 0, 1400, 2400), &["c"]);
+        assert!(scene.proof(&[pad], &[cover]).is_empty());
+    }
+}
+
+#[test]
+fn an_unfilled_gap_at_a_fill_names_each_of_its_objects_in_order() {
+    let scene = Physical::new("sky130A");
+    let mut fill = fixed_box("fill", "m2", "n", (0, 0, 500, 500), &["j"]);
+    fill.of = vec!["p".into(), "q".into()];
+    let b = fixed_box("b", "m2", "n", (600, 0, 1100, 500), &["j"]);
+    let found = scene.proof(&[fill, b], &[]);
+    // The gap is 600-500=100 < m2 space; its common 500 nm extent
+    // exceeds the least width. No metal covers it. The fill's p and q
+    // each get the same unfilled reason, marked with its fill's name.
+    let expected: Vec<_> = ["p", "q"]
+        .into_iter()
+        .map(|owner| {
+            (
+                Lack {
+                    first_fill: "fill".into(),
+                    ..named_lack(owner, "m2", "b")
+                },
+                Lacking::Unfilled(Unfilled {
+                    first: "fill".into(),
+                    first_net: "n".into(),
+                    second: "b".into(),
+                    second_net: "n".into(),
+                    layer: "m2".into(),
+                    gap: 100,
+                    space: scene.tech.space("m2", None).unwrap(),
+                    fill: true,
+                    across: None,
+                    least: scene.tech.width("m2").unwrap(),
+                }),
+            )
+        })
+        .collect();
+    assert_eq!(found, expected);
+}
+
+#[test]
+fn a_gap_beside_a_fill_reports_its_objects_before_the_next_gap() {
+    let scene = Physical::new("gf180mcuD");
+    let width = scene.tech.width("m1").unwrap();
+    let gap = scene.tech.space("m1", None).unwrap() - scene.tech.grid();
+    let mut fill = metal("fill.uv", (1000, 0, 1000 + gap, 1000), &["j"]);
+    fill.of = vec!["u".into(), "v".into()];
+    let original = vec![
+        metal("u", (0, 0, 1000, 1000), &["j"]),
+        metal("v", (1000 + gap, 0, 2000 + gap, 1000), &["j"]),
+        fill,
+        metal("uw", (1000 - width, -gap, 1000, 0), &["j"]),
+        metal("vw", (1000 + gap, -gap, 1000 + gap + width, 0), &["j"]),
+        metal(
+            "w",
+            (1000 - width, -gap - 400, 1000 + gap + width, -gap),
+            &["j"],
+        ),
+    ];
+    let found = scene.proof(&original, &[]);
+    // The u-v strip and both downward strips are filled. The remaining
+    // hole faces fill.uv and w, then uw and vw; fills aren't filled again.
+    assert_eq!(
+        names(&found),
+        vec![
+            Lack {
+                first_fill: "fill.uv".into(),
+                ..named_lack("u", "m1", "w")
+            },
+            Lack {
+                first_fill: "fill.uv".into(),
+                ..named_lack("v", "m1", "w")
+            },
+            named_lack("uw", "m1", "vw"),
+        ]
+    );
+    assert!(matches!(&found[0].1, Lacking::Unfilled(u) if u.fill && u.gap == gap));
+}
+
+#[test]
+fn a_native_fill_does_not_propagate_conductor_identity_to_a_second_hop() {
+    let mut scene = Physical::new("gf180mcuD");
+    scene.pin("a", Rect::new(3600, 0, 3900, 400), "n");
+    scene.pin("c", Rect::new(-800, -2000, -300, -1500), "n");
+    let (width, gap) = (
+        scene.tech.width("m1").unwrap(),
+        scene.tech.space("m1", None).unwrap() - scene.tech.grid(),
+    );
+    scene.base = vec![Shape::new("m1", Rect::new(0, 0, 4000, 400), "n")];
+    let original = vec![
+        metal(
+            "f",
+            (3600, 200, 3600 + width, 400 + gap + width),
+            &["a", "n"],
+        ),
+        metal(
+            "g",
+            (-gap - width, 400 + gap, 3600 + width, 400 + gap + width),
+            &["n", "m"],
+        ),
+        metal(
+            "h",
+            (-gap - width, -2000, -gap, 400 + gap + width),
+            &["m", "c"],
+        ),
+    ];
+    let mut fill = metal("fill.g", (0, 400, 3600 + width, 400 + gap), &["n", "m"]);
+    fill.of = vec!["g".into()];
+    let found = scene.proof(&original, &[fill]);
+    // f adds n to the piece through a. g shares n; h shares only m, so
+    // it remains separate from native metal, despite touching g's fill.
+    assert_eq!(
+        names(&found),
+        vec![
+            Lack {
+                second_fill: "fill.g".into(),
+                ..named_lack("h", "m1", "g")
+            },
+            named_lack("h", "m1", UNHELD),
+        ]
+    );
+    assert!(matches!(&found[0].1, Lacking::Unfilled(u)
+        if u.gap == gap && u.across == Some(gap) && u.fill));
+    assert!(matches!(&found[1].1, Lacking::Unseparated(u) if u.one_net));
+}
+
+#[test]
+fn diagonal_gaps_and_necks_are_checked_on_the_merged_metal() {
+    let scene = Physical::new("gf180mcuD");
+    let (width, space) = (
+        scene.tech.width("m1").unwrap(),
+        scene.tech.space("m1", None).unwrap(),
+    );
+    // The 3-4-5 boundary passes exactly at space; one grid step below fails.
+    let (x, y) = (3 * space / 5, 4 * space / 5);
+    assert_eq!(x * x + y * y, space * space);
+    for (dx, dy, lacking) in [
+        (x, y, false),
+        (x - scene.tech.grid(), y - scene.tech.grid(), true),
+    ] {
+        let found = scene.proof(
+            &joined_pair((1000 + dx, 1000 + dy, 2000 + dx, 2000 + dy)),
+            &[],
+        );
+        assert_eq!(
+            names(&found),
+            optional_lack(lacking, named_lack("u", "m1", "v"))
+        );
+        if lacking {
+            assert!(
+                matches!(&found[0].1, Lacking::Corner(c) if c.kind == CornerKind::Space && c.figure == space)
+            );
+        }
+    }
+    let (ox, oy) = (width / 2, width / 4);
+    for (x, y, cover, lacking) in [
+        (ox, oy, false, true),
+        (ox, oy, true, false),
+        (width, width, false, false),
+    ] {
+        let mut original = joined_pair((1000 - x, 1000 - y, 2000 - x, 2000 - y));
+        if cover {
+            original.push(metal(
+                "cover",
+                (1000 - x - width, 1000 - y, 1000 - x, 1000 + width),
+                &["j"],
+            ));
+        }
+        let found = scene.proof(&original, &[]);
+        // Concave corners across the junction are sqrt(x²+y²) apart,
+        // below width for (width/2,width/4), above it for (width,width).
+        assert_eq!(
+            names(&found),
+            optional_lack(lacking, named_lack("u", "m1", "v"))
+        );
+        if lacking {
+            assert!(
+                matches!(&found[0].1, Lacking::Corner(c) if c.kind == CornerKind::Width && c.figure == width)
+            );
+        }
+    }
+    // Moving a concave corner by a small square changes the union's neck.
+    // Its corners remain sqrt((ox-grid)²+(oy+grid)²) < width apart.
+    let grid = scene.tech.grid();
+    let x = 1000 - ox + grid;
+    let y = 1000 + grid;
+    let mut merged = joined_pair((1000 - ox, 1000 - oy, 2000 - ox, 2000 - oy));
+    merged.push(metal("w", (x - width, y - width, x, y), &["j"]));
+    let found = scene.proof(&merged, &[]);
+    assert_eq!(names(&found), vec![named_lack("v", "m1", "u")]);
+    assert!(matches!(&found[0].1, Lacking::Corner(c) if c.kind == CornerKind::Width));
+    // A point contact has zero exterior space and zero interior width;
+    // these are two distinct ordered diagnostics for the same owners.
+    let found = scene.proof(&joined_pair((1000, 1000, 2000, 2000)), &[]);
+    assert_eq!(names(&found), vec![named_lack("u", "m1", "v"); 2]);
+    assert_eq!(
+        found
+            .iter()
+            .map(|(_, why)| match why {
+                Lacking::Corner(c) => (c.kind, c.distance, c.figure),
+                _ => panic!("a corner"),
+            })
+            .collect::<Vec<_>>(),
+        vec![(CornerKind::Space, 0, space), (CornerKind::Width, 0, width)]
+    );
+}
+
+#[test]
+fn old_cuts_never_authorize_a_join_and_keep_the_selected_array_clearance() {
+    let mut scene = Physical::new("gf180mcuD");
+    let cut = scene
+        .tech
+        .pdk()
+        .layout
+        .cuts
+        .iter()
+        .find(|c| c.name == "via1")
+        .unwrap();
+    let (size, space) = (cut.size_nm, cut.space_nm);
+    scene.base = vec![Shape::new("via1", Rect::new(0, 0, size, size), "n")];
+    // Even a purported pin on the old cut cannot merge it with a routed
+    // cut: only conductors carry native joints. Test overlap, just under
+    // ordinary cut space, its boundary, then the stronger array boundary.
+    scene.graph.nodes.push(pin("p", "p", NativeArea::OFF));
+    scene.terminals.insert("p".into(), scene.base[0].clone());
+    for (array, same_net) in [(false, true), (true, true), (true, false)] {
+        scene.base[0].net = if same_net { "n" } else { "other" }.into();
+        let required = if array {
+            space + 2 * scene.tech.grid()
+        } else {
+            space
+        };
+        if array {
+            scene
+                .clustered
+                .gaps
+                .insert("via1".into(), (required, required.into()));
+            scene.clustered.before.insert(
+                ("v".into(), "via1".into()),
+                results::Before {
+                    holders: BTreeSet::from([UNHELD.into()]),
+                    crowded: false,
+                },
+            );
+        }
+        for gap in [-size, required - scene.tech.grid(), required] {
+            let f = fixed_box(
+                "v",
+                "via1",
+                "n",
+                (size + gap, 0, 2 * size + gap, size),
+                &["p"],
+            );
+            let found = scene.proof(&[f], &[]);
+            assert_eq!(
+                names(&found),
+                optional_lack(gap < required, named_lack("v", "via1", UNHELD))
+            );
+            if gap < required {
+                assert!(matches!(&found[0].1, Lacking::Unseparated(u)
+                    if u.one_net == same_net && u.by == if array { By::Array } else { By::None }
+                    && u.gap == if array { required } else { 0 }));
+            }
+        }
+    }
+}
+
+#[test]
+fn plate_obstacles_require_enclosure_and_reserve_extra_space_only_for_other_nets() {
+    let mut scene = Physical::new("sky130A");
+    scene.base = vec![Shape::new("capm", Rect::new(0, 0, 2000, 2000), "c")];
+    for (layer, r, legal) in [
+        ("poly", (500, 500, 1500, 1500), false),
+        ("m1", (-500, -500, 2500, 2500), true),
+    ] {
+        let found = scene.proof(&[fixed_box("route", layer, "n", r, &[])], &[]);
+        // The top plate projects onto the route's layer. Straddling the
+        // projection is forbidden; enclosing all four edges is permitted.
+        assert_eq!(
+            names(&found),
+            optional_lack(!legal, named_lack("route", layer, UNHELD))
+        );
+        if !legal {
+            assert!(
+                matches!(&found[0].1, Lacking::Unseparated(u) if u.by == By::TopPlate && !u.one_net)
+            );
+        }
+    }
+    scene
+        .base
+        .push(Shape::new("m3", Rect::new(-500, -500, 2500, 2500), "n"));
+    for (net, required) in [
+        ("n", scene.tech.space("m3", None).unwrap()),
+        ("other", 1200),
+    ] {
+        for gap in [required - scene.tech.grid(), required] {
+            let f = fixed_box("route", "m3", net, (2500 + gap, 0, 3000 + gap, 500), &[]);
+            let found = scene.proof(&[f], &[]);
+            // A bottom plate's 1200 nm exclusion applies to other nets;
+            // a disconnected piece of its own net keeps ordinary m3 space.
+            assert_eq!(
+                names(&found),
+                optional_lack(gap != required, named_lack("route", "m3", UNHELD))
+            );
+            if gap < required {
+                assert!(matches!(&found[0].1, Lacking::Unseparated(u)
+                if u.by == if net == "n" { By::None } else { By::BottomPlate }));
+            }
+        }
+    }
+    // GF's top metal has different width and space. At a point contact
+    // both checks report their own rule, rather than copying one figure.
+    let gf = Physical::new("gf180mcuD");
+    let found = gf.proof(
+        &[
+            fixed_box("u", "m5", "n", (0, 0, 1000, 1000), &["j"]),
+            fixed_box("v", "m5", "n", (1000, 1000, 2000, 2000), &["j"]),
+        ],
+        &[],
+    );
+    assert_eq!(
+        found
+            .iter()
+            .map(|(_, why)| match why {
+                Lacking::Corner(c) => (c.kind, c.figure),
+                _ => panic!("a corner"),
+            })
+            .collect::<Vec<_>>(),
+        vec![(CornerKind::Space, 460), (CornerKind::Width, 440)]
+    );
+}
+
+#[test]
+fn the_report_names_the_smallest_containing_holder_then_its_native_order_or_name() {
+    let mut scene = Physical::new("gf180mcuD");
+    scene.base = vec![Shape::new("m1", Rect::new(0, 0, 400, 400), "other")];
+    for (name, r) in [
+        ("large", Rect::new(-100, -100, 500, 500)),
+        ("z", Rect::new(0, 0, 400, 400)),
+        ("a", Rect::new(0, 0, 400, 400)),
+        ("tiny", Rect::new(0, 0, 100, 100)),
+    ] {
+        scene.objects.insert(name.into(), Object::of(r));
+    }
+    let f = metal("route", (0, 0, 400, 400), &[]);
+    // tiny cannot contain the shape. a and z tie at 400² < 600², so
+    // their names decide unless native places give z the earlier role.
+    assert_eq!(
+        names(&scene.proof(std::slice::from_ref(&f), &[])),
+        vec![named_lack("route", "m1", "a")]
+    );
+    scene
+        .places
+        .native
+        .insert("z".into(), (0, 2, (0, 0, 400, 400), 0));
+    scene
+        .places
+        .native
+        .insert("a".into(), (0, 3, (0, 0, 400, 400), 0));
+    assert_eq!(
+        names(&scene.proof(&[f], &[])),
+        vec![named_lack("route", "m1", "z")]
+    );
+    // Once the smaller containing candidates are absent, the larger
+    // container wins; the tiny non-container still cannot hold the shape.
+    let large = scene.objects.get("large").unwrap().clone();
+    let tiny = scene.objects.get("tiny").unwrap().clone();
+    scene.objects = Ordered::new();
+    scene.objects.insert("large".into(), large);
+    scene.objects.insert("tiny".into(), tiny);
+    assert_eq!(
+        names(&scene.proof(&[metal("route", (0, 0, 400, 400), &[])], &[])),
+        vec![named_lack("route", "m1", "large")]
+    );
+    // Without a containing object, an overlapping old shape remains a
+    // public lack against existing geometry; completion cannot invent one.
+    scene.objects = Ordered::new();
+    assert_eq!(
+        names(&scene.proof(&[metal("route", (0, 0, 400, 400), &[])], &[])),
+        vec![named_lack("route", "m1", UNHELD)]
+    );
+}
+
+#[test]
+fn only_facing_layers_contribute_ordered_lacks_including_contact_and_tap() {
+    let mut scene = Physical::new("gf180mcuD");
+    let footprints: Vec<_> = [
+        ("rail", "m1"),
+        ("top", "m2"),
+        ("cut", "contact"),
+        ("tap", "tap"),
+        ("wire", "m1"),
+    ]
+    .into_iter()
+    .map(|(owner, layer)| fixed_box(owner, layer, owner, (0, 0, 400, 400), &[]))
+    .collect();
+    let found = scene.proof(&footprints, &[]);
+    // m1 faces m1; CO.8 spaces a contact from a tap. m2 faces neither
+    // m1 nor the contact/tap. List order is the input pair order.
+    assert_eq!(
+        names(&found),
+        vec![
+            named_lack("rail", "m1", "wire"),
+            Lack {
+                second_layer: "tap".into(),
+                ..named_lack("cut", "contact", "tap")
+            }
+        ]
+    );
+    // Pair the three routed metals against native shapes too: nwell faces none,
+    // m1 faces each routed m1, and m2 faces only the routed m2. Native
+    // shapes are unnamed here, so their reported owner is UNHELD.
+    scene.base = ["m1", "nwell", "m2"]
+        .into_iter()
+        .map(|layer| Shape::new(layer, Rect::new(0, 0, 400, 400), "native"))
+        .collect();
+    let mut expected = vec![named_lack("rail", "m1", "wire")];
+    expected.extend([
+        named_lack("rail", "m1", UNHELD),
+        named_lack("top", "m2", UNHELD),
+        named_lack("wire", "m1", UNHELD),
+    ]);
+    let found = scene.proof(
+        &[
+            footprints[0].clone(),
+            footprints[1].clone(),
+            footprints[4].clone(),
+        ],
+        &[],
+    );
+    assert_eq!(names(&found), expected);
+    assert!(
+        found[1..]
+            .iter()
+            .all(|(_, why)| matches!(why, Lacking::Unseparated(u) if !u.one_net))
+    );
+}
+
+/// Feasible points with a deliberately false optimality claim: maximize
+/// the requested expression but label that feasible value its minimum.
+#[derive(Clone)]
+struct Overclaim;
+
+impl metric::Solver for Overclaim {
+    fn minimize(
+        &mut self,
+        rows: &cpsat::Rows<'_>,
+        objective: &cpsat::Objective<'_>,
+        hint: &[i64],
+        budget: f64,
+    ) -> Result<cpsat::Solution, cpsat::Fault> {
+        let costs: Vec<_> = objective.costs.iter().map(|c| -c).collect();
+        let mut answer = cpsat::minimize(
+            rows,
+            &cpsat::Objective {
+                columns: objective.columns,
+                costs: &costs,
+            },
+            hint,
+            budget,
+        )?;
+        answer.objective = -answer.objective;
+        Ok(answer)
+    }
+    fn solve(
+        &mut self,
+        rows: &cpsat::Rows<'_>,
+        levels: &cpsat::Levels<'_>,
+        budget: f64,
+    ) -> Result<cpsat::Solved, cpsat::Fault> {
+        cpsat::solve(rows, levels, budget)
+    }
+    fn narrow(
+        &mut self,
+        rows: &cpsat::Rows<'_>,
+        budget: f64,
+    ) -> Result<cpsat::Conflict, cpsat::Fault> {
+        cpsat::narrow(rows, budget)
+    }
+}
+
+#[test]
+fn an_overclaiming_solver_cannot_prove_clearance_missing_at_the_chosen_point() {
+    let t = tech("gf180mcuD");
+    let a = placing::at(
+        "a",
+        "a",
+        &Shape::new("m2", Rect::new(0, 0, 500, 500), "a"),
+        BTreeSet::new(),
+    );
+    let b = placing::at(
+        "b",
+        "b",
+        &Shape::new("m2", Rect::new(0, 0, 500, 500), "b"),
+        BTreeSet::new(),
+    );
+    let mut cs = Constraints::new(t.grid(), &[], Overclaim);
+    for v in ["a.x", "a.y", "b.x", "b.y"] {
+        cs.add("$zero", v, 0, "lower box edge", &[], "").unwrap();
+        cs.add(v, "$zero", -10000, "upper box edge", &[], "")
+            .unwrap();
+    }
+    cs.summed(
+        &[("a.x".into(), 1), ("b.x".into(), 1)],
+        10000,
+        "box sum",
+        &[],
+    )
+    .unwrap();
+    cs.solve().unwrap();
+    // The real minimum of b.x-a.x is -10000. This solver returns +10000,
+    // a feasible point but a false lower bound, large enough for clearance.
+    assert_eq!(cs.bound("a.x", "b.x").unwrap(), Some(10000));
+    for (x, legal) in [(0, false), (5000, true)] {
+        let coordinates = [
+            ("a.x".into(), (10000 - x) / 2),
+            ("a.y".into(), 0),
+            ("b.x".into(), (10000 + x) / 2),
+            ("b.y".into(), 0),
+        ]
+        .into();
+        let found = check_separation(
+            &t,
+            &mut cs,
+            &a,
+            &b,
+            &|f| f.shape(&coordinates),
+            &Separation::default(),
+        )
+        .unwrap();
+        // At x=0 rectangles coincide; no claimed bound can prove them
+        // apart there. x=5000 is the separated control for the same solver.
+        assert_eq!(
+            names(&found),
+            optional_lack(!legal, named_lack("a", "m2", "b"))
+        );
+    }
+}
+
+#[test]
+fn a_rail_holds_a_vias_pad_only_on_the_rails_layer() {
+    let mut m = first("gf180mcuD");
+    rail_rows(&mut m, -200, 200);
+    let req = request(&m);
+    let mut scene = Physical::new("gf180mcuD");
+    scene.graph.nodes = vec![
+        pin("r", "tap.rail", NativeArea::OFF),
+        via("v", "m1", "m2", Some("r"), None),
+    ];
+    scene.terminals.insert(
+        "r".into(),
+        Shape::new("m1", Rect::new(-1000, -200, 1000, 200), "n"),
+    );
+    scene.sources.insert("r".into(), "tap.rail".into());
+    for layer in ["m1", "m2"] {
+        let footprints = [
+            fixed_box("v", layer, "n", (0, 0, 400, 400), &["v"]),
+            fixed_box("wire", layer, "n", (0, 0, 400, 400), &["r"]),
+        ];
+        scene.held = held(
+            &req,
+            &scene.graph,
+            &scene.terminals,
+            &scene.sources,
+            &footprints,
+            &Ordered::new(),
+        );
+        // The m1 pad is held by the rail, as is wire through r. The m2
+        // rectangles overlap too, but the rail supplies no join on m2.
+        assert_eq!(
+            names(&scene.proof(&footprints, &[])),
+            optional_lack(layer != "m1", named_lack("v", "m2", "wire"))
+        );
+    }
+    // A held m1 pad cannot authorize a join to another shape's m2 pad.
+    // These layers do not physically face, so a separation lack alone
+    // cannot distinguish this negative identity control.
+    let a = metal("v", (0, 0, 400, 400), &["v"]);
+    let b = fixed_box("wire", "m2", "n", (0, 0, 400, 400), &["r"]);
+    assert!(!one_conductor(
+        &a,
+        &b,
+        &scene.continued,
+        &scene.sources,
+        &scene.held
+    ));
+}
+
+#[test]
+fn a_rail_continuation_holds_its_end_pad_through_the_half_width_boundary() {
+    let mut m = first("sky130A");
+    rail_rows(&mut m, -170, 170);
+    let req = request(&m);
+    let mut scene = Physical::new("sky130A");
+    scene.pin("r", Rect::new(-1000, -170, 1000, 170), "n");
+    scene.graph.nodes.extend([
+        via("end", "m1", "m2", None, None),
+        via("direct", "m1", "m2", Some("r"), None),
+    ]);
+    scene
+        .graph
+        .segments
+        .push(segment("c", "m1", "r", "end", RIGHT, 340, true));
+    scene.sources.insert("r".into(), "tap.rail".into());
+    scene.continued.insert("c".into(), "tap.rail".into());
+    // A 340 nm continuation covers a centered end pad through half=170,
+    // including equality. A larger pad adds metal beyond the rail; a via
+    // directly on the rail pin is held independently of the continuation.
+    for half in [100, 170, 200] {
+        for (owner, layer, is_held) in [
+            ("end", "m1", half <= 340 / 2),
+            ("direct", "m1", true),
+            ("end", "m2", false),
+        ] {
+            let pad = fixed_box(owner, layer, "n", (-half, -half, half, half), &[]);
+            let wire = fixed_box("wire", layer, "n", (-half, -half, half, half), &["r"]);
+            scene.held = held(
+                &req,
+                &scene.graph,
+                &scene.terminals,
+                &scene.sources,
+                &[pad.clone(), wire.clone()],
+                &scene.continued,
+            );
+            for pair in [[pad.clone(), wire.clone()], [wire, pad]] {
+                assert_eq!(
+                    names(&scene.proof(&pair, &[])),
+                    optional_lack(!is_held, named_lack(&pair[0].owner, layer, &pair[1].owner)),
+                    "{owner} {layer}, half={half}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn conductor_identity_needs_an_owner_joint_or_the_matching_continuation_source() {
+    let mut scene = Physical::new("gf180mcuD");
+    scene.sources.insert("r".into(), "rail".into());
+    scene.sources.insert("p".into(), "other".into());
+    scene.continued.insert("c".into(), "rail".into());
+    for (a, b, joined) in [
+        (
+            metal("same", (0, 0, 400, 400), &[]),
+            metal("same", (0, 0, 400, 400), &[]),
+            true,
+        ),
+        (
+            metal("a", (0, 0, 400, 400), &["j"]),
+            metal("b", (0, 0, 400, 400), &["j"]),
+            true,
+        ),
+        (
+            metal("c", (0, 0, 400, 400), &[]),
+            metal("wire", (0, 0, 400, 400), &["r"]),
+            true,
+        ),
+        (
+            metal("c", (0, 0, 400, 400), &[]),
+            metal("wire", (0, 0, 400, 400), &["p"]),
+            false,
+        ),
+        (
+            metal("e", (0, 0, 400, 400), &[]),
+            metal("wire", (0, 0, 400, 400), &["r"]),
+            false,
+        ),
+        (
+            metal("a", (0, 0, 400, 400), &[]),
+            metal("b", (0, 0, 400, 400), &[]),
+            false,
+        ),
+        // One owner also joins its shapes across facing layers, even
+        // with distinct net labels; contact/tap has a real spacing rule.
+        (
+            fixed_box("same", "contact", "a", (0, 0, 400, 400), &[]),
+            fixed_box("same", "tap", "b", (0, 0, 400, 400), &[]),
+            true,
+        ),
+    ] {
+        for pair in [[a.clone(), b.clone()], [b, a]] {
+            let found = scene.proof(&pair, &[]);
+            // Coincident rectangles have no gap to fill, and cannot be
+            // separated. Only an explicit conductor identity permits them.
+            assert_eq!(
+                names(&found),
+                optional_lack(!joined, named_lack(&pair[0].owner, "m1", &pair[1].owner))
+            );
+            if !joined {
+                assert!(matches!(&found[0].1, Lacking::Unseparated(u) if u.one_net));
+            }
+        }
+    }
+    let space = scene.tech.space("m2", None).unwrap();
+    for gap in [space - scene.tech.grid(), space] {
+        let a = fixed_box("a", "m2", "a", (0, 0, 400, 400), &[]);
+        let b = fixed_box("b", "m2", "b", (400 + gap, 0, 800 + gap, 400), &[]);
+        let found = scene.proof(&[a, b], &[]);
+        assert_eq!(
+            names(&found),
+            optional_lack(gap < space, named_lack("a", "m2", "b"))
+        );
+        if gap < space {
+            assert!(matches!(&found[0].1, Lacking::Unseparated(u) if !u.one_net));
+        }
+    }
+}
+
+#[test]
+fn a_native_point_contact_reports_space_and_width_against_its_holder() {
+    for (pdk, layer) in [("sky130A", "m1"), ("gf180mcuD", "m5")] {
+        let mut scene = Physical::new(pdk);
+        scene.graph.nodes.push(pin("p", "p", NativeArea::OFF));
+        scene.terminals.insert(
+            "p".into(),
+            Shape::new(layer, Rect::new(1100, 1100, 1300, 1300), "n"),
+        );
+        let native = Rect::new(1000, 1000, 2000, 2000);
+        scene.base.push(Shape::new(layer, native, "n"));
+        scene.objects.insert("native".into(), Object::of(native));
+        let route = fixed_box("route", layer, "n", (0, 0, 1000, 1000), &["p"]);
+        let found = scene.proof(&[route], &[]);
+        // The union meets only at (1000,1000): exterior space and interior
+        // width are both zero. Native membership avoids a separate spacing
+        // lack; both corner diagnostics must name the native holder.
+        let expected: Vec<_> = [
+            (CornerKind::Space, scene.tech.space(layer, None).unwrap()),
+            (CornerKind::Width, scene.tech.width(layer).unwrap()),
+        ]
+        .into_iter()
+        .map(|(kind, figure)| {
+            (
+                named_lack("route", layer, "native"),
+                Lacking::Corner(Corner {
+                    first: "route".into(),
+                    second: "native".into(),
+                    layer: layer.into(),
+                    net: "n".into(),
+                    distance: 0,
+                    kind,
+                    figure,
+                }),
+            )
+        })
+        .collect();
+        assert_eq!(found, expected, "{pdk} {layer}");
+    }
+}
+
+fn optional_lack(lacking: bool, lack: Lack) -> Vec<Lack> {
+    std::iter::once(lack).filter(|_| lacking).collect()
+}
+
+/// Two pads on one conductor; the lower square fixes the geometric origin.
+fn joined_pair(r: (i64, i64, i64, i64)) -> Vec<Footprint> {
+    vec![
+        metal("u", (0, 0, 1000, 1000), &["j"]),
+        metal("v", r, &["j"]),
+    ]
 }
