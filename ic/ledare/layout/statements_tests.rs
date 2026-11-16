@@ -883,6 +883,72 @@ fn a_spacing_from_its_own_shield_is_refused() {
 }
 
 #[test]
+fn width_conflicts_name_the_shared_nets_and_first_conflicting_statement() {
+    let tech = tech("sky130A");
+    let own = width(&["z", "a", "z"], 600, &[]);
+    let first = Stated::Widened(width(&["z", "b", "a", "z"], 875, &[]));
+    let later = Stated::Widened(width(&["a"], 900, &[]));
+    let nets = BTreeSet::from(["a", "b", "z"]);
+    // The intersection is {a,z}, sorted and unique. The first conflicting
+    // statement wins (875 / 1000 = 0.875 um), not the later 0.9 um width.
+    assert_eq!(
+        block_width_problem(&tech, &own, &[first, later], &nets, "blk").as_deref(),
+        Some(
+            "width((\"z\", \"a\", \"z\"), 600): a and z are already 0.875 um wide \
+              (width((\"z\", \"b\", \"a\", \"z\"), 875)): a net's wires are one width"
+        )
+    );
+    // Validation of layers precedes unknown nets, which precede conflicts.
+    let invalid = width(&["missing"], 600, &["via1"]);
+    assert_eq!(
+        block_width_problem(&tech, &invalid, &[], &nets, "blk").as_deref(),
+        Some(
+            "width(\"missing\", 600, layers=\"via1\"): via1 is a cut, not a metal; \
+              a width sizes m2, m3, m4, m5"
+        )
+    );
+    let unknown = width(&["z", "a", "z"], 600, &[]);
+    assert_eq!(
+        block_width_problem(
+            &tech,
+            &unknown,
+            &[Stated::Widened(width(&["a"], 900, &[]))],
+            &BTreeSet::from(["b"]),
+            "blk"
+        )
+        .as_deref(),
+        Some("width((\"z\", \"a\", \"z\"), 600): a and z are not nets of blk")
+    );
+}
+
+#[test]
+fn spacing_from_a_shield_is_relevant_to_either_statement_in_either_orientation() {
+    let shield = shielded("a", "vss");
+    for (a, b) in [(["a"], ["vss"]), (["vss"], ["a"])] {
+        let apart = spacing(&a, &b, 2);
+        let all = [shield.clone(), apart.clone()];
+        // Even twice the least narrows the shield's promised room, before
+        // three times contradicts it. Both orientations and either member
+        // of the pair must find the same first contradiction.
+        let words = format!(
+            "{apart}: vss shields a (shield(\"a\", by=\"vss\")) within room for another wire of it, \
+             which a spacing of the two contradicts once it asks for that room (from 3 times the \
+             least spacing, where a layer's wires are as wide as its spacing) and short of it \
+             narrows: state one or the other"
+        );
+        assert_eq!(spaced_from_shield(&shield, &all), Some(words.clone()));
+        assert_eq!(spaced_from_shield(&apart, &all), Some(words));
+        // An existing contradiction doesn't refuse an unrelated statement.
+        assert_eq!(spaced_from_shield(&shielded("b", "vss"), &all), None);
+    }
+    for apart in [spacing(&["a"], &["x"], 2), spacing(&["x"], &["vss"], 2)] {
+        // Both the shielded net and its shield have to occur, on opposite
+        // sides. Matching just one of them must not refuse this pair.
+        assert_eq!(spaced_from_shield(&shield, &[shield.clone(), apart]), None);
+    }
+}
+
+#[test]
 fn the_same_metal_is_of_a_matched_group_that_asks_for_it() {
     let module = block();
     let check = |frozen, statement: SameMetal| {
@@ -944,6 +1010,54 @@ fn generated_shapes_are_on_the_pdks_layers_and_the_blocks_nets() {
             expected
         );
     }
+}
+
+#[test]
+fn finished_and_generated_checks_report_the_first_rule() {
+    let tech = tech("sky130A");
+    let module = block();
+    // Frozen is tested before width layers/nets or matched membership.
+    assert_eq!(
+        routed_width_problem(
+            &tech,
+            &module,
+            "blk",
+            true,
+            &[],
+            &width(&["missing"], 1, &["nope"])
+        )
+        .as_deref(),
+        Some("width(\"missing\", 1, layers=\"nope\"): blk is finished")
+    );
+    assert_eq!(
+        block_same_metal_problem(
+            &module,
+            "blk",
+            true,
+            &same(&["missing", "M1"], Coverage::Equal)
+        )
+        .as_deref(),
+        Some("same_metal(\"missing\", \"M1\", coverage=\"equal\"): blk is finished")
+    );
+    let Stated::Spaced(apart) = spacing(&["a"], &["vss"], 2) else {
+        unreachable!()
+    };
+    // Without frozen, this pair would contradict a's shield.
+    assert_eq!(
+        routed_spacing_problem("blk", true, &[shielded("a", "vss")], &apart).as_deref(),
+        Some("spacing(\"a\", \"vss\", times=2): blk is finished")
+    );
+    // The layer is checked before the net: both are deliberately absent.
+    assert_eq!(
+        generated_problem(
+            &tech,
+            &module,
+            "blk",
+            &shape("nope", rect(0, 0, 1, 1), "missing")
+        )
+        .as_deref(),
+        Some("sky130A has no layer 'nope'")
+    );
 }
 
 #[test]
@@ -1695,6 +1809,49 @@ fn a_column_between_named_with_a_space_is_refused() {
     );
 }
 
+#[test]
+fn a_neighbouring_layers_space_is_refused_even_when_its_net_has_none() {
+    let tech = tech("sky130A");
+    let statement = Shielded {
+        net: "a".into(),
+        by: "vss".into(),
+    };
+    let shapes = flanked(300, 300, &[]);
+    let column = "shield(\"a\", by=\"vss\"): a's m3 column at x = 0.15 um";
+    // This check takes already identified neighbour columns and landed
+    // shield indices: [0,300] is flanked at [-600,-300] and [600,900].
+    // The neighbour [350,550] stands wholly in the right gap, only over
+    // y=[1000,2500]. Its name has no space: only the layer triggers refusal.
+    let check = |layer| {
+        unshielded(
+            &tech,
+            &statement,
+            "m3",
+            &[shapes[0].rect],
+            &[(layer, "bc", rect(350, 1000, 550, 2500))],
+            &shapes,
+            &BTreeSet::from([1, 2]),
+        )
+    };
+    assert_eq!(
+        check("m 4"),
+        Err(Unshielded::Refused(format!(
+            "{column} has 'bc''s 'm 4' column between it and vss's m3 on its right, \
+         from y = 1 to 2.5 um: a name with a space, which the shields' check doesn't take"
+        )))
+    );
+    // Only ASCII space is forbidden here; ordinary and tabbed layer
+    // names use the normal diagnostic, with the same geometric span.
+    for layer in ["m4", "m\t4"] {
+        assert_eq!(
+            check(layer).expect("no space"),
+            [format!(
+                "{column} has bc's {layer} column between it and vss's m3 on its right, from y = 1 to 2.5 um"
+            )]
+        );
+    }
+}
+
 /// Statements as Python holds them, of any values, each with the words of
 /// statements.py's `stated_problem` and `__str__`, or of the TypeError
 /// that they raise; but of what the Python passes and no record holds,
@@ -2304,6 +2461,300 @@ mod as_written {
                 (value.repr().ok(), value.text().ok()),
                 (Some(repr.to_string()), Some(text.to_string()))
             );
+        }
+    }
+
+    fn refused_by_rule(statement: Written, words: &str) {
+        // `checked` returns the rule's words separately from the statement's
+        // text. The text/formatting cases above hold the latter contract.
+        let Err(refusal) = checked_record(&statement) else {
+            panic!("expected refusal: {statement:?}");
+        };
+        assert!(refusal.of_text);
+        assert_eq!(refusal.words, words, "{statement:?}");
+    }
+
+    fn checked_record(statement: &Written) -> Result<Option<Stated>, Refusal> {
+        super::checked(statement).expect("these values perform no raising operation")
+    }
+
+    #[test]
+    fn the_width_and_spacing_minima_include_their_boundary() {
+        // A width is positive; a spacing multiplies the least by at least
+        // two. Include both neighbours of each threshold: `<` in place of
+        // `<=`, or requiring strictly more than the minimum, changes one.
+        for nm in [-1, 0, 1, 2] {
+            let statement = widened(t(&[s("a")]), Value::Int(nm), t(&[]));
+            if nm <= 0 {
+                refused_by_rule(
+                    statement,
+                    &format!("{nm}: a width is a whole number of nm, more than 0"),
+                );
+            } else {
+                assert_eq!(
+                    typed(&statement),
+                    Ok(Stated::Widened(width(&["a"], nm, &[])))
+                );
+            }
+        }
+        for times in [0, 1, 2, 3] {
+            let statement = spaced(t(&[s("a")]), t(&[s("b")]), Value::Int(times));
+            if times < 2 {
+                refused_by_rule(
+                    statement,
+                    &format!(
+                        "times={times}: a whole number of times each layer's least spacing, \
+                     at least 2 (once is the rule's own)"
+                    ),
+                );
+            } else {
+                assert_eq!(typed(&statement), Ok(spacing(&["a"], &["b"], times)));
+            }
+        }
+    }
+
+    #[test]
+    fn each_name_position_rejects_blank_text() {
+        // Change only one name at a time, with valid neighbours. Otherwise
+        // a check of only the first side/row/member could still pass.
+        for (statement, words) in [
+            (
+                spaced(t(&[s(" ")]), t(&[s("b")]), Value::Int(2)),
+                "name a net, or nets, on each side",
+            ),
+            (
+                spaced(t(&[s("a")]), t(&[s(" ")]), Value::Int(2)),
+                "name a net, or nets, on each side",
+            ),
+            (
+                widened(t(&[s("a"), s(" ")]), Value::Int(1), t(&[])),
+                "name a net, or nets",
+            ),
+            (
+                same(t(&[s("M1"), s(" ")]), s("none")),
+                "name each member, a device of the schematic's",
+            ),
+            (
+                single(t(&[s("n"), s(" ")]), s("w"), t(&[])),
+                "name a net, or nets, that keep single cuts",
+            ),
+            (
+                two(t(&[s("v"), s(" ")]), s("x")),
+                "name each via whose cuts stand two (at=...) by its routing object's name",
+            ),
+            (
+                order(s("a"), s(" "), s("below"), t(&[])),
+                "name two objects of the routing",
+            ),
+        ] {
+            refused_by_rule(statement, words);
+        }
+        for (pair, text) in [
+            (t(&[s(" "), s("b")]), "(' ', 'b')"),
+            (t(&[s("a"), s(" ")]), "('a', ' ')"),
+        ] {
+            // A gap has two *named* rows, not merely two elements.
+            let words = format!("{text}: name a gap by the row above it and the row below it");
+            refused_by_rule(alike(t(&[pair, t(&[s("c"), s("d")])]), s("w")), &words);
+        }
+        for kind in [
+            Relaxed::LeastWidths,
+            Relaxed::NoEndPads,
+            Relaxed::NoNotchFill,
+            Relaxed::LeastEndCaps,
+            Relaxed::LeastEnclosures,
+            Relaxed::LeastSpaces,
+        ] {
+            // Each of the six entry kinds must reach every shared scope
+            // check, including the layers omitted from end caps' text.
+            refused_by_rule(
+                relaxed(kind, t(&[]), t(&[]), s(" ")),
+                "say why the block keeps this minimum rule",
+            );
+            refused_by_rule(
+                relaxed(kind, t(&[s(" ")]), t(&[]), s("w")),
+                "name valid nets",
+            );
+            refused_by_rule(
+                relaxed(kind, t(&[]), t(&[s(" ")]), s("w")),
+                "name valid metal layers",
+            );
+        }
+    }
+
+    #[test]
+    fn duplicate_diagnostics_sort_and_deduplicate_the_offenders() {
+        let names = t(&[s("z"), s("a"), s("z"), s("a"), s("z")]);
+        // z occurs three times and a twice, in reverse order. Reporting
+        // input order, every occurrence, or just the first fails here.
+        for statement in [
+            cleared(names.clone()),
+            same(names.clone(), s("none")),
+            single(t(&[s("n")]), s("w"), names.clone()),
+            two(names.clone(), s("y")),
+            allowed(names.clone(), s("w")),
+        ] {
+            refused_by_rule(statement, "names a and z twice");
+        }
+        let za = t(&[s("z"), s("b")]);
+        let ac = t(&[s("a"), s("c")]);
+        // Alike sorts whole (upper, lower) pairs before describing them.
+        refused_by_rule(
+            alike(t(&[za.clone(), ac.clone(), za, ac]), s("w")),
+            "names a to c and z to b twice",
+        );
+        // Intersect sets before sorting; repeated shared nets appear once,
+        // and a plural intersection uses "are" rather than "is".
+        refused_by_rule(
+            spaced(names, t(&[s("z"), s("a"), s("z")]), Value::Int(2)),
+            "a and z are on both sides",
+        );
+    }
+
+    #[test]
+    fn a_check_preserves_values_it_has_no_rule_against() {
+        // Only the fields with an explicit twice rule forbid repetition.
+        // Checking these records also catches silently normalizing them.
+        let statements = [
+            spacing(&["z", "a", "z"], &["b", "b"], 2),
+            Stated::Widened(width(&["z", "a", "z"], 1, &["m3", "m2", "m3"])),
+            super::single(&["n", "n"], " reason ", &[]),
+            super::relaxed(Relaxed::LeastWidths, &["n", "n"], &["m2", "m2"], " reason "),
+            Stated::NoMatchedEnclosures(NoMatchedEnclosures {
+                devices: v(&["M", "M"]),
+                why: " reason ".into(),
+            }),
+            super::order("a", "b", Relation::Below, &["", " ", "m2", "m2"]),
+            super::alike(&[("a", "a"), ("c", "d")], " reason "),
+        ];
+        for statement in statements {
+            assert_eq!(typed(&written(&statement)), Ok(statement));
+        }
+        // Empty scopes mean all nets/layers/devices; they aren't empty
+        // required member lists. Each relaxation kind must retain them.
+        for kind in [
+            Relaxed::LeastWidths,
+            Relaxed::NoEndPads,
+            Relaxed::NoNotchFill,
+            Relaxed::LeastEndCaps,
+            Relaxed::LeastEnclosures,
+            Relaxed::LeastSpaces,
+        ] {
+            let statement = super::relaxed(kind, &[], &[], "w");
+            assert_eq!(typed(&written(&statement)), Ok(statement));
+        }
+    }
+
+    #[test]
+    fn the_first_broken_rule_wins_over_later_broken_rules() {
+        // Each input breaks two successive rules. Returning the second
+        // diagnostic, or evaluating it eagerly, must change the answer.
+        for (statement, words) in [
+            (
+                spaced(t(&[s("a")]), t(&[s("a"), s(" ")]), Value::Int(2)),
+                "name a net, or nets, on each side",
+            ),
+            (
+                spaced(t(&[s("a")]), t(&[s("a")]), wide("9223372036854775808")),
+                "a is on both sides",
+            ),
+            (
+                widened(t(&[s("a")]), wide("9223372036854775808"), t(&[s(" ")])),
+                "layers=\" \": name a metal, or metals, from m2 up",
+            ),
+            (
+                same(t(&[s("")]), s("bad")),
+                "name each member, a device of the schematic's",
+            ),
+            (
+                single(t(&[s("n")]), s("w"), t(&[s("v"), s("v"), s("")])),
+                "name each via that keeps one cut (at=...) by its routing object's name",
+            ),
+            (
+                two(t(&[s("")]), s("bad")),
+                "name each via whose cuts stand two (at=...) by its routing object's name",
+            ),
+            (
+                order(s(" "), s(" "), s("below"), t(&[])),
+                "name two objects of the routing",
+            ),
+            (
+                relaxed(Relaxed::LeastSpaces, t(&[s("")]), t(&[]), s("")),
+                "say why the block keeps this minimum rule",
+            ),
+            (
+                relaxed(Relaxed::LeastEndCaps, t(&[s("")]), t(&[s("")]), s("w")),
+                "name valid nets",
+            ),
+            (
+                alike(t(&[t(&[s("")])]), s("")),
+                "name two gaps or more, each by its two rows",
+            ),
+            (
+                alike(t(&[t(&[s("")]), t(&[s("")])]), s("")),
+                "('',): name a gap by the row above it and the row below it",
+            ),
+            (
+                spaced(t(&[]), t(&[s("b")]), Value::Int(1)),
+                "name a net, or nets, on each side",
+            ),
+            (
+                spaced(t(&[s("a")]), t(&[s("a")]), Value::Int(1)),
+                "a is on both sides",
+            ),
+            (
+                widened(t(&[]), Value::Int(0), t(&[])),
+                "name a net, or nets",
+            ),
+            (
+                widened(t(&[s("a")]), Value::Int(0), t(&[s(" ")])),
+                "0: a width is a whole number of nm, more than 0",
+            ),
+            (
+                same(t(&[s("a"), s("a")]), s("bad")),
+                "name the members of a matched group, at least two devices",
+            ),
+            (
+                same(t(&[s("a"), s("b"), s("a")]), s("bad")),
+                "names a twice",
+            ),
+            (
+                single(t(&[]), s(""), t(&[])),
+                "name a net, or nets, that keep single cuts",
+            ),
+            (
+                single(t(&[s("n")]), s(""), t(&[s(" ")])),
+                "say why the nets keep single cuts (why=...), which the sign-off table names",
+            ),
+            (
+                two(t(&[s("v"), s("v")]), s("bad")),
+                "along=\"x\" or along=\"y\", the axis of the two cuts",
+            ),
+            (
+                order(s(""), s(""), s("bad"), t(&[])),
+                "relate the two by 'left of', 'right of', 'below', 'above'",
+            ),
+            (
+                order(s("a"), s("a"), s("below"), t(&[Value::Int(3)])),
+                "names a twice",
+            ),
+            (
+                allowed(t(&[s("")]), s("")),
+                "say why the layout allows other nets' conductors over the group's gates (why=...), which the sign-off table names",
+            ),
+            (allowed(t(&[s("")]), s("w")), "name valid devices"),
+            (
+                declined(t(&[s("")]), s("")),
+                "say why the devices keep their cuts' least enclosures (why=...), which the sign-off table names",
+            ),
+            (
+                alike(t(&[t(&[s("a"), s("b")]), t(&[s("a"), s("b")])]), s("")),
+                "names a to b twice",
+            ),
+            (shielded(s(""), s("")), "name the net to shield"),
+            (cleared(t(&[s("a"), s("a"), s("")])), "'' names no row"),
+        ] {
+            refused_by_rule(statement, words);
         }
     }
 }
