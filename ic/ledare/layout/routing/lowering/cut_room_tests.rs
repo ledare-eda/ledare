@@ -223,7 +223,7 @@ fn two_wherever_fits_finds_room_for_two() {
         );
         agreed[usize::from(fits)] += 1;
         total += found.len();
-        let within = ranges(&lows, &highs, SIZE, &ENCLOSURES);
+        let within = geometric_ranges(&lows, &highs, SIZE, &ENCLOSURES, GRID);
         let array = is_array(&found, ARRAY_CUTS);
         arrays += usize::from(array);
         let apart = if array { ARRAY_SPACE } else { SPACE };
@@ -250,8 +250,9 @@ fn two_wherever_fits_finds_room_for_two() {
             assert!(clear((x, y), &rest, SIZE, apart));
         }
     }
-    // Both outcomes are tested, many times, and arrays too: as many as
-    // the Python gives on these cases, and as many places.
+    // Keep these population counts through the comparison gate while the
+    // Python exists (the proposal's Seeded cases rule). Geometry above,
+    // rather than these totals, supplies the permanent assertions.
     assert!(agreed.iter().all(|&n| n > 50), "{agreed:?}");
     assert!(arrays > 10, "{arrays}");
     assert_eq!((agreed, arrays, total), ([381, 219], 34, 1551));
@@ -521,8 +522,8 @@ fn mirror_images_of_random_heads_hold_mirror_images() {
     }
     // Most cases fill, so the test reads the fills' tie-breaks; and few of
     // the configurations that are their own mirror images have no fill of
-    // two that is too: as many as the Python gives on these cases, and as
-    // many places.
+    // two that is too. Retain the population totals through the comparison
+    // gate while the proposal's Seeded cases rule requires them.
     assert!(placed > MIRROR_CASES / 4, "{placed}");
     assert!(exceptions < selves / EXCEPTIONS, "{exceptions} {selves}");
     assert_eq!(
@@ -531,50 +532,175 @@ fn mirror_images_of_random_heads_hold_mirror_images() {
     );
 }
 
-#[test]
-fn the_reviewed_cases_fill_as_the_python_does() {
-    // The reviewed cases' places as cut_room.py gives them: the tied ranges
-    // none, the others two cuts or more, so that the mirror test reads
-    // their ties.
-    for (case, expected) in [
-        (tied_ranges(), vec![]),
-        (centred_others(), vec![(-380, -240), (140, -240)]),
-        (
-            diagonal_case(),
-            vec![(20, 700), (20, 1320), (190, 80), (810, 20)],
-        ),
-    ] {
-        let (lows, highs, origin, others) = &case;
-        assert_eq!(placed_in(lows, highs, others, Some(*origin)), expected);
+/// Legal bottom-left coordinates from the four enclosure orientations.
+/// Intersect the two inset rectangles, then round inward to the grid.
+/// This is a geometric reference, independent of `ranges` and `corners`.
+fn geometric_ranges(
+    lows: &[Rect],
+    highs: &[Rect],
+    size: i64,
+    enclosures: &Enclosures,
+    grid: i64,
+) -> Vec<Range> {
+    let mut out = BTreeSet::new();
+    let (ls, le) = enclosures.below;
+    let (hs, he) = enclosures.above;
+    for low in lows {
+        for high in highs {
+            for (lx, ly) in [(ls, le), (le, ls)] {
+                for (hx, hy) in [(hs, he), (he, hs)] {
+                    let left = (low.x0 + lx).max(high.x0 + hx);
+                    let bottom = (low.y0 + ly).max(high.y0 + hy);
+                    let right = (low.x1 - lx - size).min(high.x1 - hx - size);
+                    let top = (low.y1 - ly - size).min(high.y1 - hy - size);
+                    let ceil = |n: i64| -(-n).div_euclid(grid) * grid;
+                    let (left, bottom) = (ceil(left), ceil(bottom));
+                    let (right, top) = (right.div_euclid(grid) * grid, top.div_euclid(grid) * grid);
+                    if left <= right && bottom <= top {
+                        out.insert((left.into(), bottom.into(), right.into(), top.into()));
+                    }
+                }
+            }
+        }
     }
+    out.into_iter().collect()
 }
 
 #[test]
-fn a_heads_cuts_lie_in_its_ranges_under_its_track() {
-    // native_access_test.py's head with room for two under a track along
-    // it, on sky130A, and the two via1s that the lowering drew there: each
-    // lies in a range of the head and the track, a space apart; on
-    // gf180mcuD, whose via1 asks for end pads, the test reads no ranges.
+fn enumerated_heads_fit_at_two_cuts_and_reflect_about_a_named_axis() {
+    // Across the 280 nm track, 260+2*10 fixes y=100. The head's zero
+    // side enclosure permits x from left to right-260. With pitch 520,
+    // centre three cuts in 1400/1405 nm, or exactly two in 780 nm.
+    for (left, width, xs) in [
+        (-700, 1400, vec![-650, -130, 390]),
+        (-700, 1405, vec![-650, -130, 390]),
+        (0, 780, vec![0, 520]),
+    ] {
+        let head = rect(left, 0, left + width, HEAD_HEIGHT);
+        let origin = square(left, 100);
+        let expected: Vec<Place> = xs.into_iter().map(|x| (x, 100)).collect();
+        assert_eq!(placed_in(&[head], &[TRACK], &[], Some(origin)), expected);
+        // Reflection about x=1000: a size-260 cut's bottom-left corner
+        // becomes x'=2000-x-260. Reflect both conductors and the origin.
+        let image = |r: Rect| rect(2000 - r.x1, r.y0, 2000 - r.x0, r.y1);
+        let mut reflected: Vec<Place> =
+            expected.iter().map(|&(x, y)| (2000 - x - 260, y)).collect();
+        reflected.sort();
+        assert_eq!(
+            placed_in(&[image(head)], &[image(TRACK)], &[], Some(image(origin))),
+            reflected
+        );
+    }
+    // One grid less than 2*260+260=780 cannot hold two along x; its
+    // height and the track permit only one row, so no alternative fits.
+    let short = rect(0, 0, 775, HEAD_HEIGHT);
+    assert!(!fit(&[short], &[TRACK], &[]));
+    assert!(placed_in(&[short], &[TRACK], &[], Some(square(0, 100))).is_empty());
+}
+
+#[test]
+fn reviewed_tied_centroid_and_diagonal_places_follow_their_legal_ranges() {
+    let (lows, highs, origin, others) = tied_ranges();
+    // The 235 nm head is smaller than a 260 nm cut even without enclosure.
+    assert!(geometric_ranges(&lows, &highs, SIZE, &ENCLOSURES, GRID).is_empty());
+    assert!(placed_in(&lows, &highs, &others, Some(origin)).is_empty());
+
+    let (lows, highs, origin, others) = centred_others();
+    let legal = geometric_ranges(&lows, &highs, SIZE, &ENCLOSURES, GRID);
+    // The second obstacle ends at -640, so space 260 excludes x<-380.
+    // Only the horizontal-head orientation reaches x=140: these extremes
+    // are exactly one pitch apart. y=-240 is its lower enclosure edge.
+    // The two y extremes tie in distance to the original cut; sorted
+    // distances to the two obstacles prefer the lower one (nearest other
+    // centre (-770,-100), versus (-1070,100)).
+    let left = others[1].x1 + SPACE;
+    let right = lows[0].x1 - SIZE;
+    let bottom = lows[0].y0 + ENCLOSURES.below.1;
+    assert_eq!(right - left, PITCH);
+    let expected = vec![
+        (i128::from(left), i128::from(bottom)),
+        (right.into(), bottom.into()),
+    ];
+    assert_eq!(placed_in(&lows, &highs, &others, Some(origin)), expected);
+    assert!(expected.iter().all(|&(x, y)| {
+        legal
+            .iter()
+            .any(|r| r.0 <= x && x <= r.2 && r.1 <= y && y <= r.3)
+    }));
+
+    let (lows, highs, origin, others) = diagonal_case();
+    let legal = geometric_ranges(&lows, &highs, SIZE, &ENCLOSURES, GRID);
+    // The horizontal arm's closest corner is x=180+10=190, y=20+60=80.
+    // At pitch 520 the corners (190,80), (710,20), (1230,20),
+    // (20,600), (20,1120) use four x and four y coordinates, activating
+    // the array's 360 nm space. The next horizontal cut is 190+260+360=810, with
+    // the other enclosure orientation reaching y=20. On the vertical arm
+    // its x=20 edge permits y=80+620=700 and then y=1320. Another pitch
+    // exceeds the arm's 1695-260=1435 limit. These are centres plus -130.
+    let (x, y) = (
+        highs[0].x0 + ENCLOSURES.above.0,
+        lows[0].y0 + ENCLOSURES.below.1,
+    );
+    let pitch = SIZE + ARRAY_SPACE;
+    let mut expected = vec![
+        (20, y + pitch),
+        (20, y + 2 * pitch),
+        (x, y),
+        (x + pitch, 20),
+    ];
+    expected.sort();
+    let expected: Vec<Place> = expected
+        .into_iter()
+        .map(|(x, y)| (x.into(), y.into()))
+        .collect();
+    assert_eq!(placed_in(&lows, &highs, &others, Some(origin)), expected);
+    assert!(expected.iter().all(|&(x, y)| {
+        legal
+            .iter()
+            .any(|r| r.0 <= x && x <= r.2 && r.1 <= y && y <= r.3)
+    }));
+}
+
+#[test]
+fn a_heads_cut_origins_are_the_inward_snapped_enclosure_intersections() {
     let (head, track) = (rect(-290, 0, 290, 430), rect(-710, 85, 710, 345));
     let (size, space) = (150, 170);
     let enclosures = Enclosures {
         below: (55, 85),
         above: (55, 85),
     };
-    let within = ranges(&[head], &[track], size, &enclosures);
-    assert_eq!(within, [(-235, 140, 85, 140), (-205, 140, 55, 140)]);
-    let cuts = [rect(-235, 140, -85, 290), rect(85, 140, 235, 290)];
-    for cut in &cuts {
-        assert_eq!(cut.width(), size);
+    let expected = geometric_ranges(&[head], &[track], size, &enclosures, 5);
+    assert_eq!(ranges(&[head], &[track], size, &enclosures), expected);
+    // Track height 260 only admits its 55 nm side enclosure across y:
+    // 85+55=140=345-55-150. At x the head admits either 55 or 85;
+    // the widest interval has 320 nm between origins, exactly the pitch.
+    let left = head.x0 + 55;
+    let right = head.x1 - 55 - size;
+    assert_eq!(right - left, size + space);
+    let origin = rect(left, 140, left + size, 140 + size);
+    let found = places(
+        &[head],
+        &[track],
+        &[],
+        size,
+        space,
+        &enclosures,
+        5,
+        &origin,
+        None,
+        0,
+        0,
+    )
+    .expect("grid");
+    assert_eq!(found, [(left.into(), 140), (right.into(), 140)]);
+    for &(x, y) in &found {
         assert!(
-            within.iter().any(|r| {
-                let (x, y) = (i128::from(cut.x0), i128::from(cut.y0));
-                r.0 <= x && x <= r.2 && r.1 <= y && y <= r.3
-            }),
-            "{cut:?}"
+            expected
+                .iter()
+                .any(|r| r.0 <= x && x <= r.2 && r.1 <= y && y <= r.3)
         );
     }
-    assert!(cuts[1].x0 - cuts[0].x1 >= space);
+    assert_eq!(found[1].0 - found[0].0 - i128::from(size), space.into());
 }
 
 #[test]

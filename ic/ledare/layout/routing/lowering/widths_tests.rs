@@ -168,97 +168,204 @@ fn the_width_that_sizes_a_net_names_it() {
     assert_eq!(named(&given, "a"), "width w");
 }
 
+/// Realize array windows as pads and cuts; assertions inspect the drawing.
+fn draw_arrays(
+    tech: &Tech,
+    top: &str,
+    regions: &Ordered<String, Region>,
+    around: devices::primitives::Around,
+    landed: Vec<String>,
+) -> Vec<devices::Shape> {
+    let regions = regions
+        .iter()
+        .map(|(cut, r)| {
+            let edges = [r.x0, r.y0, r.x1, r.y1].map(|n| i64::try_from(n).expect("small window"));
+            (
+                cut.clone(),
+                Rect::new(edges[0], edges[1], edges[2], edges[3]),
+            )
+        })
+        .collect();
+    devices::primitives::via(
+        tech,
+        "m1",
+        top,
+        0,
+        0,
+        "a",
+        &devices::primitives::Stack {
+            regions,
+            around,
+            landed,
+            ..Default::default()
+        },
+    )
+    .expect("drawn array")
+}
+
 #[test]
-fn a_vias_cuts_fill_arrays_where_stated_widths_meet_it() {
+fn stated_widths_fill_only_the_cut_layers_whose_wires_are_sized() {
     let tech = tech("sky130A");
     let v = via("v", "m1", "m3", Some("pa"), None);
     let meeting = [
-        segment("s0", "m2", "v", "j", 400),
-        segment("s2", "m3", "v", "k", 600),
+        segment("s0", "m2", "v", "j", 900),
+        segment("s2", "m3", "v", "k", 1100),
     ];
     let mut terminals = Ordered::new();
     terminals.insert(
-        "pa".to_string(),
+        "pa".into(),
         Shape::new("m1", Rect::new(-200, -60, 200, 60), "a"),
     );
-    let set = |names: &[&str]| {
-        names
-            .iter()
-            .map(|n| n.to_string())
-            .collect::<BTreeSet<String>>()
-    };
-    // A figure's enclosures of via1's cuts: 100 nm, past m1's and m2's own
-    // 85 nm end enclosure, grows the array's region along the rail, its
-    // height capped at the rail's; 80 nm, short of it, leaves it as it is.
-    let enclosed = |nm: i64| -> devices::primitives::Around {
-        vec![(
-            "via1".to_string(),
-            vec![("m1".to_string(), nm), ("m2".to_string(), nm)],
-        )]
-    };
-    let (past, short) = (enclosed(100), enclosed(80));
-    for (stated, left, rails, figure, expected) in [
-        (
-            vec!["s0", "s2"],
-            vec![],
-            vec![],
-            None,
-            vec![("via2", (-200, -200, 200, 200))],
-        ),
-        (vec!["s0"], vec![], vec![], None, vec![]),
-        (vec!["s0", "s2"], vec!["m3"], vec![], None, vec![]),
-        (
-            vec!["s0", "s2"],
-            vec![],
-            vec!["pa"],
-            None,
-            vec![
-                ("via1", (-200, -60, 200, 60)),
-                ("via2", (-200, -200, 200, 200)),
-            ],
-        ),
-        (
-            vec!["s0", "s2"],
-            vec![],
-            vec!["pa"],
-            Some(&past),
-            vec![
-                ("via1", (-215, -60, 215, 60)),
-                ("via2", (-200, -200, 200, 200)),
-            ],
-        ),
-        (
-            vec!["s0", "s2"],
-            vec![],
-            vec!["pa"],
-            Some(&short),
-            vec![
-                ("via1", (-200, -60, 200, 60)),
-                ("via2", (-200, -200, 200, 200)),
-            ],
-        ),
+    for (stated, left, count) in [
+        (vec!["s0", "s2"], vec![], 4),
+        (vec!["s0"], vec![], 1),
+        (vec!["s0", "s2"], vec!["m3".into()], 1),
+        (vec![], vec![], 1),
     ] {
-        let left: Vec<String> = left.iter().map(|l| l.to_string()).collect();
-        let found = arrays(
+        let stated: BTreeSet<String> = stated.into_iter().map(String::from).collect();
+        let regions = arrays(
             &tech,
             &v,
             &meeting,
-            &set(&stated),
+            &stated,
             &BTreeSet::new(),
             &terminals,
-            &set(&rails),
+            &BTreeSet::new(),
             &Ordered::new(),
             &left,
-            figure,
+            None,
         )
-        .expect("regions");
-        let found: Vec<(String, (i128, i128, i128, i128))> = found
-            .iter()
-            .map(|(k, r)| (k.clone(), (r.x0, r.y0, r.x1, r.y1)))
+        .expect("array windows");
+        let out = draw_arrays(&tech, "m3", &regions, vec![], vec![]);
+        // A normal terminal admits no via1 array. At via2, the narrower
+        // 900 nm wire minus two 85 nm end enclosures leaves 730 nm:
+        // 2*200+200=600 fits, 3*200+2*200=1000 does not. Both axes
+        // therefore hold two cuts only when both wires' widths are stated.
+        assert_eq!(out.iter().filter(|s| s.layer == "via1").count(), 1);
+        assert_eq!(out.iter().filter(|s| s.layer == "via2").count(), count);
+    }
+}
+
+#[test]
+fn a_matched_rail_array_preserves_capacity_and_fits_the_rail_height() {
+    let tech = tech("gf180mcuD");
+    let v = via("v", "m1", "m2", Some("rail"), None);
+    let meeting = [segment("w", "m2", "v", "j", 900)];
+    let stated: BTreeSet<String> = ["w".into()].into();
+    let rails: BTreeSet<String> = ["rail".into()].into();
+    for (height, matched) in [(1020, false), (1020, true), (500, false), (500, true)] {
+        let mut terminals = Ordered::new();
+        let rail = Rect::new(-5000, -height / 2, 5000, height / 2);
+        terminals.insert("rail".into(), Shape::new("m1", rail, "a"));
+        let around = if matched {
+            vec![("via1".into(), vec![("m1".into(), 120), ("m2".into(), 120)])]
+        } else {
+            vec![]
+        };
+        let regions = arrays(
+            &tech,
+            &v,
+            &meeting,
+            &stated,
+            &BTreeSet::new(),
+            &terminals,
+            &rails,
+            &Ordered::new(),
+            &[],
+            Some(&around),
+        )
+        .expect("rail window");
+        let out = draw_arrays(&tech, "m2", &regions, around, vec!["m1".into()]);
+        // The ordinary 900 nm region has 60 nm inset. A matched figure
+        // adds 2*(120-60), giving 1020; its 120 nm inset leaves the same
+        // 780 nm cut room: two 260 nm cuts at pitch 520, centres ±260.
+        // Across a 500 nm rail the matched room is 500-240=260: one row.
+        let rows = if height == 500 { 1 } else { 2 };
+        let ys: Vec<i64> = if rows == 1 { vec![0] } else { vec![-260, 260] };
+        let expected: BTreeSet<Rect> = [-260, 260]
+            .into_iter()
+            .flat_map(|x| {
+                ys.iter()
+                    .map(move |&y| Rect::new(x - 130, y - 130, x + 130, y + 130))
+            })
             .collect();
-        let expected: Vec<(String, (i128, i128, i128, i128))> =
-            expected.iter().map(|&(k, r)| (k.to_string(), r)).collect();
-        assert_eq!(found, expected, "{stated:?} {left:?} {rails:?}");
+        let cuts: BTreeSet<Rect> = out
+            .iter()
+            .filter(|s| s.layer == "via1")
+            .map(|s| s.rect)
+            .collect();
+        assert_eq!(cuts.len(), 2 * rows);
+        assert_eq!(cuts, expected);
+        for pad in out.iter().filter(|s| s.layer == "m1") {
+            assert!(rail.y0 <= pad.rect.y0 && pad.rect.y1 <= rail.y1);
+            if matched {
+                let half_y = if rows == 1 { 250 } else { 510 };
+                assert_eq!(pad.rect, Rect::new(-510, -half_y, 510, half_y));
+                for cut in &cuts {
+                    assert!(pad.rect.contains(&cut.grown(120, 120).expect("figure")));
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_rails_matched_figure_below_or_above_the_end_enclosure_keeps_cut_capacity() {
+    let tech = tech("sky130A");
+    let v = via("v", "m1", "m2", Some("rail"), None);
+    let rail = Rect::new(-5000, -250, 5000, 250);
+    let mut terminals = Ordered::new();
+    terminals.insert("rail".into(), Shape::new("m1", rail, "a"));
+    let stated = BTreeSet::from(["w".into()]);
+    let rails = BTreeSet::from(["rail".into()]);
+    for width in [640, 630] {
+        for figure in [None, Some(80), Some(85), Some(100)] {
+            let around = figure.map_or_else(Vec::new, |nm| {
+                vec![("via1".into(), vec![("m1".into(), nm), ("m2".into(), nm)])]
+            });
+            let meeting = [segment("w", "m2", "v", "j", width)];
+            let regions = arrays(
+                &tech,
+                &v,
+                &meeting,
+                &stated,
+                &BTreeSet::new(),
+                &terminals,
+                &rails,
+                &Ordered::new(),
+                &[],
+                Some(&around),
+            )
+            .expect("rail window");
+            let out = draw_arrays(&tech, "m2", &regions, around, vec!["m1".into()]);
+            // Via1's 150 nm cuts at pitch 320 span 470. Ordinary end
+            // enclosure 85 needs 470+2*85=640 nm: 630 cannot hold two.
+            // A figure of 80 must not shrink that window; 85 is equal;
+            // 100 expands it by 2*(100-85)=30 to preserve its cut room.
+            // The 500 nm rail holds one row, even at the largest figure.
+            let centres: &[i64] = if width == 640 { &[-160, 160] } else { &[0] };
+            let expected: BTreeSet<Rect> = centres
+                .iter()
+                .map(|&x| Rect::new(x - 75, -75, x + 75, 75))
+                .collect();
+            let cuts: BTreeSet<Rect> = out
+                .iter()
+                .filter(|s| s.layer == "via1")
+                .map(|s| s.rect)
+                .collect();
+            assert_eq!(cuts, expected, "{width} {figure:?}");
+            let pad = out
+                .iter()
+                .find(|s| s.layer == "m1")
+                .expect("lower pad")
+                .rect;
+            assert!(rail.y0 <= pad.y0 && pad.y1 <= rail.y1);
+            if let Some(figure) = figure {
+                for cut in &cuts {
+                    assert!(pad.contains(&cut.grown(figure, figure).expect("figure")));
+                }
+            }
+        }
     }
 }
 

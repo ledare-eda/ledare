@@ -2736,6 +2736,7 @@ rust_library(
     name = "cuts_rust",
     srcs = [
         "cuts.rs",
+        "cuts_contact_tests.rs",
         "cuts_tests.rs",
         "request_testing.rs",
     ],
@@ -2760,19 +2761,38 @@ rust_library(
     ],
 )
 
-# The matched vias of the rows' matched contacts and of the drawn heads, by
-# the segments, the accesses, the pins and the tracks that join them, and
-# contact_cuts' cases, each the Python's.
+# Reasoned contact geometry, including the entry's proof-to-contact spacing.
+# The entry links the solver, so run this test in OR-Tools' configuration.
 rust_test(
-    name = "cuts_rust_test",
+    name = "cuts_rust_unit_test",
     size = "small",
-    # One thread, as every test uses one CPU unless it declares more
-    # (decisions/netlists_and_simulation.md).
-    args = ["--test-threads=1"],
     crate = ":cuts_rust",
     data = _REQUEST_TESTING_DATA,
     env = _REQUEST_TESTING_ENV,
-    deps = _REQUEST_TESTING_DEPS + [":lowered_rows_rust"],
+    tags = ["manual"],
+    target_compatible_with = NATIVE,
+    visibility = ["//visibility:private"],
+    deps = _REQUEST_TESTING_DEPS + [
+        ":failures_rust",
+        ":lowered_rows_rust",
+        ":passes_rust",
+        ":results_rust",
+        ":traces_rust",
+    ],
+)
+
+native_test(
+    name = "cuts_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more.
+    args = ["--test-threads=1"],
+    test = ":cuts_rust_unit_test",
+)
+
+native_clippy(
+    name = "cuts_rust_unit_test_clippy",
+    testonly = True,
+    crate = ":cuts_rust_unit_test",
 )
 
 # The graph's footprints and relations in one lowering's solve in Rust
