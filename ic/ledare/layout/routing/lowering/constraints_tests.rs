@@ -1926,6 +1926,37 @@ fn a_choice_holds_its_differences_and_its_relaxation_in_64_bits() {
 }
 
 #[test]
+fn a_rows_summed_coefficients_are_checked_after_cancellation() {
+    // M+1 exceeds i64; M+1-2=M-1 does not. Keep the original terms so
+    // certificates still describe the authored row. This catches checking
+    // each term alone, checking intermediate sums, and summing other names.
+    let m = i128::from(i64::MAX);
+    let make = |terms| row(terms, 0, None, "sum", &[], "", "");
+    let terms = vec![(s("a"), m), (s("b"), 3), (s("a"), 1), (s("a"), -2)];
+    assert_eq!(
+        make(terms.clone()).expect("M-1 fits").terms,
+        terms
+            .into_iter()
+            .map(|(n, k)| (n, k as i64))
+            .collect::<Vec<_>>()
+    );
+    assert_eq!(
+        make(vec![(s("a"), m), (s("b"), -2), (s("a"), 1)]),
+        Err(Error::Unwritable(format!(
+            "sum: a's coefficient {}, past the 64 bits in which the solve holds a row",
+            m + 1
+        )))
+    );
+    assert_eq!(
+        make(vec![(s("a"), i128::from(i64::MIN)), (s("a"), -1)]),
+        Err(Error::Unwritable(format!(
+            "sum: a's coefficient {}, past the 64 bits in which the solve holds a row",
+            i128::from(i64::MIN) - 1
+        )))
+    );
+}
+
+#[test]
 fn a_row_holds_its_coefficients_and_bounds_in_64_bits() {
     let made = row(
         vec![(s("a"), LEAST), (s("b"), MOST)],

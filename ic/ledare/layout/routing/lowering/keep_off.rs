@@ -1367,7 +1367,13 @@ fn propagated<S: Solver + Clone>(
                 ..
             }) => return Ok((alive, Some(rounds.explained(None, Some(&cycle))?))),
             Err(Error::Constraint { conflict: None, .. }) => {
-                panic!("AssertionError: a cycle of differences without its conflict")
+                // closure replays accepted constraints with the same grid
+                // and pins, then adds differences: it cannot newly violate
+                // a grid or equality invariant. check_differences creates
+                // a Constraint only through Error::of(cycle), which attaches
+                // that cycle (or returns Unwritable). Neither can give a
+                // request this conflict-less Constraint.
+                panic!("a cycle of differences without its conflict")
             }
             Err(error) => return Err(error),
         }

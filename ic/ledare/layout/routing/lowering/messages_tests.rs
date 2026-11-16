@@ -456,7 +456,7 @@ fn the_first_request_refuses_rows_that_the_lowering_would_misread() {
 }
 
 #[test]
-fn the_first_request_refuses_the_first_refusal_that_the_python_meets() {
+fn first_request_conversion_refuses_fields_in_reading_order() {
     let cases: Vec<(Edit<lowering::Request>, &str)> = vec![
         (
             // The objects come before the circuit.
@@ -894,7 +894,7 @@ fn the_drawing_request_refuses_a_decision_that_the_lowering_would_misread() {
 }
 
 #[test]
-fn the_drawing_request_refuses_the_first_refusal_that_the_python_meets() {
+fn drawing_request_conversion_refuses_fields_in_reading_order() {
     let cases: Vec<(Edit<lowering::Drawing>, &str)> = vec![
         (
             // The first request comes first, and the rows before the
@@ -1687,7 +1687,7 @@ fn the_rooms_request_refuses_what_its_records_cant_hold() {
         let mut edited = message.clone();
         edit(&mut edited);
         match room_request_of_message(&edited) {
-            Ok(_) => panic!("case {i} taken, where the Python refuses it: {words}"),
+            Ok(_) => panic!("case {i} accepted instead of refused: {words}"),
             Err(refused) => assert_eq!(refused, words, "case {i}"),
         }
     }

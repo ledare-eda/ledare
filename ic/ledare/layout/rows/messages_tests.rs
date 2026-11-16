@@ -253,7 +253,7 @@ fn an_inverter_s_rows_place() {
 }
 
 #[test]
-fn declarations_that_python_s_constructors_refuse_are_refused_so() {
+fn declarations_refuse_invalid_names_sizes_and_patterns() {
     use message::failure::Kind;
     let at_least = |nm| {
         vec![
@@ -328,7 +328,7 @@ fn declarations_that_python_s_constructors_refuse_are_refused_so() {
 }
 
 #[test]
-fn a_frame_and_the_gaps_between_frames_are_refused_as_python_refuses_them() {
+fn frames_refuse_invalid_names_and_negative_gaps() {
     use message::failure::Kind;
     let mut request = inverter(inverter_rows(), Vec::new());
     let declarations = request.declarations.as_option_mut().expect("declarations");

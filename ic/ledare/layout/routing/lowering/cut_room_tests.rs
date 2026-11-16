@@ -850,7 +850,7 @@ fn an_array_is_as_many_columns_and_rows() {
 }
 
 #[test]
-fn what_is_off_the_grid_is_refused_in_the_pythons_words() {
+fn off_grid_shapes_sizes_and_bounds_report_the_first_refusal() {
     // The first shape off the grid, of the lows, the highs, the others and
     // the single cut in turn, or the cut's size or its bounds, in the
     // refusal's words.
@@ -971,7 +971,7 @@ fn bounds_keep_the_places_within_them() {
 }
 
 #[test]
-fn each_way_places_as_the_python_does_below_and_left_of_the_origin() {
+fn each_way_places_cuts_at_negative_coordinates() {
     // Cases at negative coordinates whose places each way decides, found at
     // random, with the places recorded for them: pairs about an axis of a
     // configuration that is its own mirror image (`paired`), of a cut whose
@@ -1172,7 +1172,7 @@ fn places_far_below_and_left_of_the_origin_move_with_the_shapes() {
 
 #[test]
 #[should_panic(expected = "empty rectangle")]
-fn a_cut_of_no_size_panics_as_the_pythons_rect_raises() {
+fn a_cut_of_no_size_cannot_make_a_rectangle() {
     // A cut of no size, which no rectangle holds, panics: a fault, which no
     // PDK's cut reaches.
     let head = rect(-700, 0, 700, HEAD_HEIGHT);
@@ -1192,7 +1192,7 @@ fn a_cut_of_no_size_panics_as_the_pythons_rect_raises() {
 }
 
 #[test]
-fn a_squared_distance_past_128_bits_is_the_pythons() {
+fn squared_distances_keep_high_and_low_words_past_128_bits() {
     // The squares of the distances between the farthest points of 64 bits,
     // past 128 bits, 2 (2^64 - 1)^2, between two as far apart along x
     // alone, (2^64 - 1)^2, and between doubled coordinates past 64 bits, as
@@ -1215,7 +1215,7 @@ fn a_squared_distance_past_128_bits_is_the_pythons() {
 }
 
 #[test]
-fn places_in_shapes_past_half_of_64_bits_are_the_pythons() {
+fn cut_places_hold_sums_and_reflections_past_64_bits() {
     // Shapes whose sums and mirror images pass 64 bits, which the crate
     // holds in i128: the places recorded for them.
     let big = 1i64 << 62;
@@ -1259,7 +1259,7 @@ fn places_in_shapes_past_half_of_64_bits_are_the_pythons() {
 }
 
 #[test]
-fn places_past_the_end_of_64_bits_by_a_negative_enclosure_are_the_pythons() {
+fn negative_enclosures_allow_cut_places_past_64_bit_edges() {
     // A shape at the top of 64 bits, its enclosures 300 nm below 0, which
     // take the places past it: the places recorded for the case.
     let top = i64::MAX;

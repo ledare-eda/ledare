@@ -33,6 +33,8 @@ use tech::Tech;
 #[derive(Clone, Debug, PartialEq)]
 pub enum Error {
     Layout(String),
+    /// A named width on a descriptor with no metals; ends room builds too.
+    Unwritable(String),
     RunCycle,
     Rules(tech::Error),
 }
@@ -50,6 +52,7 @@ impl From<widths::Error> for Error {
     fn from(error: widths::Error) -> Error {
         match error {
             widths::Error::Layout(text) => Error::Layout(text),
+            widths::Error::Unwritable(text) => Error::Unwritable(text),
             widths::Error::Rules(error) => Error::Rules(error),
             // A via's drawing, which the widths draw only for its arrays,
             // which the reading doesn't ask for.

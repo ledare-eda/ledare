@@ -334,10 +334,11 @@ pub fn offered(rule: Rule, first: &str, second: &str) -> Vec<SpatialOrder> {
 
 /// `order`, of two objects, as `order` states it (`ordered`). Panics on an
 /// order of other than two items, or of no direction that it knows, a
-/// bug, as every order that it reads is of two.
+/// bug: completion constructs pairs, and the draw pass refuses a supplied
+/// chosen order of another size before converting it to a statement.
 pub fn ordered(order: &SpatialOrder) -> statements::Ordered {
     let [first, second] = &order.items[..] else {
-        panic!("an order of two items: too many values to unpack");
+        panic!("a completed order must have exactly two items");
     };
     let relation = match order.direction.as_known() {
         Some(Direction::LEFT_TO_RIGHT) => Relation::LeftOf,
@@ -572,8 +573,10 @@ fn imaged(
             .filter(|(_, u)| u.direction == o.direction)
             .collect();
         if alike.len() > 1 {
+            // `own` and `other` are completion candidates, constructed
+            // as two-item relations by `every_relation`.
             let [first, second] = &o.items[..] else {
-                panic!("an order of two items: too many values to unpack");
+                panic!("a completed order must have exactly two items");
             };
             let (first, second) = (
                 image.get(first).expect("an item's image"),
@@ -1086,7 +1089,7 @@ fn order_candidates<S: Solver + Clone>(
 /// items, a bug: a candidate is of two.
 fn facing_end(order: &SpatialOrder, run_ends: &Ordered<String, Segment>) -> SpatialOrder {
     let [(low, _)] = &edges(order)[..] else {
-        panic!("an order of two items: too many values to unpack");
+        panic!("a completed order must have exactly two items");
     };
     let Some(last) = run_ends.get(low) else {
         return order.clone();

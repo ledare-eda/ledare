@@ -6,7 +6,7 @@
 use super::*;
 
 #[test]
-fn a_gap_is_written_as_python_writes_it() {
+fn gaps_format_pinned_and_minimum_distances() {
     assert_eq!(Gap::Pinned(0).to_string(), "0");
     assert_eq!(Gap::Pinned(-5).to_string(), "-5");
     assert_eq!(Gap::AtLeast(0).to_string(), "auto");
@@ -40,7 +40,7 @@ fn aligned_rows_by_frame() {
 }
 
 #[test]
-fn aligned_fails_as_python_does() {
+fn alignment_refuses_missing_rows_and_wrong_row_counts() {
     let rows = ["a", "a"];
     let names = ["t", "u"];
     assert_eq!(

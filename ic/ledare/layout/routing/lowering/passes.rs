@@ -153,10 +153,10 @@ fn failed(error: assembly::Error) -> Stopped {
 }
 
 /// What a room's build gives of a lowering's `error`: a work limit, the
-/// budget run out among them, and a conflict whose text can't be written
-/// (`Unwritable`), raised, as nothing recovers from either, and so are the
-/// rules' failure and a cell's, which are no LayoutError; any other error
-/// is a LayoutError, which gives none (`None`).
+/// budget run out among them, and an unrepresentable request value or
+/// conflict text (`Unwritable`), raised, as nothing recovers from them;
+/// so are the rules' failure and a cell's, which are no LayoutError.
+/// Any other error is a LayoutError, which gives none (`None`).
 fn room_failed(error: assembly::Error) -> Result<(), Stopped> {
     match error {
         error @ (assembly::Error::Metric(
@@ -320,12 +320,14 @@ fn draw_pass<'e>(
 ) -> Result<Drawn, assembly::Error> {
     let mut graph = graph.clone();
     graph.orders.extend(orders.iter().cloned());
+    // A decide pass chooses every option; a drawing request's conversion
+    // checks that its chosen map names each choice and an available option.
     let choices: Vec<CutChoice> = every
         .iter()
         .map(|c| {
             let k = *chosen
                 .get(c.name.as_str())
-                .unwrap_or_else(|| panic!("KeyError: '{}'", c.name));
+                .unwrap_or_else(|| panic!("choice {} has no chosen option", c.name));
             let k = usize::try_from(k).expect("a chosen option's place");
             CutChoice {
                 options: vec![c.options[k].clone()],
@@ -344,7 +346,22 @@ fn draw_pass<'e>(
     match lowered(request, &graph, pins, objects, &how, tech, recorder)? {
         assembly::Lowered::Drawn(drawn) => Ok(Drawn {
             orders: orders.to_vec(),
-            orders_chosen: orders.iter().map(open_orders::ordered).collect(),
+            orders_chosen: orders
+                .iter()
+                .enumerate()
+                .map(|(i, order)| {
+                    // A first pass completes pairs, but a drawing request
+                    // can supply an order of any number of items. Its
+                    // chosen orders must be expressible as statements.
+                    if order.items.len() != 2 {
+                        return Err(assembly::Error::Layout(format!(
+                            "chosen order {i}: needs two items, got {}",
+                            order.items.len()
+                        )));
+                    }
+                    Ok(open_orders::ordered(order))
+                })
+                .collect::<Result<_, _>>()?,
             ..*drawn
         }),
         assembly::Lowered::Dried(_) | assembly::Lowered::Built(_) => {
@@ -883,11 +900,13 @@ fn choices_of<'e>(
     let mut choices = via_choices::cut_choices(request, graph, &nodes, &kept, &groups, pins, tech)
         .map_err(chose)?;
     choices.extend(ones);
+    // `free` was built for every target via before stated vias were split
+    // off; each choice here contains only those same target vias.
     for c in &mut choices {
         let via = &c.members[0].0;
         c.free = free
             .get(via.as_str())
-            .unwrap_or_else(|| panic!("KeyError: '{via}'"))
+            .unwrap_or_else(|| panic!("via {via} has no free cut group"))
             .clone();
     }
     Ok(Choices {

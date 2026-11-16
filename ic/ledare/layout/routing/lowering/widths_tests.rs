@@ -397,7 +397,7 @@ fn a_rails_matched_figure_below_or_above_the_end_enclosure_keeps_cut_capacity() 
 type Edges = (i128, i128, i128, i128);
 
 #[test]
-fn the_arrays_of_the_widest_wires_are_the_pythons() {
+fn wide_wire_array_regions_keep_margins_past_64_bits() {
     // Wires 2^63 - 2 nm wide, whose regions' margins pass 64 bits before
     // they are halved: the regions as recorded.
     let tech = tech("sky130A");
@@ -511,7 +511,7 @@ fn a_landings_track_bounds_its_array_across() {
 }
 
 #[test]
-fn a_grid_whose_two_steps_pass_64_bits_refuses_a_width_as_the_python_does() {
+fn a_grid_whose_two_steps_pass_64_bits_refuses_an_odd_step_width() {
     // sky130A's rules on a grid of 2^62 nm, whose two steps no 64 bits
     // hold: the width's odd number of steps, refused, not an overflow.
     use buffa::Message;

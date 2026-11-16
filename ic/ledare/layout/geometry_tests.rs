@@ -85,7 +85,7 @@ impl Lcg {
 }
 
 #[test]
-fn enclosing_by_doubled_ints_is_pythons_answer_by_floats() {
+fn enclosing_uses_exact_doubled_midpoints_at_both_parities() {
     // Edges of both parities, so that midpoints fall on halves, near the
     // origin and as far from it as a float holds every midpoint, the
     // grid's margins too (2^52 nm).
@@ -164,9 +164,9 @@ fn edges_at_the_ends_of_64_bits_have_a_margin_beyond_them() {
 }
 
 #[test]
-fn regions_keep_pythons_order() {
+fn regions_keep_groups_by_first_index_and_members_ascending() {
     // The groups in the order of their first index, each ascending, as
-    // Python's sorted lists were, though a later rectangle joins them.
+    // sorted lists, though a later rectangle joins them.
     let rects = [
         r(100, 0, 110, 10),
         r(0, 0, 10, 10),
@@ -360,7 +360,7 @@ fn one_rectangles_arithmetic_holds_at_the_ends_of_64_bits() {
 }
 
 #[test]
-fn one_rectangle_s_arithmetic_is_python_s() {
+fn rectangle_arithmetic_floors_centres_and_preserves_odd_sizes() {
     // Odd sizes put the extra nm on the high side; a centre rounds down,
     // below 0 and at the ends of 64 bits, as Python's ints do.
     assert_eq!(Rect::centered(-3, 0, 5, 4), Ok(Rect::new(-5, -2, 0, 2)));

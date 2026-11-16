@@ -59,7 +59,7 @@ fn on(rows: placed_rust_proto::ledare::rows::Rows) -> lowering::Request {
 }
 
 #[test]
-fn what_moves_with_frames_side_by_side_is_the_pythons() {
+fn frames_move_anchored_objects_and_shapes_with_their_rows() {
     let mut given = rows();
     given.least.clear();
     given.stated.clear();
@@ -112,7 +112,7 @@ fn what_moves_with_frames_side_by_side_is_the_pythons() {
 }
 
 #[test]
-fn what_moves_with_rows_in_one_frame_is_the_pythons() {
+fn one_frame_moves_native_shapes_pins_and_objects_with_their_rows() {
     let req = request(&on(one_frame()));
     let placed = req.placed.native_rows.as_ref();
     assert_eq!(
@@ -373,7 +373,7 @@ fn placed_text(
 }
 
 #[test]
-fn the_rows_relations_in_the_solve_are_the_pythons() {
+fn row_relations_hold_gaps_alignment_latchup_and_frame_clearance() {
     let cases: Vec<(
         &str,
         placed_rust_proto::ledare::rows::Rows,

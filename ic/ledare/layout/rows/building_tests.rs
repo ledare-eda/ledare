@@ -30,7 +30,7 @@ fn key(d: &str, cell: &str, polarity: i64, width: i64) -> DummyKey {
 }
 
 #[test]
-fn dummies_are_gathered_in_the_order_of_pythons_str_of_their_keys() {
+fn dummies_are_gathered_by_the_text_of_their_keys() {
     // Python's sorted(found, key=str): a repr in double quotes, of a net
     // with a quote, before one in single quotes, and 1000 before 500 as
     // their digits order.

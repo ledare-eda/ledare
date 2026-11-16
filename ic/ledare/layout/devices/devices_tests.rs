@@ -35,7 +35,7 @@ fn least_rows() -> LeastRows {
 }
 
 #[test]
-fn divisions_round_down_as_python_s() {
+fn division_floors_and_ceils_at_every_sign() {
     assert_eq!(floor(7, 2), Ok(3));
     assert_eq!(floor(-7, 2), Ok(-4));
     assert_eq!(floor(-8, 2), Ok(-4));
@@ -46,7 +46,7 @@ fn divisions_round_down_as_python_s() {
 }
 
 #[test]
-fn an_empty_rectangle_is_python_s_error() {
+fn rectangles_refuse_empty_extents_and_keep_odd_sizes() {
     let refused: Result<Rect> = Rect::checked(0, 0, 0, 1500).map_err(Error::from);
     assert_eq!(refused, Err(Error::Empty(Rect::new(0, 0, 0, 1500))));
     assert_eq!(
@@ -63,8 +63,8 @@ fn an_empty_rectangle_is_python_s_error() {
 }
 
 #[test]
-fn a_row_of_cuts_stands_in_python_s_odd_region() {
-    // `Rect(-w // 2, ...)` floors -w, so an odd region is a nm wider on the
+fn cut_row_regions_follow_span_halves_and_refuse_unknown_axes() {
+    // Flooring -w keeps a symmetric region, so an odd region is a nm wider on the
     // low side than its half; the cuts' pads read it so.
     let sky130 = tech("sky130A");
     let regions = primitives::row_regions(&sky130, "m1", "m2", 2, "x", &Vec::new()).unwrap();
@@ -136,7 +136,7 @@ fn a_group_s_regions_alternate_from_its_source() {
 }
 
 #[test]
-fn a_row_s_marks_are_named_as_python_s_tuples() {
+fn row_marks_format_as_quoted_pairs() {
     let t = tech("sky130A");
     let group = Group {
         device: "m".to_string(),
@@ -214,7 +214,7 @@ fn a_matched_top_strap_keeps_room_for_its_first_via_s_pad() {
 }
 
 #[test]
-fn a_tap_column_s_extents_are_named_as_python_s_dict() {
+fn tap_column_extents_format_in_insertion_order() {
     let t = tech("sky130A");
     let reach = vec![("tap".to_string(), (0, 5000))];
     let shapes = mos::tap_column(
@@ -237,7 +237,7 @@ fn a_tap_column_s_extents_are_named_as_python_s_dict() {
 }
 
 #[test]
-fn python_s_words_for_what_a_drawing_reads_of_its_values() {
+fn drawing_values_require_one_item_and_keep_mapping_order() {
     assert_eq!(
         single(Vec::<i64>::new()),
         Err(Error::Value(

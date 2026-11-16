@@ -63,7 +63,7 @@ fn found(
 type Case<'a> = (Rect, Vec<Shape<'a>>, Vec<Shape<'a>>, Vec<&'a str>, &'a str);
 
 #[test]
-fn each_finger_and_each_refusal_is_the_pythons() {
+fn fingers_report_devices_directions_source_sides_and_geometric_refusals() {
     let mosfets = mosfets();
     let c = rect(0, 0, 150, 1000);
     let (left, right) = (rect(-300, 0, 0, 1000), rect(150, 0, 450, 1000));

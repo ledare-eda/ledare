@@ -149,10 +149,12 @@ impl Clusters {
     }
 
     fn layer_gaps(&self, layer: &str) -> (i64, i128) {
+        // Discovery adds gaps with each held layer; message conversion
+        // refuses a supplied pair or before-entry without its layer's gaps.
         *self
             .gaps
             .get(&layer.to_string())
-            .unwrap_or_else(|| panic!("no gaps of layer {layer}, a KeyError in the Python"))
+            .unwrap_or_else(|| panic!("the arrays' rule has no gaps for layer {layer}"))
     }
 }
 

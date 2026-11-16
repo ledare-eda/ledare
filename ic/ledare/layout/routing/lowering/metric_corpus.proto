@@ -23,7 +23,8 @@ message MetricModel {
   int32 number = 4;
   string why = 5;
   // Its rows in compressed sparse rows, their bounds and the columns', as the
-  // crate `cpsat` takes them (`Rows`), NO_LOWER and NO_UPPER where there is
+  // crate `cpsat` takes them (`cpsat::Rows`, at the native boundary in
+  // cpsat.h), NO_LOWER and NO_UPPER where there is
   // none, signed numbers zigzag-encoded, as most are small and many negative.
   repeated int64 starts = 6;
   repeated int32 columns = 7;

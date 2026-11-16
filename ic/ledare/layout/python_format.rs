@@ -152,7 +152,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn floats_are_written_as_pythons_g() {
+    fn general_float_formatting_keeps_six_significant_digits() {
         for (value, written) in [
             (85.0, "85"),
             (130.0, "130"),
@@ -178,7 +178,7 @@ mod tests {
     }
 
     #[test]
-    fn floats_are_written_as_pythons_g_of_a_precision() {
+    fn general_float_formatting_rounds_to_the_requested_precision() {
         // Python's f"{value:.{precision}g}": ties of the exact binary value
         // to the even, the exponent's form from the rounded exponent, and a
         // precision of 0 read as 1.
@@ -235,7 +235,7 @@ mod tests {
     }
 
     #[test]
-    fn floats_are_written_as_pythons_f() {
+    fn fixed_float_formatting_rounds_ties_to_even() {
         // Python's f"{value:.{digits}f}", ties to the even of the exact
         // binary value.
         for (value, digits, written) in [
@@ -259,7 +259,7 @@ mod tests {
     }
 
     #[test]
-    fn names_are_written_as_pythons_repr() {
+    fn names_choose_quotes_and_escape_nonprinting_code_points() {
         assert_eq!(repr("m9"), "'m9'");
         assert_eq!(repr(""), "''");
         assert_eq!(repr("it's"), "\"it's\"");
@@ -277,7 +277,7 @@ mod tests {
     }
 
     #[test]
-    fn ints_are_divided_as_pythons() {
+    fn integer_quotients_round_once_before_float_formatting() {
         // Python's `n / 1000` and `n / d`, correctly rounded where a
         // division of their floats rounds twice.
         assert_eq!(true_divide(-1500, 1000), -1.5);

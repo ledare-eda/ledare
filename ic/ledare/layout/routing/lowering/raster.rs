@@ -262,11 +262,14 @@ impl Closing {
 /// gap of at most twice `half` that they face, or through what other cuts'
 /// grown squares fill between them, but not where their grown squares
 /// meet only at a corner. Refused where the raster would have more than
-/// [`MOST_SQUARES`] squares, before it is built, and then where `half` is
-/// below 0, as an array's reach below 0 halves to, which no raster can grow
-/// cuts by (a raster of fewer than no squares, a filter of no size). Panics
-/// on no rectangles: its callers close a cluster's cuts, one at least.
+/// [`MOST_SQUARES`] squares, before it is built. A `half` below 0 is refused
+/// first: it defines no growth, so its computed dimensions would not count
+/// raster squares. For a nonnegative half, panics on no rectangles: its
+/// callers close a cluster's cuts, one at least.
 pub fn closing(rects: &[Rect], half: i64, lengths: &[i64]) -> Result<Closing, Refused> {
+    if half < 0 {
+        return Err(Refused::BelowZero);
+    }
     // In i128: the margin may take the grid past a cut's 64-bit edges.
     let edges = |r: &Rect| [r.x0, r.y0, r.x1, r.y1].map(i128::from);
     let half = i128::from(half);
@@ -301,9 +304,6 @@ pub fn closing(rects: &[Rect], half: i64, lengths: &[i64]) -> Result<Closing, Re
         step,
     );
     held(width, height, step).map_err(Refused::Unbounded)?;
-    if half < 0 {
-        return Err(Refused::BelowZero);
-    }
     let squares = |v: i128| usize::try_from(floor_div_wide(v, step)).expect("a square of the grid");
     let to_usize = |v: i128| usize::try_from(v).expect("a square of the grid");
     let mut grown: Grid<u8> = Grid::new(to_usize(width), to_usize(height));

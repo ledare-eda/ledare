@@ -1210,11 +1210,12 @@ pub fn gaps_at(
     at: &std::collections::HashMap<String, i128>,
 ) -> Result<Option<Vec<i64>>, Error> {
     let mut moved: Ordered<&str, i128> = Ordered::new();
+    // `names` and `rows_at` are made together from the placed rows.
     for n in names {
         if let Some(&value) = at.get(n) {
             let placed_at = rows_at
                 .get(n.as_str())
-                .unwrap_or_else(|| panic!("KeyError: '{n}'"));
+                .unwrap_or_else(|| panic!("row variable {n} has no placed offset"));
             moved.insert(n.as_str(), value - i128::from(*placed_at));
         }
     }
@@ -1326,9 +1327,12 @@ fn moved(
             ),
         );
     }
+    // `row_of` returns a placed row or an anchor's row; decoding checks
+    // every anchor against those rows and pairs both placements by name.
     let shift = |row: Option<&str>| {
         row.map_or((0, 0), |r| {
-            *by.get(r).unwrap_or_else(|| panic!("KeyError: '{r}'"))
+            *by.get(r)
+                .unwrap_or_else(|| panic!("moving row {r} has no displacement"))
         })
     };
     let mut windows: Ordered<String, Rect> = Ordered::new();

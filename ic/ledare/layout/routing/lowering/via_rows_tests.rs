@@ -425,7 +425,95 @@ fn a_chosen_option_draws_its_shapes_joined_as_its_footprints_were() {
 }
 
 #[test]
-fn two_cuts_regions_and_the_squares_within_a_matched_pin_are_the_pythons() {
+fn cut_regions_and_matched_squares_enclose_the_drawn_cuts_on_odd_grids() {
+    use pdk_rust_proto::ledare::{CutEnclosure, MatchedCutRules, matched_cuts};
+    // Preserve the 1 nm case: 2*5+3=13 by 5, with 2 nm insets.
+    // On a 3 nm grid, 2*3+3=9 by 3 has ideal lows (-4,-1),
+    // snapped to (-6,-3); its drawn bound is (-6,-3)-(3,0).
+    // Test zero and nonzero insets: each region must contain what is
+    // actually drawn, and each matched square must enclose those cuts.
+    for (grid, size, space, inset, least, bound) in [
+        (1, 5, 3, 2, 2, (-6, -2, 7, 3)),
+        (3, 3, 3, 0, 9, (-6, -3, 3, 0)),
+        (3, 3, 3, 9, 9, (-6, -3, 3, 0)),
+    ] {
+        let mut pdk = tech("sky130A").pdk().clone();
+        pdk.grid_nm = grid;
+        let layout = pdk.layout.get_or_insert_default();
+        let cut = layout
+            .cuts
+            .iter_mut()
+            .find(|c| c.name == "via1")
+            .expect("via1");
+        cut.size_nm = size;
+        cut.space_nm = space;
+        for rule in &mut layout.rules {
+            if rule.other == "via1" && ["m1", "m2"].contains(&rule.layer.as_str()) {
+                rule.enclosure_nm = Some(inset);
+                rule.end_enclosure_nm = Some(inset);
+            }
+        }
+        pdk.signoff
+            .get_or_insert_default()
+            .matched_cuts
+            .get_or_insert_default()
+            .answer = Some(matched_cuts::Answer::Limits(Box::new(MatchedCutRules {
+            enclosures: vec![CutEnclosure {
+                cut: "via1".into(),
+                layer: "m1".into(),
+                enclosure_nm: least,
+                ..Default::default()
+            }],
+            ..Default::default()
+        })));
+        let tech = Tech::new(pdk).expect("odd-grid rules");
+        let via = Via {
+            name: "v".into(),
+            bottom: "m1".into(),
+            top: "m2".into(),
+            at: Some("p".into()),
+            ..Default::default()
+        };
+        let terminals = ordered(vec![("p".to_string(), s("m1", -100, -100, 100, 100))]);
+        for axis in [Way::X, Way::Y] {
+            let axes = ordered(vec![("via1".to_string(), axis)]);
+            let regions = two_cuts(&tech, &via, &Ordered::new(), &axes, None).expect("two cuts");
+            let region = *regions.get("via1").expect("cut region");
+            let stack = primitives::Stack {
+                regions: vec![("via1".into(), region.rect().expect("small region"))],
+                ..Default::default()
+            };
+            let drawn = primitives::via(&tech, "m1", "m2", 0, 0, "n", &stack).expect("drawn via");
+            let cuts: Vec<_> = drawn.iter().filter(|s| s.layer == "via1").collect();
+            assert_eq!(cuts.len(), 2);
+            let (x0, y0, x1, y1) = if axis == Way::X {
+                bound
+            } else {
+                (bound.1, bound.0, bound.3, bound.2)
+            };
+            let expected = Region::of(&Rect::new(x0, y0, x1, y1));
+            let mut within = ordered(vec![("p".to_string(), Vec::new())]);
+            within_two(&tech, &via, &terminals, &axes, &mut within).expect("matched square");
+            let square = within.get("p").expect("matched pin")[0];
+            for cut in cuts {
+                // All four edges, rather than a cut count or helper
+                // coordinates alone, hold each caller to the drawing.
+                for (window, margin) in [(region, inset), (square, least)] {
+                    let r = cut.rect;
+                    assert!(i128::from(r.x0) - window.x0 >= i128::from(margin));
+                    assert!(i128::from(r.y0) - window.y0 >= i128::from(margin));
+                    assert!(window.x1 - i128::from(r.x1) >= i128::from(margin));
+                    assert!(window.y1 - i128::from(r.y1) >= i128::from(margin));
+                }
+            }
+            assert_eq!(region, expected.grown(inset.into()));
+            assert_eq!(square, expected.grown(least.into()));
+        }
+    }
+}
+
+#[test]
+fn two_cut_regions_and_matched_pin_squares_follow_stack_axes_and_insets() {
     let mut lines = Vec::new();
     for pdk in ["sky130A", "gf180mcuD"] {
         let tech = tech(pdk);

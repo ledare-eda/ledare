@@ -615,7 +615,7 @@ const EXPECTED: &[(&str, &str)] = &[
 ];
 
 #[test]
-fn the_graph_is_checked_against_its_request_as_the_python_checks_it() {
+fn the_graph_checks_connectivity_terminals_objects_and_correspondences() {
     let cases = cases();
     assert_eq!(cases.len(), EXPECTED.len());
     for ((name, edit), (expected_name, expected)) in cases.into_iter().zip(EXPECTED) {
@@ -627,7 +627,7 @@ fn the_graph_is_checked_against_its_request_as_the_python_checks_it() {
 }
 
 #[test]
-fn a_length_in_um_is_pythons_past_64_bits() {
+fn lengths_past_64_bits_format_as_um_with_six_significant_digits() {
     // Each as Python writes `f"{nm / 1000:g}"` of an int, as failures.py's
     // formatters write the rest of a refusal's text, past 64 bits too:
     // recorded values.
@@ -839,7 +839,7 @@ fn the_proofs_widths_past_64_bits_are_refused() {
 }
 
 #[test]
-fn a_gap_whose_extent_passes_64_bits_is_lacked_as_the_pythons() {
+fn an_unfilled_gap_keeps_its_common_extent_past_64_bits() {
     // Two shapes of one conductor on sky130A's m1, 2^62 + 500 nm long
     // either side of the origin and 100 nm apart, along x and along y,
     // whose common extent passes 64 bits: the gap unfilled, its extent
@@ -1082,7 +1082,7 @@ fn a_fills_lack_names_its_objects() {
 }
 
 #[test]
-fn the_single_cuts_that_a_drawing_makes_are_the_pythons() {
+fn drawn_single_cuts_are_checked_against_targets_and_statements() {
     // A hand-made drawing on sky130A: via v's one cut joining a's m1 and
     // m2, via w's two joining b's, as the single-cut pass's targets count v
     // or not, a statement names it, the solve chose two cuts at v, the

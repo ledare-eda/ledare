@@ -6,7 +6,8 @@
 //! same metal and generated shapes against a module, on sky130A; what a
 //! block's statements state; the gates and their shares under metal; and
 //! techniques_test.py's columns, and shields that hold or break, on
-//! sky130A. Each expected value is the Python's.
+//! sky130A. The tables retain recorded values; arithmetic cases explain
+//! their dimensions and rounding beside their assertions.
 
 use buffa::{EnumValue, Message};
 use circuit_rust_proto::ledare::{Device, Intent, MatchGroup, Netlist};
@@ -127,7 +128,7 @@ fn the_same_metals_tolerance_is_a_hundredth_in_parts_of_ten_thousand() {
 }
 
 #[test]
-fn each_statement_is_written_and_refused_as_the_python_does() {
+fn each_statement_is_written_typed_or_refused() {
     let cases = [
         (
             shielded("vss", "vss"),
@@ -1320,10 +1321,10 @@ fn the_conductors_whose_shares_are_further_apart_than_equal_metal() {
 }
 
 #[test]
-fn shares_of_areas_past_64_and_128_bits_are_the_pythons() {
+fn shares_round_once_for_areas_past_64_and_128_bits() {
     // `shares` and `unequal_shares` of areas past 64 and 128 bits, each
     // share a quotient of ints rounded once, as Python's `/` of ints rounds
-    // (`ints_divide_as_pythons_do`): two gates of 2^63 nm2 each, one half
+    // (`integer_quotients_round_once_to_nearest_even`): two gates of 2^63 nm2 each, one half
     // under m1; and a member of three channels of nearly 2^127 nm2 each,
     // 2^128 and more together, half and 12345 nm under m2.
     let members = |found: &[(&str, Vec<Rect>)]| -> Vec<(String, Vec<Rect>)> {
@@ -1366,7 +1367,7 @@ fn shares_of_areas_past_64_and_128_bits_are_the_pythons() {
 }
 
 #[test]
-fn ints_divide_as_pythons_do() {
+fn integer_quotients_round_once_to_nearest_even() {
     // Python 3.12's `n / d` of ints, by its bits: one rounding, to the
     // nearest, ties to the even, past 53 bits too.
     let big = |text: &str| text.parse::<BigInt>().expect("an int");
@@ -1451,29 +1452,36 @@ fn ints_divide_as_pythons_do() {
 }
 
 #[test]
-#[should_panic(expected = "OverflowError: integer division result too large for a float")]
-fn a_quotient_that_rounds_past_the_largest_double_panics_as_python_raises() {
+#[should_panic(
+    expected = "gate coverage arithmetic is out of range: integer division result too large for a float"
+)]
+fn a_quotient_that_rounds_past_the_largest_double_panics() {
     // Python's `(2**1024 - 2**970) / 1`, the tie, rounds to 2^1024.
     let power = |e: u32| BigInt::from(1) << e;
     quotient(&(power(1024) - power(970)), &BigInt::from(1));
 }
 
 #[test]
-#[should_panic(expected = "OverflowError: integer division result too large for a float")]
-fn a_quotient_past_the_largest_double_panics_as_python_raises() {
+#[should_panic(
+    expected = "gate coverage arithmetic is out of range: integer division result too large for a float"
+)]
+fn a_quotient_past_the_largest_double_panics() {
     // Python's `10**400 / 3`, past 2^1025: refused before dividing.
     quotient(&BigInt::from(10).pow(400), &BigInt::from(3));
 }
 
 #[test]
-#[should_panic(expected = "max() iterable argument is empty")]
-fn unequal_shares_of_no_member_panics_as_pythons_max_raises() {
+#[should_panic(expected = "gate coverage needs at least one member")]
+fn unequal_shares_need_at_least_one_member() {
+    // There is no largest share to compare against without a member.
     unequal_shares(&[], &[]);
 }
 
 #[test]
-#[should_panic(expected = "division by zero")]
-fn unequal_shares_of_a_member_of_no_channel_panics_as_the_python_raises() {
+#[should_panic(expected = "gate coverage needs a nonzero denominator")]
+fn unequal_shares_need_nonzero_gate_area() {
+    // A member without channels has total gate area zero, so its share
+    // would divide by zero even when the covering is empty.
     unequal_shares(&[("A".to_string(), Vec::new())], &[]);
 }
 
@@ -1549,7 +1557,7 @@ fn on_rail<'a>(extra: &[Shape<'a>]) -> Vec<Shape<'a>> {
 }
 
 #[test]
-fn shields_hold_or_break_as_the_python_finds_them() {
+fn shields_check_rails_and_conductors_beside_and_above_columns() {
     let tech = tech("sky130A");
     let statement = [Shielded {
         net: "a".into(),
@@ -1626,7 +1634,7 @@ fn shields_hold_or_break_as_the_python_finds_them() {
 }
 
 #[test]
-fn shields_past_64_bits_are_read_as_the_python_reads_them() {
+fn shields_measure_centres_gaps_widths_and_heights_past_64_bits() {
     // statements.py's answers on sky130A (scratch's probe): a column whose
     // middle's sum, a gap beside it, a strip's width or a column's height
     // passes 64 bits, as shapes drawn before the routing may.
@@ -1681,7 +1689,7 @@ fn shields_past_64_bits_are_read_as_the_python_reads_them() {
 }
 
 #[test]
-fn a_shields_stretches_strips_and_neighbours_read_as_the_pythons() {
+fn a_shield_uses_merged_stretches_and_the_nearest_neighbours() {
     let tech = tech("sky130A");
     let statement = [Shielded {
         net: "a".into(),
@@ -2065,7 +2073,7 @@ mod as_written {
     }
 
     #[test]
-    fn each_kind_of_any_values_is_checked_and_written_as_the_python_does() {
+    fn each_statement_kind_checks_and_formats_untyped_values() {
         let cases = [
             (
                 spaced(t(&[s("clk")]), t(&[s("out")]), float(2.5)),
@@ -2369,7 +2377,7 @@ mod as_written {
     }
 
     #[test]
-    fn the_field_checks_of_any_values_are_the_pythons() {
+    fn untyped_fields_report_their_type_and_value_refusals() {
         let cases = [
             (
                 written_spacing_problem(&s("clk"), &s("ck"), &Value::Int(2)),
@@ -2406,7 +2414,7 @@ mod as_written {
     }
 
     #[test]
-    fn an_int_past_64_bits_passes_the_pythons_checks_and_is_refused_after_them() {
+    fn an_int_past_64_bits_is_refused_after_semantic_checks() {
         let (most, past) = (Value::Int(i64::MAX), wide("9223372036854775808"));
         let spacing = |times: &Value| spaced(t(&[s("a")]), t(&[s("b")]), times.clone());
         let width = |nm: &Value| widened(t(&[s("a")]), nm.clone(), t(&[]));
@@ -2440,7 +2448,7 @@ mod as_written {
     }
 
     #[test]
-    fn a_value_is_written_as_pythons_repr_and_format_write_it() {
+    fn untyped_values_keep_repr_and_statement_formatting() {
         let cases = [
             (Value::Bool(true), "True", "True"),
             (Value::Bool(false), "False", "False"),

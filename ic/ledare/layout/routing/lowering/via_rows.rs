@@ -1150,9 +1150,32 @@ pub fn two_cuts(
         } else {
             (across, along)
         };
-        out.insert(cut.name.clone(), Region::about(w, h));
+        // Draw the cuts about the origin, snap their low edges as
+        // primitives::cuts does, then add the pads' inset. Centering the
+        // inset-inclusive span alone misses the snap on an odd grid.
+        out.insert(
+            cut.name.clone(),
+            snapped_cut_region(tech, w - 2 * inset, h - 2 * inset).grown(inset),
+        );
     }
     Ok(out)
+}
+
+/// The bound of cuts drawn about the origin: primitives::cuts snaps the
+/// low edge down to the grid, then draws the requested span from there.
+/// Keep that displacement before adding an enclosure; an ideal centred
+/// bound can understate the negative side's reach by almost a grid step.
+fn snapped_cut_region(tech: &Tech, w: i128, h: i128) -> Region {
+    let ideal = Region::about(w, h);
+    let grid = i128::from(tech.grid());
+    let x0 = floor_div_wide(ideal.x0, grid) * grid;
+    let y0 = floor_div_wide(ideal.y0, grid) * grid;
+    Region {
+        x0,
+        y0,
+        x1: x0 + w,
+        y1: y0 + h,
+    }
 }
 
 /// For a via at a matched resistor's terminal, whose metal encloses its cut
@@ -1193,7 +1216,7 @@ pub fn within_two(
     } else {
         (size, size + pitch)
     };
-    let square = Region::about(w, h).grown(least.into());
+    let square = snapped_cut_region(tech, w, h).grown(least.into());
     within
         .get_mut(at.as_str())
         .expect("the pin's squares")

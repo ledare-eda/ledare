@@ -9,8 +9,8 @@ const MIN: i64 = i64::MIN;
 const MAX: i64 = i64::MAX;
 
 #[test]
-fn floor_division_and_remainder_are_pythons() {
-    // Each `a // b` and `a % b` as Python gives them.
+fn division_floors_and_remainders_have_the_divisors_sign() {
+    // q=floor(a/b), r=a-b*q; a nonzero r has b's sign and |r|<|b|.
     for (a, b, quotient, remainder) in [
         (5, 2, 2, 1),
         (-5, 2, -3, 1),
@@ -62,9 +62,10 @@ fn a_division_by_nothing_panics() {
 }
 
 #[test]
-fn the_greatest_common_divisor_is_pythons() {
-    // Each `math.gcd(a, b)` as Python gives it, at every sign and at the
-    // ends of 64 bits.
+fn greatest_common_divisors_are_nonnegative_at_all_signs() {
+    // The nonnegative greatest divisor common to both magnitudes:
+    // signs do not matter, gcd(a,0)=|a|, consecutive integers are coprime,
+    // and the factors of 2^63 shared with 6 or 2^62 are 2 or 2^62.
     for (a, b, divisor) in [
         (12, 18, 6),
         (-12, 18, 6),
@@ -105,7 +106,7 @@ fn an_ordered_map_keeps_the_first_insertions_place() {
 }
 
 #[test]
-fn wide_floor_division_and_remainder_are_pythons_and_the_narrows() {
+fn wide_floor_division_and_remainder_agree_with_narrow_values() {
     // Rounded down at each sign, as Python's `//` and `%` round, past 64
     // bits too, and the same as the narrow ones where both are within 64.
     let big = 1i128 << 100;
@@ -137,7 +138,7 @@ fn wide_floor_division_and_remainder_are_pythons_and_the_narrows() {
 }
 
 #[test]
-fn a_true_division_past_64_bits_is_pythons() {
+fn wide_integer_quotients_round_once_to_nearest_even() {
     // Each `n / d` as Python divides ints, the float's bits, recorded from
     // CPython: chosen values past 2^53 and 2^64, ties to the even both ways,
     // and seeded ones of up to 67 bits by divisors of up to 64.

@@ -49,7 +49,7 @@ fn a_segment_is_horizontal_left_or_right() {
 }
 
 #[test]
-fn an_orders_axis_edges_and_label_are_the_pythons() {
+fn orders_keep_axis_adjacent_edges_and_explicit_or_default_labels() {
     let mut lines = Vec::new();
     for (towards, word) in [
         (Towards::LEFT_TO_RIGHT, "left_to_right"),
