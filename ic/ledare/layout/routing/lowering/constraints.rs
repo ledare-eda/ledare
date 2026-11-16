@@ -729,9 +729,10 @@ impl<S: Solver + Clone> Constraints<S> {
         Ok(edges)
     }
 
-    /// The least and the greatest that the differences let `b - a` be
-    /// (`between`), exact.
-    pub fn between(&mut self, a: &str, b: &str) -> Result<(Option<i128>, Option<i128>), Error> {
+    /// `b - a` as the edges name its variables (`apart`): `a` and `b`, a
+    /// pinned one the origin, and by how much `b - a` is less than the
+    /// difference of the two, the pinned values', exact.
+    pub fn apart(&self, a: &str, b: &str) -> (String, String, i128) {
         let (mut a, mut b, mut offset) = (a.to_string(), b.to_string(), 0_i128);
         if let Some(&at) = self.pinned.get(&a) {
             a = "$zero".into();
@@ -741,12 +742,30 @@ impl<S: Solver + Clone> Constraints<S> {
             b = "$zero".into();
             offset -= i128::from(at);
         }
+        (a, b, offset)
+    }
+
+    /// The least and the greatest that the differences let `b - a` be
+    /// (`between`), exact.
+    pub fn between(&mut self, a: &str, b: &str) -> Result<(Option<i128>, Option<i128>), Error> {
+        let (a, b, offset) = self.apart(a, b);
         if a == b {
             return Ok((Some(-offset), Some(-offset)));
         }
         let low = self.distance(&a, &b)?;
         let high = self.distance(&b, &a)?;
         Ok((low.map(|l| l - offset), high.map(|h| -h - offset)))
+    }
+
+    /// The greatest that the differences let `b - a` be (`most`), exact:
+    /// `between`'s upper bound alone, the longest path from `b` to `a`,
+    /// without the path from `a` to `b` that its lower bound would take.
+    pub fn most(&mut self, a: &str, b: &str) -> Result<Option<i128>, Error> {
+        let (a, b, offset) = self.apart(a, b);
+        if a == b {
+            return Ok(Some(-offset));
+        }
+        Ok(self.distance(&b, &a)?.map(|h| -h - offset))
     }
 
     /// The choices that the solve made, each replaced by the first of its
@@ -1314,10 +1333,16 @@ impl<S: Solver + Clone> Constraints<S> {
                 .collect();
             self.tied = Some(Tied::new(&edges));
         }
-        let anchor = after == "$zero" || after.starts_with("$row.");
         let tied = self.tied.as_mut().expect("tied");
-        Ok(tied.distance(&before.to_string(), &after.to_string(), anchor))
+        Ok(tied.distance(&before.to_string(), &after.to_string(), anchored(after)))
     }
+}
+
+/// Whether `name` is an anchor (`anchored`), the origin or a row's offset,
+/// into which most of the lowering's paths lead, so that a path to it is
+/// found from all of them at once (`differences::Tied::distance`).
+pub fn anchored(name: &str) -> bool {
+    name == "$zero" || name.starts_with("$row.")
 }
 
 #[cfg(test)]

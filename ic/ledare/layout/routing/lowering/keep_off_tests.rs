@@ -554,6 +554,185 @@ fn jointly_forced_opposite_sides_name_their_positive_inequality_cycle() {
     assert_eq!(conflict.rows.len(), 4 + 3 + 2);
 }
 
+/// A choice of `name`'s, of `options`, each one difference.
+fn choice(name: &str, options: &[(&str, &str, i64, &str)]) -> Pending {
+    let options = options
+        .iter()
+        .map(|&(before, after, distance, why)| {
+            vec![Wide::new(before, after, distance.into(), why, &[])]
+        })
+        .collect();
+    (options, format!("{name} placed"), name.into())
+}
+
+/// The reasons of `conflict`'s rows, in their order.
+fn reasons(conflict: &Conflict) -> Vec<&str> {
+    conflict.rows.iter().map(|r| r.reason.as_str()).collect()
+}
+
+#[test]
+fn an_option_taken_in_one_round_rules_out_others_in_the_next() {
+    let mut c = Constraints::new(5, &[], metric::Native);
+    between(&mut c, "v", 300, 1600);
+    between(&mut c, "w", 300, 2500);
+    c.add("v", "w", 500, "w after v", &[], "").unwrap();
+    let w = choice(
+        "w",
+        &[
+            ("w", "$zero", -1630, "w at most 1630"),
+            ("$zero", "w", 2930, "w at least 2930"),
+            ("w", "$zero", -1800, "w at most 1800"),
+        ],
+    );
+    let (alive, conflict) = propagated(&c, &[off("v", 260, 1260), w], false).unwrap();
+    // Round 0: v >= 300 rules out v <= 110, which leaves v its right side,
+    // v >= 1410, which it takes; w <= 2500 rules out w >= 2930, and w >=
+    // 300 + 500 leaves it two places. Round 1: w >= 1410 + 500 = 1910, by
+    // the side that v took, rules out both, w <= 1630 and w <= 1800.
+    assert_eq!(alive, vec![vec![1], vec![]]);
+    let (conflict, unheld) = conflict.expect("no place for w").held();
+    assert_eq!(unheld, None);
+    // w's three options and what rules each out, in the round that did:
+    // w after v, through v's side, for the first and third, and w up to
+    // 2500 for the second; then v's choice, which that path takes from, as
+    // the round that took it explains it: its two options and v from 300.
+    assert_eq!(
+        reasons(&conflict),
+        [
+            "w at most 1630",
+            "w after v",
+            "w at least 2930",
+            "w up to 2500",
+            "w at most 1800",
+            "w placed",
+            "v left of 260..1260",
+            "v from 300",
+            "v right of 260..1260",
+            "v off",
+        ]
+    );
+}
+
+#[test]
+fn an_option_taken_in_one_round_rules_out_others_in_the_next_through_an_anchor() {
+    let mut c = Constraints::new(5, &[], metric::Native);
+    between(&mut c, "z", 0, 1000);
+    between(&mut c, "y", 100, 5000);
+    c.add("y", "z", 0, "z after y", &[], "").unwrap();
+    let y = choice(
+        "y",
+        &[
+            ("y", "$zero", -50, "y at most 50"),
+            ("$zero", "y", 750, "y at least 750"),
+            ("$zero", "y", 400, "y at least 400"),
+        ],
+    );
+    let (alive, conflict) = propagated(&c, &[off("z", 260, 1260), y], false).unwrap();
+    // Round 0: z <= 1000 rules out z >= 1410, which leaves z its left side,
+    // z <= 110, which it takes; y >= 100 rules out y <= 50, and y <= z <=
+    // 1000 leaves it two places. Round 1: y <= z <= 110, by the side that z
+    // took, rules out y >= 750 and y >= 400, each the most that the paths
+    // into the origin let y be.
+    assert_eq!(alive, vec![vec![0], vec![]]);
+    let (conflict, unheld) = conflict.expect("no place for y").held();
+    assert_eq!(unheld, None);
+    assert_eq!(
+        reasons(&conflict),
+        [
+            "y at most 50",
+            "y from 100",
+            "y at least 750",
+            "z after y",
+            "y at least 400",
+            "y placed",
+            "z left of 260..1260",
+            "z right of 260..1260",
+            "z up to 1000",
+            "z off",
+        ]
+    );
+}
+
+#[test]
+fn an_option_ruled_out_by_the_lower_bound_alone_stays() {
+    // v from 300 to 1600, p pinned at 100. p - v >= -300 (v <= 400) holds
+    // where v is least, as p - v is at most 100 - 300 = -200, and v >= 1000
+    // where v is most, 1600: neither is ruled out. Each difference's least,
+    // p - v at 100 - 1600 and v at 300, is below its distance, which would
+    // rule both out; and p - v at most -400, p's value with its sign turned,
+    // would rule out the first.
+    let mut c = Constraints::new(5, &[("p", 100)], metric::Native);
+    between(&mut c, "v", 300, 1600);
+    let v = choice(
+        "v",
+        &[
+            ("v", "p", -300, "v at most 300 past p"),
+            ("$zero", "v", 1000, "v at least 1000"),
+        ],
+    );
+    let (alive, conflict) = propagated(&c, &[v], false).unwrap();
+    assert_eq!(alive, vec![vec![0, 1]]);
+    assert!(conflict.is_none());
+}
+
+#[test]
+fn a_cycle_that_two_options_taken_in_a_later_round_make_is_that_rounds_conflict() {
+    let mut c = Constraints::new(5, &[], metric::Native);
+    between(&mut c, "v", 300, 1600);
+    between(&mut c, "w", -5000, 3000);
+    between(&mut c, "x", -5000, 2500);
+    c.add("v", "w", -500, "w from 500 before v", &[], "")
+        .unwrap();
+    c.add("v", "x", -500, "x from 500 before v", &[], "")
+        .unwrap();
+    let w = choice(
+        "w",
+        &[
+            ("$zero", "w", 1600, "w at least 1600"),
+            ("w", "$zero", -600, "w at most 600"),
+        ],
+    );
+    let x = choice(
+        "x",
+        &[
+            ("x", "$zero", -600, "x at most 600"),
+            ("w", "x", 1000, "x 1000 past w"),
+        ],
+    );
+    let (alive, conflict) = propagated(&c, &[off("v", 260, 1260), w, x], false).unwrap();
+    // Round 0: v takes its right side, v >= 1410, as above; w and x, each
+    // at least 300 - 500, keep both places. Round 1: each is at least 1410
+    // - 500 = 910, which rules out w <= 600 and x <= 600; w >= 1600 holds
+    // as w <= 3000, and x >= w + 1000 as x <= 2500 and w >= 910, so each
+    // takes the other. Together they make w >= 1600 and x >= 2600, past x
+    // <= 2500: the cycle from the origin through w and x adds up to 1600 +
+    // 1000 - 2500 = 100, the conflict of the round that took them.
+    assert_eq!(alive, vec![vec![1], vec![0], vec![1]]);
+    let (conflict, unheld) = conflict.expect("a cycle").held();
+    assert_eq!(unheld, None);
+    // The cycle's edge of neither option, then each choice that it takes
+    // from with what rules its other option out, then v's choice, which
+    // those paths take from.
+    assert_eq!(
+        reasons(&conflict),
+        [
+            "x up to 2500",
+            "w at least 1600",
+            "w at most 600",
+            "w from 500 before v",
+            "w placed",
+            "x at most 600",
+            "x from 500 before v",
+            "x 1000 past w",
+            "x placed",
+            "v left of 260..1260",
+            "v from 300",
+            "v right of 260..1260",
+            "v off",
+        ]
+    );
+}
+
 #[test]
 fn a_choice_conflicts_bound_is_exact_until_the_message_checks_64_bits() {
     let req = pair_request(EQ, None);

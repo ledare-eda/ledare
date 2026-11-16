@@ -30,7 +30,8 @@
 use std::collections::{BTreeSet, HashMap};
 
 use circuit_rust_proto::ledare::{Module, Mosfet, Netlist, intent, match_group, module};
-use constraints::{Constraints, in_64_bits};
+use constraints::{Constraints, Edge, in_64_bits};
+use differences::Growing;
 use exact::{Ordered, floor_div_wide};
 use geometry::Rect;
 use graph_rust_proto::ledare::routing::Graph;
@@ -1325,7 +1326,7 @@ fn propagated<S: Solver + Clone>(
                 continue;
             }
             for &i in &alive[k] {
-                if ruled_out(rounds.closure(count)?, &options[i])? {
+                if ruled_out(&mut rounds, &options[i])? {
                     rounds.ruled.insert((k, i), count);
                 }
             }
@@ -1360,7 +1361,7 @@ fn propagated<S: Solver + Clone>(
             .closure(count)
             .and_then(|closure| closure.check_differences());
         match checked {
-            Ok(()) => {}
+            Ok(()) => rounds.grow(),
             Err(Error::Constraint {
                 conflict: Some(cycle),
                 ..
@@ -1376,7 +1377,11 @@ fn propagated<S: Solver + Clone>(
 /// The rounds in which `propagated` rules choices' options out and takes
 /// the one option that a choice is left: what rules an option out in a
 /// round is the differences and the options taken before it, which explain
-/// each other in the order taken, never in a circle.
+/// each other in the order taken, never in a circle. A round asks the
+/// longest paths of its closure that the round before asked, of
+/// differences that only grow, so the rounds keep them (`paths`) and grow
+/// them by the differences that each round's options add, rather than
+/// finding them again in each round's closure.
 struct Rounds<'a, S: Solver + Clone> {
     constraints: &'a Constraints<S>,
     pending: &'a [Pending],
@@ -1389,6 +1394,9 @@ struct Rounds<'a, S: Solver + Clone> {
     /// The choice whose option adds each difference, as the edges state it.
     by_edge: HashMap<(String, String, i128, String), usize>,
     closures: HashMap<usize, Constraints<S>>,
+    /// The longest paths along the differences of the latest round's
+    /// closure that the rounds asked for, from the first round that asked.
+    paths: Option<Growing<String>>,
 }
 
 impl<'a, S: Solver + Clone> Rounds<'a, S> {
@@ -1401,6 +1409,40 @@ impl<'a, S: Solver + Clone> Rounds<'a, S> {
             ruled: HashMap::new(),
             by_edge: HashMap::new(),
             closures: HashMap::new(),
+            paths: None,
+        }
+    }
+
+    /// The greatest that the differences of this round's closure let `b -
+    /// a` be (`most`), exact, as `Constraints::most` gives it: by the
+    /// longest paths that the rounds keep, each found once and grown with
+    /// the rounds (`grow`). A cycle of the closure's differences that adds
+    /// up to more than nothing refuses, where a path is asked, as
+    /// `Constraints::distance` refuses it.
+    fn most(&mut self, a: &str, b: &str) -> Result<Option<i128>, Error> {
+        let count = self.count;
+        let closure = self.closure(count)?;
+        let (a, b, offset) = closure.apart(a, b);
+        if a == b {
+            return Ok(Some(-offset));
+        }
+        closure.check_differences()?;
+        let edges = &self.closures[&count].edges;
+        let paths = self
+            .paths
+            .get_or_insert_with(|| Growing::new(edges.iter().map(as_difference)));
+        Ok(paths
+            .distance(&b, &a, constraints::anchored(&a))
+            .map(|h| -h - offset))
+    }
+
+    /// The paths kept grown by the differences of this round's closure,
+    /// which its check found without a cycle that adds up to more than
+    /// nothing (`grow`).
+    fn grow(&mut self) {
+        if let Some(paths) = &mut self.paths {
+            let edges = &self.closures[&self.count].edges;
+            paths.grow(edges.iter().map(as_difference));
         }
     }
 
@@ -1512,7 +1554,7 @@ impl<'a, S: Solver + Clone> Rounds<'a, S> {
                     let closure = self.closure(r)?;
                     let mut found = None;
                     for d in option {
-                        let (_, high) = closure.between(&d.before, &d.after)?;
+                        let high = closure.most(&d.before, &d.after)?;
                         if high.is_some_and(|high| high < d.distance) {
                             found = Some(d);
                             break;
@@ -1580,19 +1622,25 @@ impl<'a, S: Solver + Clone> Rounds<'a, S> {
     }
 }
 
-/// Whether the differences rule `option` out: the greatest that they let
-/// one of its differences' `b - a` be is less than its distance.
+/// Whether the differences of this round's closure rule `option` out: the
+/// greatest that they let one of its differences' `b - a` be is less than
+/// its distance.
 fn ruled_out<S: Solver + Clone>(
-    constraints: &mut Constraints<S>,
+    rounds: &mut Rounds<'_, S>,
     option: &[Wide],
 ) -> Result<bool, Error> {
     for d in option {
-        let (_, high) = constraints.between(&d.before, &d.after)?;
+        let high = rounds.most(&d.before, &d.after)?;
         if high.is_some_and(|high| high < d.distance) {
             return Ok(true);
         }
     }
     Ok(false)
+}
+
+/// An edge as the kept paths take it (`Growing`).
+fn as_difference(e: &Edge) -> (&String, &String, i64) {
+    (&e.before, &e.after, e.distance)
 }
 
 /// `terms` without the origin, which is 0.
