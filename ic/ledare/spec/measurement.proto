@@ -69,6 +69,19 @@ message Measurement {
   // states it (`expect`'s `holds`): a guideline of the PDK's, by which
   // the sign-off table finds it, never by its label.
   Holds holds = 11;
+
+  // For an expectation of every one of several values (`spec.every`),
+  // which of them `value` is: the one nearest failing its limit.
+  Every every = 12;
+}
+
+// Which of several values, every one of which an expectation holds to its
+// limit, the measurement records.
+message Every {
+  // Its key, or its position from `spec.every`'s `start`: "3", "outb".
+  string key = 1;
+  // How many values the expectation held to the limit.
+  int32 count = 2;
 }
 
 // A statistic that Monte Carlo samples estimate, such as a 3-sigma offset.

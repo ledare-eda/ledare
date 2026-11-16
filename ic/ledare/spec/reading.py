@@ -58,18 +58,23 @@ POSTLAYOUT = "postlayout"
 
 
 def describe_value(measurement: measurement_pb2.Measurement) -> str:
-    """A measurement's value with its unit, and of a statistic of samples,
-    that it is a bound and what the estimate is: "0.0169 V (the 95 % bound
-    of 50 samples' estimate 0.01407 V)"."""
+    """A measurement's value with its unit; of a statistic of samples, that
+    it is a bound and what the estimate is; and of several values, which
+    one it is: "0.0169 V (the 95 % bound of 50 samples' estimate 0.01407
+    V; the worst of 8, at [3])"."""
     unit = f" {measurement.unit}" if measurement.unit else ""
+    notes = []
+    if measurement.HasField("sampled"):
+        sampled = measurement.sampled
+        notes.append(
+            f"the {sampled.confidence:.0%} bound of {sampled.samples} samples' "
+            f"estimate {sampled.estimate:.6g}{unit}"
+        )
+    if measurement.HasField("every"):
+        every = measurement.every
+        notes.append(f"the worst of {every.count}, at [{every.key}]")
     text = f"{measurement.value:.6g}{unit}"
-    if not measurement.HasField("sampled"):
-        return text
-    sampled = measurement.sampled
-    return (
-        f"{text} (the {sampled.confidence:.0%} bound of {sampled.samples} samples' "
-        f"estimate {sampled.estimate:.6g}{unit})"
-    )
+    return f"{text} ({'; '.join(notes)})" if notes else text
 
 
 def describe_limit(limit: measurement_pb2.Limit) -> str:

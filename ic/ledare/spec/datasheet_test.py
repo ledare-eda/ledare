@@ -126,6 +126,26 @@ class DatasheetTest(unittest.TestCase):
             text,
         )
 
+    def test_several_values_show_which_one_is_the_worst(self) -> None:
+        report = text_format.Parse(_REPORT, spec_report_pb2.SpecReport())
+        worst = report.expectations[0].worst
+        worst.every.key = "3"
+        worst.every.count = 8
+        text = datasheet.render([report])
+        self.assertIn(
+            "| delay | delay | 44 ps, the worst of 8, at [3] (≤ 100 ps; ", text
+        )
+        # Of statistics, after the estimate and its bound.
+        worst.value = 1.3e-10
+        worst.sampled.estimate = 1.08e-10
+        worst.sampled.samples = 50
+        worst.sampled.confidence = 0.95
+        self.assertIn(
+            "| delay | delay | 108 ps, 95% bound 130 ps of 50 samples, the worst of "
+            "8, at [3] (≤ 100 ps; ",
+            datasheet.render([report]),
+        )
+
     def test_post_layout_column(self) -> None:
         schematic = text_format.Parse(_REPORT, spec_report_pb2.SpecReport())
         extracted = spec_report_pb2.SpecReport()

@@ -424,6 +424,14 @@ class InverterSpec(
   not a requirement's value (the inverter's `delay`, not `delay_10ff`), as a
   variant measures at its own.
 
+- Hold several values to one limit with `every`, never `max` or `min`:
+  `expect(every(c.decision_time for c in cycles), "decision_time", "s")` holds
+  every one to the limit that follows and records the one nearest failing, which
+  the limit picks, with a mapping's key or a position (from `start`,
+  `every([c.energy for c in cycles[1:]], start=1)`), so that the report says
+  which cycle it was. `expect_true(every(...), label)` holds every condition
+  true ([decisions/specs.md](decisions/specs.md#expectations)).
+
 - `self.dut`, `self.pdk`, `self.parameters` and `self.requirements` are the
   block under test, its PDK, its parameters and what its use requires on the
   PDK, from its requirement file, and `self.layout_size()` the size of its

@@ -14,7 +14,15 @@ from ic.blocks.cdac.cdac_bench import CdacBench, Weights
 from ic.blocks.cdac.cdac_pb2 import CdacParameters, CdacRequirements
 from ic.ledare import units
 from ic.ledare.spec.conditions import Condition
-from ic.ledare.spec.spec import MonteCarlo, Samples, Spec, expect, sigma, spec
+from ic.ledare.spec.spec import (
+    MonteCarlo,
+    Samples,
+    Spec,
+    every,
+    expect,
+    sigma,
+    spec,
+)
 
 _SAMPLES = 50
 
@@ -35,10 +43,12 @@ class CdacSpec(
         transistors, and the capacitors' temperature coefficients scale
         every unit alike."""
         required = self.requirements
-        expect(float(np.abs(weights.dnl()).max()), "dnl", "LSB").at_most(
+        # A step's DNL is named by the code that it reaches, from 1, as INL
+        # is by its code.
+        expect(every(np.abs(weights.dnl()), start=1), "dnl", "LSB").at_most(
             required.max_systematic_lsb
         )
-        expect(float(np.abs(weights.inl()).max()), "inl", "LSB").at_most(
+        expect(every(np.abs(weights.inl())), "inl", "LSB").at_most(
             required.max_systematic_lsb
         )
         expect(weights.gain, "gain").at_least(required.min_gain)
@@ -66,15 +76,15 @@ class CdacSpec(
 
     @spec(weights=MonteCarlo((_bench, CdacBench.weights.call()), samples=_SAMPLES))
     def test_mismatch(self, condition: Condition, weights: Samples[Weights]) -> None:
-        """The spread of DNL and INL from the capacitors' mismatch, at the
-        code where it is largest, over Monte Carlo samples."""
+        """The spread of DNL and INL from the capacitors' mismatch at every
+        code, over Monte Carlo samples."""
         samples = [(sample.dnl(), sample.inl()) for sample in weights]
         dnl = np.array([dnl for dnl, _ in samples])
         inl = np.array([inl for _, inl in samples])
         limit = self.requirements.max_mismatch_3sigma_lsb
-        for name, errors in (("dnl", dnl), ("inl", inl)):
-            # At the code where the spread is largest: each code's bound is
-            # the same multiple of its spread, of the same samples.
-            spreads = [sigma(errors[:, code]) for code in range(errors.shape[1])]
-            worst = max(spreads, key=lambda spread: spread.upper)
-            expect(3 * worst, f"{name}_3sigma", "LSB").at_most(limit)
+        # A step's DNL is named by the code that it reaches, from 1.
+        for name, errors, first in (("dnl", dnl, 1), ("inl", inl, 0)):
+            spreads = every(
+                (3 * sigma(errors[:, k]) for k in range(errors.shape[1])), start=first
+            )
+            expect(spreads, f"{name}_3sigma", "LSB").at_most(limit)

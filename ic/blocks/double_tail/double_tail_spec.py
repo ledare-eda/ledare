@@ -36,6 +36,7 @@ from ic.ledare.spec.spec import (
     Samples,
     Spec,
     activity,
+    every,
     expect,
     expect_true,
     gradient_sensitivity,
@@ -167,25 +168,29 @@ class DoubleTailSpec(
         takes."""
         required = self.requirements
         expect_true(
-            all(c.decision == (1 if c.input_difference > 0 else -1) for c in cycles),
+            every(c.decision == (1 if c.input_difference > 0 else -1) for c in cycles),
             "correct_decisions",
         )
-        expect(max(c.decision_time for c in cycles), "decision_time", "s").at_most(
+        expect(every(c.decision_time for c in cycles), "decision_time", "s").at_most(
             required.max_decision_time.seconds
         )
         kickback = (
             required.smallest_input.volts * required.max_kickback_per_smallest_input
         )
-        expect(max(c.kickback for c in cycles), "kickback", "V").at_most(kickback)
-        residuals = [abs(c.residual) for c in cycles if c.residual is not None]
-        expect(max(residuals), "residual", "V").at_most(kickback)
+        expect(every(c.kickback for c in cycles), "kickback", "V").at_most(kickback)
+        residuals = {
+            n: abs(c.residual) for n, c in enumerate(cycles) if c.residual is not None
+        }
+        expect(every(residuals), "residual", "V").at_most(kickback)
         # The first cycle starts from the initial operating point.
         vdd = condition.vdd
-        expect(max(c.reset_level for c in cycles[1:]), "reset_level", "V").at_most(
-            _RESET_FRACTION * vdd
-        )
         expect(
-            min(c.precharge_level for c in cycles[1:]), "precharge_level", "V"
+            every([c.reset_level for c in cycles[1:]], start=1), "reset_level", "V"
+        ).at_most(_RESET_FRACTION * vdd)
+        expect(
+            every([c.precharge_level for c in cycles[1:]], start=1),
+            "precharge_level",
+            "V",
         ).at_least((1 - _RESET_FRACTION) * vdd)
         # Each decision pulls an output up from ground, where the reset left
         # it, its load's C V from the supply, and the comparator's own nodes
@@ -193,9 +198,9 @@ class DoubleTailSpec(
         # that checks the measurement's sign (a window that misses a phase
         # can still clear it: the load's is less than a tenth of a
         # decision's energy).
-        energies = [c.energy for c in cycles[1:]]
-        expect(min(energies), "energy", "J").at_least(required.load.farads * vdd**2)
-        expect(max(energies), "energy_budget", "J").at_most(required.max_energy.joules)
+        energies = every([c.energy for c in cycles[1:]], start=1)
+        expect(energies, "energy", "J").at_least(required.load.farads * vdd**2)
+        expect(energies, "energy_budget", "J").at_most(required.max_energy.joules)
 
     def _activity(
         self, condition: Condition, sign: int, common_mode: float
@@ -292,7 +297,7 @@ class DoubleTailSpec(
         longer, where the margin is smallest by more than clkb is late; the
         time limit is for the clocks' nominal timing.)"""
         expect_true(
-            all(c.decision == (1 if c.input_difference > 0 else -1) for c in cycles),
+            every(c.decision == (1 if c.input_difference > 0 else -1) for c in cycles),
             "correct_decisions_late_clkb",
         )
 

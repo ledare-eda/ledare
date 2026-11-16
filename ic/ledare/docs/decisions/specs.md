@@ -109,6 +109,32 @@ and optimization. *Rejected:* plain assertions (pass/fail alone loses margins);
 specs as lists of data-only checks (too weak for conditions, statistics and
 functional checks).
 
+**A test holds several values to one limit by stating it of every one of them
+(`every`), and the limit picks the one that the report records.** A requirement
+that every cycle decides in time, or that every code's spread is within a
+budget, bounds each of the values, and which of them is the worst is the
+limit's: the largest under `at_most`, the smallest under `at_least`, the one
+nearest an end under a range. So a test gives `expect` `every(values)`, a
+mapping's named by its keys and other values by their positions, counted from
+`start` (`every([c.energy for c in cycles[1:]], start=1)`), and `expect` records
+the one with the least margin, a value that isn't a number before any, with its
+key and how many there are (`Measurement.every`), which the runner's messages
+and the datasheet show (`the worst of 8, at [3]`). Statistics of Monte Carlo
+samples are each checked by their bound, and `expect_true` takes `every` of
+conditions. How a test reduces a measurement's values is the spec's, not the
+bench's: a measurement returns them, such as each clock cycle's decision, and
+the test states which of them a requirement covers, such as the cycles after the
+first (the user's decision of 2026-11-16). *Rejected:* reductions in a bench's
+result, a comparator's worst decision time beside its cycles (its type would
+grow a field for each test's choice, two for two tests that reduce the same
+values differently, and a measurement shared between blocks would carry them
+all); `max` and `min` in the test (each states by hand the direction that its
+limit already states, and the report loses which value it was); the worst by the
+estimate, or by the value before its bound (a statistic of fewer samples can be
+nearer failing with a smaller estimate); a measurement of each value (a
+requirement that covers the values alike would be as many rows of the report and
+the tables).
+
 **A test names the passive corners at which it measures, as it names its MOSFET
 corners; one that names none measures with typical resistors and capacitors.**
 The resistors' and capacitors' corners are a dimension of conditions
@@ -1100,15 +1126,19 @@ tolerance is far from both sides: rounding leaves about 1e-16 of the values or
 the limit, and of the blocks' checks, the bound nearest its estimate stood 0.66
 % of its limit from it. A block leaves such a statistic out, as the current
 DAC's linearity does its endpoints, or gives the devices that it depends on a
-mismatch. *Rejected:* a failed measurement with a reason (its margin, which
-sweeps and optimizers read, would be made up, as the bound is the estimate and
-passes, and `Measurement` would need a field that only this sets); refusing in
-`sigma` and `mean`, which also reduce statistics that no check holds to a limit
-(the CDAC's spread at each code, of which it checks the worst, its ends 0 by the
-line through them, and the drops' unit sigma in
-`signoff/symmetry/calibration.py`); a tolerance of the values' size alone, which
-misses rounding about a value that is 0 by construction; a warning, which
-passes.
+mismatch. Of several statistics that an expectation holds to its limit
+(`every`), `expect` refuses only the one that it records, which the check rests
+on: the CDAC holds every code's spread to its budget, those of its end codes 0
+by the line through them, and its check measures the others. *Rejected:* a
+failed measurement with a reason (its margin, which sweeps and optimizers read,
+would be made up, as the bound is the estimate and passes, and `Measurement`
+would need a field that only this sets); refusing in `sigma` and `mean`, which
+also reduce statistics that no check rests on (the CDAC's spread at its end
+codes, and the drops' unit sigma in `signoff/symmetry/calibration.py`); refusing
+every statistic of `every` that doesn't spread (the CDAC's end codes would
+refuse a check that its other codes measure); a tolerance of the values' size
+alone, which misses rounding about a value that is 0 by construction; a warning,
+which passes.
 
 **A test holds a statistic of Monte Carlo samples to what it expects within the
 interval that their number gives, at 99.9 %.** Samples are reproducible, so a

@@ -52,7 +52,7 @@ import contextvars
 import importlib
 import inspect
 import math
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Any, Generic, Protocol, TypeVar, cast, get_args, get_origin, overload
 
@@ -1276,22 +1276,98 @@ def _holding(
         )
 
 
+@dataclass(frozen=True)
+class Every:
+    """Several values, every one of which an expectation holds to its
+    limit, each by its key (`every`)."""
+
+    values: tuple[tuple[str, float | Estimate], ...]
+
+
+def every(
+    values: Mapping[Any, float | Estimate] | Iterable[float | Estimate],
+    *,
+    start: int = 0,
+) -> Every:
+    """Several values, every one of which `expect` holds to its limit, as a
+    requirement that every cycle decides in time, or that every code's
+    spread is within its budget, states it. The expectation records the
+    one nearest failing, which its limit picks, and which of them it is
+    (`Measurement.every`):
+
+        expect(every(c.decision_time for c in cycles), "decision_time",
+               "s").at_most(limit)
+        energies = every([c.energy for c in cycles[1:]], start=1)
+        expect(energies, "energy", "J").at_least(floor)
+        expect(energies, "energy_budget", "J").at_most(budget)
+
+    The one nearest failing has the least margin: under `at_most` the
+    largest, under `at_least` the smallest, under a range the nearest one
+    of its ends, the first of those that tie, and a value that isn't a
+    number before any, so that it fails the check. A mapping's keys name
+    its values; other values are named by their positions, counted from
+    `start` as `enumerate` counts, so that the cycles after the first are
+    named from 1. Either all the values are statistics of Monte Carlo
+    samples (`sigma`, `mean`), each checked by its bound towards the
+    limit, or none is. Samples that don't spread are refused only in the
+    statistic that the expectation records, as the CDAC's spread at its
+    end codes is 0 by the line through them; `expect`'s `holds` is
+    checked on every value. `expect_true` takes `every` of conditions."""
+    if isinstance(values, Mapping):
+        if start:
+            raise TypeError(
+                "every: a mapping's keys name its values, and `start` numbers "
+                "the positions of other values"
+            )
+        items = [(str(key), value) for key, value in values.items()]
+    else:
+        items = [(str(start + n), value) for n, value in enumerate(values)]
+    if not items:
+        raise ValueError(
+            "every: no values, and a check of none would pass measuring nothing"
+        )
+    sampled = [isinstance(value, Estimate) for _, value in items]
+    if any(sampled) and not all(sampled):
+        raise TypeError(
+            "every: the values are all statistics of Monte Carlo samples "
+            "(`sigma`, `mean`), or none is"
+        )
+    return Every(
+        tuple(
+            (key, value if isinstance(value, Estimate) else float(value))
+            for key, value in items
+        )
+    )
+
+
 class Expectation:
-    """A measured value, waiting for its limit."""
+    """A measured value, or several (`every`), waiting for its limit."""
 
     def __init__(
         self,
-        value: float | Estimate,
+        value: float | Estimate | Every,
         label: str,
         unit: str,
         holds: holds_pb2.Holds | None = None,
     ) -> None:
+        # One value is named by nothing, as its label names it.
+        self._values = (
+            value.values
+            if isinstance(value, Every)
+            else (("", value if isinstance(value, Estimate) else float(value)),)
+        )
+        self._every = isinstance(value, Every)
         if holds is not None:
-            _holding(value, label, unit, holds)
-        self._value = value if isinstance(value, Estimate) else float(value)
+            for key, each in self._values:
+                _holding(each, self._named(label, key), unit, holds)
         self._label = label
         self._unit = unit
         self._holds = holds_pb2.HOLDS_UNSPECIFIED if holds is None else holds
+
+    def _named(self, label: str, key: str) -> str:
+        """`label`, and of several values, the key of the one meant:
+        "dnl_3sigma[0]"."""
+        return f"{label}[{key}]" if self._every else label
 
     def _record(self, limit: measurement_pb2.Limit) -> bool:
         recording = _current.get(None)
@@ -1303,17 +1379,27 @@ class Expectation:
                 f"{holds_pb2.Holds.Name(self._holds)} bounds it from above "
                 "(`at_most`, `between`, `within`), as a budget does"
             )
+
+        def checked(value: float | Estimate) -> float:
+            return _bound(value, limit) if isinstance(value, Estimate) else value
+
+        def nearest_failing(index: int) -> tuple[bool, float]:
+            # A value that isn't a number before any, an infinite one too.
+            margin, _ = _margins(checked(self._values[index][1]), limit)
+            if math.isnan(margin):
+                return (False, 0.0)
+            return (True, margin)
+
+        key, chosen = self._values[min(range(len(self._values)), key=nearest_failing)]
         sampled: measurement_pb2.Sampled | None = None
-        if isinstance(self._value, Estimate):
-            _check_spread(self._value, limit, self._label)
-            value = _bound(self._value, limit)
+        if isinstance(chosen, Estimate):
+            _check_spread(chosen, limit, self._named(self._label, key))
             sampled = measurement_pb2.Sampled(
-                estimate=self._value.estimate,
-                samples=self._value.samples,
-                confidence=self._value.confidence,
+                estimate=chosen.estimate,
+                samples=chosen.samples,
+                confidence=chosen.confidence,
             )
-        else:
-            value = self._value
+        value = checked(chosen)
         margin, relative = _margins(value, limit)
         passed = margin >= 0
         recording.measurements.append(
@@ -1329,6 +1415,11 @@ class Expectation:
                 relative_margin=relative,
                 sampled=sampled,
                 holds=self._holds,
+                every=(
+                    measurement_pb2.Every(key=key, count=len(self._values))
+                    if self._every
+                    else None
+                ),
             )
         )
         return passed
@@ -1357,7 +1448,7 @@ class Expectation:
 
 
 def expect(
-    value: float | Estimate,
+    value: float | Estimate | Every,
     label: str,
     unit: str = "",
     *,
@@ -1371,7 +1462,12 @@ def expect(
     A statistic of Monte Carlo samples (`sigma`, `mean`) is checked by its
     confidence bound towards the limit, which the report records as the
     value, with the estimate (`Measurement.sampled`); one whose samples
-    don't spread raises, as they measure no mismatch.
+    don't spread raises, as they measure no mismatch. Of several values
+    (`every`), it holds every one to the limit and records the one nearest
+    failing, and which it is (`Measurement.every`):
+
+        expect(every(c.decision_time for c in cycles), "decision_time",
+               "s").at_most(limit)
 
     `holds` says what the limit holds beside the use's requirement, a
     guideline of the PDK's that only a limit of the block's spec can hold,
@@ -1533,6 +1629,26 @@ def gradient_sensitivities(
     }
 
 
-def expect_true(condition: bool, label: str) -> bool:
-    """A functional check, recorded as 1 (true) or 0 (false), at least 1."""
-    return Expectation(1.0 if condition else 0.0, label, "").at_least(1.0)
+def expect_true(condition: bool | Every, label: str) -> bool:
+    """A functional check, recorded as 1 (true) or 0 (false), at least 1;
+    of several conditions (`every`), each, and the record names the first
+    that is false, or the first of all where none is:
+
+        expect_true(
+            every(c.decision == (1 if c.input_difference > 0 else -1)
+                  for c in cycles),
+            "correct_decisions",
+        )
+    """
+    if not isinstance(condition, Every):
+        return Expectation(1.0 if condition else 0.0, label, "").at_least(1.0)
+    if any(isinstance(value, Estimate) for _, value in condition.values):
+        raise TypeError(
+            f"{label}: a functional check takes conditions, not statistics of "
+            "Monte Carlo samples"
+        )
+    return Expectation(
+        Every(tuple((key, 1.0 if value else 0.0) for key, value in condition.values)),
+        label,
+        "",
+    ).at_least(1.0)
