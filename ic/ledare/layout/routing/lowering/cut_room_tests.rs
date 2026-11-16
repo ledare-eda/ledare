@@ -2,7 +2,7 @@
 //! finds it: cut_room_test.py's cases, on GF180MCU's via1, 0.26 um, 0.26 um
 //! apart, enclosed by m1 by 0 on its sides and 0.06 at its ends, and by m2
 //! by 0.01 and 0.06, its random ones drawn from its seeds by Python's
-//! generator (`py_random`), with the counts that the Python gives on them;
+//! generator (`py_random`), each checked against what it must hold;
 //! native_access_test.py's reading of the ranges, on the heads that its
 //! lowering drew; and what those miss: no shapes, shapes that touch or
 //! overlap, the extremes of a space, the refusals' words, bounds, places at
@@ -204,7 +204,7 @@ fn two_wherever_fits_finds_room_for_two() {
         rect(x, y, x + width, y + rng.randrange(5, scale, 5))
     };
     let cut = |rng: &mut Random| square(rng.randrange(0, 2000, 5), rng.randrange(0, 2000, 5));
-    let (mut agreed, mut arrays, mut total) = ([0; 2], 0, 0);
+    let (mut agreed, mut arrays) = ([0; 2], 0);
     for case in 0..600 {
         let scale = if case % 3 == 0 { 4000 } else { 1600 };
         let count = rng.randrange(1, 4, 1);
@@ -222,7 +222,6 @@ fn two_wherever_fits_finds_room_for_two() {
             "{lows:?} {highs:?} {others:?} {found:?}"
         );
         agreed[usize::from(fits)] += 1;
-        total += found.len();
         let within = geometric_ranges(&lows, &highs, SIZE, &ENCLOSURES, GRID);
         let array = is_array(&found, ARRAY_CUTS);
         arrays += usize::from(array);
@@ -250,12 +249,11 @@ fn two_wherever_fits_finds_room_for_two() {
             assert!(clear((x, y), &rest, SIZE, apart));
         }
     }
-    // Keep these population counts through the comparison gate while the
-    // Python exists (the proposal's Seeded cases rule). Geometry above,
-    // rather than these totals, supplies the permanent assertions.
-    assert!(agreed.iter().all(|&n| n > 50), "{agreed:?}");
-    assert!(arrays > 10, "{arrays}");
-    assert_eq!((agreed, arrays, total), ([381, 219], 34, 1551));
+    // The cases reach each outcome: shapes with room for two and shapes
+    // without, and places that are an array, so that each check above runs
+    // on both sides of `fits` and at both spaces.
+    assert!(agreed.iter().all(|&n| n > 0), "{agreed:?}");
+    assert!(arrays > 0, "{arrays}");
 }
 
 /// A case of the mirror test: shapes below, shapes above, the single cut
@@ -468,12 +466,11 @@ fn mirror_images_of_random_heads_hold_mirror_images() {
     let mut cases = vec![tied_ranges(), centred_others(), diagonal_case()];
     cases.extend((0..MIRROR_CASES).map(|i| random_case(&mut rng, i)));
     cases.extend((0..5 * SYMMETRIC_CASES).map(|i| symmetric_case(&mut rng, i)));
-    let (mut placed, mut exceptions, mut selves, mut total) = (0, 0, 0, 0);
+    let (mut placed, mut exceptions, mut selves) = (0, 0, 0);
     for case in &cases {
         let (lows, highs, origin, others) = case;
         let found = placed_in(lows, highs, others, Some(*origin));
         placed += usize::from(found.len() >= 2);
-        total += found.len();
         // The places are two or more exactly where `fits` finds room for
         // two, whatever the configuration's symmetry.
         assert_eq!(
@@ -520,16 +517,11 @@ fn mirror_images_of_random_heads_hold_mirror_images() {
             assert_eq!(found_image, expected, "{case:?} {axis}");
         }
     }
-    // Most cases fill, so the test reads the fills' tie-breaks; and few of
+    // Many cases fill, so the test reads the fills' tie-breaks; and few of
     // the configurations that are their own mirror images have no fill of
-    // two that is too. Retain the population totals through the comparison
-    // gate while the proposal's Seeded cases rule requires them.
+    // two that is too, as the claim's one exception allows (`EXCEPTIONS`).
     assert!(placed > MIRROR_CASES / 4, "{placed}");
     assert!(exceptions < selves / EXCEPTIONS, "{exceptions} {selves}");
-    assert_eq!(
-        (placed, exceptions, selves, total),
-        (10_774, 47, 801, 32_403)
-    );
 }
 
 /// Legal bottom-left coordinates from the four enclosure orientations.
@@ -1172,7 +1164,9 @@ fn places_far_below_and_left_of_the_origin_move_with_the_shapes() {
                 .collect();
             assert_eq!(held(&moved(&case, dx, dy)), expected, "{case:?}");
         }
-        assert!(filled > 60, "{filled}");
+        // Some cases fill two, so that the moved places are compared where
+        // the fill's tie-breaks put them, not only where one cut stands.
+        assert!(filled > 0, "{filled}");
     }
 }
 

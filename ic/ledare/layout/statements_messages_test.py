@@ -24,7 +24,7 @@ from unittest import mock
 
 from google.protobuf import text_format
 
-from ic.ledare.layout import statements_messages, statements_oracle, statements_pb2
+from ic.ledare.layout import statements_messages, statements_pb2
 from ic.ledare.layout.routing import lowered
 from ic.ledare.layout.routing.pictures import fixture_goldens
 from ic.ledare.layout.statements import (
@@ -137,23 +137,6 @@ _KINDS = (
     TwoCuts, CutChoices,
 )  # fmt: skip
 
-# What `_core`'s check refuses where the Python's passed, or refused in
-# other words, as decisions/authored_routing.md records it, each by the
-# words of its refusal: a spacing's times or a width's nm past the 64 bits
-# that a statement's message holds; an order's layers that aren't names,
-# which the Python didn't read, and those that aren't iterable, which raise
-# the TypeError of iterating them, as the Python's message of the statement
-# did; a value that equals a word of its set but is no str; and a str that
-# doesn't encode to UTF-8, which no check takes for a str (None: any
-# refusal).
-_RESTRICTIONS: dict[str, str | None] = {
-    "past 64 bits": "passes the 64 bits that a statement's message holds",
-    "an order's layers": "name each layer by its name",
-    "an order's layers that aren't iterable": "object is not iterable",
-    "a word's equal": "a value of no type that a statement's message holds",
-    "a str that doesn't encode": None,
-}
-
 
 def _made(kind: Any, given: tuple[object, ...]) -> Stated:
     return kind(*(v.make() if isinstance(v, _Fresh) else v for v in given))
@@ -171,41 +154,6 @@ def _answer(check: Callable[[Stated], str], statement: Stated) -> tuple[str, ...
 
 
 _ADDRESS = re.compile(r" at 0x[0-9a-f]+")
-
-
-def _unencodable(value: object) -> bool:
-    if isinstance(value, str):
-        try:
-            value.encode()
-        except UnicodeEncodeError:
-            return True
-        return False
-    return isinstance(value, tuple) and any(_unencodable(v) for v in value)
-
-
-def _restriction(
-    kind: type,
-    given: tuple[object, ...],
-    expected: tuple[str, ...],
-    found: tuple[str, ...],
-) -> str | None:
-    """The restriction by which `_core` refused, in `found`, what the
-    Python answered otherwise, `expected`; None where none explains it. A
-    str that doesn't encode, which no check takes for a str, is refused, or
-    the statement's text raises as it writes the refusal."""
-    if any(_unencodable(v) for v in given):
-        return "a str that doesn't encode" if found[0] != "accepted" else None
-    if expected != ("accepted",):
-        return None
-    iterable = "an order's layers that aren't iterable"
-    if found[0] == "raised" and kind is Ordered and found[1] == "TypeError":
-        return iterable if found[2].endswith(f"{_RESTRICTIONS[iterable]}") else None
-    if found[0] != "refused":
-        return None
-    for name, words in _RESTRICTIONS.items():
-        if words is not None and name != iterable and found[1].endswith(words):
-            return name
-    return None
 
 
 class _Stop(Exception):
@@ -388,17 +336,15 @@ class StatementsMessagesTest(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, refused):
                     statements_messages.message_of(statement)
 
-    def test_a_statement_is_checked_as_the_python_checked_it(self) -> None:
+    def test_a_statement_that_its_check_passes_has_a_message_that_passes(
+        self,
+    ) -> None:
         # Of every kind, on every combination of values (for an order's
-        # two objects, of names and some others), `_core`'s check answers
-        # as the former Python's (statements_oracle.py): it accepts, or
-        # refuses in the same words, or raises the same exception, but for
-        # the restrictions that it records, where it refuses
-        # (decisions/authored_routing.md, "A statement's values ..."); and a
-        # statement that it passes has a message, whose own statement it
-        # passes too, as the lowering reads it (proposals/
-        # lowering_in_rust.md, Exactness).
-        seen: dict[str, int] = {}
+        # two objects, of names and some others), a statement that its check
+        # passes has a message, whose own statement the check passes too, as
+        # the lowering reads it (proposals/lowering_in_rust.md, Exactness).
+        # A generator, which the check reads up, gives a message what is
+        # left of it, so a statement that holds one is left out.
         passed = 0
         for kind in _KINDS:
             fields = len(dataclasses.fields(kind))
@@ -406,17 +352,7 @@ class StatementsMessagesTest(unittest.TestCase):
             if kind is Ordered:
                 per_field[:2] = [_OBJECTS, _OBJECTS]
             for given in itertools.product(*per_field):
-                expected = _answer(statements_oracle.stated_problem, _made(kind, given))
                 found = _answer(stated_problem, _made(kind, given))
-                if found != expected:
-                    restriction = _restriction(kind, given, expected, found)
-                    with self.subTest(kind=kind.__name__, given=reprlib.repr(given)):
-                        self.assertIsNotNone(restriction, (expected, found))
-                    if restriction is not None:
-                        seen[restriction] = seen.get(restriction, 0) + 1
-                    continue
-                # A generator, which the check reads up as the Python's did,
-                # gives a message what is left of it.
                 if found != ("accepted",) or any(isinstance(v, _Fresh) for v in given):
                     continue
                 passed += 1
@@ -424,8 +360,8 @@ class StatementsMessagesTest(unittest.TestCase):
                     message = statements_messages.message_of(_made(kind, given))
                     again = statements_messages.statement_of_message(message)
                     self.assertEqual(stated_problem(again), "")
-        # Each restriction is met, and no other difference.
-        self.assertEqual(set(seen), set(_RESTRICTIONS), seen)
+        # The values give each kind statements that pass: the loop tests
+        # something.
         self.assertGreater(passed, 1000)
 
     def test_every_picture_fixtures_statements_go_both_ways(self) -> None:

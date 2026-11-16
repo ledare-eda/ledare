@@ -1283,7 +1283,9 @@ class DecideTest(unittest.TestCase):
 
     def test_a_selections_gap(self) -> None:
         # A grid step past the reach at 2^63 - 1 nm, or a nm more
-        # (`gaps_held`); a request that reaches it is decided_cases.py's.
+        # (`gaps_held`); array_rule_tests.rs's
+        # `reach_plus_grid_is_checked_at_the_message_boundary_with_or_without_old_cuts`
+        # holds the selection that the arrays' rule makes of such a reach.
         for past, refused in ((MOST, False), (MOST + 1, True)):
             with self.subTest(past=past):
                 found = self._refusal(

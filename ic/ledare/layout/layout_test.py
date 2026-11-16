@@ -17,7 +17,6 @@ from ic.ledare.layout import (
     cell_pb2,
     connectivity,
     inverter_case,
-    statements_oracle,
     techniques,
 )
 from ic.ledare.layout.cell import (
@@ -1306,24 +1305,19 @@ class StatedValuesTest(unittest.TestCase):
 
     def test_widths_compare_their_layers_as_python_does(self) -> None:
         # A tuple and a list of the same layers, or a set and a list, are
-        # two Python values, which `state` compares as the Python did: two
+        # two Python values, which `state` compares by Python's `==`: two
         # widths that size a's wires otherwise. Two sets of the same
         # layers are one value, whatever their order.
         schematic = self.layout.schematic
-        nets = set(schematic.module.netlist.nets)
         for one, other in ((("m2",), ["m2"]), ({"m2"}, ["m2"])):
             a = Widened(("a",), 600, cast(Any, one))
             b = Widened(("a",), 600, cast(Any, other))
-            expected = statements_oracle.block_width_problem(
-                self.layout.tech, a, [a, b], nets, schematic.name
-            )
-            self.assertIn("already sized on m2", expected)
             with self.subTest(one=one, other=other):
                 with self.assertRaises(LayoutError) as refused:
                     self.layout.state(a, b)
-                self.assertEqual(
-                    str(refused.exception), f"{schematic.name}: {expected}"
-                )
+                said = str(refused.exception)
+                self.assertTrue(said.startswith(f"{schematic.name}: "), said)
+                self.assertIn("already sized on m2", said)
         self.layout.state(
             Widened(("a",), 600, cast(Any, {"m2", "m3"})),
             Widened(("a",), 600, cast(Any, {"m3", "m2"})),

@@ -1,11 +1,10 @@
-//! The results' encoding, its own cases, which stay after the Python's
-//! encoders go (message_cases_tests.rs holds it to their bytes while they
-//! stand): the hand-written messages, each written as messages.py writes
-//! its records (its sets sorted), written again as they are; each value
-//! that a message gives written back to a message that gives it again,
-//! None and none told apart; an order written of its own fields alone; and
-//! a conflict's factor of more than 4300 digits refused, in messages.py's
-//! words, of a conflict alone, a room's and a failure's.
+//! The results' encoding, its own cases: the hand-written messages, each
+//! written as messages.py writes its records (its sets sorted), written
+//! again as they are; each value that a message gives written back to a
+//! message that gives it again, None and none told apart; an order written
+//! of its own fields alone; and a conflict's factor of more than 4300
+//! digits refused, in messages.py's words, of a conflict alone, a room's
+//! and a failure's.
 
 use buffa::{Message, MessageField};
 use geometry::Rect;

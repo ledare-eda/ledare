@@ -203,19 +203,6 @@ py_library(
     ],
 )
 
-# statements.py's checks of a statement as written, as the Python was before
-# the crate `statements` took them, kept verbatim as the oracle that the
-# tests hold `_core` to.
-py_library(
-    name = "statements_oracle",
-    testonly = True,
-    srcs = ["statements_oracle.py"],
-    deps = [
-        ":cells",
-        ":statements",
-    ],
-)
-
 # The layout's statements as data (statements.py's `Stated`), which
 # statements_messages.py converts both ways: the lowering's request's
 # statements (proposals/lowering.md, "The messages and the program").
@@ -283,9 +270,9 @@ rust_test(
     ],
 )
 
-# The statements' checks through `_core` held to the former Python's
-# (statements_oracle.py) where a value's type, a statement's class or the
-# shares' arithmetic could part them, and the gates' own rectangles.
+# The statements' checks through `_core` where a value's type, a statement's
+# class or the shares' arithmetic could make them answer otherwise than a
+# check written for the field's type, and the gates' own rectangles.
 py_test(
     name = "statements_test",
     size = "small",
@@ -295,7 +282,6 @@ py_test(
         ":errors",
         ":layout",
         ":statements",
-        ":statements_oracle",
         "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:pdk_py_pb2",
@@ -315,7 +301,6 @@ py_test(
         ":cell_py_pb2",
         ":layout",
         ":statements",
-        ":statements_oracle",
         ":statements_py_pb2",
         "//ic/ledare:parameters_py_pb2",
         "//ic/ledare/layout/routing",
@@ -1874,7 +1859,6 @@ py_test(
         ":inverter_case",
         ":layout",
         ":layout_test_py_pb2",
-        ":statements_oracle",
         "//ic/ledare:parameters_py_pb2",
         "//ic/ledare:units",
         "//ic/ledare:units_py_pb2",

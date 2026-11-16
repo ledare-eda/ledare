@@ -1545,10 +1545,3 @@ pub(crate) fn shape_repr(s: &Shape) -> String {
 #[cfg(test)]
 #[path = "messages_tests.rs"]
 mod tests;
-
-// The decoding held to the Python's on every case that message_cases.py
-// writes in the build, which goes with the Python decoders at the swap
-// (proposals/lowering_in_rust.md, step 10).
-#[cfg(test)]
-#[path = "message_cases_tests.rs"]
-mod cases;

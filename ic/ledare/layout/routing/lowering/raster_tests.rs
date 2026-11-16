@@ -3,8 +3,11 @@
 //! order, the closing's joins, grid and clusters, the narrow parts and the
 //! cores, on small cases that SciPy answered, and on seeded random masks
 //! and arrays of cuts, drawn from their seeds by Python's generator
-//! (`py_random`), whose answers add up to the aggregates that the Python
-//! gives on them.
+//! (`py_random`): the masks' labels and filters held to their definitions,
+//! and the closings to what a closing holds, their clusters' narrow parts
+//! and cores to their definitions, reaching each outcome.
+
+use std::collections::BTreeMap;
 
 use super::*;
 use py_random::Random;
@@ -314,28 +317,68 @@ fn the_cores_are_what_a_square_window_keeps() {
     assert!(!any_of(&cores, &(0..0, 0..14)));
 }
 
-const K: u64 = 0x9E37_79B9_7F4A_7C15;
-const C: u64 = 0x632B_E59B_D9B4_E019;
-
-/// The probe's digest of a grid: each square's value by a weight of its
-/// place in C order, summed in 64 bits, as the Python sums NumPy's.
-fn digest(cells: impl Iterator<Item = u64>) -> u64 {
-    cells.enumerate().fold(0_u64, |h, (i, v)| {
-        h.wrapping_add(v.wrapping_mul((i as u64).wrapping_mul(K).wrapping_add(C)))
-    })
-}
-
-fn mixed(aggregate: u64, value: u64) -> u64 {
-    aggregate.wrapping_mul(31).wrapping_add(value)
+/// Labels by their definition: two squares that aren't 0 are of one cluster
+/// where a path of such squares, each beside the next along x or y, joins
+/// them, and the clusters count from 1 in the order of their first squares
+/// in C order, by x and then y. Each square starts with its own place in
+/// that order, and takes the least that a neighbour of its cluster holds
+/// until none changes, so that each holds its cluster's first square; the
+/// clusters are then numbered by those squares' order.
+fn labels_by_definition(mask: &Grid<u8>) -> (Grid<u32>, u32) {
+    let (w, h) = (mask.width(), mask.height());
+    let place = |x: usize, y: usize| x * h + y;
+    let mut least: Vec<Option<usize>> = (0..w * h)
+        .map(|i| (mask.get(i / h, i % h) != 0).then_some(i))
+        .collect();
+    let mut changed = true;
+    while changed {
+        changed = false;
+        for x in 0..w {
+            for y in 0..h {
+                let Some(here) = least[place(x, y)] else {
+                    continue;
+                };
+                let beside = [
+                    (x > 0).then(|| place(x - 1, y)),
+                    (x + 1 < w).then(|| place(x + 1, y)),
+                    (y > 0).then(|| place(x, y - 1)),
+                    (y + 1 < h).then(|| place(x, y + 1)),
+                ];
+                let found = beside
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|i| least[i])
+                    .fold(here, usize::min);
+                if found < here {
+                    least[place(x, y)] = Some(found);
+                    changed = true;
+                }
+            }
+        }
+    }
+    let mut firsts: Vec<usize> = least.iter().flatten().copied().collect();
+    firsts.sort_unstable();
+    firsts.dedup();
+    let mut labels = Grid::new(w, h);
+    for x in 0..w {
+        for y in 0..h {
+            if let Some(first) = least[place(x, y)] {
+                let rank = firsts.binary_search(&first).expect("a first square");
+                labels.set(x, y, u32::try_from(rank + 1).expect("a label"));
+            }
+        }
+    }
+    (labels, u32::try_from(firsts.len()).expect("a count"))
 }
 
 #[test]
-fn random_masks_label_and_filter_as_scipy_does() {
+fn random_masks_label_and_filter_by_their_definitions() {
     // 500 masks of up to 30 by 30 squares, each square a value from 1 to
-    // 255 or 0, drawn from Python's seed 3, whose labels and filters add up
-    // as SciPy's do.
+    // 255 or 0, drawn from Python's seed 3: their labels are the clusters
+    // that their definition gives (`labels_by_definition`), and their
+    // filters the extreme of every window (`every_window`).
     let mut rng = Random::new(3);
-    let (mut aggregate, mut total) = (0_u64, 0_u32);
+    let mut clusters = 0;
     for _ in 0..500 {
         let (w, h) = (rng.randint(1, 30) as usize, rng.randint(1, 30) as usize);
         let p = rng.random();
@@ -347,34 +390,138 @@ fn random_masks_label_and_filter_as_scipy_does() {
                 }
             }
         }
-        let (labels, count) = label(&mask);
-        total += count;
-        aggregate = mixed(aggregate, digest(labels.cells().iter().map(|&v| v.into())));
+        let found = label(&mask);
+        assert_eq!(found, labels_by_definition(&mask), "{:?}", rows(&mask));
+        clusters += found.1;
         for size in [3, 7] {
             for axis in [0, 1] {
-                for filtered in [
+                assert_eq!(
                     minimum_filter1d(&mask, size, axis),
+                    every_window(&mask, size, axis, true)
+                );
+                assert_eq!(
                     maximum_filter1d(&mask, size, axis),
-                ] {
-                    let cells = filtered.cells().iter().map(|&v| v.into());
-                    aggregate = mixed(aggregate, digest(cells));
-                }
+                    every_window(&mask, size, axis, false)
+                );
             }
         }
     }
-    assert_eq!((total, aggregate), (7841, 8_075_352_531_516_082_524));
+    // The masks hold clusters, so that the labels are compared where they
+    // number some.
+    assert!(clusters > 0);
+}
+
+/// How many of `grid`'s squares from (x0, y0) up to (x1, y1) aren't 0,
+/// by a table of the counts below and left of each corner.
+struct Counted {
+    height: usize,
+    below: Vec<usize>,
+}
+
+impl Counted {
+    fn of(grid: &Grid<u8>) -> Counted {
+        let (w, h) = (grid.width(), grid.height());
+        // below[x * (h + 1) + y]: the squares that aren't 0 left of x and
+        // below y.
+        let mut below = vec![0; (w + 1) * (h + 1)];
+        for x in 0..w {
+            for y in 0..h {
+                below[(x + 1) * (h + 1) + y + 1] = usize::from(grid.get(x, y) != 0)
+                    + below[x * (h + 1) + y + 1]
+                    + below[(x + 1) * (h + 1) + y]
+                    - below[x * (h + 1) + y];
+            }
+        }
+        Counted { height: h, below }
+    }
+
+    fn within(&self, x0: usize, y0: usize, x1: usize, y1: usize) -> usize {
+        let at = |x: usize, y: usize| self.below[x * (self.height + 1) + y];
+        at(x1, y1) + at(x0, y0) - at(x0, y1) - at(x1, y0)
+    }
+}
+
+/// A cluster's cores by their definition: the squares that a square window
+/// `2 * k + 1` squares across, wholly within the grid and wholly within the
+/// cluster, covers, wherever it stands.
+fn cores_by_definition(mask: &Grid<u8>, k: usize) -> Grid<u8> {
+    let (w, h) = (mask.width(), mask.height());
+    let side = 2 * k + 1;
+    let inside = Counted::of(mask);
+    // Where a whole window's bottom-left square stands.
+    let mut whole = Grid::new(w, h);
+    for x in 0..w.saturating_sub(side - 1) {
+        for y in 0..h.saturating_sub(side - 1) {
+            if inside.within(x, y, x + side, y + side) == side * side {
+                whole.set(x, y, 1);
+            }
+        }
+    }
+    // A square is covered where a whole window's bottom-left square stands
+    // fewer than `side` squares below and left of it, or at it.
+    let windows = Counted::of(&whole);
+    let mut kept = Grid::new(w, h);
+    for x in 0..w {
+        for y in 0..h {
+            let (x0, y0) = ((x + 1).saturating_sub(side), (y + 1).saturating_sub(side));
+            if windows.within(x0, y0, x + 1, y + 1) > 0 {
+                kept.set(x, y, 1);
+            }
+        }
+    }
+    kept
+}
+
+/// Whether a cluster has a part narrower than `width` squares by its
+/// definition, along y or along x: a line between squares where its inside
+/// starts and another, fewer than `width` squares on, where it ends, both
+/// along `width` lines side by side or more.
+fn narrow_by_definition(mask: &Grid<bool>, width: i64) -> bool {
+    let along = |w: usize, h: usize, inside: &dyn Fn(usize, usize) -> bool| {
+        // Inside, where a square stands on the grid and in the cluster;
+        // `at` is the line between squares at - 1 and at.
+        let inside_at = |x: usize, at: i64| at >= 0 && (at as usize) < h && inside(x, at as usize);
+        // Each line's pairs of a start and an end fewer than `width` on,
+        // with the lines along which both stand.
+        let mut pairs: BTreeMap<(i64, i64), Vec<usize>> = BTreeMap::new();
+        for x in 0..w {
+            let starts = (0..=h as i64).filter(|&at| inside_at(x, at) && !inside_at(x, at - 1));
+            for low in starts {
+                for high in low + 1..low + width {
+                    if inside_at(x, high - 1) && !inside_at(x, high) {
+                        pairs.entry((low, high)).or_default().push(x);
+                    }
+                }
+            }
+        }
+        pairs.values().any(|lines| {
+            // `width` lines side by side, each after the one before.
+            lines
+                .windows(width as usize)
+                .any(|run| run[run.len() - 1] - run[0] + 1 == run.len())
+        })
+    };
+    let (w, h) = (mask.width(), mask.height());
+    along(w, h, &|x, y| mask.get(x, y)) || along(h, w, &|x, y| mask.get(y, x))
 }
 
 #[test]
-fn random_arrays_close_as_the_python_does() {
+fn random_arrays_close_with_each_outcome() {
     // 100 arrays of cuts 0.24 um across, one or two of up to 6 by 6, some
     // with cuts missing, drawn from Python's seed 4, closed by half 0.2 um
-    // with the lengths 0.9 and 1.86 um: the grid, each cut's cluster, the
-    // labels, each cluster's narrow parts at 1.86 and 0.5 um and its cores
-    // by 0.9 um, and the cuts that a core meets add up as array_rule.py's
-    // do; and both outcomes of each are among them.
+    // with the lengths 0.9 and 1.86 um. A closing holds what it closes, so
+    // each cut's squares are all of its own cluster; each cluster's narrow
+    // parts at 1.86 and 0.5 um, and its cores by 0.9 um, are what their
+    // definitions give (`narrow_by_definition`, `cores_by_definition`);
+    // and the cases reach each outcome of what the rule reads of a
+    // cluster, so that each is read both ways: cuts closed into one cluster
+    // and into several, a cluster with a part narrower than one of the
+    // widths and one without, and a cut of a cluster that its cores meet
+    // and one that they don't.
     let mut rng = Random::new(4);
-    let (mut aggregate, mut clusters, mut narrows, mut cores) = (0_u64, 0, 0, 0);
+    let (mut into_one, mut into_several) = (false, false);
+    let mut narrows = [false; 2];
+    let mut cores = [false; 2];
     for _ in 0..100 {
         let pitch = 240 + 20 * rng.randint(3, 15);
         let missing = if rng.random() < 0.5 { 0.15 } else { 0.0 };
@@ -397,39 +544,43 @@ fn random_arrays_close_as_the_python_does() {
             rects.push(rect(0, 0, 240, 240));
         }
         let closing = closing(&rects, HALF, &[900, 1860]).expect("a closing");
-        let of = closing.of.iter().map(|&o| o as u64);
-        for v in [closing.step, closing.x0, closing.y0]
-            .map(|v| v as u64)
-            .into_iter()
-            .chain(of)
-        {
-            aggregate = mixed(aggregate, v);
-        }
         let labels = &closing.labels;
-        aggregate = mixed(aggregate, digest(labels.cells().iter().map(|&v| v.into())));
+        for (r, &of) in rects.iter().zip(&closing.of) {
+            let (xs, ys) = closing.squares(r);
+            for x in xs {
+                for y in ys.clone() {
+                    assert_eq!(labels.get(x, y) as usize, of + 1, "{r:?}");
+                }
+            }
+        }
         let count = labels.cells().iter().copied().max().unwrap_or(0);
+        if rects.len() > 1 {
+            into_one |= count == 1;
+            into_several |= count > 1;
+        }
         for cluster in 1..=count {
-            clusters += 1;
             let mask = labels.map(|v| v == cluster);
             for width in [1860 / closing.step, 500 / closing.step] {
                 let width = i64::try_from(width).expect("a width of the grid");
                 let found = narrow(&mask, width);
-                narrows += usize::from(found);
-                aggregate = mixed(aggregate, u64::from(found));
+                assert_eq!(found, narrow_by_definition(&mask, width), "{width}");
+                narrows[usize::from(found)] = true;
             }
-            let kept = opened(&mask.map(u8::from), (900 / closing.step) as usize);
-            aggregate = mixed(aggregate, digest(kept.cells().iter().map(|&v| v.into())));
-            for r in &rects {
-                let hit = any_of(&kept, &closing.squares(r));
-                cores += usize::from(hit);
-                aggregate = mixed(aggregate, u64::from(hit));
+            let k = (900 / closing.step) as usize;
+            let kept = opened(&mask.map(u8::from), k);
+            assert_eq!(kept, cores_by_definition(&mask.map(u8::from), k));
+            let own = rects
+                .iter()
+                .zip(&closing.of)
+                .filter(|&(_, &of)| of + 1 == cluster as usize);
+            for (r, _) in own {
+                cores[usize::from(any_of(&kept, &closing.squares(r)))] = true;
             }
         }
     }
-    assert_eq!(
-        (clusters, narrows, cores, aggregate),
-        (144, 34, 164, 6_735_101_408_071_820_667)
-    );
+    assert!(into_one && into_several);
+    assert_eq!(narrows, [true, true]);
+    assert_eq!(cores, [true, true]);
 }
 
 #[test]
