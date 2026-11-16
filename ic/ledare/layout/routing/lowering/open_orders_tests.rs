@@ -944,3 +944,81 @@ row (('$binary.order.0.0', 1), ('$binary.order.0.1', 1), ('$binary.order.0.2', 1
 -- choose False
 stated []
 choices []"#;
+
+#[test]
+fn completion_forces_the_held_old_array_relation_and_leaves_unheld_cuts_alone() {
+    let tech = Tech::new(request_testing::descriptor("gf180mcuD")).unwrap();
+    let mut base = Vec::new();
+    for i in 0..4 {
+        for j in 0..4 {
+            base.push(placing::fixed(
+                "arr",
+                &Shape::new(
+                    "via1",
+                    Rect::new(i * 620, j * 620, i * 620 + 260, j * 620 + 260),
+                    "n",
+                ),
+            ));
+        }
+    }
+    // A 4 x 4 old array spans 4*260+3*360=2120. The routed cut's
+    // left edge is 300 nm to its right: ordinary space 260 holds, but
+    // array space 360 does not. Offer the one authored left-to-right
+    // relation so completion must return it once, against the holder.
+    let routed = [placing::fixed(
+        "v",
+        &Shape::new("via1", Rect::new(2420, 0, 2680, 260), "n"),
+    )];
+    let mut places = Places::default();
+    places.graph.insert("v".into(), 0);
+    for held in [true, false] {
+        let mut clusters = Clusters::default();
+        clusters.gaps.insert("via1".into(), (360, 405));
+        if held {
+            clusters.before.insert(
+                ("v".into(), "via1".into()),
+                results::Before {
+                    holders: BTreeSet::from(["arr".into()]),
+                    crowded: false,
+                },
+            );
+        }
+        let relations = |lack: &Lack| {
+            Ok(vec![SpatialOrder {
+                direction: EnumValue::from(Direction::LEFT_TO_RIGHT),
+                items: vec![lack.second.clone(), lack.first.clone()],
+                ..Default::default()
+            }])
+        };
+        let mut c = Constraints::new(tech.grid(), &[], metric::Native);
+        let (forced, choices) = order_candidates(
+            &mut c,
+            &routed,
+            &base,
+            &Candidating {
+                tech: &tech,
+                ways: &Ordered::new(),
+                spaced: &Asked::default(),
+                clustered: &clusters,
+                one: &|_, _| false,
+                given: &[],
+                relations: &relations,
+                run_ends: &Ordered::new(),
+                places: &places,
+            },
+        )
+        .unwrap();
+        assert!(choices.is_empty());
+        assert_eq!(
+            forced
+                .iter()
+                .map(|o| (o.direction.as_known().unwrap(), o.items.clone()))
+                .collect::<Vec<_>>(),
+            if held {
+                vec![(Direction::LEFT_TO_RIGHT, vec!["arr".into(), "v".into()])]
+            } else {
+                vec![]
+            }
+        );
+    }
+}

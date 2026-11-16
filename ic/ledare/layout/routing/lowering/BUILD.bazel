@@ -873,8 +873,8 @@ py_test(
     size = "large",
     srcs = ["cluster_gaps_check_test.py"],
     deps = [
+        ":array_conformance_py",
         ":cluster_cases",
-        ":lowering",
         "//ic/ledare/layout:cells",
         "//ic/ledare/layout:gds",
         "//ic/ledare/pdk",
@@ -2572,7 +2572,10 @@ rust_test(
     tags = ["manual"],
     target_compatible_with = NATIVE,
     visibility = ["//visibility:private"],
-    deps = _REQUEST_TESTING_DEPS + [":request_rust"],
+    deps = _REQUEST_TESTING_DEPS + [
+        ":request_rust",
+        ":spacings_rust",
+    ],
 )
 
 native_test(
@@ -3255,6 +3258,7 @@ py_library(
     ],
     visibility = ["//ic/framework_tests:__pkg__"],
     deps = [
+        ":array_conformance_py",
         ":cluster_cases",
         ":cpsat",
         ":lower",
@@ -3684,5 +3688,78 @@ rust_library(
         ":conflicts_rust",
         ":results_rust",
         "//ic/ledare/layout/routing:graph_rust_proto",
+    ],
+)
+
+# Test-only transport to the existing array readers; live deck reports and
+# perturbed block drawings remain independent of the Python array helper.
+proto_library(
+    name = "array_conformance_proto",
+    testonly = True,
+    srcs = ["array_conformance.proto"],
+    deps = [
+        "//ic/ledare/layout:cell_proto",
+        "//ic/ledare/pdk:pdk_proto",
+    ],
+)
+
+py_proto_library(
+    name = "array_conformance_py_pb2",
+    testonly = True,
+    deps = [":array_conformance_proto"],
+)
+
+buffa_rust_library(
+    name = "array_conformance_rust_proto",
+    testonly = True,
+    proto = ":array_conformance_proto",
+    deps = [
+        "//ic/ledare/layout:cell_rust_proto",
+        "//ic/ledare/pdk:pdk_rust_proto",
+    ],
+)
+
+rust_binary(
+    name = "array_conformance_binary",
+    testonly = True,
+    srcs = ["array_conformance.rs"],
+    crate_name = "array_conformance",
+    tags = ["manual"],
+    target_compatible_with = NATIVE,
+    visibility = ["//visibility:private"],
+    deps = [
+        ":array_conformance_rust_proto",
+        ":array_rule_rust",
+        ":messages_rust",
+        ":metric_rust",
+        ":shapes_rust",
+        "//ic/ledare/layout:tech_rust",
+        "@crates//:buffa",
+    ],
+)
+
+native_binary(
+    name = "array_conformance",
+    testonly = True,
+    binary = ":array_conformance_binary",
+)
+
+native_clippy(
+    name = "array_conformance_clippy",
+    testonly = True,
+    crate = ":array_conformance_binary",
+)
+
+py_library(
+    name = "array_conformance_py",
+    testonly = True,
+    srcs = ["array_conformance.py"],
+    data = [":array_conformance"],
+    deps = [
+        ":array_conformance_py_pb2",
+        "//ic/ledare/layout:cell_py_pb2",
+        "//ic/ledare/layout:cells",
+        "//ic/ledare/pdk:pdk_py_pb2",
+        "@rules_python//python/runfiles",
     ],
 )

@@ -1,10 +1,10 @@
-"""The lowering's reading of cuts as an array (`array_rule._cluster_gaps`)
+"""The lowering's reading of cuts as an array (the test-only Rust adapter)
 against each of the gf180mcuD decks that Ledare runs, the PDK's and the
 DRC package's: each of cluster_cases.py's groups, every cut a via of its
 own, asks for gaps exactly where each deck finds V2.2b in it, but for the
 cases that the deck misses (`MISSES`), each with why: a fix of a deck
 fails this test until its case leaves that deck's entry. The soundness
-test's reading (`array_rule.unspaced_arrays`) finds a pair exactly where
+test's reading (the Rust deck reader) finds a pair exactly where
 either deck finds V2.2b."""
 
 from __future__ import annotations
@@ -17,7 +17,7 @@ from pathlib import Path
 from ic.ledare.layout import gds
 from ic.ledare.layout.cell import Cell
 from ic.ledare.layout.geometry import Rect
-from ic.ledare.layout.routing.lowering.array_rule import _cluster_gaps, unspaced_arrays
+from ic.ledare.layout.routing.lowering.array_conformance import read_arrays
 from ic.ledare.layout.routing.lowering.cluster_cases import CASES, MISSES
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdks
@@ -31,7 +31,8 @@ class ClusterGapsCheckTest(unittest.TestCase):
         root = Path(os.environ.get("TEST_UNDECLARED_OUTPUTS_DIR") or tempfile.mkdtemp())
         for name, (cuts, array) in CASES.items():
             with self.subTest(case=name):
-                self.assertEqual(bool(_cluster_gaps(tech, cuts)), array)
+                reading = read_arrays(pdk.descriptor, [shape for _, shape in cuts], [])
+                self.assertEqual(reading.rule_under_space, array)
                 cell = Cell(name)
                 box = Rect.bounding(s.rect for _, s in cuts).grown(400)
                 for metal in ("m2", "m3"):
@@ -48,7 +49,7 @@ class ClusterGapsCheckTest(unittest.TestCase):
                 # The soundness test's reading finds a pair exactly where a
                 # deck finds V2.2b, both together.
                 self.assertEqual(
-                    bool(unspaced_arrays(tech, [shape for _, shape in cuts], [])),
+                    bool(reading.problems),
                     any(
                         "V2.2b" in {r.name for r in found[deck].rules if r.violations}
                         for deck in MISSES

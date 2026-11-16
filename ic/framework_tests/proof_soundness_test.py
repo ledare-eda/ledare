@@ -20,7 +20,7 @@ draws to its layer's least width, along x and y, as the union of its
 net's metal on the layer holds it (`connectivity.narrow`); and as it reads
 no array of cuts, the cuts that each lowering draws to the PDK's arrays'
 space, where the decks would read them, with those drawn before it, in an
-array that those alone don't make so (`array_rule.unspaced_arrays`); and
+array that those alone don't make so (the test-only Rust array reader); and
 as it reads no space between two nets' metal, to the space at which the
 layout draws two nets' metal apart from another net's, the least, the wide
 metal's and the relaxed space where no `least_spaces` statement covers the
@@ -65,7 +65,7 @@ from ic.ledare.layout import block_golden, connectivity, golden
 from ic.ledare.layout.cell import Cell
 from ic.ledare.layout.layout import Layout, LayoutError, LayoutGenerator, Routed
 from ic.ledare.layout.routing import lowered
-from ic.ledare.layout.routing.lowering import array_rule
+from ic.ledare.layout.routing.lowering.array_conformance import read_arrays
 from ic.ledare.layout.routing.lowering.request import Rule
 from ic.ledare.layout.statements import LeastSpaces
 from ic.ledare.pdk import pdk as pdk_lib
@@ -129,7 +129,7 @@ def _error(
     `least_spaces` statement of the layout's lets them stand at the least
     (`connectivity.unspaced`), or cuts that the PDK's decks would read, with
     those drawn before it, in an array under its space that those alone
-    don't make so (`array_rule.unspaced_arrays`)."""
+    don't make so (the test-only Rust array reader)."""
     finish, apply = Layout.finish, Layout.apply
     refused: list[LayoutError] = []
     lowered: list[Routed] = []
@@ -181,11 +181,11 @@ def _error(
         problem
         for routed in lowered
         for tech in (routed.snapshot.tech,)
-        for problem in array_rule.unspaced_arrays(
-            tech,
+        for problem in read_arrays(
+            tech.pdk.descriptor,
             [s for s in routed.shapes if tech.is_cut(s.layer)],
             [s for s in routed.snapshot.shapes if tech.is_cut(s.layer)],
-        )
+        ).problems
     ]
     if arrays:
         return f"{_ARRAYS}: {'; '.join(arrays)}"
