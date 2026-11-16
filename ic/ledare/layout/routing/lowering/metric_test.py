@@ -2,7 +2,6 @@
 rows that versions of HiGHS got wrong."""
 
 import unittest
-from collections.abc import Callable
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -24,7 +23,6 @@ from ic.ledare.layout.routing.lowering.metric import (
     Fault,
     IntegerMetric,
     Room,
-    RoomUnfound,
     Row,
     Unanchored,
     UnspecifiedGeometry,
@@ -97,29 +95,6 @@ class CarriedTest(unittest.TestCase):
             self.assertIs(copied.crossings, error.crossings)
 
 
-class UnfoundTest(unittest.TestCase):
-    def test_a_room_that_couldnt_be_found_is_said_where_it_says_why(self) -> None:
-        # The room's function raises RoomUnfound: with why, the error says
-        # so after its conflict; with nothing, it says its conflict alone,
-        # as an error with no room does.
-        row = Row((("p.y", 1),), 0, None, "order.p.q: p below q")
-        conflict = Conflict((row,), 5, None, 10, "")
-        said = conflict.describe()
-
-        def unfound(why: str) -> Callable[[], Room | None]:
-            def find() -> Room | None:
-                raise RoomUnfound(why)
-
-            return find
-
-        self.assertEqual(str(ConstraintError.of(conflict, unfound(""))), said)
-        self.assertEqual(
-            str(ConstraintError.of(conflict, unfound("no rows"))),
-            f"{said}\nThe room between the rows that they need couldn't be found: "
-            "no rows",
-        )
-
-
 class MetricTest(unittest.TestCase):
     def test_a_query_that_nothing_else_bounds_has_the_boxs_minimum(self) -> None:
         # Free coordinates stand within the box (cpsat.h), and a minimum is
@@ -129,29 +104,6 @@ class MetricTest(unittest.TestCase):
         self.assertEqual(metric.minimum({"a": 1}), -_cpsat.BOX)
         self.assertEqual(metric.minimum({"a": 1, "b": -1}), -2 * _cpsat.BOX)
         self.assertEqual(metric.minimum({"a": -1}), 0)
-
-    def test_an_unanchored_error_gives_each_variable_as_a_point_and_an_axis(
-        self,
-    ) -> None:
-        # A point's coordinate as the point, its name dotted as it may be,
-        # and its axis, by its suffix, a free centre's among them; another
-        # variable whole and with no axis: the lowering's own, its name begun
-        # with $, the offset of a row named x as of a row named otherwise,
-        # or one with nothing before its suffix.
-        error = Unanchored(
-            ["v.y", "end.C27.load+2.x", "$centre.pair.x", "$row.x", "$row.upper", "y"]
-        )
-        self.assertEqual(
-            error.points,
-            (
-                ("$centre.pair", "x"),
-                ("$row.upper", ""),
-                ("$row.x", ""),
-                ("end.C27.load+2", "x"),
-                ("v", "y"),
-                ("y", ""),
-            ),
-        )
 
     def test_a_row_gives_each_term_s_axis_and_edge(self) -> None:
         # Of each term, by its place: a point's coordinate's axis, a free

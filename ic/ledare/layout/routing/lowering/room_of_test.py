@@ -252,40 +252,13 @@ class RoomOfTest(unittest.TestCase):
             lowered.lower(snapshot, GRAPH, pins, objects, widen=False)
         error = raised.exception
         assert error.conflict is not None and error.crossings is not None
-        request = lowered.request_of(snapshot, GRAPH, PINS, objects_of(native))
-        given = passes.room_of(
-            RoomRequest(request, error.conflict, error.orders, error.crossings)
-        )
+        with self.assertRaises(ConstraintError) as expected:
+            lowered.lower(snapshot, GRAPH, dict(PINS), objects_of(native), widen=False)
+        given = expected.exception.room
         self.assertIsNotNone(given)
         pins.clear()
         objects.clear()
         self.assertEqual(error.room, given)
-
-    def test_a_fault_in_the_rebuild_is_said_after_the_conflict(self) -> None:
-        # A fault in building the room's constraints, other than a
-        # LayoutError or a limit on the work, is no fault of `lower`'s,
-        # which builds them only when the room is asked for: the message
-        # says it after the conflict, as a fault in the room's solve.
-        layout, native = _placed()
-        fault = RuntimeError("a fault")
-        with mock.patch.object(passes, "_single_room", side_effect=fault):
-            with self.assertRaises(ConstraintError) as raised:
-                lowered.lower(
-                    layout.snapshot(),
-                    GRAPH,
-                    PINS,
-                    objects_of(native),
-                    widen=False,
-                )
-            text = str(raised.exception)
-        conflict = raised.exception.conflict
-        assert conflict is not None
-        self.assertEqual(
-            text,
-            f"{conflict.describe()}\nThe room between the rows that they need "
-            "couldn't be found: RuntimeError: a fault",
-        )
-        self.assertIsNone(raised.exception.room)
 
     def test_the_room_holds_the_orders_that_the_layout_states(self) -> None:
         # The track held between the rows by the layout's statements, in

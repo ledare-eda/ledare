@@ -217,7 +217,9 @@ class CompletionTest(unittest.TestCase):
         # As explain prints an order, for the golden tests (Layout.completed).
         layout, native = placed("MA MB")
         expansion = expand(parse(ACCESSES), native, name="t")
-        order = self.options("m2", "m2")[2]
+        order = SpatialOrder(
+            "left_to_right", ("column.a", "column.b"), own=True, layers=("m2",)
+        )
 
         def lower(snapshot: Snapshot, *_: object, **__: object) -> DrawnGraph:
             routed = Routed(snapshot, ())

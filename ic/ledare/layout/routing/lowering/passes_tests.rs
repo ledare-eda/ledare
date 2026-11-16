@@ -1614,48 +1614,6 @@ fn each_decided_or_drawn_case_is_the_pythons() {
 }
 
 #[test]
-fn a_grid_below_0_answers_within_its_guard() {
-    // decided_cases.py's square first request with a grid of 5 nm below 0,
-    // where the Python's `least_length` grew a run's length for ever and
-    // the Rust's too, now refused as its rules are built, the Python's
-    // answer: within a guard, so that a lowering that loops again fails
-    // here by name rather than at the test's timeout.
-    use lowering_rust_proto::ledare::lowering::__buffa::oneof::lowering_request::Request as Kind;
-    let runfiles = runfiles::Runfiles::create().expect("the test's runfiles");
-    let path = std::env::var("DECIDED_CASES").expect("the cases' rlocation path");
-    let text = std::fs::read_to_string(runfiles.rlocation(&path).expect("the cases"))
-        .expect("the cases' text");
-    let line = text
-        .lines()
-        .find(|line| line.starts_with("square-grid-below-0.0 "))
-        .expect("the case");
-    let [_, _, request_hex, expected, ..] = line.split(' ').collect::<Vec<_>>()[..] else {
-        panic!("a case's line: {line}");
-    };
-    let message =
-        lowering::LoweringRequest::decode_from_slice(&unhex(request_hex)).expect("decodes");
-    let Some(Kind::First(first)) = message.request else {
-        panic!("a first request");
-    };
-    let (sent, answered) = std::sync::mpsc::channel();
-    std::thread::spawn(move || {
-        let found = super::first(&request(&first), &mut Vec::new());
-        let _ = sent.send((outcome(found.clone()).0, result_hex(found)));
-    });
-    let (readable, hex) = answered
-        .recv_timeout(std::time::Duration::from_secs(20))
-        .expect("an answer within the guard, 20 s");
-    assert_eq!(
-        (readable.as_str(), hex.as_str()),
-        (
-            "invalid TECH_ERROR: gf180mcuD's descriptor gives a grid of -5 nm, which isn't \
-             positive",
-            expected
-        )
-    );
-}
-
-#[test]
 fn a_grid_that_isnt_positive_is_refused_as_the_rules_are_built() {
     // lower_test.py's `test_a_grid_that_isnt_positive_is_refused`, the
     // Python's words: a grid of 0 and of 5 nm below 0 refused, the rules'
@@ -2636,5 +2594,1081 @@ fn the_first_unrepresentable_choice_bound_is_a_request_refusal() {
             }
             other => panic!("wrong failure kind: {other:?}"),
         }
+    }
+}
+
+/// Small requests whose geometry and refusal rules are written beside the
+/// assertions. Discovery is returned data; trace events are not an oracle.
+mod program_wiring {
+    use super::*;
+    use request_testing::graph::{self, pin::NativeArea, spatial_order::Direction};
+    use request_testing::{boundary, descriptor, pin, request_pin, shape, via};
+
+    /// Two 800 nm m1 pin windows, centred at (-1000, 0) and (1000, 0),
+    /// joined through m2 by two vias. No prior metal or native placement
+    /// obscures the input. Tests add just the field whose rule they check.
+    fn wire() -> lowering::Request {
+        use circuit_rust_proto::ledare::{Netlist, Port, module, port};
+        let mut m = lowering::Request {
+            rules: buffa::MessageField::some(descriptor("sky130A")),
+            completion: lowering::request::Completion::RULE.into(),
+            ..Default::default()
+        };
+        let circuit = m.circuit.get_or_insert_default();
+        circuit.name = "wire".into();
+        let module = circuit.module.get_or_insert_default();
+        module.name = "wire".into();
+        module.kind = module::Kind::MANUFACTURABLE.into();
+        module.ports.push(Port {
+            name: "x".into(),
+            direction: port::Direction::INOUT.into(),
+            ..Default::default()
+        });
+        module.body = Some(module::Body::Netlist(Box::new(Netlist {
+            nets: vec!["x".into()],
+            ..Default::default()
+        })));
+        for (name, x) in [("p", -1000), ("q", 1000)] {
+            m.pins.push(request_pin(
+                name,
+                shape("m1", "x", rect(x - 400, -400, x + 400, 400)),
+            ));
+        }
+        let g = graph(&mut m);
+        g.nodes = vec![
+            pin("p", "p", NativeArea::OFF),
+            pin("q", "q", NativeArea::OFF),
+            via("vp", "m1", "m2", Some("p"), None),
+            via("vq", "m1", "m2", Some("q"), None),
+        ];
+        g.segments
+            .push(segment("wire", "m2", "vp", "vq", RIGHT, 0, false));
+        m.placed.get_or_insert_default();
+        m.objects.get_or_insert_default();
+        m
+    }
+
+    fn order(direction: Direction, items: &[&str]) -> graph::SpatialOrder {
+        graph::SpatialOrder {
+            direction: direction.into(),
+            items: items.iter().map(|s| (*s).into()).collect(),
+            ..Default::default()
+        }
+    }
+
+    fn first_of(m: &lowering::Request) -> Result<Lowered, Stopped> {
+        first(&request(m), &mut Vec::new())
+    }
+
+    fn drawn(m: &lowering::Request) -> lowering::Drawn {
+        let Ok(Lowered::Drawn(found)) = first_of(m) else {
+            panic!("a drawing: {:?}", first_of(m));
+        };
+        messages::drawn_message(&found)
+    }
+
+    fn refused(found: Result<Lowered, Stopped>, text: &str) {
+        let Err(Stopped::Failed(f)) = found else {
+            panic!("a refusal: {found:?}");
+        };
+        let encoded = messages::failure_message(&f).expect("encodable failure");
+        let Some(lowering::__buffa::oneof::failure::Failure::Refused(r)) = encoded.failure else {
+            panic!("a refusal: {f:?}");
+        };
+        assert_eq!(
+            (r.kind.as_known(), r.text.as_str()),
+            (Some(lowering::refused::Kind::REQUEST), text)
+        );
+    }
+
+    fn box_of(d: &lowering::Drawn, owner: &str, layer: &str) -> (i64, i64, i64, i64) {
+        let s = d
+            .shapes
+            .iter()
+            .find(|s| s.owner == owner && s.shape.layer == layer)
+            .expect("named shape");
+        let r = &s.shape.rect;
+        (r.x0, r.y0, r.x1, r.y1)
+    }
+
+    #[test]
+    fn two_pins_and_one_via_draw_pads_and_a_run_from_the_rules() {
+        let mut m = wire();
+        graph(&mut m).nodes.pop();
+        graph(&mut m).segments[0].end = "q".into();
+        m.pins[1].shape.get_or_insert_default().layer = "m2".into();
+        let d = drawn(&m);
+        // via1 is 150 nm square at pitch 150+170=320. The
+        // chosen two-cut axis gives a 470x150 or 150x470 cut bound.
+        // m1 encloses by 55 on x, 85 on y; m2 by 85 on x, 55 on y.
+        // The wire is 140 nm wide with 70 nm caps.
+        let p = d.points.iter().find(|p| p.name == "vp").expect("vp");
+        let q = d.points.iter().find(|p| p.name == "q").expect("q");
+        let wire_box = box_of(&d, "wire", "m2");
+        assert_eq!((wire_box.0, wire_box.2), (p.x - 70, q.x + 70));
+        assert_eq!((wire_box.1, wire_box.3), (p.y - 70, p.y + 70));
+        assert_eq!(p.y, q.y);
+        for (name, x, y) in [("vp", p.x, p.y)] {
+            let chosen = d
+                .cuts_chosen
+                .iter()
+                .find(|c| c.via == name)
+                .expect("chosen cut axis")
+                .way
+                .as_known()
+                .expect("axis");
+            assert!(matches!(
+                chosen,
+                lowering::cut_choice::Way::X | lowering::cut_choice::Way::Y
+            ));
+            let horizontal = chosen == lowering::cut_choice::Way::X;
+            let (dx, dy) = if horizontal { (160, 0) } else { (0, 160) };
+            let cuts: Vec<_> = d
+                .shapes
+                .iter()
+                .filter(|s| s.owner == name && s.shape.layer == "via1")
+                .map(|s| &*s.shape.rect)
+                .collect();
+            assert_eq!(cuts.len(), 2);
+            for (cut, sign) in cuts.iter().zip([-1, 1]) {
+                let (cx, cy) = (x + sign * dx, y + sign * dy);
+                assert_eq!(**cut, rect(cx - 75, cy - 75, cx + 75, cy + 75));
+            }
+            // Every cut lies inside both landing pads by the descriptor's
+            // minimum side enclosure, 55 nm on both landing metals.
+            for (layer, enclosure) in [("m1", 55), ("m2", 55)] {
+                let pad = box_of(&d, name, layer);
+                let (cw, ch) = if horizontal { (470, 150) } else { (150, 470) };
+                let (ex, ey) = if layer == "m1" { (55, 85) } else { (85, 55) };
+                let (hx, hy) = (cw / 2 + ex, ch / 2 + ey);
+                assert_eq!(pad, (x - hx, y - hy, x + hx, y + hy));
+                for cut in &cuts {
+                    assert!(pad.0 <= cut.x0 - enclosure && pad.1 <= cut.y0 - enclosure);
+                    assert!(pad.2 >= cut.x1 + enclosure && pad.3 >= cut.y1 + enclosure);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn missing_access_landings_and_pins_and_reserved_names_are_request_failures() {
+        for (name, pin_name, landing, wanted) in [
+            (
+                "acc",
+                "p",
+                "gone",
+                "acc: access needs a native pin, via and vertical side",
+            ),
+            (
+                "acc",
+                "gone",
+                "vp",
+                "acc: access needs a native pin, via and vertical side",
+            ),
+            ("$acc", "p", "vp", "native accesses need unique names"),
+        ] {
+            let mut m = wire();
+            graph(&mut m).accesses.push(graph::NativeAccess {
+                name: name.into(),
+                pin: pin_name.into(),
+                landing: landing.into(),
+                side: graph::native_access::Side::UP.into(),
+                ..Default::default()
+            });
+            // An access needs both ends and an unreserved caller name.
+            refused(first_of(&m), wanted);
+        }
+    }
+
+    #[test]
+    fn missing_order_items_empty_correspondences_and_lone_pins_are_refused() {
+        let mut m = wire();
+        graph(&mut m)
+            .orders
+            .push(order(Direction::LEFT_TO_RIGHT, &["gone", "wire"]));
+        refused(first_of(&m), "orders[0]: unknown or empty object gone");
+        let mut m = wire();
+        graph(&mut m).correspondences.push(graph::Correspondence {
+            name: "mirror".into(),
+            transform: graph::correspondence::Transform::MIRROR_X.into(),
+            about: buffa::MessageField::some(graph::Pair {
+                first: "p".into(),
+                second: "q".into(),
+                ..Default::default()
+            }),
+            ..Default::default()
+        });
+        refused(
+            first_of(&m),
+            "mirror: correspondence needs pairs and a supported transform",
+        );
+        let mut m = wire();
+        graph(&mut m).nodes.push(pin("lone", "p", NativeArea::OFF));
+        refused(
+            first_of(&m),
+            "lone: terminal has no incident segment or via on its layer",
+        );
+    }
+
+    #[test]
+    fn existing_geometry_is_reserved_for_nodes_segments_and_objects_in_that_order() {
+        let reserved = "the name is the lowering's own, for the shapes drawn before the routing that no object holds; name it otherwise";
+        for kind in ["node", "segment", "object"] {
+            let mut m = wire();
+            match kind {
+                "node" => graph(&mut m)
+                    .nodes
+                    .push(junction("existing geometry", "m2", false)),
+                "segment" => graph(&mut m).segments[0].name = "existing geometry".into(),
+                _ => m
+                    .objects
+                    .get_or_insert_default()
+                    .objects
+                    .push(object("existing geometry", rect(0, 0, 10, 10))),
+            }
+            refused(
+                first_of(&m),
+                &format!("{kind} 'existing geometry': {reserved}"),
+            );
+        }
+        let mut m = wire();
+        graph(&mut m).segments[0].name = "existing geometry".into();
+        m.objects
+            .get_or_insert_default()
+            .objects
+            .push(object("existing geometry", rect(0, 0, 10, 10)));
+        // Preamble reads graph items before objects, irrespective of names.
+        refused(
+            first_of(&m),
+            &format!("segment 'existing geometry': {reserved}"),
+        );
+    }
+
+    #[test]
+    fn both_always_held_and_impossible_wide_orders_are_refused_before_dropping_them() {
+        for items in [["A", "B"], ["B", "A"]] {
+            let mut m = wire();
+            m.objects.get_or_insert_default().objects.extend([
+                object("A", rect(i64::MIN + 1000, 0, i64::MIN + 2000, 100)),
+                object("B", rect(i64::MAX - 1999, 0, i64::MAX - 999, 100)),
+            ]);
+            graph(&mut m)
+                .orders
+                .push(order(Direction::LEFT_TO_RIGHT, &items));
+            let (right, left) = if items[0] == "A" {
+                (i128::from(i64::MIN) + 2000, i128::from(i64::MAX) - 1999)
+            } else {
+                (i128::from(i64::MAX) - 999, i128::from(i64::MIN) + 1000)
+            };
+            // This graph's largest footprint space is m2's 140 nm. Substitute both
+            // pinned positions, then round the resulting difference UP.
+            // Both signs pass i64, including the otherwise redundant order.
+            let distance = (right + 140 - left + 4).div_euclid(5) * 5;
+            refused(
+                first_of(&m),
+                &format!(
+                    "orders[0]: {} left of {}: $zero - $zero >= {distance} nm, past the 64 bits in which the solve holds a difference",
+                    items[0], items[1]
+                ),
+            );
+        }
+    }
+
+    fn replay(m: &lowering::Request) -> lowering::Drawing {
+        let mut m = m.clone();
+        // Drawing requests carry native rows even when no row moves.
+        m.placed
+            .get_or_insert_default()
+            .native_rows
+            .get_or_insert_default()
+            .rows
+            .push(placed::Row {
+                name: "base".into(),
+                envelope: buffa::MessageField::some(rect(-2000, -2000, 2000, -1000)),
+                ..Default::default()
+            });
+        lowering::Drawing {
+            native_rows: m.placed.native_rows.clone(),
+            shapes: m.placed.shapes.clone(),
+            decision: buffa::MessageField::some(lowering::Decision {
+                clusters: buffa::MessageField::some(lowering::Clusters::default()),
+                targets: ["vp", "vq"]
+                    .into_iter()
+                    .map(|via| lowering::Target {
+                        via: via.into(),
+                        cuts: vec!["via1".into()],
+                        ..Default::default()
+                    })
+                    .collect(),
+                discovery: buffa::MessageField::some(lowering::Discovery::default()),
+                ..Default::default()
+            }),
+            first: buffa::MessageField::some(m),
+            ..Default::default()
+        }
+    }
+
+    fn drawing_of(m: &lowering::Drawing) -> Result<Lowered, Stopped> {
+        super::drawing(
+            &messages::drawing_of_message(m).expect("valid drawing request"),
+            &mut Vec::new(),
+        )
+    }
+
+    #[test]
+    fn a_decisions_first_non_via_member_is_named() {
+        for member in ["missing", "p", "wire"] {
+            let mut m = replay(&wire());
+            m.decision
+                .get_or_insert_default()
+                .choices
+                .push(lowering::CutChoice {
+                    name: "choice".into(),
+                    members: vec![
+                        lowering::Member {
+                            via: member.into(),
+                            ..Default::default()
+                        },
+                        lowering::Member {
+                            via: "later".into(),
+                            ..Default::default()
+                        },
+                    ],
+                    options: vec![lowering::CutOption {
+                        ways: vec![lowering::CutWay {
+                            cut: "via1".into(),
+                            way: lowering::cut_choice::Way::ONE_CUT.into(),
+                            ..Default::default()
+                        }],
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                });
+            m.decision
+                .get_or_insert_default()
+                .chosen
+                .push(lowering::Chosen {
+                    choice: "choice".into(),
+                    option: 2,
+                    ..Default::default()
+                });
+            // Membership is by graph kind, not mere presence of the name.
+            refused(
+                drawing_of(&m),
+                &format!(
+                    "wire: the decision's choice 'choice' has member '{member}', which names no via of the graph"
+                ),
+            );
+        }
+    }
+
+    #[test]
+    fn duplicate_shared_empty_and_unmentioned_via_members_keep_the_drawing() {
+        for kind in ["duplicate", "shared", "empty", "other"] {
+            let mut m = replay(&wire());
+            let member = |via: &str| lowering::Member {
+                via: via.into(),
+                cuts: vec!["via1".into()],
+                ..Default::default()
+            };
+            let choice = |name: &str, members| lowering::CutChoice {
+                name: name.into(),
+                members,
+                options: vec![lowering::CutOption {
+                    ways: vec![lowering::CutWay {
+                        cut: "via1".into(),
+                        way: lowering::cut_choice::Way::ONE_CUT.into(),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            };
+            let decision = m.decision.get_or_insert_default();
+            decision.choices.push(choice(
+                "one",
+                match kind {
+                    "duplicate" => vec![member("vp"), member("vp")],
+                    "empty" => vec![],
+                    "other" => vec![member("vq")],
+                    _ => vec![member("vp")],
+                },
+            ));
+            // every_way restores X,Y,ONE; option 2 pins one cut.
+            decision.chosen.push(lowering::Chosen {
+                choice: "one".into(),
+                option: 2,
+                ..Default::default()
+            });
+            if kind == "shared" {
+                decision.choices.push(choice("two", vec![member("vp")]));
+                decision.chosen.push(lowering::Chosen {
+                    choice: "two".into(),
+                    option: 2,
+                    ..Default::default()
+                });
+            }
+            let Ok(Lowered::Drawn(d)) = drawing_of(&m) else {
+                panic!("legal {kind}: {:?}", drawing_of(&m));
+            };
+            // Duplicate membership is legal; empty/other membership cannot
+            // erase either via. Each requested stack still draws one cut.
+            let d = messages::drawn_message(&d);
+            assert_eq!(
+                d.shapes
+                    .iter()
+                    .filter(|s| s.shape.layer == "via1")
+                    .map(|s| s.owner.as_str())
+                    .collect::<Vec<_>>(),
+                ["vp", "vq"]
+            );
+            // Each cut is the 150 nm square at its via's returned point;
+            // preserving only its owner would miss a malformed rectangle.
+            let points =
+                ["vp", "vq"].map(|name| d.points.iter().find(|p| p.name == name).expect("via"));
+            for p in &points {
+                assert_eq!(
+                    box_of(&d, &p.name, "via1"),
+                    (p.x - 75, p.y - 75, p.x + 75, p.y + 75)
+                );
+            }
+            assert_eq!(points[0].y, points[1].y);
+            assert_eq!(
+                box_of(&d, "wire", "m2"),
+                (
+                    points[0].x - 70,
+                    points[0].y - 70,
+                    points[1].x + 70,
+                    points[0].y + 70
+                )
+            );
+        }
+    }
+
+    #[test]
+    fn exports_copy_the_selected_segment_or_native_pin_and_check_port_net_and_finish() {
+        for run in [false, true] {
+            let mut m = wire();
+            // The 140 nm middle window fixes mid=(0,0), between the
+            // disjoint end windows. Both collinear segments have positive
+            // length, so exporting one and exporting the run differ.
+            m.pins
+                .push(request_pin("mid", shape("m2", "x", rect(-70, -70, 70, 70))));
+            graph(&mut m).nodes.push(pin("mid", "mid", NativeArea::OFF));
+            graph(&mut m).segments[0].end = "mid".into();
+            graph(&mut m)
+                .segments
+                .push(segment("tail", "m2", "mid", "vq", RIGHT, 0, false));
+            graph(&mut m).exports.push(graph::Export {
+                net: "x".into(),
+                segment: "wire".into(),
+                run,
+                ..Default::default()
+            });
+            let d = drawn(&m);
+            let p = d.points.iter().find(|p| p.name == "vp").expect("vp");
+            let q = d.points.iter().find(|p| p.name == "vq").expect("vq");
+            // A wire's 70 nm caps extend beyond its endpoints; the run
+            // goes from vp to vq, while the selected segment ends at mid.
+            let selected = rect(p.x - 70, -70, 70, 70);
+            let whole = rect(p.x - 70, -70, q.x + 70, 70);
+            assert_eq!(
+                d.runs,
+                [lowering::Run {
+                    name: "wire".into(),
+                    segments: vec!["wire".into(), "tail".into()],
+                    ..Default::default()
+                }]
+            );
+            assert_eq!(
+                d.pins
+                    .iter()
+                    .map(|p| (
+                        p.net.as_str(),
+                        p.shape.layer.as_str(),
+                        p.shape.net.as_str(),
+                        &*p.shape.rect
+                    ))
+                    .collect::<Vec<_>>(),
+                [("x", "m2", "x", if run { &whole } else { &selected })]
+            );
+        }
+        let mut m = wire();
+        graph(&mut m).exports.push(graph::Export {
+            net: "absent".into(),
+            segment: "wire".into(),
+            ..Default::default()
+        });
+        refused(
+            first_of(&m),
+            "export Export(net='absent', segment='wire', run=False): needs a selected segment or pin and module port",
+        );
+        let mut m = wire();
+        m.circuit
+            .get_or_insert_default()
+            .module
+            .get_or_insert_default()
+            .ports[0]
+            .name = "other".into();
+        graph(&mut m).exports.push(graph::Export {
+            net: "other".into(),
+            segment: "wire".into(),
+            ..Default::default()
+        });
+        refused(
+            first_of(&m),
+            "export Export(net='other', segment='wire', run=False): wire is on x",
+        );
+        let mut m = wire();
+        // Dropping an export removes only its port, not the conductor.
+        graph(&mut m).exports.push(graph::Export {
+            net: "x".into(),
+            segment: "wire".into(),
+            ..Default::default()
+        });
+        let exported = drawn(&m);
+        graph(&mut m).exports.clear();
+        let dropped = drawn(&m);
+        assert!(dropped.pins.is_empty());
+        assert_eq!(dropped.shapes, exported.shapes);
+        let conductor = box_of(&dropped, "wire", "m2");
+        assert_eq!(conductor.3 - conductor.1, 140);
+        m.placed.get_or_insert_default().frozen = true;
+        let Err(Stopped::Failed(f)) = first_of(&m) else {
+            panic!("drawing in a finished cell is refused");
+        };
+        assert_eq!(
+            *f,
+            Failure::Invalid {
+                kind: InvalidKind::CellError,
+                text: "wire is finished and can't change".into()
+            }
+        );
+        for frozen in [false, true] {
+            let mut m = wire();
+            graph(&mut m).nodes.truncate(1);
+            graph(&mut m).segments.clear();
+            graph(&mut m).exports.push(graph::Export {
+                net: "x".into(),
+                segment: "p".into(),
+                ..Default::default()
+            });
+            m.placed.get_or_insert_default().frozen = frozen;
+            if frozen {
+                let Err(Stopped::Failed(f)) = first_of(&m) else {
+                    panic!("finished cell refuses a new port");
+                };
+                assert_eq!(
+                    *f,
+                    Failure::Invalid {
+                        kind: InvalidKind::CellError,
+                        text: "wire is finished and can't change".into()
+                    }
+                );
+            } else {
+                let d = drawn(&m);
+                // Native export is precisely its supplied window, no wire.
+                assert_eq!(
+                    d.pins,
+                    [lowering::NetShape {
+                        net: "x".into(),
+                        shape: m.pins[0].shape.clone(),
+                        ..Default::default()
+                    }]
+                );
+                assert!(d.shapes.is_empty());
+                graph(&mut m).exports[0].run = true;
+                refused(
+                    first_of(&m),
+                    "export Export(net='x', segment='p', run=True): a run's export names one of its segments",
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn negative_grid_terminates_with_a_tech_error_within_twenty_seconds() {
+        let mut m = wire();
+        m.rules.get_or_insert_default().grid_nm = -5;
+        let (sent, answered) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = sent.send(first_of(&m));
+        });
+        // A backstop for the formerly unbounded least-length loop on a
+        // wire. This is not a time policy on the metric solver.
+        let found = answered
+            .recv_timeout(std::time::Duration::from_secs(20))
+            .expect("negative-grid refusal within 20 s");
+        let Err(Stopped::Failed(f)) = found else {
+            panic!("rules refuse the grid");
+        };
+        assert_eq!(
+            *f,
+            Failure::Invalid {
+                kind: InvalidKind::TechError,
+                text: "sky130A's descriptor gives a grid of -5 nm, which isn't positive".into()
+            }
+        );
+    }
+    #[test]
+    fn four_boundary_wires_end_at_the_cell_edges_with_their_half_width_inside() {
+        use circuit_rust_proto::ledare::port::Edge;
+        use graph::{boundary::Side, segment::Direction as Along};
+        for (side, along, edge, bounds, point) in [
+            (
+                Side::RIGHT,
+                Along::RIGHT,
+                Edge::RIGHT,
+                (-70, -70, 1300, 70),
+                (1230, 0),
+            ),
+            (
+                Side::LEFT,
+                Along::LEFT,
+                Edge::LEFT,
+                (-1100, -70, 70, 70),
+                (-1030, 0),
+            ),
+            (
+                Side::TOP,
+                Along::UP,
+                Edge::TOP,
+                (-70, -70, 70, 1900),
+                (0, 1830),
+            ),
+            (
+                Side::BOTTOM,
+                Along::DOWN,
+                Edge::BOTTOM,
+                (-70, -1700, 70, 70),
+                (0, -1630),
+            ),
+        ] {
+            let mut m = wire();
+            m.pins.truncate(1);
+            m.pins[0].shape = buffa::MessageField::some(shape("m1", "x", rect(-70, -70, 70, 70)));
+            let g = graph(&mut m);
+            g.nodes.truncate(1);
+            g.nodes.push(boundary("edge", "m1", side));
+            g.segments = vec![segment("wire", "m1", "p", "edge", along, 0, false)];
+            g.exports.push(graph::Export {
+                net: "x".into(),
+                segment: "wire".into(),
+                ..Default::default()
+            });
+            m.placed.get_or_insert_default().extent =
+                buffa::MessageField::some(rect(-1100, -1700, 1300, 1900));
+            let d = drawn(&m);
+            let r = box_of(&d, "wire", "m1");
+            let endpoint = d
+                .points
+                .iter()
+                .find(|p| p.name == "edge")
+                .expect("boundary point");
+            // The unequal cell bounds exceed minimum area in each
+            // direction. Each endpoint is 70 nm inside its own edge;
+            // the 140 nm pin window fixes the other endpoint at (0,0).
+            // Distinct x/y bounds expose using the other axis's edge.
+            assert_eq!(r, bounds);
+            assert_eq!((endpoint.x, endpoint.y), point);
+            let wire = &d
+                .shapes
+                .iter()
+                .find(|s| s.owner == "wire")
+                .expect("wire")
+                .shape;
+            assert_eq!((wire.layer.as_str(), wire.net.as_str()), ("m1", "x"));
+            assert_eq!(
+                d.to_edges,
+                [lowering::ToEdge {
+                    segment: "wire".into(),
+                    side: edge.into(),
+                    shape: wire.clone(),
+                    ..Default::default()
+                }]
+            );
+            assert_eq!(
+                d.meeting,
+                [lowering::Meeting {
+                    side: edge.into(),
+                    shape: wire.clone(),
+                    ..Default::default()
+                }]
+            );
+        }
+    }
+
+    #[test]
+    fn an_own_completed_order_replays_once_and_a_stated_order_is_reported_once() {
+        let mut m = replay(&wire());
+        let row_box = rect(-2000, -1000, 2000, -200);
+        m.native_rows.get_or_insert_default().rows[0].envelope =
+            buffa::MessageField::some(row_box.clone());
+        m.first
+            .get_or_insert_default()
+            .placed
+            .get_or_insert_default()
+            .native_rows = m.native_rows.clone();
+        let mut row = object("block", row_box);
+        row.row = "base".into();
+        row.role = placed::object::Role::BOUND.into();
+        m.first
+            .get_or_insert_default()
+            .objects
+            .get_or_insert_default()
+            .objects
+            .push(row);
+        let mut own = order(Direction::BOTTOM_TO_TOP, &["block", "wire"]);
+        own.own = true;
+        own.name = "completed: block below wire".into();
+        own.layers = vec!["m2".into()];
+        m.decision.get_or_insert_default().orders.push(own.clone());
+        let Ok(Lowered::Drawn(d)) = drawing_of(&m) else {
+            panic!("completed order replay: {:?}", drawing_of(&m));
+        };
+        let d = messages::drawn_message(&d);
+        assert_eq!(d.orders, [own]);
+        // The native row ends at -200. Its layerless bound asks the
+        // graph's largest space (140), then the track's half width (70):
+        // track.y >= -200+140+70=10. Lowest coordinates attain it.
+        assert_eq!(box_of(&d, "wire", "m2").1, -200 + 140);
+        assert_eq!(
+            d.points
+                .iter()
+                .find(|p| p.name == "vp")
+                .expect("track start")
+                .y,
+            10
+        );
+        let mut m = wire();
+        m.objects
+            .get_or_insert_default()
+            .objects
+            .push(object("block", rect(-2000, -1000, 2000, -200)));
+        m.stated.push(statements_rust_proto::ledare::Statement {
+            kind: Some(statements_rust_proto::ledare::statement::Kind::Ordered(
+                Box::new(statements_rust_proto::ledare::Ordered {
+                    first: "block".into(),
+                    second: "wire".into(),
+                    relation: statements_rust_proto::ledare::ordered::Relation::BELOW.into(),
+                    ..Default::default()
+                }),
+            )),
+            ..Default::default()
+        });
+        let d = drawn(&m);
+        assert_eq!(d.orders_found, m.stated);
+        assert_eq!(d.orders_chosen, d.orders_found);
+        // The pins alone permit wire.bottom=-310 (one cut's m1 pad
+        // reaches 160 nm in y, then the wire reaches another 70).
+        // block.top=-200 instead requires wire.bottom >= -200+140=-60.
+        // This is stronger than the pin bound; unlike the own order above,
+        // a stated order also separates the endpoint pads and may put the
+        // wire higher still.
+        assert!(box_of(&d, "wire", "m2").1 >= -200 + 140);
+    }
+
+    #[test]
+    fn a_failed_single_cut_pass_returns_its_conflict_and_empty_carried_orders_and_crossings() {
+        let mut m = wire();
+        // Make the two pin bounds unequal: replaying one twice must not
+        // give the returned conflict's other bound.
+        let q = m.pins[1]
+            .shape
+            .get_or_insert_default()
+            .rect
+            .get_or_insert_default();
+        q.x0 += 300;
+        q.x1 += 300;
+        // Its pin windows force vp.x < vq.x; the opposite order
+        // requires vp.x >= vq.x plus both pads and their spacing.
+        graph(&mut m)
+            .orders
+            .push(order(Direction::LEFT_TO_RIGHT, &["vq", "vp"]));
+        let Err(Stopped::Failed(f)) = first_of(&m) else {
+            panic!("positive cycle");
+        };
+        let encoded = messages::failure_message(&f).expect("failure message");
+        let Some(lowering::__buffa::oneof::failure::Failure::Conflict(c)) = encoded.failure else {
+            panic!("conflict: {f:?}");
+        };
+        // One-cut m1 pads reach 75+55=130 nm in x, so the pin windows
+        // give q.x >= 900+130=1030 and p.x <= -600-130=-730.
+        // The attachments equate vq=q and vp=p. The reversed order's
+        // m2 pads reach 75+85=160, hence vp.x-vq.x >= 2*160+140=460.
+        // These five rows add to 0 >= 1030+460+730=2220 nm. Check their
+        // actual terms and bounds: any nonempty conflict is insufficient.
+        assert_eq!(c.conflict.grid, 5);
+        assert_eq!(
+            c.conflict
+                .rows
+                .iter()
+                .map(|r| (
+                    r.terms
+                        .iter()
+                        .map(|t| (t.variable.as_str(), t.coefficient))
+                        .collect::<Vec<_>>(),
+                    r.lower,
+                    r.upper
+                ))
+                .collect::<Vec<_>>(),
+            [
+                (vec![("q.x", 1)], 1030 / 5, None),
+                (vec![("vq.x", 1), ("q.x", -1)], 0, Some(0)),
+                (vec![("vp.x", 1), ("vq.x", -1)], 460 / 5, None),
+                (vec![("p.x", 1), ("vp.x", -1)], 0, Some(0)),
+                (vec![("p.x", -1)], 730 / 5, None),
+            ]
+        );
+        assert!(c.orders.is_empty());
+        assert!(
+            c.crossings
+                .as_option()
+                .expect("computed crossings, rather than unset")
+                .crossings
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn a_missing_width_precedes_a_later_empty_pad_for_first_and_needed_room() {
+        for missing_width in [false, true] {
+            let mut m = wire();
+            graph(&mut m).nodes.truncate(3);
+            graph(&mut m).segments.clear();
+            if let Some(graph::node::Kind::Via(v)) = &mut graph(&mut m).nodes[2].kind {
+                v.top = "m3".into();
+            }
+            let layout = m
+                .rules
+                .get_or_insert_default()
+                .layout
+                .get_or_insert_default();
+            for r in &mut layout.rules {
+                if r.layer == "m3" && r.other == "via2" {
+                    r.enclosure_nm = Some(-100);
+                    r.end_enclosure_nm = Some(-100);
+                }
+            }
+            if missing_width {
+                layout
+                    .layers
+                    .iter_mut()
+                    .find(|l| l.name == "m2")
+                    .expect("m2")
+                    .min_width_nm = 0;
+            }
+            let first = first_of(&m);
+            let needed = needed_room(&request(&m), &mut Vec::new());
+            // Via1's m2 pad reads its width before via2's m3 pad is
+            // checked. The latter has 200+2*(-100)=0 nm on a side.
+            if missing_width {
+                for result in [first, needed] {
+                    let Err(Stopped::Failed(f)) = result else {
+                        panic!("rules error");
+                    };
+                    assert_eq!(
+                        *f,
+                        Failure::Invalid {
+                            kind: InvalidKind::TechError,
+                            text: "sky130A's layout rules don't give the m2 width".into()
+                        }
+                    );
+                }
+            } else {
+                refused(
+                    first,
+                    "vp: its m3 pad around its via2 cuts, enclosing them by -100 nm on their sides and -100 nm on their ends, empty",
+                );
+                assert!(matches!(needed, Ok(Lowered::NoRoom)));
+            }
+        }
+    }
+
+    #[test]
+    fn reversing_overflowing_vias_names_the_first_pad_that_cannot_be_drawn() {
+        for reverse in [false, true] {
+            let mut m = wire();
+            let x = (i64::MAX / 5) * 5 - 75;
+            for (p, y) in m.pins.iter_mut().zip([0, 1000]) {
+                p.shape = buffa::MessageField::some(shape(
+                    "m1",
+                    "x",
+                    rect(x - 75, y - 75, x + 75, y + 75),
+                ));
+            }
+            let layout = m
+                .rules
+                .get_or_insert_default()
+                .layout
+                .get_or_insert_default();
+            for r in &mut layout.rules {
+                if r.other == "via1" && (r.layer == "m1" || r.layer == "m2") {
+                    let e = if r.layer == "m1" { 0 } else { 85 };
+                    r.enclosure_nm = Some(e);
+                    r.end_enclosure_nm = Some(e);
+                }
+            }
+            graph(&mut m).segments[0].direction = UP.into();
+            if reverse {
+                graph(&mut m).nodes.swap(2, 3);
+            }
+            // A 150 nm window fixes each via's centre. m2 encloses
+            // its cut by 85, so its right edge is x+75+85, beyond i64.
+            let edge = i128::from(x) + 75 + 85;
+            let via = if reverse { "vq" } else { "vp" };
+            refused(
+                first_of(&m),
+                &format!(
+                    "m2 (x) of {via}: its right edge at {edge} nm, past the 64 bits in which a shape holds its rectangle"
+                ),
+            );
+        }
+    }
+    #[test]
+    fn discovery_reports_candidates_in_found_order_and_preserves_dotted_net_identity() {
+        let mut m = wire();
+        // Graph order vq,vp opposes lexical order vp,vq, so sorting the
+        // returned groups cannot accidentally preserve the expectation.
+        graph(&mut m).nodes.swap(2, 3);
+        // A legal witness uses y=-310: the wire's upper edge is -240,
+        // 140 nm below the obstacle. A two-cut X pad reaches 160 nm in
+        // y on m1, so these windows contain it at that height.
+        for p in &mut m.pins {
+            p.shape
+                .get_or_insert_default()
+                .rect
+                .get_or_insert_default()
+                .y0 = -600;
+            p.shape
+                .get_or_insert_default()
+                .rect
+                .get_or_insert_default()
+                .y1 = 600;
+        }
+        let obstacle = shape("m2", "other.net", rect(-100, -100, 100, 100));
+        m.placed
+            .get_or_insert_default()
+            .shapes
+            .push(obstacle.clone());
+        let mut holder = object("metal.other.net", rect(-100, -100, 100, 100));
+        holder.net = "other.net".into();
+        holder.layers = vec!["m2".into()];
+        m.objects.get_or_insert_default().objects.push(holder);
+        let d = drawn(&m);
+        let discovery = d.discovery.as_option().expect("discovery");
+        // Unrelated vias at opposite pins make separate groups, in graph
+        // order. The obstacle lies between the wire's x-constrained ends,
+        // so only below/above can satisfy the final solve.
+        assert_eq!(
+            discovery
+                .groups
+                .iter()
+                .map(|g| g.vias.clone())
+                .collect::<Vec<_>>(),
+            [vec!["vq"], vec!["vp"]]
+        );
+        assert_eq!(discovery.passes.len(), 2);
+        for found in &discovery.passes {
+            let candidates = found.candidates.as_option().expect("completion ran");
+            assert!(candidates.forced.is_empty());
+            assert_eq!(candidates.pairs.len(), 1);
+            let relations = &candidates.pairs[0].relations;
+            // The rule offers all four relations before the solve bars
+            // the horizontal ones. Earlier graph item wire goes above
+            // the holder first, then below, left and right.
+            assert_eq!(
+                relations
+                    .iter()
+                    .map(|r| (
+                        r.direction.as_known(),
+                        r.items.clone(),
+                        r.layers.clone(),
+                        r.own
+                    ))
+                    .collect::<Vec<_>>(),
+                [
+                    (
+                        Some(Direction::BOTTOM_TO_TOP),
+                        vec!["metal.other.net".into(), "wire".into()],
+                        vec!["m2".into()],
+                        true
+                    ),
+                    (
+                        Some(Direction::BOTTOM_TO_TOP),
+                        vec!["wire".into(), "metal.other.net".into()],
+                        vec!["m2".into()],
+                        true
+                    ),
+                    (
+                        Some(Direction::LEFT_TO_RIGHT),
+                        vec!["wire".into(), "metal.other.net".into()],
+                        vec!["m2".into()],
+                        true
+                    ),
+                    (
+                        Some(Direction::LEFT_TO_RIGHT),
+                        vec!["metal.other.net".into(), "wire".into()],
+                        vec!["m2".into()],
+                        true
+                    )
+                ]
+            );
+        }
+        assert!(discovery.passes[0].clusters.as_option().is_none());
+        assert!(discovery.passes[1].clusters.as_option().is_some());
+        // There are no arrays under these rules, hence an explicit empty
+        // selection. A dotted net remains whole in the returned order.
+        assert!(discovery.passes[1].clusters.pairs.is_empty());
+        // Both vertical separations have the same wire length; graph
+        // order prefers wire above holder, so its bottom is at least
+        // holder.top+140. Check the whole relation, not just one member.
+        assert_eq!(
+            d.orders
+                .iter()
+                .map(|o| (
+                    o.direction.as_known(),
+                    o.items.clone(),
+                    o.layers.clone(),
+                    o.own
+                ))
+                .collect::<Vec<_>>(),
+            [(
+                Some(Direction::BOTTOM_TO_TOP),
+                vec!["metal.other.net".into(), "wire".into()],
+                vec!["m2".into()],
+                true
+            )]
+        );
+        let r = box_of(&d, "wire", "m2");
+        assert!(r.1 >= 100 + 140);
+        // Without a completed order the proof's public failure must
+        // carry the entire dotted net, as well as the holder's name.
+        let bare = replay(&m);
+        let Err(Stopped::Failed(f)) = drawing_of(&bare) else {
+            panic!("missing order lacks a proof");
+        };
+        let Failure::Unproven(f) = *f else {
+            panic!("unproven separation");
+        };
+        let failures::Lacking::Unseparated(pair) = f.lacking else {
+            panic!("unseparated pair");
+        };
+        assert_eq!(
+            (
+                pair.first.as_str(),
+                pair.first_net.as_str(),
+                pair.second.as_str(),
+                pair.second_net.as_str()
+            ),
+            ("wire", "x", "metal.other.net", "other.net")
+        );
+        let mut replay = replay(&m);
+        replay.decision.get_or_insert_default().orders = d.orders.clone();
+        replay.decision.get_or_insert_default().discovery = d.discovery.clone();
+        let Ok(Lowered::Drawn(again)) = drawing_of(&replay) else {
+            panic!("discovery replay");
+        };
+        assert_eq!(messages::drawn_message(&again).discovery, d.discovery);
     }
 }

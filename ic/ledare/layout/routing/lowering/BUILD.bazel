@@ -303,6 +303,7 @@ py_test(
     deps = [
         ":lowering",
         "//ic/ledare/layout:cells",
+        "//ic/ledare/layout/routing:ir",
     ],
 )
 
