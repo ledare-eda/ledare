@@ -33,10 +33,9 @@ fn matched_heads(m: &mut lowering::Request) {
 
 #[test]
 fn a_matched_heads_square_left_empty_is_refused() {
-    // Where the head's figure by m1 is half the
-    // cut, 130 nm, below 0, or the cut has no size, the square within the
-    // head would be empty, refused in the Python's words; at 125 nm below 0
-    // it is 10 nm wide.
+    // Where the head's figure by m1 is half the cut, 130 nm, below 0, or
+    // the cut has no size, the square within the head would be empty,
+    // refused; at 125 nm below 0 it is 10 nm wide.
     let figures = |figure: i64, size: i64| -> Result<Matched, Error> {
         let mut m = first("gf180mcuD");
         matched_heads(&mut m);

@@ -66,8 +66,9 @@ py_proto_library(
     deps = [":lowering_proto"],
 )
 
-# The requests in Rust, for the lowering's port (proposals/
-# lowering_in_rust.md).
+# The lowering's messages in Rust, which the program decodes its requests
+# from and encodes its results to (decisions/pdks_and_tools.md, "Ledare's
+# Rust reads and writes protobuf with buffa, ...").
 buffa_rust_library(
     name = "lowering_rust_proto",
     proto = ":lowering_proto",
@@ -123,7 +124,7 @@ rust_test(
 
 # Edits of the hand-written drawing request and rows that their decoding
 # refuses or takes, each with words of its refusal, which messages_test and
-# rows_messages_test hold the Python's to.
+# rows_messages_test hold messages.py's and rows_messages.py's decoding to.
 py_library(
     name = "message_edits",
     testonly = True,
@@ -166,8 +167,9 @@ py_test(
     ],
 )
 
-# A lowering request's trace (proposals/lowering_in_rust.md, "Comparing"):
-# its events, which `lower --trace` writes.
+# A lowering request's trace (proposals/done/lowering_in_rust.md,
+# "Comparing"): its events, which `lower --trace` writes and the replay
+# reads.
 proto_library(
     name = "trace_proto",
     srcs = ["trace.proto"],
@@ -247,9 +249,8 @@ cc_library(
     ],
 )
 
-# The solver behind a C ABI (cpsat_c.h), for the lowering's Rust
-# (proposals/lowering_in_rust.md, step 3), in OR-Tools' configuration as the
-# solver is.
+# The solver behind a C ABI (cpsat_c.h), which the crate `cpsat` calls, in
+# OR-Tools' configuration as the solver is.
 cc_library(
     name = "cpsat_c",
     srcs = ["cpsat_c.cc"],
@@ -279,10 +280,11 @@ rust_library(
 )
 
 # The crate's tests, built in OR-Tools' configuration alone, which
-# `cpsat_rust_test` runs there and `cpsat_rust_unit_test_clippy` checks:
-# cpsat_test.py's cases through the C ABI, the constants copied from cpsat.h,
-# and metric_corpus.binpb's solves as recorded. `manual`, as lint's own
-# configuration can't check it (native.bzl's `native_clippy`).
+# `cpsat_rust_test` runs there and `cpsat_rust_unit_test_clippy` checks: the
+# solver's calls through the C ABI, their answers and failures, the
+# constants copied from cpsat.h, and metric_corpus.binpb's solves as
+# recorded. `manual`, as lint's own configuration can't check it
+# (native.bzl's `native_clippy`).
 rust_test(
     name = "cpsat_rust_unit_test",
     size = "small",
@@ -656,10 +658,14 @@ py_test(
     ],
 )
 
-# What the lowering's crates compute as Python does where Rust's own would
-# differ or has none (proposals/lowering_in_rust.md, "Exactness"): Python's
-# floor division and remainder, `math.gcd`, and an insertion-ordered map,
-# the crate `exact`, which every crate of the port reads.
+# The lowering's exact arithmetic and order, the crate `exact`, which every
+# crate of the lowering reads (proposals/done/lowering_in_rust.md,
+# "Exactness"): division and remainder that round down (floor), so that a
+# coordinate rounds the same way on both sides of the origin; the greatest
+# common divisor; a quotient of integers past 64 bits as the nearest float;
+# and an insertion-ordered map, as the order in which the lowering meets
+# things reaches its models, its ties and its words, which no hash's order
+# may decide (decisions.md, "Results are reproducible, ...").
 rust_library(
     name = "exact_rust",
     srcs = [
@@ -667,13 +673,14 @@ rust_library(
         "exact_tests.rs",
     ],
     crate_name = "exact",
-    # Overflow checks, as Python's ints don't wrap: a quotient past 64 bits
-    # panics rather than wraps.
+    # Overflow checks (rust.bzl): a quotient past 64 bits panics rather than
+    # wraps.
     visibility = ["//visibility:private"],
 )
 
-# Python's division, remainder and greatest common divisor at every sign
-# and at the ends of 64 bits, and the ordered map's order.
+# The division, remainder and greatest common divisor at every sign and at
+# the ends of 64 bits, the true division past them, and the ordered map's
+# order.
 rust_test(
     name = "exact_rust_test",
     size = "small",
@@ -684,10 +691,11 @@ rust_test(
     deps = ["//ic/ledare/layout:python_format_rust"],
 )
 
-# Python's random numbers, for the tests of the lowering's crates whose
-# cases a Python test draws from its seeds: CPython's Mersenne Twister and
-# its `getrandbits`, `randrange`, `randint` and `random`, the crate
-# `py_random`, which no lowering reads.
+# CPython's random numbers, for the tests of the lowering's crates that
+# draw their cases from seeds, each seed's cases as CPython's `random`
+# draws them (proposals/done/lowering_in_rust.md, "Exactness"): its
+# Mersenne Twister and its `getrandbits`, `randrange`, `randint` and
+# `random`, the crate `py_random`, which no lowering reads.
 rust_library(
     name = "py_random_rust",
     testonly = True,
@@ -696,7 +704,7 @@ rust_library(
         "py_random_tests.rs",
     ],
     crate_name = "py_random",
-    # Overflow checks, as Python's ints don't wrap.
+    # Overflow checks (rust.bzl): an overflow panics rather than wraps.
     visibility = ["//visibility:private"],
 )
 
@@ -710,9 +718,11 @@ rust_test(
     crate = ":py_random_rust",
 )
 
-# The lowering's differences in Rust (proposals/lowering_in_rust.md,
-# "Starting early"): constraints.py's longest paths, tied classes and cycle
-# check, the crate `differences`, which the port's later steps read.
+# The lowering's differences, `after - before >= distance` between its
+# variables: their longest paths, the paths between the classes of
+# variables that equalities tie, and the check that no cycle of them adds
+# up to more than nothing, the crate `differences`, which the crate
+# `constraints` reads.
 rust_library(
     name = "differences_rust",
     srcs = [
@@ -720,15 +730,15 @@ rust_library(
         "differences_tests.rs",
     ],
     crate_name = "differences",
-    # Overflow checks, as Python's ints don't wrap: a sum past 64 bits
-    # panics rather than wraps.
+    # Overflow checks (rust.bzl): a sum past 128 bits panics rather than
+    # wraps.
     visibility = ["//visibility:private"],
     deps = [":exact_rust"],
 )
 
-# constraints_test.py's case of the tied classes, held to the longest paths
-# along the edges themselves, and the cycle check held to Bellman-Ford's
-# passes run to the end on 2,000 seeded systems. Formula-built chains and
+# The tied classes' paths, held to the longest paths along the edges
+# themselves, and the cycle check held to Bellman-Ford's passes run to the
+# end on 2,000 seeded systems. Formula-built chains and
 # competing cycles bound repeated-pass discovery below N passes, a
 # period-six ring below N/4, and redundant period/multiple retries to at
 # most one per interval before an analytically derived margin transition.
@@ -741,9 +751,9 @@ rust_test(
     crate = ":differences_rust",
 )
 
-# Where cuts fit within the shapes that a cut lands on, cut_room.py in Rust
-# (proposals/lowering_in_rust.md, "Starting early"): the crate `cut_room`,
-# on geometry's `Rect`, which the port's realization reads.
+# Where cuts fit within the shapes that a cut lands on, by a PDK's
+# enclosures and spaces, the crate `cut_room`, on geometry's `Rect`, which
+# the realization's cuts read (the crate `cuts`).
 rust_library(
     name = "cut_room_rust",
     srcs = [
@@ -751,8 +761,8 @@ rust_library(
         "cut_room_tests.rs",
     ],
     crate_name = "cut_room",
-    # Overflow checks, as Python's ints don't wrap: a coordinate past 128
-    # bits, which none of 64 reaches, panics rather than wraps.
+    # Overflow checks (rust.bzl): a coordinate past 128 bits, which none of
+    # 64 reaches, panics rather than wraps.
     visibility = ["//visibility:private"],
     deps = [
         ":exact_rust",
@@ -761,12 +771,11 @@ rust_library(
     ],
 )
 
-# cut_room_test.py's cases, its random ones drawn from its seeds by
-# Python's generator (`py_random`), with the counts that the Python gives on
-# them;
-# native_access_test.py's reading of the ranges; and what those miss: no
-# shapes, touching and overlapping ones, the refusals' words, bounds, and
-# negative coordinates.
+# Where cuts fit on GF180MCU's via1, in cases chosen by hand and in random
+# ones drawn from seeds (`py_random`), each checked against what it must
+# hold; the ranges on an access's head, and two accesses' cuts on one head
+# clear of a via drawn before; and what those miss: no shapes, touching and
+# overlapping ones, the refusals' words, bounds, and negative coordinates.
 rust_test(
     name = "cut_room_rust_test",
     # Small: 20 s at a load of 57 on 32 cores, most of it the mirror test's
@@ -779,11 +788,12 @@ rust_test(
     deps = [":py_random_rust"],
 )
 
-# The metric's exact algebra in Rust (proposals/lowering_in_rust.md,
-# "Starting early"): metric.py's certificate of a conflict's sum and its
-# elimination within the box, in arbitrary precision as the Python's
-# `Fraction` and ints are, the crate `certificates`, which the port's metric
-# reads.
+# The metric's exact algebra: a conflict's certificate, the factors by
+# which its rows add up to a contradiction, and the elimination of its
+# variables within the box, in arbitrary precision, as a certificate's
+# factors grow with its rows' count past any fixed width
+# (proposals/done/lowering_in_rust.md, "Exactness"), the crate
+# `certificates`, which the crate `metric` reads.
 rust_library(
     name = "certificates_rust",
     srcs = [
@@ -791,8 +801,8 @@ rust_library(
         "certificates_tests.rs",
     ],
     crate_name = "certificates",
-    # Overflow checks, as Python's ints don't wrap: a count past 64 bits
-    # panics rather than wraps.
+    # Overflow checks (rust.bzl): a count past 64 bits panics rather than
+    # wraps.
     visibility = ["//visibility:private"],
     deps = [
         "@crates//:num-bigint",
@@ -802,9 +812,9 @@ rust_library(
     ],
 )
 
-# The Python's answers on the calls that the lowering's, the routing's and
-# the pictures' tests make, on a chain whose factors pass 128 bits, on the
-# elimination's cap, and on each function's own cases.
+# Recorded certificates of conflicts that the routing's and the pictures'
+# tests meet, a chain whose factors pass 128 bits, the elimination's cap,
+# and each function's own cases.
 rust_test(
     name = "certificates_rust_test",
     size = "small",
@@ -814,8 +824,8 @@ rust_test(
     crate = ":certificates_rust",
 )
 
-# The metric solve in Rust (proposals/lowering_in_rust.md, step 5):
-# metric.py's `IntegerMetric`, its calls of the native solver through the
+# The metric solve (decisions/authored_routing.md, "The metric solve runs
+# CP-SAT, ..."): `IntegerMetric`, its calls of the native solver through the
 # crate `cpsat` and its conflicts' certificates through `certificates`, the
 # crate `metric`. What links it builds in OR-Tools' configuration.
 rust_library(
@@ -825,7 +835,7 @@ rust_library(
         "metric_tests.rs",
     ],
     crate_name = "metric",
-    # Overflow checks, as Python's ints don't wrap.
+    # Overflow checks (rust.bzl): an overflow panics rather than wraps.
     target_compatible_with = NATIVE,
     visibility = ["//visibility:private"],
     deps = [
@@ -840,9 +850,10 @@ rust_library(
 
 # The crate's tests, built in OR-Tools' configuration alone, which
 # `metric_rust_test` runs there and `metric_rust_unit_test_clippy` checks:
-# metric_test.py's cases of the metric itself, conflict_test.py's of a
-# metric's own rows, and metric_cases.txtpb's. `manual`, as lint's own
-# configuration can't check it (native.bzl's `native_clippy`).
+# the metric's calls, their failures and work, some answered by a solver of
+# the test's own; the conflicts of a metric's own rows; and
+# metric_cases.txtpb's. `manual`, as lint's own configuration can't check
+# it (native.bzl's `native_clippy`).
 rust_test(
     name = "metric_rust_unit_test",
     size = "small",
@@ -873,10 +884,11 @@ native_clippy(
     crate = ":metric_rust_unit_test",
 )
 
-# The metric replayed (proposals/lowering_in_rust.md, "Comparing"): each
-# model of the Python's traces built as the Rust metric and its calls
-# replayed, each result and native call compared, `bazel run` on traces or
-# their directories (replay.rs), built in OR-Tools' configuration.
+# The metric replayed (proposals/done/lowering_in_rust.md, "Comparing"):
+# each model of a trace (`lower --trace`) built as the crate `metric` builds
+# it and its calls replayed, each result and native call compared with the
+# trace's, `bazel run` on traces or their directories (replay.rs), built in
+# OR-Tools' configuration.
 rust_binary(
     name = "replay_rust",
     srcs = [
@@ -936,9 +948,10 @@ native_binary(
     visibility = ["//visibility:public"],
 )
 
-# Its command line, exit statuses and writes, as lower.py's, a failure and no
-# room written as results among them, built in OR-Tools' configuration
-# alone, which `lower_rust_test` runs there.
+# The program's command line, exit statuses and writes (routing.md,
+# "Lowering a request"), a failure and no room written as results among
+# them, built in OR-Tools' configuration alone, which `lower_rust_test`
+# runs there.
 rust_test(
     name = "lower_rust_unit_test",
     size = "small",
@@ -1014,10 +1027,10 @@ native_clippy(
     crate = ":replay_rust",
 )
 
-# The lowering's relations in Rust (proposals/lowering_in_rust.md, step
-# 5): constraints.py's `Constraints`, its differences through the crate
-# `differences` and its solves through the crate `metric`, the crate
-# `constraints`. What links it builds in OR-Tools' configuration.
+# The lowering's relations (`Constraints`): their differences, checked
+# through the crate `differences`, and their rows, solved through the crate
+# `metric`, the crate `constraints`. What links it builds in OR-Tools'
+# configuration.
 rust_library(
     name = "constraints_rust",
     srcs = [
@@ -1025,7 +1038,7 @@ rust_library(
         "constraints_tests.rs",
     ],
     crate_name = "constraints",
-    # Overflow checks, as Python's ints don't wrap.
+    # Overflow checks (rust.bzl): an overflow panics rather than wraps.
     target_compatible_with = NATIVE,
     visibility = ["//visibility:private"],
     deps = [
@@ -1040,9 +1053,10 @@ rust_library(
 
 # The crate's tests, built in OR-Tools' configuration alone, which
 # `constraints_rust_test` runs there and `constraints_rust_unit_test_clippy`
-# checks: constraints_test.py's cases of `Constraints` and conflict_test.py's
-# conflicts of its relations. `manual`, as lint's own configuration can't
-# check it (native.bzl's `native_clippy`).
+# checks: the relations, pinned variables, freed rows, reflections, sums,
+# tied paths, lowest values, choices and transient rows, and their
+# conflicts, each sum derived in the test. `manual`, as lint's own
+# configuration can't check it (native.bzl's `native_clippy`).
 rust_test(
     name = "constraints_rust_unit_test",
     size = "small",
@@ -1095,8 +1109,9 @@ binary_proto(
 )
 
 # The lowering's shape: cell.py's `Shape` with its source, comparing and
-# hashing without it as the Python's does (proposals/lowering_in_rust.md,
-# "Helpers outside the package"), the crate `shapes`, which the lowering's
+# hashing without it, as cell.py's does and as the lowering's messages say
+# (decisions/authored_routing.md, "The lowering's requests and its
+# results, ... are messages ..."), the crate `shapes`, which the lowering's
 # crates hold shapes as.
 rust_library(
     name = "shapes_rust",
@@ -1120,10 +1135,10 @@ rust_test(
     crate = ":shapes_rust",
 )
 
-# What the lowering's solve places, in Rust (proposals/lowering_in_rust.md,
-# step 5): placing.py's footprints, a wire's width and the solve's extent,
-# and how far two rectangles face each other, exact (connectivity.py's
-# `facing_gap`), the crate `placing`.
+# What the lowering's solve places: footprints, shapes whose edges are
+# variables of the solve plus offsets, a wire's width and the solve's
+# extent, and how far two rectangles face each other, exact (`facing_gap`),
+# the crate `placing`.
 rust_library(
     name = "placing_rust",
     srcs = [
@@ -1131,7 +1146,7 @@ rust_library(
         "placing_tests.rs",
     ],
     crate_name = "placing",
-    # Overflow checks, as Python's ints don't wrap.
+    # Overflow checks (rust.bzl): an overflow panics rather than wraps.
     visibility = ["//visibility:private"],
     deps = [
         ":exact_rust",
@@ -1197,9 +1212,11 @@ rust_test(
     crate = ":lowered_rows_rust",
 )
 
-# A technique, the spacings, in Rust (proposals/lowering_in_rust.md, step
-# 6): spacings.py's distances that spacings ask, the drawn space, and the
-# spacings as statements, on graph.proto's messages, the crate `spacings`.
+# A technique, the spacings (decisions/authored_routing.md, "A spacing
+# keeps two sets of nets a whole number of each layer's least spacing
+# apart, ..."): the distances that spacings ask, the drawn space, and the
+# spacings as statements for `finish` to check, on graph.proto's messages,
+# the crate `spacings`.
 rust_library(
     name = "spacings_rust",
     srcs = [
@@ -1222,7 +1239,7 @@ rust_library(
 )
 
 # What two spacings ask on both PDKs, the drawn space with and without a
-# least_spaces statement, and the spacings' refusals, each the Python's.
+# least_spaces statement, and the spacings' refusals in their words.
 rust_test(
     name = "spacings_rust_test",
     size = "small",
@@ -1246,10 +1263,11 @@ rust_test(
     ],
 )
 
-# A technique, the widths, in Rust (proposals/lowering_in_rust.md, step 6):
-# widths.py's segments that widths size, their refusals, a width's name and
-# a via's arrays, by the landings' tracks (graph_rows' `Track`), on
-# graph.proto's messages, the crate `widths`.
+# A technique, the widths (decisions/authored_routing.md, "A width is a
+# statement on nets, `width(nets, nm)`, ..."): the segments that widths
+# size, their refusals, a width's name and a via's arrays, by the landings'
+# tracks (graph_rows' `Track`), on graph.proto's messages, the crate
+# `widths`.
 rust_library(
     name = "widths_rust",
     srcs = [
@@ -1277,9 +1295,9 @@ rust_library(
 )
 
 # The segments that widths size, their refusals, the width that names a
-# net, and a via's arrays, each the Python's, built in OR-Tools'
-# configuration alone, as the crate reads graph_rows', which links the
-# solver, which `widths_rust_test` runs there.
+# net, and a via's arrays, built in OR-Tools' configuration alone, as the
+# crate reads graph_rows', which links the solver, which `widths_rust_test`
+# runs there.
 rust_test(
     name = "widths_rust_unit_test",
     size = "small",
@@ -1349,10 +1367,9 @@ _REQUEST_TESTING_DEPS = [
     "@rules_rust//rust/runfiles",
 ]
 
-# What the routing IR states, as rows of the solve, in Rust
-# (proposals/lowering_in_rust.md, step 6): graph_rows.py, the straight runs
-# and their least lengths, the landings' tracks and the vias whose pads are
-# one conductor, which the reading reads; the accesses' bounds, the
+# What the routing IR states, as rows of the solve: the straight runs and
+# their least lengths, the landings' tracks and the vias whose pads are one
+# conductor, which the reading reads; the accesses' bounds, the
 # correspondences, the orders' differences, the anchors, the landings that
 # the rules keep from their tracks' cuts, the cell's edges and the reaching
 # ends' pulls, which the assembly states, the crate `graph_rows`. What links
@@ -1395,9 +1412,8 @@ rust_library(
 # The runs as chained, a cycle refused, the tracks either way round and the
 # joined vias; the accesses' bounds, the correspondences, the orders'
 # differences, the anchors, the unstacked landings, the cell's edges, the
-# runs' least lengths and the reaching ends' pulls, each the Python's,
-# built in OR-Tools' configuration alone, which `graph_rows_rust_test`
-# runs there.
+# runs' least lengths and the reaching ends' pulls, built in OR-Tools'
+# configuration alone, which `graph_rows_rust_test` runs there.
 rust_test(
     name = "graph_rows_rust_unit_test",
     size = "small",
@@ -1425,14 +1441,16 @@ native_clippy(
     crate = ":graph_rows_rust_unit_test",
 )
 
-# The lowering's proofs in Rust (proposals/lowering_in_rust.md, steps 6 and
-# 7): of proofs.py, the graph's checks against its request (`checked`),
-# which the reading reads, whether the relations prove two shapes apart
-# (`proven`, `separated`), which the accesses' bounds read, what a rail
-# holds and what the proof takes as one conductor (`held`, `holding`,
-# `one_conductor`), and the pairs of shapes that it holds apart (`facing`),
-# which the open orders read, the crate `proofs`; step 7 brings the rest. What links it builds in OR-Tools'
-# configuration, as its relations are the crate `constraints`'.
+# The lowering's proofs (decisions/authored_routing.md, "The separation
+# proof holds whatever the solve prefers: ..."): the graph's checks against
+# its request (`checked`), which the reading reads; whether the relations
+# prove two shapes apart (`proven`, `separated`), which the accesses'
+# bounds read; what a rail holds and what the proof takes as one conductor
+# (`held`, `holding`, `one_conductor`); the pairs of shapes that it holds
+# apart (`facing`), which the open orders read; and what the separation
+# proof of a drawing lacks (`lacks`), the crate `proofs`. What links it
+# builds in OR-Tools' configuration, as its relations are the crate
+# `constraints`'.
 rust_library(
     name = "proofs_rust",
     srcs = [
@@ -1469,9 +1487,9 @@ rust_library(
 )
 
 # The graph's checks against its request on the hand-written request's
-# edits, each answer the Python's, a rail past 64 bits among them; and the
-# proofs of two shapes apart by the differences and by the metric, built
-# in OR-Tools' configuration alone, which `proofs_rust_test` runs there.
+# edits, a rail past 64 bits among them; and the proofs of two shapes apart
+# by the differences and by the metric, built in OR-Tools' configuration
+# alone, which `proofs_rust_test` runs there.
 rust_test(
     name = "proofs_rust_unit_test",
     size = "small",
@@ -1499,14 +1517,12 @@ native_clippy(
     crate = ":proofs_rust_unit_test",
 )
 
-# The native rows' places in Rust (proposals/lowering_in_rust.md, steps 6
-# and 7): of row_places.py, what moves with each row and frame and the rows
-# whose offsets the solve decides, which the reading reads, and the rows'
-# relations in the discovery problem and in the solve, a stack's and frames'
-# side by side, the crate `row_places`; step 7's decide pass brings the
-# rest. What links it builds
-# in OR-Tools' configuration, as its relations are the crate
-# `constraints`'.
+# The native rows' places: what moves with each row and frame and the rows
+# whose offsets the solve decides, which the reading reads; the rows'
+# relations in the discovery problem and in the solve, a stack's and
+# frames' side by side; and what moves with the rows placed again
+# (`moved_again`), the crate `row_places`. What links it builds in
+# OR-Tools' configuration, as its relations are the crate `constraints`'.
 rust_library(
     name = "row_places_rust",
     srcs = [
@@ -1535,9 +1551,9 @@ rust_library(
 )
 
 # What moves with the hand-written rows, in frames and in one, and the
-# first frame of no row refused, each the Python's; and the rows' relations
-# in the discovery problem and in the solve. Built in OR-Tools'
-# configuration alone, which `row_places_rust_test` runs there.
+# first frame of no row refused; and the rows' relations in the discovery
+# problem and in the solve. Built in OR-Tools' configuration alone, which
+# `row_places_rust_test` runs there.
 rust_test(
     name = "row_places_rust_unit_test",
     size = "small",
@@ -1568,11 +1584,12 @@ native_clippy(
     crate = ":row_places_rust_unit_test",
 )
 
-# The orders that a picture leaves open in Rust (proposals/
-# lowering_in_rust.md, steps 6 and 7): open_orders.py whole, the orders that
-# the layout states, the candidates, the completion's options and their rows
-# and terms in the solve, the crate `open_orders`. What links it builds in
-# OR-Tools' configuration, as its relations are the crate `constraints`'.
+# The orders that a picture leaves open (decisions/authored_routing.md, "A
+# picture's layout completes its orders in the lowering's solve, ..."): the
+# orders that the layout states, the candidates, the completion's options
+# and their rows and terms in the solve, the crate `open_orders`. What links
+# it builds in OR-Tools' configuration, as its relations are the crate
+# `constraints`'.
 rust_library(
     name = "open_orders_rust",
     srcs = [
@@ -1608,9 +1625,8 @@ rust_library(
 )
 
 # The orders that the layout states, of each relation, the candidates,
-# the completion's options and the open orders in the solve, each the
-# Python's. Built in OR-Tools' configuration alone, which
-# `open_orders_rust_test` runs there.
+# the completion's options and the open orders in the solve. Built in
+# OR-Tools' configuration alone, which `open_orders_rust_test` runs there.
 rust_test(
     name = "open_orders_rust_unit_test",
     size = "small",
@@ -1638,12 +1654,13 @@ native_clippy(
     crate = ":open_orders_rust_unit_test",
 )
 
-# The room that a lowering that can't hold reports in Rust (proposals/
-# lowering_in_rust.md, steps 6 and 7): least_gaps.py whole, the crate
-# `least_gaps`: the gaps that the statements hold equal, held so in the
-# solve, and the least gaps between the rows and between frames side by
-# side at which a lowering's constraints hold. What links it builds in
-# OR-Tools' configuration, as its solves are the crate `constraints'`.
+# The room that a lowering that can't hold reports (decisions/
+# authored_routing.md, "A lowering that can't hold on native rows says what
+# room between them it needs"), the crate `least_gaps`: the gaps that the
+# statements hold equal, held so in the solve, and the least gaps between
+# the rows and between frames side by side at which a lowering's
+# constraints hold. What links it builds in OR-Tools' configuration, as its
+# solves are the crate `constraints`'.
 rust_library(
     name = "least_gaps_rust",
     srcs = [
@@ -1669,10 +1686,10 @@ rust_library(
 )
 
 # The gaps held equal, by their places among the rows' gaps, and those of
-# no two adjacent rows refused, each the Python's; and those gaps held
-# equal in the solve; and the room's search of a chain whose conflict can't
-# be written, which it narrows three times, about 7 s each. Built in
-# OR-Tools' configuration alone, which `least_gaps_rust_test` runs there.
+# no two adjacent rows refused; and those gaps held equal in the solve; and
+# the room's search of a chain whose conflict can't be written, which it
+# narrows three times, about 7 s each. Built in OR-Tools' configuration
+# alone, which `least_gaps_rust_test` runs there.
 rust_test(
     name = "least_gaps_rust_unit_test",
     size = "small",
@@ -1705,9 +1722,8 @@ native_clippy(
     crate = ":least_gaps_rust_unit_test",
 )
 
-# What one lowering reads of its graph on its request in Rust
-# (proposals/lowering_in_rust.md, step 6): reading.py's `Read` and
-# `RowsHeld`, the crate `reading`.
+# What one lowering reads of its graph on its request (`Read`), and what
+# moves with its native rows (`RowsHeld`), the crate `reading`.
 rust_library(
     name = "reading_rust",
     srcs = [
@@ -1738,9 +1754,9 @@ rust_library(
 )
 
 # The reading of a request of rows, a rail, a landing, a width and a
-# spacing on both PDKs, and its refusals, each the Python's, built in
-# OR-Tools' configuration alone, as the crate reads the proofs', which
-# link the solver, which `reading_rust_test` runs there.
+# spacing on both PDKs, and its refusals, built in OR-Tools' configuration
+# alone, as the crate reads the proofs', which link the solver, which
+# `reading_rust_test` runs there.
 rust_test(
     name = "reading_rust_unit_test",
     size = "small",
@@ -1768,10 +1784,11 @@ native_clippy(
     crate = ":reading_rust_unit_test",
 )
 
-# The keep-off of matched groups' gates in Rust (proposals/
-# lowering_in_rust.md, step 7): keep_off.py whole, the crate `keep_off`,
-# the solve's choices that keep the routing's metal off the gates or place
-# what crosses them, and the drawing's check of them.
+# The keep-off of matched groups' gates (decisions/authored_routing.md,
+# "The lowering keeps other nets' routing off the gates of a matched group
+# that asks for no unrelated conductors, ..."), the crate `keep_off`: the
+# solve's choices that keep the routing's metal off the gates or place what
+# crosses them, and the drawing's check of them.
 rust_library(
     name = "keep_off_rust",
     srcs = [
@@ -1837,12 +1854,10 @@ native_clippy(
     crate = ":keep_off_rust_unit_test",
 )
 
-# The realization from the solved geometry in Rust (proposals/
-# lowering_in_rust.md, steps 7 and 8): of realization.py, `filled` and its
-# helpers, the fills of the notches that the drawing leaves, and what the
-# lowering draws, `drawn_graph` with its checks, the crate `realization`.
-# What links it builds in OR-Tools' configuration, as its proofs read the
-# crate `constraints`'.
+# The realization from the solved geometry: the fills of the notches that
+# the drawing leaves (`filled`), and what the lowering draws, with its
+# checks (`drawn_graph`), the crate `realization`. What links it builds in
+# OR-Tools' configuration, as its proofs read the crate `constraints`'.
 rust_library(
     name = "realization_rust",
     srcs = [
@@ -1875,8 +1890,8 @@ rust_library(
     ],
 )
 
-# The fills, each the Python's: fill_widths_test.py's and notch_test.py's
-# cases, at the layer's least width and a grid step narrower, and the
+# The fills of an access's joins and notches, of pads on a run and of the
+# native ends, at the layer's least width and a grid step narrower, and the
 # refusals of a width past 64 bits and of an access's window that its bar no
 # longer covers. Built in OR-Tools' configuration alone, which
 # `realization_rust_test` runs there.
@@ -1907,9 +1922,8 @@ native_clippy(
     crate = ":realization_rust_unit_test",
 )
 
-# One lowering, its assembly, discovery, solve and the realization of its
-# pass, in Rust (proposals/lowering_in_rust.md, steps 7 and 8): assembly.py's
-# `lower`, the crate `assembly`.
+# One pass of a lowering, its assembly, discovery, solve and realization
+# (`lower`), the crate `assembly`.
 rust_library(
     name = "assembly_rust",
     srcs = [
@@ -1955,8 +1969,9 @@ rust_library(
     ],
 )
 
-# One lowering's discovery and solve, each the Python's. Built in OR-Tools'
-# configuration alone, which `assembly_rust_test` runs there.
+# One lowering's passes on small requests, whose optima the tests derive.
+# Built in OR-Tools' configuration alone, which `assembly_rust_test` runs
+# there.
 rust_test(
     name = "assembly_rust_unit_test",
     size = "small",
@@ -1988,10 +2003,10 @@ native_clippy(
     crate = ":assembly_rust_unit_test",
 )
 
-# The passes of a lowering in Rust (proposals/lowering_in_rust.md, steps 6
-# to 8): passes.py's entries, their preamble, their passes' reading,
-# assembly, discovery, solve and drawing, whose events and whose metrics'
-# they trace, the crate `passes`.
+# The lowering's entries (routing.md, "Lowering a request"): a first
+# request, a drawing request and the rooms, each with its preamble and its
+# passes' reading, assembly, discovery, solve and drawing, whose events and
+# whose metrics' they trace, the crate `passes`.
 rust_library(
     name = "passes_rust",
     srcs = [
@@ -2060,10 +2075,10 @@ native_clippy(
 )
 
 # The routing IR's own small methods that the lowering's crates read, copied
-# as proposals/lowering_in_rust.md's Decided 03 allows (graph.py's
+# as proposals/done/lowering_in_rust.md's Decided 03 allows (graph.py's
 # `Segment.horizontal`, orders.py's `SpatialOrder.axis`, `edges` and
-# `labelled`, transforms.py's `transformed_side`), the crate `routing_ir`, of
-# its own so that any of the lowering's crates may read them.
+# `labelled`, transforms.py's `transformed_side`), the crate `routing_ir`,
+# of its own so that any of the lowering's crates may read them.
 rust_library(
     name = "routing_ir_rust",
     srcs = [
@@ -2076,7 +2091,7 @@ rust_library(
     deps = ["//ic/ledare/layout/routing:graph_rust_proto"],
 )
 
-# Each method on every value of what it reads, the Python's.
+# Each method on every value of what it reads.
 rust_test(
     name = "routing_ir_rust_test",
     size = "small",
@@ -2087,8 +2102,9 @@ rust_test(
     deps = ["@crates//:buffa"],
 )
 
-# An open choice, the vias' rooms, before the solve, in Rust
-# (proposals/lowering_in_rust.md, step 6): via_choices.py, the vias whose
+# An open choice, the vias' rooms, before the solve
+# (decisions/authored_routing.md, "The lowering makes room for a second cut
+# at every via that would make a connection by one, ..."): the vias whose
 # cut a connection has alone, their groups, the choices of their cuts in the
 # kind's modes and ways, and the statements of one and of two cuts, the
 # crate `via_choices`.
@@ -2118,7 +2134,7 @@ rust_library(
 )
 
 # The vias' rooms' targets, groups, choices and statements on the
-# hand-written request's edits, each answer the Python's.
+# hand-written request's edits.
 rust_test(
     name = "via_choices_rust_test",
     size = "small",
@@ -2134,13 +2150,13 @@ rust_test(
     ],
 )
 
-# The arrays' rule in Rust (proposals/lowering_in_rust.md, step 7):
-# array_rule.py, the pairs of vias that it holds apart, selected in the
-# decide pass's discovery problem (`selected`), and the checks of the drawn
-# cuts that the decks would read as an array (`check_clusters`,
-# `unspaced_arrays`), on the crate `raster`, the crate `array_rule`. What
-# links it builds in OR-Tools' configuration, as its proofs are the crate
-# `constraints`'.
+# The arrays' rule (decisions/authored_routing.md, "Where the lowering's
+# cuts, with those drawn before the routing, make a cluster ..."): the pairs
+# of vias that it holds apart, selected in the decide pass's discovery
+# problem (`selected`), and the checks of the drawn cuts that the decks
+# would read as an array (`check_clusters`, `unspaced_arrays`), on the crate
+# `raster`, the crate `array_rule`. What links it builds in OR-Tools'
+# configuration, as its proofs are the crate `constraints`'.
 rust_library(
     name = "array_rule_rust",
     srcs = [
@@ -2171,8 +2187,8 @@ rust_library(
     ],
 )
 
-# The arrays' rule's selection and checks, each the Python's, built in
-# OR-Tools' configuration alone, which `array_rule_rust_test` runs there.
+# The arrays' rule's selection and checks, built in OR-Tools' configuration
+# alone, which `array_rule_rust_test` runs there.
 rust_test(
     name = "array_rule_rust_unit_test",
     size = "small",
@@ -2203,11 +2219,10 @@ native_clippy(
     crate = ":array_rule_rust_unit_test",
 )
 
-# The pads' sides in Rust (proposals/lowering_in_rust.md, steps 6 and 7):
-# sides.py, the pads that a way of their via's cuts brings near another
-# shape (`near_sides`, `NearPair`), which the choices of the vias' cuts
-# state, and the side of it that each stands on (`side_choice`), the crate
-# `sides`. What links it builds in OR-Tools' configuration, as its
+# The pads' sides: the pads that a way of their via's cuts brings near
+# another shape (`near_sides`, `NearPair`), which the choices of the vias'
+# cuts state, and the side of it that each stands on (`side_choice`), the
+# crate `sides`. What links it builds in OR-Tools' configuration, as its
 # relations are the crate `constraints`'.
 rust_library(
     name = "sides_rust",
@@ -2235,9 +2250,8 @@ rust_library(
     ],
 )
 
-# The pads near other shapes and the sides that they take, each the
-# Python's, built in OR-Tools' configuration alone, which
-# `sides_rust_test` runs there.
+# The pads near other shapes and the sides that they take, built in
+# OR-Tools' configuration alone, which `sides_rust_test` runs there.
 rust_test(
     name = "sides_rust_unit_test",
     size = "small",
@@ -2265,11 +2279,11 @@ native_clippy(
     crate = ":sides_rust_unit_test",
 )
 
-# The vias' rooms in the solve in Rust (proposals/lowering_in_rust.md, step
-# 6): via_rows.py, each option's pads and footprints, the bounds at the
-# sites where the options of several choices meet, and the choices as rows
-# of the solve, the crate `via_rows`. What links it builds in OR-Tools'
-# configuration, as its relations are the crate `constraints`'.
+# The vias' rooms in the solve: each option's pads and footprints, the
+# bounds at the sites where the options of several choices meet, and the
+# choices as rows of the solve, the crate `via_rows`. What links it builds
+# in OR-Tools' configuration, as its relations are the crate
+# `constraints`'.
 rust_library(
     name = "via_rows_rust",
     srcs = [
@@ -2298,8 +2312,8 @@ rust_library(
 )
 
 # The options' footprints and bounds, the sites' picks, the pins' windows
-# and the choices as rows, each the Python's, built in OR-Tools'
-# configuration alone, which `via_rows_rust_test` runs there.
+# and the choices as rows, built in OR-Tools' configuration alone, which
+# `via_rows_rust_test` runs there.
 rust_test(
     name = "via_rows_rust_unit_test",
     size = "small",
@@ -2338,11 +2352,12 @@ native_clippy(
     crate = ":via_rows_rust_unit_test",
 )
 
-# The realization's cuts in Rust (proposals/lowering_in_rust.md, steps 6
-# and 8): of cuts.py, the first vias above a matched device's metal and how
-# their first cut's conductors enclose it, which the assembly reads, and
-# each via's first cut as many as fit, after the solve (`contact_cuts`), but
-# a matched via's metal, step 8b's, the crate `cuts`.
+# The realization's cuts: the first vias above a matched device's metal and
+# how their first cut's conductors enclose it (`matched_vias`), which the
+# assembly reads; and each via's first cut, as many as fit, after the
+# solve, with the metal that encloses a matched via's cuts by the PDK's
+# figure (`contact_cuts`; decisions/authored_routing.md, "A matched
+# device's first vias, ..."), the crate `cuts`.
 rust_library(
     name = "cuts_rust",
     srcs = [
@@ -2406,13 +2421,12 @@ native_clippy(
     crate = ":cuts_rust_unit_test",
 )
 
-# The graph's footprints and relations in one lowering's solve in Rust
-# (proposals/lowering_in_rust.md, step 6): graph_footprints.py's
-# `assembled`, the pads at each node and of each choice, the segments' and
-# the runs' footprints, the pins' windows, the anchors, the cell's edges,
-# the extents, the orders and what the accesses' bounds read, the crate
-# `graph_footprints`. What links it builds in OR-Tools' configuration, as
-# its relations are the crate `constraints`'.
+# The graph's footprints and relations in one lowering's solve
+# (`assembled`): the pads at each node and of each choice, the segments'
+# and the runs' footprints, the pins' windows, the anchors, the cell's
+# edges, the extents, the orders and what the accesses' bounds read, the
+# crate `graph_footprints`. What links it builds in OR-Tools'
+# configuration, as its relations are the crate `constraints`'.
 rust_library(
     name = "graph_footprints_rust",
     srcs = [
@@ -2448,8 +2462,8 @@ rust_library(
     ],
 )
 
-# The assembly's refusals of what the rules' `_core` would take past 64
-# bits or draw empty, built in OR-Tools' configuration alone, which
+# The assembly's refusals of what the rules would take past 64 bits or
+# draw empty, built in OR-Tools' configuration alone, which
 # `graph_footprints_rust_test` runs there.
 rust_test(
     name = "graph_footprints_rust_unit_test",
@@ -2481,11 +2495,11 @@ native_clippy(
     crate = ":graph_footprints_rust_unit_test",
 )
 
-# The Rust lowering's trace (proposals/lowering_in_rust.md, "Comparing"):
-# where a request's events go, the lowering's values as trace.proto's
-# messages, as tracing.py writes the Python's, and the solver that writes
-# each metric's events as they happen (`Recorder`), the crate `traces`. What
-# links it builds in OR-Tools' configuration, as it reads a Constraints.
+# The lowering's trace (`lower --trace`; proposals/done/lowering_in_rust.md,
+# "Comparing"): where a request's events go, the lowering's values as
+# trace.proto's messages, and the solver that writes each metric's events
+# as they happen (`Recorder`), the crate `traces`. What links it builds in
+# OR-Tools' configuration, as it reads a Constraints.
 rust_library(
     name = "traces_rust",
     srcs = [
@@ -2509,7 +2523,8 @@ rust_library(
     ],
 )
 
-# The footprints, the rows and the constraints as tracing.py writes them,
+# A pass's assembled event and a recorder's events, each held to its
+# recorded bytes, and a crossing's band past 64 bits written in decimal,
 # built in OR-Tools' configuration alone, which `traces_rust_test` runs
 # there.
 rust_test(
@@ -2536,10 +2551,10 @@ native_clippy(
     crate = ":traces_rust_unit_test",
 )
 
-# The array rule's raster, array_rule.py's NumPy and SciPy in Rust
-# (proposals/lowering_in_rust.md, "Starting early"): the closing of cuts on
-# the grid that they share, SciPy's filters and labels, the narrow parts
-# and the cores, the crate `raster`, which the port's array rule reads.
+# The array rule's raster: the closing of cuts on the grid that they
+# share, as the PDK's decks close them, its filters and its clusters'
+# labels, the narrow parts and the cores, the crate `raster`, which the
+# crate `array_rule` reads.
 rust_library(
     name = "raster_rust",
     srcs = [
@@ -2547,8 +2562,8 @@ rust_library(
         "raster_tests.rs",
     ],
     crate_name = "raster",
-    # Overflow checks, as Python's ints don't wrap: a length past 64 bits
-    # panics rather than wraps.
+    # Overflow checks (rust.bzl): a length past 64 bits panics rather than
+    # wraps.
     visibility = ["//visibility:private"],
     deps = [
         ":exact_rust",
@@ -2556,10 +2571,11 @@ rust_library(
     ],
 )
 
-# The filters against every window, SciPy's labels and array_rule.py's
-# closings, narrow parts and cores on small cases, and on seeded masks and
-# arrays of cuts drawn by Python's generator (`py_random`), whose answers
-# add up as the Python's do.
+# The filters against every window, the clusters' labels and their order,
+# and the closings, narrow parts and cores on small cases; and on masks and
+# arrays of cuts drawn from seeds (`py_random`), the labels and the filters
+# held to their definitions, the closings to what a closing holds, and the
+# narrow parts and cores to their definitions, reaching each outcome.
 rust_test(
     name = "raster_rust_test",
     size = "small",
@@ -2753,10 +2769,9 @@ py_test(
     ],
 )
 
-# The lowering's decision as values, in Rust (proposals/lowering_in_rust.md,
-# step 5): results.py's `Decision`, `Clusters`, `CutChoice`, `Crossing` and
-# `Discovery`, with via_choices.py's `way` and `every_way`, the crate
-# `results`.
+# The lowering's decision as values: results.py's `Decision`, `Clusters`,
+# `CutChoice`, `Crossing` and `Discovery`, with a choice's ways (`way`,
+# `every_way`), the crate `results`.
 rust_library(
     name = "results_rust",
     srcs = [
@@ -2776,7 +2791,7 @@ rust_library(
 )
 
 # The arrays' rule's gaps, a choice held at its one option, a choice's
-# every way and a discovery's passes, each the Python's.
+# every way and a discovery's passes.
 rust_test(
     name = "results_rust_test",
     size = "small",
@@ -2786,9 +2801,9 @@ rust_test(
     crate = ":results_rust",
 )
 
-# The lowering's first request and its drawing request as values, in Rust
-# (proposals/lowering_in_rust.md, step 5): request.py's `Circuit`, `Placed`,
-# `Request` and `Drawing`, the crate `request`.
+# The lowering's first request and its drawing request as values:
+# request.py's `Circuit`, `Placed`, `Request` and `Drawing`, the crate
+# `request`.
 rust_library(
     name = "request_rust",
     srcs = ["request.rs"],
@@ -2808,12 +2823,12 @@ rust_library(
     ],
 )
 
-# The lowering's requests and results from their messages, in Rust:
-# messages.py's `request_of_message`, `drawing_of_message`,
-# `decision_of_message` and the rest, with rows_messages.py's decoding and the
-# graph's refusals, each refusal in the Python's words; and the results to
-# their messages, the bytes of messages.py's `message_of` and `failure_of`
-# (the module `encoding`); the crate `messages`.
+# The lowering's requests and results from their messages, as messages.py
+# decodes them (`request_of_message`, `drawing_of_message`,
+# `decision_of_message` and the rest), with the native rows' decoding and
+# the graph's refusals, each refusal naming its field; and the results to
+# their messages (the module `encoding`), which messages.py decodes; the
+# crate `messages`.
 rust_library(
     name = "messages_rust",
     srcs = [
@@ -2927,10 +2942,10 @@ rust_test(
     deps = ["@rules_rust//rust/runfiles"],
 )
 
-# The graph's order, the key that breaks the objective's ties, and the
-# native object that holds a shape drawn before the routing, in Rust
-# (proposals/lowering_in_rust.md, step 5): graph_order.py's `Places`,
-# `places` and `holder`, the crate `graph_order`.
+# The graph's order, the key that breaks the objective's ties
+# (decisions/authored_routing.md, "The metric solve breaks its ties in the
+# graph's order"), and the native object that holds a shape drawn before
+# the routing (`Places`, `places`, `holder`), the crate `graph_order`.
 rust_library(
     name = "graph_order_rust",
     srcs = [
@@ -2969,9 +2984,9 @@ rust_test(
     ],
 )
 
-# The metric's conflict as plain data, in Rust (proposals/lowering_in_rust.md,
-# step 5): metric.py's `Row` and `Conflict` and failures.py's `Held`, the
-# crate `conflicts`, which `metric` re-exports and which links no OR-Tools.
+# The metric's conflict as plain data: metric.py's `Row` and `Conflict` and
+# failures.py's `Held`, the crate `conflicts`, which `metric` re-exports and
+# which links no OR-Tools.
 rust_library(
     name = "conflicts_rust",
     srcs = [
@@ -2993,9 +3008,11 @@ rust_test(
     crate = ":conflicts_rust",
 )
 
-# The lowering's failures as values, in Rust (proposals/lowering_in_rust.md,
-# step 5): what a request's result holds where the lowering failed, each the
-# Python's exception by its fields, the crate `failures`.
+# The lowering's failures as values: what a request's result holds where
+# the lowering failed, as records what its passes composed as words, which
+# failures.py renders, and as text what it carries from where it was made
+# (decisions/authored_routing.md, "A lowering's failure holds as records
+# what its passes composed as words, ..."), the crate `failures`.
 rust_library(
     name = "failures_rust",
     srcs = ["failures.rs"],
@@ -3008,8 +3025,11 @@ rust_library(
     ],
 )
 
-# Test-only transport to the existing array readers; live deck reports and
-# perturbed block drawings remain independent of the Python array helper.
+# The arrays' rule's readings of given cuts, for Python's tests: the decks'
+# arrays (`unspaced_arrays`) and the stricter rule's (`check_clusters`),
+# which cluster_gaps_check_test compares with live DRC reports and
+# proof_soundness_test reads of perturbed block drawings, through the
+# test-only program `array_conformance` (array_conformance.py).
 proto_library(
     name = "array_conformance_proto",
     testonly = True,

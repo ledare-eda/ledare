@@ -1,4 +1,4 @@
-//! The lowering as a program (proposals/lowering_in_rust.md, "The
+//! The lowering as a program (proposals/done/lowering_in_rust.md, "The
 //! program"; routing.md, "Lowering a request"): it reads a request
 //! (lowering.proto's `LoweringRequest`), lowers it, and writes its result
 //! (`Result`):
@@ -35,10 +35,10 @@
 //!
 //! It writes a result whole or not at all: to a file beside the result's,
 //! which replaces it once closed, so that a write that fails leaves what
-//! was there (lower.py's `written`). As CPython does, it ignores SIGXFSZ, so
-//! that a write past the file-size limit fails, and it exits 4, rather
-//! than the signal ending it. Its paths are the command line's bytes, as
-//! the system gives them, which needn't be UTF-8.
+//! was there. It ignores SIGXFSZ, so that a write past the file-size limit
+//! fails, and it exits 4, rather than the signal ending it. Its paths are
+//! the command line's bytes, as the system gives them, which needn't be
+//! UTF-8.
 
 use std::ffi::{OsStr, OsString, c_int};
 use std::fs::{File, OpenOptions};
@@ -93,10 +93,10 @@ enum Asked {
     Wrong(String),
 }
 
-/// The command line `argv`, in its documented forms, as lower.py's
-/// argparse reads them, with `--trace` beside: two paths, `-` among them,
-/// options anywhere before `--`, no abbreviation. Beyond those forms it
-/// may read otherwise than argparse (lowering_in_rust.md, "Exactness").
+/// The command line `argv`, in its documented forms (routing.md,
+/// "Lowering a request"): two paths, `-` among them, and `--trace`,
+/// options anywhere before `--`, no abbreviation. Its usage, its help and
+/// its errors are worded as Python's argparse words them.
 fn asked(argv: &[OsString]) -> Asked {
     let mut paths: Vec<OsString> = Vec::new();
     let mut trace: Option<OsString> = None;
@@ -145,8 +145,8 @@ fn shown(arg: &OsStr) -> String {
     arg.to_string_lossy().into_owned()
 }
 
-/// A request converted back, by its entry, as the lowering's library takes
-/// it (lower.py's `_entry`).
+/// A request converted back, by its entry, as the lowering's entries (the
+/// crate `passes`) take it.
 enum Converted {
     First(Box<request::Request>),
     Drawing(Box<request::Drawing>),
@@ -155,7 +155,7 @@ enum Converted {
 }
 
 impl Converted {
-    /// The entry's name, as a trace names it (tracing.py's `ENTRIES`).
+    /// The entry's name, as a trace's header and its file's name give it.
     fn entry(&self) -> &'static str {
         match self {
             Converted::First(_) => "first",
@@ -167,7 +167,7 @@ impl Converted {
 }
 
 /// `request` converted back, or the words in which its conversion refuses
-/// it, naming the field (lower.py's `Malformed`).
+/// it, naming the field.
 fn converted(request: &lowering::LoweringRequest) -> Result<Converted, String> {
     match &request.request {
         Some(Kind::First(first)) => {
@@ -241,16 +241,15 @@ impl Events for Tracing {
     }
 }
 
-/// Why a request wasn't lowered: its trace that couldn't be written; or a
-/// result that no message holds, in the encoder's words (lower.py's
-/// traceback, exit 3).
+/// Why a request wasn't lowered: its trace that couldn't be written (exit
+/// 4); or a result that no message holds, in the encoder's words (exit 3).
 enum Stopped {
     Trace(io::Error),
     Unwritable(String),
 }
 
 /// The result of lowering `request`, its traces written to `traces`: what
-/// its entry gave, or the failure that it met (lower.py's `lowered`).
+/// its entry gave, or the failure that it met.
 fn lowered(request: Converted, traces: &mut Option<Traces>) -> Result<lowering::Result, Stopped> {
     let entry = request.entry();
     let mut tracing = Tracing {
@@ -370,7 +369,7 @@ fn run(
 /// `data` written to `path` whole or not at all: to a file beside it
 /// first, made for its owner, group and others as the umask lets, as
 /// `open()` makes a file, which replaces it once closed, so that a write
-/// that fails leaves what was there (lower.py's `written`).
+/// that fails leaves what was there.
 fn written(path: &Path, data: &[u8]) -> io::Result<()> {
     let name = path
         .file_name()
@@ -393,15 +392,14 @@ fn written(path: &Path, data: &[u8]) -> io::Result<()> {
     wrote
 }
 
-/// What `mkstemp` makes a name of: eight of these, at random.
+/// What a temporary's name is made of: eight of these, at random.
 const LETTERS: &[u8] = b"abcdefghijklmnopqrstuvwxyz0123456789_";
 
-/// How many names `mkstemp` tries before it gives up (`os.TMP_MAX`).
+/// How many names it tries before it gives up, the C library's `TMP_MAX`.
 const TMP_MAX: u32 = 238_328;
 
-/// A new file in `parent` beside `name`'s, `.<name>.<eight>.partial`, as
-/// lower.py's `mkstemp` names it, so that a name that its temporary's
-/// length allows the one allows the other; made only where none is there.
+/// A new file in `parent` beside `name`'s, `.<name>.<eight>.partial`, 18
+/// bytes longer than the name; made only where none is there.
 fn beside(parent: &Path, name: &OsStr) -> io::Result<(PathBuf, File)> {
     let started = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -461,9 +459,9 @@ fn guarded(run: impl FnOnce() -> u8) -> u8 {
 }
 
 fn main() -> ExitCode {
-    // As CPython does at its start: a write past the file-size limit then
-    // fails with EFBIG, which the program reports (exit 4), rather than the
-    // signal ending it with a partial file left behind.
+    // SIGXFSZ ignored: a write past the file-size limit then fails with
+    // EFBIG, which the program reports (exit 4), rather than the signal
+    // ending it with a partial file left behind.
     // SAFETY: setting a signal's disposition to ignored, before any thread
     // starts, runs no handler.
     unsafe {

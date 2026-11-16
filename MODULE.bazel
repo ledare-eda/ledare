@@ -205,10 +205,11 @@ crate.spec(
     version = "0.11.1",
 )
 
-# Arbitrary precision, where the lowering's Python computes with unbounded ints
-# and `Fraction` (proposals/lowering_in_rust.md, "Exactness"): the metric's
-# exact algebra. num-rational's newest release takes num-bigint 0.4, not 0.5;
-# num-integer's and num-traits' traits give their gcd, lcm and signs.
+# Arbitrary precision, for the lowering's values that no fixed width bounds
+# (proposals/done/lowering_in_rust.md, "Exactness"): the metric's exact
+# algebra, whose certificates' factors grow with their rows' count.
+# num-rational's newest release takes num-bigint 0.4, not 0.5; num-integer's
+# and num-traits' traits give their gcd, lcm and signs.
 crate.spec(
     default_features = False,
     package = "num-bigint",

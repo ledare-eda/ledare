@@ -1,12 +1,13 @@
-//! The routing IR's own small methods that the Rust lowering reads, copied
-//! as Decided 03 of proposals/lowering_in_rust.md allows a trivial helper
+//! The routing IR's own small methods that the lowering reads, copied as
+//! Decided 03 of proposals/done/lowering_in_rust.md allows a trivial helper
 //! from outside the lowering's package: graph.py's `Segment.horizontal`,
 //! orders.py's `SpatialOrder.axis`, `edges`, `labelled` and its equality, and
-//! transforms.py's `transformed_side`, on graph.proto's messages, each as
-//! the Python computes it. A crate of its own, which reads nothing of the
-//! lowering's, so that each of the lowering's crates that reads one of them
-//! may, whichever reads which (graph_rows.py reads proofs.py's
-//! `separated`, and proofs.py's checks a segment's direction).
+//! transforms.py's `transformed_side`, on graph.proto's messages, each
+//! computing what its original does. A crate of its own, which reads nothing
+//! of the lowering's, so that each of the lowering's crates that reads one
+//! of them may, whichever reads which (the crate `graph_rows` reads
+//! `proofs::separated`, and the crate `proofs` checks a segment's
+//! direction).
 
 use graph_rust_proto::ledare::routing::boundary::Side;
 use graph_rust_proto::ledare::routing::correspondence::Transform;
@@ -46,10 +47,9 @@ pub fn edges(order: &SpatialOrder) -> Vec<(String, String)> {
         .collect()
 }
 
-/// Whether two orders are the same, as the Python's records compare
-/// (orders.py's `SpatialOrder`'s equality): by each field but the label,
-/// which it leaves out (how the client writes the order, not what it
-/// states), whatever else their messages carry.
+/// Whether two orders are the same, as orders.py's `SpatialOrder` compares
+/// them: by each field but the label, which it leaves out (how the client
+/// writes the order, not what it states), whatever else their messages carry.
 pub fn same_order(a: &SpatialOrder, b: &SpatialOrder) -> bool {
     a.direction == b.direction
         && a.items == b.items
@@ -76,8 +76,7 @@ pub fn labelled(order: &SpatialOrder, index: usize) -> String {
 /// The cell's edge that `side` becomes under `transform`
 /// (transforms.py's `transformed_side`): mirror_x swaps left and right,
 /// mirror_y top and bottom, and half_turn both. None for a transform that
-/// graph.proto doesn't name, where the Python's `transformed` raises
-/// LayoutError, which the graph's decoding refuses first.
+/// graph.proto doesn't name, which the graph's decoding refuses first.
 pub fn transformed_side(side: Side, transform: Transform) -> Option<Side> {
     let across = matches!(transform, Transform::MIRROR_X | Transform::HALF_TURN);
     let along = matches!(transform, Transform::MIRROR_Y | Transform::HALF_TURN);

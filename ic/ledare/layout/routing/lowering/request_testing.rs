@@ -3,8 +3,8 @@
 //! its rules a PDK's descriptor, which each test edits as a message and
 //! converts as the program does (`messages::request_of_message`), and the
 //! hand-written native rows (testdata/rows.txtpb), each read from its
-//! binary by its place in the runfiles. Each case's answers are the
-//! Python's, from a scratch run of the same edits.
+//! binary by its place in the runfiles. Each case's answers are recorded
+//! values.
 
 #![allow(
     dead_code,
@@ -219,8 +219,7 @@ pub fn one_frame() -> placed::Rows {
 
 /// Two frames side by side, left and right, each of one row of its name,
 /// 100 nm square, and an m1 shape that the row owns, aligned at their tops,
-/// their gap free: what the review's requests of frames past 64 bits start
-/// from (past_64_bits_test.py's `_frames_rows`).
+/// their gap free: what the requests of frames past 64 bits start from.
 pub fn frames_rows() -> placed::Rows {
     use placed::__buffa::oneof::align::Align;
     use placed::__buffa::oneof::gap::Gap;
@@ -263,8 +262,7 @@ pub fn frames_rows() -> placed::Rows {
     rows
 }
 
-/// A first request of `rows` alone, on sky130A (past_64_bits_test.py's
-/// `_frames_request`).
+/// A first request of `rows` alone, on sky130A.
 pub fn frames_request(rows: placed::Rows) -> lowering::Request {
     let mut m = lowering::Request {
         completion: buffa::EnumValue::from(lowering::request::Completion::RULE),

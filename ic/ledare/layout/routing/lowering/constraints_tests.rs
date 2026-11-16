@@ -39,8 +39,7 @@ fn wide(terms: &[(&str, i64)]) -> Vec<(String, i128)> {
 }
 
 /// A point in each of two rows' windows, an order between them across the
-/// channel, and a reflection of two points about the upper row
-/// (constraints_test.py's `_stated`).
+/// channel, and a reflection of two points about the upper row.
 fn stated(c: &mut Constraints<Native>) {
     add(c, "$row.lower", "p", 100, "p within its window");
     add(c, "p", "$row.lower", -300, "p within its window");
@@ -828,7 +827,7 @@ fn lowest_without_a_point_raises_without_narrowing() {
 
 /// x, a column 100 nm wide, between `low` and `high` nm, which a wire's
 /// length pulls to the origin, and a choice that keeps it off a gate from
-/// -200 to 200 nm (constraints_test.py's `_boxed`).
+/// -200 to 200 nm.
 fn boxed(c: &mut Constraints<Native>, low: i64, high: i64) {
     add(c, "$zero", "x", low, "x from low");
     add(c, "x", "$zero", -high, "x up to high");
@@ -1529,7 +1528,7 @@ fn rows_of(c: &Constraints<Native>) -> Vec<Stated> {
 
 #[test]
 fn lowest_gives_each_name_once() {
-    // The Python's dict of the names: {"x": 0}.
+    // Each name once, where first: x at 0.
     let mut c = constraints(5, &[]);
     add(&mut c, "$zero", "x", -3, "x past -3");
     assert_eq!(c.lowest(&names(&["x", "x"]), false), Ok(wide(&[("x", 0)])));
@@ -1537,8 +1536,8 @@ fn lowest_gives_each_name_once() {
 
 #[test]
 fn distances_round_up_to_the_grid_at_every_sign() {
-    // Each the Python's: up to the next step, from below as from above,
-    // and through a pinned row's offset.
+    // Each up to the next step, from below as from above, and through a
+    // pinned row's offset.
     let mut c = constraints(5, &[("$row.r", 12)]);
     for (a, b, d) in [
         ("$zero", "p", 3),
@@ -1608,10 +1607,10 @@ fn distances_round_up_to_the_grid_at_every_sign() {
 
 #[test]
 fn rows_keep_their_terms_bounds_and_reasons_in_order() {
-    // The Python's: |a - b|'s two rows, a - b first; a reflection's
-    // pinned row folded into its bound, its free row by how often it is
-    // named; a point its own image; a sum's pinned row folded in and its
-    // terms that cancel left out.
+    // |a - b|'s two rows, a - b first; a reflection's pinned row folded
+    // into its bound, its free row by how often it is named; a point its
+    // own image; a sum's pinned row folded in and its terms that cancel
+    // left out.
     let mut c = constraints(5, &[("$row.r", 10)]);
     c.at_least_apart("g", "a", "b", "g apart", &names(&["a"]), "s");
     c.reflected(
@@ -1662,10 +1661,10 @@ fn rows_keep_their_terms_bounds_and_reasons_in_order() {
 
 #[test]
 fn release_drops_its_rows_and_their_variables_and_states_what_they_held() {
-    // The Python's: the released rows and their binary gone, the other
-    // transient row and its variable kept, the determined kept where their
-    // first part has none of the gone, and the held difference stated,
-    // where it raises x's lower edge in its place.
+    // The released rows and their binary gone, the other transient row and
+    // its variable kept, the determined kept where their first part has
+    // none of the gone, and the held difference stated, where it raises x's
+    // lower edge in its place.
     let mut c = constraints(5, &[]);
     add(&mut c, "$zero", "x", -1000, "x from -1000");
     add(&mut c, "x", "$zero", -1000, "x up to 1000");
@@ -1719,7 +1718,7 @@ fn release_drops_its_rows_and_their_variables_and_states_what_they_held() {
 
 // ---------------------------------------------------------------------------
 // Values past 64 bits, refused where the Constraints would hold them, each
-// on both sides of its boundary, in the words of past_64_bits_test.py.
+// on both sides of its boundary, in the refusals' own words.
 
 const MOST: i128 = i64::MAX as i128;
 const LEAST: i128 = i64::MIN as i128;
@@ -1987,7 +1986,7 @@ fn a_row_holds_its_coefficients_and_bounds_in_64_bits() {
 #[test]
 fn what_the_constraints_give_back_is_exact_past_64_bits() {
     // Two differences of 2^62 + 2^61 each in a row: a path of 2^63 + 2^62,
-    // which the Python's int holds, as the Rust's longest paths do.
+    // past 64 bits, which the paths give exactly, in 128 bits.
     let mut c = constraints(1, &[]);
     let step = (1_i128 << 62) + (1 << 61);
     c.add("$zero", "a", step, "a", &[], "").expect("held");
@@ -2004,7 +2003,8 @@ fn what_the_constraints_give_back_is_exact_past_64_bits() {
 fn a_cycle_through_the_least_difference_is_found() {
     // Differences at either end of 64 bits, each held, in a positive cycle
     // a, b, c: found as the cycle, a's difference to b no equality though
-    // b's back to a is 0 (the negation of -2^63 overflowed there).
+    // b's back to a is 0, the negation of -2^63 taken in 128 bits, as 64
+    // can't hold it.
     let mut c = constraints(1, &[]);
     c.add("a", "b", LEAST, "a to b", &[], "").expect("held");
     c.add("b", "c", MOST, "b to c", &[], "").expect("held");

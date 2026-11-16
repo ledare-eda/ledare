@@ -1,13 +1,12 @@
-//! What one lowering reads of its graph, as reading.py gives it, each
-//! answer the Python's from a scratch run of the same request on both
-//! PDKs: two rows, a tap row's rail continued to the cell's edge, a
-//! landing on a track, a width and a spacing with its least spaces, and
-//! native area asked of two pins, the one met and the other not asked;
-//! what moves with its rows; and its refusals, the first that it meets: a
-//! pin's native area unmet, the graph's straight runs in a cycle, a
-//! landing on no via, off its track's layer or on no run, a width of an
-//! odd number of grid steps and a spacing of no net; a segment from a pin
-//! to the via at it, which meets its point once; and the rails' heights
+//! What one lowering reads of its graph, each answer a recorded value, of
+//! the same request on both PDKs: two rows, a tap row's rail continued to
+//! the cell's edge, a landing on a track, a width and a spacing with its
+//! least spaces, and native area asked of two pins, the one met and the
+//! other not asked; what moves with its rows; and its refusals, the first
+//! that it meets: a pin's native area unmet, the graph's straight runs in a
+//! cycle, a landing on no via, off its track's layer or on no run, a width
+//! of an odd number of grid steps and a spacing of no net; a segment from a
+//! pin to the via at it, which meets its point once; and the rails' heights
 //! said only where widths are stated.
 
 use lowering_rust_proto::ledare::lowering;
@@ -51,8 +50,7 @@ fn names(segments: &[Segment]) -> String {
         .join(",")
 }
 
-/// What `read` and `rows_held` give of `m`, as the scratch run writes the
-/// Python's.
+/// What `read` and `rows_held` give of `m`, as text.
 fn read_text(m: &lowering::Request) -> String {
     let req = request(m);
     let tech = Tech::new(req.rules.clone()).expect("rules");
@@ -261,7 +259,7 @@ fn cases() -> Vec<(&'static str, &'static str, Edit)> {
     ]
 }
 
-/// The Python's answers, case by case.
+/// The recorded answers, case by case.
 const EXPECTED: &[(&str, &str)] = &[
     (
         "rich sky130A",

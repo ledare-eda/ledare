@@ -1,24 +1,22 @@
 //! The metric's exact algebra, which proves a conflict's rows contradictory
-//! (proposals/lowering_in_rust.md, "Starting early"): the factors by which
-//! the rows add up to no variable and a positive excess (metric.py's
-//! `_certificate`, by `_null_space` and `_whole`, checked by `_proves`), and,
-//! where there are none, whether the rows could hold off the grid within the
-//! box that the solver's coordinates stand in, by eliminating their
-//! variables one at a time (`_in_the_box` and `_eliminated`). Each gives
-//! what the Python gives: the same factors, the same rows of the box, and
-//! the same answer where it gives up.
+//! (decisions/authored_routing.md, "An infeasible lowering reports a
+//! conflict: ..."): the factors by which the rows add up to no variable and
+//! a positive excess (`certificate`, by `null_space` and `whole`, checked by
+//! `proves`), and, where there are none, whether the rows could hold off
+//! the grid within the box that the solver's coordinates stand in, by
+//! eliminating their variables one at a time (`in_the_box`), so that a
+//! conflict's report doesn't rest on the solver.
 //!
-//! Exact, as the Python's `Fraction` and ints are: in arbitrary precision,
-//! as no fixed width bounds them. A certificate's factors are minors of the
-//! rows' coefficients, which grow with the rows' count however small each
-//! coefficient is: a chain of 83 rows, x1 >= 1, each next x at least 3
-//! times the last, and the last at most 0, needs 3^81, past 2^127. The
-//! elimination multiplies coefficients and bounds at each variable that it
-//! eliminates, and its cap counts inequalities, not their size. The
-//! elimination's numbers are whole throughout, as it starts from whole
-//! coefficients and bounds and only multiplies and adds them, so it computes
-//! in `BigInt` where the Python's are `Fraction`s with a denominator of 1;
-//! the certificate's null space divides, in `BigRational`.
+//! Exact, in arbitrary precision, as no fixed width bounds them. A
+//! certificate's factors are minors of the rows' coefficients, which grow
+//! with the rows' count however small each coefficient is: a chain of 83
+//! rows, x1 >= 1, each next x at least 3 times the last, and the last at
+//! most 0, needs 3^81, past 2^127. The elimination multiplies coefficients
+//! and bounds at each variable that it eliminates, and its cap counts
+//! inequalities, not their size. The elimination's numbers are whole
+//! throughout, as it starts from whole coefficients and bounds and only
+//! multiplies and adds them, so it computes in `BigInt`; the certificate's
+//! null space divides, in `BigRational`.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -28,7 +26,7 @@ use num_rational::BigRational;
 use num_traits::{One, Signed, Zero};
 
 /// A row as the algebra reads it: `lower <= sum(k * x[name]) <= upper`,
-/// with no upper bound where `upper` is None (metric.py's `Row`'s terms and
+/// with no upper bound where `upper` is None (a conflict row's terms and
 /// bounds; the rest of it is the caller's). A name may recur among `terms`,
 /// its coefficients added up.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -39,11 +37,10 @@ pub struct Row<N> {
 }
 
 /// Whether adding up `rows`, each times its factor, leaves no variable and
-/// needs 0 >= a positive number (`_proves`): no factor 0, and none negative
-/// on a row without an upper bound, which a negative factor takes. Panics
-/// where `factors` hasn't one for each row, as the Python's strict `zip`
-/// raises: once it has read the rows that have one, unless one of those
-/// already disproves them.
+/// needs 0 >= a positive number: no factor 0, and none negative on a row
+/// without an upper bound, which a negative factor takes. Panics where
+/// `factors` hasn't one for each row, a caller's bug: once it has read the
+/// rows that have one, unless one of those already disproves them.
 pub fn proves<N: Ord>(rows: &[Row<N>], factors: &[BigInt]) -> bool {
     let mut total: BTreeMap<&N, BigInt> = BTreeMap::new();
     let mut excess = BigInt::zero();
@@ -64,9 +61,8 @@ pub fn proves<N: Ord>(rows: &[Row<N>], factors: &[BigInt]) -> bool {
 }
 
 /// `vector` scaled to whole numbers with no common divisor but 1, its signs
-/// kept (`_whole`): times the least common multiple of its denominators,
-/// then divided by the greatest common divisor of what that gives, where it
-/// isn't 0.
+/// kept: times the least common multiple of its denominators, then divided
+/// by the greatest common divisor of what that gives, where it isn't 0.
 pub fn whole(vector: &[BigRational]) -> Vec<BigInt> {
     let scale = vector
         .iter()
@@ -77,7 +73,7 @@ pub fn whole(vector: &[BigRational]) -> Vec<BigInt> {
 }
 
 /// `whole` divided by the greatest common divisor of its numbers, by 1
-/// where they are all 0: `_whole` of whole numbers, whose denominators'
+/// where they are all 0: [`whole`] of whole numbers, whose denominators'
 /// least common multiple is 1.
 fn divided(whole: &[BigInt]) -> Vec<BigInt> {
     let common = whole.iter().fold(BigInt::zero(), |common, v| common.gcd(v));
@@ -90,11 +86,11 @@ fn divided(whole: &[BigInt]) -> Vec<BigInt> {
 }
 
 /// A basis of the vectors y with `sum(c[i] * y[i]) = 0` for each of
-/// `columns`' rows c, which have `width` entries each, exactly
-/// (`_null_space`): Gauss-Jordan elimination, a pivot in each column that
-/// has one below the pivots so far, the first nonzero entry; then, for each
-/// column without a pivot, the vector that is 1 there and, at each pivot's
-/// column, minus that pivot's row's entry in it.
+/// `columns`' rows c, which have `width` entries each, exactly:
+/// Gauss-Jordan elimination, a pivot in each column that has one below the
+/// pivots so far, the first nonzero entry; then, for each column without a
+/// pivot, the vector that is 1 there and, at each pivot's column, minus
+/// that pivot's row's entry in it.
 pub fn null_space(columns: &[Vec<BigRational>], width: usize) -> Vec<Vec<BigRational>> {
     let mut matrix = columns.to_vec();
     let mut pivots: Vec<usize> = Vec::new();
@@ -128,14 +124,13 @@ pub fn null_space(columns: &[Vec<BigRational>], width: usize) -> Vec<Vec<BigRati
     basis
 }
 
-/// Factors that prove `rows` contradictory by adding them up, exactly
-/// (`_certificate`); None if there are none, as where the rows contradict
-/// only on the grid, or none of their one way to add up to nothing, as where
-/// some row isn't needed. The rows' factors are the null space of their
-/// coefficients, with a variable for each row, where it has one dimension:
-/// its whole vector, or that negated, whichever proves them, the first if
-/// both do. `N`'s order is the Python's sort of the names, as `String`'s is
-/// of a `str`'s.
+/// Factors that prove `rows` contradictory by adding them up, exactly; None
+/// if there are none, as where the rows contradict only on the grid, or
+/// none of their one way to add up to nothing, as where some row isn't
+/// needed. The rows' factors are the null space of their coefficients, with
+/// a variable for each row, where it has one dimension: its whole vector,
+/// or that negated, whichever proves them, the first if both do. The names
+/// are in `N`'s order, a `String`'s by code point.
 pub fn certificate<N: Ord>(rows: &[Row<N>]) -> Option<Vec<BigInt>> {
     let names: BTreeSet<&N> = rows
         .iter()
@@ -160,7 +155,7 @@ pub fn certificate<N: Ord>(rows: &[Row<N>]) -> Option<Vec<BigInt>> {
 }
 
 /// The most inequalities that [`in_the_box`] builds as it eliminates a
-/// variable, beyond which it gives up before building them (`_MOST_KEPT`).
+/// variable, beyond which it gives up before building them.
 pub const MOST_KEPT: usize = 4096;
 
 /// A row that [`in_the_box`]'s sum takes: one of its rows, by its place, or
@@ -175,8 +170,7 @@ pub enum Taken<N> {
 /// What [`in_the_box`] finds, where it finds either.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Boxed<N> {
-    /// The rows could hold within the box, off the grid (the Python's
-    /// True).
+    /// The rows could hold within the box, off the grid.
     Could,
     /// They can't, over the rationals either: the rows that their sum
     /// takes, every one of the rows and the box's bounds that it needs, in
@@ -187,13 +181,12 @@ pub enum Boxed<N> {
     },
 }
 
-/// An inequality of [`in_the_box`]'s (`_Inequality`): its terms, by the
-/// place of their variable among the rows' sorted names, with no
-/// coefficient of 0; its bound, terms >= bound; and how many times it takes
-/// each of its rows, by their place among the rows and then the box's
-/// bounds, the lower bound for a positive count, the upper for a negative.
-/// A count may be 0, where two that it adds up cancel, as the Python's may,
-/// and reads as no count.
+/// An inequality of [`in_the_box`]'s: its terms, by the place of their
+/// variable among the rows' sorted names, with no coefficient of 0; its
+/// bound, terms >= bound; and how many times it takes each of its rows, by
+/// their place among the rows and then the box's bounds, the lower bound
+/// for a positive count, the upper for a negative. A count may be 0, where
+/// two that it adds up cancel, and reads as no count.
 #[derive(Clone, Debug)]
 struct Inequality {
     terms: BTreeMap<usize, BigInt>,
@@ -206,10 +199,9 @@ fn counts(times: &BTreeMap<usize, BigInt>, i: usize) -> bool {
     times.get(&i).is_some_and(|k| !k.is_zero())
 }
 
-/// `inequalities` with the variable `name` eliminated (`_eliminated`):
-/// those without it, and each one with it positive added to each one with
-/// it negative, in their order, scaled so that it adds up to nothing
-/// (Fourier-Motzkin).
+/// `inequalities` with the variable `name` eliminated: those without it,
+/// and each one with it positive added to each one with it negative, in
+/// their order, scaled so that it adds up to nothing (Fourier-Motzkin).
 fn eliminated(inequalities: &[Inequality], name: usize) -> Vec<Inequality> {
     let mut kept: Vec<Inequality> = inequalities
         .iter()
@@ -251,16 +243,16 @@ fn eliminated(inequalities: &[Inequality], name: usize) -> Vec<Inequality> {
 
 /// Whether `rows`, which can't hold on the grid, each of them needed, could
 /// hold off it within the box that every coordinate stands in, of
-/// `half_width` (cpsat.h's `kBox`) on either side of 0 (`_in_the_box`):
-/// [`Boxed::Could`] where they could; else, where they can't over the
-/// rationals either, [`Boxed::Sum`], as a row x >= the box's top and the
-/// box's bound need each other; None where eliminating a variable would
-/// build more than [`MOST_KEPT`] inequalities, which it counts before it
-/// builds them, or the sum leaves out one of `rows`, or doesn't prove them
-/// ([`proves`]). Exact, by eliminating the variables one at a time
-/// (Fourier-Motzkin), each inequality counting the rows that it adds up:
-/// each time, the variable that the fewest inequalities' pairs hold, the
-/// first of the names in their order where several do.
+/// `half_width` (cpsat.h's `kBox`) on either side of 0: [`Boxed::Could`]
+/// where they could; else, where they can't over the rationals either,
+/// [`Boxed::Sum`], as a row x >= the box's top and the box's bound need
+/// each other; None where eliminating a variable would build more than
+/// [`MOST_KEPT`] inequalities, which it counts before it builds them, or
+/// the sum leaves out one of `rows`, or doesn't prove them ([`proves`]).
+/// Exact, by eliminating the variables one at a time (Fourier-Motzkin),
+/// each inequality counting the rows that it adds up: each time, the
+/// variable that the fewest inequalities' pairs hold, the first of the
+/// names in their order where several do.
 pub fn in_the_box<N: Ord + Clone>(rows: &[Row<N>], half_width: i64) -> Option<Boxed<N>> {
     in_the_box_building(rows, half_width, &mut |_| {})
 }
@@ -322,8 +314,9 @@ fn in_the_box_building<N: Ord + Clone>(
             let used: Vec<usize> = (0..every.len()).filter(|&i| counts(&q.times, i)).collect();
             let shown: Vec<Row<N>> = used.iter().map(|&i| every[i].clone()).collect();
             let factors = divided(&used.iter().map(|i| q.times[i].clone()).collect::<Vec<_>>());
-            // The Python checks the sum too; no case of the tests or of the
-            // probe that held the crate to the Python fails it.
+            // The sum is checked as a certificate is, so that no report
+            // gives one that doesn't prove the rows; no case of the tests
+            // fails it.
             if !proves(&shown, &factors) {
                 return None;
             }

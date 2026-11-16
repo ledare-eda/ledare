@@ -3,9 +3,9 @@ syntax = "proto3";
 package ledare.routing;
 
 // Metric solves that the native solver (cpsat.h) must solve as recorded,
-// which metric_corpus_test solves (metric_corpus.binpb): a few of each kind
-// of solve of each of the ten layouts that lowering step 1 profiled, and of
-// each fault of HiGHS's, from the 11,155 that step 3 exported, each as the
+// which the crate `cpsat`'s tests solve (metric_corpus.binpb): a few of each
+// kind of solve of each of the ten layouts that lowering step 1 profiled, and
+// of each fault of HiGHS's, from the 11,155 that step 3 exported, each as the
 // solve handed it to the solver (decisions/authored_routing.md, "The metric
 // solve runs CP-SAT, ...").
 message MetricCorpus {
@@ -22,9 +22,9 @@ message MetricModel {
   string level = 3;
   int32 number = 4;
   string why = 5;
-  // Its rows in compressed sparse rows, their bounds and the columns', as
-  // _cpsat takes them, NO_LOWER and NO_UPPER where there is none, signed
-  // numbers zigzag-encoded, as most are small and many negative.
+  // Its rows in compressed sparse rows, their bounds and the columns', as the
+  // crate `cpsat` takes them (`Rows`), NO_LOWER and NO_UPPER where there is
+  // none, signed numbers zigzag-encoded, as most are small and many negative.
   repeated int64 starts = 6;
   repeated int32 columns = 7;
   repeated sint64 coefficients = 8;

@@ -1,6 +1,7 @@
-//! Python's division, remainder and greatest common divisor at every
-//! sign and at the ends of 64 bits, each as Python computes it, and the
-//! ordered map's order.
+//! Division and remainder that round down, and the greatest common
+//! divisor, at every sign and at the ends of 64 bits, each as Python's
+//! `//`, `%` and `math.gcd` give it; the true division past 64 bits; and
+//! the ordered map's order.
 
 use super::*;
 
@@ -30,7 +31,7 @@ fn floor_division_and_remainder_are_pythons() {
         assert_eq!(floor_div(a, b), quotient, "{a} // {b}");
         assert_eq!(floor_mod(a, b), remainder, "{a} % {b}");
     }
-    // Python's `i64::MIN % -1`, whose quotient 64 bits can't hold.
+    // `i64::MIN % -1` is 0, though its quotient, 2^63, 64 bits can't hold.
     assert_eq!(floor_mod(MIN, -1), 0);
 }
 
@@ -82,7 +83,7 @@ fn the_greatest_common_divisor_is_pythons() {
 #[test]
 #[should_panic(expected = "a divisor of 63 bits")]
 fn a_divisor_past_63_bits_panics() {
-    // Python's `math.gcd(-2**63, 0)` is 2^63.
+    // The greatest common divisor of -2^63 and 0 is 2^63.
     gcd(MIN, 0);
 }
 
@@ -105,8 +106,8 @@ fn an_ordered_map_keeps_the_first_insertions_place() {
 
 #[test]
 fn wide_floor_division_and_remainder_are_pythons_and_the_narrows() {
-    // Python's `//` and `%` of each sign, past 64 bits too, and the same as
-    // the narrow ones where both are within 64.
+    // Rounded down at each sign, as Python's `//` and `%` round, past 64
+    // bits too, and the same as the narrow ones where both are within 64.
     let big = 1i128 << 100;
     for (a, b, quotient, remainder) in [
         (7, 2, 3, 1),
@@ -137,8 +138,8 @@ fn wide_floor_division_and_remainder_are_pythons_and_the_narrows() {
 
 #[test]
 fn a_true_division_past_64_bits_is_pythons() {
-    // Each `n / d` as Python divides ints, the float's bits, from a scratch
-    // run: chosen values past 2^53 and 2^64, ties to the even both ways,
+    // Each `n / d` as Python divides ints, the float's bits, recorded from
+    // CPython: chosen values past 2^53 and 2^64, ties to the even both ways,
     // and seeded ones of up to 67 bits by divisors of up to 64.
     for (n, d, bits) in [
         (9007199254740993, 1000, 0x42a0624dd2f1a9fc),

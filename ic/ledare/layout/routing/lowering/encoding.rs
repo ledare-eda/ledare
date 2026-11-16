@@ -1,13 +1,14 @@
-//! The lowering's results as their messages, in Rust (proposals/
-//! lowering_in_rust.md, step 5): messages.py's `message_of` of a decision,
-//! a conflict, a room and what a drawing drew, and `failure_of` a failure,
-//! each the bytes that the Python's message is: every field, a mapping's
-//! entries in its order, a set's members sorted as lowering.proto says, None
-//! as a message or an optional field left unset, and a message that is
-//! present though empty set all the same. An order, which a result holds as its message,
-//! is written again of its fields alone, as the Python's record holds them
-//! (graph_messages.py's `order_message`). The requests, which the Python
-//! writes and the Rust only reads, have none here.
+//! The lowering's results as their messages, as the program writes them
+//! (decisions/authored_routing.md, "The lowering's requests and its
+//! results, ... are messages ..."): a decision, a conflict, a room and what
+//! a drawing drew, and a failure, each written as messages.py's
+//! `message_of` and `failure_of` write it: every field, a mapping's entries
+//! in its order, a set's members sorted as lowering.proto says, None as a
+//! message or an optional field left unset, and a message that is present
+//! though empty set all the same. An order, which a result holds as its
+//! message, is written again of its fields alone, as graph_messages.py
+//! writes one (`order_message`). The requests, which the caller's side
+//! writes and the program only reads, have none here.
 //!
 //! A conflict's factor of more than `DIGITS` digits is refused, before it
 //! is written in decimal, in the words of messages.py's: past CPython's
@@ -663,8 +664,8 @@ fn discovery_message(discovery: &Discovery) -> lowering::Discovery {
     }
 }
 
-/// An order written again of its fields alone, as the Python's record
-/// holds them (`order_message` of `order_of_message`).
+/// An order written again of its fields alone, as graph_messages.py writes
+/// the order that it reads (`order_message` of `order_of_message`).
 fn order_message(order: &SpatialOrder) -> SpatialOrder {
     SpatialOrder {
         direction: order.direction,

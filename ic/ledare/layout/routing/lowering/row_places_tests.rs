@@ -1,10 +1,9 @@
-//! What moves with the native rows and the rows that the solve decides, as
-//! row_places.py gives them, each answer the Python's from a scratch run
-//! on the hand-written rows: in two frames side by side, a pin and two
-//! objects anchored, one of them outside every row's envelope, others
-//! within one row's envelope or none; in one frame; the first frame of two
-//! rows, whose bottom one stays; and the first frame holding no row,
-//! refused where the solve decides the frames.
+//! What moves with the native rows and the rows that the solve decides,
+//! each answer a recorded value, on the hand-written rows: in two frames
+//! side by side, a pin and two objects anchored, one of them outside every
+//! row's envelope, others within one row's envelope or none; in one frame;
+//! the first frame of two rows, whose bottom one stays; and the first frame
+//! holding no row, refused where the solve decides the frames.
 
 use lowering_rust_proto::ledare::lowering;
 
@@ -165,7 +164,7 @@ fn a_first_frame_of_no_row_is_refused_where_the_frames_are_free() {
     assert_eq!(free_text(free_rows(placed, false)), EXPECTED_EMPTY_FRAME[1]);
 }
 
-// The Python's answers.
+// The recorded answers.
 const EXPECTED_ANCHORED: &str = "rows_at $row.upper=120 $row.cc=-40 $frame.left=-4000 $frame.right=2500\npin_rows pc=$row.upper pd=$row.upper\nobject_rows row.upper=$row.upper metal.upper.a=$row.upper inside=$row.cc far=$row.upper\npin_frames pc=$frame.left pd=$frame.left\nobject_frames row.upper=$frame.left metal.upper.a=$frame.left inside=$frame.right far=$frame.left";
 const EXPECTED_SHAPE_FRAMES: &str =
     "m1 a (-100, 300, 100, 600)=$frame.left; m4 x (-3000, -2000, 3000, 50)=$frame.right";
@@ -188,16 +187,15 @@ const EXPECTED_EMPTY_FRAME: [&str; 2] = [
 // ---------------------------------------------------------------------------
 // The discovery's relations of the rows, their span in the solve and what
 // joins it after the discovery (`discovered`, `rows_in_solve`, `later`),
-// each the Python's (scratch/step7a/probe.py's `row_places_cases`): a
-// stack, its gap free or pinned, in the single-cut pass and after it;
-// three rows, their two gaps held alike; and frames side by side, their gap
-// free or pinned. Each Constraints as text.
+// each a recorded value: a stack, its gap free or pinned, in the single-cut
+// pass and after it; three rows, their two gaps held alike; and frames side
+// by side, their gap free or pinned. Each Constraints as text.
 
 use constraints::Constraints;
 use python_format::repr;
 
-/// A Constraints as the probe writes it: its pinned variables, its edges,
-/// its rows, its choices and its variables.
+/// A Constraints as text: its pinned variables, its edges, its rows, its
+/// choices and its variables.
 fn constraints_lines<S: Solver + Clone>(c: &Constraints<S>) -> Vec<String> {
     let pinned: Vec<String> = c.pinned.iter().map(|(n, v)| format!("{n}={v}")).collect();
     let mut out = vec![format!("pinned {}", pinned.join(", "))];
@@ -398,7 +396,7 @@ fn the_rows_relations_in_the_solve_are_the_pythons() {
     assert_eq!(found.join("\n"), EXPECTED_IN_SOLVE);
 }
 
-// The Python's answers (scratch/step7a/probe.py's `row_places_cases`).
+// The recorded answers.
 const EXPECTED_IN_SOLVE: &str = r#"-- stack
 pinned $row.cc=-40
 edge $zero -> $row.upper 300 'upper above cc as far as the rules ask' []
@@ -581,7 +579,7 @@ fn unowned(given: &mut placed_rust_proto::ledare::rows::Rows, bottom: i64, top: 
 #[test]
 fn a_shape_that_its_row_owns_far_from_it_is_refused() {
     // The right row at LEAST + 101: its shape's top, 100, stands 2^63 - 1
-    // above it; a nm lower and it passes (past_64_bits_test.py's).
+    // above it; a nm lower and it passes.
     for (offset, said) in [
         (LEAST + 101, None),
         (
@@ -740,11 +738,10 @@ fn the_sums_across_from_the_frames_extremes_are_refused() {
 
 #[test]
 fn a_frames_pair_of_one_way_is_its_differences_not_a_choice() {
-    // The hand-written rows' two frames, aligned at their single rows, their
-    // gap free: the rows held level leave the pair only across, which the
-    // Constraints are given as its difference, the Python's
-    // (scratch/step7a/probe.py's `frames_added_cases`), never as a choice of
-    // one option, whose differences would be the same.
+    // The hand-written rows' two frames, aligned at their single rows,
+    // their gap free: the rows held level leave the pair only across, which
+    // the Constraints are given as its difference, never as a choice of one
+    // option, whose differences would be the same.
     let placed = messages::rows_messages::rows_of_message(&framed_rows(None)).expect("rows");
     let tech = Tech::new(request_testing::descriptor("sky130A")).expect("the rules");
     let (names, free) = free_rows(Some(&placed), true).expect("free rows");
@@ -801,9 +798,11 @@ fn refused_text<T>(found: Result<T, Error>) -> Option<String> {
 
 #[test]
 fn a_decisions_gap_past_64_bits_is_refused() {
-    // past_64_bits_test.py's `test_a_decisions_gap`: frames side by side,
-    // the right one moved so far that the gap between them is 2^63 - 1 nm,
-    // or a nm more; and two rows in a stack alike.
+    // Frames side by side, the right one moved so far that the gap between
+    // them is 2^63 - 1 nm, or a nm more; and two rows in a stack alike:
+    // past the 64 bits in which the decision's message holds a gap, refused
+    // before it holds it (decisions/authored_routing.md, "The lowering's
+    // requests and its results, ...").
     let m: i64 = 1 << 62;
     let placed = frames_placed(|given| {
         given.frames[0].envelope = buffa::MessageField::some(rect(-m, 0, -m + 100, 100));
@@ -843,9 +842,11 @@ fn a_decisions_gap_past_64_bits_is_refused() {
 
 #[test]
 fn a_pin_moved_again_past_64_bits_is_refused() {
-    // past_64_bits_test.py's `test_a_pin_moved_again_with_its_row`: the
-    // right frame placed again so far across that a pin on its row ends at
-    // 2^63 - 1 nm, or a nm further.
+    // The right frame placed again so far across that a pin on its row ends
+    // at 2^63 - 1 nm, or a nm further, past the 64 bits in which a shape
+    // holds its rectangle: refused where the drawing request moves it
+    // (decisions/authored_routing.md, "The lowering's requests and its
+    // results, ...").
     let given = frames_placed(|_| {});
     let mut pins = Ordered::new();
     pins.insert(
@@ -874,8 +875,7 @@ fn a_pin_moved_again_past_64_bits_is_refused() {
 #[test]
 fn a_stacks_gaps_are_where_one_row_moves_and_another_stands() {
     // A stack of two rows, the upper moved 50 nm up and the lower where it
-    // stands: the gap between them where the solve put them, as the
-    // Python's (scratch/step7c/probe.py's `row_places_more_cases`).
+    // stands: the gap between them where the solve put them.
     let placed = frames_placed(|_| {});
     let mut stack = placed.clone();
     stack.rows = vec![placed.rows[1].clone(), placed.rows[0].clone()];
@@ -896,7 +896,8 @@ fn a_stacks_gaps_are_where_one_row_moves_and_another_stands() {
 #[test]
 fn a_frame_placed_again_elsewhere_than_the_solve_put_it_is_refused() {
     // The right frame placed again 200 nm right of where the decision put
-    // it: refused in the Python's words (`_strays`).
+    // it: refused (`strays`), as the rows placed again must stand where the
+    // decision put them.
     let given = frames_placed(|_| {});
     let again = frames_placed(|rows| rows.frames[1].offset += 200);
     let mut offsets = Ordered::new();

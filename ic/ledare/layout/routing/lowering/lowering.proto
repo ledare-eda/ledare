@@ -6,16 +6,18 @@
 // request raised (`Failure`), the room's request of a failed lowering and the
 // room that it finds (ic/ledare/docs/proposals/lowering.md, "The messages and
 // the program"); and the program's request and result, one of each of those
-// (`LoweringRequest`, `Result`), which lower.py reads and writes.
+// (`LoweringRequest`, `Result`), which the program, `lower` (lower.rs),
+// reads and writes.
 //
-// Lengths are integer nm. Every mapping of Python's is a repeated field of
+// Lengths are integer nm. Every mapping of a record's is a repeated field of
 // entries in the mapping's order, never a proto map, as rows/placed.proto's
 // are: the lowering's errors name an entry by that order. Every set is a
 // repeated field sorted as its comment says, so that a message is the same
-// bytes from run to run. messages.py converts each both ways; the way back
-// refuses a required message left unset, an enum UNSPECIFIED or unknown, a
-// key or a member that comes twice, and a rectangle unset or empty; and
-// what the lowering would read wrongly or fail on, as messages.py lists it.
+// bytes from run to run. messages.py converts each both ways, and the crate
+// `messages` each as the program reads or writes it; the way back refuses a
+// required message left unset, an enum UNSPECIFIED or unknown, a key or a
+// member that comes twice, and a rectangle unset or empty; and what the
+// lowering would read wrongly or fail on, as messages.py lists it.
 
 syntax = "proto3";
 
@@ -28,7 +30,7 @@ import "ic/ledare/layout/rows/placed.proto";
 import "ic/ledare/layout/statements.proto";
 import "ic/ledare/pdk/pdk.proto";
 
-// What the lowering's first request reads (`passes.first`).
+// What the lowering's first request reads (`passes::first`).
 message Request {
   // The rule by which the request completes the orders that the graph
   // leaves open (`request.Rule`).
@@ -101,7 +103,7 @@ message Objects {
   repeated ledare.rows.Object objects = 1;
 }
 
-// The lowering's drawing request (`passes.drawing`): the first request, its
+// The lowering's drawing request (`passes::drawing`): the first request, its
 // decision, and the native rows that the caller placed at the decision's
 // gaps, with the shapes drawn so far as the rows stand there and their
 // extent.
@@ -719,17 +721,17 @@ message Invalid {
   string text = 2;
 }
 
-// A request of the lowering's program (lower.py): one of the four that the
-// library's entries take.
+// A request of the lowering's program (`lower`, lower.rs): one of the four
+// that its entries take (the crate `passes`).
 message LoweringRequest {
   oneof request {
-    // A first request (`passes.first`).
+    // A first request (`passes::first`).
     Request first = 1;
-    // A drawing request (`passes.drawing`).
+    // A drawing request (`passes::drawing`).
     Drawing drawing = 2;
-    // A failed lowering's room (`passes.room_of`).
+    // A failed lowering's room (`passes::room_of`).
     RoomRequest room = 3;
-    // The room that a request needs (`passes.needed_room`).
+    // The room that a request needs (`passes::needed_room`).
     Request needed_room = 4;
   }
 }

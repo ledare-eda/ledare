@@ -1,8 +1,7 @@
-//! The differences' algorithms as constraints.py's give them: the longest
-//! paths, the tied classes' paths held to the longest paths along the edges
-//! themselves, and cycle conflicts held to full Bellman-Ford passes.
-//! Formula-built families protect acceleration and retry bounds without
-//! recording a pass schedule.
+//! The differences' algorithms: the longest paths, the tied classes' paths
+//! held to the longest paths along the edges themselves, and cycle
+//! conflicts held to full Bellman-Ford passes. Formula-built families
+//! protect acceleration and retry bounds without recording a pass schedule.
 
 use super::*;
 
@@ -25,7 +24,7 @@ fn the_longest_paths_reach_each_variable_once_by_the_longest() {
     assert_eq!(longest(&"x", &edges).len(), 1);
 }
 
-/// Whether `name` is one that the Python's `distance` measures into, the
+/// Whether `name` is one that `Constraints::distance` measures into, the
 /// origin or a row's offset.
 fn anchor(name: &str) -> bool {
     name == "$zero" || name.starts_with("$row.")
@@ -36,8 +35,7 @@ fn distances_by_tied_classes_are_the_longest_paths() {
     // a = b + 3 ties a and b in one class, c >= a + 2, c <= 10 leads to the
     // origin and a row's offset is after c: each distance, through the
     // classes, or into the origin and the row from all of them, is the
-    // longest path from its variable, and again once an order grows
-    // (constraints_test.py).
+    // longest path from its variable, and again once an order grows.
     let names = ["$zero", "$row.top", "a", "b", "c"];
     for (grown, expected) in [(false, (5, -5)), (true, (7, -3))] {
         let edges = vec![

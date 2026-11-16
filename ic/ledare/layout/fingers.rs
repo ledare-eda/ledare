@@ -1,16 +1,17 @@
 //! The fingers that a cell's channels are, as fingers.py recognises them
-//! (proposals/lowering_in_rust.md, "Helpers outside the package"): each
+//! (proposals/done/lowering_in_rust.md, "Helpers outside the package"): each
 //! channel's device among a module's MOSFETs, which way its gate runs and
 //! which side its source is on, or what is wrong with it (`_finger`), from
 //! the poly over it and the diffusion beside it (`_beside`); and the
 //! channels among a cell's own shapes that are each a finger of one device
 //! (`channels`), which a statement of the same metal reads (the crate
 //! `statements`' `gates`), and latchup.py and techniques.py too. Canonical
-//! Rust, which those call at the port's swap. intervening_rows.py's
+//! Rust, which the crate `statements` links and fingers.py, latchup.py and
+//! techniques.py call through `_core`. intervening_rows.py's
 //! `channels`, another function, is none of these.
 //!
-//! Each gives what the Python gives, in its order: a channel's devices by
-//! name, its nets sorted, and the channels from the bottom left.
+//! Each gives its answers in a stated order: a channel's devices by name,
+//! its nets sorted, and the channels from the bottom left.
 
 use std::collections::BTreeSet;
 

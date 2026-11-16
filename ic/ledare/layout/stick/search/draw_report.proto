@@ -9,10 +9,10 @@
 //
 // It holds what the lowering returns today, and has fields for what it
 // doesn't return yet, its objective's levels and its CP-SAT work, which are
-// unset until it does: the lowering reports them after its port to Rust
-// (proposals/lowering_in_rust.md, "Decided", 12), from which this report is
-// then fed, its readers unchanged. A failure's kind is the case of the
-// lowering's own `Failure` (routing/lowering/lowering.proto).
+// unset until it does: the lowering is to report them, in its Rust
+// (proposals/done/lowering_in_rust.md, "Decided", 12), and this report is
+// then fed from what it reports, its readers unchanged. A failure's kind is
+// the case of the lowering's own `Failure` (routing/lowering/lowering.proto).
 //
 // Lengths are integer nm, areas nm². Everything but the CPU times is the
 // same from run to run of one diagram: no decision may read those.

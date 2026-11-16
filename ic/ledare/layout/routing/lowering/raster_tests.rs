@@ -1,8 +1,7 @@
-//! The array rule's raster as NumPy, SciPy and array_rule.py give it: the
-//! filters at the edge and against every window, SciPy's labels and their
-//! order, the closing's joins, grid and clusters, the narrow parts and the
-//! cores, on small cases that SciPy answered, and on seeded random masks
-//! and arrays of cuts, drawn from their seeds by Python's generator
+//! The arrays' rule's raster: the filters at the edge and against every
+//! window, the labels and their order, the closing's joins, grid and
+//! clusters, the narrow parts and the cores, on small cases that SciPy
+//! answered, and on random masks and arrays of cuts, drawn from their seeds
 //! (`py_random`): the masks' labels and filters held to their definitions,
 //! and the closings to what a closing holds, their clusters' narrow parts
 //! and cores to their definitions, reaching each outcome.
@@ -156,10 +155,9 @@ fn cut(x: i64, y: i64) -> Rect {
 
 #[test]
 fn cuts_close_across_a_gap_they_face_but_not_at_a_corner() {
-    // As array_rule.py's closing finds them: two cuts whose grown squares
-    // meet only at a corner stay apart; a third that each faces across
-    // twice the half joins them; and a row joins across 0.4 um but not
-    // across 0.42.
+    // Two cuts whose grown squares meet only at a corner stay apart; a
+    // third that each faces across twice the half joins them; and a row
+    // joins across 0.4 um but not across 0.42.
     let (a, b, c) = (cut(0, 0), cut(660, 660), cut(0, 660));
     for (rects, of, size, clusters) in [
         (vec![a, b], vec![0, 1], (86, 86), 2),
@@ -206,8 +204,7 @@ fn one_cut_closes_alone() {
 #[test]
 fn a_raster_past_its_squares_is_refused() {
     // At the limit, 31,250 by 32,000 squares, held; a square past it,
-    // 19,019 by 52,579, refused; and a count past 128 bits, refused too
-    // (array_rule.py's `_squares_held`).
+    // 19,019 by 52,579, refused; and a count past 128 bits, refused too.
     assert_eq!(held(31_250, 32_000, 1), Ok(()));
     let past = Unbounded {
         width: 19_019,
@@ -236,12 +233,10 @@ fn a_raster_past_its_squares_is_refused() {
 
 #[test]
 fn a_closing_by_a_half_below_0_is_refused() {
-    // cluster_gaps_test.py's `test_a_closing_by_a_half_below_0_is_refused`,
-    // the Python's answers (its words there and in array_rule_tests.rs): two
-    // cuts 1,000 apart, closed by 1 nm below 0, refused, where NumPy's
-    // filter of no size raised, and by 3,000 nm below 0, whose raster would
-    // have fewer than no squares, where NumPy's zeros raised; by 0, a
-    // closing that joins nothing.
+    // Two cuts 1,000 nm apart, closed by 1 nm below 0, a filter of no size,
+    // refused, and by 3,000 nm below 0, whose raster would have fewer than
+    // no squares; by 0, a closing that joins nothing. array_rule_tests.rs
+    // holds the refusal's words.
     let cuts = [rect(0, 0, 200, 200), rect(1200, 0, 1400, 200)];
     assert_eq!(closing(&cuts, -1, &[]), Err(Refused::BelowZero));
     assert_eq!(closing(&cuts, -3000, &[]), Err(Refused::BelowZero));
@@ -254,8 +249,8 @@ fn no_cuts_panic_where_the_python_raises() {
     let _ = closing(&[], HALF, &[]);
 }
 
-/// The dumbbell of array_rule.py's narrow test: two squares 12 across, 4
-/// apart along x, joined by a neck 3 wide.
+/// A dumbbell: two squares 12 across, 4 apart along x, joined by a neck 3
+/// wide.
 fn dumbbell() -> Grid<bool> {
     let mut bell = Grid::new(30, 14);
     for (xs, ys) in [(1..13, 1..13), (17..29, 1..13), (13..17, 5..8)] {
@@ -280,10 +275,9 @@ fn transposed<T: Copy + Default>(grid: &Grid<T>) -> Grid<T> {
 
 #[test]
 fn a_neck_is_narrow_where_its_edges_face_along_the_width() {
-    // As array_rule.py's `_narrow` reads them: the neck, 3 squares across
-    // and 4 along, is narrower than 4 squares, not than 3 or than 6, along
-    // which its edges don't face; and so either way round; a square, of no
-    // width.
+    // The neck, 3 squares across and 4 along, is narrower than 4 squares,
+    // not than 3 or than 6, along which its edges don't face; and so either
+    // way round; a square, of no width.
     let bell = dumbbell();
     let found: Vec<bool> = [2, 3, 4, 6].map(|w| narrow(&bell, w)).to_vec();
     assert_eq!(found, [false, false, true, false]);
@@ -302,9 +296,9 @@ fn a_neck_is_narrow_where_its_edges_face_along_the_width() {
 #[test]
 fn the_cores_are_what_a_square_window_keeps() {
     // How many squares of the dumbbell the cores' opening keeps, by its
-    // window's half, as `_decks`' filters keep them: the whole up to a
-    // window of 3, the squares without the neck up to 11, none at 13; and
-    // whether it keeps any square of a range.
+    // window's half: the whole up to a window of 3, the squares without the
+    // neck up to 11, none at 13; and whether it keeps any square of a
+    // range.
     let bell = dumbbell().map(u8::from);
     for (k, kept) in [(0, 300), (1, 300), (2, 288), (5, 288), (6, 0)] {
         let cores = opened(&bell, k);
@@ -374,9 +368,9 @@ fn labels_by_definition(mask: &Grid<u8>) -> (Grid<u32>, u32) {
 #[test]
 fn random_masks_label_and_filter_by_their_definitions() {
     // 500 masks of up to 30 by 30 squares, each square a value from 1 to
-    // 255 or 0, drawn from Python's seed 3: their labels are the clusters
-    // that their definition gives (`labels_by_definition`), and their
-    // filters the extreme of every window (`every_window`).
+    // 255 or 0, drawn from seed 3: their labels are the clusters that their
+    // definition gives (`labels_by_definition`), and their filters the
+    // extreme of every window (`every_window`).
     let mut rng = Random::new(3);
     let mut clusters = 0;
     for _ in 0..500 {
@@ -508,16 +502,16 @@ fn narrow_by_definition(mask: &Grid<bool>, width: i64) -> bool {
 #[test]
 fn random_arrays_close_with_each_outcome() {
     // 100 arrays of cuts 0.24 um across, one or two of up to 6 by 6, some
-    // with cuts missing, drawn from Python's seed 4, closed by half 0.2 um
-    // with the lengths 0.9 and 1.86 um. A closing holds what it closes, so
-    // each cut's squares are all of its own cluster; each cluster's narrow
-    // parts at 1.86 and 0.5 um, and its cores by 0.9 um, are what their
-    // definitions give (`narrow_by_definition`, `cores_by_definition`);
-    // and the cases reach each outcome of what the rule reads of a
-    // cluster, so that each is read both ways: cuts closed into one cluster
-    // and into several, a cluster with a part narrower than one of the
-    // widths and one without, and a cut of a cluster that its cores meet
-    // and one that they don't.
+    // with cuts missing, drawn from seed 4, closed by half 0.2 um with the
+    // lengths 0.9 and 1.86 um. A closing holds what it closes, so each
+    // cut's squares are all of its own cluster; each cluster's narrow parts
+    // at 1.86 and 0.5 um, and its cores by 0.9 um, are what their
+    // definitions give (`narrow_by_definition`, `cores_by_definition`); and
+    // the cases reach each outcome of what the rule reads of a cluster, so
+    // that each is read both ways: cuts closed into one cluster and into
+    // several, a cluster with a part narrower than one of the widths and
+    // one without, and a cut of a cluster that its cores meet and one that
+    // they don't.
     let mut rng = Random::new(4);
     let (mut into_one, mut into_several) = (false, false);
     let mut narrows = [false; 2];
@@ -586,7 +580,10 @@ fn random_arrays_close_with_each_outcome() {
 #[test]
 fn a_closing_past_the_edge_of_64_bits_is_the_pythons() {
     // Two cuts at the left edge of 64 bits, whose closing's margin passes
-    // it: array_rule.py's `_closing`, from a scratch run of it.
+    // it: the grid's origin twice the half left of and below the cuts,
+    // past 64 bits, its step the greatest common divisor of the half and of
+    // the edges' offsets from the origin, 20 nm, and the cuts, 0.26 um
+    // apart, more than twice the half, apart.
     let m = i64::MIN;
     let closing = closing(
         &[

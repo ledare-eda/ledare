@@ -1,12 +1,13 @@
-//! The metric's conflict as plain data, in Rust (proposals/
-//! lowering_in_rust.md, step 5): metric.py's `Row` and `Conflict`, and
-//! failures.py's `Held`, what a ConstraintError without a conflict holds,
-//! with the reading of a row's variables as points and edges (`point_of`,
-//! `edge_of`), and what a conflict's text reads of it: the excess of its
-//! factors, the rows that it shows, and the number of a choice's binary's
-//! option (`option_number`). The crate `metric` re-exports them; they are a
-//! crate of their own so that what decodes them from the lowering's messages
-//! (the room's request, a failure) links no OR-Tools, which `metric` does.
+//! The metric's conflict as plain data: its rows (`Row`), the conflict
+//! (`Conflict`) and what a ConstraintError without a conflict holds
+//! (`Held`), as metric.py's `Row` and `Conflict` and failures.py's `Held`
+//! hold them on the caller's side, with the reading of a row's variables as
+//! points and edges (`point_of`, `edge_of`), and what a conflict's text
+//! reads of it: the excess of its factors, the rows that it shows, and the
+//! number of a choice's binary's option (`option_number`). The crate
+//! `metric` re-exports them; they are a crate of their own so that what
+//! decodes them from the lowering's messages (the room's request, a
+//! failure) links no OR-Tools, which `metric` does.
 
 use num_bigint::{BigInt, BigUint};
 
@@ -111,8 +112,8 @@ pub struct Conflict {
     pub rows: Vec<Row>,
     pub grid: i64,
     pub factors: Option<Vec<BigInt>>,
-    /// An int, as the Python's is, which a message may give below 0: the
-    /// Python only writes it (`Conflict.describe`).
+    /// Taken as a message gives it, below 0 too: only the conflict's text
+    /// reads it, which writes it (metric.py's `Conflict.describe`).
     pub of: i64,
     pub stopped: String,
     pub off_grid: bool,
@@ -181,9 +182,10 @@ impl Conflict {
     }
 }
 
-/// The least length in nm whose um the Python's float can't hold: `/`
-/// rounds the next past the largest float, by half its last place, to
-/// infinity, and raises (message_edits.py's `PAST_FLOAT`).
+/// The least length in nm whose um no float holds, as a conflict's text
+/// writes it (metric.py's `_um`, `nm / 1000`): Python's `/` rounds the
+/// next past the largest float, by half its last place, to infinity, and
+/// raises OverflowError.
 pub fn past_float() -> BigInt {
     BigInt::from(1000) * ((BigInt::from(1) << 1024) - (BigInt::from(1) << 970))
 }
@@ -203,7 +205,7 @@ pub enum Held {
 }
 
 impl Held {
-    /// Its name, as the Python's `Held` spells it.
+    /// Its name, as failures.py's `Held` spells it.
     pub fn name(self) -> &'static str {
         match self {
             Held::Unheld => "unheld",

@@ -1,9 +1,7 @@
-//! What the lowering's solve places, in Rust (proposals/lowering_in_rust.md,
-//! step 5): placing.py's shapes as edges that are variables of the solve
-//! plus offsets (`Expr`, `Footprint`), a wire's width, and the extent of a
-//! lowering's solve. Each gives what the Python gives. A shape is the
-//! lowering's own (`shapes::Shape`), which keeps its source and compares as
-//! Python's `Shape` does, without it.
+//! What the lowering's solve places: shapes as edges that are variables of
+//! the solve plus offsets (`Expr`, `Footprint`), a wire's width, and the
+//! extent of a lowering's solve. A shape is the lowering's own
+//! (`shapes::Shape`), which keeps its source and compares without it.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
@@ -13,10 +11,10 @@ use shapes::Shape;
 
 /// `after - before >= distance`, in nm, with its reason and the routing
 /// objects that it names, as the lowering's modules compute it before a
-/// Constraints takes it (constraints.py's `Difference`, results.py's
-/// `Edge`): its distance exact as the Python's int is, as one 64-bit edge
-/// less another passes 64 bits. The Constraints refuse it where they would
-/// hold it past their 64 bits (`Constraints::add`).
+/// Constraints takes it: its distance exact, in 128 bits, as one 64-bit
+/// edge less another passes 64 bits. The Constraints refuse it where they
+/// would hold it past their 64 bits (`Constraints::add`), as the request's
+/// failure.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Wide {
     pub before: String,
@@ -38,12 +36,12 @@ impl Wide {
     }
 }
 
-/// A rectangle about a via's point, its edges exact as the Python's `Rect`
-/// of ints: a region that the via's cuts fill (widths' `arrays`, via_rows'
+/// A rectangle about a via's point, its edges exact, in 128 bits: a region
+/// that the via's cuts fill (widths' `arrays`, via_rows'
 /// `two_cuts`), or a square that a cut stands within (cuts' `matched_vias`,
 /// via_rows' `within_two`), whose margins, of 64 bits each, may take it past
-/// 64 bits, so it stays wide until the rules' `_core` takes it, which
-/// refuses it past them.
+/// 64 bits, so it stays wide until the rules take it, which refuse it
+/// past them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Region {
     pub x0: i128,
@@ -53,8 +51,8 @@ pub struct Region {
 }
 
 impl Region {
-    /// A rectangle `w` by `h` about the origin, as the Python makes it,
-    /// `Rect(-w // 2, -h // 2, w - w // 2, h - h // 2)`.
+    /// A rectangle `w` by `h` about the origin, from `(-w // 2, -h // 2)`
+    /// to `(w - w // 2, h - h // 2)`, `//` rounding down (`floor_div_wide`).
     pub fn about(w: i128, h: i128) -> Region {
         Region {
             x0: floor_div_wide(-w, 2),
@@ -82,9 +80,9 @@ impl Region {
         self.y1 - self.y0
     }
 
-    /// The region grown by `by` on every side (`Rect.grown`); panics where
-    /// it is then empty, where the Python's `Rect` raises ValueError, in
-    /// its words.
+    /// The region grown by `by` on every side, as `geometry::Rect::grown`
+    /// grows a rectangle; panics where it is then empty, in the words in
+    /// which `geometry::Rect::checked` refuses an empty rectangle.
     pub fn grown(&self, by: i128) -> Region {
         let grown = Region {
             x0: self.x0 - by,
@@ -98,7 +96,9 @@ impl Region {
         grown
     }
 
-    /// Its edges in um, as the Python's `Rect.__str__` writes them.
+    /// Its edges in um, as `geometry::Rect`'s text writes a rectangle's,
+    /// past 64 bits too: where a refusal says a region past them, and where
+    /// a region is empty.
     pub fn text(&self) -> String {
         let um = |nm: i128| python_format::format_g(exact::true_divide_wide(nm, 1000));
         format!(
@@ -110,8 +110,8 @@ impl Region {
         )
     }
 
-    /// The rectangle as the rules' `_core` takes it, None where an edge
-    /// passes 64 bits.
+    /// The rectangle as the rules take it, None where an edge passes 64
+    /// bits.
     pub fn rect(&self) -> Option<Rect> {
         Some(Rect::new(
             self.x0.try_into().ok()?,
@@ -126,9 +126,11 @@ impl Region {
 /// Constraints give them (`Constraints::settle`).
 pub type Coordinates = HashMap<String, i128>;
 
-/// A variable of the solve plus an offset (`Expr`). The offset is exact as
-/// the Python's int is: a shape's edge less its row's or frame's offset may
-/// pass 64 bits; it narrows where the Python's does, at the solve's arrays.
+/// A variable of the solve plus an offset (`Expr`). The offset is exact, in
+/// 128 bits: a shape's edge less its row's or frame's offset may pass 64
+/// bits; a value derived from it narrows to 64 only where a 64-bit type
+/// takes it, which refuses one past them as the request's failure
+/// (proposals/done/lowering_in_rust.md, "Exactness").
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Expr {
     pub variable: String,
@@ -144,7 +146,7 @@ impl Expr {
     }
 
     /// Its value at `coordinates`; panics where they don't hold its
-    /// variable, where the Python raises KeyError.
+    /// variable.
     pub fn value(&self, coordinates: &Coordinates) -> i128 {
         coordinates[&self.variable] + self.offset
     }
@@ -167,12 +169,11 @@ pub struct Footprint {
 }
 
 impl Footprint {
-    /// The shape that it is at `coordinates` (`Footprint.shape`): refused,
-    /// in the Python's words, at its first edge, of its left, bottom, right
-    /// and top, past the 64 bits in which a shape holds its rectangle, as no
-    /// message holds it and neither GDSII nor the decks take it; panics
-    /// where its rectangle is empty, where the Python's `Rect` raises
-    /// ValueError.
+    /// The shape that it is at `coordinates`: refused, in its own words, at
+    /// its first edge, of its left, bottom, right and top, past the 64 bits
+    /// in which a shape holds its rectangle, as no message holds it and
+    /// neither GDSII nor the decks take it; panics where its rectangle is
+    /// empty, in the words in which `geometry::Rect::checked` refuses it.
     pub fn shape(&self, coordinates: &Coordinates) -> Result<Shape, String> {
         let edges = [&self.x0, &self.y0, &self.x1, &self.y1].map(|e| e.value(coordinates));
         let mut held = [0i64; 4];
@@ -191,7 +192,7 @@ impl Footprint {
         }
         let [x0, y0, x1, y1] = held;
         let rect = Rect::checked(x0, y0, x1, y1).unwrap_or_else(|e| panic!("{e}"));
-        // Of no known source, as the Python's `Shape(layer, rect, net)`.
+        // Of no known source, as a footprint holds none.
         Ok(Shape::new(&self.layer, rect, &self.net))
     }
 }
@@ -231,7 +232,7 @@ pub fn fixed(owner: &str, shape: &Shape) -> Footprint {
 }
 
 /// `shape` where it is, but moving with its native row across the rows
-/// where `pinned` (the proofs' pinned variables, `Constraints.pinned`)
+/// where `pinned` (the proofs' pinned variables, `Constraints::pinned`)
 /// doesn't hold the row, and with its frame across the frames where it
 /// doesn't hold the frame (`moving`).
 pub fn moving(
@@ -248,8 +249,8 @@ pub fn moving(
         return fixed(owner, shape);
     }
     let r = shape.rect;
-    // Python's KeyError where `rows_at` doesn't hold the row: every row's
-    // and frame's offset is there (`row_places.anchored`).
+    // `rows_at` holds every row's and frame's offset
+    // (`row_places::anchored`); a missing one is a bug.
     let offset = |variable: &str| i128::from(*rows_at.get(variable).expect("an offset"));
     let up = row.map_or(0, |row| offset(row));
     let across = frame.map_or(0, |frame| offset(frame));
@@ -271,7 +272,8 @@ pub fn moving(
 
 /// A segment's width: its own, `width` (0 for none), or its layer's
 /// least, rounded up to an even number of grid steps, so that it is centred
-/// on its points (`wide`); exact as the Python's int is.
+/// on its points (`wide`); exact, in 128 bits, as a width of 64 bits
+/// rounded up may pass them.
 pub fn wide(tech: &tech::Tech, width: i64, layer: &str) -> Result<i128, tech::Error> {
     let wide = i128::from(if width != 0 {
         width
@@ -283,8 +285,8 @@ pub fn wide(tech: &tech::Tech, width: i64, layer: &str) -> Result<i128, tech::Er
 }
 
 /// More than any distance between two coordinates of a lowering's solve:
-/// the extent of what it draws on, twice round, and 0.1 mm (`big`), exact
-/// as the Python's int is: an extent of 64-bit edges passes 64 bits.
+/// the extent of what it draws on, twice round, and 0.1 mm (`big`), exact,
+/// in 128 bits: an extent of 64-bit edges passes 64 bits.
 pub fn big(shapes: &[Shape]) -> i128 {
     match Rect::bounding(shapes.iter().map(|s| s.rect)) {
         None => 100_000,
@@ -307,10 +309,10 @@ pub fn static_width(f: &Footprint) -> i128 {
 }
 
 /// The root of `square`, a distance's square in nm², to the nearest whole
-/// nm, exactly, as no root of a whole square is a half: placing.py's
-/// `rounded_root`. For every root below 2^25 nm it is Python's `round` of
-/// the float root; past it, where no layout reaches, the float's can differ,
-/// and this is the exact one.
+/// nm, exactly, in integers, as no root of a whole square is a half
+/// (proposals/done/lowering_in_rust.md, "Exactness"). For every root below
+/// 2^25 nm it is the float root rounded; past it, where no layout reaches,
+/// the float's can differ, and this is the exact one.
 pub fn rounded_root(square: u128) -> u128 {
     let root = square.isqrt();
     root + u128::from(square - root * root > root)
@@ -325,10 +327,10 @@ pub enum Wider {
     Rules(tech::Error),
 }
 
-/// The space that `layer`'s metal `width` wide keeps (`wide_space`,
-/// `Tech.wide_space`), `what` that metal: refused where the width passes
-/// the 64 bits in which the rules take it, before they take it, a value
-/// derived from the request that the lowering doesn't take.
+/// The space that `layer`'s metal `width` wide keeps
+/// (`tech::Tech::wide_space`), `what` that metal: refused where the width
+/// passes the 64 bits in which the rules take it, before they take it, a
+/// value derived from the request that the lowering doesn't take.
 pub fn wide_space(tech: &tech::Tech, layer: &str, width: i128, what: &str) -> Result<i64, Wider> {
     let Ok(taken) = i64::try_from(width) else {
         return Err(Wider::Layout(format!(
@@ -339,7 +341,7 @@ pub fn wide_space(tech: &tech::Tech, layer: &str, width: i128, what: &str) -> Re
 }
 
 /// The narrower of `r`'s width and height, exact: a rectangle of 64-bit
-/// edges may be wider than 64 bits (`min(r.width, r.height)`).
+/// edges may be wider than 64 bits.
 pub fn narrowest(r: &Rect) -> i128 {
     let span = |low: i64, high: i64| i128::from(high) - i128::from(low);
     span(r.x0, r.x1).min(span(r.y0, r.y1))
@@ -359,11 +361,12 @@ pub struct Facing {
 
 /// How far apart `a` and `b` face each other along x or along y, under
 /// `space`, along x first; None where they don't so face: connectivity.py's
-/// `facing_gap`, copied (proposals/lowering_in_rust.md, Decided 03), as
-/// `geometry::Rect::facing_gap` narrows the common extent to 64 bits and
-/// panics past them, where Python's int goes on and the lowering reaches
-/// what it refuses after. The gap, under `space`, and the strip's edges,
-/// the rectangles', never pass 64 bits.
+/// `facing_gap`, copied (proposals/done/lowering_in_rust.md, Decided 03),
+/// as `geometry::Rect::facing_gap` narrows the common extent to 64 bits and
+/// panics past them, where the lowering goes on, to refuse a value past
+/// them as the request's failure only where a 64-bit type takes it. The
+/// gap, under `space`, and the strip's edges, the rectangles', never pass
+/// 64 bits.
 pub fn facing_gap(a: &Rect, b: &Rect, space: i64) -> Option<Facing> {
     let wide = |v: i64| i128::from(v);
     let across_y = (a.y0.max(b.y0), a.y1.min(b.y1));
@@ -393,8 +396,8 @@ pub fn facing_gap(a: &Rect, b: &Rect, space: i64) -> Option<Facing> {
     None
 }
 
-/// `nm` in um, as the refusals say a length (`um`, `f"{nm / 1000:g}"`),
-/// exact as Python's division of ints, past 64 bits too.
+/// `nm` in um, as the refusals say a length, Python's `f"{nm / 1000:g}"`:
+/// the float nearest the exact quotient, past 64 bits too.
 pub fn um(nm: i128) -> String {
     python_format::format_g(exact::true_divide_wide(nm, 1000))
 }

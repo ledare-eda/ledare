@@ -1,8 +1,10 @@
-//! The lowering's values as trace.proto's messages, byte for byte as
-//! tracing.py writes the Python's (scratch/assembly/probe.py): a
-//! Constraints' differences, rows, pinned variables, objective, extent,
-//! ties and variables, and footprints' edges, at either end of 64 bits and
-//! past them, which the trace writes in decimal (`Expression.wide`).
+//! The lowering's values as trace.proto's messages, each held to bytes
+//! recorded in hex, so that a change to what a trace writes of the same
+//! values shows: a Constraints' differences, rows, pinned variables,
+//! objective, extent, ties and variables, and footprints' edges, at either
+//! end of 64 bits and past them, which the trace writes in decimal
+//! (`Expression.wide`); a metric's events and its native calls; and a
+//! crossing's band past 64 bits.
 
 use std::collections::BTreeSet;
 
@@ -30,7 +32,7 @@ fn footprint(owner: &str, layer: &str, net: &str, edges: [(&str, i128); 4]) -> F
     }
 }
 
-/// The Python's event of the probe's `traces_cases`, its bytes in hex.
+/// The event's recorded bytes, in hex.
 const EXPECTED: &str = "0ad6030a5f0a017712026d311a016e22070a03612e7810092a050a03612e79321a0a03622e781a13393232333337323033363835343737353830383a1b0a03622e791a142d3932323333373230333638353437373538303942016142017a4a01704a01710a410a017622120a05247a65726f10ffffffffffffffffff012a090a05247a65726f100132120a05247a65726f10feffffffffffffffff013a090a05247a65726f100412af020805120b0a0624726f772e7210f001120c0a08246672616d652e66104f1a1e0a05247a65726f1201611814220861207061737420372a016132037372631a180a016112016218828080808080808080012205622066617222320a050a016110020a050a0162100210581858220a612c20622061626f75742a01612a01623a0470616972420042004a004a0022350a050a016710020a050a016110010a050a01621002220b61207265616368657320623a0572656163684200420042004a004a004a0022350a050a016710020a050a016110020a050a01621001220b61207265616368657320623a0572656163684200420042004a004a004a002a050a016110022a050a0167100432080a0424746f7010023a0424746f703a03612e783a01624205247a65726f420161420162420167";
 
 #[test]
@@ -90,13 +92,13 @@ fn an_assembled_event_is_the_pythons_byte_for_byte() {
     assert_eq!(hex, EXPECTED);
 }
 
-/// The Python's events, each its message's bytes in hex, a conflict's
-/// message cleared, as the Rust writes it (scratch/step7a/probe.py's
-/// `traces_cases`): a metric's solve that narrows to a conflict; another's
-/// minimum twice, the cache answering the second, and whether it is
-/// anchored at a value and at one past half the box; and a Constraints'
-/// solve whose choice settling replaces by its option, the metric that it
-/// builds carrying the solve's work in, and a bound that asks that metric.
+/// The events' recorded bytes, each message's in hex, a conflict's message
+/// empty, as the trace writes it: a metric's solve that narrows to a
+/// conflict; another's minimum twice, the cache answering the second, and
+/// whether it is anchored at a value and at one past half the box; and a
+/// Constraints' solve whose choice settling replaces by its option, the
+/// metric that it builds carrying the solve's work in, and a bound that
+/// asks that metric.
 const EXPECTED_EVENTS: &[&str] = &[
     "1a560a05247a65726f0a017812170a050a01781002100a2208782070617374203542004a0012190a050a017810011003220a78206265666f7265203242004a0012140a090a05247a65726f1002180022016f42004a001801",
     "3ac90408001205736f6c76651a20a1e03200f1f82ad2c1cec8795c271aaecf98f5aa2d151d2229ec5fa0c177cf771a207d450465ceb49083708a6970827f0e0b116ed285072a95b451e55f583f56da8d1a207044098303c9fafd145b664097d7015ed452c71705e36383492482118a6cac3c1a2083c70dd3229a0b8d1cbecbf688962cfdc1f294364f171770188605e36bd933e71a20a96ad22e62618588881e5c54a6e3db2b3f1fcf53a2a86e28d1f0517e5c77d6c81a208a5f16f43d7be9d5da1bb71656fa69fcc035482b234cfd571954d046f0ca954a1a206db4845ea3835187f15ebd6bdf52f0c51684d803eb0d4ac481f48faf042421f11a209d34149fbd1fe777eb238799054c8cbfbce372255f219f8740838def9bfd02db1a2067abdd721024f0ff4e0b3f4c2fc13bc5bad42d0b7851d456d88d203d15aaa4501a207c9fa136d4413fa6173637e883b6998d32e1d675f88cddff9dcbcf331820f4b81a2067abdd721024f0ff4e0b3f4c2fc13bc5bad42d0b7851d456d88d203d15aaa4501a20af5570f5a1810b7af78caf4bc70a660f0df51e42baf91d4de5b2328de0e83dfc1a20e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b8551a20af5570f5a1810b7af78caf4bc70a660f0df51e42baf91d4de5b2328de0e83dfc1a20e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855210000000000805b40320a494e4645415349424c455220e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855610132e188cf4ca93e7001",
@@ -216,10 +218,9 @@ fn a_recorders_events_are_the_pythons_byte_for_byte() {
 
 #[test]
 fn a_crossings_band_past_64_bits_is_written_in_decimal() {
-    // tracing.py's `_crossing_message` of the same crossings, by their
-    // bytes (scratch/step7d_g/trace_probe.py): a band's bottom or top in
-    // its sint64 where it fits 64 bits, else in decimal in `wide_y0` or
-    // `wide_y1`, the sint64 then 0.
+    // The crossings' recorded bytes: a band's bottom or top in its sint64
+    // where it fits 64 bits, else in decimal in `wide_y0` or `wide_y1`, the
+    // sint64 then 0.
     let crossing = |y0: i128, y1: i128| Crossing {
         owner: "col".into(),
         layer: "m2".into(),

@@ -16,9 +16,8 @@ use request_testing::{junction, object, rect, request, rich, segment};
 
 use super::*;
 
-/// How an entry's outcome reads, as the scratch run writes the Python's:
-/// its result's kind, or its failure, readable and as its message's bytes
-/// in hex.
+/// How an entry's outcome reads: its result's kind, or its failure,
+/// readable and as its message's bytes in hex.
 fn outcome(found: Result<Lowered, Stopped>) -> (String, String) {
     let failure = match found {
         Ok(Lowered::NoRoom) => return ("no_room".into(), String::new()),
@@ -75,9 +74,11 @@ fn gap(nm: i64, free: bool) -> placed::Gap {
 
 #[test]
 fn the_reviews_frames_past_64_bits_are_refused() {
-    // past_64_bits_test.py's `test_the_reviews_requests_are_refused`: the
-    // left frame's shape as far right as 64 bits reach, and the right
-    // frame's, of no row, its edges past 64 bits where its row stands.
+    // Frames side by side: the left frame's shape as far right as 64 bits
+    // reach, and the right frame's, of no row, its edges past 64 bits
+    // where its row stands, each refused where the rules would take the
+    // value, as the request's failure (decisions/authored_routing.md, "The
+    // lowering's requests and its results, ...").
     let why = "frames left and right: their shapes apart by the rules between them";
     let most = i128::from(i64::MAX);
     let mut across = request_testing::frames_rows();
@@ -129,12 +130,11 @@ fn the_reviews_frames_past_64_bits_are_refused() {
     }
 }
 
-/// A review's request on sky130A (past_64_bits_test.py's `_tall_request`):
-/// a wire up m1 from pin p to pin q, `height` nm either side of the
-/// origin, beside metal of its net drawn before the routing 100 nm to its
-/// right, joined to both pins, whose common extent with the wire passes 64
-/// bits where `height` passes 2^62; `transposed`, a wire to the right and
-/// the metal above it.
+/// A request on sky130A: a wire up m1 from pin p to pin q, `height` nm
+/// either side of the origin, beside metal of its net drawn before the
+/// routing 100 nm to its right, joined to both pins, whose common extent
+/// with the wire passes 64 bits where `height` passes 2^62; `transposed`, a
+/// wire to the right and the metal above it.
 fn tall(height: i64, transposed: bool) -> lowering::Request {
     use circuit_rust_proto::ledare::{Netlist, Port, module, port};
     use request_testing::graph::pin::NativeArea;
@@ -205,14 +205,14 @@ fn tall(height: i64, transposed: bool) -> lowering::Request {
 
 #[test]
 fn a_gap_whose_extent_passes_64_bits_reaches_the_pythons_refusal() {
-    // past_64_bits_test.py's `test_a_gap_whose_extent_passes_64_bits`, a
-    // review's: a wire and the metal of its net beside it 100 nm away,
-    // along y and along x, their common extent 2^63 - 8 nm long, within 64
-    // bits, and 1000 nm longer, past them, which the proof takes exactly as
-    // far as the decks' 32 bits, which a first request refuses and past
-    // which a request's room finds none, as the Python's: the wire's
-    // rectangle, (0, -h)-(140, h) or its transpose, in the words of
-    // scratch/step7b/unreached.py's `tall`.
+    // A wire and the metal of its net beside it 100 nm away, along y and
+    // along x, their common extent 2^63 - 8 nm long, within 64 bits, and
+    // 1000 nm longer, past them, which the proof takes exactly as far as
+    // the decks' 32 bits (decisions/authored_routing.md, "The lowering's
+    // requests and its results, ..."): a first request refuses both, and a
+    // request's room finds none. The refusal names the wire's rectangle,
+    // (0, -h)-(140, h) or its transpose, in um; its words are a recorded
+    // value.
     let base = (1_i64 << 62) / 5 * 5;
     for height in [base, base + 500] {
         for transposed in [false, true] {
@@ -273,10 +273,11 @@ fn the_hand_written_drawing_requests_draw_pass_refuses_its_order_of_no_object() 
 
 #[test]
 fn a_grid_that_isnt_positive_is_refused_as_the_rules_are_built() {
-    // lower_test.py's `test_a_grid_that_isnt_positive_is_refused`, the
-    // Python's words: a grid of 0 and of 5 nm below 0 refused, the rules'
-    // error, before anything reads the rules; one of 1 nm, the least that
-    // is positive, taken.
+    // A grid of 0 and of 5 nm below 0 refused, the rules' error, before
+    // anything reads the rules, as no PDK has such a grid and no length
+    // snaps to one of 0 (decisions/authored_routing.md, "The lowering's
+    // requests and its results, ..."); one of 1 nm, the least that is
+    // positive, taken.
     let with_grid = |grid: i64| {
         let mut m = rich("gf180mcuD");
         m.rules.get_or_insert_default().grid_nm = grid;
@@ -302,12 +303,12 @@ fn a_grid_that_isnt_positive_is_refused_as_the_rules_are_built() {
 
 #[test]
 fn a_failure_or_a_decision_that_its_message_cant_hold_is_refused() {
-    // messages.py's `_constraint_unheld` and passes.py's `_decision`, as
-    // keep_off_test.py holds them: a crossing whose band, from its row,
-    // passes the 64 bits in which a message holds it, and a conflict's row
-    // whose bound passes them (the keep-off's `unheld`), refused where the
-    // failure or the decision would hold them, in their order; within the
-    // 64 bits, the failure as it is.
+    // A crossing whose band, from its row, passes the 64 bits in which a
+    // message holds it, and a conflict's row whose bound passes them (the
+    // keep-off's `unheld`), refused where the failure (`failed`) or the
+    // decision (`decision`) would hold them, in the order in which the
+    // message takes them, as messages.py's `_constraint_unheld` refuses
+    // them; within the 64 bits, the failure as it is.
     let crossing = |y1: i128| Crossing {
         owner: "col".into(),
         layer: "m2".into(),
@@ -1078,11 +1079,11 @@ mod rooms {
 
 #[test]
 fn a_drawings_single_cuts_are_held_to_the_single_cut_pass() {
-    // `_drew` on proofs_tests.rs's hand-made drawing on sky130A, via v's one
-    // cut joining a's m1 and m2: where the single-cut pass's targets count
-    // v, it is drawn as it is; where they don't, the Python's fault of
-    // `check_single_cuts` (scratch/step7b/probe.py's `single_cuts_cases`),
-    // which the drawing raises before what statements of cuts name.
+    // `drew_checked` on proofs_tests.rs's hand-made drawing on sky130A, via
+    // v's one cut joining a's m1 and m2: where the single-cut pass's targets
+    // count v, it is drawn as it is; where they don't, a fault of the
+    // lowering's own (`proofs::check_single_cuts`), which the drawing
+    // raises before what statements of cuts name.
     let mut m = request_testing::first("sky130A");
     m.placed.get_or_insert_default().shapes.clear();
     let req = request(&m);
@@ -1157,13 +1158,13 @@ fn a_drawings_single_cuts_are_held_to_the_single_cut_pass() {
 
 #[test]
 fn a_conflict_whose_text_cant_be_written_ends_the_rooms_builds_and_is_the_refusal() {
-    // Where a room's build meets it (`room_failed`: `_build`,
-    // `_single_room`; `crossings_failed`: `_discovery_crossings`, whose
-    // single-cut pass solves), or the room's search (`room_stopped`,
-    // least_gaps_tests.rs's chain), it ends the entry: the refusal in its
-    // words, of kind REQUEST, where any other refusal gives none, as
-    // room_of_test.py's `UnwritableTest` and lower_test.py hold the
-    // Python's.
+    // Where a room's build meets it (`room_failed`: `build`, `single_room`;
+    // `crossings_failed`: `discovery_crossings`, whose single-cut pass
+    // solves), or the room's search (`room_stopped`, least_gaps_tests.rs's
+    // chain), it ends the entry: the refusal in its words, of kind
+    // REQUEST, where any other refusal gives none, as nothing recovers from
+    // it (proposals/done/lowering_in_rust.md, "Exactness"); room_of_test.py's
+    // `UnwritableTest` holds what the caller's side says of it.
     let said = "a conflict's factors add up to an excess past a float's range in um, in which \
                 its text says it";
     let refused = || refused(said.into());
@@ -3178,15 +3179,15 @@ mod program_boundaries {
 
     #[test]
     fn needed_room_refuses_a_grid_that_isnt_positive_before_it_reads_the_rows() {
-        // lower_test.py's grids of 0 and of 5 nm below 0, sent through
-        // needed_room's entry, which builds its rules (`rules`) first: each
-        // refused in the rules' words, the descriptor's name, sky130A, and
-        // the grid as given; with no event, as nothing was built or solved
-        // before the refusal; and ahead of the alike check, which refuses a
-        // backwards alike (`backwards_alike`) only once the rules are taken.
-        // Rules built without the grid's check would give the alike's
-        // refusal, or with no alike go on to build the stack's room on that
-        // grid; a check after the build would leave its events.
+        // Grids of 0 and of 5 nm below 0, sent through needed_room's entry,
+        // which builds its rules (`rules`) first: each refused in the rules'
+        // words, the descriptor's name, sky130A, and the grid as given; with
+        // no event, as nothing was built or solved before the refusal; and
+        // ahead of the alike check, which refuses a backwards alike
+        // (`backwards_alike`) only once the rules are taken. Rules built
+        // without the grid's check would give the alike's refusal, or with no
+        // alike go on to build the stack's room on that grid; a check after
+        // the build would leave its events.
         for grid in [0, -5] {
             for alike in [true, false] {
                 let mut m = stack();

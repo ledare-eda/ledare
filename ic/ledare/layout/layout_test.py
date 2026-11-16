@@ -1247,7 +1247,7 @@ class StatedValuesTest(unittest.TestCase):
     """A statement's values as a block gives them: its own check refuses
     one whose values its kind can't hold, and `state`'s checks of one
     statement against the others of its call read only those that their
-    own checks pass (proposals/lowering_in_rust.md, Exactness)."""
+    own checks pass (proposals/done/lowering_in_rust.md, Exactness)."""
 
     def setUp(self) -> None:
         pdk = pdk_lib.load("sky130A")

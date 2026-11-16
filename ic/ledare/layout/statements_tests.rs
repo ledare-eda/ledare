@@ -1321,8 +1321,9 @@ fn the_conductors_whose_shares_are_further_apart_than_equal_metal() {
 
 #[test]
 fn shares_of_areas_past_64_and_128_bits_are_the_pythons() {
-    // statements.py's `shares` and `unequal_shares`, from a scratch run of
-    // them (scratch/step7d_g/probe.py): two gates of 2^63 nm2 each, one half
+    // `shares` and `unequal_shares` of areas past 64 and 128 bits, each
+    // share a quotient of ints rounded once, as Python's `/` of ints rounds
+    // (`ints_divide_as_pythons_do`): two gates of 2^63 nm2 each, one half
     // under m1; and a member of three channels of nearly 2^127 nm2 each,
     // 2^128 and more together, half and 12345 nm under m2.
     let members = |found: &[(&str, Vec<Rect>)]| -> Vec<(String, Vec<Rect>)> {

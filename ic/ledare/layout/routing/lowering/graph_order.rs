@@ -1,10 +1,10 @@
 //! The graph's order, the key that breaks the objective's ties
 //! (decisions/authored_routing.md, "The lowering's objective is
 //! lexicographic: ..."), and the native object that holds a shape drawn
-//! before the routing, in Rust (proposals/lowering_in_rust.md, step 5):
-//! graph_order.py's `Places`, `places` and `holder`. A key compares as the
-//! Python's tuple does, its kind first (`Key`, `ShapeKey`), and a rectangle
-//! in its frame is exact past 64 bits, as Python's ints are.
+//! before the routing (`Places`, `places` and `holder`). A key compares by
+//! its kind first, then by its fields in turn (`Key`, `ShapeKey`), and a
+//! rectangle in its frame is exact in i128, as a frame's place may take its
+//! edges past 64 bits.
 
 use std::collections::HashMap;
 
@@ -27,7 +27,7 @@ pub type Edges = (i128, i128, i128, i128);
 /// row's frame and its net's among the schematic's nets.
 pub type NativeKey = (usize, usize, Edges, usize);
 
-/// An object's key (`Places.of`): a graph object's, by its place in the
+/// An object's key (`Places::of`): a graph object's, by its place in the
 /// graph's lists; a native object's; or, after both, the name of what
 /// neither holds.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -37,7 +37,7 @@ pub enum Key {
     Other(String),
 }
 
-/// A shape's key (`Places.shape`): a routing shape's, its owner's key and
+/// A shape's key (`Places::shape`): a routing shape's, its owner's key and
 /// its layer's place; one drawn before the routing after every routing
 /// shape, by its holder's key, its layer's place, its rectangle in its
 /// holder's frame and its net's place.
@@ -121,7 +121,7 @@ fn in_frame(r: &Rect, dx: i64, dy: i64) -> Edges {
 
 /// A native object's role's place in its key: a row's bound first, then its
 /// rail, its boxes of one net's metal and its contacts' supports, and an
-/// object that no row holds last (`_ROLES`).
+/// object that no row holds last.
 fn role_place(role: Option<Role>) -> usize {
     match role {
         Some(Role::Bound) => 0,
@@ -145,9 +145,8 @@ fn node_name(kind: &Option<Kind>) -> &str {
 }
 
 /// The graph's order for `graph` lowered on `request`'s rows (`places`). Of
-/// names that a list repeats, the last's place is the name's, as a Python
-/// dict's comprehension keeps it; of a layer that the cuts name twice, the
-/// first's.
+/// names that a list repeats, the last's place is the name's; of a layer
+/// that the cuts name twice, the first's.
 pub fn places(request: &Request, graph: &Graph, tech: &Tech) -> Places {
     let mut places = Places::default();
     for (i, n) in graph.nodes.iter().enumerate() {
@@ -156,8 +155,7 @@ pub fn places(request: &Request, graph: &Graph, tech: &Tech) -> Places {
     for (i, s) in graph.segments.iter().enumerate() {
         places.graph.insert(s.name.clone(), graph.nodes.len() + i);
     }
-    // The module's netlist's, none where its body is no netlist, as the
-    // Python's message reads an unset field.
+    // The module's netlist's, none where its body is no netlist.
     if let Some(module::Body::Netlist(netlist)) = &request.circuit.module.body {
         for (i, n) in netlist.nets.iter().enumerate() {
             places.nets.insert(n.clone(), i);
@@ -193,8 +191,8 @@ pub fn places(request: &Request, graph: &Graph, tech: &Tech) -> Places {
 }
 
 /// Where the frame of each of `placed`'s objects stands, x and y, in the
-/// layout's (`_frames_of`): its row's frame's left edge and the row's
-/// offset as placed, or the layout's origin where no row holds it.
+/// layout's: its row's frame's left edge and the row's offset as placed, or
+/// the layout's origin where no row holds it.
 fn frames_of(placed: &Rows) -> HashMap<String, (i64, i64)> {
     let mut frames = HashMap::new();
     for f in &placed.frames {
@@ -223,7 +221,8 @@ pub const UNHELD: &str = "existing geometry";
 /// (`holder`): the smallest whose rectangle contains it, by area, the first
 /// by the native objects' key among those as small, then by name; `UNHELD`
 /// where none does. An area is exact for every rectangle of 64-bit edges,
-/// the product of two spans below 2^64 as u128, as Python's ints are.
+/// the product of two spans below 2^64 in u128, which holds it, so that
+/// two areas compare exactly.
 pub fn holder(objects: &Ordered<String, Object>, rect: &Rect, places: &Places) -> String {
     objects
         .iter()

@@ -1,13 +1,13 @@
-//! What one lowering reads of its graph on its request, in Rust
-//! (proposals/lowering_in_rust.md, step 6): reading.py's `Read`, the graph
+//! What one lowering reads of its graph on its request (`Read`): the graph
 //! checked against the request (proofs' `checked`) and widened (the crate
 //! `widths`), what follows from the graph (graph_rows' runs, tracks and
 //! joined vias), the spacings for `finish` and the spaces that they ask
 //! (the crate `spacings`), and the pins whose native metal meets their
 //! layer's area; and `RowsHeld`, what moves with the request's native rows
-//! (row_places'). Each refusal is the Python's, in its words, the first
-//! that it meets. Its mappings keep their order of insertion, as the
-//! Python's dicts do (`exact::Ordered`).
+//! (row_places'). Each refusal is in the lowering's own words, the first
+//! that it meets. Its mappings keep their order of insertion
+//! (`exact::Ordered`), so that nothing that iterates them depends on a
+//! hash's order (decisions.md, "Results are reproducible, ...").
 
 use std::collections::{BTreeSet, HashMap};
 
@@ -26,9 +26,9 @@ use statements::{Relaxation, Relaxed, Spaced, Stated};
 use tech::Tech;
 
 /// Why a lowering can't read its graph on its request: the lowering's
-/// refusal, in the Python's words (`LayoutError`); the graph's straight
-/// runs in a cycle, a ConstraintError (`run_cycle`); or the rules' error
-/// (`TechError`, or Python's own of the rules' arithmetic, as an overflow;
+/// refusal, in its own words (`LayoutError`); the graph's straight runs in
+/// a cycle, a ConstraintError (`run_cycle`); or the rules' error
+/// (`TechError`, or one of the rules' arithmetic, as a length past 64 bits;
 /// the lowering's rules have a grid of more than 0, the passes' `rules`).
 #[derive(Clone, Debug, PartialEq)]
 pub enum Error {
@@ -124,7 +124,7 @@ pub struct Read<'a> {
 /// placed; each row's and frame's offset, by its variable; the variable of
 /// the row and of the frame of each pin, each object and each shape drawn
 /// before the routing; and the rows' offsets' variables, top to bottom,
-/// with those that the solve decides (`row_places.free_rows`).
+/// with those that the solve decides (`row_places::free_rows`).
 #[derive(Clone, Debug)]
 pub struct RowsHeld<'a> {
     pub placed: Option<&'a Rows>,
@@ -276,18 +276,17 @@ pub fn read<'a>(
     })
 }
 
-/// A rectangle's area, exact for every rectangle of 64-bit edges, as
-/// Python's ints are.
+/// A rectangle's area, exact for every rectangle of 64-bit edges, whose
+/// spans' product may pass 64 bits.
 fn area(rect: &geometry::Rect) -> u128 {
     let span = |low: i64, high: i64| (i128::from(high) - i128::from(low)).unsigned_abs();
     span(rect.x0, rect.x1) * span(rect.y0, rect.y1)
 }
 
 /// The pins of `graph` whose native metal meets their layer's area, each
-/// with its layer, of those that ask for it (`_native_area`): a rectangle
-/// drawn before the routing on the pin's net and layer that contains its
-/// terminal and meets the area; refused where a pin needs it and none
-/// does.
+/// with its layer, of those that ask for it: a rectangle drawn before the
+/// routing on the pin's net and layer that contains its terminal and meets
+/// the area; refused where a pin needs it and none does.
 fn native_area(
     tech: &Tech,
     graph: &Graph,

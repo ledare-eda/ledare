@@ -1,7 +1,7 @@
 //! The native rows, a shape and an object from their messages
-//! (rows/placed.proto, cell.proto), as rows_messages.py's `rows_of_message`,
-//! `shape_of_message` and `object_of_message` decode them, with their
-//! refusals in the Python's words and order: a gap, an alignment, a
+//! (rows/placed.proto, cell.proto), as rows_messages.py's
+//! `rows_of_message`, `shape_of_message` and `object_of_message` decode
+//! them, with their refusals in its words and order: a gap, an alignment, a
 //! contact's kind, an object's role or a shape's source of no value; an
 //! empty rectangle; a shape's index outside `shapes`; and a name, or a
 //! shape, that a mapping holds twice. It reads no field against another:
@@ -288,7 +288,8 @@ fn reach_of(m: &view::Reach) -> Reach {
 }
 
 /// A gap (`_gap_of`): refused where it is neither, or at least a length
-/// below 0, in the words of `placed`'s `Gap::at_least`, Python's `AtLeast`'s.
+/// below 0, in the words of `placed`'s `Gap::at_least`, which
+/// rows/placed.py's `AtLeast` raises too.
 fn gap_of(m: &view::Gap) -> Result<Gap, String> {
     use view::gap::Gap as G;
     match &m.gap {

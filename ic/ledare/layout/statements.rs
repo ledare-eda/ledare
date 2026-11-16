@@ -1,5 +1,5 @@
 //! The statements that a layout states, and the checks of them that the
-//! routing lowering calls, as statements.py writes them (proposals/
+//! routing lowering calls, as statements.py writes them (proposals/done/
 //! lowering_in_rust.md, "Helpers outside the package"): what is wrong with
 //! a statement as written (`stated_problem`), with one stated in a block
 //! (`block_width_problem`, `block_same_metal_problem`, `spaced_from_shield`,
@@ -11,7 +11,7 @@
 //! shares are further apart than equal metal allows (`unequal_shares`);
 //! and how a cell's shapes break the statements that shield a net
 //! (`unshielded_columns`). Canonical Rust, which layout.py, techniques.py,
-//! the routing's authoring and the pictures call at the port's swap.
+//! the routing's authoring and the pictures call through `_core`.
 //!
 //! The checks read [`Stated`], records that mirror statements.py's, each
 //! field typed and each word of a fixed set an enum, rather than
@@ -43,9 +43,8 @@
 //!
 //! Of another net's column between a shielded column and its shield whose
 //! net's name or layer's holds a space, which a circuit's validation
-//! refuses of a net, the shields' check refuses the cell in both languages,
-//! in the same words (`_with_a_space`), where the Python split its own description
-//! of the stretch by spaces and raised a bare `ValueError`.
+//! refuses of a net, the shields' check refuses the cell, a `LayoutError`
+//! in its own words (`with_a_space`).
 
 use std::any::Any;
 use std::collections::{BTreeMap, BTreeSet};
@@ -2628,7 +2627,7 @@ pub struct Pin<'a> {
 /// give: the rules' or a drawing's error, as the Python raises them, or its
 /// refusal, a `LayoutError`, of another net's column between a shielded
 /// column and its shield whose net's name or layer's holds a space
-/// (`_with_a_space`).
+/// (`with_a_space`).
 #[derive(Clone, Debug, PartialEq)]
 pub enum Unshielded {
     Draw(DrawError),
@@ -2664,7 +2663,7 @@ impl fmt::Display for Unshielded {
 /// and that shield metal joined to the shield net's tap rail or its pin. A
 /// shielded net without a column is a problem too. Refused where another
 /// net's column between a shielded column and its shield is of a net or on
-/// a layer whose name holds a space (`_with_a_space`).
+/// a layer whose name holds a space (`with_a_space`).
 pub fn unshielded_columns(
     tech: &Tech,
     shapes: &[Shape<'_>],
@@ -2879,9 +2878,7 @@ fn unshielded(
 
 /// The refusal of another net's column between a shielded `column` and its
 /// shield where that net's name or its layer's holds a space, which a
-/// circuit's validation refuses of a net (`_with_a_space`): where the Python told
-/// its stretches apart by their words, which such a name can't keep apart,
-/// it raised a bare ValueError.
+/// circuit's validation refuses of a net.
 fn with_a_space(
     column: &str,
     n: &str,

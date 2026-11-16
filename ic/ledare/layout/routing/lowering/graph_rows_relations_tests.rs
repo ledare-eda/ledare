@@ -1,15 +1,16 @@
 //! Run-area optima derived from end-pad unions, the cell's top and bottom
-//! edges derived from the top and the bottom row's offsets, and parity
-//! checks of graph_rows.py's relations: the correspondences
-//! and their refusals, the reaching ends' pulls, the anchors of rails and
-//! exports, the landings that the rules keep from their tracks' cuts, the
-//! runs' least lengths, the cell's edges by the pads, the options, the rows
-//! and the frames and the three refusals of a request that the edges can't
-//! read, the orders' differences with their refusals, and the accesses'
-//! bounds in their lanes with theirs, on the hand-written request's edits on
-//! both PDKs. Each case's answer is written as text, as
-//! scratch/vias/probe.py writes the Python's on the same inputs; a case's
-//! header is `--`.
+//! edges derived from the top and the bottom row's offsets, and the
+//! relations' recorded answers: the correspondences and their refusals, the
+//! reaching ends' pulls, the anchors of rails and exports, the landings
+//! that the rules keep from their tracks' cuts, the runs' least lengths,
+//! the cell's edges by the pads, the options, the rows and the frames and
+//! the three refusals of a request that the edges can't read, the orders'
+//! differences with their refusals, and the accesses' bounds in their lanes
+//! with theirs, on the hand-written request's edits on both PDKs. Each
+//! case's answer is written as text, each difference and row with its
+//! reason and names, in their order, and compared with the recorded text,
+//! so that a change that moves one changes what the relations state, their
+//! order or their reasons' words; a case's header is `--`.
 
 use std::collections::BTreeSet;
 
@@ -133,7 +134,7 @@ fn terminals_of(r: &Request) -> Ordered<String, Shape> {
 }
 
 // ---------------------------------------------------------------------------
-// The text of the answers, as the probe writes the Python's.
+// The text of the answers.
 
 fn w(d: &Wide) -> String {
     format!(
@@ -197,7 +198,7 @@ fn failure(e: &Error) -> String {
     }
 }
 
-/// `lines` against the Python's `expected`, line by line.
+/// `lines` against the recorded `expected`, line by line.
 fn check(lines: &[String], expected: &str) {
     let found = lines.join("\n");
     if found != expected {
@@ -239,7 +240,7 @@ fn corr(
     }
 }
 
-/// The probe's `correspondence_graph`: pins pa, pb and pc (an odd edge),
+/// The correspondences' cases' graph: pins pa, pb and pc (an odd edge),
 /// junctions a, b and s, boundaries on each side, and `which`'s
 /// correspondences.
 fn correspondence_graph(m: &mut Message_, which: &str) {
@@ -587,7 +588,7 @@ fn a_runs_least_length_meets_its_area_with_its_ends_pads() {
 // ---------------------------------------------------------------------------
 // The cell's edges.
 
-/// The probe's `edges_request`: the hand-written request with boundaries on
+/// The edges' cases' request: the hand-written request with boundaries on
 /// each side and two junctions, its native rows the hand-written ones where
 /// `frames`, with a frame of no row where `empty_frame`, their shapes
 /// drawn but where `undrawn`, its shapes none where not `shapes`, and the
@@ -1289,9 +1290,9 @@ fn an_accesss_landing_is_bounded_by_the_native_metal_in_its_lane() {
 }
 
 // ---------------------------------------------------------------------------
-// The Python's answers.
+// The recorded answers.
 
-/// What the Python's `correspondences` gives on these cases (scratch/vias/probe.py).
+/// What `correspondences` gives on these cases, recorded.
 const CORRESPONDENCES: &str = r#"--
 edges:
   a.y -> b.y 0 'cm: mirror_x a, b alike in y' [a, b] 'cm'
@@ -1447,7 +1448,7 @@ sums:
 objective: 
 extent: "#;
 
-/// What the Python's `reach` gives on these cases (scratch/vias/probe.py).
+/// What `reach` gives on these cases, recorded.
 const REACH: &str = r#"pulls $reach.c1.ra.rb, $reach.c2.rc.p, $reach.c2.rc.p
 edges:
 sums:
@@ -1460,7 +1461,7 @@ sums:
 objective: $reach.c1.ra.rb=4, $reach.c2.rc.p=2
 extent: "#;
 
-/// What the Python's `anchors` gives on these cases (scratch/vias/probe.py).
+/// What `anchors` gives on these cases, recorded.
 const ANCHORS: &str = r#"--
 r x 833 r: at the right end of tap.rail, which c continues
 r y -401 r: at the right end of tap.rail, which c continues
@@ -1476,7 +1477,7 @@ r y -401 r: at the left end of tap.rail, which d continues
 left y -400 left: a's pin at the cell's left edge, where the parameters state it, y = -0.4 um
 right y 400 right: b's pin at the cell's right edge, where the parameters state it, y = 0.4 um"#;
 
-/// What the Python's `unstacked` gives on these cases (scratch/vias/probe.py).
+/// What `unstacked` gives on these cases, recorded.
 const UNSTACKED: &str = r#"--
 stacked
 --
@@ -1508,7 +1509,7 @@ LayoutError: L: gf180mcuD's rules keep via2 0.26 um from via1, so this landing's
 --
 stacked"#;
 
-/// What the Python's `least_length` gives on these cases (scratch/vias/probe.py).
+/// What `least_length` gives on these cases, recorded.
 const LEAST_LENGTH: &str = r#"sky130A m2 True 140: 343
 sky130A m2 False 140: 5
 sky130A m1 True 140: 155
@@ -1520,7 +1521,7 @@ gf180mcuD m1 True 140: 590
 gf180mcuD m3 True 300: 15
 gf180mcuD m2 True 280: 5"#;
 
-/// What the Python's `edges` gives on these cases (scratch/vias/probe.py).
+/// What `edges` gives on these cases, recorded.
 const EDGES: &str = r#"--
 edges:
   bb.x -> $right 70 "bb within the cell's right edge" [bb] ''
@@ -1996,7 +1997,7 @@ sums:
 objective: 
 extent: "#;
 
-/// What the Python's `access_bounds` gives on these cases (scratch/vias/probe.py).
+/// What `access_bounds` gives on these cases, recorded.
 const ACCESS_BOUNDS: &str = r#"--
 $zero -> L.y -720 'acc: access above native m1 (x) (-1.105, -1.3)-(-1.05, -1.2) um' [acc]
 L.y -> $zero -1120 'acc: access below native m1 (w) (-1.15, 1.6)-(-0.95, 1.7) um' [acc]
@@ -2066,7 +2067,9 @@ UnspecifiedGeometry: acc: native m1 (y) (-1.15, 0)-(-1.1, 0.1) um obstructs the 
 
 // ---------------------------------------------------------------------------
 // Values past 64 bits, refused where a 64-bit type takes them, each on both
-// sides of its boundary, in the words of past_64_bits_test.py.
+// sides of its boundary: restrictions of the input
+// (decisions/authored_routing.md, "The lowering's requests and its results,
+// ... are messages ...").
 
 const MOST: i128 = i64::MAX as i128;
 const LEAST: i128 = i64::MIN as i128;
@@ -2091,8 +2094,8 @@ fn the_reviews_orders_of_objects_at_either_end_of_64_bits_are_refused() {
     // Two fixed, layerless objects, A at the low end of 64 bits and B at the
     // high, ordered either way, kept the grid's space apart (no segment, so
     // the layerless space is the grid's): the order that holds whatever the
-    // coordinates, which the Python dropped, and the one that can't hold,
-    // each refused where the Constraints would hold it.
+    // coordinates and the one that can't hold, each refused where the
+    // Constraints would hold it, before they hold or drop it.
     let tech = tech("sky130A");
     let objects = ordered(vec![
         (

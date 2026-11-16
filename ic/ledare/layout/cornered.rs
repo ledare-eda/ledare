@@ -6,7 +6,7 @@
 //! and keeps the edge pairs whose edges, projected on each other, overlap
 //! by nothing, each by its two nearest ends. Canonical Rust, which
 //! connectivity.py's `cornered` calls through `_core`, for `finish` and
-//! the lowering (proposals/lowering_in_rust.md, "Helpers outside the
+//! the lowering (proposals/done/lowering_in_rust.md, "Helpers outside the
 //! package"). It gives
 //! Python's `sorted(set(...))` of its `Cornered`s, distances and order
 //! included, as the DRC decks, which run KLayout, would flag them, and its

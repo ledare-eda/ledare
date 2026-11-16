@@ -1,13 +1,16 @@
-//! The arrays' rule in the one solve, in Rust (proposals/lowering_in_rust.md,
-//! step 7): array_rule.py, the pairs of vias that it holds apart, selected
-//! in the decide pass's discovery problem (`selected`), and the checks of
-//! the drawn cuts that the PDK's decks would read as an array
-//! (`check_clusters`, and the test-only `unspaced_arrays`), on the crate
-//! `raster`'s closing. It compares the distance between two cuts with a
-//! space by their squares, exactly, as the Python does; its proofs of two
-//! vias apart are the differences' and the metric's (`proofs::separated`),
-//! in the Python's order, as each bound that the metric solves for is an
-//! event of its trace.
+//! The arrays' rule in the one solve (decisions/authored_routing.md, "Where
+//! the lowering's cuts, with those drawn before the routing, make a cluster
+//! ..."): the pairs of vias that it holds apart, selected in the decide
+//! pass's discovery problem (`selected`), and the checks of the drawn cuts
+//! that the PDK's decks would read as an array (`check_clusters`, and the
+//! test-only `unspaced_arrays`), on the crate `raster`'s closing. It
+//! compares the distance between two cuts with a space by their squares, in
+//! integers, exactly, as a root in floats would round where the two are
+//! equal; its proofs of two vias apart are the differences' and the
+//! metric's (`proofs::separated`), in a stated order, as each bound that
+//! the metric solves for is an event of its trace and adds to the work
+//! that its budget sums in order (proposals/done/lowering_in_rust.md,
+//! "Exactness").
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
@@ -60,9 +63,9 @@ impl From<graph_rows::Error> for Error {
     }
 }
 
-/// How far apart two cuts are along x and along y (`_cut_gaps`): negative
-/// along an axis where they overlap, so that they face each other across
-/// the other; exact.
+/// How far apart two cuts are along x and along y: negative along an axis
+/// where they overlap, so that they face each other across the other;
+/// exact.
 fn cut_gaps(a: &Rect, b: &Rect) -> (i128, i128) {
     let w = i128::from;
     (
@@ -80,7 +83,7 @@ fn nearer(a: &Rect, b: &Rect, space: i64) -> bool {
 }
 
 /// Whether `layer` is a cut layer whose array the descriptor describes
-/// (`Cut.array_reach_nm`), but contacts (`_arrayed`).
+/// (`Cut.array_reach_nm`), but contacts.
 fn arrayed(tech: &Tech, layer: &str) -> bool {
     tech.is_cut(layer)
         && layer != "contact"
@@ -94,14 +97,13 @@ fn cut_of<'a>(tech: &'a Tech, layer: &str) -> &'a Cut {
 
 /// The pairs of `rects`, cuts of `cut`'s layer, by their places, that stand
 /// at most its array's reach apart either way, each pair once, the lower
-/// place first (`_within`), in the Python's order: by cell, as first met,
-/// then by neighbour. Refused where a reach below 0 cancels the cuts' size,
-/// as the cells would be 0 nm across, before it divides by them, where the
-/// Python divided by zero.
+/// place first, in a stated order: by cell, as first met, then by
+/// neighbour. Refused where a reach below 0 cancels the cuts' size, as the
+/// cells would be 0 nm across, before it divides by them.
 fn within(rects: &[Rect], cut: &Cut) -> Result<Vec<(usize, usize)>, Error> {
     let reach = cut.array_reach_nm;
-    // Cuts at most the reach apart stand in neighbouring cells, exact, as
-    // the Python's int: the reach and the size may pass 64 bits together.
+    // Cuts at most the reach apart stand in neighbouring cells, in i128:
+    // the reach and the size may pass 64 bits together.
     let cell = i128::from(reach) + i128::from(cut.size_nm);
     if !rects.is_empty() && cell == 0 {
         return Err(Error::Layout(format!(
@@ -139,8 +141,8 @@ fn within(rects: &[Rect], cut: &Cut) -> Result<Vec<(usize, usize)>, Error> {
     Ok(pairs)
 }
 
-/// The union of `pairs` over `count` members, by the Python's path-halving
-/// union-find, each member's root.
+/// The union of `pairs` over `count` members, by a union-find with path
+/// halving, each member's root.
 fn roots(count: usize, pairs: &[(usize, usize)]) -> Vec<usize> {
     let mut parent: Vec<usize> = (0..count).collect();
     fn root(parent: &mut [usize], mut i: usize) -> usize {
@@ -177,16 +179,16 @@ fn spans(rects: &[Rect], members: &[usize]) -> (i128, i128) {
 /// A rectangle's edges, x0, y0, x1 and y1.
 type Edges = (i64, i64, i64, i64);
 
-/// A rectangle's key in Python's order of `Rect`s: x0, y0, x1, y1.
+/// A rectangle's edges as a key, x0, y0, x1, y1, in the order in which
+/// `Rect`s compare.
 fn key(r: &Rect) -> Edges {
     (r.x0, r.y0, r.x1, r.y1)
 }
 
 /// `rects`, cuts of `cut`'s layer drawn before the lowering, by their
 /// places, in the groups that stand at most its array's reach apart either
-/// way, transitively (`_groups`): each group in the order of its places,
-/// the groups in the order of their first's rectangle; refused as
-/// [`within`] refuses.
+/// way, transitively: each group in the order of its places, the groups
+/// in the order of their first's rectangle; refused as [`within`] refuses.
 fn groups(rects: &[Rect], cut: &Cut) -> Result<Vec<Vec<usize>>, Error> {
     let found = roots(rects.len(), &within(rects, cut)?);
     let mut groups: Vec<Vec<usize>> = components(&found)
@@ -198,8 +200,7 @@ fn groups(rects: &[Rect], cut: &Cut) -> Result<Vec<Vec<usize>>, Error> {
 }
 
 /// Whether two of `rects`, cuts of `cut`'s layer, stand nearer than its
-/// array's space corner to corner (`_crowded`); refused as [`within`]
-/// refuses.
+/// array's space corner to corner; refused as [`within`] refuses.
 fn crowded(rects: &[Rect], cut: &Cut) -> Result<bool, Error> {
     Ok(within(rects, cut)?
         .iter()
@@ -207,7 +208,7 @@ fn crowded(rects: &[Rect], cut: &Cut) -> Result<bool, Error> {
 }
 
 /// Each of `before`, cuts drawn before the lowering on a layer whose array
-/// the descriptor describes, named for its group there (`_named_before`).
+/// the descriptor describes, named for its group there.
 fn named_before(tech: &Tech, before: &[Shape]) -> Result<Vec<(String, Shape)>, Error> {
     let mut by: BTreeMap<String, Vec<&Shape>> = BTreeMap::new();
     for shape in before {
@@ -235,9 +236,9 @@ fn named_before(tech: &Tech, before: &[Shape]) -> Result<Vec<(String, Shape)>, E
     Ok(named)
 }
 
-/// One layer's cuts as the PDK's decks read them (`_Read`): the pairs at
-/// most the reach apart either way, each cut's cluster, and the clusters
-/// that hold an array.
+/// One layer's cuts as the PDK's decks read them: the pairs at most the
+/// reach apart either way, each cut's cluster, and the clusters that hold
+/// an array.
 struct Read {
     pairs: Vec<(usize, usize)>,
     cluster: Vec<usize>,
@@ -245,8 +246,8 @@ struct Read {
 }
 
 /// The refusal of `cuts` cuts of `layer` closed by `half` on a raster past
-/// the squares that it takes (`raster::MOST_SQUARES`), or by a half below 0,
-/// in the Python's words (`_closing`).
+/// the squares that it takes (`raster::MOST_SQUARES`), or by a half below
+/// 0.
 fn unbounded(layer: &str, cuts: usize, half: i64, refused: raster::Refused) -> Error {
     let raster = match refused {
         raster::Refused::Unbounded(raster) => raster,
@@ -267,9 +268,9 @@ fn unbounded(layer: &str, cuts: usize, half: i64, refused: raster::Refused) -> E
     ))
 }
 
-/// `rects`, cuts of `cut`'s layer, as the PDK's decks read them (`_read`);
-/// refused where a cluster's closing would pass the raster's squares, or
-/// grow its cuts by half a reach below 0.
+/// `rects`, cuts of `cut`'s layer, as the PDK's decks read them; refused
+/// where a cluster's closing would pass the raster's squares, or grow its
+/// cuts by half a reach below 0.
 fn read(rects: &[Rect], cut: &Cut) -> Result<Read, Error> {
     let n = i128::from(cut.array_cuts);
     let (reach, extent) = (cut.array_reach_nm, i128::from(cut.array_extent_nm));
@@ -282,7 +283,9 @@ fn read(rects: &[Rect], cut: &Cut) -> Result<Read, Error> {
             continue;
         }
         let inner: Vec<Rect> = members.iter().map(|&i| rects[i]).collect();
-        // Python's `reach // 2`, which floors, as a reach below 0 may be.
+        // Half the reach, rounded down (floored), so that a reach below 0
+        // halves below 0, -1 to -1, which the raster refuses, where
+        // truncation would close by 0.
         let half = floor_div(reach, 2);
         let of = raster::closed(&inner, half)
             .map_err(|raster| unbounded(&cut.name, inner.len(), half, raster))?;
@@ -305,14 +308,14 @@ fn read(rects: &[Rect], cut: &Cut) -> Result<Read, Error> {
 }
 
 /// The gaps that the arrays' rule asks between two vias on a layer, by the
-/// layer and the vias, exact, as the Python's int: a grid step past the
-/// reach may pass 64 bits.
+/// layer and the vias, exact, in i128: a grid step past the reach may pass
+/// 64 bits.
 pub type Asked = Ordered<(String, BTreeSet<String>), i128>;
 
 /// The gaps that `cuts`, each with its via's name, or for one drawn before
 /// the lowering its group's (`before`), ask between vias where the
-/// descriptor says how the PDK's decks read cuts as one array
-/// (`_cluster_gaps`); refused as the reading refuses (`read`).
+/// descriptor says how the PDK's decks read cuts as one array; refused as
+/// the reading refuses (`read`).
 fn cluster_gaps(
     tech: &Tech,
     cuts: &[(String, Shape)],
@@ -369,9 +372,9 @@ fn cluster_gaps(
 }
 
 /// The pairs of `rects`, cuts of `cut`'s layer, by their places, that the
-/// PDK's decks read in an array under its space (`_decks`); refused where a
-/// cluster's closing would pass the raster's squares, or grow its cuts by
-/// half a reach below 0.
+/// PDK's decks read in an array under its space; refused where a cluster's
+/// closing would pass the raster's squares, or grow its cuts by half a
+/// reach below 0.
 fn decks(tech: &Tech, rects: &[Rect], cut: &Cut) -> Result<BTreeSet<(usize, usize)>, Error> {
     let n = i128::from(cut.array_cuts);
     let (space, reach) = (cut.array_space_nm, cut.array_reach_nm);
@@ -392,7 +395,7 @@ fn decks(tech: &Tech, rects: &[Rect], cut: &Cut) -> Result<BTreeSet<(usize, usiz
             continue;
         }
         let inner: Vec<Rect> = members.iter().map(|&i| rects[i]).collect();
-        // Python's `reach // 2`, which floors, as a reach below 0 may be.
+        // Half the reach, rounded down (floored), as in `read`.
         let half = floor_div(reach, 2);
         let closing = raster::closing(&inner, half, &[core, narrow])
             .map_err(|raster| unbounded(&cut.name, inner.len(), half, raster))?;
@@ -445,10 +448,9 @@ fn decks(tech: &Tech, rects: &[Rect], cut: &Cut) -> Result<BTreeSet<(usize, usiz
 /// Where the PDK's decks would read `cuts`, with those drawn `before` them,
 /// as an array under its space, as they read it (`unspaced_arrays`): each
 /// layer's two cuts that they hold nearer than its space that `before`
-/// alone don't make so, with how far apart they stand. The soundness
-/// test's, which the swap moves here. Refused as the decks' reading refuses
-/// (`decks`), the cuts with those drawn before first, as the Python reads
-/// them.
+/// alone don't make so, with how far apart they stand: the soundness
+/// test's reading. Refused as the decks' reading refuses (`decks`), which
+/// reads the cuts drawn before first.
 pub fn unspaced_arrays(
     tech: &Tech,
     cuts: &[Shape],
@@ -493,8 +495,7 @@ pub fn unspaced_arrays(
     Ok(problems)
 }
 
-/// A footprint's rectangle about its variables (`_offsets`), as its four
-/// offsets, exact.
+/// A footprint's rectangle about its variables, as its four offsets, exact.
 fn offsets(f: &Footprint) -> [i128; 4] {
     [f.x0.offset, f.y0.offset, f.x1.offset, f.y1.offset]
 }
@@ -517,7 +518,7 @@ fn nearer_wide(a: [i128; 4], b: [i128; 4], space: i64) -> bool {
 }
 
 /// Whether a via's `cuts` on a layer, at its point, stand nearer than an
-/// array's `space` among themselves (`_tight`).
+/// array's `space` among themselves.
 fn tight(cuts: &[Footprint], space: i64) -> bool {
     cuts.iter().enumerate().any(|(k, a)| {
         cuts[k + 1..].iter().any(|b| {
@@ -529,10 +530,11 @@ fn tight(cuts: &[Footprint], space: i64) -> bool {
 }
 
 /// The pairs of `vias`, each a via's cuts on one cut layer, that the
-/// arrays' rule holds there (`_arrays_near`), those of `drawn` groups of
-/// cuts drawn before the routing, which stand where they are, an array
-/// those of `drawn_arrays` alone. Each proof of two apart in the Python's
-/// order.
+/// arrays' rule holds there, those of `drawn` groups of cuts drawn before
+/// the routing, which stand where they are, an array those of
+/// `drawn_arrays` alone. Each proof of two apart in a stated order, as the
+/// metric's trace and its work read it: each array, by name, against each
+/// via as first met, then each two vias whose cuts make a block, by name.
 fn arrays_near<S: Solver + Clone>(
     tech: &Tech,
     constraints: &mut Constraints<S>,
@@ -592,8 +594,7 @@ fn arrays_near<S: Solver + Clone>(
         .collect();
     arrays.extend(drawn_arrays.iter().cloned());
     let boxes: HashMap<&String, Footprint> = vias.iter().map(|(v, fs)| (v, boxed(v, fs))).collect();
-    // Exact, as the Python's int: the reach and the grid may pass 64 bits
-    // together.
+    // In i128: the reach and the grid may pass 64 bits together.
     let space = i128::from(reach) + i128::from(tech.grid());
     let near = |constraints: &mut Constraints<S>, a: &String, b: &String| {
         proofs::separated(constraints, &boxes[a], &boxes[b], space, None).map(|apart| !apart)
@@ -615,7 +616,8 @@ fn arrays_near<S: Solver + Clone>(
             }
         }
     }
-    // The Python's union-find joins `b`'s root under `a`'s.
+    // The blocks that can stand within the reach of each other,
+    // transitively, joined by a union-find with path halving.
     let mut parent: Vec<usize> = (0..small.len()).collect();
     fn root(parent: &mut [usize], mut v: usize) -> usize {
         while parent[v] != v {
@@ -643,10 +645,10 @@ fn arrays_near<S: Solver + Clone>(
 }
 
 /// The pairs of vias that the arrays' rule holds apart, selected before
-/// the solve (`_array_rule`), on each cut layer whose array the descriptor
-/// describes, with the cuts drawn before the routing (`before`, each where
-/// it moves with its row and its frame, with its shape) as vias of their
-/// own, a group each.
+/// the solve, on each cut layer whose array the descriptor describes, with
+/// the cuts drawn before the routing (`before`, each where it moves with
+/// its row and its frame, with its shape) as vias of their own, a group
+/// each.
 fn array_rule<S: Solver + Clone>(
     tech: &Tech,
     constraints: &mut Constraints<S>,
@@ -798,11 +800,13 @@ pub fn selected<S: Solver + Clone>(
 
 /// A gap a grid step past a layer's arrays' reach that `clustered`, a
 /// pass's selection, holds past the 64 bits in which its message holds it,
-/// refused (`gaps_held`), in the Python's words: where the pass's discovery
-/// holds it, which a decision and a drawing carry (assembly's
-/// `orders_opened`), after the orders that the rule holds are stated and
-/// those that the graph leaves open completed, whose differences the
-/// Constraints refuse past 64 bits first.
+/// refused (`gaps_held`), a restriction of the input
+/// (decisions/authored_routing.md, "The lowering's requests and its
+/// results, ... are messages ..."): where the pass's discovery holds it,
+/// which a decision and a drawing carry (assembly's `orders_opened`), after
+/// the orders that the rule holds are stated and those that the graph
+/// leaves open completed, whose differences the Constraints refuse past 64
+/// bits first.
 pub fn gaps_held(clustered: &Clusters) -> Result<(), Error> {
     for (layer, &(_, past)) in clustered.gaps.iter() {
         if i64::try_from(past).is_err() {

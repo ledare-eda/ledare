@@ -1,21 +1,24 @@
-//! The metric solve in Rust (proposals/lowering_in_rust.md, step 5):
-//! metric.py's `IntegerMetric`, its rows as the native solver takes them,
-//! its three calls (`minimum`, `anchored`, `solve`) and the conflict that an
-//! infeasible solve narrows to, with its certificate (the crate
-//! `certificates`). Each gives what the Python gives: the same values, the
-//! same failures, the same calls of the native solver with the same arrays,
-//! and the same work, added up in the same order.
+//! The metric solve (`IntegerMetric`; decisions/authored_routing.md, "The
+//! metric solve runs CP-SAT, ..."): its rows as the native solver takes
+//! them, its three calls (`minimum`, `anchored`, `solve`) and the conflict
+//! that an infeasible solve narrows to, with its certificate (the crate
+//! `certificates`; "An infeasible lowering reports a conflict: ..."). Its
+//! work, a double, is added up in the order of its solves, against its
+//! budget ("Budget the metric solve's work in CP-SAT's deterministic time
+//! and its conflicts, ..."): the same additions in the same order give the
+//! same bits, so the order of the solves is part of the result
+//! (proposals/done/lowering_in_rust.md, "Exactness").
 //!
-//! The solver is a parameter ([`Solver`]): [`Native`] calls cpsat.h through
-//! the crate `cpsat`, [`Traced`] records each call as a trace's `native`
-//! event holds it, and a test may answer as the Python's tests patch
-//! `_cpsat`. The solver is also told of each metric built ([`Model`]) and
-//! of each of its calls with what it gave ([`Called`]), which a trace
-//! records as tracing.py's hook does, and which the others ignore. A
-//! failure is data ([`Error`]); its text is the Python's, but a conflict's,
-//! which its fields render (the failures' formatter, Python's). Its rows
-//! and its conflict, plain data, are the crate `conflicts`', which it
-//! re-exports.
+//! The solver is a parameter ([`Solver`]), so that another backend could
+//! stand in: [`Native`] calls cpsat.h through the crate `cpsat`, [`Traced`]
+//! records each call as a trace's `native` event holds it (trace.proto),
+//! and a test may answer in the native solver's place. The solver is also
+//! told of each metric built ([`Model`]) and of each of its calls with what
+//! it gave ([`Called`]), which a trace records, and which the others
+//! ignore. A failure is data ([`Error`]), its text composed here
+//! ([`Error::message`]) but for a conflict's, which its fields render, in
+//! Python (metric.py's `Conflict.describe`). Its rows and its conflict,
+//! plain data, are the crate `conflicts`', which it re-exports.
 
 use std::collections::{BTreeSet, HashMap};
 
@@ -32,7 +35,7 @@ pub const BUDGET: f64 = 110.0;
 pub const BINARY: &str = "$binary.";
 
 /// The reason of a bound of the box that the solver's coordinates stand in,
-/// where a conflict needs it (`_BOX`).
+/// where a conflict needs it.
 pub const BOX_REASON: &str = "the box that the metric solver's coordinates stand in";
 
 /// Whether `name` is a binary's: a choice's or another's (`binary`).
@@ -43,7 +46,8 @@ pub fn binary(name: &str) -> bool {
 /// Variables that others determine (`Determined`): the others, and these.
 pub type Determined = (Vec<String>, Vec<String>);
 
-/// What a call of the metric raised, as the Python's exception holds it.
+/// What a call of the metric failed with: each variant a failure's class,
+/// with what it holds.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Error {
     /// A ConstraintError: with a conflict, or without, of its kind and the
@@ -86,10 +90,10 @@ impl Error {
         }
     }
 
-    /// A ConstraintError of `conflict` (`ConstraintError.of`); refused, an
-    /// Unwritable, where its text can't be written
-    /// (`Conflict::unwritable`), as the Python's error refuses it where it
-    /// is made, as it writes its text there.
+    /// A ConstraintError of `conflict` (metric.py's `ConstraintError.of`);
+    /// refused, an Unwritable, where its text can't be written
+    /// (`Conflict::unwritable`), where its error is made, so that no error
+    /// holds one (proposals/done/lowering_in_rust.md, "Exactness").
     pub fn of(conflict: Conflict) -> Error {
         if let Some(why) = conflict.unwritable() {
             return Error::Unwritable(why);
@@ -101,9 +105,8 @@ impl Error {
         }
     }
 
-    /// Its message, as the Python's first argument holds it; None for a
-    /// conflict's, which its fields render (`Conflict.describe`), not yet
-    /// in Rust.
+    /// Its message, the failure's text; None for a conflict's, which its
+    /// fields render, in Python (metric.py's `Conflict.describe`).
     pub fn message(&self) -> Option<String> {
         Some(match self {
             Error::Constraint {
@@ -158,7 +161,8 @@ fn work_limit(what: &str) -> Error {
     ))
 }
 
-/// `a + b - 2 c`; 0 for no terms (`_expression`).
+/// `a + b - 2 c`; 0 for no terms, as metric.py's `_expression` writes
+/// terms.
 fn expression(terms: &[(String, i64)]) -> String {
     let mut words = String::new();
     for (i, (name, k)) in terms.iter().enumerate() {
@@ -212,7 +216,7 @@ pub trait Solver {
 }
 
 /// A metric as built, as a trace's `model` event holds it
-/// (`IntegerMetric.__init__`): its variables, sorted, its rows, its grid,
+/// (`IntegerMetric::new`): its variables, sorted, its rows, its grid,
 /// the binaries of its choices, the variables that others determine, and
 /// the work that it carries in from the metric before it, which
 /// `Constraints::settle` gives it, 0 for any other.
@@ -447,10 +451,10 @@ impl<S: Solver> Solver for Traced<S> {
 }
 
 /// Rows in compressed sparse rows, their bounds and their columns', as the
-/// native solver takes them (`_Arrays`): each row's terms with a name's
-/// coefficients added up, in the order of their first, and those of 0 left
-/// out; NO_UPPER where a row has no upper bound; a binary's column from 0
-/// to 1, any other's free.
+/// native solver takes them: each row's terms with a name's coefficients
+/// added up, in the order of their first, and those of 0 left out; NO_UPPER
+/// where a row has no upper bound; a binary's column from 0 to 1, any
+/// other's free.
 #[derive(Clone, Debug)]
 struct Arrays {
     starts: Vec<i64>,
@@ -468,8 +472,8 @@ impl Arrays {
         let mut starts = vec![0];
         let (mut columns, mut coefficients) = (Vec::new(), Vec::new());
         for row in rows {
-            // In 128 bits, as the Python's ints: a row's coefficients of one
-            // name may pass 64 bits before they cancel.
+            // In 128 bits: a row's coefficients of one name may pass 64
+            // bits before they cancel.
             let mut summed: Vec<(usize, i128)> = Vec::new();
             for (name, k) in &row.terms {
                 let column = index[name.as_str()];
@@ -481,8 +485,7 @@ impl Arrays {
             for (column, k) in summed {
                 if k != 0 {
                     columns.push(i32::try_from(column).expect("a column of 32 bits"));
-                    // Where the sum passes 64 bits, NumPy's int64 raises
-                    // OverflowError, a fault, as this does.
+                    // Where the sum passes 64 bits, this panics, a fault.
                     coefficients
                         .push(i64::try_from(k).expect("Python int too large to convert to C long"));
                 }
@@ -522,9 +525,10 @@ impl Arrays {
         }
     }
 
-    /// The first row that `point` breaks, None where it meets every row
-    /// (`_Arrays.broken`), in 128 bits, where the Python's NumPy adds in
-    /// 64: within the box no row's terms pass 64 bits (cpsat.h).
+    /// The first row that `point` breaks, None where it meets every row,
+    /// exactly, in 128 bits, as every point is checked in exact integers
+    /// (decisions/authored_routing.md, "The metric solve runs CP-SAT,
+    /// ..."); within the box no row's terms pass 64 bits (cpsat.h).
     fn broken(&self, point: &[i64]) -> Option<usize> {
         (0..self.lower.len()).find(|&r| {
             let (from, to) = (self.starts[r] as usize, self.starts[r + 1] as usize);
@@ -538,8 +542,7 @@ impl Arrays {
     }
 }
 
-/// Each of `names` by its place, the last place of one that recurs, as a
-/// Python dict keeps it.
+/// Each of `names` by its place, the last place of one that recurs.
 fn indices(names: &[String]) -> HashMap<&str, usize> {
     names
         .iter()
@@ -548,7 +551,7 @@ fn indices(names: &[String]) -> HashMap<&str, usize> {
         .collect()
 }
 
-/// An objective's columns and costs, those of 0 left out (`_terms`).
+/// An objective's columns and costs, those of 0 left out.
 fn objective_of(terms: &[(String, i64)], index: &HashMap<&str, usize>) -> (Vec<i32>, Vec<i64>) {
     terms
         .iter()
@@ -560,7 +563,7 @@ fn objective_of(terms: &[(String, i64)], index: &HashMap<&str, usize>) -> (Vec<i
         .unzip()
 }
 
-/// `groups` as starts and values (`_csr`).
+/// `groups` as starts and values.
 fn csr(groups: &[Vec<i32>]) -> (Vec<i64>, Vec<i32>) {
     let mut starts = vec![0i64];
     for g in groups {
@@ -588,10 +591,9 @@ pub struct IntegerMetric<S: Solver = Native> {
 }
 
 impl<S: Solver> IntegerMetric<S> {
-    /// The metric of `rows` over `names` (`IntegerMetric.__init__`). Panics
-    /// where a row's variable isn't among `names`, where the Python raises
-    /// KeyError, and where a row's coefficients of one name add up past 64
-    /// bits, where NumPy raises OverflowError.
+    /// The metric of `rows` over `names`. Panics, a fault, where a row's
+    /// variable isn't among `names`, and where a row's coefficients of one
+    /// name add up past 64 bits.
     pub fn new(
         names: &[String],
         rows: Vec<Row>,
@@ -695,7 +697,7 @@ impl<S: Solver> IntegerMetric<S> {
         result
     }
 
-    /// The budget that the solves may still take (`_left`).
+    /// The budget that the solves may still take.
     fn left(&self) -> Result<f64, Error> {
         let left = BUDGET - self.work;
         if left <= 0.0 {
@@ -705,7 +707,7 @@ impl<S: Solver> IntegerMetric<S> {
     }
 
     /// `point` by name, in the names' order, after checking it against
-    /// every row (`_point`).
+    /// every row.
     fn point(&self, point: &[i64]) -> Result<Vec<(String, i64)>, Error> {
         if let Some(broken) = self.arrays.broken(point) {
             return Err(Error::Fault(format!(
@@ -767,7 +769,7 @@ impl<S: Solver> IntegerMetric<S> {
 
     /// Whether a point that meets the rows has `values`, every other
     /// coordinate within half the box (`anchored`): none where a value is
-    /// beyond it, however far, as the Python's int may be.
+    /// beyond it, however far, as a value of 128 bits may be.
     fn anchored_of(&mut self, values: &[(String, i128)]) -> Result<bool, Error> {
         let half = cpsat::BOX / 2;
         if values
@@ -1143,7 +1145,7 @@ impl<S: Solver> IntegerMetric<S> {
     }
 }
 
-/// `row` with the origin, `$zero`, at 0 (`_at_origin`).
+/// `row` with the origin, `$zero`, at 0.
 fn at_origin(row: &Row) -> Row {
     Row {
         terms: row
@@ -1156,7 +1158,7 @@ fn at_origin(row: &Row) -> Row {
     }
 }
 
-/// A row without an upper bound as `_half` keys it: its terms sorted, its
+/// A row without an upper bound as `half` keys it: its terms sorted, its
 /// lower bound and its reason, in 128 bits, as a negation of 64 can pass
 /// them.
 type Half = (Vec<(String, i128)>, i128, String);
@@ -1168,7 +1170,7 @@ fn half(terms: impl Iterator<Item = (String, i128)>, lower: i128, reason: &str) 
 }
 
 /// `rows`, with each pair of opposite differences of one reason as the one
-/// equality that they state, where the first of them was (`_constraints`).
+/// equality that they state, where the first of them was.
 fn constraints(rows: &[Row]) -> Vec<Row> {
     let own = |r: &Row| {
         half(
@@ -1205,9 +1207,9 @@ fn holds_without_terms(row: &Row) -> bool {
     row.lower <= 0 && row.upper.is_none_or(|u| u >= 0)
 }
 
-/// `rows` and their `factors` in the order that reads along them
-/// (`_chain`): from a bound, each next row one that shares a variable with
-/// the last, as a cycle of differences reads.
+/// `rows` and their `factors` in the order that reads along them: from a
+/// bound, each next row one that shares a variable with the last, as a
+/// cycle of differences reads.
 fn chain(rows: Vec<Row>, factors: Option<Vec<BigInt>>) -> (Vec<Row>, Option<Vec<BigInt>>) {
     let terms: Vec<BTreeSet<&str>> = rows
         .iter()

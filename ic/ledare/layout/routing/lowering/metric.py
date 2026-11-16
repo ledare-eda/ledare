@@ -406,13 +406,13 @@ class RoomUnfound(Exception):
 class Unwritable(LayoutError):
     """A conflict whose text can't be written (`Conflict.unwritable`),
     refused where its ConstraintError is made, in its words: a refusal of
-    the request that ends the lowering there, as the bare ValueError or
-    OverflowError that its text raised did, which no handler of the
-    lowering's that goes on from a refusal caught
-    (proposals/lowering_in_rust.md, "Exactness"). So each of them, as a
-    room's search (``except LayoutError``), raises it again, as it raises a
-    WorkLimit again; and the lowering's entries raise it as the LayoutError
-    in its words (passes.rs's `failed`), which a request's result holds
+    the request that ends the lowering there
+    (proposals/done/lowering_in_rust.md, "Exactness"). So each of the
+    lowering's handlers that goes on from a refusal, as a room's search
+    (least_gaps.rs's `unsolved`) and its builds (passes.rs's
+    `room_failed`), raises it again, as it raises a WorkLimit again; and
+    the lowering's entries give it as the LayoutError in its words
+    (passes.rs's `failed`), which a request's result holds
     (lowering.proto's `Refused`, of kind REQUEST) and its caller reads."""
 
 
@@ -440,8 +440,9 @@ class ConstraintError(LayoutError):
 
     Made of a conflict whose text can't be written (`Conflict.unwritable`),
     it raises an Unwritable in its words instead, a refusal of the request
-    that ends the lowering, where its text raised a bare ValueError or
-    OverflowError (proposals/lowering_in_rust.md, "Exactness")."""
+    that ends the lowering, rather than the bare ValueError or OverflowError
+    that writing its text would raise (proposals/done/lowering_in_rust.md,
+    "Exactness")."""
 
     def __init__(
         self,

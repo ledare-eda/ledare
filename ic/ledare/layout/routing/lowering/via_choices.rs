@@ -1,13 +1,16 @@
-//! An open choice, the vias' rooms, before the solve, in Rust (proposals/
-//! lowering_in_rust.md, step 6): via_choices.py, the vias whose cut a
+//! An open choice, the vias' rooms, before the solve
+//! (decisions/authored_routing.md, "The lowering makes room for a second
+//! cut at every via that would make a ..."): the vias whose cut a
 //! connection has alone (`room_targets`), their groups (`mirror_groups`,
-//! `coupled_groups`), the choices of their cuts in the kind's modes and ways
+//! `coupled_groups`; "A via's group follows from the IR by a fixed rule,
+//! ..."), the choices of their cuts in the kind's modes and ways
 //! (`cut_choices`, `one_cut`), and the statements of one and of two cuts
 //! (`stated_vias`, `named_two_cuts`, `drew`); `way` and `every_way`, which
 //! the drawing reads of a choice, are the crate `results`'. The graph is
-//! graph.proto's messages; its mappings keep their order of insertion, as
-//! the Python's dicts do (`exact::Ordered`). Each refusal is the Python's,
-//! in its words, the first that it meets.
+//! graph.proto's messages; its mappings keep their order of insertion
+//! (`exact::Ordered`), so that what it gives depends on no hash's order
+//! (decisions.md, "Results are reproducible, ..."). Each refusal is the
+//! first that it meets, in the lowering's own words.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
@@ -21,8 +24,8 @@ use shapes::{NamedCut, Shape};
 use statements::{Axis, Mode, cut_mode, single_nets, single_vias, stated_two_cut_vias};
 use tech::Tech;
 
-/// Why the vias' choices can't be made: the lowering's refusal, in the
-/// Python's words (`LayoutError`), or the rules' (`TechError`).
+/// Why the vias' choices can't be made: the lowering's refusal
+/// (`LayoutError`), or the rules' (`TechError`).
 #[derive(Clone, Debug, PartialEq)]
 pub enum Error {
     Layout(String),
@@ -55,7 +58,8 @@ fn via_of<'a>(nodes: &'a Ordered<String, Node>, name: &str) -> Option<&'a Via> {
     }
 }
 
-/// A node's kind as the Python's `type(node).__name__.lower()` names it.
+/// A node's kind as a refusal names it: the field of graph.proto's
+/// `Node.kind` that holds it.
 fn kind_word(node: &Node) -> &'static str {
     match &node.kind {
         Some(Kind::Pin(_)) => "pin",
@@ -68,7 +72,7 @@ fn kind_word(node: &Node) -> &'static str {
 
 /// Where `name` stands: the node itself, or, for a via at a pin or a
 /// junction, where that stands. Panics where a via's `at` names no node,
-/// where the Python raises KeyError, which the reading's check refuses.
+/// which the reading's check refuses before.
 fn standing<'a>(nodes: &'a Ordered<String, Node>, name: &'a str) -> &'a str {
     let mut node = nodes.get(name).expect("a node");
     while let Some(Kind::Via(via)) = &node.kind
@@ -113,7 +117,8 @@ fn way_of(axis: Axis) -> Way {
     }
 }
 
-/// An axis as the Python's choices name it, "x" or "y".
+/// An axis as a choice names it (`CutChoice`'s `axis` and `line`), "x" or
+/// "y"; one cut has none.
 fn axis_word(way: Way) -> Option<String> {
     match way {
         Way::X => Some("x".into()),
@@ -126,12 +131,12 @@ fn axis_word(way: Way) -> Option<String> {
 /// mode (`cut_choices`): full auto, by default, two cuts along x or along y
 /// or one cut, alike at each of a via's cuts that a connection has alone;
 /// heuristic, two along the line's axis that the pads' line ends count by
-/// (`_line_axis`), else the wires' (`_wire_axis`), else x, or one; or as the
+/// (`line_axis`), else the wires' (`wire_axis`), else x, or one; or as the
 /// block states (`two_cuts`), two along the axis stated. A LayoutError for
 /// a statement that names a via of the graph that isn't one of `targets`,
 /// or a via but not its images in its group, or them along another axis.
-/// Panics where a via of `groups` isn't a node or `targets` lacks it, where
-/// the Python raises KeyError, which its callers' groups and targets can't.
+/// Panics where a via of `groups` isn't a node or `targets` lacks it: its
+/// callers group `targets`' vias, each a via of the graph.
 pub fn cut_choices(
     request: &Request,
     graph: &Graph,
@@ -225,9 +230,9 @@ pub fn cut_choices(
 type StatedTwo = (Axis, String);
 
 /// The vias of the graph that the block's statements of two cuts name,
-/// each with its axis and the statement (`_stated_two_cuts`): a LayoutError
-/// for one that names a wire or an access of the routing, or a via that
-/// makes no connection by one cut (none of `targets`).
+/// each with its axis and the statement: a LayoutError for one that names a
+/// wire or an access of the routing, or a via that makes no connection by
+/// one cut (none of `targets`).
 fn stated_two_cuts(
     request: &Request,
     graph: &Graph,
@@ -305,8 +310,7 @@ type Key = Vec<String>;
 /// metal of its own row that it touches, where that is one piece; by one
 /// cut where one via joins it and that via's room, as the single-cut pass
 /// drew it (`first.drawn`), is one cut. Panics where an access's pin is no
-/// node, where the Python raises KeyError, which the lowering's first pass
-/// refuses before.
+/// node, which the lowering's first pass refuses before.
 pub fn room_targets(
     tech: &Tech,
     graph: &Graph,
@@ -329,7 +333,7 @@ pub fn room_targets(
             key = up;
         }
     }
-    // Python's `parent[find(a)] = find(b)`, its right side first.
+    // `a`'s set joins `b`'s: `a`'s root takes `b`'s as its parent.
     fn join(parent: &mut HashMap<Key, Key>, a: Key, b: Key) {
         let rb = find(parent, b);
         let ra = find(parent, a);
@@ -664,10 +668,9 @@ pub fn coupled_groups(
 /// A via's bottom and top layers, a kind of its pads.
 type Kind2 = (String, String);
 
-/// Vias whose cut choices a crossing takes together (`_crossing_groups`):
-/// its two vias at opposite ends of mirrored segments, and the lifts on
-/// their shared metal at all four ends, grouped by their bottom and top
-/// layers.
+/// Vias whose cut choices a crossing takes together: its two vias at
+/// opposite ends of mirrored segments, and the lifts on their shared metal
+/// at all four ends, grouped by their bottom and top layers.
 fn crossing_groups(graph: &Graph, nodes: &Ordered<String, Node>) -> Vec<Vec<String>> {
     let mut at: HashMap<String, Ordered<Kind2, Vec<String>>> = HashMap::new();
     for node in &graph.nodes {
@@ -699,8 +702,8 @@ fn crossing_groups(graph: &Graph, nodes: &Ordered<String, Node>) -> Vec<Vec<Stri
             .iter()
             .map(|p| (standing(nodes, &p.first), standing(nodes, &p.second)))
             .collect();
-        // As Python's `dict` of the pairs and then each pair reversed: a
-        // later one replaces an earlier of its point.
+        // Each point's image, by the pairs and then by each pair reversed,
+        // a later one replacing an earlier image of its point.
         let mut images: HashMap<&str, &str> = HashMap::new();
         for &(a, b) in &pairs {
             images.insert(a, b);
@@ -766,8 +769,7 @@ fn crossing_groups(graph: &Graph, nodes: &Ordered<String, Node>) -> Vec<Vec<Stri
 
 /// The axis that the wires of `vias`, a group's, all run along, as the
 /// graph states them, those that end at each via or at the point where it
-/// stands (`_wire_axis`): x or y, or None where they run along both or
-/// none.
+/// stands: x or y, or None where they run along both or none.
 fn wire_axis(graph: &Graph, nodes: &Ordered<String, Node>, vias: &[String]) -> Option<Way> {
     let at: HashSet<&str> = vias
         .iter()
@@ -795,12 +797,11 @@ fn wire_axis(graph: &Graph, nodes: &Ordered<String, Node>, vias: &[String]) -> O
 /// The axis of the line that a group's cuts stand on, which two cuts along
 /// continue, and two across make a short line that ends at each cut, each
 /// end a pad that the PDK's end-pad guideline asks for; None where it asks
-/// for none at `cuts` (`_line_axis`). By the group's first via and its
-/// lowest cut, from the IR alone: an access's landing along its escape, up
-/// or down; a via at a pin on the cut's layers along the pin's longer side;
-/// one on a track along it; else along the wires that meet it on the cut's
-/// lower layer, or its upper, where they run one way; else the lower
-/// layer's usual way.
+/// for none at `cuts`. By the group's first via and its lowest cut, from
+/// the IR alone: an access's landing along its escape, up or down; a via at
+/// a pin on the cut's layers along the pin's longer side; one on a track
+/// along it; else along the wires that meet it on the cut's lower layer, or
+/// its upper, where they run one way; else the lower layer's usual way.
 fn line_axis(
     tech: &Tech,
     graph: &Graph,
@@ -820,13 +821,13 @@ fn line_axis(
         return Ok(None);
     }
     let via = via_of(nodes, &vias[0]).expect("a group's via");
-    // Python's IndexError where the stack has no cut: the reading refuses a
-    // via whose layers aren't ordered.
+    // A via's stack has a cut: the reading refuses a via whose layers
+    // aren't ordered.
     let index = *tech.stack(&via.bottom, &via.top)?.first().expect("a cut");
     let cut = &tech.pdk().layout.cuts[index];
     let conductors = tech.conductors();
-    // Python's StopIteration where none is a conductor: a via's bottom, a
-    // metal, which the reading holds it to, is one.
+    // A conductor stands below the cut: a via's bottom, a metal, which the
+    // reading holds it to, is one.
     let low = cut
         .below
         .iter()

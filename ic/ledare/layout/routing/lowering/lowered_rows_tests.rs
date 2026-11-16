@@ -1,7 +1,7 @@
 //! rows.py's records and what they say: the matched pins, the free gaps
 //! between rows and between frames, the frames' aligned rows, each gap's
-//! rows, and the objects' names, each the answer that rows.py gives on the
-//! same records, from a scratch run of it.
+//! rows, and the objects' names, each held to an answer recorded from
+//! rows.py, which holds the same records on the caller's side.
 
 use super::*;
 
@@ -146,10 +146,9 @@ fn frames_hold_their_aligned_rows_and_gaps_their_neighbours() {
     assert_eq!(given(Some(Align::Bottom)).aligned(), Ok(vec![1, 4]));
     let named = Align::Named(vec!["b".into(), "d".into()]);
     assert_eq!(given(Some(named)).aligned(), Ok(vec![1, 3]));
-    // Where it can't be read, refused, frame by frame, in the Python's
-    // words (rows.py's `Rows.aligned`): the names run short, or none at
-    // all, a named row of another frame, and a frame of no row, whatever
-    // the alignment.
+    // Where it can't be read, refused, frame by frame, in rows.py's words
+    // (`Rows.aligned`): the names run short, or none at all, a named row of
+    // another frame, and a frame of no row, whatever the alignment.
     let why = "where each frame's rows are aligned with the first frame's";
     let short = given(Some(Align::Named(vec!["a".into()]))).aligned();
     assert_eq!(
@@ -190,8 +189,8 @@ fn frames_hold_their_aligned_rows_and_gaps_their_neighbours() {
 
 #[test]
 fn frames_and_rows_out_of_alphabetical_order_keep_their_order() {
-    // The Python's answers on frames z then a, their rows declared r2, r1
-    // and r9, r4, r3: by the order given, never by name.
+    // Frames z then a, their rows declared r2, r1 and r9, r4, r3: by the
+    // order given, never by name.
     let given = |align: Option<Align>| {
         rows(
             vec![
@@ -221,9 +220,9 @@ fn frames_and_rows_out_of_alphabetical_order_keep_their_order() {
 
 #[test]
 fn mappings_keep_their_order_and_take_a_replaced_value_in_place() {
-    // As the Python's dicts: a key given again keeps its place, and its
-    // first key, with the later value; the Python gives b, a; z, y; and m1,
-    // li, the m1 shape of another source replacing the first's row.
+    // As rows.py's dicts: a key given again keeps its place, and its first
+    // key, with the later value: b, a; z, y; and m1, li, the m1 shape of
+    // another source replacing the first's row.
     let mut given = rows(Vec::new(), Vec::new(), Vec::new(), Vec::new(), None);
     let square = |layer: &str, side: i64| Shape::new(layer, Rect::new(0, 0, side, side), "");
     given.pins.insert("b".into(), square("m1", 1));
@@ -259,7 +258,7 @@ fn mappings_keep_their_order_and_take_a_replaced_value_in_place() {
         .map(|(k, v)| (k.layer.as_str(), v.as_str()))
         .collect();
     assert_eq!(owners, [("m1", "r4"), ("li", "r1")]);
-    // The first key stays, with its source, as the Python's dict keeps it.
+    // The first key stays, with its source, as rows.py's dicts keep it.
     let sources: Vec<i32> = given.owners.iter().map(|(k, _)| k.source).collect();
     assert_eq!(sources, [shapes::UNKNOWN, shapes::UNKNOWN]);
 }

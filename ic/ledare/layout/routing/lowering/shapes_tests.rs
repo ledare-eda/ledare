@@ -1,6 +1,6 @@
-//! A shape compares and hashes without its source, as Python's does, and
-//! keeps it: in a set the first of two that differ only in their source
-//! stays, as the Python's set keeps it.
+//! A shape compares and hashes without its source, as cell.py's `Shape`
+//! does, and keeps it: in a set the first of two that differ only in their
+//! source stays.
 
 use std::collections::HashSet;
 use std::hash::{BuildHasher, RandomState};
@@ -45,8 +45,8 @@ fn shapes_that_differ_only_in_their_source_are_equal_and_hash_alike() {
 
 #[test]
 fn a_set_keeps_the_first_shape_and_its_source() {
-    // The Python's: {Shape(..., source=2), Shape(..., source=1)} holds one,
-    // whose source is 2.
+    // A set of two shapes that differ only in their source, 2 and then 1,
+    // holds one, whose source is 2.
     let mut set = HashSet::new();
     assert!(set.insert(shape(2)));
     assert!(!set.insert(shape(1)));

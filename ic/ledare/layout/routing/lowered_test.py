@@ -669,9 +669,10 @@ class LoweredTest(unittest.TestCase):
         # doesn't hold, refused as the caller's side encodes the request, a
         # LayoutError in the message's words, before the program runs: a
         # same metal's coverage, typed str, and five words that contradict
-        # their fields' annotations, each of which the Python lowering
-        # refused as a LayoutError in its own words; and two that it drew,
-        # which are a restriction of the input.
+        # their fields' annotations, none of which a lowering of the records
+        # could draw; and two that it could, which are a restriction of the
+        # input (decisions/authored_routing.md, "The lowering's requests and
+        # its results, ... are messages ...").
         graph = self.request.graph
         a, b = graph.nodes[:2]
         rise = graph.segments[0]
@@ -711,7 +712,7 @@ class LoweredTest(unittest.TestCase):
                 {"correspondences": (replace(pair, transform=_word("twist")),)},
                 "transform 'twist': not one of mirror_x, mirror_y, half_turn",
             ),
-            # The two that the Python lowering drew.
+            # The two that a lowering of the records could draw.
             (
                 {"correspondences": (replace(pair, free=(_word("z"),)),)},
                 "free axis 'z': not one of x, y",

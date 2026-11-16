@@ -1,16 +1,19 @@
-//! An open choice, the orders that a picture leaves open, in Rust
-//! (proposals/lowering_in_rust.md, steps 6 and 7): open_orders.py whole,
-//! the orders that the layout states (`stated_orders`), which the passes'
-//! preamble reads, and those of them that a pass holds at their stated side
+//! An open choice, the orders that a picture leaves open: the orders that
+//! the layout states (`stated_orders`), which the passes' preamble reads,
+//! and those of them that a pass holds at their stated side
 //! (`held_orders`), which the assembly reads; the candidates in the
 //! discovery problem (`order_candidates`), the options that the completion
 //! takes by the rule that the request names (`order_options`, `offered`),
 //! and their rows and terms in the solve (`opened_orders`, `open_orders`,
 //! `order_terms`), with the stated orders held among them (`held_open`,
-//! `held_as_drawn`, `state_held`). A row is exact until the Constraints
-//! take it (`WideRow`), which refuse it there past 64 bits, as the
-//! Python's `transient` does. Orders compare as orders.py's records do, by
-//! each field but the label (`same_order`).
+//! `held_as_drawn`, `state_held`), as decisions/authored_routing.md, "A
+//! picture's layout completes its orders in the lowering's solve, ...",
+//! and "A completed order holds the shapes that the proof lacked an order
+//! for: ...", hold them. A row is exact until the Constraints take it
+//! (`WideRow`), refused there past the 64 bits in which the solve holds a
+//! row, as every row of the solve is (the crate `constraints`' `row`).
+//! Orders compare as orders.py's records do, by each field but the label
+//! (`same_order`).
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
@@ -36,9 +39,9 @@ use spacings::Asked;
 use statements::{Relation, Stated};
 use tech::Tech;
 
-/// An order that the layout states (`order`) as the graph holds it
-/// (`_spatial`), the inverse of `ordered`: left to right, or else bottom
-/// to top, its two objects in that order, on the statement's layers.
+/// An order that the layout states (`order`) as the graph holds it, the
+/// inverse of `ordered`: left to right, or else bottom to top, its two
+/// objects in that order, on the statement's layers.
 pub fn spatial(s: &statements::Ordered) -> SpatialOrder {
     let across = matches!(s.relation, Relation::LeftOf | Relation::RightOf);
     let forward = matches!(s.relation, Relation::LeftOf | Relation::Below);
@@ -128,8 +131,8 @@ type Side = (
     BTreeSet<String>,
 );
 
-/// `order`'s pair, axis, side and layers (`_side`), each set as the
-/// Python's frozensets compare.
+/// `order`'s pair, axis, side and layers, the pair and the layers each a
+/// set, which compares whatever its members' order.
 fn side(order: &SpatialOrder) -> Side {
     (
         order.items.iter().cloned().collect(),
@@ -153,9 +156,9 @@ fn node_name(node: &graph_rust_proto::ledare::routing::Node) -> &str {
 }
 
 /// A row of the solve as the open orders make it, exact, its terms and
-/// bounds as the Python's ints hold them, until the Constraints take it
-/// (`transient`), which refuses it there past the 64 bits in which the
-/// solve holds a row, as `kept_row` does.
+/// bounds in i128, until the Constraints take it (`transient`), refused
+/// as it is made a row of theirs (`kept`) past the 64 bits in which the
+/// solve holds one.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct WideRow {
     pub terms: Vec<(String, i128)>,
@@ -182,7 +185,7 @@ impl WideRow {
         }
     }
 
-    /// The row of the solve, refused past 64 bits (`kept_row`).
+    /// The row of the solve, refused past 64 bits (`constraints::row`).
     pub fn kept(&self) -> Result<Row, metric::Error> {
         row(
             self.terms.clone(),
@@ -202,7 +205,7 @@ impl WideRow {
 /// relations by their binaries, in the order that the completion's rule
 /// gives them, which the tie takes first; the rows that hold each relation
 /// where its binary is 1; and each order that the layout states, with the
-/// order by which the solve holds it (`_held_open`), None where the pass
+/// order by which the solve holds it (`held_open`), None where the pass
 /// leaves its pair open.
 #[derive(Clone, Debug, Default)]
 pub struct Opened {
@@ -287,8 +290,7 @@ fn order_of(direction: Direction, items: [&str; 2], name: String) -> SpatialOrde
 }
 
 /// The name of a completed order of `items` along `direction`, as the
-/// layout reports it (`_completed`): `completed: a below b`, `completed: a
-/// left of b`.
+/// layout reports it: `completed: a below b`, `completed: a left of b`.
 fn completed(direction: Direction, items: &[String]) -> String {
     let word = if direction == Direction::LEFT_TO_RIGHT {
         "left of"
@@ -298,10 +300,10 @@ fn completed(direction: Direction, items: &[String]) -> String {
     format!("completed: {} {word} {}", items[0], items[1])
 }
 
-/// The IR's rule (`_every_relation`): every relation that keeps `first`
-/// and `second` apart, by line before left to right; by line `first`, the
-/// earlier in the graph's order, above `second` first, left to right
-/// `first` left of `second` first.
+/// The IR's rule: every relation that keeps `first` and `second` apart,
+/// by line before left to right; by line `first`, the earlier in the
+/// graph's order, above `second` first, left to right `first` left of
+/// `second` first.
 fn every_relation(first: &str, second: &str) -> Vec<SpatialOrder> {
     let mut found = Vec::new();
     for (direction, senses) in [
@@ -318,8 +320,10 @@ fn every_relation(first: &str, second: &str) -> Vec<SpatialOrder> {
 
 /// The relations that the completion's `rule` offers between `first` and
 /// `second`, the earlier in the graph's order first, in the order in which
-/// a choice's tie takes them (`Completion.offered` of `RULES`): the IR's,
-/// or the IR's reversed (`_reversed`).
+/// a choice's tie takes them: the IR's, or the IR's reversed
+/// (`Rule::Reversed`), under which ic/framework_tests's soundness test
+/// lowers (decisions/authored_routing.md, "The separation proof holds
+/// whatever the solve prefers: ...").
 pub fn offered(rule: Rule, first: &str, second: &str) -> Vec<SpatialOrder> {
     let mut found = every_relation(first, second);
     if rule == Rule::Reversed {
@@ -329,8 +333,8 @@ pub fn offered(rule: Rule, first: &str, second: &str) -> Vec<SpatialOrder> {
 }
 
 /// `order`, of two objects, as `order` states it (`ordered`). Panics on an
-/// order of other than two items, or of no direction, where the Python
-/// raises ValueError or KeyError, as every order that it reads is of two.
+/// order of other than two items, or of no direction that it knows, a
+/// bug, as every order that it reads is of two.
 pub fn ordered(order: &SpatialOrder) -> statements::Ordered {
     let [first, second] = &order.items[..] else {
         panic!("an order of two items: too many values to unpack");
@@ -349,15 +353,15 @@ pub fn ordered(order: &SpatialOrder) -> statements::Ordered {
     }
 }
 
-/// The set of an order's items, as Python's `frozenset(order.items)`.
+/// The set of an order's items, which compares whatever their order.
 fn items_of(order: &SpatialOrder) -> BTreeSet<String> {
     order.items.iter().cloned().collect()
 }
 
 /// `opened` with the orders that the layout states (`held`) held at their
-/// stated side (`_held_open`): a choice's other relations barred from the
-/// solve, and the others stated after them all (`holding_orders`); with,
-/// of each, the order by which the solve holds it.
+/// stated side: a choice's other relations barred from the solve, and the
+/// others stated after them all (`holding_orders`); with, of each, the
+/// order by which the solve holds it.
 fn held_open<S: Solver + Clone>(
     mut opened: Opened,
     held: &[SpatialOrder],
@@ -406,12 +410,11 @@ pub fn state_held<S: Solver + Clone>(
 }
 
 /// How the orders that the layout states (`held`) are held among the open
-/// orders (`opened`, of the candidates `forced` and `pairs`)
-/// (`_holding_orders`): the rows that bar the other relations of a pair's
-/// choice where one of them is the stated order, its side and its layers
-/// alike; the stated orders that stand on their own, after them all; and
-/// the order by which the solve holds each, None where the pair is left
-/// open.
+/// orders (`opened`, of the candidates `forced` and `pairs`): the rows
+/// that bar the other relations of a pair's choice where one of them is
+/// the stated order, its side and its layers alike; the stated orders that
+/// stand on their own, after them all; and the order by which the solve
+/// holds each, None where the pair is left open.
 #[allow(clippy::type_complexity)]
 fn holding_orders(
     opened: &Opened,
@@ -482,10 +485,10 @@ fn holding_orders(
 }
 
 /// Of each object that `image` maps, its image, a straight run of several
-/// segments by its first (`run_of`, each run's segments `members`)
-/// (`_run_images`): an object outside the runs onto one outside them, and
-/// a run onto the run whose segments are the images of its own, each
-/// segment of either the image of one of the other's.
+/// segments by its first (`run_of`, each run's segments `members`): an
+/// object outside the runs onto one outside them, and a run onto the run
+/// whose segments are the images of its own, each segment of either the
+/// image of one of the other's.
 fn run_images(
     image: &Ordered<String, String>,
     run_of: &Ordered<String, String>,
@@ -526,7 +529,7 @@ fn run_images(
 }
 
 /// Whether a correspondence's transform turns an order along `direction`
-/// about (`_imaged`'s `flips`): a mirror about x reverses an order left to
+/// about, as `imaged` reads it: a mirror about x reverses an order left to
 /// right, one about y an order by line, a half turn both.
 fn flips(direction: Direction, transform: Transform) -> bool {
     match direction {
@@ -537,9 +540,9 @@ fn flips(direction: Direction, transform: Transform) -> bool {
 
 /// Each of `own`'s options' binaries with its image's of `other`, the
 /// choice of the pair's image under a correspondence (`image`, by
-/// `transform`) (`_imaged`): of the same direction, and where `other`
-/// offers both senses of it, the one that the transform turns the option
-/// into; None where the two don't offer alike.
+/// `transform`): of the same direction, and where `other` offers both
+/// senses of it, the one that the transform turns the option into; None
+/// where the two don't offer alike.
 fn imaged(
     own: &[(String, SpatialOrder)],
     other: &[(String, SpatialOrder)],
@@ -581,11 +584,11 @@ fn imaged(
     Some(pairs)
 }
 
-/// The objective's terms of `opened`'s choices, which prefer no relation
-/// (`_order_terms`): the graph's order, each choice's first option first,
-/// each choice by its two items' places, a choice and its images under the
-/// graph's correspondences once, its images' binaries held to its own
-/// relation by relation. A straight run of several segments (`runs`, the
+/// The objective's terms of `opened`'s choices, which prefer no relation:
+/// the graph's order, each choice's first option first, each choice by its
+/// two items' places, a choice and its images under the graph's
+/// correspondences once, its images' binaries held to its own relation by
+/// relation. A straight run of several segments (`runs`, the
 /// graph's) is one object here, by its first segment; its image is a run
 /// only where the correspondence maps the whole run onto a whole run. The
 /// rows that hold the images alike, and the ties.
@@ -731,13 +734,13 @@ fn order_terms(
     (rows, ties)
 }
 
-/// The orders of `forced` and of `pairs`' candidates in `constraints`
-/// (`_open_orders`): a pair's one relation stated, unless the differences
-/// rule it out; of a pair's several relations, those that the differences
-/// rule out drop out; one left is stated, as is one that holds wherever
-/// the coordinates stand; more are a choice of the solve's where `choose`,
-/// each relation's rows relaxed by as little as the differences allow
-/// where its binary is 0 (`big` at most), and otherwise left open.
+/// The orders of `forced` and of `pairs`' candidates in `constraints`: a
+/// pair's one relation stated, unless the differences rule it out; of a
+/// pair's several relations, those that the differences rule out drop
+/// out; one left is stated, as is one that holds wherever the coordinates
+/// stand; more are a choice of the solve's where `choose`, each relation's
+/// rows relaxed by as little as the differences allow where its binary is
+/// 0 (`big` at most), and otherwise left open.
 fn open_orders<S: Solver + Clone>(
     constraints: &mut Constraints<S>,
     forced: &[SpatialOrder],
@@ -840,13 +843,12 @@ fn open_orders<S: Solver + Clone>(
     Ok(opened)
 }
 
-/// What the orders' candidates read of a lowering's
-/// (`_order_candidates`' arguments): its rules, the shapes' ways of their
-/// vias (`ways`, the kind pads), the stated spaces, the arrays' rule, what
-/// the proof takes as one conductor (`one`), the graph's orders that the
-/// candidates leave alone (`given`), the completion's options
-/// (`relations`), each straight run's last segment by its first's name
-/// (`run_ends`), and the graph's order.
+/// What the orders' candidates read of a lowering's (`order_candidates`'
+/// arguments): its rules, the shapes' ways of their vias (`ways`, the kind
+/// pads), the stated spaces, the arrays' rule, what the proof takes as one
+/// conductor (`one`), the graph's orders that the candidates leave alone
+/// (`given`), the completion's options (`relations`), each straight run's
+/// last segment by its first's name (`run_ends`), and the graph's order.
 pub struct Candidating<'a> {
     pub tech: &'a Tech,
     pub ways: &'a Ordered<String, Ordered<Way, Vec<Shape>>>,
@@ -890,18 +892,18 @@ fn candidate_wide_space(tech: &Tech, f: &Footprint, pair: (&str, &str)) -> Resul
 /// items, each with the layers of the shapes that it keeps apart.
 type Merged = Ordered<(i32, Vec<String>), SpatialOrder>;
 
-/// The orders that a picture leaves open, a structure pass
-/// (`_order_candidates`): every pair of shapes that the proof holds apart
-/// and that the differences prove apart on none of its four sides, a choice
-/// via's pad at one cut about its point, with the relations that the
-/// completion offers between their objects, the earlier in the graph's
-/// order first, a straight run of several segments read as one footprint,
-/// merged by the pair of objects, each relation along a straight run
-/// naming the run's end that faces the other object, each of its items'
-/// own shapes, but those that an order of the graph's already keeps apart
-/// on those layers, and none of a shape drawn before the routing that no
-/// object holds: those with one relation, forced; those with more in the
-/// order in which the completion offers them.
+/// The orders that a picture leaves open, a structure pass: every pair of
+/// shapes that the proof holds apart and that the differences prove apart
+/// on none of its four sides, a choice via's pad at one cut about its
+/// point, with the relations that the completion offers between their
+/// objects, the earlier in the graph's order first, a straight run of
+/// several segments read as one footprint, merged by the pair of objects,
+/// each relation along a straight run naming the run's end that faces the
+/// other object, each of its items' own shapes, but those that an order of
+/// the graph's already keeps apart on those layers, and none of a shape
+/// drawn before the routing that no object holds: those with one relation,
+/// forced; those with more in the order in which the completion offers
+/// them.
 fn order_candidates<S: Solver + Clone>(
     constraints: &mut Constraints<S>,
     footprints: &[Footprint],
@@ -933,8 +935,8 @@ fn order_candidates<S: Solver + Clone>(
         .collect();
     constraints.check_differences()?;
     let no_tight = BTreeSet::new();
-    // Exact, as the arrays' gap may pass 64 bits, which `proven` compares as
-    // the Python's int does.
+    // Exact, as the arrays' gap may pass 64 bits, which `proven` compares
+    // in i128.
     let gap_of = |a: &Footprint, b: &Footprint, drawn_before: bool| -> Result<i128, Error> {
         let mut gap = spacing::layer_space(tech, &a.layer, &b.layer)?;
         if a.layer != b.layer && gap == 0 {
@@ -1067,9 +1069,8 @@ fn order_candidates<S: Solver + Clone>(
 /// `order`, of two objects, with the one before the other along its axis,
 /// where that is a straight run of several segments along the axis, named
 /// by the run's last segment (`run_ends`, by the run's first's name), and
-/// its name naming the last too (`_facing_end`). Panics on an order of
-/// other than two items, where the Python raises ValueError: a candidate
-/// is of two.
+/// its name naming the last too. Panics on an order of other than two
+/// items, a bug: a candidate is of two.
 fn facing_end(order: &SpatialOrder, run_ends: &Ordered<String, Segment>) -> SpatialOrder {
     let [(low, _)] = &edges(order)[..] else {
         panic!("an order of two items: too many values to unpack");
@@ -1223,7 +1224,7 @@ pub fn opened_orders<S: Solver + Clone>(
     .and_then(|opened| held_open(opened, &held, &forced, &pairs, constraints, spaces))
     .map_err(|error| match error {
         // The room of frames side by side counts the orders that it
-        // states (`passes.room_of`).
+        // states (`passes::room_of`).
         Error::Constraint(error @ metric::Error::Constraint { .. }, _) => {
             Error::Constraint(error, forced.clone())
         }
@@ -1274,10 +1275,10 @@ pub fn order_options(
         .collect())
 }
 
-/// The layers of an order that keeps apart two shapes on `layer`
-/// (`_completing`): that layer alone; with a cut, the metals whose pads
-/// enclose it, but for the layers of `runs` that join the two objects, two
-/// vias, whose pads on them are one conductor.
+/// The layers of an order that keeps apart two shapes on `layer`: that
+/// layer alone; with a cut, the metals whose pads enclose it, but for the
+/// layers of `runs` that join the two objects, two vias, whose pads on
+/// them are one conductor.
 fn completing(
     tech: &Tech,
     layer: &str,

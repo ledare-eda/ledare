@@ -208,8 +208,8 @@ fn each_refusals_kind_is_written_as_its_own() {
 fn an_order_is_written_of_its_own_fields_alone() {
     let (drawn, bytes) = written::<lowering::Drawn>("DRAWN");
     // The written result's first order again, with a field that its file
-    // doesn't know, 99, a varint, which the decoding keeps and the Python's
-    // record doesn't.
+    // doesn't know, 99, a varint, which the decoding keeps and an order's
+    // record, which holds its fields alone, doesn't.
     let mut order = drawn.orders[0].encode_to_vec();
     order.extend([0x98, 0x06, 0x01]);
     let mut odd = drawn.clone();

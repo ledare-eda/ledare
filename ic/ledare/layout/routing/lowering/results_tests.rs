@@ -1,7 +1,7 @@
 //! The arrays' rule's gaps between two cuts and before the routing, a
 //! choice's rule held at its one option, a choice's every way, and a
-//! discovery's passes, each the answer that results.py and via_choices.py
-//! give on the same values, from a scratch run of them.
+//! discovery's passes, each held to an answer recorded on the same
+//! values.
 
 use placing::Expr;
 

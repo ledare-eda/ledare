@@ -1,5 +1,6 @@
-// The metric solve's solver: CP-SAT on integer rows that Python hands over as
-// arrays (decisions/authored_routing.md, "The metric solve runs CP-SAT, ...").
+// The metric solve's solver: CP-SAT on integer rows that the lowering hands
+// over as arrays, through cpsat_c.h's C ABI (decisions/authored_routing.md,
+// "The metric solve runs CP-SAT, ...").
 //
 // A model is rows lower <= a.x <= upper over integer columns, each within its
 // own bounds. Columns that have none stand within the box, [-kBox, kBox], in

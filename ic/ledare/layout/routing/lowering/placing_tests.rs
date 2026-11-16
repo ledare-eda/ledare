@@ -1,8 +1,8 @@
-//! placing.py's footprints and figures, each value the Python's: a
-//! footprint's shape at coordinates, a shape at a point, fixed or moving
-//! with its row and frame where they aren't pinned, a segment's width on
-//! both PDKs, the solve's extent, a footprint's narrowest fixed size, and
-//! how far two rectangles face each other, their common extent past 64
+//! The solve's footprints and figures: a footprint's shape at
+//! coordinates, a shape at a point, fixed or moving with its row and frame
+//! where they aren't pinned, a segment's width on both PDKs, the solve's
+//! extent, a footprint's narrowest fixed size, a distance's rounded root,
+//! and how far two rectangles face each other, their common extent past 64
 //! bits too.
 
 use pdk_rust_proto::ledare::Pdk;
@@ -65,10 +65,10 @@ fn a_footprint_that_turns_inside_out_is_refused() {
 
 #[test]
 fn a_footprints_edge_past_64_bits_is_refused_first_of_left_bottom_right_top() {
-    // placing_test.py's cases, the Python's words: a pad at a point whose
-    // right edge stands at 2^63 - 1 nm, and a nm past; whose left edge
-    // stands at -2^63 nm, and a nm past; and one past on every side, whose
-    // left edge is refused first.
+    // A pad at a point whose right edge stands at 2^63 - 1 nm, and a nm
+    // past; whose left edge stands at -2^63 nm, and a nm past; and one past
+    // on every side, whose left edge is refused first, each in the
+    // refusal's own words.
     let pad = at(
         "v",
         "p",
@@ -207,9 +207,9 @@ fn a_footprints_narrowest_fixed_size_is_its_own() {
 
 #[test]
 fn a_footprints_shape_has_no_source() {
-    // The Python's: a footprint of a block's shape gives a shape of source
-    // 0 (UNKNOWN), as `Shape(layer, rect, net)` makes it, equal to the
-    // block's all the same.
+    // A footprint of a block's shape gives a shape of source 0 (UNKNOWN),
+    // as a footprint holds none, equal to the block's all the same, as a
+    // shape compares without its source.
     let block = Shape {
         source: 2,
         ..shape("m1", (0, 0, 10, 20), "a")
@@ -238,8 +238,9 @@ fn the_two_integer_squares_beside_a_half_root_choose_opposite_nearest_roots() {
 
 #[test]
 fn a_root_rounds_to_the_nearest_whole_nm() {
-    // As placing.py's `rounded_root`, and Python's `round` of the float root
-    // below 2^25 nm, where no root of a whole square is a half.
+    // As the float root rounds below 2^25 nm, where no root of a whole
+    // square is a half: of small squares, and on either side of each half
+    // just below 2^25 nm.
     for square in 0..100_000_u128 {
         let float = (square as f64).sqrt().round() as u128;
         assert_eq!(rounded_root(square), float, "{square}");
@@ -256,8 +257,9 @@ fn a_root_rounds_to_the_nearest_whole_nm() {
 #[test]
 fn offsets_and_the_extent_past_64_bits_are_the_pythons() {
     // A shape at the left edge of 64 bits moving with its row and its frame,
-    // whose offsets pass 64 bits, and the extent of a shape across all of
-    // them: placing.py's `moving` and `big`, from a scratch run of it.
+    // whose offsets pass 64 bits, each edge less its row's or frame's
+    // offset, -2^63 - 5 and so on; and the extent of a shape across all of
+    // them, 4 (2^64 - 1) + 100,000.
     let s = Shape::new("m1", Rect::new(i64::MIN, 0, i64::MIN + 10, 10), "a");
     let rows = ordered(vec![(s.clone(), "$row.r".to_string())]);
     let frames = ordered(vec![(s.clone(), "$frame.f".to_string())]);
@@ -278,11 +280,11 @@ fn offsets_and_the_extent_past_64_bits_are_the_pythons() {
 
 #[test]
 fn two_rectangles_face_each_other_as_the_pythons() {
-    // connectivity.py's `facing_gap`, from a scratch run of it
-    // (scratch/step7b/unreached.py's `facing`): along x, along y, either
-    // first, at the space and touching along each, and at a corner; and two
-    // rectangles 2^62 + 500 nm long either side of the origin, their common
-    // extent past 64 bits, along x and along y.
+    // Along x, along y, either first, at the space and touching along each,
+    // and at a corner; and two rectangles 2^62 + 500 nm long either side of
+    // the origin, their common extent past 64 bits, along x and along y:
+    // each as connectivity.py's `facing_gap`, of which this is a copy,
+    // gives it.
     type Edges = (i64, i64, i64, i64);
     let h: i64 = (1 << 62) / 5 * 5 + 500;
     let cases: [(&str, Edges, Edges); 10] = [

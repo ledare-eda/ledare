@@ -85,9 +85,11 @@ const MOST: i64 = i64::MAX;
 
 #[test]
 fn a_shape_moved_with_its_row_past_64_bits_is_refused() {
-    // past_64_bits_test.py's `test_a_shape_moved_with_its_row`: the frames'
-    // requests' later frame moved across by the single-cut pass so far that
-    // its shape's right side stands at 2^63 - 1 nm, or a nm further.
+    // The frames' requests' later frame moved across by the single-cut pass
+    // so far that its shape's right side stands at 2^63 - 1 nm, or a nm
+    // further, past the 64 bits in which a shape holds its rectangle,
+    // refused where the pass moves it (decisions/authored_routing.md, "The
+    // lowering's requests and its results, ...").
     let mut m = request_testing::frames_request(request_testing::frames_rows());
     // The rows' shapes drawn before the routing, as a layout's snapshot
     // gives them.
@@ -228,12 +230,13 @@ fn square_cuts(gap: i64) -> Vec<Footprint> {
 
 #[test]
 fn the_drawings_cuts_are_checked_as_the_decks_read_them() {
-    // scratch/step8/clusters.py: array_rule.check_clusters as `_realized`
-    // calls it, on four vias of 2 x 2 cuts 400 nm apart both ways, which
-    // gf180mcuD's decks read as an array where the rule held no gap: the
-    // Python's fault of the cuts drawn, and of two vias drawn and two drawn
-    // before; and none 405 nm apart. A metal footprint and a metal shape
-    // drawn before stand beside them, which it doesn't read.
+    // `array_rule::check_clusters` as the realization calls it
+    // (`clusters_checked`), on four vias of 2 x 2 cuts 400 nm apart both
+    // ways, which gf180mcuD's decks read as an array where the rule held no
+    // gap: a fault of the lowering's own, of the cuts drawn, and of two vias
+    // drawn and two drawn before; and none 405 nm apart. A metal footprint
+    // and a metal shape drawn before stand beside them, which it doesn't
+    // read.
     let tech = Tech::new(request_testing::descriptor("gf180mcuD")).expect("the rules");
     let coordinates: Coordinates = Coordinates::from([("$zero".to_string(), 0)]);
     let metal = Shape::new("m2", Rect::new(-5000, -5000, -4000, -4000), "a");
@@ -275,7 +278,7 @@ fn the_drawings_cuts_are_checked_as_the_decks_read_them() {
 
 #[test]
 fn the_shields_are_the_statements_of_shields() {
-    // `[s for s in request.stated if isinstance(s, Shielded)]`, in order.
+    // The statements of shields alone, in their order.
     let shield = |net: &str| Shielded {
         net: net.into(),
         by: "g".into(),

@@ -1,9 +1,10 @@
-//! The routing IR's methods as graph.py, orders.py and transforms.py give
-//! them, each answer the Python's (scratch/vias/probe.py): a segment's
-//! horizontality by each direction; an order's axis, edges and label by
-//! each direction, of no item, one and three, with and without a name and
-//! a label; each side under each transform; and two orders the same as
-//! orders.py's `SpatialOrder` compares them, by each field but the label.
+//! The routing IR's methods, held to recorded answers that their originals
+//! in graph.py, orders.py and transforms.py give too, so that an answer
+//! that moves parts a copy from its original: a segment's horizontality by
+//! each direction; an order's axis, edges and label by each direction, of
+//! no item, one and three, with and without a name and a label; each side
+//! under each transform; and two orders the same as orders.py's
+//! `SpatialOrder` compares them, by each field but the label.
 
 use buffa::EnumValue;
 use graph_rust_proto::ledare::routing::boundary::Side;
@@ -13,7 +14,7 @@ use graph_rust_proto::ledare::routing::spatial_order::Direction as Towards;
 
 use super::*;
 
-/// `lines` against the Python's `expected`.
+/// `lines` against the recorded `expected`.
 fn check(lines: &[String], expected: &str) {
     assert_eq!(lines.join("\n"), expected);
 }
@@ -108,15 +109,16 @@ fn each_side_is_where_each_transform_takes_it() {
 }
 
 // ---------------------------------------------------------------------------
-// The Python's answers.
+// The recorded answers.
 
-/// What the Python's `horizontal` gives on these cases (scratch/vias/probe.py).
+/// What `horizontal` gives on these cases, recorded.
 const HORIZONTAL: &str = r#"right True
 left True
 up False
 down False"#;
 
-/// What the Python's `orders` gives on these cases (scratch/vias/probe.py).
+/// What an order's `axis`, `edges` and `labelled` give on these cases,
+/// recorded.
 const ORDERS: &str = r#"left_to_right [] '' '': x [] orders[7]
 left_to_right [] 'n' '': x [] order n
 left_to_right [] 'n' 'lab': x [] lab
@@ -154,7 +156,7 @@ top_to_bottom ['a', 'b', 'c'] 'n' '': y [('c', 'b'), ('b', 'a')] order n
 top_to_bottom ['a', 'b', 'c'] 'n' 'lab': y [('c', 'b'), ('b', 'a')] lab
 top_to_bottom ['a', 'b', 'c'] '' 'lab': y [('c', 'b'), ('b', 'a')] lab"#;
 
-/// What the Python's `transformed_side` gives on these cases (scratch/vias/probe.py).
+/// What `transformed_side` gives on these cases, recorded.
 const TRANSFORMED_SIDE: &str = r#"top mirror_x: top
 top mirror_y: bottom
 top half_turn: bottom

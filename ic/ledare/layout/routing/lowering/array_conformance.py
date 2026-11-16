@@ -1,4 +1,6 @@
-"""Test-only access to the Rust array reader, independent of Python lowering."""
+"""Test-only access to the lowering's readings of arrays of cuts, the crate
+`array_rule`'s, through a test-only binary (array_conformance.rs), so that
+a test reads them without lowering a layout."""
 
 from __future__ import annotations
 
