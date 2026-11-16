@@ -1,33 +1,21 @@
-//! The first vias above a matched device's metal as cuts.py's
-//! `matched_vias` gives them, each answer the Python's
-//! (scratch/assembly/probe.py): none of the hand-written first request,
-//! whose pins stand on no matched metal; a via at a pin on a matched
-//! resistor's head, and at a pin of the rows' matched contact, each the
-//! figure of its first cut's pad above and a square within the pin, and a
-//! via that the routing joins to the contact on its metal, its pads below
-//! and above by the figure, on gf180mcuD; none on sky130A, which gives no
-//! figure. And `contact_cuts` on the cases of `CONTACT_CASES`, each written
-//! as lines of words that the Python's probe reads too, its answer the text
-//! that the Python gives of it (scratch/step8/cuts_cases.py): a via's cuts
-//! along a track, a column, an array and a row, at a point, of a stack's
-//! first cut, a via without a one cut of its own, a landing on native metal
-//! or not, vias that share their shapes along x, along y and diagonally,
-//! that clash, of two nets and of two cut layers, cuts drawn before and
-//! another via's near or far, refusals of what stands off the grid and of
-//! a pitch that isn't positive, a figure of a matched device's that snaps
-//! to none, the shields that the cuts keep or lose, and a matched device's
-//! first cut, its metal and its joins, and two matched vias of which the
-//! shields shrink one.
+//! Matched contacts keep the enclosure figure, the proof's spacing and the
+//! whole drawing's shields. Contact fills are derived from small conductor
+//! windows, their legal cut centres and the partition between shared vias.
 
 use lowering_rust_proto::ledare::lowering;
 
 #[path = "request_testing.rs"]
 mod request_testing;
 
-use request_testing::graph::pin::NativeArea;
-use request_testing::graph::segment::Direction::RIGHT;
+#[path = "cuts_contact_tests.rs"]
+mod contacts;
+
+use contacts::CONTACT_CASES;
 
 use super::*;
+use request_testing::graph::pin::NativeArea;
+use request_testing::graph::segment::Direction::{RIGHT, UP};
+use request_testing::{junction, pin, segment, via};
 
 fn first(pdk: &str) -> lowering::Request {
     let mut m = request_testing::first(pdk);
@@ -43,113 +31,9 @@ fn matched_heads(m: &mut lowering::Request) {
     pb.net = "a".into();
 }
 
-fn matched_rows(m: &mut lowering::Request) {
-    let rows = request_testing::rows();
-    let native = m
-        .placed
-        .get_or_insert_default()
-        .native_rows
-        .get_or_insert_default();
-    native.rows[0]
-        .contacts
-        .push(rows.rows[0].contacts[0].clone());
-    m.pins.push(rows.pins[0].clone());
-    let g = m.graph.get_or_insert_default();
-    g.nodes.extend([
-        request_testing::pin("m", "upper.a.sd.0", NativeArea::OFF),
-        request_testing::via("mv", "m1", "m3", Some("m"), None),
-        request_testing::junction("mj", "m3", false),
-    ]);
-    g.segments.push(request_testing::segment(
-        "ms", "m3", "mv", "mj", RIGHT, 0, false,
-    ));
-}
-
-/// The rows' matched contact's pin and a via that a segment on its metal
-/// joins to it, its bottom the contact's layer.
-fn matched_joined(m: &mut lowering::Request) {
-    matched_rows(m);
-    let g = m.graph.get_or_insert_default();
-    g.nodes
-        .push(request_testing::via("jv", "m1", "m2", None, None));
-    g.segments.push(request_testing::segment(
-        "js", "m1", "m", "jv", RIGHT, 0, false,
-    ));
-}
-
-/// What the probe's `matched_cases` wrote.
-const EXPECTED: &str = "\
--- drawing sky130A
--- drawing gf180mcuD
--- matched heads sky130A
--- matched heads gf180mcuD
-around v: via1: m2=120
-within pa: (-250, -250, 250, 250)
--- matched rows sky130A
--- matched rows gf180mcuD
-around mv: via1: m2=120
-within m: (-250, -250, 250, 250)
--- matched joined sky130A
--- matched joined gf180mcuD
-around mv: via1: m2=120
-around jv: via1: m1=120, m2=120
-within m: (-250, -250, 250, 250)";
-
-/// An edit of the hand-written first request.
-type Edit = fn(&mut lowering::Request);
-
-#[test]
-fn the_matched_vias_are_the_pythons() {
-    let mut lines = Vec::new();
-    let edits: [(&str, Edit); 4] = [
-        ("drawing", |_| {}),
-        ("matched heads", matched_heads),
-        ("matched rows", matched_rows),
-        ("matched joined", matched_joined),
-    ];
-    for (name, edit) in edits {
-        for pdk in ["sky130A", "gf180mcuD"] {
-            let mut m = first(pdk);
-            edit(&mut m);
-            let req = request_testing::request(&m);
-            let tech = Tech::new(req.rules.clone()).expect("its rules");
-            let mut nodes = Ordered::new();
-            for n in &req.graph.nodes {
-                let name = match &n.kind {
-                    Some(Kind::Pin(p)) => p.name.clone(),
-                    Some(Kind::Via(v)) => v.name.clone(),
-                    Some(Kind::Junction(j)) => j.name.clone(),
-                    Some(Kind::Boundary(b)) => b.name.clone(),
-                    None => continue,
-                };
-                nodes.insert(name, n.clone());
-            }
-            let (around, within) =
-                matched_vias(&req, &req.graph, &nodes, &req.pins, &tech).expect("the figures");
-            lines.push(format!("-- {name} {pdk}"));
-            for (v, by_cut) in around.iter() {
-                for (cut, figures) in by_cut {
-                    let each: Vec<String> =
-                        figures.iter().map(|(l, k)| format!("{l}={k}")).collect();
-                    lines.push(format!("around {v}: {cut}: {}", each.join(", ")));
-                }
-            }
-            for (p, squares) in within.iter() {
-                let each: Vec<String> = squares
-                    .iter()
-                    .map(|r| format!("({}, {}, {}, {})", r.x0, r.y0, r.x1, r.y1))
-                    .collect();
-                lines.push(format!("within {p}: {}", each.join(", ")));
-            }
-        }
-    }
-    assert_eq!(lines.join("\n"), EXPECTED);
-}
-
 #[test]
 fn a_matched_heads_square_left_empty_is_refused() {
-    // matched_vias_test.py's `test_a_square_left_empty_is_refused`, on the
-    // hand-written matched heads: where the head's figure by m1 is half the
+    // Where the head's figure by m1 is half the
     // cut, 130 nm, below 0, or the cut has no size, the square within the
     // head would be empty, refused in the Python's words; at 125 nm below 0
     // it is 10 nm wide.
@@ -238,8 +122,8 @@ fn m1(r: (i64, i64, i64, i64), net: &str) -> Shape {
 }
 
 #[test]
-fn a_matched_vias_metal_is_joined_as_the_python_joins_it() {
-    // matched_vias_test.py's FilledCutsMetalTest, on gf180mcuD, whose m1 is
+fn a_matched_vias_join_is_at_least_the_layers_width() {
+    // On gf180mcuD, m1 is
     // 230 nm wide at least: metal of the net nearer than m1's space joined,
     // another net's not; a join across m1's width drawn, a grid step less
     // not; and metal that no join closes, or whose join would leave a gap
@@ -303,7 +187,7 @@ fn a_matched_vias_metal_is_joined_as_the_python_joins_it() {
 
 #[test]
 fn a_narrow_track_is_drawn_as_wide_as_the_figure_asks() {
-    // matched_vias_test.py's: a track narrower across than the cut and the
+    // A track narrower across than the cut and the
     // figure each side made that wide about the cut's line; a wide one
     // stays.
     let cut = Rect::new(0, 0, 260, 260);
@@ -315,8 +199,6 @@ fn a_narrow_track_is_drawn_as_wide_as_the_figure_asks() {
     assert_eq!(on_line(&[wide], &cut, 120), [wide]);
 }
 
-/// The cases of `text`, each its name and its lines of words, a line's
-/// words after a `#` left out.
 fn cases(text: &str) -> Vec<(String, Vec<Vec<String>>)> {
     let mut found: Vec<(String, Vec<Vec<String>>)> = Vec::new();
     for raw in text.lines() {
@@ -334,35 +216,11 @@ fn cases(text: &str) -> Vec<(String, Vec<Vec<String>>)> {
     found
 }
 
-/// What the Python gave of each case of `text`, by its name.
-fn answers(text: &str) -> Vec<(String, Vec<String>)> {
-    let mut found: Vec<(String, Vec<String>)> = Vec::new();
-    for line in text.lines() {
-        if let Some(name) = line.strip_prefix("== ") {
-            found.push((name.to_string(), Vec::new()));
-        } else {
-            found
-                .last_mut()
-                .expect("a case's name first")
-                .1
-                .push(line.to_string());
-        }
-    }
-    found
-}
-
 fn number(word: &str) -> i64 {
     word.parse().expect("a number")
 }
 
-fn expr_text(e: &Expr) -> String {
-    format!("{}+{}", e.variable, e.offset)
-}
-
-/// What `contact_cuts` gives of the case of `lines`, as the probe writes
-/// the Python's (scratch/step8/cuts_cases.py): each footprint, or the
-/// refusal; "not yet" where the port stops.
-fn contact_lines(lines: &[Vec<String>]) -> Vec<String> {
+fn contact_input(lines: &[Vec<String>]) -> ContactInput {
     let pdk = lines
         .iter()
         .find(|w| w[0] == "pdk")
@@ -489,3403 +347,803 @@ fn contact_lines(lines: &[Vec<String>]) -> Vec<String> {
     // The layout's drawn space between any two nets, which no statement
     // relaxes (`spaces_asked` of no spacing).
     let spaced = drawn.then(|| spacings::spaces_asked(&tech, &[], &[]).expect("the spaces"));
-    match contact_cuts(
-        &tech,
-        &graph,
-        &nets,
-        &footprints,
-        &base,
-        &coordinates,
-        &around,
-        spaced.as_ref(),
-        &shields,
-    ) {
-        Ok(out) => out
+    ContactInput {
+        tech,
+        graph,
+        nets,
+        footprints,
+        base,
+        coordinates,
+        around,
+        spaced,
+        shields,
+    }
+}
+
+/// A small contact input, shared by the obstacle, spacing and shield controls.
+struct ContactInput {
+    tech: Tech,
+    graph: Graph,
+    nets: Ordered<String, String>,
+    footprints: Vec<Footprint>,
+    base: Vec<Shape>,
+    coordinates: Coordinates,
+    around: Ordered<String, Around>,
+    spaced: Option<Asked>,
+    shields: Vec<Shielded>,
+}
+
+impl ContactInput {
+    fn draw(&self) -> Result<Vec<Footprint>, Error> {
+        contact_cuts(
+            &self.tech,
+            &self.graph,
+            &self.nets,
+            &self.footprints,
+            &self.base,
+            &self.coordinates,
+            &self.around,
+            self.spaced.as_ref(),
+            &self.shields,
+        )
+    }
+
+    fn shapes(&self, out: &[Footprint]) -> Vec<Shape> {
+        out.iter()
+            .map(|f| f.shape(&self.coordinates).expect("a shape"))
+            .collect()
+    }
+
+    fn shield_problems(&self, out: &[Footprint]) -> Vec<String> {
+        let drawn = self.shapes(out);
+        let shapes: Vec<spacing::Shape<'_>> = self
+            .base
             .iter()
-            .map(|f| {
-                format!(
-                    "{} {} {} {} {} {} {}",
-                    f.owner,
-                    f.layer,
-                    if f.net.is_empty() { "-" } else { &f.net },
-                    expr_text(&f.x0),
-                    expr_text(&f.y0),
-                    expr_text(&f.x1),
-                    expr_text(&f.y1)
-                )
+            .chain(&drawn)
+            .map(|s| spacing::Shape {
+                layer: &s.layer,
+                net: &s.net,
+                rect: s.rect,
             })
-            .collect(),
-        Err(Error::Layout(text)) => vec![format!("refused: {text}")],
-        Err(Error::Rules(error)) => vec![format!("rules: {error}")],
+            .collect();
+        let pins: Vec<statements::Pin<'_>> = shapes
+            .iter()
+            .filter(|s| self.shields.iter().any(|g| g.by == s.net))
+            .map(|s| statements::Pin {
+                layer: s.layer,
+                net: s.net,
+                rect: s.rect,
+            })
+            .collect();
+        statements::unshielded_columns(&self.tech, &shapes, &pins, &self.shields)
+            .expect("the shield check")
+    }
+
+    fn cuts(&self, out: &[Footprint], owner: &str, layer: &str) -> Vec<Rect> {
+        out.iter()
+            .filter(|f| f.owner == owner && f.layer == layer)
+            .map(|f| f.shape(&self.coordinates).expect("a cut").rect)
+            .collect()
+    }
+
+    fn metal(&self, out: &[Footprint], net: &str, layer: &str) -> Vec<Rect> {
+        self.shapes(out)
+            .into_iter()
+            .filter(|s| s.net == net && s.layer == layer)
+            .map(|s| s.rect)
+            .collect()
+    }
+}
+
+fn input(text: &str) -> ContactInput {
+    let lines: Vec<Vec<String>> = text
+        .lines()
+        .filter(|line| !line.trim().is_empty())
+        .map(|line| line.split_whitespace().map(String::from).collect())
+        .collect();
+    contact_input(&lines)
+}
+
+fn named_input(name: &str) -> ContactInput {
+    let (_, lines) = cases(CONTACT_CASES)
+        .into_iter()
+        .find(|(n, _)| n == name)
+        .unwrap_or_else(|| panic!("no contact input {name}"));
+    contact_input(&lines)
+}
+
+fn fixed(owner: &str, layer: &str, net: &str, r: Rect) -> Footprint {
+    placing::fixed(owner, &Shape::new(layer, r, net))
+}
+
+const PAD: Rect = Rect {
+    x0: -250,
+    y0: -250,
+    x1: 250,
+    y1: 250,
+};
+const BAR: Rect = Rect {
+    x0: -2000,
+    y0: -250,
+    x1: 2000,
+    y1: 250,
+};
+const TRACK: Rect = Rect {
+    x0: -2000,
+    y0: -140,
+    x1: 2000,
+    y1: 140,
+};
+
+fn matched_contact() -> ContactInput {
+    let mut c = input("pdk gf180mcuD\nvia v m1 m2 n\naround v via1 m1 120\naround v via1 m2 120");
+    c.footprints = vec![
+        fixed("v", "via1", "n", Rect::new(-130, -130, 130, 130)),
+        fixed("v", "m1", "n", PAD),
+        fixed("v", "m2", "n", PAD),
+        fixed("wire", "m2", "n", BAR),
+    ];
+    c.base = vec![Shape::new("m1", BAR, "n")];
+    c
+}
+
+/// Seven centres: (-1560,-1040,-520,0,520,1040,1560), at y=0.
+/// The 4000 nm bar leaves 3760 after 120 each end; 260+6*520=3380
+/// fits, while 260+7*520=3900 does not. Both 500 nm heights fix y=0.
+fn bar_cuts() -> Vec<Rect> {
+    (-3..=3)
+        .map(|i| Rect::new(i * 520 - 130, -130, i * 520 + 130, 130))
+        .collect()
+}
+
+#[test]
+fn a_narrow_notch_keeps_one_cut_but_a_covered_gap_keeps_seven() {
+    let mut c = matched_contact();
+    let out = c.draw().expect("the bar");
+    assert_eq!(c.cuts(&out, "v", "via1"), bar_cuts());
+    // The last cut ends at 1690; 120 of metal gives the right edge 1810.
+    // The metal is y=-250..250. This neighbour faces its top across
+    // 230-5=225 nm, too narrow for an m1 join, with a 100 nm notch.
+    let around = Rect::new(-1810, -250, 1810, 250);
+    assert!(c.metal(&out, "n", "m1").contains(&around));
+    c.base.push(m1((1810 - 230 + 5, 350, 2810, 850), "n"));
+    let out = c.draw().expect("one cut at the notch");
+    assert_eq!(c.cuts(&out, "v", "via1"), [Rect::new(-130, -130, 130, 130)]);
+    assert_eq!(c.metal(&out, "n", "m1"), [PAD]);
+
+    let cover = m1((-2500, -750, 3310, 1350), "n");
+    assert!(cover.rect.contains(&c.base[1].rect));
+    // The union with this cover has no notch; a contained rectangle changes
+    // neither that union nor the seven places under the unchanged m2 bar.
+    c.base.push(cover);
+    let covered = c.draw().expect("covered notch");
+    assert_eq!(c.cuts(&covered, "v", "via1"), bar_cuts());
+    c.base.remove(1);
+    assert_eq!(
+        c.cuts(&c.draw().expect("the same union"), "v", "via1"),
+        bar_cuts()
+    );
+}
+
+#[test]
+fn matched_metal_keeps_least_drawn_and_stated_spacing() {
+    let mut c = matched_contact();
+    c.footprints[3] = fixed("wire", "m2", "n", TRACK);
+    for (bottom, twice, relaxed, keeps) in [
+        (540, false, false, false),
+        (540, false, true, true),
+        (700, false, false, true),
+        (700, true, false, false),
+        (810, true, false, true),
+    ] {
+        c.base.truncate(1);
+        c.base.push(Shape::new(
+            "m2",
+            Rect::new(810, bottom, 2000, bottom + 500),
+            "other",
+        ));
+        let spacing = request_testing::graph::Spacing {
+            name: "double".into(),
+            a: vec!["n".into()],
+            b: vec!["other".into()],
+            times: 2,
+            ..Default::default()
+        };
+        let least = statements::Relaxation {
+            kind: statements::Relaxed::LeastSpaces,
+            nets: vec!["other".into()],
+            layers: vec!["m2".into()],
+            why: "least space".into(),
+        };
+        let spacings = [spacing];
+        let relaxations = [least];
+        c.spaced = Some(
+            spacings::spaces_asked(
+                &c.tech,
+                if twice { &spacings } else { &[] },
+                if relaxed { &relaxations } else { &[] },
+            )
+            .expect("spacing"),
+        );
+        let out = c.draw().expect("the spacing control");
+        // The enclosing metal reaches y=250, 110 past the track. Gaps
+        // 540-250=290, 700-250=450, 810-250=560 straddle least 280,
+        // drawn 310 and twice least 560. The remote x end cannot be reached
+        // by shrinking only one side: the equally distant end cuts go together.
+        assert_eq!(c.cuts(&out, "v", "via1").len() > 1, keeps);
+        let metal = c.metal(&out, "n", "m2");
+        if keeps {
+            assert!(metal.iter().any(|r| r.x1 > 810 && r.y1 == 250));
+            let required = if twice {
+                560
+            } else if relaxed {
+                280
+            } else {
+                310
+            };
+            for r in metal.iter().filter(|r| r.x1 > 810) {
+                assert!(bottom - r.y1 >= required);
+            }
+        } else {
+            assert_eq!(metal, [PAD, TRACK]);
+        }
+    }
+    // With no drawn-space map the layer's 280 nm still applies.
+    c.base[1] = Shape::new("m2", Rect::new(600, 540, 2000, 1000), "other");
+    c.spaced = Some(Asked::default());
+    assert!(c.cuts(&c.draw().expect("least only"), "v", "via1").len() > 1);
+}
+
+#[test]
+fn two_nets_matched_metal_keeps_the_space_in_both_directions() {
+    // Each track has 2500 nm of bar beneath it, hence four cuts at pitch
+    // 520. Their enclosing pads face across separation-500: 290 or 310 nm.
+    // At 280 both sets remain; at 310 the 290 nm pair reverts, so graph order gives
+    // neither net priority. Transposing tests the other spatial direction.
+    for (transpose, separation) in [(false, 790), (true, 790), (false, 810), (true, 810)] {
+        let turn = |r: Rect| {
+            if transpose {
+                Rect::new(r.y0, r.x0, r.y1, r.x1)
+            } else {
+                r
+            }
+        };
+        let mut c = matched_contact();
+        c.graph.nodes.push(via("w", "m1", "m2", None, None));
+        c.nets.insert("w".into(), "o".into());
+        c.around
+            .insert("w".into(), c.around.get("v").expect("figures").clone());
+        c.footprints.truncate(3);
+        for (layer, r) in [
+            ("via1", Rect::new(-130, -130, 130, 130)),
+            ("m1", PAD),
+            ("m2", PAD),
+        ] {
+            c.footprints
+                .push(fixed("w", layer, "o", r.moved(3000, separation)));
+        }
+        c.footprints.extend([
+            fixed("tn", "m2", "n", Rect::new(-500, -140, 4000, 140)),
+            fixed(
+                "to",
+                "m2",
+                "o",
+                Rect::new(-1000, separation - 140, 3500, separation + 140),
+            ),
+        ]);
+        c.base = vec![
+            m1((-500, -250, 2000, 250), "n"),
+            m1((1000, separation - 250, 3500, separation + 250), "o"),
+        ];
+        for f in &mut c.footprints {
+            *f = fixed(
+                &f.owner,
+                &f.layer,
+                &f.net,
+                turn(f.shape(&c.coordinates).expect("fixed").rect),
+            );
+        }
+        for s in &mut c.base {
+            s.rect = turn(s.rect);
+        }
+        for required in [280, 310] {
+            c.spaced = Some(if required == 280 {
+                Asked::default()
+            } else {
+                spacings::spaces_asked(&c.tech, &[], &[]).expect("drawn space")
+            });
+            let out = c.draw().expect("two nets");
+            for owner in ["v", "w"] {
+                assert_eq!(
+                    c.cuts(&out, owner, "via1").len(),
+                    if separation - 500 >= required { 4 } else { 1 }
+                );
+            }
+            let n = c.metal(&out, "n", "m2");
+            let o = c.metal(&out, "o", "m2");
+            for a in &n {
+                for b in &o {
+                    let dx = (b.x0 - a.x1).max(a.x0 - b.x1);
+                    let dy = (b.y0 - a.y1).max(a.y0 - b.y1);
+                    assert!(dx.max(dy) >= required, "{a:?} {b:?}");
+                }
+            }
+        }
     }
 }
 
 #[test]
-fn each_contact_case_is_the_pythons() {
-    let found: Vec<(String, Vec<String>)> = cases(CONTACT_CASES)
-        .into_iter()
-        .map(|(name, lines)| {
-            let answer = contact_lines(&lines);
-            (name, answer)
-        })
-        .collect();
-    let expected = answers(CONTACT_EXPECTED);
-    let names = |all: &[(String, Vec<String>)]| -> Vec<String> {
-        all.iter().map(|(n, _)| n.clone()).collect()
+fn the_whole_drawing_preserves_shields_when_safe_pads_join_into_a_column() {
+    let mut c = matched_contact();
+    c.nets.insert("v".into(), "a".into());
+    c.graph.nodes.push(via("w", "m1", "m2", None, None));
+    c.nets.insert("w".into(), "a".into());
+    c.around
+        .insert("w".into(), c.around.get("v").expect("figures").clone());
+    c.footprints.clear();
+    c.base.clear();
+    for (owner, y) in [("v", 0), ("w", 560)] {
+        for (layer, r) in [
+            ("via1", Rect::new(-130, -130, 130, 130)),
+            ("m1", PAD),
+            ("m2", PAD),
+        ] {
+            c.footprints.push(fixed(owner, layer, "a", r.moved(0, y)));
+        }
+        c.footprints.push(fixed(
+            &format!("t{owner}"),
+            "m2",
+            "a",
+            Rect::new(-250, y - 140, 770, y + 140),
+        ));
+        c.base.push(m1((-250, y - 250, 770, y + 250), "a"));
+    }
+    c.base.extend([
+        Shape::new("m3", Rect::new(-900, -1000, -200, 2000), "vss"),
+        Shape::new("m3", Rect::new(680, -1000, 1400, 2000), "vss"),
+        Shape::new("m3", Rect::new(100, -1000, 380, 2000), "b"),
+    ]);
+    let statement = Shielded {
+        net: "b".into(),
+        by: "vss".into(),
     };
-    assert_eq!(names(&found), names(&expected));
-    for ((name, got), (_, want)) in found.iter().zip(&expected) {
-        assert_eq!(got, want, "{name}");
+    c.shields = vec![statement.clone()];
+    assert!(c.shield_problems(&c.footprints).is_empty());
+    c.shields.clear();
+    let bare = c.draw().expect("no shield constraint");
+    // Available length 1020-2*120=780 is exactly 260+520: centres
+    // 0 and 520. Each bounding pad is [-250,770] by [y-250,y+250].
+    for (owner, y) in [("v", 0), ("w", 560)] {
+        assert_eq!(
+            c.cuts(&bare, owner, "via1"),
+            [
+                Rect::new(-130, y - 130, 130, y + 130),
+                Rect::new(390, y - 130, 650, y + 130)
+            ]
+        );
+    }
+    c.shields.push(statement);
+    let pads = [
+        Rect::new(-250, -250, 770, 250),
+        Rect::new(-250, 310, 770, 810),
+    ];
+    for pad in pads {
+        let mut one = c.footprints.clone();
+        one.push(fixed("pad", "m2", "a", pad));
+        assert!(c.shield_problems(&one).is_empty());
+    }
+    // The 60 nm gap is narrower than m2's space and faces a full 1020 nm
+    // width, so the join makes a 1060 nm tall column, y=-250..810, under b.
+    assert!(
+        c.metal(&bare, "a", "m2")
+            .contains(&Rect::new(-250, 250, 770, 310))
+    );
+    assert_eq!(c.shield_problems(&bare).len(), 1);
+    let kept = c.draw().expect("whole drawing shielded");
+    assert!(c.shield_problems(&kept).is_empty());
+    for owner in ["v", "w"] {
+        assert_eq!(c.cuts(&kept, owner, "via1").len(), 1);
     }
 }
 
-// The cases, as scratch/step8/cuts_cases.txt writes them.
-const CONTACT_CASES: &str = r#"# contact_cuts' unit cases (cuts_cases.py). On sky130A unless a case says
-# otherwise: via2, 200 nm, 200 apart, enclosed by m2 by 40 on its sides and
-# 85 at its ends and by m3 by 65; via1, 150 nm, 170 apart, by m1 and m2 by
-# 55 and 85; a 5 nm grid.
-
-== one fits
-via v m2 m3 a
-fp v via2 a 0 0 200 200
-fp v m2 a -85 -40 285 240
-fp v m3 a -65 -65 265 265
-
-== two along a track
-via v m2 m3 a
-fp v via2 a 0 0 200 200
-fp v m2 a -85 -40 285 240
-fp v m3 a -65 -65 265 265
-fp w m2 a -1000 -40 1000 240
-fp w m3 a -1000 -65 1000 265
-
-== two along a column
-via v m2 m3 a
-fp v via2 a 0 0 200 200
-fp v m2 a -85 -40 285 240
-fp v m3 a -65 -65 265 265
-fp w m2 a -65 -1000 265 1000
-fp w m3 a -65 -1000 265 1000
-
-== an array on gf180mcuD
-pdk gf180mcuD
-via v m1 m2 a
-fp v via1 a 1000 1000 1260 1260
-fp v m1 a 0 0 3000 3000
-fp v m2 a 0 0 3000 3000
-
-== a row on gf180mcuD
-pdk gf180mcuD
-via v m1 m2 a
-fp v via1 a 1000 0 1260 260
-fp v m1 a 0 -60 3000 320
-fp v m2 a 0 -60 3000 320
-
-== at a point
-via v m2 m3 a
-point v 1000 2000
-fp v via2 a -100 -100 100 100 v
-fp v m2 a -1000 -140 1000 140 v
-fp v m3 a -1000 -165 1000 165 v
-fp x m2 b -1000 500 1000 780 v
-
-== a via of two cuts on its layer
-via v m2 m3 a
-fp v via2 a 0 0 200 200
-fp v via2 a 400 0 600 200
-fp w m2 a -1000 -40 1000 240
-fp w m3 a -1000 -65 1000 265
-
-== a via of no cut on its first layer
-via v m2 m4 a
-fp v via3 a 0 0 200 200
-fp w m2 a -1000 -40 1000 240
-fp w m3 a -1000 -65 1000 265
-fp w m4 a -1000 -65 1000 265
-
-== a stack's first cut
-via v m1 m3 a
-fp v via1 a 0 0 150 150
-fp v via2 a 0 0 200 200
-fp w m1 a -1000 -55 1000 205
-fp w m2 a -1000 -55 1000 255
-fp w m3 a -1000 -65 1000 265
-
-== another net's metal
-via v m2 m3 a
-fp v via2 a 0 0 200 200
-fp v m2 a -85 -40 285 240
-fp v m3 a -65 -65 265 265
-fp w m2 b -1000 -40 1000 240
-fp w m3 b -1000 -65 1000 265
-
-== native metal below and above
-via v m2 m3 a
-fp v via2 a 0 0 200 200
-base m2 a -1000 -40 1000 240
-base m3 a -1000 -65 1000 265
-
-== a landing on no native metal
-via v m2 m3 a
-access v
-fp v via2 a 0 0 200 200
-fp w m2 a -1000 -40 1000 240
-fp w m3 a -1000 -65 1000 265
-
-== a landing on another net's native metal
-via v m2 m3 a
-access v
-fp v via2 a 0 0 200 200
-base m2 b -1000 -40 1000 240
-fp w m2 a -1000 -40 1000 240
-fp w m3 a -1000 -65 1000 265
-
-== a landing on native metal of its net
-via v m2 m3 a
-access v
-fp v via2 a 0 0 200 200
-base m2 a -1000 -40 1000 240
-fp w m3 a -1000 -65 1000 265
-
-== a landing on native metal that it misses
-via v m2 m3 a
-access v
-fp v via2 a 0 0 200 200
-base m2 a 200 -40 1000 240
-fp w m2 a -1000 -40 1000 240
-fp w m3 a -1000 -65 1000 265
-
-== two vias that share a track
-via u m2 m3 a
-via v m2 m3 a
-fp u via2 a -600 0 -400 200
-fp v via2 a 400 0 600 200
-fp w m2 a -2000 -40 2000 240
-fp w m3 a -2000 -65 2000 265
-
-== two vias that share a column
-via u m2 m3 a
-via v m2 m3 a
-fp u via2 a 0 -600 200 -400
-fp v via2 a 0 400 200 600
-fp w m2 a -65 -2000 265 2000
-fp w m3 a -65 -2000 265 2000
-
-== two vias that share a square diagonally
-via u m2 m3 a
-via v m2 m3 a
-fp u via2 a -600 -600 -400 -400
-fp v via2 a 400 400 600 600
-fp w m2 a -2000 -2000 2000 2000
-fp w m3 a -2000 -2000 2000 2000
-
-== two vias that share a square nearer across
-via u m2 m3 a
-via v m2 m3 a
-fp u via2 a -300 -700 -100 -500
-fp v via2 a 100 500 300 700
-fp w m2 a -2000 -2000 2000 2000
-fp w m3 a -2000 -2000 2000 2000
-
-== the halfway line off the grid
-via u m2 m3 a
-via v m2 m3 a
-fp u via2 a -605 0 -405 200
-fp v via2 a 400 0 600 200
-fp w m2 a -2000 -40 2000 240
-fp w m3 a -2000 -65 2000 265
-
-== three vias on a track
-via u m2 m3 a
-via v m2 m3 a
-via x m2 m3 a
-fp u via2 a -1200 0 -1000 200
-fp v via2 a 0 0 200 200
-fp x via2 a 1000 0 1200 200
-fp w m2 a -3000 -40 3000 240
-fp w m3 a -3000 -65 3000 265
-
-== two vias of two nets
-via u m2 m3 a
-via v m2 m3 b
-fp u via2 a -600 0 -400 200
-fp v via2 b 400 0 600 200
-fp w m2 a -2000 -40 0 240
-fp w m3 a -2000 -65 0 265
-fp x m2 b 100 -40 2000 240
-fp x m3 b 100 -65 2000 265
-
-== two vias that share only their shape below
-via u m2 m3 a
-via v m2 m3 a
-fp u via2 a -600 0 -400 200
-fp v via2 a 400 0 600 200
-fp w m2 a -2000 -40 2000 240
-fp w m3 a -2000 -65 0 265
-fp x m3 a 100 -65 2000 265
-
-== two vias that clash
-via u m2 m3 a
-via v m2 m3 b
-fp u via2 a -500 0 -300 200
-fp v via2 b 300 0 500 200
-fp w m2 a -2000 -40 50 240
-fp w m3 a -2000 -65 50 265
-fp x m2 b -50 -40 2000 240
-fp x m3 b -50 -65 2000 265
-
-== two vias of two cut layers near
-via u m2 m3 a
-via v m1 m2 b
-fp u via2 a -500 0 -300 200
-fp v via1 b 300 0 450 150
-fp w m2 a -2000 -40 50 240
-fp w m3 a -2000 -65 50 265
-fp x m1 b -50 -55 2000 205
-fp x m2 b -50 -55 2000 205
-
-== a cut drawn before
-via v m2 m3 a
-fp v via2 a 0 0 200 200
-fp w m2 a -1000 -40 1000 240
-fp w m3 a -1000 -65 1000 265
-base via2 b 400 0 600 200
-
-== a cut drawn before far off
-via v m2 m3 a
-fp v via2 a 0 0 200 200
-fp w m2 a -1000 -40 1000 240
-fp w m3 a -1000 -65 1000 265
-base via2 b 400 5000 600 5200
-
-== another via's cut near
-via v m2 m3 a
-via u m2 m3 a
-fp v via2 a 0 0 200 200
-fp u via2 a 0 600 200 800
-fp w m2 a -1000 -40 1000 240
-fp w m3 a -1000 -65 1000 265
-fp y m2 a -65 560 265 840
-fp y m3 a -65 535 265 865
-
-== a shape off the grid
-via v m2 m3 a
-fp v via2 a 0 0 200 200
-base m2 a -1003 -40 1000 240
-fp w m3 a -1000 -65 1000 265
-
-== a matched figure that snaps to none
-pdk gf180mcuD
-via v m1 m2 a
-fp v via1 a 1000 0 1260 260
-fp v m1 a 0 -60 3000 320
-fp v m2 a 0 -60 3000 320
-around v via1 m1 -3
-around v via1 m2 -4
-
-== a matched figure of another cut
-pdk gf180mcuD
-via v m1 m2 a
-fp v via1 a 1000 0 1260 260
-fp v m1 a 0 -60 3000 320
-fp v m2 a 0 -60 3000 320
-around v via2 m2 60
-
-== two vias at one place
-via u m2 m3 a
-via v m2 m3 a
-fp u via2 a 0 0 200 200
-fp v via2 a 0 0 200 200
-fp w m2 a -2000 -40 2000 240
-fp w m3 a -2000 -65 2000 265
-
-== a cut off the grid
-cut via2 size_nm 203
-via v m2 m3 a
-fp v via2 a 0 0 200 200
-fp w m2 a -1000 -40 1000 240
-fp w m3 a -1000 -65 1000 265
-
-== a cut drawn before off the grid
-via v m2 m3 a
-fp v via2 a 0 0 200 200
-fp w m2 a -1000 -40 1000 240
-fp w m3 a -1000 -65 1000 265
-base via2 b 401 0 601 200
-
-== a pad as its wire and a wire beside
-via v m2 m3 a
-fp v via2 a 0 0 200 200
-fp v m2 a -1000 -40 1000 240
-fp w m2 a -1000 -40 1000 240
-fp w m3 a -1000 -65 1000 265
-fp x m3 a -1000 500 1000 830
-
-== shields that the cuts keep
-via v m2 m3 a
-fp v via2 a 0 0 200 200
-fp w m2 a -1000 -40 1000 240
-fp w m3 a -1000 -65 1000 265
-base m3 s 3000 0 3300 5000
-base m3 g 2600 0 2900 5000
-base m3 g 3400 0 3700 5000
-shield s g
-
-# A pad of m3 no taller than a via's pads there alone, 750 nm, holds two
-# cuts of via2 one above the other, which make it a column of o's under s's
-# column on m4.
-== a via whose cuts the shields lose
-via v m2 m3 o
-fp v via2 o 50 1000 250 1200
-fp v m2 o 10 915 290 1685
-fp v m3 o -15 935 315 1665
-base m4 s 0 0 300 5000
-base m4 g -400 0 -100 5000
-base m4 g 400 0 700 5000
-shield s g
-
-== two vias of which the shields lose one
-via v m2 m3 o
-via u m2 m3 o
-fp v via2 o 50 1000 250 1200
-fp v m2 o 10 915 290 1685
-fp v m3 o -15 935 315 1665
-fp u via2 o 2050 1000 2250 1200
-fp u m2 o 2010 915 2290 1685
-fp u m3 o 1985 935 2315 1665
-base m4 s 0 0 300 5000
-base m4 g -400 0 -100 5000
-base m4 g 400 0 700 5000
-shield s g
-
-== two vias that the shields lose both of
-via v m2 m3 o
-via u m2 m3 o
-fp v via2 o 50 1000 250 1200
-fp v m2 o 10 915 290 1685
-fp v m3 o -15 935 315 1665
-fp u via2 o 50 3000 250 3200
-fp u m2 o 10 2915 290 3685
-fp u m3 o -15 2935 315 3665
-base m4 s 0 0 300 5000
-base m4 g -400 0 -100 5000
-base m4 g 400 0 700 5000
-shield s g
-
-== a via whose cuts the shields shrink
-via v m2 m3 o
-fp v via2 o 50 1000 250 1200
-fp v m2 o 10 915 290 1705
-fp v m2 o -35 960 735 1240
-fp v m3 o -15 935 315 1685
-fp v m3 o -15 935 715 1265
-base m4 s 0 0 300 5000
-base m4 g -400 0 -100 5000
-base m4 g 400 0 700 5000
-shield s g
-
-== a column that the shields' check finds before
-via v m2 m3 o
-fp v via2 o 50 1000 250 1200
-fp v m2 o 10 915 290 2085
-fp v m3 o -15 935 315 2065
-base m4 s 0 0 300 5000
-base m4 g -400 0 -100 5000
-base m4 g 400 0 700 5000
-shield s g
-
-# At a pitch below 0: refused where it leaves nothing of the shapes that the
-# cut lands on grown by it, 330 nm tall here, where Rect raised a bare
-# ValueError, and where cut_room would place cuts; and the via's one cut
-# kept where no range holds a cut, whatever the pitch.
-== a narrow contact at a pitch below 0
-cut via2 space_nm -1000
-via v m2 m3 a
-fp v via2 a 0 0 200 200
-fp v m2 a -85 -40 285 240
-fp v m3 a -65 -65 265 265
-
-== a contact at a pitch below 0 that its shapes just hold
-cut via2 space_nm -360
-via v m2 m3 a
-fp v via2 a 0 0 200 200
-fp v m2 a -85 -40 285 240
-fp v m3 a -65 -65 265 265
-
-== a contact at a pitch below 0 that its shapes just don't hold
-cut via2 space_nm -365
-via v m2 m3 a
-fp v via2 a 0 0 200 200
-fp v m2 a -85 -40 285 240
-fp v m3 a -65 -65 265 265
-
-== a wide contact at a pitch below 0
-cut via2 space_nm -1000
-via v m2 m3 a
-fp v via2 a 0 0 200 200
-fp w m2 a -1000 -1000 1000 1000
-fp w m3 a -1000 -1000 1000 1000
-
-== a contact at a pitch below 0 with no room
-cut via2 space_nm -360
-via v m2 m3 a
-fp v via2 a 0 0 200 200
-fp w m2 a -1000 -40 1000 240
-fp v m3 a 0 0 200 200
-fp w m3 a 0 -1000 200 1000
-
-# v's and u's cuts make columns of t on m3, each a problem of t's shield of
-# its own, both under s's column on m4, one problem of s's: without v, s's
-# names u's span alone, one problem fewer but not a subset of those added,
-# and so without u, so neither is needed, and every via loses its furthest
-# cuts, w's too, which adds none and keeps two of three.
-== vias that the shields need none of
-via v m2 m3 t
-via u m2 m3 t
-via w m2 m3 o
-fp v via2 t 50 1000 250 1200
-fp v m2 t 10 915 290 1685
-fp v m3 t -15 935 315 1665
-fp u via2 t 50 3000 250 3200
-fp u m2 t 10 2915 290 3685
-fp u m3 t -15 2935 315 3665
-fp w via2 o 4100 1000 4300 1200
-fp w m2 o 4000 960 5300 1240
-fp w m3 o 4000 935 5300 1265
-base m4 s 0 0 300 5000
-base m4 g -400 0 -100 5000
-base m4 g 400 0 700 5000
-shield s g
-shield t g
-
-== another net's native metal
-via v m2 m3 a
-fp v via2 a 0 0 200 200
-fp v m2 a -85 -40 285 240
-fp v m3 a -65 -65 265 265
-base m2 b -1000 -40 1000 240
-base m3 b -1000 -65 1000 265
-
-# With via2 1 um apart, a cut drawn before 300 nm past the shapes' end, more
-# than a cut's size but within its size and the space, keeps the cuts 1 um
-# from it.
-== a cut drawn before past the shapes
-cut via2 space_nm 1000
-via v m2 m3 a
-fp v via2 a 0 0 200 200
-fp w m2 a -3000 -40 3000 240
-fp w m3 a -3000 -65 3000 265
-base via2 b 3300 0 3500 200
-
-# A matched device's first cut, as `_on_line` puts its cuts on its one
-# cut's line: its figure below alone, which the figure of the conductor above
-# doesn't stand for, and both.
-== a matched figure below alone
-pdk gf180mcuD
-via v m1 m2 a
-fp v via1 a 1000 0 1260 260
-fp v m1 a 0 -60 3000 320
-fp v m2 a 0 -60 3000 320
-around v via1 m1 60
-around v via1 m2 -3
-
-== a matched via
-pdk gf180mcuD
-via v m1 m2 a
-fp v via1 a 1000 0 1260 260
-fp v m1 a 0 -60 3000 320
-fp v m2 a 0 -60 3000 320
-around v via1 m2 60
-
-# A cut drawn before beyond the shapes grown by a size and the space, which
-# the via's cuts leave out: it would break the symmetry of the shapes about
-# the one cut, which cut_room keeps in the fill.
-== a cut drawn before that would break a symmetry
-via v m2 m3 a
-fp v via2 a -100 -100 100 100
-fp w m2 a -775 -370 775 370
-fp w m3 a -810 -405 810 405
-base via2 b -2405 1210 -2205 1410
-
-# Two nets' shapes on the same rectangles, a short that contact_cuts doesn't
-# judge: their vias share no shape, as a shape is its net's, so each fills
-# the whole track, and their cuts clash.
-== two vias of two nets on the same rectangles
-via u m2 m3 a
-via v m2 m3 b
-fp u via2 a -600 0 -400 200
-fp v via2 b 400 0 600 200
-fp w m2 a -2000 -40 2000 240
-fp w m3 a -2000 -65 2000 265
-fp x m2 b -2000 -40 2000 240
-fp x m3 b -2000 -65 2000 265
-
-# The line halfway between u's and v's cuts, less half the space, off the
-# grid, rounded away from the line to it: v's cuts from x = 0.1 um, which
-# its track's end makes the slack of their array two grid steps.
-== the halfway line off the grid at a track's end
-via u m2 m3 a
-via v m2 m3 a
-fp u via2 a -605 0 -405 200
-fp v via2 a 400 0 600 200
-fp w m2 a -2000 -40 1995 240
-fp w m3 a -2000 -65 1995 265
-
-== a matched figure below 0
-pdk gf180mcuD
-via v m1 m2 a
-fp v via1 a 1000 0 1260 260
-fp v m1 a 0 -60 3000 320
-fp v m2 a 0 -60 3000 320
-around v via1 m1 -60
-around v via1 m2 -60
-
-# A matched via's metal (8b): another net's m2 nearer than the space, which
-# its furthest cuts leave; two nets' matched metal near each other, which
-# both keep one cut; another net's m2 wider than 64 bits both ways, whose
-# width the rules can't take; its net's m2 that a join closes up to, and
-# one that it would join across less than m2's width, which keeps one cut.
-== a matched via near another net's metal
-pdk gf180mcuD
-via v m1 m2 a
-fp v via1 a 1000 0 1260 260
-fp v m1 a 0 -60 3000 320
-fp v m2 a 0 -60 3000 320
-base m2 b 3200 -60 3500 320
-around v via1 m2 60
-
-== two nets' matched vias near each other
-pdk gf180mcuD
-via v m1 m2 a
-via u m1 m2 b
-fp v via1 a 1000 0 1260 260
-fp v m1 a 0 -60 3000 320
-fp v m2 a 0 -10 3000 270
-fp u via1 b 1000 630 1260 890
-fp u m1 b 0 570 3000 950
-fp u m2 b 0 620 3000 900
-around v via1 m2 60
-around u via1 m2 60
-
-== a matched via beside another net's metal wider than 64 bits
-pdk gf180mcuD
-via v m1 m2 a
-fp v via1 a 1000 0 1260 260
-fp v m1 a 0 -60 3000 320
-fp v m2 a 0 -60 3000 320
-base m2 c -9223372036854775808 -9223372036854775808 0 0
-around v via1 m2 60
-
-== a matched via joined to its net's metal
-pdk gf180mcuD
-via v m1 m2 a
-fp v via1 a 1000 0 1260 260
-fp v m1 a 0 -60 3000 320
-fp v m2 a 0 -60 3000 320
-base m2 a 3100 -60 3600 320
-around v via1 m2 60
-
-== a matched via that its net's metal would join narrowly
-pdk gf180mcuD
-via v m1 m2 a
-fp v via1 a 1000 0 1260 260
-fp v m1 a 0 -60 3000 320
-fp v m2 a 0 -60 3000 320
-base m2 a 3100 200 3600 700
-around v via1 m2 60
-
-# The matched via's metal, more (8b's mutations): a track as wide as the
-# cut and the figure each side but off its line; a figure past the layer's
-# enclosure along the track; another net's routed metal near; two matched
-# vias of one net near each other; its net's metal that covers the gap to
-# another of its shapes already; and a wide matched metal beside wide metal
-# of another net.
-== a matched via on a track as wide as the figure asks, off its line
-pdk gf180mcuD
-via v m1 m2 a
-fp v via1 a 1000 0 1260 260
-fp v m1 a 0 -60 3000 320
-fp v m2 a 0 -100 3000 280
-around v via1 m2 60
-
-== a matched via whose figure passes its enclosure along the track
-pdk gf180mcuD
-via v m1 m2 a
-fp v via1 a 1000 0 1260 260
-fp v m1 a 0 -200 3000 460
-fp v m2 a 0 -200 3000 460
-around v via1 m2 200
-
-== a matched via near another net's routed metal
-pdk gf180mcuD
-via v m1 m2 a
-fp v via1 a 1000 0 1260 260
-fp v m1 a 0 -60 3000 320
-fp v m2 a 0 -60 3000 320
-fp w m2 b 3200 -60 3500 320
-around v via1 m2 60
-
-== two matched vias of one net near each other
-pdk gf180mcuD
-via v m1 m2 a
-via u m1 m2 a
-fp v via1 a 1000 0 1260 260
-fp v m1 a 0 -60 3000 320
-fp v m2 a 0 -10 3000 270
-fp u via1 a 1000 630 1260 890
-fp u m1 a 0 570 3000 950
-fp u m2 a 0 620 3000 900
-around v via1 m2 60
-around u via1 m2 60
-
-== a matched via whose gap to its net's metal is covered
-pdk gf180mcuD
-via v m1 m2 a
-fp v via1 a 1000 0 1260 260
-fp v m1 a 0 -60 3000 320
-fp v m2 a 0 -60 3000 320
-base m2 a 3100 -60 3600 320
-base m2 a 2900 -60 3200 320
-around v via1 m2 60
-
-== a matched via beside another net's wide metal
-pdk gf180mcuD
-via v m1 m2 a
-fp v via1 a 1000 0 1260 260
-fp v m1 a 0 -60 3000 320
-fp v m2 a 0 -60 3000 320
-base m2 b 3280 -15000 25000 15000
-around v via1 m2 60
-
-== a wide matched via beside another net's narrow metal
-pdk gf180mcuD
-via v m1 m2 a
-fp v via1 a 10000 10000 10260 10260
-fp v m1 a 0 0 20260 20260
-fp v m2 a 0 0 20260 20260
-base m2 b 20530 0 20800 20260
-around v via1 m2 60
-
-== a wide matched via near its net's narrow metal
-pdk gf180mcuD
-via v m1 m2 a
-fp v via1 a 10000 10000 10260 10260
-fp v m1 a 0 0 20260 20260
-fp v m2 a 0 0 20260 20260
-base m2 a 20530 0 20800 20260
-around v via1 m2 60
-
-# A matched via on a track along y as wide as the cut and the figure each
-# side, off its line; and one near another net's metal at more than m2's
-# space but less than the drawn space, which the drawing keeps.
-== a matched via on a track along y as wide as the figure asks, off its line
-pdk gf180mcuD
-via v m1 m2 a
-fp v via1 a 1000 0 1260 260
-fp v m1 a 900 -1000 1280 3000
-fp v m2 a 900 -1000 1280 3000
-around v via1 m2 60
-
-== a matched via near another net's metal under the drawn space
-pdk gf180mcuD
-via v m1 m2 a
-fp v via1 a 1000 0 1260 260
-fp v m1 a 0 -60 3000 320
-fp v m2 a 0 -60 3000 320
-base m2 b 3285 -60 3500 320
-around v via1 m2 60
-drawn
-
-# Two matched vias of a on tracks along y: v below b's m3 between g's
-# shields, its matched metal, as long as its column of cuts, reaching under
-# them until the shields' check shrinks it, twice, to 3 cuts; and u far from
-# them, whose 7 the check needs none of.
-== matched vias that the shields shrink beside one alone
-pdk gf180mcuD
-via v m1 m2 a
-via u m1 m2 a
-fp v via1 a -130 -130 130 130
-fp v m1 a -250 -250 250 250
-fp v m2 a -250 -250 250 250
-fp trackv m2 a -140 -2000 140 2000
-fp u via1 a -10130 -130 -9870 130
-fp u m1 a -10250 -250 -9750 250
-fp u m2 a -10250 -250 -9750 250
-fp tracku m2 a -10140 -2000 -9860 2000
-base m1 a -250 -2000 250 2000
-base m1 a -10250 -2000 -9750 2000
-base m3 g -1000 1000 150 4000
-base m3 g 1030 1000 2020 4000
-base m3 b 450 1000 730 4000
-around v via1 m1 120
-around v via1 m2 120
-around u via1 m1 120
-around u via1 m2 120
-shield b g
-"#;
-
-// The Python's answers (scratch/step8/cuts_cases.py).
-const CONTACT_EXPECTED: &str = r#"== one fits
-v via2 a $zero+0 $zero+0 $zero+200 $zero+200
-v m2 a $zero+-85 $zero+-40 $zero+285 $zero+240
-v m3 a $zero+-65 $zero+-65 $zero+265 $zero+265
-== two along a track
-v via2 a $zero+-900 $zero+0 $zero+-700 $zero+200
-v via2 a $zero+-500 $zero+0 $zero+-300 $zero+200
-v via2 a $zero+-100 $zero+0 $zero+100 $zero+200
-v via2 a $zero+300 $zero+0 $zero+500 $zero+200
-v via2 a $zero+700 $zero+0 $zero+900 $zero+200
-v m2 a $zero+-85 $zero+-40 $zero+285 $zero+240
-v m3 a $zero+-65 $zero+-65 $zero+265 $zero+265
-w m2 a $zero+-1000 $zero+-40 $zero+1000 $zero+240
-w m3 a $zero+-1000 $zero+-65 $zero+1000 $zero+265
-== two along a column
-v via2 a $zero+0 $zero+-900 $zero+200 $zero+-700
-v via2 a $zero+0 $zero+-500 $zero+200 $zero+-300
-v via2 a $zero+0 $zero+-100 $zero+200 $zero+100
-v via2 a $zero+0 $zero+300 $zero+200 $zero+500
-v via2 a $zero+0 $zero+700 $zero+200 $zero+900
-v m2 a $zero+-85 $zero+-40 $zero+285 $zero+240
-v m3 a $zero+-65 $zero+-65 $zero+265 $zero+265
-w m2 a $zero+-65 $zero+-1000 $zero+265 $zero+1000
-w m3 a $zero+-65 $zero+-1000 $zero+265 $zero+1000
-== an array on gf180mcuD
-v via1 a $zero+130 $zero+130 $zero+390 $zero+390
-v via1 a $zero+130 $zero+750 $zero+390 $zero+1010
-v via1 a $zero+130 $zero+1370 $zero+390 $zero+1630
-v via1 a $zero+130 $zero+1990 $zero+390 $zero+2250
-v via1 a $zero+130 $zero+2610 $zero+390 $zero+2870
-v via1 a $zero+750 $zero+130 $zero+1010 $zero+390
-v via1 a $zero+750 $zero+750 $zero+1010 $zero+1010
-v via1 a $zero+750 $zero+1370 $zero+1010 $zero+1630
-v via1 a $zero+750 $zero+1990 $zero+1010 $zero+2250
-v via1 a $zero+750 $zero+2610 $zero+1010 $zero+2870
-v via1 a $zero+1370 $zero+130 $zero+1630 $zero+390
-v via1 a $zero+1370 $zero+750 $zero+1630 $zero+1010
-v via1 a $zero+1370 $zero+1370 $zero+1630 $zero+1630
-v via1 a $zero+1370 $zero+1990 $zero+1630 $zero+2250
-v via1 a $zero+1370 $zero+2610 $zero+1630 $zero+2870
-v via1 a $zero+1990 $zero+130 $zero+2250 $zero+390
-v via1 a $zero+1990 $zero+750 $zero+2250 $zero+1010
-v via1 a $zero+1990 $zero+1370 $zero+2250 $zero+1630
-v via1 a $zero+1990 $zero+1990 $zero+2250 $zero+2250
-v via1 a $zero+1990 $zero+2610 $zero+2250 $zero+2870
-v via1 a $zero+2610 $zero+130 $zero+2870 $zero+390
-v via1 a $zero+2610 $zero+750 $zero+2870 $zero+1010
-v via1 a $zero+2610 $zero+1370 $zero+2870 $zero+1630
-v via1 a $zero+2610 $zero+1990 $zero+2870 $zero+2250
-v via1 a $zero+2610 $zero+2610 $zero+2870 $zero+2870
-v m1 a $zero+0 $zero+0 $zero+3000 $zero+3000
-v m2 a $zero+0 $zero+0 $zero+3000 $zero+3000
-== a row on gf180mcuD
-v via1 a $zero+70 $zero+0 $zero+330 $zero+260
-v via1 a $zero+590 $zero+0 $zero+850 $zero+260
-v via1 a $zero+1110 $zero+0 $zero+1370 $zero+260
-v via1 a $zero+1630 $zero+0 $zero+1890 $zero+260
-v via1 a $zero+2150 $zero+0 $zero+2410 $zero+260
-v via1 a $zero+2670 $zero+0 $zero+2930 $zero+260
-v m1 a $zero+0 $zero+-60 $zero+3000 $zero+320
-v m2 a $zero+0 $zero+-60 $zero+3000 $zero+320
-== at a point
-v via2 a $zero+100 $zero+1900 $zero+300 $zero+2100
-v via2 a $zero+500 $zero+1900 $zero+700 $zero+2100
-v via2 a $zero+900 $zero+1900 $zero+1100 $zero+2100
-v via2 a $zero+1300 $zero+1900 $zero+1500 $zero+2100
-v via2 a $zero+1700 $zero+1900 $zero+1900 $zero+2100
-v m2 a v.x+-1000 v.y+-140 v.x+1000 v.y+140
-v m3 a v.x+-1000 v.y+-165 v.x+1000 v.y+165
-x m2 b v.x+-1000 v.y+500 v.x+1000 v.y+780
-== a via of two cuts on its layer
-v via2 a $zero+0 $zero+0 $zero+200 $zero+200
-v via2 a $zero+400 $zero+0 $zero+600 $zero+200
-w m2 a $zero+-1000 $zero+-40 $zero+1000 $zero+240
-w m3 a $zero+-1000 $zero+-65 $zero+1000 $zero+265
-== a via of no cut on its first layer
-v via3 a $zero+0 $zero+0 $zero+200 $zero+200
-w m2 a $zero+-1000 $zero+-40 $zero+1000 $zero+240
-w m3 a $zero+-1000 $zero+-65 $zero+1000 $zero+265
-w m4 a $zero+-1000 $zero+-65 $zero+1000 $zero+265
-== a stack's first cut
-v via1 a $zero+-875 $zero+0 $zero+-725 $zero+150
-v via1 a $zero+-555 $zero+0 $zero+-405 $zero+150
-v via1 a $zero+-235 $zero+0 $zero+-85 $zero+150
-v via1 a $zero+85 $zero+0 $zero+235 $zero+150
-v via1 a $zero+405 $zero+0 $zero+555 $zero+150
-v via1 a $zero+725 $zero+0 $zero+875 $zero+150
-v via2 a $zero+0 $zero+0 $zero+200 $zero+200
-w m1 a $zero+-1000 $zero+-55 $zero+1000 $zero+205
-w m2 a $zero+-1000 $zero+-55 $zero+1000 $zero+255
-w m3 a $zero+-1000 $zero+-65 $zero+1000 $zero+265
-== another net's metal
-v via2 a $zero+0 $zero+0 $zero+200 $zero+200
-v m2 a $zero+-85 $zero+-40 $zero+285 $zero+240
-v m3 a $zero+-65 $zero+-65 $zero+265 $zero+265
-w m2 b $zero+-1000 $zero+-40 $zero+1000 $zero+240
-w m3 b $zero+-1000 $zero+-65 $zero+1000 $zero+265
-== native metal below and above
-v via2 a $zero+-900 $zero+0 $zero+-700 $zero+200
-v via2 a $zero+-500 $zero+0 $zero+-300 $zero+200
-v via2 a $zero+-100 $zero+0 $zero+100 $zero+200
-v via2 a $zero+300 $zero+0 $zero+500 $zero+200
-v via2 a $zero+700 $zero+0 $zero+900 $zero+200
-== a landing on no native metal
-v via2 a $zero+0 $zero+0 $zero+200 $zero+200
-w m2 a $zero+-1000 $zero+-40 $zero+1000 $zero+240
-w m3 a $zero+-1000 $zero+-65 $zero+1000 $zero+265
-== a landing on another net's native metal
-v via2 a $zero+0 $zero+0 $zero+200 $zero+200
-w m2 a $zero+-1000 $zero+-40 $zero+1000 $zero+240
-w m3 a $zero+-1000 $zero+-65 $zero+1000 $zero+265
-== a landing on native metal of its net
-v via2 a $zero+-900 $zero+0 $zero+-700 $zero+200
-v via2 a $zero+-500 $zero+0 $zero+-300 $zero+200
-v via2 a $zero+-100 $zero+0 $zero+100 $zero+200
-v via2 a $zero+300 $zero+0 $zero+500 $zero+200
-v via2 a $zero+700 $zero+0 $zero+900 $zero+200
-w m3 a $zero+-1000 $zero+-65 $zero+1000 $zero+265
-== a landing on native metal that it misses
-v via2 a $zero+0 $zero+0 $zero+200 $zero+200
-w m2 a $zero+-1000 $zero+-40 $zero+1000 $zero+240
-w m3 a $zero+-1000 $zero+-65 $zero+1000 $zero+265
-== two vias that share a track
-u via2 a $zero+-1905 $zero+0 $zero+-1705 $zero+200
-u via2 a $zero+-1505 $zero+0 $zero+-1305 $zero+200
-u via2 a $zero+-1105 $zero+0 $zero+-905 $zero+200
-u via2 a $zero+-705 $zero+0 $zero+-505 $zero+200
-u via2 a $zero+-305 $zero+0 $zero+-105 $zero+200
-v via2 a $zero+105 $zero+0 $zero+305 $zero+200
-v via2 a $zero+505 $zero+0 $zero+705 $zero+200
-v via2 a $zero+905 $zero+0 $zero+1105 $zero+200
-v via2 a $zero+1305 $zero+0 $zero+1505 $zero+200
-v via2 a $zero+1705 $zero+0 $zero+1905 $zero+200
-w m2 a $zero+-2000 $zero+-40 $zero+2000 $zero+240
-w m3 a $zero+-2000 $zero+-65 $zero+2000 $zero+265
-== two vias that share a column
-u via2 a $zero+0 $zero+-1905 $zero+200 $zero+-1705
-u via2 a $zero+0 $zero+-1505 $zero+200 $zero+-1305
-u via2 a $zero+0 $zero+-1105 $zero+200 $zero+-905
-u via2 a $zero+0 $zero+-705 $zero+200 $zero+-505
-u via2 a $zero+0 $zero+-305 $zero+200 $zero+-105
-v via2 a $zero+0 $zero+105 $zero+200 $zero+305
-v via2 a $zero+0 $zero+505 $zero+200 $zero+705
-v via2 a $zero+0 $zero+905 $zero+200 $zero+1105
-v via2 a $zero+0 $zero+1305 $zero+200 $zero+1505
-v via2 a $zero+0 $zero+1705 $zero+200 $zero+1905
-w m2 a $zero+-65 $zero+-2000 $zero+265 $zero+2000
-w m3 a $zero+-65 $zero+-2000 $zero+265 $zero+2000
-== two vias that share a square diagonally
-u via2 a $zero+-1905 $zero+-1900 $zero+-1705 $zero+-1700
-u via2 a $zero+-1905 $zero+-1500 $zero+-1705 $zero+-1300
-u via2 a $zero+-1905 $zero+-1100 $zero+-1705 $zero+-900
-u via2 a $zero+-1905 $zero+-700 $zero+-1705 $zero+-500
-u via2 a $zero+-1905 $zero+-300 $zero+-1705 $zero+-100
-u via2 a $zero+-1905 $zero+100 $zero+-1705 $zero+300
-u via2 a $zero+-1905 $zero+500 $zero+-1705 $zero+700
-u via2 a $zero+-1905 $zero+900 $zero+-1705 $zero+1100
-u via2 a $zero+-1905 $zero+1300 $zero+-1705 $zero+1500
-u via2 a $zero+-1905 $zero+1700 $zero+-1705 $zero+1900
-u via2 a $zero+-1505 $zero+-1900 $zero+-1305 $zero+-1700
-u via2 a $zero+-1505 $zero+-1500 $zero+-1305 $zero+-1300
-u via2 a $zero+-1505 $zero+-1100 $zero+-1305 $zero+-900
-u via2 a $zero+-1505 $zero+-700 $zero+-1305 $zero+-500
-u via2 a $zero+-1505 $zero+-300 $zero+-1305 $zero+-100
-u via2 a $zero+-1505 $zero+100 $zero+-1305 $zero+300
-u via2 a $zero+-1505 $zero+500 $zero+-1305 $zero+700
-u via2 a $zero+-1505 $zero+900 $zero+-1305 $zero+1100
-u via2 a $zero+-1505 $zero+1300 $zero+-1305 $zero+1500
-u via2 a $zero+-1505 $zero+1700 $zero+-1305 $zero+1900
-u via2 a $zero+-1105 $zero+-1900 $zero+-905 $zero+-1700
-u via2 a $zero+-1105 $zero+-1500 $zero+-905 $zero+-1300
-u via2 a $zero+-1105 $zero+-1100 $zero+-905 $zero+-900
-u via2 a $zero+-1105 $zero+-700 $zero+-905 $zero+-500
-u via2 a $zero+-1105 $zero+-300 $zero+-905 $zero+-100
-u via2 a $zero+-1105 $zero+100 $zero+-905 $zero+300
-u via2 a $zero+-1105 $zero+500 $zero+-905 $zero+700
-u via2 a $zero+-1105 $zero+900 $zero+-905 $zero+1100
-u via2 a $zero+-1105 $zero+1300 $zero+-905 $zero+1500
-u via2 a $zero+-1105 $zero+1700 $zero+-905 $zero+1900
-u via2 a $zero+-705 $zero+-1900 $zero+-505 $zero+-1700
-u via2 a $zero+-705 $zero+-1500 $zero+-505 $zero+-1300
-u via2 a $zero+-705 $zero+-1100 $zero+-505 $zero+-900
-u via2 a $zero+-705 $zero+-700 $zero+-505 $zero+-500
-u via2 a $zero+-705 $zero+-300 $zero+-505 $zero+-100
-u via2 a $zero+-705 $zero+100 $zero+-505 $zero+300
-u via2 a $zero+-705 $zero+500 $zero+-505 $zero+700
-u via2 a $zero+-705 $zero+900 $zero+-505 $zero+1100
-u via2 a $zero+-705 $zero+1300 $zero+-505 $zero+1500
-u via2 a $zero+-705 $zero+1700 $zero+-505 $zero+1900
-u via2 a $zero+-305 $zero+-1900 $zero+-105 $zero+-1700
-u via2 a $zero+-305 $zero+-1500 $zero+-105 $zero+-1300
-u via2 a $zero+-305 $zero+-1100 $zero+-105 $zero+-900
-u via2 a $zero+-305 $zero+-700 $zero+-105 $zero+-500
-u via2 a $zero+-305 $zero+-300 $zero+-105 $zero+-100
-u via2 a $zero+-305 $zero+100 $zero+-105 $zero+300
-u via2 a $zero+-305 $zero+500 $zero+-105 $zero+700
-u via2 a $zero+-305 $zero+900 $zero+-105 $zero+1100
-u via2 a $zero+-305 $zero+1300 $zero+-105 $zero+1500
-u via2 a $zero+-305 $zero+1700 $zero+-105 $zero+1900
-v via2 a $zero+105 $zero+-1900 $zero+305 $zero+-1700
-v via2 a $zero+105 $zero+-1500 $zero+305 $zero+-1300
-v via2 a $zero+105 $zero+-1100 $zero+305 $zero+-900
-v via2 a $zero+105 $zero+-700 $zero+305 $zero+-500
-v via2 a $zero+105 $zero+-300 $zero+305 $zero+-100
-v via2 a $zero+105 $zero+100 $zero+305 $zero+300
-v via2 a $zero+105 $zero+500 $zero+305 $zero+700
-v via2 a $zero+105 $zero+900 $zero+305 $zero+1100
-v via2 a $zero+105 $zero+1300 $zero+305 $zero+1500
-v via2 a $zero+105 $zero+1700 $zero+305 $zero+1900
-v via2 a $zero+505 $zero+-1900 $zero+705 $zero+-1700
-v via2 a $zero+505 $zero+-1500 $zero+705 $zero+-1300
-v via2 a $zero+505 $zero+-1100 $zero+705 $zero+-900
-v via2 a $zero+505 $zero+-700 $zero+705 $zero+-500
-v via2 a $zero+505 $zero+-300 $zero+705 $zero+-100
-v via2 a $zero+505 $zero+100 $zero+705 $zero+300
-v via2 a $zero+505 $zero+500 $zero+705 $zero+700
-v via2 a $zero+505 $zero+900 $zero+705 $zero+1100
-v via2 a $zero+505 $zero+1300 $zero+705 $zero+1500
-v via2 a $zero+505 $zero+1700 $zero+705 $zero+1900
-v via2 a $zero+905 $zero+-1900 $zero+1105 $zero+-1700
-v via2 a $zero+905 $zero+-1500 $zero+1105 $zero+-1300
-v via2 a $zero+905 $zero+-1100 $zero+1105 $zero+-900
-v via2 a $zero+905 $zero+-700 $zero+1105 $zero+-500
-v via2 a $zero+905 $zero+-300 $zero+1105 $zero+-100
-v via2 a $zero+905 $zero+100 $zero+1105 $zero+300
-v via2 a $zero+905 $zero+500 $zero+1105 $zero+700
-v via2 a $zero+905 $zero+900 $zero+1105 $zero+1100
-v via2 a $zero+905 $zero+1300 $zero+1105 $zero+1500
-v via2 a $zero+905 $zero+1700 $zero+1105 $zero+1900
-v via2 a $zero+1305 $zero+-1900 $zero+1505 $zero+-1700
-v via2 a $zero+1305 $zero+-1500 $zero+1505 $zero+-1300
-v via2 a $zero+1305 $zero+-1100 $zero+1505 $zero+-900
-v via2 a $zero+1305 $zero+-700 $zero+1505 $zero+-500
-v via2 a $zero+1305 $zero+-300 $zero+1505 $zero+-100
-v via2 a $zero+1305 $zero+100 $zero+1505 $zero+300
-v via2 a $zero+1305 $zero+500 $zero+1505 $zero+700
-v via2 a $zero+1305 $zero+900 $zero+1505 $zero+1100
-v via2 a $zero+1305 $zero+1300 $zero+1505 $zero+1500
-v via2 a $zero+1305 $zero+1700 $zero+1505 $zero+1900
-v via2 a $zero+1705 $zero+-1900 $zero+1905 $zero+-1700
-v via2 a $zero+1705 $zero+-1500 $zero+1905 $zero+-1300
-v via2 a $zero+1705 $zero+-1100 $zero+1905 $zero+-900
-v via2 a $zero+1705 $zero+-700 $zero+1905 $zero+-500
-v via2 a $zero+1705 $zero+-300 $zero+1905 $zero+-100
-v via2 a $zero+1705 $zero+100 $zero+1905 $zero+300
-v via2 a $zero+1705 $zero+500 $zero+1905 $zero+700
-v via2 a $zero+1705 $zero+900 $zero+1905 $zero+1100
-v via2 a $zero+1705 $zero+1300 $zero+1905 $zero+1500
-v via2 a $zero+1705 $zero+1700 $zero+1905 $zero+1900
-w m2 a $zero+-2000 $zero+-2000 $zero+2000 $zero+2000
-w m3 a $zero+-2000 $zero+-2000 $zero+2000 $zero+2000
-== two vias that share a square nearer across
-u via2 a $zero+-1900 $zero+-1905 $zero+-1700 $zero+-1705
-u via2 a $zero+-1900 $zero+-1505 $zero+-1700 $zero+-1305
-u via2 a $zero+-1900 $zero+-1105 $zero+-1700 $zero+-905
-u via2 a $zero+-1900 $zero+-705 $zero+-1700 $zero+-505
-u via2 a $zero+-1900 $zero+-305 $zero+-1700 $zero+-105
-u via2 a $zero+-1500 $zero+-1905 $zero+-1300 $zero+-1705
-u via2 a $zero+-1500 $zero+-1505 $zero+-1300 $zero+-1305
-u via2 a $zero+-1500 $zero+-1105 $zero+-1300 $zero+-905
-u via2 a $zero+-1500 $zero+-705 $zero+-1300 $zero+-505
-u via2 a $zero+-1500 $zero+-305 $zero+-1300 $zero+-105
-u via2 a $zero+-1100 $zero+-1905 $zero+-900 $zero+-1705
-u via2 a $zero+-1100 $zero+-1505 $zero+-900 $zero+-1305
-u via2 a $zero+-1100 $zero+-1105 $zero+-900 $zero+-905
-u via2 a $zero+-1100 $zero+-705 $zero+-900 $zero+-505
-u via2 a $zero+-1100 $zero+-305 $zero+-900 $zero+-105
-u via2 a $zero+-700 $zero+-1905 $zero+-500 $zero+-1705
-u via2 a $zero+-700 $zero+-1505 $zero+-500 $zero+-1305
-u via2 a $zero+-700 $zero+-1105 $zero+-500 $zero+-905
-u via2 a $zero+-700 $zero+-705 $zero+-500 $zero+-505
-u via2 a $zero+-700 $zero+-305 $zero+-500 $zero+-105
-u via2 a $zero+-300 $zero+-1905 $zero+-100 $zero+-1705
-u via2 a $zero+-300 $zero+-1505 $zero+-100 $zero+-1305
-u via2 a $zero+-300 $zero+-1105 $zero+-100 $zero+-905
-u via2 a $zero+-300 $zero+-705 $zero+-100 $zero+-505
-u via2 a $zero+-300 $zero+-305 $zero+-100 $zero+-105
-u via2 a $zero+100 $zero+-1905 $zero+300 $zero+-1705
-u via2 a $zero+100 $zero+-1505 $zero+300 $zero+-1305
-u via2 a $zero+100 $zero+-1105 $zero+300 $zero+-905
-u via2 a $zero+100 $zero+-705 $zero+300 $zero+-505
-u via2 a $zero+100 $zero+-305 $zero+300 $zero+-105
-u via2 a $zero+500 $zero+-1905 $zero+700 $zero+-1705
-u via2 a $zero+500 $zero+-1505 $zero+700 $zero+-1305
-u via2 a $zero+500 $zero+-1105 $zero+700 $zero+-905
-u via2 a $zero+500 $zero+-705 $zero+700 $zero+-505
-u via2 a $zero+500 $zero+-305 $zero+700 $zero+-105
-u via2 a $zero+900 $zero+-1905 $zero+1100 $zero+-1705
-u via2 a $zero+900 $zero+-1505 $zero+1100 $zero+-1305
-u via2 a $zero+900 $zero+-1105 $zero+1100 $zero+-905
-u via2 a $zero+900 $zero+-705 $zero+1100 $zero+-505
-u via2 a $zero+900 $zero+-305 $zero+1100 $zero+-105
-u via2 a $zero+1300 $zero+-1905 $zero+1500 $zero+-1705
-u via2 a $zero+1300 $zero+-1505 $zero+1500 $zero+-1305
-u via2 a $zero+1300 $zero+-1105 $zero+1500 $zero+-905
-u via2 a $zero+1300 $zero+-705 $zero+1500 $zero+-505
-u via2 a $zero+1300 $zero+-305 $zero+1500 $zero+-105
-u via2 a $zero+1700 $zero+-1905 $zero+1900 $zero+-1705
-u via2 a $zero+1700 $zero+-1505 $zero+1900 $zero+-1305
-u via2 a $zero+1700 $zero+-1105 $zero+1900 $zero+-905
-u via2 a $zero+1700 $zero+-705 $zero+1900 $zero+-505
-u via2 a $zero+1700 $zero+-305 $zero+1900 $zero+-105
-v via2 a $zero+-1900 $zero+105 $zero+-1700 $zero+305
-v via2 a $zero+-1900 $zero+505 $zero+-1700 $zero+705
-v via2 a $zero+-1900 $zero+905 $zero+-1700 $zero+1105
-v via2 a $zero+-1900 $zero+1305 $zero+-1700 $zero+1505
-v via2 a $zero+-1900 $zero+1705 $zero+-1700 $zero+1905
-v via2 a $zero+-1500 $zero+105 $zero+-1300 $zero+305
-v via2 a $zero+-1500 $zero+505 $zero+-1300 $zero+705
-v via2 a $zero+-1500 $zero+905 $zero+-1300 $zero+1105
-v via2 a $zero+-1500 $zero+1305 $zero+-1300 $zero+1505
-v via2 a $zero+-1500 $zero+1705 $zero+-1300 $zero+1905
-v via2 a $zero+-1100 $zero+105 $zero+-900 $zero+305
-v via2 a $zero+-1100 $zero+505 $zero+-900 $zero+705
-v via2 a $zero+-1100 $zero+905 $zero+-900 $zero+1105
-v via2 a $zero+-1100 $zero+1305 $zero+-900 $zero+1505
-v via2 a $zero+-1100 $zero+1705 $zero+-900 $zero+1905
-v via2 a $zero+-700 $zero+105 $zero+-500 $zero+305
-v via2 a $zero+-700 $zero+505 $zero+-500 $zero+705
-v via2 a $zero+-700 $zero+905 $zero+-500 $zero+1105
-v via2 a $zero+-700 $zero+1305 $zero+-500 $zero+1505
-v via2 a $zero+-700 $zero+1705 $zero+-500 $zero+1905
-v via2 a $zero+-300 $zero+105 $zero+-100 $zero+305
-v via2 a $zero+-300 $zero+505 $zero+-100 $zero+705
-v via2 a $zero+-300 $zero+905 $zero+-100 $zero+1105
-v via2 a $zero+-300 $zero+1305 $zero+-100 $zero+1505
-v via2 a $zero+-300 $zero+1705 $zero+-100 $zero+1905
-v via2 a $zero+100 $zero+105 $zero+300 $zero+305
-v via2 a $zero+100 $zero+505 $zero+300 $zero+705
-v via2 a $zero+100 $zero+905 $zero+300 $zero+1105
-v via2 a $zero+100 $zero+1305 $zero+300 $zero+1505
-v via2 a $zero+100 $zero+1705 $zero+300 $zero+1905
-v via2 a $zero+500 $zero+105 $zero+700 $zero+305
-v via2 a $zero+500 $zero+505 $zero+700 $zero+705
-v via2 a $zero+500 $zero+905 $zero+700 $zero+1105
-v via2 a $zero+500 $zero+1305 $zero+700 $zero+1505
-v via2 a $zero+500 $zero+1705 $zero+700 $zero+1905
-v via2 a $zero+900 $zero+105 $zero+1100 $zero+305
-v via2 a $zero+900 $zero+505 $zero+1100 $zero+705
-v via2 a $zero+900 $zero+905 $zero+1100 $zero+1105
-v via2 a $zero+900 $zero+1305 $zero+1100 $zero+1505
-v via2 a $zero+900 $zero+1705 $zero+1100 $zero+1905
-v via2 a $zero+1300 $zero+105 $zero+1500 $zero+305
-v via2 a $zero+1300 $zero+505 $zero+1500 $zero+705
-v via2 a $zero+1300 $zero+905 $zero+1500 $zero+1105
-v via2 a $zero+1300 $zero+1305 $zero+1500 $zero+1505
-v via2 a $zero+1300 $zero+1705 $zero+1500 $zero+1905
-v via2 a $zero+1700 $zero+105 $zero+1900 $zero+305
-v via2 a $zero+1700 $zero+505 $zero+1900 $zero+705
-v via2 a $zero+1700 $zero+905 $zero+1900 $zero+1105
-v via2 a $zero+1700 $zero+1305 $zero+1900 $zero+1505
-v via2 a $zero+1700 $zero+1705 $zero+1900 $zero+1905
-w m2 a $zero+-2000 $zero+-2000 $zero+2000 $zero+2000
-w m3 a $zero+-2000 $zero+-2000 $zero+2000 $zero+2000
-== the halfway line off the grid
-u via2 a $zero+-1910 $zero+0 $zero+-1710 $zero+200
-u via2 a $zero+-1510 $zero+0 $zero+-1310 $zero+200
-u via2 a $zero+-1110 $zero+0 $zero+-910 $zero+200
-u via2 a $zero+-710 $zero+0 $zero+-510 $zero+200
-u via2 a $zero+-310 $zero+0 $zero+-110 $zero+200
-v via2 a $zero+105 $zero+0 $zero+305 $zero+200
-v via2 a $zero+505 $zero+0 $zero+705 $zero+200
-v via2 a $zero+905 $zero+0 $zero+1105 $zero+200
-v via2 a $zero+1305 $zero+0 $zero+1505 $zero+200
-v via2 a $zero+1705 $zero+0 $zero+1905 $zero+200
-w m2 a $zero+-2000 $zero+-40 $zero+2000 $zero+240
-w m3 a $zero+-2000 $zero+-65 $zero+2000 $zero+265
-== three vias on a track
-u via2 a $zero+-2855 $zero+0 $zero+-2655 $zero+200
-u via2 a $zero+-2455 $zero+0 $zero+-2255 $zero+200
-u via2 a $zero+-2055 $zero+0 $zero+-1855 $zero+200
-u via2 a $zero+-1655 $zero+0 $zero+-1455 $zero+200
-u via2 a $zero+-1255 $zero+0 $zero+-1055 $zero+200
-u via2 a $zero+-855 $zero+0 $zero+-655 $zero+200
-v via2 a $zero+-250 $zero+0 $zero+-50 $zero+200
-v via2 a $zero+150 $zero+0 $zero+350 $zero+200
-x via2 a $zero+705 $zero+0 $zero+905 $zero+200
-x via2 a $zero+1105 $zero+0 $zero+1305 $zero+200
-x via2 a $zero+1505 $zero+0 $zero+1705 $zero+200
-x via2 a $zero+1905 $zero+0 $zero+2105 $zero+200
-x via2 a $zero+2305 $zero+0 $zero+2505 $zero+200
-x via2 a $zero+2705 $zero+0 $zero+2905 $zero+200
-w m2 a $zero+-3000 $zero+-40 $zero+3000 $zero+240
-w m3 a $zero+-3000 $zero+-65 $zero+3000 $zero+265
-== two vias of two nets
-u via2 a $zero+-1900 $zero+0 $zero+-1700 $zero+200
-u via2 a $zero+-1500 $zero+0 $zero+-1300 $zero+200
-u via2 a $zero+-1100 $zero+0 $zero+-900 $zero+200
-u via2 a $zero+-700 $zero+0 $zero+-500 $zero+200
-u via2 a $zero+-300 $zero+0 $zero+-100 $zero+200
-v via2 b $zero+350 $zero+0 $zero+550 $zero+200
-v via2 b $zero+750 $zero+0 $zero+950 $zero+200
-v via2 b $zero+1150 $zero+0 $zero+1350 $zero+200
-v via2 b $zero+1550 $zero+0 $zero+1750 $zero+200
-w m2 a $zero+-2000 $zero+-40 $zero+0 $zero+240
-w m3 a $zero+-2000 $zero+-65 $zero+0 $zero+265
-x m2 b $zero+100 $zero+-40 $zero+2000 $zero+240
-x m3 b $zero+100 $zero+-65 $zero+2000 $zero+265
-== two vias that share only their shape below
-u via2 a $zero+-1890 $zero+0 $zero+-1690 $zero+200
-u via2 a $zero+-1490 $zero+0 $zero+-1290 $zero+200
-u via2 a $zero+-1090 $zero+0 $zero+-890 $zero+200
-u via2 a $zero+-690 $zero+0 $zero+-490 $zero+200
-u via2 a $zero+-290 $zero+0 $zero+-90 $zero+200
-v via2 a $zero+340 $zero+0 $zero+540 $zero+200
-v via2 a $zero+740 $zero+0 $zero+940 $zero+200
-v via2 a $zero+1140 $zero+0 $zero+1340 $zero+200
-v via2 a $zero+1540 $zero+0 $zero+1740 $zero+200
-w m2 a $zero+-2000 $zero+-40 $zero+2000 $zero+240
-w m3 a $zero+-2000 $zero+-65 $zero+0 $zero+265
-x m3 a $zero+100 $zero+-65 $zero+2000 $zero+265
-== two vias that clash
-u via2 a $zero+-500 $zero+0 $zero+-300 $zero+200
-v via2 b $zero+300 $zero+0 $zero+500 $zero+200
-w m2 a $zero+-2000 $zero+-40 $zero+50 $zero+240
-w m3 a $zero+-2000 $zero+-65 $zero+50 $zero+265
-x m2 b $zero+-50 $zero+-40 $zero+2000 $zero+240
-x m3 b $zero+-50 $zero+-65 $zero+2000 $zero+265
-== two vias of two cut layers near
-u via2 a $zero+-1875 $zero+0 $zero+-1675 $zero+200
-u via2 a $zero+-1475 $zero+0 $zero+-1275 $zero+200
-u via2 a $zero+-1075 $zero+0 $zero+-875 $zero+200
-u via2 a $zero+-675 $zero+0 $zero+-475 $zero+200
-u via2 a $zero+-275 $zero+0 $zero+-75 $zero+200
-v via1 b $zero+100 $zero+0 $zero+250 $zero+150
-v via1 b $zero+420 $zero+0 $zero+570 $zero+150
-v via1 b $zero+740 $zero+0 $zero+890 $zero+150
-v via1 b $zero+1060 $zero+0 $zero+1210 $zero+150
-v via1 b $zero+1380 $zero+0 $zero+1530 $zero+150
-v via1 b $zero+1700 $zero+0 $zero+1850 $zero+150
-w m2 a $zero+-2000 $zero+-40 $zero+50 $zero+240
-w m3 a $zero+-2000 $zero+-65 $zero+50 $zero+265
-x m1 b $zero+-50 $zero+-55 $zero+2000 $zero+205
-x m2 b $zero+-50 $zero+-55 $zero+2000 $zero+205
-== a cut drawn before
-v via2 a $zero+-900 $zero+0 $zero+-700 $zero+200
-v via2 a $zero+-500 $zero+0 $zero+-300 $zero+200
-v via2 a $zero+-100 $zero+0 $zero+100 $zero+200
-w m2 a $zero+-1000 $zero+-40 $zero+1000 $zero+240
-w m3 a $zero+-1000 $zero+-65 $zero+1000 $zero+265
-== a cut drawn before far off
-v via2 a $zero+-900 $zero+0 $zero+-700 $zero+200
-v via2 a $zero+-500 $zero+0 $zero+-300 $zero+200
-v via2 a $zero+-100 $zero+0 $zero+100 $zero+200
-v via2 a $zero+300 $zero+0 $zero+500 $zero+200
-v via2 a $zero+700 $zero+0 $zero+900 $zero+200
-w m2 a $zero+-1000 $zero+-40 $zero+1000 $zero+240
-w m3 a $zero+-1000 $zero+-65 $zero+1000 $zero+265
-== another via's cut near
-v via2 a $zero+-900 $zero+0 $zero+-700 $zero+200
-v via2 a $zero+-500 $zero+0 $zero+-300 $zero+200
-v via2 a $zero+-100 $zero+0 $zero+100 $zero+200
-v via2 a $zero+300 $zero+0 $zero+500 $zero+200
-v via2 a $zero+700 $zero+0 $zero+900 $zero+200
-u via2 a $zero+0 $zero+600 $zero+200 $zero+800
-w m2 a $zero+-1000 $zero+-40 $zero+1000 $zero+240
-w m3 a $zero+-1000 $zero+-65 $zero+1000 $zero+265
-y m2 a $zero+-65 $zero+560 $zero+265 $zero+840
-y m3 a $zero+-65 $zero+535 $zero+265 $zero+865
-== a shape off the grid
-refused: (-1.003, -0.04)-(1, 0.24) um is off the 5 nm grid
-== a matched figure that snaps to none
-v via1 a $zero+70 $zero+0 $zero+330 $zero+260
-v via1 a $zero+590 $zero+0 $zero+850 $zero+260
-v via1 a $zero+1110 $zero+0 $zero+1370 $zero+260
-v via1 a $zero+1630 $zero+0 $zero+1890 $zero+260
-v via1 a $zero+2150 $zero+0 $zero+2410 $zero+260
-v via1 a $zero+2670 $zero+0 $zero+2930 $zero+260
-v m1 a $zero+0 $zero+-60 $zero+3000 $zero+320
-v m2 a $zero+0 $zero+-60 $zero+3000 $zero+320
-== a matched figure of another cut
-v via1 a $zero+70 $zero+0 $zero+330 $zero+260
-v via1 a $zero+590 $zero+0 $zero+850 $zero+260
-v via1 a $zero+1110 $zero+0 $zero+1370 $zero+260
-v via1 a $zero+1630 $zero+0 $zero+1890 $zero+260
-v via1 a $zero+2150 $zero+0 $zero+2410 $zero+260
-v via1 a $zero+2670 $zero+0 $zero+2930 $zero+260
-v m1 a $zero+0 $zero+-60 $zero+3000 $zero+320
-v m2 a $zero+0 $zero+-60 $zero+3000 $zero+320
-== two vias at one place
-u via2 a $zero+0 $zero+0 $zero+200 $zero+200
-v via2 a $zero+0 $zero+0 $zero+200 $zero+200
-w m2 a $zero+-2000 $zero+-40 $zero+2000 $zero+240
-w m3 a $zero+-2000 $zero+-65 $zero+2000 $zero+265
-== a cut off the grid
-refused: the cut or its bounds are off the 5 nm grid
-== a cut drawn before off the grid
-refused: (0.401, 0)-(0.601, 0.2) um is off the 5 nm grid
-== a pad as its wire and a wire beside
-v via2 a $zero+-900 $zero+0 $zero+-700 $zero+200
-v via2 a $zero+-500 $zero+0 $zero+-300 $zero+200
-v via2 a $zero+-100 $zero+0 $zero+100 $zero+200
-v via2 a $zero+300 $zero+0 $zero+500 $zero+200
-v via2 a $zero+700 $zero+0 $zero+900 $zero+200
-v m2 a $zero+-1000 $zero+-40 $zero+1000 $zero+240
-w m2 a $zero+-1000 $zero+-40 $zero+1000 $zero+240
-w m3 a $zero+-1000 $zero+-65 $zero+1000 $zero+265
-x m3 a $zero+-1000 $zero+500 $zero+1000 $zero+830
-== shields that the cuts keep
-v via2 a $zero+-900 $zero+0 $zero+-700 $zero+200
-v via2 a $zero+-500 $zero+0 $zero+-300 $zero+200
-v via2 a $zero+-100 $zero+0 $zero+100 $zero+200
-v via2 a $zero+300 $zero+0 $zero+500 $zero+200
-v via2 a $zero+700 $zero+0 $zero+900 $zero+200
-w m2 a $zero+-1000 $zero+-40 $zero+1000 $zero+240
-w m3 a $zero+-1000 $zero+-65 $zero+1000 $zero+265
-== a via whose cuts the shields lose
-v via2 o $zero+50 $zero+1000 $zero+250 $zero+1200
-v m2 o $zero+10 $zero+915 $zero+290 $zero+1685
-v m3 o $zero+-15 $zero+935 $zero+315 $zero+1665
-== two vias of which the shields lose one
-v via2 o $zero+50 $zero+1000 $zero+250 $zero+1200
-v m2 o $zero+10 $zero+915 $zero+290 $zero+1685
-v m3 o $zero+-15 $zero+935 $zero+315 $zero+1665
-u via2 o $zero+2050 $zero+1000 $zero+2250 $zero+1200
-u via2 o $zero+2050 $zero+1400 $zero+2250 $zero+1600
-u m2 o $zero+2010 $zero+915 $zero+2290 $zero+1685
-u m3 o $zero+1985 $zero+935 $zero+2315 $zero+1665
-== two vias that the shields lose both of
-v via2 o $zero+50 $zero+1000 $zero+250 $zero+1200
-v m2 o $zero+10 $zero+915 $zero+290 $zero+1685
-v m3 o $zero+-15 $zero+935 $zero+315 $zero+1665
-u via2 o $zero+50 $zero+3000 $zero+250 $zero+3200
-u m2 o $zero+10 $zero+2915 $zero+290 $zero+3685
-u m3 o $zero+-15 $zero+2935 $zero+315 $zero+3665
-== a via whose cuts the shields shrink
-v via2 o $zero+50 $zero+1000 $zero+250 $zero+1200
-v m2 o $zero+10 $zero+915 $zero+290 $zero+1705
-v m2 o $zero+-35 $zero+960 $zero+735 $zero+1240
-v m3 o $zero+-15 $zero+935 $zero+315 $zero+1685
-v m3 o $zero+-15 $zero+935 $zero+715 $zero+1265
-== a column that the shields' check finds before
-v via2 o $zero+50 $zero+1000 $zero+250 $zero+1200
-v via2 o $zero+50 $zero+1400 $zero+250 $zero+1600
-v via2 o $zero+50 $zero+1800 $zero+250 $zero+2000
-v m2 o $zero+10 $zero+915 $zero+290 $zero+2085
-v m3 o $zero+-15 $zero+935 $zero+315 $zero+2065
-== a narrow contact at a pitch below 0
-refused: cuts 0.2 um wide and -1 um apart, whose pitch, -0.8 um, isn't positive, stand on each other where the lowering places as many as fit
-== a contact at a pitch below 0 that its shapes just hold
-refused: cuts 0.2 um wide and -0.36 um apart, whose pitch, -0.16 um, isn't positive, stand on each other where the lowering places as many as fit
-== a contact at a pitch below 0 that its shapes just don't hold
-refused: cuts 0.2 um wide and -0.365 um apart, whose pitch, -0.165 um, isn't positive, stand on each other where the lowering places as many as fit
-== a wide contact at a pitch below 0
-refused: cuts 0.2 um wide and -1 um apart, whose pitch, -0.8 um, isn't positive, stand on each other where the lowering places as many as fit
-== a contact at a pitch below 0 with no room
-v via2 a $zero+0 $zero+0 $zero+200 $zero+200
-w m2 a $zero+-1000 $zero+-40 $zero+1000 $zero+240
-v m3 a $zero+0 $zero+0 $zero+200 $zero+200
-w m3 a $zero+0 $zero+-1000 $zero+200 $zero+1000
-== vias that the shields need none of
-v via2 t $zero+50 $zero+1000 $zero+250 $zero+1200
-v m2 t $zero+10 $zero+915 $zero+290 $zero+1685
-v m3 t $zero+-15 $zero+935 $zero+315 $zero+1665
-u via2 t $zero+50 $zero+3000 $zero+250 $zero+3200
-u m2 t $zero+10 $zero+2915 $zero+290 $zero+3685
-u m3 t $zero+-15 $zero+2935 $zero+315 $zero+3665
-w via2 o $zero+4150 $zero+1000 $zero+4350 $zero+1200
-w via2 o $zero+4550 $zero+1000 $zero+4750 $zero+1200
-w m2 o $zero+4000 $zero+960 $zero+5300 $zero+1240
-w m3 o $zero+4000 $zero+935 $zero+5300 $zero+1265
-== another net's native metal
-v via2 a $zero+0 $zero+0 $zero+200 $zero+200
-v m2 a $zero+-85 $zero+-40 $zero+285 $zero+240
-v m3 a $zero+-65 $zero+-65 $zero+265 $zero+265
-== a cut drawn before past the shapes
-v via2 a $zero+-2700 $zero+0 $zero+-2500 $zero+200
-v via2 a $zero+-1500 $zero+0 $zero+-1300 $zero+200
-v via2 a $zero+-300 $zero+0 $zero+-100 $zero+200
-v via2 a $zero+900 $zero+0 $zero+1100 $zero+200
-v via2 a $zero+2100 $zero+0 $zero+2300 $zero+200
-w m2 a $zero+-3000 $zero+-40 $zero+3000 $zero+240
-w m3 a $zero+-3000 $zero+-65 $zero+3000 $zero+265
-== a matched figure below alone
-v via1 a $zero+70 $zero+0 $zero+330 $zero+260
-v via1 a $zero+590 $zero+0 $zero+850 $zero+260
-v via1 a $zero+1110 $zero+0 $zero+1370 $zero+260
-v via1 a $zero+1630 $zero+0 $zero+1890 $zero+260
-v via1 a $zero+2150 $zero+0 $zero+2410 $zero+260
-v via1 a $zero+2670 $zero+0 $zero+2930 $zero+260
-v m1 a $zero+0 $zero+-60 $zero+3000 $zero+320
-v m2 a $zero+0 $zero+-60 $zero+3000 $zero+320
-v m1 a $zero+10 $zero+-60 $zero+2990 $zero+320
-== a matched via
-v via1 a $zero+70 $zero+0 $zero+330 $zero+260
-v via1 a $zero+590 $zero+0 $zero+850 $zero+260
-v via1 a $zero+1110 $zero+0 $zero+1370 $zero+260
-v via1 a $zero+1630 $zero+0 $zero+1890 $zero+260
-v via1 a $zero+2150 $zero+0 $zero+2410 $zero+260
-v via1 a $zero+2670 $zero+0 $zero+2930 $zero+260
-v m1 a $zero+0 $zero+-60 $zero+3000 $zero+320
-v m2 a $zero+0 $zero+-60 $zero+3000 $zero+320
-v m2 a $zero+10 $zero+-60 $zero+2990 $zero+320
-== a cut drawn before that would break a symmetry
-v via2 a $zero+-500 $zero+-100 $zero+-300 $zero+100
-v via2 a $zero+-100 $zero+-100 $zero+100 $zero+100
-v via2 a $zero+300 $zero+-100 $zero+500 $zero+100
-w m2 a $zero+-775 $zero+-370 $zero+775 $zero+370
-w m3 a $zero+-810 $zero+-405 $zero+810 $zero+405
-== two vias of two nets on the same rectangles
-u via2 a $zero+-600 $zero+0 $zero+-400 $zero+200
-v via2 b $zero+400 $zero+0 $zero+600 $zero+200
-w m2 a $zero+-2000 $zero+-40 $zero+2000 $zero+240
-w m3 a $zero+-2000 $zero+-65 $zero+2000 $zero+265
-x m2 b $zero+-2000 $zero+-40 $zero+2000 $zero+240
-x m3 b $zero+-2000 $zero+-65 $zero+2000 $zero+265
-== the halfway line off the grid at a track's end
-u via2 a $zero+-1910 $zero+0 $zero+-1710 $zero+200
-u via2 a $zero+-1510 $zero+0 $zero+-1310 $zero+200
-u via2 a $zero+-1110 $zero+0 $zero+-910 $zero+200
-u via2 a $zero+-710 $zero+0 $zero+-510 $zero+200
-u via2 a $zero+-310 $zero+0 $zero+-110 $zero+200
-v via2 a $zero+105 $zero+0 $zero+305 $zero+200
-v via2 a $zero+505 $zero+0 $zero+705 $zero+200
-v via2 a $zero+905 $zero+0 $zero+1105 $zero+200
-v via2 a $zero+1305 $zero+0 $zero+1505 $zero+200
-v via2 a $zero+1705 $zero+0 $zero+1905 $zero+200
-w m2 a $zero+-2000 $zero+-40 $zero+1995 $zero+240
-w m3 a $zero+-2000 $zero+-65 $zero+1995 $zero+265
-== a matched figure below 0
-v via1 a $zero+70 $zero+0 $zero+330 $zero+260
-v via1 a $zero+590 $zero+0 $zero+850 $zero+260
-v via1 a $zero+1110 $zero+0 $zero+1370 $zero+260
-v via1 a $zero+1630 $zero+0 $zero+1890 $zero+260
-v via1 a $zero+2150 $zero+0 $zero+2410 $zero+260
-v via1 a $zero+2670 $zero+0 $zero+2930 $zero+260
-v m1 a $zero+0 $zero+-60 $zero+3000 $zero+320
-v m2 a $zero+0 $zero+-60 $zero+3000 $zero+320
-v m1 a $zero+130 $zero+60 $zero+2870 $zero+200
-v m2 a $zero+130 $zero+60 $zero+2870 $zero+200
-== a matched via near another net's metal
-v via1 a $zero+70 $zero+0 $zero+330 $zero+260
-v via1 a $zero+590 $zero+0 $zero+850 $zero+260
-v via1 a $zero+1110 $zero+0 $zero+1370 $zero+260
-v via1 a $zero+1630 $zero+0 $zero+1890 $zero+260
-v via1 a $zero+2150 $zero+0 $zero+2410 $zero+260
-v m1 a $zero+0 $zero+-60 $zero+3000 $zero+320
-v m2 a $zero+0 $zero+-60 $zero+3000 $zero+320
-v m2 a $zero+10 $zero+-60 $zero+2470 $zero+320
-== two nets' matched vias near each other
-v via1 a $zero+1000 $zero+0 $zero+1260 $zero+260
-v m1 a $zero+0 $zero+-60 $zero+3000 $zero+320
-v m2 a $zero+0 $zero+-10 $zero+3000 $zero+270
-u via1 b $zero+1000 $zero+630 $zero+1260 $zero+890
-u m1 b $zero+0 $zero+570 $zero+3000 $zero+950
-u m2 b $zero+0 $zero+620 $zero+3000 $zero+900
-== a matched via beside another net's metal wider than 64 bits
-refused: the space of a's matched m2 from c's (-9.22337e+15, -9.22337e+15)-(0, 0) um: 9223372036854775808 nm wide, past the 64 bits in which the rules take a width
-== a matched via joined to its net's metal
-v via1 a $zero+70 $zero+0 $zero+330 $zero+260
-v via1 a $zero+590 $zero+0 $zero+850 $zero+260
-v via1 a $zero+1110 $zero+0 $zero+1370 $zero+260
-v via1 a $zero+1630 $zero+0 $zero+1890 $zero+260
-v via1 a $zero+2150 $zero+0 $zero+2410 $zero+260
-v via1 a $zero+2670 $zero+0 $zero+2930 $zero+260
-v m1 a $zero+0 $zero+-60 $zero+3000 $zero+320
-v m2 a $zero+0 $zero+-60 $zero+3000 $zero+320
-v m2 a $zero+10 $zero+-60 $zero+2990 $zero+320
-$matched_join m2 a $zero+2990 $zero+-60 $zero+3100 $zero+320
-== a matched via that its net's metal would join narrowly
-v via1 a $zero+1000 $zero+0 $zero+1260 $zero+260
-v m1 a $zero+0 $zero+-60 $zero+3000 $zero+320
-v m2 a $zero+0 $zero+-60 $zero+3000 $zero+320
-== a matched via on a track as wide as the figure asks, off its line
-v via1 a $zero+70 $zero+-40 $zero+330 $zero+220
-v via1 a $zero+590 $zero+-40 $zero+850 $zero+220
-v via1 a $zero+1110 $zero+-40 $zero+1370 $zero+220
-v via1 a $zero+1630 $zero+-40 $zero+1890 $zero+220
-v via1 a $zero+2150 $zero+-40 $zero+2410 $zero+220
-v via1 a $zero+2670 $zero+-40 $zero+2930 $zero+220
-v m1 a $zero+0 $zero+-60 $zero+3000 $zero+320
-v m2 a $zero+0 $zero+-100 $zero+3000 $zero+280
-v m2 a $zero+10 $zero+-100 $zero+2990 $zero+320
-== a matched via whose figure passes its enclosure along the track
-v via1 a $zero+330 $zero+0 $zero+590 $zero+260
-v via1 a $zero+850 $zero+0 $zero+1110 $zero+260
-v via1 a $zero+1370 $zero+0 $zero+1630 $zero+260
-v via1 a $zero+1890 $zero+0 $zero+2150 $zero+260
-v via1 a $zero+2410 $zero+0 $zero+2670 $zero+260
-v m1 a $zero+0 $zero+-200 $zero+3000 $zero+460
-v m2 a $zero+0 $zero+-200 $zero+3000 $zero+460
-v m2 a $zero+130 $zero+-200 $zero+2870 $zero+460
-== a matched via near another net's routed metal
-v via1 a $zero+70 $zero+0 $zero+330 $zero+260
-v via1 a $zero+590 $zero+0 $zero+850 $zero+260
-v via1 a $zero+1110 $zero+0 $zero+1370 $zero+260
-v via1 a $zero+1630 $zero+0 $zero+1890 $zero+260
-v via1 a $zero+2150 $zero+0 $zero+2410 $zero+260
-v m1 a $zero+0 $zero+-60 $zero+3000 $zero+320
-v m2 a $zero+0 $zero+-60 $zero+3000 $zero+320
-w m2 b $zero+3200 $zero+-60 $zero+3500 $zero+320
-v m2 a $zero+10 $zero+-60 $zero+2470 $zero+320
-== two matched vias of one net near each other
-v via1 a $zero+70 $zero+0 $zero+330 $zero+260
-v via1 a $zero+590 $zero+0 $zero+850 $zero+260
-v via1 a $zero+1110 $zero+0 $zero+1370 $zero+260
-v via1 a $zero+1630 $zero+0 $zero+1890 $zero+260
-v via1 a $zero+2150 $zero+0 $zero+2410 $zero+260
-v via1 a $zero+2670 $zero+0 $zero+2930 $zero+260
-v m1 a $zero+0 $zero+-60 $zero+3000 $zero+320
-v m2 a $zero+0 $zero+-10 $zero+3000 $zero+270
-u via1 a $zero+70 $zero+630 $zero+330 $zero+890
-u via1 a $zero+590 $zero+630 $zero+850 $zero+890
-u via1 a $zero+1110 $zero+630 $zero+1370 $zero+890
-u via1 a $zero+1630 $zero+630 $zero+1890 $zero+890
-u via1 a $zero+2150 $zero+630 $zero+2410 $zero+890
-u via1 a $zero+2670 $zero+630 $zero+2930 $zero+890
-u m1 a $zero+0 $zero+570 $zero+3000 $zero+950
-u m2 a $zero+0 $zero+620 $zero+3000 $zero+900
-v m2 a $zero+10 $zero+-60 $zero+2990 $zero+320
-u m2 a $zero+10 $zero+570 $zero+2990 $zero+950
-$matched_join m2 a $zero+10 $zero+320 $zero+2990 $zero+570
-== a matched via whose gap to its net's metal is covered
-v via1 a $zero+70 $zero+0 $zero+330 $zero+260
-v via1 a $zero+590 $zero+0 $zero+850 $zero+260
-v via1 a $zero+1110 $zero+0 $zero+1370 $zero+260
-v via1 a $zero+1630 $zero+0 $zero+1890 $zero+260
-v via1 a $zero+2150 $zero+0 $zero+2410 $zero+260
-v via1 a $zero+2670 $zero+0 $zero+2930 $zero+260
-v m1 a $zero+0 $zero+-60 $zero+3000 $zero+320
-v m2 a $zero+0 $zero+-60 $zero+3000 $zero+320
-v m2 a $zero+10 $zero+-60 $zero+2990 $zero+320
-== a matched via beside another net's wide metal
-v via1 a $zero+70 $zero+0 $zero+330 $zero+260
-v via1 a $zero+590 $zero+0 $zero+850 $zero+260
-v via1 a $zero+1110 $zero+0 $zero+1370 $zero+260
-v via1 a $zero+1630 $zero+0 $zero+1890 $zero+260
-v via1 a $zero+2150 $zero+0 $zero+2410 $zero+260
-v m1 a $zero+0 $zero+-60 $zero+3000 $zero+320
-v m2 a $zero+0 $zero+-60 $zero+3000 $zero+320
-v m2 a $zero+10 $zero+-60 $zero+2470 $zero+320
-== a wide matched via beside another net's narrow metal
-v via1 a $zero+700 $zero+6900 $zero+960 $zero+7160
-v via1 a $zero+700 $zero+7520 $zero+960 $zero+7780
-v via1 a $zero+700 $zero+8140 $zero+960 $zero+8400
-v via1 a $zero+700 $zero+8760 $zero+960 $zero+9020
-v via1 a $zero+700 $zero+9380 $zero+960 $zero+9640
-v via1 a $zero+700 $zero+10000 $zero+960 $zero+10260
-v via1 a $zero+700 $zero+10620 $zero+960 $zero+10880
-v via1 a $zero+700 $zero+11240 $zero+960 $zero+11500
-v via1 a $zero+700 $zero+11860 $zero+960 $zero+12120
-v via1 a $zero+700 $zero+12480 $zero+960 $zero+12740
-v via1 a $zero+700 $zero+13100 $zero+960 $zero+13360
-v via1 a $zero+1320 $zero+5660 $zero+1580 $zero+5920
-v via1 a $zero+1320 $zero+6280 $zero+1580 $zero+6540
-v via1 a $zero+1320 $zero+6900 $zero+1580 $zero+7160
-v via1 a $zero+1320 $zero+7520 $zero+1580 $zero+7780
-v via1 a $zero+1320 $zero+8140 $zero+1580 $zero+8400
-v via1 a $zero+1320 $zero+8760 $zero+1580 $zero+9020
-v via1 a $zero+1320 $zero+9380 $zero+1580 $zero+9640
-v via1 a $zero+1320 $zero+10000 $zero+1580 $zero+10260
-v via1 a $zero+1320 $zero+10620 $zero+1580 $zero+10880
-v via1 a $zero+1320 $zero+11240 $zero+1580 $zero+11500
-v via1 a $zero+1320 $zero+11860 $zero+1580 $zero+12120
-v via1 a $zero+1320 $zero+12480 $zero+1580 $zero+12740
-v via1 a $zero+1320 $zero+13100 $zero+1580 $zero+13360
-v via1 a $zero+1320 $zero+13720 $zero+1580 $zero+13980
-v via1 a $zero+1320 $zero+14340 $zero+1580 $zero+14600
-v via1 a $zero+1940 $zero+4420 $zero+2200 $zero+4680
-v via1 a $zero+1940 $zero+5040 $zero+2200 $zero+5300
-v via1 a $zero+1940 $zero+5660 $zero+2200 $zero+5920
-v via1 a $zero+1940 $zero+6280 $zero+2200 $zero+6540
-v via1 a $zero+1940 $zero+6900 $zero+2200 $zero+7160
-v via1 a $zero+1940 $zero+7520 $zero+2200 $zero+7780
-v via1 a $zero+1940 $zero+8140 $zero+2200 $zero+8400
-v via1 a $zero+1940 $zero+8760 $zero+2200 $zero+9020
-v via1 a $zero+1940 $zero+9380 $zero+2200 $zero+9640
-v via1 a $zero+1940 $zero+10000 $zero+2200 $zero+10260
-v via1 a $zero+1940 $zero+10620 $zero+2200 $zero+10880
-v via1 a $zero+1940 $zero+11240 $zero+2200 $zero+11500
-v via1 a $zero+1940 $zero+11860 $zero+2200 $zero+12120
-v via1 a $zero+1940 $zero+12480 $zero+2200 $zero+12740
-v via1 a $zero+1940 $zero+13100 $zero+2200 $zero+13360
-v via1 a $zero+1940 $zero+13720 $zero+2200 $zero+13980
-v via1 a $zero+1940 $zero+14340 $zero+2200 $zero+14600
-v via1 a $zero+1940 $zero+14960 $zero+2200 $zero+15220
-v via1 a $zero+1940 $zero+15580 $zero+2200 $zero+15840
-v via1 a $zero+2560 $zero+3800 $zero+2820 $zero+4060
-v via1 a $zero+2560 $zero+4420 $zero+2820 $zero+4680
-v via1 a $zero+2560 $zero+5040 $zero+2820 $zero+5300
-v via1 a $zero+2560 $zero+5660 $zero+2820 $zero+5920
-v via1 a $zero+2560 $zero+6280 $zero+2820 $zero+6540
-v via1 a $zero+2560 $zero+6900 $zero+2820 $zero+7160
-v via1 a $zero+2560 $zero+7520 $zero+2820 $zero+7780
-v via1 a $zero+2560 $zero+8140 $zero+2820 $zero+8400
-v via1 a $zero+2560 $zero+8760 $zero+2820 $zero+9020
-v via1 a $zero+2560 $zero+9380 $zero+2820 $zero+9640
-v via1 a $zero+2560 $zero+10000 $zero+2820 $zero+10260
-v via1 a $zero+2560 $zero+10620 $zero+2820 $zero+10880
-v via1 a $zero+2560 $zero+11240 $zero+2820 $zero+11500
-v via1 a $zero+2560 $zero+11860 $zero+2820 $zero+12120
-v via1 a $zero+2560 $zero+12480 $zero+2820 $zero+12740
-v via1 a $zero+2560 $zero+13100 $zero+2820 $zero+13360
-v via1 a $zero+2560 $zero+13720 $zero+2820 $zero+13980
-v via1 a $zero+2560 $zero+14340 $zero+2820 $zero+14600
-v via1 a $zero+2560 $zero+14960 $zero+2820 $zero+15220
-v via1 a $zero+2560 $zero+15580 $zero+2820 $zero+15840
-v via1 a $zero+2560 $zero+16200 $zero+2820 $zero+16460
-v via1 a $zero+3180 $zero+3180 $zero+3440 $zero+3440
-v via1 a $zero+3180 $zero+3800 $zero+3440 $zero+4060
-v via1 a $zero+3180 $zero+4420 $zero+3440 $zero+4680
-v via1 a $zero+3180 $zero+5040 $zero+3440 $zero+5300
-v via1 a $zero+3180 $zero+5660 $zero+3440 $zero+5920
-v via1 a $zero+3180 $zero+6280 $zero+3440 $zero+6540
-v via1 a $zero+3180 $zero+6900 $zero+3440 $zero+7160
-v via1 a $zero+3180 $zero+7520 $zero+3440 $zero+7780
-v via1 a $zero+3180 $zero+8140 $zero+3440 $zero+8400
-v via1 a $zero+3180 $zero+8760 $zero+3440 $zero+9020
-v via1 a $zero+3180 $zero+9380 $zero+3440 $zero+9640
-v via1 a $zero+3180 $zero+10000 $zero+3440 $zero+10260
-v via1 a $zero+3180 $zero+10620 $zero+3440 $zero+10880
-v via1 a $zero+3180 $zero+11240 $zero+3440 $zero+11500
-v via1 a $zero+3180 $zero+11860 $zero+3440 $zero+12120
-v via1 a $zero+3180 $zero+12480 $zero+3440 $zero+12740
-v via1 a $zero+3180 $zero+13100 $zero+3440 $zero+13360
-v via1 a $zero+3180 $zero+13720 $zero+3440 $zero+13980
-v via1 a $zero+3180 $zero+14340 $zero+3440 $zero+14600
-v via1 a $zero+3180 $zero+14960 $zero+3440 $zero+15220
-v via1 a $zero+3180 $zero+15580 $zero+3440 $zero+15840
-v via1 a $zero+3180 $zero+16200 $zero+3440 $zero+16460
-v via1 a $zero+3180 $zero+16820 $zero+3440 $zero+17080
-v via1 a $zero+3800 $zero+2560 $zero+4060 $zero+2820
-v via1 a $zero+3800 $zero+3180 $zero+4060 $zero+3440
-v via1 a $zero+3800 $zero+3800 $zero+4060 $zero+4060
-v via1 a $zero+3800 $zero+4420 $zero+4060 $zero+4680
-v via1 a $zero+3800 $zero+5040 $zero+4060 $zero+5300
-v via1 a $zero+3800 $zero+5660 $zero+4060 $zero+5920
-v via1 a $zero+3800 $zero+6280 $zero+4060 $zero+6540
-v via1 a $zero+3800 $zero+6900 $zero+4060 $zero+7160
-v via1 a $zero+3800 $zero+7520 $zero+4060 $zero+7780
-v via1 a $zero+3800 $zero+8140 $zero+4060 $zero+8400
-v via1 a $zero+3800 $zero+8760 $zero+4060 $zero+9020
-v via1 a $zero+3800 $zero+9380 $zero+4060 $zero+9640
-v via1 a $zero+3800 $zero+10000 $zero+4060 $zero+10260
-v via1 a $zero+3800 $zero+10620 $zero+4060 $zero+10880
-v via1 a $zero+3800 $zero+11240 $zero+4060 $zero+11500
-v via1 a $zero+3800 $zero+11860 $zero+4060 $zero+12120
-v via1 a $zero+3800 $zero+12480 $zero+4060 $zero+12740
-v via1 a $zero+3800 $zero+13100 $zero+4060 $zero+13360
-v via1 a $zero+3800 $zero+13720 $zero+4060 $zero+13980
-v via1 a $zero+3800 $zero+14340 $zero+4060 $zero+14600
-v via1 a $zero+3800 $zero+14960 $zero+4060 $zero+15220
-v via1 a $zero+3800 $zero+15580 $zero+4060 $zero+15840
-v via1 a $zero+3800 $zero+16200 $zero+4060 $zero+16460
-v via1 a $zero+3800 $zero+16820 $zero+4060 $zero+17080
-v via1 a $zero+3800 $zero+17440 $zero+4060 $zero+17700
-v via1 a $zero+4420 $zero+1940 $zero+4680 $zero+2200
-v via1 a $zero+4420 $zero+2560 $zero+4680 $zero+2820
-v via1 a $zero+4420 $zero+3180 $zero+4680 $zero+3440
-v via1 a $zero+4420 $zero+3800 $zero+4680 $zero+4060
-v via1 a $zero+4420 $zero+4420 $zero+4680 $zero+4680
-v via1 a $zero+4420 $zero+5040 $zero+4680 $zero+5300
-v via1 a $zero+4420 $zero+5660 $zero+4680 $zero+5920
-v via1 a $zero+4420 $zero+6280 $zero+4680 $zero+6540
-v via1 a $zero+4420 $zero+6900 $zero+4680 $zero+7160
-v via1 a $zero+4420 $zero+7520 $zero+4680 $zero+7780
-v via1 a $zero+4420 $zero+8140 $zero+4680 $zero+8400
-v via1 a $zero+4420 $zero+8760 $zero+4680 $zero+9020
-v via1 a $zero+4420 $zero+9380 $zero+4680 $zero+9640
-v via1 a $zero+4420 $zero+10000 $zero+4680 $zero+10260
-v via1 a $zero+4420 $zero+10620 $zero+4680 $zero+10880
-v via1 a $zero+4420 $zero+11240 $zero+4680 $zero+11500
-v via1 a $zero+4420 $zero+11860 $zero+4680 $zero+12120
-v via1 a $zero+4420 $zero+12480 $zero+4680 $zero+12740
-v via1 a $zero+4420 $zero+13100 $zero+4680 $zero+13360
-v via1 a $zero+4420 $zero+13720 $zero+4680 $zero+13980
-v via1 a $zero+4420 $zero+14340 $zero+4680 $zero+14600
-v via1 a $zero+4420 $zero+14960 $zero+4680 $zero+15220
-v via1 a $zero+4420 $zero+15580 $zero+4680 $zero+15840
-v via1 a $zero+4420 $zero+16200 $zero+4680 $zero+16460
-v via1 a $zero+4420 $zero+16820 $zero+4680 $zero+17080
-v via1 a $zero+4420 $zero+17440 $zero+4680 $zero+17700
-v via1 a $zero+4420 $zero+18060 $zero+4680 $zero+18320
-v via1 a $zero+5040 $zero+1940 $zero+5300 $zero+2200
-v via1 a $zero+5040 $zero+2560 $zero+5300 $zero+2820
-v via1 a $zero+5040 $zero+3180 $zero+5300 $zero+3440
-v via1 a $zero+5040 $zero+3800 $zero+5300 $zero+4060
-v via1 a $zero+5040 $zero+4420 $zero+5300 $zero+4680
-v via1 a $zero+5040 $zero+5040 $zero+5300 $zero+5300
-v via1 a $zero+5040 $zero+5660 $zero+5300 $zero+5920
-v via1 a $zero+5040 $zero+6280 $zero+5300 $zero+6540
-v via1 a $zero+5040 $zero+6900 $zero+5300 $zero+7160
-v via1 a $zero+5040 $zero+7520 $zero+5300 $zero+7780
-v via1 a $zero+5040 $zero+8140 $zero+5300 $zero+8400
-v via1 a $zero+5040 $zero+8760 $zero+5300 $zero+9020
-v via1 a $zero+5040 $zero+9380 $zero+5300 $zero+9640
-v via1 a $zero+5040 $zero+10000 $zero+5300 $zero+10260
-v via1 a $zero+5040 $zero+10620 $zero+5300 $zero+10880
-v via1 a $zero+5040 $zero+11240 $zero+5300 $zero+11500
-v via1 a $zero+5040 $zero+11860 $zero+5300 $zero+12120
-v via1 a $zero+5040 $zero+12480 $zero+5300 $zero+12740
-v via1 a $zero+5040 $zero+13100 $zero+5300 $zero+13360
-v via1 a $zero+5040 $zero+13720 $zero+5300 $zero+13980
-v via1 a $zero+5040 $zero+14340 $zero+5300 $zero+14600
-v via1 a $zero+5040 $zero+14960 $zero+5300 $zero+15220
-v via1 a $zero+5040 $zero+15580 $zero+5300 $zero+15840
-v via1 a $zero+5040 $zero+16200 $zero+5300 $zero+16460
-v via1 a $zero+5040 $zero+16820 $zero+5300 $zero+17080
-v via1 a $zero+5040 $zero+17440 $zero+5300 $zero+17700
-v via1 a $zero+5040 $zero+18060 $zero+5300 $zero+18320
-v via1 a $zero+5660 $zero+1320 $zero+5920 $zero+1580
-v via1 a $zero+5660 $zero+1940 $zero+5920 $zero+2200
-v via1 a $zero+5660 $zero+2560 $zero+5920 $zero+2820
-v via1 a $zero+5660 $zero+3180 $zero+5920 $zero+3440
-v via1 a $zero+5660 $zero+3800 $zero+5920 $zero+4060
-v via1 a $zero+5660 $zero+4420 $zero+5920 $zero+4680
-v via1 a $zero+5660 $zero+5040 $zero+5920 $zero+5300
-v via1 a $zero+5660 $zero+5660 $zero+5920 $zero+5920
-v via1 a $zero+5660 $zero+6280 $zero+5920 $zero+6540
-v via1 a $zero+5660 $zero+6900 $zero+5920 $zero+7160
-v via1 a $zero+5660 $zero+7520 $zero+5920 $zero+7780
-v via1 a $zero+5660 $zero+8140 $zero+5920 $zero+8400
-v via1 a $zero+5660 $zero+8760 $zero+5920 $zero+9020
-v via1 a $zero+5660 $zero+9380 $zero+5920 $zero+9640
-v via1 a $zero+5660 $zero+10000 $zero+5920 $zero+10260
-v via1 a $zero+5660 $zero+10620 $zero+5920 $zero+10880
-v via1 a $zero+5660 $zero+11240 $zero+5920 $zero+11500
-v via1 a $zero+5660 $zero+11860 $zero+5920 $zero+12120
-v via1 a $zero+5660 $zero+12480 $zero+5920 $zero+12740
-v via1 a $zero+5660 $zero+13100 $zero+5920 $zero+13360
-v via1 a $zero+5660 $zero+13720 $zero+5920 $zero+13980
-v via1 a $zero+5660 $zero+14340 $zero+5920 $zero+14600
-v via1 a $zero+5660 $zero+14960 $zero+5920 $zero+15220
-v via1 a $zero+5660 $zero+15580 $zero+5920 $zero+15840
-v via1 a $zero+5660 $zero+16200 $zero+5920 $zero+16460
-v via1 a $zero+5660 $zero+16820 $zero+5920 $zero+17080
-v via1 a $zero+5660 $zero+17440 $zero+5920 $zero+17700
-v via1 a $zero+5660 $zero+18060 $zero+5920 $zero+18320
-v via1 a $zero+5660 $zero+18680 $zero+5920 $zero+18940
-v via1 a $zero+6280 $zero+1320 $zero+6540 $zero+1580
-v via1 a $zero+6280 $zero+1940 $zero+6540 $zero+2200
-v via1 a $zero+6280 $zero+2560 $zero+6540 $zero+2820
-v via1 a $zero+6280 $zero+3180 $zero+6540 $zero+3440
-v via1 a $zero+6280 $zero+3800 $zero+6540 $zero+4060
-v via1 a $zero+6280 $zero+4420 $zero+6540 $zero+4680
-v via1 a $zero+6280 $zero+5040 $zero+6540 $zero+5300
-v via1 a $zero+6280 $zero+5660 $zero+6540 $zero+5920
-v via1 a $zero+6280 $zero+6280 $zero+6540 $zero+6540
-v via1 a $zero+6280 $zero+6900 $zero+6540 $zero+7160
-v via1 a $zero+6280 $zero+7520 $zero+6540 $zero+7780
-v via1 a $zero+6280 $zero+8140 $zero+6540 $zero+8400
-v via1 a $zero+6280 $zero+8760 $zero+6540 $zero+9020
-v via1 a $zero+6280 $zero+9380 $zero+6540 $zero+9640
-v via1 a $zero+6280 $zero+10000 $zero+6540 $zero+10260
-v via1 a $zero+6280 $zero+10620 $zero+6540 $zero+10880
-v via1 a $zero+6280 $zero+11240 $zero+6540 $zero+11500
-v via1 a $zero+6280 $zero+11860 $zero+6540 $zero+12120
-v via1 a $zero+6280 $zero+12480 $zero+6540 $zero+12740
-v via1 a $zero+6280 $zero+13100 $zero+6540 $zero+13360
-v via1 a $zero+6280 $zero+13720 $zero+6540 $zero+13980
-v via1 a $zero+6280 $zero+14340 $zero+6540 $zero+14600
-v via1 a $zero+6280 $zero+14960 $zero+6540 $zero+15220
-v via1 a $zero+6280 $zero+15580 $zero+6540 $zero+15840
-v via1 a $zero+6280 $zero+16200 $zero+6540 $zero+16460
-v via1 a $zero+6280 $zero+16820 $zero+6540 $zero+17080
-v via1 a $zero+6280 $zero+17440 $zero+6540 $zero+17700
-v via1 a $zero+6280 $zero+18060 $zero+6540 $zero+18320
-v via1 a $zero+6280 $zero+18680 $zero+6540 $zero+18940
-v via1 a $zero+6900 $zero+700 $zero+7160 $zero+960
-v via1 a $zero+6900 $zero+1320 $zero+7160 $zero+1580
-v via1 a $zero+6900 $zero+1940 $zero+7160 $zero+2200
-v via1 a $zero+6900 $zero+2560 $zero+7160 $zero+2820
-v via1 a $zero+6900 $zero+3180 $zero+7160 $zero+3440
-v via1 a $zero+6900 $zero+3800 $zero+7160 $zero+4060
-v via1 a $zero+6900 $zero+4420 $zero+7160 $zero+4680
-v via1 a $zero+6900 $zero+5040 $zero+7160 $zero+5300
-v via1 a $zero+6900 $zero+5660 $zero+7160 $zero+5920
-v via1 a $zero+6900 $zero+6280 $zero+7160 $zero+6540
-v via1 a $zero+6900 $zero+6900 $zero+7160 $zero+7160
-v via1 a $zero+6900 $zero+7520 $zero+7160 $zero+7780
-v via1 a $zero+6900 $zero+8140 $zero+7160 $zero+8400
-v via1 a $zero+6900 $zero+8760 $zero+7160 $zero+9020
-v via1 a $zero+6900 $zero+9380 $zero+7160 $zero+9640
-v via1 a $zero+6900 $zero+10000 $zero+7160 $zero+10260
-v via1 a $zero+6900 $zero+10620 $zero+7160 $zero+10880
-v via1 a $zero+6900 $zero+11240 $zero+7160 $zero+11500
-v via1 a $zero+6900 $zero+11860 $zero+7160 $zero+12120
-v via1 a $zero+6900 $zero+12480 $zero+7160 $zero+12740
-v via1 a $zero+6900 $zero+13100 $zero+7160 $zero+13360
-v via1 a $zero+6900 $zero+13720 $zero+7160 $zero+13980
-v via1 a $zero+6900 $zero+14340 $zero+7160 $zero+14600
-v via1 a $zero+6900 $zero+14960 $zero+7160 $zero+15220
-v via1 a $zero+6900 $zero+15580 $zero+7160 $zero+15840
-v via1 a $zero+6900 $zero+16200 $zero+7160 $zero+16460
-v via1 a $zero+6900 $zero+16820 $zero+7160 $zero+17080
-v via1 a $zero+6900 $zero+17440 $zero+7160 $zero+17700
-v via1 a $zero+6900 $zero+18060 $zero+7160 $zero+18320
-v via1 a $zero+6900 $zero+18680 $zero+7160 $zero+18940
-v via1 a $zero+6900 $zero+19300 $zero+7160 $zero+19560
-v via1 a $zero+7520 $zero+700 $zero+7780 $zero+960
-v via1 a $zero+7520 $zero+1320 $zero+7780 $zero+1580
-v via1 a $zero+7520 $zero+1940 $zero+7780 $zero+2200
-v via1 a $zero+7520 $zero+2560 $zero+7780 $zero+2820
-v via1 a $zero+7520 $zero+3180 $zero+7780 $zero+3440
-v via1 a $zero+7520 $zero+3800 $zero+7780 $zero+4060
-v via1 a $zero+7520 $zero+4420 $zero+7780 $zero+4680
-v via1 a $zero+7520 $zero+5040 $zero+7780 $zero+5300
-v via1 a $zero+7520 $zero+5660 $zero+7780 $zero+5920
-v via1 a $zero+7520 $zero+6280 $zero+7780 $zero+6540
-v via1 a $zero+7520 $zero+6900 $zero+7780 $zero+7160
-v via1 a $zero+7520 $zero+7520 $zero+7780 $zero+7780
-v via1 a $zero+7520 $zero+8140 $zero+7780 $zero+8400
-v via1 a $zero+7520 $zero+8760 $zero+7780 $zero+9020
-v via1 a $zero+7520 $zero+9380 $zero+7780 $zero+9640
-v via1 a $zero+7520 $zero+10000 $zero+7780 $zero+10260
-v via1 a $zero+7520 $zero+10620 $zero+7780 $zero+10880
-v via1 a $zero+7520 $zero+11240 $zero+7780 $zero+11500
-v via1 a $zero+7520 $zero+11860 $zero+7780 $zero+12120
-v via1 a $zero+7520 $zero+12480 $zero+7780 $zero+12740
-v via1 a $zero+7520 $zero+13100 $zero+7780 $zero+13360
-v via1 a $zero+7520 $zero+13720 $zero+7780 $zero+13980
-v via1 a $zero+7520 $zero+14340 $zero+7780 $zero+14600
-v via1 a $zero+7520 $zero+14960 $zero+7780 $zero+15220
-v via1 a $zero+7520 $zero+15580 $zero+7780 $zero+15840
-v via1 a $zero+7520 $zero+16200 $zero+7780 $zero+16460
-v via1 a $zero+7520 $zero+16820 $zero+7780 $zero+17080
-v via1 a $zero+7520 $zero+17440 $zero+7780 $zero+17700
-v via1 a $zero+7520 $zero+18060 $zero+7780 $zero+18320
-v via1 a $zero+7520 $zero+18680 $zero+7780 $zero+18940
-v via1 a $zero+7520 $zero+19300 $zero+7780 $zero+19560
-v via1 a $zero+8140 $zero+700 $zero+8400 $zero+960
-v via1 a $zero+8140 $zero+1320 $zero+8400 $zero+1580
-v via1 a $zero+8140 $zero+1940 $zero+8400 $zero+2200
-v via1 a $zero+8140 $zero+2560 $zero+8400 $zero+2820
-v via1 a $zero+8140 $zero+3180 $zero+8400 $zero+3440
-v via1 a $zero+8140 $zero+3800 $zero+8400 $zero+4060
-v via1 a $zero+8140 $zero+4420 $zero+8400 $zero+4680
-v via1 a $zero+8140 $zero+5040 $zero+8400 $zero+5300
-v via1 a $zero+8140 $zero+5660 $zero+8400 $zero+5920
-v via1 a $zero+8140 $zero+6280 $zero+8400 $zero+6540
-v via1 a $zero+8140 $zero+6900 $zero+8400 $zero+7160
-v via1 a $zero+8140 $zero+7520 $zero+8400 $zero+7780
-v via1 a $zero+8140 $zero+8140 $zero+8400 $zero+8400
-v via1 a $zero+8140 $zero+8760 $zero+8400 $zero+9020
-v via1 a $zero+8140 $zero+9380 $zero+8400 $zero+9640
-v via1 a $zero+8140 $zero+10000 $zero+8400 $zero+10260
-v via1 a $zero+8140 $zero+10620 $zero+8400 $zero+10880
-v via1 a $zero+8140 $zero+11240 $zero+8400 $zero+11500
-v via1 a $zero+8140 $zero+11860 $zero+8400 $zero+12120
-v via1 a $zero+8140 $zero+12480 $zero+8400 $zero+12740
-v via1 a $zero+8140 $zero+13100 $zero+8400 $zero+13360
-v via1 a $zero+8140 $zero+13720 $zero+8400 $zero+13980
-v via1 a $zero+8140 $zero+14340 $zero+8400 $zero+14600
-v via1 a $zero+8140 $zero+14960 $zero+8400 $zero+15220
-v via1 a $zero+8140 $zero+15580 $zero+8400 $zero+15840
-v via1 a $zero+8140 $zero+16200 $zero+8400 $zero+16460
-v via1 a $zero+8140 $zero+16820 $zero+8400 $zero+17080
-v via1 a $zero+8140 $zero+17440 $zero+8400 $zero+17700
-v via1 a $zero+8140 $zero+18060 $zero+8400 $zero+18320
-v via1 a $zero+8140 $zero+18680 $zero+8400 $zero+18940
-v via1 a $zero+8140 $zero+19300 $zero+8400 $zero+19560
-v via1 a $zero+8760 $zero+700 $zero+9020 $zero+960
-v via1 a $zero+8760 $zero+1320 $zero+9020 $zero+1580
-v via1 a $zero+8760 $zero+1940 $zero+9020 $zero+2200
-v via1 a $zero+8760 $zero+2560 $zero+9020 $zero+2820
-v via1 a $zero+8760 $zero+3180 $zero+9020 $zero+3440
-v via1 a $zero+8760 $zero+3800 $zero+9020 $zero+4060
-v via1 a $zero+8760 $zero+4420 $zero+9020 $zero+4680
-v via1 a $zero+8760 $zero+5040 $zero+9020 $zero+5300
-v via1 a $zero+8760 $zero+5660 $zero+9020 $zero+5920
-v via1 a $zero+8760 $zero+6280 $zero+9020 $zero+6540
-v via1 a $zero+8760 $zero+6900 $zero+9020 $zero+7160
-v via1 a $zero+8760 $zero+7520 $zero+9020 $zero+7780
-v via1 a $zero+8760 $zero+8140 $zero+9020 $zero+8400
-v via1 a $zero+8760 $zero+8760 $zero+9020 $zero+9020
-v via1 a $zero+8760 $zero+9380 $zero+9020 $zero+9640
-v via1 a $zero+8760 $zero+10000 $zero+9020 $zero+10260
-v via1 a $zero+8760 $zero+10620 $zero+9020 $zero+10880
-v via1 a $zero+8760 $zero+11240 $zero+9020 $zero+11500
-v via1 a $zero+8760 $zero+11860 $zero+9020 $zero+12120
-v via1 a $zero+8760 $zero+12480 $zero+9020 $zero+12740
-v via1 a $zero+8760 $zero+13100 $zero+9020 $zero+13360
-v via1 a $zero+8760 $zero+13720 $zero+9020 $zero+13980
-v via1 a $zero+8760 $zero+14340 $zero+9020 $zero+14600
-v via1 a $zero+8760 $zero+14960 $zero+9020 $zero+15220
-v via1 a $zero+8760 $zero+15580 $zero+9020 $zero+15840
-v via1 a $zero+8760 $zero+16200 $zero+9020 $zero+16460
-v via1 a $zero+8760 $zero+16820 $zero+9020 $zero+17080
-v via1 a $zero+8760 $zero+17440 $zero+9020 $zero+17700
-v via1 a $zero+8760 $zero+18060 $zero+9020 $zero+18320
-v via1 a $zero+8760 $zero+18680 $zero+9020 $zero+18940
-v via1 a $zero+8760 $zero+19300 $zero+9020 $zero+19560
-v via1 a $zero+9380 $zero+700 $zero+9640 $zero+960
-v via1 a $zero+9380 $zero+1320 $zero+9640 $zero+1580
-v via1 a $zero+9380 $zero+1940 $zero+9640 $zero+2200
-v via1 a $zero+9380 $zero+2560 $zero+9640 $zero+2820
-v via1 a $zero+9380 $zero+3180 $zero+9640 $zero+3440
-v via1 a $zero+9380 $zero+3800 $zero+9640 $zero+4060
-v via1 a $zero+9380 $zero+4420 $zero+9640 $zero+4680
-v via1 a $zero+9380 $zero+5040 $zero+9640 $zero+5300
-v via1 a $zero+9380 $zero+5660 $zero+9640 $zero+5920
-v via1 a $zero+9380 $zero+6280 $zero+9640 $zero+6540
-v via1 a $zero+9380 $zero+6900 $zero+9640 $zero+7160
-v via1 a $zero+9380 $zero+7520 $zero+9640 $zero+7780
-v via1 a $zero+9380 $zero+8140 $zero+9640 $zero+8400
-v via1 a $zero+9380 $zero+8760 $zero+9640 $zero+9020
-v via1 a $zero+9380 $zero+9380 $zero+9640 $zero+9640
-v via1 a $zero+9380 $zero+10000 $zero+9640 $zero+10260
-v via1 a $zero+9380 $zero+10620 $zero+9640 $zero+10880
-v via1 a $zero+9380 $zero+11240 $zero+9640 $zero+11500
-v via1 a $zero+9380 $zero+11860 $zero+9640 $zero+12120
-v via1 a $zero+9380 $zero+12480 $zero+9640 $zero+12740
-v via1 a $zero+9380 $zero+13100 $zero+9640 $zero+13360
-v via1 a $zero+9380 $zero+13720 $zero+9640 $zero+13980
-v via1 a $zero+9380 $zero+14340 $zero+9640 $zero+14600
-v via1 a $zero+9380 $zero+14960 $zero+9640 $zero+15220
-v via1 a $zero+9380 $zero+15580 $zero+9640 $zero+15840
-v via1 a $zero+9380 $zero+16200 $zero+9640 $zero+16460
-v via1 a $zero+9380 $zero+16820 $zero+9640 $zero+17080
-v via1 a $zero+9380 $zero+17440 $zero+9640 $zero+17700
-v via1 a $zero+9380 $zero+18060 $zero+9640 $zero+18320
-v via1 a $zero+9380 $zero+18680 $zero+9640 $zero+18940
-v via1 a $zero+9380 $zero+19300 $zero+9640 $zero+19560
-v via1 a $zero+10000 $zero+700 $zero+10260 $zero+960
-v via1 a $zero+10000 $zero+1320 $zero+10260 $zero+1580
-v via1 a $zero+10000 $zero+1940 $zero+10260 $zero+2200
-v via1 a $zero+10000 $zero+2560 $zero+10260 $zero+2820
-v via1 a $zero+10000 $zero+3180 $zero+10260 $zero+3440
-v via1 a $zero+10000 $zero+3800 $zero+10260 $zero+4060
-v via1 a $zero+10000 $zero+4420 $zero+10260 $zero+4680
-v via1 a $zero+10000 $zero+5040 $zero+10260 $zero+5300
-v via1 a $zero+10000 $zero+5660 $zero+10260 $zero+5920
-v via1 a $zero+10000 $zero+6280 $zero+10260 $zero+6540
-v via1 a $zero+10000 $zero+6900 $zero+10260 $zero+7160
-v via1 a $zero+10000 $zero+7520 $zero+10260 $zero+7780
-v via1 a $zero+10000 $zero+8140 $zero+10260 $zero+8400
-v via1 a $zero+10000 $zero+8760 $zero+10260 $zero+9020
-v via1 a $zero+10000 $zero+9380 $zero+10260 $zero+9640
-v via1 a $zero+10000 $zero+10000 $zero+10260 $zero+10260
-v via1 a $zero+10000 $zero+10620 $zero+10260 $zero+10880
-v via1 a $zero+10000 $zero+11240 $zero+10260 $zero+11500
-v via1 a $zero+10000 $zero+11860 $zero+10260 $zero+12120
-v via1 a $zero+10000 $zero+12480 $zero+10260 $zero+12740
-v via1 a $zero+10000 $zero+13100 $zero+10260 $zero+13360
-v via1 a $zero+10000 $zero+13720 $zero+10260 $zero+13980
-v via1 a $zero+10000 $zero+14340 $zero+10260 $zero+14600
-v via1 a $zero+10000 $zero+14960 $zero+10260 $zero+15220
-v via1 a $zero+10000 $zero+15580 $zero+10260 $zero+15840
-v via1 a $zero+10000 $zero+16200 $zero+10260 $zero+16460
-v via1 a $zero+10000 $zero+16820 $zero+10260 $zero+17080
-v via1 a $zero+10000 $zero+17440 $zero+10260 $zero+17700
-v via1 a $zero+10000 $zero+18060 $zero+10260 $zero+18320
-v via1 a $zero+10000 $zero+18680 $zero+10260 $zero+18940
-v via1 a $zero+10000 $zero+19300 $zero+10260 $zero+19560
-v via1 a $zero+10620 $zero+700 $zero+10880 $zero+960
-v via1 a $zero+10620 $zero+1320 $zero+10880 $zero+1580
-v via1 a $zero+10620 $zero+1940 $zero+10880 $zero+2200
-v via1 a $zero+10620 $zero+2560 $zero+10880 $zero+2820
-v via1 a $zero+10620 $zero+3180 $zero+10880 $zero+3440
-v via1 a $zero+10620 $zero+3800 $zero+10880 $zero+4060
-v via1 a $zero+10620 $zero+4420 $zero+10880 $zero+4680
-v via1 a $zero+10620 $zero+5040 $zero+10880 $zero+5300
-v via1 a $zero+10620 $zero+5660 $zero+10880 $zero+5920
-v via1 a $zero+10620 $zero+6280 $zero+10880 $zero+6540
-v via1 a $zero+10620 $zero+6900 $zero+10880 $zero+7160
-v via1 a $zero+10620 $zero+7520 $zero+10880 $zero+7780
-v via1 a $zero+10620 $zero+8140 $zero+10880 $zero+8400
-v via1 a $zero+10620 $zero+8760 $zero+10880 $zero+9020
-v via1 a $zero+10620 $zero+9380 $zero+10880 $zero+9640
-v via1 a $zero+10620 $zero+10000 $zero+10880 $zero+10260
-v via1 a $zero+10620 $zero+10620 $zero+10880 $zero+10880
-v via1 a $zero+10620 $zero+11240 $zero+10880 $zero+11500
-v via1 a $zero+10620 $zero+11860 $zero+10880 $zero+12120
-v via1 a $zero+10620 $zero+12480 $zero+10880 $zero+12740
-v via1 a $zero+10620 $zero+13100 $zero+10880 $zero+13360
-v via1 a $zero+10620 $zero+13720 $zero+10880 $zero+13980
-v via1 a $zero+10620 $zero+14340 $zero+10880 $zero+14600
-v via1 a $zero+10620 $zero+14960 $zero+10880 $zero+15220
-v via1 a $zero+10620 $zero+15580 $zero+10880 $zero+15840
-v via1 a $zero+10620 $zero+16200 $zero+10880 $zero+16460
-v via1 a $zero+10620 $zero+16820 $zero+10880 $zero+17080
-v via1 a $zero+10620 $zero+17440 $zero+10880 $zero+17700
-v via1 a $zero+10620 $zero+18060 $zero+10880 $zero+18320
-v via1 a $zero+10620 $zero+18680 $zero+10880 $zero+18940
-v via1 a $zero+10620 $zero+19300 $zero+10880 $zero+19560
-v via1 a $zero+11240 $zero+700 $zero+11500 $zero+960
-v via1 a $zero+11240 $zero+1320 $zero+11500 $zero+1580
-v via1 a $zero+11240 $zero+1940 $zero+11500 $zero+2200
-v via1 a $zero+11240 $zero+2560 $zero+11500 $zero+2820
-v via1 a $zero+11240 $zero+3180 $zero+11500 $zero+3440
-v via1 a $zero+11240 $zero+3800 $zero+11500 $zero+4060
-v via1 a $zero+11240 $zero+4420 $zero+11500 $zero+4680
-v via1 a $zero+11240 $zero+5040 $zero+11500 $zero+5300
-v via1 a $zero+11240 $zero+5660 $zero+11500 $zero+5920
-v via1 a $zero+11240 $zero+6280 $zero+11500 $zero+6540
-v via1 a $zero+11240 $zero+6900 $zero+11500 $zero+7160
-v via1 a $zero+11240 $zero+7520 $zero+11500 $zero+7780
-v via1 a $zero+11240 $zero+8140 $zero+11500 $zero+8400
-v via1 a $zero+11240 $zero+8760 $zero+11500 $zero+9020
-v via1 a $zero+11240 $zero+9380 $zero+11500 $zero+9640
-v via1 a $zero+11240 $zero+10000 $zero+11500 $zero+10260
-v via1 a $zero+11240 $zero+10620 $zero+11500 $zero+10880
-v via1 a $zero+11240 $zero+11240 $zero+11500 $zero+11500
-v via1 a $zero+11240 $zero+11860 $zero+11500 $zero+12120
-v via1 a $zero+11240 $zero+12480 $zero+11500 $zero+12740
-v via1 a $zero+11240 $zero+13100 $zero+11500 $zero+13360
-v via1 a $zero+11240 $zero+13720 $zero+11500 $zero+13980
-v via1 a $zero+11240 $zero+14340 $zero+11500 $zero+14600
-v via1 a $zero+11240 $zero+14960 $zero+11500 $zero+15220
-v via1 a $zero+11240 $zero+15580 $zero+11500 $zero+15840
-v via1 a $zero+11240 $zero+16200 $zero+11500 $zero+16460
-v via1 a $zero+11240 $zero+16820 $zero+11500 $zero+17080
-v via1 a $zero+11240 $zero+17440 $zero+11500 $zero+17700
-v via1 a $zero+11240 $zero+18060 $zero+11500 $zero+18320
-v via1 a $zero+11240 $zero+18680 $zero+11500 $zero+18940
-v via1 a $zero+11240 $zero+19300 $zero+11500 $zero+19560
-v via1 a $zero+11860 $zero+700 $zero+12120 $zero+960
-v via1 a $zero+11860 $zero+1320 $zero+12120 $zero+1580
-v via1 a $zero+11860 $zero+1940 $zero+12120 $zero+2200
-v via1 a $zero+11860 $zero+2560 $zero+12120 $zero+2820
-v via1 a $zero+11860 $zero+3180 $zero+12120 $zero+3440
-v via1 a $zero+11860 $zero+3800 $zero+12120 $zero+4060
-v via1 a $zero+11860 $zero+4420 $zero+12120 $zero+4680
-v via1 a $zero+11860 $zero+5040 $zero+12120 $zero+5300
-v via1 a $zero+11860 $zero+5660 $zero+12120 $zero+5920
-v via1 a $zero+11860 $zero+6280 $zero+12120 $zero+6540
-v via1 a $zero+11860 $zero+6900 $zero+12120 $zero+7160
-v via1 a $zero+11860 $zero+7520 $zero+12120 $zero+7780
-v via1 a $zero+11860 $zero+8140 $zero+12120 $zero+8400
-v via1 a $zero+11860 $zero+8760 $zero+12120 $zero+9020
-v via1 a $zero+11860 $zero+9380 $zero+12120 $zero+9640
-v via1 a $zero+11860 $zero+10000 $zero+12120 $zero+10260
-v via1 a $zero+11860 $zero+10620 $zero+12120 $zero+10880
-v via1 a $zero+11860 $zero+11240 $zero+12120 $zero+11500
-v via1 a $zero+11860 $zero+11860 $zero+12120 $zero+12120
-v via1 a $zero+11860 $zero+12480 $zero+12120 $zero+12740
-v via1 a $zero+11860 $zero+13100 $zero+12120 $zero+13360
-v via1 a $zero+11860 $zero+13720 $zero+12120 $zero+13980
-v via1 a $zero+11860 $zero+14340 $zero+12120 $zero+14600
-v via1 a $zero+11860 $zero+14960 $zero+12120 $zero+15220
-v via1 a $zero+11860 $zero+15580 $zero+12120 $zero+15840
-v via1 a $zero+11860 $zero+16200 $zero+12120 $zero+16460
-v via1 a $zero+11860 $zero+16820 $zero+12120 $zero+17080
-v via1 a $zero+11860 $zero+17440 $zero+12120 $zero+17700
-v via1 a $zero+11860 $zero+18060 $zero+12120 $zero+18320
-v via1 a $zero+11860 $zero+18680 $zero+12120 $zero+18940
-v via1 a $zero+11860 $zero+19300 $zero+12120 $zero+19560
-v via1 a $zero+12480 $zero+700 $zero+12740 $zero+960
-v via1 a $zero+12480 $zero+1320 $zero+12740 $zero+1580
-v via1 a $zero+12480 $zero+1940 $zero+12740 $zero+2200
-v via1 a $zero+12480 $zero+2560 $zero+12740 $zero+2820
-v via1 a $zero+12480 $zero+3180 $zero+12740 $zero+3440
-v via1 a $zero+12480 $zero+3800 $zero+12740 $zero+4060
-v via1 a $zero+12480 $zero+4420 $zero+12740 $zero+4680
-v via1 a $zero+12480 $zero+5040 $zero+12740 $zero+5300
-v via1 a $zero+12480 $zero+5660 $zero+12740 $zero+5920
-v via1 a $zero+12480 $zero+6280 $zero+12740 $zero+6540
-v via1 a $zero+12480 $zero+6900 $zero+12740 $zero+7160
-v via1 a $zero+12480 $zero+7520 $zero+12740 $zero+7780
-v via1 a $zero+12480 $zero+8140 $zero+12740 $zero+8400
-v via1 a $zero+12480 $zero+8760 $zero+12740 $zero+9020
-v via1 a $zero+12480 $zero+9380 $zero+12740 $zero+9640
-v via1 a $zero+12480 $zero+10000 $zero+12740 $zero+10260
-v via1 a $zero+12480 $zero+10620 $zero+12740 $zero+10880
-v via1 a $zero+12480 $zero+11240 $zero+12740 $zero+11500
-v via1 a $zero+12480 $zero+11860 $zero+12740 $zero+12120
-v via1 a $zero+12480 $zero+12480 $zero+12740 $zero+12740
-v via1 a $zero+12480 $zero+13100 $zero+12740 $zero+13360
-v via1 a $zero+12480 $zero+13720 $zero+12740 $zero+13980
-v via1 a $zero+12480 $zero+14340 $zero+12740 $zero+14600
-v via1 a $zero+12480 $zero+14960 $zero+12740 $zero+15220
-v via1 a $zero+12480 $zero+15580 $zero+12740 $zero+15840
-v via1 a $zero+12480 $zero+16200 $zero+12740 $zero+16460
-v via1 a $zero+12480 $zero+16820 $zero+12740 $zero+17080
-v via1 a $zero+12480 $zero+17440 $zero+12740 $zero+17700
-v via1 a $zero+12480 $zero+18060 $zero+12740 $zero+18320
-v via1 a $zero+12480 $zero+18680 $zero+12740 $zero+18940
-v via1 a $zero+12480 $zero+19300 $zero+12740 $zero+19560
-v via1 a $zero+13100 $zero+700 $zero+13360 $zero+960
-v via1 a $zero+13100 $zero+1320 $zero+13360 $zero+1580
-v via1 a $zero+13100 $zero+1940 $zero+13360 $zero+2200
-v via1 a $zero+13100 $zero+2560 $zero+13360 $zero+2820
-v via1 a $zero+13100 $zero+3180 $zero+13360 $zero+3440
-v via1 a $zero+13100 $zero+3800 $zero+13360 $zero+4060
-v via1 a $zero+13100 $zero+4420 $zero+13360 $zero+4680
-v via1 a $zero+13100 $zero+5040 $zero+13360 $zero+5300
-v via1 a $zero+13100 $zero+5660 $zero+13360 $zero+5920
-v via1 a $zero+13100 $zero+6280 $zero+13360 $zero+6540
-v via1 a $zero+13100 $zero+6900 $zero+13360 $zero+7160
-v via1 a $zero+13100 $zero+7520 $zero+13360 $zero+7780
-v via1 a $zero+13100 $zero+8140 $zero+13360 $zero+8400
-v via1 a $zero+13100 $zero+8760 $zero+13360 $zero+9020
-v via1 a $zero+13100 $zero+9380 $zero+13360 $zero+9640
-v via1 a $zero+13100 $zero+10000 $zero+13360 $zero+10260
-v via1 a $zero+13100 $zero+10620 $zero+13360 $zero+10880
-v via1 a $zero+13100 $zero+11240 $zero+13360 $zero+11500
-v via1 a $zero+13100 $zero+11860 $zero+13360 $zero+12120
-v via1 a $zero+13100 $zero+12480 $zero+13360 $zero+12740
-v via1 a $zero+13100 $zero+13100 $zero+13360 $zero+13360
-v via1 a $zero+13100 $zero+13720 $zero+13360 $zero+13980
-v via1 a $zero+13100 $zero+14340 $zero+13360 $zero+14600
-v via1 a $zero+13100 $zero+14960 $zero+13360 $zero+15220
-v via1 a $zero+13100 $zero+15580 $zero+13360 $zero+15840
-v via1 a $zero+13100 $zero+16200 $zero+13360 $zero+16460
-v via1 a $zero+13100 $zero+16820 $zero+13360 $zero+17080
-v via1 a $zero+13100 $zero+17440 $zero+13360 $zero+17700
-v via1 a $zero+13100 $zero+18060 $zero+13360 $zero+18320
-v via1 a $zero+13100 $zero+18680 $zero+13360 $zero+18940
-v via1 a $zero+13100 $zero+19300 $zero+13360 $zero+19560
-v via1 a $zero+13720 $zero+1320 $zero+13980 $zero+1580
-v via1 a $zero+13720 $zero+1940 $zero+13980 $zero+2200
-v via1 a $zero+13720 $zero+2560 $zero+13980 $zero+2820
-v via1 a $zero+13720 $zero+3180 $zero+13980 $zero+3440
-v via1 a $zero+13720 $zero+3800 $zero+13980 $zero+4060
-v via1 a $zero+13720 $zero+4420 $zero+13980 $zero+4680
-v via1 a $zero+13720 $zero+5040 $zero+13980 $zero+5300
-v via1 a $zero+13720 $zero+5660 $zero+13980 $zero+5920
-v via1 a $zero+13720 $zero+6280 $zero+13980 $zero+6540
-v via1 a $zero+13720 $zero+6900 $zero+13980 $zero+7160
-v via1 a $zero+13720 $zero+7520 $zero+13980 $zero+7780
-v via1 a $zero+13720 $zero+8140 $zero+13980 $zero+8400
-v via1 a $zero+13720 $zero+8760 $zero+13980 $zero+9020
-v via1 a $zero+13720 $zero+9380 $zero+13980 $zero+9640
-v via1 a $zero+13720 $zero+10000 $zero+13980 $zero+10260
-v via1 a $zero+13720 $zero+10620 $zero+13980 $zero+10880
-v via1 a $zero+13720 $zero+11240 $zero+13980 $zero+11500
-v via1 a $zero+13720 $zero+11860 $zero+13980 $zero+12120
-v via1 a $zero+13720 $zero+12480 $zero+13980 $zero+12740
-v via1 a $zero+13720 $zero+13100 $zero+13980 $zero+13360
-v via1 a $zero+13720 $zero+13720 $zero+13980 $zero+13980
-v via1 a $zero+13720 $zero+14340 $zero+13980 $zero+14600
-v via1 a $zero+13720 $zero+14960 $zero+13980 $zero+15220
-v via1 a $zero+13720 $zero+15580 $zero+13980 $zero+15840
-v via1 a $zero+13720 $zero+16200 $zero+13980 $zero+16460
-v via1 a $zero+13720 $zero+16820 $zero+13980 $zero+17080
-v via1 a $zero+13720 $zero+17440 $zero+13980 $zero+17700
-v via1 a $zero+13720 $zero+18060 $zero+13980 $zero+18320
-v via1 a $zero+13720 $zero+18680 $zero+13980 $zero+18940
-v via1 a $zero+14340 $zero+1320 $zero+14600 $zero+1580
-v via1 a $zero+14340 $zero+1940 $zero+14600 $zero+2200
-v via1 a $zero+14340 $zero+2560 $zero+14600 $zero+2820
-v via1 a $zero+14340 $zero+3180 $zero+14600 $zero+3440
-v via1 a $zero+14340 $zero+3800 $zero+14600 $zero+4060
-v via1 a $zero+14340 $zero+4420 $zero+14600 $zero+4680
-v via1 a $zero+14340 $zero+5040 $zero+14600 $zero+5300
-v via1 a $zero+14340 $zero+5660 $zero+14600 $zero+5920
-v via1 a $zero+14340 $zero+6280 $zero+14600 $zero+6540
-v via1 a $zero+14340 $zero+6900 $zero+14600 $zero+7160
-v via1 a $zero+14340 $zero+7520 $zero+14600 $zero+7780
-v via1 a $zero+14340 $zero+8140 $zero+14600 $zero+8400
-v via1 a $zero+14340 $zero+8760 $zero+14600 $zero+9020
-v via1 a $zero+14340 $zero+9380 $zero+14600 $zero+9640
-v via1 a $zero+14340 $zero+10000 $zero+14600 $zero+10260
-v via1 a $zero+14340 $zero+10620 $zero+14600 $zero+10880
-v via1 a $zero+14340 $zero+11240 $zero+14600 $zero+11500
-v via1 a $zero+14340 $zero+11860 $zero+14600 $zero+12120
-v via1 a $zero+14340 $zero+12480 $zero+14600 $zero+12740
-v via1 a $zero+14340 $zero+13100 $zero+14600 $zero+13360
-v via1 a $zero+14340 $zero+13720 $zero+14600 $zero+13980
-v via1 a $zero+14340 $zero+14340 $zero+14600 $zero+14600
-v via1 a $zero+14340 $zero+14960 $zero+14600 $zero+15220
-v via1 a $zero+14340 $zero+15580 $zero+14600 $zero+15840
-v via1 a $zero+14340 $zero+16200 $zero+14600 $zero+16460
-v via1 a $zero+14340 $zero+16820 $zero+14600 $zero+17080
-v via1 a $zero+14340 $zero+17440 $zero+14600 $zero+17700
-v via1 a $zero+14340 $zero+18060 $zero+14600 $zero+18320
-v via1 a $zero+14340 $zero+18680 $zero+14600 $zero+18940
-v via1 a $zero+14960 $zero+1940 $zero+15220 $zero+2200
-v via1 a $zero+14960 $zero+2560 $zero+15220 $zero+2820
-v via1 a $zero+14960 $zero+3180 $zero+15220 $zero+3440
-v via1 a $zero+14960 $zero+3800 $zero+15220 $zero+4060
-v via1 a $zero+14960 $zero+4420 $zero+15220 $zero+4680
-v via1 a $zero+14960 $zero+5040 $zero+15220 $zero+5300
-v via1 a $zero+14960 $zero+5660 $zero+15220 $zero+5920
-v via1 a $zero+14960 $zero+6280 $zero+15220 $zero+6540
-v via1 a $zero+14960 $zero+6900 $zero+15220 $zero+7160
-v via1 a $zero+14960 $zero+7520 $zero+15220 $zero+7780
-v via1 a $zero+14960 $zero+8140 $zero+15220 $zero+8400
-v via1 a $zero+14960 $zero+8760 $zero+15220 $zero+9020
-v via1 a $zero+14960 $zero+9380 $zero+15220 $zero+9640
-v via1 a $zero+14960 $zero+10000 $zero+15220 $zero+10260
-v via1 a $zero+14960 $zero+10620 $zero+15220 $zero+10880
-v via1 a $zero+14960 $zero+11240 $zero+15220 $zero+11500
-v via1 a $zero+14960 $zero+11860 $zero+15220 $zero+12120
-v via1 a $zero+14960 $zero+12480 $zero+15220 $zero+12740
-v via1 a $zero+14960 $zero+13100 $zero+15220 $zero+13360
-v via1 a $zero+14960 $zero+13720 $zero+15220 $zero+13980
-v via1 a $zero+14960 $zero+14340 $zero+15220 $zero+14600
-v via1 a $zero+14960 $zero+14960 $zero+15220 $zero+15220
-v via1 a $zero+14960 $zero+15580 $zero+15220 $zero+15840
-v via1 a $zero+14960 $zero+16200 $zero+15220 $zero+16460
-v via1 a $zero+14960 $zero+16820 $zero+15220 $zero+17080
-v via1 a $zero+14960 $zero+17440 $zero+15220 $zero+17700
-v via1 a $zero+14960 $zero+18060 $zero+15220 $zero+18320
-v via1 a $zero+15580 $zero+1940 $zero+15840 $zero+2200
-v via1 a $zero+15580 $zero+2560 $zero+15840 $zero+2820
-v via1 a $zero+15580 $zero+3180 $zero+15840 $zero+3440
-v via1 a $zero+15580 $zero+3800 $zero+15840 $zero+4060
-v via1 a $zero+15580 $zero+4420 $zero+15840 $zero+4680
-v via1 a $zero+15580 $zero+5040 $zero+15840 $zero+5300
-v via1 a $zero+15580 $zero+5660 $zero+15840 $zero+5920
-v via1 a $zero+15580 $zero+6280 $zero+15840 $zero+6540
-v via1 a $zero+15580 $zero+6900 $zero+15840 $zero+7160
-v via1 a $zero+15580 $zero+7520 $zero+15840 $zero+7780
-v via1 a $zero+15580 $zero+8140 $zero+15840 $zero+8400
-v via1 a $zero+15580 $zero+8760 $zero+15840 $zero+9020
-v via1 a $zero+15580 $zero+9380 $zero+15840 $zero+9640
-v via1 a $zero+15580 $zero+10000 $zero+15840 $zero+10260
-v via1 a $zero+15580 $zero+10620 $zero+15840 $zero+10880
-v via1 a $zero+15580 $zero+11240 $zero+15840 $zero+11500
-v via1 a $zero+15580 $zero+11860 $zero+15840 $zero+12120
-v via1 a $zero+15580 $zero+12480 $zero+15840 $zero+12740
-v via1 a $zero+15580 $zero+13100 $zero+15840 $zero+13360
-v via1 a $zero+15580 $zero+13720 $zero+15840 $zero+13980
-v via1 a $zero+15580 $zero+14340 $zero+15840 $zero+14600
-v via1 a $zero+15580 $zero+14960 $zero+15840 $zero+15220
-v via1 a $zero+15580 $zero+15580 $zero+15840 $zero+15840
-v via1 a $zero+15580 $zero+16200 $zero+15840 $zero+16460
-v via1 a $zero+15580 $zero+16820 $zero+15840 $zero+17080
-v via1 a $zero+15580 $zero+17440 $zero+15840 $zero+17700
-v via1 a $zero+15580 $zero+18060 $zero+15840 $zero+18320
-v via1 a $zero+16200 $zero+2560 $zero+16460 $zero+2820
-v via1 a $zero+16200 $zero+3180 $zero+16460 $zero+3440
-v via1 a $zero+16200 $zero+3800 $zero+16460 $zero+4060
-v via1 a $zero+16200 $zero+4420 $zero+16460 $zero+4680
-v via1 a $zero+16200 $zero+5040 $zero+16460 $zero+5300
-v via1 a $zero+16200 $zero+5660 $zero+16460 $zero+5920
-v via1 a $zero+16200 $zero+6280 $zero+16460 $zero+6540
-v via1 a $zero+16200 $zero+6900 $zero+16460 $zero+7160
-v via1 a $zero+16200 $zero+7520 $zero+16460 $zero+7780
-v via1 a $zero+16200 $zero+8140 $zero+16460 $zero+8400
-v via1 a $zero+16200 $zero+8760 $zero+16460 $zero+9020
-v via1 a $zero+16200 $zero+9380 $zero+16460 $zero+9640
-v via1 a $zero+16200 $zero+10000 $zero+16460 $zero+10260
-v via1 a $zero+16200 $zero+10620 $zero+16460 $zero+10880
-v via1 a $zero+16200 $zero+11240 $zero+16460 $zero+11500
-v via1 a $zero+16200 $zero+11860 $zero+16460 $zero+12120
-v via1 a $zero+16200 $zero+12480 $zero+16460 $zero+12740
-v via1 a $zero+16200 $zero+13100 $zero+16460 $zero+13360
-v via1 a $zero+16200 $zero+13720 $zero+16460 $zero+13980
-v via1 a $zero+16200 $zero+14340 $zero+16460 $zero+14600
-v via1 a $zero+16200 $zero+14960 $zero+16460 $zero+15220
-v via1 a $zero+16200 $zero+15580 $zero+16460 $zero+15840
-v via1 a $zero+16200 $zero+16200 $zero+16460 $zero+16460
-v via1 a $zero+16200 $zero+16820 $zero+16460 $zero+17080
-v via1 a $zero+16200 $zero+17440 $zero+16460 $zero+17700
-v via1 a $zero+16820 $zero+3180 $zero+17080 $zero+3440
-v via1 a $zero+16820 $zero+3800 $zero+17080 $zero+4060
-v via1 a $zero+16820 $zero+4420 $zero+17080 $zero+4680
-v via1 a $zero+16820 $zero+5040 $zero+17080 $zero+5300
-v via1 a $zero+16820 $zero+5660 $zero+17080 $zero+5920
-v via1 a $zero+16820 $zero+6280 $zero+17080 $zero+6540
-v via1 a $zero+16820 $zero+6900 $zero+17080 $zero+7160
-v via1 a $zero+16820 $zero+7520 $zero+17080 $zero+7780
-v via1 a $zero+16820 $zero+8140 $zero+17080 $zero+8400
-v via1 a $zero+16820 $zero+8760 $zero+17080 $zero+9020
-v via1 a $zero+16820 $zero+9380 $zero+17080 $zero+9640
-v via1 a $zero+16820 $zero+10000 $zero+17080 $zero+10260
-v via1 a $zero+16820 $zero+10620 $zero+17080 $zero+10880
-v via1 a $zero+16820 $zero+11240 $zero+17080 $zero+11500
-v via1 a $zero+16820 $zero+11860 $zero+17080 $zero+12120
-v via1 a $zero+16820 $zero+12480 $zero+17080 $zero+12740
-v via1 a $zero+16820 $zero+13100 $zero+17080 $zero+13360
-v via1 a $zero+16820 $zero+13720 $zero+17080 $zero+13980
-v via1 a $zero+16820 $zero+14340 $zero+17080 $zero+14600
-v via1 a $zero+16820 $zero+14960 $zero+17080 $zero+15220
-v via1 a $zero+16820 $zero+15580 $zero+17080 $zero+15840
-v via1 a $zero+16820 $zero+16200 $zero+17080 $zero+16460
-v via1 a $zero+16820 $zero+16820 $zero+17080 $zero+17080
-v via1 a $zero+17440 $zero+3800 $zero+17700 $zero+4060
-v via1 a $zero+17440 $zero+4420 $zero+17700 $zero+4680
-v via1 a $zero+17440 $zero+5040 $zero+17700 $zero+5300
-v via1 a $zero+17440 $zero+5660 $zero+17700 $zero+5920
-v via1 a $zero+17440 $zero+6280 $zero+17700 $zero+6540
-v via1 a $zero+17440 $zero+6900 $zero+17700 $zero+7160
-v via1 a $zero+17440 $zero+7520 $zero+17700 $zero+7780
-v via1 a $zero+17440 $zero+8140 $zero+17700 $zero+8400
-v via1 a $zero+17440 $zero+8760 $zero+17700 $zero+9020
-v via1 a $zero+17440 $zero+9380 $zero+17700 $zero+9640
-v via1 a $zero+17440 $zero+10000 $zero+17700 $zero+10260
-v via1 a $zero+17440 $zero+10620 $zero+17700 $zero+10880
-v via1 a $zero+17440 $zero+11240 $zero+17700 $zero+11500
-v via1 a $zero+17440 $zero+11860 $zero+17700 $zero+12120
-v via1 a $zero+17440 $zero+12480 $zero+17700 $zero+12740
-v via1 a $zero+17440 $zero+13100 $zero+17700 $zero+13360
-v via1 a $zero+17440 $zero+13720 $zero+17700 $zero+13980
-v via1 a $zero+17440 $zero+14340 $zero+17700 $zero+14600
-v via1 a $zero+17440 $zero+14960 $zero+17700 $zero+15220
-v via1 a $zero+17440 $zero+15580 $zero+17700 $zero+15840
-v via1 a $zero+17440 $zero+16200 $zero+17700 $zero+16460
-v via1 a $zero+18060 $zero+4420 $zero+18320 $zero+4680
-v via1 a $zero+18060 $zero+5040 $zero+18320 $zero+5300
-v via1 a $zero+18060 $zero+5660 $zero+18320 $zero+5920
-v via1 a $zero+18060 $zero+6280 $zero+18320 $zero+6540
-v via1 a $zero+18060 $zero+6900 $zero+18320 $zero+7160
-v via1 a $zero+18060 $zero+7520 $zero+18320 $zero+7780
-v via1 a $zero+18060 $zero+8140 $zero+18320 $zero+8400
-v via1 a $zero+18060 $zero+8760 $zero+18320 $zero+9020
-v via1 a $zero+18060 $zero+9380 $zero+18320 $zero+9640
-v via1 a $zero+18060 $zero+10000 $zero+18320 $zero+10260
-v via1 a $zero+18060 $zero+10620 $zero+18320 $zero+10880
-v via1 a $zero+18060 $zero+11240 $zero+18320 $zero+11500
-v via1 a $zero+18060 $zero+11860 $zero+18320 $zero+12120
-v via1 a $zero+18060 $zero+12480 $zero+18320 $zero+12740
-v via1 a $zero+18060 $zero+13100 $zero+18320 $zero+13360
-v via1 a $zero+18060 $zero+13720 $zero+18320 $zero+13980
-v via1 a $zero+18060 $zero+14340 $zero+18320 $zero+14600
-v via1 a $zero+18060 $zero+14960 $zero+18320 $zero+15220
-v via1 a $zero+18060 $zero+15580 $zero+18320 $zero+15840
-v via1 a $zero+18680 $zero+5660 $zero+18940 $zero+5920
-v via1 a $zero+18680 $zero+6280 $zero+18940 $zero+6540
-v via1 a $zero+18680 $zero+6900 $zero+18940 $zero+7160
-v via1 a $zero+18680 $zero+7520 $zero+18940 $zero+7780
-v via1 a $zero+18680 $zero+8140 $zero+18940 $zero+8400
-v via1 a $zero+18680 $zero+8760 $zero+18940 $zero+9020
-v via1 a $zero+18680 $zero+9380 $zero+18940 $zero+9640
-v via1 a $zero+18680 $zero+10000 $zero+18940 $zero+10260
-v via1 a $zero+18680 $zero+10620 $zero+18940 $zero+10880
-v via1 a $zero+18680 $zero+11240 $zero+18940 $zero+11500
-v via1 a $zero+18680 $zero+11860 $zero+18940 $zero+12120
-v via1 a $zero+18680 $zero+12480 $zero+18940 $zero+12740
-v via1 a $zero+18680 $zero+13100 $zero+18940 $zero+13360
-v via1 a $zero+18680 $zero+13720 $zero+18940 $zero+13980
-v via1 a $zero+18680 $zero+14340 $zero+18940 $zero+14600
-v via1 a $zero+19300 $zero+6900 $zero+19560 $zero+7160
-v via1 a $zero+19300 $zero+7520 $zero+19560 $zero+7780
-v via1 a $zero+19300 $zero+8140 $zero+19560 $zero+8400
-v via1 a $zero+19300 $zero+8760 $zero+19560 $zero+9020
-v via1 a $zero+19300 $zero+9380 $zero+19560 $zero+9640
-v via1 a $zero+19300 $zero+10000 $zero+19560 $zero+10260
-v via1 a $zero+19300 $zero+10620 $zero+19560 $zero+10880
-v via1 a $zero+19300 $zero+11240 $zero+19560 $zero+11500
-v via1 a $zero+19300 $zero+11860 $zero+19560 $zero+12120
-v via1 a $zero+19300 $zero+12480 $zero+19560 $zero+12740
-v via1 a $zero+19300 $zero+13100 $zero+19560 $zero+13360
-v m1 a $zero+0 $zero+0 $zero+20260 $zero+20260
-v m2 a $zero+0 $zero+0 $zero+20260 $zero+20260
-v m2 a $zero+640 $zero+640 $zero+19620 $zero+19620
-== a wide matched via near its net's narrow metal
-v via1 a $zero+80 $zero+80 $zero+340 $zero+340
-v via1 a $zero+80 $zero+700 $zero+340 $zero+960
-v via1 a $zero+80 $zero+1320 $zero+340 $zero+1580
-v via1 a $zero+80 $zero+1940 $zero+340 $zero+2200
-v via1 a $zero+80 $zero+2560 $zero+340 $zero+2820
-v via1 a $zero+80 $zero+3180 $zero+340 $zero+3440
-v via1 a $zero+80 $zero+3800 $zero+340 $zero+4060
-v via1 a $zero+80 $zero+4420 $zero+340 $zero+4680
-v via1 a $zero+80 $zero+5040 $zero+340 $zero+5300
-v via1 a $zero+80 $zero+5660 $zero+340 $zero+5920
-v via1 a $zero+80 $zero+6280 $zero+340 $zero+6540
-v via1 a $zero+80 $zero+6900 $zero+340 $zero+7160
-v via1 a $zero+80 $zero+7520 $zero+340 $zero+7780
-v via1 a $zero+80 $zero+8140 $zero+340 $zero+8400
-v via1 a $zero+80 $zero+8760 $zero+340 $zero+9020
-v via1 a $zero+80 $zero+9380 $zero+340 $zero+9640
-v via1 a $zero+80 $zero+10000 $zero+340 $zero+10260
-v via1 a $zero+80 $zero+10620 $zero+340 $zero+10880
-v via1 a $zero+80 $zero+11240 $zero+340 $zero+11500
-v via1 a $zero+80 $zero+11860 $zero+340 $zero+12120
-v via1 a $zero+80 $zero+12480 $zero+340 $zero+12740
-v via1 a $zero+80 $zero+13100 $zero+340 $zero+13360
-v via1 a $zero+80 $zero+13720 $zero+340 $zero+13980
-v via1 a $zero+80 $zero+14340 $zero+340 $zero+14600
-v via1 a $zero+80 $zero+14960 $zero+340 $zero+15220
-v via1 a $zero+80 $zero+15580 $zero+340 $zero+15840
-v via1 a $zero+80 $zero+16200 $zero+340 $zero+16460
-v via1 a $zero+80 $zero+16820 $zero+340 $zero+17080
-v via1 a $zero+80 $zero+17440 $zero+340 $zero+17700
-v via1 a $zero+80 $zero+18060 $zero+340 $zero+18320
-v via1 a $zero+80 $zero+18680 $zero+340 $zero+18940
-v via1 a $zero+80 $zero+19300 $zero+340 $zero+19560
-v via1 a $zero+80 $zero+19920 $zero+340 $zero+20180
-v via1 a $zero+700 $zero+80 $zero+960 $zero+340
-v via1 a $zero+700 $zero+700 $zero+960 $zero+960
-v via1 a $zero+700 $zero+1320 $zero+960 $zero+1580
-v via1 a $zero+700 $zero+1940 $zero+960 $zero+2200
-v via1 a $zero+700 $zero+2560 $zero+960 $zero+2820
-v via1 a $zero+700 $zero+3180 $zero+960 $zero+3440
-v via1 a $zero+700 $zero+3800 $zero+960 $zero+4060
-v via1 a $zero+700 $zero+4420 $zero+960 $zero+4680
-v via1 a $zero+700 $zero+5040 $zero+960 $zero+5300
-v via1 a $zero+700 $zero+5660 $zero+960 $zero+5920
-v via1 a $zero+700 $zero+6280 $zero+960 $zero+6540
-v via1 a $zero+700 $zero+6900 $zero+960 $zero+7160
-v via1 a $zero+700 $zero+7520 $zero+960 $zero+7780
-v via1 a $zero+700 $zero+8140 $zero+960 $zero+8400
-v via1 a $zero+700 $zero+8760 $zero+960 $zero+9020
-v via1 a $zero+700 $zero+9380 $zero+960 $zero+9640
-v via1 a $zero+700 $zero+10000 $zero+960 $zero+10260
-v via1 a $zero+700 $zero+10620 $zero+960 $zero+10880
-v via1 a $zero+700 $zero+11240 $zero+960 $zero+11500
-v via1 a $zero+700 $zero+11860 $zero+960 $zero+12120
-v via1 a $zero+700 $zero+12480 $zero+960 $zero+12740
-v via1 a $zero+700 $zero+13100 $zero+960 $zero+13360
-v via1 a $zero+700 $zero+13720 $zero+960 $zero+13980
-v via1 a $zero+700 $zero+14340 $zero+960 $zero+14600
-v via1 a $zero+700 $zero+14960 $zero+960 $zero+15220
-v via1 a $zero+700 $zero+15580 $zero+960 $zero+15840
-v via1 a $zero+700 $zero+16200 $zero+960 $zero+16460
-v via1 a $zero+700 $zero+16820 $zero+960 $zero+17080
-v via1 a $zero+700 $zero+17440 $zero+960 $zero+17700
-v via1 a $zero+700 $zero+18060 $zero+960 $zero+18320
-v via1 a $zero+700 $zero+18680 $zero+960 $zero+18940
-v via1 a $zero+700 $zero+19300 $zero+960 $zero+19560
-v via1 a $zero+700 $zero+19920 $zero+960 $zero+20180
-v via1 a $zero+1320 $zero+80 $zero+1580 $zero+340
-v via1 a $zero+1320 $zero+700 $zero+1580 $zero+960
-v via1 a $zero+1320 $zero+1320 $zero+1580 $zero+1580
-v via1 a $zero+1320 $zero+1940 $zero+1580 $zero+2200
-v via1 a $zero+1320 $zero+2560 $zero+1580 $zero+2820
-v via1 a $zero+1320 $zero+3180 $zero+1580 $zero+3440
-v via1 a $zero+1320 $zero+3800 $zero+1580 $zero+4060
-v via1 a $zero+1320 $zero+4420 $zero+1580 $zero+4680
-v via1 a $zero+1320 $zero+5040 $zero+1580 $zero+5300
-v via1 a $zero+1320 $zero+5660 $zero+1580 $zero+5920
-v via1 a $zero+1320 $zero+6280 $zero+1580 $zero+6540
-v via1 a $zero+1320 $zero+6900 $zero+1580 $zero+7160
-v via1 a $zero+1320 $zero+7520 $zero+1580 $zero+7780
-v via1 a $zero+1320 $zero+8140 $zero+1580 $zero+8400
-v via1 a $zero+1320 $zero+8760 $zero+1580 $zero+9020
-v via1 a $zero+1320 $zero+9380 $zero+1580 $zero+9640
-v via1 a $zero+1320 $zero+10000 $zero+1580 $zero+10260
-v via1 a $zero+1320 $zero+10620 $zero+1580 $zero+10880
-v via1 a $zero+1320 $zero+11240 $zero+1580 $zero+11500
-v via1 a $zero+1320 $zero+11860 $zero+1580 $zero+12120
-v via1 a $zero+1320 $zero+12480 $zero+1580 $zero+12740
-v via1 a $zero+1320 $zero+13100 $zero+1580 $zero+13360
-v via1 a $zero+1320 $zero+13720 $zero+1580 $zero+13980
-v via1 a $zero+1320 $zero+14340 $zero+1580 $zero+14600
-v via1 a $zero+1320 $zero+14960 $zero+1580 $zero+15220
-v via1 a $zero+1320 $zero+15580 $zero+1580 $zero+15840
-v via1 a $zero+1320 $zero+16200 $zero+1580 $zero+16460
-v via1 a $zero+1320 $zero+16820 $zero+1580 $zero+17080
-v via1 a $zero+1320 $zero+17440 $zero+1580 $zero+17700
-v via1 a $zero+1320 $zero+18060 $zero+1580 $zero+18320
-v via1 a $zero+1320 $zero+18680 $zero+1580 $zero+18940
-v via1 a $zero+1320 $zero+19300 $zero+1580 $zero+19560
-v via1 a $zero+1320 $zero+19920 $zero+1580 $zero+20180
-v via1 a $zero+1940 $zero+80 $zero+2200 $zero+340
-v via1 a $zero+1940 $zero+700 $zero+2200 $zero+960
-v via1 a $zero+1940 $zero+1320 $zero+2200 $zero+1580
-v via1 a $zero+1940 $zero+1940 $zero+2200 $zero+2200
-v via1 a $zero+1940 $zero+2560 $zero+2200 $zero+2820
-v via1 a $zero+1940 $zero+3180 $zero+2200 $zero+3440
-v via1 a $zero+1940 $zero+3800 $zero+2200 $zero+4060
-v via1 a $zero+1940 $zero+4420 $zero+2200 $zero+4680
-v via1 a $zero+1940 $zero+5040 $zero+2200 $zero+5300
-v via1 a $zero+1940 $zero+5660 $zero+2200 $zero+5920
-v via1 a $zero+1940 $zero+6280 $zero+2200 $zero+6540
-v via1 a $zero+1940 $zero+6900 $zero+2200 $zero+7160
-v via1 a $zero+1940 $zero+7520 $zero+2200 $zero+7780
-v via1 a $zero+1940 $zero+8140 $zero+2200 $zero+8400
-v via1 a $zero+1940 $zero+8760 $zero+2200 $zero+9020
-v via1 a $zero+1940 $zero+9380 $zero+2200 $zero+9640
-v via1 a $zero+1940 $zero+10000 $zero+2200 $zero+10260
-v via1 a $zero+1940 $zero+10620 $zero+2200 $zero+10880
-v via1 a $zero+1940 $zero+11240 $zero+2200 $zero+11500
-v via1 a $zero+1940 $zero+11860 $zero+2200 $zero+12120
-v via1 a $zero+1940 $zero+12480 $zero+2200 $zero+12740
-v via1 a $zero+1940 $zero+13100 $zero+2200 $zero+13360
-v via1 a $zero+1940 $zero+13720 $zero+2200 $zero+13980
-v via1 a $zero+1940 $zero+14340 $zero+2200 $zero+14600
-v via1 a $zero+1940 $zero+14960 $zero+2200 $zero+15220
-v via1 a $zero+1940 $zero+15580 $zero+2200 $zero+15840
-v via1 a $zero+1940 $zero+16200 $zero+2200 $zero+16460
-v via1 a $zero+1940 $zero+16820 $zero+2200 $zero+17080
-v via1 a $zero+1940 $zero+17440 $zero+2200 $zero+17700
-v via1 a $zero+1940 $zero+18060 $zero+2200 $zero+18320
-v via1 a $zero+1940 $zero+18680 $zero+2200 $zero+18940
-v via1 a $zero+1940 $zero+19300 $zero+2200 $zero+19560
-v via1 a $zero+1940 $zero+19920 $zero+2200 $zero+20180
-v via1 a $zero+2560 $zero+80 $zero+2820 $zero+340
-v via1 a $zero+2560 $zero+700 $zero+2820 $zero+960
-v via1 a $zero+2560 $zero+1320 $zero+2820 $zero+1580
-v via1 a $zero+2560 $zero+1940 $zero+2820 $zero+2200
-v via1 a $zero+2560 $zero+2560 $zero+2820 $zero+2820
-v via1 a $zero+2560 $zero+3180 $zero+2820 $zero+3440
-v via1 a $zero+2560 $zero+3800 $zero+2820 $zero+4060
-v via1 a $zero+2560 $zero+4420 $zero+2820 $zero+4680
-v via1 a $zero+2560 $zero+5040 $zero+2820 $zero+5300
-v via1 a $zero+2560 $zero+5660 $zero+2820 $zero+5920
-v via1 a $zero+2560 $zero+6280 $zero+2820 $zero+6540
-v via1 a $zero+2560 $zero+6900 $zero+2820 $zero+7160
-v via1 a $zero+2560 $zero+7520 $zero+2820 $zero+7780
-v via1 a $zero+2560 $zero+8140 $zero+2820 $zero+8400
-v via1 a $zero+2560 $zero+8760 $zero+2820 $zero+9020
-v via1 a $zero+2560 $zero+9380 $zero+2820 $zero+9640
-v via1 a $zero+2560 $zero+10000 $zero+2820 $zero+10260
-v via1 a $zero+2560 $zero+10620 $zero+2820 $zero+10880
-v via1 a $zero+2560 $zero+11240 $zero+2820 $zero+11500
-v via1 a $zero+2560 $zero+11860 $zero+2820 $zero+12120
-v via1 a $zero+2560 $zero+12480 $zero+2820 $zero+12740
-v via1 a $zero+2560 $zero+13100 $zero+2820 $zero+13360
-v via1 a $zero+2560 $zero+13720 $zero+2820 $zero+13980
-v via1 a $zero+2560 $zero+14340 $zero+2820 $zero+14600
-v via1 a $zero+2560 $zero+14960 $zero+2820 $zero+15220
-v via1 a $zero+2560 $zero+15580 $zero+2820 $zero+15840
-v via1 a $zero+2560 $zero+16200 $zero+2820 $zero+16460
-v via1 a $zero+2560 $zero+16820 $zero+2820 $zero+17080
-v via1 a $zero+2560 $zero+17440 $zero+2820 $zero+17700
-v via1 a $zero+2560 $zero+18060 $zero+2820 $zero+18320
-v via1 a $zero+2560 $zero+18680 $zero+2820 $zero+18940
-v via1 a $zero+2560 $zero+19300 $zero+2820 $zero+19560
-v via1 a $zero+2560 $zero+19920 $zero+2820 $zero+20180
-v via1 a $zero+3180 $zero+80 $zero+3440 $zero+340
-v via1 a $zero+3180 $zero+700 $zero+3440 $zero+960
-v via1 a $zero+3180 $zero+1320 $zero+3440 $zero+1580
-v via1 a $zero+3180 $zero+1940 $zero+3440 $zero+2200
-v via1 a $zero+3180 $zero+2560 $zero+3440 $zero+2820
-v via1 a $zero+3180 $zero+3180 $zero+3440 $zero+3440
-v via1 a $zero+3180 $zero+3800 $zero+3440 $zero+4060
-v via1 a $zero+3180 $zero+4420 $zero+3440 $zero+4680
-v via1 a $zero+3180 $zero+5040 $zero+3440 $zero+5300
-v via1 a $zero+3180 $zero+5660 $zero+3440 $zero+5920
-v via1 a $zero+3180 $zero+6280 $zero+3440 $zero+6540
-v via1 a $zero+3180 $zero+6900 $zero+3440 $zero+7160
-v via1 a $zero+3180 $zero+7520 $zero+3440 $zero+7780
-v via1 a $zero+3180 $zero+8140 $zero+3440 $zero+8400
-v via1 a $zero+3180 $zero+8760 $zero+3440 $zero+9020
-v via1 a $zero+3180 $zero+9380 $zero+3440 $zero+9640
-v via1 a $zero+3180 $zero+10000 $zero+3440 $zero+10260
-v via1 a $zero+3180 $zero+10620 $zero+3440 $zero+10880
-v via1 a $zero+3180 $zero+11240 $zero+3440 $zero+11500
-v via1 a $zero+3180 $zero+11860 $zero+3440 $zero+12120
-v via1 a $zero+3180 $zero+12480 $zero+3440 $zero+12740
-v via1 a $zero+3180 $zero+13100 $zero+3440 $zero+13360
-v via1 a $zero+3180 $zero+13720 $zero+3440 $zero+13980
-v via1 a $zero+3180 $zero+14340 $zero+3440 $zero+14600
-v via1 a $zero+3180 $zero+14960 $zero+3440 $zero+15220
-v via1 a $zero+3180 $zero+15580 $zero+3440 $zero+15840
-v via1 a $zero+3180 $zero+16200 $zero+3440 $zero+16460
-v via1 a $zero+3180 $zero+16820 $zero+3440 $zero+17080
-v via1 a $zero+3180 $zero+17440 $zero+3440 $zero+17700
-v via1 a $zero+3180 $zero+18060 $zero+3440 $zero+18320
-v via1 a $zero+3180 $zero+18680 $zero+3440 $zero+18940
-v via1 a $zero+3180 $zero+19300 $zero+3440 $zero+19560
-v via1 a $zero+3180 $zero+19920 $zero+3440 $zero+20180
-v via1 a $zero+3800 $zero+80 $zero+4060 $zero+340
-v via1 a $zero+3800 $zero+700 $zero+4060 $zero+960
-v via1 a $zero+3800 $zero+1320 $zero+4060 $zero+1580
-v via1 a $zero+3800 $zero+1940 $zero+4060 $zero+2200
-v via1 a $zero+3800 $zero+2560 $zero+4060 $zero+2820
-v via1 a $zero+3800 $zero+3180 $zero+4060 $zero+3440
-v via1 a $zero+3800 $zero+3800 $zero+4060 $zero+4060
-v via1 a $zero+3800 $zero+4420 $zero+4060 $zero+4680
-v via1 a $zero+3800 $zero+5040 $zero+4060 $zero+5300
-v via1 a $zero+3800 $zero+5660 $zero+4060 $zero+5920
-v via1 a $zero+3800 $zero+6280 $zero+4060 $zero+6540
-v via1 a $zero+3800 $zero+6900 $zero+4060 $zero+7160
-v via1 a $zero+3800 $zero+7520 $zero+4060 $zero+7780
-v via1 a $zero+3800 $zero+8140 $zero+4060 $zero+8400
-v via1 a $zero+3800 $zero+8760 $zero+4060 $zero+9020
-v via1 a $zero+3800 $zero+9380 $zero+4060 $zero+9640
-v via1 a $zero+3800 $zero+10000 $zero+4060 $zero+10260
-v via1 a $zero+3800 $zero+10620 $zero+4060 $zero+10880
-v via1 a $zero+3800 $zero+11240 $zero+4060 $zero+11500
-v via1 a $zero+3800 $zero+11860 $zero+4060 $zero+12120
-v via1 a $zero+3800 $zero+12480 $zero+4060 $zero+12740
-v via1 a $zero+3800 $zero+13100 $zero+4060 $zero+13360
-v via1 a $zero+3800 $zero+13720 $zero+4060 $zero+13980
-v via1 a $zero+3800 $zero+14340 $zero+4060 $zero+14600
-v via1 a $zero+3800 $zero+14960 $zero+4060 $zero+15220
-v via1 a $zero+3800 $zero+15580 $zero+4060 $zero+15840
-v via1 a $zero+3800 $zero+16200 $zero+4060 $zero+16460
-v via1 a $zero+3800 $zero+16820 $zero+4060 $zero+17080
-v via1 a $zero+3800 $zero+17440 $zero+4060 $zero+17700
-v via1 a $zero+3800 $zero+18060 $zero+4060 $zero+18320
-v via1 a $zero+3800 $zero+18680 $zero+4060 $zero+18940
-v via1 a $zero+3800 $zero+19300 $zero+4060 $zero+19560
-v via1 a $zero+3800 $zero+19920 $zero+4060 $zero+20180
-v via1 a $zero+4420 $zero+80 $zero+4680 $zero+340
-v via1 a $zero+4420 $zero+700 $zero+4680 $zero+960
-v via1 a $zero+4420 $zero+1320 $zero+4680 $zero+1580
-v via1 a $zero+4420 $zero+1940 $zero+4680 $zero+2200
-v via1 a $zero+4420 $zero+2560 $zero+4680 $zero+2820
-v via1 a $zero+4420 $zero+3180 $zero+4680 $zero+3440
-v via1 a $zero+4420 $zero+3800 $zero+4680 $zero+4060
-v via1 a $zero+4420 $zero+4420 $zero+4680 $zero+4680
-v via1 a $zero+4420 $zero+5040 $zero+4680 $zero+5300
-v via1 a $zero+4420 $zero+5660 $zero+4680 $zero+5920
-v via1 a $zero+4420 $zero+6280 $zero+4680 $zero+6540
-v via1 a $zero+4420 $zero+6900 $zero+4680 $zero+7160
-v via1 a $zero+4420 $zero+7520 $zero+4680 $zero+7780
-v via1 a $zero+4420 $zero+8140 $zero+4680 $zero+8400
-v via1 a $zero+4420 $zero+8760 $zero+4680 $zero+9020
-v via1 a $zero+4420 $zero+9380 $zero+4680 $zero+9640
-v via1 a $zero+4420 $zero+10000 $zero+4680 $zero+10260
-v via1 a $zero+4420 $zero+10620 $zero+4680 $zero+10880
-v via1 a $zero+4420 $zero+11240 $zero+4680 $zero+11500
-v via1 a $zero+4420 $zero+11860 $zero+4680 $zero+12120
-v via1 a $zero+4420 $zero+12480 $zero+4680 $zero+12740
-v via1 a $zero+4420 $zero+13100 $zero+4680 $zero+13360
-v via1 a $zero+4420 $zero+13720 $zero+4680 $zero+13980
-v via1 a $zero+4420 $zero+14340 $zero+4680 $zero+14600
-v via1 a $zero+4420 $zero+14960 $zero+4680 $zero+15220
-v via1 a $zero+4420 $zero+15580 $zero+4680 $zero+15840
-v via1 a $zero+4420 $zero+16200 $zero+4680 $zero+16460
-v via1 a $zero+4420 $zero+16820 $zero+4680 $zero+17080
-v via1 a $zero+4420 $zero+17440 $zero+4680 $zero+17700
-v via1 a $zero+4420 $zero+18060 $zero+4680 $zero+18320
-v via1 a $zero+4420 $zero+18680 $zero+4680 $zero+18940
-v via1 a $zero+4420 $zero+19300 $zero+4680 $zero+19560
-v via1 a $zero+4420 $zero+19920 $zero+4680 $zero+20180
-v via1 a $zero+5040 $zero+80 $zero+5300 $zero+340
-v via1 a $zero+5040 $zero+700 $zero+5300 $zero+960
-v via1 a $zero+5040 $zero+1320 $zero+5300 $zero+1580
-v via1 a $zero+5040 $zero+1940 $zero+5300 $zero+2200
-v via1 a $zero+5040 $zero+2560 $zero+5300 $zero+2820
-v via1 a $zero+5040 $zero+3180 $zero+5300 $zero+3440
-v via1 a $zero+5040 $zero+3800 $zero+5300 $zero+4060
-v via1 a $zero+5040 $zero+4420 $zero+5300 $zero+4680
-v via1 a $zero+5040 $zero+5040 $zero+5300 $zero+5300
-v via1 a $zero+5040 $zero+5660 $zero+5300 $zero+5920
-v via1 a $zero+5040 $zero+6280 $zero+5300 $zero+6540
-v via1 a $zero+5040 $zero+6900 $zero+5300 $zero+7160
-v via1 a $zero+5040 $zero+7520 $zero+5300 $zero+7780
-v via1 a $zero+5040 $zero+8140 $zero+5300 $zero+8400
-v via1 a $zero+5040 $zero+8760 $zero+5300 $zero+9020
-v via1 a $zero+5040 $zero+9380 $zero+5300 $zero+9640
-v via1 a $zero+5040 $zero+10000 $zero+5300 $zero+10260
-v via1 a $zero+5040 $zero+10620 $zero+5300 $zero+10880
-v via1 a $zero+5040 $zero+11240 $zero+5300 $zero+11500
-v via1 a $zero+5040 $zero+11860 $zero+5300 $zero+12120
-v via1 a $zero+5040 $zero+12480 $zero+5300 $zero+12740
-v via1 a $zero+5040 $zero+13100 $zero+5300 $zero+13360
-v via1 a $zero+5040 $zero+13720 $zero+5300 $zero+13980
-v via1 a $zero+5040 $zero+14340 $zero+5300 $zero+14600
-v via1 a $zero+5040 $zero+14960 $zero+5300 $zero+15220
-v via1 a $zero+5040 $zero+15580 $zero+5300 $zero+15840
-v via1 a $zero+5040 $zero+16200 $zero+5300 $zero+16460
-v via1 a $zero+5040 $zero+16820 $zero+5300 $zero+17080
-v via1 a $zero+5040 $zero+17440 $zero+5300 $zero+17700
-v via1 a $zero+5040 $zero+18060 $zero+5300 $zero+18320
-v via1 a $zero+5040 $zero+18680 $zero+5300 $zero+18940
-v via1 a $zero+5040 $zero+19300 $zero+5300 $zero+19560
-v via1 a $zero+5040 $zero+19920 $zero+5300 $zero+20180
-v via1 a $zero+5660 $zero+80 $zero+5920 $zero+340
-v via1 a $zero+5660 $zero+700 $zero+5920 $zero+960
-v via1 a $zero+5660 $zero+1320 $zero+5920 $zero+1580
-v via1 a $zero+5660 $zero+1940 $zero+5920 $zero+2200
-v via1 a $zero+5660 $zero+2560 $zero+5920 $zero+2820
-v via1 a $zero+5660 $zero+3180 $zero+5920 $zero+3440
-v via1 a $zero+5660 $zero+3800 $zero+5920 $zero+4060
-v via1 a $zero+5660 $zero+4420 $zero+5920 $zero+4680
-v via1 a $zero+5660 $zero+5040 $zero+5920 $zero+5300
-v via1 a $zero+5660 $zero+5660 $zero+5920 $zero+5920
-v via1 a $zero+5660 $zero+6280 $zero+5920 $zero+6540
-v via1 a $zero+5660 $zero+6900 $zero+5920 $zero+7160
-v via1 a $zero+5660 $zero+7520 $zero+5920 $zero+7780
-v via1 a $zero+5660 $zero+8140 $zero+5920 $zero+8400
-v via1 a $zero+5660 $zero+8760 $zero+5920 $zero+9020
-v via1 a $zero+5660 $zero+9380 $zero+5920 $zero+9640
-v via1 a $zero+5660 $zero+10000 $zero+5920 $zero+10260
-v via1 a $zero+5660 $zero+10620 $zero+5920 $zero+10880
-v via1 a $zero+5660 $zero+11240 $zero+5920 $zero+11500
-v via1 a $zero+5660 $zero+11860 $zero+5920 $zero+12120
-v via1 a $zero+5660 $zero+12480 $zero+5920 $zero+12740
-v via1 a $zero+5660 $zero+13100 $zero+5920 $zero+13360
-v via1 a $zero+5660 $zero+13720 $zero+5920 $zero+13980
-v via1 a $zero+5660 $zero+14340 $zero+5920 $zero+14600
-v via1 a $zero+5660 $zero+14960 $zero+5920 $zero+15220
-v via1 a $zero+5660 $zero+15580 $zero+5920 $zero+15840
-v via1 a $zero+5660 $zero+16200 $zero+5920 $zero+16460
-v via1 a $zero+5660 $zero+16820 $zero+5920 $zero+17080
-v via1 a $zero+5660 $zero+17440 $zero+5920 $zero+17700
-v via1 a $zero+5660 $zero+18060 $zero+5920 $zero+18320
-v via1 a $zero+5660 $zero+18680 $zero+5920 $zero+18940
-v via1 a $zero+5660 $zero+19300 $zero+5920 $zero+19560
-v via1 a $zero+5660 $zero+19920 $zero+5920 $zero+20180
-v via1 a $zero+6280 $zero+80 $zero+6540 $zero+340
-v via1 a $zero+6280 $zero+700 $zero+6540 $zero+960
-v via1 a $zero+6280 $zero+1320 $zero+6540 $zero+1580
-v via1 a $zero+6280 $zero+1940 $zero+6540 $zero+2200
-v via1 a $zero+6280 $zero+2560 $zero+6540 $zero+2820
-v via1 a $zero+6280 $zero+3180 $zero+6540 $zero+3440
-v via1 a $zero+6280 $zero+3800 $zero+6540 $zero+4060
-v via1 a $zero+6280 $zero+4420 $zero+6540 $zero+4680
-v via1 a $zero+6280 $zero+5040 $zero+6540 $zero+5300
-v via1 a $zero+6280 $zero+5660 $zero+6540 $zero+5920
-v via1 a $zero+6280 $zero+6280 $zero+6540 $zero+6540
-v via1 a $zero+6280 $zero+6900 $zero+6540 $zero+7160
-v via1 a $zero+6280 $zero+7520 $zero+6540 $zero+7780
-v via1 a $zero+6280 $zero+8140 $zero+6540 $zero+8400
-v via1 a $zero+6280 $zero+8760 $zero+6540 $zero+9020
-v via1 a $zero+6280 $zero+9380 $zero+6540 $zero+9640
-v via1 a $zero+6280 $zero+10000 $zero+6540 $zero+10260
-v via1 a $zero+6280 $zero+10620 $zero+6540 $zero+10880
-v via1 a $zero+6280 $zero+11240 $zero+6540 $zero+11500
-v via1 a $zero+6280 $zero+11860 $zero+6540 $zero+12120
-v via1 a $zero+6280 $zero+12480 $zero+6540 $zero+12740
-v via1 a $zero+6280 $zero+13100 $zero+6540 $zero+13360
-v via1 a $zero+6280 $zero+13720 $zero+6540 $zero+13980
-v via1 a $zero+6280 $zero+14340 $zero+6540 $zero+14600
-v via1 a $zero+6280 $zero+14960 $zero+6540 $zero+15220
-v via1 a $zero+6280 $zero+15580 $zero+6540 $zero+15840
-v via1 a $zero+6280 $zero+16200 $zero+6540 $zero+16460
-v via1 a $zero+6280 $zero+16820 $zero+6540 $zero+17080
-v via1 a $zero+6280 $zero+17440 $zero+6540 $zero+17700
-v via1 a $zero+6280 $zero+18060 $zero+6540 $zero+18320
-v via1 a $zero+6280 $zero+18680 $zero+6540 $zero+18940
-v via1 a $zero+6280 $zero+19300 $zero+6540 $zero+19560
-v via1 a $zero+6280 $zero+19920 $zero+6540 $zero+20180
-v via1 a $zero+6900 $zero+80 $zero+7160 $zero+340
-v via1 a $zero+6900 $zero+700 $zero+7160 $zero+960
-v via1 a $zero+6900 $zero+1320 $zero+7160 $zero+1580
-v via1 a $zero+6900 $zero+1940 $zero+7160 $zero+2200
-v via1 a $zero+6900 $zero+2560 $zero+7160 $zero+2820
-v via1 a $zero+6900 $zero+3180 $zero+7160 $zero+3440
-v via1 a $zero+6900 $zero+3800 $zero+7160 $zero+4060
-v via1 a $zero+6900 $zero+4420 $zero+7160 $zero+4680
-v via1 a $zero+6900 $zero+5040 $zero+7160 $zero+5300
-v via1 a $zero+6900 $zero+5660 $zero+7160 $zero+5920
-v via1 a $zero+6900 $zero+6280 $zero+7160 $zero+6540
-v via1 a $zero+6900 $zero+6900 $zero+7160 $zero+7160
-v via1 a $zero+6900 $zero+7520 $zero+7160 $zero+7780
-v via1 a $zero+6900 $zero+8140 $zero+7160 $zero+8400
-v via1 a $zero+6900 $zero+8760 $zero+7160 $zero+9020
-v via1 a $zero+6900 $zero+9380 $zero+7160 $zero+9640
-v via1 a $zero+6900 $zero+10000 $zero+7160 $zero+10260
-v via1 a $zero+6900 $zero+10620 $zero+7160 $zero+10880
-v via1 a $zero+6900 $zero+11240 $zero+7160 $zero+11500
-v via1 a $zero+6900 $zero+11860 $zero+7160 $zero+12120
-v via1 a $zero+6900 $zero+12480 $zero+7160 $zero+12740
-v via1 a $zero+6900 $zero+13100 $zero+7160 $zero+13360
-v via1 a $zero+6900 $zero+13720 $zero+7160 $zero+13980
-v via1 a $zero+6900 $zero+14340 $zero+7160 $zero+14600
-v via1 a $zero+6900 $zero+14960 $zero+7160 $zero+15220
-v via1 a $zero+6900 $zero+15580 $zero+7160 $zero+15840
-v via1 a $zero+6900 $zero+16200 $zero+7160 $zero+16460
-v via1 a $zero+6900 $zero+16820 $zero+7160 $zero+17080
-v via1 a $zero+6900 $zero+17440 $zero+7160 $zero+17700
-v via1 a $zero+6900 $zero+18060 $zero+7160 $zero+18320
-v via1 a $zero+6900 $zero+18680 $zero+7160 $zero+18940
-v via1 a $zero+6900 $zero+19300 $zero+7160 $zero+19560
-v via1 a $zero+6900 $zero+19920 $zero+7160 $zero+20180
-v via1 a $zero+7520 $zero+80 $zero+7780 $zero+340
-v via1 a $zero+7520 $zero+700 $zero+7780 $zero+960
-v via1 a $zero+7520 $zero+1320 $zero+7780 $zero+1580
-v via1 a $zero+7520 $zero+1940 $zero+7780 $zero+2200
-v via1 a $zero+7520 $zero+2560 $zero+7780 $zero+2820
-v via1 a $zero+7520 $zero+3180 $zero+7780 $zero+3440
-v via1 a $zero+7520 $zero+3800 $zero+7780 $zero+4060
-v via1 a $zero+7520 $zero+4420 $zero+7780 $zero+4680
-v via1 a $zero+7520 $zero+5040 $zero+7780 $zero+5300
-v via1 a $zero+7520 $zero+5660 $zero+7780 $zero+5920
-v via1 a $zero+7520 $zero+6280 $zero+7780 $zero+6540
-v via1 a $zero+7520 $zero+6900 $zero+7780 $zero+7160
-v via1 a $zero+7520 $zero+7520 $zero+7780 $zero+7780
-v via1 a $zero+7520 $zero+8140 $zero+7780 $zero+8400
-v via1 a $zero+7520 $zero+8760 $zero+7780 $zero+9020
-v via1 a $zero+7520 $zero+9380 $zero+7780 $zero+9640
-v via1 a $zero+7520 $zero+10000 $zero+7780 $zero+10260
-v via1 a $zero+7520 $zero+10620 $zero+7780 $zero+10880
-v via1 a $zero+7520 $zero+11240 $zero+7780 $zero+11500
-v via1 a $zero+7520 $zero+11860 $zero+7780 $zero+12120
-v via1 a $zero+7520 $zero+12480 $zero+7780 $zero+12740
-v via1 a $zero+7520 $zero+13100 $zero+7780 $zero+13360
-v via1 a $zero+7520 $zero+13720 $zero+7780 $zero+13980
-v via1 a $zero+7520 $zero+14340 $zero+7780 $zero+14600
-v via1 a $zero+7520 $zero+14960 $zero+7780 $zero+15220
-v via1 a $zero+7520 $zero+15580 $zero+7780 $zero+15840
-v via1 a $zero+7520 $zero+16200 $zero+7780 $zero+16460
-v via1 a $zero+7520 $zero+16820 $zero+7780 $zero+17080
-v via1 a $zero+7520 $zero+17440 $zero+7780 $zero+17700
-v via1 a $zero+7520 $zero+18060 $zero+7780 $zero+18320
-v via1 a $zero+7520 $zero+18680 $zero+7780 $zero+18940
-v via1 a $zero+7520 $zero+19300 $zero+7780 $zero+19560
-v via1 a $zero+7520 $zero+19920 $zero+7780 $zero+20180
-v via1 a $zero+8140 $zero+80 $zero+8400 $zero+340
-v via1 a $zero+8140 $zero+700 $zero+8400 $zero+960
-v via1 a $zero+8140 $zero+1320 $zero+8400 $zero+1580
-v via1 a $zero+8140 $zero+1940 $zero+8400 $zero+2200
-v via1 a $zero+8140 $zero+2560 $zero+8400 $zero+2820
-v via1 a $zero+8140 $zero+3180 $zero+8400 $zero+3440
-v via1 a $zero+8140 $zero+3800 $zero+8400 $zero+4060
-v via1 a $zero+8140 $zero+4420 $zero+8400 $zero+4680
-v via1 a $zero+8140 $zero+5040 $zero+8400 $zero+5300
-v via1 a $zero+8140 $zero+5660 $zero+8400 $zero+5920
-v via1 a $zero+8140 $zero+6280 $zero+8400 $zero+6540
-v via1 a $zero+8140 $zero+6900 $zero+8400 $zero+7160
-v via1 a $zero+8140 $zero+7520 $zero+8400 $zero+7780
-v via1 a $zero+8140 $zero+8140 $zero+8400 $zero+8400
-v via1 a $zero+8140 $zero+8760 $zero+8400 $zero+9020
-v via1 a $zero+8140 $zero+9380 $zero+8400 $zero+9640
-v via1 a $zero+8140 $zero+10000 $zero+8400 $zero+10260
-v via1 a $zero+8140 $zero+10620 $zero+8400 $zero+10880
-v via1 a $zero+8140 $zero+11240 $zero+8400 $zero+11500
-v via1 a $zero+8140 $zero+11860 $zero+8400 $zero+12120
-v via1 a $zero+8140 $zero+12480 $zero+8400 $zero+12740
-v via1 a $zero+8140 $zero+13100 $zero+8400 $zero+13360
-v via1 a $zero+8140 $zero+13720 $zero+8400 $zero+13980
-v via1 a $zero+8140 $zero+14340 $zero+8400 $zero+14600
-v via1 a $zero+8140 $zero+14960 $zero+8400 $zero+15220
-v via1 a $zero+8140 $zero+15580 $zero+8400 $zero+15840
-v via1 a $zero+8140 $zero+16200 $zero+8400 $zero+16460
-v via1 a $zero+8140 $zero+16820 $zero+8400 $zero+17080
-v via1 a $zero+8140 $zero+17440 $zero+8400 $zero+17700
-v via1 a $zero+8140 $zero+18060 $zero+8400 $zero+18320
-v via1 a $zero+8140 $zero+18680 $zero+8400 $zero+18940
-v via1 a $zero+8140 $zero+19300 $zero+8400 $zero+19560
-v via1 a $zero+8140 $zero+19920 $zero+8400 $zero+20180
-v via1 a $zero+8760 $zero+80 $zero+9020 $zero+340
-v via1 a $zero+8760 $zero+700 $zero+9020 $zero+960
-v via1 a $zero+8760 $zero+1320 $zero+9020 $zero+1580
-v via1 a $zero+8760 $zero+1940 $zero+9020 $zero+2200
-v via1 a $zero+8760 $zero+2560 $zero+9020 $zero+2820
-v via1 a $zero+8760 $zero+3180 $zero+9020 $zero+3440
-v via1 a $zero+8760 $zero+3800 $zero+9020 $zero+4060
-v via1 a $zero+8760 $zero+4420 $zero+9020 $zero+4680
-v via1 a $zero+8760 $zero+5040 $zero+9020 $zero+5300
-v via1 a $zero+8760 $zero+5660 $zero+9020 $zero+5920
-v via1 a $zero+8760 $zero+6280 $zero+9020 $zero+6540
-v via1 a $zero+8760 $zero+6900 $zero+9020 $zero+7160
-v via1 a $zero+8760 $zero+7520 $zero+9020 $zero+7780
-v via1 a $zero+8760 $zero+8140 $zero+9020 $zero+8400
-v via1 a $zero+8760 $zero+8760 $zero+9020 $zero+9020
-v via1 a $zero+8760 $zero+9380 $zero+9020 $zero+9640
-v via1 a $zero+8760 $zero+10000 $zero+9020 $zero+10260
-v via1 a $zero+8760 $zero+10620 $zero+9020 $zero+10880
-v via1 a $zero+8760 $zero+11240 $zero+9020 $zero+11500
-v via1 a $zero+8760 $zero+11860 $zero+9020 $zero+12120
-v via1 a $zero+8760 $zero+12480 $zero+9020 $zero+12740
-v via1 a $zero+8760 $zero+13100 $zero+9020 $zero+13360
-v via1 a $zero+8760 $zero+13720 $zero+9020 $zero+13980
-v via1 a $zero+8760 $zero+14340 $zero+9020 $zero+14600
-v via1 a $zero+8760 $zero+14960 $zero+9020 $zero+15220
-v via1 a $zero+8760 $zero+15580 $zero+9020 $zero+15840
-v via1 a $zero+8760 $zero+16200 $zero+9020 $zero+16460
-v via1 a $zero+8760 $zero+16820 $zero+9020 $zero+17080
-v via1 a $zero+8760 $zero+17440 $zero+9020 $zero+17700
-v via1 a $zero+8760 $zero+18060 $zero+9020 $zero+18320
-v via1 a $zero+8760 $zero+18680 $zero+9020 $zero+18940
-v via1 a $zero+8760 $zero+19300 $zero+9020 $zero+19560
-v via1 a $zero+8760 $zero+19920 $zero+9020 $zero+20180
-v via1 a $zero+9380 $zero+80 $zero+9640 $zero+340
-v via1 a $zero+9380 $zero+700 $zero+9640 $zero+960
-v via1 a $zero+9380 $zero+1320 $zero+9640 $zero+1580
-v via1 a $zero+9380 $zero+1940 $zero+9640 $zero+2200
-v via1 a $zero+9380 $zero+2560 $zero+9640 $zero+2820
-v via1 a $zero+9380 $zero+3180 $zero+9640 $zero+3440
-v via1 a $zero+9380 $zero+3800 $zero+9640 $zero+4060
-v via1 a $zero+9380 $zero+4420 $zero+9640 $zero+4680
-v via1 a $zero+9380 $zero+5040 $zero+9640 $zero+5300
-v via1 a $zero+9380 $zero+5660 $zero+9640 $zero+5920
-v via1 a $zero+9380 $zero+6280 $zero+9640 $zero+6540
-v via1 a $zero+9380 $zero+6900 $zero+9640 $zero+7160
-v via1 a $zero+9380 $zero+7520 $zero+9640 $zero+7780
-v via1 a $zero+9380 $zero+8140 $zero+9640 $zero+8400
-v via1 a $zero+9380 $zero+8760 $zero+9640 $zero+9020
-v via1 a $zero+9380 $zero+9380 $zero+9640 $zero+9640
-v via1 a $zero+9380 $zero+10000 $zero+9640 $zero+10260
-v via1 a $zero+9380 $zero+10620 $zero+9640 $zero+10880
-v via1 a $zero+9380 $zero+11240 $zero+9640 $zero+11500
-v via1 a $zero+9380 $zero+11860 $zero+9640 $zero+12120
-v via1 a $zero+9380 $zero+12480 $zero+9640 $zero+12740
-v via1 a $zero+9380 $zero+13100 $zero+9640 $zero+13360
-v via1 a $zero+9380 $zero+13720 $zero+9640 $zero+13980
-v via1 a $zero+9380 $zero+14340 $zero+9640 $zero+14600
-v via1 a $zero+9380 $zero+14960 $zero+9640 $zero+15220
-v via1 a $zero+9380 $zero+15580 $zero+9640 $zero+15840
-v via1 a $zero+9380 $zero+16200 $zero+9640 $zero+16460
-v via1 a $zero+9380 $zero+16820 $zero+9640 $zero+17080
-v via1 a $zero+9380 $zero+17440 $zero+9640 $zero+17700
-v via1 a $zero+9380 $zero+18060 $zero+9640 $zero+18320
-v via1 a $zero+9380 $zero+18680 $zero+9640 $zero+18940
-v via1 a $zero+9380 $zero+19300 $zero+9640 $zero+19560
-v via1 a $zero+9380 $zero+19920 $zero+9640 $zero+20180
-v via1 a $zero+10000 $zero+80 $zero+10260 $zero+340
-v via1 a $zero+10000 $zero+700 $zero+10260 $zero+960
-v via1 a $zero+10000 $zero+1320 $zero+10260 $zero+1580
-v via1 a $zero+10000 $zero+1940 $zero+10260 $zero+2200
-v via1 a $zero+10000 $zero+2560 $zero+10260 $zero+2820
-v via1 a $zero+10000 $zero+3180 $zero+10260 $zero+3440
-v via1 a $zero+10000 $zero+3800 $zero+10260 $zero+4060
-v via1 a $zero+10000 $zero+4420 $zero+10260 $zero+4680
-v via1 a $zero+10000 $zero+5040 $zero+10260 $zero+5300
-v via1 a $zero+10000 $zero+5660 $zero+10260 $zero+5920
-v via1 a $zero+10000 $zero+6280 $zero+10260 $zero+6540
-v via1 a $zero+10000 $zero+6900 $zero+10260 $zero+7160
-v via1 a $zero+10000 $zero+7520 $zero+10260 $zero+7780
-v via1 a $zero+10000 $zero+8140 $zero+10260 $zero+8400
-v via1 a $zero+10000 $zero+8760 $zero+10260 $zero+9020
-v via1 a $zero+10000 $zero+9380 $zero+10260 $zero+9640
-v via1 a $zero+10000 $zero+10000 $zero+10260 $zero+10260
-v via1 a $zero+10000 $zero+10620 $zero+10260 $zero+10880
-v via1 a $zero+10000 $zero+11240 $zero+10260 $zero+11500
-v via1 a $zero+10000 $zero+11860 $zero+10260 $zero+12120
-v via1 a $zero+10000 $zero+12480 $zero+10260 $zero+12740
-v via1 a $zero+10000 $zero+13100 $zero+10260 $zero+13360
-v via1 a $zero+10000 $zero+13720 $zero+10260 $zero+13980
-v via1 a $zero+10000 $zero+14340 $zero+10260 $zero+14600
-v via1 a $zero+10000 $zero+14960 $zero+10260 $zero+15220
-v via1 a $zero+10000 $zero+15580 $zero+10260 $zero+15840
-v via1 a $zero+10000 $zero+16200 $zero+10260 $zero+16460
-v via1 a $zero+10000 $zero+16820 $zero+10260 $zero+17080
-v via1 a $zero+10000 $zero+17440 $zero+10260 $zero+17700
-v via1 a $zero+10000 $zero+18060 $zero+10260 $zero+18320
-v via1 a $zero+10000 $zero+18680 $zero+10260 $zero+18940
-v via1 a $zero+10000 $zero+19300 $zero+10260 $zero+19560
-v via1 a $zero+10000 $zero+19920 $zero+10260 $zero+20180
-v via1 a $zero+10620 $zero+80 $zero+10880 $zero+340
-v via1 a $zero+10620 $zero+700 $zero+10880 $zero+960
-v via1 a $zero+10620 $zero+1320 $zero+10880 $zero+1580
-v via1 a $zero+10620 $zero+1940 $zero+10880 $zero+2200
-v via1 a $zero+10620 $zero+2560 $zero+10880 $zero+2820
-v via1 a $zero+10620 $zero+3180 $zero+10880 $zero+3440
-v via1 a $zero+10620 $zero+3800 $zero+10880 $zero+4060
-v via1 a $zero+10620 $zero+4420 $zero+10880 $zero+4680
-v via1 a $zero+10620 $zero+5040 $zero+10880 $zero+5300
-v via1 a $zero+10620 $zero+5660 $zero+10880 $zero+5920
-v via1 a $zero+10620 $zero+6280 $zero+10880 $zero+6540
-v via1 a $zero+10620 $zero+6900 $zero+10880 $zero+7160
-v via1 a $zero+10620 $zero+7520 $zero+10880 $zero+7780
-v via1 a $zero+10620 $zero+8140 $zero+10880 $zero+8400
-v via1 a $zero+10620 $zero+8760 $zero+10880 $zero+9020
-v via1 a $zero+10620 $zero+9380 $zero+10880 $zero+9640
-v via1 a $zero+10620 $zero+10000 $zero+10880 $zero+10260
-v via1 a $zero+10620 $zero+10620 $zero+10880 $zero+10880
-v via1 a $zero+10620 $zero+11240 $zero+10880 $zero+11500
-v via1 a $zero+10620 $zero+11860 $zero+10880 $zero+12120
-v via1 a $zero+10620 $zero+12480 $zero+10880 $zero+12740
-v via1 a $zero+10620 $zero+13100 $zero+10880 $zero+13360
-v via1 a $zero+10620 $zero+13720 $zero+10880 $zero+13980
-v via1 a $zero+10620 $zero+14340 $zero+10880 $zero+14600
-v via1 a $zero+10620 $zero+14960 $zero+10880 $zero+15220
-v via1 a $zero+10620 $zero+15580 $zero+10880 $zero+15840
-v via1 a $zero+10620 $zero+16200 $zero+10880 $zero+16460
-v via1 a $zero+10620 $zero+16820 $zero+10880 $zero+17080
-v via1 a $zero+10620 $zero+17440 $zero+10880 $zero+17700
-v via1 a $zero+10620 $zero+18060 $zero+10880 $zero+18320
-v via1 a $zero+10620 $zero+18680 $zero+10880 $zero+18940
-v via1 a $zero+10620 $zero+19300 $zero+10880 $zero+19560
-v via1 a $zero+10620 $zero+19920 $zero+10880 $zero+20180
-v via1 a $zero+11240 $zero+80 $zero+11500 $zero+340
-v via1 a $zero+11240 $zero+700 $zero+11500 $zero+960
-v via1 a $zero+11240 $zero+1320 $zero+11500 $zero+1580
-v via1 a $zero+11240 $zero+1940 $zero+11500 $zero+2200
-v via1 a $zero+11240 $zero+2560 $zero+11500 $zero+2820
-v via1 a $zero+11240 $zero+3180 $zero+11500 $zero+3440
-v via1 a $zero+11240 $zero+3800 $zero+11500 $zero+4060
-v via1 a $zero+11240 $zero+4420 $zero+11500 $zero+4680
-v via1 a $zero+11240 $zero+5040 $zero+11500 $zero+5300
-v via1 a $zero+11240 $zero+5660 $zero+11500 $zero+5920
-v via1 a $zero+11240 $zero+6280 $zero+11500 $zero+6540
-v via1 a $zero+11240 $zero+6900 $zero+11500 $zero+7160
-v via1 a $zero+11240 $zero+7520 $zero+11500 $zero+7780
-v via1 a $zero+11240 $zero+8140 $zero+11500 $zero+8400
-v via1 a $zero+11240 $zero+8760 $zero+11500 $zero+9020
-v via1 a $zero+11240 $zero+9380 $zero+11500 $zero+9640
-v via1 a $zero+11240 $zero+10000 $zero+11500 $zero+10260
-v via1 a $zero+11240 $zero+10620 $zero+11500 $zero+10880
-v via1 a $zero+11240 $zero+11240 $zero+11500 $zero+11500
-v via1 a $zero+11240 $zero+11860 $zero+11500 $zero+12120
-v via1 a $zero+11240 $zero+12480 $zero+11500 $zero+12740
-v via1 a $zero+11240 $zero+13100 $zero+11500 $zero+13360
-v via1 a $zero+11240 $zero+13720 $zero+11500 $zero+13980
-v via1 a $zero+11240 $zero+14340 $zero+11500 $zero+14600
-v via1 a $zero+11240 $zero+14960 $zero+11500 $zero+15220
-v via1 a $zero+11240 $zero+15580 $zero+11500 $zero+15840
-v via1 a $zero+11240 $zero+16200 $zero+11500 $zero+16460
-v via1 a $zero+11240 $zero+16820 $zero+11500 $zero+17080
-v via1 a $zero+11240 $zero+17440 $zero+11500 $zero+17700
-v via1 a $zero+11240 $zero+18060 $zero+11500 $zero+18320
-v via1 a $zero+11240 $zero+18680 $zero+11500 $zero+18940
-v via1 a $zero+11240 $zero+19300 $zero+11500 $zero+19560
-v via1 a $zero+11240 $zero+19920 $zero+11500 $zero+20180
-v via1 a $zero+11860 $zero+80 $zero+12120 $zero+340
-v via1 a $zero+11860 $zero+700 $zero+12120 $zero+960
-v via1 a $zero+11860 $zero+1320 $zero+12120 $zero+1580
-v via1 a $zero+11860 $zero+1940 $zero+12120 $zero+2200
-v via1 a $zero+11860 $zero+2560 $zero+12120 $zero+2820
-v via1 a $zero+11860 $zero+3180 $zero+12120 $zero+3440
-v via1 a $zero+11860 $zero+3800 $zero+12120 $zero+4060
-v via1 a $zero+11860 $zero+4420 $zero+12120 $zero+4680
-v via1 a $zero+11860 $zero+5040 $zero+12120 $zero+5300
-v via1 a $zero+11860 $zero+5660 $zero+12120 $zero+5920
-v via1 a $zero+11860 $zero+6280 $zero+12120 $zero+6540
-v via1 a $zero+11860 $zero+6900 $zero+12120 $zero+7160
-v via1 a $zero+11860 $zero+7520 $zero+12120 $zero+7780
-v via1 a $zero+11860 $zero+8140 $zero+12120 $zero+8400
-v via1 a $zero+11860 $zero+8760 $zero+12120 $zero+9020
-v via1 a $zero+11860 $zero+9380 $zero+12120 $zero+9640
-v via1 a $zero+11860 $zero+10000 $zero+12120 $zero+10260
-v via1 a $zero+11860 $zero+10620 $zero+12120 $zero+10880
-v via1 a $zero+11860 $zero+11240 $zero+12120 $zero+11500
-v via1 a $zero+11860 $zero+11860 $zero+12120 $zero+12120
-v via1 a $zero+11860 $zero+12480 $zero+12120 $zero+12740
-v via1 a $zero+11860 $zero+13100 $zero+12120 $zero+13360
-v via1 a $zero+11860 $zero+13720 $zero+12120 $zero+13980
-v via1 a $zero+11860 $zero+14340 $zero+12120 $zero+14600
-v via1 a $zero+11860 $zero+14960 $zero+12120 $zero+15220
-v via1 a $zero+11860 $zero+15580 $zero+12120 $zero+15840
-v via1 a $zero+11860 $zero+16200 $zero+12120 $zero+16460
-v via1 a $zero+11860 $zero+16820 $zero+12120 $zero+17080
-v via1 a $zero+11860 $zero+17440 $zero+12120 $zero+17700
-v via1 a $zero+11860 $zero+18060 $zero+12120 $zero+18320
-v via1 a $zero+11860 $zero+18680 $zero+12120 $zero+18940
-v via1 a $zero+11860 $zero+19300 $zero+12120 $zero+19560
-v via1 a $zero+11860 $zero+19920 $zero+12120 $zero+20180
-v via1 a $zero+12480 $zero+80 $zero+12740 $zero+340
-v via1 a $zero+12480 $zero+700 $zero+12740 $zero+960
-v via1 a $zero+12480 $zero+1320 $zero+12740 $zero+1580
-v via1 a $zero+12480 $zero+1940 $zero+12740 $zero+2200
-v via1 a $zero+12480 $zero+2560 $zero+12740 $zero+2820
-v via1 a $zero+12480 $zero+3180 $zero+12740 $zero+3440
-v via1 a $zero+12480 $zero+3800 $zero+12740 $zero+4060
-v via1 a $zero+12480 $zero+4420 $zero+12740 $zero+4680
-v via1 a $zero+12480 $zero+5040 $zero+12740 $zero+5300
-v via1 a $zero+12480 $zero+5660 $zero+12740 $zero+5920
-v via1 a $zero+12480 $zero+6280 $zero+12740 $zero+6540
-v via1 a $zero+12480 $zero+6900 $zero+12740 $zero+7160
-v via1 a $zero+12480 $zero+7520 $zero+12740 $zero+7780
-v via1 a $zero+12480 $zero+8140 $zero+12740 $zero+8400
-v via1 a $zero+12480 $zero+8760 $zero+12740 $zero+9020
-v via1 a $zero+12480 $zero+9380 $zero+12740 $zero+9640
-v via1 a $zero+12480 $zero+10000 $zero+12740 $zero+10260
-v via1 a $zero+12480 $zero+10620 $zero+12740 $zero+10880
-v via1 a $zero+12480 $zero+11240 $zero+12740 $zero+11500
-v via1 a $zero+12480 $zero+11860 $zero+12740 $zero+12120
-v via1 a $zero+12480 $zero+12480 $zero+12740 $zero+12740
-v via1 a $zero+12480 $zero+13100 $zero+12740 $zero+13360
-v via1 a $zero+12480 $zero+13720 $zero+12740 $zero+13980
-v via1 a $zero+12480 $zero+14340 $zero+12740 $zero+14600
-v via1 a $zero+12480 $zero+14960 $zero+12740 $zero+15220
-v via1 a $zero+12480 $zero+15580 $zero+12740 $zero+15840
-v via1 a $zero+12480 $zero+16200 $zero+12740 $zero+16460
-v via1 a $zero+12480 $zero+16820 $zero+12740 $zero+17080
-v via1 a $zero+12480 $zero+17440 $zero+12740 $zero+17700
-v via1 a $zero+12480 $zero+18060 $zero+12740 $zero+18320
-v via1 a $zero+12480 $zero+18680 $zero+12740 $zero+18940
-v via1 a $zero+12480 $zero+19300 $zero+12740 $zero+19560
-v via1 a $zero+12480 $zero+19920 $zero+12740 $zero+20180
-v via1 a $zero+13100 $zero+80 $zero+13360 $zero+340
-v via1 a $zero+13100 $zero+700 $zero+13360 $zero+960
-v via1 a $zero+13100 $zero+1320 $zero+13360 $zero+1580
-v via1 a $zero+13100 $zero+1940 $zero+13360 $zero+2200
-v via1 a $zero+13100 $zero+2560 $zero+13360 $zero+2820
-v via1 a $zero+13100 $zero+3180 $zero+13360 $zero+3440
-v via1 a $zero+13100 $zero+3800 $zero+13360 $zero+4060
-v via1 a $zero+13100 $zero+4420 $zero+13360 $zero+4680
-v via1 a $zero+13100 $zero+5040 $zero+13360 $zero+5300
-v via1 a $zero+13100 $zero+5660 $zero+13360 $zero+5920
-v via1 a $zero+13100 $zero+6280 $zero+13360 $zero+6540
-v via1 a $zero+13100 $zero+6900 $zero+13360 $zero+7160
-v via1 a $zero+13100 $zero+7520 $zero+13360 $zero+7780
-v via1 a $zero+13100 $zero+8140 $zero+13360 $zero+8400
-v via1 a $zero+13100 $zero+8760 $zero+13360 $zero+9020
-v via1 a $zero+13100 $zero+9380 $zero+13360 $zero+9640
-v via1 a $zero+13100 $zero+10000 $zero+13360 $zero+10260
-v via1 a $zero+13100 $zero+10620 $zero+13360 $zero+10880
-v via1 a $zero+13100 $zero+11240 $zero+13360 $zero+11500
-v via1 a $zero+13100 $zero+11860 $zero+13360 $zero+12120
-v via1 a $zero+13100 $zero+12480 $zero+13360 $zero+12740
-v via1 a $zero+13100 $zero+13100 $zero+13360 $zero+13360
-v via1 a $zero+13100 $zero+13720 $zero+13360 $zero+13980
-v via1 a $zero+13100 $zero+14340 $zero+13360 $zero+14600
-v via1 a $zero+13100 $zero+14960 $zero+13360 $zero+15220
-v via1 a $zero+13100 $zero+15580 $zero+13360 $zero+15840
-v via1 a $zero+13100 $zero+16200 $zero+13360 $zero+16460
-v via1 a $zero+13100 $zero+16820 $zero+13360 $zero+17080
-v via1 a $zero+13100 $zero+17440 $zero+13360 $zero+17700
-v via1 a $zero+13100 $zero+18060 $zero+13360 $zero+18320
-v via1 a $zero+13100 $zero+18680 $zero+13360 $zero+18940
-v via1 a $zero+13100 $zero+19300 $zero+13360 $zero+19560
-v via1 a $zero+13100 $zero+19920 $zero+13360 $zero+20180
-v via1 a $zero+13720 $zero+80 $zero+13980 $zero+340
-v via1 a $zero+13720 $zero+700 $zero+13980 $zero+960
-v via1 a $zero+13720 $zero+1320 $zero+13980 $zero+1580
-v via1 a $zero+13720 $zero+1940 $zero+13980 $zero+2200
-v via1 a $zero+13720 $zero+2560 $zero+13980 $zero+2820
-v via1 a $zero+13720 $zero+3180 $zero+13980 $zero+3440
-v via1 a $zero+13720 $zero+3800 $zero+13980 $zero+4060
-v via1 a $zero+13720 $zero+4420 $zero+13980 $zero+4680
-v via1 a $zero+13720 $zero+5040 $zero+13980 $zero+5300
-v via1 a $zero+13720 $zero+5660 $zero+13980 $zero+5920
-v via1 a $zero+13720 $zero+6280 $zero+13980 $zero+6540
-v via1 a $zero+13720 $zero+6900 $zero+13980 $zero+7160
-v via1 a $zero+13720 $zero+7520 $zero+13980 $zero+7780
-v via1 a $zero+13720 $zero+8140 $zero+13980 $zero+8400
-v via1 a $zero+13720 $zero+8760 $zero+13980 $zero+9020
-v via1 a $zero+13720 $zero+9380 $zero+13980 $zero+9640
-v via1 a $zero+13720 $zero+10000 $zero+13980 $zero+10260
-v via1 a $zero+13720 $zero+10620 $zero+13980 $zero+10880
-v via1 a $zero+13720 $zero+11240 $zero+13980 $zero+11500
-v via1 a $zero+13720 $zero+11860 $zero+13980 $zero+12120
-v via1 a $zero+13720 $zero+12480 $zero+13980 $zero+12740
-v via1 a $zero+13720 $zero+13100 $zero+13980 $zero+13360
-v via1 a $zero+13720 $zero+13720 $zero+13980 $zero+13980
-v via1 a $zero+13720 $zero+14340 $zero+13980 $zero+14600
-v via1 a $zero+13720 $zero+14960 $zero+13980 $zero+15220
-v via1 a $zero+13720 $zero+15580 $zero+13980 $zero+15840
-v via1 a $zero+13720 $zero+16200 $zero+13980 $zero+16460
-v via1 a $zero+13720 $zero+16820 $zero+13980 $zero+17080
-v via1 a $zero+13720 $zero+17440 $zero+13980 $zero+17700
-v via1 a $zero+13720 $zero+18060 $zero+13980 $zero+18320
-v via1 a $zero+13720 $zero+18680 $zero+13980 $zero+18940
-v via1 a $zero+13720 $zero+19300 $zero+13980 $zero+19560
-v via1 a $zero+13720 $zero+19920 $zero+13980 $zero+20180
-v via1 a $zero+14340 $zero+80 $zero+14600 $zero+340
-v via1 a $zero+14340 $zero+700 $zero+14600 $zero+960
-v via1 a $zero+14340 $zero+1320 $zero+14600 $zero+1580
-v via1 a $zero+14340 $zero+1940 $zero+14600 $zero+2200
-v via1 a $zero+14340 $zero+2560 $zero+14600 $zero+2820
-v via1 a $zero+14340 $zero+3180 $zero+14600 $zero+3440
-v via1 a $zero+14340 $zero+3800 $zero+14600 $zero+4060
-v via1 a $zero+14340 $zero+4420 $zero+14600 $zero+4680
-v via1 a $zero+14340 $zero+5040 $zero+14600 $zero+5300
-v via1 a $zero+14340 $zero+5660 $zero+14600 $zero+5920
-v via1 a $zero+14340 $zero+6280 $zero+14600 $zero+6540
-v via1 a $zero+14340 $zero+6900 $zero+14600 $zero+7160
-v via1 a $zero+14340 $zero+7520 $zero+14600 $zero+7780
-v via1 a $zero+14340 $zero+8140 $zero+14600 $zero+8400
-v via1 a $zero+14340 $zero+8760 $zero+14600 $zero+9020
-v via1 a $zero+14340 $zero+9380 $zero+14600 $zero+9640
-v via1 a $zero+14340 $zero+10000 $zero+14600 $zero+10260
-v via1 a $zero+14340 $zero+10620 $zero+14600 $zero+10880
-v via1 a $zero+14340 $zero+11240 $zero+14600 $zero+11500
-v via1 a $zero+14340 $zero+11860 $zero+14600 $zero+12120
-v via1 a $zero+14340 $zero+12480 $zero+14600 $zero+12740
-v via1 a $zero+14340 $zero+13100 $zero+14600 $zero+13360
-v via1 a $zero+14340 $zero+13720 $zero+14600 $zero+13980
-v via1 a $zero+14340 $zero+14340 $zero+14600 $zero+14600
-v via1 a $zero+14340 $zero+14960 $zero+14600 $zero+15220
-v via1 a $zero+14340 $zero+15580 $zero+14600 $zero+15840
-v via1 a $zero+14340 $zero+16200 $zero+14600 $zero+16460
-v via1 a $zero+14340 $zero+16820 $zero+14600 $zero+17080
-v via1 a $zero+14340 $zero+17440 $zero+14600 $zero+17700
-v via1 a $zero+14340 $zero+18060 $zero+14600 $zero+18320
-v via1 a $zero+14340 $zero+18680 $zero+14600 $zero+18940
-v via1 a $zero+14340 $zero+19300 $zero+14600 $zero+19560
-v via1 a $zero+14340 $zero+19920 $zero+14600 $zero+20180
-v via1 a $zero+14960 $zero+80 $zero+15220 $zero+340
-v via1 a $zero+14960 $zero+700 $zero+15220 $zero+960
-v via1 a $zero+14960 $zero+1320 $zero+15220 $zero+1580
-v via1 a $zero+14960 $zero+1940 $zero+15220 $zero+2200
-v via1 a $zero+14960 $zero+2560 $zero+15220 $zero+2820
-v via1 a $zero+14960 $zero+3180 $zero+15220 $zero+3440
-v via1 a $zero+14960 $zero+3800 $zero+15220 $zero+4060
-v via1 a $zero+14960 $zero+4420 $zero+15220 $zero+4680
-v via1 a $zero+14960 $zero+5040 $zero+15220 $zero+5300
-v via1 a $zero+14960 $zero+5660 $zero+15220 $zero+5920
-v via1 a $zero+14960 $zero+6280 $zero+15220 $zero+6540
-v via1 a $zero+14960 $zero+6900 $zero+15220 $zero+7160
-v via1 a $zero+14960 $zero+7520 $zero+15220 $zero+7780
-v via1 a $zero+14960 $zero+8140 $zero+15220 $zero+8400
-v via1 a $zero+14960 $zero+8760 $zero+15220 $zero+9020
-v via1 a $zero+14960 $zero+9380 $zero+15220 $zero+9640
-v via1 a $zero+14960 $zero+10000 $zero+15220 $zero+10260
-v via1 a $zero+14960 $zero+10620 $zero+15220 $zero+10880
-v via1 a $zero+14960 $zero+11240 $zero+15220 $zero+11500
-v via1 a $zero+14960 $zero+11860 $zero+15220 $zero+12120
-v via1 a $zero+14960 $zero+12480 $zero+15220 $zero+12740
-v via1 a $zero+14960 $zero+13100 $zero+15220 $zero+13360
-v via1 a $zero+14960 $zero+13720 $zero+15220 $zero+13980
-v via1 a $zero+14960 $zero+14340 $zero+15220 $zero+14600
-v via1 a $zero+14960 $zero+14960 $zero+15220 $zero+15220
-v via1 a $zero+14960 $zero+15580 $zero+15220 $zero+15840
-v via1 a $zero+14960 $zero+16200 $zero+15220 $zero+16460
-v via1 a $zero+14960 $zero+16820 $zero+15220 $zero+17080
-v via1 a $zero+14960 $zero+17440 $zero+15220 $zero+17700
-v via1 a $zero+14960 $zero+18060 $zero+15220 $zero+18320
-v via1 a $zero+14960 $zero+18680 $zero+15220 $zero+18940
-v via1 a $zero+14960 $zero+19300 $zero+15220 $zero+19560
-v via1 a $zero+14960 $zero+19920 $zero+15220 $zero+20180
-v via1 a $zero+15580 $zero+80 $zero+15840 $zero+340
-v via1 a $zero+15580 $zero+700 $zero+15840 $zero+960
-v via1 a $zero+15580 $zero+1320 $zero+15840 $zero+1580
-v via1 a $zero+15580 $zero+1940 $zero+15840 $zero+2200
-v via1 a $zero+15580 $zero+2560 $zero+15840 $zero+2820
-v via1 a $zero+15580 $zero+3180 $zero+15840 $zero+3440
-v via1 a $zero+15580 $zero+3800 $zero+15840 $zero+4060
-v via1 a $zero+15580 $zero+4420 $zero+15840 $zero+4680
-v via1 a $zero+15580 $zero+5040 $zero+15840 $zero+5300
-v via1 a $zero+15580 $zero+5660 $zero+15840 $zero+5920
-v via1 a $zero+15580 $zero+6280 $zero+15840 $zero+6540
-v via1 a $zero+15580 $zero+6900 $zero+15840 $zero+7160
-v via1 a $zero+15580 $zero+7520 $zero+15840 $zero+7780
-v via1 a $zero+15580 $zero+8140 $zero+15840 $zero+8400
-v via1 a $zero+15580 $zero+8760 $zero+15840 $zero+9020
-v via1 a $zero+15580 $zero+9380 $zero+15840 $zero+9640
-v via1 a $zero+15580 $zero+10000 $zero+15840 $zero+10260
-v via1 a $zero+15580 $zero+10620 $zero+15840 $zero+10880
-v via1 a $zero+15580 $zero+11240 $zero+15840 $zero+11500
-v via1 a $zero+15580 $zero+11860 $zero+15840 $zero+12120
-v via1 a $zero+15580 $zero+12480 $zero+15840 $zero+12740
-v via1 a $zero+15580 $zero+13100 $zero+15840 $zero+13360
-v via1 a $zero+15580 $zero+13720 $zero+15840 $zero+13980
-v via1 a $zero+15580 $zero+14340 $zero+15840 $zero+14600
-v via1 a $zero+15580 $zero+14960 $zero+15840 $zero+15220
-v via1 a $zero+15580 $zero+15580 $zero+15840 $zero+15840
-v via1 a $zero+15580 $zero+16200 $zero+15840 $zero+16460
-v via1 a $zero+15580 $zero+16820 $zero+15840 $zero+17080
-v via1 a $zero+15580 $zero+17440 $zero+15840 $zero+17700
-v via1 a $zero+15580 $zero+18060 $zero+15840 $zero+18320
-v via1 a $zero+15580 $zero+18680 $zero+15840 $zero+18940
-v via1 a $zero+15580 $zero+19300 $zero+15840 $zero+19560
-v via1 a $zero+15580 $zero+19920 $zero+15840 $zero+20180
-v via1 a $zero+16200 $zero+80 $zero+16460 $zero+340
-v via1 a $zero+16200 $zero+700 $zero+16460 $zero+960
-v via1 a $zero+16200 $zero+1320 $zero+16460 $zero+1580
-v via1 a $zero+16200 $zero+1940 $zero+16460 $zero+2200
-v via1 a $zero+16200 $zero+2560 $zero+16460 $zero+2820
-v via1 a $zero+16200 $zero+3180 $zero+16460 $zero+3440
-v via1 a $zero+16200 $zero+3800 $zero+16460 $zero+4060
-v via1 a $zero+16200 $zero+4420 $zero+16460 $zero+4680
-v via1 a $zero+16200 $zero+5040 $zero+16460 $zero+5300
-v via1 a $zero+16200 $zero+5660 $zero+16460 $zero+5920
-v via1 a $zero+16200 $zero+6280 $zero+16460 $zero+6540
-v via1 a $zero+16200 $zero+6900 $zero+16460 $zero+7160
-v via1 a $zero+16200 $zero+7520 $zero+16460 $zero+7780
-v via1 a $zero+16200 $zero+8140 $zero+16460 $zero+8400
-v via1 a $zero+16200 $zero+8760 $zero+16460 $zero+9020
-v via1 a $zero+16200 $zero+9380 $zero+16460 $zero+9640
-v via1 a $zero+16200 $zero+10000 $zero+16460 $zero+10260
-v via1 a $zero+16200 $zero+10620 $zero+16460 $zero+10880
-v via1 a $zero+16200 $zero+11240 $zero+16460 $zero+11500
-v via1 a $zero+16200 $zero+11860 $zero+16460 $zero+12120
-v via1 a $zero+16200 $zero+12480 $zero+16460 $zero+12740
-v via1 a $zero+16200 $zero+13100 $zero+16460 $zero+13360
-v via1 a $zero+16200 $zero+13720 $zero+16460 $zero+13980
-v via1 a $zero+16200 $zero+14340 $zero+16460 $zero+14600
-v via1 a $zero+16200 $zero+14960 $zero+16460 $zero+15220
-v via1 a $zero+16200 $zero+15580 $zero+16460 $zero+15840
-v via1 a $zero+16200 $zero+16200 $zero+16460 $zero+16460
-v via1 a $zero+16200 $zero+16820 $zero+16460 $zero+17080
-v via1 a $zero+16200 $zero+17440 $zero+16460 $zero+17700
-v via1 a $zero+16200 $zero+18060 $zero+16460 $zero+18320
-v via1 a $zero+16200 $zero+18680 $zero+16460 $zero+18940
-v via1 a $zero+16200 $zero+19300 $zero+16460 $zero+19560
-v via1 a $zero+16200 $zero+19920 $zero+16460 $zero+20180
-v via1 a $zero+16820 $zero+80 $zero+17080 $zero+340
-v via1 a $zero+16820 $zero+700 $zero+17080 $zero+960
-v via1 a $zero+16820 $zero+1320 $zero+17080 $zero+1580
-v via1 a $zero+16820 $zero+1940 $zero+17080 $zero+2200
-v via1 a $zero+16820 $zero+2560 $zero+17080 $zero+2820
-v via1 a $zero+16820 $zero+3180 $zero+17080 $zero+3440
-v via1 a $zero+16820 $zero+3800 $zero+17080 $zero+4060
-v via1 a $zero+16820 $zero+4420 $zero+17080 $zero+4680
-v via1 a $zero+16820 $zero+5040 $zero+17080 $zero+5300
-v via1 a $zero+16820 $zero+5660 $zero+17080 $zero+5920
-v via1 a $zero+16820 $zero+6280 $zero+17080 $zero+6540
-v via1 a $zero+16820 $zero+6900 $zero+17080 $zero+7160
-v via1 a $zero+16820 $zero+7520 $zero+17080 $zero+7780
-v via1 a $zero+16820 $zero+8140 $zero+17080 $zero+8400
-v via1 a $zero+16820 $zero+8760 $zero+17080 $zero+9020
-v via1 a $zero+16820 $zero+9380 $zero+17080 $zero+9640
-v via1 a $zero+16820 $zero+10000 $zero+17080 $zero+10260
-v via1 a $zero+16820 $zero+10620 $zero+17080 $zero+10880
-v via1 a $zero+16820 $zero+11240 $zero+17080 $zero+11500
-v via1 a $zero+16820 $zero+11860 $zero+17080 $zero+12120
-v via1 a $zero+16820 $zero+12480 $zero+17080 $zero+12740
-v via1 a $zero+16820 $zero+13100 $zero+17080 $zero+13360
-v via1 a $zero+16820 $zero+13720 $zero+17080 $zero+13980
-v via1 a $zero+16820 $zero+14340 $zero+17080 $zero+14600
-v via1 a $zero+16820 $zero+14960 $zero+17080 $zero+15220
-v via1 a $zero+16820 $zero+15580 $zero+17080 $zero+15840
-v via1 a $zero+16820 $zero+16200 $zero+17080 $zero+16460
-v via1 a $zero+16820 $zero+16820 $zero+17080 $zero+17080
-v via1 a $zero+16820 $zero+17440 $zero+17080 $zero+17700
-v via1 a $zero+16820 $zero+18060 $zero+17080 $zero+18320
-v via1 a $zero+16820 $zero+18680 $zero+17080 $zero+18940
-v via1 a $zero+16820 $zero+19300 $zero+17080 $zero+19560
-v via1 a $zero+16820 $zero+19920 $zero+17080 $zero+20180
-v via1 a $zero+17440 $zero+80 $zero+17700 $zero+340
-v via1 a $zero+17440 $zero+700 $zero+17700 $zero+960
-v via1 a $zero+17440 $zero+1320 $zero+17700 $zero+1580
-v via1 a $zero+17440 $zero+1940 $zero+17700 $zero+2200
-v via1 a $zero+17440 $zero+2560 $zero+17700 $zero+2820
-v via1 a $zero+17440 $zero+3180 $zero+17700 $zero+3440
-v via1 a $zero+17440 $zero+3800 $zero+17700 $zero+4060
-v via1 a $zero+17440 $zero+4420 $zero+17700 $zero+4680
-v via1 a $zero+17440 $zero+5040 $zero+17700 $zero+5300
-v via1 a $zero+17440 $zero+5660 $zero+17700 $zero+5920
-v via1 a $zero+17440 $zero+6280 $zero+17700 $zero+6540
-v via1 a $zero+17440 $zero+6900 $zero+17700 $zero+7160
-v via1 a $zero+17440 $zero+7520 $zero+17700 $zero+7780
-v via1 a $zero+17440 $zero+8140 $zero+17700 $zero+8400
-v via1 a $zero+17440 $zero+8760 $zero+17700 $zero+9020
-v via1 a $zero+17440 $zero+9380 $zero+17700 $zero+9640
-v via1 a $zero+17440 $zero+10000 $zero+17700 $zero+10260
-v via1 a $zero+17440 $zero+10620 $zero+17700 $zero+10880
-v via1 a $zero+17440 $zero+11240 $zero+17700 $zero+11500
-v via1 a $zero+17440 $zero+11860 $zero+17700 $zero+12120
-v via1 a $zero+17440 $zero+12480 $zero+17700 $zero+12740
-v via1 a $zero+17440 $zero+13100 $zero+17700 $zero+13360
-v via1 a $zero+17440 $zero+13720 $zero+17700 $zero+13980
-v via1 a $zero+17440 $zero+14340 $zero+17700 $zero+14600
-v via1 a $zero+17440 $zero+14960 $zero+17700 $zero+15220
-v via1 a $zero+17440 $zero+15580 $zero+17700 $zero+15840
-v via1 a $zero+17440 $zero+16200 $zero+17700 $zero+16460
-v via1 a $zero+17440 $zero+16820 $zero+17700 $zero+17080
-v via1 a $zero+17440 $zero+17440 $zero+17700 $zero+17700
-v via1 a $zero+17440 $zero+18060 $zero+17700 $zero+18320
-v via1 a $zero+17440 $zero+18680 $zero+17700 $zero+18940
-v via1 a $zero+17440 $zero+19300 $zero+17700 $zero+19560
-v via1 a $zero+17440 $zero+19920 $zero+17700 $zero+20180
-v via1 a $zero+18060 $zero+80 $zero+18320 $zero+340
-v via1 a $zero+18060 $zero+700 $zero+18320 $zero+960
-v via1 a $zero+18060 $zero+1320 $zero+18320 $zero+1580
-v via1 a $zero+18060 $zero+1940 $zero+18320 $zero+2200
-v via1 a $zero+18060 $zero+2560 $zero+18320 $zero+2820
-v via1 a $zero+18060 $zero+3180 $zero+18320 $zero+3440
-v via1 a $zero+18060 $zero+3800 $zero+18320 $zero+4060
-v via1 a $zero+18060 $zero+4420 $zero+18320 $zero+4680
-v via1 a $zero+18060 $zero+5040 $zero+18320 $zero+5300
-v via1 a $zero+18060 $zero+5660 $zero+18320 $zero+5920
-v via1 a $zero+18060 $zero+6280 $zero+18320 $zero+6540
-v via1 a $zero+18060 $zero+6900 $zero+18320 $zero+7160
-v via1 a $zero+18060 $zero+7520 $zero+18320 $zero+7780
-v via1 a $zero+18060 $zero+8140 $zero+18320 $zero+8400
-v via1 a $zero+18060 $zero+8760 $zero+18320 $zero+9020
-v via1 a $zero+18060 $zero+9380 $zero+18320 $zero+9640
-v via1 a $zero+18060 $zero+10000 $zero+18320 $zero+10260
-v via1 a $zero+18060 $zero+10620 $zero+18320 $zero+10880
-v via1 a $zero+18060 $zero+11240 $zero+18320 $zero+11500
-v via1 a $zero+18060 $zero+11860 $zero+18320 $zero+12120
-v via1 a $zero+18060 $zero+12480 $zero+18320 $zero+12740
-v via1 a $zero+18060 $zero+13100 $zero+18320 $zero+13360
-v via1 a $zero+18060 $zero+13720 $zero+18320 $zero+13980
-v via1 a $zero+18060 $zero+14340 $zero+18320 $zero+14600
-v via1 a $zero+18060 $zero+14960 $zero+18320 $zero+15220
-v via1 a $zero+18060 $zero+15580 $zero+18320 $zero+15840
-v via1 a $zero+18060 $zero+16200 $zero+18320 $zero+16460
-v via1 a $zero+18060 $zero+16820 $zero+18320 $zero+17080
-v via1 a $zero+18060 $zero+17440 $zero+18320 $zero+17700
-v via1 a $zero+18060 $zero+18060 $zero+18320 $zero+18320
-v via1 a $zero+18060 $zero+18680 $zero+18320 $zero+18940
-v via1 a $zero+18060 $zero+19300 $zero+18320 $zero+19560
-v via1 a $zero+18060 $zero+19920 $zero+18320 $zero+20180
-v via1 a $zero+18680 $zero+80 $zero+18940 $zero+340
-v via1 a $zero+18680 $zero+700 $zero+18940 $zero+960
-v via1 a $zero+18680 $zero+1320 $zero+18940 $zero+1580
-v via1 a $zero+18680 $zero+1940 $zero+18940 $zero+2200
-v via1 a $zero+18680 $zero+2560 $zero+18940 $zero+2820
-v via1 a $zero+18680 $zero+3180 $zero+18940 $zero+3440
-v via1 a $zero+18680 $zero+3800 $zero+18940 $zero+4060
-v via1 a $zero+18680 $zero+4420 $zero+18940 $zero+4680
-v via1 a $zero+18680 $zero+5040 $zero+18940 $zero+5300
-v via1 a $zero+18680 $zero+5660 $zero+18940 $zero+5920
-v via1 a $zero+18680 $zero+6280 $zero+18940 $zero+6540
-v via1 a $zero+18680 $zero+6900 $zero+18940 $zero+7160
-v via1 a $zero+18680 $zero+7520 $zero+18940 $zero+7780
-v via1 a $zero+18680 $zero+8140 $zero+18940 $zero+8400
-v via1 a $zero+18680 $zero+8760 $zero+18940 $zero+9020
-v via1 a $zero+18680 $zero+9380 $zero+18940 $zero+9640
-v via1 a $zero+18680 $zero+10000 $zero+18940 $zero+10260
-v via1 a $zero+18680 $zero+10620 $zero+18940 $zero+10880
-v via1 a $zero+18680 $zero+11240 $zero+18940 $zero+11500
-v via1 a $zero+18680 $zero+11860 $zero+18940 $zero+12120
-v via1 a $zero+18680 $zero+12480 $zero+18940 $zero+12740
-v via1 a $zero+18680 $zero+13100 $zero+18940 $zero+13360
-v via1 a $zero+18680 $zero+13720 $zero+18940 $zero+13980
-v via1 a $zero+18680 $zero+14340 $zero+18940 $zero+14600
-v via1 a $zero+18680 $zero+14960 $zero+18940 $zero+15220
-v via1 a $zero+18680 $zero+15580 $zero+18940 $zero+15840
-v via1 a $zero+18680 $zero+16200 $zero+18940 $zero+16460
-v via1 a $zero+18680 $zero+16820 $zero+18940 $zero+17080
-v via1 a $zero+18680 $zero+17440 $zero+18940 $zero+17700
-v via1 a $zero+18680 $zero+18060 $zero+18940 $zero+18320
-v via1 a $zero+18680 $zero+18680 $zero+18940 $zero+18940
-v via1 a $zero+18680 $zero+19300 $zero+18940 $zero+19560
-v via1 a $zero+18680 $zero+19920 $zero+18940 $zero+20180
-v via1 a $zero+19300 $zero+80 $zero+19560 $zero+340
-v via1 a $zero+19300 $zero+700 $zero+19560 $zero+960
-v via1 a $zero+19300 $zero+1320 $zero+19560 $zero+1580
-v via1 a $zero+19300 $zero+1940 $zero+19560 $zero+2200
-v via1 a $zero+19300 $zero+2560 $zero+19560 $zero+2820
-v via1 a $zero+19300 $zero+3180 $zero+19560 $zero+3440
-v via1 a $zero+19300 $zero+3800 $zero+19560 $zero+4060
-v via1 a $zero+19300 $zero+4420 $zero+19560 $zero+4680
-v via1 a $zero+19300 $zero+5040 $zero+19560 $zero+5300
-v via1 a $zero+19300 $zero+5660 $zero+19560 $zero+5920
-v via1 a $zero+19300 $zero+6280 $zero+19560 $zero+6540
-v via1 a $zero+19300 $zero+6900 $zero+19560 $zero+7160
-v via1 a $zero+19300 $zero+7520 $zero+19560 $zero+7780
-v via1 a $zero+19300 $zero+8140 $zero+19560 $zero+8400
-v via1 a $zero+19300 $zero+8760 $zero+19560 $zero+9020
-v via1 a $zero+19300 $zero+9380 $zero+19560 $zero+9640
-v via1 a $zero+19300 $zero+10000 $zero+19560 $zero+10260
-v via1 a $zero+19300 $zero+10620 $zero+19560 $zero+10880
-v via1 a $zero+19300 $zero+11240 $zero+19560 $zero+11500
-v via1 a $zero+19300 $zero+11860 $zero+19560 $zero+12120
-v via1 a $zero+19300 $zero+12480 $zero+19560 $zero+12740
-v via1 a $zero+19300 $zero+13100 $zero+19560 $zero+13360
-v via1 a $zero+19300 $zero+13720 $zero+19560 $zero+13980
-v via1 a $zero+19300 $zero+14340 $zero+19560 $zero+14600
-v via1 a $zero+19300 $zero+14960 $zero+19560 $zero+15220
-v via1 a $zero+19300 $zero+15580 $zero+19560 $zero+15840
-v via1 a $zero+19300 $zero+16200 $zero+19560 $zero+16460
-v via1 a $zero+19300 $zero+16820 $zero+19560 $zero+17080
-v via1 a $zero+19300 $zero+17440 $zero+19560 $zero+17700
-v via1 a $zero+19300 $zero+18060 $zero+19560 $zero+18320
-v via1 a $zero+19300 $zero+18680 $zero+19560 $zero+18940
-v via1 a $zero+19300 $zero+19300 $zero+19560 $zero+19560
-v via1 a $zero+19300 $zero+19920 $zero+19560 $zero+20180
-v via1 a $zero+19920 $zero+80 $zero+20180 $zero+340
-v via1 a $zero+19920 $zero+700 $zero+20180 $zero+960
-v via1 a $zero+19920 $zero+1320 $zero+20180 $zero+1580
-v via1 a $zero+19920 $zero+1940 $zero+20180 $zero+2200
-v via1 a $zero+19920 $zero+2560 $zero+20180 $zero+2820
-v via1 a $zero+19920 $zero+3180 $zero+20180 $zero+3440
-v via1 a $zero+19920 $zero+3800 $zero+20180 $zero+4060
-v via1 a $zero+19920 $zero+4420 $zero+20180 $zero+4680
-v via1 a $zero+19920 $zero+5040 $zero+20180 $zero+5300
-v via1 a $zero+19920 $zero+5660 $zero+20180 $zero+5920
-v via1 a $zero+19920 $zero+6280 $zero+20180 $zero+6540
-v via1 a $zero+19920 $zero+6900 $zero+20180 $zero+7160
-v via1 a $zero+19920 $zero+7520 $zero+20180 $zero+7780
-v via1 a $zero+19920 $zero+8140 $zero+20180 $zero+8400
-v via1 a $zero+19920 $zero+8760 $zero+20180 $zero+9020
-v via1 a $zero+19920 $zero+9380 $zero+20180 $zero+9640
-v via1 a $zero+19920 $zero+10000 $zero+20180 $zero+10260
-v via1 a $zero+19920 $zero+10620 $zero+20180 $zero+10880
-v via1 a $zero+19920 $zero+11240 $zero+20180 $zero+11500
-v via1 a $zero+19920 $zero+11860 $zero+20180 $zero+12120
-v via1 a $zero+19920 $zero+12480 $zero+20180 $zero+12740
-v via1 a $zero+19920 $zero+13100 $zero+20180 $zero+13360
-v via1 a $zero+19920 $zero+13720 $zero+20180 $zero+13980
-v via1 a $zero+19920 $zero+14340 $zero+20180 $zero+14600
-v via1 a $zero+19920 $zero+14960 $zero+20180 $zero+15220
-v via1 a $zero+19920 $zero+15580 $zero+20180 $zero+15840
-v via1 a $zero+19920 $zero+16200 $zero+20180 $zero+16460
-v via1 a $zero+19920 $zero+16820 $zero+20180 $zero+17080
-v via1 a $zero+19920 $zero+17440 $zero+20180 $zero+17700
-v via1 a $zero+19920 $zero+18060 $zero+20180 $zero+18320
-v via1 a $zero+19920 $zero+18680 $zero+20180 $zero+18940
-v via1 a $zero+19920 $zero+19300 $zero+20180 $zero+19560
-v via1 a $zero+19920 $zero+19920 $zero+20180 $zero+20180
-v m1 a $zero+0 $zero+0 $zero+20260 $zero+20260
-v m2 a $zero+0 $zero+0 $zero+20260 $zero+20260
-v m2 a $zero+20 $zero+20 $zero+20240 $zero+20240
-$matched_join m2 a $zero+20240 $zero+20 $zero+20530 $zero+20240
-== a matched via on a track along y as wide as the figure asks, off its line
-v via1 a $zero+960 $zero+-690 $zero+1220 $zero+-430
-v via1 a $zero+960 $zero+-170 $zero+1220 $zero+90
-v via1 a $zero+960 $zero+350 $zero+1220 $zero+610
-v via1 a $zero+960 $zero+870 $zero+1220 $zero+1130
-v via1 a $zero+960 $zero+1390 $zero+1220 $zero+1650
-v via1 a $zero+960 $zero+1910 $zero+1220 $zero+2170
-v via1 a $zero+960 $zero+2430 $zero+1220 $zero+2690
-v m1 a $zero+900 $zero+-1000 $zero+1280 $zero+3000
-v m2 a $zero+900 $zero+-1000 $zero+1280 $zero+3000
-v m2 a $zero+900 $zero+-750 $zero+1320 $zero+2750
-== a matched via near another net's metal under the drawn space
-v via1 a $zero+70 $zero+0 $zero+330 $zero+260
-v via1 a $zero+590 $zero+0 $zero+850 $zero+260
-v via1 a $zero+1110 $zero+0 $zero+1370 $zero+260
-v via1 a $zero+1630 $zero+0 $zero+1890 $zero+260
-v via1 a $zero+2150 $zero+0 $zero+2410 $zero+260
-v m1 a $zero+0 $zero+-60 $zero+3000 $zero+320
-v m2 a $zero+0 $zero+-60 $zero+3000 $zero+320
-v m2 a $zero+10 $zero+-60 $zero+2470 $zero+320
-== matched vias that the shields shrink beside one alone
-v via1 a $zero+-130 $zero+-650 $zero+130 $zero+-390
-v via1 a $zero+-130 $zero+-130 $zero+130 $zero+130
-v via1 a $zero+-130 $zero+390 $zero+130 $zero+650
-v m1 a $zero+-250 $zero+-250 $zero+250 $zero+250
-v m2 a $zero+-250 $zero+-250 $zero+250 $zero+250
-trackv m2 a $zero+-140 $zero+-2000 $zero+140 $zero+2000
-u via1 a $zero+-10130 $zero+-1690 $zero+-9870 $zero+-1430
-u via1 a $zero+-10130 $zero+-1170 $zero+-9870 $zero+-910
-u via1 a $zero+-10130 $zero+-650 $zero+-9870 $zero+-390
-u via1 a $zero+-10130 $zero+-130 $zero+-9870 $zero+130
-u via1 a $zero+-10130 $zero+390 $zero+-9870 $zero+650
-u via1 a $zero+-10130 $zero+910 $zero+-9870 $zero+1170
-u via1 a $zero+-10130 $zero+1430 $zero+-9870 $zero+1690
-u m1 a $zero+-10250 $zero+-250 $zero+-9750 $zero+250
-u m2 a $zero+-10250 $zero+-250 $zero+-9750 $zero+250
-tracku m2 a $zero+-10140 $zero+-2000 $zero+-9860 $zero+2000
-v m1 a $zero+-250 $zero+-770 $zero+250 $zero+770
-v m2 a $zero+-250 $zero+-770 $zero+250 $zero+770
-u m1 a $zero+-10250 $zero+-1810 $zero+-9750 $zero+1810
-u m2 a $zero+-10250 $zero+-1810 $zero+-9750 $zero+1810
-"#;
+#[test]
+fn shields_shrink_only_the_contact_that_enters_the_window() {
+    let mut c = named_input("matched vias that the shields shrink beside one alone");
+    let shields = c.shields.clone();
+    c.shields.clear();
+    let bare = c.draw().expect("unshielded control");
+    // Both 4000 nm tracks hold the seven centres -1560..1560 at 520.
+    for owner in ["v", "u"] {
+        assert_eq!(c.cuts(&bare, owner, "via1").len(), 7);
+    }
+    c.shields = shields;
+    assert!(c.shield_problems(&c.footprints).is_empty());
+    assert!(!c.shield_problems(&bare).is_empty());
+    let out = c.draw().expect("shielded");
+    // v's metal reaches to centre+250. The shield window starts at y=1000;
+    // paired removal of ±1560 and ±1040 leaves -520,0,520, reaching 770.
+    assert_eq!(
+        c.cuts(&out, "v", "via1"),
+        [-520, 0, 520].map(|y| Rect::new(-130, y - 130, 130, y + 130))
+    );
+    assert_eq!(c.cuts(&out, "u", "via1").len(), 7);
+    assert!(c.shield_problems(&out).is_empty());
+}
+
+/// A request with visible pins and no unrelated placed geometry.
+fn small_request(pdk: &str) -> request::Request {
+    let mut req = request_testing::request(&first(pdk));
+    req.graph = Graph::default();
+    req.circuit.module.body = Some(circuit_rust_proto::ledare::module::Body::Netlist(Box::new(
+        circuit_rust_proto::ledare::Netlist {
+            nets: vec!["a".into(), "b".into(), "vss".into()],
+            ..Default::default()
+        },
+    )));
+    req.pins = Ordered::new();
+    req.objects = None;
+    req.stated.clear();
+    req.placed.shapes.clear();
+    req.placed.native_rows = None;
+    req.placed.matched_terminals.clear();
+    req.placed.extent = None;
+    req.placed.abutting.clear();
+    req.placed.pin_positions = Ordered::new();
+    req.placed.frozen = false;
+    req
+}
+
+fn draw_request(req: &request::Request) -> results::Drawn {
+    match passes::first(req, &mut traces::Untraced) {
+        Ok(passes::Lowered::Drawn(drawn)) => *drawn,
+        other => panic!("expected a drawing: {other:?}"),
+    }
+}
+
+fn one_cut(req: &mut request::Request) {
+    req.stated
+        .push(statements::Stated::SingleCuts(statements::SingleCuts {
+            nets: vec!["a".into()],
+            at: vec![],
+            why: "one cut's room".into(),
+        }));
+}
+
+#[test]
+fn matched_head_and_row_contacts_enclose_the_cut_and_refuse_a_short_head() {
+    for (size, row) in [(500, false), (495, false), (500, true)] {
+        let mut req = small_request("gf180mcuD");
+        let y = if row { 700 } else { 0 };
+        // 260+2*120=500 nm is exactly one cut and its matched enclosure;
+        // 495 nm leaves contradictory x bounds. A native row translates
+        // that construction by 700 nm: cut [570,830], enclosure [450,950].
+        let head = Shape::new("m1", Rect::new(-250, y - 250, size - 250, y + 250), "a");
+        req.placed.shapes.push(head.clone());
+        if row {
+            let mut native = request_testing::request(&first("gf180mcuD"))
+                .placed
+                .native_rows
+                .expect("one empty row");
+            native.rows[0].name = "device".into();
+            native.rows[0].offset = y;
+            native.rows[0].envelope = head.rect;
+            native.rows[0].contacts.push(lowered_rows::Contact {
+                name: "head".into(),
+                shape: head.clone(),
+                region: head.rect,
+                matched: true,
+                kind: lowered_rows::Kind::Terminal,
+                up: None,
+            });
+            native.pins.insert("head".into(), head.clone());
+            native.anchors.insert("head".into(), "device".into());
+            native.owners.insert(head.clone(), "device".into());
+            native.shapes.push(head.clone());
+            req.placed.native_rows = Some(native);
+        } else {
+            req.placed.matched_terminals.insert(head.clone());
+        }
+        req.pins.insert("head".into(), head.clone());
+        req.graph.nodes = vec![
+            pin("h", "head", NativeArea::OFF),
+            via("v", "m1", "m2", Some("h"), None),
+        ];
+        one_cut(&mut req);
+        let result = passes::first(&req, &mut traces::Untraced);
+        if size == 495 {
+            assert!(
+                matches!(result,Err(passes::Stopped::Failed(ref f))
+                if matches!(f.as_ref(),failures::Failure::Constraint(_))),
+                "{result:?}"
+            );
+            continue;
+        }
+        let Ok(passes::Lowered::Drawn(out)) = result else {
+            panic!("a 500 nm head fits: {result:?}");
+        };
+        let cuts: Vec<Rect> = out
+            .shapes
+            .iter()
+            .filter(|(_, s)| s.layer == "via1")
+            .map(|(_, s)| s.rect)
+            .collect();
+        assert_eq!(cuts, [Rect::new(-130, y - 130, 130, y + 130)]);
+        assert!(
+            head.rect
+                .contains(&cuts[0].grown(120, 120).expect("enclosure"))
+        );
+        // The ordinary 380x280 m2 pad first meets area 144400:
+        // ceil(144400/280)=516, rounded symmetrically to 520. Union
+        // with the matched 500x500 square is therefore 520x500.
+        let pads: Vec<Rect> = out
+            .shapes
+            .iter()
+            .filter(|(o, s)| o == "v" && s.layer == "m2")
+            .map(|(_, s)| s.rect)
+            .collect();
+        assert_eq!(pads, [Rect::new(-260, y - 250, 260, y + 250)]);
+    }
+}
+
+#[test]
+fn strap_branches_and_a_joined_rail_receive_matched_pads_on_their_lowest_metal() {
+    for (pdk, marked, joined_rail, native_row) in [
+        ("gf180mcuD", true, false, false),
+        ("gf180mcuD", true, true, false),
+        ("gf180mcuD", false, false, false),
+        ("sky130A", true, false, false),
+        ("sky130A", true, true, false),
+        ("sky130A", true, false, true),
+        ("sky130A", true, true, true),
+    ] {
+        let mut req = small_request(pdk);
+        let strap = Shape::new("m1", PAD, "a");
+        let rail = Shape::new("m1", PAD.moved(6000, 0), "a");
+        req.pins.insert("strap".into(), strap.clone());
+        req.pins.insert("rail".into(), rail.clone());
+        if native_row {
+            let mut native = request_testing::request(&first(pdk))
+                .placed
+                .native_rows
+                .expect("empty native row");
+            for (name, shape) in [("strap", strap), ("rail", rail)] {
+                native.rows[0].contacts.push(lowered_rows::Contact {
+                    name: name.into(),
+                    region: shape.rect,
+                    shape: shape.clone(),
+                    matched: marked && (name == "strap" || joined_rail),
+                    kind: lowered_rows::Kind::Terminal,
+                    up: None,
+                });
+                native.pins.insert(name.into(), shape);
+            }
+            req.placed.native_rows = Some(native);
+        } else {
+            if marked {
+                req.placed.matched_terminals.insert(strap);
+            }
+            if marked && joined_rail {
+                req.placed.matched_terminals.insert(rail);
+            }
+        }
+        req.graph.nodes = vec![
+            pin("p", "strap", NativeArea::OFF),
+            pin("p2", "strap", NativeArea::OFF),
+            pin("r", "rail", NativeArea::OFF),
+            via("a", "m1", "m2", None, None),
+            junction("j", "m1", false),
+            via("b", "m1", "m2", None, None),
+            via("c", "m1", "m2", None, None),
+            via("d", "m1", "m3", Some("r"), None),
+            via("e", "m1", "m2", Some("p2"), None),
+        ];
+        req.graph.segments = vec![
+            segment("s1", "m1", "a", "j", RIGHT, 0, false),
+            segment("s2", "m1", "j", "b", UP, 0, false),
+            segment("s3", "m2", "a", "c", RIGHT, 0, false),
+        ];
+        req.graph
+            .accesses
+            .push(request_testing::graph::NativeAccess {
+                name: "acc".into(),
+                pin: "p".into(),
+                landing: "a".into(),
+                ..Default::default()
+            });
+        let mut nodes = Ordered::new();
+        for n in &req.graph.nodes {
+            let name = match n.kind.as_ref().expect("node") {
+                Kind::Pin(p) => &p.name,
+                Kind::Via(v) => &v.name,
+                Kind::Junction(j) => &j.name,
+                Kind::Boundary(b) => &b.name,
+            };
+            nodes.insert(name.clone(), n.clone());
+        }
+        let tech = Tech::new(req.rules.clone()).expect("rules");
+        let (around, _) =
+            matched_vias(&req, &req.graph, &nodes, &req.pins, &tech).expect("figures");
+        // p -> access a -> m1 junction -> b, and p2 aliases p's metal.
+        // c is reached only on m2, so its first m1/m2 cut is ordinary.
+        // Adding the rail to that native conductor also holds d's first cut.
+        for name in ["a", "b", "c", "d", "e"] {
+            // With no matched device, or on a PDK with no matched-cut
+            // figure, even a connected branch keeps ordinary pads.
+            let held = pdk == "gf180mcuD"
+                && marked
+                && (matches!(name, "a" | "b" | "e") || name == "d" && joined_rail);
+            let stack = devices::primitives::Stack {
+                around: around.get(name).cloned().unwrap_or_default(),
+                ..Default::default()
+            };
+            let shapes = devices::primitives::via(
+                &tech,
+                "m1",
+                if name == "d" { "m3" } else { "m2" },
+                0,
+                0,
+                "a",
+                &stack,
+            )
+            .expect("the via drawing");
+            if !held {
+                let ordinary = devices::primitives::via(
+                    &tech,
+                    "m1",
+                    if name == "d" { "m3" } else { "m2" },
+                    0,
+                    0,
+                    "a",
+                    &devices::primitives::Stack::default(),
+                )
+                .expect("ordinary via");
+                assert_eq!(shapes, ordinary, "{pdk} {name}: no matched figure");
+            }
+            // A first-cut matched pad is 260+2*120=500 on each axis.
+            // This applies below AND above the cut. At a named pin (e/d),
+            // the native head/rail encloses it below instead of a new pad;
+            // a/b, reached along the strap, require their own lower pad.
+            // Ordinary m1/m2
+            // enclosures (0/60 and 10/60) do not reach 500 on both axes.
+            let cut = shapes.iter().find(|s| s.layer == "via1").expect("cut");
+            let enclosure = cut.rect.grown(120, 120).expect("matched enclosure");
+            for layer in ["m1", "m2"] {
+                let pad = shapes.iter().find(|s| s.layer == layer).expect("pad").rect;
+                let native_enclosure = layer == "m1" && matches!(name, "d" | "e");
+                assert_eq!(
+                    pad.width() >= 500 && pad.height() >= 500,
+                    held && !native_enclosure,
+                    "{pdk} {name} {joined_rail} {layer}"
+                );
+                if held {
+                    // Both native windows are PAD about their via's point;
+                    // the rail at x=6000 is translated back for this drawing.
+                    let enclosing = if native_enclosure { PAD } else { pad };
+                    assert!(
+                        enclosing.contains(&enclosure),
+                        "{pdk} {name} {joined_rail} {layer}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn the_entrys_added_contact_metal_keeps_the_proofs_drawn_space() {
+    let mut req = small_request("gf180mcuD");
+    let head = Shape::new("m1", PAD, "a");
+    let other = Shape::new("m2", Rect::new(600, 540, 2000, 1000), "b");
+    req.placed.shapes = vec![Shape::new("m1", BAR, "a"), head.clone(), other.clone()];
+    req.placed.matched_terminals.insert(head.clone());
+    req.pins.insert("head".into(), head);
+    req.pins.insert(
+        "left".into(),
+        Shape::new("m2", Rect::new(-2500, -140, -2220, 140), "a"),
+    );
+    req.pins.insert(
+        "right".into(),
+        Shape::new("m2", Rect::new(2220, -140, 2500, 140), "a"),
+    );
+    req.graph.nodes = vec![
+        pin("h", "head", NativeArea::OFF),
+        pin("l", "left", NativeArea::OFF),
+        pin("r", "right", NativeArea::OFF),
+        via("v", "m1", "m2", Some("h"), None),
+    ];
+    req.graph.segments = vec![
+        segment("left_wire", "m2", "l", "v", RIGHT, 0, false),
+        segment("right_wire", "m2", "v", "r", RIGHT, 0, false),
+    ];
+    one_cut(&mut req);
+    let out = draw_request(&req);
+    // The pin window fixes v at zero. Its pad ends at x=250, 350 nm
+    // from b, and the track ends at y=140, 400 nm below b. The proof
+    // therefore permits the one-cut drawing. Filled matched metal would
+    // face b across 290: it must fall back to that original cut.
+    assert_eq!(
+        out.shapes.iter().filter(|(_, s)| s.layer == "via1").count(),
+        1
+    );
+    // The track is 280 tall, but matched contact metal is 500 tall. Above
+    // it, 540-250=290 is legal at 280 and illegal at the proof's 310.
+    // Any added rectangle facing b must therefore keep 310, after the entry
+    // has passed its proof's spacings into the contact realization.
+    let metal: Vec<&Shape> = out
+        .shapes
+        .iter()
+        .filter(|(_, s)| s.layer == "m2" && s.net == "a")
+        .map(|(_, s)| s)
+        .collect();
+    assert!(!metal.is_empty());
+    for s in metal {
+        if s.rect.x0 < other.rect.x1 && other.rect.x0 < s.rect.x1 {
+            assert!(other.rect.y0 - s.rect.y1 >= 310, "{:?}", s.rect);
+        }
+    }
+}
+
+#[test]
+fn shared_conductors_partition_cut_centres_at_the_midpoint_on_both_pdks() {
+    for (pdk, size, space, side_low, side_high, end) in [
+        ("sky130A", 150, 170, 55, 55, 85),
+        ("gf180mcuD", 260, 260, 0, 10, 60),
+    ] {
+        let mut c = input(&format!("pdk {pdk}\nvia u m1 m2 a\nvia v m1 m2 a"));
+        for (owner, x) in [("u", -500), ("v", 500)] {
+            c.footprints.push(fixed(
+                owner,
+                "via1",
+                "a",
+                Rect::new(x - size / 2, -size / 2, x + size / 2, size / 2),
+            ));
+        }
+        c.footprints.extend([
+            fixed(
+                "low",
+                "m1",
+                "a",
+                Rect::new(-2000, -size / 2 - side_low, 2000, size / 2 + side_low),
+            ),
+            fixed(
+                "high",
+                "m2",
+                "a",
+                Rect::new(-2000, -size / 2 - side_high, 2000, size / 2 + side_high),
+            ),
+        ]);
+        let pitch = size + space;
+        // Original centres -500,+500 have midpoint 0. Left cuts end at
+        // -space/2, right cuts start at space/2: centre bounds ±pitch/2.
+        // The conductor end gives the other centre bound -2000+end+size/2.
+        // SKY: [-1840,-160], six at pitch 320, centred at -1800..-200.
+        // GF: [-1810,-260], three at pitch 520, centred at -1555..-515.
+        let lo = -2000 + end + size / 2;
+        let hi = -pitch / 2;
+        let count = (hi - lo) / pitch + 1;
+        let start = lo + (hi - lo - (count - 1) * pitch) / 2;
+        let left: Vec<i64> = (0..count).map(|i| start + i * pitch).collect();
+        let right: Vec<i64> = left.iter().rev().map(|&x| -x).collect();
+        for reverse in [false, true] {
+            if reverse {
+                c.graph.nodes.reverse();
+            }
+            let out = c.draw().expect("shared conductor");
+            let mut all = BTreeSet::new();
+            for (owner, expected) in [("u", &left), ("v", &right)] {
+                let cuts = c.cuts(&out, owner, "via1");
+                let centres: Vec<i64> = cuts.iter().map(Rect::cx).collect();
+                assert_eq!(&centres, expected, "{pdk} {owner}");
+                for cut in cuts {
+                    assert!(all.insert((cut.cx(), cut.cy())), "no duplicate centre");
+                    assert_eq!(cut.cy(), 0);
+                    if owner == "u" {
+                        assert!(cut.x1 <= -space / 2);
+                    } else {
+                        assert!(cut.x0 >= space / 2);
+                    }
+                }
+            }
+        }
+    }
+}
