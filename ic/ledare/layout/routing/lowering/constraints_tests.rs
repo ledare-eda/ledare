@@ -2,7 +2,7 @@
 //! lowest values, choices and transient rows. Conflict tests derive their
 //! exact sums and give integral witnesses after removing each needed row.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use metric::Native;
@@ -147,6 +147,8 @@ fn pinned_variables_are_solved_as_the_origin() {
 
 #[test]
 fn freed_rows_move_as_little_as_their_relations_let_them() {
+    // p >= 100, q >= p+1000 and q <= upper+200 imply upper >= 900.
+    // At the placed upper=500 these inequalities contradict each other.
     let mut c = constraints(5, &[("$row.lower", 0), ("$row.upper", 500)]);
     stated(&mut c);
     assert!(matches!(
@@ -165,10 +167,31 @@ fn freed_rows_move_as_little_as_their_relations_let_them() {
         freed.lowest(&names(&["$row.upper"]), false),
         Ok(wide(&[("$row.upper", 900)]))
     );
-    assert_eq!(
-        freed.sums()[0].terms,
-        terms(&[("r", 1), ("s", 1), ("$row.upper", -1)])
-    );
+    // An attaining point: p=100, q=1100 lies in both windows at upper=900.
+    // The replayed reflection is r+s=400+upper=1300: (600,700) meets
+    // it, but neither 2r=1200 nor 2s=1400 does. Unequal endpoints detect
+    // replaying either endpoint twice; the neighbour (600,705) detects
+    // losing the reflection while leaving the windows unchanged.
+    for s in [700, 705] {
+        let mut witness = c.freed(&names(&["$row.upper"]), None).expect("freed");
+        for (name, value) in [
+            ("$row.upper", 900),
+            ("p", 100),
+            ("q", 1100),
+            ("r", 600),
+            ("s", s),
+        ] {
+            add(&mut witness, "$zero", name, value, "witness lower");
+            add(&mut witness, name, "$zero", -value, "witness upper");
+        }
+        if s == 700 {
+            assert!(witness.solve().is_ok());
+        } else {
+            // 600+705 != 400+900: losing the replayed reflection would
+            // wrongly accept this point, though its windows still hold.
+            assert!(matches!(witness.solve(), Err(Error::Constraint { .. })));
+        }
+    }
 }
 
 #[test]
@@ -252,6 +275,10 @@ fn a_relations_source_is_its_rows_and_its_conflicts() {
 
 #[test]
 fn two_gaps_held_equal_are_a_sum_of_four_offsets() {
+    // With each row 100 nm tall, a-b-100 = c-d-100 expands to
+    // a-b-c+d=0. Since d=0, this is a=b+c; c>=500 and b>=c+200
+    // force b>=700, then a>=1200. (a,b,c,d)=(1200,700,500,0)
+    // attains these bounds and leaves equal 400 nm outer gaps.
     let mut c = constraints(5, &[("$row.d", 0)]);
     add(
         &mut c,
@@ -286,6 +313,7 @@ fn two_gaps_held_equal_are_a_sum_of_four_offsets() {
         Ok(wide(&[("$row.b", 700), ("$row.c", 500), ("$row.a", 1200)]))
     );
     let refused = c.summed(&terms(&[("$row.a", 1)]), 3, "a off the grid", &[]);
+    // A sum of coordinates on the 5 nm grid cannot equal 3 nm.
     assert_eq!(
         refused.expect_err("refused").message().expect("a message"),
         "a off the grid: the relation is off the grid"
@@ -353,6 +381,9 @@ fn distances_by_tied_classes_are_the_longest_paths() {
 
 #[test]
 fn lowest_with_a_reflection_takes_the_last_lowest_first() {
+    // lowest takes the last requested coordinate first: c, then a, then b.
+    // a+b=2c with b>=a>=100 gives c>=100; at c=100 both endpoints
+    // must be 100. This feasible point settles the remaining priorities.
     let mut c = constraints(1, &[]);
     add(&mut c, "$zero", "a", 100, "a");
     add(&mut c, "$zero", "b", 100, "b");
@@ -361,6 +392,343 @@ fn lowest_with_a_reflection_takes_the_last_lowest_first() {
     assert_eq!(
         c.lowest(&names(&["a", "b", "c"]), false),
         Ok(wide(&[("a", 100), ("b", 100), ("c", 100)]))
+    );
+    // To distinguish the priorities, also require a+c=400 and b>=a+40.
+    // Then c=400-a and b=800-3a, so b>=a+40 gives a<=190.
+    // Centre first minimizes c at a=190: (a,b,c)=(190,230,210).
+    // With a last instead, its lower bound wins: (a,b,c)=(100,500,300).
+    c.summed(&terms(&[("a", 1), ("c", 1)]), 400, "fixed sum", &[])
+        .expect("stated");
+    add(&mut c, "a", "b", 40, "b farther right of a");
+    assert_eq!(
+        c.lowest(&names(&["a", "b", "c"]), false),
+        Ok(wide(&[("a", 190), ("b", 230), ("c", 210)]))
+    );
+    assert_eq!(
+        c.lowest(&names(&["b", "c", "a"]), false),
+        Ok(wide(&[("b", 500), ("c", 300), ("a", 100)]))
+    );
+}
+
+/// Enumerate the integral square directly, without reading production
+/// rows, evaluating their coefficients, or calling a solver for the oracle.
+fn small_pairs(radius: i64, holds: impl Fn(i64, i64) -> bool) -> Vec<(i64, i64)> {
+    let mut points = Vec::new();
+    for a in -radius..=radius {
+        for b in -radius..=radius {
+            if holds(a, b) {
+                points.push((a, b));
+            }
+        }
+    }
+    points
+}
+
+fn small_domain(grid: i64, radius: i64) -> Constraints<Native> {
+    let mut c = constraints(grid, &[]);
+    for name in ["a", "b"] {
+        add(&mut c, "$zero", name, -radius * grid, "lower");
+        add(&mut c, name, "$zero", -radius * grid, "upper");
+    }
+    c
+}
+
+fn coordinate(point: &[(String, i128)], name: &str) -> i128 {
+    point
+        .iter()
+        .find(|(n, _)| n == name)
+        .expect("a coordinate")
+        .1
+}
+
+/// Proof queries range over the whole feasible set, rather than the
+/// optimum alone. Opposite queries exercise both signs of the gap.
+fn assert_pair_bounds(c: &mut Constraints<Native>, points: &[(i64, i64)], grid: i64) {
+    let forward = points.iter().map(|&(a, b)| b - a).min().unwrap();
+    let reverse = points.iter().map(|&(a, b)| a - b).min().unwrap();
+    assert_eq!(c.bound("a", "b"), Ok(Some(i128::from(forward * grid))));
+    assert_eq!(c.bound("b", "a"), Ok(Some(i128::from(reverse * grid))));
+}
+
+#[test]
+fn bounded_difference_systems_match_their_enumerated_feasible_sets() {
+    for ab in -2..=2 {
+        for ba in -2..=2 {
+            let points = small_pairs(2, |a, b| b >= a + ab && a >= b + ba);
+            let mut c = small_domain(1, 2);
+            add(&mut c, "a", "b", ab, "a before b");
+            add(&mut c, "b", "a", ba, "b before a");
+            if points.is_empty() {
+                // ab+ba>0 would require 0>=ab+ba. Enumeration also
+                // accounts for the explicit finite windows.
+                assert!(
+                    matches!(c.solve(), Err(Error::Constraint { .. })),
+                    "{ab},{ba}"
+                );
+                continue;
+            }
+            let point = c.solve().expect("enumerated feasible system");
+            let a = coordinate(&point, "a");
+            let b = coordinate(&point, "b");
+            assert!(points.iter().any(|&(x, y)| (a, b) == (x.into(), y.into())));
+            // Difference constraints have simultaneous componentwise
+            // minima: they are closed under pointwise minimum.
+            assert_eq!(a, i128::from(points.iter().map(|p| p.0).min().unwrap()));
+            assert_eq!(b, i128::from(points.iter().map(|p| p.1).min().unwrap()));
+            assert_pair_bounds(&mut c, &points, 1);
+            // This path proof is an independent API from metric queries.
+            let paths = c.from_variable("a").expect("difference paths");
+            assert_eq!(
+                paths.get("b"),
+                Some(&i128::from(
+                    points.iter().map(|&(a, b)| b - a).min().unwrap()
+                ))
+            );
+        }
+    }
+}
+
+#[test]
+fn reflected_optima_and_clearances_match_integer_enumeration_on_both_grids() {
+    for grid in [1, 5] {
+        for total in -2..=2 {
+            for gap in 0..=2 {
+                let points = small_pairs(2, |a, b| a + b == total && b >= a + gap);
+                let mut c = small_domain(grid, 2);
+                add(&mut c, "a", "b", gap * grid, "ordered endpoints");
+                c.reflected(
+                    "a",
+                    "b",
+                    i128::from(total * grid),
+                    "counterparts",
+                    &[],
+                    &[],
+                    "",
+                )
+                .expect("integral reflection");
+                // Minimize the gap first, then graph-order a,b. For
+                // example total=0,gap=0 selects (0,0), whereas a first
+                // alone would select (-2,2). Enumeration states this
+                // objective without consulting the lowering's evaluator.
+                c.objective.insert(s("a"), -1);
+                c.objective.insert(s("b"), 1);
+                c.ties = names(&["a", "b"]);
+                let &(a, b) = points.iter().min_by_key(|&&(a, b)| (b - a, a, b)).unwrap();
+                let point = c.solve().expect("enumerated reflected system");
+                assert_eq!(
+                    (coordinate(&point, "a"), coordinate(&point, "b")),
+                    (i128::from(a * grid), i128::from(b * grid)),
+                    "grid={grid}, total={total}, gap={gap}"
+                );
+                assert_pair_bounds(&mut c, &points, grid);
+            }
+        }
+    }
+}
+
+#[test]
+fn a_reflected_pair_has_a_legal_point_without_a_guaranteed_side() {
+    let points = small_pairs(2, |a, b| a + b == 0);
+    let mut c = small_domain(5, 2);
+    c.reflected("a", "b", 0, "counterparts", &[], &[], "")
+        .unwrap();
+    let point = c.solve().expect("legal reflected pair");
+    // a's graph tie selects -2*5 and reflection gives b=2*5. But
+    // both (-2,2) and (2,-2) are feasible, so neither side is an order:
+    // min(b-a)=min(a-b)=-4 grid steps, or -20 nm.
+    assert_eq!(
+        (coordinate(&point, "a"), coordinate(&point, "b")),
+        (-10, 10)
+    );
+    assert_pair_bounds(&mut c, &points, 5);
+    assert_eq!(c.bound("a", "b"), Ok(Some(-20)));
+    assert_eq!(c.bound("b", "a"), Ok(Some(-20)));
+    // Two ordinary grid coordinates sum to a multiple of 5, never 3.
+    assert_eq!(
+        constraints(5, &[]).reflected("a", "b", 3, "off grid", &[], &[], ""),
+        Err(Error::held(Held::ReflectionGrid, "off grid"))
+    );
+}
+
+#[test]
+fn two_reflections_share_the_centre_that_the_first_pair_determines() {
+    let mut c = constraints(5, &[]);
+    for (name, value) in [("a", 0), ("b", 50), ("p", 10)] {
+        add(&mut c, "$zero", name, value, "fixed lower");
+        add(&mut c, name, "$zero", -value, "fixed upper");
+    }
+    c.reflected_about("a", "b", "m", "first pair", &[], "");
+    c.reflected_about("p", "q", "m", "second pair", &[], "");
+    let point = c.solve().expect("shared free centre");
+    // a+b=2m gives 0+50=2m, so m=25; p+q=2m gives q=50-10=40.
+    // Every value is a multiple of 5, hence this is an integral witness.
+    // The adjacent odd-grid contradiction is covered by
+    // a_contradiction_only_on_the_grid, including its rational witness.
+    assert_eq!((coordinate(&point, "m"), coordinate(&point, "q")), (25, 40));
+}
+
+#[test]
+fn a_reflected_absolute_gap_rounds_an_odd_lower_bound_up_to_even() {
+    let points = small_pairs(3, |a, b| a + b == 0 && b >= a + 3);
+    for grid in [1, 5] {
+        let mut c = small_domain(grid, 3);
+        add(&mut c, "a", "b", 3 * grid, "order");
+        c.reflected("a", "b", 0, "mirror", &[], &[], "").unwrap();
+        c.at_least_apart("gap", "a", "b", "reach", &[], "");
+        c.objective.insert(s("gap"), 1);
+        c.ties = names(&["a", "b"]);
+        // b=-a makes b-a=-2a even in grid units. The least even
+        // integer >=3 is 4, attained by (-2,2). In [-3,3], -2a>=3
+        // leaves a=-3 or -2, so the only other pair is (-3,3), gap 6.
+        // Minimizing a before the gap, or ignoring the gap objective,
+        // would choose (-3,3). Gap first must instead select (-2,2).
+        assert_eq!(points, [(-3, 3), (-2, 2)]);
+        let point = c.solve().expect("even gap");
+        assert_eq!(
+            (coordinate(&point, "a"), coordinate(&point, "b")),
+            (i128::from(-2 * grid), i128::from(2 * grid))
+        );
+        assert_eq!(
+            coordinate(&point, "b") - coordinate(&point, "a"),
+            i128::from(4 * grid)
+        );
+        assert_eq!(coordinate(&point, "gap"), i128::from(4 * grid));
+        assert_pair_bounds(&mut c, &points, grid);
+    }
+}
+
+#[test]
+fn a_signed_grid_solution_does_not_anchor_a_new_one_sided_coordinate() {
+    let mut c = constraints(5, &[]);
+    add(&mut c, "$zero", "a", -13, "low");
+    add(&mut c, "a", "$zero", -7, "high");
+    // -13<=a<=7: the least multiple of 5 is -10.
+    assert_eq!(
+        c.solve().expect("signed window"),
+        wide(&[("$zero", 0), ("a", -10)])
+    );
+    add(&mut c, "free", "a", 0, "one-sided bound");
+    // free<=a is only an upper bound. The previous point supplies no
+    // lower anchor for the new coordinate; inspect this second result.
+    assert_eq!(c.solve(), Err(Error::Unanchored(names(&["free"]))));
+}
+
+#[test]
+fn an_objectives_zero_cost_coordinate_still_gets_its_graph_tie() {
+    for bounded in [true, false] {
+        let mut c = constraints(1, &[]);
+        for name in ["v1", "v2", "v7"] {
+            add(&mut c, "$zero", name, 0, "after origin");
+        }
+        if bounded {
+            add(&mut c, "v7", "v0", 4, "v0 after v7");
+        }
+        for (a, b, gap) in [
+            ("v6", "v5", 3),
+            ("v6", "v3", -2),
+            ("v7", "v4", 1),
+            ("v4", "v7", -1),
+            ("v1", "v6", 5),
+            ("v0", "$zero", -50),
+        ] {
+            add(&mut c, a, b, gap, "wire relation");
+        }
+        c.reflected("v2", "v2", 0, "on axis", &[], &[], "").unwrap();
+        for (name, cost) in [
+            ("v0", 0),
+            ("v1", 1),
+            ("v2", 0),
+            ("v3", 1),
+            ("v4", 1),
+            ("v5", 1),
+            ("v6", 0),
+            ("v7", -1),
+        ] {
+            c.objective.insert(s(name), cost);
+        }
+        c.ties = names(&["v5", "v1", "v3", "v7", "v6", "v2", "v0", "v4"]);
+        // v4=v7+1 cancels v7's objective cost; v2=0. The remaining
+        // objective v1+v3+v5+1 >= v1+2v6+2 >= 3v1+12 is minimized
+        // at v1=0,v6=5,v3=3,v5=8. The ties then set v7=0,v4=1.
+        // v0 contributes no wire cost: its own tie must select 4 from
+        // [v7+4,50], or report a missing lower anchor without that row.
+        if bounded {
+            let point = c.solve().expect("zero-cost coordinate bounded");
+            for (name, value) in [
+                ("v0", 4),
+                ("v1", 0),
+                ("v2", 0),
+                ("v3", 3),
+                ("v4", 1),
+                ("v5", 8),
+                ("v6", 5),
+                ("v7", 0),
+            ] {
+                assert_eq!(coordinate(&point, name), value);
+            }
+        } else {
+            assert_eq!(c.solve(), Err(Error::Unanchored(names(&["v0"]))));
+        }
+    }
+}
+
+#[derive(Clone)]
+struct InfeasibleQuery;
+
+impl Solver for InfeasibleQuery {
+    fn minimize(
+        &mut self,
+        _rows: &cpsat::Rows<'_>,
+        _objective: &cpsat::Objective<'_>,
+        _hint: &[i64],
+        _budget: f64,
+    ) -> Result<cpsat::Solution, cpsat::Fault> {
+        Ok(cpsat::Solution {
+            outcome: cpsat::Outcome::Infeasible,
+            objective: 0,
+            point: Vec::new(),
+            work: 0.0,
+            conflicts: 0,
+        })
+    }
+
+    fn solve(
+        &mut self,
+        rows: &cpsat::Rows<'_>,
+        levels: &cpsat::Levels<'_>,
+        budget: f64,
+    ) -> Result<cpsat::Solved, cpsat::Fault> {
+        cpsat::solve(rows, levels, budget)
+    }
+
+    fn narrow(
+        &mut self,
+        _rows: &cpsat::Rows<'_>,
+        _budget: f64,
+    ) -> Result<cpsat::Conflict, cpsat::Fault> {
+        panic!("a solver fault must not be narrowed into a geometry conflict")
+    }
+}
+
+#[test]
+fn an_infeasible_clearance_query_after_a_feasible_solve_is_a_solver_fault() {
+    let mut c = Constraints::new(1, &[], InfeasibleQuery);
+    add(&mut c, "$zero", "a", 0, "a at least zero");
+    add(&mut c, "a", "b", 1, "b after a");
+    c.reflected("a", "b", 4, "about two", &[], &[], "").unwrap();
+    // a>=0,b>=a+1,a+b=4 leave exactly (0,4),(1,3). Graph-order a
+    // selects (0,4), an explicit feasible witness before the bad query.
+    let point = c.solve().expect("successful native solve");
+    assert_eq!((coordinate(&point, "a"), coordinate(&point, "b")), (0, 4));
+    // The injected minimum lies about this feasible set. The result must
+    // name the clearance query, and must not become a geometry conflict.
+    assert_eq!(
+        c.bound("a", "b"),
+        Err(Error::Fault(
+            "the metric solver called the clearance query b - a infeasible, though the chosen \
+         coordinates meet every row: a fault of the solver, not contradictory geometry"
+                .into()
+        ))
     );
 }
 
@@ -483,6 +851,9 @@ fn boxed(c: &mut Constraints<Native>, low: i64, high: i64) {
 
 #[test]
 fn the_solve_chooses_the_option_that_its_objective_and_ties_give() {
+    // The gate requires x<=-250 or x>=250. Minimize |x|, then x.
+    // [-100,1000] leaves only +250; [-1000,100] leaves only -250;
+    // [-1000,1000] permits both and the x tie selects -250.
     for (low, high, want) in [(-100, 1000, 250), (-1000, 100, -250), (-1000, 1000, -250)] {
         let mut c = constraints(5, &[]);
         boxed(&mut c, low, high);
@@ -599,6 +970,19 @@ fn freed_states_a_choice_whole_for_the_least_room() {
         "as far apart as placed",
     );
     assert_eq!(freed.choices.len(), 1);
+    // u>=50 and upper>=u+900 imply upper>=950. At that least room,
+    // u=50,t=410 satisfies t<=upper-10, as well as the replayed bound
+    // t>=300+110=410 from the placed alternative's pinned row. Keeping
+    // only that alternative at the free upper would instead require
+    // t>=upper+110>=1060, contradicting t<=1000.
+    assert_eq!(
+        freed.lowest(&names(&["$row.upper"]), false),
+        Ok(wide(&[("$row.upper", 950)]))
+    );
+    for (name, value) in [("u", 50), ("t", 410)] {
+        add(&mut freed, "$zero", name, value, "attaining lower");
+        add(&mut freed, name, "$zero", -value, "attaining upper");
+    }
     assert_eq!(
         freed.lowest(&names(&["$row.upper"]), false),
         Ok(wide(&[("$row.upper", 950)]))
@@ -620,7 +1004,9 @@ fn freed_states_a_choice_whole_for_the_least_room() {
 
 #[test]
 fn transient_rows_hold_in_the_solve_until_settled() {
-    let mut c = constraints(5, &[]);
+    let solver = Charged::default();
+    let budgets = Rc::clone(&solver.budgets);
+    let mut c = Constraints::new(5, &[], solver);
     add(&mut c, "$zero", "x", -1000, "x from -1000");
     add(&mut c, "x", "$zero", -1000, "x up to 1000");
     c.at_least_apart("length", "x", "$zero", "x's wire", &[], "");
@@ -635,18 +1021,106 @@ fn transient_rows_hold_in_the_solve_until_settled() {
         std::slice::from_ref(&side),
         &[],
     );
-    assert!(matches!(c.added().last(), Some(Added::AtLeastApart { .. })));
+    // Transient rows are in grid steps. With side=0 they give
+    // -300<=x<=-100; with side=1, 100<=x<=300. Thus in nm the
+    // nearest legal values are +/-500. |x| ties, then x selects -500.
     let point = c.solve().expect("solved");
+    assert!(point.contains(&(s("x"), -500)));
     let solved = c.settle(&point).expect("settled");
     assert!(solved.contains(&(s("x"), -500)));
-    assert!(!solved.iter().any(|(n, _)| *n == side));
-    assert!(c.auxiliary.is_empty());
-    assert!(!c.variables.contains(&side));
-    let left: Vec<&str> = c.sums().iter().map(|r| r.reason.as_str()).collect();
-    assert_eq!(left, ["x's wire", "x's wire"]);
-    // The next metric carries the work of the last on.
-    let carried = c.metric.as_ref().expect("a metric");
-    assert_eq!(carried.work.to_bits(), 0x3f17_fbc7_e52a_ac9a);
+    assert!(!solved.iter().any(|(name, _)| *name == side));
+    // Settling removes the transient restrictions: x=0 is now a legal
+    // half-box witness, with length=0. This is a result-level control
+    // for their removal, independent of auxiliary vectors or row layout.
+    let carried = c.metric.as_mut().expect("a metric");
+    assert_eq!(carried.work, Charged::WORK);
+    // One solve plus eleven witness queries spends 12*8.5=102 units;
+    // another query crosses the carried 110 budget to 13*8.5=110.5.
+    // Without carry, that last query would still succeed at 12*8.5.
+    // The retained absolute-gap rows mean length>=|x| in grid units:
+    // equality is legal at either sign, one step less is illegal.
+    let witnesses = [
+        (0, 0, true),
+        (100, 100, true),
+        (-100, 100, true),
+        (100, 99, false),
+        (-100, 99, false),
+        (0, -1, false),
+    ]
+    .into_iter()
+    .chain(std::iter::repeat_n((0, 0, true), 5));
+    for (n, (x, length, expected)) in witnesses.enumerate() {
+        assert_eq!(
+            carried.anchored(&wide(&[("x", x), ("length", length)])),
+            Ok(expected)
+        );
+        assert_eq!(carried.work, (n + 2) as f64 * Charged::WORK);
+    }
+    assert_eq!(
+        carried.anchored(&wide(&[("x", 0)])),
+        Err(Error::OutOfBudget)
+    );
+    assert_eq!(carried.work, 13.0 * Charged::WORK);
+    assert_eq!(
+        carried.anchored(&wide(&[("x", 0)])),
+        Err(Error::OutOfBudget)
+    );
+    // Each actual native call must receive the remaining cumulative
+    // budget, including the first query of the rebuilt metric.
+    let received = budgets.borrow();
+    assert_eq!(received.len(), 13);
+    for (n, &budget) in received.iter().enumerate() {
+        assert_eq!(budget, 110.0 - n as f64 * Charged::WORK);
+    }
+}
+
+/// Keep native geometry answers but supply simple work charges, so a
+/// carry regression is independent of the solver's precise search work.
+#[derive(Clone, Default)]
+struct Charged {
+    budgets: Rc<RefCell<Vec<f64>>>,
+}
+
+impl Charged {
+    const WORK: f64 = 8.5;
+}
+
+impl Solver for Charged {
+    fn minimize(
+        &mut self,
+        rows: &cpsat::Rows<'_>,
+        objective: &cpsat::Objective<'_>,
+        hint: &[i64],
+        budget: f64,
+    ) -> Result<cpsat::Solution, cpsat::Fault> {
+        self.budgets.borrow_mut().push(budget);
+        let mut result = cpsat::minimize(rows, objective, hint, budget)?;
+        result.work = Self::WORK;
+        if budget <= Self::WORK {
+            result.outcome = cpsat::Outcome::Budget;
+        }
+        Ok(result)
+    }
+
+    fn solve(
+        &mut self,
+        rows: &cpsat::Rows<'_>,
+        levels: &cpsat::Levels<'_>,
+        budget: f64,
+    ) -> Result<cpsat::Solved, cpsat::Fault> {
+        self.budgets.borrow_mut().push(budget);
+        let mut result = cpsat::solve(rows, levels, budget)?;
+        result.work = Self::WORK;
+        Ok(result)
+    }
+
+    fn narrow(
+        &mut self,
+        _rows: &cpsat::Rows<'_>,
+        _budget: f64,
+    ) -> Result<cpsat::Conflict, cpsat::Fault> {
+        panic!("these explicitly feasible rows need no conflict narrowing")
+    }
 }
 
 #[test]

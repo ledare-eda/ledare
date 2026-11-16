@@ -274,6 +274,9 @@ fn a_budget_that_is_gone_solves_nothing() {
 
 #[test]
 fn a_hint_gives_the_same_optimum() {
+    // 3<=x<=10 and y>=x+2 imply y>=5. The witness (3,5) attains
+    // that lower bound. Hints (10,20) and (3,5) are both feasible;
+    // even the worse one must leave the optimum unchanged.
     let arrays = rows(
         &[
             (&[(0, 1)], Some(3), Some(10)),
@@ -284,7 +287,9 @@ fn a_hint_gives_the_same_optimum() {
     );
     for hint in [&[][..], &[10, 20], &[3, 5]] {
         let solution = minimized(&arrays, &[(1, 1)], hint, 20.0).unwrap();
+        assert_eq!(solution.outcome, Outcome::Optimal, "{hint:?}");
         assert_eq!(solution.objective, 5, "{hint:?}");
+        assert_eq!(solution.point, [3, 5], "{hint:?}");
     }
 }
 
