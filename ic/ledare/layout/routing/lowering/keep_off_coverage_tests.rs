@@ -308,6 +308,19 @@ fn a_post_solve_fill_may_touch_a_kept_off_gate_but_may_not_overlap_it() {
         &[],
     )
     .unwrap();
+    // A via1 cut over the whole of M1's gate is no metal over it: the
+    // check counts the layers that the matching test counts as covering
+    // a gate (`COVERING`, li, m1 to m5 and capm), and a cut layer is none
+    // of them, so the cut is accepted where m1 a nm into the gate is not.
+    check_kept_off(
+        &gates,
+        &[(
+            "$pad_join:a".into(),
+            Shape::new("via1", gates[0].channel, "x"),
+        )],
+        &[],
+    )
+    .unwrap();
     let text = refused_text(check_kept_off(&gates, &[fill(499)], &[]));
     assert!(text.contains("fill (m1, x)"), "{text}");
     assert!(text.contains("stands over M1's gate"), "{text}");

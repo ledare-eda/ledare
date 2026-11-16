@@ -20,7 +20,7 @@ from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.layout import Layout, Routed, Snapshot, row, tap
 from ic.ledare.layout.routing import graph as core
 from ic.ledare.layout.routing.lowered import DrawnGraph
-from ic.ledare.layout.routing.lowering import Lack, Unproven, graph_rows, open_orders
+from ic.ledare.layout.routing.lowering import Lack, Unproven
 from ic.ledare.layout.routing.lowering.failures import Unseparated
 from ic.ledare.layout.routing.orders import SpatialOrder
 from ic.ledare.layout.routing.pictures import (
@@ -163,39 +163,11 @@ def unproven(*layers: str) -> Unproven:
 
 
 class CompletionTest(unittest.TestCase):
-    """The orders that the lowering's solve may take where the proof lacks
-    separations, by the IR's rule (`order_options`): every relation of the
-    two, by line first, each on the layer of the proof's two shapes; and
-    draw, which lowers once."""
-
-    def options(self, first: str, second: str) -> list[SpatialOrder]:
-        layout, native = placed("MA MB")
-        expansion = expand(parse(ACCESSES), native, name="t")
-        return list(
-            open_orders.order_options(
-                layout.tech,
-                graph_rows.joined_of(expansion.graph),
-                Lack(OUTP, first, VSS, second),
-            )
-        )
-
-    def test_every_relation_is_on_the_layer_of_the_two_shapes(self) -> None:
-        orders = self.options("m2", "m2")
-        self.assertEqual(
-            [(o.direction, o.items) for o in orders],
-            [
-                ("bottom_to_top", (VSS, OUTP)),
-                ("bottom_to_top", (OUTP, VSS)),
-                ("left_to_right", (OUTP, VSS)),
-                ("left_to_right", (VSS, OUTP)),
-            ],
-        )
-        self.assertEqual({o.layers for o in orders}, {("m2",)})
-        # A cut's order keeps apart the pads that enclose it, too.
-        orders = self.options("via1", "via1")
-        self.assertEqual({o.layers for o in orders}, {("via1", "m1", "m2")})
-        # Shapes on two layers need every layer.
-        self.assertEqual({o.layers for o in self.options("m2", "via1")}, {()})
+    """What draw does with the orders that the lowering's solve may take
+    where the proof lacks separations: it lowers once, raising a lack that
+    the lowering leaves, and the orders that the lowering took are the
+    layout's. The relations offered, each on the layer of the proof's two
+    shapes, are the crate `open_orders`' tests'."""
 
     def test_a_lack_that_the_lowering_leaves_is_raised(self) -> None:
         # The lowering's proof lacks two apart that its solve couldn't

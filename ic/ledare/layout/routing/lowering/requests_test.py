@@ -1,4 +1,4 @@
-"""Tests the lowering's two requests (`passes.first`, `passes.drawing`;
+"""Tests the lowering's two requests (`lowered.first`, `lowered.drawing`;
 decisions/authored_routing.md, "The lowering is a pure function from data to
 data, ..."): where the solve moves the native rows, the first request
 returns its decision as values (`Decision`), which, built again field by
@@ -22,19 +22,13 @@ The rows that a request holds are the lowering's own (`lowered.rows_of`):
 what the lowering reads of the placement's, field by field, as values that
 hold nothing of the placement's, their objects records with the role and
 the net that the graph's order read from their names before (`Object`).
-Each pass gives the lowering whether it completes the orders that the graph
-leaves open: the first request's single-cut and decide passes complete
-them, and the room's single-cut pass, built once through its completion to
-find how its solve holds the stated orders, is built again before it, with
-them so held; the draw pass, the crossings' discovery and the constraints
-built again for the room complete none. They complete by the rule that the
-request names, which the caller's side fills (`lowered.RULE`)."""
+A request names the order completion's rule, which the caller's side
+fills (`lowered.RULE`)."""
 
 from __future__ import annotations
 
 import copy
 import dataclasses
-import inspect
 import itertools
 import os
 import subprocess
@@ -50,17 +44,14 @@ from ic.ledare import units
 from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.layout import (
-    Alike,
     Layout,
     LayoutError,
     NativeRows,
     Routed,
     Snapshot,
-    alike,
     auto,
     frame,
     order,
-    resistors,
     row,
     single_cuts,
     tap,
@@ -70,18 +61,10 @@ from ic.ledare.layout.routing import lowered
 from ic.ledare.layout.routing.lowered import DrawnGraph, objects_of
 from ic.ledare.layout.routing.lowering import (
     Object,
-    assembly,
-    graph_order,
-    graph_rows,
-    least_gaps,
     lowering_pb2,
     messages,
-    open_orders,
-    passes,
-    row_places,
 )
-from ic.ledare.layout.routing.lowering.metric import Conflict, ConstraintError, Room
-from ic.ledare.layout.routing.lowering.open_orders import Completion
+from ic.ledare.layout.routing.lowering.metric import ConstraintError, Room
 from ic.ledare.layout.routing.lowering.request import Drawing, Request, RoomRequest
 from ic.ledare.layout.routing.lowering.results import (
     Clusters,
@@ -89,14 +72,11 @@ from ic.ledare.layout.routing.lowering.results import (
     Discovery,
     Drawn,
     Found,
-    Joined,
-    Lack,
 )
 from ic.ledare.layout.routing.orders import SpatialOrder
 from ic.ledare.layout.routing.pictures import fixture_goldens
 from ic.ledare.layout.rows.placed import Gap
 from ic.ledare.layout.statements import Ordered
-from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdks
 from ic.ledare.schematic.intents import moderate_match
 from ic.ledare.schematic.schematic import Block, Netlist, ground, inout
@@ -331,7 +311,7 @@ def _drawing_message(given: _Lowering) -> lowering_pb2.Drawing:
     """``given``'s drawing request as its message: its first request, the
     decision that this returns, and the rows placed at its gaps."""
     request = lowered.request_of(given.snapshot, given.graph, given.pins, given.objects)
-    decision = passes.first(request)
+    decision = lowered.first(request)
     assert isinstance(decision, Decision)
     placed = given.snapshot.widened(decision.gaps, decision.apart)
     assert placed.native_rows is not None
@@ -377,7 +357,7 @@ class RequestsTest(unittest.TestCase):
             given.objects,
         )
         request = lowered.request_of(*arguments)
-        decision = passes.first(request)
+        decision = lowered.first(request)
         assert isinstance(decision, Decision)
         again = _rebuilt(decision)
         self.assertEqual(again, decision)
@@ -395,7 +375,7 @@ class RequestsTest(unittest.TestCase):
         through = messages.drawing_of_message(messages.message_of(drawing))
         self.assertEqual(through, drawing)
         self.assertEqual(messages.message_of(through), messages.message_of(drawing))
-        drawn = lowered._drawn_graph(passes.drawing(through), placed)
+        drawn = lowered._drawn_graph(lowered.drawing(through), placed)
         by_lower = lowered.lower(*arguments)
         self.assertEqual(drawn, by_lower)
         self.assertEqual(_routed(drawn), _routed(by_lower))
@@ -488,7 +468,7 @@ class RequestsTest(unittest.TestCase):
                 both(lambda r: r.align.rows.rows.append("gone")),
             ),
             # A decision's members that name the graph's vias, however they
-            # fall among its choices (passes._members_checked).
+            # fall among its choices, as the drawing checks its members.
             ("a member twice in its choice", twice),
             ("a via of two choices", in_two),
             (
@@ -504,55 +484,28 @@ class RequestsTest(unittest.TestCase):
                 message = _edited(written, edit)
                 decoded = messages.drawing_of_message(message)
                 self.assertEqual(messages.message_of(decoded), message)
-                self.assertIsInstance(passes.drawing(decoded), Drawn)
-        # The drawing request pins the rows (`free_gaps`), so that it reads
-        # neither the steps nor the stated gaps: those two edits through the
-        # first request too, which reaches the reader of each.
-        for name, edit, reader, reads in (
-            (
-                "a step's row that names none",
-                both(stepped),
-                "_stepped_limits",
-                lambda args: any(s.row == "gone" for s in args[1].stepped),
-            ),
-            (
-                "no gap stated",
-                both(lambda r: r.ClearField("stated")),
-                "_stated_gaps",
-                lambda args: not args[1].stated and not args[3],
-            ),
+                self.assertIsInstance(lowered.drawing(decoded), Drawn)
+        # The drawing request pins the rows, so that it reads neither the
+        # steps nor the stated gaps: those two edits through the first
+        # request too, which reads each. A step whose row names none limits
+        # nothing, so the first request decides or draws; with no gap
+        # stated, every gap is pinned as placed, where the track doesn't fit.
+        for name, edit in (
+            ("a step's row that names none", both(stepped)),
+            ("no gap stated", both(lambda r: r.ClearField("stated"))),
         ):
             with self.subTest(name, request="first"):
                 first = messages.drawing_of_message(_edited(written, edit)).first
-                calls: list[tuple[Any, ...]] = []
-                read = getattr(row_places, reader)
-
-                def counted(
-                    *args: Any,
-                    read: Callable[..., Any] = read,
-                    calls: list[tuple[Any, ...]] = calls,
-                ) -> Any:
-                    calls.append(args)
-                    return read(*args)
-
-                with mock.patch.object(row_places, reader, counted):
-                    try:
-                        found: object = passes.first(first)
-                    except ConstraintError as error:
-                        # With no gap stated, every gap is pinned as placed,
-                        # where the track doesn't fit.
-                        found = error
-                self.assertTrue(any(reads(a) for a in calls), reader)
                 if name == "no gap stated":
-                    assert isinstance(found, ConstraintError)
-                    self.assertIn("as placed, pinned", str(found))
+                    with self.assertRaisesRegex(ConstraintError, "as placed, pinned"):
+                        lowered.first(first)
                 else:
-                    self.assertIsInstance(found, (Decision, Drawn))
+                    self.assertIsInstance(lowered.first(first), (Decision, Drawn))
 
     def test_a_member_that_names_no_via_is_refused(self) -> None:
         # A decision's choice whose member names no via of the graph, but no
         # node, a pin or a segment, which the draw pass read as a via's, a
-        # KeyError (passes._members_checked), on STACKED's on the rows.
+        # KeyError, on STACKED's on the rows.
         layout, native = _rows()
         written = _drawing_message(_on(layout, native, STACKED, VIAS_PINS))
         first = written.decision.choices[0].name
@@ -566,77 +519,28 @@ class RequestsTest(unittest.TestCase):
                 )
                 decoded = messages.drawing_of_message(message)
                 with self.assertRaises(LayoutError) as raised:
-                    passes.drawing(decoded)
+                    lowered.drawing(decoded)
                 self.assertEqual(
                     str(raised.exception),
                     f"{decoded.first.circuit.name}: the decision's choice {first!r} "
                     f"has member {member!r}, which names no via of the graph",
                 )
 
-    def test_the_completion_reads_the_graph_s_joins(self) -> None:
-        # The relations that the order completion offers are given the vias
-        # whose pads the graph's segments and tracks join (`Read.joined`),
-        # not the picture's: on the landings fixture TRACK on gf180mcuD, the
-        # two landings on the tail's track among them, and the collector's
-        # vias that its bus joins, as `graph_rows.joined_of` reads them.
-        given = _picture("landings", "track", "gf180mcuD")
-        offered = open_orders.order_options
-        seen: list[Joined] = []
-
-        def relations(
-            tech: Tech, joined: Joined, lack: Lack, *, completion: Completion
-        ) -> tuple[SpatialOrder, ...]:
-            seen.append(joined)
-            return offered(tech, joined, lack, completion=completion)
-
-        request = lowered.request_of(
-            given.snapshot, given.graph, given.pins, given.objects
-        )
-        with mock.patch.object(open_orders, "order_options", relations):
-            passes.first(request)
-        expected = graph_rows.joined_of(given.graph)
-        self.assertEqual(
-            expected[frozenset(("landing.L.tail+1", "landing.R.tail+1"))],
-            frozenset({"m2"}),
-        )
-        self.assertTrue(seen)
-        for joined in seen:
-            self.assertEqual(dict(joined), expected)
-
     def test_the_completion_takes_the_rule_that_the_request_names(self) -> None:
         # The landings fixture TRACK on gf180mcuD, whose completion offers
         # relations: the caller's side names the IR's rule in its request
         # (`lowered.RULE`), or the rule reversed where a test patches it, as
-        # the soundness test does, and every option that the completion
-        # offers is by the rule that the request names: the relations that
-        # the IR's rule offers the pair, in its order or reversed.
+        # the soundness test does, and the program lowers the request under
+        # it. That the completion offers the relations in the rule's order
+        # is PathsTest's `test_the_reversed_rule_reverses_a_readable_pair_of_tracks`.
         given = _picture("landings", "track", "gf180mcuD")
-        offered = open_orders.order_options
-        # Each call's rule, the options that it offered, and the IR's.
-        Offered = tuple[SpatialOrder, ...]
-        seen: list[tuple[Completion, Offered, Offered]] = []
-
-        def relations(
-            tech: Tech, joined: Joined, lack: Lack, *, completion: Completion
-        ) -> tuple[SpatialOrder, ...]:
-            options = offered(tech, joined, lack, completion=completion)
-            seen.append((completion, options, offered(tech, joined, lack)))
-            return options
-
         arguments = (given.snapshot, given.graph, given.pins, given.objects)
         for rule in ("rule", "reversed"):
             with self.subTest(rule=rule):
                 with mock.patch.object(lowered, "RULE", rule):
                     request = lowered.request_of(*arguments)
                 self.assertEqual(request.completion, rule)
-                seen.clear()
-                with mock.patch.object(open_orders, "order_options", relations):
-                    passes.first(request)
-                self.assertTrue(seen)
-                for completion, options, ir in seen:
-                    self.assertIs(completion, open_orders.RULES[rule])
-                    self.assertGreater(len(ir), 1)
-                    self.assertEqual(options, ir if rule == "rule" else ir[::-1])
+                self.assertIsInstance(lowered.first(request), (Drawn, Decision))
 
     def test_a_decision_built_again_draws_the_rows_cell(self) -> None:
         layout, native = _rows()
@@ -722,7 +626,7 @@ class RequestsTest(unittest.TestCase):
         given = _picture("widths", "neighbours", "gf180mcuD")
         arguments = (given.snapshot, given.graph, given.pins, given.objects)
         request = lowered.request_of(*arguments)
-        first = passes.first(request)
+        first = lowered.first(request)
         assert isinstance(first, Decision)
         drawn = lowered.lower(*arguments)
         via, landing = "switch.g.gate.collect.via0", "vss.landing"
@@ -789,7 +693,7 @@ class RequestsTest(unittest.TestCase):
         request = lowered.request_of(
             given.snapshot, given.graph, given.pins, given.objects
         )
-        drawn = passes.first(request)
+        drawn = lowered.first(request)
         assert isinstance(drawn, Drawn)
         found = drawn.discovery.passes
         self.assertEqual(
@@ -828,14 +732,14 @@ class RequestsTest(unittest.TestCase):
         # The rows pinned where the track fits: no decision, and the first
         # request draws what `lower` draws.
         layout, native = _rows()
-        decision = passes.first(
+        decision = lowered.first(
             lowered.request_of(layout.snapshot(), ROWS, ROWS_PINS, objects_of(native))
         )
         assert isinstance(decision, Decision)
         at, placed = _rows(decision.gaps[0])
         snapshot = at.snapshot()
         lowering = (snapshot, ROWS, ROWS_PINS, objects_of(placed))
-        drawn = passes.first(lowered.request_of(*lowering))
+        drawn = lowered.first(lowered.request_of(*lowering))
         assert isinstance(drawn, Drawn)
         self.assertEqual(
             lowered._drawn_graph(drawn, snapshot), lowered.lower(*lowering)
@@ -1236,155 +1140,6 @@ class PathsTest(unittest.TestCase):
         )
 
 
-class _Stop(Exception):
-    """Stops a pass where it lowers (`_passes`)."""
-
-
-def _pass(called: Mapping[str, Any]) -> str:
-    """The pass that a call of `assembly.lower` with the arguments
-    ``called`` is: the single-cut pass (``dry``), the decide pass
-    (``free_gaps``), the draw pass (``drawing``), or the constraints built
-    alone (``build_only``), "built", which the room reads; the room's
-    single-cut pass built on through its completion, to find how it holds
-    the orders that the layout states (``holding`` None), "completed"."""
-    if called["drawing"]:
-        return "draw"
-    kind = "single-cut" if called["dry"] else "decide" if called["free_gaps"] else ""
-    if called["build_only"]:
-        if called["completing"] and called["holding"] is None:
-            return f"{kind}, completed"
-        return f"{kind}, built" if kind else "built"
-    return kind
-
-
-def _passes(run: Callable[[], object], count: int) -> list[tuple[str, bool]]:
-    """The first ``count`` passes that ``run`` lowers (`assembly.lower`),
-    each with whether it completes the orders that the graph leaves open,
-    its ``completing`` as the lowering takes it, its default too: those
-    before the last lowered, and the last stopped where it lowers."""
-    lower = assembly.lower
-    signature = inspect.signature(lower)
-    found: list[tuple[str, bool]] = []
-
-    def lowering(*args: Any, **kwargs: Any) -> Any:
-        bound = signature.bind(*args, **kwargs)
-        bound.apply_defaults()
-        found.append((_pass(bound.arguments), bound.arguments["completing"]))
-        if len(found) == count:
-            raise _Stop
-        return lower(*args, **kwargs)
-
-    with mock.patch.object(assembly, "lower", lowering):
-        try:
-            run()
-        except _Stop:
-            pass
-    return found
-
-
-class CompletingTest(unittest.TestCase):
-    def test_each_pass_completes_as_decided(self) -> None:
-        # Which passes complete the orders that the graph leaves open
-        # (decisions/authored_routing.md, "A picture's layout completes its
-        # orders in the lowering's solve, ..."), by the flag that each gives
-        # the lowering, each pass stopped where it lowers, the passes before
-        # it lowered: the rows' track on gf180mcuD, the rows' gap auto, and
-        # the vias' at a pinned gap where the track fits, whose decide pass
-        # leaves the rows where they stand, so that the first request draws.
-        # The room's single-cut pass is built once on through its
-        # completion, to find how its solve holds the orders that the layout
-        # states, and again before it, with them so held (room_of_test.py's
-        # `test_the_room_holds_a_stated_order_as_the_draw_pass_holds_it`).
-        layout, native = _rows()
-        request = lowered.request_of(
-            layout.snapshot(), ROWS, ROWS_PINS, objects_of(native)
-        )
-        at, placed = _rows(10000)
-        pinned = lowered.request_of(at.snapshot(), VIAS, VIAS_PINS, objects_of(placed))
-        decision = Decision(
-            chosen={},
-            offsets={},
-            gaps=(),
-            orders=(),
-            apart=(),
-            clusters=Clusters(),
-            crossings=frozenset(),
-            choices=(),
-            targets={},
-            stated=frozenset(),
-        )
-        assert request.placed.native_rows is not None
-        drawing = Drawing(
-            request,
-            decision,
-            request.placed.native_rows,
-            request.placed.shapes,
-            request.placed.extent,
-        )
-        conflict = Conflict((), 5, None, 0)
-        room = RoomRequest(request, conflict, (), frozenset())
-        frames, beside = _frames()
-        frames_room = RoomRequest(
-            lowered.request_of(
-                frames.snapshot(), FRAMES, FRAMES_PINS, objects_of(beside)
-            ),
-            conflict,
-            FRAMES.orders,
-            frozenset(),
-        )
-        cases: tuple[tuple[str, Callable[[], object], list[tuple[str, bool]]], ...] = (
-            (
-                "the first request",
-                lambda: passes.first(pinned),
-                [("single-cut", True), ("decide", True), ("draw", False)],
-            ),
-            ("the drawing request", lambda: passes.drawing(drawing), [("draw", False)]),
-            (
-                "the room",
-                lambda: passes.room_of(room),
-                [("single-cut, completed", True), ("single-cut, built", True)],
-            ),
-            (
-                "the room of frames side by side",
-                lambda: passes.room_of(frames_room),
-                [
-                    ("single-cut, completed", True),
-                    ("single-cut, built", True),
-                    ("built", False),
-                ],
-            ),
-            (
-                "the room needed",
-                lambda: passes.needed_room(request),
-                [
-                    ("single-cut", False),
-                    ("decide, built", False),
-                    ("built", False),
-                ],
-            ),
-        )
-        for name, run, expected in cases:
-            with self.subTest(name):
-                self.assertEqual(_passes(run, len(expected)), expected)
-
-    def test_the_passes_that_complete_report_their_candidates(self) -> None:
-        # The vias' at a pinned gap, which the first request draws: of its
-        # passes, those that complete the orders that the graph leaves open,
-        # the single-cut and decide passes, report their orders' candidates
-        # in its discovery, in order; the draw pass, which completes none,
-        # reports nothing.
-        at, placed = _rows(10000)
-        pinned = lowered.request_of(at.snapshot(), VIAS, VIAS_PINS, objects_of(placed))
-        flags = _passes(lambda: passes.first(pinned), 3)
-        self.assertEqual([completing for _, completing in flags], [True, True, False])
-        drawn = passes.first(pinned)
-        assert isinstance(drawn, Drawn)
-        self.assertEqual(
-            [f.candidates is not None for f in drawn.discovery.passes],
-            [completing for _, completing in flags if completing],
-        )
-
-
 def _parsed(native: NativeRows, name: str) -> tuple[str | None, str]:
     """The role and the net of the placement's object ``name`` as the
     graph's order parsed them from the name before the records
@@ -1426,24 +1181,6 @@ def _held(value: object, path: str = "rows") -> list[str]:
             for w in _held(getattr(value, f.name), f"{path}.{f.name}")
         ]
     return [f"{path}: {type(value).__name__}"]
-
-
-class AlikeTest(unittest.TestCase):
-    def test_the_request_holds_the_gaps_that_the_layout_states_equal(self) -> None:
-        # The gaps of a statement of gaps held equal, by their two rows, as
-        # the request's rows place them (`Rows.adjacent`), in the order
-        # stated; a gap that isn't two adjacent rows of one frame refused.
-        layout, native = _rows()
-        layout.state(alike(("lower", "vss"), ("upper", "lower"), why="the test"))
-        request = lowered.request_of(layout.snapshot(), ROWS, ROWS_PINS)
-        self.assertEqual(
-            least_gaps.stated_alike(request.placed.native_rows, request.stated),
-            ((1, 0),),
-        )
-        wrong = Alike((("upper", "lower"), ("upper", "vss")), "the test")
-        with self.assertRaisesRegex(LayoutError, "upper and vss aren't two adjacent"):
-            least_gaps.stated_alike(request.placed.native_rows, (wrong,))
-        self.assertEqual(least_gaps.stated_alike(None, (wrong,)), ())
 
 
 class RowsOfTest(unittest.TestCase):
@@ -1570,31 +1307,6 @@ class RowsOfTest(unittest.TestCase):
                     roles.add(o.role)
         # Every role, and none that the parse left out.
         self.assertEqual(roles, {"bound", "rail", "metal", "support"})
-
-    def test_a_box_of_a_dotted_nets_metal_is_keyed_by_its_net(self) -> None:
-        # Net names may hold dots (circuit/validate.py). R1 from a.b to z
-        # and R2 from z to a.b, in one row: its boxes of a.b's m1 and of
-        # z's are one rectangle, which their nets' places in the
-        # schematic's nets order. The graph's order keys each by its whole
-        # net's place (`graph_order.places`), never by a part of a name
-        # after its last dot, here b, which is no net.
-        pdk = pdks.load("gf180mcuD")
-        unit = pdk.resistor_class("poly_high").resistor(l=units.um(2))
-        netlist = Netlist()
-        netlist.add("R1", unit, a="a.b", b="z", body="vss")
-        netlist.add("R2", unit, a="z", b="a.b", body="vss")
-        ports = [inout("a.b"), inout("z"), ground("vss")]
-        layout = Layout(netlist.build("dotted", ports), pdk)
-        native = layout.place_rows(resistors("R1 R2", name="loads"))
-        graph = core.Graph((), ())
-        request = lowered.request_of(
-            layout.snapshot(), graph, native.pins, objects_of(native)
-        )
-        places = graph_order.places(request, graph, tech=layout.tech)
-        dotted, other = places.native["metal.loads.a.b"], places.native["metal.loads.z"]
-        self.assertEqual(dotted[:3], other[:3])
-        self.assertNotIn("b", places.nets)
-        self.assertEqual((dotted[3], other[3]), (places.nets["a.b"], places.nets["z"]))
 
     def test_the_rows_hold_nothing_of_the_placements(self) -> None:
         # Every part of the rows is frozen, and no mapping is the

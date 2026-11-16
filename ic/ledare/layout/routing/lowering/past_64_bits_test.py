@@ -27,7 +27,7 @@ from ic.ledare.layout import cell_pb2
 from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.errors import LayoutError
 from ic.ledare.layout.geometry import Rect
-from ic.ledare.layout.routing import graph_pb2
+from ic.ledare.layout.routing import graph_pb2, lowered
 from ic.ledare.layout.routing.graph import Graph, NativeAccess, Pin, Segment, Via
 from ic.ledare.layout.routing.lowering import (
     array_rule,
@@ -35,7 +35,6 @@ from ic.ledare.layout.routing.lowering import (
     graph_footprints,
     graph_rows,
     least_gaps,
-    lower,
     lowering_pb2,
     messages,
     placing,
@@ -124,7 +123,7 @@ class ReviewTest(unittest.TestCase):
     def test_an_order_held_whatever_the_coordinates_is_refused(self) -> None:
         # Its distance, 4005 nm past -2^64, the Python dropped, as both
         # objects are fixed, and the Rust narrowed: refused in both.
-        result = lower.lowered(_orders("A", "B"))
+        result = lowered.result_of(_orders("A", "B"))
         self.assertEqual(result.failure.refused.kind, lowering_pb2.Refused.REQUEST)
         # A's right edge and the grid's space less B's left edge, rounded up
         # to the grid.
@@ -137,7 +136,7 @@ class ReviewTest(unittest.TestCase):
         )
 
     def test_an_order_that_cant_hold_is_refused(self) -> None:
-        result = lower.lowered(_orders("B", "A"))
+        result = lowered.result_of(_orders("B", "A"))
         self.assertEqual(result.failure.refused.kind, lowering_pb2.Refused.REQUEST)
         distance = (MOST - 999) + 5 - (LEAST + 1000)
         self.assertEqual(
@@ -687,7 +686,7 @@ class FramesTest(unittest.TestCase):
                 "which the rules take a coordinate",
             ),
         ):
-            result = lower.lowered(_frames_request(rows))
+            result = lowered.result_of(_frames_request(rows))
             self.assertEqual(result.failure.refused.kind, lowering_pb2.Refused.REQUEST)
             self.assertEqual(result.failure.refused.text, said)
 
@@ -1078,7 +1077,9 @@ class FillsAndProofTest(unittest.TestCase):
                 )
                 message = _tall_request(height, transposed)
                 with self.subTest(height=height, transposed=transposed):
-                    first = lower.lowered(lowering_pb2.LoweringRequest(first=message))
+                    first = lowered.result_of(
+                        lowering_pb2.LoweringRequest(first=message)
+                    )
                     self.assertEqual(
                         first.failure.refused.kind, lowering_pb2.Refused.REQUEST
                     )
@@ -1087,7 +1088,7 @@ class FillsAndProofTest(unittest.TestCase):
                         f"m1 (x): {wire}, with the rules' 140 nm around it, past the 32 "
                         "bits in which the decks take a coordinate",
                     )
-                    room = lower.lowered(
+                    room = lowered.result_of(
                         lowering_pb2.LoweringRequest(needed_room=message)
                     )
                     self.assertTrue(room.no_room)

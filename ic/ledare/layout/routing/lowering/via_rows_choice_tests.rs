@@ -155,14 +155,61 @@ fn a_joint_site_counts_groups_before_statements_split_their_choices() {
     let Err(Error::Layout(text)) = free_picks(&choices, "run") else {
         panic!("five independent groups exceed the limit");
     };
-    assert!(text.contains("pads of 5 groups' vias meet here"));
-    assert!(text.contains("243 combinations of their ways, more than 81"));
-    for i in 0..4 {
-        assert!(text.contains(&format!("v{i}, w{i} (x, y, one cut)")));
-    }
-    assert!(text.contains("v4, w4, x4 (x, y, one cut)"));
-    assert!(text.contains("whatever is stated"));
-    assert!(text.contains("draw fewer vias' pads here, of fewer groups"));
+    // The refusal names the groups in the order of their first choices:
+    // v0 to v3, then the group that v4 keys. Each is named by the vias of
+    // all its choices, in turn, and by the ways that its picks read of its
+    // first choice. The split's three choices have every way, so they meet
+    // at each of them, whatever their statements leave out: x, y and one
+    // cut. Before the solve, statements narrow nothing, so the remedy is to
+    // draw fewer groups' pads, not to state rooms, which site_picks' kept
+    // refusal suggests. The bound is the one "before the solve", which
+    // site_picks' refusal ("whose bound couples") doesn't say.
+    let each = (0..4)
+        .map(|i| format!("v{i}, w{i} (x, y, one cut)"))
+        .chain(["v4, w4, x4 (x, y, one cut)".to_string()])
+        .collect::<Vec<_>>()
+        .join("; ");
+    assert_eq!(
+        text,
+        format!(
+            "run: the pads of 5 groups' vias meet here, whose bound before the solve couples 243 combinations of their ways, more than 81: {each}; the bound reads every way of each group, whatever is stated, so draw fewer vias' pads here, of fewer groups"
+        )
+    );
+}
+
+#[test]
+fn a_free_group_whose_choices_share_no_way_reads_each_combination_of_their_own() {
+    // va and vb form one group without statements (both free "va"). The
+    // draw pass left each choice at the ways it took: va at x or y, vb at
+    // one cut. No way is common to both, so the group can't read them at
+    // one way alike. It reads each combination of their own options
+    // instead: va's option 0 (x) or 1 (y), each with vb's option 0 (one
+    // cut), the last choice varying fastest. That gives [va:0, vb:0] and
+    // [va:1, vb:0]. A reading that kept the common ways only would give
+    // none. va's statement leaves y out, but the reading before the solve
+    // takes every way, whatever is stated; a reading of the kept ways
+    // would drop [va:1, vb:0].
+    let va = CutChoice {
+        free: "va".into(),
+        left_out: BTreeSet::from([Way::Y]),
+        ..choice("va", &["va"], &[Some("x"), Some("y")], &["via1"])
+    };
+    let vb = CutChoice {
+        free: "va".into(),
+        ..choice("vb", &["vb"], &[None], &["via1"])
+    };
+    let pick = |a: usize, b: usize| vec![("va".to_string(), a), ("vb".to_string(), b)];
+    let choices = [va.clone(), vb.clone()];
+    // One group, keyed by free, not one group per choice.
+    assert_eq!(
+        free_groups(&choices, "site").unwrap(),
+        vec![(vec![va, vb], vec![pick(0, 0), pick(1, 0)])]
+    );
+    // A single group's combinations are its picks.
+    assert_eq!(
+        free_picks(&choices, "site").unwrap(),
+        vec![pick(0, 0), pick(1, 0)]
+    );
 }
 
 /// Solve b-a >= 5 with a difference conditional on both option 1s;

@@ -12,7 +12,7 @@ that aren't what its terms give, a room's request without its conflict, and
 a drawing's kept statement or order of another kind.
 
 And the failures (`Failure`): a failed lowering's conflict and a refusal of
-its request, which `passes.first` raises, and each kind of failure, each
+its request, which `lowered.first` raises, and each kind of failure, each
 held kind, lead and lacking among them, go to their message and are raised
 again of the same class with the same text, and the same message, through
 their bytes; `failure_of` refuses what isn't the lowering's failure, and
@@ -49,7 +49,6 @@ from ic.ledare.layout.routing.lowering import (
     message_edits,
     messages,
     metric,
-    passes,
 )
 from ic.ledare.layout.routing.lowering.failures import (
     Corner,
@@ -63,7 +62,6 @@ from ic.ledare.layout.routing.lowering.metric import (
     ConstraintError,
     Fault,
     FrameGap,
-    IntegerMetric,
     OutOfBudget,
     Room,
     Row,
@@ -232,12 +230,12 @@ class ResultsMessagesTest(unittest.TestCase):
             layout.snapshot(), GRAPH, PINS, objects_of(native), widen=False
         )
         with self.assertRaises(ConstraintError) as raised:
-            passes.first(request)
+            lowered.first(request)
         error = raised.exception
         assert error.conflict is not None and error.crossings is not None
         room = RoomRequest(request, error.conflict, error.orders, error.crossings)
         self.assert_both_ways(room, messages.room_request_of_message)
-        found = passes.room_of(room)
+        found = lowered.room_of(room)
         assert found is not None and found.gaps is not None
         self.assert_both_ways(found, messages.room_of_message)
 
@@ -310,7 +308,6 @@ class ResultsMessagesTest(unittest.TestCase):
         # x0 at least 0, each next at least twice the last, and the last
         # below 0: the certificate sums them with factors up to 2**64, which
         # no int64 holds, so the message writes them in decimal.
-        names = tuple(f"x{i}" for i in range(65))
         rows = [
             Row((("x0", 1),), 0, None, "x0 at least zero"),
             *(
@@ -319,9 +316,17 @@ class ResultsMessagesTest(unittest.TestCase):
             ),
             Row((("x64", -1),), 1, None, "x64 below zero"),
         ]
-        conflict = IntegerMetric(names, rows).conflict()
-        assert conflict.factors is not None
-        self.assertEqual(max(conflict.factors), 2**64)
+        # The sum that shows why: x64 below zero once, x_i's doubling
+        # 2**(64 - i) times, whose -2 x_{i-1} the doubling before cancels,
+        # and x0 at least zero 2**64 times, adding up to 0 >= 1.
+        factors = (2**64, *(2 ** (64 - i) for i in range(1, 65)), 1)
+        conflict = Conflict(tuple(rows), 1, factors, len(rows))
+        summed: dict[str, int] = {}
+        for given, factor in zip(rows, factors, strict=True):
+            for name, k in given.terms:
+                summed[name] = summed.get(name, 0) + factor * k
+        self.assertEqual(set(summed.values()), {0})
+        self.assertEqual(conflict.excess, 1)
         self.assert_both_ways(conflict, messages.conflict_of_message)
         message = messages.message_of(conflict)
         self.assertIn(str(2**64), list(message.factors.factors))
@@ -507,7 +512,7 @@ class FailureMessagesTest(unittest.TestCase):
             layout.snapshot(), GRAPH, PINS, objects_of(native), widen=False
         )
         with self.assertRaises(ConstraintError) as raised:
-            passes.first(request)
+            lowered.first(request)
         error = raised.exception
         assert error.conflict is not None and error.crossings is not None
         message = self.assert_raised_again(error)
@@ -530,7 +535,7 @@ class FailureMessagesTest(unittest.TestCase):
             layout.snapshot(), GRAPH, pins, objects_of(native), widen=False
         )
         with self.assertRaises(LayoutError) as raised:
-            passes.first(request)
+            lowered.first(request)
         self.assertIs(type(raised.exception), LayoutError)
         message = self.assert_raised_again(raised.exception)
         self.assertEqual(

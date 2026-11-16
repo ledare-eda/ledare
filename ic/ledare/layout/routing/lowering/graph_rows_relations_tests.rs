@@ -1,5 +1,6 @@
-//! Run-area optima derived from end-pad unions, and parity checks of
-//! graph_rows.py's relations: the correspondences
+//! Run-area optima derived from end-pad unions, the cell's top and bottom
+//! edges derived from the top and the bottom row's offsets, and parity
+//! checks of graph_rows.py's relations: the correspondences
 //! and their refusals, the reaching ends' pulls, the anchors of rails and
 //! exports, the landings that the rules keep from their tracks' cuts, the
 //! runs' least lengths, the cell's edges by the pads, the options, the rows
@@ -836,6 +837,127 @@ fn the_cells_edges_hold_the_pads_and_what_is_drawn_and_refuse_what_they_cant_rea
         }
     }
     check(&lines, EDGES);
+}
+
+/// Native rows of two rows, upper at offset 1600 above lower at 400, the
+/// top row first, as rows are listed; in one frame, `f`, at offset 0,
+/// whose shapes are `framed`'s, where it is given.
+fn two_rows(framed: Option<&Shape>) -> Rows {
+    let row = |name: &str, offset: i64| lowered_rows::Row {
+        name: name.into(),
+        offset,
+        envelope: Rect::new(-1000, offset, 1000, offset + 800),
+        frame: if framed.is_some() { "f" } else { "" }.into(),
+        rail: None,
+        contacts: Vec::new(),
+        clearance: 0,
+    };
+    let frames: Vec<lowered_rows::Frame> = framed
+        .map(|well| lowered_rows::Frame {
+            name: "f".into(),
+            rows: vec!["upper".into(), "lower".into()],
+            offset: 0,
+            envelope: Rect::new(-1000, 400, 1000, 2400),
+            extent: well.rect,
+            shapes: vec![well.clone()],
+        })
+        .into_iter()
+        .collect();
+    Rows {
+        rows: vec![row("upper", 1600), row("lower", 400)],
+        frames,
+        pins: Ordered::new(),
+        objects: Ordered::new(),
+        anchors: Ordered::new(),
+        owners: Ordered::new(),
+        edges: Ordered::new(),
+        reaches: Vec::new(),
+        stepped: Vec::new(),
+        least: Vec::new(),
+        stated: Vec::new(),
+        frame_gaps: Vec::new(),
+        align: None,
+        shapes: framed.into_iter().cloned().collect(),
+    }
+}
+
+#[test]
+fn the_cells_top_edge_moves_with_the_top_row_and_its_bottom_edge_with_the_bottom_row() {
+    // A well drawn before the routing spans both rows, from y = 50 to 2450,
+    // so the cell's edges move with the rows: the top edge with the top
+    // row, upper at 1600, and the bottom edge with the bottom row, lower at
+    // 400. Boundaries at the top and the bottom name the sides. No node has
+    // pads, so the edges hold only what is drawn. The cell abuts nowhere,
+    // so no margins apply. The top edge stands 2450 - 1600 = 850 above
+    // upper's offset: $top >= $row.upper + 850. The bottom edge stands
+    // 50 - 400 = -350 above lower's: $bottom <= $row.lower - 350, held as
+    // $row.lower >= $bottom + 350. The sides come in order, bottom before
+    // top. Taking the top from the last row would give $row.lower -> $top
+    // 2050, and the bottom from the first row $bottom -> $row.upper 1550.
+    // In a stack, the reach is the drawn extent's. In a frame it is the
+    // frame's extent's, which here is the same well, and the frame's top
+    // and bottom rows, its first and last, are upper and lower again.
+    let tech = tech("gf180mcuD");
+    let well = Shape::new("nwell", Rect::new(-1200, 50, 1200, 2450), "");
+    let boundary = |name: &str, side: BoundarySide| Boundary {
+        name: name.into(),
+        layer: "m2".into(),
+        side: EnumValue::from(side),
+        ..Default::default()
+    };
+    let (top, bottom) = (
+        boundary("bt", BoundarySide::TOP),
+        boundary("bb", BoundarySide::BOTTOM),
+    );
+    let mut r = request(&first("gf180mcuD"));
+    r.placed.shapes = vec![well.clone()];
+    r.placed.extent = Some(well.rect);
+    r.placed.abutting.clear();
+    for (framed, what) in [(None, "shapes"), (Some(&well), "frame f's shapes")] {
+        let rows = two_rows(framed);
+        let mut rows_at = Ordered::new();
+        for x in &rows.rows {
+            rows_at.insert(format!("$row.{}", x.name), x.offset);
+        }
+        for f in &rows.frames {
+            rows_at.insert(format!("$frame.{}", f.name), f.offset);
+        }
+        let mut cs = constraints(&[]);
+        edges(
+            &r,
+            &mut cs,
+            &Ordered::new(),
+            &[&top, &bottom],
+            Some(&rows),
+            Some(&rows_at),
+            None,
+            None,
+            &tech,
+        )
+        .expect("the edges");
+        let stated: Vec<(&str, &str, i64, &str)> = cs
+            .edges
+            .iter()
+            .map(|e| {
+                (
+                    e.before.as_str(),
+                    e.after.as_str(),
+                    e.distance,
+                    e.reason.as_str(),
+                )
+            })
+            .collect();
+        let reason = |side: &str| format!("{what} drawn before within the cell's {side} edge");
+        let (below, above) = (reason("bottom"), reason("top"));
+        assert_eq!(
+            stated,
+            vec![
+                ("$bottom", "$row.lower", 350, below.as_str()),
+                ("$row.upper", "$top", 850, above.as_str()),
+            ],
+            "{what}"
+        );
+    }
 }
 
 // ---------------------------------------------------------------------------

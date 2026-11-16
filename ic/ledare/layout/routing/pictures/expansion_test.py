@@ -22,7 +22,6 @@ from ic.ledare.layout.layout import Layout, NativeRows, Routed, Snapshot
 from ic.ledare.layout.routing import Lack, Unproven
 from ic.ledare.layout.routing import graph as core
 from ic.ledare.layout.routing.lowered import DrawnGraph
-from ic.ledare.layout.routing.lowering import graph_rows, open_orders
 from ic.ledare.layout.routing.lowering.failures import Unseparated
 from ic.ledare.layout.routing.lowering.metric import (
     Conflict,
@@ -266,12 +265,6 @@ class FacingTest(unittest.TestCase):
                 self.assertEqual(listed(text, native), [": none"])
 
 
-def _joined(expanded: Expansion) -> dict[frozenset[str], frozenset[str]]:
-    """The vias that the expansion's graph's segments join, as the lowering
-    reads them (`graph_rows.joined`)."""
-    return graph_rows.joined_of(expanded.graph)
-
-
 class ColumnTest(unittest.TestCase):
     def test_two_vias_that_one_column_joins_have_no_order(self) -> None:
         # The column's wire puts one below the other, and joins their m3
@@ -301,9 +294,6 @@ class ColumnTest(unittest.TestCase):
             dict.fromkeys(joined, frozenset({"m3"}))
             | dict.fromkeys(tracks, frozenset({"m2"})),
         )
-        # The lowering reads the same of the graph's segments, which the
-        # order completion reads (`graph_rows.joined`).
-        self.assertEqual(_joined(expanded), dict(expanded.joined))
         ordered = {frozenset(o.items) for o in expanded.graph.orders}
         self.assertFalse(ordered & joined)
         # The proof still covers every pair of shapes. Against the vdd tap
@@ -335,51 +325,6 @@ class ColumnTest(unittest.TestCase):
         self.assertEqual(at["via.A.L1"] - at["via.A.L3"], pitch)
         self.assertLess(pitch, pads["m3"] + layout.tech.space("m3"))
 
-    def test_draw_completes_an_order_between_them_off_the_columns_layer(
-        self,
-    ) -> None:
-        # Where the proof lacks two such vias' cuts apart, the order that
-        # draw() adds keeps apart their cuts and their pads around them, but
-        # for those on the column's layer, which it joins.
-        pdk = pdks.load("gf180mcuD")
-        layout = Layout(CASES["latch"].block(pdk), pdk)
-        self.assertEqual(
-            open_orders._completing(layout.tech, "via2"), ("via2", "m2", "m3")
-        )
-        self.assertEqual(
-            open_orders._completing(layout.tech, "via2", {"m3"}), ("via2", "m2")
-        )
-        self.assertEqual(open_orders._completing(layout.tech, "m2", {"m3"}), ("m2",))
-        # Runs on both of a cut's metals, were two to join the same vias.
-        self.assertEqual(
-            open_orders._completing(layout.tech, "via2", {"m2", "m3"}), ("via2",)
-        )
-
-    def test_draw_offers_their_order_where_the_proof_lacks_them(self) -> None:
-        # Where the proof lacks a landing's cut and that of the via that its
-        # column joins it to apart, the lowering's solve takes their order,
-        # any relation that keeps them apart, by line first, on the cut and
-        # the metal that the column doesn't join.
-        pdk = pdks.load("gf180mcuD")
-        case = CASES["latch"]
-        layout = Layout(case.block(pdk), pdk)
-        native = case.place(layout)
-        expanded = expand(parse(TRACKS), native, name="test")
-        landing, via = "vdd.landing", "via.A.L3"
-        lack = Lack(landing, "via2", via, "via2")
-        self.assertEqual(
-            [
-                (o.direction, o.items, o.layers)
-                for o in open_orders.order_options(layout.tech, _joined(expanded), lack)
-            ],
-            [
-                ("bottom_to_top", (via, landing), ("via2", "m2")),
-                ("bottom_to_top", (landing, via), ("via2", "m2")),
-                ("left_to_right", (landing, via), ("via2", "m2")),
-                ("left_to_right", (via, landing), ("via2", "m2")),
-            ],
-        )
-
     def test_draw_lowers_once_and_reports_the_orders_that_it_took(self) -> None:
         pdk = pdks.load("gf180mcuD")
         case = CASES["latch"]
@@ -407,21 +352,6 @@ class ColumnTest(unittest.TestCase):
         self.assertEqual(len(calls), 1)
         self.assertEqual(calls[0], {})
         self.assertEqual(drawn.completed, (taken,))
-
-    def test_draw_offers_an_order_between_two_that_a_track_joins_off_its_layer(
-        self,
-    ) -> None:
-        # A track joins its two vias' pads on m2, which may overlap where the
-        # vias stand close, so an order that the proof's lack of their cuts
-        # apart brings keeps apart their cuts and their m3 pads, not m2's.
-        pdk = pdks.load("gf180mcuD")
-        case = CASES["latch"]
-        layout = Layout(case.block(pdk), pdk)
-        expanded = expand(parse(TRACKS), case.place(layout), name="test")
-        lack = Lack("via.A.L1", "via2", "via.B.L1", "via2")
-        orders = open_orders.order_options(layout.tech, _joined(expanded), lack)
-        self.assertEqual(len(orders), 4)
-        self.assertEqual({o.layers for o in orders}, {("via2", "m3")})
 
     def test_a_via_of_one_layer_names_a_run_that_passes_beside_it(self) -> None:
         # As a column or a track drawn a cell out of line does, where the
@@ -481,9 +411,10 @@ def _conflict(*orders: SpatialOrder, stopped: str = "") -> ConstraintError:
 
 
 class OrderOptionsTest(unittest.TestCase):
-    """The relations that the IR's rule offers between two objects that the
-    proof lacks apart, every one that keeps them apart, by line first, of
-    which the lowering's solve takes one; and draw, which lowers once."""
+    """Of two objects that the proof lacks apart, the lowering's solve takes
+    one relation, and draw lowers once: a stated order takes the place of
+    the solve's. The relations that the IR's rule offers are the crate
+    `open_orders`' tests'."""
 
     # Two vias drawn on different lines and in different columns, C's below
     # and left of Q's, which the expansion doesn't order.
@@ -491,30 +422,6 @@ class OrderOptionsTest(unittest.TestCase):
 
     def setUp(self) -> None:
         self.layout, self.native, self.expanded = _latch()
-
-    def options(self, a: str, b: str) -> list[tuple[str, tuple[str, ...]]]:
-        return [
-            (o.direction, o.items)
-            for o in open_orders.order_options(
-                self.layout.tech, _joined(self.expanded), Lack(a, "m2", b, "m2")
-            )
-        ]
-
-    def test_every_pair_offers_every_relation_by_line_first(self) -> None:
-        # Wherever the picture draws the two: diagonally apart, or in one
-        # column, by line the earlier in the graph's order above first, left
-        # to right the earlier left first.
-        for low, high in ((self.LOW, self.HIGH), ("via.Q.low", "via.Q.high")):
-            with self.subTest(pair=(low, high)):
-                self.assertEqual(
-                    self.options(low, high),
-                    [
-                        ("bottom_to_top", (high, low)),
-                        ("bottom_to_top", (low, high)),
-                        ("left_to_right", (low, high)),
-                        ("left_to_right", (high, low)),
-                    ],
-                )
 
     def test_a_stated_order_takes_the_place_of_the_solves(self) -> None:
         # Of two objects that the proof lacks apart, the solve takes one

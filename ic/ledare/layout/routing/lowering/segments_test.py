@@ -6,9 +6,8 @@ import unittest
 from collections import Counter
 from collections.abc import Callable, Sequence
 from dataclasses import replace
-from itertools import combinations, pairwise, product
+from itertools import pairwise, product
 from typing import cast
-from unittest.mock import patch
 
 from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.devices import primitives
@@ -29,19 +28,11 @@ from ic.ledare.layout.routing.graph import (
 )
 from ic.ledare.layout.routing.lowered import DrawnGraph, apply_lowering
 from ic.ledare.layout.routing.lowering import Object, straight_runs
-from ic.ledare.layout.routing.lowering.constraints import Constraints
 from ic.ledare.layout.routing.lowering.metric import (
     ConstraintError,
     UnspecifiedGeometry,
 )
-from ic.ledare.layout.routing.lowering.placing import Expr, Footprint
-from ic.ledare.layout.routing.lowering.proofs import (
-    _check_separation,
-    facing,
-    separated,
-)
 from ic.ledare.layout.routing.orders import SpatialOrder, bottom_to_top, left_to_right
-from ic.ledare.layout.spacing import layer_space
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdks
 
@@ -49,18 +40,6 @@ KINDS: tuple[cases.Kind, ...] = ("bend", "transition", "branch", "dogleg")
 
 
 class SegmentsTest(unittest.TestCase):
-    def test_path_proofs_reject_contradictions_even_after_a_cached_query(self) -> None:
-        constraints = Constraints(1)
-        constraints.equal("a", "b", "shared collector track")
-        self.assertEqual(constraints.from_variable("a")["b"], 0)
-        # The contradiction is in a disconnected component. No clearance proof
-        # should use paths from an already inconsistent system of orders.
-        constraints.add("x", "y", 1, "x before y")
-        constraints.add("y", "x", 1, "y before x")
-        with self.assertRaisesRegex(ConstraintError, "x before y") as error:
-            constraints.from_variable("a")
-        self.assertIn("y before x", str(error.exception))
-
     def test_native_area_requires_existing_qualified_metal(self) -> None:
         for pdk_name in ("sky130A", "gf180mcuD"):
             pdk = pdks.load(pdk_name)
@@ -410,90 +389,6 @@ class SegmentsTest(unittest.TestCase):
                 self.assertLess(fill.x0 - shapes["strap"].x1, space)
                 self.assertLess(shapes["strap"].y0 - fill.y1, space)
 
-    def test_cheap_separation_checks_all_axes_before_metric_queries(self) -> None:
-        constraints = Constraints(1)
-        constraints.add("a.y", "b.y", 5, "above")
-
-        def box(name: str) -> Footprint:
-            return Footprint(
-                name,
-                "m2",
-                name,
-                Expr(name + ".x", 0),
-                Expr(name + ".y", 0),
-                Expr(name + ".x", 2),
-                Expr(name + ".y", 2),
-            )
-
-        with patch.object(
-            constraints, "bound", side_effect=AssertionError("unnecessary metric query")
-        ):
-            self.assertTrue(separated(constraints, box("a"), box("b"), 3))
-
-    def test_only_shapes_on_facing_layers_are_paired_in_the_proofs_order(
-        self,
-    ) -> None:
-        # The proof keeps apart shapes on one layer, or on two that the
-        # rules space: on gf180mcuD a contact from a tap (CO.8) and poly
-        # from diffusion (PL.5a), and m1 from m2 not at all. The pairs that
-        # it is asked are those, in the order that combinations and the
-        # product of two lists give.
-        tech = Tech(pdks.load("gf180mcuD"))
-        layers = ("m1", "contact", "tap", "via1", "m2", "via1", "poly", "contact")
-        layers += ("diff", "m1", "tap", "m2")
-        zero = Expr("$zero", 0)
-        footprints = [
-            Footprint(f"f{i}", layer, "n", zero, zero, zero, zero)
-            for i, layer in enumerate(layers)
-        ]
-
-        def faces(a: Footprint, b: Footprint) -> bool:
-            return a.layer == b.layer or layer_space(tech, a.layer, b.layer) > 0
-
-        pairs = [p for p in combinations(footprints, 2) if faces(*p)]
-        self.assertEqual(list(facing(tech, footprints)), pairs)
-        self.assertLess(len(pairs), len(list(combinations(footprints, 2))))
-        self.assertIn((footprints[1], footprints[2]), pairs)  # contact, tap
-        first, second = footprints[:6], footprints[6:]
-        self.assertEqual(
-            list(facing(tech, first, second)),
-            [p for p in product(first, second) if faces(*p)],
-        )
-
-    def test_a_proof_is_sought_only_where_the_chosen_coordinates_keep_it(
-        self,
-    ) -> None:
-        # The metric solver's optimum is a bound that only its point checks
-        # exactly. A sound proof holds at every point that meets the
-        # constraints, the chosen one among them, so the proof asks only the
-        # sides on which the drawn shapes are apart: a wrong bound there
-        # can't claim a clearance that they lack, as it isn't asked.
-        layout = cases.prepare(pdks.load("gf180mcuD"), "dogleg").layout
-        constraints = Constraints(layout.tech.grid)
-
-        def box(name: str) -> Footprint:
-            return Footprint(
-                name,
-                "m2",
-                name,
-                Expr(name + ".x", 0),
-                Expr(name + ".y", 0),
-                Expr(name + ".x", 500),
-                Expr(name + ".y", 500),
-            )
-
-        a, b = box("a"), box("b")
-        # Overlapping where they are drawn, apart only to the right.
-        for x, asked in ((0, []), (5000, [("a.x", "b.x")])):
-            coordinates = {"a.x": 0, "a.y": 0, "b.x": x, "b.y": 0}
-            with (
-                self.subTest(x=x),
-                patch.object(constraints, "bound", return_value=10**6) as bound,
-            ):
-                lacks = _check_separation(layout.tech, constraints, coordinates, a, b)
-                self.assertEqual([call.args for call in bound.call_args_list], asked)
-                self.assertEqual(len(lacks), 0 if asked else 1)
-
     def test_split_each_segment_keeps_bends_branches_and_vias(self) -> None:
         for pdk_name, kind in product(("sky130A", "gf180mcuD"), KINDS):
             pdk = pdks.load(pdk_name)
@@ -694,84 +589,6 @@ class SegmentsTest(unittest.TestCase):
         space = f.layout.tech.space("m1")
         self.assertLessEqual(spine.x1 + space, f.objects["R1"].rect.x0)
 
-    def test_reflected_constraints_against_integer_enumeration(self) -> None:
-        for grid, total, gap in product((1, 5), range(-2, 3), range(3)):
-            feasible = [
-                (a, b)
-                for a, b in product(range(-2, 3), repeat=2)
-                if a + b == total and b >= a + gap
-            ]
-            c = Constraints(grid)
-            for n in ("a", "b"):
-                c.add("$zero", n, -2 * grid, "lower")
-                c.add(n, "$zero", -2 * grid, "upper")
-            c.add("a", "b", gap * grid, "order")
-            c.reflected("a", "b", total * grid, "counterparts")
-            # Exercise an objective whose optimum is not the lexicographic one.
-            c.objective = {"a": -1, "b": 1}
-            if not feasible:
-                with self.assertRaises(ConstraintError):
-                    c.solve()
-                continue
-            values = c.solve()
-            expected = min(feasible, key=lambda ab: (ab[1] - ab[0], ab[0], ab[1]))
-            self.assertEqual(
-                (values["a"], values["b"]), tuple(v * grid for v in expected)
-            )
-            # Proofs quantify over every feasible placement, before compaction.
-            self.assertEqual(c.bound("a", "b"), min(b - a for a, b in feasible) * grid)
-            self.assertEqual(c.bound("b", "a"), min(a - b for a, b in feasible) * grid)
-
-    def test_reflection_does_not_choose_an_unspecified_side(self) -> None:
-        c = Constraints(5)
-        c.add("$zero", "a", -10, "lower")
-        c.add("a", "$zero", -10, "upper")
-        c.reflected("a", "b", 0, "counterparts")
-        values = c.solve()
-        self.assertLess(values["a"], values["b"])
-        self.assertLess(c.bound("a", "b") or 0, 0)
-        self.assertLess(c.bound("b", "a") or 0, 0)
-        # A point that is its own image on a centre off the grid: refused as
-        # it is stated (constraints_test.py).
-        with self.assertRaisesRegex(ConstraintError, "half a grid step"):
-            Constraints(5).reflected("a", "a", 5, "self-reflection")
-        with self.assertRaisesRegex(ConstraintError, "grid"):
-            Constraints(5).reflected("a", "b", 3, "off grid")
-
-    def test_reflections_about_a_free_centre_share_it(self) -> None:
-        # Two pairs about one centre that nothing fixes but the pairs: a
-        # crossing's tracks about their middle, which no contacts give.
-        c = Constraints(5)
-        for name, value in (("a", 0), ("b", 50), ("p", 10)):
-            c.add("$zero", name, value, "at")
-            c.add(name, "$zero", -value, "at")
-        c.reflected_about("a", "b", "m", "first pair")
-        c.reflected_about("p", "q", "m", "second pair")
-        values = c.solve()
-        self.assertEqual((values["m"], values["q"]), (25, 40))
-        # An odd sum has no centre on the grid.
-        odd = Constraints(5)
-        odd.add("$zero", "a", 0, "at")
-        odd.add("a", "$zero", 0, "at")
-        odd.add("$zero", "b", 5, "at")
-        odd.add("b", "$zero", -5, "at")
-        odd.reflected_about("a", "b", "m", "odd")
-        with self.assertRaises(ConstraintError):
-            odd.solve()
-
-    def test_a_gap_at_least_apart_draws_two_points_together(self) -> None:
-        # As far apart as an order makes them, and no further.
-        for grid in (1, 5):
-            c = Constraints(grid)
-            c.add("$zero", "a", -10 * grid, "low")
-            c.add("b", "$zero", -10 * grid, "high")
-            c.add("a", "b", 3 * grid, "order")
-            c.reflected("a", "b", 0, "mirror")
-            c.at_least_apart("gap", "a", "b", "reach")
-            c.objective = {"gap": 1}
-            values = c.solve()
-            self.assertEqual(values["b"] - values["a"], 4 * grid)  # even about 0
-
     def test_a_reaching_junction_ends_one_segment_that_a_counterpart_holds(
         self,
     ) -> None:
@@ -929,41 +746,6 @@ class SegmentsTest(unittest.TestCase):
         with self.assertRaisesRegex(LayoutError, "no turn"):
             route.turn("drop")
 
-    def test_small_constraint_systems_against_integer_enumeration(self) -> None:
-        for ab, ba in product(range(-2, 3), repeat=2):
-            feasible = [
-                (a, b)
-                for a, b in product(range(-2, 3), repeat=2)
-                if b >= a + ab and a >= b + ba
-            ]
-            c = Constraints(1)
-            for name in ("a", "b"):
-                c.add("$zero", name, -2, "lower")
-                c.add(name, "$zero", -2, "upper")
-            c.add("a", "b", ab, "ab")
-            c.add("b", "a", ba, "ba")
-            with self.subTest(ab=ab, ba=ba):
-                if not feasible:
-                    with self.assertRaises(ConstraintError):
-                        c.solve()
-                else:
-                    solution = c.solve()
-                    self.assertIn((solution["a"], solution["b"]), feasible)
-                    self.assertEqual(solution["a"], min(a for a, _ in feasible))
-                    self.assertEqual(solution["b"], min(b for _, b in feasible))
-                    # Check relational proof bounds against the same oracle.
-                    bound = c.from_variable("a")["b"]
-                    self.assertEqual(bound, min(b - a for a, b in feasible))
-
-    def test_grid_bounds_and_missing_anchor(self) -> None:
-        c = Constraints(5)
-        c.add("$zero", "a", -13, "low")
-        c.add("a", "$zero", -7, "high")
-        self.assertEqual(c.solve()["a"], -10)
-        c.add("free", "a", 0, "one-sided bound")
-        with self.assertRaisesRegex(UnspecifiedGeometry, "free"):
-            c.solve()
-
     def test_direct_via_landing_must_fit_native_terminal(self) -> None:
         f = cases.prepare(pdks.load("gf180mcuD"), "bend")
         original = cases.program("bend")
@@ -1015,16 +797,6 @@ class SegmentsTest(unittest.TestCase):
         self.assertGreaterEqual(pads["m2"].area, tech.area("m2"))
         arm = next(s for owner, s in drawn.shapes if owner == "native_a")
         self.assertGreaterEqual(arm.rect.area, tech.area("m1"))
-
-    def test_difference_constraints_are_joint_not_draw_order(self) -> None:
-        c = Constraints(5)
-        c.add("a", "b", 20, "a before b")
-        c.add("$zero", "a", 10, "anchor a")
-        c.add("b", "$zero", -50, "limit b")
-        self.assertEqual(c.solve(), {"$zero": 0, "a": 10, "b": 30})
-        c.add("b", "a", 5, "b before a")
-        with self.assertRaisesRegex(ConstraintError, "b before a"):
-            c.solve()
 
 
 def _joined_vias(

@@ -2,9 +2,10 @@
 //! gives them, each answer the Python's from a scratch run: of each
 //! relation, with layers and without, between nodes, segments and
 //! objects, and none of an order that names what the graph doesn't hold;
-//! and those of them that a pass holds, as its `held_orders` gives them
-//! (scratch/assembly/probe.py): completing or not, beside a completed
-//! order of the same side or the other, its layers alike or not, its
+//! and those of them that a pass holds (`held_orders`), each derived from
+//! the rule that a completed order holds a statement of its side: completing
+//! or not, beside a completed order of the same side or the other, its
+//! layers equal, disjoint or a superset, one of the side not own, its
 //! label another, and of an order that differs from the statement's by its
 //! name.
 
@@ -109,70 +110,130 @@ fn a_pass_holds_the_stated_orders_that_a_completed_order_holds() {
         });
     }
     let req = request(&m);
-    let cases: [Vec<SpatialOrder>; 6] = [
-        vec![spatial_order(LEFT_TO_RIGHT, ["v", "u"], &[], false, "", "")],
-        vec![
-            spatial_order(LEFT_TO_RIGHT, ["v", "u"], &[], false, "", ""),
-            spatial_order(LEFT_TO_RIGHT, ["u", "v"], &[], true, "", ""),
-        ],
-        vec![
-            spatial_order(LEFT_TO_RIGHT, ["v", "u"], &[], false, "x", ""),
-            spatial_order(BOTTOM_TO_TOP, ["v", "w"], &["m2"], true, "", ""),
-        ],
-        vec![
-            spatial_order(BOTTOM_TO_TOP, ["w", "v"], &["m2"], false, "", ""),
-            spatial_order(TOP_TO_BOTTOM, ["v", "w"], &["m2"], true, "", ""),
-        ],
-        vec![
-            spatial_order(BOTTOM_TO_TOP, ["w", "v"], &["m2"], false, "", ""),
-            spatial_order(TOP_TO_BOTTOM, ["v", "w"], &["m1"], true, "", ""),
-        ],
-        vec![spatial_order(
-            LEFT_TO_RIGHT,
-            ["v", "u"],
+    // The statements as the graph holds them (`spatial`): v left of u,
+    // left to right v,u on every layer; and w below v on m2, bottom to
+    // top w,v on m2; each of no name, not own. An order of the graph is
+    // a statement's where it equals one but for its label (`same_order`).
+    // Completing, the pass holds every such order. Drawing, it holds those
+    // of them whose side an own order of the graph has: the same pair, the
+    // same axis, the same lower item of each two, and the same set of
+    // layers, equal, not containing or contained. Each case: the graph's
+    // orders, and the places among them of those held completing and
+    // drawing.
+    let stated_vu = spatial_order(LEFT_TO_RIGHT, ["v", "u"], &[], false, "", "");
+    let stated_wv = spatial_order(BOTTOM_TO_TOP, ["w", "v"], &["m2"], false, "", "");
+    let cases: Vec<(Vec<SpatialOrder>, &[usize], &[usize])> = vec![
+        // The statement alone: no own order holds it in the draw.
+        (vec![stated_vu.clone()], &[0], &[]),
+        // An own order of the other side, u left of v: its edge (u, v)
+        // is not the statement's (v, u).
+        (
+            vec![
+                stated_vu.clone(),
+                spatial_order(LEFT_TO_RIGHT, ["u", "v"], &[], true, "", ""),
+            ],
+            &[0],
             &[],
-            false,
-            "",
-            "n",
-        )],
+        ),
+        // The statement under a label, which the match leaves out; the
+        // own order is of another pair, {v, w}.
+        (
+            vec![
+                spatial_order(LEFT_TO_RIGHT, ["v", "u"], &[], false, "x", ""),
+                spatial_order(BOTTOM_TO_TOP, ["v", "w"], &["m2"], true, "", ""),
+            ],
+            &[0],
+            &[],
+        ),
+        // Top to bottom v,w is w below v: reversed, its edge (w, v) on
+        // axis y on {m2}, the statement's side. Held in the draw.
+        (
+            vec![
+                stated_wv.clone(),
+                spatial_order(TOP_TO_BOTTOM, ["v", "w"], &["m2"], true, "", ""),
+            ],
+            &[0],
+            &[0],
+        ),
+        // The same side on {m1}, disjoint from the statement's {m2}.
+        (
+            vec![
+                stated_wv.clone(),
+                spatial_order(TOP_TO_BOTTOM, ["v", "w"], &["m1"], true, "", ""),
+            ],
+            &[0],
+            &[],
+        ),
+        // The same side on {m1, m2}, which contains the statement's {m2}
+        // but isn't it: the pass that completed it kept w's and v's own
+        // shapes apart on m1 too, not the order that the layout states.
+        (
+            vec![
+                stated_wv.clone(),
+                spatial_order(TOP_TO_BOTTOM, ["v", "w"], &["m1", "m2"], true, "", ""),
+            ],
+            &[0],
+            &[],
+        ),
+        // The statement's side and layers exactly, but not own: an order
+        // named as a completed one, which no pass completed, holds
+        // nothing. Not the statement either, by its name and its spelling.
+        (
+            vec![
+                stated_wv.clone(),
+                spatial_order(
+                    TOP_TO_BOTTOM,
+                    ["v", "w"],
+                    &["m2"],
+                    false,
+                    "",
+                    "completed: w below v",
+                ),
+            ],
+            &[0],
+            &[],
+        ),
+        // An order that differs from the statement's by its name alone
+        // is no statement's, so neither pass holds it.
+        (
+            vec![spatial_order(
+                LEFT_TO_RIGHT,
+                ["v", "u"],
+                &[],
+                false,
+                "",
+                "n",
+            )],
+            &[],
+            &[],
+        ),
     ];
-    let mut lines = Vec::new();
-    for orders in cases {
+    for (orders, completing, drawing) in cases {
         let graph = Graph {
             orders: orders.clone(),
             ..req.graph.clone()
         };
-        for completing in [true, false] {
-            let found = held_orders(&req, &graph, completing);
-            let completing = if completing { "True" } else { "False" };
-            lines.push(format!("-- {} {completing}", orders.len()));
-            lines.extend(found.iter().map(order_text));
-        }
+        let at = |places: &[usize]| -> Vec<SpatialOrder> {
+            places.iter().map(|&k| orders[k].clone()).collect()
+        };
+        assert_eq!(
+            held_orders(&req, &graph, true),
+            at(completing),
+            "completing {:?}",
+            orders.iter().map(order_text).collect::<Vec<_>>()
+        );
+        assert_eq!(
+            held_orders(&req, &graph, false),
+            at(drawing),
+            "drawing {:?}",
+            orders.iter().map(order_text).collect::<Vec<_>>()
+        );
     }
-    assert_eq!(lines.join("\n"), EXPECTED_HELD);
 }
 
 // The Python's answers.
 const EXPECTED_ORDERS: &str = "top_to_bottom row.upper,w,row.lower []  False []\nleft_to_right pa,w []  False []\nleft_to_right R1.a,w [] m2 False []\nbottom_to_top v,row.upper []  False []\nbottom_to_top pb,u [] m1,m2 False []";
 const EXPECTED_USED: &str = "order('pa', 'w', 'left of')\norder('w', 'R1.a', 'right of', layers=('m2',))\norder('v', 'row.upper', 'below')\norder('u', 'pb', 'above', layers=('m1', 'm2'))";
-const EXPECTED_HELD: &str = "-- 1 True
-left_to_right v,u []  False []
--- 1 False
--- 2 True
-left_to_right v,u []  False []
--- 2 False
--- 2 True
-left_to_right v,u []  False [x]
--- 2 False
--- 2 True
-bottom_to_top w,v [] m2 False []
--- 2 False
-bottom_to_top w,v [] m2 False []
--- 2 True
-bottom_to_top w,v [] m2 False []
--- 2 False
--- 1 True
--- 1 False";
 
 // ---------------------------------------------------------------------------
 // The completion's rule, the objective's terms of its choices and their
