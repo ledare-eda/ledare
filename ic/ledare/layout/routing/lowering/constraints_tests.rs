@@ -2000,6 +2000,26 @@ fn what_the_constraints_give_back_is_exact_past_64_bits() {
 }
 
 #[test]
+fn the_greatest_difference_is_the_upper_bound_alone() {
+    // v from 300 to 1600, p pinned at 100 and q at 40.
+    let mut c = constraints(5, &[("p", 100), ("q", 40)]);
+    add(&mut c, "$zero", "v", 300, "v from 300");
+    add(&mut c, "v", "$zero", -1600, "v up to 1600");
+    add(&mut c, "v", "w", 0, "w after v");
+    // v - p from 300 - 100 to 1600 - 100: `most` is the upper bound, not
+    // the lower one; p - v at most 100 - 300, the pinned value's sign
+    // turned with the difference's.
+    assert_eq!(c.between("p", "v"), Ok((Some(200), Some(1500))));
+    assert_eq!(c.most("p", "v"), Ok(Some(1500)));
+    assert_eq!(c.most("v", "p"), Ok(Some(-200)));
+    // q - p is 40 - 100, two pinned values, whatever the differences.
+    assert_eq!(c.most("p", "q"), Ok(Some(-60)));
+    // v - w at most 0, as w is after v; nothing bounds w - v above.
+    assert_eq!(c.most("w", "v"), Ok(Some(0)));
+    assert_eq!(c.most("v", "w"), Ok(None));
+}
+
+#[test]
 fn a_cycle_through_the_least_difference_is_found() {
     // Differences at either end of 64 bits, each held, in a positive cycle
     // a, b, c: found as the cycle, a's difference to b no equality though
