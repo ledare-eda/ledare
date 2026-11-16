@@ -1,31 +1,8 @@
-//! The passes' entries as far as the port goes, each answer the Python's
-//! from a scratch run of the same request (scratch/step7b/probe.py's
-//! `passes_cases`), its library made to stop where the Rust does: a pass
-//! that draws at its cuts (`contact_cuts`, step 8), after its fills and its
-//! proof.
-//! A first request, the room of its failure and the room that it needs,
-//! of the reading's request (`request_testing::rich`) without its order,
-//! and of each of its edits: of the rows, in a stack and in frames side by
-//! side, their latch-up limits' steps, their alignment and the shapes that
-//! the rules between frames read, and each that the preamble, the reading
-//! or the assembly refuses, or that gives no room, alone and two at once;
-//! each failure the Python's, its words and its message's bytes, the first
-//! that it meets, each that gets as far as the Rust goes "not yet", and
-//! the events that its trace holds by then, by their bytes' digest, each
-//! conflict's message cleared, as the Rust writes it. And room_of_test.py's
-//! cases, each request built through `Layout` as that test builds it, with
-//! the Python's result and events, which room_cases.py writes in the build;
-//! and the room's builds of a failed lowering's constraints, without a
-//! solve; and the review's frames past 64 bits, and a wire and metal of
-//! its net that face each other along more than 64 bits. And the curated
-//! corpus's first and drawing requests and those of a few of the lowering's
-//! tests, and requests edited from them or built by hand, first, drawing
-//! and needed rooms, each the Python's outcome and events, which
-//! decided_cases.py writes in the build, the one of a grid below 0, on
-//! which the Python never returned before, within a guard. And the rules
-//! refused where the descriptor's grid isn't positive. And a conflict whose
-//! text can't be written, which ends a room's builds, and its entry with the
-//! refusal in its words.
+//! Tests of the passes' program entries and returned boundary data.
+//! Small requests explain geometry, refusal precedence and room behavior
+//! beside their assertions. The remaining generated decided/drawn and
+//! room comparisons are temporary port checks; the trace is not an oracle
+//! for the reasoned tests in `program_boundaries`.
 
 use buffa::Message;
 use lowering_rust_proto::ledare::lowering;
@@ -37,7 +14,7 @@ use trace_rust_proto::ledare::routing as trace;
 mod request_testing;
 
 use request_testing::graph::segment::Direction::{RIGHT, UP};
-use request_testing::{junction, object, one_frame, rect, request, rich, room, rows, segment};
+use request_testing::{junction, object, rect, request, rich, segment};
 
 use super::*;
 
@@ -79,11 +56,6 @@ fn outcome(found: Result<Lowered, Stopped>) -> (String, String) {
     (readable, hex)
 }
 
-type Edit = fn(&mut lowering::Request);
-
-/// An entry of the passes, run on a request, its events traced.
-type Entry<'a> = &'a dyn Fn(&mut dyn traces::Events) -> Result<Lowered, Stopped>;
-
 fn graph(m: &mut lowering::Request) -> &mut request_testing::graph::Graph {
     m.graph.get_or_insert_default()
 }
@@ -94,8 +66,6 @@ fn native(m: &mut lowering::Request) -> &mut placed::Rows {
         .native_rows
         .get_or_insert_default()
 }
-
-fn base(_m: &mut lowering::Request) {}
 
 /// A trace's events as the scratch run writes the Python's: how many, and
 /// the SHA-256 of their messages' bytes, one after another; none "".
@@ -115,1092 +85,12 @@ fn events_text(events: &[trace::Event]) -> String {
     format!("{} {hex}", events.len())
 }
 
-fn stale_pin(m: &mut lowering::Request) {
-    let one = one_frame();
-    let mut window = one.pins[0].shape.as_option().expect("a window").clone();
-    *native(m) = one;
-    window.rect.get_or_insert_default().y1 += 10;
-    m.pins
-        .push(request_testing::request_pin("upper.a.sd.0", window));
-}
-
-fn stale_object(m: &mut lowering::Request) {
-    m.objects.get_or_insert_default().objects[0]
-        .rect
-        .get_or_insert_default()
-        .y1 += 10;
-    let mut own = object("row.upper", rect(-500, 100, 500, 900));
-    own.row = "upper".into();
-    own.role = buffa::EnumValue::from(placed::object::Role::BOUND);
-    native(m).objects.push(own);
-}
-
-fn unheld_node(m: &mut lowering::Request) {
-    graph(m)
-        .nodes
-        .push(junction("existing geometry", "m2", false))
-}
-
-fn unheld_segment(m: &mut lowering::Request) {
-    graph(m).segments.push(segment(
-        "existing geometry",
-        "m2",
-        "u",
-        "k",
-        RIGHT,
-        0,
-        false,
-    ))
-}
-
-fn unheld_object(m: &mut lowering::Request) {
-    m.objects
-        .get_or_insert_default()
-        .objects
-        .push(object("existing geometry", rect(0, 0, 10, 10)))
-}
-
-fn tech_error(m: &mut lowering::Request) {
-    m.rules = buffa::MessageField::some(pdk_rust_proto::ledare::Pdk {
-        name: "toy".into(),
-        family: "toy".into(),
-        grid_nm: 5,
-        ..Default::default()
-    })
-}
-
-fn unalike(m: &mut lowering::Request) {
-    use statements_rust_proto::ledare::{Alike, AlikeGap, Statement, statement};
-    m.stated.push(Statement {
-        kind: Some(statement::Kind::Alike(Box::new(Alike {
-            gaps: vec![
-                AlikeGap {
-                    upper: "upper".into(),
-                    lower: "tap".into(),
-                    ..Default::default()
-                },
-                AlikeGap {
-                    upper: "tap".into(),
-                    lower: "upper".into(),
-                    ..Default::default()
-                },
-            ],
-            why: "upside down".into(),
-            ..Default::default()
-        }))),
-        ..Default::default()
-    })
-}
-
-fn no_terminal(m: &mut lowering::Request) {
-    if let Some(graph_rust_proto::ledare::routing::__buffa::oneof::node::Kind::Pin(p)) =
-        &mut graph(m).nodes[1].kind
-    {
-        p.source = "nope".into();
-    }
-}
-
-fn run_cycle(m: &mut lowering::Request) {
-    let g = graph(m);
-    g.nodes.push(junction("p", "m2", false));
-    g.nodes.push(junction("q", "m2", false));
-    g.segments.push(segment("h", "m2", "u", "p", UP, 0, false));
-    g.segments
-        .push(segment("y1", "m2", "p", "q", RIGHT, 0, false));
-    g.segments
-        .push(segment("y2", "m2", "q", "p", RIGHT, 0, false));
-}
-
-fn times_past_64_bits(m: &mut lowering::Request) {
-    graph(m).spacings[0].times = 1 << 62;
-}
-
-fn first_frame_empty(m: &mut lowering::Request) {
-    let mut given = rows();
-    given.least.truncate(1);
-    given.stated.clear();
-    given.rows[0].frame = "right".into();
-    given.frames[0].rows = vec!["cc".into()];
-    *native(m) = given;
-    m.pins.truncate(2);
-    let g = graph(m);
-    g.nodes.truncate(4);
-    g.segments.truncate(1);
-    g.widths.clear();
-    g.spacings.clear();
-}
-
-fn no_rows(m: &mut lowering::Request) {
-    m.placed.get_or_insert_default().native_rows = buffa::MessageField::none();
-    m.pins.truncate(2);
-    let g = graph(m);
-    g.nodes.truncate(4);
-    g.segments.truncate(1);
-}
-
 /// A gap of the rows' message, pinned at `nm` or at least it.
 fn gap(nm: i64, free: bool) -> placed::Gap {
     use placed::__buffa::oneof::gap::Gap;
     placed::Gap {
         gap: Some(if free { Gap::AtLeast(nm) } else { Gap::Nm(nm) }),
         ..Default::default()
-    }
-}
-
-/// The hand-written rows, two frames side by side, the left one's row
-/// "upper", the right one's "cc", aligned at them, the gap between the
-/// frames free.
-fn framed(m: &mut lowering::Request) {
-    let mut given = rows();
-    given.least.clear();
-    given.stated.clear();
-    given.frame_gaps = vec![gap(0, true)];
-    *native(m) = given;
-    m.pins.truncate(2);
-    let g = graph(m);
-    g.nodes.truncate(4);
-    g.segments.truncate(1);
-    g.widths.clear();
-    g.spacings.clear();
-}
-
-/// The left frame's nwell, of no row, as far right as 64 bits reach.
-fn frame_across(m: &mut lowering::Request) {
-    framed(m);
-    let rows = native(m);
-    for at in [&mut rows.frames[0].shapes[0], &mut rows.shapes[1]] {
-        let r = at.rect.get_or_insert_default();
-        (r.x0, r.x1) = (i64::MAX - 2000, i64::MAX - 100);
-    }
-}
-
-/// The left frame's nwell's top edge past 64 bits where its row stands.
-fn frame_edge(m: &mut lowering::Request) {
-    framed(m);
-    native(m).edges[0].top.get_or_insert_default().above = i64::MAX - 100;
-}
-
-/// The left frame of two rows, upper and low below it, their gap's least 0
-/// and none stated, which reads as pinned.
-fn frame_of_two(m: &mut lowering::Request) {
-    framed(m);
-    let rows = native(m);
-    let low = placed::Row {
-        name: "low".into(),
-        offset: -1200,
-        frame: "left".into(),
-        envelope: buffa::MessageField::some(rect(-500, -1500, 500, -900)),
-        ..Default::default()
-    };
-    rows.rows.insert(1, low);
-    rows.frames[0].rows = vec!["upper".into(), "low".into()];
-    rows.least = vec![0];
-    rows.stated.clear();
-}
-
-fn frames_pinned(m: &mut lowering::Request) {
-    framed(m);
-    native(m).frame_gaps = vec![gap(300, false)];
-}
-
-fn named(rows: &[&str]) -> placed::Align {
-    use placed::__buffa::oneof::align::Align;
-    placed::Align {
-        align: Some(Align::Rows(Box::new(placed::align::Named {
-            rows: rows.iter().map(|r| r.to_string()).collect(),
-            ..Default::default()
-        }))),
-        ..Default::default()
-    }
-}
-
-fn align_short(m: &mut lowering::Request) {
-    framed(m);
-    native(m).align = buffa::MessageField::some(named(&["upper"]));
-}
-
-fn align_other(m: &mut lowering::Request) {
-    framed(m);
-    native(m).align = buffa::MessageField::some(named(&["cc", "upper"]));
-}
-
-fn align_none(m: &mut lowering::Request) {
-    framed(m);
-    native(m).align = buffa::MessageField::none();
-}
-
-fn frame_empty(m: &mut lowering::Request) {
-    use placed::__buffa::oneof::align::Align;
-    framed(m);
-    let rows = native(m);
-    let envelope = rect(-100, 0, 100, 100);
-    rows.frames.push(placed::Frame {
-        name: "empty".into(),
-        offset: 9000,
-        envelope: buffa::MessageField::some(envelope.clone()),
-        extent: buffa::MessageField::some(envelope),
-        ..Default::default()
-    });
-    rows.frame_gaps.push(gap(0, true));
-    rows.align = buffa::MessageField::some(placed::Align {
-        align: Some(Align::Side(buffa::EnumValue::from(
-            placed::align::Side::TOP,
-        ))),
-        ..Default::default()
-    });
-}
-
-fn stepped_twice(m: &mut lowering::Request) {
-    framed(m);
-    let rows = native(m);
-    let reach = rows.stepped[0].steps[1].reach.get_or_insert_default();
-    reach.lower = "upper".into();
-    reach.upper = "cc".into();
-    // Stated again with no step: of the same row, and held by more than
-    // one pair of rows, it shares the first's choice.
-    rows.stepped.push(placed::Stepped {
-        row: "upper".into(),
-        ..Default::default()
-    });
-}
-
-fn owned_elsewhere(m: &mut lowering::Request) {
-    framed(m);
-    for o in &mut native(m).owners {
-        if o.shape == 0 {
-            o.row = "upper".into();
-        }
-    }
-}
-
-fn edges_empty(m: &mut lowering::Request) {
-    framed(m);
-    native(m).edges[0].top.get_or_insert_default().above = -200;
-}
-
-fn edges_flat(m: &mut lowering::Request) {
-    framed(m);
-    native(m).edges[0].top.get_or_insert_default().above = -60 - 120;
-}
-
-fn no_row_of_rows(m: &mut lowering::Request) {
-    let rows = native(m);
-    rows.rows.clear();
-    rows.least.clear();
-    rows.stated.clear();
-    rows.reaches.clear();
-    rows.stepped.clear();
-    rows.anchors.clear();
-    rows.owners.clear();
-    rows.edges.clear();
-    rows.pins.clear();
-    rows.objects.clear();
-    m.pins.truncate(2);
-    let g = graph(m);
-    g.nodes.truncate(4);
-    g.segments.truncate(1);
-}
-
-fn orders_contradict(m: &mut lowering::Request) {
-    // u right of v by their pins, and ordered left of it: the solve's
-    // differences hold a positive cycle.
-    use request_testing::graph::spatial_order::Direction;
-    graph(m).orders.push(request_testing::graph::SpatialOrder {
-        direction: buffa::EnumValue::from(Direction::LEFT_TO_RIGHT),
-        items: vec!["u".into(), "v".into()],
-        ..Default::default()
-    });
-}
-
-fn no_edges(m: &mut lowering::Request) {
-    framed(m);
-    native(m).edges.clear();
-}
-
-fn stack_stepped(m: &mut lowering::Request) {
-    let mut steps = Vec::new();
-    for (limit, most) in [(15000, 14000), (20000, 19000)] {
-        steps.push(placed::StepReach {
-            limit,
-            reach: buffa::MessageField::some(placed::Reach {
-                lower: "tap".into(),
-                upper: "upper".into(),
-                most,
-                reason: format!("at {} um", limit / 1000),
-                ..Default::default()
-            }),
-            ..Default::default()
-        });
-    }
-    steps[1].apart.push(placed::Apart {
-        lower: "tap".into(),
-        upper: "upper".into(),
-        least: 1000,
-        reason: "from the well".into(),
-        ..Default::default()
-    });
-    native(m).stepped.push(placed::Stepped {
-        row: "upper".into(),
-        steps,
-        ..Default::default()
-    });
-}
-
-fn cases() -> Vec<(&'static str, Vec<Edit>)> {
-    vec![
-        ("base", vec![base]),
-        ("frames", vec![framed]),
-        ("frame of two rows, no gap stated", vec![frame_of_two]),
-        ("frame across past 64 bits", vec![frame_across]),
-        ("frame edge past 64 bits", vec![frame_edge]),
-        ("frames pinned", vec![frames_pinned]),
-        ("frames align short", vec![align_short]),
-        ("frames align other", vec![align_other]),
-        ("frames align none", vec![align_none]),
-        ("frame empty", vec![frame_empty]),
-        ("stepped twice", vec![stepped_twice]),
-        ("owned elsewhere", vec![owned_elsewhere]),
-        ("edges empty", vec![edges_empty]),
-        ("no edges", vec![no_edges]),
-        ("stack stepped", vec![stack_stepped]),
-        ("edges flat", vec![edges_flat]),
-        ("no row of the rows", vec![no_row_of_rows]),
-        ("orders contradict", vec![orders_contradict]),
-        // The reading's request as it is, its order naming an object that
-        // it doesn't hold.
-        ("unknown order item", vec![base]),
-        ("stale pin", vec![stale_pin]),
-        ("stale object", vec![stale_object]),
-        ("unheld node", vec![unheld_node]),
-        ("unheld segment", vec![unheld_segment]),
-        ("unheld object", vec![unheld_object]),
-        ("tech error", vec![tech_error]),
-        ("unalike", vec![unalike]),
-        ("no terminal", vec![no_terminal]),
-        ("run cycle", vec![run_cycle]),
-        ("times 2**62", vec![times_past_64_bits]),
-        ("first frame empty", vec![first_frame_empty]),
-        ("no rows", vec![no_rows]),
-        // Two refusals at once: the first that the Python meets.
-        ("stale pin and unheld node", vec![stale_pin, unheld_node]),
-        ("tech error and unalike", vec![tech_error, unalike]),
-        ("unalike and no terminal", vec![unalike, no_terminal]),
-        ("unheld segment and unalike", vec![unheld_segment, unalike]),
-        (
-            "unheld object and segment",
-            vec![unheld_object, unheld_segment],
-        ),
-    ]
-}
-
-/// The Python's answers: by case and entry, its outcome, readable, its
-/// failure's message's bytes, and its trace's events.
-const EXPECTED: &[(&str, &str, &str, &str, &str)] = &[
-    (
-        "base",
-        "first",
-        "refused GEOMETRY: v: native metal rules out every room for its cuts: pa's native pin window holds no pad of x",
-        "325f0802125b763a206e6174697665206d6574616c2072756c6573206f757420657665727920726f6f6d20666f722069747320637574733a2070612773206e61746976652070696e2077696e646f7720686f6c6473206e6f20706164206f662078",
-        "10 ce5ac924634cd87c7dda6e74f4f00634e9d3503c4131a6639af2e5d58554664d",
-    ),
-    (
-        "base",
-        "room_of",
-        "room",
-        "",
-        "3 9adcffade95b17f3f6b8e4738f7cc86dab8e36c7980f106a649abca05902cd86",
-    ),
-    (
-        "base",
-        "needed_room",
-        "room",
-        "",
-        "10 7fbb5e905adf26752efd31c842d74a01df8878da328e6ac439010998b7237cf2",
-    ),
-    (
-        "frames",
-        "first",
-        "refused GEOMETRY: v: native metal rules out every room for its cuts: pa's native pin window holds no pad of x",
-        "325f0802125b763a206e6174697665206d6574616c2072756c6573206f757420657665727920726f6f6d20666f722069747320637574733a2070612773206e61746976652070696e2077696e646f7720686f6c6473206e6f20706164206f662078",
-        "10 63db1fdbd9577571896d98d4cd255d9f853f2d75b4992afe078ad57eea17b417",
-    ),
-    (
-        "frames",
-        "room_of",
-        "room",
-        "",
-        "8 94353994c40c279606ab7848360d44af69e81c95f620e0fb5213fa479f4e261d",
-    ),
-    (
-        "frames",
-        "needed_room",
-        "room",
-        "",
-        "15 32c2bfdaca8f3239cea1362184490b15dff822f70190ee97484cfb4b408a89e7",
-    ),
-    (
-        "frame of two rows, no gap stated",
-        "first",
-        "refused GEOMETRY: v: native metal rules out every room for its cuts: pa's native pin window holds no pad of x",
-        "325f0802125b763a206e6174697665206d6574616c2072756c6573206f757420657665727920726f6f6d20666f722069747320637574733a2070612773206e61746976652070696e2077696e646f7720686f6c6473206e6f20706164206f662078",
-        "11 33ed487a9338520e8dd879857c7246d0a78316af02a54b5202dbfe65f554556e",
-    ),
-    (
-        "frame of two rows, no gap stated",
-        "room_of",
-        "room",
-        "",
-        "8 3b571fbcff39bd8aaedb3a63e36775a655de5b24dbc5d9f31bb138b3b1b7a6ce",
-    ),
-    (
-        "frame of two rows, no gap stated",
-        "needed_room",
-        "room",
-        "",
-        "16 3dd7e64d035e2eb0db722607754331a31009247e4761d80ecf72e96e0bd4825d",
-    ),
-    (
-        "frame across past 64 bits",
-        "first",
-        "refused REQUEST: frames left and right: their shapes apart by the rules between them: 9223372036854776977 nm across, as far as the rules between their shapes reach, past the 64 bits in which the rules take a distance",
-        "32cc01080112c7016672616d6573206c65667420616e642072696768743a20746865697220736861706573206170617274206279207468652072756c6573206265747765656e207468656d3a2039323233333732303336383534373736393737206e6d206163726f73732c20617320666172206173207468652072756c6573206265747765656e207468656972207368617065732072656163682c207061737420746865203634206269747320696e207768696368207468652072756c65732074616b6520612064697374616e6365",
-        "2 59d58d15b4405ebeb98f12053bd1c24bcb2cbef6fbdafff5a23713a01286fd1d",
-    ),
-    (
-        "frame across past 64 bits",
-        "room_of",
-        "room",
-        "",
-        "8 94353994c40c279606ab7848360d44af69e81c95f620e0fb5213fa479f4e261d",
-    ),
-    (
-        "frame across past 64 bits",
-        "needed_room",
-        "no_room",
-        "",
-        "2 93353bd744ca48b839f4b518ad5c662a27e47541ef8ed0fece91366a610f2b7c",
-    ),
-    (
-        "frame edge past 64 bits",
-        "first",
-        "refused REQUEST: frames left and right: their shapes apart by the rules between them: frame left's shape 0, on nwell, has an edge at 9223372036854775827 nm where the rows stand, past the 64 bits in which the rules take a coordinate",
-        "32db01080112d6016672616d6573206c65667420616e642072696768743a20746865697220736861706573206170617274206279207468652072756c6573206265747765656e207468656d3a206672616d65206c656674277320736861706520302c206f6e206e77656c6c2c2068617320616e20656467652061742039323233333732303336383534373735383237206e6d2077686572652074686520726f7773207374616e642c207061737420746865203634206269747320696e207768696368207468652072756c65732074616b65206120636f6f7264696e617465",
-        "2 59d58d15b4405ebeb98f12053bd1c24bcb2cbef6fbdafff5a23713a01286fd1d",
-    ),
-    (
-        "frame edge past 64 bits",
-        "room_of",
-        "room",
-        "",
-        "8 94353994c40c279606ab7848360d44af69e81c95f620e0fb5213fa479f4e261d",
-    ),
-    (
-        "frame edge past 64 bits",
-        "needed_room",
-        "no_room",
-        "",
-        "2 93353bd744ca48b839f4b518ad5c662a27e47541ef8ed0fece91366a610f2b7c",
-    ),
-    (
-        "frames pinned",
-        "first",
-        "refused GEOMETRY: v: native metal rules out every room for its cuts: pa's native pin window holds no pad of x",
-        "325f0802125b763a206e6174697665206d6574616c2072756c6573206f757420657665727920726f6f6d20666f722069747320637574733a2070612773206e61746976652070696e2077696e646f7720686f6c6473206e6f20706164206f662078",
-        "10 63db1fdbd9577571896d98d4cd255d9f853f2d75b4992afe078ad57eea17b417",
-    ),
-    (
-        "frames pinned",
-        "room_of",
-        "room",
-        "",
-        "8 94353994c40c279606ab7848360d44af69e81c95f620e0fb5213fa479f4e261d",
-    ),
-    (
-        "frames pinned",
-        "needed_room",
-        "room",
-        "",
-        "15 2098d748bcbe078247bd6a1f6d82beba2e86d50f0b2d7b4e8a67adeb9ae178a3",
-    ),
-    (
-        "frames align short",
-        "first",
-        "refused REQUEST: frame right: the frames' alignment names no row of it, where each frame's rows are aligned with the first frame's",
-        "3275080112716672616d652072696768743a20746865206672616d65732720616c69676e6d656e74206e616d6573206e6f20726f77206f662069742c2077686572652065616368206672616d65277320726f77732061726520616c69676e6564207769746820746865206669727374206672616d652773",
-        "1 d35891cbf34ae5bb81fd3735de0c464980dc1485b5b5c5d9827b90356a91a53f",
-    ),
-    (
-        "frames align short",
-        "room_of",
-        "no_room",
-        "",
-        "2 db677eb96dde06416f9a76719396fa35f00c61b475a1e0917ed28e557aad2b5e",
-    ),
-    (
-        "frames align short",
-        "needed_room",
-        "no_room",
-        "",
-        "1 d35891cbf34ae5bb81fd3735de0c464980dc1485b5b5c5d9827b90356a91a53f",
-    ),
-    (
-        "frames align other",
-        "first",
-        "refused REQUEST: frame left: the frames' alignment names cc, which is no row of it, where each frame's rows are aligned with the first frame's",
-        "3281010801127d6672616d65206c6566743a20746865206672616d65732720616c69676e6d656e74206e616d65732063632c207768696368206973206e6f20726f77206f662069742c2077686572652065616368206672616d65277320726f77732061726520616c69676e6564207769746820746865206669727374206672616d652773",
-        "1 d35891cbf34ae5bb81fd3735de0c464980dc1485b5b5c5d9827b90356a91a53f",
-    ),
-    (
-        "frames align other",
-        "room_of",
-        "no_room",
-        "",
-        "2 db677eb96dde06416f9a76719396fa35f00c61b475a1e0917ed28e557aad2b5e",
-    ),
-    (
-        "frames align other",
-        "needed_room",
-        "no_room",
-        "",
-        "1 d35891cbf34ae5bb81fd3735de0c464980dc1485b5b5c5d9827b90356a91a53f",
-    ),
-    (
-        "frames align none",
-        "first",
-        "refused REQUEST: frame left: the frames' alignment names no row of it, where each frame's rows are aligned with the first frame's",
-        "3274080112706672616d65206c6566743a20746865206672616d65732720616c69676e6d656e74206e616d6573206e6f20726f77206f662069742c2077686572652065616368206672616d65277320726f77732061726520616c69676e6564207769746820746865206669727374206672616d652773",
-        "1 d35891cbf34ae5bb81fd3735de0c464980dc1485b5b5c5d9827b90356a91a53f",
-    ),
-    (
-        "frames align none",
-        "room_of",
-        "no_room",
-        "",
-        "2 db677eb96dde06416f9a76719396fa35f00c61b475a1e0917ed28e557aad2b5e",
-    ),
-    (
-        "frames align none",
-        "needed_room",
-        "no_room",
-        "",
-        "1 d35891cbf34ae5bb81fd3735de0c464980dc1485b5b5c5d9827b90356a91a53f",
-    ),
-    (
-        "frame empty",
-        "first",
-        "refused REQUEST: frame empty holds no row, where each frame's rows are aligned with the first frame's",
-        "3258080112546672616d6520656d70747920686f6c6473206e6f20726f772c2077686572652065616368206672616d65277320726f77732061726520616c69676e6564207769746820746865206669727374206672616d652773",
-        "1 d35891cbf34ae5bb81fd3735de0c464980dc1485b5b5c5d9827b90356a91a53f",
-    ),
-    (
-        "frame empty",
-        "room_of",
-        "no_room",
-        "",
-        "2 db677eb96dde06416f9a76719396fa35f00c61b475a1e0917ed28e557aad2b5e",
-    ),
-    (
-        "frame empty",
-        "needed_room",
-        "no_room",
-        "",
-        "1 d35891cbf34ae5bb81fd3735de0c464980dc1485b5b5c5d9827b90356a91a53f",
-    ),
-    (
-        "stepped twice",
-        "first",
-        "refused REQUEST: rows upper, upper at a step of their latch-up distance: row upper's limit is stated with 2 steps and with 0, which one choice of a step can't hold",
-        "3297010801129201726f77732075707065722c20757070657220617420612073746570206f66207468656972206c617463682d75702064697374616e63653a20726f772075707065722773206c696d6974206973207374617465642077697468203220737465707320616e64207769746820302c207768696368206f6e652063686f696365206f66206120737465702063616e277420686f6c64",
-        "2 59d58d15b4405ebeb98f12053bd1c24bcb2cbef6fbdafff5a23713a01286fd1d",
-    ),
-    (
-        "stepped twice",
-        "room_of",
-        "room",
-        "",
-        "8 94353994c40c279606ab7848360d44af69e81c95f620e0fb5213fa479f4e261d",
-    ),
-    (
-        "stepped twice",
-        "needed_room",
-        "no_room",
-        "",
-        "2 93353bd744ca48b839f4b518ad5c662a27e47541ef8ed0fece91366a610f2b7c",
-    ),
-    (
-        "owned elsewhere",
-        "first",
-        "refused REQUEST: frames left and right: their shapes apart by the rules between them: frame right's shape 0, on m4, is of row upper, which isn't the frame's",
-        "3290010801128b016672616d6573206c65667420616e642072696768743a20746865697220736861706573206170617274206279207468652072756c6573206265747765656e207468656d3a206672616d65207269676874277320736861706520302c206f6e206d342c206973206f6620726f772075707065722c2077686963682069736e277420746865206672616d652773",
-        "2 59d58d15b4405ebeb98f12053bd1c24bcb2cbef6fbdafff5a23713a01286fd1d",
-    ),
-    (
-        "owned elsewhere",
-        "room_of",
-        "room",
-        "",
-        "8 94353994c40c279606ab7848360d44af69e81c95f620e0fb5213fa479f4e261d",
-    ),
-    (
-        "owned elsewhere",
-        "needed_room",
-        "no_room",
-        "",
-        "2 93353bd744ca48b839f4b518ad5c662a27e47541ef8ed0fece91366a610f2b7c",
-    ),
-    (
-        "edges empty",
-        "first",
-        "refused REQUEST: frames left and right: their shapes apart by the rules between them: frame left's shape 0, on nwell, is empty between its edges where the rows stand",
-        "32990108011294016672616d6573206c65667420616e642072696768743a20746865697220736861706573206170617274206279207468652072756c6573206265747765656e207468656d3a206672616d65206c656674277320736861706520302c206f6e206e77656c6c2c20697320656d707479206265747765656e206974732065646765732077686572652074686520726f7773207374616e64",
-        "2 59d58d15b4405ebeb98f12053bd1c24bcb2cbef6fbdafff5a23713a01286fd1d",
-    ),
-    (
-        "edges empty",
-        "room_of",
-        "room",
-        "",
-        "8 94353994c40c279606ab7848360d44af69e81c95f620e0fb5213fa479f4e261d",
-    ),
-    (
-        "edges empty",
-        "needed_room",
-        "no_room",
-        "",
-        "2 93353bd744ca48b839f4b518ad5c662a27e47541ef8ed0fece91366a610f2b7c",
-    ),
-    (
-        "no edges",
-        "first",
-        "refused REQUEST: frames left and right: their shapes apart by the rules between them: frame left's shape 0, on nwell, is of no row and has no edges",
-        "32870108011282016672616d6573206c65667420616e642072696768743a20746865697220736861706573206170617274206279207468652072756c6573206265747765656e207468656d3a206672616d65206c656674277320736861706520302c206f6e206e77656c6c2c206973206f66206e6f20726f7720616e6420686173206e6f206564676573",
-        "2 59d58d15b4405ebeb98f12053bd1c24bcb2cbef6fbdafff5a23713a01286fd1d",
-    ),
-    (
-        "no edges",
-        "room_of",
-        "room",
-        "",
-        "8 94353994c40c279606ab7848360d44af69e81c95f620e0fb5213fa479f4e261d",
-    ),
-    (
-        "no edges",
-        "needed_room",
-        "no_room",
-        "",
-        "2 93353bd744ca48b839f4b518ad5c662a27e47541ef8ed0fece91366a610f2b7c",
-    ),
-    (
-        "stack stepped",
-        "first",
-        "refused GEOMETRY: v: native metal rules out every room for its cuts: pa's native pin window holds no pad of x",
-        "325f0802125b763a206e6174697665206d6574616c2072756c6573206f757420657665727920726f6f6d20666f722069747320637574733a2070612773206e61746976652070696e2077696e646f7720686f6c6473206e6f20706164206f662078",
-        "11 63962085905eb82a1541cc2746649ea7984a6eebfd7b6a20195120ce23cbc7d7",
-    ),
-    (
-        "stack stepped",
-        "room_of",
-        "room",
-        "",
-        "3 9adcffade95b17f3f6b8e4738f7cc86dab8e36c7980f106a649abca05902cd86",
-    ),
-    (
-        "stack stepped",
-        "needed_room",
-        "room",
-        "",
-        "11 01a440b2618c004659f09252dcff3fb4255afb1c20e9242ef06e13ba3cdc8870",
-    ),
-    (
-        "edges flat",
-        "first",
-        "refused REQUEST: frames left and right: their shapes apart by the rules between them: frame left's shape 0, on nwell, is empty between its edges where the rows stand",
-        "32990108011294016672616d6573206c65667420616e642072696768743a20746865697220736861706573206170617274206279207468652072756c6573206265747765656e207468656d3a206672616d65206c656674277320736861706520302c206f6e206e77656c6c2c20697320656d707479206265747765656e206974732065646765732077686572652074686520726f7773207374616e64",
-        "2 59d58d15b4405ebeb98f12053bd1c24bcb2cbef6fbdafff5a23713a01286fd1d",
-    ),
-    (
-        "edges flat",
-        "room_of",
-        "room",
-        "",
-        "8 94353994c40c279606ab7848360d44af69e81c95f620e0fb5213fa479f4e261d",
-    ),
-    (
-        "edges flat",
-        "needed_room",
-        "no_room",
-        "",
-        "2 93353bd744ca48b839f4b518ad5c662a27e47541ef8ed0fece91366a610f2b7c",
-    ),
-    (
-        "no row of the rows",
-        "first",
-        "refused GEOMETRY: v: native metal rules out every room for its cuts: pa's native pin window holds no pad of x",
-        "325f0802125b763a206e6174697665206d6574616c2072756c6573206f757420657665727920726f6f6d20666f722069747320637574733a2070612773206e61746976652070696e2077696e646f7720686f6c6473206e6f20706164206f662078",
-        "4 069ddc87789df74cbe89b670d029f6a90263deef6df09344ea1d1cd31cc5757a",
-    ),
-    (
-        "no row of the rows",
-        "room_of",
-        "no_room",
-        "",
-        "3 4f40fed0ee88b84000ffa43685fc9531684201c8d3f86c05b5880842c8136aaf",
-    ),
-    (
-        "no row of the rows",
-        "needed_room",
-        "no_room",
-        "",
-        "4 8d6cfaa2c4c4f05117853c92b36327a7d490ff4ccf76da275ef6c90c06f01c62",
-    ),
-    (
-        "orders contradict",
-        "first",
-        "conflict",
-        "0ab50312ae030a390a080a0470622e78100110ba01222070623a206e6174697665206d312070696e2077696e646f77206c6f77657220782a0270624201024a01010a360a070a03752e7810010a110a0470622e7810ffffffffffffffffff0118002207752061742070622a01752a027062420202024a0201010aa7010a070a03762e7810010a100a03752e7810ffffffffffffffffff01106c227a6f72646572735b305d3a2075206c656674206f6620762c20752061742074686520656e64206f662061207769726520302e3420756d207769646520627920776964746820776964652c20762061742074686520656e64206f662061207769726520302e3420756d207769646520627920776964746820776964652a01752a0176420202024a0201010a360a080a0470612e7810010a100a03762e7810ffffffffffffffffff0118002207762061742070612a01762a027061420202024a0201010a420a110a0470612e7810ffffffffffffffffff0110ba01222070613a206e6174697665206d312070696e2077696e646f7720757070657220782a0270614201024a010110051a0f0a01310a01310a01310a01310a0131203220013a00",
-        "1 da9a035034055ee1380d83c409d28b82da3a40a065c40334b7b8d369e98dbd57",
-    ),
-    (
-        "orders contradict",
-        "room_of",
-        "room",
-        "",
-        "2 f36c2bbb4db187587a32bc476800fb497da4c300ee4a506b76a5e99a3464aab4",
-    ),
-    (
-        "orders contradict",
-        "needed_room",
-        "room",
-        "",
-        "3 2353b0dc4256545ae369f6d347d677eb1ab693b6955d2f6b2d442336f5aeb923",
-    ),
-    (
-        "unknown order item",
-        "first",
-        "refused REQUEST: orders[0]: unknown or empty object row.lower",
-        "32300801122c6f72646572735b305d3a20756e6b6e6f776e206f7220656d707479206f626a65637420726f772e6c6f776572",
-        "",
-    ),
-    ("unknown order item", "room_of", "no_room", "", ""),
-    ("unknown order item", "needed_room", "no_room", "", ""),
-    (
-        "stale pin",
-        "first",
-        "refused REQUEST: pair: upper.a.sd.0 is where a native row stood before a lowering placed the rows again, wider: take the pins and objects from layout.native_rows, as the rows stand now",
-        "32ac01080112a701706169723a2075707065722e612e73642e302069732077686572652061206e617469766520726f772073746f6f64206265666f72652061206c6f776572696e6720706c616365642074686520726f777320616761696e2c2077696465723a2074616b65207468652070696e7320616e64206f626a656374732066726f6d206c61796f75742e6e61746976655f726f77732c2061732074686520726f7773207374616e64206e6f77",
-        "",
-    ),
-    ("stale pin", "room_of", "no_room", "", ""),
-    ("stale pin", "needed_room", "no_room", "", ""),
-    (
-        "stale object",
-        "first",
-        "refused REQUEST: pair: row.upper is where a native row stood before a lowering placed the rows again, wider: take the pins and objects from layout.native_rows, as the rows stand now",
-        "32a901080112a401706169723a20726f772e75707065722069732077686572652061206e617469766520726f772073746f6f64206265666f72652061206c6f776572696e6720706c616365642074686520726f777320616761696e2c2077696465723a2074616b65207468652070696e7320616e64206f626a656374732066726f6d206c61796f75742e6e61746976655f726f77732c2061732074686520726f7773207374616e64206e6f77",
-        "",
-    ),
-    (
-        "stale object",
-        "room_of",
-        "room",
-        "",
-        "3 9adcffade95b17f3f6b8e4738f7cc86dab8e36c7980f106a649abca05902cd86",
-    ),
-    (
-        "stale object",
-        "needed_room",
-        "room",
-        "",
-        "10 7fbb5e905adf26752efd31c842d74a01df8878da328e6ac439010998b7237cf2",
-    ),
-    (
-        "unheld node",
-        "first",
-        "refused REQUEST: node 'existing geometry': the name is the lowering's own, for the shapes drawn before the routing that no object holds; name it otherwise",
-        "328e0108011289016e6f646520276578697374696e672067656f6d65747279273a20746865206e616d6520697320746865206c6f776572696e672773206f776e2c20666f72207468652073686170657320647261776e206265666f72652074686520726f7574696e672074686174206e6f206f626a65637420686f6c64733b206e616d65206974206f7468657277697365",
-        "",
-    ),
-    (
-        "unheld node",
-        "room_of",
-        "refused REQUEST: node 'existing geometry': the name is the lowering's own, for the shapes drawn before the routing that no object holds; name it otherwise",
-        "328e0108011289016e6f646520276578697374696e672067656f6d65747279273a20746865206e616d6520697320746865206c6f776572696e672773206f776e2c20666f72207468652073686170657320647261776e206265666f72652074686520726f7574696e672074686174206e6f206f626a65637420686f6c64733b206e616d65206974206f7468657277697365",
-        "",
-    ),
-    ("unheld node", "needed_room", "no_room", "", ""),
-    (
-        "unheld segment",
-        "first",
-        "refused REQUEST: segment 'existing geometry': the name is the lowering's own, for the shapes drawn before the routing that no object holds; name it otherwise",
-        "3291010801128c017365676d656e7420276578697374696e672067656f6d65747279273a20746865206e616d6520697320746865206c6f776572696e672773206f776e2c20666f72207468652073686170657320647261776e206265666f72652074686520726f7574696e672074686174206e6f206f626a65637420686f6c64733b206e616d65206974206f7468657277697365",
-        "",
-    ),
-    (
-        "unheld segment",
-        "room_of",
-        "refused REQUEST: segment 'existing geometry': the name is the lowering's own, for the shapes drawn before the routing that no object holds; name it otherwise",
-        "3291010801128c017365676d656e7420276578697374696e672067656f6d65747279273a20746865206e616d6520697320746865206c6f776572696e672773206f776e2c20666f72207468652073686170657320647261776e206265666f72652074686520726f7574696e672074686174206e6f206f626a65637420686f6c64733b206e616d65206974206f7468657277697365",
-        "",
-    ),
-    (
-        "unheld segment",
-        "needed_room",
-        "room",
-        "",
-        "10 af90a35a767e5209eea55667adc5f3281c2b0bb30ea9456e5005df5a36943717",
-    ),
-    (
-        "unheld object",
-        "first",
-        "refused REQUEST: object 'existing geometry': the name is the lowering's own, for the shapes drawn before the routing that no object holds; name it otherwise",
-        "3290010801128b016f626a65637420276578697374696e672067656f6d65747279273a20746865206e616d6520697320746865206c6f776572696e672773206f776e2c20666f72207468652073686170657320647261776e206265666f72652074686520726f7574696e672074686174206e6f206f626a65637420686f6c64733b206e616d65206974206f7468657277697365",
-        "",
-    ),
-    (
-        "unheld object",
-        "room_of",
-        "refused REQUEST: object 'existing geometry': the name is the lowering's own, for the shapes drawn before the routing that no object holds; name it otherwise",
-        "3290010801128b016f626a65637420276578697374696e672067656f6d65747279273a20746865206e616d6520697320746865206c6f776572696e672773206f776e2c20666f72207468652073686170657320647261776e206265666f72652074686520726f7574696e672074686174206e6f206f626a65637420686f6c64733b206e616d65206974206f7468657277697365",
-        "",
-    ),
-    (
-        "unheld object",
-        "needed_room",
-        "room",
-        "",
-        "10 7fbb5e905adf26752efd31c842d74a01df8878da328e6ac439010998b7237cf2",
-    ),
-    (
-        "tech error",
-        "first",
-        "invalid TECH_ERROR: toy's descriptor has no layout rules",
-        "3a2808021224746f7927732064657363726970746f7220686173206e6f206c61796f75742072756c6573",
-        "",
-    ),
-    (
-        "tech error",
-        "room_of",
-        "invalid TECH_ERROR: toy's descriptor has no layout rules",
-        "3a2808021224746f7927732064657363726970746f7220686173206e6f206c61796f75742072756c6573",
-        "",
-    ),
-    (
-        "tech error",
-        "needed_room",
-        "invalid TECH_ERROR: toy's descriptor has no layout rules",
-        "3a2808021224746f7927732064657363726970746f7220686173206e6f206c61796f75742072756c6573",
-        "",
-    ),
-    (
-        "unalike",
-        "first",
-        "refused REQUEST: alike(('upper', 'tap'), ('tap', 'upper'), why='upside down'): tap and upper aren't two adjacent rows of one frame, the first above the second",
-        "3292010801128d01616c696b652828277570706572272c202774617027292c202827746170272c2027757070657227292c207768793d2775707369646520646f776e27293a2074617020616e64207570706572206172656e27742074776f2061646a6163656e7420726f7773206f66206f6e65206672616d652c207468652066697273742061626f766520746865207365636f6e64",
-        "",
-    ),
-    (
-        "unalike",
-        "room_of",
-        "refused REQUEST: alike(('upper', 'tap'), ('tap', 'upper'), why='upside down'): tap and upper aren't two adjacent rows of one frame, the first above the second",
-        "3292010801128d01616c696b652828277570706572272c202774617027292c202827746170272c2027757070657227292c207768793d2775707369646520646f776e27293a2074617020616e64207570706572206172656e27742074776f2061646a6163656e7420726f7773206f66206f6e65206672616d652c207468652066697273742061626f766520746865207365636f6e64",
-        "",
-    ),
-    (
-        "unalike",
-        "needed_room",
-        "refused REQUEST: alike(('upper', 'tap'), ('tap', 'upper'), why='upside down'): tap and upper aren't two adjacent rows of one frame, the first above the second",
-        "3292010801128d01616c696b652828277570706572272c202774617027292c202827746170272c2027757070657227292c207768793d2775707369646520646f776e27293a2074617020616e64207570706572206172656e27742074776f2061646a6163656e7420726f7773206f66206f6e65206672616d652c207468652066697273742061626f766520746865207365636f6e64",
-        "",
-    ),
-    (
-        "no terminal",
-        "first",
-        "refused REQUEST: pb: unknown terminal nope",
-        "321d0801121970623a20756e6b6e6f776e207465726d696e616c206e6f7065",
-        "",
-    ),
-    ("no terminal", "room_of", "no_room", "", ""),
-    ("no terminal", "needed_room", "no_room", "", ""),
-    ("run cycle", "first", "conflict", "0a0408062001", ""),
-    ("run cycle", "room_of", "no_room", "", ""),
-    ("run cycle", "needed_room", "no_room", "", ""),
-    (
-        "times 2**62",
-        "first",
-        "refused REQUEST: spacing apart: times=4611686018427387904 times m2's least spacing, 0.14 um, is past the 64 bits of a layout's lengths",
-        "32790801127573706163696e672061706172743a2074696d65733d343631313638363031383432373338373930342074696d6573206d322773206c656173742073706163696e672c20302e313420756d2c2069732070617374207468652036342062697473206f662061206c61796f75742773206c656e67746873",
-        "",
-    ),
-    ("times 2**62", "room_of", "no_room", "", ""),
-    ("times 2**62", "needed_room", "no_room", "", ""),
-    (
-        "first frame empty",
-        "first",
-        "refused REQUEST: frame left holds no row, where the first frame's bottom row stays where it stands as the rows are placed again",
-        "32720801126e6672616d65206c65667420686f6c6473206e6f20726f772c20776865726520746865206669727374206672616d65277320626f74746f6d20726f77207374617973207768657265206974207374616e64732061732074686520726f77732061726520706c6163656420616761696e",
-        "",
-    ),
-    ("first frame empty", "room_of", "no_room", "", ""),
-    ("first frame empty", "needed_room", "no_room", "", ""),
-    (
-        "no rows",
-        "first",
-        "refused GEOMETRY: v: native metal rules out every room for its cuts: pa's native pin window holds no pad of x",
-        "325f0802125b763a206e6174697665206d6574616c2072756c6573206f757420657665727920726f6f6d20666f722069747320637574733a2070612773206e61746976652070696e2077696e646f7720686f6c6473206e6f20706164206f662078",
-        "4 069ddc87789df74cbe89b670d029f6a90263deef6df09344ea1d1cd31cc5757a",
-    ),
-    ("no rows", "room_of", "no_room", "", ""),
-    (
-        "no rows",
-        "needed_room",
-        "no_room",
-        "",
-        "4 8d6cfaa2c4c4f05117853c92b36327a7d490ff4ccf76da275ef6c90c06f01c62",
-    ),
-    (
-        "stale pin and unheld node",
-        "first",
-        "refused REQUEST: pair: upper.a.sd.0 is where a native row stood before a lowering placed the rows again, wider: take the pins and objects from layout.native_rows, as the rows stand now",
-        "32ac01080112a701706169723a2075707065722e612e73642e302069732077686572652061206e617469766520726f772073746f6f64206265666f72652061206c6f776572696e6720706c616365642074686520726f777320616761696e2c2077696465723a2074616b65207468652070696e7320616e64206f626a656374732066726f6d206c61796f75742e6e61746976655f726f77732c2061732074686520726f7773207374616e64206e6f77",
-        "",
-    ),
-    (
-        "stale pin and unheld node",
-        "room_of",
-        "refused REQUEST: node 'existing geometry': the name is the lowering's own, for the shapes drawn before the routing that no object holds; name it otherwise",
-        "328e0108011289016e6f646520276578697374696e672067656f6d65747279273a20746865206e616d6520697320746865206c6f776572696e672773206f776e2c20666f72207468652073686170657320647261776e206265666f72652074686520726f7574696e672074686174206e6f206f626a65637420686f6c64733b206e616d65206974206f7468657277697365",
-        "",
-    ),
-    (
-        "stale pin and unheld node",
-        "needed_room",
-        "no_room",
-        "",
-        "",
-    ),
-    (
-        "tech error and unalike",
-        "first",
-        "invalid TECH_ERROR: toy's descriptor has no layout rules",
-        "3a2808021224746f7927732064657363726970746f7220686173206e6f206c61796f75742072756c6573",
-        "",
-    ),
-    (
-        "tech error and unalike",
-        "room_of",
-        "invalid TECH_ERROR: toy's descriptor has no layout rules",
-        "3a2808021224746f7927732064657363726970746f7220686173206e6f206c61796f75742072756c6573",
-        "",
-    ),
-    (
-        "tech error and unalike",
-        "needed_room",
-        "invalid TECH_ERROR: toy's descriptor has no layout rules",
-        "3a2808021224746f7927732064657363726970746f7220686173206e6f206c61796f75742072756c6573",
-        "",
-    ),
-    (
-        "unalike and no terminal",
-        "first",
-        "refused REQUEST: alike(('upper', 'tap'), ('tap', 'upper'), why='upside down'): tap and upper aren't two adjacent rows of one frame, the first above the second",
-        "3292010801128d01616c696b652828277570706572272c202774617027292c202827746170272c2027757070657227292c207768793d2775707369646520646f776e27293a2074617020616e64207570706572206172656e27742074776f2061646a6163656e7420726f7773206f66206f6e65206672616d652c207468652066697273742061626f766520746865207365636f6e64",
-        "",
-    ),
-    (
-        "unalike and no terminal",
-        "room_of",
-        "refused REQUEST: alike(('upper', 'tap'), ('tap', 'upper'), why='upside down'): tap and upper aren't two adjacent rows of one frame, the first above the second",
-        "3292010801128d01616c696b652828277570706572272c202774617027292c202827746170272c2027757070657227292c207768793d2775707369646520646f776e27293a2074617020616e64207570706572206172656e27742074776f2061646a6163656e7420726f7773206f66206f6e65206672616d652c207468652066697273742061626f766520746865207365636f6e64",
-        "",
-    ),
-    (
-        "unalike and no terminal",
-        "needed_room",
-        "refused REQUEST: alike(('upper', 'tap'), ('tap', 'upper'), why='upside down'): tap and upper aren't two adjacent rows of one frame, the first above the second",
-        "3292010801128d01616c696b652828277570706572272c202774617027292c202827746170272c2027757070657227292c207768793d2775707369646520646f776e27293a2074617020616e64207570706572206172656e27742074776f2061646a6163656e7420726f7773206f66206f6e65206672616d652c207468652066697273742061626f766520746865207365636f6e64",
-        "",
-    ),
-    (
-        "unheld segment and unalike",
-        "first",
-        "refused REQUEST: segment 'existing geometry': the name is the lowering's own, for the shapes drawn before the routing that no object holds; name it otherwise",
-        "3291010801128c017365676d656e7420276578697374696e672067656f6d65747279273a20746865206e616d6520697320746865206c6f776572696e672773206f776e2c20666f72207468652073686170657320647261776e206265666f72652074686520726f7574696e672074686174206e6f206f626a65637420686f6c64733b206e616d65206974206f7468657277697365",
-        "",
-    ),
-    (
-        "unheld segment and unalike",
-        "room_of",
-        "refused REQUEST: segment 'existing geometry': the name is the lowering's own, for the shapes drawn before the routing that no object holds; name it otherwise",
-        "3291010801128c017365676d656e7420276578697374696e672067656f6d65747279273a20746865206e616d6520697320746865206c6f776572696e672773206f776e2c20666f72207468652073686170657320647261776e206265666f72652074686520726f7574696e672074686174206e6f206f626a65637420686f6c64733b206e616d65206974206f7468657277697365",
-        "",
-    ),
-    (
-        "unheld segment and unalike",
-        "needed_room",
-        "refused REQUEST: alike(('upper', 'tap'), ('tap', 'upper'), why='upside down'): tap and upper aren't two adjacent rows of one frame, the first above the second",
-        "3292010801128d01616c696b652828277570706572272c202774617027292c202827746170272c2027757070657227292c207768793d2775707369646520646f776e27293a2074617020616e64207570706572206172656e27742074776f2061646a6163656e7420726f7773206f66206f6e65206672616d652c207468652066697273742061626f766520746865207365636f6e64",
-        "",
-    ),
-    (
-        "unheld object and segment",
-        "first",
-        "refused REQUEST: segment 'existing geometry': the name is the lowering's own, for the shapes drawn before the routing that no object holds; name it otherwise",
-        "3291010801128c017365676d656e7420276578697374696e672067656f6d65747279273a20746865206e616d6520697320746865206c6f776572696e672773206f776e2c20666f72207468652073686170657320647261776e206265666f72652074686520726f7574696e672074686174206e6f206f626a65637420686f6c64733b206e616d65206974206f7468657277697365",
-        "",
-    ),
-    (
-        "unheld object and segment",
-        "room_of",
-        "refused REQUEST: segment 'existing geometry': the name is the lowering's own, for the shapes drawn before the routing that no object holds; name it otherwise",
-        "3291010801128c017365676d656e7420276578697374696e672067656f6d65747279273a20746865206e616d6520697320746865206c6f776572696e672773206f776e2c20666f72207468652073686170657320647261776e206265666f72652074686520726f7574696e672074686174206e6f206f626a65637420686f6c64733b206e616d65206974206f7468657277697365",
-        "",
-    ),
-    (
-        "unheld object and segment",
-        "needed_room",
-        "no_room",
-        "",
-        "",
-    ),
-];
-
-#[test]
-fn each_entry_is_the_pythons_as_far_as_the_port_goes() {
-    let mut found = Vec::new();
-    for (name, edits) in cases() {
-        let mut m = rich("sky130A");
-        if name != "unknown order item" {
-            graph(&mut m).orders.clear();
-        }
-        for edit in edits {
-            edit(&mut m);
-        }
-        let converted = request(&m);
-        let room_request = messages::room_request_of_message(&room(&m)).expect("a room's request");
-        let entries: [(&str, Entry<'_>); 3] = [
-            ("first", &|events| first(&converted, events)),
-            ("room_of", &|events| room_of(&room_request, events)),
-            ("needed_room", &|events| needed_room(&converted, events)),
-        ];
-        for (entry, run) in entries {
-            let mut events: Vec<trace::Event> = Vec::new();
-            let (readable, hex) = outcome(run(&mut events));
-            found.push((name, entry, readable, hex, events_text(&events)));
-        }
-    }
-    assert_eq!(found.len(), EXPECTED.len());
-    for ((name, entry, readable, hex, events), expected) in found.iter().zip(EXPECTED) {
-        assert_eq!(
-            (
-                *name,
-                *entry,
-                readable.as_str(),
-                hex.as_str(),
-                events.as_str()
-            ),
-            *expected,
-            "{name}, {entry}"
-        );
     }
 }
 
@@ -3670,5 +2560,1192 @@ mod program_wiring {
             panic!("discovery replay");
         };
         assert_eq!(messages::drawn_message(&again).discovery, d.discovery);
+    }
+}
+
+/// Result boundaries reached through the program's passes, on explicit geometry.
+mod program_boundaries {
+    use super::*;
+    use circuit_rust_proto::ledare::{self as circuit, module};
+    use request_testing::graph::{self, pin::NativeArea};
+    use request_testing::{descriptor, pin, request_pin, shape, via};
+
+    fn named(rows: &[&str]) -> placed::Align {
+        placed::Align {
+            align: Some(placed::align::Align::Rows(Box::new(placed::align::Named {
+                rows: rows.iter().map(|r| r.to_string()).collect(),
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }
+    }
+
+    /// A 140 nm m1 wire between two 140 nm square windows. Each window
+    /// fixes its point, so the wire is [-70,1070] x [-70,70], 159600 nm².
+    fn wire() -> lowering::Request {
+        let mut m = lowering::Request {
+            completion: lowering::request::Completion::RULE.into(),
+            rules: buffa::MessageField::some(descriptor("sky130A")),
+            ..Default::default()
+        };
+        let c = m.circuit.get_or_insert_default();
+        c.name = "boundary".into();
+        let module = c.module.get_or_insert_default();
+        module.name = "boundary".into();
+        module.kind = module::Kind::MANUFACTURABLE.into();
+        module.body = Some(module::Body::Netlist(Box::new(circuit::Netlist {
+            nets: vec!["x".into()],
+            ..Default::default()
+        })));
+        for (name, x) in [("p", 0), ("q", 1000)] {
+            let window = shape("m1", "x", rect(x - 70, -70, x + 70, 70));
+            m.placed.get_or_insert_default().shapes.push(window.clone());
+            m.pins.push(request_pin(name, window));
+            graph(&mut m).nodes.push(pin(name, name, NativeArea::OFF));
+        }
+        graph(&mut m)
+            .segments
+            .push(segment("wire", "m1", "p", "q", RIGHT, 0, false));
+        m.objects.get_or_insert_default();
+        m
+    }
+
+    fn netlist(m: &mut lowering::Request) -> &mut circuit::Netlist {
+        let Some(module::Body::Netlist(n)) = &mut m
+            .circuit
+            .get_or_insert_default()
+            .module
+            .get_or_insert_default()
+            .body
+        else {
+            panic!("a netlist");
+        };
+        n
+    }
+
+    fn first_of(m: &lowering::Request) -> Result<Lowered, Stopped> {
+        first(&request(m), &mut Vec::new())
+    }
+
+    fn drawn(m: &lowering::Request) -> lowering::Drawn {
+        let found = first_of(m);
+        let Ok(Lowered::Drawn(d)) = found else {
+            panic!("a drawing: {found:?}")
+        };
+        messages::drawn_message(&d)
+    }
+
+    fn refused(found: Result<Lowered, Stopped>, wanted: &str) {
+        assert!(
+            matches!(found, Err(Stopped::Failed(ref f)) if **f == Failure::Refused {
+                kind: RefusedKind::Request, text: wanted.into()
+            }),
+            "{found:?}; wanted {wanted}"
+        );
+    }
+
+    fn wire_box(d: &lowering::Drawn) {
+        let wire = d.shapes.iter().find(|s| s.owner == "wire").expect("wire");
+        assert_eq!(wire.shape.layer, "m1");
+        assert_eq!(wire.shape.net, "x");
+        assert_eq!(
+            wire.shape.rect.as_option().unwrap(),
+            &rect(-70, -70, 1070, 70)
+        );
+    }
+
+    /// Two recognized one-finger MOSFET channels with an equal-metal intent.
+    /// Poly spans the channel; the two adjacent net-labelled diff pieces
+    /// identify source and drain without adding any conductor above it.
+    fn gates(m: &mut lowering::Request, channels: [(i64, i64, i64, i64); 2]) {
+        let n = netlist(m);
+        n.nets
+            .extend(["g", "s", "d1", "d2", "b", "z"].map(String::from));
+        for (name, drain) in [("M1", "d1"), ("M2", "d2")] {
+            n.devices.push(circuit::Device {
+                name: name.into(),
+                kind: Some(circuit::device::Kind::Mosfet(Box::new(circuit::Mosfet {
+                    d: drain.into(),
+                    g: "g".into(),
+                    s: "s".into(),
+                    b: "b".into(),
+                    fingers: 1,
+                    multiplier: 1,
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            });
+        }
+        n.intents.push(circuit::Intent {
+            kind: Some(circuit::intent::Kind::Match(Box::new(
+                circuit::MatchGroup {
+                    members: vec!["M1".into(), "M2".into()],
+                    geometry: vec![circuit::match_group::Geometry::EQUAL_METAL_COVERAGE.into()],
+                    ..Default::default()
+                },
+            ))),
+            ..Default::default()
+        });
+        graph(m).same_metals.push(graph::SameMetal {
+            name: "equal".into(),
+            members: vec!["M1".into(), "M2".into()],
+            coverage: graph::same_metal::Coverage::EQUAL.into(),
+            ..Default::default()
+        });
+        for ((x0, y0, x1, y1), drain) in channels.into_iter().zip(["d1", "d2"]) {
+            for (layer, net, r) in [
+                ("diff", "", rect(x0, y0, x1, y1)),
+                ("poly", "g", rect(x0, y0 - 100, x1, y1 + 100)),
+                ("diff", "s", rect(x0 - 200, y0, x0, y1)),
+                ("diff", drain, rect(x1, y0, x1 + 200, y1)),
+            ] {
+                m.placed
+                    .get_or_insert_default()
+                    .shapes
+                    .push(shape(layer, net, r));
+            }
+        }
+    }
+
+    #[test]
+    fn huge_uncovered_equal_gates_leave_the_pinned_wire_unchanged() {
+        let mut m = wire();
+        let (w, h, x) = (1_i64 << 32, 1_i64 << 31, 1_000_000);
+        // Each channel is 2^32 * 2^31 = 2^63 nm², beyond signed i64.
+        // All routing ends by x=1070, before either gate's x=1,000,000:
+        // both measured shares are exactly zero on every conductor.
+        gates(
+            &mut m,
+            [(x, 0, x + w, h), (x, h + 1000, x + w, 2 * h + 1000)],
+        );
+        let d = drawn(&m);
+        wire_box(&d);
+        assert_eq!(d.kept.len(), 1);
+        let Some(statements_rust_proto::ledare::statement::Kind::SameMetal(s)) = &d.kept[0].kind
+        else {
+            panic!("equal-metal statement")
+        };
+        assert_eq!(s.members, vec!["M1", "M2"]);
+        assert_eq!(
+            s.coverage.as_known(),
+            Some(statements_rust_proto::ledare::same_metal::Coverage::EQUAL)
+        );
+    }
+
+    fn covered(margin: i128) -> lowering::Request {
+        let mut m = wire();
+        let a = i64::MAX - 999;
+        let top = a - 10_000_000;
+        let y = top + 1000;
+        gates(&mut m, [(-a, -a, a, top), (0, y, 1000, y + 1000)]);
+        let width = 2 * i128::from(a);
+        // Two disjoint pin squares already contribute 2*140²=39200.
+        // Fill disjoint full-width bands and one remainder strip to give
+        // M1 exactly i128::MAX-margin of fixed m1 coverage. No band is
+        // within 930 nm of the new wire. M2 is half covered, so both
+        // shares differ by much less than 1%, independent of the margin.
+        let left = i128::MAX - margin - 39_200 - width * (i128::from(a) - 1000);
+        let (rows, extra) = (left.div_euclid(width), left.rem_euclid(width));
+        let rows = i64::try_from(rows).unwrap();
+        let end = i64::try_from(-i128::from(a) + extra).unwrap();
+        for r in [
+            rect(-a, -a, a, -1000),
+            rect(-a, 1000, a, 1000 + rows),
+            rect(-a, 1000 + rows, end, 1001 + rows),
+            rect(0, y, 500, y + 1000),
+        ] {
+            m.placed
+                .get_or_insert_default()
+                .shapes
+                .push(shape("m1", "z", r));
+        }
+        m
+    }
+
+    #[test]
+    fn drawing_checks_the_exact_128_bit_coverage_limit_after_adding_the_wire() {
+        // The wire contributes 1140*140 - 2*140² = 120400 nm²
+        // beyond the pin squares. Margin 120400 fits exactly; 120399
+        // overflows by one. Measuring only the snapshot misses the latter;
+        // refusing equality loses the former.
+        wire_box(&drawn(&covered(120_400)));
+        refused(
+            first_of(&covered(120_399)),
+            "equal: M1's gate at (-9.22337e+15, -9.22337e+15)-(9.22337e+15, 9.22337e+15) um: its area under m1, past the 128 bits in which the rules measure an area",
+        );
+    }
+
+    #[test]
+    fn a_missing_circuit_net_is_refused_when_the_wire_is_drawn() {
+        let mut m = wire();
+        netlist(&mut m).nets.clear();
+        // Connectivity infers x from the pins, but drawing must check the
+        // module's nets too, before accepting any generated x conductor.
+        refused(first_of(&m), "boundary has no net 'x'");
+    }
+
+    #[test]
+    fn benign_spacing_is_returned_with_the_derived_wire() {
+        let mut m = wire();
+        netlist(&mut m).nets.push("y".into());
+        for (net, x) in [("x", -5140), ("y", 5000)] {
+            m.placed.get_or_insert_default().shapes.push(shape(
+                "m2",
+                net,
+                rect(x, -1000, x + 140, 1000),
+            ));
+        }
+        graph(&mut m).spacings.push(graph::Spacing {
+            name: "xy".into(),
+            a: vec!["x".into()],
+            b: vec!["y".into()],
+            times: 2,
+            ..Default::default()
+        });
+        let d = drawn(&m);
+        wire_box(&d);
+        // Fixed m2 bars have a 10,000 nm gap > 2*140=280; the m1
+        // wire is unchanged. The caller still needs the spacing statement.
+        assert_eq!(d.kept.len(), 1);
+        let Some(statements_rust_proto::ledare::statement::Kind::Spaced(s)) = &d.kept[0].kind
+        else {
+            panic!("spacing")
+        };
+        assert_eq!(
+            (s.a.clone(), s.b.clone(), s.times),
+            (vec!["x".to_string()], vec!["y".to_string()], 2)
+        );
+    }
+
+    #[test]
+    fn extreme_shield_geometry_without_routed_m3_is_benign_even_without_a_wire() {
+        use statements_rust_proto::ledare::{Shielded, Statement, statement};
+        for r in [
+            rect(i64::MAX - 999, 0, i64::MAX - 799, 5000),
+            rect(-(1_i64 << 62) - 1000, 0, (1_i64 << 62) + 1000, 5000),
+        ] {
+            for routed in [true, false] {
+                let mut m = wire();
+                netlist(&mut m).nets.extend(["s".into(), "g".into()]);
+                m.stated.push(Statement {
+                    kind: Some(statement::Kind::Shielded(Box::new(Shielded {
+                        net: "s".into(),
+                        by: "g".into(),
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                });
+                m.placed
+                    .get_or_insert_default()
+                    .shapes
+                    .push(shape("m3", "s", r.clone()));
+                if !routed {
+                    graph(&mut m).nodes.clear();
+                    graph(&mut m).segments.clear();
+                }
+                let d = drawn(&m);
+                // No generated m3 column asks for a shield gap: neither
+                // the overflowing midpoint sum nor the >i64 span may
+                // force a narrowing of this unused m3 rectangle.
+                if routed {
+                    wire_box(&d);
+                } else {
+                    assert!(d.shapes.is_empty());
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn discovery_returns_ordered_nonempty_selection_on_both_cut_layers() {
+        let mut m = wire();
+        m.rules = buffa::MessageField::some(descriptor("gf180mcuD"));
+        // Stack encounter order is via2 then via1, opposite lexical order.
+        // Give the upper cut distinct, grid-aligned array figures too.
+        for cut in &mut m
+            .rules
+            .get_or_insert_default()
+            .layout
+            .get_or_insert_default()
+            .cuts
+        {
+            match cut.name.as_str() {
+                "via1" => cut.name = "via2".into(),
+                "via2" => {
+                    cut.name = "via1".into();
+                    cut.array_space_nm = 380;
+                    cut.array_reach_nm = 420;
+                }
+                _ => {}
+            }
+        }
+        for rule in &mut m
+            .rules
+            .get_or_insert_default()
+            .layout
+            .get_or_insert_default()
+            .rules
+        {
+            match rule.other.as_str() {
+                "via1" => rule.other = "via2".into(),
+                "via2" => rule.other = "via1".into(),
+                _ => {}
+            }
+        }
+        m.pins.clear();
+        m.placed = Default::default();
+        *graph(&mut m) = Default::default();
+        for (name, y) in [("z.lower", 0), ("a.upper", 3300)] {
+            let window = shape("m1", "x", rect(-3000, y - 1150, 3000, y + 1150));
+            let rows = native(&mut m);
+            rows.rows.insert(
+                0,
+                placed::Row {
+                    name: name.into(),
+                    offset: y,
+                    envelope: buffa::MessageField::some(window.rect.as_option().unwrap().clone()),
+                    rail: buffa::MessageField::some(placed::Contact {
+                        name: name.into(),
+                        shape: buffa::MessageField::some(window.clone()),
+                        region: window.rect.clone(),
+                        kind: placed::contact::Kind::RAIL.into(),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                },
+            );
+            m.pins.push(request_pin(name, window));
+            graph(&mut m).nodes.push(pin(name, name, NativeArea::OFF));
+            graph(&mut m)
+                .nodes
+                .push(via(&format!("v.{name}"), "m1", "m3", Some(name), None));
+        }
+        native(&mut m).least = vec![0];
+        native(&mut m).stated = vec![gap(1000, false)];
+        graph(&mut m).segments.push(segment(
+            "column",
+            "m3",
+            "v.z.lower",
+            "v.a.upper",
+            UP,
+            2300,
+            false,
+        ));
+        graph(&mut m).widths.push(graph::Width {
+            name: "array".into(),
+            nets: vec!["x".into()],
+            nm: 2300,
+            ..Default::default()
+        });
+        let d = drawn(&m);
+        let discovery = d.discovery.as_option().expect("discovery");
+        // A 2300-nm region inset by 60 holds four cuts on each axis:
+        // via2: 4*260+3*360=2120; via1: 4*260+3*380=2180.
+        // Discovery frees the 1000-nm stated row gap to its least 0.
+        // The cut-box gaps are 2300-2120=180 and 2300-2180=120,
+        // within their respective reaches 400 and 420. Each via is an
+        // array at its own space, so neither is tight. Pair layers and
+        // members sort lexically, opposite stack and node encounter;
+        // the gap mapping keeps stack encounter order. Its past bounds
+        // are reach+grid: 400+5=405 and 420+5=425.
+        assert_eq!(discovery.passes.len(), 2);
+        assert!(discovery.passes[0].clusters.as_option().is_none());
+        let clusters = discovery.passes[1].clusters.as_option().expect("selection");
+        assert_eq!(
+            clusters
+                .pairs
+                .iter()
+                .map(|p| (p.layer.as_str(), p.vias.clone()))
+                .collect::<Vec<_>>(),
+            [
+                (
+                    "via1",
+                    vec!["v.a.upper".to_string(), "v.z.lower".to_string()]
+                ),
+                (
+                    "via2",
+                    vec!["v.a.upper".to_string(), "v.z.lower".to_string()]
+                )
+            ]
+        );
+        assert_eq!(
+            clusters
+                .gaps
+                .iter()
+                .map(|g| (g.layer.as_str(), g.space, g.past))
+                .collect::<Vec<_>>(),
+            [("via2", 360, 405), ("via1", 380, 425)]
+        );
+        assert!(clusters.tight.is_empty());
+        assert!(clusters.before.is_empty());
+    }
+
+    /// The room request needs only the failure's y-axis eligibility here.
+    /// Its two rows are wire.y >= row.upper and wire.y <= row.upper-5,
+    /// a positive cycle of one 5 nm grid step. No recorded fields are read.
+    fn room_entry(m: &lowering::Request) -> Result<Lowered, Stopped> {
+        let r = request::RoomRequest {
+            request: request(m),
+            conflict: metric::Conflict {
+                rows: vec![
+                    metric::Row::new(&[("wire.y", 1), ("$row.upper", -1)], 0, None, "above"),
+                    metric::Row::new(&[("$row.upper", 1), ("wire.y", -1)], 1, None, "below"),
+                ],
+                grid: 5,
+                factors: None,
+                of: 2,
+                stopped: String::new(),
+                off_grid: false,
+                chooses: false,
+            },
+            // A carried order makes framed rooms try the additional build.
+            // Its missing object refuses that build; the valid single-cut
+            // build must survive as the fallback, even for malformed frames.
+            orders: if m.placed.native_rows.frames.is_empty() {
+                Vec::new()
+            } else {
+                vec![graph::SpatialOrder {
+                    direction: graph::spatial_order::Direction::LEFT_TO_RIGHT.into(),
+                    items: vec!["row.lower".into(), "row.upper".into()],
+                    ..Default::default()
+                }]
+            },
+            crossings: BTreeSet::new(),
+        };
+        room_of(&r, &mut Vec::new())
+    }
+
+    fn needed(m: &lowering::Request) -> Result<Lowered, Stopped> {
+        needed_room(&request(m), &mut Vec::new())
+    }
+
+    /// Two empty 200 nm rows, 800 nm apart, whose least gap is 200.
+    /// No routing, contacts or shapes can hide a preamble/row refusal.
+    fn stack() -> lowering::Request {
+        let mut m = wire();
+        m.pins.clear();
+        *graph(&mut m) = Default::default();
+        m.placed = Default::default();
+        for (name, y) in [("upper", 1000), ("lower", 0)] {
+            native(&mut m).rows.push(placed::Row {
+                name: name.into(),
+                offset: y,
+                envelope: buffa::MessageField::some(rect(-500, y, 500, y + 200)),
+                ..Default::default()
+            });
+        }
+        native(&mut m).least = vec![200];
+        native(&mut m).stated = vec![gap(800, false)];
+        m
+    }
+
+    fn framed_rows() -> lowering::Request {
+        let mut m = stack();
+        *native(&mut m) = request_testing::frames_rows();
+        netlist(&mut m).nets.extend(["left".into(), "right".into()]);
+        m
+    }
+
+    fn no_room(found: Result<Lowered, Stopped>) {
+        assert!(matches!(found, Ok(Lowered::NoRoom)), "{found:?}");
+    }
+
+    fn row_gap(found: Result<Lowered, Stopped>, least: i64) {
+        let Ok(Lowered::Room(r)) = found else {
+            panic!("a room: {found:?}")
+        };
+        let gaps = r.gaps.as_ref().expect("determined gaps");
+        assert_eq!(gaps.len(), 1);
+        assert_eq!(
+            (
+                gaps[0].upper.as_str(),
+                gaps[0].lower.as_str(),
+                gaps[0].placed,
+                gaps[0].least
+            ),
+            ("upper", "lower", 800, least)
+        );
+    }
+
+    fn frame_room(found: Result<Lowered, Stopped>) {
+        let Ok(Lowered::Room(r)) = found else {
+            panic!("a frame room: {found:?}")
+        };
+        // Envelopes [0,100] and [1000,1100] leave 1000-100=900.
+        // A room keeps that placed floor, above the 140 nm m1 space.
+        assert!(r.framed);
+        assert_eq!(r.frames.len(), 1);
+        assert_eq!((r.frames[0].placed, r.frames[0].least), (900, 900));
+        assert!(r.gaps.as_ref().unwrap().is_empty());
+        assert!(r.conflict.is_none());
+    }
+
+    #[test]
+    fn a_failed_framed_order_build_keeps_the_single_cut_room() {
+        let m = framed_rows();
+        frame_room(room_entry(&m));
+        // Check that this is a failed extra build, not a legal carried order.
+        let mut ordered = m;
+        graph(&mut ordered).orders.push(graph::SpatialOrder {
+            direction: graph::spatial_order::Direction::LEFT_TO_RIGHT.into(),
+            items: vec!["row.lower".into(), "row.upper".into()],
+            ..Default::default()
+        });
+        refused(
+            first_of(&ordered),
+            "orders[0]: unknown or empty object row.lower",
+        );
+    }
+
+    #[test]
+    fn room_entries_distinguish_pinned_free_empty_and_absent_stacks() {
+        let m = stack();
+        // No routing asks more than the PDK's 200. The first request
+        // leaves the pinned 800 gap; both room entries keep the placed
+        // floor, even when reporting frees a pinned dimension.
+        assert!(matches!(first_of(&m), Ok(Lowered::Drawn(_))));
+        row_gap(room_entry(&m), 800);
+        row_gap(needed(&m), 800);
+        let mut free = m.clone();
+        native(&mut free).stated = vec![gap(0, true)];
+        row_gap(needed(&free), 800);
+        // A free gap may widen, never shrink below its placed floor.
+        assert!(matches!(first_of(&free), Ok(Lowered::Drawn(_))));
+        for absent in [false, true] {
+            let mut empty = m.clone();
+            empty.placed.get_or_insert_default().native_rows = if absent {
+                Default::default()
+            } else {
+                buffa::MessageField::some(placed::Rows::default())
+            };
+            assert!(matches!(first_of(&empty), Ok(Lowered::Drawn(_))));
+            no_room(room_entry(&empty));
+            no_room(needed(&empty));
+        }
+    }
+
+    #[test]
+    fn native_pad_refusal_is_not_replayed_as_a_room_build_failure() {
+        let mut m = stack();
+        let window = shape("m1", "x", rect(-200, -500, 200, 500));
+        m.placed.get_or_insert_default().shapes.push(window.clone());
+        m.pins.push(request_pin("p", window));
+        graph(&mut m).nodes = vec![
+            pin("p", "p", NativeArea::REQUIRED),
+            via("v", "m1", "m2", Some("p"), None),
+        ];
+        m.stated.push(statements_rust_proto::ledare::Statement {
+            kind: Some(statements_rust_proto::ledare::statement::Kind::TwoCuts(
+                Box::new(statements_rust_proto::ledare::TwoCuts {
+                    at: vec!["v".into()],
+                    along: statements_rust_proto::ledare::two_cuts::Axis::X.into(),
+                    ..Default::default()
+                }),
+            )),
+            ..Default::default()
+        });
+        // One cut's 260-nm m1 pad fits the 400-nm window; two X cuts
+        // span 470+2*55=580 nm, so the only stated room cannot fit.
+        // The 400000 nm² prior rectangle meets m1 minimum area itself.
+        for state in ["stack", "empty", "absent"] {
+            let mut m = m.clone();
+            if state == "empty" {
+                m.placed.get_or_insert_default().native_rows =
+                    buffa::MessageField::some(placed::Rows::default());
+            } else if state == "absent" {
+                m.placed.get_or_insert_default().native_rows = Default::default();
+            }
+            let found = first_of(&m);
+            assert!(
+                matches!(found, Err(Stopped::Failed(ref f)) if **f==Failure::Refused {
+                    kind:RefusedKind::Geometry,
+                    text:"v: native metal rules out every room for its cuts: p's native pin window holds no pad of x".into()
+                }),
+                "{found:?}"
+            );
+            // The room rebuilds single-cut constraints, without the later
+            // native-pad option filter. Empty or absent rows have no room.
+            if state == "stack" {
+                row_gap(room_entry(&m), 800);
+                row_gap(needed(&m), 800);
+            } else {
+                no_room(room_entry(&m));
+                no_room(needed(&m));
+            }
+        }
+    }
+
+    #[test]
+    fn preamble_precedence_and_the_three_entries_own_checks() {
+        let reserved = "the name is the lowering's own, for the shapes drawn before the routing that no object holds; name it otherwise";
+        for kind in ["node", "segment", "object"] {
+            let mut m = stack();
+            match kind {
+                "node" => graph(&mut m)
+                    .nodes
+                    .push(junction("existing geometry", "m1", false)),
+                "segment" => {
+                    let w = wire();
+                    m.pins = w.pins;
+                    m.placed.get_or_insert_default().shapes = w.placed.shapes.clone();
+                    *graph(&mut m) = w.graph.as_option().unwrap().clone();
+                    graph(&mut m).segments[0].name = "existing geometry".into();
+                }
+                _ => m
+                    .objects
+                    .get_or_insert_default()
+                    .objects
+                    .push(object("existing geometry", rect(0, 0, 10, 10))),
+            }
+            let words = format!("{kind} 'existing geometry': {reserved}");
+            refused(first_of(&m), &words);
+            refused(room_entry(&m), &words);
+            // needed_room has no reserved-name preamble. An unattached
+            // junction has no net, preventing a build; a valid reserved
+            // segment or unused obstacle leaves the stack unchanged.
+            if kind != "node" {
+                row_gap(needed(&m), 800);
+            } else {
+                no_room(needed(&m));
+            }
+        }
+        let mut m = stack();
+        let old = shape("m1", "x", rect(-70, 0, 70, 140));
+        native(&mut m).pins.push(request_pin("p", old.clone()));
+        let mut now = old;
+        now.rect.get_or_insert_default().y1 += 5;
+        m.pins.push(request_pin("p", now));
+        graph(&mut m)
+            .nodes
+            .push(junction("existing geometry", "m1", false));
+        // current precedes unreserved in first; room_of starts directly
+        // at unreserved; needed_room tries to build an unattached point.
+        refused(
+            first_of(&m),
+            "boundary: p is where a native row stood before a lowering placed the rows again, wider: take the pins and objects from layout.native_rows, as the rows stand now",
+        );
+        refused(
+            room_entry(&m),
+            &format!("node 'existing geometry': {reserved}"),
+        );
+        no_room(needed(&m));
+        // Removing the reserved point exposes the independent build
+        // error: p is not a native tap rail, so it cannot continue one.
+        graph(&mut m).nodes = vec![
+            pin("p", "p", NativeArea::OFF),
+            request_testing::boundary("edge", "m1", graph::boundary::Side::RIGHT),
+        ];
+        graph(&mut m).segments = vec![segment("continue", "m1", "p", "edge", RIGHT, 0, true)];
+        no_room(room_entry(&m));
+        no_room(needed(&m));
+        let mut m = stack();
+        let mut own = object("bound", rect(0, 1000, 100, 1100));
+        own.row = "upper".into();
+        native(&mut m).objects.push(own.clone());
+        own.rect.get_or_insert_default().y1 += 5;
+        m.objects.get_or_insert_default().objects.push(own);
+        // Objects compare rectangles too, but only first checks staleness.
+        refused(
+            first_of(&m),
+            "boundary: bound is where a native row stood before a lowering placed the rows again, wider: take the pins and objects from layout.native_rows, as the rows stand now",
+        );
+        row_gap(room_entry(&m), 800);
+        row_gap(needed(&m), 800);
+    }
+
+    fn backwards_alike(m: &mut lowering::Request) {
+        use statements_rust_proto::ledare::{Alike, AlikeGap, Statement, statement};
+        m.stated.push(Statement {
+            kind: Some(statement::Kind::Alike(Box::new(Alike {
+                gaps: vec![
+                    AlikeGap {
+                        upper: "upper".into(),
+                        lower: "lower".into(),
+                        ..Default::default()
+                    },
+                    AlikeGap {
+                        upper: "lower".into(),
+                        lower: "upper".into(),
+                        ..Default::default()
+                    },
+                ],
+                why: "reverse".into(),
+                ..Default::default()
+            }))),
+            ..Default::default()
+        });
+    }
+
+    #[test]
+    fn rules_then_alike_then_graph_errors_keep_their_entry_precedence() {
+        let alike = "alike(('upper', 'lower'), ('lower', 'upper'), why='reverse'): lower and upper aren't two adjacent rows of one frame, the first above the second";
+        for (bad_rules, bad_alike, bad_segment) in [
+            (true, false, false),
+            (false, true, false),
+            (true, true, false),
+            (false, true, true),
+        ] {
+            let mut m = stack();
+            if bad_rules {
+                m.rules = buffa::MessageField::some(pdk_rust_proto::ledare::Pdk {
+                    name: "toy".into(),
+                    family: "toy".into(),
+                    grid_nm: 5,
+                    ..Default::default()
+                });
+            }
+            if bad_alike {
+                backwards_alike(&mut m);
+                graph(&mut m)
+                    .nodes
+                    .push(pin("lost", "gone", NativeArea::OFF));
+            }
+            if bad_segment {
+                graph(&mut m).segments.push(segment(
+                    "existing geometry",
+                    "m1",
+                    "gone",
+                    "also gone",
+                    RIGHT,
+                    0,
+                    false,
+                ));
+                // The missing terminal remains later than the alike check.
+            }
+            for (entry, result) in [
+                ("first", first_of(&m)),
+                ("room", room_entry(&m)),
+                ("needed", needed(&m)),
+            ] {
+                if bad_segment && entry != "needed" {
+                    refused(
+                        result,
+                        "segment 'existing geometry': the name is the lowering's own, for the shapes drawn before the routing that no object holds; name it otherwise",
+                    );
+                } else if bad_rules {
+                    assert!(
+                        matches!(result,Err(Stopped::Failed(ref f)) if **f==Failure::Invalid {
+                            kind:InvalidKind::TechError,text:"toy's descriptor has no layout rules".into()
+                        }),
+                        "{entry}: {result:?}"
+                    );
+                } else {
+                    refused(result, alike);
+                }
+            }
+        }
+        // A segment precedes a reserved object in both preambles. Neither
+        // preamble runs in needed_room: reading refuses the collision
+        // between a graph segment and an object's name.
+        let mut m = stack();
+        let w = wire();
+        m.pins = w.pins;
+        m.placed.get_or_insert_default().shapes = w.placed.shapes.clone();
+        *graph(&mut m) = w.graph.as_option().unwrap().clone();
+        graph(&mut m).segments[0].name = "existing geometry".into();
+        m.objects
+            .get_or_insert_default()
+            .objects
+            .push(object("existing geometry", rect(0, 0, 10, 10)));
+        let words = "segment 'existing geometry': the name is the lowering's own, for the shapes drawn before the routing that no object holds; name it otherwise";
+        refused(first_of(&m), words);
+        refused(room_entry(&m), words);
+        no_room(needed(&m));
+    }
+
+    #[test]
+    fn missing_order_pin_and_overwide_spacing_refusals_become_no_room() {
+        for kind in ["order", "pin", "spacing"] {
+            let mut m = stack();
+            let words = match kind {
+                "order" => {
+                    graph(&mut m).orders.push(graph::SpatialOrder {
+                        direction: graph::spatial_order::Direction::LEFT_TO_RIGHT.into(),
+                        items: vec!["gone".into(), "also gone".into()],
+                        ..Default::default()
+                    });
+                    "orders[0]: unknown or empty object gone"
+                }
+                "pin" => {
+                    graph(&mut m)
+                        .nodes
+                        .push(pin("lost", "gone", NativeArea::OFF));
+                    "lost: unknown terminal gone"
+                }
+                _ => {
+                    netlist(&mut m).nets.push("y".into());
+                    for (net, x) in [("x", -5000), ("y", 5000)] {
+                        m.placed.get_or_insert_default().shapes.push(shape(
+                            "m2",
+                            net,
+                            rect(x, 0, x + 140, 1000),
+                        ));
+                    }
+                    // 2^62*140=645636042579834306560 > i64::MAX.
+                    // Validation of the dimension precedes whether a pair
+                    // on m2 is present, so the first upper metal names it.
+                    graph(&mut m).spacings.push(graph::Spacing {
+                        name: "huge".into(),
+                        a: vec!["x".into()],
+                        b: vec!["y".into()],
+                        times: 1 << 62,
+                        ..Default::default()
+                    });
+                    "spacing huge: times=4611686018427387904 times m2's least spacing, 0.14 um, is past the 64 bits of a layout's lengths"
+                }
+            };
+            refused(first_of(&m), words);
+            no_room(room_entry(&m));
+            no_room(needed(&m));
+        }
+    }
+
+    #[test]
+    fn a_run_cycle_is_a_reading_conflict_and_not_a_room() {
+        let mut m = stack();
+        m.pins
+            .push(request_pin("p", shape("m1", "x", rect(-70, -70, 70, 70))));
+        graph(&mut m).nodes = vec![
+            pin("p", "p", NativeArea::OFF),
+            junction("a", "m1", false),
+            junction("b", "m1", false),
+        ];
+        graph(&mut m).segments = vec![
+            segment("h", "m1", "p", "a", UP, 0, false),
+            segment("ab", "m1", "a", "b", RIGHT, 0, false),
+            segment("ba", "m1", "b", "a", RIGHT, 0, false),
+        ];
+        // Both runs require a positive length in the same direction;
+        // a < b < a is refused in reading before a placement is built.
+        let found = first_of(&m);
+        let Err(Stopped::Failed(f)) = found else {
+            panic!("a run-cycle failure")
+        };
+        let Failure::Constraint(c) = *f else {
+            panic!("a constraint failure")
+        };
+        assert_eq!(c.held, Some(metric::Held::RunCycle));
+        assert!(c.conflict.is_none());
+        assert!(c.orders.is_empty());
+        assert!(c.crossings.is_none());
+        no_room(room_entry(&m));
+        no_room(needed(&m));
+    }
+
+    #[test]
+    fn frame_alignment_and_first_frame_eligibility_are_named_before_geometry() {
+        for kind in ["short", "other", "none", "empty", "first empty"] {
+            let mut m = framed_rows();
+            let words = match kind {
+                "short" => {
+                    native(&mut m).align = buffa::MessageField::some(named(&["left"]));
+                    "frame right: the frames' alignment names no row of it, where each frame's rows are aligned with the first frame's"
+                }
+                "other" => {
+                    native(&mut m).align = buffa::MessageField::some(named(&["right", "left"]));
+                    "frame left: the frames' alignment names right, which is no row of it, where each frame's rows are aligned with the first frame's"
+                }
+                "none" => {
+                    native(&mut m).align = Default::default();
+                    "frame left: the frames' alignment names no row of it, where each frame's rows are aligned with the first frame's"
+                }
+                "empty" => {
+                    native(&mut m).frames[1].rows.clear();
+                    native(&mut m).rows[1].frame = "left".into();
+                    native(&mut m).least = vec![0];
+                    "frame right holds no row, where each frame's rows are aligned with the first frame's"
+                }
+                _ => {
+                    native(&mut m).frames[0].rows.clear();
+                    native(&mut m).rows[0].frame = "right".into();
+                    native(&mut m).least = vec![0];
+                    "frame left holds no row, where the first frame's bottom row stays where it stands as the rows are placed again"
+                }
+            };
+            refused(first_of(&m), words);
+            no_room(room_entry(&m));
+            no_room(needed(&m));
+        }
+    }
+
+    #[test]
+    fn frame_shape_ownership_edges_and_wide_bounds_have_distinct_controls() {
+        let why = "frames left and right: their shapes apart by the rules between them";
+        for kind in ["owner", "missing", "flat", "empty", "edge", "across"] {
+            let mut m = framed_rows();
+            let r = native(&mut m);
+            let text = match kind {
+                "owner" => {
+                    r.owners[1].row = "left".into();
+                    format!(
+                        "{why}: frame right's shape 0, on m1, is of row left, which isn't the frame's"
+                    )
+                }
+                "missing" => {
+                    r.owners.remove(0);
+                    format!("{why}: frame left's shape 0, on m1, is of no row and has no edges")
+                }
+                "flat" | "empty" | "edge" => {
+                    r.owners.remove(0);
+                    let top = if kind == "flat" {
+                        -180
+                    } else if kind == "empty" {
+                        -200
+                    } else {
+                        i64::MAX
+                    };
+                    r.rows[0].offset = if kind == "edge" { 100 } else { 120 };
+                    r.rows[1].offset = -40;
+                    let at = |row: &str, above| {
+                        buffa::MessageField::some(placed::Edge {
+                            row: row.into(),
+                            above,
+                            ..Default::default()
+                        })
+                    };
+                    // right is outside the left frame, so its offset is 0:
+                    // bottom = 0-60 = -60; tops = 120-200 = -80 or
+                    // 120-180 = -60. A global offset lookup would give
+                    // bottom=-40-60=-100 and miss both empty cases.
+                    r.edges.push(placed::Edges {
+                        shape: 0,
+                        bottom: at("right", -60),
+                        top: at("left", top),
+                        ..Default::default()
+                    });
+                    if kind == "edge" {
+                        format!(
+                            "{why}: frame left's shape 0, on m1, has an edge at {} nm where the rows stand, past the 64 bits in which the rules take a coordinate",
+                            i128::from(i64::MAX) + 100
+                        )
+                    } else {
+                        format!(
+                            "{why}: frame left's shape 0, on m1, is empty between its edges where the rows stand"
+                        )
+                    }
+                }
+                _ => {
+                    for s in [&mut r.frames[0].shapes[0], &mut r.shapes[0]] {
+                        s.layer = "nwell".into();
+                        s.rect =
+                            buffa::MessageField::some(rect(i64::MAX - 200, 0, i64::MAX - 100, 100));
+                    }
+                    // nwell's obstacle space is 1270; its layer-pair
+                    // space to m1 is 0. Only the obstacle contributes:
+                    // (MAX-100)+1270=MAX+1170.
+                    format!(
+                        "{why}: {} nm across, as far as the rules between their shapes reach, past the 64 bits in which the rules take a distance",
+                        i128::from(i64::MAX) + 1170
+                    )
+                }
+            };
+            refused(first_of(&m), &text);
+            no_room(needed(&m));
+            // The single-cut build stops before solve-only frame checks.
+            // The extra framed build fails on the carried missing order;
+            // retain the single-cut room and its derived placed floor.
+            frame_room(room_entry(&m));
+        }
+    }
+
+    #[test]
+    fn frame_minima_keep_pinned_and_unstated_gaps_and_a_third_row() {
+        for pinned in [false, true] {
+            let mut m = framed_rows();
+            if pinned {
+                native(&mut m).frame_gaps = vec![gap(300, false)];
+            }
+            let Ok(Lowered::Decision(d)) = first_of(&m) else {
+                panic!("frames move")
+            };
+            // The two 100-nm m1 boxes have different nets. Their 140-nm
+            // least space wins over envelope nonoverlap; a stated 300
+            // gap wins over that rule. Their original gap was 900.
+            assert_eq!(d.apart, vec![if pinned { 300 } else { 140 }]);
+            for found in [room_entry(&m), needed(&m)] {
+                let Ok(Lowered::Room(r)) = found else {
+                    panic!("a frame room")
+                };
+                assert_eq!(r.frames.len(), 1);
+                assert_eq!((r.frames[0].placed, r.frames[0].least), (900, 900));
+            }
+        }
+        let mut m = framed_rows();
+        let r = native(&mut m);
+        r.rows.insert(
+            1,
+            placed::Row {
+                name: "low".into(),
+                frame: "left".into(),
+                offset: -1000,
+                envelope: buffa::MessageField::some(rect(0, -1000, 100, -900)),
+                ..Default::default()
+            },
+        );
+        r.frames[0].rows.push("low".into());
+        r.frames[0].envelope = buffa::MessageField::some(rect(0, -1000, 100, 100));
+        r.frames[0].extent = r.frames[0].envelope.clone();
+        r.least = vec![0];
+        // With no need to widen, the placed floor is 900 either way.
+        // The enlargement control below distinguishes pinning from free.
+        let Ok(Lowered::Decision(d)) = first_of(&m) else {
+            panic!("two rows in left")
+        };
+        assert_eq!(d.gaps, vec![900]);
+        assert_eq!(d.apart, vec![140]);
+        for found in [room_entry(&m), needed(&m)] {
+            let Ok(Lowered::Room(r)) = found else {
+                panic!("a room")
+            };
+            assert_eq!(r.gaps.as_ref().unwrap()[0].least, 900);
+        }
+        // Force left.offset-low.offset >=1200 with one latch-up option.
+        // The 100-nm row height requires gap >=1200-100=1100. Omission
+        // pins the placed difference 1000 (gap 900), so it cannot hold.
+        native(&mut m).stepped.push(placed::Stepped {
+            row: "left".into(),
+            steps: vec![placed::StepReach {
+                limit: 2000,
+                reach: buffa::MessageField::some(placed::Reach {
+                    lower: "low".into(),
+                    upper: "left".into(),
+                    most: 2000,
+                    reason: "row reach".into(),
+                    ..Default::default()
+                }),
+                apart: vec![placed::Apart {
+                    lower: "low".into(),
+                    upper: "left".into(),
+                    least: 1200,
+                    reason: "row separation".into(),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        });
+        assert!(matches!(first_of(&m), Err(Stopped::Failed(f))
+            if matches!(*f, Failure::Constraint(_))));
+        // Explicitly freeing the same gap lets exactly that bound win.
+        native(&mut m).stated = vec![gap(0, true)];
+        let Ok(Lowered::Decision(d)) = first_of(&m) else {
+            panic!("the free gap can grow")
+        };
+        assert_eq!(d.gaps, vec![1100]);
+        assert_eq!(d.apart, vec![140]);
+    }
+
+    fn step(lower: &str, upper: &str, most: i64, least: i64) -> placed::StepReach {
+        placed::StepReach {
+            limit: most,
+            reach: buffa::MessageField::some(placed::Reach {
+                lower: lower.into(),
+                upper: upper.into(),
+                most,
+                reason: "tap reach".into(),
+                ..Default::default()
+            }),
+            apart: vec![placed::Apart {
+                lower: "lower".into(),
+                upper: "upper".into(),
+                least,
+                reason: "well space".into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn stepped_reaches_are_active_and_conflicting_duplicate_step_counts_are_refused() {
+        let mut m = stack();
+        native(&mut m).stated = vec![gap(0, true)];
+        native(&mut m).stepped.push(placed::Stepped {
+            row: "upper".into(),
+            steps: vec![
+                step("lower", "upper", 700, 800),
+                step("lower", "upper", 1400, 1100),
+            ],
+            ..Default::default()
+        });
+        // First option requires 800 <= offset difference <= 700, empty.
+        // Second requires 1100 <= difference <= 1400. Row heights 200
+        // give the optimum gap 1100-200=900, rather than the least 200.
+        let Ok(Lowered::Decision(d)) = first_of(&m) else {
+            panic!("second step")
+        };
+        assert_eq!(d.gaps, vec![900]);
+        // Build-only room reconstruction stops before solve-only steps;
+        // its placed floor is 800, which does not enforce the step.
+        row_gap(room_entry(&m), 800);
+        row_gap(needed(&m), 800);
+        let mut r = step("upper", "lower", 1400, 0);
+        r.apart.clear();
+        native(&mut m).stepped[0].steps[1] = r;
+        native(&mut m).stepped.push(placed::Stepped {
+            row: "upper".into(),
+            ..Default::default()
+        });
+        // The reversed second reach makes these statements share the
+        // row's step choice. Two steps versus zero cannot index together.
+        refused(
+            first_of(&m),
+            "rows upper, upper at a step of their latch-up distance: row upper's limit is stated with 2 steps and with 0, which one choice of a step can't hold",
+        );
+        no_room(needed(&m));
+        row_gap(room_entry(&m), 800);
+    }
+
+    #[test]
+    fn an_impossible_fixed_order_returns_a_conflict_and_an_unsatisfiable_room() {
+        let mut m = stack();
+        let w = wire();
+        m.pins = w.pins;
+        m.placed.get_or_insert_default().shapes = w.placed.shapes.clone();
+        *graph(&mut m) = w.graph.as_option().unwrap().clone();
+        graph(&mut m).orders.push(graph::SpatialOrder {
+            direction: graph::spatial_order::Direction::LEFT_TO_RIGHT.into(),
+            items: vec!["q".into(), "p".into()],
+            ..Default::default()
+        });
+        // Windows fix p.x=0 and q.x=1000. Putting q left of p would
+        // require 0 >= 1000+70+140+70=1280. No row gap changes x.
+        let found = first_of(&m);
+        let Err(Stopped::Failed(f)) = found else {
+            panic!("positive cycle")
+        };
+        let Failure::Constraint(c) = *f else {
+            panic!("constraint failure")
+        };
+        let conflict = c.conflict.as_ref().expect("fixed-order conflict");
+        // q.x>=1000, p.x<=0 and p.x-q.x>=70+140+70=280
+        // add to 0>=1280 nm. On the 5 nm grid the bounds are 200,
+        // 0 and 56, respectively. Compare the terms as well as the sum.
+        assert_eq!(conflict.grid, 5);
+        assert_eq!(conflict.rows.len(), 3);
+        let rows = conflict
+            .rows
+            .iter()
+            .map(|r| {
+                let mut terms = r.terms.clone();
+                terms.sort();
+                (terms, r.lower, r.upper)
+            })
+            .collect::<BTreeSet<_>>();
+        assert_eq!(
+            rows,
+            BTreeSet::from([
+                (vec![("q.x".into(), 1)], 200, None),
+                (vec![("p.x".into(), -1)], 0, None),
+                (vec![("p.x".into(), 1), ("q.x".into(), -1)], 56, None),
+            ])
+        );
+        for found in [room_entry(&m), needed(&m)] {
+            let Ok(Lowered::Room(r)) = found else {
+                panic!("unsatisfiable room")
+            };
+            assert!(r.gaps.is_none());
+            assert!(r.conflict.is_some());
+        }
     }
 }
