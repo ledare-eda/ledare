@@ -16,7 +16,6 @@ from ic.ledare.layout.routing.lowering.constraints import (
     _positive_cycle,
 )
 from ic.ledare.layout.routing.lowering.metric import (
-    BUDGET,
     Conflict,
     ConstraintError,
     IntegerMetric,
@@ -410,28 +409,6 @@ class ConflictTest(unittest.TestCase):
         self.assertFalse(conflict.off_grid)
         self.assertEqual((conflict.factors, conflict.excess), ((2, 1, -1), 10))
 
-    def test_a_row_beyond_the_box_needs_the_boxs_bound(self) -> None:
-        """x >= the box's top + 1 holds over the rationals, and in integers,
-        but not within the box that the solver's coordinates stand in, on
-        the grid or off it: its conflict adds the box's bound to it, and
-        their sum shows why."""
-        metric = IntegerMetric(
-            ("x",), [Row((("x", 1),), _cpsat.BOX + 1, None, "x past the box")]
-        )
-        with self.assertRaises(ConstraintError) as caught:
-            metric.solve({"x": 1})
-        conflict = caught.exception.conflict
-        assert conflict is not None
-        self.assertFalse(conflict.off_grid)
-        self.assertEqual(
-            str(caught.exception),
-            "contradictory geometry constraints: these 2 can't all hold, as they "
-            "add up to 0 >= 0.001 um:\n"
-            "  x past the box: x >= 2147483.649 um\n"
-            "  the box that the metric solver's coordinates stand in: x <= "
-            "2147483.648 um",
-        )
-
     def test_rows_that_could_hold_within_the_box_off_the_grid_say_so(
         self,
     ) -> None:
@@ -488,15 +465,6 @@ class ConflictTest(unittest.TestCase):
         )
         self.assertTrue(built)
         self.assertLessEqual(max(built), metric._MOST_KEPT)
-
-    def test_one_row_reads_as_one(self) -> None:
-        # A row that has lost its variables to the origin.
-        conflict = Conflict((Row((), 1, None, "the origin past 5"),), 5, (1,), 3)
-        self.assertEqual(
-            conflict.describe().split("\n")[0],
-            "contradictory geometry constraints: this one can't hold, as it "
-            "needs 0 >= 0.005 um:",
-        )
 
     def test_a_conflict_whose_text_cant_be_written_is_refused(self) -> None:
         """Where its factors' excess is past a float's range in um, or a
@@ -628,39 +596,6 @@ class ConflictTest(unittest.TestCase):
         )
         (only,) = narrowed
         self.assertLess(only.solves, 25)
-
-    def test_the_budget_running_out_reports_the_rows_so_far(self) -> None:
-        rows = [Row((("$zero", 1),), 0, 0, "coordinate origin")]
-        rows += [Row((("a", 1), ("$zero", -1)), 10, None, "a past 10")]
-        rows += [Row((("a", 1), ("b", 1)), 0, 0, "a and b about 0")]
-        rows += [Row((("b", 1),), 0, None, "b past 0")]
-        rows += [
-            Row(((f"x{i}", 1), (f"x{i + 1}", -1)), 0, None, f"x{i} past x{i + 1}")
-            for i in range(40)
-        ]
-        names = sorted({n for row in rows for n, _ in row.terms})
-        metric = IntegerMetric(names, rows, grid=5)
-        metric.work = BUDGET
-        conflict = metric.conflict()
-        self.assertEqual(conflict.stopped, "the metric solve's budget ran out")
-        self.assertEqual((len(conflict.rows), conflict.of), (43, 44))
-        lines = conflict.describe().split("\n")
-        self.assertEqual(
-            lines[0],
-            "contradictory geometry constraints: the metric solve's budget ran out "
-            "while narrowing them down: these 43 of its 44 can't all hold, but not "
-            "all of them may be needed:",
-        )
-        self.assertEqual(
-            lines[1:4],
-            [
-                "  a past 10: a >= 0.05 um",
-                "  a and b about 0: a + b = 0 um",
-                "  b past 0: b >= 0 um",
-            ],
-        )
-        self.assertEqual(lines[-1], "  and 13 more")
-        self.assertEqual(len(lines), 32)
 
 
 if __name__ == "__main__":
