@@ -62,6 +62,7 @@ from ic.ledare.spec.spec import (
     MonteCarlo,
     Spec,
     conditions_of,
+    every,
     expect,
     expect_true,
     mean,
@@ -524,6 +525,139 @@ class EstimateTest(unittest.TestCase):
             ):
                 expect(drop, "drop_budget", "V", holds=SUPPLY_WIRING)
         self.assertEqual(len(recording.measurements), 5)
+
+
+class EveryTest(unittest.TestCase):
+    def test_the_limit_picks_the_value_nearest_failing(self) -> None:
+        """Of several values, every one of which an expectation holds to
+        its limit, it records the one with the least margin: under
+        `at_most` the largest, under `at_least` the smallest, under a range
+        the nearest one of its ends, the first of those that tie; and which
+        it is, and of how many."""
+        (condition,) = nominal.resolve(_sky130())
+        recording = record("test_x", condition)
+        values = every([1.0, 3.0, 2.0, 3.0, 0.5])
+        self.assertTrue(expect(values, "most", "s").at_most(4.0))
+        self.assertFalse(expect(values, "least", "s").at_least(1.0))
+        # 3 is 0.2 below the range's top, 0.5 is 0.5 above its bottom.
+        self.assertTrue(expect(values, "range").between(0.0, 3.2))
+        by_label = {m.label: m for m in recording.measurements}
+        most, least = by_label["most"], by_label["least"]
+        self.assertEqual((most.value, most.every.key, most.every.count), (3.0, "1", 5))
+        self.assertAlmostEqual(most.margin, 1.0)
+        self.assertAlmostEqual(most.relative_margin, 0.25)
+        self.assertFalse(least.passed)
+        self.assertEqual((least.value, least.every.key), (0.5, "4"))
+        self.assertAlmostEqual(least.margin, -0.5)
+        self.assertEqual(by_label["range"].every.key, "1")
+        self.assertAlmostEqual(by_label["range"].margin, 0.2)
+        self.assertEqual(reading.describe_value(most), "3 s (the worst of 5, at [1])")
+        # One value names none.
+        expect(1.0, "plain").at_most(2.0)
+        self.assertFalse(recording.measurements[-1].HasField("every"))
+
+    def test_values_are_named_by_their_keys_or_their_positions(self) -> None:
+        """A mapping's keys name its values; other values' positions do,
+        counted from `start` as `enumerate` counts."""
+        (condition,) = nominal.resolve(_sky130())
+        recording = record("test_x", condition)
+        expect(every({"outa": 1.0, "outb": 2.0}), "keyed").at_most(3.0)
+        expect(every([2.0, 1.0], start=1), "later").at_most(3.0)
+        expect(every(x for x in (1.0, 2.0)), "generated").at_most(3.0)
+        self.assertEqual(
+            [m.every.key for m in recording.measurements], ["outb", "1", "1"]
+        )
+        with self.assertRaisesRegex(
+            TypeError, "^every: a mapping's keys name its values"
+        ):
+            every({"outa": 1.0}, start=1)
+        with self.assertRaisesRegex(ValueError, "^every: no values"):
+            every([])
+        with self.assertRaisesRegex(TypeError, "^every: the values are all"):
+            every([sigma(_SAMPLES), 1.0])
+
+    def test_a_value_that_isnt_a_number_is_the_one_recorded(self) -> None:
+        """A value that isn't a number fails the check, as no margin can
+        put it behind another, before an infinite one that fails too."""
+        (condition,) = nominal.resolve(_sky130())
+        recording = record("test_x", condition)
+        for limit in ("at_most", "at_least"):
+            with self.subTest(limit):
+                values = every([1.0, math.inf, -math.inf, math.nan])
+                self.assertFalse(getattr(expect(values, "nan"), limit)(0.0))
+                measurement = recording.measurements[-1]
+                self.assertEqual(measurement.every.key, "3")
+                self.assertTrue(math.isnan(measurement.value))
+
+    def test_statistics_are_held_by_their_bounds(self) -> None:
+        """Statistics of Monte Carlo samples are each held by their bound
+        towards the limit; samples that don't spread are refused only in
+        the one recorded, as the CDAC's spread at its end codes is 0 by the
+        line through them; and what a limit holds, on every one."""
+        (condition,) = nominal.resolve(_sky130())
+        recording = record("test_x", condition)
+        narrow = Estimate(estimate=1.0, lower=0.9, upper=1.1, samples=100)
+        wide = Estimate(estimate=0.9, lower=0.5, upper=1.4, samples=10)
+        # The wide estimate is the smaller, but its upper bound the larger.
+        self.assertFalse(expect(every([narrow, wide]), "spread", "V").at_most(1.2))
+        measurement = recording.measurements[-1]
+        self.assertEqual(
+            (measurement.every.key, measurement.value, measurement.sampled.estimate),
+            ("1", 1.4, 0.9),
+        )
+        self.assertEqual(measurement.sampled.samples, 10)
+        self.assertEqual(
+            reading.describe_value(measurement),
+            "1.4 V (the 95% bound of 10 samples' estimate 0.9 V; the worst of 2, "
+            "at [1])",
+        )
+        # Under a range, each by its bound nearer an end: the wide one's
+        # lower bound, 0.5, 0.1 above the bottom, is the nearest, and is
+        # recorded rather than its estimate, 0.9.
+        self.assertTrue(expect(every([narrow, wide]), "range", "V").between(0.4, 1.6))
+        measurement = recording.measurements[-1]
+        self.assertEqual((measurement.every.key, measurement.value), ("1", 0.5))
+        flat = 3 * sigma([0.0] * 20)
+        codes = every([flat, 3 * sigma(_SAMPLES), flat])
+        self.assertTrue(expect(codes, "inl_3sigma").at_most(10.0))
+        self.assertEqual(recording.measurements[-1].every.key, "1")
+        with self.assertRaisesRegex(
+            ValueError, r"^inl_3sigma\[0\]: its 20 samples don't spread"
+        ):
+            expect(codes, "inl_3sigma").at_least(0.0)
+        spread = 3 * sigma(_SAMPLES)
+        self.assertTrue(
+            expect(
+                every([spread, spread]), "ratio_3sigma", holds=RESISTOR_SIZE
+            ).at_most(10.0)
+        )
+        with self.assertRaisesRegex(
+            ValueError, r"^ratio_3sigma\[1\]: only a spread of Monte Carlo"
+        ):
+            expect(
+                every([spread, abs(mean(_SAMPLES))]),
+                "ratio_3sigma",
+                holds=RESISTOR_SIZE,
+            )
+
+    def test_a_functional_check_of_several_conditions(self) -> None:
+        """`expect_true` holds every one of several conditions true and
+        names the first that is false."""
+        (condition,) = nominal.resolve(_sky130())
+        recording = record("test_x", condition)
+        self.assertTrue(expect_true(every([True, True]), "every"))
+        # None is false: the first of all.
+        self.assertEqual(recording.measurements[-1].every.key, "0")
+        self.assertFalse(expect_true(every([True, False, False], start=1), "some"))
+        measurement = recording.measurements[-1]
+        self.assertEqual(
+            (measurement.value, measurement.every.key, measurement.every.count),
+            (0.0, "2", 3),
+        )
+        with self.assertRaisesRegex(
+            TypeError, "^correct: a functional check takes conditions"
+        ):
+            expect_true(every([sigma(_SAMPLES)]), "correct")
 
 
 class _ExampleSpec(

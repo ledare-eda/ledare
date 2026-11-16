@@ -190,6 +190,9 @@ def render(
                     f"{sampled.confidence:.0%} bound {value} of "
                     f"{sampled.samples} samples"
                 )
+            if worst.HasField("every"):
+                # Of several values, which one it is.
+                value += f", the worst of {worst.every.count}, at [{worst.every.key}]"
             cells.append(
                 f"{value} ({_limit(worst.limit, worst.unit)}; "
                 f"{status}, {summary.evaluations} {conditions})"
@@ -200,7 +203,9 @@ def render(
         "Each value is the worst case over the test's conditions: the evaluation "
         "with the smallest margin to its limit. A statistic of Monte Carlo "
         "samples gives its estimate and its one-sided confidence bound, which "
-        "the limit is checked against."
+        "the limit is checked against. Of several values, every one of which "
+        "an expectation holds to its limit, it gives how many there are and the "
+        "one nearest failing, by its key or position: the worst of 8, at [3]."
     )
     if unsimulated:
         lines.append("")

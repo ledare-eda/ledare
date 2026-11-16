@@ -27,6 +27,7 @@ from ic.ledare.spec.spec import (
     Samples,
     Spec,
     activity,
+    every,
     expect,
     expect_true,
     gradient_sensitivity,
@@ -132,27 +133,27 @@ class StrongArmSpec(
         decision takes."""
         required = self.requirements
         expect_true(
-            all(c.decision == (1 if c.input_difference > 0 else -1) for c in cycles),
+            every(c.decision == (1 if c.input_difference > 0 else -1) for c in cycles),
             "correct_decisions",
         )
-        expect(max(c.decision_time for c in cycles), "decision_time", "s").at_most(
+        expect(every(c.decision_time for c in cycles), "decision_time", "s").at_most(
             required.max_decision_time.seconds
         )
         # The first cycle starts from the initial operating point.
-        expect(min(c.reset_level for c in cycles[1:]), "reset_level", "V").at_least(
-            0.95 * condition.vdd
-        )
+        expect(
+            every([c.reset_level for c in cycles[1:]], start=1), "reset_level", "V"
+        ).at_least(0.95 * condition.vdd)
         # Each cycle after the first recharges the output that the decision
         # before pulled to ground, its load's C V from the supply, and the
         # comparator's own nodes besides: so a decision takes more than the
         # load's C V^2, a floor that checks the measurement's sign (a
         # window that misses a phase can still clear it: the load's is less
         # than a tenth of a decision's energy).
-        energies = [c.energy for c in cycles[1:]]
-        expect(min(energies), "energy", "J").at_least(
+        energies = every([c.energy for c in cycles[1:]], start=1)
+        expect(energies, "energy", "J").at_least(
             required.load.farads * condition.vdd**2
         )
-        expect(max(energies), "energy_budget", "J").at_most(required.max_energy.joules)
+        expect(energies, "energy_budget", "J").at_most(required.max_energy.joules)
 
     def _activity(
         self, condition: Condition, sign: int, common_mode: float
@@ -237,7 +238,7 @@ class StrongArmSpec(
         its edges, small inputs of either sign in turn are still decided
         correctly. (The time limit is for the clocks' nominal timing.)"""
         expect_true(
-            all(c.decision == (1 if c.input_difference > 0 else -1) for c in cycles),
+            every(c.decision == (1 if c.input_difference > 0 else -1) for c in cycles),
             "correct_decisions_late_clkb",
         )
 

@@ -15,8 +15,6 @@ each comes from.
 
 from __future__ import annotations
 
-import numpy as np
-
 from ic.blocks import process
 from ic.blocks.current_dac.current_dac_bench import (
     CodeTransition,
@@ -35,6 +33,7 @@ from ic.ledare.spec.spec import (
     MonteCarlo,
     Samples,
     Spec,
+    every,
     expect,
     gradient_sensitivities,
     operating_point,
@@ -167,7 +166,7 @@ class CurrentDacSpec(
         self._check_linearity(curve)
         required = self.requirements
         expected = 9 * self.parameters.reference_current.amperes
-        expect(float(np.max(curve.current_budget_a)), "current_budget", "A").at_most(
+        expect(every(curve.current_budget_a), "current_budget", "A").at_most(
             required.max_current.amperes
         )
         for code, current in enumerate(curve.current_budget_a):
