@@ -1,5 +1,5 @@
-//! The decoders' own cases, each refusal's words written here as the Python
-//! gave them: of testdata/drawing.txtpb's drawing request, its first
+//! The decoders' own cases, each refusal's words derived from the field's
+//! decoding rule: of testdata/drawing.txtpb's drawing request, its first
 //! request and its decision, and of testdata/rows.txtpb's rows, edited into
 //! each kind of refusal (a message unset, an enum UNSPECIFIED or unknown, a
 //! key or a member twice, a rectangle unset or empty, a source unknown,
@@ -70,9 +70,22 @@ fn assert_refused<M: Clone, T>(
         let mut edited = message.clone();
         edit(&mut edited);
         match decode(&edited) {
-            Ok(_) => panic!("case {i} taken, where the Python refuses it: {words}"),
+            Ok(_) => panic!("case {i} accepted despite its refusal rule: {words}"),
             Err(refused) => assert_eq!(refused, words, "case {i}"),
         }
+    }
+}
+
+/// Each mutation names the rule that determines its literal refusal.
+fn assert_format_refusals<M: Clone, T>(
+    message: &M,
+    decode: impl Fn(&M) -> Result<T, String>,
+    cases: Vec<(&str, Edit<M>, &str)>,
+) {
+    for (cause, edit, words) in cases {
+        let mut edited = message.clone();
+        edit(&mut edited);
+        assert_eq!(decode(&edited).err().as_deref(), Some(words), "{cause}");
     }
 }
 
@@ -899,8 +912,33 @@ fn a_decision_alone_names_its_fields_after_decision() {
 }
 
 #[test]
-fn the_decoding_takes_what_the_lowering_reads_no_more_of() {
+fn accepted_drawing_edits_preserve_the_fields_their_rules_allow() {
     let cases: Vec<(&str, Edit<lowering::Drawing>)> = vec![
+        (
+            "stated vias are a set",
+            Box::new(|m| decision(m).stated.push("a".into())),
+        ),
+        ("no statements", Box::new(|m| first(m).stated.clear())),
+        (
+            "cleared rows",
+            Box::new(|m| {
+                first(m)
+                    .stated
+                    .push(statements_rust_proto::ledare::Statement {
+                        kind: Some(statements_rust_proto::ledare::statement::Kind::Cleared(
+                            Box::new(statements_rust_proto::ledare::Cleared {
+                                rows: vec!["upper".into()],
+                                ..Default::default()
+                            }),
+                        )),
+                        ..Default::default()
+                    })
+            }),
+        ),
+        (
+            "discovery without passes",
+            Box::new(|m| decision(m).discovery.get_or_insert_default().passes.clear()),
+        ),
         ("no objects", Box::new(|m| drop(first(m).objects.take()))),
         (
             "no extent",
@@ -1004,9 +1042,138 @@ fn the_decoding_takes_what_the_lowering_reads_no_more_of() {
     for (name, edit) in cases {
         let mut edited = written();
         edit(&mut edited);
-        if let Err(refused) = drawing_of_message(&edited) {
-            panic!("{name}: refused, where the Python takes it: {refused}");
+        let taken = drawing_of_message(&edited).unwrap_or_else(|why| panic!("{name}: {why}"));
+        // Each edit has a field-copy/default rule, rather than a description
+        // of the entire drawing. References ignored by a rule still survive.
+        match name {
+            "stated vias are a set" => assert_eq!(
+                taken.decision.stated,
+                BTreeSet::from(["a".into(), "v".into()])
+            ),
+            "no statements" => assert!(taken.first.stated.is_empty()),
+            "cleared rows" => {
+                assert_eq!(taken.first.stated.len(), 3);
+                assert_eq!(
+                    taken.first.stated[2],
+                    Stated::Cleared(statements::Cleared {
+                        rows: vec!["upper".into()]
+                    })
+                );
+            }
+            "discovery without passes" => {
+                assert!(taken.decision.discovery.passes.is_empty());
+                assert_eq!(
+                    taken.decision.discovery.groups,
+                    [vec!["u".to_string(), "v".to_string()]]
+                );
+            }
+            "no objects" => assert!(taken.first.objects.is_none()),
+            "no extent" => assert_eq!(taken.first.placed.extent, None),
+            "an alignment past the frames' rows" => {
+                // Only one aligned name is read for one frame; the tail is kept.
+                for r in [
+                    taken.first.placed.native_rows.as_ref().expect("rows"),
+                    &taken.native_rows,
+                ] {
+                    assert_eq!(r.frames[0].rows, ["upper"]);
+                    assert_eq!(
+                        r.align,
+                        Some(Align::Named(vec!["upper".into(), "gone".into()]))
+                    );
+                }
+            }
+            "an alignment and frame gaps with no frames" => {
+                // No frame means neither alignment names nor frame gap count
+                // are cross-checked; conversion copies both records.
+                for r in [
+                    taken.first.placed.native_rows.as_ref().expect("rows"),
+                    &taken.native_rows,
+                ] {
+                    assert!(r.frames.is_empty());
+                    assert_eq!(r.align, Some(Align::Named(vec!["gone".into()])));
+                    assert_eq!(r.frame_gaps, [Gap::Pinned(5)]);
+                }
+            }
+            "a frame's middle row that names none" => {
+                // Frame bounds read first/last, and preserve the middle name.
+                for r in [
+                    taken.first.placed.native_rows.as_ref().expect("rows"),
+                    &taken.native_rows,
+                ] {
+                    assert_eq!(r.frames[0].rows, ["upper", "gone", "upper"]);
+                    assert_eq!(r.rows[0].frame, "f");
+                }
+            }
+            "a second row, its gap pinned" => {
+                // Two rows require one least/stated gap in each placement.
+                for r in [
+                    taken.first.placed.native_rows.as_ref().expect("rows"),
+                    &taken.native_rows,
+                ] {
+                    assert_eq!(
+                        r.rows.iter().map(|r| r.name.as_str()).collect::<Vec<_>>(),
+                        ["upper", "lower"]
+                    );
+                    assert_eq!(r.least, [0]);
+                    assert_eq!(r.stated, [Gap::Pinned(0)]);
+                    assert_eq!(r.rows[1].envelope, Rect::new(0, 0, 10, 10));
+                }
+            }
+            "a chosen option of no choice" => {
+                // Only choices present in choices require a matching option.
+                assert_eq!(
+                    taken
+                        .decision
+                        .chosen
+                        .iter()
+                        .map(|(n, v)| (n.as_str(), *v))
+                        .collect::<Vec<_>>(),
+                    [("v", 2), ("u", 1), ("w", 9)]
+                );
+                assert_eq!(taken.decision.choices.len(), 2);
+            }
+            "an option's cuts in another order" => {
+                // Cut membership is checked as a set; option order is copied.
+                assert_eq!(
+                    taken.decision.choices[1].options,
+                    [
+                        vec![("via1".into(), Way::Y), ("via2".into(), Way::Y)],
+                        vec![("via2".into(), Way::X), ("via1".into(), Way::X)]
+                    ]
+                );
+            }
+            "ways that differ at an option's cuts" => {
+                assert_eq!(
+                    taken.decision.choices[1].options,
+                    [vec![("via1".into(), Way::Y), ("via2".into(), Way::X)]]
+                );
+            }
+            "a pair of one via, of a layer of no gaps" => {
+                // A singleton pair requires no pairwise gap, but is retained.
+                let pair = ("via9".into(), BTreeSet::from(["u".into()]));
+                assert!(taken.decision.clusters.pairs.contains(&pair));
+                assert_eq!(taken.decision.clusters.pairs.len(), 2);
+                assert!(taken.decision.clusters.gaps.get("via9").is_none());
+            }
+            "a via held apart from no holders' cuts, of a layer of no gaps" => {
+                // No holders means no required gap for this layer.
+                let before = taken
+                    .decision
+                    .clusters
+                    .before
+                    .get(&("u".into(), "via9".into()))
+                    .expect("copied");
+                assert!(before.holders.is_empty());
+                assert!(!before.crowded);
+                assert_eq!(taken.decision.clusters.before.len(), 2);
+                assert!(taken.decision.clusters.gaps.get("via9").is_none());
+            }
+            _ => panic!("every edit needs its field assertion: {name}"),
         }
+        // All these edits leave the drawing geometry and both chosen options.
+        assert_eq!(taken.shapes[0].rect, Rect::new(-100, 1700, 100, 2000));
+        assert_eq!(taken.decision.chosen.get("v"), Some(&2));
+        assert_eq!(taken.decision.chosen.get("u"), Some(&1));
     }
     // None and empty told apart.
     let mut empty = written();
@@ -2213,7 +2380,11 @@ fn a_failure_refuses_a_conflict_whose_text_cant_be_written() {
 }
 
 #[test]
-fn a_failure_takes_a_conflict_whose_text_reads_it_not() {
+fn accepted_conflicts_preserve_option_names_factors_excess_and_text_flags() {
+    // Four rules: held failures skip conflict text; stopped text omits rows
+    // after SHOWN; mixed rows with several choices do not number them; read
+    // option suffixes allow leading zeros and at most 4300 ASCII digits.
+    // Excess is checked against the float boundary only when text says it.
     let cases: Vec<(&str, Edit<lowering::Failure>)> = vec![
         (
             "held, its conflict's text unread",
@@ -2224,44 +2395,55 @@ fn a_failure_takes_a_conflict_whose_text_reads_it_not() {
                 past_float(failed_conflict(m), &past_float_nm());
             }),
         ),
+        // Stopped text shows rows 0..30; row 30's suffix is not read.
         ("past the shown rows", many(30, "$choice.v.x", true)),
         (
+            // Two choices mixed with p.x match neither text-numbering form.
             "among other variables",
             Box::new(|m| {
                 variable(1, 2, "$choice.v.x")(m);
                 variable(1, 1, "$choice.w.x")(m);
             }),
         ),
+        // Option suffixes are ASCII digits, not canonical factor decimals.
         ("leading zeros", variable(0, 0, "$choice.v.007")),
         (
+            // 10^4299-1 becomes 10^4299 when numbered from one: 4300 digits.
             "4299 nines",
             variable(1, 2, &format!("$choice.v.{}", "9".repeat(4299))),
         ),
         (
+            // The last binary of an all-choice row is numbered too.
             "4299 nines last",
             variable(0, 1, &format!("$choice.v.{}", "9".repeat(4299))),
         ),
         (
+            // All 4300 characters are legal; their option value is zero.
             "4300 zeros",
             variable(0, 0, &format!("$choice.v.{}", "0".repeat(4300))),
         ),
         (
+            // A leading zero stays in the variable; the one-based number fits.
             "a zero and 4299 nines",
             variable(1, 2, &format!("$choice.v.0{}", "9".repeat(4299))),
         ),
         (
+            // 10^4299+1 still has 4300 digits, unlike 4300 nines plus one.
             "a one and 4299 zeros",
             variable(0, 1, &format!("$choice.v.1{}", "0".repeat(4299))),
         ),
         (
+            // The positive length is strictly below the first float overflow.
             "one nm short",
             Box::new(|m| past_float(failed_conflict(m), &(past_float_nm() - 1))),
         ),
         (
+            // Text checks magnitude, so the negative boundary is symmetric.
             "one nm short below 0",
             Box::new(|m| past_float(failed_conflict(m), &(1 - past_float_nm()))),
         ),
         (
+            // Stopped text reports why narrowing stopped, not its excess.
             "stopped",
             Box::new(|m| {
                 past_float(failed_conflict(m), &past_float_nm());
@@ -2269,6 +2451,7 @@ fn a_failure_takes_a_conflict_whose_text_reads_it_not() {
             }),
         ),
         (
+            // A choice conflict does not express an excess as a length.
             "choosing",
             Box::new(|m| {
                 past_float(failed_conflict(m), &past_float_nm());
@@ -2276,6 +2459,7 @@ fn a_failure_takes_a_conflict_whose_text_reads_it_not() {
             }),
         ),
         (
+            // A grid conflict has no length-valued excess in its text.
             "off the grid",
             Box::new(|m| {
                 past_float(failed_conflict(m), &past_float_nm());
@@ -2283,6 +2467,7 @@ fn a_failure_takes_a_conflict_whose_text_reads_it_not() {
             }),
         ),
         (
+            // No certificate means no factors and an excess of zero.
             "without factors",
             Box::new(|m| {
                 past_float(failed_conflict(m), &past_float_nm());
@@ -2293,7 +2478,80 @@ fn a_failure_takes_a_conflict_whose_text_reads_it_not() {
     for (what, edit) in cases {
         let mut edited = written_failure();
         edit(&mut edited);
-        assert!(error_of_message(&edited).is_ok(), "{what}");
+        let Failure::Constraint(taken) =
+            error_of_message(&edited).unwrap_or_else(|why| panic!("{what}: {why}"))
+        else {
+            panic!("a constraint failure");
+        };
+        let given = failed_conflict(&mut edited);
+        let c = taken
+            .conflict
+            .as_ref()
+            .expect("the explicit conflict survives");
+        // Variables are copied strings. In particular, 007 stays 007; the
+        // decimal suffix is validated for text, not used to rename a variable.
+        assert_eq!(c.rows.len(), given.rows.len(), "{what}");
+        for (row, input) in c.rows.iter().zip(&given.rows) {
+            assert_eq!(
+                row.terms,
+                input
+                    .terms
+                    .iter()
+                    .map(|t| (t.variable.clone(), t.coefficient))
+                    .collect::<Vec<_>>(),
+                "{what}"
+            );
+            assert_eq!((row.lower, row.upper), (input.lower, input.upper), "{what}");
+            assert_eq!(
+                (&row.reason, &row.names, &row.source),
+                (&input.reason, &input.names, &input.source),
+                "{what}"
+            );
+        }
+        let boundary = past_float_nm();
+        let expected_excess = match what {
+            "held, its conflict's text unread" | "stopped" | "choosing" | "off the grid" => {
+                boundary
+            }
+            "one nm short" => boundary - 1,
+            "one nm short below 0" => 1 - boundary,
+            "past the shown rows" | "without factors" => BigInt::from(0),
+            // Written lower bounds 1,2 and upper bound 3: 1+2*2-3*3=-4.
+            _ => BigInt::from(-4),
+        };
+        let expected_factors = match what {
+            "past the shown rows" | "without factors" => None,
+            "held, its conflict's text unread"
+            | "one nm short"
+            | "one nm short below 0"
+            | "stopped"
+            | "choosing"
+            | "off the grid" => Some(vec![
+                expected_excess.clone(),
+                BigInt::from(0),
+                BigInt::from(0),
+            ]),
+            _ => Some([1, 2, -3].map(BigInt::from).to_vec()),
+        };
+        assert_eq!(c.factors, expected_factors, "{what}");
+        assert_eq!(c.excess(), expected_excess, "{what}");
+        assert_eq!(
+            taken.held,
+            (what == "held, its conflict's text unread").then_some(Held::Unheld)
+        );
+        assert_eq!(c.chooses, what == "choosing");
+        assert_eq!(c.off_grid, what == "off the grid");
+        assert_eq!(
+            c.stopped,
+            match what {
+                "past the shown rows" => "the metric solve's budget ran out",
+                "stopped" => "stopped",
+                _ => "",
+            }
+        );
+        assert_eq!((c.grid, c.of), (given.grid, 12));
+        assert_eq!(taken.reason, "the rows");
+        assert_eq!(taken.notes, ["a note"]);
     }
 }
 
@@ -2600,6 +2858,7 @@ fn the_room_refuses_a_conflict_whose_text_cant_be_written_where_a_text_describes
             }),
         ),
         (
+            // The positive length is strictly below the first float overflow.
             "one nm short",
             Box::new(|m| {
                 past_float(m.conflict.get_or_insert_default(), &(past_float_nm() - 1));
@@ -2612,4 +2871,698 @@ fn the_room_refuses_a_conflict_whose_text_cant_be_written_where_a_text_describes
         edit(&mut edited);
         assert!(room_of_message(&edited).is_ok(), "{what}");
     }
+}
+
+#[test]
+fn request_refusals_name_each_enum_rectangle_and_row_reference() {
+    use graph_rust_proto::ledare::routing::{
+        Boundary, NativeAccess, Node, SameMetal, Spacing, node,
+    };
+    use statements_rust_proto::ledare::statement;
+    // One written request, mutated at the public conversion boundary. Enum
+    // zero means unspecified; unknown numbers retain their value and path.
+    let cases: Vec<(&str, Edit<lowering::Request>, &str)> = vec![
+        (
+            "a circuit edge must specify a side",
+            Box::new(|m| m.circuit.get_or_insert_default().edges[0].edge = EnumValue::from(0)),
+            "request.circuit.edges[0].edge: unspecified",
+        ),
+        (
+            "an abutting side must be a known edge",
+            Box::new(|m| placed(m).abutting[1] = EnumValue::from(9)),
+            "request.placed.abutting[1]: unknown value 9",
+        ),
+        (
+            "a top-level object's rectangle must have positive width and height",
+            Box::new(|m| m.objects.get_or_insert_default().objects[0].rect = rect(0, 0, 0, 0)),
+            "request.objects.objects[0].rect: empty rectangle (0, 0)-(0, 0) um",
+        ),
+        (
+            "a first-request pin must have positive width: x1 equals x0",
+            Box::new(|m| {
+                m.pins[0]
+                    .shape
+                    .get_or_insert_default()
+                    .rect
+                    .get_or_insert_default()
+                    .x1 = -1200
+            }),
+            "request.pins[0].shape.rect: empty rectangle (-1.2, -0.8)-(-1.2, 1.2) um",
+        ),
+        (
+            "two_cuts.along accepts only a declared axis",
+            Box::new(|m| {
+                let Some(statement::Kind::TwoCuts(c)) = &mut m.stated[1].kind else {
+                    panic!("two cuts")
+                };
+                c.along = EnumValue::from(9);
+            }),
+            "request.stated[1]: statement.two_cuts.along: unknown value 9",
+        ),
+        (
+            "a graph pin must specify native_area",
+            Box::new(|m| {
+                let Some(node::Kind::Pin(p)) = &mut graph(m).nodes[0].kind else {
+                    panic!("pin")
+                };
+                p.native_area = EnumValue::from(0);
+            }),
+            "request.graph: graph.nodes[0].pin.native_area: unspecified",
+        ),
+        (
+            "a boundary must specify its side",
+            Box::new(|m| {
+                graph(m).nodes.push(Node {
+                    kind: Some(node::Kind::Boundary(Box::new(Boundary {
+                        name: "edge".into(),
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                })
+            }),
+            "request.graph: graph.nodes[4].boundary.side: unspecified",
+        ),
+        (
+            "a segment direction must belong to the direction enum",
+            Box::new(|m| graph(m).segments[0].direction = EnumValue::from(7)),
+            "request.graph: graph.segments[0].direction: unknown value 7",
+        ),
+        (
+            "a correspondence requires about before its transform is read",
+            Box::new(|m| {
+                graph(m).correspondences.push(Correspondence {
+                    name: "c".into(),
+                    ..Default::default()
+                })
+            }),
+            "request.graph: graph.correspondences[0].about: unset",
+        ),
+        (
+            "an access must specify its side",
+            Box::new(|m| {
+                graph(m).accesses.push(NativeAccess {
+                    name: "a".into(),
+                    ..Default::default()
+                })
+            }),
+            "request.graph: graph.accesses[0].side: unspecified",
+        ),
+        (
+            "a same-metal statement must specify its coverage kind",
+            Box::new(|m| {
+                graph(m).same_metals.push(SameMetal {
+                    name: "same".into(),
+                    ..Default::default()
+                })
+            }),
+            "request.graph: graph.same_metals[0].coverage: unspecified",
+        ),
+        (
+            "spacing names are unique within the graph",
+            Box::new(|m| {
+                let spacing = Spacing {
+                    name: "apart".into(),
+                    ..Default::default()
+                };
+                graph(m).spacings.extend([spacing.clone(), spacing]);
+            }),
+            "request.graph: graph.spacings: the name 'apart' repeats, where the lowering asks for unique names",
+        ),
+        (
+            "a native-row shape's source must belong to cell.proto",
+            Box::new(|m| {
+                let mut shape = m.placed.shapes[0].clone();
+                shape.source = EnumValue::from(99);
+                rows(m).shapes.push(shape);
+            }),
+            "request.placed.native_rows: shapes[0].source: unknown value 99",
+        ),
+        (
+            "a row's frame must exist when frames are supplied",
+            Box::new(|m| {
+                rows(m).frames.push(frame(&["upper"]));
+                rows(m).rows[0].frame = "left".into();
+            }),
+            "request.placed.native_rows.rows[0].frame: 'left' names no frame",
+        ),
+        (
+            "each reach endpoint must name an existing row",
+            Box::new(|m| {
+                rows(m).reaches.push(view::Reach {
+                    lower: "gone".into(),
+                    upper: "upper".into(),
+                    ..Default::default()
+                })
+            }),
+            "request.placed.native_rows.reaches[0]: 'gone' names no row",
+        ),
+        (
+            "an owner's row must exist after its shape index resolves",
+            Box::new(|m| {
+                let shape = m.placed.shapes[0].clone();
+                rows(m).shapes.push(shape);
+                rows(m).owners.push(view::Owner {
+                    shape: 0,
+                    row: "gone".into(),
+                    ..Default::default()
+                });
+            }),
+            "request.placed.native_rows.owners[0].row: 'gone' names no row",
+        ),
+        (
+            "a stepped reach also requires existing endpoint rows",
+            Box::new(|m| {
+                rows(m).stepped.push(view::Stepped {
+                    row: "upper".into(),
+                    steps: vec![view::StepReach {
+                        reach: MessageField::some(view::Reach {
+                            lower: "none".into(),
+                            upper: "upper".into(),
+                            ..Default::default()
+                        }),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                })
+            }),
+            "request.placed.native_rows.stepped[0].steps[0]: 'none' names no row",
+        ),
+        (
+            "an unset native-row pin rectangle reads as zero area",
+            Box::new(|m| {
+                rows(m).pins.push(view::Pin {
+                    name: "p".into(),
+                    ..Default::default()
+                })
+            }),
+            "request.placed.native_rows: pins[0].shape.rect: empty rectangle (0, 0)-(0, 0) um",
+        ),
+    ];
+    assert_format_refusals(&request(), request_of_message, cases);
+    // These two fields belong to Drawing, after its valid first request.
+    assert_format_refusals(
+        &written(),
+        drawing_of_message,
+        vec![
+            (
+                "a drawing shape's source must belong to cell.proto",
+                Box::new(|m| m.shapes[0].source = EnumValue::from(5)),
+                "drawing.shapes[0].source: unknown value 5",
+            ),
+            (
+                "the drawing's own row envelope must be nonempty",
+                Box::new(|m| {
+                    drop(
+                        m.native_rows.get_or_insert_default().rows[0]
+                            .envelope
+                            .take(),
+                    )
+                }),
+                "drawing.native_rows: rows[0].envelope: empty rectangle (0, 0)-(0, 0) um",
+            ),
+        ],
+    );
+}
+
+#[test]
+fn standalone_rows_refuse_missing_gap_kinds_bad_sources_duplicates_and_empty_rectangles() {
+    // Rows decoding checks values, not cross-row references. Its rectangles
+    // use nm/1000 in their words; an unset rectangle has four zero edges.
+    let cases: Vec<(&str, Edit<view::Rows>, &str)> = vec![
+        (
+            "frame gaps need the same nm/at_least oneof as row gaps",
+            Box::new(|m| m.frame_gaps[0] = Default::default()),
+            "a gap is neither nm nor at_least",
+        ),
+        (
+            "alignment side zero is neither top nor bottom",
+            Box::new(|m| {
+                m.align.get_or_insert_default().align =
+                    Some(view::align::Align::Side(EnumValue::from(0)))
+            }),
+            "align: side 0 is neither top nor bottom",
+        ),
+        (
+            "a rail is a contact and needs a contact kind",
+            Box::new(|m| m.rows[0].rail.get_or_insert_default().kind = EnumValue::from(0)),
+            "contact 'upper.rail': kind 0 is none of a contact's",
+        ),
+        (
+            "contact kind eight is unknown, rather than unspecified",
+            Box::new(|m| m.rows[1].contacts[0].kind = EnumValue::from(8)),
+            "contact 'cc.C1.a': kind 8 is none of a contact's",
+        ),
+        (
+            "objects form a mapping keyed by name",
+            Box::new(|m| m.objects.push(m.objects[0].clone())),
+            "objects: 'row.upper' comes twice",
+        ),
+        (
+            "anchors form a mapping keyed by name",
+            Box::new(|m| m.anchors.push(m.anchors[0].clone())),
+            "anchors: 'row.upper' comes twice",
+        ),
+        (
+            "owners form a mapping keyed by the indexed shape",
+            Box::new(|m| m.owners.push(m.owners[0].clone())),
+            "owners: Shape(layer='m1', rect=Rect(x0=-100, y0=300, x1=100, y1=600), net='a', source=2, relaxed_strip=True) comes twice",
+        ),
+        (
+            "a top-level shape rejects an unknown source",
+            Box::new(|m| m.shapes[0].source = EnumValue::from(99)),
+            "shapes[0].source: unknown value 99",
+        ),
+        (
+            "a frame's shape has the same source rule at its own path",
+            Box::new(|m| m.frames[1].shapes[0].source = EnumValue::from(99)),
+            "frames[1].shapes[0].source: unknown value 99",
+        ),
+        (
+            "a contact's shape rejects source three",
+            Box::new(|m| {
+                m.rows[0].contacts[1].shape.get_or_insert_default().source = EnumValue::from(3)
+            }),
+            "rows[0].contacts[1].shape.source: unknown value 3",
+        ),
+        (
+            "a rail's shape rejects source three",
+            Box::new(|m| {
+                m.rows[0]
+                    .rail
+                    .get_or_insert_default()
+                    .shape
+                    .get_or_insert_default()
+                    .source = EnumValue::from(3)
+            }),
+            "rows[0].rail.shape.source: unknown value 3",
+        ),
+        (
+            "a shape with x1=x0 has no area",
+            Box::new(|m| m.shapes[2].rect.get_or_insert_default().x1 = -100),
+            "shapes[2].rect: empty rectangle (-0.1, 0.3)-(-0.1, 0.6) um",
+        ),
+        (
+            "a contact region with y1=y0 has no area",
+            Box::new(|m| m.rows[0].contacts[0].region.get_or_insert_default().y1 = 200),
+            "rows[0].contacts[0].region: empty rectangle (-0.15, 0.2)-(0.15, 0.2) um",
+        ),
+        (
+            "a frame extent with x0=x1 has no area",
+            Box::new(|m| m.frames[0].extent.get_or_insert_default().x0 = 700),
+            "frames[0].extent: empty rectangle (0.7, 0.05)-(0.7, 0.95) um",
+        ),
+        (
+            "an unset standalone object rectangle reads as zero area",
+            Box::new(|m| drop(m.objects[4].rect.take())),
+            "objects[4].rect: empty rectangle (0, 0)-(0, 0) um",
+        ),
+    ];
+    assert_format_refusals(&written_rows(), rows_messages::rows_of_message, cases);
+}
+
+#[test]
+fn room_requests_require_request_before_conflict_and_default_only_the_lists() {
+    assert_format_refusals(
+        &written_room_request(),
+        room_request_of_message,
+        vec![(
+            "request is required before conflict is read",
+            Box::new(|m| drop((m.request.take(), m.conflict.take()))),
+            "room.request: unset",
+        )],
+    );
+    let mut message = written_room_request();
+    message.orders.clear();
+    message.crossings.clear();
+    let taken = room_request_of_message(&message).expect("optional repeated fields");
+    assert!(taken.orders.is_empty() && taken.crossings.is_empty());
+    // Clearing these lists cannot change the explicit two-row conflict.
+    let c = &taken.conflict;
+    assert_eq!(
+        conflict_message(c).expect("written factors"),
+        *message.conflict
+    );
+    assert_eq!((c.grid, c.of), (5, 10));
+    assert_eq!(c.factors, Some(vec![BigInt::from(1), BigInt::from(1)]));
+    assert_eq!(c.rows.len(), 2);
+    assert_eq!(
+        c.rows[0].terms,
+        [("w.y".into(), 1), ("$row.upper".into(), -1)]
+    );
+    assert_eq!(
+        c.rows[1].terms,
+        [
+            ("$row.upper".into(), 1),
+            ("w.y".into(), -1),
+            ("$top".into(), 1)
+        ]
+    );
+    // Positive factors use lower bounds: 1*0 + 1*5 = 5 grid units.
+    assert_eq!(
+        (c.rows[1].lower, c.rows[1].upper, c.excess()),
+        (5, Some(9), BigInt::from(5))
+    );
+}
+
+#[test]
+fn drawn_refusals_follow_required_fields_sides_and_named_cut_precedence() {
+    use statements_rust_proto::ledare::{Cleared, Statement, statement};
+    assert_format_refusals(
+        &written_drawn(),
+        drawn_of_message,
+        vec![
+            (
+                "discovery presence is required before checking kept kinds",
+                Box::new(|m| {
+                    drop(m.discovery.take());
+                    m.kept[0] = m.orders_chosen[0].clone();
+                }),
+                "drawn.discovery: unset",
+            ),
+            (
+                "a drawn shape requires its own rectangle",
+                Box::new(|m| drop(m.shapes[0].shape.get_or_insert_default().rect.take())),
+                "drawn.shapes[0].shape.rect: unset",
+            ),
+            (
+                "to_edges must specify the edge side",
+                Box::new(|m| m.to_edges[0].side = EnumValue::from(0)),
+                "drawn.to_edges[0].side: unspecified",
+            ),
+            (
+                "meeting side nine is unknown, rather than unspecified",
+                Box::new(|m| m.meeting[0].side = EnumValue::from(9)),
+                "drawn.meeting[0].side: unknown value 9",
+            ),
+            (
+                "a meeting record requires its shape",
+                Box::new(|m| drop(m.meeting[0].shape.take())),
+                "drawn.meeting[0].shape: unset",
+            ),
+            (
+                "named cuts are read before the kinds of orders_found",
+                Box::new(|m| {
+                    drop(m.named_cuts[0].cut.take());
+                    m.orders_found.push(Statement {
+                        kind: Some(statement::Kind::Cleared(Box::new(Cleared {
+                            rows: vec!["r".into()],
+                            ..Default::default()
+                        }))),
+                        ..Default::default()
+                    });
+                }),
+                "drawn.named_cuts[0].cut: unset",
+            ),
+        ],
+    );
+}
+
+#[test]
+fn failure_refusals_distinguish_missing_conflict_unspecified_enums_and_whole_row_variables() {
+    assert_format_refusals(
+        &written_failure(),
+        error_of_message,
+        vec![
+            (
+                "without held or conflict a valid lead still cannot describe a failure",
+                Box::new(|m| drop(constraint(m).conflict.take())),
+                "failure.conflict: neither held nor conflict is set",
+            ),
+            (
+                "an unspecified order direction is refused even with valid crossings",
+                Box::new(|m| constraint(m).orders[0].direction = EnumValue::from(0)),
+                "failure.conflict.orders[0].direction: unspecified",
+            ),
+            (
+                "$row.y is a whole axis-free variable, not point $row on axis y",
+                Box::new(|m| {
+                    m.failure = Some(F::Unanchored(Box::new(lowering::Unanchored {
+                        names: vec!["$row.y".into()],
+                        points: vec![lowering::Point {
+                            point: "$row".into(),
+                            axis: EnumValue::from(Axis::Y),
+                            ..Default::default()
+                        }],
+                        ..Default::default()
+                    })))
+                }),
+                "failure.unanchored.points: [('$row', 'y')], but its names give [('$row.y', '')]",
+            ),
+            (
+                "Unseparated.By zero is unspecified; BY_NONE is a nonzero legal reason",
+                Box::new(|m| {
+                    let mut lacking = unseparated_message();
+                    lacking.by = EnumValue::from(0);
+                    m.failure = Some(F::Unproven(Box::new(lowering::Unproven {
+                        lacking: Some(K::Unseparated(Box::new(lacking))),
+                        ..Default::default()
+                    })));
+                }),
+                "failure.unproven.unseparated.by: unspecified",
+            ),
+        ],
+    );
+}
+
+#[test]
+fn every_held_kind_maps_to_its_reason_with_or_without_an_explicit_conflict() {
+    use lowering::constraint_failure::Held as H;
+    // A held kind supplies the failure reason, so no conflict is required.
+    // Supplying a conflict still preserves its fields, without reading text.
+    for (wire, held, cause) in [
+        (H::UNHELD, Held::Unheld, "an unheld constraint"),
+        (
+            H::REFLECTION_GRID,
+            Held::ReflectionGrid,
+            "a reflection off the grid",
+        ),
+        (
+            H::OWN_IMAGE,
+            Held::OwnImage,
+            "an object cannot be its own image",
+        ),
+        (H::OFF_GRID, Held::OffGrid, "a pinned value off the grid"),
+        (
+            H::NOT_WHERE,
+            Held::NotWhere,
+            "a pinned value at the wrong coordinate",
+        ),
+        (H::RUN_CYCLE, Held::RunCycle, "a cycle of directed runs"),
+    ] {
+        for with_conflict in [false, true] {
+            let mut message = written_failure();
+            constraint(&mut message).held = Some(EnumValue::from(wire));
+            if !with_conflict {
+                drop(constraint(&mut message).conflict.take());
+            }
+            let Failure::Constraint(c) = error_of_message(&message).expect(cause) else {
+                panic!("constraint")
+            };
+            assert_eq!(c.held, Some(held), "{cause}");
+            assert_eq!(c.conflict.is_some(), with_conflict, "{cause}");
+            if let Some(conflict) = c.conflict {
+                assert_eq!(
+                    (conflict.grid, conflict.of, conflict.excess()),
+                    (5, 12, BigInt::from(-4))
+                );
+                assert_eq!(
+                    conflict.factors,
+                    Some([1, 2, -3].map(BigInt::from).to_vec())
+                );
+            }
+            assert_eq!(c.reason, "the rows", "{cause}");
+            assert_eq!(c.lead, Lead::Conflict);
+            assert_eq!(c.notes, ["a note"]);
+        }
+    }
+}
+
+#[test]
+fn each_failure_lead_preserves_the_same_conflict_and_notes() {
+    use lowering::constraint_failure::Lead as L;
+    for (wire, lead, cause) in [
+        (
+            L::CONFLICT,
+            Lead::Conflict,
+            "the conflict leads the description",
+        ),
+        (
+            L::ROWS,
+            Lead::Rows,
+            "room between rows leads the description",
+        ),
+        (
+            L::FRAMES,
+            Lead::Frames,
+            "room between frames leads the description",
+        ),
+    ] {
+        let mut message = written_failure();
+        constraint(&mut message).lead = EnumValue::from(wire);
+        let Failure::Constraint(c) = error_of_message(&message).expect(cause) else {
+            panic!("constraint")
+        };
+        assert_eq!(c.lead, lead, "{cause}");
+        assert_eq!(c.held, None);
+        assert_eq!(c.reason, "the rows");
+        assert_eq!(c.notes, ["a note"]);
+        // Only lead changed: the explicitly written conflict is copied whole.
+        assert_eq!(
+            conflict_message(c.conflict.as_ref().expect("conflict")).expect("factors"),
+            *constraint(&mut message).conflict
+        );
+    }
+}
+
+#[test]
+fn unanchored_names_sort_whole_variables_and_preserve_point_axes() {
+    for (names, points, expected_names, expected_pairs, cause) in [
+        (
+            vec![],
+            vec![],
+            vec![],
+            vec![],
+            "empty names require empty points",
+        ),
+        (
+            vec!["b.y", "$row.x", "a.x"],
+            vec![("b", Axis::Y), ("$row.x", Axis::AXIS_NONE), ("a", Axis::X)],
+            vec!["$row.x", "a.x", "b.y"],
+            vec![
+                ("$row.x", EnumValue::from(Axis::AXIS_NONE)),
+                ("a", EnumValue::from(Axis::X)),
+                ("b", EnumValue::from(Axis::Y)),
+            ],
+            "ordinary suffixes give coordinates; a $row variable is whole and axis-free",
+        ),
+    ] {
+        let mut u = unanchored_message(&points);
+        u.names = names.into_iter().map(String::from).collect();
+        let message = lowering::Failure {
+            failure: Some(F::Unanchored(Box::new(u))),
+            ..Default::default()
+        };
+        let decoded = error_of_message(&message).expect(cause);
+        assert_eq!(
+            decoded,
+            Failure::Unanchored(expected_names.iter().copied().map(String::from).collect()),
+            "{cause}"
+        );
+        // The encoder sorts names, and rebuilds the corresponding point/axis
+        // pairs in that order, rather than sorting the two lists separately.
+        let encoded = failure_message(&decoded).expect("no factors");
+        let Some(F::Unanchored(again)) = encoded.failure else {
+            panic!("unanchored")
+        };
+        assert_eq!(again.names, expected_names, "{cause}");
+        let pairs = again
+            .points
+            .iter()
+            .map(|p| (p.point.as_str(), p.axis))
+            .collect::<Vec<_>>();
+        assert_eq!(pairs, expected_pairs, "{cause}");
+    }
+}
+
+#[test]
+fn every_unseparated_reason_preserves_the_pair_gap_and_statement() {
+    use lowering::unseparated::By as B;
+    for (wire, by, cause) in [
+        (B::BY_NONE, By::None, "no stated separation rule"),
+        (B::TOP_PLATE, By::TopPlate, "a capacitor top plate"),
+        (B::BOTTOM_PLATE, By::BottomPlate, "a capacitor bottom plate"),
+        (B::SPACING, By::Spacing, "a spacing statement"),
+        (B::ARRAY, By::Array, "a cut-array clearance"),
+    ] {
+        let mut lacking = unseparated_message();
+        lacking.by = EnumValue::from(wire);
+        let message = lowering::Failure {
+            failure: Some(F::Unproven(Box::new(lowering::Unproven {
+                lacking: Some(K::Unseparated(Box::new(lacking))),
+                ..Default::default()
+            }))),
+            ..Default::default()
+        };
+        let Failure::Unproven(u) = error_of_message(&message).expect(cause) else {
+            panic!("unproven")
+        };
+        // Every reason changes just the enum; identity, layers, nets and
+        // geometry are field copies of the same written pair.
+        assert_eq!(
+            u.lacking,
+            Lacking::Unseparated(Unseparated {
+                first: "h".into(),
+                first_layer: "m1".into(),
+                first_net: "n".into(),
+                second: "g".into(),
+                second_layer: "m2".into(),
+                second_net: "k".into(),
+                by,
+                gap: 300,
+                statement: "spaced(h, g)".into(),
+                one_net: true,
+            }),
+            "{cause}"
+        );
+        assert!(u.lacks.is_empty());
+        assert_eq!(u.others, 0);
+    }
+}
+
+#[test]
+fn absent_and_empty_failure_crossings_remain_distinct_when_orders_and_notes_are_empty() {
+    for (present, cause) in [
+        (false, "no crossings observation"),
+        (true, "an observation with no crossings"),
+    ] {
+        let mut message = written_failure();
+        let c = constraint(&mut message);
+        c.orders.clear();
+        c.notes.clear();
+        c.crossings = if present {
+            MessageField::some(Default::default())
+        } else {
+            MessageField::none()
+        };
+        let Failure::Constraint(c) = error_of_message(&message).expect(cause) else {
+            panic!("constraint")
+        };
+        assert!(c.orders.is_empty() && c.notes.is_empty());
+        assert_eq!(c.crossings, present.then(BTreeSet::new), "{cause}");
+        assert_eq!(c.reason, "the rows");
+        assert_eq!(c.lead, Lead::Conflict);
+        // Lists are independent of the explicit conflict and its factors.
+        assert_eq!(
+            conflict_message(c.conflict.as_ref().expect("conflict")).expect("factors"),
+            *constraint(&mut message).conflict
+        );
+        let encoded = failure_message(&Failure::Constraint(c)).expect("factors");
+        let Some(F::Conflict(encoded)) = encoded.failure else {
+            panic!("constraint")
+        };
+        assert_eq!(encoded.crossings.is_set(), present, "{cause}");
+    }
+}
+
+#[test]
+fn descriptor_module_graph_and_orders_are_copied_as_nested_messages() {
+    let mut message = written();
+    // These fields deliberately differ from the baseline. Conversion copies
+    // the descriptor/module/graph/orders rather than rebuilding a subset.
+    first(&mut message).rules.get_or_insert_default().family = "nested rules".into();
+    first(&mut message)
+        .circuit
+        .get_or_insert_default()
+        .module
+        .get_or_insert_default()
+        .ports[0]
+        .name = "signal".into();
+    graph(first(&mut message)).segments[0].width = 35;
+    decision(&mut message).orders[0].label = "decision order".into();
+    let taken = drawing_of_message(&message).expect("nested field copies");
+    assert_eq!(taken.first.rules, *message.first.rules);
+    assert_eq!(taken.first.circuit.module, *message.first.circuit.module);
+    assert_eq!(taken.first.graph, *message.first.graph);
+    assert_eq!(taken.decision.orders, message.decision.orders);
+    assert_eq!(taken.first.graph.orders, message.first.graph.orders);
 }

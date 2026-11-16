@@ -8,6 +8,7 @@
 //! words, of a conflict alone, a room's and a failure's.
 
 use buffa::{Message, MessageField};
+use geometry::Rect;
 use num_bigint::BigInt;
 
 use super::*;
@@ -202,4 +203,111 @@ fn a_factor_of_more_than_4300_digits_is_refused() {
             ..Default::default()
         })
     );
+}
+
+#[test]
+fn a_drawn_shapes_relaxed_strip_preserves_its_identity_and_rectangle() {
+    let (mut message, _) = written::<lowering::Drawn>("DRAWN");
+    message.shapes[0]
+        .shape
+        .get_or_insert_default()
+        .relaxed_strip = true;
+    let taken = drawn_of_message(&message).expect("relaxed strip is a flag");
+    let (owner, shape) = &taken.shapes[0];
+    // Shape equality omits provenance; check source and the flag explicitly.
+    assert_eq!(owner, "w");
+    assert_eq!((shape.layer.as_str(), shape.net.as_str()), ("m2", "x"));
+    assert_eq!(shape.rect, Rect::new(0, 0, 100, 100));
+    assert_eq!((shape.source, shape.relaxed_strip), (1, true));
+    assert_eq!(drawn_message(&taken).shapes, message.shapes);
+}
+
+#[test]
+fn duplicate_kept_statements_survive_in_their_input_order() {
+    let (mut message, _) = written::<lowering::Drawn>("DRAWN");
+    let spaced = message.kept[0].clone();
+    let widened = message.kept[1].clone();
+    let same_metal = message.kept[2].clone();
+    message.kept = vec![
+        spaced.clone(),
+        widened.clone(),
+        spaced.clone(),
+        same_metal.clone(),
+    ];
+    let taken = drawn_of_message(&message).expect("kept is a list, not a set");
+    assert_eq!(taken.kept.len(), 4);
+    assert_eq!(taken.kept[0], taken.kept[2]);
+    assert_ne!(taken.kept[0], taken.kept[1]);
+    // The width interrupts the duplicate; the distinct final same metal makes
+    // reversing the list observable as well as preserving multiplicity.
+    assert_eq!(
+        drawn_message(&taken).kept,
+        [spaced.clone(), widened, spaced, same_metal]
+    );
+}
+
+#[test]
+fn empty_drawing_and_empty_discovery_do_not_erase_each_other() {
+    for (clear_drawing, cause) in [
+        (true, "empty drawing leaves discovery intact"),
+        (false, "empty discovery leaves the drawing intact"),
+    ] {
+        let (mut message, _) = written::<lowering::Drawn>("DRAWN");
+        if clear_drawing {
+            message.points.clear();
+            message.shapes.clear();
+            message.kept.clear();
+            message.orders_chosen.clear();
+            message.orders_found.clear();
+            message.named_cuts.clear();
+            message.vias_found.clear();
+        } else {
+            *message.discovery.get_or_insert_default() = Default::default();
+        }
+        let taken = drawn_of_message(&message).expect(cause);
+        let encoded = drawn_message(&taken);
+        if clear_drawing {
+            assert!(taken.points.is_empty() && taken.shapes.is_empty());
+            assert!(taken.kept.is_empty() && taken.named_cuts.is_empty());
+            assert!(taken.orders_chosen.is_empty() && taken.orders_found.is_empty());
+            assert!(taken.vias_found.is_empty());
+            assert_eq!(
+                taken.discovery.groups,
+                [vec!["u".to_string(), "v".to_string()]]
+            );
+            assert_eq!(taken.discovery.passes.len(), 1);
+            assert_eq!(
+                taken.discovery.passes[0]
+                    .clusters
+                    .as_ref()
+                    .expect("clusters")
+                    .gaps
+                    .get("via1"),
+                Some(&(360, 405))
+            );
+        } else {
+            assert!(taken.discovery.groups.is_empty() && taken.discovery.passes.is_empty());
+            assert_eq!(taken.shapes[0].1.rect, Rect::new(0, 0, 100, 100));
+            assert_eq!(taken.named_cuts[0].cut.rect, Rect::new(10, 10, 60, 60));
+            assert_eq!(taken.kept.len(), 3);
+            assert_eq!(
+                taken
+                    .cuts_chosen
+                    .iter()
+                    .map(|(v, w)| (v.as_str(), *w))
+                    .collect::<Vec<_>>(),
+                [("u", Way::X), ("v", Way::One), ("w", Way::Y)]
+            );
+        }
+        // Every untouched result submessage is a field copy, including the
+        // cuts/runs/bounds retained when the drawable payload was cleared.
+        assert_eq!(encoded.discovery, message.discovery, "{cause}");
+        assert_eq!(encoded.shapes, message.shapes, "{cause}");
+        assert_eq!(encoded.named_cuts, message.named_cuts, "{cause}");
+        assert_eq!(encoded.kept, message.kept, "{cause}");
+        assert_eq!(encoded.cuts_chosen, message.cuts_chosen, "{cause}");
+        assert_eq!(encoded.cuts_kept, message.cuts_kept, "{cause}");
+        assert_eq!(encoded.runs, message.runs, "{cause}");
+        assert_eq!(encoded.access_bounds, message.access_bounds, "{cause}");
+    }
 }
