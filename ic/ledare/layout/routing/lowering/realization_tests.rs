@@ -1,16 +1,5 @@
-//! The fills of the notches that the drawing leaves, each answer the
-//! Python's: fill_widths_test.py's cases, an access's join to its bar, its
-//! notch to its net's metal, two pads on a run and a run's pad to its pin's
-//! metal, each filled at the layer's least width across and left a grid
-//! step narrower; and notch_test.py's, two pads of one conductor facing
-//! along x and along y, filled at the least width and left narrower, the
-//! fill naming both objects. And the paths that no recorded call reaches:
-//! an access's join down to its bar, its notches to its pin's own metal,
-//! covered by another net's and to metal that holds a pin, the pad of a
-//! via at a run's own pin, two runs' ends and an end's edge at a tie, and
-//! the joined
-//! gaps of fills of one object, of pairs by their gaps, of two shapes drawn
-//! before the routing and beside one. On gf180mcuD, as the Python's.
+//! Access joins, native ends and joined-gap realization. Physical strip
+//! expectations come from facing edges and minimum transverse widths.
 
 use std::collections::BTreeSet;
 
@@ -820,100 +809,6 @@ fn the_native_ends_are_the_pythons() {
     assert_eq!(found, answers(expected));
 }
 
-#[test]
-fn the_joined_gaps_are_the_pythons() {
-    // Two fills of one access's landing side by side along x, a grid step
-    // under m2's space apart: the fill between them names the landing once.
-    // b to a's right 100 nm away and c above it 200 nm away: the nearer
-    // pair first, though c's fill is the lower by its rectangle. Two shapes
-    // drawn before the routing as far apart, and a routed shape of their
-    // net far away: nothing between the two. A routed shape beside one
-    // drawn before the routing: the fill names the routed shape alone. Each
-    // the Python's (scratch/step7b/unreached.py).
-    let t = tech();
-    let gap = t.space("m2", None).unwrap() - t.grid();
-    let boxed = |owner: &str, r: (i64, i64, i64, i64), of: &[&str]| Footprint {
-        of: of.iter().map(|o| o.to_string()).collect(),
-        ..fixed_box(owner, NET, r)
-    };
-    let shape = |r: (i64, i64, i64, i64)| Shape::new("m2", Rect::new(r.0, r.1, r.2, r.3), NET);
-    let cases: Vec<(&str, Vec<Footprint>, Vec<Shape>)> = vec![
-        (
-            "objects shared",
-            vec![
-                boxed("$native_notch:acc:0", (0, 0, 500, 500), &["land"]),
-                boxed(
-                    "$native_notch:acc:1",
-                    (500 + gap, 0, 1000 + gap, 500),
-                    &["land"],
-                ),
-            ],
-            vec![],
-        ),
-        (
-            "the nearest first",
-            vec![
-                boxed("a", (0, 0, 500, 500), &[]),
-                boxed("b", (600, 0, 1100, 500), &[]),
-                boxed("c", (0, 700, 500, 1200), &[]),
-            ],
-            vec![],
-        ),
-        (
-            "two drawn before",
-            vec![boxed("a", (-5000, 0, -4500, 500), &[])],
-            vec![
-                shape((0, 0, 500, 500)),
-                shape((500 + gap, 0, 1000 + gap, 500)),
-            ],
-        ),
-        (
-            "beside a shape drawn before",
-            vec![boxed("a", (0, 0, 500, 500), &[])],
-            vec![shape((500 + gap, 0, 1000 + gap, 500))],
-        ),
-    ];
-    let points = coordinates(&[("$zero", 0)]);
-    let mut found = Vec::new();
-    for (name, footprints, base) in cases {
-        let mut case = Case::new(Graph::default(), points.clone());
-        case.joints = base
-            .iter()
-            .map(|_| BTreeSet::from(["j".to_string()]))
-            .collect();
-        case.base_shapes = base;
-        let fills = joined_gaps(&case.given(), &footprints, &|_, _| true).expect("the fills");
-        found.push((name, fills_text(&fills, &points)));
-    }
-    let expected: &[(&str, &[&str])] = &[
-        (
-            "objects shared",
-            &[
-                "$pad_join:$native_notch:acc:0:$native_notch:acc:1:0 | $zero+500 $zero+0 $zero+775 \
-               $zero+500 | 500 0 775 500 | joins=j of=land",
-            ],
-        ),
-        (
-            "the nearest first",
-            &[
-                "$pad_join:a:b:0 | $zero+500 $zero+0 $zero+600 $zero+500 | 500 0 600 500 | joins=j \
-                 of=a,b",
-                "$pad_join:a:c:1 | $zero+0 $zero+500 $zero+500 $zero+700 | 0 500 500 700 | joins=j \
-                 of=a,c",
-            ],
-        ),
-        ("two drawn before", &[]),
-        (
-            "beside a shape drawn before",
-            &[
-                "$native_fill:a:0 | $zero+500 $zero+0 $zero+775 $zero+500 | 500 0 775 500 | joins=j \
-               of=a",
-            ],
-        ),
-    ];
-    assert_eq!(found, answers(expected));
-}
-
 const MOST: i64 = i64::MAX;
 const LEAST: i64 = i64::MIN;
 
@@ -1043,4 +938,246 @@ fn an_accesss_window_that_its_bar_no_longer_covers_is_refused() {
             "{bar:?}"
         );
     }
+}
+
+#[test]
+fn realization_covers_the_facing_strip_even_where_the_run_covers_only_its_middle() {
+    for along_x in [true, false] {
+        let transpose = |r: (i64, i64, i64, i64)| if along_x { r } else { (r.1, r.0, r.3, r.2) };
+        let case = Case::new(Graph::default(), coordinates(&[("$zero", 0)]));
+        let mut footprints = vec![
+            fixed_box("left", NET, transpose((0, 0, 500, 500))),
+            fixed_box("right", NET, transpose((600, 0, 1100, 500))),
+            fixed_box("run", NET, transpose((400, 110, 700, 390))),
+        ];
+        let strip = transpose((500, 0, 600, 500));
+        let strip = Rect::new(strip.0, strip.1, strip.2, strip.3);
+        // Facing edges are 600-500=100 nm apart and share [0,500]
+        // across them. The 280 nm run leaves two uncovered 110 nm bands;
+        // drawing the full strip closes both without extending its ends.
+        filled(&case.given(), &mut footprints).unwrap();
+        let fills: Vec<_> = footprints[3..]
+            .iter()
+            .map(|f| f.shape(&case.coordinates).unwrap().rect)
+            .collect();
+        assert_eq!(fills, vec![strip]);
+        assert!(
+            geometry::covered(
+                &strip,
+                footprints
+                    .iter()
+                    .map(|f| f.shape(&case.coordinates).map(|s| s.rect))
+            )
+            .unwrap()
+        );
+        assert!(500 >= case.tech.width("m2").unwrap()); // Transverse extent of the strip.
+    }
+}
+
+#[test]
+fn realization_fills_both_facing_gaps_of_one_layer_and_net() {
+    let case = Case::new(Graph::default(), coordinates(&[("$zero", 0)]));
+    let mut footprints = vec![
+        fixed_box("a", NET, (0, 0, 500, 500)),
+        fixed_box("b", NET, (600, 0, 1100, 500)),
+        fixed_box("c", NET, (0, 700, 500, 1200)),
+    ];
+    // a-b needs [500,600] x [0,500] (100 nm); a-c needs
+    // [0,500] x [500,700] (200 nm). Both gaps are under m2 space,
+    // and both common extents of 500 nm exceed m2's least width.
+    assert!(200 < case.tech.space("m2", None).unwrap());
+    assert!(500 >= case.tech.width("m2").unwrap());
+    filled(&case.given(), &mut footprints).unwrap();
+    assert_eq!(
+        footprints[3..]
+            .iter()
+            .map(|f| f.shape(&case.coordinates).unwrap())
+            .collect::<Vec<_>>(),
+        vec![
+            Shape::new("m2", Rect::new(500, 0, 600, 500), NET),
+            Shape::new("m2", Rect::new(0, 500, 500, 700), NET),
+        ]
+    );
+}
+
+#[test]
+fn realization_leaves_a_subspacing_gap_between_two_native_shapes_alone() {
+    let mut case = Case::new(Graph::default(), coordinates(&[("$zero", 0)]));
+    let gap = case.tech.space("m2", None).unwrap() - case.tech.grid();
+    case.base_shapes = vec![
+        Shape::new("m2", Rect::new(0, 0, 500, 500), NET),
+        Shape::new("m2", Rect::new(500 + gap, 0, 1000 + gap, 500), NET),
+    ];
+    case.joints = vec![BTreeSet::from(["j".into()]); 2];
+    let mut footprints = vec![fixed_box("far", NET, (-5000, 0, -4500, 500))];
+    // These native pieces face across a positive subspacing gap wide
+    // enough to fill. They are not the routing's to repair: the sole
+    // routed shape is more than m2 space away from either of them.
+    filled(&case.given(), &mut footprints).unwrap();
+    assert_eq!(footprints.len(), 1);
+}
+
+#[test]
+fn a_join_between_two_fills_of_one_landing_reports_the_landing_once() {
+    let case = Case::new(Graph::default(), coordinates(&[("$zero", 0)]));
+    let gap = case.tech.space("m2", None).unwrap() - case.tech.grid();
+    let mut footprints = vec![
+        fixed_box("fill.left", NET, (0, 0, 500, 500)),
+        fixed_box("fill.right", NET, (500 + gap, 0, 1000 + gap, 500)),
+    ];
+    for f in &mut footprints {
+        f.of = vec!["land".into()];
+    }
+    filled(&case.given(), &mut footprints).unwrap();
+    // Both original fills belong to land. The new join covers exactly
+    // their facing strip and, when obstructed, reports that owner once.
+    assert_eq!(footprints.len(), 3);
+    let fill = &footprints[2];
+    assert_eq!(
+        fill.shape(&case.coordinates).unwrap(),
+        Shape::new("m2", Rect::new(500, 0, 500 + gap, 500), NET)
+    );
+    assert_fill_reports_one_owner(&case.tech, fill, &case.coordinates, "land");
+}
+
+fn assert_fill_reports_one_owner(tech: &Tech, fill: &Footprint, points: &Coordinates, owner: &str) {
+    let rect = fill.shape(points).unwrap().rect;
+    let obstacle = placing::fixed("obstacle", &Shape::new(&fill.layer, rect, "other"));
+    let mut cs = constraints::Constraints::new(tech.grid(), &[], metric::Native);
+    let found = proofs::check_separation(
+        tech,
+        &mut cs,
+        fill,
+        &obstacle,
+        &|f| f.shape(points),
+        &proofs::Separation::default(),
+    )
+    .unwrap();
+    assert_eq!(found.len(), 1);
+    let lack = &found[0].0;
+    assert_eq!(
+        (
+            lack.first.as_str(),
+            lack.first_layer.as_str(),
+            lack.second.as_str(),
+            lack.second_layer.as_str(),
+            lack.first_fill.as_str(),
+            lack.second_fill.as_str()
+        ),
+        (
+            owner,
+            fill.layer.as_str(),
+            "obstacle",
+            fill.layer.as_str(),
+            fill.owner.as_str(),
+            ""
+        )
+    );
+}
+
+#[test]
+fn only_the_native_piece_joined_to_the_run_gets_a_notch_fill() {
+    let t = tech();
+    let gap = t.space("m1", None).unwrap() - t.grid();
+    for (x, connected) in [(1000, true), (3000, false)] {
+        let mut case = Case::new(
+            Graph {
+                nodes: vec![pin_node("a"), via_node("w", "m1", "m2")],
+                ..Default::default()
+            },
+            coordinates(&[("$zero", 0)]),
+        );
+        case.terminals.insert(
+            "a".into(),
+            Shape::new("m1", Rect::new(100, 100, 300, 300), NET),
+        );
+        case.base_shapes = vec![
+            Shape::new("m1", Rect::new(0, 0, 1000, 400), NET),
+            Shape::new("m1", Rect::new(x, 0, x + 400, 2000), NET),
+        ];
+        let mut f = fixed_box("run", NET, (x - gap - 400, 800, x - gap, 1800));
+        f.layer = "m1".into();
+        f.joins = BTreeSet::from(["a".into(), "w".into()]);
+        let mut footprints = vec![f];
+        case.joints = proofs::native_joints(
+            &case.tech,
+            &case.graph,
+            &case.terminals,
+            &footprints,
+            &case.base_shapes,
+        )
+        .unwrap();
+        filled(&case.given(), &mut footprints).unwrap();
+        if connected {
+            assert_fill_reports_one_owner(&case.tech, &footprints[1], &case.coordinates, "run");
+        }
+        // A touches the piece at x=1000, carrying pin a to it. At
+        // x=3000 it is disconnected despite sharing the net. Only the
+        // connected case fills [x-gap,x] across the run's [800,1800].
+        let fills: Vec<_> = footprints[1..]
+            .iter()
+            .map(|f| f.shape(&case.coordinates).unwrap().rect)
+            .collect();
+        assert_eq!(
+            fills,
+            if connected {
+                vec![Rect::new(x - gap, 800, x, 1800)]
+            } else {
+                vec![]
+            }
+        );
+    }
+}
+
+#[test]
+fn an_access_draws_a_join_within_its_pin_bar_and_landing_windows() {
+    let mut case = Case::new(
+        Graph {
+            nodes: vec![pin_node("p"), via_node("land", "m1", "m2")],
+            accesses: vec![access()],
+            ..Default::default()
+        },
+        coordinates(&[("$zero", 0), ("land.x", 0), ("land.y", 825)]),
+    );
+    let bar = Shape::new("m1", BAR, NET);
+    case.terminals.insert("p".into(), pin_shape(400));
+    case.base_shapes = vec![bar.clone()];
+    let local = Rect::new(-200, -200, 200, 200);
+    case.caps
+        .insert("land".into(), vec![Shape::new("m1", local, NET)]);
+    let mut footprints = vec![pad("land", "m1", local)];
+    case.joints = proofs::native_joints(
+        &case.tech,
+        &case.graph,
+        &case.terminals,
+        &footprints,
+        &case.base_shapes,
+    )
+    .unwrap();
+    filled(&case.given(), &mut footprints).unwrap();
+    // Landing bottom is 825-200=625, 225 nm above the bar's y=400,
+    // under m1's 230 nm space. Their common x window is [-200,200].
+    let drawn: Vec<_> = footprints[1..]
+        .iter()
+        .map(|f| f.shape(&case.coordinates).unwrap())
+        .collect();
+    assert_eq!(
+        drawn,
+        vec![Shape::new("m1", Rect::new(-200, 400, 200, 625), NET)]
+    );
+    // The union is connected all the way from bar through join to pad,
+    // and its transverse extent 400 nm exceeds m1's 230 nm width.
+    let union = [
+        bar.rect,
+        drawn[0].rect,
+        footprints[0].shape(&case.coordinates).unwrap().rect,
+    ];
+    assert_eq!(geometry::regions(&union).len(), 1);
+    assert!(
+        geometry::covered(
+            &Rect::new(-200, 0, 200, 1025),
+            union.into_iter().map(Ok::<_, String>)
+        )
+        .unwrap()
+    );
 }

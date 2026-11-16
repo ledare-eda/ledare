@@ -840,225 +840,6 @@ fn the_cells_edges_hold_the_pads_and_what_is_drawn_and_refuse_what_they_cant_rea
 // ---------------------------------------------------------------------------
 // The orders' differences.
 
-#[test]
-fn an_orders_differences_keep_the_largest_space_and_its_refusals_are_the_pythons() {
-    let mut lines = Vec::new();
-    for pdk in ["sky130A", "gf180mcuD"] {
-        let tech = tech(pdk);
-        let via1 = tech.pdk().layout.cuts[tech.stack("m1", "m2").expect("a stack")[0]]
-            .name
-            .clone();
-        let f = |owner: &str, point: &str, shape: Shape| at(owner, point, &shape, BTreeSet::new());
-        let fw = f("w", "w", shape("m2", (-500, -70, 500, 70), "a"));
-        let fpad = f("w", "n", shape("m2", (-150, -150, 150, 150), "a"));
-        let fv1 = f("v", "v", shape(&via1, (-75, -75, 75, 75), "a"));
-        let fv2 = f("v", "v", shape("m1", (-1000, -1000, 1000, 1000), "a"));
-        let fu = f("u", "u", shape("m2", (-100, -100, 100, 100), "b"));
-        let fu1 = f("u", "u", shape(&via1, (-75, -75, 75, 75), "b"));
-        let object = |owner: &str,
-                      x0: (&str, i128),
-                      y0: (&str, i128),
-                      x1: (&str, i128),
-                      y1: (&str, i128)| Footprint {
-            owner: owner.into(),
-            layer: String::new(),
-            net: String::new(),
-            x0: Expr::new(x0.0, x0.1),
-            y0: Expr::new(y0.0, y0.1),
-            x1: Expr::new(x1.0, x1.1),
-            y1: Expr::new(y1.0, y1.1),
-            joins: BTreeSet::new(),
-            of: Vec::new(),
-        };
-        let fo = object(
-            "o",
-            ("$zero", 0),
-            ("$row.r", -50),
-            ("$zero", 400),
-            ("$row.r", 450),
-        );
-        let fo2 = object(
-            "o2",
-            ("$zero", 1000),
-            ("$zero", 0),
-            ("$zero", 1500),
-            ("$zero", 500),
-        );
-        let fo3 = object(
-            "o3",
-            ("$zero", 2000),
-            ("$zero", 0),
-            ("$zero", 2500),
-            ("$zero", 500),
-        );
-        let fo4 = object(
-            "o4",
-            ("$zero", 3000),
-            ("$zero", 0),
-            ("$zero", 3500),
-            ("$zero", 500),
-        );
-        let extents = ordered(vec![
-            ("w".to_string(), vec![fw.clone(), fpad]),
-            ("v".to_string(), vec![fv1, fv2]),
-            ("u".to_string(), vec![fu, fu1]),
-            ("o".to_string(), vec![fo]),
-            ("o2".to_string(), vec![fo2]),
-            ("empty".to_string(), vec![]),
-            ("o3".to_string(), vec![fo3]),
-            ("o4".to_string(), vec![fo4]),
-        ]);
-        let own = ordered(vec![("w".to_string(), vec![fw])]);
-        let objects = ordered(vec![
-            ("o".to_string(), Object::of(Rect::new(0, 0, 400, 500))),
-            (
-                "o2".to_string(),
-                Object {
-                    layers: vec!["m1".into()],
-                    spaces: ordered(vec![("m1".to_string(), 230)]),
-                    ..Object::of(Rect::new(1000, 0, 1500, 500))
-                },
-            ),
-            (
-                "o3".to_string(),
-                Object {
-                    layers: vec!["m2".into()],
-                    spaces: ordered(vec![("m2".to_string(), 500)]),
-                    ..Object::of(Rect::new(2000, 0, 2500, 500))
-                },
-            ),
-            (
-                "o4".to_string(),
-                Object {
-                    layers: vec!["m2".into()],
-                    spaces: ordered(vec![("m2".to_string(), 0)]),
-                    ..Object::of(Rect::new(3000, 0, 3500, 500))
-                },
-            ),
-        ]);
-        let spaced = spacings::spaces_asked(
-            &tech,
-            &[Spacing {
-                name: "apart".into(),
-                a: vec!["a".into()],
-                b: vec!["b".into()],
-                times: 3,
-                ..Default::default()
-            }],
-            &[],
-        )
-        .expect("the spaces asked");
-        let clustered = Clusters {
-            pairs: BTreeSet::from([(
-                via1.clone(),
-                BTreeSet::from(["v".to_string(), "u".to_string()]),
-            )]),
-            gaps: ordered(vec![(via1.clone(), (360, 405))]),
-            ..Clusters::default()
-        };
-        let widened_by = ordered(vec![(
-            "w".to_string(),
-            "at the end of a wire 0.5 um wide by x".to_string(),
-        )]);
-        let spaces = OrderSpaces {
-            tech: &tech,
-            extents,
-            own,
-            widened_by: &widened_by,
-            objects: &objects,
-            default_space: 280,
-            spaced: &spaced,
-            clustered,
-            gaps: Default::default(),
-            wide: Default::default(),
-        };
-        let order = |towards: Towards,
-                     items: &[&str],
-                     name: &str,
-                     layers: &[&str],
-                     own: bool,
-                     label: &str| SpatialOrder {
-            direction: EnumValue::from(towards),
-            items: items.iter().map(|i| i.to_string()).collect(),
-            name: name.into(),
-            layers: layers.iter().map(|l| l.to_string()).collect(),
-            own,
-            label: label.into(),
-            ..Default::default()
-        };
-        use Towards::{BOTTOM_TO_TOP, LEFT_TO_RIGHT, TOP_TO_BOTTOM};
-        let orders = [
-            order(LEFT_TO_RIGHT, &["w", "u"], "", &["m2"], false, ""),
-            order(BOTTOM_TO_TOP, &["v", "o", "o2"], "stack", &[], false, ""),
-            order(TOP_TO_BOTTOM, &["u", "w"], "", &[], true, "own order"),
-            order(LEFT_TO_RIGHT, &["v", "u"], "", &[], false, ""),
-            order(BOTTOM_TO_TOP, &["o2", "w"], "", &["m1", "m3"], false, ""),
-            order(LEFT_TO_RIGHT, &["u", "v"], "", &["m3"], false, ""),
-            order(LEFT_TO_RIGHT, &["w", "o3"], "", &[], false, ""),
-            order(LEFT_TO_RIGHT, &["o4", "w"], "", &["m2"], false, ""),
-        ];
-        for (i, o) in orders.iter().enumerate() {
-            lines.push("--".to_string());
-            let found = order_differences(&spaces, o, &routing_ir::labelled(o, i))
-                .expect("its differences");
-            lines.extend(found.iter().map(w));
-        }
-        let sideways = SpatialOrder {
-            direction: EnumValue::Unknown(9),
-            ..order(LEFT_TO_RIGHT, &["w", "u"], "", &[], false, "")
-        };
-        // Held by its order but for its label, which no order's equality
-        // reads.
-        let relabelled = [SpatialOrder {
-            label: "relabelled".into(),
-            ..orders[0].clone()
-        }];
-        let cases: [(&[SpatialOrder], Vec<SpatialOrder>); 9] = [
-            (&[], vec![]),
-            (&orders[..1], vec![]),
-            (&relabelled, vec![]),
-            (&[], vec![sideways]),
-            (&[], vec![order(LEFT_TO_RIGHT, &[], "", &[], false, "")]),
-            (
-                &[],
-                vec![order(LEFT_TO_RIGHT, &["w", "w"], "", &[], false, "")],
-            ),
-            (
-                &[],
-                vec![order(LEFT_TO_RIGHT, &["w", "zz"], "", &[], false, "")],
-            ),
-            (
-                &[],
-                vec![order(LEFT_TO_RIGHT, &["w", "empty"], "e", &[], false, "")],
-            ),
-            (
-                &[],
-                vec![order(
-                    LEFT_TO_RIGHT,
-                    &["o", "o2"],
-                    "",
-                    &["m3"],
-                    false,
-                    "layered",
-                )],
-            ),
-        ];
-        for (held, more) in cases {
-            let graph = Graph {
-                orders: orders[..2].iter().cloned().chain(more).collect(),
-                ..Default::default()
-            };
-            let mut cs = constraints(&[("$row.r", 100)]);
-            lines.push("--".to_string());
-            if let Err(e) = graph_orders(&mut cs, &graph, &spaces, held) {
-                lines.push(failure(&e));
-            }
-            lines.extend(state(&cs));
-        }
-    }
-    check(&lines, ORDER_DIFFERENCES);
-}
-
 // ---------------------------------------------------------------------------
 // The accesses' bounds.
 
@@ -2092,220 +1873,6 @@ sums:
 objective: 
 extent: "#;
 
-/// What the Python's `order_differences` gives on these cases (scratch/vias/probe.py).
-const ORDER_DIFFERENCES: &str = r#"--
-w.x -> u.x 1020 'orders[0]: w left of u on m2, w at the end of a wire 0.5 um wide by x, 0.42 um apart on m2 by spacing apart' [w, u]
-n.x -> u.x 670 'orders[0]: w left of u on m2, w at the end of a wire 0.5 um wide by x, 0.42 um apart on m2 by spacing apart' [w, u]
---
-v.y -> $row.r 405 'order stack: v below o' [v, o]
-v.y -> $row.r 1330 'order stack: v below o' [v, o]
-$row.r -> $zero 730 'order stack: o below o2' [o, o2]
---
-w.y -> u.y 590 'own order: w above u, w at the end of a wire 0.5 um wide by x, 0.42 um apart on m2 by spacing apart' [w, u]
-w.y -> u.y 150 'own order: w above u, w at the end of a wire 0.5 um wide by x' [w, u]
---
-v.x -> u.x 180 'orders[3]: v left of u' [v, u]
-v.x -> u.x 510 'orders[3]: v left of u, 0.36 um apart on via1 as cuts of an array' [v, u]
-v.x -> u.x 1105 'orders[3]: v left of u' [v, u]
-v.x -> u.x 1080 'orders[3]: v left of u' [v, u]
---
---
---
-w.x -> $zero -1000 "orders[6]: w left of o3, w at the end of a wire 0.5 um wide by x, 0.5 um apart on m2 by o3's own space" [w, o3]
-n.x -> $zero -1350 "orders[6]: w left of o3, w at the end of a wire 0.5 um wide by x, 0.5 um apart on m2 by o3's own space" [w, o3]
---
-$zero -> w.x 4000 "orders[7]: o4 left of w on m2, w at the end of a wire 0.5 um wide by x, 0 um apart on m2 by o4's own space" [o4, w]
-$zero -> n.x 3650 "orders[7]: o4 left of w on m2, w at the end of a wire 0.5 um wide by x, 0 um apart on m2 by o4's own space" [o4, w]
---
-edges:
-  w.x -> u.x 1020 'orders[0]: w left of u on m2, w at the end of a wire 0.5 um wide by x, 0.42 um apart on m2 by spacing apart' [w, u] ''
-  n.x -> u.x 670 'orders[0]: w left of u on m2, w at the end of a wire 0.5 um wide by x, 0.42 um apart on m2 by spacing apart' [w, u] ''
-  v.y -> $zero 1230 'order stack: v below o' [v, o] ''
-  $zero -> $zero 830 'order stack: o below o2' [o, o2] ''
-sums:
-objective: 
-extent: 
---
-edges:
-  v.y -> $zero 1230 'order stack: v below o' [v, o] ''
-  $zero -> $zero 830 'order stack: o below o2' [o, o2] ''
-sums:
-objective: 
-extent: 
---
-edges:
-  v.y -> $zero 1230 'order stack: v below o' [v, o] ''
-  $zero -> $zero 830 'order stack: o below o2' [o, o2] ''
-sums:
-objective: 
-extent: 
---
-LayoutError: orders[2]: unsupported direction
-edges:
-  w.x -> u.x 1020 'orders[0]: w left of u on m2, w at the end of a wire 0.5 um wide by x, 0.42 um apart on m2 by spacing apart' [w, u] ''
-  n.x -> u.x 670 'orders[0]: w left of u on m2, w at the end of a wire 0.5 um wide by x, 0.42 um apart on m2 by spacing apart' [w, u] ''
-  v.y -> $zero 1230 'order stack: v below o' [v, o] ''
-  $zero -> $zero 830 'order stack: o below o2' [o, o2] ''
-sums:
-objective: 
-extent: 
---
-LayoutError: orders[2]: list must be nonempty without repeated objects
-edges:
-  w.x -> u.x 1020 'orders[0]: w left of u on m2, w at the end of a wire 0.5 um wide by x, 0.42 um apart on m2 by spacing apart' [w, u] ''
-  n.x -> u.x 670 'orders[0]: w left of u on m2, w at the end of a wire 0.5 um wide by x, 0.42 um apart on m2 by spacing apart' [w, u] ''
-  v.y -> $zero 1230 'order stack: v below o' [v, o] ''
-  $zero -> $zero 830 'order stack: o below o2' [o, o2] ''
-sums:
-objective: 
-extent: 
---
-LayoutError: orders[2]: list must be nonempty without repeated objects
-edges:
-  w.x -> u.x 1020 'orders[0]: w left of u on m2, w at the end of a wire 0.5 um wide by x, 0.42 um apart on m2 by spacing apart' [w, u] ''
-  n.x -> u.x 670 'orders[0]: w left of u on m2, w at the end of a wire 0.5 um wide by x, 0.42 um apart on m2 by spacing apart' [w, u] ''
-  v.y -> $zero 1230 'order stack: v below o' [v, o] ''
-  $zero -> $zero 830 'order stack: o below o2' [o, o2] ''
-sums:
-objective: 
-extent: 
---
-LayoutError: orders[2]: unknown or empty object zz
-edges:
-  w.x -> u.x 1020 'orders[0]: w left of u on m2, w at the end of a wire 0.5 um wide by x, 0.42 um apart on m2 by spacing apart' [w, u] ''
-  n.x -> u.x 670 'orders[0]: w left of u on m2, w at the end of a wire 0.5 um wide by x, 0.42 um apart on m2 by spacing apart' [w, u] ''
-  v.y -> $zero 1230 'order stack: v below o' [v, o] ''
-  $zero -> $zero 830 'order stack: o below o2' [o, o2] ''
-sums:
-objective: 
-extent: 
---
-LayoutError: order e: unknown or empty object empty
-edges:
-  w.x -> u.x 1020 'orders[0]: w left of u on m2, w at the end of a wire 0.5 um wide by x, 0.42 um apart on m2 by spacing apart' [w, u] ''
-  n.x -> u.x 670 'orders[0]: w left of u on m2, w at the end of a wire 0.5 um wide by x, 0.42 um apart on m2 by spacing apart' [w, u] ''
-  v.y -> $zero 1230 'order stack: v below o' [v, o] ''
-  $zero -> $zero 830 'order stack: o below o2' [o, o2] ''
-sums:
-objective: 
-extent: 
---
-LayoutError: layered: o2 has no shape on m3
-edges:
-  w.x -> u.x 1020 'orders[0]: w left of u on m2, w at the end of a wire 0.5 um wide by x, 0.42 um apart on m2 by spacing apart' [w, u] ''
-  n.x -> u.x 670 'orders[0]: w left of u on m2, w at the end of a wire 0.5 um wide by x, 0.42 um apart on m2 by spacing apart' [w, u] ''
-  v.y -> $zero 1230 'order stack: v below o' [v, o] ''
-  $zero -> $zero 830 'order stack: o below o2' [o, o2] ''
-sums:
-objective: 
-extent: 
---
-w.x -> u.x 1440 'orders[0]: w left of u on m2, w at the end of a wire 0.5 um wide by x, 0.84 um apart on m2 by spacing apart' [w, u]
-n.x -> u.x 1090 'orders[0]: w left of u on m2, w at the end of a wire 0.5 um wide by x, 0.84 um apart on m2 by spacing apart' [w, u]
---
-v.y -> $row.r 405 'order stack: v below o' [v, o]
-v.y -> $row.r 1330 'order stack: v below o' [v, o]
-$row.r -> $zero 730 'order stack: o below o2' [o, o2]
---
-w.y -> u.y 1010 'own order: w above u, w at the end of a wire 0.5 um wide by x, 0.84 um apart on m2 by spacing apart' [w, u]
-w.y -> u.y 150 'own order: w above u, w at the end of a wire 0.5 um wide by x' [w, u]
---
-v.x -> u.x 180 'orders[3]: v left of u' [v, u]
-v.x -> u.x 510 'orders[3]: v left of u, 0.36 um apart on via1 as cuts of an array' [v, u]
-v.x -> u.x 1105 'orders[3]: v left of u' [v, u]
-v.x -> u.x 1080 'orders[3]: v left of u' [v, u]
---
---
---
-w.x -> $zero -1000 "orders[6]: w left of o3, w at the end of a wire 0.5 um wide by x, 0.5 um apart on m2 by o3's own space" [w, o3]
-n.x -> $zero -1350 "orders[6]: w left of o3, w at the end of a wire 0.5 um wide by x, 0.5 um apart on m2 by o3's own space" [w, o3]
---
-$zero -> w.x 4000 "orders[7]: o4 left of w on m2, w at the end of a wire 0.5 um wide by x, 0 um apart on m2 by o4's own space" [o4, w]
-$zero -> n.x 3650 "orders[7]: o4 left of w on m2, w at the end of a wire 0.5 um wide by x, 0 um apart on m2 by o4's own space" [o4, w]
---
-edges:
-  w.x -> u.x 1440 'orders[0]: w left of u on m2, w at the end of a wire 0.5 um wide by x, 0.84 um apart on m2 by spacing apart' [w, u] ''
-  n.x -> u.x 1090 'orders[0]: w left of u on m2, w at the end of a wire 0.5 um wide by x, 0.84 um apart on m2 by spacing apart' [w, u] ''
-  v.y -> $zero 1230 'order stack: v below o' [v, o] ''
-  $zero -> $zero 830 'order stack: o below o2' [o, o2] ''
-sums:
-objective: 
-extent: 
---
-edges:
-  v.y -> $zero 1230 'order stack: v below o' [v, o] ''
-  $zero -> $zero 830 'order stack: o below o2' [o, o2] ''
-sums:
-objective: 
-extent: 
---
-edges:
-  v.y -> $zero 1230 'order stack: v below o' [v, o] ''
-  $zero -> $zero 830 'order stack: o below o2' [o, o2] ''
-sums:
-objective: 
-extent: 
---
-LayoutError: orders[2]: unsupported direction
-edges:
-  w.x -> u.x 1440 'orders[0]: w left of u on m2, w at the end of a wire 0.5 um wide by x, 0.84 um apart on m2 by spacing apart' [w, u] ''
-  n.x -> u.x 1090 'orders[0]: w left of u on m2, w at the end of a wire 0.5 um wide by x, 0.84 um apart on m2 by spacing apart' [w, u] ''
-  v.y -> $zero 1230 'order stack: v below o' [v, o] ''
-  $zero -> $zero 830 'order stack: o below o2' [o, o2] ''
-sums:
-objective: 
-extent: 
---
-LayoutError: orders[2]: list must be nonempty without repeated objects
-edges:
-  w.x -> u.x 1440 'orders[0]: w left of u on m2, w at the end of a wire 0.5 um wide by x, 0.84 um apart on m2 by spacing apart' [w, u] ''
-  n.x -> u.x 1090 'orders[0]: w left of u on m2, w at the end of a wire 0.5 um wide by x, 0.84 um apart on m2 by spacing apart' [w, u] ''
-  v.y -> $zero 1230 'order stack: v below o' [v, o] ''
-  $zero -> $zero 830 'order stack: o below o2' [o, o2] ''
-sums:
-objective: 
-extent: 
---
-LayoutError: orders[2]: list must be nonempty without repeated objects
-edges:
-  w.x -> u.x 1440 'orders[0]: w left of u on m2, w at the end of a wire 0.5 um wide by x, 0.84 um apart on m2 by spacing apart' [w, u] ''
-  n.x -> u.x 1090 'orders[0]: w left of u on m2, w at the end of a wire 0.5 um wide by x, 0.84 um apart on m2 by spacing apart' [w, u] ''
-  v.y -> $zero 1230 'order stack: v below o' [v, o] ''
-  $zero -> $zero 830 'order stack: o below o2' [o, o2] ''
-sums:
-objective: 
-extent: 
---
-LayoutError: orders[2]: unknown or empty object zz
-edges:
-  w.x -> u.x 1440 'orders[0]: w left of u on m2, w at the end of a wire 0.5 um wide by x, 0.84 um apart on m2 by spacing apart' [w, u] ''
-  n.x -> u.x 1090 'orders[0]: w left of u on m2, w at the end of a wire 0.5 um wide by x, 0.84 um apart on m2 by spacing apart' [w, u] ''
-  v.y -> $zero 1230 'order stack: v below o' [v, o] ''
-  $zero -> $zero 830 'order stack: o below o2' [o, o2] ''
-sums:
-objective: 
-extent: 
---
-LayoutError: order e: unknown or empty object empty
-edges:
-  w.x -> u.x 1440 'orders[0]: w left of u on m2, w at the end of a wire 0.5 um wide by x, 0.84 um apart on m2 by spacing apart' [w, u] ''
-  n.x -> u.x 1090 'orders[0]: w left of u on m2, w at the end of a wire 0.5 um wide by x, 0.84 um apart on m2 by spacing apart' [w, u] ''
-  v.y -> $zero 1230 'order stack: v below o' [v, o] ''
-  $zero -> $zero 830 'order stack: o below o2' [o, o2] ''
-sums:
-objective: 
-extent: 
---
-LayoutError: layered: o2 has no shape on m3
-edges:
-  w.x -> u.x 1440 'orders[0]: w left of u on m2, w at the end of a wire 0.5 um wide by x, 0.84 um apart on m2 by spacing apart' [w, u] ''
-  n.x -> u.x 1090 'orders[0]: w left of u on m2, w at the end of a wire 0.5 um wide by x, 0.84 um apart on m2 by spacing apart' [w, u] ''
-  v.y -> $zero 1230 'order stack: v below o' [v, o] ''
-  $zero -> $zero 830 'order stack: o below o2' [o, o2] ''
-sums:
-objective: 
-extent: "#;
-
 /// What the Python's `access_bounds` gives on these cases (scratch/vias/probe.py).
 const ACCESS_BOUNDS: &str = r#"--
 $zero -> L.y -720 'acc: access above native m1 (x) (-1.105, -1.3)-(-1.05, -1.2) um' [acc]
@@ -2728,6 +2295,437 @@ fn an_accesss_bounds_above_and_below_are_held_in_64_bits() {
                 obstacle.rect
             ))),
             "{side}"
+        );
+    }
+}
+
+fn scoped(direction: Towards, items: [&str; 2], layer: &str, own: bool) -> SpatialOrder {
+    SpatialOrder {
+        direction: direction.into(),
+        items: items.map(String::from).to_vec(),
+        layers: vec![layer.into()],
+        own,
+        ..Default::default()
+    }
+}
+
+fn solve_order(
+    spaces: &OrderSpaces,
+    order: SpatialOrder,
+    pinned: &[(&str, i64)],
+) -> placing::Coordinates {
+    let graph = Graph {
+        orders: vec![order],
+        ..Default::default()
+    };
+    let mut cs = constraints(pinned);
+    graph_orders(&mut cs, &graph, spaces, &[]).unwrap();
+    cs.solve()
+        .unwrap()
+        .into_iter()
+        .chain(pinned.iter().map(|(n, v)| (n.to_string(), i128::from(*v))))
+        .collect()
+}
+
+fn extent(owner: &str, r: (i64, i64, i64, i64), net: &str) -> Footprint {
+    at(owner, owner, &shape("m2", r, net), BTreeSet::new())
+}
+
+#[test]
+fn a_completed_order_separates_the_wire_without_moving_its_end_pad() {
+    let t = tech("sky130A");
+    let wire = extent("w", (0, 0, 2000, 140), "a");
+    let pad = extent("n", (1800, -100, 2200, 400), "a");
+    let via = extent("v", (0, 0, 400, 400), "b");
+    let none = Ordered::new();
+    let spaces = OrderSpaces {
+        tech: &t,
+        extents: ordered(vec![
+            ("w".into(), vec![wire.clone(), pad.clone()]),
+            ("n".into(), vec![pad.clone()]),
+            ("v".into(), vec![via.clone()]),
+        ]),
+        own: ordered(vec![("w".into(), vec![wire.clone()])]),
+        widened_by: &none,
+        objects: &Ordered::new(),
+        default_space: 0,
+        spaced: &Asked::default(),
+        clustered: Clusters::default(),
+        gaps: Default::default(),
+        wide: Default::default(),
+    };
+    for own in [false, true] {
+        let gap = t.space("m2", None).unwrap();
+        for (direction, items) in [
+            (Towards::BOTTOM_TO_TOP, ["w", "v"]),
+            (Towards::TOP_TO_BOTTOM, ["v", "w"]),
+        ] {
+            for on_layer in [false, true] {
+                let mut order = scoped(direction, items, "m2", own);
+                if !on_layer {
+                    order.layers.clear();
+                }
+                let points = solve_order(
+                    &spaces,
+                    order,
+                    &[("w.x", 0), ("w.y", 0), ("n.x", 0), ("n.y", 0), ("v.x", 0)],
+                );
+                let drawn_via = via.shape(&points).unwrap().rect;
+                // Stated: v.y >= pad.top+gap = 400+gap. Completed own:
+                // v.y >= wire.top+gap = 140+gap; the end pad stays at its
+                // pin, with either vertical direction and scope spelling.
+                assert_eq!(drawn_via.y0, if own { 140 + gap } else { 400 + gap });
+                assert!(drawn_via.y0 - wire.shape(&points).unwrap().rect.y1 >= gap);
+                assert_eq!(
+                    pad.shape(&points).unwrap().rect,
+                    Rect::new(1800, -100, 2200, 400)
+                );
+            }
+        }
+        // A node has no separate end pads: own cannot change the bound
+        // n.x+2200+gap <= v.x or its resulting geometry.
+        let points = solve_order(
+            &spaces,
+            scoped(Towards::LEFT_TO_RIGHT, ["n", "v"], "m2", own),
+            &[("n.x", 0), ("n.y", 0), ("v.y", 0)],
+        );
+        assert_eq!(via.shape(&points).unwrap().rect.x0, 2200 + gap);
+    }
+}
+
+#[test]
+fn scoped_object_orders_take_the_larger_requested_spacing_and_refuse_empty_scopes() {
+    for pdk in ["sky130A", "gf180mcuD"] {
+        let t = tech(pdk);
+        let f = extent("w", (0, 0, 400, 400), "a");
+        let rule = |name: &str, times: i64| Spacing {
+            name: name.into(),
+            a: vec!["a".into()],
+            b: vec!["b".into()],
+            times,
+            ..Default::default()
+        };
+        let spaced = spacings::spaces_asked(&t, &[rule("near", 2), rule("far", 3)], &[]).unwrap();
+        let none = Ordered::new();
+        // Layerless objects keep their own space, including explicit zero:
+        // zero overrides ordinary spacing AND the one-grid-step minimum.
+        // Physical metal reads max(2*space,3*space) from the net rules.
+        for (layer, own_space, required) in [
+            ("", 0, 0),
+            ("", 500, 500),
+            ("m2", 500, 3 * t.space("m2", None).unwrap()),
+        ] {
+            let objects = ordered(vec![(
+                "o".into(),
+                Object {
+                    layers: vec!["m2".into()],
+                    net: "b".into(),
+                    spaces: ordered(vec![("m2".into(), own_space)]),
+                    ..Object::of(Rect::new(2000, 0, 2400, 400))
+                },
+            )]);
+            let object = placing::fixed("o", &shape(layer, (2000, 0, 2400, 400), "b"));
+            let spaces = OrderSpaces {
+                tech: &t,
+                extents: ordered(vec![
+                    ("w".into(), vec![f.clone()]),
+                    ("o".into(), vec![object]),
+                ]),
+                own: Ordered::new(),
+                widened_by: &none,
+                objects: &objects,
+                default_space: 0,
+                spaced: &spaced,
+                clustered: Clusters::default(),
+                gaps: Default::default(),
+                wide: Default::default(),
+            };
+            for own in [false, true] {
+                let points = solve_order(
+                    &spaces,
+                    scoped(Towards::LEFT_TO_RIGHT, ["o", "w"], "m2", own),
+                    &[("w.y", 0)],
+                );
+                assert_eq!(f.shape(&points).unwrap().rect.x0, 2400 + required);
+            }
+            // o stands only for m2. A scope on m3 separates nothing.
+            let graph = Graph {
+                orders: vec![scoped(Towards::LEFT_TO_RIGHT, ["o", "w"], "m3", false)],
+                ..Default::default()
+            };
+            assert!(
+                matches!(graph_orders(&mut constraints(&[]), &graph, &spaces, &[]),
+                Err(Error::Layout(text)) if text == "orders[0]: o has no shape on m3")
+            );
+        }
+    }
+}
+
+#[test]
+fn order_construction_refuses_each_malformed_direction_list_and_extent() {
+    let t = tech("sky130A");
+    let none = Ordered::new();
+    let spaces = OrderSpaces {
+        tech: &t,
+        extents: ordered(vec![
+            ("a".into(), vec![extent("a", (0, 0, 400, 400), "a")]),
+            ("b".into(), vec![extent("b", (0, 0, 400, 400), "b")]),
+            ("empty".into(), vec![]),
+        ]),
+        own: Ordered::new(),
+        widened_by: &none,
+        objects: &Ordered::new(),
+        default_space: 0,
+        spaced: &Asked::default(),
+        clustered: Clusters::default(),
+        gaps: Default::default(),
+        wide: Default::default(),
+    };
+    let valid = scoped(Towards::LEFT_TO_RIGHT, ["a", "b"], "m2", false);
+    // The request rule permits only three directions, a nonempty list of
+    // distinct items, and an extent with at least one shape for every item.
+    // Labels identify the failing order; missing and present-but-empty
+    // extents deliberately exercise different sides of the extent rule.
+    let cases = [
+        (
+            SpatialOrder {
+                direction: EnumValue::Unknown(9),
+                ..valid.clone()
+            },
+            "unsupported direction",
+        ),
+        (
+            SpatialOrder {
+                items: vec![],
+                ..valid.clone()
+            },
+            "list must be nonempty without repeated objects",
+        ),
+        (
+            scoped(Towards::LEFT_TO_RIGHT, ["a", "a"], "m2", false),
+            "list must be nonempty without repeated objects",
+        ),
+        (
+            scoped(Towards::LEFT_TO_RIGHT, ["a", "missing"], "m2", false),
+            "unknown or empty object missing",
+        ),
+        (
+            SpatialOrder {
+                name: "empty_extent".into(),
+                ..scoped(Towards::LEFT_TO_RIGHT, ["a", "empty"], "m2", false)
+            },
+            "unknown or empty object empty",
+        ),
+    ];
+    for (order, rule) in cases {
+        let label = if order.name.is_empty() {
+            "orders[0]"
+        } else {
+            "order empty_extent"
+        };
+        let graph = Graph {
+            orders: vec![order],
+            ..Default::default()
+        };
+        assert!(
+            matches!(
+                graph_orders(&mut constraints(&[]), &graph, &spaces, &[]),
+                Err(Error::Layout(text)) if text == format!("{label}: {rule}")
+            ),
+            "{rule}"
+        );
+    }
+    // A held order contributes no new bound even if its label differs:
+    // coincident a and b remain feasible; without the hold they separate.
+    for held in [false, true] {
+        let mut cs = constraints(&[("a.x", 0), ("a.y", 0), ("b.y", 0)]);
+        cs.add("$zero", "b.x", 0, "anchor", &[], "").unwrap();
+        let graph = Graph {
+            orders: vec![valid.clone()],
+            ..Default::default()
+        };
+        let same = SpatialOrder {
+            label: "another label".into(),
+            ..valid.clone()
+        };
+        graph_orders(
+            &mut cs,
+            &graph,
+            &spaces,
+            if held {
+                std::slice::from_ref(&same)
+            } else {
+                &[]
+            },
+        )
+        .unwrap();
+        let points: placing::Coordinates = cs.solve().unwrap().into_iter().collect();
+        assert_eq!(
+            points["b.x"],
+            if held {
+                0
+            } else {
+                400 + i128::from(t.space("m2", None).unwrap())
+            }
+        );
+    }
+}
+
+#[test]
+fn an_unscoped_cut_order_keeps_the_array_clearance_in_its_solved_geometry() {
+    let t = tech("gf180mcuD");
+    let cut = t
+        .pdk()
+        .layout
+        .cuts
+        .iter()
+        .find(|c| c.name == "via1")
+        .unwrap();
+    // GF's V1.2b requires 360 nm between cuts of selected arrays,
+    // stronger than the ordinary V1.2a cut space of 260 nm.
+    let required = cut.array_space_nm;
+    assert_eq!(required, 360);
+    assert!(required > cut.space_nm);
+    let a = at(
+        "a",
+        "a",
+        &shape("via1", (0, 0, cut.size_nm, cut.size_nm), "a"),
+        BTreeSet::new(),
+    );
+    let b = at(
+        "b",
+        "b",
+        &shape("via1", (0, 0, cut.size_nm, cut.size_nm), "b"),
+        BTreeSet::new(),
+    );
+    let none = Ordered::new();
+    for array in [false, true] {
+        let mut clustered = Clusters::default();
+        if array {
+            clustered
+                .pairs
+                .insert(("via1".into(), BTreeSet::from(["a".into(), "b".into()])));
+            clustered.gaps.insert(
+                "via1".into(),
+                (required, i128::from(cut.array_reach_nm + t.grid())),
+            );
+        }
+        let spaces = OrderSpaces {
+            tech: &t,
+            extents: ordered(vec![
+                ("a".into(), vec![a.clone()]),
+                ("b".into(), vec![b.clone()]),
+            ]),
+            own: Ordered::new(),
+            widened_by: &none,
+            objects: &Ordered::new(),
+            default_space: 0,
+            spaced: &Asked::default(),
+            clustered,
+            gaps: Default::default(),
+            wide: Default::default(),
+        };
+        let order = SpatialOrder {
+            layers: vec![],
+            ..scoped(Towards::LEFT_TO_RIGHT, ["a", "b"], "via1", false)
+        };
+        let points = solve_order(&spaces, order, &[("a.x", 0), ("a.y", 0), ("b.y", 0)]);
+        assert_eq!(
+            b.shape(&points).unwrap().rect.x0 - a.shape(&points).unwrap().rect.x1,
+            if array { required } else { cut.space_nm }
+        );
+    }
+}
+
+#[test]
+fn a_layerless_order_keeps_each_adjacent_gap_and_disjoint_scopes_add_none() {
+    let t = tech("sky130A");
+    let none = Ordered::new();
+    let objects = ordered(vec![(
+        "c".into(),
+        Object {
+            layers: vec!["m1".into()],
+            spaces: ordered(vec![("m1".into(), 500)]),
+            ..Object::of(Rect::new(0, 0, 400, 400))
+        },
+    )]);
+    let spaces = OrderSpaces {
+        tech: &t,
+        extents: ordered(
+            ["a", "b", "c"]
+                .into_iter()
+                .map(|name| {
+                    (
+                        name.into(),
+                        vec![at(
+                            name,
+                            name,
+                            &shape(if name == "b" { "m1" } else { "" }, (0, 0, 400, 400), ""),
+                            BTreeSet::new(),
+                        )],
+                    )
+                })
+                .collect(),
+        ),
+        own: Ordered::new(),
+        widened_by: &none,
+        objects: &objects,
+        default_space: 280,
+        spaced: &Asked::default(),
+        clustered: Clusters::default(),
+        gaps: Default::default(),
+        wide: Default::default(),
+    };
+    // a-b uses the 280 nm default for a layerless object; c's declared
+    // 500 nm on b's physical m1 exceeds that default for b-c. A three-item
+    // order must keep BOTH adjacent gaps, in either vertical direction.
+    for (direction, items) in [
+        (
+            Towards::BOTTOM_TO_TOP,
+            vec!["a".into(), "b".into(), "c".into()],
+        ),
+        (
+            Towards::TOP_TO_BOTTOM,
+            vec!["c".into(), "b".into(), "a".into()],
+        ),
+    ] {
+        let order = SpatialOrder {
+            direction: direction.into(),
+            items,
+            name: "stack".into(),
+            ..Default::default()
+        };
+        let points = solve_order(
+            &spaces,
+            order,
+            &[("a.x", 0), ("a.y", 0), ("b.x", 0), ("c.x", 0)],
+        );
+        assert_eq!(points["b.y"], 400 + 280);
+        assert_eq!(points["c.y"], 400 + 280 + 400 + 500);
+    }
+    let a = at(
+        "a",
+        "a",
+        &shape("m1", (0, 0, 400, 400), "a"),
+        BTreeSet::new(),
+    );
+    let b = extent("b", (0, 0, 400, 400), "b");
+    let disjoint = OrderSpaces {
+        extents: ordered(vec![("a".into(), vec![a]), ("b".into(), vec![b])]),
+        ..spaces
+    };
+    for layers in [vec!["m3".into()], vec!["m1".into(), "m3".into()]] {
+        // Neither scope contains a layer on which BOTH shapes face.
+        // Difference construction adds no clearance in either case;
+        // graph_orders separately refuses an item absent from the scope.
+        let order = SpatialOrder {
+            layers,
+            ..scoped(Towards::LEFT_TO_RIGHT, ["a", "b"], "m1", false)
+        };
+        assert!(
+            order_differences(&disjoint, &order, "scope")
+                .unwrap()
+                .is_empty()
         );
     }
 }
