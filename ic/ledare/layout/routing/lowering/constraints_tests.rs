@@ -1,8 +1,6 @@
-//! The relations as constraints.py gives them: constraints_test.py's cases
-//! of `Constraints` (pinned variables, freed rows, reflections, sums, tied
-//! distances, the lowest values and their witnesses, choices and transient
-//! rows) and conflict_test.py's conflicts of its relations, each value the
-//! Python's.
+//! Relations: pinned variables, freed rows, reflections, sums, tied paths,
+//! lowest values, choices and transient rows. Conflict tests derive their
+//! exact sums and give integral witnesses after removing each needed row.
 
 use std::cell::Cell;
 use std::rc::Rc;
@@ -77,6 +75,51 @@ fn reasons(conflict: &Conflict) -> Vec<&str> {
 
 fn ones(n: usize) -> Option<Vec<BigInt>> {
     Some(vec![BigInt::from(1); n])
+}
+
+/// Check the claimed sum independently: every coefficient cancels, a
+/// negative multiplier uses an upper bound, and the excess is positive.
+fn assert_sum(conflict: &Conflict, factors: &[i64], excess: i64) {
+    assert_eq!(
+        conflict.factors,
+        Some(factors.iter().copied().map(BigInt::from).collect())
+    );
+    assert_eq!(conflict.rows.len(), factors.len());
+    let mut coefficients = BTreeMap::<&str, i128>::new();
+    let mut bound = 0_i128;
+    for (row, &factor) in conflict.rows.iter().zip(factors) {
+        assert_ne!(factor, 0, "every row participates");
+        for (name, coefficient) in &row.terms {
+            *coefficients.entry(name).or_default() += i128::from(factor) * i128::from(*coefficient);
+        }
+        let used = if factor > 0 {
+            row.lower
+        } else {
+            row.upper.expect("only a bounded row can be subtracted")
+        };
+        bound += i128::from(factor) * i128::from(used);
+    }
+    assert!(coefficients.values().all(|&value| value == 0));
+    assert_eq!(bound, i128::from(excess));
+    assert!(excess > 0);
+    assert_eq!(conflict.excess(), BigInt::from(excess));
+}
+
+/// Each point, in grid units, violates just the named row. Together with
+/// a contradiction proof this establishes irreducibility without a solve.
+fn assert_removal(conflict: &Conflict, omitted: &str, point: &[(&str, i64)]) {
+    let point: BTreeMap<&str, i64> = point.iter().copied().collect();
+    assert!(conflict.rows.iter().any(|row| row.reason == omitted));
+    for row in &conflict.rows {
+        let value: i128 = row
+            .terms
+            .iter()
+            .map(|(name, k)| i128::from(point[name.as_str()]) * i128::from(*k))
+            .sum();
+        let holds = value >= i128::from(row.lower)
+            && row.upper.is_none_or(|upper| value <= i128::from(upper));
+        assert_eq!(holds, row.reason != omitted, "without {omitted}: {row:?}");
+    }
 }
 
 #[test]
@@ -608,8 +651,8 @@ fn transient_rows_hold_in_the_solve_until_settled() {
 
 #[test]
 fn a_cycle_of_orders_is_reported_as_the_cycle() {
-    // conflict_test.py's: in whatever order the cycle's edges come, and
-    // however many other variables there are, it reads from the origin.
+    // The cycle reads from the origin despite rotation and extra variables.
+    // In grid units its four rows add to 0 >= 2 + 4 + 1 - 6 = 1.
     let cycle = [
         ("$zero", "a", 10, "a after the origin"),
         ("a", "b", 20, "b after a"),
@@ -648,7 +691,17 @@ fn a_cycle_of_orders_is_reported_as_the_cycle() {
             );
             assert_eq!(conflict.rows[3].terms, terms(&[("c", -1)]));
             assert_eq!((conflict.rows[0].lower, conflict.rows[3].lower), (2, -6));
-            assert_eq!(conflict.factors, ones(4));
+            assert_sum(&conflict, &[1, 1, 1, 1], 1);
+            // Removing each edge opens the cycle. The other three steps
+            // then fit at the points below (all in units of 5 nm).
+            for (omitted, a, b, at_c) in [
+                ("a after the origin", 1, 5, 6),
+                ("b after a", 2, 5, 6),
+                ("c after b", 2, 6, 6),
+                ("c before 30", 2, 6, 7),
+            ] {
+                assert_removal(&conflict, omitted, &[("a", a), ("b", b), ("c", at_c)]);
+            }
             assert_eq!(usize::try_from(conflict.of), Ok(c.edges.len()));
         }
     }
@@ -690,6 +743,43 @@ fn an_alignment_in_a_cycle_shows_as_an_equality() {
         .find(|r| r.reason == "escape: up alignment")
         .expect("the alignment");
     assert_eq!(equality.upper, Some(equality.lower));
+    assert_eq!(equality.lower, 0);
+    // pin >= 10, via - pin = 0, -via >= -8 cancel to 0 >= 2.
+    assert_eq!(equality.terms, terms(&[("via", 1), ("pin", -1)]));
+    assert_sum(&conflict, &[1, 1, 1], 2);
+    for (omitted, pin, via) in [
+        ("pin window lower x", 8, 8),
+        ("escape: up alignment", 10, 8),
+        ("order: escape left of row", 10, 10),
+    ] {
+        assert_removal(&conflict, omitted, &[("pin", pin), ("via", via)]);
+    }
+}
+
+fn assert_odd_grid_conflict(conflict: &Conflict) {
+    // At a = 0, b = 1, a + b = 2m requires m = 1/2. It holds
+    // over rationals, but no integer m works. Each equality is a unit.
+    assert_eq!(reasons(conflict), ["a at 0", "a and b about m", "b at 5"]);
+    assert!(conflict.off_grid);
+    assert_eq!(conflict.factors, None);
+    for row in &conflict.rows {
+        assert_eq!(row.upper, Some(row.lower));
+        let (expected, lower) = match row.reason.as_str() {
+            "a at 0" => (terms(&[("a", 1)]), 0),
+            "b at 5" => (terms(&[("b", 1)]), 1),
+            "a and b about m" => (terms(&[("a", 1), ("b", 1), ("m", -2)]), 0),
+            other => panic!("unexpected row {other}"),
+        };
+        assert_eq!((&row.terms, row.lower), (&expected, lower));
+    }
+    // All points are integral; even m >= 1 can be kept after a removal.
+    for (omitted, a, b, m) in [
+        ("a at 0", 1, 1, 1),
+        ("a and b about m", 0, 1, 1),
+        ("b at 5", 0, 2, 1),
+    ] {
+        assert_removal(conflict, omitted, &[("a", a), ("b", b), ("m", m)]);
+    }
 }
 
 #[test]
@@ -700,17 +790,8 @@ fn a_contradiction_only_on_the_grid() {
         add(&mut c, name, "$zero", -at, &format!("{name} at {at}"));
     }
     c.reflected_about("a", "b", "m", "a and b about m", &names(&["a", "b"]), "");
-    add(&mut c, "a", "s", 5, "s after a");
-    add(&mut c, "m", "t", 0, "t after m");
-    c.reflected("s", "u", 30, "s and u about 15", &[], &[], "")
-        .expect("stated");
-    add(&mut c, "$zero", "p", 0, "p after the origin");
-    c.reflected("p", "q", 10, "p and q about 5", &[], &[], "")
-        .expect("stated");
     let conflict = conflict_of(c.solve());
-    assert_eq!(reasons(&conflict), ["a at 0", "a and b about m", "b at 5"]);
-    assert!(conflict.off_grid);
-    assert_eq!(conflict.factors, None);
+    assert_odd_grid_conflict(&conflict);
 }
 
 #[test]
@@ -723,8 +804,9 @@ fn an_equality_is_kept_or_dropped_whole() {
     c.reflected_about("a", "b", "m", "a and b about m", &names(&["a", "b"]), "");
     add(&mut c, "$zero", "m", 5, "m past 5");
     let conflict = conflict_of(c.solve());
-    assert_eq!(reasons(&conflict), ["a at 0", "a and b about m", "b at 5"]);
-    assert!(conflict.off_grid);
+    // Half-equalities could need the extra bound. Whole equalities
+    // already contradict on the grid, so m >= 1 must disappear.
+    assert_odd_grid_conflict(&conflict);
 }
 
 #[test]
@@ -744,24 +826,221 @@ fn a_contradiction_through_a_correspondence() {
         "",
     )
     .expect("stated");
-    add(&mut c, "$zero", "p", 0, "p past 0");
-    add(&mut c, "p", "$zero", -40, "p before 40");
-    c.reflected("p", "q", 100, "p and q about 50", &[], &[], "")
-        .expect("stated");
-    add(&mut c, "q", "r", 5, "r past q");
-    add(&mut c, "r", "a", -1000, "a not far before r");
-    for (n, k) in [("b", 1), ("a", -1), ("r", 1)] {
-        c.objective.insert(s(n), k);
-    }
     let conflict = conflict_of(c.solve());
     assert_eq!(
         reasons(&conflict),
         ["a past 50", "b past a", "a and b about 50"]
     );
+    // In nm: 2a + (b-a) - (a+b) >= 100 + 50 - 100 = 50.
+    // The bounds count grid units, so the excess is 50/5 = 10.
+    assert_sum(&conflict, &[2, 1, -1], 10);
+    for (omitted, a, b) in [
+        ("a past 50", 5, 15),
+        ("b past a", 10, 10),
+        ("a and b about 50", 10, 20),
+    ] {
+        assert_removal(&conflict, omitted, &[("a", a), ("b", b)]);
+    }
+}
+
+#[test]
+fn every_edge_of_a_35_row_conflict_is_needed() {
+    let mut c = constraints(1, &[]);
+    add(&mut c, "$zero", "v0", 1, "v0 past 1");
+    let mut expected = vec![s("v0 past 1")];
+    for i in 0..33 {
+        let reason = format!("v{} past v{i}", i + 1);
+        add(&mut c, &format!("v{i}"), &format!("v{}", i + 1), 1, &reason);
+        expected.push(reason);
+    }
+    add(&mut c, "v33", "$zero", -10, "v33 before 10");
+    expected.push(s("v33 before 10"));
+    let conflict = conflict_of(c.solve());
+    assert_eq!(reasons(&conflict), expected);
+    assert_eq!(conflict.rows.len(), 35);
+    // The 34 forward edges give v33 >= 34, the closing edge v33 <= 10.
+    assert_sum(&conflict, &[1; 35], 24);
+    for (removed, reason) in expected.iter().enumerate() {
+        let point: Vec<(String, i64)> = (0..34)
+            .map(|i| {
+                // Remove the closing edge: v_i = i+1 meets every step.
+                // Remove step k instead: shift the suffix down by 24,
+                // ending at 10; only step k fails its required rise of 1.
+                let shift = if removed <= i { 24 } else { 0 };
+                (format!("v{i}"), i as i64 + 1 - shift)
+            })
+            .collect();
+        let point: Vec<(&str, i64)> = point.iter().map(|(n, at)| (n.as_str(), *at)).collect();
+        assert_removal(&conflict, reason, &point);
+    }
+}
+
+#[test]
+fn opposite_inequalities_with_distinct_reasons_stay_one_sided_in_a_conflict() {
+    for (low, high, needed) in [("a", "b", "b past a"), ("b", "a", "a past b")] {
+        let mut c = constraints(1, &[]);
+        add(&mut c, "$zero", low, 10, "lower window");
+        add(&mut c, "a", "b", 0, "b past a");
+        add(&mut c, "b", "a", 0, "a past b");
+        add(&mut c, high, "$zero", -5, "upper window");
+        let conflict = conflict_of(c.solve());
+        // The useful direction connects >=10 to <=5. Its opposite is
+        // unnecessary, and must not be claimed by printing an equality.
+        assert_eq!(reasons(&conflict), ["lower window", needed, "upper window"]);
+        assert!(conflict.rows.iter().all(|row| row.upper.is_none()));
+        assert_eq!(conflict.rows[1].terms, terms(&[(high, 1), (low, -1)]));
+        assert_sum(&conflict, &[1, 1, 1], 5);
+    }
+}
+
+#[test]
+fn a_metric_conflict_subtracts_an_equality_as_one_diagnostic_row() {
+    let mut c = constraints(1, &[]);
+    c.equal("$zero", "a", "a at the origin", &[], "")
+        .expect("stated");
+    add(&mut c, "$zero", "b", 0, "b past the origin");
+    c.reflected("a", "b", 40, "a and b about 20", &[], &[], "")
+        .expect("stated");
+    add(&mut c, "b", "a", 0, "a past b");
+    let conflict = conflict_of(c.solve());
     assert_eq!(
-        conflict.factors,
-        Some(vec![BigInt::from(2), BigInt::from(1), BigInt::from(-1)])
+        reasons(&conflict),
+        ["a at the origin", "a past b", "a and b about 20"]
     );
+    assert_eq!(conflict.rows[0].terms, terms(&[("a", 1)]));
+    assert_eq!(
+        (conflict.rows[0].lower, conflict.rows[0].upper),
+        (0, Some(0))
+    );
+    // -2a + (a-b) + (a+b) >= 0 + 0 + 40: the first equality
+    // contributes its upper bound, yet remains one whole diagnostic row.
+    assert_sum(&conflict, &[-2, 1, 1], 40);
+    for (omitted, a, b) in [
+        ("a at the origin", 20, 20),
+        ("a past b", 0, 40),
+        ("a and b about 20", 0, 0),
+    ] {
+        assert_removal(&conflict, omitted, &[("a", a), ("b", b)]);
+    }
+}
+
+#[test]
+fn a_query_after_a_disconnected_contradiction_reports_its_reasons() {
+    for preliminary in 0..3 {
+        let mut c = constraints(1, &[]);
+        c.equal("a", "b", "shared collector track", &[], "")
+            .expect("stated");
+        match preliminary {
+            0 => assert_eq!(c.from_variable("a").expect("paths").get("b"), Some(&0)),
+            1 => assert_eq!(c.distance("a", "b"), Ok(Some(0))),
+            _ => assert_eq!(c.holds("a", "b", 0), Ok(true)),
+        }
+        add(&mut c, "x", "y", 1, "x before y");
+        add(&mut c, "y", "x", 1, "y before x");
+        let conflict = conflict_of(c.from_variable("a"));
+        let mut found = reasons(&conflict);
+        found.sort();
+        assert_eq!(found, ["x before y", "y before x"]);
+        // y-x >= 1 and x-y >= 1 add to 0 >= 2, even though
+        // neither x nor y is reachable from the queried a/b component.
+        assert_sum(&conflict, &[1, 1], 2);
+        assert_removal(&conflict, "x before y", &[("x", 1), ("y", 0)]);
+        assert_removal(&conflict, "y before x", &[("x", 0), ("y", 1)]);
+    }
+}
+
+#[test]
+fn differences_solve_jointly_instead_of_in_insertion_order() {
+    let mut c = constraints(5, &[]);
+    add(&mut c, "a", "b", 20, "a before b");
+    add(&mut c, "$zero", "a", 10, "anchor a");
+    add(&mut c, "b", "$zero", -50, "limit b");
+    // a's least value is 10, and then b's is a+20 = 30 <= 50.
+    let solved: BTreeMap<_, _> = c.solve().expect("solved").into_iter().collect();
+    assert_eq!(
+        solved,
+        BTreeMap::from([(s("$zero"), 0), (s("a"), 10), (s("b"), 30)])
+    );
+    add(&mut c, "b", "a", 5, "b before a");
+    let conflict = conflict_of(c.solve());
+    let mut found = reasons(&conflict);
+    found.sort();
+    assert_eq!(found, ["a before b", "b before a"]);
+    // (b-a) + (a-b) >= 20+5 nm = 5 grid units.
+    assert_sum(&conflict, &[1, 1], 5);
+}
+
+#[test]
+fn the_first_widest_rounded_relation_supplies_the_conflict_reason() {
+    let mut c = constraints(2, &[]);
+    for (distance, reason) in [
+        (3, "first shape"),
+        (7, "wider shape"),
+        (5, "narrower shape"),
+        (7, "as wide, later"),
+    ] {
+        add(&mut c, "A", "B", distance, reason);
+    }
+    add(&mut c, "B", "A", -9, "other way");
+    // ceil(7/2)*2 = 8; ceil(-9/2)*2 = -8. These fit exactly.
+    assert_eq!(c.distance("A", "B"), Ok(Some(8)));
+    assert_eq!(c.distance("B", "A"), Ok(Some(-8)));
+    add(&mut c, "B", "A", -7, "tighter return");
+    let conflict = conflict_of(c.solve());
+    let found: BTreeMap<_, _> = conflict
+        .rows
+        .iter()
+        .map(|row| (row.reason.as_str(), row.lower))
+        .collect();
+    assert_eq!(
+        found,
+        BTreeMap::from([("wider shape", 4), ("tighter return", -3)])
+    );
+    assert!(conflict.rows.iter().all(|row| row.upper.is_none()));
+    // The return rounds to -6 nm, leaving 8-6 = 2 nm, one grid step.
+    assert_sum(&conflict, &[1, 1], 1);
+}
+
+#[test]
+fn independent_chains_allow_either_relative_geometric_order() {
+    for (a, b, at_c, d) in [(10, 11, -2, -1), (-2, -1, 10, 11)] {
+        let mut c = constraints(1, &[]);
+        add(&mut c, "A", "B", 1, "first list");
+        add(&mut c, "C", "D", 1, "second list");
+        // Both chains have gap 1; either can stand entirely before the
+        // other. Explicit windows make this a feasibility assertion.
+        for (name, at) in [("A", a), ("B", b), ("C", at_c), ("D", d)] {
+            add(&mut c, "$zero", name, at, "placed");
+            add(&mut c, name, "$zero", -at, "placed");
+        }
+        let point: BTreeMap<_, _> = c
+            .solve()
+            .expect("feasible arrangement")
+            .into_iter()
+            .collect();
+        assert_eq!(
+            (point["A"], point["B"], point["C"], point["D"]),
+            (a.into(), b.into(), at_c.into(), d.into())
+        );
+    }
+}
+
+#[test]
+fn contradictory_local_lists_keep_both_names() {
+    let mut c = constraints(1, &[]);
+    for (before, after, list) in [
+        ("A", "B", "upper"),
+        ("B", "C", "upper"),
+        ("C", "A", "lower"),
+    ] {
+        add(&mut c, before, after, 1, list);
+    }
+    let conflict = conflict_of(c.solve());
+    // The two upper-list steps and the lower-list return add to 0 >= 3.
+    let mut found = reasons(&conflict);
+    found.sort();
+    assert_eq!(found, ["lower", "upper", "upper"]);
+    assert_sum(&conflict, &[1, 1, 1], 3);
 }
 
 /// A row's terms, bounds and reason.

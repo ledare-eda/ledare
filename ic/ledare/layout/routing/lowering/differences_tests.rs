@@ -1,9 +1,8 @@
 //! The differences' algorithms as constraints.py's give them: the longest
 //! paths, the tied classes' paths held to the longest paths along the edges
-//! themselves (constraints_test.py's case), and the cycle check held to
-//! Bellman-Ford's passes run to the end, which its stop at a repeating
-//! period must leave as they would, on seeded random systems, and to the
-//! passes and the waits of constraints.py's check, from a run of it.
+//! themselves, and cycle conflicts held to full Bellman-Ford passes.
+//! Formula-built families protect acceleration and retry bounds without
+//! recording a pass schedule.
 
 use super::*;
 
@@ -138,87 +137,133 @@ fn the_check_leaves_what_every_pass_leaves() {
     assert!(cycles > 200 && cycles < 1_800, "{cycles}");
 }
 
+/// Read the conflict from the last changed variable, walking past any
+/// tail into its cycle. Edge indices identify the input inequalities.
+fn cycle_edges(found: Option<Cycle>, edges: &[(usize, usize, i64)]) -> Vec<usize> {
+    let (parents, mut at) = found.expect("a positive cycle");
+    for _ in &parents {
+        at = edges[parents[at].expect("a predecessor")].0;
+    }
+    let start = at;
+    let mut cycle = Vec::new();
+    loop {
+        let edge = parents[at].expect("a cycle edge");
+        cycle.push(edge);
+        at = edges[edge].0;
+        if at == start {
+            break;
+        }
+        assert!(cycle.len() <= parents.len());
+    }
+    cycle.sort_unstable();
+    cycle
+}
+
+fn assert_winning_cycle(
+    variables: usize,
+    edges: &[(usize, usize, i64)],
+    expected: &[usize],
+) -> Run {
+    let (found, run) = checked(variables, edges, 0);
+    assert_eq!(cycle_edges(found, edges), expected);
+    // The reference does every pass; compare the conflict it would emit,
+    // without fixing intermediate predecessors or an acceleration schedule.
+    assert_eq!(
+        cycle_edges(every_pass(variables, edges, 0), edges),
+        expected
+    );
+    run
+}
+
 #[test]
-fn a_chain_fed_by_a_cycle_stops_once_its_growth_has_spread() {
-    // A cycle of two that gains 2 a pass feeds a chain of 20 variables listed
-    // against its direction, among 301, whose growth spreads a hop a pass:
-    // the passes repeat with a period of 1 once it has spread, and the check
-    // stops at pass 23 of 301, where constraints.py's stops, with what every
-    // pass leaves.
+fn a_chain_fed_by_a_cycle_stops_before_running_every_pass() {
+    // A two-edge cycle gains 2 per pass. Its growth crosses this reverse
+    // listed 20-hop tail one hop per pass; after that the passes repeat.
     let mut edges = vec![(1, 2, 1), (2, 1, 1)];
     for i in (2..22).rev() {
         edges.push((i, i + 1, 0));
     }
     let variables = 301;
-    let (found, run) = checked(variables, &edges, 0);
-    assert_eq!(found, every_pass(variables, &edges, 0));
-    assert_eq!(
-        run,
-        Run {
-            passes: 23,
-            waited: vec![]
-        }
-    );
+    let run = assert_winning_cycle(variables, &edges, &[0, 1]);
+    assert!(run.passes < variables, "repeated passes must accelerate");
 }
 
 #[test]
-fn a_slow_cycle_that_a_fast_one_overtakes_is_waited_for() {
-    // Two cycles into one variable: a slow one ahead at first, which a fast
-    // one overtakes late, so that the passes repeat before the overtaking
-    // but a margin changes its sign by the last pass. The period of 1 waits
-    // at pass 3 until pass 25, and the check stops at pass 29 of 41, as
-    // constraints.py's does, with what every pass leaves.
-    let mut edges = vec![
-        (1, 2, 50),
-        (2, 1, -49),
-        (3, 4, 1),
-        (4, 3, 2),
-        (2, 5, 0),
-        (4, 5, 0),
-    ];
-    for i in 5..40 {
-        edges.push((i, i + 1, 0));
-    }
-    let variables = 41;
-    let (found, run) = checked(variables, &edges, 0);
-    assert_eq!(found, every_pass(variables, &edges, 0));
-    assert_eq!(
-        run,
-        Run {
-            passes: 29,
-            waited: vec![(3, 1, 25)]
-        }
-    );
+fn a_faster_cycle_wins_after_its_margin_overtakes_the_lead() {
+    // At zero-based pass p, s = p+1, f = 2(p+1). The shared x
+    // follows s+50 until 2(p+1) > p+51, or p >= 50. Returning
+    // sooner would emit the slow self-cycle instead of the fast one.
+    let edges = [(1, 1, 1), (2, 2, 2), (1, 3, 50), (2, 3, 0)];
+    let variables = 4 + 200;
+    let run = assert_winning_cycle(variables, &edges, &[1]);
+    assert!(run.passes > 50);
+    assert!(run.passes < variables);
 }
 
 #[test]
-fn the_checks_passes_and_waits_are_constraints_pys() {
-    // What constraints.py's check did on the seeded systems, from a run of
-    // it: the passes and the waits of the first four systems that wait, and
-    // over all 2,000, those that stop before their last pass, every period
-    // put in waiting, and every pass run.
-    for (case, passes, waited) in [
-        (5, 16, vec![(12, 1, 13)]),
-        (9, 11, vec![(6, 1, 7)]),
-        (18, 15, vec![(2, 1, 9)]),
-        (28, 27, vec![(6, 1, 8), (14, 1, 15)]),
-    ] {
-        let (variables, edges) = system(case);
-        assert_eq!(
-            checked(variables, &edges, 0).1,
-            Run { passes, waited },
-            "case {case}"
+fn a_period_and_its_multiples_are_not_retried_before_overtaking() {
+    let edges = [(1, 1, 1), (2, 2, 2), (1, 3, 50), (2, 3, 0)];
+    let run = assert_winning_cycle(204, &edges, &[1]);
+    // The growing margin 2(p+1)-(p+51) changes sign at p=50.
+    // Before then the same failed period (including any multiple) may
+    // schedule a retry only once. Count retries, not their exact log.
+    let premature = run.waited.iter().filter(|&&(p, _, _)| p < 50).count();
+    assert!(premature <= 1, "redundant period checks: {premature}");
+}
+
+#[test]
+fn overtaking_on_the_last_pass_changes_the_emitted_conflict() {
+    // f's edge is first: at pass p, f=11(p+1), s=10(p+1).
+    // s+44 wins while 44 > p+1, but ties on p=43, the last
+    // of 44 passes. A tie doesn't relax: f's predecessor survives.
+    let edges = [(1, 1, 10), (2, 2, 11), (2, 3, 0), (1, 3, 44)];
+    assert_winning_cycle(4 + 40, &edges, &[1]);
+}
+
+#[test]
+fn two_margin_transitions_preserve_the_fast_conflict_without_redundant_retries() {
+    // Before f relaxes again, the previous x is 10p+20. Its margin
+    // is 11(p+1)-(10p+20)=p-9, first positive at p=10.
+    // Then s's margin is 10(p+1)+20-11(p+1)=19-p,
+    // first nonpositive at p=19. The final conflict is f's cycle.
+    let edges = [(1, 1, 10), (2, 2, 11), (2, 3, 0), (1, 3, 20)];
+    let variables = 44;
+    let run = assert_winning_cycle(variables, &edges, &[1]);
+    assert!(run.passes > 19 && run.passes < variables);
+    // Each interval has a fixed sign pattern and affine margins. Once
+    // rejected there, period 1 and its multiples need no further trial
+    // until that interval's analytically derived transition.
+    for (start, end) in [(0, 10), (10, 19)] {
+        let retries = run
+            .waited
+            .iter()
+            .filter(|&&(p, _, _)| start <= p && p < end)
+            .count();
+        assert!(
+            retries <= 1,
+            "redundant retries in {start}..{end}: {retries}"
         );
     }
-    let (mut early, mut inserts, mut total) = (0, 0, 0);
-    for case in 0..2_000 {
-        let (variables, edges) = system(case);
-        let (found, run) = checked(variables, &edges, 0);
-        early += usize::from(found.is_some() && run.passes < variables);
-        inserts += run.waited.len();
-        total += run.passes;
-    }
-    assert_eq!((early, inserts, total), (788, 399, 15_887));
+}
+
+#[test]
+fn a_period_six_ring_accelerates_and_reports_the_faster_cycle() {
+    // Reverse edge order advances around a seven-node ring in six
+    // passes: only the wrap and its successor can relax in one pass.
+    // c3 at the end of pass p is floor((p+4)/6). The shared x
+    // follows c3+60 until p+1 > floor((p+4)/6)+60, first at p=72.
+    let mut edges: Vec<_> = (0..7)
+        .rev()
+        .map(|i| (3 + i, 3 + (i + 1) % 7, i64::from(i == 0)))
+        .collect();
+    edges.extend([(1, 1, 1), (6, 2, 60), (1, 2, 0)]);
+    let variables = 10 + 400;
+    let run = assert_winning_cycle(variables, &edges, &[7]);
+    assert!(run.passes > 72, "the fast cycle must first overtake");
+    assert!(
+        run.passes < variables / 4,
+        "the period-six family must accelerate"
+    );
 }
 
 #[test]

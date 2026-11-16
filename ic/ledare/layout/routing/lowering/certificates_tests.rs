@@ -1,10 +1,63 @@
-//! The algebra's answers, each the Python's: on the calls that the
-//! lowering's, the routing's and the pictures' tests make (recorded from
-//! their runs), on a chain whose factors pass 128 bits, on
-//! conflict_test.py's elimination too long to finish, and on each
-//! function's own cases, among them what those miss.
+//! Exact certificates, grid and box distinctions, and capped elimination.
+//! Explicit sums and allocation bounds complement the routing examples,
+//! the chain with factors past 128 bits, and each algebra function's cases.
 
 use super::*;
+
+use std::alloc::{GlobalAlloc, Layout, System};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+
+/// Observe allocation requests before forwarding them. Only the cap test
+/// enables this; the crate's tests run on one thread. This also catches a
+/// cap mistakenly checked after construction but before `built` is called.
+struct MeasuredAllocator;
+
+static MEASURING: AtomicBool = AtomicBool::new(false);
+static LARGEST_ALLOCATION: AtomicUsize = AtomicUsize::new(0);
+
+#[global_allocator]
+static ALLOCATOR: MeasuredAllocator = MeasuredAllocator;
+
+// SAFETY: Every operation forwards the same pointer and layout to System;
+// the counters neither allocate nor alter the allocation's ownership.
+unsafe impl GlobalAlloc for MeasuredAllocator {
+    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+        if MEASURING.load(Ordering::Relaxed) {
+            LARGEST_ALLOCATION.fetch_max(layout.size(), Ordering::Relaxed);
+        }
+        // SAFETY: The caller supplies GlobalAlloc's valid layout.
+        unsafe { System.alloc(layout) }
+    }
+
+    unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
+        // SAFETY: This allocator obtained ptr from System with this layout.
+        unsafe { System.dealloc(ptr, layout) }
+    }
+
+    unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
+        if MEASURING.load(Ordering::Relaxed) {
+            LARGEST_ALLOCATION.fetch_max(new_size, Ordering::Relaxed);
+        }
+        // SAFETY: Forward the caller's live allocation and valid new size.
+        unsafe { System.realloc(ptr, layout, new_size) }
+    }
+}
+
+struct AllocationMeasurement;
+
+impl AllocationMeasurement {
+    fn start() -> Self {
+        LARGEST_ALLOCATION.store(0, Ordering::Relaxed);
+        MEASURING.store(true, Ordering::Relaxed);
+        Self
+    }
+}
+
+impl Drop for AllocationMeasurement {
+    fn drop(&mut self) {
+        MEASURING.store(false, Ordering::Relaxed);
+    }
+}
 
 /// The half-width of the box that the metric's coordinates stand in
 /// (cpsat.h's `kBox`, the crate `cpsat`'s `BOX`), which the metric passes.
@@ -80,10 +133,9 @@ fn boxed(name: &str) -> Taken<String> {
 }
 
 #[test]
-fn the_lowering_tests_conflicts_get_the_pythons_answers() {
-    // conflict_test.py's: a past 10, b past a by 10, and a + b = 20, on a
-    // grid of 5, which its sum shows, as does the elimination where the
-    // test leaves no certificate.
+fn signed_sums_distinguish_linear_grid_and_box_conflicts() {
+    // 2a + (b-a) - (a+b) >= 20+10-20 = 10. The equality's
+    // upper bound is subtracted; every coefficient cancels.
     let three = rows(&["a >= 10", "b - a >= 10", "a + b = 20"]);
     assert_eq!(certificate(&three), Some(ints(&[2, 1, -1])));
     assert_eq!(
@@ -93,24 +145,23 @@ fn the_lowering_tests_conflicts_get_the_pythons_answers() {
             &[2, 1, -1]
         )
     );
-    // conflict_test.py's row past the box's top: no sum of its own, but
-    // with the box's bound.
+    // x >= BOX+1 has no contradiction alone. Subtracting the box's
+    // x <= BOX cancels x and leaves an excess of one.
     let past = [row(&[("x", 1)], BOX + 1, None)];
     assert_eq!(certificate(&past), None);
     assert_eq!(
         in_the_box(&past, BOX),
         sum(vec![Taken::Row(0), boxed("x")], &[1, -1])
     );
-    // conflict_test.py's 2 x = 1, which holds off the grid.
+    // 2x=1 holds at x=1/2, so it has no rational contradiction.
     let half = rows(&["2 x = 1"]);
     assert_eq!(certificate(&half), None);
     assert_eq!(in_the_box(&half, BOX), Some(Boxed::Could));
-    // conflict_test.py's and segments_test.py's a at 0 and b at 1,
-    // reflected about a centre m, which holds with m a half.
+    // a=0, b=1 and a+b=2m similarly hold at m=1/2.
     let centred = rows(&["a = 0", "b = 1", "a + b - 2 m = 0"]);
     assert_eq!(certificate(&centred), None);
     assert_eq!(in_the_box(&centred, BOX), Some(Boxed::Could));
-    // conflict_test.py's equality shown as one: its factor negative.
+    // -2a + (a-b) + (a+b) >= 0+0+40 = 40.
     let negative = rows(&["a = 0", "a - b >= 0", "a + b = 40"]);
     assert_eq!(certificate(&negative), Some(ints(&[-2, 1, 1])));
 }
@@ -227,40 +278,41 @@ fn a_chain_of_83_rows_needs_factors_past_128_bits() {
 }
 
 #[test]
-fn an_elimination_too_long_says_neither() {
-    // conflict_test.py's: five equalities in five variables near the box's
-    // top, which can't hold in integers but could off the grid, whose last
-    // step would build 2,572,816 inequalities: the elimination counts them
-    // first and gives up, having built what the Python built.
-    let a: [[i64; 5]; 5] = [
-        [0, 5, 1, 7, -1],
-        [0, 4, 2, 5, 0],
-        [0, 0, 1, 0, 0],
-        [-1, 3, 1, 3, 3],
-        [-1, 8, 3, 9, 4],
-    ];
-    let shift = BOX - 10;
-    let names: Vec<String> = (0..5).map(|j| format!("x{j}")).collect();
-    let equalities: Vec<Row<String>> = a
-        .iter()
-        .enumerate()
-        .map(|(i, coefficients)| {
-            let total = coefficients.iter().sum::<i64>() * shift + i64::from(i == 4);
-            let terms: Vec<(&str, i64)> = coefficients
-                .iter()
-                .zip(&names)
-                .filter(|(k, _)| **k != 0)
-                .map(|(&k, n)| (n.as_str(), k))
-                .collect();
-            row(&terms, total, Some(total))
-        })
-        .collect();
-    assert_eq!(certificate(&equalities), None);
-    let mut built = Vec::new();
-    let found = in_the_box_building(&equalities, BOX, &mut |n| built.push(n));
-    assert_eq!(found, None);
-    assert_eq!(built, [23, 35, 150, 3731]);
-    assert!(built.iter().all(|&n| n <= MOST_KEPT));
+fn elimination_counts_the_4096_cap_before_constructing_pairs() {
+    assert_eq!(MOST_KEPT, 4096);
+    // n copies of x>=0 and -x>=0, plus the two box bounds,
+    // have n+1 positive and n+1 negative occurrences of x. Eliminating
+    // the only variable constructs exactly (n+1)^2 constant inequalities.
+    // This probes both sides of the cap without an explosive later step.
+    for (copies, allowed) in [(63, true), (64, false)] {
+        let input: Vec<_> = (0..copies)
+            .flat_map(|_| [row(&[("x", 1)], 0, None), row(&[("x", -1)], 0, None)])
+            .collect();
+        let mut built = Vec::new();
+        let measuring = AllocationMeasurement::start();
+        let found = in_the_box_building(&input, BOX, &mut |count| {
+            // Even a missing cap can construct at most 65^2 here, never
+            // the millions of rows in a multi-variable counterexample.
+            assert!(count <= 4096, "constructed past the cap: {count}");
+            built.push(count);
+        });
+        drop(measuring);
+        // A construction needs a contiguous Vec<Inequality>. No request
+        // may exceed the space for 4096 of them, including when the cap
+        // refuses the step without calling the post-construction callback.
+        // The input has one variable, so even a broken guard cannot cause
+        // a millions-row later elimination.
+        assert!(LARGEST_ALLOCATION.load(Ordering::Relaxed) <= 4096 * size_of::<Inequality>());
+        if allowed {
+            // 64*64=4096, all constants <=0 because x=0 is feasible.
+            assert_eq!(built, [64 * 64]);
+            assert_eq!(found, Some(Boxed::Could));
+        } else {
+            // 65*65=4225 >4096: refuse before the construction callback.
+            assert!(built.is_empty(), "no over-cap step may be materialized");
+            assert_eq!(found, None);
+        }
+    }
 }
 
 #[test]

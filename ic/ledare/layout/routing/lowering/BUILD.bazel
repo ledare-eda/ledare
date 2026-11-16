@@ -624,6 +624,13 @@ py_proto_library(
 )
 
 py_test(
+    name = "conflict_format_test",
+    size = "small",
+    srcs = ["conflict_format_test.py"],
+    deps = [":lowering"],
+)
+
+py_test(
     name = "metric_test",
     size = "small",
     srcs = ["metric_test.py"],
@@ -948,9 +955,10 @@ rust_library(
 
 # constraints_test.py's case of the tied classes, held to the longest paths
 # along the edges themselves, and the cycle check held to Bellman-Ford's
-# passes run to the end on 2,000 seeded systems, of which it stops 788 before
-# their last pass, and to the passes and the waits that constraints.py's
-# check took on them and on fixed cases.
+# passes run to the end on 2,000 seeded systems. Formula-built chains and
+# competing cycles bound repeated-pass discovery below N passes, a
+# period-six ring below N/4, and redundant period/multiple retries to at
+# most one per interval before an analytically derived margin transition.
 rust_test(
     name = "differences_rust_test",
     size = "small",

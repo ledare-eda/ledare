@@ -571,6 +571,32 @@ fn rows_that_could_hold_within_the_box_off_the_grid_say_so() {
 
 #[test]
 fn an_elimination_too_long_says_neither() {
+    // With x_j = shift + u_j these five independent equalities have
+    // u = (3, -5/2, 0, 2, 3/2): substitution checks each row's right
+    // side (0,0,0,0,1). The rational solution fits the box, but isn't
+    // integral. Full rank precludes a sum cancelling the variables;
+    // the grid classification stays undecided because elimination hits
+    // its cap, as the following coefficient count shows.
+    //
+    // Start with 20 inequalities: both signs of each row and each of the
+    // five box bounds. Opposite coefficient vectors stay equally numerous.
+    // With p occurrences of either sign and z without the pivot, a step
+    // builds z+p^2 rows: pair positive a with negative b as -b_j*a+a_j*b.
+    // Counting these vectors gives the minimum-pair pivots below; drop
+    // constant tautologies after each step, retaining z+p^2-dropped rows:
+    //
+    // pivot     p       z    dropped    retained
+    // x0        3      14          3          20
+    // x4        5      10          5          30
+    // x1       12       6         18         132
+    // x3       61      10        523        3208
+    //
+    // Cancellation pairs have proportional opposite vectors. At x1 the
+    // positive groups have multiplicities nine 1s and one 3, so 18 drop.
+    // At x3 they have nineteen 1s, four 3s, one 12 and one 18, giving
+    // 19+4*3^2+12^2+18^2 = 523. Only x2 remains, with 3208/2 = 1604
+    // occurrences of each sign and no absent rows. Its step would build
+    // 1604^2 = 2,572,816 inequalities, beyond the 4,096 cap.
     let a: [[i64; 5]; 5] = [
         [0, 5, 1, 7, -1],
         [0, 4, 2, 5, 0],
@@ -599,6 +625,63 @@ fn an_elimination_too_long_says_neither() {
     assert_eq!(conflict.rows.len(), 5);
     assert!(!conflict.off_grid);
     assert_eq!(conflict.factors, None);
+}
+
+#[test]
+fn a_three_row_conflict_among_600_related_rows_needs_fewer_than_25_native_solves() {
+    let mut rows = vec![
+        Row::new(&[("a", 1)], 10, None, "a past 10"),
+        Row::new(&[("b", 1), ("a", -1)], 10, None, "b past a"),
+        Row::new(&[("a", 1), ("b", 1)], 20, Some(20), "a and b about 10"),
+    ];
+    // All 600 additional rows share the conflict's component: a chain
+    // x_i >= x_(i-1)+1 (starting at a), x_i <= 1000, x_i+y_i=2000.
+    // At a=10, x_i=11+i and y_i=1989-i meet them all, so they
+    // supply no new contradiction. No row is pasted from a solver run.
+    for i in 0..200 {
+        let x = format!("x{i}");
+        let y = format!("y{i}");
+        let before = if i == 0 {
+            "a".into()
+        } else {
+            format!("x{}", i - 1)
+        };
+        rows.push(Row::new(&[(&x, 1), (&before, -1)], 1, None, "chain"));
+        rows.push(Row::new(&[(&x, -1)], -1000, None, "upper window"));
+        rows.push(Row::new(
+            &[(&x, 1), (&y, 1)],
+            2000,
+            Some(2000),
+            "reflected pair",
+        ));
+    }
+    let variables: Vec<_> = rows
+        .iter()
+        .flat_map(|row| row.terms.iter().map(|(name, _)| name.clone()))
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect();
+    let mut m = IntegerMetric::new(&variables, rows, 1, BTreeSet::new(), Vec::new(), Native);
+    // The first three already prove infeasibility:
+    // 2a + (b-a) - (a+b) >= 20+10-20 = 10.
+    let conflict = m.conflict().expect("an irreducible conflict");
+    assert_eq!(
+        conflict
+            .rows
+            .iter()
+            .map(|row| row.reason.as_str())
+            .collect::<Vec<_>>(),
+        ["a past 10", "b past a", "a and b about 10"]
+    );
+    assert_eq!(
+        conflict.factors,
+        Some(vec![2.into(), 1.into(), (-1).into()])
+    );
+    assert_eq!(conflict.excess(), BigInt::from(10));
+    assert!(conflict.stopped.is_empty());
+    // `solves` counts solves inside the native narrowing, not wrapper
+    // invocations. Filtering the entire input row by row loses this bound.
+    assert!(m.solves > 0 && m.solves < 25, "{} native solves", m.solves);
 }
 
 #[test]
