@@ -147,7 +147,9 @@ message ChosenStress {
   // and how many of those took a stress, the scales that their delvto shows,
   // in order, and the first of its problems, each naming the session, the
   // instance and what ngspice had, and how many more there are
-  // (ic/ledare/spec/runner.py, `record_read_back`).
+  // (ic/ledare/spec/runner.py, `record_read_back`). A session is a
+  // request's: one whose solver session shares its read-back with others'
+  // (a Monte Carlo seed's) counts it as its own.
   uint32 read_back_sessions = 15;
   uint32 read_back_instances = 16;
   uint32 read_back_fingers = 17;

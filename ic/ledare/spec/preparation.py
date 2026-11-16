@@ -55,7 +55,8 @@ class Results:
     named by its request's digest and its models
     (`PreparedSession.mismatch_models`), as the request doesn't say which;
     a request that a session of several simulated, which `combined` names
-    (its plan's `Preparation.combined`), is read from its session's."""
+    (its plan's `Preparation.combined`), is read from its session's, with
+    those models."""
 
     def __init__(
         self,
@@ -65,7 +66,9 @@ class Results:
     ) -> None:
         self.directories = tuple(directories)
         self.mismatch_directories = tuple(mismatch_directories)
-        self.members: dict[str, tuple[str, int]] = {}
+        # By a member's digest and models: its session's digest, its
+        # position there, and the outputs that its members share.
+        self.members: dict[tuple[str, bool], tuple[str, int, tuple[str, ...]]] = {}
         self.combine(combined)
         self.cache: OrderedDict[tuple[str, bool], session_pb2.SessionResult] = (
             OrderedDict()
@@ -77,7 +80,11 @@ class Results:
         theirs, as well."""
         for session in combined:
             for position, member in enumerate(session.members):
-                self.members[member] = (session.digest, position)
+                self.members[(member, session.mismatch_models)] = (
+                    session.digest,
+                    position,
+                    tuple(session.shared_outputs),
+                )
 
     @classmethod
     def from_runfiles(
@@ -106,9 +113,11 @@ class Results:
 
     def read(self, digest: str, mismatch_models: bool) -> session_pb2.SessionResult:
         with self.lock:
-            if not mismatch_models and digest in self.members:
-                session, position = self.members[digest]
-                return member_result(self._read(session, False), position, digest)
+            if (digest, mismatch_models) in self.members:
+                session, position, shared = self.members[(digest, mismatch_models)]
+                return member_result(
+                    self._read(session, mismatch_models), position, digest, shared
+                )
             return self._read(digest, mismatch_models)
 
     def _read(self, digest: str, mismatch_models: bool) -> session_pb2.SessionResult:
@@ -572,6 +581,7 @@ def plan_stage(
                 ],
                 mismatch_models=dealt,
                 shared=lowered.shared,
+                seams=lowered.seams,
                 estimates=sorted(lowered.estimates),
                 added=sorted(lowered.added),
                 read_back=lowered.read_back,
@@ -643,11 +653,11 @@ def merge(
     for several that share their lines, which the plan's `combined` records
     with those of the earlier stages; but those of sessions that simulate
     with the models that deal mismatch (`PreparedSession.mismatch_models`)
-    in `mismatch_output`, whose solvers take that copy of the models, each
-    alone; a request that sessions simulate with both is in both. The merge
-    tool
-    (ic/ledare/spec/merge), which a pool's `LedareMerge` actions run, merges
-    them; a ValueError says why it can't."""
+    in `mismatch_output`, whose solvers take that copy of the models,
+    merged alike apart from the others; a request that sessions simulate
+    with both is in both. The merge tool (ic/ledare/spec/merge), which a
+    pool's `LedareMerge` actions run, merges them; a ValueError says why it
+    can't."""
     with tempfile.TemporaryDirectory(prefix="ledare-merge-") as temporary:
         plan = Path(temporary) / "plan.binpb"
         completed = subprocess.run(
@@ -719,19 +729,24 @@ def local(
             False: sorted(set(merged.seen_requests) - seen[False]),
             True: sorted(set(merged.seen_mismatch_requests) - seen[True]),
         }
-        earlier = {session.digest for session in plan.combined}
-        new = {
-            tuple(session.members): session.digest
-            for session in merged.combined
-            if session.digest not in earlier
+        earlier = {
+            (session.digest, session.mismatch_models) for session in plan.combined
         }
-        together = {member for members in new for member in members}
-        work = [
-            (members, False)
-            for members in sorted(
-                [*((d,) for d in fresh[False] if d not in together), *new]
+        new = {
+            (tuple(session.members), session.mismatch_models): session
+            for session in merged.combined
+            if (session.digest, session.mismatch_models) not in earlier
+        }
+        work: list[tuple[tuple[str, ...], bool]] = []
+        for dealt in (False, True):
+            shared = [members for members, models in new if models == dealt]
+            together = {member for members in shared for member in members}
+            work.extend(
+                (members, dealt)
+                for members in sorted(
+                    [*((d,) for d in fresh[dealt] if d not in together), *shared]
+                )
             )
-        ] + [((digest,), True) for digest in fresh[True]]
         invoked: dict[str, list[str]] = {}
         for invocation in plan.invocations:
             for session in invocation.sessions:
@@ -741,7 +756,8 @@ def local(
             item: tuple[tuple[str, ...], bool],
         ) -> preparation_pb2.CombinedSession | None:
             members, dealt = item
-            digest = new[members] if len(members) > 1 else members[0]
+            session = new.get(item)
+            digest = session.digest if session is not None else members[0]
             request = session_pb2.SessionRequest.FromString(
                 (sessions[dealt] / f"{digest}.binpb").read_bytes()
             )
@@ -763,9 +779,7 @@ def local(
             (out[dealt] / f"{digest}.binpb").write_bytes(
                 result.SerializeToString(deterministic=True)
             )
-            if len(members) == 1:
-                return None
-            return preparation_pb2.CombinedSession(digest=digest, members=members)
+            return session
 
         # In an order of this process's where a sweep's variants share
         # results, so that those checked at once simulate different

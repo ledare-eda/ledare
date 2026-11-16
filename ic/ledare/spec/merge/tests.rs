@@ -45,14 +45,14 @@ fn a_key_is_of_whole_lines_counted_in_characters() {
     // Three characters, five bytes, end the shared line.
     let deck = "µΩ\nop\n.endc\n.end\n";
     let shared = request(deck, &[], &[]);
-    let found = key(&shared, 3).unwrap().unwrap();
+    let found = key(&shared, 3, &[]).unwrap().unwrap();
     let mut expected = Sha256::new();
     expected.update("µΩ\n".as_bytes());
     assert_eq!(found, hex(&expected.finalize()));
-    assert_eq!(key(&shared, 0), Ok(None));
+    assert_eq!(key(&shared, 0, &[]), Ok(None));
     for wrong in [2, 4, 5, deck.chars().count() as u32] {
         assert_eq!(
-            key(&shared, wrong),
+            key(&shared, wrong, &[]),
             error(format!("a deck can't share its first {wrong} characters"))
         );
     }
@@ -61,9 +61,9 @@ fn a_key_is_of_whole_lines_counted_in_characters() {
 #[test]
 fn a_key_holds_the_spiceinit() {
     let deck = "* a\nop\n.endc\n.end\n";
-    let one = key(&request(deck, &["set a", "set b"], &[]), 4).unwrap();
-    let other = key(&request(deck, &["set a\0set b"], &[]), 4).unwrap();
-    let joined = key(&request(deck, &["set aset b"], &[]), 4).unwrap();
+    let one = key(&request(deck, &["set a", "set b"], &[]), 4, &[]).unwrap();
+    let other = key(&request(deck, &["set a\0set b"], &[]), 4, &[]).unwrap();
+    let joined = key(&request(deck, &["set aset b"], &[]), 4, &[]).unwrap();
     assert_eq!(one, other);
     assert_ne!(one, joined);
 }
@@ -103,7 +103,9 @@ fn a_session_holds_each_requests_own_lines_after_the_shared_ones() {
         &["set x"],
         &["0.raw"],
     );
-    let session = combined_request(&[(first, 4), (second, 4)]).unwrap();
+    let session = combined_request(&[(first, 4, vec![]), (second, 4, vec![])])
+        .unwrap()
+        .0;
     assert_eq!(
         session.deck,
         "* µ\nalter v 1\nwrite @LEDARE_OUTPUT@/m0_0.raw\nalter v 2 Ω\n\
@@ -128,7 +130,9 @@ fn a_members_text_output_keeps_its_kind_under_its_members_name() {
         plot_prefix: String::new(),
         text: true,
     });
-    let session = combined_request(&[(member.clone(), 4), (member, 4)]).unwrap();
+    let session = combined_request(&[(member.clone(), 4, vec![]), (member, 4, vec![])])
+        .unwrap()
+        .0;
     assert!(
         session
             .deck
@@ -150,26 +154,152 @@ fn a_members_text_output_keeps_its_kind_under_its_members_name() {
     );
 }
 
+/// `combined_request` of requests without seams, the session alone.
+fn classic(members: &[(SessionRequest, u32)]) -> Result<SessionRequest, Error> {
+    let members: Vec<Member> = members
+        .iter()
+        .map(|(request, shared)| (request.clone(), *shared, Vec::new()))
+        .collect();
+    combined_request(&members).map(|(session, _)| session)
+}
+
 #[test]
 fn a_session_refuses_what_isnt_a_deck_of_shared_lines() {
     let good = request("* a\nop\n.endc\n.end\n", &[], &[]);
     let unended = request("* a\nop\n", &[], &[]);
     assert_eq!(
-        combined_request(&[(good.clone(), 4), (unended, 4)]),
+        classic(&[(good.clone(), 4), (unended, 4)]),
         error("a deck that shares 4 characters isn't one")
     );
     assert_eq!(
-        combined_request(&[(good.clone(), 3), (good.clone(), 3)]),
+        classic(&[(good.clone(), 3), (good.clone(), 3)]),
         error("a deck's shared lines end at the end of a line")
     );
     let other = request("* b\nop\n.endc\n.end\n", &[], &[]);
     assert_eq!(
-        combined_request(&[(good.clone(), 4), (other, 4)]),
+        classic(&[(good.clone(), 4), (other, 4)]),
         error("requests of a session share different lines")
     );
     let unwritten = request("* a\nop\n.endc\n.end\n", &[], &["0.raw"]);
     assert_eq!(
-        combined_request(&[(good, 4), (unwritten, 4)]),
+        classic(&[(good, 4), (unwritten, 4)]),
         error("a deck writes 0 outputs where its request names 1")
+    );
+}
+
+/// A Monte Carlo chunk's request of seeds 1 and 2 at `value`, as the
+/// simulator writes one that shares its lines: its first lines, up to the
+/// first seed's save; each seed's own lines, which set its source and run
+/// its operating point; and between them and after the last, the seed's
+/// read-back and the next seed's start; with its length of shared lines and
+/// its seams, in characters.
+fn chunk(value: &str) -> (SessionRequest, u32, Vec<u32>) {
+    let first = "* µ\nsetseed 1\nmc_source\nsave v(x)\n";
+    let own =
+        |seed: u32| format!("alter v dc = {value}\nop\nwrite @LEDARE_OUTPUT@/{seed}_0.raw all\n");
+    let read = |seed: u32| format!("show m > @LEDARE_OUTPUT@/stress_{seed}.show\n");
+    let between = format!("{}setseed 2\nmc_source\nsave v(x)\n", read(1));
+    let last = read(2);
+    let deck = format!("{first}{}{between}{}{last}{END}", own(1), own(2));
+    let counted = |text: &str| text.chars().count() as u32;
+    let shared = counted(first);
+    let seams = vec![
+        shared + counted(&own(1)),
+        shared + counted(&own(1)) + counted(&between),
+        shared + counted(&own(1)) + counted(&between) + counted(&own(2)),
+    ];
+    let mut made = request(&deck, &["set x"], &["1_0.raw", "2_0.raw"]);
+    for seed in [1, 2] {
+        made.outputs.push(Output {
+            name: format!("stress_{seed}.show"),
+            plot_prefix: String::new(),
+            text: true,
+        });
+    }
+    (made, shared, seams)
+}
+
+#[test]
+fn a_monte_carlo_session_runs_each_seeds_own_lines_of_every_request_in_turn() {
+    let members = [chunk("1"), chunk("2 Ω")];
+    let (session, shared) = combined_request(&members).unwrap();
+    assert_eq!(
+        session.deck,
+        "* µ\nsetseed 1\nmc_source\nsave v(x)\n\
+         alter v dc = 1\nop\nwrite @LEDARE_OUTPUT@/m0_1_0.raw all\n\
+         alter v dc = 2 Ω\nop\nwrite @LEDARE_OUTPUT@/m1_1_0.raw all\n\
+         show m > @LEDARE_OUTPUT@/stress_1.show\nsetseed 2\nmc_source\nsave v(x)\n\
+         alter v dc = 1\nop\nwrite @LEDARE_OUTPUT@/m0_2_0.raw all\n\
+         alter v dc = 2 Ω\nop\nwrite @LEDARE_OUTPUT@/m1_2_0.raw all\n\
+         show m > @LEDARE_OUTPUT@/stress_2.show\n.endc\n.end\n"
+    );
+    let outputs: Vec<_> = session
+        .outputs
+        .iter()
+        .map(|o| (o.name.as_str(), o.text))
+        .collect();
+    assert_eq!(
+        outputs,
+        [
+            ("m0_1_0.raw", false),
+            ("m0_2_0.raw", false),
+            ("m1_1_0.raw", false),
+            ("m1_2_0.raw", false),
+            ("stress_1.show", true),
+            ("stress_2.show", true),
+        ]
+    );
+    assert_eq!(shared, ["stress_1.show", "stress_2.show"]);
+    // A key of every shared part, which one alone doesn't make.
+    let (one, length, seams) = &members[0];
+    let (other, _, others) = &members[1];
+    assert_ne!(seams, others);
+    assert_eq!(key(one, *length, seams), key(other, *length, others));
+    assert_ne!(key(one, *length, seams), key(one, *length, &[]));
+}
+
+#[test]
+fn a_monte_carlo_session_refuses_seams_that_arent_its_lines() {
+    let (one, length, seams) = chunk("1");
+    let (other, _, _) = chunk("2");
+    // Another seed's start between the seeds.
+    let moved = SessionRequest {
+        deck: other.deck.replace("setseed 2", "setseed 3"),
+        ..other.clone()
+    };
+    assert_eq!(
+        combined_request(&[
+            (one.clone(), length, seams.clone()),
+            (moved, length, seams.clone())
+        ]),
+        error("requests of a session share different lines")
+    );
+    for wrong in [
+        vec![seams[0] + 1, seams[1], seams[2]],
+        vec![seams[1], seams[0], seams[2]],
+        vec![seams[0], seams[1], one.deck.chars().count() as u32],
+    ] {
+        assert_eq!(
+            key(&one, length, &wrong),
+            error(format!("a deck's seams {wrong:?} aren't between its lines"))
+        );
+    }
+    // A read-back that its request doesn't name, in place of one that it
+    // does: as many outputs, another name.
+    let mut unnamed = one.clone();
+    unnamed.outputs[3].name = "stress_3.show".to_string();
+    assert_eq!(
+        combined_request(&[
+            (unnamed.clone(), length, seams.clone()),
+            (unnamed, length, seams.clone())
+        ]),
+        error("a deck's shared lines write an output that its request doesn't name")
+    );
+    assert_eq!(
+        key(&one, length, &seams[..2]),
+        error(format!(
+            "a deck's seams {:?} don't end its own lines",
+            &seams[..2]
+        ))
     );
 }

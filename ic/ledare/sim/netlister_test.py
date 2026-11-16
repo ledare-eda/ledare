@@ -748,6 +748,30 @@ class NetlisterTest(unittest.TestCase):
                 package, pdk, stress_scales={"inverter": 1.0, "other": 1.0}
             )
 
+    def test_a_modules_text_is_parsed_once_for_its_descriptor(self) -> None:
+        """A planner lowers every request of an extracted netlist, which
+        would parse its modules again each time: a parse is kept, the same
+        object while its text and descriptor are, and another descriptor's,
+        of a copy too, is its own; a text outside the grammar is refused
+        every time."""
+        text = (
+            ".subckt inverter a y vdd vss\n"
+            "X0 y a vss vss nfet_03v3 w=1e-6 l=2.8e-7\n"
+            ".ends inverter\n"
+        )
+        pdk = pdk_lib.load("gf180mcuD").descriptor
+        first = netlister.parsed("inverter", text, pdk)
+        self.assertIs(netlister.parsed("inverter", "".join(text), pdk), first)
+        copy = pdk_pb2.Pdk()
+        copy.CopyFrom(pdk)
+        other = netlister.parsed("inverter", text, copy)
+        self.assertIsNot(other, first)
+        self.assertEqual(other, first)
+        self.assertIsNot(netlister.parsed("other", text, pdk), first)
+        for _ in range(2):
+            with self.assertRaises(netlister.NetlistError):
+                netlister.parsed("inverter", text + "$ a dollar\n", pdk)
+
     def test_an_extracted_module_without_a_choice_is_refused(self) -> None:
         """On a PDK whose subcircuits take Ledare's estimate of the stress,
         an extracted MOSFET's instance without a scale, which the

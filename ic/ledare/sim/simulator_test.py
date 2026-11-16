@@ -343,12 +343,45 @@ class SharedLinesTest(unittest.TestCase):
         np.testing.assert_allclose(ac.v("voltage"), 2j, atol=1e-12)
         self.assertAlmostEqual(updated.scalar_v("voltage"), 3)
 
-    def test_transients_dc_sweeps_and_monte_carlo_seeds_share_nothing(self) -> None:
+    def test_a_monte_carlo_samples_deck_shares_its_lines_between_its_seeds_own(
+        self,
+    ) -> None:
+        """Each seed's own lines set the sources after the circuit is read
+        again and run its analyses, between the lines that it shares: the
+        start, and each next seed's start (on gf180mcuD, after the seed's
+        read-back, which reads the circuit again negated)."""
+        simulator = _Simulator(None, seed=2, session_seeds=(1, 2))
+        decks = []
+        for drive in (1.0, 1.25):
+            lowered = simulator.lowered(_source_bench(drive=drive), [Op(), Ac(1, 10)])
+            self.assertEqual(len(lowered.seams), 3)
+            deck = lowered.request.deck
+            cuts = [0, lowered.shared, *lowered.seams, len(deck)]
+            decks.append([deck[a:b] for a, b in zip(cuts, cuts[1:])])
+        (first, own_1, between, own_2, end), other = decks
+        self.assertEqual([first, between, end], [other[0], other[2], other[4]])
+        self.assertNotEqual([own_1, own_2], [other[1], other[3]])
+        self.assertEqual(first.splitlines()[-3:-1], ["setseed 1", "mc_source"])
+        self.assertTrue(first.splitlines()[-1].startswith("save "))
+        self.assertIn("Vdrive voltage 0 DC 0.0 AC 2.0 90.0\n", first)
+        for seed, own in ((1, own_1), (2, own_2)):
+            self.assertEqual(
+                own.splitlines()[:2],
+                ["alter Ibias dc = 0.001", "alter Vdrive dc = 1.0"],
+            )
+            self.assertTrue(own.endswith(f"write @LEDARE_OUTPUT@/{seed}_1.raw all\n"))
+        self.assertTrue(between.startswith("setseed 2\nmc_source\nsave "))
+        self.assertEqual(end, ".endc\n.end\n")
+        # Set so, the values are those of the schematic's sources.
+        point, _ = simulator.run(_source_bench(drive=1.25), [Op(), Ac(1, 10)])
+        self.assertAlmostEqual(point.scalar_v("voltage"), 1.25)
+
+    def test_transients_and_dc_sweeps_share_nothing(self) -> None:
         bench = _source_bench(drive=1.25)
         for simulator, analyses in (
             (_Simulator(None), [Op(), Tran(1e-4, 1e-3)]),
             (_Simulator(None), [Dc("drive", 0, 1, 0.5)]),
-            (_Simulator(None, seed=1, session_seeds=(1, 2)), [Op()]),
+            (_Simulator(None, seed=1, session_seeds=(1, 2)), [Op(), Tran(1e-4, 1e-3)]),
         ):
             with self.subTest(analyses=analyses, seed=simulator.seed):
                 request, shared = simulator.shared_request(bench, analyses)

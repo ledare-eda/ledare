@@ -22,7 +22,8 @@ ic/ledare/sim/stress.py).
 
 from __future__ import annotations
 
-from collections import Counter, defaultdict
+import threading
+from collections import Counter, OrderedDict, defaultdict
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from fractions import Fraction
@@ -790,15 +791,43 @@ def _counted(spice: external_spice.Spice, pdk: pdk_pb2.Pdk | None) -> Mosfets:
     return Mosfets(instances, fingers)
 
 
+# The modules that `parsed` parsed last, by their names, texts and
+# descriptors' identities, with the descriptor, whose reference keeps its
+# identity its own: a planner lowers each of a stage's requests, and each
+# lowering parsed its extracted modules twice, which took 91 % of the
+# current DAC's planning after layout on sky130A when its transfer became
+# eight requests (1529 of 1674 s, profiled). A parse is immutable, and
+# Ledare loads its descriptors and reads them, never changing one in place;
+# one changed so would keep its earlier parse here. Few, as a process lowers a block's
+# few modules, a sweep's variants' in turn: up to 16 texts and parses, of
+# extracted blocks' modules some megabytes each.
+_PARSED: OrderedDict[
+    tuple[str, str, int], tuple[pdk_pb2.Pdk | None, external_spice.Spice]
+] = OrderedDict()
+_PARSED_SIZE = 16
+_parsed_lock = threading.Lock()
+
+
 def parsed(module: str, spice: str, pdk: pdk_pb2.Pdk | None) -> external_spice.Spice:
     """The SPICE text of module `module`, parsed by the grammar of what
     Ledare writes into a deck, with the cells of `pdk`'s classes
     (ic/ledare/circuit/external_spice.py), or a NetlistError, naming the
     module and the line, where it is outside it."""
+    key = (module, spice, id(pdk))
+    with _parsed_lock:
+        found = _PARSED.get(key)
+        if found is not None and found[0] is pdk:
+            _PARSED.move_to_end(key)
+            return found[1]
     try:
-        return external_spice.parse(module, spice, external_spice.vocabulary(pdk))
+        result = external_spice.parse(module, spice, external_spice.vocabulary(pdk))
     except external_spice.SpiceError as error:
         raise NetlistError(str(error)) from None
+    with _parsed_lock:
+        _PARSED[key] = (pdk, result)
+        while len(_PARSED) > _PARSED_SIZE:
+            _PARSED.popitem(last=False)
+    return result
 
 
 def _class_cells(pdk: pdk_pb2.Pdk) -> set[str]:

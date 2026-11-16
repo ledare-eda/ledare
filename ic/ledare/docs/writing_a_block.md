@@ -363,11 +363,14 @@ examples:
   network. The DAC's automated refinement tests use schematic DUTs; its nominal
   extracted characterization states its own method and step separately.
 - Keep one physical mismatch realization across all operating points of a
-  transfer. Reapply all bench sources after each seed's circuit reload, then
-  update them between points without resampling the devices. Check agreement
-  with independent decks at the same seed, and verify that a different seed
-  changes the result. Independent arrays at each code measure a different
-  quantity.
+  transfer: give each point its own testbench at the sample's condition, with
+  the DUT at one path of instances in each, as the DAC's transfer does each
+  code. Each device's values in a sample depend on its seed and identity, its
+  path, alone. Merging simulates the points of a seed on one reading of the
+  circuit where they are operating points or AC analyses whose testbenches
+  differ only in their own sources' DC values; any other point takes a session
+  of its own each chunk of seeds. Verify that a different seed changes the
+  result. Independent arrays at each code measure a different quantity.
 
 ## Spec
 

@@ -38,6 +38,7 @@ fn a_finished_plan_is_copied_in_the_planners_order() {
     let session = CombinedSession {
         digest: "e".repeat(64),
         members: strings(&["b", "a"]),
+        ..Default::default()
     };
     let previous = Preparation {
         identity: "block/gf180mcuD/schematic".to_string(),
