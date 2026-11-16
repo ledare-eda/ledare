@@ -183,7 +183,7 @@ message VariantReport {
 message UndeclaredInstance {
   // The module's first instance, by its path: in the schematic ("X2"), or
   // in a bench, after what declares the bench and a colon
-  // ("bench test_delay/0/0/0/0/0: XL").
+  // ("bench test_delay/0/delays/0/0: XL").
   string instance = 1;
   // How many more instances of the module there are, by every path to it.
   int32 more_instances = 2;

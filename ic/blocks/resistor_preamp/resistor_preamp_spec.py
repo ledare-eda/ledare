@@ -15,8 +15,11 @@ from __future__ import annotations
 import numpy as np
 
 from ic.blocks import process
-from ic.blocks.preamp.preamp_bench import PreampBench
-from ic.blocks.resistor_preamp.resistor_preamp_bench import ResistorPreampBench
+from ic.blocks.preamp.preamp_bench import Measurements, PreampBench
+from ic.blocks.resistor_preamp.resistor_preamp_bench import (
+    Recovery,
+    ResistorPreampBench,
+)
 from ic.blocks.resistor_preamp.resistor_preamp_pb2 import (
     ResistorPreampParameters,
     ResistorPreampRequirements,
@@ -26,9 +29,9 @@ from ic.ledare.schematic.schematic import Block
 from ic.ledare.spec.bench import BenchUse, use
 from ic.ledare.spec.conditions import Condition, corners, pvt, temperatures
 from ic.ledare.spec.spec import (
-    BenchSamples,
     Gradients,
     MonteCarlo,
+    Samples,
     Spec,
     expect,
     gradient_sensitivity,
@@ -101,9 +104,10 @@ class ResistorPreampSpec(
         """inn above inp: the whole tail through outp's load, R2."""
         return self._steered(condition, -1)
 
-    @spec(pvt, benches=((_bench, PreampBench.measure.call()),))
-    def test_frequency_response(self, condition: Condition, bench: PreampBench) -> None:
-        measured = bench.measure()
+    @spec(pvt, measured=(_bench, PreampBench.measure.call()))
+    def test_frequency_response(
+        self, condition: Condition, measured: Measurements
+    ) -> None:
         expect(measured.gain_db, "gain", "dB").at_least(self.requirements.min_gain_db)
         # The outputs settle to 1 % of a small step, 4.6 time constants, in
         # half a clock period, while the StrongARM resets.
@@ -111,10 +115,11 @@ class ResistorPreampSpec(
             4.6 / (np.pi * self.requirements.clock_period.seconds)
         )
 
-    @spec(pvt, benches=((_bench, PreampBench.measure.call()),))
-    def test_operating_point(self, condition: Condition, bench: PreampBench) -> None:
+    @spec(pvt, measured=(_bench, PreampBench.measure.call()))
+    def test_operating_point(
+        self, condition: Condition, measured: Measurements
+    ) -> None:
         required = self.requirements
-        measured = bench.measure()
         expect(measured.output_common_mode, "output_common_mode", "V").between(
             required.min_output_common_mode_per_supply * condition.vdd,
             required.max_output_common_mode_per_supply * condition.vdd,
@@ -148,10 +153,9 @@ class ResistorPreampSpec(
             ),
         )
 
-    @spec(pvt, benches=(_recovery,))
-    def test_recovery(self, condition: Condition, bench: ResistorPreampBench) -> None:
-        period, large, small = self._recovery_inputs(condition)
-        result = bench.checked_recovery(period, large, small)
+    @spec(pvt, result=_recovery)
+    def test_recovery(self, condition: Condition, result: Recovery) -> None:
+        small = self.requirements.smallest_input.volts
         expect(result.output, "output_after_large_input", "V").at_least(small)
         for name, (low, high) in result.nodes.items():
             expect(low, name + "_recovery_min", "V").at_least(0)
@@ -162,24 +166,19 @@ class ResistorPreampSpec(
 
     @spec(
         corners() * temperatures(-40, 27, 125),
-        benches=(MonteCarlo(_offset, samples=50),),
+        offsets=MonteCarlo(_offset, samples=50),
     )
-    def test_offset(
-        self, condition: Condition, samples: BenchSamples[PreampBench]
-    ) -> None:
-        values = np.array([bench.offset() for bench in samples])
-        expect(3 * sigma(values), "offset_3sigma", "V").at_most(
+    def test_offset(self, condition: Condition, offsets: Samples[float]) -> None:
+        expect(3 * sigma(offsets), "offset_3sigma", "V").at_most(
             self._max_offset_3sigma()
         )
-        expect(abs(mean(values)), "offset_mean", "V").at_most(
+        expect(abs(mean(offsets)), "offset_mean", "V").at_most(
             self.requirements.max_mean_offset.volts
         )
 
-    @spec(benches=(Gradients((_bench, PreampBench.offset.call())),))
-    def test_gradient(
-        self, condition: Condition, values: BenchSamples[PreampBench]
-    ) -> None:
-        sensitivity = gradient_sensitivity([bench.offset() for bench in values])
+    @spec(offsets=Gradients((_bench, PreampBench.offset.call())))
+    def test_gradient(self, condition: Condition, offsets: Samples[float]) -> None:
+        sensitivity = gradient_sensitivity(offsets)
         offset = self._max_offset_3sigma()
         expect(
             sensitivity.threshold.worst, "offset_per_threshold_gradient", "m"
@@ -204,11 +203,11 @@ class ResistorPreampSpec(
             ResistorPreampBench.headroom.call(),
         )
 
-    @spec(pvt, benches=(_headroom,))
+    @spec(pvt, headroom=_headroom)
     def test_bias_headroom(
-        self, condition: Condition, bench: ResistorPreampBench
+        self, condition: Condition, headroom: dict[str, float]
     ) -> None:
-        for name, voltage in bench.headroom().items():
+        for name, voltage in headroom.items():
             expect(voltage, name + "_voltage", "V").between(0, condition.vdd)
 
     @spec()

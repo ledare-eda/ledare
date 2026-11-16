@@ -18,7 +18,11 @@ from __future__ import annotations
 import numpy as np
 
 from ic.blocks import process
-from ic.blocks.current_dac.current_dac_bench import CurrentDacBench, TransferCurve
+from ic.blocks.current_dac.current_dac_bench import (
+    CodeTransition,
+    CurrentDacBench,
+    TransferCurve,
+)
 from ic.blocks.current_dac.current_dac_pb2 import (
     CurrentDacParameters,
     CurrentDacRequirements,
@@ -27,9 +31,9 @@ from ic.ledare.schematic.schematic import Block
 from ic.ledare.spec.bench import BenchUse, use
 from ic.ledare.spec.conditions import Condition, pvt, sweep
 from ic.ledare.spec.spec import (
-    BenchSamples,
     Gradients,
     MonteCarlo,
+    Samples,
     Spec,
     expect,
     gradient_sensitivities,
@@ -152,20 +156,14 @@ class CurrentDacSpec(
 
     @spec(
         pvt * sweep("output_case", *range(len(_OUTPUT_CASES))),
-        benches=(_transfer_bench,),
+        curve=_transfer_bench,
     )
-    def test_transfer(self, condition: Condition, bench: CurrentDacBench) -> None:
+    def test_transfer(self, condition: Condition, curve: TransferCurve) -> None:
         """PVT linearity, absolute gain and offset, and every code's current.
 
         The fixed current ceiling prevents a variant improving matching
         simply by raising its reference without paying for that current.
         """
-        positive, negative, resistance = self._output_case(condition)
-        curve = bench.transfer(
-            positive,
-            output_negative_voltage=negative,
-            receiver_resistance_ohms=resistance,
-        )
         self._check_linearity(curve)
         required = self.requirements
         expected = 9 * self.parameters.reference_current.amperes
@@ -195,15 +193,9 @@ class CurrentDacSpec(
             CurrentDacBench.transfer.call(self._middle(condition)),
         )
 
-    def measure_linearity(
-        self, condition: Condition, bench: CurrentDacBench
-    ) -> dict[str, float]:
-        """Signed errors for one array realization, never an absolute maximum."""
-        return bench.transfer(self._middle(condition)).linearity()
-
-    @spec(benches=(MonteCarlo(_middle_transfer_bench, _SAMPLES),))
+    @spec(curves=MonteCarlo(_middle_transfer_bench, _SAMPLES))
     def test_matching(
-        self, condition: Condition, values: BenchSamples[CurrentDacBench]
+        self, condition: Condition, curves: Samples[TransferCurve]
     ) -> None:
         """Worst per-code 3-sigma spread at nominal PVT, from 100 samples.
 
@@ -211,16 +203,17 @@ class CurrentDacSpec(
         not a yield claim on the maximum error across an entire transfer.
         Systematic error is checked independently by test_transfer.
         """
-        samples = [self.measure_linearity(bench.condition, bench) for bench in values]
+        # Each sample's signed errors, never an absolute maximum.
+        samples = [curve.linearity() for curve in curves]
         for name in samples[0]:
             spread = 3 * sigma([sample[name] for sample in samples])
             expect(spread, f"{name}_3sigma", "LSB").at_most(
                 self.requirements.max_matching_3sigma_lsb
             )
 
-    @spec(benches=(Gradients(_middle_transfer_bench),))
+    @spec(curves=Gradients(_middle_transfer_bench))
     def test_gradient(
-        self, condition: Condition, values: BenchSamples[CurrentDacBench]
+        self, condition: Condition, curves: Samples[TransferCurve]
     ) -> None:
         """Each gradient's worst direction consumes at most a tenth of the
         mismatch budget.
@@ -234,7 +227,7 @@ class CurrentDacSpec(
         threshold = budget / process.THRESHOLD_GRADIENT_V_PER_M[self.pdk.name]
         factor = budget / process.CURRENT_FACTOR_GRADIENT_PERCENT_PER_MM[self.pdk.name]
         for name, gradient in gradient_sensitivities(
-            [self.measure_linearity(bench.condition, bench) for bench in values]
+            [curve.linearity() for curve in curves]
         ).items():
             expect(
                 gradient.threshold.worst,
@@ -265,10 +258,10 @@ class CurrentDacSpec(
 
     @spec(
         pvt * sweep("transition", *range(len(_TRANSITIONS))),
-        benches=(_code_transition_bench,),
+        response=_code_transition_bench,
     )
     def test_code_transition(
-        self, condition: Condition, bench: CurrentDacBench
+        self, condition: Condition, response: CodeTransition
     ) -> None:
         """Full-scale and major-carry updates into the receiver's resistance,
         to the middle of its range.
@@ -277,17 +270,8 @@ class CurrentDacSpec(
         Timing skew can be characterized with the bench's skew_s argument;
         this spec assumes the parent supplies the stated complementary edges.
         """
-        before, after = _TRANSITIONS[int(condition["transition"])]
         required = self.requirements
         settling = required.max_settling_time.seconds
-        response = bench.transition(
-            before,
-            after,
-            rise_s=1e-9,
-            observe_s=_OBSERVATION_PER_SETTLING * settling,
-            output_voltage=self._middle(condition),
-            receiver_resistance_ohms=required.receiver_resistance.ohms,
-        )
         band = required.max_sampled_error_lsb
         expect(abs(response.error_lsb(settling)), "sampled_error", "LSB").at_most(band)
         expect(response.settling_s(band), "settling", "s").at_most(settling)

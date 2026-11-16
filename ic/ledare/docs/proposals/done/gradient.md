@@ -69,9 +69,9 @@ but for As built's, are of `main` at e3aa89c, made by a scratch spike that the
   numbered suffixes only where needed. Thus a legal net such as
   `XMN_f0_gradient_gate` cannot become the generated gate node too.
 
-- **Declared gradient measurements** (step 4) use `Gradients(...)` in
-  `@spec(benches=...)`, in `ic/ledare/spec/spec.py`. The check receives
-  `BenchSamples` in the sixteen cases' stable order, and `gradient_sensitivity`
+- **Declared gradient measurements** (step 4) use `Gradients(...)` around a
+  measurement of `@spec`, in `ic/ledare/spec/spec.py`. The test receives its
+  `Samples` in the sixteen cases' stable order, and `gradient_sensitivity`
   reduces their measurements to `Sensitivity` per parameter: each polarity's (x,
   y) and `worst`, the sum of the polarities' lengths. This preserves the
   original `per_gradient` calculation; solver work is now declared before checks
@@ -698,8 +698,8 @@ from ic.blocks import process
 from ic.blocks.ota.ota_bench import OtaBench
 from ic.ledare.spec.conditions import Condition
 from ic.ledare.spec.spec import (
-    BenchSamples,
     Gradients,
+    Samples,
     expect,
     gradient_sensitivity,
     spec,
@@ -707,9 +707,9 @@ from ic.ledare.spec.spec import (
 
 
 # In a Spec whose _bench factory returns an OtaBench:
-@spec(benches=(Gradients((_bench, OtaBench.offset.call())),))
-def test_gradient(self, condition: Condition, benches: BenchSamples[OtaBench]) -> None:
-    gradient = gradient_sensitivity([bench.offset() for bench in benches])
+@spec(offsets=Gradients((_bench, OtaBench.offset.call())))
+def test_gradient(self, condition: Condition, offsets: Samples[float]) -> None:
+    gradient = gradient_sensitivity(offsets)
     budget = _GRADIENT_SHARE * _MAX_OFFSET_3SIGMA
     expect(
         gradient.threshold.worst, "offset_per_threshold_gradient", "m"
@@ -729,8 +729,7 @@ returns for each parameter each polarity's (L_x, L_y), the odd parts, and
 `worst`, the sum of the two polarities' lengths. A measurement in volts gives,
 for the threshold, V per V/m, a length, which reports print in µm, and for the
 current factor V per %/mm, which they print in µV per %/mm.
-`gradient_sensitivities` reduces keyed measurements from those same cases.
-`BenchSamples.gradient` and `.gradients` offer the same reductions. The
+`gradient_sensitivities` reduces keyed measurements from those same cases. The
 declaration requires sixteen measurement cases, against the 100 that the
 low-offset OTA's Monte Carlo test takes. Bazel shares identical complete solver
 sessions across declarations, independently of check sharding; the checks

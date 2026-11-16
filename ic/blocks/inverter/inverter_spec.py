@@ -8,7 +8,7 @@ comments say where each comes from.
 
 from __future__ import annotations
 
-from ic.blocks.inverter.inverter_bench import InverterBench
+from ic.blocks.inverter.inverter_bench import InverterBench, TransferCurve
 from ic.blocks.inverter.inverter_pb2 import InverterParameters, InverterRequirements
 from ic.ledare.spec.bench import BenchUse, use
 from ic.ledare.spec.conditions import Condition, corners, supplies, temperatures
@@ -43,22 +43,26 @@ class InverterSpec(
             period,
         )
 
-    def _load_bench(self, condition: Condition) -> BenchUse[InverterBench]:
-        """The bench driving the requirements' load: its delay, and the
-        energy that a cycle of the input takes."""
-        load = self.requirements.load.farads
+    def _delay_bench(self, condition: Condition) -> BenchUse[InverterBench]:
+        """The bench driving the requirements' load: its delay."""
         return use(
             self._bench(condition),
-            InverterBench.propagation_delay.call(load),
-            InverterBench.energy_per_cycle.call(load),
+            InverterBench.propagation_delay.call(self.requirements.load.farads),
+        )
+
+    def _energy_bench(self, condition: Condition) -> BenchUse[InverterBench]:
+        """The bench driving the requirements' load: the energy that a cycle
+        of the input takes."""
+        return use(
+            self._bench(condition),
+            InverterBench.energy_per_cycle.call(self.requirements.load.farads),
         )
 
     @spec(
         corners() * temperatures(-40, 125) * supplies(0.9, 1.1),
-        benches=((_bench, InverterBench.transfer_curve.call()),),
+        curve=(_bench, InverterBench.transfer_curve.call()),
     )
-    def test_static_levels(self, condition: Condition, bench: InverterBench) -> None:
-        curve = bench.transfer_curve()
+    def test_static_levels(self, condition: Condition, curve: TransferCurve) -> None:
         vdd = condition.vdd
         expect(curve.high, "output_high", "V").at_least(0.95 * vdd)
         expect(curve.low, "output_low", "V").at_most(0.05 * vdd)
@@ -67,16 +71,14 @@ class InverterSpec(
         )
         expect(curve.gain, "peak_gain").at_least(5)
 
-    @spec(corners(), benches=(_load_bench,))
-    def test_delay(self, condition: Condition, bench: InverterBench) -> None:
+    @spec(corners(), delay=_delay_bench, energy=_energy_bench)
+    def test_delay(self, condition: Condition, delay: float, energy: float) -> None:
         """The delay driving the load, and the energy that a cycle of the
         input takes from the supply."""
         required = self.requirements
         load = required.load.farads
-        delay = bench.propagation_delay(load)
         expect(delay, "delay", "s").at_most(required.max_delay.seconds)
         load_cv2 = load * condition.vdd**2
-        energy = bench.energy_per_cycle(load)
         # When the input falls, the supply charges the load from ground to
         # its voltage, C V at V: so a cycle takes at least the load's C V^2,
         # a floor that checks the measurement (its sign, its window).

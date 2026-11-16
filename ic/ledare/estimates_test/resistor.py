@@ -25,7 +25,7 @@ from ic.ledare.schematic.schematic import (
 from ic.ledare.sim.simulator import Op
 from ic.ledare.spec.bench import Bench, MeasurementData, Simulation, measurement
 from ic.ledare.spec.conditions import Condition
-from ic.ledare.spec.spec import BenchSamples, MonteCarlo, Spec, expect, sigma, spec
+from ic.ledare.spec.spec import MonteCarlo, Samples, Spec, expect, sigma, spec
 
 # The resistor's length, of its class's least width, as the conformance
 # test's (ic/ledare/pdk/conformance_test.py).
@@ -71,12 +71,9 @@ class ResistorSpec(
     def _bench(self, condition: Condition) -> ResistorBench:
         return ResistorBench(self.dut, condition)
 
-    @spec(benches=(MonteCarlo((_bench, ResistorBench.resistance.call()), SAMPLES),))
-    def test_spread(
-        self, condition: Condition, samples: BenchSamples[ResistorBench]
-    ) -> None:
+    @spec(resistances=MonteCarlo((_bench, ResistorBench.resistance.call()), SAMPLES))
+    def test_spread(self, condition: Condition, resistances: Samples[float]) -> None:
         """The resistance's 3-sigma spread, relative to its mean, from
         mismatch alone."""
-        resistances = [bench.resistance() for bench in samples]
         spread = 3 * sigma(resistances) / statistics.fmean(resistances)
         expect(spread, "spread_3sigma").at_most(0.1)

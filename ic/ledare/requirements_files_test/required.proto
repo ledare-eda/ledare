@@ -1,5 +1,5 @@
 // The requirements of the requirements_files_test block: a level that a
-// bench declaration takes, and a limit.
+// measurement's declaration takes, and a limit.
 
 edition = "2023";
 

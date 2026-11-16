@@ -9,7 +9,7 @@ comments say where each comes from.
 
 from __future__ import annotations
 
-from ic.blocks.buck_stage.buck_stage_bench import BuckStageBench
+from ic.blocks.buck_stage.buck_stage_bench import BuckStageBench, Switching
 from ic.blocks.buck_stage.buck_stage_pb2 import (
     BuckStageParameters,
     BuckStageRequirements,
@@ -56,14 +56,10 @@ class BuckStageSpec(
             bench.converter.period_s,
         )
 
-    @spec(
-        pvt,
-        benches=((_bench, BuckStageBench.drop.call(high_side=True)),),
-    )
-    def test_high_side_drop(self, condition: Condition, bench: BuckStageBench) -> None:
+    @spec(pvt, drop=(_bench, BuckStageBench.drop.call(high_side=True)))
+    def test_high_side_drop(self, condition: Condition, drop: float) -> None:
         """How far MP drops the load's current, from vdd's pin to lx's: the
         switch's resistance and its wiring's together."""
-        drop = bench.drop(high_side=True)
         # MP passes the current from vdd to lx, so lx is below vdd: a floor
         # that checks the measurement (its sign).
         expect(drop, "drop", "V").at_least(0)
@@ -74,13 +70,9 @@ class BuckStageSpec(
             self.requirements.max_drop_per_supply * condition.vdd
         )
 
-    @spec(
-        pvt,
-        benches=((_bench, BuckStageBench.drop.call(high_side=False)),),
-    )
-    def test_low_side_drop(self, condition: Condition, bench: BuckStageBench) -> None:
+    @spec(pvt, drop=(_bench, BuckStageBench.drop.call(high_side=False)))
+    def test_low_side_drop(self, condition: Condition, drop: float) -> None:
         """How far MN drops the load's current, from vss's pin to lx's."""
-        drop = bench.drop(high_side=False)
         expect(drop, "drop", "V").at_least(0)
         # Its budget, which holds a PDK's guideline on a supply's wiring
         # too (`SUPPLY_WIRING`), as its wiring's extracted resistance adds
@@ -91,14 +83,13 @@ class BuckStageSpec(
 
     @spec(
         corners() * temperatures(-40, 125) * supplies(0.9, 1.1),
-        benches=((_bench, BuckStageBench.switching.call()),),
+        switching=(_bench, BuckStageBench.switching.call()),
     )
-    def test_switching(self, condition: Condition, bench: BuckStageBench) -> None:
+    def test_switching(self, condition: Condition, switching: Switching) -> None:
         """The converter's last period: lx's undershoot in the dead times,
         which MN's body diode clamps, and the energy that the stage and its
         gates' drivers lose."""
         required = self.requirements
-        switching = bench.switching()
         # lx falls below vss in each dead time, as the stage's statement of
         # MN's drain junction says: a floor that checks it.
         expect(switching.undershoot_v, "undershoot", "V").between(

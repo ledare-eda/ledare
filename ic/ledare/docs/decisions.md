@@ -142,10 +142,12 @@ never their reasons, so that an edit of a reason reruns no action.
 [the layout's checks](decisions/verification.md#reports-and-their-tests);
 [the sign-off table](decisions/verification.md#the-sign-off-table).
 
-**Bench solver work is declared before checks run.** Checks receive prepared
-measurements and cannot start simulations. Canonical requests share solver
-actions across callers.
-[Details](decisions/netlists_and_simulation.md#running-bench-measurements-in-bazel).
+**Bench solver work is declared before checks run.** A test names each
+measurement that it reads in its `@spec` and receives its result by that name;
+checks cannot start simulations. Canonical requests share solver actions across
+callers.
+[Details](decisions/netlists_and_simulation.md#running-bench-measurements-in-bazel);
+[by name](decisions/specs.md#a-specs-class).
 
 **The hooks that a check reads are declared, never found by overriding a method
 or by a name.** A spec derives from `Spec` directly and says whether its block

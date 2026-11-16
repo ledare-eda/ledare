@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import functools
 import hashlib
-import inspect
 import subprocess
 import tempfile
 import threading
@@ -310,7 +309,13 @@ class Catalog:
     ) -> None:
         self._cells = cells
         self.entries: list[Entry] = []
+        # The benches of an explicit declaration's case (`for_bench`), which
+        # `bind` gives back; a spec's test cases have none.
         self.arguments: dict[tuple[str, int], tuple[object, ...]] = {}
+        # Each test case's measurements, by the names that its test's
+        # parameters receive them by: whether it is a population, and its
+        # entry in each sample.
+        self.measured: dict[tuple[str, int], dict[str, tuple[bool, list[Entry]]]] = {}
         identity = hashlib.sha256()
         identity.update(instance.dut.package.SerializeToString(deterministic=True))
         identity.update(repr(_stress_scales(instance.dut)).encode())
@@ -330,20 +335,12 @@ class Catalog:
             method = getattr(type(instance), name)
             declared = spec_lib.conditions_of(method)
             assert declared is not None
-            try:
-                inspect.signature(method).bind(
-                    instance, object(), *[object() for _ in spec_lib.benches_of(method)]
-                )
-            except TypeError as error:
-                raise TypeError(
-                    f"{type(instance).__name__}.{name}: bench declarations do not match the test arguments"
-                ) from error
             for index, resolved in enumerate(declared.resolve(instance.pdk)):
                 case = (name, index)
                 condition = replace(resolved, estimated=tuple(estimated))
                 identity.update(repr((case, condition)).encode())
-                arguments: list[object] = []
-                for position, declaration in enumerate(spec_lib.benches_of(method)):
+                measured: dict[str, tuple[bool, list[Entry]]] = {}
+                for key, declaration in spec_lib.measurements_of(method).items():
                     population = isinstance(
                         declaration, (spec_lib.MonteCarlo, spec_lib.Gradients)
                     )
@@ -351,21 +348,16 @@ class Catalog:
                         declaration.conditions(condition) if population else [condition]
                     )
                     own = declaration.bench if population else declaration
-                    benches: list[Bench] = []
+                    samples: list[Entry] = []
                     for sample, at in enumerate(conditions):
                         used = spec_lib.declared_use(own, instance, at)
-                        benches.append(used.bench)
-                        for number, call in enumerate(used.calls):
-                            identifier = f"{name}/{index}/{position}/{sample}/{number}"
-                            self.entries.append(
-                                Entry(identifier, case, used.bench, call)
-                            )
-                    arguments.append(
-                        spec_lib.BenchSamples(tuple(benches))
-                        if population
-                        else benches[0]
-                    )
-                self.arguments[case] = tuple(arguments)
+                        identifier = f"{name}/{index}/{key}/{sample}"
+                        samples.append(
+                            Entry(identifier, case, used.bench, used.calls[0])
+                        )
+                    self.entries.extend(samples)
+                    measured[key] = (population, samples)
+                self.measured[case] = measured
         for entry in self.entries:
             identity.update(_entry_identity(entry))
         self.identity = identity.hexdigest()
@@ -376,6 +368,7 @@ class Catalog:
         catalog = cls.__new__(cls)
         catalog.entries = []
         catalog.arguments = {("bench", 0): ()}
+        catalog.measured = {}
         catalog.identity = hashlib.sha256(b"").hexdigest()
         return catalog
 
@@ -395,6 +388,7 @@ class Catalog:
             for index, (bench, call) in enumerate(calls)
         ]
         catalog.arguments = {("bench", 0): tuple(used.bench for used in uses)}
+        catalog.measured = {}
         catalog.identity = hashlib.sha256(
             b"".join(_entry_identity(entry) for entry in catalog.entries)
         ).hexdigest()
@@ -432,9 +426,11 @@ class Catalog:
             raise ValueError("a multistage measurement exceeded its allocated stages")
         return found
 
-    def bind(
+    def _hold(
         self, case: tuple[str, int], plan: preparation_pb2.Preparation, results: Results
-    ) -> tuple[object, ...]:
+    ) -> None:
+        """Gives each bench of `case` its measurements' data, which their
+        methods read, until `release`."""
         found = self.validate(plan, complete=True)
         for entry in self.entries:
             if entry.case == case:
@@ -443,7 +439,37 @@ class Catalog:
                 entry.bench._prepared[entry.call.key(entry.bench)] = data_of(
                     found[entry.id], results, lambda: self.cells
                 )
+
+    def bind(
+        self, case: tuple[str, int], plan: preparation_pb2.Preparation, results: Results
+    ) -> tuple[object, ...]:
+        """The benches of `case` of an explicit declaration (`for_bench`),
+        each holding its measurements' data, which their methods read."""
+        if case not in self.arguments:
+            raise ValueError(
+                f"{case} is no explicit declaration's: a spec's test case is "
+                "read with Catalog.read, which gives its measurements' results"
+            )
+        self._hold(case, plan, results)
         return self.arguments[case]
+
+    def read(
+        self, case: tuple[str, int], plan: preparation_pb2.Preparation, results: Results
+    ) -> dict[str, object]:
+        """The results of the measurements of test case `case`, by the
+        names that its test receives them by: a population's as its
+        `Samples`."""
+        self._hold(case, plan, results)
+        return {
+            key: (
+                spec_lib.Samples(
+                    tuple(entry.call.read(entry.bench) for entry in samples)
+                )
+                if population
+                else samples[0].call.read(samples[0].bench)
+            )
+            for key, (population, samples) in self.measured[case].items()
+        }
 
     def release(self, case: tuple[str, int]) -> None:
         for entry in self.entries:
@@ -764,8 +790,9 @@ B = TypeVar("B", bound=Bench)
 def prepare(used: BenchUse[B], *, timeout: int = 3600) -> B:
     """Execute an explicit declaration for a standalone tool or framework test.
 
-    Specs receive prepared benches from their runner instead. This executor is
-    intentionally outside the modules block code is allowed to import.
+    A spec's tests receive their measurements' results from their runner
+    instead. This executor is intentionally outside the modules block code
+    is allowed to import.
     """
     import tempfile
 

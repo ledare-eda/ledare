@@ -1815,15 +1815,16 @@ def ledare_block(
         checks leave out, `monte_carlo` or `gradients` (`UNSIMULATED` in
         ic/ledare/listing.bzl), to why, the same on every PDK, which mustn't
         be blank or break a line: the checks, before layout and after it,
-        neither plan nor run the spec's tests that declare a bench of that
-        kind (a `MonteCarlo` population, the `Gradients` cases), getting the
-        kinds alone, and the sign-off table rates the spec Unchecked, and the
-        qualification table, with the reasons, says so. Only of a block with
-        a spec; the planning fails where the spec has no test of a kind that
-        it names, or where it leaves no test. It marks the block unfinished,
-        as nothing has judged its statistics: `name` and `name_<pdk>_gds`
-        fail to build, saying so (decisions/specs.md, "A target may leave its
-        spec's tests of Monte Carlo samples ...").
+        neither plan nor run the spec's tests that declare a measurement
+        of that kind (a `MonteCarlo` population, the `Gradients` cases),
+        getting the kinds alone, and the sign-off table rates the spec
+        Unchecked, and the qualification table, with the reasons, says so.
+        Only of a block with a spec; the planning fails where the spec has
+        no test of a kind that it names, or where it leaves no test. It
+        marks the block unfinished, as nothing has judged its statistics:
+        `name` and `name_<pdk>_gds` fail to build, saying so
+        (decisions/specs.md, "A target may leave its spec's tests of Monte
+        Carlo samples ...").
       declined_estimates: Dict from an estimate of Ledare's of what a PDK
         doesn't publish (`ESTIMATES` in ic/ledare/listing.bzl, as
         "estimated_resistor_mismatch") to why the block declines it, the

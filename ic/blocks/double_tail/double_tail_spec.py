@@ -14,10 +14,8 @@ from.
 
 from __future__ import annotations
 
-import numpy as np
-
 from ic.blocks import process
-from ic.blocks.double_tail.double_tail_bench import DoubleTailBench
+from ic.blocks.double_tail.double_tail_bench import Cycle, DoubleTailBench
 from ic.blocks.double_tail.double_tail_pb2 import (
     DoubleTailParameters,
     DoubleTailRequirements,
@@ -33,9 +31,9 @@ from ic.ledare.spec.conditions import (
 )
 from ic.ledare.spec.spec import (
     Activity,
-    BenchSamples,
     Gradients,
     MonteCarlo,
+    Samples,
     Spec,
     activity,
     expect,
@@ -160,17 +158,14 @@ class DoubleTailSpec(
             self._bench(condition), DoubleTailBench.cycles.call(sequence, common_mode)
         )
 
-    @spec(_DECISION_CONDITIONS, benches=(_decisions_bench,))
-    def test_decisions(self, condition: Condition, bench: DoubleTailBench) -> None:
+    @spec(_DECISION_CONDITIONS, cycles=_decisions_bench)
+    def test_decisions(self, condition: Condition, cycles: list[Cycle]) -> None:
         """Small inputs of either sign are resolved within the time limit,
         moving the inputs little, and the outputs and the input stage reset
         in between. Each sign follows each sign once, and the residual is
         measured where an input repeats. And the energy that a decision
         takes."""
         required = self.requirements
-        common_mode = condition["common_mode"] * condition.vdd
-        sequence = self._inputs(1, -1, -1, 1, 1)
-        cycles = bench.cycles(sequence, common_mode)
         expect_true(
             all(c.decision == (1 if c.input_difference > 0 else -1) for c in cycles),
             "correct_decisions",
@@ -199,7 +194,7 @@ class DoubleTailSpec(
         # can still clear it: the load's is less than a tenth of a
         # decision's energy).
         energies = [c.energy for c in cycles[1:]]
-        expect(min(energies), "energy", "J").at_least(bench.load * vdd**2)
+        expect(min(energies), "energy", "J").at_least(required.load.farads * vdd**2)
         expect(max(energies), "energy_budget", "J").at_most(required.max_energy.joules)
 
     def _activity(
@@ -290,15 +285,12 @@ class DoubleTailSpec(
             DoubleTailBench.cycles.call(sequence, common_mode),
         )
 
-    @spec(_DECISION_CONDITIONS, benches=(_late_clkb_bench,))
-    def test_late_clkb(self, condition: Condition, bench: DoubleTailBench) -> None:
+    @spec(_DECISION_CONDITIONS, cycles=_late_clkb_bench)
+    def test_late_clkb(self, condition: Condition, cycles: list[Cycle]) -> None:
         """With clkb as late as the clock generator may make it, inputs of
         either sign in turn are still decided correctly. (The decisions take
         longer, where the margin is smallest by more than clkb is late; the
         time limit is for the clocks' nominal timing.)"""
-        common_mode = condition["common_mode"] * condition.vdd
-        sequence = self._inputs(1, -1, 1, -1)
-        cycles = bench.cycles(sequence, common_mode)
         expect_true(
             all(c.decision == (1 if c.input_difference > 0 else -1) for c in cycles),
             "correct_decisions_late_clkb",
@@ -313,14 +305,10 @@ class DoubleTailSpec(
             DoubleTailBench.offset.call(common_mode, span=0.006, steps=60),
         )
 
-    @spec(sweep("common_mode", *_INPUT_RANGE), benches=(_systematic_offset_bench,))
-    def test_systematic_offset(
-        self, condition: Condition, bench: DoubleTailBench
-    ) -> None:
+    @spec(sweep("common_mode", *_INPUT_RANGE), offset=_systematic_offset_bench)
+    def test_systematic_offset(self, condition: Condition, offset: float) -> None:
         """Without mismatch, the offset that the layout's asymmetry gives
         (the schematic is symmetric)."""
-        common_mode = condition["common_mode"] * condition.vdd
-        offset = bench.offset(common_mode, span=6e-3, steps=60)
         expect(offset, "systematic_offset", "V").within(
             0, self.requirements.max_systematic_offset.volts
         )
@@ -333,10 +321,8 @@ class DoubleTailSpec(
             ),
         )
 
-    @spec(benches=(MonteCarlo(_offset_bench, samples=_OFFSET_SAMPLES),))
-    def test_offset(
-        self, condition: Condition, samples: BenchSamples[DoubleTailBench]
-    ) -> None:
+    @spec(offsets=MonteCarlo(_offset_bench, samples=_OFFSET_SAMPLES))
+    def test_offset(self, condition: Condition, offsets: Samples[float]) -> None:
         """Input-referred offset from device mismatch, over Monte Carlo
         samples at the nominal condition and a common mode of 0.6 of the
         supply, where the StrongARM's spec measured it when these sizes were
@@ -344,15 +330,6 @@ class DoubleTailSpec(
         StrongARM's limits bound the difference between the inputs at clk's
         rising edge, as the bench measures it: the inputs' own capacitance
         takes a share of each of the DAC's steps."""
-
-        offsets = np.array(
-            [
-                bench.offset(
-                    _OFFSET_COMMON_MODE * bench.condition.vdd, span=0.06, steps=60
-                )
-                for bench in samples
-            ]
-        )
         expect(3 * sigma(offsets), "offset_3sigma", "V").at_most(
             self.requirements.max_offset_3sigma.volts
         )
@@ -368,13 +345,8 @@ class DoubleTailSpec(
             ),
         )
 
-    def measure_gradient(self, condition: Condition, bench: DoubleTailBench) -> float:
-        return bench.regeneration_offset(_OFFSET_COMMON_MODE * condition.vdd)
-
-    @spec(benches=(Gradients(_gradient_bench),))
-    def test_gradient(
-        self, condition: Condition, values: BenchSamples[DoubleTailBench]
-    ) -> None:
+    @spec(offsets=Gradients(_gradient_bench))
+    def test_gradient(self, condition: Condition, offsets: Samples[float]) -> None:
         """Offset per unit of a linear gradient across the die, of threshold
         and of current factor, worst over its direction, NMOS and PMOS each
         with its own (see `per_gradient`), at the common mode of test_offset:
@@ -393,9 +365,7 @@ class DoubleTailSpec(
         um on sky130A), and of the current factor's nothing on gf180mcuD
         (11.5 to 12.4 uV per %/mm) and little on sky130A (see README.md,
         "Gradients" and "Plain pair or quad")."""
-        gradient = gradient_sensitivity(
-            [self.measure_gradient(bench.condition, bench) for bench in values]
-        )
+        gradient = gradient_sensitivity(offsets)
         budget = _GRADIENT_SHARE * self.requirements.max_offset_3sigma.volts
         expect(gradient.threshold.worst, "offset_per_threshold_gradient", "m").at_most(
             budget / process.THRESHOLD_GRADIENT_V_PER_M[self.pdk.name]

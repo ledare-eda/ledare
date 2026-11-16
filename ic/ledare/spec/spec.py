@@ -1,11 +1,11 @@
 """Specifications: what a block must achieve, written like unit tests.
 
 A spec is a class deriving from `Spec`. Its tests are methods decorated with
-`@spec(conditions, benches=...)`, which the framework runs once per condition
-with prepared benches. Tests read their measurements and state expectations
-with `expect`. An expectation records its value, limit and margin instead of
-aborting, so every expectation is evaluated at every condition; a test fails
-if any of its expectations fails.
+`@spec(conditions, name=declaration, ...)`, which the framework runs once per
+condition, passing each declared measurement's result by its name. Tests
+state expectations on those results with `expect`. An expectation records its
+value, limit and margin instead of aborting, so every expectation is evaluated
+at every condition; a test fails if any of its expectations fails.
 
     class InverterSpec(
         Spec[InverterParameters, InverterRequirements],
@@ -17,9 +17,8 @@ if any of its expectations fails.
         # Its activity, `@activity` on a method (see `activity`).
 
         @spec(corners() * supplies(0.9, 1.1),
-              benches=((_bench, InverterBench.transfer_curve.call()),))
-        def test_output_levels(self, condition: Condition, bench: InverterBench) -> None:
-            vtc = bench.transfer_curve()
+              vtc=(_bench, InverterBench.transfer_curve.call()))
+        def test_output_levels(self, condition: Condition, vtc: TransferCurve) -> None:
             expect(vtc.high, "vout_high", "V").at_least(0.95 * condition.vdd)
 
 A spec also bounds what the block costs, which is all that keeps a search
@@ -51,6 +50,7 @@ from __future__ import annotations
 
 import contextvars
 import importlib
+import inspect
 import math
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
@@ -71,7 +71,7 @@ from ic.ledare.sim.simulator import Tran
 from ic.ledare.sim.tolerances import VNTOL
 from ic.ledare.spec import holds_pb2, measurement_pb2
 from ic.ledare.spec._gradient_cases import GRADIENT_CASES as _GRADIENT_CASES
-from ic.ledare.spec.bench import Bench, BenchUse, MeasurementCall, use
+from ic.ledare.spec.bench import BenchUse, MeasurementCall, use
 from ic.ledare.spec.conditions import Condition, Conditions, nominal
 
 P = TypeVar("P", bound=Message)
@@ -262,11 +262,11 @@ def unset_requirements(spec_class: type) -> Message:
 
 @dataclass(frozen=True)
 class MonteCarlo:
-    """A prepared bench population, sampled with explicit variation flags.
+    """A measurement's population, sampled with explicit variation flags.
 
-    ``@spec(benches=(MonteCarlo((_bench, Bench.offset.call()), 100),))``
-    injects ``BenchSamples[Bench]``. Checks read each prepared bench and
-    combine its domain values, with `sigma` and `mean` for a statistic.
+    ``@spec(offsets=MonteCarlo((_bench, Bench.offset.call()), 100))``
+    passes ``offsets``, a ``Samples`` of the measurement's results, which
+    a test reduces with `sigma` and `mean` for a statistic.
     Sample k has seed k, and each device's mismatch in it is dealt by the
     device's identity (ic/ledare/sim/mismatch.py); scheduling does not
     change the population or the PDK's complete simulator sessions.
@@ -295,11 +295,12 @@ class MonteCarlo:
 
 @dataclass(frozen=True)
 class Gradients:
-    """Prepared benches at the framework's sixteen signed gradient cases.
+    """A measurement at the framework's sixteen signed gradient cases.
 
-    ``@spec(benches=(Gradients((_bench, Bench.offset.call())),))`` injects
-    ``BenchSamples[Bench]`` in stable case order. Reduce measured values
-    with ``benches.gradient(values)`` or ``benches.gradients(mappings)``.
+    ``@spec(offsets=Gradients((_bench, Bench.offset.call())))`` passes
+    ``offsets``, a ``Samples`` of the measurement's results in stable case
+    order, which a test reduces with `gradient_sensitivity` (values) or
+    `gradient_sensitivities` (mappings of values).
     """
 
     bench: object
@@ -319,19 +320,78 @@ class Gradients:
 F = TypeVar("F", bound=Callable[..., None])
 
 _CONDITIONS_ATTRIBUTE = "_ledare_conditions"
-_BENCHES_ATTRIBUTE = "_ledare_benches"
+_MEASUREMENTS_ATTRIBUTE = "_ledare_measurements"
+
+_DECLARATION = (
+    "(bench_factory, Bench.method.call(...)), a method that returns "
+    "use(bench, Bench.method.call(...)), or either in MonteCarlo or Gradients"
+)
 
 
 def spec(
-    conditions: Conditions = nominal,
-    *,
-    benches: tuple[object, ...] = (),
+    conditions: Conditions = nominal, /, **measurements: object
 ) -> Callable[[F], F]:
-    """Marks a method of a Spec as a test, run at each of `conditions`."""
+    """Marks a method of a Spec as a test, run at each of `conditions`,
+    which receives each of `measurements`' results by its name:
+
+        @spec(pvt, follower=(_bench, OtaBench.follower.call()))
+        def test_gain(self, condition: Condition, follower: Follower) -> None:
+            expect(follower.dc_gain_db, "gain", "dB").at_least(40)
+
+    A name declares one measurement: `(factory, Bench.method.call(...))`,
+    a method of the spec that returns `use(bench, Bench.method.call(...))`
+    where the call's arguments depend on the condition or the spec, or
+    either of them in `MonteCarlo` or `Gradients`, whose result is the
+    population's `Samples`. Raises TypeError, as the class is defined, for
+    a tuple of another form or a declaration that is neither, or where the
+    test's parameters after `condition` are not the declared names, each
+    passed by keyword; a factory that returns other than one call is
+    refused where the spec's measurements are resolved (`declared_use`)
+    (decisions/specs.md, "A test receives each measurement's result by the
+    name that declares it")."""
+    for name, declaration in measurements.items():
+        own = (
+            declaration.bench
+            if isinstance(declaration, (MonteCarlo, Gradients))
+            else declaration
+        )
+        if isinstance(own, tuple):
+            if (
+                len(own) != 2
+                or not callable(own[0])
+                or not isinstance(own[1], MeasurementCall)
+            ):
+                raise TypeError(
+                    f"{name}= declares one measurement, (bench_factory, "
+                    "Bench.method.call(...)); declare each call by a name of its own"
+                )
+        elif not callable(own):
+            raise TypeError(f"{name}= expects {_DECLARATION}")
 
     def decorator(method: F) -> F:
+        test = getattr(method, "__qualname__", method)
+        found = list(inspect.signature(method).parameters.values())[2:]
+        parameters = [parameter.name for parameter in found]
+        missing = [name for name in measurements if name not in parameters]
+        undeclared = [name for name in parameters if name not in measurements]
+        if missing or undeclared:
+            raise TypeError(
+                f"{test}: the parameters after condition are the names of its "
+                "@spec's measurements"
+                + (f"; no parameter {', '.join(missing)}" if missing else "")
+                + (f"; nothing declares {', '.join(undeclared)}" if undeclared else "")
+            )
+        if positional := [
+            parameter.name
+            for parameter in found
+            if parameter.kind is inspect.Parameter.POSITIONAL_ONLY
+        ]:
+            raise TypeError(
+                f"{test}: a test receives its measurements by keyword, so "
+                f"{', '.join(positional)} can't be positional only"
+            )
         setattr(method, _CONDITIONS_ATTRIBUTE, conditions)
-        setattr(method, _BENCHES_ATTRIBUTE, benches)
+        setattr(method, _MEASUREMENTS_ATTRIBUTE, dict(measurements))
         return method
 
     return decorator
@@ -344,9 +404,10 @@ def conditions_of(method: object) -> Conditions | None:
     return value if isinstance(value, Conditions) else None
 
 
-def benches_of(method: object) -> tuple[object, ...]:
-    """The bench declarations of a spec method, in injection order."""
-    return getattr(method, _BENCHES_ATTRIBUTE, ())
+def measurements_of(method: object) -> Mapping[str, object]:
+    """The measurement declarations of a test, by the names that its
+    parameters receive their results by, in their order."""
+    return getattr(method, _MEASUREMENTS_ATTRIBUTE, {})
 
 
 # The hooks that checks read are declared, a method by a decorator and a
@@ -855,52 +916,47 @@ def no_steering_reason(spec_class: type[Spec[Any, Any]]) -> str | None:
     return _answered(spec_class)[_NO_STEERING_ATTRIBUTE]
 
 
-B = TypeVar("B", bound=Bench)
+V = TypeVar("V")
 
 
 @dataclass(frozen=True)
-class BenchSamples(Sequence[B]):
-    """Complete prepared population in the framework's stable case order."""
+class Samples(Sequence[V]):
+    """A population's results, a measurement's in each of its samples, in
+    the framework's stable order: Monte Carlo sample k at index k - 1, and
+    the gradients' cases in `GRADIENT_CASES`' order."""
 
-    benches: tuple[B, ...]
+    values: tuple[V, ...]
 
     def __len__(self) -> int:
-        return len(self.benches)
+        return len(self.values)
 
     @overload
-    def __getitem__(self, index: int) -> B: ...
+    def __getitem__(self, index: int) -> V: ...
 
     @overload
-    def __getitem__(self, index: slice) -> tuple[B, ...]: ...
+    def __getitem__(self, index: slice) -> tuple[V, ...]: ...
 
-    def __getitem__(self, index: int | slice) -> B | tuple[B, ...]:
-        return self.benches[index]
-
-    def gradient(self, values: Sequence[float]) -> GradientSensitivity:
-        return gradient_sensitivity(values)
-
-    def gradients(
-        self, values: Sequence[Mapping[K, float]]
-    ) -> dict[K, GradientSensitivity]:
-        return gradient_sensitivities(values)
+    def __getitem__(self, index: int | slice) -> V | tuple[V, ...]:
+        return self.values[index]
 
 
 def declared_use(declaration: object, instance: Spec, condition: Condition) -> BenchUse:
-    """Resolve a shorthand or factory without running any measurement reader."""
+    """The bench and the call of a test's measurement declaration, a tuple
+    or a factory (see `spec`), at `condition`, without running any
+    measurement reader."""
     if isinstance(declaration, tuple):
-        if len(declaration) < 2:
-            raise TypeError("a bench tuple needs a factory and measurement calls")
-        factory, *calls = declaration
-        if not callable(factory) or not all(
-            isinstance(c, MeasurementCall) for c in calls
-        ):
-            raise TypeError("expected (bench_factory, Bench.method.call(...), ...)")
-        return use(factory(instance, condition), *calls)
+        factory, call = declaration
+        return use(factory(instance, condition), call)
     if not callable(declaration):
-        raise TypeError("expected a bench declaration factory")
+        raise TypeError(f"expected {_DECLARATION}")
     result = declaration(instance, condition)
     if not isinstance(result, BenchUse):
-        raise TypeError("a bench declaration factory must return use(bench, ...)")
+        raise TypeError("a measurement's factory must return use(bench, call)")
+    if len(result.calls) != 1:
+        raise TypeError(
+            "a measurement's factory returns use(bench, call) of one call; "
+            "declare each call by a name of its own"
+        )
     return result
 
 
