@@ -1753,34 +1753,35 @@ measurements, not a refined PVT acceptance claim for the alternatives.
 
 The spec bounds every signed endpoint-fitted DNL and INL entry, before and after
 layout, and separately bounds absolute gain, offset and current. Each Monte
-Carlo sample keeps one physical array over eight operating points in one
-simulator session. Each `Op(sources=...)` programs all six bench control sources
-before its point; the simulator's `mc_source` reloads the circuit once per seed
-before that sequence. Against eight separate decks the currents agree within
-2e-18 A on GF180MCU and bit for bit on SKY130, including a mismatch sample.
-Sharing the model load cuts SKY130's nominal transfer from 64.7 to 7.5 seconds.
-Gradient finite differences operate on the signed entries before taking a worst
-direction; differentiating a maximum absolute error could hide its response. The
-layout is a routing picture of its hand-written common centroid, with end
-dummies and the sources' rows kept clear of other nets' metal. The rows engine's
-layout offered a grouped source placement and other alternatives beside it,
-which sweeps measured without changing the circuit; their fields went with it,
-as a parameter that no layout draws does ("A parameter that no layout of the
-block draws is deleted from its proto", above), their results in its README.
-Precise matching intent stays precise, with geometric and parasitic shortfalls
-named individually. Groups steps 6 to 8, their claims, named helpers and dummy
-rows, follow from this block's evidence; this block does not implement them.
-*Rejected:* a complete DAC with decoder and receiver (their design would obscure
-the source-array experiment); reusing the mirror bank's ratio spec as a
-linearity spec (reference error can be gain error, whereas a DAC's codes depend
-on its outputs relative to each other); checking only the fitted transfer (would
-hide gain and offset); eight independently sampled DAC instances for Monte Carlo
-codes (would measure eight arrays instead of one); claiming receiver settling
-from voltage-clamped outputs; loading the device models for every code despite
-an identical circuit and one correlated mismatch sample (eight times the SKY130
-startup cost); declaring the switched LSB symmetric with the fixed dummy (their
-roles in the circuit differ); building gated pattern APIs before this second
-array can test their design.
+Carlo sample keeps one physical array over its eight codes' operating points,
+each of its own testbench, which merging simulates in one session, on one
+reading of the circuit a seed ("Requests that differ only in their testbenches'
+own sources' DC values ..." in netlists_and_simulation.md), whose currents are,
+to the bit on SKY130, those of one testbench whose controls `Op(sources=...)`
+set between its points. Sharing the model load cut SKY130's nominal transfer
+from 64.7 to 7.5 seconds. Gradient finite differences operate on the signed
+entries before taking a worst direction; differentiating a maximum absolute
+error could hide its response. The layout is a routing picture of its
+hand-written common centroid, with end dummies and the sources' rows kept clear
+of other nets' metal. The rows engine's layout offered a grouped source
+placement and other alternatives beside it, which sweeps measured without
+changing the circuit; their fields went with it, as a parameter that no layout
+draws does ("A parameter that no layout of the block draws is deleted from its
+proto", above), their results in its README. Precise matching intent stays
+precise, with geometric and parasitic shortfalls named individually. Groups
+steps 6 to 8, their claims, named helpers and dummy rows, follow from this
+block's evidence; this block does not implement them. *Rejected:* a complete DAC
+with decoder and receiver (their design would obscure the source-array
+experiment); reusing the mirror bank's ratio spec as a linearity spec (reference
+error can be gain error, whereas a DAC's codes depend on its outputs relative to
+each other); checking only the fitted transfer (would hide gain and offset);
+eight independently sampled DAC instances for Monte Carlo codes (would measure
+eight arrays instead of one); claiming receiver settling from voltage-clamped
+outputs; loading the device models for every code despite an identical circuit
+and one correlated mismatch sample (eight times the SKY130 startup cost);
+declaring the switched LSB symmetric with the fixed dummy (their roles in the
+circuit differ); building gated pattern APIs before this second array can test
+their design.
 
 **The current DAC's picture crosses its sources' gates with vss's tracks alone,
 within the matching test's 1 %, and feeds M0 up ibias's column on the axis.**

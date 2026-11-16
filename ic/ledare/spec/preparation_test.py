@@ -778,6 +778,57 @@ class PreparationTest(unittest.TestCase):
                 bench.value(), members.index(digest) + 1 if digest in members else 9
             )
 
+    def test_local_preparation_merges_monte_carlo_samples_seed_by_seed(
+        self,
+    ) -> None:
+        """Monte Carlo samples of one chunk whose testbenches differ only in
+        their source's value simulate in one session with the models that
+        deal mismatch, which `local` simulates with that copy of the
+        models; each sample reads its request's part of it at its seed, and
+        the seed's read-back, which the requests share."""
+        simulated: list[tuple[session_pb2.SessionRequest, Path]] = []
+
+        def execute(
+            request: session_pb2.SessionRequest, root: Path, *args: object, timeout: int
+        ) -> session_pb2.SessionResult:
+            simulated.append((request, root))
+            return _numbered(request)
+
+        # gf180mcuD's own sessions of several seeds.
+        pdk = pdk_lib.load("gf180mcuD")
+        condition = next(iter(nominal.resolve(pdk)))
+        benches = [
+            ExampleBench(replace(condition, sample=sample, mismatch=True), level)
+            for sample in (1, 2)
+            for level in (1.0, 2.0)
+        ]
+        catalog = prep.Catalog.for_bench(
+            *(use(bench, ExampleBench.value.call()) for bench in benches)
+        )
+        with (
+            patch("ic.ledare.spec.preparation._ngspice", return_value=("ngspice", {})),
+            patch("ic.ledare.spec.preparation.kernel.execute", side_effect=execute),
+        ):
+            plan, results = prep.local(catalog, self.root / "local")
+        ((request, root),) = simulated
+        self.assertEqual(root, Path("/mismatch_models"))
+        (session,) = plan.combined
+        self.assertTrue(session.mismatch_models)
+        self.assertEqual(len(session.members), 2)
+        seeds = range(1, pdk.descriptor.simulation.monte_carlo_session + 1)
+        self.assertEqual(
+            sorted(session.shared_outputs),
+            sorted(f"stress_{seed}{tag}.show" for seed in seeds for tag in ("", "n")),
+        )
+        self.assertEqual(request.deck.count("mc_source\n"), 2 * len(seeds))
+        catalog.bind(("bench", 0), plan, results)
+        members = list(session.members)
+        for bench, invocation in zip(benches, plan.invocations, strict=True):
+            self.assertTrue(invocation.sessions[0].seams)
+            self.assertEqual(
+                bench.value(), members.index(invocation.sessions[0].digest) + 1
+            )
+
     def test_a_failed_session_of_several_names_their_invocations(self) -> None:
         """A session of several fails each of its requests, which `local`'s
         error names by their invocations, as the solver's says only its

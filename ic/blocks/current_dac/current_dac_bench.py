@@ -383,28 +383,20 @@ class CurrentDacBench(Bench):
         *,
         output_negative_voltage: float | None = None,
         receiver_resistance_ohms: float = 0.0,
-    ) -> Simulation:
+    ) -> tuple[Simulation, ...]:
         level = self.condition.vdd / 2 if output_voltage is None else output_voltage
-        return Simulation(
-            bench=self.testbench(
-                0,
-                level,
-                output_negative_voltage=output_negative_voltage,
-                receiver_resistance_ohms=receiver_resistance_ohms,
-            ),
-            condition=self.condition,
-            analyses=[
-                Op(
-                    sources={
-                        f"V{control.upper()}": self.condition.vdd
-                        if bool(code & (1 << bit)) != bool(complement)
-                        else 0.0
-                        for bit, controls in enumerate(_CONTROLS)
-                        for complement, control in enumerate(controls)
-                    }
-                )
-                for code in range(_CODES)
-            ],
+        return tuple(
+            Simulation(
+                bench=self.testbench(
+                    code,
+                    level,
+                    output_negative_voltage=output_negative_voltage,
+                    receiver_resistance_ohms=receiver_resistance_ohms,
+                ),
+                condition=self.condition,
+                analyses=[Op()],
+            )
+            for code in range(_CODES)
         )
 
     @measurement(prepare=_prepare_transfer)
@@ -416,14 +408,17 @@ class CurrentDacBench(Bench):
         output_negative_voltage: float | None = None,
         receiver_resistance_ohms: float = 0.0,
     ) -> TransferCurve:
-        """Eight equilibrium points in one session, with one physical array.
+        """The eight codes' operating points, each its own testbench's, with
+        one physical array.
 
-        Programming this bench's controls between operating points avoids
-        loading SKY130's models eight times. The provided simulator sets
-        each Monte Carlo seed before the whole sequence, retaining one
-        realization across codes. No DAC is replicated for the measurement.
+        A Monte Carlo sample's codes see one realization: each device's
+        values in a sample depend on its seed and identity alone. The
+        testbenches differ only in their controls' sources, so merging
+        simulates every code's in one session, at each condition and each
+        chunk of Monte Carlo seeds, which loads the models once and reads
+        the circuit once a seed. No DAC is replicated for the measurement.
         """
-        points = data.sessions[0]
+        points = [session[0] for session in data.sessions]
         return TransferCurve(
             outp_a=np.array([point.scalar_i("AP") for point in points]),
             outn_a=np.array([point.scalar_i("AN") for point in points]),

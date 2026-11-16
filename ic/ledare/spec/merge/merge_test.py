@@ -9,7 +9,12 @@ whose plans and requests this stage's one plan and directory hold, so that
 it merges to the same bytes. Where a message names a request, it names the
 first in the directory that fails, as the batches' first did. A change
 that means to write other bytes updates them, and reruns every
-simulation."""
+simulation. One has: the Python wrote each request that simulates with the
+models that deal mismatch alone, and the tool merges those that share
+their lines as it merges the others, since Monte Carlo samples share
+sessions, which wrote one session of this stage's two such requests in
+place of them and added it to the plan's sessions, its other bytes and
+files the Python's."""
 
 from __future__ import annotations
 
@@ -112,7 +117,8 @@ def _invocation(
 
 
 def _stage() -> _Case:
-    """A stage whose merging takes every branch: requests that share their
+    """A stage whose merging takes every branch that the Python had (tests.rs
+    pins a Monte Carlo session's deck): requests that share their
     lines, apart by their `.spiceinit`; requests alone, by their structure
     or as they share no lines; requests that simulate with the models that
     deal mismatch, alone or with the PDK's too; requests that earlier
@@ -271,13 +277,15 @@ def _rust(case: _Case, root: Path) -> _Outcome:
     return _Outcome(_written(root))
 
 
-# What the Python merging wrote for `_stage()`: the plan's digest, and
-# the requests' names, each its digest.
-_PLAN = "d52a95a8af672310243f63a65a7591f2ab56d7e5bf887bbcb4bd791939d64404"
+# What the Python merging wrote for `_stage()`, but for the session of its
+# requests with the models that deal mismatch: the plan's digest, and the
+# requests' names, each its digest.
+_PLAN = "2f728a1243072361240bb64d3f3c862bf8b29f13f009efb860b0697c8fc816bb"
 _WRITTEN = [
+    # The session of `both` and `seen_both`, which the Python wrote alone,
+    # a2eb581e... and b7a019c8...
+    "mismatch/22984cf53ed7baf6c53aab1752680a66323890e63e168a09f8ac7231cfa52aed",
     "mismatch/4cacedaef71482c5b89d75006f303a12d3a4e92036e6e83b5e4b044527a56bee",
-    "mismatch/a2eb581ebbd126769550af8d40feee9f15a44cead3bfc725e4ad623978992f10",
-    "mismatch/b7a019c862c3bf612585c1964be89b748b65e8c6533b94f00056e2a1ca6029e3",
     "out/07b59ad7d3b50fd232f203b589fea1846c1a84491a0adc1f1c795109d5f23ade",
     "out/2052bb1b038ead040af8b89c815ce3235d2f86a995b14233f2427929809be1ad",
     "out/b1b4effd108e3ee2c9106aacfc66b5c68c177dd4fc8b8f6f90bf894b4d676693",
@@ -325,10 +333,15 @@ class MergeTest(unittest.TestCase):
                 name.rsplit("/", 1)[-1], f"{hashlib.sha256(payload).hexdigest()}.binpb"
             )
         # What the case means to reach: the earlier stages' two sessions, and
-        # a session of five and one of two.
+        # a session of five and one of two, and one of two with the models
+        # that deal mismatch.
         merged = preparation_pb2.Preparation.FromString(plan)
         self.assertEqual(
-            sorted(len(session.members) for session in merged.combined), [2, 2, 3, 5]
+            sorted(
+                (len(session.members), session.mismatch_models)
+                for session in merged.combined
+            ),
+            [(2, False), (2, False), (2, True), (3, False), (5, False)],
         )
 
     def test_failures_are_the_pythons(self) -> None:

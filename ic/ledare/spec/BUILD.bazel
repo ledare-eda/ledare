@@ -590,7 +590,7 @@ py_proto_library(
 
 # Simulates a session of several requests and each alone, on no PDK and
 # on both: three sessions alone and one combined a PDK, about 1 s each on
-# sky130A.
+# sky130A, and as many of a chunk of three Monte Carlo seeds.
 py_test(
     name = "combined_test",
     size = "small",

@@ -148,32 +148,26 @@ class CodeTransitionTest(unittest.TestCase):
 
 
 class BenchTest(unittest.TestCase):
-    def test_transfer_programs_every_control_for_every_code(self) -> None:
+    def test_transfer_simulates_each_codes_own_testbench(self) -> None:
+        """An operating point of each code's testbench, in code order, which
+        merging simulates in one session: they differ only in their
+        controls' sources."""
         bench = _bench("gf180mcuD")
-        analyses = bench._prepare_transfer().analyses
-        self.assertEqual(len(analyses), 8)
-        names = ("VA", "VAN", "VB", "VBN", "VC", "VCN")
-        levels = (
-            (0, 1, 0, 1, 0, 1),
-            (1, 0, 0, 1, 0, 1),
-            (0, 1, 1, 0, 0, 1),
-            (1, 0, 1, 0, 0, 1),
-            (0, 1, 0, 1, 1, 0),
-            (1, 0, 0, 1, 1, 0),
-            (0, 1, 1, 0, 1, 0),
-            (1, 0, 1, 0, 1, 0),
-        )
-        for code, (analysis, expected) in enumerate(zip(analyses, levels, strict=True)):
+        level = bench.condition.vdd / 2
+        simulations = bench._prepare_transfer()
+        self.assertEqual(len(simulations), 8)
+        for code, simulation in enumerate(simulations):
             with self.subTest(code=code):
-                self.assertIs(type(analysis), Op)
-                assert isinstance(analysis, Op)
                 self.assertEqual(
-                    analysis.sources,
-                    {
-                        name: high * bench.condition.vdd
-                        for name, high in zip(names, expected, strict=True)
-                    },
+                    simulation.bench.package, bench.testbench(code, level).package
                 )
+                self.assertEqual([type(a) for a in simulation.analyses], [Op])
+                assert isinstance(simulation.analyses[0], Op)
+                self.assertEqual(dict(simulation.analyses[0].sources), {})
+        (first, shared), *others = [s.shared_request() for s in simulations]
+        self.assertGreater(shared, 0)
+        for request, length in others:
+            self.assertEqual(request.deck[:length], first.deck[:shared])
 
     def test_clamps_and_controls(self) -> None:
         """The outputs at their clamps' voltages and every control at its

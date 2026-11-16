@@ -27,11 +27,12 @@ MOSFETs' instances (see stress.py).
 from __future__ import annotations
 
 import hashlib
+import itertools
 import math
 import re
 import threading
 from collections import OrderedDict
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from numbers import Real
 from pathlib import Path
@@ -352,18 +353,25 @@ def _member(position: int) -> str:
 
 
 def member_result(
-    result: session_pb2.SessionResult, position: int, digest: str
+    result: session_pb2.SessionResult,
+    position: int,
+    digest: str,
+    shared: Collection[str] = (),
 ) -> session_pb2.SessionResult:
     """The result of `digest`, the request at `position` of a session of
     several (`_member`), from `result`, the session's: its outputs under
-    their own names."""
+    their own names, and those that the members' shared lines wrote for
+    them all, `shared` (`CombinedSession.shared_outputs`), each a Monte
+    Carlo seed's read-back."""
     prefix = _member(position)
     return session_pb2.SessionResult(
         request_digest=digest,
         waveforms=[
             session_pb2.Waveform(name=wave.name[len(prefix) :], raw=wave.raw)
-            for wave in result.waveforms
             if wave.name.startswith(prefix)
+            else wave
+            for wave in result.waveforms
+            if wave.name.startswith(prefix) or wave.name in shared
         ],
     )
 
@@ -447,8 +455,10 @@ _locks_lock = threading.Lock()
 class Lowered:
     """A simulation's request, as a planner writes it (`_Simulator.lowered`):
     the request; the length of its deck's lines that it may share a solver
-    session by, 0 if none (`_Simulator.shared_request`); and of a Monte
-    Carlo sample's, the mismatches of Ledare's choosing whose units its
+    session by, 0 if none (`_Simulator.shared_request`), and of a Monte
+    Carlo sample's, where its seeds' own lines and the shared lines between
+    them end (`seams`, `PreparedSession.seams`); and of a Monte Carlo
+    sample's, the mismatches of Ledare's choosing whose units its
     netlist has, which no model of the PDK's draws, so that a spec's report
     can say which tests rest on each: Ledare's estimates whose cells' units
     it has, by their names (`Estimated`), which it varies, or leaves at
@@ -473,6 +483,24 @@ class Lowered:
     read_back: str = ""
     mosfets: int = 0
     fingers: int = 0
+    seams: tuple[int, ...] = ()
+
+
+@dataclass(frozen=True)
+class _Deck:
+    """A deck, as `_Simulator._deck` writes it: its text; where the lines
+    that it may share a solver session by end, 0 if none, and of a Monte
+    Carlo sample's, where its seeds' own lines and the shared lines between
+    them end (`Lowered.seams`), in characters; for a sample that deals
+    mismatch, what dealt it; the outputs of its read-backs; and the MOSFET
+    instances that its netlist writes."""
+
+    text: str
+    shared: int
+    seams: tuple[int, ...]
+    dealer: Dealer | None
+    read: list[session_pb2.Output]
+    mosfets: netlister.Mosfets
 
 
 @dataclass(frozen=True)
@@ -548,13 +576,13 @@ class _Simulator:
     def shares(self, analyses: Sequence[Analysis]) -> bool:
         """Whether a deck of `analyses` may share its solver session with
         others (`shared_request`): operating points and AC analyses alone,
-        without Monte Carlo seeds, whose `mc_source` would read the circuit
-        again. Such a deck sets its testbench's own sources' DC values by
-        `alter`, before its analyses, alone or not, so that a result never
-        depends on what shares its session."""
+        with Monte Carlo seeds or without. Such a deck sets its testbench's
+        own sources' DC values by `alter` before each seed's analyses, after
+        `mc_source` has read the circuit again, alone or not, so that a
+        result never depends on what shares its session."""
         # Their classes exactly: a subclass whose command set another option
         # would leave it to the next request in a session.
-        return self._seeds == (0,) and all(type(a) in (Op, Ac) for a in analyses)
+        return all(type(a) in (Op, Ac) for a in analyses)
 
     def deck(
         self,
@@ -568,8 +596,7 @@ class _Simulator:
         nets inside instances to save, as "DUT.mid" or "X1.X2.net" (see
         `probe_vector`)."""
         root = self._root() if self.pdk is not None else Path(".")
-        shared, own, _, _, _ = self._deck(bench, analyses, directory, probes, root)
-        return shared + own
+        return self._deck(bench, analyses, directory, probes, root).text
 
     def _deck(
         self,
@@ -579,22 +606,27 @@ class _Simulator:
         probes: Sequence[str],
         root: Path,
         stressed: list[netlister.Stressed] | None = None,
-    ) -> tuple[str, str, Dealer | None, list[session_pb2.Output], netlister.Mosfets]:
-        """The deck in two parts: the lines that a deck which `shares` its
-        session shares with the decks of testbenches that differ from
-        `bench` only in their own sources' DC values, which it writes at 0
-        (`_structure`), up to what it saves; and the rest, which sets those
-        values by `alter` and runs the analyses. "" and the whole deck for
-        one that doesn't share. Then, for a sample that deals mismatch, what
+    ) -> _Deck:
+        """The deck (`_Deck`): of one that `shares` its session with the
+        decks of testbenches that differ from `bench` only in their own
+        sources' DC values, which it writes at 0 (`_structure`), what it
+        shares with them, up to what it saves, and then each seed's own
+        lines, which set those values by `alter` and run the analyses; of a
+        Monte Carlo sample's, between each seed's own lines, lines that it
+        shares again: its read-back of the seed and the next seed's start,
+        up to what that saves. Then, for a sample that deals mismatch, what
         dealt it, which keeps what of Ledare's choosing it dealt; and the
         outputs of its read-backs of what ngspice simulated of Ledare's
         estimate of each finger's stress (`_readback`), which each seed
-        writes after its analyses, in the deck's own lines, and of a sample
-        that deals mismatch, once more after it reads the circuit with every
-        dealt value negated (ic/ledare/sim/readback.py); and the MOSFET
-        instances that its netlist writes (`netlister.Mosfets`). It includes
-        the models from `root`, the copy of the PDK's models that it
-        simulates with (`_root`), or the kernel's placeholder for it."""
+        writes after its analyses, and of a sample that deals mismatch,
+        once more after it reads the circuit with every dealt value negated
+        (ic/ledare/sim/readback.py): in the deck's own lines without Monte
+        Carlo seeds, in its shared lines with them, after every analysis of
+        the seed of every request that shares its session, as the negated
+        circuit would move them; and the MOSFET instances that its netlist
+        writes (`netlister.Mosfets`). It includes the models from `root`,
+        the copy of the PDK's models that it simulates with (`_root`), or
+        the kernel's placeholder for it."""
         shares = self.shares(analyses)
         reading = self._readback
         package = _structure(bench) if shares else bench.package
@@ -691,7 +723,13 @@ class _Simulator:
         # ".option seed" would be re-applied by every mc_source.) Mismatch
         # is the deck's own: each seed sets every device's values, which
         # mc_source reads the circuit with.
-        shared = ""
+        # The deck's text, cut where its shared and its own lines meet.
+        parts: list[str] = []
+
+        def cut() -> None:
+            parts.append("".join(f"{line}\n" for line in lines))
+            lines.clear()
+
         read: list[session_pb2.Output] = []
         for seed in self._seeds:
             if seed:
@@ -708,9 +746,10 @@ class _Simulator:
             if shares:
                 # What the decks of testbenches that differ only in their
                 # sources' values share ends here. Each then sets its own,
-                # overriding what the analyses before it in a session set.
-                shared = "\n".join(lines) + "\n"
-                lines = _source_commands(bench, _sources(bench))
+                # overriding what the analyses before it in a session set,
+                # and what mc_source read: the netlist's 0.
+                cut()
+                lines.extend(_source_commands(bench, _sources(bench)))
             for index, analysis in enumerate(analyses):
                 # A failed analysis must not write the previous plot, even
                 # when both analyses have the same plot type. Circuit state
@@ -720,6 +759,11 @@ class _Simulator:
                     lines.extend(_source_commands(bench, analysis.sources))
                 lines.append(analysis.command())
                 lines.append(f"write {directory / f'{seed}_{index}.raw'} all")
+            if shares and seed:
+                # The seed's own lines end here: its read-back, which reads
+                # the circuit again with every dealt value negated, follows
+                # every request's analyses of the seed in a session.
+                cut()
             if reading is not None:
                 # What ngspice simulated, after any command that could have
                 # altered it; of a sample that deals mismatch, then of its
@@ -736,7 +780,17 @@ class _Simulator:
                     lines.append("destroy all")
                     lines.extend(written.commands)
                     read.extend(written.outputs)
-        return shared, "\n".join(lines) + "\n" + _END, dealer, read, counted[0]
+        cut()
+        ends = list(itertools.accumulate(len(part) for part in parts))
+        return _Deck(
+            "".join(parts) + _END,
+            ends[0] if shares else 0,
+            # A deck without seeds has one part of its own, the rest of it.
+            tuple(ends[1:-1]) if shares and self._seeds != (0,) else (),
+            dealer,
+            read,
+            counted[0],
+        )
 
     def run(
         self, bench: Block, analyses: Sequence[Analysis], probes: Sequence[str] = ()
@@ -807,9 +861,10 @@ class _Simulator:
         # in the copy's place, so that planning, which lowers every request,
         # needs no copy of the models, only the descriptor.
         stressed: list[netlister.Stressed] = []
-        shared, own, dealer, read, mosfets = self._deck(
+        deck = self._deck(
             bench, analyses, Path(kernel.OUTPUT), probes, Path(kernel.MODELS), stressed
         )
+        dealer, mosfets = deck.dealer, deck.mosfets
         spiceinit = self.pdk.descriptor.simulation.spiceinit if self.pdk else ()
         if self.pdk is not None:
             # With soacheck, ngspice adds `.param SWSOA=1` after each `.lib`
@@ -820,7 +875,7 @@ class _Simulator:
                     "includes its library sections' files doesn't honour"
                 )
         request = session_pb2.SessionRequest(
-            deck=shared + own,
+            deck=deck.text,
             spiceinit=spiceinit,
             outputs=[
                 *(
@@ -830,19 +885,20 @@ class _Simulator:
                     for seed in self._seeds
                     for index, a in enumerate(analyses)
                 ),
-                *read,
+                *deck.read,
             ],
         )
         reading = self._readback
         return Lowered(
             request,
-            len(shared),
+            deck.shared,
             frozenset(dealer.estimates) if dealer is not None else frozenset(),
             frozenset(dealer.added) if dealer is not None else frozenset(),
             tuple(stressed),
             reading.name if reading is not None else "",
             mosfets.instances,
             mosfets.fingers,
+            deck.seams,
         )
 
     def _simulate(

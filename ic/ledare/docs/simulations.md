@@ -114,14 +114,16 @@ A test of Monte Carlo samples or gradients reads a measurement that simulates
 only what it reads, as the OTA's `test_offset` reads `offset`, since each sample
 simulates its measurement's analyses again
 ([decisions/specs.md](decisions/specs.md), "A test of Monte Carlo samples or
-gradients reads ..."). Elsewhere a bench may give each figure its own
-measurement, as `OtaBench` does its offset, its supply current and its DC gain,
-at no cost: measurements that prepare the same request read one simulation of
-it, as `offset` and `supply_current` do, and the requests of a testbench's
-operating points and AC analyses that differ only in those analyses and its own
-sources' DC values simulate in one session
+gradients reads ..."). A bench may give each figure its own measurement, as
+`OtaBench` does its offset, its supply current and its DC gain, at no cost in
+sessions: measurements that prepare the same request read one simulation of it,
+as `offset` and `supply_current` do, and the requests of a testbench's operating
+points and AC analyses that differ only in those analyses and its own sources'
+DC values simulate in one session, a Monte Carlo chunk's seed by seed
 ([Bazel ownership and caching](#bazel-ownership-and-caching)), as `dc_gain_db`'s
-does with their operating point at each corner and temperature.
+does with their operating point at each corner and temperature. So a bench
+needn't set sources between operating points to share a session: the current
+DAC's transfer prepares each code's own testbench.
 
 `Simulation`, `MeasurementData`, `Bench`, `BenchUse`, `use`, `measurement`,
 `Step` and `Done` live in `ic.ledare.spec.bench`. Typed analyses and `Result`
@@ -262,9 +264,11 @@ initialization and seed grouping remain part of the request. Partially
 overlapping sweeps and different probe sets are not automatically combined. The
 requests of a stage whose testbenches differ only in their own sources' DC
 values, of operating points and AC analyses alone, simulate in one session
-(`ic/ledare/spec/merge/lib.rs`), as a corner's supplies and a test's DC inputs
-at them do: each such deck sets those values by `alter` after the lines that
-they share, alone or not, so a request's results are the same, to the bit,
+(`ic/ledare/spec/merge/lib.rs`), as a corner's supplies, a test's DC inputs at
+them and a DAC's codes do, and a Monte Carlo chunk's seed by seed: every
+request's analyses of a seed on one reading of the circuit. Each such deck sets
+those values by `alter` after the lines that they share, each seed's after
+`mc_source`, alone or not, so a request's results are the same, to the bit,
 whatever shares its session, which the plans name with its requests, so that a
 reader reads each request's part of it. A sweep's `preparation.local` merges
 each stage with the pool's own merge tool, so it combines them alike

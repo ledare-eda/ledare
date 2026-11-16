@@ -79,12 +79,13 @@ The same spec runs before and after layout, on each supported PDK:
   most 0.25 LSB over 100 nominal-PVT realizations. The INL of codes zero and
   seven, which the line passes through, is 0 in every realization, so that its
   spread would measure nothing, and no test measures it
-  (`TransferCurve.linearity`). The eight code operating points share one
-  simulator session and one sample realization; eight independent DAC instances
-  would measure different arrays at each code. The bench programs all six
-  controls before each operating point. This gives the same values as separate
-  decks while loading SKY130's models once instead of eight times. The largest
-  per-code spread is not a simultaneous yield claim.
+  (`TransferCurve.linearity`). The eight codes' operating points, each of its
+  own testbench, see one sample realization, as each device's values in a sample
+  depend on its seed and identity alone; eight independent DAC instances would
+  measure different arrays at each code. Merging simulates the eight in one
+  session, at each condition and each chunk of Monte Carlo seeds, which loads
+  SKY130's models once instead of eight times. The largest per-code spread is
+  not a simultaneous yield claim.
 - **Gradients:** each gradient assumed by `ic/blocks/process.py` may add at most
   0.025 LSB, a tenth of the random-mismatch budget, in its worst direction.
   Central differences operate on every signed code error before taking a worst

@@ -15,6 +15,7 @@ import stat
 import subprocess
 import tempfile
 import unittest
+from dataclasses import replace
 from pathlib import Path
 from unittest.mock import patch
 
@@ -133,9 +134,18 @@ class CopyTest(unittest.TestCase):
         # Twelve, whose ids ("bench/10" before "bench/2") are in another
         # order than the catalog's; three whose requests share a session.
         benches = [_Source(condition, 0.25 * level) for level in range(12)]
+        # And three Monte Carlo samples of one chunk at two levels, whose
+        # requests share a session with the models that deal mismatch, seed
+        # by seed, and its read-back, gf180mcuD's: the copy writes Python's
+        # bytes of their seams and of such a session.
+        sampled = [
+            _Source(replace(condition, sample=sample, mismatch=True), level)
+            for sample, level in ((1, 0.5), (2, 0.5), (1, 0.75))
+        ]
         self.catalog = prep.Catalog.for_bench(
             *(use(bench, _Source.value.call()) for bench in benches[:9]),
             *(use(bench, _Source.adaptive.call()) for bench in benches[9:]),
+            *(use(bench, _Source.value.call()) for bench in sampled),
         )
         # The merged plan of each stage, and the results that it names.
         self.merged: list[Path] = []
@@ -215,6 +225,12 @@ class CopyTest(unittest.TestCase):
             [entry.id for entry in self.catalog.entries],
         )
         self.assertTrue(plan.combined)
+        self.assertTrue(
+            any(s.mismatch_models and s.shared_outputs for s in plan.combined)
+        )
+        self.assertTrue(
+            any(s.seams for invocation in plan.invocations for s in invocation.sessions)
+        )
         for final in (True, False):
             with self.subTest(final=final):
                 arguments, requests = self._round(_STAGES, final)

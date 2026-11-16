@@ -21,10 +21,19 @@ message PreparedSession {
   // testbenches that differ from its own only in their own sources' DC
   // values share, after which each sets them; a solver session simulates
   // every request of a stage that shares them (ic/ledare/spec/merge/lib.rs).
-  // 0 for a request that simulates alone: one with a transient, a DC sweep
-  // or Monte Carlo seeds. It is the request's, in every session that names
-  // it.
+  // 0 for a request that simulates alone: one with a transient or a DC
+  // sweep. It is the request's, in every session that names it, as `seams`
+  // is.
   uint32 shared = 6;
+  // Of a Monte Carlo sample's that shares its lines, whose deck runs each
+  // seed's analyses in lines of its own between lines that it shares (its
+  // read-back of the seed, and the next seed's start): where, in characters
+  // as `shared` counts them, the first seed's own lines end, the shared
+  // lines after them end, the next seed's own lines end, and so on, to where
+  // the last seed's own lines end, before the deck's shared end. Empty
+  // where its own lines are the rest of the deck but its end, as those of a
+  // deck without Monte Carlo seeds are.
+  repeated uint32 seams = 13;
   // Of a Monte Carlo sample's: the mismatches of Ledare's choosing whose
   // units its netlist has, which no model of the PDK's draws, by which a
   // spec's report says which tests rest on each (ic/ledare/spec/runner.py):
@@ -90,6 +99,14 @@ message StressedModule {
 message CombinedSession {
   string digest = 1;
   repeated string members = 2;
+  // It simulates with the models that deal mismatch, as its members'
+  // sessions do (`PreparedSession.mismatch_models`).
+  bool mismatch_models = 3;
+  // The outputs that its members' shared lines write, once for them all,
+  // under their own names, each of which is every member's: a Monte Carlo
+  // seed's read-back of what ngspice simulated of Ledare's estimate of each
+  // finger's stress (ic/ledare/sim/readback.py).
+  repeated string shared_outputs = 4;
 }
 
 message PreparedInvocation {

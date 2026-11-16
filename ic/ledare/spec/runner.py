@@ -666,7 +666,10 @@ def record_read_back(
     choice (`reading.estimate_problems`): how many distinct sessions read
     it back, how many BSIM4 instances they read and how many of them took a
     stress, the scales that their delvto shows, and each problem, naming the
-    session, the instance and what ngspice had. A session that read nothing
+    session, the instance and what ngspice had. A session is a request's:
+    one whose solver session shares its read-back with others' (a Monte
+    Carlo seed's, ic/ledare/spec/merge/lib.rs) counts it as its own, as
+    each holds its own netlist's counts to it. A session that read nothing
     back counts in none, so that the spec test finds it. An adaptive
     measurement's earlier stages count, as `record_netlisted_stress`'s do.
     It records, and judges nothing. Each shard of a check records it alike,

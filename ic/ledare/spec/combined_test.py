@@ -1,6 +1,7 @@
 """Solver sessions of several requests, as merging makes them
 (ic/ledare/spec/merge): which requests share one, and that each request's
-results are the same in it, to the bit, as alone."""
+results are the same in it, to the bit, as alone, Monte Carlo samples'
+too."""
 
 from __future__ import annotations
 
@@ -87,13 +88,22 @@ def _inverter_bench(pdk: Pdk, scale: float) -> Block:
     return netlist.build("testbench", [ground(GROUND)])
 
 
+# A request, the length of its shared lines and its seams
+# (`PreparedSession.shared` and `seams`).
+_Request = tuple[session_pb2.SessionRequest, int, tuple[int, ...]]
+
+
 def _requests(
     simulator: _Simulator, uses: list[tuple[Block, list[Analysis]]]
-) -> dict[str, tuple[session_pb2.SessionRequest, int]]:
+) -> dict[str, _Request]:
     found = {}
     for bench, analyses in uses:
-        request, shared = simulator.shared_request(bench, analyses)
-        found[kernel.digest(request)] = (request, shared)
+        lowered = simulator.lowered(bench, analyses)
+        found[kernel.digest(lowered.request)] = (
+            lowered.request,
+            lowered.shared,
+            lowered.seams,
+        )
     return found
 
 
@@ -102,32 +112,45 @@ def _waveforms(result: session_pb2.SessionResult) -> dict[str, bytes]:
 
 
 def _sessions(
-    requests: dict[str, tuple[session_pb2.SessionRequest, int]],
-) -> dict[tuple[str, ...], session_pb2.SessionRequest]:
+    requests: dict[str, _Request], dealt: bool = False
+) -> dict[tuple[str, ...], tuple[session_pb2.SessionRequest, tuple[str, ...]]]:
     """The solver sessions that merging makes of `requests`, by the
-    digests of theirs that each simulates."""
+    digests of theirs that each simulates, each with the outputs that its
+    members share (`CombinedSession.shared_outputs`): with the models that
+    deal mismatch where `dealt`."""
     with tempfile.TemporaryDirectory() as temporary:
         root = Path(temporary)
         (root / "requests").mkdir()
         plan = preparation_pb2.Preparation(identity="combined_test")
-        for digest, (request, shared) in requests.items():
+        for digest, (request, shared, seams) in requests.items():
             (root / "requests" / f"{digest}.binpb").write_bytes(
                 request.SerializeToString(deterministic=True)
             )
-            plan.invocations.add(id=digest).sessions.add(digest=digest, shared=shared)
+            plan.invocations.add(id=digest).sessions.add(
+                digest=digest, shared=shared, seams=seams, mismatch_models=dealt
+            )
         (root / "plan.binpb").write_bytes(plan.SerializeToString(deterministic=True))
         merged = preparation.merge(
-            root / "plan.binpb", root / "requests", root / "sessions"
+            root / "plan.binpb",
+            root / "requests",
+            root / "sessions",
+            root / "mismatch_sessions",
         )
+        into = root / ("mismatch_sessions" if dealt else "sessions")
 
         def read(digest: str) -> session_pb2.SessionRequest:
             return session_pb2.SessionRequest.FromString(
-                (root / "sessions" / f"{digest}.binpb").read_bytes()
+                (into / f"{digest}.binpb").read_bytes()
             )
 
-        found = {tuple(s.members): read(s.digest) for s in merged.combined}
+        found = {
+            tuple(s.members): (read(s.digest), tuple(s.shared_outputs))
+            for s in merged.combined
+        }
+        models = {s.mismatch_models for s in merged.combined}
+        assert models <= {dealt}, models
         together = {member for members in found for member in members}
-        found.update({(d,): read(d) for d in requests if d not in together})
+        found.update({(d,): (read(d), ()) for d in requests if d not in together})
         return found
 
 
@@ -152,7 +175,8 @@ class CombineTest(unittest.TestCase):
             sorted(found), sorted([tuple(sorted(alike)), *((d,) for d in apart)])
         )
         members = tuple(sorted(alike))
-        session = found[members]
+        session, shared_outputs = found[members]
+        self.assertEqual(shared_outputs, ())
         self.assertEqual(
             [output.name for output in session.outputs],
             [
@@ -161,7 +185,7 @@ class CombineTest(unittest.TestCase):
                 for output in alike[digest][0].outputs
             ],
         )
-        first, shared = alike[members[0]]
+        first, shared, _ = alike[members[0]]
         self.assertTrue(session.deck.startswith(first.deck[:shared]))
         self.assertEqual(session.deck.count(first.deck[:shared]), 1)
         self.assertEqual(session.deck.count("\nop\n"), 4)
@@ -171,34 +195,37 @@ class CombineTest(unittest.TestCase):
         self.assertEqual(list(_sessions(requests)), [tuple(requests)])
 
     def test_a_request_shares_whole_lines(self) -> None:
-        ((digest, (request, shared)),) = _requests(
+        ((digest, (request, shared, _)),) = _requests(
             _Simulator(None), [(_sources(1.0, 1e-3), [Op()])]
         ).items()
-        self.assertEqual(list(_sessions({digest: (request, 0)})), [(digest,)])
+        self.assertEqual(list(_sessions({digest: (request, 0, ())})), [(digest,)])
         with self.assertRaisesRegex(ValueError, "can't share"):
-            _sessions({digest: (request, shared - 1)})
+            _sessions({digest: (request, shared - 1, ())})
 
     def _check_alike(
         self,
         simulator: _Simulator,
         uses: list[tuple[Block, list[Analysis]]],
         root: Path,
-    ) -> list[str]:
+    ) -> tuple[list[str], session_pb2.SessionRequest, tuple[str, ...]]:
         """That a session of `uses` gives each of them, to the bit, what it
-        gives alone; the digests of `uses`' requests, in their order there."""
+        gives alone; the digests of `uses`' requests, in their order there,
+        the session and the outputs that its members share."""
         requests = _requests(simulator, uses)
-        ((members, session),) = _sessions(requests).items()
+        ((members, (session, shared)),) = _sessions(
+            requests, simulator.mismatch_models
+        ).items()
         self.assertEqual(len(members), len(uses))
         ngspice, environment = _ngspice()
         together = kernel.execute(session, root, ngspice, environment, timeout=600)
         for position, digest in enumerate(members):
-            own = member_result(together, position, digest)
+            own = member_result(together, position, digest, shared)
             alone = kernel.execute(
                 requests[digest][0], root, ngspice, environment, timeout=600
             )
             self.assertEqual(own.request_digest, digest)
             self.assertEqual(_waveforms(own), _waveforms(alone))
-        return list(members)
+        return list(members), session, shared
 
     def test_each_requests_results_are_its_own_alone(self) -> None:
         # The first sets the sources in its own analyses, which the next set
@@ -211,7 +238,7 @@ class CombineTest(unittest.TestCase):
             (_sources(1.0, 1e-3), [Op(), Ac(1, 1e3)]),
             (_sources(1.5, -1e-3), [Op(), Ac(1, 1e3)]),
         ]
-        members = self._check_alike(_Simulator(None), uses, Path("."))
+        members, _, _ = self._check_alike(_Simulator(None), uses, Path("."))
         first, _ = _Simulator(None).shared_request(*uses[0])
         self.assertEqual(members[0], kernel.digest(first))
 
@@ -227,6 +254,47 @@ class CombineTest(unittest.TestCase):
                     ],
                     pdk_lib.models_root(pdk),
                 )
+
+    def test_monte_carlo_samples_on_each_pdk(self) -> None:
+        """A chunk of seeds of several measurements of one testbench, at
+        several supplies, as a DAC's codes are: each seed's analyses of
+        every request on one reading of the circuit, then on gf180mcuD the
+        seed's read-back, once for them all, which reads it again negated;
+        each request's results, its read-back's too, its own alone."""
+        for name in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=name):
+                pdk = pdk_lib.load(name)
+                params = tuple(
+                    (p.name, p.value) for p in pdk.descriptor.simulation.mismatch_params
+                )
+                seeds = (1, 2, 3)
+                simulator = _Simulator(
+                    pdk,
+                    params=params,
+                    seed=1,
+                    session_seeds=seeds,
+                    mismatch=True,
+                )
+                uses: list[tuple[Block, list[Analysis]]] = [
+                    (_inverter_bench(pdk, 1.0), [Op()]),
+                    (_inverter_bench(pdk, 1.1), [Op(), Ac(1e3, 1e9)]),
+                    (_inverter_bench(pdk, 1.0), [Ac(1e3, 1e9)]),
+                ]
+                _, session, shared = self._check_alike(
+                    simulator, uses, pdk_lib.mismatch_root(pdk)
+                )
+                (alone, _, _), *_ = _requests(simulator, uses[:1]).values()
+                # The circuit read once a seed, and again negated on
+                # gf180mcuD, as by a request alone.
+                self.assertEqual(
+                    session.deck.count("mc_source\n"), alone.deck.count("mc_source\n")
+                )
+                read = (
+                    [f"stress_{seed}{tag}.show" for seed in seeds for tag in ("", "n")]
+                    if name == "gf180mcuD"
+                    else []
+                )
+                self.assertEqual(sorted(shared), read)
 
 
 if __name__ == "__main__":
