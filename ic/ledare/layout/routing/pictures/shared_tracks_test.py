@@ -14,8 +14,10 @@ from dataclasses import dataclass, replace
 from ic.ledare import units
 from ic.ledare.layout.layout import Layout, NativeRows, row, tap
 from ic.ledare.layout.routing import graph as core
+from ic.ledare.layout.routing import lowered
 from ic.ledare.layout.routing.lowering import Lack
 from ic.ledare.layout.routing.lowering.metric import ConstraintError
+from ic.ledare.layout.routing.lowering.results import Limits
 from ic.ledare.layout.routing.pictures import (
     Expansion,
     Picture,
@@ -400,8 +402,13 @@ class DrawTest(unittest.TestCase):
                     + r".*(L3C13|L3C27).* apart on .*, which no order can give, as "
                     r"the contacts fix their x\. Collect the two rows' contacts on "
                     r"two tracks",
-                ):
+                ) as raised:
                     draw(layout, expansion, native)
+                # Raised in place of the lowering's Unproven, it names the
+                # limits that the lowering met it at, a build's.
+                self.assertEqual(
+                    lowered.limits_of(raised.exception), Limits(10.0, 100_000, 110.0)
+                )
 
     def test_a_column_on_the_axis_over_an_asymmetric_row_contradicts_the_mirror(
         self,

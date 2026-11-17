@@ -793,7 +793,7 @@ fn small_request(pdk: &str) -> request::Request {
 }
 
 fn draw_request(req: &request::Request) -> results::Drawn {
-    match passes::first(req, &mut traces::Untraced) {
+    match passes::first(req, metric::Limits::DEFAULT, &mut traces::Untraced) {
         Ok(passes::Lowered::Drawn(drawn)) => *drawn,
         other => panic!("expected a drawing: {other:?}"),
     }
@@ -848,7 +848,7 @@ fn matched_head_and_row_contacts_enclose_the_cut_and_refuse_a_short_head() {
             via("v", "m1", "m2", Some("h"), None),
         ];
         one_cut(&mut req);
-        let result = passes::first(&req, &mut traces::Untraced);
+        let result = passes::first(&req, metric::Limits::DEFAULT, &mut traces::Untraced);
         if size == 495 {
             assert!(
                 matches!(result,Err(passes::Stopped::Failed(ref f))

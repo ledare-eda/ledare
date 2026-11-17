@@ -14,9 +14,10 @@ from ic.ledare.layout import connectivity, pinning
 from ic.ledare.layout.cell import Pin, Shape
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.layout import Layout, LayoutError, NativeRows, row, tap
-from ic.ledare.layout.routing import Design
+from ic.ledare.layout.routing import Design, lowered
 from ic.ledare.layout.routing.lowered import apply_lowering, objects_of
 from ic.ledare.layout.routing.lowering import Object
+from ic.ledare.layout.routing.lowering.results import Limits
 from ic.ledare.layout.routing.orders import SpatialOrder
 from ic.ledare.layout.routing.pictures import (
     Drawn,
@@ -641,6 +642,11 @@ class LoweringTest(unittest.TestCase):
                     _drawn(name, alone)
                 self.assertNotIn("@inb", str(raised.exception))
                 self.assertIn("arrow at the cell's edge", str(raised.exception))
+                # Raised in place of the lowering's Unanchored, it names the
+                # limits that the lowering met it at, a build's.
+                self.assertEqual(
+                    lowered.limits_of(raised.exception), Limits(10.0, 100_000, 110.0)
+                )
 
     def test_a_column_that_ends_at_a_port_alone_needs_something_to_place_it(
         self,

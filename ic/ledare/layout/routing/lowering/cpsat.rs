@@ -20,12 +20,37 @@ pub const NO_LOWER: i64 = i64::MIN;
 /// The bound of a row or a column that has no upper bound (`kNoUpper`).
 pub const NO_UPPER: i64 = i64::MAX;
 
-/// The most deterministic time, in CP-SAT's units, that one solve may take
-/// (`kWorkLimit`).
+/// The most deterministic time, in CP-SAT's units, that one solve may take,
+/// a build's (`kWorkLimit`).
 pub const WORK_LIMIT: f64 = 10.0;
 
-/// The most conflicts that one solve may take (`kConflictLimit`).
+/// The most conflicts that one solve may take, a build's (`kConflictLimit`).
 pub const CONFLICT_LIMIT: i64 = 100_000;
+
+/// The most that one solve of a call may take (cpsat.h's `SolveLimits`):
+/// deterministic time, in CP-SAT's units, positive and finite, and
+/// conflicts, positive, which the C++ checks. A build's are the defaults
+/// ([`SolveLimits::DEFAULT`]); a tool that a designer runs may give others,
+/// through the lowering's program (lower.rs's flags).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SolveLimits {
+    pub work: f64,
+    pub conflicts: i64,
+}
+
+impl SolveLimits {
+    /// A build's: [`WORK_LIMIT`] and [`CONFLICT_LIMIT`].
+    pub const DEFAULT: SolveLimits = SolveLimits {
+        work: WORK_LIMIT,
+        conflicts: CONFLICT_LIMIT,
+    };
+}
+
+impl Default for SolveLimits {
+    fn default() -> Self {
+        SolveLimits::DEFAULT
+    }
+}
 
 /// Rows of integer linear constraints in compressed sparse rows (cpsat.h's
 /// `Rows`): row r has the coefficients `coefficients[starts[r]..starts[r +
@@ -77,8 +102,8 @@ pub enum Outcome {
     Infeasible,
     /// A solve's result lies beyond half the box: nothing anchors it.
     Unanchored,
-    /// A solve reached [`WORK_LIMIT`] or [`CONFLICT_LIMIT`] before it proved
-    /// either.
+    /// A solve reached its [`SolveLimits`]' work or conflicts before it
+    /// proved either.
     WorkLimit,
     /// The budget ran out before or during a solve.
     Budget,
@@ -145,13 +170,15 @@ impl fmt::Display for Fault {
 impl std::error::Error for Fault {}
 
 /// Minimizes `objective` over `rows`, from `hint`, one value per column
-/// where given (empty where not), within `budget` of deterministic time
-/// (cpsat.h's `Minimize`): the minimum over the box, never unbounded.
+/// where given (empty where not), within `budget` of deterministic time and
+/// `limits` (cpsat.h's `Minimize`): the minimum over the box, never
+/// unbounded.
 pub fn minimize(
     rows: &Rows<'_>,
     objective: &Objective<'_>,
     hint: &[i64],
     budget: f64,
+    limits: SolveLimits,
 ) -> Result<Solution, Fault> {
     let given = ffi::Rows::of(rows);
     // SAFETY: every array that the call reads is a slice that outlives it,
@@ -163,6 +190,7 @@ pub fn minimize(
             ffi::Int64s::of(objective.costs),
             ffi::Int64s::of(hint),
             budget,
+            ffi::SolveLimits::of(limits),
         )
     });
     result.fault()?;
@@ -175,14 +203,21 @@ pub fn minimize(
     })
 }
 
-/// Solves `levels` over `rows` within `budget` of deterministic time
-/// (cpsat.h's `Solve`): the first objective from nothing, and each level
-/// after it from the point before it.
-pub fn solve(rows: &Rows<'_>, levels: &Levels<'_>, budget: f64) -> Result<Solved, Fault> {
+/// Solves `levels` over `rows` within `budget` of deterministic time, each
+/// solve within `limits` (cpsat.h's `Solve`): the first objective from
+/// nothing, and each level after it from the point before it.
+pub fn solve(
+    rows: &Rows<'_>,
+    levels: &Levels<'_>,
+    budget: f64,
+    limits: SolveLimits,
+) -> Result<Solved, Fault> {
     let given = ffi::Rows::of(rows);
     let levels = ffi::Levels::of(levels);
     // SAFETY: as in `minimize`.
-    let result = Owned(unsafe { ffi::LedareCpsatSolve(&given, &levels, budget) });
+    let result = Owned(unsafe {
+        ffi::LedareCpsatSolve(&given, &levels, budget, ffi::SolveLimits::of(limits))
+    });
     result.fault()?;
     Ok(Solved {
         outcome: result.outcome(),
@@ -196,11 +231,13 @@ pub fn solve(rows: &Rows<'_>, levels: &Levels<'_>, budget: f64) -> Result<Solved
 }
 
 /// Narrows infeasible `rows` to rows that can't all hold, each of them
-/// needed, within `budget` of deterministic time (cpsat.h's `Narrow`).
-pub fn narrow(rows: &Rows<'_>, budget: f64) -> Result<Conflict, Fault> {
+/// needed, within `budget` of deterministic time, each solve within
+/// `limits` (cpsat.h's `Narrow`).
+pub fn narrow(rows: &Rows<'_>, budget: f64, limits: SolveLimits) -> Result<Conflict, Fault> {
     let given = ffi::Rows::of(rows);
     // SAFETY: as in `minimize`.
-    let result = Owned(unsafe { ffi::LedareCpsatNarrow(&given, budget) });
+    let result =
+        Owned(unsafe { ffi::LedareCpsatNarrow(&given, budget, ffi::SolveLimits::of(limits)) });
     result.fault()?;
     Ok(Conflict {
         outcome: result.outcome(),
@@ -209,6 +246,31 @@ pub fn narrow(rows: &Rows<'_>, budget: f64) -> Result<Conflict, Fault> {
         conflicts: result.0.conflicts,
         solves: result.0.solves,
     })
+}
+
+/// The deterministic time and the conflicts that CP-SAT's parameters give
+/// a solve within `limits` with `spent` of `budget` gone, read back from
+/// them (cpsat.h's `SolveParametersOf`); none where the budget is gone. A
+/// seam for the tests, which hold a call's limits to be what CP-SAT is
+/// given.
+pub fn solve_parameters_of(
+    budget: f64,
+    spent: f64,
+    limits: SolveLimits,
+) -> Result<Option<SolveLimits>, Fault> {
+    let mut found = ffi::SolveLimits::of(SolveLimits::DEFAULT);
+    // SAFETY: the call writes `found`, a value of its own C layout, and
+    // reads nothing of the caller's.
+    match unsafe {
+        ffi::LedareCpsatSolveParametersOf(budget, spent, ffi::SolveLimits::of(limits), &mut found)
+    } {
+        0 => Ok(None),
+        1 => Ok(Some(SolveLimits {
+            work: found.work,
+            conflicts: found.conflicts,
+        })),
+        _ => Err(Fault::Raised("the solver's C++ raised an exception".into())),
+    }
 }
 
 /// cpsat.h's constants as the C++ holds them, which [`BOX`], [`NO_LOWER`],
@@ -374,6 +436,21 @@ mod ffi {
     }
 
     #[repr(C)]
+    pub struct SolveLimits {
+        pub work: f64,
+        pub conflicts: i64,
+    }
+
+    impl SolveLimits {
+        pub fn of(limits: super::SolveLimits) -> SolveLimits {
+            SolveLimits {
+                work: limits.work,
+                conflicts: limits.conflicts,
+            }
+        }
+    }
+
+    #[repr(C)]
     pub struct Constants {
         pub r#box: i64,
         pub no_lower: i64,
@@ -407,9 +484,21 @@ mod ffi {
             objective_costs: Int64s,
             hint: Int64s,
             budget: f64,
+            limits: SolveLimits,
         ) -> Result;
-        pub fn LedareCpsatSolve(rows: *const Rows, levels: *const Levels, budget: f64) -> Result;
-        pub fn LedareCpsatNarrow(rows: *const Rows, budget: f64) -> Result;
+        pub fn LedareCpsatSolve(
+            rows: *const Rows,
+            levels: *const Levels,
+            budget: f64,
+            limits: SolveLimits,
+        ) -> Result;
+        pub fn LedareCpsatNarrow(rows: *const Rows, budget: f64, limits: SolveLimits) -> Result;
+        pub fn LedareCpsatSolveParametersOf(
+            budget: f64,
+            spent: f64,
+            limits: SolveLimits,
+            parameters: *mut SolveLimits,
+        ) -> i32;
         pub fn LedareCpsatFree(result: *mut Result);
     }
 }

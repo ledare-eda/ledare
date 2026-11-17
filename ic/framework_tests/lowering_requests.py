@@ -124,7 +124,7 @@ def first_request(target: Target, pdk_name: str) -> Request:
     ``pdk_name``, stopped there."""
     requests: list[Request] = []
 
-    def first(request: Request) -> Any:
+    def first(request: Request, run: Any = None) -> Any:
         requests.append(request)
         raise _Stop
 

@@ -14,6 +14,7 @@ from unittest import mock
 from ic.ledare.layout.geometry import Rect, covered
 from ic.ledare.layout.layout import LayoutError
 from ic.ledare.layout.routing import lowered
+from ic.ledare.layout.routing.lowered import Run
 from ic.ledare.layout.routing.lowering import notch_case
 from ic.ledare.layout.routing.lowering.request import Request
 from ic.ledare.layout.routing.lowering.results import Decision, Drawn
@@ -71,8 +72,8 @@ class NotchTest(unittest.TestCase):
         pdk = pdks.load("gf180mcuD")
         first = lowered.first
 
-        def unfilled(request: Request) -> Drawn | Decision:
-            drawn = first(request)
+        def unfilled(request: Request, run: Run | None = None) -> Drawn | Decision:
+            drawn = first(request, run)
             assert isinstance(drawn, Drawn)
             shapes = tuple(
                 (o, s) for o, s in drawn.shapes if not o.startswith("$pad_join:")

@@ -3,7 +3,9 @@ among them (`Conflict`), the room between native rows that a failed
 lowering needs (`Room`, `RowGap`, `FrameGap`), and the errors that a
 lowering's failure raises again in its caller (`ConstraintError`,
 `Unanchored`, `BoxDependent`, `Fault`, `WorkLimit`, `OutOfBudget`,
-`Unwritable`), each with its text rendered from its fields.
+`Unwritable`), each with its text rendered from its fields, and the limits
+that a failure's request was solved at, which an error made of it keeps
+(`limits_of`, `named_like`).
 
 The solve itself is the Rust program's (metric.rs, which calls CP-SAT
 through the crate `cpsat`): all coordinates are integer grid units, but for
@@ -33,7 +35,7 @@ from ic.ledare.layout.routing.lowering.failures import (
 )
 
 if TYPE_CHECKING:
-    from ic.ledare.layout.routing.lowering.results import Crossing
+    from ic.ledare.layout.routing.lowering.results import Crossing, Limits
     from ic.ledare.layout.routing.orders import SpatialOrder
 
 
@@ -398,6 +400,35 @@ class Room:
         )
 
 
+# The attribute of a failure of the lowering's that holds the limits that the
+# request that raised it was solved at, which its result names: an attribute
+# of its own, as the failures are of several classes, LayoutError and the
+# cell's and the PDK descriptor's among them, which hold no field for them.
+_LIMITS = "_ledare_lowering_limits"
+
+
+def limits_of(error: BaseException) -> Limits | None:
+    """The limits that the request of the lowering's that raised ``error``,
+    or the error that it was made of, was solved at (`name_limits`), so that
+    a report can say them; None for an error that no request raised."""
+    return getattr(error, _LIMITS, None)
+
+
+def name_limits(error: BaseException, limits: Limits | None) -> None:
+    """``error``, a failure that a request raised, made to name the
+    ``limits`` that its result named (`limits_of`); nothing for None."""
+    if limits is not None:
+        setattr(error, _LIMITS, limits)
+
+
+def named_like[E: BaseException](error: E, source: BaseException) -> E:
+    """``error``, which its raiser made of ``source`` in its place, naming
+    the limits that ``source`` names, so that no copy or replacement of a
+    failure loses them."""
+    name_limits(error, limits_of(source))
+    return error
+
+
 class RoomUnfound(Exception):
     """Raised by a function that finds an error's room (ConstraintError) for
     a room that couldn't be found, as said, which the error says."""
@@ -548,10 +579,11 @@ class ConstraintError(LayoutError):
 
     def _carried(self, other: ConstraintError) -> ConstraintError:
         """``other``, with what the room's request reads of this error
-        (``orders``, ``crossings``) and its traceback."""
+        (``orders``, ``crossings``), the limits that it names (`named_like`)
+        and its traceback."""
         other.orders = self.orders
         other.crossings = self.crossings
-        return other.with_traceback(self.__traceback__)
+        return named_like(other, self).with_traceback(self.__traceback__)
 
     def __str__(self) -> str:
         message = super().__str__()

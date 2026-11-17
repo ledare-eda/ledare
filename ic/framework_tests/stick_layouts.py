@@ -53,9 +53,11 @@ from ic.ledare.layout.layout import (
     NativeRows,
     parameters_no_matched_enclosures,
 )
+from ic.ledare.layout.routing import tool_limits
 from ic.ledare.layout.routing.graph import Graph
 from ic.ledare.layout.routing.graph_messages import graph_of_message
 from ic.ledare.layout.routing.lowered import DrawnGraph, apply_lowering, objects_of
+from ic.ledare.layout.routing.lowering.results import Limits
 from ic.ledare.layout.rows.declarations_pb2 import Declarations
 from ic.ledare.layout.statements_messages import statement_of_message
 from ic.ledare.layout.statements_pb2 import Statements
@@ -331,13 +333,16 @@ def draw(
     *,
     lower: bool = True,
     free: str | None = None,
+    limits: Limits | None = None,
 ) -> Outcome:
     """`variant` drawn from `diagram` through `finish`, or as far as it
     draws; only through the expansion where not `lower`. Its expansion as
     text (`Outcome.expansion`) is the `Expanded` as text, or its
     diagnostics, or else the stage before it that failed and what it failed
-    with. `free`, `stick_expand`'s `--free`, is the search's alone
-    (stick_draw_report.py): the harness's own draws never give it."""
+    with. `free`, `stick_expand`'s `--free`, and `limits`, the lowering's
+    solves' (tool_limits.py's), a build's where None, are the search's
+    alone (stick_draw_report.py): the harness's own draws never give
+    them."""
     outcome = Outcome(variant)
     params = parameters(variant)
     pdk = pdk_lib.load(variant.pdk)
@@ -391,9 +396,14 @@ def draw(
             if expanded.pins_at:
                 layout.pins_at(expanded.pins_at)
             layout.state(*(statement_of_message(m) for m in expanded.statements))
-            outcome.lowered = apply_lowering(
-                layout, graph, native.pins, objects_of(native)
-            )
+            if limits is None:
+                outcome.lowered = apply_lowering(
+                    layout, graph, native.pins, objects_of(native)
+                )
+            else:
+                outcome.lowered = tool_limits.apply_lowering(
+                    layout, graph, native.pins, objects_of(native), limits=limits
+                )
     except LoweringOverrun as error:
         return outcome.failed("lowering", f"over {LOWERING_CPU} s of CPU time", error)
     except ValueError as error:

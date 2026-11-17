@@ -2,16 +2,21 @@
 (stick_draw_report.py): the kind of each failure that a lowering raises, as
 the lowering's own message gives it; where the tracks and columns of the
 expansion's index stand by the points that a lowering placed; the report's
-text, which reads back as itself; and that its blocks' PDKs, declared
-variants and undrawn variants are the BUILD file's, which the test's
-arguments give, `--pdks=block:pdk,pdk`, `--variants=block:name,name` and
+text, which reads back as itself; `--limits`, read and handed to the draw,
+or refused; and that its blocks' PDKs, declared variants and undrawn
+variants are the BUILD file's, which the test's arguments give,
+`--pdks=block:pdk,pdk`, `--variants=block:name,name` and
 `--undrawn=block:pdk` each."""
 
 from __future__ import annotations
 
 import argparse
 import sys
+import tempfile
 import unittest
+from pathlib import Path
+from typing import Any
+from unittest import mock
 
 from google.protobuf import text_format
 
@@ -24,6 +29,7 @@ from ic.ledare.layout.routing.lowering.metric import (
     UnspecifiedGeometry,
     WorkLimit,
 )
+from ic.ledare.layout.routing.lowering.results import Limits
 from ic.ledare.layout.stick.expansion import expansion_pb2
 from ic.ledare.layout.stick.search import draw_report_pb2 as pb
 
@@ -178,6 +184,66 @@ class TextTest(unittest.TestCase):
             )
         )
         self.assertEqual(text_format.Parse(text, pb.DrawReport()), found)
+
+
+class LimitsTest(unittest.TestCase):
+    def test_the_limits_read_as_work_conflicts_and_budget(self) -> None:
+        # Each of the three in its place, each value its own, so that two
+        # read in each other's places show.
+        self.assertEqual(report.limits("20,200000,220"), Limits(20.0, 200_000, 220.0))
+        self.assertEqual(report.limits("0.5,7,1e3"), Limits(0.5, 7, 1000.0))
+
+    def test_limits_that_the_lowering_wouldnt_take_are_refused(self) -> None:
+        # A work limit or a budget that isn't a positive, finite number, a
+        # conflict limit that isn't a whole number from 1 to 2^63 - 1, which
+        # the lowering's program refuses as a wrong command line, and other
+        # than three, each refused in words that say which.
+        whole = f"from 1 to {2**63 - 1}"
+        for given, words in (
+            ("20,200000", "'20,200000' is not WORK,CONFLICTS,BUDGET, three numbers"),
+            ("1,2,3,4", "'1,2,3,4' is not WORK,CONFLICTS,BUDGET, three numbers"),
+            ("0,1,1", "its work, '0', is not a positive, finite number"),
+            ("-1,1,1", "its work, '-1', is not a positive, finite number"),
+            ("ten,1,1", "its work, 'ten', is not a positive, finite number"),
+            ("1,1,inf", "its budget, 'inf', is not a positive, finite number"),
+            ("1,1,nan", "its budget, 'nan', is not a positive, finite number"),
+            ("1,0,1", f"its conflicts, '0', are not a whole number {whole}"),
+            ("1,1.5,1", f"its conflicts, '1.5', are not a whole number {whole}"),
+            ("1,-3,1", f"its conflicts, '-3', are not a whole number {whole}"),
+            (
+                f"1,{2**63},1",
+                f"its conflicts, '{2**63}', are not a whole number {whole}",
+            ),
+        ):
+            with (
+                self.subTest(given=given),
+                self.assertRaises(argparse.ArgumentTypeError) as raised,
+            ):
+                report.limits(given)
+            self.assertEqual(str(raised.exception), words)
+
+    def test_the_draw_is_given_the_limits_and_a_wrong_one_is_2(self) -> None:
+        # The program hands `--limits` to the draw, which holds the
+        # lowering's solves to them, and none where it is left out, so that
+        # the lowering solves at a build's; a value that `limits` refuses
+        # is a wrong command line, 2, before anything is drawn.
+        given: list[Limits | None] = []
+
+        def drawn(*arguments: Any, limits: Limits | None, **options: Any) -> Any:
+            given.append(limits)
+            return pb.DrawReport()
+
+        common = ["--block=voltage_divider", "--pdk=gf180mcuD", "--diagram=d.stk"]
+        with tempfile.TemporaryDirectory() as directory:
+            output = f"--output={Path(directory, 'report.txtpb')}"
+            with mock.patch.object(report, "draw", drawn):
+                self.assertEqual(
+                    report.main([*common, output, "--limits=20,200000,220"]), 0
+                )
+                self.assertEqual(report.main([*common, output]), 0)
+                with mock.patch("sys.stderr"):
+                    self.assertEqual(report.main([*common, "--limits=0,1,1"]), 2)
+        self.assertEqual(given, [Limits(20.0, 200_000, 220.0), None])
 
 
 class PdksTest(unittest.TestCase):

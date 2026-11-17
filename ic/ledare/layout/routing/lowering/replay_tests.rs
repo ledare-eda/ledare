@@ -1,5 +1,6 @@
-//! The replay's refusals of what it can't read, and its check of each
-//! row's axes and edges, which the metric's row derives from its terms.
+//! The replay's refusals of what it can't read, its check of each row's
+//! axes and edges, which the metric's row derives from its terms, and the
+//! limits at which it builds each metric again.
 
 use super::*;
 
@@ -134,4 +135,32 @@ fn an_anchored_value_past_64_bits_is_read_in_decimal() {
             "{coefficient} {wide}"
         );
     }
+}
+
+#[test]
+fn a_metric_is_built_again_at_its_traced_limits() {
+    // A model event holds its metric's limits, each double as its bits
+    // (traces.rs's `model`): the replay builds the metric at them, which
+    // its calls' budget and limits follow from, and one of a trace written
+    // before a model held them at a build's, the only limits there were.
+    let mut model = trace::Model {
+        variables: vec!["a".into()],
+        grid: 1,
+        ..Default::default()
+    };
+    assert_eq!(metric_of(&model).limits, Limits::DEFAULT);
+    model.limits = buffa::MessageField::some(trace::Limits {
+        work: 20.0_f64.to_bits(),
+        conflicts: 5_000,
+        budget: 30.0_f64.to_bits(),
+        ..Default::default()
+    });
+    assert_eq!(
+        metric_of(&model).limits,
+        Limits {
+            work: 20.0,
+            conflicts: 5_000,
+            budget: 30.0,
+        }
+    );
 }

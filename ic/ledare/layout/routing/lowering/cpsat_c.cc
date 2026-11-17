@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <cstring>
 #include <new>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -48,6 +49,10 @@ LedareCpsatInt64s ViewOf(const std::vector<int64_t>& values) {
 
 LedareCpsatInt32s ViewOf(const std::vector<int32_t>& values) {
   return {.data = values.data(), .size = values.size()};
+}
+
+SolveLimits LimitsOf(LedareCpsatSolveLimits limits) {
+  return SolveLimits{.work = limits.work, .conflicts = limits.conflicts};
 }
 
 Rows RowsOf(const LedareCpsatRows& rows) {
@@ -134,14 +139,15 @@ LedareCpsatConstants LedareCpsatConstantsOf() {
 LedareCpsatResult LedareCpsatMinimize(const LedareCpsatRows* rows,
                                       LedareCpsatInt32s objective_columns,
                                       LedareCpsatInt64s objective_costs,
-                                      LedareCpsatInt64s hint, double budget) {
+                                      LedareCpsatInt64s hint, double budget,
+                                      LedareCpsatSolveLimits limits) {
   namespace routing = ::ledare::routing;
   return routing::Guarded([&] {
-    absl::StatusOr<routing::Solution> found =
-        routing::Minimize(routing::RowsOf(*rows),
-                          {.columns = routing::SpanOf(objective_columns),
-                           .costs = routing::SpanOf(objective_costs)},
-                          routing::SpanOf(hint), budget);
+    absl::StatusOr<routing::Solution> found = routing::Minimize(
+        routing::RowsOf(*rows),
+        {.columns = routing::SpanOf(objective_columns),
+         .costs = routing::SpanOf(objective_costs)},
+        routing::SpanOf(hint), budget, routing::LimitsOf(limits));
     if (!found.ok()) {
       return routing::Failed(found.status());
     }
@@ -157,7 +163,8 @@ LedareCpsatResult LedareCpsatMinimize(const LedareCpsatRows* rows,
 
 LedareCpsatResult LedareCpsatSolve(const LedareCpsatRows* rows,
                                    const LedareCpsatLevels* levels,
-                                   double budget) {
+                                   double budget,
+                                   LedareCpsatSolveLimits limits) {
   namespace routing = ::ledare::routing;
   return routing::Guarded([&] {
     const routing::Levels given{
@@ -170,8 +177,8 @@ LedareCpsatResult LedareCpsatSolve(const LedareCpsatRows* rows,
         .after_starts = routing::SpanOf(levels->after_starts),
         .after = routing::SpanOf(levels->after),
     };
-    absl::StatusOr<routing::Solved> found =
-        routing::Solve(routing::RowsOf(*rows), given, budget);
+    absl::StatusOr<routing::Solved> found = routing::Solve(
+        routing::RowsOf(*rows), given, budget, routing::LimitsOf(limits));
     if (!found.ok()) {
       return routing::Failed(found.status());
     }
@@ -187,12 +194,12 @@ LedareCpsatResult LedareCpsatSolve(const LedareCpsatRows* rows,
   });
 }
 
-LedareCpsatResult LedareCpsatNarrow(const LedareCpsatRows* rows,
-                                    double budget) {
+LedareCpsatResult LedareCpsatNarrow(const LedareCpsatRows* rows, double budget,
+                                    LedareCpsatSolveLimits limits) {
   namespace routing = ::ledare::routing;
   return routing::Guarded([&] {
-    absl::StatusOr<routing::Conflict> found =
-        routing::Narrow(routing::RowsOf(*rows), budget);
+    absl::StatusOr<routing::Conflict> found = routing::Narrow(
+        routing::RowsOf(*rows), budget, routing::LimitsOf(limits));
     if (!found.ok()) {
       return routing::Failed(found.status());
     }
@@ -204,6 +211,21 @@ LedareCpsatResult LedareCpsatNarrow(const LedareCpsatRows* rows,
     result.solves = found->solves;
     return result;
   });
+}
+
+int32_t LedareCpsatSolveParametersOf(double budget, double spent,
+                                     LedareCpsatSolveLimits limits,
+                                     LedareCpsatSolveLimits* parameters) {
+  namespace routing = ::ledare::routing;
+  try {
+    const std::optional<routing::SolveLimits> found =
+        routing::SolveParametersOf(budget, spent, routing::LimitsOf(limits));
+    if (!found.has_value()) return 0;
+    *parameters = {.work = found->work, .conflicts = found->conflicts};
+    return 1;
+  } catch (...) {
+    return -1;
+  }
 }
 
 void LedareCpsatFree(LedareCpsatResult* result) {

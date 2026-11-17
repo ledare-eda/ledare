@@ -1,9 +1,11 @@
 //! The solver through the C ABI: its optima, verdicts and work, its levels
-//! and their tie-breaks, and its narrowing of a conflict; each call's
-//! failures, and the exceptions of its C++, which none lets unwind; the
-//! constants copied from cpsat.h; and metric_corpus.binpb's solves, their
-//! verdicts, optima and conflicts as recorded, and the crate's calls on them
-//! as metric_expectations_update recorded them, to the bits of their work
+//! and their tie-breaks, and its narrowing of a conflict; each call's own
+//! work limit, and the budget left, which stops a solve below it; each
+//! call's failures, limits that bound no solve among them, and the
+//! exceptions of its C++, which none lets unwind; the constants copied from
+//! cpsat.h; and metric_corpus.binpb's solves, their verdicts, optima and
+//! conflicts as recorded, and the crate's calls on them as
+//! metric_expectations_update recorded them, to the bits of their work
 //! (metric_expectations.txtpb).
 
 use buffa::Message;
@@ -83,6 +85,17 @@ fn minimized(
     hint: &[i64],
     budget: f64,
 ) -> Result<Solution, Fault> {
+    minimized_at(arrays, objective, hint, budget, SolveLimits::DEFAULT)
+}
+
+/// As `minimized`, each solve within `limits`.
+fn minimized_at(
+    arrays: &Arrays,
+    objective: &[(i32, i64)],
+    hint: &[i64],
+    budget: f64,
+    limits: SolveLimits,
+) -> Result<Solution, Fault> {
     let columns: Vec<i32> = objective.iter().map(|&(c, _)| c).collect();
     let costs: Vec<i64> = objective.iter().map(|&(_, k)| k).collect();
     minimize(
@@ -93,6 +106,7 @@ fn minimized(
         },
         hint,
         budget,
+        limits,
     )
 }
 
@@ -114,6 +128,25 @@ fn solved(
     ties: &[i32],
     determined: &[(&[i32], &[i32])],
     budget: f64,
+) -> Result<Solved, Fault> {
+    solved_at(
+        arrays,
+        leads,
+        ties,
+        determined,
+        budget,
+        SolveLimits::DEFAULT,
+    )
+}
+
+/// As `solved`, each solve within `limits`.
+fn solved_at(
+    arrays: &Arrays,
+    leads: &[&[(i32, i64)]],
+    ties: &[i32],
+    determined: &[(&[i32], &[i32])],
+    budget: f64,
+    limits: SolveLimits,
 ) -> Result<Solved, Fault> {
     let mut lead_starts = vec![0];
     for lead in leads {
@@ -144,6 +177,7 @@ fn solved(
             after: &after,
         },
         budget,
+        limits,
     )
 }
 
@@ -273,6 +307,125 @@ fn a_budget_that_is_gone_solves_nothing() {
 }
 
 #[test]
+fn each_call_stops_at_its_own_work_limit() {
+    // `apart`'s rows can't hold, which each call finds within a build's
+    // limits (`rows_that_cant_hold_are_infeasible`,
+    // `the_first_level_that_cant_hold_is_infeasible`,
+    // `assumptions_hold_where_the_lp_solution_is_integral`). A work limit of
+    // 1e-9 units, a nanosecond of CP-SAT's reckoning of its work, is less
+    // than loading any model takes: CP-SAT stops at its first check of the
+    // limit. With 20 units of the budget left, the call's own limit bounds
+    // the solve, so it met its work limit, not the budget; a solve that
+    // read a build's work limit, 10, in place of the call's would find the
+    // rows infeasible.
+    let tiny = SolveLimits {
+        work: 1e-9,
+        conflicts: CONFLICT_LIMIT,
+    };
+    let solution = minimized_at(&apart(), &[(0, 1)], &[], 20.0, tiny).unwrap();
+    assert_eq!(solution.outcome, Outcome::WorkLimit);
+    let solved = solved_at(&apart(), &[&[(0, 1)]], &[0, 1], &[], 20.0, tiny).unwrap();
+    assert_eq!((solved.outcome, solved.level), (Outcome::WorkLimit, 0));
+    // The narrowing stopped at its first solve keeps every row.
+    let conflict = narrow(&apart().rows(), 20.0, tiny).unwrap();
+    assert_eq!(conflict.outcome, Outcome::WorkLimit);
+    assert_eq!(conflict.rows, [0, 1]);
+}
+
+#[test]
+fn the_budget_left_stops_a_solve_only_below_the_work_limit() {
+    // The same stop at 1e-9 units (`each_call_stops_at_its_own_work_limit`)
+    // is the budget's where the budget left, 1e-9, bounds the solve below
+    // the call's work limit, a build's 10, and the work limit's where the
+    // two are equal: the budget bounds a solve only below its limit, so a
+    // comparison of the two by `<=`, or with a build's 10 in place of the
+    // call's limit, calls the last the budget's.
+    let at = |work: f64| {
+        let limits = SolveLimits {
+            work,
+            conflicts: CONFLICT_LIMIT,
+        };
+        minimized_at(&apart(), &[(0, 1)], &[], 1e-9, limits)
+            .unwrap()
+            .outcome
+    };
+    assert_eq!(at(WORK_LIMIT), Outcome::Budget);
+    assert_eq!(at(1e-9), Outcome::WorkLimit);
+}
+
+#[test]
+fn a_calls_limits_are_cpsats_parameters_above_a_builds_too() {
+    // What CP-SAT's parameters give a solve, read back from them: at a
+    // tool's limits above a build's, 20 units and 200,000 conflicts, with
+    // 220 units of the budget left, 20 and 200,000, where a bound by a
+    // build's, 10 and 100,000, would give those; with 5 left, the budget's
+    // 5, below the call's 20; at limits below a build's, 0.5 and 7, those;
+    // and with the budget gone, none, as no solve runs.
+    let raised = SolveLimits {
+        work: 20.0,
+        conflicts: 200_000,
+    };
+    assert_eq!(solve_parameters_of(220.0, 0.0, raised), Ok(Some(raised)));
+    assert_eq!(
+        solve_parameters_of(220.0, 215.0, raised),
+        Ok(Some(SolveLimits {
+            work: 5.0,
+            conflicts: 200_000
+        }))
+    );
+    let lowered = SolveLimits {
+        work: 0.5,
+        conflicts: 7,
+    };
+    assert_eq!(solve_parameters_of(220.0, 0.0, lowered), Ok(Some(lowered)));
+    assert_eq!(solve_parameters_of(220.0, 220.0, raised), Ok(None));
+}
+
+#[test]
+fn limits_that_bound_no_solve_are_refused() {
+    // A work limit that isn't positive and finite, which CP-SAT would
+    // refuse as a parameter, or read as no limit (inf), and conflicts that
+    // aren't positive: refused by each call before it solves, in absl's
+    // words of the value.
+    let arrays = apart();
+    for (work, conflicts, words) in [
+        (
+            0.0,
+            CONFLICT_LIMIT,
+            "the work limit 0 isn't positive and finite",
+        ),
+        (
+            -1.0,
+            CONFLICT_LIMIT,
+            "the work limit -1 isn't positive and finite",
+        ),
+        (
+            f64::NAN,
+            CONFLICT_LIMIT,
+            "the work limit nan isn't positive and finite",
+        ),
+        (
+            f64::INFINITY,
+            CONFLICT_LIMIT,
+            "the work limit inf isn't positive and finite",
+        ),
+        (WORK_LIMIT, 0, "the conflict limit 0 isn't positive"),
+        (WORK_LIMIT, -1, "the conflict limit -1 isn't positive"),
+    ] {
+        let limits = SolveLimits { work, conflicts };
+        assert_eq!(
+            failed(minimized_at(&arrays, &[(0, 1)], &[], 20.0, limits)),
+            words
+        );
+        assert_eq!(
+            failed(solved_at(&arrays, &[&[(0, 1)]], &[], &[], 20.0, limits)),
+            words
+        );
+        assert_eq!(failed(narrow(&arrays.rows(), 20.0, limits)), words);
+    }
+}
+
+#[test]
 fn a_hint_gives_the_same_optimum() {
     // 3<=x<=10 and y>=x+2 imply y>=5. The witness (3,5) attains
     // that lower bound. Hints (10,20) and (3,5) are both feasible;
@@ -304,7 +457,7 @@ fn arrays_that_disagree_are_refused() {
         columns: &[],
         costs: &[],
     };
-    let message = failed(minimize(&rows, &objective, &[], 20.0));
+    let message = failed(minimize(&rows, &objective, &[], 20.0, SolveLimits::DEFAULT));
     assert!(message.contains("different numbers of rows"), "{message}");
     let message = failed(minimized(&arrays, &[(5, 1)], &[], 20.0));
     assert!(message.contains("has no column 5"), "{message}");
@@ -332,14 +485,14 @@ fn levels_that_disagree_are_refused() {
         after_starts: &[0],
         after: &[],
     };
-    let message = failed(solve(&arrays.rows(), &levels, 20.0));
+    let message = failed(solve(&arrays.rows(), &levels, 20.0, SolveLimits::DEFAULT));
     assert!(!message.is_empty());
 }
 
 #[test]
 fn a_narrowing_of_a_row_without_terms_is_refused() {
     let arrays = rows(&[(&[(0, 1)], Some(0), None), (&[], Some(1), None)], 1, 0);
-    let message = failed(narrow(&arrays.rows(), 20.0));
+    let message = failed(narrow(&arrays.rows(), 20.0, SolveLimits::DEFAULT));
     assert!(!message.is_empty());
 }
 
@@ -383,14 +536,19 @@ fn no_exception_of_the_cs_leaves_a_call() {
         Some(raised.clone())
     );
     assert_eq!(
-        without_memory(|| narrow(&arrays.rows(), 20.0)).err(),
+        without_memory(|| narrow(&arrays.rows(), 20.0, SolveLimits::DEFAULT)).err(),
         Some(raised)
     );
     assert_eq!(
         minimized(&arrays, &[(0, 1)], &[], 20.0).unwrap().outcome,
         Outcome::Infeasible
     );
-    assert_eq!(narrow(&arrays.rows(), 20.0).unwrap().rows, [0, 1]);
+    assert_eq!(
+        narrow(&arrays.rows(), 20.0, SolveLimits::DEFAULT)
+            .unwrap()
+            .rows,
+        [0, 1]
+    );
 }
 
 #[test]
@@ -406,7 +564,7 @@ fn an_answer_that_holds_nothing_allocates_nothing() {
         (solution.outcome, solution.point.len()),
         (Outcome::Budget, 0)
     );
-    let conflict = without_memory(|| narrow(&arrays.rows(), 0.0)).unwrap();
+    let conflict = without_memory(|| narrow(&arrays.rows(), 0.0, SolveLimits::DEFAULT)).unwrap();
     assert_eq!(
         (conflict.outcome, conflict.rows.len()),
         (Outcome::Optimal, 0)
@@ -442,7 +600,7 @@ fn a_model_whose_search_climbed_a_domain_solves_at_once() {
     let solution = minimized(&arrays, &[], &[], 20.0).unwrap();
     assert_eq!(solution.outcome, Outcome::Optimal);
     assert!(solution.work < 0.01);
-    let conflict = narrow(&arrays.rows(), 20.0).unwrap();
+    let conflict = narrow(&arrays.rows(), 20.0, SolveLimits::DEFAULT).unwrap();
     assert_eq!(conflict.outcome, Outcome::Optimal);
     assert!(conflict.work < 0.01);
 }
@@ -620,7 +778,7 @@ fn a_conflict_is_the_rows_each_needed() {
         5,
         0,
     );
-    let conflict = narrow(&arrays.rows(), 20.0).unwrap();
+    let conflict = narrow(&arrays.rows(), 20.0, SolveLimits::DEFAULT).unwrap();
     assert_eq!(conflict.outcome, Outcome::Infeasible);
     assert_eq!(conflict.rows, [1, 2, 4]);
 }
@@ -639,7 +797,7 @@ fn a_narrowing_whose_trials_could_climb_a_domain_finishes() {
         5,
         0,
     );
-    let conflict = narrow(&arrays.rows(), 20.0).unwrap();
+    let conflict = narrow(&arrays.rows(), 20.0, SolveLimits::DEFAULT).unwrap();
     assert_eq!(conflict.outcome, Outcome::Infeasible);
     assert_eq!(conflict.rows, [0, 1, 2, 3, 4, 5]);
     assert!(conflict.work < 1.0);
@@ -648,13 +806,13 @@ fn a_narrowing_whose_trials_could_climb_a_domain_finishes() {
 #[test]
 fn rows_that_hold_are_no_conflict() {
     let arrays = rows(&[(&[(0, 1)], Some(0), None)], 1, 0);
-    let conflict = narrow(&arrays.rows(), 20.0).unwrap();
+    let conflict = narrow(&arrays.rows(), 20.0, SolveLimits::DEFAULT).unwrap();
     assert_eq!(conflict.outcome, Outcome::Optimal);
 }
 
 #[test]
 fn a_budget_that_is_gone_keeps_every_row() {
-    let conflict = narrow(&apart().rows(), 0.0).unwrap();
+    let conflict = narrow(&apart().rows(), 0.0, SolveLimits::DEFAULT).unwrap();
     assert_eq!(conflict.outcome, Outcome::Budget);
     assert_eq!(conflict.rows, [0, 1]);
 }
@@ -664,7 +822,7 @@ fn assumptions_hold_where_the_lp_solution_is_integral() {
     // The narrowing assumes a literal for each row; third_party/ortools'
     // lp_solution_assumptions.patch checks them where the LP solution is
     // integral.
-    let conflict = narrow(&apart().rows(), 20.0).unwrap();
+    let conflict = narrow(&apart().rows(), 20.0, SolveLimits::DEFAULT).unwrap();
     assert_eq!(conflict.outcome, Outcome::Infeasible);
     assert_eq!(conflict.rows, [0, 1]);
 }
@@ -710,7 +868,8 @@ fn every_solve_of_the_corpus_is_solved_as_recorded() {
             columns: &model.objective,
             costs: &model.costs,
         };
-        let solution = minimize(&rows, &objective, &model.hint, 20.0).unwrap();
+        let solution =
+            minimize(&rows, &objective, &model.hint, 20.0, SolveLimits::DEFAULT).unwrap();
         let verdict = model.verdict.as_known().expect("a known verdict");
         let outcome = match verdict {
             Verdict::OPTIMAL | Verdict::UNBOUNDED => Outcome::Optimal,
@@ -723,7 +882,7 @@ fn every_solve_of_the_corpus_is_solved_as_recorded() {
             // box is near its edge, which fails any space.
             Verdict::UNBOUNDED => assert!(solution.objective < -BOX / 2, "{at}"),
             Verdict::INFEASIBLE => {
-                let conflict = narrow(&rows, 20.0).unwrap();
+                let conflict = narrow(&rows, 20.0, SolveLimits::DEFAULT).unwrap();
                 assert_eq!(conflict.outcome, Outcome::Infeasible, "{at}");
                 assert_eq!(conflict.rows, model.conflict, "{at}");
             }
@@ -776,8 +935,9 @@ fn every_call_on_the_corpus_gives_what_was_recorded() {
             columns: &model.objective,
             costs: &model.costs,
         };
-        let solution = minimize(&rows, &objective, &model.hint, 20.0).unwrap();
-        let conflict = narrow(&rows, 20.0).unwrap();
+        let solution =
+            minimize(&rows, &objective, &model.hint, 20.0, SolveLimits::DEFAULT).unwrap();
+        let conflict = narrow(&rows, 20.0, SolveLimits::DEFAULT).unwrap();
         let found = [
             MetricExpectation {
                 layout: model.layout.clone(),

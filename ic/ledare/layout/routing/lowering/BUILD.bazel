@@ -477,6 +477,7 @@ py_test(
     srcs = ["metric_test.py"],
     deps = [
         ":lowering",
+        "//ic/ledare/layout:errors",
         "//ic/ledare/layout/routing:ir",
     ],
 )
@@ -937,10 +938,12 @@ rust_binary(
     deps = [
         ":lowering_rust_proto",
         ":messages_rust",
+        ":metric_rust",
         ":passes_rust",
         ":request_rust",
         ":trace_rust_proto",
         ":traces_rust",
+        "//ic/ledare/layout:python_format_rust",
         "@crates//:buffa",
     ],
 )
@@ -2406,6 +2409,7 @@ rust_test(
     deps = _REQUEST_TESTING_DEPS + [
         ":failures_rust",
         ":lowered_rows_rust",
+        ":metric_rust",
         ":passes_rust",
         ":results_rust",
         ":traces_rust",

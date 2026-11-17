@@ -204,6 +204,24 @@ fn a_recorder_keeps_metric_identity_calls_and_native_events() {
         asked.traced();
         assert!(asked.conflict().is_ok());
     }
+    // Each model event holds its metric's limits, which the recording of
+    // these bytes, made before a model held them, doesn't: each is a
+    // build's, the recorder's (`Recorder::new`), 10 units and 100,000
+    // conflicts a solve and 110 a metric, each double as its bits, taken
+    // out before the bytes compare.
+    let mut models = 0;
+    for event in &mut events {
+        if let Some(Kind::Model(model)) = &mut event.kind {
+            let held = model.limits.as_option().expect("a model's limits");
+            assert_eq!(
+                (held.work, held.conflicts, held.budget),
+                (10.0_f64.to_bits(), 100_000, 110.0_f64.to_bits())
+            );
+            model.limits = buffa::MessageField::none();
+            models += 1;
+        }
+    }
+    assert_eq!(models, 5);
     let found: Vec<String> = events
         .iter()
         .map(|e| {

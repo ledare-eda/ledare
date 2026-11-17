@@ -44,7 +44,12 @@ from ic.ledare.layout.routing.authoring import (
 )
 from ic.ledare.layout.routing.lowered import DrawnGraph, lower, objects_of
 from ic.ledare.layout.routing.lowering import Lack, Unproven
-from ic.ledare.layout.routing.lowering.metric import ConstraintError, Room, Unanchored
+from ic.ledare.layout.routing.lowering.metric import (
+    ConstraintError,
+    Room,
+    Unanchored,
+    named_like,
+)
 from ic.ledare.layout.routing.orders import SpatialOrder
 from ic.ledare.layout.routing.pictures import contacts, glyphs, statements
 from ic.ledare.layout.routing.pictures.naming import Names
@@ -577,9 +582,13 @@ def draw(layout: Layout, expansion: Expansion, native: NativeRows) -> Drawn:
             located = located.noted(held)
         raise _on_its_axis(checked, located) from None
     except Unanchored as error:
-        raise _unanchored(checked, error) from None
+        raise named_like(_unanchored(checked, error), error) from None
     except Unproven as error:
-        _crowded(checked, error.lacks, snapshot.pdk.name)
+        try:
+            _crowded(checked, error.lacks, snapshot.pdk.name)
+        except PictureError as crowded:
+            # In the lowering's failure's place, naming its limits.
+            raise named_like(crowded, error)
         raise
     layout.apply(lowered.routed)
     if top_to_bottom:

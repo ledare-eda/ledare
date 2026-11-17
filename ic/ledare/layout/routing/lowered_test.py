@@ -13,13 +13,18 @@ record built by hand with a word that its message's enum doesn't hold,
 refused as the request is encoded, in the message's words, and any other
 error of the encoding's escaping as it is; and each whole number of the
 request's past the 64 bits of its message refused as it is encoded, in
-words that name the field and its bound, and taken at them."""
+words that name the field and its bound, and taken at them. And the limits
+that the program solves at: none given on a build's path, a tool's as the
+program's flags, and named by a drawing and a failure as their results
+named them, a result that names none the program's fault."""
 
 from __future__ import annotations
 
+import inspect
 import os
 import signal
 import stat
+import subprocess
 import tempfile
 import unittest
 from collections.abc import Callable, Iterator
@@ -34,19 +39,31 @@ from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.errors import LayoutError
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.routing import graph as core
+from ic.ledare.layout.routing import lower as exported_lower
 from ic.ledare.layout.routing import lowered, segment_cases
 from ic.ledare.layout.routing.lowering import lowering_pb2, messages
-from ic.ledare.layout.routing.lowering.metric import Conflict, Fault, Row
+from ic.ledare.layout.routing.lowering.metric import (
+    Conflict,
+    Fault,
+    Row,
+)
 from ic.ledare.layout.routing.lowering.request import Drawing, Request, RoomRequest
 from ic.ledare.layout.routing.lowering.results import (
     Band,
     Clusters,
     Crossing,
     Decision,
+    Limits,
 )
 from ic.ledare.layout.routing.lowering.rows import Object, Rows
 from ic.ledare.layout.routing.orders import SpatialOrder
 from ic.ledare.pdk import pdk as pdks
+
+# A build's limits as a result names them: 10 units and 100,000 conflicts a
+# solve and 110 units a metric (decisions/authored_routing.md, "Budget the
+# metric solve's work in CP-SAT's deterministic time and its conflicts,
+# ...").
+_BUILDS = lowering_pb2.Limits(work=10.0, conflicts=100_000, budget=110.0)
 
 
 def _request() -> Request:
@@ -515,6 +532,66 @@ _PATHS: tuple[
 )
 
 
+@contextmanager
+def _flags() -> Iterator[list[list[str]]]:
+    """The program's arguments before its paths, ``-`` and ``-``, of each
+    request that the caller's side runs it on within it, in turn."""
+    run = subprocess.run
+    given: list[list[str]] = []
+
+    def recorded(argv: list[str], **options: Any) -> subprocess.CompletedProcess[bytes]:
+        given.append(list(argv[1:-2]))
+        return run(argv, **options)
+
+    with mock.patch.object(lowered.subprocess, "run", recorded):
+        yield given
+
+
+class LimitsTest(unittest.TestCase):
+    """The limits that the program solves at: a build's on every path of
+    this module's, which gives it no flag, and so no path that block code
+    can import takes limits (a tool's are tool_limits.py's, which
+    tool_limits_test holds); named by what a lowering gives
+    (`DrawnGraph.limits`) and raises (`limits_of`)."""
+
+    def test_no_function_here_takes_limits(self) -> None:
+        # Every function that the module defines, `lower`, which the
+        # routing package exports, and `apply_lowering` among them, takes
+        # no parameter of limits, so that block code, which can import
+        # this module, can't hand the program any: a request reaches it
+        # through `result_of`, given no flag, or a runner that its caller
+        # gives. One that kept a ``limits`` parameter, as `apply_lowering`
+        # did, would be named here.
+        taking = [
+            name
+            for name, value in vars(lowered).items()
+            if inspect.isfunction(value)
+            and value.__module__ == lowered.__name__
+            and any("limit" in p for p in inspect.signature(value).parameters)
+        ]
+        self.assertEqual(taking, [])
+        self.assertIn("apply_lowering", vars(lowered))
+
+    def test_a_builds_path_gives_the_program_no_limits(self) -> None:
+        # The routing package's `lower`, which block code reaches, as a
+        # picture's `draw` and authored routing lower: it gives the program
+        # no flag for the transition's one request (it has no native rows,
+        # so its first request draws), so that the program solves at a
+        # build's, which the drawing names. A path that gave a build's
+        # limits as flags would draw the same, its flags not none.
+        self.assertIs(exported_lower, lowered.lower)
+        fixture = segment_cases.prepare(pdks.load("gf180mcuD"), "transition")
+        with _flags() as given:
+            drawn = exported_lower(
+                fixture.layout.snapshot(),
+                segment_cases.program("transition"),
+                fixture.pins,
+                fixture.objects,
+            )
+        self.assertEqual(given, [[]])
+        self.assertEqual(drawn.limits, messages.limits_of_message(_BUILDS))
+
+
 class LoweredTest(unittest.TestCase):
     request: Request
 
@@ -534,13 +611,16 @@ class LoweredTest(unittest.TestCase):
 
     def test_a_result_that_its_messages_refuse_is_the_programs_fault(self) -> None:
         # A drawing with nothing of what a drawing holds, and a failure of
-        # no kind, each in the conversion's words.
+        # no kind, each in the conversion's words, which come before the
+        # limits that neither names, in the message's order; and no room
+        # that names no limits, as every result of the program's names them.
         for result, words in (
             (lowering_pb2.Result(drawn=lowering_pb2.Drawn()), "drawn.discovery: unset"),
             (
                 lowering_pb2.Result(failure=lowering_pb2.Failure()),
                 "failure: its failure is unset",
             ),
+            (lowering_pb2.Result(no_room=True), "result.limits: unset"),
         ):
             with (
                 self.subTest(words=words),
@@ -558,7 +638,10 @@ class LoweredTest(unittest.TestCase):
     ) -> None:
         for result, words in (
             (lowering_pb2.Result(), "the lowering wrote a result of no kind"),
-            (lowering_pb2.Result(no_room=True), "the first request gave no room"),
+            (
+                lowering_pb2.Result(no_room=True, limits=_BUILDS),
+                "the first request gave no room",
+            ),
         ):
             with (
                 self.subTest(words=words),
@@ -570,9 +653,14 @@ class LoweredTest(unittest.TestCase):
 
     def test_the_lowerings_failure_is_raised_in_its_own_class(self) -> None:
         # A refusal and a fault, as the lowering raised them, which the
-        # result holds: neither is the program's fault.
+        # result holds: neither is the program's fault. Each names the
+        # limits that its result names (`limits_of`), which the error that
+        # no result raised doesn't.
+        named = Limits(20.0, 200_000, 220.0)
         for error in (LayoutError("a refusal"), Fault("a fault of the solver")):
-            result = lowering_pb2.Result(failure=messages.failure_of(error))
+            result = lowering_pb2.Result(
+                failure=messages.failure_of(error), limits=messages.message_of(named)
+            )
             with (
                 self.subTest(error=type(error).__name__),
                 _program(result.SerializeToString()),
@@ -581,6 +669,8 @@ class LoweredTest(unittest.TestCase):
                 lowered.first(self.request)
             self.assertIs(type(raised.exception), type(error))
             self.assertEqual(str(raised.exception), str(error))
+            self.assertEqual(lowered.limits_of(raised.exception), named)
+            self.assertIsNone(lowered.limits_of(error))
 
     def test_each_exit_status_without_a_result(self) -> None:
         malformed = "lower: - is malformed: request.graph: unset"

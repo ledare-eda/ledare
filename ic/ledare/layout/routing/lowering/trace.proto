@@ -224,7 +224,8 @@ message OrderOption {
 // binaries of its choices (sorted) and its determined variables; and, apart
 // from them, the bits of the work that it carries in from the metric before
 // it, which `Constraints::settle` gives the metric that it builds, 0 for any
-// other metric, whether or not it is called.
+// other metric, whether or not it is called; and the limits that it is held
+// to, the request's, which the replay builds it again at.
 message Model {
   repeated string variables = 1;
   repeated Row rows = 2;
@@ -232,6 +233,17 @@ message Model {
   repeated string choices = 4;
   repeated Determined determined = 5;
   fixed64 work = 6;
+  Limits limits = 7;
+}
+
+// A metric's limits (the crate `metric`'s `Limits`): the bits of the
+// deterministic time that one solve may take, the conflicts that one solve
+// may take, and the bits of the deterministic time that its solves may take
+// in all.
+message Limits {
+  fixed64 work = 1;
+  int64 conflicts = 2;
+  fixed64 budget = 3;
 }
 
 message Determined {

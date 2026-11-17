@@ -376,7 +376,7 @@ fn the_rooms_solve_answers_its_conflicts_and_ends_at_any_other_failure() {
             Error::Refused("a refusal of the request".into()),
             Error::Fault(faulty.into()),
             Error::WorkLimit("a work limit".into()),
-            Error::OutOfBudget,
+            metric::out_of_budget(metric::BUDGET),
         ] {
             assert_eq!(
                 unsolved(failure.clone(), framed),

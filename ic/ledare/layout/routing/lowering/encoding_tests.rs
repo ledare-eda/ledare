@@ -5,7 +5,7 @@
 //! the budget run out written apart, and each refusal of its own kind; an
 //! order written of its own fields alone; and a conflict's factor of more
 //! than 4300 digits refused, in messages.py's words, of a conflict alone, a
-//! room's and a failure's.
+//! room's and a failure's; and the limits, each in its field.
 
 use buffa::{Message, MessageField};
 use geometry::Rect;
@@ -28,6 +28,17 @@ fn runfile(variable: &str) -> Vec<u8> {
 fn written<M: Message>(variable: &str) -> (M, Vec<u8>) {
     let bytes = runfile(variable);
     (M::decode_from_slice(&bytes).expect("it decodes"), bytes)
+}
+
+#[test]
+fn the_limits_are_written_each_in_its_field() {
+    // Three values, each its own, so that two written in each other's
+    // fields show.
+    let message = limits_message(20.0, 200_000, 220.0);
+    assert_eq!(
+        (message.work, message.conflicts, message.budget),
+        (20.0, 200_000, 220.0)
+    );
 }
 
 #[test]

@@ -37,7 +37,8 @@ pub mod graph_messages;
 pub mod rows_messages;
 
 pub use encoding::{
-    conflict_message, decision_message, drawn_message, failure_message, room_message,
+    conflict_message, decision_message, drawn_message, failure_message, limits_message,
+    room_message,
 };
 
 use std::collections::{BTreeSet, HashMap, HashSet};
