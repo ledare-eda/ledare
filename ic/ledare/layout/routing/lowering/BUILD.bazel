@@ -609,11 +609,11 @@ py_test(
         args = [
             pdk,
             "$(rlocationpath //tools/magic)",
-            "$(rlocationpath @eda//:netgen)",
+            "$(rlocationpath //tools/netgen)",
         ],
         data = [
             "//tools/magic",
-            "@eda//:netgen",
+            "//tools/netgen",
         ],
         main = "notch_check_test.py",
         deps = [
@@ -2708,7 +2708,7 @@ py_library(
         "testdata/drawing.txtpb",
         "testdata/rows.txtpb",
         "//tools/magic",
-        "@eda//:netgen",
+        "//tools/netgen",
     ],
     visibility = ["//ic/framework_tests:__pkg__"],
     deps = [

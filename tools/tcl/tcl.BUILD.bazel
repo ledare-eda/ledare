@@ -269,7 +269,7 @@ cc_library(
 # Tcl looks for its script library and packages in its install locations,
 # unless TCL_LIBRARY says otherwise. A Bazel build has no install locations,
 # so these name nothing that can exist rather than a place where a host
-# installation might be found; //tools/magic sets TCL_LIBRARY.
+# installation might be found; the Magic and netgen launchers set TCL_LIBRARY.
 _NOWHERE = "/nonexistent/tcl"
 
 cc_library(

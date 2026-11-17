@@ -1,0 +1,134 @@
+"""Native, headless build of R. Timothy Edwards' LVS netgen; see //tools/netgen.
+
+The sources follow base/Makefile and tcltk/Makefile. The upstream interpreter
+uses Tcl_Init/Tcl_Main and its extension includes only tcl.h, so neither Tk
+nor X11 is needed, as in upstream's Tcl-only configuration. All platform
+probe results there are unused by these sources; the configuration header
+records only the build choices and deterministic version information.
+"""
+
+load("@@//tools/netgen:defs.bzl", "netgen_binary")
+load("@bazel_skylib//rules:expand_template.bzl", "expand_template")
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+
+package(default_visibility = ["//visibility:private"])
+
+VERSION = "1.5"
+
+REVISION = "330"
+
+COMMIT = "9d93e4169a43132985be04dcc6ec0d2b4097d937"
+
+# The pin has K&R definitions and implicit declarations. Keep its C dialect;
+# warnings are upstream's to fix. Optimize as its makefiles do in fastbuild too.
+COPTS = [
+    "-O2",
+    "-std=gnu89",
+    "-w",
+    "-include",
+    "netgen_config.h",
+]
+
+expand_template(
+    name = "netgen_config_h",
+    out = "netgen_config.h",
+    substitutions = {
+        "@COMMIT@": COMMIT,
+        "@REVISION@": REVISION,
+        "@VERSION@": VERSION,
+    },
+    template = "@@//tools/netgen:netgen_config.h.in",
+)
+
+# Upstream resolves CAD_ROOT itself; substitute only its install-time tokens.
+# netgenexec sets the Tcl CAD_ROOT variable even with an explicit startup script.
+expand_template(
+    name = "netgen_tcl",
+    out = "tcltk/netgen.tcl",
+    substitutions = {
+        "SHDLIB_EXT": ".so",
+        "TCL_DIR": "/nonexistent/netgen/lib/netgen/tcl",
+    },
+    template = "tcltk/netgen.tcl.in",
+)
+
+cc_library(
+    name = "headers",
+    hdrs = glob(["base/*.h"]) + [":netgen_config_h"],
+    includes = [
+        ".",
+        "base",
+    ],
+)
+
+cc_library(
+    name = "modules",
+    srcs = [
+        "base/actel.c",
+        "base/actellib.c",
+        "base/anneal.c",
+        "base/bottomup.c",
+        "base/ccode.c",
+        "base/elaborate.c",
+        "base/embed.c",
+        "base/ext.c",
+        "base/flatten.c",
+        "base/greedy.c",
+        "base/hash.c",
+        "base/netcmp.c",
+        "base/netfile.c",
+        "base/netgen.c",
+        "base/ntk.c",
+        "base/objlist.c",
+        "base/pdutils.c",
+        "base/place.c",
+        "base/print.c",
+        "base/query.c",
+        "base/random.c",
+        "base/spice.c",
+        "base/timing.c",
+        "base/verilog.c",
+        "base/wombat.c",
+        "base/xilinx.c",
+        "base/xillib.c",
+        "tcltk/tclnetgen.c",
+    ],
+    copts = COPTS,
+    linkopts = ["-lm"],
+    local_defines = ["USE_TCL_STUBS"],
+    deps = [
+        ":headers",
+        "@tcl//:headers",
+    ],
+    alwayslink = True,
+)
+
+cc_binary(
+    name = "tclnetgen.so",
+    linkshared = True,
+    deps = [
+        ":modules",
+        "@tcl//:tclstub",
+    ],
+)
+
+cc_binary(
+    name = "netgenexec",
+    srcs = ["tcltk/netgenexec.c"],
+    copts = COPTS,
+    deps = [
+        ":headers",
+        "@tcl",
+    ],
+)
+
+netgen_binary(
+    name = "netgen",
+    netgenexec = ":netgenexec",
+    script = ":netgen_tcl",
+    tcl_init = "@tcl//:library/init.tcl",
+    tcl_library = ["@tcl//:library"],
+    tclnetgen = ":tclnetgen.so",
+    visibility = ["//visibility:public"],
+)

@@ -1,8 +1,8 @@
 # Tcl under Bazel
 
 Bazel builds [Tcl](https://www.tcl-lang.org/) 8.6 from its pinned source
-release, for [Magic](../magic/README.md), which runs in it. The Bazel Central
-Registry has no Tcl.
+release, for [Magic](../magic/README.md) and [netgen](../netgen/README.md),
+which run in it. The Bazel Central Registry has no Tcl.
 
 [`tcl.BUILD.bazel`](tcl.BUILD.bazel) builds the release tarball with Bazel's own
 C rules, as `unix/configure --disable-shared` builds it on Linux:

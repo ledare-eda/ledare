@@ -1851,43 +1851,45 @@ PDKs' model text with ngspice's own reader, ...". *Rejected:* a Python port of
 ngspice's reading rules; a second ngspice repository for the patch, which would
 compile ngspice twice.
 
-**netgen from a pinned conda package.** Fetched by Bazel, installed offline by a
-pinned micromamba. No container runtime needed. *Rejected:* Docker or rootless
-runc (needs user namespaces, large images); building netgen from source (not
-needed yet; with Tcl built for Magic, it would be a smaller job than Magic was).
+**netgen LVS is built from pinned source by native Bazel C rules, with Tcl and
+without Tk or X11.** `//tools/netgen` pins an upstream tagged revision and its
+archive's SHA-256; its README records the version and commit. The build
+migration and source upgrade are separate commits, so that review isolates
+toolchain changes from LVS behavior changes. Its `netgenexec` uses only
+`Tcl_Init` and `Tcl_Main`, and its extension only Tcl, as upstream's Tcl-only
+configuration does. The interpreter links the existing pinned `@tcl`, the
+extension its stub library. The C source lists follow upstream's makefiles; no
+source reads configure's platform-probe results, so a generated header supplies
+only the build choices, with the source commit as the build date. The launcher
+resolves its startup script, extension and Tcl library through runfiles, sets
+`CAD_ROOT` and `TCL_LIBRARY`, and passes the script explicitly for batch
+commands. Upstream resolves the extension through `CAD_ROOT`; only its
+template's install-time tokens are substituted, preserving its path selection
+and commands. Compiled install paths name nothing that can exist.
+`//tools/netgen:netgen_lvs_test` checks matching and mismatching circuits after
+copying the runtime elsewhere, including paths with spaces. See
+`tools/netgen/README.md`. *Rejected:* platform-specific binary packages
+(unavailable on some hosts, with a separate Tcl runtime and compiler libraries);
+upstream configure/make (host tools and unnecessary configure probes); combining
+the build migration with the source upgrade (obscures the cause of any LVS
+behavior change); a wall-clock build date (different output bytes for the same
+inputs).
 
 **Magic built from source, without Tk.** Magic's releases fix things that change
 Ledare's results: 8.3.679 corrected sidewall coupling, which open_pdks' tech
-files had double with older Magic, and conda-forge was still at 8.3.678.
-Building it also lets Ledare patch it. Ledare only runs Magic in batch mode
-(`-dnull`), so it is built as `configure --without-tk --without-x` builds it:
-Tcl only, no X11 libraries, and `magicdnull` as the interpreter. Tcl is built
-from source too (`//tools/tcl`): the Bazel Central Registry has none, and the
-conda package has no headers or stub library. As for ngspice, configure's checks
-run against Bazel's toolchain (`rules_cc_autoconf`). Moving to 8.3.685 left DRC
-results, LVS netlists and resistor networks unchanged for every block on both
-PDKs, and took 20 to 47 % off coupling capacitances: the inverter's post-layout
-delay fell by 4 to 5 %, and the StrongARM's decision time on GF180MCU from 1.04
-to 0.93 ns. *Rejected:* a version-bump PR to conda-forge's feedstock (a
-dependency on someone merging it, for every release, and no way to patch);
-linking against the conda environment's Tcl (it has no headers); building Tk and
-X11 (a GUI Ledare doesn't use).
-
-**The conda environment is relocated after installing, and is a Bazel input.**
-Conda writes the install path, which differs per machine, into scripts and
-binaries. The repository rule replaces it: scripts get an environment variable
-the tool wrappers set, binaries a shorter, nonexistent placeholder, padded with
-NULs to the string's length. netgen and Tcl take what they need from environment
-variables instead (`CAD_ROOT`, `TCL_LIBRARY`), and netgen's startup script is
-passed on its command line (so netgen runs only with `-batch`, not reading
-commands from stdin). The result is the same on every machine, so actions that
-use the tools can run remotely and share a cache. The wrappers find the
-environment in their runfiles. *Rejected:* calling the tools by absolute path,
-with the environment outside Bazel's inputs (no remote execution, no shared
-cache); baking the tools into a remote worker image at a fixed path (an image to
-maintain, and local and remote setups would differ); rewriting binaries to
-`/proc/self/fd/<n>`, a directory descriptor the wrapper keeps open (breaks when
-a program closes inherited descriptors).
+files had double with older Magic, while packaged builds lagged behind. Building
+it also lets Ledare patch it. Ledare only runs Magic in batch mode (`-dnull`),
+so it is built as `configure --without-tk --without-x` builds it: Tcl only, no
+X11 libraries, and `magicdnull` as the interpreter. Tcl is built from source too
+(`//tools/tcl`): the Bazel Central Registry has none, and Magic needs its
+headers and stub library. As for ngspice, configure's checks run against Bazel's
+toolchain (`rules_cc_autoconf`). Moving to 8.3.685 left DRC results, LVS
+netlists and resistor networks unchanged for every block on both PDKs, and took
+20 to 47 % off coupling capacitances: the inverter's post-layout delay fell by 4
+to 5 %, and the StrongARM's decision time on GF180MCU from 1.04 to 0.93 ns.
+*Rejected:* waiting for packaged releases (a dependency on someone else for
+every release, and no way to patch); linking against a binary Tcl runtime
+without headers or stubs; building Tk and X11 (a GUI Ledare doesn't use).
 
 **KLayout built from source by Bazel, without Qt, in opt mode.** For PDK DRC
 decks written for KLayout (GF180MCU's signoff deck). The decks are Ruby, so the
@@ -1900,13 +1902,12 @@ DRC engine even in a `fastbuild` or `dbg` build. See `tools/klayout/README.md`.
 *Rejected:* hardcoded `-O2` on KLayout's own sources (leaves expat and zlib
 unoptimized in `fastbuild`); `-c opt` for the whole repository (rebuilds
 unrelated tools); the `klayout` pip package (built without Ruby, so it cannot
-run the decks); conda packages (none on conda-forge; litex-hub's is 0.28.17 from
-2024, and the newest, 0.30.7 on a personal channel, is before the 0.30.9 that
-the GF180MCU deck wants for parallel runs); klayout.org's `.deb` and `.rpm`
-packages (need the host's Qt 5, Ruby and Python libraries); Nix or container
-images (need Nix or a container runtime on the host); building Ruby from source
-(its build bootstraps itself through a `miniruby`, which is a large Bazel port
-for no gain over a pinned prebuilt release).
+run the decks); third-party binary packages (the available releases were before
+the 0.30.9 that the GF180MCU deck wants for parallel runs); klayout.org's `.deb`
+and `.rpm` packages (need the host's Qt 5, Ruby and Python libraries); Nix or
+container images (need Nix or a container runtime on the host); building Ruby
+from source (its build bootstraps itself through a `miniruby`, which is a large
+Bazel port for no gain over a pinned prebuilt release).
 
 **Tools get the runfiles environment.** The wrappers of Magic, netgen and
 KLayout find their files in the runfiles. Tests set `RUNFILES_DIR`, but binaries
@@ -1965,7 +1966,10 @@ replaces the GDS's dates rather than reading them the same everywhere, and
 covers only Magic); patching Magic to read dates as UTC (`timegm`; a patch for
 what an environment variable does).
 
-**Linux only (for now).** netgen has no native macOS arm64 builds.
+**The whole repository currently targets Linux x86-64.** Native netgen removes
+its former binary-package restriction, but the Python wheel selection, Rust
+crate platforms and portable Ruby archive still target Linux x86-64. A native
+EDA tool build alone does not establish support for another host platform.
 
 **Throwaway code can skip type checking.** Scratch code is for exploring and is
 thrown away; type errors in it only slow that down. Targets tagged

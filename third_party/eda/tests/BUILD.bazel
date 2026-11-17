@@ -40,12 +40,12 @@ sh_test(
     srcs = ["magic_netgen_lvs_test.sh"],
     args = [
         "$(rootpath //tools/magic)",
-        "$(rootpath @eda//:netgen)",
+        "$(rootpath //tools/netgen)",
         "$(rootpath @sky130//:PDK_ROOT)",
     ],
     data = [
         "//tools/magic",
-        "@eda//:netgen",
+        "//tools/netgen",
         "@sky130//:PDK_ROOT",
         "@sky130//:sky130A",
     ],

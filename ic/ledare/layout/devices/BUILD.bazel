@@ -137,11 +137,11 @@ py_test(
         args = [
             pdk,
             "$(rlocationpath //tools/magic)",
-            "$(rlocationpath @eda//:netgen)",
+            "$(rlocationpath //tools/netgen)",
         ],
         data = [
             "//tools/magic",
-            "@eda//:netgen",
+            "//tools/netgen",
         ],
         main = "passives_check_test.py",
         deps = [

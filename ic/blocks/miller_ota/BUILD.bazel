@@ -283,13 +283,13 @@ py_binary(
         "--spec=ic.blocks.miller_ota.miller_ota_spec:MillerOtaSpec",
         "--layout=ic.blocks.miller_ota.miller_ota_layout:miller_ota_layout",
         "--magic=$(rlocationpath //tools/magic)",
-        "--netgen=$(rlocationpath @eda//:netgen)",
+        "--netgen=$(rlocationpath //tools/netgen)",
         "--klayout=$(rlocationpath //tools/klayout:strmrun)",
     ],
     data = [
         "//tools/klayout:strmrun",
         "//tools/magic",
-        "@eda//:netgen",
+        "//tools/netgen",
     ],
     deps = [
         ":miller_ota",

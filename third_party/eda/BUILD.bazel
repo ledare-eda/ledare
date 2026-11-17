@@ -1,4 +1,0 @@
-exports_files([
-    "eda.env.json",
-    "eda.lock.json",
-])
