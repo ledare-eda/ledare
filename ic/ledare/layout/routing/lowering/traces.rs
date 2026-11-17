@@ -210,7 +210,8 @@ pub fn conflict(conflict: &Conflict) -> trace::Conflict {
 }
 
 /// What a call of the metric failed with: its kind, its message, but a
-/// conflict's, which its fields render (left empty); for a constraint's
+/// conflict's and a work limit's, which their fields render (left empty,
+/// the work in the native calls' events); for a constraint's
 /// error (`Error::Constraint`), its kind where it holds no conflict, the
 /// constraint's reason, its lead and its conflict; for an unanchored or a
 /// box-dependent one, its names.

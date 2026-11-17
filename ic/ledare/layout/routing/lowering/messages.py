@@ -46,9 +46,10 @@ axes or edges aren't what its terms give (`metric.Row.axes`, `Row.edges`,
 cached properties that the message holds for its readers); a drawing's kept
 statement that is no spacing, width or statement of the same metal, or an
 order chosen or found that is no order; a failure whose kind, or an
-unproven's lacking, is unset; a conflict's failure that holds neither its
-kind nor a conflict, which its text would read; a program's result that
-names no limits; a conflict whose text can't
+unproven's lacking, or a work limit's limit, is unset; a work limit whose
+`out_of_budget` gainsays its limit, which picks its class; a conflict's
+failure that holds neither its kind nor a conflict, which its text would
+read; a program's result that names no limits; a conflict whose text can't
 be written, a failure's that its text describes or a room's that a text
 describes (`_check_text`): its factors' excess past a float's range in um,
 or a choice's binary that it numbers without its option's number; and an
@@ -79,10 +80,15 @@ from ic.ledare.layout.routing.graph_messages import held
 from ic.ledare.layout.routing.lowering import lowering_pb2, rows_messages
 from ic.ledare.layout.routing.lowering.failures import (
     By,
+    Call,
     Corner,
     Held,
     Lacking,
     Lead,
+    Limit,
+    Met,
+    Pass,
+    Spent,
     Undetermined,
     Unfilled,
     Unseparated,
@@ -218,6 +224,18 @@ _BY: dict[By, lowering_pb2.Unseparated.By] = {
     "bottom_plate": lowering_pb2.Unseparated.BOTTOM_PLATE,
     "spacing": lowering_pb2.Unseparated.SPACING,
     "array": lowering_pb2.Unseparated.ARRAY,
+}
+_PASSES: dict[Pass, lowering_pb2.Pass] = {
+    "single_cut": lowering_pb2.SINGLE_CUT,
+    "decide": lowering_pb2.DECIDE,
+    "draw": lowering_pb2.DRAW,
+    "room": lowering_pb2.ROOM,
+}
+_CALLS: dict[Call, lowering_pb2.Spent.Call] = {
+    "solve": lowering_pb2.Spent.SOLVE,
+    "minimum": lowering_pb2.Spent.MINIMUM,
+    "anchored": lowering_pb2.Spent.ANCHORED,
+    "narrow": lowering_pb2.Spent.NARROW,
 }
 # The failures that stay text, by their class, each exactly that class.
 _REFUSED: dict[type[LayoutError], lowering_pb2.Refused.Kind] = {
@@ -406,10 +424,7 @@ def failure_of(error: Exception) -> lowering_pb2.Failure:
     elif isinstance(error, Unproven):
         present(message.unproven, _unproven_message(error))
     elif isinstance(error, WorkLimit):
-        limit = lowering_pb2.WorkLimit(
-            text=str(error), out_of_budget=isinstance(error, OutOfBudget)
-        )
-        present(message.work_limit, limit)
+        present(message.work_limit, _work_limit_message(error))
     elif isinstance(error, LayoutError):
         refused = lowering_pb2.Refused(kind=_REFUSED[type(error)], text=str(error))
         present(message.refused, refused)
@@ -1484,8 +1499,7 @@ def _error_of(message: lowering_pb2.Failure, field: str) -> ValueError:
     if which == "unproven":
         return _unproven_of(message.unproven, f"{field}.unproven")
     if which == "work_limit":
-        limit = message.work_limit
-        return (OutOfBudget if limit.out_of_budget else WorkLimit)(limit.text)
+        return _work_limit_of(message.work_limit, f"{field}.work_limit")
     if which == "refused":
         refused = message.refused
         kind = value_of(_REFUSED, refused.kind, f"{field}.refused.kind")
@@ -1495,6 +1509,71 @@ def _error_of(message: lowering_pb2.Failure, field: str) -> ValueError:
         kind = value_of(_INVALID, invalid.kind, f"{field}.invalid.kind")
         return kind(invalid.text)
     raise ValueError(f"{field}: its failure is unset")
+
+
+def _work_limit_message(error: WorkLimit) -> lowering_pb2.WorkLimit:
+    """``error``'s record as its message: whether it is the budget's, of the
+    limit that it met, which the message holds beside it; what met it; the
+    limit, in its field of the oneof; the pass; and what each kind of the
+    calls spent, in its order."""
+    limit = error.limit
+    message = lowering_pb2.WorkLimit(
+        out_of_budget=limit.met == "budget",
+        what=error.what,
+        spent=[
+            lowering_pb2.Spent(
+                call=number_of(_CALLS, s.call, "call"), calls=s.calls, units=s.units
+            )
+            for s in error.spent
+        ],
+    )
+    # Its field's name, `pass`, is a keyword of Python's.
+    setattr(message, "pass", number_of(_PASSES, error.pass_, "pass"))
+    if limit.met == "work":
+        message.work = limit.value
+    elif limit.met == "conflicts":
+        message.conflicts = int(limit.value)
+    else:
+        message.budget = limit.value
+    return message
+
+
+# The limit that a work limit's message holds, by its field of the oneof,
+# as its words name it where `out_of_budget` gainsays it.
+_LIMITS: dict[str, tuple[Met, str]] = {
+    "work": ("work", "a solve's work limit"),
+    "conflicts": ("conflicts", "a solve's conflict limit"),
+    "budget": ("budget", "the budget"),
+}
+
+
+def _work_limit_of(message: lowering_pb2.WorkLimit, field: str) -> WorkLimit:
+    """The work limit that ``message`` holds, of its class (`WorkLimit.of`),
+    read in the order limit, out of budget, pass, spent: refused where its
+    limit is unset, where ``out_of_budget`` gainsays the limit, where its
+    pass or a call's kind is UNSPECIFIED or unknown, and where a kind of
+    call comes twice."""
+    which = message.WhichOneof("limit")
+    if which is None:
+        raise ValueError(f"{field}: its limit is unset")
+    met, said = _LIMITS[which]
+    if message.out_of_budget != (met == "budget"):
+        flag = "true" if message.out_of_budget else "false"
+        raise ValueError(f"{field}.out_of_budget: {flag}, but its limit is {said}")
+    limit = Limit(met, getattr(message, which))
+    pass_ = value_of(_PASSES, getattr(message, "pass"), f"{field}.pass")
+    spent = unique(
+        f"{field}.spent",
+        (_spent_of(s, f"{field}.spent[{i}]") for i, s in enumerate(message.spent)),
+    )
+    return WorkLimit.of(pass_, message.what, limit, tuple(spent.values()))
+
+
+def _spent_of(message: lowering_pb2.Spent, field: str) -> tuple[Call, Spent]:
+    """What one kind of calls spent, by its kind: refused where the kind is
+    UNSPECIFIED or unknown."""
+    call = value_of(_CALLS, message.call, f"{field}.call")
+    return call, Spent(call, message.calls, message.units)
 
 
 def _constraint_unheld(error: ConstraintError) -> str:

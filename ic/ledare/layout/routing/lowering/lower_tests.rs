@@ -498,16 +498,19 @@ fn a_result_names_the_limits_that_it_was_solved_at() {
 
 #[test]
 fn the_flags_hold_the_requests_solves_to_their_limits() {
+    use lowering::__buffa::oneof::work_limit::Limit as L;
     // The wire run to the cell's edge (`reaching_request`), whose solves
     // are the metric's, which it draws at a build's limits; at a budget of
     // 1e-9 units, a nanosecond of CP-SAT's reckoning of its work, less than
     // loading a model takes (cpsat_tests'
-    // `each_call_stops_at_its_own_work_limit`), its first solve runs out of
-    // the budget, below a build's work limit, and the failure names the
-    // budget at its value, the shortest decimal that reads back as it; at a
-    // work limit of 1e-9 and a build's budget, the first solve meets its
-    // work limit, named so. A program that lowered at a build's limits
-    // whatever its flags would draw the wire.
+    // `each_call_stops_at_its_own_work_limit`), its first solve, its
+    // single-cut pass's, runs out of the budget, below a build's work
+    // limit, and the failure names the budget at its value, which no one
+    // solve meets alone; at a work limit of 1e-9 and a build's budget, the
+    // first solve meets its work limit at its first level, the wire
+    // length, as the single-cut pass's solve gives no levels before its
+    // objective. A program that lowered at a build's limits whatever its
+    // flags would draw the wire.
     let here = directory("held");
     let wire = lowering::LoweringRequest {
         request: Some(Kind::First(Box::new(reaching_request()))),
@@ -529,21 +532,30 @@ fn the_flags_hold_the_requests_solves_to_their_limits() {
         else {
             panic!("{flag}: a work limit: {failure:?}");
         };
-        (limit.out_of_budget, limit.text.clone())
+        (
+            limit.out_of_budget,
+            limit.what.clone(),
+            limit.limit.clone(),
+            limit.r#pass.as_known(),
+        )
     };
     assert_eq!(
         limit("--budget=1e-9"),
         (
             true,
-            "the metric solve exceeded its budget of 0.000000001 of CP-SAT's deterministic units"
-                .into()
+            String::new(),
+            Some(L::Budget(1e-9)),
+            Some(lowering::Pass::SINGLE_CUT)
         )
     );
-    let (out_of_budget, text) = limit("--work-limit=1e-9");
-    assert!(!out_of_budget);
-    assert!(
-        text.contains(" reached its work limit, 0.000000001 of CP-SAT's deterministic units: "),
-        "{text}"
+    assert_eq!(
+        limit("--work-limit=1e-9"),
+        (
+            false,
+            "the wire length".into(),
+            Some(L::Work(1e-9)),
+            Some(lowering::Pass::SINGLE_CUT)
+        )
     );
 }
 

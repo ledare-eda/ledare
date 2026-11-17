@@ -375,8 +375,16 @@ fn the_rooms_solve_answers_its_conflicts_and_ends_at_any_other_failure() {
             error.clone(),
             Error::Refused("a refusal of the request".into()),
             Error::Fault(faulty.into()),
-            Error::WorkLimit("a work limit".into()),
-            metric::out_of_budget(metric::BUDGET),
+            Error::WorkLimit(Box::new(metric::Limited {
+                what: "the wire length".into(),
+                limit: metric::Limit::Work(10.0),
+                spent: Vec::new(),
+            })),
+            Error::OutOfBudget(Box::new(metric::Limited {
+                what: String::new(),
+                limit: metric::Limit::Budget(metric::BUDGET),
+                spent: Vec::new(),
+            })),
         ] {
             assert_eq!(
                 unsolved(failure.clone(), framed),

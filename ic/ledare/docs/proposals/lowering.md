@@ -739,7 +739,12 @@ the loop did, and its goldens move with it.
     The 59 layouts draw in 647.2 s of CPU, against main's 645.9.
 
 06. **Reporting and pinning.** The lowering reports the value of each open
-    choice; a command states them in the layout file.
+    choice; a command states them in the layout file. Status: a failure at a
+    limit on the metric's work names what spent it, the pass whose metric met
+    it, the limit at its value and each kind of the metric's calls of CP-SAT
+    with their calls and units (lowering.proto's `WorkLimit`;
+    decisions/authored_routing.md, "Budget the metric solve's work in CP-SAT's
+    deterministic time and its conflicts, ...").
 
 07. **The lockfile, only if a block needs it:** its format (textproto), the
     search, the update, the check that it still works. Steps 1 to 6 are built

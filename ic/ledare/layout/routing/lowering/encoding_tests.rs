@@ -154,26 +154,95 @@ fn failure_written(failure: &Failure) -> lowering::__buffa::oneof::failure::Fail
 #[test]
 fn a_work_limit_and_the_budget_run_out_are_written_apart() {
     use lowering::__buffa::oneof::failure::Failure as F;
-    // lowering.proto's WorkLimit: a solve that reached its work limit, or
-    // the metric's budget run out, `out_of_budget`, each with its text as
-    // given. The flag is the failure's own, so the two failures write the
-    // two flags: a flag written as a constant, either way, writes one of
-    // them wrongly. The texts differ, so a text taken from the other
-    // failure shows too.
-    let limit = "the metric solve of x reached its work limit";
-    let budget = "the metric solve exceeded its budget of 110 of CP-SAT's deterministic units";
-    for (text, out_of_budget) in [(limit, false), (budget, true)] {
+    use lowering::__buffa::oneof::work_limit::Limit as L;
+    // lowering.proto's WorkLimit: a solve that met its work limit or its
+    // conflict limit, or the metric's budget run out, each limit in its own
+    // field of the oneof at its value, `out_of_budget` the budget's alone;
+    // the pass, a different one each; what met it; and the calls' spent
+    // work, each kind in its order, its calls and its units. The work
+    // limit and the budget are both doubles, 10 and 110, so that the one
+    // written in the other's field shows; a flag written as a constant,
+    // either way, writes one of the three wrongly; and the minimum's three
+    // calls and 0.75 units, written in each other's fields or after the
+    // narrowing's one call, show.
+    let spent = vec![
+        work::Spent {
+            call: Call::Minimum,
+            calls: 3,
+            units: 0.75,
+        },
+        work::Spent {
+            call: Call::Narrow,
+            calls: 1,
+            units: 1.5,
+        },
+    ];
+    for (pass, what, limit, written_pass, written_limit, out_of_budget) in [
+        (
+            Pass::SingleCut,
+            "the minimum of b - a",
+            Limit::Work(10.0),
+            lowering::Pass::SINGLE_CUT,
+            L::Work(10.0),
+            false,
+        ),
+        (
+            Pass::Decide,
+            "the tie-break for a",
+            Limit::Conflicts(100_000),
+            lowering::Pass::DECIDE,
+            L::Conflicts(100_000),
+            false,
+        ),
+        (
+            Pass::Draw,
+            "",
+            Limit::Budget(110.0),
+            lowering::Pass::DRAW,
+            L::Budget(110.0),
+            true,
+        ),
+        (
+            Pass::Room,
+            "",
+            Limit::Budget(110.0),
+            lowering::Pass::ROOM,
+            L::Budget(110.0),
+            true,
+        ),
+    ] {
         let failure = Failure::WorkLimit {
-            text: text.into(),
-            out_of_budget,
+            pass,
+            limited: Limited {
+                what: what.into(),
+                limit,
+                spent: spent.clone(),
+            },
         };
         let F::WorkLimit(written) = failure_written(&failure) else {
             panic!("a work limit: {failure:?}");
         };
         assert_eq!(
-            (written.text.as_str(), written.out_of_budget),
-            (text, out_of_budget),
+            (
+                written.out_of_budget,
+                written.what.as_str(),
+                written.limit.clone(),
+                written.r#pass.as_known(),
+            ),
+            (out_of_budget, what, Some(written_limit), Some(written_pass)),
             "{failure:?}"
+        );
+        let calls: Vec<_> = written
+            .spent
+            .iter()
+            .map(|s| (s.call.as_known(), s.calls, s.units))
+            .collect();
+        assert_eq!(
+            calls,
+            [
+                (Some(lowering::spent::Call::MINIMUM), 3, 0.75),
+                (Some(lowering::spent::Call::NARROW), 1, 1.5),
+            ]
         );
     }
 }

@@ -307,10 +307,11 @@ message Anchored {
 }
 
 // What a call failed with (the crate `metric`'s `Error`): its kind, and its
-// message, empty for a conflict, whose fields render it (metric.py's
-// `Conflict.describe`); for a constraint's error, its kind where it has no
-// conflict, the constraint's reason, its lead, its notes and its conflict;
-// for an unanchored or a box-dependent one, its names.
+// message, empty for a conflict and a work limit, whose fields render them
+// (metric.py's `Conflict.describe`, failures.py's `work_limit`), a work
+// limit's spent work in the native calls' events; for a constraint's error,
+// its kind where it has no conflict, the constraint's reason, its lead, its
+// notes and its conflict; for an unanchored or a box-dependent one, its names.
 message Failure {
   enum Kind {
     KIND_UNSPECIFIED = 0;

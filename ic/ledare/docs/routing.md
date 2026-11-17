@@ -1303,7 +1303,17 @@ no failure of a lowering's, and the pass that draws meets one of the request's
 own values, as a layer's least width past the decks' 32 bits; a room's request
 proves nothing either. Narrowing an infeasible solve's rows to a conflict shares
 the budget, and checks the sum that a conflict without binaries reports in exact
-arithmetic.
+arithmetic. A solve that meets a limit raises `metric.WorkLimit`, an
+`OutOfBudget` where the limit is the budget, which holds what spent the work:
+the pass whose metric met it (`pass_`, `"single_cut"`, `"decide"`, `"draw"` or
+`"room"`), the level or the query whose solve met a solve's limit (`what`), the
+limit at its value (`limit`, `failures.Limit`) and what each kind of the
+metric's calls of CP-SAT spent, the work that the metric carried in from those
+before it among it (`spent`, `failures.Spent`: solves, clearance queries, points
+within half the box and conflicts' narrowings, each with its calls and units).
+Its words say the same, as "the decide pass's metric solve exceeded its budget
+of 110 of CP-SAT's deterministic units: its 2 solves spent 3.8 of them and its
+515 clearance queries 106.2".
 
 Straight-run normalization permits collinear splits, branches and intermediate
 vias without independently enforcing minimum area on every syntactic segment. A

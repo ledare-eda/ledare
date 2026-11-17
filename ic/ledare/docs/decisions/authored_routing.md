@@ -701,7 +701,11 @@ were made stay text.** As records:
   its lead and a client's notes;
 - what the proof lacks between two shapes (`Corner`, `Unfilled`, `Unseparated`),
   and how many more pairs lack one;
-- why a room's gaps couldn't be determined or the room found.
+- why a room's gaps couldn't be determined or the room found;
+- a work limit's pass, the level or the query whose solve met a solve's limit,
+  the limit that it met at its value, and what each kind of the metric's calls
+  of CP-SAT spent (lowering.proto's `WorkLimit`, `Pass` and `Spent`; "Budget the
+  metric solve's work in CP-SAT's deterministic time and its conflicts, ...").
 
 A conflict's description and a room's are their own `describe`, of their fields.
 So these words are one module's, failures.py's, on the caller's side: the
@@ -732,17 +736,35 @@ What stays text, and why:
   calling a request's error a bug loses its refusal at the process boundary.
 - **A conflict's `stopped`.** It is one of three constant phrases, set where the
   narrowing stops: the budget's, the work limit's and the conflict limit's.
-- **The work limit's texts and the faults'.** They are composed at their raises,
-  of values that the failure doesn't keep, and a reader needs no more of them
-  than whether they are a fault, not the request's, which their class says: a
-  fault of the solver's or of the lowering's own is a `Fault`, a refusal of the
-  request a `LayoutError`, and a failure's message gives which (`Refused`'s
-  kind).
+- **The faults' texts.** They are composed at their raises, of values that the
+  failure doesn't keep, and a reader needs no more of them than whether they are
+  a fault, not the request's, which their class says: a fault of the solver's or
+  of the lowering's own is a `Fault`, a refusal of the request a `LayoutError`,
+  and a failure's message gives which (`Refused`'s kind).
+
+A work limit is a record because what it holds is what its readers act on: a
+designer states the choices of the pass whose calls spent the work, a tool
+raises the limit that it met, and Stick's draw report tells the budget from a
+solve's limit. Its limit is the oneof of the three, each in the type in which
+`Limits` holds it, as a solve's conflict limit, a whole number to 2^63 - 1, is
+none that a double holds, and its words name the limit that it met, of the
+three, at its value. `out_of_budget`, which the limit gives, stays beside it for
+the readers that tell the two apart by it, and the way back refuses one that the
+limit gainsays; the limit picks the class that the failure is raised again of,
+an `OutOfBudget` for the budget. A metric's trace holds a work limit by its
+kind, its message empty as a conflict's is, its calls' work in the native calls'
+events.
 
 *Rejected:* each refusal a template of a table (some 700 lines to give structure
 to text that no caller parses); the words composed where the failures are
 raised, as before (a port would have to find each composition and reproduce it
-in place).
+in place); a work limit's words composed by the lowering beside its record (two
+renderings of the limit's value and the calls' work, in two languages, which
+could disagree), or alone, longer (a reader would parse the work out of them);
+its limit one double (it can't tell a solve's work limit from its conflict
+limit, nor hold a conflict limit past 2^53), or the whole `Limits` with which of
+the three it met (a copy of the result's `limits`, which the failure raised
+again names already, `limits_of`).
 
 **The lowering's input, the IR and the statements, and its definition of
 optimality are a stable contract with the blocks, which changes only by a
@@ -1822,33 +1844,33 @@ deterministic time can misaccount: without presolve, its search tried a free
 column's values from the box's bottom one conflict at a time, and counted about
 5e-7 units a conflict (third_party/ortools/README.md); presolve solves that
 model at once, and the conflict limit stopped such a search in about 11 s of
-CPU. A `Constraints` carries its metric's work on to the next one (`settle`). A
-limit is no target for a block's lowering to fit: it is set at about twice the
-most that every block's layout measured, and a block whose solve needs more
-states some of its choices, as the error says. With the vias' rooms, the rows'
-gaps and the orders in one solve (step 3 of proposals/lowering.md), the most
-that a metric's solves took in all, on the 59 layouts, was the current DAC's
-decide pass on gf180mcuD, 44.2 units, 22.9 on sky130A, and under 7 everywhere
-else; the most that one solve took was 1.23 units, a run of 24 binary ties ("The
-metric solve breaks its ties in the graph's order"). With the pads' line ends
-and the connections counted by the rooms, the current DAC's decide pass on
-gf180mcuD took 53.2 units, 22.0 on sky130A, and every other layout's lowering
-under 6 in all: the basis on which the budget was set, 110 units, 2.07 times
-that most; the 20 before fit no decide pass of the current DAC's, which with
-each binary tie a solve of its own took 291.5 units. At OR-Tools 0ea2bb6cf,
-measured per call of the native solver rather than per metric in all, which
-wasn't measured again, the largest call of the 59 layouts' takes 17.8 units, the
-current DAC's on gf180mcuD, its levels in all, and of the tests' 17.9, 6.2 and
-6.1 times below the budget. Every limit's failure propagates
-(`metric.WorkLimit`): nothing recovers from it by drawing other geometry, as the
-second cuts' recovery did before step 3, and the layout states choices where it
-says so. The 60 CPU-second and 300 wall-second budgets that these replace
-counted time, which depended on the machine and its load: a parallel run of the
-repository exhausted a 30-second wall limit, and then a 30 CPU-second one, on
-nominal geometry. A golden test of many size variants selects a larger Bazel
-test size and shards (`layout_golden_test`'s `size` and `shard_count`, as
-`ic/framework_tests`' do); the blocks' goldens, of their parameters only, are
-small.
+CPU. A `Constraints` carries its metric's work on to the next one (`settle`),
+with what each kind of its calls spent. A limit is no target for a block's
+lowering to fit: it is set at about twice the most that every block's layout
+measured, and a block whose solve needs more states some of its choices, as the
+error says. With the vias' rooms, the rows' gaps and the orders in one solve
+(step 3 of proposals/lowering.md), the most that a metric's solves took in all,
+on the 59 layouts, was the current DAC's decide pass on gf180mcuD, 44.2 units,
+22.9 on sky130A, and under 7 everywhere else; the most that one solve took was
+1.23 units, a run of 24 binary ties ("The metric solve breaks its ties in the
+graph's order"). With the pads' line ends and the connections counted by the
+rooms, the current DAC's decide pass on gf180mcuD took 53.2 units, 22.0 on
+sky130A, and every other layout's lowering under 6 in all: the basis on which
+the budget was set, 110 units, 2.07 times that most; the 20 before fit no decide
+pass of the current DAC's, which with each binary tie a solve of its own took
+291.5 units. At OR-Tools 0ea2bb6cf, measured per call of the native solver
+rather than per metric in all, which wasn't measured again, the largest call of
+the 59 layouts' takes 17.8 units, the current DAC's on gf180mcuD, its levels in
+all, and of the tests' 17.9, 6.2 and 6.1 times below the budget. Every limit's
+failure propagates (`metric.WorkLimit`): nothing recovers from it by drawing
+other geometry, as the second cuts' recovery did before step 3, and the layout
+states choices where it says so. The 60 CPU-second and 300 wall-second budgets
+that these replace counted time, which depended on the machine and its load: a
+parallel run of the repository exhausted a 30-second wall limit, and then a 30
+CPU-second one, on nominal geometry. A golden test of many size variants selects
+a larger Bazel test size and shards (`layout_golden_test`'s `size` and
+`shard_count`, as `ic/framework_tests`' do); the blocks' goldens, of their
+parameters only, are small.
 
 The three are one value, `Limits` (metric.rs), which the program `lower` takes
 from its flags, `--work-limit`, `--conflict-limit` and `--budget`, a build's
@@ -1880,11 +1902,22 @@ failure did (`named_like`), and so does every metric's trace (trace.proto's
 never taken for a build's. A failure names the limit that it met at its value: a
 solve's work limit, a solve's conflict limit where the stopped solve took as
 many conflicts, or the budget, each the shortest decimal that reads back as it
-(10 and 110 at a build's). A limit below a build's is a limit as well, a quicker
-answer that proves less, as a limit is a guard: a tool may ask for one, and its
-result says so. A flag's value that isn't a limit (a work limit or budget that
-isn't a positive, finite double, a conflict limit that isn't a whole number from
-1 to 2^63 - 1) is a wrong command line, exit 2.
+(10 and 110 at a build's). It names too what spent the work, so that a designer
+knows which choices to state and a tool which limit to raise: the pass whose
+metric met it, the level or the query whose solve met a solve's limit, and the
+calls of CP-SAT of the metric's chain (`Constraints::settle` carries it from one
+metric to the next), by their kind, solves, clearance queries, points within
+half the box and conflicts' narrowings, each with how many called it and the
+units that they took, the stopped call's among them (lowering.proto's
+`WorkLimit`, `Pass` and `Spent`; "A lowering's failure holds as records ...").
+The metric adds up its calls' work by kind as it adds up its work (the crate
+`work`), and the entry names the pass, which the metric doesn't know: a room's
+request's builds and solves are the room's, whichever pass they make again. A
+limit below a build's is a limit as well, a quicker answer that proves less, as
+a limit is a guard: a tool may ask for one, and its result says so. A flag's
+value that isn't a limit (a work limit or budget that isn't a positive, finite
+double, a conflict limit that isn't a whole number from 1 to 2^63 - 1) is a
+wrong command line, exit 2.
 
 *Rejected:* budgets of CPU or wall-clock time (above); a limit set as a target,
 at the most that a layout needs (the next layout to need more would fail where
@@ -1903,7 +1936,12 @@ would take it from wherever it ran, which the build can't see, and the result
 wouldn't name it); refusing a limit below a build's (a guard set lower still
 guards, and a tool's quicker answer names its limits); words that quote the
 constants (a tool's raised limit would be misnamed, and a solve that met its
-conflict limit would be said to have met its work limit).
+conflict limit would be said to have met its work limit); a failure that names
+the limit alone (a budget that a proof's hundreds of clearance queries spent
+reads as one that the solve spent, whose choices a designer would state in
+vain); the calls' work in a trace alone (a build writes none, and the failure is
+what a designer and a tool read); the work by call rather than by kind (a
+proof's hundreds of queries, where a count and a sum say which kind spent it).
 
 **The metric solve runs CP-SAT, OR-Tools' solver, at a pinned commit of its
 main, behind a native boundary: C++ builds each model from arrays that the

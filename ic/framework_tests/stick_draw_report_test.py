@@ -23,6 +23,7 @@ from google.protobuf import text_format
 from ic.framework_tests import stick_draw_report as report
 from ic.framework_tests.stick_layouts import LoweringOverrun
 from ic.ledare.layout.errors import LayoutError
+from ic.ledare.layout.routing.lowering.failures import Limit
 from ic.ledare.layout.routing.lowering.metric import (
     Fault,
     OutOfBudget,
@@ -44,8 +45,11 @@ UNDRAWN: set[tuple[str, str]] = set()
 class FailureKindTest(unittest.TestCase):
     def test_each_failure_is_of_the_lowerings_kind(self) -> None:
         cases: list[tuple[BaseException | None, int]] = [
-            (WorkLimit("the solve's work limit"), pb.WORK_LIMIT),
-            (OutOfBudget("the budget"), pb.OUT_OF_BUDGET),
+            (
+                WorkLimit("decide", "the wire length", Limit("work", 10.0), ()),
+                pb.WORK_LIMIT,
+            ),
+            (OutOfBudget("decide", "", Limit("budget", 110.0), ()), pb.OUT_OF_BUDGET),
             (LayoutError("a statement refused"), pb.REFUSED),
             (UnspecifiedGeometry("undetermined"), pb.UNDETERMINED),
             (Fault("the solver's"), pb.FAULT),

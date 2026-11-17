@@ -36,6 +36,7 @@ use results::{
 use shapes::{Edge, Shape};
 use statements_rust_proto::ledare as statement_messages;
 use statements_rust_proto::ledare::__buffa::oneof::statement::Kind as StatementKind;
+use work::{Call, Limit, Limited, Pass};
 
 /// The limits that a request's solves were held to as their message
 /// (`limits_message`): the deterministic time that one solve may take,
@@ -324,14 +325,9 @@ pub fn failure_message(failure: &Failure) -> Result<lowering::Failure, String> {
         })),
         Failure::BoxDependent(names) => F::BoxDependent(Box::new(names_message(names))),
         Failure::Unproven(u) => F::Unproven(Box::new(unproven_message(u))),
-        Failure::WorkLimit {
-            text,
-            out_of_budget,
-        } => F::WorkLimit(Box::new(lowering::WorkLimit {
-            text: text.clone(),
-            out_of_budget: *out_of_budget,
-            ..Default::default()
-        })),
+        Failure::WorkLimit { pass, limited } => {
+            F::WorkLimit(Box::new(work_limit_message(*pass, limited)))
+        }
         Failure::Refused { kind, text } => F::Refused(Box::new(lowering::Refused {
             kind: EnumValue::from(match kind {
                 RefusedKind::Request => refused::Kind::REQUEST,
@@ -354,6 +350,45 @@ pub fn failure_message(failure: &Failure) -> Result<lowering::Failure, String> {
         failure: Some(which),
         ..Default::default()
     })
+}
+
+/// A work limit as its message (`_work_limit_message`): whether it is the
+/// budget's, of the limit that it met, which it holds beside it; what met
+/// it; the limit, in its field of the oneof; the pass; and what the calls
+/// spent, in its order.
+fn work_limit_message(pass: Pass, limited: &Limited) -> lowering::WorkLimit {
+    use lowering::__buffa::oneof::work_limit::Limit as L;
+    lowering::WorkLimit {
+        out_of_budget: limited.out_of_budget(),
+        what: limited.what.clone(),
+        limit: Some(match limited.limit {
+            Limit::Work(units) => L::Work(units),
+            Limit::Conflicts(conflicts) => L::Conflicts(conflicts),
+            Limit::Budget(units) => L::Budget(units),
+        }),
+        r#pass: EnumValue::from(match pass {
+            Pass::SingleCut => lowering::Pass::SINGLE_CUT,
+            Pass::Decide => lowering::Pass::DECIDE,
+            Pass::Draw => lowering::Pass::DRAW,
+            Pass::Room => lowering::Pass::ROOM,
+        }),
+        spent: limited
+            .spent
+            .iter()
+            .map(|s| lowering::Spent {
+                call: EnumValue::from(match s.call {
+                    Call::Solve => lowering::spent::Call::SOLVE,
+                    Call::Minimum => lowering::spent::Call::MINIMUM,
+                    Call::Anchored => lowering::spent::Call::ANCHORED,
+                    Call::Narrow => lowering::spent::Call::NARROW,
+                }),
+                calls: s.calls,
+                units: s.units,
+                ..Default::default()
+            })
+            .collect(),
+        ..Default::default()
+    }
 }
 
 /// A ConstraintError as its message (`_constraint_failure_message`).

@@ -846,6 +846,7 @@ rust_library(
         ":certificates_rust",
         ":conflicts_rust",
         ":cpsat_rust",
+        ":work_rust",
         "//ic/ledare/layout:python_format_rust",
         "@crates//:num-bigint",
         "@crates//:sha2",
@@ -1070,6 +1071,7 @@ rust_test(
     tags = ["manual"],
     target_compatible_with = NATIVE,
     visibility = ["//visibility:private"],
+    deps = [":work_rust"],
 )
 
 native_test(
@@ -1993,6 +1995,7 @@ rust_test(
         ":cpsat_rust",
         ":passes_rust",
         ":via_choices_rust",
+        ":work_rust",
         "//ic/ledare:parameters_rust_proto",
     ],
 )
@@ -2043,6 +2046,7 @@ rust_library(
         ":shapes_rust",
         ":traces_rust",
         ":via_choices_rust",
+        ":work_rust",
         "//ic/ledare/layout:geometry_rust",
         "//ic/ledare/layout:python_format_rust",
         "//ic/ledare/layout:tech_rust",
@@ -2064,6 +2068,7 @@ rust_test(
     visibility = ["//visibility:private"],
     deps = _REQUEST_TESTING_DEPS + [
         ":conflicts_rust",
+        ":cpsat_rust",
         ":trace_rust_proto",
     ],
 )
@@ -2861,6 +2866,7 @@ rust_library(
         ":request_rust",
         ":results_rust",
         ":shapes_rust",
+        ":work_rust",
         "//ic/ledare/circuit:circuit_rust_proto",
         "//ic/ledare/layout:cell_rust_proto",
         "//ic/ledare/layout:geometry_rust",
@@ -3018,6 +3024,30 @@ rust_test(
     crate = ":conflicts_rust",
 )
 
+# The work of the lowering's metric solves as plain data: a lowering's
+# passes, the kinds of a metric's calls of the native solver, what each kind
+# spent and a metric solve that met a limit on its work, the crate `work`,
+# which `metric` adds up its calls' work in and which links no OR-Tools.
+rust_library(
+    name = "work_rust",
+    srcs = [
+        "work.rs",
+        "work_tests.rs",
+    ],
+    crate_name = "work",
+    visibility = ["//visibility:private"],
+)
+
+# What a record of a metric's work holds of its calls.
+rust_test(
+    name = "work_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":work_rust",
+)
+
 # The lowering's failures as values: what a request's result holds where
 # the lowering failed, as records what its passes composed as words, which
 # failures.py renders, and as text what it carries from where it was made
@@ -3031,6 +3061,7 @@ rust_library(
     deps = [
         ":conflicts_rust",
         ":results_rust",
+        ":work_rust",
         "//ic/ledare/layout/routing:graph_rust_proto",
     ],
 )

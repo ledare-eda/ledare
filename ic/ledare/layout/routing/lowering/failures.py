@@ -3,15 +3,18 @@ failure holds, so that no pass composes one (proposals/lowering.md, step
 11): a constraint that can't hold without a conflict (`HELD`), a conflict's
 lead (`LEADS`), what a proof lacks between two shapes (`Lacking`), why a
 room's gaps couldn't be determined (`Undetermined`) or its room found
-(`Unfound`). A conflict's description and a room's are their own methods
-(`metric.Conflict.describe`, `metric.Room.describe`), which read their
-fields alone. The lowering's refusals of a request stay their raises' text.
+(`Unfound`), and a metric solve that met a limit on its work, of its pass,
+the limit and what each kind of its calls spent (`work_limit`, `Pass`,
+`Limit`, `Spent`). A conflict's description and a room's are their own
+methods (`metric.Conflict.describe`, `metric.Room.describe`), which read
+their fields alone. The lowering's refusals of a request stay their raises'
+text.
 
 It imports nothing of the lowering's, which imports it."""
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Literal
 
@@ -239,3 +242,145 @@ class Unfound:
 
     def __str__(self) -> str:
         return f"{self.kind}: {self.text}" if self.kind else self.text
+
+
+# A pass of a lowering (lowering.proto's `Pass`, work.rs's), in the order in
+# which a lowering runs them: a first request's single-cut pass and its
+# decide pass, the draw pass of either request, and a room's request's builds
+# and solves.
+Pass = Literal["single_cut", "decide", "draw", "room"]
+
+# Whose metric solve a work limit's words name, by its pass.
+_WHOSE: Mapping[Pass, str] = {
+    "single_cut": "the single-cut pass's",
+    "decide": "the decide pass's",
+    "draw": "the draw pass's",
+    "room": "the room's",
+}
+
+# A kind of a metric's calls of CP-SAT (lowering.proto's `Spent.Call`), in the
+# order in which a record of their work lists them: a solve of its levels, a
+# minimum, which the lowering asks only of the difference of two coordinates,
+# a clearance query, a point within half the box, and a conflict's narrowing.
+Call = Literal["solve", "minimum", "anchored", "narrow"]
+
+# What a work limit's words call one call of each kind, and more.
+_CALLS: Mapping[Call, tuple[str, str]] = {
+    "solve": ("solve", "solves"),
+    "minimum": ("clearance query", "clearance queries"),
+    "anchored": (
+        "check of a point within half the box",
+        "checks of a point within half the box",
+    ),
+    "narrow": ("narrowing of a conflict", "narrowings of a conflict"),
+}
+
+
+@dataclass(frozen=True)
+class Spent:
+    """What one kind of a metric's calls of CP-SAT spent (lowering.proto's
+    `Spent`): how many of them called it (``calls``), which a call that the
+    metric answers from what it found before doesn't, and the deterministic
+    time that they took, in CP-SAT's units, added up in the order of the
+    calls (``units``)."""
+
+    call: Call
+    calls: int
+    units: float
+
+
+# Which limit on its work a metric solve met (`Limit`): a solve's
+# deterministic time, a solve's conflicts, or the deterministic time that a
+# metric's solves may take in all, its budget.
+Met = Literal["work", "conflicts", "budget"]
+
+
+@dataclass(frozen=True)
+class Limit:
+    """A limit on a metric solve's work that it met, at its value
+    (lowering.proto's `WorkLimit.limit`): which (``met``), and its value,
+    in CP-SAT's deterministic units for ``work`` and ``budget``, a whole
+    number of conflicts for ``conflicts``, which a float isn't."""
+
+    met: Met
+    value: float
+
+    def __post_init__(self) -> None:
+        if self.met == "conflicts" and not isinstance(self.value, int):
+            raise TypeError(f"a conflict limit of {self.value!r}, not a whole number")
+
+
+def _positional(numeral: str) -> str:
+    """``numeral``, a decimal as Python writes a float (``repr``, or
+    ``format``'s "g"), as 110.0, 1e-09 or 1.798e+308, written without an
+    exponent and without zeros past its last figure: 110, 0.000000001,
+    1798 and 305 zeros. Its figures moved, never computed again, so that
+    the words don't depend on the thread's decimal context, its precision
+    or its traps, nor round a finite value past a float's range to
+    infinity; a numeral of no figures (inf, nan) as it is."""
+    mantissa, _, power = numeral.partition("e")
+    sign = "-" if mantissa.startswith("-") else ""
+    whole, _, fraction = mantissa.removeprefix("-").partition(".")
+    if not (whole + fraction).isdigit():
+        return numeral
+    figures = whole + fraction
+    # Where the point stands among the figures, padded with zeros to reach
+    # it from either side.
+    point = len(whole) + int(power or "0")
+    if point < 1:
+        figures, point = "0" * (1 - point) + figures, 1
+    figures += "0" * (point - len(figures))
+    whole, fraction = figures[:point].lstrip("0") or "0", figures[point:].rstrip("0")
+    return sign + whole + (f".{fraction}" if fraction else "")
+
+
+def exact(units: float) -> str:
+    """``units`` as the shortest decimal that reads back as it, without an
+    exponent, as a failure names a limit at its value (decisions/
+    authored_routing.md, "Budget the metric solve's work in CP-SAT's
+    deterministic time and its conflicts, ..."): a build's as 10 and 110, a
+    tool's 1e-9 as 0.000000001."""
+    return _positional(repr(units))
+
+
+def rounded(units: float) -> str:
+    """``units`` to four significant digits, without an exponent, as a work
+    limit's words say what its calls spent, which its record holds
+    exactly."""
+    return _positional(format(units, ".4g"))
+
+
+def work_limit(pass_: Pass, what: str, limit: Limit, spent: Sequence[Spent]) -> str:
+    """What a metric solve that met ``limit`` says (`metric.WorkLimit`): the
+    pass whose metric it was (``pass_``); the limit at its value, a solve's
+    with what it solved (``what``), with the advice to state some of the
+    lowering's open choices, as it proves nothing; and what each kind of the
+    metric's calls had spent (``spent``), in their order, rounded."""
+    whose = f"{_WHOSE[pass_]} metric solve"
+    units = "of CP-SAT's deterministic units"
+    # What the calls spent, its units named once: "of them" where the limit
+    # is in those units.
+    said: list[str] = []
+    for i, s in enumerate(spent):
+        one, more = _CALLS[s.call]
+        counted = f"its {s.calls} {one if s.calls == 1 else more}"
+        if i == 0:
+            of = "of them" if limit.met != "conflicts" else units
+            said.append(f"{counted} spent {rounded(s.units)} {of}")
+        else:
+            said.append(f"{counted} {rounded(s.units)}")
+    calls = (
+        ", ".join(said[:-1]) + " and " + said[-1] if len(said) > 1 else "".join(said)
+    )
+    if limit.met == "budget":
+        head = f"{whose} exceeded its budget of {exact(limit.value)} {units}"
+        return f"{head}: {calls}" if calls else head
+    if limit.met == "conflicts":
+        met = f"its conflict limit, {limit.value} conflicts"
+    else:
+        met = f"its work limit, {exact(limit.value)} {units}"
+    head = f"{whose} of {what} reached {met}" + (f" ({calls})" if calls else "")
+    return (
+        f"{head}: it proves nothing of the layouts that the routing states; state "
+        "some of the lowering's open choices"
+    )

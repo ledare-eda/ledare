@@ -2862,20 +2862,6 @@ fn each_other_failure_gives_its_every_value() {
         };
         assert_eq!((f.across, f.fill, f.gap, u.others), (across, true, 100, -1));
     }
-    for out_of_budget in [false, true] {
-        let limit = lowering::WorkLimit {
-            text: "too much".into(),
-            out_of_budget,
-            ..Default::default()
-        };
-        assert_eq!(
-            of(F::WorkLimit(Box::new(limit))),
-            Failure::WorkLimit {
-                text: "too much".into(),
-                out_of_budget
-            }
-        );
-    }
     use lowering::{invalid, refused};
     for (kind, class) in [
         (refused::Kind::REQUEST, RefusedKind::Request),
@@ -2920,6 +2906,201 @@ fn unnumbered_room(m: &mut lowering::Room) {
     let row = &mut m.conflict.get_or_insert_default().rows[0];
     row.terms[0].variable = "$choice.v.x".into();
     row.axes[0] = EnumValue::from(Axis::AXIS_NONE);
+}
+
+/// A work limit's message: of `pass`, what met `limit`, whether it is the
+/// budget's as the limit says, and the calls' spent work, a solve's 2.5
+/// units in two calls and a minimum's 0.75 in three, each a sum of powers
+/// of two, which a float holds exactly.
+fn work_limit_message(
+    what: &str,
+    limit: lowering::__buffa::oneof::work_limit::Limit,
+    pass: lowering::Pass,
+) -> lowering::WorkLimit {
+    use lowering::__buffa::oneof::work_limit::Limit as L;
+    let spent = |call, calls, units| lowering::Spent {
+        call: EnumValue::from(call),
+        calls,
+        units,
+        ..Default::default()
+    };
+    lowering::WorkLimit {
+        out_of_budget: matches!(limit, L::Budget(_)),
+        what: what.into(),
+        limit: Some(limit),
+        r#pass: EnumValue::from(pass),
+        spent: vec![
+            spent(lowering::spent::Call::SOLVE, 2, 2.5),
+            spent(lowering::spent::Call::MINIMUM, 3, 0.75),
+        ],
+        ..Default::default()
+    }
+}
+
+#[test]
+fn a_work_limit_gives_its_record_and_is_written_again_as_it_is() {
+    use lowering::__buffa::oneof::work_limit::Limit as L;
+    // The three limits, each at a value of its own and in a pass of its
+    // own, so that a limit read from another field of the oneof, as the
+    // budget from the work's, both doubles, or a pass read as another
+    // shows; and a solve's two calls before a minimum's three, so that
+    // calls and units read from each other's fields, or the kinds in
+    // another order, show. The budget's what is empty, as the metric
+    // names none. Each is written again as the same message.
+    let record_spent = vec![
+        work::Spent {
+            call: work::Call::Solve,
+            calls: 2,
+            units: 2.5,
+        },
+        work::Spent {
+            call: work::Call::Minimum,
+            calls: 3,
+            units: 0.75,
+        },
+    ];
+    for (what, limit, pass, record, given) in [
+        (
+            "the tie-break for a",
+            L::Work(20.0),
+            lowering::Pass::DECIDE,
+            work::Limit::Work(20.0),
+            work::Pass::Decide,
+        ),
+        (
+            "the minimum of b - a",
+            L::Conflicts(5_000),
+            lowering::Pass::DRAW,
+            work::Limit::Conflicts(5_000),
+            work::Pass::Draw,
+        ),
+        (
+            "",
+            L::Budget(220.0),
+            lowering::Pass::ROOM,
+            work::Limit::Budget(220.0),
+            work::Pass::Room,
+        ),
+        (
+            "",
+            L::Budget(110.0),
+            lowering::Pass::SINGLE_CUT,
+            work::Limit::Budget(110.0),
+            work::Pass::SingleCut,
+        ),
+    ] {
+        let message = lowering::Failure {
+            failure: Some(F::WorkLimit(Box::new(work_limit_message(
+                what, limit, pass,
+            )))),
+            ..Default::default()
+        };
+        let failure = error_of_message(&message).expect("taken");
+        assert_eq!(
+            failure,
+            Failure::WorkLimit {
+                pass: given,
+                limited: work::Limited {
+                    what: what.into(),
+                    limit: record,
+                    spent: record_spent.clone(),
+                },
+            }
+        );
+        assert_eq!(
+            failure_message(&failure)
+                .expect("no factor")
+                .encode_to_vec(),
+            message.encode_to_vec()
+        );
+    }
+}
+
+#[test]
+fn a_work_limit_refuses_what_its_record_cant_hold() {
+    use lowering::__buffa::oneof::work_limit::Limit as L;
+    // Each refusal of a work limit's message, by its rule: the limit unset;
+    // `out_of_budget` that gainsays the limit, which picks the failure's
+    // class, both ways and for both of a solve's limits; the pass and a
+    // call's kind UNSPECIFIED or unknown; and a kind of call twice. Read
+    // in the order limit, out of budget, pass, spent: of two refusals,
+    // the first in that order is the one made.
+    let budget = || lowering::Failure {
+        failure: Some(F::WorkLimit(Box::new(work_limit_message(
+            "",
+            L::Budget(110.0),
+            lowering::Pass::ROOM,
+        )))),
+        ..Default::default()
+    };
+    fn limit(m: &mut lowering::Failure) -> &mut lowering::WorkLimit {
+        match &mut m.failure {
+            Some(F::WorkLimit(limit)) => limit,
+            _ => panic!("a work limit"),
+        }
+    }
+    let cases: Vec<(Edit<lowering::Failure>, &str)> = vec![
+        (
+            Box::new(|m| limit(m).limit = None),
+            "failure.work_limit: its limit is unset",
+        ),
+        (
+            Box::new(|m| limit(m).limit = Some(L::Work(10.0))),
+            "failure.work_limit.out_of_budget: true, but its limit is a solve's work limit",
+        ),
+        (
+            Box::new(|m| limit(m).limit = Some(L::Conflicts(100_000))),
+            "failure.work_limit.out_of_budget: true, but its limit is a solve's conflict limit",
+        ),
+        (
+            Box::new(|m| limit(m).out_of_budget = false),
+            "failure.work_limit.out_of_budget: false, but its limit is the budget",
+        ),
+        (
+            Box::new(|m| limit(m).r#pass = EnumValue::from(0)),
+            "failure.work_limit.pass: unspecified",
+        ),
+        (
+            Box::new(|m| limit(m).r#pass = EnumValue::from(9)),
+            "failure.work_limit.pass: unknown value 9",
+        ),
+        (
+            Box::new(|m| limit(m).spent[1].call = EnumValue::from(0)),
+            "failure.work_limit.spent[1].call: unspecified",
+        ),
+        (
+            Box::new(|m| limit(m).spent[1].call = EnumValue::from(7)),
+            "failure.work_limit.spent[1].call: unknown value 7",
+        ),
+        (
+            Box::new(|m| {
+                limit(m).spent[1].call = EnumValue::from(lowering::spent::Call::SOLVE);
+            }),
+            "failure.work_limit.spent: 'solve' comes twice",
+        ),
+        (
+            Box::new(|m| {
+                limit(m).limit = None;
+                limit(m).r#pass = EnumValue::from(0);
+            }),
+            "failure.work_limit: its limit is unset",
+        ),
+        (
+            Box::new(|m| {
+                limit(m).out_of_budget = false;
+                limit(m).r#pass = EnumValue::from(0);
+            }),
+            "failure.work_limit.out_of_budget: false, but its limit is the budget",
+        ),
+        (
+            Box::new(|m| {
+                limit(m).r#pass = EnumValue::from(0);
+                limit(m).spent[1].call = EnumValue::from(0);
+            }),
+            "failure.work_limit.pass: unspecified",
+        ),
+    ];
+    assert_refused(&budget(), error_of_message, cases);
 }
 
 /// The written room, none of its gaps wider than placed, nor its frames

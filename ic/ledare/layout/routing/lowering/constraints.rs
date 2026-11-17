@@ -3,7 +3,8 @@
 //! origin, the rows of reflections, sums, choices and transient rows, the
 //! checks and paths of the differences (the crate `differences`), and the
 //! metric solves of them all (the crate `metric`), with the work that
-//! settling a choice carries on to the next metric, against one budget
+//! settling a choice carries on to the next metric, against one budget, and
+//! what each kind of their calls spent, which a failure at a limit names
 //! (decisions/authored_routing.md, "Budget the metric solve's work in
 //! CP-SAT's deterministic time and its conflicts, ..."). Its edges and rows
 //! keep the order in which they were added, which each metric that it
@@ -32,7 +33,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use differences::{Adjacency, Tied};
 use exact::{Ordered, floor_div, floor_div_wide};
-use metric::{CHOICE, Conflict, Determined, Error, Held, IntegerMetric, Row, Solver};
+use metric::{CHOICE, Conflict, Determined, Error, Held, IntegerMetric, Row, Solver, Spent};
 use num_bigint::BigInt;
 use placing::Wide;
 
@@ -849,10 +850,14 @@ impl<S: Solver + Clone> Constraints<S> {
             )?;
         }
         // The budget is the solve's, across the metrics that settling its
-        // choices makes: the next carries on the work of the last.
-        let carried = self.metric.take().map_or(0.0, |old| old.work);
+        // choices makes: the next carries on the work of the last, and what
+        // each kind of its calls spent, which a failure at a limit names.
+        let (work, spent) = self
+            .metric
+            .take()
+            .map_or((0.0, Vec::new()), |old| (old.work, old.spent));
         self.metric = if !self.sums.is_empty() || !self.extent.is_empty() {
-            Some(self.carrying(carried))
+            Some(self.carrying(work, spent))
         } else {
             None
         };
@@ -1178,13 +1183,13 @@ impl<S: Solver + Clone> Constraints<S> {
     /// were added, its solver told of it as built (`IntegerMetric::traced`),
     /// carrying in no work.
     pub fn metric_of(&self) -> IntegerMetric<S> {
-        self.carrying(0.0)
+        self.carrying(0.0, Vec::new())
     }
 
     /// The metric solve of the relations (`metric_of`), carrying in `work`
-    /// from the metric before it, as `settle` carries it, which its solver
-    /// is told of with it.
-    fn carrying(&self, work: f64) -> IntegerMetric<S> {
+    /// from the metric before it, and what each kind of its calls `spent`,
+    /// as `settle` carries them, which its solver is told of with the work.
+    fn carrying(&self, work: f64, spent: Vec<Spent>) -> IntegerMetric<S> {
         let mut rows: Vec<Row> = self
             .edges
             .iter()
@@ -1216,6 +1221,7 @@ impl<S: Solver + Clone> Constraints<S> {
             self.solver.clone(),
         );
         metric.work = work;
+        metric.spent = spent;
         metric.traced();
         metric
     }
