@@ -1,0 +1,12 @@
+/* Configuration for the native Bazel build in //tools/netgen.
+ * Upstream configure passes these as -D flags. No source in the batch build
+ * reads the results of its platform probes; only these build choices matter.
+ * The launcher supplies the runtime paths through runfiles instead. */
+#define DBUG_OFF 1
+#define NDEBUG 1
+#define TCL_NETGEN 1
+#define CAD_DIR "/nonexistent/netgen/lib"
+#define TCL_DIR "/nonexistent/netgen/lib/netgen/tcl"
+#define NETGEN_VERSION "@VERSION@"
+#define NETGEN_REVISION "@REVISION@"
+#define NETGEN_DATE "@COMMIT@"

@@ -13,10 +13,10 @@ GF180MCU) and an open source toolchain.
 | `ic/blocks/` | Circuit blocks |
 | `tools/ngspice/` | ngspice, built from source |
 | `tools/magic/`, `tools/tcl/` | Magic, and the Tcl it runs in, built from source |
-| `tools/conda/` | netgen, from a pinned conda package |
+| `tools/netgen/` | netgen LVS, built from pinned source with Tcl |
 | `tools/pdk/` | PDKs, from pinned ciel releases |
 | `tools/python/`, `tools/lint/`, `tools/format/` | Type checking, linting and formatting |
-| `third_party/eda/` | The conda environment's lockfile, and tests of the tools and PDKs |
+| `third_party/eda/` | Integration tests of the tools and PDKs |
 
 ## Commands
 

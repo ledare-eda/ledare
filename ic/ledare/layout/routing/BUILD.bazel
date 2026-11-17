@@ -290,11 +290,11 @@ py_test(
         args = [
             pdk,
             "$(rlocationpath //tools/magic)",
-            "$(rlocationpath @eda//:netgen)",
+            "$(rlocationpath //tools/netgen)",
         ],
         data = [
             "//tools/magic",
-            "@eda//:netgen",
+            "//tools/netgen",
         ],
         main = "segment_check_test.py",
         deps = [
@@ -405,11 +405,11 @@ py_library(
         args = [
             pdk,
             "$(rlocationpath //tools/magic)",
-            "$(rlocationpath @eda//:netgen)",
+            "$(rlocationpath //tools/netgen)",
         ],
         data = [
             "//tools/magic",
-            "@eda//:netgen",
+            "//tools/netgen",
         ],
         main = "assistance_check_test.py",
         deps = [

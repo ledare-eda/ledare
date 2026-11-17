@@ -151,7 +151,7 @@ rules_for_tests.sweep_arguments(
     block = ":scheduled",
     klayout = "//tools/klayout:strmrun",
     magic = "//tools/magic",
-    netgen = "@eda//:netgen",
+    netgen = "//tools/netgen",
     tags = ["manual"],
 )
 

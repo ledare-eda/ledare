@@ -350,7 +350,7 @@ layout_lvs = rule(
         "report": attr.output(mandatory = True),
         "_lvs": attr.label(default = "//ic/ledare/signoff/lvs:lvs", executable = True, cfg = "exec"),
         "_magic": attr.label(default = "//tools/magic", executable = True, cfg = "exec"),
-        "_netgen": attr.label(default = "@eda//:netgen", executable = True, cfg = "exec"),
+        "_netgen": attr.label(default = "//tools/netgen", executable = True, cfg = "exec"),
     },
 )
 

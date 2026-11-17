@@ -357,7 +357,7 @@ http_archive(
 )
 
 # ---------------------------------------------------------------------------
-# Magic, and the Tcl it runs in, built from source; see //tools/magic
+# Tcl, shared by Magic and netgen, and Magic, built from source; see //tools/magic
 # ---------------------------------------------------------------------------
 
 http_archive(
@@ -393,33 +393,16 @@ http_archive(
 )
 
 # ---------------------------------------------------------------------------
-# netgen, from a pinned conda package; see //tools/conda
+# netgen LVS, built from pinned source with Tcl; see //tools/netgen
 # ---------------------------------------------------------------------------
 
-conda = use_extension("//tools/conda:conda.bzl", "conda")
-conda.env(
-    name = "eda",
-    # The environment is relocated, so the paths compiled into the tools point
-    # nowhere. netgen finds its Tcl scripts under $CAD_ROOT instead, and Tcl
-    # its library under $TCL_LIBRARY.
-    environment = {
-        "CAD_ROOT": "$EDA_PREFIX/lib",
-        "TCL_LIBRARY": "$EDA_PREFIX/lib/tcl8.6",
-    },
-    lockfile = "//third_party/eda:eda.lock.json",
-    tools = {
-        # netgen's launcher runs netgenexec, which reads netgen.tcl from a
-        # compiled-in path and has no variable to override it. Given as the
-        # script, netgen.tcl takes the same arguments, but Tcl exits after it
-        # instead of reading commands from stdin: only -batch works.
-        "netgen": [
-            "$EDA_PREFIX/lib/netgen/tcl/netgenexec",
-            "$EDA_PREFIX/lib/netgen/tcl/netgen.tcl",
-            "--",
-        ],
-    },
+http_archive(
+    name = "netgen",
+    build_file = "//tools/netgen:netgen.BUILD.bazel",
+    sha256 = "ec8cdabb61467f44e692b672ff1a67251156c1e85b0acac47b98f9e03bde46e7",
+    strip_prefix = "netgen-9d93e4169a43132985be04dcc6ec0d2b4097d937",
+    urls = ["https://github.com/RTimothyEdwards/netgen/archive/9d93e4169a43132985be04dcc6ec0d2b4097d937.tar.gz"],
 )
-use_repo(conda, "eda", "micromamba")
 
 # ---------------------------------------------------------------------------
 # PDKs, from ciel releases; see //tools/pdk

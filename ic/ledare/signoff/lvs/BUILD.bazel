@@ -66,13 +66,13 @@ py_proto_library(
             "$(rlocationpath :" + pdk + "_foundry_lvs.txtpb)",
             "$(rlocationpath //tools/klayout:strmrun)",
             "$(rlocationpath //tools/magic)",
-            "$(rlocationpath @eda//:netgen)",
+            "$(rlocationpath //tools/netgen)",
         ],
         data = [
             pdk + "_foundry_lvs.txtpb",
             "//tools/klayout:strmrun",
             "//tools/magic",
-            "@eda//:netgen",
+            "//tools/netgen",
         ],
         main = "foundry_lvs_test.py",
         deps = [

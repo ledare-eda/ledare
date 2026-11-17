@@ -1,0 +1,23 @@
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+
+package(default_visibility = ["//visibility:public"])
+
+exports_files([
+    "netgen.sh.tpl",
+    "netgen_config.h.in",
+])
+
+alias(
+    name = "netgen",
+    actual = "@netgen",
+)
+
+# Batch LVS without a PDK: matching circuits, property errors and opens, with
+# the complete runtime moved to a path containing spaces and no host EDA tools.
+sh_test(
+    name = "netgen_lvs_test",
+    size = "small",
+    srcs = ["netgen_lvs_test.sh"],
+    args = ["$(rootpath :netgen)"],
+    data = [":netgen"],
+)

@@ -3985,7 +3985,7 @@ _sweep_arguments = rule(
 _SWEEP_TOOLS = {
     "klayout": "//tools/klayout:strmrun",
     "magic": "//tools/magic",
-    "netgen": "@eda//:netgen",
+    "netgen": "//tools/netgen",
 }
 
 def _children_arguments_impl(ctx):

@@ -80,11 +80,11 @@ py_test(
         args = [
             pdk,
             "$(rlocationpath //tools/magic)",
-            "$(rlocationpath @eda//:netgen)",
+            "$(rlocationpath //tools/netgen)",
         ],
         data = [
             "//tools/magic",
-            "@eda//:netgen",
+            "//tools/netgen",
         ],
         main = "current_mirror_check_test.py",
         deps = [
@@ -752,11 +752,11 @@ py_test(
         args = [
             pdk,
             "$(rlocationpath //tools/magic)",
-            "$(rlocationpath @eda//:netgen)",
+            "$(rlocationpath //tools/netgen)",
         ],
         data = [
             "//tools/magic",
-            "@eda//:netgen",
+            "//tools/netgen",
         ],
         main = "double_tail_authored_variants_check_test.py",
         deps = [
@@ -1277,14 +1277,14 @@ py_test(
     srcs = ["sweep_inverter_test.py"],
     args = [
         "$(rlocationpath //tools/magic)",
-        "$(rlocationpath @eda//:netgen)",
+        "$(rlocationpath //tools/netgen)",
         "$(rlocationpath //tools/klayout:strmrun)",
     ],
     data = [
         "//ic/blocks/inverter:inverter_sweep",
         "//tools/klayout:strmrun",
         "//tools/magic",
-        "@eda//:netgen",
+        "//tools/netgen",
     ],
     # Two variant processes, each running one simulation at a time.
     tags = ["cpu:2"],
@@ -1887,7 +1887,7 @@ _STICK_CHECK_SIZES = {
             "--stick_expand=$(rlocationpath //ic/ledare/layout/stick/expansion:stick_expand)",
             "--pdk-descriptors=$(rlocationpath //ic/ledare/layout/stick/frontend:pdk_descriptors)",
             "--magic=$(rlocationpath //tools/magic)",
-            "--netgen=$(rlocationpath @eda//:netgen)",
+            "--netgen=$(rlocationpath //tools/netgen)",
             "--diagram=%s:$(rlocationpath stick/%s.stk):$(rlocationpath :%s_parameters_descriptors):%s:%s" % (
                 block,
                 block,
@@ -1914,7 +1914,7 @@ _STICK_CHECK_SIZES = {
             "//ic/ledare/layout/stick/expansion:stick_expand",
             "//ic/ledare/layout/stick/frontend:pdk_descriptors",
             "//tools/magic",
-            "@eda//:netgen",
+            "//tools/netgen",
         ] + depset([
             f
             for variant in variants
@@ -2102,11 +2102,11 @@ py_binary(
     srcs = ["stick_draw_report.py"],
     args = [
         "--magic=$(rlocationpath //tools/magic)",
-        "--netgen=$(rlocationpath @eda//:netgen)",
+        "--netgen=$(rlocationpath //tools/netgen)",
     ],
     data = [
         "//tools/magic",
-        "@eda//:netgen",
+        "//tools/netgen",
     ],
     deps = [
         ":stick_draw_report_library",
@@ -2221,13 +2221,13 @@ py_test(
         "--program=$(rlocationpath :stick_draw_report)",
         "--diagram=$(rlocationpath stick/voltage_divider.stk)",
         "--magic=$(rlocationpath //tools/magic)",
-        "--netgen=$(rlocationpath @eda//:netgen)",
+        "--netgen=$(rlocationpath //tools/netgen)",
     ],
     data = [
         "stick/voltage_divider.stk",
         ":stick_draw_report",
         "//tools/magic",
-        "@eda//:netgen",
+        "//tools/netgen",
     ],
     deps = [
         ":stick_draw_report_library",

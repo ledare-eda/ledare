@@ -728,7 +728,7 @@ layout_action_test(
     target_under_test = ":unfinished_gf180mcuD_lvs_report",
     tools = {
         "--magic": "+http_archive+magic/magic",
-        "--netgen": "+conda+eda/netgen",
+        "--netgen": "+http_archive+netgen/netgen",
     },
 )
 
@@ -1730,7 +1730,7 @@ check_arguments_test(
         "--requirements-file=sky130A=_main/ic/ledare/known_failure_test/unfinished_sky130A_requirements.txtpb",
         "--layout=ic.ledare.known_failure_test.unfinished:unfinished_layout",
         "--magic=+http_archive+magic/magic",
-        "--netgen=+conda+eda/netgen",
+        "--netgen=+http_archive+netgen/netgen",
         "--klayout=_main/tools/klayout/strmrun",
         # Each check that reads the electromigration check's pool beside it
         # (`_POOL_CHECKS` in ic/ledare/ledare.bzl), which the sweep runs as
@@ -1956,7 +1956,7 @@ check_arguments_test(
         "--other=//ic/ledare/known_failure_test:mismatched|ic.ledare.known_failure_test.mismatched:mismatched|ic.ledare.known_failure_test.mismatched,ic.ledare.known_failure_test.mismatched_spec",
         "--layout=ic.ledare.known_failure_test.mismatched_parent:mismatched_parent_layout",
         "--magic=+http_archive+magic/magic",
-        "--netgen=+conda+eda/netgen",
+        "--netgen=+http_archive+netgen/netgen",
         "--klayout=_main/tools/klayout/strmrun",
         # The checks that read the electromigration check's pool beside it, as
         # every block with a layout has them (unfinished_sweep_arguments_test).

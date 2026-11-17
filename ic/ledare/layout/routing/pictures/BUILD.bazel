@@ -351,11 +351,11 @@ py_library(
         args = [
             pdk,
             "$(rlocationpath //tools/magic)",
-            "$(rlocationpath @eda//:netgen)",
+            "$(rlocationpath //tools/netgen)",
         ],
         data = [
             "//tools/magic",
-            "@eda//:netgen",
+            "//tools/netgen",
         ],
         main = "crossings_check_test.py",
         deps = [
@@ -445,11 +445,11 @@ py_test(
         args = [
             pdk,
             "$(rlocationpath //tools/magic)",
-            "$(rlocationpath @eda//:netgen)",
+            "$(rlocationpath //tools/netgen)",
         ],
         data = [
             "//tools/magic",
-            "@eda//:netgen",
+            "//tools/netgen",
         ],
         main = "resistors_check_test.py",
         deps = [
@@ -528,11 +528,11 @@ py_test(
         args = [
             pdk,
             "$(rlocationpath //tools/magic)",
-            "$(rlocationpath @eda//:netgen)",
+            "$(rlocationpath //tools/netgen)",
         ],
         data = [
             "//tools/magic",
-            "@eda//:netgen",
+            "//tools/netgen",
         ],
         main = "capacitors_check_test.py",
         deps = [
@@ -618,11 +618,11 @@ py_test(
         args = [
             pdk,
             "$(rlocationpath //tools/magic)",
-            "$(rlocationpath @eda//:netgen)",
+            "$(rlocationpath //tools/netgen)",
         ],
         data = [
             "//tools/magic",
-            "@eda//:netgen",
+            "//tools/netgen",
         ],
         main = "frames_check_test.py",
         deps = [
@@ -674,11 +674,11 @@ py_library(
         args = [
             pdk,
             "$(rlocationpath //tools/magic)",
-            "$(rlocationpath @eda//:netgen)",
+            "$(rlocationpath //tools/netgen)",
         ],
         data = [
             "//tools/magic",
-            "@eda//:netgen",
+            "//tools/netgen",
         ],
         main = "widths_check_test.py",
         deps = [
@@ -725,11 +725,11 @@ py_library(
         args = [
             pdk,
             "$(rlocationpath //tools/magic)",
-            "$(rlocationpath @eda//:netgen)",
+            "$(rlocationpath //tools/netgen)",
         ],
         data = [
             "//tools/magic",
-            "@eda//:netgen",
+            "//tools/netgen",
         ],
         main = "dummies_check_test.py",
         deps = [
@@ -774,11 +774,11 @@ py_library(
         args = [
             pdk,
             "$(rlocationpath //tools/magic)",
-            "$(rlocationpath @eda//:netgen)",
+            "$(rlocationpath //tools/netgen)",
         ],
         data = [
             "//tools/magic",
-            "@eda//:netgen",
+            "//tools/netgen",
         ],
         main = "rings_check_test.py",
         deps = [
@@ -831,11 +831,11 @@ py_library(
         args = [
             pdk,
             "$(rlocationpath //tools/magic)",
-            "$(rlocationpath @eda//:netgen)",
+            "$(rlocationpath //tools/netgen)",
         ],
         data = [
             "//tools/magic",
-            "@eda//:netgen",
+            "//tools/netgen",
         ],
         main = "dummy_switches_check_test.py",
         deps = [
@@ -895,11 +895,11 @@ py_test(
         args = [
             pdk,
             "$(rlocationpath //tools/magic)",
-            "$(rlocationpath @eda//:netgen)",
+            "$(rlocationpath //tools/netgen)",
         ],
         data = [
             "//tools/magic",
-            "@eda//:netgen",
+            "//tools/netgen",
         ],
         main = "landings_check_test.py",
         deps = [
@@ -1276,7 +1276,7 @@ py_library(
         "resistors_golden.txtpb",
         "widths_golden.txtpb",
         "//tools/magic",
-        "@eda//:netgen",
+        "//tools/netgen",
     ],
     visibility = ["//ic/framework_tests:__pkg__"],
     deps = [
