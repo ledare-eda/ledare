@@ -390,16 +390,16 @@ pub struct Decision {
 }
 
 /// A lowering solved with every via one cut, before it draws (`FirstPass`,
-/// the single-cut pass's, `passes::single_cut`): each node's point, by
-/// name; the shapes that it would draw, each with its owner; what was drawn
-/// before it; each node's net; and the native pins' shapes, by node.
+/// the single-cut pass's, `passes::single_cut`): the shapes that it would
+/// draw, each with its owner, whose cuts give each via's room
+/// (`via_choices::room_targets`); and each node's net, by name, which
+/// passes over the vias on the nets that statements keep single whole
+/// (`room_targets`) and holds the vias that a statement names to its nets
+/// (`via_choices::stated_vias`). It holds only what those two read.
 #[derive(Clone, Debug, Default)]
 pub struct FirstPass {
-    pub points: Ordered<String, (i64, i64)>,
     pub drawn: Vec<(String, Shape)>,
-    pub base: Vec<Shape>,
     pub nets: Ordered<String, String>,
-    pub terminals: Ordered<String, Shape>,
 }
 
 /// The gap between two neighbouring native rows, from the lower one's top

@@ -66,18 +66,12 @@ fn the_single_cut_pass_gives_what_it_would_draw() {
     // Its events: its assembly's and its discovery's, then nothing of its
     // own, as the passes' trace them, but its metrics'.
     assert_eq!(kinds(&events)[..2], ["assembled", "discovered"]);
-    // What it would draw: each node's point, its shapes with their owners,
-    // the fills among them, what was drawn before it, each node's net and
-    // the pins' shapes; and what it found, the orders' candidates of a pass
-    // that completes them.
-    for node in ["pa", "pb", "u", "v", "L", "j", "k"] {
-        assert!(first.points.contains_key(node), "{node}");
-    }
+    // What it would draw: its shapes with their owners, the fills among
+    // them, and each node's net; and what it found, the orders' candidates
+    // of a pass that completes them.
     let owners: Vec<&str> = first.drawn.iter().map(|(o, _)| o.as_str()).collect();
     assert!(owners.contains(&"t") && owners.contains(&"L"), "{owners:?}");
-    assert!(!first.base.is_empty());
     assert_eq!(first.nets.get("u").map(String::as_str), Some("x"));
-    assert!(first.terminals.contains_key("pa"));
     assert!(found.candidates.is_some() && found.clusters.is_none());
 }
 
