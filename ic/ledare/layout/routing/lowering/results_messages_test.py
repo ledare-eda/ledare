@@ -14,15 +14,17 @@ conflict, and a drawing's kept statement or order of another kind.
 
 And the failures (`Failure`): a failed lowering's conflict and a refusal of
 its request, which `lowered.first` raises, and each kind of failure, each
-held kind, lead and lacking among them, go to their message and are raised
-again of the same class with the same text, and the same message, through
-their bytes; `failure_of` refuses what isn't the lowering's failure, and
-the way back what a failure can't hold. And message_edits.py's edits of the
+held kind, lead and lacking, and each limit and pass of a work limit, among
+them, go to their message and are raised again of the same class with the
+same text, and the same message, through their bytes; a work limit is of
+its limit's class; `failure_of` refuses what isn't the lowering's failure,
+and the way back what a failure can't hold. And message_edits.py's edits of the
 written room's request, room and drawing's result: the way back refuses
 each in its words, or takes it."""
 
 from __future__ import annotations
 
+import decimal
 import functools
 import re
 import sys
@@ -53,6 +55,8 @@ from ic.ledare.layout.routing.lowering import (
 )
 from ic.ledare.layout.routing.lowering.failures import (
     Corner,
+    Limit,
+    Spent,
     Undetermined,
     Unfilled,
     Unseparated,
@@ -489,6 +493,14 @@ class _Other(LayoutError):
     """A LayoutError of a class that the lowering doesn't raise."""
 
 
+def _work_limit(pass_: int, **fields: Any) -> lowering_pb2.WorkLimit:
+    """A work limit's message of ``fields``, in the pass numbered ``pass_``,
+    whose field's name, `pass`, is a keyword of Python's."""
+    message = lowering_pb2.WorkLimit(**fields)
+    setattr(message, "pass", pass_)
+    return message
+
+
 def _fields(error: Exception) -> tuple[object, ...]:
     """What ``error`` holds of its own, by its class, beside its text."""
     if isinstance(error, ConstraintError):
@@ -507,6 +519,8 @@ def _fields(error: Exception) -> tuple[object, ...]:
         return (error.names,)
     if isinstance(error, Unproven):
         return (error.lacking, error.lacks, error.others)
+    if isinstance(error, WorkLimit):
+        return (error.pass_, error.what, error.limit, error.spent)
     return ()
 
 
@@ -671,25 +685,98 @@ class FailureMessagesTest(unittest.TestCase):
         message = messages.failure_of(Unproven(replace(unfilled, across=None), lacks))
         self.assertFalse(message.unproven.unfilled.HasField("across"))
 
+    def test_a_work_limit_is_raised_again_of_its_record(self) -> None:
+        # A solve's work limit, its conflict limit and the budget, each at a
+        # value of its own, in a pass of its own, and what the calls spent, a
+        # solve's two calls before a minimum's three: each its message, every
+        # field of the record in its own (the limit in its field of the oneof,
+        # `out_of_budget` the budget's alone), and raised again of its class,
+        # OutOfBudget for the budget, with the same record and words. The
+        # work limit and the budget are both floats, so that one written in
+        # the other's field shows; a pass written as another, or a class
+        # picked by anything but the limit, shows too.
+        spent = (Spent("solve", 2, 2.5), Spent("minimum", 3, 0.75))
+        written = [
+            lowering_pb2.Spent(call=lowering_pb2.Spent.SOLVE, calls=2, units=2.5),
+            lowering_pb2.Spent(call=lowering_pb2.Spent.MINIMUM, calls=3, units=0.75),
+        ]
+        for error, limit in (
+            (
+                WorkLimit("decide", "the tie-break for a", Limit("work", 20.0), spent),
+                _work_limit(
+                    lowering_pb2.DECIDE,
+                    what="the tie-break for a",
+                    work=20.0,
+                    spent=written,
+                ),
+            ),
+            (
+                WorkLimit(
+                    "draw", "the minimum of b - a", Limit("conflicts", 5000), spent
+                ),
+                _work_limit(
+                    lowering_pb2.DRAW,
+                    what="the minimum of b - a",
+                    conflicts=5000,
+                    spent=written,
+                ),
+            ),
+            (
+                OutOfBudget("room", "", Limit("budget", 220.0), spent),
+                _work_limit(
+                    lowering_pb2.ROOM, out_of_budget=True, budget=220.0, spent=written
+                ),
+            ),
+            (
+                OutOfBudget("single_cut", "", Limit("budget", 110.0), ()),
+                _work_limit(lowering_pb2.SINGLE_CUT, out_of_budget=True, budget=110.0),
+            ),
+        ):
+            with self.subTest(error=str(error)):
+                self.assertEqual(
+                    self.assert_raised_again(error),
+                    lowering_pb2.Failure(work_limit=limit),
+                )
+
+    def test_a_work_limit_is_raised_again_whatever_the_decimal_context(
+        self,
+    ) -> None:
+        # A draw pass's work limit of 123.456789 units, nine figures, decoded
+        # in a thread whose decimal context holds six and traps an inexact
+        # result: a WorkLimit, its limit as written, and its words naming it
+        # in full, where words computed in the thread's context would say
+        # 123.457, or raise decimal.Inexact out of the decoding.
+        message = lowering_pb2.Failure(
+            work_limit=_work_limit(
+                lowering_pb2.DRAW, what="the tie-break for a", work=123.456789
+            )
+        )
+        with decimal.localcontext() as context:
+            context.prec = 6
+            context.traps[decimal.Inexact] = True
+            error = messages.error_of_message(message)
+        assert isinstance(error, WorkLimit)
+        self.assertEqual(error.limit, Limit("work", 123.456789))
+        self.assertIn("its work limit, 123.456789 of CP-SAT's", str(error))
+
+    def test_a_work_limit_is_of_its_limits_class(self) -> None:
+        # The budget's is an OutOfBudget, a WorkLimit of its own kind, and a
+        # solve's limit a WorkLimit of no other: `of` picks the class by the
+        # limit, and each class refuses the other's limit, so that no error
+        # holds a record that its class gainsays.
+        budget = Limit("budget", 110.0)
+        for limit in (budget, Limit("work", 10.0), Limit("conflicts", 100_000)):
+            with self.subTest(limit=limit):
+                error = WorkLimit.of("decide", "", limit, ())
+                self.assertIs(
+                    type(error), OutOfBudget if limit is budget else WorkLimit
+                )
+                other = WorkLimit if limit is budget else OutOfBudget
+                with self.assertRaisesRegex(TypeError, f"^a {other.__name__} of a"):
+                    other("decide", "", limit, ())
+
     def test_the_failures_that_stay_text_are_raised_again(self) -> None:
         for error, failure in (
-            (
-                WorkLimit("the metric solve of x reached its work limit"),
-                lowering_pb2.Failure(
-                    work_limit=lowering_pb2.WorkLimit(
-                        text="the metric solve of x reached its work limit"
-                    )
-                ),
-            ),
-            (
-                OutOfBudget("the metric solve exceeded its budget"),
-                lowering_pb2.Failure(
-                    work_limit=lowering_pb2.WorkLimit(
-                        text="the metric solve exceeded its budget",
-                        out_of_budget=True,
-                    )
-                ),
-            ),
             (
                 UnspecifiedGeometry("v0: no separation"),
                 lowering_pb2.Failure(

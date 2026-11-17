@@ -7,6 +7,7 @@ use buffa::Message;
 use lowering_rust_proto::ledare::lowering;
 use placed_rust_proto::ledare::rows as placed;
 use trace_rust_proto::ledare::routing as trace;
+use work::{Limit, Limited, Spent};
 
 #[path = "request_testing.rs"]
 mod request_testing;
@@ -407,31 +408,37 @@ fn a_failure_or_a_decision_that_its_message_cant_hold_is_refused() {
     };
     let failure = |Stopped::Failed(failure): Stopped| *failure;
     assert_eq!(
-        failure(failed(constraint(
-            Some(BTreeSet::from([past.clone()])),
-            None
-        ))),
+        failure(failed(
+            constraint(Some(BTreeSet::from([past.clone()])), None),
+            Pass::Decide
+        )),
         refused(words)
     );
     assert_eq!(
-        failure(failed(constraint(
-            Some(BTreeSet::from([past.clone()])),
-            Some("the row's bound")
-        ))),
+        failure(failed(
+            constraint(
+                Some(BTreeSet::from([past.clone()])),
+                Some("the row's bound")
+            ),
+            Pass::Decide
+        )),
         refused("the row's bound")
     );
     assert!(matches!(
-        failure(failed(constraint(
-            Some(BTreeSet::from([held.clone()])),
-            None
-        ))),
+        failure(failed(
+            constraint(Some(BTreeSet::from([held.clone()])), None),
+            Pass::Decide
+        )),
         Failure::Constraint(_)
     ));
     // A band's bottom past 64 bits, below them.
     let mut low = held.clone();
     low.band.y0 = -9_223_372_036_854_775_809;
     assert_eq!(
-        failure(failed(constraint(Some(BTreeSet::from([low])), None))),
+        failure(failed(
+            constraint(Some(BTreeSet::from([low])), None),
+            Pass::Decide
+        )),
         refused(
             "e: the band that col (m2) crosses, -9223372036854775809 to \
              9223372036854775800 nm from $row.r, past the 64 bits in which its message \
@@ -1570,11 +1577,20 @@ fn a_rooms_builds_go_on_only_past_a_conflict_and_end_at_any_other_failure() {
     // the refusal in its words, of kind REQUEST.
     let unwritable = assembly::Error::from(metric::Error::Refused(said.into()));
     assert_eq!(unwritable, assembly::Error::Layout(said.into()));
-    assert_eq!(failed(unwritable.clone()), refused(said.into()));
+    assert_eq!(failed(unwritable.clone(), Pass::Draw), refused(said.into()));
     assert_eq!(room_failed(unwritable.clone()), Err(refused(said.into())));
     assert_eq!(crossings_failed(unwritable), Err(refused(said.into())));
     let fault = "the metric solver failed: a test: a fault of the solver, not contradictory \
                  geometry";
+    let limited = Limited {
+        what: "the wire length".into(),
+        limit: Limit::Work(10.0),
+        spent: vec![Spent {
+            call: work::Call::Solve,
+            calls: 1,
+            units: 10.0,
+        }],
+    };
     for (error, failure) in [
         (
             assembly::Error::Layout("a refusal".into()),
@@ -1606,10 +1622,12 @@ fn a_rooms_builds_go_on_only_past_a_conflict_and_end_at_any_other_failure() {
             Failure::BoxDependent(vec!["a.y".into()]),
         ),
         (
-            assembly::Error::Metric(metric::Error::WorkLimit("a work limit".into())),
+            // A work limit of the room's, whichever pass its build makes
+            // again.
+            assembly::Error::Metric(metric::Error::WorkLimit(Box::new(limited.clone()))),
             Failure::WorkLimit {
-                text: "a work limit".into(),
-                out_of_budget: false,
+                pass: Pass::Room,
+                limited: limited.clone(),
             },
         ),
         (
@@ -1662,36 +1680,53 @@ fn a_rooms_builds_go_on_only_past_a_conflict_and_end_at_any_other_failure() {
 fn a_work_limit_the_budget_run_out_and_a_fault_are_failures_of_their_own() {
     // What the metric raises that no small request reaches at a build's
     // limits, as `failed` makes the result's failure of it (lowering.proto's
-    // WorkLimit and Refused): a solve's work limit, of its words, not out of
-    // budget; the budget run out, a work limit too, but out of budget, of its
-    // words, which the metric composed with the budget that ran out
-    // (`metric::out_of_budget`), so that a `failed` that composed words of
-    // its own, as of a build's budget, gives others; a fault, a refusal of
-    // kind FAULT, of its words. The two work limits' flags differ, so a flag
-    // written as a constant, either way, gets one of them wrong.
-    let failure = |error: metric::Error| {
-        let Stopped::Failed(failure) = failed(assembly::Error::from(error));
+    // WorkLimit and Refused): a solve's work limit and the budget run out,
+    // each its record whole, what met which limit and what the calls spent,
+    // in the pass that `failed` is given, each of the four, which the
+    // metric doesn't know; a fault, a refusal of kind FAULT, of its words.
+    // The records differ in each field, so that a `failed` that kept any
+    // field of one, or gave every failure one pass, shows.
+    let failure = |error: metric::Error, pass: Pass| {
+        let Stopped::Failed(failure) = failed(assembly::Error::from(error), pass);
         *failure
     };
-    let limit = "the metric solve of x reached its work limit";
-    assert_eq!(
-        failure(metric::Error::WorkLimit(limit.into())),
-        Failure::WorkLimit {
-            text: limit.into(),
-            out_of_budget: false,
-        }
-    );
-    let budget = "the metric solve exceeded its budget of 220 of CP-SAT's deterministic units";
-    assert_eq!(
-        failure(metric::out_of_budget(220.0)),
-        Failure::WorkLimit {
-            text: budget.into(),
-            out_of_budget: true,
-        }
-    );
+    let solve = Limited {
+        what: "the tie-break for x".into(),
+        limit: Limit::Conflicts(100_000),
+        spent: vec![Spent {
+            call: work::Call::Solve,
+            calls: 1,
+            units: 2.5,
+        }],
+    };
+    let budget = Limited {
+        what: String::new(),
+        limit: Limit::Budget(220.0),
+        spent: vec![Spent {
+            call: work::Call::Minimum,
+            calls: 4,
+            units: 220.0,
+        }],
+    };
+    for pass in [Pass::SingleCut, Pass::Decide, Pass::Draw, Pass::Room] {
+        assert_eq!(
+            failure(metric::Error::WorkLimit(Box::new(solve.clone())), pass),
+            Failure::WorkLimit {
+                pass,
+                limited: solve.clone(),
+            }
+        );
+        assert_eq!(
+            failure(metric::Error::OutOfBudget(Box::new(budget.clone())), pass),
+            Failure::WorkLimit {
+                pass,
+                limited: budget.clone(),
+            }
+        );
+    }
     let fault = "the metric solver failed: x: a fault of the solver";
     assert_eq!(
-        failure(metric::Error::Fault(fault.into())),
+        failure(metric::Error::Fault(fault.into()), Pass::Draw),
         Failure::Refused {
             kind: RefusedKind::Fault,
             text: fault.into(),
@@ -1727,16 +1762,19 @@ fn the_first_unrepresentable_choice_bound_is_a_request_refusal() {
         // KeptOff carries the exact-bound refusal separately because
         // its Conflict rows themselves have int64 bounds.
         let unheld = i64::try_from(exact).is_err().then_some(words.clone());
-        let stopped = failed(assembly::Error::Constraint {
-            error: metric::Error::Constraint {
-                held: None,
-                reason: String::new(),
-                conflict: Some(Box::new(conflict.clone())),
+        let stopped = failed(
+            assembly::Error::Constraint {
+                error: metric::Error::Constraint {
+                    held: None,
+                    reason: String::new(),
+                    conflict: Some(Box::new(conflict.clone())),
+                },
+                orders: Vec::new(),
+                crossings: Some(BTreeSet::new()),
+                unheld,
             },
-            orders: Vec::new(),
-            crossings: Some(BTreeSet::new()),
-            unheld,
-        });
+            Pass::Decide,
+        );
         let Stopped::Failed(failure) = stopped;
         let message = messages::failure_message(&failure).expect("an encodable failure");
         use lowering::failure::Failure as Kind;
@@ -2073,13 +2111,9 @@ mod program_wiring {
         }
     }
 
-    #[test]
-    fn a_drawing_request_holds_its_metrics_to_its_limits() {
-        // A wire from the pin up to the cell's top edge, which the metric
-        // solves, as the edge's reach is the extent's: the drawing request
-        // of it, its draw pass alone, holds its metrics to the limits that
-        // the entry is given (`RAISED`), as each `model` event says, and
-        // draws as at a build's.
+    /// A wire from the pin up to the cell's top edge, which the metric
+    /// solves in every pass, as the edge's reach is the extent's.
+    fn to_the_edge() -> lowering::Request {
         let mut m = wire();
         m.pins.truncate(1);
         m.pins[0].shape = buffa::MessageField::some(shape("m1", "x", rect(-70, -70, 70, 70)));
@@ -2095,6 +2129,16 @@ mod program_wiring {
         });
         m.placed.get_or_insert_default().extent =
             buffa::MessageField::some(rect(-1100, -1700, 1300, 1900));
+        m
+    }
+
+    #[test]
+    fn a_drawing_request_holds_its_metrics_to_its_limits() {
+        // A wire from the pin up to the cell's top edge (`to_the_edge`):
+        // the drawing request of it, its draw pass alone, holds its metrics
+        // to the limits that the entry is given (`RAISED`), as each `model`
+        // event says, and draws as at a build's.
+        let m = to_the_edge();
         let given = messages::drawing_of_message(&replay(&m)).expect("a drawing request");
         let mut events = Vec::new();
         let raised = super::drawing(&given, RAISED, &mut events);
@@ -2106,6 +2150,201 @@ mod program_wiring {
             panic!("two drawings");
         };
         assert_eq!(raised.shapes, built.shapes);
+    }
+
+    #[test]
+    fn a_work_limit_names_the_pass_whose_metric_met_it() {
+        // At a budget of 1e-9 units, less than loading a model takes
+        // (cpsat_tests' `each_call_stops_at_its_own_work_limit`), a
+        // request's first call of the metric's solver runs out of it, below
+        // a build's work limit, so its failure is the budget's, at 1e-9,
+        // after that one call, a solve; each in the pass that made it:
+        // - the wire to the edge (`to_the_edge`), whose single-cut pass
+        //   solves with the metric: its first request's single-cut pass;
+        //   its drawing request's draw pass, which is all that it runs; and
+        //   the room that it needs, whose builds solve so, the room's;
+        // - one via between two pins (as
+        //   `two_pins_and_one_via_draw_pads_and_a_run_from_the_rules`),
+        //   whose single-cut pass solves by its differences alone, with
+        //   nothing at an edge and its via at one cut, and whose decide
+        //   pass chooses the via's cuts by the metric's binaries: the
+        //   decide pass.
+        // An entry that named one pass for all its failures, or the first
+        // request's all its single-cut pass's, names one of them wrongly.
+        let tiny = Limits {
+            budget: 1e-9,
+            ..Limits::DEFAULT
+        };
+        let edge = to_the_edge();
+        let mut one_via = wire();
+        graph(&mut one_via).nodes.pop();
+        graph(&mut one_via).segments[0].end = "q".into();
+        one_via.pins[1].shape.get_or_insert_default().layer = "m2".into();
+        let drawing = messages::drawing_of_message(&replay(&edge)).expect("a drawing request");
+        for (found, pass) in [
+            (
+                first(&request(&edge), tiny, &mut Vec::new()),
+                Pass::SingleCut,
+            ),
+            (super::drawing(&drawing, tiny, &mut Vec::new()), Pass::Draw),
+            (
+                needed_room(&request(&edge), tiny, &mut Vec::new()),
+                Pass::Room,
+            ),
+            (
+                first(&request(&one_via), tiny, &mut Vec::new()),
+                Pass::Decide,
+            ),
+        ] {
+            let Err(Stopped::Failed(failure)) = found else {
+                panic!("a failure: {found:?}");
+            };
+            let Failure::WorkLimit { pass: met, limited } = *failure else {
+                panic!("a work limit: {failure:?}");
+            };
+            assert_eq!(met, pass);
+            assert_eq!(
+                (limited.what.as_str(), limited.limit),
+                ("", Limit::Budget(1e-9))
+            );
+            let calls: Vec<_> = limited.spent.iter().map(|s| (s.call, s.calls)).collect();
+            assert_eq!(calls, [(work::Call::Solve, 1)], "{pass:?}");
+        }
+    }
+
+    /// The native solver, but that a solve of a model with no binary, every
+    /// column unbounded, stops at its work limit after the limit's units: the
+    /// draw pass's, which holds each choice at its one option, where the
+    /// decide pass's holds its open choice's binaries, columns from 0 to 1,
+    /// which it solves as the native solver does.
+    #[derive(Clone, Copy, Default)]
+    struct Unchosen;
+
+    impl metric::Solver for Unchosen {
+        fn minimize(
+            &mut self,
+            rows: &cpsat::Rows<'_>,
+            objective: &cpsat::Objective<'_>,
+            hint: &[i64],
+            budget: f64,
+            limits: cpsat::SolveLimits,
+        ) -> Result<cpsat::Solution, cpsat::Fault> {
+            cpsat::minimize(rows, objective, hint, budget, limits)
+        }
+
+        fn solve(
+            &mut self,
+            rows: &cpsat::Rows<'_>,
+            levels: &cpsat::Levels<'_>,
+            budget: f64,
+            limits: cpsat::SolveLimits,
+        ) -> Result<cpsat::Solved, cpsat::Fault> {
+            if rows.column_upper.contains(&1) {
+                return cpsat::solve(rows, levels, budget, limits);
+            }
+            Ok(cpsat::Solved {
+                outcome: cpsat::Outcome::WorkLimit,
+                level: 0,
+                optima: Vec::new(),
+                point: Vec::new(),
+                work: limits.work,
+                conflicts: 0,
+                solves: 1,
+            })
+        }
+
+        fn narrow(
+            &mut self,
+            rows: &cpsat::Rows<'_>,
+            budget: f64,
+            limits: cpsat::SolveLimits,
+        ) -> Result<cpsat::Conflict, cpsat::Fault> {
+            cpsat::narrow(rows, budget, limits)
+        }
+    }
+
+    #[test]
+    fn a_first_requests_draw_pass_names_its_own_work_limit() {
+        // A via at the pin, its m2 wire up to the cell's top edge: the
+        // single-cut pass leaves the via's cuts open, the decide pass chooses
+        // them in a solve that holds the choice's binaries, and, as no row
+        // moves, the first request's draw pass draws, in a solve of the
+        // metric, as the edge's reach is the extent's, with the via at its
+        // way. At a build's limits it draws. Where that solve, which holds no
+        // binary, stops at its work limit (`Unchosen`), the failure is the
+        // draw pass's, of its first level, the wire length, at a build's 10
+        // units; and what its metric spent is that solve alone, 10 units, as
+        // each pass's metrics are its own: the decide pass's solve, which the
+        // native solver finished, isn't among them. A first request that
+        // named every failure after its single-cut pass the decide pass's,
+        // or carried the decide pass's work into the draw pass, names it
+        // otherwise.
+        let mut m = wire();
+        m.pins.truncate(1);
+        let g = graph(&mut m);
+        g.nodes = vec![
+            pin("p", "p", NativeArea::OFF),
+            via("vp", "m1", "m2", Some("p"), None),
+            boundary("edge", "m2", graph::boundary::Side::TOP),
+        ];
+        g.segments = vec![segment("wire", "m2", "vp", "edge", UP, 0, false)];
+        g.exports.push(graph::Export {
+            net: "x".into(),
+            segment: "wire".into(),
+            ..Default::default()
+        });
+        m.placed.get_or_insert_default().extent =
+            buffa::MessageField::some(rect(-1500, -1700, 1300, 1900));
+        let req = request(&m);
+        assert!(matches!(
+            first(&req, Limits::DEFAULT, &mut Vec::new()),
+            Ok(Lowered::Drawn(_))
+        ));
+        let tech = rules(&req).expect("the rules");
+        let objects = req.objects.clone().unwrap_or_default();
+        let (stated, _) = open_orders::stated_orders(&req, &req.graph, &objects);
+        let mut events = Vec::new();
+        let found = choices_of(
+            &req,
+            &stated,
+            &req.pins,
+            req.objects.as_ref(),
+            &[],
+            &tech,
+            &Recorder::new(metric::Native, &mut events),
+        )
+        .expect("the single-cut pass");
+        assert_eq!(found.choices.len(), 1);
+        assert!(found.choices[0].options.len() > 1);
+        let mut events = Vec::new();
+        let drawn = lower_decided(
+            &req,
+            &stated,
+            &req.pins,
+            req.objects.as_ref(),
+            &found.choices,
+            &[],
+            &tech,
+            &Recorder::new(Unchosen, &mut events),
+        );
+        let Err(Stopped::Failed(failure)) = drawn else {
+            panic!("a failure");
+        };
+        assert_eq!(
+            *failure,
+            Failure::WorkLimit {
+                pass: Pass::Draw,
+                limited: Limited {
+                    what: "the wire length".into(),
+                    limit: Limit::Work(10.0),
+                    spent: vec![Spent {
+                        call: work::Call::Solve,
+                        calls: 1,
+                        units: 10.0,
+                    }],
+                },
+            }
+        );
     }
 
     fn drawing_of(m: &lowering::Drawing) -> Result<Lowered, Stopped> {

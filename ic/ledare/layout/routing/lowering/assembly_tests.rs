@@ -1491,15 +1491,25 @@ fn the_single_cut_pass_proves_nothing_and_a_pass_that_draws_proves_what_it_draws
             assert!(matches!(found, Ok(Lowered::Dried(_))), "{:?}", found.err());
             assert_eq!(solver.0.get(), 0);
         } else {
-            let Err(Error::Metric(metric::Error::WorkLimit(text))) = found else {
+            let Err(Error::Metric(metric::Error::WorkLimit(limited))) = found else {
                 panic!("the work limit of the pass that draws: {:?}", found.err());
             };
+            // The query's work limit, a build's 10 units, which the query,
+            // answered in no work, spent among the pass's calls.
             assert_eq!(
-                text,
-                "the metric solve of the minimum of -$zero + left_high_lift.y reached its work \
-                 limit, 10 of CP-SAT's deterministic units: it proves nothing of the layouts \
-                 that the routing states; state some of the lowering's open choices"
+                (limited.what.as_str(), limited.limit),
+                (
+                    "the minimum of -$zero + left_high_lift.y",
+                    metric::Limit::Work(10.0)
+                )
             );
+            let minima: Vec<_> = limited
+                .spent
+                .iter()
+                .filter(|s| s.call == work::Call::Minimum)
+                .map(|s| (s.calls, s.units))
+                .collect();
+            assert_eq!(minima, [(1, 0.0)]);
             assert_eq!(solver.0.get(), 1);
         }
     }

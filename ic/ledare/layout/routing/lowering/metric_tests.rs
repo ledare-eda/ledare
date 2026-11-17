@@ -2,9 +2,10 @@
 //! solver's verdicts and faults answered by a solver of the test's own
 //! (`Answering`); its limits, which it takes from its solver, hands each
 //! call of it and names where a solve meets one, past a build's with a
-//! solve whose work the test bounds (`Needing`); conflicts of a metric's
-//! own rows; and metric_cases.txtpb's rows that versions of HiGHS got
-//! wrong.
+//! solve whose work the test bounds (`Needing`), with what each kind of
+//! its calls spent, each kind's work set by the test's solver; conflicts of
+//! a metric's own rows; and metric_cases.txtpb's rows that versions of
+//! HiGHS got wrong.
 
 use super::*;
 
@@ -203,6 +204,24 @@ fn message(found: Result<impl std::fmt::Debug, Error>) -> String {
     found.expect_err("a failure").message().expect("a message")
 }
 
+/// What a failure at a limit holds, which `found` must be: of the variant
+/// of its limit, OutOfBudget where it is the budget, else WorkLimit; and
+/// with no message, as failures.py renders its words from the record.
+fn limited(found: Result<impl std::fmt::Debug, Error>) -> Limited {
+    let error = found.expect_err("a failure at a limit");
+    assert_eq!(error.message(), None, "{error:?}");
+    match error {
+        Error::OutOfBudget(limited) if limited.out_of_budget() => *limited,
+        Error::WorkLimit(limited) if !limited.out_of_budget() => *limited,
+        other => panic!("a failure at a limit, of its limit's variant: {other:?}"),
+    }
+}
+
+/// `calls` calls of `call`'s kind that took `units` in all.
+fn spent(call: work::Call, calls: i64, units: f64) -> Spent {
+    Spent { call, calls, units }
+}
+
 #[test]
 fn a_query_that_nothing_else_bounds_has_the_boxs_minimum() {
     let mut m = metric(&["a", "b"], vec![Row::new(&[("a", -1)], 0, None, "a <= 0")]);
@@ -296,24 +315,46 @@ fn an_infeasible_query_is_a_constraint_error() {
 
 #[test]
 fn the_budget_stops_before_a_solve() {
+    // A minimum that the native solver answers, its work the metric's, and
+    // then the budget's whole 110 units taken: the next minimum and solve
+    // are refused before they call the solver, out of the budget at its
+    // value, 110, each naming what the calls spent, the one minimum's
+    // work, which a refused call adds nothing to, as it calls nothing.
     let mut m = metric(&["a"], vec![Row::new(&[("a", 1)], 0, None, "anchor")]);
     assert_eq!(m.minimum(&terms(&[("a", 1)])), Ok(0));
-    assert!(m.work > 0.0);
+    let first = m.work;
+    assert!(first > 0.0);
     m.work = BUDGET;
-    let found = m.minimum(&terms(&[("a", 2)]));
-    assert_eq!(found, Err(out_of_budget(BUDGET)));
-    assert_eq!(
-        message(found),
-        "the metric solve exceeded its budget of 110 of CP-SAT's deterministic units"
-    );
-    assert_eq!(solved(&mut m, &[("a", 1)]), Err(out_of_budget(BUDGET)));
+    let budget = Limited {
+        what: String::new(),
+        limit: Limit::Budget(BUDGET),
+        spent: vec![spent(work::Call::Minimum, 1, first)],
+    };
+    assert_eq!(limited(m.minimum(&terms(&[("a", 2)]))), budget);
+    assert_eq!(limited(solved(&mut m, &[("a", 1)])), budget);
+    assert_eq!(m.solves, 1);
 }
 
 #[test]
 fn a_solve_that_reaches_its_work_limit_proves_nothing() {
+    // A minimum of a, answered as 0 in 1.5 units, then a solve of b that
+    // the solver stops at its second level, the tie-break for a, after 10
+    // units and fewer conflicts than the limit: the solve met its work
+    // limit, 10, a build's, not its conflict limit, and the failure names
+    // what the metric's calls spent, the stopped solve's 10 among them,
+    // the solve before the minimum, in the kinds' order, though the
+    // minimum came first. A record of the calls before the stopped one
+    // would hold no solve.
     let mut stop = stopped(cpsat::Outcome::WorkLimit, 1);
     stop.work = 10.0;
     let solver = Answering {
+        minimize: Some(Ok(cpsat::Solution {
+            outcome: cpsat::Outcome::Optimal,
+            objective: 0,
+            point: vec![0, 0],
+            work: 1.5,
+            conflicts: 0,
+        })),
         solve: Some(Ok(stop)),
         ..Answering::default()
     };
@@ -322,15 +363,19 @@ fn a_solve_that_reaches_its_work_limit_proves_nothing() {
         vec![Row::new(&[("a", 1)], 0, None, "a >= 0")],
         solver,
     );
-    let found = solved(&mut m, &[("b", 1)]);
-    assert!(matches!(found, Err(Error::WorkLimit(_))));
+    assert_eq!(m.minimum(&terms(&[("a", 1)])), Ok(0));
     assert_eq!(
-        message(found),
-        "the metric solve of the tie-break for a reached its work limit, 10 of CP-SAT's \
-         deterministic units: it proves nothing of the layouts that the routing states; \
-         state some of the lowering's open choices"
+        limited(solved(&mut m, &[("b", 1)])),
+        Limited {
+            what: "the tie-break for a".into(),
+            limit: Limit::Work(10.0),
+            spent: vec![
+                spent(work::Call::Solve, 1, 10.0),
+                spent(work::Call::Minimum, 1, 1.5),
+            ],
+        }
     );
-    assert_eq!((m.work, m.solves), (10.0, 2));
+    assert_eq!((m.work, m.solves), (11.5, 3));
 }
 
 #[test]
@@ -359,10 +404,12 @@ fn a_metric_is_held_to_its_solvers_limits() {
     let mut m = at(Limits::DEFAULT);
     assert_eq!(m.limits, Limits::DEFAULT);
     assert_eq!(
-        message(m.minimum(&terms(&[("a", 1)]))),
-        "the metric solve of the minimum of a reached its work limit, 10 of CP-SAT's \
-         deterministic units: it proves nothing of the layouts that the routing states; \
-         state some of the lowering's open choices"
+        limited(m.minimum(&terms(&[("a", 1)]))),
+        Limited {
+            what: "the minimum of a".into(),
+            limit: Limit::Work(10.0),
+            spent: vec![spent(work::Call::Minimum, 1, 10.0)],
+        }
     );
     let raised = Limits {
         work: 20.0,
@@ -387,8 +434,8 @@ fn a_raised_budget_lets_a_metric_solve_past_a_builds() {
     let mut m = metric(&["a"], rows.clone());
     m.work = BUDGET;
     assert_eq!(
-        message(m.minimum(&terms(&[("a", 1)]))),
-        "the metric solve exceeded its budget of 110 of CP-SAT's deterministic units"
+        limited(m.minimum(&terms(&[("a", 1)]))).limit,
+        Limit::Budget(110.0)
     );
     let mut m = metric(&["a"], rows);
     m.limits = Limits {
@@ -399,8 +446,8 @@ fn a_raised_budget_lets_a_metric_solve_past_a_builds() {
     assert_eq!(m.minimum(&terms(&[("a", 1)])), Ok(3));
     m.work = 220.0;
     assert_eq!(
-        message(m.minimum(&terms(&[("a", 2)]))),
-        "the metric solve exceeded its budget of 220 of CP-SAT's deterministic units"
+        limited(m.minimum(&terms(&[("a", 2)]))).limit,
+        Limit::Budget(220.0)
     );
 }
 
@@ -410,34 +457,28 @@ fn each_call_hands_its_solver_the_metrics_limits_and_names_the_one_met() {
     // none a build's, each call of the solver is given 20 and 5,000; a solve
     // that the solver answers as stopped met its conflict limit where it
     // took 5,000 conflicts, as CP-SAT stops at them, else its work limit,
-    // each named at its value; and one answered as the budget's met the
-    // budget, named at 30. Each call composes its own words: a minimum, a
-    // point within half the box and a solve's tie-break.
+    // each at its value; and one answered as the budget's met the budget,
+    // at 30. Each call names what it solved, a minimum, a point within half
+    // the box and a solve's tie-break, but where the budget ran out, which
+    // no one solve meets alone; and what the calls spent so far, each
+    // stopped call's own 1 unit among them (the solve's none), so that the
+    // point's names a minimum before it.
     let limits = Limits {
         work: 20.0,
         conflicts: 5_000,
         budget: 30.0,
     };
     let rows = vec![Row::new(&[("a", 1)], 0, Some(0), "a at 0")];
-    let reached = |what: &str, met: &str| {
-        format!(
-            "the metric solve of {what} reached {met}: it proves nothing of the layouts that \
-             the routing states; state some of the lowering's open choices"
-        )
-    };
-    let work = "its work limit, 20 of CP-SAT's deterministic units";
-    let conflicts = "its conflict limit, 5000 conflicts";
-    let budget = "the metric solve exceeded its budget of 30 of CP-SAT's deterministic units";
-    for (outcome, taken, met) in [
-        (cpsat::Outcome::WorkLimit, 4_999, work),
-        (cpsat::Outcome::WorkLimit, 5_000, conflicts),
-        (cpsat::Outcome::Budget, 0, ""),
+    for (outcome, taken, limit) in [
+        (cpsat::Outcome::WorkLimit, 4_999, Limit::Work(20.0)),
+        (cpsat::Outcome::WorkLimit, 5_000, Limit::Conflicts(5_000)),
+        (cpsat::Outcome::Budget, 0, Limit::Budget(30.0)),
     ] {
-        let words = |what: &str| {
-            if met.is_empty() {
-                budget.to_string()
+        let what = |what: &str| {
+            if matches!(limit, Limit::Budget(_)) {
+                String::new()
             } else {
-                reached(what, met)
+                what.to_string()
             }
         };
         let solution = cpsat::Solution {
@@ -457,12 +498,23 @@ fn each_call_hands_its_solver_the_metrics_limits_and_names_the_one_met() {
         );
         m.limits = limits;
         assert_eq!(
-            message(m.minimum(&terms(&[("a", 1)]))),
-            words("the minimum of a")
+            limited(m.minimum(&terms(&[("a", 1)]))),
+            Limited {
+                what: what("the minimum of a"),
+                limit,
+                spent: vec![spent(work::Call::Minimum, 1, 1.0)],
+            }
         );
         assert_eq!(
-            message(m.anchored(&wide(&[("a", 0)]))),
-            words("a point within half the box at ['a']")
+            limited(m.anchored(&wide(&[("a", 0)]))),
+            Limited {
+                what: what("a point within half the box at ['a']"),
+                limit,
+                spent: vec![
+                    spent(work::Call::Minimum, 1, 1.0),
+                    spent(work::Call::Anchored, 1, 1.0),
+                ],
+            }
         );
         assert_eq!(m.solver.given, [limits.solve(), limits.solve()]);
         let mut stop = stopped(outcome, 1);
@@ -477,8 +529,12 @@ fn each_call_hands_its_solver_the_metrics_limits_and_names_the_one_met() {
         );
         m.limits = limits;
         assert_eq!(
-            message(solved(&mut m, &[("b", 1)])),
-            words("the tie-break for a")
+            limited(solved(&mut m, &[("b", 1)])),
+            Limited {
+                what: what("the tie-break for a"),
+                limit,
+                spent: vec![spent(work::Call::Solve, 1, 0.0)],
+            }
         );
         assert_eq!(m.solver.given, [limits.solve()]);
     }
@@ -502,25 +558,22 @@ fn a_solve_stopped_by_a_limit_of_its_own_names_the_one_that_it_met() {
                 work: 1.0,
                 ..Limits::DEFAULT
             },
-            "its work limit, 1 of CP-SAT's deterministic units",
+            Limit::Work(1.0),
         ),
         (
             Limits {
                 conflicts: 1_000,
                 ..Limits::DEFAULT
             },
-            "its conflict limit, 1000 conflicts",
+            Limit::Conflicts(1_000),
         ),
     ] {
         let (mut m, objective, _) = case(given);
         m.limits = limits;
+        let found = limited(m.minimum(&[(objective.clone(), 1)]));
         assert_eq!(
-            message(m.minimum(&[(objective.clone(), 1)])),
-            format!(
-                "the metric solve of the minimum of {objective} reached {met}: it proves \
-                 nothing of the layouts that the routing states; state some of the \
-                 lowering's open choices"
-            )
+            (found.what, found.limit),
+            (format!("the minimum of {objective}"), met)
         );
     }
 }
@@ -1259,8 +1312,12 @@ fn the_ties_order_decides_which_is_least() {
 fn work_from_minimum_solve_and_witness_queries_shares_one_budget() {
     // a=0 is a feasible optimum and half-box witness for every call.
     // Synthetic charges isolate accounting from CP-SAT's implementation:
-    // 9 + 8 + 7 + 10*8 = 104 < 110; another 7 crosses to 111.
-    // These are exactly representable work units, never recorded bits.
+    // 9 + 8 + 7 + 10*8 = 104 < 110; a solve that the solver calls
+    // infeasible, 0.5, and the narrowing of its rows, which the solver
+    // stops at its work limit, 1.5, give 106; a minimum stopped by the 4
+    // units of the budget left gives 110, past which every call is refused
+    // before it calls the solver. These are exactly representable work
+    // units, never recorded bits.
     let solver = Answering {
         minimize: Some(Ok(cpsat::Solution {
             outcome: cpsat::Outcome::Optimal,
@@ -1297,18 +1354,54 @@ fn work_from_minimum_solve_and_witness_queries_shares_one_budget() {
         assert_eq!(m.anchored(&wide(&[("a", 0)])), Ok(true));
         assert_eq!(m.work, 9.0 + 8.0 + 7.0 + f64::from(n) * 8.0);
     }
+    // A minimum of a again is the cache's, which calls no solver and
+    // spends nothing.
+    assert_eq!(m.minimum(&terms(&[("a", 1)])), Ok(0));
+    assert_eq!(m.work, 104.0);
+    let mut infeasible = stopped(cpsat::Outcome::Infeasible, 0);
+    infeasible.work = 0.5;
+    m.solver.solve = Some(Ok(infeasible));
+    m.solver.narrow = Some(Ok(cpsat::Conflict {
+        outcome: cpsat::Outcome::WorkLimit,
+        rows: vec![0],
+        work: 1.5,
+        conflicts: 0,
+        solves: 1,
+    }));
+    // A narrowing stopped at its work limit gives the rows so far, as a
+    // conflict that says so, not a failure at a limit.
+    let conflict = conflict_of(solved(&mut m, &[("a", 1)]));
+    assert_eq!(conflict.stopped, "the solver stopped at its work limit");
+    assert_eq!(m.work, 106.0);
     // A budget outcome's work still counts, and the next uncached query
     // must refuse before the injected solver can return an optimum.
     let answer = m.solver.minimize.as_mut().unwrap().as_mut().unwrap();
-    answer.work = 7.0;
+    answer.work = 4.0;
     answer.outcome = cpsat::Outcome::Budget;
-    assert_eq!(m.minimum(&terms(&[("a", 2)])), Err(out_of_budget(BUDGET)));
-    assert_eq!(m.work, 104.0 + 7.0);
+    // What each kind spent, in the kinds' order, whatever the calls'
+    // order: the two solves 8 + 0.5, the minima 9 + 4, the cached one
+    // nothing, the eleven points 7 + 10*8 and the narrowing 1.5, 110 in
+    // all. A record that left out the stopped minimum would hold one
+    // minimum of 9; one that counted a point within half the box as the
+    // minimum that it calls the solver with would hold 13 minima and no
+    // point; one that counted the cached minimum, three minima.
+    let budget = Limited {
+        what: String::new(),
+        limit: Limit::Budget(BUDGET),
+        spent: vec![
+            spent(work::Call::Solve, 2, 8.5),
+            spent(work::Call::Minimum, 2, 13.0),
+            spent(work::Call::Anchored, 11, 87.0),
+            spent(work::Call::Narrow, 1, 1.5),
+        ],
+    };
+    assert_eq!(limited(m.minimum(&terms(&[("a", 2)]))), budget);
+    assert_eq!(m.work, 110.0);
     m.solver.minimize = Some(Err(cpsat::Fault::Failed("must not be called".into())));
-    assert_eq!(m.minimum(&terms(&[("a", 3)])), Err(out_of_budget(BUDGET)));
-    assert_eq!(m.anchored(&wide(&[("a", 0)])), Err(out_of_budget(BUDGET)));
-    assert_eq!(solved(&mut m, &[("a", 1)]), Err(out_of_budget(BUDGET)));
-    assert_eq!(m.work, 111.0);
+    assert_eq!(limited(m.minimum(&terms(&[("a", 3)]))), budget);
+    assert_eq!(limited(m.anchored(&wide(&[("a", 0)]))), budget);
+    assert_eq!(limited(solved(&mut m, &[("a", 1)])), budget);
+    assert_eq!(m.work, 110.0);
 }
 
 #[test]
@@ -1404,8 +1497,13 @@ fn narrowing_reports_budget_limits_solver_faults_and_unexpected_feasibility() {
         );
         assert_eq!(conflict.stopped, stopped);
         // The first solve's work, the native solver's recorded value, and
-        // the narrowing's 1.5.
+        // the narrowing's 1.5, each its kind's, as a failure at a limit
+        // would name them.
         assert_eq!((m.work, m.solves), (1.500000665, 4));
+        assert_eq!(m.spent.len(), 2);
+        assert_eq!((m.spent[0].call, m.spent[0].calls), (work::Call::Solve, 1));
+        assert_eq!(m.spent[0].units + 1.5, m.work);
+        assert_eq!(m.spent[1], spent(work::Call::Narrow, 1, 1.5));
     }
     let failing = Answering {
         narrow: Some(Err(cpsat::Fault::Failed("a narrowing fault".into()))),

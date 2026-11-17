@@ -1201,8 +1201,16 @@ fn transient_rows_hold_in_the_solve_until_settled() {
     // Settling removes the transient restrictions: x=0 is now a legal
     // half-box witness, with length=0. This is a result-level control
     // for their removal, independent of auxiliary vectors or row layout.
+    // The metric that settling builds carries the solve's work, and what
+    // it spent, the one solve, which a failure at a limit names.
     let carried = c.metric.as_mut().expect("a metric");
     assert_eq!(carried.work, Charged::WORK);
+    let solve = metric::Spent {
+        call: work::Call::Solve,
+        calls: 1,
+        units: Charged::WORK,
+    };
+    assert_eq!(carried.spent, [solve]);
     // One solve plus eleven witness queries spends 12*8.5=102 units;
     // another query crosses the carried 110 budget to 13*8.5=110.5.
     // Without carry, that last query would still succeed at 12*8.5.
@@ -1225,15 +1233,24 @@ fn transient_rows_hold_in_the_solve_until_settled() {
         );
         assert_eq!(carried.work, (n + 2) as f64 * Charged::WORK);
     }
-    assert_eq!(
-        carried.anchored(&wide(&[("x", 0)])),
-        Err(metric::out_of_budget(110.0))
-    );
+    // Out of the budget, 110, the failure names the carried solve beside
+    // the twelve points, the last the one that the budget stopped: a
+    // metric that carried the work alone would name no solve.
+    let budget = Err(Error::OutOfBudget(Box::new(metric::Limited {
+        what: String::new(),
+        limit: metric::Limit::Budget(110.0),
+        spent: vec![
+            solve,
+            metric::Spent {
+                call: work::Call::Anchored,
+                calls: 12,
+                units: 12.0 * Charged::WORK,
+            },
+        ],
+    })));
+    assert_eq!(carried.anchored(&wide(&[("x", 0)])), budget);
     assert_eq!(carried.work, 13.0 * Charged::WORK);
-    assert_eq!(
-        carried.anchored(&wide(&[("x", 0)])),
-        Err(metric::out_of_budget(110.0))
-    );
+    assert_eq!(carried.anchored(&wide(&[("x", 0)])), budget);
     // Each actual native call must receive the remaining cumulative
     // budget, including the first query of the rebuilt metric.
     let received = budgets.borrow();

@@ -9,10 +9,12 @@
 //! against its budget ("Budget the metric solve's work in CP-SAT's
 //! deterministic time and its conflicts, ..."): the same additions in the
 //! same order give the same bits, so the order of the solves is part of
-//! the result (proposals/done/lowering_in_rust.md, "Exactness"). Its
-//! budget and each solve's limits are its [`Limits`], which its solver
-//! gives it: a build's the defaults, a tool's those that the program's
-//! flags give (lower.rs).
+//! the result (proposals/done/lowering_in_rust.md, "Exactness"). It keeps
+//! too what each kind of its calls spent (`spent`, the crate `work`'s
+//! records), which a failure at a limit names, so that it says which calls
+//! spent the work. Its budget and each solve's limits are its [`Limits`],
+//! which its solver gives it: a build's the defaults, a tool's those that
+//! the program's flags give (lower.rs).
 //!
 //! The solver is a parameter ([`Solver`]), so that another backend could
 //! stand in: [`Native`] calls cpsat.h through the crate `cpsat`, [`Traced`]
@@ -21,9 +23,11 @@
 //! told of each metric built ([`Model`]) and of each of its calls with what
 //! it gave ([`Called`]), which a trace records, and which the others
 //! ignore. A failure is data ([`Error`]), its text composed here
-//! ([`Error::message`]) but for a conflict's, which its fields render, in
-//! Python (metric.py's `Conflict.describe`). Its rows and its conflict,
-//! plain data, are the crate `conflicts`', which it re-exports.
+//! ([`Error::message`]) but for a conflict's and a work limit's, which
+//! their fields render, in Python (metric.py's `Conflict.describe`,
+//! failures.py's `work_limit`). Its rows and its conflict, plain data, are
+//! the crate `conflicts`', and the records of its work the crate `work`'s,
+//! which it re-exports.
 
 use std::collections::{BTreeSet, HashMap};
 
@@ -31,6 +35,7 @@ use certificates::{Boxed, Taken};
 pub use conflicts::{CENTRE, CHOICE, Conflict, Held, Row, edge_of, point_of};
 use num_bigint::BigInt;
 use sha2::{Digest, Sha256};
+pub use work::{Limit, Limited, Spent};
 
 /// The deterministic time, in CP-SAT's units, that a metric's solves may
 /// take in all, and a `Constraints`' metrics in turn, a build's (`BUDGET`).
@@ -93,7 +98,7 @@ pub type Determined = (Vec<String>, Vec<String>);
 
 /// What a call of the metric failed with: each variant a failure's class,
 /// with what it holds.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Error {
     /// A ConstraintError: with a conflict, or without, of its kind and the
     /// constraint's reason. The conflict is boxed, so that every call's
@@ -107,12 +112,13 @@ pub enum Error {
     Unanchored(Vec<String>),
     /// A BoxDependent, of its names, as given.
     BoxDependent(Vec<String>),
-    /// A WorkLimit: a solve reached its work limit, in its words, which name
-    /// the limit (`work_limit`).
-    WorkLimit(String),
-    /// An OutOfBudget, a WorkLimit: the budget ran out, in its words, which
-    /// name the budget (`out_of_budget`).
-    OutOfBudget(String),
+    /// A WorkLimit: a solve met its work limit or its conflict limit: what
+    /// it solved, the limit at its value and what the metric's calls had
+    /// spent (`IntegerMetric::work_limit`). Boxed, as the conflict is.
+    WorkLimit(Box<Limited>),
+    /// An OutOfBudget, a WorkLimit: the budget ran out, at its value, and
+    /// what the metric's calls had spent (`IntegerMetric::out_of_budget`).
+    OutOfBudget(Box<Limited>),
     /// A Fault: a fault of the solver.
     Fault(String),
     /// A LayoutError, a refusal of the request, in its words: a value
@@ -153,8 +159,9 @@ impl Error {
         }
     }
 
-    /// Its message, the failure's text; None for a conflict's, which its
-    /// fields render, in Python (metric.py's `Conflict.describe`).
+    /// Its message, the failure's text; None for a conflict's and a work
+    /// limit's, which their fields render, in Python (metric.py's
+    /// `Conflict.describe`, failures.py's `work_limit`).
     pub fn message(&self) -> Option<String> {
         Some(match self {
             Error::Constraint {
@@ -162,7 +169,9 @@ impl Error {
                 reason,
                 ..
             } => held.text(reason),
-            Error::Constraint { held: None, .. } => return None,
+            Error::Constraint { held: None, .. } | Error::WorkLimit(_) | Error::OutOfBudget(_) => {
+                return None;
+            }
             Error::Unanchored(names) => format!(
                 "no lower anchor for {}; add a spatial relation to a terminal or \
                  placed object",
@@ -174,10 +183,7 @@ impl Error {
                  decides them",
                 listed(names)
             ),
-            Error::WorkLimit(message)
-            | Error::OutOfBudget(message)
-            | Error::Fault(message)
-            | Error::Refused(message) => message.clone(),
+            Error::Fault(message) | Error::Refused(message) => message.clone(),
         })
     }
 }
@@ -192,46 +198,6 @@ fn fault(message: &str) -> Error {
     Error::Fault(format!(
         "the metric solver failed: {message}: a fault of the solver, not contradictory \
          geometry"
-    ))
-}
-
-/// A limit in CP-SAT's units as a failure's words name it: exactly, the
-/// shortest decimal that reads back as it, so that a tool's limit is named
-/// as it was given, and a build's as 10 and 110.
-fn units(limit: f64) -> String {
-    format!("{limit}")
-}
-
-/// The limit of `limits` that a solve met, which stopped it after
-/// `conflicts` (cpsat's `WorkLimit`): its conflict limit where it took as
-/// many, as CP-SAT stops at it, else its work limit, which the budget left
-/// didn't bound below (`Stopped` in cpsat.cc).
-fn limit_met(limits: &Limits, conflicts: i64) -> String {
-    if conflicts >= limits.conflicts {
-        format!("its conflict limit, {} conflicts", limits.conflicts)
-    } else {
-        format!(
-            "its work limit, {} of CP-SAT's deterministic units",
-            units(limits.work)
-        )
-    }
-}
-
-/// The limit of `limits` that the solve of `what` met after `conflicts`
-/// (`limit_met`).
-fn work_limit(what: &str, limits: &Limits, conflicts: i64) -> Error {
-    Error::WorkLimit(format!(
-        "the metric solve of {what} reached {}: it proves nothing of the layouts \
-         that the routing states; state some of the lowering's open choices",
-        limit_met(limits, conflicts)
-    ))
-}
-
-/// The budget, `budget`, run out.
-pub fn out_of_budget(budget: f64) -> Error {
-    Error::OutOfBudget(format!(
-        "the metric solve exceeded its budget of {} of CP-SAT's deterministic units",
-        units(budget)
     ))
 }
 
@@ -704,6 +670,11 @@ pub struct IntegerMetric<S: Solver = Native> {
     /// The deterministic time that its solves have taken, and how many.
     pub work: f64,
     pub solves: i64,
+    /// What each kind of its calls of the native solver spent, as `work`
+    /// adds up their work, but by kind (`spend`), with what it carried in
+    /// from the metrics before it (`Constraints::settle`): what a failure
+    /// at a limit names.
+    pub spent: Vec<Spent>,
     /// What its solves may take, its solver's as it was built
     /// (`Solver::limits`).
     pub limits: Limits,
@@ -746,6 +717,7 @@ impl<S: Solver> IntegerMetric<S> {
             grid,
             work: 0.0,
             solves: 0,
+            spent: Vec::new(),
             limits: solver.limits(),
             solver,
             bounds: HashMap::new(),
@@ -856,9 +828,44 @@ impl<S: Solver> IntegerMetric<S> {
     fn left(&self) -> Result<f64, Error> {
         let left = self.limits.budget - self.work;
         if left <= 0.0 {
-            return Err(out_of_budget(self.limits.budget));
+            return Err(self.out_of_budget());
         }
         Ok(left)
+    }
+
+    /// One call of the native solver of `call`'s kind, which took `units`:
+    /// added to its work, in the order of the calls, and to its kind's
+    /// (`work::spend`).
+    fn spend(&mut self, call: work::Call, units: f64) {
+        self.work += units;
+        work::spend(&mut self.spent, call, units);
+    }
+
+    /// Its budget run out, at its value, with what its calls spent.
+    fn out_of_budget(&self) -> Error {
+        Error::OutOfBudget(Box::new(Limited {
+            what: String::new(),
+            limit: Limit::Budget(self.limits.budget),
+            spent: self.spent.clone(),
+        }))
+    }
+
+    /// The limit that the solve of `what` met, which stopped it after
+    /// `conflicts` (cpsat's `WorkLimit`), with what its calls spent, the
+    /// stopped call's among them: its conflict limit where it took as
+    /// many, as CP-SAT stops at it, else its work limit, which the budget
+    /// left didn't bound below (`Stopped` in cpsat.cc).
+    fn work_limit(&self, what: String, conflicts: i64) -> Error {
+        let limit = if conflicts >= self.limits.conflicts {
+            Limit::Conflicts(self.limits.conflicts)
+        } else {
+            Limit::Work(self.limits.work)
+        };
+        Error::WorkLimit(Box::new(Limited {
+            what,
+            limit,
+            spent: self.spent.clone(),
+        }))
     }
 
     /// `point` by name, in the names' order, after checking it against
@@ -905,17 +912,16 @@ impl<S: Solver> IntegerMetric<S> {
                 self.limits.solve(),
             )
             .map_err(|f| fault(&f.to_string()))?;
-        self.work += solution.work;
+        self.spend(work::Call::Minimum, solution.work);
         self.solves += 1;
         match solution.outcome {
             cpsat::Outcome::Infeasible => {
                 return Err(Error::held(Held::Unheld, ""));
             }
-            cpsat::Outcome::Budget => return Err(out_of_budget(self.limits.budget)),
+            cpsat::Outcome::Budget => return Err(self.out_of_budget()),
             cpsat::Outcome::WorkLimit => {
-                return Err(work_limit(
-                    &format!("the minimum of {}", expression(&key)),
-                    &self.limits,
+                return Err(self.work_limit(
+                    format!("the minimum of {}", expression(&key)),
                     solution.conflicts,
                 ));
             }
@@ -986,17 +992,16 @@ impl<S: Solver> IntegerMetric<S> {
             .solver
             .minimize(&rows, &objective, &[], budget, self.limits.solve())
             .map_err(|f| fault(&f.to_string()))?;
-        self.work += solution.work;
+        self.spend(work::Call::Anchored, solution.work);
         self.solves += 1;
         match solution.outcome {
             cpsat::Outcome::Infeasible => return Ok(false),
-            cpsat::Outcome::Budget => return Err(out_of_budget(self.limits.budget)),
+            cpsat::Outcome::Budget => return Err(self.out_of_budget()),
             cpsat::Outcome::WorkLimit => {
                 let mut names: Vec<String> = values.iter().map(|(n, _)| n.clone()).collect();
                 names.sort();
-                return Err(work_limit(
-                    &format!("a point within half the box at {}", listed(&names)),
-                    &self.limits,
+                return Err(self.work_limit(
+                    format!("a point within half the box at {}", listed(&names)),
                     solution.conflicts,
                 ));
             }
@@ -1114,7 +1119,7 @@ impl<S: Solver> IntegerMetric<S> {
                 self.limits.solve(),
             )
             .map_err(|f| fault(&f.to_string()))?;
-        self.work += solved.work;
+        self.spend(work::Call::Solve, solved.work);
         self.solves += i64::from(solved.solves);
         let level = usize::try_from(solved.level).expect("a level from 0");
         what.extend(order.iter().map(|n| format!("the tie-break for {n}")));
@@ -1182,11 +1187,11 @@ impl<S: Solver> IntegerMetric<S> {
                 names.sort();
                 Err(Error::Unanchored(names))
             }
-            cpsat::Outcome::Budget => Err(out_of_budget(self.limits.budget)),
+            cpsat::Outcome::Budget => Err(self.out_of_budget()),
             // The most conflicts of a solve, the stopped one's where it met
             // the conflict limit, as each before it finished short of it.
             cpsat::Outcome::WorkLimit => {
-                Err(work_limit(&what[level], &self.limits, solved.conflicts))
+                Err(self.work_limit(what[level].clone(), solved.conflicts))
             }
         }
     }
@@ -1229,9 +1234,10 @@ impl<S: Solver> IntegerMetric<S> {
             .collect::<BTreeSet<_>>()
             .into_iter()
             .collect();
+        let grid = self.grid;
         let stopped_at = |rows: Vec<Row>, stopped: &str| Conflict {
             rows,
-            grid: self.grid,
+            grid,
             factors: None,
             of,
             stopped: stopped.into(),
@@ -1250,7 +1256,7 @@ impl<S: Solver> IntegerMetric<S> {
             .solver
             .narrow(&arrays.rows(), budget, self.limits.solve())
             .map_err(|f| fault(&f.to_string()))?;
-        self.work += narrowed.work;
+        self.spend(work::Call::Narrow, narrowed.work);
         self.solves += i64::from(narrowed.solves);
         if narrowed.outcome == cpsat::Outcome::Optimal {
             return Err(Error::Fault(

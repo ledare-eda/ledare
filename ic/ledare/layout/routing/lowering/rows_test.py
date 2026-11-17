@@ -10,7 +10,7 @@ from types import MappingProxyType
 from typing import cast
 
 from ic.ledare.layout.geometry import Rect
-from ic.ledare.layout.routing.lowering.failures import Undetermined
+from ic.ledare.layout.routing.lowering.failures import Limit, Undetermined
 from ic.ledare.layout.routing.lowering.metric import (
     Conflict,
     ConstraintError,
@@ -109,7 +109,7 @@ class RoomTest(unittest.TestCase):
         assert error.conflict is not None
 
         def limited() -> Room | None:
-            raise WorkLimit("the metric solve exceeded its budget")
+            raise WorkLimit.of("room", "", Limit("budget", 110.0), ())
 
         faulty = ConstraintError.of(error.conflict, limited)
         with self.assertRaisesRegex(WorkLimit, "exceeded its budget"):

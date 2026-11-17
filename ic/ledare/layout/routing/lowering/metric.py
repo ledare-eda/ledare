@@ -29,9 +29,13 @@ from ic.ledare.layout.routing.lowering.failures import (
     LEADS,
     Held,
     Lead,
+    Limit,
+    Pass,
+    Spent,
     Undetermined,
     Unfound,
     held,
+    work_limit,
 )
 
 if TYPE_CHECKING:
@@ -840,14 +844,43 @@ class Fault(LayoutError):
 
 
 class WorkLimit(LayoutError):
-    """The metric solve reached a limit on its work, its budget or a solve's
-    work limit: it proves nothing of the layouts that the routing states,
-    and no loop that recovers from a failure recovers from it
-    (decisions/authored_routing.md, "Budget the metric solve's work in
-    CP-SAT's deterministic time and its conflicts, ...")."""
+    """The metric solve reached a limit on its work, a solve's work limit or
+    its conflict limit, or, an OutOfBudget, its budget: it proves nothing of
+    the layouts that the routing states, and no loop that recovers from a
+    failure recovers from it (decisions/authored_routing.md, "Budget the
+    metric solve's work in CP-SAT's deterministic time and its conflicts,
+    ..."). It holds the pass whose metric met it (``pass_``), the level or
+    the query whose solve met a solve's limit (``what``, "" for the budget,
+    which no one solve meets alone), the limit at its value (``limit``) and
+    what each kind of the metric's calls of CP-SAT had spent, the stopped
+    call's and what the metric carried in from those before it among it
+    (``spent``), from which its text is rendered (`failures.work_limit`).
+    Its class is the limit's: a TypeError where it isn't (`of`)."""
+
+    def __init__(
+        self, pass_: Pass, what: str, limit: Limit, spent: Sequence[Spent]
+    ) -> None:
+        if (limit.met == "budget") != isinstance(self, OutOfBudget):
+            raise TypeError(
+                f"a {type(self).__name__} of a {limit.met} limit: the budget's is "
+                "an OutOfBudget, a solve's a WorkLimit"
+            )
+        self.pass_ = pass_
+        self.what = what
+        self.limit = limit
+        self.spent = tuple(spent)
+        super().__init__(work_limit(pass_, what, limit, self.spent))
+
+    @staticmethod
+    def of(pass_: Pass, what: str, limit: Limit, spent: Sequence[Spent]) -> WorkLimit:
+        """The error of a metric solve of ``pass_`` that met ``limit``, of
+        its class: an OutOfBudget where it is the budget, else a
+        WorkLimit."""
+        kind = OutOfBudget if limit.met == "budget" else WorkLimit
+        return kind(pass_, what, limit, spent)
 
 
 class OutOfBudget(WorkLimit):
     """The metric solve's budget of deterministic time ran out, which a
-    request's result tells apart from a solve's work limit, as the solve's
+    request's result tells apart from a solve's limit, as the solve's
     narrowing does."""

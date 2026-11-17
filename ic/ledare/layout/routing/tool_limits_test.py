@@ -16,6 +16,7 @@ from typing import Any
 from unittest import mock
 
 from ic.ledare.layout.routing import lowered, segment_cases, tool_limits
+from ic.ledare.layout.routing.lowering.failures import Limit
 from ic.ledare.layout.routing.lowering.metric import OutOfBudget
 from ic.ledare.layout.routing.lowering.results import Limits
 from ic.ledare.pdk import pdk as pdks
@@ -74,23 +75,33 @@ class ToolLimitsTest(unittest.TestCase):
 
     def test_a_failure_names_the_limits_that_it_met(self) -> None:
         # Three vias, two of them mirror images (segment_cases.three_vias),
-        # whose solves are the metric's: at a budget of 1e-9 units, a
-        # nanosecond of CP-SAT's reckoning of its work, less than loading a
-        # model takes, the first solve runs out of it, which the error says,
-        # naming the budget at its value, the shortest decimal that reads
-        # back as it; and the error names the limits that its result named.
+        # whose solves are the metric's, the single-cut pass's first: at a
+        # budget of 1e-9 units, a nanosecond of CP-SAT's reckoning of its
+        # work, less than loading a model takes, that first solve runs out of
+        # it, which the error says, of the single-cut pass, naming the budget
+        # at its value, the shortest decimal that reads back as it, and the
+        # one solve that spent it; and the error names the limits that its
+        # result named.
         fixture, graph = segment_cases.three_vias(pdks.load("gf180mcuD"), mirrored=True)
         tiny = Limits(10.0, 100_000, 1e-9)
         with self.assertRaises(OutOfBudget) as raised:
             tool_limits.apply_lowering(
                 fixture.layout, graph, fixture.pins, fixture.objects, limits=tiny
             )
+        error = raised.exception
         self.assertEqual(
-            str(raised.exception),
-            "the metric solve exceeded its budget of 0.000000001 of CP-SAT's "
-            "deterministic units",
+            (error.pass_, error.what, error.limit),
+            ("single_cut", "", Limit("budget", 1e-9)),
         )
-        self.assertEqual(lowered.limits_of(raised.exception), tiny)
+        self.assertEqual([(s.call, s.calls) for s in error.spent], [("solve", 1)])
+        self.assertTrue(
+            str(error).startswith(
+                "the single-cut pass's metric solve exceeded its budget of "
+                "0.000000001 of CP-SAT's deterministic units: its 1 solve spent "
+            ),
+            str(error),
+        )
+        self.assertEqual(lowered.limits_of(error), tiny)
 
 
 if __name__ == "__main__":

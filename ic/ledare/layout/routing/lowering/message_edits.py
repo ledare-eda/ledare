@@ -1486,8 +1486,11 @@ def failure_refused() -> list[tuple[FailureEdit, str]]:
     `str()` can't write; an order's direction and
     a crossing's band; an unanchored's axis, or points that aren't its
     names'; an unproven's lacking unset, and a corner's kind or a
-    separation's by unspecified or unknown; a refusal's or an invalid's
-    kind; and of two refusals, the first."""
+    separation's by unspecified or unknown; a work limit's limit unset, its
+    `out_of_budget` that gainsays the limit, both ways and for both of a
+    solve's limits, its pass or a call's kind unspecified or unknown, and a
+    kind of call twice; a refusal's or an invalid's kind; and of two
+    refusals, the first."""
     choice = (
         "a choice's binary without its option's number, which the error's text reads"
     )
@@ -1725,6 +1728,7 @@ def failure_refused() -> list[tuple[FailureEdit, str]]:
             ),
             "failure.unproven.unseparated.by: unknown value 6",
         ),
+        *_work_limit_refused(),
         (
             lambda m: m.refused.CopyFrom(lowering_pb2.Refused(text="x")),
             "failure.refused.kind: unspecified",
@@ -1748,6 +1752,86 @@ def failure_refused() -> list[tuple[FailureEdit, str]]:
     ]
 
 
+# A work limit as the lowering writes one: the budget's, 110 units, in a
+# room's request, after a solve's 2.5 units in two calls and a minimum's 0.75
+# in three.
+_WORK_LIMIT = lowering_pb2.WorkLimit(
+    out_of_budget=True,
+    budget=110.0,
+    spent=[
+        lowering_pb2.Spent(call=lowering_pb2.Spent.SOLVE, calls=2, units=2.5),
+        lowering_pb2.Spent(call=lowering_pb2.Spent.MINIMUM, calls=3, units=0.75),
+    ],
+)
+# Its field's name, `pass`, is a keyword of Python's.
+setattr(_WORK_LIMIT, "pass", lowering_pb2.ROOM)
+
+
+def _work_limit(edit: Callable[[lowering_pb2.WorkLimit], object]) -> FailureEdit:
+    """The written failure made the work limit `_WORK_LIMIT`, so edited."""
+    return lambda m: (m.work_limit.CopyFrom(_WORK_LIMIT), edit(m.work_limit))
+
+
+def _work_limit_refused() -> list[tuple[FailureEdit, str]]:
+    """The work limit's refusals (`failure_refused`), in the order limit,
+    out of budget, pass, spent, in which the way back reads them."""
+    limit = "failure.work_limit"
+    gainsaid = f"{limit}.out_of_budget: true, but its limit is"
+    return [
+        (_work_limit(lambda w: w.ClearField("budget")), f"{limit}: its limit is unset"),
+        (
+            _work_limit(lambda w: setattr(w, "work", 10.0)),
+            f"{gainsaid} a solve's work limit",
+        ),
+        (
+            _work_limit(lambda w: setattr(w, "conflicts", 100_000)),
+            f"{gainsaid} a solve's conflict limit",
+        ),
+        (
+            _work_limit(lambda w: setattr(w, "out_of_budget", False)),
+            f"{limit}.out_of_budget: false, but its limit is the budget",
+        ),
+        (
+            _work_limit(lambda w: setattr(w, "pass", 0)),
+            f"{limit}.pass: unspecified",
+        ),
+        (
+            _work_limit(lambda w: setattr(w, "pass", 9)),
+            f"{limit}.pass: unknown value 9",
+        ),
+        (
+            _work_limit(lambda w: setattr(w.spent[1], "call", 0)),
+            f"{limit}.spent[1].call: unspecified",
+        ),
+        (
+            _work_limit(lambda w: setattr(w.spent[1], "call", 7)),
+            f"{limit}.spent[1].call: unknown value 7",
+        ),
+        (
+            _work_limit(
+                lambda w: setattr(w.spent[1], "call", lowering_pb2.Spent.SOLVE)
+            ),
+            f"{limit}.spent: 'solve' comes twice",
+        ),
+        (
+            _work_limit(lambda w: (w.ClearField("budget"), setattr(w, "pass", 0))),
+            f"{limit}: its limit is unset",
+        ),
+        (
+            _work_limit(
+                lambda w: (setattr(w, "out_of_budget", False), setattr(w, "pass", 0))
+            ),
+            f"{limit}.out_of_budget: false, but its limit is the budget",
+        ),
+        (
+            _work_limit(
+                lambda w: (setattr(w, "pass", 0), setattr(w.spent[1], "call", 0))
+            ),
+            f"{limit}.pass: unspecified",
+        ),
+    ]
+
+
 def failure_taken() -> list[tuple[str, FailureEdit]]:
     """Edits of the written failure that the way back takes, by what they
     show: a conflict whose text can't be written where its text is another,
@@ -1756,9 +1840,9 @@ def failure_taken() -> list[tuple[str, FailureEdit]]:
     others; options that `int()` reads and whose number from 1 `str()`
     writes, of leading zeros, of 4300 zeros, of 4299 nines after a zero or
     alone, and of a 1 and 4299 zeros; no orders, crossings or factors; each
-    held kind and lead; and
-    each other kind of failure, each lacking, work limit, refusal and
-    invalid kind among them."""
+    held kind and lead; and each other kind of failure, each lacking, work
+    limit of each limit and pass, with and without what its calls spent,
+    refusal and invalid kind among them."""
     nines = "$choice.v." + "9" * 4299
     held = lowering_pb2.ConstraintFailure
     taken: list[tuple[str, FailureEdit]] = [
@@ -1942,12 +2026,35 @@ def failure_taken() -> list[tuple[str, FailureEdit]]:
         ),
         *(
             (
-                f"work limit {'out of budget' if out else 'reached'}",
-                lambda m, out=out: m.work_limit.CopyFrom(
-                    lowering_pb2.WorkLimit(text="too much", out_of_budget=out)
+                f"work limit of {limit} in the {pass_name.lower()} pass",
+                lambda m, limit=limit, value=value, number=number: (
+                    m.work_limit.CopyFrom(_WORK_LIMIT),
+                    setattr(m.work_limit, limit, value),
+                    setattr(m.work_limit, "out_of_budget", limit == "budget"),
+                    setattr(m.work_limit, "pass", number),
                 ),
             )
-            for out in (False, True)
+            for (limit, value), (pass_name, number) in zip(
+                (
+                    ("work", 10.0),
+                    ("conflicts", 100_000),
+                    ("budget", 110.0),
+                    ("budget", 1e-9),
+                ),
+                (
+                    (name, number)
+                    for name, number in lowering_pb2.Pass.items()
+                    if number
+                ),
+                strict=True,
+            )
+        ),
+        (
+            "work limit whose calls spent nothing",
+            lambda m: (
+                m.work_limit.CopyFrom(_WORK_LIMIT),
+                m.work_limit.ClearField("spent"),
+            ),
         ),
         *(
             (

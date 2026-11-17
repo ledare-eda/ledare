@@ -30,7 +30,7 @@ use graph_order::UNHELD;
 use graph_rust_proto::ledare::routing::__buffa::oneof::node::Kind;
 use graph_rust_proto::ledare::routing::{Graph, Node};
 use lowered_rows::Object;
-use metric::Limits;
+use metric::{Limits, Solver};
 use open_orders::held_as_drawn;
 use python_format::repr;
 use request::{Drawing, Request, RoomRequest};
@@ -38,6 +38,7 @@ use results::{Clusters, Crossing, CutChoice, Decision, Discovery, Drawn, Found, 
 use shapes::Shape;
 use tech::Tech;
 use traces::{Events, Recorder};
+use work::Pass;
 
 /// What an entry gives, which the program writes as its result: what a
 /// request drew, its decision, a room, or no room.
@@ -82,8 +83,10 @@ fn rules_failed(error: tech::Error) -> Stopped {
 /// result holds it: a refusal, an UnspecifiedGeometry, a ConstraintError
 /// with the orders and the crossings that the lowering gave it, the
 /// metric's other failures (an Unanchored, a BoxDependent, a work limit or
-/// the budget run out, a fault), or the rules'.
-fn failed(error: assembly::Error) -> Stopped {
+/// the budget run out, a fault), or the rules'. A work limit names `pass`,
+/// the pass whose metric met it, which the entry knows and the metric
+/// doesn't.
+fn failed(error: assembly::Error, pass: Pass) -> Stopped {
     let failure = match error {
         assembly::Error::Layout(text) => Failure::Refused {
             kind: RefusedKind::Request,
@@ -127,14 +130,12 @@ fn failed(error: assembly::Error) -> Stopped {
         assembly::Error::Constraint { error, .. } | assembly::Error::Metric(error) => match error {
             metric::Error::Unanchored(names) => Failure::Unanchored(names),
             metric::Error::BoxDependent(names) => Failure::BoxDependent(names),
-            metric::Error::WorkLimit(text) => Failure::WorkLimit {
-                text,
-                out_of_budget: false,
-            },
-            metric::Error::OutOfBudget(text) => Failure::WorkLimit {
-                text,
-                out_of_budget: true,
-            },
+            metric::Error::WorkLimit(limited) | metric::Error::OutOfBudget(limited) => {
+                Failure::WorkLimit {
+                    pass,
+                    limited: *limited,
+                }
+            }
             metric::Error::Fault(text) => Failure::Refused {
                 kind: RefusedKind::Fault,
                 text,
@@ -159,7 +160,8 @@ fn failed(error: assembly::Error) -> Stopped {
 /// constraints, the one failure that more room could cure, which the build
 /// goes on past (`Ok`: no room, or the room of what it falls back to); any
 /// other ends the room's entry with it, at its kind and in its words, as
-/// the program's result holds it (`failed`): a refusal of the request, a
+/// the program's result holds it (`failed`), a work limit the room's pass's,
+/// whichever pass its build makes again: a refusal of the request, a
 /// fault, a work limit, the rules' or a cell's, and geometry that the
 /// build leaves undetermined, unanchored or decided by the box, none of
 /// which more room cures, and past which a room would say nothing of it
@@ -168,7 +170,7 @@ fn failed(error: assembly::Error) -> Stopped {
 fn room_failed(error: assembly::Error) -> Result<(), Stopped> {
     match error {
         assembly::Error::Constraint { .. } => Ok(()),
-        error => Err(failed(error)),
+        error => Err(failed(error, Pass::Room)),
     }
 }
 
@@ -204,7 +206,7 @@ pub fn first(
         &tech,
         &recorder,
     )
-    .map_err(failed)?;
+    .map_err(|error| failed(error, Pass::SingleCut))?;
     let drawn = match lower_decided(
         request,
         &stated,
@@ -214,9 +216,7 @@ pub fn first(
         &alike,
         &tech,
         &recorder,
-    )
-    .map_err(failed)?
-    {
+    )? {
         Decided::Decided(decided) => {
             return Ok(Lowered::Decision(Box::new(decision(*decided, &found)?)));
         }
@@ -253,9 +253,12 @@ enum Decided {
 /// finds; where it leaves every row where it stands, the draw pass on the
 /// rows, each choice, order and finding as decided (`draw_pass`), with what
 /// the decide pass found; else what the decide pass decided, for the
-/// decision. Where nothing is open, the decide pass draws.
+/// decision. Where nothing is open, the decide pass draws. A failure is the
+/// entry's (`failed`), a work limit of the pass that met it. Its recorder's
+/// solver is any, as are those of the passes that it runs, so that a test
+/// can answer in the native solver's place.
 #[allow(clippy::too_many_arguments)]
-fn lower_decided<'e>(
+fn lower_decided<'e, S: Solver + Clone>(
     request: &Request,
     graph: &Graph,
     pins: &Ordered<String, Shape>,
@@ -263,12 +266,14 @@ fn lower_decided<'e>(
     choices: &[CutChoice],
     alike: &[Vec<usize>],
     tech: &Tech,
-    recorder: &Recorder<'e>,
-) -> Result<Decided, assembly::Error> {
+    recorder: &Recorder<'e, S>,
+) -> Result<Decided, Stopped> {
     let every: Vec<CutChoice> = choices.iter().map(CutChoice::every_way).collect();
     let found = match deciding(
         request, graph, pins, objects, &every, alike, true, false, tech, recorder,
-    )? {
+    )
+    .map_err(|error| failed(error, Pass::Decide))?
+    {
         assembly::Lowered::Decided(decided) => decided,
         assembly::Lowered::Drawn(drawn) => return Ok(Decided::Drawn(drawn)),
         assembly::Lowered::Dried(_) | assembly::Lowered::Built(_) => {
@@ -298,7 +303,8 @@ fn lower_decided<'e>(
         alike,
         tech,
         recorder,
-    )?;
+    )
+    .map_err(|error| failed(error, Pass::Draw))?;
     Ok(Decided::Drawn(Box::new(Drawn {
         discovery: Discovery::default().then(std::slice::from_ref(&found.found)),
         ..drawn
@@ -311,7 +317,7 @@ fn lower_decided<'e>(
 /// discovery found (`clusters`, `crossings`); what it drew, with those
 /// orders.
 #[allow(clippy::too_many_arguments)]
-fn draw_pass<'e>(
+fn draw_pass<'e, S: Solver + Clone>(
     request: &Request,
     graph: &Graph,
     pins: &Ordered<String, Shape>,
@@ -323,7 +329,7 @@ fn draw_pass<'e>(
     every: &[CutChoice],
     alike: &[Vec<usize>],
     tech: &Tech,
-    recorder: &Recorder<'e>,
+    recorder: &Recorder<'e, S>,
 ) -> Result<Drawn, assembly::Error> {
     let mut graph = graph.clone();
     graph.orders.extend(orders.iter().cloned());
@@ -460,7 +466,7 @@ pub fn drawing(
     )
     .map_err(|error| match error {
         row_places::Error::Metric(metric::Error::Refused(text)) => refused(text),
-        row_places::Error::Metric(error) => failed(assembly::Error::Metric(error)),
+        row_places::Error::Metric(error) => failed(assembly::Error::Metric(error), Pass::Draw),
         row_places::Error::Rules(error) => rules_failed(error),
     })?;
     members_checked(&given.graph, &decision.choices, &given.circuit.name).map_err(refused)?;
@@ -482,7 +488,7 @@ pub fn drawing(
         &tech,
         &recorder,
     )
-    .map_err(failed)?;
+    .map_err(|error| failed(error, Pass::Draw))?;
     let mut nodes = Ordered::new();
     for n in &stated.nodes {
         nodes.insert(proofs::name(n).to_string(), n.clone());
@@ -518,8 +524,12 @@ fn drew_checked(
     stated: &BTreeSet<String>,
     tech: &Tech,
 ) -> Result<Drawn, Stopped> {
-    proofs::check_single_cuts(request, tech, drawn, nodes, targets, stated)
-        .map_err(|text| failed(assembly::Error::Metric(metric::Error::Fault(text))))?;
+    proofs::check_single_cuts(request, tech, drawn, nodes, targets, stated).map_err(|text| {
+        failed(
+            assembly::Error::Metric(metric::Error::Fault(text)),
+            Pass::Draw,
+        )
+    })?;
     Ok(via_choices::drew(
         tech,
         drawn,
@@ -779,15 +789,15 @@ fn rules(request: &Request) -> Result<Tech, Stopped> {
 
 /// One lowering of `graph` on `request` (`assembly::lower`) as `how` asks,
 /// its Constraints' solves and its events recorded by `recorder`.
-fn lowered<'e>(
+fn lowered<'e, S: Solver + Clone>(
     request: &Request,
     graph: &Graph,
     pins: &Ordered<String, Shape>,
     objects: Option<&Ordered<String, Object>>,
     how: &How<'_>,
     tech: &Tech,
-    recorder: &Recorder<'e>,
-) -> Result<assembly::Lowered<Recorder<'e>>, assembly::Error> {
+    recorder: &Recorder<'e, S>,
+) -> Result<assembly::Lowered<Recorder<'e, S>>, assembly::Error> {
     assembly::lower(
         request,
         graph,
@@ -944,7 +954,7 @@ fn choices_of<'e>(
 /// completing the graph's open orders where `completing`; with
 /// `build_only`, it gives its constraints once they are made.
 #[allow(clippy::too_many_arguments)]
-fn deciding<'e>(
+fn deciding<'e, S: Solver + Clone>(
     request: &Request,
     graph: &Graph,
     pins: &Ordered<String, Shape>,
@@ -954,8 +964,8 @@ fn deciding<'e>(
     completing: bool,
     build_only: bool,
     tech: &Tech,
-    recorder: &Recorder<'e>,
-) -> Result<assembly::Lowered<Recorder<'e>>, assembly::Error> {
+    recorder: &Recorder<'e, S>,
+) -> Result<assembly::Lowered<Recorder<'e, S>>, assembly::Error> {
     let how = How {
         build_only,
         choices: every,
@@ -974,7 +984,7 @@ fn deciding<'e>(
 fn crossings_failed(error: assembly::Error) -> Result<Option<BTreeSet<Crossing>>, Stopped> {
     match error {
         assembly::Error::Constraint { crossings, .. } => Ok(crossings),
-        error => Err(failed(error)),
+        error => Err(failed(error, Pass::Room)),
     }
 }
 
@@ -1090,7 +1100,7 @@ fn built<'e>(
 fn room_stopped(error: least_gaps::Failed) -> Stopped {
     match error {
         least_gaps::Failed::Layout(text) => refused(text),
-        least_gaps::Failed::Metric(error) => failed(assembly::Error::from(error)),
+        least_gaps::Failed::Metric(error) => failed(assembly::Error::from(error), Pass::Room),
         least_gaps::Failed::Rules(error) => rules_failed(error),
     }
 }

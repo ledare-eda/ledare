@@ -5,17 +5,20 @@
 //! what its passes composed as words, ..."): a ConstraintError
 //! (`ConstraintFailure`), the metric's Unanchored and BoxDependent, an
 //! Unproven with what it lacks (`Lacking`, `Lack`), a work limit or the
-//! budget run out, and the failures that stay text, refused or invalid, by
-//! their class. The caller's side renders the text of a failure from its
-//! fields (failures.py, and metric.py's `describe` of a conflict and of a
-//! room), and the lowering writes none of it; the crate `messages` decodes
-//! a failure from its message and writes it (`encoding`).
+//! budget run out, with its pass, what met which limit and what the calls
+//! spent (the crate `work`'s `Pass` and `Limited`), and the failures that
+//! stay text, refused or invalid, by their class. The caller's side renders
+//! the text of a failure from its fields (failures.py, and metric.py's
+//! `describe` of a conflict and of a room), and the lowering writes none of
+//! it; the crate `messages` decodes a failure from its message and writes
+//! it (`encoding`).
 
 use std::collections::BTreeSet;
 
 use conflicts::{Conflict, Held};
 use graph_rust_proto::ledare::routing::SpatialOrder;
 use results::Crossing;
+use work::{Limited, Pass};
 
 /// What a conflict leads with (failures.py's `Lead`): the default, or
 /// whatever the gaps between the rows, or between the rows and the frames.
@@ -166,13 +169,16 @@ pub enum InvalidKind {
 
 /// How a request of the lowering failed (lowering.proto's `Failure`).
 /// Unanchored's names are sorted, as metric.py's `Unanchored` sorts them.
+/// A work limit (metric.py's `WorkLimit`, its `OutOfBudget` where the
+/// limit that it met is the budget) holds the pass whose metric met it,
+/// and what met which limit, with what the metric's calls spent.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Failure {
     Constraint(ConstraintFailure),
     Unanchored(Vec<String>),
     BoxDependent(Vec<String>),
     Unproven(Unproven),
-    WorkLimit { text: String, out_of_budget: bool },
+    WorkLimit { pass: Pass, limited: Limited },
     Refused { kind: RefusedKind, text: String },
     Invalid { kind: InvalidKind, text: String },
 }

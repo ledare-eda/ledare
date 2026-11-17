@@ -22,7 +22,8 @@
 //! chosen; a layer that the arrays' rule reads without its gaps; and a
 //! drawing request whose first request places no native rows, or whose rows
 //! and frames aren't its first request's, in their order, or whose decision
-//! gives an offset of a row or a frame that they don't hold; a conflict's
+//! gives an offset of a row or a frame that they don't hold; a work limit
+//! whose limit is unset, or whose `out_of_budget` gainsays it; a conflict's
 //! factors that aren't one for each row, or a factor that isn't an integer
 //! in decimal, as `str` writes it; a row whose axes or edges aren't what
 //! its terms give; and a drawing's kept statement that is no spacing, width
@@ -68,6 +69,7 @@ use results::{
 };
 use shapes::{NamedCut, Shape};
 use statements::Stated;
+use work::{Call, Limit, Limited, Pass, Spent};
 
 /// The first request that `message` holds, or the words of the ValueError
 /// that messages.py's `request_of_message` refuses it with.
@@ -1090,10 +1092,7 @@ fn error_of(message: &lowering::Failure, field: &str) -> Result<Failure, String>
             u,
             &format!("{field}.unproven"),
         )?)),
-        Some(F::WorkLimit(limit)) => Ok(Failure::WorkLimit {
-            text: limit.text.clone(),
-            out_of_budget: limit.out_of_budget,
-        }),
+        Some(F::WorkLimit(limit)) => work_limit_of(limit, &format!("{field}.work_limit")),
         Some(F::Refused(r)) => Ok(Failure::Refused {
             kind: match word(&r.kind, &format!("{field}.refused.kind"))? {
                 refused::Kind::REQUEST => RefusedKind::Request,
@@ -1111,6 +1110,64 @@ fn error_of(message: &lowering::Failure, field: &str) -> Result<Failure, String>
         }),
         None => Err(format!("{field}: its failure is unset")),
     }
+}
+
+/// A work limit (`_work_limit_of`), read in the order limit, out of budget,
+/// pass, spent: refused where its limit is unset, where `out_of_budget`
+/// gainsays the limit, where its pass or a call's kind is UNSPECIFIED or
+/// unknown, and where a kind of call comes twice.
+fn work_limit_of(message: &lowering::WorkLimit, field: &str) -> Result<Failure, String> {
+    use lowering::__buffa::oneof::work_limit::Limit as L;
+    use lowering::spent;
+    let limit = match &message.limit {
+        Some(L::Work(units)) => Limit::Work(*units),
+        Some(L::Conflicts(conflicts)) => Limit::Conflicts(*conflicts),
+        Some(L::Budget(units)) => Limit::Budget(*units),
+        None => return Err(format!("{field}: its limit is unset")),
+    };
+    let gainsaid = match (message.out_of_budget, limit) {
+        (true, Limit::Work(_)) => Some("true, but its limit is a solve's work limit"),
+        (true, Limit::Conflicts(_)) => Some("true, but its limit is a solve's conflict limit"),
+        (false, Limit::Budget(_)) => Some("false, but its limit is the budget"),
+        _ => None,
+    };
+    if let Some(gainsaid) = gainsaid {
+        return Err(format!("{field}.out_of_budget: {gainsaid}"));
+    }
+    let pass = match word(&message.r#pass, &format!("{field}.pass"))? {
+        lowering::Pass::SINGLE_CUT => Pass::SingleCut,
+        lowering::Pass::DECIDE => Pass::Decide,
+        lowering::Pass::DRAW => Pass::Draw,
+        _ => Pass::Room,
+    };
+    let spent = unique(
+        &format!("{field}.spent"),
+        message.spent.iter().enumerate().map(|(i, s)| {
+            let call = match word(&s.call, &format!("{field}.spent[{i}].call"))? {
+                spent::Call::SOLVE => Call::Solve,
+                spent::Call::MINIMUM => Call::Minimum,
+                spent::Call::ANCHORED => Call::Anchored,
+                _ => Call::Narrow,
+            };
+            Ok((
+                call,
+                Spent {
+                    call,
+                    calls: s.calls,
+                    units: s.units,
+                },
+            ))
+        }),
+        |call| repr(call.name()),
+    )?;
+    Ok(Failure::WorkLimit {
+        pass,
+        limited: Limited {
+            what: message.what.clone(),
+            limit,
+            spent: spent.iter().map(|(_, s)| *s).collect(),
+        },
+    })
 }
 
 /// A ConstraintError (`_constraint_error_of`): refused where its kind or its
