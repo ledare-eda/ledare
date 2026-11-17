@@ -1,7 +1,8 @@
 """The draw report's program on the voltage divider on gf180mcuD, the
 quickest variant to draw (stick_draw_report.py): of its checked-in diagram,
 run as the program, a report that every stage passes, DRC and LVS among
-them, with the cell's size and its columns' places; of a copy outside the
+them, with the cell's size, the lowering's objective's levels and its
+CP-SAT work, and its columns' places; of a copy outside the
 source tree under another name, the same report but for the CPU times,
 which no decision reads; and of a copy that doesn't check, saved under two
 names with DRC and LVS asked for, the declarations' diagnostics, alike of
@@ -101,9 +102,39 @@ class VoltageDividerTest(unittest.TestCase):
         )
         self.assertGreater(found.cell.width, 0)
         self.assertEqual(found.cell.area, found.cell.width * found.cell.height)
-        # Its objective's levels are unset: the lowering returns none yet.
-        self.assertTrue(found.HasField("objective"))
-        self.assertFalse(found.objective.HasField("wire_length"))
+        # The lowering's objective's levels at what it drew, each set, the
+        # rows' span among them, as the chain is a native row. The wire
+        # length adds each wire's length, none below 0, to each edge that a
+        # boundary reaches, signed outward, which the bounded edges' reach
+        # adds alone: so it is the reach at least.
+        levels = found.objective
+        for level in (
+            "connections_by_one_cut",
+            "line_ends",
+            "rows_span_height",
+            "wire_length",
+            "bounded_edges",
+            "choices_not_preferred",
+        ):
+            self.assertTrue(levels.HasField(level), level)
+        self.assertGreaterEqual(levels.wire_length, levels.bounded_edges)
+        # The vin and vss columns run to the cell's top and bottom edges, the
+        # only sides that a boundary reaches, which bound the cell there:
+        # their reach, the top's coordinate less the bottom's, is the cell's
+        # height.
+        self.assertEqual(levels.bounded_edges, found.cell.height)
+        # The chain's row stands within the cell; a layout of one frame is
+        # `place_rows`'s, of no frames side by side, so no span in width.
+        self.assertLessEqual(levels.rows_span_height, found.cell.height)
+        self.assertFalse(levels.HasField("rows_span_width"))
+        # Its CP-SAT work: of each pass of its discovery, its pass's, and in
+        # all every pass's added up, so at least theirs, as no pass spends
+        # less than nothing.
+        self.assertTrue(found.work.passes)
+        self.assertTrue(all(p.HasField("cpsat") for p in found.work.passes))
+        self.assertGreaterEqual(
+            found.work.cpsat, sum(p.cpsat for p in found.work.passes)
+        )
         # One frame, no tracks, and its three columns left to right.
         [frame] = found.frames
         self.assertEqual(list(frame.tracks), [])

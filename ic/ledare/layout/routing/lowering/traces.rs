@@ -10,7 +10,10 @@
 //! its order of insertion. A footprint's edge, or a value, past 64 bits is
 //! written in decimal (`Expression.wide`, `Term.wide`). A conflict's
 //! failure is written as its fields, with no message, which the caller's
-//! side renders from them (metric.py's `Conflict.describe`).
+//! side renders from them (metric.py's `Conflict.describe`). The recorder
+//! also adds up the CP-SAT work of every native call, by the pass that it
+//! is made in and by its kind ([`Recorder::pass`], [`Recorder::work`]),
+//! which a drawing and a decision report.
 
 use std::cell::RefCell;
 use std::collections::BTreeSet;
@@ -21,12 +24,13 @@ use constraints::Constraints;
 use graph_rust_proto::ledare::routing::SpatialOrder;
 use metric::{Call, Called, Conflict, Error, Limits, Model, Native, Row, Solver, Traced};
 use placing::{Expr, Footprint};
-use results::{Clusters, Crossing, CutChoice, Found};
+use results::{Clusters, Crossing, CutChoice, Found, PassWork, Work};
 use shapes::Shape;
 use trace_rust_proto::ledare::routing as trace;
 use trace_rust_proto::ledare::routing::__buffa::oneof::event::Kind;
 use trace_rust_proto::ledare::routing::__buffa::oneof::{anchored, conflict_call, minimum, solve};
 use trace_rust_proto::ledare::routing::failure;
+use work::{Call as NativeCall, Pass, spend};
 
 /// Where a request's events go, each as it happens, in order.
 pub trait Events {
@@ -552,11 +556,13 @@ pub fn discovered(
     }
 }
 
-/// What a [`Recorder`]'s clones share: where the request's events go, and
-/// how many metrics it has built.
+/// What a [`Recorder`]'s clones share: where the request's events go, how
+/// many metrics it has built, and the work of each pass that has begun, in
+/// the order that they began.
 struct Shared<'e> {
     events: &'e mut dyn Events,
     models: u32,
+    passes: Vec<PassWork>,
 }
 
 /// A solver that writes, as they happen, the events of the metrics that it
@@ -568,7 +574,10 @@ struct Shared<'e> {
 /// ([`Recorder::event`]), so that they are in the order in which they
 /// happen. It is the solver of a request's passes, so it holds the
 /// request's limits, which each metric that it serves takes
-/// ([`Solver::limits`]).
+/// ([`Solver::limits`]); and through its clones it sees every native call
+/// that the request makes, so it adds up their work, by the pass that each
+/// is made in ([`Recorder::pass`]) and by its kind ([`Recorder::work`]):
+/// a metric's that a pass throws away counts as one whose work carries on.
 pub struct Recorder<'e, S = Native> {
     inner: Traced<S>,
     shared: Rc<RefCell<Shared<'e>>>,
@@ -590,7 +599,11 @@ impl<'e, S> Recorder<'e, S> {
                 inner,
                 calls: Vec::new(),
             },
-            shared: Rc::new(RefCell::new(Shared { events, models: 0 })),
+            shared: Rc::new(RefCell::new(Shared {
+                events,
+                models: 0,
+                passes: Vec::new(),
+            })),
             place: None,
             limits,
         }
@@ -601,6 +614,26 @@ impl<'e, S> Recorder<'e, S> {
         self.shared.borrow_mut().events.event(event);
     }
 
+    /// The native calls from now on counted as `pass`'s, after the passes
+    /// that began before it, until the next begins; a call before any pass
+    /// begins counts in none.
+    pub fn pass(&self, pass: Pass) {
+        self.shared.borrow_mut().passes.push(PassWork {
+            pass,
+            spent: Vec::new(),
+            units: 0.0,
+        });
+    }
+
+    /// The work of the passes that have begun (`work`), in the order that
+    /// they began, a pass that made no call among them: of each, what each
+    /// kind of call that it made spent, each kind once, in `Call`'s order,
+    /// and its units in all, each call's added in their order; and their
+    /// units in all, each pass's added in their order.
+    pub fn work(&self) -> Work {
+        Work::of(self.shared.borrow().passes.clone())
+    }
+
     /// The native calls' metric: its own, else the one built last; none
     /// where none was built.
     fn native_place(&self) -> Option<u32> {
@@ -608,9 +641,14 @@ impl<'e, S> Recorder<'e, S> {
         self.place.or(models.checked_sub(1))
     }
 
-    /// The native call that `inner` recorded, written as its event.
-    fn native_called(&mut self) {
+    /// The native call that `inner` recorded, of the kind `kind`: its work
+    /// added to the pass's that began last, and it written as its event.
+    fn native_called(&mut self, kind: NativeCall) {
         if let Some(call) = self.inner.calls.pop() {
+            if let Some(pass) = self.shared.borrow_mut().passes.last_mut() {
+                spend(&mut pass.spent, kind, call.work);
+                pass.units += call.work;
+            }
             let event = trace::Event {
                 kind: Some(Kind::Native(Box::new(native(self.native_place(), &call)))),
                 ..Default::default()
@@ -652,7 +690,15 @@ impl<S: Solver> Solver for Recorder<'_, S> {
         limits: cpsat::SolveLimits,
     ) -> Result<cpsat::Solution, cpsat::Fault> {
         let found = self.inner.minimize(rows, objective, hint, budget, limits);
-        self.native_called();
+        // A least of no terms asks only for a point: the metric's `anchored`
+        // asks for one, where `minimum` asks the least of its terms, which
+        // the lowering never asks of none (`Constraints::bound` asks it of
+        // two variables).
+        self.native_called(if objective.columns.is_empty() {
+            NativeCall::Anchored
+        } else {
+            NativeCall::Minimum
+        });
         found
     }
 
@@ -664,7 +710,7 @@ impl<S: Solver> Solver for Recorder<'_, S> {
         limits: cpsat::SolveLimits,
     ) -> Result<cpsat::Solved, cpsat::Fault> {
         let found = self.inner.solve(rows, levels, budget, limits);
-        self.native_called();
+        self.native_called(NativeCall::Solve);
         found
     }
 
@@ -675,7 +721,7 @@ impl<S: Solver> Solver for Recorder<'_, S> {
         limits: cpsat::SolveLimits,
     ) -> Result<cpsat::Conflict, cpsat::Fault> {
         let found = self.inner.narrow(rows, budget, limits);
-        self.native_called();
+        self.native_called(NativeCall::Narrow);
         found
     }
 

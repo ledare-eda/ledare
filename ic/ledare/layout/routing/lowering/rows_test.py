@@ -284,6 +284,7 @@ class DiscoveryRecordTest(unittest.TestCase):
                 cast("tuple[tuple[SpatialOrder, ...], ...]", alternatives),
                 cast("tuple[RuledOut, ...]", ruled_out),
             ),
+            pass_="decide",
         )
         passes = [found]
         discovery = Discovery(
@@ -332,6 +333,16 @@ class DiscoveryRecordTest(unittest.TestCase):
                 (RuledOut(("v", "w"), (ruled,)),),
             ),
         )
+
+    def test_a_discovery_keeps_each_pass_that_found_anything(self) -> None:
+        # A pass that found nothing is left out whichever pass it is, though
+        # it names one: a `then` that kept every found that differs from an
+        # empty one of another pass would keep the draw pass's here.
+        found = Found(candidates=Candidates(), pass_="decide")
+        then = Discovery((("v",),)).then(
+            Found(pass_="single_cut"), found, Found(pass_="draw")
+        )
+        self.assertEqual(then, Discovery((("v",),), (found,)))
 
 
 class LazyRoomTest(unittest.TestCase):

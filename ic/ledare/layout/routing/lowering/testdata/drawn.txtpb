@@ -4,8 +4,8 @@
 # What a drawing drew, written by hand with every field of each message
 # set: wires at the cell's edge, cuts kept and chosen of each way, the vias
 # that statements name and the cuts that they drew, a kept statement of each
-# kind, and a discovery. message_edits.py edits it into what the way back
-# refuses.
+# kind, a discovery, its objective's levels and its passes' work.
+# message_edits.py edits it into what the way back refuses.
 
 points { name: "p" y: 5 }
 points { name: "q" x: -10 y: 20 }
@@ -101,5 +101,24 @@ discovery {
   passes {
     clusters { gaps { layer: "via1" space: 360 past: 405 } }
     candidates {}
+    pass: DECIDE
   }
+}
+objective {
+  connections_by_one_cut: 1
+  line_ends: 2
+  rows_span_height: 3000
+  rows_span_width: 4000
+  wire_length: 5000
+  bounded_edges: -600
+  choices_not_preferred: 7
+}
+work {
+  passes {
+    pass: DRAW
+    spent { call: SOLVE calls: 1 units: 1.5 }
+    units: 1.5
+  }
+  passes { pass: ROOM }
+  units: 1.5
 }

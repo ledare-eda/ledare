@@ -267,7 +267,13 @@ fn a_crossings_band_past_64_bits_is_written_in_decimal() {
              3336383534373735383039",
         ),
     ] {
-        let event = discovered(&[], &BTreeSet::from([c]), &Found::default(), &[], &[]);
+        let event = discovered(
+            &[],
+            &BTreeSet::from([c]),
+            &Found::of(Pass::Decide),
+            &[],
+            &[],
+        );
         let Some(Kind::Discovered(found)) = event.kind else {
             panic!("a discovered event");
         };
@@ -275,4 +281,182 @@ fn a_crossings_band_past_64_bits_is_written_in_decimal() {
         let hex: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
         assert_eq!(hex, expected);
     }
+}
+
+/// A solver that answers every call as optimal at no point, each spending
+/// the next of the deterministic times that its clones share, in turn.
+#[derive(Clone)]
+struct Spending(std::rc::Rc<RefCell<std::collections::VecDeque<f64>>>);
+
+impl Spending {
+    fn next(&self) -> f64 {
+        self.0
+            .borrow_mut()
+            .pop_front()
+            .expect("a work for each call")
+    }
+}
+
+impl Solver for Spending {
+    fn minimize(
+        &mut self,
+        _rows: &cpsat::Rows<'_>,
+        _objective: &cpsat::Objective<'_>,
+        _hint: &[i64],
+        _budget: f64,
+        _limits: cpsat::SolveLimits,
+    ) -> Result<cpsat::Solution, cpsat::Fault> {
+        Ok(cpsat::Solution {
+            outcome: cpsat::Outcome::Optimal,
+            objective: 0,
+            point: Vec::new(),
+            work: self.next(),
+            conflicts: 0,
+        })
+    }
+
+    fn solve(
+        &mut self,
+        _rows: &cpsat::Rows<'_>,
+        _levels: &cpsat::Levels<'_>,
+        _budget: f64,
+        _limits: cpsat::SolveLimits,
+    ) -> Result<cpsat::Solved, cpsat::Fault> {
+        Ok(cpsat::Solved {
+            outcome: cpsat::Outcome::Optimal,
+            level: 0,
+            optima: Vec::new(),
+            point: Vec::new(),
+            work: self.next(),
+            conflicts: 0,
+            solves: 1,
+        })
+    }
+
+    fn narrow(
+        &mut self,
+        _rows: &cpsat::Rows<'_>,
+        _budget: f64,
+        _limits: cpsat::SolveLimits,
+    ) -> Result<cpsat::Conflict, cpsat::Fault> {
+        Ok(cpsat::Conflict {
+            outcome: cpsat::Outcome::Infeasible,
+            rows: Vec::new(),
+            work: self.next(),
+            conflicts: 0,
+            solves: 1,
+        })
+    }
+}
+
+#[test]
+fn a_recorder_adds_up_each_passs_native_calls_by_kind_in_their_order() {
+    let works = [64.0, 1.0, 1e16, 1.0, 0.5, 0.25, 0.125];
+    let solver = Spending(std::rc::Rc::new(RefCell::new(works.into())));
+    let mut events: Vec<trace::Event> = Vec::new();
+    let work = {
+        let mut recorder = Recorder::new(solver, &mut events);
+        let (empty, column) = ([], [0]);
+        let rows = cpsat::Rows {
+            starts: &[0],
+            columns: &empty,
+            coefficients: &[],
+            lower: &[],
+            upper: &[],
+            column_lower: &[0],
+            column_upper: &[0],
+        };
+        let levels = cpsat::Levels {
+            lead_starts: &[0],
+            lead_columns: &empty,
+            lead_costs: &[],
+            ties: &empty,
+            before_starts: &[0],
+            before: &empty,
+            after_starts: &[0],
+            after: &empty,
+        };
+        let least = cpsat::Objective {
+            columns: &column,
+            costs: &[1],
+        };
+        let point = cpsat::Objective {
+            columns: &empty,
+            costs: &[],
+        };
+        let limits = metric::Limits::DEFAULT.solve();
+        // A call before any pass, 64 units, counts in none.
+        recorder
+            .solve(&rows, &levels, 110.0, limits)
+            .expect("solved");
+        // The single-cut pass: a solve, a least of a term and a solve, 1,
+        // 1e16 and 1 units. In their order, (1 + 1e16) + 1 rounds each 1
+        // away (1e16 + 1 is halfway between two doubles, whose step is 2
+        // there, and rounds to the even one, 1e16), so the pass spent
+        // 1e16, where its kinds' sums added, 2 + 1e16, give 1e16 + 2.
+        recorder.pass(Pass::SingleCut);
+        recorder
+            .solve(&rows, &levels, 110.0, limits)
+            .expect("solved");
+        recorder
+            .minimize(&rows, &least, &[], 110.0, limits)
+            .expect("a least");
+        recorder
+            .solve(&rows, &levels, 110.0, limits)
+            .expect("solved");
+        // The decide pass, which calls nothing, listed all the same.
+        recorder.pass(Pass::Decide);
+        // The draw pass, through a clone, as every metric's solver is one:
+        // a narrowing, a point (a least of no terms) and a least of a
+        // term, which its work lists in `Call`'s order, not the calls'.
+        recorder.pass(Pass::Draw);
+        let mut clone = recorder.clone();
+        clone.narrow(&rows, 110.0, limits).expect("narrowed");
+        clone
+            .minimize(&rows, &point, &[], 110.0, limits)
+            .expect("a point");
+        clone
+            .minimize(&rows, &least, &[], 110.0, limits)
+            .expect("a least");
+        recorder.work()
+    };
+    let spent = |call, calls, units| work::Spent { call, calls, units };
+    let single_cut = PassWork {
+        pass: Pass::SingleCut,
+        spent: vec![
+            spent(NativeCall::Solve, 2, 2.0),
+            spent(NativeCall::Minimum, 1, 1e16),
+        ],
+        units: 1e16,
+    };
+    let decide = PassWork {
+        pass: Pass::Decide,
+        spent: Vec::new(),
+        units: 0.0,
+    };
+    let draw = PassWork {
+        pass: Pass::Draw,
+        spent: vec![
+            spent(NativeCall::Minimum, 1, 0.125),
+            spent(NativeCall::Anchored, 1, 0.25),
+            spent(NativeCall::Narrow, 1, 0.5),
+        ],
+        units: 0.875,
+    };
+    // In all, the passes' units in their order: (1e16 + 0) + 0.875, which
+    // rounds to 1e16 again.
+    assert_eq!(
+        work,
+        Work {
+            passes: vec![single_cut, decide, draw],
+            units: 1e16,
+        }
+    );
+    // Every call is written as its event all the same, the first among
+    // them.
+    let natives = events
+        .iter()
+        .filter(|e| matches!(e.kind, Some(Kind::Native(_))))
+        .count();
+    assert_eq!(natives, works.len());
 }

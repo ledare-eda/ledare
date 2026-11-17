@@ -12,7 +12,11 @@
 //! one cut and their choices (`choices_of`), and its decide pass, which
 //! decides them or, where it leaves every row where it stands or nothing is
 //! open, draws, through its draw pass; a drawing request its draw pass
-//! alone; each drawing with its check of single cuts (`drew_checked`); and
+//! alone; each drawing with its check of single cuts (`drew_checked`), and
+//! each drawing and decision with the CP-SAT work of its passes, which the
+//! recorder adds up as each begins (`Recorder::pass`, `Recorder::work`),
+//! a drawing request's first request's, which its decision carries, before
+//! its own; and
 //! a room its builds and the least gaps at which they hold (`reported`,
 //! `lowest_room`). A failure on the way is the program's result
 //! (`Failure`); a room's build goes on only past a conflict of its
@@ -34,7 +38,9 @@ use metric::{Limits, Solver};
 use open_orders::held_as_drawn;
 use python_format::repr;
 use request::{Drawing, Request, RoomRequest};
-use results::{Clusters, Crossing, CutChoice, Decision, Discovery, Drawn, Found, Room, RuledOut};
+use results::{
+    Clusters, Crossing, CutChoice, Decision, Discovery, Drawn, Found, Room, RuledOut, Work,
+};
 use shapes::Shape;
 use tech::Tech;
 use traces::{Events, Recorder};
@@ -183,7 +189,8 @@ fn room_failed(error: assembly::Error) -> Result<(), Stopped> {
 /// pass (`choices_of`), every via one cut and every gap free, completing
 /// the graph's open orders, which finds the choices of the vias' cuts; and
 /// its decide pass (`lower_decided`), each choice every way of its cuts,
-/// each metric held to `limits`, its events going to `events`.
+/// each metric held to `limits`, its events going to `events`; what it
+/// drew or decided with the CP-SAT work of its passes.
 pub fn first(
     request: &Request,
     limits: Limits,
@@ -197,6 +204,7 @@ pub fn first(
     let alike = least_gaps::stated_alike(request.placed.native_rows.as_ref(), &request.stated)
         .map_err(refused)?;
     let recorder = Recorder::limited(metric::Native, limits, events);
+    recorder.pass(Pass::SingleCut);
     let found = choices_of(
         request,
         &stated,
@@ -212,13 +220,17 @@ pub fn first(
         &stated,
         &request.pins,
         request.objects.as_ref(),
-        &found.choices,
+        (&found.choices, &found.stated),
         &alike,
         &tech,
         &recorder,
     )? {
         Decided::Decided(decided) => {
-            return Ok(Lowered::Decision(Box::new(decision(*decided, &found)?)));
+            return Ok(Lowered::Decision(Box::new(decision(
+                *decided,
+                &found,
+                recorder.work(),
+            )?)));
         }
         Decided::Drawn(drawn) => drawn,
     };
@@ -237,6 +249,7 @@ pub fn first(
     )?;
     Ok(Lowered::Drawn(Box::new(Drawn {
         orders_found: used,
+        work: recorder.work(),
         ..drawn
     })))
 }
@@ -252,23 +265,27 @@ enum Decided {
 /// every way (`every_way`), which decides them and what the discovery
 /// finds; where it leaves every row where it stands, the draw pass on the
 /// rows, each choice, order and finding as decided (`draw_pass`), with what
-/// the decide pass found; else what the decide pass decided, for the
-/// decision. Where nothing is open, the decide pass draws. A failure is the
-/// entry's (`failed`), a work limit of the pass that met it. Its recorder's
-/// solver is any, as are those of the passes that it runs, so that a test
-/// can answer in the native solver's place.
+/// the decide pass found, the vias that statements of single cuts name
+/// (`single`) left out of the connections by one cut that it reports; else
+/// what the decide pass decided, for the decision. Where nothing is open,
+/// the decide pass draws. Each pass's work is counted as its own
+/// (`Recorder::pass`). A failure is the entry's (`failed`), a work limit of
+/// the pass that met it. Its recorder's solver is any, as are those of the
+/// passes that it runs, so that a test can answer in the native solver's
+/// place.
 #[allow(clippy::too_many_arguments)]
 fn lower_decided<'e, S: Solver + Clone>(
     request: &Request,
     graph: &Graph,
     pins: &Ordered<String, Shape>,
     objects: Option<&Ordered<String, Object>>,
-    choices: &[CutChoice],
+    (choices, single): (&[CutChoice], &BTreeSet<String>),
     alike: &[Vec<usize>],
     tech: &Tech,
     recorder: &Recorder<'e, S>,
 ) -> Result<Decided, Stopped> {
     let every: Vec<CutChoice> = choices.iter().map(CutChoice::every_way).collect();
+    recorder.pass(Pass::Decide);
     let found = match deciding(
         request, graph, pins, objects, &every, alike, true, false, tech, recorder,
     )
@@ -290,6 +307,7 @@ fn lower_decided<'e, S: Solver + Clone>(
         }
         chosen
     };
+    recorder.pass(Pass::Draw);
     let drawn = draw_pass(
         request,
         graph,
@@ -300,7 +318,7 @@ fn lower_decided<'e, S: Solver + Clone>(
         &found.clusters,
         &found.crossings,
         ruled_out(std::slice::from_ref(&found.found)),
-        &every,
+        (&every, single),
         alike,
         tech,
         recorder,
@@ -328,7 +346,9 @@ fn ruled_out(passes: &[Found]) -> &[RuledOut] {
 /// the decide pass `chosen`, the `orders` that it took stated, and what its
 /// discovery found (`clusters`, `crossings`, and the pairs whose every
 /// relation its differences ruled out, `ruled`, which the proof reads);
-/// what it drew, with those orders.
+/// what it drew, with those orders, and its objective's levels, the vias
+/// that statements of single cuts name (`single`) left out of its
+/// connections by one cut.
 #[allow(clippy::too_many_arguments)]
 fn draw_pass<'e, S: Solver + Clone>(
     request: &Request,
@@ -340,7 +360,7 @@ fn draw_pass<'e, S: Solver + Clone>(
     clusters: &Clusters,
     crossings: &BTreeSet<Crossing>,
     ruled: &[RuledOut],
-    every: &[CutChoice],
+    (every, single): (&[CutChoice], &BTreeSet<String>),
     alike: &[Vec<usize>],
     tech: &Tech,
     recorder: &Recorder<'e, S>,
@@ -369,6 +389,7 @@ fn draw_pass<'e, S: Solver + Clone>(
         alike,
         drawing: true,
         ruled_out: Some(ruled),
+        single_cuts: Some(single),
         ..How::default()
     };
     match lowered(request, &graph, pins, objects, &how, tech, recorder)? {
@@ -402,10 +423,10 @@ fn draw_pass<'e, S: Solver + Clone>(
 }
 
 /// What the decide pass `decided` and the single-cut pass `found` give the
-/// drawing request (`Decision`); refused where a crossing's band passes the
-/// 64 bits in which the decision's message holds it
-/// (`results::band_unheld`).
-fn decision(decided: assembly::Decided, found: &Choices) -> Result<Decision, Stopped> {
+/// drawing request (`Decision`), with the two passes' `work`; refused where
+/// a crossing's band passes the 64 bits in which the decision's message
+/// holds it (`results::band_unheld`).
+fn decision(decided: assembly::Decided, found: &Choices, work: Work) -> Result<Decision, Stopped> {
     if let Some(past) = results::band_unheld(&decided.crossings) {
         return Err(refused(past));
     }
@@ -437,6 +458,7 @@ fn decision(decided: assembly::Decided, found: &Choices) -> Result<Decision, Sto
         targets: found.targets.clone(),
         stated: found.stated.clone(),
         discovery: found.discovery().then(std::slice::from_ref(&decided.found)),
+        work,
     })
 }
 
@@ -452,7 +474,9 @@ fn decision(decided: assembly::Decided, found: &Choices) -> Result<Decision, Sto
 /// the pairs ruled out as the decision's discovery reports them of its last
 /// pass, the decide pass (`ruled_out`), each metric held to `limits`, its
 /// events going to `events`; its connections by one cut checked against the
-/// single-cut pass's as the first request's are (`drew_checked`).
+/// single-cut pass's as the first request's are (`drew_checked`); and what
+/// it drew with the CP-SAT work of the first request's passes, which its
+/// decision carries, and then of its own (`Work::of`).
 pub fn drawing(
     request: &Drawing,
     limits: Limits,
@@ -490,6 +514,7 @@ pub fn drawing(
     let alike = least_gaps::stated_alike(given.placed.native_rows.as_ref(), &given.stated)
         .map_err(refused)?;
     let recorder = Recorder::limited(metric::Native, limits, events);
+    recorder.pass(Pass::Draw);
     let drawn = draw_pass(
         &placed,
         &stated,
@@ -500,7 +525,7 @@ pub fn drawing(
         &decision.clusters,
         &decision.crossings,
         ruled_out(&decision.discovery.passes),
-        &every,
+        (&every, &decision.stated),
         &alike,
         &tech,
         &recorder,
@@ -519,9 +544,12 @@ pub fn drawing(
         &decision.stated,
         &tech,
     )?;
+    let mut passes = decision.work.passes.clone();
+    passes.extend(recorder.work().passes);
     Ok(Lowered::Drawn(Box::new(Drawn {
         orders_found: used,
         discovery: decision.discovery.clone(),
+        work: Work::of(passes),
         ..drawn
     })))
 }
@@ -956,6 +984,12 @@ fn choices_of<'e>(
             .get(via.as_str())
             .unwrap_or_else(|| panic!("via {via} has no free cut group"))
             .clone();
+        // A via whose one cut the block states is a choice of its own,
+        // which holds its group's axis, against which the objective's
+        // levels at a drawing count its room.
+        if stated.contains(via) {
+            c.axis = via_choices::free_axis(graph, &nodes, &free, via);
+        }
     }
     Ok(Choices {
         nodes,

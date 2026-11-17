@@ -1,9 +1,11 @@
 """Draws one declared variant of a block from a stick diagram, as the
 harness draws it (stick_layouts.py, `draw`), and writes its draw report
 (ic/ledare/layout/stick/search/draw_report.proto): how far it drew and what failed, the cell's
-size, what the lowering's discovery opened, and where each track and column
-stands, in the diagram's names. The search for a better track order runs it
-on each candidate in each variant (proposals/stick_blocks.md, step 6b).
+size, the lowering's objective's levels at what it drew, what its discovery
+opened and the CP-SAT work of its passes, as the lowering reports them
+(`DrawnGraph.objective`, ``work``), and where each track and column stands,
+in the diagram's names. The search for a better track order runs it on each
+candidate in each variant (proposals/stick_blocks.md, step 6b).
 
 The diagram is any file: an edited copy outside the source tree too. Its
 rows' declarations and the statements that they draw by are made from it
@@ -54,7 +56,13 @@ from ic.framework_tests import stick_layouts
 from ic.ledare.layout.routing.lowering import lowering_pb2
 from ic.ledare.layout.routing.lowering.messages import failure_of
 from ic.ledare.layout.routing.lowering.metric import ConstraintError
-from ic.ledare.layout.routing.lowering.results import Candidates, Limits
+from ic.ledare.layout.routing.lowering.results import (
+    Candidates,
+    Discovery,
+    Limits,
+    Objective,
+    Work,
+)
 from ic.ledare.layout.stick.expansion import expansion_pb2
 from ic.ledare.layout.stick.search import draw_report_pb2 as pb
 
@@ -229,12 +237,49 @@ def frames(
     return found
 
 
+def objective(levels: Objective) -> pb.Objective:
+    """The lowering's objective's ``levels`` at what it drew, as the draw
+    report holds them, field for field, each set, but a span that the
+    lowering leaves None, without native rows or frames, unset."""
+    found = pb.Objective(
+        connections_by_one_cut=levels.connections_by_one_cut,
+        line_ends=levels.line_ends,
+        wire_length=levels.wire_length,
+        bounded_edges=levels.bounded_edges,
+        choices_not_preferred=levels.choices_not_preferred,
+    )
+    if levels.rows_span_height is not None:
+        found.rows_span_height = levels.rows_span_height
+    if levels.rows_span_width is not None:
+        found.rows_span_width = levels.rows_span_width
+    return found
+
+
+def passes(discovery: Discovery, work: Work) -> list[pb.Pass]:
+    """Each pass of the lowering's ``discovery`` that found anything, in
+    order: the orders that it stated, as they have one relation, the open
+    choices that it opened, and its CP-SAT work, that of the pass of its
+    kind in the lowering's ``work`` (``Found.pass_``, ``PassWork.pass_``), unset
+    where the work lists none of it."""
+    found = []
+    for one in discovery.passes:
+        candidates = one.candidates or Candidates()
+        passed = pb.Pass(stated=len(candidates.forced), choices=len(candidates.pairs))
+        spent = [p.units for p in work.passes if p.pass_ == one.pass_]
+        if spent:
+            passed.cpsat = spent[0]
+        found.append(passed)
+    return found
+
+
 def report(
     outcome: stick_layouts.Outcome, text: str, free: str | None = None
 ) -> pb.DrawReport:
     """The draw report of `outcome`, of the diagram whose text is `text`:
     DRC's and LVS's results where they ran, by the stages that it timed,
-    and the tracks that `free` freed, `stick_expand`'s `--free`."""
+    the tracks that `free` freed, `stick_expand`'s `--free`, and where the
+    lowering drew, its objective's levels and its passes' CP-SAT work, in
+    all and of each pass of its discovery (`objective`, `passes`)."""
     variant = outcome.variant
     found = pb.DrawReport(
         block=variant.block,
@@ -258,13 +303,10 @@ def report(
     drawn = outcome.lowered
     if drawn is None:
         return found
-    found.objective.SetInParent()
+    found.objective.CopyFrom(objective(drawn.objective))
     found.work.constraints = drawn.constraints
-    for one in drawn.discovery.passes:
-        candidates = one.candidates or Candidates()
-        found.work.passes.add(
-            stated=len(candidates.forced), choices=len(candidates.pairs)
-        )
+    found.work.cpsat = drawn.work.units
+    found.work.passes.extend(passes(drawn.discovery, drawn.work))
     assert outcome.layout is not None
     box = outcome.layout.cell.bbox
     width, height = box.x1 - box.x0, box.y1 - box.y0

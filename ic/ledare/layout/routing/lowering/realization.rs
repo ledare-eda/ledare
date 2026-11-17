@@ -27,7 +27,7 @@ use keep_off::Gate;
 use placing::{Coordinates, Expr, Footprint};
 use python_format::repr;
 use request::Request;
-use results::{AccessBound, CutChoice, Discovery, Drawn, Kept, Way};
+use results::{AccessBound, CutChoice, Discovery, Drawn, Kept, Objective, Way, Work};
 use routing_ir::horizontal;
 use shapes::{Edge, Shape};
 use statements::{SameMetal, Spaced};
@@ -1210,6 +1210,11 @@ pub fn drawn_graph(given: &Drawing<'_>) -> Result<Drawn, Error> {
         named_cuts: Vec::new(),
         orders_found: Vec::new(),
         discovery: Discovery::default(),
+        // Its pass's caller's: the objective's levels at the solve's point
+        // (assembly's `objective_at`) and the passes' work (the crate
+        // `passes`).
+        objective: Objective::default(),
+        work: Work::default(),
     })
 }
 

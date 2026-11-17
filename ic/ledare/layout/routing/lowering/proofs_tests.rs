@@ -1183,6 +1183,8 @@ fn drawn_single_cuts_are_checked_against_targets_and_statements() {
             named_cuts: Vec::new(),
             orders_found: Vec::new(),
             discovery: Default::default(),
+            objective: Default::default(),
+            work: Default::default(),
         };
         let mut on = req.clone();
         if name == "a stated net" {

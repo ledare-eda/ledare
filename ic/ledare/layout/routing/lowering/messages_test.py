@@ -52,6 +52,7 @@ from ic.ledare.layout.routing.lowering.results import (
     CutChoice,
     Discovery,
     Found,
+    Work,
 )
 from ic.ledare.layout.routing.orders import SpatialOrder
 from ic.ledare.layout.routing.pictures import fixture_goldens
@@ -161,7 +162,17 @@ class MessagesTest(unittest.TestCase):
         )
         self.assertEqual(relation.conflict.excess, 8)
         self.assertEqual(found[1].candidates, Candidates())
-        self.assertEqual(found[2], Found())
+        self.assertEqual(found[2], Found(pass_="draw"))
+        # The work as written, each pass by its pass, its units in all the
+        # message's 2.875; and outside the decision's equality, as a
+        # lowering with its choices stated spends otherwise and decides the
+        # same.
+        self.assertEqual(
+            [(p.pass_, p.units) for p in decision.work.passes],
+            [("single_cut", 0.75), ("decide", 2.125)],
+        )
+        self.assertEqual(decision.work.units, 2.875)
+        self.assertEqual(decision, dataclasses.replace(decision, work=Work()))
 
     def test_every_picture_fixtures_first_request_goes_both_ways(self) -> None:
         # Each fixture's first request as its lowering asks it, on both
@@ -203,7 +214,11 @@ class MessagesTest(unittest.TestCase):
             messages.message_of(dataclasses.replace(first, objects={})),
         )
         found = Discovery(
-            passes=(Found(clusters=Clusters()), Found(candidates=Candidates()), Found())
+            passes=(
+                Found(clusters=Clusters(), pass_="single_cut"),
+                Found(candidates=Candidates(), pass_="decide"),
+                Found(pass_="draw"),
+            )
         )
         decided = dataclasses.replace(drawing.decision, discovery=found)
         self.assert_drawing_both_ways(

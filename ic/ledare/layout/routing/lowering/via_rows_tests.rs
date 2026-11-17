@@ -1315,3 +1315,155 @@ fn a_row_of_cuts_is_counted_in_64_bits() {
         }
     }
 }
+
+/// Two vias choosing together, a of the cut via1 and b of via2, whose
+/// options are the cuts of both, x, y and one cut, their cuts standing on
+/// a line along x and their wires along y.
+fn across() -> CutChoice {
+    let mut c = choice("a", &["a", "b"], &ALL, &["via1", "via2"]);
+    c.members = vec![
+        ("a".into(), BTreeSet::from(["via1".to_string()])),
+        ("b".into(), BTreeSet::from(["via2".to_string()])),
+    ];
+    c.line = Some("x".into());
+    c.axis = Some("y".into());
+    c
+}
+
+#[test]
+fn an_options_levels_count_its_members_own_cuts() {
+    let c = across();
+    // Two along x: along the line, so no line ends, and not along the
+    // wires, y, so not preferred; no cut single.
+    assert_eq!(
+        option_levels(&c, 0),
+        OptionLevels {
+            singles: 0,
+            line_ends: None,
+            not_preferred: true,
+        }
+    );
+    // Two along y: across the line, each member's cut the end of a short
+    // line, a's via1 and b's via2, 2, not every cut of the option at each
+    // member (4); along the wires, preferred.
+    assert_eq!(
+        option_levels(&c, 1),
+        OptionLevels {
+            singles: 0,
+            line_ends: Some(2),
+            not_preferred: false,
+        }
+    );
+    // One cut: each member's own cut single, 2 (an option's cuts counted at
+    // each member would give 4); no line, as one cut makes none; not two
+    // along y, so not preferred.
+    assert_eq!(
+        option_levels(&c, 2),
+        OptionLevels {
+            singles: 2,
+            line_ends: None,
+            not_preferred: true,
+        }
+    );
+    // Where the PDK asks for no end pads, no line, no room counts; where
+    // the wires run along both axes or none, no room is preferred.
+    let mut free = across();
+    free.line = None;
+    free.axis = None;
+    assert_eq!(
+        option_levels(&free, 1),
+        OptionLevels {
+            singles: 0,
+            line_ends: None,
+            not_preferred: false,
+        }
+    );
+}
+
+#[test]
+fn the_levels_at_a_drawing_add_up_its_choices_but_the_stated_single_cuts() {
+    // Three choices at the options that the solve took: `across` at two
+    // along y, 2 line ends; a group of c and d along x, preferring y, at
+    // one cut, its two vias' via1 single and not preferred; and s, a via
+    // that a statement of single cuts names, its own choice at one cut.
+    let mut cd = choice("c", &["c", "d"], &ALL, &["via1"]);
+    cd.axis = Some("y".into());
+    let s = choice("s", &["s"], &[None], &["via1"]);
+    let choices = [across(), cd, s];
+    let chosen = ordered(vec![
+        ("a".to_string(), 1),
+        ("c".to_string(), 2),
+        ("s".to_string(), 0),
+    ]);
+    // s's single cut is the block's, which the definition doesn't count:
+    // 2 single cuts, c's and d's, where counting s would give 3; c's group
+    // counts once among the choices not preferred, where counting each via
+    // would give 2.
+    assert_eq!(
+        levels_at(&choices, &chosen, &BTreeSet::from(["s".to_string()])),
+        RoomLevels {
+            singles: 2,
+            line_ends: 2,
+            not_preferred: 1,
+        }
+    );
+    // Unstated, s's single cut counts as any other.
+    assert_eq!(levels_at(&choices, &chosen, &BTreeSet::new()).singles, 3);
+    // Each choice at its chosen option, not its first: at a's first, two
+    // along x, a counts no line end and is not preferred.
+    let first = ordered(vec![
+        ("a".to_string(), 0),
+        ("c".to_string(), 2),
+        ("s".to_string(), 0),
+    ]);
+    assert_eq!(
+        levels_at(&choices, &first, &BTreeSet::from(["s".to_string()])),
+        RoomLevels {
+            singles: 2,
+            line_ends: 0,
+            not_preferred: 2,
+        }
+    );
+    // Two vias s and t of one group without statements, g, whose wires run
+    // along x, each a choice of its own at one cut, as a statement of
+    // single cuts at both makes them: their connections by one cut the
+    // block's, 0, and the group not preferred once, 1, as the group at one
+    // cut unstated counts (not 2, a count of choices; not 0, a count that
+    // left the stated vias out).
+    let split: Vec<CutChoice> = ["s", "t"]
+        .iter()
+        .map(|v| {
+            let mut c = choice(v, &[v], &[None], &["via1"]);
+            c.axis = Some("x".into());
+            c.free = "g".into();
+            c
+        })
+        .collect();
+    let at_one = ordered(vec![("s".to_string(), 0), ("t".to_string(), 0)]);
+    let stated = BTreeSet::from(["s".to_string(), "t".to_string()]);
+    assert_eq!(
+        levels_at(&split, &at_one, &stated),
+        RoomLevels {
+            singles: 0,
+            line_ends: 0,
+            not_preferred: 1,
+        }
+    );
+    // Unstated, of two groups of their own, each counts: 2 single, 2 not
+    // preferred.
+    let apart: Vec<CutChoice> = split
+        .iter()
+        .map(|c| CutChoice {
+            free: c.name.clone(),
+            ..c.clone()
+        })
+        .collect();
+    assert_eq!(
+        levels_at(&apart, &at_one, &BTreeSet::new()),
+        RoomLevels {
+            singles: 2,
+            line_ends: 0,
+            not_preferred: 2,
+        }
+    );
+}

@@ -454,20 +454,24 @@ fn a_failure_or_a_decision_that_its_message_cant_hold_is_refused() {
         apart: Vec::new(),
         clusters: Clusters::default(),
         crossings,
-        found: Found::default(),
+        found: Found::of(Pass::Decide),
     };
     let found = Choices {
         nodes: Ordered::new(),
         targets: Ordered::new(),
         stated: BTreeSet::new(),
         choices: Vec::new(),
-        found: Found::default(),
+        found: Found::of(Pass::SingleCut),
     };
-    match decision(decided(BTreeSet::from([past])), &found) {
+    match decision(decided(BTreeSet::from([past])), &found, Work::default()) {
         Err(stopped) => assert_eq!(failure(stopped), refused(words)),
         Ok(_) => panic!("a decision refused"),
     }
-    let taken = decision(decided(BTreeSet::from([held.clone()])), &found);
+    let taken = decision(
+        decided(BTreeSet::from([held.clone()])),
+        &found,
+        Work::default(),
+    );
     assert_eq!(
         taken.ok().map(|d| d.crossings),
         Some(BTreeSet::from([held]))
@@ -1573,6 +1577,8 @@ fn a_drawings_single_cuts_are_held_to_the_single_cut_pass() {
         named_cuts: Vec::new(),
         orders_found: Vec::new(),
         discovery: Discovery::default(),
+        objective: Default::default(),
+        work: Default::default(),
     };
     let counted: Ordered<String, BTreeSet<String>> = {
         let mut found = Ordered::new();
@@ -2153,7 +2159,7 @@ mod program_wiring {
         }
     }
 
-    fn replay(m: &lowering::Request) -> lowering::Drawing {
+    pub(super) fn replay(m: &lowering::Request) -> lowering::Drawing {
         let mut m = m.clone();
         // Drawing requests carry native rows even when no row moves.
         m.placed
@@ -2180,6 +2186,7 @@ mod program_wiring {
                     })
                     .collect(),
                 discovery: buffa::MessageField::some(lowering::Discovery::default()),
+                work: buffa::MessageField::some(lowering::Work::default()),
                 ..Default::default()
             }),
             first: buffa::MessageField::some(m),
@@ -2398,7 +2405,7 @@ mod program_wiring {
             &stated,
             &req.pins,
             req.objects.as_ref(),
-            &found.choices,
+            (&found.choices, &found.stated),
             &[],
             &tech,
             &Recorder::new(Unchosen, &mut events),
@@ -5395,7 +5402,7 @@ mod withins {
     /// object `box` of the right row from 1300 to 1700; and a column up m1
     /// from a pin p below the rows to a pin q above them, each window
     /// 6000 nm wide.
-    fn frames() -> lowering::Request {
+    pub(super) fn frames() -> lowering::Request {
         use placed::__buffa::oneof::align::Align;
         let mut m = bare(&["x", "left", "right"]);
         let rows = native(&mut m);
@@ -5503,10 +5510,737 @@ mod withins {
         assert!(pairs(&derived).is_empty());
         // The frames' gap, derived at the boxes' 140 nm space, and pinned
         // there: the same decision, the within's rows relating the column
-        // to the frame's offset alike, and the discovery the same.
+        // to the frame's offset alike, and the discovery the same; but its
+        // work, which is of the solve, not of what it decided: the pinned
+        // gap's decide pass solves another problem to the same answer.
         assert_eq!(derived.apart, [140]);
         native(&mut m).frame_gaps = vec![gap(140, false)];
-        assert_eq!(decision(&m), derived);
+        let without_work = |mut d: lowering::Decision| {
+            d.work = buffa::MessageField::none();
+            d
+        };
+        assert_eq!(without_work(decision(&m)), without_work(derived));
+    }
+}
+
+/// What a drawing reports of its objective's levels and of its passes'
+/// CP-SAT work, on small requests whose rows don't move, each level
+/// derived from the geometry or from the definition that it reports
+/// (decisions/authored_routing.md, "The lowering's objective is
+/// lexicographic: ..."), and the work held to the native calls that the
+/// trace writes.
+mod reports {
+    use super::*;
+    use request_testing::graph;
+    use request_testing::{boundary, descriptor, shape};
+    use results::{Objective, PassWork, Way};
+    use shapes::Edge;
+    use statements_rust_proto::ledare::{Statement, statement};
+    use trace_rust_proto::ledare::routing::__buffa::oneof::event::Kind as EventKind;
+    use work::{Call as NativeCall, Spent};
+
+    /// What the first request `m` drew, and its events.
+    fn drawn_with(m: &lowering::Request) -> (Drawn, Vec<trace::Event>) {
+        let mut events = Vec::new();
+        let found = first(&request(m), Limits::DEFAULT, &mut events);
+        let Ok(Lowered::Drawn(d)) = found else {
+            panic!("a drawing: {found:?}");
+        };
+        (*d, events)
+    }
+
+    fn x_of(d: &Drawn, node: &str) -> i64 {
+        d.points
+            .iter()
+            .find(|(n, _, _)| n == node)
+            .map(|(_, x, _)| *x)
+            .expect("the node's point")
+    }
+
+    fn way_of(d: &Drawn, via: &str) -> Way {
+        d.cuts_chosen
+            .iter()
+            .find(|(v, _)| v == via)
+            .map(|(_, w)| *w)
+            .expect("the via's way")
+    }
+
+    /// program_wiring's wire, each pin's window 320 nm square: room for
+    /// one cut's m1 pad, 260 by 320 nm on sky130A, and for neither room of
+    /// two (580 nm wide along x, 640 tall along y), which the windows rule
+    /// out before the solve.
+    fn narrow() -> lowering::Request {
+        let mut m = program_wiring::wire();
+        for (pin, x) in m.pins.iter_mut().zip([-1000, 1000]) {
+            pin.shape =
+                buffa::MessageField::some(shape("m1", "x", rect(x - 160, -160, x + 160, 160)));
+        }
+        m
+    }
+
+    /// program_wiring's wire with two more wires on m2, from vq to the
+    /// cell's right edge and from its left edge to vp.
+    fn edges() -> lowering::Request {
+        let mut m = program_wiring::wire();
+        let g = graph(&mut m);
+        g.nodes.extend([
+            boundary("east", "m2", graph::boundary::Side::RIGHT),
+            boundary("west", "m2", graph::boundary::Side::LEFT),
+        ]);
+        g.segments.extend([
+            segment("out", "m2", "vq", "east", RIGHT, 0, false),
+            segment("in", "m2", "west", "vp", RIGHT, 0, false),
+        ]);
+        m
+    }
+
+    /// The withins' frames, their gap pinned where they stand, 900 nm from
+    /// the left frame's envelope, 0 to 100, to the right's, 1000 to 2000:
+    /// the decide pass leaves them there, so the first request draws.
+    fn pinned_frames() -> lowering::Request {
+        let mut m = withins::frames();
+        native(&mut m).frame_gaps = vec![gap(900, false)];
+        m
+    }
+
+    /// `m` with `vias` keeping one cut, which the block accepts.
+    fn single_cuts(mut m: lowering::Request, vias: &[&str]) -> lowering::Request {
+        let mut single = Statement {
+            kind: Some(statement::Kind::SingleCuts(Box::default())),
+            ..Default::default()
+        };
+        if let Some(statement::Kind::SingleCuts(s)) = &mut single.kind {
+            s.nets = vec!["x".into()];
+            s.at = vias.iter().map(|v| v.to_string()).collect();
+            s.why = Some("the block keeps one cut there".into());
+        }
+        m.stated.push(single);
+        m
+    }
+
+    #[test]
+    fn a_drawings_wire_length_is_its_wires_length_where_it_drew_them() {
+        // The wire on sky130A: each via's room two cuts along y, its m1 pad
+        // 150 + 2 * 55 = 260 nm wide, where two along x make it 580, so
+        // the decide pass's wire length, 1460 nm at its optimum, each via
+        // at its window's inner edge, takes y for both; the choices other
+        // than their preferred, two along x, the wire's axis, come after
+        // it.
+        let (d, _) = drawn_with(&program_wiring::wire());
+        assert_eq!((way_of(&d, "vp"), way_of(&d, "vq")), (Way::Y, Way::Y));
+        // The draw pass's problem holds differences alone, no sum and no
+        // boundary's extent, so its solve places each coordinate at its
+        // least (`Constraints::solve`), not at the wire length's least: vp
+        // with its pad's left edge at its window's, -1400 + 130 = -1270,
+        // and vq at 600 + 130 = 730. The report is of what it drew: the
+        // one wire's length along x, 2000 nm, its two ends' distance, not
+        // the decide pass's optimum, nor in the grid's units (400).
+        assert_eq!((x_of(&d, "vp"), x_of(&d, "vq")), (-1270, 730));
+        assert_eq!(
+            d.objective,
+            Objective {
+                // Two cuts at each via.
+                connections_by_one_cut: 0,
+                // sky130A asks for no end pads at its vias' cuts, so no
+                // line: no room counts.
+                line_ends: 0,
+                // No native rows.
+                rows_span_height: None,
+                rows_span_width: None,
+                wire_length: 2000,
+                // No boundary.
+                bounded_edges: 0,
+                // Each via its own choice, no correspondence pairing them,
+                // each's wire along x, each at two cuts along y.
+                choices_not_preferred: 2,
+            }
+        );
+    }
+
+    #[test]
+    fn the_connections_by_one_cut_leave_out_the_vias_that_a_statement_names() {
+        // The narrow windows hold one cut's pad alone: each via keeps one
+        // cut, a connection by one cut each, 2; and neither is two cuts
+        // along x, the axis of its wire, 2 not preferred.
+        let (d, _) = drawn_with(&narrow());
+        assert_eq!((way_of(&d, "vp"), way_of(&d, "vq")), (Way::One, Way::One));
+        assert_eq!(
+            (
+                d.objective.connections_by_one_cut,
+                d.objective.choices_not_preferred
+            ),
+            (2, 2)
+        );
+        // vp's one cut stated: its connection is the block's, which the
+        // definition doesn't count, 1, vq's, where a report of every one
+        // cut would give 2 and one of none 0. Its room is still the IR's
+        // choice, of the group that vp forms without the statement, whose
+        // wire runs along x, which its one cut isn't: 2 not preferred, as
+        // unstated (`via_choices::free_axis`), where a report of the
+        // unstated choices alone would give 1.
+        let (d, _) = drawn_with(&single_cuts(narrow(), &["vp"]));
+        assert_eq!((way_of(&d, "vp"), way_of(&d, "vq")), (Way::One, Way::One));
+        assert_eq!(
+            (
+                d.objective.connections_by_one_cut,
+                d.objective.choices_not_preferred
+            ),
+            (1, 2)
+        );
+    }
+
+    #[test]
+    fn the_bounded_edges_reach_is_each_edge_signed_outward() {
+        // The wire with wires on to the cell's right and left edges, whose
+        // extent makes the solve the metric's, so the wire between the vias
+        // is as short as their windows let it: each via at its window's
+        // inner edge, vp at -730 and vq at 730, at two cuts along y. The
+        // right edge stands at vq's m2 pad's, 150 + 2 * 85 = 320 nm wide,
+        // 730 + 160 = 890, the end of the wire to it, and the left at -890.
+        let (d, _) = drawn_with(&edges());
+        assert_eq!((x_of(&d, "vp"), x_of(&d, "vq")), (-730, 730));
+        let edge = |segment: &str| {
+            d.to_edges
+                .iter()
+                .find(|(s, _, _)| s == segment)
+                .map(|(_, side, s)| (*side, s.rect))
+                .expect("a wire to the edge")
+        };
+        let (right, east) = edge("out");
+        let (left, west) = edge("in");
+        assert_eq!(
+            (right, east.x1, left, west.x0),
+            (Edge::Right, 890, Edge::Left, -890)
+        );
+        // The bounded edges: the right's coordinate as it is, the left's
+        // negated, 890 + 890 = 1780 (one sign wrong gives 0). The wire
+        // length: the wire between the vias, 1460, and each edge so
+        // signed, as the wires to them are as long as the edges make them,
+        // 1460 + 1780 = 3240.
+        assert_eq!(
+            (d.objective.bounded_edges, d.objective.wire_length),
+            (1780, 3240)
+        );
+        // The right edge alone, the pins' windows 3000 nm further left, p's
+        // from -4400 to -3600 and q's from -2400 to -1600: vp at its
+        // window's inner edge, -3600 - 130 = -3730, vq at -2400 + 130 =
+        // -2270, and the right edge at vq's pad's, -2270 + 160 = -2110, its
+        // coordinate as it is: a reach below 0, which no sum of magnitudes
+        // gives, and a wire length of 1460 - 2110 = -650.
+        let mut m = program_wiring::wire();
+        for pin in &mut m.pins {
+            let window = pin
+                .shape
+                .get_or_insert_default()
+                .rect
+                .get_or_insert_default();
+            window.x0 -= 3000;
+            window.x1 -= 3000;
+        }
+        let g = graph(&mut m);
+        g.nodes
+            .push(boundary("east", "m2", graph::boundary::Side::RIGHT));
+        g.segments
+            .push(segment("out", "m2", "vq", "east", RIGHT, 0, false));
+        let (d, _) = drawn_with(&m);
+        assert_eq!((x_of(&d, "vp"), x_of(&d, "vq")), (-3730, -2270));
+        assert_eq!(
+            (d.objective.bounded_edges, d.objective.wire_length),
+            (-2110, -650)
+        );
+    }
+
+    #[test]
+    fn the_rows_span_is_their_envelopes_where_the_drawing_stands_them() {
+        // The frames pinned where they stand: from the rows' envelopes'
+        // bottom, 0, to their top, 100, both frames' rows 100 tall; and
+        // from the left frame's left edge, 0, to the right frame's right
+        // edge, 2000.
+        let (d, _) = drawn_with(&pinned_frames());
+        assert_eq!(
+            (d.objective.rows_span_height, d.objective.rows_span_width),
+            (Some(100), Some(2000))
+        );
+        // A drawing request's rows are those placed again, which its span
+        // reads: a wire up from its pin to the cell's top edge, beside an
+        // upper row 2000 to 2100 nm high, which the caller placed again 500
+        // nm higher, as its decision says, over a base row from -2000 to
+        // -1000: 2600 + 2000 = 4600 nm, where the first request's rows
+        // would give 4100. No frames, so no width.
+        let mut m = program_wiring::wire();
+        m.pins.truncate(1);
+        m.pins[0].shape = buffa::MessageField::some(shape("m1", "x", rect(-70, -70, 70, 70)));
+        let g = graph(&mut m);
+        g.nodes.truncate(1);
+        g.nodes
+            .push(boundary("edge", "m1", graph::boundary::Side::TOP));
+        g.segments = vec![segment("wire", "m1", "p", "edge", UP, 0, false)];
+        let rows = native(&mut m);
+        rows.rows.push(placed::Row {
+            name: "upper".into(),
+            envelope: buffa::MessageField::some(rect(2000, 2000, 3000, 2100)),
+            ..Default::default()
+        });
+        // The gap to the base row that `replay` places below it, free.
+        rows.least.push(0);
+        rows.stated.push(gap(0, true));
+        let mut given = program_wiring::replay(&m);
+        let again = given.native_rows.get_or_insert_default();
+        again.rows[0].offset = 500;
+        again.rows[0].envelope = buffa::MessageField::some(rect(2000, 2500, 3000, 2600));
+        given
+            .decision
+            .get_or_insert_default()
+            .row_offsets
+            .push(lowering::RowOffset {
+                row: "upper".into(),
+                offset: 500,
+                ..Default::default()
+            });
+        let request = messages::drawing_of_message(&given).expect("a drawing request");
+        let Ok(Lowered::Drawn(d)) = drawing(&request, Limits::DEFAULT, &mut Vec::new()) else {
+            panic!("a drawing");
+        };
+        assert_eq!(
+            (d.objective.rows_span_height, d.objective.rows_span_width),
+            (Some(4600), None)
+        );
+    }
+
+    /// `m` with `vias`' rooms stated two cuts along `along`.
+    fn two_cuts(
+        mut m: lowering::Request,
+        vias: &[&str],
+        along: statements_rust_proto::ledare::two_cuts::Axis,
+    ) -> lowering::Request {
+        m.stated.push(Statement {
+            kind: Some(statement::Kind::TwoCuts(Box::new(
+                statements_rust_proto::ledare::TwoCuts {
+                    at: vias.iter().map(|v| v.to_string()).collect(),
+                    along: along.into(),
+                    ..Default::default()
+                },
+            ))),
+            ..Default::default()
+        });
+        m
+    }
+
+    /// `m` with each room that `d`, its drawing, took stated as it took it:
+    /// two cuts along x or y, or one cut (`single_cuts`), each via its own
+    /// group, as no correspondence pairs these requests' vias.
+    fn pinned(m: &lowering::Request, d: &Drawn) -> lowering::Request {
+        use statements_rust_proto::ledare::two_cuts::Axis;
+        let at = |way: Way| -> Vec<&str> {
+            d.cuts_chosen
+                .iter()
+                .filter(|(_, w)| *w == way)
+                .map(|(v, _)| v.as_str())
+                .collect()
+        };
+        let mut m = m.clone();
+        for (way, along) in [(Way::X, Axis::X), (Way::Y, Axis::Y)] {
+            if !at(way).is_empty() {
+                m = two_cuts(m, &at(way), along);
+            }
+        }
+        if !at(Way::One).is_empty() {
+            m = single_cuts(m, &at(Way::One));
+        }
+        m
+    }
+
+    #[test]
+    fn a_drawing_pinned_at_its_rooms_reports_the_same_levels() {
+        // Each room stated as the solve took it draws the same cell, and
+        // reports the same levels: a room that a statement gives is still
+        // the IR's choice, its wires' axis and its line the same, which the
+        // definition counts its room against; but the connections by one
+        // cut at the vias that a statement of single cuts names, which the
+        // block then accepts, by definition.
+        let wire_on = |pdk: &str| {
+            let mut m = program_wiring::wire();
+            m.rules = buffa::MessageField::some(descriptor(pdk));
+            m
+        };
+        for (name, m) in [
+            // Two cuts along y at both vias, 2 not preferred.
+            ("the wire, sky130A", wire_on("sky130A")),
+            // Two along x, the line's and the wires', 0 of each.
+            ("the wire, gf180mcuD", wire_on("gf180mcuD")),
+            ("the wire to both edges", edges()),
+            // One cut at each, 2 single and 2 not preferred.
+            ("the narrow windows", narrow()),
+        ] {
+            let (derived, _) = drawn_with(&m);
+            let (stated, _) = drawn_with(&pinned(&m, &derived));
+            assert_eq!(stated.points, derived.points, "{name}");
+            assert_eq!(stated.shapes, derived.shapes, "{name}");
+            let ones = derived
+                .cuts_chosen
+                .iter()
+                .filter(|(_, w)| *w == Way::One)
+                .count();
+            assert_eq!(
+                stated.objective,
+                Objective {
+                    // Each via at one cut has one cut layer, via1, the
+                    // connection between the pin's m1 and the wire's m2.
+                    connections_by_one_cut: derived.objective.connections_by_one_cut
+                        - i64::try_from(ones).expect("a count"),
+                    ..derived.objective
+                },
+                "{name}"
+            );
+        }
+        // The narrow windows' derived levels, so that the pinned ones are
+        // seen to keep a count that a statement could have dropped: 2 not
+        // preferred, a via at one cut each, both stated.
+        let (d, _) = drawn_with(&single_cuts(narrow(), &["vp", "vq"]));
+        assert_eq!(
+            (
+                d.objective.connections_by_one_cut,
+                d.objective.choices_not_preferred
+            ),
+            (0, 2)
+        );
+        // Rooms stated otherwise than the solve would take them count as
+        // they are drawn. On gf180mcuD, each window 1600 nm square, at -2000
+        // and 2000: each via's line along x, its square window's, and its
+        // wire along x; stated two cuts along y, each via's one cut layer,
+        // via1, stands across its line, 2 line ends, and neither room is two
+        // along x, 2 not preferred, where the solve, unstated, takes x, 0
+        // and 0.
+        let mut m = wire_on("gf180mcuD");
+        for (pin, x) in m.pins.iter_mut().zip([-2000, 2000]) {
+            pin.shape =
+                buffa::MessageField::some(shape("m1", "x", rect(x - 800, -800, x + 800, 800)));
+        }
+        let (free, _) = drawn_with(&m);
+        assert_eq!((way_of(&free, "vp"), way_of(&free, "vq")), (Way::X, Way::X));
+        assert_eq!(
+            (
+                free.objective.line_ends,
+                free.objective.choices_not_preferred
+            ),
+            (0, 0)
+        );
+        let (across, _) = drawn_with(&two_cuts(
+            m,
+            &["vp", "vq"],
+            statements_rust_proto::ledare::two_cuts::Axis::Y,
+        ));
+        assert_eq!(
+            (way_of(&across, "vp"), way_of(&across, "vq")),
+            (Way::Y, Way::Y)
+        );
+        assert_eq!(
+            (
+                across.objective.line_ends,
+                across.objective.choices_not_preferred
+            ),
+            (2, 2)
+        );
+    }
+
+    /// The decide pass's optima, by their levels' names, in the grid's
+    /// units: of its solve under the levels (`Constraints::decide`), the
+    /// last solve that the trace holds with a preference, as a draw pass's
+    /// solve (`Constraints::solve`) holds none, each lead that it solved in
+    /// turn as `metric::solve_of` takes them, its levels that have terms,
+    /// the wire length, the extent and the preference where they have
+    /// terms, each the optimum that its native call, the event before it,
+    /// gives.
+    fn decided_optima(events: &[trace::Event]) -> Vec<(String, i64)> {
+        let at = events
+            .iter()
+            .rposition(|e| {
+                matches!(&e.kind, Some(EventKind::Solve(s)) if s.preference.as_option().is_some())
+            })
+            .expect("the decide pass's solve");
+        let Some(EventKind::Solve(solve)) = &events[at].kind else {
+            unreachable!("a solve");
+        };
+        let native = events[..at]
+            .iter()
+            .rev()
+            .find_map(|e| match &e.kind {
+                Some(EventKind::Native(n)) => Some(n),
+                _ => None,
+            })
+            .expect("its native call");
+        let has_terms = |t: Option<&trace::Terms>| t.is_some_and(|t| !t.terms.is_empty());
+        let mut leads: Vec<String> = solve
+            .levels
+            .iter()
+            .filter(|l| !l.terms.is_empty())
+            .map(|l| l.name.clone())
+            .collect();
+        leads.push("the wire length".into());
+        if has_terms(solve.extent.as_option()) {
+            leads.push("the cell's extent".into());
+        }
+        if has_terms(solve.preference.as_option()) {
+            leads.push("the preference".into());
+        }
+        assert_eq!(leads.len(), native.optima.len(), "an optimum of each lead");
+        leads
+            .into_iter()
+            .zip(native.optima.iter().copied())
+            .collect()
+    }
+
+    #[test]
+    fn the_levels_are_the_decide_passs_optima_where_the_rows_dont_move() {
+        // Of each request, whose rows the decide pass leaves where they
+        // stand, so that the draw pass draws on them by what it decided:
+        // whether its draw pass solves by the metric, as a sum or a
+        // boundary's extent makes it, which its work says. None holds a
+        // choice to one option, by a statement or by its windows, which the
+        // solve's terms leave out as a constant and the report counts.
+        let wire_on = |pdk: &str| {
+            let mut m = program_wiring::wire();
+            m.rules = buffa::MessageField::some(descriptor(pdk));
+            m
+        };
+        let cases = [
+            ("the wire, sky130A", wire_on("sky130A"), false),
+            ("the wire, gf180mcuD", wire_on("gf180mcuD"), false),
+            ("the wire to both edges", edges(), true),
+            ("the frames pinned", pinned_frames(), false),
+        ];
+        for (name, m, metric) in cases {
+            let (d, events) = drawn_with(&m);
+            let optima = decided_optima(&events);
+            let level = |lead: &str| {
+                optima
+                    .iter()
+                    .find(|(n, _)| n == lead)
+                    .map(|(_, v)| *v)
+                    .unwrap_or(0)
+            };
+            let grid = m.rules.grid_nm;
+            let o = d.objective;
+            // The levels of the rooms, by one definition (`option_levels`).
+            assert_eq!(
+                (
+                    o.connections_by_one_cut,
+                    o.line_ends,
+                    o.choices_not_preferred
+                ),
+                (
+                    level("the fewest single cuts"),
+                    level("the pads' line ends"),
+                    level("the preference")
+                ),
+                "{name}"
+            );
+            // The rows' span: frames side by side, the solve's height in
+            // nm, its width the last frame's offset, which the span's
+            // width exceeds by the last frame's envelope right of its
+            // offset and the first's left edge left of 0.
+            let native = m.placed.native_rows.as_option();
+            match native.filter(|n| !n.frames.is_empty()) {
+                Some(rows) => {
+                    let (first, last) = (&rows.frames[0], &rows.frames[rows.frames.len() - 1]);
+                    let past = last.envelope.x1 - last.offset - first.envelope.x0;
+                    assert_eq!(
+                        (o.rows_span_height, o.rows_span_width),
+                        (
+                            Some(level("the rows' span") * grid),
+                            Some(level("the frames' width") * grid + past)
+                        ),
+                        "{name}"
+                    );
+                }
+                None => assert_eq!((o.rows_span_height, o.rows_span_width), (None, None)),
+            }
+            // The extent, a boundary's, makes the solve the metric's.
+            assert_eq!(o.bounded_edges, level("the cell's extent") * grid, "{name}");
+            // The wire length: the optimum where the draw pass solves by
+            // the metric; else each coordinate stands at its least, which
+            // may make the wire longer than the optimum, never shorter, as
+            // the decide pass's problem holds the draw pass's.
+            let draw = d.work.passes.last().expect("the draw pass");
+            assert_eq!(draw.pass, Pass::Draw, "{name}");
+            assert_eq!(
+                draw.spent.iter().any(|s| s.call == NativeCall::Solve),
+                metric,
+                "{name}"
+            );
+            let optimum = level("the wire length") * grid;
+            if metric {
+                assert_eq!(o.wire_length, optimum, "{name}");
+            } else {
+                assert!(o.wire_length >= optimum, "{name}");
+            }
+        }
+        // The wire on sky130A: drawn 2000 nm long, where its optimum is
+        // 1460, each via at its window's inner edge
+        // (`a_drawings_wire_length_is_its_wires_length_where_it_drew_them`).
+        let (d, events) = drawn_with(&wire_on("sky130A"));
+        let optimum = decided_optima(&events)
+            .into_iter()
+            .find(|(n, _)| n == "the wire length")
+            .map(|(_, v)| v * 5);
+        assert_eq!((d.objective.wire_length, optimum), (2000, Some(1460)));
+    }
+
+    /// The work that `events` show of the passes `of`, each pass the
+    /// native calls after its `assembled` event, as each pass begins with
+    /// one lowering (`assembly::lower`), which writes it before it solves:
+    /// of each kind of call, in `Call`'s order, how many and
+    /// their work, added in their order, a least of terms told from a point
+    /// by the metric's event after it (`minimum` or `anchored`); and each
+    /// pass's work, added in the order of its calls.
+    fn traced_work(events: &[trace::Event], of: &[Pass]) -> Vec<PassWork> {
+        let mut passes: Vec<Vec<(NativeCall, f64)>> = Vec::new();
+        for (i, e) in events.iter().enumerate() {
+            match &e.kind {
+                Some(EventKind::Assembled(_)) => passes.push(Vec::new()),
+                Some(EventKind::Native(n)) => {
+                    let call = match n.entry.as_str() {
+                        "solve" => NativeCall::Solve,
+                        "narrow" => NativeCall::Narrow,
+                        _ => match events[i + 1..].iter().find_map(|e| match &e.kind {
+                            Some(EventKind::Minimum(_)) => Some(NativeCall::Minimum),
+                            Some(EventKind::Anchored(_)) => Some(NativeCall::Anchored),
+                            _ => None,
+                        }) {
+                            Some(call) => call,
+                            None => panic!("a metric's call after its native one"),
+                        },
+                    };
+                    passes
+                        .last_mut()
+                        .expect("a native call within a pass")
+                        .push((call, f64::from_bits(n.work)));
+                }
+                _ => {}
+            }
+        }
+        assert_eq!(passes.len(), of.len(), "a lowering for each pass");
+        of.iter()
+            .zip(passes)
+            .map(|(&pass, calls)| PassWork {
+                pass,
+                spent: [
+                    NativeCall::Solve,
+                    NativeCall::Minimum,
+                    NativeCall::Anchored,
+                    NativeCall::Narrow,
+                ]
+                .iter()
+                .filter_map(|&kind| {
+                    let (calls, units) = calls
+                        .iter()
+                        .filter(|(call, _)| *call == kind)
+                        .fold((0, 0.0), |(n, all), (_, work)| (n + 1, all + work));
+                    (calls > 0).then_some(Spent {
+                        call: kind,
+                        calls,
+                        units,
+                    })
+                })
+                .collect(),
+                units: calls.iter().fold(0.0, |all, (_, work)| all + work),
+            })
+            .collect()
+    }
+
+    #[test]
+    fn each_passs_work_is_its_native_calls_by_kind_in_their_order() {
+        // A first request that draws: its single-cut pass, its decide pass
+        // and its draw pass, each one lowering, the decide pass's at least
+        // its solve under the objective, a pass that calls nothing listed
+        // too (the frames' draw pass, of differences alone); its work in
+        // all the passes' added in their order (`Work::of`).
+        for m in [program_wiring::wire(), edges(), pinned_frames()] {
+            let (d, events) = drawn_with(&m);
+            let passes = traced_work(&events, &[Pass::SingleCut, Pass::Decide, Pass::Draw]);
+            assert!(passes[1].spent.iter().any(|s| s.call == NativeCall::Solve));
+            assert_eq!(d.work, Work::of(passes));
+            // What each found names the pass that found it, by which the
+            // work lists it: the single-cut pass's candidates and the
+            // decide pass's selection and candidates, each completing the
+            // orders.
+            let by: Vec<Pass> = d.discovery.passes.iter().map(|f| f.pass).collect();
+            assert_eq!(by, [Pass::SingleCut, Pass::Decide]);
+        }
+        // A first request that decides: the frames free, which the decide
+        // pass stands 140 nm apart, the boxes' space: its decision's work,
+        // its single-cut pass and its decide pass.
+        let mut events = Vec::new();
+        let found = first(&request(&withins::frames()), Limits::DEFAULT, &mut events);
+        let Ok(Lowered::Decision(decision)) = found else {
+            panic!("a decision: {found:?}");
+        };
+        let passes = traced_work(&events, &[Pass::SingleCut, Pass::Decide]);
+        assert_eq!(decision.work, Work::of(passes));
+        let by: Vec<Pass> = decision.discovery.passes.iter().map(|f| f.pass).collect();
+        assert_eq!(by, [Pass::SingleCut, Pass::Decide]);
+    }
+
+    #[test]
+    fn a_drawing_request_reports_its_decisions_passes_before_its_own() {
+        // A wire from a pin to the cell's top edge, whose extent makes its
+        // draw pass solve by the metric; its decision's work given, 0.5
+        // units of two solves in the single-cut pass and 0.25 of a least
+        // in the decide pass, in all a wrong 7: the drawing reports those
+        // passes as given, then its own, and in all, the three passes'
+        // added in their order, (0.5 + 0.25) + its own, never the
+        // decision's 7 with its own.
+        let mut m = program_wiring::wire();
+        m.pins.truncate(1);
+        m.pins[0].shape = buffa::MessageField::some(shape("m1", "x", rect(-70, -70, 70, 70)));
+        let g = graph(&mut m);
+        g.nodes.truncate(1);
+        g.nodes
+            .push(boundary("edge", "m1", graph::boundary::Side::TOP));
+        g.segments = vec![segment("wire", "m1", "p", "edge", UP, 0, false)];
+        let mut given = program_wiring::replay(&m);
+        let work = &mut given.decision.get_or_insert_default().work;
+        *work = buffa::MessageField::some(lowering::Work {
+            passes: vec![
+                lowering::PassWork {
+                    r#pass: lowering::Pass::SINGLE_CUT.into(),
+                    spent: vec![lowering::Spent {
+                        call: lowering::spent::Call::SOLVE.into(),
+                        calls: 2,
+                        units: 0.5,
+                        ..Default::default()
+                    }],
+                    units: 0.5,
+                    ..Default::default()
+                },
+                lowering::PassWork {
+                    r#pass: lowering::Pass::DECIDE.into(),
+                    spent: vec![lowering::Spent {
+                        call: lowering::spent::Call::MINIMUM.into(),
+                        calls: 1,
+                        units: 0.25,
+                        ..Default::default()
+                    }],
+                    units: 0.25,
+                    ..Default::default()
+                },
+            ],
+            units: 7.0,
+            ..Default::default()
+        });
+        let request = messages::drawing_of_message(&given).expect("a drawing request");
+        let mut events = Vec::new();
+        let Ok(Lowered::Drawn(d)) = drawing(&request, Limits::DEFAULT, &mut events) else {
+            panic!("a drawing");
+        };
+        let [own] = traced_work(&events, &[Pass::Draw])
+            .try_into()
+            .expect("the draw pass");
+        assert!(own.spent.iter().any(|s| s.call == NativeCall::Solve));
+        let mut passes = request.decision.work.passes.clone();
+        passes.push(own.clone());
+        assert_eq!(d.work.passes, passes);
+        assert_eq!(d.work.units, (0.5 + 0.25) + own.units);
     }
 }
 
@@ -5822,6 +6556,7 @@ mod ruled_out {
                     passes,
                     ..Default::default()
                 }),
+                work: buffa::MessageField::some(lowering::Work::default()),
                 ..Default::default()
             }),
             first: buffa::MessageField::some(m),
@@ -5869,6 +6604,7 @@ mod ruled_out {
                 ruled_out: ruled_out.iter().map(ruled).collect(),
                 ..Default::default()
             }),
+            r#pass: lowering::Pass::DECIDE.into(),
             ..Default::default()
         }
     }
@@ -5881,6 +6617,7 @@ mod ruled_out {
                 ruled_out: vec![messages::encoding::ruled_out_message(pair)],
                 ..Default::default()
             }),
+            r#pass: lowering::Pass::DECIDE.into(),
             ..Default::default()
         }
     }

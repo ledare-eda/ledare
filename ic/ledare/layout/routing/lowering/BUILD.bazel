@@ -1974,6 +1974,7 @@ rust_library(
         ":trace_rust_proto",
         ":traces_rust",
         ":via_rows_rust",
+        ":work_rust",
         "//ic/ledare/layout:geometry_rust",
         "//ic/ledare/layout:statements_rust",
         "//ic/ledare/layout:tech_rust",
@@ -2537,6 +2538,7 @@ rust_library(
         ":results_rust",
         ":shapes_rust",
         ":trace_rust_proto",
+        ":work_rust",
         "//ic/ledare/layout/routing:graph_rust_proto",
         "@crates//:buffa",
     ],
@@ -2804,6 +2806,7 @@ rust_library(
         ":exact_rust",
         ":placing_rust",
         ":shapes_rust",
+        ":work_rust",
         "//ic/ledare/layout:statements_rust",
         "//ic/ledare/layout/routing:graph_rust_proto",
     ],
@@ -3032,7 +3035,8 @@ rust_test(
 # The work of the lowering's metric solves as plain data: a lowering's
 # passes, the kinds of a metric's calls of the native solver, what each kind
 # spent and a metric solve that met a limit on its work, the crate `work`,
-# which `metric` adds up its calls' work in and which links no OR-Tools.
+# which `metric` adds up its calls' work in, as the recorder of a request's
+# solves adds up its passes', and which links no OR-Tools.
 rust_library(
     name = "work_rust",
     srcs = [

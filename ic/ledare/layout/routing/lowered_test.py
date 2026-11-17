@@ -42,6 +42,7 @@ from ic.ledare.layout.routing import graph as core
 from ic.ledare.layout.routing import lower as exported_lower
 from ic.ledare.layout.routing import lowered, segment_cases
 from ic.ledare.layout.routing.lowering import lowering_pb2, messages
+from ic.ledare.layout.routing.lowering.failures import Spent
 from ic.ledare.layout.routing.lowering.metric import (
     Conflict,
     Fault,
@@ -53,7 +54,11 @@ from ic.ledare.layout.routing.lowering.results import (
     Clusters,
     Crossing,
     Decision,
+    Drawn,
     Limits,
+    Objective,
+    PassWork,
+    Work,
 )
 from ic.ledare.layout.routing.lowering.rows import Object, Rows
 from ic.ledare.layout.routing.orders import SpatialOrder
@@ -598,6 +603,29 @@ class LoweredTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         cls.request = _request()
+
+    def test_a_drawing_gives_its_objective_and_its_work(self) -> None:
+        # What the program's result says of a drawing's objective's levels
+        # and of its passes' work reaches what the caller's side gives, each
+        # value its own, so that two read in each other's places show; the
+        # work outside the drawing's equality, as a lowering with its choices
+        # stated spends otherwise and draws the same, the levels within it.
+        objective = Objective(1, 2, 3, None, 5, -6, 7)
+        work = Work((PassWork("decide", (Spent("solve", 1, 0.5),), 0.5),), 0.5)
+        drawn = Drawn((), (), 0, objective=objective, work=work)
+        result = lowering_pb2.Result(drawn=messages.message_of(drawn), limits=_BUILDS)
+        # The transition has no native rows, so its first request draws.
+        fixture = segment_cases.prepare(pdks.load("gf180mcuD"), "transition")
+        with _program(result.SerializeToString()):
+            given = lowered.lower(
+                fixture.layout.snapshot(),
+                segment_cases.program("transition"),
+                fixture.pins,
+                fixture.objects,
+            )
+        self.assertEqual((given.objective, given.work), (objective, work))
+        self.assertEqual(given, replace(given, work=Work()))
+        self.assertNotEqual(given, replace(given, objective=Objective()))
 
     def test_a_result_that_doesnt_decode_is_the_programs_fault(self) -> None:
         with (

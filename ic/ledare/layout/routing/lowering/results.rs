@@ -9,14 +9,17 @@
 //! lowering solved with every via one cut, before it draws (`FirstPass`);
 //! the room between native rows that a failed request's constraints need
 //! (`Room`, `RowGap`, `FrameGap`, `Undetermined`); and what a request drew
-//! (`Drawn`), with an access's bound (`AccessBound`) and the statements
-//! that it kept (`Kept`). The caller's side holds the records that a result
-//! carries alike (results.py, metric.py, failures.py, graph.py). An order
-//! is graph.proto's `SpatialOrder`, as the lowering reads the graph's
-//! messages. Its mappings keep their order of insertion (`exact::Ordered`),
-//! which their messages keep, and its sets are sorted: nothing reads their
-//! order. The crate `messages` decodes each from its message
-//! (lowering.proto's `Decision`, `Room` and `Drawn`).
+//! (`Drawn`), with an access's bound (`AccessBound`), the statements that
+//! it kept (`Kept`), its objective's levels (`Objective`) and the CP-SAT
+//! work of its passes (`Work`, `PassWork`, of the crate `work`'s `Spent`),
+//! each pass by its kind (`work::Pass`), as what a pass's discovery found
+//! names it. The caller's side
+//! holds the records that a result carries alike (results.py, metric.py,
+//! failures.py, graph.py). An order is graph.proto's `SpatialOrder`, as the
+//! lowering reads the graph's messages. Its mappings keep their order of
+//! insertion (`exact::Ordered`), which their messages keep, and its sets
+//! are sorted: nothing reads their order. The crate `messages` decodes each
+//! from its message (lowering.proto's `Decision`, `Room` and `Drawn`).
 
 use std::collections::BTreeSet;
 
@@ -26,6 +29,7 @@ use graph_rust_proto::ledare::routing::SpatialOrder;
 use placing::Footprint;
 use shapes::{Edge, NamedCut, Shape};
 use statements::{Ordered as Order, SameMetal, Spaced, Widened};
+use work::{Pass, Spent};
 
 /// The way of a via's cuts that a choice's option takes: two along x or
 /// along y, or one cut, which results.py's records hold as None.
@@ -165,7 +169,9 @@ impl Clusters {
 /// alone at it; the options, each a way of those cuts, by cut, alike at
 /// each cut; the axis that the vias' wires all run along, None where they
 /// run along both or none; the axis of the line that their cuts stand on
-/// where the PDK asks for end pads at them; the ways that the solve never
+/// where the PDK asks for end pads at them, each the IR's, whether a
+/// statement gives the room or not, of a via that a statement of single
+/// cuts names its group's wires' axis; the ways that the solve never
 /// takes; and the group that its vias form without statements (`free`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CutChoice {
@@ -301,16 +307,28 @@ pub fn ruled_pair<'a>(ruled: &'a [RuledOut], first: &str, second: &str) -> Optio
 }
 
 /// What one pass of a lowering found in its discovery problem (`Found`):
-/// the arrays' rule's selection, None in a pass that selects none; and the
-/// orders' candidates, None in a pass that completes no order.
-#[derive(Clone, Debug, Default)]
+/// the arrays' rule's selection, None in a pass that selects none; the
+/// orders' candidates, None in a pass that completes no order; and the
+/// pass that found them (`pass`), by which a reader matches what it found
+/// to the work that it spent (`Work`).
+#[derive(Clone, Debug)]
 pub struct Found {
     pub clusters: Option<Clusters>,
     pub candidates: Option<Candidates>,
+    pub pass: Pass,
 }
 
 impl Found {
-    /// Whether it found nothing, as `Found::default()` is.
+    /// What `pass` found before it found anything (`of`).
+    pub fn of(pass: Pass) -> Found {
+        Found {
+            clusters: None,
+            candidates: None,
+            pass,
+        }
+    }
+
+    /// Whether it found nothing, whichever pass it is of.
     pub fn is_empty(&self) -> bool {
         self.clusters.is_none() && self.candidates.is_none()
     }
@@ -351,8 +369,9 @@ impl Discovery {
 /// apart; the shapes that cross a matched band under equal coverage; the
 /// single-cut pass's choices of vias' cuts, the vias whose cut a connection
 /// has alone, with those cuts (`targets`), and those that statements of
-/// single cuts name (`stated`); and what the two passes' discovery problems
-/// found.
+/// single cuts name (`stated`); what the two passes' discovery problems
+/// found; and the CP-SAT work of the two passes, which the drawing request
+/// reports before its own.
 #[derive(Clone, Debug)]
 pub struct Decision {
     pub chosen: Ordered<String, i64>,
@@ -367,6 +386,7 @@ pub struct Decision {
     pub targets: Ordered<String, BTreeSet<String>>,
     pub stated: BTreeSet<String>,
     pub discovery: Discovery,
+    pub work: Work,
 }
 
 /// A lowering solved with every via one cut, before it draws (`FirstPass`,
@@ -480,6 +500,53 @@ pub enum Kept {
     SameMetal(SameMetal),
 }
 
+/// The CP-SAT work of one pass (`PassWork`): what each kind of call that
+/// it made spent, each kind once, in `Call`'s order (`work::spend`), and
+/// its units in all, each call's added in their order.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PassWork {
+    pub pass: Pass,
+    pub spent: Vec<Spent>,
+    pub units: f64,
+}
+
+/// The CP-SAT work of a request's passes (`Work`), in the order that they
+/// ran, and their units in all, each pass's added in that order.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Work {
+    pub passes: Vec<PassWork>,
+    pub units: f64,
+}
+
+impl Work {
+    /// The work of `passes`, in the order that they ran, their units in
+    /// all each pass's added in that order (`of`).
+    pub fn of(passes: Vec<PassWork>) -> Work {
+        let units = passes.iter().fold(0.0, |all, p| all + p.units);
+        Work { passes, units }
+    }
+}
+
+/// The lowering's objective's levels at what a request drew (`Objective`),
+/// each as decisions/authored_routing.md defines it ("The lowering's
+/// objective is lexicographic: ..."): the connections that the vias' rooms
+/// make by one cut, but those that statements of single cuts name; the cuts
+/// of rooms of two that stand across the line that they land on; the rows'
+/// span in height, None without native rows, and, of frames side by side,
+/// in width, None without frames; the wire length and the reach of the
+/// cell's bounded edges, in nm; and the choices of vias' rooms other than
+/// their preferred options.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Objective {
+    pub connections_by_one_cut: i64,
+    pub line_ends: i64,
+    pub rows_span_height: Option<i64>,
+    pub rows_span_width: Option<i64>,
+    pub wire_length: i64,
+    pub bounded_edges: i64,
+    pub choices_not_preferred: i64,
+}
+
 /// What a request of the lowering drew, as plain values (results.py's
 /// `Drawn`): each point, by node; each shape, with its owner; how many
 /// constraints the solve held; the straight runs; the accesses' bounds;
@@ -491,7 +558,8 @@ pub enum Kept {
 /// one cut, which two_cuts states "one"); the orders that it chose; the
 /// vias that statements of single or of two cuts name that its graph held,
 /// with the cuts that the single ones drew; the statements of orders whose
-/// two objects it held; and what its discovery problem found.
+/// two objects it held; what its discovery problem found; its objective's
+/// levels at what it drew; and the CP-SAT work of the passes that drew it.
 #[derive(Clone, Debug)]
 pub struct Drawn {
     pub points: Vec<(String, i64, i64)>,
@@ -511,6 +579,8 @@ pub struct Drawn {
     pub named_cuts: Vec<NamedCut>,
     pub orders_found: Vec<Order>,
     pub discovery: Discovery,
+    pub objective: Objective,
+    pub work: Work,
 }
 
 #[cfg(test)]

@@ -302,10 +302,12 @@ def _rebuilt(decision: Decision) -> Decision:
                     if f.clusters is None
                     else _clusters_again(f.clusters),
                     candidates=copy.deepcopy(f.candidates),
+                    pass_=f.pass_,
                 )
                 for f in found.passes
             ),
         ),
+        work=copy.deepcopy(decision.work),
     )
 
 
@@ -693,8 +695,8 @@ class RequestsTest(unittest.TestCase):
         expected = Discovery(
             groups=((via,), collector),
             passes=(
-                Found(candidates=candidates),
-                Found(clusters=selection, candidates=candidates),
+                Found(candidates=candidates, pass_="single_cut"),
+                Found(clusters=selection, candidates=candidates, pass_="decide"),
             ),
         )
         self.assertEqual(first.discovery, expected)
