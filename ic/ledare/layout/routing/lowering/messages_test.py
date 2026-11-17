@@ -66,7 +66,7 @@ def _first(drawn: Callable[[], object]) -> Request:
     there, before any solve."""
     found: list[Request] = []
 
-    def first(request: Request) -> Any:
+    def first(request: Request, run: Any = None) -> Any:
         found.append(request)
         raise _Stop
 

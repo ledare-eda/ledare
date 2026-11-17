@@ -681,6 +681,7 @@ impl Solver for InfeasibleQuery {
         _objective: &cpsat::Objective<'_>,
         _hint: &[i64],
         _budget: f64,
+        _limits: cpsat::SolveLimits,
     ) -> Result<cpsat::Solution, cpsat::Fault> {
         Ok(cpsat::Solution {
             outcome: cpsat::Outcome::Infeasible,
@@ -696,14 +697,16 @@ impl Solver for InfeasibleQuery {
         rows: &cpsat::Rows<'_>,
         levels: &cpsat::Levels<'_>,
         budget: f64,
+        limits: cpsat::SolveLimits,
     ) -> Result<cpsat::Solved, cpsat::Fault> {
-        cpsat::solve(rows, levels, budget)
+        cpsat::solve(rows, levels, budget, limits)
     }
 
     fn narrow(
         &mut self,
         _rows: &cpsat::Rows<'_>,
         _budget: f64,
+        _limits: cpsat::SolveLimits,
     ) -> Result<cpsat::Conflict, cpsat::Fault> {
         panic!("a solver fault must not be narrowed into a geometry conflict")
     }
@@ -929,9 +932,10 @@ impl Solver for Counting {
         objective: &cpsat::Objective<'_>,
         hint: &[i64],
         budget: f64,
+        limits: cpsat::SolveLimits,
     ) -> Result<cpsat::Solution, cpsat::Fault> {
         self.0.set(self.0.get() + 1);
-        cpsat::minimize(rows, objective, hint, budget)
+        cpsat::minimize(rows, objective, hint, budget, limits)
     }
 
     fn solve(
@@ -939,16 +943,18 @@ impl Solver for Counting {
         rows: &cpsat::Rows<'_>,
         levels: &cpsat::Levels<'_>,
         budget: f64,
+        limits: cpsat::SolveLimits,
     ) -> Result<cpsat::Solved, cpsat::Fault> {
-        cpsat::solve(rows, levels, budget)
+        cpsat::solve(rows, levels, budget, limits)
     }
 
     fn narrow(
         &mut self,
         rows: &cpsat::Rows<'_>,
         budget: f64,
+        limits: cpsat::SolveLimits,
     ) -> Result<cpsat::Conflict, cpsat::Fault> {
-        cpsat::narrow(rows, budget)
+        cpsat::narrow(rows, budget, limits)
     }
 }
 
@@ -1221,12 +1227,12 @@ fn transient_rows_hold_in_the_solve_until_settled() {
     }
     assert_eq!(
         carried.anchored(&wide(&[("x", 0)])),
-        Err(Error::OutOfBudget)
+        Err(metric::out_of_budget(110.0))
     );
     assert_eq!(carried.work, 13.0 * Charged::WORK);
     assert_eq!(
         carried.anchored(&wide(&[("x", 0)])),
-        Err(Error::OutOfBudget)
+        Err(metric::out_of_budget(110.0))
     );
     // Each actual native call must receive the remaining cumulative
     // budget, including the first query of the rebuilt metric.
@@ -1255,9 +1261,10 @@ impl Solver for Charged {
         objective: &cpsat::Objective<'_>,
         hint: &[i64],
         budget: f64,
+        limits: cpsat::SolveLimits,
     ) -> Result<cpsat::Solution, cpsat::Fault> {
         self.budgets.borrow_mut().push(budget);
-        let mut result = cpsat::minimize(rows, objective, hint, budget)?;
+        let mut result = cpsat::minimize(rows, objective, hint, budget, limits)?;
         result.work = Self::WORK;
         if budget <= Self::WORK {
             result.outcome = cpsat::Outcome::Budget;
@@ -1270,9 +1277,10 @@ impl Solver for Charged {
         rows: &cpsat::Rows<'_>,
         levels: &cpsat::Levels<'_>,
         budget: f64,
+        limits: cpsat::SolveLimits,
     ) -> Result<cpsat::Solved, cpsat::Fault> {
         self.budgets.borrow_mut().push(budget);
-        let mut result = cpsat::solve(rows, levels, budget)?;
+        let mut result = cpsat::solve(rows, levels, budget, limits)?;
         result.work = Self::WORK;
         Ok(result)
     }
@@ -1281,6 +1289,7 @@ impl Solver for Charged {
         &mut self,
         _rows: &cpsat::Rows<'_>,
         _budget: f64,
+        _limits: cpsat::SolveLimits,
     ) -> Result<cpsat::Conflict, cpsat::Fault> {
         panic!("these explicitly feasible rows need no conflict narrowing")
     }

@@ -32,6 +32,7 @@ from ic.ledare.layout.routing import Design, lowered
 from ic.ledare.layout.routing.lowered import apply_lowering, lower, objects_of
 from ic.ledare.layout.routing.lowering import Object
 from ic.ledare.layout.routing.lowering.metric import ConstraintError, RowGap
+from ic.ledare.layout.routing.lowering.results import Limits
 from ic.ledare.layout.routing.pictures import (
     crossing_cases,
     derived_gaps,
@@ -222,6 +223,17 @@ def _limited(pdk: pdks.Pdk, limit: int) -> pdks.Pdk:
 
 
 class RoomTest(unittest.TestCase):
+    def test_a_pictures_failure_names_the_limits_of_its_lowering(self) -> None:
+        # The rows placed as near as the rules let them, where the tracks
+        # have no room: the picture's draw raises the lowering's conflict
+        # located in the picture's names (`ConstraintError.located`), an
+        # error made of the lowering's, which names the limits that its
+        # request was solved at, a build's, 10 units and 100,000 conflicts a
+        # solve and 110 a metric, as the lowering's did. A copy that dropped
+        # them would name none.
+        error = _refused(self, pdks.load("gf180mcuD"), (0, 0))
+        self.assertEqual(lowered.limits_of(error), Limits(10.0, 100_000, 110.0))
+
     def test_rows_too_near_report_the_least_gaps_that_fit(self) -> None:
         # Placed as near as the rules let them, the rows leave the tracks
         # no room; the error gives the least gaps that the constraints

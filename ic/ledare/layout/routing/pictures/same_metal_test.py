@@ -33,7 +33,7 @@ from ic.ledare.layout.layout import (
 )
 from ic.ledare.layout.routing import graph as core
 from ic.ledare.layout.routing import lowered
-from ic.ledare.layout.routing.lowered import apply_lowering, objects_of
+from ic.ledare.layout.routing.lowered import Run, apply_lowering, objects_of
 from ic.ledare.layout.routing.lowering.metric import ConstraintError, Room
 from ic.ledare.layout.routing.lowering.request import Request, RoomRequest
 from ic.ledare.layout.routing.lowering.results import Decision, Drawn
@@ -324,8 +324,8 @@ def _rooms_asked() -> Iterator[list[RoomRequest]]:
     asked: list[RoomRequest] = []
     room_of = lowered.room_of
 
-    def asking(request: RoomRequest) -> Room | None:
-        found = room_of(request)
+    def asking(request: RoomRequest, run: Run | None = None) -> Room | None:
+        found = room_of(request, run)
         asked.append(request)
         return found
 
@@ -576,9 +576,9 @@ class EqualTest(unittest.TestCase):
         order = left_to_right(["b", "d"])
         first = lowered.first
 
-        def stated(request: Request) -> Drawn | Decision:
+        def stated(request: Request, run: Run | None = None) -> Drawn | Decision:
             try:
-                return first(request)
+                return first(request, run)
             except ConstraintError as error:
                 error.orders = (order,)
                 raise

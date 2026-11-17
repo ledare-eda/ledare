@@ -7,7 +7,8 @@
 // room that it finds (ic/ledare/docs/proposals/lowering.md, "The messages and
 // the program"); and the program's request and result, one of each of those
 // (`LoweringRequest`, `Result`), which the program, `lower` (lower.rs),
-// reads and writes.
+// reads and writes, the result with the limits that its solves were held to
+// (`Limits`).
 //
 // Lengths are integer nm. Every mapping of a record's is a repeated field of
 // entries in the mapping's order, never a proto map, as rows/placed.proto's
@@ -753,7 +754,7 @@ message LoweringRequest {
 }
 
 // What the program gives of a request: what its entry returned, or the
-// failure that the entry raised.
+// failure that the entry raised; and the limits that its solves were held to.
 message Result {
   oneof result {
     // What a first request or a drawing request drew.
@@ -766,4 +767,20 @@ message Result {
     bool no_room = 4;
     Failure failure = 5;
   }
+  // Set on every result: a build's limits, or those that the program's flags
+  // gave, so that a tool's result is never taken for a build's.
+  Limits limits = 6;
+}
+
+// The limits that a request's solves were held to (the crate `metric`'s
+// `Limits`; decisions/authored_routing.md, "Budget the metric solve's work in
+// CP-SAT's deterministic time and its conflicts, ..."): the deterministic
+// time, in CP-SAT's units, and the conflicts that one solve may take, and the
+// deterministic time that a metric's solves may take in all. A build's are 10,
+// 100,000 and 110; only a tool that a designer runs gives others, by the
+// program's flags (lower.rs), never a request.
+message Limits {
+  double work = 1;
+  int64 conflicts = 2;
+  double budget = 3;
 }

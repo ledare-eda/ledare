@@ -52,6 +52,34 @@ fn outcome(found: Result<Lowered, Stopped>) -> (String, String) {
     (readable, hex)
 }
 
+/// Limits of 20 units and 5,000 conflicts a solve and 30 a metric, none a
+/// build's, so that a metric held to a build's limits shows.
+const RAISED: Limits = Limits {
+    work: 20.0,
+    conflicts: 5_000,
+    budget: 30.0,
+};
+
+/// The limits of each metric that `events` built, as its `model` event
+/// holds them (traces.rs's `model`), in turn.
+fn models_held(events: &[trace::Event]) -> Vec<Limits> {
+    use trace_rust_proto::ledare::routing::__buffa::oneof::event::Kind;
+    events
+        .iter()
+        .filter_map(|e| match &e.kind {
+            Some(Kind::Model(model)) => {
+                let held = model.limits.as_option().expect("a model's limits");
+                Some(Limits {
+                    work: f64::from_bits(held.work),
+                    conflicts: held.conflicts,
+                    budget: f64::from_bits(held.budget),
+                })
+            }
+            _ => None,
+        })
+        .collect()
+}
+
 fn graph(m: &mut lowering::Request) -> &mut request_testing::graph::Graph {
     m.graph.get_or_insert_default()
 }
@@ -125,7 +153,7 @@ fn the_reviews_frames_past_64_bits_are_refused() {
     ] {
         let converted = request(&request_testing::frames_request(rows));
         let mut events: Vec<trace::Event> = Vec::new();
-        let (readable, _) = outcome(first(&converted, &mut events));
+        let (readable, _) = outcome(first(&converted, Limits::DEFAULT, &mut events));
         assert_eq!(readable, format!("refused REQUEST: {said}"));
     }
 }
@@ -234,10 +262,10 @@ fn a_gap_past_64_bits_is_refused_by_the_decks_coordinate_bound() {
                  bits in which the decks take a coordinate"
             );
             let mut events: Vec<trace::Event> = Vec::new();
-            let (readable, _) = outcome(first(&converted, &mut events));
+            let (readable, _) = outcome(first(&converted, Limits::DEFAULT, &mut events));
             assert_eq!(readable, refused, "{height} {transposed}");
             let mut events: Vec<trace::Event> = Vec::new();
-            let (readable, _) = outcome(needed_room(&converted, &mut events));
+            let (readable, _) = outcome(needed_room(&converted, Limits::DEFAULT, &mut events));
             assert_eq!(readable, refused, "{height} {transposed}");
         }
     }
@@ -265,7 +293,7 @@ fn the_hand_written_drawing_requests_draw_pass_refuses_its_order_of_no_object() 
     let order = &first.graph.orders[0];
     assert_eq!(order.items, ["row.upper", "w", "row.lower"]);
     let mut events: Vec<trace::Event> = Vec::new();
-    match super::drawing(&request, &mut events) {
+    match super::drawing(&request, Limits::DEFAULT, &mut events) {
         Err(stopped) => assert_eq!(
             stopped,
             refused("orders[0]: unknown or empty object row.lower".into())
@@ -576,7 +604,7 @@ mod rooms {
         // least m2's least width and m2's space.
         assert!(320 - pad < pad + space, "{pad} {space}");
         assert!(matches!(
-            first(&req, &mut traces::Untraced),
+            first(&req, Limits::DEFAULT, &mut traces::Untraced),
             Ok(Lowered::Decision(_))
         ));
         // Stated, p below q on every layer, which can't hold: the decide
@@ -594,7 +622,7 @@ mod rooms {
             ..Default::default()
         });
         let req = request(&m);
-        let failure = match first(&req, &mut traces::Untraced) {
+        let failure = match first(&req, Limits::DEFAULT, &mut traces::Untraced) {
             Err(Stopped::Failed(failure)) => *failure,
             found => panic!("the first request fails on the statement: {found:?}"),
         };
@@ -686,7 +714,7 @@ mod rooms {
     /// from its 400 nm gap as the caller places it again.
     fn decided_and_drawn(m: &lowering::Request) -> (Decision, Drawn) {
         let req = request(m);
-        let decision = match first(&req, &mut traces::Untraced) {
+        let decision = match first(&req, Limits::DEFAULT, &mut traces::Untraced) {
             Ok(Lowered::Decision(decision)) => *decision,
             found => panic!("a decision: {found:?}"),
         };
@@ -700,7 +728,7 @@ mod rooms {
             shapes: placed.shapes,
             extent: placed.extent,
         };
-        match drawing(&asked, &mut traces::Untraced) {
+        match drawing(&asked, Limits::DEFAULT, &mut traces::Untraced) {
             Ok(Lowered::Drawn(drawn)) => (decision, *drawn),
             found => panic!("a drawing: {found:?}"),
         }
@@ -804,7 +832,7 @@ mod rooms {
     fn failed_request(m: &lowering::Request) -> RoomRequest {
         let req = request(m);
         let mut events = Vec::new();
-        let Err(Stopped::Failed(failure)) = first(&req, &mut events) else {
+        let Err(Stopped::Failed(failure)) = first(&req, Limits::DEFAULT, &mut events) else {
             panic!("pinned rows refuse the track");
         };
         let Failure::Constraint(failure) = *failure else {
@@ -819,7 +847,7 @@ mod rooms {
     }
 
     fn room_of_request(room: &RoomRequest) -> Room {
-        match room_of(room, &mut traces::Untraced).expect("room request") {
+        match room_of(room, Limits::DEFAULT, &mut traces::Untraced).expect("room request") {
             Lowered::Room(room) => *room,
             found => panic!("a room: {found:?}"),
         }
@@ -874,24 +902,7 @@ mod rooms {
             // from_variable fast path. At the placed 1800 nm gap, the
             // differences alone are feasible (900<=wide.y<=1100);
             // only the sum makes the request fail, after metric entry.
-            m.graph
-                .get_or_insert_default()
-                .correspondences
-                .push(graph::Correspondence {
-                    name: "track height".into(),
-                    pairs: vec![graph::Pair {
-                        first: "wide0".into(),
-                        second: "wide0".into(),
-                        ..Default::default()
-                    }],
-                    about: buffa::MessageField::some(graph::Pair {
-                        first: "wide0".into(),
-                        second: "wide1".into(),
-                        ..Default::default()
-                    }),
-                    transform: buffa::EnumValue::from(graph::correspondence::Transform::MIRROR_Y),
-                    ..Default::default()
-                });
+            track_height(&mut m);
             if frames {
                 framed(&mut m);
             }
@@ -941,10 +952,34 @@ mod rooms {
             // Positive control: an actual solve on this request enters
             // both the metric and native counters, even though it fails.
             let mut events = Vec::new();
-            let _ = first(req, &mut events);
+            let _ = first(req, Limits::DEFAULT, &mut events);
             let (metric, native) = call_counts(&events);
             assert!(metric > 0 && native > 0);
         }
+    }
+
+    /// wide0 its own mirror in y about the two broad pin windows
+    /// (`a_rooms_constraints_are_built_again_without_a_solve`): a reflected
+    /// sum, which the metric solves.
+    fn track_height(m: &mut lowering::Request) {
+        m.graph
+            .get_or_insert_default()
+            .correspondences
+            .push(graph::Correspondence {
+                name: "track height".into(),
+                pairs: vec![graph::Pair {
+                    first: "wide0".into(),
+                    second: "wide0".into(),
+                    ..Default::default()
+                }],
+                about: buffa::MessageField::some(graph::Pair {
+                    first: "wide0".into(),
+                    second: "wide1".into(),
+                    ..Default::default()
+                }),
+                transform: buffa::EnumValue::from(graph::correspondence::Transform::MIRROR_Y),
+                ..Default::default()
+            });
     }
 
     fn move_upper(m: &mut lowering::Request, by: i64) {
@@ -960,6 +995,32 @@ mod rooms {
     }
 
     #[test]
+    fn each_entry_holds_every_metric_to_its_limits() {
+        // The track held at its mirrored height, which the metric solves
+        // (`track_height`), at the placed 1800 nm gap, where it fails: a
+        // first request, the room of its failure and the room that it
+        // needs each build metrics, every one of which, of every pass and
+        // of the room's solves, is held to the limits that its entry is
+        // given (`RAISED`), as its `model` event says, where an entry
+        // whose solver kept a build's limits would hold them to those.
+        let mut m = held_request();
+        move_upper(&mut m, 1800 - 400);
+        track_height(&mut m);
+        let room = failed_request(&m);
+        for entry in ["first", "room_of", "needed_room"] {
+            let mut events = Vec::new();
+            let _ = match entry {
+                "first" => first(&request(&m), RAISED, &mut events),
+                "room_of" => room_of(&room, RAISED, &mut events),
+                _ => needed_room(&request(&m), RAISED, &mut events),
+            };
+            let held = models_held(&events);
+            assert!(!held.is_empty(), "{entry}");
+            assert!(held.iter().all(|l| *l == RAISED), "{entry}: {held:?}");
+        }
+    }
+
+    #[test]
     fn held_and_completed_own_orders_give_the_same_room_at_its_rebuilt_gaps() {
         let mut m = held_request();
         let failed = failed_request(&m);
@@ -967,7 +1028,8 @@ mod rooms {
         assert_eq!(least(&room_of_request(&failed)), [expected]);
         move_upper(&mut m, expected - 400);
         let req = request(&m);
-        let Lowered::Drawn(drawn) = first(&req, &mut traces::Untraced).expect("draws at its room")
+        let Lowered::Drawn(drawn) =
+            first(&req, Limits::DEFAULT, &mut traces::Untraced).expect("draws at its room")
         else {
             panic!("pinned drawing");
         };
@@ -1000,8 +1062,8 @@ mod rooms {
         native(&mut m).stated[0].gap = Some(placed::__buffa::oneof::gap::Gap::AtLeast(400));
         // Build the completed graph through the public entry that holds
         // it as the draw pass does, deriving the room again from below.
-        let Lowered::Room(room) =
-            needed_room(&request(&m), &mut traces::Untraced).expect("completed graph's room")
+        let Lowered::Room(room) = needed_room(&request(&m), Limits::DEFAULT, &mut traces::Untraced)
+            .expect("completed graph's room")
         else {
             panic!("native room");
         };
@@ -1348,7 +1410,7 @@ mod rooms {
         // same all-room crossing set and must give the same minimum.
         native(&mut m).stated[0].gap = Some(placed::__buffa::oneof::gap::Gap::AtLeast(400));
         let Lowered::Room(needed) =
-            needed_room(&request(&m), &mut traces::Untraced).expect("needed room")
+            needed_room(&request(&m), Limits::DEFAULT, &mut traces::Untraced).expect("needed room")
         else {
             panic!("native room");
         };
@@ -1567,14 +1629,15 @@ fn a_rooms_builds_go_on_only_past_a_conflict_and_end_at_any_other_failure() {
 
 #[test]
 fn a_work_limit_the_budget_run_out_and_a_fault_are_failures_of_their_own() {
-    // What the metric raises that no small request reaches, as `failed`
-    // makes the result's failure of it (lowering.proto's WorkLimit and
-    // Refused): a solve's work limit, of its words, not out of budget; the
-    // budget run out, a work limit too, but out of budget, of the metric's
-    // words (`Error::message`: BUDGET, 110.0, as `%g` writes it, "110"),
-    // as the error holds none; a fault, a refusal of kind FAULT, of its
-    // words. The two work limits' flags differ, so a flag written as a
-    // constant, either way, gets one of them wrong.
+    // What the metric raises that no small request reaches at a build's
+    // limits, as `failed` makes the result's failure of it (lowering.proto's
+    // WorkLimit and Refused): a solve's work limit, of its words, not out of
+    // budget; the budget run out, a work limit too, but out of budget, of its
+    // words, which the metric composed with the budget that ran out
+    // (`metric::out_of_budget`), so that a `failed` that composed words of
+    // its own, as of a build's budget, gives others; a fault, a refusal of
+    // kind FAULT, of its words. The two work limits' flags differ, so a flag
+    // written as a constant, either way, gets one of them wrong.
     let failure = |error: metric::Error| {
         let Stopped::Failed(failure) = failed(assembly::Error::from(error));
         *failure
@@ -1587,11 +1650,11 @@ fn a_work_limit_the_budget_run_out_and_a_fault_are_failures_of_their_own() {
             out_of_budget: false,
         }
     );
+    let budget = "the metric solve exceeded its budget of 220 of CP-SAT's deterministic units";
     assert_eq!(
-        failure(metric::Error::OutOfBudget),
+        failure(metric::out_of_budget(220.0)),
         Failure::WorkLimit {
-            text: "the metric solve exceeded its budget of 110 of CP-SAT's deterministic units"
-                .into(),
+            text: budget.into(),
             out_of_budget: true,
         }
     );
@@ -1728,7 +1791,7 @@ mod program_wiring {
     }
 
     fn first_of(m: &lowering::Request) -> Result<Lowered, Stopped> {
-        first(&request(m), &mut Vec::new())
+        first(&request(m), Limits::DEFAULT, &mut Vec::new())
     }
 
     fn drawn(m: &lowering::Request) -> lowering::Drawn {
@@ -1979,9 +2042,45 @@ mod program_wiring {
         }
     }
 
+    #[test]
+    fn a_drawing_request_holds_its_metrics_to_its_limits() {
+        // A wire from the pin up to the cell's top edge, which the metric
+        // solves, as the edge's reach is the extent's: the drawing request
+        // of it, its draw pass alone, holds its metrics to the limits that
+        // the entry is given (`RAISED`), as each `model` event says, and
+        // draws as at a build's.
+        let mut m = wire();
+        m.pins.truncate(1);
+        m.pins[0].shape = buffa::MessageField::some(shape("m1", "x", rect(-70, -70, 70, 70)));
+        let g = graph(&mut m);
+        g.nodes.truncate(1);
+        g.nodes
+            .push(boundary("edge", "m1", graph::boundary::Side::TOP));
+        g.segments = vec![segment("wire", "m1", "p", "edge", UP, 0, false)];
+        g.exports.push(graph::Export {
+            net: "x".into(),
+            segment: "wire".into(),
+            ..Default::default()
+        });
+        m.placed.get_or_insert_default().extent =
+            buffa::MessageField::some(rect(-1100, -1700, 1300, 1900));
+        let given = messages::drawing_of_message(&replay(&m)).expect("a drawing request");
+        let mut events = Vec::new();
+        let raised = super::drawing(&given, RAISED, &mut events);
+        let held = models_held(&events);
+        assert!(!held.is_empty());
+        assert!(held.iter().all(|l| *l == RAISED), "{held:?}");
+        let built = super::drawing(&given, Limits::DEFAULT, &mut Vec::new());
+        let (Ok(Lowered::Drawn(raised)), Ok(Lowered::Drawn(built))) = (raised, built) else {
+            panic!("two drawings");
+        };
+        assert_eq!(raised.shapes, built.shapes);
+    }
+
     fn drawing_of(m: &lowering::Drawing) -> Result<Lowered, Stopped> {
         super::drawing(
             &messages::drawing_of_message(m).expect("valid drawing request"),
+            Limits::DEFAULT,
             &mut Vec::new(),
         )
     }
@@ -2058,7 +2157,10 @@ mod program_wiring {
             }
             refused(first_of(&m), words);
             let converted = request(&m);
-            refused(needed_room(&converted, &mut Vec::new()), words);
+            refused(
+                needed_room(&converted, Limits::DEFAULT, &mut Vec::new()),
+                words,
+            );
             if rows {
                 // This entry rebuilds before consulting the conflict.
                 // An empty conflict suffices to reach that build; no
@@ -2077,7 +2179,7 @@ mod program_wiring {
                     orders: Vec::new(),
                     crossings: BTreeSet::new(),
                 };
-                refused(room_of(&room, &mut Vec::new()), words);
+                refused(room_of(&room, Limits::DEFAULT, &mut Vec::new()), words);
             }
         }
         // A finished layout meets its own refusal first, which ends the
@@ -2087,7 +2189,10 @@ mod program_wiring {
         m.placed.get_or_insert_default().frozen = true;
         let finished = "width wide: width(\"x\", 400, layers=\"m2\"): wire is finished";
         refused(first_of(&m), finished);
-        refused(needed_room(&request(&m), &mut Vec::new()), finished);
+        refused(
+            needed_room(&request(&m), Limits::DEFAULT, &mut Vec::new()),
+            finished,
+        );
     }
 
     #[test]
@@ -2735,7 +2840,7 @@ mod program_wiring {
                     .min_width_nm = 0;
             }
             let first = first_of(&m);
-            let needed = needed_room(&request(&m), &mut Vec::new());
+            let needed = needed_room(&request(&m), Limits::DEFAULT, &mut Vec::new());
             // Via1's m2 pad reads its width before via2's m3 pad is
             // checked. The latter has 200+2*(-100)=0 nm on a side.
             if missing_width {
@@ -3010,7 +3115,7 @@ mod program_boundaries {
     }
 
     fn first_of(m: &lowering::Request) -> Result<Lowered, Stopped> {
-        first(&request(m), &mut Vec::new())
+        first(&request(m), Limits::DEFAULT, &mut Vec::new())
     }
 
     fn drawn(m: &lowering::Request) -> lowering::Drawn {
@@ -3396,11 +3501,11 @@ mod program_boundaries {
             orders,
             crossings: BTreeSet::new(),
         };
-        room_of(&r, &mut Vec::new())
+        room_of(&r, Limits::DEFAULT, &mut Vec::new())
     }
 
     fn needed(m: &lowering::Request) -> Result<Lowered, Stopped> {
-        needed_room(&request(m), &mut Vec::new())
+        needed_room(&request(m), Limits::DEFAULT, &mut Vec::new())
     }
 
     /// Two empty 200 nm rows, 800 nm apart, whose least gap is 200.
@@ -3778,7 +3883,7 @@ mod program_boundaries {
                     backwards_alike(&mut m);
                 }
                 let mut events: Vec<trace::Event> = Vec::new();
-                let found = needed_room(&request(&m), &mut events);
+                let found = needed_room(&request(&m), Limits::DEFAULT, &mut events);
                 let Err(Stopped::Failed(failure)) = found else {
                     panic!("grid {grid}, alike {alike}: refused, not {found:?}");
                 };
@@ -3800,7 +3905,10 @@ mod program_boundaries {
         // room is the gap pinned at the 800 nm placed. So no event above is
         // a refusal before the build, not what the stack gives anyway.
         let mut events: Vec<trace::Event> = Vec::new();
-        row_gap(needed_room(&request(&stack()), &mut events), 800);
+        row_gap(
+            needed_room(&request(&stack()), Limits::DEFAULT, &mut events),
+            800,
+        );
         assert!(!events.is_empty());
     }
 
@@ -4353,7 +4461,7 @@ mod withins {
     }
 
     fn first_of(m: &lowering::Request) -> Result<Lowered, Stopped> {
-        first(&request(m), &mut Vec::new())
+        first(&request(m), Limits::DEFAULT, &mut Vec::new())
     }
 
     fn drawn(m: &lowering::Request) -> lowering::Drawn {
@@ -4650,7 +4758,8 @@ mod withins {
             ])
         );
         // No gap between the rows would do: they meet across x alone.
-        let Ok(Lowered::Room(room)) = needed_room(&request(&m), &mut Vec::new()) else {
+        let Ok(Lowered::Room(room)) = needed_room(&request(&m), Limits::DEFAULT, &mut Vec::new())
+        else {
             panic!("a room")
         };
         assert!(room.gaps.is_none());

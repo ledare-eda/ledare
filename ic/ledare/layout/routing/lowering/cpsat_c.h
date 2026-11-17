@@ -56,6 +56,13 @@ struct LedareCpsatLevels {
   struct LedareCpsatInt32s after;
 };
 
+// cpsat.h's SolveLimits: the deterministic time and the conflicts that one
+// solve of a call may take.
+struct LedareCpsatSolveLimits {
+  double work;
+  int64_t conflicts;
+};
+
 // cpsat.h's Outcome, by its value.
 enum {
   kLedareCpsatOptimal = 0,
@@ -75,7 +82,7 @@ enum {
   kLedareCpsatRaised = 2,
 };
 
-// cpsat.h's constants.
+// cpsat.h's constants, the work and conflict limits a build's.
 struct LedareCpsatConstants {
   int64_t box;
   int64_t no_lower;
@@ -120,16 +127,23 @@ struct LedareCpsatResult LedareCpsatMinimize(
     const struct LedareCpsatRows* rows,
     struct LedareCpsatInt32s objective_columns,
     struct LedareCpsatInt64s objective_costs, struct LedareCpsatInt64s hint,
-    double budget);
+    double budget, struct LedareCpsatSolveLimits limits);
 
 // cpsat.h's Solve.
 struct LedareCpsatResult LedareCpsatSolve(
     const struct LedareCpsatRows* rows, const struct LedareCpsatLevels* levels,
-    double budget);
+    double budget, struct LedareCpsatSolveLimits limits);
 
 // cpsat.h's Narrow.
-struct LedareCpsatResult LedareCpsatNarrow(const struct LedareCpsatRows* rows,
-                                           double budget);
+struct LedareCpsatResult LedareCpsatNarrow(
+    const struct LedareCpsatRows* rows, double budget,
+    struct LedareCpsatSolveLimits limits);
+
+// cpsat.h's SolveParametersOf: 1 with `parameters` set, 0 where the budget is
+// gone, and -1 where its C++ raised an exception, which the call caught.
+int32_t LedareCpsatSolveParametersOf(double budget, double spent,
+                                     struct LedareCpsatSolveLimits limits,
+                                     struct LedareCpsatSolveLimits* parameters);
 
 // Releases what `result` holds, once; its arrays and its message are then
 // gone.

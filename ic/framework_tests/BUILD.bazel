@@ -1789,6 +1789,7 @@ py_library(
         "//ic/ledare/layout:gds",
         "//ic/ledare/layout:statements_py_pb2",
         "//ic/ledare/layout/routing",
+        "//ic/ledare/layout/routing:tool_limits",
         "//ic/ledare/layout/rows:placement_py_pb2",
         "//ic/ledare/layout/stick/expansion:expansion_py_pb2",
         "//ic/ledare/pdk",
@@ -2115,6 +2116,66 @@ py_binary(
 )
 
 # The program's own functions, without a block: the failures' kinds, where
+# The boundary of a tool's limits (//ic/ledare/layout/routing:tool_limits and
+# its source, tool_limits.py, decisions/authored_routing.md, "Budget the
+# metric solve's work in CP-SAT's deterministic time and its conflicts, ..."):
+# what of the two each of a block's, a picture's and authored routing's
+# libraries may see by Bazel's visibility, and the stick harness, which may
+# see both. Read by tool_limits_visibility_test.
+genquery(
+    name = "tool_limits_visible",
+    expression = " + ".join([
+        "visible(%s, %s)" % (seer, seen)
+        for seer in [
+            "//ic/blocks/strongarm",
+            "//ic/ledare/layout/routing/pictures",
+            "//ic/ledare/layout",
+        ]
+        for seen in [
+            "//ic/ledare/layout/routing:tool_limits",
+            "//ic/ledare/layout/routing:tool_limits.py",
+        ]
+    ]),
+    opts = ["--output=label"],
+    scope = [
+        "//ic/blocks/strongarm",
+        "//ic/ledare/layout",
+        "//ic/ledare/layout/routing/pictures",
+        "//ic/ledare/layout/routing:tool_limits",
+        "//ic/ledare/layout/routing:tool_limits.py",
+    ],
+)
+
+genquery(
+    name = "tool_limits_visible_to_the_harness",
+    expression = "visible(//ic/framework_tests:stick_layouts, //ic/ledare/layout/routing:tool_limits + //ic/ledare/layout/routing:tool_limits.py)",
+    opts = ["--output=label"],
+    scope = [
+        ":stick_layouts",
+        "//ic/ledare/layout/routing:tool_limits",
+        "//ic/ledare/layout/routing:tool_limits.py",
+    ],
+)
+
+# That the lowering at a tool's limits is beyond what a block's code can
+# depend on, and within what the designer's tools here can
+# (`tool_limits_visible` and `..._to_the_harness`, Bazel's own judgement of
+# visibility, which refuses such a dependency when the build is analysed).
+py_test(
+    name = "tool_limits_visibility_test",
+    size = "small",
+    srcs = ["tool_limits_visibility_test.py"],
+    args = [
+        "$(rlocationpath :tool_limits_visible)",
+        "$(rlocationpath :tool_limits_visible_to_the_harness)",
+    ],
+    data = [
+        ":tool_limits_visible",
+        ":tool_limits_visible_to_the_harness",
+    ],
+    deps = ["@rules_python//python/runfiles"],
+)
+
 # the tracks and columns stand by the lowering's points, and its blocks'
 # PDKs, which the test's arguments give as the BUILD file does.
 py_test(

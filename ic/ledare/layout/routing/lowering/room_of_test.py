@@ -5,7 +5,9 @@ the failed lowering's error, its conflict, orders and crossings, gives the
 room's request is the room that `lower`'s error reports, found when it is
 asked for from copies of `lower`'s arguments (`lowered.request_of`), the
 least gaps at which the routing holds; a fault in finding it is said after
-the conflict, as the refusal of a conflict whose text can't be written is.
+the conflict, as the refusal of a conflict whose text can't be written is;
+and the room's request is handed to the program as the failed lowering's
+were, so at its limits.
 The passes' error and the room's builds are held by the crates' tests
 (passes_tests.rs, least_gaps_tests.rs)."""
 
@@ -39,6 +41,7 @@ from ic.ledare.layout.routing.lowering.metric import (
     ConstraintError,
 )
 from ic.ledare.layout.routing.lowering.request import RoomRequest
+from ic.ledare.layout.routing.lowering.results import Limits
 from ic.ledare.layout.routing.orders import SpatialOrder
 from ic.ledare.pdk import pdk as pdks
 from ic.ledare.schematic.schematic import Netlist, ground, inout
@@ -142,6 +145,39 @@ def _failed() -> tuple[Layout, NativeRows, ConstraintError]:
 
 
 class RoomOfTest(unittest.TestCase):
+    def test_a_room_is_asked_by_the_runner_that_its_lowering_was(self) -> None:
+        # The track between the rows at their least, which fails there: its
+        # first request, then its room's, made when the room is asked for,
+        # are each handed to the program by the runner that the lowering was
+        # given (`lowered.lower_with`), so that a tool's room is found at the
+        # tool's limits (tool_limits.py), and the error names the limits
+        # that the first request's result named, a build's here, 10 units
+        # and 100,000 conflicts a solve and 110 a metric. A room's request
+        # handed to the program by `result_of` whatever the lowering's
+        # runner would be missing from the runner's.
+        layout, native = _placed()
+        asked: list[str] = []
+
+        def run(request: lowering_pb2.LoweringRequest) -> lowering_pb2.Result:
+            asked.append(request.WhichOneof("request") or "")
+            return lowered.result_of(request)
+
+        with self.assertRaises(ConstraintError) as failed:
+            lowered.lower_with(
+                layout.snapshot(),
+                GRAPH,
+                PINS,
+                objects_of(native),
+                widen=False,
+                run=run,
+            )
+        self.assertEqual(asked, ["first"])
+        self.assertIsNotNone(failed.exception.room)
+        self.assertEqual(asked, ["first", "room"])
+        self.assertEqual(
+            lowered.limits_of(failed.exception), Limits(10.0, 100_000, 110.0)
+        )
+
     def test_the_errors_room_is_its_room_requests(self) -> None:
         # `lower`'s error reports the room that the request of the failed
         # lowering with its error's orders and crossings finds. That its
@@ -345,7 +381,8 @@ class UnwritableTest(unittest.TestCase):
         ) -> lowering_pb2.Result:
             if given.WhichOneof("request") == "room":
                 return lowering_pb2.Result(
-                    failure=messages.failure_of(LayoutError(UNWRITABLE))
+                    failure=messages.failure_of(LayoutError(UNWRITABLE)),
+                    limits=messages.message_of(Limits(10.0, 100_000, 110.0)),
                 )
             return program(given)
 

@@ -708,8 +708,8 @@ What stays text, and why:
   lowering's own terms; a decoded request that can violate one is refused there
   instead. An exception class in a panic cannot make that failure a result, and
   calling a request's error a bug loses its refusal at the process boundary.
-- **A conflict's `stopped`.** It is one of two constant phrases, set where the
-  narrowing stops.
+- **A conflict's `stopped`.** It is one of three constant phrases, set where the
+  narrowing stops: the budget's, the work limit's and the conflict limit's.
 - **The work limit's texts and the faults'.** They are composed at their raises,
   of values that the failure doesn't keep, and a reader needs no more of them
   than whether they are a fault, not the request's, which their class says: a
@@ -1779,7 +1779,9 @@ or bundling unqualified whole-block migrations into a diagnostic facility.
 **Budget the metric solve's work in CP-SAT's deterministic time and its
 conflicts, never in time, as a guard against a solve that runs away, not as a
 target, each limit set from measurement with stated headroom: 10 deterministic
-units and 100,000 conflicts a solve, and 110 units for a metric's solves in all;
+units and 100,000 conflicts a solve, and 110 units for a metric's solves in all,
+always a build's; only a tool that a designer runs gives others, as the lowering
+program's flags, never a field of its request, and each result names its limits;
 Bazel's timeouts stop a hang.** The units are CP-SAT's own count of its work,
 the same on every machine, at every load and whatever the thread solved before
 (a patch of OR-Tools' keeps the last, third_party/ortools/README.md), so a solve
@@ -1824,12 +1826,62 @@ repository exhausted a 30-second wall limit, and then a 30 CPU-second one, on
 nominal geometry. A golden test of many size variants selects a larger Bazel
 test size and shards (`layout_golden_test`'s `size` and `shard_count`, as
 `ic/framework_tests`' do); the blocks' goldens, of their parameters only, are
-small. *Rejected:* budgets of CPU or wall-clock time (above); a limit set as a
-target, at the most that a layout needs (the next layout to need more would fail
-where nothing runs away); no limit (a solve that a block's open choices made too
-large would run until Bazel's timeout stopped it, saying nothing of which
-choices to state); deterministic time alone (it missed the climb above, which
-ran for as long as it was let, and any other that it misses would too).
+small.
+
+The three are one value, `Limits` (metric.rs), which the program `lower` takes
+from its flags, `--work-limit`, `--conflict-limit` and `--budget`, a build's
+where they are left out, and hands its entries (the crate `passes`), whose
+solver, the request's (traces.rs's `Recorder`), gives it to each metric as it is
+built, of every pass and of the room, and each metric each of its calls of
+CP-SAT (cpsat.h's `SolveLimits`). A build always solves at a build's limits, and
+the build enforces it: nothing that block code can import gives the program a
+flag. routing/lowered.py hands each request to the program through `result_of`,
+which gives none, or through a runner that its caller gives (`lower_with`),
+which block code, held by the purity test to running no process, can't make give
+flags; no function there takes limits. The one runner that gives them is
+tool_limits.py's, whose Bazel target (`//ic/ledare/layout/routing:tool_limits`)
+and whose source file itself (`exports_files`, as a source that a package uses
+is otherwise visible everywhere, and another library could take it in its own
+`srcs`) are visible to ic/framework_tests alone, so that the build refuses a
+dependency of a block's on either when it is analysed, and ic/framework_tests'
+`tool_limits_visibility_test` holds that of both by Bazel's own query of
+visibility. The tool that raises them is the search for a better track order
+("The search for a better track order proposes, ..."), whose draw takes them
+(`stick_draw_report --limits`, through the harness's `stick_layouts.draw`), as a
+freed lowering may need more than a strict one. Every result names its limits
+(lowering.proto's `Result.limits`), which the caller's side surfaces on what it
+gives (`DrawnGraph.limits`, of the solve and not of what it drew, so no part of
+the drawing to compare) and raises (`lowered.limits_of`), every error made of a
+failure, a copy of a conflict's or a picture's in its place, naming them as the
+failure did (`named_like`), and so does every metric's trace (trace.proto's
+`Model.limits`), which the replay builds it again at, so that a tool's solve is
+never taken for a build's. A failure names the limit that it met at its value: a
+solve's work limit, a solve's conflict limit where the stopped solve took as
+many conflicts, or the budget, each the shortest decimal that reads back as it
+(10 and 110 at a build's). A limit below a build's is a limit as well, a quicker
+answer that proves less, as a limit is a guard: a tool may ask for one, and its
+result says so. A flag's value that isn't a limit (a work limit or budget that
+isn't a positive, finite double, a conflict limit that isn't a whole number from
+1 to 2^63 - 1) is a wrong command line, exit 2.
+
+*Rejected:* budgets of CPU or wall-clock time (above); a limit set as a target,
+at the most that a layout needs (the next layout to need more would fail where
+nothing runs away); no limit (a solve that a block's open choices made too large
+would run until Bazel's timeout stopped it, saying nothing of which choices to
+state); deterministic time alone (it missed the climb above, which ran for as
+long as it was let, and any other that it misses would too); a field of the
+request for the limits (a build's request is the caller's side's, built from a
+layout's snapshot on every path, so any path that builds one could raise them,
+and nothing in the build would show it); a parameter of limits on the caller's
+side's functions, `apply_lowering`'s among them (block code can import them, so
+that no build raising a limit would rest on a convention); a purity rule that
+refuses the call (a lint of names, where visibility is the build's own
+judgement); an environment variable or another setting of the process (a build
+would take it from wherever it ran, which the build can't see, and the result
+wouldn't name it); refusing a limit below a build's (a guard set lower still
+guards, and a tool's quicker answer names its limits); words that quote the
+constants (a tool's raised limit would be misnamed, and a solve that met its
+conflict limit would be said to have met its work limit).
 
 **The metric solve runs CP-SAT, OR-Tools' solver, at a pinned commit of its
 main, behind a native boundary: C++ builds each model from arrays that the

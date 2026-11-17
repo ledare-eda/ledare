@@ -1,7 +1,8 @@
 //! The lowering's results as their messages, as the program writes them
 //! (decisions/authored_routing.md, "The lowering's requests and its
 //! results, ... are messages ..."): a decision, a conflict, a room and what
-//! a drawing drew, and a failure, each written as messages.py's
+//! a drawing drew, a failure, and the limits that a result names, each
+//! written as messages.py's
 //! `message_of` and `failure_of` write it: every field, a mapping's entries
 //! in its order, a set's members sorted as lowering.proto says, None as a
 //! message or an optional field left unset, and a message that is present
@@ -35,6 +36,21 @@ use results::{
 use shapes::{Edge, Shape};
 use statements_rust_proto::ledare as statement_messages;
 use statements_rust_proto::ledare::__buffa::oneof::statement::Kind as StatementKind;
+
+/// The limits that a request's solves were held to as their message
+/// (`limits_message`): the deterministic time that one solve may take,
+/// `work`, the conflicts that one solve may take, `conflicts`, and the
+/// deterministic time that a metric's solves may take in all, `budget`, as
+/// the crate `metric`'s `Limits` holds them, which this crate takes apart,
+/// as it links no OR-Tools.
+pub fn limits_message(work: f64, conflicts: i64, budget: f64) -> lowering::Limits {
+    lowering::Limits {
+        work,
+        conflicts,
+        budget,
+        ..Default::default()
+    }
+}
 
 /// `decision` as its message (`_decision_message`).
 pub fn decision_message(decision: &Decision) -> lowering::Decision {

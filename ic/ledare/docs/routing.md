@@ -1284,18 +1284,19 @@ optimum as an author order. The metric solver, CP-SAT on one worker with
 presolve but without its dual reductions, behind a native boundary
 (`routing/lowering/cpsat.h`), runs a solve's levels in one call, each solve
 after the first from the point before it, within 10 of its deterministic units
-and 100,000 conflicts a solve and 20 units a solve object, and its point is
-checked with exact integer arithmetic before Ledare accepts geometry. Every
-solve and query ranges over a box: coordinates stand within ±2^31 grid units, so
-every drawing lies in it, and a clearance's minimum is over it, which bounds
-every drawing whatever its sign. Where nothing else bounds it, it is near the
-box's edge, which fails the clearance; where the box binds a variable through
-another, it may be anywhere, and still bounds every drawing. A solve whose ties
-or objective end beyond half the box is `Unanchored`. A separation proof is
-sought only on the sides on which the chosen coordinates keep the two shapes
-apart, where a sound proof holds too. Narrowing an infeasible solve's rows to a
-conflict shares the budget, and checks the sum that a conflict without binaries
-reports in exact arithmetic.
+and 100,000 conflicts a solve and 110 units a metric's solves in all, a build's
+limits, which only a tool that a designer runs raises ("Lowering a request"),
+and its point is checked with exact integer arithmetic before Ledare accepts
+geometry. Every solve and query ranges over a box: coordinates stand within
+±2^31 grid units, so every drawing lies in it, and a clearance's minimum is over
+it, which bounds every drawing whatever its sign. Where nothing else bounds it,
+it is near the box's edge, which fails the clearance; where the box binds a
+variable through another, it may be anywhere, and still bounds every drawing. A
+solve whose ties or objective end beyond half the box is `Unanchored`. A
+separation proof is sought only on the sides on which the chosen coordinates
+keep the two shapes apart, where a sound proof holds too. Narrowing an
+infeasible solve's rows to a conflict shares the budget, and checks the sum that
+a conflict without binaries reports in exact arithmetic.
 
 Straight-run normalization permits collinear splits, branches and intermediate
 vias without independently enforcing minimum area on every syntactic segment. A
@@ -1373,8 +1374,25 @@ writes stdout; `--trace=<dir>` writes each request's trace there
 (`trace.proto`). It is the lowering's interface for every caller, the layout's
 own process among them, which runs it as a process of its own on each request,
 the request on stdin and the result on stdout (`routing.lowered`), and raises a
-failure of the class that the lowering raised. A request (`LoweringRequest`) is
-one of the four that the entries take:
+failure of the class that the lowering raised.
+
+Its solves are held to a build's limits (decisions/authored_routing.md, "Budget
+the metric solve's work in CP-SAT's deterministic time and its conflicts, ..."),
+10 of CP-SAT's deterministic units and 100,000 conflicts a solve and 110 units a
+metric's solves in all, unless its flags give others: `--work-limit=<units>`,
+`--conflict-limit=<n>` and `--budget=<units>`, each as `--name value` too, a
+limit left out a build's. A work limit or a budget is a positive, finite double,
+and a conflict limit a whole number from 1 to 2^63 - 1; anything else is a wrong
+command line (exit 2). A value is told from an option as argparse tells them:
+`--work-limit -1` reads `-1` as the limit, and refuses it, as `--work-limit=-1`
+does, where `--work-limit -1e3` lacks its value. A limit below a build's is
+taken too. Only a tool that a designer runs gives them, never a build, and the
+build enforces it: `routing.lowered` gives the program no flag, its functions
+taking no limits, and the one module that does, `routing.tool_limits`
+(`apply_lowering(..., limits=...)`), is a Bazel target that only
+ic/framework_tests may depend on. The search for a better track order's draw
+takes them as `stick_draw_report --limits=<work>,<conflicts>,<budget>`. A
+request (`LoweringRequest`) is one of the four that the entries take:
 
 - `first`, a first request (`Request`, `passes::first`): the PDK's descriptor,
   the schematic's module and its ports' edges, the statements, the placed
@@ -1387,7 +1405,11 @@ one of the four that the entries take:
   found;
 - `needed_room`, the room that a first request needs (`passes::needed_room`).
 
-Its result (`Result`) is what the entry returned, or the failure that it raised:
+Its result (`Result`) is what the entry returned, or the failure that it raised,
+and the limits that it was solved at (`limits`), which every result names, so
+that a tool's is never taken for a build's, and which the caller's side gives on
+what it draws (`DrawnGraph.limits`) and on a failure that it raises
+(`routing.lowered.limits_of`); a failure that met a limit names it at its value:
 
 - `drawn`, what a first request or a drawing request drew;
 - `decision`, where a first request's solve moves the native rows, which its

@@ -9,12 +9,13 @@ The diagram is any file: an edited copy outside the source tree too. Its
 rows' declarations and the statements that they draw by are made from it
 (`stick_declarations`), as the harness's genrules make the checked-in
 diagrams'. The cell is finished; with `--check`, DRC and LVS check it too.
-The limits are the build's: the lowering's own, and the harness's CPU
-deadline (`LOWERING_CPU`).
+The limits are the build's, the lowering's own and the harness's CPU
+deadline (`LOWERING_CPU`), but where `--limits` gives the lowering's.
 
     bazel run //ic/framework_tests:stick_draw_report -- --block=strongarm \\
         --variant=strongarm --pdk=gf180mcuD --diagram=PATH [--check] \\
-        [--output=report.txtpb] [--free=TRACK,...|*]
+        [--output=report.txtpb] [--free=TRACK,...|*] \\
+        [--limits=WORK,CONFLICTS,BUDGET]
 
 `--check` takes `--magic` and `--netgen`, their rlocation paths, which the
 BUILD file's `args` give under `bazel run`.
@@ -22,7 +23,14 @@ BUILD file's `args` give under `bazel run`.
 `--variant` is the block's own name where left out, and `--output` stdout;
 an output named `*.binpb` is written in binary, as the search reads it.
 `--free` is the search's own mode (stick_expand's `--free`), which the
-report records.
+report records. `--limits` is the search's too: the deterministic time, in
+CP-SAT's units, and the conflicts that one solve of the lowering may take,
+and the deterministic time that a metric's solves may take in all, each
+positive, the conflicts whole, which the lowering's program is given as its
+flags (lower.rs; decisions/authored_routing.md, "Budget the metric solve's
+work in CP-SAT's deterministic time and its conflicts, ..."), and which a
+failure's message names where it met one; the report has no field for them
+yet.
 Under `bazel run`, relative paths are of the directory that it runs from.
 It exits 0 where it wrote a report, whatever the report says, 2 where its
 arguments don't read."""
@@ -31,6 +39,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import math
 import os
 import subprocess
 import sys
@@ -45,6 +54,7 @@ from ic.framework_tests import stick_layouts
 from ic.ledare.layout.routing.lowering import lowering_pb2
 from ic.ledare.layout.routing.lowering.messages import failure_of
 from ic.ledare.layout.routing.lowering.metric import ConstraintError
+from ic.ledare.layout.routing.lowering.results import Limits
 from ic.ledare.layout.stick.expansion import expansion_pb2
 from ic.ledare.layout.stick.search import draw_report_pb2 as pb
 
@@ -125,6 +135,36 @@ def failure_kind(error: BaseException | None) -> pb.FailureKind:
         "unproven": pb.UNPROVEN,
         "invalid": pb.INVALID,
     }.get(case or "", pb.FAILURE_KIND_UNSPECIFIED)
+
+
+def limits(given: str) -> Limits:
+    """The limits that `--limits` gives, `WORK,CONFLICTS,BUDGET`: a work
+    limit and a budget each a positive, finite number, and a conflict limit
+    a whole number from 1 to 2^63 - 1, which the lowering's program takes;
+    an `argparse.ArgumentTypeError` that says what isn't."""
+    parts = given.split(",")
+    if len(parts) != 3:
+        raise argparse.ArgumentTypeError(
+            f"{given!r} is not WORK,CONFLICTS,BUDGET, three numbers"
+        )
+    work, conflicts, budget = parts
+    found: list[float] = []
+    for name, value in (("work", work), ("budget", budget)):
+        try:
+            number = float(value)
+        except ValueError:
+            number = math.nan
+        if not (number > 0 and math.isfinite(number)):
+            raise argparse.ArgumentTypeError(
+                f"its {name}, {value!r}, is not a positive, finite number"
+            )
+        found.append(number)
+    if not (conflicts.isdecimal() and 0 < int(conflicts) < 2**63):
+        raise argparse.ArgumentTypeError(
+            f"its conflicts, {conflicts!r}, are not a whole number from 1 to "
+            f"{2**63 - 1}"
+        )
+    return Limits(found[0], int(conflicts), found[1])
 
 
 def frames(
@@ -297,6 +337,7 @@ def draw(
     *,
     tools: tuple[Path, Path] | None = None,
     free: str | None = None,
+    limits: Limits | None = None,
 ) -> pb.DrawReport:
     """The draw report of `block`'s variant `name` on `pdk`, drawn from the
     diagram at `path`; `find` gives a file's path of its path in the main
@@ -304,7 +345,9 @@ def draw(
     `tools`, magic and netgen, are given. Where `free` is given, the
     tracks that it names, or all for `*`, are freed of their orders
     against each other (`stick_expand`'s `--free`), the search's own mode,
-    which the report records.
+    which the report records. Where `limits` are given, the lowering's
+    solves are held to them rather than to a build's, which the report
+    doesn't record yet (it has no field for them).
 
     It draws from a copy of the diagram named as the block's own,
     `<block>.stk`, so that what the report says of it, as the diagnostics'
@@ -359,7 +402,9 @@ def draw(
         programs = stick_layouts.Programs(
             find("ic/ledare/layout/stick/expansion/stick_expand"), pdk_descriptors
         )
-        outcome = stick_layouts.draw(variant, diagram, programs, free=free)
+        outcome = stick_layouts.draw(
+            variant, diagram, programs, free=free, limits=limits
+        )
         if tools is not None and outcome.stage is None:
             outcome = stick_layouts.check(outcome, work / "checks", *tools)
     return report(outcome, text, free)
@@ -375,6 +420,8 @@ def main(argv: Sequence[str]) -> int:
     parser.add_argument("--check", action="store_true")
     # The search's own mode: the tracks, by their labels, or `*`.
     parser.add_argument("--free")
+    # The search's too: the lowering's limits, WORK,CONFLICTS,BUDGET.
+    parser.add_argument("--limits", type=limits)
     # Magic's and netgen's rlocation paths, which the BUILD file gives.
     parser.add_argument("--magic")
     parser.add_argument("--netgen")
@@ -410,6 +457,7 @@ def main(argv: Sequence[str]) -> int:
         lambda path: located(f"_main/{path}"),
         tools=tools,
         free=args.free,
+        limits=args.limits,
     )
     if args.output is None:
         sys.stdout.write(text_of(found))

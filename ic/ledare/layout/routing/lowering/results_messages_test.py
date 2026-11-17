@@ -5,11 +5,12 @@ back to an equal record and the same message; a failed lowering's room's
 request and its room, a room with no gaps and its conflict, the rooms that
 couldn't be determined, and a conflict with and without its factors, too;
 and a conflict with every field away from its default, and one whose
-certificate's factors pass 64 bits, which the solve gives; and the way back
-refuses, naming the field, a conflict's factors that aren't one for each
-row or a factor that isn't an integer in decimal, a row's axes or edges
-that aren't what its terms give, a room's request without its conflict, and
-a drawing's kept statement or order of another kind.
+certificate's factors pass 64 bits, which the solve gives; the limits that
+a result names, which a result that names none is refused for; and the way
+back refuses, naming the field, a conflict's factors that aren't one for
+each row or a factor that isn't an integer in decimal, a row's axes or
+edges that aren't what its terms give, a room's request without its
+conflict, and a drawing's kept statement or order of another kind.
 
 And the failures (`Failure`): a failed lowering's conflict and a refusal of
 its request, which `lowered.first` raises, and each kind of failure, each
@@ -78,6 +79,7 @@ from ic.ledare.layout.routing.lowering.results import (
     Drawn,
     Found,
     Lack,
+    Limits,
     Unproven,
 )
 from ic.ledare.layout.routing.orders import SpatialOrder
@@ -412,6 +414,22 @@ class ResultsMessagesTest(unittest.TestCase):
             with self.subTest(refused=refused):
                 with self.assertRaisesRegex(ValueError, refused):
                     messages.drawn_of_message(wrong)
+
+    def test_the_limits_go_both_ways_and_a_result_names_them(self) -> None:
+        # Each of three values in its own field, each value its own, so that
+        # two written or read in each other's fields show; a result's, which
+        # every result of the program's names, and one that names none,
+        # refused, naming the field.
+        limits = Limits(20.0, 200_000, 220.0)
+        message = messages.message_of(limits)
+        self.assertEqual(
+            (message.work, message.conflicts, message.budget), (20.0, 200_000, 220.0)
+        )
+        self.assertEqual(messages.limits_of_message(message), limits)
+        named = lowering_pb2.Result(no_room=True, limits=message)
+        self.assertEqual(messages.result_limits(named), limits)
+        with self.assertRaisesRegex(ValueError, r"^result\.limits: unset$"):
+            messages.result_limits(lowering_pb2.Result(no_room=True))
 
 
 class MessageEditsTest(unittest.TestCase):

@@ -4,7 +4,8 @@
 //! (`Result`):
 //!
 //!     bazel run //ic/ledare/layout/routing/lowering:lower -- \
-//!         [--trace=<dir>] <request> <result>
+//!         [--trace=<dir>] [--work-limit=<units>] [--conflict-limit=<n>] \
+//!         [--budget=<units>] <request> <result>
 //!
 //! Each is a binary protobuf file, its path relative to where `bazel run`
 //! was invoked, or `-` for stdin or stdout. It is the lowering's interface
@@ -16,10 +17,24 @@
 //! event appended as it happens (`traces::Events`), so that a trace cut
 //! short decodes as its events so far.
 //!
+//! Its solves are held to the limits (`metric::Limits`;
+//! decisions/authored_routing.md, "Budget the metric solve's work in
+//! CP-SAT's deterministic time and its conflicts, ..."): the deterministic
+//! time, in CP-SAT's units, that one solve may take (`--work-limit`), the
+//! conflicts that one solve may take (`--conflict-limit`) and the
+//! deterministic time that a metric's solves may take in all (`--budget`),
+//! each a build's where the flag is left out. They are flags, never a field
+//! of the request, so that no build raises them: the caller's side gives
+//! them only in routing/tool_limits.py, a Bazel target that only a tool
+//! that a designer runs may depend on. Every result
+//! names the limits that it was solved at (`Result.limits`), so that a
+//! tool's is never taken for a build's. A limit below a build's is a
+//! limit as well, a quicker answer that proves less.
+//!
 //! It reads the request, refuses a malformed one in the words of the
 //! messages' conversion, begins the request's trace, lowers it (the crate
 //! `passes`), and writes its result, a drawing, a decision, a room, none,
-//! or the failure that it meets on the way.
+//! or the failure that it meets on the way, with the limits.
 //!
 //! Its exit status is numbered as the solver's kernel numbers its own:
 //!
@@ -27,7 +42,9 @@
 //! - 1: the request is malformed: its bytes don't decode, its kind is
 //!   unset, or its conversion refuses it, naming the field, which stderr
 //!   says;
-//! - 2: the command line is wrong;
+//! - 2: the command line is wrong, as a limit that isn't a positive, finite
+//!   double, or a conflict limit that isn't a whole number from 1 to
+//!   2^63 - 1;
 //! - 3: a bug, a panic, whose message stderr gives, and no result is
 //!   written, as where the result holds what no message may;
 //! - 4: its own I/O failed: it couldn't read the request, or write the
@@ -54,6 +71,7 @@ use buffa::Message;
 use lowering_rust_proto::ledare::lowering;
 use lowering_rust_proto::ledare::lowering::__buffa::oneof::lowering_request::Request as Kind;
 use lowering_rust_proto::ledare::lowering::__buffa::oneof::result::Result as Given;
+use metric::Limits;
 use passes::Lowered;
 use trace_rust_proto::ledare::routing::{Event, Trace};
 use traces::Events;
@@ -64,63 +82,99 @@ const USAGE: u8 = 2;
 const BUG: u8 = 3;
 const IO: u8 = 4;
 
-const USAGE_LINE: &str = "usage: lower [-h] [--trace TRACE] request result";
+const USAGE_LINES: &str = "\
+usage: lower [-h] [--trace TRACE] [--work-limit UNITS]
+             [--conflict-limit CONFLICTS] [--budget UNITS]
+             request result";
 
 const HELP: &str = "\
-usage: lower [-h] [--trace TRACE] request result
+usage: lower [-h] [--trace TRACE] [--work-limit UNITS]
+             [--conflict-limit CONFLICTS] [--budget UNITS]
+             request result
 
 Lower a LoweringRequest's file into its Result's (lower.rs).
 
 positional arguments:
-  request        the LoweringRequest's file, or -
-  result         the Result's file, or -
+  request               the LoweringRequest's file, or -
+  result                the Result's file, or -
 
 options:
-  -h, --help     show this help message and exit
-  --trace TRACE  a directory for each request's trace
+  -h, --help            show this help message and exit
+  --trace TRACE         a directory for each request's trace
+  --work-limit UNITS    the deterministic time, in CP-SAT's units, that one
+                        solve may take (a build's: 10)
+  --conflict-limit CONFLICTS
+                        the conflicts that one solve may take (a build's:
+                        100000)
+  --budget UNITS        the deterministic time, in CP-SAT's units, that a
+                        metric's solves may take in all (a build's: 110)
 ";
 
 /// What the command line asks for.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq)]
 enum Asked {
     Lower {
         request: OsString,
         result: OsString,
         trace: Option<OsString>,
+        limits: Limits,
     },
     Help,
     /// Wrong, for the reason given.
     Wrong(String),
 }
 
+/// The options that take a value.
+const VALUED: [&str; 4] = ["--trace", "--work-limit", "--conflict-limit", "--budget"];
+
 /// The command line `argv`, in its documented forms (routing.md,
-/// "Lowering a request"): two paths, `-` among them, and `--trace`,
-/// options anywhere before `--`, no abbreviation. Its usage, its help and
-/// its errors are worded as Python's argparse words them.
+/// "Lowering a request"): two paths, `-` among them, and the options that
+/// take a value (`VALUED`), each as `--name value` or `--name=value`, the
+/// last given of each counting, options anywhere before `--`, no
+/// abbreviation; a limit left out a build's. An argument is told from an
+/// option as argparse tells them (`argument`). Its usage, its help and its
+/// errors are worded as Python's argparse words them.
 fn asked(argv: &[OsString]) -> Asked {
     let mut paths: Vec<OsString> = Vec::new();
     let mut trace: Option<OsString> = None;
+    let mut limits = Limits::DEFAULT;
     let mut given = argv.iter();
     let mut options = true;
     while let Some(arg) = given.next() {
         let bytes = arg.as_bytes();
-        if options && arg == "--" {
+        let named = |name: &&str| bytes.strip_prefix(format!("{name}=").as_bytes());
+        let (name, value) = if !options {
+            paths.push(arg.clone());
+            continue;
+        } else if arg == "--" {
             options = false;
-        } else if options && (arg == "-h" || arg == "--help") {
+            continue;
+        } else if arg == "-h" || arg == "--help" {
             return Asked::Help;
-        } else if options && arg == "--trace" {
+        } else if let Some(name) = VALUED.iter().find(|n| arg == **n) {
             match given.next() {
-                Some(dir) if dir == "-" || !dir.as_bytes().starts_with(b"-") => {
-                    trace = Some(dir.clone())
-                }
-                _ => return Asked::Wrong("argument --trace: expected one argument".into()),
+                Some(value) if argument(value.as_bytes()) => (*name, value.as_os_str()),
+                _ => return Asked::Wrong(format!("argument {name}: expected one argument")),
             }
-        } else if let Some(dir) = bytes.strip_prefix(b"--trace=").filter(|_| options) {
-            trace = Some(OsStr::from_bytes(dir).to_os_string());
-        } else if options && bytes.len() > 1 && bytes.starts_with(b"-") {
+        } else if let Some((name, value)) = VALUED.iter().find_map(|n| Some((*n, named(n)?))) {
+            (name, OsStr::from_bytes(value))
+        } else if !argument(bytes) {
             return Asked::Wrong(format!("unrecognized arguments: {}", shown(arg)));
         } else {
             paths.push(arg.clone());
+            continue;
+        };
+        let read = match name {
+            "--trace" => {
+                trace = Some(value.to_os_string());
+                Ok(())
+            }
+            "--work-limit" => units(name, value).map(|v| limits.work = v),
+            "--conflict-limit" => conflicts(name, value).map(|v| limits.conflicts = v),
+            _ => units(name, value).map(|v| limits.budget = v),
+        };
+        if let Err(why) = read {
+            return Asked::Wrong(why);
         }
     }
     match <[OsString; 2]>::try_from(paths) {
@@ -128,6 +182,7 @@ fn asked(argv: &[OsString]) -> Asked {
             request,
             result,
             trace,
+            limits,
         },
         Err(paths) if paths.len() > 2 => {
             let more: Vec<String> = paths[2..].iter().map(|p| shown(p)).collect();
@@ -140,9 +195,56 @@ fn asked(argv: &[OsString]) -> Asked {
     }
 }
 
+/// Whether `arg` is an argument, a path or an option's value, rather than an
+/// option, as argparse tells them apart where no option looks like a
+/// negative number (Python 3.12's `_parse_optional`): `-`, anything that
+/// doesn't begin with `-`, a negative decimal (`-1`, `-0.5`, `-.5`, not
+/// `-1e3`) and anything with a space. So `--work-limit -1` reads `-1` as the
+/// limit, which it then refuses as no limit, as `--work-limit=-1` does.
+fn argument(arg: &[u8]) -> bool {
+    let digits = |part: &[u8]| part.iter().all(u8::is_ascii_digit);
+    let negative = match arg.strip_prefix(b"-") {
+        Some(rest) => match rest.iter().position(|&b| b == b'.') {
+            Some(dot) => digits(&rest[..dot]) && rest.len() > dot + 1 && digits(&rest[dot + 1..]),
+            None => !rest.is_empty() && digits(rest),
+        },
+        None => false,
+    };
+    arg == b"-" || !arg.starts_with(b"-") || negative || arg.contains(&b' ')
+}
+
 /// An argument as stderr shows it, each byte that isn't UTF-8 replaced.
 fn shown(arg: &OsStr) -> String {
     arg.to_string_lossy().into_owned()
+}
+
+/// The option `name`'s `value` as a work limit or a budget, in CP-SAT's
+/// units: a positive, finite double, as Rust reads a decimal (`1e2`,
+/// `0.5`), which a solve's limit and the budget left must be for CP-SAT to
+/// bound by them; or the words that refuse it, as argparse words a value
+/// that its type refuses.
+fn units(name: &str, value: &OsStr) -> Result<f64, String> {
+    match value.to_str().and_then(|v| v.parse::<f64>().ok()) {
+        Some(units) if units > 0.0 && units.is_finite() => Ok(units),
+        _ => Err(format!(
+            "argument {name}: {} is not a positive, finite double",
+            python_format::repr(&shown(value))
+        )),
+    }
+}
+
+/// The option `name`'s `value` as a conflict limit: a whole number from 1
+/// to 2^63 - 1, which CP-SAT's parameter holds; or the words that refuse
+/// it.
+fn conflicts(name: &str, value: &OsStr) -> Result<i64, String> {
+    match value.to_str().and_then(|v| v.parse::<i64>().ok()) {
+        Some(conflicts) if conflicts > 0 => Ok(conflicts),
+        _ => Err(format!(
+            "argument {name}: {} is not a whole number from 1 to {}",
+            python_format::repr(&shown(value)),
+            i64::MAX
+        )),
+    }
 }
 
 /// A request converted back, by its entry, as the lowering's entries (the
@@ -248,9 +350,14 @@ enum Stopped {
     Unwritable(String),
 }
 
-/// The result of lowering `request`, its traces written to `traces`: what
-/// its entry gave, or the failure that it met.
-fn lowered(request: Converted, traces: &mut Option<Traces>) -> Result<lowering::Result, Stopped> {
+/// The result of lowering `request` at `limits`, its traces written to
+/// `traces`: what its entry gave, or the failure that it met, with the
+/// limits.
+fn lowered(
+    request: Converted,
+    limits: Limits,
+    traces: &mut Option<Traces>,
+) -> Result<lowering::Result, Stopped> {
     let entry = request.entry();
     let mut tracing = Tracing {
         file: match traces {
@@ -260,10 +367,10 @@ fn lowered(request: Converted, traces: &mut Option<Traces>) -> Result<lowering::
         failed: None,
     };
     let found = match &request {
-        Converted::First(first) => passes::first(first, &mut tracing),
-        Converted::Drawing(drawing) => passes::drawing(drawing, &mut tracing),
-        Converted::Room(room) => passes::room_of(room, &mut tracing),
-        Converted::NeededRoom(needed) => passes::needed_room(needed, &mut tracing),
+        Converted::First(first) => passes::first(first, limits, &mut tracing),
+        Converted::Drawing(drawing) => passes::drawing(drawing, limits, &mut tracing),
+        Converted::Room(room) => passes::room_of(room, limits, &mut tracing),
+        Converted::NeededRoom(needed) => passes::needed_room(needed, limits, &mut tracing),
     };
     if let Some(error) = tracing.failed {
         return Err(Stopped::Trace(error));
@@ -283,6 +390,11 @@ fn lowered(request: Converted, traces: &mut Option<Traces>) -> Result<lowering::
     };
     Ok(lowering::Result {
         result: Some(given),
+        limits: buffa::MessageField::some(messages::limits_message(
+            limits.work,
+            limits.conflicts,
+            limits.budget,
+        )),
         ..Default::default()
     })
 }
@@ -297,18 +409,19 @@ fn run(
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> u8 {
-    let (request_path, result_path, trace) = match asked(argv) {
+    let (request_path, result_path, trace, limits) = match asked(argv) {
         Asked::Lower {
             request,
             result,
             trace,
-        } => (request, result, trace),
+            limits,
+        } => (request, result, trace, limits),
         Asked::Help => {
             let _ = out.write_all(HELP.as_bytes());
             return 0;
         }
         Asked::Wrong(why) => {
-            let _ = writeln!(err, "{USAGE_LINE}\nlower: error: {why}");
+            let _ = writeln!(err, "{USAGE_LINES}\nlower: error: {why}");
             return USAGE;
         }
     };
@@ -341,7 +454,7 @@ fn run(
         directory: here.join(dir),
         begun: 0,
     });
-    let result = match lowered(request, &mut traces) {
+    let result = match lowered(request, limits, &mut traces) {
         Ok(result) => result,
         Err(Stopped::Trace(error)) => {
             let directory = traces.map(|t| t.directory).unwrap_or_default();

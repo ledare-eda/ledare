@@ -1,8 +1,8 @@
 //! The metric replayed: each `model` event of the lowering's traces
 //! (`lower --trace`, trace.proto) built again as the metric (the crate
-//! `metric`), with the work that it carries in, and its calls replayed in
-//! their order, each result and each native call compared with the event
-//! that the trace holds.
+//! `metric`), with the work that it carries in and at its limits, and its
+//! calls replayed in their order, each result and each native call compared
+//! with the event that the trace holds.
 //!
 //!     bazel run //ic/ledare/layout/routing/lowering:replay -- <trace or directory>...
 //!
@@ -18,7 +18,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use buffa::Message;
-use metric::{Call, Conflict, Error, IntegerMetric, Native, Row, Traced};
+use metric::{Call, Conflict, Error, IntegerMetric, Limits, Native, Row, Traced};
 use trace_rust_proto::ledare::routing as trace;
 use trace_rust_proto::ledare::routing::__buffa::oneof::{
     anchored, conflict_call, event::Kind, minimum, solve,
@@ -118,7 +118,7 @@ fn failure(error: &Error, recorded: Option<&trace::Failure>) -> trace::Failure {
         Error::Constraint { .. } => failure::Kind::CONSTRAINT,
         Error::Unanchored(_) => failure::Kind::UNANCHORED,
         Error::BoxDependent(_) => failure::Kind::BOX_DEPENDENT,
-        Error::OutOfBudget => failure::Kind::OUT_OF_BUDGET,
+        Error::OutOfBudget(_) => failure::Kind::OUT_OF_BUDGET,
         Error::WorkLimit(_) => failure::Kind::WORK_LIMIT,
         Error::Fault(_) => failure::Kind::FAULT,
         Error::Refused(_) => failure::Kind::LAYOUT,
@@ -218,6 +218,15 @@ fn metric_of(model: &trace::Model) -> Metric {
     // The work that it carries in, which `Constraints::settle` set before
     // its first call.
     built.work = f64::from_bits(model.work);
+    // The limits that it was held to, the request's; a build's where the
+    // trace holds none, as one written before a model held them.
+    if let Some(limits) = model.limits.as_option() {
+        built.limits = Limits {
+            work: f64::from_bits(limits.work),
+            conflicts: limits.conflicts,
+            budget: f64::from_bits(limits.budget),
+        };
+    }
     built
 }
 

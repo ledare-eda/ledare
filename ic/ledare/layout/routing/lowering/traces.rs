@@ -19,7 +19,7 @@ use std::rc::Rc;
 
 use constraints::Constraints;
 use graph_rust_proto::ledare::routing::SpatialOrder;
-use metric::{Call, Called, Conflict, Error, Model, Native, Row, Solver, Traced};
+use metric::{Call, Called, Conflict, Error, Limits, Model, Native, Row, Solver, Traced};
 use placing::{Expr, Footprint};
 use results::{Clusters, Crossing, CutChoice, Found};
 use shapes::Shape;
@@ -219,7 +219,7 @@ pub fn failure(error: &Error) -> trace::Failure {
         Error::Constraint { .. } => failure::Kind::CONSTRAINT,
         Error::Unanchored(_) => failure::Kind::UNANCHORED,
         Error::BoxDependent(_) => failure::Kind::BOX_DEPENDENT,
-        Error::OutOfBudget => failure::Kind::OUT_OF_BUDGET,
+        Error::OutOfBudget(_) => failure::Kind::OUT_OF_BUDGET,
         Error::WorkLimit(_) => failure::Kind::WORK_LIMIT,
         Error::Fault(_) => failure::Kind::FAULT,
         Error::Refused(_) => failure::Kind::LAYOUT,
@@ -287,8 +287,8 @@ pub fn native(place: Option<u32>, call: &Call) -> trace::Native {
 }
 
 /// A metric's `model` event: its variables, its rows, its grid, its
-/// choices, sorted, its determined variables and the work that it carries
-/// in.
+/// choices, sorted, its determined variables, the work that it carries in
+/// and its limits.
 pub fn model(model: &Model<'_>) -> trace::Event {
     let message = trace::Model {
         variables: model.names.to_vec(),
@@ -305,10 +305,22 @@ pub fn model(model: &Model<'_>) -> trace::Event {
             })
             .collect(),
         work: model.work.to_bits(),
+        limits: buffa::MessageField::some(limits(&model.limits)),
         ..Default::default()
     };
     trace::Event {
         kind: Some(Kind::Model(Box::new(message))),
+        ..Default::default()
+    }
+}
+
+/// A metric's limits as the trace holds them: the bits of each solve's work
+/// limit and of the budget, and the conflicts.
+pub fn limits(limits: &Limits) -> trace::Limits {
+    trace::Limits {
+        work: limits.work.to_bits(),
+        conflicts: limits.conflicts,
+        budget: limits.budget.to_bits(),
         ..Default::default()
     }
 }
@@ -552,17 +564,25 @@ struct Shared<'e> {
 /// the one built last. Its clones, which a `Constraints` gives each metric,
 /// share where the events go, with whatever else the request writes there
 /// ([`Recorder::event`]), so that they are in the order in which they
-/// happen.
+/// happen. It is the solver of a request's passes, so it holds the
+/// request's limits, which each metric that it serves takes
+/// ([`Solver::limits`]).
 pub struct Recorder<'e, S = Native> {
     inner: Traced<S>,
     shared: Rc<RefCell<Shared<'e>>>,
     place: Option<u32>,
+    limits: Limits,
 }
 
 impl<'e, S> Recorder<'e, S> {
     /// A recorder whose events go to `events`, the native calls answered by
-    /// `inner`.
+    /// `inner`, at a build's limits.
     pub fn new(inner: S, events: &'e mut dyn Events) -> Self {
+        Recorder::limited(inner, Limits::DEFAULT, events)
+    }
+
+    /// A recorder, as `new` makes one, whose metrics are held to `limits`.
+    pub fn limited(inner: S, limits: Limits, events: &'e mut dyn Events) -> Self {
         Recorder {
             inner: Traced {
                 inner,
@@ -570,6 +590,7 @@ impl<'e, S> Recorder<'e, S> {
             },
             shared: Rc::new(RefCell::new(Shared { events, models: 0 })),
             place: None,
+            limits,
         }
     }
 
@@ -606,6 +627,7 @@ impl<S: Clone> Clone for Recorder<'_, S> {
             },
             shared: Rc::clone(&self.shared),
             place: self.place,
+            limits: self.limits,
         }
     }
 }
@@ -625,8 +647,9 @@ impl<S: Solver> Solver for Recorder<'_, S> {
         objective: &cpsat::Objective<'_>,
         hint: &[i64],
         budget: f64,
+        limits: cpsat::SolveLimits,
     ) -> Result<cpsat::Solution, cpsat::Fault> {
-        let found = self.inner.minimize(rows, objective, hint, budget);
+        let found = self.inner.minimize(rows, objective, hint, budget, limits);
         self.native_called();
         found
     }
@@ -636,8 +659,9 @@ impl<S: Solver> Solver for Recorder<'_, S> {
         rows: &cpsat::Rows<'_>,
         levels: &cpsat::Levels<'_>,
         budget: f64,
+        limits: cpsat::SolveLimits,
     ) -> Result<cpsat::Solved, cpsat::Fault> {
-        let found = self.inner.solve(rows, levels, budget);
+        let found = self.inner.solve(rows, levels, budget, limits);
         self.native_called();
         found
     }
@@ -646,10 +670,15 @@ impl<S: Solver> Solver for Recorder<'_, S> {
         &mut self,
         rows: &cpsat::Rows<'_>,
         budget: f64,
+        limits: cpsat::SolveLimits,
     ) -> Result<cpsat::Conflict, cpsat::Fault> {
-        let found = self.inner.narrow(rows, budget);
+        let found = self.inner.narrow(rows, budget, limits);
         self.native_called();
         found
+    }
+
+    fn limits(&self) -> Limits {
+        self.limits
     }
 
     fn built(&mut self, built: &Model<'_>) {

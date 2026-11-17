@@ -6,8 +6,9 @@
 //! request that come before any pass (`current`, `unreserved`, the rules
 //! built from the request's PDK descriptor, `stated_orders`,
 //! `stated_alike`), and their passes (`assembly::lower`), whose events, and
-//! each metric's, go to their trace (`traces::Recorder`): a first request
-//! its single-cut pass, which finds the vias whose connections may be by
+//! each metric's, go to their trace (`traces::Recorder`), each metric held
+//! to the limits that the program was given (`metric::Limits`): a first
+//! request its single-cut pass, which finds the vias whose connections may be by
 //! one cut and their choices (`choices_of`), and its decide pass, which
 //! decides them or, where it leaves every row where it stands or nothing is
 //! open, draws, through its draw pass; a drawing request its draw pass
@@ -29,6 +30,7 @@ use graph_order::UNHELD;
 use graph_rust_proto::ledare::routing::__buffa::oneof::node::Kind;
 use graph_rust_proto::ledare::routing::{Graph, Node};
 use lowered_rows::Object;
+use metric::Limits;
 use open_orders::held_as_drawn;
 use python_format::repr;
 use request::{Drawing, Request, RoomRequest};
@@ -129,8 +131,8 @@ fn failed(error: assembly::Error) -> Stopped {
                 text,
                 out_of_budget: false,
             },
-            error @ metric::Error::OutOfBudget => Failure::WorkLimit {
-                text: error.message().expect("the budget's words"),
+            metric::Error::OutOfBudget(text) => Failure::WorkLimit {
+                text,
                 out_of_budget: true,
             },
             metric::Error::Fault(text) => Failure::Refused {
@@ -179,8 +181,12 @@ fn room_failed(error: assembly::Error) -> Result<(), Stopped> {
 /// pass (`choices_of`), every via one cut and every gap free, completing
 /// the graph's open orders, which finds the choices of the vias' cuts; and
 /// its decide pass (`lower_decided`), each choice every way of its cuts,
-/// its events going to `events`.
-pub fn first(request: &Request, events: &mut dyn Events) -> Result<Lowered, Stopped> {
+/// each metric held to `limits`, its events going to `events`.
+pub fn first(
+    request: &Request,
+    limits: Limits,
+    events: &mut dyn Events,
+) -> Result<Lowered, Stopped> {
     let objects = request.objects.clone().unwrap_or_default();
     current(request, &request.pins, &objects).map_err(refused)?;
     unreserved(&request.graph, &objects).map_err(refused)?;
@@ -188,7 +194,7 @@ pub fn first(request: &Request, events: &mut dyn Events) -> Result<Lowered, Stop
     let (stated, used) = open_orders::stated_orders(request, &request.graph, &objects);
     let alike = least_gaps::stated_alike(request.placed.native_rows.as_ref(), &request.stated)
         .map_err(refused)?;
-    let recorder = Recorder::new(metric::Native, events);
+    let recorder = Recorder::limited(metric::Native, limits, events);
     let found = choices_of(
         request,
         &stated,
@@ -422,9 +428,14 @@ fn decision(decided: assembly::Decided, found: &Choices) -> Result<Decision, Sto
 /// than the decision put it; a member of the decision's choices that names
 /// no via of the graph refused (`members_checked`); and the draw pass alone
 /// on those rows (`draw_pass`), every choice, order and finding as decided,
-/// its events going to `events`; its connections by one cut checked against
-/// the single-cut pass's as the first request's are (`drew_checked`).
-pub fn drawing(request: &Drawing, events: &mut dyn Events) -> Result<Lowered, Stopped> {
+/// each metric held to `limits`, its events going to `events`; its
+/// connections by one cut checked against the single-cut pass's as the
+/// first request's are (`drew_checked`).
+pub fn drawing(
+    request: &Drawing,
+    limits: Limits,
+    events: &mut dyn Events,
+) -> Result<Lowered, Stopped> {
     let given = &request.first;
     let decision = &request.decision;
     let objects = given.objects.clone().unwrap_or_default();
@@ -456,7 +467,7 @@ pub fn drawing(request: &Drawing, events: &mut dyn Events) -> Result<Lowered, St
     let every: Vec<CutChoice> = decision.choices.iter().map(CutChoice::every_way).collect();
     let alike = least_gaps::stated_alike(given.placed.native_rows.as_ref(), &given.stated)
         .map_err(refused)?;
-    let recorder = Recorder::new(metric::Native, events);
+    let recorder = Recorder::limited(metric::Native, limits, events);
     let drawn = draw_pass(
         &placed,
         &stated,
@@ -553,11 +564,16 @@ fn members_checked(graph: &Graph, choices: &[CutChoice], name: &str) -> Result<(
 /// names what the lowering names its own (`unreserved`) or a gap that no
 /// two adjacent rows are (`stated_alike`); and the constraints that the
 /// room reads, built again without a solve (`room_made`), and the
-/// least gaps at which they hold (`reported`), each build's events and the
-/// room's solves' going to `events`. None where a conflict of the
-/// constraints stopped their build, or where they pin no row; any other
-/// failure of the build or of the room's solve is the entry's.
-pub fn room_of(room: &RoomRequest, events: &mut dyn Events) -> Result<Lowered, Stopped> {
+/// least gaps at which they hold (`reported`), each metric held to
+/// `limits`, each build's events and the room's solves' going to `events`.
+/// None where a conflict of the constraints stopped their build, or where
+/// they pin no row; any other failure of the build or of the room's solve
+/// is the entry's.
+pub fn room_of(
+    room: &RoomRequest,
+    limits: Limits,
+    events: &mut dyn Events,
+) -> Result<Lowered, Stopped> {
     let request = &room.request;
     let Some(native) = &request.placed.native_rows else {
         return Ok(Lowered::NoRoom);
@@ -567,7 +583,7 @@ pub fn room_of(room: &RoomRequest, events: &mut dyn Events) -> Result<Lowered, S
     let tech = rules(request)?;
     let alike = least_gaps::stated_alike(Some(native), &request.stated).map_err(refused)?;
     let (stated, _) = open_orders::stated_orders(request, &request.graph, &objects);
-    let recorder = Recorder::new(metric::Native, events);
+    let recorder = Recorder::limited(metric::Native, limits, events);
     let Some(found) = room_made(
         request,
         &stated,
@@ -710,15 +726,20 @@ fn single_room<'e>(
 /// hold equal (`stated_alike`), the constraints built as the decide pass's
 /// discovery finds the crossings (`built`, `discovery_crossings`), and
 /// the least gaps at which they hold with the gaps that the layout pins
-/// held (`lowest_room`), each pass's events and the room's solves' going to
-/// `events`; none where the rows aren't native, which it builds the
-/// constraints for all the same, or a conflict stopped their build; any
-/// other failure of the build or of the room's solve is the entry's.
-pub fn needed_room(request: &Request, events: &mut dyn Events) -> Result<Lowered, Stopped> {
+/// held (`lowest_room`), each metric held to `limits`, each pass's events
+/// and the room's solves' going to `events`; none where the rows aren't
+/// native, which it builds the constraints for all the same, or a conflict
+/// stopped their build; any other failure of the build or of the room's
+/// solve is the entry's.
+pub fn needed_room(
+    request: &Request,
+    limits: Limits,
+    events: &mut dyn Events,
+) -> Result<Lowered, Stopped> {
     let native = request.placed.native_rows.as_ref();
     let tech = rules(request)?;
     let alike = least_gaps::stated_alike(native, &request.stated).map_err(refused)?;
-    let recorder = Recorder::new(metric::Native, events);
+    let recorder = Recorder::limited(metric::Native, limits, events);
     let made = built(
         request,
         &request.graph,

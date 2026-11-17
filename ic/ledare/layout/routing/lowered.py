@@ -23,7 +23,20 @@ malformed, whose message's enum can't hold a word of it or whose whole
 number passes the 64 bits of its message, is refused in the messages' words
 (`LayoutError`). The lowering's records and messages (routing/lowering)
 import none of this module, layout.py, techniques.py or the rows'
-placement."""
+placement.
+
+The program solves at a build's limits unless its flags give others
+(decisions/authored_routing.md, "Budget the metric solve's work in CP-SAT's
+deterministic time and its conflicts, ..."), never a field of a request,
+and every result names the limits that it was solved at, which this side
+surfaces on what it gives (`DrawnGraph.limits`) and raises (`limits_of`).
+Nothing here gives the program a flag: `result_of` runs it on a request
+alone, at a build's limits, and every function here that hands a request
+to the program does so through `result_of`, or through a runner that its
+caller gives (``run``, `lower_with`), which block code, that runs no
+process, can't make give flags. The one runner that does is tool_limits.py's,
+whose Bazel target only a tool that a designer runs may depend on, so that
+no build, and no block's code, can raise a limit."""
 
 from __future__ import annotations
 
@@ -31,7 +44,7 @@ import functools
 import signal
 import subprocess
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from functools import partial
 from pathlib import Path
 from types import MappingProxyType
@@ -46,7 +59,13 @@ from ic.ledare.layout.layout import Layout, Routed, Snapshot
 from ic.ledare.layout.routing.graph import AccessBound, Graph
 from ic.ledare.layout.routing.graph_messages import Unheld
 from ic.ledare.layout.routing.lowering import lowering_pb2, messages
-from ic.ledare.layout.routing.lowering.metric import ConstraintError, Room
+from ic.ledare.layout.routing.lowering.metric import (
+    ConstraintError,
+    Room,
+    name_limits,
+    named_like,
+)
+from ic.ledare.layout.routing.lowering.metric import limits_of as limits_of
 from ic.ledare.layout.routing.lowering.request import (
     Circuit,
     Drawing,
@@ -55,7 +74,12 @@ from ic.ledare.layout.routing.lowering.request import (
     RoomRequest,
     Rule,
 )
-from ic.ledare.layout.routing.lowering.results import Decision, Discovery, Drawn
+from ic.ledare.layout.routing.lowering.results import (
+    Decision,
+    Discovery,
+    Drawn,
+    Limits,
+)
 from ic.ledare.layout.routing.lowering.rows import (
     Contact,
     Frame,
@@ -82,6 +106,11 @@ _PROGRAM = "_main/ic/ledare/layout/routing/lowering/lower"
 # refuses as malformed, and its own I/O that failed (lower.rs).
 _MALFORMED = 1
 _IO = 4
+
+# How a request reaches the lowering's program and its result comes back:
+# `result_of`, at a build's limits, or a tool's runner at others
+# (tool_limits.py).
+Run = Callable[[lowering_pb2.LoweringRequest], lowering_pb2.Result]
 
 # What the program says before a malformed request's refusal, its request
 # read from stdin.
@@ -123,6 +152,12 @@ class DrawnGraph:
     # with the snapshot that it drew on, so no part of what the lowering
     # drew to compare (its shapes and points are).
     routed: Routed = field(kw_only=True, compare=False, repr=False)
+    # The limits that its requests were solved at, which their results name:
+    # a build's, but where a tool asked for others (tool_limits.py); None
+    # only where no lowering made it, as a test's own. They are of the
+    # solve, not of what it drew, so two drawings alike compare equal
+    # whatever their limits.
+    limits: Limits | None = field(default=None, kw_only=True, compare=False)
 
 
 def apply_lowering(
@@ -137,7 +172,8 @@ def apply_lowering(
     to ``layout``: the caller's side of a lowering, for a caller that only
     lowers and applies. ``lower`` draws nothing into the layout; this
     applies its result (``Layout.apply``), which a caller that tries
-    lowerings, or reads one before applying it, does itself."""
+    lowerings, or reads one before applying it, does itself. At a build's
+    limits, as ``lower`` lowers."""
     drawn = lower(layout.snapshot(), graph, pins, objects, widen=widen)
     layout.apply(drawn.routed)
     return drawn
@@ -213,20 +249,38 @@ def lower(
     kept within its frame, and the room gives the gaps between the frames
     beside each frame's rows'; the room holds each set of gaps that the
     statements hold equal so.
+
+    It solves at a build's limits, which the result names
+    (``DrawnGraph.limits``), and so does a failure that it raises
+    (`limits_of`).
     """
+    return lower_with(snapshot, graph, pins, objects, widen=widen, run=None)
+
+
+def lower_with(
+    snapshot: Snapshot,
+    graph: Graph,
+    pins: Mapping[str, Shape],
+    objects: Mapping[str, Object] | None = None,
+    *,
+    run: Run | None,
+    widen: bool = True,
+) -> DrawnGraph:
+    """`lower`, each of its requests, the room's among them, handed to the
+    program by ``run``, by `result_of` where None."""
     request = request_of(snapshot, graph, pins, objects, widen=widen)
     try:
-        found = first(request)
+        found = first(request, run)
         if isinstance(found, Drawn):
             return _drawn_graph(found, snapshot)
         # The rows placed again where the solve put them, on the snapshot,
         # by the caller, as the rows' placement is the caller's; the drawing
         # request draws on them.
         placed = snapshot.widened(found.gaps, found.apart)
-        drawn = drawing(_drawing_of(request, found, placed))
+        drawn = drawing(_drawing_of(request, found, placed), run)
         return _drawn_graph(drawn, placed)
     except ConstraintError as error:
-        failed = _failed(request, error)
+        failed = _failed(request, error, run)
         if failed is None:
             raise
         raise failed from None
@@ -373,8 +427,9 @@ def objects_of(native: NativeRows) -> dict[str, Object]:
 def _drawn_graph(drawn: Drawn, snapshot: Snapshot) -> DrawnGraph:
     """What a request ``drawn`` drew on the rows of the caller's ``snapshot``,
     in the caller's own types: the drawing with the rows that it drew on
-    (``DrawnGraph.native``), and what the caller applies to the layout with
-    the snapshot (``Routed``, `Layout.apply`)."""
+    (``DrawnGraph.native``), at the limits that its result named, and what
+    the caller applies to the layout with the snapshot (``Routed``,
+    `Layout.apply`)."""
     return DrawnGraph(
         drawn.points,
         drawn.shapes,
@@ -398,22 +453,28 @@ def _drawn_graph(drawn: Drawn, snapshot: Snapshot) -> DrawnGraph:
             drawn.named_cuts,
             drawn.orders_found,
         ),
+        limits=drawn.limits,
     )
 
 
-def _failed(request: Request, error: ConstraintError) -> ConstraintError | None:
-    """``error``, which a request of the lowering raised with plain values,
-    its conflict and what the room's request reads of its failure
-    (``orders``, ``crossings``), as ``lower``, their caller, raises it: with
-    the room between the native rows that the constraints need, a function
-    of that request (`RoomRequest`) called when the room is first asked for
-    (`room_of`), and where the request lets gaps widen (``widen``),
-    led by what can't hold whatever the gaps (``whatever_the_gaps``). None
-    where ``lower`` raises ``error`` as it is: where it has no conflict, the
-    rows aren't native, or the lowering failed before it made its
-    constraints, which ``crossings`` None says. The room's request holds the
-    first request, whose inputs are copies (`request_of`), as the room is
-    built later, after its caller may have changed or reused them."""
+def _failed(
+    request: Request, error: ConstraintError, run: Run | None
+) -> ConstraintError | None:
+    """``error``, which a request of the lowering that ``run`` handed the
+    program raised with plain values, its conflict and what the room's
+    request reads of its failure (``orders``, ``crossings``), as ``lower``,
+    their caller, raises it: with the room between the native rows that the
+    constraints need, a function of that request (`RoomRequest`), handed
+    the program by the same ``run``, so at the same limits, called when the
+    room is first asked for (`room_of`), and where the request lets gaps
+    widen (``widen``), led by what can't hold whatever the gaps
+    (``whatever_the_gaps``), naming the limits that ``error``'s result named
+    (`limits_of`). None where ``lower`` raises ``error`` as it is: where it
+    has no conflict, the rows aren't native, or the lowering failed before
+    it made its constraints, which ``crossings`` None says. The room's
+    request holds the first request, whose inputs are copies
+    (`request_of`), as the room is built later, after its caller may have
+    changed or reused them."""
     native = request.placed.native_rows
     conflict, orders, crossings = error.conflict, error.orders, error.crossings
     if conflict is None or native is None or crossings is None:
@@ -421,10 +482,12 @@ def _failed(request: Request, error: ConstraintError) -> ConstraintError | None:
     found = partial(
         room_of,
         RoomRequest(request, conflict, tuple(orders), frozenset(crossings)),
+        run,
     )
     failed = ConstraintError.of(conflict, found).with_traceback(error.__traceback__)
     failed.orders = orders
     failed.crossings = crossings
+    failed = named_like(failed, error)
     if request.widen and native.any_free:
         failed = failed.whatever_the_gaps()
     return failed
@@ -449,47 +512,52 @@ def room(
     return needed_room(request_of(snapshot, graph, pins, objects))
 
 
-def first(request: Request) -> Drawn | Decision:
+def first(request: Request, run: Run | None = None) -> Drawn | Decision:
     """What the program gives of the first ``request`` (a
-    `LoweringRequest`'s ``first``): what it drew, or its decision where the
-    solve moves the native rows; its failure raised."""
+    `LoweringRequest`'s ``first``), handed it by ``run``, by `result_of`
+    where None: what it drew, with the limits that its result names
+    (``Drawn.limits``), or its decision where the solve moves the native
+    rows; its failure raised."""
     message = lowering_pb2.LoweringRequest(
         first=_held(lambda: messages.message_of(request))
     )
-    found = _lowered(message)
+    found = _lowered(message, run)
     if not isinstance(found, (Drawn, Decision)):
         raise ProgramError(f"the first request gave {_kind(found)}")
     return found
 
 
-def drawing(request: Drawing) -> Drawn:
-    """What the program draws of the drawing ``request`` (``drawing``); its
-    failure raised."""
+def drawing(request: Drawing, run: Run | None = None) -> Drawn:
+    """What the program draws of the drawing ``request`` (``drawing``),
+    handed it by ``run``, by `result_of` where None, with the limits that
+    its result names (``Drawn.limits``); its failure raised."""
     message = lowering_pb2.LoweringRequest(
         drawing=_held(lambda: messages.message_of(request))
     )
-    found = _lowered(message)
+    found = _lowered(message, run)
     if not isinstance(found, Drawn):
         raise ProgramError(f"the drawing request gave {_kind(found)}")
     return found
 
 
-def room_of(request: RoomRequest) -> Room | None:
+def room_of(request: RoomRequest, run: Run | None = None) -> Room | None:
     """The room of the failed lowering that ``request`` holds, as the
-    program finds it (``room``), or None; its failure raised."""
+    program finds it (``room``), handed it by ``run``, by `result_of` where
+    None, or None; its failure raised."""
     message = lowering_pb2.LoweringRequest(
         room=_held(lambda: messages.message_of(request))
     )
-    return _room(_lowered(message))
+    return _room(_lowered(message, run))
 
 
-def needed_room(request: Request) -> Room | None:
+def needed_room(request: Request, run: Run | None = None) -> Room | None:
     """The room that the first ``request`` needs, as the program finds it
-    (``needed_room``), or None; its failure raised."""
+    (``needed_room``), handed it by ``run``, by `result_of` where None, or
+    None; its failure raised."""
     message = lowering_pb2.LoweringRequest(
         needed_room=_held(lambda: messages.message_of(request))
     )
-    return _room(_lowered(message))
+    return _room(_lowered(message, run))
 
 
 def _held[M](encode: Callable[[], M]) -> M:
@@ -509,17 +577,24 @@ def _held[M](encode: Callable[[], M]) -> M:
 
 def result_of(request: lowering_pb2.LoweringRequest) -> lowering_pb2.Result:
     """The program's result of ``request``, run as a process of its own,
-    the request on its stdin and the result on its stdout. Where it writes
-    none: a request that it refuses as malformed is a LayoutError in its
-    words; its own I/O that failed, an OSError; anything else, a bug's
-    panic among them, a ProgramError with what it said. Bytes that don't
-    decode as a result are a ProgramError too."""
+    the request on its stdin and the result on its stdout, given no flag,
+    so at a build's limits (`result_of_ran`)."""
     ran = subprocess.run(
-        [_program(), "-", "-"],
+        [program(), "-", "-"],
         input=request.SerializeToString(),
         capture_output=True,
         check=False,
     )
+    return result_of_ran(ran)
+
+
+def result_of_ran(ran: subprocess.CompletedProcess[bytes]) -> lowering_pb2.Result:
+    """The program's result as its run, ``ran``, ended: its stdout. Where
+    it wrote none: a request that it refused as malformed is a LayoutError
+    in its words; its own I/O that failed, an OSError; anything else, a
+    bug's panic among them, a ProgramError with what it said, as a wrong
+    command line (exit 2). Bytes that don't decode as a result are a
+    ProgramError too."""
     said = ran.stderr.decode(errors="replace").removesuffix("\n")
     if ran.returncode < 0:
         raise ProgramError(
@@ -540,6 +615,11 @@ def result_of(request: lowering_pb2.LoweringRequest) -> lowering_pb2.Result:
         raise ProgramError(
             f"the lowering wrote a result that doesn't decode: {error}"
         ) from None
+
+
+def program() -> str:
+    """The lowering's program's path, in the runfiles."""
+    return _program()
 
 
 @functools.cache
@@ -563,31 +643,47 @@ def _signal(number: int) -> str:
         return f"signal {number}"
 
 
-def _lowered(request: lowering_pb2.LoweringRequest) -> Drawn | Decision | Room | None:
-    """What the program's result of ``request`` holds, its failure raised
-    as the lowering raised it; a ProgramError where the result is none
-    that its messages hold, which the conversion refuses or of no kind."""
-    result = result_of(request)
+def _lowered(
+    request: lowering_pb2.LoweringRequest, run: Run | None
+) -> Drawn | Decision | Room | None:
+    """What the program's result of ``request``, handed it by ``run``, by
+    `result_of` where None, holds, a drawing with the limits that the result
+    names (``Drawn.limits``), its failure raised as the lowering raised it,
+    naming them (`limits_of`); a ProgramError where the result is none that
+    its messages hold, which the conversion refuses or of no kind, or one
+    that names no limits."""
+    # `result_of` looked up as it is called, as a test or a recorder of the
+    # requests stands in for it there (recording.py).
+    result = (run or result_of)(request)
     which = result.WhichOneof("result")
+    found: Drawn | Decision | Room | None = None
+    failure: ValueError | None = None
+    # Read in the message's order, as the messages refuse the first that
+    # they meet: what the result holds, then its limits.
     try:
         if which == "drawn":
-            return messages.drawn_of_message(result.drawn)
-        if which == "decision":
-            return messages.decision_of_message(result.decision)
-        if which == "room":
-            return messages.room_of_message(result.room)
-        if which == "no_room":
-            return None
-        if which != "failure":
+            found = messages.drawn_of_message(result.drawn)
+        elif which == "decision":
+            found = messages.decision_of_message(result.decision)
+        elif which == "room":
+            found = messages.room_of_message(result.room)
+        elif which == "failure":
+            failure = messages.error_of_message(result.failure)
+        elif which != "no_room":
             raise ProgramError("the lowering wrote a result of no kind")
-        failure = messages.error_of_message(result.failure)
+        named = messages.result_limits(result)
     except ValueError as error:
         raise ProgramError(
             f"the lowering wrote a result that its messages refuse: {error}"
         ) from None
-    # The lowering's own failure, of its own class, apart from what the
-    # program's result can't hold.
-    raise failure
+    if failure is not None:
+        # The lowering's own failure, of its own class, apart from what the
+        # program's result can't hold, naming the limits that it met it at.
+        name_limits(failure, named)
+        raise failure
+    if isinstance(found, Drawn):
+        return replace(found, limits=named)
+    return found
 
 
 def _room(found: Drawn | Decision | Room | None) -> Room | None:

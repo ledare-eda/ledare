@@ -4,7 +4,9 @@ first request's decision (`Decision`), and the data that they carry: a
 choice of vias' cuts (`CutChoice`) and its ways (`way`, `every_way`), the
 arrays' rule's selection (`Clusters`), the shapes that cross a matched band
 (`Crossing`, `Band`) and what its discovery problem found (`Discovery`);
-and the 64 bits in which a message holds a whole number (`in_64_bits`). The
+the limits that a request was solved at, which every result names
+(`Limits`); and the 64 bits in which a message holds a whole number
+(`in_64_bits`). The
 lowering is the Rust program `lower` (results.rs holds these in Rust), which
 ``routing.lowered`` runs; what a lowering drew in its caller's types
 (`DrawnGraph`) is the caller's."""
@@ -33,6 +35,23 @@ def in_64_bits(value: int) -> bool:
     number (lowering.proto), as the lowering holds a difference, a bound or
     a coefficient of its solve."""
     return -_MOST - 1 <= value <= _MOST
+
+
+@dataclass(frozen=True)
+class Limits:
+    """The limits that a request of the lowering was solved at, which every
+    result of its program names (lowering.proto's `Limits`; decisions/
+    authored_routing.md, "Budget the metric solve's work in CP-SAT's
+    deterministic time and its conflicts, ..."): the deterministic time, in
+    CP-SAT's units, and the conflicts that one solve may take (``work``,
+    ``conflicts``), and the deterministic time that a metric's solves may
+    take in all (``budget``). A build's are 10, 100,000 and 110; only a tool
+    that a designer runs asks for others (routing/tool_limits.py), so that
+    its result is never taken for a build's."""
+
+    work: float
+    conflicts: int
+    budget: float
 
 
 @dataclass(frozen=True)
@@ -179,7 +198,12 @@ class Drawn:
     chose; the vias that statements of single or of two cuts name that its
     graph held, with the cuts that the single ones drew; the statements of
     orders whose two objects it held; and what its discovery problem found
-    (`Discovery`)."""
+    (`Discovery`). And the limits that the request was solved at, which the
+    program's result names beside the drawing (`Result.limits`), and which
+    the caller's side sets (``lowered.drawing``): None where no result gave
+    the record, as one decoded from a drawing's message alone, which holds
+    none. They are of the solve, not of what it drew, so two drawings alike
+    compare equal whatever their limits."""
 
     points: tuple[tuple[str, int, int], ...]
     shapes: tuple[tuple[str, Shape], ...]
@@ -198,6 +222,7 @@ class Drawn:
     named_cuts: tuple[NamedCut, ...] = ()
     orders_found: tuple[Ordered, ...] = ()
     discovery: Discovery = field(default_factory=Discovery)
+    limits: Limits | None = field(default=None, compare=False)
 
 
 @dataclass(frozen=True)

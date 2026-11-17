@@ -1,11 +1,13 @@
 """The lowering's requests and its results as messages (lowering.proto),
 both ways: `message_of` a first request (`Request`), a drawing request
 (`Drawing`), a decision (`Decision`), the room's request (`RoomRequest`), a
-conflict (`Conflict`), a room (`Room`) or what a drawing drew (`Drawn`),
-and `request_of_message`, `drawing_of_message`, `decision_of_message`,
-`room_request_of_message`, `conflict_of_message`, `room_of_message` and
-`drawn_of_message`, each `message_of`'s inverse; and `failure_of` a failure
-that a request raised (`Failure`), whose inverse is `error_of_message`
+conflict (`Conflict`), a room (`Room`), what a drawing drew (`Drawn`) or the
+limits that a result names (`Limits`), and `request_of_message`,
+`drawing_of_message`, `decision_of_message`, `room_request_of_message`,
+`conflict_of_message`, `room_of_message`, `drawn_of_message` and
+`limits_of_message`, each `message_of`'s inverse, with `result_limits`, a
+program's result's limits; and `failure_of` a failure that a request raised
+(`Failure`), whose inverse is `error_of_message`
 (ic/ledare/docs/proposals/lowering.md, "The messages and the program"). A
 message holds every value of its record: the PDK's descriptor and the
 schematic's module as copies of their messages; the statements, the graph,
@@ -45,7 +47,8 @@ cached properties that the message holds for its readers); a drawing's kept
 statement that is no spacing, width or statement of the same metal, or an
 order chosen or found that is no order; a failure whose kind, or an
 unproven's lacking, is unset; a conflict's failure that holds neither its
-kind nor a conflict, which its text would read; a conflict whose text can't
+kind nor a conflict, which its text would read; a program's result that
+names no limits; a conflict whose text can't
 be written, a failure's that its text describes or a room's that a text
 describes (`_check_text`): its factors' excess past a float's range in um,
 or a choice's binary that it numbers without its option's number; and an
@@ -135,6 +138,7 @@ from ic.ledare.layout.routing.lowering.results import (
     Drawn,
     Found,
     Lack,
+    Limits,
     Unproven,
     band_unheld,
     every_way,
@@ -269,8 +273,19 @@ def message_of(value: Room) -> lowering_pb2.Room: ...
 def message_of(value: Drawn) -> lowering_pb2.Drawn: ...
 
 
+@overload
+def message_of(value: Limits) -> lowering_pb2.Limits: ...
+
+
 def message_of(
-    value: Request | Drawing | Decision | RoomRequest | Conflict | Room | Drawn,
+    value: Request
+    | Drawing
+    | Decision
+    | RoomRequest
+    | Conflict
+    | Room
+    | Drawn
+    | Limits,
 ) -> (
     lowering_pb2.Request
     | lowering_pb2.Drawing
@@ -279,6 +294,7 @@ def message_of(
     | lowering_pb2.Conflict
     | lowering_pb2.Room
     | lowering_pb2.Drawn
+    | lowering_pb2.Limits
 ):
     """``value`` as its message, every field, its mappings' entries in
     their order and its sets' members sorted. A word that its enum doesn't
@@ -296,6 +312,10 @@ def message_of(
         return _room_message(value)
     if isinstance(value, Drawn):
         return _drawn_message(value)
+    if isinstance(value, Limits):
+        return lowering_pb2.Limits(
+            work=value.work, conflicts=value.conflicts, budget=value.budget
+        )
     return _decision_message(value)
 
 
@@ -336,6 +356,18 @@ def drawn_of_message(message: lowering_pb2.Drawn) -> Drawn:
     """What a drawing drew that ``message`` holds, refused as the module
     says."""
     return _drawn_of(message, "drawn")
+
+
+def limits_of_message(message: lowering_pb2.Limits) -> Limits:
+    """The limits that ``message`` holds."""
+    return Limits(message.work, message.conflicts, message.budget)
+
+
+def result_limits(result: lowering_pb2.Result) -> Limits:
+    """The limits that the program's ``result`` names, which it names on
+    every result; refused where it names none."""
+    required(result, "limits", "result")
+    return limits_of_message(result.limits)
 
 
 def failure_of(error: Exception) -> lowering_pb2.Failure:

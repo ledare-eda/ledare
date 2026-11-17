@@ -23,6 +23,7 @@ from unittest import mock
 
 from ic.ledare.layout.layout import Layout, Snapshot
 from ic.ledare.layout.routing import lowered
+from ic.ledare.layout.routing.lowered import Run
 from ic.ledare.layout.routing.lowering.request import Request
 from ic.ledare.layout.routing.lowering.results import Decision, Drawn
 from ic.ledare.layout.routing.pictures import fixture_goldens
@@ -67,11 +68,11 @@ def first_gaps() -> Iterator[list[Gaps]]:
     found: list[Gaps] = []
     first = lowered.first
 
-    def asked(request: Request) -> Drawn | Decision:
+    def asked(request: Request, run: Run | None = None) -> Drawn | Decision:
         native = request.placed.native_rows
         if not found and native is not None:
             found.append(placed(native))
-        return first(request)
+        return first(request, run)
 
     with mock.patch.object(lowered, "first", asked):
         yield found

@@ -9,15 +9,16 @@
 // solve whose result puts such a column beyond half the box is a fault of the
 // model, as no coordinate of a layout comes near it. Every solve runs on one
 // worker, with presolve but without its dual reductions, within work limits
-// that are the same on every machine; an optimum counts only where CP-SAT's
-// integer bound equals it exactly, and its point is checked against every row
-// in exact integers.
+// that are the same on every machine, a call's own (SolveLimits); an optimum
+// counts only where CP-SAT's integer bound equals it exactly, and its point is
+// checked against every row in exact integers.
 
 #ifndef IC_LEDARE_LAYOUT_ROUTING_LOWERING_CPSAT_H_
 #define IC_LEDARE_LAYOUT_ROUTING_LOWERING_CPSAT_H_
 
 #include <cstdint>
 #include <limits>
+#include <optional>
 #include <vector>
 
 #include "absl/status/statusor.h"
@@ -33,14 +34,26 @@ inline constexpr int64_t kNoUpper = std::numeric_limits<int64_t>::max();
 // in grid units: 2^31, 2.1 m at 1 nm.
 inline constexpr int64_t kBox = int64_t{1} << 31;
 
-// The most deterministic time, in CP-SAT's units, that one solve may take.
+// The most deterministic time, in CP-SAT's units, that one solve may take, a
+// build's (SolveLimits).
 inline constexpr double kWorkLimit = 10.0;
 
-// The most conflicts that one solve may take: a deterministic backstop, as
-// CP-SAT's deterministic time can misaccount, as it did where a search without
-// presolve climbed a free column's domain one value per conflict
+// The most conflicts that one solve may take, a build's: a deterministic
+// backstop, as CP-SAT's deterministic time can misaccount, as it did where a
+// search without presolve climbed a free column's domain one value per conflict
 // (third_party/ortools/README.md).
 inline constexpr int64_t kConflictLimit = 100'000;
+
+// The most that one solve of a call may take: deterministic time, in CP-SAT's
+// units, positive and finite, and conflicts, positive
+// (decisions/authored_routing.md, "Budget the metric solve's work in CP-SAT's
+// deterministic time and its conflicts, ..."). A build's are the defaults; a
+// tool that a designer runs may give others, through the lowering's program
+// (lower.rs's flags).
+struct SolveLimits {
+  double work = kWorkLimit;
+  int64_t conflicts = kConflictLimit;
+};
 
 // Rows of integer linear constraints in compressed sparse rows: row r has the
 // coefficients `coefficients[starts[r]..starts[r + 1])` on the columns
@@ -75,7 +88,8 @@ enum class Outcome {
   // A solve's result, a tie or a column of an objective, without bounds of its
   // own lies beyond half the box: nothing anchors it.
   kUnanchored,
-  // A solve reached kWorkLimit or kConflictLimit before it proved either.
+  // A solve reached its SolveLimits' work or conflicts before it proved
+  // either.
   kWorkLimit,
   // The budget ran out before or during a solve.
   kBudget,
@@ -92,14 +106,14 @@ struct Solution {
 };
 
 // Minimizes `objective` over `rows`, from `hint`, one value per column where
-// given (empty where not), within `budget` of deterministic time: the minimum
-// over the box, never unbounded. Returns
-// InvalidArgument where the arrays disagree or the box could overflow a row,
-// and Internal where CP-SAT's point breaks a row or its bound doesn't prove
-// its optimum.
+// given (empty where not), within `budget` of deterministic time and `limits`:
+// the minimum over the box, never unbounded. Returns InvalidArgument where a
+// limit isn't positive (and finite), the arrays disagree or the box could
+// overflow a row, and Internal where CP-SAT's point breaks a row or its bound
+// doesn't prove its optimum.
 absl::StatusOr<Solution> Minimize(const Rows& rows, const Objective& objective,
-                                  absl::Span<const int64_t> hint,
-                                  double budget);
+                                  absl::Span<const int64_t> hint, double budget,
+                                  const SolveLimits& limits);
 
 // A metric solve's levels (IntegerMetric.solve): objectives minimized in turn,
 // each optimum then held, and then the columns that break the ties, each at
@@ -141,13 +155,14 @@ struct Solved {
   int solves = 0;
 };
 
-// Solves `levels` over `rows` within `budget` of deterministic time: the first
-// objective from nothing, and each level after it from the point before it,
-// over the columns that the rows and the levels before it leave open. Returns
-// InvalidArgument and Internal as Minimize does, and Internal where a level's
-// optimum is worse than the point that it started from.
+// Solves `levels` over `rows` within `budget` of deterministic time, each solve
+// within `limits`: the first objective from nothing, and each level after it
+// from the point before it, over the columns that the rows and the levels
+// before it leave open. Returns InvalidArgument and Internal as Minimize does,
+// and Internal where a level's optimum is worse than the point that it started
+// from.
 absl::StatusOr<Solved> Solve(const Rows& rows, const Levels& levels,
-                             double budget);
+                             double budget, const SolveLimits& limits);
 
 struct Conflict {
   // kInfeasible where `rows` can't all hold, each of them needed; kOptimal
@@ -166,10 +181,20 @@ struct Conflict {
 // of the groups of rows that share columns, the smallest that can't hold by
 // itself, then the rows that CP-SAT's assumptions single out of it, then a
 // deletion filter, which keeps what it can't drop in the order that it tries
-// them, all within `budget` of deterministic time. Every solve of it enforces
-// each row by a literal that the solve assumes. Returns InvalidArgument and
-// Internal as Minimize does, and InvalidArgument for a row without terms.
-absl::StatusOr<Conflict> Narrow(const Rows& rows, double budget);
+// them, all within `budget` of deterministic time, each solve within `limits`.
+// Every solve of it enforces each row by a literal that the solve assumes.
+// Returns InvalidArgument and Internal as Minimize does, and InvalidArgument
+// for a row without terms.
+absl::StatusOr<Conflict> Narrow(const Rows& rows, double budget,
+                                const SolveLimits& limits);
+
+// The deterministic time and the conflicts that CP-SAT's parameters give a
+// solve within `limits` with `spent` of `budget` gone, as Minimize, Solve and
+// Narrow set them, read back from the parameters themselves; none where the
+// budget is gone. A seam for the tests, which hold a call's limits to be what
+// CP-SAT is given, a tool's above a build's too.
+std::optional<SolveLimits> SolveParametersOf(double budget, double spent,
+                                             const SolveLimits& limits);
 
 }  // namespace ledare::routing
 

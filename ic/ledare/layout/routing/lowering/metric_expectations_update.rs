@@ -16,7 +16,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use buffa::Message;
-use cpsat::{Objective, Outcome, Rows, minimize, narrow};
+use cpsat::{Objective, Outcome, Rows, SolveLimits, minimize, narrow};
 use metric_corpus_rust_proto::ledare::routing::MetricCorpus;
 use sha2::{Digest, Sha256};
 
@@ -87,7 +87,7 @@ fn calls(corpus: &MetricCorpus) -> Vec<Call> {
             costs: &model.costs,
         };
         let at = format!("{} {}", model.layout, model.number);
-        let solution = minimize(&rows, &objective, &model.hint, 20.0)
+        let solution = minimize(&rows, &objective, &model.hint, 20.0, SolveLimits::DEFAULT)
             .unwrap_or_else(|fault| panic!("{at}: {fault}"));
         found.push(Call {
             layout: model.layout.clone(),
@@ -101,7 +101,8 @@ fn calls(corpus: &MetricCorpus) -> Vec<Call> {
             rows: Vec::new(),
             solves: 0,
         });
-        let conflict = narrow(&rows, 20.0).unwrap_or_else(|fault| panic!("{at}: {fault}"));
+        let conflict = narrow(&rows, 20.0, SolveLimits::DEFAULT)
+            .unwrap_or_else(|fault| panic!("{at}: {fault}"));
         found.push(Call {
             layout: model.layout.clone(),
             number: model.number,

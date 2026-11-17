@@ -15,16 +15,17 @@ is discrete; ...", "The lowering decides every open choice inside one solve,
 ...", "The lowering is a pure function from data to data, ..."), and the
 [profile](#profile) orders the steps after it. Step 2 made the lowering pure, as
 "A pure function" below says, its loops unchanged and no layout moved. Decided
-here too: the solve's limits on its work, not its time ("Without a lockfile"), a
-lockfile only if a block needs it (step 7), and each kind's default, the solve's
-choice under the contract's objective ("Open choices"). The rest is decided as
-each step records it in decisions/authored_routing.md. Steps 9 to 11 were done
-before step 6: the lowering's input and result as protobuf messages, so that it
-could run as a program of its own, on an IR that its clients expand into alike
-("A program on a general IR"). After step 11 the lowering moved to Rust as that
-program ([done/lowering_in_rust.md](done/lowering_in_rust.md)), and step 6 comes
-after that swap, written once in Rust (lowering_in_rust.md's Decided, 12). Step
-12, the changes that the port deferred, is done.
+here too: the solve's limits on its work, not its time, a build's always and a
+tool's only by the program's flags ("Without a lockfile"), a lockfile only if a
+block needs it (step 7), and each kind's default, the solve's choice under the
+contract's objective ("Open choices"). The rest is decided as each step records
+it in decisions/authored_routing.md. Steps 9 to 11 were done before step 6: the
+lowering's input and result as protobuf messages, so that it could run as a
+program of its own, on an IR that its clients expand into alike ("A program on a
+general IR"). After step 11 the lowering moved to Rust as that program
+([done/lowering_in_rust.md](done/lowering_in_rust.md)), and step 6 comes after
+that swap, written once in Rust (lowering_in_rust.md's Decided, 12). Step 12,
+the changes that the port deferred, is done.
 
 The lowering (`ic/ledare/layout/routing/lowering/`) binds a routing graph, the
 IR that pictures and authored routing expand into, to placed geometry. This
@@ -509,7 +510,11 @@ deterministic time and conflicts, a solve's and a metric's ("Budget the metric
 solve's work in CP-SAT's deterministic time and its conflicts, ..."): a solve
 that reaches them fails, saying to state some choices, or to keep a lockfile
 where the block has one; Bazel's timeouts still stop a hang. A block whose solve
-is too slow states some choices or keeps a lockfile.
+is too slow states some choices or keeps a lockfile. A build always solves at
+these limits; a tool that a designer runs, as the search for a better track
+order, may give others as the program's flags, never in its request, and every
+result names the limits that it was solved at; the limits are one value, from
+the program's flags down to each solve.
 
 ## The lockfile
 

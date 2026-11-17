@@ -1,5 +1,7 @@
 //! The program's command line, its exit statuses and its writes: a wrong
-//! command line (2) and help (0); a request that it can't read (4), that
+//! command line (2), a limit that isn't one among them, and help (0); the
+//! limits that it lowers at, which every result names, a build's where no
+//! flag gives them; a request that it can't read (4), that
 //! doesn't decode, of no kind or that its conversion refuses (1), in the
 //! conversion's words, a path that isn't UTF-8 among them; one that draws
 //! (0), its result and its trace; a trace whose header or event can't be
@@ -44,6 +46,7 @@ fn the_command_line_is_read_as_lower_py_reads_its_own() {
         request: request.into(),
         result: result.into(),
         trace: trace.map(OsString::from),
+        limits: Limits::DEFAULT,
     };
     assert_eq!(asked(&args(&["-", "-"])), lower("-", "-", None));
     assert_eq!(
@@ -55,6 +58,18 @@ fn the_command_line_is_read_as_lower_py_reads_its_own() {
         lower("a", "b", Some("t"))
     );
     assert_eq!(asked(&args(&["--", "-x", "b"])), lower("-x", "b", None));
+    // A negative decimal, or anything with a space, is an argument, as
+    // argparse reads it where no option looks like one: a path, or an
+    // option's value; `-1e3` and `-x` are options.
+    assert_eq!(asked(&args(&["-1", "-0.5"])), lower("-1", "-0.5", None));
+    assert_eq!(
+        asked(&args(&["--trace", "-1", "a", "b"])),
+        lower("a", "b", Some("-1"))
+    );
+    assert_eq!(
+        asked(&args(&["--trace", "-x y", "a", "b"])),
+        lower("a", "b", Some("-x y"))
+    );
     assert_eq!(asked(&args(&["a", "-h"])), Asked::Help);
     for (wrong, why) in [
         (
@@ -67,12 +82,126 @@ fn the_command_line_is_read_as_lower_py_reads_its_own() {
         ),
         (&["a", "b", "c"][..], "unrecognized arguments: c"),
         (&["--tr=t", "a", "b"][..], "unrecognized arguments: --tr=t"),
+        (&["-1e3", "a", "b"][..], "unrecognized arguments: -1e3"),
+        (
+            &["a", "b", "--trace", "-x"][..],
+            "argument --trace: expected one argument",
+        ),
         (
             &["a", "b", "--trace"][..],
             "argument --trace: expected one argument",
         ),
     ] {
         assert_eq!(asked(&args(wrong)), Asked::Wrong(why.into()), "{wrong:?}");
+    }
+}
+
+#[test]
+fn the_limits_are_read_in_either_form_the_last_counting() {
+    // Each limit as `--name value` or `--name=value`, among the paths and
+    // `--trace`, before `--`; one given twice counts as given last, as
+    // argparse reads it, and one left out is a build's: 10 units and 100,000
+    // conflicts a solve and 110 units a metric
+    // (decisions/authored_routing.md, "Budget the metric solve's work ...").
+    // A limit below a build's is a limit too. After `--` a flag is a path.
+    let lower = |limits: Limits| Asked::Lower {
+        request: "a".into(),
+        result: "b".into(),
+        trace: None,
+        limits,
+    };
+    assert_eq!(
+        asked(&args(&[
+            "--work-limit",
+            "20",
+            "a",
+            "--conflict-limit=200000",
+            "b",
+            "--budget",
+            "220",
+        ])),
+        lower(Limits {
+            work: 20.0,
+            conflicts: 200_000,
+            budget: 220.0,
+        })
+    );
+    assert_eq!(
+        asked(&args(&["--work-limit=20", "--work-limit=0.5", "a", "b"])),
+        lower(Limits {
+            work: 0.5,
+            ..Limits::DEFAULT
+        })
+    );
+    assert_eq!(
+        asked(&args(&["--budget=1e3", "a", "b"])),
+        lower(Limits {
+            budget: 1000.0,
+            ..Limits::DEFAULT
+        })
+    );
+    assert_eq!(
+        asked(&args(&["--", "--budget=1", "b"])),
+        Asked::Lower {
+            request: "--budget=1".into(),
+            result: "b".into(),
+            trace: None,
+            limits: Limits::DEFAULT,
+        }
+    );
+}
+
+#[test]
+fn a_limit_that_isnt_one_is_a_wrong_command_line() {
+    // A work limit or a budget is a positive, finite double, and a conflict
+    // limit a whole number from 1 to 2^63 - 1, CP-SAT's parameter: 0, a
+    // negative, a word, an infinity, a NaN, a fraction of conflicts and a
+    // number past 64 bits are refused, each in words that name the flag
+    // and quote the value; a flag without its value (at the end, or before
+    // another option) expects one. Each is exit 2, its usage first.
+    let units = |flag: &str, value: &str| {
+        format!("argument {flag}: '{value}' is not a positive, finite double")
+    };
+    let whole = |value: &str| {
+        format!(
+            "argument --conflict-limit: '{value}' is not a whole number from 1 to \
+             9223372036854775807"
+        )
+    };
+    let mut cases: Vec<(Vec<String>, String)> = Vec::new();
+    for flag in ["--work-limit", "--budget"] {
+        for value in ["0", "-1", "ten", "inf", "nan", "1e400", ""] {
+            cases.push((vec![format!("{flag}={value}")], units(flag, value)));
+        }
+        // A separated negative decimal is the flag's value, as argparse
+        // reads it, and refused as `--flag=-1` is; `-1e3` is no decimal,
+        // and so taken for an option, which leaves the flag without one.
+        cases.push((vec![flag.into(), "-1".into()], units(flag, "-1")));
+        cases.push((vec![flag.into(), "-0.5".into()], units(flag, "-0.5")));
+        cases.push((
+            vec![flag.into(), "-1e3".into()],
+            format!("argument {flag}: expected one argument"),
+        ));
+    }
+    for value in ["0", "-5", "1.5", "1e3", "9223372036854775808"] {
+        cases.push((vec![format!("--conflict-limit={value}")], whole(value)));
+    }
+    cases.push((vec!["--conflict-limit".into(), "-5".into()], whole("-5")));
+    cases.push((
+        vec!["--conflict-limit".into()],
+        "argument --conflict-limit: expected one argument".into(),
+    ));
+    let here = directory("limits");
+    for (flags, why) in cases {
+        let mut argv: Vec<&str> = vec!["-", "-"];
+        argv.extend(flags.iter().map(String::as_str));
+        assert_eq!(asked(&args(&argv)), Asked::Wrong(why.clone()), "{flags:?}");
+        let (status, out, err) = ran(&argv, &here, b"");
+        assert_eq!(
+            (status, out.len(), err),
+            (2, 0, format!("{USAGE_LINES}\nlower: error: {why}\n")),
+            "{flags:?}"
+        );
     }
 }
 
@@ -218,6 +347,35 @@ fn wire_request() -> lowering::Request {
     m
 }
 
+/// The wire request (`wire_request`) with its wire run from pin p up to the
+/// cell's top edge, which a boundary ends it at, rather than to q, and
+/// exported there: the edge's reach is the cell's extent, which the metric
+/// solves.
+fn reaching_request() -> lowering::Request {
+    use graph_rust_proto::ledare::routing::__buffa::oneof::node::Kind as NodeKind;
+    use graph_rust_proto::ledare::routing::{Boundary, Export, Node, boundary};
+    let mut m = wire_request();
+    m.pins.truncate(1);
+    let graph = m.graph.get_or_insert_default();
+    graph.nodes.truncate(1);
+    graph.nodes.push(Node {
+        kind: Some(NodeKind::Boundary(Box::new(Boundary {
+            name: "edge".into(),
+            layer: "m1".into(),
+            side: buffa::EnumValue::from(boundary::Side::TOP),
+            ..Default::default()
+        }))),
+        ..Default::default()
+    });
+    graph.segments[0].end = "edge".into();
+    graph.exports.push(Export {
+        net: "x".into(),
+        segment: "wire".into(),
+        ..Default::default()
+    });
+    m
+}
+
 #[test]
 fn a_request_that_draws_is_0_with_the_wire_and_its_trace() {
     // A wire between two pins (`wire_request`), whose decide pass draws:
@@ -277,6 +435,116 @@ fn a_request_that_draws_is_0_with_the_wire_and_its_trace() {
     let trace = Trace::decode_from_slice(&written).expect("a trace");
     assert_eq!(trace.entry, "first");
     assert!(!trace.events.is_empty());
+}
+
+/// The limits that `result` names, as the program wrote them.
+fn named(result: &lowering::Result) -> (f64, i64, f64) {
+    let limits = result.limits.as_option().expect("the result's limits");
+    (limits.work, limits.conflicts, limits.budget)
+}
+
+#[test]
+fn a_result_names_the_limits_that_it_was_solved_at() {
+    // The wire (`wire_request`), drawn at a build's limits where no flag
+    // gives them, 10 units and 100,000 conflicts a solve and 110 units a
+    // metric (decisions/authored_routing.md, "Budget the metric solve's
+    // work ..."), which its result names; and at raised ones, 20 units,
+    // 200,000 conflicts and 220 units, which it names, the same points
+    // drawn, as its solves take a sliver of either. A failure names them
+    // too: the ruleless request's, refused before any solve.
+    let here = directory("named");
+    let wire = lowering::LoweringRequest {
+        request: Some(Kind::First(Box::new(wire_request()))),
+        ..Default::default()
+    }
+    .encode_to_vec();
+    let points = |result: &lowering::Result| {
+        let Some(Given::Drawn(drawn)) = &result.result else {
+            panic!("a drawing: {result:?}");
+        };
+        drawn
+            .points
+            .iter()
+            .map(|p| (p.name.clone(), p.x, p.y))
+            .collect::<Vec<_>>()
+    };
+    let raised = [
+        "--work-limit=20",
+        "--conflict-limit=200000",
+        "--budget=220",
+        "-",
+        "-",
+    ];
+    let (status, out, err) = ran(&["-", "-"], &here, &wire);
+    assert_eq!((status, err.as_str()), (0, ""));
+    let built = lowering::Result::decode_from_slice(&out).expect("a result");
+    assert_eq!(named(&built), (10.0, 100_000, 110.0));
+    let (status, out, err) = ran(&raised, &here, &wire);
+    assert_eq!((status, err.as_str()), (0, ""));
+    let tools = lowering::Result::decode_from_slice(&out).expect("a result");
+    assert_eq!(named(&tools), (20.0, 200_000, 220.0));
+    assert_eq!(points(&tools), points(&built));
+    let ruleless = lowering::LoweringRequest {
+        request: Some(Kind::First(Box::new(ruleless()))),
+        ..Default::default()
+    }
+    .encode_to_vec();
+    let (status, out, _) = ran(&raised, &here, &ruleless);
+    assert_eq!(status, 0);
+    let failed = lowering::Result::decode_from_slice(&out).expect("a result");
+    assert!(matches!(failed.result, Some(Given::Failure(_))));
+    assert_eq!(named(&failed), (20.0, 200_000, 220.0));
+}
+
+#[test]
+fn the_flags_hold_the_requests_solves_to_their_limits() {
+    // The wire run to the cell's edge (`reaching_request`), whose solves
+    // are the metric's, which it draws at a build's limits; at a budget of
+    // 1e-9 units, a nanosecond of CP-SAT's reckoning of its work, less than
+    // loading a model takes (cpsat_tests'
+    // `each_call_stops_at_its_own_work_limit`), its first solve runs out of
+    // the budget, below a build's work limit, and the failure names the
+    // budget at its value, the shortest decimal that reads back as it; at a
+    // work limit of 1e-9 and a build's budget, the first solve meets its
+    // work limit, named so. A program that lowered at a build's limits
+    // whatever its flags would draw the wire.
+    let here = directory("held");
+    let wire = lowering::LoweringRequest {
+        request: Some(Kind::First(Box::new(reaching_request()))),
+        ..Default::default()
+    }
+    .encode_to_vec();
+    let (status, out, err) = ran(&["-", "-"], &here, &wire);
+    assert_eq!((status, err.as_str()), (0, ""));
+    let built = lowering::Result::decode_from_slice(&out).expect("a result");
+    assert!(matches!(built.result, Some(Given::Drawn(_))), "{built:?}");
+    let limit = |flag: &str| {
+        let (status, out, err) = ran(&[flag, "-", "-"], &here, &wire);
+        assert_eq!((status, err.as_str()), (0, ""), "{flag}");
+        let result = lowering::Result::decode_from_slice(&out).expect("a result");
+        let Some(Given::Failure(failure)) = &result.result else {
+            panic!("{flag}: a failure: {result:?}");
+        };
+        let Some(lowering::__buffa::oneof::failure::Failure::WorkLimit(limit)) = &failure.failure
+        else {
+            panic!("{flag}: a work limit: {failure:?}");
+        };
+        (limit.out_of_budget, limit.text.clone())
+    };
+    assert_eq!(
+        limit("--budget=1e-9"),
+        (
+            true,
+            "the metric solve exceeded its budget of 0.000000001 of CP-SAT's deterministic units"
+                .into()
+        )
+    );
+    let (out_of_budget, text) = limit("--work-limit=1e-9");
+    assert!(!out_of_budget);
+    assert!(
+        text.contains(" reached its work limit, 0.000000001 of CP-SAT's deterministic units: "),
+        "{text}"
+    );
 }
 
 // Linux x86-64's rlimit and RLIMIT_FSIZE (sys/resource.h), the one platform
@@ -410,12 +678,14 @@ fn trace_write_fails(name: &str, first: lowering::Request, limit: u64) -> Vec<u8
 
 #[test]
 fn a_result_whose_write_fails_partway_is_4_and_leaves_the_last() {
-    // The ruleless request's result, its rules' failure, is 44 bytes:
+    // The ruleless request's result, its rules' failure, is 68 bytes:
     // Result's `failure` (field 5) holds Failure's `invalid` (7), which
     // holds its `kind`, TECH_ERROR (2), a tag and a byte, and its `text`,
     // "toy's descriptor has no layout rules", a tag, a length and 36
     // bytes, 40 in all; each message around it adds a tag and a one-byte
-    // length, 42 and then 44.
+    // length, 42 and then 44. Its `limits` (6), a build's, hold two doubles,
+    // a tag and 8 bytes each, and 100,000 conflicts, a tag and a varint of
+    // 17 bits in 3 bytes, 22 in all, and a tag and a one-byte length, 24.
     let request = lowering::LoweringRequest {
         request: Some(Kind::First(Box::new(ruleless()))),
         ..Default::default()
@@ -423,10 +693,10 @@ fn a_result_whose_write_fails_partway_is_4_and_leaves_the_last() {
     .encode_to_vec();
     let here = directory("result_cut_short");
     let (status, whole, err) = ran(&["-", "-"], &here, &request);
-    assert_eq!((status, whole.len(), err.as_str()), (0, 44, ""));
+    assert_eq!((status, whole.len(), err.as_str()), (0, 68, ""));
     // Under a limit of 32 bytes, which nothing else that the program
     // writes meets (its request comes on stdin, and it writes no trace),
-    // the temporary's first write takes 32 of the 44 bytes and the next,
+    // the temporary's first write takes 32 of the 68 bytes and the next,
     // at the limit, fails with EFBIG (27), SIGXFSZ ignored: the result's
     // write fails partway, a part of it written. The program says so and
     // exits 4, and removes the temporary rather than putting its part in

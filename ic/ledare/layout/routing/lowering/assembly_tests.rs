@@ -366,7 +366,9 @@ fn cut_statement(m: &mut SmallRequest, names: &[&str], way: Way) {
 }
 
 fn draw_small(m: &SmallRequest) -> results::Drawn {
-    match passes::first(&request(m), &mut traces::Untraced).expect("a small drawing") {
+    match passes::first(&request(m), metric::Limits::DEFAULT, &mut traces::Untraced)
+        .expect("a small drawing")
+    {
         passes::Lowered::Drawn(drawn) => *drawn,
         other => panic!("no rows need moving: {other:?}"),
     }

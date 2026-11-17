@@ -2040,6 +2040,7 @@ impl metric::Solver for Overclaim {
         objective: &cpsat::Objective<'_>,
         hint: &[i64],
         budget: f64,
+        limits: cpsat::SolveLimits,
     ) -> Result<cpsat::Solution, cpsat::Fault> {
         let costs: Vec<_> = objective.costs.iter().map(|c| -c).collect();
         let mut answer = cpsat::minimize(
@@ -2050,6 +2051,7 @@ impl metric::Solver for Overclaim {
             },
             hint,
             budget,
+            limits,
         )?;
         answer.objective = -answer.objective;
         Ok(answer)
@@ -2059,15 +2061,17 @@ impl metric::Solver for Overclaim {
         rows: &cpsat::Rows<'_>,
         levels: &cpsat::Levels<'_>,
         budget: f64,
+        limits: cpsat::SolveLimits,
     ) -> Result<cpsat::Solved, cpsat::Fault> {
-        cpsat::solve(rows, levels, budget)
+        cpsat::solve(rows, levels, budget, limits)
     }
     fn narrow(
         &mut self,
         rows: &cpsat::Rows<'_>,
         budget: f64,
+        limits: cpsat::SolveLimits,
     ) -> Result<cpsat::Conflict, cpsat::Fault> {
-        cpsat::narrow(rows, budget)
+        cpsat::narrow(rows, budget, limits)
     }
 }
 

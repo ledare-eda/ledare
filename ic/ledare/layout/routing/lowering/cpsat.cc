@@ -1,6 +1,7 @@
 #include "ic/ledare/layout/routing/lowering/cpsat.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <deque>
 #include <optional>
@@ -111,6 +112,21 @@ absl::Status CheckStarts(absl::Span<const int64_t> starts, size_t terms) {
     if (starts[i] < starts[i - 1]) {
       return absl::InvalidArgumentError("the starts decrease");
     }
+  }
+  return absl::OkStatus();
+}
+
+// Refuses limits that bound no solve: a deterministic time that isn't positive
+// and finite, which CP-SAT would refuse as a parameter or read as no limit, or
+// conflicts that aren't positive.
+absl::Status CheckLimits(const SolveLimits& limits) {
+  if (!(limits.work > 0) || !std::isfinite(limits.work)) {
+    return absl::InvalidArgumentError(absl::StrCat(
+        "the work limit ", limits.work, " isn't positive and finite"));
+  }
+  if (limits.conflicts <= 0) {
+    return absl::InvalidArgumentError(absl::StrCat(
+        "the conflict limit ", limits.conflicts, " isn't positive"));
   }
   return absl::OkStatus();
 }
@@ -265,10 +281,10 @@ Built Build(absl::Span<const Row> rows, const Rows& bounds,
 // which Bazel sets for every test), which would take a test's solves down other
 // paths than the layout actions'. SIGINT is left to the process, so that a
 // timeout that stops it does.
-SatParameters Parameters(double limit) {
+SatParameters Parameters(const SolveLimits& limit) {
   SatParameters parameters;
   parameters.set_catch_sigint_signal(false);
-  parameters.set_max_number_of_conflicts(kConflictLimit);
+  parameters.set_max_number_of_conflicts(limit.conflicts);
   parameters.set_num_workers(1);
   parameters.set_random_seed(1);
   parameters.set_permute_variable_randomly(false);
@@ -281,24 +297,31 @@ SatParameters Parameters(double limit) {
   // An optimum is one that CP-SAT's bound proves exactly: no gap is allowed.
   parameters.set_absolute_gap_limit(0);
   parameters.set_relative_gap_limit(0);
-  parameters.set_max_deterministic_time(limit);
+  parameters.set_max_deterministic_time(limit.work);
   parameters.set_log_search_progress(false);
   return parameters;
 }
 
-// The deterministic time that a solve may take, of `budget` with `spent` of it
-// gone; none where it is gone.
-std::optional<double> Limit(double budget, double spent) {
+// What a solve that `limits` bound may take, of `budget` with `spent` of it
+// gone: their deterministic time, or what is left of the budget where that is
+// less, and their conflicts; none where the budget is gone.
+std::optional<SolveLimits> Limit(double budget, double spent,
+                                 const SolveLimits& limits) {
   const double left = budget - spent;
   if (left <= 0) return std::nullopt;
-  return std::min(kWorkLimit, left);
+  return SolveLimits{.work = std::min(limits.work, left),
+                     .conflicts = limits.conflicts};
 }
 
-// The work limits or the budget, whichever stopped a solve that `limit`
-// bounded, with its `conflicts`.
-Outcome Stopped(double limit, int64_t conflicts) {
-  return limit < kWorkLimit && conflicts < kConflictLimit ? Outcome::kBudget
-                                                          : Outcome::kWorkLimit;
+// The work limits or the budget, whichever stopped a solve that `limit`, of
+// `limits` (Limit), bounded, with its `conflicts`: the budget where what was
+// left of it bounded the solve below their work and the solve stopped short of
+// their conflicts.
+Outcome Stopped(const SolveLimits& limit, const SolveLimits& limits,
+                int64_t conflicts) {
+  return limit.work < limits.work && conflicts < limits.conflicts
+             ? Outcome::kBudget
+             : Outcome::kWorkLimit;
 }
 
 // A solve of `built` within `limit`: its point over every column, the fixed
@@ -315,7 +338,7 @@ struct Result {
 };
 
 absl::StatusOr<Result> Run(const Built& built, absl::Span<const int64_t> point,
-                           int num_columns, double limit) {
+                           int num_columns, const SolveLimits& limit) {
   if (const std::string invalid =
           operations_research::sat::ValidateCpModel(built.model);
       !invalid.empty()) {
@@ -355,7 +378,8 @@ absl::StatusOr<Result> Run(const Built& built, absl::Span<const int64_t> point,
 }
 
 // A minimization of `objective` over `rows`, the columns that `fixed` fixes at
-// `point`'s values, from `point` where `hinted`.
+// `point`'s values, from `point` where `hinted`, within `limit` of `limits`
+// (Limit).
 struct Minimized {
   Outcome outcome = Outcome::kWorkLimit;
   int64_t objective = 0;
@@ -364,12 +388,10 @@ struct Minimized {
   int64_t conflicts = 0;
 };
 
-absl::StatusOr<Minimized> MinimizeRows(absl::Span<const Row> rows,
-                                       const Rows& bounds,
-                                       const Objective& objective,
-                                       const std::vector<bool>* fixed,
-                                       absl::Span<const int64_t> point,
-                                       bool hinted, double limit) {
+absl::StatusOr<Minimized> MinimizeRows(
+    absl::Span<const Row> rows, const Rows& bounds, const Objective& objective,
+    const std::vector<bool>* fixed, absl::Span<const int64_t> point,
+    bool hinted, const SolveLimits& limit, const SolveLimits& limits) {
   Built built = Build(rows, bounds, fixed, point, /*only_used=*/false,
                       /*guarded=*/false);
   auto* proto = built.model.mutable_objective();
@@ -407,7 +429,7 @@ absl::StatusOr<Minimized> MinimizeRows(absl::Span<const Row> rows,
       minimized.outcome = Outcome::kInfeasible;
       return minimized;
     default:
-      minimized.outcome = Stopped(limit, result->conflicts);
+      minimized.outcome = Stopped(limit, limits, result->conflicts);
       return minimized;
   }
   if (const int broken = Broken(rows, result->point); broken >= 0) {
@@ -626,9 +648,19 @@ class Settled {
 
 }  // namespace
 
+std::optional<SolveLimits> SolveParametersOf(double budget, double spent,
+                                             const SolveLimits& limits) {
+  const std::optional<SolveLimits> limit = Limit(budget, spent, limits);
+  if (!limit.has_value()) return std::nullopt;
+  const SatParameters parameters = Parameters(*limit);
+  return SolveLimits{.work = parameters.max_deterministic_time(),
+                     .conflicts = parameters.max_number_of_conflicts()};
+}
+
 absl::StatusOr<Solution> Minimize(const Rows& rows, const Objective& objective,
-                                  absl::Span<const int64_t> hint,
-                                  double budget) {
+                                  absl::Span<const int64_t> hint, double budget,
+                                  const SolveLimits& limits) {
+  if (absl::Status status = CheckLimits(limits); !status.ok()) return status;
   absl::StatusOr<std::vector<Row>> all = RowsOf(rows);
   if (!all.ok()) return all.status();
   if (objective.columns.size() != objective.costs.size()) {
@@ -647,7 +679,7 @@ absl::StatusOr<Solution> Minimize(const Rows& rows, const Objective& objective,
         "the objective could overflow at the box's corners");
   }
   Solution solution;
-  const std::optional<double> limit = Limit(budget, 0.0);
+  const std::optional<SolveLimits> limit = Limit(budget, 0.0, limits);
   if (!limit.has_value()) {
     solution.outcome = Outcome::kBudget;
     return solution;
@@ -656,7 +688,7 @@ absl::StatusOr<Solution> Minimize(const Rows& rows, const Objective& objective,
   start.resize(rows.num_columns(), 0);
   absl::StatusOr<Minimized> minimized =
       MinimizeRows(*all, rows, objective, /*fixed=*/nullptr, start,
-                   /*hinted=*/!hint.empty(), *limit);
+                   /*hinted=*/!hint.empty(), *limit, limits);
   if (!minimized.ok()) return minimized.status();
   solution.outcome = minimized->outcome;
   solution.objective = minimized->objective;
@@ -667,7 +699,8 @@ absl::StatusOr<Solution> Minimize(const Rows& rows, const Objective& objective,
 }
 
 absl::StatusOr<Solved> Solve(const Rows& rows, const Levels& levels,
-                             double budget) {
+                             double budget, const SolveLimits& limits) {
+  if (absl::Status status = CheckLimits(limits); !status.ok()) return status;
   absl::StatusOr<std::vector<Row>> all = RowsOf(rows);
   if (!all.ok()) return all.status();
   if (levels.lead_columns.size() != levels.lead_costs.size()) {
@@ -726,14 +759,14 @@ absl::StatusOr<Solved> Solve(const Rows& rows, const Levels& levels,
   auto level = [&](int index, const Objective& objective,
                    const std::vector<bool>* fixed) -> absl::StatusOr<bool> {
     solved.level = index;
-    const std::optional<double> limit = Limit(budget, solved.work);
+    const std::optional<SolveLimits> limit = Limit(budget, solved.work, limits);
     if (!limit.has_value()) {
       solved.outcome = Outcome::kBudget;
       return false;
     }
     const bool hinted = index > 0;
-    absl::StatusOr<Minimized> minimized =
-        MinimizeRows(held, rows, objective, fixed, point, hinted, *limit);
+    absl::StatusOr<Minimized> minimized = MinimizeRows(
+        held, rows, objective, fixed, point, hinted, *limit, limits);
     if (!minimized.ok()) {
       return absl::Status(
           minimized.status().code(),
@@ -833,7 +866,9 @@ absl::StatusOr<Solved> Solve(const Rows& rows, const Levels& levels,
   return solved;
 }
 
-absl::StatusOr<Conflict> Narrow(const Rows& rows, double budget) {
+absl::StatusOr<Conflict> Narrow(const Rows& rows, double budget,
+                                const SolveLimits& limits) {
+  if (absl::Status status = CheckLimits(limits); !status.ok()) return status;
   absl::StatusOr<std::vector<Row>> all = RowsOf(rows);
   if (!all.ok()) return all.status();
   Conflict conflict;
@@ -844,7 +879,8 @@ absl::StatusOr<Conflict> Narrow(const Rows& rows, double budget) {
   // gets those of them that CP-SAT's assumptions single out.
   auto holds = [&](absl::Span<const int32_t> chosen,
                    std::vector<int32_t>* core) -> absl::StatusOr<Holds> {
-    const std::optional<double> limit = Limit(budget, conflict.work);
+    const std::optional<SolveLimits> limit =
+        Limit(budget, conflict.work, limits);
     if (!limit.has_value()) {
       conflict.outcome = Outcome::kBudget;
       return Holds::kStopped;
@@ -879,7 +915,7 @@ absl::StatusOr<Conflict> Narrow(const Rows& rows, double budget) {
         }
         return Holds::kNo;
       default:
-        conflict.outcome = Stopped(*limit, result->conflicts);
+        conflict.outcome = Stopped(*limit, limits, result->conflicts);
         return Holds::kStopped;
     }
   };

@@ -165,7 +165,7 @@ def _stated(drawn: Callable[[], object]) -> tuple[Stated, ...]:
     request holds them, stopped there, before any solve."""
     found: list[tuple[Stated, ...]] = []
 
-    def first(request: Any) -> Any:
+    def first(request: Any, run: Any = None) -> Any:
         found.append(request.stated)
         raise _Stop
 
