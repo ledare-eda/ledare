@@ -1,5 +1,5 @@
 //! What moves with the native rows and the rows that the solve decides,
-//! each answer a recorded value, on the hand-written rows: in two frames
+//! each answer derived from the hand-written rows: in two frames
 //! side by side, a pin and two objects anchored, one of them outside every
 //! row's envelope, others within one row's envelope or none; in one frame;
 //! the first frame of two rows, whose bottom one stays; and the first frame
@@ -164,16 +164,36 @@ fn a_first_frame_of_no_row_is_refused_where_the_frames_are_free() {
     assert_eq!(free_text(free_rows(placed, false)), EXPECTED_EMPTY_FRAME[1]);
 }
 
-// The recorded answers.
+// Derived from testdata/rows.txtpb: offsets are upper=120, cc=-40,
+// left=-4000, right=2500. pc's exact window anchors to upper; pd differs
+// by y0+10, so instead fits upper's [-500,500] x [100,900] envelope.
+// row.upper and metal.upper.a match their native bounds; inside fits cc's
+// [-3000,3000] x [-2000,50]. beside fails upper's x bounds; far matches
+// an explicit upper anchor even outside all envelopes. R1.a is outside
+// both. Mapping each owned row to its frame gives the frame fields in
+// the same pin/object order. Ignoring explicit anchors loses far; using
+// y containment alone incorrectly includes beside.
 const EXPECTED_ANCHORED: &str = "rows_at $row.upper=120 $row.cc=-40 $frame.left=-4000 $frame.right=2500\npin_rows pc=$row.upper pd=$row.upper\nobject_rows row.upper=$row.upper metal.upper.a=$row.upper inside=$row.cc far=$row.upper\npin_frames pc=$frame.left pd=$frame.left\nobject_frames row.upper=$frame.left metal.upper.a=$frame.left inside=$frame.right far=$frame.left";
+// Owners, not geometry, assign shapes[2] (m1 a) to upper/left and
+// shapes[0] (m4 x) to cc/right, in the owners' order 2 then 0.
+// The unowned nwell is absent; sorting by shape order would reverse them.
 const EXPECTED_SHAPE_FRAMES: &str =
     "m1 a (-100, 300, 100, 600)=$frame.left; m4 x (-3000, -2000, 3000, 50)=$frame.right";
+// Variables follow row order upper,cc then frame order left,right.
+// With free gaps, first frame's bottom row (upper) and frame (left)
+// stay fixed, leaving cc,right free. Without free gaps nothing is free.
 const EXPECTED_FREE: [&str; 2] = [
     "$row.upper $row.cc $frame.left $frame.right / $row.cc $frame.right",
     "$row.upper $row.cc $frame.left $frame.right / ",
 ];
+// With no frame records, variables are upper,cc; bottom cc is fixed,
+// so only upper is free. No free gaps means no free variables.
 const EXPECTED_ONE_FRAME_FREE: [&str; 2] =
     ["$row.upper $row.cc / $row.upper", "$row.upper $row.cc / "];
+// The one-frame request has only the native upper bound among its
+// objects: row.upper is anchored at 120, cc at -40. Original pa/pb
+// windows [-800,1200] cross both envelopes and anchor nowhere, as does
+// R1.a's y=[0,400]. Frames and their shape assignments are empty.
 const EXPECTED_ONE_FRAME_ANCHORED: &str = "rows_at $row.upper=120 $row.cc=-40\npin_rows \nobject_rows row.upper=$row.upper\npin_frames \nobject_frames ";
 const EXPECTED_TWO_IN_FIRST: [&str; 2] = [
     "$row.upper $row.cc $frame.left $frame.right / $row.upper $frame.right",
@@ -187,7 +207,7 @@ const EXPECTED_EMPTY_FRAME: [&str; 2] = [
 // ---------------------------------------------------------------------------
 // The discovery's relations of the rows, their span in the solve and what
 // joins it after the discovery (`discovered`, `rows_in_solve`, `later`),
-// each a recorded value: a stack, its gap free or pinned, in the single-cut
+// derived below: a stack, its gap free or pinned, in the single-cut
 // pass and after it; three rows, their two gaps held alike; and frames side
 // by side, their gap free or pinned. Each Constraints as text.
 
@@ -279,8 +299,6 @@ fn three_rows() -> placed_rust_proto::ledare::rows::Rows {
     given
 }
 
-/// The hand-written rows' two frames, their gap free, or pinned at
-/// `pinned`.
 /// The three rows with a fourth, lowest, below low.
 fn four_rows() -> placed_rust_proto::ledare::rows::Rows {
     let mut given = three_rows();
@@ -295,6 +313,7 @@ fn four_rows() -> placed_rust_proto::ledare::rows::Rows {
     given
 }
 
+/// The hand-written rows' two frames, their gap free, or pinned at `pinned`.
 fn framed_rows(pinned: Option<i64>) -> placed_rust_proto::ledare::rows::Rows {
     let mut given = rows();
     given.least.clear();
@@ -396,7 +415,51 @@ fn row_relations_hold_gaps_alignment_latchup_and_frame_clearance() {
     assert_eq!(found.join("\n"), EXPECTED_IN_SOLVE);
 }
 
-// The recorded answers.
+// Expected records, derived from the fixture and rules below.
+// All eight cases below use the hand-written rows, not solved positions.
+// Pinned values/edges are nm; sums/choice differences are in grid steps
+// of 5 nm. An edge a->b d means b-a>=d. Substituting pinned c=-40
+// turns U-C>=340 into U>=300 and C-U>=-15000 into -U>=-14960.
+// Pinned stack: original U-C=160 stays, hence -U>=-120, even though
+// the independent minimum 340 then contradicts it. These are constraints,
+// not a claim that this deliberately inconsistent fixture solves.
+// Three rows: C-L>=200 with L=-5000 gives C>=-4800. Four rows:
+// L-lowest>=100 with lowest=-9000 gives L>=-8900; C-L>=200 remains.
+// Equal gaps: U's bottom=U-20, C's top=C+90, C's bottom=C-1960,
+// L's top=L+1000. U-C-110=C-L-2960; with L=-5000,
+// U-2C=2150, i.e. 430 steps. The term -2 matters: -1 would differ.
+// Latch-up fixture: U-C<=14000 or (U-C<=19000 and U-C>=1000).
+// Divide by 5: 2800,3800,200. With C=-40 their constants are
+// 2792,3792,192; with U=120 they are 2776,3776,176 on reversed edges.
+// The limit values 15/20 um label these two fixture steps; their reach
+// figures, not a PDK lookup, give the bounds. For each binary q and bound
+// L, one_of emits lhs-200000q>=L-200000, as big=1000000 nm=200000
+// steps. Thus e.g. -2792-200000=-202792 and 192-200000=-199808;
+// apply the same subtraction to every displayed choice row. The choice
+// sum >=1 requires at least one option, not all options.
+// Frames: alignment preserves C-U=-160; with U=120, C=-40. Across,
+// envelope separation gives right>=-4000+(500+4000)-(-3000-2500)
+// =6000; cc's fixture clearance=1200 against the nwell ending at x=700
+// strengthens it to -4000+(700+1200+3000)+(2500+4000)=7400.
+// Their y-facing alternatives are impossible under the alignment, so
+// only the across edge survives, with no free separation choice.
+// Ceiling/floor follow envelopes: U+(900-120)=900, U-(120-100)=100,
+// C+(50+40)=C+90, C-(-40+2000)=C-1960. Height objective is
+// ceiling-floor, width objective right; the stack's is U alone. Ties are
+// interior rows bottom-up (none, C, or L,C), or the later frame right;
+// only frames introduce own variables ceiling,floor. Variable lists are
+// the sorted names of precisely these edges, sums and binaries; names
+// lists are empty because row relations have no routing-object names.
+// Pinned frames: gap=300 between envelopes gives right<=6300 (1260
+// steps), OR right<=7400 (1480 steps) while their shapes still face.
+// The nwell top=950 and cc bottom=C-1960 face at clearance 1200 when
+// C<950+1960+1200=4110, thus C<=4105 on grid, or -C>=-821 steps.
+// The other facing inequality is always true: nwell bottom=C-60 is
+// below cc top=C+90+1200. Its fixed row drops out. These alternatives
+// produce the frames.pinned.1 binaries and the same big relaxation.
+// Dry/placed free cases are equal: an at_least(0) statement strengthens
+// no discovery edge. Exact reason strings come from the fixture's reach
+// reasons, row/frame names, and the named gap/alignment/clearance rules.
 const EXPECTED_IN_SOLVE: &str = r#"-- stack
 pinned $row.cc=-40
 edge $zero -> $row.upper 300 'upper above cc as far as the rules ask' []

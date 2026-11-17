@@ -24,11 +24,6 @@ fn py_bool(b: bool) -> &'static str {
     if b { "True" } else { "False" }
 }
 
-fn list(items: &[&str]) -> String {
-    let items: Vec<String> = items.iter().map(|i| format!("'{i}'")).collect();
-    format!("[{}]", items.join(", "))
-}
-
 #[test]
 fn a_segment_is_horizontal_left_or_right() {
     let lines: Vec<String> = [
@@ -51,14 +46,21 @@ fn a_segment_is_horizontal_left_or_right() {
 
 #[test]
 fn orders_keep_axis_adjacent_edges_and_explicit_or_default_labels() {
-    let mut lines = Vec::new();
-    for (towards, word) in [
-        (Towards::LEFT_TO_RIGHT, "left_to_right"),
-        (Towards::BOTTOM_TO_TOP, "bottom_to_top"),
-        (Towards::TOP_TO_BOTTOM, "top_to_bottom"),
+    for (towards, expected_axis, expected_edges) in [
+        (Towards::LEFT_TO_RIGHT, "x", [("a", "b"), ("b", "c")]),
+        (Towards::BOTTOM_TO_TOP, "y", [("a", "b"), ("b", "c")]),
+        (Towards::TOP_TO_BOTTOM, "y", [("c", "b"), ("b", "a")]),
     ] {
+        // Three items have two adjacent edges, never the transitive a-c
+        // edge. Top-to-bottom reverses the list before taking neighbours;
+        // bottom-to-top does not, though both act on y.
         for items in [&[][..], &["a"][..], &["a", "b", "c"][..]] {
-            for (name, label) in [("", ""), ("n", ""), ("n", "lab"), ("", "lab")] {
+            for (name, label, expected_label) in [
+                ("", "", "orders[7]"),
+                ("n", "", "order n"),
+                ("n", "lab", "lab"),
+                ("", "lab", "lab"),
+            ] {
                 let o = SpatialOrder {
                     direction: EnumValue::from(towards),
                     items: items.iter().map(|i| i.to_string()).collect(),
@@ -66,21 +68,21 @@ fn orders_keep_axis_adjacent_edges_and_explicit_or_default_labels() {
                     label: label.into(),
                     ..Default::default()
                 };
-                let found: Vec<String> = edges(&o)
-                    .iter()
-                    .map(|(a, b)| format!("('{a}', '{b}')"))
-                    .collect();
-                lines.push(format!(
-                    "{word} {} '{name}' '{label}': {} [{}] {}",
-                    list(items),
-                    axis(&o),
-                    found.join(", "),
-                    labelled(&o, 7)
-                ));
+                assert_eq!(axis(&o), expected_axis);
+                let expected: Vec<(String, String)> = if items.len() < 2 {
+                    vec![]
+                } else {
+                    expected_edges
+                        .iter()
+                        .map(|(a, b)| (a.to_string(), b.to_string()))
+                        .collect()
+                };
+                assert_eq!(edges(&o), expected);
+                // Label wins over name, which wins over the indexed fallback.
+                assert_eq!(labelled(&o, 7), expected_label);
             }
         }
     }
-    check(&lines, ORDERS);
 }
 
 #[test]
@@ -117,45 +119,6 @@ const HORIZONTAL: &str = r#"right True
 left True
 up False
 down False"#;
-
-/// What an order's `axis`, `edges` and `labelled` give on these cases,
-/// recorded.
-const ORDERS: &str = r#"left_to_right [] '' '': x [] orders[7]
-left_to_right [] 'n' '': x [] order n
-left_to_right [] 'n' 'lab': x [] lab
-left_to_right [] '' 'lab': x [] lab
-left_to_right ['a'] '' '': x [] orders[7]
-left_to_right ['a'] 'n' '': x [] order n
-left_to_right ['a'] 'n' 'lab': x [] lab
-left_to_right ['a'] '' 'lab': x [] lab
-left_to_right ['a', 'b', 'c'] '' '': x [('a', 'b'), ('b', 'c')] orders[7]
-left_to_right ['a', 'b', 'c'] 'n' '': x [('a', 'b'), ('b', 'c')] order n
-left_to_right ['a', 'b', 'c'] 'n' 'lab': x [('a', 'b'), ('b', 'c')] lab
-left_to_right ['a', 'b', 'c'] '' 'lab': x [('a', 'b'), ('b', 'c')] lab
-bottom_to_top [] '' '': y [] orders[7]
-bottom_to_top [] 'n' '': y [] order n
-bottom_to_top [] 'n' 'lab': y [] lab
-bottom_to_top [] '' 'lab': y [] lab
-bottom_to_top ['a'] '' '': y [] orders[7]
-bottom_to_top ['a'] 'n' '': y [] order n
-bottom_to_top ['a'] 'n' 'lab': y [] lab
-bottom_to_top ['a'] '' 'lab': y [] lab
-bottom_to_top ['a', 'b', 'c'] '' '': y [('a', 'b'), ('b', 'c')] orders[7]
-bottom_to_top ['a', 'b', 'c'] 'n' '': y [('a', 'b'), ('b', 'c')] order n
-bottom_to_top ['a', 'b', 'c'] 'n' 'lab': y [('a', 'b'), ('b', 'c')] lab
-bottom_to_top ['a', 'b', 'c'] '' 'lab': y [('a', 'b'), ('b', 'c')] lab
-top_to_bottom [] '' '': y [] orders[7]
-top_to_bottom [] 'n' '': y [] order n
-top_to_bottom [] 'n' 'lab': y [] lab
-top_to_bottom [] '' 'lab': y [] lab
-top_to_bottom ['a'] '' '': y [] orders[7]
-top_to_bottom ['a'] 'n' '': y [] order n
-top_to_bottom ['a'] 'n' 'lab': y [] lab
-top_to_bottom ['a'] '' 'lab': y [] lab
-top_to_bottom ['a', 'b', 'c'] '' '': y [('c', 'b'), ('b', 'a')] orders[7]
-top_to_bottom ['a', 'b', 'c'] 'n' '': y [('c', 'b'), ('b', 'a')] order n
-top_to_bottom ['a', 'b', 'c'] 'n' 'lab': y [('c', 'b'), ('b', 'a')] lab
-top_to_bottom ['a', 'b', 'c'] '' 'lab': y [('c', 'b'), ('b', 'a')] lab"#;
 
 /// What `transformed_side` gives on these cases, recorded.
 const TRANSFORMED_SIDE: &str = r#"top mirror_x: top

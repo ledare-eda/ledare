@@ -398,8 +398,14 @@ type Edges = (i128, i128, i128, i128);
 
 #[test]
 fn wide_wire_array_regions_keep_margins_past_64_bits() {
-    // Wires 2^63 - 2 nm wide, whose regions' margins pass 64 bits before
-    // they are halved: the regions as recorded.
+    // SKY130 via1: size=150, m1/m2 end enclosure=85, hence inset=85.
+    // Both incident wires have W=2^63-2, even, so H=W/2=2^62-1.
+    // A stated 100 nm enclosure adds excess 100-85=15 at EACH end;
+    // a 9e18 enclosure adds 9e18-85. Thus their half spans are H+15
+    // and H+9e18-85. Halving W before adding only one excess catches
+    // both an overflowing W+2*excess and doubling the excess.
+    // At via1 the native rail clips y to [-60,60]; without a rail its
+    // pin blocks that region. Via2 has no terminal or excess: [-H,H]^2.
     let tech = tech("sky130A");
     let v = via("v", "m1", "m3", Some("pa"), None);
     let wide = i64::MAX - 1;
@@ -426,7 +432,8 @@ fn wide_wire_array_regions_keep_margins_past_64_bits() {
             ("m2".to_string(), 9_000_000_000_000_000_000),
         ],
     )];
-    let (half, past) = (4_611_686_018_427_387_903, 13_611_686_018_427_387_818);
+    let half = i128::from(wide) / 2;
+    let past = half + 9_000_000_000_000_000_000 - 85;
     for (rails, figure, expected) in [
         (
             vec!["pa"],
