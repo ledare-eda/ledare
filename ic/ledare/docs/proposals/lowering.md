@@ -297,16 +297,20 @@ native rows; authored routing also lands on placed passives' terminals without
 native rows (the voltage divider's). The IR keeps what they share: placed
 terminals, a landing on a track between two of its nodes (`Via.on`: a picture's
 `◆` on a collector, a document's column in brackets with a set of contacts), a
-rail's continuation, a free end, the techniques' statements. It keeps no
-client's syntax: a picture's lines and columns, a document's brackets, an
-expansion's names. And its rules are the least constrained that any of its
-clients needs: an IR whose rule were one client's would hold every client to it.
-A client that means more states it. A picture is fed a picture, and what its
-drawing restricts is the picture's statements, not the IR's rule.
+rail's continuation, a free end, an item held within an object's x-extent or at
+one of its ends (`Within`: a document's column within a band's ends, a strap's
+landing at its rail's end, decisions/authored_routing.md, "A column written
+within a band's ends is held there by the IR's own relation, ..."), the
+techniques' statements. It keeps no client's syntax: a picture's lines and
+columns, a document's brackets, an expansion's names. And its rules are the
+least constrained that any of its clients needs: an IR whose rule were one
+client's would hold every client to it. A client that means more states it. A
+picture is fed a picture, and what its drawing restricts is the picture's
+statements, not the IR's rule.
 
 The request:
 
-- **The graph,** as today: nodes, segments, the orders that bind,
+- **The graph,** as today: nodes, segments, the orders that bind, the withins,
   correspondences and the techniques' statements.
 - **The statements,** as messages keyed by the graph's names: the vias' cuts and
   the cut mode, orders, least spaces, unrelated conductors, spacings, widths,

@@ -396,11 +396,11 @@ like any other. The way back refuses, naming the field, an unset oneof or
 required message, an enum UNSPECIFIED or of a value that the file doesn't know,
 and a name repeated where the lowering asks for unique ones: the nodes' and
 segments' together, and each of the correspondences', accesses', spacings',
-widths' and same metals'. So a client in either language, Python's records
-through graph_messages.py or Rust through buffa, builds the graph that the
-lowering reads, with no value that only one side holds; the conversions' tests
-take hand-built graphs of every field, a hand-written textproto to the same
-bytes in both languages, every picture fixture's graph and every block's
+widths', same metals' and withins'. So a client in either language, Python's
+records through graph_messages.py or Rust through buffa, builds the graph that
+the lowering reads, with no value that only one side holds; the conversions'
+tests take hand-built graphs of every field, a hand-written textproto to the
+same bytes in both languages, every picture fixture's graph and every block's
 (ic/framework_tests/graph_messages_test.py). *Rejected:* the graph in
 lowering.proto (the IR is its clients', which build it without the lowering); a
 node's kind as a field of one message for all (each kind's fields apart, and an
@@ -4893,53 +4893,138 @@ held a space from what it doesn't face); a client rule of the completion's
 **A column written within a band's ends is held there by the IR's own relation,
 not by an approximation.** stick_format.md's "Row ends" binds a column written
 after a band's `left_end` and before its `right_end`, whose height reaches the
-band, to stand within its width, which no order of today's IR holds: an order
-keeps two things apart, never one within another. The IR gains a relation that
-holds an item within an object's x-extent, between its left and right edges,
-which the lowering adds in Rust, and the expansion states it against the row's
-bound for every such column (proposals/stick_blocks.md, step 8): exact, and the
-lowering's rule, as every relation that the IR holds is (proposals/lowering.md,
-"A program on a general IR"). Until the IR has it, the expansion states nothing
-for such a column, so that a column written within a wide row's and a narrow
-row's ends may stand beyond the narrow one's; `finish`, DRC and LVS are no
-different, as an order narrows the lowering's choices and never keeps a layout
-legal ("A diagram's orders narrow the lowering's choices and never keep a layout
-legal, ..."). The user's decision (2026-11-15). *Rejected:* orders against the
-outermost contacts' supports of each band, which today's IR can state, but which
-are stricter than the width that the format says; an object of zero width at
-each end of each row, which the rows' placement would give, exact within a grid,
-but which changes the rows' output and needs the lowering to take it for no
-obstacle; stick_format.md's rule loosened, so that a diagram would no longer
-mean what it shows.
+band, to stand within its width, which no order holds: an order keeps two things
+apart, never one within another. The IR holds it by a relation of its own, a
+within (graph.proto's `Within`, graph.py's): a via or a segment of the graph,
+its `item`, held across x within an object of the placement, its `object`,
+between the object's left and right edges, and at an `end`, `LEFT` or `RIGHT`,
+flush with that edge ("A strap's landing at its rail's end is held there by the
+IR's own relation, ..."). It holds the item's own shapes, on its `layers` where
+it names them: a via's own pads and cuts about its point, never what else stands
+at its node, as the square of a wire's end that meets it, and a segment's wire
+without its ends' pads, so that a column's landings may stand past a band's ends
+where its wire may not, as the format places the column's wire, not its
+landings. The edges are the object's as the rows place it, which moves with its
+row and frame, never the metal drawn there. Of each variable at which the held
+shapes' left edges stand, the outermost stands at or right of the object's left
+edge, and of their right edges, at or left of its right edge; the shapes' edges
+are exact, off the grid too, and only each difference's constant is rounded, up
+to the grid for an edge's bound, inward at an end (graph_rows.rs,
+`within_differences`). The lowering states it in the one solve, in every pass's
+assembly and so in the discovery problem, as it states the graph's orders, each
+difference naming the item and the object, its source the within's name: so the
+orders' completion, the keep-off, the arrays' selection, the room and pinned
+equals derived read it with no code of their own, and no statement changes it
+("The lowering's input, the IR and the statements, ..."). A via's pads, and with
+them where an end holds its point, depend on its room for its cuts, which the
+passes learn in turn, so each pass states a within in the form that holds every
+layout that a later pass's does (graph_footprints.rs, `withins`): a segment's
+wire, which no room changes, exactly in every pass; a via in the single-cut
+pass, which draws every via at one cut before it knows which take two, by its
+point alone, within the object, as every room's pads and cuts stand about the
+point, their outermost edges either side of it, where one cut's pads would be no
+bound of the final ones (one cut's may be wider along x, gf180mcuD's unlanded m2
+pad 520 nm at one cut and 380 at two along y) and an end's place would be one
+cut's; a via whose cuts the pass chooses, by each option's pads exactly, which
+hold where it takes that option, and by the least that any of its options asks,
+which holds whichever it takes, the discovery problem's, of every room whatever
+statements give it (`every_way`); and a via whose pads the pass draws as they
+stay, the draw pass's or one that takes no choice, exactly. The room of a failed
+lowering reads the single-cut pass's constraints, where a via's within holds its
+point. A within keeps nothing apart, so the separation proof takes from it only
+what its differences prove. The graph's conversion refuses an end UNSPECIFIED or
+unknown and a name that two withins share ("The routing graph's message
+(graph.proto, ..."); the reading, a within whose name, its rows' source, is
+empty, as a correspondence's empty name is refused (a `$` is allowed, as the
+name is no variable of the solve's), one whose item is no via or segment of the
+graph, as a pin's or a junction's shapes are what stands at it and a boundary
+has none, and one whose object is none of the placement's; the assembly, one
+whose item has no shape on its layers. A within that contradicts another
+relation, an order of its item beyond its object or an object narrower than its
+item, is no refusal but the solve's conflict, whose rows name the item and the
+object and the within as their source, as whether it contradicts depends on the
+rectangles, the pads, the spaces and the grid; one that leaves a pair of shapes
+no relation that keeps them apart, as a column held within a row whose metal of
+another net it must cross, fails as `Unproven`, naming the pair. The expansion
+is to state it against the row's bound for every such column
+(proposals/stick_blocks.md, step 8); until it does, it states nothing for such a
+column, so that a column written within a wide row's and a narrow row's ends may
+stand beyond the narrow one's; `finish`, DRC and LVS are no different, as an
+order narrows the lowering's choices and never keeps a layout legal ("A
+diagram's orders narrow the lowering's choices and never keep a layout legal,
+..."). *Rejected:* orders against the outermost contacts' supports of each band,
+which the IR's orders can state, but which are stricter than the width that the
+format says; an object of zero width at each end of each row, which the rows'
+placement would give, exact within a grid, but which changes the rows' output
+and needs the lowering to take it for no obstacle; stick_format.md's rule
+loosened, so that a diagram would no longer mean what it shows; a direction of
+`SpatialOrder` (what reads an order reads it as a separation: the graph's orders
+as given to the completion, the stated orders that a pass holds, their sameness,
+the orders that the solve took and the arrays' rule's restating of them); the
+item's every shape, its ends' pads too (stricter than the column's wire, which
+the format places, and unlike what an order of its own shapes keeps apart, at a
+cost in area by a band's end); an axis, y too (no client holds a thing within
+another across y, and a graph's message is never stored, so a field costs its
+builders alone when one does); an authoring call, `Design.within`, before a
+block needs one; one form for every pass, of each pass's pads (the single-cut
+pass, at one cut's room, had no point where only two cuts along x meet both ends
+of a band, and failed the request, which a later pass would have drawn); the
+node's extent, as an order of a via's own shapes reads it (it holds the square
+of a wire's end that meets the via, which is the wire's: a 500 nm wire's in a
+400 nm band where the via's own 320 nm m2 pad fits); a choice's footprints, its
+pads' edges rounded out to the grid, by which the separation proof bounds them
+(a pad whose offsets stand off the grid fits nowhere in a band that its exact
+edges fit).
 
 **A strap's landing at its rail's end is held there by the IR's own relation,
 not by an approximation.** stick_format.md's "Straps" lands a strap between
 things side by side on the end of each rail that it lists, on the side where its
-other joins stand, which no relation of today's IR holds: the expansion lands it
-by a via at a pin of the rail, a window over the whole rail, and the lowering
-holds a node at a rail's end only where a segment on the rail's own layer
-continues the rail from it (graph_rows.rs, `anchors`). The IR gains a relation
-that holds a landing at its rail's end, which the lowering adds in Rust, and the
-expansion states it for every such landing (proposals/stick_blocks.md, step 8).
-It must handle a rail that the diagram already takes on past that end, as the
-Miller OTA's `ground` runs on m1 to `vss_right` from the end where its strap to
-`ground2` lands. Until the IR has it, the expansion states nothing for the
-landing, which may stand anywhere along the rail; `finish`, DRC and LVS are no
+other joins stand. The expansion lands it by a via at a pin of the rail, whose
+window holds the via's pad within the rail, anywhere along it; a within at an
+end holds it at the end ("A column written within a band's ends is held there by
+the IR's own relation, ..."): the via within the rail's object
+(`native.<row>.rail`), at `LEFT` or `RIGHT`, on the rail's layer, its pad there
+flush with the rail's end. Flush: the via's point is held equal to the object's
+edge less its held pads' outermost offset, rounded inward to the grid, as two
+differences with one reason, in place of that edge's bound, so that the pad's
+edge stands at the end, or less than a grid step inside it where the pad's
+offset leaves the end off the grid, where an equality to the end itself would
+leave the solve no point. That offset is its room's, so where the solve chooses
+the via's cuts, the end holds each option's pad where it takes that option, the
+discovery problem the range of the options' points, and the single-cut pass the
+point within the rail alone ("A column written within a band's ends is held
+there by the IR's own relation, ..."). The within names the rail's layer:
+unnamed, the outermost of the via's pads on every layer would stand at the end,
+a wider m2 pad, and the m1 pad that lands on the rail inside it. The end is the
+rail's object's as the rows place it, never the drawn metal: a rail that the
+diagram takes on past that end, as the Miller OTA's `ground` runs on m1 to
+`vss_right` from the end where its strap to `ground2` lands, keeps that end,
+from which the wire that continues it starts (graph_rows.rs, `anchors`), and the
+landing's pad and that wire's metal, of one net, are one conductor; the within
+needs no continuation, nor a continuation a within, so the landing and the wire
+never both continue the rail from one point. The expansion is to state it for
+every such landing (proposals/stick_blocks.md, step 8); until it does, the
+landing may stand anywhere along the rail; `finish`, DRC and LVS are no
 different, as an order narrows the lowering's choices and never keeps a layout
 legal ("A diagram's orders narrow the lowering's choices and never keep a layout
 legal, ..."). It narrows them much: a scratch probe that held each landing at
 its rail's end took the current DAC's open order choices on gf180mcuD from 538
 to 186, where the tracks' orders against the straps on their bands' lines take
-them to 393. The user's decision (2026-11-15). *Rejected:* the rail's m1 taken
-on past its end to the landing, as a picture's `_beyond` lands a column beyond a
-row's bracket (it changes the drawn cell, and the strap would land beyond the
-rail, against the format's text); orders of the landing's via against what
-stands near it, a row's bound or the rail's straps, which a picture orders it
-against where it has them (stricter than the end that the format says, as for a
-column within a band's ends); `anchors`' hold of a segment that continues a rail
-(it holds only a segment on the rail's own layer, m1, and a probe that held a
-strap's pin there failed the Miller OTA, whose `ground` continues on m1 from
-that end already); stick_format.md's rule loosened.
+them to 393. *Rejected:* the rail's m1 taken on past its end to the landing, as
+a picture's `_beyond` lands a column beyond a row's bracket (it changes the
+drawn cell, and the strap would land beyond the rail, against the format's
+text); orders of the landing's via against what stands near it, a row's bound or
+the rail's straps, which a picture orders it against where it has them (stricter
+than the end that the format says, as for a column within a band's ends);
+`anchors`' hold of a segment that continues a rail (it holds only a segment on
+the rail's own layer, m1, and a probe that held a strap's pin there failed the
+Miller OTA, whose `ground` continues on m1 from that end already); the via's
+point at the end (its pad would overhang the rail, against the pin's window and
+the format's text); the landing beyond every other join of the rail (stricter
+than the end that the format says); within a distance of the end (a number in
+the IR that no client gives); the end exact, off the grid too (no point of the
+solve, which stands on the grid, meets an end that a pad's offset leaves off
+it); stick_format.md's rule loosened.
 
 **The expansion names what it makes of the graph and the statements from the
 diagram's labels, never from a count, lists the graph in the diagram's order,

@@ -1282,6 +1282,7 @@ pub fn lower<S: Solver + Clone>(
         how.choices,
         how.clustered,
         how.completing,
+        how.dry,
         solver,
     )?;
     events(traces::assembled(

@@ -2350,3 +2350,114 @@ fn joined_pair(r: (i64, i64, i64, i64)) -> Vec<Footprint> {
         metal("v", r, &["j"]),
     ]
 }
+
+/// A within of `item` in `object`, named `c`, labelled `label`.
+fn within(item: &str, object: &str, label: &str) -> request_testing::graph::Within {
+    request_testing::graph::Within {
+        name: "c".into(),
+        item: item.into(),
+        object: object.into(),
+        end: request_testing::graph::within::End::NEITHER.into(),
+        label: label.into(),
+        ..Default::default()
+    }
+}
+
+#[test]
+fn a_within_holds_a_via_or_a_segment_of_the_graph_within_an_object_of_the_placement() {
+    // The hand-written first request's graph: pins pa and pb, vias v and
+    // u at them and the segment w between them; its objects row.upper and
+    // R1.a. A within holds an item's own shapes, which a via's pads and a
+    // segment's wire are, within an object, whose box the rows place.
+    let with = |withins: Vec<request_testing::graph::Within>, edit: Edit| {
+        let mut m = first("sky130A");
+        edit(&mut m);
+        graph(&mut m).withins = withins;
+        checked_text(&m)
+    };
+    let mut second = within("w", "R1.a", "");
+    second.name = "d".into();
+    let taken = with(vec![within("v", "row.upper", ""), second], |_| {});
+    assert_eq!(taken, checked_text(&first("sky130A")));
+    // A pin's shapes are what lands on it; an object's name and one of
+    // nothing name no item of the graph. A check against every name, or
+    // every node's, would take one of them. Unlabelled, the refusal
+    // names the within `within <name>`.
+    for item in ["pa", "row.upper", "nothing"] {
+        assert_eq!(
+            with(vec![within(item, "row.upper", "")], |_| {}),
+            format!(
+                "refused: within c: {item} is no via or segment of the graph, which a within holds"
+            )
+        );
+    }
+    // A boundary has no shape of its own: one that ends a segment at the
+    // cell's left edge, which the ends' check takes.
+    let edge: Edit = |m| {
+        let g = graph(m);
+        g.nodes.push(boundary("e", "m1", Side::LEFT));
+        g.segments
+            .push(segment("b1", "m1", "pa", "e", LEFT, 0, false));
+    };
+    assert_eq!(
+        with(vec![within("e", "row.upper", "")], edge),
+        "refused: within c: e is no via or segment of the graph, which a within holds"
+    );
+    // The object is the placement's: a node's name, or none, is refused,
+    // by the within's label where it has one.
+    for object in ["v", "R2"] {
+        assert_eq!(
+            with(vec![within("v", object, "v in its band")], |_| {}),
+            format!("refused: v in its band: {object} is no object of the placement")
+        );
+    }
+    // Of a within's item and object, the item first; of two withins, the
+    // first in the graph's order.
+    // A within's name, which its rows name as their source, is refused
+    // empty, before its item, which here is no via or segment either; a
+    // `$` in it is no matter, as it is no variable of the solve's.
+    let mut nameless = within("pa", "row.upper", "");
+    nameless.name = String::new();
+    assert_eq!(
+        with(vec![nameless], |_| {}),
+        "refused: within '': withins need nonempty names, which their rows name as their source"
+    );
+    let mut dollar = within("v", "row.upper", "");
+    dollar.name = "$c".into();
+    assert_eq!(with(vec![dollar], |_| {}), checked_text(&first("sky130A")));
+    let mut second = within("pa", "R3", "");
+    second.name = "d".into();
+    assert_eq!(
+        with(vec![within("w", "R2", ""), second], |_| {}),
+        "refused: within c: R2 is no object of the placement"
+    );
+    assert_eq!(
+        with(vec![within("pa", "R2", "")], |_| {}),
+        "refused: within c: pa is no via or segment of the graph, which a within holds"
+    );
+    // After the boundaries' check, and before the nets'. A boundary that
+    // its segment runs away from is refused first; pins of two nets in one
+    // component after a within of a pin.
+    let backwards: Edit = |m| {
+        let g = graph(m);
+        g.nodes.push(boundary("e", "m1", Side::RIGHT));
+        g.segments
+            .push(segment("b1", "m1", "pa", "e", LEFT, 0, false));
+    };
+    assert_eq!(
+        with(vec![within("pa", "row.upper", "")], backwards),
+        "refused: e: a boundary ends one segment, which runs right to it, at the cell's right edge"
+    );
+    let two_nets: Edit = |m| {
+        m.pins[1].shape.get_or_insert_default().net = "y".into();
+    };
+    let nets = with(vec![], two_nets);
+    assert!(
+        nets.ends_with("graph component needs terminals on exactly one named net, got ['x', 'y']"),
+        "{nets}"
+    );
+    assert_eq!(
+        with(vec![within("pa", "row.upper", "")], two_nets),
+        "refused: within c: pa is no via or segment of the graph, which a within holds"
+    );
+}

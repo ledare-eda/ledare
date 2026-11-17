@@ -299,6 +299,12 @@ fn the_first_request_refuses_what_its_records_cant_hold() {
 
 #[test]
 fn the_first_request_refuses_after_its_graph_and_its_rows_what_they_refuse() {
+    use graph_rust_proto::ledare::routing::{SameMetal, Spacing, Within};
+    let within = |end: i32| Within {
+        name: "c".into(),
+        end: EnumValue::from(end),
+        ..Default::default()
+    };
     let cases: Vec<(Edit<lowering::Request>, &str)> = vec![
         (
             Box::new(|m| graph(m).nodes.push(Default::default())),
@@ -343,6 +349,49 @@ fn the_first_request_refuses_after_its_graph_and_its_rows_what_they_refuse() {
         (
             Box::new(|m| graph(m).orders[0].direction = EnumValue::from(0)),
             "request.graph: graph.orders[0].direction: unspecified",
+        ),
+        (
+            Box::new(move |m| graph(m).withins.push(within(7))),
+            "request.graph: graph.withins[0].end: unknown value 7",
+        ),
+        (
+            // A within's end comes with the records, before the names.
+            Box::new(move |m| {
+                let g = graph(m);
+                for _ in 0..2 {
+                    g.spacings.push(Spacing {
+                        name: "s".into(),
+                        ..Default::default()
+                    });
+                }
+                g.withins.push(within(0));
+            }),
+            "request.graph: graph.withins[0].end: unspecified",
+        ),
+        (
+            // The withins' names after the same metals', before the orders.
+            Box::new(move |m| {
+                let g = graph(m);
+                g.orders[0].direction = EnumValue::from(0);
+                g.withins.extend([within(2), within(1)]);
+            }),
+            "request.graph: graph.withins: the name 'c' repeats, where the lowering asks for \
+             unique names",
+        ),
+        (
+            Box::new(move |m| {
+                let g = graph(m);
+                g.withins.extend([within(2), within(1)]);
+                for _ in 0..2 {
+                    g.same_metals.push(SameMetal {
+                        name: "s".into(),
+                        coverage: EnumValue::from(1),
+                        ..Default::default()
+                    });
+                }
+            }),
+            "request.graph: graph.same_metals: the name 's' repeats, where the lowering asks for \
+             unique names",
         ),
         (
             Box::new(|m| drop(rows(m).rows[0].envelope.take())),

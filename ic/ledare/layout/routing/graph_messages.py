@@ -17,7 +17,8 @@ records can't hold or what the lowering would read wrongly: a oneof or a
 required message left unset, an enum UNSPECIFIED or of a value that the
 file doesn't know, and a name repeated where the lowering asks for unique
 names (the nodes' and segments' together, and each of the
-correspondences', accesses', spacings', widths' and same metals')."""
+correspondences', accesses', spacings', widths', same metals' and
+withins')."""
 
 from __future__ import annotations
 
@@ -47,6 +48,7 @@ from ic.ledare.layout.routing.graph import (
     Spacing,
     Via,
     Width,
+    Within,
 )
 from ic.ledare.layout.routing.orders import SpatialOrder
 from ic.ledare.layout.routing.transforms import Transform
@@ -59,6 +61,7 @@ _Axis = Literal["x", "y"]
 _AccessSide = Literal["up", "down"]
 _BoundSide = Literal["above", "below"]
 _OrderDirection = Literal["left_to_right", "bottom_to_top", "top_to_bottom"]
+_End = Literal["neither", "left", "right"]
 
 _SIDES: dict[Side, graph_pb2.Boundary.Side] = {
     "top": graph_pb2.Boundary.TOP,
@@ -103,6 +106,11 @@ _AREAS: dict[int, bool | Literal["auto"]] = {
 _COVERAGES: dict[str, graph_pb2.SameMetal.Coverage] = {
     "none": graph_pb2.SameMetal.NONE,
     "equal": graph_pb2.SameMetal.EQUAL,
+}
+_ENDS: dict[_End, graph_pb2.Within.End] = {
+    "neither": graph_pb2.Within.NEITHER,
+    "left": graph_pb2.Within.LEFT,
+    "right": graph_pb2.Within.RIGHT,
 }
 
 
@@ -310,6 +318,17 @@ def message_of(graph: Graph) -> graph_pb2.Graph:
             )
             for m in graph.same_metals
         ],
+        withins=[
+            graph_pb2.Within(
+                name=w.name,
+                item=w.item,
+                object=w.object,
+                end=_to(_ENDS, w.end, "within end"),
+                layers=list(w.layers),
+                label=w.label,
+            )
+            for w in graph.withins
+        ],
     )
 
 
@@ -373,12 +392,24 @@ def graph_of_message(message: graph_pb2.Graph) -> Graph:
         )
         for i, m in enumerate(message.same_metals)
     )
+    withins = tuple(
+        Within(
+            w.name,
+            w.item,
+            w.object,
+            _back(_ENDS, w.end, f"graph.withins[{i}].end"),
+            tuple(w.layers),
+            w.label,
+        )
+        for i, w in enumerate(message.withins)
+    )
     for field, named in (
         ("correspondences", correspondences),
         ("accesses", accesses),
         ("spacings", spacings),
         ("widths", widths),
         ("same_metals", same_metals),
+        ("withins", withins),
     ):
         _unique([item.name for item in named], field)
     return Graph(
@@ -394,6 +425,7 @@ def graph_of_message(message: graph_pb2.Graph) -> Graph:
         spacings,
         widths,
         same_metals,
+        withins,
     )
 
 

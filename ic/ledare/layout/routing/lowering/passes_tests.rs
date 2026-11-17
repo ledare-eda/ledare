@@ -1678,7 +1678,7 @@ mod program_wiring {
     /// Two 800 nm m1 pin windows, centred at (-1000, 0) and (1000, 0),
     /// joined through m2 by two vias. No prior metal or native placement
     /// obscures the input. Tests add just the field whose rule they check.
-    fn wire() -> lowering::Request {
+    pub(super) fn wire() -> lowering::Request {
         use circuit_rust_proto::ledare::{Netlist, Port, module, port};
         let mut m = lowering::Request {
             rules: buffa::MessageField::some(descriptor("sky130A")),
@@ -4320,5 +4320,704 @@ mod program_boundaries {
             assert!(r.gaps.is_none());
             assert!(r.conflict.is_some());
         }
+    }
+}
+
+/// The IR's withins through the passes (decisions/authored_routing.md, "A
+/// column written within a band's ends is held there by the IR's own
+/// relation, ..."), on small requests whose geometry each case states: a
+/// via's pads within an object, flush at its ends on and off the grid, a
+/// landing at the end of a rail that a wire continues, a column wider than
+/// its object, a rail shorter than its landing, a within against an
+/// order, and frames side by side, whose decision the within leaves the
+/// same derived and pinned.
+mod withins {
+    use super::*;
+    use circuit_rust_proto::ledare::{Netlist, module};
+    use request_testing::graph::{self, pin::NativeArea, within::End};
+    use request_testing::{boundary, descriptor, pin, rail_rows, request_pin, shape, via};
+
+    fn within(name: &str, item: &str, object: &str, end: End, layers: &[&str]) -> graph::Within {
+        graph::Within {
+            name: name.into(),
+            item: item.into(),
+            object: object.into(),
+            end: end.into(),
+            layers: layers.iter().map(|l| l.to_string()).collect(),
+            ..Default::default()
+        }
+    }
+
+    fn objects(m: &mut lowering::Request) -> &mut Vec<placed::Object> {
+        &mut m.objects.get_or_insert_default().objects
+    }
+
+    fn first_of(m: &lowering::Request) -> Result<Lowered, Stopped> {
+        first(&request(m), &mut Vec::new())
+    }
+
+    fn drawn(m: &lowering::Request) -> lowering::Drawn {
+        let found = first_of(m);
+        let Ok(Lowered::Drawn(d)) = found else {
+            panic!("a drawing: {found:?}")
+        };
+        messages::drawn_message(&d)
+    }
+
+    /// The left, bottom, right and top edges of `owner`'s shape on
+    /// `layer`, the first that `d` draws.
+    fn box_of(d: &lowering::Drawn, owner: &str, layer: &str) -> (i64, i64, i64, i64) {
+        let s = d
+            .shapes
+            .iter()
+            .find(|s| s.owner == owner && s.shape.layer == layer)
+            .unwrap_or_else(|| panic!("{owner}'s {layer}"));
+        let r = &s.shape.rect;
+        (r.x0, r.y0, r.x1, r.y1)
+    }
+
+    /// The conflict that `found` fails with.
+    fn conflict(found: Result<Lowered, Stopped>) -> metric::Conflict {
+        let Err(Stopped::Failed(f)) = found else {
+            panic!("a conflict: {found:?}")
+        };
+        let Failure::Constraint(c) = *f else {
+            panic!("a conflict: {f:?}")
+        };
+        c.conflict.expect("its rows")
+    }
+
+    /// A request on sky130A of `nets`, its graph and pins empty.
+    fn bare(nets: &[&str]) -> lowering::Request {
+        let mut m = lowering::Request {
+            rules: buffa::MessageField::some(descriptor("sky130A")),
+            completion: lowering::request::Completion::RULE.into(),
+            ..Default::default()
+        };
+        let circuit = m.circuit.get_or_insert_default();
+        circuit.name = "within".into();
+        let module = circuit.module.get_or_insert_default();
+        module.name = "within".into();
+        module.kind = module::Kind::MANUFACTURABLE.into();
+        module.body = Some(module::Body::Netlist(Box::new(Netlist {
+            nets: nets.iter().map(|n| n.to_string()).collect(),
+            ..Default::default()
+        })));
+        m.graph.get_or_insert_default();
+        m.placed.get_or_insert_default();
+        m.objects.get_or_insert_default();
+        m
+    }
+
+    #[test]
+    fn a_via_held_within_an_object_stands_its_pads_on_its_layers_between_the_edges() {
+        // program_wiring's wire: vp at p's window, -1400 to -600, joined
+        // by m2 to vq at q's. Nothing else placing it, the graph's order
+        // takes p's x as low as it can be, its m1 pad's left edge at the
+        // window's.
+        let m = program_wiring::wire();
+        assert_eq!(box_of(&drawn(&m), "vp", "m1").0, -1400);
+        // Held on m1 within a band from -1000 to -600, its m1 pad stands
+        // there, as far left as the band lets it, its left edge at the
+        // band's. Its m2 pad, wider along x, isn't held: it stands past
+        // the edge. Held on every layer, the m2 pad would stand at the
+        // edge, and the m1 pad inside it.
+        let mut held = m.clone();
+        objects(&mut held).push(object("band", rect(-1000, -400, -600, 400)));
+        graph(&mut held)
+            .withins
+            .push(within("c", "vp", "band", End::NEITHER, &["m1"]));
+        let d = drawn(&held);
+        let (x0, _, x1, _) = box_of(&d, "vp", "m1");
+        assert_eq!(x0, -1000);
+        assert!(x1 <= -600, "{x1}");
+        assert!(box_of(&d, "vp", "m2").0 < -1000);
+    }
+
+    #[test]
+    fn an_end_holds_the_pad_flush_or_within_a_grid_step_where_the_end_is_off_it() {
+        // vp held on m1 within a band from -1303 to -700, and vq within
+        // one from 700 to 1303: the graph's order takes each as far left
+        // as its band lets it, vp's pad's left edge at -1300, the least
+        // multiple of the 5 nm grid at or right of -1303 (a pad's edge
+        // stands at one, as the via's point and the pad's half-width do),
+        // and vq's at 700.
+        let banded = |ends: [End; 2]| {
+            let mut m = program_wiring::wire();
+            objects(&mut m).extend([
+                object("left", rect(-1303, -400, -700, 400)),
+                object("right", rect(700, -400, 1303, 400)),
+            ]);
+            graph(&mut m).withins.extend([
+                within("a", "vp", "left", ends[0], &["m1"]),
+                within("b", "vq", "right", ends[1], &["m1"]),
+            ]);
+            drawn(&m)
+        };
+        let d = banded([End::NEITHER, End::NEITHER]);
+        assert_eq!(
+            (box_of(&d, "vp", "m1").0, box_of(&d, "vq", "m1").0),
+            (-1300, 700)
+        );
+        // At the bands' outer ends, vp at the left and vq at the right,
+        // each pad's outer edge stands at the multiple of 5 nearest the
+        // band's edge inside it, -1300 and 1300, 3 nm in. Rounded outward,
+        // -1305 and 1305, which the windows allow, they would stand outside
+        // the bands; held to -1303 and 1303 exactly, the solve would have
+        // no point. The right end moves vq's pad from the band's left edge
+        // to its right.
+        let d = banded([End::LEFT, End::RIGHT]);
+        assert_eq!(
+            (box_of(&d, "vp", "m1").0, box_of(&d, "vq", "m1").2),
+            (-1300, 1300)
+        );
+    }
+
+    /// One tap row whose rail, of vss on m1, stands from -1000 to 1000
+    /// across and -170 to 170 up, with its object; and a via L at another
+    /// pin of the rail, joined on m2 up to a pin t, 1000 to 1400 nm up,
+    /// whose window spans the rail.
+    fn landing(rail_x1: i64) -> lowering::Request {
+        let mut m = bare(&["vss"]);
+        rail_rows(&mut m, -170, 170);
+        let rows = native(&mut m);
+        let rail = rows.rows[0].rail.get_or_insert_default();
+        for r in [
+            rail.shape
+                .get_or_insert_default()
+                .rect
+                .get_or_insert_default(),
+            rail.region.get_or_insert_default(),
+        ] {
+            r.x1 = rail_x1;
+        }
+        let pin_rect = m.pins[0]
+            .shape
+            .get_or_insert_default()
+            .rect
+            .get_or_insert_default();
+        pin_rect.x1 = rail_x1;
+        let mut rail_object = object("native.tap.rail", rect(-1000, -170, rail_x1, 170));
+        rail_object.row = "tap".into();
+        rail_object.role = placed::object::Role::RAIL.into();
+        rail_object.net = "vss".into();
+        objects(&mut m).push(rail_object);
+        m.pins.push(request_pin(
+            "t",
+            shape("m2", "vss", rect(-1000, 1000, 1000, 1400)),
+        ));
+        let g = graph(&mut m);
+        g.nodes.extend([
+            pin("r2", "tap.rail", NativeArea::OFF),
+            pin("t", "t", NativeArea::OFF),
+            via("L", "m1", "m2", Some("r2"), None),
+        ]);
+        g.segments.push(segment("s", "m2", "L", "t", UP, 0, false));
+        m
+    }
+
+    #[test]
+    fn a_landing_at_its_rails_end_stands_there_beside_the_wire_that_continues_the_rail() {
+        // The rail continued on m1 from its right end to the cell's edge
+        // (`continues`): the wire starts at the rail's end, its middle at
+        // 1000 - 170, as tall as the rail, 340 nm, so its metal from 660.
+        // The landing L, held on m1 at the rail's right end, its pad's
+        // right edge at 1000, the rail's object's edge, not the drawn
+        // metal's, which the wire takes on to the cell's edge. Its metal
+        // overlaps the wire's, of one net, which the proof takes as one
+        // conductor; no two segments continue the rail from one point.
+        let mut m = landing(1000);
+        let g = graph(&mut m);
+        g.nodes.extend([
+            pin("r", "tap.rail", NativeArea::OFF),
+            boundary("e", "m1", graph::boundary::Side::RIGHT),
+        ]);
+        g.segments
+            .push(segment("c", "m1", "r", "e", RIGHT, 0, true));
+        g.withins
+            .push(within("w", "L", "native.tap.rail", End::RIGHT, &["m1"]));
+        let d = drawn(&m);
+        assert_eq!(box_of(&d, "L", "m1").2, 1000);
+        assert_eq!(box_of(&d, "c", "m1").0, 660);
+        // Unheld, the landing stands anywhere along the rail: the solve
+        // breaks the tie elsewhere than at the end.
+        graph(&mut m).withins.clear();
+        assert_ne!(box_of(&drawn(&m), "L", "m1").2, 1000);
+    }
+
+    #[test]
+    fn a_rail_shorter_than_its_landing_conflicts_alike_with_the_within() {
+        // A rail 200 nm long, from -1000 to -800, where the landing's
+        // narrowest m1 pad, one cut's, 260 nm across, 130 either side of
+        // its point, fits nowhere: the pin's window holds the pad within
+        // the rail, L.x - 130 >= -1000 and L.x + 130 <= -800, so L.x >=
+        // -870 and -L.x >= 930, which no point meets; on the 5 nm grid,
+        // -174 and 186. The within at the rail's right end states the
+        // same two bounds of its own: its left edge's row, and its end's
+        // L.x + 130 = -800. The conflict holds two rows that bound the
+        // point so, each the window's or the within's, which name what
+        // they hold; a refusal before the solve would hold neither.
+        let bounds = |found: metric::Conflict| -> BTreeSet<(i64, i64, bool)> {
+            found
+                .rows
+                .iter()
+                .map(|r| {
+                    let window = r.names == ["r2"] && r.source.is_empty();
+                    let within = r.names == ["L", "native.tap.rail"] && r.source == "w";
+                    assert!(window || within, "{r:?}");
+                    (r.terms[0].1, r.lower, r.terms.len() == 1)
+                })
+                .collect()
+        };
+        let wanted = BTreeSet::from([(1, -174, true), (-1, 186, true)]);
+        assert_eq!(bounds(conflict(first_of(&landing(-800)))), wanted);
+        let mut m = landing(-800);
+        graph(&mut m)
+            .withins
+            .push(within("w", "L", "native.tap.rail", End::RIGHT, &["m1"]));
+        assert_eq!(bounds(conflict(first_of(&m))), wanted);
+    }
+
+    #[test]
+    fn a_column_wider_than_its_object_conflicts_by_the_withins_two_rows() {
+        // Two empty rows, upper from 1000 to 1200 and lower from 0 to
+        // 200, their gap pinned; an object of the upper row 100 nm wide,
+        // from 0 to 100; and a column up m1 from a pin p below the rows
+        // to a pin q above them, each window 2000 nm wide, its wire 140
+        // nm wide, from p.x - 70 to p.x + 70. Held within the object:
+        // p.x - 70 >= 0 and p.x + 70 <= 100, which no p.x meets: 0 >= 140
+        // - 100. On the 5 nm grid, p.x >= 14 and -p.x >= -6, each row
+        // naming the column and the object, its source the within.
+        let mut m = bare(&["x"]);
+        for (name, y) in [("upper", 1000), ("lower", 0)] {
+            native(&mut m).rows.push(placed::Row {
+                name: name.into(),
+                offset: y,
+                envelope: buffa::MessageField::some(rect(-500, y, 500, y + 200)),
+                ..Default::default()
+            });
+        }
+        native(&mut m).least = vec![200];
+        native(&mut m).stated = vec![gap(800, false)];
+        objects(&mut m).push(object("narrow", rect(0, 1000, 100, 1200)));
+        for (name, y) in [("p", -1000), ("q", 2000)] {
+            m.pins.push(request_pin(
+                name,
+                shape("m1", "x", rect(-1000, y, 1000, y + 140)),
+            ));
+            graph(&mut m).nodes.push(pin(name, name, NativeArea::OFF));
+        }
+        let g = graph(&mut m);
+        g.segments
+            .push(segment("col", "m1", "p", "q", UP, 0, false));
+        g.withins
+            .push(within("c", "col", "narrow", End::NEITHER, &[]));
+        let found = conflict(first_of(&m));
+        let rows: BTreeSet<_> = found
+            .rows
+            .iter()
+            .map(|r| {
+                (
+                    r.terms.clone(),
+                    r.lower,
+                    r.upper,
+                    r.reason.as_str(),
+                    r.names.clone(),
+                    r.source.as_str(),
+                )
+            })
+            .collect();
+        let names = vec!["col".to_string(), "narrow".to_string()];
+        assert_eq!(
+            rows,
+            BTreeSet::from([
+                (
+                    vec![("p.x".to_string(), 1)],
+                    14,
+                    None,
+                    "within c: col within narrow, at or right of its left end",
+                    names.clone(),
+                    "c",
+                ),
+                (
+                    vec![("p.x".to_string(), -1)],
+                    -6,
+                    None,
+                    "within c: col within narrow, at or left of its right end",
+                    names,
+                    "c",
+                ),
+            ])
+        );
+        // No gap between the rows would do: they meet across x alone.
+        let Ok(Lowered::Room(room)) = needed_room(&request(&m), &mut Vec::new()) else {
+            panic!("a room")
+        };
+        assert!(room.gaps.is_none());
+        assert!(room.conflict.is_some());
+    }
+
+    #[test]
+    fn a_within_against_an_order_of_its_item_beyond_its_object_conflicts_by_both() {
+        // vp held on m1 within a band from -1400 to -1000, and ordered
+        // right of it: its pads stand at or left of the band's right edge,
+        // and right of it by a space, which no point meets. The single-cut
+        // pass, the first, which holds vp by its point, as it doesn't know
+        // its room, meets it: its point at or left of the band's right edge
+        // and its pads right of it. The conflict holds that row of the
+        // within's and the order's.
+        let mut m = program_wiring::wire();
+        objects(&mut m).push(object("band", rect(-1400, -400, -1000, 400)));
+        let g = graph(&mut m);
+        g.withins
+            .push(within("c", "vp", "band", End::NEITHER, &["m1"]));
+        g.orders.push(graph::SpatialOrder {
+            direction: graph::spatial_order::Direction::LEFT_TO_RIGHT.into(),
+            items: vec!["band".into(), "vp".into()],
+            ..Default::default()
+        });
+        let found = conflict(first_of(&m));
+        let reasons: Vec<(&str, &str)> = found
+            .rows
+            .iter()
+            .map(|r| (r.reason.as_str(), r.source.as_str()))
+            .collect();
+        assert!(
+            reasons.contains(&(
+                "within c: vp within band, its point at or left of its right end, whatever its \
+                 cuts",
+                "c"
+            )),
+            "{reasons:?}"
+        );
+        assert!(
+            reasons
+                .iter()
+                .any(|(reason, _)| reason.starts_with("orders[0]: band left of vp")),
+            "{reasons:?}"
+        );
+    }
+
+    /// The point at which `d` draws `node`.
+    fn x_of(d: &lowering::Drawn, node: &str) -> i64 {
+        d.points
+            .iter()
+            .find(|p| p.name == node)
+            .unwrap_or_else(|| panic!("{node}'s point"))
+            .x
+    }
+
+    /// `m` with vp's two cuts stated along `along`.
+    fn two_cuts(m: &mut lowering::Request, along: statements_rust_proto::ledare::two_cuts::Axis) {
+        use statements_rust_proto::ledare::{Statement, TwoCuts, statement};
+        m.stated.push(Statement {
+            kind: Some(statement::Kind::TwoCuts(Box::new(TwoCuts {
+                at: vec!["vp".into()],
+                along: along.into(),
+                ..Default::default()
+            }))),
+            ..Default::default()
+        });
+    }
+
+    #[test]
+    fn two_ends_hold_the_pad_of_the_room_that_spans_the_band() {
+        // vp held on m1 at both ends of a band from -1300 to -720, 580 nm:
+        // one cut's m1 pad and two along y's are 260 nm across, two along
+        // x's 470 + 2 * 55 = 580, which alone stands at both ends, its
+        // point at -1010. The single-cut pass, which draws vp at one cut,
+        // would have no point if it held one cut's pad at both ends,
+        // -1170 and -850; it holds vp's point within the band, and the
+        // decide pass each room's pads at both ends where it takes that
+        // room. Stated, two cuts along x draw the same.
+        for stated in [false, true] {
+            let mut m = program_wiring::wire();
+            objects(&mut m).push(object("band", rect(-1300, -400, -720, 400)));
+            graph(&mut m).withins.extend([
+                within("left", "vp", "band", End::LEFT, &["m1"]),
+                within("right", "vp", "band", End::RIGHT, &["m1"]),
+            ]);
+            if stated {
+                two_cuts(&mut m, statements_rust_proto::ledare::two_cuts::Axis::X);
+            }
+            let d = drawn(&m);
+            let pad = box_of(&d, "vp", "m1");
+            assert_eq!(
+                (x_of(&d, "vp"), pad.0, pad.2),
+                (-1010, -1300, -720),
+                "{stated}"
+            );
+        }
+    }
+
+    #[test]
+    fn an_end_holds_the_pad_of_whichever_room_flush() {
+        // vp held on m1 at the right end of a band from -1400 to -720: its
+        // pad's right edge at -720 whatever its room, its point 290 inside
+        // at two cuts along x, -1010, and 130 inside at two along y, -850.
+        // One form for both rooms, of either's pad, would stand the other's
+        // 160 nm off the end.
+        use statements_rust_proto::ledare::two_cuts::Axis;
+        for (along, point) in [(Axis::X, -1010), (Axis::Y, -850)] {
+            let mut m = program_wiring::wire();
+            objects(&mut m).push(object("band", rect(-1400, -400, -720, 400)));
+            graph(&mut m)
+                .withins
+                .push(within("c", "vp", "band", End::RIGHT, &["m1"]));
+            two_cuts(&mut m, along);
+            let d = drawn(&m);
+            assert_eq!(
+                (x_of(&d, "vp"), box_of(&d, "vp", "m1").2),
+                (point, -720),
+                "{along:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_via_is_held_by_its_own_pads_not_the_square_of_a_wire_that_meets_it() {
+        // The wire from vp 500 nm wide, its end a 500 nm square about vp's
+        // point, wider than vp's own m2 pad, 150 + 2 * 85 = 320 nm at one
+        // cut or two along y (two along x's, 640, is wider than the band).
+        // Held on m2 within a band from -1400 to -1000, vp's pad fits for
+        // vp.x from -1240 to -1160, and the graph's order takes the least,
+        // the pad from -1400 to -1080; the square, which is the wire's,
+        // would fit nowhere: 500 nm in a 400 nm band.
+        let wide = || {
+            let mut m = program_wiring::wire();
+            graph(&mut m).segments[0].width = 500;
+            m
+        };
+        let mut m = wide();
+        objects(&mut m).push(object("band", rect(-1400, -400, -1000, 400)));
+        graph(&mut m)
+            .withins
+            .push(within("c", "vp", "band", End::NEITHER, &["m2"]));
+        let d = drawn(&m);
+        let pad = box_of(&d, "vp", "m2");
+        assert_eq!((x_of(&d, "vp"), pad.0, pad.2), (-1240, -1400, -1080));
+        // At the right end of a band from -1400 to -600, the pad's right
+        // edge at -600, its point 160 inside, -760: the square's right edge
+        // stands at another offset, 250, which an end of both would refuse
+        // as edges apart.
+        let mut m = wide();
+        objects(&mut m).push(object("band", rect(-1400, -400, -600, 400)));
+        graph(&mut m)
+            .withins
+            .push(within("c", "vp", "band", End::RIGHT, &["m2"]));
+        let d = drawn(&m);
+        assert_eq!((x_of(&d, "vp"), box_of(&d, "vp", "m2").2), (-760, -600));
+    }
+
+    #[test]
+    fn a_pad_off_the_grid_is_held_by_its_exact_edges() {
+        // sky130A with m1's enclosure of via1 56 nm, not 55, the grid 5 nm:
+        // one cut's m1 pad and two along y's stand 75 + 56 = 131 nm either
+        // side of the via's point, off the grid. Within a band from -1261
+        // to -999, 262 nm, the pad fits at one point, vp.x = -1130, its
+        // edges at the band's, which holds it within, at the left end and
+        // at the right end alike. The decide pass's footprints of a via
+        // whose cuts it chooses round its pads out to the grid, 135 nm,
+        // which would fit nowhere.
+        for end in [End::NEITHER, End::LEFT, End::RIGHT] {
+            let mut m = program_wiring::wire();
+            for rule in &mut m
+                .rules
+                .get_or_insert_default()
+                .layout
+                .get_or_insert_default()
+                .rules
+            {
+                if rule.layer == "m1" && rule.other == "via1" {
+                    rule.enclosure_nm = rule.enclosure_nm.map(|nm| nm + 1);
+                }
+            }
+            objects(&mut m).push(object("band", rect(-1261, -400, -999, 400)));
+            graph(&mut m)
+                .withins
+                .push(within("c", "vp", "band", end, &["m1"]));
+            let d = drawn(&m);
+            let pad = box_of(&d, "vp", "m1");
+            assert_eq!(
+                (x_of(&d, "vp"), pad.0, pad.2),
+                (-1130, -1261, -999),
+                "{end:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_within_keeps_nothing_apart() {
+        // A column up m1 on net x from a pin below to one above, held
+        // within an object whose m1 metal, of net y, spans the object's
+        // width, drawn before the routing: the column must cross it, and
+        // the within, which only holds the column between the object's
+        // edges, proves it apart from that metal on no side. The
+        // completion can take no relation (left of it or right of it the
+        // within rules out, below or above it the column's run), so the
+        // proof lacks the pair: Unproven, naming the column and the
+        // object. A within taken as a separation would let it draw.
+        let mut m = bare(&["x", "y"]);
+        for (name, y) in [("p", -1000), ("q", 1000)] {
+            m.pins.push(request_pin(
+                name,
+                shape("m1", "x", rect(-1000, y, 1000, y + 140)),
+            ));
+            graph(&mut m).nodes.push(pin(name, name, NativeArea::OFF));
+        }
+        let mut obstacle = object("obstacle", rect(-500, -100, 500, 100));
+        obstacle.layers = vec!["m1".into()];
+        obstacle.role = placed::object::Role::METAL.into();
+        obstacle.net = "y".into();
+        objects(&mut m).push(obstacle);
+        m.placed
+            .get_or_insert_default()
+            .shapes
+            .push(shape("m1", "y", rect(-500, -100, 500, 100)));
+        let g = graph(&mut m);
+        g.segments
+            .push(segment("col", "m1", "p", "q", UP, 0, false));
+        g.withins
+            .push(within("held", "col", "obstacle", End::NEITHER, &[]));
+        let found = first_of(&m);
+        let Err(Stopped::Failed(f)) = found else {
+            panic!("unproven: {found:?}")
+        };
+        let Failure::Unproven(f) = *f else {
+            panic!("unproven: {f:?}")
+        };
+        let failures::Lacking::Unseparated(pair) = f.lacking else {
+            panic!("an unseparated pair")
+        };
+        assert_eq!(
+            (
+                pair.first.as_str(),
+                pair.first_net.as_str(),
+                pair.second.as_str(),
+                pair.second_net.as_str()
+            ),
+            ("col", "x", "obstacle", "y")
+        );
+    }
+
+    /// Two frames side by side, left from 0 to 100 nm and right from
+    /// 1000 to 2000, each one row 100 nm tall of its name, aligned at
+    /// their tops, their gap at least 0, each with an m1 box of its net
+    /// at its left, held by an object of its metal (`metal.<frame>`); an
+    /// object `box` of the right row from 1300 to 1700; and a column up m1
+    /// from a pin p below the rows to a pin q above them, each window
+    /// 6000 nm wide.
+    fn frames() -> lowering::Request {
+        use placed::__buffa::oneof::align::Align;
+        let mut m = bare(&["x", "left", "right"]);
+        let rows = native(&mut m);
+        for (name, x, x1) in [("left", 0, 100), ("right", 1000, 2000)] {
+            let envelope = rect(x, 0, x1, 100);
+            let metal = shape("m1", name, rect(x, 0, x + 100, 100));
+            rows.rows.push(placed::Row {
+                name: name.into(),
+                frame: name.into(),
+                envelope: buffa::MessageField::some(envelope.clone()),
+                ..Default::default()
+            });
+            rows.frames.push(placed::Frame {
+                name: name.into(),
+                rows: vec![name.into()],
+                offset: x,
+                envelope: buffa::MessageField::some(envelope.clone()),
+                extent: buffa::MessageField::some(envelope),
+                shapes: vec![metal.clone()],
+                ..Default::default()
+            });
+            rows.owners.push(placed::Owner {
+                shape: i32::try_from(rows.shapes.len()).expect("a few shapes"),
+                row: name.into(),
+                ..Default::default()
+            });
+            rows.shapes.push(metal);
+        }
+        let metals = rows.shapes.clone();
+        m.placed.get_or_insert_default().shapes = metals;
+        let rows = native(&mut m);
+        rows.frame_gaps.push(gap(0, true));
+        rows.align = buffa::MessageField::some(placed::Align {
+            align: Some(Align::Side(placed::align::Side::TOP.into())),
+            ..Default::default()
+        });
+        for (name, x) in [("left", 0), ("right", 1000)] {
+            let mut metal = object(&format!("metal.{name}"), rect(x, 0, x + 100, 100));
+            metal.row = name.into();
+            metal.role = placed::object::Role::METAL.into();
+            metal.layers = vec!["m1".into()];
+            metal.net = name.into();
+            objects(&mut m).push(metal);
+        }
+        let mut held = object("box", rect(1300, 0, 1700, 100));
+        held.row = "right".into();
+        objects(&mut m).push(held);
+        for (name, y) in [("p", -1000), ("q", 1100)] {
+            m.pins.push(request_pin(
+                name,
+                shape("m1", "x", rect(-3000, y, 3000, y + 140)),
+            ));
+            graph(&mut m).nodes.push(pin(name, name, NativeArea::OFF));
+        }
+        graph(&mut m)
+            .segments
+            .push(segment("col", "m1", "p", "q", UP, 0, false));
+        m
+    }
+
+    fn decision(m: &lowering::Request) -> lowering::Decision {
+        let found = first_of(m);
+        let Ok(Lowered::Decision(d)) = found else {
+            panic!("a decision: {found:?}")
+        };
+        messages::decision_message(&d)
+    }
+
+    #[test]
+    fn a_within_of_a_frames_object_is_held_alike_with_the_frames_gap_derived_or_pinned() {
+        // Unheld, the column may stand anywhere across the 6000 nm
+        // windows, so its order against each frame's metal is open: the
+        // discovery's candidates hold both pairs.
+        let mut m = frames();
+        let open = decision(&m);
+        let pairs = |d: &lowering::Decision| -> Vec<Vec<String>> {
+            let found = d.discovery.as_option().expect("a discovery");
+            let candidates = found.passes[0].candidates.as_option().expect("candidates");
+            candidates
+                .pairs
+                .iter()
+                .map(|p| {
+                    let mut items = p.relations[0].items.clone();
+                    items.sort();
+                    items
+                })
+                .collect()
+        };
+        assert_eq!(
+            pairs(&open),
+            [
+                vec!["col".to_string(), "metal.left".to_string()],
+                vec!["col".to_string(), "metal.right".to_string()],
+            ]
+        );
+        // Held within the right frame's box, the column stands, before the
+        // solve, 200 nm right of that frame's metal, more than m1's 140 nm
+        // space, and, the frames' envelopes at least 0 apart, at least
+        // 1300 - 1000 + 100 - 100 = 300 nm right of the left frame's:
+        // the differences prove both pairs apart, and no candidate stays.
+        graph(&mut m)
+            .withins
+            .push(within("c", "col", "box", End::NEITHER, &[]));
+        let derived = decision(&m);
+        assert!(pairs(&derived).is_empty());
+        // The frames' gap, derived at the boxes' 140 nm space, and pinned
+        // there: the same decision, the within's rows relating the column
+        // to the frame's offset alike, and the discovery the same.
+        assert_eq!(derived.apart, [140]);
+        native(&mut m).frame_gaps = vec![gap(140, false)];
+        assert_eq!(decision(&m), derived);
     }
 }

@@ -19,8 +19,8 @@ use shapes::Shape;
 
 /// Refuse `message` where graph_messages.py's `graph_of_message` refuses
 /// it, in its words, the first that it meets: its nodes, its segments, the
-/// names of both, its correspondences, accesses and statements of the same
-/// metal, the names of each kind of item, and its orders.
+/// names of both, its correspondences, accesses, statements of the same
+/// metal and withins, the names of each kind of item, and its orders.
 pub fn check_graph(message: &Graph) -> Result<(), String> {
     for (i, n) in message.nodes.iter().enumerate() {
         check_node(&n.kind, &format!("graph.nodes[{i}]"))?;
@@ -50,6 +50,9 @@ pub fn check_graph(message: &Graph) -> Result<(), String> {
     for (i, m) in message.same_metals.iter().enumerate() {
         word(&m.coverage, &format!("graph.same_metals[{i}].coverage"))?;
     }
+    for (i, w) in message.withins.iter().enumerate() {
+        word(&w.end, &format!("graph.withins[{i}].end"))?;
+    }
     unique(
         message.correspondences.iter().map(|c| c.name.as_str()),
         "correspondences",
@@ -61,6 +64,7 @@ pub fn check_graph(message: &Graph) -> Result<(), String> {
         message.same_metals.iter().map(|m| m.name.as_str()),
         "same_metals",
     )?;
+    unique(message.withins.iter().map(|w| w.name.as_str()), "withins")?;
     for (i, o) in message.orders.iter().enumerate() {
         check_order(o, &format!("graph.orders[{i}]"))?;
     }

@@ -3,17 +3,18 @@
 //! from outside the lowering's package: graph.py's `Segment.horizontal`,
 //! orders.py's `SpatialOrder.axis`, `edges`, `labelled` and its equality, and
 //! transforms.py's `transformed_side`, on graph.proto's messages, each
-//! computing what its original does. A crate of its own, which reads nothing
-//! of the lowering's, so that each of the lowering's crates that reads one
-//! of them may, whichever reads which (the crate `graph_rows` reads
-//! `proofs::separated`, and the crate `proofs` checks a segment's
-//! direction).
+//! computing what its original does; and how the lowering names a within
+//! (`within_labelled`), as graph.py's `Within.label` says. A crate of its
+//! own, which reads nothing of the lowering's, so that each of the
+//! lowering's crates that reads one of them may, whichever reads which (the
+//! crate `graph_rows` reads `proofs::separated`, and the crate `proofs`
+//! checks a segment's direction and names a within).
 
 use graph_rust_proto::ledare::routing::boundary::Side;
 use graph_rust_proto::ledare::routing::correspondence::Transform;
 use graph_rust_proto::ledare::routing::segment::Direction;
 use graph_rust_proto::ledare::routing::spatial_order::Direction as Order;
-use graph_rust_proto::ledare::routing::{Segment, SpatialOrder};
+use graph_rust_proto::ledare::routing::{Segment, SpatialOrder, Within};
 
 /// Whether `segment` runs left or right (graph.py's `horizontal`).
 pub fn horizontal(segment: &Segment) -> bool {
@@ -70,6 +71,17 @@ pub fn labelled(order: &SpatialOrder, index: usize) -> String {
         format!("orders[{index}]")
     } else {
         format!("order {}", order.name)
+    }
+}
+
+/// How the lowering names `within` in its refusals and its rows' reasons
+/// (graph.py's `Within.label`): by its label where its client gives one,
+/// else `within <name>`.
+pub fn within_labelled(within: &Within) -> String {
+    if within.label.is_empty() {
+        format!("within {}", within.name)
+    } else {
+        within.label.clone()
     }
 }
 

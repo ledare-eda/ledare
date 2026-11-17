@@ -578,6 +578,30 @@ An item with no shape on the order's layers is refused, since the order would
 separate nothing. Shapes the order no longer separates are still checked, and an
 unproven separation is still an error.
 
+A within holds an item within an object across x, which no order can, as an
+order keeps two things apart: graph.py's
+`Within(name, item, object, end, layers)`, which a client puts in the graph's
+`withins` (no authoring call states one yet). Its item is a via or a segment of
+the graph, whose own shapes it holds: a via's own pads and cuts, not the squares
+of the wires' ends that meet it, and a segment's wire without its ends' pads,
+those on `layers` where it names them. They stand between the object's left and
+right edges, the object's as the rows place it, which moves with its row and
+frame, and with `end="left"` or `"right"`, their outer edge on that side flush
+with the object's, or less than a grid step inside it where the grid doesn't
+reach the edge. A via's pads depend on its room for its cuts, which the lowering
+chooses: the within holds the pads of the room that it takes, as it draws them,
+off the grid too. The lowering holds it in its solve, as it holds an order, and
+the orders that it completes take it into account. It refuses a within whose
+name is empty or another shares, whose item is no via or segment of the graph,
+whose object is none of the request's, or whose item has no shape on its layers.
+One that contradicts another relation, such as an order of its item beyond its
+object, or an object narrower than its item, raises `ConstraintError`, whose
+rows name the item and the object, and the within as their source
+(`Row.source`); one that leaves two shapes no relation that keeps them apart,
+such as a column held within a row whose metal of another net it must cross,
+raises `Unproven`, naming the pair (decisions/authored_routing.md, "A column
+written within a band's ends is held there by the IR's own relation, ...").
+
 A spacing keeps two sets of nets further apart than the rules do:
 
 ```python
@@ -1242,35 +1266,36 @@ conductors ...").
 
 ## Lowering boundary and limits
 
-The input graph has explicit connectivity, layers, directions, orders and point
-correspondence. Lowering binds named terminals and objects to placed geometry.
-Coordinates are integer grid values. Difference constraints handle ordinary
-orders; reflected correspondence, boundaries and the same metal's choices use a
-bounded integer metric solve. Among its optima, it pulls in each edge that a
-boundary reaches as far as it goes, then breaks the remaining ties by minimising
-each variable in turn: the cell's edges and the reaching junctions' pulls first,
-then the coordinates in the graph's order, the order in which the design adds
-its objects, which for a picture is kind by kind, each in reading order; a
-choice's binaries break no tie, as the coordinates decide them. So renaming an
-object moves nothing; reordering the code that adds them may. Metric compaction
-and its tie-breaks may choose dimensions, but clearance proofs query the
-original constraints, with each choice's option that the point stands in
-(`Constraints::settle`), rather than treating a chosen optimum as an author
-order. The metric solver, CP-SAT on one worker with presolve but without its
-dual reductions, behind a native boundary (`routing/lowering/cpsat.h`), runs a
-solve's levels in one call, each solve after the first from the point before it,
-within 10 of its deterministic units and 100,000 conflicts a solve and 20 units
-a solve object, and its point is checked with exact integer arithmetic before
-Ledare accepts geometry. Every solve and query ranges over a box: coordinates
-stand within ±2^31 grid units, so every drawing lies in it, and a clearance's
-minimum is over it, which bounds every drawing whatever its sign. Where nothing
-else bounds it, it is near the box's edge, which fails the clearance; where the
-box binds a variable through another, it may be anywhere, and still bounds every
-drawing. A solve whose ties or objective end beyond half the box is
-`Unanchored`. A separation proof is sought only on the sides on which the chosen
-coordinates keep the two shapes apart, where a sound proof holds too. Narrowing
-an infeasible solve's rows to a conflict shares the budget, and checks the sum
-that a conflict without binaries reports in exact arithmetic.
+The input graph has explicit connectivity, layers, directions, orders, withins
+and point correspondence. Lowering binds named terminals and objects to placed
+geometry. Coordinates are integer grid values. Difference constraints handle
+ordinary orders and withins; reflected correspondence, boundaries and the same
+metal's choices use a bounded integer metric solve. Among its optima, it pulls
+in each edge that a boundary reaches as far as it goes, then breaks the
+remaining ties by minimising each variable in turn: the cell's edges and the
+reaching junctions' pulls first, then the coordinates in the graph's order, the
+order in which the design adds its objects, which for a picture is kind by kind,
+each in reading order; a choice's binaries break no tie, as the coordinates
+decide them. So renaming an object moves nothing; reordering the code that adds
+them may. Metric compaction and its tie-breaks may choose dimensions, but
+clearance proofs query the original constraints, with each choice's option that
+the point stands in (`Constraints::settle`), rather than treating a chosen
+optimum as an author order. The metric solver, CP-SAT on one worker with
+presolve but without its dual reductions, behind a native boundary
+(`routing/lowering/cpsat.h`), runs a solve's levels in one call, each solve
+after the first from the point before it, within 10 of its deterministic units
+and 100,000 conflicts a solve and 20 units a solve object, and its point is
+checked with exact integer arithmetic before Ledare accepts geometry. Every
+solve and query ranges over a box: coordinates stand within ±2^31 grid units, so
+every drawing lies in it, and a clearance's minimum is over it, which bounds
+every drawing whatever its sign. Where nothing else bounds it, it is near the
+box's edge, which fails the clearance; where the box binds a variable through
+another, it may be anywhere, and still bounds every drawing. A solve whose ties
+or objective end beyond half the box is `Unanchored`. A separation proof is
+sought only on the sides on which the chosen coordinates keep the two shapes
+apart, where a sound proof holds too. Narrowing an infeasible solve's rows to a
+conflict shares the budget, and checks the sum that a conflict without binaries
+reports in exact arithmetic.
 
 Straight-run normalization permits collinear splits, branches and intermediate
 vias without independently enforcing minimum area on every syntactic segment. A
@@ -1400,16 +1425,16 @@ Its exit status is numbered as the solver's kernel numbers its own:
   layout's lowering raises as a `LayoutError` in those words (authoring_test's
   case), and so for each name that the lowering asks to be unique: the nodes'
   and segments' together, the correspondences', the native accesses', the
-  widths' and the same metals' (lowered_test's cases). A layout's lowering
-  refuses too, as a `LayoutError` in the message's words, a graph's record that
-  its message can't hold, a word that its enum doesn't hold, as it encodes the
-  request: a same metal's coverage "half" is refused as
+  widths', the same metals' and the withins' (lowered_test's cases). A layout's
+  lowering refuses too, as a `LayoutError` in the message's words, a graph's
+  record that its message can't hold, a word that its enum doesn't hold, as it
+  encodes the request: a same metal's coverage "half" is refused as
   `coverage 'half': not one of none, equal`, and so a segment's direction, a
   boundary's or a native access's side, an order's direction, a pin's native
-  area and a correspondence's transform or free axis outside their words, an
-  object's role outside its words, a pin shape's source that is none of
-  cell.proto's and a pair or a landing of other than two names; and, in any
-  value of a first request's, a drawing request's or a room's but the
+  area, a correspondence's transform or free axis and a within's end outside
+  their words, an object's role outside its words, a pin shape's source that is
+  none of cell.proto's and a pair or a landing of other than two names; and, in
+  any value of a first request's, a drawing request's or a room's but the
   statements', a whole number past the 64 bits in which its message holds it,
   but a conflict's factors, or a str that doesn't encode to UTF-8, in words that
   name the field and its bound (proposals/done/lowering_in_rust.md, step 10b,

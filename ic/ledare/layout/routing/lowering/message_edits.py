@@ -669,6 +669,41 @@ def refused(first: str, decision: str) -> list[tuple[Edit, str]]:
             f"{graph}.widths: the name 'w' repeats",
         ),
         (
+            lambda m: m.first.graph.withins.add(name="c", end=7),
+            f"{graph}.withins[0].end: unknown value 7",
+        ),
+        (
+            # A within's end comes with the records, before the names.
+            lambda m: (
+                m.first.graph.spacings.add(name="s"),
+                m.first.graph.spacings.add(name="s"),
+                m.first.graph.withins.add(name="c"),
+            ),
+            f"{graph}.withins[0].end: unspecified",
+        ),
+        (
+            # The withins' names after the same metals', before the orders.
+            lambda m: (
+                setattr(m.first.graph.orders[0], "direction", 0),
+                m.first.graph.withins.add(name="c", end=graph_pb2.Within.LEFT),
+                m.first.graph.withins.add(name="c", end=graph_pb2.Within.NEITHER),
+            ),
+            f"{graph}.withins: the name 'c' repeats",
+        ),
+        (
+            lambda m: (
+                m.first.graph.withins.add(name="c", end=graph_pb2.Within.LEFT),
+                m.first.graph.withins.add(name="c", end=graph_pb2.Within.NEITHER),
+                m.first.graph.same_metals.add(
+                    name="s", coverage=graph_pb2.SameMetal.NONE
+                ),
+                m.first.graph.same_metals.add(
+                    name="s", coverage=graph_pb2.SameMetal.NONE
+                ),
+            ),
+            f"{graph}.same_metals: the name 's' repeats",
+        ),
+        (
             lambda m: m.first.placed.native_rows.align.SetInParent(),
             f"{placed}.native_rows: align is set, but is neither",
         ),

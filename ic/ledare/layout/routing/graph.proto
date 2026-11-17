@@ -25,6 +25,7 @@ message Graph {
   repeated Spacing spacings = 7;
   repeated Width widths = 8;
   repeated SameMetal same_metals = 9;
+  repeated Within withins = 10;
 }
 
 // A node of the graph, by its kind.
@@ -244,4 +245,34 @@ message SameMetal {
   string name = 1;
   repeated string members = 2;
   Coverage coverage = 3;
+}
+
+// An item of the graph held within an object of the placement across x: the
+// item's own shapes between the object's left and right edges, and at an
+// `end`, flush with that edge as near as the grid allows (graph.py's
+// `Within`). It keeps nothing apart.
+message Within {
+  enum End {
+    END_UNSPECIFIED = 0;
+    // Anywhere between the two edges ("neither").
+    NEITHER = 1;
+    // Flush with the left edge ("left").
+    LEFT = 2;
+    // Flush with the right edge ("right").
+    RIGHT = 3;
+  }
+
+  // Nonempty: its rows name it as their source.
+  string name = 1;
+  // A via or a segment of the graph.
+  string item = 2;
+  // An object of the lowering's request, by its name.
+  string object = 3;
+  End end = 4;
+  // The layers of the item's own shapes that it holds; all of them where
+  // empty.
+  repeated string layers = 5;
+  // How the lowering names it in its reasons, as its client gives it; empty
+  // for its own.
+  string label = 6;
 }

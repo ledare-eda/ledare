@@ -511,6 +511,7 @@ py_test(
         "segments",
         "single_cut_vias",
         "site_bounds",
+        "within",
     ]
 ]
 

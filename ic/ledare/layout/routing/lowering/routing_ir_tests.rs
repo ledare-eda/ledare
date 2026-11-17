@@ -4,7 +4,8 @@
 //! each direction; an order's axis, edges and label by each direction, of
 //! no item, one and three, with and without a name and a label; each side
 //! under each transform; and two orders the same as orders.py's
-//! `SpatialOrder` compares them, by each field but the label.
+//! `SpatialOrder` compares them, by each field but the label; and a
+//! within's name in the reasons, with a label and without.
 
 use buffa::EnumValue;
 use graph_rust_proto::ledare::routing::boundary::Side;
@@ -213,4 +214,21 @@ fn two_orders_are_the_same_by_each_field_but_the_label() {
         assert!(!same_order(&order, other), "{other:?}");
         assert!(!same_order(other, &order), "{other:?}");
     }
+}
+
+#[test]
+fn a_within_is_named_by_its_label_else_by_its_name() {
+    // graph.py's `Within.label`: the client's label where it gives one,
+    // else `within <name>`, so that one that always took the name, or the
+    // label, empty or not, names one of the two wrongly.
+    let within = |name: &str, label: &str| Within {
+        name: name.into(),
+        label: label.into(),
+        ..Default::default()
+    };
+    assert_eq!(within_labelled(&within("c", "")), "within c");
+    assert_eq!(
+        within_labelled(&within("c", "c between left_end(r) and right_end(r)")),
+        "c between left_end(r) and right_end(r)"
+    );
 }

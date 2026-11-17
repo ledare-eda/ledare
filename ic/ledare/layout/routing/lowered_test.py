@@ -631,6 +631,7 @@ class LoweredTest(unittest.TestCase):
         metal = core.SameMetal("off", ("R0", "R1"), "none")
         pair = core.Correspondence("c", ((a.name, b.name),), (a.name, b.name))
         access = core.NativeAccess("acc", a.name, "a_lift", "up")
+        held = core.Within("in", rise.name, "R0")
         for edit, words in (
             ({"nodes": (*graph.nodes, a)}, "nodes and segments: the name 'a'"),
             (
@@ -646,6 +647,7 @@ class LoweredTest(unittest.TestCase):
             ({"spacings": (spacing, spacing)}, "spacings: the name 'apart'"),
             ({"widths": (width, width)}, "widths: the name 'wide'"),
             ({"same_metals": (metal, metal)}, "same_metals: the name 'off'"),
+            ({"withins": (held, held)}, "withins: the name 'in'"),
             (
                 {"spacings": (replace(spacing, name=""),)},
                 "spacing '': spacings need unique, nonempty names without a $ prefix",
@@ -676,7 +678,7 @@ class LoweredTest(unittest.TestCase):
         # A graph's record built by hand with a word that its message's enum
         # doesn't hold, refused as the caller's side encodes the request, a
         # LayoutError in the message's words, before the program runs: a
-        # same metal's coverage, typed str, and five words that contradict
+        # same metal's coverage, typed str, and six words that contradict
         # their fields' annotations, none of which a lowering of the records
         # could draw; and two that it could, which are a restriction of the
         # input (decisions/authored_routing.md, "The lowering's requests and
@@ -719,6 +721,10 @@ class LoweredTest(unittest.TestCase):
             (
                 {"correspondences": (replace(pair, transform=_word("twist")),)},
                 "transform 'twist': not one of mirror_x, mirror_y, half_turn",
+            ),
+            (
+                {"withins": (core.Within("in", rise.name, "R0", _word("middle")),)},
+                "within end 'middle': not one of neither, left, right",
             ),
             # The two that a lowering of the records could draw.
             (
