@@ -209,8 +209,12 @@ fn a_gap_past_64_bits_is_refused_by_the_decks_coordinate_bound() {
     // along x, their common extent 2^63 - 8 nm long, within 64 bits, and
     // 1000 nm longer, past them, which the proof takes exactly as far as
     // the decks' 32 bits (decisions/authored_routing.md, "The lowering's
-    // requests and its results, ..."): a first request refuses both, and a
-    // request's room finds none. The refusal names the wire's rectangle,
+    // requests and its results, ..."): a first request refuses both, and so
+    // does the room that it needs, whose crossings' discovery meets the
+    // same refusal in the same single-cut pass, which ends it
+    // (`crossings_failed`; "A room's search and its builds go on only past a
+    // conflict of the constraints, ..."), where it went on to no room. The
+    // refusal names the wire's rectangle,
     // (0, -h)-(140, h) or its transpose, in um. Here
     // h=floor(2^62/5)*5=4,611,686,018,427,387,900 or that plus 500 nm;
     // h/1000 rounds to 4.61169e+15 at six significant digits in both
@@ -225,19 +229,16 @@ fn a_gap_past_64_bits_is_refused_by_the_decks_coordinate_bound() {
             } else {
                 "(0, -4.61169e+15)-(0.14, 4.61169e+15) um"
             };
-            let mut events: Vec<trace::Event> = Vec::new();
-            let (readable, _) = outcome(first(&converted, &mut events));
-            assert_eq!(
-                readable,
-                format!(
-                    "refused REQUEST: m1 (x): {wire}, with the rules' 140 nm around it, past the \
-                     32 bits in which the decks take a coordinate"
-                ),
-                "{height} {transposed}"
+            let refused = format!(
+                "refused REQUEST: m1 (x): {wire}, with the rules' 140 nm around it, past the 32 \
+                 bits in which the decks take a coordinate"
             );
             let mut events: Vec<trace::Event> = Vec::new();
+            let (readable, _) = outcome(first(&converted, &mut events));
+            assert_eq!(readable, refused, "{height} {transposed}");
+            let mut events: Vec<trace::Event> = Vec::new();
             let (readable, _) = outcome(needed_room(&converted, &mut events));
-            assert_eq!(readable, "no_room", "{height} {transposed}");
+            assert_eq!(readable, refused, "{height} {transposed}");
         }
     }
 }
@@ -1435,44 +1436,122 @@ fn a_drawings_single_cuts_are_held_to_the_single_cut_pass() {
 }
 
 #[test]
-fn a_conflict_whose_text_cant_be_written_ends_the_rooms_builds_and_is_the_refusal() {
-    // Where a room's build meets it (`room_failed`: `build`, `single_room`;
-    // `crossings_failed`: `discovery_crossings`, whose single-cut pass
-    // solves), or the room's search (`room_stopped`, least_gaps_tests.rs's
-    // chain), it ends the entry: the refusal in its words, of kind
-    // REQUEST, where any other refusal gives none, as nothing recovers from
-    // it (proposals/done/lowering_in_rust.md, "Exactness"); room_of_test.py's
-    // `UnwritableTest` holds what the caller's side says of it.
+fn a_rooms_builds_go_on_only_past_a_conflict_and_end_at_any_other_failure() {
+    // What a room's build gives of each failure of a lowering's
+    // (`room_failed`: `build`, `single_room`; `crossings_failed`:
+    // `discovery_crossings`, whose single-cut pass solves): a conflict, the
+    // one failure that more room could cure, which the build goes on past,
+    // with the crossings that the conflict carries in the crossings'
+    // discovery; any other failure ends the room's entry with it, as
+    // `failed` makes the program's result of it, where every failure but a
+    // work limit, a conflict whose text can't be written, the rules' and a
+    // cell's went on (decisions/authored_routing.md, "A room's search and
+    // its builds go on only past a conflict of the constraints, ...").
+    // room_of_test.py's `UnwritableTest` holds what the caller's side says
+    // of a room's refusal.
     let said = "a conflict's factors add up to an excess past a float's range in um, in which \
                 its text says it";
-    let refused = || refused(said.into());
-    let unwritable = || assembly::Error::from(metric::Error::Unwritable(said.into()));
-    assert!(matches!(
-        unwritable(),
-        assembly::Error::Metric(metric::Error::Unwritable(_))
-    ));
-    assert_eq!(room_failed(unwritable()), Err(refused()));
-    assert_eq!(crossings_failed(unwritable()), Err(refused()));
-    assert_eq!(
-        room_stopped(least_gaps::Failed::Metric(metric::Error::Unwritable(
-            said.into()
-        ))),
-        refused()
-    );
-    assert_eq!(failed(unwritable()), refused());
-    // Any other refusal, a LayoutError, gives none there.
-    let other = || assembly::Error::from(metric::Error::Refused(said.into()));
-    assert_eq!(room_failed(other()), Ok(()));
-    assert_eq!(crossings_failed(other()), Ok(None));
+    let crossing = Crossing {
+        owner: "c".into(),
+        layer: "m3".into(),
+        band: results::Band {
+            statement: "equal".into(),
+            row: "$row.upper".into(),
+            y0: 300,
+            y1: 500,
+            frame: "$zero".into(),
+        },
+    };
+    for crossings in [None, Some(BTreeSet::from([crossing]))] {
+        let conflict = assembly::Error::Constraint {
+            error: metric::Error::held(metric::Held::OffGrid, "a off the grid"),
+            orders: Vec::new(),
+            crossings: crossings.clone(),
+            unheld: None,
+        };
+        assert_eq!(room_failed(conflict.clone()), Ok(()));
+        assert_eq!(crossings_failed(conflict), Ok(crossings));
+    }
+    // A conflict whose text can't be written, refused where its error is
+    // made (`metric::Error::of`), is a refusal of the request like any:
+    // the refusal in its words, of kind REQUEST.
+    let unwritable = assembly::Error::from(metric::Error::Refused(said.into()));
+    assert_eq!(unwritable, assembly::Error::Layout(said.into()));
+    assert_eq!(failed(unwritable.clone()), refused(said.into()));
+    assert_eq!(room_failed(unwritable.clone()), Err(refused(said.into())));
+    assert_eq!(crossings_failed(unwritable), Err(refused(said.into())));
+    let fault = "the metric solver failed: a test: a fault of the solver, not contradictory \
+                 geometry";
+    for (error, failure) in [
+        (
+            assembly::Error::Layout("a refusal".into()),
+            Failure::Refused {
+                kind: RefusedKind::Request,
+                text: "a refusal".into(),
+            },
+        ),
+        (
+            assembly::Error::Geometry("undetermined".into()),
+            Failure::Refused {
+                kind: RefusedKind::Geometry,
+                text: "undetermined".into(),
+            },
+        ),
+        (
+            assembly::Error::Metric(metric::Error::Fault(fault.into())),
+            Failure::Refused {
+                kind: RefusedKind::Fault,
+                text: fault.into(),
+            },
+        ),
+        (
+            assembly::Error::Metric(metric::Error::Unanchored(vec!["a.y".into()])),
+            Failure::Unanchored(vec!["a.y".into()]),
+        ),
+        (
+            assembly::Error::Metric(metric::Error::BoxDependent(vec!["a.y".into()])),
+            Failure::BoxDependent(vec!["a.y".into()]),
+        ),
+        (
+            assembly::Error::Metric(metric::Error::WorkLimit("a work limit".into())),
+            Failure::WorkLimit {
+                text: "a work limit".into(),
+                out_of_budget: false,
+            },
+        ),
+        (
+            assembly::Error::Cell("a finished cell".into()),
+            Failure::Invalid {
+                kind: InvalidKind::CellError,
+                text: "a finished cell".into(),
+            },
+        ),
+        (
+            assembly::Error::Rules(tech::Error::Rules("no rules".into())),
+            Failure::Invalid {
+                kind: InvalidKind::TechError,
+                text: "no rules".into(),
+            },
+        ),
+    ] {
+        let stopped = Err(Stopped::Failed(Box::new(failure)));
+        assert_eq!(room_failed(error.clone()), stopped, "{error:?}");
+        assert_eq!(
+            crossings_failed(error.clone()).map(|_| ()),
+            stopped,
+            "{error:?}"
+        );
+    }
     // The entries' answer of the room's search (`room_given`, of
     // `lowest_room` in `needed_room` and of `reported` in `room_of`): the
-    // search's Unwritable, which least_gaps_tests.rs's chain makes it give,
-    // is the refusal, not "no room"; a room that the search finds is it; and
-    // a search that finds none is no room.
-    let unwritable = least_gaps::Failed::Metric(metric::Error::Unwritable(said.into()));
-    match room_given(Err(unwritable)) {
-        Err(stopped) => assert_eq!(stopped, refused()),
-        Ok(_) => panic!("the search's Unwritable gave an answer"),
+    // search's refusal, which least_gaps_tests.rs's chain makes it give, is
+    // the refusal, not "no room"; a room that the search finds is it; and a
+    // search that finds none is no room.
+    let found = least_gaps::Failed::Metric(metric::Error::Refused(said.into()));
+    assert_eq!(room_stopped(found.clone()), refused(said.into()));
+    match room_given(Err(found)) {
+        Err(stopped) => assert_eq!(stopped, refused(said.into())),
+        Ok(_) => panic!("the search's refusal gave an answer"),
     }
     assert!(matches!(room_given(Ok(None)), Ok(Lowered::NoRoom)));
     let room = Room {
@@ -2001,17 +2080,14 @@ mod program_wiring {
                 refused(room_of(&room, &mut Vec::new()), words);
             }
         }
-        // A finished layout still meets its existing refusal first,
-        // which remains recoverable by a room query in this MR's scope.
+        // A finished layout meets its own refusal first, which ends the
+        // room's build as every refusal does, where it went on to no room
+        // (decisions/authored_routing.md, "A room's search and its builds go
+        // on only past a conflict of the constraints, ...").
         m.placed.get_or_insert_default().frozen = true;
-        refused(
-            first_of(&m),
-            "width wide: width(\"x\", 400, layers=\"m2\"): wire is finished",
-        );
-        assert!(matches!(
-            needed_room(&request(&m), &mut Vec::new()),
-            Ok(Lowered::NoRoom)
-        ));
+        let finished = "width wide: width(\"x\", 400, layers=\"m2\"): wire is finished";
+        refused(first_of(&m), finished);
+        refused(needed_room(&request(&m), &mut Vec::new()), finished);
     }
 
     #[test]
@@ -2676,11 +2752,11 @@ mod program_wiring {
                     );
                 }
             } else {
-                refused(
-                    first,
-                    "vp: its m3 pad around its via2 cuts, enclosing them by -100 nm on their sides and -100 nm on their ends, empty",
-                );
-                assert!(matches!(needed, Ok(Lowered::NoRoom)));
+                // The room that the request needs builds the same pads,
+                // and ends at the same refusal, where it went on to no room.
+                let empty = "vp: its m3 pad around its via2 cuts, enclosing them by -100 nm on their sides and -100 nm on their ends, empty";
+                refused(first, empty);
+                refused(needed, empty);
             }
         }
     }
@@ -3294,6 +3370,15 @@ mod program_boundaries {
     /// Its two rows are wire.y >= row.upper and wire.y <= row.upper-5,
     /// a positive cycle of one 5 nm grid step. No recorded fields are read.
     fn room_entry(m: &lowering::Request) -> Result<Lowered, Stopped> {
+        room_carrying(m, Vec::new())
+    }
+
+    /// `room_entry`, the failed lowering having stated `orders`, which a
+    /// room of frames side by side builds again on the rows as placed.
+    fn room_carrying(
+        m: &lowering::Request,
+        orders: Vec<graph::SpatialOrder>,
+    ) -> Result<Lowered, Stopped> {
         let r = request::RoomRequest {
             request: request(m),
             conflict: metric::Conflict {
@@ -3308,18 +3393,7 @@ mod program_boundaries {
                 off_grid: false,
                 chooses: false,
             },
-            // A carried order makes framed rooms try the additional build.
-            // Its missing object refuses that build; the valid single-cut
-            // build must survive as the fallback, even for malformed frames.
-            orders: if m.placed.native_rows.frames.is_empty() {
-                Vec::new()
-            } else {
-                vec![graph::SpatialOrder {
-                    direction: graph::spatial_order::Direction::LEFT_TO_RIGHT.into(),
-                    items: vec!["row.lower".into(), "row.upper".into()],
-                    ..Default::default()
-                }]
-            },
+            orders,
             crossings: BTreeSet::new(),
         };
         room_of(&r, &mut Vec::new())
@@ -3391,20 +3465,29 @@ mod program_boundaries {
     }
 
     #[test]
-    fn a_failed_framed_order_build_keeps_the_single_cut_room() {
+    fn a_carried_order_that_the_framed_build_refuses_ends_the_room() {
+        // Frames side by side whose failed lowering stated an order of
+        // objects that the request doesn't hold: the room builds again,
+        // after the single-cut pass's constraints, which don't read it,
+        // those of the graph with that order on the rows as placed
+        // (`room_made`'s `built`), which refuse it in its words, as the
+        // first request with the order stated refuses it. That ends the
+        // room (`room_failed`), where it went on to the single-cut pass's
+        // room, which the room carrying no order still gives; a build that
+        // a conflict stops goes on to it (the handler's control,
+        // `a_rooms_builds_go_on_only_past_a_conflict_and_end_at_any_other_failure`).
         let m = framed_rows();
-        frame_room(room_entry(&m));
-        // Check that this is a failed extra build, not a legal carried order.
-        let mut ordered = m;
-        graph(&mut ordered).orders.push(graph::SpatialOrder {
+        let unknown = graph::SpatialOrder {
             direction: graph::spatial_order::Direction::LEFT_TO_RIGHT.into(),
             items: vec!["row.lower".into(), "row.upper".into()],
             ..Default::default()
-        });
-        refused(
-            first_of(&ordered),
-            "orders[0]: unknown or empty object row.lower",
-        );
+        };
+        let words = "orders[0]: unknown or empty object row.lower";
+        frame_room(room_entry(&m));
+        refused(room_carrying(&m, vec![unknown.clone()]), words);
+        let mut ordered = m;
+        graph(&mut ordered).orders.push(unknown);
+        refused(first_of(&ordered), words);
     }
 
     #[test]
@@ -3485,6 +3568,11 @@ mod program_boundaries {
         }
     }
 
+    /// The refusal of a junction that joins no terminal, which the reading
+    /// of a build meets where no preamble refuses it first.
+    const UNATTACHED: &str =
+        "['existing geometry']: graph component needs terminals on exactly one named net, got []";
+
     #[test]
     fn preamble_precedence_and_the_three_entries_own_checks() {
         let reserved = "the name is the lowering's own, for the shapes drawn before the routing that no object holds; name it otherwise";
@@ -3511,12 +3599,13 @@ mod program_boundaries {
             refused(first_of(&m), &words);
             refused(room_entry(&m), &words);
             // needed_room has no reserved-name preamble. An unattached
-            // junction has no net, preventing a build; a valid reserved
-            // segment or unused obstacle leaves the stack unchanged.
+            // junction has no net, which its build refuses, ending the
+            // entry, where it went on to no room; a valid reserved segment
+            // or unused obstacle leaves the stack unchanged.
             if kind != "node" {
                 row_gap(needed(&m), 800);
             } else {
-                no_room(needed(&m));
+                refused(needed(&m), UNATTACHED);
             }
         }
         let mut m = stack();
@@ -3538,16 +3627,19 @@ mod program_boundaries {
             room_entry(&m),
             &format!("node 'existing geometry': {reserved}"),
         );
-        no_room(needed(&m));
+        refused(needed(&m), UNATTACHED);
         // Removing the reserved point exposes the independent build
         // error: p is not a native tap rail, so it cannot continue one.
+        // Each room's build refuses it, which ends the entry, where it went
+        // on to no room.
         graph(&mut m).nodes = vec![
             pin("p", "p", NativeArea::OFF),
             request_testing::boundary("edge", "m1", graph::boundary::Side::RIGHT),
         ];
         graph(&mut m).segments = vec![segment("continue", "m1", "p", "edge", RIGHT, 0, true)];
-        no_room(room_entry(&m));
-        no_room(needed(&m));
+        let rail = "continue: continues p, which is no tap row's rail: only a rail is continued, on to the cell's edge";
+        refused(room_entry(&m), rail);
+        refused(needed(&m), rail);
         let mut m = stack();
         let mut own = object("bound", rect(0, 1000, 100, 1100));
         own.row = "upper".into();
@@ -3646,7 +3738,8 @@ mod program_boundaries {
         }
         // A segment precedes a reserved object in both preambles. Neither
         // preamble runs in needed_room: reading refuses the collision
-        // between a graph segment and an object's name.
+        // between a graph segment and an object's name, which ends it,
+        // where it went on to no room.
         let mut m = stack();
         let w = wire();
         m.pins = w.pins;
@@ -3660,7 +3753,10 @@ mod program_boundaries {
         let words = "segment 'existing geometry': the name is the lowering's own, for the shapes drawn before the routing that no object holds; name it otherwise";
         refused(first_of(&m), words);
         refused(room_entry(&m), words);
-        no_room(needed(&m));
+        refused(
+            needed(&m),
+            "graph objects need unique, nonempty names without a $ prefix",
+        );
     }
 
     #[test]
@@ -3709,7 +3805,19 @@ mod program_boundaries {
     }
 
     #[test]
-    fn missing_order_pin_and_overwide_spacing_refusals_become_no_room() {
+    fn missing_order_pin_and_overwide_spacing_refusals_end_the_rooms_builds() {
+        // A refusal of the graph that each room's build meets as the first
+        // request's passes do, in its reading: the failed lowering's room
+        // in the single-cut pass's build through its completion
+        // (`single_room`), the room that the request needs in the
+        // crossings' discovery (`discovery_crossings`). Each ends its entry
+        // with the first request's refusal, in its words and of kind
+        // REQUEST (`room_failed`, `crossings_failed`), where both went on
+        // to no room (decisions/authored_routing.md, "A room's search and
+        // its builds go on only past a conflict of the constraints, ...").
+        // Beside it, a conflict that the same reading meets, a run cycle,
+        // gives no room, as before
+        // (`a_run_cycle_is_a_reading_conflict_and_not_a_room`).
         for kind in ["order", "pin", "spacing"] {
             let mut m = stack();
             let words = match kind {
@@ -3750,13 +3858,115 @@ mod program_boundaries {
                 }
             };
             refused(first_of(&m), words);
-            no_room(room_entry(&m));
-            no_room(needed(&m));
+            refused(room_entry(&m), words);
+            refused(needed(&m), words);
+        }
+    }
+
+    #[test]
+    fn the_room_that_a_request_needs_completes_its_orders_as_the_first_request_does() {
+        // A pin p of net a, its m1 window 10 um wide, its left edge 3 nm
+        // inside -2^31 nm, and a via v at it; m1 of net b over the window,
+        // 150 to 1000 nm into it and taller than it, which the object
+        // `obstacle` holds. The completion orders obstacle left of v on m1,
+        // which keeps v's m1 pad m1's least space, 140 nm, right of the
+        // obstacle, and the first request draws. Uncompleted, the single-cut
+        // pass's tie-breaks took v as far left as its window lets it: its
+        // m1 pad's left edge at -2^31 + 3 nm, which the proof's reach, m1's
+        // 140 nm, takes past the decks' 32 bits (-2^31 + 3 - 140 < -2^31),
+        // a refusal that the room that the request needs met in its
+        // crossings' discovery, where the first request never meets it. The
+        // discovery completes as the first request does, and the room is
+        // the stack's: its rows empty, the pinned gap as placed, 800 nm.
+        let mut m = stack();
+        let x = -(1_i64 << 31) + 3;
+        netlist(&mut m).nets = vec!["a".into(), "b".into()];
+        let obstacle = rect(x + 150, -2000, x + 1000, 2000);
+        m.placed
+            .get_or_insert_default()
+            .shapes
+            .push(shape("m1", "b", obstacle.clone()));
+        let mut held = object("obstacle", obstacle);
+        held.layers = vec!["m1".into()];
+        held.net = "b".into();
+        m.objects.get_or_insert_default().objects.push(held);
+        m.pins.push(request_pin(
+            "p",
+            shape("m1", "a", rect(x, -1000, x + 10_000, 1000)),
+        ));
+        graph(&mut m).nodes = vec![
+            pin("p", "p", NativeArea::OFF),
+            via("v", "m1", "m2", Some("p"), None),
+        ];
+        let d = drawn(&m);
+        let completed: Vec<_> = d
+            .orders
+            .iter()
+            .map(|o| (o.direction.as_known(), o.items.clone(), o.layers.clone()))
+            .collect();
+        assert_eq!(
+            completed,
+            [(
+                Some(graph::spatial_order::Direction::LEFT_TO_RIGHT),
+                vec!["obstacle".to_string(), "v".into()],
+                vec!["m1".to_string()]
+            )]
+        );
+        let pad = d
+            .shapes
+            .iter()
+            .find(|s| s.owner == "v" && s.shape.layer == "m1")
+            .expect("v's m1 pad");
+        assert_eq!(pad.shape.rect.x0, x + 1000 + 140);
+        row_gap(needed(&m), 800);
+    }
+
+    #[test]
+    fn a_room_whose_least_gaps_stand_past_half_the_box_is_undetermined() {
+        // The stack moved up: its upper row's offset at u, the gap pinned at
+        // u - 200 nm, and room_entry's conflict on y. The room holds the gap
+        // as placed, so the upper row's least offset is u; a room of
+        // differences counts where every variable at its least stands within
+        // half the solver's box, 2^30 grid steps of 5 nm, 5,368,709,120 nm
+        // (decisions/authored_routing.md, "A lowering that can't hold on
+        // native rows says what room between them it needs"). At half the
+        // box the room is the stack's, the gap placed and least u - 200; at
+        // u = 6,000,000,000 nm, past it, the room can't be determined, which
+        // the room's solve answers, as a room that says so and names nothing
+        // (no solve of its is unanchored), not as the entry's failure.
+        let half = (1_i64 << 30) * 5;
+        for u in [half, 6_000_000_000] {
+            let mut m = stack();
+            let upper = &mut native(&mut m).rows[0];
+            upper.offset = u;
+            upper.envelope = buffa::MessageField::some(rect(-500, u, 500, u + 200));
+            native(&mut m).stated = vec![gap(u - 200, false)];
+            let found = room_entry(&m);
+            let Ok(Lowered::Room(r)) = found else {
+                panic!("a room at {u}: {found:?}")
+            };
+            assert!(r.conflict.is_none(), "{u}");
+            if u == half {
+                let gaps = r.gaps.as_ref().expect("the stack's gaps");
+                assert_eq!(
+                    gaps.iter().map(|g| (g.placed, g.least)).collect::<Vec<_>>(),
+                    [(u - 200, u - 200)]
+                );
+                assert!(r.undetermined.is_none());
+            } else {
+                assert!(r.gaps.is_none());
+                assert_eq!(r.undetermined, Some(results::Undetermined { names: None }));
+            }
         }
     }
 
     #[test]
     fn a_run_cycle_is_a_reading_conflict_and_not_a_room() {
+        // The control of
+        // `missing_order_pin_and_overwide_spacing_refusals_end_the_rooms_builds`:
+        // the same builds meet a conflict in the same reading, which they go
+        // on past to no room, as they go on past every conflict of the
+        // constraints.
         let mut m = stack();
         m.pins
             .push(request_pin("p", shape("m1", "x", rect(-70, -70, 70, 70))));
@@ -3817,9 +4027,12 @@ mod program_boundaries {
                     "frame left holds no row, where the first frame's bottom row stays where it stands as the rows are placed again"
                 }
             };
+            // The rooms' builds read the alignment as the first request's
+            // passes do, and end at the same refusal, where they went on to
+            // no room.
             refused(first_of(&m), words);
-            no_room(room_entry(&m));
-            no_room(needed(&m));
+            refused(room_entry(&m), words);
+            refused(needed(&m), words);
         }
     }
 
@@ -3895,10 +4108,13 @@ mod program_boundaries {
                 }
             };
             refused(first_of(&m), &text);
-            no_room(needed(&m));
-            // The single-cut build stops before solve-only frame checks.
-            // The extra framed build fails on the carried missing order;
-            // retain the single-cut room and its derived placed floor.
+            // The room that the request needs solves its single-cut pass to
+            // find the crossings, which meets the same refusal and ends
+            // there, where it went on to no room.
+            refused(needed(&m), &text);
+            // The failed lowering's room builds the single-cut pass's
+            // constraints alone, which stop before the frames' checks of
+            // the solve: the single-cut room and its derived placed floor.
             frame_room(room_entry(&m));
         }
     }
@@ -4043,11 +4259,13 @@ mod program_boundaries {
         });
         // The reversed second reach makes these statements share the
         // row's step choice. Two steps versus zero cannot index together.
-        refused(
-            first_of(&m),
-            "rows upper, upper at a step of their latch-up distance: row upper's limit is stated with 2 steps and with 0, which one choice of a step can't hold",
-        );
-        no_room(needed(&m));
+        let words = "rows upper, upper at a step of their latch-up distance: row upper's limit is stated with 2 steps and with 0, which one choice of a step can't hold";
+        refused(first_of(&m), words);
+        // The room that the request needs solves its single-cut pass to
+        // find the crossings, which meets the same refusal and ends there,
+        // where it went on to no room; the failed lowering's room builds
+        // only, which stops before the steps are read.
+        refused(needed(&m), words);
         row_gap(room_entry(&m), 800);
     }
 

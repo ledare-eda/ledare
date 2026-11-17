@@ -101,7 +101,6 @@ impl From<reading::Error> for Error {
     fn from(error: reading::Error) -> Error {
         match error {
             reading::Error::Layout(text) => Error::Layout(text),
-            reading::Error::Unwritable(text) => Error::Metric(metric::Error::Unwritable(text)),
             // The graph's straight runs in a cycle: a ConstraintError that
             // the lowering raises before it makes its constraints.
             reading::Error::RunCycle => Error::Constraint {

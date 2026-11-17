@@ -58,9 +58,7 @@ fn read_text(m: &lowering::Request) -> String {
         .and_then(|r| rows_held(&req, &r.graph, &req.pins, &r.objects, true).map(|h| (r, h)));
     let (r, h) = match found {
         Ok(found) => found,
-        Err(Error::Layout(text) | Error::Unwritable(text)) => {
-            return format!("refused LayoutError: {text}");
-        }
+        Err(Error::Layout(text)) => return format!("refused LayoutError: {text}"),
         Err(Error::RunCycle) => {
             return format!(
                 "refused ConstraintError: {}",

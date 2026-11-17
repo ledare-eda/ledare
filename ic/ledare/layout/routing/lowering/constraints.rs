@@ -13,9 +13,8 @@
 //! It takes each distance, total and bound exact, in 128 bits, and holds
 //! each difference, bound and coefficient in the 64 bits of the solve,
 //! refusing one past them where it would hold it, before anything holds or
-//! drops it, in its own words (`Error::Refused`, or `Unwritable` for a
-//! final summed coefficient, which ends room searches too): a value
-//! derived from the request that the lowering doesn't take (decisions/authored_routing.md,
+//! drops it, in its own words (`Error::Refused`): a value derived from the
+//! request that the lowering doesn't take (decisions/authored_routing.md,
 //! "The lowering's requests and its results ... are messages ..."). A row
 //! of the solve that the lowering makes elsewhere is made by [`row`], which
 //! refuses it alike. What it gives back, a path's length, a bound, a
@@ -199,7 +198,7 @@ pub fn row(
     }
     for (name, k) in summed.iter() {
         if !in_64_bits(*k) {
-            return Err(Error::Unwritable(format!(
+            return Err(Error::Refused(format!(
                 "{reason}: {name}'s coefficient {k}, past the 64 bits in which the solve \
                  holds a row"
             )));

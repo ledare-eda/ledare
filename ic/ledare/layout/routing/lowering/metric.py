@@ -407,13 +407,14 @@ class Unwritable(LayoutError):
     """A conflict whose text can't be written (`Conflict.unwritable`),
     refused where its ConstraintError is made, in its words: a refusal of
     the request that ends the lowering there
-    (proposals/done/lowering_in_rust.md, "Exactness"). So each of the
-    lowering's handlers that goes on from a refusal, as a room's search
-    (least_gaps.rs's `unsolved`) and its builds (passes.rs's
-    `room_failed`), raises it again, as it raises a WorkLimit again; and
-    the lowering's entries give it as the LayoutError in its words
-    (passes.rs's `failed`), which a request's result holds
-    (lowering.proto's `Refused`, of kind REQUEST) and its caller reads."""
+    (proposals/done/lowering_in_rust.md, "Exactness"). The Rust program
+    refuses it alike, where its error is made (metric.rs's `Error::of`), as
+    it refuses any other value of the request that it can't hold, and no
+    room's search or build goes on past a refusal (least_gaps.rs's
+    `unsolved`, passes.rs's `room_failed`); the lowering's entries give it
+    as the LayoutError in its words (passes.rs's `failed`), which a
+    request's result holds (lowering.proto's `Refused`, of kind REQUEST) and
+    its caller reads."""
 
 
 class ConstraintError(LayoutError):

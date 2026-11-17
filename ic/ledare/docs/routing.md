@@ -826,7 +826,10 @@ Stated so (the rows' gaps may stay `auto`, which `draw` widens), or `auto`, from
 which the lowering derives 2260 and 1725 nm, the frames hold the routing.
 Finding the room is a request of its own, which builds the failed lowering's
 constraints again and solves them, only once the error's message or its `room`
-is asked for; where finding it fails, the message says so after the conflict.
+is asked for; where finding it fails, the message says so after the conflict:
+`The room between the rows that they need couldn't be found:`, then the
+failure's class and words, `LayoutError: ...` for a refusal of the request that
+the room's builds or its solve meet, which more room wouldn't cure.
 
 ## Optional schematic assistance
 
@@ -1367,8 +1370,8 @@ Its result (`Result`) is what the entry returned, or the failure that it raised:
   of the rows and the frames that the solve placed, each by its row's or its
   frame's name (`row_offsets`, `frame_offsets`), which the drawing request holds
   the rows placed again to;
-- `room`, or `no_room` where the rows aren't native or the room couldn't be
-  found;
+- `room`, or `no_room` where the rows aren't native or no room answers the
+  conflict, as where a conflict stops the room's builds;
 - `failure` (`Failure`): a conflict, an unanchored coordinate, values that the
   solver's box decides, an unproven separation or a work limit, each by its
   fields; a refusal of the request, geometry that it leaves undetermined or a
@@ -1381,9 +1384,14 @@ Its exit status is numbered as the solver's kernel numbers its own:
   recognises (`Fault`) too. A request refusal includes a width that names a
   layer when the descriptor has no metals, a drawing request's chosen order of
   other than two items where the draw pass reports its statement, and a row's
-  coefficient whose final sum for a variable passes 64 bits. The no-metals and
-  summed-coefficient refusals end room queries too; they give a request failure
-  rather than `no_room`;
+  coefficient whose final sum for a variable passes 64 bits. A room's request,
+  `room` or `needed_room`, goes on only past a conflict of the constraints that
+  it builds and solves, and past what the room's solve answers: gaps that it
+  can't determine, a room with `undetermined`, and an access's lane that native
+  metal blocks with the rows free, a room with no gaps. Any other failure, a
+  refusal of the request among them, is its result, in its words and at its
+  kind, never `no_room` (decisions/authored_routing.md, "A room's search and its
+  builds go on only past a conflict of the constraints, ...");
 - 1: the request is malformed: its bytes don't decode, its kind is unset, or its
   conversion refuses it, which stderr names by its field. A request that breaks
   the messages' own rules is malformed before the lowering sees it: a graph that

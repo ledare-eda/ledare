@@ -6,8 +6,8 @@ orders of fixed objects at either end of 64 bits that a review found, one
 held whatever the coordinates and one that can't hold; frames side by side
 whose shapes the rows' `facing` would compute past 64 bits, the review's two
 requests; and a wire and the metal of its net beside it whose common extent
-passes 64 bits, which a first request refuses as far as the decks' 32 bits
-and past which a request's room finds none. Each refusal of a value past
+passes 64 bits, which a first request refuses as far as the decks' 32 bits,
+as does the room that it needs. Each refusal of a value past
 64 bits, on both sides of its boundary, is held by the tests of the crate
 that refuses it (constraints_tests.rs, placing_tests.rs,
 row_places_tests.rs, proofs_tests.rs and the like)."""
@@ -218,8 +218,11 @@ class FillsAndProofTest(unittest.TestCase):
         # away, along y and along x, their common extent 2^63 - 8 nm long,
         # within 64 bits, and 1000 nm longer, past them, which the proof
         # takes exactly (proofs.rs's `unfilled`) as far as the decks' 32 bits,
-        # which a first request refuses and past which a request's room finds
-        # none.
+        # which a first request refuses, and so does the room that it needs,
+        # whose crossings' discovery meets the refusal in the same single-cut
+        # pass, which ends it (decisions/authored_routing.md, "A room's
+        # search and its builds go on only past a conflict of the
+        # constraints, ..."), where it went on to no room.
         for height in ((2**62 // 5) * 5, (2**62 // 5) * 5 + 500):
             for transposed in (False, True):
                 wire = (
@@ -229,21 +232,25 @@ class FillsAndProofTest(unittest.TestCase):
                 )
                 message = _tall_request(height, transposed)
                 with self.subTest(height=height, transposed=transposed):
-                    first = lowered.result_of(
-                        lowering_pb2.LoweringRequest(first=message)
-                    )
-                    self.assertEqual(
-                        first.failure.refused.kind, lowering_pb2.Refused.REQUEST
-                    )
-                    self.assertEqual(
-                        first.failure.refused.text,
-                        f"m1 (x): {wire}, with the rules' 140 nm around it, past the 32 "
-                        "bits in which the decks take a coordinate",
-                    )
-                    room = lowered.result_of(
-                        lowering_pb2.LoweringRequest(needed_room=message)
-                    )
-                    self.assertTrue(room.no_room)
+                    for entry, request in (
+                        ("first", lowering_pb2.LoweringRequest(first=message)),
+                        (
+                            "needed_room",
+                            lowering_pb2.LoweringRequest(needed_room=message),
+                        ),
+                    ):
+                        found = lowered.result_of(request)
+                        self.assertEqual(
+                            found.failure.refused.kind,
+                            lowering_pb2.Refused.REQUEST,
+                            entry,
+                        )
+                        self.assertEqual(
+                            found.failure.refused.text,
+                            f"m1 (x): {wire}, with the rules' 140 nm around it, past "
+                            "the 32 bits in which the decks take a coordinate",
+                            entry,
+                        )
 
 
 if __name__ == "__main__":
