@@ -130,147 +130,187 @@ fn the_same_metals_tolerance_is_a_hundredth_in_parts_of_ten_thousand() {
 #[test]
 fn each_statement_is_written_typed_or_refused() {
     let cases = [
+        // Shield rule: net and shield must differ; both names here are vss.
         (
             shielded("vss", "vss"),
             "err shield(\"vss\", by=\"vss\"): a net can't shield itself; choose a supply or ground",
         ),
+        // Shield rule: the shielded name must be nonblank.
         (
             shielded("", "g"),
             "err shield(\"\", by=\"g\"): name the net to shield",
         ),
+        // Shield rule: the shielding name must be nonblank after stripping spaces.
         (
             shielded("a", " "),
             "err shield(\"a\", by=\" \"): name the net that shields it",
         ),
+        // Two distinct nonblank nets satisfy the shield rule.
         (shielded("a", "vss"), "ok shield(\"a\", by=\"vss\")"),
+        // Clear rule: at least one row must be named.
         (cleared(&[]), "err clear(): name the rows to keep clear"),
+        // Clear rule: every row must be nonblank; the second is one space.
         (
             cleared(&["r1", " "]),
             "err clear(\"r1\", \" \"): ' ' names no row",
         ),
+        // Clear rule: rows must be distinct; r1 occurs twice.
         (
             cleared(&["r1", "r1"]),
             "err clear(\"r1\", \"r1\"): names r1 twice",
         ),
+        // Two distinct nonblank rows satisfy clear, in their stated order.
         (cleared(&["r1", "r2"]), "ok clear(\"r1\", \"r2\")"),
+        // Alike rule: at least two gaps; one pair names only one gap.
         (
             alike(&[("a", "b")], "w"),
             "err alike(('a', 'b'), why='w'): name two gaps or more, each by its two rows",
         ),
+        // Alike rule: each gap has two nonblank row names; the second lacks its lower row.
         (
             alike(&[("a", "b"), ("c", "")], "w"),
             "err alike(('a', 'b'), ('c', ''), why='w'): ('c', ''): name a gap by the row above it and the row below it",
         ),
+        // Alike rule: gap pairs must be distinct, even when each pair is well formed.
         (
             alike(&[("a", "b"), ("a", "b")], "w"),
             "err alike(('a', 'b'), ('a', 'b'), why='w'): names a to b twice",
         ),
+        // Alike rule: a nonblank explanation is required after the gap checks.
         (
             alike(&[("a", "b"), ("c", "d")], " "),
             "err alike(('a', 'b'), ('c', 'd'), why=' '): say why the gaps are held equal (why=...)",
         ),
+        // Two distinct, well-formed gaps and a nonblank reason satisfy alike.
         (
             alike(&[("a", "b"), ("c", "d")], "held"),
             "ok alike(('a', 'b'), ('c', 'd'), why='held')",
         ),
+        // Spacing rule: the intersection of the two sides is {clk}.
         (
             spacing(&["clk"], &["clk"], 2),
             "err spacing(\"clk\", \"clk\", times=2): clk is on both sides",
         ),
+        // Spacing rule: neither side may be empty.
         (
             spacing(&[], &["b"], 2),
             "err spacing((), \"b\", times=2): name a net, or nets, on each side",
         ),
+        // Spacing rule: an integer multiplier must be >=2; 1 is below the boundary.
         (
             spacing(&["a"], &["b"], 1),
             "err spacing(\"a\", \"b\", times=1): times=1: a whole number of times each layer's least spacing, at least 2 (once is the rule's own)",
         ),
+        // Disjoint nonempty sides and integer 3>=2 satisfy spacing.
+        // Side formatting: a singleton loses its tuple, a pair keeps parentheses.
         (
             spacing(&["a", "b"], &["c"], 3),
             "ok spacing((\"a\", \"b\"), \"c\", times=3)",
         ),
+        // Width rule: integer nm must be >0; zero is excluded.
         (
             Stated::Widened(width(&["a"], 0, &[])),
             "err width(\"a\", 0): 0: a width is a whole number of nm, more than 0",
         ),
+        // Width rule: at least one net must be named, checked before nm.
         (
             Stated::Widened(width(&[], 100, &[])),
             "err width((), 100): name a net, or nets",
         ),
+        // Width rule: supplied layers must be nonblank names.
         (
             Stated::Widened(width(&["a"], 100, &[" "])),
             "err width(\"a\", 100, layers=\" \"): layers=\" \": name a metal, or metals, from m2 up",
         ),
+        // Positive integer nm and named nets/layers satisfy width; preserve their order.
         (
             Stated::Widened(width(&["a", "b"], 400, &["m2", "m3"])),
             "ok width((\"a\", \"b\"), 400, layers=(\"m2\", \"m3\"))",
         ),
+        // Same-metal rule: at least two distinct members, not one.
         (
             Stated::SameMetal(same(&["M1"], Coverage::Nothing)),
             "err same_metal(\"M1\", coverage=\"none\"): name the members of a matched group, at least two devices",
         ),
+        // Two distinct members exist, then the duplicate rule finds M1 twice.
         (
             Stated::SameMetal(same(&["M1", "M1", "M2"], Coverage::Nothing)),
             "err same_metal(\"M1\", \"M1\", \"M2\", coverage=\"none\"): names M1 twice",
         ),
+        // Same-metal rule: every member must have a nonblank name.
         (
             Stated::SameMetal(same(&[" ", "M2"], Coverage::Nothing)),
             "err same_metal(\" \", \"M2\", coverage=\"none\"): name each member, a device of the schematic's",
         ),
+        // Two distinct named members and the named coverage equal satisfy same-metal.
         (
             Stated::SameMetal(same(&["M1", "M2"], Coverage::Equal)),
             "ok same_metal(\"M1\", \"M2\", coverage=\"equal\")",
         ),
+        // Single-cut rule: at least one net is required.
         (
             single(&[], "w", &[]),
             "err single_cuts((), why='w'): name a net, or nets, that keep single cuts",
         ),
+        // Single-cut rule: why must explain the exception; empty text cannot.
         (
             single(&["vdd"], "", &[]),
             "err single_cuts(\"vdd\", why=''): say why the nets keep single cuts (why=...), which the sign-off table names",
         ),
+        // Single-cut rule: each supplied via must have a nonblank name.
         (
             single(&["vdd"], "w", &[" "]),
             "err single_cuts(\"vdd\", at=\" \", why='w'): name each via that keeps one cut (at=...) by its routing object's name",
         ),
+        // Single-cut rule: a supplied via may occur only once.
         (
             single(&["vdd"], "w", &["v", "v"]),
             "err single_cuts(\"vdd\", at=(\"v\", \"v\"), why='w'): names v twice",
         ),
         // Python's spaces take in the information separators, but not a
         // zero-width space.
+        // Python whitespace rule: U+001C is an information separator, hence blank.
         (
             single(&["vdd"], "\u{1c}", &[]),
             "err single_cuts(\"vdd\", why='\\x1c'): say why the nets keep single cuts (why=...), which the sign-off table names",
         ),
+        // Python whitespace rule: U+200B is not whitespace; repr escapes this format code point.
         (
             single(&["vdd"], "\u{200b}", &[]),
             "ok single_cuts(\"vdd\", why='\\u200b')",
         ),
+        // Repr rule: a reason with a single quote but no double quote uses double quotes.
+        // The singleton via loses its tuple, the two nets retain theirs.
         (
             single(&["vdd", "vss"], "it's", &["v1"]),
             "ok single_cuts((\"vdd\", \"vss\"), at=\"v1\", why=\"it's\")",
         ),
+        // Relaxation rule: valid names and reason; two layers keep their tuple.
         (
             relaxed(Relaxed::LeastWidths, &["a"], &["m1", "m2"], "w"),
             "ok least_widths(nets=\"a\", layers=(\"m1\", \"m2\"), why='w')",
         ),
+        // Least-end-caps concerns poly alone: its spelling omits layers even when given.
         (
             relaxed(Relaxed::LeastEndCaps, &["g"], &["poly"], "caps"),
             "ok least_end_caps(nets=\"g\", why='caps')",
         ),
+        // Relaxation rule: why must be nonblank even for an all-net/all-layer exception.
         (
             relaxed(Relaxed::LeastSpaces, &[], &[], " "),
             "err least_spaces(why=' '): say why the block keeps this minimum rule",
         ),
+        // Relaxation rule: an explicitly named net must be nonblank.
         (
             relaxed(Relaxed::LeastWidths, &[" "], &[], "w"),
             "err least_widths(nets=\" \", why='w'): name valid nets",
         ),
+        // Relaxation rule: an explicitly named layer must be nonblank.
         (
             relaxed(Relaxed::LeastWidths, &[], &[""], "w"),
             "err least_widths(layers=\"\", why='w'): name valid metal layers",
         ),
+        // No-matched-enclosures permits no devices, meaning all, with a reason.
         (
             Stated::NoMatchedEnclosures(NoMatchedEnclosures {
                 devices: v(&[]),
@@ -278,6 +318,7 @@ fn each_statement_is_written_typed_or_refused() {
             }),
             "ok no_matched_enclosures(why='w')",
         ),
+        // No-matched-enclosures rule: each explicitly supplied device must be named.
         (
             Stated::NoMatchedEnclosures(NoMatchedEnclosures {
                 devices: v(&[" "]),
@@ -285,6 +326,7 @@ fn each_statement_is_written_typed_or_refused() {
             }),
             "err no_matched_enclosures(\" \", why='w'): name valid devices",
         ),
+        // No-matched-enclosures rule: its exception needs a nonblank reason.
         (
             Stated::NoMatchedEnclosures(NoMatchedEnclosures {
                 devices: v(&["M1"]),
@@ -292,72 +334,89 @@ fn each_statement_is_written_typed_or_refused() {
             }),
             "err no_matched_enclosures(\"M1\", why=''): say why the devices keep their cuts' least enclosures (why=...), which the sign-off table names",
         ),
+        // Unrelated-conductors rule: name at least two members of the matched group.
         (
             allowed(&["M1"], "w"),
             "err allow_unrelated_conductors('M1', why='w'): name the matched group by all its members",
         ),
+        // Unrelated-conductors rule: each member occurs once; M1 is repeated.
         (
             allowed(&["M1", "M1"], "w"),
             "err allow_unrelated_conductors('M1', 'M1', why='w'): names M1 twice",
         ),
+        // Unrelated-conductors rule: each member name must be nonblank.
         (
             allowed(&[" ", "M2"], "w"),
             "err allow_unrelated_conductors(' ', 'M2', why='w'): name valid devices",
         ),
+        // Unrelated-conductors rule: the waiver needs a nonblank reason.
         (
             allowed(&["M1", "M2"], " "),
             "err allow_unrelated_conductors('M1', 'M2', why=' '): say why the layout allows other nets' conductors over the group's gates (why=...), which the sign-off table names",
         ),
+        // Two distinct named members and a reason satisfy the waiver; members use repr.
         (
             allowed(&["M1", "M2"], "w"),
             "ok allow_unrelated_conductors('M1', 'M2', why='w')",
         ),
+        // Order rule: its two objects must differ; a is repeated.
         (
             order("a", "a", Relation::Below, &[]),
             "err order('a', 'a', 'below'): names a twice",
         ),
+        // Order rule: both objects must have nonblank names.
         (
             order(" ", "b", Relation::Above, &[]),
             "err order(' ', 'b', 'above'): name two objects of the routing",
         ),
+        // Order formatting uses repr of the layer tuple, so one item keeps its comma.
         (
             order("a", "b", Relation::LeftOf, &["m2"]),
             "ok order('a', 'b', 'left of', layers=('m2',))",
         ),
+        // Order formatting uses repr of both layers, in the given order.
         (
             order("a", "b", Relation::RightOf, &["m2", "m3"]),
             "ok order('a', 'b', 'right of', layers=('m2', 'm3'))",
         ),
+        // Two-cut rule: at least one via is required.
         (
             two(&[], Axis::X),
             "err two_cuts(at=(), along='x'): name each via whose cuts stand two (at=...) by its routing object's name",
         ),
+        // Two-cut rule: each via occurs once; v is repeated.
         (
             two(&["v", "v"], Axis::Y),
             "err two_cuts(at=(\"v\", \"v\"), along='y'): names v twice",
         ),
+        // Two distinct named vias and the named axis x satisfy two-cuts.
         (
             two(&["v", "w"], Axis::X),
             "ok two_cuts(at=(\"v\", \"w\"), along='x')",
         ),
+        // Cut-choice mode heuristic is a named member of the accepted set.
         (
             Stated::CutChoices(CutChoices {
                 mode: Mode::Heuristic,
             }),
             "ok cut_choices('heuristic')",
         ),
+        // Cut-choice mode auto is the other member of the accepted set.
         (
             Stated::CutChoices(CutChoices { mode: Mode::Auto }),
             "ok cut_choices('auto')",
         ),
+        // No-end-pads may cover all nets/layers: empty selectors are omitted.
         (
             relaxed(Relaxed::NoEndPads, &[], &[], "w"),
             "ok no_end_pads(why='w')",
         ),
+        // No-notch-fill names one net: unwrap its singleton, omit the empty layers.
         (
             relaxed(Relaxed::NoNotchFill, &["a"], &[], "w"),
             "ok no_notch_fill(nets=\"a\", why='w')",
         ),
+        // Least-enclosures names one layer: unwrap its singleton, omit the empty nets.
         (
             relaxed(Relaxed::LeastEnclosures, &[], &["m2"], "w"),
             "ok least_enclosures(layers=\"m2\", why='w')",
@@ -1346,6 +1405,7 @@ fn shares_round_once_for_areas_past_64_and_128_bits() {
         shares(&two, &half, "m1"),
         [("A".to_string(), 0.5), ("B".to_string(), 0.0)]
     );
+    // 100*(1/2-0)=50 > 1 percent; .3g removes the trailing zeros.
     assert_eq!(
         unequal_shares(&two, &half),
         ["m1 over 50 % of A's, 0 % of B's gate area, 50 % apart, past 1 %"]
@@ -1357,9 +1417,17 @@ fn shares_round_once_for_areas_past_64_and_128_bits() {
     ]);
     let covering = vec![shape("m2", rect(-most + 1, -most + 1, 12345, 1), "x")];
     let found = shares(&three, &covering, "m2");
-    // 0x1.0000000000006p-1, Python's 0.5000000000000007.
+    // Put H=2^63-2. Each of A's three gates has width 2H, height H+1;
+    // covered width H+12345. The common factor 3(H+1) cancels, leaving
+    // (H+12345)/(2H) = 1/2 + 12345/(2^64-4). At U=2^-53 this is
+    // 2^52 + 12345*2^53/(2^64-4): the excess lies between 6 and 6.5
+    // (12288 < 12345 < 13312, with the denominator's -4 too small to
+    // cross either bound). Hence significand 2^52+6, exponent -1.
+    // B starts at y=1000, above the covering's y1=1: intersection 0.
     assert_eq!(found[0].1.to_bits(), 0x3fe0000000000006);
     assert_eq!(found[1].1, 0.0);
+    // The excess above 50 percent is < 1e-12: all .3g percentages still
+    // round to 50, 0 and 50; the spread remains strictly above 1 percent.
     assert_eq!(
         unequal_shares(&three, &covering),
         ["m2 over 50 % of A's, 0 % of B's gate area, 50 % apart, past 1 %"]
@@ -1368,38 +1436,61 @@ fn shares_round_once_for_areas_past_64_and_128_bits() {
 
 #[test]
 fn integer_quotients_round_once_to_nearest_even() {
-    // Python 3.12's `n / d` of ints, by its bits: one rounding, to the
-    // nearest, ties to the even, past 53 bits too.
+    // IEEE 754 binary64: at spacing U=2^(e-52), divide |n/d| by U exactly,
+    // round its integer part q to nearest even, then encode sign, e+1023
+    // and q-2^52 (a carry increments e). Each row works the remainder;
+    // this catches rounding n or d before dividing, and truncation.
     let big = |text: &str| text.parse::<BigInt>().expect("an int");
     for (n, d, bits) in [
+        // At U=2^-54, |n/d|/U = 0x15555555555555 + 1/3;
+        // 2r < denominator: round down.
         ("1", "3", 0x3fd5555555555555_u64),
+        // At U=2^46, |n/d|/U = 0x15555555555555 + 70368744177665/211106232532992;
+        // 2r < denominator: round down.
         ("1267650600228229401496703205377", "3", 0x4615555555555555),
+        // At U=2^44, |n/d|/U = 0x1cd98a8b00a10b + 30633/114688;
+        // 2r < denominator: round down.
         ("1000000000000000000000000000000", "7", 0x45fcd98a8b00a10b),
+        // At U=2^-54, |n/d|/U = 0x1fffffffffffff + 2296835809958952961/2305843009213693953;
+        // 2r > denominator: round up.
         (
             "1152921504606846976",
             "2305843009213693953",
             0x3fe0000000000000,
         ),
+        // At U=2^1, |n/d|/U = 0x10000000008000 + 77881/274877906942;
+        // 2r < denominator: round down.
         (
             "-1237940039285380274899136569",
             "137438953471",
             0xc340000000008000,
         ),
+        // At U=2^-50, |n/d|/U = 0x18000000000000 + 1/713623846352979940529142984724747568191373312;
+        // 2r < denominator: round down.
         (
             "4820814132776970826625886277023487807566608981348378505904129",
             "803469022129495137770981046170581301261101496891396417650688",
             0x4018000000000000,
         ),
+        // At U=2^-26, |n/d|/U = 0x1dcd64fb719999 + 66869039606268223/109739369109739369;
+        // 2r > denominator: round up.
         (
             "123456789123456789123456789",
             "987654321987654321",
             0x419dcd64fb71999a,
         ),
+        // At U=2^-132, |n/d|/U = 0x10000000000000 exactly.
         ("1", "1208925819614629174706176", 0x3af0000000000000),
+        // At U=2^1, |n/d|/U = 0x10000000000000 + 1/2;
+        // 2r = denominator: round down to even.
         ("9007199254740993", "1", 0x4340000000000000),
+        // At U=2^1, |n/d|/U = 0x10000000000000 + 3/4;
+        // 2r > denominator: round up.
         ("18014398509481987", "2", 0x4340000000000001),
         // Half a unit in the last place past an even one, and a remainder:
         // up, not to the even.
+        // At U=2^2, |n/d|/U = 0x1ffffffffffffe + 2097151/4194300;
+        // 2r > denominator: round up.
         ("37778895834160136454151", "1048575", 0x435fffffffffffff),
     ] {
         assert_eq!(quotient(&big(n), &big(d)).to_bits(), bits, "{n} / {d}");
@@ -1412,39 +1503,58 @@ fn integer_quotients_round_once_to_nearest_even() {
     // 2^1024 - 2^971; and a large quotient of large ints.
     let power = |e: u32| BigInt::from(1) << e;
     for (n, d, bits) in [
+        // Least normal: biased exponent 1, fraction 0 encodes 2^-1022.
         (BigInt::from(1), power(1022), 0x0010000000000000_u64),
+        // Half the least normal is subnormal: fraction 2^51, exponent bits 0.
         (BigInt::from(1), power(1023), 0x0008000000000000),
+        // One least subnormal U=2^-1074 has fraction 1.
         (BigInt::from(1), power(1074), 0x0000000000000001),
+        // 3/2 U is a tie: fraction 1 is odd, so choose fraction 2.
         (BigInt::from(3), power(1075), 0x0000000000000002),
+        // 1/2 U is a tie: fraction 0 is even, so choose zero.
         (BigInt::from(1), power(1075), 0x0000000000000000),
+        // The denominator is just below 2^1075: quotient > U/2, so choose U.
         (BigInt::from(1), power(1075) - 1, 0x0000000000000001),
+        // 1/4 U is closer to zero than to U.
         (BigInt::from(1), power(1076), 0x0000000000000000),
+        // The quotient is (1/2+2^-53)U: sticky bits put it above the tie, so U.
         (
             power(52) + 1,
             power(1074) * power(52) * 2,
             0x0000000000000001,
         ),
+        // 5/4 U is closer to U than to 2U.
         (BigInt::from(5), power(1076), 0x0000000000000001),
+        // 7/4 U is closer to 2U than to U.
         (BigInt::from(7), power(1076), 0x0000000000000002),
+        // Negative least normal sets bit 63, keeping exponent 1.
         (BigInt::from(-1), power(1022), 0x8010000000000000),
+        // Negative denominator sets bit 63 on fraction 1.
         (BigInt::from(1), -power(1074), 0x8000000000000001),
+        // -3/4 U rounds in magnitude to U, keeping the negative sign.
         (BigInt::from(-3), power(1076), 0x8000000000000001),
+        // Zero over negative has sign bit 63, with magnitude bits zero.
         (BigInt::from(0), BigInt::from(-5), 0x8000000000000000),
+        // 10^400 > 2^1075: magnitude below U/2, with negative zero's sign.
         (
             BigInt::from(-1),
             BigInt::from(10).pow(400),
             0x8000000000000000,
         ),
+        // Largest finite = (2^53-1)*2^971: exponent 2046, fraction 2^52-1.
         (
             power(1024) - power(971),
             BigInt::from(1),
             0x7fefffffffffffff,
         ),
+        // Just below its upper midpoint 2^1024-2^970: still largest finite.
         (
             power(1024) - power(970) - 1,
             BigInt::from(1),
             0x7fefffffffffffff,
         ),
+        // 2^2000/(3*2^976)=2^1024/3. At U=2^970, scaled value
+        // is 2^54/3 = 0x15555555555555 + 1/3, so round down, exponent 1022.
         (power(2000), power(976) * 3, 0x7fd5555555555555),
     ] {
         assert_eq!(quotient(&n, &d).to_bits(), bits, "{n} / {d}");
@@ -1574,6 +1684,9 @@ fn shields_check_rails_and_conductors_beside_and_above_columns() {
     let between = [shape("m4", rect(350, 1000, 550, 2500), "b")];
     let under = [shape("m2", rect(-50, 1000, 350, 2500), "b")];
     let cases: Vec<(Vec<Shape<'_>>, Vec<Pin<'_>>, Vec<String>)> = vec![
+        // The signal centre is (0+300)/2/1000=.15 um. Shield centres are
+        // (-600-300)/2/1000=-.45 and (600+900)/2/1000=.75; their common
+        // y span is [0,3000] nm. Neither has a rail/pin connection.
         (
             flanked(300, 300, &[]),
             vec![],
@@ -1581,18 +1694,25 @@ fn shields_check_rails_and_conductors_beside_and_above_columns() {
                 .map(|at| format!("{column} has vss's m3 on its {at}, from y = 0 to 3 um, which joins neither vss's tap rail nor its pin through metal"))
                 .to_vec(),
         ),
+        // The pin spans x=[-1000,1000] and y=[3000,3100]: it touches both shields.
         (flanked(300, 300, &[]), vec![pin(1000)], vec![]),
+        // Each shield joins m2, via2, via1 and m1 down to the vss tap rail.
         (on_rail(&[]), vec![], vec![]),
+        // Right shield x=[1800,2100]: centre 1950 nm, gap 1800-300=1500 nm.
+        // SKY130 met3.1 width 300 + 2*met3.2 space 300 = 900 nm fits a third wire.
         (
             flanked(300, 1500, &[]),
             vec![pin(2000)],
             vec![format!("{column} has vss's m3 on its right, at x = 1.95 um, from y = 0 to 3 um, 1.5 um from it, where another m3 wire fits between (from 0.9 um)")],
         ),
+        // Wire b x=[320,340] is nearer than the shield at 600: centre 330 nm,
+        // common y=[500,900] nm. Its net is b rather than vss.
         (
             flanked(300, 300, &b_m3),
             vec![pin(2000)],
             vec![format!("{column} has b's m3 nearest on its right, at x = 0.33 um, from y = 0.5 to 0.9 um, not vss's")],
         ),
+        // No other m3 exists on either side; the signal spans y=[0,3000] nm.
         (
             vec![shape("m3", rect(0, 0, 300, 3000), "a")],
             vec![],
@@ -1600,21 +1720,27 @@ fn shields_check_rails_and_conductors_beside_and_above_columns() {
                 .map(|side| format!("{column} has no m3 on its {side} from y = 0 to 3 um, where vss's should be"))
                 .to_vec(),
         ),
+        // The m4 rectangle overlaps the signal in x, over common y=[1000,2500] nm.
         (
             flanked(300, 300, &b_m4),
             vec![pin(2000)],
             vec![format!("{column} has b's m4 column over it from y = 1 to 2.5 um")],
         ),
+        // The m4 rectangle starts at x=350, between the signal edge 300
+        // and shield edge 600, over common y=[1000,2500] nm.
         (
             on_rail(&between),
             vec![],
             vec![format!("{column} has b's m4 column between it and vss's m3 on its right, from y = 1 to 2.5 um")],
         ),
+        // The m2 rectangle overlaps the signal in x over y=[1000,2500];
+        // m2 is below m3, so the diagnostic says under.
         (
             on_rail(&under),
             vec![],
             vec![format!("{column} has b's m2 column under it from y = 1 to 2.5 um")],
         ),
+        // Only m2 is drawn; the shield rule recognizes columns on m3,m4,m5 alone.
         (
             vec![shape("m2", rect(0, 0, 3000, 200), "a")],
             vec![],
@@ -1635,9 +1761,10 @@ fn shields_check_rails_and_conductors_beside_and_above_columns() {
 
 #[test]
 fn shields_measure_centres_gaps_widths_and_heights_past_64_bits() {
-    // statements.py's answers on sky130A (scratch's probe): a column whose
-    // middle's sum, a gap beside it, a strip's width or a column's height
-    // passes 64 bits, as shapes drawn before the routing may.
+    // A column's centre is floor((x0+x1)/2), and all displayed lengths
+    // divide integer nm by 1000, then round to six significant digits.
+    // Use spans and sums past 64 bits so narrowing before these operations
+    // would change the classification or the reported position.
     let tech = tech("sky130A");
     let statement = [Shielded {
         net: "a".into(),
@@ -1648,6 +1775,8 @@ fn shields_measure_centres_gaps_widths_and_heights_past_64_bits() {
     let far = "shield(\"a\", by=\"vss\"): a's m3 column at x = 9.22337e+15 um";
     let tall = "shield(\"a\", by=\"vss\"): a's m3 column at x = 0.15 um";
     let cases: Vec<(Vec<Shape<'_>>, Vec<Pin<'_>>, Vec<String>)> = vec![
+        // With M=2^63-1, centre M-1150 nm /1000 rounds to 9.22337e15 um;
+        // there is no other m3 on either side, throughout y=[0,3000] nm.
         (
             vec![right],
             vec![],
@@ -1655,6 +1784,9 @@ fn shields_measure_centres_gaps_widths_and_heights_past_64_bits() {
                 .map(|side| format!("{far} has no m3 on its {side} from y = 0 to 3 um, where vss's should be"))
                 .to_vec(),
         ),
+        // Left shield centre -M+150 nm rounds to -9.22337e15 um. The gap
+        // is (M-1300)-(-M+300)=2M-1600 nm -> 1.84467e16 um, above
+        // 300+2*300=900 nm. The pin lands the shield, so distance is the failure.
         (
             vec![right, shape("m3", rect(-most, -100, -most + 300, 3100), "vss")],
             vec![Pin {
@@ -1667,11 +1799,15 @@ fn shields_measure_centres_gaps_widths_and_heights_past_64_bits() {
                 format!("{far} has no m3 on its right from y = 0 to 3 um, where vss's should be"),
             ],
         ),
+        // Width = (2^62+1000)-(-2^62-1000)=2^63+2000 > height 5000;
+        // it is horizontal, hence no column, even though narrowing the width wraps.
         (
             vec![shape("m3", rect(-(1 << 62) - 1000, 0, (1 << 62) + 1000, 5000), "a")],
             vec![],
             vec!["shield(\"a\", by=\"vss\"): a has no column, a vertical strip of its metal on m3 or m4 or m5, to shield".to_string()],
         ),
+        // Height = 2^63+2000 > width 300: a vertical column centred at 150 nm.
+        // The y edges +/-(2^62+1000)/1000 round to +/-4.61169e15 um.
         (
             vec![shape("m3", rect(0, -(1 << 62) - 1000, 300, (1 << 62) + 1000), "a")],
             vec![],
@@ -2075,152 +2211,189 @@ mod as_written {
     #[test]
     fn each_statement_kind_checks_and_formats_untyped_values() {
         let cases = [
+            // Spacing requires type int and value >=2: float 2.5 fails the type rule.
             (
                 spaced(t(&[s("clk")]), t(&[s("out")]), float(2.5)),
                 "err spacing(\"clk\", \"out\", times=2.5): times=2.5: a whole number of times each layer's least spacing, at least 2 (once is the rule's own)",
             ),
+            // Spacing requires int itself: True is bool even though Python compares it to 1.
             (
                 spaced(t(&[s("clk")]), t(&[s("out")]), Value::Bool(true)),
                 "err spacing(\"clk\", \"out\", times=True): times=True: a whole number of times each layer's least spacing, at least 2 (once is the rule's own)",
             ),
+            // Spacing requires int itself: False is bool and also below the value bound.
             (
                 spaced(t(&[s("clk")]), t(&[s("out")]), Value::Bool(false)),
                 "err spacing(\"clk\", \"out\", times=False): times=False: a whole number of times each layer's least spacing, at least 2 (once is the rule's own)",
             ),
+            // Spacing requires int itself: None is neither an int nor a multiplier.
             (
                 spaced(t(&[s("clk")]), t(&[s("out")]), none()),
                 "err spacing(\"clk\", \"out\", times=None): times=None: a whole number of times each layer's least spacing, at least 2 (once is the rule's own)",
             ),
+            // The wide integer is negative, so it fails >=2 before narrowing to i64.
             (
                 spaced(t(&[s("clk")]), t(&[s("out")]), wide("-9223372036854775809")),
                 "err spacing(\"clk\", \"out\", times=-9223372036854775809): times=-9223372036854775809: a whole number of times each layer's least spacing, at least 2 (once is the rule's own)",
             ),
+            // 2^63-1 is an int >=2 and still fits i64; no arbitrary upper semantic bound.
             (
                 spaced(t(&[s("clk")]), t(&[s("out")]), Value::Int(i64::MAX)),
                 "ok spacing(\"clk\", \"out\", times=9223372036854775807)",
             ),
+            // Strings iterate by character: {c,l,k} intersect {c,k} in sorted {c,k}.
             (
                 spaced(s("clk"), s("ck"), Value::Int(2)),
                 "err spacing((\"c\", \"l\", \"k\"), (\"c\", \"k\"), times=2): c and k are on both sides",
             ),
+            // Strings iterate by character: {a,b} and {c} are disjoint; unwrap singleton c.
             (
                 spaced(s("ab"), s("c"), Value::Int(2)),
                 "ok spacing((\"a\", \"b\"), \"c\", times=2)",
             ),
+            // 5 is truthy but not iterable: reading the side raises TypeError.
             (
                 spaced(Value::Int(5), t(&[s("x")]), Value::Int(2)),
                 "TypeError: 'int' object is not iterable",
             ),
+            // Although 0 is false, statement formatting iterates its side and raises TypeError.
             (
                 spaced(Value::Int(0), t(&[s("x")]), Value::Int(2)),
                 "TypeError: 'int' object is not iterable",
             ),
+            // An int in a side is not a str name: the mixed tuple fails the names rule.
             (
                 spaced(t(&[s("a"), Value::Int(1)]), t(&[s("x")]), Value::Int(2)),
                 "err spacing((\"a\", 1), \"x\", times=2): name a net, or nets, on each side",
             ),
+            // Lists iterate like tuples: the sides intersect in the single name a.
             (
                 spaced(l(&[s("a")]), l(&[s("b"), s("a")]), Value::Int(3)),
                 "err spacing(\"a\", (\"b\", \"a\"), times=3): a is on both sides",
             ),
+            // Width requires int itself: float 1.5 fails before layer checking.
             (
                 widened(t(&[s("out")]), float(1.5), t(&[])),
                 "err width(\"out\", 1.5): 1.5: a width is a whole number of nm, more than 0",
             ),
+            // Width requires int itself: bool True must not be accepted as integer 1.
             (
                 widened(t(&[s("out")]), Value::Bool(true), t(&[])),
                 "err width(\"out\", True): True: a width is a whole number of nm, more than 0",
             ),
+            // The negative wide integer fails >0 before narrowing to i64.
             (
                 widened(t(&[s("out")]), wide("-9223372036854775809"), t(&[])),
                 "err width(\"out\", -9223372036854775809): -9223372036854775809: a width is a whole number of nm, more than 0",
             ),
+            // 2^63-1 is a positive int that still fits i64.
             (
                 widened(t(&[s("out")]), Value::Int(i64::MAX), t(&[])),
                 "ok width(\"out\", 9223372036854775807)",
             ),
+            // Layer names must be strs: integer 3 fails, formatted without tuple parentheses.
             (
                 widened(t(&[s("out")]), Value::Int(600), t(&[Value::Int(3)])),
                 "err width(\"out\", 600, layers=3): layers=3: name a metal, or metals, from m2 up",
             ),
+            // String layers iterate as m and 3, both nonblank; this check does not consult a PDK.
             (
                 widened(t(&[s("out")]), Value::Int(600), s("m3")),
                 "ok width(\"out\", 600, layers=(\"m\", \"3\"))",
             ),
+            // String layers iterate as m and a space; the blank character fails the names rule.
             (
                 widened(t(&[s("out")]), Value::Int(600), s("m ")),
                 "err width(\"out\", 600, layers=(\"m\", \" \")): layers=(\"m\", \" \"): name a metal, or metals, from m2 up",
             ),
+            // Truthy layer selector 5 is not iterable, so formatting raises TypeError.
             (
                 widened(t(&[s("out")]), Value::Int(600), Value::Int(5)),
                 "TypeError: 'int' object is not iterable",
             ),
+            // None layers cannot be iterated by the semantic check, even though false.
             (
                 widened(t(&[s("out")]), Value::Int(600), none()),
                 "TypeError: 'NoneType' object is not iterable",
             ),
+            // False nets 0 fail the names rule, then formatting its side raises TypeError.
             (
                 widened(Value::Int(0), Value::Int(600), t(&[])),
                 "TypeError: 'int' object is not iterable",
             ),
+            // Coverage must belong to {none,equal}: some is outside that set.
             (
                 same(t(&[s("M1"), s("M2")]), s("some")),
                 "err same_metal(\"M1\", \"M2\", coverage=\"some\"): coverage='some': say \"none\", no metal over any member's gates, or \"equal\", the same share of each member's gates under each metal",
             ),
+            // Coverage membership is by string equality: integer 1 names neither mode.
             (
                 same(t(&[s("M1"), s("M2")]), Value::Int(1)),
                 "err same_metal(\"M1\", \"M2\", coverage=1): coverage=1: say \"none\", no metal over any member's gates, or \"equal\", the same share of each member's gates under each metal",
             ),
+            // Every member must be a str name: integer 2 fails before coverage.
             (
                 same(t(&[s("M1"), Value::Int(2)]), s("none")),
                 "err same_metal(\"M1\", 2, coverage=\"none\"): name each member, a device of the schematic's",
             ),
+            // String M1 iterates as M and 1: two distinct nonblank names.
             (
                 same(s("M1"), s("none")),
                 "ok same_metal(\"M\", \"1\", coverage=\"none\")",
             ),
+            // String MM has only one distinct character: cardinality fails before duplicate checking.
             (
                 same(s("MM"), s("equal")),
                 "err same_metal(\"M\", \"M\", coverage=\"equal\"): name the members of a matched group, at least two devices",
             ),
+            // Member selector 5 is not iterable.
             (
                 same(Value::Int(5), s("equal")),
                 "TypeError: 'int' object is not iterable",
             ),
+            // An empty member tuple has zero distinct members; the displayed list is empty.
             (
                 same(t(&[]), s("equal")),
                 "err same_metal(, coverage=\"equal\"): name the members of a matched group, at least two devices",
             ),
+            // Relation must belong to {left of,right of,below,above}: beside does not.
             (
                 order(s("a"), s("b"), s("beside"), t(&[])),
                 "err order('a', 'b', 'beside'): relate the two by 'left of', 'right of', 'below', 'above'",
             ),
+            // First and second objects must be str names: integer 1 fails.
             (
                 order(Value::Int(1), s("b"), s("below"), t(&[])),
                 "err order(1, 'b', 'below'): name two objects of the routing",
             ),
+            // Ordered layers require str names; repr preserves a singleton tuple's comma.
             (
                 order(s("a"), s("b"), s("below"), t(&[Value::Int(3)])),
                 "err order('a', 'b', 'below', layers=(3,)): layers=(3,): name each layer by its name",
             ),
             // Layers that aren't iterable raise as iterating them does, as
             // the Python's message of the statement did.
+            // Ordered layers must be iterable: None raises instead of naming a layer.
             (
                 order(s("a"), s("b"), s("below"), none()),
                 "TypeError: 'NoneType' object is not iterable",
             ),
+            // Order keeps the original layers value in its text: repr of string m2.
             (
                 order(s("a"), s("b"), s("below"), s("m2")),
                 "ok order('a', 'b', 'below', layers='m2')",
             ),
+            // Order keeps the original layers value in its text: repr of a one-element list.
             (
                 order(s("a"), s("b"), s("below"), l(&[s("m2")])),
                 "ok order('a', 'b', 'below', layers=['m2'])",
             ),
+            // Each gap must be a tuple of exactly two row names; the first has length one.
             (
                 alike(t(&[t(&[s("a")]), t(&[s("c"), s("d")])]), s("w")),
                 "err alike(('a',), ('c', 'd'), why='w'): ('a',): name a gap by the row above it and the row below it",
             ),
+            // Each gap needs two str names: the integer lower row fails.
             (
                 alike(
                     t(&[t(&[s("a"), Value::Int(1)]), t(&[s("c"), s("d")])]),
@@ -2228,108 +2401,136 @@ mod as_written {
                 ),
                 "err alike(('a', 1), ('c', 'd'), why='w'): ('a', 1): name a gap by the row above it and the row below it",
             ),
+            // Outer string ab iterates as a,b, neither a two-item tuple.
             (
                 alike(s("ab"), s("w")),
                 "err alike('a', 'b', why='w'): 'a': name a gap by the row above it and the row below it",
             ),
+            // Alike checks len(gaps) first: int has no len, even before iteration.
             (
                 alike(Value::Int(5), s("w")),
                 "TypeError: object of type 'int' has no len()",
             ),
+            // An outer list is allowed: each gap inside it is a two-name tuple.
             (
                 alike(l(&[t(&[s("a"), s("b")]), t(&[s("c"), s("d")])]), s("w")),
                 "ok alike(('a', 'b'), ('c', 'd'), why='w')",
             ),
+            // Each gap itself must be a tuple; a list of two names is not a tuple.
             (
                 alike(t(&[l(&[s("a"), s("b")]), t(&[s("c"), s("d")])]), s("w")),
                 "err alike(['a', 'b'], ('c', 'd'), why='w'): ['a', 'b']: name a gap by the row above it and the row below it",
             ),
+            // Why must be a nonblank str; None fails after both gap checks.
             (
                 alike(t(&[t(&[s("a"), s("b")]), t(&[s("c"), s("d")])]), none()),
                 "err alike(('a', 'b'), ('c', 'd'), why=None): say why the gaps are held equal (why=...)",
             ),
+            // Clear iterates a string as distinct named rows a,b.
             (cleared(s("ab")), "ok clear(\"a\", \"b\")"),
+            // Clear iterates aa as a,a, so the duplicate rule finds a.
             (cleared(s("aa")), "err clear(\"a\", \"a\"): names a twice"),
+            // Clear requires str rows; its display nevertheless quotes str(1).
             (
                 cleared(t(&[Value::Int(1)])),
                 "err clear(\"1\"): 1 names no row",
             ),
+            // Clear rejects false rows 0 before iterating; refusal therefore displays clear().
             (
                 cleared(Value::Int(0)),
                 "err clear(): name the rows to keep clear",
             ),
+            // Truthy rows 3 must be iterated and raise TypeError.
             (
                 cleared(Value::Int(3)),
                 "TypeError: 'int' object is not iterable",
             ),
+            // Shield requires a str name; display quotes str(1), not a validated net.
             (
                 shielded(Value::Int(1), s("vss")),
                 "err shield(\"1\", by=\"vss\"): name the net to shield",
             ),
+            // Shield requires a str shielding name; display quotes str(None).
             (
                 shielded(s("a"), none()),
                 "err shield(\"a\", by=\"None\"): name the net that shields it",
             ),
+            // Single-cut why must be a nonblank str; integer 5 fails.
             (
                 single(t(&[s("vdd")]), Value::Int(5), t(&[])),
                 "err single_cuts(\"vdd\", why=5): say why the nets keep single cuts (why=...), which the sign-off table names",
             ),
+            // The exception text iterates truthy at=7 first, before checking why=5.
             (
                 single(t(&[s("vdd")]), Value::Int(5), Value::Int(7)),
                 "TypeError: 'int' object is not iterable",
             ),
+            // At string vv iterates as v,v: duplicate via, with side tuple formatting.
             (
                 single(t(&[s("vdd")]), s("w"), s("vv")),
                 "err single_cuts(\"vdd\", at=(\"v\", \"v\"), why='w'): names v twice",
             ),
+            // Even false at=0 must be iterated by validation; int is not iterable.
             (
                 single(t(&[s("vdd")]), s("w"), Value::Int(0)),
                 "TypeError: 'int' object is not iterable",
             ),
+            // None nets must be iterated; NoneType is not iterable.
             (
                 single(none(), s("w"), t(&[])),
                 "TypeError: 'NoneType' object is not iterable",
             ),
+            // Two-cut along must be the string x or y: z is outside the set.
             (
                 two(t(&[s("v")]), s("z")),
                 "err two_cuts(at=\"v\", along='z'): along=\"x\" or along=\"y\", the axis of the two cuts",
             ),
+            // Integer 1 is neither of the axis strings x,y.
             (
                 two(t(&[s("v")]), Value::Int(1)),
                 "err two_cuts(at=\"v\", along=1): along=\"x\" or along=\"y\", the axis of the two cuts",
             ),
+            // Two-cut at always iterates: false integer 0 still raises TypeError.
             (
                 two(Value::Int(0), s("x")),
                 "TypeError: 'int' object is not iterable",
             ),
+            // Two-cut at string vv iterates as duplicate via names v,v.
             (
                 two(s("vv"), s("x")),
                 "err two_cuts(at=(\"v\", \"v\"), along='x'): names v twice",
             ),
+            // Mode must belong to {auto,heuristic}; fast does not.
             (
                 choices(s("fast")),
                 "err cut_choices('fast'): \"auto\", one cut or two along either axis, or \"heuristic\", one cut or two along the wires' axis",
             ),
+            // None equals neither accepted mode.
             (
                 choices(none()),
                 "err cut_choices(None): \"auto\", one cut or two along either axis, or \"heuristic\", one cut or two along the wires' axis",
             ),
+            // A relaxation requires nonblank str why; integer 1 fails.
             (
                 relaxed(Relaxed::LeastWidths, t(&[]), t(&[]), Value::Int(1)),
                 "err least_widths(why=1): say why the block keeps this minimum rule",
             ),
+            // A relaxation requires str net names; integer 1 fails.
             (
                 relaxed(Relaxed::LeastSpaces, t(&[Value::Int(1)]), t(&[]), s("w")),
                 "err least_spaces(nets=1, why='w'): name valid nets",
             ),
+            // Truthy layer selector 3 must be iterated, before a waiver can type.
             (
                 relaxed(Relaxed::NoEndPads, t(&[]), Value::Int(3), s("w")),
                 "TypeError: 'int' object is not iterable",
             ),
+            // Least-end-caps text omits layers, but validation still checks supplied layer names.
             (
                 relaxed(Relaxed::LeastEndCaps, s("g"), t(&[Value::Int(3)]), s("w")),
                 "err least_end_caps(nets=\"g\", why='w'): name valid metal layers",
             ),
+            // False selectors are omitted from text; why=0 still fails the reason rule.
             (
                 relaxed(
                     Relaxed::NoNotchFill,
@@ -2339,26 +2540,32 @@ mod as_written {
                 ),
                 "err no_notch_fill(why=0): say why the block keeps this minimum rule",
             ),
+            // No-matched-enclosures requires str device names; integer 1 fails.
             (
                 declined(t(&[Value::Int(1)]), s("w")),
                 "err no_matched_enclosures(1, why='w'): name valid devices",
             ),
+            // An all-device exception is allowed, but still requires nonblank str why.
             (
                 declined(t(&[]), none()),
                 "err no_matched_enclosures(why=None): say why the devices keep their cuts' least enclosures (why=...), which the sign-off table names",
             ),
+            // Truthy device selector 4 is not iterable.
             (
                 declined(Value::Int(4), s("w")),
                 "TypeError: 'int' object is not iterable",
             ),
+            // String M1 iterates into distinct names M and 1; members use repr.
             (
                 allowed(s("M1"), s("w")),
                 "ok allow_unrelated_conductors('M', '1', why='w')",
             ),
+            // The member selector 5 is not iterable.
             (
                 allowed(Value::Int(5), s("w")),
                 "TypeError: 'int' object is not iterable",
             ),
+            // Waiver why must be a str, even when bool True is truthy.
             (
                 allowed(t(&[s("M1"), s("M2")]), Value::Bool(true)),
                 "err allow_unrelated_conductors('M1', 'M2', why=True): say why the layout allows other nets' conductors over the group's gates (why=...), which the sign-off table names",
@@ -2379,30 +2586,37 @@ mod as_written {
     #[test]
     fn untyped_fields_report_their_type_and_value_refusals() {
         let cases = [
+            // String sides iterate as characters: sorted intersection {c,k}, plural are.
             (
                 written_spacing_problem(&s("clk"), &s("ck"), &Value::Int(2)),
                 "err c and k are on both sides",
             ),
+            // A float multiplier is not int itself, even when greater than 2.
             (
                 written_spacing_problem(&t(&[s("a")]), &t(&[s("b")]), &float(2.5)),
                 "err times=2.5: a whole number of times each layer's least spacing, at least 2 (once is the rule's own)",
             ),
+            // Truthy second side 3 cannot be iterated, before multiplier checking.
             (
                 written_spacing_problem(&t(&[s("a")]), &Value::Int(3), &Value::Int(2)),
                 "TypeError: 'int' object is not iterable",
             ),
+            // A float width is not int itself, even when positive.
             (
                 written_width_problem(&t(&[s("out")]), &float(1.5), &t(&[])),
                 "err 1.5: a width is a whole number of nm, more than 0",
             ),
+            // The layer selector is iterable but contains an int rather than a str name.
             (
                 written_width_problem(&t(&[s("out")]), &Value::Int(600), &t(&[Value::Int(3)])),
                 "err layers=3: name a metal, or metals, from m2 up",
             ),
+            // Coverage some is outside the accepted string set {none,equal}.
             (
                 written_same_metal_problem(&t(&[s("M1"), s("M2")]), &s("some")),
                 "err coverage='some': say \"none\", no metal over any member's gates, or \"equal\", the same share of each member's gates under each metal",
             ),
+            // Member selector 1 is not iterable, before coverage checking.
             (
                 written_same_metal_problem(&Value::Int(1), &s("none")),
                 "TypeError: 'int' object is not iterable",
@@ -2450,19 +2664,30 @@ mod as_written {
     #[test]
     fn untyped_values_keep_repr_and_statement_formatting() {
         let cases = [
+            // Python bool uses capitalized True, for repr and str alike.
             (Value::Bool(true), "True", "True"),
+            // Python bool uses capitalized False, for repr and str alike.
             (Value::Bool(false), "False", "False"),
+            // Integer repr and str use the same signed decimal.
             (Value::Int(-1), "-1", "-1"),
+            // String repr chooses double quotes around its apostrophe; str returns raw text.
             (s("it's"), "\"it's\"", "it's"),
+            // An empty tuple is (), for repr and str alike.
             (t(&[]), "()", "()"),
+            // A singleton tuple needs its trailing comma to distinguish grouping.
             (t(&[s("a")]), "('a',)", "('a',)"),
+            // Tuples join each element's repr with comma-space, preserving types and order.
             (t(&[s("a"), Value::Int(1)]), "('a', 1)", "('a', 1)"),
+            // An empty list uses square brackets.
             (l(&[]), "[]", "[]"),
+            // List repr recursively uses tuple repr (including the singleton comma)
+            // and capitalized bool repr; str of a list is also that repr.
             (
                 l(&[t(&[s("a")]), Value::Bool(true)]),
                 "[('a',), True]",
                 "[('a',), True]",
             ),
+            // NoneType spells None for repr and str.
             (none(), "None", "None"),
         ];
         for (value, repr, text) in cases {

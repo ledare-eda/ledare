@@ -151,23 +151,39 @@ fn a_lowering_on_pinned_rows_takes_the_crossings_that_the_discovery_found() {
 
 #[test]
 fn integer_to_float_conversion_rounds_once_to_nearest_even() {
-    // Python 3.12's `float(v)` of ints, by their bits: one rounding, to the
-    // nearest, ties to the even, past 53 bits too.
+    // IEEE 754 binary64: U=2^(e-52), q=floor(|v|/U). Round q once using
+    // the exact remainder (ties to even), then encode sign, e+1023 and
+    // q-2^52, carrying into e if needed. Unlike a cast via an intermediate
+    // float, this preserves the sticky bits of these wide integers too.
     let big = |text: &str| text.parse::<BigInt>().expect("an int");
     for (v, bits) in [
+        // At U=2^1, |v|/U = 0x10000000000000 + 1/2;
+        // 2r = denominator: round down to even.
         ("9007199254740993", 0x4340000000000000_u64),
+        // At U=2^2, |v|/U = 0x10000000000000 + 3/4;
+        // 2r > denominator: round up.
         ("18014398509481987", 0x4350000000000001),
+        // At U=2^2, |v|/U = 0x10000000000000 + 1/2;
+        // 2r = denominator: round down to even.
         ("18014398509481986", 0x4350000000000000),
+        // At U=2^12, |v|/U = 0x10000000000000 + 1/4096;
+        // 2r < denominator: round down.
         ("-18446744073709551617", 0xc3f0000000000000),
+        // At U=2^74, |v|/U = 0x1fffffffffffff + 18889465931478580854783/18889465931478580854784;
+        // 2r > denominator: round up.
         (
             "170141183460469231731687303715884105727",
             0x47e0000000000000,
         ),
+        // At U=2^74, |v|/U = 0x1bccbc7be2c628 + 12917110270758068278337/18889465931478580854784;
+        // 2r > denominator: round up.
         (
             "147808829414345923316083210206383297601",
             0x47dbccbc7be2c629,
         ),
+        // At U=2^21, |v|/U = 0x10f0cf064dd592 exactly.
         ("10000000000000000000000", 0x4480f0cf064dd592),
+        // At U=2^1, |v|/U = 0x10000000000000 exactly.
         ("9007199254740992", 0x4340000000000000),
     ] {
         assert_eq!(to_float(&big(v)).to_bits(), bits, "float({v})");

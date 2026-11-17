@@ -1189,15 +1189,72 @@ fn a_traced_solver_records_each_call_as_the_trace_holds_it() {
     assert_eq!(m.minimum(&terms(&[("a", 1)])), Ok(3));
     assert_eq!(m.minimum(&terms(&[("a", 1)])), Ok(3));
     assert_eq!(m.anchored(&wide(&[("a", 3)])), Ok(true));
+    assert_eq!(solved(&mut m, &[("a", 1)]), Ok(terms(&[("a", 3)])));
+    m.solver
+        .narrow(&m.arrays.rows(), BUDGET, Limits::DEFAULT.solve())
+        .expect("a feasible narrowing");
     let calls = &m.solver.calls;
-    assert_eq!(calls.len(), 2);
+    assert_eq!(calls.len(), 4);
     assert_eq!((calls[0].entry, calls[0].arrays.len()), ("minimize", 10));
     assert_eq!(calls[0].budget, BUDGET);
     assert_eq!(calls[0].outcome, Some(cpsat::Outcome::Optimal));
     assert_eq!(calls[0].objective, 3);
-    // The empty hint's hash is SHA-256 of nothing.
-    assert_eq!(calls[0].arrays[9][..4], [0xe3, 0xb0, 0xc4, 0x42],);
     assert_eq!(calls[1].budget, BUDGET - calls[0].work);
+
+    // Derive the native inputs from a >= 3, independently of Arrays::of,
+    // row_hashes and the production hash helpers. The trace schema hashes
+    // each array's concatenated little-endian integers with SHA-256. Column
+    // IDs are i32; offsets, coefficients, bounds and coordinates are i64.
+    let h64 = |v: &[i64]| -> [u8; 32] {
+        Sha256::digest(v.iter().flat_map(|n| n.to_le_bytes()).collect::<Vec<_>>()).into()
+    };
+    let h32 = |v: &[i32]| -> [u8; 32] {
+        Sha256::digest(v.iter().flat_map(|n| n.to_le_bytes()).collect::<Vec<_>>()).into()
+    };
+    // One row with one nonzero: CSR offsets [0,1], column a=0, coefficient
+    // 1, lower 3 and no upper. a is not binary, so both column bounds are
+    // absent (MIN/MAX sentinels, before the native solver applies its box).
+    // Keep this order explicit: in particular, offsets and columns differ
+    // in both values and integer widths, so interchanging them must fail.
+    let rows = vec![
+        h64(&[0, 1]),
+        h32(&[0]),
+        h64(&[1]),
+        h64(&[3]),
+        h64(&[i64::MAX]),
+        h64(&[i64::MIN]),
+        h64(&[i64::MAX]),
+    ];
+    // Minimize a: column 0 costs 1, with no hint. Its least point is [3].
+    let mut minimum = rows.clone();
+    minimum.extend([h32(&[0]), h64(&[1]), h64(&[])]);
+    assert_eq!(calls[0].arrays, minimum);
+    assert_eq!(calls[0].point, Some(h64(&[3])));
+    // Anchoring fixes a's two column bounds at 3; the objective and hint
+    // are empty. The five arrays describing the row itself stay the same.
+    let mut anchor = rows[..5].to_vec();
+    anchor.extend([h64(&[3]), h64(&[3]), h32(&[]), h64(&[]), h64(&[])]);
+    assert_eq!(calls[1].arrays, anchor);
+    assert_eq!(calls[1].point, Some(h64(&[3])));
+    // Solve has one lead (min a), then tie-break a, and no determined
+    // groups: each empty group list has CSR offsets [0] and no columns.
+    let mut solve = rows.clone();
+    solve.extend([
+        h64(&[0, 1]),
+        h32(&[0]),
+        h64(&[1]),
+        h32(&[0]),
+        h64(&[0]),
+        h32(&[]),
+        h64(&[0]),
+        h32(&[]),
+    ]);
+    assert_eq!(calls[2].entry, "solve");
+    assert_eq!(calls[2].arrays, solve);
+    assert_eq!(calls[2].point, Some(h64(&[3])));
+    // Narrowing hashes only the seven row arrays, in the same order.
+    assert_eq!(calls[3].entry, "narrow");
+    assert_eq!(calls[3].arrays, rows);
 }
 
 /// 2^63 - 1, a coefficient that passes 64 bits plus 1.
@@ -1496,12 +1553,16 @@ fn narrowing_reports_budget_limits_solver_faults_and_unexpected_feasibility() {
             (rows.clone(), None)
         );
         assert_eq!(conflict.stopped, stopped);
-        // The first solve's work, the native solver's recorded value, and
-        // the narrowing's 1.5, each its kind's, as a failure at a limit
-        // would name them.
-        assert_eq!((m.work, m.solves), (1.500000665, 4));
+        // One initial native solve, followed by the stub's three narrowing
+        // solves: 1+3=4. Native deterministic work is a solver detail, not
+        // a metric promise: it is finite, nonnegative and below the solve's
+        // limit here. Accounting must add that exact contribution once to
+        // the stub's 1.5, rather than replace it or charge the narrowing twice.
+        assert_eq!(m.solves, 4);
         assert_eq!(m.spent.len(), 2);
         assert_eq!((m.spent[0].call, m.spent[0].calls), (work::Call::Solve, 1));
+        let initial = m.spent[0].units;
+        assert!(initial.is_finite() && (0.0..m.limits.work).contains(&initial));
         assert_eq!(m.spent[0].units + 1.5, m.work);
         assert_eq!(m.spent[1], spent(work::Call::Narrow, 1, 1.5));
     }
