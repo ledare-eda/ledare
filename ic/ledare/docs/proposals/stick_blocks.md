@@ -304,9 +304,22 @@ against their blocks.
      relation, not by an approximation"): the expansion states it for every
      strap between things side by side that lists a rail, at the end on the side
      where the strap's other joins stand, a rail that is taken on past that end
-     too among them, with a fixture of it, a strap that lands on each end of a
-     rail and one that lands where the rail is taken on, and the lowered test's
-     case of them, whose drawn landings it holds at the rails' ends.
+     too among them. Built: run.rs's `rail_end` states a `Within` of the
+     landing's via in the rail's object, `native.<row>.rail`, at `LEFT` or
+     `RIGHT`, on m1 alone, named and labelled by the end in the diagram's words,
+     `right_end(ground)/<via>`, its provenance beside the orders'; the fixture
+     rail_landings has a strap landing on each end of a rail and one landing
+     where the rail is taken on, and the lowered test's case of it holds each
+     drawn landing's m1 pad flush with its rail's end, and its case of a rail
+     written after empty brackets at its right end (rail_landing_brackets). The
+     front end refuses a rail written between other joins of a strap, or alone,
+     which has no end on the side of them, and a second strap landing on one end
+     of one rail (check fixture strap_ends), neither of which a diagram has.
+     Every variant keeps its area, the Miller OTA's cell alone drawn otherwise,
+     and passes `finish`, DRC and LVS; no block's open order choices moved, the
+     current DAC's 167 on gf180mcuD and 183 on sky130A
+     (decisions/authored_routing.md, "A strap's landing at its rail's end is
+     held there by the IR's own relation, ...").
 
    Until then the expansion states nothing for such a column or landing. The
    IR's relation is built: one, `Within` (graph.proto), holds both, an item
@@ -1036,7 +1049,7 @@ than about 3,000 lines, as the pictures' functions that it follows are about
   order_straps). It took the current DAC's open order choices from 538 to 393 on
   gf180mcuD and from 387 to 331 on sky130A, and the mirror bank's from 286 to
   256 on gf180mcuD, every layout that lowers drawn the same. The strap's landing
-  at its rail's end, which the format states too, waits for step 8.
+  at its rail's end, which the format states too, is held there since step 8.
 
   Then the strict order of a frame's tracks, which closed step 2: every two
   tracks of a frame, a row's `above` and `below` among them, are bound on each

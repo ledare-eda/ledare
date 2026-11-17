@@ -514,7 +514,10 @@ fn a_frame_without_a_label_is_named_by_its_top_labelled_band() {
     ];
     let text = layout(
         &frames,
-        "    straps = [strap(\"vss\", a, b, c, layer = \"m2\")],
+        "    straps = [
+        strap(\"vss\", a, b, layer = \"m2\"),
+        strap(\"vss\", b, c, layer = \"m2\"),
+    ],
     statements = [least_gap(frame2, middle, 100)],
 ",
     );
@@ -601,7 +604,13 @@ fn frames_stand_level_at_one_group_of_strapped_rails() {
              straps between rails join as one group"
         ]
     );
-    let some = four_frames("    straps = [strap(\"vss\", a, b, c, layer = \"m2\")],\n");
+    let some = four_frames(
+        "    straps = [
+        strap(\"vss\", a, b, layer = \"m2\"),
+        strap(\"vss\", b, c, layer = \"m2\"),
+    ],
+",
+    );
     assert_eq!(
         expanded(&some).unwrap_err(),
         [

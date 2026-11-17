@@ -23,9 +23,9 @@ message Expanded {
   ledare.routing.Graph graph = 1;
   // Of each name that the graph holds, the rows' contacts' among them, in
   // the graph's order: nodes, segments, accesses, orders, correspondences,
-  // spacings, widths, then same metals; and then of each of the rows'
-  // objects that an order names, a row's bound or its tap's rail, its
-  // band's definition, in the order first named.
+  // spacings, widths, same metals, then withins; and then of each of the
+  // rows' objects that an order or a within names, a row's bound or its
+  // tap's rail, its band's definition, in the order first named.
   repeated Origin provenance = 2;
   // The statements that the caller states on the layout, as `Layout.state`
   // states a picture's, before the graph is lowered: the diagram's

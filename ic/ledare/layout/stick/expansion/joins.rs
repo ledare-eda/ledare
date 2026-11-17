@@ -515,6 +515,9 @@ impl<'a> Expander<'a> {
                     // Refused with the stations.
                     return;
                 };
+                // Each join's place among the strap's joins, one after
+                // another, which gives a rail's landing its end.
+                let mut k = 0;
                 let items = strap
                     .joins
                     .iter()
@@ -522,21 +525,26 @@ impl<'a> Expander<'a> {
                         let parts = item
                             .joins()
                             .iter()
-                            .map(|join| match join {
-                                StrapJoin::Contacts(c) => Part::Set {
-                                    of: c.of,
-                                    net: c.net.clone(),
-                                    gate: false,
-                                    range: c.range,
-                                },
-                                StrapJoin::Gate(g) => Part::Set {
-                                    of: g.of,
-                                    net: g.net.clone(),
-                                    gate: true,
-                                    range: g.range,
-                                },
-                                StrapJoin::Via(via) => Part::Column(*via),
-                                StrapJoin::Rail(rail) => Part::Rail(*rail),
+                            .map(|join| {
+                                k += 1;
+                                match join {
+                                    StrapJoin::Contacts(c) => Part::Set {
+                                        of: c.of,
+                                        net: c.net.clone(),
+                                        gate: false,
+                                        range: c.range,
+                                    },
+                                    StrapJoin::Gate(g) => Part::Set {
+                                        of: g.of,
+                                        net: g.net.clone(),
+                                        gate: true,
+                                        range: g.range,
+                                    },
+                                    StrapJoin::Via(via) => Part::Column(*via),
+                                    StrapJoin::Rail(rail) => {
+                                        Part::Rail(*rail, strap.landing_end(k - 1))
+                                    }
+                                }
                             })
                             .collect();
                         (matches!(item, Item::Group(_)), parts)

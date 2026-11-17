@@ -1055,6 +1055,11 @@ correspondences:
 widths:
   width(["vdd", "vss"], p().wire_width): [vdd, vss] 900 nm, labelled width(["vdd", "vss"], p().wire_width)
   width(["out"], p().wire_width, layers = ["m2", "m3"]): [out] 900 nm on m2, m3, labelled width(["out"], p().wire_width, layers = ["m2", "m3"])
+withins:
+  right_end(ground)/strap.vss.ground-ground2/ground: strap.vss.ground-ground2/ground within native.ground.rail, at its right end on m1, labelled right_end(ground)
+  left_end(ground2)/strap.vss.ground-ground2/ground2: strap.vss.ground-ground2/ground2 within native.ground2.rail, at its left end on m1, labelled left_end(ground2)
+  right_end(ground2)/strap.vss.ground2-ground3/ground2: strap.vss.ground2-ground3/ground2 within native.ground2.rail, at its right end on m1, labelled right_end(ground2)
+  left_end(ground3)/strap.vss.ground2-ground3/ground3: strap.vss.ground2-ground3/ground3 within native.rz.rail, at its left end on m1, labelled left_end(ground3)
 statements:
   cleared [input]
   cleared [load]
@@ -2064,6 +2069,13 @@ provenance:
   core.half_turn(nets = {"inn": "inp"}, columns = {inn_left: inp_right, inp_left: inn_right, inn_step: inp_step, ibias: ibias}, within = [t3, t0]): miller_ota.stk:97:17: the correspondence of a half_turn of `core`
   width(["vdd", "vss"], p().wire_width): miller_ota.stk:200:9: the statement width(["vdd", "vss"], p().wire_width)
   width(["out"], p().wire_width, layers = ["m2", "m3"]): miller_ota.stk:201:9: the statement width(["out"], p().wire_width, layers = ["m2", "m3"])
+  right_end(ground)/strap.vss.ground-ground2/ground: miller_ota.stk:187:9: the landing strap.vss.ground-ground2/ground held at `ground`'s right end, as the rows place it
+  left_end(ground2)/strap.vss.ground-ground2/ground2: miller_ota.stk:187:9: the landing strap.vss.ground-ground2/ground2 held at `ground2`'s left end, as the rows place it
+  right_end(ground2)/strap.vss.ground2-ground3/ground2: miller_ota.stk:188:9: the landing strap.vss.ground2-ground3/ground2 held at `ground2`'s right end, as the rows place it
+  left_end(ground3)/strap.vss.ground2-ground3/ground3: miller_ota.stk:188:9: the landing strap.vss.ground2-ground3/ground3 held at `ground3`'s left end, as the rows place it
+  native.ground.rail: miller_ota.stk:78:17: the rail of `ground`, as the rows place it
+  native.ground2.rail: miller_ota.stk:169:17: the rail of `ground2`, as the rows place it
+  native.rz.rail: miller_ota.stk:179:17: the rail of `rz`, as the rows place it
   row.top: miller_ota.stk:38:17: the bound of `top`, as the rows place it
   row.tail: miller_ota.stk:47:17: the bound of `tail`, as the rows place it
   row.input: miller_ota.stk:61:17: the bound of `input`, as the rows place it

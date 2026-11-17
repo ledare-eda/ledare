@@ -1,8 +1,11 @@
 //! Tests of what an expansion must never give, on graphs written by hand.
 
-use buffa::MessageField;
+use buffa::{EnumValue, MessageField};
 use expansion_rust_proto::ledare::stick::{Expanded, Origin};
-use graph_rust_proto::ledare::routing::{Graph, NativeAccess, Node, Pin, Segment, Via, node};
+use graph_rust_proto::ledare::routing::within::End;
+use graph_rust_proto::ledare::routing::{
+    Graph, NativeAccess, Node, Pin, Segment, Via, Within, node,
+};
 
 use super::{describe, problems};
 
@@ -98,4 +101,51 @@ fn the_text_gives_each_ranges_place_as_a_line_and_column() {
     let text = describe(&found, "f.stk", "ab\ncd\n");
     assert!(text.contains("  p: f.stk:2:2: it\n"), "{text}");
     assert!(!text.contains("problem"), "{text}");
+}
+
+fn within(name: &str, item: &str, object: &str) -> Within {
+    Within {
+        name: name.to_string(),
+        item: item.to_string(),
+        object: object.to_string(),
+        end: EnumValue::from(End::RIGHT),
+        layers: vec!["m1".to_string()],
+        label: "right_end(r)".to_string(),
+        ..Default::default()
+    }
+}
+
+#[test]
+fn a_within_of_a_via_in_an_object_with_provenance_has_none() {
+    let mut g = graph();
+    g.withins.push(within("w", "v", "native.r.rail"));
+    let found = expanded(g, &["p", "v", "s", "a", "w", "native.r.rail"]);
+    assert!(problems(&found).is_empty(), "{:?}", problems(&found));
+    let text = describe(&found, "f.stk", "");
+    assert!(
+        text.contains(
+            "  w: v within native.r.rail, at its right end on m1, labelled right_end(r)\n"
+        ),
+        "{text}"
+    );
+}
+
+#[test]
+fn a_within_without_a_name_of_no_via_or_of_no_object_is_a_problem() {
+    let mut g = graph();
+    g.withins.push(within("", "v", "native.r.rail"));
+    g.withins.push(within("w", "p", "native.r.rail"));
+    g.withins.push(within("x", "s", "native.q.rail"));
+    let found = problems(&expanded(
+        g,
+        &["p", "v", "s", "a", "", "w", "x", "native.r.rail"],
+    ));
+    assert_eq!(
+        found,
+        [
+            "a within of \"v\" has no name",
+            "w holds \"p\", which no via or segment is",
+            "x names \"native.q.rail\", which no object is",
+        ]
+    );
 }

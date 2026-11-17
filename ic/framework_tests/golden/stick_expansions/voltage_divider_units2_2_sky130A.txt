@@ -48,6 +48,8 @@ orders:
   left_of(out_pin, vss_pin)/out_pin@strap.out.chain-out_pin/vss_pin@strap.vss.body-vss_pin: out_pin@strap.out.chain-out_pin left of vss_pin@strap.vss.body-vss_pin on m2, own, labelled left_of(out_pin, vss_pin)
   left_of(vin_pin, chain)/vin_pin/chain-top/row.chain: vin_pin/chain-top left of row.chain, own, labelled left_of(vin_pin, chain)
   left_of(chain, vss_pin)/row.chain/vss_pin/chain-top: row.chain left of vss_pin/chain-top, own, labelled left_of(chain, vss_pin)
+withins:
+  right_end(body)/strap.vss.body-vss_pin/body: strap.vss.body-vss_pin/body within native.chain.rail, at its right end on m1, labelled right_end(body)
 provenance:
   vin_pin.top: voltage_divider.stk:11:17: the end of `vin_pin` at the cell's top edge
   vin_pin.bottom: voltage_divider.stk:11:17: the end of `vin_pin` at the cell's bottom edge
@@ -91,4 +93,6 @@ provenance:
   left_of(out_pin, vss_pin)/out_pin@strap.out.chain-out_pin/vss_pin@strap.vss.body-vss_pin: voltage_divider.stk:20:17: the order of `out_pin` left of `vss_pin`, as `columns` writes them and their metal on m2 overlaps in height
   left_of(vin_pin, chain)/vin_pin/chain-top/row.chain: voltage_divider.stk:11:17: the order of `vin_pin` left of the left end of `chain`, as `columns` writes them
   left_of(chain, vss_pin)/row.chain/vss_pin/chain-top: voltage_divider.stk:20:17: the order of `vss_pin` right of the right end of `chain`, as `columns` writes them
+  right_end(body)/strap.vss.body-vss_pin/body: voltage_divider.stk:35:17: the landing strap.vss.body-vss_pin/body held at `body`'s right end, as the rows place it
+  native.chain.rail: voltage_divider.stk:23:17: the rail of `chain`, as the rows place it
   row.chain: voltage_divider.stk:23:17: the bound of `chain`, as the rows place it

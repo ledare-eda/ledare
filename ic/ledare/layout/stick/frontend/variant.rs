@@ -451,6 +451,26 @@ pub struct Strap {
     pub range: Span,
 }
 
+impl Strap {
+    /// The end of the rail that is the strap's join `k`, its joins counted
+    /// one after another, brackets aside, so that an empty bracket counts
+    /// none: where the strap lands on that rail (stick_format.md,
+    /// "Straps"), the end on the side where its other joins stand, its right
+    /// end where they are all written after the rail, its left where they
+    /// are all written before; `None` where they stand on both sides of it,
+    /// or where there are none, which the format defines no end for and the
+    /// front end refuses. The front end's checks and points and Stick's
+    /// expansion all read a landing's end here, so that they agree.
+    pub fn landing_end(&self, k: usize) -> Option<Half> {
+        let count: usize = self.joins.iter().map(|item| item.joins().len()).sum();
+        match (k > 0, k + 1 < count) {
+            (false, true) => Some(Half::Right),
+            (true, false) => Some(Half::Left),
+            _ => None,
+        }
+    }
+}
+
 /// A strap's join.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum StrapJoin {

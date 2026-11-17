@@ -27,6 +27,11 @@ converted by graph_messages.py and lowered by routing/lowered.py, as
   columns beyond its ends on its metal taken on, on to the cell's edges;
 - straps.stk: straps between two rows, on m1, a diode, and a strap beside
   a rail on m2 to columns beyond it;
+- rail_landings.stk: a strap landing on each end of a rail, and one
+  landing on a rail's end where its metal is taken on to a column beyond
+  it, each held at its end;
+- rail_landing_brackets.stk: a strap whose rail is written after empty
+  brackets, which count as no join, held at the rail's right end;
 - passive_straps.stk: a capacitor's and a resistor's terminals joined one
   above the other, and terminals and a body joined to columns beside them;
 - over_shared.stk: a column over the lower row's contact that shares the
@@ -140,7 +145,7 @@ from ic.ledare.layout.cell import Edge
 from ic.ledare.layout.layout import Layout, NativeRows
 from ic.ledare.layout.routing.graph import Graph, Pin, Via
 from ic.ledare.layout.routing.graph_messages import graph_of_message
-from ic.ledare.layout.routing.lowered import apply_lowering, objects_of
+from ic.ledare.layout.routing.lowered import DrawnGraph, apply_lowering, objects_of
 from ic.ledare.layout.rows.declarations_pb2 import Declarations
 from ic.ledare.layout.statements import (
     Alike,
@@ -312,6 +317,8 @@ class LoweredTest(unittest.TestCase):
     statements: list[Stated]
     # The statements that the rows of the last that `placed` placed draw by.
     drawn_by: list[Stated]
+    # What the last lowering of `lowered` drew.
+    drawn: DrawnGraph
 
     def placed(
         self, fixture: str, pdk_name: str, *, mirrored: bool = False
@@ -351,6 +358,7 @@ class LoweredTest(unittest.TestCase):
         layout.state(*self.statements)
         drawn = apply_lowering(layout, graph, native.pins, objects_of(native))
         self.assertTrue(drawn.shapes)
+        self.drawn = drawn
         # The rows as the lowering drew on them, placed again wider where it
         # widened a gap.
         self.rows = drawn.native or native
@@ -422,6 +430,56 @@ class LoweredTest(unittest.TestCase):
         for pdk in ("gf180mcuD", "sky130A"):
             with self.subTest(pdk=pdk):
                 self.lowered("straps", pdk)
+
+    def test_straps_land_at_their_rails_ends(self) -> None:
+        # Each landing's m1 pad, on the rail, stands flush with the end of
+        # the rail's object as the rows place it, or less than a grid step
+        # inside it where the pad's offset leaves the end off the grid: at
+        # `top`'s right end too, where its metal runs on beyond it to
+        # `vdd_right`.
+        landings = (
+            ("strap.vss.vss_left-ground/ground", "native.ground.rail", "left"),
+            ("strap.vss.ground-vss_right/ground", "native.ground.rail", "right"),
+            ("strap.vdd.top-vdd_right/top", "native.top.rail", "right"),
+        )
+        self.assert_flush("rail_landings", landings)
+
+    def test_a_strap_after_empty_brackets_lands_on_its_rails_right_end(
+        self,
+    ) -> None:
+        # An empty bracket counts as no join: `ground`, written after it,
+        # is the strap's first join, and its other joins stand right of it.
+        self.assert_flush(
+            "rail_landing_brackets",
+            (("strap.vss.ground-vss_right/ground", "native.ground.rail", "right"),),
+        )
+
+    def assert_flush(
+        self, fixture: str, landings: Sequence[tuple[str, str, str]]
+    ) -> None:
+        """Fixture `fixture`'s withins are of `landings`, each a via, its
+        rail's object and its end, and each via's m1 pad, on the rail, is
+        drawn flush with that end, or less than a grid step inside it, on
+        each PDK."""
+        for pdk in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=pdk):
+                graph, layout, _ = self.lowered(fixture, pdk)
+                self.assertEqual(
+                    {(w.item, w.object, w.end) for w in graph.withins},
+                    set(landings),
+                )
+                grid = layout.tech.grid
+                objects = objects_of(self.rows)
+                for via, rail, end in landings:
+                    (pad,) = (
+                        s.rect
+                        for owner, s in self.drawn.shapes
+                        if owner == via and s.layer == "m1"
+                    )
+                    edge = objects[rail].rect
+                    inside = pad.x0 - edge.x0 if end == "left" else edge.x1 - pad.x1
+                    self.assertGreaterEqual(inside, 0, (via, pad, edge))
+                    self.assertLess(inside, grid, (via, pad, edge))
 
     def test_passive_terminals_joined_by_straps_lower(self) -> None:
         self.lowered("passive_straps", "gf180mcuD")
@@ -847,6 +905,8 @@ def main() -> None:
         "--over",
         "--rails",
         "--straps",
+        "--rail_landings",
+        "--rail_landing_brackets",
         "--passive_straps",
         "--over_shared",
         "--pin_landings",
