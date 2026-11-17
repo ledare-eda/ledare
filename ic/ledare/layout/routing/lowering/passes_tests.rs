@@ -237,12 +237,13 @@ fn a_gap_past_64_bits_is_refused_by_the_decks_coordinate_bound() {
     // along x, their common extent 2^63 - 8 nm long, within 64 bits, and
     // 1000 nm longer, past them, which the proof takes exactly as far as
     // the decks' 32 bits (decisions/authored_routing.md, "The lowering's
-    // requests and its results, ..."): a first request refuses both, and so
-    // does the room that it needs, whose crossings' discovery meets the
-    // same refusal in the same single-cut pass, which ends it
-    // (`crossings_failed`; "A room's search and its builds go on only past a
-    // conflict of the constraints, ..."), where it went on to no room. The
-    // refusal names the wire's rectangle,
+    // requests and its results, ..."): a first request refuses both, in the
+    // pass that draws. The room that it needs proves nothing ("A clearance
+    // proof is sought only where ..."): its crossings' discovery solves a
+    // single-cut pass, which draws nothing, and its builds don't solve, so
+    // none meets the decks' 32 bits, which only a proof holds the drawing
+    // to, and with no native rows the request needs no room. The refusal
+    // names the wire's rectangle,
     // (0, -h)-(140, h) or its transpose, in um. Here
     // h=floor(2^62/5)*5=4,611,686,018,427,387,900 or that plus 500 nm;
     // h/1000 rounds to 4.61169e+15 at six significant digits in both
@@ -266,9 +267,39 @@ fn a_gap_past_64_bits_is_refused_by_the_decks_coordinate_bound() {
             assert_eq!(readable, refused, "{height} {transposed}");
             let mut events: Vec<trace::Event> = Vec::new();
             let (readable, _) = outcome(needed_room(&converted, Limits::DEFAULT, &mut events));
-            assert_eq!(readable, refused, "{height} {transposed}");
+            assert_eq!(readable, "no_room", "{height} {transposed}");
         }
     }
+}
+
+#[test]
+fn the_pass_that_draws_meets_the_decks_coordinate_bound_and_the_single_cut_pass_doesnt() {
+    // The tall wire above, of the lesser height, stands where its two pins
+    // put it in every pass, so the refusal of its rectangle past the decks'
+    // 32 bits is the first request's whichever pass proves it. The
+    // single-cut pass proves nothing (decisions/authored_routing.md, "A
+    // clearance proof is sought only where ..."); with no via, row or
+    // order open, the decide pass draws, and its proof refuses, after both
+    // passes' assemblies: two `assembled` events, where a single-cut pass
+    // that proved refused after its own alone.
+    use trace_rust_proto::ledare::routing::__buffa::oneof::event::Kind;
+    let height = (1_i64 << 62) / 5 * 5;
+    let mut events: Vec<trace::Event> = Vec::new();
+    let (readable, _) = outcome(first(
+        &request(&tall(height, false)),
+        Limits::DEFAULT,
+        &mut events,
+    ));
+    assert_eq!(
+        readable,
+        "refused REQUEST: m1 (x): (0, -4.61169e+15)-(0.14, 4.61169e+15) um, with the rules' \
+         140 nm around it, past the 32 bits in which the decks take a coordinate"
+    );
+    let assembled = events
+        .iter()
+        .filter(|e| matches!(e.kind, Some(Kind::Assembled(_))))
+        .count();
+    assert_eq!(assembled, 2);
 }
 
 #[test]
@@ -3979,13 +4010,15 @@ mod program_boundaries {
         // `obstacle` holds. The completion orders obstacle left of v on m1,
         // which keeps v's m1 pad m1's least space, 140 nm, right of the
         // obstacle, and the first request draws. Uncompleted, the single-cut
-        // pass's tie-breaks took v as far left as its window lets it: its
-        // m1 pad's left edge at -2^31 + 3 nm, which the proof's reach, m1's
-        // 140 nm, takes past the decks' 32 bits (-2^31 + 3 - 140 < -2^31),
-        // a refusal that the room that the request needs met in its
-        // crossings' discovery, where the first request never meets it. The
-        // discovery completes as the first request does, and the room is
-        // the stack's: its rows empty, the pinned gap as placed, 800 nm.
+        // pass's tie-breaks take v as far left as its window lets it, its
+        // m1 pad's left edge at -2^31 + 3 nm, under the obstacle, where no
+        // lowering of the request stands it. The room that the request
+        // needs solves the same single-cut pass for its crossings'
+        // discovery, completed as the first request's: its `discovered`
+        // event, the pass's first, is the first request's, the pair of
+        // obstacle and v among its candidates, where an uncompleted pass
+        // has none. Its room is the stack's: its rows empty, the pinned gap
+        // as placed, 800 nm.
         let mut m = stack();
         let x = -(1_i64 << 31) + 3;
         netlist(&mut m).nets = vec!["a".into(), "b".into()];
@@ -4027,6 +4060,37 @@ mod program_boundaries {
             .expect("v's m1 pad");
         assert_eq!(pad.shape.rect.x0, x + 1000 + 140);
         row_gap(needed(&m), 800);
+        let discovered =
+            |entry: fn(&Request, Limits, &mut dyn Events) -> Result<Lowered, Stopped>| {
+                use trace_rust_proto::ledare::routing::__buffa::oneof::event::Kind;
+                let mut events: Vec<trace::Event> = Vec::new();
+                let _ = entry(&request(&m), Limits::DEFAULT, &mut events);
+                events
+                    .into_iter()
+                    .find_map(|e| match e.kind {
+                        Some(Kind::Discovered(d)) => Some(*d),
+                        _ => None,
+                    })
+                    .expect("the single-cut pass's discovered event")
+            };
+        let (of_first, of_room) = (discovered(first), discovered(needed_room));
+        let pairs: Vec<Vec<String>> = of_room
+            .candidates
+            .pairs
+            .iter()
+            .map(|p| {
+                let mut items: Vec<String> =
+                    p.orders.iter().flat_map(|o| o.items.clone()).collect();
+                items.sort();
+                items.dedup();
+                items
+            })
+            .collect();
+        assert!(
+            pairs.contains(&vec!["obstacle".to_string(), "v".into()]),
+            "{pairs:?}"
+        );
+        assert_eq!(of_room, of_first);
     }
 
     #[test]

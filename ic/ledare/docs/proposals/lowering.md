@@ -666,24 +666,28 @@ the loop did, and its goldens move with it.
     takes 229 of the folded cascode's 301 s, as it runs again in every lowering
     that `draw` repeats, and placing the rows again 4.5 of the low-offset OTA's
     9.8 s. Status: done. Each lowering is three passes, each one solve: the
-    single-cut pass, which finds the vias whose connections may be by one cut;
-    the decide pass, which chooses their rooms, the gaps that may widen and the
-    orders that a picture leaves open, under the objective; and the draw pass,
-    on the rows placed again there. `draw` lowers once, and `_lower_doubled`,
-    its recovery, step 3's hold and the widening retry but for frames are gone.
-    All 59 layouts draw in 558.5 s of CPU, against main's 632 s, step 1's ten in
-    389.5 s against 396 s, the folded cascode in 55 s against 300 s; the decide
-    pass's binary ties are broken in runs, which took the current DAC's on
-    gf180mcuD from 291.5 to 44.2 units. Its statements are `two_cuts`,
-    `cut_choices`, `order` and `allow_unrelated_conductors`, the keep-off's
-    waiver. The objective counts the connections by one cut from the IR and the
-    vias' rooms, the realization's cuts for nothing, then the pads' line ends
-    where the PDK asks for end pads, and the decide pass takes each choice's
-    every room, so that the rooms that the solve chose, stated alone, draw the
-    same cell by the same orders, which the derived-gaps tests hold every
-    fixture and block to: the folded cascode, its 244 rooms stated so, draws in
-    47 s of CPU, 81 s open. The current DAC's decide pass on gf180mcuD then
-    takes 53.2 units, and the budget is 110 units. The frames' gaps and the
+    single-cut pass, which finds the vias whose connections may be by one cut
+    and proves nothing of what it would draw; the decide pass, which chooses
+    their rooms, the gaps that may widen and the orders that a picture leaves
+    open, under the objective; and the draw pass, on the rows placed again
+    there, whose proof, or the decide pass's where it draws, nothing being open,
+    is the lowering's
+    ([decisions/authored_routing.md](../decisions/authored_routing.md), "A
+    clearance proof is sought only where ..."). `draw` lowers once, and
+    `_lower_doubled`, its recovery, step 3's hold and the widening retry but for
+    frames are gone. All 59 layouts draw in 558.5 s of CPU, against main's 632
+    s, step 1's ten in 389.5 s against 396 s, the folded cascode in 55 s against
+    300 s; the decide pass's binary ties are broken in runs, which took the
+    current DAC's on gf180mcuD from 291.5 to 44.2 units. Its statements are
+    `two_cuts`, `cut_choices`, `order` and `allow_unrelated_conductors`, the
+    keep-off's waiver. The objective counts the connections by one cut from the
+    IR and the vias' rooms, the realization's cuts for nothing, then the pads'
+    line ends where the PDK asks for end pads, and the decide pass takes each
+    choice's every room, so that the rooms that the solve chose, stated alone,
+    draw the same cell by the same orders, which the derived-gaps tests hold
+    every fixture and block to: the folded cascode, its 244 rooms stated so,
+    draws in 47 s of CPU, 81 s open. The current DAC's decide pass on gf180mcuD
+    then takes 53.2 units, and the budget is 110 units. The frames' gaps and the
     arrays' rule stayed outside the solve until step 5; and the realization
     draws no cut beyond a room of two
     ([decisions/authored_routing.md](../decisions/authored_routing.md) says

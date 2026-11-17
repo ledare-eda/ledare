@@ -1990,6 +1990,7 @@ rust_test(
     target_compatible_with = NATIVE,
     visibility = ["//visibility:private"],
     deps = _REQUEST_TESTING_DEPS + [
+        ":cpsat_rust",
         ":passes_rust",
         ":via_choices_rust",
         "//ic/ledare:parameters_rust_proto",

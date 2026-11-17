@@ -417,33 +417,35 @@ usual horizontal origin and the bottom row its primitive vertical origin. The
 lowering decides the gaps that the layout lets widen in its one solve, in three
 passes (decisions/authored_routing.md, "The lowering decides every open choice
 inside one solve, ..."): its single-cut pass finds the vias whose connections a
-cut makes alone, every gap free; its decide pass solves their rooms, the gaps
-and the orders that a picture leaves open under the objective ("The lowering's
-objective is lexicographic: ..."), each transistor row within the latch-up
-distance of the tap rows that hold it with every gap at its least, the one that
-holds it alone, or the two either side that hold it together, at a step of its
-limit that the solve chooses where the space to an n-well raises it
-(decisions/rows.md, "As a lowering spreads the rows, ..."), and each row as low
-as it can be among the optima, from the bottom up; and its draw pass draws once,
-every choice as decided, on the rows placed again there, every row's order and x
-kept, the routing's pins and objects of a row moved with it. Those two passes
-are two requests: where the decide pass moves the rows, the first returns its
-decision, `lower` places the rows again on its snapshot, not in the layout
-(`Snapshot.widened`), as the rows' placement is the caller's, and the drawing
-request draws on them. Applying its result places them so in the layout. So a
-layout with derived gaps draws what the same gaps, stated, draw. A lowering or a
-`draw` that fails leaves the layout as it was given, as neither draws into it
-before one lowering succeeds; its error describes the rows as given, each gap's
-"placed" and the obstacles' coordinates. The rows are placed again, with their
-implants and wells, so read them from `layout.native_rows` or
-`DrawnGraph.native` after the routing, and draw nothing before it, which the
-layout refuses to leave behind; the lowering refuses pins and objects of the
-rows as they stood before. Where no gaps fit, or only gaps that the layout pins,
-the error says what can't hold whatever the gaps, or which pinned gap needs more
-room, the least gaps at which the constraints would hold, a diagnostic that
-places nothing (`lower(..., widen=False)` leads with the conflict where the rows
-stand instead); on pinned gaps, edit the routing or the gap, which the error
-gives where more room would do (see
+cut makes alone, every gap free, and proves nothing of what it would draw; its
+decide pass solves their rooms, the gaps and the orders that a picture leaves
+open under the objective ("The lowering's objective is lexicographic: ..."),
+each transistor row within the latch-up distance of the tap rows that hold it
+with every gap at its least, the one that holds it alone, or the two either side
+that hold it together, at a step of its limit that the solve chooses where the
+space to an n-well raises it (decisions/rows.md, "As a lowering spreads the
+rows, ..."), and each row as low as it can be among the optima, from the bottom
+up; and its draw pass draws once, every choice as decided, on the rows placed
+again there, every row's order and x kept, the routing's pins and objects of a
+row moved with it, and proves what it draws, as the decide pass does where it
+draws, nothing being open. Those two passes are two requests: where the decide
+pass moves the rows, the first returns its decision, `lower` places the rows
+again on its snapshot, not in the layout (`Snapshot.widened`), as the rows'
+placement is the caller's, and the drawing request draws on them. Applying its
+result places them so in the layout. So a layout with derived gaps draws what
+the same gaps, stated, draw. A lowering or a `draw` that fails leaves the layout
+as it was given, as neither draws into it before one lowering succeeds; its
+error describes the rows as given, each gap's "placed" and the obstacles'
+coordinates. The rows are placed again, with their implants and wells, so read
+them from `layout.native_rows` or `DrawnGraph.native` after the routing, and
+draw nothing before it, which the layout refuses to leave behind; the lowering
+refuses pins and objects of the rows as they stood before. Where no gaps fit, or
+only gaps that the layout pins, the error says what can't hold whatever the
+gaps, or which pinned gap needs more room, the least gaps at which the
+constraints would hold, a diagnostic that places nothing
+(`lower(..., widen=False)` leads with the conflict where the rows stand
+instead); on pinned gaps, edit the routing or the gap, which the error gives
+where more room would do (see
 [When constraints contradict](#when-constraints-contradict)).
 
 ### Frames side by side
@@ -1293,10 +1295,15 @@ it, which bounds every drawing whatever its sign. Where nothing else bounds it,
 it is near the box's edge, which fails the clearance; where the box binds a
 variable through another, it may be anywhere, and still bounds every drawing. A
 solve whose ties or objective end beyond half the box is `Unanchored`. A
-separation proof is sought only on the sides on which the chosen coordinates
-keep the two shapes apart, where a sound proof holds too. Narrowing an
-infeasible solve's rows to a conflict shares the budget, and checks the sum that
-a conflict without binaries reports in exact arithmetic.
+separation proof is sought only in a pass that draws, and there only on the
+sides on which the chosen coordinates keep the two shapes apart, where a sound
+proof holds too. The single-cut pass draws nothing and proves nothing, so a work
+limit in a minimum, or the decks' 32 bits at a shape where it would stand it, is
+no failure of a lowering's, and the pass that draws meets one of the request's
+own values, as a layer's least width past the decks' 32 bits; a room's request
+proves nothing either. Narrowing an infeasible solve's rows to a conflict shares
+the budget, and checks the sum that a conflict without binaries reports in exact
+arithmetic.
 
 Straight-run normalization permits collinear splits, branches and intermediate
 vias without independently enforcing minimum area on every syntactic segment. A
@@ -1438,7 +1445,9 @@ Its exit status is numbered as the solver's kernel numbers its own:
   metal blocks with the rows free, a room with no gaps. Any other failure, a
   refusal of the request among them, is its result, in its words and at its
   kind, never `no_room` (decisions/authored_routing.md, "A room's search and its
-  builds go on only past a conflict of the constraints, ...");
+  builds go on only past a conflict of the constraints, ..."). It proves
+  nothing, so it never meets a check that only a drawing's proof makes, as the
+  decks' 32 bits ("A clearance proof is sought only where ...");
 - 1: the request is malformed: its bytes don't decode, its kind is unset, or its
   conversion refuses it, which stderr names by its field. A request that breaks
   the messages' own rules is malformed before the lowering sees it: a graph that
