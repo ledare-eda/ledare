@@ -174,11 +174,17 @@ fn routing_and_picture_conflicts_keep_their_elimination_certificates() {
     // and image_gaps_test.py's free gap that needs more than its pinned
     // image, three of its conflicts.
     let cases: [(&[&str], &[i128]); 7] = [
+        // Cancel p and q: all three factors must agree; primitive positive factors are
+        // (1,1,1). Bounds sum to 2096-2144+1320=1272: 0>=1272.
         (
             &["- p.x >= 2096", "- q.x >= -2144", "p.x + q.x = 1320"],
             &[1, 1, 1],
         ),
+        // Cancel a and b: first two factors equal the negative of the equality factor.
+        // Primitive (1,1,-1) gives 0>=20+0-10=10.
         (&["a >= 20", "b >= 0", "a + b = 10"], &[1, 1, -1]),
+        // Let d=sd.5, v=via1, s=spine. Rows v-d=0, s-v>=1, d>=0 force their factors
+        // equal to 2 times the negative factor on 2s=0. Primitive (2,2,2,-1): 0>=2.
         (
             &[
                 "pair+tail.t.sd.collect.via1.x - pair.t.sd.5.x = 0",
@@ -188,6 +194,9 @@ fn routing_and_picture_conflicts_keep_their_elimination_certificates() {
             ],
             &[2, 2, 2, -1],
         ),
+        // The first three equalities telescope via0 through via1,via2,C48. The next
+        // three inequalities complete A-B>=162+296+239=697; -C>=-608 and -(A-B-C)=0
+        // cancel A,B,C. All chain factors 1, last -1: 0>=89.
         (
             &[
                 "a.o1.sd.collect.via1.y - a.o1.sd.collect.via0.y = 0",
@@ -201,6 +210,8 @@ fn routing_and_picture_conflicts_keep_their_elimination_certificates() {
             ],
             &[1, 1, 1, 1, 1, 1, 1, -1],
         ),
+        // The identical telescope has bound 92+260+234-572=14. Cancellation forces the
+        // same primitive vector; using 162 again would prove a different bound.
         (
             &[
                 "a.o1.sd.collect.via1.y - a.o1.sd.collect.via0.y = 0",
@@ -214,6 +225,10 @@ fn routing_and_picture_conflicts_keep_their_elimination_certificates() {
             ],
             &[1, 1, 1, 1, 1, 1, 1, -1],
         ),
+        // First two pads plus row6 give via0-vss>=50+50+62=162. Rows3,4 carry it to
+        // a.via2; row5 reversed identifies C48=d.via2, and rows7,8 add 269+229.
+        // Subtract rows10,11 to cancel A and B. With -C>=-608: 0>=162+269+229-608=52.
+        // Only factors5,10,11 are negative.
         (
             &[
                 "a.o1.sd.collect.via0.y - $pad.a.o1.sd.collect.via0.m2.y0 >= 50",
@@ -230,6 +245,10 @@ fn routing_and_picture_conflicts_keep_their_elimination_certificates() {
             ],
             &[1, 1, 1, 1, -1, 1, 1, 1, 1, -1, -1],
         ),
+        // Rows1,3,8 give a.via0-vss>=32+32+28=92; row2 plus row9 give
+        // vss-B>=32+228=260; row4 plus row10 give C48>=33+201=234. Telescope rows5,6
+        // and reverse row7, then subtract rows12,13: 0>=92+260+234-572=14. All other
+        // factors are 1.
         (
             &[
                 "a.o1.sd.collect.via0.y - $pad.a.o1.sd.collect.via0.m1.y0 >= 32",

@@ -99,10 +99,22 @@ fn plate_checks_report_straddling_shapes_and_keep_problem_order() {
         shape("m2", -1500, 2000, 500, 2345, "wire"),
         shape("m2", -1000, -1000, 11_000, 11_000, "around"),
         shape("m1", 20_000, 0, 21_000, 1000, "away"),
+        shape("m1", 9500, 6000, 11_500, 6345, "top"),
     ];
+    // SKY130 capm.10's no-straddle rule projects capm onto nwell, diff, tap,
+    // poly, li, m1, m2, in that descriptor order. The wire intersects the
+    // plate on [0,500] x [2000,2345] without containing [0,10000]^2;
+    // around contains it, and away is disjoint. The later m1 shape
+    // intersects x=[9500,10000] without enclosing the plate: its matching
+    // net top grants no exemption. m1 precedes m2 in no_straddle, so that
+    // later shape reports first. Divide nm edges by 1000 for um text.
+    // Treating any overlap as a violation would also report around;
+    // iterating shapes before projected layers would report wire first.
     assert_eq!(
         plate_problems(&tech, &shapes),
         [
+            "m1 (9.5, 6)-(11.5, 6.345) um (top) has an edge under a MIM top plate at \
+          (0, 0)-(10, 10) um; keep it outside, or enclosing the whole plate",
             "m2 (-1.5, 2)-(0.5, 2.345) um (wire) has an edge under a MIM top plate at \
           (0, 0)-(10, 10) um; keep it outside, or enclosing the whole plate"
         ]
@@ -110,10 +122,12 @@ fn plate_checks_report_straddling_shapes_and_keep_problem_order() {
     let plates = plate_obstacles(&tech, &shapes);
     let layers: Vec<&str> = plates.iter().map(|o| o.layer).collect();
     assert_eq!(layers, ["nwell", "diff", "tap", "poly", "li", "m1", "m2"]);
+    // Every projection comes from shapes[0], keeps its rectangle, and is
+    // a no-straddle constraint (no gap and no electrical join).
     assert!(
-        plates
-            .iter()
-            .all(|o| o.of == 0 && o.plate && !o.joins && o.space == 0)
+        plates.iter().all(|o| {
+            o.of == 0 && o.rect == shapes[0].rect && o.plate && !o.joins && o.space == 0
+        })
     );
     // A PDK whose capacitors straddle nothing projects no plate.
     let none = sky130(|pdk| {

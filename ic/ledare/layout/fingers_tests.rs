@@ -43,8 +43,7 @@ fn mosfets() -> Vec<(String, Mosfet)> {
     .to_vec()
 }
 
-/// What `finger` gives, as the probe writes it: the device, its direction
-/// and its source's side, or the refusal.
+/// The device, direction and source side that `finger` recognises, or its refusal.
 fn found(
     channel: Rect,
     polys: &[Shape<'_>],
@@ -71,6 +70,8 @@ fn fingers_report_devices_directions_source_sides_and_geometric_refusals() {
     let across = rect(0, 0, 1000, 150);
     let tall = rect(0, 0, 150, 2000);
     let cases: Vec<Case<'_>> = vec![
+        // Poly spans y=-200..1200 across channel y=0..1000: Y. Gate ga and ends sa/da
+        // select MA; sa touches x=0, Left.
         (
             c,
             vec![gate],
@@ -78,6 +79,8 @@ fn fingers_report_devices_directions_source_sides_and_geometric_refusals() {
             vec![],
             "MA Y Some(Left)",
         ),
+        // The same Y channel has sa at x=150: MA, source Right. This distinguishes
+        // swapping the diffusion sides.
         (
             c,
             vec![gate],
@@ -85,6 +88,8 @@ fn fingers_report_devices_directions_source_sides_and_geometric_refusals() {
             vec![],
             "MA Y Some(Right)",
         ),
+        // Poly spans x=-200..1200 across x=0..1000: X. Gate gb and sb/db select MB; sb
+        // reaches y=0, Bottom.
         (
             across,
             vec![shape("poly", rect(-200, 0, 1200, 150), "gb")],
@@ -95,6 +100,8 @@ fn fingers_report_devices_directions_source_sides_and_geometric_refusals() {
             vec![],
             "MB X Some(Bottom)",
         ),
+        // Two overlapping polys have distinct gate nets ga and gb: reject before
+        // inspecting the diffusion, names sorted.
         (
             c,
             vec![gate, shape("poly", rect(0, -200, 150, 1200), "gb")],
@@ -102,6 +109,8 @@ fn fingers_report_devices_directions_source_sides_and_geometric_refusals() {
             vec![],
             " has gates of ga and gb over it",
         ),
+        // Poly starts at y=100, inside channel [0,1000], and spans no opposite x
+        // sides: no crossing direction.
         (
             c,
             vec![shape("poly", rect(0, 100, 150, 1200), "ga")],
@@ -109,6 +118,8 @@ fn fingers_report_devices_directions_source_sides_and_geometric_refusals() {
             vec![],
             " (ga): the poly over it doesn't cross it one way",
         ),
+        // Y requires diffusion on x=0 and x=150; the latter has no region, hence right
+        // is missing.
         (
             c,
             vec![gate],
@@ -116,6 +127,8 @@ fn fingers_report_devices_directions_source_sides_and_geometric_refusals() {
             vec![],
             " (ga): no diffusion on its right",
         ),
+        // At x=0, sa overlaps y=0..1000 and xx overlaps 500..1000: two left nets,
+        // ordered sa then xx.
         (
             c,
             vec![gate],
@@ -127,6 +140,8 @@ fn fingers_report_devices_directions_source_sides_and_geometric_refusals() {
             vec![],
             " (ga): diffusion of sa and xx on its left",
         ),
+        // Gate ga exists, but the unordered ends {sa,zz} match no device (MA needs
+        // {sa,da}). No dummies supplied.
         (
             c,
             vec![gate],
@@ -134,6 +149,8 @@ fn fingers_report_devices_directions_source_sides_and_geometric_refusals() {
             vec![],
             " (gate ga, between sa and zz) is no MOSFET of the module",
         ),
+        // The same unmatched {sa,zz}, now with a dummy candidate allowed: use the
+        // dummy-aware refusal.
         (
             c,
             vec![gate],
@@ -141,6 +158,8 @@ fn fingers_report_devices_directions_source_sides_and_geometric_refusals() {
             vec!["MA"],
             " (gate ga, between sa and zz) is no MOSFET of the module or dummy of the cell",
         ),
+        // Gate gc with {sc,dc} matches MC/MD. As dummies they separate by W=2000,
+        // L=150: MD, Y, sc on Left.
         (
             tall,
             vec![shape("poly", rect(0, -200, 150, 2200), "gc")],
@@ -151,6 +170,8 @@ fn fingers_report_devices_directions_source_sides_and_geometric_refusals() {
             vec!["MC", "MD"],
             "MD Y Some(Left)",
         ),
+        // Poly crosses both axes; only Left/Right have diffusion, selecting Y and MA
+        // with source sa on Left.
         (
             c,
             vec![shape("poly", rect(-50, -200, 200, 1200), "ga")],
@@ -158,6 +179,8 @@ fn fingers_report_devices_directions_source_sides_and_geometric_refusals() {
             vec![],
             "MA Y Some(Left)",
         ),
+        // The left region meets the channel only at (0,1000), zero overlap length: no
+        // left diffusion.
         (
             c,
             vec![gate],
@@ -168,7 +191,11 @@ fn fingers_report_devices_directions_source_sides_and_geometric_refusals() {
             vec![],
             " (ga): no diffusion on its left",
         ),
+        // No poly overlaps the channel, so no gate can be identified (before a
+        // direction or device).
         (c, vec![], vec![], vec![], " has no gate over it"),
+        // An X channel checks Bottom before Top; no region reaches y=0, so its lower
+        // side is missing.
         (
             across,
             vec![shape("poly", rect(-200, 0, 1200, 150), "gb")],
@@ -176,6 +203,7 @@ fn fingers_report_devices_directions_source_sides_and_geometric_refusals() {
             vec![],
             " (gb): no diffusion on its lower side",
         ),
+        // The Bottom region is sb, but none reaches y=150: its upper side is missing.
         (
             across,
             vec![shape("poly", rect(-200, 0, 1200, 150), "gb")],
@@ -183,6 +211,8 @@ fn fingers_report_devices_directions_source_sides_and_geometric_refusals() {
             vec![],
             " (gb): no diffusion on its upper side",
         ),
+        // The rotated gc dummy channel has W=2000 along x and L=150 along y: MD, X, sc
+        // on Bottom.
         (
             rect(0, 0, 2000, 150),
             vec![shape("poly", rect(-200, 0, 2200, 150), "gc")],

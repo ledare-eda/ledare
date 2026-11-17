@@ -58,49 +58,78 @@ fn layers(tech: &Tech) -> Vec<String> {
 }
 
 #[test]
-fn every_layer_keeps_its_abutment_margin_independent_of_shape_size() {
-    // A shape of each layer and cut ten of its least widths long, and one
-    // 30 um square, and one of a layer that the descriptor lacks, which
-    // keeps nothing: the margins that abutment.py gives, which wide metal
-    // and the rows' figures at the least, which no layer's own space
-    // reads, leave alike.
-    for (name, expected) in [
-        (
-            "gf180mcuD",
-            vec![
-                0, 0, 300, 300, 250, 250, 125, 125, 140, 140, 0, 0, 200, 200, 0, 0, 430, 430, 130,
-                170, 155, 155, 155, 155, 1045, 1045, 255, 345, 0, 0, 10000, 10000, 200, 200, 700,
-                700, 0, 0, 120, 120, 200, 200, 0, 0, 0, 0, 210, 210, 140, 140, 130, 130, 130, 130,
-                130, 130, 130, 130, 125, 125, 130, 130, 130, 130, 130, 130, 130, 130, 250, 250, 0,
-            ],
-        ),
-        (
-            "sky130A",
-            vec![
-                0, 0, 420, 420, 100, 100, 85, 85, 135, 135, 85, 85, 70, 210, 70, 210, 1050, 1050,
-                150, 250, 800, 800, 95, 95, 135, 135, 190, 190, 635, 635, 105, 105, 0, 0, 190, 190,
-                0, 0, 420, 420, 135, 135, 85, 85, 100, 100, 100, 100, 400, 400, 0, 0, 0, 0, 0, 0,
-                0, 0, 0, 0, 0, 0, 0, 0, 85, 85, 95, 95, 85, 85, 100, 100, 100, 100, 400, 400, 100,
-                100, 0,
-            ],
-        ),
-    ] {
+fn every_layer_derives_its_abutment_margin_from_its_spacing_rules() {
+    // Derive the margin from descriptor figures, without asking Tech or
+    // spacing to calculate the expected answer. On grid g, a neighbour's
+    // narrow shape keeps H = g*ceil(S/(2g)). Our shape keeps
+    // g*ceil(max(H, N-H)/g), where N is the greatest applicable space.
+    // A metal's S includes the descriptor's relaxed-space percentage;
+    // wide_space applies only if BOTH dimensions reach wide_width.
+    // All rectangles start at (0,0), so each bottom overlaps a top plate:
+    // that capacitor's space also contributes to N. A cut uses its own
+    // space, even when a same-named drawing layer gives none.
+    for name in ["gf180mcuD", "sky130A"] {
         let tech = tech(name);
+        let layout = &tech.pdk().layout;
+        let grid = tech.pdk().grid_nm;
+        let up = |n: i64| (n + grid - 1) / grid * grid;
         let names = layers(&tech);
-        let grid = tech.grid();
         let mut shapes = Vec::new();
-        for layer in &names {
-            let w = tech.width(layer).unwrap_or(100).max(grid);
-            shapes.push(shape(layer, 0, 0, w, 10 * w, "a"));
-            shapes.push(shape(layer, 0, 0, 30_000, 30_000, "a"));
+        let mut expected = Vec::new();
+        for name in &names {
+            let layer = layout.layers.iter().find(|l| l.name == *name);
+            let cut = layout.cuts.iter().find(|c| c.name == *name);
+            let w = layer
+                .filter(|l| l.min_width_nm > 0)
+                .map_or(100, |l| l.min_width_nm)
+                .max(grid);
+            for (width, height) in [(w, 10 * w), (30_000, 30_000)] {
+                shapes.push(shape(name, 0, 0, width, height, "a"));
+                let mut space =
+                    cut.map_or_else(|| layer.map_or(0, |l| l.min_space_nm), |c| c.space_nm);
+                if layout.metals.contains(name) {
+                    let percent = i64::from(layout.relaxed_space_percent.unwrap_or(0));
+                    space += up((space * percent + 99) / 100);
+                }
+                let half = up((space + 1) / 2);
+                let wide = layer
+                    .filter(|l| {
+                        cut.is_none() && l.wide_width_nm > 0 && width.min(height) >= l.wide_width_nm
+                    })
+                    .map_or(0, |l| l.wide_space_nm);
+                let capacitor = layout
+                    .capacitors
+                    .iter()
+                    .filter(|c| c.bottom == *name)
+                    .map(|c| c.space_nm)
+                    .max()
+                    .unwrap_or(0);
+                let need = space.max(wide).max(capacitor);
+                expected.push(if half == 0 {
+                    0
+                } else {
+                    up(half.max(need - half))
+                });
+            }
         }
         shapes.push(shape("nope", 0, 0, 100, 100, "a"));
+        expected.push(0); // Unknown markers impose no spacing.
+        // SKY130 m1: S=140, H=70; the 30 um square needs 280,
+        // so keeps 210, rather than the narrow shape's 70. This catches
+        // using half the wide space (140), or ignoring shape size (70).
+        // GF180 m3: S=280+ceil_grid(28)=310, H=155, both sizes 155.
         assert_eq!(
             margins(&tech, &shapes, LeastRows::default()),
-            Ok(expected.clone())
+            Ok(expected.clone()),
+            "{name}"
         );
-        let least = LeastRows::of(["poly", "diff"]);
-        assert_eq!(margins(&tech, &shapes, least), Ok(expected), "{name}");
+        // LeastRows affects poly-to-diff and diffusion step rules, not
+        // same-layer spaces, so every entry is unchanged.
+        assert_eq!(
+            margins(&tech, &shapes, LeastRows::of(["poly", "diff"])),
+            Ok(expected),
+            "{name}"
+        );
     }
 }
 

@@ -1,4 +1,4 @@
-//! What one lowering reads of its graph, each answer a recorded value, of
+//! What one lowering reads of its graph, with fields derived below, of
 //! the same request on both PDKs: two rows, a tap row's rail continued to
 //! the cell's edge, a landing on a track, a width and a spacing with its
 //! least spaces, and native area asked of two pins, the one met and the
@@ -259,52 +259,102 @@ fn cases() -> Vec<(&'static str, &'static str, Edit)> {
     ]
 }
 
-/// The recorded answers, case by case.
+/// Graph bindings and refusals, derived case by case.
+// Derive the shared fields from rich()'s graph and native shapes:
+// Names=nodes pa,pb,v,u,r,e,L,j,k, then segments w,c,t,z, then objects
+// row.upper,R1.a. Pins self-alias; vias at pins alias v=pa,u=pb; other
+// points alias themselves. Components: c connects r,e on vss; w,z and
+// L's landing plus t connect all others on x. Nets are reported in the
+// component traversal's sorted order. L is the only landing, r the
+// only native rail pin. c continues tap.rail on m1; its height is
+// -230-(-570)=340. Width wide sets every x wire w,t,z to 400; c stays
+// 340. stated sorts t,w,z, while widened_by follows segment order w,t,z,
+// then native.tap.rail. Runs concatenate collinear w,z; c and t each
+// form a run. L is on the w,z track from v to u; these three pairwise
+// joins all share m2. Incidence follows endpoints after aliases: pa:w,
+// pb:w,z, r:c, e:c, L:t, j:t, k:z. Extra s from pa to v meets pa
+// only once after aliasing, not twice, and forms its own run.
+// Native area: pa's 400x2000 window is contained in same-net m1
+// [-1300,-700]x[-900,1300], area 600*2200=1320000 nm^2. This meets
+// SKY130 m1 area=83000 and GF180 m1 area=144400. pb has no covering
+// rectangle and is AUTO, not REQUIRED, so only pa/m1 is returned.
+// Spacing apart multiplies each upper metal's least space by 2:
+// SKY130 m2..m5 = 2*(140,300,300,1600)=(280,600,600,3200);
+// GF180 = 2*(280,280,280,460)=(560,560,560,920). Labels name apart.
+// GF180 relaxed spaces add 10 percent rounded up to 5 nm:
+// 230+25=255, 280+30=310 (m2,m3,m4), 460+50=510; SKY130 has none.
+// kept retains only the graph's spacing statement, least only its
+// least_spaces statement (the unrelated least_widths is excluded).
+// Rows stay at upper=120,tap=-400; only rail pin r fits tap's envelope,
+// only object row.upper anchors upper. pa/pb span outside both; R1.a's
+// y=0..400 fits neither. No frames or shape owners are declared. Names
+// are upper,tap; with gaps free only upper moves (bottom tap stays).
+// Each successful variant below changes only the stated fields; each
+// refusal follows its named rule before any later stage can run.
 const EXPECTED: &[(&str, &str)] = &[
+    // All fields derive from the graph, windows and SKY130 figures above.
     (
         "rich sky130A",
         "names pa pb v u r e L j k w c t z row.upper R1.a\nnodes pa pb v u r e L j k\nalias pa=pa pb=pb v=pa u=pb r=r e=e L=L j=j k=k\nnets L=x j=x k=x pa=x pb=x u=x v=x e=vss r=vss\nlandings L\ncontinued c=tap.rail\nsegments w=400 c=340 t=400 z=400\nobjects row.upper R1.a\nstated t w z\nwidened_by w=0.4 um wide by width wide; t=0.4 um wide by width wide; z=0.4 um wide by width wide; native.tap.rail=0.34 um tall\nruns w,z; c; t\ntracks L=w,z v u\njoined u+v=m2; L+v=m2; L+u=m2\nrails r\nincident pa=w; pb=w,z; r=c; e=c; L=t; j=t; k=z\nnative_area pa/m1\nkept spacing(\"vss\", \"x\", times=2)\nasked vss+x/m2=280 by spacing apart; vss+x/m3=600 by spacing apart; vss+x/m4=600 by spacing apart; vss+x/m5=3200 by spacing apart\ndrawn \nleast least_spaces(nets=(\"x\", \"vss\"), layers=\"m3\", why='the least')\nrows_at $row.upper=120 $row.tap=-400\npin_rows r=$row.tap\nobject_rows row.upper=$row.upper\npin_frames \nobject_frames \nshape_rows \nshape_frames \nrow_names $row.upper $row.tap\nfree_rows $row.upper",
     ),
+    // Same graph and coordinates; substitute the GF180 spaces and areas above.
     (
         "rich gf180mcuD",
         "names pa pb v u r e L j k w c t z row.upper R1.a\nnodes pa pb v u r e L j k\nalias pa=pa pb=pb v=pa u=pb r=r e=e L=L j=j k=k\nnets L=x j=x k=x pa=x pb=x u=x v=x e=vss r=vss\nlandings L\ncontinued c=tap.rail\nsegments w=400 c=340 t=400 z=400\nobjects row.upper R1.a\nstated t w z\nwidened_by w=0.4 um wide by width wide; t=0.4 um wide by width wide; z=0.4 um wide by width wide; native.tap.rail=0.34 um tall\nruns w,z; c; t\ntracks L=w,z v u\njoined u+v=m2; L+v=m2; L+u=m2\nrails r\nincident pa=w; pb=w,z; r=c; e=c; L=t; j=t; k=z\nnative_area pa/m1\nkept spacing(\"vss\", \"x\", times=2)\nasked vss+x/m2=560 by spacing apart; vss+x/m3=560 by spacing apart; vss+x/m4=560 by spacing apart; vss+x/m5=920 by spacing apart\ndrawn m1=255 m2=310 m3=310 m4=310 m5=510\nleast least_spaces(nets=(\"x\", \"vss\"), layers=\"m3\", why='the least')\nrows_at $row.upper=120 $row.tap=-400\npin_rows r=$row.tap\nobject_rows row.upper=$row.upper\npin_frames \nobject_frames \nshape_rows \nshape_frames \nrow_names $row.upper $row.tap\nfree_rows $row.upper",
     ),
+    // pc sources pb, whose window has no containing rectangle, but requests
+    // REQUIRED: reject pc.
     (
         "native area unmet",
         "refused LayoutError: pc: native area needs a containing same-net metal rectangle meeting minimum area",
     ),
+    // pa becomes AUTO; changing native metal x1 to -1100 excludes window x1=-800,
+    // so native_area becomes empty, other fields stay.
     (
         "native area not contained",
         "names pa pb v u r e L j k w c t z row.upper R1.a\nnodes pa pb v u r e L j k\nalias pa=pa pb=pb v=pa u=pb r=r e=e L=L j=j k=k\nnets L=x j=x k=x pa=x pb=x u=x v=x e=vss r=vss\nlandings L\ncontinued c=tap.rail\nsegments w=400 c=340 t=400 z=400\nobjects row.upper R1.a\nstated t w z\nwidened_by w=0.4 um wide by width wide; t=0.4 um wide by width wide; z=0.4 um wide by width wide; native.tap.rail=0.34 um tall\nruns w,z; c; t\ntracks L=w,z v u\njoined u+v=m2; L+v=m2; L+u=m2\nrails r\nincident pa=w; pb=w,z; r=c; e=c; L=t; j=t; k=z\nnative_area \nkept spacing(\"vss\", \"x\", times=2)\nasked vss+x/m2=280 by spacing apart; vss+x/m3=600 by spacing apart; vss+x/m4=600 by spacing apart; vss+x/m5=3200 by spacing apart\ndrawn \nleast least_spaces(nets=(\"x\", \"vss\"), layers=\"m3\", why='the least')\nrows_at $row.upper=120 $row.tap=-400\npin_rows r=$row.tap\nobject_rows row.upper=$row.upper\npin_frames \nobject_frames \nshape_rows \nshape_frames \nrow_names $row.upper $row.tap\nfree_rows $row.upper",
     ),
+    // The UP h followed by RIGHT y1,y2 makes a directed straight-run cycle
+    // p->q->p; reject before binding tracks.
     (
         "a run cycle",
         "refused ConstraintError: contradictory geometry: directed straight-run cycle",
     ),
+    // M lands between v and pa: pa is not a via.
     (
         "a landing on no via",
         "refused LayoutError: M: a landing stands on a track between two of its vias, at no pin or junction",
     ),
+    // M bottom m3 cannot run on the u endpoint that stops at m2.
     (
         "a landing off its track's layer",
         "refused LayoutError: M: lands on a track of m3, which u doesn't reach",
     ),
+    // u,v both reach m1, but their only connecting straight run w,z is m2; refuse
+    // missing m1 run.
     (
         "a landing on no run",
         "refused LayoutError: M: lands on a track of m1 from u to v, but no straight run of m1 joins them",
     ),
+    // 405/5=81 odd grid steps, so centred wire edges cannot both lie on grid.
     (
         "an odd width",
         "refused LayoutError: width wide: 0.405 um is an odd number of sky130A's 5 nm grid steps, which a wire centred on its points can't be",
     ),
+    // nothing is absent from the graph, supplied pins and placed nets.
     (
         "a spacing of no net",
         "refused LayoutError: spacing apart: nothing is no net of the graph, its pins or what is drawn before it",
     ),
+    // Append s width=0 on m1, a separate run; alias v=pa collapses both ends into
+    // one incident entry pa=w,s.
     (
         "a segment from a pin to its via",
         "names pa pb v u r e L j k w c t z s row.upper R1.a\nnodes pa pb v u r e L j k\nalias pa=pa pb=pb v=pa u=pb r=r e=e L=L j=j k=k\nnets L=x j=x k=x pa=x pb=x u=x v=x e=vss r=vss\nlandings L\ncontinued c=tap.rail\nsegments w=400 c=340 t=400 z=400 s=0\nobjects row.upper R1.a\nstated t w z\nwidened_by w=0.4 um wide by width wide; t=0.4 um wide by width wide; z=0.4 um wide by width wide; native.tap.rail=0.34 um tall\nruns w,z; c; t; s\ntracks L=w,z v u\njoined u+v=m2; L+v=m2; L+u=m2\nrails r\nincident pa=w,s; pb=w,z; r=c; e=c; L=t; j=t; k=z\nnative_area pa/m1\nkept spacing(\"vss\", \"x\", times=2)\nasked vss+x/m2=280 by spacing apart; vss+x/m3=600 by spacing apart; vss+x/m4=600 by spacing apart; vss+x/m5=3200 by spacing apart\ndrawn \nleast least_spaces(nets=(\"x\", \"vss\"), layers=\"m3\", why='the least')\nrows_at $row.upper=120 $row.tap=-400\npin_rows r=$row.tap\nobject_rows row.upper=$row.upper\npin_frames \nobject_frames \nshape_rows \nshape_frames \nrow_names $row.upper $row.tap\nfree_rows $row.upper",
     ),
+    // Clearing widths leaves w,t,z at unspecified 0; c still continues the 340 nm
+    // rail. stated and widened_by are empty, including the native rail note, which
+    // is emitted only while reading widths.
     (
         "no widths",
         "names pa pb v u r e L j k w c t z row.upper R1.a\nnodes pa pb v u r e L j k\nalias pa=pa pb=pb v=pa u=pb r=r e=e L=L j=j k=k\nnets L=x j=x k=x pa=x pb=x u=x v=x e=vss r=vss\nlandings L\ncontinued c=tap.rail\nsegments w=0 c=340 t=0 z=0\nobjects row.upper R1.a\nstated \nwidened_by \nruns w,z; c; t\ntracks L=w,z v u\njoined u+v=m2; L+v=m2; L+u=m2\nrails r\nincident pa=w; pb=w,z; r=c; e=c; L=t; j=t; k=z\nnative_area pa/m1\nkept spacing(\"vss\", \"x\", times=2)\nasked vss+x/m2=280 by spacing apart; vss+x/m3=600 by spacing apart; vss+x/m4=600 by spacing apart; vss+x/m5=3200 by spacing apart\ndrawn \nleast least_spaces(nets=(\"x\", \"vss\"), layers=\"m3\", why='the least')\nrows_at $row.upper=120 $row.tap=-400\npin_rows r=$row.tap\nobject_rows row.upper=$row.upper\npin_frames \nobject_frames \nshape_rows \nshape_frames \nrow_names $row.upper $row.tap\nfree_rows $row.upper",

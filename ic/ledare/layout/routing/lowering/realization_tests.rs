@@ -571,7 +571,7 @@ fn access_notches_join_native_metal_and_keep_net_membership() {
     // over the bar, a strap of n above it a grid step under the space: the
     // notch is filled where another net's metal covers it, not where its
     // own net's does, and where the strap holds a pin, the fill joins the
-    // pin as well as what joins the landing. Each fill a recorded value.
+    // pin as well as what joins the landing.
     let t = tech();
     let (width, space, grid) = (
         t.width("m1").unwrap(),
@@ -659,6 +659,19 @@ fn access_notches_join_native_metal_and_keep_net_membership() {
         let fills = native_notches(&case.given(), &access(), &footprints).expect("the notches");
         found.push((name, fills_text(&fills, points)));
     }
+    // GF180 m1: width=230 (Metal1 minimum width), space=230 (M1.2a),
+    // grid=5. Above the bar the gap=230-5=225, but the bar holding p
+    // is already its own conductor: no notch. For over, land.y=430,
+    // so PAD=[-130,130] x [300,560]. The strap starts at
+    // x=130-230=-100 and y=560+225=785. Its common x extent with
+    // PAD is [-100,130], exactly 230 wide; the gap is [560,785].
+    // Hence x edges are fixed, y0=land.y+130, y1=$zero+785.
+    // Cover [-200,200] x [500,800] contains this strip: it suppresses
+    // a fill only on NET. q=[500,700] x [900,1100] lies in the strap,
+    // so its joint joins land and w, sorted land,q,w; without held
+    // footprints joins is empty. `of=land` records the replaced pad,
+    // and acc:0 names the access's first notch. A foreign-net cover must
+    // not suppress it; blindly copying the pad's joins would omit q.
     let notch = "$native_notch:acc:0 | $zero-100 land.y+130 $zero+130 $zero+785 | -100 560 130 785";
     let (covered, holding) = (
         format!("{notch} | joins= of=land"),
@@ -681,7 +694,7 @@ fn native_run_ends_fill_subspacing_gaps_in_rectangle_order() {
     // up, from p on a bar far right to v and from q on the bar to w, each
     // filled, in the order of their fills' rectangles; and v's pad's left
     // edge at the bar's: the fill's left edge is the pad's, which follows
-    // v. Each fill a recorded value.
+    // v.
     let t = tech();
     let (width, space, grid) = (
         t.width("m1").unwrap(),
@@ -777,6 +790,18 @@ fn native_run_ends_fill_subspacing_gaps_in_rectangle_order() {
         let fills = native_ends(&case.given(), &footprints).expect("the ends");
         found.push((name, fills_text(&fills, &points)));
     }
+    // GF180 m1 width=230, space=230, grid=5: gap=225. PAD's bottom
+    // sits at 400+225=625, so via.y=625-(-130)=755. At BAR's right,
+    // via.x=1000-230-(-130)=900: the fill's x interval is
+    // [max(770,-1000),min(1030,1000)]=[770,1000], y=[400,625].
+    // Its low x follows via.x-130, high x is BAR.x1. For far, add 3000
+    // to both x edges. For the tied left edges via.x=-870, interval
+    // [-1000,-740]; both edges follow the pad (via.x +/-130).
+    // Native ends sort by rectangle, so other:w at x=770 precedes run:v
+    // at x=3770 despite the reverse run order. Owners name run and pad;
+    // joins contain the source pin and end via, of contains the pad only.
+    // An alias v=p is already a native attachment: no fill. Sorting by
+    // input order, or choosing the fixed edge at an equal low x, differs.
     let expected: &[(&str, &[&str])] = &[
         ("at its own pin", &[]),
         (

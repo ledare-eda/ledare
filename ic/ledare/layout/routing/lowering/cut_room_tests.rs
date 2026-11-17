@@ -972,15 +972,14 @@ fn bounds_keep_the_places_within_them() {
 
 #[test]
 fn each_way_places_cuts_at_negative_coordinates() {
-    // Cases at negative coordinates whose places each way decides, found at
-    // random, with the places recorded for them: pairs about an axis of a
-    // configuration that is its own mirror image (`paired`), of a cut whose
-    // pitch, 75 nm, puts a pair's corners at half a nm from it; and of a
-    // single cut a grid step and a half wider than a cut, whose centre's
-    // axis no cut's corner stands on; and the two free places furthest
-    // apart, where neither an array nor the cuts placed outward hold two
-    // (`furthest`), of a configuration that is its own mirror image too in
-    // the first.
+    // For a rectangle R and enclosure (ex,ey), the cut's lower-left
+    // corner lies in [R.x0+ex,R.x1-ex-size] x
+    // [R.y0+ey,R.y1-ey-size]. Intersect low/high ranges, allowing each
+    // enclosure's rotation. Pairing reflects corners p to
+    // (2*cx-size-p.x,2*cy-size-p.y) about the single cut's centre.
+    // Half a pitch is floored to the 5 nm grid, including below zero.
+    // The cases below distinguish truncation, ignoring symmetry, taking
+    // only a centred array, and choosing a distance without its position.
     let case = |lows: &[Rect], highs: &[Rect], origin: Rect, figures, enclosures| {
         let (size, space) = figures;
         places(
@@ -1000,6 +999,11 @@ fn each_way_places_cuts_at_negative_coordinates() {
     };
     let enclosed = |below, above| Enclosures { below, above };
     for (found, expected) in [
+        // The maximal corner ranges are [-605,-600]x[-1800,-1785] and
+        // [-590,-585]x[-1885,-1870]. Half-turn about (-580,-1820) pairs x=-600 with
+        // -590 and y=-1795 with -1875. Nearest y values -1800,-1870 are only 70 apart
+        // < pitch 75: move each 5 away, obtaining 80. This is the closest legal
+        // symmetric pair.
         (
             case(
                 &[
@@ -1016,6 +1020,10 @@ fn each_way_places_cuts_at_negative_coordinates() {
             ),
             [(-600, -1795), (-590, -1875)],
         ),
+        // Vertical axis cx=-780 gives corner sum 2cx-260=-1820. Pitch 520 places
+        // x=(-1820-520)/2=-1170 and -650. Both ranges reach y=-1495; origin corner
+        // y=-1340 is above all ranges, so this highest y is nearest. Each single-range
+        // span is below 520, so no centred array can give this pair.
         (
             case(
                 &[
@@ -1032,6 +1040,11 @@ fn each_way_places_cuts_at_negative_coordinates() {
             ),
             [(-1170, -1495), (-650, -1495)],
         ),
+        // Horizontal axis cy=-1225 gives corner sum -2450-150=-2600. Half pitch 325
+        // requires floor_grid((-2600-325)/2)=floor_grid(-1462.5)=-1465, reflected to
+        // -1135: separation 330. Truncating -1462.5 toward zero on the 5 nm
+        // grid gives -1460 and its reflection -1140: separation 320 < pitch 325.
+        // Both ranges admit x=-1780, their rightmost x and nearest origin x=-1550.
         (
             case(
                 &[
@@ -1048,6 +1061,12 @@ fn each_way_places_cuts_at_negative_coordinates() {
             ),
             [(-1780, -1465), (-1780, -1135)],
         ),
+        // Half-turn about (-467.5,-930), the centre of the 275x260 origin, gives
+        // corner sums (-1195,-2120). Nearest paired x values admitted by the two
+        // ranges are -670,-525. Their nearest y extremes -825,-1295 are only 470 apart.
+        // Pitch 520 requires lower y=(-2120-520)/2=-1320 and image -800. Both are
+        // within their intersected ranges. Using size 260 for the origin's width would
+        // shift this axis.
         (
             case(
                 &[rect(-775, -1200, -410, -335), rect(-525, -1525, -160, -660)],
@@ -1058,6 +1077,11 @@ fn each_way_places_cuts_at_negative_coordinates() {
             ),
             [(-670, -800), (-525, -1320)],
         ),
+        // The only ranges are [-1630,-1620]x{-680} and [-1560,-1550]x{-650}. Each
+        // centred/outward pick alone blocks the other. x extremes -1630,-1550 are 80
+        // apart >=pitch 75 (nearest endpoints only 60); y spread 30 is too short. Thus
+        // furthest chooses those unique extremes, also a half-turn pair about the
+        // origin.
         (
             case(
                 &[
@@ -1074,6 +1098,12 @@ fn each_way_places_cuts_at_negative_coordinates() {
             ),
             [(-1630, -680), (-1550, -650)],
         ),
+        // All corner x lie in [-2540,-2265], spread 275 < pitch 520. y extremes -875 and
+        // -180 are 695 apart; each range alone is shorter than 520. The closest outward
+        // first pick at (-2305,-520) blocks both ends (355 and 340 apart), so furthest
+        // is needed. At y=-875 the rightmost permitted x=-2310 is nearest
+        // origin.x0=-1990; at y=-180 it is -2265. Hence these full positions, not
+        // merely two cuts.
         (
             case(
                 &[
@@ -1087,6 +1117,11 @@ fn each_way_places_cuts_at_negative_coordinates() {
             ),
             [(-2310, -875), (-2265, -180)],
         ),
+        // The maximal ranges are [-1010,-950]x[-2200,-1920] and
+        // [-980,-960]x[-1965,-1805], with the extra [-980,-950]x[-1965,-1815]. x
+        // spread 60 < pitch 325, but y spread395 suffices. The nearest outward first
+        // pick (-1010,-1920) blocks both extremes (280 and 115). Furthest takes
+        // y=-2200,-1805 and their leftmost x=-1010,-980, nearest origin.x0=-1240.
         (
             case(
                 &[
@@ -1216,8 +1251,13 @@ fn squared_distances_keep_high_and_low_words_past_128_bits() {
 
 #[test]
 fn cut_places_hold_sums_and_reflections_past_64_bits() {
-    // Shapes whose sums and mirror images pass 64 bits, which the crate
-    // holds in i128: the places recorded for them.
+    // Size=1, space=1, grid=1: pitch=2. With zero enclosure, the
+    // corner range is [x0,x1-1] x [y0,y1-1], intersected with bounds.
+    // Each bounded interval below has length an integral number of
+    // pitches, so centring leaves zero slack. Its lattice is low+2k,
+    // by x then y; choosing the origin's lattice instead would miss it.
+    // The wide shape's width=2^63 and the huge shape's reflections about
+    // the corner have sums beyond i64; neither changes these bounds.
     let big = 1i64 << 62;
     let wide = rect(-big, -10, big, 10);
     let none = Enclosures {
@@ -1246,11 +1286,29 @@ fn cut_places_hold_sums_and_reflections_past_64_bits() {
         .flat_map(|x| [-2, 0, 2].map(|y| (x, y)))
         .collect();
     assert_eq!(at(wide, rect(0, 0, 1, 1), (-4, -2, 6, 2)), near);
-    // Every edge of 64 bits, the single cut at the top right.
+    // Bounds [m-8,m-2]^2 give four coordinates m-8+2k on each axis,
+    // k=0..3: sixteen positions, not just a count of sixteen cuts.
     let m = i64::MAX;
     let huge = rect(i64::MIN, i64::MIN, m, m);
     let corner = rect(m - 2, m - 2, m - 1, m - 1);
     let w = i128::from(m);
+    // Reflection about corner's centre has doubled axis 2m-3.
+    // Reflecting [-m-1,m] gives [m-3,3m-2], whose far edge passes i64.
+    // The final bounded lattice alone cannot expose narrowing this
+    // intermediate rectangle when the chosen frame is the unreflected one.
+    let flip = Flip {
+        x: Some(2 * w - 3),
+        y: None,
+        size: 1,
+    };
+    let image = flip.rect(&Box4::of(&huge));
+    assert_eq!((image.x0, image.x1), (w - 3, 3 * w - 2));
+    // Twice the centre of the bounding cuts is (m-8)+(m-2)+1=2m-9
+    // on each axis; summing their coordinates in i64 would wrap.
+    assert_eq!(
+        centre(&[(w - 8, w - 8), (w - 2, w - 2)], 1),
+        (2 * w - 9, 2 * w - 9)
+    );
     let found = at(huge, corner, (w - 8, w - 8, w - 2, w - 2));
     let ends = [w - 8, w - 6, w - 4, w - 2];
     let expected: Vec<Place> = ends.iter().flat_map(|&x| ends.map(|y| (x, y))).collect();
@@ -1260,8 +1318,12 @@ fn cut_places_hold_sums_and_reflections_past_64_bits() {
 
 #[test]
 fn negative_enclosures_allow_cut_places_past_64_bit_edges() {
-    // A shape at the top of 64 bits, its enclosures 300 nm below 0, which
-    // take the places past it: the places recorded for the case.
+    // Size=100, enclosure=-300 expands the corner range to
+    // x=[top-200-300, top+300-100]=[top-500,top+200],
+    // y=[-300,200+300-100]=[-300,400]. Pitch=100+100=200:
+    // floor(700/200)+1=4 corners each way, spanning 600 and leaving
+    // 100 slack, 50 each side. Hence x=top-450+200k and y=-250+200j,
+    // k,j=0..3. Clamping to i64 would lose the last x column.
     let top = i64::MAX;
     let shape = rect(top - 200, 0, top, 200);
     let under = Enclosures {

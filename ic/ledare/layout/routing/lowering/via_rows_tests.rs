@@ -1,5 +1,5 @@
 //! Conditional option feasibility and named joint-site limits, derived on
-//! small inputs. The footprints', windows' and regions' checks against
+//! small inputs. The remaining footprints' and windows' checks against
 //! recorded texts are apart from these solved contracts; no recorded pick
 //! or joint row is their oracle.
 
@@ -192,10 +192,6 @@ fn check(lines: &[String], expected: &str) {
         }
         assert_eq!(found.lines().count(), expected.lines().count(), "{found}");
     }
-}
-
-fn region_text(r: &Region) -> String {
-    format!("({}, {}, {}, {})", r.x0, r.y0, r.x1, r.y1)
 }
 
 // ---------------------------------------------------------------------------
@@ -514,138 +510,213 @@ fn cut_regions_and_matched_squares_enclose_the_drawn_cuts_on_odd_grids() {
 
 #[test]
 fn two_cut_regions_and_matched_pin_squares_follow_stack_axes_and_insets() {
-    let mut lines = Vec::new();
-    for pdk in ["sky130A", "gf180mcuD"] {
+    // Each tuple gives cut name, size, space, and maximum end enclosure
+    // of its two conductors. SKY130: via2.1/.2=200/200, m2's end=85
+    // exceeds m3's 65; via3.1/.2=200/200, m3's end=90 exceeds m4's 65;
+    // via.1/.2=150/170, m1/m2's end=85. GF180: Vn.1/.2a=260/260,
+    // Vn.3/.4's end enclosure=60. An around figure of 60 on the top
+    // conductor never increases any of those maxima.
+    type CutRule<'a> = (&'a str, i128, i128, i128);
+    let cases: [(&str, &str, &str, &[CutRule<'_>], i128); 4] = [
+        (
+            "sky130A",
+            "m2",
+            "m4",
+            &[("via2", 200, 200, 85), ("via3", 200, 200, 90)],
+            0,
+        ),
+        ("sky130A", "m1", "m2", &[("via1", 150, 170, 85)], 0),
+        (
+            "gf180mcuD",
+            "m2",
+            "m4",
+            &[("via2", 260, 260, 60), ("via3", 260, 260, 60)],
+            0,
+        ),
+        // GF180 matched_vias: m1 around via1 encloses it by 120.
+        ("gf180mcuD", "m1", "m2", &[("via1", 260, 260, 60)], 120),
+    ];
+    // On the 5 nm grid all cut spans are even multiples of 5: their
+    // centred low edge is already on grid. For two cuts the along span
+    // is 2*size+space+2*inset; across is size+2*inset. Computing the
+    // inset only once or confusing X and Y changes the full rectangle.
+    let two = |size: i128, space: i128, inset: i128, axis: Way| {
+        let (long, short) = (2 * size + space + 2 * inset, size + 2 * inset);
+        let (w, h) = if axis == Way::X {
+            (long, short)
+        } else {
+            (short, long)
+        };
+        Region {
+            x0: -w / 2,
+            y0: -h / 2,
+            x1: w / 2,
+            y1: h / 2,
+        }
+    };
+    for (pdk, bottom, top, rules, matched) in cases {
         let tech = tech(pdk);
-        let metals = tech.pdk().layout.metals.clone();
-        for (bottom, top) in [(&metals[1], &metals[3]), (&metals[0], &metals[1])] {
-            let v = Via {
-                name: "v".into(),
-                bottom: bottom.clone(),
-                top: top.clone(),
-                at: Some("pa".into()),
-                ..Default::default()
-            };
-            let cuts: Vec<String> = tech
-                .stack(bottom, top)
-                .expect("a stack")
-                .iter()
-                .map(|&i| tech.pdk().layout.cuts[i].name.clone())
-                .collect();
-            let (first, last) = (&cuts[0], cuts.last().expect("a cut"));
-            let axes = |entries: &[(&String, Way)]| {
-                ordered(entries.iter().map(|&(c, w)| (c.clone(), w)).collect())
-            };
-            let around: primitives::Around = vec![(last.clone(), vec![(top.clone(), 60)])];
-            // The regions given, the axes, and the figures around a cut.
-            type Case<'a> = (
-                Vec<(String, Rect)>,
-                Ordered<String, Way>,
-                Option<&'a primitives::Around>,
-            );
-            let regions_of = |regions: &[(String, Rect)]| -> Ordered<String, Region> {
+        let v = Via {
+            name: "v".into(),
+            bottom: bottom.into(),
+            top: top.into(),
+            at: Some("pa".into()),
+            ..Default::default()
+        };
+        let (first, size, space, inset) = rules[0];
+        let last = rules.last().expect("a stack").0;
+        let axes = |cut: &str, axis: Way| ordered(vec![(cut.to_string(), axis)]);
+        let around = vec![(last.to_string(), vec![(top.to_string(), 60)])];
+        let larger = vec![(last.to_string(), vec![(top.to_string(), 120)])];
+        for (given, chosen, figure, expected) in [
+            // No room given: construct just the named cut, in stack order.
+            (
+                Ordered::new(),
+                axes(first, Way::X),
+                None,
+                ordered(vec![(first.to_string(), two(size, space, inset, Way::X))]),
+            ),
+            (Ordered::new(), axes(last, Way::Y), Some(&around), {
+                let (cut, s, p, e) = *rules.last().expect("a cut");
+                ordered(vec![(cut.to_string(), two(s, p, e, Way::Y))])
+            }),
+            // 120 exceeds every default inset here. SKY130 via3 along Y:
+            // width=200+2*120=440, height=2*200+200+2*120=840,
+            // hence (-220,-420,220,420), rather than default
+            // (-190,-390,190,390). Ignoring `around` must change it.
+            (Ordered::new(), axes(last, Way::Y), Some(&larger), {
+                let (cut, s, p, e) = *rules.last().expect("a cut");
+                ordered(vec![(cut.to_string(), two(s, p, e.max(120), Way::Y))])
+            }),
+            // A 2000-square holds at least two cuts after both insets.
+            (
+                ordered(vec![(
+                    first.to_string(),
+                    Region::of(&Rect::new(-1000, -1000, 1000, 1000)),
+                )]),
+                axes(first, Way::X),
+                None,
+                ordered(vec![(
+                    first.to_string(),
+                    Region::of(&Rect::new(-1000, -1000, 1000, 1000)),
+                )]),
+            ),
+            // A 200-square cannot hold two: replace it and add other cuts.
+            (
+                ordered(vec![(
+                    first.to_string(),
+                    Region::of(&Rect::new(-100, -100, 100, 100)),
+                )]),
+                ordered(rules.iter().map(|r| (r.0.to_string(), Way::Y)).collect()),
+                None,
                 ordered(
-                    regions
+                    rules
                         .iter()
-                        .map(|(c, r)| (c.clone(), Region::of(r)))
+                        .map(|&(c, s, p, e)| (c.to_string(), two(s, p, e, Way::Y)))
                         .collect(),
-                )
+                ),
+            ),
+            (Ordered::new(), Ordered::new(), None, Ordered::new()),
+        ] {
+            let found = two_cuts(&tech, &v, &given, &chosen, figure).expect("regions");
+            assert_eq!(
+                found.iter().collect::<Vec<_>>(),
+                expected.iter().collect::<Vec<_>>(),
+                "{pdk} {bottom}"
+            );
+        }
+        // Preserve all 28 original widths, including odd spans: the input
+        // rectangle uses floor(-w/2) and w-floor(w/2), hence width w+1
+        // for odd w. Its height is 400. In every stack 400-2*inset holds
+        // one cut but not two, so two fit iff width-2*inset >= 2*size+space.
+        // The original region is kept verbatim, never recentered, once it
+        // suffices. Equality (GF180 w=900) must pass; a strict > fails it.
+        for w in (300i64..1000).step_by(25) {
+            let given = Region::of(&Rect::new(
+                (-w).div_euclid(2),
+                -200,
+                w - w.div_euclid(2),
+                200,
+            ));
+            // Derive width from the input parameter, independently of
+            // Region::width: odd w makes the two rounded edges span w+1.
+            let width = i128::from(w + w % 2);
+            let expected = if width - 2 * inset >= 2 * size + space && 400 - 2 * inset >= size {
+                given
+            } else {
+                two(size, space, inset, Way::X)
             };
-            let cases: Vec<Case> = vec![
-                (vec![], axes(&[(first, Way::X)]), None),
-                (vec![], axes(&[(last, Way::Y)]), Some(&around)),
-                (
-                    vec![(first.clone(), Rect::new(-1000, -1000, 1000, 1000))],
-                    axes(&[(first, Way::X)]),
-                    None,
-                ),
-                (
-                    vec![(first.clone(), Rect::new(-100, -100, 100, 100))],
-                    ordered(cuts.iter().map(|c| (c.clone(), Way::Y)).collect()),
-                    None,
-                ),
-                (vec![], Ordered::new(), None),
-            ];
-            // Regions about as wide as two cuts and their insets, either side
-            // of where two fit.
-            let mut cases = cases;
-            for w in (300i64..1000).step_by(25) {
-                cases.push((
-                    vec![(
-                        first.clone(),
-                        Rect::new((-w).div_euclid(2), -200, w - w.div_euclid(2), 200),
-                    )],
-                    axes(&[(first, Way::X)]),
-                    None,
-                ));
-            }
-            for (regions, axes, around) in cases {
-                lines.push("--".to_string());
-                match two_cuts(&tech, &v, &regions_of(&regions), &axes, around) {
-                    Ok(out) => {
-                        for (k, r) in out.iter() {
-                            lines.push(format!("{k}: {}", region_text(r)));
-                        }
-                    }
-                    Err(e) => lines.push(failure(&e)),
-                }
-            }
-            let terminals = ordered(vec![("pa".to_string(), s(bottom, -500, -500, 500, 500))]);
-            for (axes, words) in [
-                (vec![(first.clone(), Way::X)], format!("{{'{first}': 'x'}}")),
-                (vec![(first.clone(), Way::Y)], format!("{{'{first}': 'y'}}")),
-                (vec![], "{}".to_string()),
-            ] {
-                let mut within = ordered(vec![(
-                    "pa".to_string(),
-                    vec![Region::of(&Rect::new(0, 0, 1, 1))],
-                )]);
-                within_two(&tech, &v, &terminals, &ordered(axes), &mut within)
-                    .expect("the squares");
-                let squares: Vec<String> = within
-                    .get("pa")
-                    .expect("pa")
+            let found = two_cuts(
+                &tech,
+                &v,
+                &ordered(vec![(first.to_string(), given)]),
+                &axes(first, Way::X),
+                None,
+            )
+            .expect("a region");
+            assert_eq!(
+                found
                     .iter()
-                    .map(region_text)
-                    .collect();
-                lines.push(format!(
-                    "within {pdk} {bottom} {words}: {}",
-                    squares.join("; ")
-                ));
+                    .map(|(k, r)| (k.as_str(), *r))
+                    .collect::<Vec<_>>(),
+                vec![(first, expected)],
+                "{pdk} {bottom} w={w}"
+            );
+            if pdk == "gf180mcuD" && w == 900 {
+                // Available width=900-2*60=780=2*260+260 exactly;
+                // height=400-2*60=280>=260. Keep the input rectangle,
+                // including its extra height; recomputing would give
+                // (-450,-190,450,190). A width short by 1 must fail.
+                assert_eq!(
+                    found.get(first),
+                    Some(&Region {
+                        x0: -450,
+                        y0: -200,
+                        x1: 450,
+                        y1: 200
+                    })
+                );
             }
-            let mut within = ordered(vec![("pa".to_string(), Vec::new())]);
-            let elsewhere = Via {
+        }
+        let terminals = ordered(vec![("pa".to_string(), s(bottom, -500, -500, 500, 500))]);
+        let seed = Region::of(&Rect::new(0, 0, 1, 1));
+        for axis in [Some(Way::X), Some(Way::Y), None] {
+            let chosen = axis.map_or_else(Ordered::new, |axis| axes(first, axis));
+            let mut within = ordered(vec![("pa".to_string(), vec![seed])]);
+            within_two(&tech, &v, &terminals, &chosen, &mut within).expect("squares");
+            let mut expected = vec![seed];
+            if let Some(axis) = axis.filter(|_| matched > 0) {
+                // Same cut span, now grown by matched enclosure 120;
+                // via1 gives (780+240)x(260+240)=1020x500, or rotated.
+                expected.push(two(size, space, matched, axis));
+            }
+            assert_eq!(within.get("pa"), Some(&expected), "{pdk} {bottom} {axis:?}");
+        }
+        let mut within = ordered(vec![("pa".to_string(), Vec::new())]);
+        // Neither an unknown attachment pz nor an attachment whose layer
+        // is below this via's bottom can receive a matched window.
+        for elsewhere in [
+            Via {
                 at: Some("pz".into()),
                 ..v.clone()
-            };
+            },
+            Via {
+                bottom: top.into(),
+                top: "m5".into(),
+                ..v.clone()
+            },
+        ] {
             within_two(
                 &tech,
                 &elsewhere,
                 &terminals,
-                &ordered(vec![(first.clone(), Way::X)]),
+                &axes(first, Way::X),
                 &mut within,
             )
-            .expect("no squares");
-            let above = Via {
-                bottom: top.clone(),
-                top: metals.last().expect("a metal").clone(),
-                ..v.clone()
-            };
-            within_two(
-                &tech,
-                &above,
-                &terminals,
-                &ordered(vec![(first.clone(), Way::X)]),
-                &mut within,
-            )
-            .expect("no squares");
-            lines.push(format!(
-                "within elsewhere {pdk} {bottom}: {}",
-                within.get("pa").expect("pa").len()
-            ));
+            .expect("no square");
+            assert!(within.get("pa").expect("pa").is_empty());
         }
     }
-    check(&lines, TWO_CUTS);
 }
 
 // ---------------------------------------------------------------------------
@@ -873,286 +944,6 @@ w m1 n w.x+0 w.y+0 w.x+10 w.y+10 joins=[q] of=[]
 u m2 n u.x-100 u.y-100 u.x+100 u.y+100 joins=[u] of=[]
 v via1 n v.x-75 v.y-75 v.x+75 v.y+75 joins=[] of=[]
 w m1 n w.x+0 w.y+0 w.x+20 w.y+20 joins=[q] of=[]"#;
-
-/// What `two_cuts` gives on these cases, as recorded.
-const TWO_CUTS: &str = r#"--
-via2: (-385, -185, 385, 185)
---
-via3: (-190, -390, 190, 390)
---
-via2: (-1000, -1000, 1000, 1000)
---
-via2: (-185, -385, 185, 385)
-via3: (-190, -390, 190, 390)
---
---
-via2: (-385, -185, 385, 185)
---
-via2: (-385, -185, 385, 185)
---
-via2: (-385, -185, 385, 185)
---
-via2: (-385, -185, 385, 185)
---
-via2: (-385, -185, 385, 185)
---
-via2: (-385, -185, 385, 185)
---
-via2: (-385, -185, 385, 185)
---
-via2: (-385, -185, 385, 185)
---
-via2: (-385, -185, 385, 185)
---
-via2: (-385, -185, 385, 185)
---
-via2: (-385, -185, 385, 185)
---
-via2: (-385, -185, 385, 185)
---
-via2: (-385, -185, 385, 185)
---
-via2: (-385, -185, 385, 185)
---
-via2: (-385, -185, 385, 185)
---
-via2: (-385, -185, 385, 185)
---
-via2: (-385, -185, 385, 185)
---
-via2: (-385, -185, 385, 185)
---
-via2: (-385, -185, 385, 185)
---
-via2: (-388, -200, 388, 200)
---
-via2: (-400, -200, 400, 200)
---
-via2: (-413, -200, 413, 200)
---
-via2: (-425, -200, 425, 200)
---
-via2: (-438, -200, 438, 200)
---
-via2: (-450, -200, 450, 200)
---
-via2: (-463, -200, 463, 200)
---
-via2: (-475, -200, 475, 200)
---
-via2: (-488, -200, 488, 200)
-within sky130A m2 {'via2': 'x'}: (0, 0, 1, 1)
-within sky130A m2 {'via2': 'y'}: (0, 0, 1, 1)
-within sky130A m2 {}: (0, 0, 1, 1)
-within elsewhere sky130A m2: 0
---
-via1: (-320, -160, 320, 160)
---
-via1: (-160, -320, 160, 320)
---
-via1: (-1000, -1000, 1000, 1000)
---
-via1: (-160, -320, 160, 320)
---
---
-via1: (-320, -160, 320, 160)
---
-via1: (-320, -160, 320, 160)
---
-via1: (-320, -160, 320, 160)
---
-via1: (-320, -160, 320, 160)
---
-via1: (-320, -160, 320, 160)
---
-via1: (-320, -160, 320, 160)
---
-via1: (-320, -160, 320, 160)
---
-via1: (-320, -160, 320, 160)
---
-via1: (-320, -160, 320, 160)
---
-via1: (-320, -160, 320, 160)
---
-via1: (-320, -160, 320, 160)
---
-via1: (-320, -160, 320, 160)
---
-via1: (-320, -160, 320, 160)
---
-via1: (-320, -160, 320, 160)
---
-via1: (-325, -200, 325, 200)
---
-via1: (-338, -200, 338, 200)
---
-via1: (-350, -200, 350, 200)
---
-via1: (-363, -200, 363, 200)
---
-via1: (-375, -200, 375, 200)
---
-via1: (-388, -200, 388, 200)
---
-via1: (-400, -200, 400, 200)
---
-via1: (-413, -200, 413, 200)
---
-via1: (-425, -200, 425, 200)
---
-via1: (-438, -200, 438, 200)
---
-via1: (-450, -200, 450, 200)
---
-via1: (-463, -200, 463, 200)
---
-via1: (-475, -200, 475, 200)
---
-via1: (-488, -200, 488, 200)
-within sky130A m1 {'via1': 'x'}: (0, 0, 1, 1)
-within sky130A m1 {'via1': 'y'}: (0, 0, 1, 1)
-within sky130A m1 {}: (0, 0, 1, 1)
-within elsewhere sky130A m1: 0
---
-via2: (-450, -190, 450, 190)
---
-via3: (-190, -450, 190, 450)
---
-via2: (-1000, -1000, 1000, 1000)
---
-via2: (-190, -450, 190, 450)
-via3: (-190, -450, 190, 450)
---
---
-via2: (-450, -190, 450, 190)
---
-via2: (-450, -190, 450, 190)
---
-via2: (-450, -190, 450, 190)
---
-via2: (-450, -190, 450, 190)
---
-via2: (-450, -190, 450, 190)
---
-via2: (-450, -190, 450, 190)
---
-via2: (-450, -190, 450, 190)
---
-via2: (-450, -190, 450, 190)
---
-via2: (-450, -190, 450, 190)
---
-via2: (-450, -190, 450, 190)
---
-via2: (-450, -190, 450, 190)
---
-via2: (-450, -190, 450, 190)
---
-via2: (-450, -190, 450, 190)
---
-via2: (-450, -190, 450, 190)
---
-via2: (-450, -190, 450, 190)
---
-via2: (-450, -190, 450, 190)
---
-via2: (-450, -190, 450, 190)
---
-via2: (-450, -190, 450, 190)
---
-via2: (-450, -190, 450, 190)
---
-via2: (-450, -190, 450, 190)
---
-via2: (-450, -190, 450, 190)
---
-via2: (-450, -190, 450, 190)
---
-via2: (-450, -190, 450, 190)
---
-via2: (-450, -190, 450, 190)
---
-via2: (-450, -200, 450, 200)
---
-via2: (-463, -200, 463, 200)
---
-via2: (-475, -200, 475, 200)
---
-via2: (-488, -200, 488, 200)
-within gf180mcuD m2 {'via2': 'x'}: (0, 0, 1, 1)
-within gf180mcuD m2 {'via2': 'y'}: (0, 0, 1, 1)
-within gf180mcuD m2 {}: (0, 0, 1, 1)
-within elsewhere gf180mcuD m2: 0
---
-via1: (-450, -190, 450, 190)
---
-via1: (-190, -450, 190, 450)
---
-via1: (-1000, -1000, 1000, 1000)
---
-via1: (-190, -450, 190, 450)
---
---
-via1: (-450, -190, 450, 190)
---
-via1: (-450, -190, 450, 190)
---
-via1: (-450, -190, 450, 190)
---
-via1: (-450, -190, 450, 190)
---
-via1: (-450, -190, 450, 190)
---
-via1: (-450, -190, 450, 190)
---
-via1: (-450, -190, 450, 190)
---
-via1: (-450, -190, 450, 190)
---
-via1: (-450, -190, 450, 190)
---
-via1: (-450, -190, 450, 190)
---
-via1: (-450, -190, 450, 190)
---
-via1: (-450, -190, 450, 190)
---
-via1: (-450, -190, 450, 190)
---
-via1: (-450, -190, 450, 190)
---
-via1: (-450, -190, 450, 190)
---
-via1: (-450, -190, 450, 190)
---
-via1: (-450, -190, 450, 190)
---
-via1: (-450, -190, 450, 190)
---
-via1: (-450, -190, 450, 190)
---
-via1: (-450, -190, 450, 190)
---
-via1: (-450, -190, 450, 190)
---
-via1: (-450, -190, 450, 190)
---
-via1: (-450, -190, 450, 190)
---
-via1: (-450, -190, 450, 190)
---
-via1: (-450, -200, 450, 200)
---
-via1: (-463, -200, 463, 200)
---
-via1: (-475, -200, 475, 200)
---
-via1: (-488, -200, 488, 200)
-within gf180mcuD m1 {'via1': 'x'}: (0, 0, 1, 1); (-510, -250, 510, 250)
-within gf180mcuD m1 {'via1': 'y'}: (0, 0, 1, 1); (-250, -510, 250, 510)
-within gf180mcuD m1 {}: (0, 0, 1, 1)
-within elsewhere gf180mcuD m1: 0"#;
 
 // ---------------------------------------------------------------------------
 // Values past 64 bits, refused where a 64-bit type takes them, each on both

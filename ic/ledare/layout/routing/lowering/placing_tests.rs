@@ -306,63 +306,52 @@ fn offsets_and_extent_are_exact_past_64_bits() {
 
 #[test]
 fn facing_rectangles_report_space_and_common_extent_on_either_axis() {
-    // Along x, along y, either first, at the space and touching along each,
-    // and at a corner; and two rectangles 2^62 + 500 nm long either side of
-    // the origin, their common extent past 64 bits, along x and along y:
-    // each as connectivity.py's `facing_gap`, of which this is a copy,
-    // gives it.
+    // A facing gap needs positive common extent and 0 < gap < 140 nm.
+    // The strip is the open space between the facing edges, clipped to
+    // the intersection of their transverse intervals. Swapping rectangles
+    // changes neither it nor its width. In particular 140 is excluded;
+    // changing < to <= would report the two at-space cases below.
     type Edges = (i64, i64, i64, i64);
-    let h: i64 = (1 << 62) / 5 * 5 + 500;
-    let cases: [(&str, Edges, Edges); 10] = [
-        ("along x", (0, 0, 500, 500), (600, 100, 1100, 800)),
-        ("along y", (0, 0, 500, 500), (100, 600, 800, 1100)),
-        ("the other first", (600, 100, 1100, 800), (0, 0, 500, 500)),
-        ("at the space", (0, 0, 500, 500), (640, 0, 1140, 500)),
-        ("touching", (0, 0, 500, 500), (500, 0, 1000, 500)),
-        ("at a corner", (0, 0, 500, 500), (600, 600, 1100, 1100)),
+    let h: i64 = (1 << 62) / 5 * 5 + 500; // 4_611_686_018_427_388_400
+    let a = (0, 0, 500, 500);
+    let b = (600, 100, 1100, 800);
+    type Case<'a> = (&'a str, Edges, Edges, Option<(Edges, i128)>);
+    let cases: [Case<'_>; 10] = [
+        // gap=600-500=100; intersection [100,500], width 400.
+        ("along x", a, b, Some(((500, 100, 600, 500), 400))),
         (
-            "at the space along y",
-            (0, 0, 500, 500),
-            (0, 640, 500, 1140),
+            "along y",
+            a,
+            (100, 600, 800, 1100),
+            Some(((100, 500, 500, 600), 400)),
         ),
-        ("touching along y", (0, 0, 500, 500), (0, 500, 500, 1000)),
-        ("past 64 bits along x", (0, -h, 140, h), (240, -h, 380, h)),
-        ("past 64 bits along y", (-h, 0, h, 140), (-h, 240, h, 380)),
-    ];
-    let rect = |r: Edges| Rect::new(r.0, r.1, r.2, r.3);
-    let found: Vec<(&str, String)> = cases
-        .iter()
-        .map(|&(name, a, b)| {
-            let text = match facing_gap(&rect(a), &rect(b), 140) {
-                None => "None".to_string(),
-                Some(f) => format!(
-                    "{} {} {} {} {} {}",
-                    f.gap, f.strip.x0, f.strip.y0, f.strip.x1, f.strip.y1, f.across
-                ),
-            };
-            (name, text)
-        })
-        .collect();
-    let expected: Vec<(&str, String)> = [
-        ("along x", "100 500 100 600 500 400"),
-        ("along y", "100 100 500 500 600 400"),
-        ("the other first", "100 500 100 600 500 400"),
-        ("at the space", "None"),
-        ("touching", "None"),
-        ("at a corner", "None"),
-        ("at the space along y", "None"),
-        ("touching along y", "None"),
+        ("the other first", b, a, Some(((500, 100, 600, 500), 400))),
+        ("at the space", a, (640, 0, 1140, 500), None),
+        ("touching", a, (500, 0, 1000, 500), None),
+        ("at a corner", a, (600, 600, 1100, 1100), None),
+        ("at the space along y", a, (0, 640, 500, 1140), None),
+        ("touching along y", a, (0, 500, 500, 1000), None),
+        // gap=240-140=100; intersection [-h,h], width 2h, in i128.
         (
             "past 64 bits along x",
-            "100 140 -4611686018427388400 240 4611686018427388400 9223372036854776800",
+            (0, -h, 140, h),
+            (240, -h, 380, h),
+            Some(((140, -h, 240, h), 2 * i128::from(h))),
         ),
         (
             "past 64 bits along y",
-            "100 -4611686018427388400 140 4611686018427388400 240 9223372036854776800",
+            (-h, 0, h, 140),
+            (-h, 240, h, 380),
+            Some(((-h, 140, h, 240), 2 * i128::from(h))),
         ),
-    ]
-    .iter()
-    .map(|(n, t)| (*n, t.to_string()))
-    .collect();
-    assert_eq!(found, expected);
+    ];
+    let rect = |r: Edges| Rect::new(r.0, r.1, r.2, r.3);
+    for (name, a, b, expected) in cases {
+        let found = facing_gap(&rect(a), &rect(b), 140);
+        assert_eq!(
+            found.as_ref().map(|f| (f.gap, f.strip, f.across)),
+            expected.map(|(r, w)| (100, rect(r), w)),
+            "{name}"
+        );
+    }
 }

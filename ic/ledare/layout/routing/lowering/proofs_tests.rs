@@ -426,188 +426,264 @@ fn cases() -> Vec<(&'static str, Edit)> {
     ]
 }
 
-/// The recorded answers, case by case: a change that moves one changes
-/// what the reading takes of a graph, or which refusal a graph meets
-/// first, or its words.
+/// Graph fields and first refusals, derived case by case below.
+// For every successful case below, derive the common fields from
+// first("sky130A") in testdata/drawing.txtpb: graph nodes pa,pb,v,u;
+// pa/pb copy their source rectangles on m1 (net x), v/u span m1,m2;
+// via at pa/pb aliases v=pa,u=pb; pins alias themselves. w joins v,u,
+// so all four are one component whose only named net is x. There are
+// no landings, continuations, boundaries or reaching junctions until
+// that case adds one. Width 0 means unspecified. Names are nodes,
+// then segments, then objects row.upper,R1.a, in insertion order;
+// layer sets and component names/nets are sorted. Additional endpoints
+// inherit their connected terminal's net and self-alias; boundaries
+// and reaching junctions appear only in their own ordered mappings.
+// Each case below gives the rule deciding its delta or its first
+// refusal; these assertions also hold the exact diagnostic wording.
 const EXPECTED: &[(&str, &str)] = &[
+    // The common graph above; both m1 terminal rectangles are copied verbatim.
     (
         "base",
         "nodes pa pb v u\nterminals pa=m1 x (-1200, -800, -800, 1200); pb=m1 x (800, -800, 1200, 1200)\nlayers pa=m1; pb=m1; u=m1,m2; v=m1,m2\nalias pa=pa pb=pb v=pa u=pb\nlandings \ncontinued \nboundaries \nreaching \nnets pa=x pb=x u=x v=x\nwidths w=0\nnames pa pb v u w row.upper R1.a",
     ),
+    // R1.a stands for m1 only, so its 230 nm m2 space is invalid.
     (
         "object off its layers",
         "refused: R1.a: a space of its own is on a layer that it stands for, in nonnegative nm (positive only on metals), not 230 on m2",
     ),
+    // keep stands for all layers, but a positive 10 nm space on nonmetal diff is
+    // forbidden.
     (
         "object space on no metal",
         "refused: keep: a space of its own is on a layer that it stands for, in nonnegative nm (positive only on metals), not 10 on diff",
     ),
+    // Zero space on diff is allowed; keep only appends to names, adds no endpoint
+    // or net.
     (
         "object space of 0 on a layer",
         "nodes pa pb v u\nterminals pa=m1 x (-1200, -800, -800, 1200); pb=m1 x (800, -800, 1200, 1200)\nlayers pa=m1; pb=m1; u=m1,m2; v=m1,m2\nalias pa=pa pb=pb v=pa u=pb\nlandings \ncontinued \nboundaries \nreaching \nnets pa=x pb=x u=x v=x\nwidths w=0\nnames pa pb v u w row.upper R1.a keep",
     ),
+    // Zero is allowed only on an existing layer: nothing does not exist.
     (
         "object space of 0 on no layer",
         "refused: keep: a space of its own is on a layer that it stands for, in nonnegative nm (positive only on metals), not 0 on nothing",
     ),
+    // A space must be nonnegative: -1 on m1 fails.
     (
         "object space below 0",
         "refused: R1.a: a space of its own is on a layer that it stands for, in nonnegative nm (positive only on metals), not -1 on m1",
     ),
+    // R1.a renamed w duplicates the existing segment name.
     (
         "object named as a segment",
         "refused: graph objects need unique, nonempty names without a $ prefix",
     ),
+    // $ is reserved for lowering variables, forbidden on object names.
     (
         "object named with a $",
         "refused: graph objects need unique, nonempty names without a $ prefix",
     ),
+    // Object validation precedes pins: -1 on R1.a fails before pb source nope is
+    // read.
     (
         "object space and unknown terminal",
         "refused: R1.a: a space of its own is on a layer that it stands for, in nonnegative nm (positive only on metals), not -1 on m1",
     ),
+    // pb now sources nope, absent from the supplied pin map.
     ("unknown terminal", "refused: pb: unknown terminal nope"),
+    // Metal order m2->m1 is decreasing; a via must increase.
     (
         "via upside down",
         "refused: v: via needs ordered, distinct metal layers",
     ),
+    // poly is not a metal endpoint for a via.
     (
         "via off the metals",
         "refused: v: via needs ordered, distinct metal layers",
     ),
+    // at=u names a via; at admits only pins or junctions.
     ("via at a via", "refused: v: at must name a pin or junction"),
+    // at=w names a segment, not a pin or junction.
     (
         "via at nothing",
         "refused: v: at must name a pin or junction",
     ),
+    // A landing cannot also attach by at=pa.
     (
         "landing at a pin",
         "refused: L: a landing stands on a track between two of its vias, at no pin or junction",
     ),
+    // A track endpoint pa is a pin; both must be vias.
     (
         "landing on a pin",
         "refused: L: a landing stands on a track between two of its vias, at no pin or junction",
     ),
+    // v now starts at m2, so its m2..m3 stack omits pa layer m1.
     (
         "via short of its pin",
         "refused: v: via does not reach the layer of pa",
     ),
+    // L needs m3 along its track, but v ends at m2.
     (
         "landing off its track",
         "refused: L: lands on a track of m3, which v doesn't reach",
     ),
+    // j is on poly, which is outside routing metals.
     (
         "junction off the metals",
         "refused: j: routing endpoints must be on metal",
     ),
+    // w=100 nm < SKY130 m2.min_width=140 (met2.1); divide by 1000 for 0.1 vs 0.14
+    // um.
     (
         "segment under its least width",
         "refused: w: 0.1 um wide, under m2's least width, 0.14 um",
     ),
+    // w2 asks m3 from v, whose stack stops at m2; a layer change requires a via.
     (
         "segment of no endpoint on its layer",
         "refused: w2: v is not an endpoint on m3; declare a Via for a layer change",
     ),
+    // e is RIGHT but pa->e is LEFT; direction must point outward at e.
     (
         "boundary against its segment",
         "refused: e: a boundary ends one segment, which runs right to it, at the cell's right edge",
     ),
+    // e has degree two, whereas a boundary ends exactly one segment.
     (
         "boundary of two segments",
         "refused: e: a boundary ends one segment, which runs right to it, at the cell's right edge",
     ),
+    // A LEFT boundary ending a LEFT segment passes. Append e, b1; e is on m1, net
+    // x.
     (
         "boundary passes",
         "nodes pa pb v u e\nterminals pa=m1 x (-1200, -800, -800, 1200); pb=m1 x (800, -800, 1200, 1200)\nlayers e=m1; pa=m1; pb=m1; u=m1,m2; v=m1,m2\nalias pa=pa pb=pb v=pa u=pb e=e\nlandings \ncontinued \nboundaries e\nreaching \nnets e=x pa=x pb=x u=x v=x\nwidths w=0 b1=0\nnames pa pb v u e w b1 row.upper R1.a",
     ),
+    // A RIGHT segment starts at LEFT e, so its outward direction at e is LEFT:
+    // same successful fields.
     (
         "boundary at a segment's start",
         "nodes pa pb v u e\nterminals pa=m1 x (-1200, -800, -800, 1200); pb=m1 x (800, -800, 1200, 1200)\nlayers e=m1; pa=m1; pb=m1; u=m1,m2; v=m1,m2\nalias pa=pa pb=pb v=pa u=pb e=e\nlandings \ncontinued \nboundaries e\nreaching \nnets e=x pa=x pb=x u=x v=x\nwidths w=0 b1=0\nnames pa pb v u e w b1 row.upper R1.a",
     ),
+    // LEFT from RIGHT e1, DOWN from TOP e2, UP from BOTTOM e3 all point outward at
+    // their start; append e1,e2,e3 and b1,b2,b3 in that order.
     (
         "boundaries at segments' starts",
         "nodes pa pb v u e1 e2 e3\nterminals pa=m1 x (-1200, -800, -800, 1200); pb=m1 x (800, -800, 1200, 1200)\nlayers e1=m1; e2=m1; e3=m1; pa=m1; pb=m1; u=m1,m2; v=m1,m2\nalias pa=pa pb=pb v=pa u=pb e1=e1 e2=e2 e3=e3\nlandings \ncontinued \nboundaries e1 e2 e3\nreaching \nnets e1=x e2=x e3=x pa=x pb=x u=x v=x\nwidths w=0 b1=0 b2=0 b3=0\nnames pa pb v u e1 e2 e3 w b1 b2 b3 row.upper R1.a",
     ),
+    // j has degree two, forbidden for a reaching endpoint.
     (
         "reaching junction of two segments",
         "refused: j: a reaching junction ends one segment",
     ),
+    // j has degree one but no correspondence to hold its free end.
     (
         "reaching junction alone",
         "refused: j: a reaching junction needs a counterpart in a correspondence, which holds it",
     ),
+    // j,k each end one m2 run, joined to v/u, and are paired by mirror_x about
+    // pa,pb; both inherit net x and appear in reaching, in node order.
     (
         "reaching junction held",
         "nodes pa pb v u j k\nterminals pa=m1 x (-1200, -800, -800, 1200); pb=m1 x (800, -800, 1200, 1200)\nlayers j=m2; k=m2; pa=m1; pb=m1; u=m1,m2; v=m1,m2\nalias pa=pa pb=pb v=pa u=pb j=j k=k\nlandings \ncontinued \nboundaries \nreaching j k\nnets j=x k=x pa=x pb=x u=x v=x\nwidths w=0 r1=0 r2=0\nnames pa pb v u j k w r1 r2 row.upper R1.a",
     ),
+    // The w component contains pa net x and pb net y, so its named net set is
+    // {x,y}, not a singleton.
     (
         "two nets",
         "refused: ['pa', 'pb', 'u', 'v']: graph component needs terminals on exactly one named net, got ['x', 'y']",
     ),
+    // Isolated j has no terminal, hence the empty net set, and is refused.
     (
         "no net",
         "refused: ['j']: graph component needs terminals on exactly one named net, got []",
     ),
+    // Both terminals now have empty names: singleton {empty string} is still no
+    // named net.
     (
         "a net of no name",
         "refused: ['pa', 'pb', 'u', 'v']: graph component needs terminals on exactly one named net, got ['']",
     ),
+    // r copies tap.rail [-1000,1000] x [-170,170], net vss. c continues that rail
+    // to e; width=170-(-170)=340. New component e,r sorts before pa,pb,u,v.
     (
         "rail continued",
         "nodes pa pb v u r e\nterminals pa=m1 x (-1200, -800, -800, 1200); pb=m1 x (800, -800, 1200, 1200); r=m1 vss (-1000, -170, 1000, 170)\nlayers e=m1; pa=m1; pb=m1; r=m1; u=m1,m2; v=m1,m2\nalias pa=pa pb=pb v=pa u=pb r=r e=e\nlandings \ncontinued c=tap.rail\nboundaries e\nreaching \nnets e=vss r=vss pa=x pb=x u=x v=x\nwidths w=0 c=340\nnames pa pb v u r e w c row.upper R1.a",
     ),
+    // c1 r->j and c2 j->e continue the same rail, so both widths=340; append
+    // j,c1,c2; e,j,r share vss.
     (
         "rail continued on",
         "nodes pa pb v u r e j\nterminals pa=m1 x (-1200, -800, -800, 1200); pb=m1 x (800, -800, 1200, 1200); r=m1 vss (-1000, -170, 1000, 170)\nlayers e=m1; j=m1; pa=m1; pb=m1; r=m1; u=m1,m2; v=m1,m2\nalias pa=pa pb=pb v=pa u=pb r=r e=e j=j\nlandings \ncontinued c1=tap.rail c2=tap.rail\nboundaries e\nreaching \nnets e=vss j=vss r=vss pa=x pb=x u=x v=x\nwidths w=0 c1=340 c2=340\nnames pa pb v u r e j w c1 c2 row.upper R1.a",
     ),
+    // pa is not a native tap rail, so c cannot continue it.
     (
         "no rail continued",
         "refused: c: continues pa, which is no tap row's rail: only a rail is continued, on to the cell's edge",
     ),
+    // UP is across the horizontal tap rail; only LEFT/RIGHT continue it.
     (
         "rail continued across",
         "refused: c: continues tap.rail up, across it: a rail is continued along it, left or right",
     ),
+    // tap.rail is m1, while c asks m2.
     (
         "rail continued on another layer",
         "refused: c: continues tap.rail, a rail on m1, on m2: a rail is continued on its own layer",
     ),
+    // w begins at v, a via, and has no preceding continued segment to supply a
+    // rail.
     (
         "rail continued from no pin",
         "refused: w: continues a rail, but its start, v, is no terminal's pin, nor the end of a segment that continues one",
     ),
+    // c1 goes RIGHT and c2 reverses LEFT: continuation must keep its direction.
     (
         "rail continued back",
         "refused: c2: continues tap.rail left, from the end of a segment that continues it right: a rail is continued along it, one way",
     ),
+    // c2 switches to m2 after c1 continued an m1 rail.
     (
         "rail continued on, on another layer",
         "refused: c2: continues tap.rail, a rail on m1, on m2: a rail is continued on its own layer",
     ),
+    // Both c1 and c3 leave r with continues; continuation has at most one
+    // successor.
     (
         "rail continued twice",
         "refused: r: starts two segments that continue a rail; a rail is continued one way from each point",
     ),
+    // j also has c2 and c4 leaving it. The sorted offending name j precedes r;
+    // reporting the first insertion r would differ.
     (
         "rail continued twice from two points",
         "refused: j: starts two segments that continue a rail; a rail is continued one way from each point",
     ),
+    // c=300 < rail height 340, so refuse 0.3 vs 0.34 um.
     (
         "rail continued narrower",
         "refused: c: continues tap.rail, which is 0.34 um across it, but is 0.3 um wide",
     ),
+    // c=340 exactly equals the rail height, so copy the same successful
+    // continuation as width 0.
     (
         "rail continued as wide",
         "nodes pa pb v u r e\nterminals pa=m1 x (-1200, -800, -800, 1200); pb=m1 x (800, -800, 1200, 1200); r=m1 vss (-1000, -170, 1000, 170)\nlayers e=m1; pa=m1; pb=m1; r=m1; u=m1,m2; v=m1,m2\nalias pa=pa pb=pb v=pa u=pb r=r e=e\nlandings \ncontinued c=tap.rail\nboundaries e\nreaching \nnets e=vss r=vss pa=x pb=x u=x v=x\nwidths w=0 c=340\nnames pa pb v u r e w c row.upper R1.a",
     ),
+    // Height=175-(-170)=345=69*5, odd: centred edges cannot both lie on grid.
     (
         "rail an odd number of steps tall",
         "refused: c: continues tap.rail, which is 0.345 um across it, an odd number of grid steps, which a wire centred on its points can't be",
     ),
+    // Height=(2^63-6)-(-2^63)=2^64-6=18446744073709551610 nm; /1000 rounded to six
+    // significant digits is 1.84467e16 um; it exceeds i64 width.
     (
         "rail past 64 bits",
         "refused: c: continues tap.rail, which is 1.84467e+16 um across it, past the 64 bits of a wire's width",
     ),
+    // The same height compared to stated 300 nm fails the narrower check before
+    // conversion to i64; this pins refusal order.
     (
         "rail past 64 bits and narrower",
         "refused: c: continues tap.rail, which is 1.84467e+16 um across it, but is 0.3 um wide",
@@ -628,24 +704,38 @@ fn the_graph_checks_connectivity_terminals_objects_and_correspondences() {
 
 #[test]
 fn lengths_past_64_bits_format_as_um_with_six_significant_digits() {
-    // Each as Python writes `f"{nm / 1000:g}"` of an int, as failures.py's
-    // formatters write the rest of a refusal's text, past 64 bits too:
-    // recorded values.
+    // Convert nm to um, round to six significant decimal digits, and
+    // use scientific notation for decimal exponent >=6 or <-4, stripping
+    // trailing zeros. None of these is near a decimal halfway point, so
+    // the correctly rounded binary64 division cannot change the shown
+    // six digits. Each large row below spells out its decimal rounding;
+    // retaining six places after the point instead of six significant
+    // digits would disagree, as would formatting the nm before dividing.
     for (nm, written) in [
         (0, "0"),
         (1, "0.001"),
         (-1, "-0.001"),
         (140, "0.14"),
         (345, "0.345"),
+        // 999999/1000 = 999.999, already six significant digits.
         (999999, "999.999"),
+        // 1000000/1000 = 1000; strip insignificant fractional zeros.
         (1000000, "1000"),
+        // 123456.789 -> 123457 (seventh digit 7 rounds upward).
         (123456789, "123457"),
+        // (2^53+1)/1000 = 9.007199254740993e12 -> 9.00720e12.
         (9007199254740993, "9.0072e+12"),
+        // (2^63-1)/1000 = 9.223372036854775807e15 -> 9.22337e15.
         (9223372036854775807, "9.22337e+15"),
+        // -2^63/1000 has the same first seven digits, with a minus sign.
         (-9223372036854775808, "-9.22337e+15"),
+        // (2^64-6)/1000 = 1.8446744073709551610e16 -> 1.84467e16.
         (18446744073709551610, "1.84467e+16"),
+        // Adding 5 nm changes no digit among those first six.
         (18446744073709551615, "1.84467e+16"),
+        // Negation preserves magnitude and adds the minus sign.
         (-18446744073709551615, "-1.84467e+16"),
+        // (2^100+7)/1000 = 1.267650600228229401496703205383e27 -> 1.26765e27.
         (1267650600228229401496703205383, "1.26765e+27"),
     ] {
         assert_eq!(um(nm), written, "{nm}");
@@ -878,6 +968,14 @@ fn an_unfilled_gap_keeps_its_common_extent_past_64_bits() {
         let both = [a.clone(), b.clone()];
         let metal = Metal::new(&both, &[], &at);
         let found = unfilled(&tech, &a, &b, &at, &metal).expect("a lack");
+        // a/b own no fills and have no recorded object names: the lack
+        // names a,m1,b,m1, with empty name lists. Both are net x on m1.
+        // Edge gap=240-140=100 < m1.min_space=140; each rectangle's
+        // narrow side is 140, below the wide-metal threshold 3005.
+        // No metal covers the strip. Neither has `of`, so fill=False.
+        // Common extent=2h=9_223_372_036_854_776_800 >= min_width=140:
+        // across=None means "not too narrow", not a truncated i64 width.
+        // Narrowing 2h to i64 would make it negative and report Some.
         assert_eq!(
             lacked_text(&found),
             ["a m1 b m1 [] [] | unfilled a x b x m1 100 140 False None 140"]
@@ -1108,8 +1206,7 @@ fn drawn_single_cuts_are_checked_against_targets_and_statements() {
     // m2, via w's two joining b's, as the single-cut pass's targets count v
     // or not, a statement names it, the solve chose two cuts at v, the
     // targets count w, which draws none by one cut, or a statement keeps
-    // single cuts on v's net a; each answer recorded, a fault's words
-    // among them.
+    // single cuts on v's net a.
     let mut m = request_testing::first("sky130A");
     m.placed.get_or_insert_default().shapes.clear();
     let req = request(&m);
@@ -1200,6 +1297,17 @@ fn drawn_single_cuts_are_checked_against_targets_and_statements() {
         };
         found.push((name, said));
     }
+    // On each metal, v's lone via1 is contained in [0,400]^2, while
+    // w's two are in [1000,1400] x [0,400]. Thus the only connection by
+    // ONE cut is v/via1. The circuit name pair prefixes every fault.
+    // counted: targets={v:via1}, matching the drawing. not given: v is
+    // absent from both targets and stated, so name it as unaccounted for.
+    // stated: v is exempt. two chosen: Way::X counts zero single cuts at
+    // v, but the drawing has via1, hence the counted-none mismatch.
+    // counted none: w draws two, contributes no mismatch, but leaves v
+    // unaccounted for, exactly as not given. a stated net: net a removes
+    // v from the single-cut comparison entirely. Ignoring chosen axes or
+    // treating every target as a drawn single would miss these differences.
     let expected: Vec<(&str, String)> = [
     ("counted", "ok"),
     ("not given", "fault: pair: the connections by one cut that the lowering drew aren't those that its solve counted, a fault of the lowering: v (via1), which the single-cut pass didn't give"),
