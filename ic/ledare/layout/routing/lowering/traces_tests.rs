@@ -1,6 +1,6 @@
-//! The lowering's values as trace.proto's messages, each held to bytes
-//! recorded in hex, so that a change to what a trace writes of the same
-//! values shows: a Constraints' differences, rows, pinned variables,
+//! The lowering's values as trace.proto's messages, held to the equations
+//! that constructed them and to protobuf's field and ZigZag rules:
+//! a Constraints' differences, rows, pinned variables,
 //! objective, extent, ties and variables, and footprints' edges, at either
 //! end of 64 bits and past them, which the trace writes in decimal
 //! (`Expression.wide`); a metric's events and its native calls; and a
@@ -32,11 +32,40 @@ fn footprint(owner: &str, layer: &str, net: &str, edges: [(&str, i128); 4]) -> F
     }
 }
 
-/// The event's recorded bytes, in hex.
-const EXPECTED: &str = "0ad6030a5f0a017712026d311a016e22070a03612e7810092a050a03612e79321a0a03622e781a13393232333337323033363835343737353830383a1b0a03622e791a142d3932323333373230333638353437373538303942016142017a4a01704a01710a410a017622120a05247a65726f10ffffffffffffffffff012a090a05247a65726f100132120a05247a65726f10feffffffffffffffff013a090a05247a65726f100412af020805120b0a0624726f772e7210f001120c0a08246672616d652e66104f1a1e0a05247a65726f1201611814220861207061737420372a016132037372631a180a016112016218828080808080808080012205622066617222320a050a016110020a050a0162100210581858220a612c20622061626f75742a01612a01623a0470616972420042004a004a0022350a050a016710020a050a016110010a050a01621002220b61207265616368657320623a0572656163684200420042004a004a004a0022350a050a016710020a050a016110020a050a01621001220b61207265616368657320623a0572656163684200420042004a004a004a002a050a016110022a050a0167100432080a0424746f7010023a0424746f703a03612e783a01624205247a65726f420161420162420167";
+/// An expected term, written directly from the test's equation.
+fn expected_term(variable: &str, coefficient: i64) -> trace::Term {
+    trace::Term {
+        variable: variable.into(),
+        coefficient,
+        ..Default::default()
+    }
+}
+
+/// A dimensionless equation's expected trace row. None of these variables
+/// denotes an axis or an edge, so each term contributes an empty string.
+fn expected_row(
+    terms: &[(&str, i64)],
+    lower: i64,
+    upper: Option<i64>,
+    reason: &str,
+    names_: &[&str],
+    source: &str,
+) -> trace::Row {
+    trace::Row {
+        terms: terms.iter().map(|&(n, k)| expected_term(n, k)).collect(),
+        lower,
+        upper,
+        reason: reason.into(),
+        names: names(names_),
+        source: source.into(),
+        axes: vec![String::new(); terms.len()],
+        edges: vec![String::new(); terms.len()],
+        ..Default::default()
+    }
+}
 
 #[test]
-fn an_assembled_event_keeps_its_recorded_fields_and_encoding() {
+fn an_assembled_event_keeps_its_fields_and_protobuf_encoding() {
     let pinned = [("$row.r", 120), ("$frame.f", -40)];
     let mut c = Constraints::new(5, &pinned, Native);
     c.add("$zero", "a", 7, "a past 7", &names(&["a"]), "src")
@@ -84,45 +113,116 @@ fn an_assembled_event_keeps_its_recorded_fields_and_encoding() {
     );
     let pinned: Vec<(String, i64)> = pinned.iter().map(|&(n, k)| (n.to_string(), k)).collect();
     let event = assembled(&[w, v], &c, &pinned);
-    let hex: String = event
-        .encode_to_vec()
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect();
-    assert_eq!(hex, EXPECTED);
+    let Some(Kind::Assembled(found)) = &event.kind else {
+        panic!("assembled");
+    };
+    // Footprints keep their sequence and of-list; joins are a sorted set.
+    // Offsets at -2^63 and 2^63-1 fit sint64, those just outside use decimal.
+    let edge = |variable: &str, offset, wide: &str| trace::Expression {
+        variable: variable.into(),
+        offset,
+        wide: wide.into(),
+        ..Default::default()
+    };
+    let expected = vec![
+        trace::Footprint {
+            owner: "w".into(),
+            layer: "m1".into(),
+            net: "n".into(),
+            x0: buffa::MessageField::some(edge("a.x", -5, "")),
+            y0: buffa::MessageField::some(edge("a.y", 0, "")),
+            x1: buffa::MessageField::some(edge("b.x", 0, "9223372036854775808")),
+            y1: buffa::MessageField::some(edge("b.y", 0, "-9223372036854775809")),
+            joins: names(&["a", "z"]),
+            of: names(&["p", "q"]),
+            ..Default::default()
+        },
+        trace::Footprint {
+            owner: "v".into(),
+            x0: buffa::MessageField::some(edge("$zero", i64::MIN, "")),
+            y0: buffa::MessageField::some(edge("$zero", -1, "")),
+            x1: buffa::MessageField::some(edge("$zero", i64::MAX, "")),
+            y1: buffa::MessageField::some(edge("$zero", 2, "")),
+            ..Default::default()
+        },
+    ];
+    assert_eq!(found.footprints, expected);
+    // A difference rounds UP to the 5 nm grid: 7 -> 10, 2^62 -> 2^62+1.
+    // Reflection adds the pinned row offset: (100+120)/5 = 44 grid units.
+    // g >= |a-b| expands into g-a+b>=0 and g+a-b>=0, in that order.
+    let expected_constraints = trace::Constraints {
+        grid: 5,
+        pinned: vec![expected_term("$row.r", 120), expected_term("$frame.f", -40)],
+        differences: vec![
+            trace::Difference {
+                before: "$zero".into(),
+                after: "a".into(),
+                distance: 10,
+                reason: "a past 7".into(),
+                names: names(&["a"]),
+                source: "src".into(),
+                ..Default::default()
+            },
+            trace::Difference {
+                before: "a".into(),
+                after: "b".into(),
+                distance: (1 << 62) + 1,
+                reason: "b far".into(),
+                ..Default::default()
+            },
+        ],
+        sums: vec![
+            expected_row(
+                &[("a", 1), ("b", 1)],
+                44,
+                Some(44),
+                "a, b about",
+                &["a", "b"],
+                "pair",
+            ),
+            expected_row(
+                &[("g", 1), ("a", -1), ("b", 1)],
+                0,
+                None,
+                "a reaches b",
+                &[],
+                "reach",
+            ),
+            expected_row(
+                &[("g", 1), ("a", 1), ("b", -1)],
+                0,
+                None,
+                "a reaches b",
+                &[],
+                "reach",
+            ),
+        ],
+        objective: vec![expected_term("a", 1), expected_term("g", 2)],
+        extent: vec![expected_term("$top", 1)],
+        ties: names(&["$top", "a.x", "b"]),
+        variables: names(&["$zero", "a", "b", "g"]),
+        ..Default::default()
+    };
+    assert_eq!(found.constraints.as_option(), Some(&expected_constraints));
+    // Expression's string field 1 has wire tag (1<<3)|2=0x0a, length 3.
+    // Its sint64 field 2 has tag 0x10, ZigZag(-5)=2*5-1=9.
+    assert_eq!(
+        found.footprints[0].x0.encode_to_vec(),
+        b"\x0a\x03a.x\x10\x09"
+    );
+    // 2^63 is outside sint64: field 3's tag 0x1a, 19 decimal bytes (0x13),
+    // and omitted zero offset, rather than truncating or wrapping its sign.
+    assert_eq!(
+        found.footprints[0].x1.encode_to_vec(),
+        b"\x0a\x03b.x\x1a\x139223372036854775808"
+    );
+    // The full message, including optional bounds and nested expressions,
+    // must retain those independently checked fields through its wire form.
+    assert_eq!(
+        trace::Event::decode_from_slice(&event.encode_to_vec()).expect("decode"),
+        event
+    );
 }
-
-/// The events' recorded bytes, each message's in hex, a conflict's message
-/// empty, as the trace writes it: a metric's solve that narrows to a
-/// conflict; another's minimum twice, the cache answering the second, and
-/// whether it is anchored at a value and at one past half the box; and a
-/// Constraints' solve whose choice settling replaces by its option, the
-/// metric that it builds carrying the solve's work in, and a bound that
-/// asks that metric.
-const EXPECTED_EVENTS: &[&str] = &[
-    "1a560a05247a65726f0a017812170a050a01781002100a2208782070617374203542004a0012190a050a017810011003220a78206265666f7265203242004a0012140a090a05247a65726f1002180022016f42004a001801",
-    "3ac90408001205736f6c76651a20a1e03200f1f82ad2c1cec8795c271aaecf98f5aa2d151d2229ec5fa0c177cf771a207d450465ceb49083708a6970827f0e0b116ed285072a95b451e55f583f56da8d1a207044098303c9fafd145b664097d7015ed452c71705e36383492482118a6cac3c1a2083c70dd3229a0b8d1cbecbf688962cfdc1f294364f171770188605e36bd933e71a20a96ad22e62618588881e5c54a6e3db2b3f1fcf53a2a86e28d1f0517e5c77d6c81a208a5f16f43d7be9d5da1bb71656fa69fcc035482b234cfd571954d046f0ca954a1a206db4845ea3835187f15ebd6bdf52f0c51684d803eb0d4ac481f48faf042421f11a209d34149fbd1fe777eb238799054c8cbfbce372255f219f8740838def9bfd02db1a2067abdd721024f0ff4e0b3f4c2fc13bc5bad42d0b7851d456d88d203d15aaa4501a207c9fa136d4413fa6173637e883b6998d32e1d675f88cddff9dcbcf331820f4b81a2067abdd721024f0ff4e0b3f4c2fc13bc5bad42d0b7851d456d88d203d15aaa4501a20af5570f5a1810b7af78caf4bc70a660f0df51e42baf91d4de5b2328de0e83dfc1a20e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b8551a20af5570f5a1810b7af78caf4bc70a660f0df51e42baf91d4de5b2328de0e83dfc1a20e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855210000000000805b40320a494e4645415349424c455220e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855610132e188cf4ca93e7001",
-    "3a9e02080012066e6172726f771a20ab25350e3e65efebe24584461683ecda68725576e825e550038b90e7b14799461a20af5570f5a1810b7af78caf4bc70a660f0df51e42baf91d4de5b2328de0e83dfc1a20db0550d553e2a146e34164d19cd55f006c38d700d8f9a4e3ba2c889a1d7c26b21a2053d7afda848e2ded2c56e651b1765a1c04bb34c9b99faa6eb5b74be88502083f1a206db4845ea3835187f15ebd6bdf52f0c51684d803eb0d4ac481f48faf042421f11a20e6ad6c9a3a3b7658c35bacf6553fcb8ffe34387534a648fe18f875b8f7a86ddb1a206a69a6cc7473a16302890cd2a9e93e347281f6ea0e1bb784e589753bed0b3324210f66d6fcff7f5b40320a494e4645415349424c455a020001617b4a4dfd14bb073f68017004",
-    "225b12050a0178100228013001524e08012a08636f6e666c6963743a400a170a050a01781002100a2208782070617374203542004a000a190a050a017810011003220a78206265666f7265203242004a0010011a060a01310a01312003",
-    "1a3d0a05247a65726f0a017812190a050a017810011003220a78206265666f7265203242004a0012140a090a05247a65726f1002180022016f42004a001801",
-    "3aa303080112086d696e696d697a651a20ab25350e3e65efebe24584461683ecda68725576e825e550038b90e7b14799461a207c9fa136d4413fa6173637e883b6998d32e1d675f88cddff9dcbcf331820f4b81a20c9cb04ba987a95a535a8ba7d18b3815d0f04b47add63f2b18ed0a66f9a6d617a1a20adeb441cc072b0658cca0a8eafd4300322d6de32f270c5c8421976201106517d1a20cad445de616ff8a8992cbe6810ac76c36c76154bef50d8b9dc832a93e1756c211a208a5f16f43d7be9d5da1bb71656fa69fcc035482b234cfd571954d046f0ca954a1a206db4845ea3835187f15ebd6bdf52f0c51684d803eb0d4ac481f48faf042421f11a2067abdd721024f0ff4e0b3f4c2fc13bc5bad42d0b7851d456d88d203d15aaa4501a207c9fa136d4413fa6173637e883b6998d32e1d675f88cddff9dcbcf331820f4b81a20e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855210000000000805b4032074f5054494d414c40ffffffff0f5220c05dc0f5418599eaa2a50f7973fbeb093f7577748f89d0d5b6a17747a0f1676a610ffc72ae6b73b53e",
-    "2a0f080112050a0178100218ffffffff0f",
-    "2a0f080112050a0178100218ffffffff0f",
-    "3a9d03080112086d696e696d697a651a20ab25350e3e65efebe24584461683ecda68725576e825e550038b90e7b14799461a207c9fa136d4413fa6173637e883b6998d32e1d675f88cddff9dcbcf331820f4b81a20c9cb04ba987a95a535a8ba7d18b3815d0f04b47add63f2b18ed0a66f9a6d617a1a20adeb441cc072b0658cca0a8eafd4300322d6de32f270c5c8421976201106517d1a20cad445de616ff8a8992cbe6810ac76c36c76154bef50d8b9dc832a93e1756c211a20206c89d7eb14203435a998bf1b16cc081a27ec8ee98b9850a4ec6349a20c0c551a206be72fca027dd3337ce9e7df60ca961a2a76978a1c8c86de162ef3b0ba040f3c1a20e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b8551a20e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b8551a20e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855211425a3faff7f5b4032074f5054494d414c5220c571327cb01ac1de6972713cbf6cc1fc3c2cab8b581ee0bc3fe6d8b56963fd5b619d36a00352f8ab3e",
-    "320b080112050a017810041801",
-    "32210801121b0a01781a16313138303539313632303731373431313330333432341800",
-    "1acc030a0f2463686f6963652e61706172742e300a0f2463686f6963652e61706172742e310a05247a65726f0a01610a0162122d0a050a016110020a090a05247a65726f10012211612066726f6d20746865206f726967696e420042004a004a00122d0a050a016210020a090a05247a65726f10012211622066726f6d20746865206f726967696e420042004a004a00122c0a050a016110020a050a016210021004180422106120616e64206220746f676574686572420042004a004a00123f0a050a016210020a050a016110010a130a0f2463686f6963652e61706172742e3010271025220c62207269676874206f6620614200420042004a004a004a00123f0a050a016110020a050a016210010a130a0f2463686f6963652e61706172742e3110271025220c61207269676874206f6620624200420042004a004a004a0012430a130a0f2463686f6963652e61706172742e3010020a130a0f2463686f6963652e61706172742e3110021002220d6120616e642062206170617274420042004a004a0012240a090a05247a65726f100218002211636f6f7264696e617465206f726967696e42004a001805220f2463686f6963652e61706172742e30220f2463686f6963652e61706172742e31",
-    "3acb0408021205736f6c76651a20af6bd19533c113cda75ba4875b5943f7fa289e0b67eac4d49148a41fbc48bd261a20c463dd2094f904921e3ca183f1012cb16a1811b5e05f006f1910c2e075de32861a205c7d6830fc83efcc8cbc0f9f9b3c15580e4c10813e1604d7150861c8d40d470a1a20ddeaf5865b7de1cba119def3a6b8d2de7c8026249fcf02be6415f8c0f604f8641a20e24f8b6fb0ad4e9f5af02cb91d8b5ce3b47a0d1d4518bca94c2fe9bf23d4653d1a2090b4ee6d8b2658e72ba458bb18bb4a426eeb75a580634e554b2e193d74a418e91a206e997a3df076c8a01b3e9dc8b4d3ef002d84ec3d5498636123aba7c1bb1fd2161a20374708fff7719dd5979ec875d56cd2286f6d3cf7ec317a3b25632aab28ec37bb1a20e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b8551a20e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b8551a208073c94ef47ecc86dcd78a8d9027a23484fadcd7cea37150319ba8cbf1c70b6b1a20af5570f5a1810b7af78caf4bc70a660f0df51e42baf91d4de5b2328de0e83dfc1a20e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b8551a20af5570f5a1810b7af78caf4bc70a660f0df51e42baf91d4de5b2328de0e83dfc1a20e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855210000000000805b4032074f5054494d414c38034a0100522002732ab41a0bf6ac88b076d00f700e218ee3fd5459fd78c8aa4a6528052b0ee5613445501a8a880c3f7002",
-    "224708021a00280130014a3d0a130a0f2463686f6963652e61706172742e3010020a110a0f2463686f6963652e61706172742e310a070a05247a65726f0a030a01610a050a01621004",
-    "1af2010a05247a65726f0a01610a0162122d0a050a016110020a090a05247a65726f10012211612066726f6d20746865206f726967696e420042004a004a00122d0a050a016210020a090a05247a65726f10012211622066726f6d20746865206f726967696e420042004a004a0012260a050a016210020a050a016110011002220c62207269676874206f662061420042004a004a00122c0a050a016110020a050a016210021004180422106120616e64206220746f676574686572420042004a004a0012240a090a05247a65726f100218002211636f6f7264696e617465206f726967696e42004a001805313445501a8a880c3f",
-    "3a9f03080312086d696e696d697a651a2075ce1002793f1572305a83a25c37f5f5a1f357bf4545ff86c7a9130afcdd37d21a20977c7bf9996278b6cc82a3ecee1aaa9cea6b4980a2bedbfce7d7583cbd79ab161a20653e86f19122edbac4329e90244547b1147b7aac94c235df1d34bbc7e59f3a1f1a20116c14c30253bc09c7affb22befc525a904d7a802b1d27bda22905719b36cecf1a2034535e81e9e5d94777fc5124ec4d2bbe4abf8f06ac36fd05360cdee13ceababa1a207fd0131fa29e1bbc143028ca6cf5832d5fed16d5d751ae57e47b84121e739c3a1a20f0ced058bff00ebb75b73f71d04d05fc1396adc6dd1a325eed8fb839604bce411a2034fb5c825de7ca4aea6e712f19d439c1da0c92c37b423936c5f618545ca4fa1f1a20c9cb04ba987a95a535a8ba7d18b3815d0f04b47add63f2b18ed0a66f9a6d617a1a20e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855212dafbb1bff7f5b4032074f5054494d414c40045220845c35898d2cf4c1a70d3ed5cc85ccc2366c5acbfbdb1d91829efee5a4f3039461bd18e3ff6796e03e",
-    "2a12080312050a0162100212050a016110011804",
-    "3aa303080112086d696e696d697a651a20ab25350e3e65efebe24584461683ecda68725576e825e550038b90e7b14799461a207c9fa136d4413fa6173637e883b6998d32e1d675f88cddff9dcbcf331820f4b81a20c9cb04ba987a95a535a8ba7d18b3815d0f04b47add63f2b18ed0a66f9a6d617a1a20adeb441cc072b0658cca0a8eafd4300322d6de32f270c5c8421976201106517d1a20cad445de616ff8a8992cbe6810ac76c36c76154bef50d8b9dc832a93e1756c211a208a5f16f43d7be9d5da1bb71656fa69fcc035482b234cfd571954d046f0ca954a1a206db4845ea3835187f15ebd6bdf52f0c51684d803eb0d4ac481f48faf042421f11a2067abdd721024f0ff4e0b3f4c2fc13bc5bad42d0b7851d456d88d203d15aaa4501a20d86e8112f3c4c4442126f8e9f44f16867da487f29052bf91b810457db34209a41a20e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b85521d41a24f7ff7f5b4032074f5054494d414c40ffffffff1f5220c05dc0f5418599eaa2a50f7973fbeb093f7577748f89d0d5b6a17747a0f1676a610ffc72ae6b73b53e",
-    "2a0f080112050a0178100418ffffffff1f",
-    "1a560a05247a65726f0a017812170a050a01781002100a2208782070617374203542004a0012190a050a017810011003220a78206265666f7265203242004a0012140a090a05247a65726f1002180022016f42004a001801",
-    "3a9e02080412066e6172726f771a20ab25350e3e65efebe24584461683ecda68725576e825e550038b90e7b14799461a20af5570f5a1810b7af78caf4bc70a660f0df51e42baf91d4de5b2328de0e83dfc1a20db0550d553e2a146e34164d19cd55f006c38d700d8f9a4e3ba2c889a1d7c26b21a2053d7afda848e2ded2c56e651b1765a1c04bb34c9b99faa6eb5b74be88502083f1a206db4845ea3835187f15ebd6bdf52f0c51684d803eb0d4ac481f48faf042421f11a20e6ad6c9a3a3b7658c35bacf6553fcb8ffe34387534a648fe18f875b8f7a86ddb1a206a69a6cc7473a16302890cd2a9e93e347281f6ea0e1bb784e589753bed0b3324210000000000805b40320a494e4645415349424c455a020001617b4a4dfd14bb073f68017004",
-    "4a44080412400a170a050a01781002100a2208782070617374203542004a000a190a050a017810011003220a78206265666f7265203242004a0010011a060a01310a01312003",
-];
 
 #[test]
 fn a_recorder_keeps_metric_identity_calls_and_native_events() {
@@ -204,34 +304,382 @@ fn a_recorder_keeps_metric_identity_calls_and_native_events() {
         asked.traced();
         assert!(asked.conflict().is_ok());
     }
-    // Each model event holds its metric's limits, which the recording of
-    // these bytes, made before a model held them, doesn't: each is a
-    // build's, the recorder's (`Recorder::new`), 10 units and 100,000
-    // conflicts a solve and 110 a metric, each double as its bits, taken
-    // out before the bytes compare.
-    let mut models = 0;
-    for event in &mut events {
-        if let Some(Kind::Model(model)) = &mut event.kind {
-            let held = model.limits.as_option().expect("a model's limits");
-            assert_eq!(
-                (held.work, held.conflicts, held.budget),
-                (10.0_f64.to_bits(), 100_000, 110.0_f64.to_bits())
-            );
-            model.limits = buffa::MessageField::none();
-            models += 1;
-        }
-    }
-    assert_eq!(models, 5);
-    let found: Vec<String> = events
+    // Model identities are assigned in construction order: failed solve 0,
+    // held query 1, choice solve 2, settled choice 3, direct conflict 4.
+    // Native calls precede their API events. The cached second minimum has
+    // no native call, nor does the obviously out-of-half-box anchor.
+    let mut model_id = 0;
+    let identities: Vec<(&str, u32)> = events
         .iter()
-        .map(|e| {
-            e.encode_to_vec()
-                .iter()
-                .map(|b| format!("{b:02x}"))
-                .collect()
+        .map(|event| match event.kind.as_ref().expect("kind") {
+            Kind::Model(_) => {
+                let id = model_id;
+                model_id += 1;
+                ("model", id)
+            }
+            Kind::Native(n) => (n.entry.as_str(), n.metric.expect("native metric")),
+            Kind::Solve(c) => ("solved", c.metric),
+            Kind::Minimum(c) => ("minimum", c.metric),
+            Kind::Anchored(c) => ("anchored", c.metric),
+            Kind::Conflict(c) => ("conflict", c.metric),
+            other => panic!("unexpected {other:?}"),
         })
         .collect();
-    assert_eq!(found, EXPECTED_EVENTS);
+    assert_eq!(
+        identities,
+        [
+            ("model", 0),
+            ("solve", 0),
+            ("narrow", 0),
+            ("solved", 0),
+            ("model", 1),
+            ("minimize", 1),
+            ("minimum", 1),
+            ("minimum", 1),
+            ("minimize", 1),
+            ("anchored", 1),
+            ("anchored", 1),
+            ("model", 2),
+            ("solve", 2),
+            ("solved", 2),
+            ("model", 3),
+            ("minimize", 3),
+            ("minimum", 3),
+            ("minimize", 1),
+            ("minimum", 1),
+            ("model", 4),
+            ("narrow", 4),
+            ("conflict", 4),
+        ]
+    );
+    let mut work = [0.0; 5];
+    let mut minima = 0;
+    let mut native_queries = 0;
+    let mut anchors = 0;
+    let mut models = 0;
+    for event in &events {
+        match event.kind.as_ref().expect("kind") {
+            Kind::Model(m) => {
+                assert_eq!(m.grid, if models == 2 || models == 3 { 5 } else { 1 });
+                let limits = m.limits.as_option().expect("limits");
+                // Build limits: 10 work, 100000 conflicts, 110 budget. Work
+                // is stored as the IEEE bits, not an integer cast of units.
+                assert_eq!(
+                    (limits.work, limits.conflicts, limits.budget),
+                    (10.0f64.to_bits(), 100_000, 110.0f64.to_bits())
+                );
+                assert!(m.determined.is_empty());
+                let rows = if models == 0 || models == 4 {
+                    vec![
+                        expected_row(&[("x", 1)], 5, None, "x past 5", &[], ""),
+                        expected_row(&[("x", -1)], -2, None, "x before 2", &[], ""),
+                        expected_row(&[("$zero", 1)], 0, Some(0), "o", &[], ""),
+                    ]
+                } else if models == 1 {
+                    vec![
+                        expected_row(&[("x", -1)], -2, None, "x before 2", &[], ""),
+                        expected_row(&[("$zero", 1)], 0, Some(0), "o", &[], ""),
+                    ]
+                } else {
+                    // Grid 5: a,b>=0; a+b=10/5=2. Before settling, binary
+                    // z0 chooses b-a>=1, relaxed by big/grid=100/5=20;
+                    // z1 chooses its reverse, and z0+z1>=1. Settling keeps
+                    // b-a>=1 and removes both binaries.
+                    let mut rows = vec![
+                        expected_row(
+                            &[("a", 1), ("$zero", -1)],
+                            0,
+                            None,
+                            "a from the origin",
+                            &[],
+                            "",
+                        ),
+                        expected_row(
+                            &[("b", 1), ("$zero", -1)],
+                            0,
+                            None,
+                            "b from the origin",
+                            &[],
+                            "",
+                        ),
+                    ];
+                    if models == 3 {
+                        rows.push(expected_row(
+                            &[("b", 1), ("a", -1)],
+                            1,
+                            None,
+                            "b right of a",
+                            &[],
+                            "",
+                        ));
+                    }
+                    rows.push(expected_row(
+                        &[("a", 1), ("b", 1)],
+                        2,
+                        Some(2),
+                        "a and b together",
+                        &[],
+                        "",
+                    ));
+                    if models == 2 {
+                        rows.extend([
+                            expected_row(
+                                &[("b", 1), ("a", -1), ("$choice.apart.0", -20)],
+                                -19,
+                                None,
+                                "b right of a",
+                                &[],
+                                "",
+                            ),
+                            expected_row(
+                                &[("a", 1), ("b", -1), ("$choice.apart.1", -20)],
+                                -19,
+                                None,
+                                "a right of b",
+                                &[],
+                                "",
+                            ),
+                            expected_row(
+                                &[("$choice.apart.0", 1), ("$choice.apart.1", 1)],
+                                1,
+                                None,
+                                "a and b apart",
+                                &[],
+                                "",
+                            ),
+                        ]);
+                    }
+                    rows.push(expected_row(
+                        &[("$zero", 1)],
+                        0,
+                        Some(0),
+                        "coordinate origin",
+                        &[],
+                        "",
+                    ));
+                    rows
+                };
+                assert_eq!(m.rows, rows);
+                let choices = if models == 2 {
+                    names(&["$choice.apart.0", "$choice.apart.1"])
+                } else {
+                    Vec::new()
+                };
+                assert_eq!(m.choices, choices);
+                let vars = if models == 2 {
+                    names(&["$choice.apart.0", "$choice.apart.1", "$zero", "a", "b"])
+                } else if models == 3 {
+                    names(&["$zero", "a", "b"])
+                } else {
+                    names(&["$zero", "x"])
+                };
+                assert_eq!(m.variables, vars);
+                // Only the settled metric carries work, exactly its predecessor's.
+                work[models] = if models == 3 { work[2] } else { 0.0 };
+                assert_eq!(f64::from_bits(m.work), work[models]);
+                models += 1;
+            }
+            Kind::Native(n) => {
+                let id = n.metric.expect("metric") as usize;
+                assert_eq!(f64::from_bits(n.budget), 110.0 - work[id]);
+                let units = f64::from_bits(n.work);
+                assert!(units.is_finite() && (0.0..10.0).contains(&units));
+                work[id] += units;
+                assert!(n.error.is_empty());
+                // solve: seven row arrays and eight level arrays; minimize:
+                // seven row arrays, objective columns/costs and hint; narrow:
+                // just the seven row arrays. metric_tests' traced-solver
+                // test derives all these arrays and their order from a>=3
+                // and hashes their explicit values independently of Traced.
+                // Below, unequal sentinels hold the trace's copying.
+                assert_eq!(
+                    n.arrays.len(),
+                    match n.entry.as_str() {
+                        "solve" => 15,
+                        "minimize" => 10,
+                        "narrow" => 7,
+                        _ => panic!("entry"),
+                    }
+                );
+                assert!(n.arrays.iter().all(|a| a.len() == 32));
+                assert_eq!(
+                    n.outcome,
+                    if id == 0 || id == 4 {
+                        "INFEASIBLE"
+                    } else {
+                        "OPTIMAL"
+                    }
+                );
+                if id == 1 {
+                    // x<=2, lower box edge -BOX: min(x)=-BOX, min(2x)=-2BOX.
+                    // An empty objective asks only for the anchor x=2, hence 0.
+                    assert_eq!(
+                        n.objective,
+                        match native_queries {
+                            0 => -cpsat::BOX,
+                            1 => 0,
+                            2 => -2 * cpsat::BOX,
+                            _ => panic!("extra query"),
+                        }
+                    );
+                    native_queries += 1;
+                }
+            }
+            Kind::Minimum(m) => {
+                let (terms_, least) = match minima {
+                    0 | 1 => (vec![expected_term("x", 1)], -cpsat::BOX),
+                    // a+b=2 and b-a>=1 force (a,b)=(0,2) in grid units:
+                    // difference 2, not 1 (the sum fixes its parity).
+                    2 => (vec![expected_term("b", 1), expected_term("a", -1)], 2),
+                    3 => (vec![expected_term("x", 2)], -2 * cpsat::BOX),
+                    _ => panic!("extra minimum"),
+                };
+                assert_eq!(m.terms, terms_);
+                assert_eq!(m.result, Some(minimum::Result::Least(least)));
+                minima += 1;
+            }
+            Kind::Anchored(a) => {
+                if anchors == 0 {
+                    assert_eq!(a.values, vec![expected_term("x", 2)]);
+                    assert_eq!(a.result, Some(anchored::Result::Anchored(true)));
+                } else {
+                    // 2^70 is past i64 and the half box, kept as exact decimal.
+                    assert_eq!(
+                        a.values,
+                        vec![trace::Term {
+                            variable: "x".into(),
+                            wide: (1i128 << 70).to_string(),
+                            ..Default::default()
+                        }]
+                    );
+                    assert_eq!(a.result, Some(anchored::Result::Anchored(false)));
+                }
+                anchors += 1;
+            }
+            Kind::Solve(s) => {
+                assert!(s.rest && s.narrow && s.preference.as_option().is_none());
+                // Direct solve omits extent; Constraints::solve supplies its
+                // empty extent mapping, which the trace must keep present.
+                assert_eq!(
+                    s.extent.as_option().cloned(),
+                    if s.metric == 0 {
+                        None
+                    } else {
+                        Some(trace::Terms::default())
+                    }
+                );
+                assert!(s.ties.is_empty() && s.levels.is_empty());
+                if s.metric == 0 {
+                    assert_eq!(s.objective, vec![expected_term("x", 1)]);
+                    let Some(solve::Result::Failure(f)) = &s.result else {
+                        panic!("failure")
+                    };
+                    // x>=5 and -x>=-2 sum to 0>=3: factors [1,1], two
+                    // contradictory rows out of three; $zero=0 is irrelevant.
+                    assert_eq!(f.kind, failure::Kind::CONSTRAINT);
+                    assert!(f.message.is_empty());
+                    // Error::of carries the conflict alone. Its trace uses
+                    // the default lead and no held rule, reason or notes.
+                    assert_eq!(f.lead, "conflict");
+                    assert!(
+                        f.held.is_empty()
+                            && f.reason.is_empty()
+                            && f.notes.is_empty()
+                            && f.names.is_empty()
+                    );
+                    let c = f.conflict.as_option().expect("conflict");
+                    assert_eq!(
+                        c.rows,
+                        vec![
+                            expected_row(&[("x", 1)], 5, None, "x past 5", &[], ""),
+                            expected_row(&[("x", -1)], -2, None, "x before 2", &[], "")
+                        ]
+                    );
+                    assert_eq!(
+                        c.factors.as_option().expect("factors").factors,
+                        names(&["1", "1"])
+                    );
+                    assert_eq!((c.grid, c.of, c.off_grid, c.chooses), (1, 3, false, false));
+                    assert!(c.stopped.is_empty());
+                } else {
+                    assert!(s.objective.is_empty());
+                    let Some(solve::Result::Values(v)) = &s.result else {
+                        panic!("values")
+                    };
+                    // First binary wins the tie, then a=0 minimizes the cell;
+                    // a+b=2 fixes b=2. This is the metric call's trace,
+                    // before Constraints rescales coordinates to nanometers.
+                    assert_eq!(
+                        v.terms,
+                        vec![
+                            expected_term("$choice.apart.0", 1),
+                            expected_term("$choice.apart.1", 0),
+                            expected_term("$zero", 0),
+                            expected_term("a", 0),
+                            expected_term("b", 2)
+                        ]
+                    );
+                }
+            }
+            Kind::Conflict(c) => {
+                let Some(conflict_call::Result::Conflict(found)) = &c.result else {
+                    panic!("conflict")
+                };
+                let Some(Kind::Solve(s)) = &events[3].kind else {
+                    panic!("solve")
+                };
+                let Some(solve::Result::Failure(f)) = &s.result else {
+                    panic!("failure")
+                };
+                // The same contradictory pair is found when asked directly.
+                assert_eq!(Some(found.as_ref()), f.conflict.as_option());
+            }
+            other => panic!("unexpected {other:?}"),
+        }
+        assert_eq!(
+            trace::Event::decode_from_slice(&event.encode_to_vec()).expect("decode"),
+            *event
+        );
+    }
+    assert_eq!((models, minima, anchors), (5, 4, 2));
+    // Native trace is a field-for-field copy, not a hash computation. Unequal
+    // sentinel arrays catch omission, reversal and accidental point/array swaps;
+    // distinct scalar values catch miswired result fields without solver goldens.
+    let call = Call {
+        entry: "solve",
+        arrays: vec![[3; 32], [5; 32]],
+        budget: 7.5,
+        error: "sentinel".into(),
+        outcome: Some(cpsat::Outcome::Optimal),
+        level: 2,
+        objective: -3,
+        optima: vec![4, -5],
+        point: Some([7; 32]),
+        rows: vec![2, 0],
+        work: 0.25,
+        conflicts: 11,
+        solves: 13,
+    };
+    assert_eq!(
+        native(Some(1), &call),
+        trace::Native {
+            metric: Some(1),
+            entry: "solve".into(),
+            arrays: vec![vec![3; 32], vec![5; 32]],
+            budget: 7.5f64.to_bits(),
+            error: "sentinel".into(),
+            outcome: "OPTIMAL".into(),
+            level: 2,
+            objective: -3,
+            optima: vec![4, -5],
+            point: vec![7; 32],
+            rows: vec![2, 0],
+            work: 0.25f64.to_bits(),
+            conflicts: 11,
+            solves: 13,
+            ..Default::default()
+        }
+    );
 }
 
 #[test]

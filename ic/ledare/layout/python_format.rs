@@ -154,23 +154,43 @@ mod tests {
     #[test]
     fn general_float_formatting_keeps_six_significant_digits() {
         for (value, written) in [
+            // Exact integer: keep 85, strip fractional zeros.
             (85.0, "85"),
+            // Exact integer: keep the positional zero in 130.
             (130.0, "130"),
+            // Exact signed integer: keep the minus and positional zero.
             (-40.0, "-40"),
+            // 55/2 is exact: keep its three significant digits.
             (27.5, "27.5"),
+            // Zero has one digit, without a fractional part.
             (0.0, "0"),
+            // IEEE negative zero retains its sign when zeros are stripped.
             (-0.0, "-0"),
+            // Exponent -3 is within the fixed interval [-4, 6).
             (0.001, "0.001"),
+            // Exponent -4 is the included lower boundary of fixed notation.
             (0.0001, "0.0001"),
+            // Exponent -5 is below -4: one digit and a two-place exponent.
             (0.00001, "1e-05"),
+            // Six integer digits fit exactly: exponent 5 < 6.
             (123456.0, "123456"),
+            // The seventh digit 7 rounds 1.234567 to 1.23457; exponent 6 >= 6.
             (1234567.0, "1.23457e+06"),
+            // At six digits the binary approximation rounds to 1.00000e100; strip zeros.
             (1e100, "1e+100"),
+            // Two significant digits survive; exponent -7 needs a leading zero.
             (2.5e-7, "2.5e-07"),
+            // The addition is within one binary ulp of 3/10, much less than
+            // half a six-digit decimal ulp: round to 0.300000 and strip zeros.
             (0.1 + 0.2, "0.3"),
+            // 999999.5 is an exact tie: 999999 is odd, 1000000 even.
+            // The rounded exponent is 6, so switch to exponent notation.
             (999999.5, "1e+06"),
+            // Python names positive infinity inf (without a plus).
             (f64::INFINITY, "inf"),
+            // Python names negative infinity -inf.
             (f64::NEG_INFINITY, "-inf"),
+            // Python spells a NaN nan.
             (f64::NAN, "nan"),
         ] {
             assert_eq!(format_g(value), written, "{value:?}");
@@ -183,37 +203,75 @@ mod tests {
         // to the even, the exponent's form from the rounded exponent, and a
         // precision of 0 read as 1.
         for (value, precision, written) in [
+            // 1/8 is exactly halfway between .12 and .13: even 12 wins.
             (0.125, 2, "0.12"),
+            // 3/8 is exactly halfway between .37 and .38: even 38 wins.
             (0.375, 2, "0.38"),
+            // 5/2 ties at one digit: even 2 wins.
             (2.5, 1, "2"),
+            // 7/2 ties at one digit: even 4 wins.
             (3.5, 1, "4"),
+            // 9.995 is represented below the decimal midpoint:
+            // 9.995 - value = 11/(25*2^49), so 9.99 wins.
             (9.995, 3, "9.99"),
+            // 99.95 is represented above the midpoint 99.95 by 1/(5*2^46);
+            // round to 100, whose exponent 2 is still below precision 3.
             (99.95, 3, "100"),
+            // 999.5 is exact: even 1000 beats odd 999, exponent 3 reaches precision 3.
             (999.5, 3, "1e+03"),
+            // The fourth digit is 4: keep 123, then exponent 3 >= precision 3.
             (1234.0, 3, "1.23e+03"),
+            // The fourth digit is 4: keep 123 in fixed notation, exponent 2 < 3.
             (123.456, 3, "123"),
+            // Trailing significant zeros are stripped, but the position of 1 is kept.
             (100.0, 3, "100"),
+            // The fourth digit 4 rounds down; exponent -4 is still fixed.
             (0.0001234, 3, "0.000123"),
+            // The fourth digit 4 rounds down; exponent -5 selects exponent notation.
             (1.234e-05, 3, "1.23e-05"),
+            // At precision 3, the midpoint is 0.00009995. The binary value is
+            // above it by 20619/(78125*2^66), so the rounded exponent is -4: fixed.
             (9.995e-05, 3, "0.0001"),
+            // Exponent -5 selects exponent notation; strip fractional zeros.
             (1e-05, 3, "1e-05"),
+            // The fourth significant digit is 3: round down to 33.3.
             (33.333333333333336, 3, "33.3"),
+            // The fourth significant digit is 6: round up to 66.7.
             (66.66666666666667, 3, "66.7"),
+            // Precision zero means one significant digit; 1/2 is exact.
             (0.5, 0, "0.5"),
+            // Precision zero means one: 15 ties between 10 and even 20, exponent 1 >= 1.
             (15.0, 0, "2e+01"),
+            // One exact digit, with exponent 0 < precision 1.
             (1.0, 1, "1"),
+            // Zero strips its fractional zeros at every precision.
             (0.0, 3, "0"),
+            // Zero strips its fractional zeros, keeping the IEEE sign.
             (-0.0, 3, "-0"),
+            // The fourth significant digit is 4: magnitude rounds to 12.3; keep minus.
             (-12.345, 3, "-12.3"),
+            // This integer fits in 53 bits exactly; 17 digits introduce no fraction.
             (123456789.0, 17, "123456789"),
+            // Binary64 0.1 = 3602879701896397/2^55
+            // = 0.1000000000000000055511151231257827021181583404541015625.
+            // The 18th significant digit is 5 with more nonzero digits: round up.
             (0.1, 17, "0.10000000000000001"),
+            // 10^22 = 2384185791015625*2^22 is exactly representable; exponent 22 >= 3.
             (1e22, 3, "1e+22"),
+            // 2.675 = 107/40 - 1/(5*2^50), below midpoint 2.675: round to 2.67.
             (2.675, 3, "2.67"),
+            // 1.0005 = 2001/2000 - 31/(125*2^52), below midpoint: 1.000 -> 1.
             (1.0005, 4, "1"),
+            // 45.5 is an exact tie: even 46 wins.
             (45.5, 2, "46"),
+            // Exponent -3 is fixed; strip fractional zeros after rounding.
             (0.001, 3, "0.001"),
+            // Python spells positive infinity inf at every precision.
             (f64::INFINITY, 3, "inf"),
+            // Python spells NaN nan at every precision.
             (f64::NAN, 3, "nan"),
+            // The exact expansion of 3602879701896397/2^55 above terminates
+            // after 55 decimal places; precision 100 adds only zeros, which g strips.
             (
                 0.1,
                 100,
@@ -239,19 +297,34 @@ mod tests {
         // Python's f"{value:.{digits}f}", ties to the even of the exact
         // binary value.
         for (value, digits, written) in [
+            // 1/8 ties at two decimal places: even 12 wins.
             (0.125, 2, "0.12"),
+            // 3/8 ties at two decimal places: even 38 wins.
             (0.375, 2, "0.38"),
+            // 5/2 ties at zero decimal places: even 2 wins.
             (2.5, 0, "2"),
+            // 7/2 ties at zero decimal places: even 4 wins.
             (3.5, 0, "4"),
+            // 1.0005 = 2001/2000 - 31/(125*2^52), below the .0005 midpoint.
             (1.0005, 3, "1.000"),
+            // 2.675 = 107/40 - 1/(5*2^50), below the .005 midpoint.
             (2.675, 2, "2.67"),
+            // This literal lies in (15.2845,15.2855): three places give 15.285.
             (15.284999999999998, 3, "15.285"),
+            // Magnitude .0004 < .0005: round to zero, retaining the negative sign.
             (-0.0004, 3, "-0.000"),
+            // The fourth decimal digit 6 rounds 12.345 up to 12.346.
             (12.3456789, 3, "12.346"),
+            // The binary approximation is within half a binary ulp of .76,
+            // well inside (.755,.765): two places give .76.
             (0.76, 2, "0.76"),
+            // 10^22 = 2384185791015625*2^22 exactly; fixed notation appends three zeros.
             (1e22, 3, "10000000000000000000000.000"),
+            // Python spells infinity inf, without decimal places.
             (f64::INFINITY, 3, "inf"),
+            // Negative infinity keeps its minus sign, without decimal places.
             (f64::NEG_INFINITY, 2, "-inf"),
+            // Python spells NaN nan, without decimal places.
             (f64::NAN, 3, "nan"),
         ] {
             assert_eq!(format_fixed(value, digits), written, "{value:?}");
@@ -280,18 +353,38 @@ mod tests {
     fn integer_quotients_round_once_before_float_formatting() {
         // Python's `n / 1000` and `n / d`, correctly rounded where a
         // division of their floats rounds twice.
+        // -1500/1000 = -3/2 exactly.
         assert_eq!(true_divide(-1500, 1000), -1.5);
+        // 2345/1000 = 469/200, whose nearest binary64 is the literal 2.345.
         assert_eq!(true_divide(2345, 1000), 2.345);
-        assert_eq!(true_divide(0, 7), 0.0);
+        // Zero divided by a positive number is positive zero: exponent,
+        // fraction AND sign bits are zero. Float equality would accept -0.0.
+        assert_eq!(true_divide(0, 7).to_bits(), 0);
+        // (2^63-1)/1000 = 9223372036854775.807: spacing 2, nearest even integer 4776.
         assert_eq!(true_divide(i64::MAX, 1000), 9223372036854776.0);
+        // -2^63/1000 = -9223372036854775.808: spacing 2, nearest is -4776 at the tail.
         assert_eq!(true_divide(i64::MIN, 1000), -9223372036854776.0);
+        // At 2^53 spacing is 2: 2^53+1 ties to the even significand 2^52.
         assert_eq!(true_divide((1 << 53) + 1, 1), 9007199254740992.0);
+        // 2^53+3 ties to the even significand 2^52+2: value 2^53+4.
         assert_eq!(true_divide((1 << 53) + 3, 1), 9007199254740996.0);
+        // The exact quotient is 2^53+1.001, just above the midpoint: up to 2^53+2.
         assert_eq!(true_divide(9007199254740993001, 1000), 9007199254740994.0);
+        // The numerator is (2^53+1)*1000-1: quotient 2^53+0.999 is below
+        // the midpoint, so round DOWN to 2^53. Casting the numerator first
+        // instead rounds to 9007199254740993024 (ulp 1024), giving a
+        // quotient 2^53+1.024, which rounds UP to 2^53+2.
+        assert_eq!(true_divide(9007199254740992999, 1000), 9007199254740992.0);
+        // (2^63-1)/(-2^63) = -1+2^-63, nearer -1 than its neighbour (-1+2^-53).
         assert_eq!(true_divide(i64::MAX, i64::MIN), -1.0);
+        // 1/(-2^63) = -2^-63 exactly (the decimal literal encodes that power).
         assert_eq!(true_divide(1, i64::MIN), -1.0842021724855044e-19);
+        // At U=2^-114, 3/(2^63-1)/U = 3*2^51 + 3*2^51/(2^63-1);
+        // the remainder is below 1/2, so the result is 3*2^-63.
         assert_eq!(true_divide(3, i64::MAX), 3.2526065174565133e-19);
+        // 2^53/(2^63-1) = 2^-10/(1-2^-63), within half an ulp of 2^-10.
         assert_eq!(true_divide(1 << 53, i64::MAX), 0.0009765625);
+        // 3/(-2) = -3/2 exactly; the sign is the operands' XOR.
         assert_eq!(true_divide(3, -2), -1.5);
     }
 }
