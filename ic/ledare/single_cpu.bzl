@@ -1,4 +1,4 @@
-"""Register a serial Python action with a CPU budget."""
+"""The serial environment and action registration for a one-CPU budget."""
 
 load(":users.bzl", "USERS")
 
@@ -14,11 +14,15 @@ def _resources_1g(_os, _inputs):
 # a resource set as a function of its own, defined at the top level.
 _MEMORY = {512: _resources, 1024: _resources_1g}
 
-_ENV = {
+# Shared by serial actions, profiling binaries and their analysis tests.
+# .bazelrc's test environment and threads.py's runtime CAPS are separate
+# entry points that cannot load Starlark; keep their caps in sync with this.
+SINGLE_CPU_ENV = {
     "LEDARE_WORKERS": "1",
     "MKL_NUM_THREADS": "1",
     "OMP_NUM_THREADS": "1",
     "OPENBLAS_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
 }
 
 def single_cpu_action(ctx, runner, args, inputs, outputs, mnemonic, progress_message = "Measuring %{label}", env = {}, tools = [], use_default_shell_env = False, memory = 512):
@@ -26,7 +30,7 @@ def single_cpu_action(ctx, runner, args, inputs, outputs, mnemonic, progress_mes
 
     Args:
       ctx: The rule context.
-      runner: The Python executable's FilesToRunProvider.
+      runner: The executable's FilesToRunProvider.
       args: The runner's command-line arguments.
       inputs: Declared input Files in the target configuration.
       outputs: Declared output Files.
@@ -45,7 +49,7 @@ def single_cpu_action(ctx, runner, args, inputs, outputs, mnemonic, progress_mes
         larger of.
     """
     for name in env:
-        if name in _ENV:
+        if name in SINGLE_CPU_ENV:
             fail("single_cpu_action owns %s" % name)
     if memory not in _MEMORY:
         fail("single_cpu_action reserves 512 or 1024 MB, not %r" % memory)
@@ -55,7 +59,7 @@ def single_cpu_action(ctx, runner, args, inputs, outputs, mnemonic, progress_mes
         inputs = inputs,
         outputs = outputs,
         tools = tools,
-        env = dict(_ENV, **env),
+        env = dict(SINGLE_CPU_ENV, **env),
         use_default_shell_env = use_default_shell_env,
         resource_set = _MEMORY[memory],
         mnemonic = mnemonic,

@@ -2,7 +2,7 @@
 
 load("//ic/ledare:block_info.bzl", "LedareBlockInfo", "check_process")
 load("//ic/ledare:listing.bzl", "estimate_arguments", "planned_estimate_arguments")
-load("//ic/ledare:single_cpu.bzl", "single_cpu_action")
+load("//ic/ledare:single_cpu.bzl", "SINGLE_CPU_ENV", "single_cpu_action")
 load("//ic/ledare:users.bzl", "USERS")
 load("//ic/ledare/layout:layout.bzl", "LedareExtractionInfo", "LedareLayoutInfo", "extracted_netlist", "layout_process")
 
@@ -225,7 +225,7 @@ def _pool(ctx, *, runner, args, parameters_file, requirements_file, files, sched
                     tools = {"kernel": ctx.attr._kernel[DefaultInfo].files_to_run},
                     additional_inputs = {"models": depset([models])},
                     additional_params = {"model_root": models.path},
-                    env = {"LEDARE_WORKERS": "1", "MKL_NUM_THREADS": "1", "OMP_NUM_THREADS": "1", "OPENBLAS_NUM_THREADS": "1"},
+                    env = SINGLE_CPU_ENV,
                     resource_set = _resources,
                     mnemonic = "LedareSimulate",
                     implementation = _solve,

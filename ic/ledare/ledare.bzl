@@ -14,7 +14,7 @@ load("//ic/ledare/tables:tables.bzl", "ledare_table")
 load(":block_info.bzl", "LedareBlockInfo", "check_layout", "check_process")
 load(":dependency_test.bzl", "no_dependency_test")
 load(":listing.bzl", "CHECKS", "ESTIMATE_READERS", "LINE_BREAKS", "check_estimates", "check_guideline_listings", "check_listing", "check_transient_figures", "check_unsimulated", "estimate_arguments", "estimate_figure_arguments", "estimate_reason_arguments", "estimates_of", "estimates_planned", "estimates_read_by", "known_arguments", "known_child_arguments", "planned_estimate_arguments", "sweep_estimate_arguments", "transient_figure_arguments", "unchecked_arguments", "unfinished", "unsimulated_arguments", "unsimulated_words", _VOLTAGE_CAUSES = "VOLTAGE_CAUSES")
-load(":single_cpu.bzl", "single_cpu_action")
+load(":single_cpu.bzl", "SINGLE_CPU_ENV", "single_cpu_action")
 load(":users.bzl", "USERS")
 
 visibility(USERS)
@@ -2639,12 +2639,7 @@ def _layout_targets(name, block, pdk, unfinished = [], spec = True, unsimulated 
             "//ic/ledare/pdk:" + pdk + "_descriptor",
         ],
         # Profile under the same one-CPU budget as layout actions.
-        env = {
-            "LEDARE_WORKERS": "1",
-            "MKL_NUM_THREADS": "1",
-            "OMP_NUM_THREADS": "1",
-            "OPENBLAS_NUM_THREADS": "1",
-        },
+        env = SINGLE_CPU_ENV,
         tags = ["manual"],
         visibility = private,
     )

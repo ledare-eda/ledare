@@ -219,6 +219,7 @@ dependencies = [
  "buffa",
  "buffa-codegen",
  "buffa-descriptor",
+ "libc",
  "num-bigint",
  "num-integer",
  "num-rational",

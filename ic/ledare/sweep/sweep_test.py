@@ -12,6 +12,7 @@ import tempfile
 import unittest
 from collections.abc import Iterator, Mapping, Sequence
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from google.protobuf import text_format
@@ -68,6 +69,67 @@ from ic.ledare.units_pb2 import Length
 
 def _sweep(text: str) -> sweep_pb2.Sweep:
     return text_format.Parse(text, sweep_pb2.Sweep())
+
+
+class DefaultJobsTest(unittest.TestCase):
+    def test_jobs_fit_variants_cpus_and_three_quarters_of_available_memory(
+        self,
+    ) -> None:
+        # GiB: a variant needs 0.5 for itself plus 0.5 per simulation.
+        # Total memory is deliberately ample even when available memory isn't.
+        for cpus, variants, workers, available, expected in [
+            (32, 20, 1, 4, 3),
+            (32, 20, 3, 8, 3),
+            (8, 20, 2, 64, 4),
+            (32, 2, 1, 64, 2),
+            (None, 20, 1, 64, 1),
+            (2, 20, 4, 64, 1),
+            (32, 20, 1, 0, 1),
+            (32, 20, 1, 1, 1),
+            (32, 0, 1, 64, 1),
+        ]:
+            with (
+                self.subTest(
+                    cpus=cpus, variants=variants, workers=workers, available=available
+                ),
+                patch.object(sweep.os, "cpu_count", return_value=cpus),
+                patch.object(
+                    sweep.psutil,
+                    "virtual_memory",
+                    return_value=SimpleNamespace(
+                        total=128 * 2**30, available=available * 2**30
+                    ),
+                ),
+            ):
+                self.assertEqual(sweep.default_jobs(variants, workers), expected)
+
+    def test_memory_can_have_either_platforms_fields(self) -> None:
+        # psutil supplies available on both OSes. Neither Linux's cached nor
+        # Darwin's wired is the portable budget, nor is free alone.
+        for fields in ({"cached": 60 * 2**30}, {"wired": 60 * 2**30}):
+            with (
+                self.subTest(fields=fields),
+                patch.object(sweep.os, "cpu_count", return_value=32),
+                patch.object(
+                    sweep.psutil,
+                    "virtual_memory",
+                    return_value=SimpleNamespace(available=4 * 2**30, free=0, **fields),
+                ),
+            ):
+                self.assertEqual(sweep.default_jobs(20, 1), 3)
+
+    def test_unavailable_memory_serializes_the_sweep(self) -> None:
+        for error in (
+            OSError("no statistics"),
+            sweep.psutil.AccessDenied(),
+            NotImplementedError(),
+        ):
+            with (
+                self.subTest(error=error),
+                patch.object(sweep.os, "cpu_count", return_value=32),
+                patch.object(sweep.psutil, "virtual_memory", side_effect=error),
+            ):
+                self.assertEqual(sweep.default_jobs(20, 1), 1)
 
 
 class VariantsTest(unittest.TestCase):

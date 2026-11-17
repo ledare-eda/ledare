@@ -22,8 +22,13 @@ import sys
 from collections.abc import Sequence
 
 # The variables that hold BLAS and OpenMP to one thread, as .bazelrc's
-# `--test_env` and single_cpu.bzl's `_ENV` set them.
-CAPS = ("MKL_NUM_THREADS", "OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS")
+# `--test_env` and single_cpu.bzl's `SINGLE_CPU_ENV` set them.
+CAPS = (
+    "MKL_NUM_THREADS",
+    "OMP_NUM_THREADS",
+    "OPENBLAS_NUM_THREADS",
+    "VECLIB_MAXIMUM_THREADS",
+)
 
 # The libraries that start their threads as they load.
 _NUMERIC = ("numpy", "scipy")

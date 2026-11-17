@@ -9,8 +9,18 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
+#if defined(__APPLE__)
+#include <libproc.h>
+#endif
+
+#include <algorithm>
+#include <cerrno>
+#include <chrono>
+#include <csignal>
 #include <cstdint>
 #include <fstream>
+#include <functional>
+#include <iostream>
 #include <limits>
 #include <memory>
 #include <new>
@@ -21,6 +31,8 @@
 #include <vector>
 
 #include "absl/container/flat_hash_set.h"
+#include "absl/status/status.h"
+#include "absl/status/statusor.h"
 #include "google/protobuf/text_format.h"
 #include "gtest/gtest.h"
 #include "ortools/sat/cp_model.pb.h"
@@ -151,36 +163,204 @@ TEST(ReproducersTest, Issue5564PresolveKeepsAFeasibleModelFeasible) {
   }
 }
 
-// Solves `model` in a child process whose address space may grow by a
-// gibibyte at most, so that a version that creeps fails there rather than
-// taking the machine's memory: 0 where the solve is infeasible within a unit of
-// its work, 1 where it isn't, 2 where it ran out of memory.
-int InfeasibleWithinAUnit(const CpModelProto& model,
-                          const SatParameters& parameters) {
+struct Memory {
+  uint64_t address_space;
+  uint64_t resident;
+};
+
+absl::StatusOr<Memory> ProcessMemory(pid_t pid) {
+  if (pid <= 0) return absl::InvalidArgumentError("not a process id");
+#if defined(__APPLE__)
+  proc_taskinfo info = {};
+  const int size = static_cast<int>(sizeof(info));
+  if (proc_pidinfo(pid, PROC_PIDTASKINFO, 0, &info, size) != size) {
+    return absl::InternalError("proc_pidinfo could not read process memory");
+  }
+  return Memory{info.pti_virtual_size, info.pti_resident_size};
+#elif defined(__linux__)
+  uint64_t pages = 0;
+  uint64_t resident = 0;
+  std::ifstream statm("/proc/" + std::to_string(pid) + "/statm");
+  const auto page_size = sysconf(_SC_PAGESIZE);
+  if (!(statm >> pages >> resident) || page_size <= 0 || pages == 0 ||
+      pages > std::numeric_limits<uint64_t>::max() / page_size ||
+      resident > pages) {
+    return absl::InternalError("could not read process memory from statm");
+  }
+  return Memory{pages * page_size, resident * page_size};
+#else
+#error "The reproducer's memory guard needs a native process-memory API"
+#endif
+}
+
+#if defined(__linux__)
+absl::Status LimitAddressSpace(uint64_t most) {
+  rlimit limit = {};
+  if (getrlimit(RLIMIT_AS, &limit) != 0) {
+    return absl::ErrnoToStatus(errno, "getrlimit(RLIMIT_AS)");
+  }
+  // Keep any stricter inherited limit, and never raise a hard limit.
+  limit.rlim_cur = std::min(limit.rlim_cur, static_cast<rlim_t>(most));
+  limit.rlim_max = std::min(limit.rlim_max, limit.rlim_cur);
+  if (setrlimit(RLIMIT_AS, &limit) != 0) {
+    return absl::ErrnoToStatus(errno, "setrlimit(RLIMIT_AS)");
+  }
+  return absl::OkStatus();
+}
+#endif
+
+// Returns an exit status, with 2 for memory exhaustion. The parent watches
+// resident growth on both OSes: Darwin's older RLIMIT_AS implementations do
+// not enforce an allocation limit. Linux also retains the immediate address-
+// space cap. Sampling every 5 ms bounds the creep practically, not exactly;
+// neither the watchdog nor a failure to read memory can leave a child running.
+absl::StatusOr<int> GuardedChild(
+    const std::function<int()>& work, uint64_t growth,
+    bool limit_address_space = true,
+    std::chrono::milliseconds timeout = std::chrono::seconds(30),
+    const std::function<absl::StatusOr<Memory>(pid_t)>& memory =
+        ProcessMemory) {
+  const auto baseline = memory(getpid());
+  if (!baseline.ok()) return baseline.status();
+  if (growth > std::numeric_limits<uint64_t>::max() - baseline->address_space ||
+      growth > std::numeric_limits<uint64_t>::max() - baseline->resident) {
+    return absl::InvalidArgumentError("memory budget overflow");
+  }
   const pid_t pid = fork();
-  if (pid < 0) return -1;
+  if (pid < 0) return absl::ErrnoToStatus(errno, "fork");
   if (pid == 0) {
-    int64_t pages = 0;
-    std::ifstream statm("/proc/self/statm");
-    statm >> pages;
-    const rlim_t most =
-        static_cast<rlim_t>(pages * sysconf(_SC_PAGESIZE)) + (rlim_t{1} << 30);
-    const rlimit limit = {most, most};
-    setrlimit(RLIMIT_AS, &limit);
+#if defined(__linux__)
+    if (limit_address_space) {
+      const absl::Status limited =
+          LimitAddressSpace(baseline->address_space + growth);
+      if (!limited.ok()) {
+        std::cerr << limited << std::endl;
+        _exit(3);
+      }
+    }
+#else
+    (void)limit_address_space;
+#endif
     try {
-      const CpSolverResponse response =
-          operations_research::sat::SolveWithParameters(model, parameters);
-      _exit(response.status() == CpSolverStatus::INFEASIBLE &&
-                    response.deterministic_time() < 1
-                ? 0
-                : 1);
+      _exit(work());
     } catch (const std::bad_alloc&) {
       _exit(2);
     }
   }
+  // Keep the pid unreaped while inspecting it, so it cannot be reused.
+  const auto end = std::chrono::steady_clock::now() + timeout;
+  absl::Status stopped;
+  for (;;) {
+    int status = 0;
+    const pid_t waited = waitpid(pid, &status, WNOHANG);
+    if (waited < 0 && errno == EINTR) continue;
+    if (waited < 0) return absl::ErrnoToStatus(errno, "waitpid");
+    if (waited == pid) {
+      if (!WIFEXITED(status)) {
+        return absl::InternalError("guarded child died from a signal");
+      }
+      if (WEXITSTATUS(status) == 3) {
+        return absl::InternalError("could not install address-space limit");
+      }
+      return WEXITSTATUS(status);
+    }
+    const auto used = memory(pid);
+    if (!used.ok()) {
+      // proc_pidinfo may fail for a child that just exited. Inspect its
+      // exit status after reaping; a live unreadable child must be stopped.
+      stopped = used.status();
+    } else if (used->resident > baseline->resident + growth) {
+      stopped = absl::ResourceExhaustedError("resident-memory growth limit");
+    } else if (std::chrono::steady_clock::now() >= end) {
+      stopped =
+          absl::DeadlineExceededError("guarded child exceeded its deadline");
+    } else {
+      std::this_thread::sleep_for(std::chrono::milliseconds(5));
+      continue;
+    }
+    // A child that exits between the measurement and kill remains ours,
+    // and kill on its zombie is harmless; waitpid still reaps it below.
+    if (kill(pid, SIGKILL) != 0 && errno != ESRCH) {
+      return absl::ErrnoToStatus(errno, "kill");
+    }
+    pid_t reaped;
+    do {
+      reaped = waitpid(pid, &status, 0);
+    } while (reaped < 0 && errno == EINTR);
+    if (reaped != pid) return absl::ErrnoToStatus(errno, "reap guarded child");
+    if (!used.ok() && WIFEXITED(status) && WEXITSTATUS(status) != 3) {
+      return WEXITSTATUS(status);
+    }
+    if (absl::IsResourceExhausted(stopped)) return 2;
+    return stopped;
+  }
+}
+
+// The solver's correctness and work assertions run inside the memory guard.
+int InfeasibleWithinAUnit(const CpModelProto& model,
+                          const SatParameters& parameters) {
+  const auto result = GuardedChild(
+      [&] {
+        const CpSolverResponse response =
+            operations_research::sat::SolveWithParameters(model, parameters);
+        return response.status() == CpSolverStatus::INFEASIBLE &&
+                       response.deterministic_time() < 1
+                   ? 0
+                   : 1;
+      },
+      uint64_t{1} << 30);
+  EXPECT_TRUE(result.ok()) << result.status();
+  return result.value_or(-1);
+}
+
+TEST(ReproducersTest,
+     MemoryGuardStopsResidentGrowthWithoutAnAddressSpaceLimit) {
+  const auto result = GuardedChild(
+      [] {
+        // Volatile writes commit pages, rather than merely reserving virtual
+        // space, and keep them resident until the watchdog stops the child.
+        const std::unique_ptr<volatile char[]> bytes(
+            new volatile char[64 << 20]);
+        for (int i = 0; i < (64 << 20); ++i) bytes[i] = 1;
+        for (;;) pause();
+        return 0;
+      },
+      32 << 20, false);
+  ASSERT_TRUE(result.ok()) << result.status();
+  EXPECT_EQ(*result, 2);
+}
+
+TEST(ReproducersTest, MemoryGuardFailsClosedAndReapsWhenMeasurementFails) {
+  pid_t child = 0;
+  const auto result = GuardedChild(
+      [] {
+        for (;;) pause();
+        return 0;
+      },
+      32 << 20, false, std::chrono::seconds(30),
+      [&](pid_t pid) -> absl::StatusOr<Memory> {
+        if (pid == getpid()) return ProcessMemory(pid);
+        child = pid;
+        return absl::UnavailableError("test: cannot measure child");
+      });
+  EXPECT_TRUE(absl::IsUnavailable(result.status())) << result.status();
+  ASSERT_GT(child, 0);
   int status = 0;
-  if (waitpid(pid, &status, 0) != pid || !WIFEXITED(status)) return -1;
-  return WEXITSTATUS(status);
+  EXPECT_EQ(waitpid(child, &status, WNOHANG), -1);
+  EXPECT_EQ(errno, ECHILD);
+}
+
+TEST(ReproducersTest, MemoryGuardBoundsTimeAndKeepsExitStatus) {
+  const auto exited = GuardedChild([] { return 1; }, 32 << 20, false);
+  ASSERT_TRUE(exited.ok()) << exited.status();
+  EXPECT_EQ(*exited, 1);
+  const auto expired = GuardedChild(
+      [] {
+        for (;;) pause();
+        return 0;
+      },
+      32 << 20, false, std::chrono::milliseconds(50));
+  EXPECT_TRUE(absl::IsDeadlineExceeded(expired.status())) << expired.status();
 }
 
 // Three rows whose sum is 0 >= 4, which raise each other's lower bounds by 2

@@ -98,6 +98,7 @@ py_library(
         "//ic/ledare/spec:runner",
         "//ic/ledare/spec:spec_report_py_pb2",
         "//tools/python:protobuf",
+        "@pypi//psutil",
         "@rules_python//python/runfiles",
     ],
 )

@@ -3,6 +3,7 @@ load("@rules_python//python:py_test.bzl", "py_test")
 load("//ic/ledare:block_info_test.bzl", "block_info_test")
 load("//ic/ledare:layout_check_test.bzl", "check_arguments_test", "layout_action_test")
 load("//ic/ledare:ledare.bzl", "ledare_variant", "rules_for_tests", "simulation_schedule")
+load("//ic/ledare:single_cpu.bzl", "SINGLE_CPU_ENV")
 load("//ic/ledare/known_failure_test:known_failure_test.bzl", "fails_to_build_test")
 load("//ic/ledare/tables:tables.bzl", "rendered_table_test")
 load("//ic/ledare/variant_test:sized.bzl", "NOTHING_TO_READ")
@@ -107,12 +108,7 @@ layout_action_test(
 layout_action_test(
     name = "sized_wide_parameters_binary_test",
     arguments = ["--generator=ic.ledare.variant_test.sized:sized"],
-    environment = {
-        "LEDARE_WORKERS": "1",
-        "MKL_NUM_THREADS": "1",
-        "OMP_NUM_THREADS": "1",
-        "OPENBLAS_NUM_THREADS": "1",
-    },
+    environment = SINGLE_CPU_ENV,
     executable = "ic/ledare/variant_test/sized_parameters_encoder",
     inputs = {"--parameters-file": "ic/ledare/variant_test/elsewhere/sized_wide_gf180mcuD_parameters.txtpb"},
     mnemonic = "LedareBinaryParameters",
@@ -127,12 +123,7 @@ layout_action_test(
         "--pdk=gf180mcuD",
         "--block=//ic/ledare/variant_test/elsewhere:sized_wide",
     ],
-    environment = {
-        "LEDARE_WORKERS": "1",
-        "MKL_NUM_THREADS": "1",
-        "OMP_NUM_THREADS": "1",
-        "OPENBLAS_NUM_THREADS": "1",
-    },
+    environment = SINGLE_CPU_ENV,
     executable = "ic/ledare/variant_test/sized_circuit_writer",
     inputs = {"--parameters-file": "ic/ledare/variant_test/elsewhere/sized_wide_gf180mcuD_parameters.txtpb"},
     mnemonic = "LedareSchematicCircuit",

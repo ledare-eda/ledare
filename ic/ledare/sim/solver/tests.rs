@@ -409,10 +409,30 @@ fn a_simulation_past_its_deadline_is_killed_and_fails() {
         Error::Timeout("ngspice exceeded its 1 second timeout:\nstarted".to_string())
     );
     assert!(started.elapsed() < Duration::from_secs(30));
-    let pid = fs::read_to_string(directory.join("pid")).unwrap();
-    // The process is gone: no /proc entry, or a zombie's at most.
-    let status = fs::read_to_string(format!("/proc/{}/status", pid.trim())).unwrap_or_default();
-    assert!(!status.contains("State:\tS"), "{status}");
+    let pid: libc::pid_t = fs::read_to_string(directory.join("pid"))
+        .unwrap()
+        .trim()
+        .parse()
+        .unwrap();
+    assert!(pid > 0);
+    // A live child gives 0 to WNOHANG; an unreaped zombie gives its pid.
+    // Only ECHILD proves that the kernel has already waited for this child.
+    let mut status = 0;
+    // SAFETY: pid names one process, and status is a valid output pointer.
+    assert_eq!(
+        unsafe { libc::waitpid(pid, &mut status, libc::WNOHANG) },
+        -1
+    );
+    assert_eq!(
+        io::Error::last_os_error().raw_os_error(),
+        Some(libc::ECHILD)
+    );
+    // ECHILD alone also describes a child that was reparented while alive.
+    // Signal 0 sends no signal and must find no such process, including a
+    // zombie. Unexpected errors (such as EPERM) fail rather than pass.
+    // SAFETY: pid is positive, and signal 0 only probes its existence.
+    assert_eq!(unsafe { libc::kill(pid, 0) }, -1);
+    assert_eq!(io::Error::last_os_error().raw_os_error(), Some(libc::ESRCH));
     fs::remove_dir_all(&directory).unwrap();
 }
 
