@@ -45,12 +45,14 @@ factor that isn't an integer in decimal, as `str` writes it; a row whose
 axes or edges aren't what its terms give (`metric.Row.axes`, `Row.edges`,
 cached properties that the message holds for its readers); a drawing's kept
 statement that is no spacing, width or statement of the same metal, or an
-order chosen or found that is no order; a failure whose kind, or an
-unproven's lacking, or a work limit's limit, is unset; a work limit whose
+order chosen or found that is no order; a relation of a pair ruled out
+whose order or conflict is unset; a failure whose kind, or an unproven's
+lacking, or a work limit's limit, is unset; a work limit whose
 `out_of_budget` gainsays its limit, which picks its class; a conflict's
 failure that holds neither its kind nor a conflict, which its text would
 read; a program's result that names no limits; a conflict whose text can't
-be written, a failure's that its text describes or a room's that a text
+be written, a failure's that its text describes, each of an unproven's pair
+ruled out, or a room's that a text
 describes (`_check_text`): its factors' excess past a float's range in um,
 or a choice's binary that it numbers without its option's number; and an
 unanchored's points that aren't what its names give (`metric.point_of`).
@@ -145,6 +147,8 @@ from ic.ledare.layout.routing.lowering.results import (
     Found,
     Lack,
     Limits,
+    Ruled,
+    RuledOut,
     Unproven,
     band_unheld,
     every_way,
@@ -1069,20 +1073,55 @@ def _discovery_message(discovery: Discovery) -> lowering_pb2.Discovery:
         if found.clusters is not None:
             present(passed.clusters, _clusters_message(found.clusters))
         if found.candidates is not None:
-            forced, pairs = found.candidates
+            c = found.candidates
             present(
                 passed.candidates,
                 lowering_pb2.Candidates(
-                    forced=[graph_messages.order_message(o) for o in forced],
+                    forced=[graph_messages.order_message(o) for o in c.forced],
                     pairs=[
                         lowering_pb2.Relations(
                             relations=[graph_messages.order_message(o) for o in p]
                         )
-                        for p in pairs
+                        for p in c.pairs
                     ],
+                    ruled_out=[_ruled_out_message(r) for r in c.ruled_out],
                 ),
             )
     return message
+
+
+def _ruled_out_message(ruled_out: RuledOut) -> lowering_pb2.RuledOut:
+    return lowering_pb2.RuledOut(
+        items=ruled_out.items,
+        relations=[
+            lowering_pb2.Ruled(
+                order=graph_messages.order_message(r.order),
+                conflict=_conflict_message(r.conflict),
+            )
+            for r in ruled_out.relations
+        ],
+    )
+
+
+def _ruled_out_of(
+    message: lowering_pb2.RuledOut, field: str, text: bool = False
+) -> RuledOut:
+    """A pair whose every relation the differences ruled out: refused where
+    a relation's order or its conflict is unset, or where the order's or
+    the conflict's own conversion refuses it; and where an error's text
+    says it (``text``), a conflict whose text can't be written
+    (`_check_text`)."""
+    relations: list[Ruled] = []
+    for i, r in enumerate(message.relations):
+        at = f"{field}.relations[{i}]"
+        required(r, "order", at)
+        order = graph_messages.order_of_message(r.order, f"{at}.order")
+        required(r, "conflict", at)
+        conflict = _conflict_of(r.conflict, f"{at}.conflict")
+        if text:
+            _check_text(conflict, f"{at}.conflict")
+        relations.append(Ruled(order, conflict))
+    return RuledOut(tuple(message.items), tuple(relations))
 
 
 def _discovery_of(message: lowering_pb2.Discovery, field: str) -> Discovery:
@@ -1101,11 +1140,15 @@ def _found_of(message: lowering_pb2.Found, field: str) -> Found:
     candidates: Candidates | None = None
     if message.HasField("candidates"):
         given = message.candidates
-        candidates = (
+        candidates = Candidates(
             _orders_of(given.forced, f"{field}.candidates.forced"),
             tuple(
                 _orders_of(p.relations, f"{field}.candidates.pairs[{i}].relations")
                 for i, p in enumerate(given.pairs)
+            ),
+            tuple(
+                _ruled_out_of(r, f"{field}.candidates.ruled_out[{i}]")
+                for i, r in enumerate(given.ruled_out)
             ),
         )
     return Found(clusters=clusters, candidates=candidates)
@@ -1723,11 +1766,14 @@ def _unproven_message(error: Unproven) -> lowering_pb2.Unproven:
                 second_layer=k.second_layer,
                 first_fill=k.first_fill,
                 second_fill=k.second_fill,
+                ruled_out=k.ruled_out,
             )
             for k in error.lacks
         ],
         others=error.others,
     )
+    if error.ruled_out is not None:
+        present(message.ruled_out, _ruled_out_message(error.ruled_out))
     lacking = error.lacking
     if isinstance(lacking, Corner):
         corner = lowering_pb2.Corner(
@@ -1826,7 +1872,11 @@ def _unproven_of(message: lowering_pb2.Unproven, field: str) -> Unproven:
             k.second_layer,
             k.first_fill,
             k.second_fill,
+            k.ruled_out,
         )
         for k in message.lacks
     )
-    return Unproven(lacking, lacks, message.others)
+    ruled_out = None
+    if message.HasField("ruled_out"):
+        ruled_out = _ruled_out_of(message.ruled_out, f"{field}.ruled_out", text=True)
+    return Unproven(lacking, lacks, message.others, ruled_out)

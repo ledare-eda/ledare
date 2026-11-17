@@ -1295,6 +1295,7 @@ fn named_lack(first: &str, layer: &str, second: &str) -> Lack {
         second_layer: layer.into(),
         first_fill: String::new(),
         second_fill: String::new(),
+        ruled_out: false,
     }
 }
 

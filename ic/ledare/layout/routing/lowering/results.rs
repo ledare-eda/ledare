@@ -2,7 +2,9 @@
 //! carries, the arrays' rule's selection (`Clusters`, `Before`), a choice
 //! of vias' cuts (`CutChoice`), the shapes that cross a matched band
 //! (`Crossing`, `Band`) and what the discovery problem found (`Discovery`,
-//! `Found`, `Candidates`), with an option's way and a choice's every way
+//! `Found`, `Candidates`), the pairs among the candidates whose every
+//! relation the differences rule out (`RuledOut`, `Ruled`, `ruled_pair`),
+//! with an option's way and a choice's every way
 //! (`way`, `CutChoice::every_way`), which the drawing reads of a choice; a
 //! lowering solved with every via one cut, before it draws (`FirstPass`);
 //! the room between native rows that a failed request's constraints need
@@ -250,8 +252,53 @@ pub fn band_unheld<'a>(crossings: impl IntoIterator<Item = &'a Crossing>) -> Opt
 
 /// The orders' candidates of a pass that completes the orders that the
 /// graph leaves open (`Candidates`): those of one relation, forced, and
-/// those of more, each with its relations, as found.
-pub type Candidates = (Vec<SpatialOrder>, Vec<Vec<SpatialOrder>>);
+/// those of more, each with its relations, as found; and those whose every
+/// relation the differences rule out before the solve, which no completed
+/// order can keep apart, in the graph's order (`ruled_out`).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Candidates {
+    pub forced: Vec<SpatialOrder>,
+    pub pairs: Vec<Vec<SpatialOrder>>,
+    pub ruled_out: Vec<RuledOut>,
+}
+
+/// A relation that the differences rule out before the solve (`Ruled`):
+/// the order, and the rows that rule it out (`conflict`), its difference
+/// that can't hold first and then the longest path of differences back,
+/// each taken once, adding up to 0 >= its excess, which is positive.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Ruled {
+    pub order: SpatialOrder,
+    pub conflict: Conflict,
+}
+
+/// A pair of objects whose every relation the differences rule out before
+/// the solve (`RuledOut`, open_orders.rs's `open_orders`): its two objects
+/// as the candidates read them, a straight run of several segments by its
+/// first, as the proof names its footprint, the earlier in the graph's
+/// order first; and each relation that the completion offers, in that
+/// order, with the rows that rule it out on all the layers that it names
+/// together. A completed order can't keep the two apart, but an order of
+/// fewer layers may, and the separation proof may still: it reads each
+/// pair of their shapes, where an order holds all of an object's shapes on
+/// its layers together, and the solve's other rows, where the differences
+/// are only some of them (decisions/authored_routing.md, "A picture's
+/// layout completes its orders in the lowering's solve, ...").
+#[derive(Clone, Debug, PartialEq)]
+pub struct RuledOut {
+    pub items: Vec<String>,
+    pub relations: Vec<Ruled>,
+}
+
+/// The pair of `ruled` whose two objects are `first` and `second`, either
+/// way round, as the proof names the objects of two shapes that it lacks
+/// apart (`ruled_pair`); None where none is.
+pub fn ruled_pair<'a>(ruled: &'a [RuledOut], first: &str, second: &str) -> Option<&'a RuledOut> {
+    ruled.iter().find(|r| match &r.items[..] {
+        [a, b] => (a == first && b == second) || (a == second && b == first),
+        _ => false,
+    })
+}
 
 /// What one pass of a lowering found in its discovery problem (`Found`):
 /// the arrays' rule's selection, None in a pass that selects none; and the

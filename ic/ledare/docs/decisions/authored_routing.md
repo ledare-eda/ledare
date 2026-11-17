@@ -700,7 +700,17 @@ were made stay text.** As records:
 - a constraint error's kind, the constraint's reason where it has no conflict,
   its lead and a client's notes;
 - what the proof lacks between two shapes (`Corner`, `Unfilled`, `Unseparated`),
-  and how many more pairs lack one;
+  and how many more pairs lack one; and where the first pair's objects are a
+  pair whose every relation the differences ruled out before the solve, that
+  pair, each relation with the rows that rule it out, a conflict of its own
+  (`Unproven.ruled_out`), which failures.py says in place of the advice to add
+  an order, each conflict's own `describe` led by its relation, after "no order
+  can keep them apart: every relation contradicts the differences:" where each
+  relation names the lacking shapes' layer alone (or, of shapes on two layers,
+  every layer), and else after "no relation keeps them apart on all the layers
+  that it names together: each contradicts the differences there:", with the
+  advice to state an order of the shapes' layer alone, which they don't rule out
+  ("A picture's layout completes its orders in the lowering's solve, ...");
 - why a room's gaps couldn't be determined or the room found;
 - a work limit's pass, the level or the query whose solve met a solve's limit,
   the limit that it met at its value, and what each kind of the metric's calls
@@ -4386,43 +4396,79 @@ differences before the solve drop those that they rule out; a pair left one, or
 one that holds wherever the coordinates stand, gets that order, stated; one left
 several is a choice of the solve's, a disjunction of its orders
 (`open_orders::open_orders`); one left none stays the proof's, which refuses a
-drawn layout that stands its two shapes nearer than their space (`Unproven`). A
-choice's tie takes by line first, then left to right, by line the earlier of the
-two in the graph's order above the later first, left to right the earlier left
-of the later first ("The lowering's objective is lexicographic: ..."). That
-sense follows a picture's drawing more often than its opposite, as the expansion
-adds its objects kind by kind, each kind in reading order: of the IR's rule's
-672 choices in the decide passes of the 55 block layouts that lower, the earlier
-of the two stands above the later in 372 of the 559 that the picture draws on
-different lines, and left of it in 242 of the 449 drawn in different columns, so
-that the tie's first relation goes against the drawing in 187 by line and 207
-across, where the opposite senses would in 372 and 242. Each choice is held
-alike with its images under the graph's correspondences, relation by relation,
-each by its sense under the transform: a mirror about x reverses an order left
-to right, one about y an order by line, a half turn both. A client narrows the
-rule with statements, by the objects' names: an order
-(`order(first, second, relation)`, routing.md, "The lowering's choices and their
-statements"), which the solve holds at that side, the open orders found without
-it ("The lowering's input, the IR and the statements, ..."); and of a pair, the
-relations that the completion may take and the one that the client prefers,
-which the objective counts the solve for not taking. A relation that a client
-prefers for a pair it prefers for the pair's images too, each by its sense under
-the transform; statements whose preferences so disagree, as a pair (a, b) and
-its image (c, d) under a mirror about x that each prefer their first object
-left, are refused, naming the pairs; and a pair and its images, one choice,
-count once ("The lowering's objective is lexicographic: ..."). So the objective
-is the same whichever of them an implementation takes for the choice, and a
-preference that the solve can't follow with its images is an error, not one
-silently lost. A picture states nothing of the completion. What its drawing
-binds it states already, as the expansion's orders: each item and the next on a
-line, an item and each that faces it on the nearest line above, a row and the
-nearest item beyond each of its brackets ("A picture's item faces every item
-that faces it on the nearest line above it", "A row is ordered against the
-nearest item beyond each of its brackets, ..."). An author who means a relation
-that the picture leaves open states an `order`. Authored routing in Python
-completes alike, by the same rule: its orders narrow the solve's choices, as a
-stick diagram's do ("A diagram's orders narrow the lowering's choices and never
-keep a layout legal; ..."), and a pair that it doesn't order gets the
+drawn layout that stands its two shapes nearer than their space (`Unproven`).
+Such a pair, and a forced one whose relation is ruled out, is reported, not
+dropped: each pass that completes reports it in its discovery's candidates
+(`Candidates.ruled_out`), by its two objects as the candidates read them, each
+relation with the rows that rule it out, its difference and then the longest
+path of differences back, which add up to 0 >= their excess as a conflict's rows
+do (`open_orders::ruling`); and where the proof then lacks the pair, its
+Unproven carries it, with those rows, in place of asking for an order
+(`Unproven.ruled_out`, `Lack.ruled_out`), the draw pass reading the pairs that
+the decide pass ruled out, which a decision's discovery carries to a drawing
+request. The rows rule out each relation on all the layers that it names
+together, so the Unproven says what they prove: that no order can keep the two
+apart where each relation names the lacking shapes' layer alone, or, of shapes
+on two layers, every layer, as any order that would keep those shapes apart
+holds at least as much; and otherwise that no relation keeps them apart on all
+its layers together, an order of the shapes' layer alone, which holds less, not
+ruled out, which it says to state (failures.py's `unproven`): two single-cut
+vias of m1 to m3, whose m2 pads the proof lacks apart, have relations of m1, m2
+and m3, which their m1 and m3 pads rule out, and draw once the order of them on
+m2 alone is stated. A pair that a drawing request's decision gives, whose
+decoding reads no text of it, is refused where its Unproven would carry it if
+its text can't be written, as a conflict's is where its error is made
+(`metric::Error::of`), so that the program writes no failure that its reader
+refuses. The paths are found only for a pair that none of its relations is left
+of, where two of a pair's four relations ruled out is common and needs none. The
+lowering doesn't fail at the completion: the proof reads each pair of the two
+objects' shapes on its own, and every row of the solve where the differences are
+only some of them, so it may hold apart what no order can, as a column held on a
+mirror's axis between two boxes of one object, which no order of the two keeps
+apart, as an order keeps the column from the object's whole box. *Rejected:*
+dropping the pair silently (the proof then asks for an order that no order can
+follow: on the Miller OTA's stick diagram, a strap that crossed its own net's
+via stack without joining it was reported as a segment against the strap's via,
+two steps from the cause, with the advice to add an order); saying that no order
+can keep the two apart of every such pair (an order of fewer layers may, as the
+two vias' on m2 do); refusing the request where the completion rules a pair out
+(the proof may still hold it apart); a path for every relation ruled out (most
+pairs keep a relation). A choice's tie takes by line first, then left to right,
+by line the earlier of the two in the graph's order above the later first, left
+to right the earlier left of the later first ("The lowering's objective is
+lexicographic: ..."). That sense follows a picture's drawing more often than its
+opposite, as the expansion adds its objects kind by kind, each kind in reading
+order: of the IR's rule's 672 choices in the decide passes of the 55 block
+layouts that lower, the earlier of the two stands above the later in 372 of the
+559 that the picture draws on different lines, and left of it in 242 of the 449
+drawn in different columns, so that the tie's first relation goes against the
+drawing in 187 by line and 207 across, where the opposite senses would in 372
+and 242. Each choice is held alike with its images under the graph's
+correspondences, relation by relation, each by its sense under the transform: a
+mirror about x reverses an order left to right, one about y an order by line, a
+half turn both. A client narrows the rule with statements, by the objects'
+names: an order (`order(first, second, relation)`, routing.md, "The lowering's
+choices and their statements"), which the solve holds at that side, the open
+orders found without it ("The lowering's input, the IR and the statements,
+..."); and of a pair, the relations that the completion may take and the one
+that the client prefers, which the objective counts the solve for not taking. A
+relation that a client prefers for a pair it prefers for the pair's images too,
+each by its sense under the transform; statements whose preferences so disagree,
+as a pair (a, b) and its image (c, d) under a mirror about x that each prefer
+their first object left, are refused, naming the pairs; and a pair and its
+images, one choice, count once ("The lowering's objective is lexicographic:
+..."). So the objective is the same whichever of them an implementation takes
+for the choice, and a preference that the solve can't follow with its images is
+an error, not one silently lost. A picture states nothing of the completion.
+What its drawing binds it states already, as the expansion's orders: each item
+and the next on a line, an item and each that faces it on the nearest line
+above, a row and the nearest item beyond each of its brackets ("A picture's item
+faces every item that faces it on the nearest line above it", "A row is ordered
+against the nearest item beyond each of its brackets, ..."). An author who means
+a relation that the picture leaves open states an `order`. Authored routing in
+Python completes alike, by the same rule: its orders narrow the solve's choices,
+as a stick diagram's do ("A diagram's orders narrow the lowering's choices and
+never keep a layout legal; ..."), and a pair that it doesn't order gets the
 completion's relations where the proof lacks it apart. So the lowering reads no
 line, column or frame, no client is held to another's rule, and none states a
 relation for each pair of its objects. The orders that the expansion states, and
@@ -4568,7 +4614,10 @@ last; and only where a whole run's image is a whole run, each of its segments
 the image of one of the other's and each of the other's the image of one of its
 (`order_terms`). A completed order keeps its items' own shapes apart
 (`SpatialOrder.own`); the proof checks a wire's ends' pads on their own,
-refusing a drawing where a pair lacks a separation (`Unproven`). An `order` that
+refusing a drawing where a pair lacks a separation (`Unproven`). A pair whose
+every relation the differences rule out is reported by the run's first segment,
+as the proof names the run's footprint, though a relation along the run names
+its last, so that the proof's lack of the run finds the pair. An `order` that
 pins a completed one is held by it in the draw pass too (`held_orders`), so that
 pinning it draws the same cell, and a pair's relation, chosen or not, is found
 by any of its relations' names (`holding_orders`). On gf180mcuD, the StrongARM's

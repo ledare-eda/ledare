@@ -4,20 +4,21 @@
 //! (decisions/authored_routing.md, "A lowering's failure holds as records
 //! what its passes composed as words, ..."): a ConstraintError
 //! (`ConstraintFailure`), the metric's Unanchored and BoxDependent, an
-//! Unproven with what it lacks (`Lacking`, `Lack`), a work limit or the
-//! budget run out, with its pass, what met which limit and what the calls
-//! spent (the crate `work`'s `Pass` and `Limited`), and the failures that
-//! stay text, refused or invalid, by their class. The caller's side renders
-//! the text of a failure from its fields (failures.py, and metric.py's
-//! `describe` of a conflict and of a room), and the lowering writes none of
-//! it; the crate `messages` decodes a failure from its message and writes
-//! it (`encoding`).
+//! Unproven with what it lacks (`Lacking`, `Lack`) and the pair ruled out
+//! that its first lack's objects are (`results::RuledOut`), a work limit or
+//! the budget run out, with its pass, what met which limit and what the
+//! calls spent (the crate `work`'s `Pass` and `Limited`), and the failures
+//! that stay text, refused or invalid, by their class. The caller's side
+//! renders the text of a failure from its fields (failures.py, and
+//! metric.py's `describe` of a conflict and of a room), and the lowering
+//! writes none of it; the crate `messages` decodes a failure from its
+//! message and writes it (`encoding`).
 
 use std::collections::BTreeSet;
 
 use conflicts::{Conflict, Held};
 use graph_rust_proto::ledare::routing::SpatialOrder;
-use results::Crossing;
+use results::{Crossing, RuledOut};
 use work::{Limited, Pass};
 
 /// What a conflict leads with (failures.py's `Lead`): the default, or
@@ -129,7 +130,10 @@ pub enum Lacking {
     Unseparated(Unseparated),
 }
 
-/// Two shapes that the separation proof lacks apart (results.py's `Lack`).
+/// Two shapes that the separation proof lacks apart (results.py's `Lack`),
+/// and whether their objects are a pair whose every relation the
+/// differences ruled out before the solve (`ruled_out`), which no
+/// completed order can keep apart.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Lack {
     pub first: String,
@@ -138,16 +142,21 @@ pub struct Lack {
     pub second_layer: String,
     pub first_fill: String,
     pub second_fill: String,
+    pub ruled_out: bool,
 }
 
 /// Every separation that one lowering's proof lacks (results.py's
 /// `Unproven`): what it lacks of the first pair, every lack in the graph's
-/// order, and how many more pairs lack one.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// order, how many more pairs lack one, and where the first pair's objects
+/// are a pair whose every relation the differences ruled out, that pair
+/// with the rows that rule out each relation, which failures.py says in
+/// place of the advice to add an order.
+#[derive(Clone, Debug, PartialEq)]
 pub struct Unproven {
     pub lacking: Lacking,
     pub lacks: Vec<Lack>,
     pub others: i64,
+    pub ruled_out: Option<RuledOut>,
 }
 
 /// The class of a refusal that stays text (`Refused.kind`): a LayoutError

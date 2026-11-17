@@ -744,7 +744,13 @@ the loop did, and its goldens move with it.
     it, the limit at its value and each kind of the metric's calls of CP-SAT
     with their calls and units (lowering.proto's `WorkLimit`;
     decisions/authored_routing.md, "Budget the metric solve's work in CP-SAT's
-    deterministic time and its conflicts, ...").
+    deterministic time and its conflicts, ..."). The lowering reports each pair
+    whose every relation the differences rule out before the solve, each
+    relation with the rows that rule it out, in each completing pass's discovery
+    and, where the proof then lacks the pair, in its Unproven, which says what
+    those rows rule out in place of asking for an order
+    (decisions/authored_routing.md, "A picture's layout completes its orders in
+    the lowering's solve, ...").
 
 07. **The lockfile, only if a block needs it:** its format (textproto), the
     search, the update, the check that it still works. Steps 1 to 6 are built

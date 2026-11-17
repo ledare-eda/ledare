@@ -32,7 +32,7 @@ import unittest
 from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 from unittest import mock
 
 from google.protobuf import text_format
@@ -78,12 +78,15 @@ from ic.ledare.layout.routing.lowering.metric import (
 from ic.ledare.layout.routing.lowering.request import RoomRequest
 from ic.ledare.layout.routing.lowering.results import (
     Band,
+    Candidates,
     Crossing,
     Discovery,
     Drawn,
     Found,
     Lack,
     Limits,
+    Ruled,
+    RuledOut,
     Unproven,
 )
 from ic.ledare.layout.routing.orders import SpatialOrder
@@ -223,12 +226,52 @@ class ResultsMessagesTest(unittest.TestCase):
             vias_found=frozenset({"v", "u"}),
             named_cuts=(NamedCut("v", cut),),
             orders_found=(Ordered("q", "p", "above"),),
-            discovery=Discovery((("u", "v"),), (Found(candidates=((), ())),)),
+            discovery=Discovery((("u", "v"),), (Found(candidates=Candidates()),)),
         )
         self.assert_both_ways(drawn, messages.drawn_of_message)
         message = messages.message_of(drawn)
         self.assertEqual(list(message.vias_found), ["u", "v"])
         self.assertEqual(message.shapes[0].shape.source, cell_pb2.Shape.GENERATED)
+
+    def test_a_discoverys_pairs_ruled_out_go_both_ways(self) -> None:
+        # A drawing whose decide pass's discovery reports a pair ruled out,
+        # the two of its relations each with its own rows: back to an equal
+        # record and the same message.
+        def relation(
+            direction: Literal["left_to_right", "bottom_to_top"],
+            items: tuple[str, ...],
+            lower: int,
+        ) -> Ruled:
+            """``items`` towards ``direction``, ruled out by a row that
+            needs 0 >= ``lower`` steps."""
+            return Ruled(
+                SpatialOrder(direction, items, own=True),
+                Conflict((Row((), lower, None, "never"),), 5, (1,), 3),
+            )
+
+        candidates = Candidates(
+            ruled_out=(
+                RuledOut(
+                    ("u", "v"),
+                    (
+                        relation("bottom_to_top", ("v", "u"), 1),
+                        relation("left_to_right", ("u", "v"), 2),
+                    ),
+                ),
+            )
+        )
+        drawn = Drawn(
+            points=(),
+            shapes=(),
+            constraints=0,
+            discovery=Discovery(passes=(Found(candidates=candidates),)),
+        )
+        self.assert_both_ways(drawn, messages.drawn_of_message)
+        (found,) = messages.message_of(drawn).discovery.passes
+        self.assertEqual(
+            [r.conflict.rows[0].lower for r in found.candidates.ruled_out[0].relations],
+            [1, 2],
+        )
 
     def test_a_failed_lowerings_room_request_and_room_go_both_ways(self) -> None:
         layout, native = _placed()
@@ -774,6 +817,56 @@ class FailureMessagesTest(unittest.TestCase):
                 other = WorkLimit if limit is budget else OutOfBudget
                 with self.assertRaisesRegex(TypeError, f"^a {other.__name__} of a"):
                     other("decide", "", limit, ())
+
+    def test_an_unproven_pair_ruled_out_is_raised_again(self) -> None:
+        # The first lack's objects, h and g, a pair whose every relation
+        # the differences ruled out: h left of g, by g.x - h.x >= 4 steps
+        # and h.x - g.x >= -2, which add up to 0 >= 2 steps, 10 nm; its
+        # lack marked so, the other not. Raised again with its pair and its
+        # marks, and its text, which says the rows rather than asking for
+        # an order; one without the pair asks for one, its lacks unmarked.
+        conflict = Conflict(
+            (
+                Row((("g.x", 1), ("h.x", -1)), 4, None, "h left of g", ("h", "g")),
+                Row((("h.x", 1), ("g.x", -1)), -2, None, "g at most 10 nm right"),
+            ),
+            5,
+            (1, 1),
+            7,
+        )
+        ruled = RuledOut(
+            ("h", "g"),
+            (
+                Ruled(
+                    SpatialOrder("left_to_right", ("h", "g"), layers=("m1",), own=True),
+                    conflict,
+                ),
+            ),
+        )
+        lacks = (
+            Lack("h", "m1", "g", "m1", ruled_out=True),
+            Lack("h", "m1", "f", "m1"),
+        )
+        lacking = Unseparated("h", "m1", "n", "g", "m1", "k")
+        message = self.assert_raised_again(Unproven(lacking, lacks, 1, ruled))
+        self.assertEqual([k.ruled_out for k in message.unproven.lacks], [True, False])
+        again = messages.error_of_message(message)
+        assert isinstance(again, Unproven)
+        self.assertEqual(again.ruled_out, ruled)
+        self.assertEqual(
+            str(again),
+            "h (m1, n) and g (m1, k) lack a proven separation; no order can keep "
+            "them apart: every relation contradicts the differences:\n"
+            "  h left of g on m1: these 2 can't all hold, as they add up to 0 >= "
+            "0.01 um:\n"
+            "    h left of g: g.x >= h.x + 0.02 um\n"
+            "    g at most 10 nm right: h.x >= g.x - 0.01 um\n"
+            "Change what these rows state, or the explicit path. No detour was "
+            "chosen. (1 more pair lacks one too)",
+        )
+        message = self.assert_raised_again(Unproven(lacking, lacks[1:]))
+        self.assertFalse(message.unproven.HasField("ruled_out"))
+        self.assertIn("add a spatial order", str(messages.error_of_message(message)))
 
     def test_the_failures_that_stay_text_are_raised_again(self) -> None:
         for error, failure in (

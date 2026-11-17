@@ -26,9 +26,11 @@
 //! whose limit is unset, or whose `out_of_budget` gainsays it; a conflict's
 //! factors that aren't one for each row, or a factor that isn't an integer
 //! in decimal, as `str` writes it; a row whose axes or edges aren't what
-//! its terms give; and a drawing's kept statement that is no spacing, width
-//! or statement of the same metal, or an order chosen or found that is no
-//! order. The PDK's descriptor, the module, the graph and the orders are
+//! its terms give; a drawing's kept statement that is no spacing, width or
+//! statement of the same metal, or an order chosen or found that is no
+//! order; and a relation of a pair ruled out whose order or conflict is
+//! unset, or, of an unproven's, whose conflict's text can't be written.
+//! The PDK's descriptor, the module, the graph and the orders are
 //! copies of their messages. The results' way to their messages, as
 //! messages.py's `message_of` and `failure_of` write them, is the module
 //! `encoding`.
@@ -65,7 +67,7 @@ use python_format::repr;
 use request::{Circuit, Drawing, Edge, Placed, Request, RoomRequest, Rule};
 use results::{
     Band, Before, Candidates, Clusters, Crossing, CutChoice, Decision, Discovery, Drawn, Found,
-    FrameGap, Kept, Room, RowGap, Undetermined, Way, way,
+    FrameGap, Kept, Room, RowGap, Ruled, RuledOut, Undetermined, Way, way,
 };
 use shapes::{NamedCut, Shape};
 use statements::Stated;
@@ -666,9 +668,9 @@ fn found_of(message: &lowering::Found, field: &str) -> Result<Found, String> {
         None => None,
     };
     let candidates: Option<Candidates> = match message.candidates.as_option() {
-        Some(given) => Some((
-            orders_of(&given.forced, &format!("{field}.candidates.forced"))?,
-            given
+        Some(given) => Some(Candidates {
+            forced: orders_of(&given.forced, &format!("{field}.candidates.forced"))?,
+            pairs: given
                 .pairs
                 .iter()
                 .enumerate()
@@ -679,12 +681,45 @@ fn found_of(message: &lowering::Found, field: &str) -> Result<Found, String> {
                     )
                 })
                 .collect::<Result<Vec<Vec<SpatialOrder>>, String>>()?,
-        )),
+            ruled_out: given
+                .ruled_out
+                .iter()
+                .enumerate()
+                .map(|(i, r)| ruled_out_of(r, &format!("{field}.candidates.ruled_out[{i}]"), false))
+                .collect::<Result<Vec<RuledOut>, String>>()?,
+        }),
         None => None,
     };
     Ok(Found {
         clusters,
         candidates,
+    })
+}
+
+/// A pair whose every relation the differences ruled out
+/// (`_ruled_out_of`): refused where a relation's order or its conflict is
+/// unset, or where the order's or the conflict's own decoding refuses it
+/// (`check_order`, `conflict_of`); and where an error's text says it
+/// (`text`), a conflict whose text can't be written (`check_text`).
+fn ruled_out_of(message: &lowering::RuledOut, field: &str, text: bool) -> Result<RuledOut, String> {
+    let mut relations = Vec::new();
+    for (i, r) in message.relations.iter().enumerate() {
+        let at = format!("{field}.relations[{i}]");
+        let order = required(r.order.as_option(), "order", &at)?;
+        graph_messages::check_order(order, &format!("{at}.order"))?;
+        let conflict = required(r.conflict.as_option(), "conflict", &at)?;
+        let conflict = conflict_of(conflict, &format!("{at}.conflict"))?;
+        if text {
+            check_text(&conflict, &format!("{at}.conflict"))?;
+        }
+        relations.push(Ruled {
+            order: order.clone(),
+            conflict,
+        });
+    }
+    Ok(RuledOut {
+        items: message.items.clone(),
+        relations,
     })
 }
 
@@ -1244,31 +1279,12 @@ fn check_text(conflict: &Conflict, field: &str) -> Result<(), String> {
             ));
         }
     }
-    for (i, row) in conflict.rows.iter().take(conflict.shown()).enumerate() {
-        let chosen: Vec<usize> = row
-            .terms
-            .iter()
-            .enumerate()
-            .filter(|(_, (n, _))| n.starts_with(conflicts::CHOICE))
-            .map(|(j, _)| j)
-            .collect();
-        let read = if !chosen.is_empty() && chosen.len() == row.terms.len() {
-            vec![chosen[0], chosen[chosen.len() - 1]]
-        } else if chosen.len() == 1 {
-            chosen
-        } else {
-            Vec::new()
-        };
-        for j in read {
-            let name = &row.terms[j].0;
-            if conflicts::option_number(name).is_none() {
-                return Err(format!(
-                    "{field}.rows[{i}].terms[{j}].variable: {}, a choice's binary without \
-                     its option's number, which the error's text reads",
-                    repr(name)
-                ));
-            }
-        }
+    if let Some((i, j)) = conflict.unnumbered() {
+        return Err(format!(
+            "{field}.rows[{i}].terms[{j}].variable: {}, a choice's binary without its \
+             option's number, which the error's text reads",
+            repr(&conflict.rows[i].terms[j].0)
+        ));
     }
     Ok(())
 }
@@ -1334,7 +1350,9 @@ fn unanchored_of(message: &lowering::Unanchored, field: &str) -> Result<Failure,
 }
 
 /// An Unproven (`_unproven_of`): refused where its lacking is unset, or a
-/// corner's kind or an unseparated pair's `by` is UNSPECIFIED or unknown.
+/// corner's kind or an unseparated pair's `by` is UNSPECIFIED or unknown,
+/// or where its pair ruled out is refused (`ruled_out_of`), whose
+/// conflicts its text says.
 fn unproven_of(message: &lowering::Unproven, field: &str) -> Result<Unproven, String> {
     use lowering::__buffa::oneof::unproven::Lacking as K;
     use lowering::{corner, unseparated};
@@ -1397,12 +1415,18 @@ fn unproven_of(message: &lowering::Unproven, field: &str) -> Result<Unproven, St
             second_layer: k.second_layer.clone(),
             first_fill: k.first_fill.clone(),
             second_fill: k.second_fill.clone(),
+            ruled_out: k.ruled_out,
         })
         .collect();
+    let ruled_out = match message.ruled_out.as_option() {
+        Some(r) => Some(ruled_out_of(r, &format!("{field}.ruled_out"), true)?),
+        None => None,
+    };
     Ok(Unproven {
         lacking,
         lacks,
         others: message.others,
+        ruled_out,
     })
 }
 

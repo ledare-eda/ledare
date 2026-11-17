@@ -31,7 +31,7 @@ use lowering_rust_proto::ledare::lowering;
 use num_bigint::{BigInt, BigUint};
 use results::{
     AccessBound, BoundSide, Clusters, Crossing, CutChoice, Decision, Discovery, Drawn, Kept, Room,
-    Way,
+    RuledOut, Way,
 };
 use shapes::{Edge, Shape};
 use statements_rust_proto::ledare as statement_messages;
@@ -490,11 +490,16 @@ fn unproven_message(u: &Unproven) -> lowering::Unproven {
                 second_layer: k.second_layer.clone(),
                 first_fill: k.first_fill.clone(),
                 second_fill: k.second_fill.clone(),
+                ruled_out: k.ruled_out,
                 ..Default::default()
             })
             .collect(),
         others: u.others,
         lacking: Some(lacking),
+        ruled_out: match &u.ruled_out {
+            Some(r) => MessageField::some(ruled_out_message(r)),
+            None => MessageField::none(),
+        },
         ..Default::default()
     }
 }
@@ -704,19 +709,44 @@ fn discovery_message(discovery: &Discovery) -> lowering::Discovery {
                     None => MessageField::none(),
                 },
                 candidates: match &found.candidates {
-                    Some((forced, pairs)) => MessageField::some(lowering::Candidates {
-                        forced: forced.iter().map(order_message).collect(),
-                        pairs: pairs
+                    Some(c) => MessageField::some(lowering::Candidates {
+                        forced: c.forced.iter().map(order_message).collect(),
+                        pairs: c
+                            .pairs
                             .iter()
                             .map(|relations| lowering::Relations {
                                 relations: relations.iter().map(order_message).collect(),
                                 ..Default::default()
                             })
                             .collect(),
+                        ruled_out: c.ruled_out.iter().map(ruled_out_message).collect(),
                         ..Default::default()
                     }),
                     None => MessageField::none(),
                 },
+                ..Default::default()
+            })
+            .collect(),
+        ..Default::default()
+    }
+}
+
+/// A pair whose every relation the differences ruled out as its message
+/// (`_ruled_out_message`): each relation's conflict's factors are those
+/// that the lowering made, each 1, or that the decoding of a decision held
+/// to `DIGITS` digits, so that `conflict_message` refuses none of them.
+pub fn ruled_out_message(r: &RuledOut) -> lowering::RuledOut {
+    lowering::RuledOut {
+        items: r.items.clone(),
+        relations: r
+            .relations
+            .iter()
+            .map(|ruled| lowering::Ruled {
+                order: MessageField::some(order_message(&ruled.order)),
+                conflict: MessageField::some(
+                    conflict_message(&ruled.conflict)
+                        .expect("a ruled-out relation's factors of at most DIGITS digits"),
+                ),
                 ..Default::default()
             })
             .collect(),

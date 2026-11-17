@@ -3,7 +3,9 @@
 first request's decision (`Decision`), and the data that they carry: a
 choice of vias' cuts (`CutChoice`) and its ways (`way`, `every_way`), the
 arrays' rule's selection (`Clusters`), the shapes that cross a matched band
-(`Crossing`, `Band`) and what its discovery problem found (`Discovery`);
+(`Crossing`, `Band`) and what its discovery problem found (`Discovery`,
+`Found`, `Candidates`), the pairs whose every relation the differences rule
+out among them (`RuledOut`, `Ruled`);
 the limits that a request was solved at, which every result names
 (`Limits`); and the 64 bits in which a message holds a whole number
 (`in_64_bits`). The
@@ -21,7 +23,7 @@ from ic.ledare.layout.cell import Edge as CellEdge
 from ic.ledare.layout.cell import NamedCut, Shape
 from ic.ledare.layout.routing.graph import AccessBound
 from ic.ledare.layout.routing.lowering.failures import Lacking, unproven
-from ic.ledare.layout.routing.lowering.metric import UnspecifiedGeometry
+from ic.ledare.layout.routing.lowering.metric import Conflict, UnspecifiedGeometry
 from ic.ledare.layout.routing.orders import SpatialOrder
 from ic.ledare.layout.statements import Ordered, SameMetal, Spaced, Widened
 
@@ -93,7 +95,9 @@ class Lack:
     as the lowering names it, and layer; for a fill, one of the objects
     whose shapes it joins (placing.rs's `Footprint`), with the fill's owner,
     else "": a fill's lack names the objects whose pads it joins, not the
-    shape too near it."""
+    shape too near it. And whether its two objects are a pair whose every
+    relation the differences ruled out before the solve (``ruled_out``,
+    `RuledOut`), which no completed order can keep apart."""
 
     first: str
     first_layer: str
@@ -101,28 +105,85 @@ class Lack:
     second_layer: str
     first_fill: str = ""
     second_fill: str = ""
+    ruled_out: bool = False
+
+
+@dataclass(frozen=True)
+class Ruled:
+    """A relation that the differences rule out before the solve: the
+    order, and the rows that rule it out (``conflict``), its difference
+    that can't hold first and then the longest path of differences back,
+    each taken once, adding up to 0 >= its excess, which is positive
+    (open_orders.rs's `ruling`), which `Conflict.describe` says."""
+
+    order: SpatialOrder
+    conflict: Conflict
+
+
+@dataclass(frozen=True)
+class RuledOut:
+    """A pair of objects whose every relation the differences rule out
+    before the solve (open_orders.rs's `open_orders`): its two objects as
+    the candidates read them, a straight run of several segments by its
+    first, as the proof names its footprint, the earlier in the graph's
+    order first; and each relation that the completion offers, in that
+    order, with the rows that rule it out on all the layers that it names
+    together. No completed order can keep the two apart, but an order of
+    fewer layers may, and the separation proof may still, of their shapes
+    one pair at a time and by every row of the solve
+    (decisions/authored_routing.md, "A picture's layout completes its
+    orders in the lowering's solve, ...").
+    Its sequences are tuples, whatever it is given."""
+
+    items: tuple[str, ...]
+    relations: tuple[Ruled, ...]
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "items", tuple(self.items))
+        object.__setattr__(self, "relations", tuple(self.relations))
 
 
 class Unproven(UnspecifiedGeometry):
     """Every separation that one lowering's proof lacks, in the graph's
     order (``lacks``); what it lacks of the first pair of shapes
-    (``lacking``, `failures.Lacking`), which its text says, and how many
-    more pairs lack one (``others``), rendered from them alone
+    (``lacking``, `failures.Lacking`), which its text says, how many more
+    pairs lack one (``others``), and where the first pair's objects are a
+    pair whose every relation the differences ruled out, that pair
+    (``ruled_out``, None where they aren't), whose rows its text says in
+    place of the advice to add an order; rendered from them alone
     (`failures.unproven`)."""
 
     def __init__(
-        self, lacking: Lacking, lacks: Sequence[Lack], others: int = 0
+        self,
+        lacking: Lacking,
+        lacks: Sequence[Lack],
+        others: int = 0,
+        ruled_out: RuledOut | None = None,
     ) -> None:
-        super().__init__(unproven(lacking, others))
+        super().__init__(unproven(lacking, others, ruled_out))
         self.lacking = lacking
         self.lacks = tuple(lacks)
         self.others = others
+        self.ruled_out = ruled_out
 
 
-# The orders' candidates of a pass that completes the orders that the graph
-# leaves open (open_orders.rs's `order_candidates`): those of one relation,
-# forced, and those of more, each with its relations, as found.
-Candidates = tuple[tuple[SpatialOrder, ...], tuple[tuple[SpatialOrder, ...], ...]]
+@dataclass(frozen=True)
+class Candidates:
+    """The orders' candidates of a pass that completes the orders that the
+    graph leaves open (open_orders.rs's `order_candidates`): those of one
+    relation, forced, and those of more, each with its relations, as found;
+    and those whose every relation the differences rule out before the
+    solve, in the graph's order (``ruled_out``, `RuledOut`). Its sequences
+    are tuples, whatever it is given."""
+
+    forced: tuple[SpatialOrder, ...] = ()
+    pairs: tuple[tuple[SpatialOrder, ...], ...] = ()
+    ruled_out: tuple[RuledOut, ...] = ()
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "forced", tuple(self.forced))
+        object.__setattr__(self, "pairs", tuple(tuple(p) for p in self.pairs))
+        object.__setattr__(self, "ruled_out", tuple(self.ruled_out))
 
 
 @dataclass(frozen=True)
@@ -132,9 +193,9 @@ class Found:
     rooms hold it (array_rule.rs's `selected`), None in a pass that selects
     none; and the orders' candidates (`Candidates`), None in a pass that
     completes no order. Whatever it is given, the selection's mappings are
-    read-only copies, its sets frozen, and the candidates tuples, so that it
-    shares nothing that can change with the pass that found it or with a
-    caller."""
+    read-only copies and its sets frozen, and the candidates' sequences are
+    tuples, so that it shares nothing that can change with the pass that
+    found it or with a caller."""
 
     clusters: Clusters | None = None
     candidates: Candidates | None = None
@@ -150,10 +211,6 @@ class Found:
                 before=MappingProxyType(dict(given.before)),
             )
             object.__setattr__(self, "clusters", clusters)
-        if self.candidates is not None:
-            forced, pairs = self.candidates
-            candidates = (tuple(forced), tuple(tuple(p) for p in pairs))
-            object.__setattr__(self, "candidates", candidates)
 
 
 @dataclass(frozen=True)

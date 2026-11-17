@@ -47,11 +47,13 @@ from ic.ledare.layout.routing.lowering import (
 )
 from ic.ledare.layout.routing.lowering.request import Circuit, Drawing, Request
 from ic.ledare.layout.routing.lowering.results import (
+    Candidates,
     Clusters,
     CutChoice,
     Discovery,
     Found,
 )
+from ic.ledare.layout.routing.orders import SpatialOrder
 from ic.ledare.layout.routing.pictures import fixture_goldens
 
 TEXTPROTO = Path(__file__).parent / "testdata" / "drawing.txtpb"
@@ -140,8 +142,25 @@ class MessagesTest(unittest.TestCase):
         self.assertEqual(decision.choices[1].left_out, frozenset({"x", None}))
         found = decision.discovery.passes
         self.assertIsNone(found[0].clusters)
-        self.assertIsNotNone(found[0].candidates)
-        self.assertEqual(found[1].candidates, ((), ()))
+        assert found[0].candidates is not None
+        # Its pair ruled out, pa left of pc, by its rows: pc.x - pa.x >= 20
+        # steps, and pa.x - pc.x >= -12, which add up to 0 >= 8 steps.
+        (ruled,) = found[0].candidates.ruled_out
+        self.assertEqual(ruled.items, ("pa", "pc"))
+        (relation,) = ruled.relations
+        self.assertEqual(
+            relation.order,
+            SpatialOrder("left_to_right", ("pa", "pc"), own=True),
+        )
+        self.assertEqual(
+            [(r.terms, r.lower, r.reason) for r in relation.conflict.rows],
+            [
+                ((("pc.x", 1), ("pa.x", -1)), 20, "pa left of pc"),
+                ((("pa.x", 1), ("pc.x", -1)), -12, "pa at most 60 nm left of pc"),
+            ],
+        )
+        self.assertEqual(relation.conflict.excess, 8)
+        self.assertEqual(found[1].candidates, Candidates())
         self.assertEqual(found[2], Found())
 
     def test_every_picture_fixtures_first_request_goes_both_ways(self) -> None:
@@ -184,7 +203,7 @@ class MessagesTest(unittest.TestCase):
             messages.message_of(dataclasses.replace(first, objects={})),
         )
         found = Discovery(
-            passes=(Found(clusters=Clusters()), Found(candidates=((), ())), Found())
+            passes=(Found(clusters=Clusters()), Found(candidates=Candidates()), Found())
         )
         decided = dataclasses.replace(drawing.decision, discovery=found)
         self.assert_drawing_both_ways(

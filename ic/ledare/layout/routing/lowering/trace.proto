@@ -197,8 +197,9 @@ message ClusterBefore {
   bool crowded = 4;
 }
 
-// The crate `results`' `Candidates`: the orders forced, and each pair's
-// candidates.
+// The crate `results`' `Candidates` as found: the orders forced, and each
+// pair's candidates; the pairs whose every relation the differences rule out
+// are the result's (lowering.proto's `Candidates`), which a trace leaves out.
 message Candidates {
   repeated SpatialOrder forced = 1;
   repeated Orders pairs = 2;

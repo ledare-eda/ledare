@@ -180,6 +180,40 @@ impl Conflict {
                 )
             })
     }
+
+    /// Of the rows that its text shows (`shown`), the first term, by its
+    /// row's place and its own, that is a choice's binary whose option the
+    /// text numbers but that ends with no option's number (`option_number`),
+    /// or None (`unnumbered`): of a row of a choice's binaries alone, its
+    /// first and its last, and of a row of an option, the one, as
+    /// metric.py's `_relation` reads them, where a binary without its
+    /// number can't be written. A conflict that the lowering makes numbers
+    /// each; one that a message gives may not.
+    pub fn unnumbered(&self) -> Option<(usize, usize)> {
+        for (i, row) in self.rows.iter().take(self.shown()).enumerate() {
+            let chosen: Vec<usize> = row
+                .terms
+                .iter()
+                .enumerate()
+                .filter(|(_, (n, _))| n.starts_with(CHOICE))
+                .map(|(j, _)| j)
+                .collect();
+            let read = if !chosen.is_empty() && chosen.len() == row.terms.len() {
+                vec![chosen[0], chosen[chosen.len() - 1]]
+            } else if chosen.len() == 1 {
+                chosen
+            } else {
+                Vec::new()
+            };
+            if let Some(j) = read
+                .into_iter()
+                .find(|&j| option_number(&row.terms[j].0).is_none())
+            {
+                return Some((i, j));
+            }
+        }
+        None
+    }
 }
 
 /// The least length in nm whose um no float holds, as a conflict's text

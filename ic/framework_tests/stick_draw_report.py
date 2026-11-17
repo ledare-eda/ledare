@@ -54,7 +54,7 @@ from ic.framework_tests import stick_layouts
 from ic.ledare.layout.routing.lowering import lowering_pb2
 from ic.ledare.layout.routing.lowering.messages import failure_of
 from ic.ledare.layout.routing.lowering.metric import ConstraintError
-from ic.ledare.layout.routing.lowering.results import Limits
+from ic.ledare.layout.routing.lowering.results import Candidates, Limits
 from ic.ledare.layout.stick.expansion import expansion_pb2
 from ic.ledare.layout.stick.search import draw_report_pb2 as pb
 
@@ -261,8 +261,10 @@ def report(
     found.objective.SetInParent()
     found.work.constraints = drawn.constraints
     for one in drawn.discovery.passes:
-        forced, pairs = one.candidates or ((), ())
-        found.work.passes.add(stated=len(forced), choices=len(pairs))
+        candidates = one.candidates or Candidates()
+        found.work.passes.add(
+            stated=len(candidates.forced), choices=len(candidates.pairs)
+        )
     assert outcome.layout is not None
     box = outcome.layout.cell.bbox
     width, height = box.x1 - box.x0, box.y1 - box.y0

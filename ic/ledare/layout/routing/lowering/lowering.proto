@@ -307,10 +307,33 @@ message Candidates {
   repeated ledare.routing.SpatialOrder forced = 1;
   // Those of more, each with its relations.
   repeated Relations pairs = 2;
+  // Those whose every relation the differences rule out before the solve,
+  // which no completed order can keep apart, in the graph's order by their
+  // objects' places (`RuledOut`).
+  repeated RuledOut ruled_out = 3;
 }
 
 message Relations {
   repeated ledare.routing.SpatialOrder relations = 1;
+}
+
+// A pair of objects whose every relation the differences rule out before the
+// solve (open_orders.rs's `open_orders`): its two objects as the candidates
+// read them, a straight run of several segments by its first, the earlier in
+// the graph's order first; and each relation that the completion offers, in
+// that order, with the differences that rule it out.
+message RuledOut {
+  repeated string items = 1;
+  repeated Ruled relations = 2;
+}
+
+// A relation that the differences rule out (`Ruled`): the order, and the rows
+// that rule it out, its difference that can't hold first and then the path of
+// differences back, each taken once, adding up to 0 >= its excess, which is
+// positive.
+message Ruled {
+  ledare.routing.SpatialOrder order = 1;
+  Conflict conflict = 2;
 }
 
 // The room's request (request.py's `RoomRequest`): the failed first request,
@@ -612,7 +635,11 @@ message Point {
 
 // Every separation that a lowering's proof lacks (results.py's `Unproven`):
 // what it lacks of the first pair of shapes, which its text says; each pair's
-// lack, in the graph's order; and how many more pairs than the first lack one.
+// lack, in the graph's order; how many more pairs than the first lack one; and
+// where the first pair's objects are a pair whose every relation the
+// differences ruled out before the solve, that pair with the rows that rule
+// out each relation, which its text says in place of the advice to add an
+// order, unset where they aren't (None).
 message Unproven {
   oneof lacking {
     Corner corner = 1;
@@ -621,6 +648,7 @@ message Unproven {
   }
   repeated Lack lacks = 4;
   int64 others = 5;
+  RuledOut ruled_out = 6;
 }
 
 // Two shapes of a net's metal that meet corner to corner (failures.py's
@@ -685,7 +713,9 @@ message Unseparated {
   bool one_net = 10;
 }
 
-// Two shapes that the proof lacks apart (results.py's `Lack`).
+// Two shapes that the proof lacks apart (results.py's `Lack`), and whether
+// their objects are a pair whose every relation the differences ruled out
+// before the solve.
 message Lack {
   string first = 1;
   string first_layer = 2;
@@ -693,6 +723,7 @@ message Lack {
   string second_layer = 4;
   string first_fill = 5;
   string second_fill = 6;
+  bool ruled_out = 7;
 }
 
 // The metric solve's work limit (metric.py's `WorkLimit`), or its budget run

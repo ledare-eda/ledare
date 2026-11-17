@@ -2,10 +2,11 @@
 from what the failure holds, word for word as the passes composed them
 before: a constraint that can't hold with no conflict, by its kind and its
 constraint's reason; a conflict's lead; what the proof lacks between two
-shapes, its first pair and the count of the others; and why a room's gaps
-couldn't be determined or its room found. And a work limit's, of its
-record: its pass, the limit at its value, what it solved and what each
-kind of the metric's calls spent."""
+shapes, its first pair and the count of the others, and where the pair's
+every relation the differences ruled out, each relation's rows in place of
+the advice to add an order; and why a room's gaps couldn't be determined or
+its room found. And a work limit's, of its record: its pass, the limit at
+its value, what it solved and what each kind of the metric's calls spent."""
 
 from __future__ import annotations
 
@@ -23,6 +24,9 @@ from ic.ledare.layout.routing.lowering.failures import (
     Unfound,
     Unseparated,
 )
+from ic.ledare.layout.routing.lowering.metric import Conflict, Row
+from ic.ledare.layout.routing.lowering.results import Ruled, RuledOut
+from ic.ledare.layout.routing.orders import SpatialOrder
 
 _AFTER = (
     "add a spatial order between the relevant segments, junctions or placed objects"
@@ -147,6 +151,252 @@ class LackingTest(unittest.TestCase):
         ):
             with self.subTest(others=others):
                 self.assertEqual(failures.unproven(lacking, others), said + more)
+
+
+def _crossing() -> RuledOut:
+    """Two wires that cross on m1, as passes_tests.rs's `crossing` draws
+    them, a bar of net y and a column of net x, on a 5 nm grid: two of the
+    pair's relations, each with its rows (open_orders.rs's `ruling`), and
+    a third, above, by two rows of its own, each of m1 alone."""
+    return RuledOut(
+        ("bar", "col1"),
+        (
+            Ruled(
+                SpatialOrder(
+                    "bottom_to_top",
+                    ("col2", "bar"),
+                    "completed: col2 below bar",
+                    ("m1",),
+                    own=True,
+                ),
+                Conflict(
+                    (
+                        Row(
+                            (("a.y", 1), ("q.y", -1)),
+                            56,
+                            None,
+                            "order completed: col2 below bar: col2 below bar on m1",
+                            ("col2", "bar"),
+                        ),
+                        Row((("a.y", -1),), 0, None, "a: native m1 pin window upper y"),
+                        Row(
+                            (("q.y", 1),), 214, None, "q: native m1 pin window lower y"
+                        ),
+                    ),
+                    5,
+                    (1, 1, 1),
+                    9,
+                ),
+            ),
+            Ruled(
+                SpatialOrder(
+                    "left_to_right",
+                    ("bar", "col1"),
+                    "completed: bar left of col1",
+                    ("m1",),
+                    own=True,
+                ),
+                Conflict(
+                    (
+                        Row(
+                            (("p.x", 1), ("b.x", -1)),
+                            56,
+                            None,
+                            "order completed: bar left of col1: bar left of col1 on m1",
+                            ("bar", "col1"),
+                        ),
+                        Row(
+                            (("p.x", -1),),
+                            -186,
+                            None,
+                            "p: native m1 pin window upper x",
+                        ),
+                        Row(
+                            (("b.x", 1),), 300, None, "b: native m1 pin window lower x"
+                        ),
+                    ),
+                    5,
+                    (1, 1, 1),
+                    9,
+                ),
+            ),
+            Ruled(
+                SpatialOrder("top_to_bottom", ("col1", "bar"), layers=("m1",)),
+                Conflict(
+                    (
+                        Row((("q.y", 1),), 1, None, "q at least 5 nm up"),
+                        Row((("q.y", -1),), 0, None, "q at most at 0"),
+                    ),
+                    5,
+                    (1, 1),
+                    9,
+                ),
+            ),
+        ),
+    )
+
+
+# What `_crossing` says, each relation led by its items' relation on its
+# layers, then each of its rows as `Conflict.describe` says them, in um:
+# 56 + 0 + 214 = 270 steps, 1.35 um, and 56 - 186 + 300 = 170, 0.85 um, and
+# 1 + 0, 0.005 um.
+_CROSSING = """\
+no order can keep them apart: every relation contradicts the differences:
+  col2 below bar on m1: these 3 can't all hold, as they add up to 0 >= 1.35 um:
+    order completed: col2 below bar: col2 below bar on m1: a.y >= q.y + 0.28 um
+    a: native m1 pin window upper y: a.y <= 0 um
+    q: native m1 pin window lower y: q.y >= 1.07 um
+  bar left of col1 on m1: these 3 can't all hold, as they add up to 0 >= 0.85 um:
+    order completed: bar left of col1: bar left of col1 on m1: p.x >= b.x + 0.28 um
+    p: native m1 pin window upper x: p.x <= 0.93 um
+    b: native m1 pin window lower x: b.x >= 1.5 um
+  col1 above bar on m1: these 2 can't all hold, as they add up to 0 >= 0.005 um:
+    q at least 5 nm up: q.y >= 0.005 um
+    q at most at 0: q.y <= 0 um
+Change what these rows state, or the explicit path. No detour was chosen."""
+
+
+class RuledOutTest(unittest.TestCase):
+    def test_a_pair_ruled_out_says_each_relations_rows_for_the_advice(self) -> None:
+        # What the proof lacks of the first pair, as without the pair ruled
+        # out, but for its advice to add an order, which no order can
+        # follow, which each relation's rows say in its place; the count
+        # of the others after them all.
+        for lacking, said in (
+            (
+                Unseparated("bar", "m1", "y", "col1", "m1", "x"),
+                "bar (m1, y) and col1 (m1, x) lack a proven separation",
+            ),
+            (
+                Corner("bar", "col1", "m1", "x", 120, "space", 230),
+                "bar (m1, x) and col1 (m1, x): the net's metal meets itself "
+                "corner to corner there 0.12 um apart, under m1's space of 0.23 "
+                "um, which DRC finds as a space",
+            ),
+            (
+                Unfilled("bar", "x", "col1", "x", "m1", 100, 140, False, None, 140),
+                "bar (m1, x) and col1 (m1, x), which the proof takes as one "
+                "conductor, face each other 0.1 um apart, under m1's space of "
+                "0.14 um, and nothing fills the gap between them: no fill closes it",
+            ),
+        ):
+            for others, more in ((0, ""), (2, " (2 more pairs lack one too)")):
+                with self.subTest(lacking=type(lacking).__name__, others=others):
+                    self.assertEqual(
+                        failures.unproven(lacking, others, _crossing()),
+                        f"{said}; {_CROSSING}{more}",
+                    )
+                    # Without it, the advice as ever.
+                    self.assertEqual(
+                        failures.unproven(lacking, others), f"{lacking}{more}"
+                    )
+                    self.assertTrue(str(lacking).startswith(f"{said}; {_AFTER}"))
+
+
+def _ruled(*layers: tuple[str, ...]) -> RuledOut:
+    """A pair p and q ruled out by its relations p below q and p left of q,
+    on ``layers`` each, each by one row that needs 0 >= 1 step of 5 nm."""
+    return RuledOut(
+        ("p", "q"),
+        tuple(
+            Ruled(
+                SpatialOrder(direction, ("p", "q"), layers=on),
+                Conflict((Row((("q.y", 1),), 1, None, "far"),), 5, (1,), 1),
+            )
+            for direction, on in zip(("bottom_to_top", "left_to_right"), layers)
+        ),
+    )
+
+
+def _relations(*leads: str) -> str:
+    """What `_ruled` says of each relation, led by ``leads``."""
+    return "".join(
+        f"  {lead}: this one can't hold, as it needs 0 >= 0.005 um:\n"
+        "    far: q.y >= 0.005 um\n"
+        for lead in leads
+    )
+
+
+class LayersTest(unittest.TestCase):
+    def test_no_order_can_keep_them_apart_only_where_each_relation_names_theirs(
+        self,
+    ) -> None:
+        # The relations' rows rule each out on all the layers that it names
+        # together. Every order that keeps apart two shapes of one layer
+        # names that layer and holds what a relation of it alone holds; only
+        # an order of every layer keeps apart shapes of two. So where each
+        # relation names the shapes' layer alone, or of two layers names
+        # every layer, no order can keep them apart; where one names more,
+        # an order of the shapes' layer alone, or of every layer, holds
+        # less, and the text says that it isn't ruled out, not that none
+        # can: two vias' m2 pads, whose relations name m1, m2 and m3 (where
+        # an order p below q on m2 alone draws, its pads 320 nm apart
+        # against the 310 that m2 asks); one relation of them, the other of
+        # m2 alone; relations of every layer for shapes of one; and for
+        # shapes on m1 and via1, relations of every layer, then of m1 alone.
+        settled = (
+            "no order can keep them apart: every relation contradicts the "
+            "differences:\n"
+        )
+        layered = (
+            "no relation keeps them apart on all the layers that it names "
+            "together: each contradicts the differences there:\n"
+        )
+        changes = "change what these rows state, or the explicit path."
+        same = Unseparated("p", "m2", "x", "q", "m2", "y")
+        across = Unseparated("p", "m1", "x", "q", "via1", "y")
+        stacked = ("m1", "m2", "m3")
+        for lacking, layers, head, leads, after in (
+            (
+                same,
+                (("m2",), ("m2",)),
+                settled,
+                ("p below q on m2", "p left of q on m2"),
+                f"C{changes[1:]}",
+            ),
+            (
+                same,
+                (stacked, stacked),
+                layered,
+                ("p below q on m1, m2, m3", "p left of q on m1, m2, m3"),
+                f"An order of them on m2 alone isn't ruled out: state one, or {changes}",
+            ),
+            (
+                same,
+                (("m2",), stacked),
+                layered,
+                ("p below q on m2", "p left of q on m1, m2, m3"),
+                f"An order of them on m2 alone isn't ruled out: state one, or {changes}",
+            ),
+            (
+                same,
+                ((), ()),
+                layered,
+                ("p below q", "p left of q"),
+                f"An order of them on m2 alone isn't ruled out: state one, or {changes}",
+            ),
+            (
+                across,
+                ((), ()),
+                settled,
+                ("p below q", "p left of q"),
+                f"C{changes[1:]}",
+            ),
+            (
+                across,
+                ((), ("m1",)),
+                layered,
+                ("p below q", "p left of q on m1"),
+                f"An order of them on every layer isn't ruled out: state one, or "
+                f"{changes}",
+            ),
+        ):
+            with self.subTest(lacking=lacking.layers, layers=layers):
+                self.assertEqual(
+                    failures.unproven(lacking, 0, _ruled(*layers)),
+                    f"{lacking.said}; {head}{_relations(*leads)}{after} No detour "
+                    "was chosen.",
+                )
 
 
 class RoomTest(unittest.TestCase):

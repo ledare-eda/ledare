@@ -532,10 +532,11 @@ pub fn discovered(
     if let Some(found) = &found.clusters {
         message.clusters = buffa::MessageField::some(clusters(found));
     }
-    if let Some((forced, pairs)) = &found.candidates {
+    if let Some(candidates) = &found.candidates {
         message.candidates = buffa::MessageField::some(trace::Candidates {
-            forced: forced.clone(),
-            pairs: pairs
+            forced: candidates.forced.clone(),
+            pairs: candidates
+                .pairs
                 .iter()
                 .map(|p| trace::Orders {
                     orders: p.clone(),

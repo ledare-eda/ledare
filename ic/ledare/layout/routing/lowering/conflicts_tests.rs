@@ -2,7 +2,8 @@
 //! conflict's text reads of it, a choice's binary's option, its excess and
 //! the rows that it shows: each held to values recorded from metric.py,
 //! which reads them on the caller's side, so that a change that moves one
-//! reads a conflict otherwise than its text does.
+//! reads a conflict otherwise than its text does; and the first binary
+//! that its text reads without its option's number, by metric.py's rule.
 
 use super::*;
 
@@ -200,4 +201,62 @@ fn a_conflict_whose_text_cant_be_written_says_why() {
     let mut unfactored = conflict(vec![digits], &[1]);
     unfactored.factors = None;
     assert_eq!(unfactored.unwritable(), None);
+}
+
+#[test]
+fn a_choices_binary_that_the_text_reads_without_its_number_is_found() {
+    // The text reads, of a row of a choice's binaries alone, its first and
+    // its last, and of a row of an option, its one binary (metric.py's
+    // `_relation`); a row of two binaries among other terms is said whole,
+    // and reads no option. So, of rows in that order, the unnumbered
+    // binary found is the sum's last term, (1, 2), not its middle one,
+    // which the text doesn't read, nor the first row's, among others; and
+    // of an option's row, its one binary, (0, 1). A text cut short where
+    // the narrowing stopped shows 30 rows (`SHOWN`), and reads none past.
+    let conflict = |rows: Vec<Row>, stopped: &str| Conflict {
+        rows,
+        grid: 5,
+        factors: None,
+        of: 1,
+        stopped: stopped.into(),
+        off_grid: false,
+        chooses: true,
+    };
+    let unread = Row::new(
+        &[("p.x", 1), ("$choice.v.x", 1), ("$choice.v.y", 1)],
+        1,
+        None,
+        "r",
+    );
+    let sum = Row::new(
+        &[("$choice.v.0", 1), ("$choice.v.x", 1), ("$choice.v.z", 1)],
+        1,
+        None,
+        "one of v",
+    );
+    assert_eq!(
+        conflict(vec![unread.clone(), sum.clone()], "").unnumbered(),
+        Some((1, 2))
+    );
+    let option = Row::new(
+        &[("p.x", 1), ("$choice.w.x", -5), ("q.x", -1)],
+        0,
+        None,
+        "w",
+    );
+    assert_eq!(conflict(vec![option, sum], "").unnumbered(), Some((0, 1)));
+    let numbered = Row::new(
+        &[("$choice.v.0", 1), ("$choice.v.1", 1)],
+        1,
+        None,
+        "one of v",
+    );
+    assert_eq!(
+        conflict(vec![numbered.clone(), unread], "").unnumbered(),
+        None
+    );
+    let mut rows = vec![numbered; SHOWN];
+    rows.push(Row::new(&[("$choice.v.x", 1)], 1, None, "past"));
+    assert_eq!(conflict(rows.clone(), "the budget").unnumbered(), None);
+    assert_eq!(conflict(rows, "").unnumbered(), Some((SHOWN, 0)));
 }

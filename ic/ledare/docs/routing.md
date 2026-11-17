@@ -697,8 +697,26 @@ shapes that overlap, or a fill drawn after the solve, leave the shares apart;
 Directions are `left_to_right`, `bottom_to_top` and `top_to_bottom`. Missing
 separations raise `Unproven`, an `UnspecifiedGeometry`, whose message names the
 first pair's owners and layers and whose `lacks` lists every pair, each a
-`Lack`. Contradictory coordinate constraints raise `ConstraintError` with the
-few of them that contradict (see
+`Lack`. Where the first pair's objects are a pair whose every relation the
+differences ruled out before the solve, the message gives each relation with the
+rows that rule it out on all the layers that it names together, as a conflict's,
+which add up to 0 >= their excess, in place of asking for an order: after "no
+order can keep them apart: every relation contradicts the differences:" where
+each relation names the two shapes' layer alone (or, of shapes on two layers,
+every layer), as any order that would keep them apart holds as much; else after
+"no relation keeps them apart on all the layers that it names together: each
+contradicts the differences there:", ending with "An order of them on m2 alone
+isn't ruled out: state one, ...", as an order of fewer layers holds less.
+`Unproven.ruled_out` holds that pair (`RuledOut`) and each such lack is marked
+(`Lack.ruled_out`). The rows name what to change: a wire that crosses another,
+on the same layer, between ends that its pins fix, or a strap that crosses its
+own net's via without joining it. Every lowering's discovery reports such pairs
+too, of each pass that completes (`Found.candidates.ruled_out`), whether or not
+the proof then holds them apart, as it may: it reads each pair of the two
+objects' shapes and every row of the solve, where an order keeps the one from
+all of the other's shapes on its layers and the differences are only some of the
+rows. Contradictory coordinate constraints raise `ConstraintError` with the few
+of them that contradict (see
 [When constraints contradict](#when-constraints-contradict)). The caller can add
 an order or edit the chosen path; lowering does not choose a detour. A fault of
 the metric solver's or of the lowering's own raises a `Fault`, a `LayoutError`,

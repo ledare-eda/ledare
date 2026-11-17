@@ -1629,11 +1629,13 @@ rust_library(
         "//ic/ledare/layout:tech_rust",
         "//ic/ledare/layout/routing:graph_rust_proto",
         "@crates//:buffa",
+        "@crates//:num-bigint",
     ],
 )
 
 # The orders that the layout states, of each relation, the candidates,
-# the completion's options and the open orders in the solve. Built in
+# the completion's options and the open orders in the solve, and the pairs
+# whose every relation the differences rule out, with their paths. Built in
 # OR-Tools' configuration alone, which `open_orders_rust_test` runs there.
 rust_test(
     name = "open_orders_rust_unit_test",
@@ -2055,6 +2057,7 @@ rust_library(
 )
 
 # The passes' entries on small requests, their results, refusals and rooms,
+# and the pairs ruled out that their discovery and their Unproven report,
 # built in OR-Tools' configuration alone, as the crate reads the reading's,
 # which links the solver, which `passes_rust_test` runs there.
 rust_test(
@@ -2070,6 +2073,7 @@ rust_test(
         ":conflicts_rust",
         ":cpsat_rust",
         ":trace_rust_proto",
+        "@crates//:num-bigint",
     ],
 )
 
@@ -2806,7 +2810,7 @@ rust_library(
 )
 
 # The arrays' rule's gaps, a choice held at its one option, a choice's
-# every way and a discovery's passes.
+# every way, a discovery's passes and a pair ruled out found by its objects.
 rust_test(
     name = "results_rust_test",
     size = "small",
@@ -3014,7 +3018,8 @@ rust_library(
     deps = ["@crates//:num-bigint"],
 )
 
-# A row's variables read as points and as the cell's edges.
+# A row's variables read as points and as the cell's edges, and what a
+# conflict's text reads of it.
 rust_test(
     name = "conflicts_rust_test",
     size = "small",

@@ -67,6 +67,7 @@ from ic.ledare.layout.routing.lowering import (
 from ic.ledare.layout.routing.lowering.metric import ConstraintError, Room
 from ic.ledare.layout.routing.lowering.request import Drawing, Request, RoomRequest
 from ic.ledare.layout.routing.lowering.results import (
+    Candidates,
     Clusters,
     Decision,
     Discovery,
@@ -670,7 +671,7 @@ class RequestsTest(unittest.TestCase):
                 )
             )
 
-        candidates = (
+        candidates = Candidates(
             (),
             (
                 relations(via, "switch.vss.sd.strap.9", ("m1",)),

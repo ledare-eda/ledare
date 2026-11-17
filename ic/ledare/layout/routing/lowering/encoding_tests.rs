@@ -5,7 +5,8 @@
 //! the budget run out written apart, and each refusal of its own kind; an
 //! order written of its own fields alone; and a conflict's factor of more
 //! than 4300 digits refused, in messages.py's words, of a conflict alone, a
-//! room's and a failure's; and the limits, each in its field.
+//! room's and a failure's; the limits, each in its field; and an unproven's
+//! pair ruled out, or none, written again as it was.
 
 use buffa::{Message, MessageField};
 use geometry::Rect;
@@ -141,6 +142,55 @@ fn a_failures_none_and_its_none_are_told_apart() {
     held.held = Some(Held::OffGrid);
     held.conflict = None;
     assert_eq!(again(&held), Failure::Constraint(held));
+}
+
+#[test]
+fn an_unproven_pair_ruled_out_and_none_are_told_apart() {
+    // An Unproven whose first lack is of a pair ruled out, the written
+    // decision's (pa left of pc, by two rows), its lack marked so, written
+    // and taken again as it was; and one of none, its lack unmarked, none
+    // again: a writer that dropped either, or wrote a lack's mark as a
+    // constant, would give the other back.
+    let (drawing, _) = written::<lowering::Drawing>("DRAWING");
+    let decision =
+        decision_of_message(drawing.decision.as_option().expect("a decision")).expect("taken");
+    let ruled = decision.discovery.passes[0]
+        .candidates
+        .as_ref()
+        .expect("candidates")
+        .ruled_out[0]
+        .clone();
+    let lack = |ruled_out: bool| failures::Lack {
+        first: "pa".into(),
+        first_layer: "m1".into(),
+        second: "pc".into(),
+        second_layer: "m1".into(),
+        first_fill: String::new(),
+        second_fill: String::new(),
+        ruled_out,
+    };
+    let unseparated = failures::Unseparated {
+        first: "pa".into(),
+        first_layer: "m1".into(),
+        first_net: "a".into(),
+        second: "pc".into(),
+        second_layer: "m1".into(),
+        second_net: "b".into(),
+        by: failures::By::None,
+        gap: 0,
+        statement: String::new(),
+        one_net: false,
+    };
+    for ruled_out in [Some(ruled), None] {
+        let failure = Failure::Unproven(failures::Unproven {
+            lacking: failures::Lacking::Unseparated(unseparated.clone()),
+            lacks: vec![lack(ruled_out.is_some())],
+            others: 0,
+            ruled_out,
+        });
+        let message = failure_message(&failure).expect("its factors");
+        assert_eq!(error_of_message(&message).expect("taken"), failure);
+    }
 }
 
 /// What `failure_message` writes of `failure`, which holds no conflict.

@@ -1634,6 +1634,9 @@ fn lacked(a: &Footprint, b: &Footprint, lacking: Lacking) -> Vec<Lacked> {
                 second_layer: b.layer.clone(),
                 first_fill: fill(a),
                 second_fill: fill(b),
+                // Whether their objects are a pair ruled out is the
+                // assembly's to say, which knows the pairs.
+                ruled_out: false,
             };
             found.push((lack, lacking.clone()));
         }
