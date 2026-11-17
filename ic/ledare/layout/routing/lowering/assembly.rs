@@ -1156,7 +1156,7 @@ fn filled_and_proven<S: Solver + Clone>(
     };
     let one = realization::filled(&given, &mut assembled.footprints)?;
     if dry {
-        return first_pass(read, assembled, moved, coordinates).map(Some);
+        return first_pass(read, assembled, coordinates).map(Some);
     }
     let at = |f: &Footprint| f.shape(coordinates);
     let is_one = |a: &Footprint, b: &Footprint| one.is_one(a, b, &read.continued);
@@ -1222,12 +1222,11 @@ fn said(pair: RuledOut) -> Result<RuledOut, Error> {
 
 /// What the single-cut pass would draw (`FirstPass`): each footprint as the
 /// solve placed it, refused at the first, in their order, past the 64 bits
-/// in which a shape holds its rectangle (`Footprint::shape`); and then each
-/// node's point, which those shapes hold within 64 bits.
+/// in which a shape holds its rectangle (`Footprint::shape`); and each
+/// node's net.
 fn first_pass<S: Solver + Clone>(
     read: &Read<'_>,
     assembled: &Assembled<'_, '_, S>,
-    moved: &Moved,
     coordinates: &Coordinates,
 ) -> Result<FirstPass, Error> {
     let drawn: Vec<(String, Shape)> = assembled
@@ -1240,25 +1239,9 @@ fn first_pass<S: Solver + Clone>(
             ))
         })
         .collect::<Result<_, Error>>()?;
-    let mut points = Ordered::new();
-    for (name, _) in read.nodes.iter() {
-        let (x, y) = (format!("{name}.x"), format!("{name}.y"));
-        if let (Some(&x), Some(&y)) = (coordinates.get(&x), coordinates.get(&y)) {
-            // A point within 64 bits, as the shapes at it hold it between
-            // their edges: a via's pads and the wires that end at a node,
-            // each drawn above within them, and a pin's terminal, whose
-            // window holds the pin, within them as the request gives it or
-            // as the pass moved it with its row (`moved_with_rows`).
-            let narrow = |v: i128| i64::try_from(v).expect("a point of 64 bits");
-            points.insert(name.clone(), (narrow(x), narrow(y)));
-        }
-    }
     Ok(FirstPass {
-        points,
         drawn,
-        base: moved.base_shapes.clone(),
         nets: read.nets.clone(),
-        terminals: moved.terminals.clone(),
     })
 }
 

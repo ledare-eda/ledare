@@ -455,7 +455,6 @@ fn a_via_is_a_target_where_a_connection_has_its_cut_alone() {
                         .map(|(n, _)| (n.clone(), "x".to_string()))
                         .collect(),
                 ),
-                ..FirstPass::default()
             };
             lines.push("--".to_string());
             let found = room_targets(&tech, &r.graph, &nodes, &r.pins, &first_pass, &r)

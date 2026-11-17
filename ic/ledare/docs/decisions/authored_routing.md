@@ -2642,8 +2642,8 @@ one cut from the cuts of its rooms as it would draw them, and reads no verdict
 of a proof, as the pass that draws proves its own drawing: a proof there would
 decide nothing, and only its failures would reach a result, of geometry that no
 request draws. It keeps its fills, and holds each shape that it gives to the 64
-bits of a shape's rectangle (`first_pass`) before its points, which those shapes
-hold. So only the pass that draws meets a failure of a drawing. One that the
+bits of a shape's rectangle (`first_pass`), refused at the first that passes
+them. So only the pass that draws meets a failure of a drawing. One that the
 request's own values make, a layer's least width or space past the decks' 32
 bits, a shape drawn before the routing past them, or one too wide for the rules'
 64 bits of a net that has no routing on its layer, it meets on its own drawing,
