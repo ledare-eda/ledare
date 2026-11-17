@@ -557,36 +557,58 @@ away the drawings that a grid below 0 happened to give, as vias-stated's drawing
 request's at 5 nm below 0, its cuts and wires on no grid, and the words of the
 refusals that a request whose grid is 0 or below met first for other reasons; an
 edge off the grid of a gate that the routing may cross, of a group that asks for
-no unrelated conductors (the crate `keep_off`'s `Keeping::on_grid`), refused
-where the crossing is made, in words that name the group, the shape, the gate
-and the edge, as no layout that `finish` passes has a shape off the grid, nor
-does the PDK make a device of a size off it, while a crossing's depth is a
-coordinate of the solve's, on the grid, from the edge: one that the routing
-doesn't make stands at the edge, which off the grid it can't, so the member's
-row would count a depth that nothing covers, and a lowering fail where a layout
-exists (a gate 501 nm wide at x = 1 nm on a 5 nm grid, which a column can cross
-2 nm deep within its 1 %); this takes away no block's drawing, but the drawings
-of requests whose rows' count fit all the same (such a gate at x = 0), the
-conflicts of those whose count didn't, or whose crossing's range held no point,
-and the words of the refusal of those whose edge's length times its place stood
-off the grid, which named those edges; the check comes as the crossing is made,
-before its range is stated, so before the construction's later failures, a
-crossing's depth past 64 bits among them, whose words such a request no longer
-meets; rejected: such an edge held exactly (a variable of the solve's for each,
-the depth of its partial first grid step, as a crossing's area is convex in its
+no unrelated conductors or under a statement of equal coverage (the crate
+`keep_off`'s `on_grid`), refused where the crossing is made, in words that name
+the group or the statement, the shape, the gate and the edge, as no layout that
+`finish` passes has a shape off the grid, nor does the PDK make a device of a
+size off it, while the routing crosses an edge at a coordinate of the solve's,
+on the grid: the keep-off's crossing's depth, from the edge, of which one that
+the routing doesn't make stands at the edge, which off the grid it can't, so the
+member's row would count a depth that nothing covers, and a lowering fail where
+a layout exists (a gate 501 nm wide at x = 1 nm on a 5 nm grid, which a column
+can cross 2 nm deep within its 1 %); and equal coverage's place, between the
+points where the shape's edges meet the gates', which an edge off the grid puts
+off it, where the rows round the places' widths, their starts and the areas at
+their ends to the grid, which can miss the best place (beside a gate 401 nm wide
+at x = 1 nm, a column 200 nm wide stood at x = 0.505 um, though at 0.5 um it
+covers 0.5 % of the gate) or admit one that the drawing's check refuses after
+the solve; equal coverage's shape crosses an edge along the axis on which the
+solve places it where one of its places, whole grid steps from its frame or row
+as the pinned values give them, within the range that the differences leave it,
+stands it across the edge, so neither one that it only touches at its places,
+nor one beyond its reach, nor one across that axis, as a column's gates' bottom
+and top, which the keep-off's column across a band crosses at no depth either;
+this takes away no block's drawing, but the drawings of requests whose rows'
+count fit all the same (such a gate at x = 0), the conflicts of those whose
+count didn't, or whose crossing's range held no point, and the words of the
+refusal of those whose edge's length times its place stood off the grid, which
+named those edges, and under equal coverage the drawings and the conflicts that
+the rounded rows gave, the drawing's refusals of the places that they admitted,
+and the words of the refusal of a place narrower than the grid that such an edge
+made; the check comes as the crossing is made, before its range is stated, and
+under equal coverage once the crossing's range is found, before its places are
+stated, so before the construction's later failures, a crossing's depth past 64
+bits, and a place narrower than the grid or a row pinned off it under a crossing
+that nothing bounds, among them, whose words such a request no longer meets;
+rejected: such an edge held exactly (a variable of the solve's for each, the
+depth of its partial first grid step, as a crossing's area is convex in its
 place on the grid and no one row of the place holds it, for gates that no block
 draws) and the edges rounded (inward, the conflict; outward, a crossing that the
 routing doesn't make covers less than nothing, which lets another pass the 1 %,
-for the drawing's check to refuse after the solve); a shape drawn before the
-routing, a pin or an object that the single-cut pass moves with its row past 64
-bits (the crate `assembly`'s `moved_with_rows`), and a pin or an object that a
-drawing request moves again with its row past them (the crate `row_places`'
-`moved`), each refused where it moves it, as no shape holds such a rectangle; a
-footprint whose edge, at the solve's coordinates, passes 64 bits (the crate
-`placing`'s `Footprint::shape`), refused where the shape takes it, at its first
-such edge of its left, bottom, right and top, for the same reason, and as
-neither GDSII nor the decks could take the drawing: no request measured gives a
-result that this takes away, but it changes the words of the requests that the
+for the drawing's check to refuse after the solve), and for equal coverage, its
+places taken at the grid steps within them, exact where the shape's extent and
+its overlap across the axis stand on the grid (a rule of its own beside the
+keep-off's, for gates that no block draws), and its rounded rows kept (the best
+place missed, or a place admitted for the drawing's check to refuse); a shape
+drawn before the routing, a pin or an object that the single-cut pass moves with
+its row past 64 bits (the crate `assembly`'s `moved_with_rows`), and a pin or an
+object that a drawing request moves again with its row past them (the crate
+`row_places`' `moved`), each refused where it moves it, as no shape holds such a
+rectangle; a footprint whose edge, at the solve's coordinates, passes 64 bits
+(the crate `placing`'s `Footprint::shape`), refused where the shape takes it, at
+its first such edge of its left, bottom, right and top, for the same reason, and
+as neither GDSII nor the decks could take the drawing: no request measured gives
+a result that this takes away, but it changes the words of the requests that the
 proof refused past 32 bits (the proof's check of the merged metal, below) to its
 own, as it refuses them sooner, and a footprint of no net, which the proof
 doesn't read, is a keep-off's gate, taken as a shape only where its rows are
@@ -3307,7 +3329,15 @@ the union over each gate.
   other, each member's area times the other's gate area, over the gate areas'
   greatest common divisor: integers, so the solve holds it exactly. What stands
   over the gates before the routing is a constant of the row; any other shape is
-  kept off them, as for `"none"`.
+  kept off them, as for `"none"`. A place stands on the grid, between the points
+  where the shape's edges meet the gates', so the lowering refuses a gate's edge
+  off the grid that one of the shape's places on the grid stands it across,
+  along the axis on which the solve places it, as the keep-off refuses one that
+  the routing may cross, a restriction of the request ("The lowering's requests
+  and its results, ..."). The rows count the places in whole grid steps and the
+  areas in grid squares, rounded down where a shape's own extent, or its overlap
+  across the axis, stands off the grid, which no gate's edge that it crosses
+  decides; the check after the solve measures the shares exactly.
 - **What stays out.** The rows and their variables are transient
   (`Constraints::transient`): the variables break no tie, the tie-breaks fix
   them once they have fixed the shape's coordinate, which determines them
