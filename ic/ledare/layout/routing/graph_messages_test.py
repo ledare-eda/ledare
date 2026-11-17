@@ -38,6 +38,7 @@ from ic.ledare.layout.routing.graph import (
     Spacing,
     Via,
     Width,
+    Within,
 )
 from ic.ledare.layout.routing.orders import SpatialOrder
 from ic.ledare.layout.routing.pictures import fixture_goldens
@@ -102,6 +103,11 @@ def _every_kind() -> Graph:
         same_metals=(
             SameMetal("off", ("M1", "M2"), "none"),
             SameMetal("even", ("M3", "M4"), "equal"),
+        ),
+        withins=(
+            Within("inside", "s1", "row.a"),
+            Within("flush", "w", "native.a.rail", "right", ("m1",), "flush(w)"),
+            Within("first", "v", "row.a", "left", ("m1", "m2")),
         ),
     )
 
@@ -187,6 +193,7 @@ class GraphMessagesTest(unittest.TestCase):
             orders=(SpatialOrder("left_to_right", ("a", "b"), label="order.a.b"),),
             spacings=(Spacing("s", ("x",), ("y",), 2, "spacing(x, y)"),),
             widths=(Width("w", ("x",), 600, label="width(x)"),),
+            withins=(Within("c", "s1", "row.a", label="c within row.a"),),
         )
         bare = Graph(
             nodes=(),
@@ -194,6 +201,7 @@ class GraphMessagesTest(unittest.TestCase):
             orders=(SpatialOrder("left_to_right", ("a", "b")),),
             spacings=(Spacing("s", ("x",), ("y",), 2),),
             widths=(Width("w", ("x",), 600),),
+            withins=(Within("c", "s1", "row.a"),),
         )
         self.assertEqual(labelled, bare)
         self.assertNotEqual(
@@ -209,6 +217,9 @@ class GraphMessagesTest(unittest.TestCase):
             )
             self.assertEqual(
                 [w.label for w in back.widths], [w.label for w in graph.widths]
+            )
+            self.assertEqual(
+                [w.label for w in back.withins], [w.label for w in graph.withins]
             )
 
     def test_an_access_bound_goes_both_ways(self) -> None:
@@ -305,6 +316,36 @@ class GraphMessagesTest(unittest.TestCase):
                 lambda m: setattr(m.same_metals[1], "name", "off"),
                 r"graph\.same_metals: the name 'off' repeats",
             ),
+            (
+                lambda m: setattr(m.withins[1], "end", 0),
+                r"graph\.withins\[1\]\.end: unspecified",
+            ),
+            (
+                lambda m: setattr(m.withins[2], "end", 7),
+                r"graph\.withins\[2\]\.end: unknown value 7",
+            ),
+            (
+                lambda m: setattr(m.withins[2], "name", "inside"),
+                r"graph\.withins: the name 'inside' repeats",
+            ),
+            (
+                # A within's end is read with the records, before any
+                # kind's names are checked: a check of it after them would
+                # refuse the repeated name first.
+                lambda m: (
+                    setattr(m.same_metals[1], "name", "off"),
+                    setattr(m.withins[0], "end", 0),
+                ),
+                r"graph\.withins\[0\]\.end: unspecified",
+            ),
+            (
+                # And the withins' names after the same metals'.
+                lambda m: (
+                    setattr(m.withins[2], "name", "inside"),
+                    setattr(m.same_metals[1], "name", "off"),
+                ),
+                r"graph\.same_metals: the name 'off' repeats",
+            ),
         ):
             with self.subTest(refused=refused):
                 with self.assertRaisesRegex(ValueError, refused):
@@ -358,6 +399,10 @@ class GraphMessagesTest(unittest.TestCase):
             (
                 Graph((Pin("p", "M1.d", native_area=cast(Any, "yes")),), ()),
                 "native_area 'yes'",
+            ),
+            (
+                Graph((), (), withins=(Within("w", "s", "row", cast(Any, "middle")),)),
+                "within end 'middle': not one of neither, left, right",
             ),
         ):
             with self.subTest(refused=refused):

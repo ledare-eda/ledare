@@ -4,13 +4,14 @@
 //! conductor (`joined`), which the reading reads; the accesses' bounds in
 //! their lanes (`Lanes`, `access_bounds`), the correspondences, the orders'
 //! differences (`OrderSpaces`, `order_differences`, `graph_orders`), the
-//! anchors, the landings that the rules keep from their tracks' cuts
-//! (`unstacked`), the cell's edges and the reaching ends' pulls (`reach`),
-//! which the assembly states. The graph is graph.proto's messages, its names
-//! unique, as the reading's check holds them (the crate `proofs`' `checked`);
-//! its mappings keep their order of insertion (`exact::Ordered`), never a
-//! hash's, as the order reaches the solve's rows, its tie-breaks and the
-//! refusals (decisions.md, "Results are reproducible, ...";
+//! withins' (`within_differences`), the anchors, the landings that the
+//! rules keep from their tracks' cuts (`unstacked`), the cell's edges and
+//! the reaching ends' pulls (`reach`), which the assembly states. The graph
+//! is graph.proto's messages, its names unique, as the reading's check
+//! holds them (the crate `proofs`' `checked`); its mappings keep their
+//! order of insertion (`exact::Ordered`), never a hash's, as the order
+//! reaches the solve's rows, its tie-breaks and the refusals (decisions.md,
+//! "Results are reproducible, ...";
 //! decisions/authored_routing.md, "The metric solve breaks its ties in the
 //! graph's order"). Each refusal is the first that it meets. Its arithmetic
 //! on a request's coordinates is exact, in i128, which holds every sum,
@@ -34,12 +35,13 @@ use graph_rust_proto::ledare::routing::correspondence::{Axis, Transform};
 use graph_rust_proto::ledare::routing::native_access::Side as AccessSide;
 use graph_rust_proto::ledare::routing::segment::Direction;
 use graph_rust_proto::ledare::routing::spatial_order::Direction as OrderDirection;
+use graph_rust_proto::ledare::routing::within::End;
 use graph_rust_proto::ledare::routing::{
-    Boundary, Graph, Junction, NativeAccess, Node, Segment, SpatialOrder, Via,
+    Boundary, Graph, Junction, NativeAccess, Node, Segment, SpatialOrder, Via, Within,
 };
 use lowered_rows::{Object, Rows};
 use metric::{Held, Solver};
-use placing::{Footprint, Region, Wide, at, moving, static_width};
+use placing::{Expr, Footprint, Region, Wide, at, moving, static_width};
 use proofs::{direction, separated, um};
 use request::Request;
 use results::{AccessBound, BoundSide, Clusters, CutChoice};
@@ -1289,6 +1291,165 @@ pub fn graph_orders<S: Solver + Clone>(
         }
     }
     Ok(())
+}
+
+/// The differences that `within` states of `held`, its item's own shapes
+/// as a pass draws them, in `object`, the object's footprint
+/// (`within_differences`), as `Constraints::add` takes them, each naming
+/// the item and the object: the held shapes, those on the within's layers
+/// where it names them, across x between the object's left and right
+/// edges, and at an end flush with that edge. Of each variable at which the
+/// held shapes' edges on a side stand, the outermost, which the others at
+/// it follow: at or right of the object's left edge, and at or left of its
+/// right edge, each distance exact, which `Constraints::add` rounds up to
+/// the grid as the edge's bound needs. At an end, the held shapes' edges
+/// there stand at one variable, which is held at the object's edge less
+/// their outermost offset, rounded inward to `grid`, by two differences
+/// with one reason in place of that edge's bound: their edge stands at the
+/// object's, or less than a grid step inside it where their offset leaves
+/// the object's edge off the grid, where an equality to the edge itself,
+/// which `Constraints::add` rounds both ways, would leave no point. A
+/// LayoutError where no held shape is on the within's layers, so that it
+/// would hold nothing. The reasons name the item's sizes where
+/// `widened_by` says why they are wider, as an order's do. Panics where, at
+/// an end, the held shapes' edges there stand at several variables, a bug:
+/// the assembly gives a via's shapes about its point and a segment's wire
+/// between its ends' points (`graph_footprints::withins`).
+pub fn within_differences(
+    within: &Within,
+    held: &[Footprint],
+    object: &Footprint,
+    label: &str,
+    widened_by: &Ordered<String, String>,
+    grid: i64,
+) -> Result<Vec<Wide>, Error> {
+    let (item, name) = (&within.item, &within.object);
+    let on = if within.layers.is_empty() {
+        String::new()
+    } else {
+        format!(" on {}", within.layers.join(", "))
+    };
+    let held: Vec<&Footprint> = held
+        .iter()
+        .filter(|f| within.layers.is_empty() || within.layers.contains(&f.layer))
+        .collect();
+    if held.is_empty() {
+        return Err(Error::Layout(format!("{label}: {item} has no shape{on}")));
+    }
+    let sizes = widened_by
+        .get(item.as_str())
+        .map_or(String::new(), |by| format!(", {item} {by}"));
+    let names = vec![item.clone(), name.clone()];
+    let wide = |before: &str, after: &str, distance: i128, reason: &str| Wide {
+        before: before.into(),
+        after: after.into(),
+        distance,
+        reason: reason.into(),
+        names: names.clone(),
+    };
+    // Of each variable, the outermost offset of the held shapes' edges on
+    // a side, in the order in which the variables come: the least on the
+    // left, the greatest on the right.
+    let outermost = |edge: fn(&Footprint) -> &Expr, least: bool| {
+        let mut found: Ordered<String, i128> = Ordered::new();
+        for f in &held {
+            let e = edge(f);
+            let kept = found.get(e.variable.as_str()).copied();
+            let outer = match kept {
+                Some(o) if least => o.min(e.offset),
+                Some(o) => o.max(e.offset),
+                None => e.offset,
+            };
+            found.insert(e.variable.clone(), outer);
+        }
+        found
+    };
+    let lefts = outermost(|f| &f.x0, true);
+    let rights = outermost(|f| &f.x1, false);
+    let (left, right) = (&object.x0, &object.x1);
+    let grid = i128::from(grid);
+    let end = within.end.as_known();
+    // At an end, its one variable and the shapes' outermost offset there.
+    let one = |edges: &Ordered<String, i128>| -> (String, i128) {
+        let mut each = edges.iter();
+        match (each.next(), each.next()) {
+            (Some((variable, &offset)), None) => (variable.clone(), offset),
+            _ => panic!("{label}: {item}'s held edges at an end stand at one variable"),
+        }
+    };
+    let mut out = Vec::new();
+    if end == Some(End::LEFT) {
+        let (variable, offset) = one(&lefts);
+        // The least multiple of the grid at which the shapes' edge stands
+        // at or right of the object's.
+        let at = -floor_div_wide(offset - left.offset, grid) * grid;
+        let why = format!("{label}: {item} at {name}'s left end{on}{sizes}");
+        out.push(wide(&left.variable, &variable, at, &why));
+        out.push(wide(&variable, &left.variable, -at, &why));
+    } else {
+        let why = format!("{label}: {item} within {name}, at or right of its left end{on}{sizes}");
+        for (variable, &offset) in lefts.iter() {
+            out.push(wide(&left.variable, variable, left.offset - offset, &why));
+        }
+    }
+    if end == Some(End::RIGHT) {
+        let (variable, offset) = one(&rights);
+        // The greatest multiple of the grid at which the shapes' edge
+        // stands at or left of the object's.
+        let at = floor_div_wide(right.offset - offset, grid) * grid;
+        let why = format!("{label}: {item} at {name}'s right end{on}{sizes}");
+        out.push(wide(&right.variable, &variable, at, &why));
+        out.push(wide(&variable, &right.variable, -at, &why));
+    } else {
+        let why = format!("{label}: {item} within {name}, at or left of its right end{on}{sizes}");
+        for (variable, &offset) in rights.iter() {
+            out.push(wide(variable, &right.variable, offset - right.offset, &why));
+        }
+    }
+    Ok(out)
+}
+
+/// The differences that `within` states of a via whose pads a pass draws
+/// before the lowering knows its room for its cuts, the single-cut pass's
+/// (`within_point_differences`): its point, `x`, between the left and the
+/// right edge of `object`, whatever its end and its layers, each naming
+/// the via and the object. At any room, the via's pads and cuts stand
+/// about its point, their outermost edges either side of it, so the point
+/// stands within the object wherever its held shapes do; the pass's own
+/// pads, one cut's,
+/// are no bound of the final ones, which may be narrower along x
+/// (gf180mcuD's unlanded m2 pad is 520 nm wide at one cut and 380 at two
+/// along y), and an end's flush edge depends on the room taken.
+pub fn within_point_differences(
+    within: &Within,
+    x: &str,
+    object: &Footprint,
+    label: &str,
+) -> Vec<Wide> {
+    let (item, name) = (&within.item, &within.object);
+    let names = vec![item.clone(), name.clone()];
+    vec![
+        Wide {
+            before: object.x0.variable.clone(),
+            after: x.into(),
+            distance: object.x0.offset,
+            reason: format!(
+                "{label}: {item} within {name}, its point at or right of its left end, \
+                 whatever its cuts"
+            ),
+            names: names.clone(),
+        },
+        Wide {
+            before: x.into(),
+            after: object.x1.variable.clone(),
+            distance: -object.x1.offset,
+            reason: format!(
+                "{label}: {item} within {name}, its point at or left of its right end, \
+                 whatever its cuts"
+            ),
+            names,
+        },
+    ]
 }
 
 /// A coordinate that the graph's typed objects fix, rather than the solve:

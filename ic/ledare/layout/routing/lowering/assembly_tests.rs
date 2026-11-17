@@ -644,6 +644,7 @@ fn a_wholly_stated_collectors_option_and_joint_contributions_grow_affinely() {
             &choices,
             None,
             false,
+            false,
             metric::Native,
         )
         .unwrap();
@@ -904,6 +905,7 @@ fn independent_pin_model(n: usize) -> [usize; 4] {
         &req.pins,
         &choices,
         None,
+        false,
         false,
         metric::Native,
     )

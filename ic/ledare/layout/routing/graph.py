@@ -205,6 +205,36 @@ class SameMetal:
 
 
 @dataclass(frozen=True)
+class Within:
+    """The via or segment ``item`` held within the placement's object
+    ``object`` across x: the item's own shapes, a via's own pads and cuts
+    about its point, not the squares of the wires' ends that meet it, a
+    segment's wire without its ends' pads, on ``layers`` where it names
+    them, stand between the object's left and right edges. At an ``end``,
+    "left" or "right", their outer edge on that side is flush with the
+    object's, or less than a grid step inside it, where the grid doesn't
+    reach the edge exactly. A via's pads are those of the room for its cuts
+    that the lowering takes. The edges are the object's as the rows place
+    it, which moves with its row and frame, never the metal drawn there.
+    It keeps nothing apart, so it is no order (decisions/authored_routing.md,
+    "A column written within a band's ends is held there by the IR's own
+    relation, ...")."""
+
+    name: str
+    item: str
+    object: str
+    end: Literal["neither", "left", "right"] = "neither"
+    layers: tuple[str, ...] = ()
+    # How the lowering names it in its reasons, as its client gives it;
+    # empty, ``within <name>``. No part of its equality, as an order's
+    # label (SpatialOrder.label).
+    label: str = field(default="", compare=False)
+
+    def __repr__(self) -> str:
+        return without_empty_label(self)
+
+
+@dataclass(frozen=True)
 class Graph:
     nodes: tuple[Node, ...]
     segments: tuple[Segment, ...]
@@ -215,11 +245,12 @@ class Graph:
     spacings: tuple[Spacing, ...] = ()
     widths: tuple[Width, ...] = ()
     same_metals: tuple[SameMetal, ...] = ()
+    withins: tuple[Within, ...] = ()
 
     def python(self) -> str:
         body = pformat(self, width=88, sort_dicts=False)
         return (
-            "from ic.ledare.layout.routing.graph import Graph, Pin, Junction, Via, Boundary, Segment, Export, Correspondence, NativeAccess, Spacing, Width, SameMetal\n"
+            "from ic.ledare.layout.routing.graph import Graph, Pin, Junction, Via, Boundary, Segment, Export, Correspondence, NativeAccess, Spacing, Width, SameMetal, Within\n"
             "from ic.ledare.layout.routing.orders import SpatialOrder\n\n"
             "def build() -> Graph:\n"
             + "\n".join("    " + line for line in ("return " + body).splitlines())

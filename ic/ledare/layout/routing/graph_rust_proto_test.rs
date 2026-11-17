@@ -4,7 +4,7 @@
 
 use buffa::Message;
 use graph_rust_proto::ledare::routing::{
-    Graph, boundary, correspondence, node, pin, same_metal, segment, spatial_order,
+    Graph, boundary, correspondence, node, pin, same_metal, segment, spatial_order, within,
 };
 
 const GRAPH: &[u8] = include_bytes!(env!("GRAPH"));
@@ -77,6 +77,17 @@ fn decodes_the_records() {
         graph.same_metals[1].coverage.as_known(),
         Some(same_metal::Coverage::EQUAL)
     );
+    let flush = &graph.withins[1];
+    assert_eq!(flush.end.as_known(), Some(within::End::RIGHT));
+    assert_eq!(
+        (
+            flush.item.as_str(),
+            flush.object.as_str(),
+            flush.label.as_str()
+        ),
+        ("w", "native.a.rail", "flush(w)")
+    );
+    assert_eq!(graph.withins[2].layers, ["m1", "m2"]);
 }
 
 #[test]

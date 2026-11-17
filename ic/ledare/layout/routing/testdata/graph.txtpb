@@ -103,3 +103,20 @@ widths {
 }
 same_metals { name: "off" members: "M1" members: "M2" coverage: NONE }
 same_metals { name: "even" members: "M3" members: "M4" coverage: EQUAL }
+withins { name: "inside" item: "s1" object: "row.a" end: NEITHER }
+withins {
+  name: "flush"
+  item: "w"
+  object: "native.a.rail"
+  end: RIGHT
+  layers: "m1"
+  label: "flush(w)"
+}
+withins {
+  name: "first"
+  item: "v"
+  object: "row.a"
+  end: LEFT
+  layers: "m1"
+  layers: "m2"
+}

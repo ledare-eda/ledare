@@ -2877,3 +2877,241 @@ fn a_runs_area_rule_sets_length_and_no_area_leaves_one_grid_step() {
         assert_eq!(length, if area == 0 { 5 } else { 140 });
     }
 }
+
+// ---------------------------------------------------------------------------
+// The withins' differences.
+
+/// A within of `item` in `object`, at `end`, on `layers`, named `c`.
+fn within(item: &str, object: &str, end: End, layers: &[&str]) -> Within {
+    Within {
+        name: "c".into(),
+        item: item.into(),
+        object: object.into(),
+        end: EnumValue::from(end),
+        layers: layers.iter().map(|l| l.to_string()).collect(),
+        ..Default::default()
+    }
+}
+
+/// A shape of `owner` on `layer` whose left and right edges stand at
+/// `variable` plus `x0` and plus `x1`.
+fn edged(owner: &str, layer: &str, variable: &str, x0: i128, x1: i128) -> Footprint {
+    Footprint {
+        owner: owner.into(),
+        layer: layer.into(),
+        net: if layer.is_empty() { "" } else { "n" }.into(),
+        x0: Expr::new(variable, x0),
+        y0: Expr::new("$zero", 0),
+        x1: Expr::new(variable, x1),
+        y1: Expr::new("$zero", 100),
+        joins: BTreeSet::new(),
+        of: Vec::new(),
+    }
+}
+
+/// A via `v`'s pads about its point: on m1 260 nm wide, on m2 320.
+fn via_pads() -> Vec<Footprint> {
+    vec![
+        edged("v", "m1", "v.x", -130, 130),
+        edged("v", "m2", "v.x", -160, 160),
+    ]
+}
+
+/// The differences that `w` states of `held` in `object`, labelled `c`.
+fn within_rows(w: &Within, held: &[Footprint], object: &Footprint) -> Result<Vec<String>, Error> {
+    let rows = within_differences(w, held, object, "c", &Ordered::new(), 5)?;
+    Ok(rows.iter().map(w_text).collect())
+}
+
+fn w_text(d: &Wide) -> String {
+    w(d)
+}
+
+#[test]
+fn a_within_holds_the_outermost_of_its_items_shapes_between_the_objects_edges() {
+    // A band from 1000 to 2000 nm of frame f's variable; the via's pads
+    // about v.x, m1's 130 nm either side and m2's 160. Each side's row
+    // reads the outermost offset of the variable that both pads' edges
+    // stand at: v.x - 160 >= f + 1000, so v.x >= f + 1160, and
+    // v.x + 160 <= f + 2000, so f >= v.x - 1840. Of m1 alone, 130: 1130
+    // and -1870. A row from the first pad alone, m1's, would give 1130
+    // where both are held, and one from the innermost too.
+    let band = edged("band", "", "$frame.f", 1000, 2000);
+    let both = within("v", "band", End::NEITHER, &[]);
+    assert_eq!(
+        within_rows(&both, &via_pads(), &band).unwrap(),
+        [
+            "$frame.f -> v.x 1160 'c: v within band, at or right of its left end' [v, band]",
+            "v.x -> $frame.f -1840 'c: v within band, at or left of its right end' [v, band]",
+        ]
+    );
+    let m1 = within("v", "band", End::NEITHER, &["m1"]);
+    assert_eq!(
+        within_rows(&m1, &via_pads(), &band).unwrap(),
+        [
+            "$frame.f -> v.x 1130 'c: v within band, at or right of its left end on m1' [v, band]",
+            "v.x -> $frame.f -1870 'c: v within band, at or left of its right end on m1' [v, band]",
+        ]
+    );
+    // A segment's wire, 140 nm wide, from a.x to b.x: its left edge at
+    // a.x - 70, its right at b.x + 70, each of its own variable, and its
+    // ends' pads (not given: an order of its own shapes leaves them out).
+    let wire = [Footprint {
+        x1: Expr::new("b.x", 70),
+        ..edged("s", "m2", "a.x", -70, 70)
+    }];
+    assert_eq!(
+        within_rows(&within("s", "band", End::NEITHER, &[]), &wire, &band).unwrap(),
+        [
+            "$frame.f -> a.x 1070 'c: s within band, at or right of its left end' [s, band]",
+            "b.x -> $frame.f -1930 'c: s within band, at or left of its right end' [s, band]",
+        ]
+    );
+    // An item's sizes, where something widens it, end each reason, as an
+    // order's do.
+    let mut widened = Ordered::new();
+    widened.insert("v".to_string(), "its pads 0.32 um across".to_string());
+    let rows = within_differences(&m1, &via_pads(), &band, "c", &widened, 5).unwrap();
+    assert_eq!(
+        rows[0].reason,
+        "c: v within band, at or right of its left end on m1, v its pads 0.32 um across"
+    );
+}
+
+#[test]
+fn an_end_holds_the_edge_flush_or_less_than_a_grid_step_inside() {
+    // On the 5 nm grid, the via's point and the frame's offset are
+    // multiples of 5, so the pad's edge v.x +- 130 is too: an object's edge
+    // off the grid can't be met exactly. At the right end, the right edge
+    // of m1's pad stands at the greatest multiple of 5 at or left of the
+    // band's, here -997: v.x - f = floor((-997 - 130) / 5) * 5 = -1130, so
+    // the pad's edge stands at -1000, 3 nm inside. Truncating toward 0
+    // gives -1125, and rounding up too, the pad's edge at -995, outside.
+    let right = edged("band", "", "$frame.f", -3000, -997);
+    let at_right = within("v", "band", End::RIGHT, &["m1"]);
+    assert_eq!(
+        within_rows(&at_right, &via_pads(), &right).unwrap(),
+        [
+            "$frame.f -> v.x -2870 'c: v within band, at or right of its left end on m1' [v, band]",
+            "$frame.f -> v.x -1130 \"c: v at band's right end on m1\" [v, band]",
+            "v.x -> $frame.f 1130 \"c: v at band's right end on m1\" [v, band]",
+        ]
+    );
+    // At the left end, the least multiple of 5 at or right of the band's
+    // left edge, 1003: v.x - f = ceil((1003 + 130) / 5) * 5 = 1135, the
+    // pad's left edge at 1005, 2 nm inside. Rounding down, or truncating,
+    // gives 1130 and the edge at 1000, outside.
+    let left = edged("band", "", "$frame.f", 1003, 3000);
+    let at_left = within("v", "band", End::LEFT, &["m1"]);
+    assert_eq!(
+        within_rows(&at_left, &via_pads(), &left).unwrap(),
+        [
+            "$frame.f -> v.x 1135 \"c: v at band's left end on m1\" [v, band]",
+            "v.x -> $frame.f -1135 \"c: v at band's left end on m1\" [v, band]",
+            "v.x -> $frame.f -2870 'c: v within band, at or left of its right end on m1' [v, band]",
+        ]
+    );
+    // Solved with the frame pinned at 400, the pads' edges stand so: the
+    // equality is the only point, whatever the solve prefers.
+    for (w, object, side, edge) in [
+        (&at_right, &right, "right", 400 - 1000),
+        (&at_left, &left, "left", 400 + 1005),
+    ] {
+        let mut cs = constraints(&[("$frame.f", 400)]);
+        for d in within_differences(w, &via_pads(), object, "c", &Ordered::new(), 5).unwrap() {
+            cs.add(&d.before, &d.after, d.distance, &d.reason, &d.names, "c")
+                .unwrap();
+        }
+        let points: placing::Coordinates = cs
+            .solve()
+            .unwrap()
+            .into_iter()
+            .chain([("$frame.f".to_string(), 400), ("$zero".to_string(), 0)])
+            .collect();
+        let pad = via_pads()[0].shape(&points).unwrap().rect;
+        assert_eq!(
+            if side == "right" { pad.x1 } else { pad.x0 },
+            edge,
+            "{side}"
+        );
+    }
+}
+
+#[test]
+fn each_variable_keeps_its_outermost_edge_and_a_within_of_no_shape_is_refused() {
+    // Shapes whose right edges stand at two variables, a pad's at a
+    // variable of its own and another's at v.x, both left edges at v.x:
+    // between the edges, each variable's outermost edge is held, three
+    // rows, one left and two right. At the right end, on m1, the one
+    // variable there, `$pad.v.m1.x1`, takes the end; a plain via's pads on
+    // two layers stand at one variable, v.x, which the end takes, m2's the
+    // outermost: an end that read the first shape's offset, m1's 130,
+    // would hold v.x at 870. The left end reads the left edges alone.
+    let band = edged("band", "", "$zero", 0, 1000);
+    let chosen = [
+        Footprint {
+            x1: Expr::new("$pad.v.m1.x1", 0),
+            ..edged("v", "m1", "v.x", -130, 130)
+        },
+        edged("v", "m2", "v.x", -160, 160),
+    ];
+    assert_eq!(
+        within_rows(&within("v", "band", End::NEITHER, &[]), &chosen, &band)
+            .unwrap()
+            .len(),
+        3
+    );
+    assert_eq!(
+        within_rows(&within("v", "band", End::RIGHT, &["m1"]), &chosen, &band).unwrap()[1..],
+        [
+            "$zero -> $pad.v.m1.x1 1000 \"c: v at band's right end on m1\" [v, band]",
+            "$pad.v.m1.x1 -> $zero -1000 \"c: v at band's right end on m1\" [v, band]",
+        ]
+    );
+    assert_eq!(
+        within_rows(&within("v", "band", End::RIGHT, &[]), &via_pads(), &band).unwrap()[1..],
+        [
+            "$zero -> v.x 840 \"c: v at band's right end\" [v, band]",
+            "v.x -> $zero -840 \"c: v at band's right end\" [v, band]",
+        ]
+    );
+    assert_eq!(
+        within_rows(&within("v", "band", End::LEFT, &[]), &chosen, &band)
+            .unwrap()
+            .len(),
+        4
+    );
+    assert_eq!(
+        within_rows(
+            &within("v", "band", End::NEITHER, &["m3"]),
+            &via_pads(),
+            &band
+        )
+        .map_err(|e| failure(&e)),
+        Err("LayoutError: c: v has no shape on m3".to_string())
+    );
+}
+
+#[test]
+fn a_via_before_its_room_is_known_is_held_by_its_point_whatever_its_end() {
+    // The single-cut pass's form: v.x at or right of the band's left edge,
+    // f + 1000, and at or left of its right edge, f + 2000, at a right end
+    // on m1 as within: no pad's offset, which the room that the pass
+    // doesn't know decides, and no equality, which a pad of another room
+    // would break.
+    let band = edged("band", "", "$frame.f", 1000, 2000);
+    let rows: Vec<String> =
+        within_point_differences(&within("v", "band", End::RIGHT, &["m1"]), "v.x", &band, "c")
+            .iter()
+            .map(w_text)
+            .collect();
+    assert_eq!(
+        rows,
+        [
+            "$frame.f -> v.x 1000 'c: v within band, its point at or right of its left end, \
+             whatever its cuts' [v, band]",
+            "v.x -> $frame.f -2000 'c: v within band, its point at or left of its right end, \
+             whatever its cuts' [v, band]",
+        ]
+    );
+}

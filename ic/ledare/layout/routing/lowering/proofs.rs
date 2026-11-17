@@ -165,7 +165,7 @@ pub struct Checked {
 /// hold together, by the first of its checks that fails, in this order:
 /// the objects' own spaces, the names, the nodes, what the vias reach, the
 /// segments that continue a rail, the segments, the boundaries and the
-/// reaching junctions, and the nets.
+/// reaching junctions, the withins, and the nets.
 pub fn checked(
     request: &Request,
     graph: &Graph,
@@ -205,6 +205,7 @@ pub fn checked(
     let (graph, continued) = continuing(request, graph, &nodes, &terminals, tech)?;
     check_segments(tech, &graph, &nodes, &layers, &mut links)?;
     let (boundaries, reaching) = ends_checked(&graph)?;
+    withins_checked(&graph, &nodes, objects)?;
     let nets = nets(&nodes, &links, &terminals)?;
     Ok(Checked {
         graph,
@@ -553,6 +554,49 @@ fn ends_checked(graph: &Graph) -> Result<Ends, Error> {
         }
     }
     Ok((boundaries, reaching))
+}
+
+/// Refuse a within of `graph`'s, the first in its order: one whose name,
+/// which its rows name as their source, is empty, as a correspondence's
+/// empty name is refused (a `$` is no matter, as the name is no variable of
+/// the solve's); one whose item is no via or segment of the graph; and one
+/// whose object is none of `objects`; the last two named by its label
+/// (`within_labelled`). A within holds an item's own shapes, which a via's
+/// pads and cuts and a segment's wire are; a pin's and a junction's shapes
+/// are those of the vias and the wires' ends that stand at them, and a
+/// boundary has none. The object is one of the placement's, whose edges the
+/// rows place.
+fn withins_checked(
+    graph: &Graph,
+    nodes: &Ordered<String, Node>,
+    objects: &Ordered<String, Object>,
+) -> Result<(), Error> {
+    for w in &graph.withins {
+        if w.name.is_empty() {
+            return Err(Error::Layout(format!(
+                "within {}: withins need nonempty names, which their rows name as their source",
+                repr(&w.name)
+            )));
+        }
+        let label = routing_ir::within_labelled(w);
+        let via = matches!(
+            nodes.get(w.item.as_str()).map(|n| &n.kind),
+            Some(Some(Kind::Via(_)))
+        );
+        if !via && !graph.segments.iter().any(|s| s.name == w.item) {
+            return Err(Error::Layout(format!(
+                "{label}: {} is no via or segment of the graph, which a within holds",
+                w.item
+            )));
+        }
+        if objects.get(w.object.as_str()).is_none() {
+            return Err(Error::Layout(format!(
+                "{label}: {} is no object of the placement",
+                w.object
+            )));
+        }
+    }
+    Ok(())
 }
 
 /// A list of strs written as Python's `repr` writes it, as every

@@ -1,8 +1,8 @@
 //! The graph's footprints and relations in one lowering's solve
 //! (`assembled`): the pads at each node and of each choice (`Pads`), the
 //! segments' and the straight runs' footprints and what they join, the pins'
-//! windows, the anchors, the cell's edges, the extents, the orders and the
-//! accesses' bounds, each in the graph's order. Its mappings keep their order
+//! windows, the anchors, the cell's edges, the extents, the withins, the
+//! orders and the accesses' bounds, each in the graph's order. Its mappings keep their order
 //! of insertion (`exact::Ordered`), never a hash's, as the order reaches the
 //! solve's rows, its tie-breaks and the refusals (decisions.md, "Results are
 //! reproducible, ..."; decisions/authored_routing.md, "The metric solve
@@ -131,7 +131,8 @@ impl From<widths::Error> for Error {
 /// ways, the squares within its pin that its first cut keeps by option,
 /// its footprints and the edges that the solve places where the options
 /// differ, what of `caps` its options' pads are, and the nodes that hold
-/// them; the metals that each node reaches (`layers`).
+/// them; the metals that each node reaches (`layers`); and each via's own
+/// pads (`own`).
 #[derive(Clone, Debug)]
 pub struct Pads {
     pub caps: Ordered<String, Vec<Shape>>,
@@ -147,6 +148,11 @@ pub struct Pads {
     pub choice_fps: Ordered<String, Vec<Footprint>>,
     pub edge_vars: Ordered<String, Vec<String>>,
     pub choice_at: Ordered<String, Vec<String>>,
+    /// Each via's own pads and cuts about its point, as it draws them, at
+    /// its first option's room where the solve chooses its cuts: what a
+    /// within holds of it, never what else stands at its node, as the
+    /// squares of the wires' ends that meet it.
+    pub own: Ordered<String, Vec<Shape>>,
 }
 
 impl Pads {
@@ -664,6 +670,7 @@ fn pads(
         choice_fps: Ordered::new(),
         edge_vars: Ordered::new(),
         choice_at: Ordered::new(),
+        own: Ordered::new(),
     };
     let padded = Padded {
         sized_landings,
@@ -1715,6 +1722,116 @@ fn extents(
     (extents, own)
 }
 
+/// The graph's withins, each held in the one solve as the graph's orders
+/// are, before them, each difference naming its item and its object, and
+/// its within by its name as its source, as a correspondence's rows do, so
+/// that a conflict says which within it holds. They are the IR's, which
+/// every pass's assembly states, in the discovery problem too, so that the
+/// orders' candidates, the keep-off and the arrays' selection read them, as
+/// they read the graph's orders; no statement changes them. Each pass
+/// states them so that its problem holds every layout that a later pass's
+/// does, as a via's pads, and with them a flush end's place, depend on its
+/// room for its cuts, which the passes learn in turn
+/// (decisions/authored_routing.md, "A column written within a band's ends
+/// is held there by the IR's own relation, ..."):
+///
+/// - a segment's wire, its own footprint (`own`), which no room changes,
+///   exactly in every pass (`graph_rows::within_differences`);
+/// - a via in the single-cut pass (`dry`), which draws every via at one
+///   cut before it knows which take two, by its point alone
+///   (`graph_rows::within_point_differences`);
+/// - a via whose cuts the pass chooses, by each option's own pads, exact,
+///   which hold where it takes that option (`option_rows`), and by the
+///   least that any of its options asks (`via_rows::edge_bounds`), which
+///   holds whichever it takes, in the discovery problem too: its every
+///   room's, whatever statements give it, as the pass reads every room
+///   (`every_way`); with one option, the draw pass's, its pads exactly;
+/// - any other via, whose pads the pass draws as they stay, exactly.
+///
+/// A via's held shapes are its own pads and cuts (`Pads::own`,
+/// `option_pads`) about its point, never what else stands at its node.
+#[allow(clippy::too_many_arguments)]
+fn withins<S: Solver + Clone>(
+    read: &Read,
+    extents: &Ordered<String, Vec<Footprint>>,
+    own: &Ordered<String, Vec<Footprint>>,
+    pad_sets: &Pads,
+    option_rows: &mut OptionRows,
+    dry: bool,
+    constraints: &mut Constraints<S>,
+) -> Result<(), Error> {
+    let tech = read.tech;
+    for within in &read.graph.withins {
+        // The reading's check holds the item a via or a segment and the
+        // object one of the placement's (`proofs::checked`): a segment's
+        // own footprint is in `own`, a via's pads in `pad_sets`, and an
+        // object's box in `extents`.
+        let object = extents
+            .get(within.object.as_str())
+            .and_then(|f| f.first())
+            .expect("an object's box");
+        let label = routing_ir::within_labelled(within);
+        let item = within.item.as_str();
+        let exact = |shapes: &[Shape]| -> Result<Vec<Wide>, Error> {
+            let held: Vec<Footprint> = shapes
+                .iter()
+                .map(|s| placing::at(item, item, s, BTreeSet::new()))
+                .collect();
+            Ok(graph_rows::within_differences(
+                within,
+                &held,
+                object,
+                &label,
+                &read.widened_by,
+                tech.grid(),
+            )?)
+        };
+        let stated: Vec<Wide> = if let Some(wire) = own.get(item) {
+            graph_rows::within_differences(
+                within,
+                wire,
+                object,
+                &label,
+                &read.widened_by,
+                tech.grid(),
+            )?
+        } else if dry {
+            graph_rows::within_point_differences(within, &format!("{item}.x"), object, &label)
+        } else if let Some((choice, _)) = pad_sets.chosen_of.get(item) {
+            let options = pad_sets
+                .option_pads
+                .get(item)
+                .expect("a via's pads by option");
+            let mut by_option: Vec<Vec<Wide>> = Vec::new();
+            for pads in options {
+                by_option.push(exact(pads)?);
+            }
+            if let [only] = by_option.as_slice() {
+                only.clone()
+            } else {
+                let bounds = via_rows::edge_bounds(&by_option);
+                for (k, rows) in by_option.into_iter().enumerate() {
+                    option_rows.of(&vec![(choice.name.clone(), k)]).extend(rows);
+                }
+                bounds
+            }
+        } else {
+            exact(pad_sets.own.get(item).expect("a via's own pads"))?
+        };
+        for d in stated {
+            constraints.add(
+                &d.before,
+                &d.after,
+                d.distance,
+                &d.reason,
+                &d.names,
+                &within.name,
+            )?;
+        }
+    }
+    Ok(())
+}
+
 /// The graph's orders (`graph_orders`), its correspondences and its
 /// reaching ends' pulls, which break the solve's ties after the cell's
 /// edges; the space that a layerless object keeps, what the orders keep
@@ -1854,8 +1971,11 @@ pub fn pinned(held_rows: &RowsHeld) -> Vec<(String, i64)> {
 /// where `completing` (`held_orders`) (`assembled`). It sets in `read` why
 /// a via's or a wire's end's pads are as wide as they are
 /// (`widened_by`), and the landings' pads that meet their pins' native area
-/// (`native_area`), before what it gives borrows `read`. Its Constraints
+/// (`native_area`), before what it gives borrows `read`. In the single-cut
+/// pass (`dry`), which draws every via at one cut before it knows which
+/// take two, a within holds a via by its point (`withins`). Its Constraints
 /// solve by `solver`.
+#[allow(clippy::too_many_arguments)]
 pub fn assembled<'a, 'r, S: Solver + Clone>(
     read: &'a mut Read<'r>,
     held_rows: &'a RowsHeld<'_>,
@@ -1863,6 +1983,7 @@ pub fn assembled<'a, 'r, S: Solver + Clone>(
     choices: &[CutChoice],
     clustered: Option<&Clusters>,
     completing: bool,
+    dry: bool,
     solver: S,
 ) -> Result<Assembled<'a, 'r, S>, Error> {
     let tech = read.tech;
@@ -1891,6 +2012,7 @@ pub fn assembled<'a, 'r, S: Solver + Clone>(
         .collect();
     for n in &vias {
         let (pads, sized, stated_regions) = via_pads(read, &mut pad_sets, n, &padded)?;
+        pad_sets.own.insert(n.name.clone(), pads.clone());
         via_placed(
             read,
             &mut pad_sets,
@@ -1930,6 +2052,15 @@ pub fn assembled<'a, 'r, S: Solver + Clone>(
         &mut option_rows,
     )?;
     let (extents, own) = extents(read, held_rows, &pad_sets, &footprints, &local_segments);
+    withins(
+        read,
+        &extents,
+        &own,
+        &pad_sets,
+        &mut option_rows,
+        dry,
+        &mut constraints,
+    )?;
     // What follows reads `read` alone, as what it gives borrows it.
     let read: &'a Read<'r> = read;
     let (default_space, order_spaces, stated_held) = orders(

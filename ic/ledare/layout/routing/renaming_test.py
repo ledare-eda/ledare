@@ -18,6 +18,7 @@ from ic.ledare.layout.routing.graph import (
     Spacing,
     Via,
     Width,
+    Within,
 )
 from ic.ledare.layout.routing.lowering import Object
 from ic.ledare.layout.routing.orders import SpatialOrder
@@ -56,6 +57,7 @@ class ReversingTest(unittest.TestCase):
             accesses=(NativeAccess("k", "a", "v", "up", ("v",)),),
             spacings=(Spacing("apart", ("x",), ("y",), 2),),
             same_metals=(SameMetal("off", ("M1", "M2"), "none"),),
+            withins=(Within("in", "v", "row", "right", ("m1",)),),
         )
         row = Object(Rect(0, 0, 1, 1), ("m1",), {"m1": 9}, "upper", "bound")
         renamed, objects = reversing(graph, {"row": row})
@@ -83,22 +85,32 @@ class ReversingTest(unittest.TestCase):
         (kept,) = renamed.same_metals
         self.assertNotEqual(kept.name, "off")
         self.assertEqual((kept.members, kept.coverage), (("M1", "M2"), "none"))
+        # And a within, its item and its object with the names that they
+        # take, its end and its layers as they were.
+        (held,) = renamed.withins
+        self.assertNotIn(held.name, ("in", "v", "row"))
+        self.assertEqual(
+            (held.item, held.object, held.end, held.layers),
+            (via.name, *objects, "right", ("m1",)),
+        )
         # A pin keeps its native source.
         pins = [n for n in renamed.nodes if isinstance(n, Pin)]
         self.assertEqual([n.source for n in pins], ["A", "B"])
 
-    def test_a_renamed_spacing_or_width_loses_its_label(self) -> None:
-        # Renamed, a spacing's and a width's reasons name them by their new
-        # names, as the label is its client's text of the old ones.
+    def test_a_renamed_spacing_width_or_within_loses_its_label(self) -> None:
+        # Renamed, a spacing's, a width's and a within's reasons name them
+        # by their new names, as the label is its client's text of the old
+        # ones.
         graph = Graph(
             (),
             (),
             spacings=(Spacing("spacing(x)", ("x",), ("y",), 2, label="spacing(x)"),),
             widths=(Width("width(x)", ("x",), 1000, label="width(x)"),),
+            withins=(Within("in", "s", "row", label="s in row"),),
         )
-        renamed, _ = reversing(graph, {})
-        (spaced,), (wide,) = renamed.spacings, renamed.widths
-        self.assertEqual((spaced.label, wide.label), ("", ""))
+        renamed, _ = reversing(graph, {"row": Object(Rect(0, 0, 1, 1))})
+        (spaced,), (wide,), (held,) = renamed.spacings, renamed.widths, renamed.withins
+        self.assertEqual((spaced.label, wide.label, held.label), ("", "", ""))
         self.assertNotEqual((spaced.name, wide.name), ("spacing(x)", "width(x)"))
 
 

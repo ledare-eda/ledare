@@ -308,8 +308,12 @@ against their blocks.
      rail and one that lands where the rail is taken on, and the lowered test's
      case of them, whose drawn landings it holds at the rails' ends.
 
-   Until then the expansion states nothing for such a column or landing. Step
-   2's acceptance, the harness's empty list, doesn't wait for it.
+   Until then the expansion states nothing for such a column or landing. The
+   IR's relation is built: one, `Within` (graph.proto), holds both, an item
+   within an object's x-extent, flush with the end that it names
+   (decisions/authored_routing.md, "A column written within a band's ends is
+   held there by the IR's own relation, ..."). Step 2's acceptance, the
+   harness's empty list, doesn't wait for it.
 
 ## Step 2 in detail
 

@@ -36,10 +36,10 @@ def reversing(
     graph: Graph, objects: Mapping[str, Object]
 ) -> tuple[Graph, dict[str, Object]]:
     """``graph`` and ``objects`` with every name of a node, a segment, an
-    object, a correspondence, an access, a spacing, a width and a statement
-    of the same metal renamed so that the names sort in reverse
-    (`_reversed`), each object's record as it was; pins keep their native
-    sources."""
+    object, a correspondence, an access, a spacing, a width, a statement
+    of the same metal and a within renamed so that the names sort in
+    reverse (`_reversed`), each object's record as it was; pins keep their
+    native sources."""
     new = _reversed(graph, objects)
 
     def node(n: Pin | Junction | Via | Boundary) -> Pin | Junction | Via | Boundary:
@@ -81,10 +81,17 @@ def reversing(
             )
             for a in graph.accesses
         ),
-        # A renamed spacing's and width's reasons name them by their names.
+        # A renamed spacing's, width's and within's reasons name them by
+        # their names.
         spacings=tuple(replace(s, name=new[s.name], label="") for s in graph.spacings),
         widths=tuple(replace(w, name=new[w.name], label="") for w in graph.widths),
         same_metals=tuple(replace(m, name=new[m.name]) for m in graph.same_metals),
+        withins=tuple(
+            replace(
+                w, name=new[w.name], item=new[w.item], object=new[w.object], label=""
+            )
+            for w in graph.withins
+        ),
     )
     return renamed, {new[k]: v for k, v in objects.items()}
 
@@ -96,6 +103,8 @@ def _reversed(graph: Graph, objects: Mapping[str, Object]) -> dict[str, str]:
     names |= set(objects) | {c.name for c in graph.correspondences}
     names |= {a.name for a in graph.accesses} | {s.name for s in graph.spacings}
     names |= {w.name for w in graph.widths} | {m.name for m in graph.same_metals}
+    for within in graph.withins:
+        names |= {within.name, within.item, within.object}
     for order in graph.orders:
         names |= set(order.items)
     ordered = sorted(names)
