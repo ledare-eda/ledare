@@ -27,6 +27,8 @@ from ic.ledare.layout.routing.lowering.results import (
     Clusters,
     Discovery,
     Found,
+    Ruled,
+    RuledOut,
 )
 from ic.ledare.layout.routing.lowering.rows import Object
 from ic.ledare.layout.routing.orders import SpatialOrder
@@ -266,9 +268,22 @@ class DiscoveryRecordTest(unittest.TestCase):
         tight = {("v", "via1")}
         forced = [SpatialOrder("left_to_right", ("u", "v"))]
         alternatives = [[SpatialOrder("bottom_to_top", ("v", "u"))]]
+        conflict = Conflict((Row((("v.x", 1),), 1, None, "r"),), 5, (1,), 1)
+        ruled = Ruled(SpatialOrder("left_to_right", ("v", "w")), conflict)
+        relations = [ruled]
+        items = ["v", "w"]
+        ruled_out = [
+            RuledOut(
+                cast("tuple[str, ...]", items), cast("tuple[Ruled, ...]", relations)
+            )
+        ]
         found = Found(
             Clusters(frozenset(pairs), gaps, frozenset(tight), before),
-            cast("Candidates", (forced, alternatives)),
+            Candidates(
+                cast("tuple[SpatialOrder, ...]", forced),
+                cast("tuple[tuple[SpatialOrder, ...], ...]", alternatives),
+                cast("tuple[RuledOut, ...]", ruled_out),
+            ),
         )
         passes = [found]
         discovery = Discovery(
@@ -285,10 +300,16 @@ class DiscoveryRecordTest(unittest.TestCase):
         forced.clear()
         alternatives[0].clear()
         alternatives.clear()
+        items.clear()
+        relations.clear()
+        ruled_out.clear()
         self.assertIsInstance(discovery.groups, tuple)
         self.assertIsInstance(discovery.groups[0], tuple)
         self.assertIsInstance(discovery.passes, tuple)
-        self.assertIsInstance(found.candidates, tuple)
+        assert found.candidates is not None
+        self.assertIsInstance(found.candidates.forced, tuple)
+        self.assertIsInstance(found.candidates.pairs[0], tuple)
+        self.assertIsInstance(found.candidates.ruled_out[0].relations, tuple)
         self.assertIsInstance(clusters_before := found.clusters, Clusters)
         assert clusters_before is not None
         self.assertIsInstance(clusters_before.before, MappingProxyType)
@@ -305,9 +326,10 @@ class DiscoveryRecordTest(unittest.TestCase):
         )
         self.assertEqual(
             found.candidates,
-            (
+            Candidates(
                 (SpatialOrder("left_to_right", ("u", "v")),),
                 ((SpatialOrder("bottom_to_top", ("v", "u")),),),
+                (RuledOut(("v", "w"), (ruled,)),),
             ),
         )
 

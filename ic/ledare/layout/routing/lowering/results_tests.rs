@@ -1,7 +1,7 @@
 //! The arrays' rule's gaps between two cuts and before the routing, a
 //! choice's rule held at its one option, a choice's every way, and a
 //! discovery's passes, each held to an answer recorded on the same
-//! values.
+//! values; and a pair ruled out found by its two objects.
 
 use placing::Expr;
 
@@ -219,7 +219,7 @@ fn a_discovery_keeps_each_pass_that_found_anything() {
         Found::default(),
         Found {
             clusters: None,
-            candidates: Some((Vec::new(), Vec::new())),
+            candidates: Some(Candidates::default()),
         },
         Found::default(),
     ]);
@@ -230,4 +230,23 @@ fn a_discovery_keeps_each_pass_that_found_anything() {
         .collect();
     assert_eq!(kinds, [(true, false), (false, true)]);
     assert_eq!(then.groups, d.groups);
+}
+
+#[test]
+fn a_pair_ruled_out_is_found_by_its_two_objects_either_way_round() {
+    // The proof names a lack's two shapes' objects in its own order, so a
+    // pair is found by both of its objects, either way round, and by no
+    // other pair that shares one of them.
+    let ruled = |items: [&str; 2]| RuledOut {
+        items: items.iter().map(|i| i.to_string()).collect(),
+        relations: Vec::new(),
+    };
+    let pairs = [ruled(["a", "b"]), ruled(["c", "d"])];
+    let found =
+        |first: &str, second: &str| ruled_pair(&pairs, first, second).map(|r| r.items.join(" "));
+    assert_eq!(found("a", "b").as_deref(), Some("a b"));
+    assert_eq!(found("b", "a").as_deref(), Some("a b"));
+    assert_eq!(found("d", "c").as_deref(), Some("c d"));
+    assert_eq!(found("a", "c"), None);
+    assert_eq!(found("a", "a"), None);
 }

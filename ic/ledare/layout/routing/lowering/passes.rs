@@ -34,7 +34,7 @@ use metric::{Limits, Solver};
 use open_orders::held_as_drawn;
 use python_format::repr;
 use request::{Drawing, Request, RoomRequest};
-use results::{Clusters, Crossing, CutChoice, Decision, Discovery, Drawn, Found, Room};
+use results::{Clusters, Crossing, CutChoice, Decision, Discovery, Drawn, Found, Room, RuledOut};
 use shapes::Shape;
 use tech::Tech;
 use traces::{Events, Recorder};
@@ -299,6 +299,7 @@ fn lower_decided<'e, S: Solver + Clone>(
         &found.orders,
         &found.clusters,
         &found.crossings,
+        ruled_out(std::slice::from_ref(&found.found)),
         &every,
         alike,
         tech,
@@ -311,11 +312,23 @@ fn lower_decided<'e, S: Solver + Clone>(
     })))
 }
 
+/// The pairs whose every relation the differences ruled out in the last
+/// of `passes` that completed the orders, the decide pass of a lowering
+/// that decided (`ruled_out`); none where none did.
+fn ruled_out(passes: &[Found]) -> &[RuledOut] {
+    passes
+        .iter()
+        .rev()
+        .find_map(|f| f.candidates.as_ref())
+        .map_or(&[], |c| c.ruled_out.as_slice())
+}
+
 /// The draw pass of `lower_decided` and `drawing`: `assembly::lower` on
 /// `request`'s rows, pinned, with each choice of `every` at its option that
 /// the decide pass `chosen`, the `orders` that it took stated, and what its
-/// discovery found (`clusters`, `crossings`); what it drew, with those
-/// orders.
+/// discovery found (`clusters`, `crossings`, and the pairs whose every
+/// relation its differences ruled out, `ruled`, which the proof reads);
+/// what it drew, with those orders.
 #[allow(clippy::too_many_arguments)]
 fn draw_pass<'e, S: Solver + Clone>(
     request: &Request,
@@ -326,6 +339,7 @@ fn draw_pass<'e, S: Solver + Clone>(
     orders: &[graph_rust_proto::ledare::routing::SpatialOrder],
     clusters: &Clusters,
     crossings: &BTreeSet<Crossing>,
+    ruled: &[RuledOut],
     every: &[CutChoice],
     alike: &[Vec<usize>],
     tech: &Tech,
@@ -354,6 +368,7 @@ fn draw_pass<'e, S: Solver + Clone>(
         choices: &choices,
         alike,
         drawing: true,
+        ruled_out: Some(ruled),
         ..How::default()
     };
     match lowered(request, &graph, pins, objects, &how, tech, recorder)? {
@@ -434,9 +449,10 @@ fn decision(decided: assembly::Decided, found: &Choices) -> Result<Decision, Sto
 /// than the decision put it; a member of the decision's choices that names
 /// no via of the graph refused (`members_checked`); and the draw pass alone
 /// on those rows (`draw_pass`), every choice, order and finding as decided,
-/// each metric held to `limits`, its events going to `events`; its
-/// connections by one cut checked against the single-cut pass's as the
-/// first request's are (`drew_checked`).
+/// the pairs ruled out as the decision's discovery reports them of its last
+/// pass, the decide pass (`ruled_out`), each metric held to `limits`, its
+/// events going to `events`; its connections by one cut checked against the
+/// single-cut pass's as the first request's are (`drew_checked`).
 pub fn drawing(
     request: &Drawing,
     limits: Limits,
@@ -483,6 +499,7 @@ pub fn drawing(
         &decision.orders,
         &decision.clusters,
         &decision.crossings,
+        ruled_out(&decision.discovery.passes),
         &every,
         &alike,
         &tech,

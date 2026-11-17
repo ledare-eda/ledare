@@ -747,10 +747,10 @@ mod rooms {
         m
     }
 
-    /// What `m` draws: its first request's decision, and the drawing
-    /// request of it on the rows placed at its gap, the upper row moved up
-    /// from its 400 nm gap as the caller places it again.
-    fn decided_and_drawn(m: &lowering::Request) -> (Decision, Drawn) {
+    /// `m`'s first request's decision, and what the drawing request of it
+    /// gives on the rows placed at its gap, the upper row moved up from its
+    /// 400 nm gap as the caller places it again.
+    fn decided_and_drawing(m: &lowering::Request) -> (Decision, Result<Lowered, Stopped>) {
         let req = request(m);
         let decision = match first(&req, Limits::DEFAULT, &mut traces::Untraced) {
             Ok(Lowered::Decision(decision)) => *decision,
@@ -766,9 +766,16 @@ mod rooms {
             shapes: placed.shapes,
             extent: placed.extent,
         };
-        match drawing(&asked, Limits::DEFAULT, &mut traces::Untraced) {
-            Ok(Lowered::Drawn(drawn)) => (decision, *drawn),
-            found => panic!("a drawing: {found:?}"),
+        let found = drawing(&asked, Limits::DEFAULT, &mut traces::Untraced);
+        (decision, found)
+    }
+
+    /// What `m` draws: its first request's decision, and the drawing of it
+    /// (`decided_and_drawing`).
+    fn decided_and_drawn(m: &lowering::Request) -> (Decision, Drawn) {
+        match decided_and_drawing(m) {
+            (decision, Ok(Lowered::Drawn(drawn))) => (decision, *drawn),
+            (_, found) => panic!("a drawing: {found:?}"),
         }
     }
 
@@ -832,7 +839,7 @@ mod rooms {
             .expect("the decide pass's candidates");
         let pair = BTreeSet::from(["p".to_string(), "q".to_string()]);
         assert!(
-            found.1.iter().flatten().chain(&found.0).any(|o| o
+            found.pairs.iter().flatten().chain(&found.forced).any(|o| o
                 .items
                 .iter()
                 .cloned()
@@ -865,6 +872,75 @@ mod rooms {
             assert_eq!(chosen, stated, "{right}");
             assert_eq!(decision.orders.len(), 2, "{right}");
         }
+    }
+
+    #[test]
+    fn a_pair_ruled_out_on_all_its_layers_together_may_be_kept_apart_on_one() {
+        // The same, but for the statement p below q on m2: the pair's every
+        // relation is ruled out on the layers that their pads share, m1, m2
+        // and m3, together, each by the one of them that its pads can't
+        // stand apart on (as above, p left of q by m2's space, p below q by
+        // m3's, the other two whichever, the squares never letting p stand
+        // right of q or above it). The statement p left of q on m3 stands on
+        // its own; nothing keeps the m2 pads apart, and the drawing lacks
+        // them: an Unproven of the pair, its lack marked, which carries the
+        // pair. Its relations name m1 and m3 besides the lack's m2, so they
+        // don't rule out an order of m2 alone, which failures.py says
+        // (`_settles`) rather than that no order can keep the two apart:
+        // p below q's own row is m3's space, 0.31 um, which an order of m2
+        // alone doesn't hold; and with p below q on m2 stated, the test
+        // above, it draws.
+        let mut m = stacked_request(600);
+        let below_m2 = stated_order(BELOW, &["m2"]);
+        m.stated.retain(|s| *s != below_m2);
+        let (_, found) = decided_and_drawing(&m);
+        let Err(Stopped::Failed(failure)) = found else {
+            panic!("unproven: {found:?}");
+        };
+        let Failure::Unproven(u) = *failure else {
+            panic!("unproven: {failure:?}");
+        };
+        let failures::Lacking::Unseparated(lacking) = &u.lacking else {
+            panic!("unseparated: {:?}", u.lacking);
+        };
+        assert_eq!(
+            (
+                lacking.first.as_str(),
+                lacking.first_layer.as_str(),
+                lacking.second.as_str(),
+                lacking.second_layer.as_str()
+            ),
+            ("p", "m2", "q", "m2")
+        );
+        assert!(u.lacks[0].ruled_out, "{:?}", u.lacks);
+        let ruled = u.ruled_out.expect("the pair ruled out");
+        assert_eq!(ruled.items, ["p", "q"]);
+        let layers: Vec<Vec<String>> = ruled
+            .relations
+            .iter()
+            .map(|r| r.order.layers.clone())
+            .collect();
+        let shared: Vec<String> = ["m1", "m2", "m3"].map(String::from).to_vec();
+        assert_eq!(layers, vec![shared; 4]);
+        let p_below_q = &ruled.relations[1];
+        assert_eq!(
+            (
+                p_below_q.order.items.clone(),
+                p_below_q.order.direction.as_known()
+            ),
+            (
+                vec!["p".to_string(), "q".to_string()],
+                Some(request_testing::graph::spatial_order::Direction::BOTTOM_TO_TOP)
+            )
+        );
+        assert!(
+            p_below_q.conflict.rows[0].reason.ends_with(
+                "0.31 um apart on m3 by Ledare's relaxed space, which least_spaces(...) \
+                 would let stand at the least"
+            ),
+            "{}",
+            p_below_q.conflict.rows[0].reason
+        );
     }
 
     fn failed_request(m: &lowering::Request) -> RoomRequest {
@@ -4759,11 +4835,11 @@ mod withins {
         }
     }
 
-    fn objects(m: &mut lowering::Request) -> &mut Vec<placed::Object> {
+    pub(super) fn objects(m: &mut lowering::Request) -> &mut Vec<placed::Object> {
         &mut m.objects.get_or_insert_default().objects
     }
 
-    fn first_of(m: &lowering::Request) -> Result<Lowered, Stopped> {
+    pub(super) fn first_of(m: &lowering::Request) -> Result<Lowered, Stopped> {
         first(&request(m), Limits::DEFAULT, &mut Vec::new())
     }
 
@@ -4799,7 +4875,7 @@ mod withins {
     }
 
     /// A request on sky130A of `nets`, its graph and pins empty.
-    fn bare(nets: &[&str]) -> lowering::Request {
+    pub(super) fn bare(nets: &[&str]) -> lowering::Request {
         let mut m = lowering::Request {
             rules: buffa::MessageField::some(descriptor("sky130A")),
             completion: lowering::request::Completion::RULE.into(),
@@ -5431,5 +5507,774 @@ mod withins {
         assert_eq!(derived.apart, [140]);
         native(&mut m).frame_gaps = vec![gap(140, false)];
         assert_eq!(decision(&m), derived);
+    }
+}
+
+/// Pairs whose every relation the differences rule out before the solve
+/// (open_orders.rs's `open_orders`), reported rather than dropped: in the
+/// discovery of every pass that completes, and in the Unproven of a pass
+/// whose proof then lacks the pair, each relation with the rows that rule
+/// it out (decisions/authored_routing.md, "A picture's layout completes its
+/// orders in the lowering's solve, ..."). On sky130A: a 5 nm
+/// grid, m1 and m2 140 nm wide at least and 140 nm apart; a wire ends half
+/// its width past its point, and a pin's window holds the wire's end
+/// within it, so that a window as wide as the wire fixes its point.
+mod ruled_out {
+    use super::withins::{bare, first_of, objects};
+    use super::*;
+    use circuit_rust_proto::ledare::module;
+    use metric::Row;
+    use num_bigint::BigInt;
+    use request_testing::graph::spatial_order::Direction::{BOTTOM_TO_TOP, LEFT_TO_RIGHT};
+    use request_testing::graph::{self, pin::NativeArea};
+    use request_testing::{junction, pin, request_pin, shape, via};
+    use results::{Ruled, RuledOut};
+
+    fn add_pin(m: &mut lowering::Request, name: &str, layer: &str, net: &str, at: [i64; 4]) {
+        let [x0, y0, x1, y1] = at;
+        m.pins
+            .push(request_pin(name, shape(layer, net, rect(x0, y0, x1, y1))));
+        graph(m).nodes.push(pin(name, name, NativeArea::OFF));
+    }
+
+    /// Two wires of m1 that cross: `bar`, of net y, right from pin a,
+    /// whose window fixes its point at (-1500, 0), to pin b, at x 1500 and
+    /// y from -430 to 430; then a column of net x up from pin p, at y -930
+    /// and x from -930 to 930, through a junction j to pin q, at y 1070 and
+    /// x from -1430 to 1430, a straight run of two segments, col1 and col2,
+    /// named by col1. The bar comes first in the graph's order. b's and q's
+    /// windows are wider than a's and p's, so that each path of the
+    /// differences below is the one longest from its start to its end: a
+    /// path through b or q is the longer window's, or adds a run's least
+    /// length, under m1's 0.083 um² over 140 nm, 593 nm, to a window's
+    /// bound 2000 nm from the other's.
+    fn crossing() -> lowering::Request {
+        let mut m = bare(&["x", "y"]);
+        add_pin(&mut m, "a", "m1", "y", [-1570, -70, -1430, 70]);
+        add_pin(&mut m, "b", "m1", "y", [1430, -500, 1570, 500]);
+        add_pin(&mut m, "p", "m1", "x", [-1000, -1000, 1000, -860]);
+        add_pin(&mut m, "q", "m1", "x", [-1500, 1000, 1500, 1140]);
+        let g = graph(&mut m);
+        g.nodes.push(junction("j", "m1", false));
+        g.segments
+            .push(segment("bar", "m1", "a", "b", RIGHT, 0, false));
+        g.segments
+            .push(segment("col1", "m1", "p", "j", UP, 0, false));
+        g.segments
+            .push(segment("col2", "m1", "j", "q", UP, 0, false));
+        m
+    }
+
+    /// A row of a conflict, `terms` at least `lower` grid steps.
+    fn row(terms: &[(&str, i64)], lower: i64, reason: &str, names: &[&str]) -> Row {
+        Row {
+            terms: terms.iter().map(|&(n, k)| (n.to_string(), k)).collect(),
+            lower,
+            upper: None,
+            reason: reason.into(),
+            names: names.iter().map(|n| n.to_string()).collect(),
+            unit: String::new(),
+            source: String::new(),
+        }
+    }
+
+    /// A completed order of `items` towards `direction` on `layer`, as
+    /// the completion names it, which `word` says.
+    fn completed(
+        direction: graph::spatial_order::Direction,
+        items: [&str; 2],
+        word: &str,
+        layer: &str,
+    ) -> graph::SpatialOrder {
+        graph::SpatialOrder {
+            direction: direction.into(),
+            items: items.iter().map(|i| i.to_string()).collect(),
+            name: format!("completed: {} {word} {}", items[0], items[1]),
+            layers: vec![layer.into()],
+            own: true,
+            ..Default::default()
+        }
+    }
+
+    /// The bound of `pin`'s point that its window on `layer` gives on
+    /// `axis`, its `bound`, "lower" or "upper".
+    fn window(
+        pin: &str,
+        layer: &str,
+        bound: &str,
+        axis: &str,
+        terms: &[(&str, i64)],
+        lower: i64,
+    ) -> Row {
+        row(
+            terms,
+            lower,
+            &format!("{pin}: native {layer} pin window {bound} {axis}"),
+            &[pin],
+        )
+    }
+
+    /// Of each relation that `ruled` reports, its order and its rows, and
+    /// that they add up, each taken once, to 0 >= its excess in grid
+    /// steps; and the pair's two objects, `items`.
+    fn assert_ruled(
+        ruled: &RuledOut,
+        items: &[&str],
+        expected: &[(graph::SpatialOrder, Vec<Row>, i64)],
+    ) {
+        assert_eq!(ruled.items, items);
+        assert_eq!(ruled.relations.len(), expected.len());
+        for (r, (order, rows, excess)) in ruled.relations.iter().zip(expected) {
+            assert_eq!(&r.order, order);
+            assert_eq!(&r.conflict.rows, rows, "{}", order.name);
+            assert_eq!(r.conflict.factors, Some(vec![BigInt::from(1); rows.len()]));
+            assert_eq!(r.conflict.excess(), BigInt::from(*excess), "{}", order.name);
+        }
+    }
+
+    /// The crossing's four relations, in the IR's rule's order, the bar
+    /// first in the graph's order: by line the column below it and then
+    /// above, across the bar left of it and then right; each with the rows
+    /// that rule it out, its own and the path of differences back. Its own
+    /// keeps the two wires' own shapes 140 nm apart: with each wire's half
+    /// width, 70 + 140 + 70 = 280 nm, 56 steps, between the bar's y, a's,
+    /// and the column's ends' y (p's at its bottom, q's at its top), and
+    /// between the column's x, p's, and the bar's ends' x (a's at its left,
+    /// b's at its right). The column below the bar is named by its last
+    /// segment, col2, which faces the bar, the run's top q's. Each path is
+    /// the windows that fix the points:
+    ///
+    /// - col2 below the bar: q.y <= a.y - 280, but q.y >= 1070 (214) and
+    ///   a.y <= 0: 0 >= 56 + 0 + 214 = 270 steps, 1350 nm;
+    /// - the bar below col1: p.y >= a.y + 280, but p.y <= -930 (186) and
+    ///   a.y >= 0: 0 >= 56 + 186 + 0 = 242 steps;
+    /// - the bar left of col1: p.x >= b.x + 280, but p.x <= 930 (-186)
+    ///   and b.x >= 1500 (300): 0 >= 56 - 186 + 300 = 170 steps;
+    /// - col1 left of the bar: a.x >= p.x + 280, but a.x <= -1500 (300)
+    ///   and p.x >= -930 (-186): 0 >= 56 + 300 - 186 = 170 steps.
+    fn crossing_relations() -> Vec<(graph::SpatialOrder, Vec<Row>, i64)> {
+        let window = |pin, bound, axis, terms: &[(&str, i64)], lower| {
+            window(pin, "m1", bound, axis, terms, lower)
+        };
+        vec![
+            (
+                completed(BOTTOM_TO_TOP, ["col2", "bar"], "below", "m1"),
+                vec![
+                    row(
+                        &[("a.y", 1), ("q.y", -1)],
+                        56,
+                        "order completed: col2 below bar: col2 below bar on m1",
+                        &["col2", "bar"],
+                    ),
+                    window("a", "upper", "y", &[("a.y", -1)], 0),
+                    window("q", "lower", "y", &[("q.y", 1)], 214),
+                ],
+                270,
+            ),
+            (
+                completed(BOTTOM_TO_TOP, ["bar", "col1"], "below", "m1"),
+                vec![
+                    row(
+                        &[("p.y", 1), ("a.y", -1)],
+                        56,
+                        "order completed: bar below col1: bar below col1 on m1",
+                        &["bar", "col1"],
+                    ),
+                    window("p", "upper", "y", &[("p.y", -1)], 186),
+                    window("a", "lower", "y", &[("a.y", 1)], 0),
+                ],
+                242,
+            ),
+            (
+                completed(LEFT_TO_RIGHT, ["bar", "col1"], "left of", "m1"),
+                vec![
+                    row(
+                        &[("p.x", 1), ("b.x", -1)],
+                        56,
+                        "order completed: bar left of col1: bar left of col1 on m1",
+                        &["bar", "col1"],
+                    ),
+                    window("p", "upper", "x", &[("p.x", -1)], -186),
+                    window("b", "lower", "x", &[("b.x", 1)], 300),
+                ],
+                170,
+            ),
+            (
+                completed(LEFT_TO_RIGHT, ["col1", "bar"], "left of", "m1"),
+                vec![
+                    row(
+                        &[("a.x", 1), ("p.x", -1)],
+                        56,
+                        "order completed: col1 left of bar: col1 left of bar on m1",
+                        &["col1", "bar"],
+                    ),
+                    window("a", "upper", "x", &[("a.x", -1)], 300),
+                    window("p", "lower", "x", &[("p.x", 1)], -186),
+                ],
+                170,
+            ),
+        ]
+    }
+
+    /// The Unproven that `found` fails with.
+    fn unproven(found: Result<Lowered, Stopped>) -> failures::Unproven {
+        let Err(Stopped::Failed(f)) = found else {
+            panic!("unproven: {found:?}")
+        };
+        let Failure::Unproven(u) = *f else {
+            panic!("unproven: {f:?}")
+        };
+        u
+    }
+
+    /// The crossing's one lack, the bar and the column's run by its first
+    /// segment, on m1, marked as `ruled_out` says.
+    fn crossing_lack(ruled_out: bool) -> failures::Lack {
+        failures::Lack {
+            first: "bar".into(),
+            first_layer: "m1".into(),
+            second: "col1".into(),
+            second_layer: "m1".into(),
+            first_fill: String::new(),
+            second_fill: String::new(),
+            ruled_out,
+        }
+    }
+
+    #[test]
+    fn a_crossing_that_no_order_can_keep_apart_is_unproven_with_each_relations_path() {
+        // Nothing open, the decide pass draws, its proof lacking the bar
+        // and the column, which its own completion ruled out: the Unproven
+        // says so of its first lack, with each relation's rows, its
+        // relation along the run named by the run's last segment and the
+        // pair by the run's first, as the proof names the run.
+        let u = unproven(first_of(&crossing()));
+        assert_eq!(u.lacks, [crossing_lack(true)]);
+        assert_eq!(u.others, 0);
+        let ruled = u.ruled_out.expect("the pair ruled out");
+        assert_ruled(&ruled, &["bar", "col1"], &crossing_relations());
+    }
+
+    #[test]
+    fn the_draw_pass_reads_the_pairs_that_the_decide_pass_ruled_out() {
+        // A box of net z, 100 nm square at (0, 350), held by an object of
+        // its m1: the column passes it on either side (p.x <= -260 or >=
+        // 260, within p's window), never above or below it, which it
+        // crosses, so the pair is a choice, which the decide pass decides,
+        // and its draw pass draws, which completes nothing: its proof's
+        // lack is the pair that the decide pass ruled out, which it reads
+        // from the decide pass (the bar is 230 nm below the box, proven
+        // apart, no candidate).
+        let mut m = crossing();
+        let mut blob = object("blob", rect(-50, 300, 50, 400));
+        blob.layers = vec!["m1".into()];
+        blob.role = placed::object::Role::METAL.into();
+        blob.net = "z".into();
+        objects(&mut m).push(blob);
+        m.placed
+            .get_or_insert_default()
+            .shapes
+            .push(shape("m1", "z", rect(-50, 300, 50, 400)));
+        let Some(module::Body::Netlist(n)) = &mut m
+            .circuit
+            .get_or_insert_default()
+            .module
+            .get_or_insert_default()
+            .body
+        else {
+            panic!("a netlist");
+        };
+        n.nets.push("z".into());
+        let u = unproven(first_of(&m));
+        assert_eq!(u.lacks, [crossing_lack(true)]);
+        let ruled = u.ruled_out.expect("the pair ruled out");
+        let relations: Vec<&graph::SpatialOrder> =
+            ruled.relations.iter().map(|r| &r.order).collect();
+        let expected = crossing_relations();
+        assert_eq!(ruled.items, ["bar", "col1"]);
+        assert_eq!(
+            relations,
+            expected.iter().map(|(o, _, _)| o).collect::<Vec<_>>()
+        );
+    }
+
+    /// The crossing's drawing request, of a decision whose discovery's
+    /// passes are `passes`: its first request with a row of no shape below
+    /// everything, as a drawing request's carries native rows.
+    fn crossing_drawing(passes: Vec<lowering::Found>) -> Result<Lowered, Stopped> {
+        let mut m = crossing();
+        let rows = m
+            .placed
+            .get_or_insert_default()
+            .native_rows
+            .get_or_insert_default();
+        rows.rows.push(placed::Row {
+            name: "base".into(),
+            envelope: buffa::MessageField::some(rect(-2000, -3000, 2000, -2000)),
+            ..Default::default()
+        });
+        let request = lowering::Drawing {
+            native_rows: m.placed.native_rows.clone(),
+            shapes: m.placed.shapes.clone(),
+            decision: buffa::MessageField::some(lowering::Decision {
+                clusters: buffa::MessageField::some(lowering::Clusters::default()),
+                discovery: buffa::MessageField::some(lowering::Discovery {
+                    passes,
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }),
+            first: buffa::MessageField::some(m),
+            ..Default::default()
+        };
+        super::drawing(
+            &messages::drawing_of_message(&request).expect("a drawing request"),
+            Limits::DEFAULT,
+            &mut Vec::new(),
+        )
+    }
+
+    /// A pass that found `ruled_out` among its candidates, each pair of
+    /// `items` ruled out by one relation, the bar left of its second, by
+    /// one row that needs 0 >= 1 grid step.
+    fn found_ruled(ruled_out: &[[&str; 2]]) -> lowering::Found {
+        let ruled = |items: &[&str; 2]| lowering::RuledOut {
+            items: items.iter().map(|i| i.to_string()).collect(),
+            relations: vec![lowering::Ruled {
+                order: buffa::MessageField::some(graph::SpatialOrder {
+                    direction: graph::spatial_order::Direction::LEFT_TO_RIGHT.into(),
+                    items: vec!["bar".into(), items[1].into()],
+                    ..Default::default()
+                }),
+                conflict: buffa::MessageField::some(lowering::Conflict {
+                    rows: vec![lowering::ConflictRow {
+                        lower: 1,
+                        reason: "never".into(),
+                        ..Default::default()
+                    }],
+                    grid: 5,
+                    factors: buffa::MessageField::some(lowering::Factors {
+                        factors: vec!["1".into()],
+                        ..Default::default()
+                    }),
+                    of: 1,
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        lowering::Found {
+            candidates: buffa::MessageField::some(lowering::Candidates {
+                ruled_out: ruled_out.iter().map(ruled).collect(),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }
+    }
+
+    /// A pass that found `pair` ruled out among its candidates, as its
+    /// message holds it.
+    fn found_of(pair: &RuledOut) -> lowering::Found {
+        lowering::Found {
+            candidates: buffa::MessageField::some(lowering::Candidates {
+                ruled_out: vec![messages::encoding::ruled_out_message(pair)],
+                ..Default::default()
+            }),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn a_pair_ruled_out_whose_text_cant_be_written_is_refused_where_it_would_be_said() {
+        // The crossing's own pair, as its first request's Unproven carries
+        // it, given to its drawing request in its decision's last pass,
+        // each factor scaled. By 10 its rows still add up, to ten times
+        // each excess, 2700 steps at most, 13.5 um, and the drawing's
+        // Unproven carries it as given. By 10^400 they are still a
+        // certificate, and the decoding takes their factors of 401 digits,
+        // under the 4300 that a message holds, as no text says a
+        // discovery's pair; but the excess, 270 * 10^400 steps of 5 nm,
+        // passes the range in um of a float (the nm of 1000 * (2^1024 -
+        // 2^970), about 1.8 * 10^311), so the Unproven's text couldn't be
+        // written: the request is refused, in the words of every such
+        // conflict (`Conflict::unwritable`), where the failure would carry
+        // it, rather than a result that its reader refuses. So too a row
+        // whose term is a choice's binary of no option's number, which the
+        // text reads (`Conflict::unnumbered`); of its number, carried.
+        let pair = unproven(first_of(&crossing()))
+            .ruled_out
+            .expect("the pair ruled out");
+        let scaled = |by: &BigInt| {
+            let mut found = pair.clone();
+            for r in &mut found.relations {
+                let factors = r.conflict.factors.as_ref().expect("its factors");
+                r.conflict.factors = Some(factors.iter().map(|k| k * by).collect());
+            }
+            found
+        };
+        let ten = scaled(&BigInt::from(10));
+        let u = unproven(crossing_drawing(vec![found_of(&ten)]));
+        assert_eq!(u.ruled_out, Some(ten));
+        let refused = |found: Result<Lowered, Stopped>, words: &str| {
+            let Err(Stopped::Failed(f)) = &found else {
+                panic!("refused: {found:?}");
+            };
+            assert_eq!(
+                **f,
+                Failure::Refused {
+                    kind: RefusedKind::Request,
+                    text: words.into()
+                }
+            );
+        };
+        refused(
+            crossing_drawing(vec![found_of(&scaled(&BigInt::from(10).pow(400)))]),
+            "a conflict's factors add up to an excess past a float's range in um, in which \
+             its text says it",
+        );
+        for (binary, carried) in [("$choice.v.x", false), ("$choice.v.0", true)] {
+            let mut given = pair.clone();
+            given.relations[0].conflict.rows[0].terms[0].0 = binary.into();
+            let found = crossing_drawing(vec![found_of(&given)]);
+            if carried {
+                assert_eq!(unproven(found).ruled_out, Some(given));
+            } else {
+                refused(
+                    found,
+                    "a conflict's row 0, term 0: a choice's binary without its option's \
+                     number, which its text reads",
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_drawing_request_reads_the_pairs_ruled_out_of_its_decisions_last_pass() {
+        // The draw pass alone, which completes nothing: its proof lacks the
+        // bar and the column, which the decision's last pass, its decide
+        // pass, reports ruled out, so its Unproven carries that pair as
+        // reported, whatever the single-cut pass before reported; and a
+        // decision whose last pass reports another pair, or none, carries
+        // none, its lack not marked, so that it says to add an order.
+        let reported = RuledOut {
+            items: vec!["bar".into(), "col1".into()],
+            relations: vec![Ruled {
+                order: graph::SpatialOrder {
+                    direction: graph::spatial_order::Direction::LEFT_TO_RIGHT.into(),
+                    items: vec!["bar".into(), "col1".into()],
+                    ..Default::default()
+                },
+                conflict: metric::Conflict {
+                    rows: vec![row(&[], 1, "never", &[])],
+                    grid: 5,
+                    factors: Some(vec![BigInt::from(1)]),
+                    of: 1,
+                    stopped: String::new(),
+                    off_grid: false,
+                    chooses: false,
+                },
+            }],
+        };
+        let u = unproven(crossing_drawing(vec![
+            found_ruled(&[]),
+            found_ruled(&[["bar", "col1"]]),
+        ]));
+        assert_eq!(u.lacks, [crossing_lack(true)]);
+        assert_eq!(u.ruled_out, Some(reported));
+        for passes in [
+            vec![found_ruled(&[["bar", "other"]])],
+            vec![found_ruled(&[["bar", "col1"]]), found_ruled(&[])],
+        ] {
+            let u = unproven(crossing_drawing(passes));
+            assert_eq!(u.lacks, [crossing_lack(false)]);
+            assert_eq!(u.ruled_out, None);
+        }
+    }
+
+    /// A column of net x up m1 from pin p, at y -930 and x from -430 to
+    /// 430, to pin q, at y 1070 and x from -930 to 930, across an object
+    /// O of net y, 1000 nm wide and 200 tall about the origin, whose m1 is
+    /// two boxes 200 nm wide at its two ends; held, where `centred`, on the
+    /// centre between p's and q's windows', x = 0, as its own image under a
+    /// mirror about x of each of its points, a row of the solve that is no
+    /// difference (`Constraints::reflected`).
+    fn between(centred: bool) -> lowering::Request {
+        let mut m = bare(&["x", "y"]);
+        add_pin(&mut m, "p", "m1", "x", [-500, -1000, 500, -860]);
+        add_pin(&mut m, "q", "m1", "x", [-1000, 1000, 1000, 1140]);
+        let mut o = object("O", rect(-500, -100, 500, 100));
+        o.layers = vec!["m1".into()];
+        o.role = placed::object::Role::METAL.into();
+        o.net = "y".into();
+        objects(&mut m).push(o);
+        for x in [-500, 300] {
+            m.placed.get_or_insert_default().shapes.push(shape(
+                "m1",
+                "y",
+                rect(x, -100, x + 200, 100),
+            ));
+        }
+        let g = graph(&mut m);
+        g.segments
+            .push(segment("col", "m1", "p", "q", UP, 0, false));
+        if centred {
+            let pair = |a: &str, b: &str| graph::Pair {
+                first: a.into(),
+                second: b.into(),
+                ..Default::default()
+            };
+            g.correspondences.push(graph::Correspondence {
+                name: "axis".into(),
+                pairs: vec![pair("p", "p"), pair("q", "q")],
+                about: buffa::MessageField::some(pair("p", "q")),
+                transform: graph::correspondence::Transform::MIRROR_X.into(),
+                ..Default::default()
+            });
+        }
+        m
+    }
+
+    #[test]
+    fn a_pair_that_no_order_keeps_apart_may_still_be_proven_apart() {
+        // An order keeps the column from O's whole box, which the column
+        // crosses whatever its x within p's window: each relation is ruled
+        // out, by the windows as in the crossing, its own row 140 nm of
+        // m1's space and 70 of its half width from O's edges, with O's 100
+        // nm half height or 500 nm half width:
+        //
+        // - O below col: p.y >= 100 + 140 + 70 = 310 (62), but p.y <= -930
+        //   (186): 0 >= 248 steps;
+        // - col below O: q.y <= -310 (62), but q.y >= 1070 (214): 276;
+        // - col left of O: p.x <= -500 - 210 = -710 (142), but p.x >= -430
+        //   (-86): 56;
+        // - O left of col: p.x >= 710 (142), but p.x <= 430 (-86): 56.
+        //
+        // The proof reads each box on its own, and every row of the solve:
+        // held at x = 0, the column stands 300 - 70 = 230 nm from each box,
+        // apart by more than m1's 140 nm space, which the differences
+        // alone, which let p.x be anywhere from -430 to 430, don't prove.
+        // So it draws, both passes' discovery reporting the pair. Without
+        // the centre, nothing but p's window holds the column's x, from
+        // -430 to 430, which comes within m1's space of either box: the
+        // proof proves neither apart, its two lacks, one of each box, both
+        // of the pair, which the Unproven reports as the discovery did.
+        let window = |pin, bound, axis, terms: &[(&str, i64)], lower| {
+            window(pin, "m1", bound, axis, terms, lower)
+        };
+        let expected = vec![
+            (
+                completed(BOTTOM_TO_TOP, ["O", "col"], "below", "m1"),
+                vec![
+                    row(
+                        &[("p.y", 1)],
+                        62,
+                        "order completed: O below col: O below col on m1",
+                        &["O", "col"],
+                    ),
+                    window("p", "upper", "y", &[("p.y", -1)], 186),
+                ],
+                248,
+            ),
+            (
+                completed(BOTTOM_TO_TOP, ["col", "O"], "below", "m1"),
+                vec![
+                    row(
+                        &[("q.y", -1)],
+                        62,
+                        "order completed: col below O: col below O on m1",
+                        &["col", "O"],
+                    ),
+                    window("q", "lower", "y", &[("q.y", 1)], 214),
+                ],
+                276,
+            ),
+            (
+                completed(LEFT_TO_RIGHT, ["col", "O"], "left of", "m1"),
+                vec![
+                    row(
+                        &[("p.x", -1)],
+                        142,
+                        "order completed: col left of O: col left of O on m1",
+                        &["col", "O"],
+                    ),
+                    window("p", "lower", "x", &[("p.x", 1)], -86),
+                ],
+                56,
+            ),
+            (
+                completed(LEFT_TO_RIGHT, ["O", "col"], "left of", "m1"),
+                vec![
+                    row(
+                        &[("p.x", 1)],
+                        142,
+                        "order completed: O left of col: O left of col on m1",
+                        &["O", "col"],
+                    ),
+                    window("p", "upper", "x", &[("p.x", -1)], -86),
+                ],
+                56,
+            ),
+        ];
+        let found = first_of(&between(true));
+        let Ok(Lowered::Drawn(d)) = found else {
+            panic!("a drawing: {found:?}");
+        };
+        let col = d
+            .shapes
+            .iter()
+            .find(|(owner, s)| owner == "col" && s.layer == "m1")
+            .expect("the column");
+        assert_eq!((col.1.rect.x0, col.1.rect.x1), (-70, 70));
+        assert_eq!(d.discovery.passes.len(), 2);
+        for f in &d.discovery.passes {
+            let c = f.candidates.as_ref().expect("candidates");
+            let [ruled] = &c.ruled_out[..] else {
+                panic!("one pair ruled out: {c:?}");
+            };
+            assert_ruled(ruled, &["col", "O"], &expected);
+        }
+        let u = unproven(first_of(&between(false)));
+        let lack = failures::Lack {
+            first: "col".into(),
+            first_layer: "m1".into(),
+            second: "O".into(),
+            second_layer: "m1".into(),
+            first_fill: String::new(),
+            second_fill: String::new(),
+            ruled_out: true,
+        };
+        assert_eq!(u.lacks, [lack.clone(), lack]);
+        assert_ruled(
+            &u.ruled_out.expect("the pair ruled out"),
+            &["col", "O"],
+            &expected,
+        );
+    }
+
+    #[test]
+    fn a_strap_across_its_own_nets_via_stack_is_reported_with_what_holds_them_there() {
+        // The Miller OTA's case, small: a strap of net g along m2 from pin
+        // L at (-1000, 0) to pin R at (1000, 0), and a via stack v of the
+        // same net from m1 to m3, which nothing joins to the strap: up m1
+        // to it from pin B at (0, -1000), on along m3 from it to pin T at
+        // (0, 1050), and right along m1 to it from pin S at (-2000, 0). So
+        // v stands at (0, 0), on the strap's line within its ends, and its
+        // m2 pad, which the strap's m2 meets, of the same net, unjoined,
+        // lacks a separation that no order can give. Each relation's path
+        // names what holds v there, which is the cause: by line, the
+        // m1 wire from S, its y S's, which S's window fixes at the strap's,
+        // L's; across, the m1 wire from B, its x B's, which B's window fixes
+        // within the strap's ends, L's or R's. v's m2 pad, as its rooms
+        // bound it before the solve, is at least that of one via2 cut,
+        // 200 nm, which m2, horizontal on sky130A (the second metal), encloses
+        // by 40 nm above and below and 85 nm at its ends left and right:
+        // 140 nm from v's point by line (28 steps) and 185 nm across (37);
+        // via1's pad, 150 nm enclosed by 55 and 85, is smaller both ways.
+        // Each relation's own row keeps the pad 140 nm of m2's space and 70
+        // of the strap's half width from the strap's line or ends:
+        //
+        // - the strap below v: pad bottom >= L.y + 210 (42), pad bottom <=
+        //   v.y - 140 (28), v.y = S.y <= 0, L.y >= 0: 0 >= 70 steps;
+        // - v below the strap: alike, 70;
+        // - v left of the strap: pad right <= L.x - 210 (42), L.x <= -1000
+        //   (200), B.x >= 0, v.x = B.x, pad right >= v.x + 185 (37): 279;
+        // - the strap left of v: alike from R, 279.
+        let mut m = bare(&["g"]);
+        add_pin(&mut m, "L", "m2", "g", [-1070, -70, -930, 70]);
+        add_pin(&mut m, "R", "m2", "g", [930, -70, 1070, 70]);
+        add_pin(&mut m, "B", "m1", "g", [-70, -1070, 70, -930]);
+        add_pin(&mut m, "T", "m3", "g", [-150, 900, 150, 1200]);
+        add_pin(&mut m, "S", "m1", "g", [-2070, -70, -1930, 70]);
+        let g = graph(&mut m);
+        g.nodes.push(via("v", "m1", "m3", None, None));
+        g.segments
+            .push(segment("strap", "m2", "L", "R", RIGHT, 0, false));
+        g.segments
+            .push(segment("rise", "m1", "B", "v", UP, 0, false));
+        g.segments.push(segment("up", "m3", "v", "T", UP, 0, false));
+        g.segments
+            .push(segment("side", "m1", "S", "v", RIGHT, 0, false));
+        let u = unproven(first_of(&m));
+        let failures::Lacking::Unseparated(lacking) = &u.lacking else {
+            panic!("unseparated: {:?}", u.lacking);
+        };
+        assert_eq!(
+            (lacking.first.as_str(), lacking.second.as_str()),
+            ("strap", "v")
+        );
+        assert!(lacking.one_net && lacking.first_layer == "m2" && lacking.second_layer == "m2");
+        assert!(u.lacks.iter().all(|k| k.ruled_out), "{:?}", u.lacks);
+        let window = |pin, layer, bound, axis, terms: &[(&str, i64)], lower| {
+            window(pin, layer, bound, axis, terms, lower)
+        };
+        let pad = |terms: &[(&str, i64)], lower| row(terms, lower, "v: its m2 by its cuts", &["v"]);
+        let side = |terms: &[(&str, i64)]| row(terms, 0, "side: right alignment", &["side"]);
+        let rise = |terms: &[(&str, i64)]| row(terms, 0, "rise: up alignment", &["rise"]);
+        let own = |order: &graph::SpatialOrder, terms: &[(&str, i64)]| {
+            let relation = &order.name["completed: ".len()..];
+            row(
+                terms,
+                42,
+                &format!("order completed: {relation}: {relation} on m2"),
+                &order.items.iter().map(String::as_str).collect::<Vec<_>>(),
+            )
+        };
+        let strap_below = completed(BOTTOM_TO_TOP, ["strap", "v"], "below", "m2");
+        let v_below = completed(BOTTOM_TO_TOP, ["v", "strap"], "below", "m2");
+        let v_left = completed(LEFT_TO_RIGHT, ["v", "strap"], "left of", "m2");
+        let strap_left = completed(LEFT_TO_RIGHT, ["strap", "v"], "left of", "m2");
+        let expected = vec![
+            (
+                strap_below.clone(),
+                vec![
+                    own(&strap_below, &[("$pad.v.m2.y0", 1), ("L.y", -1)]),
+                    pad(&[("v.y", 1), ("$pad.v.m2.y0", -1)], 28),
+                    side(&[("S.y", 1), ("v.y", -1)]),
+                    window("S", "m1", "upper", "y", &[("S.y", -1)], 0),
+                    window("L", "m2", "lower", "y", &[("L.y", 1)], 0),
+                ],
+                70,
+            ),
+            (
+                v_below.clone(),
+                vec![
+                    own(&v_below, &[("L.y", 1), ("$pad.v.m2.y1", -1)]),
+                    window("L", "m2", "upper", "y", &[("L.y", -1)], 0),
+                    window("S", "m1", "lower", "y", &[("S.y", 1)], 0),
+                    side(&[("v.y", 1), ("S.y", -1)]),
+                    pad(&[("$pad.v.m2.y1", 1), ("v.y", -1)], 28),
+                ],
+                70,
+            ),
+            (
+                v_left.clone(),
+                vec![
+                    own(&v_left, &[("L.x", 1), ("$pad.v.m2.x1", -1)]),
+                    window("L", "m2", "upper", "x", &[("L.x", -1)], 200),
+                    window("B", "m1", "lower", "x", &[("B.x", 1)], 0),
+                    rise(&[("v.x", 1), ("B.x", -1)]),
+                    pad(&[("$pad.v.m2.x1", 1), ("v.x", -1)], 37),
+                ],
+                279,
+            ),
+            (
+                strap_left.clone(),
+                vec![
+                    own(&strap_left, &[("$pad.v.m2.x0", 1), ("R.x", -1)]),
+                    pad(&[("v.x", 1), ("$pad.v.m2.x0", -1)], 37),
+                    rise(&[("B.x", 1), ("v.x", -1)]),
+                    window("B", "m1", "upper", "x", &[("B.x", -1)], 0),
+                    window("R", "m2", "lower", "x", &[("R.x", 1)], 200),
+                ],
+                279,
+            ),
+        ];
+        // v, a node, before the strap, a segment, in the graph's order.
+        assert_ruled(
+            &u.ruled_out.expect("the pair ruled out"),
+            &["v", "strap"],
+            &expected,
+        );
     }
 }

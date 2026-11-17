@@ -35,7 +35,9 @@ use open_orders::{Opened, Opening, opened_orders, state_held};
 use placing::{Coordinates, Footprint, Wide};
 use reading::{Read, RowsHeld};
 use request::Request;
-use results::{AccessBound, Clusters, Crossing, CutChoice, Drawn, FirstPass, Found, way};
+use results::{
+    AccessBound, Clusters, Crossing, CutChoice, Drawn, FirstPass, Found, RuledOut, ruled_pair, way,
+};
 use row_places::InSolve;
 use shapes::Shape;
 use sides::NearPair;
@@ -244,8 +246,10 @@ impl From<proofs::Failed> for Error {
 /// that the layout lets widen are variables of the solve; the sets of gaps
 /// held equal (`alike`); where `completing`, it completes the orders that
 /// the graph leaves open; the orders that the room's single-cut pass holds
-/// as the draw pass would (`holding`); and whether it is the draw pass
-/// (`drawing`).
+/// as the draw pass would (`holding`); whether it is the draw pass
+/// (`drawing`); and the pairs whose every relation the decide pass's
+/// differences ruled out (`ruled_out`), which the draw pass's proof reads
+/// as a pass that completes reads its own.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct How<'a> {
     pub build_only: bool,
@@ -258,6 +262,7 @@ pub struct How<'a> {
     pub completing: bool,
     pub holding: Option<&'a [SpatialOrder]>,
     pub drawing: bool,
+    pub ruled_out: Option<&'a [RuledOut]>,
 }
 
 /// Each order that the layout states, with the order by which a pass's
@@ -1029,18 +1034,21 @@ fn moved_with_rows(
 
 /// The fills appended to the footprints (`realization::filled`), and, in a
 /// pass that draws, the proof (`proofs::lacks`): Unproven where it lacks a
-/// separation, the first lack's in full. The single-cut pass (`dry`)
-/// proves nothing: it draws nothing, and what it finds, the vias whose
-/// connections may be by one cut, reads its rooms' cuts (`FirstPass`), no
-/// verdict of a proof, as the pass that draws proves what it draws
-/// (decisions/authored_routing.md, "A clearance proof is sought only where
-/// ..."). It gives what it would draw (`first_pass`).
+/// separation, the first lack's in full, each lack whose objects are a pair
+/// of `ruled` (the pairs whose every relation the differences ruled out)
+/// marked so, and the first's pair with it where it is one. The single-cut
+/// pass (`dry`) proves nothing: it draws nothing, and what it finds, the
+/// vias whose connections may be by one cut, reads its rooms' cuts
+/// (`FirstPass`), no verdict of a proof, as the pass that draws proves what
+/// it draws (decisions/authored_routing.md, "A clearance proof is sought
+/// only where ..."). It gives what it would draw (`first_pass`).
 fn filled_and_proven<S: Solver + Clone>(
     read: &Read<'_>,
     assembled: &mut Assembled<'_, '_, S>,
     moved: &Moved,
     coordinates: &Coordinates,
     clustered: &Clusters,
+    ruled: &[RuledOut],
     dry: bool,
 ) -> Result<Option<FirstPass>, Error> {
     let given = realization::Given {
@@ -1079,14 +1087,49 @@ fn filled_and_proven<S: Solver + Clone>(
         &at,
         &is_one,
     )?;
-    if let Some((_, lacking)) = lacks.first() {
+    if let Some((first, lacking)) = lacks.first() {
+        let ruled_out = ruled_pair(ruled, &first.first, &first.second)
+            .cloned()
+            .map(said)
+            .transpose()?;
         return Err(Error::Unproven(Box::new(failures::Unproven {
             lacking: lacking.clone(),
-            lacks: lacks.iter().map(|(lack, _)| lack.clone()).collect(),
+            lacks: lacks
+                .iter()
+                .map(|(lack, _)| failures::Lack {
+                    ruled_out: ruled_pair(ruled, &lack.first, &lack.second).is_some(),
+                    ..lack.clone()
+                })
+                .collect(),
             others: i64::try_from(pairs).expect("a count of pairs") - 1,
+            ruled_out,
         })));
     }
     Ok(None)
+}
+
+/// `pair`, a pair ruled out that an Unproven carries, whose text says each
+/// relation's rows: refused, a refusal of the request, where a relation's
+/// conflict's text can't be written (`Conflict::unwritable`, its excess
+/// past a float's range in um, and `Conflict::unnumbered`), as a
+/// ConstraintError's conflict is where it is made (`metric::Error::of`), so
+/// that the program writes no failure that its reader refuses. The pairs
+/// that the lowering rules out are written alike, each factor 1; a drawing
+/// request's come from its decision's discovery, whose decoding reads no
+/// text of them, as no text says them there.
+fn said(pair: RuledOut) -> Result<RuledOut, Error> {
+    for ruled in &pair.relations {
+        if let Some(why) = ruled.conflict.unwritable() {
+            return Err(Error::Layout(why));
+        }
+        if let Some((i, j)) = ruled.conflict.unnumbered() {
+            return Err(Error::Layout(format!(
+                "a conflict's row {i}, term {j}: a choice's binary without its option's \
+                 number, which its text reads"
+            )));
+        }
+    }
+    Ok(pair)
 }
 
 /// What the single-cut pass would draw (`FirstPass`): each footprint as the
@@ -1160,12 +1203,21 @@ fn realized<S: Solver + Clone>(
     let coordinates: Coordinates = solved.coordinates.iter().cloned().collect();
     chosen_pads(read, assembled, how.choices, &solved.chosen);
     let moved = moved_with_rows(read, held_rows, &coordinates, how.dry)?;
+    // The pairs ruled out: the decide pass's in the draw pass, which
+    // completes none, else this pass's own.
+    let own = orders
+        .found
+        .candidates
+        .as_ref()
+        .map(|c| c.ruled_out.as_slice());
+    let ruled = how.ruled_out.or(own).unwrap_or(&[]);
     if let Some(first) = filled_and_proven(
         read,
         assembled,
         &moved,
         &coordinates,
         &orders.clustered,
+        ruled,
         how.dry,
     )? {
         return Ok(Realized::Dried(Box::new(first)));

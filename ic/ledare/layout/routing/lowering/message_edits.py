@@ -236,6 +236,24 @@ def _misread_more(placed: str) -> list[tuple[Edit, str]]:
     ]
 
 
+# The written decision's first pass's relation ruled out, after the field
+# that holds the decision.
+_RULED = "{}.discovery.passes[0].candidates.ruled_out[0].relations[0]"
+
+
+def _ruled(m: lowering_pb2.Drawing) -> lowering_pb2.Ruled:
+    """The written decision's first pass's relation ruled out."""
+    return m.decision.discovery.passes[0].candidates.ruled_out[0].relations[0]
+
+
+def _unnumbered_ruled(m: lowering_pb2.Drawing) -> None:
+    """The written decision's relation ruled out, its first row's first
+    variable a choice's binary without its option's number, of no axis."""
+    row = _ruled(m).conflict.rows[0]
+    row.terms[0].variable = "$choice.v.x"
+    row.axes[0] = lowering_pb2.ConflictRow.AXIS_NONE
+
+
 def refused(first: str, decision: str) -> list[tuple[Edit, str]]:
     """Edits of the written drawing request that the way back refuses, each
     with words of its refusal, ``first`` and ``decision`` the fields that
@@ -451,6 +469,28 @@ def refused(first: str, decision: str) -> list[tuple[Edit, str]]:
             ),
             f"{decision}.discovery.passes[0].candidates.pairs[0].relations[1]"
             ".direction: unknown value 9",
+        ),
+        (
+            lambda m: _ruled(m).ClearField("order"),
+            f"{_RULED.format(decision)}.order: unset",
+        ),
+        (
+            lambda m: setattr(_ruled(m).order, "direction", 0),
+            f"{_RULED.format(decision)}.order.direction: unspecified",
+        ),
+        (
+            # The order before the conflict.
+            lambda m: (_ruled(m).ClearField("order"), _ruled(m).ClearField("conflict")),
+            f"{_RULED.format(decision)}.order: unset",
+        ),
+        (
+            lambda m: _ruled(m).ClearField("conflict"),
+            f"{_RULED.format(decision)}.conflict: unset",
+        ),
+        (
+            lambda m: _ruled(m).conflict.factors.factors.__setitem__(0, "x"),
+            f"{_RULED.format(decision)}.conflict.factors.factors[0]: 'x', not an "
+            "integer in decimal",
         ),
         (
             lambda m: m.shapes[0].ClearField("rect"),
@@ -790,6 +830,20 @@ def taken() -> list[tuple[str, Edit]]:
         (
             "a discovery of no passes",
             lambda m: m.decision.discovery.ClearField("passes"),
+        ),
+        (
+            # A discovery's pair ruled out is no failure's, whose text says
+            # its rows: its conflict's text is unread.
+            "a relation ruled out by a choice's binary of no number",
+            _unnumbered_ruled,
+        ),
+        (
+            "a pair ruled out of no relation",
+            lambda m: (
+                m.decision.discovery.passes[0]
+                .candidates.ruled_out[0]
+                .ClearField("relations")
+            ),
         ),
         (
             "a second row, its gap pinned",
@@ -1470,6 +1524,67 @@ def _many(row: int, name: str, stopped: bool = True) -> FailureEdit:
     return edit
 
 
+def _ruled_unproven_message() -> lowering_pb2.Unproven:
+    """An unproven pair h and g, of one net, ruled out: the h left of g,
+    by one row, g.x - h.x >= 1 grid step, its lack marked so."""
+    row = lowering_pb2.ConflictRow(
+        terms=[
+            lowering_pb2.Term(variable="g.x", coefficient=1),
+            lowering_pb2.Term(variable="h.x", coefficient=-1),
+        ],
+        lower=1,
+        reason="h left of g",
+        axes=[lowering_pb2.ConflictRow.X] * 2,
+        edges=[lowering_pb2.ConflictRow.EDGE_NONE] * 2,
+    )
+    return lowering_pb2.Unproven(
+        unseparated=lowering_pb2.Unseparated(
+            first="h",
+            first_layer="m1",
+            first_net="n",
+            second="g",
+            second_layer="m1",
+            second_net="n",
+            by=lowering_pb2.Unseparated.BY_NONE,
+            one_net=True,
+        ),
+        lacks=[
+            lowering_pb2.Lack(
+                first="h",
+                first_layer="m1",
+                second="g",
+                second_layer="m1",
+                ruled_out=True,
+            )
+        ],
+        ruled_out=lowering_pb2.RuledOut(
+            items=["h", "g"],
+            relations=[
+                lowering_pb2.Ruled(
+                    order=graph_pb2.SpatialOrder(
+                        direction=graph_pb2.SpatialOrder.LEFT_TO_RIGHT,
+                        items=["h", "g"],
+                    ),
+                    conflict=lowering_pb2.Conflict(
+                        rows=[row],
+                        grid=5,
+                        factors=lowering_pb2.Factors(factors=["1"]),
+                        of=1,
+                    ),
+                )
+            ],
+        ),
+    )
+
+
+def _ruled_unproven(m: lowering_pb2.Failure) -> lowering_pb2.Ruled:
+    """``m`` made an unproven pair ruled out (`_ruled_unproven_message`),
+    unless it is one, and its relation ruled out."""
+    if not m.HasField("unproven"):
+        m.unproven.CopyFrom(_ruled_unproven_message())
+    return m.unproven.ruled_out.relations[0]
+
+
 def failure_refused() -> list[tuple[FailureEdit, str]]:
     """Edits of the written failure that the way back refuses, each with
     words of its refusal: its kind unset; a conflict's held kind or lead
@@ -1486,11 +1601,13 @@ def failure_refused() -> list[tuple[FailureEdit, str]]:
     `str()` can't write; an order's direction and
     a crossing's band; an unanchored's axis, or points that aren't its
     names'; an unproven's lacking unset, and a corner's kind or a
-    separation's by unspecified or unknown; a work limit's limit unset, its
-    `out_of_budget` that gainsays the limit, both ways and for both of a
-    solve's limits, its pass or a call's kind unspecified or unknown, and a
-    kind of call twice; a refusal's or an invalid's kind; and of two
-    refusals, the first."""
+    separation's by unspecified or unknown; of an unproven's pair ruled
+    out, a relation's order or conflict unset, the order's direction
+    unknown, or a conflict whose text can't be written, as its text says
+    it; a work limit's limit unset, its `out_of_budget` that gainsays the
+    limit, both ways and for both of a solve's limits, its pass or a call's
+    kind unspecified or unknown, and a kind of call twice; a refusal's or an
+    invalid's kind; and of two refusals, the first."""
     choice = (
         "a choice's binary without its option's number, which the error's text reads"
     )
@@ -1730,6 +1847,34 @@ def failure_refused() -> list[tuple[FailureEdit, str]]:
         ),
         *_work_limit_refused(),
         (
+            lambda m: _ruled_unproven(m).ClearField("order"),
+            "failure.unproven.ruled_out.relations[0].order: unset",
+        ),
+        (
+            lambda m: setattr(_ruled_unproven(m).order, "direction", 7),
+            "failure.unproven.ruled_out.relations[0].order.direction: unknown value 7",
+        ),
+        (
+            lambda m: _ruled_unproven(m).ClearField("conflict"),
+            "failure.unproven.ruled_out.relations[0].conflict: unset",
+        ),
+        (
+            # Its text says each relation's rows, which read a choice's
+            # binary's option.
+            lambda m: (
+                setattr(
+                    _ruled_unproven(m).conflict.rows[0].terms[0],
+                    "variable",
+                    "$choice.v.x",
+                ),
+                _ruled_unproven(m)
+                .conflict.rows[0]
+                .axes.__setitem__(0, lowering_pb2.ConflictRow.AXIS_NONE),
+            ),
+            "failure.unproven.ruled_out.relations[0].conflict.rows[0].terms[0]"
+            f".variable: '$choice.v.x', {choice}",
+        ),
+        (
             lambda m: m.refused.CopyFrom(lowering_pb2.Refused(text="x")),
             "failure.refused.kind: unspecified",
         ),
@@ -1840,9 +1985,9 @@ def failure_taken() -> list[tuple[str, FailureEdit]]:
     others; options that `int()` reads and whose number from 1 `str()`
     writes, of leading zeros, of 4300 zeros, of 4299 nines after a zero or
     alone, and of a 1 and 4299 zeros; no orders, crossings or factors; each
-    held kind and lead; and each other kind of failure, each lacking, work
-    limit of each limit and pass, with and without what its calls spent,
-    refusal and invalid kind among them."""
+    held kind and lead; and each other kind of failure, each lacking, an
+    unproven's pair ruled out, work limit of each limit and pass, with and
+    without what its calls spent, refusal and invalid kind among them."""
     nines = "$choice.v." + "9" * 4299
     held = lowering_pb2.ConstraintFailure
     taken: list[tuple[str, FailureEdit]] = [
@@ -2023,6 +2168,10 @@ def failure_taken() -> list[tuple[str, FailureEdit]]:
             )
             for name, number in lowering_pb2.Unseparated.By.items()
             if number
+        ),
+        (
+            "unproven, its pair ruled out",
+            lambda m: m.unproven.CopyFrom(_ruled_unproven_message()),
         ),
         *(
             (

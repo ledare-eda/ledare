@@ -6,7 +6,9 @@
 //! holds a statement of its side: completing or not, beside a completed
 //! order of the same side or the other, its layers equal, disjoint or a
 //! superset, one of the side not own, its label another, and of an order
-//! that differs from the statement's by its name.
+//! that differs from the statement's by its name. And the pairs whose every
+//! relation the differences rule out, each relation with the path that
+//! rules it out, derived from the differences given.
 
 #[path = "request_testing.rs"]
 mod request_testing;
@@ -493,7 +495,8 @@ fn taken(costly: &[usize], rule: Rule) -> SpatialOrder {
         )])
     };
     let given = offered(rule, "A", "B");
-    let opened = open_orders(&mut c, &[], &[given], &differences, 10_000, true).expect("opened");
+    let (opened, _) =
+        open_orders(&mut c, &[], &[given], &differences, 10_000, true).expect("opened");
     let (rows, ties) = order_terms(
         &opened,
         &Graph::default(),
@@ -1002,7 +1005,7 @@ fn a_pairs_relations_are_relaxed_by_as_little_as_the_differences_allow() {
             )])
         };
         let given = offered(Rule::Rule, "A", "B");
-        let opened =
+        let (opened, _) =
             open_orders(&mut c, &[], &[given], &differences, 10_000, choose).expect("opened");
         let direction = |o: &SpatialOrder| match o.direction.as_known() {
             Some(Direction::BOTTOM_TO_TOP) => "'bottom_to_top'",
@@ -1282,5 +1285,315 @@ fn completion_forces_the_held_old_array_relation_and_leaves_unheld_cuts_alone() 
                 vec![]
             }
         );
+    }
+}
+
+// The pairs whose every relation the differences rule out (`open_orders`,
+// `ruling`), on differences of A, B and two points between them, M and N,
+// on a 5 nm grid, each a row in grid steps:
+//
+//   M.x - B.x >= -30 nm (-6),  A.x - M.x >= -20 (-4): A.x >= B.x - 50
+//   N.x - A.x >= -40 (-8),     B.x - N.x >= 0:        B.x >= A.x - 40
+//   B.y - A.y >= -10 (-2):     A.y - B.y >= -60 (-12)
+//
+// Each of the four paths is the only one between its two variables: B.x
+// leaves by M alone and A.x by N alone, and every cycle adds up to less
+// than nothing (-90 nm across, -70 nm by line). An order of two items
+// keeps them 100 nm apart (20 steps); one left to right first holds its
+// items' y within 1000 nm, which no difference rules out (A.y - B.y and
+// B.y - A.y can each be at least -10 or -60 nm, above -1000).
+
+/// The differences, 5 nm apart, of `ruled_out_case`.
+fn ruled_constraints(across: bool, by_line: bool) -> Constraints<metric::Native> {
+    let mut c = Constraints::new(5, &[], metric::Native);
+    let mut edges: Vec<(&str, &str, i128, &str)> = Vec::new();
+    if across {
+        edges.extend([
+            ("B.x", "M.x", -30, "M at most 30 nm left of B"),
+            ("M.x", "A.x", -20, "A at most 20 nm left of M"),
+            ("A.x", "N.x", -40, "N at most 40 nm left of A"),
+            ("N.x", "B.x", 0, "B at or right of N"),
+        ]);
+    }
+    if by_line {
+        edges.extend([
+            ("A.y", "B.y", -10, "B at most 10 nm below A"),
+            ("B.y", "A.y", -60, "A at most 60 nm below B"),
+        ]);
+    }
+    for (a, b, d, why) in edges {
+        c.add(a, b, d, why, &[], "").expect("held");
+    }
+    c
+}
+
+/// An order's differences in `ruled_constraints`: its items 100 nm apart
+/// along its axis, after, for one left to right, their y within 1000 nm.
+fn ruled_differences(o: &SpatialOrder) -> Result<Vec<Wide>, Error> {
+    let (low, high) = (&o.items[0], &o.items[1]);
+    let why = labelled(o, 0);
+    let along = |axis: &str, nm: i128| {
+        Wide::new(
+            &format!("{low}.{axis}"),
+            &format!("{high}.{axis}"),
+            nm,
+            &why,
+            &[low, high],
+        )
+    };
+    Ok(if o.direction == Direction::LEFT_TO_RIGHT {
+        vec![along("y", -1000), along("x", 100)]
+    } else {
+        vec![along("y", 100)]
+    })
+}
+
+/// A conflict's row of `terms`, at least `lower` grid steps, of `reason`,
+/// naming `names`.
+fn ruled_row(terms: &[(&str, i64)], lower: i64, reason: &str, names: &[&str]) -> Row {
+    Row {
+        terms: terms.iter().map(|&(n, k)| (n.to_string(), k)).collect(),
+        lower,
+        upper: None,
+        reason: reason.into(),
+        names: strings(names),
+        unit: String::new(),
+        source: String::new(),
+    }
+}
+
+#[test]
+fn a_pair_whose_every_relation_the_differences_rule_out_is_reported_with_each_path() {
+    use Direction::{BOTTOM_TO_TOP, LEFT_TO_RIGHT};
+    // Each relation's row, 100 nm (20 steps), then the path back, which
+    // adds up with it to 0 >= its excess: by line 20 - 2 = 18 steps (90
+    // nm) and 20 - 12 = 8 (40 nm); across 20 - 6 - 4 = 10 (50 nm) and
+    // 20 - 8 + 0 = 12 (60 nm). Across, the y difference comes first and
+    // holds, so that the x difference, the second, is the one reported: a
+    // conflict of the first would add up to less than nothing.
+    let expected: Vec<(SpatialOrder, Vec<Row>, i64)> = vec![
+        (
+            order_of(BOTTOM_TO_TOP, ["B", "A"], "completed: B below A".into()),
+            vec![
+                ruled_row(
+                    &[("A.y", 1), ("B.y", -1)],
+                    20,
+                    "order completed: B below A",
+                    &["B", "A"],
+                ),
+                ruled_row(
+                    &[("B.y", 1), ("A.y", -1)],
+                    -2,
+                    "B at most 10 nm below A",
+                    &[],
+                ),
+            ],
+            18,
+        ),
+        (
+            order_of(BOTTOM_TO_TOP, ["A", "B"], "completed: A below B".into()),
+            vec![
+                ruled_row(
+                    &[("B.y", 1), ("A.y", -1)],
+                    20,
+                    "order completed: A below B",
+                    &["A", "B"],
+                ),
+                ruled_row(
+                    &[("A.y", 1), ("B.y", -1)],
+                    -12,
+                    "A at most 60 nm below B",
+                    &[],
+                ),
+            ],
+            8,
+        ),
+        (
+            order_of(LEFT_TO_RIGHT, ["A", "B"], "completed: A left of B".into()),
+            vec![
+                ruled_row(
+                    &[("B.x", 1), ("A.x", -1)],
+                    20,
+                    "order completed: A left of B",
+                    &["A", "B"],
+                ),
+                ruled_row(
+                    &[("M.x", 1), ("B.x", -1)],
+                    -6,
+                    "M at most 30 nm left of B",
+                    &[],
+                ),
+                ruled_row(
+                    &[("A.x", 1), ("M.x", -1)],
+                    -4,
+                    "A at most 20 nm left of M",
+                    &[],
+                ),
+            ],
+            10,
+        ),
+        (
+            order_of(LEFT_TO_RIGHT, ["B", "A"], "completed: B left of A".into()),
+            vec![
+                ruled_row(
+                    &[("A.x", 1), ("B.x", -1)],
+                    20,
+                    "order completed: B left of A",
+                    &["B", "A"],
+                ),
+                ruled_row(
+                    &[("N.x", 1), ("A.x", -1)],
+                    -8,
+                    "N at most 40 nm left of A",
+                    &[],
+                ),
+                ruled_row(&[("B.x", 1), ("N.x", -1)], 0, "B at or right of N", &[]),
+            ],
+            12,
+        ),
+    ];
+    // A pass that chooses and one that decides nothing report alike.
+    for choose in [true, false] {
+        let mut c = ruled_constraints(true, true);
+        let edges = c.edges.len();
+        let (opened, ruled) = open_orders(
+            &mut c,
+            &[],
+            &[offered(Rule::Rule, "A", "B")],
+            &ruled_differences,
+            10_000,
+            choose,
+        )
+        .expect("opened");
+        // Nothing stated or chosen: the pair stays the proof's.
+        assert!(opened.stated.is_empty() && opened.choices.is_empty() && opened.rows.is_empty());
+        let [relations] = &ruled[..] else {
+            panic!("one pair ruled out: {ruled:?}");
+        };
+        assert_eq!(relations.len(), expected.len());
+        for (r, (order, rows, excess)) in relations.iter().zip(&expected) {
+            assert_eq!(&r.order, order);
+            let c = &r.conflict;
+            assert_eq!(&c.rows, rows, "{order:?}");
+            // Each taken once: their sum is 0 >= the excess, positive.
+            assert_eq!(c.factors, Some(vec![BigInt::from(1); rows.len()]));
+            assert_eq!(c.excess(), BigInt::from(*excess));
+            assert_eq!((c.grid, c.of), (5, i64::try_from(edges).expect("a count")));
+            assert!(c.stopped.is_empty() && !c.off_grid && !c.chooses);
+        }
+    }
+}
+
+#[test]
+fn a_forced_order_that_the_differences_rule_out_is_reported_through_those_stated_before() {
+    use Direction::LEFT_TO_RIGHT;
+    // A left of C holds (nothing bounds C.x), so it is stated: C.x - A.x
+    // >= 100 nm. Then C left of B, B.x - C.x >= 100, is ruled out by the
+    // path from B.x to C.x through it: B.x -> M.x -> A.x -> C.x, -30 - 20
+    // + 100 = 50 nm, so that B.x - C.x is at most -50. Its rows, 20 - 6 -
+    // 4 + 20 = 30 steps: 0 >= 150 nm. It is reported, not dropped, and
+    // not stated.
+    let mut c = ruled_constraints(true, false);
+    let held = order_of(LEFT_TO_RIGHT, ["A", "C"], "A left of C".into());
+    let out = order_of(LEFT_TO_RIGHT, ["C", "B"], "C left of B".into());
+    let across = |o: &SpatialOrder| -> Result<Vec<Wide>, Error> {
+        let (low, high) = (&o.items[0], &o.items[1]);
+        Ok(vec![Wide::new(
+            &format!("{low}.x"),
+            &format!("{high}.x"),
+            100,
+            &labelled(o, 0),
+            &[low, high],
+        )])
+    };
+    let (opened, ruled) = open_orders(
+        &mut c,
+        &[held.clone(), out.clone()],
+        &[],
+        &across,
+        10_000,
+        true,
+    )
+    .expect("opened");
+    assert_eq!(opened.stated, [held]);
+    let [relations] = &ruled[..] else {
+        panic!("one pair ruled out: {ruled:?}");
+    };
+    let [r] = &relations[..] else {
+        panic!("its one relation: {relations:?}");
+    };
+    assert_eq!(r.order, out);
+    assert_eq!(
+        r.conflict.rows,
+        [
+            ruled_row(
+                &[("B.x", 1), ("C.x", -1)],
+                20,
+                "order C left of B",
+                &["C", "B"]
+            ),
+            ruled_row(
+                &[("M.x", 1), ("B.x", -1)],
+                -6,
+                "M at most 30 nm left of B",
+                &[]
+            ),
+            ruled_row(
+                &[("A.x", 1), ("M.x", -1)],
+                -4,
+                "A at most 20 nm left of M",
+                &[]
+            ),
+            ruled_row(
+                &[("C.x", 1), ("A.x", -1)],
+                20,
+                "order A left of C",
+                &["A", "C"]
+            ),
+        ]
+    );
+    assert_eq!(r.conflict.excess(), BigInt::from(30));
+}
+
+#[test]
+fn a_pair_with_a_relation_left_is_stated_or_chosen_and_never_reported() {
+    use Direction::LEFT_TO_RIGHT;
+    // By line alone bounded, both relations by line are ruled out (as in
+    // the case above) and both across are left: a choice of the two, not
+    // reported. With A.x >= B.x - 50 too, A left of B is ruled out and B
+    // left of A, the one left, is stated: not reported either, though
+    // three of its four relations are ruled out.
+    for (across, chosen) in [(false, 2), (true, 0)] {
+        let mut c = ruled_constraints(false, true);
+        if across {
+            c.add("B.x", "M.x", -30, "M at most 30 nm left of B", &[], "")
+                .expect("held");
+            c.add("M.x", "A.x", -20, "A at most 20 nm left of M", &[], "")
+                .expect("held");
+        }
+        let (opened, ruled) = open_orders(
+            &mut c,
+            &[],
+            &[offered(Rule::Rule, "A", "B")],
+            &ruled_differences,
+            10_000,
+            true,
+        )
+        .expect("opened");
+        assert!(ruled.is_empty(), "{ruled:?}");
+        let options: Vec<usize> = opened.choices.iter().map(Vec::len).collect();
+        if chosen > 0 {
+            assert_eq!((options, opened.stated.len()), (vec![chosen], 0));
+        } else {
+            assert!(options.is_empty());
+            assert_eq!(
+                opened.stated,
+                [order_of(
+                    LEFT_TO_RIGHT,
+                    ["B", "A"],
+                    "completed: B left of A".into()
+                )]
+            );
+        }
     }
 }

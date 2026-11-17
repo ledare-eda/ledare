@@ -127,6 +127,12 @@ fn decision(m: &mut lowering::Drawing) -> &mut lowering::Decision {
     m.decision.get_or_insert_default()
 }
 
+/// The written decision's first pass's relation ruled out.
+fn ruled(m: &mut lowering::Drawing) -> &mut lowering::Ruled {
+    let found = &mut decision(m).discovery.get_or_insert_default().passes[0];
+    &mut found.candidates.get_or_insert_default().ruled_out[0].relations[0]
+}
+
 fn clusters(m: &mut lowering::Drawing) -> &mut lowering::Clusters {
     decision(m).clusters.get_or_insert_default()
 }
@@ -803,6 +809,42 @@ fn the_drawing_request_refuses_what_its_decision_cant_hold() {
             "drawing.decision.discovery.passes[0].candidates.pairs[0].relations[1].direction: \
              unknown value 9",
         ),
+        (
+            Box::new(|m| drop(ruled(m).order.take())),
+            "drawing.decision.discovery.passes[0].candidates.ruled_out[0].relations[0].order: \
+             unset",
+        ),
+        (
+            Box::new(|m| ruled(m).order.get_or_insert_default().direction = EnumValue::from(0)),
+            "drawing.decision.discovery.passes[0].candidates.ruled_out[0].relations[0].order.\
+             direction: unspecified",
+        ),
+        (
+            // The order before the conflict.
+            Box::new(|m| {
+                drop(ruled(m).order.take());
+                drop(ruled(m).conflict.take());
+            }),
+            "drawing.decision.discovery.passes[0].candidates.ruled_out[0].relations[0].order: \
+             unset",
+        ),
+        (
+            Box::new(|m| drop(ruled(m).conflict.take())),
+            "drawing.decision.discovery.passes[0].candidates.ruled_out[0].relations[0].conflict: \
+             unset",
+        ),
+        (
+            Box::new(|m| {
+                ruled(m)
+                    .conflict
+                    .get_or_insert_default()
+                    .factors
+                    .get_or_insert_default()
+                    .factors[0] = "x".into();
+            }),
+            "drawing.decision.discovery.passes[0].candidates.ruled_out[0].relations[0].conflict.\
+             factors.factors[0]: 'x', not an integer in decimal",
+        ),
     ];
     assert_refused(&written(), drawing_of_message, cases);
 }
@@ -1036,6 +1078,25 @@ fn accepted_drawing_edits_preserve_the_fields_their_rules_allow() {
             "discovery without passes",
             Box::new(|m| decision(m).discovery.get_or_insert_default().passes.clear()),
         ),
+        (
+            // A discovery's pair ruled out is no failure's, whose text says
+            // its rows: its conflict's text is unread.
+            "a relation ruled out by a choice's binary of no number",
+            Box::new(|m| {
+                let row = &mut ruled(m).conflict.get_or_insert_default().rows[0];
+                row.terms[0].variable = "$choice.v.x".into();
+                row.axes[0] = EnumValue::from(lowering::conflict_row::Axis::AXIS_NONE);
+            }),
+        ),
+        (
+            "a pair ruled out of no relation",
+            Box::new(|m| {
+                let found = &mut decision(m).discovery.get_or_insert_default().passes[0];
+                found.candidates.get_or_insert_default().ruled_out[0]
+                    .relations
+                    .clear();
+            }),
+        ),
         ("no objects", Box::new(|m| drop(first(m).objects.take()))),
         (
             "no extent",
@@ -1170,6 +1231,26 @@ fn accepted_drawing_edits_preserve_the_fields_their_rules_allow() {
                         rows: vec!["upper".into()]
                     })
                 );
+            }
+            "a relation ruled out by a choice's binary of no number" => {
+                let ruled = &taken.decision.discovery.passes[0]
+                    .candidates
+                    .as_ref()
+                    .expect("candidates")
+                    .ruled_out[0];
+                assert_eq!(
+                    ruled.relations[0].conflict.rows[0].terms[0].0,
+                    "$choice.v.x"
+                );
+            }
+            "a pair ruled out of no relation" => {
+                let ruled = &taken.decision.discovery.passes[0]
+                    .candidates
+                    .as_ref()
+                    .expect("candidates")
+                    .ruled_out[0];
+                assert_eq!(ruled.items, ["pa", "pc"]);
+                assert!(ruled.relations.is_empty());
             }
             "discovery without passes" => {
                 assert!(taken.decision.discovery.passes.is_empty());
@@ -1484,7 +1565,7 @@ fn the_written_drawing_request_gives_its_every_value() {
             let candidates = f
                 .candidates
                 .as_ref()
-                .map(|(forced, pairs)| (forced.len(), pairs.iter().map(Vec::len).collect()));
+                .map(|c| (c.forced.len(), c.pairs.iter().map(Vec::len).collect()));
             (f.clusters.is_some(), candidates)
         })
         .collect();
@@ -1498,6 +1579,51 @@ fn the_written_drawing_request_gives_its_every_value() {
     );
     let found = discovery.passes[1].clusters.as_ref().expect("clusters");
     assert_eq!(found.gaps.get(&"via2".to_string()), Some(&(400, 450)));
+    // The first pass's pair ruled out, pa left of pc, by its rows:
+    // pc.x - pa.x >= 20 steps and pa.x - pc.x >= -12, which add up to
+    // 0 >= 8 steps.
+    let ruled = &discovery.passes[0]
+        .candidates
+        .as_ref()
+        .expect("candidates")
+        .ruled_out;
+    let [ruled] = &ruled[..] else {
+        panic!("one pair ruled out: {ruled:?}");
+    };
+    assert_eq!(ruled.items, ["pa", "pc"]);
+    let [relation] = &ruled.relations[..] else {
+        panic!("one relation: {:?}", ruled.relations);
+    };
+    assert_eq!(
+        (relation.order.items.clone(), relation.order.own),
+        (vec!["pa".to_string(), "pc".to_string()], true)
+    );
+    // Each row's terms, lower bound and reason.
+    type Said<'a> = (Vec<(&'a str, i64)>, i64, &'a str);
+    let rows: Vec<Said> = relation
+        .conflict
+        .rows
+        .iter()
+        .map(|r| {
+            (
+                r.terms.iter().map(|(n, k)| (n.as_str(), *k)).collect(),
+                r.lower,
+                r.reason.as_str(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        rows,
+        [
+            (vec![("pc.x", 1), ("pa.x", -1)], 20, "pa left of pc"),
+            (
+                vec![("pa.x", 1), ("pc.x", -1)],
+                -12,
+                "pa at most 60 nm left of pc"
+            ),
+        ]
+    );
+    assert_eq!(relation.conflict.excess(), BigInt::from(8));
     assert_eq!(d.native_rows.rows[0].offset, 1520);
     assert_eq!(d.shapes.len(), 1);
     assert_eq!(
@@ -2277,6 +2403,66 @@ fn unseparated_message() -> lowering::Unseparated {
     }
 }
 
+/// An unproven pair h and g ruled out, the h left of g, by one row,
+/// g.x - h.x >= 1 grid step.
+fn ruled_out_message() -> lowering::RuledOut {
+    use lowering::conflict_row::{Axis, Edge};
+    lowering::RuledOut {
+        items: vec!["h".into(), "g".into()],
+        relations: vec![lowering::Ruled {
+            order: MessageField::some(graph_rust_proto::ledare::routing::SpatialOrder {
+                direction: EnumValue::from(
+                    graph_rust_proto::ledare::routing::spatial_order::Direction::LEFT_TO_RIGHT,
+                ),
+                items: vec!["h".into(), "g".into()],
+                ..Default::default()
+            }),
+            conflict: MessageField::some(lowering::Conflict {
+                rows: vec![lowering::ConflictRow {
+                    terms: vec![
+                        lowering::Term {
+                            variable: "g.x".into(),
+                            coefficient: 1,
+                            ..Default::default()
+                        },
+                        lowering::Term {
+                            variable: "h.x".into(),
+                            coefficient: -1,
+                            ..Default::default()
+                        },
+                    ],
+                    lower: 1,
+                    reason: "h left of g".into(),
+                    axes: vec![EnumValue::from(Axis::X); 2],
+                    edges: vec![EnumValue::from(Edge::EDGE_NONE); 2],
+                    ..Default::default()
+                }],
+                grid: 5,
+                factors: MessageField::some(lowering::Factors {
+                    factors: vec!["1".into()],
+                    ..Default::default()
+                }),
+                of: 1,
+                ..Default::default()
+            }),
+            ..Default::default()
+        }],
+        ..Default::default()
+    }
+}
+
+/// A failure of an unseparated pair, ruled out as `ruled_out_message` is
+/// edited by `edit`.
+fn ruled_unproven(edit: impl Fn(&mut lowering::Ruled)) -> F {
+    let mut ruled = ruled_out_message();
+    edit(&mut ruled.relations[0]);
+    F::Unproven(Box::new(lowering::Unproven {
+        lacking: Some(K::Unseparated(Box::new(unseparated_message()))),
+        ruled_out: MessageField::some(ruled),
+        ..Default::default()
+    }))
+}
+
 #[test]
 fn a_failure_refuses_what_its_records_cant_hold() {
     let unproven = |lacking: K| {
@@ -2392,6 +2578,36 @@ fn a_failure_refuses_what_its_records_cant_hold() {
                 m.failure = Some(unproven(K::Unseparated(Box::new(x))));
             }),
             "failure.unproven.unseparated.by: unknown value 6",
+        ),
+        (
+            Box::new(|m| m.failure = Some(ruled_unproven(|r| drop(r.order.take())))),
+            "failure.unproven.ruled_out.relations[0].order: unset",
+        ),
+        (
+            Box::new(|m| {
+                m.failure = Some(ruled_unproven(|r| {
+                    r.order.get_or_insert_default().direction = EnumValue::from(7)
+                }))
+            }),
+            "failure.unproven.ruled_out.relations[0].order.direction: unknown value 7",
+        ),
+        (
+            Box::new(|m| m.failure = Some(ruled_unproven(|r| drop(r.conflict.take())))),
+            "failure.unproven.ruled_out.relations[0].conflict: unset",
+        ),
+        (
+            // Its text says each relation's rows, which read a choice's
+            // binary's option.
+            Box::new(|m| {
+                m.failure = Some(ruled_unproven(|r| {
+                    let row = &mut r.conflict.get_or_insert_default().rows[0];
+                    row.terms[0].variable = "$choice.v.x".into();
+                    row.axes[0] = EnumValue::from(lowering::conflict_row::Axis::AXIS_NONE);
+                }))
+            }),
+            "failure.unproven.ruled_out.relations[0].conflict.rows[0].terms[0].variable: \
+             '$choice.v.x', a choice's binary without its option's number, which the error's \
+             text reads",
         ),
         (
             Box::new(|m| m.failure = Some(F::Refused(Box::default()))),
@@ -2780,9 +2996,11 @@ fn each_other_failure_gives_its_every_value() {
             second: "g".into(),
             second_layer: "m2".into(),
             first_fill: "f".into(),
+            ruled_out: true,
             ..Default::default()
         }],
         others: 2,
+        ruled_out: MessageField::some(ruled_out_message()),
         ..Default::default()
     };
     assert_eq!(
@@ -2807,10 +3025,47 @@ fn each_other_failure_gives_its_every_value() {
                 second_layer: "m2".into(),
                 first_fill: "f".into(),
                 second_fill: String::new(),
+                ruled_out: true,
             }],
             others: 2,
+            ruled_out: Some(RuledOut {
+                items: vec!["h".into(), "g".into()],
+                relations: vec![Ruled {
+                    order: ruled_out_message().relations[0]
+                        .order
+                        .as_option()
+                        .expect("its order")
+                        .clone(),
+                    conflict: Conflict {
+                        rows: vec![Row {
+                            terms: vec![("g.x".into(), 1), ("h.x".into(), -1)],
+                            lower: 1,
+                            upper: None,
+                            reason: "h left of g".into(),
+                            names: Vec::new(),
+                            unit: String::new(),
+                            source: String::new(),
+                        }],
+                        grid: 5,
+                        factors: Some(vec![BigInt::from(1)]),
+                        of: 1,
+                        stopped: String::new(),
+                        off_grid: false,
+                        chooses: false,
+                    },
+                }],
+            }),
         })
     );
+    // Without its pair ruled out, none, and a lack not marked so.
+    let Failure::Unproven(bare) = of(F::Unproven(Box::new(lowering::Unproven {
+        lacking: Some(K::Unseparated(Box::new(unseparated_message()))),
+        lacks: vec![lowering::Lack::default()],
+        ..Default::default()
+    }))) else {
+        panic!("unproven");
+    };
+    assert_eq!((bare.ruled_out, bare.lacks[0].ruled_out), (None, false));
     let corner = lowering::Corner {
         first: "u".into(),
         second: "v".into(),

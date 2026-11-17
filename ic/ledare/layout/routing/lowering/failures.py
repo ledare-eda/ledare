@@ -1,7 +1,9 @@
 """The texts of the lowering's failures, rendered here alone from what each
 failure holds, so that no pass composes one (proposals/lowering.md, step
 11): a constraint that can't hold without a conflict (`HELD`), a conflict's
-lead (`LEADS`), what a proof lacks between two shapes (`Lacking`), why a
+lead (`LEADS`), what a proof lacks between two shapes (`Lacking`), and of
+its first pair, where its objects are a pair whose every relation the
+differences ruled out, the rows that rule out each (`unproven`), why a
 room's gaps couldn't be determined (`Undetermined`) or its room found
 (`Unfound`), and a metric solve that met a limit on its work, of its pass,
 the limit and what each kind of its calls spent (`work_limit`, `Pass`,
@@ -10,13 +12,19 @@ methods (`metric.Conflict.describe`, `metric.Room.describe`), which read
 their fields alone. The lowering's refusals of a request stay their raises'
 text.
 
-It imports nothing of the lowering's, which imports it."""
+It imports nothing of the lowering's at run time, which imports it: the
+records that it renders but doesn't hold, a pair ruled out and its orders,
+it names for their types alone."""
 
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
+
+if TYPE_CHECKING:
+    from ic.ledare.layout.routing.lowering.results import RuledOut
+    from ic.ledare.layout.routing.orders import SpatialOrder
 
 
 def um(nm: int) -> str:
@@ -90,16 +98,27 @@ class Corner:
     kind: str
     figure: int
 
-    def __str__(self) -> str:
+    @property
+    def layers(self) -> tuple[str, ...]:
+        """The layers of the two shapes, one."""
+        return (self.layer,)
+
+    @property
+    def said(self) -> str:
+        """What the proof lacks of the two, before what it asks."""
         rule = "least width" if self.kind == "width" else "space"
         a = f"{self.first} ({self.layer}, {self.net})"
         b = f"{self.second} ({self.layer}, {self.net})"
         return (
             f"{a} and {b}: the net's metal meets itself corner to corner there "
             f"{um(self.distance)} um apart, under {self.layer}'s {rule} of "
-            f"{um(self.figure)} um, which DRC finds as a {self.kind}; "
-            f"{_AFTER} that keeps them apart, or change the explicit path. No "
-            "detour was chosen."
+            f"{um(self.figure)} um, which DRC finds as a {self.kind}"
+        )
+
+    def __str__(self) -> str:
+        return (
+            f"{self.said}; {_AFTER} that keeps them apart, or change the explicit "
+            "path. No detour was chosen."
         )
 
 
@@ -124,7 +143,14 @@ class Unfilled:
     across: int | None
     least: int
 
-    def __str__(self) -> str:
+    @property
+    def layers(self) -> tuple[str, ...]:
+        """The layers of the two shapes, one."""
+        return (self.layer,)
+
+    @property
+    def said(self) -> str:
+        """What the proof lacks of the two, before what it asks."""
         whys: list[str] = []
         if self.fill:
             whys.append(
@@ -142,8 +168,13 @@ class Unfilled:
             f"({self.layer}, {self.second_net}), which the proof takes as one "
             f"conductor, face each other {um(self.gap)} um apart, under "
             f"{self.layer}'s space of {um(self.space)} um, and nothing fills the "
-            f"gap between them: {why}; {_AFTER} that keeps them apart, or change "
-            "the explicit path. No detour was chosen."
+            f"gap between them: {why}"
+        )
+
+    def __str__(self) -> str:
+        return (
+            f"{self.said}; {_AFTER} that keeps them apart, or change the explicit "
+            "path. No detour was chosen."
         )
 
 
@@ -173,7 +204,16 @@ class Unseparated:
     statement: str = ""
     one_net: bool = False
 
-    def __str__(self) -> str:
+    @property
+    def layers(self) -> tuple[str, ...]:
+        """The layers of the two shapes, each once."""
+        if self.first_layer == self.second_layer:
+            return (self.first_layer,)
+        return (self.first_layer, self.second_layer)
+
+    @property
+    def said(self) -> str:
+        """What the proof lacks of the two, before what it asks."""
         by = {
             "": "",
             "top_plate": (
@@ -194,8 +234,12 @@ class Unseparated:
         return (
             f"{self.first} ({self.first_layer}, {self.first_net}) and "
             f"{self.second} ({self.second_layer}, {self.second_net}) lack a "
-            f"proven separation{by}; {_AFTER}, or change the explicit path. No "
-            "detour was chosen."
+            f"proven separation{by}"
+        )
+
+    def __str__(self) -> str:
+        return (
+            f"{self.said}; {_AFTER}, or change the explicit path. No detour was chosen."
         )
 
 
@@ -203,15 +247,76 @@ class Unseparated:
 Lacking = Corner | Unfilled | Unseparated
 
 
-def unproven(lacking: Lacking, others: int) -> str:
+# What an order says of its items, by its direction.
+_WORDS: Mapping[str, str] = {
+    "left_to_right": "left of",
+    "bottom_to_top": "below",
+    "top_to_bottom": "above",
+}
+
+
+def _relation(order: SpatialOrder) -> str:
+    """``order`` as a relation of its items, each before the next, on its
+    layers where it names them: ``a below b on m1``."""
+    said = f" {_WORDS[order.direction]} ".join(order.items)
+    return f"{said} on {', '.join(order.layers)}" if order.layers else said
+
+
+def _settles(order: SpatialOrder, lacked: tuple[str, ...]) -> bool:
+    """Whether the differences, ruling ``order`` out, rule out every order
+    of its direction and sense that would keep apart two shapes on
+    ``lacked``: they do where it names the shapes' layer alone, as any such
+    order names that layer and holds at least what ``order`` holds, or, of
+    shapes on two layers, every layer, as only an order of every layer
+    keeps such shapes apart. An order that names more layers holds more
+    than one of the shapes' layer alone, which may hold where it can't."""
+    if len(lacked) == 1:
+        return order.layers == lacked
+    return not order.layers
+
+
+def unproven(lacking: Lacking, others: int, ruled_out: RuledOut | None = None) -> str:
     """What an Unproven error says: what the proof lacks of its first pair,
-    and how many more pairs lack one (``others``)."""
+    and how many more pairs lack one (``others``); and where the pair's
+    objects are one whose every relation the differences ruled out
+    (``ruled_out``), each relation with the rows that rule it out
+    (`metric.Conflict.describe`, led by the relation), in place of the
+    advice to add an order. That no order can keep them apart is said only
+    where it is so: where each relation names the shapes' layer alone, or,
+    of shapes on two layers, every layer (`_settles`). Where one names more,
+    its rows rule out the relation on its layers together, and an order of
+    the shapes' layer alone, which holds less, isn't ruled out, which the
+    text says to state."""
     more = (
         f" ({others} more {'pair lacks' if others == 1 else 'pairs lack'} one too)"
         if others
         else ""
     )
-    return f"{lacking}{more}"
+    if ruled_out is None:
+        return f"{lacking}{more}"
+    lacked = lacking.layers
+    settled = all(_settles(r.order, lacked) for r in ruled_out.relations)
+    if settled:
+        head = (
+            "no order can keep them apart: every relation contradicts the differences"
+        )
+        after = "Change what these rows state, or the explicit path."
+    else:
+        head = (
+            "no relation keeps them apart on all the layers that it names "
+            "together: each contradicts the differences there"
+        )
+        alone = f"on {lacked[0]} alone" if len(lacked) == 1 else "on every layer"
+        after = (
+            f"An order of them {alone} isn't ruled out: state one, or change "
+            "what these rows state, or the explicit path."
+        )
+    lines = [f"{lacking.said}; {head}:"]
+    for ruled in ruled_out.relations:
+        described = ruled.conflict.describe(lead=_relation(ruled.order))
+        lines.extend(f"  {line}" for line in described.splitlines())
+    lines.append(f"{after} No detour was chosen.{more}")
+    return "\n".join(lines)
 
 
 @dataclass(frozen=True)
