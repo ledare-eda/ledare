@@ -2476,47 +2476,71 @@ constraints; the crossings' discovery, to the crossings found before the
 conflict; any other build, to no room. The crossings' discovery of the room that
 a request needs (`needed_room`) completes the graph's open orders in its
 single-cut pass, as the first request's does: the pass solves and realizes its
-points, and uncompleted it stood them elsewhere, where it could meet a refusal
-that the first request never meets (passes_tests'
+points, and uncompleted it stands them where no lowering of the request draws,
+where its realization could meet a failure that the first request never meets, a
+shape past 64 bits, or its solve a work limit (passes_tests'
 `the_room_that_a_request_needs_completes_its_orders_as_the_first_request_does`:
-a via whose pad, unordered against an obstacle, stood past the decks' 32 bits).
-The room's solve (the crate `least_gaps`) answers a conflict with a room of none
-that says what can't hold whatever the gaps, gaps that the box decides or
-nothing anchors with a room that says it can't determine them, native metal that
-obstructs an access's lane with the rows free with a room of none, as no gaps
-prove the lane clear, and relations that contradict each other freed, as they
-didn't pinned, with no room. Every other failure is the room's request's result:
-a refusal of the request (a value past 64 bits as the room frees or solves the
-relations, an access's bound that can't be made, a statement or a graph that a
-build refuses, a conflict whose text can't be written), a fault of the solver's
-or of the lowering's own, geometry that a build leaves undetermined or
-unanchored, a work limit, the rules' failure or a cell's. More room cures none
-of them, and a room found past one, or none, says nothing of it: a room that a
-build's fallback found, or no room where the room's solve met a value that it
-couldn't hold, would leave the caller saying the conflict alone. The caller says
-the room's failure after the conflict, as it says any but a work limit, which it
-raises (`ConstraintError.room`): the conflict is the failed request's answer,
-which no failure of the room's request changes. So a refusal is one class in
-each crate, the request's (`metric::Error::Refused`, the crates' `Layout`),
-whatever value it refuses, and a handler names what it goes on past, never what
-it raises. *Rejected:* each handler raising again one more class beside the work
-limit for each refusal that it mustn't go on past (`Unwritable`, which a
-conflict whose text can't be written, a width that names a layer on a descriptor
-with no metals and a row's summed coefficient past 64 bits each had to join,
-while every other refusal gave no room: a new refusal would go on unless its
-author remembered the class); the room's refusal raised out of the caller's
-error in place of its conflict (it would hide the failed request's own answer,
-and raise from its text); the crossings' discovery uncompleted, going on past
-what only it meets (no failure says whether the first request meets it too, and
-the pass solved at points that no lowering of the request draws).
+the pass's `discovered` event is the first request's, its candidates holding the
+pair of a via and an obstacle that, unordered, it would stand the via's pad
+under). Neither its single-cut pass nor its builds prove anything ("A clearance
+proof is sought only where ..."), so no check of a drawing ends it. The room's
+solve (the crate `least_gaps`) answers a conflict with a room of none that says
+what can't hold whatever the gaps, gaps that the box decides or nothing anchors
+with a room that says it can't determine them, native metal that obstructs an
+access's lane with the rows free with a room of none, as no gaps prove the lane
+clear, and relations that contradict each other freed, as they didn't pinned,
+with no room. Every other failure is the room's request's result: a refusal of
+the request (a value past 64 bits as the room frees or solves the relations, an
+access's bound that can't be made, a statement or a graph that a build refuses,
+a conflict whose text can't be written), a fault of the solver's or of the
+lowering's own, geometry that a build leaves undetermined or unanchored, a work
+limit, the rules' failure or a cell's. More room cures none of them, and a room
+found past one, or none, says nothing of it: a room that a build's fallback
+found, or no room where the room's solve met a value that it couldn't hold,
+would leave the caller saying the conflict alone. The caller says the room's
+failure after the conflict, as it says any but a work limit, which it raises
+(`ConstraintError.room`): the conflict is the failed request's answer, which no
+failure of the room's request changes. So a refusal is one class in each crate,
+the request's (`metric::Error::Refused`, the crates' `Layout`), whatever value
+it refuses, and a handler names what it goes on past, never what it raises.
+*Rejected:* each handler raising again one more class beside the work limit for
+each refusal that it mustn't go on past (`Unwritable`, which a conflict whose
+text can't be written, a width that names a layer on a descriptor with no metals
+and a row's summed coefficient past 64 bits each had to join, while every other
+refusal gave no room: a new refusal would go on unless its author remembered the
+class); the room's refusal raised out of the caller's error in place of its
+conflict (it would hide the failed request's own answer, and raise from its
+text); the crossings' discovery uncompleted, going on past what only it meets
+(no failure says whether the first request meets it too, and the pass solved at
+points that no lowering of the request draws).
 
-**A clearance proof is sought only where the chosen coordinates keep the shapes
-apart, and holds by the differences' longest path, else by the exact minimum of
-the last solve's metric, which a point that an earlier minimum of that metric
-stood at refutes without a solve.** A proof through the metric solver rests on
-its optimum, and only the solver's point is checked exactly, which bounds the
-true minimum from above, not below: a wrong optimum would claim clearance that
-the drawn shapes lack, and only DRC would catch it. A sound proof holds at every
+**A clearance proof is sought only where a pass draws and its chosen coordinates
+keep the shapes apart, and holds by the differences' longest path, else by the
+exact minimum of the last solve's metric, which a point that an earlier minimum
+of that metric stood at refutes without a solve.** The pass that draws proves
+what it draws: the draw pass, and the decide pass where it draws, nothing being
+open. The single-cut pass draws nothing and proves nothing
+(`assembly::filled_and_proven`): it finds the vias whose connections may be by
+one cut from the cuts of its rooms as it would draw them, and reads no verdict
+of a proof, as the pass that draws proves its own drawing: a proof there would
+decide nothing, and only its failures would reach a result, of geometry that no
+request draws. It keeps its fills, and holds each shape that it gives to the 64
+bits of a shape's rectangle (`first_pass`) before its points, which those shapes
+hold. So only the pass that draws meets a failure of a drawing. One that the
+request's own values make, a layer's least width or space past the decks' 32
+bits, a shape drawn before the routing past them, or one too wide for the rules'
+64 bits of a net that has no routing on its layer, it meets on its own drawing,
+after the single-cut pass and the decide pass, or in the drawing request where
+the decide pass moves the rows, unless the decide pass fails first. One that
+only the single-cut pass's own points and work would make, a work limit or the
+budget run out in a minimum, a fault of the solver's, the decks' 32 bits at a
+routed shape where that pass would stand it, no lowering meets, and the request
+gives what its later passes give. The room that a request needs (`needed_room`)
+proves nothing: its builds draw nothing, and nor does the single-cut pass that
+it solves for the crossings. A proof through the metric solver rests on its
+optimum, and only the solver's point is checked exactly, which bounds the true
+minimum from above, not below: a wrong optimum would claim clearance that the
+drawn shapes lack, and only DRC would catch it. A sound proof holds at every
 feasible point, the chosen one among them, so `check_separation` asks for one
 only on the sides of the other shape on which a shape stands the space apart at
 the chosen coordinates (`separated`): no proof can claim a clearance that the
@@ -2536,12 +2560,25 @@ pairs, and only its work changes, which spends the pass's budget ("Budget the
 metric solve's work in CP-SAT's deterministic time and its conflicts, ..."): on
 the folded cascode's stick diagram drawn with its tracks freed, on gf180mcuD,
 the single-cut pass's proof made 517 minimizations in 107.0 units, the last
-stopped by the budget; with the kept points, it makes 31, in 6.2 units, and 982
-sides are refuted by a point. On the 59 block layouts, the proofs ask the metric
-only in the single-cut pass, 144 minimizations, 0.86 units, now 55, 0.28 units.
-*Rejected:* asking every side, and raising a `LayoutError` where one was proven
-but the chosen coordinates kept the shapes the space apart on none, as it did
-(as safe, at the cost of proofs sought on sides that can't hold); solving every
+stopped by the budget, and with the kept points 31, in 6.2 of the pass's 11.3
+units, 982 sides refuted by a point, the proof 8.5 of the pass's 26.2 s elapsed;
+on the 59 block layouts, every minimization that a proof made was the single-cut
+pass's, 144 in 0.86 units, and with the kept points 55, in 0.28 of the passes'
+7.27 units over their 51 first requests, the proofs about 10 of the passes' 31 s
+elapsed, most of it outside the solver, in the pairs' checks. Proving nothing,
+the single-cut pass takes 5.1 units and 18.1 s elapsed there, and 7.0 units and
+21 s on the layouts; no proof of the 59 layouts' asks the metric, the passes
+that draw proving every side by the differences. *Rejected:* the single-cut
+pass's proof kept for its failures (they are of a drawing that no request draws:
+the pass that draws meets those that the request's values make, and the rest
+would end requests whose drawings may hold, at 6.2 of the pass's 11.3 units, and
+a third of its elapsed time, on the freed folded cascode); its refusals kept
+without its separations, the decks' 32 bits and the rules' 64-bit width (the
+same refusal a pass sooner where the request's values make it, but at a routed
+shape a refusal of where the single-cut pass would stand it, which no drawing
+holds); asking every side, and raising a `LayoutError` where one was proven but
+the chosen coordinates kept the shapes the space apart on none, as it did (as
+safe, at the cost of proofs sought on sides that can't hold); solving every
 proof again without presolve (a second solve for each of them); trusting the
 solver; a lower bound before the minimum, from a relaxation whose dual
 certificate is checked in integers (it needs a solver of linear programs, a
@@ -2905,35 +2942,36 @@ cuts hold every connection to two cuts (verification.md, "The redundant cuts
 hold every connection to two cuts ..."), and the lowering makes room for the
 second by default, so that a single via is a choice that a block states
 (`single_cuts`, routing.md, "Single cuts"), never what the routing left. Its
-single-cut pass solves the graph first with every via at one cut's room, which
-finds the vias whose cut a connection has alone (`cut_connections.connections`,
-as the check reads one), but on the nets stated whole and at the vias that a
-statement names (`at`, `stated_vias`): it refuses a name of its graph's that
-isn't a via, a via that isn't on the statement's nets, and one whose mirror
-image among those vias, by the groups of "A via's group follows from the IR by a
-fixed rule, ...", isn't named too, and records the cuts that the named vias
-draw, by their owner, for the check (`Cell.named_cuts`), `finish` refusing a
-name that no lowering that drew found. The single-cut pass reads the discovery
-problem's bounds ("The lowering's input, the IR and the statements, ..."), every
-gap at least the least that placement gives it with no statement, with the rules
-between frames' shapes, and no statement of a gap: so which vias are choices is
-the IR's and the statements' that change the problem (`single_cuts`), never a
-gap statement's, as the pins' guarantee asks. Each such via is then a choice of
-the one solve, with its group: room for two cuts side by side along x, along y,
-or one cut's (`via_choices::cut_choices`), each option's pads sized for it at
-every cut of the via's stack that a connection has alone (`via_rows::two_cuts`),
-so that the solve keeps each option's pads apart from everything as it keeps any
-pad, and takes the fewest connections by one cut first ("The lowering's
-objective is lexicographic: ..."). An option whose pads a native pin's window or
-the native metal in an access's lane can't hold is out before the solve, and a
-choice whose every option is out is an error naming what rules each out, never a
-room without its bounds. A via of two cuts that lands on a rail stands at the
-rail's middle across it, as its one cut's pad, which filled the rail, did, so
-that images that no correspondence pairs stand alike. `cut_choices("heuristic")`
-narrows each group by the heuristic's rule ("The lowering's objective is
-lexicographic: ...", the line ends); `two_cuts(at, along=...)` states a room.
-The connections by one cut that the solve counted must be the drawn layout's
-(`check_single_cuts`).
+single-cut pass solves the graph first with every via at one cut's room, proving
+nothing of what it would draw ("A clearance proof is sought only where ..."),
+which finds the vias whose cut a connection has alone
+(`cut_connections.connections`, as the check reads one), but on the nets stated
+whole and at the vias that a statement names (`at`, `stated_vias`): it refuses a
+name of its graph's that isn't a via, a via that isn't on the statement's nets,
+and one whose mirror image among those vias, by the groups of "A via's group
+follows from the IR by a fixed rule, ...", isn't named too, and records the cuts
+that the named vias draw, by their owner, for the check (`Cell.named_cuts`),
+`finish` refusing a name that no lowering that drew found. The single-cut pass
+reads the discovery problem's bounds ("The lowering's input, the IR and the
+statements, ..."), every gap at least the least that placement gives it with no
+statement, with the rules between frames' shapes, and no statement of a gap: so
+which vias are choices is the IR's and the statements' that change the problem
+(`single_cuts`), never a gap statement's, as the pins' guarantee asks. Each such
+via is then a choice of the one solve, with its group: room for two cuts side by
+side along x, along y, or one cut's (`via_choices::cut_choices`), each option's
+pads sized for it at every cut of the via's stack that a connection has alone
+(`via_rows::two_cuts`), so that the solve keeps each option's pads apart from
+everything as it keeps any pad, and takes the fewest connections by one cut
+first ("The lowering's objective is lexicographic: ..."). An option whose pads a
+native pin's window or the native metal in an access's lane can't hold is out
+before the solve, and a choice whose every option is out is an error naming what
+rules each out, never a room without its bounds. A via of two cuts that lands on
+a rail stands at the rail's middle across it, as its one cut's pad, which filled
+the rail, did, so that images that no correspondence pairs stand alike.
+`cut_choices("heuristic")` narrows each group by the heuristic's rule ("The
+lowering's objective is lexicographic: ...", the line ends);
+`two_cuts(at, along=...)` states a room. The connections by one cut that the
+solve counted must be the drawn layout's (`check_single_cuts`).
 
 **A crossing's second cuts and the lifts it overlaps at both ends of mirrored
 segments take their rooms together.** Vias that lift at opposite ends of two

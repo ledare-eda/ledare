@@ -1397,3 +1397,160 @@ fn a_room_with_no_possible_side_is_excluded_and_fails_when_pinned() {
         ))
     ));
 }
+
+/// The native solver, but for a clearance query, the minimum of a
+/// difference, which a separation proof asks (`Constraints::proves`): it
+/// answers each with its work limit, and counts them.
+#[derive(Clone, Default)]
+struct NoClearance(std::rc::Rc<std::cell::Cell<usize>>);
+
+impl metric::Solver for NoClearance {
+    fn minimize(
+        &mut self,
+        rows: &cpsat::Rows<'_>,
+        objective: &cpsat::Objective<'_>,
+        hint: &[i64],
+        budget: f64,
+        limits: cpsat::SolveLimits,
+    ) -> Result<cpsat::Solution, cpsat::Fault> {
+        if objective.columns.is_empty() {
+            // A point within half the box (`anchored`), which no proof asks.
+            return cpsat::minimize(rows, objective, hint, budget, limits);
+        }
+        self.0.set(self.0.get() + 1);
+        Ok(cpsat::Solution {
+            outcome: cpsat::Outcome::WorkLimit,
+            objective: 0,
+            point: Vec::new(),
+            work: 0.0,
+            conflicts: 0,
+        })
+    }
+
+    fn solve(
+        &mut self,
+        rows: &cpsat::Rows<'_>,
+        levels: &cpsat::Levels<'_>,
+        budget: f64,
+        limits: cpsat::SolveLimits,
+    ) -> Result<cpsat::Solved, cpsat::Fault> {
+        cpsat::solve(rows, levels, budget, limits)
+    }
+
+    fn narrow(
+        &mut self,
+        rows: &cpsat::Rows<'_>,
+        budget: f64,
+        limits: cpsat::SolveLimits,
+    ) -> Result<cpsat::Conflict, cpsat::Fault> {
+        cpsat::narrow(rows, budget, limits)
+    }
+}
+
+#[test]
+fn the_single_cut_pass_proves_nothing_and_a_pass_that_draws_proves_what_it_draws() {
+    // The small crossing's left high lift's m2 pad and its net's low feed
+    // pin, two pieces of x on m2 that only the m3 track joins: where a pass
+    // stands the pad above the pin by m2's 280 nm space or more, its proof
+    // holds them apart on that side, the pad's centre at least its 140 nm
+    // half height and the space above the pin's top at y = 500, 920 nm up,
+    // which the differences alone don't prove, so it asks the metric's
+    // least of `left_high_lift.y - $zero`, written in its key's order. A
+    // solver that meets its work limit on every such query: the single-cut
+    // pass (`dry`), which proves nothing (decisions/authored_routing.md, "A
+    // clearance proof is sought only where ..."), asks none and gives what
+    // it would draw; a pass that draws, every via at one cut and nothing
+    // open, as the decide pass draws where nothing is open, asks that one,
+    // and its work limit is the pass's failure. A single-cut pass that
+    // proved and dropped its failures would still ask one; one that proved
+    // and kept them would fail; a lowering whose drawing proved nothing
+    // would draw.
+    let req = request(&small_crossing());
+    let tech = Tech::new(req.rules.clone()).expect("the rules");
+    let alike: Vec<Vec<usize>> = Vec::new();
+    for dry in [true, false] {
+        let how = How {
+            dry,
+            free_gaps: true,
+            alike: &alike,
+            completing: true,
+            ..How::default()
+        };
+        let solver = NoClearance::default();
+        let found = lower(
+            &req,
+            &req.graph,
+            &req.pins,
+            req.objects.as_ref(),
+            &how,
+            &tech,
+            solver.clone(),
+            &|_| {},
+        );
+        if dry {
+            assert!(matches!(found, Ok(Lowered::Dried(_))), "{:?}", found.err());
+            assert_eq!(solver.0.get(), 0);
+        } else {
+            let Err(Error::Metric(metric::Error::WorkLimit(text))) = found else {
+                panic!("the work limit of the pass that draws: {:?}", found.err());
+            };
+            assert_eq!(
+                text,
+                "the metric solve of the minimum of -$zero + left_high_lift.y reached its work \
+                 limit, 10 of CP-SAT's deterministic units: it proves nothing of the layouts \
+                 that the routing states; state some of the lowering's open choices"
+            );
+            assert_eq!(solver.0.get(), 1);
+        }
+    }
+}
+
+#[test]
+fn a_first_requests_single_cut_pass_and_a_rooms_ask_no_minimum() {
+    // The same crossing's first request, whose single-cut pass's proof,
+    // were it to prove, would ask the metric the side above, a trace's
+    // `minimum` event: its single-cut pass, every event before the decide
+    // pass's `assembled`, the second, holds none, and the request draws.
+    // The room that it needs (`needed_room`) solves its single-cut pass,
+    // for the crossings, and builds the rest without a solve, so its trace
+    // holds no `minimum` event at all.
+    use trace_rust_proto::ledare::routing::__buffa::oneof::event::Kind;
+    let req = request(&small_crossing());
+    let minima_before_second_assembly = |events: &[trace::Event]| {
+        events
+            .iter()
+            .scan(0, |assembled, e| {
+                *assembled += usize::from(matches!(e.kind, Some(Kind::Assembled(_))));
+                Some((*assembled, e))
+            })
+            .filter(|(assembled, e)| *assembled < 2 && matches!(e.kind, Some(Kind::Minimum(_))))
+            .count()
+    };
+    let mut events: Vec<trace::Event> = Vec::new();
+    let drawn = passes::first(&req, metric::Limits::DEFAULT, &mut events);
+    assert!(
+        matches!(drawn, Ok(passes::Lowered::Drawn(_))),
+        "{:?}",
+        drawn.err()
+    );
+    let assemblies = events
+        .iter()
+        .filter(|e| matches!(e.kind, Some(Kind::Assembled(_))))
+        .count();
+    assert!(assemblies >= 2, "{assemblies}");
+    assert_eq!(minima_before_second_assembly(&events), 0);
+    let mut events: Vec<trace::Event> = Vec::new();
+    let room = passes::needed_room(&req, metric::Limits::DEFAULT, &mut events);
+    assert!(
+        matches!(room, Ok(passes::Lowered::NoRoom)),
+        "{:?}",
+        room.err()
+    );
+    assert!(
+        !events
+            .iter()
+            .any(|e| matches!(e.kind, Some(Kind::Minimum(_)))),
+        "{} events",
+        events.len()
+    );
+}

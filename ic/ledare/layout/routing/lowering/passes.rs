@@ -802,7 +802,7 @@ fn lowered<'e>(
 
 /// The single-cut pass: `assembly::lower` with every via one cut and every
 /// gap free (`dry`), completing the graph's open orders, which gives what it
-/// would draw (`Dried`).
+/// would draw (`Dried`), with no proof of it.
 fn single_cut<'e>(
     request: &Request,
     graph: &Graph,
@@ -863,8 +863,8 @@ fn chose(error: via_choices::Error) -> assembly::Error {
 }
 
 /// The single-cut pass, every via one cut and every gap free, which decides
-/// nothing: the vias whose cut a connection has alone by the rooms
-/// (`room_targets`), each group of them, images or a crossing's
+/// and proves nothing: the vias whose cut a connection has alone by the
+/// rooms (`room_targets`), each group of them, images or a crossing's
 /// (`mirror_groups`, `coupled_groups`), a choice of its cuts
 /// (`cut_choices`), and each that the block states one cut at
 /// (`stated_vias`) one of one cut (`one_cut`), each with its group without

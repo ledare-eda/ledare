@@ -10,13 +10,13 @@
 //! solve after the discovery, the accesses' bounds, the solve under the
 //! objective (`decide`) and the coordinates settled; and the realization
 //! from the solved geometry (`realized`): what the single-cut pass moves
-//! with the rows, the fills (the crate `realization`) and the proof
-//! (`proofs::lacks`), which give what a pass that draws nothing would draw
-//! (`FirstPass`), and else the cuts (the crate `cuts`), the drawing's check
-//! of its arrays and what it draws (`realization::drawn_graph`), whose
-//! `drawn` event it writes. A pass that builds only (`build_only`) gives
-//! its constraints (`Built`), with what the accesses' bounds read, which
-//! the room makes again.
+//! with the rows and the fills (the crate `realization`), which give what a
+//! pass that draws nothing would draw (`FirstPass`), with no proof; and
+//! else the proof (`proofs::lacks`), the cuts (the crate `cuts`), the
+//! drawing's check of its arrays and what it draws
+//! (`realization::drawn_graph`), whose `drawn` event it writes. A pass that
+//! builds only (`build_only`) gives its constraints (`Built`), with what
+//! the accesses' bounds read, which the room makes again.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
@@ -236,8 +236,8 @@ impl From<proofs::Failed> for Error {
 
 /// How a lowering lowers, the options of `lower`: with `build_only`, it
 /// gives its constraints once it has made them (`Built`); with `dry`, every
-/// gap between the rows is free, the pass that decides nothing, as the
-/// single-cut pass is; the clusters that the arrays' rule holds
+/// gap between the rows is free, the pass that decides and proves nothing,
+/// as the single-cut pass is; the clusters that the arrays' rule holds
 /// (`clustered`), else the decide pass's selection; the crossings that a
 /// failed lowering found (`crossings`); the vias whose cuts the solve
 /// chooses (`choices`); with `free_gaps`, the gaps between the native rows
@@ -1027,10 +1027,14 @@ fn moved_with_rows(
     Ok(found)
 }
 
-/// The fills appended to the footprints (`realization::filled`) and the
-/// proof (`proofs::lacks`): Unproven where it lacks a separation, the first
-/// lack's in full, but in a dry pass, which gives what it would draw
-/// (`FirstPass`), whether or not its proof lacks one.
+/// The fills appended to the footprints (`realization::filled`), and, in a
+/// pass that draws, the proof (`proofs::lacks`): Unproven where it lacks a
+/// separation, the first lack's in full. The single-cut pass (`dry`)
+/// proves nothing: it draws nothing, and what it finds, the vias whose
+/// connections may be by one cut, reads its rooms' cuts (`FirstPass`), no
+/// verdict of a proof, as the pass that draws proves what it draws
+/// (decisions/authored_routing.md, "A clearance proof is sought only where
+/// ..."). It gives what it would draw (`first_pass`).
 fn filled_and_proven<S: Solver + Clone>(
     read: &Read<'_>,
     assembled: &mut Assembled<'_, '_, S>,
@@ -1055,11 +1059,13 @@ fn filled_and_proven<S: Solver + Clone>(
         coordinates,
     };
     let one = realization::filled(&given, &mut assembled.footprints)?;
+    if dry {
+        return first_pass(read, assembled, moved, coordinates).map(Some);
+    }
     let at = |f: &Footprint| f.shape(coordinates);
     let is_one = |a: &Footprint, b: &Footprint| one.is_one(a, b, &read.continued);
     // Every separation that the proof lacks: an error, the first named in
-    // full, but in the single-cut pass, which draws nothing, as what counts
-    // is the proof of the pass that draws.
+    // full.
     let (lacks, pairs) = proofs::lacks(
         read.tech,
         &mut assembled.constraints,
@@ -1073,37 +1079,56 @@ fn filled_and_proven<S: Solver + Clone>(
         &at,
         &is_one,
     )?;
-    if !dry {
-        if let Some((_, lacking)) = lacks.first() {
-            return Err(Error::Unproven(Box::new(failures::Unproven {
-                lacking: lacking.clone(),
-                lacks: lacks.iter().map(|(lack, _)| lack.clone()).collect(),
-                others: i64::try_from(pairs).expect("a count of pairs") - 1,
-            })));
-        }
-        return Ok(None);
+    if let Some((_, lacking)) = lacks.first() {
+        return Err(Error::Unproven(Box::new(failures::Unproven {
+            lacking: lacking.clone(),
+            lacks: lacks.iter().map(|(lack, _)| lack.clone()).collect(),
+            others: i64::try_from(pairs).expect("a count of pairs") - 1,
+        })));
     }
+    Ok(None)
+}
+
+/// What the single-cut pass would draw (`FirstPass`): each footprint as the
+/// solve placed it, refused at the first, in their order, past the 64 bits
+/// in which a shape holds its rectangle (`Footprint::shape`); and then each
+/// node's point, which those shapes hold within 64 bits.
+fn first_pass<S: Solver + Clone>(
+    read: &Read<'_>,
+    assembled: &Assembled<'_, '_, S>,
+    moved: &Moved,
+    coordinates: &Coordinates,
+) -> Result<FirstPass, Error> {
+    let drawn: Vec<(String, Shape)> = assembled
+        .footprints
+        .iter()
+        .map(|f| {
+            Ok((
+                f.owner.clone(),
+                f.shape(coordinates).map_err(Error::Layout)?,
+            ))
+        })
+        .collect::<Result<_, Error>>()?;
     let mut points = Ordered::new();
     for (name, _) in read.nodes.iter() {
         let (x, y) = (format!("{name}.x"), format!("{name}.y"));
         if let (Some(&x), Some(&y)) = (coordinates.get(&x), coordinates.get(&y)) {
-            // A point within 64 bits, as each footprint at it was, which
-            // `Footprint::shape` would have refused before.
+            // A point within 64 bits, as the shapes at it hold it between
+            // their edges: a via's pads and the wires that end at a node,
+            // each drawn above within them, and a pin's terminal, whose
+            // window holds the pin, within them as the request gives it or
+            // as the pass moved it with its row (`moved_with_rows`).
             let narrow = |v: i128| i64::try_from(v).expect("a point of 64 bits");
             points.insert(name.clone(), (narrow(x), narrow(y)));
         }
     }
-    Ok(Some(FirstPass {
+    Ok(FirstPass {
         points,
-        drawn: assembled
-            .footprints
-            .iter()
-            .map(|f| Ok((f.owner.clone(), at(f).map_err(Error::Layout)?)))
-            .collect::<Result<_, Error>>()?,
+        drawn,
         base: moved.base_shapes.clone(),
         nets: read.nets.clone(),
         terminals: moved.terminals.clone(),
-    }))
+    })
 }
 
 /// What a pass realized: what a dry pass would draw (`FirstPass`), or
@@ -1115,8 +1140,8 @@ enum Realized {
 
 /// The realization from the solved geometry: the chosen pads
 /// (`chosen_pads`), what the single-cut pass moves with the rows
-/// (`moved_with_rows`), the fills and the proof (`filled_and_proven`),
-/// which give what a dry pass would draw; and else the cuts
+/// (`moved_with_rows`), the fills (`filled_and_proven`), which give what a
+/// dry pass would draw, unproven; and else the proof there, the cuts
 /// (`cuts::contact_cuts`), the drawing's check of its arrays
 /// (`array_rule::check_clusters`) and what it draws
 /// (`realization::drawn_graph`), whose shapes go to `events` as they are
