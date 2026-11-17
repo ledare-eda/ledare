@@ -978,3 +978,37 @@ fn a_row_and_a_frame_of_one_name_are_each_held_to_its_own_offset() {
         )
     );
 }
+
+#[test]
+fn the_rows_span_is_their_envelopes_height_and_their_frames_width() {
+    // The two frames side by side, the left frame's row 20 to 130 nm high,
+    // the right's -50 to 80: the span in height is from the lowest bottom,
+    // the right row's, to the highest top, the left row's, 180 nm; one
+    // frame's rows alone would give 110 or 130. In width, from the first
+    // frame's envelope's left edge, 0, to the last's right edge, 1100, the
+    // frames' extents, wider (-20 to 1150), not read.
+    let placed = frames_placed(|r| {
+        r.rows[0].envelope = buffa::MessageField::some(rect(0, 20, 100, 130));
+        r.rows[1].envelope = buffa::MessageField::some(rect(1000, -50, 1100, 80));
+        r.frames[0].extent = buffa::MessageField::some(rect(-20, -50, 100, 130));
+        r.frames[1].extent = buffa::MessageField::some(rect(1000, -50, 1150, 130));
+    });
+    assert_eq!(span(Some(&placed)), (Some(180), Some(1100)));
+    // A stack, no frames: its height alone, from the lower row's envelope's
+    // bottom to the upper's top (the hand-written rows' upper, 100 to 900,
+    // above cc, -2000 to 50), 2900, the frames' width None.
+    let stack = messages::rows_messages::rows_of_message(&stack_rows()).expect("rows");
+    assert_eq!(span(Some(&stack)), (Some(2900), None));
+    // No native rows, no span.
+    assert_eq!(span(None), (None, None));
+    // Exact past 64 bits, which the drawing refuses where it reports it
+    // (assembly's `held_nm`).
+    let tall = frames_placed(|r| {
+        r.rows[0].envelope = buffa::MessageField::some(rect(0, i64::MIN, 100, 130));
+        r.rows[1].envelope = buffa::MessageField::some(rect(1000, -50, 1100, i64::MAX));
+    });
+    assert_eq!(
+        span(Some(&tall)).0,
+        Some(i128::from(i64::MAX) - i128::from(i64::MIN))
+    );
+}

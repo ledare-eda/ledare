@@ -1,7 +1,8 @@
 //! The lowering's results as their messages, as the program writes them
 //! (decisions/authored_routing.md, "The lowering's requests and its
 //! results, ... are messages ..."): a decision, a conflict, a room and what
-//! a drawing drew, a failure, and the limits that a result names, each
+//! a drawing drew, with its objective's levels and its passes' work, a
+//! failure, and the limits that a result names, each
 //! written as messages.py's
 //! `message_of` and `failure_of` write it: every field, a mapping's entries
 //! in its order, a set's members sorted as lowering.proto says, None as a
@@ -30,13 +31,13 @@ use graph_rust_proto::ledare::routing::{
 use lowering_rust_proto::ledare::lowering;
 use num_bigint::{BigInt, BigUint};
 use results::{
-    AccessBound, BoundSide, Clusters, Crossing, CutChoice, Decision, Discovery, Drawn, Kept, Room,
-    RuledOut, Way,
+    AccessBound, BoundSide, Clusters, Crossing, CutChoice, Decision, Discovery, Drawn, Kept,
+    Objective, Room, RuledOut, Way, Work,
 };
 use shapes::{Edge, Shape};
 use statements_rust_proto::ledare as statement_messages;
 use statements_rust_proto::ledare::__buffa::oneof::statement::Kind as StatementKind;
-use work::{Call, Limit, Limited, Pass};
+use work::{Call, Limit, Limited, Pass, Spent};
 
 /// The limits that a request's solves were held to as their message
 /// (`limits_message`): the deterministic time that one solve may take,
@@ -100,6 +101,75 @@ pub fn decision_message(decision: &Decision) -> lowering::Decision {
             .collect(),
         stated: decision.stated.iter().cloned().collect(),
         discovery: MessageField::some(discovery_message(&decision.discovery)),
+        work: MessageField::some(work_message(&decision.work)),
+        ..Default::default()
+    }
+}
+
+/// A pass by its number (`_PASSES`).
+fn pass_number(pass: Pass) -> EnumValue<lowering::Pass> {
+    EnumValue::from(match pass {
+        Pass::SingleCut => lowering::Pass::SINGLE_CUT,
+        Pass::Decide => lowering::Pass::DECIDE,
+        Pass::Draw => lowering::Pass::DRAW,
+        Pass::Room => lowering::Pass::ROOM,
+    })
+}
+
+/// A kind of native call by its number (`_CALLS`).
+fn call_number(call: Call) -> EnumValue<lowering::spent::Call> {
+    use lowering::spent::Call as C;
+    EnumValue::from(match call {
+        Call::Solve => C::SOLVE,
+        Call::Minimum => C::MINIMUM,
+        Call::Anchored => C::ANCHORED,
+        Call::Narrow => C::NARROW,
+    })
+}
+
+/// What each kind of call spent as its message, in its order.
+fn spent_message(spent: &[Spent]) -> Vec<lowering::Spent> {
+    spent
+        .iter()
+        .map(|s| lowering::Spent {
+            call: call_number(s.call),
+            calls: s.calls,
+            units: s.units,
+            ..Default::default()
+        })
+        .collect()
+}
+
+/// A request's work as its message (`_work_message`): each pass in its
+/// order, each kind of call in its, and the units as they were added.
+fn work_message(work: &Work) -> lowering::Work {
+    lowering::Work {
+        passes: work
+            .passes
+            .iter()
+            .map(|p| lowering::PassWork {
+                r#pass: pass_number(p.pass),
+                spent: spent_message(&p.spent),
+                units: p.units,
+                ..Default::default()
+            })
+            .collect(),
+        units: work.units,
+        ..Default::default()
+    }
+}
+
+/// The objective's levels as their message (`_objective_message`), a span
+/// that is None left unset.
+fn objective_message(objective: &Objective) -> lowering::Objective {
+    lowering::Objective {
+        connections_by_one_cut: objective.connections_by_one_cut,
+        line_ends: objective.line_ends,
+        rows_span_height: objective.rows_span_height,
+        rows_span_width: objective.rows_span_width,
+        wire_length: objective.wire_length,
+        bounded_edges: objective.bounded_edges,
+        choices_not_preferred: objective.choices_not_preferred,
         ..Default::default()
     }
 }
@@ -297,6 +367,8 @@ pub fn drawn_message(drawn: &Drawn) -> lowering::Drawn {
             .collect(),
         orders_found: drawn.orders_found.iter().map(ordered_message).collect(),
         discovery: MessageField::some(discovery_message(&drawn.discovery)),
+        objective: MessageField::some(objective_message(&drawn.objective)),
+        work: MessageField::some(work_message(&drawn.work)),
         ..Default::default()
     }
 }
@@ -366,27 +438,8 @@ fn work_limit_message(pass: Pass, limited: &Limited) -> lowering::WorkLimit {
             Limit::Conflicts(conflicts) => L::Conflicts(conflicts),
             Limit::Budget(units) => L::Budget(units),
         }),
-        r#pass: EnumValue::from(match pass {
-            Pass::SingleCut => lowering::Pass::SINGLE_CUT,
-            Pass::Decide => lowering::Pass::DECIDE,
-            Pass::Draw => lowering::Pass::DRAW,
-            Pass::Room => lowering::Pass::ROOM,
-        }),
-        spent: limited
-            .spent
-            .iter()
-            .map(|s| lowering::Spent {
-                call: EnumValue::from(match s.call {
-                    Call::Solve => lowering::spent::Call::SOLVE,
-                    Call::Minimum => lowering::spent::Call::MINIMUM,
-                    Call::Anchored => lowering::spent::Call::ANCHORED,
-                    Call::Narrow => lowering::spent::Call::NARROW,
-                }),
-                calls: s.calls,
-                units: s.units,
-                ..Default::default()
-            })
-            .collect(),
+        r#pass: pass_number(pass),
+        spent: spent_message(&limited.spent),
         ..Default::default()
     }
 }
@@ -724,6 +777,7 @@ fn discovery_message(discovery: &Discovery) -> lowering::Discovery {
                     }),
                     None => MessageField::none(),
                 },
+                r#pass: pass_number(found.pass),
                 ..Default::default()
             })
             .collect(),

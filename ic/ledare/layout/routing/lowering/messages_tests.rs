@@ -845,6 +845,54 @@ fn the_drawing_request_refuses_what_its_decision_cant_hold() {
             "drawing.decision.discovery.passes[0].candidates.ruled_out[0].relations[0].conflict.\
              factors.factors[0]: 'x', not an integer in decimal",
         ),
+        (
+            Box::new(|m| {
+                decision(m).discovery.get_or_insert_default().passes[1].r#pass = EnumValue::from(0)
+            }),
+            "drawing.decision.discovery.passes[1].pass: unspecified",
+        ),
+        (
+            Box::new(|m| drop(decision(m).work.take())),
+            "drawing.decision.work: unset",
+        ),
+        (
+            Box::new(|m| {
+                decision(m).work.get_or_insert_default().passes[1].r#pass = EnumValue::from(0)
+            }),
+            "drawing.decision.work.passes[1].pass: unspecified",
+        ),
+        (
+            Box::new(|m| {
+                decision(m).work.get_or_insert_default().passes[0].spent[1].call =
+                    EnumValue::from(7)
+            }),
+            "drawing.decision.work.passes[0].spent[1].call: unknown value 7",
+        ),
+        (
+            Box::new(|m| {
+                let work = decision(m).work.get_or_insert_default();
+                let solve = work.passes[0].spent[0].clone();
+                work.passes[0].spent.push(solve);
+            }),
+            "drawing.decision.work.passes[0].spent: 'solve' comes twice",
+        ),
+        (
+            // Every message that the decision requires before what any
+            // holds: its work's presence before its discovery's passes.
+            Box::new(|m| {
+                decision(m).discovery.get_or_insert_default().passes[0].r#pass = EnumValue::from(0);
+                drop(decision(m).work.take());
+            }),
+            "drawing.decision.work: unset",
+        ),
+        (
+            // Its discovery before its work.
+            Box::new(|m| {
+                decision(m).discovery.get_or_insert_default().passes[0].r#pass = EnumValue::from(9);
+                decision(m).work.get_or_insert_default().passes[0].r#pass = EnumValue::from(0);
+            }),
+            "drawing.decision.discovery.passes[0].pass: unknown value 9",
+        ),
     ];
     assert_refused(&written(), drawing_of_message, cases);
 }
@@ -1624,6 +1672,52 @@ fn the_written_drawing_request_gives_its_every_value() {
         ]
     );
     assert_eq!(relation.conflict.excess(), BigInt::from(8));
+    // Each pass by the pass that found it, as written.
+    let passes: Vec<Pass> = discovery.passes.iter().map(|f| f.pass).collect();
+    assert_eq!(passes, [Pass::SingleCut, Pass::Decide, Pass::Draw]);
+    // The work as written, each value its own, so that two read in each
+    // other's places show.
+    let solve = |calls, units| Spent {
+        call: Call::Solve,
+        calls,
+        units,
+    };
+    assert_eq!(
+        c.work,
+        Work {
+            passes: vec![
+                PassWork {
+                    pass: Pass::SingleCut,
+                    spent: vec![
+                        solve(2, 0.5),
+                        Spent {
+                            call: Call::Minimum,
+                            calls: 3,
+                            units: 0.25,
+                        },
+                    ],
+                    units: 0.75,
+                },
+                PassWork {
+                    pass: Pass::Decide,
+                    spent: vec![
+                        Spent {
+                            call: Call::Anchored,
+                            calls: 1,
+                            units: 0.125,
+                        },
+                        Spent {
+                            call: Call::Narrow,
+                            calls: 1,
+                            units: 2.0,
+                        },
+                    ],
+                    units: 2.125,
+                },
+            ],
+            units: 2.875,
+        }
+    );
     assert_eq!(d.native_rows.rows[0].offset, 1520);
     assert_eq!(d.shapes.len(), 1);
     assert_eq!(
@@ -2032,6 +2126,41 @@ fn what_a_drawing_drew_refuses_what_its_records_cant_hold() {
             "drawn.discovery: unset",
         ),
         (
+            Box::new(|m| drop(m.objective.take())),
+            "drawn.objective: unset",
+        ),
+        (Box::new(|m| drop(m.work.take())), "drawn.work: unset"),
+        (
+            // The messages that it requires in their order: the discovery,
+            // the objective, the work.
+            Box::new(|m| {
+                drop(m.work.take());
+                drop(m.objective.take());
+            }),
+            "drawn.objective: unset",
+        ),
+        (
+            Box::new(|m| {
+                drop(m.work.take());
+                drop(m.discovery.take());
+            }),
+            "drawn.discovery: unset",
+        ),
+        (
+            Box::new(|m| m.discovery.get_or_insert_default().passes[0].r#pass = EnumValue::from(0)),
+            "drawn.discovery.passes[0].pass: unspecified",
+        ),
+        (
+            Box::new(|m| m.work.get_or_insert_default().passes[1].r#pass = EnumValue::from(5)),
+            "drawn.work.passes[1].pass: unknown value 5",
+        ),
+        (
+            Box::new(|m| {
+                m.work.get_or_insert_default().passes[0].spent[0].call = EnumValue::from(0)
+            }),
+            "drawn.work.passes[0].spent[0].call: unspecified",
+        ),
+        (
             Box::new(move |m| m.kept.push(ordered())),
             "drawn.kept[3]: Ordered, not a spacing, a width or a statement of the same metal",
         ),
@@ -2049,7 +2178,7 @@ fn what_a_drawing_drew_refuses_what_its_records_cant_hold() {
         ),
         (
             // The kept statements come before every field but the
-            // discovery's presence.
+            // presence of the messages that it requires.
             Box::new(move |m| {
                 drop(m.shapes[0].shape.take());
                 m.kept[0] = ordered();
@@ -2289,6 +2418,56 @@ fn what_a_drawing_drew_gives_its_every_value() {
     assert_eq!(d.discovery.groups, [vec!["u".to_string(), "v".to_string()]]);
     let found = d.discovery.passes[0].clusters.as_ref().expect("clusters");
     assert_eq!(found.gaps.get(&"via1".to_string()), Some(&(360, 405)));
+    assert_eq!(d.discovery.passes[0].pass, Pass::Decide);
+    // Each level its own value, so that two read in each other's places
+    // show.
+    assert_eq!(
+        d.objective,
+        Objective {
+            connections_by_one_cut: 1,
+            line_ends: 2,
+            rows_span_height: Some(3000),
+            rows_span_width: Some(4000),
+            wire_length: 5000,
+            bounded_edges: -600,
+            choices_not_preferred: 7,
+        }
+    );
+    assert_eq!(
+        d.work,
+        Work {
+            passes: vec![
+                PassWork {
+                    pass: Pass::Draw,
+                    spent: vec![Spent {
+                        call: Call::Solve,
+                        calls: 1,
+                        units: 1.5,
+                    }],
+                    units: 1.5,
+                },
+                PassWork {
+                    pass: Pass::Room,
+                    spent: Vec::new(),
+                    units: 0.0,
+                },
+            ],
+            units: 1.5,
+        }
+    );
+    // A span left unset is None, apart from one of 0.
+    let mut spanless = written_drawn();
+    let objective = spanless.objective.get_or_insert_default();
+    objective.rows_span_height = Some(0);
+    objective.rows_span_width = None;
+    let taken = drawn_of_message(&spanless).expect("a drawing of no frames");
+    assert_eq!(
+        (
+            taken.objective.rows_span_height,
+            taken.objective.rows_span_width
+        ),
+        (Some(0), None)
+    );
     // What the way back takes: nothing drawn, an empty discovery.
     let mut empty = written_drawn();
     for field in [

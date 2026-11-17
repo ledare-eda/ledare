@@ -85,9 +85,12 @@ from ic.ledare.layout.routing.lowering.results import (
     Found,
     Lack,
     Limits,
+    Objective,
+    PassWork,
     Ruled,
     RuledOut,
     Unproven,
+    Work,
 )
 from ic.ledare.layout.routing.orders import SpatialOrder
 from ic.ledare.layout.routing.pictures import fixture_goldens
@@ -200,7 +203,11 @@ class ResultsMessagesTest(unittest.TestCase):
         # Each field of a drawing filled, as a few fixtures don't between
         # them: the wires at the cell's edge, the cuts kept and chosen of
         # each way, the vias that statements name and the cuts that they
-        # drew, and the discovery's groups.
+        # drew, the discovery's groups, the rows' spans of the objective,
+        # each level another value, and work of each kind of call and pass.
+        # The work isn't of the record's equality, so its message holds it
+        # only where the message made again from the record read back is
+        # the same (`assert_both_ways`).
         m2 = Shape("m2", Rect(0, 0, 100, 100), "x", cell_pb2.Shape.GENERATED)
         cut = Shape("via1", Rect(10, 10, 60, 60), "x")
         drawn = Drawn(
@@ -226,9 +233,41 @@ class ResultsMessagesTest(unittest.TestCase):
             vias_found=frozenset({"v", "u"}),
             named_cuts=(NamedCut("v", cut),),
             orders_found=(Ordered("q", "p", "above"),),
-            discovery=Discovery((("u", "v"),), (Found(candidates=Candidates()),)),
+            discovery=Discovery(
+                (("u", "v"),), (Found(candidates=Candidates(), pass_="single_cut"),)
+            ),
+            objective=Objective(1, 2, 3000, 4000, 5000, -600, 7),
+            work=Work(
+                (
+                    PassWork(
+                        "decide",
+                        (Spent("solve", 2, 0.5), Spent("minimum", 3, 0.25)),
+                        0.75,
+                    ),
+                    PassWork(
+                        "draw",
+                        (Spent("anchored", 1, 0.125), Spent("narrow", 1, 2.0)),
+                        2.125,
+                    ),
+                    PassWork("room"),
+                ),
+                2.875,
+            ),
         )
         self.assert_both_ways(drawn, messages.drawn_of_message)
+        # The work outside the drawing's equality, the levels within it.
+        self.assertEqual(drawn, replace(drawn, work=Work()))
+        self.assertNotEqual(drawn, replace(drawn, objective=Objective()))
+        # A span left None is left unset, apart from one of 0.
+        spanless = replace(
+            drawn, objective=Objective(rows_span_height=0, rows_span_width=None)
+        )
+        self.assert_both_ways(spanless, messages.drawn_of_message)
+        held = messages.message_of(spanless).objective
+        self.assertEqual(
+            (held.HasField("rows_span_height"), held.HasField("rows_span_width")),
+            (True, False),
+        )
         message = messages.message_of(drawn)
         self.assertEqual(list(message.vias_found), ["u", "v"])
         self.assertEqual(message.shapes[0].shape.source, cell_pb2.Shape.GENERATED)
@@ -264,7 +303,7 @@ class ResultsMessagesTest(unittest.TestCase):
             points=(),
             shapes=(),
             constraints=0,
-            discovery=Discovery(passes=(Found(candidates=candidates),)),
+            discovery=Discovery(passes=(Found(candidates=candidates, pass_="decide"),)),
         )
         self.assert_both_ways(drawn, messages.drawn_of_message)
         (found,) = messages.message_of(drawn).discovery.passes

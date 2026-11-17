@@ -67,7 +67,8 @@ use python_format::repr;
 use request::{Circuit, Drawing, Edge, Placed, Request, RoomRequest, Rule};
 use results::{
     Band, Before, Candidates, Clusters, Crossing, CutChoice, Decision, Discovery, Drawn, Found,
-    FrameGap, Kept, Room, RowGap, Ruled, RuledOut, Undetermined, Way, way,
+    FrameGap, Kept, Objective, PassWork, Room, RowGap, Ruled, RuledOut, Undetermined, Way, Work,
+    way,
 };
 use shapes::{NamedCut, Shape};
 use statements::Stated;
@@ -320,6 +321,7 @@ fn offsets_named(decision: &Decision, rows: &Rows, field: &str) -> Result<(), St
 fn decision_of(message: &lowering::Decision, field: &str) -> Result<Decision, String> {
     let clusters = required(message.clusters.as_option(), "clusters", field)?;
     let discovery = required(message.discovery.as_option(), "discovery", field)?;
+    let work = required(message.work.as_option(), "work", field)?;
     let choices = message
         .choices
         .iter()
@@ -372,6 +374,7 @@ fn decision_of(message: &lowering::Decision, field: &str) -> Result<Decision, St
         |k| repr(k),
     )?;
     let discovery = discovery_of(discovery, &format!("{field}.discovery"))?;
+    let work = work_of(work, &format!("{field}.work"))?;
     Ok(Decision {
         chosen,
         row_offsets,
@@ -385,7 +388,81 @@ fn decision_of(message: &lowering::Decision, field: &str) -> Result<Decision, St
         targets,
         stated: stated.into_iter().collect(),
         discovery,
+        work,
     })
+}
+
+/// A pass (`_PASSES`): refused where it is UNSPECIFIED or unknown.
+fn pass_of(value: &EnumValue<lowering::Pass>, field: &str) -> Result<Pass, String> {
+    Ok(match word(value, field)? {
+        lowering::Pass::SINGLE_CUT => Pass::SingleCut,
+        lowering::Pass::DECIDE => Pass::Decide,
+        lowering::Pass::DRAW => Pass::Draw,
+        _ => Pass::Room,
+    })
+}
+
+/// A request's work (`_work_of`): each pass read in the order pass,
+/// spent; refused where its pass or a call's kind is UNSPECIFIED or
+/// unknown, and where a kind of call comes twice; its units as they are.
+fn work_of(message: &lowering::Work, field: &str) -> Result<Work, String> {
+    let passes = message
+        .passes
+        .iter()
+        .enumerate()
+        .map(|(i, p)| {
+            let at = format!("{field}.passes[{i}]");
+            Ok(PassWork {
+                pass: pass_of(&p.r#pass, &format!("{at}.pass"))?,
+                spent: spent_of(&p.spent, &format!("{at}.spent"))?,
+                units: p.units,
+            })
+        })
+        .collect::<Result<Vec<PassWork>, String>>()?;
+    Ok(Work {
+        passes,
+        units: message.units,
+    })
+}
+
+/// What each kind of call spent (`_spent_of`), a mapping by its kind:
+/// refused where a kind is UNSPECIFIED or unknown, or comes twice.
+fn spent_of(message: &[lowering::Spent], field: &str) -> Result<Vec<Spent>, String> {
+    use lowering::spent;
+    let spent = unique(
+        field,
+        message.iter().enumerate().map(|(i, s)| {
+            let call = match word(&s.call, &format!("{field}[{i}].call"))? {
+                spent::Call::SOLVE => Call::Solve,
+                spent::Call::MINIMUM => Call::Minimum,
+                spent::Call::ANCHORED => Call::Anchored,
+                _ => Call::Narrow,
+            };
+            Ok((
+                call,
+                Spent {
+                    call,
+                    calls: s.calls,
+                    units: s.units,
+                },
+            ))
+        }),
+        |call| repr(call.name()),
+    )?;
+    Ok(spent.iter().map(|(_, s)| *s).collect())
+}
+
+/// The objective's levels (`_objective_of`), a span left unset None.
+fn objective_of(message: &lowering::Objective) -> Objective {
+    Objective {
+        connections_by_one_cut: message.connections_by_one_cut,
+        line_ends: message.line_ends,
+        rows_span_height: message.rows_span_height,
+        rows_span_width: message.rows_span_width,
+        wire_length: message.wire_length,
+        bounded_edges: message.bounded_edges,
+        choices_not_preferred: message.choices_not_preferred,
+    }
 }
 
 /// Refuse `chosen` unless it takes, for each of `choices` and no other, an
@@ -693,6 +770,7 @@ fn found_of(message: &lowering::Found, field: &str) -> Result<Found, String> {
     Ok(Found {
         clusters,
         candidates,
+        pass: pass_of(&message.r#pass, &format!("{field}.pass"))?,
     })
 }
 
@@ -956,6 +1034,8 @@ fn class_of(s: &Stated) -> &'static str {
 /// which it reads them, the kept statements first.
 fn drawn_of(message: &lowering::Drawn, field: &str) -> Result<Drawn, String> {
     let discovery = required(message.discovery.as_option(), "discovery", field)?;
+    let objective = required(message.objective.as_option(), "objective", field)?;
+    let work = required(message.work.as_option(), "work", field)?;
     let statements = |name: &str, given: &[statements_rust_proto::ledare::Statement]| {
         given
             .iter()
@@ -1078,6 +1158,7 @@ fn drawn_of(message: &lowering::Drawn, field: &str) -> Result<Drawn, String> {
         .collect::<Result<Vec<NamedCut>, String>>()?;
     let orders_found = ordered("orders_found", &message.orders_found)?;
     let discovery = discovery_of(discovery, &format!("{field}.discovery"))?;
+    let work = work_of(work, &format!("{field}.work"))?;
     Ok(Drawn {
         points: message
             .points
@@ -1108,6 +1189,8 @@ fn drawn_of(message: &lowering::Drawn, field: &str) -> Result<Drawn, String> {
         named_cuts,
         orders_found,
         discovery,
+        objective: objective_of(objective),
+        work,
     })
 }
 
@@ -1153,7 +1236,6 @@ fn error_of(message: &lowering::Failure, field: &str) -> Result<Failure, String>
 /// unknown, and where a kind of call comes twice.
 fn work_limit_of(message: &lowering::WorkLimit, field: &str) -> Result<Failure, String> {
     use lowering::__buffa::oneof::work_limit::Limit as L;
-    use lowering::spent;
     let limit = match &message.limit {
         Some(L::Work(units)) => Limit::Work(*units),
         Some(L::Conflicts(conflicts)) => Limit::Conflicts(*conflicts),
@@ -1169,38 +1251,14 @@ fn work_limit_of(message: &lowering::WorkLimit, field: &str) -> Result<Failure, 
     if let Some(gainsaid) = gainsaid {
         return Err(format!("{field}.out_of_budget: {gainsaid}"));
     }
-    let pass = match word(&message.r#pass, &format!("{field}.pass"))? {
-        lowering::Pass::SINGLE_CUT => Pass::SingleCut,
-        lowering::Pass::DECIDE => Pass::Decide,
-        lowering::Pass::DRAW => Pass::Draw,
-        _ => Pass::Room,
-    };
-    let spent = unique(
-        &format!("{field}.spent"),
-        message.spent.iter().enumerate().map(|(i, s)| {
-            let call = match word(&s.call, &format!("{field}.spent[{i}].call"))? {
-                spent::Call::SOLVE => Call::Solve,
-                spent::Call::MINIMUM => Call::Minimum,
-                spent::Call::ANCHORED => Call::Anchored,
-                _ => Call::Narrow,
-            };
-            Ok((
-                call,
-                Spent {
-                    call,
-                    calls: s.calls,
-                    units: s.units,
-                },
-            ))
-        }),
-        |call| repr(call.name()),
-    )?;
+    let pass = pass_of(&message.r#pass, &format!("{field}.pass"))?;
+    let spent = spent_of(&message.spent, &format!("{field}.spent"))?;
     Ok(Failure::WorkLimit {
         pass,
         limited: Limited {
             what: message.what.clone(),
             limit,
-            spent: spent.iter().map(|(_, s)| *s).collect(),
+            spent,
         },
     })
 }

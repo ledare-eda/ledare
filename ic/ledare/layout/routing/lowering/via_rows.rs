@@ -5,7 +5,9 @@
 //! where the options of several choices meet (`edge_bounds`,
 //! `pin_windows`, `site_picks`, `free_groups`, `free_picks`), and the
 //! choices as rows of the solve, with the objective's terms (`OptionRows`,
-//! `choose_cuts`; "The lowering's objective is lexicographic: ..."). Its
+//! `choose_cuts`; "The lowering's objective is lexicographic: ..."), each
+//! option's levels of one definition that the solve's terms and a
+//! drawing's report share (`option_levels`, `levels_at`). Its
 //! mappings keep their order of insertion (`exact::Ordered`), and a pick of
 //! the choices' options keeps its choices' order, so that the solve's rows
 //! and ties and the refusals' words depend on no hash's order
@@ -987,42 +989,121 @@ fn along(axis: &Option<String>) -> Option<Way> {
     }
 }
 
-/// The objective's terms of `c`'s options that the placed geometry leaves
-/// (`keep`, each with its binary): the cuts that each keeps single; the
-/// cuts of each room of two that stands across the line that they stand on,
-/// each the end of a short line that asks for an end pad; and each room
-/// other than two cuts along the axis that the group's wires all run along.
-fn option_terms(c: &CutChoice, keep: &[usize], binaries: &[String], st: &mut Choosing) {
-    let line = along(&c.line);
-    let axis = along(&c.axis);
-    for (&k, binary) in keep.iter().zip(binaries) {
-        let taken = way(&c.options[k]);
-        let kept: usize = c
-            .members
-            .iter()
-            .map(|(_, cuts)| {
-                c.options[k]
-                    .iter()
-                    .filter(|(cut, way)| cuts.contains(cut) && *way == Way::One)
-                    .count()
-            })
-            .sum();
-        if kept != 0 {
-            st.singles
-                .insert(binary.clone(), i64::try_from(kept).expect("a count"));
-        }
-        if let Some(line) = line
-            && taken != Way::One
-            && taken != line
-        {
+/// What one option of a choice counts of the objective's levels of the
+/// vias' rooms (`OptionLevels`, decisions/authored_routing.md, "The
+/// lowering's objective is lexicographic: ..."): the cuts that it keeps
+/// single, each a connection by one cut; where its room of two stands
+/// across the line that its cuts stand on, the ends of the short lines that
+/// it makes, one at each cut, each one that asks for an end pad, None where
+/// it stands along the line, is one cut or the PDK asks for no end pads
+/// there; and whether it isn't the choice's preferred option, two cuts
+/// along the axis that the group's wires all run along, where they run
+/// along one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct OptionLevels {
+    pub singles: i64,
+    pub line_ends: Option<i64>,
+    pub not_preferred: bool,
+}
+
+/// What `c`'s option `k` counts of the objective's levels of the vias'
+/// rooms (`option_levels`): one definition, of which the solve's terms
+/// (`option_terms`) and a drawing's report (`levels_at`) are, so that they
+/// can't differ.
+pub fn option_levels(c: &CutChoice, k: usize) -> OptionLevels {
+    let taken = way(&c.options[k]);
+    let kept: usize = c
+        .members
+        .iter()
+        .map(|(_, cuts)| {
+            c.options[k]
+                .iter()
+                .filter(|(cut, way)| cuts.contains(cut) && *way == Way::One)
+                .count()
+        })
+        .sum();
+    let line_ends = along(&c.line)
+        .filter(|&line| taken != Way::One && taken != line)
+        .map(|_| {
             let ends: usize = c.members.iter().map(|(_, cuts)| cuts.len()).sum();
-            st.lines
-                .insert(binary.clone(), i64::try_from(ends).expect("a count"));
+            i64::try_from(ends).expect("a count")
+        });
+    OptionLevels {
+        singles: i64::try_from(kept).expect("a count"),
+        line_ends,
+        not_preferred: c.axis.is_some() && Some(taken) != along(&c.axis),
+    }
+}
+
+/// The objective's terms of `c`'s options that the placed geometry leaves
+/// (`keep`, each with its binary), each option's levels (`option_levels`):
+/// the cuts that each keeps single; the cuts of each room of two that
+/// stands across the line that they stand on, each the end of a short line
+/// that asks for an end pad; and each room other than two cuts along the
+/// axis that the group's wires all run along.
+fn option_terms(c: &CutChoice, keep: &[usize], binaries: &[String], st: &mut Choosing) {
+    for (&k, binary) in keep.iter().zip(binaries) {
+        let levels = option_levels(c, k);
+        if levels.singles != 0 {
+            st.singles.insert(binary.clone(), levels.singles);
         }
-        if c.axis.is_some() && Some(taken) != axis {
+        if let Some(ends) = levels.line_ends {
+            st.lines.insert(binary.clone(), ends);
+        }
+        if levels.not_preferred {
             st.preference.insert(binary.clone(), 1);
         }
     }
+}
+
+/// The objective's levels of the vias' rooms at what a pass drew
+/// (`RoomLevels`): the connections by one cut, the line ends and the
+/// choices other than their preferred options, each a count.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct RoomLevels {
+    pub singles: i64,
+    pub line_ends: i64,
+    pub not_preferred: i64,
+}
+
+/// The objective's levels of the vias' rooms of `choices` at the options
+/// that `chosen` gives them, by name (`levels_at`): each choice's option's
+/// (`option_levels`), added up, but the connections by one cut of a choice
+/// of the vias that `single` names, the vias that statements of single
+/// cuts name, each a choice of its own, whose connections by one cut the
+/// block accepts, which the definition doesn't count; and the choices not
+/// preferred counted once for each group that the vias form without
+/// statements (`CutChoice.free`, the choice's own name where none is
+/// given), as a group and its images count once, whether a statement of
+/// single cuts splits it into choices of their own or not. Every choice
+/// counts, a statement's too, its axis and its line the IR's, as the
+/// definition counts a room whichever way it is given, where the solve's
+/// terms leave out a choice that one option alone holds, a constant of the
+/// solve.
+pub fn levels_at(
+    choices: &[CutChoice],
+    chosen: &Ordered<String, usize>,
+    single: &BTreeSet<String>,
+) -> RoomLevels {
+    let mut found = RoomLevels::default();
+    let mut not_preferred: BTreeSet<&str> = BTreeSet::new();
+    for c in choices {
+        // The solve chooses an option of every choice that it is given.
+        let k = *chosen
+            .get(c.name.as_str())
+            .unwrap_or_else(|| panic!("the chosen option of {}", c.name));
+        let levels = option_levels(c, k);
+        // Counts of the request's cuts and choices, far within 64 bits.
+        if !c.members.iter().all(|(v, _)| single.contains(v)) {
+            found.singles += levels.singles;
+        }
+        found.line_ends += levels.line_ends.unwrap_or(0);
+        if levels.not_preferred {
+            not_preferred.insert(if c.free.is_empty() { &c.name } else { &c.free });
+        }
+    }
+    found.not_preferred = i64::try_from(not_preferred.len()).expect("a count");
+    found
 }
 
 /// `footprints` with each via whose cuts the solve chose drawn as its

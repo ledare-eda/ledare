@@ -493,6 +493,45 @@ def refused(first: str, decision: str) -> list[tuple[Edit, str]]:
             "integer in decimal",
         ),
         (
+            lambda m: setattr(m.decision.discovery.passes[1], "pass", 0),
+            f"{decision}.discovery.passes[1].pass: unspecified",
+        ),
+        (
+            lambda m: m.decision.ClearField("work"),
+            f"{decision}.work: unset",
+        ),
+        (
+            lambda m: setattr(m.decision.work.passes[1], "pass", 0),
+            f"{decision}.work.passes[1].pass: unspecified",
+        ),
+        (
+            lambda m: setattr(m.decision.work.passes[0].spent[1], "call", 7),
+            f"{decision}.work.passes[0].spent[1].call: unknown value 7",
+        ),
+        (
+            lambda m: m.decision.work.passes[0].spent.add(
+                call=lowering_pb2.Spent.SOLVE, calls=1, units=1.0
+            ),
+            f"{decision}.work.passes[0].spent: 'solve' comes twice",
+        ),
+        (
+            # Every message that the decision requires before what any
+            # holds: its work's presence before its discovery's passes.
+            lambda m: (
+                setattr(m.decision.discovery.passes[0], "pass", 0),
+                m.decision.ClearField("work"),
+            ),
+            f"{decision}.work: unset",
+        ),
+        (
+            # Its discovery before its work.
+            lambda m: (
+                setattr(m.decision.discovery.passes[0], "pass", 9),
+                setattr(m.decision.work.passes[0], "pass", 0),
+            ),
+            f"{decision}.discovery.passes[0].pass: unknown value 9",
+        ),
+        (
             lambda m: m.shapes[0].ClearField("rect"),
             "drawing.shapes[0].rect: unset",
         ),
@@ -1307,13 +1346,14 @@ def room_taken() -> list[tuple[str, ConflictEdit]]:
 
 def drawn_refused() -> list[tuple[DrawnEdit, str]]:
     """Edits of the written drawing's result that the way back refuses, each
-    with words of its refusal: its discovery unset; a kept statement of
-    another kind, an order chosen or found that is no order, and what a
-    statement's own decoding refuses; a shape unset or refused; what an
-    access's bound's decoding refuses; a side or a way UNSPECIFIED or
-    unknown; a via found twice; what the discovery's decoding refuses; and
-    of two refusals, the first, the kept statements before every field but
-    the discovery's presence."""
+    with words of its refusal: its discovery, its objective or its work
+    unset, in that order; a kept statement of another kind, an order chosen
+    or found that is no order, and what a statement's own decoding refuses;
+    a shape unset or refused; what an access's bound's decoding refuses; a
+    side, a way, a pass or a call UNSPECIFIED or unknown; a via found twice;
+    what the discovery's decoding refuses; and of two refusals, the first,
+    the kept statements before every field but the presence of the messages
+    that it requires."""
     ordered = statements_pb2.Statement(
         ordered=statements_pb2.Ordered(
             first="p", second="q", relation=statements_pb2.Ordered.LEFT_OF
@@ -1322,6 +1362,30 @@ def drawn_refused() -> list[tuple[DrawnEdit, str]]:
     cleared = statements_pb2.Statement(cleared=statements_pb2.Cleared(rows=["r"]))
     return [
         (lambda m: m.ClearField("discovery"), "drawn.discovery: unset"),
+        (lambda m: m.ClearField("objective"), "drawn.objective: unset"),
+        (lambda m: m.ClearField("work"), "drawn.work: unset"),
+        (
+            # The messages that it requires in their order: the discovery,
+            # the objective, the work.
+            lambda m: (m.ClearField("work"), m.ClearField("objective")),
+            "drawn.objective: unset",
+        ),
+        (
+            lambda m: (m.ClearField("work"), m.ClearField("discovery")),
+            "drawn.discovery: unset",
+        ),
+        (
+            lambda m: setattr(m.discovery.passes[0], "pass", 0),
+            "drawn.discovery.passes[0].pass: unspecified",
+        ),
+        (
+            lambda m: setattr(m.work.passes[1], "pass", 5),
+            "drawn.work.passes[1].pass: unknown value 5",
+        ),
+        (
+            lambda m: setattr(m.work.passes[0].spent[0], "call", 0),
+            "drawn.work.passes[0].spent[0].call: unspecified",
+        ),
         (
             lambda m: m.kept.add().CopyFrom(ordered),
             "drawn.kept[3]: Ordered, not a spacing, a width or a statement of the "

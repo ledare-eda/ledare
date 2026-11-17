@@ -550,6 +550,8 @@ fn a_drawing_finds_the_stated_vias_and_the_cuts_that_they_drew() {
         named_cuts: vec![],
         orders_found: vec![],
         discovery: Default::default(),
+        objective: Default::default(),
+        work: Default::default(),
     };
     let mut lines = Vec::new();
     for (stated, two) in [
@@ -585,7 +587,10 @@ v [v:via1] [via1=x | via1=y | via1=None] axis=None line=None left_out=['x', 'y']
 const AXES_OF: &str = r#"{'via1': 'x'}
 {'via2': 'y'}"#;
 
-/// What `cut_choices` gives on these cases, as recorded.
+/// What `cut_choices` gives on these cases, as recorded; a group that a
+/// statement of two cuts names holds the axis of its wires and of its line
+/// as it does unnamed, the IR's (u's x, and on gf180mcuD its line along y and
+/// t's), which a drawing's levels count its stated room against.
 const CUT_CHOICES: &str = r#"--
 named 
 u [v:via1; u:via1] [via1=x | via1=y | via1=None] axis=x line=None left_out=[] free=''
@@ -596,7 +601,7 @@ u [v:via1; u:via1] [via1=x | via1=None] axis=x line=None left_out=[] free=''
 t [t:via2,via3] [via2=x,via3=x | via2=None,via3=None] axis=None line=None left_out=[] free=''
 --
 named u, v
-u [v:via1; u:via1] [via1=y] axis=None line=None left_out=[] free=''
+u [v:via1; u:via1] [via1=y] axis=x line=None left_out=[] free=''
 t [t:via2,via3] [via2=x,via3=x | via2=y,via3=y | via2=None,via3=None] axis=None line=None left_out=[] free=''
 --
 named v
@@ -633,7 +638,7 @@ u [v:via1; u:via1] [via1=y | via1=None] axis=x line=y left_out=[] free=''
 t [t:via2,via3] [via2=y,via3=y | via2=None,via3=None] axis=None line=y left_out=[] free=''
 --
 named u, v
-u [v:via1; u:via1] [via1=y] axis=None line=None left_out=[] free=''
+u [v:via1; u:via1] [via1=y] axis=x line=y left_out=[] free=''
 t [t:via2,via3] [via2=x,via3=x | via2=y,via3=y | via2=None,via3=None] axis=None line=y left_out=[] free=''
 --
 named v
@@ -656,7 +661,7 @@ LayoutError: pair: two_cuts(at="acc", along='x'): acc is an access of the routin
 --
 named t
 u [v:via1; u:via1] [via1=y | via1=None] axis=x line=y left_out=[] free=''
-t [t:via2,via3] [via2=y,via3=y] axis=None line=None left_out=[] free=''
+t [t:via2,via3] [via2=y,via3=y] axis=None line=y left_out=[] free=''
 --
 va [va:via1; vd:via1] [via1=x | via1=None] axis=x line=x left_out=[] free=''
 la [la:via2; lb:via2; lc:via2; ld:via2] [via2=x | via2=None] axis=x line=x left_out=[] free=''"#;

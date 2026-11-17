@@ -1,11 +1,12 @@
 """The draw report's program's own functions, without a block
 (stick_draw_report.py): the kind of each failure that a lowering raises, as
 the lowering's own message gives it; where the tracks and columns of the
-expansion's index stand by the points that a lowering placed; the report's
-text, which reads back as itself; `--limits`, read and handed to the draw,
-or refused; and that its blocks' PDKs, declared variants and undrawn
-variants are the BUILD file's, which the test's arguments give,
-`--pdks=block:pdk,pdk`, `--variants=block:name,name` and
+expansion's index stand by the points that a lowering placed; the
+lowering's objective's levels and its passes' work as the report holds
+them; the report's text, which reads back as itself; `--limits`, read and
+handed to the draw, or refused; and that its blocks' PDKs, declared
+variants and undrawn variants are the BUILD file's, which the test's
+arguments give, `--pdks=block:pdk,pdk`, `--variants=block:name,name` and
 `--undrawn=block:pdk` each."""
 
 from __future__ import annotations
@@ -30,7 +31,15 @@ from ic.ledare.layout.routing.lowering.metric import (
     UnspecifiedGeometry,
     WorkLimit,
 )
-from ic.ledare.layout.routing.lowering.results import Limits
+from ic.ledare.layout.routing.lowering.results import (
+    Candidates,
+    Discovery,
+    Found,
+    Limits,
+    Objective,
+    PassWork,
+    Work,
+)
 from ic.ledare.layout.stick.expansion import expansion_pb2
 from ic.ledare.layout.stick.search import draw_report_pb2 as pb
 
@@ -174,6 +183,52 @@ class FramesTest(unittest.TestCase):
             [text_format.MessageToString(expected)],
         )
         self.assertFalse(found[0].tracks[1].HasField("gap_below"))
+
+
+class LoweredTest(unittest.TestCase):
+    def test_the_levels_are_the_lowerings_field_for_field(self) -> None:
+        # Each level its own value, so that two read in each other's
+        # places show; a span that the lowering leaves None, as without
+        # frames, unset, where one of 0 is set.
+        found = report.objective(Objective(1, 2, 0, None, 5, -6, 7))
+        self.assertEqual(
+            text_format.MessageToString(found),
+            text_format.MessageToString(
+                pb.Objective(
+                    connections_by_one_cut=1,
+                    line_ends=2,
+                    rows_span_height=0,
+                    wire_length=5,
+                    bounded_edges=-6,
+                    choices_not_preferred=7,
+                )
+            ),
+        )
+        self.assertTrue(found.HasField("rows_span_height"))
+        self.assertFalse(found.HasField("rows_span_width"))
+
+    def test_each_discovery_pass_has_the_work_of_its_pass(self) -> None:
+        # The single-cut pass found nothing, so the discovery holds the
+        # decide pass's alone, which the work matches by its pass, 0.25,
+        # where its place among the work's passes would give the single-cut
+        # pass's 0.5; and a pass that the work lists none of, unset.
+        discovery = Discovery(
+            passes=(
+                Found(candidates=Candidates(), pass_="decide"),
+                Found(candidates=Candidates(), pass_="room"),
+            )
+        )
+        work = Work(
+            (
+                PassWork("single_cut", units=0.5),
+                PassWork("decide", units=0.25),
+                PassWork("draw", units=0.125),
+            ),
+            0.875,
+        )
+        found = report.passes(discovery, work)
+        self.assertEqual([p.cpsat for p in found], [0.25, 0.0])
+        self.assertEqual([p.HasField("cpsat") for p in found], [True, False])
 
 
 class TextTest(unittest.TestCase):

@@ -1371,7 +1371,8 @@ the solve put them, so that an order can part them. `Layout.finish` names a gap
 under a conductor's least space between two shapes of one net that face each
 other, which nothing fills, of native metal and direct drawing too. `DrawnGraph`
 reports points, named emitted shapes, normalized run membership and
-native-access bounds for inspection.
+native-access bounds for inspection, and the objective's levels at what it drew
+and its passes' CP-SAT work ("Lowering a request").
 
 This is conservative modeled clearance, not a complete DRC engine. The proof
 also keeps edges on the descriptor's `no_straddle` layers out from under a
@@ -1446,12 +1447,26 @@ that a tool's is never taken for a build's, and which the caller's side gives on
 what it draws (`DrawnGraph.limits`) and on a failure that it raises
 (`routing.lowered.limits_of`); a failure that met a limit names it at its value:
 
-- `drawn`, what a first request or a drawing request drew;
+- `drawn`, what a first request or a drawing request drew, with its objective's
+  levels at what it drew (`Objective`), each as decisions/authored_routing.md
+  defines it ("The lowering's objective is lexicographic: ..."): the connections
+  by one cut, but at the vias that statements of single cuts name, the line
+  ends, the rows' span in height and, of frames side by side, in width, each
+  unset without them, the wire length, the bounded edges' reach and the choices
+  other than their preferred options; and the CP-SAT work of its passes
+  (`Work`), each pass in the order that it ran, a drawing request's first
+  request's before its own, each kind of call of the native solver with how many
+  and their deterministic units, and its units in all, the passes' added in
+  their order. The caller's side gives both on what it draws
+  (`DrawnGraph.objective`, `DrawnGraph.work`), the work outside its equality, as
+  a lowering with its choices stated spends otherwise and draws the same; and
+  what each pass's discovery found names that pass (`Found.pass`);
 - `decision`, where a first request's solve moves the native rows, which its
   caller places there before it asks for the drawing: the gaps, and the offsets
   of the rows and the frames that the solve placed, each by its row's or its
   frame's name (`row_offsets`, `frame_offsets`), which the drawing request holds
-  the rows placed again to;
+  the rows placed again to, and the work of its two passes, which the drawing
+  reports before its own;
 - `room`, or `no_room` where the rows aren't native or no room answers the
   conflict, as where a conflict stops the room's builds;
 - `failure` (`Failure`): a conflict, an unanchored coordinate, values that the
@@ -1465,15 +1480,16 @@ Its exit status is numbered as the solver's kernel numbers its own:
 - 0: it wrote the result, a failure among them, a fault that the lowering
   recognises (`Fault`) too. A request refusal includes a width that names a
   layer when the descriptor has no metals, a drawing request's chosen order of
-  other than two items where the draw pass reports its statement, and a row's
-  coefficient whose final sum for a variable passes 64 bits. A room's request,
-  `room` or `needed_room`, goes on only past a conflict of the constraints that
-  it builds and solves, and past what the room's solve answers: gaps that it
-  can't determine, a room with `undetermined`, and an access's lane that native
-  metal blocks with the rows free, a room with no gaps. Any other failure, a
-  refusal of the request among them, is its result, in its words and at its
-  kind, never `no_room` (decisions/authored_routing.md, "A room's search and its
-  builds go on only past a conflict of the constraints, ..."). It proves
+  other than two items where the draw pass reports its statement, a row's
+  coefficient whose final sum for a variable passes 64 bits, and a drawing's
+  objective's level past the 64 bits in which its message holds it. A room's
+  request, `room` or `needed_room`, goes on only past a conflict of the
+  constraints that it builds and solves, and past what the room's solve answers:
+  gaps that it can't determine, a room with `undetermined`, and an access's lane
+  that native metal blocks with the rows free, a room with no gaps. Any other
+  failure, a refusal of the request among them, is its result, in its words and
+  at its kind, never `no_room` (decisions/authored_routing.md, "A room's search
+  and its builds go on only past a conflict of the constraints, ..."). It proves
   nothing, so it never meets a check that only a drawing's proof makes, as the
   decks' 32 bits ("A clearance proof is sought only where ...");
 - 1: the request is malformed: its bytes don't decode, its kind is unset, or its

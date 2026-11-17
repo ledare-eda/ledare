@@ -79,6 +79,8 @@ from ic.ledare.layout.routing.lowering.results import (
     Discovery,
     Drawn,
     Limits,
+    Objective,
+    Work,
 )
 from ic.ledare.layout.routing.lowering.rows import (
     Contact,
@@ -158,6 +160,16 @@ class DrawnGraph:
     # solve, not of what it drew, so two drawings alike compare equal
     # whatever their limits.
     limits: Limits | None = field(default=None, kw_only=True, compare=False)
+    # Its objective's levels at what it drew (`Objective`), each as
+    # decisions/authored_routing.md defines it ("The lowering's objective is
+    # lexicographic: ..."); none counted where no lowering made it, as a
+    # test's own.
+    objective: Objective = field(default_factory=Objective, kw_only=True)
+    # The CP-SAT work of the passes that drew it, the first request's
+    # before the drawing request's (`Work`): of the solve, not of what it
+    # drew, so two drawings alike compare equal whatever their work, as a
+    # lowering with its choices stated spends otherwise and draws the same.
+    work: Work = field(default_factory=Work, kw_only=True, compare=False)
 
 
 def apply_lowering(
@@ -427,9 +439,9 @@ def objects_of(native: NativeRows) -> dict[str, Object]:
 def _drawn_graph(drawn: Drawn, snapshot: Snapshot) -> DrawnGraph:
     """What a request ``drawn`` drew on the rows of the caller's ``snapshot``,
     in the caller's own types: the drawing with the rows that it drew on
-    (``DrawnGraph.native``), at the limits that its result named, and what
-    the caller applies to the layout with the snapshot (``Routed``,
-    `Layout.apply`)."""
+    (``DrawnGraph.native``), at the limits that its result named, with its
+    objective's levels and its passes' work, and what the caller applies to
+    the layout with the snapshot (``Routed``, `Layout.apply`)."""
     return DrawnGraph(
         drawn.points,
         drawn.shapes,
@@ -454,6 +466,8 @@ def _drawn_graph(drawn: Drawn, snapshot: Snapshot) -> DrawnGraph:
             drawn.orders_found,
         ),
         limits=drawn.limits,
+        objective=drawn.objective,
+        work=drawn.work,
     )
 
 

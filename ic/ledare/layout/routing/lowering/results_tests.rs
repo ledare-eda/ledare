@@ -1,7 +1,8 @@
 //! The arrays' rule's gaps between two cuts and before the routing, a
-//! choice's rule held at its one option, a choice's every way, and a
-//! discovery's passes, each held to an answer recorded on the same
-//! values; and a pair ruled out found by its two objects.
+//! choice's rule held at its one option, a choice's every way, a
+//! discovery's passes, each held to an answer recorded on the same values,
+//! a pair ruled out found by its two objects, and a request's work, its
+//! passes' units added in their order.
 
 use placing::Expr;
 
@@ -213,22 +214,30 @@ fn a_discovery_keeps_each_pass_that_found_anything() {
         passes: vec![Found {
             clusters: Some(Clusters::default()),
             candidates: None,
+            pass: Pass::SingleCut,
         }],
     };
+    // A pass that found nothing is left out whichever pass it is, though
+    // it names one: a `then` that kept every found that differs from an
+    // empty one of another pass would keep the draw pass's here.
     let then = d.then(&[
-        Found::default(),
+        Found::of(Pass::Decide),
         Found {
             clusters: None,
             candidates: Some(Candidates::default()),
+            pass: Pass::Decide,
         },
-        Found::default(),
+        Found::of(Pass::Draw),
     ]);
-    let kinds: Vec<(bool, bool)> = then
+    let kinds: Vec<(bool, bool, Pass)> = then
         .passes
         .iter()
-        .map(|f| (f.clusters.is_some(), f.candidates.is_some()))
+        .map(|f| (f.clusters.is_some(), f.candidates.is_some(), f.pass))
         .collect();
-    assert_eq!(kinds, [(true, false), (false, true)]);
+    assert_eq!(
+        kinds,
+        [(true, false, Pass::SingleCut), (false, true, Pass::Decide)]
+    );
     assert_eq!(then.groups, d.groups);
 }
 
@@ -249,4 +258,41 @@ fn a_pair_ruled_out_is_found_by_its_two_objects_either_way_round() {
     assert_eq!(found("d", "c").as_deref(), Some("c d"));
     assert_eq!(found("a", "c"), None);
     assert_eq!(found("a", "a"), None);
+}
+
+/// A pass's work of `units` alone, of no call, so that a total shows how
+/// its passes' units add up.
+fn pass_work(pass: Pass, units: f64) -> PassWork {
+    PassWork {
+        pass,
+        spent: Vec::new(),
+        units,
+    }
+}
+
+#[test]
+fn a_requests_work_adds_its_passes_units_in_their_order() {
+    // Floating point addition is ordered: 1e16 + 1 + 1 rounds each 1 away
+    // (1e16 + 1 is 1e16 in a double, whose step there is 2), where
+    // 1 + 1 + 1e16 keeps the 2. `Work::of` adds the passes in the order
+    // that they ran, as the metric adds its solves' work, so the two
+    // orders give different totals; a sum in another order (sorted, or
+    // the last pass first) gives the other's.
+    let big_first = Work::of(vec![
+        pass_work(Pass::SingleCut, 1e16),
+        pass_work(Pass::Decide, 1.0),
+        pass_work(Pass::Draw, 1.0),
+    ]);
+    assert_eq!(big_first.units, 1e16);
+    let big_last = Work::of(vec![
+        pass_work(Pass::SingleCut, 1.0),
+        pass_work(Pass::Decide, 1.0),
+        pass_work(Pass::Draw, 1e16),
+    ]);
+    assert_eq!(big_last.units, 1e16 + 2.0);
+    // The passes are kept as given, in their order.
+    let order: Vec<Pass> = big_last.passes.iter().map(|p| p.pass).collect();
+    assert_eq!(order, [Pass::SingleCut, Pass::Decide, Pass::Draw]);
+    // No pass, no work.
+    assert_eq!(Work::of(Vec::new()), Work::default());
 }

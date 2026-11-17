@@ -236,12 +236,29 @@ decision {
           }
         }
       }
+      pass: SINGLE_CUT
     }
     passes {
       clusters { gaps { layer: "via2" space: 400 past: 450 } }
       candidates {}
+      pass: DECIDE
     }
-    passes {}
+    passes { pass: DRAW }
+  }
+  work {
+    passes {
+      pass: SINGLE_CUT
+      spent { call: SOLVE calls: 2 units: 0.5 }
+      spent { call: MINIMUM calls: 3 units: 0.25 }
+      units: 0.75
+    }
+    passes {
+      pass: DECIDE
+      spent { call: ANCHORED calls: 1 units: 0.125 }
+      spent { call: NARROW calls: 1 units: 2 }
+      units: 2.125
+    }
+    units: 2.875
   }
 }
 native_rows {

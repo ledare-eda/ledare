@@ -4,14 +4,15 @@ first request's decision (`Decision`), and the data that they carry: a
 choice of vias' cuts (`CutChoice`) and its ways (`way`, `every_way`), the
 arrays' rule's selection (`Clusters`), the shapes that cross a matched band
 (`Crossing`, `Band`) and what its discovery problem found (`Discovery`,
-`Found`, `Candidates`), the pairs whose every relation the differences rule
-out among them (`RuledOut`, `Ruled`);
+`Found`, each by the pass that found it, `Candidates`), the pairs whose every
+relation the differences rule out among them (`RuledOut`, `Ruled`); a
+drawing's objective's levels (`Objective`) and the CP-SAT work of a
+request's passes (`Work`, `PassWork`, of failures.py's `Pass` and `Spent`);
 the limits that a request was solved at, which every result names
 (`Limits`); and the 64 bits in which a message holds a whole number
-(`in_64_bits`). The
-lowering is the Rust program `lower` (results.rs holds these in Rust), which
-``routing.lowered`` runs; what a lowering drew in its caller's types
-(`DrawnGraph`) is the caller's."""
+(`in_64_bits`). The lowering is the Rust program `lower` (results.rs holds
+these in Rust), which ``routing.lowered`` runs; what a lowering drew in its
+caller's types (`DrawnGraph`) is the caller's."""
 
 from __future__ import annotations
 
@@ -22,7 +23,7 @@ from types import MappingProxyType
 from ic.ledare.layout.cell import Edge as CellEdge
 from ic.ledare.layout.cell import NamedCut, Shape
 from ic.ledare.layout.routing.graph import AccessBound
-from ic.ledare.layout.routing.lowering.failures import Lacking, unproven
+from ic.ledare.layout.routing.lowering.failures import Lacking, Pass, Spent, unproven
 from ic.ledare.layout.routing.lowering.metric import Conflict, UnspecifiedGeometry
 from ic.ledare.layout.routing.orders import SpatialOrder
 from ic.ledare.layout.statements import Ordered, SameMetal, Spaced, Widened
@@ -54,6 +55,54 @@ class Limits:
     work: float
     conflicts: int
     budget: float
+
+
+@dataclass(frozen=True)
+class PassWork:
+    """The CP-SAT work of one pass (``pass_``, lowering.proto's ``pass``, a
+    keyword of Python's): what each kind of call that it made spent, each
+    kind once, in the order of `failures.Call`, and its units in all, each
+    call's added in their order."""
+
+    pass_: Pass
+    spent: tuple[Spent, ...] = ()
+    units: float = 0.0
+
+
+@dataclass(frozen=True)
+class Work:
+    """The CP-SAT work of a request's passes, in the order that they ran, a
+    drawing request's first request's before its own, and their units in
+    all, each pass's added in that order: of the solve, not of what it drew
+    or decided, as a lowering with its choices stated spends otherwise and
+    draws the same."""
+
+    passes: tuple[PassWork, ...] = ()
+    units: float = 0.0
+
+
+@dataclass(frozen=True)
+class Objective:
+    """The lowering's objective's levels at what a request drew, each as
+    decisions/authored_routing.md defines it ("The lowering's objective is
+    lexicographic: ..."), evaluated at the drawing, not taken from a solve's
+    optima: the connections that the vias' rooms make by one cut, but those
+    that statements of single cuts name; the cuts of rooms of two that stand
+    across the line that they land on; the rows' span, in height from the
+    lowest of the native rows' envelopes' bottoms to the highest of their
+    tops, None without native rows, and, where frames stand side by side, in
+    width from the first frame's envelope's left edge to the last's right
+    edge, None without frames; the wire length and the reach of the cell's
+    bounded edges, in nm; and the choices of vias' rooms other than their
+    preferred options."""
+
+    connections_by_one_cut: int = 0
+    line_ends: int = 0
+    rows_span_height: int | None = None
+    rows_span_width: int | None = None
+    wire_length: int = 0
+    bounded_edges: int = 0
+    choices_not_preferred: int = 0
 
 
 @dataclass(frozen=True)
@@ -191,14 +240,17 @@ class Found:
     """What one pass of a lowering found in its discovery problem: the vias
     that the arrays' rule holds apart, a decide pass's selection before its
     rooms hold it (array_rule.rs's `selected`), None in a pass that selects
-    none; and the orders' candidates (`Candidates`), None in a pass that
-    completes no order. Whatever it is given, the selection's mappings are
-    read-only copies and its sets frozen, and the candidates' sequences are
-    tuples, so that it shares nothing that can change with the pass that
-    found it or with a caller."""
+    none; the orders' candidates (`Candidates`), None in a pass that
+    completes no order; and the pass that found them (``pass_``,
+    lowering.proto's ``pass``, a keyword of Python's), by which a reader
+    matches what it found to the work that it spent (`Work`). Whatever it is
+    given, the selection's mappings are read-only copies and its sets
+    frozen, and the candidates' sequences are tuples, so that it shares
+    nothing that can change with the pass that found it or with a caller."""
 
     clusters: Clusters | None = None
     candidates: Candidates | None = None
+    pass_: Pass = field(kw_only=True)
 
     def __post_init__(self) -> None:
         if self.clusters is not None:
@@ -233,8 +285,10 @@ class Discovery:
 
     def then(self, *found: Found) -> Discovery:
         """This discovery with ``found`` after its passes, but each that
-        found nothing."""
-        kept = tuple(f for f in found if f != Found())
+        found nothing, whichever pass it is of."""
+        kept = tuple(
+            f for f in found if f.clusters is not None or f.candidates is not None
+        )
         return replace(self, passes=(*self.passes, *kept))
 
 
@@ -255,12 +309,16 @@ class Drawn:
     chose; the vias that statements of single or of two cuts name that its
     graph held, with the cuts that the single ones drew; the statements of
     orders whose two objects it held; and what its discovery problem found
-    (`Discovery`). And the limits that the request was solved at, which the
-    program's result names beside the drawing (`Result.limits`), and which
-    the caller's side sets (``lowered.drawing``): None where no result gave
-    the record, as one decoded from a drawing's message alone, which holds
-    none. They are of the solve, not of what it drew, so two drawings alike
-    compare equal whatever their limits."""
+    (`Discovery`); its objective's levels at what it drew (`Objective`);
+    and the CP-SAT work of the passes that drew it, a drawing request's
+    first request's before its own (`Work`). And the limits that the request
+    was solved at, which the program's result names beside the drawing
+    (`Result.limits`), and which the caller's side sets
+    (``lowered.drawing``): None where no result gave the record, as one
+    decoded from a drawing's message alone, which holds none. The work and
+    the limits are of the solve, not of what it drew, so two drawings alike
+    compare equal whatever their work and their limits, as a lowering with
+    its choices stated spends otherwise and draws the same."""
 
     points: tuple[tuple[str, int, int], ...]
     shapes: tuple[tuple[str, Shape], ...]
@@ -279,6 +337,8 @@ class Drawn:
     named_cuts: tuple[NamedCut, ...] = ()
     orders_found: tuple[Ordered, ...] = ()
     discovery: Discovery = field(default_factory=Discovery)
+    objective: Objective = field(default_factory=Objective)
+    work: Work = field(default_factory=Work, compare=False)
     limits: Limits | None = field(default=None, compare=False)
 
 
@@ -294,7 +354,9 @@ class CutChoice:
     allows; the axis that the vias' wires all run along, which the
     objective prefers, None where they run along both or none; and the
     axis of the line that their cuts stand on where the PDK asks for end
-    pads at them, which the pads' line ends count rooms across
+    pads at them, which the pads' line ends count rooms across, each the
+    IR's, whether a statement gives the room or not, of a via that a
+    statement of single cuts names its group's wires' axis
     (via_choices.rs's `line_axis`, via_rows.rs's `choose_cuts`); the ways
     that the solve never takes, which the decide pass holds for what it
     reads before the solve (`every_way`); and the group that its vias form
@@ -414,8 +476,11 @@ class Decision:
     vias whose cut a connection has alone, with those cuts (``targets``);
     and those that statements of single cuts name (``stated``), which the
     drawing's connections by one cut are held to. And what the two passes'
-    discovery problems found, which the drawing reports (``discovery``).
-    Its mappings are read-only copies, its sequences tuples."""
+    discovery problems found, which the drawing reports (``discovery``),
+    and their CP-SAT work, which the drawing reports before its own
+    (``work``), of the solve, not of what it decided, so that two decisions
+    alike compare equal whatever their work. Its mappings are read-only
+    copies, its sequences tuples."""
 
     chosen: Mapping[str, int]
     row_offsets: Mapping[str, int]
@@ -429,3 +494,4 @@ class Decision:
     targets: Mapping[str, frozenset[str]]
     stated: frozenset[str]
     discovery: Discovery = field(default_factory=Discovery)
+    work: Work = field(default_factory=Work, compare=False)

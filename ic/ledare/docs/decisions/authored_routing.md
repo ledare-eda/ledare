@@ -321,34 +321,40 @@ is the caller's: it keeps the snapshot that it built the requests from
 the drawing, the rows and the statements that it staged only once both requests
 succeed, refused where the layout has changed since (`Layout.apply`); a drawing
 that fails leaves the layout as it was, and a trial's result is discarded, with
-nothing to undo. Names are the clients' keys: the lowering reports each choice
-by the graph's names of what it is about, and reads nothing from a name's
-spelling. Protobuf messages are the boundary (the proposal's step 11). The
-program reads the PDK's descriptor, the schematic's module and the graph as
-their messages, and decodes the rest into records of its own, refusing what they
-can't hold (the crate `messages`), so that its code reads typed values, not the
-wire's form; the caller's side keeps frozen dataclasses (request.py,
-results.py), as a message's class isn't hashable and the code tells the IR's
-kinds apart by their types; an order that the solve's tie-breaks read, the
-graph's or the netlist's, a message keeps in a repeated field. The program on
-the messages (`lower`, lower.rs) is the lowering's interface for every caller,
-the layout's own process among them, which runs it as a process of its own on
-each request, the request on its stdin and the result on its stdout
-(`routing/lowered.py`'s `result_of`): a layout runs the very program that users
-run, no extension carries the lowering, so that a change to it reruns only what
-lowers, and an abort of the solver's is the caller's error rather than the end
-of its process (proposals/done/lowering_in_rust.md, Decided 13). It reads any of
-the four requests and writes the entry's result or failure, which the caller
-raises again of the class that the lowering raised
-(`messages.error_of_message`); a request that the messages can't carry is
-malformed, which the caller raises as a `LayoutError` in the conversion's words;
-and a bug's panic writes no result, which the caller raises as `ProgramError`
-(routing.md, "Lowering a request"). A process costs its start, the request's
-encoding and decoding, the rules built from the descriptor and the result's way
-back: over the full recording's 2,262 requests, 24 s against the lowering's own
-683 s (proposals/done/lowering_in_rust.md, step 10b). A change adds nothing that
-the lowering writes outside its result, or reads of its caller but the request:
-the program (`lower`, whose entries are the crate `passes`' `first`, `drawing`,
+nothing to undo. Names are the clients' keys: the lowering reports in its result
+each open choice's value, by the graph's names of what it is about, its
+objective's levels at what it drew and the CP-SAT work of its passes, and reads
+nothing from a name's spelling; and it states none of them back into a layout
+file: the lowering reports, its clients state, each pinning a choice by the
+statement that routing.md gives for its kind, in its own form, a block's author
+in Python, Stick's search in a diagram's text, a lockfile's search should
+proposals/lowering.md's step 7 come (its step 6). Protobuf messages are the
+boundary (the proposal's step 11). The program reads the PDK's descriptor, the
+schematic's module and the graph as their messages, and decodes the rest into
+records of its own, refusing what they can't hold (the crate `messages`), so
+that its code reads typed values, not the wire's form; the caller's side keeps
+frozen dataclasses (request.py, results.py), as a message's class isn't hashable
+and the code tells the IR's kinds apart by their types; an order that the
+solve's tie-breaks read, the graph's or the netlist's, a message keeps in a
+repeated field. The program on the messages (`lower`, lower.rs) is the
+lowering's interface for every caller, the layout's own process among them,
+which runs it as a process of its own on each request, the request on its stdin
+and the result on its stdout (`routing/lowered.py`'s `result_of`): a layout runs
+the very program that users run, no extension carries the lowering, so that a
+change to it reruns only what lowers, and an abort of the solver's is the
+caller's error rather than the end of its process
+(proposals/done/lowering_in_rust.md, Decided 13). It reads any of the four
+requests and writes the entry's result or failure, which the caller raises again
+of the class that the lowering raised (`messages.error_of_message`); a request
+that the messages can't carry is malformed, which the caller raises as a
+`LayoutError` in the conversion's words; and a bug's panic writes no result,
+which the caller raises as `ProgramError` (routing.md, "Lowering a request"). A
+process costs its start, the request's encoding and decoding, the rules built
+from the descriptor and the result's way back: over the full recording's 2,262
+requests, 24 s against the lowering's own 683 s
+(proposals/done/lowering_in_rust.md, step 10b). A change adds nothing that the
+lowering writes outside its result, or reads of its caller but the request: the
+program (`lower`, whose entries are the crate `passes`' `first`, `drawing`,
 `room_of` and `needed_room`) reads no Python of its caller's, and builds its
 `Tech` from the request's PDK descriptor, not the caller's, whose own options
 (`Tech.least_rows`) are the rows' placement's; the caller's side, which builds
@@ -379,7 +385,15 @@ the conflict and the work limit as result values on the Python caller's side
 (each raise and catch would change, for what the boundary's message holds); the
 caller's error a subclass (a type that `located`, `noted`, `whatever_the_gaps`
 and each catch would keep, for a slot that the solve's own errors leave empty
-too).
+too); a command that prints the statements that pin a lowering's choices (a
+client of the report with one client's syntax, Python's, where each client
+states in its own form what it pins, and a designer reads the values), one that
+edits a block's Python layout file (it would rewrite source, find the call of
+the lowering that made each value among a layout's several, and keep up with
+pictures that are being removed), and a writer of Stick's text in the lowering
+(each of a join's cuts, `left_of`, `above` and `exact_gap` new edits of the
+text, agreed across a diagram's variants: Stick's own step 6, which reads the
+same report through the expansion's provenance).
 
 **The routing graph's message (graph.proto, beside graph.py in the IR's library)
 holds each of graph.py's and orders.py's records field for field, in their
@@ -442,17 +456,19 @@ copies of the PDK's descriptor and the schematic's module, and their conversion
 `Drawing` and `Decision`, with what a decision holds (`Clusters`, `CutChoice`,
 `Crossing`, `Discovery`), are each a message of the same fields; so are the
 room's request (`RoomRequest`), a conflict with its rows (`Conflict`,
-`ConflictRow`), a room (`Room`), what a request drew (`Drawn`) and a failure
-that a request raised (`Failure`), each failure by the fields that the lowering
-holds of it ("A lowering's failure holds as records ..."), raised again of the
-class that the lowering raised; a `ConstraintError`'s room and what names its
-routing objects are its caller's, which no message holds. A mapping is a
-repeated field of keyed entries, as the rows' are: the solve reads no mapping's
-order, but the lowering's errors name the first stale pin or bad object by it. A
-set is sorted by a key that lowering.proto states, so that a message is the same
-bytes from run to run. None is a message or an optional field left unset, told
-apart from an empty one: a request's objects, None or none, a pass's selection
-or candidates, None or empty, and a room's gaps, None or none. A port's edge is
+`ConflictRow`), a room (`Room`), what a request drew (`Drawn`), with its
+objective's levels (`Objective`) and, as a decision too, the CP-SAT work of its
+passes (`Work`, by pass and by the native solver's call), and a failure that a
+request raised (`Failure`), each failure by the fields that the lowering holds
+of it ("A lowering's failure holds as records ..."), raised again of the class
+that the lowering raised; a `ConstraintError`'s room and what names its routing
+objects are its caller's, which no message holds. A mapping is a repeated field
+of keyed entries, as the rows' are: the solve reads no mapping's order, but the
+lowering's errors name the first stale pin or bad object by it. A set is sorted
+by a key that lowering.proto states, so that a message is the same bytes from
+run to run. None is a message or an optional field left unset, told apart from
+an empty one: a request's objects, None or none, a pass's selection or
+candidates, None or empty, and a room's gaps, None or none. A port's edge is
 circuit.proto's `Port.Edge`; a way of a via's cuts is an enum whose `ONE_CUT` is
 None; each shape carries its source, which its equality leaves out. A conflict's
 row holds the axis and the edge of each term's variable (`Row.axes`,
@@ -633,10 +649,15 @@ counted, as negative dimensions count no raster squares. The limit bounds memory
 and square counts: about 233 times the most that the full recording's requests
 ask for, 2,072 by 2,072 squares of 5 nm where the soundness test reads a
 drawing's cuts (the lowering's own reading asks for 1,226 by 684 at the most).
-So a program in another language, Rust through buffa, reads and writes the
-requests and the results with no value that only one side holds; the
-conversions' tests take a hand-written drawing request to the same bytes in both
-languages, every picture fixture's first request and every block's
+And a drawing's objective's level past the 64 bits in which its message holds
+it, its wire length, its bounded edges' reach or its rows' span, each exact
+until then, is refused where the drawing reports it (the crate `assembly`'s
+`held_nm`), after its realization, so that it changes the words of no request
+that the realization refuses; no block's layout comes near it. So a program in
+another language, Rust through buffa, reads and writes the requests and the
+results with no value that only one side holds; the conversions' tests take a
+hand-written drawing request to the same bytes in both languages, every picture
+fixture's first request and every block's
 (ic/framework_tests/lowering_messages_test.py), and the decisions and drawing
 requests of requests_test, which draw the same through their messages; and the
 drawings of some picture fixtures, a failed lowering's room's request and its
@@ -943,21 +964,22 @@ cuts regressed, each through a choice that ignored what the block needed, and
 its probe mended each with a statement of the block's or with the intent that
 the block states. Today's code follows the contract but for the realization's
 cuts beyond a room of two, which it draws none of ("The lowering's objective is
-lexicographic: ..." says why), and the orders' completion's statements until
-step 10's later MRs of proposals/lowering.md: no client states a pair's
-relations or the one that it prefers, as the entries that state them say ("A
-picture's layout completes its orders in the lowering's solve, ..."). The
-decision's orders, and so a drawing's (`Routed.orders_chosen`), report every
-statement that the decide pass holds on its own, one of a pair whose every
-relation the differences rule out among them. A lowering that drew where the
-decide pass left such a statement out still draws: its drawing held the
-statement at its decision, so that the drawing's point solves the decide pass's
-problem with the statement held, and its cell moves only where holding the
-statement moves the solve's optimum. None of the 59 block layouts moved, their
-orders among them; two vias on gf180mcuD stated p below q on m2 and p left of q
-on m3, whose pins' squares leave the pair's relations on every layer no room,
-draw, each statement holding on its layer and their drawing's orders reporting
-the two (passes_tests'
+lexicographic: ..." says why), the orders' completion's statements until step
+10's later MRs of proposals/lowering.md: no client states a pair's relations or
+the one that it prefers, as the entries that state them say ("A picture's layout
+completes its orders in the lowering's solve, ..."), and a draw pass whose
+problem holds differences alone, which doesn't take the wire length's least
+("The lowering's objective is lexicographic: ..."). The decision's orders, and
+so a drawing's (`Routed.orders_chosen`), report every statement that the decide
+pass holds on its own, one of a pair whose every relation the differences rule
+out among them. A lowering that drew where the decide pass left such a statement
+out still draws: its drawing held the statement at its decision, so that the
+drawing's point solves the decide pass's problem with the statement held, and
+its cell moves only where holding the statement moves the solve's optimum. None
+of the 59 block layouts moved, their orders among them; two vias on gf180mcuD
+stated p below q on m2 and p left of q on m3, whose pins' squares leave the
+pair's relations on every layer no room, draw, each statement holding on its
+layer and their drawing's orders reporting the two (passes_tests'
 `a_statement_on_fewer_layers_than_a_pairs_ruled_out_...`). *Rejected:* a
 lowering that models specs (coupling, matching and joins aren't linear geometry,
 and each term would move every block that it doesn't help); an objective that
@@ -1151,6 +1173,31 @@ defined here, not by the code that computes it:
   that place a coordinate among the regions that a statement allows, as the same
   metal's, and those of the choices of sides between frames' shapes, break no
   tie, the coordinates deciding them.
+
+A drawing reports each level as this defines it, evaluated at what it drew
+(`Drawn.objective`, proposals/lowering.md, step 6), not taken from a solve's
+optima, so that every drawing has it, a first request's that draws among them:
+the rooms' levels by one definition, of which the solve's terms are too
+(`via_rows::option_levels`), each room counted, where the solve leaves out as a
+constant a choice that one option alone holds, by a statement or by the
+geometry, a room that a statement gives against its wires' axis and its line as
+unstated, which no statement changes, and the choices not preferred once a group
+that the vias form without statements, whether a statement of single cuts splits
+it into choices of their own or not, so that a drawing with its rooms stated as
+the solve took them reports the same levels, but the connections by one cut that
+a statement of single cuts names, which the block accepts (passes_tests'
+`reports`); the rows' span as the height and the width above, of the rows'
+envelopes where the drawing stands them, where the solve's terms are a stack's
+top row's offset and the last frame's offset across, which differ from them by
+constants of the rows' own sizes, and frames' height itself; and the wire length
+and the bounded edges' reach at the drawn point. Today's draw pass differs where
+its problem holds differences alone, no sum and no boundary's extent: its solve
+places each coordinate at its least (`Constraints::solve`), not at the wire
+length's least among the layouts that the decided rooms and orders allow, so its
+wire may be longer than this objective allows, which the drawing's report shows
+(proposals/lowering.md, "Open questions"): passes_tests' program_wiring wire,
+two vias at 800 nm windows joined on m2, is drawn 2000 nm long where the decide
+pass's optimum is 1460.
 
 The single cuts come before the span, as every connection is to have two cuts,
 and step 3's probe found the rooms chosen on rows placed outside the solve
@@ -5456,22 +5503,25 @@ wires' contacts may reach the tail's wire).
 **A report of a lowering in the diagram's names reads the expansion's index,
 which gives each frame's tracks, wires and columns with the graph's nodes that
 each made, never a name's spelling; and it holds what the lowering returns, its
-failure's kind as the lowering's own `Failure` gives it, with fields for what
-the lowering doesn't return yet, unset until it does.** A graph's names follow
-the diagram's labels ("The expansion names what it makes of the graph ..."), but
-a reader that split them to find a track would hold a second copy of the naming
-rule, which a change to it would break silently; the expansion knows which nodes
-each thing made, so it lists them (`Expanded.frames`), as it keeps each name's
-provenance beside the graph. The draw report
+failure's kind as the lowering's own `Failure` gives it, and its objective's
+levels and its CP-SAT work as the lowering reports them.** A graph's names
+follow the diagram's labels ("The expansion names what it makes of the graph
+..."), but a reader that split them to find a track would hold a second copy of
+the naming rule, which a change to it would break silently; the expansion knows
+which nodes each thing made, so it lists them (`Expanded.frames`), as it keeps
+each name's provenance beside the graph. The draw report
 (`//ic/framework_tests:stick_draw_report`, proposals/stick_blocks.md, steps 6
 and 6b) holds a lowering's outcome by the kind of the lowering's own `Failure`
-(lowering.proto), and has fields for the objective's levels and the CP-SAT work,
-which today's lowering returns none of and which stay unset, so that the
-lowering's own reporting (proposals/lowering.md, step 6) can feed it without its
-readers changing. *Rejected:* the graph's names split by their spelling, as a
-scratch probe did; reading the lowering's internals for its work and its levels,
-as a probe's patches of its modules did (they hold for one version of its code,
-and the lowering is to report them itself); a report's own failure kinds (two
+(lowering.proto), and the objective's levels and the CP-SAT work, field for
+field, as the lowering reports them (proposals/lowering.md, step 6;
+`DrawnGraph.objective`, `DrawnGraph.work`): the work in all, and each discovery
+pass's by the pass that found it (`Found.pass`), its readers unchanged, as the
+report had their fields before the lowering filled them. *Rejected:* the graph's
+names split by their spelling, as a scratch probe did; reading the lowering's
+internals for its work and its levels, as a probe's patches of its modules did
+(they hold for one version of its code, and the lowering reports them itself);
+each discovery pass's work by its place among the passes (the discovery leaves
+out a pass that found nothing, the work none); a report's own failure kinds (two
 vocabularies for one outcome).
 
 **The expansion's freeing is the search's own mode: `stick_expand --free=`

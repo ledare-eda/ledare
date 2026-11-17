@@ -8,8 +8,10 @@
 //! joins the solve after the discovery (`rows_in_solve`, `later`): the
 //! statements' bounds on the gaps, the rules between frames' shapes and the
 //! steps of the latch-up limits; the gaps that a decide pass decided
-//! (`gaps_at`, `frame_gaps_at`); and what moves with the rows that a
-//! drawing request places again (`moved_again`). Its mappings keep their
+//! (`gaps_at`, `frame_gaps_at`); what moves with the rows that a drawing
+//! request places again (`moved_again`); and the rows' span as the
+//! objective defines it, which a drawing reports (`span`). Its mappings
+//! keep their
 //! order of insertion (`exact::Ordered`), so that nothing that iterates
 //! them depends on a hash's order (decisions.md, "Results are reproducible,
 //! ...").
@@ -1183,6 +1185,33 @@ fn frames_span<S: Solver + Clone>(
         ties,
         own: extra,
     })
+}
+
+/// The rows' span of `placed`, as they stand, as the objective's term
+/// defines it (`span`, decisions/authored_routing.md, "The lowering's
+/// objective is lexicographic: ..."): in height, from the lowest of the
+/// rows' envelopes' bottoms to the highest of their tops, a stack's or
+/// frames side by side alike, None without a row; and, where frames stand
+/// side by side, in width, from the first frame's envelope's left edge to
+/// the last's right edge, None without frames. Each in nm, exact. The
+/// solve's term differs from each by a constant of the rows' own heights or
+/// widths (`rows_in_solve`): its stack's term is the top row's offset, its
+/// frames' width the last frame's offset across.
+pub fn span(placed: Option<&Rows>) -> (Option<i128>, Option<i128>) {
+    let Some(placed) = placed else {
+        return (None, None);
+    };
+    let bottom = placed.rows.iter().map(|r| r.envelope.y0).min();
+    let top = placed.rows.iter().map(|r| r.envelope.y1).max();
+    let height = bottom
+        .zip(top)
+        .map(|(bottom, top)| i128::from(top) - i128::from(bottom));
+    let width = placed
+        .frames
+        .first()
+        .zip(placed.frames.last())
+        .map(|(first, last)| i128::from(last.envelope.x1) - i128::from(first.envelope.x0));
+    (height, width)
 }
 
 /// `value`, a gap `between` two rows or frames where the solve put them,

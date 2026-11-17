@@ -191,9 +191,8 @@ against their blocks.
      diagram, how far it drew and the lowering's failure's kind, the cell's
      size, what the lowering's discovery opened, and where each track, wire and
      column stands, by the diagram's labels, which the expansion's index
-     (`Expanded.frames`) gives; its objective's levels and its CP-SAT work are
-     fields that stay unset until the lowering returns them (lowering.md, step
-     6).
+     (`Expanded.frames`) gives; and the lowering's objective's levels and its
+     CP-SAT work, as the lowering reports them (lowering.md, step 6).
 
    6b. **The search for a better track order,** which the designer runs, never
    part of a build (stick_format.md, "Searching for a better track order";
@@ -235,9 +234,9 @@ against their blocks.
      tracks, wires and columns with the graph's nodes that each made
      (`Expanded.frames`); and its tests, `stick_draw_report_test` without a
      block and `stick_draw_report_voltage_divider_test` on the voltage divider.
-     What the lowering doesn't return today, its objective's levels and its
-     CP-SAT work, per pass and in all, the report holds no value of: its fields
-     stay unset, and the report reads no internal of the lowering's.
+     The lowering's objective's levels and its CP-SAT work, in all and of each
+     pass of its discovery, the report holds as the lowering reports them
+     (lowering.md, step 6), reading no internal of the lowering's.
    - Built: the search's first part, 3a (decisions/authored_routing.md, "The
      expansion's freeing is the search's own mode, ..."):
      `stick_expand --free=<tracks>|*` and `stick_draw_report --free`, which

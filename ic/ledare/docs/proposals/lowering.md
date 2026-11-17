@@ -25,7 +25,11 @@ program of its own, on an IR that its clients expand into alike ("A program on a
 general IR"). After step 11 the lowering moved to Rust as that program
 ([done/lowering_in_rust.md](done/lowering_in_rust.md)), and step 6 comes after
 that swap, written once in Rust (lowering_in_rust.md's Decided, 12). Step 12,
-the changes that the port deferred, is done.
+the changes that the port deferred, is done. Step 6 is reporting, with no
+command: the lowering reports each open choice's value, by the graph's names,
+and its clients state what they pin; its first MRs, the objective's levels and
+the CP-SAT work, a work limit that names what spent it, and the pairs whose
+every relation the differences rule out, are done.
 
 The lowering (`ic/ledare/layout/routing/lowering/`) binds a routing graph, the
 IR that pictures and authored routing expand into, to placed geometry. This
@@ -399,8 +403,9 @@ separation proof, which step 10 closes first.
 The result:
 
 - the drawing, as today but without objects: the shapes, the pins, the wires at
-  the cell's edges, what `Layout.finish` checks, and the open choices' values
-  (step 6 reports every one's);
+  the cell's edges, what `Layout.finish` checks, the open choices' values (step
+  6 reports every one's), the objective's levels at what it drew and the CP-SAT
+  work of its passes;
 - or the conflict, its rows carrying the graph's names and the statements that
   they come from as fields, where `draw` parses their text today;
 - or the work limit.
@@ -738,19 +743,54 @@ the loop did, and its goldens move with it.
     before, which now takes 21 of them the other way in a cell 1.775 µm taller.
     The 59 layouts draw in 647.2 s of CPU, against main's 645.9.
 
-06. **Reporting and pinning.** The lowering reports the value of each open
-    choice; a command states them in the layout file. Status: a failure at a
-    limit on the metric's work names what spent it, the pass whose metric met
-    it, the limit at its value and each kind of the metric's calls of CP-SAT
-    with their calls and units (lowering.proto's `WorkLimit`;
-    decisions/authored_routing.md, "Budget the metric solve's work in CP-SAT's
-    deterministic time and its conflicts, ..."). The lowering reports each pair
-    whose every relation the differences rule out before the solve, each
-    relation with the rows that rule it out, in each completing pass's discovery
-    and, where the proof then lacks the pair, in its Unproven, which says what
-    those rows rule out in place of asking for an order
-    (decisions/authored_routing.md, "A picture's layout completes its orders in
-    the lowering's solve, ...").
+06. **Reporting.** The lowering reports the value of each open choice in its
+    result, keyed by the graph's names of what it is about, and states none of
+    them back into a layout file: the lowering reports, its clients state. A
+    client pins a choice by stating it, by the statement that routing.md's table
+    gives for its kind ("The lowering's choices and their statements"): a
+    block's author, Stick's step 6 (proposals/stick_blocks.md) or a lockfile's
+    search, should step 7 come (decisions/authored_routing.md, "The lowering is
+    a pure function from data to data, ..."). The values' keys: a via's room by
+    its group's name (`CutChoice.name`), with its vias, their nets and their
+    cuts, the way taken and whether a statement or the mode narrowed it; an
+    order by its two items, its relation and its layers, open or forced, stated
+    or not; a pad's side by its via, its pad's layer and the shape that it comes
+    near; a gap by its two rows' or frames' names. In these MRs, in order: the
+    objective's levels at what a request drew and the CP-SAT work of its passes
+    (L); a work limit's failure that names what spent the budget (Fb) and the
+    open choices that the solve held (Fc); a pair whose every relation the
+    differences rule out, reported with the path that rules it out (Fa); each
+    open choice's value, by those keys, in place of `cuts_chosen` and
+    `orders_chosen` (V1a, V1b); and the pads' sides (V2). Status: L, Fb and Fa
+    are done. A drawing reports its objective's levels (`Drawn.objective`), each
+    as decisions/authored_routing.md defines it ("The lowering's objective is
+    lexicographic: ..."), evaluated at what it drew, from the one definition of
+    the rooms' levels that the solve's terms are of (`via_rows::option_levels`),
+    the rows' span as a height and a width of their envelopes; and a drawing and
+    a decision the CP-SAT work of their passes (`Work`), each pass's by the
+    native solver's call, in all the passes' added in their order, a drawing
+    request's first request's, which its decision carries, before its own, which
+    the recorder that sees every native call adds up (traces.rs's `Recorder`).
+    Each discovery pass names the pass that found it (`Found.pass`), so that
+    Stick's draw report gives each its work. A drawing with its rooms stated as
+    the solve took them reports the same levels, but the connections by one cut
+    that a statement of single cuts names; where the rows don't move, the levels
+    are the decide pass's optima but for the constants that the solve leaves out
+    (passes_tests' `reports`); the drawing's wire length is the optimum only
+    where the draw pass solves by the metric: of differences alone, it places
+    each coordinate at its least, and program_wiring's wire is drawn 2000 nm
+    long where the decide pass's optimum is 1460 ("Open questions", "A draw pass
+    of differences alone"). And a failure at a limit on the metric's work names
+    what spent it, the pass whose metric met it, the limit at its value and each
+    kind of the metric's calls of CP-SAT with their calls and units
+    (lowering.proto's `WorkLimit`; decisions/authored_routing.md, "Budget the
+    metric solve's work in CP-SAT's deterministic time and its conflicts, ...").
+    And the lowering reports each pair whose every relation the differences rule
+    out before the solve, each relation with the rows that rule it out, in each
+    completing pass's discovery and, where the proof then lacks the pair, in its
+    Unproven, which says what those rows rule out in place of asking for an
+    order (decisions/authored_routing.md, "A picture's layout completes its
+    orders in the lowering's solve, ...").
 
 07. **The lockfile, only if a block needs it:** its format (textproto), the
     search, the update, the check that it still works. Steps 1 to 6 are built
@@ -1064,6 +1104,16 @@ names, comes after the lowering's swap to Rust, written there once
   binds a name to every row, rail, track and column, and names a via of a column
   by its column and its track, which an edit elsewhere doesn't move. The general
   IR keeps the clients' names as its own ("A program on a general IR").
+- **A draw pass of differences alone.** Where the draw pass's problem holds no
+  sum and no boundary's extent, its solve places each coordinate at its least
+  (`Constraints::solve`), not at the wire length's least among the layouts that
+  the decide pass's rooms and orders allow, which the contract's objective asks:
+  program_wiring's wire, two vias at 800 nm windows joined on m2, is drawn 2000
+  nm long where the decide pass's optimum is 1460, each via's pad at its
+  window's left edge, where the optimum stands the left via's at its window's
+  right. The drawing's reported wire length shows it (step 6). Solving such a
+  draw pass under the objective would move the layouts that draw so; which of
+  the 59 do isn't measured.
 - **Which orders are open, in a client's terms.** The order completion's
   candidates are the pairs that the separation proof can't relate in the
   discovery problem. So which orders a block leaves open isn't read from its

@@ -85,7 +85,9 @@ fn standing<'a>(nodes: &'a Ordered<String, Node>, name: &'a str) -> &'a str {
 
 /// A via whose one cut's room the block states (`single_cuts`'s `at`), at
 /// whose `cuts` a connection has its cut alone (`one_cut`): a choice of one
-/// option, one cut, which the decide pass takes every way of.
+/// option, one cut, which the decide pass takes every way of. Its group
+/// without statements and that group's axis are its caller's to give
+/// (`free_axis`).
 pub fn one_cut(via: &str, cuts: &BTreeSet<String>) -> CutChoice {
     CutChoice {
         name: via.to_string(),
@@ -132,7 +134,9 @@ fn axis_word(way: Way) -> Option<String> {
 /// or one cut, alike at each of a via's cuts that a connection has alone;
 /// heuristic, two along the line's axis that the pads' line ends count by
 /// (`line_axis`), else the wires' (`wire_axis`), else x, or one; or as the
-/// block states (`two_cuts`), two along the axis stated. A LayoutError for
+/// block states (`two_cuts`), two along the axis stated; each with the
+/// axis of its wires and of its line alike, which a statement doesn't
+/// change. A LayoutError for
 /// a statement that names a via of the graph that isn't one of `targets`,
 /// or a via but not its images in its group, or them along another axis.
 /// Panics where a via of `groups` isn't a node or `targets` lacks it: its
@@ -194,7 +198,13 @@ pub fn cut_choices(
                 )));
             }
             let axis = *axes.iter().next().expect("an axis");
-            (vec![axis], None, None)
+            // The axis of the wires and of the line are the IR's, whatever
+            // room the statement gives, which the objective's levels at a
+            // drawing count it against (`via_rows::levels_at`); the solve
+            // has no term of a choice of one option.
+            let wire = wire_axis(graph, nodes, &vias);
+            let line = line_axis(tech, graph, nodes, pins, &vias, &cuts)?;
+            (vec![axis], wire, line)
         } else {
             let wire = wire_axis(graph, nodes, &vias);
             let line = line_axis(tech, graph, nodes, pins, &vias, &cuts)?;
@@ -765,6 +775,28 @@ fn crossing_groups(graph: &Graph, nodes: &Ordered<String, Node>) -> Vec<Vec<Stri
         }
     }
     together
+}
+
+/// The axis that the wires of the group that `via` forms without
+/// statements all run along (`free_axis`), by the group of each of the
+/// target vias, `free`: that of a via whose one cut's room the block
+/// states (`one_cut`), which is a choice of its own, so that the objective
+/// counts its room against its group's axis, as it counts the group's room
+/// unstated (`via_rows::levels_at`). None where `free` holds no group of
+/// it.
+pub fn free_axis(
+    graph: &Graph,
+    nodes: &Ordered<String, Node>,
+    free: &Ordered<String, String>,
+    via: &str,
+) -> Option<String> {
+    let group = free.get(via)?;
+    let vias: Vec<String> = free
+        .iter()
+        .filter(|(_, g)| *g == group)
+        .map(|(v, _)| v.clone())
+        .collect();
+    wire_axis(graph, nodes, &vias).and_then(axis_word)
 }
 
 /// The axis that the wires of `vias`, a group's, all run along, as the

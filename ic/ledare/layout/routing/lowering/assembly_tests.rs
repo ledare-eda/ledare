@@ -1564,3 +1564,39 @@ fn a_first_requests_single_cut_pass_and_a_rooms_ask_no_minimum() {
         events.len()
     );
 }
+
+#[test]
+fn the_objectives_terms_at_a_point_are_exact_and_refused_past_64_bits() {
+    // 2 a - b + c at a = 7, b = -3, c = 10: 14 + 3 + 10 = 27; a sum that
+    // left a sign off, or read a term's variable for another's, gives
+    // another.
+    let mut terms: Ordered<String, i64> = Ordered::new();
+    for (name, k) in [("a", 2), ("b", -1), ("c", 1)] {
+        terms.insert(name.to_string(), k);
+    }
+    let point: HashMap<&str, i128> = [("a", 7), ("b", -3), ("c", 10), ("d", 1000)]
+        .into_iter()
+        .collect();
+    assert_eq!(at_point(&terms, &point), Some(27));
+    // No terms, nothing to add: 0, as a cell without a boundary's reach.
+    assert_eq!(at_point(&Ordered::new(), &point), Some(0));
+    // Past 128 bits, where a term's product overflows: None, which no
+    // message holds.
+    let far: HashMap<&str, i128> = [("a", i128::MAX), ("b", 0), ("c", 0)].into_iter().collect();
+    assert_eq!(at_point(&terms, &far), None);
+    // The drawing holds a level in 64 bits: 2^63 - 1 held, 2^63 refused, and
+    // -2^63 held, -2^63 - 1 refused, each in the words that name what passes
+    // them; None refused alike.
+    let most = i128::from(i64::MAX);
+    let least = i128::from(i64::MIN);
+    assert_eq!(held_nm("wire length", Some(most)), Ok(i64::MAX));
+    assert_eq!(held_nm("wire length", Some(least)), Ok(i64::MIN));
+    for past in [Some(most + 1), Some(least - 1), None] {
+        assert_eq!(
+            held_nm("wire length", past),
+            Err(Error::Layout(
+                "the drawing's wire length passes the 64 bits in which its message holds it".into()
+            ))
+        );
+    }
+}

@@ -147,9 +147,12 @@ from ic.ledare.layout.routing.lowering.results import (
     Found,
     Lack,
     Limits,
+    Objective,
+    PassWork,
     Ruled,
     RuledOut,
     Unproven,
+    Work,
     band_unheld,
     every_way,
     in_64_bits,
@@ -786,11 +789,12 @@ def _decision_message(decision: Decision) -> lowering_pb2.Decision:
     )
     present(message.clusters, _clusters_message(decision.clusters))
     present(message.discovery, _discovery_message(decision.discovery))
+    present(message.work, _work_message(decision.work))
     return message
 
 
 def _decision_of(message: lowering_pb2.Decision, field: str) -> Decision:
-    for name in ("clusters", "discovery"):
+    for name in ("clusters", "discovery", "work"):
         required(message, name, field)
     choices = tuple(
         _choice_of(c, f"{field}.choices[{i}]") for i, c in enumerate(message.choices)
@@ -827,6 +831,68 @@ def _decision_of(message: lowering_pb2.Decision, field: str) -> Decision:
         ),
         stated=members(f"{field}.stated", message.stated),
         discovery=_discovery_of(message.discovery, f"{field}.discovery"),
+        work=_work_of(message.work, f"{field}.work"),
+    )
+
+
+def _work_message(work: Work) -> lowering_pb2.Work:
+    message = lowering_pb2.Work(units=work.units)
+    for p in work.passes:
+        passed = message.passes.add(
+            spent=[
+                lowering_pb2.Spent(
+                    call=number_of(_CALLS, s.call, "call"), calls=s.calls, units=s.units
+                )
+                for s in p.spent
+            ],
+            units=p.units,
+        )
+        # Its field's name, `pass`, is a keyword of Python's.
+        setattr(passed, "pass", number_of(_PASSES, p.pass_, "pass"))
+    return message
+
+
+def _work_of(message: lowering_pb2.Work, field: str) -> Work:
+    """A request's work, each pass read in the order pass, spent: refused
+    where its pass or a call's kind is UNSPECIFIED or unknown, and where a
+    kind of call comes twice."""
+    passes = []
+    for i, p in enumerate(message.passes):
+        at = f"{field}.passes[{i}]"
+        pass_ = value_of(_PASSES, getattr(p, "pass"), f"{at}.pass")
+        spent = unique(
+            f"{at}.spent",
+            (_spent_of(s, f"{at}.spent[{j}]") for j, s in enumerate(p.spent)),
+        )
+        passes.append(PassWork(pass_, tuple(spent.values()), p.units))
+    return Work(tuple(passes), message.units)
+
+
+def _objective_message(objective: Objective) -> lowering_pb2.Objective:
+    return lowering_pb2.Objective(
+        connections_by_one_cut=objective.connections_by_one_cut,
+        line_ends=objective.line_ends,
+        rows_span_height=objective.rows_span_height,
+        rows_span_width=objective.rows_span_width,
+        wire_length=objective.wire_length,
+        bounded_edges=objective.bounded_edges,
+        choices_not_preferred=objective.choices_not_preferred,
+    )
+
+
+def _objective_of(message: lowering_pb2.Objective) -> Objective:
+    return Objective(
+        connections_by_one_cut=message.connections_by_one_cut,
+        line_ends=message.line_ends,
+        rows_span_height=(
+            message.rows_span_height if message.HasField("rows_span_height") else None
+        ),
+        rows_span_width=(
+            message.rows_span_width if message.HasField("rows_span_width") else None
+        ),
+        wire_length=message.wire_length,
+        bounded_edges=message.bounded_edges,
+        choices_not_preferred=message.choices_not_preferred,
     )
 
 
@@ -1070,6 +1136,8 @@ def _discovery_message(discovery: Discovery) -> lowering_pb2.Discovery:
     )
     for found in discovery.passes:
         passed = message.passes.add()
+        # Its field's name, `pass`, is a keyword of Python's.
+        setattr(passed, "pass", number_of(_PASSES, found.pass_, "pass"))
         if found.clusters is not None:
             present(passed.clusters, _clusters_message(found.clusters))
         if found.candidates is not None:
@@ -1151,7 +1219,11 @@ def _found_of(message: lowering_pb2.Found, field: str) -> Found:
                 for i, r in enumerate(given.ruled_out)
             ),
         )
-    return Found(clusters=clusters, candidates=candidates)
+    return Found(
+        clusters=clusters,
+        candidates=candidates,
+        pass_=value_of(_PASSES, getattr(message, "pass"), f"{field}.pass"),
+    )
 
 
 def _orders_of(
@@ -1434,11 +1506,14 @@ def _drawn_message(drawn: Drawn) -> lowering_pb2.Drawn:
         orders_found=[statements_messages.message_of(o) for o in drawn.orders_found],
     )
     present(message.discovery, _discovery_message(drawn.discovery))
+    present(message.objective, _objective_message(drawn.objective))
+    present(message.work, _work_message(drawn.work))
     return message
 
 
 def _drawn_of(message: lowering_pb2.Drawn, field: str) -> Drawn:
-    required(message, "discovery", field)
+    for name in ("discovery", "objective", "work"):
+        required(message, name, field)
 
     def statements(name: str) -> list[Stated]:
         return [
@@ -1522,6 +1597,8 @@ def _drawn_of(message: lowering_pb2.Drawn, field: str) -> Drawn:
         ),
         orders_found=ordered("orders_found"),
         discovery=_discovery_of(message.discovery, f"{field}.discovery"),
+        objective=_objective_of(message.objective),
+        work=_work_of(message.work, f"{field}.work"),
     )
 
 

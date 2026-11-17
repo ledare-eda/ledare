@@ -2,13 +2,14 @@
 // `Drawing` and `RoomRequest`, results.py's `Decision` and `Drawn`, metric.py's
 // `Conflict` and `Room`, and the failures): what its first request reads, the
 // decision that it returns where its solve moves the native rows, the drawing
-// request that draws by that decision, what a request drew, what a failed
-// request raised (`Failure`), the room's request of a failed lowering and the
-// room that it finds (ic/ledare/docs/proposals/lowering.md, "The messages and
-// the program"); and the program's request and result, one of each of those
-// (`LoweringRequest`, `Result`), which the program, `lower` (lower.rs),
-// reads and writes, the result with the limits that its solves were held to
-// (`Limits`).
+// request that draws by that decision, what a request drew, with its
+// objective's levels (`Objective`) and its passes' CP-SAT work (`Work`), what
+// a failed request raised (`Failure`), the room's request of a failed lowering
+// and the room that it finds (ic/ledare/docs/proposals/lowering.md, "The
+// messages and the program"); and the program's request and result, one of
+// each of those (`LoweringRequest`, `Result`), which the program, `lower`
+// (lower.rs), reads and writes, the result with the limits that its solves
+// were held to (`Limits`).
 //
 // Lengths are integer nm. Every mapping of a record's is a repeated field of
 // entries in the mapping's order, never a proto map, as rows/placed.proto's
@@ -155,6 +156,9 @@ message Decision {
   // The vias that statements of single cuts name, sorted.
   repeated string stated = 10;
   Discovery discovery = 11;
+  // The CP-SAT work of the first request's passes, which the drawing
+  // request reports before its own.
+  Work work = 14;
 }
 
 message Chosen {
@@ -300,6 +304,8 @@ message Found {
   Clusters clusters = 1;
   // The orders' candidates; unset in a pass that completes no order (None).
   Candidates candidates = 2;
+  // The pass that found it.
+  Pass pass = 3;
 }
 
 message Candidates {
@@ -506,6 +512,11 @@ message Drawn {
   repeated ledare.Statement orders_found = 16;
   // What its discovery problem found.
   Discovery discovery = 17;
+  // Its objective's levels at what it drew.
+  Objective objective = 18;
+  // The CP-SAT work of the passes that drew it, a drawing request's first
+  // request's before its own.
+  Work work = 19;
 }
 
 message DrawnPoint {
@@ -548,6 +559,44 @@ message CutKept {
 message CutChosen {
   string via = 1;
   CutChoice.Way way = 2;
+}
+
+// The lowering's objective's levels at what a request drew, each as
+// decisions/authored_routing.md defines it ("The lowering's objective is
+// lexicographic: ..."), evaluated at the drawing, not taken from a solve's
+// optima: the connections that the vias' rooms make by one cut, but those
+// that statements of single cuts name; the cuts of rooms of two that stand
+// across the line that they land on; the rows' span, in height from the
+// lowest of the native rows' envelopes' bottoms to the highest of their
+// tops, unset without native rows, and, where frames stand side by side, in
+// width from the first frame's envelope's left edge to the last's right
+// edge, unset without frames; the wire length, in nm; the reach of the
+// cell's bounded edges, in nm; and the choices of vias' rooms other than
+// their preferred options.
+message Objective {
+  int64 connections_by_one_cut = 1;
+  int64 line_ends = 2;
+  optional int64 rows_span_height = 3;
+  optional int64 rows_span_width = 4;
+  int64 wire_length = 5;
+  int64 bounded_edges = 6;
+  int64 choices_not_preferred = 7;
+}
+
+// The CP-SAT work of one pass: what each kind of call that it made spent,
+// each kind that called CP-SAT once, in `Spent.Call`'s order, and its units
+// in all, each call's added in their order.
+message PassWork {
+  Pass pass = 1;
+  repeated Spent spent = 2;
+  double units = 3;
+}
+
+// The CP-SAT work of a request's passes, in the order that they ran, and
+// their units in all, each pass's added in that order.
+message Work {
+  repeated PassWork passes = 1;
+  double units = 2;
 }
 
 // What a failed request of the lowering raised, by its fields, from which

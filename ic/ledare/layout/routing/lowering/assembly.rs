@@ -36,7 +36,8 @@ use placing::{Coordinates, Footprint, Wide};
 use reading::{Read, RowsHeld};
 use request::Request;
 use results::{
-    AccessBound, Clusters, Crossing, CutChoice, Drawn, FirstPass, Found, RuledOut, ruled_pair, way,
+    AccessBound, Clusters, Crossing, CutChoice, Drawn, FirstPass, Found, Objective, RuledOut,
+    ruled_pair, way,
 };
 use row_places::InSolve;
 use shapes::Shape;
@@ -45,6 +46,7 @@ use statements::{Shielded, Stated};
 use tech::Tech;
 use trace_rust_proto::ledare::routing as trace;
 use via_rows::{choose_cuts, site_picks};
+use work::Pass;
 
 /// Why a lowering gave nothing: a refusal of the request (a LayoutError) in
 /// its words; geometry left undetermined (an UnspecifiedGeometry); a
@@ -247,9 +249,12 @@ impl From<proofs::Failed> for Error {
 /// held equal (`alike`); where `completing`, it completes the orders that
 /// the graph leaves open; the orders that the room's single-cut pass holds
 /// as the draw pass would (`holding`); whether it is the draw pass
-/// (`drawing`); and the pairs whose every relation the decide pass's
+/// (`drawing`); the pairs whose every relation the decide pass's
 /// differences ruled out (`ruled_out`), which the draw pass's proof reads
-/// as a pass that completes reads its own.
+/// as a pass that completes reads its own; and the vias that statements of
+/// single cuts name, which the objective's count of connections by one cut
+/// that a drawing reports leaves out (`single_cuts`, `objective_at`), none
+/// where it names none.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct How<'a> {
     pub build_only: bool,
@@ -263,6 +268,23 @@ pub struct How<'a> {
     pub holding: Option<&'a [SpatialOrder]>,
     pub drawing: bool,
     pub ruled_out: Option<&'a [RuledOut]>,
+    pub single_cuts: Option<&'a BTreeSet<String>>,
+}
+
+impl How<'_> {
+    /// The pass that it lowers as (`pass`), which what its discovery finds
+    /// names: the single-cut pass where it is `dry`, the draw pass where it
+    /// is `drawing`, else the decide pass, a room's builds among them, which
+    /// build its constraints.
+    pub fn pass(&self) -> Pass {
+        if self.dry {
+            Pass::SingleCut
+        } else if self.drawing {
+            Pass::Draw
+        } else {
+            Pass::Decide
+        }
+    }
 }
 
 /// Each order that the layout states, with the order by which a pass's
@@ -409,7 +431,7 @@ fn orders_opened<S: Solver + Clone>(
     discovery: &Discovery,
     how: &How<'_>,
 ) -> Result<Orders, Error> {
-    let mut found = Found::default();
+    let mut found = Found::of(how.pass());
     if how.clustered.is_none() && !how.dry {
         // The cuts drawn before the routing take part, where they move with
         // their rows and frames, by the objects that hold them.
@@ -539,11 +561,70 @@ fn add<S: Solver + Clone>(constraints: &mut Constraints<S>, d: &Wide) -> Result<
 }
 
 /// What the one solve decided: the option that it took of each choice, the
-/// coordinates, and the accesses' bounds that the drawing carries.
+/// coordinates, and the accesses' bounds that the drawing carries; and the
+/// objective's wire length and the reach of the cell's bounded edges at its
+/// point, in nm, exact, None where they pass 128 bits (`at_point`).
 pub struct Solved {
     chosen: Ordered<String, usize>,
     coordinates: Vec<(String, i128)>,
     access_bounds: Vec<AccessBound>,
+    wire_length: Option<i128>,
+    bounded_edges: Option<i128>,
+}
+
+/// The sum of `terms` at `point`, in nm, exact; None where it passes 128
+/// bits, which no message holds (`at_point`). A term's variable is the
+/// solve's, which its point gives.
+pub fn at_point(terms: &Ordered<String, i64>, point: &HashMap<&str, i128>) -> Option<i128> {
+    terms.iter().try_fold(0i128, |sum, (name, k)| {
+        let value = *point
+            .get(name.as_str())
+            .unwrap_or_else(|| panic!("the objective's variable {name}, which the solve gives"));
+        sum.checked_add(i128::from(*k).checked_mul(value)?)
+    })
+}
+
+/// `value`, the drawing's `what` in nm (`held_nm`), as the drawing's
+/// message holds it, in 64 bits; refused past them, None too, a value
+/// derived from the request that no message holds, as the request's failure
+/// where the drawing reports it (decisions/authored_routing.md, "The
+/// lowering's requests and its results, ...").
+pub fn held_nm(what: &str, value: Option<i128>) -> Result<i64, Error> {
+    value.and_then(|v| i64::try_from(v).ok()).ok_or_else(|| {
+        Error::Layout(format!(
+            "the drawing's {what} passes the 64 bits in which its message holds it"
+        ))
+    })
+}
+
+/// The objective's levels at what a pass drew (`objective_at`,
+/// decisions/authored_routing.md, "The lowering's objective is
+/// lexicographic: ..."): of `how`'s choices at the options that the solve
+/// `solved` chose, the connections by one cut, but at the vias that
+/// statements of single cuts name, the line ends and the choices other than
+/// their preferred options (`via_rows::levels_at`), by the definition that
+/// the solve's terms are of; the span of `request`'s native rows, as they
+/// stand where the pass drew (`row_places::span`); and the wire length and
+/// the reach of the cell's bounded edges at the solve's point. Each refused
+/// where it passes the 64 bits in which the drawing's message holds it.
+fn objective_at(request: &Request, how: &How<'_>, solved: &Solved) -> Result<Objective, Error> {
+    static NONE: BTreeSet<String> = BTreeSet::new();
+    let levels = via_rows::levels_at(
+        how.choices,
+        &solved.chosen,
+        how.single_cuts.unwrap_or(&NONE),
+    );
+    let (height, width) = row_places::span(request.placed.native_rows.as_ref());
+    let span = |what: &str, value: Option<i128>| value.map(|v| held_nm(what, Some(v))).transpose();
+    Ok(Objective {
+        connections_by_one_cut: levels.singles,
+        line_ends: levels.line_ends,
+        rows_span_height: span("rows' span in height", height)?,
+        rows_span_width: span("rows' span in width", width)?,
+        wire_length: held_nm("wire length", solved.wire_length)?,
+        bounded_edges: held_nm("reach of the cell's bounded edges", solved.bounded_edges)?,
+        choices_not_preferred: levels.not_preferred,
+    })
 }
 
 /// The option that the solve takes of each of `choices`: where any choice,
@@ -731,7 +812,7 @@ fn decided_pass(
         apart,
         clusters: discovered.0.clone(),
         crossings: discovered.1.clone(),
-        found: Found::default(),
+        found: Found::of(Pass::Decide),
     })
 }
 
@@ -820,11 +901,18 @@ fn solved<S: Solver + Clone>(
         assembled.constraints.ties = side_ties;
     }
     let solution = assembled.constraints.solve()?;
+    // The objective's levels of the coordinates, at its point, which a
+    // drawing reports.
+    let point: HashMap<&str, i128> = solution.iter().map(|(n, v)| (n.as_str(), *v)).collect();
+    let wire_length = at_point(&assembled.constraints.objective, &point);
+    let bounded_edges = at_point(&assembled.constraints.extent, &point);
     let coordinates = assembled.constraints.settle(&solution)?;
     Ok(Ok(Solved {
         chosen,
         coordinates,
         access_bounds,
+        wire_length,
+        bounded_edges,
     }))
 }
 
@@ -1444,6 +1532,7 @@ pub fn lower<S: Solver + Clone>(
             Realized::Dried(first) => Ok(Ok(Outcome::Dried(Box::new((*first, orders.found))))),
             Realized::Drawn(drawn) => Ok(Ok(Outcome::Drawn(Box::new(Drawn {
                 discovery: results::Discovery::default().then(std::slice::from_ref(&orders.found)),
+                objective: objective_at(read.request, how, &solution)?,
                 ..*drawn
             })))),
         }
