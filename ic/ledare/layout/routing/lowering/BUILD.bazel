@@ -978,6 +978,7 @@ rust_test(
         "//ic/ledare/layout/routing:graph_rust_proto",
         "//ic/ledare/layout/rows:placed_rust_proto",
         "//ic/ledare/pdk:pdk_rust_proto",
+        "@crates//:libc",
         "@rules_rust//rust/runfiles",
     ],
 )

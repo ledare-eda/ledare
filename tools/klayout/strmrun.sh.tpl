@@ -18,7 +18,7 @@ fi
 runfiles="$(cd "${runfiles}" && pwd)"
 
 unset GEM_HOME GEM_PATH RUBYLIB_PREFIX
-export RUBYLIB="${runfiles}/%{stdlib}:${runfiles}/%{stdlib}/x86_64-linux"
+export RUBYLIB="${runfiles}/%{stdlib}:${runfiles}/%{archlib}"
 export RUBYOPT="--disable-gems"
 
 # `bazel run` starts in the runfiles tree; relative paths on the command line

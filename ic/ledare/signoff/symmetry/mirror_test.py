@@ -569,7 +569,13 @@ class ResistancesTest(unittest.TestCase):
         # Between the ends of one rail: half the current along each rail
         # (N / 2 ohms), and the other half's difference between the rails,
         # which enters and leaves the ladder's ends (r / 2 at each).
-        self.assertAlmostEqual(resistances[0, 1], steps / 2 + r / 2, places=6)
+        # This grounded Laplacian's condition grows quadratically with the
+        # ladder's length. Sparse LU's forward error depends on the platform;
+        # check the 10-kilohm result relatively, to one part in a billion,
+        # rather than requiring an absolute fraction of a micro-ohm.
+        np.testing.assert_allclose(
+            resistances[0, 1], steps / 2 + r / 2, rtol=1e-9, atol=0
+        )
 
 
 class SymmetryReportTest(unittest.TestCase):
