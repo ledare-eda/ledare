@@ -1409,7 +1409,7 @@ fn propagated<S: Solver + Clone>(
                 // and pins, then adds differences: it cannot newly violate
                 // a grid or equality invariant. check_differences creates
                 // a Constraint only through Error::of(cycle), which attaches
-                // that cycle (or returns Unwritable). Neither can give a
+                // that cycle (or refuses it as unwritable). Neither can give a
                 // request this conflict-less Constraint.
                 panic!("a cycle of differences without its conflict")
             }

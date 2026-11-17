@@ -698,17 +698,16 @@ What stays text, and why:
   them the texts that the statements' checks (the crate `statements`) and the
   realization compose and the lowering passes through. No caller parses them,
   and the tests that reach them hold their words. A width naming a layer on a
-  descriptor with no metals is a request refusal at the layers' check, which
-  ends room queries too; a row whose summed coefficient cannot be held in 64
-  bits likewise ends their builds and searches. Both travel as `Unwritable`
-  internally, as an unrepresentable conflict does, and become a request refusal
-  at the entry; moving rows cannot repair either. A drawing request's chosen
-  order of other than two items is one where the draw pass reports it as a
-  two-item statement; room queries never report chosen statements. Internal
-  invariants name the missing value or bound in the lowering's own terms; a
-  decoded request that can violate one is refused there instead. An exception
-  class in a panic cannot make that failure a result, and calling a request's
-  error a bug loses its refusal at the process boundary.
+  descriptor with no metals is a request refusal at the layers' check, and a row
+  whose summed coefficient can't be held in 64 bits one where the row is made;
+  each, as every refusal, ends a room's builds and searches too ("A room's
+  search and its builds go on only past a conflict of the constraints, ..."). A
+  drawing request's chosen order of other than two items is one where the draw
+  pass reports it as a two-item statement; room queries never report chosen
+  statements. Internal invariants name the missing value or bound in the
+  lowering's own terms; a decoded request that can violate one is refused there
+  instead. An exception class in a panic cannot make that failure a result, and
+  calling a request's error a bug loses its refusal at the process boundary.
 - **A conflict's `stopped`.** It is one of two constant phrases, set where the
   narrowing stops.
 - **The work limit's texts and the faults'.** They are composed at their raises,
@@ -2333,18 +2332,20 @@ request of its own, the failed one with the orders that it stated and the
 crossings that its discovery found, run only when the error's message or room is
 asked for: it builds those relations again without a solve, as the single-cut
 pass makes them before its solve, on frames side by side with those orders on
-the rows as placed, and solves them; a fault in finding it is said after the
-conflict, which it doesn't hide. Where no gaps would do, the error gives some of
-the constraints that can't hold whatever the gaps, the same freed; on rows whose
-gaps may widen, it leads with those, as the conflict where the rows stand, at
-the rules' least, is moot. The gaps that the layout lets widen, between native
-rows, between frames and between a frame's rows, are variables of the one solve
-("A gap between native rows is pinned, ...", "Frames side by side are placed in
-the one solve, ..."), so on frames, as on rows, the room says what pinned gaps
-need room. *Rejected:* the conflict's own sum (other constraints may need more:
-the preamplifier's quad, 0.055 um short by its conflict, needed 0.105 um); the
-first turned orders' room by line (it counts orders that a later pass turned,
-which hold so: 100 to 370 nm too much on the StrongARM); trying gaps by trial (a
+the rows as placed, and solves them; a failure in finding it, a fault or a
+refusal of the request, is said after the conflict, which it doesn't hide ("A
+room's search and its builds go on only past a conflict of the constraints,
+..."). Where no gaps would do, the error gives some of the constraints that
+can't hold whatever the gaps, the same freed; on rows whose gaps may widen, it
+leads with those, as the conflict where the rows stand, at the rules' least, is
+moot. The gaps that the layout lets widen, between native rows, between frames
+and between a frame's rows, are variables of the one solve ("A gap between
+native rows is pinned, ...", "Frames side by side are placed in the one solve,
+..."), so on frames, as on rows, the room says what pinned gaps need room.
+*Rejected:* the conflict's own sum (other constraints may need more: the
+preamplifier's quad, 0.055 um short by its conflict, needed 0.105 um); the first
+turned orders' room by line (it counts orders that a later pass turned, which
+hold so: 100 to 370 nm too much on the StrongARM); trying gaps by trial (a
 lowering a try, and no least); variables for the offsets of rows whose gaps are
 pinned (they would add variables and change no layout); room for a lacking proof
 (an order comes first, and its conflict then says the room); the failed
@@ -2409,6 +2410,53 @@ the room again within half the box (half the box is a diagnostic's bound, not
 the model's, and its least would rest on that bound as the first rested on the
 box); an unanchored room's solve said as "wouldn't let them all hold", as before
 (it says nothing of whether some gaps would).
+
+**A room's search and its builds go on only past a conflict of the constraints,
+the one failure that more room could cure, and past what the room's own solve
+answers, gaps that it can't determine and an access's lane that native metal
+blocks with the rows free; any other failure ends the room's request with it, in
+its words and at its kind, a refusal of the request among them.** A build of the
+room's constraints that meets a conflict (`passes::room_failed`,
+`crossings_failed`) goes on: the single-cut pass's first build, through its
+completion, to the stated orders each on its own (`held_orders`); the build with
+the failed lowering's orders on frames side by side, to the single-cut pass's
+constraints; the crossings' discovery, to the crossings found before the
+conflict; any other build, to no room. The crossings' discovery of the room that
+a request needs (`needed_room`) completes the graph's open orders in its
+single-cut pass, as the first request's does: the pass solves and realizes its
+points, and uncompleted it stood them elsewhere, where it could meet a refusal
+that the first request never meets (passes_tests'
+`the_room_that_a_request_needs_completes_its_orders_as_the_first_request_does`:
+a via whose pad, unordered against an obstacle, stood past the decks' 32 bits).
+The room's solve (the crate `least_gaps`) answers a conflict with a room of none
+that says what can't hold whatever the gaps, gaps that the box decides or
+nothing anchors with a room that says it can't determine them, native metal that
+obstructs an access's lane with the rows free with a room of none, as no gaps
+prove the lane clear, and relations that contradict each other freed, as they
+didn't pinned, with no room. Every other failure is the room's request's result:
+a refusal of the request (a value past 64 bits as the room frees or solves the
+relations, an access's bound that can't be made, a statement or a graph that a
+build refuses, a conflict whose text can't be written), a fault of the solver's
+or of the lowering's own, geometry that a build leaves undetermined or
+unanchored, a work limit, the rules' failure or a cell's. More room cures none
+of them, and a room found past one, or none, says nothing of it: a room that a
+build's fallback found, or no room where the room's solve met a value that it
+couldn't hold, would leave the caller saying the conflict alone. The caller says
+the room's failure after the conflict, as it says any but a work limit, which it
+raises (`ConstraintError.room`): the conflict is the failed request's answer,
+which no failure of the room's request changes. So a refusal is one class in
+each crate, the request's (`metric::Error::Refused`, the crates' `Layout`),
+whatever value it refuses, and a handler names what it goes on past, never what
+it raises. *Rejected:* each handler raising again one more class beside the work
+limit for each refusal that it mustn't go on past (`Unwritable`, which a
+conflict whose text can't be written, a width that names a layer on a descriptor
+with no metals and a row's summed coefficient past 64 bits each had to join,
+while every other refusal gave no room: a new refusal would go on unless its
+author remembered the class); the room's refusal raised out of the caller's
+error in place of its conflict (it would hide the failed request's own answer,
+and raise from its text); the crossings' discovery uncompleted, going on past
+what only it meets (no failure says whether the first request meets it too, and
+the pass solved at points that no lowering of the request draws).
 
 **A clearance proof is sought only where the chosen coordinates keep the shapes
 apart, and holds by the differences' longest path, else by the exact minimum of

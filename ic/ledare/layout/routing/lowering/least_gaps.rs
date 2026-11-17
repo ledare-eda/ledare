@@ -10,7 +10,10 @@
 //! their accesses' bounds made again with the rows free ("A lowering that
 //! can't hold on native rows says what room between them it needs"). A
 //! gap that the room gives past the 64 bits in which its message holds it
-//! is refused before the room holds it.
+//! is refused before the room holds it. The search answers a conflict of
+//! its relations, and what leaves its gaps undetermined, with a room of
+//! none; it ends at any other failure, a refusal of the request among them,
+//! which is the room's entry's (`Failed`).
 
 use std::collections::{BTreeSet, HashMap};
 
@@ -111,12 +114,16 @@ pub fn held_alike<S: Solver + Clone>(
     Ok(())
 }
 
-/// Why the room couldn't be found, out of its entry: a value of the
-/// request's past the 64 bits in which a message holds it, or the frames'
-/// alignment that can't be read, the lowering's refusal in its words (a
-/// `LayoutError`); the metric's failure where it isn't the room's to give,
-/// a work limit or the budget run out, or a relation of the rows refused or
-/// contradicted outside the room's solve; or the rules'.
+/// Why the room couldn't be found, out of its entry: a refusal of the
+/// request in its words (a `LayoutError`), as a value of the request's past
+/// the 64 bits in which a message holds it, the frames' alignment that
+/// can't be read or an access's bound that can't be made; the metric's
+/// failure where it isn't the room's to give, a refusal of the request
+/// among them, a fault, a work limit or the budget run out, or a relation
+/// of the rows contradicted outside the room's solve; or the rules'. No
+/// search goes on past one, as more room can't cure it
+/// (decisions/authored_routing.md, "A room's search and its builds go on
+/// only past a conflict of the constraints, ...").
 #[derive(Clone, Debug, PartialEq)]
 pub enum Failed {
     Layout(String),
@@ -198,12 +205,12 @@ pub fn across_rows(conflict: &Conflict, framed: bool) -> bool {
 }
 
 /// What the room's solve gives of `error`, in `lowest_room` and
-/// `frames_room`: a conflict, the room of none; what leaves the gaps
-/// undetermined, the room of none that says why; geometry that the
-/// accesses' bounds leave unspecified, the room of none; a work limit, the
-/// budget run out among them, and an unrepresentable request value or
-/// conflict text (`Unwritable`), raised, as the rules' failure is; any other refusal
-/// of the solve's, no room.
+/// `frames_room`: a conflict, the one failure that more room could cure,
+/// the room of none, which says what can't hold whatever the gaps; what
+/// leaves the gaps undetermined, the room of none that says why; any other
+/// failure, a refusal of the request, a fault, a work limit or the budget
+/// run out, raised, as the rules' failure is: none is the room's to give,
+/// and a room or none given past it would say nothing of it.
 fn unsolved(error: Error, framed: bool) -> Result<Option<Room>, Failed> {
     let none = |conflict: Option<Conflict>, undetermined: Option<Undetermined>| Room {
         gaps: None,
@@ -217,16 +224,15 @@ fn unsolved(error: Error, framed: bool) -> Result<Option<Room>, Failed> {
         Error::Constraint { conflict, .. } => Ok(Some(none(conflict.map(|c| *c), None))),
         Error::Unanchored(names) => Ok(Some(none(None, Some(Undetermined { names: Some(names) })))),
         Error::BoxDependent(_) => Ok(Some(none(None, Some(Undetermined { names: None })))),
-        error @ (Error::WorkLimit(_) | Error::OutOfBudget | Error::Unwritable(_)) => {
-            Err(Failed::Metric(error))
-        }
-        Error::Fault(_) | Error::Refused(_) => Ok(None),
+        error => Err(Failed::Metric(error)),
     }
 }
 
 /// What the room's solve gives of the accesses' bounds' `error`, as
-/// `unsolved` gives the solve's: geometry that they leave unspecified, an
-/// UnspecifiedGeometry, the room of none; a refusal of theirs, no room.
+/// `unsolved` gives the solve's: native metal that obstructs an access's
+/// lane with the rows free, an UnspecifiedGeometry, the room of none, as no
+/// gaps prove the lane clear; a refusal of theirs, raised, as the rules'
+/// failure is.
 fn unbounded(error: graph_rows::Error, framed: bool) -> Result<Option<Room>, Failed> {
     match error {
         graph_rows::Error::Geometry(_) => Ok(Some(Room {
@@ -237,9 +243,25 @@ fn unbounded(error: graph_rows::Error, framed: bool) -> Result<Option<Room>, Fai
             framed,
             undetermined: None,
         })),
-        graph_rows::Error::Layout(_) => Ok(None),
+        graph_rows::Error::Layout(text) => Err(Failed::Layout(text)),
         graph_rows::Error::Constraint(error) => unsolved(error, framed),
         graph_rows::Error::Rules(error) => Err(Failed::Rules(error)),
+    }
+}
+
+/// The relations of `found` that the room solves, with the variables
+/// `free` free (`Constraints::freed`): none where they contradict each
+/// other freed, as they didn't pinned, a conflict that gives no room; any
+/// other failure raised, as `unsolved` raises it, a refusal of a value that
+/// freeing them takes past 64 bits among them.
+fn freed<S: Solver + Clone>(
+    found: &Made<'_, S>,
+    free: &[String],
+) -> Result<Option<Constraints<S>>, Failed> {
+    match found.constraints.freed(free, Some(found.given)) {
+        Ok(freed) => Ok(Some(freed)),
+        Err(Error::Constraint { .. }) => Ok(None),
+        Err(error) => Err(Failed::Metric(error)),
     }
 }
 
@@ -276,11 +298,7 @@ pub fn lowest_room<S: Solver + Clone>(
     }
     let rows = &placed.rows;
     let names: Vec<String> = rows.iter().map(|r| format!("$row.{}", r.name)).collect();
-    // The relations don't hold freed as they did pinned: no room.
-    let Ok(mut freed) = found
-        .constraints
-        .freed(&names[..names.len() - 1], Some(found.given))
-    else {
+    let Some(mut freed) = freed(found, &names[..names.len() - 1])? else {
         return Ok(None);
     };
     let mut free = placed.free();
@@ -417,8 +435,7 @@ fn frames_room<S: Solver + Clone>(
         .map(|(_, n)| n.clone())
         .collect();
     free.extend(frames[1..].iter().cloned());
-    // The relations don't hold freed as they did pinned: no room.
-    let Ok(mut freed) = found.constraints.freed(&free, Some(found.given)) else {
+    let Some(mut freed) = freed(found, &free)? else {
         return Ok(None);
     };
     frames_held(&mut freed, placed, &names, &kept, hold)?;

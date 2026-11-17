@@ -119,7 +119,6 @@ impl From<widths::Error> for Error {
     fn from(error: widths::Error) -> Error {
         match error {
             widths::Error::Layout(text) => Error::Layout(text),
-            widths::Error::Unwritable(text) => Error::Constraint(metric::Error::Unwritable(text)),
             widths::Error::Rules(error) => Error::Rules(error),
             widths::Error::Draw(error) => Error::from(error),
         }

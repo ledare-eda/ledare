@@ -4,11 +4,16 @@
 //! a gap upside down and one of rows that aren't adjacent, refused; and
 //! none without native rows. A room's gap past the 64 bits in which its
 //! message holds it, refused on both sides of the boundary; the rooms
-//! themselves are the passes' tests'. And a conflict whose text can't be
-//! written, which the room's search meets on a chain of relations that
-//! can't hold, of rows stacked and of frames side by side: raised, which
-//! ends the lowering, and which the caller's side says of a room
-//! (room_of_test.py's `UnwritableTest`).
+//! themselves are the passes' tests'. And the search's refusals, each of
+//! rows stacked and of frames side by side, which end it, in their words,
+//! where it went on to no room (decisions/authored_routing.md, "A room's
+//! search and its builds go on only past a conflict of the constraints,
+//! ..."): a conflict whose text can't be written, which its solve meets on
+//! a chain of relations that can't hold, and which the caller's side says
+//! of a room (room_of_test.py's `UnwritableTest`); a difference that
+//! freeing the rows takes past 64 bits; and an access's bound that can't be
+//! made; each beside a conflict that the same step goes on past, as
+//! before.
 
 #[path = "request_testing.rs"]
 mod request_testing;
@@ -250,14 +255,16 @@ fn the_chains_conflict_cant_be_written() {
     assert_eq!(conflict.excess(), excess);
     assert!(excess >= conflicts::past_float());
     assert_eq!(conflict.unwritable().as_deref(), Some(UNWRITABLE));
-    assert_eq!(Error::of(conflict), Error::Unwritable(UNWRITABLE.into()));
+    assert_eq!(Error::of(conflict), Error::Refused(UNWRITABLE.into()));
 }
 
 #[test]
 fn the_rooms_search_ends_at_a_conflict_whose_text_cant_be_written() {
     // Of rows stacked and of frames side by side, the search's solve meets
-    // it, which the search doesn't go on from (`unsolved`), where a refusal
-    // of the solve's gives no room: raised, as a work limit is.
+    // it, a refusal of the request, which the search doesn't go on past
+    // (`unsolved`): raised, in its words, as a work limit is. The search's
+    // solve that meets a conflict that can be written gives the room of
+    // none with it (`rooms::no_gap_can_fix_three_inconsistent_relations`).
     let mut stacked = first("sky130A");
     *stacked
         .placed
@@ -269,7 +276,7 @@ fn the_rooms_search_ends_at_a_conflict_whose_text_cant_be_written() {
         let placed = req.placed.native_rows.as_ref().expect("native rows");
         assert_eq!(
             searched(placed),
-            Err(Failed::Metric(Error::Unwritable(UNWRITABLE.into()))),
+            Err(Failed::Metric(Error::Refused(UNWRITABLE.into()))),
             "{} frames",
             placed.frames.len()
         );
@@ -277,18 +284,22 @@ fn the_rooms_search_ends_at_a_conflict_whose_text_cant_be_written() {
     // Where the accesses' bounds meet it, raised too.
     assert_eq!(
         unbounded(
-            graph_rows::Error::Constraint(Error::Unwritable(UNWRITABLE.into())),
+            graph_rows::Error::Constraint(Error::Refused(UNWRITABLE.into())),
             false
         ),
-        Err(Failed::Metric(Error::Unwritable(UNWRITABLE.into())))
+        Err(Failed::Metric(Error::Refused(UNWRITABLE.into())))
     );
 }
 
 #[test]
-fn a_summed_coefficient_that_cannot_be_written_ends_room_searches() {
-    // M+1 is not a native coefficient even though both terms fit alone.
-    // The unrepresentable sum must survive both room-search handlers, for
-    // stacked rows and frames, as the same request refusal.
+fn the_rooms_solve_answers_its_conflicts_and_ends_at_any_other_failure() {
+    // What `unsolved` and `unbounded` give of each failure of the room's
+    // solve and of its accesses' bounds, of rows stacked and of frames side
+    // by side: a conflict, the room of none with it; what leaves the gaps
+    // undetermined, the room of none that says why; native metal that
+    // obstructs an access's lane, the room of none; and any other failure
+    // raised, as it is (`Failed`), never no room. A row whose summed
+    // coefficient is M+1 is refused, though each of its terms fits alone.
     let past = i128::from(i64::MAX) + 1;
     let error = constraints::row(
         vec![("a".into(), i128::from(i64::MAX)), ("a".into(), 1)],
@@ -302,18 +313,92 @@ fn a_summed_coefficient_that_cannot_be_written_ends_room_searches() {
     .expect_err("M+1 cannot be written");
     assert_eq!(
         error,
-        Error::Unwritable(format!(
+        Error::Refused(format!(
             "sum: a's coefficient {past}, past the 64 bits in which the solve holds a row"
         ))
     );
+    let conflict = Conflict {
+        rows: vec![metric::Row::new(&[("a", 1)], 1, None, "a at least 1")],
+        grid: 5,
+        factors: None,
+        of: 1,
+        stopped: String::new(),
+        off_grid: false,
+        chooses: false,
+    };
+    let none = |framed: bool, conflict: Option<Conflict>, undetermined: Option<Undetermined>| {
+        Ok(Some(Room {
+            gaps: None,
+            of: String::new(),
+            conflict,
+            frames: Vec::new(),
+            framed,
+            undetermined,
+        }))
+    };
+    let faulty = "the metric solver failed: a test: a fault of the solver, not contradictory \
+                  geometry";
     for framed in [false, true] {
+        let answered = [
+            (
+                Error::of(conflict.clone()),
+                none(framed, Some(conflict.clone()), None),
+            ),
+            (
+                Error::held(metric::Held::OffGrid, "a off the grid"),
+                none(framed, None, None),
+            ),
+            (
+                Error::Unanchored(vec!["a".into()]),
+                none(
+                    framed,
+                    None,
+                    Some(Undetermined {
+                        names: Some(vec!["a".into()]),
+                    }),
+                ),
+            ),
+            (
+                Error::BoxDependent(vec!["a".into()]),
+                none(framed, None, Some(Undetermined { names: None })),
+            ),
+        ];
+        for (failure, room) in answered {
+            assert_eq!(unsolved(failure.clone(), framed), room, "{failure:?}");
+            assert_eq!(
+                unbounded(graph_rows::Error::Constraint(failure.clone()), framed),
+                room,
+                "{failure:?}"
+            );
+        }
+        for failure in [
+            error.clone(),
+            Error::Refused("a refusal of the request".into()),
+            Error::Fault(faulty.into()),
+            Error::WorkLimit("a work limit".into()),
+            Error::OutOfBudget,
+        ] {
+            assert_eq!(
+                unsolved(failure.clone(), framed),
+                Err(Failed::Metric(failure.clone()))
+            );
+            assert_eq!(
+                unbounded(graph_rows::Error::Constraint(failure.clone()), framed),
+                Err(Failed::Metric(failure))
+            );
+        }
         assert_eq!(
-            unsolved(error.clone(), framed),
-            Err(Failed::Metric(error.clone()))
+            unbounded(graph_rows::Error::Geometry("a: obstructed".into()), framed),
+            none(framed, None, None)
         );
         assert_eq!(
-            unbounded(graph_rows::Error::Constraint(error.clone()), framed),
-            Err(Failed::Metric(error.clone()))
+            unbounded(graph_rows::Error::Layout("a: refused".into()), framed),
+            Err(Failed::Layout("a: refused".into()))
+        );
+        let rules = tech::Error::Rules("the rules' failure".into());
+        assert_eq!(
+            unbounded(graph_rows::Error::Rules(rules.clone()), framed),
+            Err(Failed::Rules(rules))
         );
     }
 }
@@ -416,8 +501,16 @@ mod rooms {
     /// No graph means no accesses to re-bound: only the visible constraints
     /// and the row/frame geometry contribute to these rooms.
     fn with_made<T>(c: &Constraints<Native>, run: impl FnOnce(&Made<'_, Native>) -> T) -> T {
+        with_graph(c, &request_testing::graph::Graph::default(), run)
+    }
+
+    /// `with_made`, with the accesses of `graph` to bound again.
+    fn with_graph<T>(
+        c: &Constraints<Native>,
+        graph: &request_testing::graph::Graph,
+        run: impl FnOnce(&Made<'_, Native>) -> T,
+    ) -> T {
         let tech = Tech::new(descriptor("sky130A")).expect("rules");
-        let graph = request_testing::graph::Graph::default();
         let (nodes, shape_rows, shape_frames, rows_at) = (
             Ordered::new(),
             Ordered::new(),
@@ -430,7 +523,7 @@ mod rooms {
             given: c.added().len(),
             lanes: Lanes {
                 tech: &tech,
-                graph: &graph,
+                graph,
                 nodes: &nodes,
                 caps: Ordered::new(),
                 access_choice: Ordered::new(),
@@ -583,6 +676,112 @@ mod rooms {
         assert!(room.framed);
         assert_eq!(room.frames.len(), 1);
         assert_eq!((room.frames[0].placed, room.frames[0].least), (900, 900));
+    }
+
+    /// What the room's search (`lowest_room`) gives of `c` on `native`, of
+    /// rows stacked or of frames side by side, with `graph`'s accesses.
+    fn search(
+        c: &Constraints<Native>,
+        native: &Rows,
+        graph: &request_testing::graph::Graph,
+    ) -> Result<Option<Room>, Failed> {
+        with_graph(c, graph, |made| lowest_room(made, native, false, &[]))
+    }
+
+    /// The rows stacked, with a variable that the search frees,
+    /// `$row.upper`, placed at 700 nm; or the frames side by side, with
+    /// one, `$frame.right`, at 1000 nm.
+    fn freed_one(framed: bool) -> (Rows, &'static str, i128) {
+        if framed {
+            (frames(), "$frame.right", 1000)
+        } else {
+            (stack(), "$row.upper", 700)
+        }
+    }
+
+    #[test]
+    fn freeing_the_rows_ends_the_search_at_a_difference_that_it_takes_past_64_bits() {
+        // x at least d nm below the variable that the search frees, which
+        // stands pinned at `at`: pinned, the difference holds d - at, as a
+        // pinned variable is the origin at its value (`Constraints::add`);
+        // freed, d. With d = 2^63 + 2, a multiple of the 5 nm grid, d - at
+        // is held in 64 bits and d isn't: the relations are made pinned, and
+        // freeing them (`freed`) refuses d, in its words, which the search
+        // raises. A search that went on past it would give no room.
+        let d = (1_i128 << 63) + 2;
+        let empty = request_testing::graph::Graph::default();
+        for framed in [false, true] {
+            let (native, moved, at) = freed_one(framed);
+            let mut c = constraints(&native);
+            difference(&mut c, "x", moved, d, "x far below");
+            assert!(constraints::in_64_bits(d - at) && !constraints::in_64_bits(d));
+            assert_eq!(
+                search(&c, &native, &empty),
+                Err(Failed::Metric(Error::Refused(format!(
+                    "x far below: {moved} - x >= {d} nm, past the 64 bits in which the solve \
+                     holds a difference"
+                )))),
+                "framed={framed}"
+            );
+            // Beside it, freeing meets a conflict and gives no room, as
+            // before: the freed variable pinned 3 nm past its place, where a
+            // sum holds it alone, which holds pinned (at + 3 less its value,
+            // 0, with no term left) and, freed, asks it to stand at at + 3,
+            // off the 5 nm grid (`Held::OffGrid`), which no room answers.
+            let off = i64::try_from(at + 3).expect("a few um");
+            let mut c = Constraints::new(5, &[(moved, off)], Native);
+            c.summed(&[(moved.into(), 1)], at + 3, "where it stands", &[])
+                .expect("held pinned");
+            let freed = c.freed(&[moved.into()], None);
+            assert!(
+                matches!(
+                    freed,
+                    Err(Error::Constraint {
+                        held: Some(metric::Held::OffGrid),
+                        ..
+                    })
+                ),
+                "{freed:?}"
+            );
+            assert_eq!(search(&c, &native, &empty), Ok(None), "framed={framed}");
+        }
+    }
+
+    #[test]
+    fn the_accesses_bounds_end_the_search_at_their_refusal() {
+        // An access whose pin no placed terminal holds: `access_lane`
+        // refuses it, the first of its checks, which the search reaches as
+        // it bounds the accesses again with the rows free, after the rows'
+        // relations hold (`unbounded`): raised, in its words. A search that
+        // went on past it would give no room. Without the access, the same
+        // search gives the stack's least gaps, 240 and 160 nm, or the
+        // frames', 200 and 200, as
+        // `a_room_is_offered_only_for_coordinates_or_cell_edges_that_gaps_can_move`
+        // derives them: nothing before the bounds refuses.
+        let mut graph = request_testing::graph::Graph::default();
+        graph.accesses.push(request_testing::graph::NativeAccess {
+            name: "a".into(),
+            pin: "p".into(),
+            landing: "v".into(),
+            side: buffa::EnumValue::from(request_testing::graph::native_access::Side::UP),
+            ..Default::default()
+        });
+        let empty = request_testing::graph::Graph::default();
+        for framed in [false, true] {
+            let (native, _, _) = freed_one(framed);
+            let c = constraints(&native);
+            let alone = search(&c, &native, &empty)
+                .expect("a room")
+                .expect("a room");
+            assert_eq!(gaps(&alone), if framed { [200, 200] } else { [240, 160] });
+            assert_eq!(
+                search(&c, &native, &graph),
+                Err(Failed::Layout(
+                    "a: access needs a native pin, via and vertical side".into()
+                )),
+                "framed={framed}"
+            );
+        }
     }
 
     #[test]

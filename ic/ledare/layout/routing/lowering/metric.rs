@@ -70,18 +70,17 @@ pub enum Error {
     OutOfBudget,
     /// A Fault: a fault of the solver.
     Fault(String),
-    /// A LayoutError, a refusal of the request: a value derived from it past
-    /// the 64 bits in which the solve holds a difference, a bound or a
-    /// coefficient, in its words (the crate `constraints`' `add` and `row`).
+    /// A LayoutError, a refusal of the request, in its words: a value
+    /// derived from it past the 64 bits in which the solve holds a
+    /// difference, a bound or a coefficient, or a coefficient's sum by
+    /// variable (the crate `constraints`' `add` and `row`), or a conflict
+    /// whose text can't be written, refused where its error is made
+    /// (`Error::of`). It ends the lowering: no room's search or build goes
+    /// on past it, as more room can't cure it (decisions/authored_routing.md,
+    /// "A room's search and its builds go on only past a conflict of the
+    /// constraints, ..."), and the entries give it as lowering.proto's
+    /// `Refused`, of kind REQUEST.
     Refused(String),
-    /// An Unwritable, a LayoutError that ends the lowering: a request value
-    /// that cannot be represented (a summed coefficient or a named width
-    /// layer on a descriptor with no metals), or a conflict whose text
-    /// can't be written, refused where its error is made (`Error::of`),
-    /// which every handler that goes on from a refusal raises again, as it
-    /// raises a work limit again, and which the entries give as the refusal
-    /// in its words (lowering.proto's `Refused`, of kind REQUEST).
-    Unwritable(String),
 }
 
 impl Error {
@@ -95,12 +94,12 @@ impl Error {
     }
 
     /// A ConstraintError of `conflict` (metric.py's `ConstraintError.of`);
-    /// refused, an Unwritable, where its text can't be written
+    /// refused, a refusal of the request, where its text can't be written
     /// (`Conflict::unwritable`), where its error is made, so that no error
     /// holds one (proposals/done/lowering_in_rust.md, "Exactness").
     pub fn of(conflict: Conflict) -> Error {
         if let Some(why) = conflict.unwritable() {
-            return Error::Unwritable(why);
+            return Error::Refused(why);
         }
         Error::Constraint {
             held: None,
@@ -130,10 +129,9 @@ impl Error {
                  decides them",
                 listed(names)
             ),
-            Error::WorkLimit(message)
-            | Error::Fault(message)
-            | Error::Refused(message)
-            | Error::Unwritable(message) => message.clone(),
+            Error::WorkLimit(message) | Error::Fault(message) | Error::Refused(message) => {
+                message.clone()
+            }
             Error::OutOfBudget => format!(
                 "the metric solve exceeded its budget of {} of CP-SAT's deterministic \
                  units",

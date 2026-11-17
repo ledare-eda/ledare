@@ -1148,8 +1148,8 @@ fn narrowing_reports_budget_limits_solver_faults_and_unexpected_feasibility() {
 
 #[test]
 fn a_conflict_whose_text_cant_be_written_is_refused_where_its_error_is_made() {
-    // `Error::of`'s answers: an Unwritable, a LayoutError that ends the
-    // lowering, where the conflict's text can't be written, in
+    // `Error::of`'s answers: a refusal of the request, a LayoutError that
+    // ends the lowering, where the conflict's text can't be written, in
     // `Conflict::unwritable`'s words, and the error of the conflict where
     // it can.
     let conflict = |factor: BigInt| Conflict {
@@ -1164,7 +1164,7 @@ fn a_conflict_whose_text_cant_be_written_is_refused_where_its_error_is_made() {
     let past = conflicts::past_float();
     assert_eq!(
         Error::of(conflict(past.clone())),
-        Error::Unwritable(
+        Error::Refused(
             "a conflict's factors add up to an excess past a float's range in um, in which its \
              text says it"
                 .into()

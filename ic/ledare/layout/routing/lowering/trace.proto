@@ -313,7 +313,7 @@ message Failure {
     // A WorkLimit: a solve reached its work limit.
     WORK_LIMIT = 5;
     // Any other LayoutError: a refusal of the request (`Error::Refused`),
-    // or of a conflict whose text can't be written (`Error::Unwritable`).
+    // a conflict whose text can't be written among them.
     LAYOUT = 6;
     // An error of none of the other kinds, which the metric doesn't give.
     OTHER = 7;

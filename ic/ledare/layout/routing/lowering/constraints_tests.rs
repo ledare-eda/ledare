@@ -2106,14 +2106,14 @@ fn a_rows_summed_coefficients_are_checked_after_cancellation() {
     );
     assert_eq!(
         make(vec![(s("a"), m), (s("b"), -2), (s("a"), 1)]),
-        Err(Error::Unwritable(format!(
+        Err(Error::Refused(format!(
             "sum: a's coefficient {}, past the 64 bits in which the solve holds a row",
             m + 1
         )))
     );
     assert_eq!(
         make(vec![(s("a"), i128::from(i64::MIN)), (s("a"), -1)]),
-        Err(Error::Unwritable(format!(
+        Err(Error::Refused(format!(
             "sum: a's coefficient {}, past the 64 bits in which the solve holds a row",
             i128::from(i64::MIN) - 1
         )))
