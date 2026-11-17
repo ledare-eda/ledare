@@ -1790,9 +1790,12 @@ mod _core {
     }
 
     /// A float as C casts it to a 64-bit int, as KLayout's conversion does
-    /// on x86-64: truncated, and NaN or one from 2^63 the least int.
+    /// in the pinned wheels: truncated, saturating on ARM64 (NaN is zero),
+    /// and NaN or one from 2^63 the least int on x86-64.
     fn cast(x: f64) -> i64 {
-        if !(-9_223_372_036_854_775_808.0..9_223_372_036_854_775_808.0).contains(&x) {
+        if cfg!(target_arch = "aarch64") {
+            x as i64
+        } else if !(-9_223_372_036_854_775_808.0..9_223_372_036_854_775_808.0).contains(&x) {
             i64::MIN
         } else {
             x as i64
@@ -1860,8 +1863,8 @@ mod _core {
     /// their argument, an unsigned 32-bit int, or its TypeError in their
     /// words: None as 0, an int or a bool modulo 2^64, a float truncated, a
     /// negative one or one past 2^64 refused as written with `%.12g`, NaN
-    /// as 2^63, and any other value refused as no int, read by the C API
-    /// alone, calling no method of a subclass's.
+    /// as zero on ARM64 and 2^63 on x86-64, and any other value refused as
+    /// no int, read by the C API alone, calling no method of a subclass's.
     fn klayout_distance(value: &Bound<'_, PyAny>, check: &str) -> PyResult<i64> {
         use pyo3::types::{PyFloat, PyInt};
         let refused = |words: String| {
@@ -1878,7 +1881,11 @@ mod _core {
             // 2^64, the most that the conversion takes.
             let most = 18_446_744_073_709_551_616.0_f64;
             if x.is_nan() {
-                1 << 63
+                if cfg!(target_arch = "aarch64") {
+                    0
+                } else {
+                    1 << 63
+                }
             } else if x < 0.0 {
                 return Err(refused(format!(
                     "Value out of range: {}, min value is 0",
@@ -1890,7 +1897,11 @@ mod _core {
                     python_format::format_general(x, 12)
                 )));
             } else if x == most {
-                0
+                if cfg!(target_arch = "aarch64") {
+                    u64::MAX
+                } else {
+                    0
+                }
             } else {
                 x as u64
             }

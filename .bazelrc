@@ -5,6 +5,12 @@ common --repo_env=DO_NOT_TRACK=1
 # pinned toolchain did not cover would quietly be built with that instead.
 common --repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=1
 
+# ARM64 Macs start at macOS 11. rules_cc's legacy 10.11 default hides C++
+# aligned allocation from Abseil; use the same baseline for build tools.
+build --enable_platform_specific_config
+build:macos --macos_minimum_os=11.0
+build:macos --host_macos_minimum_os=11.0
+
 build --aspects=//tools/python:typecheck.bzl%ty_aspect
 build --output_groups=+ty
 # Ledare's Python names no PDK (ic/ledare/lint/pdk_names.bzl).

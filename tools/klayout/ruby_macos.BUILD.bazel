@@ -1,0 +1,37 @@
+"""The macOS portable Ruby releases that KLayout embeds."""
+
+load("@rules_cc//cc:cc_import.bzl", "cc_import")
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+
+package(default_visibility = ["//visibility:public"])
+
+cc_import(
+    name = "libruby_static",
+    static_library = "lib/libruby.3.4-static.a",
+    alwayslink = True,
+)
+
+cc_library(
+    name = "ruby",
+    hdrs = glob(["include/ruby-3.4.0/**/*.h*"]),
+    # The releases use different Darwin versions in their architecture names:
+    # take the directory of this distribution's own ruby/config.h.
+    includes = ["include/ruby-3.4.0"] + [
+        config.rpartition("/ruby/config.h")[0]
+        for config in glob(["include/ruby-3.4.0/*/ruby/config.h"])
+    ],
+    # RbConfig::CONFIG["LIBRUBYARG_STATIC"], less libruby itself. macOS uses
+    # the system's crypt and has no separate libcrypt or librt.
+    linkopts = [
+        "-framework CoreFoundation",
+        "-ldl",
+        "-lobjc",
+        "-lpthread",
+    ],
+    deps = [":libruby_static"],
+)
+
+filegroup(
+    name = "stdlib",
+    srcs = glob(["lib/ruby/3.4.0/**"]),
+)

@@ -559,19 +559,6 @@ fn the_flags_hold_the_requests_solves_to_their_limits() {
     );
 }
 
-// Linux x86-64's rlimit and RLIMIT_FSIZE (sys/resource.h), the one platform
-// that the build targets. Only the child gets the limit; the test runner's
-// writes and signal dispositions stay its own.
-#[repr(C)]
-struct FileSizeLimit {
-    current: u64,
-    maximum: u64,
-}
-
-unsafe extern "C" {
-    fn setrlimit(resource: c_int, limit: *const FileSizeLimit) -> c_int;
-}
-
 /// The program as its own binary, to run as a process.
 fn program() -> PathBuf {
     let runfiles = runfiles::Runfiles::create().expect("the test's runfiles");
@@ -600,7 +587,7 @@ fn ruleless() -> lowering::Request {
 }
 
 /// The program run as its own process in `here` on `argv`, `request` on
-/// its stdin, under a file-size limit of `limit` bytes (RLIMIT_FSIZE, 1)
+/// its stdin, under a file-size limit of `limit` bytes (RLIMIT_FSIZE)
 /// that only the child gets: its exit status, stdout and stderr.
 fn ran_limited(
     here: &Path,
@@ -620,11 +607,11 @@ fn ran_limited(
     // allocation or lock; its argument is a live C-layout value.
     unsafe {
         command.pre_exec(move || {
-            let limit = FileSizeLimit {
-                current: limit,
-                maximum: limit,
+            let limit = libc::rlimit {
+                rlim_cur: limit,
+                rlim_max: limit,
             };
-            if setrlimit(1, &limit) == 0 {
+            if libc::setrlimit(libc::RLIMIT_FSIZE, &limit) == 0 {
                 Ok(())
             } else {
                 Err(io::Error::last_os_error())
@@ -709,7 +696,7 @@ fn a_result_whose_write_fails_partway_is_4_and_leaves_the_last() {
     // Under a limit of 32 bytes, which nothing else that the program
     // writes meets (its request comes on stdin, and it writes no trace),
     // the temporary's first write takes 32 of the 68 bytes and the next,
-    // at the limit, fails with EFBIG (27), SIGXFSZ ignored: the result's
+    // at the limit, fails with EFBIG, SIGXFSZ ignored: the result's
     // write fails partway, a part of it written. The program says so and
     // exits 4, and removes the temporary rather than putting its part in
     // the last result's place: the last result stays, byte for byte, and
@@ -724,7 +711,7 @@ fn a_result_whose_write_fails_partway_is_4_and_leaves_the_last() {
             Vec::new(),
             format!(
                 "lower: can't write result.binpb: {}\n",
-                io::Error::from_raw_os_error(27)
+                io::Error::from_raw_os_error(libc::EFBIG)
             )
         )
     );
@@ -753,9 +740,9 @@ fn a_trace_header_that_cant_be_written_is_4_and_leaves_no_result() {
 fn a_stdout_that_cant_be_written_is_4_and_says_so() {
     // The ruleless request, refused as its rules are built: where stdout
     // takes it, its result is that failure, exit 0. Where stdout can't, a
-    // full device (a write to /dev/full fails with ENOSPC, 28) or a pipe
-    // whose reader is gone (EPIPE, 32, as Rust's runtime ignores SIGPIPE,
-    // so the write fails rather than the signal ending the program), the
+    // full writer (ENOSPC) or a pipe whose reader is gone (EPIPE, as Rust's
+    // runtime ignores SIGPIPE, so the write fails rather than the signal
+    // ending the program), the
     // result is lost, which is the program's own I/O: exit 4, stderr naming
     // stdout, `-`, and the write's error, and nothing else. Neither keeps a
     // byte of what was written to it.
@@ -807,25 +794,48 @@ fn a_stdout_that_cant_be_written_is_4_and_says_so() {
             "toy's descriptor has no layout rules"
         )
     );
-    let full = File::options()
-        .write(true)
-        .open("/dev/full")
-        .expect("the full device");
-    for (stdout, reader_gone, error) in [(Stdio::from(full), false, 28), (Stdio::piped(), true, 32)]
-    {
-        let (status, _, err) = ran(stdout, reader_gone);
-        assert_eq!(
-            (status, err),
-            (
-                Some(4),
-                format!(
-                    "lower: can't write -: {}\n",
-                    io::Error::from_raw_os_error(error)
-                )
-            ),
-            "reader gone: {reader_gone}"
-        );
+    // Inject a full writer: /dev/full is not available on macOS. The
+    // separate process still exercises the runtime's real pipe behavior.
+    struct Full;
+    impl Write for Full {
+        fn write(&mut self, _bytes: &[u8]) -> io::Result<usize> {
+            Err(io::Error::from_raw_os_error(libc::ENOSPC))
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
     }
+    let mut err = Vec::new();
+    let status = run(
+        &args(&["-", "-"]),
+        &here,
+        &mut &request[..],
+        &mut Full,
+        &mut err,
+    );
+    assert_eq!(
+        (status, String::from_utf8(err).expect("text")),
+        (
+            4,
+            format!(
+                "lower: can't write -: {}\n",
+                io::Error::from_raw_os_error(libc::ENOSPC)
+            )
+        )
+    );
+    let (status, out, err) = ran(Stdio::piped(), true);
+    assert_eq!(
+        (status, out, err),
+        (
+            Some(4),
+            Vec::new(),
+            format!(
+                "lower: can't write -: {}\n",
+                io::Error::from_raw_os_error(libc::EPIPE)
+            )
+        )
+    );
 }
 
 #[test]
@@ -1031,11 +1041,35 @@ fn a_result_is_written_whole_or_not_at_all() {
 
 #[test]
 fn a_path_that_isnt_utf8_is_read_as_its_bytes() {
-    // An empty request, of no kind, at a name with a byte that isn't UTF-8:
-    // malformed (1), stderr naming it with that byte replaced, not a panic.
+    // Keep the path's bytes through argument parsing, whether or not the
+    // host filesystem permits that name. Diagnostics replace the byte.
     let here = directory("bytes");
     let name = OsString::from_vec(b"request-\xff.binpb".to_vec());
-    std::fs::write(here.join(&name), b"").expect("written");
+    assert_eq!(
+        asked(&[name.clone(), "-".into()]),
+        Asked::Lower {
+            request: name.clone(),
+            result: "-".into(),
+            trace: None,
+            limits: Limits::DEFAULT,
+        }
+    );
+    if std::fs::write(here.join(&name), b"").is_err() {
+        // APFS refuses non-UTF-8 names: report the filesystem's read error
+        // (4), without panicking or silently substituting another path.
+        let error = std::fs::read(here.join(&name)).expect_err("the name cannot be read");
+        let (status, out, err) = ran_os(&[name, "-".into()], &here, b"");
+        assert_eq!(
+            (status, out, err),
+            (
+                4,
+                Vec::new(),
+                format!("lower: can't read request-\u{fffd}.binpb: {error}\n")
+            )
+        );
+        return;
+    }
+    // An empty request of no kind is malformed (1) where the name is valid.
     let (status, out, err) = ran_os(&[name, "-".into()], &here, b"");
     assert_eq!((status, out.len()), (1, 0));
     assert!(
@@ -1055,7 +1089,7 @@ fn a_result_takes_a_name_as_long_as_lower_py_takes() {
     assert_eq!(std::fs::read(&long).expect("read"), b"kept");
     let longer = here.join("y".repeat(238));
     let failed = written(&longer, b"lost").expect_err("a name too long");
-    assert_eq!(failed.raw_os_error(), Some(36), "{failed}");
+    assert_eq!(failed.raw_os_error(), Some(libc::ENAMETOOLONG), "{failed}");
     let names: Vec<OsString> = std::fs::read_dir(&here)
         .expect("listed")
         .map(|e| e.expect("an entry").file_name())

@@ -39,7 +39,9 @@ def _run(
     """The reader's run on a deck that includes `included` of `files`, which
     are written into a directory of their own, `{root}` in `options`, what
     it wrote, and the directory."""
-    with tempfile.TemporaryDirectory() as directory:
+    # ngspice preserves the opening include's spelling and source path, but
+    # lowercases the generated end comment. Exercise this on every host.
+    with tempfile.TemporaryDirectory(prefix="cards-UPPER-") as directory:
         root = Path(directory)
         for name, text in files.items():
             (root / name).parent.mkdir(parents=True, exist_ok=True)
@@ -180,7 +182,7 @@ class IncludeMarksTest(unittest.TestCase):
                 ('*include "h.spice', "./g.spice"),
                 ('*end of: "h.spice', "./g.spice"),
                 ('*end of: "g.spice', "f.spice"),
-                (f'*end of: "{root}f.spice', "deck.spice"),
+                (f'*end of: "{root.lower()}f.spice', "deck.spice"),
             ],
         )
 

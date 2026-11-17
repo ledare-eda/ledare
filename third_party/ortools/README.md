@@ -117,9 +117,11 @@ pin solves each in tens of milliseconds, the fork's included. `reproducers_test`
 the three rows.
 
 The guard checks `getrlimit` and `setrlimit` on Linux. On both Linux and macOS,
-the parent also checks resident growth every 5 ms, killing and reaping a child
-that exceeds a gibibyte of growth or a 30 s wall deadline, or whose memory it
-cannot read. Linux reads `statm`; macOS reads `proc_pidinfo`'s
+the parent also checks resident growth every 5 ms. A pipe holds the child before
+its work until the parent has measured the child's starting RSS: a fork's
+resident set can be smaller than its parent's. The parent kills and reaps a
+child that exceeds a gibibyte of growth or a 30 s wall deadline, or whose memory
+it cannot read. Linux reads `statm`; macOS reads `proc_pidinfo`'s
 [`proc_taskinfo`](https://github.com/apple-oss-distributions/xnu/blob/xnu-10063.121.3/bsd/sys/proc_info.h),
 whose resident size is in bytes. This is a sampled safety guard against the
 creep, with possible overshoot between samples, rather than an exact allocation

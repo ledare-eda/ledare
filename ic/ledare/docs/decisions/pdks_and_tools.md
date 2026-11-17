@@ -1639,6 +1639,19 @@ figure would rerun every planning action).
 
 ## Tools
 
+**macOS ARM64 uses pinned LLVM 23.1.5, while other hosts keep LLVM 22.1.8.** The
+macOS 27 SDK's TAPI files contain `arm64e.x1` entries, which LLVM 22's
+`ld64.lld` rejects before it can link even Rust's process wrapper or protoc.
+LLVM's [upstream fix](https://github.com/llvm/llvm-project/pull/224185) first
+shipped in 23.1.3; MODULE.bazel pins the 23.1.5 Mac archive by SHA-256, without
+moving Linux's compiler or its cached results. Mac builds target macOS 11.0, the
+first ARM64 release, for both targets and build tools, instead of rules_cc's
+legacy 10.11 default, which hides C++ aligned allocation from Abseil.
+*Rejected:* the host's Apple linker (no pinned linker, and Linux's LLD flags
+would need to be removed); editing the installed SDK or forcing an older one
+(changes or constrains the host instead of fixing the pinned tool); upgrading
+LLVM on Linux too (unrelated builds and simulations would rerun).
+
 **Python tooling reads available memory and native thread counts through pinned
 psutil.** The sweep's default jobs fit three quarters of its available-memory
 estimate, falling back to one job if it cannot read it; the BLAS cap's test
@@ -1730,25 +1743,25 @@ the repository cache).
 **Rust crates come from crates.io through crate_universe, each pinned by its
 checksum in //third_party/rust's lockfiles.** MODULE.bazel names each crate that
 Ledare's Rust uses directly (`crate.spec`), with its default features off where
-it needs none, for Linux on x86-64 alone ("Linux only (for now)");
-`CARGO_BAZEL_REPIN=1` rewrites the lockfiles after a spec changes, and a build
-without it fetches what they pin. The first is `sha2`, for the merge tool's and
-the solver kernel's SHA-256 (netlists_and_simulation.md, "Merging is a Rust
-program, ..." and "A solver action runs the kernel alone, ..."), which uses the
-processor's SHA instructions where it has them, as Python's hashlib does: a
-stage's requests can be hundreds of megabytes. The runfiles library is
-rules_rust's own (`@rules_rust//rust/runfiles`), and the protobuf runtime is
-buffa but in the kernel and the merge tool ("Ledare's Rust reads and writes
-protobuf with buffa, ..."). What the kernel links is in every solver action's
-key, so a crate added to it, or upgraded, reruns every simulation: it uses std
-where a crate would save a few lines, as for its session's directory.
-*Rejected:* a SHA-256 of Ledare's own (a few dozen lines, checkable against the
-standard's vectors, but cryptographic code to review and keep, and a portable
-one several times slower than the SHA instructions); the crates' sources
-vendored into the repository (`crates_vendor`: thousands of lines of others'
-code in review, for what a checksum pins as well); OpenSSL or BoringSSL built by
-Bazel (a large C library for one hash); rules_rust_prost's crate repository (it
-has no SHA-256).
+it needs none, for Linux on x86-64 and macOS on ARM64 and x86-64;
+`CARGO_BAZEL_REPIN=1` rewrites the lockfiles after a spec or the supported
+platforms change, and a build without it fetches what they pin. The first is
+`sha2`, for the merge tool's and the solver kernel's SHA-256
+(netlists_and_simulation.md, "Merging is a Rust program, ..." and "A solver
+action runs the kernel alone, ..."), which uses the processor's SHA instructions
+where it has them, as Python's hashlib does: a stage's requests can be hundreds
+of megabytes. The runfiles library is rules_rust's own
+(`@rules_rust//rust/runfiles`), and the protobuf runtime is buffa but in the
+kernel and the merge tool ("Ledare's Rust reads and writes protobuf with buffa,
+..."). What the kernel links is in every solver action's key, so a crate added
+to it, or upgraded, reruns every simulation: it uses std where a crate would
+save a few lines, as for its session's directory. *Rejected:* a SHA-256 of
+Ledare's own (a few dozen lines, checkable against the standard's vectors, but
+cryptographic code to review and keep, and a portable one several times slower
+than the SHA instructions); the crates' sources vendored into the repository
+(`crates_vendor`: thousands of lines of others' code in review, for what a
+checksum pins as well); OpenSSL or BoringSSL built by Bazel (a large C library
+for one hash); rules_rust_prost's crate repository (it has no SHA-256).
 
 **Ledare's Rust reads and writes protobuf with buffa, but the solver kernel and
 the merge tool, which keep prost.** `buffa` from crates.io, with
@@ -1908,15 +1921,21 @@ rules_ruby uses) and runs decks with `strmrun`. Without Qt there is no
 the PDK skips that check. The launcher transitions `strmrun` and its
 dependencies to Bazel's `opt` mode, so that the toolchain optimizes the whole
 DRC engine even in a `fastbuild` or `dbg` build. See `tools/klayout/README.md`.
-*Rejected:* hardcoded `-O2` on KLayout's own sources (leaves expat and zlib
-unoptimized in `fastbuild`); `-c opt` for the whole repository (rebuilds
-unrelated tools); the `klayout` pip package (built without Ruby, so it cannot
-run the decks); third-party binary packages (the available releases were before
-the 0.30.9 that the GF180MCU deck wants for parallel runs); klayout.org's `.deb`
-and `.rpm` packages (need the host's Qt 5, Ruby and Python libraries); Nix or
-container images (need Nix or a container runtime on the host); building Ruby
-from source (its build bootstraps itself through a `miniruby`, which is a large
-Bazel port for no gain over a pinned prebuilt release).
+The portable Ruby archive, its headers and its standard library are selected for
+the target platform together, for Linux x86-64 and macOS on ARM64 and x86-64.
+The launcher discovers the architecture directory from the selected archive's
+`rbconfig.rb`; native extensions resolve Ruby's exported API against `strmrun`
+on both systems. Selecting by the host would mix architectures when
+cross-compiling, and a fixed architecture path would miss the Mac releases'
+native extensions. *Rejected:* hardcoded `-O2` on KLayout's own sources (leaves
+expat and zlib unoptimized in `fastbuild`); `-c opt` for the whole repository
+(rebuilds unrelated tools); the `klayout` pip package (built without Ruby, so it
+cannot run the decks); third-party binary packages (the available releases were
+before the 0.30.9 that the GF180MCU deck wants for parallel runs); klayout.org's
+`.deb` and `.rpm` packages (need the host's Qt 5, Ruby and Python libraries);
+Nix or container images (need Nix or a container runtime on the host); building
+Ruby from source (its build bootstraps itself through a `miniruby`, which is a
+large Bazel port for no gain over a pinned prebuilt release).
 
 **Tools get the runfiles environment.** The wrappers of Magic, netgen and
 KLayout find their files in the runfiles. Tests set `RUNFILES_DIR`, but binaries
@@ -1975,10 +1994,13 @@ replaces the GDS's dates rather than reading them the same everywhere, and
 covers only Magic); patching Magic to read dates as UTC (`timegm`; a patch for
 what an environment variable does).
 
-**The whole repository currently targets Linux x86-64.** Native netgen removes
-its former binary-package restriction, but the Python wheel selection, Rust
-crate platforms and portable Ruby archive still target Linux x86-64. A native
-EDA tool build alone does not establish support for another host platform.
+**Platform-specific dependencies are pinned for Linux x86-64 and macOS on ARM64
+and x86-64; native builds must pass before another host is supported.** Python
+wheels, including ty's executable, use one universal requirements lock, Rust
+crates their shared lockfiles, and portable Ruby archives the same release, so
+that their versions stay the same across hosts. Native tool builds and their
+integration tests must also work before the whole repository supports another
+host platform.
 
 **Throwaway code can skip type checking.** Scratch code is for exploring and is
 thrown away; type errors in it only slow that down. Targets tagged

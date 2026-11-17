@@ -28,12 +28,23 @@ def _klayout_binary_impl(ctx):
     if len(stdlib) != 1:
         fail("cannot find set.rb at the top of ruby_stdlib")
 
+    # The native extensions and rbconfig.rb share an architecture directory,
+    # whose name also contains the release's Darwin version on macOS.
+    archlib = [
+        _runfile_path(ctx, f).rpartition("/")[0]
+        for f in ctx.files.ruby_stdlib
+        if f.basename == "rbconfig.rb"
+    ]
+    if len(archlib) != 1:
+        fail("cannot find rbconfig.rb in ruby_stdlib's architecture directory")
+
     executable = ctx.actions.declare_file(ctx.label.name)
     ctx.actions.expand_template(
         template = ctx.file._launcher,
         output = executable,
         is_executable = True,
         substitutions = {
+            "%{archlib}": archlib[0],
             "%{stdlib}": stdlib[0],
             "%{strmrun}": _runfile_path(ctx, ctx.executable.strmrun),
         },

@@ -209,6 +209,21 @@ absl::Status LimitAddressSpace(uint64_t most) {
 }
 #endif
 
+absl::StatusOr<int> StopChild(pid_t pid) {
+  // Keep the pid unreaped until after kill, so it cannot be reused. A
+  // child that already exited remains ours; killing its zombie is harmless.
+  if (kill(pid, SIGKILL) != 0 && errno != ESRCH) {
+    return absl::ErrnoToStatus(errno, "kill");
+  }
+  int status = 0;
+  pid_t reaped;
+  do {
+    reaped = waitpid(pid, &status, 0);
+  } while (reaped < 0 && errno == EINTR);
+  if (reaped != pid) return absl::ErrnoToStatus(errno, "reap guarded child");
+  return status;
+}
+
 // Returns an exit status, with 2 for memory exhaustion. The parent watches
 // resident growth on both OSes: Darwin's older RLIMIT_AS implementations do
 // not enforce an allocation limit. Linux also retains the immediate address-
@@ -222,13 +237,30 @@ absl::StatusOr<int> GuardedChild(
         ProcessMemory) {
   const auto baseline = memory(getpid());
   if (!baseline.ok()) return baseline.status();
-  if (growth > std::numeric_limits<uint64_t>::max() - baseline->address_space ||
-      growth > std::numeric_limits<uint64_t>::max() - baseline->resident) {
+  if (growth > std::numeric_limits<uint64_t>::max() - baseline->address_space) {
     return absl::InvalidArgumentError("memory budget overflow");
   }
+  // A fork need not inherit the parent's resident set. Hold the child
+  // before work until the parent has measured the child's own baseline.
+  // Closing the pipe releases it without risking SIGPIPE in the parent.
+  int gate[2];
+  if (pipe(gate) != 0) return absl::ErrnoToStatus(errno, "pipe");
   const pid_t pid = fork();
-  if (pid < 0) return absl::ErrnoToStatus(errno, "fork");
+  if (pid < 0) {
+    const auto error = absl::ErrnoToStatus(errno, "fork");
+    close(gate[0]);
+    close(gate[1]);
+    return error;
+  }
   if (pid == 0) {
+    close(gate[1]);
+    char token;
+    ssize_t received;
+    do {
+      received = read(gate[0], &token, 1);
+    } while (received < 0 && errno == EINTR);
+    close(gate[0]);
+    if (received != 0) _exit(3);
 #if defined(__linux__)
     if (limit_address_space) {
       const absl::Status limited =
@@ -247,6 +279,21 @@ absl::StatusOr<int> GuardedChild(
       _exit(2);
     }
   }
+  close(gate[0]);
+  const auto child_baseline = memory(pid);
+  absl::Status initial;
+  if (!child_baseline.ok()) {
+    initial = child_baseline.status();
+  } else if (growth >
+             std::numeric_limits<uint64_t>::max() - child_baseline->resident) {
+    initial = absl::InvalidArgumentError("memory budget overflow");
+  }
+  if (!initial.ok()) {
+    const auto stopped = StopChild(pid);
+    close(gate[1]);
+    return stopped.ok() ? initial : stopped.status();
+  }
+  close(gate[1]);
   // Keep the pid unreaped while inspecting it, so it cannot be reused.
   const auto end = std::chrono::steady_clock::now() + timeout;
   absl::Status stopped;
@@ -260,7 +307,7 @@ absl::StatusOr<int> GuardedChild(
         return absl::InternalError("guarded child died from a signal");
       }
       if (WEXITSTATUS(status) == 3) {
-        return absl::InternalError("could not install address-space limit");
+        return absl::InternalError("could not prepare guarded child");
       }
       return WEXITSTATUS(status);
     }
@@ -269,7 +316,7 @@ absl::StatusOr<int> GuardedChild(
       // proc_pidinfo may fail for a child that just exited. Inspect its
       // exit status after reaping; a live unreadable child must be stopped.
       stopped = used.status();
-    } else if (used->resident > baseline->resident + growth) {
+    } else if (used->resident > child_baseline->resident + growth) {
       stopped = absl::ResourceExhaustedError("resident-memory growth limit");
     } else if (std::chrono::steady_clock::now() >= end) {
       stopped =
@@ -278,16 +325,9 @@ absl::StatusOr<int> GuardedChild(
       std::this_thread::sleep_for(std::chrono::milliseconds(5));
       continue;
     }
-    // A child that exits between the measurement and kill remains ours,
-    // and kill on its zombie is harmless; waitpid still reaps it below.
-    if (kill(pid, SIGKILL) != 0 && errno != ESRCH) {
-      return absl::ErrnoToStatus(errno, "kill");
-    }
-    pid_t reaped;
-    do {
-      reaped = waitpid(pid, &status, 0);
-    } while (reaped < 0 && errno == EINTR);
-    if (reaped != pid) return absl::ErrnoToStatus(errno, "reap guarded child");
+    const auto reaped = StopChild(pid);
+    if (!reaped.ok()) return reaped.status();
+    status = *reaped;
     if (!used.ok() && WIFEXITED(status) && WEXITSTATUS(status) != 3) {
       return WEXITSTATUS(status);
     }
@@ -325,29 +365,41 @@ TEST(ReproducersTest,
         for (;;) pause();
         return 0;
       },
-      32 << 20, false);
+      32 << 20, false, std::chrono::seconds(30),
+      [](pid_t pid) -> absl::StatusOr<Memory> {
+        auto used = ProcessMemory(pid);
+        // Make the parent's RSS larger than the child's allocation on any
+        // host, so comparing against the parent would miss the growth.
+        if (used.ok() && pid == getpid()) used->resident += 128 << 20;
+        return used;
+      });
   ASSERT_TRUE(result.ok()) << result.status();
   EXPECT_EQ(*result, 2);
 }
 
 TEST(ReproducersTest, MemoryGuardFailsClosedAndReapsWhenMeasurementFails) {
-  pid_t child = 0;
-  const auto result = GuardedChild(
-      [] {
-        for (;;) pause();
-        return 0;
-      },
-      32 << 20, false, std::chrono::seconds(30),
-      [&](pid_t pid) -> absl::StatusOr<Memory> {
-        if (pid == getpid()) return ProcessMemory(pid);
-        child = pid;
-        return absl::UnavailableError("test: cannot measure child");
-      });
-  EXPECT_TRUE(absl::IsUnavailable(result.status())) << result.status();
-  ASSERT_GT(child, 0);
-  int status = 0;
-  EXPECT_EQ(waitpid(child, &status, WNOHANG), -1);
-  EXPECT_EQ(errno, ECHILD);
+  // Both the initial baseline and a later monitoring sample can fail.
+  for (const int readable : {0, 1}) {
+    pid_t child = 0;
+    int samples = 0;
+    const auto result = GuardedChild(
+        [] {
+          for (;;) pause();
+          return 0;
+        },
+        32 << 20, false, std::chrono::seconds(30),
+        [&](pid_t pid) -> absl::StatusOr<Memory> {
+          if (pid == getpid()) return ProcessMemory(pid);
+          child = pid;
+          if (samples++ < readable) return ProcessMemory(pid);
+          return absl::UnavailableError("test: cannot measure child");
+        });
+    EXPECT_TRUE(absl::IsUnavailable(result.status())) << result.status();
+    ASSERT_GT(child, 0);
+    int status = 0;
+    EXPECT_EQ(waitpid(child, &status, WNOHANG), -1);
+    EXPECT_EQ(errno, ECHILD);
+  }
 }
 
 TEST(ReproducersTest, MemoryGuardBoundsTimeAndKeepsExitStatus) {

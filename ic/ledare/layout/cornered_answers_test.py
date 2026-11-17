@@ -131,7 +131,7 @@ class CorneredAnswersTest(unittest.TestCase):
         gap = [Rect(0, 0, 10, 10), Rect(13, 14, 20, 20)]
         for distance in (
             5, 6, 2**63, 2**64, 2**64 + 6, -(2**63) - 1, -(2**64), True, None,
-            5.5, 6.5, -0.5, 1e10, 1e30, float("inf"), float("nan"), "6",
+            5.5, 6.5, -0.5, 1e10, float(2**64), 1e30, float("inf"), float("nan"), "6",
         ):  # fmt: skip
             with self.subTest(distance=distance):
                 for width, space in ((0, distance), (distance, 0)):
@@ -169,7 +169,7 @@ class CorneredAnswersTest(unittest.TestCase):
         # from, as authored_routing.md says of its 32 bits.
         for x0 in (
             0.5, 1.5, -0.5, -1.5, 2147483648.0, -2147483649.0, 1e10, 1e30,
-            float("inf"), float("-inf"), float("nan"), None, True, "5",
+            float(2**63), float(-(2**63)), float("inf"), float("-inf"), float("nan"), None, True, "5",
             2**64 + 5,
         ):  # fmt: skip
             with self.subTest(x0=x0):

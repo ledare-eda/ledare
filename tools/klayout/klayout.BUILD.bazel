@@ -18,10 +18,10 @@ built here compile every `.cc` file in the module's directory except the ones
 excluded below.
 """
 
+load("@@//tools/klayout:module.bzl", "COPTS", "DEFINES", "klayout_module")
 load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_python//python:py_binary.bzl", "py_binary")
-load("@@//tools/klayout:module.bzl", "COPTS", "DEFINES", "klayout_module")
 
 package(default_visibility = ["//visibility:private"])
 
@@ -115,7 +115,7 @@ klayout_module(
     deps = [
         ":gsi",
         ":tl",
-        "@portable_ruby//:ruby",
+        "@@//tools/klayout:ruby",
     ],
 )
 
@@ -230,7 +230,10 @@ cc_binary(
     srcs = [SRC + "buddies/src/bd/main.cc"],
     copts = COPTS,
     # Ruby's C extensions resolve its API against the executable.
-    linkopts = ["-rdynamic"],
+    linkopts = select({
+        "@platforms//os:linux": ["-rdynamic"],
+        "@platforms//os:macos": ["-Wl,-export_dynamic"],
+    }),
     local_defines = DEFINES + ["BD_TARGET=strmrun"],
     visibility = ["//visibility:public"],
     deps = [":bd"],

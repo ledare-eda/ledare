@@ -60,13 +60,22 @@ from a hardcoded `-O2` on KLayout's own sources.
 Ruby comes from
 [bazel-contrib/portable-ruby](https://github.com/bazel-contrib/portable-ruby),
 the relocatable builds rules_ruby uses ([`ruby.BUILD.bazel`](ruby.BUILD.bazel)).
-The release has no shared libruby, so `libruby-static.a` is linked in whole, and
-`strmrun` exports its symbols: Ruby's C extensions (`etc.so`, which GF180MCU's
-deck loads) resolve Ruby's API against the executable that loads them.
+`//tools/klayout:ruby` and `:ruby_stdlib` select matching archives for the
+target platform: Linux x86-64, macOS ARM64 or macOS x86-64. The Mac releases use
+[`ruby_macos.BUILD.bazel`](ruby_macos.BUILD.bazel): their versioned static
+library, their own architecture headers and CoreFoundation, without Linux's
+libcrypt or librt. All three archives pin the same Ruby version. The release has
+no shared libruby, so `libruby-static.a` is linked in whole, and `strmrun`
+exports its symbols: Ruby's C extensions (`etc.so`, which GF180MCU's deck loads)
+resolve Ruby's API against the executable that loads them.
 
 The embedded Ruby looks for its standard library under an install prefix, and a
 Bazel build has none. The launcher points `RUBYLIB` at the copy in its runfiles
-and turns RubyGems off, so nothing installed on the host is loaded.
+and turns RubyGems off, so nothing installed on the host is loaded. The
+architecture directory is found through the selected release's `rbconfig.rb`,
+including its Darwin version on macOS. `:ruby_runtime_test` checks this launcher
+with both a pure Ruby library and the native `etc` extension, with invalid
+inherited Ruby paths.
 
 ## Differences from `klayout -b`
 
@@ -87,6 +96,8 @@ The deck's `workers` option forks Ruby processes, which works the same here.
    a new conditional source file belongs in an `exclude` list, a new module in
    `klayout.BUILD.bazel`.
 3. Check that `force_link.patch` still applies, or that upstream fixed it.
-4. For a new Ruby, update `@portable_ruby` and `RUBY_VERSION_CODE` in
-   `module.bzl` (`MAJOR * 10000 + MINOR * 100 + TEENY` from `RbConfig`), and the
-   `lib/ruby/<version>` paths in `ruby.BUILD.bazel` and `defs.bzl`.
+4. For a new Ruby, update all three portable Ruby archives and
+   `RUBY_VERSION_CODE` in `module.bzl` (`MAJOR * 10000 + MINOR * 100 + TEENY`
+   from `RbConfig`), and the `lib/ruby/<version>` paths in both Ruby BUILD files
+   and `defs.bzl`. Check each release's `RbConfig::CONFIG["LIBRUBYARG_STATIC"]`
+   for its link libraries.
