@@ -917,3 +917,42 @@ fn a_split_undoes_a_merge_and_a_move_back_undoes_a_move() {
     assert_ne!(moved, text);
     assert_eq!(edited(&moved, "move t2 --above=t3").unwrap(), text);
 }
+
+/// A strap of `joins`, each an item, a rail `Id(0)` or a column's via
+/// `Id(1)`, brackets an item of several or none.
+fn strap_of(joins: Vec<variant::Item<variant::StrapJoin>>) -> variant::Strap {
+    variant::Strap {
+        net: "vss".to_string(),
+        joins,
+        layer: "m2".to_string(),
+        range: Span::default(),
+    }
+}
+
+#[test]
+fn a_landing_takes_the_end_where_the_straps_other_joins_stand_brackets_aside() {
+    use variant::{Half, Id, Item, StrapJoin};
+    let rail = || Item::One(StrapJoin::Rail(Id(0)));
+    let column = || Item::One(StrapJoin::Via(Id(1)));
+    // First, with joins after it: its right end; last: its left.
+    assert_eq!(
+        strap_of(vec![rail(), column()]).landing_end(0),
+        Some(Half::Right)
+    );
+    assert_eq!(
+        strap_of(vec![column(), rail()]).landing_end(1),
+        Some(Half::Left)
+    );
+    // An empty bracket counts as no join, so the rail is the first.
+    let empty = strap_of(vec![Item::Group(Vec::new()), rail(), column()]);
+    assert_eq!(empty.landing_end(0), Some(Half::Right));
+    // A rail in brackets alone is a join as any other.
+    let grouped = strap_of(vec![Item::Group(vec![StrapJoin::Rail(Id(0))]), column()]);
+    assert_eq!(grouped.landing_end(0), Some(Half::Right));
+    // Joins on both sides, or none: no end.
+    assert_eq!(
+        strap_of(vec![column(), rail(), column()]).landing_end(1),
+        None
+    );
+    assert_eq!(strap_of(vec![rail()]).landing_end(0), None);
+}

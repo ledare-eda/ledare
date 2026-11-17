@@ -19,7 +19,10 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use buffa::EnumValue;
 use cell_rust_proto::ledare::Rect;
-use graph_rust_proto::ledare::routing::{Landing, NativeAccess, Via, native_access, node, segment};
+use graph_rust_proto::ledare::routing::within::End;
+use graph_rust_proto::ledare::routing::{
+    Landing, NativeAccess, Via, Within, native_access, node, segment,
+};
 use placed_rust_proto::ledare::rows::contact::Kind;
 use stick_frontend::Span;
 use stick_frontend::variant::{Def, Edge, Half, Id, Line, Of, Place, Point, Set, Side};
@@ -41,8 +44,9 @@ pub(super) enum Part {
     Column(Id),
     /// `end()`.
     End(Span),
-    /// A rail, which a strap lands on.
-    Rail(Id),
+    /// A rail, which a strap lands on, and the end that it lands on
+    /// (`Strap::landing_end`), `None` where it has none.
+    Rail(Id, Option<Half>),
 }
 
 /// A run to expand.
@@ -525,16 +529,22 @@ impl<'a> Expander<'a> {
                             range: *range,
                         }));
                     }
-                    Part::Rail(rail) => {
-                        let stop = self.rail_landing(run, *rail)?;
-                        // Where a strap lands on a rail's end, a point of the
-                        // symmetry statements: its right end where the strap
-                        // leaves it first, else its left.
-                        let half = if (i, j) == (0, 0) {
-                            Half::Right
-                        } else {
-                            Half::Left
+                    Part::Rail(rail, end) => {
+                        // A strap lands on a rail's end on the side where its
+                        // other joins stand, there a point of the symmetry
+                        // statements; `resolve` refuses a landing that has
+                        // no such side.
+                        let Some(half) = *end else {
+                            let message = format!(
+                                "{} lands on {} with no end on the one side where its other \
+                                 joins stand",
+                                run.words,
+                                self.variant.name(*rail)
+                            );
+                            self.fail(run.range, message);
+                            continue;
                         };
+                        let stop = self.rail_landing(run, *rail, half)?;
                         let point = Point {
                             line: Line::Line(*rail),
                             place: Place::RailEnd(*rail, half),
@@ -811,8 +821,9 @@ impl<'a> Expander<'a> {
     }
 
     /// The stop where a strap, `run`, lands on `rail`'s metal: a via at a
-    /// pin of the rail, up to the strap's layer.
-    fn rail_landing(&mut self, run: &Run, rail: Id) -> Option<Stop> {
+    /// pin of the rail, up to the strap's layer, held at the rail's end on
+    /// the side `end` ([`Expander::rail_end`]).
+    fn rail_landing(&mut self, run: &Run, rail: Id, end: Half) -> Option<Stop> {
         let range = run.range;
         // `resolve` refuses a strap on m1 that lands on a rail.
         let source = self.rail_contact(rail, range)?.name.clone();
@@ -828,11 +839,50 @@ impl<'a> Expander<'a> {
         }
         let kind = self.via(&via, "m1", &run.layer, Some(&pin));
         self.node(kind, &via, range, format!("the via {words}"));
+        self.rail_end(&via, rail, end, range)?;
         Some(Stop {
             node: via,
             key: rail_label,
             x: None,
             range,
         })
+    }
+
+    /// Holds `via`, where a strap lands on `rail`, at the rail's end on the
+    /// side `end` (stick_format.md, "Straps"), by a within of the rail's
+    /// object as the rows place it, `native.<row>.rail`, never the metal
+    /// drawn there, so that a rail taken on past that end keeps it: its pads
+    /// on m1, the rail's metal, alone, as a wider pad of the strap's layer
+    /// would else be the one held flush (decisions/authored_routing.md, "A
+    /// strap's landing at its rail's end is held there by the IR's own
+    /// relation, ..."). Named and labelled as an order is, by the diagram's
+    /// words for that end, `right_end(ground)`, and its item; `None` where
+    /// the rows place the rail no object.
+    fn rail_end(&mut self, via: &str, rail: Id, end: Half, range: Span) -> Option<()> {
+        let object = self.rail_object(rail, range)?;
+        let (side, value) = match end {
+            Half::Left => ("left", End::LEFT),
+            Half::Right => ("right", End::RIGHT),
+        };
+        let label = format!("{side}_end({})", self.label(rail));
+        let name = format!("{label}/{via}");
+        if !self.claim(&name, range) {
+            return None;
+        }
+        self.graph.withins.push(Within {
+            name: name.clone(),
+            item: via.to_string(),
+            object,
+            end: EnumValue::from(value),
+            layers: vec!["m1".to_string()],
+            label,
+            ..Default::default()
+        });
+        let what = format!(
+            "the landing {via} held at {}'s {side} end, as the rows place it",
+            self.variant.name(rail)
+        );
+        self.withins.push(origin(&name, range, what));
+        Some(())
     }
 }

@@ -830,6 +830,11 @@ correspondences:
     t_outa_outb_r3.outa/r3.outa.sd.2.via ~ t_outb_outa_r2.outb/r2.outb.sd.3.via
 spacings:
   spacing(["ibias"], ["outa", "outb"], times = 2): [ibias] from [outa, outb] times 2, labelled spacing(["ibias"], ["outa", "outb"], times = 2)
+withins:
+  right_end(tap3)/strap.vss.tap3-vss/tap3: strap.vss.tap3-vss/tap3 within native.tap3.rail, at its right end on m1, labelled right_end(tap3)
+  right_end(tap2)/strap.vss.tap2-vss/tap2: strap.vss.tap2-vss/tap2 within native.tap2.rail, at its right end on m1, labelled right_end(tap2)
+  right_end(tap1)/strap.vss.tap1-vss/tap1: strap.vss.tap1-vss/tap1 within native.tap1.rail, at its right end on m1, labelled right_end(tap1)
+  right_end(tap0)/strap.vss.tap0-vss/tap0: strap.vss.tap0-vss/tap0 within native.tap0.rail, at its right end on m1, labelled right_end(tap0)
 statements:
   shielded ibias by vss
   spaced [ibias] from [outa, outb] times 2
@@ -1614,6 +1619,14 @@ provenance:
   mirror_x(nets = {"outa": "outb"}, columns = {outa_left: outb_right, outb_left: outa_right}, within = [r3, r2]): mirror_bank.stk:104:17: the correspondence of a mirror_x
   half_turn(nets = {"outa": "outb"}, columns = {outa_left: outb_left}, within = [r3, r2], about = [contact_set(r3, "outa"), contact_set(r2, "outb")]): mirror_bank.stk:109:17: the correspondence of a half_turn
   spacing(["ibias"], ["outa", "outb"], times = 2): mirror_bank.stk:126:9: the statement spacing(["ibias"], ["outa", "outb"], times = 2)
+  right_end(tap3)/strap.vss.tap3-vss/tap3: mirror_bank.stk:93:17: the landing strap.vss.tap3-vss/tap3 held at `tap3`'s right end, as the rows place it
+  right_end(tap2)/strap.vss.tap2-vss/tap2: mirror_bank.stk:95:17: the landing strap.vss.tap2-vss/tap2 held at `tap2`'s right end, as the rows place it
+  right_end(tap1)/strap.vss.tap1-vss/tap1: mirror_bank.stk:98:17: the landing strap.vss.tap1-vss/tap1 held at `tap1`'s right end, as the rows place it
+  right_end(tap0)/strap.vss.tap0-vss/tap0: mirror_bank.stk:100:17: the landing strap.vss.tap0-vss/tap0 held at `tap0`'s right end, as the rows place it
+  native.tap3.rail: mirror_bank.stk:21:17: the rail of `tap3`, as the rows place it
+  native.tap2.rail: mirror_bank.stk:38:17: the rail of `tap2`, as the rows place it
+  native.tap1.rail: mirror_bank.stk:73:17: the rail of `tap1`, as the rows place it
+  native.tap0.rail: mirror_bank.stk:90:17: the rail of `tap0`, as the rows place it
   row.tap3: mirror_bank.stk:21:17: the bound of `tap3`, as the rows place it
   row.r5: mirror_bank.stk:23:17: the bound of `r5`, as the rows place it
   row.r4: mirror_bank.stk:31:17: the bound of `r4`, as the rows place it

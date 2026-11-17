@@ -724,7 +724,10 @@ fn strap_points(p: &mut Points, strap: &Strap) {
         }
         match join {
             StrapJoin::Rail(rail) => {
-                let side = if i == 0 { Half::Right } else { Half::Left };
+                // The front end refuses a landing that has no end.
+                let Some(side) = strap.landing_end(i) else {
+                    continue;
+                };
                 let word = if side == Half::Left { "left" } else { "right" };
                 p.add(
                     (Line::Line(*rail), Place::RailEnd(*rail, side)),

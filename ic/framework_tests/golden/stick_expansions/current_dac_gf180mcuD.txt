@@ -1701,6 +1701,18 @@ correspondences:
     middle_xd.xd/r3.xd.sd.7.via ~ middle_xd.xd/r3.xd.sd.7.via
 widths:
   width(["vss"], p().vss_width): [vss] 500 nm, labelled width(["vss"], p().vss_width)
+withins:
+  right_end(top)/strap.vss.top-ground_right/top: strap.vss.top-ground_right/top within native.top.rail, at its right end on m1, labelled right_end(top)
+  right_end(tapc)/strap.vss.tapc-ground_right/tapc: strap.vss.tapc-ground_right/tapc within native.tapc.rail, at its right end on m1, labelled right_end(tapc)
+  right_end(tapb)/strap.vss.tapb-ground_right/tapb: strap.vss.tapb-ground_right/tapb within native.tapb.rail, at its right end on m1, labelled right_end(tapb)
+  left_end(tap3)/strap.vss.ground_left-tap3/tap3: strap.vss.ground_left-tap3/tap3 within native.tap3.rail, at its left end on m1, labelled left_end(tap3)
+  right_end(tap3)/strap.vss.tap3-ground_right/tap3: strap.vss.tap3-ground_right/tap3 within native.tap3.rail, at its right end on m1, labelled right_end(tap3)
+  left_end(tap2)/strap.vss.ground_left-tap2/tap2: strap.vss.ground_left-tap2/tap2 within native.tap2.rail, at its left end on m1, labelled left_end(tap2)
+  right_end(tap2)/strap.vss.tap2-ground_right/tap2: strap.vss.tap2-ground_right/tap2 within native.tap2.rail, at its right end on m1, labelled right_end(tap2)
+  left_end(tap1)/strap.vss.ground_left-tap1/tap1: strap.vss.ground_left-tap1/tap1 within native.tap1.rail, at its left end on m1, labelled left_end(tap1)
+  right_end(tap1)/strap.vss.tap1-ground_right/tap1: strap.vss.tap1-ground_right/tap1 within native.tap1.rail, at its right end on m1, labelled right_end(tap1)
+  left_end(tap0)/strap.vss.ground_left-tap0/tap0: strap.vss.ground_left-tap0/tap0 within native.tap0.rail, at its left end on m1, labelled left_end(tap0)
+  right_end(tap0)/strap.vss.tap0-ground_right/tap0: strap.vss.tap0-ground_right/tap0 within native.tap0.rail, at its right end on m1, labelled right_end(tap0)
 statements:
   cleared [tap3, r5, r4, tap2, r3, r2, tap1, r1, r0, tap0]
   widened [vss] 500 nm
@@ -3358,6 +3370,24 @@ provenance:
   above(t_ibias_r0_2, tap0)/t_ibias_r0_2.ibias/r0.ibias.gate.0.via/native.tap0.rail: current_dac.stk:132:17: the order of `t_ibias_r0_2` above `tap0`, the nearest band below it in `rows`
   mirror_y(within = [tap3, tap0], about = middle_xd): current_dac.stk:152:17: the correspondence of a mirror_y
   width(["vss"], p().vss_width): current_dac.stk:158:9: the statement width(["vss"], p().vss_width)
+  right_end(top)/strap.vss.top-ground_right/top: current_dac.stk:136:17: the landing strap.vss.top-ground_right/top held at `top`'s right end, as the rows place it
+  right_end(tapc)/strap.vss.tapc-ground_right/tapc: current_dac.stk:137:17: the landing strap.vss.tapc-ground_right/tapc held at `tapc`'s right end, as the rows place it
+  right_end(tapb)/strap.vss.tapb-ground_right/tapb: current_dac.stk:138:17: the landing strap.vss.tapb-ground_right/tapb held at `tapb`'s right end, as the rows place it
+  left_end(tap3)/strap.vss.ground_left-tap3/tap3: current_dac.stk:139:17: the landing strap.vss.ground_left-tap3/tap3 held at `tap3`'s left end, as the rows place it
+  right_end(tap3)/strap.vss.tap3-ground_right/tap3: current_dac.stk:140:17: the landing strap.vss.tap3-ground_right/tap3 held at `tap3`'s right end, as the rows place it
+  left_end(tap2)/strap.vss.ground_left-tap2/tap2: current_dac.stk:142:17: the landing strap.vss.ground_left-tap2/tap2 held at `tap2`'s left end, as the rows place it
+  right_end(tap2)/strap.vss.tap2-ground_right/tap2: current_dac.stk:143:17: the landing strap.vss.tap2-ground_right/tap2 held at `tap2`'s right end, as the rows place it
+  left_end(tap1)/strap.vss.ground_left-tap1/tap1: current_dac.stk:145:17: the landing strap.vss.ground_left-tap1/tap1 held at `tap1`'s left end, as the rows place it
+  right_end(tap1)/strap.vss.tap1-ground_right/tap1: current_dac.stk:146:17: the landing strap.vss.tap1-ground_right/tap1 held at `tap1`'s right end, as the rows place it
+  left_end(tap0)/strap.vss.ground_left-tap0/tap0: current_dac.stk:148:17: the landing strap.vss.ground_left-tap0/tap0 held at `tap0`'s left end, as the rows place it
+  right_end(tap0)/strap.vss.tap0-ground_right/tap0: current_dac.stk:149:17: the landing strap.vss.tap0-ground_right/tap0 held at `tap0`'s right end, as the rows place it
+  native.top.rail: current_dac.stk:27:17: the rail of `top`, as the rows place it
+  native.tapc.rail: current_dac.stk:34:17: the rail of `tapc`, as the rows place it
+  native.tapb.rail: current_dac.stk:41:17: the rail of `tapb`, as the rows place it
+  native.tap3.rail: current_dac.stk:56:17: the rail of `tap3`, as the rows place it
+  native.tap2.rail: current_dac.stk:82:17: the rail of `tap2`, as the rows place it
+  native.tap1.rail: current_dac.stk:107:17: the rail of `tap1`, as the rows place it
+  native.tap0.rail: current_dac.stk:133:17: the rail of `tap0`, as the rows place it
   row.tapc: current_dac.stk:34:17: the bound of `tapc`, as the rows place it
   row.swb: current_dac.stk:38:17: the bound of `swb`, as the rows place it
   row.tapb: current_dac.stk:41:17: the bound of `tapb`, as the rows place it
@@ -3374,7 +3404,3 @@ provenance:
   row.tap0: current_dac.stk:133:17: the bound of `tap0`, as the rows place it
   row.swc: current_dac.stk:31:17: the bound of `swc`, as the rows place it
   row.top: current_dac.stk:27:17: the bound of `top`, as the rows place it
-  native.tap3.rail: current_dac.stk:56:17: the rail of `tap3`, as the rows place it
-  native.tap2.rail: current_dac.stk:82:17: the rail of `tap2`, as the rows place it
-  native.tap1.rail: current_dac.stk:107:17: the rail of `tap1`, as the rows place it
-  native.tap0.rail: current_dac.stk:133:17: the rail of `tap0`, as the rows place it

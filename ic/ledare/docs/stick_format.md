@@ -960,7 +960,13 @@ brackets too: `strap("mid", [contacts(chain, "mid"), c], layer = "m3")` has `c`
 within the net's terminals. A rail in such a strap stands where its ends stand;
 columns and other rails are written on the side of it where `columns` puts them.
 The strap lands on the rail's end on that side, and nothing else is written for
-that landing.
+that landing: its via stands flush with that end, as the rows place the rail,
+also where the rail's metal 1 runs on beyond it to a column. So a rail is
+written first or last among a strap's joins, empty brackets counting as none,
+with the strap's other joins on one side of it; one with joins on both sides, or
+with none, has no such end, and a strap is written for each side. One end of a
+rail takes one strap: a second would put its via where the first's stands, so
+the joins of both are listed in one strap.
 
 ### Edges and pins
 
@@ -1535,18 +1541,20 @@ These need the variant's parameters, its PDK and its schematic:
   the contacts that it names; a column on m1 that lands on a rail within its
   ends; a diode on another layer than m1; a strap on another layer than m1 over
   a transistor's contacts or gate straps, on which no via stands; a strap on m1
-  that lands on a rail; a pin between a thing and itself; and a rail's pin
-  between two columns that it doesn't list itself, or that don't both stand
-  beyond one of its ends, as only there is a piece of its metal between them.
-  What needs the placed rows is the expansion's to refuse: a column written
-  between two bands' ends that the rows place the other way, contacts between
-  two columns that the rows place against the written order, a contact of a
-  strap between rows that faces none or two, a landing among terminals on a
-  run's own metal, a wire's pin that is no piece of its run, and a column `over`
-  a transistor's contacts that a strap takes where they are odd in number as
-  placed, as it would rise from a via on the middle one, which its window can't
-  hold; over an even number, it rises from a via of the strap between the middle
-  two.
+  that lands on a rail; a strap that lists a rail between other joins, or alone,
+  so that no end of the rail stands on the one side where its other joins do; a
+  second strap that lands on one end of one rail, whose via would stand where
+  the first's does; a pin between a thing and itself; and a rail's pin between
+  two columns that it doesn't list itself, or that don't both stand beyond one
+  of its ends, as only there is a piece of its metal between them. What needs
+  the placed rows is the expansion's to refuse: a column written between two
+  bands' ends that the rows place the other way, contacts between two columns
+  that the rows place against the written order, a contact of a strap between
+  rows that faces none or two, a landing among terminals on a run's own metal, a
+  wire's pin that is no piece of its run, and a column `over` a transistor's
+  contacts that a strap takes where they are odd in number as placed, as it
+  would rise from a via on the middle one, which its window can't hold; over an
+  even number, it rises from a via of the strap between the middle two.
 - **Symmetry:** a free end has an image; the points that no statement gives an
   image are listed (see
   [The symmetry statements](#the-symmetry-statements-and-their-listed-points)).

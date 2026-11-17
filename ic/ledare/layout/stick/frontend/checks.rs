@@ -642,9 +642,11 @@ impl<'a> Checker<'a> {
     /// at that height, or that isn't above its run's layer; an `over` that
     /// no run places; a column on m1 that lands on a rail; a diode, or a
     /// strap over a transistor's contacts, on another layer than m1; a strap
-    /// on m1 that lands on a rail; a pin between a thing and itself; and a rail's
-    /// pin between two columns that it doesn't list itself, or that don't
-    /// both stand beyond one of its ends.
+    /// on m1 that lands on a rail; a strap that lists a rail alone, or
+    /// between other joins, so that no end of it stands on the side where
+    /// its other joins do; two straps that land on one end of one rail; a pin between a thing and itself; and a rail's pin between two
+    /// columns that it doesn't list itself, or that don't both stand beyond
+    /// one of its ends.
     fn drawable(&mut self) {
         let v = self.v;
         // What joins each column at each line: the via, its layer, and
@@ -659,6 +661,9 @@ impl<'a> Checker<'a> {
                 .any(|&(of, net, gate)| !gate && of == over.of && net == over.net)
         };
         let mut runs: Vec<RunItems> = Vec::new();
+        // The ends of rails that a strap lands on, by the rail and whether
+        // it is the right end.
+        let mut landed: BTreeSet<(Id, bool)> = BTreeSet::new();
         for (i, thing) in v.things.iter().enumerate() {
             match &thing.def {
                 Def::Wire(wire) => {
@@ -759,6 +764,48 @@ impl<'a> Checker<'a> {
                             strap.layer
                         ),
                     );
+                }
+                // A strap lands on a rail's end on the side where its other
+                // joins stand (`Strap::landing_end`): with joins on both
+                // sides, or none, there is no such side. Two straps landing
+                // on one end would put their vias' cuts in one place, which
+                // no diagram needs yet.
+                for (k, join) in strap.joins.iter().flat_map(Item::joins).enumerate() {
+                    let StrapJoin::Rail(rail) = join else {
+                        continue;
+                    };
+                    let Some(end) = strap.landing_end(k) else {
+                        let (listed, fix) = if k == 0 {
+                            ("alone", "list what it joins the rail to")
+                        } else {
+                            (
+                                "between joins written before it and after it",
+                                "list the rail first or last, and write a strap for each side",
+                            )
+                        };
+                        self.fail(
+                            strap.range,
+                            format!(
+                                "this strap lists {} {listed}, but lands on a rail's end on \
+                                 the one side where its other joins stand: {fix}",
+                                self.name(*rail)
+                            ),
+                        );
+                        continue;
+                    };
+                    let right = end == Half::Right;
+                    if !landed.insert((*rail, right)) {
+                        self.fail(
+                            strap.range,
+                            format!(
+                                "this strap lands on {}'s {} end, where another strap lands \
+                                 already, and their vias would stand in one place: list this \
+                                 strap's other joins in that strap",
+                                self.name(*rail),
+                                if right { "right" } else { "left" }
+                            ),
+                        );
+                    }
                 }
                 let items = strap
                     .joins

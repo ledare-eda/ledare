@@ -31,7 +31,9 @@
 //!   column beyond an end reached by its metal 1 taken on from that end
 //!   (`continues`), on to the cell's edge where its `to` says;
 //! - of a strap, its pieces: between things side by side one run, as a
-//!   wire's, which lands on a rail's metal by a via; between things one
+//!   wire's, which lands on a rail's metal by a via, held at the rail's end
+//!   on the side where its other joins stand by a within of the rail's
+//!   object (graph.proto's `Within`); between things one
 //!   above the other one piece for each contact and the one that faces it;
 //!   and of a diode, each contact joined on metal 1 to the gate strap beside
 //!   it, or to a joint, on one bus;
@@ -71,6 +73,7 @@
 //! | A free end, an edge, a rail's end | the wire, column or rail, `.`, its side or edge; a rail's end with `_end` | `outn.top`, `t_in.inn.right`, `ground.left_end` |
 //! | A via or pin where a strap lands on a rail | the strap, `/`, the rail; its pin with `.pin` | `strap.vss.tap3-vss/tap3.pin` |
 //! | A piece | its wire, column, rail or strap, `/`, the parts of its two nodes, `-` between them, in its direction: a contact by its rows' name, a column's join by the column on a run and by the line on a column, an end by its side | `t_tail.tail/pair.tail.sd.1-tail_col`, `tail_col/t_tail-top` |
+//! | A within, of a strap's landing at its rail's end | its label, the end in the diagram's words, `/`, and its via | `right_end(ground)/strap.vss.ground-ground2/ground` |
 //! | An order | its label, the statement that states it or would, as `print` writes it, `/`, and its two items | `left_of(a, b)/a/t-top/b/t-top`, `above(pair, t_tail)/row.pair/t_tail.tail/...` |
 //! | A correspondence | its statement's text as `print` writes it, without its `when`, after its frame's name and `.` where the layout has several frames | `mirror_x(nets = {"inp": "inn"}, columns = {inp_col: inn_col})` |
 //! | A spacing, a width, the same metal | its statement's text as `print` writes it | `spacing(["clk"], ["tail"], times = 3)` |
@@ -93,7 +96,7 @@ use expansion_rust_proto::ledare::stick::{
 use graph_rust_proto::ledare::routing::{
     Export, Graph, Node, Pin, Segment, Via, node, pin, segment,
 };
-use placed_rust_proto::ledare::rows::{Contact, Row, Rows, contact::Kind};
+use placed_rust_proto::ledare::rows::{Contact, Row, Rows, contact::Kind, object::Role};
 use stick_frontend::variant::{
     ColumnsEntry, Def, Edge, Half, Id, Item, Join, Of, Point, Side, Strap, StrapJoin, Variant,
 };
@@ -214,6 +217,7 @@ pub fn expand_freeing(
         paired: BTreeSet::new(),
         join_vias: BTreeMap::new(),
         statement_origins: Vec::new(),
+        withins: Vec::new(),
         free,
         diagnostics: Vec::new(),
     };
@@ -258,6 +262,7 @@ pub fn expand_freeing(
         expander.orders,
         expander.correspondences,
         expander.statement_origins,
+        expander.withins,
         expander.objects,
     ]
     .concat();
@@ -392,6 +397,8 @@ pub(crate) struct Expander<'a> {
     /// The provenance of the spacings, widths and same metals, in the
     /// graph's order.
     statement_origins: Vec<Origin>,
+    /// The provenance of the withins, in the graph's order.
+    withins: Vec<Origin>,
     diagnostics: Vec<Diagnostic>,
 }
 
@@ -652,6 +659,41 @@ impl<'a> Expander<'a> {
             self.fail(range, message);
         }
         found
+    }
+
+    /// The rows' object of `role` of band `band`'s row, a row of
+    /// resistors' for its body: its bound or its tap's rail, selected by
+    /// row and role; its provenance, its band's definition, recorded once,
+    /// in the order first named. A diagnostic at `range` where the rows
+    /// place none, which `by` names.
+    fn row_object(&mut self, band: Id, role: Role, range: Span, by: &str) -> Option<String> {
+        let row = self.lines.band(band);
+        let name = self.variant.thing(row).label.clone().unwrap_or_default();
+        let kind = if role == Role::RAIL { "rail" } else { "bound" };
+        let Some(object) = self.placed.object(&name, role) else {
+            let message = format!(
+                "{} is placed with no {kind}, which {by} names",
+                self.variant.name(row)
+            );
+            self.fail(range, message);
+            return None;
+        };
+        let object = object.name.clone();
+        if !self.objects.iter().any(|o| o.name == object) {
+            let what = format!(
+                "the {kind} of {}, as the rows place it",
+                self.variant.name(row)
+            );
+            let range = self.variant.thing(row).range;
+            self.objects.push(origin(&object, range, what));
+        }
+        Some(object)
+    }
+
+    /// The rows' object of rail `rail`'s metal, `native.<row>.rail`, which
+    /// holds a strap's landing at its end, or a diagnostic at `range`.
+    fn rail_object(&mut self, rail: Id, range: Span) -> Option<String> {
+        self.row_object(rail, Role::RAIL, range, "a strap's landing at its end")
     }
 
     /// The placed rail of rail `rail`, a tap row's or a row of resistors'

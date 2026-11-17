@@ -5256,29 +5256,52 @@ diagram takes on past that end, as the Miller OTA's `ground` runs on m1 to
 from which the wire that continues it starts (graph_rows.rs, `anchors`), and the
 landing's pad and that wire's metal, of one net, are one conductor; the within
 needs no continuation, nor a continuation a within, so the landing and the wire
-never both continue the rail from one point. The expansion is to state it for
-every such landing (proposals/stick_blocks.md, step 8); until it does, the
-landing may stand anywhere along the rail; `finish`, DRC and LVS are no
-different, as an order narrows the lowering's choices and never keeps a layout
-legal ("A diagram's orders narrow the lowering's choices and never keep a layout
-legal, ..."). It narrows them much: a scratch probe that held each landing at
-its rail's end took the current DAC's open order choices on gf180mcuD from 538
-to 186, where the tracks' orders against the straps on their bands' lines take
-them to 393. *Rejected:* the rail's m1 taken on past its end to the landing, as
-a picture's `_beyond` lands a column beyond a row's bracket (it changes the
-drawn cell, and the strap would land beyond the rail, against the format's
-text); orders of the landing's via against what stands near it, a row's bound or
-the rail's straps, which a picture orders it against where it has them (stricter
-than the end that the format says, as for a column within a band's ends);
-`anchors`' hold of a segment that continues a rail (it holds only a segment on
-the rail's own layer, m1, and a probe that held a strap's pin there failed the
-Miller OTA, whose `ground` continues on m1 from that end already); the via's
-point at the end (its pad would overhang the rail, against the pin's window and
-the format's text); the landing beyond every other join of the rail (stricter
-than the end that the format says); within a distance of the end (a number in
-the IR that no client gives); the end exact, off the grid too (no point of the
-solve, which stands on the grid, meets an end that a pad's offset leaves off
-it); stick_format.md's rule loosened.
+never both continue the rail from one point. The expansion states it for every
+such landing (run.rs, `rail_end`), named and labelled, as an order is, by that
+end in the diagram's words and the via, `right_end(ground)/<via>`; without it,
+the landing could stand anywhere along the rail, and `finish`, DRC and LVS would
+be no different, as an order narrows the lowering's choices and never keeps a
+layout legal ("A diagram's orders narrow the lowering's choices and never keep a
+layout legal, ..."). It narrows the solve, but not the orders' completion: a
+scratch probe that held each landing at its rail's end took the current DAC's
+open order choices on gf180mcuD from 538 to 186, before a frame's tracks kept
+their written order strictly, which took them to 167 alone; the within leaves
+them at 167, and at 183 on sky130A, as the passes that find the completion's
+candidates hold a landing's via by its point within the rail, the single-cut
+pass, or by the least that any of its rooms asks, the discovery problem
+(graph_footprints.rs, `withins`), neither at the end. No block's area moved with
+it, and only the Miller OTA's cell. The end is the one on the side where the
+strap's other joins stand, counted among its joins one after another, an empty
+bracket as none (`Strap::landing_end`), which the front end's checks and points
+and the expansion all read, so that none of them can take another end; a rail
+with joins on both sides, or with none, has no such side, and the front end
+refuses it at its place until the format defines one, rather than holding it at
+an end that the format doesn't give, as the symmetry points' convention of its
+left end would. One end of a rail takes one strap: two straps that landed on it
+would put their vias, each flush with the end on m1, and so their cuts, in one
+place, which no diagram needs; so the front end refuses the second at its place,
+as the text alone decides it, where each strap stands in a variant and which end
+it lands on (stick_format.md, "Each variant checks", "Drawing"), until a diagram
+needs it, which then lists the joins of both in one strap. *Rejected for the
+second strap:* the refusal in the expansion (it needs no placed rows, and
+`stick_check` would pass a diagram that the expansion always refuses); the
+second landing held at the end too (the lowering would have to draw two vias of
+one net with their cuts at one place, which no diagram asks and no test of the
+lowering's holds). *Rejected:* the rail's m1 taken on past its end to the
+landing, as a picture's `_beyond` lands a column beyond a row's bracket (it
+changes the drawn cell, and the strap would land beyond the rail, against the
+format's text); orders of the landing's via against what stands near it, a row's
+bound or the rail's straps, which a picture orders it against where it has them
+(stricter than the end that the format says, as for a column within a band's
+ends); `anchors`' hold of a segment that continues a rail (it holds only a
+segment on the rail's own layer, m1, and a probe that held a strap's pin there
+failed the Miller OTA, whose `ground` continues on m1 from that end already);
+the via's point at the end (its pad would overhang the rail, against the pin's
+window and the format's text); the landing beyond every other join of the rail
+(stricter than the end that the format says); within a distance of the end (a
+number in the IR that no client gives); the end exact, off the grid too (no
+point of the solve, which stands on the grid, meets an end that a pad's offset
+leaves off it); stick_format.md's rule loosened.
 
 **The expansion names what it makes of the graph and the statements from the
 diagram's labels, never from a count, lists the graph in the diagram's order,

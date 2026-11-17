@@ -554,39 +554,13 @@ impl<'a> Expander<'a> {
     /// diagnostic at `range` where the rows place none.
     fn obstacle(&mut self, band: Id, item: &Metal, range: Span) -> Option<String> {
         let row = self.lines.band(band);
-        let name = self.variant.thing(row).label.clone().unwrap_or_default();
         let tap = matches!(self.variant.thing(row).def, Def::Rail(_));
         let role = if tap && item.layers.contains("m1") {
             Role::RAIL
         } else {
             Role::BOUND
         };
-        let Some(object) = self.placed.object(&name, role) else {
-            let message = format!(
-                "{} is placed with no {}, which an order names",
-                self.variant.name(row),
-                if role == Role::RAIL { "rail" } else { "bound" }
-            );
-            self.fail(range, message);
-            return None;
-        };
-        let object = object.name.clone();
-        // Its provenance, once: the band's definition.
-        if !self.objects.iter().any(|o| o.name == object) {
-            let what = match role {
-                Role::RAIL => format!(
-                    "the rail of {}, as the rows place it",
-                    self.variant.name(row)
-                ),
-                _ => format!(
-                    "the bound of {}, as the rows place it",
-                    self.variant.name(row)
-                ),
-            };
-            let range = self.variant.thing(row).range;
-            self.objects.push(origin(&object, range, what));
-        }
-        Some(object)
+        self.row_object(band, role, range, "an order")
     }
 
     /// Whether `band`'s rail is taken on to `column` beyond its end, which

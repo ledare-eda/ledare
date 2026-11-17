@@ -1,5 +1,5 @@
 //! An [`Expanded`] as text, one line for each node, segment, access, order,
-//! correspondence and its pairs, spacing, width, same metal, statement,
+//! correspondence and its pairs, spacing, width, same metal, within, statement,
 //! pin's place and name's provenance, and the abutting edges, which the
 //! fixtures' golden file holds
 //! (proposals/stick_blocks.md, "Where the tests go"). Each field is
@@ -12,7 +12,7 @@ use std::fmt::Write;
 
 use expansion_rust_proto::ledare::stick::Expanded;
 use graph_rust_proto::ledare::routing::{
-    correspondence, native_access, node, pin, same_metal, segment, spatial_order,
+    correspondence, native_access, node, pin, same_metal, segment, spatial_order, within,
 };
 use statements_rust_proto::ledare::{Statement, cut_choices, statement, two_cuts};
 use units_rust_proto::ledare::length;
@@ -200,6 +200,22 @@ pub fn describe(expanded: &Expanded, file: &str, text: &str) -> String {
             );
         }
     }
+    if !graph.withins.is_empty() {
+        out.push_str("withins:\n");
+        for w in &graph.withins {
+            let end = match w.end.as_known() {
+                Some(within::End::NEITHER) => "",
+                Some(within::End::LEFT) => ", at its left end",
+                Some(within::End::RIGHT) => ", at its right end",
+                _ => ", at an unspecified end",
+            };
+            let _ = write!(out, "  {}: {} within {}{end}", w.name, w.item, w.object);
+            if !w.layers.is_empty() {
+                let _ = write!(out, " on {}", w.layers.join(", "));
+            }
+            let _ = writeln!(out, ", labelled {}", w.label);
+        }
+    }
     if !expanded.statements.is_empty() {
         out.push_str("statements:\n");
         for st in &expanded.statements {
@@ -319,9 +335,11 @@ pub fn statement_text(st: &Statement) -> String {
 /// correspondence's pair names that no node has, an export of what is no
 /// segment or pin, an order's item that is no node or segment and has no
 /// provenance, as a rows' object that an order names has, an order of fewer
-/// than two items, a name that two nodes, segments, accesses, orders,
-/// correspondences, spacings, widths or same metals share, and a name of
-/// the graph without its provenance, or with two.
+/// than two items, a within without a name, of what is no via or segment,
+/// or of an object without provenance, a name that two nodes, segments,
+/// accesses, orders, correspondences, spacings, widths, same metals or
+/// withins share, and a name of the graph without its provenance, or with
+/// two.
 pub fn problems(expanded: &Expanded) -> Vec<String> {
     let graph = expanded.graph.as_option().cloned().unwrap_or_default();
     let nodes: Vec<&str> = graph
@@ -397,6 +415,35 @@ pub fn problems(expanded: &Expanded) -> Vec<String> {
             }
         }
     }
+    // A within holds a via or a segment within a rows' object, which its
+    // provenance traces.
+    let vias: BTreeSet<&str> = graph
+        .nodes
+        .iter()
+        .filter_map(|n| match &n.kind {
+            Some(node::Kind::Via(v)) => Some(v.name.as_str()),
+            _ => None,
+        })
+        .collect();
+    for w in &graph.withins {
+        if w.name.is_empty() {
+            found.push(format!("a within of {:?} has no name", w.item));
+        }
+        if !vias.contains(w.item.as_str()) && !segments.contains(w.item.as_str()) {
+            found.push(format!(
+                "{} holds {:?}, which no via or segment is",
+                w.name, w.item
+            ));
+        }
+        if traced.contains(w.object.as_str()) {
+            objects.insert(w.object.as_str());
+        } else {
+            found.push(format!(
+                "{} names {:?}, which no object is",
+                w.name, w.object
+            ));
+        }
+    }
     let pins: BTreeSet<&str> = graph
         .nodes
         .iter()
@@ -423,6 +470,7 @@ pub fn problems(expanded: &Expanded) -> Vec<String> {
         .chain(graph.spacings.iter().map(|s| s.name.as_str()))
         .chain(graph.widths.iter().map(|w| w.name.as_str()))
         .chain(graph.same_metals.iter().map(|m| m.name.as_str()))
+        .chain(graph.withins.iter().map(|w| w.name.as_str()))
         .chain(objects.iter().copied())
         .collect();
     let mut seen: BTreeSet<&str> = BTreeSet::new();

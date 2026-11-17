@@ -666,6 +666,18 @@ spacings.stk:25:9: "vss" shields "outn", within room for another wire of it, whi
         spacing(["outn"], ["vss"], times = 2),
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+== strap_ends.stk
+passes on: 
+strap_ends.stk:21:17: this strap lands on `ground`'s right end, where another strap lands already, and their vias would stand in one place: list this strap's other joins in that strap (in gf180mcuD, sky130A)
+                strap("vss", ground, c, layer = "m2"),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+strap_ends.stk:22:17: this strap lists `top` between joins written before it and after it, but lands on a rail's end on the one side where its other joins stand: list the rail first or last, and write a strap for each side (in gf180mcuD, sky130A)
+                strap("vdd", vdd_a, top, vdd_b, layer = "m2"),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+strap_ends.stk:23:17: this strap lists `top` alone, but lands on a rail's end on the one side where its other joins stand: list what it joins the rail to (in gf180mcuD, sky130A)
+                strap("vdd", top, layer = "m2"),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
 == symmetry.stk
 passes on: 
 symmetry.stk:15:55: the free end of a wire on "inp" on `t_high` has no image under a symmetry statement, where a free end, which has no place of its own, needs one (in gf180mcuD, sky130A)
