@@ -47,6 +47,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+import psutil
 from google.protobuf import text_format
 from google.protobuf.message import Message
 from python.runfiles import runfiles
@@ -1474,12 +1475,14 @@ _SIMULATION_GB = 0.5
 
 def default_jobs(variants: int, workers: int) -> int:
     """How many variants to check at once: as many as the CPUs allow, if
-    their simulations fit in three quarters of the available memory."""
+    their simulations fit in three quarters of the available memory.
+    If the OS cannot report available memory, check one variant at a time.
+    """
     cpus = os.cpu_count() or 1
-    available_gb = 0.0
-    for line in Path("/proc/meminfo").read_text().splitlines():
-        if line.startswith("MemAvailable:"):
-            available_gb = int(line.split()[1]) / 2**20
+    try:
+        available_gb = psutil.virtual_memory().available / 2**30
+    except (OSError, psutil.Error, NotImplementedError):
+        return 1
     per_job_gb = _WORKER_GB + workers * _SIMULATION_GB
     by_memory = int(0.75 * available_gb / per_job_gb)
     return max(1, min(variants, cpus // workers, by_memory))

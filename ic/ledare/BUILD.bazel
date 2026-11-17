@@ -411,6 +411,7 @@ py_test(
     deps = [
         ":threads",
         "@pypi//numpy",
+        "@pypi//psutil",
         "@pypi//scipy",
     ],
 )

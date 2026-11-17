@@ -11,6 +11,8 @@ import sys
 import unittest
 from collections.abc import Sequence
 
+import psutil
+
 from ic.ledare import threads
 
 
@@ -25,7 +27,7 @@ def main(argv: Sequence[str]) -> int:
     a = numpy.ones((400, 400))
     scipy.linalg.lu_factor(a @ a + numpy.eye(400))
     caps = {name: os.environ.get(name) for name in threads.CAPS}
-    count = len(os.listdir("/proc/self/task"))
+    count = psutil.Process().num_threads()
     print(json.dumps({"argv": list(argv), "caps": caps, "threads": count}))
     return 3
 

@@ -205,6 +205,14 @@ crate.spec(
     version = "0.11.1",
 )
 
+# POSIX lifecycle assertions in the solver kernel's tests only. Keep the
+# already locked version; no additional library enters the solver binary.
+crate.spec(
+    default_features = False,
+    package = "libc",
+    version = "=0.2.191",
+)
+
 # Arbitrary precision, for the lowering's values that no fixed width bounds
 # (proposals/done/lowering_in_rust.md, "Exactness"): the metric's exact
 # algebra, whose certificates' factors grow with their rows' count.

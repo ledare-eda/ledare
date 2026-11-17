@@ -43,6 +43,8 @@ cc_binary(
     target_compatible_with = NATIVE,
     deps = [
         "@abseil-cpp//absl/container:flat_hash_set",
+        "@abseil-cpp//absl/status",
+        "@abseil-cpp//absl/status:statusor",
         "@googletest//:gtest_main",
         "@or-tools//ortools/sat:cp_model_cc_proto",
         "@or-tools//ortools/sat:cp_model_solver",

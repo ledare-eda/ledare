@@ -1170,26 +1170,30 @@ share `_pool` with the symmetry test's, which has no report).
 counts an action or test as one CPU, so a tool that spreads over the machine in
 each of its concurrent actions oversubscribes it. Tests get `LEDARE_WORKERS=1`
 and one BLAS/OpenMP thread (`OMP_NUM_THREADS`, `OPENBLAS_NUM_THREADS`,
-`MKL_NUM_THREADS`) from .bazelrc; simulation, planning and report actions
-reserve `cpu: 1` with the same environment (single_cpu.bzl, simulation.bzl,
-report.bzl, and the layout checks' reports in layout.bzl and ledare.bzl); ty
-runs with `TY_MAX_PARALLELISM=1`, the Ruff launchers set `RAYON_NUM_THREADS=1`,
-rustc gets `codegen_units=1`, LLD `--threads=1` in the target and exec
-configurations, and the Rust tests, the schematic parser's, the merge tool's and
-the solver kernel's, `--test-threads=1`. A new action, test or tool is capped
-alike, and a test that needs more declares it with `parallel_py_test` (next
-entry). The sweep's program, which runs outside Bazel's scheduler with the
-environment that `bazel run` gives it, holds BLAS and OpenMP to one thread
-itself: its main module, ic/ledare/sweep/main.py, sets their variables and only
-then imports the sweep (`threads.run`), as the libraries read them when they
-load, and its worker processes, which it forks, inherit them; without, a folded
-cascode sweep's workers took 47 to 78 threads each in numpy's and scipy's
-libraries, at a load of 62 to 68 on a shared machine (2026-10-31). *Rejected:*
-tools' default thread counts (each would claim the whole machine); larger test
-sizes or timeouts to absorb oversubscription (they don't fix the accounting);
-the sweep's variables in its binary's `env` (they hold `bazel run` alone, not
-the binary run from `bazel-bin`); set in sweep.py's `main` (numpy has loaded by
-then, with its threads).
+`MKL_NUM_THREADS`, `VECLIB_MAXIMUM_THREADS`) from .bazelrc; simulation, planning
+and report actions reserve `cpu: 1` with the same environment. Serial Starlark
+actions and profiling binaries share `SINGLE_CPU_ENV` from single_cpu.bzl,
+including the solver actions, so a backend's cap cannot drift between callers.
+The test settings in .bazelrc and runtime `threads.CAPS` repeat the caps because
+neither can load Starlark. `VECLIB_MAXIMUM_THREADS` holds Accelerate's BLAS,
+which SciPy's macOS 14+ wheels use. ty runs with `TY_MAX_PARALLELISM=1`, the
+Ruff launchers set `RAYON_NUM_THREADS=1`, rustc gets `codegen_units=1`, LLD
+`--threads=1` in the target and exec configurations, and the Rust tests, the
+schematic parser's, the merge tool's and the solver kernel's,
+`--test-threads=1`. A new action, test or tool is capped alike, and a test that
+needs more declares it with `parallel_py_test` (next entry). The sweep's
+program, which runs outside Bazel's scheduler with the environment that
+`bazel run` gives it, holds BLAS and OpenMP to one thread itself: its main
+module, ic/ledare/sweep/main.py, sets their variables and only then imports the
+sweep (`threads.run`), as the libraries read them when they load, and its worker
+processes, which it forks, inherit them; without, a folded cascode sweep's
+workers took 47 to 78 threads each in numpy's and scipy's libraries, at a load
+of 62 to 68 on a shared machine (2026-10-31). *Rejected:* tools' default thread
+counts (each would claim the whole machine); larger test sizes or timeouts to
+absorb oversubscription (they don't fix the accounting); the sweep's variables
+in its binary's `env` (they hold `bazel run` alone, not the binary run from
+`bazel-bin`); set in sweep.py's `main` (numpy has loaded by then, with its
+threads).
 
 **In-process worker pools share a bounded CPU budget.**
 `parallel_py_test(workers=N)` sets both `LEDARE_WORKERS=N` and the shard's CPU

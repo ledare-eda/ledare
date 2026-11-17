@@ -25,6 +25,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":solver",
+    deps = ["@crates//:libc"],
 )
 
 # The solver kernel, which every solver action runs alone

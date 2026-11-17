@@ -5,13 +5,13 @@ load("@rules_python//python:py_test.bzl", "py_test")
 load("//ic/ledare:block_info_test.bzl", "block_info_test")
 load("//ic/ledare:layout_check_test.bzl", "check_arguments_test", "gds_test", "layout_action_test")
 load("//ic/ledare:ledare.bzl", "ledare_block", "ledare_variant", "rules_for_tests", "simulation_schedule")
+load("//ic/ledare:single_cpu.bzl", "SINGLE_CPU_ENV")
 load("//ic/ledare:spec_check_test.bzl", "spec_report_test", "spec_simulations_test")
 load("//ic/ledare/layout:layout.bzl", "block_layout", "layout_gds")
 load("//ic/ledare/spec:simulation.bzl", "spec_simulations", "symmetry_simulations")
 load("//ic/ledare/tables:tables.bzl", "rendered_table_test")
 load(":known_failure_test.bzl", "fails_to_build_test", "violations")
 
-# What holds a Ledare action to one CPU (ic/ledare/single_cpu.bzl).
 # The mismatched block's M1 and M2, of one finger, mirror images, their
 # sources on their bodies at their row's outer ends, which no tap butts: a
 # fixture whose subject isn't the butted taps (gf180mcuD's LU.8,
@@ -131,13 +131,6 @@ _SINGLE_CUT_DECLINES = {
             },
         }},
     },
-}
-
-_ONE_CPU = {
-    "LEDARE_WORKERS": "1",
-    "MKL_NUM_THREADS": "1",
-    "OMP_NUM_THREADS": "1",
-    "OPENBLAS_NUM_THREADS": "1",
 }
 
 # Why a test block's electromigration and voltage tests check nothing: its
@@ -760,7 +753,7 @@ layout_action_test(
         "drc-report",
         "--pdk=gf180mcuD",
     ],
-    environment = _ONE_CPU | {"PATH": "/bin:/usr/bin:/usr/local/bin"},
+    environment = SINGLE_CPU_ENV | {"PATH": "/bin:/usr/bin:/usr/local/bin"},
     executable = "ic/ledare/signoff/drc/drc",
     inputs = {
         "--cells": "ic/ledare/known_failure_test/unfinished_gf180mcuD_cells.binpb",
@@ -992,7 +985,7 @@ layout_action_test(
         "--generator=ic.ledare.known_failure_test.mismatched:mismatched",
         "--spec=ic.ledare.known_failure_test.mismatched_spec:MismatchedSpec",
     ],
-    environment = _ONE_CPU,
+    environment = SINGLE_CPU_ENV,
     executable = "ic/ledare/known_failure_test/mismatched_gf180mcuD_symmetry_plan_tool",
     files = [
         "--simulation-mismatch-results=ic/ledare/known_failure_test/mismatched_gf180mcuD_symmetry_simulations/mismatch_results_0",
@@ -1034,7 +1027,7 @@ layout_action_test(
         "--layout=ic.ledare.known_failure_test.mismatched:mismatched_layout",
         "--pdk=gf180mcuD",
     ],
-    environment = _ONE_CPU,
+    environment = SINGLE_CPU_ENV,
     executable = "ic/ledare/known_failure_test/mismatched_gf180mcuD_matching_tool",
     files = ["--tested=ic.ledare.known_failure_test.mismatched:mismatched_layout|ic/ledare/known_failure_test/mismatched_gf180mcuD_parameters.txtpb"],
     inputs = {
@@ -1109,7 +1102,7 @@ layout_action_test(
         "--generator=ic.ledare.known_failure_test.mismatched:mismatched",
         "--spec=ic.ledare.known_failure_test.mismatched_spec:MismatchedSpec",
     ],
-    environment = _ONE_CPU,
+    environment = SINGLE_CPU_ENV,
     executable = "ic/ledare/known_failure_test/mismatched_gf180mcuD_electromigration_plan_tool",
     files = [
         "--simulation-mismatch-results=ic/ledare/known_failure_test/mismatched_gf180mcuD_electromigration_simulations/mismatch_results_0",
@@ -1159,7 +1152,7 @@ layout_action_test(
         "--generator=ic.ledare.known_failure_test.mismatched:mismatched",
         "--spec=ic.ledare.known_failure_test.mismatched_spec:MismatchedSpec",
     ],
-    environment = _ONE_CPU,
+    environment = SINGLE_CPU_ENV,
     executable = "ic/ledare/known_failure_test/mismatched_gf180mcuD_voltages_tool",
     files = [
         "--simulation-mismatch-results=ic/ledare/known_failure_test/mismatched_gf180mcuD_electromigration_simulations/mismatch_results_0",
@@ -1251,7 +1244,7 @@ layout_action_test(
         "--generator=ic.ledare.known_failure_test.mismatched:mismatched",
         "--spec=ic.ledare.known_failure_test.mismatched_spec:MismatchedSpec",
     ],
-    environment = _ONE_CPU,
+    environment = SINGLE_CPU_ENV,
     executable = "ic/ledare/known_failure_test/mismatched_gf180mcuD_resistor_currents_tool",
     files = [
         "--simulation-mismatch-results=ic/ledare/known_failure_test/mismatched_gf180mcuD_electromigration_simulations/mismatch_results_0",
@@ -1283,7 +1276,7 @@ layout_action_test(
         "--generator=ic.ledare.known_failure_test.mismatched:mismatched",
         "--spec=ic.ledare.known_failure_test.mismatched_spec:MismatchedSpec",
     ],
-    environment = _ONE_CPU,
+    environment = SINGLE_CPU_ENV,
     executable = "ic/ledare/known_failure_test/mismatched_gf180mcuD_high_voltage_wells_tool",
     files = [
         "--simulation-mismatch-results=ic/ledare/known_failure_test/mismatched_gf180mcuD_electromigration_simulations/mismatch_results_0",
@@ -1475,7 +1468,7 @@ layout_action_test(
         "--generator=ic.ledare.known_failure_test.mismatched:mismatched",
         "--spec=ic.ledare.known_failure_test.mismatched_spec:MismatchedSpec",
     ],
-    environment = _ONE_CPU,
+    environment = SINGLE_CPU_ENV,
     executable = "ic/ledare/known_failure_test/mismatched_gf180mcuD_electromigration_plan_tool",
     files = [
         "--simulation-mismatch-results=ic/ledare/known_failure_test/mismatched_gf180mcuD_electromigration_simulations/mismatch_results_0",
@@ -1568,7 +1561,7 @@ layout_action_test(
         "--generator=ic.ledare.known_failure_test.mismatched_parent:mismatched_parent",
         "--spec=ic.ledare.known_failure_test.mismatched_parent_spec:MismatchedParentSpec",
     ],
-    environment = _ONE_CPU,
+    environment = SINGLE_CPU_ENV,
     executable = "ic/ledare/known_failure_test/mismatched_parent_gf180mcuD_electromigration_plan_tool",
     files = ["--child=mismatched|//ic/ledare/known_failure_test:mismatched|ic.ledare.known_failure_test.mismatched:mismatched|ic/ledare/known_failure_test/mismatched_gf180mcuD_parameters.txtpb"],
     inputs = {
@@ -1597,7 +1590,7 @@ layout_action_test(
         "--pdk=gf180mcuD",
         "--other=//ic/ledare/known_failure_test:mismatched|ic.ledare.known_failure_test.mismatched:mismatched|ic.ledare.known_failure_test.mismatched,ic.ledare.known_failure_test.mismatched_spec",
     ],
-    environment = _ONE_CPU,
+    environment = SINGLE_CPU_ENV,
     executable = "ic/ledare/known_failure_test/mismatched_parent_gf180mcuD_matching_tool",
     # The placed block as its own test draws it, and the parent itself.
     files = [

@@ -1639,6 +1639,15 @@ figure would rerun every planning action).
 
 ## Tools
 
+**Python tooling reads available memory and native thread counts through pinned
+psutil.** The sweep's default jobs fit three quarters of its available-memory
+estimate, falling back to one job if it cannot read it; the BLAS cap's test
+counts all the process's OS threads, including the libraries'. Both APIs work on
+Linux and macOS. *Rejected:* total memory (ignores other uses of RAM),
+`threading.active_count` (misses BLAS threads), `/proc` alone (Linux only), and
+handwritten bindings to Darwin's structures (duplicates psutil's maintained
+native implementation for two callers).
+
 **Authored Markdown is formatted by pinned mdformat with its GFM extension and
 80-column prose wrapping, through `//:format` and `//:format.check`.** The
 formatter understands paragraphs, lists, tables, links and code blocks, so

@@ -1,5 +1,5 @@
 {
-  "checksum": "328aa686af8e6fc3a7a0872e0d6a7a647b42a180d9c91cab214cbc183798dfd5",
+  "checksum": "55c1cb2e73e2a0d1774e07363d6095e5844907d9a4a136fa772f3437a1cfb0c7",
   "crates": {
     "aho-corasick 1.1.5": {
       "name": "aho-corasick",
@@ -1226,6 +1226,10 @@
             {
               "id": "buffa-descriptor 0.9.2",
               "target": "buffa_descriptor"
+            },
+            {
+              "id": "libc 0.2.191",
+              "target": "libc"
             },
             {
               "id": "num-bigint 0.4.8",
@@ -5252,6 +5256,7 @@
     "buffa 0.9.2",
     "buffa-codegen 0.9.2",
     "buffa-descriptor 0.9.2",
+    "libc 0.2.191",
     "num-bigint 0.4.8",
     "num-integer 0.1.47",
     "num-rational 0.4.2",

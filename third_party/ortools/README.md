@@ -110,11 +110,27 @@ holds the three rows, with one worker and otherwise CP-SAT's defaults but its
 random orders (in a test, where TEST_TMPDIR is set, CP-SAT turns them on, and
 under them the pin's search took its 10 units on these rows in one run of ten),
 and case 2643's first solve, seven rows that hold them among others, with the
-metric solve's parameters, each in a child process whose address space may grow
-by a gibibyte at most: 1506bf8c8 runs out of it in 3 s on each, and the pin
-solves each in tens of milliseconds, the fork's included. `reproducers_test`
+metric solve's parameters, each in a child process whose address space on Linux
+may grow by a gibibyte at most: 1506bf8c8 runs out of it in 3 s on each, and the
+pin solves each in tens of milliseconds, the fork's included. `reproducers_test`
 (`LevelZeroPropagationThatCreepsEnds`) holds the metric solve's first solve of
 the three rows.
+
+The guard checks `getrlimit` and `setrlimit` on Linux. On both Linux and macOS,
+the parent also checks resident growth every 5 ms, killing and reaping a child
+that exceeds a gibibyte of growth or a 30 s wall deadline, or whose memory it
+cannot read. Linux reads `statm`; macOS reads `proc_pidinfo`'s
+[`proc_taskinfo`](https://github.com/apple-oss-distributions/xnu/blob/xnu-10063.121.3/bsd/sys/proc_info.h),
+whose resident size is in bytes. This is a sampled safety guard against the
+creep, with possible overshoot between samples, rather than an exact allocation
+cap on macOS: Darwin's implementation has changed, from
+[`setrlimit` without an `RLIMIT_AS` case](https://github.com/apple-oss-distributions/xnu/blob/xnu-4570.71.2/bsd/kern/kern_resource.c)
+to
+[one that sets the Mach VM map's limit](https://github.com/apple-oss-distributions/xnu/blob/xnu-10063.121.3/bsd/kern/kern_resource.c).
+Resident growth also excludes the large virtual reservations of macOS's
+allocator. The guard's tests exercise resident exhaustion with the address-space
+limit off, unreadable memory, exit status and the wall deadline; the solve still
+has to prove infeasibility within one deterministic unit on both platforms.
 
 ## A narrowing's search that descends a level per value
 

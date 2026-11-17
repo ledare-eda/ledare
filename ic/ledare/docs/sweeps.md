@@ -286,17 +286,18 @@ bazel run //<package>:<block>_sweep -- <sweep file> [--tests T,...] [--out DIR] 
   variant simulates `--workers` conditions at a time (default 4). Layout
   consistency is checked within each variant's hierarchy, so a worker may check
   different layouts of the same circuit in separate variants. By default
-  `--jobs` is as many as the CPUs and the available memory allow: an ngspice
-  session with SKY130's models takes about 0.8 GB. If a worker process dies
-  (usually for lack of memory), its variant reports it; lower `--jobs` or
-  `--workers`. Nested condition and sample evaluations share the worker limit,
-  including concurrent LVS and extraction when at least two workers are
-  available. A sweep runs outside Bazel's action scheduler: Bazel's `--jobs` and
-  `--local_resources` do not limit the binary after `bazel run` launches it. On
-  a busy machine, pass the sweep `--jobs=1 --workers=1` explicitly. The sweep
-  holds BLAS and OpenMP to one thread in each of its processes
-  (ic/ledare/threads.py), as Bazel holds a test, so that numpy and scipy start
-  no threads beyond its jobs and workers.
+  `--jobs` is as many as the CPUs and three quarters of the available memory
+  allow, using psutil's available-memory estimate on Linux and macOS (one job if
+  the OS cannot report it): an ngspice session with SKY130's models takes about
+  0.8 GB. If a worker process dies (usually for lack of memory), its variant
+  reports it; lower `--jobs` or `--workers`. Nested condition and sample
+  evaluations share the worker limit, including concurrent LVS and extraction
+  when at least two workers are available. A sweep runs outside Bazel's action
+  scheduler: Bazel's `--jobs` and `--local_resources` do not limit the binary
+  after `bazel run` launches it. On a busy machine, pass the sweep
+  `--jobs=1 --workers=1` explicitly. The sweep holds BLAS and OpenMP to one
+  thread in each of its processes (ic/ledare/threads.py), as Bazel holds a test,
+  so that numpy and scipy start no threads beyond its jobs and workers.
 - Results go to `--out`, by default `scratch/sweeps/<block>_<sweep file name>/`
   in the workspace. The report there is rewritten as each variant finishes, so a
   long sweep's results can be read before it ends.
