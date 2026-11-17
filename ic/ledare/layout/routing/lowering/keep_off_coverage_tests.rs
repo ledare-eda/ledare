@@ -662,6 +662,450 @@ fn an_edge_off_the_grid_is_refused_before_a_crossings_depth_past_64_bits() {
     );
 }
 
+/// An m2 column 2 * `half` nm wide at p.x, from y = -500 to `top`.
+fn column_at_p(half: i128, top: i64) -> Footprint {
+    footprint(
+        "col",
+        "m2",
+        [Expr::new("p.x", -half), Expr::new("p.x", half)],
+        [fixed(-500), fixed(top)],
+    )
+}
+
+/// An m1 track 200 nm tall at q.y, from x = -500 to 1200: over all of a
+/// gate at x = 0 to 500 and the first 200 nm of one at 1000 to 1500.
+fn track_at_q() -> Footprint {
+    footprint(
+        "trk",
+        "m1",
+        [fixed(-500), fixed(1200)],
+        [Expr::new("q.y", -100), Expr::new("q.y", 100)],
+    )
+}
+
+/// `shape` over `channels`, M1's and M2's, under the equal coverage of
+/// `equal_request`'s statement "e": the constraints, its `variable` from
+/// `range` where one is given, minimised, and what `kept_off` gives, the
+/// shapes moved with `row` and `frame` where given, and `pinned` pinned.
+fn equally_covered(
+    channels: [Rect; 2],
+    shape: &Footprint,
+    variable: &str,
+    range: Option<(i64, i64)>,
+    row: Option<i64>,
+    frame: Option<i64>,
+    pinned: &[(&str, i64)],
+) -> (Constraints<metric::Native>, Result<KeptOff, Error>) {
+    let req = equal_request(Coverage::EQUAL);
+    let mut c = Constraints::new(5, pinned, metric::Native);
+    if let Some((low, high)) = range {
+        between(&mut c, variable, low, high);
+    }
+    c.ties.push(variable.into());
+    let kept = keep_moved(
+        &req,
+        &mut c,
+        channels,
+        std::slice::from_ref(shape),
+        row,
+        frame,
+    );
+    (c, kept)
+}
+
+/// Whether `drawn` covers `channels` within the matching test's 1 % of each
+/// other's share of its area, exactly: |o1 / a1 - o2 / a2| <= 1 / 100,
+/// that is |o1 * a2 - o2 * a1| * 100 <= a1 * a2, in integers.
+fn shares_within(channels: [Rect; 2], drawn: Rect) -> bool {
+    let area = |r: Rect| overlap(r, r);
+    let (a1, a2) = (area(channels[0]), area(channels[1]));
+    let (o1, o2) = (overlap(channels[0], drawn), overlap(channels[1], drawn));
+    (o1 * a2 - o2 * a1).abs() * 100 <= a1 * a2
+}
+
+#[test]
+fn equal_coverage_refuses_a_gate_edge_off_the_grid_that_its_crossing_may_stand_across() {
+    // Equal coverage of M1 and M2, both y = 0 to 1000, M2 at x = 1000 to
+    // 1500, and an m2 column 200 nm wide at p.x across their band, which
+    // the solve places along x, between the points where its edges, p.x -
+    // 100 and p.x + 100, meet the gates' (`crossing_points`). It stands
+    // across a gate's edge at x = e where p.x - 100 < e < p.x + 100.
+    let m2 = Rect::new(1000, 0, 1500, 1000);
+    let column = column_at_p(100, 1500);
+    let kept = |m1: Rect, low: i64, high: i64| {
+        equally_covered([m1, m2], &column, "p.x", Some((low, high)), None, None, &[])
+    };
+    let left_off = "e: col (m2, x) over M1's gate at x = 0.001 to 0.502 um: the edge at x = 0.001 um, off the 5 nm grid on which the solve holds how deep the routing crosses it";
+    // M1 at x = 1 to 502, 0 <= p.x <= 2000: the column stands across M1's
+    // left edge for p.x from 0 to 100, off the grid: refused at it, the
+    // first edge of the first gate along x.
+    assert_eq!(
+        refused_text(kept(Rect::new(1, 0, 502, 1000), 0, 2000).1),
+        left_off
+    );
+    // M1 at x = 0 to 501: its left edge on the grid, its right edge off it,
+    // which the column stands across for p.x from 405 to 600: refused
+    // there, as an edge that it leaves is one that it crosses.
+    assert_eq!(
+        refused_text(kept(Rect::new(0, 0, 501, 1000), 0, 2000).1),
+        "e: col (m2, x) over M1's gate at x = 0 to 0.501 um: the edge at x = 0.501 um, off the 5 nm grid on which the solve holds how deep the routing crosses it"
+    );
+    // M1 at x = 1 to 502, 0 <= p.x <= 50: the column stands over M1's left
+    // edge wherever it stands (p.x - 100 <= -50 < 1 < 100 <= p.x + 100),
+    // though none of its edges meets it there, and covers 99 + p.x nm of
+    // M1's width, of which the edge's place is a term: refused at it. The
+    // right edge, from p.x = 402 on, it never reaches.
+    assert_eq!(
+        refused_text(kept(Rect::new(1, 0, 502, 1000), 0, 50).1),
+        left_off
+    );
+    // M1 at x = 0 to 500, on the grid: each member's 1 % is 5,000 nm2, 5
+    // nm of the column's 1,000 nm height. The places within it of each
+    // other, enumerated: the column over at most 5 nm of one gate's width
+    // and none of the other's, from p.x = 595, 5 nm into M1, to 905, 5 nm
+    // into M2, and from 1595, 5 nm into M2's right.
+    let m1 = Rect::new(0, 0, 500, 1000);
+    let legal: Vec<i64> = (0..=2000)
+        .step_by(5)
+        .filter(|&x| shares_within([m1, m2], Rect::new(x - 100, -500, x + 100, 1500)))
+        .collect();
+    assert_eq!(
+        legal,
+        (595..=905)
+            .step_by(5)
+            .chain((1595..=2000).step_by(5))
+            .collect::<Vec<_>>()
+    );
+    // Accepted, the solve stands it at the least, where it covers M1 by
+    // exactly its 1 %: shares held strictly within it would stand it at 600.
+    let (mut c, found) = kept(m1, 0, 2000);
+    found.unwrap();
+    let at = solved(&mut c);
+    assert_eq!(at["p.x"], 595);
+    let drawn = column.shape(&at).unwrap().rect;
+    assert_eq!((overlap(m1, drawn), overlap(m2, drawn)), (5 * 1000, 0));
+}
+
+#[test]
+fn an_edge_off_the_grid_is_refused_before_a_place_narrower_than_the_grid() {
+    // M1 at x = 0 to 500 and M2 at 1102 to 1602, y = 0 to 1000, and a
+    // column 600 nm wide at p.x, 0 <= p.x <= 2000: M1's right edge meets
+    // the column's left edge at p.x = 500 + 300 = 800, M2's left edge its
+    // right edge at 1102 - 300 = 802, a place 2 nm wide, less than a grid
+    // step, which `places_stated` refuses. The edge at 1102, off the grid,
+    // is refused first, the first off it of the gates' edges along x.
+    let (_, found) = equally_covered(
+        [Rect::new(0, 0, 500, 1000), Rect::new(1102, 0, 1602, 1000)],
+        &column_at_p(300, 1500),
+        "p.x",
+        Some((0, 2000)),
+        None,
+        None,
+        &[],
+    );
+    assert_eq!(
+        refused_text(found),
+        "e: col (m2, x) over M2's gate at x = 1.102 to 1.602 um: the edge at x = 1.102 um, off the 5 nm grid on which the solve holds how deep the routing crosses it"
+    );
+}
+
+#[test]
+fn an_edge_off_the_grid_is_refused_before_a_row_pinned_off_the_grid() {
+    // A track along the band of a row pinned at y = 1, its gates at y = 1
+    // to 1001, so their bottom and top 0 and 1000 nm from the row, at y = 1
+    // and 1001 as placed, off the grid. Nothing bounds q.y, so its least is
+    // the solve's reach below the row, q.y = 1 - reach, off the grid, which
+    // `relative` refuses as the row pinned off it. The edge is refused
+    // first, named as placed, at M1's gate, the first that the track
+    // covers. (With the gates at y = 0 to 1000, on the grid as placed,
+    // `a_track_relative_to_a_pinned_row_requires_an_integral_grid_offset`
+    // meets the row's refusal.)
+    let (_, found) = equally_covered(
+        [Rect::new(0, 1, 500, 1001), Rect::new(1000, 1, 1500, 1001)],
+        &track_at_q(),
+        "q.y",
+        None,
+        Some(1),
+        None,
+        &[("$row.r", 1)],
+    );
+    assert_eq!(
+        refused_text(found),
+        "e: trk (m1, x) over M1's gate at x = 0 to 0.5 um: the edge at y = 0.001 um, off the 5 nm grid on which the solve holds how deep the routing crosses it"
+    );
+}
+
+#[test]
+fn equal_coverage_accepts_gate_edges_off_the_grid_that_its_crossing_never_stands_across() {
+    // M1 at x = 0 to 500 and M2 at 1001 to 1501, both y = 0 to 1000, M2's
+    // x edges off the grid, and the column held to 0 <= p.x <= 700, so its
+    // right edge, at 800 at most, never reaches M2. M2's share is 0
+    // wherever it stands, so M1's is within 1 %, at most 5 nm of the
+    // column's 1,000 nm height: from p.x - 100 = 495 on, enumerated.
+    let channels = [Rect::new(0, 0, 500, 1000), Rect::new(1001, 0, 1501, 1000)];
+    let column = column_at_p(100, 1500);
+    let legal: Vec<i64> = (0..=700)
+        .step_by(5)
+        .filter(|&x| shares_within(channels, Rect::new(x - 100, -500, x + 100, 1500)))
+        .collect();
+    assert_eq!(legal, (595..=700).step_by(5).collect::<Vec<_>>());
+    let (mut c, found) = equally_covered(channels, &column, "p.x", Some((0, 700)), None, None, &[]);
+    found.unwrap();
+    let at = solved(&mut c);
+    assert_eq!(at["p.x"], 595);
+    let drawn = column.shape(&at).unwrap().rect;
+    assert_eq!(
+        (overlap(channels[0], drawn), overlap(channels[1], drawn)),
+        (5 * 1000, 0)
+    );
+    // The gates at y = 0 to 1001, their tops off the grid, and the column
+    // ending at y = 600 inside their band, 0 <= p.x <= 2000: it crosses
+    // their x edges, on the grid, and never reaches their tops, across the
+    // axis on which it stands. Each member's 1 % is 5,005 nm2, 8.34 nm of
+    // the column's 600 nm over the band: the places enumerated are those
+    // over at most 5 nm of one gate's width and none of the other's, from
+    // p.x = 595 to 905 and from 1595, as on the grid above.
+    let channels = [Rect::new(0, 0, 500, 1001), Rect::new(1000, 0, 1500, 1001)];
+    let column = column_at_p(100, 600);
+    let legal: Vec<i64> = (0..=2000)
+        .step_by(5)
+        .filter(|&x| shares_within(channels, Rect::new(x - 100, -500, x + 100, 600)))
+        .collect();
+    assert_eq!(
+        legal,
+        (595..=905)
+            .step_by(5)
+            .chain((1595..=2000).step_by(5))
+            .collect::<Vec<_>>()
+    );
+    let (mut c, found) =
+        equally_covered(channels, &column, "p.x", Some((0, 2000)), None, None, &[]);
+    found.unwrap();
+    let at = solved(&mut c);
+    assert_eq!(at["p.x"], 595);
+    let drawn = column.shape(&at).unwrap().rect;
+    assert_eq!(
+        (overlap(channels[0], drawn), overlap(channels[1], drawn)),
+        (5 * 600, 0)
+    );
+}
+
+/// `shape` over `channels` under `equally_covered`'s equal coverage, its
+/// p.x from `low` to `high`, moved with `frame` and with `pinned` pinned
+/// where given: accepted, and the solve's p.x and the drawn shape's
+/// overlap with each channel, which the drawing's check passes.
+///
+/// The solve stands a shape at whole grid steps from its frame, so it
+/// crosses an edge only where one of those places stands it across the
+/// edge, strictly: one that touches the edge at its places alone, or
+/// stands across it only between them, covers by none of the edge's
+/// place, which no row rounds.
+fn touching(
+    channels: [Rect; 2],
+    shape: &Footprint,
+    (low, high): (i64, i64),
+    frame: Option<i64>,
+    pinned: &[(&str, i64)],
+) -> (i128, i128, i128) {
+    let (mut c, found) = equally_covered(
+        channels,
+        shape,
+        "p.x",
+        Some((low, high)),
+        None,
+        frame,
+        pinned,
+    );
+    found.unwrap();
+    let at = solved(&mut c);
+    let drawn = shape.shape(&at).unwrap();
+    check_kept_off(
+        &pair(channels),
+        &[(shape.owner.clone(), drawn.clone())],
+        &[],
+    )
+    .unwrap();
+    (
+        at["p.x"],
+        overlap(channels[0], drawn.rect),
+        overlap(channels[1], drawn.rect),
+    )
+}
+
+/// M1 at x = 3 to 504 and M2 at 1000 to 1500, both y = 0 to 1000, and a
+/// pad 5 nm wide, from p.x - 2 to p.x + 3, across their band.
+fn pad_by_an_edge_off_the_grid() -> ([Rect; 2], Footprint) {
+    (
+        [Rect::new(3, 0, 504, 1000), Rect::new(1000, 0, 1500, 1000)],
+        footprint(
+            "pad",
+            "m2",
+            [Expr::new("p.x", -2), Expr::new("p.x", 3)],
+            [fixed(-500), fixed(1500)],
+        ),
+    )
+}
+
+/// A column from p.x - 99 to p.x + 101 across a band y = 0 to 1000.
+fn column_off_centre() -> Footprint {
+    footprint(
+        "col",
+        "m2",
+        [Expr::new("p.x", -99), Expr::new("p.x", 101)],
+        [fixed(-500), fixed(1500)],
+    )
+}
+
+#[test]
+fn equal_coverage_accepts_an_edge_off_the_grid_that_no_place_stands_its_crossing_across() {
+    // `pad_by_an_edge_off_the_grid`, 0 <= p.x <= 5. The pad would stand
+    // across M1's left edge from p.x = 1 to 4 (p.x - 2 < 3 < p.x + 3),
+    // which holds no place: at 0 its right edge touches the gate, at 5 its
+    // left edge. Both are within 1 % of each other, enumerated: at 5 the
+    // pad covers 5,000 nm2 of M1's 501,000, under 1 %. The solve stands it
+    // at the least, 0, over nothing.
+    let (channels, pad) = pad_by_an_edge_off_the_grid();
+    let legal: Vec<i64> = (0..=5)
+        .step_by(5)
+        .filter(|&x| shares_within(channels, Rect::new(x - 2, -500, x + 3, 1500)))
+        .collect();
+    assert_eq!(legal, [0, 5]);
+    assert_eq!(touching(channels, &pad, (0, 5), None, &[]), (0, 0, 0));
+}
+
+#[test]
+fn equal_coverage_takes_a_crossings_places_on_the_grid_from_a_frame_pinned_off_it() {
+    // `pad_by_an_edge_off_the_grid` in a frame pinned at x = 1, 0 <= p.x
+    // <= 5: the gates stand at the same places, M1's left edge 2 nm from
+    // the frame, and the pad's places from the frame are p.x - 1, -1 and
+    // 4, 4 nm past the grid from it. It would stand across the edge from
+    // 0 to 3 from the frame, which holds none of them, so the solve stands
+    // it at p.x = 0, over nothing, as without the frame. Places taken on
+    // the grid from the frame would put one at 0, across the edge, which
+    // stands at x = 3 as placed, off the grid.
+    let (channels, pad) = pad_by_an_edge_off_the_grid();
+    assert_eq!(
+        touching(channels, &pad, (0, 5), Some(1), &[("$frame.f", 1)]),
+        (0, 0, 0)
+    );
+}
+
+#[test]
+fn equal_coverage_accepts_an_edge_off_the_grid_that_its_crossing_touches_at_its_most_place() {
+    // M1 at x = 0 to 500 and M2 at 1001 to 1501, and `column_off_centre`,
+    // 700 <= p.x <= 901, which the differences hold to 900 on the grid:
+    // there its right edge touches M2's left, 1001, which it would stand
+    // across from 901 on. It covers neither gate wherever it stands, and
+    // the solve stands it at the least, 700.
+    let channels = [Rect::new(0, 0, 500, 1000), Rect::new(1001, 0, 1501, 1000)];
+    let legal: Vec<i64> = (700..=900)
+        .step_by(5)
+        .filter(|&x| shares_within(channels, Rect::new(x - 99, -500, x + 101, 1500)))
+        .collect();
+    assert_eq!(legal, (700..=900).step_by(5).collect::<Vec<_>>());
+    assert_eq!(
+        touching(channels, &column_off_centre(), (700, 901), None, &[]),
+        (700, 0, 0)
+    );
+}
+
+#[test]
+fn equal_coverage_accepts_an_edge_off_the_grid_that_its_crossing_touches_at_its_least_place() {
+    // M1 at x = 0 to 501 and M2 at 1000 to 1500, and `column_off_centre`,
+    // 599 <= p.x <= 800, which the differences hold from 600 on the grid:
+    // there its left edge touches M1's right, 501, which it would stand
+    // across up to 599. The solve stands it at 600, over neither.
+    let channels = [Rect::new(0, 0, 501, 1000), Rect::new(1000, 0, 1500, 1000)];
+    let legal: Vec<i64> = (600..=800)
+        .step_by(5)
+        .filter(|&x| shares_within(channels, Rect::new(x - 99, -500, x + 101, 1500)))
+        .collect();
+    assert_eq!(legal, (600..=800).step_by(5).collect::<Vec<_>>());
+    assert_eq!(
+        touching(channels, &column_off_centre(), (599, 800), None, &[]),
+        (600, 0, 0)
+    );
+}
+
+#[test]
+fn equal_coverage_measures_a_crossed_edge_from_its_frame_or_row_and_as_placed_where_pinned() {
+    // M1 at x = 0 to 500 and M2 at 1000 to 1500, y = 0 to 1000, on the
+    // grid as placed.
+    let channels = [Rect::new(0, 0, 500, 1000), Rect::new(1000, 0, 1500, 1000)];
+    // In a frame at x = 1, their x edges stand 1 nm left of 0, 500, 1000
+    // and 1500 from it; the column across their band, 0 <= p.x <= 2000.
+    // Free, the frame stands on the grid, so the edges stand off it:
+    // refused at M1's left, named from the frame.
+    let column = column_at_p(100, 1500);
+    let framed = |pinned: &[(&str, i64)]| {
+        equally_covered(
+            channels,
+            &column,
+            "p.x",
+            Some((0, 2000)),
+            None,
+            Some(1),
+            pinned,
+        )
+    };
+    assert_eq!(
+        refused_text(framed(&[]).1),
+        "e: col (m2, x) over M1's gate at x = 0 to 0.5 um: the edge at $frame.f - 0.001 um, off the 5 nm grid on which the solve holds how deep the routing crosses it"
+    );
+    // Pinned at x = 1, the frame holds them at 0, 500, 1000 and 1500, on
+    // the grid, where an edge judged by its offset from the frame alone
+    // would be refused: the column stands as in
+    // `equal_coverage_refuses_a_gate_edge_off_the_grid_that_its_crossing_may_stand_across`'s
+    // control, at p.x = 595, the least of the places enumerated there.
+    let (mut c, found) = framed(&[("$frame.f", 1)]);
+    found.unwrap();
+    let at = solved(&mut c);
+    assert_eq!(at["p.x"], 595);
+    let drawn = column.shape(&at).unwrap().rect;
+    assert_eq!(
+        (overlap(channels[0], drawn), overlap(channels[1], drawn)),
+        (5 * 1000, 0)
+    );
+    // In a row at y = 1, their bottom and top stand 1 nm below 0 and 1000
+    // from it; the track along their band, 0 <= q.y <= 2000. Free, refused
+    // at M1's bottom, named from the row.
+    let track = track_at_q();
+    let rowed = |pinned: &[(&str, i64)]| {
+        equally_covered(
+            channels,
+            &track,
+            "q.y",
+            Some((0, 2000)),
+            Some(1),
+            None,
+            pinned,
+        )
+    };
+    assert_eq!(
+        refused_text(rowed(&[]).1),
+        "e: trk (m1, x) over M1's gate at x = 0 to 0.5 um: the edge at $row.r - 0.001 um, off the 5 nm grid on which the solve holds how deep the routing crosses it"
+    );
+    // Pinned at y = 1, the row holds them at 0 and 1000, on the grid. The
+    // track covers h nm of their height over all 500 nm of M1's width and
+    // 200 of M2's: shares h / 1000 and 0.4 h / 1000, within 1 % of each
+    // other while h <= 16.67 nm. Enumerated: above them, from q.y - 100 =
+    // 1000 - 15, as below them it would stand at q.y <= 15 - 100, under 0.
+    let legal: Vec<i64> = (0..=2000)
+        .step_by(5)
+        .filter(|&y| shares_within(channels, Rect::new(-500, y - 100, 1200, y + 100)))
+        .collect();
+    assert_eq!(legal, (1085..=2000).step_by(5).collect::<Vec<_>>());
+    let (mut c, found) = rowed(&[("$row.r", 1)]);
+    found.unwrap();
+    let at = solved(&mut c);
+    assert_eq!(at["q.y"], 1085);
+    let drawn = track.shape(&at).unwrap().rect;
+    assert_eq!(
+        (overlap(channels[0], drawn), overlap(channels[1], drawn)),
+        (15 * 500, 15 * 200)
+    );
+}
+
 #[test]
 fn a_track_relative_to_a_pinned_row_requires_an_integral_grid_offset() {
     let req = equal_request(Coverage::EQUAL);
@@ -675,7 +1119,11 @@ fn a_track_relative_to_a_pinned_row_requires_an_integral_grid_offset() {
         let mut c = Constraints::new(5, &[("$row.r", row)], metric::Native);
         let channels = [Rect::new(0, 0, 500, 1000), Rect::new(1000, 0, 1500, 1000)];
         // q.y is on the global grid. q.y-row is integral in grid steps
-        // exactly when the pinned row's offset is a multiple of 5.
+        // exactly when the pinned row's offset is a multiple of 5. The
+        // gates' bottom and top stand at y = 0 and 1000 as placed, on the
+        // grid, which the crossing's check of its edges passes
+        // (`crossed_on_grid`); nothing bounds q.y, and its least, the
+        // solve's reach below the row, stands off the grid at row 1.
         let found = keep(
             &req,
             &mut c,
@@ -834,7 +1282,7 @@ fn clamping_preserves_a_free_bottom_and_a_band_offset_past_64_bits() {
     );
     let crossed = crossing_shape(&mut c, &col, &gates).unwrap().unwrap();
     // Every allowed bottom is <=0, so the overlap is always 1000 nm.
-    assert!(crossed.spans.iter().all(|s| s.3 == 1000));
+    assert!(crossed.spans.iter().all(|s| s.across == 1000));
     assert_eq!(crossed.spans.len(), 2);
     let gap = footprint(
         "gap",

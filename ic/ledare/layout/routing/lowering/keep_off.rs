@@ -21,10 +21,10 @@
 //! the solve's rows and a refusal's words: its mappings are
 //! insertion-ordered (`exact::Ordered`), its sets sorted. A decodable
 //! request that it can't lower it refuses, in its own words (a gate's edge
-//! off the grid that the routing may cross within MP.10's 1 %, a crossing's
-//! place narrower than the grid, a row's constant off the grid, gates less
-//! than a grid square, an area past the rules' 128 bits); what panics is
-//! what no decodable request reaches. A crossing's band and a conflict's
+//! off the grid that the routing may cross within MP.10's 1 % or under
+//! equal coverage, a crossing's place narrower than the grid, a row's
+//! constant off the grid, gates less than a grid square, an area past the
+//! rules' 128 bits); what panics is what no decodable request reaches. A crossing's band and a conflict's
 //! bound it holds exact, and a message that takes them refuses them past
 //! 64 bits (`results::band_unheld`, `KeptOff::unheld`).
 
@@ -266,7 +266,12 @@ impl<S: Solver + Clone> Keeping<'_, S> {
             return Ok(difference(low, high, reason, owner));
         }
         let edge = if into { high } else { low };
-        self.on_grid(edge, axis, &format!("{statement}: {reason}"))?;
+        on_grid(
+            self.constraints,
+            edge,
+            axis,
+            &format!("{statement}: {reason}"),
+        )?;
         let deepest = self.depth(covers);
         let name = format!("$crossing.{}", self.crossed.len());
         self.crossed.push(name.clone());
@@ -308,35 +313,6 @@ impl<S: Solver + Clone> Keeping<'_, S> {
         })
     }
 
-    /// Refuses `edge`, of gates that the routing may cross, where it stands
-    /// off the grid, from its row or frame or, where that is pinned, as
-    /// placed, in words that `what` begins (`on_grid`). A crossing's depth
-    /// is a coordinate of the solve's, on the grid, and the member's row
-    /// counts the crossing of every option, taken or not: one not taken
-    /// stands at its edge, which off the grid it can't, so the row would
-    /// count a depth that nothing covers, and the lowering would fail where
-    /// a layout exists. No layout that `finish` passes has a shape off the
-    /// grid (decisions/authored_routing.md, "The lowering's requests and
-    /// its results, ... are messages ...").
-    fn on_grid(&self, edge: &Expr, axis: char, what: &str) -> Result<(), Error> {
-        let pinned = self.constraints.pinned.get(&edge.variable);
-        let point = edge.offset + pinned.map_or(0, |&v| i128::from(v));
-        if exact::floor_mod_wide(point, self.grid.into()) == 0 {
-            return Ok(());
-        }
-        let reference = if pinned.is_some() {
-            "$zero"
-        } else {
-            edge.variable.as_str()
-        };
-        Err(Error::Refused(format!(
-            "{what}: the edge at {}, off the {} nm grid on which the solve holds how deep the \
-             routing crosses it",
-            where_at(point, axis, reference),
-            self.grid
-        )))
-    }
-
     /// How deep a crossing may go into gates that it covers so: the least
     /// share of MP.10's 1 % of its members' areas, on the grid (`depth`).
     fn depth(&self, covers: &Ordered<String, i128>) -> BigInt {
@@ -355,6 +331,47 @@ impl<S: Solver + Clone> Keeping<'_, S> {
             Some(deepest) => deepest.div_floor(&grid) * &grid,
         }
     }
+}
+
+/// Refuses `edge`, of a gate that the routing may cross, where it stands
+/// off the grid, from its row or frame or, where that is pinned, as
+/// placed, in words that `what` begins (`on_grid`): of a group that asks
+/// for no unrelated conductors, as the keep-off makes a crossing
+/// (`Keeping::kept_beyond`), and under a statement of equal coverage, as it
+/// states one (`crossed_on_grid`). Both hold where the routing crosses an
+/// edge by a coordinate of the solve's, on the grid. The keep-off's
+/// member's row counts the crossing of every option, taken or not: one not
+/// taken stands at its edge, which off the grid it can't, so the row would
+/// count a depth that nothing covers, and the lowering would fail where a
+/// layout exists. Equal coverage's places stand between the points where
+/// the shape's edges meet the gates', which an edge off the grid puts off
+/// it, where its rows would round a place and the areas at its ends, and
+/// could miss the best place or admit one that the drawing's check refuses
+/// after the solve. No layout that `finish` passes has a shape off the grid
+/// (decisions/authored_routing.md, "The lowering's requests and its
+/// results, ... are messages ...").
+fn on_grid<S: Solver + Clone>(
+    constraints: &Constraints<S>,
+    edge: &Expr,
+    axis: char,
+    what: &str,
+) -> Result<(), Error> {
+    let grid = constraints.grid;
+    let pinned = constraints.pinned.get(&edge.variable);
+    let point = edge.offset + pinned.map_or(0, |&v| i128::from(v));
+    if exact::floor_mod_wide(point, grid.into()) == 0 {
+        return Ok(());
+    }
+    let reference = if pinned.is_some() {
+        "$zero"
+    } else {
+        edge.variable.as_str()
+    };
+    Err(Error::Refused(format!(
+        "{what}: the edge at {}, off the {grid} nm grid on which the solve holds how deep the \
+         routing crosses it",
+        where_at(point, axis, reference),
+    )))
 }
 
 /// The length of each member's gates of `band` that crossing them a unit
@@ -913,10 +930,17 @@ type Pending = (Vec<Vec<Wide>>, String, String);
 /// each differences that hold together, and its reason.
 type Choice = (Vec<Vec<Wide>>, String);
 
-/// A gate's member, its extent along the axis on which a shape that crosses
-/// it stands, from its frame or row, and how far across that axis the
-/// shape covers it, wherever it stands along the axis.
-type Span = (String, i128, i128, i128);
+/// A gate that a shape crossing its band can cover (`Span`): the gate, its
+/// edges along the axis on which the shape stands, from its frame or row,
+/// and how far across that axis the shape covers it, wherever it stands
+/// along the axis.
+#[derive(Clone, Debug)]
+struct Span {
+    gate: Gate,
+    low: Expr,
+    high: Expr,
+    across: i128,
+}
 
 /// A shape of a fixed extent that crosses a band of a statement of equal
 /// coverage, the band, the axis along which the solve places it, and each
@@ -1745,7 +1769,12 @@ fn crossing_shape<S: Solver + Clone>(
         if let (Some(low), Some(high)) = (low, high) {
             let spans = if high > low {
                 band.iter()
-                    .map(|g| (g.member.clone(), g.at.x0.offset, g.at.x1.offset, high - low))
+                    .map(|g| Span {
+                        gate: g.clone(),
+                        low: g.at.x0.clone(),
+                        high: g.at.x1.clone(),
+                        across: high - low,
+                    })
                     .collect()
             } else {
                 Vec::new()
@@ -1768,7 +1797,12 @@ fn crossing_shape<S: Solver + Clone>(
                 return Ok(None);
             };
             if high > low {
-                spans.push((g.member.clone(), g.at.y0.offset, g.at.y1.offset, high - low));
+                spans.push(Span {
+                    gate: g.clone(),
+                    low: g.at.y0.clone(),
+                    high: g.at.y1.clone(),
+                    across: high - low,
+                });
             }
         }
         return Ok(Some(CrossingShape {
@@ -1963,7 +1997,9 @@ fn covered_equally<S: Solver + Clone>(
 /// The `k`th shape that crosses the gates of statement `name`, the graph's
 /// `number`, as rows of the solve: the places where it may stand, one of
 /// which it stands in, and where it stands from its frame or row, each
-/// member's covered area linear in them.
+/// member's covered area linear in them. Refused first where it may stand
+/// across a gate's edge off the grid at a place of the solve's
+/// (`crossed_on_grid`).
 #[allow(clippy::too_many_arguments)]
 fn crossing_stated<S: Solver + Clone>(
     constraints: &mut Constraints<S>,
@@ -1978,7 +2014,7 @@ fn crossing_stated<S: Solver + Clone>(
     let f = &crossed.f;
     let grid = constraints.grid;
     let (at, reference, off0, off1, across) = crossing_axis(f, &crossed.band, crossed.axis);
-    let (first, points) = crossing_points(
+    let (first, last, points) = crossing_points(
         constraints,
         &at,
         &reference,
@@ -1986,6 +2022,17 @@ fn crossing_stated<S: Solver + Clone>(
         off1,
         &crossed.spans,
         reach,
+    )?;
+    crossed_on_grid(
+        constraints,
+        name,
+        crossed,
+        &at,
+        &reference,
+        off0,
+        off1,
+        first,
+        last,
     )?;
     let covered =
         |point: i128, member: &str| covered_at(point, member, &crossed.spans, off0, off1, grid);
@@ -2109,9 +2156,9 @@ fn crossing_axis(f: &Footprint, band: &[Gate], axis: char) -> (String, String, i
     }
 }
 
-/// The least that the differences let `at` stand from `reference`, and the
-/// points between that and the most where an edge of the shape meets an
-/// edge of a gate.
+/// The least and the most that the differences let `at` stand from
+/// `reference`, and the points from the one to the other where an edge of
+/// the shape meets an edge of a gate.
 fn crossing_points<S: Solver + Clone>(
     constraints: &mut Constraints<S>,
     at: &str,
@@ -2120,12 +2167,13 @@ fn crossing_points<S: Solver + Clone>(
     off1: i128,
     spans: &[Span],
     reach: i128,
-) -> Result<(i128, Vec<i128>), Error> {
+) -> Result<(i128, i128, Vec<i128>), Error> {
     let (low, high) = constraints.between(reference, at)?;
     let first = low.unwrap_or(-reach);
     let last = high.unwrap_or(reach);
     let mut between: BTreeSet<i128> = BTreeSet::new();
-    for (_, g0, g1, _) in spans {
+    for span in spans {
+        let (g0, g1) = (span.low.offset, span.high.offset);
         for point in [g0 - off1, g0 - off0, g1 - off1, g1 - off0] {
             if first < point && point < last {
                 between.insert(point);
@@ -2137,12 +2185,82 @@ fn crossing_points<S: Solver + Clone>(
     if last > first {
         points.push(last);
     }
-    Ok((first, points))
+    Ok((first, last, points))
+}
+
+/// Refuses an edge off the grid of a gate that `crossed`, of statement
+/// `name`, `off0` to `off1` about its point, may stand across at a place
+/// of the solve's, along the axis on which the solve places it, as the
+/// keep-off refuses one (`on_grid`), in words that name the statement, the
+/// shape, the gate and the edge, in the order of the gates and of each
+/// one's edges along the axis. Its places are the points from `first` to
+/// `last` at which the solve can stand `at` from `reference`, its frame or
+/// row: whole grid steps from the difference of their pinned values, or
+/// from 0 where neither is pinned, as a free variable stands on the grid.
+/// It stands across an edge at a place `p` where `p + off0 < edge < p +
+/// off1`, from `edge - off1 + 1` to `edge - off0 - 1` in whole nm. There
+/// the area that it covers of the gate stands from the edge, so the edge's
+/// place enters the area at a place's ends (`covered_at`) or bounds a
+/// place, which off the grid round. An edge that it only touches at its
+/// places, one that it never reaches and one across the axis, as a
+/// column's gates' bottom and top, it doesn't cross: the solve places it
+/// against none of them, as the keep-off's column across a band stands at
+/// no depth of the solve's from the last.
+#[allow(clippy::too_many_arguments)]
+fn crossed_on_grid<S: Solver + Clone>(
+    constraints: &Constraints<S>,
+    name: &str,
+    crossed: &CrossingShape,
+    at: &str,
+    reference: &str,
+    off0: i128,
+    off1: i128,
+    first: i128,
+    last: i128,
+) -> Result<(), Error> {
+    let f = &crossed.f;
+    let grid = i128::from(constraints.grid);
+    let pinned = |n: &str| constraints.pinned.get(n).map_or(0, |&v| i128::from(v));
+    let phase = exact::floor_mod_wide(pinned(at) - pinned(reference), grid);
+    for span in &crossed.spans {
+        for edge in [&span.low, &span.high] {
+            // The first place at or after the first point at which it
+            // stands across the edge, within its range.
+            let low = (edge.offset - off1 + 1).max(first);
+            let high = (edge.offset - off0 - 1).min(last);
+            let place = low + exact::floor_mod_wide(phase - low, grid);
+            if place <= high {
+                on_grid(
+                    constraints,
+                    edge,
+                    crossed.axis,
+                    &format!(
+                        "{name}: {} ({}, {}) over {}",
+                        f.owner,
+                        f.layer,
+                        f.net,
+                        gate_named(&span.gate)
+                    ),
+                )?;
+            }
+        }
+    }
+    Ok(())
 }
 
 /// The area of `member`'s gates under a shape that crosses them, `off0` to
 /// `off1` about its point, where it stands at `point` from the frame or
-/// row, in grid units squared.
+/// row, in grid units squared, rounded down. Where the shape's extent
+/// about its point and its overlap across the axis stand on the grid, as
+/// the gates' edges that it crosses do (`crossed_on_grid`), it is exact at
+/// the places' ends: each length along the axis is then whole grid steps,
+/// and each overlap across it too. The floor stays for a shape whose own
+/// extent stands off the grid (a pad of a cut whose size a descriptor
+/// gives off it), whose edges meet the gates' at points off it, and for an
+/// overlap across the axis off it (a gate whose height stands off the
+/// grid, under a column across its band), which no edge that the shape
+/// crosses along the axis decides; the drawing's check measures the
+/// shares exactly after the solve (`check_kept_off`).
 fn covered_at(
     point: i128,
     member: &str,
@@ -2152,10 +2270,11 @@ fn covered_at(
     grid: i64,
 ) -> BigInt {
     let mut total = BigInt::zero();
-    for (m, g0, g1, w) in spans {
-        if m == member {
-            let length = ((point + off1).min(*g1) - (point + off0).max(*g0)).max(0);
-            total += BigInt::from(length) * BigInt::from(*w);
+    for span in spans {
+        if span.gate.member == member {
+            let (g0, g1) = (span.low.offset, span.high.offset);
+            let length = ((point + off1).min(g1) - (point + off0).max(g0)).max(0);
+            total += BigInt::from(length) * BigInt::from(span.across);
         }
     }
     total.div_floor(&(BigInt::from(grid) * BigInt::from(grid)))
@@ -2187,7 +2306,23 @@ struct Place<'a> {
 
 /// The places between `points` where the `k`th crossing may stand, each how
 /// far it stands past its start and a binary of its being there, each
-/// member's covered area linear in them.
+/// member's covered area linear in them. A place's width counts whole grid
+/// steps, its start stands at the grid step at or after it from the least
+/// point (`crossing_stated`), and its slope is the change of the area
+/// between its ends (`covered_at`) over its width, rounded down. The width
+/// and the start are exact where the points stand whole grid steps from
+/// the least, as they do where the range's ends are places of the solve's,
+/// as the differences bound them, the shape's extent about its point
+/// stands on the grid, and the gates' edges that it crosses stand on it
+/// (`crossed_on_grid`); the slope where the areas are too. The floors stay
+/// for a shape whose own extent stands off the grid, whose edges meet the
+/// gates' at points off it, and for a side of the range that nothing
+/// bounds, which stands at the solve's reach, whole grid steps from the
+/// origin rather than from a frame or row pinned off the grid: there an
+/// unbounded least is refused (`relative`), and an unbounded most floors
+/// the last place's width, past every gate, where the area doesn't change.
+/// Two points less than a grid step apart are a place of no whole step,
+/// refused, as its slope would divide by none.
 fn places_stated(
     place: &Place<'_>,
     points: &[i128],
