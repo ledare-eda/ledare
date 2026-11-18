@@ -72,12 +72,15 @@ binary_proto(
 )
 
 # The crate `quantity`: the registry, the grammar of unit expressions,
-# dimensions and power degrees, conversions of the three kinds, and products
-# and quotients of unit expressions. Python reaches it through
+# dimensions and power degrees, conversions of the three kinds, products,
+# quotients and powers of unit expressions, and the evaluator of expressions
+# of quantities, whose trees a file's parser builds. Python reaches it through
 # :quantity_extension alone.
 rust_library(
     name = "quantity_rust",
     srcs = [
+        "evaluator.rs",
+        "evaluator_tests.rs",
         "expression.rs",
         "expression_tests.rs",
         "quantity.rs",
@@ -105,6 +108,36 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":quantity_rust",
+)
+
+# Expressions of quantities read from Python's expression syntax: Ruff's
+# tree of one, as a reader of a Starlark-like file parses it, made the
+# evaluator's tree, each node at its line and column. A crate of its own, so
+# that `quantity` holds no parser (decisions/specs.md, "The crate evaluates
+# expressions of quantities ...").
+rust_library(
+    name = "from_python",
+    srcs = [
+        "from_python.rs",
+        "from_python_tests.rs",
+    ],
+    crate_name = "quantity_from_python",
+    crate_root = "from_python.rs",
+    deps = [
+        ":quantity_rust",
+        "@crates//:ruff_python_ast",
+        "@crates//:ruff_python_parser",
+        "@crates//:ruff_text_size",
+    ],
+)
+
+rust_test(
+    name = "from_python_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":from_python",
 )
 
 # ledare.quantity._quantity, an extension of its own, so that specs don't

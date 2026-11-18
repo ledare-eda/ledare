@@ -1,0 +1,942 @@
+//! The evaluator's operators and functions, the units that they give, the
+//! rules of levels, temperatures and exponents, the check's agreement with
+//! evaluation, errors and their locations, and the five limits that specs
+//! compute today, as trees that a parser would build.
+
+use super::*;
+
+/// A location, as a parser gives one: a line and a column.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+struct At(u32, u32);
+
+impl fmt::Display for At {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}:{}", self.0, self.1)
+    }
+}
+
+type E = Expr<At>;
+
+const HERE: At = At(1, 1);
+
+fn n(value: f64) -> E {
+    Expr::number(HERE, value)
+}
+
+fn q(value: f64, unit: &str) -> E {
+    Expr::quantity(HERE, value, unit)
+}
+
+fn x(name: &str) -> E {
+    Expr::name(HERE, name)
+}
+
+fn add(left: E, right: E) -> E {
+    Expr::binary(HERE, Binary::Add, left, right)
+}
+
+fn sub(left: E, right: E) -> E {
+    Expr::binary(HERE, Binary::Subtract, left, right)
+}
+
+fn mul(left: E, right: E) -> E {
+    Expr::binary(HERE, Binary::Multiply, left, right)
+}
+
+fn div(left: E, right: E) -> E {
+    Expr::binary(HERE, Binary::Divide, left, right)
+}
+
+fn pow(left: E, right: E) -> E {
+    Expr::binary(HERE, Binary::Power, left, right)
+}
+
+fn neg(operand: E) -> E {
+    Expr::unary(HERE, Unary::Minus, operand)
+}
+
+fn call(function: &str, args: Vec<E>) -> E {
+    Expr::call(HERE, function, args)
+}
+
+/// `expr` at `line`:`column`.
+fn at(line: u32, column: u32, mut expr: E) -> E {
+    expr.at = At(line, column);
+    expr
+}
+
+/// The scopes of `names`: each name's value and unit.
+fn scopes(names: &[(&str, f64, &str)]) -> (BTreeMap<String, String>, BTreeMap<String, Value>) {
+    let units = names
+        .iter()
+        .map(|(name, _, unit)| (name.to_string(), unit.to_string()))
+        .collect();
+    let values = names
+        .iter()
+        .map(|(name, value, unit)| (name.to_string(), Value::new(*value, unit)))
+        .collect();
+    (units, values)
+}
+
+/// `expr`'s value, checked against `names`' units and evaluated with their
+/// values; the checked unit is the value's.
+#[track_caller]
+fn eval(expr: &E, names: &[(&str, f64, &str)]) -> Value {
+    let (units, values) = scopes(names);
+    let checked = check(expr, &units).unwrap_or_else(|errors| panic!("{}", shown(&errors)));
+    let value = evaluate(&checked, &values).unwrap_or_else(|error| panic!("{error}"));
+    assert_eq!(value.unit, checked.unit());
+    value
+}
+
+/// `expr`'s errors of checking against `names`' units.
+#[track_caller]
+fn refused(expr: &E, names: &[(&str, f64, &str)]) -> Vec<String> {
+    let (units, _) = scopes(names);
+    match check(expr, &units) {
+        Ok(checked) => panic!("checks, in {}", checked.unit()),
+        Err(errors) => errors.iter().map(ToString::to_string).collect(),
+    }
+}
+
+/// The one error of checking `expr`, which contains each of `words`.
+#[track_caller]
+fn refused_saying(expr: &E, names: &[(&str, f64, &str)], words: &[&str]) {
+    let errors = refused(expr, names);
+    assert_eq!(errors.len(), 1, "{errors:?}");
+    for word in words {
+        assert!(
+            errors[0].contains(word),
+            "{:?} doesn't say {word:?}",
+            errors[0]
+        );
+    }
+}
+
+/// The error of evaluating `expr`, which checks.
+#[track_caller]
+fn failed(expr: &E, names: &[(&str, f64, &str)]) -> String {
+    let (units, values) = scopes(names);
+    let checked = check(expr, &units).unwrap_or_else(|errors| panic!("{}", shown(&errors)));
+    match evaluate(&checked, &values) {
+        Ok(value) => panic!("evaluates to {value:?}"),
+        Err(error) => error.to_string(),
+    }
+}
+
+fn shown(errors: &[Error<At>]) -> String {
+    errors
+        .iter()
+        .map(ToString::to_string)
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+#[track_caller]
+fn is(value: Value, expected: f64, unit: &str) {
+    assert_eq!(value.unit, unit, "{value:?}");
+    assert!(
+        (value.value - expected).abs() <= 1e-12 * expected.abs().max(1e-300),
+        "{} isn't {expected}",
+        value.value
+    );
+}
+
+#[test]
+fn each_operator() {
+    is(eval(&add(n(1.0), n(2.0)), &[]), 3.0, "1");
+    is(eval(&sub(n(1.0), n(2.0)), &[]), -1.0, "1");
+    is(eval(&mul(n(3.0), n(2.0)), &[]), 6.0, "1");
+    is(eval(&div(n(3.0), n(2.0)), &[]), 1.5, "1");
+    is(eval(&pow(n(2.0), n(10.0)), &[]), 1024.0, "1");
+    is(eval(&neg(q(2.0, "V")), &[]), -2.0, "V");
+    is(eval(&neg(x("v")), &[("v", 2.0, "V")]), -2.0, "V");
+    is(
+        eval(&Expr::unary(HERE, Unary::Plus, x("v")), &[("v", 2.0, "V")]),
+        2.0,
+        "V",
+    );
+    is(eval(&x("pi"), &[]), std::f64::consts::PI, "1");
+    // A name is a path.
+    is(
+        eval(&x("requirements.load"), &[("requirements.load", 1.0, "pF")]),
+        1.0,
+        "pF",
+    );
+}
+
+#[test]
+fn products_and_quotients_keep_their_units_as_expressions() {
+    let names = [("i", 2.0, "A"), ("r", 3.0, "ohm"), ("c", 1.0, "F")];
+    is(eval(&mul(x("i"), x("r")), &names), 6.0, "A*ohm");
+    is(
+        eval(&mul(x("c"), pow(q(2.0, "V"), n(2.0))), &names),
+        4.0,
+        "F*V^2",
+    );
+    is(
+        eval(
+            &div(q(4.0, "V"), pow(q(16.0, "Hz"), div(n(1.0), n(2.0)))),
+            &[],
+        ),
+        1.0,
+        "V/Hz^(1/2)",
+    );
+    // A ratio stays one: V over V is V/V, not 1.
+    is(eval(&div(q(2.0, "V"), q(1.0, "V")), &[]), 2.0, "V/V");
+    is(eval(&div(q(2.0, "mV"), q(1.0, "V")), &[]), 2.0, "mV/V");
+    is(eval(&div(n(1.0), q(4.0, "s")), &[]), 0.25, "1/s");
+    // A number scales a value, keeping its unit.
+    is(eval(&mul(n(0.95), q(2.0, "V")), &[]), 1.9, "V");
+    is(eval(&mul(q(2.0, "V"), n(0.5)), &[]), 1.0, "V");
+    is(eval(&div(q(2.0, "V"), n(4.0)), &[]), 0.5, "V");
+    // A fraction in % is a unit of its own in a product.
+    is(eval(&mul(q(50.0, "%"), q(2.0, "V")), &[]), 100.0, "%*V");
+}
+
+#[test]
+fn an_addition_converts_its_right_operand_into_its_left_ones_unit() {
+    is(eval(&add(q(1.0, "mV"), q(2.0, "V")), &[]), 2001.0, "mV");
+    is(eval(&add(q(2.0, "V"), q(1.0, "mV")), &[]), 2.001, "V");
+    is(eval(&sub(q(2.0, "V"), q(500.0, "mV")), &[]), 1.5, "V");
+    is(eval(&add(n(0.5), q(10.0, "%")), &[]), 0.6, "1");
+    // By powers of ten exactly, as the crate converts: 37575 nm in um.
+    assert_eq!(
+        eval(&add(q(0.0, "um"), q(37575.0, "nm")), &[]).value,
+        37.575
+    );
+    refused_saying(
+        &add(at(3, 9, q(1.0, "V")), at(3, 15, q(1.0, "A"))),
+        &[],
+        &[
+            "can't add V (at 3:9) to A (at 3:15)",
+            "an addition's operands are of one dimension",
+        ],
+    );
+    refused_saying(
+        &sub(q(1.0, "V"), q(1.0, "s")),
+        &[],
+        &[
+            "can't subtract s (at 1:1) from V (at 1:1)",
+            "a subtraction's",
+        ],
+    );
+    // A gain in V/V and one in dB are of one dimension, but one is linear.
+    refused_saying(
+        &add(q(100.0, "V/V"), q(3.0, "dB")),
+        &[],
+        &["V/V is linear and dB a level"],
+    );
+}
+
+#[test]
+fn levels_shift_by_differences_and_differ_by_one() {
+    // dBm - dBm is a difference, in dB.
+    is(eval(&sub(q(10.0, "dBm"), q(3.0, "dBm")), &[]), 7.0, "dB");
+    // Of another unit of the dimension, converted to the level.
+    is(eval(&sub(q(10.0, "dBm"), q(1.0, "mW")), &[]), 10.0, "dB");
+    is(eval(&sub(q(10.0, "dBm"), q(0.0, "dBW")), &[]), -20.0, "dB");
+    // A level shifts by a difference.
+    is(eval(&add(q(10.0, "dBm"), q(3.0, "dB")), &[]), 13.0, "dBm");
+    is(eval(&sub(q(10.0, "dBm"), q(3.0, "dB")), &[]), 7.0, "dBm");
+    is(
+        eval(&add(q(-150.0, "dBm/Hz"), q(3.0, "dB")), &[]),
+        -147.0,
+        "dBm/Hz",
+    );
+    // Differences add.
+    is(eval(&add(q(40.0, "dB"), q(6.0, "dB")), &[]), 46.0, "dB");
+    is(eval(&sub(q(40.0, "dB"), q(6.0, "dB")), &[]), 34.0, "dB");
+    // A negative literal is a value.
+    is(eval(&neg(q(10.0, "dBm")), &[]), -10.0, "dBm");
+    refused_saying(
+        &add(q(10.0, "dBm"), q(3.0, "dBm")),
+        &[],
+        &["two levels have no sum", "add in W"],
+    );
+    refused_saying(
+        &add(q(10.0, "dBm"), q(1.0, "mW")),
+        &[],
+        &["a level shifts by a difference in dB, not by a linear value"],
+    );
+    refused_saying(
+        &add(q(3.0, "dB"), q(10.0, "dBm")),
+        &[],
+        &["write it first, dBm + dB"],
+    );
+    refused_saying(
+        &sub(q(10.0, "dBm"), q(10.0, "dBV")),
+        &[],
+        &["a level shifts by a difference in dB"],
+    );
+    refused_saying(
+        &sub(q(3.0, "dB"), q(10.0, "dBm")),
+        &[],
+        &["a difference of levels, in dB, adds to a difference of levels"],
+    );
+}
+
+#[test]
+fn absolute_temperatures_shift_by_kelvins_and_differ_by_them() {
+    is(
+        eval(&sub(q(125.0, "degC"), q(27.0, "degC")), &[]),
+        98.0,
+        "K",
+    );
+    is(eval(&add(q(27.0, "degC"), q(10.0, "K")), &[]), 37.0, "degC");
+    is(
+        eval(&add(q(27.0, "degC"), q(500.0, "mK")), &[]),
+        27.5,
+        "degC",
+    );
+    is(eval(&sub(q(27.0, "degC"), q(2.0, "K")), &[]), 25.0, "degC");
+    // A difference is linear.
+    is(eval(&mul(n(2.0), q(10.0, "K")), &[]), 20.0, "K");
+    is(eval(&add(q(10.0, "K"), q(5.0, "K")), &[]), 15.0, "K");
+    refused_saying(
+        &add(q(27.0, "degC"), q(27.0, "degC")),
+        &[],
+        &[
+            "two absolute temperatures have no sum",
+            "degC - degC is one",
+        ],
+    );
+    refused_saying(
+        &add(q(10.0, "K"), q(27.0, "degC")),
+        &[],
+        &["write it first, degC + K"],
+    );
+    refused_saying(
+        &add(q(27.0, "degC"), q(1.0, "V")),
+        &[],
+        &["an absolute temperature shifts by a difference in K"],
+    );
+}
+
+#[test]
+fn a_level_or_an_absolute_temperature_takes_no_scale_and_no_product() {
+    let names = [("p", 10.0, "dBm"), ("t", 27.0, "degC")];
+    refused_saying(
+        &mul(n(2.0), x("p")),
+        &names,
+        &["a level takes no scale", "scale its value in W"],
+    );
+    refused_saying(&div(x("p"), n(2.0)), &names, &["a level takes no scale"]);
+    refused_saying(
+        &mul(x("t"), n(2.0)),
+        &names,
+        &["an absolute temperature takes no scale", "degC - degC"],
+    );
+    refused_saying(
+        &mul(x("p"), q(1.0, "s")),
+        &names,
+        &["a level stands in no product or quotient"],
+    );
+    refused_saying(
+        &div(q(1.0, "J"), x("p")),
+        &names,
+        &["a level stands in no product or quotient"],
+    );
+    refused_saying(
+        &mul(x("t"), q(1.0, "K")),
+        &names,
+        &["an absolute temperature stands in no product"],
+    );
+    refused_saying(&neg(x("p")), &names, &["can't negate dBm (at 1:1)"]);
+    refused_saying(&neg(x("t")), &names, &["can't negate degC"]);
+    refused_saying(
+        &call("abs", vec![x("p")]),
+        &names,
+        &["a level has no absolute value"],
+    );
+    refused_saying(
+        &call("abs", vec![x("t")]),
+        &names,
+        &["an absolute temperature has no absolute value", "in K"],
+    );
+    refused_saying(&pow(x("p"), n(2.0)), &names, &["a level has none"]);
+}
+
+#[test]
+fn a_difference_of_levels_scales_and_makes_slopes() {
+    is(eval(&mul(n(2.0), q(3.0, "dB")), &[]), 6.0, "dB");
+    is(eval(&mul(q(3.0, "dB"), q(50.0, "%")), &[]), 1.5, "dB");
+    is(eval(&neg(q(3.0, "dB")), &[]), -3.0, "dB");
+    is(eval(&call("abs", vec![q(-3.0, "dB")]), &[]), 3.0, "dB");
+    // Over a difference of its unit, a number; over a linear unit, a slope.
+    is(eval(&div(q(6.0, "dB"), q(3.0, "dB")), &[]), 2.0, "1");
+    let drift = div(
+        sub(q(40.0, "dB"), q(38.0, "dB")),
+        sub(q(125.0, "degC"), q(25.0, "degC")),
+    );
+    is(eval(&drift, &[]), 0.02, "dB/K");
+    // A slope times its denominator's dimension is a difference.
+    is(eval(&mul(q(0.02, "dB/K"), q(100.0, "K")), &[]), 2.0, "dB");
+    is(
+        eval(&mul(q(100.0, "K"), q(0.02, "dB/mK")), &[]),
+        2000.0,
+        "dB",
+    );
+    is(
+        eval(&mul(q(0.02, "dB/K"), q(2.0, "s")), &[]),
+        0.04,
+        "dB/(K/s)",
+    );
+    is(
+        eval(&add(q(1.0, "dB/K"), q(1.0, "dB/mK")), &[]),
+        1001.0,
+        "dB/K",
+    );
+    refused_saying(
+        &mul(q(3.0, "dB"), q(1.0, "V")),
+        &[],
+        &["a difference of levels, in dB, scales by a number alone"],
+    );
+    refused_saying(
+        &div(q(1.0, "V"), q(3.0, "dB")),
+        &[],
+        &["only a difference of levels divides by one, in dB, into a number"],
+    );
+    refused_saying(
+        &div(q(1.0, "dB"), q(1.0, "dB/K")),
+        &[],
+        &["nothing divides by a slope"],
+    );
+    refused_saying(
+        &mul(q(1.0, "dB/K"), q(1.0, "dB/K")),
+        &[],
+        &["two slopes have no product"],
+    );
+}
+
+#[test]
+fn exponents() {
+    let names = [("v", 3.0, "V"), ("k", 2.0, "1")];
+    is(eval(&pow(x("v"), n(2.0)), &names), 9.0, "V^2");
+    // A float exponent is read as the fraction that its decimal writes.
+    is(eval(&pow(x("v"), n(0.5)), &names), 3f64.sqrt(), "V^(1/2)");
+    is(
+        eval(&pow(pow(x("v"), n(2.0)), div(n(1.0), n(2.0))), &names),
+        3.0,
+        "V",
+    );
+    is(eval(&pow(q(4.0, "Hz^(1/2)"), n(2.0)), &[]), 16.0, "Hz");
+    is(eval(&pow(q(2.0, "V/A"), n(2.0)), &[]), 4.0, "(V/A)^2");
+    is(eval(&pow(x("v"), n(-1.0)), &names), 1.0 / 3.0, "1/V");
+    is(eval(&pow(x("v"), neg(n(2.0))), &names), 1.0 / 9.0, "1/V^2");
+    is(eval(&pow(x("v"), n(0.0)), &names), 1.0, "1");
+    is(
+        eval(&pow(x("v"), div(n(1.0), n(3.0))), &names),
+        3f64.cbrt(),
+        "V^(1/3)",
+    );
+    // A number takes any exponent, a name's too, and a fraction converts.
+    is(eval(&pow(n(2.0), x("k")), &names), 4.0, "1");
+    is(eval(&pow(n(2.0), n(0.1)), &[]), 2f64.powf(0.1), "1");
+    is(eval(&pow(q(50.0, "%"), n(2.0)), &[]), 0.25, "1");
+    is(eval(&pow(n(2.0), q(100.0, "%")), &[]), 2.0, "1");
+    refused_saying(
+        &pow(x("v"), x("k")),
+        &names,
+        &["which isn't constant", "as 2 or (1/2)"],
+    );
+    refused_saying(
+        &pow(x("v"), n(0.333)),
+        &names,
+        &["can't raise V (at 1:1) to the power 333/1000", "as (1/3)"],
+    );
+    refused_saying(&pow(n(2.0), x("v")), &names, &["an exponent is a number"]);
+    refused_saying(
+        &pow(n(2.0), q(1.0, "V/V")),
+        &[],
+        &["an exponent is a number"],
+    );
+    // Domain errors at evaluation.
+    let error = failed(&pow(q(-8.0, "V"), div(n(1.0), n(3.0))), &[]);
+    assert!(
+        error.contains("a negative value has no fractional power"),
+        "{error}"
+    );
+    let error = failed(&pow(q(0.0, "V"), n(-1.0)), &[]);
+    assert!(error.contains("a negative power of 0"), "{error}");
+}
+
+#[test]
+fn each_function() {
+    is(eval(&call("log10", vec![n(100.0)]), &[]), 2.0, "1");
+    is(
+        eval(&call("ln", vec![call("exp", vec![n(2.0)])]), &[]),
+        2.0,
+        "1",
+    );
+    is(eval(&call("exp", vec![n(0.0)]), &[]), 1.0, "1");
+    is(eval(&call("log10", vec![q(1000.0, "ppm")]), &[]), -3.0, "1");
+    is(eval(&call("sqrt", vec![n(16.0)]), &[]), 4.0, "1");
+    is(
+        eval(&call("sqrt", vec![q(16.0, "V^2/Hz")]), &[]),
+        4.0,
+        "(V^2/Hz)^(1/2)",
+    );
+    is(eval(&call("sqrt", vec![q(4.0, "V^2")]), &[]), 2.0, "V");
+    is(eval(&call("abs", vec![q(-2.0, "V")]), &[]), 2.0, "V");
+    is(
+        eval(&call("min", vec![q(1.0, "V"), q(500.0, "mV")]), &[]),
+        0.5,
+        "V",
+    );
+    is(
+        eval(
+            &call("max", vec![q(500.0, "mV"), q(1.0, "V"), q(2.0, "mV")]),
+            &[],
+        ),
+        1000.0,
+        "mV",
+    );
+    // Of levels too, as their order holds in every unit.
+    is(
+        eval(&call("max", vec![q(0.0, "dBm"), q(2.0, "mW")]), &[]),
+        10.0 * 2f64.log10(),
+        "dBm",
+    );
+    is(
+        eval(&call("min", vec![q(40.0, "dB"), q(10.0, "V/V")]), &[]),
+        20.0,
+        "dB",
+    );
+    is(
+        eval(&call("min", vec![q(25.0, "degC"), q(30.0, "degC")]), &[]),
+        25.0,
+        "degC",
+    );
+    refused_saying(
+        &call("log10", vec![q(1.0, "V")]),
+        &[],
+        &["log10 takes a number, of unit 1, % or ppm, not V (at 1:1)"],
+    );
+    refused_saying(
+        &call("ln", vec![q(100.0, "V/V")]),
+        &[],
+        &["a ratio's logarithm is its level, in dB"],
+    );
+    refused_saying(
+        &call("exp", vec![q(1.0, "dB")]),
+        &[],
+        &["exp takes a number"],
+    );
+    refused_saying(
+        &call("min", vec![q(1.0, "V"), q(1.0, "A")]),
+        &[],
+        &[
+            "can't take min of V (at 1:1) and A (at 1:1)",
+            "one dimension",
+        ],
+    );
+    refused_saying(
+        &call("max", vec![q(1.0, "degC"), q(1.0, "K")]),
+        &[],
+        &["can't take max of degC"],
+    );
+    refused_saying(&call("sqrt", vec![q(1.0, "degC")]), &[], &["has none"]);
+    refused_saying(
+        &call("log", vec![n(1.0)]),
+        &[],
+        &["no function is named log: the functions are abs, exp, ln, log10, max, min, sqrt"],
+    );
+    refused_saying(
+        &call("log10", vec![n(1.0), n(2.0)]),
+        &[],
+        &["log10 takes one argument, not 2"],
+    );
+    refused_saying(
+        &call("max", vec![n(1.0)]),
+        &[],
+        &["max takes two arguments or more, not 1"],
+    );
+    for (function, value) in [("log10", 0.0), ("ln", -1.0)] {
+        let error = failed(&call(function, vec![n(value)]), &[]);
+        assert!(
+            error.contains("a logarithm is of a positive value"),
+            "{error}"
+        );
+    }
+    let error = failed(&call("sqrt", vec![q(-4.0, "V^2")]), &[]);
+    assert!(error.contains("no fractional power"), "{error}");
+    let error = failed(&call("exp", vec![n(1000.0)]), &[]);
+    assert!(error.contains("isn't finite"), "{error}");
+}
+
+#[test]
+fn domain_errors_name_where_they_are() {
+    let error = failed(&div(q(1.0, "V"), at(2, 7, q(0.0, "s"))), &[]);
+    assert!(
+        error.contains("can't divide by s (at 2:7), which is 0"),
+        "{error}"
+    );
+    // A value that a level can't hold: -1 mW in dBm.
+    let error = failed(&sub(q(10.0, "dBm"), at(4, 2, q(-1.0, "mW"))), &[]);
+    assert!(
+        error.starts_with("4:2: -1 mW has no finite level"),
+        "{error}"
+    );
+    let error = failed(
+        &call("max", vec![q(0.0, "dBm"), at(5, 3, q(0.0, "mW"))]),
+        &[],
+    );
+    assert!(
+        error.starts_with("5:3: 0 mW has no finite level"),
+        "{error}"
+    );
+}
+
+#[test]
+fn errors_are_collected_once_each_where_they_are() {
+    // Two independent mismatches: both, each at its operator.
+    let expr = mul(
+        at(1, 2, add(at(1, 1, q(1.0, "V")), at(1, 5, q(1.0, "A")))),
+        at(2, 2, add(at(2, 1, q(1.0, "dBm")), at(2, 5, q(1.0, "dBm")))),
+    );
+    let errors = refused(&expr, &[]);
+    assert_eq!(errors.len(), 2, "{errors:?}");
+    assert!(errors[0].starts_with("1:2: can't add V (at 1:1) to A (at 1:5)"));
+    assert!(errors[1].starts_with("2:2: can't add dBm (at 2:1) to dBm (at 2:5)"));
+    // A node whose operand fails reports nothing of its own.
+    let expr = add(add(q(1.0, "V"), q(1.0, "A")), q(1.0, "s"));
+    assert_eq!(refused(&expr, &[]).len(), 1);
+    let expr = call("log10", vec![add(q(1.0, "V"), q(1.0, "A"))]);
+    assert_eq!(refused(&expr, &[]).len(), 1);
+    // Unknown names, each at its place, and the arguments of an unknown
+    // function too.
+    let expr = call(
+        "foo",
+        vec![at(3, 1, x("requirements.lod")), at(3, 9, x("vdd"))],
+    );
+    let errors = refused(&expr, &[]);
+    assert_eq!(
+        errors,
+        [
+            "3:1: nothing is named requirements.lod here",
+            "3:9: nothing is named vdd here",
+            "1:1: no function is named foo: the functions are abs, exp, ln, log10, max, min, sqrt",
+        ]
+    );
+    // A literal's or a scope's unit that the grammar doesn't read.
+    let errors = refused(
+        &add(at(1, 1, q(1.0, "volt")), x("v")),
+        &[("v", 1.0, "V/A/s")],
+    );
+    assert_eq!(errors.len(), 2, "{errors:?}");
+    assert!(
+        errors[0].starts_with("1:1: 1 volt is no quantity"),
+        "{errors:?}"
+    );
+    assert!(
+        errors[1].contains("v's unit, as its scope gives it, is none"),
+        "{errors:?}"
+    );
+    refused_saying(&n(f64::NAN), &[], &["a number is finite"]);
+}
+
+#[test]
+fn a_scope_value_converts_to_the_unit_that_its_name_was_checked_in() {
+    let units = BTreeMap::from([("vdd".to_string(), "V".to_string())]);
+    let checked = check(&mul(n(2.0), x("vdd")), &units).unwrap();
+    assert_eq!(checked.unit(), "V");
+    let given = |value: f64, unit: &str| {
+        evaluate(
+            &checked,
+            &BTreeMap::from([("vdd".to_string(), Value::new(value, unit))]),
+        )
+    };
+    is(given(1800.0, "mV").unwrap(), 3.6, "V");
+    let error = given(1.0, "A").unwrap_err().to_string();
+    assert!(
+        error.contains("vdd is 1 A, which doesn't convert to V, its unit as checked"),
+        "{error}"
+    );
+    let error = evaluate(&checked, &BTreeMap::new())
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("no value is named vdd here"), "{error}");
+    // A name checked as a level whose value is linear converts to it.
+    let units = BTreeMap::from([("p".to_string(), "dBm".to_string())]);
+    let checked = check(&add(x("p"), q(3.0, "dB")), &units).unwrap();
+    let values = BTreeMap::from([("p".to_string(), Value::new(1.0, "mW"))]);
+    is(evaluate(&checked, &values).unwrap(), 3.0, "dBm");
+    let values = BTreeMap::from([("p".to_string(), Value::new(-1.0, "mW"))]);
+    let error = evaluate(&checked, &values).unwrap_err().to_string();
+    assert!(
+        error.contains("p is -1 mW, which has no level in dBm"),
+        "{error}"
+    );
+}
+
+#[test]
+fn what_checks_evaluates_in_its_checked_unit() {
+    // Every pair of operands and every operator: where the check passes,
+    // evaluation gives a value in the checked unit, with nothing to fail of
+    // units; where it doesn't, the error is the check's.
+    let operands = [
+        ("1", 2.0),
+        ("%", 50.0),
+        ("V", 1.5),
+        ("mV", 20.0),
+        ("A", 0.5),
+        ("V/V", 100.0),
+        ("dB", 3.0),
+        ("dBm", 10.0),
+        ("mW", 2.0),
+        ("degC", 27.0),
+        ("K", 5.0),
+        ("mK", 5.0),
+        ("dB/K", 0.1),
+        ("s", 1e-9),
+        ("Hz^(1/2)", 4.0),
+    ];
+    let ops = [
+        Binary::Add,
+        Binary::Subtract,
+        Binary::Multiply,
+        Binary::Divide,
+        Binary::Power,
+    ];
+    let mut checked_count = 0;
+    for (a, va) in operands {
+        for (b, vb) in operands {
+            let names = [("a", va, a), ("b", vb, b)];
+            let (units, values) = scopes(&names);
+            let mut exprs: Vec<E> = ops
+                .iter()
+                .map(|op| Expr::binary(HERE, *op, x("a"), x("b")))
+                .collect();
+            exprs.push(pow(x("a"), n(2.0)));
+            for function in ["log10", "ln", "exp", "sqrt", "abs"] {
+                exprs.push(call(function, vec![x("a")]));
+            }
+            for function in ["min", "max"] {
+                exprs.push(call(function, vec![x("a"), x("b")]));
+            }
+            for expr in exprs {
+                match check(&expr, &units) {
+                    Ok(checked) => {
+                        checked_count += 1;
+                        match evaluate(&checked, &values) {
+                            Ok(value) => {
+                                assert_eq!(value.unit, checked.unit());
+                                crate::check_unit(&value.unit).unwrap();
+                            }
+                            Err(error) => assert!(
+                                !error.message.contains("convert")
+                                    && !error.message.contains("dimension"),
+                                "{a} and {b}: {error}"
+                            ),
+                        }
+                    }
+                    Err(errors) => assert_eq!(errors.len(), 1, "{a} and {b}: {errors:?}"),
+                }
+            }
+        }
+    }
+    assert!(checked_count > 300, "{checked_count}");
+}
+
+#[test]
+fn the_checked_tree_gives_each_nodes_unit() {
+    let units = BTreeMap::from([
+        ("requirements.load".to_string(), "pF".to_string()),
+        ("vdd".to_string(), "V".to_string()),
+    ]);
+    let checked = check(&mul(x("requirements.load"), pow(x("vdd"), n(2.0))), &units).unwrap();
+    assert_eq!(checked.unit(), "pF*V^2");
+    let operands: Vec<&str> = checked.operands().iter().map(|o| o.unit()).collect();
+    assert_eq!(operands, ["pF", "V^2"]);
+    assert_eq!(checked.operands()[1].operands()[0].unit(), "V");
+    assert_eq!(*checked.at(), HERE);
+}
+
+#[test]
+fn the_limits_that_specs_compute() {
+    // The inverter's and the buffer's output high: 0.95 * vdd.
+    is(
+        eval(&mul(n(0.95), x("vdd")), &[("vdd", 1.8, "V")]),
+        1.71,
+        "V",
+    );
+    // The double tail's kickback.
+    let kickback = mul(
+        x("requirements.smallest_input"),
+        x("requirements.max_kickback_per_smallest_input"),
+    );
+    is(
+        eval(
+            &kickback,
+            &[
+                ("requirements.smallest_input", 1.0, "mV"),
+                ("requirements.max_kickback_per_smallest_input", 0.5, "1"),
+            ],
+        ),
+        0.5,
+        "mV",
+    );
+    // An energy: a capacitance times a square of volts.
+    let energy = eval(
+        &mul(x("requirements.load"), pow(x("vdd"), n(2.0))),
+        &[("requirements.load", 1.0, "pF"), ("vdd", 1.8, "V")],
+    );
+    is(energy.clone(), 3.24, "pF*V^2");
+    let joules = crate::convert(energy.value, &energy.unit, "J").unwrap();
+    assert!((joules - 3.24e-12).abs() < 1e-24, "{joules}");
+    // The OTAs' least gain, 20 log10 of 1/(2 accuracy beta), a number of
+    // decibels; times 1 dB, a gain in dB.
+    let accuracy = ("accuracy", 1.0 / 512.0, "1");
+    let beta = ("beta", 0.5, "1");
+    let decibels = mul(
+        n(20.0),
+        call("log10", vec![div(n(0.5), mul(x("accuracy"), x("beta")))]),
+    );
+    let gain = 20.0 * 512f64.log10();
+    is(eval(&decibels, &[accuracy, beta]), gain, "1");
+    is(
+        eval(&mul(decibels, q(1.0, "dB")), &[accuracy, beta]),
+        gain,
+        "dB",
+    );
+    // The OTAs' least unity-gain frequency.
+    let unity = div(
+        call("ln", vec![div(n(1.0), x("accuracy"))]),
+        mul(
+            mul(mul(n(2.0), x("pi")), x("beta")),
+            x("requirements.max_settling_time"),
+        ),
+    );
+    let names = [
+        accuracy,
+        beta,
+        ("requirements.max_settling_time", 30.0, "ns"),
+    ];
+    let frequency = eval(&unity, &names);
+    assert_eq!(frequency.unit, "1/ns");
+    let hertz = crate::convert(frequency.value, &frequency.unit, "MHz").unwrap();
+    let expected = 512f64.ln() / (std::f64::consts::PI * 30e-9) / 1e6;
+    assert!((hertz - expected).abs() < 1e-9 * expected, "{hertz}");
+}
+
+#[test]
+fn a_power_of_a_temperature_difference_stays_a_difference() {
+    is(eval(&call("sqrt", vec![q(4.0, "degC^2")]), &[]), 2.0, "K");
+    is(
+        eval(
+            &add(q(25.0, "degC"), call("sqrt", vec![q(4.0, "degC^2")])),
+            &[],
+        ),
+        27.0,
+        "degC",
+    );
+    is(eval(&call("sqrt", vec![q(4.0, "K^2")]), &[]), 2.0, "K");
+    is(eval(&pow(q(4.0, "degC^2"), n(-0.5)), &[]), 0.5, "1/K");
+    refused_saying(
+        &pow(q(2.0, "degC"), n(2.0)),
+        &[],
+        &["can't raise degC (at 1:1) to a power: an absolute temperature has none"],
+    );
+}
+
+#[test]
+fn a_difference_of_levels_over_a_frequency_is_refused() {
+    refused_saying(
+        &div(at(1, 1, q(6.0, "dB")), at(1, 10, q(2.0, "Hz"))),
+        &[],
+        &[
+            "can't divide dB (at 1:1) by Hz (at 1:10)",
+            "dB/Hz would read as a density",
+        ],
+    );
+    refused_saying(
+        &div(q(6.0, "dB"), q(2.0, "Hz^(1/2)")),
+        &[],
+        &["would read as a density"],
+    );
+    refused_saying(
+        &div(q(6.0, "dB"), div(n(1.0), q(2.0, "s"))),
+        &[],
+        &["would read as a density"],
+    );
+    // Over any other unit, a slope, which its denominator turns back.
+    is(eval(&div(q(6.0, "dB"), q(2.0, "s")), &[]), 3.0, "dB/s");
+    is(
+        eval(&mul(div(q(6.0, "dB"), q(2.0, "K")), q(2.0, "K")), &[]),
+        6.0,
+        "dB",
+    );
+    is(
+        eval(&mul(q(2.0, "s"), div(q(6.0, "dB"), q(2.0, "s"))), &[]),
+        6.0,
+        "dB",
+    );
+}
+
+#[test]
+fn a_constant_exponent_in_a_unit_of_no_dimension_is_exact() {
+    is(eval(&pow(q(4.0, "V"), q(50.0, "%")), &[]), 2.0, "V^(1/2)");
+    is(
+        eval(&pow(q(4.0, "V"), mul(n(2.0), q(25.0, "%"))), &[]),
+        2.0,
+        "V^(1/2)",
+    );
+    refused_saying(
+        &pow(at(1, 1, q(4.0, "V")), at(1, 9, n(0.333))),
+        &[],
+        &["can't raise V (at 1:1) to the power 333/1000 (at 1:9)"],
+    );
+}
+
+#[test]
+fn min_and_max_take_arguments_of_one_dimension_pairwise() {
+    for args in [
+        vec![q(3.0, "dB"), q(2.0, "V/V"), q(2.0, "W/W")],
+        vec![q(2.0, "V/V"), q(2.0, "W/W"), q(3.0, "dB")],
+        vec![q(2.0, "W/W"), q(3.0, "dB"), q(2.0, "V/V")],
+    ] {
+        let errors = refused(&call("min", args), &[]);
+        assert_eq!(errors.len(), 1, "{errors:?}");
+        assert!(
+            errors[0].contains("its arguments are of one dimension"),
+            "{errors:?}"
+        );
+    }
+    is(
+        eval(&call("min", vec![q(3.0, "dB"), q(2.0, "V/V")]), &[]),
+        3.0,
+        "dB",
+    );
+}
+
+/// A chain of `n` additions, `1 + 1 + ... + 1`, as a left-associated
+/// parser builds it.
+fn chain(count: usize) -> E {
+    let mut expr = n(1.0);
+    for _ in 0..count {
+        expr = add(expr, n(1.0));
+    }
+    expr
+}
+
+#[test]
+fn a_deep_tree_is_refused_and_dropped_without_recursing() {
+    // As deep as a check takes: 63 additions below the root's depth.
+    is(eval(&chain(MOST_DEPTH - 1), &[]), MOST_DEPTH as f64, "1");
+    let errors = refused(&chain(MOST_DEPTH), &[]);
+    assert_eq!(errors.len(), 1, "{errors:?}");
+    assert!(
+        errors[0].contains("an expression nests at most 64 operations deep"),
+        "{errors:?}"
+    );
+    let deep = chain(100_000);
+    let errors = refused(&deep, &[]);
+    assert_eq!(errors.len(), 1, "{errors:?}");
+    drop(deep);
+    let mut negated = n(1.0);
+    for _ in 0..100_000 {
+        negated = neg(negated);
+    }
+    assert_eq!(refused(&negated, &[]).len(), 1);
+}

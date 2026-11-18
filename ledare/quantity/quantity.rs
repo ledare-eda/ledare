@@ -2,9 +2,10 @@
 //! decisions/specs.md, "Quantities and units"): the registry
 //! (registry.txtpb, compiled in), the grammar of unit expressions
 //! (expression.rs), dimensions, power degrees and conversions of the three
-//! kinds (unit.rs), and products and quotients of unit expressions. Python
-//! reaches it through `ledare.quantity._quantity`; there is no second
-//! implementation.
+//! kinds (unit.rs), products, quotients and powers of unit expressions, and
+//! the evaluator of expressions of quantities (evaluator.rs), which a file's
+//! parser builds as a tree. Python reaches it through
+//! `ledare.quantity._quantity`; there is no second implementation.
 //!
 //! Every function takes units as their expressions, as files write them, and
 //! refuses one that the grammar or the registry doesn't read. Two units are
@@ -14,6 +15,7 @@
 //! `A`. Every conversion increases with the value, so that a comparison in
 //! one unit holds in the other.
 
+pub mod evaluator;
 mod expression;
 mod rational;
 mod registry;
@@ -469,6 +471,79 @@ fn prefixed(value: f64, unit: &str) -> Option<(f64, String)> {
         }
     }
     None
+}
+
+/// `unit` to the power `exponent`, as an expression: a symbol's exponent
+/// times `exponent`, `V` to 2 being `V^2` and `Hz^(1/2)` to 2 `Hz`, and any
+/// other unit in parentheses, `(V/A)^2`; `1` to the power 0, and the unit
+/// over 1 to a negative power, `1/V^2`. A symbol of an absolute temperature
+/// is a difference under an exponent, as in any compound, and is written as
+/// its difference's where the power would leave it alone: `degC^2` to 1/2 is
+/// `K`, not `degC`. The result is of the unit's dimension to `exponent`, or an
+/// error; an error too for a level, a slope or an absolute temperature, which
+/// have no powers, or where the exponent is past the grammar's bounds, as
+/// `V^(333/1000)`, whose denominator is above 99.
+pub fn power(unit: &str, exponent: Rational) -> Result<String, Error> {
+    let parsed = parse(unit)?;
+    let Kind::Linear(linear) = &parsed.kind else {
+        return Err(Error(format!(
+            "{unit:?} is a level, a slope or an absolute temperature, of no power"
+        )));
+    };
+    let expected = linear
+        .dimension
+        .pow(exponent)
+        .ok_or_else(|| Error::unit(unit, "a power past range"))?;
+    let expr = parsed.expr.ungrouped();
+    let text = if exponent.is_zero() || *expr == expression::Expr::One {
+        "1".to_string()
+    } else if exponent.num() < 0 {
+        quotient("1", &power(unit, -exponent)?)?
+    } else {
+        let registry = registry();
+        // A symbol as written, or an absolute temperature's as its
+        // difference's, which it means in a compound.
+        let symbol = |base: &expression::Expr| match base {
+            expression::Expr::Atom(atom) => match registry.meaning(&atom.symbol) {
+                registry::Meaning::Base(index) => registry.dimensions[*index]
+                    .difference
+                    .clone()
+                    .unwrap_or_else(|| base.to_string()),
+                _ => base.to_string(),
+            },
+            _ => base.to_string(),
+        };
+        let (base, of) = match expr {
+            expression::Expr::Atom(_) => (symbol(expr), Rational::ONE),
+            expression::Expr::Power(base, of)
+                if matches!(base.ungrouped(), expression::Expr::Atom(_)) =>
+            {
+                (symbol(base.ungrouped()), *of)
+            }
+            _ => (format!("({expr})"), Rational::ONE),
+        };
+        let total = of
+            .checked_mul(exponent)
+            .ok_or_else(|| Error::unit(unit, "a power past range"))?;
+        if total == Rational::ONE {
+            base
+        } else if total.is_integer() {
+            format!("{base}^{total}")
+        } else {
+            format!("{base}^({total})")
+        }
+    };
+    match parse(&text)?.kind {
+        Kind::Linear(result) if result.dimension == expected => Ok(text),
+        _ => Err(Error(format!(
+            "{unit:?} to the power {exponent} would read as {text}, another unit"
+        ))),
+    }
+}
+
+/// The conversion of a value from `from` to `to`, which `convert` applies.
+fn conversion(from: &str, to: &str) -> Result<unit::Conversion, Error> {
+    unit::plan(&parse(from)?, &parse(to)?, registry())
 }
 
 /// `unit` as written, in parentheses where `wrapped`.

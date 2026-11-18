@@ -417,6 +417,145 @@ normative unit (two conditions would be one whose reports state either unit);
 report's field); the condition's numbers kept with a unit string beside each (a
 unit that nothing checks).
 
+**The crate evaluates expressions of quantities from a tree that the parser of
+the file that holds them builds, never from text, and checks the tree's units
+before anything evaluates it: `check` gives a `Checked` tree or every error that
+it has, and `evaluate` takes only a `Checked` tree; a crate of its own converts
+Ruff's tree of Python's expression syntax into it, where a quantity is written
+`q("0.95 V")` (the user's decisions of 2026-11-18).** Specs, and later benches,
+are to be data files that a Starlark parser reads, as Stick's front end reads
+`.stk` files, so their limits, `0.95 * vdd` or `requirements.load * vdd ** 2`,
+are expressions of quantities, which a spec computes in Python today, by hand
+(proposals/done/units.md, "Computed limits are made by hand").
+`ledare/quantity/evaluator.rs` holds the tree, `Expr<L>`: numbers, quantities of
+a value and a unit, names and attribute paths, unary `+` and `-`, binary
+`+ - * / **`, and calls of `log10`, `ln`, `exp`, `sqrt`, `abs`, `min` and `max`
+by their names, `pi` a constant name that no scope's replaces; each node at a
+location `L` that its parser chooses and that displays as a reader finds it,
+`3:9`. Names resolve through scopes that the caller gives, `Units` for a check,
+a name's unit as its file states it or a measurement's dimension, and `Values`
+for an evaluation. A check walks the whole tree and reports each error once, at
+its node: a node whose operand failed reports nothing of its own, and
+independent operands are each checked, so that a checker or a GUI shows every
+error of a spec at once, before anything simulates. An error names each
+operand's unit and location and, where there is one, what to write instead:
+"can't add V (at 3:9) to A (at 3:15): an addition's operands are of one
+dimension". The `Checked` tree holds each node's unit and the conversions that
+its operators apply to their operands' values, the crate's, exact by powers of
+ten, so that what checks evaluates in the checked unit with nothing left to
+check of units: evaluation fails only where a value is out of an operation's
+domain (a logarithm of 0, a negative value as a level, a negative value's
+fractional power), where a result isn't finite, or where its scope lacks a
+name's value or gives one that doesn't convert to the unit that the name was
+checked in. A value of another unit that converts, as 1800 mV of a name checked
+in V, is converted, as the check's unit is what the expression means and the
+conversion is exact. `check` refuses a node deeper than 64 (`MOST_DEPTH`), once,
+so that neither it nor `evaluate` recurses deeply, and a tree of any depth drops
+without recursing. A reader of a Starlark-like file, of specs or of benches,
+parses it with Ruff, as Stick's front end does, and converts each expression by
+`//ledare/quantity:from_python` (crate `quantity_from_python`), which depends on
+`quantity` and Ruff's crates, so that `quantity` holds no parser and one piece
+of code reads expressions for every format: `parse(text)` or
+`convert(expr, text)` gives the tree, each node at a `Location`, its range in
+bytes and the line and column where it starts, or every error of converting it,
+at its place. It takes numbers, quantities, names and attribute paths, unary `+`
+and `-`, binary `+ - * / **`, parentheses and calls of the evaluator's functions
+by position, and refuses anything else, as a comparison, `and`, a subscript, a
+lambda, a comprehension, an f-string, a bytes literal, a keyword argument or an
+unknown function, saying what an expression holds. A text longer than 1000 bytes
+or nesting brackets deeper than 32 is refused before Ruff parses it, and a node
+deeper than the evaluator's `MOST_DEPTH` before it is converted, so that a valid
+but long expression, 100,000 additions, is an error, never a crash. A quantity
+is `q` of one string literal of a number, whitespace and a unit that the crate's
+grammar reads, `q("0.95 V")`, `q("-40 degC")`, `q("5 1/K")`,
+`q("10 mV/(%/mm)")`, its value the double that the decimal reads as, and `q` is
+reserved, as `pi` is. A string without a unit (`q("0.95")`, which is the number
+`0.95`), without a number, or side by side with another, `q` of anything else,
+and a bare string are refused, and an unknown unit at its place in the string,
+or at the string where an escape hides that. A bench's call mixes expressions
+with names of nets and fixtures, which are plain strings,
+`amplifier_offset("follower", inp = "inp", span = q("0.2 V"))`, so `q` keeps the
+two apart where a reader sees them. *Rejected:* a parser of expressions in the
+crate (each format would have two parsers, its own and the crate's, for one
+text, and the crate's errors couldn't name the file's locations); arithmetic
+carried by Python quantity objects (the user's decision of 2026-11-16;
+proposals/done/units.md, "Expectations"); units checked as evaluation goes (an
+error would show only on the path that a run reaches, one at a time, after a
+simulation, without the other operand's unit and location); a value of another
+unit than the checked one refused (a check that reads a field's dimension, as
+`V`, would refuse every file that states the field in `mV`); the conversion from
+Ruff's tree in `quantity` (every user of quantities would link a Python parser);
+a quantity as a bare string, `"0.95 V"` (shorter, but in a bench's call it reads
+as a net's name does); a quantity as `quantity(0.95, "V")` (longer, for one
+literal); units as names, `0.95 * V` (a unit would collide with the names in
+scope, as `F`, `s` or `m`).
+
+**Arithmetic on quantities follows its operands' kinds, as an `Estimate`'s does,
+by one set of rules: a linear value adds a value of its dimension, converted
+into its unit, and multiplies and divides into products and quotients of units
+as written; a level or an absolute temperature shifts by a difference of its
+unit, less a value of its dimension is a difference, and takes nothing else; a
+quantity in `dB` is a difference of levels.** The kinds are the crate's (`kind`,
+`difference_unit`), and the rules are those of "A statistic is of quantities,
+..." in Monte Carlo statistics, which a change to either changes in both:
+
+- **Linear values**, as `V`, `K`, `V/V` and `1`: `+` and `-` take operands of
+  one dimension and give the left one's unit, `1 mV + 2 V` being 2001 mV; `*`
+  and `/` give the crate's `product` and `quotient`, never reduced, so `A * ohm`
+  is in `A*ohm`, which `expect` converts to its limit's `V`, and `V / V` in
+  `V/V`; a number, of unit `1`, scales a value and leaves its unit, `0.95 * vdd`
+  in `V`.
+- **Levels** of a reference (`dBm`, `dBV`, `dBm/Hz`) and **`degC`**: `dBm + dB`
+  is in dBm and `degC + K` in degC, the difference converted to `dB` or `K`;
+  `dBm - dBm` is in dB and `degC - degC` in K, the right operand converted to
+  the left's unit, `10 dBm - 1 mW` being 10 dB; nothing else, as `dBm + dBm`,
+  `degC + degC`, `2 * dBm`, a product, a quotient, a power, `abs` or a negation,
+  each refused with what to write instead (a negative literal, `-10 dBm`, is a
+  value, no negation). A difference comes after the level that it shifts:
+  `K + degC` is refused, saying `degC + K`.
+- **A quantity in `dB`**, the level of a ratio, is a difference of levels, as a
+  gain is its output's level less its input's: differences add and subtract, a
+  difference shifts a level, scales by a dimensionless value, divides by another
+  into a number and by a linear unit into a slope, where the grammar writes one
+  (over a frequency or its root, `dB/Hz` would read as a density, an absolute
+  level per hertz, so `6 dB / 2 Hz` is refused),
+  `(40 dB - 38 dB) / (125 degC - 25 degC)` being 0.02 dB/K, and a number of
+  decibels times `1 dB` is a gain in dB, `20 * log10(x) * 1 dB`. An `Estimate`
+  takes a quantity in `dB` so too; a statistic that it knows to be a mean of
+  levels stays a level, as the mean of levels isn't the level of a mean. A
+  computed difference in dB that `expect` reads as a measured value will need
+  `Estimate.difference`'s guard, which keeps it from converting as a gain; that
+  is for the format's integration.
+- **Slopes**, as `dB/K`, add among themselves, scale, and times their
+  denominator's dimension are a difference, `0.02 dB/K * 100 K` being 2 dB.
+- **`**`** takes a number of unit `1` (or `%`, converted) as its exponent. A
+  number takes any exponent; a dimensioned value's is a constant, numbers,
+  dimensionless quantities and `+ - * /` of them, read exactly as a fraction of
+  their shortest decimals and scales (`50 %` is 1/2), so `vdd ** 2` is in `V^2`,
+  `x ** 0.5` in `V^(1/2)` and `Hz ** (1/2)` in `Hz^(1/2)`, within the grammar's
+  bounds: `x ** 0.333`, 333/1000, is refused, saying `(1/3)`. The crate's
+  `power` writes the unit, a symbol's exponents multiplied (`Hz^(1/2)` squared
+  is `Hz`) and any other unit in parentheses, and `degC`, a difference under an
+  exponent, as `K` where the power would leave it alone (the square root of
+  `4 degC^2` is `2 K`); its result is of the unit's dimension to the exponent,
+  or an error. `sqrt` is the power 1/2.
+- **`log10`, `ln` and `exp`** take a dimensionless value, of unit `1`, `%` or
+  `ppm`, and give a number; `abs` keeps its argument's unit; `min` and `max`
+  take arguments of one dimension, each pair of them (`dB` converts to `V/V` and
+  to `W/W`, which are two), in the first one's unit, of levels too, as every
+  conversion keeps their order.
+
+*Rejected:* a quantity in `dB` as a level, which takes no scale (no gain could
+then be halved, nor a number of decibels made one); a flag on each value saying
+whether it is a level or a difference (a file states a unit, not a flag, and a
+gain in dB is both readings at once); a ratio, as `V/V`, taken by a logarithm
+(its writer would choose 20 or 10 log10, as the proposal's "dB of amplitudes and
+dB of powers as two units of a number" rejects; its level is its unit's, `dB`);
+a float exponent of a dimensioned value (its unit needs an exact one, and
+`V^0.5` isn't a unit); products and quotients reduced to a named unit (`A*ohm`
+to `V`: a choice that `expect` makes, converting to its limit's unit); `1` kept
+in a product (`1*V` is `V`, spelled longer).
+
 ## Expectations
 
 **Specs record expectations at declared conditions.** A check uses

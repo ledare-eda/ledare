@@ -731,3 +731,32 @@ fn a_normative_unit_past_the_grammars_bounds_is_refused() {
         "{reason}"
     );
 }
+
+#[test]
+fn powers_are_expressions() {
+    let r = |n, d| Rational::new(n, d).unwrap();
+    assert_eq!(power("V", r(2, 1)).unwrap(), "V^2");
+    assert_eq!(power("mV", r(2, 1)).unwrap(), "mV^2");
+    assert_eq!(power("V", r(1, 2)).unwrap(), "V^(1/2)");
+    assert_eq!(power("Hz^(1/2)", r(2, 1)).unwrap(), "Hz");
+    assert_eq!(power("V^2", r(1, 2)).unwrap(), "V");
+    assert_eq!(power("(V)", r(3, 1)).unwrap(), "V^3");
+    assert_eq!(power("V/A", r(2, 1)).unwrap(), "(V/A)^2");
+    assert_eq!(power("V/V", r(1, 2)).unwrap(), "(V/V)^(1/2)");
+    assert_eq!(power("V", r(-2, 1)).unwrap(), "1/V^2");
+    assert_eq!(power("V", Rational::ZERO).unwrap(), "1");
+    assert_eq!(power("1", r(3, 1)).unwrap(), "1");
+    assert_eq!(power("V", Rational::ONE).unwrap(), "V");
+    close(convert(4.0, "mV^2", "V^2").unwrap(), 4e-6);
+    assert!(power("V", r(333, 1000)).is_err());
+    assert!(power("m", r(100, 1)).is_err());
+    assert!(power("dBm", r(2, 1)).is_err());
+    assert!(power("dB/K", r(2, 1)).is_err());
+    assert!(power("degC", r(2, 1)).is_err());
+    // Under an exponent degC is a difference, and stays one alone.
+    assert_eq!(power("degC^2", r(1, 2)).unwrap(), "K");
+    assert_eq!(power("degC^2", r(1, 4)).unwrap(), "K^(1/2)");
+    assert_eq!(kind(&power("degC^2", r(1, 2)).unwrap()).unwrap(), "linear");
+    assert_eq!(power("K^2", r(1, 2)).unwrap(), "K");
+    assert_eq!(power("degC^2", r(-1, 2)).unwrap(), "1/K");
+}
