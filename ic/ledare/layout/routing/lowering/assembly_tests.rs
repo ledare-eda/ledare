@@ -524,7 +524,7 @@ fn a_run_meets_area_with_both_selected_end_pads_in_open_and_split_groups() {
         m.placed.get_or_insert_default().shapes.clear();
         let drawn = draw_small(&m);
         assert_eq!(point_of(&drawn, "vq").0 - point_of(&drawn, "vp").0, 140);
-        assert!(drawn.cuts_chosen.iter().all(|(_, w)| *w == Way::One));
+        assert!(drawn.choices.ways().values().all(|w| *w == Way::One));
         let rects: Vec<_> = drawn
             .shapes
             .iter()
@@ -784,7 +784,7 @@ fn an_access_landing_and_its_collector_track_choose_their_room_together() {
         discovered_groups(&drawn),
         groups_named(&[&["v0", "v1", "v2"]])
     );
-    let cuts: HashMap<_, _> = drawn.cuts_chosen.iter().cloned().collect();
+    let cuts = drawn.choices.ways();
     assert_eq!(cuts.len(), 3);
     assert_eq!(cuts["v0"], cuts["v1"]);
     assert_eq!(cuts["v1"], cuts["v2"]);
@@ -817,11 +817,11 @@ fn crossing_discovery_couples_both_heights_and_leaves_the_unrelated_via_alone() 
         }
         let drawn = draw_small(&m);
         assert_eq!(discovered_groups(&drawn), expected, "{aliases}");
-        let cuts: HashMap<_, _> = drawn.cuts_chosen.iter().cloned().collect();
+        let cuts = drawn.choices.ways();
         for group in &expected {
-            let w = cuts[&group[0]];
+            let w = cuts[group[0].as_str()];
             assert!(
-                group.iter().all(|v| cuts[v] == w),
+                group.iter().all(|v| cuts[v.as_str()] == w),
                 "a coupled group chooses one room"
             );
         }
@@ -859,7 +859,7 @@ fn mirrored_or_incomplete_crossings_keep_the_two_heights_separate() {
         }
         assert_eq!(discovered_groups(&drawn), expected, "{edit}");
         assert_eq!(
-            drawn.cuts_chosen.len(),
+            drawn.choices.ways().len(),
             expected.iter().map(Vec::len).sum::<usize>()
         );
     }

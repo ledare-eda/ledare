@@ -599,7 +599,11 @@ class RoomTest(unittest.TestCase):
                         ):
                             _draw_between_taps(
                                 _limited(pdk, lower),
-                                orders=wide_layout._orders_chosen,
+                                orders=tuple(
+                                    o.order
+                                    for c in wide_layout.lowered_choices
+                                    for o in c.orders
+                                ),
                             )
                         # The first request fails, and no drawing is asked
                         # for. On sky130A the single-cut pass holds one of

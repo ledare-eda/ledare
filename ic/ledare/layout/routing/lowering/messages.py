@@ -45,9 +45,9 @@ factor that isn't an integer in decimal, as `str` writes it; a row whose
 axes or edges aren't what its terms give (`metric.Row.axes`, `Row.edges`,
 cached properties that the message holds for its readers); a drawing's kept
 statement that is no spacing, width or statement of the same metal, or an
-order chosen or found that is no order; a relation of a pair ruled out
-whose order or conflict is unset; a failure whose kind, or an unproven's
-lacking, or a work limit's limit, is unset; a work limit whose
+order found that is no order; a relation of a pair ruled out whose order or
+conflict is unset; a failure whose kind, or an unproven's lacking, or a work
+limit's limit, is unset; a work limit whose
 `out_of_budget` gainsays its limit, which picks its class, or whose pass's
 open choices name a kind of item that is none, or a group of two kinds
 twice; a conflict's
@@ -203,7 +203,8 @@ _DECIMAL = re.compile(r"0|-?[1-9][0-9]*")
 _DIGITS = DIGITS
 # The least magnitude of a factor of more than `_DIGITS` digits.
 _PAST_DIGITS = 10**_DIGITS
-# The way that a drawing chose for a via, as `two_cuts` would state it.
+# The way of a room's cuts that a drawing took (`RoomTaken.way`), as
+# `two_cuts` and `single_cuts` pin it.
 _CHOSEN: dict[str, lowering_pb2.CutChoice.Way] = {
     "x": lowering_pb2.CutChoice.X,
     "y": lowering_pb2.CutChoice.Y,
@@ -935,6 +936,7 @@ def _choices_message(choices: Choices) -> lowering_pb2.Choices:
                 way=number_of(_CHOSEN, r.way, "way"),
                 mode=number_of(_MODES, r.mode, "mode"),
                 free=r.free,
+                stated=r.stated,
             )
             for r in choices.rooms
         ],
@@ -989,6 +991,7 @@ def _choices_of(message: lowering_pb2.Choices, field: str) -> Choices:
             value_of(_CHOSEN, r.way, f"{at}.way"),
             value_of(_MODES, r.mode, f"{at}.mode"),
             r.free,
+            r.stated,
         )
         return r.choice, taken
 
@@ -1624,11 +1627,6 @@ def _drawn_message(drawn: Drawn) -> lowering_pb2.Drawn:
         ],
         kept=[statements_messages.message_of(s) for s in drawn.kept],
         cuts_kept=[lowering_pb2.CutKept(choice=c, why=w) for c, w in drawn.cuts_kept],
-        cuts_chosen=[
-            lowering_pb2.CutChosen(via=v, way=number_of(_CHOSEN, w, "way"))
-            for v, w in drawn.cuts_chosen
-        ],
-        orders_chosen=[statements_messages.message_of(o) for o in drawn.orders_chosen],
         vias_found=sorted(drawn.vias_found),
         named_cuts=[
             cell_pb2.NamedCut(via=c.via, cut=shape(c.cut)) for c in drawn.named_cuts
@@ -1716,11 +1714,6 @@ def _drawn_of(message: lowering_pb2.Drawn, field: str) -> Drawn:
         ),
         kept=tuple(kept),
         cuts_kept=tuple((c.choice, c.why) for c in message.cuts_kept),
-        cuts_chosen=tuple(
-            (c.via, value_of(_CHOSEN, c.way, f"{field}.cuts_chosen[{i}].way"))
-            for i, c in enumerate(message.cuts_chosen)
-        ),
-        orders_chosen=ordered("orders_chosen"),
         vias_found=members(f"{field}.vias_found", message.vias_found),
         named_cuts=tuple(
             NamedCut(c.via, _named_cut_shape(c, f"{field}.named_cuts[{i}]"))

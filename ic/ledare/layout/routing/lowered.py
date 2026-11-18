@@ -466,8 +466,6 @@ def _drawn_graph(drawn: Drawn, snapshot: Snapshot) -> DrawnGraph:
             drawn.meeting,
             drawn.kept,
             drawn.cuts_kept,
-            drawn.cuts_chosen,
-            drawn.orders_chosen,
             drawn.vias_found,
             drawn.named_cuts,
             drawn.orders_found,

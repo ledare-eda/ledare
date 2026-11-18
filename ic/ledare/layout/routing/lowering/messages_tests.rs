@@ -2179,7 +2179,7 @@ fn the_room_gives_its_every_value_and_whether_it_widens() {
 #[test]
 fn what_a_drawing_drew_refuses_what_its_records_cant_hold() {
     use statements_rust_proto::ledare::{Cleared, Statement, statement};
-    let ordered = || written_drawn().orders_chosen[0].clone();
+    let ordered = || written_drawn().orders_found[0].clone();
     let cleared = Statement {
         kind: Some(statement::Kind::Cleared(Box::new(Cleared {
             rows: vec!["r".into()],
@@ -2321,23 +2321,19 @@ fn what_a_drawing_drew_refuses_what_its_records_cant_hold() {
             "drawn.meeting[0].side: unspecified",
         ),
         (
-            Box::new(|m| m.cuts_chosen[1].way = EnumValue::from(0)),
-            "drawn.cuts_chosen[1].way: unspecified",
-        ),
-        (
             Box::new(|m| {
                 let spaced = m.kept[0].clone();
-                m.orders_chosen.push(spaced);
+                m.orders_found.push(spaced);
             }),
-            "drawn.orders_chosen[1]: Spaced, not an order",
+            "drawn.orders_found[1]: Spaced, not an order",
         ),
         (
             Box::new(move |m| m.orders_found.push(cleared.clone())),
             "drawn.orders_found[1]: Cleared, not an order",
         ),
         (
-            Box::new(|m| m.orders_chosen[0] = Default::default()),
-            "drawn.orders_chosen[0]: statement: its kind is unset",
+            Box::new(|m| m.orders_found[0] = Default::default()),
+            "drawn.orders_found[0]: statement: its kind is unset",
         ),
         (
             Box::new(|m| m.vias_found.push("u".into())),
@@ -2575,16 +2571,6 @@ fn what_a_drawing_drew_gives_its_every_value() {
         ]
     );
     assert_eq!(d.cuts_kept[0].0, "v");
-    let chosen: Vec<(&str, Way)> = d
-        .cuts_chosen
-        .iter()
-        .map(|(v, w)| (v.as_str(), *w))
-        .collect();
-    assert_eq!(chosen, [("u", Way::X), ("v", Way::One), ("w", Way::Y)]);
-    assert_eq!(
-        d.orders_chosen[0].to_string(),
-        "order('p', 'q', 'left of', layers=('m2',))"
-    );
     assert_eq!(d.orders_found[0].to_string(), "order('q', 'p', 'above')");
     assert_eq!(
         d.vias_found,
@@ -2647,9 +2633,9 @@ fn what_a_drawing_drew_gives_its_every_value() {
     );
     // Each choice's value as written: a room of each way and each mode,
     // its vias in their order, each with its net and its cuts, and the
-    // group without statements, its own or another; an order open and one
-    // stated; gaps between rows and between frames, each of a pinned and
-    // of an open statement.
+    // group without statements, its own or another, and v's alone given
+    // by a statement; an order open and one stated; gaps between rows and
+    // between frames, each of a pinned and of an open statement.
     let room = |choice: &str, vias: &[(&str, &str, &[&str])], way, mode, free: &str| RoomTaken {
         choice: choice.into(),
         vias: vias
@@ -2663,6 +2649,7 @@ fn what_a_drawing_drew_gives_its_every_value() {
         way,
         mode,
         free: free.into(),
+        stated: choice == "v",
     };
     let ordered = |first: &str, second: &str, relation, layers: &[&str]| statements::Ordered {
         first: first.into(),
@@ -2755,11 +2742,7 @@ fn what_a_drawing_drew_gives_its_every_value() {
     assert_eq!(taken.choices, Choices::default());
     // What the way back takes: nothing drawn, an empty discovery.
     let mut empty = written_drawn();
-    for field in [
-        &mut empty.kept,
-        &mut empty.orders_chosen,
-        &mut empty.orders_found,
-    ] {
+    for field in [&mut empty.kept, &mut empty.orders_found] {
         field.clear();
     }
     empty.points.clear();
@@ -4468,7 +4451,7 @@ fn drawn_refusals_follow_required_fields_sides_and_named_cut_precedence() {
                 "discovery presence is required before checking kept kinds",
                 Box::new(|m| {
                     drop(m.discovery.take());
-                    m.kept[0] = m.orders_chosen[0].clone();
+                    m.kept[0] = m.orders_found[0].clone();
                 }),
                 "drawn.discovery: unset",
             ),

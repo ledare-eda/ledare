@@ -24,6 +24,7 @@ from ic.ledare.layout.cell import (
     RelaxationStatement,
     SingleCutsStatement,
 )
+from ic.ledare.layout.choices import Choices, OrderTaken, RoomTaken, RoomVia
 from ic.ledare.layout.layout import (
     Cell,
     Gap,
@@ -1950,17 +1951,31 @@ class NativeRowsTest(unittest.TestCase):
 
     def test_apply_draws_what_a_lowering_drew_on_a_snapshot(self) -> None:
         """Its shapes, as generated routing, its exports' pins and what
-        `finish` reads of it; once only, and only on the layout as the
-        snapshot read it."""
+        `finish` reads of it, and its choices' values, which the layout keeps
+        one a lowering in the order lowered (`lowered_choices`); once only,
+        and only on the layout as the snapshot read it."""
         self.layout.place_rows(*self.rows)
         snapshot = self.layout.snapshot()
         wire = Shape("m2", Rect(0, 0, 1000, 280), "d")
+        first = Choices(
+            rooms=(
+                RoomTaken(
+                    "v",
+                    (RoomVia("v", "d", frozenset({"via1"})),),
+                    "x",
+                    "auto",
+                    "v",
+                    False,
+                ),
+            )
+        )
         routed = Routed(
             snapshot,
             (wire,),
             pins=(("d", wire),),
             cuts_kept=(("v", "no room"),),
             vias_found=frozenset({"v"}),
+            choices=first,
         )
         count = len(self.layout.cell.shapes)
         self.layout.apply(routed)
@@ -1977,6 +1992,15 @@ class NativeRowsTest(unittest.TestCase):
         with self.assertRaisesRegex(LayoutError, "changed since the snapshot"):
             self.layout.apply(Routed(later, (wire,)))
         self.assertEqual(self.layout._lowerings, 1)
+        # A second lowering's report after the first's, and none of those
+        # refused: a layout that kept the last alone would give (second,),
+        # one that kept them before the check (first, first, later's).
+        second = Choices(
+            orders=(OrderTaken(Ordered("d", "s", "left of"), open=True, stated=False),)
+        )
+        self.assertEqual(self.layout.lowered_choices, (first,))
+        self.layout.apply(Routed(self.layout.snapshot(), (), choices=second))
+        self.assertEqual(self.layout.lowered_choices, (first, second))
 
     def test_apply_refuses_a_result_once_a_passive_or_a_block_has_moved(
         self,

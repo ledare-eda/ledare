@@ -1,17 +1,19 @@
 """For tests that rows with derived gaps draw the cells that they draw
 stated (decisions/authored_routing.md, "A gap between native rows is
 pinned, or at least a value, ..."): the gaps between a layout's rows as a
-lowering placed them (`placed`); its `place_rows` or `place_frames` given
-them pinned, each a number of nm (`stated`), so that a test draws the
-layout again at them, and with them the ways of the vias' cuts that the
-solve chose stated (`chosen`), `two_cuts` at each via that it chose two
-cuts at and `single_cuts` at each that it chose one at, whole groups as
-the solve chooses them, and the orders that it took, `order`; and what
-the two drawings differ in (`compared`); the groups of vias whose
-cuts the lowerings chose together (`grouped`), so that a test pins each
-whole choice alone: a group's room, an order or a gap (`stated`'s
-``only``); and what the lowerings found in their discovery problems
-(`discovered`), which no statement of a gap changes.
+lowering placed them (`placed`); what its lowerings reported of the values
+that they took, pinned (`chosen`, routing/pins.py's `pinning`): each room
+of the vias' cuts that no statement gave, `two_cuts` or `single_cuts`, a
+group's whole, each open order that none gave, `order`, and the gaps where
+the last lowering stood the rows (`pinned_gaps`); its `place_rows` or
+`place_frames` given gaps pinned, each a number of nm, with statements
+after it (`stated`), so that a test draws the layout again at them, each
+whole choice together or alone: a group's room, an order or a gap
+(`stated`'s ``only``); what the two drawings differ in (`compared`), and
+the ways and the orders that each took (`ways_taken`, `orders_taken`);
+and what the lowerings found in their discovery problems (`discovered`),
+which no statement of a gap changes. So the tests that use it test the
+lowering's report itself (`Layout.lowered_choices`).
 
 derived_gaps_test.py here holds Ledare's picture fixtures to it, and
 ic/framework_tests/derived_gaps_test.py the blocks' layouts, which
@@ -28,16 +30,16 @@ from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from itertools import accumulate
-from types import MappingProxyType
 from typing import Any
 from unittest import mock
 
 from ic.ledare.layout import cell_pb2
-from ic.ledare.layout.layout import Layout, Ordered, TwoCuts, single_cuts, two_cuts
+from ic.ledare.layout.layout import Layout, Stated
 from ic.ledare.layout.routing.lowered import DrawnGraph
 from ic.ledare.layout.routing.lowering import Discovery
 from ic.ledare.layout.routing.lowering.rows import Rows
 from ic.ledare.layout.routing.pictures import expansion
+from ic.ledare.layout.routing.pins import Pins, pinning
 from ic.ledare.layout.rows.native import (
     Align,
     Frame,
@@ -86,25 +88,62 @@ def placed(native: NativeRows | Rows) -> Gaps:
     return Gaps(by_frame, frames, native.any_free)
 
 
-# The reason of the statement of single cuts that pins the vias that the
-# solve chose one cut at (`stated`), whose record in the cell, and the cuts
-# of the vias that it names, `compared` leaves out.
+# The reason of the statements of single cuts that pin the rooms that the
+# solve took one cut at (`chosen`), whose records in the cell, and the cuts
+# of the vias that they name, `compared` leaves out.
 CHOSEN = "the solve's choice"
 
 
-def chosen(layout: Layout) -> dict[str, str]:
-    """The ways of the vias' cuts that ``layout``'s solve chose
-    (`Layout._cuts_chosen`), "x", "y" or "one", by via, but at the vias
-    that the layout states itself (`two_cuts`, `single_cuts`'s ``at``),
-    which it states again when drawn again: so a test that states them
-    pins whole choices at the value that the solve chose, which keep
-    every other choice (decisions/authored_routing.md, "The lowering's
-    input, the IR and the statements, ...")."""
-    own = {
-        *(v for s in layout._stated if isinstance(s, TwoCuts) for v in s.at),
-        *layout._single_vias(),
-    }
-    return {v: way for v, way in layout._cuts_chosen.items() if v not in own}
+def chosen(layout: Layout) -> Pins:
+    """What pins the values that ``layout``'s lowerings took, as each
+    reported them (`Layout.lowered_choices`, `pinning`, for the reason
+    `CHOSEN`): each room that no statement of the layout's gave, a group's
+    whole, and each open order that none gave, of every lowering in the
+    order lowered, which a layout states before its first; and the gaps
+    where the last lowering stood the rows, where the layout places them
+    again. A room or an order that the layout states is its own, which it
+    states again when drawn again: so a test that states these pins whole
+    choices at the value that the solve took, which keep every other
+    choice (decisions/authored_routing.md, "The lowering's input, the IR
+    and the statements, ...")."""
+    each = [pinning(c, why=CHOSEN) for c in layout.lowered_choices]
+    last = each[-1] if each else Pins()
+    return Pins(
+        rooms=tuple(r for p in each for r in p.rooms),
+        orders=tuple(o for p in each for o in p.orders),
+        gaps=last.gaps,
+        frame_gaps=last.frame_gaps,
+    )
+
+
+def pinned_gaps(pins: Pins, native: NativeRows) -> Gaps:
+    """The gaps that ``pins`` pins between ``native``'s rows, as `stated`
+    takes them: each of its frames' by the frame's name, in its order,
+    none where the pins give a frame none, and the frames', None where one
+    frame is placed; whether ``native`` lets any of them widen."""
+    if not native.frames:
+        return Gaps((pins.gaps.get("", ()),), None, native.any_free)
+    return Gaps(
+        tuple(pins.gaps.get(f.name, ()) for f in native.frames),
+        pins.frame_gaps,
+        native.any_free,
+    )
+
+
+def ways_taken(layout: Layout) -> dict[str, str]:
+    """The way of each via's cuts that ``layout``'s lowerings took, "x",
+    "y" or "one", by via (`Choices.ways`), every lowering's, those that the
+    layout states among them."""
+    found: dict[str, str] = {}
+    for choices in layout.lowered_choices:
+        found.update(choices.ways())
+    return found
+
+
+def orders_taken(layout: Layout) -> list[str]:
+    """The orders that ``layout``'s lowerings took, as `order` states them,
+    sorted, the forced and the stated among them (`OrderTaken`)."""
+    return sorted(str(o.order) for c in layout.lowered_choices for o in c.orders)
 
 
 @contextmanager
@@ -122,20 +161,6 @@ def _discoveries() -> Iterator[list[Discovery]]:
 
     with mock.patch.object(expansion, "lower", lowering):
         yield found
-
-
-@contextmanager
-def grouped() -> Iterator[list[tuple[str, ...]]]:
-    """The groups of vias whose cuts the lowerings drawn within it chose
-    together, each a choice of the solve's, images or a crossing's coupled
-    vias, or a via whose one cut's room the layout states, as their
-    single-cut passes found them (`Discovery.groups`): each group once,
-    its vias sorted, in the order found. The list is filled as it exits."""
-    groups: list[tuple[str, ...]] = []
-    with _discoveries() as found:
-        yield groups
-    for discovery in found:
-        groups.extend(g for g in discovery.groups if g not in groups)
 
 
 @contextmanager
@@ -160,44 +185,31 @@ def discovered() -> Iterator[list[tuple[str, object]]]:
 @contextmanager
 def stated(
     pinned: Gaps,
-    cuts: Mapping[str, str] = MappingProxyType({}),
-    orders: Sequence[Ordered] = (),
+    statements: Sequence[Stated] = (),
     *,
     pin: bool = True,
     only: int | None = None,
     least: bool = False,
 ) -> Iterator[list[str]]:
     """The layout's `place_rows`, or `place_frames`, given ``pinned``,
-    each a number of nm, and after it the vias' cuts as ``cuts`` gives
-    them, by the way that the solve chose (`chosen`), stated so,
-    `two_cuts` along each axis and `single_cuts` at the vias that it gives
-    one cut, of every net but those that the layout keeps single whole,
-    and ``orders``, those that it took
-    (`Layout._orders_chosen`), stated (`order`); without ``pin``, the call
-    that ``pinned`` matches keeps the gaps that the layout gives it, and
-    only the cuts and orders are stated, as a block that states its rooms
-    does; with ``only``, the gap at that place among the gaps, the rows'
-    frame by frame and then the frames' (`NativeRows.free` and
-    ``frames_free``), is pinned alone, every other as the layout gives
-    it; with ``least``, each gap that it pins is stated at least its value
-    (`at_least`) rather than pinned. It yields what each call that it
-    changed placed, for the test to check that it changed the layout's one
-    call."""
+    each a number of nm, and after it ``statements`` stated, as a lowering
+    reported its rooms and its orders pinned (`chosen`'s ``statements``);
+    without ``pin``, the call that ``pinned`` matches keeps the gaps that
+    the layout gives it, and only the statements are stated, as a block
+    that states its rooms does; with ``only``, the gap at that place among
+    the gaps, the rows' frame by frame and then the frames'
+    (`NativeRows.free` and ``frames_free``), is pinned alone, every other as
+    the layout gives it; with ``least``, each gap that it pins is stated at
+    least its value (`at_least`) rather than pinned. It yields what each
+    call that it changed placed, for the test to check that it changed the
+    layout's one call."""
     changed: list[str] = []
     place_rows = Layout.place_rows
     place_frames = Layout.place_frames
 
     def stating(layout: Layout) -> None:
-        for axis in ("x", "y"):
-            vias = tuple(sorted(v for v, way in cuts.items() if way == axis))
-            if vias:
-                layout.state(two_cuts(vias, along=axis))
-        ones = tuple(sorted(v for v, way in cuts.items() if way == "one"))
-        if ones:
-            nets = set(layout.schematic.module.netlist.nets) - layout._single_nets()
-            layout.state(single_cuts(tuple(sorted(nets)), at=ones, why=CHOSEN))
-        if orders:
-            layout.state(*orders)
+        if statements:
+            layout.state(*statements)
 
     def rows(
         layout: Layout,

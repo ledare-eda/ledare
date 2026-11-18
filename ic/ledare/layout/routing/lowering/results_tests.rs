@@ -1,8 +1,9 @@
 //! The arrays' rule's gaps between two cuts and before the routing, a
 //! choice's rule held at its one option, a choice's every way, a
 //! discovery's passes, each held to an answer recorded on the same values,
-//! a pair ruled out found by its two objects, and a request's work, its
-//! passes' units added in their order.
+//! a pair ruled out found by its two objects, a request's work, its
+//! passes' units added in their order, and a report's ways of the vias'
+//! cuts by via.
 
 use placing::Expr;
 
@@ -295,4 +296,42 @@ fn a_requests_work_adds_its_passes_units_in_their_order() {
     assert_eq!(order, [Pass::SingleCut, Pass::Decide, Pass::Draw]);
     // No pass, no work.
     assert_eq!(Work::of(Vec::new()), Work::default());
+}
+
+#[test]
+fn a_reports_ways_are_each_vias_rooms_by_via_sorted() {
+    // u's room of two vias, u and w, along x; v's at one cut; t's along y,
+    // of w too, as a report that a message brings may name a via in two
+    // rooms: each via its room's way, w the later's (Y, where the first
+    // room's would give X), every via of a room (w, where its first via
+    // alone would leave it out), sorted by via (t first, where the rooms'
+    // order would put u).
+    let room = |choice: &str, vias: &[&str], way: Way| RoomTaken {
+        choice: choice.into(),
+        vias: vias
+            .iter()
+            .map(|v| RoomVia {
+                via: (*v).into(),
+                net: "x".into(),
+                cuts: names(&["via1"]),
+            })
+            .collect(),
+        way,
+        mode: RoomMode::Auto,
+        free: choice.into(),
+        stated: false,
+    };
+    let choices = Choices {
+        rooms: vec![
+            room("u", &["u", "w"], Way::X),
+            room("v", &["v"], Way::One),
+            room("t", &["t", "w"], Way::Y),
+        ],
+        ..Choices::default()
+    };
+    assert_eq!(
+        choices.ways().into_iter().collect::<Vec<_>>(),
+        [("t", Way::Y), ("u", Way::X), ("v", Way::One), ("w", Way::Y)]
+    );
+    assert!(Choices::default().ways().is_empty());
 }

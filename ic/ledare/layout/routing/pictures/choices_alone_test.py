@@ -2,38 +2,41 @@
 (decisions/authored_routing.md, "The lowering's input, the IR and the
 statements, ..."), on some of Ledare's picture fixtures: each drawn, then
 again with each whole choice that its solve made stated alone at the value
-that the solve took, every other left to the lowering, each compared with
-the first, cell for cell: a group's room (`two_cuts`, or `single_cuts` at
-each of its vias), an order (`order`) and a gap between its rows or its
-frames (pinned). derived_gaps_test.py pins them all together on every
-fixture, as ic/framework_tests/derived_gaps_test.py does the blocks'; this
-pins each alone, which costs a draw a choice, on the fixtures whose solve
-gives a group of several vias one cut's room, which a statement of single
-cuts splits into a choice of one via each (`one_cut`), on frames with
-gaps between their rows and between them and orders, and on stacks of
-rows with gaps that the lowering may widen."""
+that the solve took, as its lowering reported it pinned (derived_gaps.py's
+`chosen`, routing/pins.py's `pinning`), every other left to the lowering,
+each compared with the first, cell for cell: a group's room (`two_cuts`,
+or `single_cuts` at each of its vias), an open order (`order`) and a gap
+between its rows or its frames (pinned). derived_gaps_test.py pins them
+all together on every fixture, as ic/framework_tests/derived_gaps_test.py
+does the blocks'; this pins each alone, which costs a draw a choice, on
+the fixtures whose solve gives a group of several vias one cut's room,
+which a statement of single cuts splits into a choice of one via each
+(`one_cut`), on frames with gaps between their rows and between them and
+orders, and on stacks of rows with gaps that the lowering may widen."""
 
 from __future__ import annotations
 
 import unittest
-from collections.abc import Mapping, Sequence
-from types import MappingProxyType
+from collections.abc import Sequence
 
-from ic.ledare.layout.layout import Layout, Ordered
+from ic.ledare.layout.layout import Layout, Stated
 from ic.ledare.layout.routing.pictures import fixture_goldens
 from ic.ledare.layout.routing.pictures.derived_gaps import (
     chosen,
     compared,
-    grouped,
-    placed,
+    orders_taken,
+    pinned_gaps,
     stated,
+    ways_taken,
 )
+from ic.ledare.layout.routing.pins import Pins
+from ic.ledare.layout.techniques import SingleCuts
 from tools.python import sharded_unittest
 
 # Each case: a fixture's family and name, a PDK, whether its solve gives a
 # group of several vias one cut's room, which the test checks it still
 # does, and the kinds of its choices that it states alone, one case a class
-# of its fixture and PDK. Frames top on sky130A's 43 orders alone, a draw
+# of its fixture and PDK. Frames top on sky130A's open orders alone, a draw
 # each; each gap of top, wide and level,
 # between rows and between frames, and of the capacitors' stacks, pinned
 # alone, as the decide pass finds its orders and the arrays' rule's vias
@@ -70,43 +73,40 @@ class ChoicesAloneTest(unittest.TestCase):
     kinds: frozenset[str]
     fixture: fixture_goldens.Fixture
     derived: Layout
-    groups: list[tuple[str, ...]]
+    pins: Pins
 
     @classmethod
     def setUpClass(cls) -> None:
         cls.fixture = next(
             f for f in fixture_goldens.fixtures(cls.family) if f.name == cls.name
         )
-        with grouped() as groups:
-            cls.derived = cls.fixture.drawn(cls.pdk)
-        cls.groups = groups
+        cls.derived = cls.fixture.drawn(cls.pdk)
+        cls.pins = chosen(cls.derived)
 
     def assert_drawn_alike(
         self,
         what: str,
-        cuts: Mapping[str, str] = MappingProxyType({}),
-        orders: Sequence[Ordered] = (),
+        statements: Sequence[Stated] = (),
         only: int | None = None,
     ) -> Layout:
-        """The fixture drawn with ``cuts``, ``orders`` or the gap at place
-        ``only`` stated alone (`stated`), its cell the one that the
-        fixture draws open, and the ways of the cuts and the orders that its
-        solve took those that the open solve took."""
+        """The fixture drawn with ``statements``, a room's or an order's, or
+        the gap at place ``only``, stated alone (`stated`), its cell the one
+        that the fixture draws open, and the ways of the cuts and the orders
+        that its solve took those that the open solve took."""
         native = self.derived.native_rows
         assert native is not None
         with stated(
-            placed(native), cuts, orders, pin=only is not None, only=only
+            pinned_gaps(self.pins, native),
+            statements,
+            pin=only is not None,
+            only=only,
         ) as changed:
             alone = self.fixture.drawn(self.pdk)
         self.assertEqual(len(changed), 1, changed)
         result = compared(self.derived, alone, self.pdk)
         self.assertTrue(result.same_cells, f"{what} stated alone: {result.unlike}")
-        self.assertEqual(alone._cuts_chosen, self.derived._cuts_chosen, what)
-        self.assertEqual(
-            sorted(map(str, alone._orders_chosen)),
-            sorted(map(str, self.derived._orders_chosen)),
-            what,
-        )
+        self.assertEqual(ways_taken(alone), ways_taken(self.derived), what)
+        self.assertEqual(orders_taken(alone), orders_taken(self.derived), what)
         return alone
 
     def stating(self, kind: str) -> None:
@@ -117,31 +117,30 @@ class ChoicesAloneTest(unittest.TestCase):
 
     def test_each_group_stated_alone_draws_the_same_cell(self) -> None:
         self.stating("groups")
-        rooms = chosen(self.derived)
-        groups = [g for g in self.groups if all(v in rooms for v in g)]
-        self.assertTrue(groups)
+        # Each room that no statement gave, a group's whole, as its
+        # statement pins it, `two_cuts` or `single_cuts` at its vias.
+        rooms = self.pins.rooms
+        self.assertTrue(rooms)
         self.assertEqual(
-            any(len(g) > 1 and rooms[g[0]] == "one" for g in groups),
+            any(isinstance(r, SingleCuts) and len(r.at) > 1 for r in rooms),
             self.several_at_one,
         )
-        for group in groups:
-            way = rooms[group[0]]
-            with self.subTest(group=group, way=way):
-                self.assert_drawn_alike(
-                    f"{', '.join(group)} at {way}", {v: rooms[v] for v in group}
-                )
+        for room in rooms:
+            with self.subTest(room=str(room)):
+                self.assert_drawn_alike(str(room), (room,))
 
     def test_each_order_stated_alone_draws_the_same_cell(self) -> None:
         self.stating("orders")
-        # The order stated is held at its side among the open orders, which
-        # are found without it (`_held_open`), so the solve takes every
-        # order that it took open, the stated one too.
-        taken = self.derived._orders_chosen
+        # Each open order that no statement gave, as reported: the order
+        # stated is held at its side among the open orders, which are
+        # found without it (`_held_open`), so the solve takes every order
+        # that it took open, the stated one too.
+        taken = self.pins.orders
         if not taken:
-            self.skipTest("the fixture's solve takes no order")
+            self.skipTest("the fixture's solve leaves no order open")
         for order in taken:
             with self.subTest(order=str(order)):
-                self.assert_drawn_alike(str(order), orders=[order])
+                self.assert_drawn_alike(str(order), (order,))
 
     def test_each_gap_pinned_alone_draws_the_same_cell(self) -> None:
         self.stating("gaps")

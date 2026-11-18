@@ -1274,15 +1274,31 @@ fn drawn_single_cuts_are_checked_against_targets_and_statements() {
             meeting: Vec::new(),
             kept: Vec::new(),
             cuts_kept: Vec::new(),
-            cuts_chosen: chosen,
-            orders_chosen: Vec::new(),
             vias_found: BTreeSet::new(),
             named_cuts: Vec::new(),
             orders_found: Vec::new(),
             discovery: Default::default(),
             objective: Default::default(),
             work: Default::default(),
-            choices: Default::default(),
+            // Each via chosen its room of its own, as its report gives it.
+            choices: results::Choices {
+                rooms: chosen
+                    .into_iter()
+                    .map(|(via, way)| results::RoomTaken {
+                        choice: via.clone(),
+                        vias: vec![results::RoomVia {
+                            via: via.clone(),
+                            net: "a".into(),
+                            cuts: set(&[cut.as_str()]),
+                        }],
+                        way,
+                        mode: results::RoomMode::Auto,
+                        free: via,
+                        stated: false,
+                    })
+                    .collect(),
+                ..Default::default()
+            },
         };
         let mut on = req.clone();
         if name == "a stated net" {

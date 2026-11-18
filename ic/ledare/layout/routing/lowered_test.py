@@ -643,7 +643,7 @@ class LoweredTest(unittest.TestCase):
         # that took other values drew otherwise.
         via = RoomVia("v", "x", frozenset({"via1"}))
         choices = Choices(
-            rooms=(RoomTaken("v", (via,), "y", "auto", "v"),),
+            rooms=(RoomTaken("v", (via,), "y", "auto", "v", False),),
             orders=(OrderTaken(Ordered("p", "q", "left of", ("m1",)), True, False),),
             gaps=(GapTaken("a", "b", "", 300, AtLeast(0)),),
         )

@@ -10,11 +10,14 @@ second cut at every via ..."). This test holds the blocks' layouts whose
 rows' gaps derive to it (`LAYOUTS`): it draws each from its parameters
 library's parameters, as the layout action does, then again with the gaps
 that the first draw derived pinned in its `place_rows` or `place_frames`
-(derived_gaps.py in ic/ledare/layout/routing/pictures), and again with the
-rooms of its vias' cuts stated too as the solve chose them (`chosen`:
-`two_cuts`, and `single_cuts` at the vias that it chose one cut at, but
-at those that the block states itself), and with those rooms alone stated,
-the gaps and the orders left to the lowering, and compares the cells,
+(derived_gaps.py in ic/ledare/layout/routing/pictures), where its
+lowerings reported that they stood the rows, and again with the rooms of
+its vias' cuts and its open orders stated too as its lowerings reported
+them pinned (`chosen`, routing/pins.py's `pinning`: `two_cuts`, and
+`single_cuts` at the vias that the solve took one cut at, but at those
+that the block states itself, and `order`), and with those rooms alone
+stated, the gaps and the orders left to the lowering, and compares the
+cells,
 byte for byte as the action writes them, the gaps where each placed the
 rows, and the orders that `draw` completed. The folded cascode's layout,
 which states its rooms, is drawn open against them in a shard of its own.
@@ -36,13 +39,16 @@ from unittest import mock
 
 from google.protobuf.message import Message
 
-from ic.ledare.layout.layout import LayoutGenerator, TwoCuts, two_cuts
+from ic.ledare.layout.layout import LayoutGenerator, TwoCuts
 from ic.ledare.layout.routing.pictures.derived_gaps import (
     chosen,
     compared,
-    placed,
+    orders_taken,
+    pinned_gaps,
     stated,
+    ways_taken,
 )
+from ic.ledare.layout.techniques import SingleCuts
 from ic.ledare.pdk import pdk as pdk_lib
 from tools.python import sharded_unittest
 
@@ -198,7 +204,8 @@ class DerivedGapsTest(unittest.TestCase):
         derived = generator.draw(params, pdk)
         native = derived.native_rows
         assert native is not None, f"{target.name} places no native rows"
-        derived_gaps = placed(native)
+        pins = chosen(derived)
+        derived_gaps = pinned_gaps(pins, native)
         self.assertTrue(
             derived_gaps.free,
             f"{target.name} pins every gap between its rows: take it out of LAYOUTS",
@@ -230,11 +237,11 @@ class DerivedGapsTest(unittest.TestCase):
             )
             return
         # And with the rooms of the vias' cuts that the solve chose stated
-        # too, each group's whole (`chosen`), and the orders that it took:
-        # every open choice of the lowering's as full auto chose it, which
-        # draws the same cell (proposals/lowering.md, "The lockfile", the
-        # invariant).
-        with stated(derived_gaps, chosen(derived), derived._orders_chosen) as changed:
+        # too, each group's whole, and the open orders that it took, as
+        # reported (`chosen`): every open choice of the lowering's as full
+        # auto chose it, which draws the same cell (proposals/lowering.md,
+        # "The lockfile", the invariant).
+        with stated(derived_gaps, pins.statements) as changed:
             fixed = generator.draw(params, pdk)
         self.assertEqual(len(changed), 1, changed)
         result = compared(derived, fixed, pdk.name)
@@ -243,11 +250,11 @@ class DerivedGapsTest(unittest.TestCase):
             f"{target.name} draws other cells with its gaps and its vias' cuts "
             f"stated as chosen, {derived_gaps}: {result.unlike}",
         )
-        self.assertEqual(fixed._cuts_chosen, derived._cuts_chosen)
+        self.assertEqual(ways_taken(fixed), ways_taken(derived))
         # And with those rooms stated alone, the gaps and the orders left to
         # the lowering, as a block that pins its rooms does: the same cell,
         # by the same orders.
-        with stated(derived_gaps, chosen(derived), pin=False) as changed:
+        with stated(derived_gaps, pins.rooms, pin=False) as changed:
             alone = generator.draw(params, pdk)
         self.assertEqual(len(changed), 1, changed)
         result = compared(derived, alone, pdk.name)
@@ -256,10 +263,7 @@ class DerivedGapsTest(unittest.TestCase):
             f"{target.name} draws other cells with its vias' cuts alone stated "
             f"as chosen: {result.unlike}",
         )
-        self.assertEqual(
-            sorted(map(str, alone._orders_chosen)),
-            sorted(map(str, derived._orders_chosen)),
-        )
+        self.assertEqual(orders_taken(alone), orders_taken(derived))
 
 
 class DerivedGapsFoldedCascode(unittest.TestCase):
@@ -283,20 +287,14 @@ class DerivedGapsFoldedCascode(unittest.TestCase):
         rest = tuple(s for s in module.cut_statements() if not isinstance(s, TwoCuts))
         with mock.patch.object(module, "cut_statements", lambda: rest):
             opened = module.folded_cascode_layout.draw(params, pdk)
-        rooms = chosen(opened)
-        self.assertNotIn("one", rooms.values())
-        along = tuple(
-            two_cuts(sorted(v for v, w in rooms.items() if w == axis), along=axis)
-            for axis in ("x", "y")
-        )
-        with mock.patch.object(module, "cut_statements", lambda: (*along, *rest)):
+        # Each room as reported pinned (`chosen`), none of one cut.
+        rooms = chosen(opened).rooms
+        self.assertEqual([r for r in rooms if isinstance(r, SingleCuts)], [])
+        with mock.patch.object(module, "cut_statements", lambda: (*rooms, *rest)):
             pinned = module.folded_cascode_layout.draw(params, pdk)
         result = compared(opened, pinned, pdk.name)
         self.assertTrue(result.same_cells, result.unlike)
-        self.assertEqual(
-            sorted(map(str, pinned._orders_chosen)),
-            sorted(map(str, opened._orders_chosen)),
-        )
+        self.assertEqual(orders_taken(pinned), orders_taken(opened))
 
 
 for _group in LAYOUTS:

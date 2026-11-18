@@ -408,26 +408,24 @@ fn draw_pass<'e, S: Solver + Clone>(
         ..How::default()
     };
     match lowered(request, &graph, pins, objects, &how, tech, recorder)? {
-        assembly::Lowered::Drawn(drawn) => Ok(Drawn {
-            orders: orders.to_vec(),
-            orders_chosen: orders
-                .iter()
-                .enumerate()
-                .map(|(i, order)| {
-                    // A first pass completes pairs, but a drawing request
-                    // can supply an order of any number of items. Its
-                    // chosen orders must be expressible as statements.
-                    if order.items.len() != 2 {
-                        return Err(assembly::Error::Layout(format!(
-                            "chosen order {i}: needs two items, got {}",
-                            order.items.len()
-                        )));
-                    }
-                    Ok(open_orders::ordered(order))
-                })
-                .collect::<Result<_, _>>()?,
-            ..*drawn
-        }),
+        assembly::Lowered::Drawn(drawn) => {
+            // A first pass completes pairs, but a drawing request can
+            // supply an order of any number of items. The orders that it
+            // took must be expressible as statements, as its report gives
+            // them (`orders_taken`).
+            for (i, order) in orders.iter().enumerate() {
+                if order.items.len() != 2 {
+                    return Err(assembly::Error::Layout(format!(
+                        "chosen order {i}: needs two items, got {}",
+                        order.items.len()
+                    )));
+                }
+            }
+            Ok(Drawn {
+                orders: orders.to_vec(),
+                ..*drawn
+            })
+        }
         assembly::Lowered::Dried(_) | assembly::Lowered::Built(_) => {
             unreachable!("a draw pass that draws")
         }
@@ -605,7 +603,8 @@ fn with_choices(drawn: Drawn, rows: Option<(&Rows, &Rows)>) -> Result<Drawn, Sto
 }
 
 /// Each order that `drawn` took of those that the graph leaves open, as
-/// `order` states it (`orders_chosen`), in its order (`OrderTaken`): open
+/// `order` states it (`open_orders::ordered`), in its order (`OrderTaken`),
+/// each of two items, as the draw pass holds them (`draw_pass`): open
 /// where its pair, the set of its two items, is a pair of one of the
 /// candidates of two or more relations of its discovery's last pass that
 /// completed the orders, the decide pass's (`Candidates.pairs`), the
@@ -632,15 +631,12 @@ fn orders_taken(drawn: &Drawn) -> Vec<OrderTaken> {
         .map(open_orders::spatial)
         .collect();
     drawn
-        .orders_chosen
+        .orders
         .iter()
-        .map(|o| {
-            let taken = open_orders::spatial(o);
-            OrderTaken {
-                order: o.clone(),
-                open: pairs.contains(&pair(&taken)),
-                stated: stated.iter().any(|s| open_orders::same_side(s, &taken)),
-            }
+        .map(|taken| OrderTaken {
+            order: open_orders::ordered(taken),
+            open: pairs.contains(&pair(taken)),
+            stated: stated.iter().any(|s| open_orders::same_side(s, taken)),
         })
         .collect()
 }

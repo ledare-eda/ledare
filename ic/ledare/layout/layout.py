@@ -445,11 +445,12 @@ def two_cuts(at: str | Sequence[str], *, along: str) -> TwoCuts:
     at each of their cuts that a connection would have alone: the exact
     value of the open choice that the lowering's solve otherwise makes
     (proposals/lowering.md, "Open choices"), for a block whose solve is
-    too large or that pins what it chose (`DrawnGraph.routed.cuts_chosen`
-    reports it). Mirror images, and a crossing's coupled vias, are named
-    together along one axis; `single_cuts` states one cut, with its
-    reason. A LayoutError if it names no via, a via twice, or another
-    axis."""
+    too large or that pins what it chose: each room that a lowering took,
+    which it reports with its vias and its way (`Layout.lowered_choices`,
+    `RoomTaken`), as routing/pins.py's `pinning` states it. Mirror images,
+    and a crossing's coupled vias, are named together along one axis;
+    `single_cuts` states one cut, with its reason. A LayoutError if it
+    names no via, a via twice, or another axis."""
     return _written(techniques.two_cut_vias(at, along))
 
 
@@ -489,10 +490,11 @@ def order(
     or layers; every layer by default): the exact value of an order that a
     picture leaves open between them, or of the side of a via's larger pad
     that comes near a shape, which the lowering's solve otherwise takes, and
-    reports as it took it (`Routed.orders_chosen`), so that a layout can pin
-    what it took; a lowering of a graph that has both objects states it
-    among the graph's orders. A LayoutError for another relation, or one
-    object named twice."""
+    reports as it took it, open or not and stated or not
+    (`Layout.lowered_choices`, `OrderTaken`), so that a layout can pin what
+    it took (routing/pins.py's `pinning`); a lowering of a graph that has
+    both objects states it among the graph's orders. A LayoutError for
+    another relation, or one object named twice."""
     on = (layers,) if isinstance(layers, str) else tuple(layers)
     return _written(Ordered(first, second, relation, on))
 
@@ -1439,11 +1441,11 @@ class Routed:
     cell's edge, by name and side, and those of them that may meet a
     neighbour's; the spacings, widths and statements of the same metal that
     it kept, for `finish` to check; why it kept vias at one cut, by group;
-    the way that it chose for each via whose cuts it chose, "x", "y" or
-    "one"; the vias that statements of single cuts name that its graph held,
-    with the cuts that they drew; the statements of orders whose two
-    objects it held; and each open choice's value as it drew it
-    (`choices.Choices`), none where no lowering made it."""
+    the vias that statements of single cuts name that its graph held, with
+    the cuts that they drew; the statements of orders whose two objects it
+    held; and each open choice's value as it drew it, its rooms' ways and
+    the orders that it took among them (`choices.Choices`), none where no
+    lowering made it."""
 
     snapshot: Snapshot
     shapes: tuple[Shape, ...]
@@ -1452,8 +1454,6 @@ class Routed:
     meeting: tuple[tuple[Edge, Shape], ...] = ()
     kept: tuple[Spaced | Widened | SameMetal, ...] = ()
     cuts_kept: tuple[tuple[str, str], ...] = ()
-    cuts_chosen: tuple[tuple[str, str], ...] = ()
-    orders_chosen: tuple[Ordered, ...] = ()
     vias_found: frozenset[str] = frozenset()
     named_cuts: tuple[NamedCut, ...] = ()
     orders_found: tuple[Ordered, ...] = ()
@@ -1511,15 +1511,13 @@ class Layout:
         # (`state`), which `finish` checks from the drawn cell.
         self._stated: list[Stated] = []
         # Why the routing lowerings that drew kept vias at one cut, by group
-        # of mirror images (routing/lowering/passes.rs's `choices_of`), and
-        # the way that their solves chose each via's cuts, as `two_cuts` states
-        # it, "x", "y" or "one". Nothing in Ledare reads them: they are for
-        # tests and probes that look for which vias to state, as the check
-        # names only the cuts.
+        # of mirror images (routing/lowering/passes.rs's `choices_of`). Nothing
+        # in Ledare reads it: it is for tests and probes that look for which
+        # vias to state, as the check names only the cuts.
         self._cuts_kept: dict[str, str] = {}
-        # The orders that the lowerings' solves took, as `order` states them.
-        self._orders_chosen: tuple[Ordered, ...] = ()
-        self._cuts_chosen: dict[str, str] = {}
+        # Each routing lowering's open choices' values as it drew them, in the
+        # order lowered (`lowered_choices`).
+        self._choices: tuple[Choices, ...] = ()
         # How many routing lowerings drew; the vias that statements of
         # single cuts name (`_single_vias`), and the orders stated, that their
         # graphs held; and the cuts that those vias drew, which `finish`
@@ -1928,11 +1926,13 @@ class Layout:
         placed them again, wider; its shapes and its exports' pins; and what
         `finish` checks of it: the wires that it ended at the cell's edge, the
         spacings, widths and statements of the same metal that it kept, the cuts
-        that it kept single, and the vias and orders that statements name; and
-        the techniques stated of the snapshot (`Snapshot.state`), first, as
-        `state` would state them. Refused where it was drawn on a snapshot of
-        another layout, or where anything has been drawn, moved or stated here
-        since the snapshot, as the lowering read it as it stood then."""
+        that it kept single, and the vias and orders that statements name; each
+        open choice's value as it drew it, which the layout keeps for its
+        author (`lowered_choices`); and the techniques stated of the snapshot
+        (`Snapshot.state`), first, as `state` would state them. Refused where
+        it was drawn on a snapshot of another layout, or where anything has
+        been drawn, moved or stated here since the snapshot, as the lowering
+        read it as it stood then."""
         snapshot = routed.snapshot
         if not snapshot.origin.matches(self._origin()):
             raise LayoutError(
@@ -1956,8 +1956,7 @@ class Layout:
         self._meeting += routed.meeting
         self._keep_routed_spacings(routed.kept)
         self._cuts_kept.update(routed.cuts_kept)
-        self._cuts_chosen.update(routed.cuts_chosen)
-        self._orders_chosen += routed.orders_chosen
+        self._choices += (routed.choices,)
         self._lowerings += 1
         self._vias_found |= routed.vias_found
         self._orders_found.update(routed.orders_found)
@@ -2136,6 +2135,17 @@ class Layout:
         order, in the order that it added them; the golden tests pin them
         (``Drawing.completed`` in golden.proto)."""
         return tuple(self._completed)
+
+    @property
+    def lowered_choices(self) -> tuple[Choices, ...]:
+        """Each routing lowering's open choices' values as it drew them
+        (``Routed.choices``), in the order lowered: its rooms of the vias'
+        cuts, the orders that it took and the gaps where it stood the rows,
+        by the graph's and the rows' names, for a block's author to pin
+        what a lowering took by the statements that ic/ledare/docs/routing.md
+        gives for each kind ("The lowering's choices and their
+        statements"), which routing/pins.py's `pinning` makes."""
+        return self._choices
 
     @property
     def drawn(self) -> dict[str, int]:

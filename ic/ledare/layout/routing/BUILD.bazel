@@ -173,6 +173,34 @@ py_library(
     ],
 )
 
+# The statements that pin a lowering's reported choices (pins.py's
+# `pinning`), by routing.md's table, for a client to state what a lowering
+# took: a library, as the lowering reports and states nothing.
+py_library(
+    name = "pins",
+    srcs = ["pins.py"],
+    deps = [
+        "//ic/ledare/layout",
+        "//ic/ledare/layout:choices",
+        "//ic/ledare/layout:techniques",
+    ],
+)
+
+# Each kind's pins on reports written by hand: the rooms that no statement
+# gave, each its own statement in order; the open orders that none gave;
+# the gaps pinned at their nm, by frame.
+py_test(
+    name = "pins_test",
+    size = "small",
+    srcs = ["pins_test.py"],
+    deps = [
+        ":pins",
+        "//ic/ledare/layout",
+        "//ic/ledare/layout:choices",
+        "//ic/ledare/layout:techniques",
+    ],
+)
+
 # The source of the lowering at a tool's limits, as visible as its target: a
 # file that a package uses in its sources is visible everywhere by default, so
 # that another library could take it in its own `srcs` around the target's

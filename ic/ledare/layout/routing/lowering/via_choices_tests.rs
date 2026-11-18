@@ -543,8 +543,6 @@ fn a_drawing_finds_the_stated_vias_and_the_cuts_that_they_drew() {
         meeting: vec![],
         kept: vec![],
         cuts_kept: vec![],
-        cuts_chosen: vec![],
-        orders_chosen: vec![],
         vias_found: BTreeSet::new(),
         named_cuts: vec![],
         orders_found: vec![],
@@ -614,7 +612,7 @@ named pa
 LayoutError: pair: two_cuts(at=("zz", "pa"), along='x'): pa is a pin of the routing, not a via
 --
 named L
-LayoutError: pair: two_cuts(at="L", along='x'): L makes no connection by one cut, so the lowering chooses nothing there: name the vias whose cuts it chooses, as the layout reports them (DrawnGraph.routed.cuts_chosen)
+LayoutError: pair: two_cuts(at="L", along='x'): L makes no connection by one cut, so the lowering chooses nothing there: name the vias whose cuts it chooses, as the lowering reports their rooms (Layout.lowered_choices)
 --
 named 
 LayoutError: pair: two_cuts(at="w", along='x'): w is a wire of the routing, not a via
@@ -651,7 +649,7 @@ named pa
 LayoutError: pair: two_cuts(at=("zz", "pa"), along='x'): pa is a pin of the routing, not a via
 --
 named L
-LayoutError: pair: two_cuts(at="L", along='x'): L makes no connection by one cut, so the lowering chooses nothing there: name the vias whose cuts it chooses, as the layout reports them (DrawnGraph.routed.cuts_chosen)
+LayoutError: pair: two_cuts(at="L", along='x'): L makes no connection by one cut, so the lowering chooses nothing there: name the vias whose cuts it chooses, as the lowering reports their rooms (Layout.lowered_choices)
 --
 named 
 LayoutError: pair: two_cuts(at="w", along='x'): w is a wire of the routing, not a via

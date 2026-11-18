@@ -635,7 +635,7 @@ class CutChoicesTest(unittest.TestCase):
                         # Its cuts chosen, where its one cut's shapes held
                         # one: those that hold two fill them after the solve.
                         axis = "y" if shape == "upright" else "x"
-                        self.assertEqual(layout._cuts_chosen.get("v", axis), axis)
+                        self.assertEqual(_ways(layout).get("v", axis), axis)
 
     def test_a_stated_axis_is_drawn_or_refused(self) -> None:
         # Stated along the pin, the cuts stand so; stated across it, whose
@@ -684,7 +684,7 @@ class CutChoicesTest(unittest.TestCase):
                 with self.subTest(name, shape=shape):
                     pdk = pdks.load(name)
                     derived, _ = _at_pin(pdk, shape)
-                    chosen = derived._cuts_chosen
+                    chosen = _ways(derived)
                     pinned_by = tuple(
                         two_cuts(via, along=way)
                         for via, way in chosen.items()
@@ -708,7 +708,7 @@ class CutChoicesTest(unittest.TestCase):
                     layout._cuts_kept,
                     {"v": "the solve finds no room for a second cut"},
                 )
-                self.assertEqual(layout._cuts_chosen, {"v": "one"})
+                self.assertEqual(_ways(layout), {"v": "one"})
 
     def test_mirror_images_take_mirrored_cuts(self) -> None:
         # Two accesses on one head, at each other's images about the
@@ -737,6 +737,15 @@ class CutChoicesTest(unittest.TestCase):
 def _shape_key(shape: Shape) -> tuple[str, int, int, int, int, str]:
     r = shape.rect
     return (shape.layer, r.x0, r.y0, r.x1, r.y1, shape.net)
+
+
+def _ways(layout: Layout) -> dict[str, str]:
+    """The way of each via's cuts that ``layout``'s lowerings took, by
+    via, as they reported them (`Layout.lowered_choices`)."""
+    found: dict[str, str] = {}
+    for choices in layout.lowered_choices:
+        found.update(choices.ways())
+    return found
 
 
 def _at_pin(

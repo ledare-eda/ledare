@@ -280,8 +280,8 @@ fn stated_two_cuts(
         if !targets.contains_key(via.as_str()) {
             return Err(Error::Layout(format!(
                 "{name}: {statement}: {via} makes no connection by one cut, so the lowering \
-                 chooses nothing there: name the vias whose cuts it chooses, as the layout \
-                 reports them (DrawnGraph.routed.cuts_chosen)"
+                 chooses nothing there: name the vias whose cuts it chooses, as the lowering \
+                 reports their rooms (Layout.lowered_choices)"
             )));
         }
     }

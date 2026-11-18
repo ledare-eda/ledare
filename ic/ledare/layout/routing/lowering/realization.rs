@@ -1171,13 +1171,6 @@ pub fn drawn_graph(given: &Drawing<'_>) -> Result<Drawn, Error> {
             },
         })
     }));
-    let mut cuts_chosen: Vec<(String, Way)> = given
-        .chosen_of
-        .iter()
-        .map(|(v, (c, _))| (v.clone(), option(c)))
-        .collect();
-    // Sorted by via, each once, as `chosen_of` keys them.
-    cuts_chosen.sort_by(|a, b| a.0.cmp(&b.0));
     Ok(Drawn {
         points,
         shapes: drawn,
@@ -1199,7 +1192,7 @@ pub fn drawn_graph(given: &Drawing<'_>) -> Result<Drawn, Error> {
         meeting,
         kept,
         // The choices that the solve kept at one cut, but those that the
-        // block states, and each via's way, as `two_cuts` would state it.
+        // block states.
         cuts_kept: given
             .choices
             .iter()
@@ -1211,8 +1204,6 @@ pub fn drawn_graph(given: &Drawing<'_>) -> Result<Drawn, Error> {
                 )
             })
             .collect(),
-        cuts_chosen,
-        orders_chosen: given.opened.iter().map(open_orders::ordered).collect(),
         vias_found: BTreeSet::new(),
         named_cuts: Vec::new(),
         orders_found: Vec::new(),
@@ -1238,9 +1229,26 @@ pub fn drawn_graph(given: &Drawing<'_>) -> Result<Drawn, Error> {
 /// each room's name and the vias that it draws, each once, in the choice's
 /// order of its members, with its net and the cuts that a connection has
 /// alone at it; the way of the option that the solve took (`option`); what
-/// narrowed its ways before the solve (`RoomMode::of`); and the group that
-/// its vias form without statements.
+/// narrowed its ways before the solve (`RoomMode::of`); the group that its
+/// vias form without statements; and whether the request's statements, a
+/// drawing request's its first request's, give the room, naming each via
+/// that it drew to stand two cuts (`two_cuts`) or one (`single_cuts`'s
+/// `at`), as the single-cut pass narrows a choice to the way that its
+/// statement gives (the crate `via_choices`). That is the statements' to
+/// say, not the options' count: a drawing request's decision may offer a
+/// choice one option with no statement, which no statement of the layout's
+/// then pins. A room that a statement names but in part is not given.
 fn rooms_taken(given: &Drawing<'_>, option: impl Fn(&CutChoice) -> Way) -> Vec<RoomTaken> {
+    let stated = &given.request.stated;
+    let named: BTreeSet<String> = statements::single_vias(stated)
+        .into_iter()
+        .map(|(via, _)| via)
+        .chain(
+            statements::stated_two_cut_vias(stated)
+                .into_iter()
+                .map(|(via, _)| via),
+        )
+        .collect();
     given
         .choices
         .iter()
@@ -1268,12 +1276,14 @@ fn rooms_taken(given: &Drawing<'_>, option: impl Fn(&CutChoice) -> Way) -> Vec<R
                     })
                 })
                 .collect();
+            let stated = vias.iter().all(|v| named.contains(&v.via));
             (!vias.is_empty()).then(|| RoomTaken {
                 choice: c.name.clone(),
                 vias,
                 way: option(c),
                 mode: RoomMode::of(c),
                 free: c.free.clone(),
+                stated,
             })
         })
         .collect()
