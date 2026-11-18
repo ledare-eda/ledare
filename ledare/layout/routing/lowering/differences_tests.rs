@@ -79,6 +79,79 @@ impl Numbers {
     }
 }
 
+#[test]
+fn tied_paths_match_named_paths_across_feasible_systems() {
+    // Potentials witness feasibility, including zero cycles and ties. A
+    // random edge only weakens their difference. Repeated pairs check the
+    // last edge's distance; disconnected and absent names check None and 0.
+    for case in 0..250 {
+        let mut numbers = Numbers(case * 2_654_435_761 + 1);
+        let count = 2 + (numbers.next() % 30) as usize;
+        let names: Vec<_> = (0..=count).map(|i| format!("v{i}")).collect();
+        let potentials: Vec<_> = (0..count)
+            .map(|_| (numbers.next() % 2_000_001) as i64 - 1_000_000)
+            .collect();
+        let mut edges = Vec::new();
+        for i in (0..count - 1).step_by(3) {
+            let distance = potentials[i + 1] - potentials[i];
+            edges.push((names[i].clone(), names[i + 1].clone(), distance));
+            edges.push((names[i + 1].clone(), names[i].clone(), -distance));
+        }
+        for _ in 0..3 * count {
+            let before = (numbers.next() % count as u64) as usize;
+            let after = (numbers.next() % count as u64) as usize;
+            let distance = potentials[after] - potentials[before] - (numbers.next() % 8) as i64;
+            edges.push((names[before].clone(), names[after].clone(), distance));
+        }
+        let mut out: Adjacency<String> = Ordered::new();
+        for (before, after, distance) in &edges {
+            out.setdefault(before.clone(), Ordered::new)
+                .insert(after.clone(), i128::from(*distance));
+        }
+        let mut tied = Tied::new(&edges);
+        for before in &names {
+            let paths = longest(before, &out);
+            for after in &names {
+                for anchor in [false, true] {
+                    assert_eq!(
+                        tied.distance(before, after, anchor),
+                        paths.get(after).copied(),
+                        "case {case}, {before} -> {after}, anchor {anchor}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn indexed_class_paths_keep_sums_wider_than_an_edge() {
+    let edges = [
+        ("a", "b", i64::MAX),
+        ("b", "a", -i64::MAX),
+        ("b", "c", i64::MAX),
+        ("c", "d", i64::MIN),
+    ];
+    let out = adjacency(&edges);
+    let mut tied = Tied::new(&edges);
+    assert_eq!(
+        tied.distance(&"a", &"c", false),
+        Some(2 * i128::from(i64::MAX))
+    );
+    for before in ["a", "b", "c", "d", "absent"] {
+        let paths = longest(&before, &out);
+        for after in ["a", "b", "c", "d", "absent"] {
+            for anchor in [false, true] {
+                assert_eq!(
+                    tied.distance(&before, &after, anchor),
+                    paths.get(&after).copied(),
+                    "{before} -> {after}, anchor {anchor}"
+                );
+            }
+        }
+    }
+}
+
 /// System `case` of the random ones: 2 to 31 variables, the first the
 /// origin, and as many edges to four times as many, each between two of
 /// them by a distance from -20 to 5, so that some systems hold and some
