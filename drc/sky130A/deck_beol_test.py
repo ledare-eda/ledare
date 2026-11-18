@@ -13,6 +13,7 @@ from drc import runner
 from drc.resources import Resources, rule_configuration
 from drc.sky130A import beol_batch
 from drc.sky130A import fixtures_deck_beol as f
+from tools.python import sharded_unittest
 
 
 class DeckBeolTest(unittest.TestCase):
@@ -505,4 +506,4 @@ class DeckBeolTest(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    unittest.main()
+    sharded_unittest.main(by_test=True)
