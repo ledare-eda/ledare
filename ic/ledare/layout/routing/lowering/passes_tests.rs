@@ -6062,7 +6062,9 @@ mod withins {
     use super::*;
     use circuit_rust_proto::ledare::{Netlist, module};
     use request_testing::graph::{self, pin::NativeArea, within::End};
-    use request_testing::{boundary, descriptor, pin, rail_rows, request_pin, shape, via};
+    use request_testing::{
+        boundary, descriptor, junction, pin, rail_rows, request_pin, shape, via,
+    };
 
     fn within(name: &str, item: &str, object: &str, end: End, layers: &[&str]) -> graph::Within {
         graph::Within {
@@ -6555,6 +6557,79 @@ mod withins {
                     201,
                     None,
                     "within c: vp within band, its point at or left of its right end",
+                    names,
+                    "c",
+                ),
+            ])
+        );
+    }
+
+    /// program_wiring's wire split at a junction j on its m2, from vp to
+    /// j and on to vq, each part running right.
+    fn bent_wire() -> lowering::Request {
+        let mut m = program_wiring::wire();
+        let g = graph(&mut m);
+        g.nodes.push(junction("j", "m2", false));
+        g.segments = vec![
+            segment("wire", "m2", "vp", "j", RIGHT, 0, false),
+            segment("rest", "m2", "j", "vq", RIGHT, 0, false),
+        ];
+        m
+    }
+
+    #[test]
+    fn a_junction_held_by_its_point_stands_inside_the_edges() {
+        // bent_wire's junction j held by its point within a band from
+        // -603 to -597, whose edges stand off the 5 nm grid, on which j
+        // stands: inside them, at or right of -600, the least multiple of
+        // 5 at or right of -603, and at or left of -600, the greatest at
+        // or left of -597, so at -600 alone. Unheld, nothing places it
+        // there. The junction has no shape of its own, so its point is
+        // what the within holds, as a via's.
+        let unheld = drawn(&bent_wire());
+        assert_ne!(x_of(&unheld, "j"), -600);
+        let mut m = bent_wire();
+        objects(&mut m).push(object("band", rect(-603, -400, -597, 400)));
+        graph(&mut m).withins.push(by_points("c", "j", "band"));
+        assert_eq!(x_of(&drawn(&m), "j"), -600);
+        // A band from -603 to -601 holds no multiple of 5, so j stands
+        // nowhere: the solve's conflict, the within's two rows alone, in
+        // the single-cut pass, the first, which states it by its point as
+        // every pass does ("its point", with nothing of a via's cuts).
+        // Rounded outward on either side, the band would hold -605 or
+        // -600, and the solve would draw.
+        let mut m = bent_wire();
+        objects(&mut m).push(object("band", rect(-603, -400, -601, 400)));
+        graph(&mut m).withins.push(by_points("c", "j", "band"));
+        let found = conflict(first_of(&m));
+        let rows: BTreeSet<_> = found
+            .rows
+            .iter()
+            .map(|r| {
+                (
+                    r.terms.clone(),
+                    r.lower,
+                    r.reason.as_str(),
+                    r.names.clone(),
+                    r.source.as_str(),
+                )
+            })
+            .collect();
+        let names = vec!["j".to_string(), "band".to_string()];
+        assert_eq!(
+            rows,
+            BTreeSet::from([
+                (
+                    vec![("j.x".to_string(), 1)],
+                    -120,
+                    "within c: j within band, its point at or right of its left end",
+                    names.clone(),
+                    "c",
+                ),
+                (
+                    vec![("j.x".to_string(), -1)],
+                    121,
+                    "within c: j within band, its point at or left of its right end",
                     names,
                     "c",
                 ),

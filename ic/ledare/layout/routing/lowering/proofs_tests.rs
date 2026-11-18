@@ -2668,3 +2668,55 @@ fn a_within_by_its_points_is_refused_at_an_end_or_on_layers() {
     shapes.end = request_testing::graph::within::End::LEFT.into();
     assert_eq!(with(shapes), checked_text(&first("sky130A")));
 }
+
+#[test]
+fn a_within_holds_a_junction_by_its_point_alone() {
+    // The hand-written first request's graph, its segment w split at a
+    // junction j on w's layer, which the reading takes unheld. A junction
+    // has a point, which a within by its points holds as a via's; its
+    // shapes are those of the vias and the wires' ends that stand at it,
+    // so a within of its shapes is refused. A check that took a junction
+    // either way, or refused it either way, would fail one of the two.
+    let split = |withins: Vec<request_testing::graph::Within>| {
+        let mut m = first("sky130A");
+        let g = graph(&mut m);
+        let w = g
+            .segments
+            .iter_mut()
+            .find(|s| s.name == "w")
+            .expect("the segment w");
+        let mut rest = w.clone();
+        let layer = w.layer.clone();
+        w.end = "j".into();
+        rest.name = "w2".into();
+        rest.start = "j".into();
+        g.segments.push(rest);
+        g.nodes.push(junction("j", &layer, false));
+        g.withins = withins;
+        checked_text(&m)
+    };
+    let unheld = split(vec![]);
+    assert!(!unheld.starts_with("refused"), "{unheld}");
+    let points = |item: &str| request_testing::graph::Within {
+        points: true,
+        ..within(item, "row.upper", "")
+    };
+    assert_eq!(split(vec![points("j")]), unheld);
+    assert_eq!(
+        split(vec![within("j", "row.upper", "j in its band")]),
+        "refused: j in its band: j is a junction, which only a within by its points holds, as \
+         its shapes are those of the vias and the wires' ends that stand at it"
+    );
+    // By its points, a pin, pa, and a name of nothing are refused as
+    // without them, in words that name the junction among what a within by
+    // its points holds.
+    for item in ["pa", "nothing"] {
+        assert_eq!(
+            split(vec![points(item)]),
+            format!(
+                "refused: within c: {item} is no via, junction or segment of the graph, which a \
+                 within by its points holds"
+            )
+        );
+    }
+}

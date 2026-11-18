@@ -1420,9 +1420,9 @@ pub fn within_differences(
 /// bound in `within_differences`, so that the point, which stands on the
 /// grid, stands inside an edge off it. Two forms state them:
 ///
-/// - a within by its points (`Within.points`): a via's point, or a
-///   segment's two ends' points, the points that it joins, in every pass,
-///   as a point depends on no room for a via's cuts;
+/// - a within by its points (`Within.points`): a via's or a junction's
+///   point, or a segment's two ends' points, the points that it joins, in
+///   every pass, as a point depends on no room for a via's cuts;
 /// - a within of a via's shapes in a pass that draws its pads before the
 ///   lowering knows its room for its cuts, the single-cut pass's,
 ///   `whatever_its_cuts`: at any room, the via's pads and cuts stand about

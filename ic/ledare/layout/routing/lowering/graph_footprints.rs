@@ -1735,9 +1735,9 @@ fn extents(
 /// (decisions/authored_routing.md, "A column written within a band's ends
 /// is held there by the IR's own relation, ..."):
 ///
-/// - a within by its points (`Within.points`), a via's point or a segment's
-///   two ends' points, alike in every pass, the discovery problem's too, as
-///   a point depends on no room
+/// - a within by its points (`Within.points`), a via's or a junction's
+///   point or a segment's two ends' points, alike in every pass, the
+///   discovery problem's too, as a point depends on no room
 ///   (`graph_rows::within_point_differences`);
 /// - a segment's wire, its own footprint (`own`), which no room changes,
 ///   exactly in every pass (`graph_rows::within_differences`);
@@ -1770,10 +1770,11 @@ fn withins<S: Solver + Clone>(
 ) -> Result<(), Error> {
     let tech = read.tech;
     for within in &read.graph.withins {
-        // The reading's check holds the item a via or a segment and the
-        // object one of the placement's (`proofs::checked`): a segment's
-        // own footprint is in `own`, a via's pads in `pad_sets`, and an
-        // object's box in `extents`.
+        // The reading's check holds the item a via or a segment, or by
+        // its points a junction too, and the object one of the
+        // placement's (`proofs::checked`): a segment's own footprint is in
+        // `own`, a via's pads in `pad_sets`, and an object's box in
+        // `extents`.
         let object = extents
             .get(within.object.as_str())
             .and_then(|f| f.first())
@@ -1795,9 +1796,10 @@ fn withins<S: Solver + Clone>(
             )?)
         };
         let stated: Vec<Wide> = if within.points {
-            // A node's x is `<node>.x`; a segment's ends are two nodes,
-            // held equal across a vertical segment and apart along a
-            // horizontal one, so both stand within.
+            // A node's x, a via's or a junction's, is `<node>.x`; a
+            // segment's ends are two nodes, held equal across a vertical
+            // segment and apart along a horizontal one, so both stand
+            // within.
             let points = match read.graph.segments.iter().find(|s| s.name == item) {
                 Some(s) => vec![format!("{}.x", s.start), format!("{}.x", s.end)],
                 None => vec![format!("{item}.x")],

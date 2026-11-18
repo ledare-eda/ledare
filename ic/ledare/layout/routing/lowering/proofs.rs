@@ -563,14 +563,21 @@ fn ends_checked(graph: &Graph) -> Result<Ends, Error> {
 /// the solve's); one that holds its item's points at an end, `LEFT` or
 /// `RIGHT`, which no client asks, as a point flush with an edge would put
 /// half the item past it, or on layers, as a point has none; one whose
-/// item is no via or segment of the graph; and one whose object is none of
-/// `objects`; the last four named by its label (`within_labelled`), as
-/// graph_messages.py's way there refuses the points' two in the same
-/// words. A within holds an item's own shapes, or its points, which a via's
-/// pads and cuts and a segment's wire, or their points, are; a pin's and a
-/// junction's shapes are those of the vias and the wires' ends that stand
-/// at them, and a boundary has none. The object is one of the placement's,
-/// whose edges the rows place.
+/// item is a junction and that holds its shapes; one whose item is no via
+/// or segment of the graph, or by its points no via, junction or segment;
+/// and one whose object is none of `objects`; the last five named by its
+/// label (`within_labelled`), as graph_messages.py's way there refuses the
+/// points' two in the same words. A within holds an item's own shapes, a
+/// via's pads and cuts and a segment's wire, or by its points, a via's or
+/// a junction's point or a segment's two ends' points. A junction's shapes
+/// are those of the vias and the wires' ends that stand at it, so only a
+/// within by its points holds it, as Stick's expansion holds a column's
+/// join to a strap on the column's own layer (decisions/authored_routing.md, "A column written within a
+/// band's ends is held there by the IR's own relation, ..."). A pin's
+/// shapes are what lands on it, and a boundary has none, and no client
+/// holds either by its point, which stands on its terminal, which the rows
+/// place, or at the cell's edge: either is refused both ways. The object
+/// is one of the placement's, whose edges the rows place.
 fn withins_checked(
     graph: &Graph,
     nodes: &Ordered<String, Node>,
@@ -605,15 +612,32 @@ fn withins_checked(
                 )));
             }
         }
-        let via = matches!(
-            nodes.get(w.item.as_str()).map(|n| &n.kind),
-            Some(Some(Kind::Via(_)))
-        );
-        if !via && !graph.segments.iter().any(|s| s.name == w.item) {
-            return Err(Error::Layout(format!(
-                "{label}: {} is no via or segment of the graph, which a within holds",
-                w.item
-            )));
+        let kind = nodes.get(w.item.as_str()).and_then(|n| n.kind.as_ref());
+        let segment = graph.segments.iter().any(|s| s.name == w.item);
+        match kind {
+            Some(Kind::Via(_)) => {}
+            Some(Kind::Junction(_)) if w.points => {}
+            Some(Kind::Junction(_)) => {
+                return Err(Error::Layout(format!(
+                    "{label}: {} is a junction, which only a within by its points holds, as its \
+                     shapes are those of the vias and the wires' ends that stand at it",
+                    w.item
+                )));
+            }
+            _ if segment => {}
+            _ if w.points => {
+                return Err(Error::Layout(format!(
+                    "{label}: {} is no via, junction or segment of the graph, which a within \
+                     by its points holds",
+                    w.item
+                )));
+            }
+            _ => {
+                return Err(Error::Layout(format!(
+                    "{label}: {} is no via or segment of the graph, which a within holds",
+                    w.item
+                )));
+            }
         }
         if objects.get(w.object.as_str()).is_none() {
             return Err(Error::Layout(format!(
