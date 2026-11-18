@@ -63,7 +63,7 @@ import numpy.typing as npt
 
 from ledare.circuit import circuit_pb2, devices
 from ledare.layout import names
-from ledare.parallel import map_conditions
+from ledare.parallel import map_conditions, worker_limit
 from ledare.pdk import estimate_part_pb2
 from ledare.pdk import estimates as estimates_lib
 from ledare.pdk import pdk as pdk_lib
@@ -80,7 +80,7 @@ from ledare.schematic.schematic import (
 from ledare.signoff.symmetry import mirror
 from ledare.sim import session_cache
 from ledare.sim.mismatch import Estimated
-from ledare.sim.simulator import Ac, Analysis, Op, Result
+from ledare.sim.simulator import Ac, Analysis, Op, Result, cache_capacity
 from ledare.spec.conditions import Condition, _monte_carlo_conditions, nominal
 from ledare.spec.spec import (
     Estimate,
@@ -396,16 +396,26 @@ def unit_sigma(
     confidence bounds (`spec.sigma`)."""
     bench = unit_bench(unit, amperes)
     conditions = _monte_carlo_conditions(condition, samples)
-    # Simulated in an order of this process's where a sweep's variants
-    # share results (session_cache.spread), and reduced in the samples'.
+    differences = _map_samples(lambda at: unit_difference(at, bench), conditions)
+    return sigma([Quantity(value=value, unit="V") for value in differences])
+
+
+def _map_samples[T](
+    function: Callable[[Condition], T], conditions: Sequence[Condition]
+) -> list[T]:
+    """Evaluate one bench's population within the caller's worker budget,
+    returning results in sample order. Start sessions before siblings only
+    with parallel workers and at most the simulator's cache capacity of
+    sessions: each occupies one entry for this bench and its analyses.
+    Otherwise keep the process's original order, so that siblings consume
+    cached results before eviction; nested calls are serial too. The stable
+    sort preserves process-spread order within each session position."""
     order = session_cache.spread(range(len(conditions)))
-    found = dict(
-        zip(
-            order,
-            map_conditions(lambda k: unit_difference(conditions[k], bench), order),
-        )
-    )
-    return sigma([Quantity(value=found[k], unit="V") for k in range(len(conditions))])
+    sessions = {at.monte_carlo_session[0] for at in conditions}
+    if worker_limit() > 1 and len(sessions) <= cache_capacity():
+        order.sort(key=lambda k: conditions[k].monte_carlo_session[1])
+    found = dict(zip(order, map_conditions(lambda k: function(conditions[k]), order)))
+    return [found[k] for k in range(len(conditions))]
 
 
 def unit_bench(unit: circuit_pb2.Mosfet, amperes: float) -> Block:
@@ -599,18 +609,10 @@ def passive_spread(
         replace(at, estimated=tuple(estimated))
         for at in _monte_carlo_conditions(condition, samples)
     ]
-    order = session_cache.spread(range(len(conditions)))
-    found = dict(
-        zip(
-            order,
-            map_conditions(lambda k: passive_difference(conditions[k], unit), order),
-        )
-    )
+    found = _map_samples(lambda at: passive_difference(at, unit), conditions)
     # Relative differences, fractions, in 1.
-    differences = [
-        Quantity(value=found[k][0], unit="1") for k in range(len(conditions))
-    ]
-    values = [found[k][1] for k in range(len(conditions))]
+    differences = [Quantity(value=difference, unit="1") for difference, _ in found]
+    values = [value for _, value in found]
     return sigma(differences), float(np.mean(values))
 
 

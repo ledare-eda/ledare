@@ -22,16 +22,23 @@ _in_pool: contextvars.ContextVar[bool] = contextvars.ContextVar(
 )
 
 
+def worker_limit() -> int:
+    """The worker budget available to an evaluation in this context: one
+    within an existing pool, otherwise the configured budget."""
+    workers = int(os.environ.get("LEDARE_WORKERS", "1"))
+    if workers < 1:
+        raise ValueError("LEDARE_WORKERS must be positive")
+    return 1 if _in_pool.get() else workers
+
+
 def map_conditions(function: Callable[[T], R], items: Sequence[T]) -> list[R]:
     """Map in order, isolating each call's context and bounding nested work.
 
     With one item the caller stays outside a pool, so an inner Monte Carlo
     or gradient evaluation can use the configured workers itself.
     """
-    workers = int(os.environ.get("LEDARE_WORKERS", "1"))
-    if workers < 1:
-        raise ValueError("LEDARE_WORKERS must be positive")
-    if workers == 1 or len(items) <= 1 or _in_pool.get():
+    workers = worker_limit()
+    if workers == 1 or len(items) <= 1:
         return [contextvars.copy_context().run(function, item) for item in items]
 
     def evaluate(item: T) -> R:
