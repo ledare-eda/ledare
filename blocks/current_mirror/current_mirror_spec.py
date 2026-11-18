@@ -61,7 +61,7 @@ class CurrentMirrorSpec(
         input_current = value_in(condition["iin"], "A")
         return use(
             self._bench(condition),
-            CurrentMirrorBench.output_current.call(input_current, condition.vdd / 2),
+            CurrentMirrorBench.current_ratio.call(input_current, condition.vdd / 2),
         )
 
     @spec(
@@ -74,10 +74,9 @@ class CurrentMirrorSpec(
         ),
         output=_ratio_bench,
     )
-    def test_ratio(self, condition: Condition, output: float) -> None:
-        ratio = output / value_in(condition["iin"], "A")
+    def test_ratio(self, condition: Condition, output: Quantity) -> None:
         # A transfer of current, in A/A (proposals/done/units.md, "Levels").
-        expect(Quantity(value=ratio, unit="A/A"), "current_ratio").within_relative(
+        expect(output, "current_ratio").within_relative(
             Quantity(value=self.parameters.ratio, unit="A/A"),
             value_in(self.requirements.max_ratio_error, "1"),
         )
@@ -89,12 +88,10 @@ class CurrentMirrorSpec(
         )
 
     @spec(corners() * temperatures(-40, 27, 125), output=_current_bench)
-    def test_current(self, condition: Condition, output: float) -> None:
+    def test_current(self, condition: Condition, output: Quantity) -> None:
         """The output's current at the highest input of test_ratio, with the
         output at half the supply."""
-        expect(Quantity(value=output, unit="A"), "current_budget").at_most(
-            self.requirements.max_output_current
-        )
+        expect(output, "current_budget").at_most(self.requirements.max_output_current)
 
     @spec()
     def test_area(self, condition: Condition) -> None:
@@ -105,17 +102,15 @@ class CurrentMirrorSpec(
     def _mismatch_bench(self, condition: Condition) -> BenchUse[CurrentMirrorBench]:
         return use(
             self._bench(condition),
-            CurrentMirrorBench.output_current.call(_TYPICAL_INPUT, condition.vdd / 2),
+            CurrentMirrorBench.current_ratio.call(_TYPICAL_INPUT, condition.vdd / 2),
         )
 
     @spec(outputs=MonteCarlo(_mismatch_bench, samples=40))
-    def test_mismatch(self, condition: Condition, outputs: Samples[float]) -> None:
+    def test_mismatch(self, condition: Condition, outputs: Samples[Quantity]) -> None:
         """The spread of the current ratio from device mismatch, over Monte
         Carlo samples at the nominal condition."""
         target = Quantity(value=self.parameters.ratio, unit="A/A")
-        ratios = [
-            Quantity(value=output / _TYPICAL_INPUT, unit="A/A") for output in outputs
-        ]
+        ratios = outputs
         # The spread as a fraction of the target ratio.
         three_sigma = (3 * sigma(ratios) / target).stated("1")
         required = self.requirements

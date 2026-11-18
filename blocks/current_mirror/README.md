@@ -1,5 +1,8 @@
 # Current mirror
 
+The bench returns output current as a quantity in A and `current_ratio` as a
+quantity in A/A, which the spec and its mismatch statistics read directly.
+
 A simple NMOS current mirror: a diode-connected input transistor and an output
 transistor `ratio` times as large.
 

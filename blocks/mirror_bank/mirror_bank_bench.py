@@ -14,8 +14,10 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from blocks.mirror_bank.mirror_bank import OUTPUTS
 from ledare import analysis
 from ledare.circuit import circuit_pb2
+from ledare.quantity.quantity import Quantity, value_in
 from ledare.schematic import parts
 from ledare.schematic.schematic import GROUND, Block, Netlist, ground
 from ledare.sim.simulator import Dc, Op, Tran
@@ -35,10 +37,38 @@ class OperatingPoint:
     """The bank with every output at one voltage."""
 
     # The current each output sinks, in amperes, by output net.
-    currents: dict[str, float]
+    currents: dict[str, Quantity]
     # The reference's gate (and drain) voltage, which whatever feeds
     # `ibias` must leave room for, in volts.
-    input_voltage: float
+    input_voltage: Quantity
+
+    reference: float
+
+    @property
+    def ratios(self) -> dict[str, Quantity]:
+        return {
+            net: Quantity(value=value_in(current, "A") / self.reference, unit="A/A")
+            for net, current in self.currents.items()
+        }
+
+    @property
+    def normalized_ratios(self) -> dict[str, Quantity]:
+        """Each output relative to its nominal weighted reference."""
+        return {
+            net: Quantity(
+                value=value_in(self.currents[net], "A") / (weight * self.reference),
+                unit="1",
+            )
+            for net, weight in OUTPUTS.values()
+        }
+
+    @property
+    def total_current(self) -> Quantity:
+        return Quantity(
+            value=self.reference
+            + sum(value_in(i, "A") for i in self.currents.values()),
+            unit="A",
+        )
 
 
 @dataclass(frozen=True)
@@ -50,7 +80,9 @@ class OutputCurve:
     # In amperes, by output net.
     currents: dict[str, np.ndarray]
 
-    def span(self, output: str, nominal: float, fraction: float) -> tuple[float, float]:
+    def span(
+        self, output: str, nominal: float, fraction: float
+    ) -> tuple[Quantity, Quantity]:
         """The output voltages between which `output` sinks within
         `fraction` of `nominal` amperes, around half the sweep: from where
         it last rises into that band below it to where it first leaves it
@@ -60,7 +92,10 @@ class OutputCurve:
         error = np.abs(current / nominal - 1) - fraction
         middle = int(np.argmin(np.abs(voltage - voltage[-1] / 2)))
         if error[middle] > 0:
-            return float(voltage[middle]), float(voltage[middle])
+            return (
+                Quantity(value=float(voltage[middle]), unit="V"),
+                Quantity(value=float(voltage[middle]), unit="V"),
+            )
 
         def edge(step: int) -> float:
             k = middle
@@ -73,7 +108,7 @@ class OutputCurve:
             v0, v1 = voltage[k], voltage[k + step]
             return float(v0 + (v1 - v0) * e0 / (e0 - e1))
 
-        return edge(-1), edge(1)
+        return Quantity(value=edge(-1), unit="V"), Quantity(value=edge(1), unit="V")
 
 
 @dataclass(frozen=True)
@@ -93,10 +128,13 @@ class OutputStep:
     currents: dict[str, np.ndarray]
 
     @property
-    def bias_kick_v(self) -> float:
+    def bias_kick(self) -> Quantity:
         """The largest departure of ibias from its initial voltage,
         including the ramp, in volts."""
-        return float(np.max(np.abs(self.bias_voltage - self.bias_voltage[0])))
+        return Quantity(
+            value=float(np.max(np.abs(self.bias_voltage - self.bias_voltage[0]))),
+            unit="V",
+        )
 
     def _current(self, output: str) -> tuple[np.ndarray, float]:
         current = self.currents[output]
@@ -105,7 +143,7 @@ class OutputStep:
             raise ValueError(f"{output}'s initial current must be finite and nonzero")
         return current, initial
 
-    def current_error(self, output: str, after_s: float) -> float:
+    def current_error(self, output: str, after_s: float) -> Quantity:
         """The signed fractional change of an output's current at
         `after_s` seconds after the ramp. The time must be in the
         observation window; values between samples are interpolated."""
@@ -117,9 +155,17 @@ class OutputStep:
         ):
             raise ValueError("after_s must be within the observation window")
         current, initial = self._current(output)
-        return analysis.value_at(self.time, current, after_s) / initial - 1
+        return Quantity(
+            value=analysis.value_at(self.time, current, after_s) / initial - 1, unit="1"
+        )
 
-    def settling_s(self, output: str, fraction: float) -> float:
+    def absolute_current_error(self, output: str, after_s: float) -> Quantity:
+        """Magnitude of an output's fractional change at the sampling time."""
+        return Quantity(
+            value=abs(value_in(self.current_error(output, after_s), "1")), unit="1"
+        )
+
+    def settling(self, output: str, fraction: float) -> Quantity:
         """Seconds after the ramp until an output's current stays within
         `fraction` of its initial current for the rest of the observation
         window: zero if always inside, infinity if outside at the end.
@@ -128,8 +174,11 @@ class OutputStep:
         if not math.isfinite(fraction) or fraction <= 0:
             raise ValueError("fraction must be finite and positive")
         current, initial = self._current(output)
-        return analysis.settling_time(
-            self.time, current, initial, abs(initial) * fraction
+        return Quantity(
+            value=analysis.settling_time(
+                self.time, current, initial, abs(initial) * fraction
+            ),
+            unit="s",
         )
 
 
@@ -179,9 +228,11 @@ class MirrorBankBench(Bench):
         (result,) = data.sessions[0]
         return OperatingPoint(
             currents={
-                net: result.scalar_i(source) for net, source in _AMMETERS.items()
+                net: Quantity(value=result.scalar_i(source), unit="A")
+                for net, source in _AMMETERS.items()
             },
-            input_voltage=result.scalar_v("ibias"),
+            input_voltage=Quantity(value=result.scalar_v("ibias"), unit="V"),
+            reference=self.reference,
         )
 
     def _prepare_output_curve(self, stop: float | None = None) -> Simulation:

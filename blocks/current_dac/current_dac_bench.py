@@ -13,12 +13,13 @@ externally; their drive energy is outside the static current budget.
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import numpy as np
 
 from ledare import analysis
 from ledare.circuit import circuit_pb2
+from ledare.quantity.quantity import Quantity, value_in
 from ledare.schematic import parts
 from ledare.schematic.schematic import GROUND, Block, Netlist, ground
 from ledare.sim.simulator import IntegrationMethod, Op, Tran
@@ -51,14 +52,16 @@ class OperatingPoint:
     included for completeness even though vdd only drives a switch gate.
     """
 
-    outp_a: float
-    outn_a: float
-    input_voltage_v: float
-    supply_current_a: float
+    outp: Quantity
+    outn: Quantity
+    input_voltage: Quantity
+    supply_current: Quantity
 
     @property
-    def differential_a(self) -> float:
-        return self.outp_a - self.outn_a
+    def differential(self) -> Quantity:
+        return Quantity(
+            value=value_in(self.outp, "A") - value_in(self.outn, "A"), unit="A"
+        )
 
 
 @dataclass(frozen=True)
@@ -103,37 +106,62 @@ class TransferCurve:
         return step
 
     @property
-    def dnl_lsb(self) -> np.ndarray:
+    def _dnl_lsb(self) -> np.ndarray:
         """Signed errors of the seven adjacent code steps, in fitted LSB."""
         return np.diff(self.differential_a) / self.endpoint_lsb_a - 1
 
     @property
-    def inl_lsb(self) -> np.ndarray:
+    def _inl_lsb(self) -> np.ndarray:
         """Signed departures from the endpoint line, including its zero ends."""
         current = self.differential_a
         line = current[0] + np.arange(_CODES) * self.endpoint_lsb_a
         return (current - line) / self.endpoint_lsb_a
 
     @property
-    def gain_error(self) -> float:
+    def dnl(self) -> list[Quantity]:
+        """Signed errors of adjacent code steps, in fitted LSB."""
+        return [Quantity(value=float(v), unit="LSB") for v in self._dnl_lsb]
+
+    @property
+    def inl(self) -> list[Quantity]:
+        """Signed departures from the endpoint line, including its zero ends."""
+        return [Quantity(value=float(v), unit="LSB") for v in self._inl_lsb]
+
+    @property
+    def gain_error(self) -> Quantity:
         """Fractional departure of the endpoint step from 2 Iref."""
-        return self.endpoint_lsb_a / (2 * self.reference_a) - 1
+        return Quantity(
+            value=self.endpoint_lsb_a / (2 * self.reference_a) - 1, unit="1"
+        )
 
     @property
-    def offset_lsb(self) -> float:
+    def offset(self) -> Quantity:
         """Code zero's error from -8 Iref, in nominal differential LSB."""
-        return float(self.differential_a[0] / (2 * self.reference_a) + 4)
+        return Quantity(
+            value=float(self.differential_a[0] / (2 * self.reference_a) + 4), unit="LSB"
+        )
 
     @property
-    def current_budget_a(self) -> np.ndarray:
+    def current_budget(self) -> list[Quantity]:
         """Static reference plus both outputs and vdd, for every code.
 
         This is a current cost, not dynamic power: it excludes the six
         complementary controls' external drivers and their charging energy.
         """
-        return self.reference_a + self.outp_a + self.outn_a + self.supply_current_a
+        return [
+            Quantity(value=float(i), unit="A")
+            for i in self.reference_a
+            + self.outp_a
+            + self.outn_a
+            + self.supply_current_a
+        ]
 
-    def linearity(self) -> dict[str, float]:
+    @property
+    def input_voltage(self) -> list[Quantity]:
+        """The reference input's headroom voltage at each code."""
+        return [Quantity(value=float(v), unit="V") for v in self.input_voltage_v]
+
+    def linearity(self) -> dict[str, Quantity]:
         """Signed per-code values, safe to differentiate and sample.
 
         Taking the worst absolute error before a central finite difference
@@ -143,13 +171,15 @@ class TransferCurve:
         through them, so it is 0 in every realization, and its Monte Carlo
         spread would measure nothing.
         """
-        inner = enumerate(self.inl_lsb[1:-1], start=1)
+        inner = enumerate(self._inl_lsb[1:-1], start=1)
         return {
             **{
-                f"dnl_{code}_{code + 1}": float(v)
-                for code, v in enumerate(self.dnl_lsb)
+                f"dnl_{code}_{code + 1}": Quantity(value=float(v), unit="LSB")
+                for code, v in enumerate(self._dnl_lsb)
             },
-            **{f"inl_{code}": float(v) for code, v in inner},
+            **{
+                f"inl_{code}": Quantity(value=float(v), unit="LSB") for code, v in inner
+            },
         }
 
 
@@ -174,15 +204,18 @@ class CodeTransition:
     # Supply energy of nonrecovering rail-to-rail control drivers,
     # including MD's vdd gate, the dummy LSB's switch's, over the full
     # waveform.
-    drive_energy_j: float = 0.0
+    drive_energy: Quantity = field(default_factory=lambda: Quantity(value=0, unit="J"))
 
     def __post_init__(self) -> None:
         if not math.isfinite(self.reference_a) or self.reference_a <= 0:
             raise ValueError("reference_a must be finite and positive")
         if not math.isfinite(self.final_differential_a):
             raise ValueError("final_differential_a must be finite")
-        if not math.isfinite(self.drive_energy_j) or self.drive_energy_j < 0:
-            raise ValueError("drive_energy_j must be finite and nonnegative")
+        if (
+            not math.isfinite(value_in(self.drive_energy, "J"))
+            or value_in(self.drive_energy, "J") < 0
+        ):
+            raise ValueError("drive_energy must be finite and nonnegative")
         if (
             self.time.ndim != 1
             or len(self.time) < 2
@@ -201,8 +234,11 @@ class CodeTransition:
         return self.outp_a - self.outn_a
 
     @property
-    def bias_kick_v(self) -> float:
-        return float(np.max(np.abs(self.bias_voltage_v - self.bias_voltage_v[0])))
+    def bias_kick(self) -> Quantity:
+        return Quantity(
+            value=float(np.max(np.abs(self.bias_voltage_v - self.bias_voltage_v[0]))),
+            unit="V",
+        )
 
     def _check_time(self, after_s: float) -> None:
         last = float(self.time[-1])
@@ -213,13 +249,20 @@ class CodeTransition:
         ):
             raise ValueError("after_s must be within the observation window")
 
-    def error_lsb(self, after_s: float) -> float:
+    def error(self, after_s: float) -> Quantity:
         """Signed current error at `after_s` after the last digital edge."""
         self._check_time(after_s)
         measured = analysis.value_at(self.time, self.differential_a, after_s)
-        return (measured - self.final_differential_a) / (2 * self.reference_a)
+        return Quantity(
+            value=(measured - self.final_differential_a) / (2 * self.reference_a),
+            unit="LSB",
+        )
 
-    def settling_s(self, tolerance_lsb: float) -> float:
+    def absolute_error(self, after_s: float) -> Quantity:
+        """Magnitude of the sampled error, in nominal differential LSB."""
+        return Quantity(value=abs(value_in(self.error(after_s), "LSB")), unit="LSB")
+
+    def settling(self, tolerance_lsb: float) -> Quantity:
         """First sample after the last excursion outside a final-DC band.
 
         Zero means it stays in band throughout the observation window;
@@ -227,25 +270,31 @@ class CodeTransition:
         """
         if not math.isfinite(tolerance_lsb) or tolerance_lsb <= 0:
             raise ValueError("tolerance_lsb must be finite and positive")
-        return analysis.settling_time(
-            self.time,
-            self.differential_a,
-            self.final_differential_a,
-            tolerance_lsb * 2 * self.reference_a,
+        return Quantity(
+            value=analysis.settling_time(
+                self.time,
+                self.differential_a,
+                self.final_differential_a,
+                tolerance_lsb * 2 * self.reference_a,
+            ),
+            unit="s",
         )
 
-    def residual_charge_c(self, after_s: float) -> float:
+    def residual_charge(self, after_s: float) -> Quantity:
         """Signed integral of final-code error from the last edge to `after_s`.
 
         This is residual charge delivered to the specified receiver, not a
         bound on voltage glitch or on a receiver's recovered signal.
         """
         self._check_time(after_s)
-        return analysis.integral(
-            self.time,
-            self.differential_a - self.final_differential_a,
-            0.0,
-            after_s,
+        return Quantity(
+            value=analysis.integral(
+                self.time,
+                self.differential_a - self.final_differential_a,
+                0.0,
+                after_s,
+            ),
+            unit="C",
         )
 
 
@@ -371,10 +420,10 @@ class CurrentDacBench(Bench):
     ) -> OperatingPoint:
         (result,) = data.sessions[0]
         return OperatingPoint(
-            outp_a=result.scalar_i("AP"),
-            outn_a=result.scalar_i("AN"),
-            input_voltage_v=result.scalar_v("ibias"),
-            supply_current_a=-result.scalar_i("VDD"),
+            outp=Quantity(value=result.scalar_i("AP"), unit="A"),
+            outn=Quantity(value=result.scalar_i("AN"), unit="A"),
+            input_voltage=Quantity(value=result.scalar_v("ibias"), unit="V"),
+            supply_current=Quantity(value=-result.scalar_i("VDD"), unit="A"),
         )
 
     def _prepare_transfer(
@@ -569,7 +618,7 @@ class CurrentDacBench(Bench):
             outp_a=np.real(result.i("AP")).astype(np.float64),
             outn_a=np.real(result.i("AN")).astype(np.float64),
             bias_voltage_v=np.real(result.v("ibias")).astype(np.float64),
-            final_differential_a=target.differential_a,
+            final_differential_a=value_in(target.differential, "A"),
             reference_a=self.reference,
-            drive_energy_j=self.condition.vdd * charge,
+            drive_energy=Quantity(value=self.condition.vdd * charge, unit="J"),
         )

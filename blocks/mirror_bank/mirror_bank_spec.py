@@ -111,12 +111,8 @@ class MirrorBankSpec(
         outputs at their nominal voltage; the input's voltage; and the
         current that the bank takes, the reference's and the outputs'."""
         required = self.requirements
-        reference = self._reference()
         # Transfers of current, in A/A (proposals/done/units.md, "Levels").
-        ratios = {
-            net: Quantity(value=point.currents[net] / reference, unit="A/A")
-            for net, _ in OUTPUTS.values()
-        }
+        ratios = point.ratios
         weights = {
             net: Quantity(value=weight, unit="A/A") for net, weight in OUTPUTS.values()
         }
@@ -124,13 +120,10 @@ class MirrorBankSpec(
             weights, value_in(required.max_ratio_error, "1")
         )
         highest = condition.vdd - value_in(required.min_source_headroom, "V")
-        expect(Quantity(value=point.input_voltage, unit="V"), "input_voltage").at_most(
+        expect(point.input_voltage, "input_voltage").at_most(
             Quantity(value=highest, unit="V")
         )
-        total = reference + sum(point.currents.values())
-        expect(Quantity(value=total, unit="A"), "current_budget").at_most(
-            required.max_current
-        )
+        expect(point.total_current, "current_budget").at_most(required.max_current)
 
     @spec()
     def test_area(self, condition: Condition) -> None:
@@ -168,30 +161,17 @@ class MirrorBankSpec(
         within 1 % and 0.2 % have regression ceilings, not DAC budgets.
         See README.md, Output steps, for their baselines and headroom."""
         required = self.requirements
-        kick = Quantity(value=response.bias_kick_v, unit="V")
+        kick = response.bias_kick
         expect(kick, "step_ibias_kick").at_most(required.max_step_kick)
         others = ("outa", "outb", "outc")
-        errors = {
-            o: Quantity(value=abs(response.current_error(o, 20e-9)), unit="1")
-            for o in others
-        }
+        errors = {o: response.absolute_current_error(o, 20e-9) for o in others}
         expect(each(errors), "step_error_20ns_{}").at_most(required.max_step_error_20ns)
         expect(
-            each(
-                {
-                    o: Quantity(value=response.settling_s(o, 0.01), unit="s")
-                    for o in others
-                }
-            ),
+            each({o: response.settling(o, 0.01) for o in others}),
             "step_settling_1pct_{}",
         ).at_most(required.max_step_settling_1pct)
         expect(
-            each(
-                {
-                    o: Quantity(value=response.settling_s(o, 0.002), unit="s")
-                    for o in others
-                }
-            ),
+            each({o: response.settling(o, 0.002) for o in others}),
             "step_settling_0p2pct_{}",
         ).at_most(required.max_step_settling_0p2pct)
 
@@ -220,18 +200,11 @@ class MirrorBankSpec(
         lowest = value_in(required.lowest_output_per_supply, "1") * condition.vdd
         highest = value_in(required.highest_output_per_supply, "1") * condition.vdd
         expect(
-            each(
-                {net: Quantity(value=low, unit="V") for net, (low, _) in spans.items()}
-            ),
+            each({net: low for net, (low, _) in spans.items()}),
             "compliance_{}",
         ).at_most(Quantity(value=lowest, unit="V"))
         expect(
-            each(
-                {
-                    net: Quantity(value=high, unit="V")
-                    for net, (_, high) in spans.items()
-                }
-            ),
+            each({net: high for net, (_, high) in spans.items()}),
             "highest_{}",
         ).at_least(Quantity(value=highest, unit="V"))
 
@@ -242,17 +215,11 @@ class MirrorBankSpec(
         """The spread of each output's ratio from mismatch, over Monte Carlo
         samples at each condition, with the outputs at their nominal
         voltage."""
-        reference = self._reference()
         # Each spread as a fraction of its output's weight.
         spreads = {
             net: (
                 3
-                * sigma(
-                    [
-                        Quantity(value=point.currents[net] / reference, unit="A/A")
-                        for point in points
-                    ]
-                )
+                * sigma([point.ratios[net] for point in points])
                 / Quantity(value=weight, unit="A/A")
             ).stated("1")
             for net, weight in OUTPUTS.values()
@@ -280,17 +247,8 @@ class MirrorBankSpec(
         current_factor = (
             budget / process.CURRENT_FACTOR_GRADIENT_PERCENT_PER_MM[self.pdk.name]
         )
-        reference = self._reference()
         gradients = gradient_sensitivities(
-            [
-                {
-                    net: Quantity(
-                        value=point.currents[net] / (weight * reference), unit="1"
-                    )
-                    for net, weight in OUTPUTS.values()
-                }
-                for point in points
-            ]
+            [point.normalized_ratios for point in points]
         )
         # The sensitivities are in 1/(V/m) and 1/(%/mm), of a ratio's error
         # as a fraction of its weight; the first is held in m/V, as the

@@ -80,35 +80,40 @@ class TransferCurveTest(unittest.TestCase):
         ideal = _curve(np.arange(8, dtype=float) - 4)
         shifted = _curve(1.1 * np.arange(8, dtype=float) - 4 + 0.2)
         for curve in (ideal, shifted):
-            np.testing.assert_allclose(curve.dnl_lsb, np.zeros(7), atol=1e-14)
-            np.testing.assert_allclose(curve.inl_lsb, np.zeros(8), atol=1e-14)
-            np.testing.assert_allclose(curve.current_budget_a, 9 * _REFERENCE_A)
+            np.testing.assert_allclose(
+                [value_in(q, "LSB") for q in curve.dnl], np.zeros(7), atol=1e-14
+            )
+            np.testing.assert_allclose(
+                [value_in(q, "LSB") for q in curve.inl], np.zeros(8), atol=1e-14
+            )
+            np.testing.assert_allclose(
+                [value_in(i, "A") for i in curve.current_budget], 9 * _REFERENCE_A
+            )
         self.assertAlmostEqual(ideal.endpoint_lsb_a, 2 * _REFERENCE_A)
-        self.assertAlmostEqual(ideal.gain_error, 0)
-        self.assertAlmostEqual(ideal.offset_lsb, 0)
-        self.assertAlmostEqual(shifted.gain_error, 0.1)
-        self.assertAlmostEqual(shifted.offset_lsb, 0.2)
+        self.assertAlmostEqual(value_in(ideal.gain_error, "1"), 0)
+        self.assertAlmostEqual(value_in(ideal.offset, "LSB"), 0)
+        self.assertAlmostEqual(value_in(shifted.gain_error, "1"), 0.1)
+        self.assertAlmostEqual(value_in(shifted.offset, "LSB"), 0.2)
 
     def test_weighted_msb_error_is_signed_and_normalized_by_seven_steps(self) -> None:
         """A +0.7-unit MSB gives one large positive DNL and six negative ones."""
         curve = _weighted(4.7)
         np.testing.assert_allclose(
-            curve.dnl_lsb,
+            [value_in(q, "LSB") for q in curve.dnl],
             np.array([-1, -1, -1, 6, -1, -1, -1]) / 11,
             atol=1e-14,
         )
         np.testing.assert_allclose(
-            curve.inl_lsb,
+            [value_in(q, "LSB") for q in curve.inl],
             np.array([0, -1, -2, -3, 3, 2, 1, 0]) / 11,
             atol=1e-14,
         )
-        self.assertAlmostEqual(curve.gain_error, 0.1)
-        self.assertAlmostEqual(curve.offset_lsb, -0.35)
-        self.assertAlmostEqual(curve.linearity()["dnl_3_4"], 6 / 11)
-        self.assertAlmostEqual(curve.linearity()["inl_3"], -3 / 11)
-        self.assertAlmostEqual(curve.linearity()["inl_4"], 3 / 11)
-        # The endpoint line's own codes, 0 in every realization, aren't
-        # measured.
+        self.assertAlmostEqual(value_in(curve.gain_error, "1"), 0.1)
+        self.assertAlmostEqual(value_in(curve.offset, "LSB"), -0.35)
+        self.assertAlmostEqual(value_in(curve.linearity()["dnl_3_4"], "LSB"), 6 / 11)
+        self.assertAlmostEqual(value_in(curve.linearity()["inl_3"], "LSB"), -3 / 11)
+        self.assertAlmostEqual(value_in(curve.linearity()["inl_4"], "LSB"), 3 / 11)
+        # The endpoint line's own codes, 0 in every realization, aren't measured.
         self.assertEqual(
             [key for key in curve.linearity() if key.startswith("inl_")],
             [f"inl_{code}" for code in range(1, 7)],
@@ -117,8 +122,14 @@ class TransferCurveTest(unittest.TestCase):
     def test_signed_code_errors_keep_the_odd_part_of_a_gradient(self) -> None:
         """Differentiate each code before selecting its absolute worst value."""
         step = 1e-3
-        positive = _weighted(4 + step).linearity()
-        negative = _weighted(4 - step).linearity()
+        positive = {
+            name: value_in(q, "LSB")
+            for name, q in _weighted(4 + step).linearity().items()
+        }
+        negative = {
+            name: value_in(q, "LSB")
+            for name, q in _weighted(4 - step).linearity().items()
+        }
         slopes = {key: (positive[key] - negative[key]) / (2 * step) for key in positive}
         self.assertAlmostEqual(slopes["dnl_3_4"], 6 / 7, delta=1e-7)
         self.assertAlmostEqual(slopes["dnl_0_1"], -1 / 7, delta=1e-7)
@@ -128,24 +139,26 @@ class TransferCurveTest(unittest.TestCase):
     def test_a_reversed_transfer_cannot_report_valid_linearity(self) -> None:
         curve = _curve(4 - np.arange(8, dtype=float))
         with self.assertRaisesRegex(ValueError, "positive"):
-            _ = curve.dnl_lsb
+            _ = curve.dnl
 
 
 class CodeTransitionTest(unittest.TestCase):
     def test_error_is_signed_interpolated_and_uses_independent_final_dc(self) -> None:
         response = _transition([2, 0.2, 0, -0.2, 0])
-        self.assertAlmostEqual(response.error_lsb(0.5e-9), 0.1)
-        self.assertAlmostEqual(response.error_lsb(1.5e-9), -0.1)
-        self.assertAlmostEqual(response.bias_kick_v, 0.01)
-        self.assertAlmostEqual(response.residual_charge_c(0.5e-9), 7.5e-16, delta=1e-28)
+        self.assertAlmostEqual(value_in(response.error(5e-10), "LSB"), 0.1)
+        self.assertAlmostEqual(value_in(response.error(1.5e-09), "LSB"), -0.1)
+        self.assertAlmostEqual(value_in(response.bias_kick, "V"), 0.01)
+        self.assertAlmostEqual(
+            value_in(response.residual_charge(5e-10), "C"), 7.5e-16, delta=1e-28
+        )
         persistent = _transition([2, 0.2, 0.1, 0.1])
-        self.assertAlmostEqual(persistent.error_lsb(2e-9), 0.1)
-        self.assertEqual(persistent.settling_s(0.05), math.inf)
+        self.assertAlmostEqual(value_in(persistent.error(2e-09), "LSB"), 0.1)
+        self.assertEqual(value_in(persistent.settling(0.05), "s"), math.inf)
 
     def test_settling_waits_for_the_last_excursion_after_the_edges(self) -> None:
         response = _transition([2, 0.2, 0, 0.2, 0, 0])
-        self.assertAlmostEqual(response.settling_s(0.05), 3e-9)
-        self.assertEqual(_transition([2, 0, 0, 0]).settling_s(0.05), 0)
+        self.assertAlmostEqual(value_in(response.settling(0.05), "s"), 3e-9)
+        self.assertEqual(value_in(_transition([2, 0, 0, 0]).settling(0.05), "s"), 0)
 
 
 class BenchTest(unittest.TestCase):
@@ -240,7 +253,10 @@ class BenchTest(unittest.TestCase):
                 ).operating_point(0, condition.vdd / 2)
                 self.assertLess(float(np.ptp(sampled.input_voltage_v)), 1e-8)
                 self.assertGreater(
-                    abs(float(sampled.input_voltage_v[0]) - another.input_voltage_v),
+                    abs(
+                        float(sampled.input_voltage_v[0])
+                        - value_in(another.input_voltage, "V")
+                    ),
                     1e-6,
                 )
 
@@ -279,15 +295,15 @@ class TransitionTest(unittest.TestCase):
                     before, after = response.before_code, response.after_code
                     self.assertAlmostEqual(
                         float(response.differential_a[0]),
-                        loaded_points[before].differential_a,
+                        value_in(loaded_points[before].differential, "A"),
                         delta=1e-6 * reference,
                     )
                     self.assertAlmostEqual(
                         response.final_differential_a,
-                        loaded_points[after].differential_a,
+                        value_in(loaded_points[after].differential, "A"),
                         delta=1e-6 * reference,
                     )
-                    self.assertLess(abs(response.error_lsb(600e-9)), 0.1)
+                    self.assertLess(abs(value_in(response.error(6e-07), "LSB")), 0.1)
                     self.assertAlmostEqual(float(response.time[-1]), 600e-9)
                 self.assertGreater(
                     float(coarse.differential_a[-1] - coarse.differential_a[0]), 0
@@ -296,15 +312,17 @@ class TransitionTest(unittest.TestCase):
                     float(falling.differential_a[-1] - falling.differential_a[0]), 0
                 )
                 self.assertAlmostEqual(
-                    coarse.error_lsb(500e-9), fine.error_lsb(500e-9), delta=0.005
+                    value_in(coarse.error(5e-07), "LSB"),
+                    value_in(fine.error(5e-07), "LSB"),
+                    delta=0.005,
                 )
-                self.assertLessEqual(coarse.settling_s(0.05), 500e-9)
-                self.assertLessEqual(fine.settling_s(0.05), 500e-9)
-                self.assertGreater(coarse.drive_energy_j, 0)
+                self.assertLessEqual(value_in(coarse.settling(0.05), "s"), 500e-9)
+                self.assertLessEqual(value_in(fine.settling(0.05), "s"), 500e-9)
+                self.assertGreater(value_in(coarse.drive_energy, "J"), 0)
                 self.assertAlmostEqual(
-                    coarse.drive_energy_j,
-                    fine.drive_energy_j,
-                    delta=0.05 * fine.drive_energy_j,
+                    value_in(coarse.drive_energy, "J"),
+                    value_in(fine.drive_energy, "J"),
+                    delta=0.05 * value_in(fine.drive_energy, "J"),
                 )
 
 
@@ -336,19 +354,19 @@ class EdgeTest(unittest.TestCase):
                     )
                 ).transition(3, 4, observe_s=5e-08, max_step_s=1e-11)
                 self.assertAlmostEqual(
-                    peak_coarse.bias_kick_v,
-                    peak_fine.bias_kick_v,
-                    delta=max(1e-6, 0.01 * peak_fine.bias_kick_v),
+                    value_in(peak_coarse.bias_kick, "V"),
+                    value_in(peak_fine.bias_kick, "V"),
+                    delta=max(1e-6, 0.01 * value_in(peak_fine.bias_kick, "V")),
                 )
                 self.assertAlmostEqual(
-                    peak_coarse.settling_s(0.05),
-                    peak_fine.settling_s(0.05),
+                    value_in(peak_coarse.settling(0.05), "s"),
+                    value_in(peak_fine.settling(0.05), "s"),
                     delta=50e-12,
                 )
                 self.assertAlmostEqual(
-                    peak_coarse.drive_energy_j,
-                    peak_fine.drive_energy_j,
-                    delta=0.02 * peak_fine.drive_energy_j,
+                    value_in(peak_coarse.drive_energy, "J"),
+                    value_in(peak_fine.drive_energy, "J"),
+                    delta=0.02 * value_in(peak_fine.drive_energy, "J"),
                 )
                 # A second integration method guards against Gear merely
                 # damping a real edge response. Compare at a refined step.
@@ -367,14 +385,14 @@ class EdgeTest(unittest.TestCase):
                     3, 4, observe_s=50e-9, max_step_s=10e-12, method="trapezoidal"
                 )
                 self.assertAlmostEqual(
-                    peak_fine.bias_kick_v,
-                    trapezoidal.bias_kick_v,
-                    delta=max(1e-6, 0.01 * trapezoidal.bias_kick_v),
+                    value_in(peak_fine.bias_kick, "V"),
+                    value_in(trapezoidal.bias_kick, "V"),
+                    delta=max(1e-6, 0.01 * value_in(trapezoidal.bias_kick, "V")),
                 )
                 self.assertAlmostEqual(
-                    peak_fine.drive_energy_j,
-                    trapezoidal.drive_energy_j,
-                    delta=0.02 * trapezoidal.drive_energy_j,
+                    value_in(peak_fine.drive_energy, "J"),
+                    value_in(trapezoidal.drive_energy, "J"),
+                    delta=0.02 * value_in(trapezoidal.drive_energy, "J"),
                 )
 
 
@@ -401,9 +419,11 @@ class FiniteReceiverTest(unittest.TestCase):
                 response.differential_a[late] - response.final_differential_a
             ) / (2 * bench.reference)
             self.assertLess(float(np.max(np.abs(error_lsb))), 0.05)
-            self.assertLessEqual(response.settling_s(0.05), 500e-9)
+            self.assertLessEqual(value_in(response.settling(0.05), "s"), 500e-9)
         self.assertAlmostEqual(
-            coarse.error_lsb(500e-9), fine.error_lsb(500e-9), delta=0.005
+            value_in(coarse.error(5e-07), "LSB"),
+            value_in(fine.error(5e-07), "LSB"),
+            delta=0.005,
         )
 
 
