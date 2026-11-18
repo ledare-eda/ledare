@@ -421,6 +421,36 @@ class ActivityTest(unittest.TestCase):
     """An activity's currents, each wire held over its period to the
     figures that the PDK limits."""
 
+    def test_repeated_currents_keep_the_total_and_first_condition(self) -> None:
+        """Two regions with the same waveform both contribute to what the
+        net carries, and equal periods at later conditions keep the first
+        one's name on the worst wire and contact."""
+        cell = Cell("repeated")
+        regions = [
+            diffusion(cell, "a", Rect.centered(x, 200, 360, 360)) for x in (1000, 3000)
+        ]
+        cell.add("m1", Rect(0, 0, 10000, 400), "a")
+        cell.pin("a", "m1", Rect(9600, 0, 10000, 400))
+        times = np.array([0.0, 0.25, 0.75, 1.0])
+        into = np.array([0.0, 0.8, 0.8, 0.0]) * MA
+        states = {
+            At(name, condition): Entering(
+                {region: into.copy() for region in regions},
+                {region: np.abs(into) for region in regions},
+                times.copy(),
+            )
+            for name, condition in (("first", TT), ("second", "ff, 125 °C, vdd 3.63 V"))
+        }
+        report, problems = measure_entering(cell, TECH, 125, states)
+        self.assertEqual(problems, [])
+        self.assertEqual(list(report.activities), ["first", "second"])
+        (net,) = report.nets
+        self.assertAlmostEqual(net.amperes / MA, 1.2)
+        for layer, expected in (("m1", 3.0), ("contact", 0.6)):
+            worst = layer_of(report, "a", layer).worst
+            self.assertEqual((worst.state, worst.condition), ("first", TT))
+            self.assertAlmostEqual(worst.value_ma, expected, places=6)
+
     def test_several_activities_each_its_own(self) -> None:
         """Three activities through one wire, each with its own times and
         currents, measured together, each in turn carrying the most: the

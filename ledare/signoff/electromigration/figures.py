@@ -116,13 +116,82 @@ def over_periods(
 ) -> list[npt.NDArray[np.float64]]:
     """The `FIGURES` of the current through each cross-section or cut over
     each of `periods`, what enters the regions at each time and the times
-    (`w`, `times`), as `over_period` gives them, an array each: the time
-    averages over every period by one product of `response` with them all,
-    and the sizes, peaks and integrals of the squares a period at a time,
-    a block of rows at a time (`_BLOCK`)."""
+    (`w`, `times`), as `over_period` gives them, an array each in the given
+    order. Exactly equal periods are integrated once, and regions with
+    exactly equal currents at every period share a column of `response`
+    in the RMS integral. Peak comparisons use the original columns: their
+    regrouping can change which of two nearly equal peaks is larger.
+    The original regions still determine what the net carries and whether
+    its currents balance; only this integration combines them."""
+    if not periods:
+        return []
     rows = len(response)
     if not rows:
         return [np.zeros((0, len(FIGURES))) for _ in periods]
+
+    distinct, inverse = _distinct_periods(periods)
+    rms_response, rms_periods = _combined_regions(response, distinct)
+    found = _integrated(response, distinct, rms_response, rms_periods)
+    if len(distinct) == len(periods):
+        return found
+    # As before deduplication, each period owns its array: changing one
+    # result must not change a duplicate period's result too.
+    return [found[k].copy() for k in inverse]
+
+
+def _distinct_periods(
+    periods: Sequence[tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]],
+) -> tuple[list[tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]], list[int]]:
+    """The first of each exactly equal pair of currents and time samples,
+    in their order, and the index of each original period's first."""
+    first: dict[tuple[tuple[int, ...], bytes, bytes], int] = {}
+    distinct = []
+    inverse = []
+    for w, times in periods:
+        key = (w.shape, w.tobytes(), times.tobytes())
+        if key not in first:
+            first[key] = len(distinct)
+            distinct.append((w, times))
+        inverse.append(first[key])
+    return distinct, inverse
+
+
+def _combined_regions(
+    response: npt.NDArray[np.float64],
+    periods: Sequence[tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]],
+) -> tuple[
+    npt.NDArray[np.float64],
+    list[tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]],
+]:
+    """Combine response columns whose regions have exactly equal currents
+    at every period: their common waveform multiplies the sum of their
+    response coefficients, by linearity, with no waveform approximated.
+    This reduces the RMS quadratic form only: the original columns still
+    determine the sampled currents and which direction has the higher peak."""
+    groups: dict[tuple[bytes, ...], list[int]] = {}
+    for k in range(response.shape[1]):
+        key = tuple(w[k].tobytes() for w, _ in periods)
+        groups.setdefault(key, []).append(k)
+    if len(groups) == response.shape[1]:
+        return response, list(periods)
+    columns = list(groups.values())
+    combined = np.stack([response[:, group].sum(axis=1) for group in columns], axis=1)
+    representatives = [group[0] for group in columns]
+    return combined, [(w[representatives], times) for w, times in periods]
+
+
+def _integrated(
+    response: npt.NDArray[np.float64],
+    periods: Sequence[tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]],
+    rms_response: npt.NDArray[np.float64],
+    rms_periods: Sequence[tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]],
+) -> list[npt.NDArray[np.float64]]:
+    """Integrate distinct periods: time averages in one product, then
+    sizes, peaks and squares a period and a block of rows at a time.
+    Only the RMS quadratic form uses the combined response columns;
+    comparing peaks after regrouping can choose the other direction,
+    whose time average may be much smaller, hiding an over-limit wire."""
+    rows = len(response)
     durations = np.array([times[-1] - times[0] for _, times in periods])
     averages = (
         np.stack([w @ _trapezoid(times) for w, times in periods], axis=1) / durations
@@ -132,7 +201,7 @@ def over_periods(
     for k, (w, times) in enumerate(periods):
         weights = _trapezoid(times)
         steps = np.diff(times)
-        gram = _gram(w, steps)
+        gram = _gram(rms_periods[k][0], steps)
         size = np.empty(rows)
         squares = np.empty(rows)
         higher = np.empty(rows, dtype=bool)
@@ -143,7 +212,8 @@ def over_periods(
             current = part @ w
             size[here] = np.abs(current) @ weights + _crossings(current, steps)
             higher[here] = current.max(axis=1) >= -current.min(axis=1)
-            squares[here] = ((part @ gram) * part).sum(axis=1)
+            rms_part = rms_response[here]
+            squares[here] = ((rms_part @ gram) * rms_part).sum(axis=1)
         size /= durations[k]
         squares /= durations[k]
         up = np.maximum((size + mean[:, k]) / 2, 0)

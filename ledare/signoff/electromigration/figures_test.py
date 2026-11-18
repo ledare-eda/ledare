@@ -106,6 +106,113 @@ class FiguresTest(unittest.TestCase):
                     figure_limits(tech, celsius, layer, below), expected
                 )
 
+    def test_duplicate_regions_and_periods_are_integrated_once(self) -> None:
+        """Repeated current histories share response columns, and repeated
+        periods reuse their integrals, while results keep the given order.
+        Distinct allocations, array strides and storage order don't change
+        the sampled currents."""
+        rng = np.random.default_rng(17)
+        response = rng.normal(size=(7, 5))
+        regions = [0, 1, 0, 2, 0]
+        a = rng.normal(size=(3, 9))[regions]
+        b = rng.normal(size=(3, 6))[regions]
+        ta, tb = np.arange(9.0), np.arange(6.0)
+        # A noncontiguous view holding the same samples as b.
+        strided = np.zeros((5, 12))
+        strided[:, ::2] = b
+        periods = [
+            (a, ta),
+            (b, tb),
+            (np.asfortranarray(a), ta.copy()),
+            (strided[:, ::2], tb.copy()),
+        ]
+        original = [(w.copy(), times.copy()) for w, times in periods]
+        with (
+            mock.patch.object(figures_lib, "_BLOCK", 17),
+            mock.patch.object(figures_lib, "_gram", wraps=figures_lib._gram) as gram,
+        ):
+            found = over_periods(response, periods)
+        # The expensive quadratic form sees three current histories at
+        # two periods, rather than five histories at four periods.
+        self.assertEqual(gram.call_count, 2)
+        self.assertEqual(
+            [call.args[0].shape for call in gram.call_args_list], [(3, 9), (3, 6)]
+        )
+        self.assertEqual(len(found), len(periods))
+        for (w, times), figures in zip(periods, found):
+            np.testing.assert_allclose(
+                figures, _integrated(response @ w, times), rtol=1e-12, atol=1e-15
+            )
+        for (w, times), (before_w, before_times) in zip(periods, original):
+            np.testing.assert_array_equal(w, before_w)
+            np.testing.assert_array_equal(times, before_times)
+        # An array per original period, as before deduplication.
+        saved = found[2].copy()
+        found[0][:] = -1
+        np.testing.assert_array_equal(found[2], saved)
+
+    def test_regions_must_match_exactly_at_every_period(self) -> None:
+        """Regions that match in one period but differ by even one float
+        in another must not share their response coefficients."""
+        a = np.array([[0.0, 2.0, -1.0]] * 3)
+        b = a.copy()
+        b[1, 1] = np.nextafter(b[1, 1], np.inf)
+        response = np.array([[1.0, 2.0, 3.0], [-1.0, 1.0, 0.0]])
+        periods = [(a, np.arange(3.0)), (b, np.arange(3.0))]
+        with mock.patch.object(figures_lib, "_gram", wraps=figures_lib._gram) as gram:
+            found = over_periods(response, periods)
+        self.assertEqual(
+            [call.args[0].shape for call in gram.call_args_list], [(2, 3), (2, 3)]
+        )
+        for (w, times), figures in zip(periods, found):
+            np.testing.assert_allclose(
+                figures, _integrated(response @ w, times), rtol=1e-12, atol=1e-15
+            )
+
+    def test_grouping_preserves_the_direction_of_nearly_equal_peaks(self) -> None:
+        """Regrouping coefficients can turn unequal peaks into a tie, but
+        the two directions' averages can differ enough to hide a failure.
+        Keep the original peak comparison, for either sign and either
+        direction having the larger peak."""
+        x = np.array([0.0, 0.1, 0.0, 0.0, 0.0, 0.0]) / 128
+        y = np.array([0.0, 0.0, 0.0, -1.0, -1.0, 0.0]) / 128
+        w = np.stack([x, y, x])
+        times = np.array([0.0, 1.0, 2.0, 2.5, 4.0, 4.5]) * 1e-9
+        limits = figure_limits(TECH, 125, "m1", "")
+        for middle, bidirectional in (
+            (0.08, 1.1377777777777778),
+            (0.08 - 4 * np.spacing(0.08), 0.5688888888888889),
+        ):
+            for sign in (1, -1):
+                with self.subTest(middle=middle, sign=sign):
+                    response = np.array([[0.1, middle, 0.7]]) * (4096 * sign)
+                    found = over_periods(response, [(w, times), (w.copy(), times)])
+                    for figures in found:
+                        np.testing.assert_allclose(
+                            figures, _integrated(response @ w, times), rtol=1e-12
+                        )
+                        self.assertAlmostEqual(figures[0, 1], bidirectional)
+                        ratio = max(
+                            figures[0, 0] / limits[0], figures[0, 1] / limits[1]
+                        )
+                        self.assertEqual(ratio > 1, middle == 0.08)
+
+    def test_periods_must_match_both_currents_and_time_samples(self) -> None:
+        a = np.array([[0.0, 2.0, 1.0]])
+        b = a.copy()
+        b[0, 1] = np.nextafter(b[0, 1], np.inf)
+        ta, tb = np.array([0.0, 0.25, 1.0]), np.array([0.0, 0.75, 1.0])
+        periods = [(a, ta), (a, tb), (b, ta), (a.copy(), ta.copy())]
+        response = np.ones((1, 1))
+        with mock.patch.object(figures_lib, "_gram", wraps=figures_lib._gram) as gram:
+            found = over_periods(response, periods)
+        self.assertEqual(gram.call_count, 3)
+        for (w, times), figures in zip(periods, found):
+            np.testing.assert_allclose(
+                figures, _integrated(response @ w, times), rtol=1e-12, atol=1e-15
+            )
+        self.assertNotEqual(found[0][0, 0], found[1][0, 0])
+
     def test_each_times_weight_in_a_periods_integral(self) -> None:
         """By the trapezoid rule, half of each step on either side of a
         time, which add up to the period."""
@@ -129,6 +236,20 @@ class FiguresTest(unittest.TestCase):
     def test_no_cross_sections_or_cuts(self) -> None:
         figures = over_period(np.zeros((0, 2)), np.ones((2, 3)), np.arange(3.0))
         self.assertEqual(figures.shape, (0, len(FIGURES)))
+
+    def test_no_periods(self) -> None:
+        self.assertEqual(over_periods(np.ones((2, 3)), []), [])
+
+    def test_no_regions_carrying_current(self) -> None:
+        periods = [
+            (np.zeros((0, 3)), np.arange(3.0)),
+            (np.zeros((0, 4)), np.arange(4.0)),
+            (np.zeros((0, 3)), np.arange(3.0)),
+        ]
+        found = over_periods(np.zeros((2, 0)), periods)
+        self.assertEqual(len(found), len(periods))
+        for figures in found:
+            np.testing.assert_array_equal(figures, np.zeros((2, len(FIGURES))))
 
 
 def _integrated(current: np.ndarray, times: np.ndarray) -> np.ndarray:
