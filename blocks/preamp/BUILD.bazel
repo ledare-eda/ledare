@@ -138,9 +138,9 @@ ledare_block(
             "M3/M4: interdigitation": {"why": "a plain mirrored pair: with two fingers each, M3 M4 | M3 M4 would have one a place, which falls short of current direction instead"},
         },
     }},
-    layout = "preamp_layout:preamp_layout",
     layout_deps = ["//ledare/layout/routing/pictures"],
-    layout_srcs = ["preamp_layout.py"],
+    layout_py = "preamp_layout:preamp_layout",
+    layout_py_srcs = ["preamp_layout.py"],
     parameters_files = _PARAMETERS_FILES,
     # What the SAR ADC states about the preamplifier in front of its
     # comparator (blocks/cdac/requirements/sar_adc.bzl): the capacitor
@@ -221,7 +221,7 @@ ledare_block(
 # `bazel run //blocks/preamp:preamp_picture_explain`.
 picture_explain(
     name = "preamp_picture_explain",
-    layout = "preamp_layout:preamp_layout",
+    layout_py = "preamp_layout:preamp_layout",
     parameters = ":preamp_parameters",
 )
 

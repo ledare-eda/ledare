@@ -109,9 +109,9 @@ ledare_block(
         pdk: {"voltages": voltages}
         for pdk, voltages in excursions(_EXCURSIONS, "gates").items()
     },
-    layout = "inverter_layout:inverter_layout",
     layout_deps = ["//ledare/layout/routing/pictures"],
-    layout_srcs = ["inverter_layout.py"],
+    layout_py = "inverter_layout:inverter_layout",
+    layout_py_srcs = ["inverter_layout.py"],
     parameters_files = _PARAMETERS_FILES,
     requirements_files = {
         "gf180mcuD": "requirements/gf180mcuD.txtpb",
@@ -148,7 +148,7 @@ check_arguments_test(
 # `bazel run //blocks/inverter:inverter_picture_explain`.
 picture_explain(
     name = "inverter_picture_explain",
-    layout = "inverter_layout:inverter_layout",
+    layout_py = "inverter_layout:inverter_layout",
     parameters = ":inverter_parameters",
 )
 

@@ -82,7 +82,7 @@ ledare_block(
     ],
     generator = "sized:sized",
     guideline_declines = _SINGLE_CUT_DECLINES["sized"],
-    layout = "sized:sized_layout",
+    layout_py = "sized:sized_layout",
     parameters_files = {"gf180mcuD": "parameters/gf180mcuD.txtpb"},
     requirements_files = {"gf180mcuD": "requirements/gf180mcuD.txtpb"},
     # Not Ledare's defaults, which a variant that states no schedule takes

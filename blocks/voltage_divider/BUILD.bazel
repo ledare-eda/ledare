@@ -120,12 +120,12 @@ ledare_block(
     generator = "voltage_divider:voltage_divider",
     guideline_declines = _DECLINES["voltage_divider"],
     known_violations = _MATCHING["voltage_divider"],
-    layout = "voltage_divider_layout:voltage_divider_layout",
     layout_deps = [
         "//ledare/layout/routing",
         "//ledare/layout/routing/pictures",
     ],
-    layout_srcs = [
+    layout_py = "voltage_divider_layout:voltage_divider_layout",
+    layout_py_srcs = [
         "voltage_divider_authored_layout.py",
         "voltage_divider_layout.py",
     ],
@@ -183,13 +183,13 @@ ledare_variant(
 # (UNITS2_2_*), each on gf180mcuD, and with `-- --pdk=sky130A` on sky130A.
 picture_explain(
     name = "voltage_divider_picture_explain",
-    layout = "voltage_divider_layout:voltage_divider_layout",
+    layout_py = "voltage_divider_layout:voltage_divider_layout",
     parameters = ":voltage_divider_parameters",
 )
 
 picture_explain(
     name = "voltage_divider_units2_2_picture_explain",
-    layout = "voltage_divider_layout:voltage_divider_layout",
+    layout_py = "voltage_divider_layout:voltage_divider_layout",
     parameters = ":voltage_divider_units2_2_parameters",
 )
 

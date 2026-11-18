@@ -46,9 +46,9 @@ ledare_block(
         {},
         _UNBUTTED,
     ),
-    layout = "power_switch_layout:power_switch_layout",
     layout_deps = ["//ledare/layout/routing/pictures"],
-    layout_srcs = ["power_switch_layout.py"],
+    layout_py = "power_switch_layout:power_switch_layout",
+    layout_py_srcs = ["power_switch_layout.py"],
     parameters_files = _PARAMETERS_FILES,
     # The SAR ADC's analog domain, which the switch powers, draws what its
     # blocks may: the stage's amplifier and the preamplifier
@@ -83,7 +83,7 @@ ledare_block(
 # `bazel run //blocks/power_switch:power_switch_picture_explain`.
 picture_explain(
     name = "power_switch_picture_explain",
-    layout = "power_switch_layout:power_switch_layout",
+    layout_py = "power_switch_layout:power_switch_layout",
     parameters = ":power_switch_parameters",
 )
 

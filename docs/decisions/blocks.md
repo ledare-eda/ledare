@@ -25,7 +25,7 @@ code is `<block>.py`, `<block>_bench.py`, `<block>_spec.py` and
 `<block>_layout.py`, with their tests, beside the proto of its parameters and
 requirements and their files (`parameters/`, `requirements/`). Ledare accepts a
 block with only a schematic, a bench and a spec (`ledare_block` without
-`layout`, and its variants with `has_layout = False`), which is useful work,
+`layout_py`, and its variants with `has_layout = False`), which is useful work,
 though not silicon-ready: it has the checks before layout, its sweep stops
 before layout, and its spec bounds its power, and its area once it has a layout
 (specs.md); the blocks in blocks have layouts, as examples. A block with a
@@ -302,9 +302,9 @@ provider, for a variant to forward (it would drop the other providers, and the
 aspects would no longer reach the code).
 
 **A block's layout code is apart from its other code, and the programs that draw
-nothing depend on the rest: `layout_srcs` and `layout_deps` are its layout's,
+nothing depend on the rest: `layout_py_srcs` and `layout_deps` are its layout's,
 and `name_schematic` forwards the rest, with the block's LedareBlockInfo.**
-`ledare_block` makes `name_code` of `srcs` and `layout_srcs`, with `deps` and
+`ledare_block` makes `name_code` of `srcs` and `layout_py_srcs`, with `deps` and
 `layout_deps`, which `name` forwards, and `name_schematic_code` of `srcs` with
 `deps` alone and its children's `name_schematic` in place of their `name`, which
 `name_schematic` forwards (`_schematic` in ledare.bzl), with the provider, so
@@ -321,13 +321,13 @@ cells reruns none of them. Measured where the lowering was Python that solved
 with SciPy, the split kept about 1,300 actions of a sign-off rebuild out of
 them, SciPy's 1,538 files alone in each. The build holds the split: ty checks
 `name_schematic_code` with its own dependencies, so a module of `srcs` that
-imports one of `layout_srcs`, or a library of `layout_deps` alone, fails to
+imports one of `layout_py_srcs`, or a library of `layout_deps` alone, fails to
 build; and each block's `name_check_imports_test`, judged at analysis, holds
 that the programs of its checks carry none of its layout's code, nor the routing
 or CP-SAT, nor any PDK's files or Ledare's copies of the models, and
 `name_planner_imports_test` that its planners carry no quantiles
 (netlists_and_simulation.md, "A spec check's simulations and reports are rules
-that read the block's ..."), nor, with `layout_srcs`, scipy, which a block's
+that read the block's ..."), nor, with `layout_py_srcs`, scipy, which a block's
 layout in its generator's module brings to its planners. An unfinished block's
 `name_schematic` fails to build, as its `name` does, and its checks depend on
 `name_library_schematic`. A block that uses another's code other than as a child
@@ -337,8 +337,8 @@ uses: the low-offset OTA's generator is the OTA's, and the resistor preamp's
 bench extends the preamp's. The `_depended_on` aspect counts the two as one, as
 `name_schematic` names the block's modules as its `name` does. A block whose
 layout is in its generator's module, as Ledare's fixtures', has no
-`layout_srcs`, and its `name_schematic` is all its code. *Rejected:* the
-layout's files found from `layout` (a module that only the layout imports, as
+`layout_py_srcs`, and its `name_schematic` is all its code. *Rejected:* the
+layout's files found from `layout_py` (a module that only the layout imports, as
 the CDAC's placement, would be in neither); `name` without the layout, with
 `name_layout` beside it (every parent, test and binary that draws would name a
 second target, where the programs that draw nothing are a few of Ledare's); the

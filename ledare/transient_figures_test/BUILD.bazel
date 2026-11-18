@@ -56,7 +56,7 @@ ledare_block(
             "why": "the least NMOS's source and drain hold one cut each",
         },
     }}},
-    layout = "kicked:kicked_layout",
+    layout_py = "kicked:kicked_layout",
     parameters = {"sky130A": {
         "l": {"um": 0.15},
         "w": {"um": 0.42},

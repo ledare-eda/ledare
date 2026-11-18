@@ -180,7 +180,7 @@ ledare_block(
     generator = "unfinished:unfinished",
     guideline_declines = _SINGLE_CUT_DECLINES["unfinished"],
     known_violations = {"gf180mcuD": _UNFINISHED},
-    layout = "unfinished:unfinished_layout",
+    layout_py = "unfinished:unfinished_layout",
     # Its least gate on each process: 0.36 by 0.28 um, as the rows draw it
     # on gf180mcuD, on 300 um of m1, about 8 of ANT.2's limit, with a stub
     # 220 nm wide, where m1's least is 230, and a well 8 um past its rows'
@@ -280,7 +280,7 @@ ledare_block(
         "matching": {item: entry for item, entry in _MISMATCHES["matching"].items() if not item.endswith(": non-minimum size")},
         "symmetry": _MISMATCHES["symmetry"],
     }},
-    layout = "mismatched:mismatched_layout",
+    layout_py = "mismatched:mismatched_layout",
     parameters_files = {"gf180mcuD": "parameters/gf180mcuD.txtpb"},
     spec = "mismatched_spec:MismatchedSpec",
     # Its electromigration, voltage, hot carrier and poly tests report them
@@ -396,7 +396,7 @@ ledare_block(
     known_violations = {"gf180mcuD": {"matching": {"X1:M2/M1: no unrelated conductors": {
         "why": "a test of what a parent adds: the wire of b across M1's gate",
     }}}},
-    layout = "mismatched_parent:mismatched_parent_layout",
+    layout_py = "mismatched_parent:mismatched_parent_layout",
     # None of its own: its child's are all its parameters.
     parameters = {"gf180mcuD": {}},
     spec = "mismatched_parent_spec:MismatchedParentSpec",

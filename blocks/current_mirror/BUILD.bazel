@@ -98,10 +98,10 @@ ledare_block(
         } | _SAME_WIRING[""].get(pdk, {})}
         for pdk in _PARAMETERS_FILES
     },
-    layout = "current_mirror_layout:current_mirror_layout",
     layout_deps = ["//ledare/layout/routing/pictures"],
     layout_golden = "golden/current_mirror_layout_golden.txtpb",
-    layout_srcs = ["current_mirror_layout.py"],
+    layout_py = "current_mirror_layout:current_mirror_layout",
+    layout_py_srcs = ["current_mirror_layout.py"],
     parameters_files = _PARAMETERS_FILES,
     requirements_files = {
         "gf180mcuD": "requirements/gf180mcuD.txtpb",
@@ -175,6 +175,6 @@ _VARIANT_REQUIREMENTS = ["ratio1"]
 # `bazel run //blocks/current_mirror:current_mirror_picture_explain`.
 picture_explain(
     name = "current_mirror_picture_explain",
-    layout = "current_mirror_layout:current_mirror_layout",
+    layout_py = "current_mirror_layout:current_mirror_layout",
     parameters = ":current_mirror_parameters",
 )

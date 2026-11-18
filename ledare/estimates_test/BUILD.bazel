@@ -272,7 +272,7 @@ ledare_block(
     }}},
     generator = "transistor:transistor",
     guideline_declines = _SINGLE_CUT_DECLINES["transistor"],
-    layout = "transistor:transistor_layout",
+    layout_py = "transistor:transistor_layout",
     parameters = {"sky130A": {
         "l": {"um": 0.15},
         "w": {"um": 0.42},

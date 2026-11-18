@@ -193,7 +193,7 @@ def check_layout(info):
     A rule that reads the block's layout generator from its LedareBlockInfo
     `info`, to draw or check its layout, calls it first. The macros make
     such rules only for a block with a layout: a block's BUILD file states
-    whether it has one (`layout`), and a variant's states it of its block
+    whether it has one (`layout_py`), and a variant's states it of its block
     (`has_layout`), which the variant's parameters and requirements check
     against the block's LedareBlockInfo. So this fails only for a rule made
     by hand, naming the block.

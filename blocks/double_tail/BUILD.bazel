@@ -512,13 +512,13 @@ ledare_block(
         }
         for pdk in _SHORTFALLS
     },
-    layout = "double_tail_layout:double_tail_layout",
     layout_deps = [
         "//ledare/layout/routing",
         "//ledare/layout/routing/pictures",
     ],
     layout_golden = "golden/double_tail_layout_golden.txtpb",
-    layout_srcs = [
+    layout_py = "double_tail_layout:double_tail_layout",
+    layout_py_srcs = [
         "double_tail_authored_layout.py",
         "double_tail_layout.py",
     ],
@@ -563,7 +563,7 @@ ledare_block(
 # `bazel run //blocks/double_tail:double_tail_picture_explain`.
 picture_explain(
     name = "double_tail_picture_explain",
-    layout = "double_tail_layout:double_tail_layout",
+    layout_py = "double_tail_layout:double_tail_layout",
     parameters = ":double_tail_parameters",
 )
 

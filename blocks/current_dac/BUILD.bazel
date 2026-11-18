@@ -218,9 +218,9 @@ ledare_block(
         }
         for pdk, why in _SOURCE_WIRING.items()
     },
-    layout = "current_dac_layout:current_dac_layout",
     layout_deps = ["//ledare/layout/routing/pictures"],
-    layout_srcs = ["current_dac_layout.py"],
+    layout_py = "current_dac_layout:current_dac_layout",
+    layout_py_srcs = ["current_dac_layout.py"],
     parameters_files = _PARAMETERS_FILES,
     requirements_files = {
         "gf180mcuD": "requirements/gf180mcuD.txtpb",
@@ -238,6 +238,6 @@ ledare_block(
 # `bazel run //blocks/current_dac:current_dac_picture_explain`.
 picture_explain(
     name = "current_dac_picture_explain",
-    layout = "current_dac_layout:current_dac_layout",
+    layout_py = "current_dac_layout:current_dac_layout",
     parameters = ":current_dac_parameters",
 )

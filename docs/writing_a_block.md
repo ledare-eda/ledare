@@ -1002,9 +1002,9 @@ ledare_block(
         "inverter_spec.py",
     ],
     generator = "inverter:inverter",
-    layout = "inverter_layout:inverter_layout",
     layout_deps = ["//ledare/layout/routing/pictures"],
-    layout_srcs = ["inverter_layout.py"],
+    layout_py = "inverter_layout:inverter_layout",
+    layout_py_srcs = ["inverter_layout.py"],
     spec = "inverter_spec:InverterSpec",
     parameters_files = {
         "gf180mcuD": "parameters/gf180mcuD.txtpb",
@@ -1018,7 +1018,7 @@ ledare_block(
 )
 ```
 
-The layout's code is apart from the rest: `layout_srcs` are its files, the
+The layout's code is apart from the rest: `layout_py_srcs` are its files, the
 layout generator's module and any that only it imports, and `layout_deps` what
 only they import, as the routing pictures. The programs of the block's checks
 that draw nothing, as the spec checks' planners, depend on the rest alone

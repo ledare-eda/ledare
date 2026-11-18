@@ -183,8 +183,8 @@ ledare_block(
         }
         for pdk, items in _MATCHING.items()
     },
-    layout = "cdac_layout:cdac_layout",
-    layout_srcs = [
+    layout_py = "cdac_layout:cdac_layout",
+    layout_py_srcs = [
         "cdac_layout.py",
         "cdac_placement.py",
     ],

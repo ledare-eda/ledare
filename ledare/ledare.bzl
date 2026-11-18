@@ -571,7 +571,7 @@ def _schematic_impl(ctx):
 
 # A block's code without its layout's, `name_schematic`
 # (`name_library_schematic` for an unfinished block, or one without a
-# spec): its `srcs` and their dependencies, without its `layout_srcs` and
+# spec): its `srcs` and their dependencies, without its `layout_py_srcs` and
 # `layout_deps`, and with its children's `name_schematic`; or a variant's,
 # which forwards its block's. The programs that plan and judge a spec
 # check, and a layout's symmetry and pool checks, which read what the
@@ -1249,7 +1249,7 @@ def ledare_block(
         requirements_files = {},
         parameters = {},
         requirements = {},
-        layout = None,
+        layout_py = None,
         known_violations = {},
         guideline_declines = {},
         unchecked = {},
@@ -1259,7 +1259,7 @@ def ledare_block(
         transient_figures = {},
         children = {},
         deps = [],
-        layout_srcs = [],
+        layout_py_srcs = [],
         layout_deps = [],
         size = "small",
         shard_count = 1,
@@ -1282,7 +1282,7 @@ def ledare_block(
       then `name_library`, which only the block's own package, scratch code
       (`//scratch/...`) and Ledare's tests on real blocks
       (`//framework_tests`) can use.
-    * `name_schematic`: the block's code without its layout's (`layout_srcs`
+    * `name_schematic`: the block's code without its layout's (`layout_py_srcs`
       and `layout_deps`), `name_schematic_code`, forwarded with its
       LedareBlockInfo, on which the programs of its checks that draw
       nothing depend; `name_library_schematic` where `name` is
@@ -1380,9 +1380,9 @@ def ledare_block(
     * `name_check_imports_test` and `name_planner_imports_test`: tests,
       judged when the build is analysed, that the programs of its checks
       that draw nothing carry no PDK's files nor Ledare's copies of the
-      models, and with `layout_srcs` none of its layout's code, nor the
+      models, and with `layout_py_srcs` none of its layout's code, nor the
       routing or HiGHS; and that its spec checks' planners carry neither
-      scipy's quantiles nor, with `layout_srcs`, scipy.
+      scipy's quantiles nor, with `layout_py_srcs`, scipy.
     * `name_signoff_table`: a binary that renders the block's sign-off
       table: on each PDK, a line per check that a foundry's sign-off asks
       for, but those that the PDK can't support in the block, rated OK, Not
@@ -1685,8 +1685,8 @@ def ledare_block(
       name: Name of the block.
       srcs: The block's own Python files: its spec, and its generator, bench
         and layout generator unless another block's library in `deps`
-        provides them, but those of its layout's code (`layout_srcs`). Each
-        file is in one block's `srcs` or `layout_srcs`.
+        provides them, but those of its layout's code (`layout_py_srcs`). Each
+        file is in one block's `srcs` or `layout_py_srcs`.
       generator: The schematic generator, as "module:function", where module
         is a file in this package without ".py", e.g. "inverter:inverter".
       spec: The spec class, as "module:Class", e.g.
@@ -1695,8 +1695,8 @@ def ledare_block(
         the spec checks, before or after layout, requirements or a sweep;
         and `name` fails to build, saying so, so that nothing uses a block
         that nothing can judge, as for an unfinished block.
-      layout: The layout generator, as "module:function", or None. Its file
-        is in this package, in `layout_srcs` or `srcs`, or in another
+      layout_py: The layout generator, as "module:function", or None. Its file
+        is in this package, in `layout_py_srcs` or `srcs`, or in another
         block's library in `deps`.
       known_violations: What a check finds that the block accepts, by PDK, check
         and item: a dict from PDK name to a dict from a check's key to a dict
@@ -1925,12 +1925,12 @@ def ledare_block(
         parameters, and other blocks whose code its own uses, by their
         `name_schematic` (`_schematic_of`), with their `name` in
         `layout_deps`, as its layout's checks draw their cells too.
-      layout_srcs: The files of the block's layout's code: the layout
+      layout_py_srcs: The files of the block's layout's code: the layout
         generator's module, and those that only it imports, which none of
         `srcs` imports. They are in `name_code` and not in
         `name_schematic` (see `name_schematic`), and the build's type
         checking holds that `srcs` import none of them, nor `layout_deps`.
-      layout_deps: What only the files of `layout_srcs` import, e.g.
+      layout_deps: What only the files of `layout_py_srcs` import, e.g.
         //ledare/layout/routing/pictures.
       size: Size of the layout's golden test (default small), which reads
         the layout that its layout action drew rather than drawing it. The
@@ -1951,7 +1951,7 @@ def ledare_block(
       visibility: Visibility of `name`, the block.
       layout_golden: Golden file's path within the package (default
         name_layout_golden.txtpb); may include a subdirectory. Only
-        with a `layout`.
+        with a `layout_py`.
     """
     processes = _processes(name, {
         "parameters": parameters,
@@ -1966,15 +1966,15 @@ def ledare_block(
         if requirements_files or requirements:
             fail("requirements_files and requirements: %s has no spec, whose requirements message they would be" % name)
     spec_module, _, spec_class = (spec or "").partition(":")
-    layout_module, _, layout_function = (layout or "").partition(":")
+    layout_module, _, layout_function = (layout_py or "").partition(":")
     layout_reference = _module(package, layout_module) + ":" + layout_function
 
-    _check_known(name, processes, bool(layout), known_violations, unchecked, spec = bool(spec))
-    check_guideline_listings(name, processes, bool(layout), known_violations, guideline_declines, spec = bool(spec))
+    _check_known(name, processes, bool(layout_py), known_violations, unchecked, spec = bool(spec))
+    check_guideline_listings(name, processes, bool(layout_py), known_violations, guideline_declines, spec = bool(spec))
     check_unsimulated(name, unsimulated, spec = bool(spec))
-    check_estimates(name, processes, declined_estimates, estimate_overrides, spec = bool(spec), layout = bool(layout))
-    check_transient_figures(name, processes, transient_figures, layout = bool(layout))
-    if layout_golden != None and not layout:
+    check_estimates(name, processes, declined_estimates, estimate_overrides, spec = bool(spec), layout = bool(layout_py))
+    check_transient_figures(name, processes, transient_figures, layout = bool(layout_py))
+    if layout_golden != None and not layout_py:
         fail("layout_golden: %s has no layout, whose golden this would be" % name)
 
     required = sorted({pdk: None for pdk in list(requirements_files) + list(requirements)})
@@ -1988,7 +1988,7 @@ def ledare_block(
     # Each PDK's parameters, which every target of the block uses, and its
     # tests and binaries read through `name_parameters`.
     code = ":" + name + "_code"
-    parameters_files = _merged_parameters(name, package, generator, processes, parameters_files, parameters, code, children, bool(layout))
+    parameters_files = _merged_parameters(name, package, generator, processes, parameters_files, parameters, code, children, bool(layout_py))
 
     # What it lists that a foundry or its use rejects, which marks it
     # unfinished, by process.
@@ -2005,8 +2005,8 @@ def ledare_block(
     # depend on `name_schematic`, carry none.
     py_library(
         name = name + "_code",
-        srcs = sorted(srcs + layout_srcs),
-        deps = _distinct(deps + layout_deps + list(children.values())) + _FRAMEWORK_DEPS + (["//ledare/layout"] if layout else []) + (["//ledare/spec:quantiles"] if spec else []),
+        srcs = sorted(srcs + layout_py_srcs),
+        deps = _distinct(deps + layout_deps + list(children.values())) + _FRAMEWORK_DEPS + (["//ledare/layout"] if layout_py else []) + (["//ledare/spec:quantiles"] if spec else []),
         # A block's code may name a PDK, which the pdk_names aspect reads in
         # Ledare's other Python (ledare/lint/pdk_names.bzl).
         tags = [BLOCK_CODE],
@@ -2015,18 +2015,18 @@ def ledare_block(
 
     # And without its layout's, with its children's without theirs, which
     # `name_schematic` forwards: its type checking holds that `srcs` import
-    # neither `layout_srcs` nor `layout_deps`.
+    # neither `layout_py_srcs` nor `layout_deps`.
     py_library(
         name = name + "_schematic_code",
         srcs = srcs,
-        deps = _distinct(deps + [_schematic_of(child) for child in children.values()]) + _FRAMEWORK_DEPS + (["//ledare/layout"] if layout else []),
+        deps = _distinct(deps + [_schematic_of(child) for child in children.values()]) + _FRAMEWORK_DEPS + (["//ledare/layout"] if layout_py else []),
         # Block code, as `name_code` is.
         tags = [BLOCK_CODE],
         visibility = ["//visibility:private"],
     )
 
     # Other packages use the block's code through `name`, not its files.
-    native.exports_files(srcs + layout_srcs, visibility = ["//visibility:private"])
+    native.exports_files(srcs + layout_py_srcs, visibility = ["//visibility:private"])
 
     requirement_targets = _requirements(name, package, spec, processes, requirements_files, requirements) if spec else {}
     schedule = simulations or simulation_schedule()
@@ -2034,7 +2034,7 @@ def ledare_block(
     # The layout generator, which the layout's rule runs: it imports the
     # block's code from `code`, as LedareBlockInfo names it (see
     # `name_code`).
-    if layout:
+    if layout_py:
         py_binary(
             name = name + "_layout_generator",
             main_module = "ledare.layout.generate",
@@ -2076,7 +2076,7 @@ def ledare_block(
         children = children,
         generator = _module(package, generator_module) + ":" + generator_function,
         spec = _module(package, spec_module) + ":" + spec_class if spec else "",
-        layout = layout_reference if layout else "",
+        layout = layout_reference if layout_py else "",
         processes = processes,
         parameters_files = parameters_files,
         requirements_files = requirement_targets,
@@ -2088,7 +2088,7 @@ def ledare_block(
         estimate_overrides = {pdk: json.encode(overrides) for pdk, overrides in estimate_overrides.items()},
         transient_figures = {pdk: json.encode(figures) for pdk, figures in transient_figures.items()},
         stages = schedule.stages,
-        layout_generator = ":" + name + "_layout_generator" if layout else None,
+        layout_generator = ":" + name + "_layout_generator" if layout_py else None,
         requirements_checker = ":" + name + "_requirements_check" if spec else None,
         parameters_merger = ":" + name + "_merged_parameters",
         parameters_encoder = ":" + name + "_parameters_encoder",
@@ -2110,9 +2110,9 @@ def ledare_block(
         block = ":" + library,
         schematic = ":" + library + "_schematic",
         processes = processes,
-        layout = bool(layout),
-        layout_generator = ":" + name + "_layout_generator" if layout else None,
-        layout_files = ["%s/%s" % (package, src) for src in layout_srcs],
+        layout = bool(layout_py),
+        layout_generator = ":" + name + "_layout_generator" if layout_py else None,
+        layout_files = ["%s/%s" % (package, src) for src in layout_py_srcs],
         spec = bool(spec),
         golden = layout_golden or name + "_layout_golden.txtpb",
         size = size,
@@ -2130,8 +2130,8 @@ def ledare_block(
         name = name + "_purity",
         size = "small",
         main_module = "ledare.lint.purity",
-        args = ["$(rootpaths " + src + ")" for src in srcs + layout_srcs],
-        data = srcs + layout_srcs,
+        args = ["$(rootpaths " + src + ")" for src in srcs + layout_py_srcs],
+        data = srcs + layout_py_srcs,
         deps = ["//ledare/lint:purity"],
     )
 
@@ -2238,7 +2238,7 @@ def ledare_variant(
         2.52}}}`.
       requirements: Dict from PDK name to a dict of requirements that merge
         over the block's and the file's there, as `parameters`.
-      has_layout: Whether the block has a layout, as its `layout` says:
+      has_layout: Whether the block has a layout, as its `layout_py` says:
         True, the default, for one that has, whose layout the variant
         draws and checks; False for one with only a schematic, a bench and
         a spec, whose variant has only the targets before layout, as the
@@ -4114,7 +4114,7 @@ def _block_checks(
       processes: The block's processes.
       layout: Whether the block has a layout generator, which decides
         whether the layout's targets, and those of the spec after it,
-        exist. A block's BUILD file states it (`layout`); a variant in
+        exist. A block's BUILD file states it (`layout_py`); a variant in
         another package can't read it there, so a variant's states it of
         its block (`has_layout`), which the variant's parameters and
         requirements check against the block's LedareBlockInfo.
@@ -4129,7 +4129,7 @@ def _block_checks(
       layout_generator: The block's layout generator, which
         `name_signoff_imports_test` holds with the checks' programs, or None
         for a variant, which draws with its block's.
-      layout_files: The short paths of the block's `layout_srcs`, which
+      layout_files: The short paths of the block's `layout_py_srcs`, which
         `name_check_imports_test` holds the programs of its checks to
         carry none of; none for a variant, which can't know its block's.
       spec: Whether the block has a spec, without which it has no spec
@@ -4287,13 +4287,13 @@ def _block_checks(
     # That the programs of its checks, which draw nothing, carry no file of
     # any PDK nor Ledare's copies of their models, which they don't read
     # (decisions/pdks_and_tools.md, "DRC, LVS and extraction depend on the
-    # PDK's files that their tools read, ..."), and with `layout_srcs`, none
+    # PDK's files that their tools read, ..."), and with `layout_py_srcs`, none
     # of the block's layout's code, nor the routing, the lowering's program
     # or HiGHS, which only drawing uses (decisions/blocks.md, "A block's
     # layout code is apart from its other code, ..."); and that its spec
     # checks' planners carry
     # neither scipy's quantiles, which only the reports bound statistics
-    # with, nor, with `layout_srcs`, scipy, so that a dependency that
+    # with, nor, with `layout_py_srcs`, scipy, so that a dependency that
     # brought them back fails here, at analysis.
     pdk_files = ["@%s//:%s" % (REPOSITORIES[pdk], pdk) for pdk in PDKS] + [
         "//ledare/pdk:%s_%s" % (pdk, copy)
@@ -4685,7 +4685,7 @@ def _layout_reference(package, layout):
     module, _, function = layout.partition(":")
     return _module(package, module) + ":" + function
 
-def picture_explain(name, layout, parameters, deps = []):
+def picture_explain(name, layout_py, parameters, deps = []):
     """A binary that explains a block's routing picture.
 
     It prints what each element of the picture expands to, and the rows'
@@ -4697,8 +4697,8 @@ def picture_explain(name, layout, parameters, deps = []):
 
     Args:
       name: the binary, `<block>_picture_explain` by convention.
-      layout: the picture's layout generator, as "module:function" in this
-        package. `bazel run :<name> -- --layout=<module.path:function>`
+      layout_py: the picture's layout generator, as "module:function" in
+        this package. `bazel run :<name> -- --layout=<module.path:function>`
         explains another, and `-- --pdk=<pdk>` explains another process
         in full.
       parameters: the block's parameters library, e.g. ":ota_parameters",
@@ -4709,7 +4709,7 @@ def picture_explain(name, layout, parameters, deps = []):
     _explain_arguments(
         name = name + "_arguments",
         testonly = True,
-        layout = _layout_reference(native.package_name(), layout),
+        layout = _layout_reference(native.package_name(), layout_py),
         parameters = parameters,
         visibility = ["//visibility:private"],
     )
@@ -4725,18 +4725,18 @@ def picture_explain(name, layout, parameters, deps = []):
         ],
     )
 
-def picture_explain_test(name, layout, parameters, deps = []):
+def picture_explain_test(name, layout_py, parameters, deps = []):
     """A test, for framework_tests, that a block's pictures explain.
 
     The explain binary's main, run for each process of `parameters`, prints
-    every part of its explanation of `layout` at those parameters, with no
+    every part of its explanation of `layout_py` at those parameters, with no
     claim that the contacts contradict and no statement of a technique that
     doesn't hold (ledare/layout/routing/pictures/explain_check.py).
 
     Args:
       name: the test, `<block>_picture_explain_test` by convention.
-      layout: the picture's layout generator, as "module:function" in the
-        package of `parameters`, as for picture_explain.
+      layout_py: the picture's layout generator, as "module:function" in
+        the package of `parameters`, as for picture_explain.
       parameters: the block's parameters library, e.g.
         "//blocks/ota:ota_parameters", whose package holds the layouts,
         and at whose parameters the test explains them.
@@ -4746,7 +4746,7 @@ def picture_explain_test(name, layout, parameters, deps = []):
     _explain_arguments(
         name = name + "_arguments",
         testonly = True,
-        layout = _layout_reference(package, layout),
+        layout = _layout_reference(package, layout_py),
         parameters = parameters,
         visibility = ["//visibility:private"],
     )

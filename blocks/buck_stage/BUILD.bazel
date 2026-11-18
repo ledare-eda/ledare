@@ -83,9 +83,9 @@ ledare_block(
         pdk: {"voltages": voltages}
         for pdk, voltages in excursions(_EXCURSIONS, "dead times").items()
     },
-    layout = "buck_stage_layout:buck_stage_layout",
     layout_deps = ["//ledare/layout/routing/pictures"],
-    layout_srcs = ["buck_stage_layout.py"],
+    layout_py = "buck_stage_layout:buck_stage_layout",
+    layout_py_srcs = ["buck_stage_layout.py"],
     parameters_files = _PARAMETERS_FILES,
     requirements_files = {
         "gf180mcuD": "requirements/gf180mcuD.txtpb",
@@ -102,7 +102,7 @@ ledare_block(
 # `bazel run //blocks/buck_stage:buck_stage_picture_explain`.
 picture_explain(
     name = "buck_stage_picture_explain",
-    layout = "buck_stage_layout:buck_stage_layout",
+    layout_py = "buck_stage_layout:buck_stage_layout",
     parameters = ":buck_stage_parameters",
 )
 
