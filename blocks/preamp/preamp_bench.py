@@ -19,6 +19,7 @@ import numpy as np
 
 from ledare import analysis
 from ledare.circuit import circuit_pb2
+from ledare.quantity.quantity import Quantity
 from ledare.schematic import parts
 from ledare.schematic.schematic import GROUND, Block, Netlist, ground
 from ledare.sim.simulator import Ac, Dc, Op, Result, Tran
@@ -50,16 +51,16 @@ class Measurements:
     # The differential gain, (outp - outn) / (inp - inn), at the lowest
     # frequency: its magnitude, a ratio of voltages, in V/V, which the
     # specs hold to their requirement in dB.
-    gain: float
+    gain: Quantity
     # Where the differential gain has fallen 3 dB below that, in hertz.
-    bandwidth_hz: float
+    bandwidth: Quantity
     # The mean of the outputs with the inputs equal, in volts.
-    output_common_mode: float
+    output_common_mode: Quantity
     # From the supply, including the bias current, in amperes.
-    supply_current: float
+    supply_current: Quantity
     # The input-referred offset: the input difference (inp - inn) at which
     # the outputs are equal, in volts.
-    offset: float
+    offset: Quantity
 
 
 class PreampBench(Bench):
@@ -91,13 +92,17 @@ class PreampBench(Bench):
         (op, ac, dc) = data.sessions[0]
         response = np.asarray(ac.v("outp")) - np.asarray(ac.v("outn"))
         return Measurements(
-            gain=float(np.abs(response[0])),
-            bandwidth_hz=analysis.cutoff_frequency(ac.x, response),
-            output_common_mode=(op.scalar_v("outp") + op.scalar_v("outn")) / 2,
+            gain=Quantity(value=float(np.abs(response[0])), unit="V/V"),
+            bandwidth=Quantity(
+                value=analysis.cutoff_frequency(ac.x, response), unit="Hz"
+            ),
+            output_common_mode=Quantity(
+                value=(op.scalar_v("outp") + op.scalar_v("outn")) / 2, unit="V"
+            ),
             # The source's current flows from p through it to n; the
             # preamplifier draws current out of p.
-            supply_current=-op.scalar_i("VDD"),
-            offset=self._offset(dc),
+            supply_current=Quantity(value=-op.scalar_i("VDD"), unit="A"),
+            offset=Quantity(value=self._offset(dc), unit="V"),
         )
 
     def _prepare_offset(self) -> Simulation:
@@ -106,11 +111,11 @@ class PreampBench(Bench):
         )
 
     @measurement(prepare=_prepare_offset)
-    def offset(self, data: MeasurementData) -> float:
+    def offset(self, data: MeasurementData) -> Quantity:
         """The input-referred offset, from the sweep alone: for Monte Carlo
         samples, which need nothing else."""
         (dc,) = data.sessions[0]
-        return self._offset(dc)
+        return Quantity(value=self._offset(dc), unit="V")
 
     def _prepare_recovery(
         self, period_s: float, large: float, small: float
@@ -137,7 +142,7 @@ class PreampBench(Bench):
     @measurement(prepare=_prepare_recovery)
     def recovery(
         self, data: MeasurementData, period_s: float, large: float, small: float
-    ) -> float:
+    ) -> Quantity:
         """How far the outputs differ in the direction of a small input half
         a clock period after it follows a large one of the other sign.
 
@@ -151,10 +156,13 @@ class PreampBench(Bench):
         differences = [0.0, large, -small, -small, -large, small]
         result = data.sessions[0][0]
         output_difference = np.real(result.v("outp")) - np.real(result.v("outn"))
-        return min(
-            float(np.sign(differences[k]))
-            * analysis.value_at(result.x, output_difference, (k + 0.5) * period_s)
-            for k in (2, len(differences) - 1)
+        return Quantity(
+            value=min(
+                float(np.sign(differences[k]))
+                * analysis.value_at(result.x, output_difference, (k + 0.5) * period_s)
+                for k in (2, len(differences) - 1)
+            ),
+            unit="V",
         )
 
     def testbench(

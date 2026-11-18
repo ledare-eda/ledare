@@ -7,14 +7,15 @@ from dataclasses import dataclass, replace
 import numpy as np
 
 from blocks.preamp.preamp_bench import PreampBench
+from ledare.quantity.quantity import Quantity
 from ledare.sim.simulator import Op
 from ledare.spec.bench import MeasurementData, Simulation, measurement
 
 
 @dataclass(frozen=True)
 class Recovery:
-    output: float
-    nodes: dict[str, tuple[float, float]]
+    output: Quantity
+    nodes: dict[str, tuple[Quantity, Quantity]]
 
 
 class ResistorPreampBench(PreampBench):
@@ -27,12 +28,12 @@ class ResistorPreampBench(PreampBench):
         )
 
     @measurement(prepare=_prepare_headroom)
-    def headroom(self, data: MeasurementData) -> dict[str, float]:
+    def headroom(self, data: MeasurementData) -> dict[str, Quantity]:
         op = data.sessions[0][0]
         return {
-            "ibias": op.scalar_v("ibias"),
-            "tail": op.scalar_v("tail", inside=["DUT"]),
-            "ref": op.scalar_v("ref", inside=["DUT"]),
+            "ibias": Quantity(value=op.scalar_v("ibias"), unit="V"),
+            "tail": Quantity(value=op.scalar_v("tail", inside=["DUT"]), unit="V"),
+            "ref": Quantity(value=op.scalar_v("ref", inside=["DUT"]), unit="V"),
         }
 
     def _prepare_checked_recovery(
@@ -56,7 +57,10 @@ class ResistorPreampBench(PreampBench):
         return Recovery(
             output=PreampBench.recovery.read(self, data, period_s, large, small),
             nodes={
-                name: (float(np.min(values)), float(np.max(values)))
+                name: (
+                    Quantity(value=float(np.min(values)), unit="V"),
+                    Quantity(value=float(np.max(values)), unit="V"),
+                )
                 for name, values in nodes.items()
             },
         )

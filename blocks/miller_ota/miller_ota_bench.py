@@ -29,6 +29,7 @@ import numpy as np
 from blocks import switched_capacitor
 from ledare import analysis
 from ledare.circuit import circuit_pb2
+from ledare.quantity.quantity import Quantity
 from ledare.schematic import parts
 from ledare.schematic.schematic import GROUND, Block, Netlist, ground
 from ledare.sim.simulator import Ac, Op, Tran
@@ -74,17 +75,17 @@ class OpenLoop:
 
     # The input-referred offset: v(inp) - v(inn), the differential input
     # the OTA needs to hold its output at the level, in volts.
-    offset: float
+    offset: Quantity
     # From the supply, including the bias current, in amperes.
-    supply_current: float
+    supply_current: Quantity
     # The open-loop gain from inp to out at the lowest frequency: its
     # magnitude, a ratio of voltages, in V/V, which the spec holds to its
     # least in dB.
-    dc_gain: float
+    dc_gain: Quantity
     # Where the open-loop gain falls to 1, in hertz.
-    unity_gain_hz: float
+    unity_gain_frequency: Quantity
     # 180 degrees plus the open-loop phase at the unity-gain frequency.
-    phase_margin_deg: float
+    phase_margin: Quantity
 
 
 @dataclass(frozen=True)
@@ -93,12 +94,12 @@ class Step:
 
     # The slew rate of each step, its fastest slope over a tenth of it,
     # in volts per second, rising and falling.
-    slew_rising: float
-    slew_falling: float
+    slew_rising: Quantity
+    slew_falling: Quantity
     # From each step until the output stays within the tolerance of where
     # it ends, in seconds; infinite if it never does.
-    settling_rising_s: float
-    settling_falling_s: float
+    settling_rising: Quantity
+    settling_falling: Quantity
     # The output's levels before and after the rising step, in volts.
     low: float
     high: float
@@ -159,13 +160,13 @@ class MillerOtaBench(Bench):
             np.interp(np.log10(unity_gain_hz), np.log10(frequency), phase_deg)
         )
         return OpenLoop(
-            offset=op.scalar_v("inp") - op.scalar_v("inn"),
+            offset=Quantity(value=op.scalar_v("inp") - op.scalar_v("inn"), unit="V"),
             # The source's current flows from p through it to n; the OTA
             # draws current out of p.
-            supply_current=-op.scalar_i("VDD"),
-            dc_gain=float(np.abs(response[0])),
-            unity_gain_hz=unity_gain_hz,
-            phase_margin_deg=180.0 + phase_at_unity,
+            supply_current=Quantity(value=-op.scalar_i("VDD"), unit="A"),
+            dc_gain=Quantity(value=float(np.abs(response[0])), unit="V/V"),
+            unity_gain_frequency=Quantity(value=unity_gain_hz, unit="Hz"),
+            phase_margin=Quantity(value=180.0 + phase_at_unity, unit="deg"),
         )
 
     def _prepare_offset(self, output_level: float) -> Simulation:
@@ -176,12 +177,12 @@ class MillerOtaBench(Bench):
         )
 
     @measurement(prepare=_prepare_offset)
-    def offset(self, data: MeasurementData, output_level: float) -> float:
+    def offset(self, data: MeasurementData, output_level: float) -> Quantity:
         """The input-referred offset with the output held at
         `output_level`, from the operating point alone: for Monte Carlo
         samples, which need nothing else."""
         op = data.sessions[0][0]
-        return op.scalar_v("inp") - op.scalar_v("inn")
+        return Quantity(value=op.scalar_v("inp") - op.scalar_v("inn"), unit="V")
 
     def _prepare_step(
         self,
@@ -245,12 +246,17 @@ class MillerOtaBench(Bench):
         )
         falling = analysis.settling_time(time, output, settled_low, tolerance, fall)
         return Step(
-            slew_rising=_slew_rate(
-                time[time <= fall], output[time <= fall], rise, settled_high
+            slew_rising=Quantity(
+                value=_slew_rate(
+                    time[time <= fall], output[time <= fall], rise, settled_high
+                ),
+                unit="V/s",
             ),
-            slew_falling=_slew_rate(time, output, fall, settled_low),
-            settling_rising_s=rising - rise,
-            settling_falling_s=falling - fall,
+            slew_falling=Quantity(
+                value=_slew_rate(time, output, fall, settled_low), unit="V/s"
+            ),
+            settling_rising=Quantity(value=rising - rise, unit="s"),
+            settling_falling=Quantity(value=falling - fall, unit="s"),
             low=analysis.value_at(time, output, rise),
             high=settled_high,
             time=time,

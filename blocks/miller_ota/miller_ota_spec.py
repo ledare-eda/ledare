@@ -173,15 +173,13 @@ class MillerOtaSpec(
         the load, with the output where it idles."""
         # The gain, measured in V/V, is held to its least in dB, which its
         # report records.
-        expect(Quantity(value=measured.dc_gain, unit="V/V"), "dc_gain").at_least(
-            self._min_dc_gain()
+        expect(measured.dc_gain, "dc_gain").at_least(self._min_dc_gain())
+        expect(measured.unity_gain_frequency, "unity_gain_frequency").at_least(
+            Quantity(value=self._min_unity_gain_hz(), unit="Hz")
         )
-        expect(
-            Quantity(value=measured.unity_gain_hz, unit="Hz"), "unity_gain_frequency"
-        ).at_least(Quantity(value=self._min_unity_gain_hz(), unit="Hz"))
-        expect(
-            Quantity(value=measured.phase_margin_deg, unit="deg"), "phase_margin"
-        ).at_least(self.requirements.min_phase_margin)
+        expect(measured.phase_margin, "phase_margin").at_least(
+            self.requirements.min_phase_margin
+        )
 
     @spec(pvt, measured=_frequency_response_bench)
     def test_operating_point(self, condition: Condition, measured: OpenLoop) -> None:
@@ -189,15 +187,14 @@ class MillerOtaSpec(
         p = self.parameters
         bias = value_in(p.bias_current, "A")
         expected = bias * (1 + p.tail_ratio + p.source_ratio)
-        supply_current = Quantity(value=measured.supply_current, unit="A")
-        expect(supply_current, "supply_current").within_relative(
+        expect(measured.supply_current, "supply_current").within_relative(
             Quantity(value=expected, unit="A"), _SUPPLY_CURRENT_TOLERANCE
         )
-        expect(supply_current, "supply_current_budget").at_most(
+        expect(measured.supply_current, "supply_current_budget").at_most(
             self.requirements.max_supply_current
         )
         fraction = value_in(self.requirements.max_systematic_offset_per_full_scale, "1")
-        expect(Quantity(value=measured.offset, unit="V"), "systematic_offset").within(
+        expect(measured.offset, "systematic_offset").within(
             Quantity(value=0, unit="V"),
             Quantity(value=fraction * self._full_scale(condition), unit="V"),
         )
@@ -219,21 +216,11 @@ class MillerOtaSpec(
         as test_frequency_response checks them where it idles."""
         ends = {"low": at_low, "high": at_high}
         expect(
-            each(
-                {
-                    end: Quantity(value=loop.dc_gain, unit="V/V")
-                    for end, loop in ends.items()
-                }
-            ),
+            each({end: loop.dc_gain for end, loop in ends.items()}),
             "dc_gain_at_output_{}",
         ).at_least(self._min_dc_gain())
         expect(
-            each(
-                {
-                    end: Quantity(value=loop.phase_margin_deg, unit="deg")
-                    for end, loop in ends.items()
-                }
-            ),
+            each({end: loop.phase_margin for end, loop in ends.items()}),
             "phase_margin_at_output_{}",
         ).at_least(self.requirements.min_phase_margin)
 
@@ -269,16 +256,12 @@ class MillerOtaSpec(
         full_scale = self._full_scale(condition)
         settling = value_in(required.max_settling_time, "s")
         slew = Quantity(value=full_scale / (_SLEWING_FRACTION * settling), unit="V/s")
-        rising = Quantity(value=step.slew_rising, unit="V/s")
-        falling = Quantity(value=step.slew_falling, unit="V/s")
-        expect(rising, "slew_rate_rising").at_least(slew)
-        expect(falling, "slew_rate_falling").at_least(slew)
-        settling_rising = Quantity(value=step.settling_rising_s, unit="s")
-        settling_falling = Quantity(value=step.settling_falling_s, unit="s")
-        expect(settling_rising, "settling_time_rising").at_most(
+        expect(step.slew_rising, "slew_rate_rising").at_least(slew)
+        expect(step.slew_falling, "slew_rate_falling").at_least(slew)
+        expect(step.settling_rising, "settling_time_rising").at_most(
             required.max_settling_time
         )
-        expect(settling_falling, "settling_time_falling").at_most(
+        expect(step.settling_falling, "settling_time_falling").at_most(
             required.max_settling_time
         )
 
@@ -289,20 +272,19 @@ class MillerOtaSpec(
         )
 
     @spec(offsets=MonteCarlo(_offset_bench, samples=_SAMPLES))
-    def test_offset(self, condition: Condition, offsets: Samples[float]) -> None:
+    def test_offset(self, condition: Condition, offsets: Samples[Quantity]) -> None:
         """Input-referred offset from device mismatch, over Monte Carlo
         samples at the nominal condition, with the output where it idles."""
         required = self.requirements
         full_scale = self._full_scale(condition)
         spread = value_in(required.max_offset_3sigma_per_full_scale, "1")
         systematic = value_in(required.max_systematic_offset_per_full_scale, "1")
-        volts = [Quantity(value=offset, unit="V") for offset in offsets]
-        expect(3 * sigma(volts), "offset_3sigma").at_most(
+        expect(3 * sigma(offsets), "offset_3sigma").at_most(
             Quantity(value=spread * full_scale, unit="V")
         )
         # The mean of the samples is the offset without mismatch, which its
         # 95 % bound holds to the systematic offset's limit.
-        expect(abs(mean(volts)), "offset_mean").at_most(
+        expect(abs(mean(offsets)), "offset_mean").at_most(
             Quantity(value=systematic * full_scale, unit="V")
         )
 
