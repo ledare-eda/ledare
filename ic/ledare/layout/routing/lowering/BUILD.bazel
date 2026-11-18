@@ -35,6 +35,7 @@ py_library(
         "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/layout:cell_py_pb2",
         "//ic/ledare/layout:cells",
+        "//ic/ledare/layout:choices",
         "//ic/ledare/layout:errors",
         "//ic/ledare/layout:statements",
         "//ic/ledare/layout/routing:graph_py_pb2",
