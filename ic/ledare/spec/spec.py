@@ -61,6 +61,7 @@ import numpy.typing as npt
 from google.protobuf.message import Message
 
 from ic.ledare import parameters as parameters_lib
+from ic.ledare import units
 from ic.ledare.circuit import external_spice, symmetry
 from ic.ledare.layout import names, parasitics
 from ic.ledare.parameters_pb2 import NoRequirements
@@ -334,9 +335,9 @@ def spec(
     """Marks a method of a Spec as a test, run at each of `conditions`,
     which receives each of `measurements`' results by its name:
 
-        @spec(pvt, dc_gain_db=(_bench, OtaBench.dc_gain_db.call()))
-        def test_gain(self, condition: Condition, dc_gain_db: float) -> None:
-            expect(dc_gain_db, "gain", "dB").at_least(40)
+        @spec(pvt, loop=(_bench, OtaBench.loop.call()))
+        def test_loop(self, condition: Condition, loop: Loop) -> None:
+            expect(loop.phase_margin, "phase_margin").at_least(Angle(degrees=60))
 
     A name declares one measurement: `(factory, Bench.method.call(...))`,
     a method of the spec that returns `use(bench, Bench.method.call(...))`
@@ -1355,19 +1356,20 @@ class Each:
     """Values that expectations hold to their limits one by one, each a
     measurement of its own, by its key (`each`)."""
 
-    values: tuple[tuple[Any, float | Estimate | Every], ...]
+    values: tuple[tuple[Any, float | Estimate | Every | Message], ...]
 
 
 def each(
-    values: Mapping[Any, float | Estimate | Every] | Iterable[float | Estimate | Every],
+    values: Mapping[Any, float | Estimate | Every | Message]
+    | Iterable[float | Estimate | Every | Message],
     *,
     start: int = 0,
 ) -> Each:
     """Values that `expect` holds to their limits one by one, each a
     measurement of its own, as requirements on every output's ratio, or on
     each code's current, state them. The label names each by its key in
-    `{}`, and a limit is a number, the same for every key, or a mapping of
-    a number to each key, its own:
+    `{}`, and a limit is a number or a unit message, the same for every
+    key, or a mapping of one to each key, its own:
 
         ratios = {net: point.currents[net] / reference for net in nets}
         expect(each(ratios), "ratio_{}").within_relative(weights, tolerance)
@@ -1376,8 +1378,8 @@ def each(
     A mapping's keys name its values, and other values' positions do,
     counted from `start` as `enumerate` counts; a limit's mapping has the
     same keys, a mapping's own or the positions, as numbers. A value may be
-    several
-    (`every`), which its measurement holds to the limit every one of:
+    several (`every`), which its measurement holds to the limit every one
+    of:
 
         expect(each({"dnl": every(dnl_spreads), "inl": every(inl_spreads)}),
                "{}_3sigma", "LSB").at_most(limit)
@@ -1411,16 +1413,31 @@ def _within_relative(target: float, fraction: float) -> measurement_pb2.Limit:
     return _between(target - tolerance, target + tolerance)
 
 
+def _a(name: str) -> str:
+    """`name` with its indefinite article: "a Voltage", "an Angle"."""
+    return f"{'an' if name[0] in 'AEIOU' else 'a'} {name}"
+
+
 class Expectation:
     """A measured value, or several (`every`), waiting for its limit."""
 
     def __init__(
         self,
-        value: float | Estimate | Every,
+        value: float | Estimate | Every | Message,
         label: str,
         unit: str,
         holds: holds_pb2.Holds | None = None,
     ) -> None:
+        # A unit message's type gives its unit, and its limits that type.
+        self._kind: type[Message] | None = None
+        if isinstance(value, Message):
+            if unit:
+                raise ValueError(
+                    f"{label}: {_a(type(value).__name__)}'s type gives its unit, "
+                    f"so it takes none, not {unit!r}"
+                )
+            self._kind = type(value)
+            value, unit = units.quantity(value)
         # One value is named by nothing, as its label names it.
         self._values = (
             value.values
@@ -1495,27 +1512,74 @@ class Expectation:
         )
         return passed
 
-    def at_least(self, limit: float) -> bool:
-        return self._record(_at_least(limit))
+    def _scalar(self, limit: float | Message) -> float:
+        """`limit` as a number in the value's unit. A unit message's
+        value is held to a message of its type, `Voltage(volts=0)` for 0
+        too; a number's to a number, or to a unit message in the unit that
+        the expectation states."""
+        if not isinstance(limit, Message):
+            if self._kind is not None:
+                name = self._kind.__name__
+                raise TypeError(
+                    f"{self._label}: {_a(name)} is held to {_a(name)}, not to "
+                    f"a number: make one, as {name}(...)"
+                )
+            return limit
+        scalar, unit = units.quantity(limit)
+        if self._kind is not None and type(limit) is not self._kind:
+            raise TypeError(
+                f"{self._label}: {_a(self._kind.__name__)} is held to "
+                f"{_a(self._kind.__name__)}, not to {_a(type(limit).__name__)}"
+            )
+        if unit != self._unit:
+            raise ValueError(
+                f"{self._label}: a value in {self._unit or 'no unit'} is held to "
+                f"{_a(type(limit).__name__)}, in {unit}"
+            )
+        return scalar
 
-    def at_most(self, limit: float) -> bool:
-        return self._record(_at_most(limit))
+    def _at_least(self, limit: float | Message) -> measurement_pb2.Limit:
+        return _at_least(self._scalar(limit))
 
-    def between(self, low: float, high: float) -> bool:
-        return self._record(_between(low, high))
+    def _at_most(self, limit: float | Message) -> measurement_pb2.Limit:
+        return _at_most(self._scalar(limit))
 
-    def within(self, target: float, tolerance: float) -> bool:
+    def _between(
+        self, low: float | Message, high: float | Message
+    ) -> measurement_pb2.Limit:
+        return _between(self._scalar(low), self._scalar(high))
+
+    def _within(
+        self, target: float | Message, tolerance: float | Message
+    ) -> measurement_pb2.Limit:
+        return _within(self._scalar(target), self._scalar(tolerance))
+
+    def _within_relative(
+        self, target: float | Message, fraction: float
+    ) -> measurement_pb2.Limit:
+        return _within_relative(self._scalar(target), fraction)
+
+    def at_least(self, limit: float | Message) -> bool:
+        return self._record(self._at_least(limit))
+
+    def at_most(self, limit: float | Message) -> bool:
+        return self._record(self._at_most(limit))
+
+    def between(self, low: float | Message, high: float | Message) -> bool:
+        return self._record(self._between(low, high))
+
+    def within(self, target: float | Message, tolerance: float | Message) -> bool:
         """Within `tolerance` of `target`, in absolute terms."""
-        return self._record(_within(target, tolerance))
+        return self._record(self._within(target, tolerance))
 
-    def within_relative(self, target: float, fraction: float) -> bool:
+    def within_relative(self, target: float | Message, fraction: float) -> bool:
         """Within `fraction` of `target`, e.g. 0.05 for ±5 %."""
-        return self._record(_within_relative(target, fraction))
+        return self._record(self._within_relative(target, fraction))
 
 
-# A limit of expectations of values by their keys (`each`): a number, the
-# same for every key, or a mapping of a number to each key.
-_PerKey = float | Mapping[Any, float]
+# A limit of expectations of values by their keys (`each`): a number or a
+# unit message, the same for every key, or a mapping of one to each key.
+_PerKey = float | Message | Mapping[Any, float | Message]
 
 
 class Expectations:
@@ -1540,8 +1604,8 @@ class Expectations:
             for (key, value), named in zip(values.values, labels)
         ]
 
-    def _limit(self, limit: _PerKey, key: Any) -> float:
-        """`limit` at `key`: its own, of a mapping, or the number."""
+    def _limit(self, limit: _PerKey, key: Any) -> float | Message:
+        """`limit` at `key`: its own, of a mapping, or the one for all."""
         if not isinstance(limit, Mapping):
             return limit
         if set(limit) != {key for key, _ in self._expectations}:
@@ -1556,32 +1620,38 @@ class Expectations:
         self, limit: Callable[..., measurement_pb2.Limit], *bounds: _PerKey
     ) -> bool:
         """Checks every key's expectation against its limit, made by
-        `limit` of its `bounds`, and whether they all passed. Every key's
-        limit is made before any is recorded, so that one that can't be, as
-        an empty range, refuses the statement whole."""
+        `limit`, an `Expectation`'s, of its `bounds`, and whether they all
+        passed. Every key's limit is made before any is recorded, so that
+        one that can't be, as an empty range or one of another unit,
+        refuses the statement whole."""
         limits = [
-            (expectation, limit(*(self._limit(bound, key) for bound in bounds)))
+            (
+                expectation,
+                limit(expectation, *(self._limit(bound, key) for bound in bounds)),
+            )
             for key, expectation in self._expectations
         ]
         passed = [expectation._record(made) for expectation, made in limits]
         return all(passed)
 
     def at_least(self, limit: _PerKey) -> bool:
-        return self._check(_at_least, limit)
+        return self._check(Expectation._at_least, limit)
 
     def at_most(self, limit: _PerKey) -> bool:
-        return self._check(_at_most, limit)
+        return self._check(Expectation._at_most, limit)
 
     def between(self, low: _PerKey, high: _PerKey) -> bool:
-        return self._check(_between, low, high)
+        return self._check(Expectation._between, low, high)
 
     def within(self, target: _PerKey, tolerance: _PerKey) -> bool:
         """Within `tolerance` of `target`, in absolute terms."""
-        return self._check(_within, target, tolerance)
+        return self._check(Expectation._within, target, tolerance)
 
-    def within_relative(self, target: _PerKey, fraction: _PerKey) -> bool:
+    def within_relative(
+        self, target: _PerKey, fraction: float | Mapping[Any, float]
+    ) -> bool:
         """Within `fraction` of `target`, e.g. 0.05 for ±5 %."""
-        return self._check(_within_relative, target, fraction)
+        return self._check(Expectation._within_relative, target, fraction)
 
 
 @overload
@@ -1596,7 +1666,7 @@ def expect(
 
 @overload
 def expect(
-    value: float | Estimate | Every,
+    value: float | Estimate | Every | Message,
     label: str,
     unit: str = "",
     *,
@@ -1605,7 +1675,7 @@ def expect(
 
 
 def expect(
-    value: float | Estimate | Every | Each,
+    value: float | Estimate | Every | Each | Message,
     label: str,
     unit: str = "",
     *,
@@ -1613,9 +1683,24 @@ def expect(
 ) -> Expectation | Expectations:
     """Starts an expectation on a measured value. Complete it with a limit:
 
-        expect(gain_db, "dc_gain", "dB").at_least(60)
+        expect(loop.phase_margin, "phase_margin").at_least(
+            required.min_phase_margin)
 
     `label` identifies the expectation in reports; keep it stable over time.
+    A unit message of ic/ledare/units.proto, as a measurement returns one
+    (`Angle`), gives the expectation its unit, and is held to a limit of
+    its type: one of another type raises, as does a number, which a limit
+    computed from numbers makes into its type,
+    `Voltage(volts=0.95 * condition.vdd)`, and 0 too, `Voltage(volts=0)`.
+    A plain number states its unit,
+
+        expect(3 * sigma(volts), "offset_3sigma", "V").at_most(
+            required.max_offset_3sigma)
+
+    and may be held to a number, or to a unit message in that unit.
+    Specs whose measurements return plain numbers state units this way
+    until their measurements return unit messages.
+
     A statistic of Monte Carlo samples (`sigma`, `mean`) is checked by its
     confidence bound towards the limit, which the report records as the
     value, with the estimate (`Measurement.sampled`); one whose samples
@@ -1628,7 +1713,8 @@ def expect(
 
     Of values that the report names apart (`each`), it starts an
     expectation of each, its label naming it by its key in `{}`, which
-    its limit holds by a number or by a mapping of one to each key:
+    its limit holds by a number or a unit message, or by a mapping of one
+    to each key:
 
         expect(each(ratios), "ratio_{}").within_relative(weights, tolerance)
 

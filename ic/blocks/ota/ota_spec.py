@@ -8,8 +8,8 @@ each comes from.
 
 from __future__ import annotations
 
-from ic.blocks.ota.ota_bench import Loop, OtaBench, TransferCurve
-from ic.blocks.ota.ota_pb2 import OtaParameters, OtaRequirements
+from ic.blocks.ota.ota_bench import OtaBench
+from ic.blocks.ota.ota_pb2 import Loop, OtaParameters, OtaRequirements, TransferCurve
 from ic.ledare.schematic.schematic import Block
 from ic.ledare.spec.conditions import Condition, corners, temperatures
 from ic.ledare.spec.spec import (
@@ -22,6 +22,7 @@ from ic.ledare.spec.spec import (
     sigma,
     spec,
 )
+from ic.ledare.units_pb2 import Current, Voltage
 
 
 class OtaSpec(
@@ -69,12 +70,10 @@ class OtaSpec(
         # holds `inn`: the loop's unity-gain frequency is 2.4 to 7.0 % below
         # the bench's at the OTA's sizes, and 7.8 to 11.3 % below at
         # ota_fast's before layout.
-        expect(loop.unity_gain_hz, "unity_gain_frequency", "Hz").at_least(
-            required.min_unity_gain_frequency.hertz
+        expect(loop.unity_gain_frequency, "unity_gain_frequency").at_least(
+            required.min_unity_gain_frequency
         )
-        expect(loop.phase_margin_deg, "phase_margin", "deg").at_least(
-            required.min_phase_margin.degrees
-        )
+        expect(loop.phase_margin, "phase_margin").at_least(required.min_phase_margin)
 
     @spec(
         corners() * temperatures(-40, 27, 125),
@@ -82,18 +81,18 @@ class OtaSpec(
         offset=(_bench, OtaBench.offset.call()),
     )
     def test_operating_point(
-        self, condition: Condition, supply_current: float, offset: float
+        self, condition: Condition, supply_current: Current, offset: Voltage
     ) -> None:
         """The supply current, and the offset without mismatch."""
         required = self.requirements
         bias = self.parameters.bias_current.amperes
-        expected = bias * (1 + self.parameters.tail_ratio)
-        expect(supply_current, "supply_current", "A").within_relative(expected, 0.2)
-        expect(supply_current, "supply_current_budget", "A").at_most(
-            required.max_supply_current.amperes
+        expected = Current(amperes=bias * (1 + self.parameters.tail_ratio))
+        expect(supply_current, "supply_current").within_relative(expected, 0.2)
+        expect(supply_current, "supply_current_budget").at_most(
+            required.max_supply_current
         )
-        expect(offset, "systematic_offset", "V").within(
-            0, required.max_systematic_offset.volts
+        expect(offset, "systematic_offset").within(
+            Voltage(volts=0), required.max_systematic_offset
         )
 
     @spec(
@@ -109,28 +108,29 @@ class OtaSpec(
         # of output at 30 to 51 dB.
         vdd = condition.vdd
         required = self.requirements
-        expect(curve.high, "output_high", "V").at_least(
-            required.min_output_high_per_supply * vdd
+        expect(curve.high, "output_high").at_least(
+            Voltage(volts=required.min_output_high_per_supply * vdd)
         )
-        expect(curve.low, "output_low", "V").at_most(
-            required.max_output_low_per_supply * vdd
+        expect(curve.low, "output_low").at_most(
+            Voltage(volts=required.max_output_low_per_supply * vdd)
         )
 
     @spec()
     def test_area(self, condition: Condition) -> None:
         """The area of the layout that the layout generator draws."""
         expect(self.layout_size().area, "area", "m^2").at_most(
-            self.requirements.max_area.square_meters
+            self.requirements.max_area
         )
 
     @spec(offsets=MonteCarlo((_bench, OtaBench.offset.call()), 50))
-    def test_offset(self, condition: Condition, offsets: Samples[float]) -> None:
+    def test_offset(self, condition: Condition, offsets: Samples[Voltage]) -> None:
         """Input-referred offset from device mismatch, over Monte Carlo
         samples at the nominal condition."""
         required = self.requirements
-        expect(3 * sigma(offsets), "offset_3sigma", "V").at_most(
-            required.max_offset_3sigma.volts
+        volts = [offset.volts for offset in offsets]
+        expect(3 * sigma(volts), "offset_3sigma", "V").at_most(
+            required.max_offset_3sigma
         )
-        expect(abs(mean(offsets)), "offset_mean", "V").at_most(
-            required.max_systematic_offset.volts
+        expect(abs(mean(volts)), "offset_mean", "V").at_most(
+            required.max_systematic_offset
         )

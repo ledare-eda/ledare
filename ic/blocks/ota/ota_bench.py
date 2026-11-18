@@ -16,16 +16,18 @@ Each figure is a measurement of its own, `offset`, `supply_current` and
 simulates in one session with `dc_gain_db`'s AC analysis at each corner
 and temperature, and a test of Monte Carlo samples or gradients reads
 `offset`, which simulates nothing else (decisions/specs.md, "A test of
-Monte Carlo samples or gradients reads ...").
+Monte Carlo samples or gradients reads ..."). Each returns a unit message
+of ic/ledare/units.proto, or a message of ota.proto whose figures are, but
+`dc_gain_db`, a number of dB, which no unit message holds (decisions/specs.md,
+"A measurement returns its figures as unit messages ...").
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-
 import numpy as np
 
-from ic.ledare import analysis
+from ic.blocks.ota.ota_pb2 import Loop, TransferCurve
+from ic.ledare import analysis, units_pb2
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.schematic import parts
 from ic.ledare.schematic.schematic import GROUND, Block, Netlist, ground
@@ -45,30 +47,6 @@ _FEEDBACK_FARADS = 1.0
 # its unity-gain frequency.
 _AC_START_HZ = 1.0
 _AC_STOP_HZ = 10e9
-
-
-@dataclass(frozen=True)
-class Loop:
-    """The loop gain of the OTA as a unity-gain follower, with `inn` joined
-    to `out`."""
-
-    # Where the loop gain falls to 1, in hertz.
-    unity_gain_hz: float
-    # 180 degrees plus the loop gain's phase at the unity-gain frequency.
-    phase_margin_deg: float
-
-
-@dataclass(frozen=True)
-class TransferCurve:
-    """The open-loop DC transfer curve, with `inn` at the common mode."""
-
-    # The input differences (inp - inn) and output voltages, in volts.
-    difference: np.ndarray
-    output: np.ndarray
-    # The highest and lowest output at which the gain is at least half its
-    # peak: the output range over which the OTA still amplifies.
-    high: float
-    low: float
 
 
 def _unity_gain(frequency: np.ndarray, gain: np.ndarray) -> tuple[float, float]:
@@ -127,21 +105,20 @@ class OtaBench(Bench):
         )
 
     @measurement(prepare=_prepare_operating_point)
-    def offset(self, data: MeasurementData) -> float:
+    def offset(self, data: MeasurementData) -> units_pb2.Voltage:
         """The follower's input-referred offset: v(inp) - v(out), the
         differential input the OTA needs to hold its output at the input's
-        level, in volts, from its operating point alone."""
+        level, from its operating point alone."""
         op = data.sessions[0][0]
-        return op.scalar_v("inp") - op.scalar_v("out")
+        return units_pb2.Voltage(volts=op.scalar_v("inp") - op.scalar_v("out"))
 
     @measurement(prepare=_prepare_operating_point)
-    def supply_current(self, data: MeasurementData) -> float:
+    def supply_current(self, data: MeasurementData) -> units_pb2.Current:
         """The follower's current from the supply, including the bias
-        current, in amperes, from the operating point that `offset`
-        reads."""
+        current, from the operating point that `offset` reads."""
         # The source's current flows from p through it to n; the OTA draws
         # current out of p.
-        return -data.sessions[0][0].scalar_i("VDD")
+        return units_pb2.Current(amperes=-data.sessions[0][0].scalar_i("VDD"))
 
     def _prepare_dc_gain(self) -> Simulation:
         return Simulation(
@@ -193,7 +170,10 @@ class OtaBench(Bench):
         (_, ac) = data.sessions[0]
         closed = np.asarray(ac.v("out"))
         unity_gain_hz, phase_margin_deg = _unity_gain(ac.x, closed / (1 - closed))
-        return Loop(unity_gain_hz=unity_gain_hz, phase_margin_deg=phase_margin_deg)
+        return Loop(
+            unity_gain_frequency=units_pb2.Frequency(hertz=unity_gain_hz),
+            phase_margin=units_pb2.Angle(degrees=phase_margin_deg),
+        )
 
     def _prepare_transfer_curve(self, span: float, step: float) -> Simulation:
         netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
@@ -232,8 +212,8 @@ class OtaBench(Bench):
         gain = np.gradient(output, difference)
         amplifying = output[gain >= gain.max() / 2]
         return TransferCurve(
-            difference=difference,
-            output=output,
-            high=float(amplifying.max()),
-            low=float(amplifying.min()),
+            difference=difference.tolist(),
+            output=output.tolist(),
+            high=units_pb2.Voltage(volts=float(amplifying.max())),
+            low=units_pb2.Voltage(volts=float(amplifying.min())),
         )

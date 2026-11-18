@@ -40,7 +40,10 @@ parallel_py_test(
 py_library(
     name = "units",
     srcs = ["units.py"],
-    deps = ["//ic/ledare:units_py_pb2"],
+    deps = [
+        "//ic/ledare:units_py_pb2",
+        "//tools/python:protobuf",
+    ],
 )
 
 py_test(

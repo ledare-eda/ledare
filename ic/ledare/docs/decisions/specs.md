@@ -141,19 +141,45 @@ code's current or each node's recovery names each value in the report and the
 tables, `ratio_outa` to `ratio_outd`, which reports, sweeps and optimizers track
 by label. So a test gives `expect` `each(values)`, named by a mapping's keys or
 by positions as `every`'s are, with a label that names each by its key in `{}`
-(`"ratio_{}"`), and a limit that is a number, the same for every key, or a
-mapping of one to each key, the values' own keys or positions, as each output's
-weight is (`within_relative(weights, tolerance)`). Every key's limit is made
-before any is recorded, so that one that can't be, as an empty range, refuses
-the statement whole. A key's value may be several (`every`), as the CDAC's DNL
-and INL are at every code. One statement then states one requirement, as a
-document's row would, and a test's measurements come out grouped by label rather
-than by key, an order that no reader depends on. *Rejected:* a `for` loop of
-expectations (its statements are code that a document can't state, and the loop
-hides that they are one requirement); a label made by a function of the key (a
-document can't hold a function, where a template reads as the label that it
-makes); one measurement of all the values, `every` (the report would lose each
-value's margin).
+(`"ratio_{}"`), and a limit that is a number or a unit message, the same for
+every key, or a mapping of one to each key, the values' own keys or positions,
+as each output's weight is (`within_relative(weights, tolerance)`). Every key's
+limit is made before any is recorded, so that one that can't be, as an empty
+range, refuses the statement whole. A key's value may be several (`every`), as
+the CDAC's DNL and INL are at every code. One statement then states one
+requirement, as a document's row would, and a test's measurements come out
+grouped by label rather than by key, an order that no reader depends on.
+*Rejected:* a `for` loop of expectations (its statements are code that a
+document can't state, and the loop hides that they are one requirement); a label
+made by a function of the key (a document can't hold a function, where a
+template reads as the label that it makes); one measurement of all the values,
+`every` (the report would lose each value's margin).
+
+**A measurement returns its figures as unit messages of `units.proto`, or as a
+message of them, and `expect` takes a unit message's unit from its type and
+holds it to a limit of that type.** Specs and benches are to become data, whose
+interchange format is protobuf with explicit types, and a figure's unit was
+stated three times that nothing compared: in its result's comment ("in
+seconds"), in `expect`'s unit string, and in the requirement's field
+(`.seconds`). So a measurement returns a unit message (`Voltage`), or a message
+of its block's proto whose figures are (the OTA's `Loop`), and a test gives it
+to `expect` with no unit: the report takes the unit from the type
+(`units.quantity`), and a limit of another type, or a number, raises: 0 too is a
+message, `Voltage(volts=0)`. A requirement is typed as the figure that it
+bounds, as the OTA's least unity-gain frequency is a `ledare.Frequency`. Until
+the data format's expressions carry units, what a spec computes from numbers is
+made into its type where it's computed (`Voltage(volts=0.95 * condition.vdd)`),
+unchecked, and a statistic of samples takes their numbers
+(`[offset.volts for offset in offsets]`) and states its unit, which a limit
+given as a unit message must have, as must a number of a bench whose
+measurements return numbers, or a figure that no unit message holds, as the
+OTA's gain in dB (the user's decision of 2026-11-16). *Rejected:* units carried
+through arithmetic by Python quantity objects (specs and benches are to become
+data, whose expressions are where units will be checked, so the Python would be
+replaced); unit strings alone (unchecked, beside the requirement's typed field);
+dataclasses whose comments or annotations name their units (nothing that a
+document or `expect` reads); 0 as a number for any type (0 °C isn't no
+temperature).
 
 **A test names the passive corners at which it measures, as it names its MOSFET
 corners; one that names none measures with typical resistors and capacitors.**

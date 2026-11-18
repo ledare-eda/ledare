@@ -419,10 +419,15 @@ class InverterSpec(
   (`lifetime`, above) aren't capped: the voltage test holds them to the figures.
 
 - `expect(value, label, unit)` followed by `at_least`, `at_most`, `between`,
-  `within` or `within_relative`; `expect_true(...)` for functional checks. Keep
-  labels stable: reports track them over time. A label names what is measured,
-  not a requirement's value (the inverter's `delay`, not `delay_10ff`), as a
-  variant measures at its own.
+  `within` or `within_relative`; `expect_true(...)` for functional checks. A
+  value that is a unit message, as a measurement returns one, takes no unit:
+  `expect(loop.phase_margin, "phase_margin").at_least(required.min_phase_margin)`
+  holds it to a limit of its type, and a limit that the spec computes is made
+  into one, `Voltage(volts=0.95 * condition.vdd)`
+  ([decisions/specs.md](decisions/specs.md#expectations)). Keep labels stable:
+  reports track them over time. A label names what is measured, not a
+  requirement's value (the inverter's `delay`, not `delay_10ff`), as a variant
+  measures at its own.
 
 - Hold several values to one limit with `every`, never `max` or `min`:
   `expect(every(c.decision_time for c in cycles), "decision_time", "s")` holds
@@ -640,8 +645,8 @@ measurements under gradients:
 
 ```python
 @spec(offsets=Gradients((_bench, OtaBench.offset.call())))
-def test_gradient(self, condition: Condition, offsets: Samples[float]) -> None:
-    gradient = gradient_sensitivity(offsets)
+def test_gradient(self, condition: Condition, offsets: Samples[Voltage]) -> None:
+    gradient = gradient_sensitivity([offset.volts for offset in offsets])
     budget = _GRADIENT_SHARE * self.requirements.max_offset_3sigma.volts
     expect(gradient.threshold.worst, "offset_per_threshold_gradient", "m").at_most(
         budget / process.THRESHOLD_GRADIENT_V_PER_M[self.pdk.name]

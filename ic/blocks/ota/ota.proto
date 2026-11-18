@@ -103,3 +103,27 @@ message OtaLowOffsetRequirements {
   // process whose descriptor gives electromigration limits.
   ledare.Lifetime lifetime = 11;
 }
+
+// What OtaBench (ota_bench.py) measures beside single quantities, which it
+// returns as unit messages of ic/ledare/units.proto, as its loop's figures
+// are here: a spec's expectation takes its unit from their types.
+
+// The loop gain of the OTA as a unity-gain follower, with `inn` joined to
+// `out`.
+message Loop {
+  // Where the loop gain falls to 1.
+  ledare.Frequency unity_gain_frequency = 1;
+  // 180 degrees plus the loop gain's phase at the unity-gain frequency.
+  ledare.Angle phase_margin = 2;
+}
+
+// The open-loop DC transfer curve, with `inn` at the common mode.
+message TransferCurve {
+  // The input differences (inp - inn) and the output's voltages, in volts.
+  repeated double difference = 1;
+  repeated double output = 2;
+  // The highest and lowest output at which the gain is at least half its
+  // peak: the output range over which the OTA still amplifies.
+  ledare.Voltage high = 3;
+  ledare.Voltage low = 4;
+}
