@@ -5218,49 +5218,69 @@ it names them: a via's own pads and cuts about its point, never what else stands
 at its node, as the square of a wire's end that meets it, and a segment's wire
 without its ends' pads, so that a column's landings may stand past a band's ends
 where its wire may not, as the format places the column's wire, not its
-landings. The edges are the object's as the rows place it, which moves with its
-row and frame, never the metal drawn there. Of each variable at which the held
+landings. With `points` set, it holds the item's points instead, not its shapes:
+a via's point, and a segment's two ends' points, the points that it joins, its
+axis, each between the object's edges, so that its wire and its pads may stand
+past them by up to half their width, and whether it holds depends on no width,
+the PDK's or a block's: a vertical segment's two points share its x, so it holds
+the segment's x, and a horizontal one's both stand within, so its whole axis
+does. The edges are the object's as the rows place it, which moves with its row
+and frame, never the metal drawn there. Of each variable at which the held
 shapes' left edges stand, the outermost stands at or right of the object's left
 edge, and of their right edges, at or left of its right edge; the shapes' edges
 are exact, off the grid too, and only each difference's constant is rounded, up
 to the grid for an edge's bound, inward at an end (graph_rows.rs,
-`within_differences`). The lowering states it in the one solve, in every pass's
-assembly and so in the discovery problem, as it states the graph's orders, each
-difference naming the item and the object, its source the within's name: so the
-orders' completion, the keep-off, the arrays' selection, the room and pinned
-equals derived read it with no code of their own, and no statement changes it
-("The lowering's input, the IR and the statements, ..."). A via's pads, and with
-them where an end holds its point, depend on its room for its cuts, which the
-passes learn in turn, so each pass states a within in the form that holds every
-layout that a later pass's does (graph_footprints.rs, `withins`): a segment's
-wire, which no room changes, exactly in every pass; a via in the single-cut
-pass, which draws every via at one cut before it knows which take two, by its
-point alone, within the object, as every room's pads and cuts stand about the
-point, their outermost edges either side of it, where one cut's pads would be no
-bound of the final ones (one cut's may be wider along x, gf180mcuD's unlanded m2
-pad 520 nm at one cut and 380 at two along y) and an end's place would be one
-cut's; a via whose cuts the pass chooses, by each option's pads exactly, which
-hold where it takes that option, and by the least that any of its options asks,
-which holds whichever it takes, the discovery problem's, of every room whatever
-statements give it (`every_way`); and a via whose pads the pass draws as they
-stay, the draw pass's or one that takes no choice, exactly. The room of a failed
-lowering reads the single-cut pass's constraints, where a via's within holds its
-point. A within keeps nothing apart, so the separation proof takes from it only
-what its differences prove. The graph's conversion refuses an end UNSPECIFIED or
-unknown and a name that two withins share ("The routing graph's message
-(graph.proto, ..."); the reading, a within whose name, its rows' source, is
-empty, as a correspondence's empty name is refused (a `$` is allowed, as the
-name is no variable of the solve's), one whose item is no via or segment of the
-graph, as a pin's or a junction's shapes are what stands at it and a boundary
-has none, and one whose object is none of the placement's; the assembly, one
-whose item has no shape on its layers. A within that contradicts another
-relation, an order of its item beyond its object or an object narrower than its
-item, is no refusal but the solve's conflict, whose rows name the item and the
-object and the within as their source, as whether it contradicts depends on the
-rectangles, the pads, the spaces and the grid; one that leaves a pair of shapes
-no relation that keeps them apart, as a column held within a row whose metal of
-another net it must cross, fails as `Unproven`, naming the pair. The expansion
-is to state it against the row's bound for every such column
+`within_differences`); a held point's bound is rounded so too, so that the
+point, which stands on the grid, stands inside an edge off it
+(`within_point_differences`). The lowering states it in the one solve, in every
+pass's assembly and so in the discovery problem, as it states the graph's
+orders, each difference naming the item and the object, its source the within's
+name: so the orders' completion, the keep-off, the arrays' selection, the room
+and pinned equals derived read it with no code of their own, and no statement
+changes it ("The lowering's input, the IR and the statements, ..."). A within by
+its points depends on no room for a via's cuts, so every pass states it alike,
+the discovery problem too, before any form of the shapes': each held point at or
+right of the object's left edge and at or left of its right edge. A via's pads,
+and with them where an end holds its point, depend on its room for its cuts,
+which the passes learn in turn, so each pass states a within of the item's
+shapes in the form that holds every layout that a later pass's does
+(graph_footprints.rs, `withins`): a segment's wire, which no room changes,
+exactly in every pass; a via in the single-cut pass, which draws every via at
+one cut before it knows which take two, by its point alone, within the object,
+as every room's pads and cuts stand about the point, their outermost edges
+either side of it, where one cut's pads would be no bound of the final ones (one
+cut's may be wider along x, gf180mcuD's unlanded m2 pad 520 nm at one cut and
+380 at two along y) and an end's place would be one cut's; a via whose cuts the
+pass chooses, by each option's pads exactly, which hold where it takes that
+option, and by the least that any of its options asks, which holds whichever it
+takes, the discovery problem's, of every room whatever statements give it
+(`every_way`); and a via whose pads the pass draws as they stay, the draw pass's
+or one that takes no choice, exactly. The room of a failed lowering reads the
+single-cut pass's constraints, where a via's within holds its point. A within
+keeps nothing apart, so the separation proof takes from it only what its
+differences prove. The graph's conversion refuses an end UNSPECIFIED or unknown
+and a name that two withins share ("The routing graph's message (graph.proto,
+..."); the reading, a within whose name, its rows' source, is empty, as a
+correspondence's empty name is refused (a `$` is allowed, as the name is no
+variable of the solve's), one by its points at an end, `LEFT` or `RIGHT`, which
+no client needs and where a point flush with an edge would put half the item
+past it, which no format asks, so that it is left undefined until a client needs
+one, one by its points on `layers`, as a point has none and the within holds no
+shape whose layer they would choose, each of these two at the within's label, as
+graph_messages.py's way there refuses them in the same words before a Python
+client's request is set, one whose item is no via or segment of the graph, as a
+pin's or a junction's shapes are what stands at it and a boundary has none, and
+one whose object is none of the placement's; the assembly, a within of the
+item's shapes whose item has no shape on its layers. A via by its points with no
+end is no refusal: its form is the one that the single-cut pass states of a
+via's shapes, which costs nothing more to allow. A within that contradicts
+another relation, an order of its item beyond its object or an object narrower
+than its item, is no refusal but the solve's conflict, whose rows name the item
+and the object and the within as their source, as whether it contradicts depends
+on the rectangles, the pads, the spaces and the grid; one that leaves a pair of
+shapes no relation that keeps them apart, as a column held within a row whose
+metal of another net it must cross, fails as `Unproven`, naming the pair. The
+expansion is to state it against the row's bound for every such column
 (proposals/stick_blocks.md, step 8); until it does, it states nothing for such a
 column, so that a column written within a wide row's and a narrow row's ends may
 stand beyond the narrow one's; `finish`, DRC and LVS are no different, as an
@@ -5288,7 +5308,14 @@ of a wire's end that meets the via, which is the wire's: a 500 nm wire's in a
 400 nm band where the via's own 320 nm m2 pad fits); a choice's footprints, its
 pads' edges rounded out to the grid, by which the separation proof bounds them
 (a pad whose offsets stand off the grid fits nowhere in a band that its exact
-edges fit).
+edges fit). *Rejected for the points' form:* an enum of what the within holds
+(its zero would be UNSPECIFIED, which the graph refuses, where every message
+that leaves the field unset holds the item's shapes); a message of its own
+(every reader of a within would read two); a client that widens the object by
+half the item's width (the object is the rows', which the client doesn't place,
+and the width is the PDK's or a block's, which the mode is to depend on none
+of); `LEFT` and `RIGHT` defined now (no client needs them, and a point flush
+with an edge would put half the item past the end, which no format asks).
 
 **A strap's landing at its rail's end is held there by the IR's own relation,
 not by an approximation.** stick_format.md's "Straps" lands a strap between

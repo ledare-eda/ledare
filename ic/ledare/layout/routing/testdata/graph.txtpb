@@ -120,3 +120,4 @@ withins {
   layers: "m1"
   layers: "m2"
 }
+withins { name: "axis" item: "s2" object: "row.a" end: NEITHER points: true }

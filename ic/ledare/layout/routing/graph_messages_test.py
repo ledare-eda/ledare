@@ -6,8 +6,9 @@ textproto goes to a graph and back to the same message; every picture
 fixture's graph on both PDKs, as `draw` would lower it, goes both ways; and
 the way back refuses an unset oneof or required message, an enum
 UNSPECIFIED or unknown, and a repeated name where the lowering asks for
-unique ones, naming the field. The blocks' graphs are
-ic/framework_tests/graph_messages_test.py's."""
+unique ones, naming the field; and the way there refuses a within by its
+points at an end or on layers, in the lowering's words. The blocks' graphs
+are ic/framework_tests/graph_messages_test.py's."""
 
 from __future__ import annotations
 
@@ -22,6 +23,7 @@ from google.protobuf import text_format
 
 from ic.ledare.layout import cell_pb2
 from ic.ledare.layout.cell import Shape
+from ic.ledare.layout.errors import LayoutError
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.routing import graph_messages, graph_pb2
 from ic.ledare.layout.routing.graph import (
@@ -108,6 +110,7 @@ def _every_kind() -> Graph:
             Within("inside", "s1", "row.a"),
             Within("flush", "w", "native.a.rail", "right", ("m1",), "flush(w)"),
             Within("first", "v", "row.a", "left", ("m1", "m2")),
+            Within("axis", "s2", "row.a", points=True),
         ),
     )
 
@@ -176,6 +179,10 @@ class GraphMessagesTest(unittest.TestCase):
             (
                 Graph((Via("v", "m1", "m2", None, None),), ()),
                 Graph((Via("v", "m1", "m2"),), ()),
+            ),
+            (
+                Graph((), (), withins=(Within("c", "s", "row", points=False),)),
+                Graph((), (), withins=(Within("c", "s", "row"),)),
             ),
         ):
             with self.subTest(given=given):
@@ -412,6 +419,60 @@ class GraphMessagesTest(unittest.TestCase):
             graph_messages.access_bound_message(
                 AccessBound("up", Shape("m1", Rect(0, 0, 1, 1), source=42), "above", 0)
             )
+
+    def test_a_within_by_its_points_at_an_end_or_on_layers_is_refused_on_the_way_out(
+        self,
+    ) -> None:
+        # The lowering's reading refuses them (proofs.rs, `withins_checked`),
+        # and the way there in its words, at the within's label, before the
+        # message is set: a point flush with an edge would put half its
+        # item past it, and a point has no layer. A check of one end alone,
+        # or of no layers, would let one through.
+        for within, refused in (
+            (
+                Within("c", "s", "row", "left", points=True),
+                "within c: a within by its points takes no end, left, as a point "
+                "flush with row's left edge would put half of s past it",
+            ),
+            (
+                Within("c", "v", "band", "right", label="v in band", points=True),
+                "v in band: a within by its points takes no end, right, as a point "
+                "flush with band's right edge would put half of v past it",
+            ),
+            (
+                Within("c", "s", "row", layers=("m1", "m2"), points=True),
+                "within c: a within by its points names no layers, m1, m2, as it "
+                "holds no shape whose layer they would choose",
+            ),
+            (
+                # Of both, the end, as the reading refuses it first.
+                Within("c", "s", "row", "left", ("m1",), points=True),
+                "within c: a within by its points takes no end, left, as a point "
+                "flush with row's left edge would put half of s past it",
+            ),
+        ):
+            with self.subTest(refused=refused):
+                with self.assertRaises(LayoutError) as caught:
+                    graph_messages.message_of(Graph((), (), withins=(within,)))
+                self.assertEqual(str(caught.exception), refused)
+        # An end word that the enum doesn't hold is refused first, as a
+        # word that the message can't hold (`Unheld`).
+        with self.assertRaisesRegex(
+            graph_messages.Unheld, "within end 'middle': not one of neither"
+        ):
+            graph_messages.message_of(
+                Graph(
+                    (),
+                    (),
+                    withins=(
+                        Within("c", "s", "row", cast(Any, "middle"), points=True),
+                    ),
+                )
+            )
+        # Of its item's shapes, an end and layers go both ways.
+        self.assert_both_ways(
+            Graph((), (), withins=(Within("c", "s", "row", "left", ("m1",)),))
+        )
 
     def test_every_picture_fixtures_graph_goes_both_ways(self) -> None:
         # Each fixture's graph as `draw` hands it to `lower`, on both PDKs,

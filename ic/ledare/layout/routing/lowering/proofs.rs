@@ -27,6 +27,7 @@ use graph_order::{Places, holder};
 use graph_rust_proto::ledare::routing::__buffa::oneof::node::Kind;
 use graph_rust_proto::ledare::routing::boundary::Side;
 use graph_rust_proto::ledare::routing::segment::Direction;
+use graph_rust_proto::ledare::routing::within::End as WithinEnd;
 use graph_rust_proto::ledare::routing::{Boundary, Graph, Junction, Node, Segment, Via};
 use lowered_rows::Object;
 use metric::Solver;
@@ -559,13 +560,17 @@ fn ends_checked(graph: &Graph) -> Result<Ends, Error> {
 /// Refuse a within of `graph`'s, the first in its order: one whose name,
 /// which its rows name as their source, is empty, as a correspondence's
 /// empty name is refused (a `$` is no matter, as the name is no variable of
-/// the solve's); one whose item is no via or segment of the graph; and one
-/// whose object is none of `objects`; the last two named by its label
-/// (`within_labelled`). A within holds an item's own shapes, which a via's
-/// pads and cuts and a segment's wire are; a pin's and a junction's shapes
-/// are those of the vias and the wires' ends that stand at them, and a
-/// boundary has none. The object is one of the placement's, whose edges the
-/// rows place.
+/// the solve's); one that holds its item's points at an end, `LEFT` or
+/// `RIGHT`, which no client asks, as a point flush with an edge would put
+/// half the item past it, or on layers, as a point has none; one whose
+/// item is no via or segment of the graph; and one whose object is none of
+/// `objects`; the last four named by its label (`within_labelled`), as
+/// graph_messages.py's way there refuses the points' two in the same
+/// words. A within holds an item's own shapes, or its points, which a via's
+/// pads and cuts and a segment's wire, or their points, are; a pin's and a
+/// junction's shapes are those of the vias and the wires' ends that stand
+/// at them, and a boundary has none. The object is one of the placement's,
+/// whose edges the rows place.
 fn withins_checked(
     graph: &Graph,
     nodes: &Ordered<String, Node>,
@@ -579,6 +584,27 @@ fn withins_checked(
             )));
         }
         let label = routing_ir::within_labelled(w);
+        if w.points {
+            let side = match w.end.as_known() {
+                Some(WithinEnd::LEFT) => Some("left"),
+                Some(WithinEnd::RIGHT) => Some("right"),
+                _ => None,
+            };
+            if let Some(side) = side {
+                return Err(Error::Layout(format!(
+                    "{label}: a within by its points takes no end, {side}, as a point flush \
+                     with {}'s {side} edge would put half of {} past it",
+                    w.object, w.item
+                )));
+            }
+            if !w.layers.is_empty() {
+                return Err(Error::Layout(format!(
+                    "{label}: a within by its points names no layers, {}, as it holds no \
+                     shape whose layer they would choose",
+                    w.layers.join(", ")
+                )));
+            }
+        }
         let via = matches!(
             nodes.get(w.item.as_str()).map(|n| &n.kind),
             Some(Some(Kind::Via(_)))

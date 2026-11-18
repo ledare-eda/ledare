@@ -88,6 +88,9 @@ fn decodes_the_records() {
         ("w", "native.a.rail", "flush(w)")
     );
     assert_eq!(graph.withins[2].layers, ["m1", "m2"]);
+    // The last holds its item's points, the others its shapes.
+    let points: Vec<bool> = graph.withins.iter().map(|w| w.points).collect();
+    assert_eq!(points, [false, false, false, true]);
 }
 
 #[test]

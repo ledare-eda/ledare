@@ -57,7 +57,10 @@ class ReversingTest(unittest.TestCase):
             accesses=(NativeAccess("k", "a", "v", "up", ("v",)),),
             spacings=(Spacing("apart", ("x",), ("y",), 2),),
             same_metals=(SameMetal("off", ("M1", "M2"), "none"),),
-            withins=(Within("in", "v", "row", "right", ("m1",)),),
+            withins=(
+                Within("in", "v", "row", "right", ("m1",)),
+                Within("axis", "s", "row", points=True),
+            ),
         )
         row = Object(Rect(0, 0, 1, 1), ("m1",), {"m1": 9}, "upper", "bound")
         renamed, objects = reversing(graph, {"row": row})
@@ -86,12 +89,18 @@ class ReversingTest(unittest.TestCase):
         self.assertNotEqual(kept.name, "off")
         self.assertEqual((kept.members, kept.coverage), (("M1", "M2"), "none"))
         # And a within, its item and its object with the names that they
-        # take, its end and its layers as they were.
-        (held,) = renamed.withins
+        # take, its end, its layers and whether it holds its item's points
+        # as they were: of the via's shapes, and of the segment's points.
+        held, axis = renamed.withins
         self.assertNotIn(held.name, ("in", "v", "row"))
         self.assertEqual(
-            (held.item, held.object, held.end, held.layers),
-            (via.name, *objects, "right", ("m1",)),
+            (held.item, held.object, held.end, held.layers, held.points),
+            (via.name, *objects, "right", ("m1",), False),
+        )
+        self.assertNotEqual(axis.name, "axis")
+        self.assertEqual(
+            (axis.item, axis.object, axis.end, axis.layers, axis.points),
+            (renamed.segments[0].name, *objects, "neither", (), True),
         )
         # A pin keeps its native source.
         pins = [n for n in renamed.nodes if isinstance(n, Pin)]

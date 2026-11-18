@@ -4,11 +4,12 @@
 //! conductor (`joined`), which the reading reads; the accesses' bounds in
 //! their lanes (`Lanes`, `access_bounds`), the correspondences, the orders'
 //! differences (`OrderSpaces`, `order_differences`, `graph_orders`), the
-//! withins' (`within_differences`), the anchors, the landings that the
-//! rules keep from their tracks' cuts (`unstacked`), the cell's edges and
-//! the reaching ends' pulls (`reach`), which the assembly states. The graph
-//! is graph.proto's messages, its names unique, as the reading's check
-//! holds them (the crate `proofs`' `checked`); its mappings keep their
+//! withins' (`within_differences`, `within_point_differences`), the
+//! anchors, the landings that the rules keep from their tracks' cuts
+//! (`unstacked`), the cell's edges and the reaching ends' pulls (`reach`),
+//! which the assembly states. The graph is graph.proto's messages, its
+//! names unique, as the reading's check holds them (the crate `proofs`'
+//! `checked`); its mappings keep their
 //! order of insertion (`exact::Ordered`), never a hash's, as the order
 //! reaches the solve's rows, its tie-breaks and the refusals (decisions.md,
 //! "Results are reproducible, ...";
@@ -1409,47 +1410,72 @@ pub fn within_differences(
     Ok(out)
 }
 
-/// The differences that `within` states of a via whose pads a pass draws
-/// before the lowering knows its room for its cuts, the single-cut pass's
-/// (`within_point_differences`): its point, `x`, between the left and the
-/// right edge of `object`, whatever its end and its layers, each naming
-/// the via and the object. At any room, the via's pads and cuts stand
-/// about its point, their outermost edges either side of it, so the point
-/// stands within the object wherever its held shapes do; the pass's own
-/// pads, one cut's,
-/// are no bound of the final ones, which may be narrower along x
-/// (gf180mcuD's unlanded m2 pad is 520 nm wide at one cut and 380 at two
-/// along y), and an end's flush edge depends on the room taken.
+/// The differences that `within` states of its item's points, `points`,
+/// the variables at which they stand, each between the left and the right
+/// edge of `object`, whatever its end and its layers
+/// (`within_point_differences`), each naming the item and the object: of
+/// every point, at or right of the left edge, then of every point, at or
+/// left of the right edge. Each distance is the edge's offset, exact,
+/// which `Constraints::add` rounds up to the grid, as it rounds an edge's
+/// bound in `within_differences`, so that the point, which stands on the
+/// grid, stands inside an edge off it. Two forms state them:
+///
+/// - a within by its points (`Within.points`): a via's point, or a
+///   segment's two ends' points, the points that it joins, in every pass,
+///   as a point depends on no room for a via's cuts;
+/// - a within of a via's shapes in a pass that draws its pads before the
+///   lowering knows its room for its cuts, the single-cut pass's,
+///   `whatever_its_cuts`: at any room, the via's pads and cuts stand about
+///   its point, their outermost edges either side of it, so the point
+///   stands within the object wherever its held shapes do; the pass's own
+///   pads, one cut's, are no bound of the final ones, which may be
+///   narrower along x (gf180mcuD's unlanded m2 pad is 520 nm wide at one
+///   cut and 380 at two along y), and an end's flush edge depends on the
+///   room taken.
+///
+/// The reasons say "its point" of one variable and "its points" of more,
+/// and "whatever its cuts" where `whatever_its_cuts` says so.
 pub fn within_point_differences(
     within: &Within,
-    x: &str,
+    points: &[String],
     object: &Footprint,
     label: &str,
+    whatever_its_cuts: bool,
 ) -> Vec<Wide> {
     let (item, name) = (&within.item, &within.object);
     let names = vec![item.clone(), name.clone()];
-    vec![
-        Wide {
+    let its = if points.len() > 1 {
+        "its points"
+    } else {
+        "its point"
+    };
+    let cuts = if whatever_its_cuts {
+        ", whatever its cuts"
+    } else {
+        ""
+    };
+    let left = format!("{label}: {item} within {name}, {its} at or right of its left end{cuts}");
+    let right = format!("{label}: {item} within {name}, {its} at or left of its right end{cuts}");
+    let mut out = Vec::new();
+    for x in points {
+        out.push(Wide {
             before: object.x0.variable.clone(),
-            after: x.into(),
+            after: x.clone(),
             distance: object.x0.offset,
-            reason: format!(
-                "{label}: {item} within {name}, its point at or right of its left end, \
-                 whatever its cuts"
-            ),
+            reason: left.clone(),
             names: names.clone(),
-        },
-        Wide {
-            before: x.into(),
+        });
+    }
+    for x in points {
+        out.push(Wide {
+            before: x.clone(),
             after: object.x1.variable.clone(),
             distance: -object.x1.offset,
-            reason: format!(
-                "{label}: {item} within {name}, its point at or left of its right end, \
-                 whatever its cuts"
-            ),
-            names,
-        },
-    ]
+            reason: right.clone(),
+            names: names.clone(),
+        });
+    }
+    out
 }
 
 /// A coordinate that the graph's typed objects fix, rather than the solve:

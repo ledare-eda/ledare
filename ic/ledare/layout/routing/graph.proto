@@ -249,8 +249,9 @@ message SameMetal {
 
 // An item of the graph held within an object of the placement across x: the
 // item's own shapes between the object's left and right edges, and at an
-// `end`, flush with that edge as near as the grid allows (graph.py's
-// `Within`). It keeps nothing apart.
+// `end`, flush with that edge as near as the grid allows; or, where `points`
+// is set, the points that the item stands on, its shapes free to stand past
+// the edges (graph.py's `Within`). It keeps nothing apart.
 message Within {
   enum End {
     END_UNSPECIFIED = 0;
@@ -275,4 +276,13 @@ message Within {
   // How the lowering names it in its reasons, as its client gives it; empty
   // for its own.
   string label = 6;
+  // Set: it holds the item's points, not its shapes: a via's point, and a
+  // segment's two ends' points, its axis, each between the object's edges,
+  // so that its wire and its pads may stand past them by up to half their
+  // width, and whether it holds depends on no width, the PDK's or a
+  // block's. With it, `end` is NEITHER and `layers` empty: the lowering
+  // refuses either else. A bool rather than an enum, whose zero would be
+  // UNSPECIFIED, which the graph refuses, where a message that leaves it
+  // unset holds the item's shapes.
+  bool points = 7;
 }

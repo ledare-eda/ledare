@@ -10,7 +10,10 @@ program").
 The way there refuses what a record holds that its message can't: a word
 that its enum doesn't hold (`Unheld`), and a whole number past the 64 bits
 in which its message holds it or a str that doesn't encode to UTF-8 (`held`,
-a LayoutError that names the field), each before the message is set.
+a LayoutError that names the field), each before the message is set; and a
+within that holds its item's points at an end or on layers, which the
+lowering's reading refuses, a LayoutError in its words
+(`_within_message`).
 
 The way back refuses, with a ValueError that names the field, what the
 records can't hold or what the lowering would read wrongly: a oneof or a
@@ -248,8 +251,9 @@ def message_of(graph: Graph) -> graph_pb2.Graph:
     where a field holds a word that its enum doesn't, as a same metal's
     coverage other than "none" and "equal", or a pair other than two
     names, and a LayoutError where a whole number is past the 64 bits
-    that its message holds or a str doesn't encode to UTF-8 (`held`), each
-    before the message is set."""
+    that its message holds or a str doesn't encode to UTF-8 (`held`), or
+    where a within holds its item's points at an end or on layers
+    (`_within_message`), each before the message is set."""
     held(graph, "graph")
     return graph_pb2.Graph(
         nodes=[_node_message(n) for n in graph.nodes],
@@ -318,17 +322,40 @@ def message_of(graph: Graph) -> graph_pb2.Graph:
             )
             for m in graph.same_metals
         ],
-        withins=[
-            graph_pb2.Within(
-                name=w.name,
-                item=w.item,
-                object=w.object,
-                end=_to(_ENDS, w.end, "within end"),
-                layers=list(w.layers),
-                label=w.label,
+        withins=[_within_message(w) for w in graph.withins],
+    )
+
+
+def _within_message(within: Within) -> graph_pb2.Within:
+    """``within`` as a message: an `Unheld` where its end is no word of
+    the enum's, and a LayoutError where it holds its item's points at an
+    end or on layers, which the lowering's reading refuses
+    (proofs.rs, `withins_checked`), in its words, at the within's label:
+    a point flush with an edge would put half the item past it, and a
+    point has no layer. A client meets it before its request is set."""
+    end = _to(_ENDS, within.end, "within end")
+    if within.points:
+        label = within.label or f"within {within.name}"
+        if within.end != "neither":
+            raise LayoutError(
+                f"{label}: a within by its points takes no end, {within.end}, "
+                f"as a point flush with {within.object}'s {within.end} edge "
+                f"would put half of {within.item} past it"
             )
-            for w in graph.withins
-        ],
+        if within.layers:
+            raise LayoutError(
+                f"{label}: a within by its points names no layers, "
+                f"{', '.join(within.layers)}, as it holds no shape whose "
+                "layer they would choose"
+            )
+    return graph_pb2.Within(
+        name=within.name,
+        item=within.item,
+        object=within.object,
+        end=end,
+        layers=list(within.layers),
+        label=within.label,
+        points=within.points,
     )
 
 
@@ -400,6 +427,7 @@ def graph_of_message(message: graph_pb2.Graph) -> Graph:
             _back(_ENDS, w.end, f"graph.withins[{i}].end"),
             tuple(w.layers),
             w.label,
+            w.points,
         )
         for i, w in enumerate(message.withins)
     )
