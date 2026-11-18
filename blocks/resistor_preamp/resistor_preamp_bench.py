@@ -9,7 +9,7 @@ import numpy as np
 from blocks.preamp.preamp_bench import PreampBench
 from ledare.quantity.quantity import Quantity
 from ledare.sim.simulator import Op
-from ledare.spec.bench import MeasurementData, Simulation, measurement
+from ledare.spec.bench import UNDECLARED, MeasurementData, Simulation, measurement
 
 
 @dataclass(frozen=True)
@@ -27,7 +27,7 @@ class ResistorPreampBench(PreampBench):
             probes=["DUT.tail", "DUT.ref"],
         )
 
-    @measurement(prepare=_prepare_headroom)
+    @measurement(prepare=_prepare_headroom, result=UNDECLARED)
     def headroom(self, data: MeasurementData) -> dict[str, Quantity]:
         op = data.sessions[0][0]
         return {
@@ -44,7 +44,7 @@ class ResistorPreampBench(PreampBench):
             probes=["DUT.tail", "DUT.ref"],
         )
 
-    @measurement(prepare=_prepare_checked_recovery)
+    @measurement(prepare=_prepare_checked_recovery, result=UNDECLARED)
     def checked_recovery(
         self, data: MeasurementData, period_s: float, large: float, small: float
     ) -> Recovery:

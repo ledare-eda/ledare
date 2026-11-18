@@ -147,6 +147,15 @@ def check(message: Message, source: str) -> None:
     _raise(source, _problems(message, "", whole=False))
 
 
+def check_quantity(value: Quantity, dimension: str, source: str) -> None:
+    """Raises QuantityError, naming `source`, unless `value` has both its
+    value and its unit, and a unit of `dimension`, or any unit where that
+    is "any", as `check` holds each quantity of a message."""
+    found = list(_quantity_problems(value, dimension, source, whole=False))
+    if found:
+        raise QuantityError("; ".join(found))
+
+
 def check_override(changes: Message, source: str) -> None:
     """Raises QuantityError, naming `source` and the fields, unless each
     quantity that `changes` sets is whole, its value and its unit, as

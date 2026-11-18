@@ -58,6 +58,7 @@ from ledare.sim import session_pb2
 from ledare.sim.simulator import Lowered, Result
 from ledare.spec import preparation, preparation_pb2
 from ledare.spec.bench import (
+    UNDECLARED,
     Bench,
     BenchUse,
     MeasurementData,
@@ -188,7 +189,7 @@ class _ActivityChannels(Bench):
             (built.transient,),
         )
 
-    @measurement(prepare=_prepare)
+    @measurement(prepare=_prepare, result=UNDECLARED)
     def channels(self, data: MeasurementData, name: str) -> Channels:
         """Each MOSFET's channel current and terminals' voltages over the
         period that the activity's transient ends with."""

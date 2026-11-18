@@ -10,7 +10,7 @@ from ledare.quantity.quantity import Quantity
 from ledare.schematic import parts
 from ledare.schematic.schematic import GROUND, Block, Netlist, ground
 from ledare.sim.simulator import Op, Tran
-from ledare.spec.bench import Bench, MeasurementData, Simulation, measurement
+from ledare.spec.bench import Bench, MeasurementData, Simulation, dimension, measurement
 from ledare.spec.conditions import Condition
 
 # A cycle of sleep: it rises at 1 ns, turning the switch off, and falls at
@@ -54,7 +54,7 @@ class PowerSwitchBench(Bench):
             analyses=(Op(),),
         )
 
-    @measurement(prepare=_prepare_drop)
+    @measurement(prepare=_prepare_drop, result=dimension("V"))
     def drop(self, data: MeasurementData, load_current: float) -> Quantity:
         """How far vvdd stands below vdd, in volts, with the switch on and
         the domain drawing ``load_current``: across the switch and the
@@ -70,7 +70,7 @@ class PowerSwitchBench(Bench):
             analyses=(Op(),),
         )
 
-    @measurement(prepare=_prepare_off_current)
+    @measurement(prepare=_prepare_off_current, result=dimension("A"))
     def off_current(self, data: MeasurementData) -> Quantity:
         """The current that the switch lets through to the domain while it
         is off, in amperes, with the domain held at ground: the most that
@@ -103,7 +103,7 @@ class PowerSwitchBench(Bench):
             analyses=(Tran(5e-12, _CYCLE_S, max_step_s=20e-12),),
         )
 
-    @measurement(prepare=_prepare_gate_cycle)
+    @measurement(prepare=_prepare_gate_cycle, result=dimension("J"))
     def gate_energy(self, data: MeasurementData, load_current: float) -> Quantity:
         """The energy, in joules, that a cycle of sleep takes from what
         drives the switch's gate: the charge that its source drives into

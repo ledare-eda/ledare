@@ -62,7 +62,7 @@ from ledare.signoff.well_bias import well_bias
 from ledare.sim import kernel, session_cache, session_pb2
 from ledare.sim.simulator import Op
 from ledare.spec import measurement_pb2, preparation, spec_report_pb2
-from ledare.spec.bench import Bench, MeasurementData, Simulation, measurement
+from ledare.spec.bench import Bench, MeasurementData, Simulation, dimension, measurement
 from ledare.spec.conditions import Condition, nominal
 from ledare.spec.spec import Spec, expect, spec
 from ledare.sweep import sweep, sweep_pb2
@@ -449,7 +449,7 @@ class _LoadBench(Bench):
             analyses=(),
         )
 
-    @measurement(prepare=_prepare)
+    @measurement(prepare=_prepare, result=dimension("V"))
     def value(self, data: MeasurementData) -> Quantity:
         raise AssertionError("the sweep doesn't run test_loaded")
 
@@ -753,7 +753,7 @@ class _BiasBench(Bench):
             analyses=(Op(),),
         )
 
-    @measurement(prepare=_prepare)
+    @measurement(prepare=_prepare, result=dimension("V"))
     def gate(self, data: MeasurementData) -> Quantity:
         return Quantity(value=data.sessions[0][0].scalar_v("a"), unit="V")
 

@@ -185,8 +185,8 @@ message Loop {
 // The open-loop DC transfer curve, with `inn` at the common mode.
 message TransferCurve {
   // The input differences (inp - inn) and the output's voltages, in volts:
-  // arrays of figures, which stay doubles until a measurement declares
-  // what it returns (proposals/done/units.md, "What stays out").
+  // arrays of figures, repeated doubles, as a result's schema keeps them
+  // (proposals/measurements.md, "Measurement types: the library").
   repeated double difference = 1;
   repeated double output = 2;
   // The highest and lowest output at which the gain is at least half its

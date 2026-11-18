@@ -7,11 +7,9 @@ whose comments say where each comes from.
 
 from __future__ import annotations
 
-from blocks.voltage_divider.voltage_divider_bench import (
-    DividerMeasurement,
-    VoltageDividerBench,
-)
+from blocks.voltage_divider.voltage_divider_bench import VoltageDividerBench
 from blocks.voltage_divider.voltage_divider_pb2 import (
+    DividerMeasurement,
     VoltageDividerParameters,
     VoltageDividerRequirements,
 )

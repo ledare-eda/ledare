@@ -13,7 +13,14 @@ from ledare.quantity.quantity import Quantity, value_in
 from ledare.schematic import parts
 from ledare.schematic.schematic import GROUND, Block, Netlist, ground
 from ledare.sim.simulator import Op, Tran
-from ledare.spec.bench import Bench, MeasurementData, Simulation, measurement
+from ledare.spec.bench import (
+    UNDECLARED,
+    Bench,
+    MeasurementData,
+    Simulation,
+    dimension,
+    measurement,
+)
 from ledare.spec.conditions import Condition
 
 # The gates' edges, a hundredth of a period, as no use states what drives
@@ -167,7 +174,7 @@ class BuckStageBench(Bench):
             analyses=(Op(),),
         )
 
-    @measurement(prepare=_prepare_drop)
+    @measurement(prepare=_prepare_drop, result=dimension("V"))
     def drop(self, data: MeasurementData, high_side: bool) -> Quantity:
         """How far the switch that is on drops the load's current, in volts,
         from its supply's pin to lx: from vdd down to lx through MP, or from
@@ -238,7 +245,7 @@ class BuckStageBench(Bench):
             analyses=(self.converter_transient(),),
         )
 
-    @measurement(prepare=_prepare_switching)
+    @measurement(prepare=_prepare_switching, result=UNDECLARED)
     def switching(self, data: MeasurementData) -> Switching:
         """The converter's last period: how far lx falls below vss and
         rises above vdd, the energy that the stage and its gates' drivers

@@ -330,17 +330,26 @@ those instructions before a spec's tests receive their results:
 
 ```python
 class InverterBench(Bench):
-    def _prepare_transfer_curve(self) -> Simulation:
-        vdd = self.condition.vdd
-        bench = self._bench(parts.vsource(0), 0)
-        return Simulation(bench, self.condition, (Dc("VIN", 0, vdd, vdd / 200),))
+    def _prepare_cycle(self, load_farads: float) -> Simulation:
+        vin = parts.vsource(0, transient=parts.pulse(0, self.condition.vdd, ...))
+        return Simulation(
+            bench=self._bench(vin, load_farads),
+            condition=self.condition,
+            analyses=(Tran(1e-12, _CYCLE_S, max_step_s=5e-12),),
+        )
 
-    @measurement(prepare=_prepare_transfer_curve)
-    def transfer_curve(self, data: MeasurementData) -> TransferCurve:
+    @measurement(prepare=_prepare_cycle, result=dimension("s"))
+    def propagation_delay(self, data: MeasurementData, load_farads: float) -> Quantity:
         result = data.sessions[0][0]
-        # Existing pure waveform analysis returns TransferCurve.
+        # The mean of the rising and falling delays at half the supply.
         ...
+        return Quantity(value=delay, unit="s")
 ```
+
+`result` declares what the reader returns, `dimension("s")` for a `Quantity` of
+a time, or a message class of the block's proto, which each reading of the
+result checks
+([Declared bench measurements](simulations.md#bench-preparation-and-reading)).
 
 Use `Netlist(kind=circuit_pb2.Module.TESTBENCH)` for ideal parts, with
 `add(name, part, **nets)` or `place(name, part, mapping)`. Finish with

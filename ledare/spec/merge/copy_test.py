@@ -36,6 +36,7 @@ from ledare.spec.bench import (
     MeasurementData,
     Simulation,
     Step,
+    dimension,
     measurement,
     use,
 )
@@ -81,7 +82,7 @@ class _Source(Bench):
             netlist.build("test", [ground(GROUND)]), self.condition, (Op(),)
         )
 
-    @measurement(prepare=_request)
+    @measurement(prepare=_request, result=dimension("V"))
     def value(self, data: MeasurementData) -> Quantity:
         return Quantity(value=data.sessions[0][0].scalar_v("value"), unit="V")
 
@@ -93,7 +94,9 @@ class _Source(Bench):
 
     # Done in the second stage, so that the first stage's plan has an
     # invocation that isn't complete, and the second's none.
-    @measurement(prepare=_start, advance=_advance, max_stages=_STAGES)
+    @measurement(
+        prepare=_start, advance=_advance, max_stages=_STAGES, result=dimension("V")
+    )
     def adaptive(self, data: MeasurementData) -> Quantity:
         return Quantity(value=data.state_as(measurement_pb2.NamedValue).value, unit="V")
 

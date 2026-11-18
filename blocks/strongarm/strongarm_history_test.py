@@ -39,7 +39,7 @@ from ledare.signoff import report_files
 from ledare.signoff.lvs import lvs_report_pb2
 from ledare.sim.simulator import IntegrationMethod, Result
 from ledare.spec import preparation, preparation_pb2, runner
-from ledare.spec.bench import MeasurementData, Simulation, measurement, use
+from ledare.spec.bench import UNDECLARED, MeasurementData, Simulation, measurement, use
 from ledare.spec.conditions import Condition
 from tools.python import sharded_unittest
 
@@ -62,7 +62,7 @@ class _CaptureBench(StrongArmBench):
             probes=tuple(f"DUT.{net}" for net in _ROOTS),
         )
 
-    @measurement(prepare=capture_request)
+    @measurement(prepare=capture_request, result=UNDECLARED)
     def capture(
         self, data: MeasurementData, differences: Sequence[float], common_mode: float
     ) -> Result:

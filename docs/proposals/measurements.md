@@ -2,7 +2,10 @@
 
 Status: accepted, from the user's direction and decisions of 2026-11-18 (the
 user's decisions, at the end). Step 1, the quantity crate's expression evaluator
-and type checker, is in progress; nothing else is built.
+and type checker, is in progress. Step 2 is begun: a measurement declares its
+result's type, `result=`, which every reading checks; the OTA's, the voltage
+divider's, the blocks' single quantities and Ledare's fixtures' declare theirs,
+43 of 75, and the rest declare `result=UNDECLARED` until they are converted.
 
 ## Why
 
@@ -640,6 +643,10 @@ requests and rerun simulations (the user's decision of 2026-11-18).
    - The framework checks each result against its declared type when it reads it
      (`Catalog.read`): its message type, and every quantity's dimension, through
      `quantity.check`.
+
+   - Until every result is converted, a measurement not yet converted declares
+     `result=UNDECLARED`, which nothing checks, so that what remains is listed
+     in the benches' source; the step's last MR removes it.
 
    Done when every `@measurement` in `blocks` and in Ledare's fixtures declares
    its result, the runner checks them, no dataclass result is left, and every

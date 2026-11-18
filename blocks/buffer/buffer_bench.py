@@ -13,7 +13,14 @@ from ledare.quantity.quantity import Quantity
 from ledare.schematic import parts
 from ledare.schematic.schematic import GROUND, Block, Netlist, ground
 from ledare.sim.simulator import Dc, Result, Tran
-from ledare.spec.bench import Bench, MeasurementData, Simulation, measurement
+from ledare.spec.bench import (
+    UNDECLARED,
+    Bench,
+    MeasurementData,
+    Simulation,
+    dimension,
+    measurement,
+)
 from ledare.spec.conditions import Condition
 
 # The transient of a cycle of the input: it rises at 1 ns and falls at 5 ns,
@@ -70,7 +77,7 @@ class BufferBench(Bench):
             analyses=(Dc("VIN", 0, vdd, vdd / 400),),
         )
 
-    @measurement(prepare=_prepare_transfer_curve)
+    @measurement(prepare=_prepare_transfer_curve, result=UNDECLARED)
     def transfer_curve(self, data: MeasurementData) -> TransferCurve:
         vdd = self.condition.vdd
         result = data.sessions[0][0]
@@ -135,13 +142,13 @@ class BufferBench(Bench):
             analyses=(Tran(1e-12, _CYCLE_S, max_step_s=5e-12),),
         )
 
-    @measurement(prepare=_prepare_cycle)
+    @measurement(prepare=_prepare_cycle, result=UNDECLARED)
     def _cycle(self, data: MeasurementData, load_farads: float) -> Result:
         """A transient over one cycle of the input, which rises at 1 ns and
         falls at 5 ns, driving a capacitive load."""
         return data.sessions[0][0]
 
-    @measurement(prepare=_prepare_cycle)
+    @measurement(prepare=_prepare_cycle, result=dimension("J"))
     def energy_per_cycle(self, data: MeasurementData, load_farads: float) -> Quantity:
         """The energy that a cycle of the input, a rising and a falling
         edge, takes from the supply, in joules, driving a capacitive load:
@@ -156,7 +163,7 @@ class BufferBench(Bench):
         charge = analysis.integral(result.x, -np.real(result.i("VDD")), 0, _CYCLE_S)
         return Quantity(value=self.condition.vdd * charge, unit="J")
 
-    @measurement(prepare=_prepare_cycle)
+    @measurement(prepare=_prepare_cycle, result=UNDECLARED)
     def delays(self, data: MeasurementData, load_farads: float) -> Delays:
         """The propagation delays driving a capacitive load."""
         vdd = self.condition.vdd

@@ -28,6 +28,7 @@ from ledare.spec.bench import (
     MeasurementData,
     Simulation,
     Step,
+    dimension,
     measurement,
     use,
 )
@@ -109,7 +110,7 @@ class ExampleBench(Bench):
             netlist.build("test", [ground(GROUND)]), self.condition, (Op(),)
         )
 
-    @measurement(prepare=_request)
+    @measurement(prepare=_request, result=dimension("V"))
     def value(self, data: MeasurementData, scale: float = 1.0) -> Quantity:
         return Quantity(value=data.sessions[0][0].scalar_v("value"), unit="V")
 
@@ -121,7 +122,7 @@ class _ScaledBench(ExampleBench):
     def _scaled_request(self, scale: float = 1.0) -> Simulation:
         return self._request(scale)
 
-    @measurement(prepare=_scaled_request)
+    @measurement(prepare=_scaled_request, result=dimension("V"))
     def scaled(self, data: MeasurementData, scale: float = 1.0) -> Quantity:
         return Quantity(value=scale * data.sessions[0][0].scalar_v("value"), unit="V")
 
@@ -132,9 +133,20 @@ class _UnreadableBench(ExampleBench):
     def _unreadable_request(self) -> Simulation:
         return self._request()
 
-    @measurement(prepare=_unreadable_request)
+    @measurement(prepare=_unreadable_request, result=dimension("V"))
     def unreadable(self, data: MeasurementData) -> Quantity:
         raise ValueError("unreadable")
+
+
+class _MisdeclaredBench(ExampleBench):
+    """An ExampleBench whose reader gives volts where it declares amperes."""
+
+    def _misdeclared_request(self) -> Simulation:
+        return self._request()
+
+    @measurement(prepare=_misdeclared_request, result=dimension("A"))
+    def misdeclared(self, data: MeasurementData) -> Quantity:
+        return Quantity(value=data.sessions[0][0].scalar_v("value"), unit="V")
 
 
 class _GivenBench(ExampleBench):
@@ -167,7 +179,7 @@ class AdaptiveBench(ExampleBench):
             (self._request(),), measurement_pb2.NamedValue(value=state.value + 1)
         )
 
-    @measurement(prepare=_start, advance=_advance, max_stages=3)
+    @measurement(prepare=_start, advance=_advance, max_stages=3, result=dimension("V"))
     def adaptive(self, data: MeasurementData) -> Quantity:
         return Quantity(value=data.state_as(measurement_pb2.NamedValue).value, unit="V")
 
@@ -199,7 +211,7 @@ class SameDeckBench(ExampleBench):
             return Done(state=measurement_pb2.NamedValue(value=1))
         return Step((self._simulation(True),), measurement_pb2.NamedValue(value=1))
 
-    @measurement(prepare=_start, advance=_advance, max_stages=2)
+    @measurement(prepare=_start, advance=_advance, max_stages=2, result=dimension("V"))
     def twice(self, data: MeasurementData) -> Quantity:
         return Quantity(value=data.state_as(measurement_pb2.NamedValue).value, unit="V")
 
@@ -466,6 +478,49 @@ class PreparationTest(unittest.TestCase):
         self.assertEqual(
             [getattr(entry.bench, "_prepared", {}) for entry in run.catalog.entries],
             [{}],
+        )
+
+    def test_a_result_that_isnt_what_it_declares_fails_its_test_before_it_runs(
+        self,
+    ) -> None:
+        """A result that isn't what its measurement declares is refused as
+        it is read, as a reader that raises is: the test's error at that
+        condition, naming the bench and the measurement, which records
+        nothing."""
+        ran: list[Condition] = []
+
+        class Misdeclared(
+            Spec[NoParameters, NoRequirements],
+            no_operating_point="a fixture of preparation, whose bench is a source",
+            no_activity="a fixture of preparation, whose bench is a source",
+        ):
+            def _bench(self, condition: Condition) -> _MisdeclaredBench:
+                return _MisdeclaredBench(condition)
+
+            @spec(value=(_bench, _MisdeclaredBench.misdeclared.call()))
+            def test_misdeclared(self, condition: Condition, value: Quantity) -> None:
+                ran.append(condition)
+                expect(value, "value").within(_volts(1), _volts(0))
+
+        instance = Misdeclared(_block(), self.pdk, NoParameters())
+        catalog = prep.Catalog(instance, estimated=())
+        plan = prep.plan_stage(catalog, None, prep.Results(), self.root / "requests", 1)
+        run = SpecRun(
+            instance,
+            spec_report_pb2.SpecReport(),
+            plan,
+            self._results(plan, self.root / "requests", "results"),
+            estimated=(),
+            stressed=(),
+        )
+        report = run.run_test("test_misdeclared")
+        self.assertEqual(ran, [])
+        self.assertEqual(list(report.measurements), [])
+        (error,) = report.errors
+        self.assertIn(
+            'ResultError: _MisdeclaredBench.misdeclared: "V" is no unit of '
+            'dimension "A"',
+            error.message,
         )
 
     def test_local_preparation_keeps_the_sweeps_parallel_worker_budget(self) -> None:

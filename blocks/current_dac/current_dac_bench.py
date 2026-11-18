@@ -23,7 +23,13 @@ from ledare.quantity.quantity import Quantity, value_in
 from ledare.schematic import parts
 from ledare.schematic.schematic import GROUND, Block, Netlist, ground
 from ledare.sim.simulator import IntegrationMethod, Op, Tran
-from ledare.spec.bench import Bench, MeasurementData, Simulation, measurement
+from ledare.spec.bench import (
+    UNDECLARED,
+    Bench,
+    MeasurementData,
+    Simulation,
+    measurement,
+)
 from ledare.spec.conditions import Condition
 
 _CONTROLS = (("a", "an"), ("b", "bn"), ("c", "cn"))
@@ -408,7 +414,7 @@ class CurrentDacBench(Bench):
             analyses=[Op()],
         )
 
-    @measurement(prepare=_prepare_operating_point)
+    @measurement(prepare=_prepare_operating_point, result=UNDECLARED)
     def operating_point(
         self,
         data: MeasurementData,
@@ -448,7 +454,7 @@ class CurrentDacBench(Bench):
             for code in range(_CODES)
         )
 
-    @measurement(prepare=_prepare_transfer)
+    @measurement(prepare=_prepare_transfer, result=UNDECLARED)
     def transfer(
         self,
         data: MeasurementData,
@@ -553,7 +559,7 @@ class CurrentDacBench(Bench):
             ),
         )
 
-    @measurement(prepare=_prepare_transition)
+    @measurement(prepare=_prepare_transition, result=UNDECLARED)
     def transition(
         self,
         data: MeasurementData,

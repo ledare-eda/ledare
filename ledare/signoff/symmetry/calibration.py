@@ -26,6 +26,7 @@ from ledare.sim.mismatch import Estimated
 from ledare.sim.simulator import Op
 from ledare.spec import preparation
 from ledare.spec.bench import (
+    UNDECLARED,
     Bench,
     Done,
     MeasurementData,
@@ -440,7 +441,7 @@ class _CalibrationBench(Bench):
             )
         )
 
-    @measurement(prepare=_start, advance=_advance, max_stages=3)
+    @measurement(prepare=_start, advance=_advance, max_stages=3, result=UNDECLARED)
     def calibrated(self, data: MeasurementData) -> Calibrated:
         state = data.state_as(calibration_pb2.CalibrationState)
         return collect(state.plan, [state.batch], self.pdk, self.package, self.spice)

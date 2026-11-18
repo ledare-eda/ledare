@@ -7,7 +7,7 @@ from ledare.quantity.quantity import Quantity
 from ledare.schematic import parts
 from ledare.schematic.schematic import GROUND, Block, Netlist, ground
 from ledare.sim.simulator import Op
-from ledare.spec.bench import Bench, MeasurementData, Simulation, measurement
+from ledare.spec.bench import Bench, MeasurementData, Simulation, dimension, measurement
 from ledare.spec.conditions import Condition
 
 
@@ -35,7 +35,7 @@ class CurrentMirrorBench(Bench):
             analyses=(Op(),),
         )
 
-    @measurement(prepare=_prepare_output_current)
+    @measurement(prepare=_prepare_output_current, result=dimension("A"))
     def output_current(
         self, data: MeasurementData, input_current: float, output_voltage: float
     ) -> Quantity:
@@ -47,7 +47,7 @@ class CurrentMirrorBench(Bench):
         # current out of p.
         return Quantity(value=-result.scalar_i("VOUT"), unit="A")
 
-    @measurement(prepare=_prepare_output_current)
+    @measurement(prepare=_prepare_output_current, result=dimension("A/A"))
     def current_ratio(
         self, data: MeasurementData, input_current: float, output_voltage: float
     ) -> Quantity:

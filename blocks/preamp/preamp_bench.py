@@ -23,7 +23,14 @@ from ledare.quantity.quantity import Quantity
 from ledare.schematic import parts
 from ledare.schematic.schematic import GROUND, Block, Netlist, ground
 from ledare.sim.simulator import Ac, Dc, Op, Result, Tran
-from ledare.spec.bench import Bench, MeasurementData, Simulation, measurement
+from ledare.spec.bench import (
+    UNDECLARED,
+    Bench,
+    MeasurementData,
+    Simulation,
+    dimension,
+    measurement,
+)
 from ledare.spec.conditions import Condition
 
 # The AC analysis: from far below the outputs' pole to far above it.
@@ -85,7 +92,7 @@ class PreampBench(Bench):
             analyses=[Op(), Ac(_AC_START_HZ, _AC_STOP_HZ, 20), self._sweep()],
         )
 
-    @measurement(prepare=_prepare_measure)
+    @measurement(prepare=_prepare_measure, result=UNDECLARED)
     def measure(self, data: MeasurementData) -> Measurements:
         """The operating point, the differential frequency response and the
         offset, in one simulation."""
@@ -110,7 +117,7 @@ class PreampBench(Bench):
             bench=self.testbench(), condition=self.condition, analyses=[self._sweep()]
         )
 
-    @measurement(prepare=_prepare_offset)
+    @measurement(prepare=_prepare_offset, result=dimension("V"))
     def offset(self, data: MeasurementData) -> Quantity:
         """The input-referred offset, from the sweep alone: for Monte Carlo
         samples, which need nothing else."""
@@ -139,7 +146,7 @@ class PreampBench(Bench):
             ),
         )
 
-    @measurement(prepare=_prepare_recovery)
+    @measurement(prepare=_prepare_recovery, result=dimension("V"))
     def recovery(
         self, data: MeasurementData, period_s: float, large: float, small: float
     ) -> Quantity:

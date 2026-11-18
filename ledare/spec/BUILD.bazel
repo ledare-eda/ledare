@@ -60,6 +60,17 @@ py_library(
     ],
 )
 
+py_test(
+    name = "bench_test",
+    size = "small",
+    srcs = ["bench_test.py"],
+    deps = [
+        ":measurement_py_pb2",
+        ":spec",
+        "//ledare/quantity",
+    ],
+)
+
 # The quantiles that bound a Monte Carlo statistic (quantiles.py).
 py_library(
     name = "quantiles",

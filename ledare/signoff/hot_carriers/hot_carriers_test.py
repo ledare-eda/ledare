@@ -46,7 +46,14 @@ from ledare.signoff.symmetry import operating_point
 from ledare.sim import rawfile
 from ledare.sim.simulator import Result, Tran
 from ledare.spec import preparation
-from ledare.spec.bench import Bench, MeasurementData, Simulation, measurement, use
+from ledare.spec.bench import (
+    UNDECLARED,
+    Bench,
+    MeasurementData,
+    Simulation,
+    measurement,
+    use,
+)
 from ledare.spec.conditions import Condition
 from ledare.spec.spec import Spec, activities
 
@@ -718,7 +725,7 @@ class _Both(Bench):
             (built.transient,),
         )
 
-    @measurement(prepare=_prepare)
+    @measurement(prepare=_prepare, result=UNDECLARED)
     def both(self, data: MeasurementData) -> tuple[Channels, dict[str, Any]]:
         built = self._built()
         result = data.sessions[0][0]

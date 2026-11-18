@@ -37,7 +37,7 @@ from ledare.quantity.quantity import Quantity
 from ledare.schematic import parts
 from ledare.schematic.schematic import GROUND, Block, Netlist, ground
 from ledare.sim.simulator import Ac, Dc, Op
-from ledare.spec.bench import Bench, MeasurementData, Simulation, measurement
+from ledare.spec.bench import Bench, MeasurementData, Simulation, dimension, measurement
 from ledare.spec.conditions import Condition
 
 # The follower's feedback: it resonates, at 1 / (2 pi sqrt(LF CF)), far
@@ -109,7 +109,7 @@ class OtaBench(Bench):
             bench=self.follower_testbench(), condition=self.condition, analyses=(Op(),)
         )
 
-    @measurement(prepare=_prepare_operating_point)
+    @measurement(prepare=_prepare_operating_point, result=dimension("V"))
     def offset(self, data: MeasurementData) -> Quantity:
         """The follower's input-referred offset: v(inp) - v(out), the
         differential input the OTA needs to hold its output at the input's
@@ -129,7 +129,7 @@ class OtaBench(Bench):
         )
         return self._prepare_operating_point(), nominal._prepare_operating_point()
 
-    @measurement(prepare=_prepare_systematic_drift)
+    @measurement(prepare=_prepare_systematic_drift, result=dimension("V"))
     def systematic_drift(
         self, data: MeasurementData, nominal_common_mode: float
     ) -> Quantity:
@@ -143,7 +143,7 @@ class OtaBench(Bench):
         )
         return Quantity(value=offset - absorbed, unit="V")
 
-    @measurement(prepare=_prepare_operating_point)
+    @measurement(prepare=_prepare_operating_point, result=dimension("A"))
     def supply_current(self, data: MeasurementData) -> Quantity:
         """The follower's current from the supply, including the bias
         current, from the operating point that `offset` reads."""
@@ -158,7 +158,7 @@ class OtaBench(Bench):
             analyses=(Ac(_AC_START_HZ, _AC_STOP_HZ, 20),),
         )
 
-    @measurement(prepare=_prepare_dc_gain)
+    @measurement(prepare=_prepare_dc_gain, result=dimension("V/V"))
     def dc_gain(self, data: MeasurementData) -> Quantity:
         """The follower's open-loop gain from inp to out at the lowest
         frequency, its magnitude, a ratio of voltages, from an AC analysis
@@ -190,7 +190,7 @@ class OtaBench(Bench):
             analyses=[Op(), Ac(_AC_START_HZ, _AC_STOP_HZ, 20)],
         )
 
-    @measurement(prepare=_prepare_loop)
+    @measurement(prepare=_prepare_loop, result=Loop)
     def loop(self, data: MeasurementData) -> Loop:
         """The loop gain of the OTA as the unity-gain follower it is in use,
         `inn` joined to `out`, so that what `inn` adds to the output's load
@@ -232,7 +232,7 @@ class OtaBench(Bench):
             ),
         )
 
-    @measurement(prepare=_prepare_transfer_curve)
+    @measurement(prepare=_prepare_transfer_curve, result=TransferCurve)
     def transfer_curve(
         self, data: MeasurementData, span: float, step: float
     ) -> TransferCurve:

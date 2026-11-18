@@ -32,7 +32,14 @@ from ledare.quantity.quantity import Quantity
 from ledare.schematic import parts
 from ledare.schematic.schematic import GROUND, Block, Netlist, ground
 from ledare.sim.simulator import Ac, Op, Tran
-from ledare.spec.bench import Bench, MeasurementData, Simulation, measurement
+from ledare.spec.bench import (
+    UNDECLARED,
+    Bench,
+    MeasurementData,
+    Simulation,
+    dimension,
+    measurement,
+)
 from ledare.spec.conditions import Condition
 
 # The follower's feedback: it resonates, at 1 / (2 pi sqrt(LF CF)), far
@@ -125,7 +132,7 @@ class FoldedCascodeBench(Bench):
             analyses=[Op(), Ac(_AC_START_HZ, _AC_STOP_HZ, 20)],
         )
 
-    @measurement(prepare=_prepare_open_loop)
+    @measurement(prepare=_prepare_open_loop, result=UNDECLARED)
     def open_loop(self, data: MeasurementData, output_level: float) -> OpenLoop:
         """The operating point and open-loop frequency response with the
         output held at `output_level`, in one simulation."""
@@ -157,7 +164,7 @@ class FoldedCascodeBench(Bench):
             analyses=(Op(),),
         )
 
-    @measurement(prepare=_prepare_offset)
+    @measurement(prepare=_prepare_offset, result=dimension("V"))
     def offset(self, data: MeasurementData, output_level: float) -> Quantity:
         """The input-referred offset with the output held at
         `output_level`, from the operating point alone: for Monte Carlo
@@ -199,7 +206,7 @@ class FoldedCascodeBench(Bench):
             analyses=(Tran(step, stop, max_step_s=step),),
         )
 
-    @measurement(prepare=_prepare_settling)
+    @measurement(prepare=_prepare_settling, result=UNDECLARED)
     def settling(
         self,
         data: MeasurementData,
