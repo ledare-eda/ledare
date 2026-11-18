@@ -262,6 +262,22 @@ class CheckTest(unittest.TestCase):
         ):
             quantity.check(quantity_test_pb2.LevelDimension(), "level.txtpb")
 
+    def test_holds_a_quantity_alone_to_a_dimension(self) -> None:
+        """`check_quantity`, which a measurement's declared result reads:
+        a quantity, not a message's field, as `check` holds each."""
+        quantity.check_quantity(quantity_pb2.Quantity(value=40, unit="dB"), "V/V", "x")
+        quantity.check_quantity(quantity_pb2.Quantity(value=1, unit="LSB"), "any", "x")
+        with self.assertRaisesRegex(
+            quantity.QuantityError, r'^gain: "A" is no unit of dimension "V/V"'
+        ):
+            quantity.check_quantity(
+                quantity_pb2.Quantity(value=1, unit="A"), "V/V", "gain"
+            )
+        with self.assertRaisesRegex(
+            quantity.QuantityError, r"^gain is a quantity without its value$"
+        ):
+            quantity.check_quantity(quantity_pb2.Quantity(unit="V/V"), "V/V", "gain")
+
 
 class OverrideTest(unittest.TestCase):
     """A quantity merges whole: an override that gives its value without

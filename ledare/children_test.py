@@ -34,7 +34,7 @@ from ledare.schematic.schematic import (
     supply,
 )
 from ledare.sim.simulator import Tran
-from ledare.spec.bench import Bench, MeasurementData, Simulation, measurement
+from ledare.spec.bench import Bench, MeasurementData, Simulation, dimension, measurement
 from ledare.spec.conditions import Condition
 from ledare.spec.spec import Activity, Spec, activity, operating_point, spec
 from ledare.units_pb2 import Length
@@ -301,7 +301,7 @@ class _ParentBench(Bench):
             analyses=(),
         )
 
-    @measurement(prepare=_prepare)
+    @measurement(prepare=_prepare, result=dimension("V"))
     def value(self, data: MeasurementData) -> Quantity:
         raise AssertionError("the children test simulates nothing")
 

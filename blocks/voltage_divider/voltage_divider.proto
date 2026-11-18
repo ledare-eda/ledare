@@ -88,3 +88,14 @@ message VoltageDividerRequirements {
   // process whose descriptor gives electromigration limits.
   ledare.Lifetime lifetime = 4;
 }
+
+// What the bench's `measure` gives: the divider across the supply, its
+// output unloaded.
+message DividerMeasurement {
+  // The output's voltage over the input's.
+  ledare.Quantity ratio = 1 [(ledare.dimension) = "1"];
+  // The resistance between the input and ground.
+  ledare.Quantity total_resistance = 2 [(ledare.dimension) = "ohm"];
+  // The current that the divider draws from its input.
+  ledare.Quantity current = 3 [(ledare.dimension) = "A"];
+}

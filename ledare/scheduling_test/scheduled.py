@@ -17,7 +17,7 @@ from ledare.schematic.schematic import (
     out,
 )
 from ledare.sim.simulator import Op
-from ledare.spec.bench import Bench, MeasurementData, Simulation, measurement
+from ledare.spec.bench import Bench, MeasurementData, Simulation, dimension, measurement
 from ledare.spec.conditions import Condition, temperatures
 from ledare.spec.spec import (
     Gradients,
@@ -54,7 +54,7 @@ class ScheduledBench(Bench):
             (Op(),),
         )
 
-    @measurement(prepare=_prepare_value)
+    @measurement(prepare=_prepare_value, result=dimension("V"))
     def value(self, data: MeasurementData) -> Quantity:
         return Quantity(value=data.sessions[0][0].scalar_v("value"), unit="V")
 

@@ -31,11 +31,13 @@ from ledare.schematic import parts
 from ledare.schematic.schematic import GROUND, Block, Netlist, ground
 from ledare.sim.simulator import Result, Tran
 from ledare.spec.bench import (
+    UNDECLARED,
     Bench,
     Done,
     MeasurementData,
     Simulation,
     Step,
+    dimension,
     measurement,
 )
 from ledare.spec.conditions import Condition
@@ -220,14 +222,14 @@ class DoubleTailBench(Bench):
         netlist.add("CLN", parts.capacitor(self.load), a="outn", b=GROUND)
         return netlist.build("testbench", [ground(GROUND)])
 
-    @measurement(prepare=_prepare_cycles)
+    @measurement(prepare=_prepare_cycles, result=UNDECLARED)
     def _simulate(
         self, data: MeasurementData, differences: Sequence[float], common_mode: float
     ) -> tuple[Result, list[float]]:
         rising = [self.period / 2 + k * self.period for k in range(len(differences))]
         return data.sessions[0][0], rising
 
-    @measurement(prepare=_prepare_cycles)
+    @measurement(prepare=_prepare_cycles, result=UNDECLARED)
     def cycles(
         self, data: MeasurementData, differences: Sequence[float], common_mode: float
     ) -> list[Cycle]:
@@ -314,7 +316,7 @@ class DoubleTailBench(Bench):
         differences = [float(d) for d in np.linspace(-span, span, steps)]
         return self._prepare_cycles(differences, common_mode)
 
-    @measurement(prepare=_prepare_offset)
+    @measurement(prepare=_prepare_offset, result=dimension("V"))
     def offset(
         self, data: MeasurementData, common_mode: float, span: float, steps: int
     ) -> Quantity:
@@ -371,6 +373,7 @@ class DoubleTailBench(Bench):
         prepare=_start_regeneration,
         advance=_advance_regeneration,
         max_stages=1 + _CENTRINGS,
+        result=dimension("V"),
     )
     def regeneration_offset(
         self, data: MeasurementData, common_mode: float

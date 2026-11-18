@@ -47,6 +47,7 @@ from ledare.signoff.symmetry import operating_point
 from ledare.sim.simulator import Op
 from ledare.spec import preparation
 from ledare.spec.bench import (
+    UNDECLARED,
     Bench,
     BenchUse,
     Done,
@@ -408,7 +409,7 @@ class _DcTerminals(Bench):
             done.voltages[device].volts.update(terminals)
         return Done(state=done)
 
-    @measurement(prepare=_start, advance=_advance, max_stages=2)
+    @measurement(prepare=_start, advance=_advance, max_stages=2, result=UNDECLARED)
     def terminals(self, data: MeasurementData, state: str) -> Terminals:
         done = data.state_as(DcTerminalsState)
         return Terminals(
@@ -455,7 +456,7 @@ class _ActivityTerminals(Bench):
             (built.transient,),
         )
 
-    @measurement(prepare=_prepare)
+    @measurement(prepare=_prepare, result=UNDECLARED)
     def terminals(self, data: MeasurementData, name: str) -> ActivityTerminals:
         """Each device's current into each terminal, and each terminal's
         voltage, over the period that the activity's transient ends with."""

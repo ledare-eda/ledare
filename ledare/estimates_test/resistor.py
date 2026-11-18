@@ -24,7 +24,7 @@ from ledare.schematic.schematic import (
     inout,
 )
 from ledare.sim.simulator import Op
-from ledare.spec.bench import Bench, MeasurementData, Simulation, measurement
+from ledare.spec.bench import Bench, MeasurementData, Simulation, dimension, measurement
 from ledare.spec.conditions import Condition
 from ledare.spec.spec import MonteCarlo, Samples, Spec, expect, sigma, spec
 
@@ -58,7 +58,7 @@ class ResistorBench(Bench):
             netlist.build("resistance", [ground(GROUND)]), self.condition, (Op(),)
         )
 
-    @measurement(prepare=_prepare_resistance)
+    @measurement(prepare=_prepare_resistance, result=dimension("ohm"))
     def resistance(self, data: MeasurementData) -> Quantity:
         """At 1 V, in ohms."""
         return Quantity(value=1.0 / abs(data.sessions[0][0].scalar_i("VA")), unit="ohm")

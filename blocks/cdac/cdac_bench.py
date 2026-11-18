@@ -22,7 +22,13 @@ from ledare.quantity.quantity import Quantity, value_in
 from ledare.schematic import parts
 from ledare.schematic.schematic import GROUND, Block, Netlist, ground
 from ledare.sim.simulator import Ac
-from ledare.spec.bench import Bench, MeasurementData, Simulation, measurement
+from ledare.spec.bench import (
+    UNDECLARED,
+    Bench,
+    MeasurementData,
+    Simulation,
+    measurement,
+)
 from ledare.spec.conditions import Condition
 
 # Far below where the plates' series resistance matters.
@@ -116,7 +122,7 @@ class CdacBench(Bench):
             analyses=[Ac(_FREQUENCY_HZ, _FREQUENCY_HZ, 1)],
         )
 
-    @measurement(prepare=_prepare_weights)
+    @measurement(prepare=_prepare_weights, result=UNDECLARED)
     def weights(self, data: MeasurementData) -> Weights:
         """The bits' weights, from the currents into the bottom plates with
         the top plate driven."""

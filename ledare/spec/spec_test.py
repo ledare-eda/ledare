@@ -43,7 +43,7 @@ from ledare.spec import (
     runner,
     spec_report_pb2,
 )
-from ledare.spec.bench import Bench, MeasurementData, Simulation, measurement
+from ledare.spec.bench import Bench, MeasurementData, Simulation, dimension, measurement
 from ledare.spec.conditions import (
     SUPPLY_CLASS,
     Condition,
@@ -2040,7 +2040,7 @@ class _Bench(Bench):
     def _request(self) -> Simulation:
         raise AssertionError("prepared a measurement that only a declaration names")
 
-    @measurement(prepare=_request)
+    @measurement(prepare=_request, result=dimension("V"))
     def value(self, data: MeasurementData) -> Quantity:
         raise AssertionError("read a measurement that only a declaration names")
 

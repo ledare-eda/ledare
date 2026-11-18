@@ -2,8 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-
+from blocks.voltage_divider.voltage_divider_pb2 import DividerMeasurement
 from ledare.circuit import circuit_pb2
 from ledare.quantity.quantity import Quantity
 from ledare.schematic import parts
@@ -11,15 +10,6 @@ from ledare.schematic.schematic import GROUND, Block, Netlist, ground
 from ledare.sim.simulator import Op
 from ledare.spec.bench import Bench, MeasurementData, Simulation, measurement
 from ledare.spec.conditions import Condition
-
-
-@dataclass(frozen=True)
-class DividerMeasurement:
-    ratio: Quantity
-    # Resistance between the input and ground, in ohms.
-    total_resistance: Quantity
-    # The current that the divider draws from its input, in amperes.
-    current: Quantity
 
 
 class VoltageDividerBench(Bench):
@@ -40,7 +30,7 @@ class VoltageDividerBench(Bench):
             bench=self.testbench(), condition=self.condition, analyses=(Op(),)
         )
 
-    @measurement(prepare=_prepare_measure)
+    @measurement(prepare=_prepare_measure, result=DividerMeasurement)
     def measure(self, data: MeasurementData) -> DividerMeasurement:
         vin = self.condition.vdd
         result = data.sessions[0][0]

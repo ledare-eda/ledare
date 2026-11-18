@@ -1,14 +1,38 @@
-"""Typed declarations and readers for framework-prepared bench measurements."""
+"""Typed declarations and readers for framework-prepared bench measurements.
+
+A measurement declares the type of its result, `@measurement(prepare=...,
+result=...)`: a message class of its block's proto, whose quantities state
+their dimensions as every proto's do, or `dimension("V")`, a `Quantity` of
+that dimension. Every reading of a result checks it against that
+declaration (`MeasurementCall.read`), so that a figure of another dimension
+fails as its result is read, naming the bench and the measurement, rather
+than at `expect` (decisions/specs.md, "A measurement gives its figures
+as quantities, ..."). A measurement whose result isn't yet a message or a
+quantity, a dataclass, a list or a helper's waveforms, says so with
+`result=UNDECLARED`, which step 2 of proposals/measurements.md removes."""
 
 from __future__ import annotations
 
+import enum
 import inspect
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from typing import Any, Concatenate, Generic, ParamSpec, TypeVar, cast, overload
+from typing import (
+    Any,
+    Concatenate,
+    Generic,
+    Literal,
+    ParamSpec,
+    TypeAlias,
+    TypeVar,
+    cast,
+    overload,
+)
 
 from google.protobuf.message import Message
 
+from ledare.quantity import quantity
+from ledare.quantity.quantity import Quantity
 from ledare.schematic.schematic import Block
 from ledare.sim import session_pb2
 from ledare.sim.simulator import Analysis, Lowered, Result
@@ -18,6 +42,103 @@ B = TypeVar("B", bound="Bench")
 P = ParamSpec("P")
 T = TypeVar("T")
 M = TypeVar("M", bound=Message)
+
+
+class ResultError(ValueError):
+    """A measurement's result that isn't what the measurement declares."""
+
+
+@dataclass(frozen=True)
+class Dimension:
+    """The declared result of a measurement that gives one figure: a
+    `Quantity` whose unit is of the dimension of `unit`, as a proto's
+    Quantity field states one, `[(ledare.dimension) = "V"]`. Made by
+    `dimension`."""
+
+    unit: str
+
+    def __post_init__(self) -> None:
+        # A level, "dB", is no dimension: a gain in dB is of "V/V"'s.
+        quantity.check_dimension(self.unit)
+
+
+def dimension(unit: str) -> Dimension:
+    """A measurement's result that is a `Quantity` of `unit`'s dimension, in
+    any unit of it: `dimension("V")` takes 1.2 V and 300 mV, and
+    `dimension("V/V")` a gain in V/V or in dB. Raises QuantityError for a
+    unit that a proto's field couldn't state as its dimension, as a level;
+    "any" takes a quantity of any unit."""
+    return Dimension(unit)
+
+
+class Undeclared(enum.Enum):
+    """`UNDECLARED`'s type."""
+
+    UNDECLARED = "undeclared"
+
+
+# The declared result of a measurement whose result is neither a message nor
+# a quantity yet, a dataclass, a list or a dict of them, or a helper's
+# waveforms, which nothing checks: step 2 of proposals/measurements.md makes
+# each a message, or a helper a function, and then removes it.
+UNDECLARED = Undeclared.UNDECLARED
+
+# What a measurement declares its result to be: a message class, a quantity
+# of a dimension, or nothing yet.
+ResultType: TypeAlias = type[Message] | Dimension | Literal[Undeclared.UNDECLARED]
+
+
+def _declared(result: object) -> ResultType:
+    """`result`, which `measurement` was given, if it is a declaration of a
+    result; raises TypeError otherwise."""
+    if result is UNDECLARED or isinstance(result, Dimension):
+        return result
+    if isinstance(result, type) and issubclass(result, Message):
+        if result is Quantity:
+            raise TypeError(
+                'a Quantity result declares its dimension: result=dimension("V")'
+            )
+        return result
+    raise TypeError(
+        "a measurement's result is a message class, "
+        f'dimension("V") or UNDECLARED, not {result!r}'
+    )
+
+
+def _check(declared: ResultType, result: object, source: str) -> None:
+    """Raises ResultError, naming `source`, unless `result` is what
+    `declared` states: a message of its class, whose every quantity has
+    its value and its unit, of its field's dimension (`quantity.check`), or
+    a `Quantity` so of a declared dimension."""
+    if declared is UNDECLARED:
+        return
+    try:
+        if isinstance(declared, Dimension):
+            if not isinstance(result, Quantity):
+                raise ResultError(
+                    f"{source} declares a Quantity of dimension "
+                    f"{declared.unit!r}, but gave {_kind(result)}"
+                )
+            quantity.check_quantity(result, declared.unit, source)
+            return
+        if not isinstance(result, Message) or not isinstance(result, declared):
+            descriptor = declared.DESCRIPTOR
+            assert descriptor is not None
+            raise ResultError(
+                f"{source} declares a {descriptor.full_name}, but gave {_kind(result)}"
+            )
+        quantity.check(result, source)
+    except quantity.QuantityError as error:
+        raise ResultError(str(error)) from None
+
+
+def _kind(result: object) -> str:
+    """What `result` is, as an error names it: a message by its full name."""
+    if isinstance(result, Message):
+        descriptor = result.DESCRIPTOR
+        assert descriptor is not None
+        return f"a {descriptor.full_name}"
+    return f"a {type(result).__name__}"
 
 
 class Bench:
@@ -130,14 +251,17 @@ class MeasurementCall(Generic[B, T]):
 
     def read(self, bench: B) -> T:
         """This call's result on `bench`, from the data that its
-        preparation left there; raises if `bench` holds none for it."""
+        preparation left there, checked against the result that its
+        measurement declares; raises if `bench` holds none for it, and
+        ResultError if the result isn't what it declares."""
+        method = self.method()
         data = getattr(bench, "_prepared", {}).get(self.key(bench))
         if data is None:
             raise RuntimeError(
-                f"{type(bench).__name__}.{self.method().__name__} was not declared "
+                f"{type(bench).__name__}.{method.__name__} was not declared "
                 "with these arguments; add its .call(...) to the bench's use(...)"
             )
-        return self.method().read(bench, data, *self.args, **self.kwargs)
+        return method.read(bench, data, *self.args, **self.kwargs)
 
 
 class Measurement(Generic[B, P, T]):
@@ -147,11 +271,13 @@ class Measurement(Generic[B, P, T]):
         prepare: Callable[Concatenate[B, P], Preparation],
         advance: Callable[Concatenate[B, MeasurementData, P], Step | Done] | None,
         max_stages: int,
+        result: ResultType,
     ) -> None:
-        self.read = read
+        self._reader = read
         self.prepare = prepare
         self.advance = advance
         self.max_stages = max_stages
+        self.result = result
         self.__name__ = getattr(read, "__name__", "measurement")
         self.__doc__ = read.__doc__
         self.owner: type[Bench] | None = None
@@ -159,6 +285,18 @@ class Measurement(Generic[B, P, T]):
     def __set_name__(self, owner: type[Bench], name: str) -> None:
         self.owner = owner
         self.__name__ = name
+
+    def read(
+        self, bench: B, data: MeasurementData, *args: P.args, **kwargs: P.kwargs
+    ) -> T:
+        """The reader's result on `bench` from `data`, checked against the
+        result that this measurement declares: every reading, through a call
+        or the reader called directly, as one measurement's reader calls
+        another's, is checked once, here; raises ResultError if the result
+        isn't what it declares."""
+        result = self._reader(bench, data, *args, **kwargs)
+        _check(self.result, result, f"{type(bench).__name__}.{self.__name__}")
+        return result
 
     @overload
     def __get__(self, instance: None, owner: type[B]) -> Measurement[B, P, T]: ...
@@ -181,21 +319,67 @@ class Measurement(Generic[B, P, T]):
         return MeasurementCall[B, T](self, args, kwargs)
 
 
+@overload
 def measurement(
     *,
     prepare: Callable[Concatenate[B, P], Preparation],
+    result: type[M],
     advance: Callable[Concatenate[B, MeasurementData, P], Step | Done] | None = None,
     max_stages: int = 1,
-) -> Callable[[Callable[Concatenate[B, MeasurementData, P], T]], Measurement[B, P, T]]:
+) -> Callable[
+    [Callable[Concatenate[B, MeasurementData, P], M]], Measurement[B, P, M]
+]: ...
+
+
+@overload
+def measurement(
+    *,
+    prepare: Callable[Concatenate[B, P], Preparation],
+    result: Dimension,
+    advance: Callable[Concatenate[B, MeasurementData, P], Step | Done] | None = None,
+    max_stages: int = 1,
+) -> Callable[
+    [Callable[Concatenate[B, MeasurementData, P], Quantity]],
+    Measurement[B, P, Quantity],
+]: ...
+
+
+@overload
+def measurement(
+    *,
+    prepare: Callable[Concatenate[B, P], Preparation],
+    result: Literal[Undeclared.UNDECLARED],
+    advance: Callable[Concatenate[B, MeasurementData, P], Step | Done] | None = None,
+    max_stages: int = 1,
+) -> Callable[
+    [Callable[Concatenate[B, MeasurementData, P], T]], Measurement[B, P, T]
+]: ...
+
+
+def measurement(
+    *,
+    prepare: Callable[Concatenate[B, P], Preparation],
+    result: ResultType,
+    advance: Callable[Concatenate[B, MeasurementData, P], Step | Done] | None = None,
+    max_stages: int = 1,
+) -> Callable[
+    [Callable[Concatenate[B, MeasurementData, P], Any]], Measurement[B, P, Any]
+]:
+    """A bench's method `read(self, data, *args)` as a measurement: `prepare`
+    gives its simulations, or with `advance` the first `Step` of a search
+    of at most `max_stages` stages, and `result` declares what `read`
+    returns, a message class or `dimension(...)`, which every reading
+    checks, or `UNDECLARED`."""
+    declared = _declared(result)
     if type(max_stages) is not int or max_stages < 1:
         raise ValueError("max_stages must be a positive integer")
     if advance is None and max_stages != 1:
         raise ValueError("multiple stages require an advance function")
 
     def decorate(
-        read: Callable[Concatenate[B, MeasurementData, P], T],
-    ) -> Measurement[B, P, T]:
-        return Measurement(read, prepare, advance, max_stages)
+        read: Callable[Concatenate[B, MeasurementData, P], Any],
+    ) -> Measurement[B, P, Any]:
+        return Measurement(read, prepare, advance, max_stages, declared)
 
     return decorate
 

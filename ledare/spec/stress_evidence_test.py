@@ -51,6 +51,7 @@ from ledare.spec.bench import (
     MeasurementData,
     Simulation,
     Step,
+    dimension,
     measurement,
 )
 from ledare.spec.conditions import Condition
@@ -105,7 +106,7 @@ class _InverterBench(Bench):
     def _prepare(self) -> Simulation:
         return self._simulation(self.scale)
 
-    @measurement(prepare=_prepare)
+    @measurement(prepare=_prepare, result=dimension("V"))
     def output(self, data: MeasurementData) -> Quantity:
         return Quantity(value=data.sessions[0][0].scalar_v("y"), unit="V")
 
@@ -122,7 +123,7 @@ class _InverterBench(Bench):
             )
         return Step((self._simulation(None),), measurement_pb2.NamedValue(value=1))
 
-    @measurement(prepare=_first, advance=_advance, max_stages=3)
+    @measurement(prepare=_first, advance=_advance, max_stages=3, result=dimension("V"))
     def staged(self, data: MeasurementData) -> Quantity:
         return Quantity(value=data.state_as(measurement_pb2.NamedValue).value, unit="V")
 

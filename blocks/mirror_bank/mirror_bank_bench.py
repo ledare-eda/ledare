@@ -21,7 +21,13 @@ from ledare.quantity.quantity import Quantity, value_in
 from ledare.schematic import parts
 from ledare.schematic.schematic import GROUND, Block, Netlist, ground
 from ledare.sim.simulator import Dc, Op, Tran
-from ledare.spec.bench import Bench, MeasurementData, Simulation, measurement
+from ledare.spec.bench import (
+    UNDECLARED,
+    Bench,
+    MeasurementData,
+    Simulation,
+    measurement,
+)
 from ledare.spec.conditions import Condition
 
 # The 0 V source that measures each output's current, by output net.
@@ -220,7 +226,7 @@ class MirrorBankBench(Bench):
             analyses=[Op()],
         )
 
-    @measurement(prepare=_prepare_operating_point)
+    @measurement(prepare=_prepare_operating_point, result=UNDECLARED)
     def operating_point(
         self, data: MeasurementData, output_voltage: float
     ) -> OperatingPoint:
@@ -243,7 +249,7 @@ class MirrorBankBench(Bench):
             analyses=[Dc("VOUT", 0.0, max(vdd, stop or vdd), _SWEEP_STEP)],
         )
 
-    @measurement(prepare=_prepare_output_curve)
+    @measurement(prepare=_prepare_output_curve, result=UNDECLARED)
     def output_curve(
         self, data: MeasurementData, stop: float | None = None
     ) -> OutputCurve:
@@ -315,7 +321,7 @@ class MirrorBankBench(Bench):
             ),
         )
 
-    @measurement(prepare=_prepare_output_step)
+    @measurement(prepare=_prepare_output_step, result=UNDECLARED)
     def output_step(
         self,
         data: MeasurementData,

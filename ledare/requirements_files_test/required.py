@@ -23,6 +23,7 @@ from ledare.spec.bench import (
     BenchUse,
     MeasurementData,
     Simulation,
+    dimension,
     measurement,
     use,
 )
@@ -47,7 +48,7 @@ class LevelBench(Bench):
             netlist.build("level", [ground(GROUND)]), self.condition, (Op(),)
         )
 
-    @measurement(prepare=_prepare_level)
+    @measurement(prepare=_prepare_level, result=dimension("V"))
     def level(self, data: MeasurementData, volts: float) -> Quantity:
         """The level that a source of `volts` drives."""
         return Quantity(value=data.sessions[0][0].scalar_v("level"), unit="V")
