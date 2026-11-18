@@ -880,10 +880,9 @@ rust_sources(
 # every method of a marked value type in the extension's Rust listed as a
 # copy (decisions/layout_library.md, "A value type's data may be in both
 # languages, ...").
-py_test(
-    name = "mirrored_test",
-    # Medium: 40,579,479 parity visits on one CPU, 55 s at a load of 15.
-    size = "medium",
+py_library(
+    name = "mirrored_cases",
+    testonly = True,
     srcs = ["mirrored_test.py"],
     data = [
         ":core_extension_rust_sources",
@@ -903,6 +902,30 @@ py_test(
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:sky130A_descriptor",
+        "//tools/python:sharded_unittest",
+    ],
+)
+
+# All 40,579,479 visits in 1,285 method/family/outer units, four one-CPU shards.
+# With at most four active, medians for 1/4/6/8 shards were 54.9/14.2/18.9/14.7 s
+# wall and 54.8/55.8/56.7/57.4 s aggregate CPU. Four avoids extra setup and waves.
+# Retain medium pending low-load full-suite sizing: the focused four-shard run's
+# longest was 22.7 s, whose fourfold margin exceeds small's 60 s timeout.
+py_test(
+    name = "mirrored_test",
+    size = "medium",
+    srcs = ["mirrored_test.py"],
+    shard_count = 4,
+    deps = [":mirrored_cases"],
+)
+
+py_test(
+    name = "mirrored_sharding_test",
+    size = "small",
+    srcs = ["mirrored_sharding_test.py"],
+    deps = [
+        ":mirrored_cases",
+        "//tools/python:sharded_unittest",
     ],
 )
 
