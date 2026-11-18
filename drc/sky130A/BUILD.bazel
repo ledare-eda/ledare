@@ -283,14 +283,17 @@ py_library(
 
 py_test(
     name = "deck_beol_test",
-    # 52 rule methods batch 222 cases through both decks; leave cold-run margin.
+    # Deal 52 independent method batches (222 cases) to four one-CPU shards.
+    # Both complete decks run once per batch; retain cold-run timeout margin.
     size = "large",
     srcs = ["deck_beol_test.py"],
+    shard_count = 4,
     deps = [
         ":beol_batch",
         ":fixtures_deck_beol",
         "//drc:resources",
         "//drc:runner",
+        "//tools/python:sharded_unittest",
         "@pypi//gdstk",
     ],
 )
@@ -321,6 +324,7 @@ py_test(
         "//drc:report_py_pb2",
         "//drc:resources",
         "//drc:runner",
+        "//tools/python:sharded_unittest",
         "@pypi//gdstk",
     ],
 )
