@@ -378,6 +378,7 @@ py_test(
         ":buffer",
         ":buffer_parameters",
         ":buffer_py_pb2",
+        "//blocks/inverter",
         "//ledare/layout",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",

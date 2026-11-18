@@ -5,7 +5,7 @@ load("@rules_python//python:py_cc_link_params_info.bzl", "PyCcLinkParamsInfo")
 load("@rules_python//python:py_info.bzl", "PyInfo")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
-load("//ledare/layout:layout.bzl", "LedareDrcInfo", "LedareExtractionInfo", "LedareLayoutInfo", "LedareLvsInfo", "block_layout", "extracted_netlist", "layout_drc", "layout_extraction", "layout_gds", "layout_lvs", "layout_process", "layout_signoff")
+load("//ledare/layout:layout.bzl", "LedareCellsInfo", "LedareDrcInfo", "LedareExtractionInfo", "LedareLayoutInfo", "LedareLvsInfo", "block_layout", "extracted_netlist", "layout_drc", "layout_extraction", "layout_gds", "layout_lvs", "layout_process", "layout_signoff")
 load("//ledare/lint:pdk_names.bzl", "BLOCK_CODE")
 load("//ledare/pdk:pdks.bzl", "PDKS", "REPOSITORIES")
 load("//ledare/spec:report.bzl", "spec_report")
@@ -69,27 +69,73 @@ def _files_to_run(target):
     """`target`'s FilesToRunProvider, or None without a target."""
     return target[DefaultInfo].files_to_run if target else None
 
-def _children_of(targets):
+_BlockCellsInfo = provider(
+    doc = """A block's cells on each process on which it has a layout, as
+its layout actions drew them, which its `name_cells` gathers from its
+`name_<pdk>_gds` (LedareCellsInfo), for the layout actions of the blocks
+that place it (`_children_cells`).""",
+    fields = {
+        "block": "The block's label, as its LedareBlockInfo's `block`.",
+        "cells": """Dict from each of the block's processes to the File of
+its cells there, a binary Library; empty for a block without a layout.""",
+    },
+)
+
+def _block_cells_impl(ctx):
+    found = [target[LedareCellsInfo] for target in ctx.attr.gds]
+    return [_BlockCellsInfo(
+        block = ctx.attr.block[LedareBlockInfo].block,
+        cells = {cells.pdk: cells.cells for cells in found},
+    )]
+
+# A block's cells on each of its processes, `name_cells`, which its
+# `name_<pdk>_gds` return, gathered for the blocks that place it, whose
+# `name` depends on it (`_children_cells`): every block has one, with no
+# cells without a layout, so that a parent never names a target that its
+# child doesn't have.
+_block_cells = rule(
+    implementation = _block_cells_impl,
+    attrs = {
+        # The block's `name` (`name_library` for an unfinished block, or
+        # for one without a spec), whose LedareBlockInfo names it.
+        "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
+        # Its `name_<pdk>_gds` on each of its processes, for a block with a
+        # layout.
+        "gds": attr.label_list(providers = [LedareCellsInfo]),
+    },
+)
+
+def _children_of(targets, cells = []):
     """The children that `targets` name, as LedareBlockInfo has them.
 
     Args:
       targets: Dict from a field of the parent's parameters to the child's
         target, a block's `name`, which returns its LedareBlockInfo.
+      cells: The children's `name_cells` targets, which return their cells
+        on each of their processes (_BlockCellsInfo), for a parent with a
+        layout, which places them; none for one without.
 
     Returns:
       A dict from each field to a struct of the child's `block`, its label,
       `generator`, "module:function", `processes` and `parameters_files`,
       a dict from each process to the File of its built parameters there;
-      its use, `spec`, `requirements_files`, `layout` and `unchecked`,
-      which the parent's children test reads; and its `known_violations`,
-      which the parent's electromigration test reads; as its own
-      LedareBlockInfo has them.
+      `cells`, a dict from each process to the File of the cells that its
+      layout action drew there, which the parent's layout action places,
+      empty without `cells`; `children`, its own, as this gives them, whose
+      layouts draw the blocks that it places (`_child_layout_arguments`);
+      its use, `spec`, `requirements_files`,
+      `layout` and `unchecked`, which the parent's children test reads; and
+      its `known_violations`, which the parent's electromigration test
+      reads; as its own LedareBlockInfo has them.
     """
+    drawn = {found.block: found.cells for found in [target[_BlockCellsInfo] for target in cells]}
     children = {}
     for field, target in targets.items():
         info = target[LedareBlockInfo]
         children[field] = struct(
             block = info.block,
+            cells = drawn.get(info.block, {}),
+            children = info.children,
             generator = info.generator,
             known_violations = info.known_violations,
             layout = info.layout,
@@ -446,7 +492,7 @@ def _block_impl(ctx):
             if not getattr(ctx.attr, attribute):
                 fail("%s: a block's `name` states its %s, which only a variant's takes from its block" % (ctx.label, attribute))
         shared = struct(
-            children = _children_of(ctx.attr.children),
+            children = _children_of(ctx.attr.children, ctx.attr.children_cells),
             circuit_writer = _files_to_run(ctx.attr.circuit_writer),
             generator = ctx.attr.generator,
             layout = ctx.attr.layout or None,
@@ -508,6 +554,10 @@ _block = rule(
         # target, a block's `name`, for a parent. Not a variant's: its
         # block's are its own.
         "children": attr.string_keyed_label_dict(providers = [LedareBlockInfo]),
+        # The children's `name_cells`, for a parent with a layout, which
+        # places the cells that they gather (_BlockCellsInfo); not a
+        # variant's, as `children`.
+        "children_cells": attr.label_list(providers = [_BlockCellsInfo]),
         # The binaries that write the block's circuit from its schematic
         # (`circuit_writer`) and its parameters in binary
         # (`parameters_encoder`), which a variant takes from its block.
@@ -667,6 +717,9 @@ _ParametersInfo = provider(
     doc = """A parameters library's built files, which the rule that writes
 the arguments of an explain binary or test reads (`picture_explain`).""",
     fields = {
+        "children": """The block's children, as LedareBlockInfo's
+`children` has them, with the cells that their layout actions drew, which
+the explained layout places.""",
         "files": "Dict from process to the File of the parameters there.",
         "processes": "The processes, in the order of `files`.",
         "source": "What the files are of, e.g. \"//blocks/ota:ota\".",
@@ -735,7 +788,7 @@ def _parameters_module_impl(ctx):
             files = depset([out]),
             runfiles = ctx.runfiles(files = list(parameters.values()) + list(requirements.values())),
         ),
-        _ParametersInfo(files = parameters, processes = list(parameters), source = ctx.attr.source),
+        _ParametersInfo(children = info.children, files = parameters, processes = list(parameters), source = ctx.attr.source),
     ]
 
 # The module of a parameters library, `<module>.py`, written from the
@@ -889,6 +942,45 @@ def _other_arguments(target):
         for block, block_owner, generator, modules in target[_DependedOnInfo].codes.to_list()
         if block_owner != owner
     ]
+
+def _child_layout_arguments(children):
+    """The `--child-layout` arguments of a parent's `children`, at any depth.
+
+    Each `--child-layout=<path>|<module:attribute>`: the path of fields from
+    the parent's parameters to a child's, "first", or "first.stage" for the
+    child in the field `stage` of the child in `first`, and the layout
+    generator of the child's target. A tool that draws the parent in its
+    process draws with them the blocks that it places, each by the layout of
+    the child whose target lays it out, as the parent's target declares its
+    children, and theirs in turn (ledare/layout/child_cells.py,
+    `child_layouts`), so that two blocks that the parent depends on, whose
+    layouts lay out one schematic generator, as a block's and its low-offset
+    variant's do, don't leave which draws a child in doubt.
+
+    Args:
+      children: Dict from a field to its child, as `_children_of` gives it.
+
+    Returns:
+      The arguments, a parent's before its children's.
+    """
+    args = []
+    level = [("", children)]
+
+    # Starlark has no recursion: a level of the hierarchy a pass, as deep
+    # as any block's hierarchy goes.
+    for _ in range(100):
+        if not level:
+            break
+        below = []
+        for prefix, found in level:
+            for field, child in found.items():
+                if child.layout:
+                    args.append("--child-layout=%s%s|%s" % (prefix, field, child.layout))
+                    below.append((prefix + field + ".", child.children))
+        level = below
+    if level:
+        fail("a block's children are nested more than 100 deep")
+    return args
 
 def _rlocationpath(ctx, file):
     """`file`'s path in the runfiles, as `$(rlocationpath)` gives it."""
@@ -1139,6 +1231,35 @@ def _processes(name, attributes, variant = False):
     if not processes:
         fail("%s has no parameters on any PDK: parameters_files and parameters are empty" % name)
     return processes
+
+def _children_cells(children):
+    """The children's `name_cells` targets, which give their cells to a parent.
+
+    A parent's layout action places the cells that its children's own
+    layout actions drew (decisions/layout_library.md, "A placed block's cell
+    is the one that its own layout drew, given to the parent as data,
+    ..."): each child's `name_cells` gathers them from its `name_<pdk>_gds`
+    on each of its processes, which is what the child's package gives of
+    its layout to others, and fails to build, saying why, for a child that
+    no other block may use (`_block_cells`). Every block has a `name_cells`,
+    its cells none without a layout, so that a parent whose child has no
+    layout, or none on one of the parent's processes, fails to build with
+    the reason that its parameters and its layout give, rather than for a
+    target that doesn't exist. The `_block` rule takes them, so that its
+    LedareBlockInfo gives them to the parent's layout and to its variants'.
+
+    Args:
+      children: Dict from a field of the parent's parameters to the child's
+        target.
+
+    Returns:
+      The targets' labels, each once.
+    """
+    found = []
+    for child in children.values():
+        label = native.package_relative_label(child)
+        found.append(label.same_package_label(label.name + "_cells"))
+    return _distinct(found)
 
 def _check_children(name, children):
     """Fails unless `children` maps fields to targets, one target a field."""
@@ -1658,16 +1779,23 @@ def ledare_block(
       to look at. Tagged "manual": `bazel build` it by name. See "Looking at
       a layout" in docs/writing_a_block.md.
     * `name_<pdk>_profile`: a fresh drawing at the built parameters under
-      cProfile, including child layouts and finish checks. Manual; run it
+      cProfile, including finish checks, a parent's placing the cells that
+      its children's layout actions drew, as its own action does. Manual; run it
       with optional `--limit`, `--sort` and `--output` arguments. No DRC,
       extraction or simulations run. See "Profiling a layout" in
       docs/layout.md.
-    * `name_<pdk>_gds`: the layout, for use outside the package. The targets
-      above are private to the package, so this is the only way to use the
-      layout elsewhere. If the block is unfinished on the PDK, building it
-      fails, printing the entries, and if it has no spec, saying so.
+    * `name_<pdk>_gds`: the layout, for use outside the package, and its
+      cells (LedareCellsInfo), which the layout actions of the blocks that
+      name it as a child place. The targets above are private to the
+      package, so this is the only way to use the layout elsewhere. If the
+      block is unfinished on the PDK, building it fails, printing the
+      entries, and if it has no spec, saying so.
 
     and once, for all PDKs:
+
+    * `name_cells`: the cells of `name_<pdk>_gds` on each of its PDKs,
+      none without a layout, which the `name` of a block that names it as
+      a child depends on. Manual.
 
     * `name_layout_golden`: a test that what the layout generator draws from
       the parameters on each PDK has the hashes in
@@ -1918,9 +2046,12 @@ def ledare_block(
         its LedareBlockInfo, and the children test (`name_<pdk>_children`)
         checks that the schematic and the benches place other blocks'
         modules only so. A block with a layout places its children's cells,
-        so each child must have a layout too, or the block's parameters
-        fail to build, naming it. A field is one message: a repeated field
-        or a map can't be named by one target.
+        those that their own layout actions drew, which its layout action
+        reads (from each child's `name_<pdk>_gds`, through its `name_cells`,
+        which `name` depends on)
+        and never draws, so each child must have a layout too, or the
+        block's parameters fail to build, naming it. A field is one
+        message: a repeated field or a map can't be named by one target.
       deps: Further dependencies, e.g. the proto library of the block's
         parameters, and other blocks whose code its own uses, by their
         `name_schematic` (`_schematic_of`), with their `name` in
@@ -2074,6 +2205,7 @@ def ledare_block(
         deps = [code],
         block = "//%s:%s" % (package, name),
         children = children,
+        children_cells = _children_cells(children) if layout_py else [],
         generator = _module(package, generator_module) + ":" + generator_function,
         spec = _module(package, spec_module) + ":" + spec_class if spec else "",
         layout = layout_reference if layout_py else "",
@@ -2119,6 +2251,7 @@ def ledare_block(
         shard_count = shard_count,
         unfinished = unfinished_by_pdk,
         visibility = library_visibility,
+        cells_visibility = visibility,
         unsimulated = unsimulated,
         declined_estimates = declined_estimates,
         estimate_overrides = estimate_overrides,
@@ -2361,6 +2494,7 @@ def ledare_variant(
         shard_count = shard_count,
         unfinished = unfinished_by_pdk,
         visibility = library_visibility,
+        cells_visibility = visibility,
         unsimulated = unsimulated,
         declined_estimates = declined_estimates,
         estimate_overrides = estimate_overrides,
@@ -2564,20 +2698,36 @@ def _profile_arguments_impl(ctx):
     info = ctx.attr.block[LedareBlockInfo]
     check_layout(info)
     check_process(info, ctx.attr.pdk)
-    parameters = info.parameters_files[ctx.attr.pdk]
+    pdk = ctx.attr.pdk
+    parameters = info.parameters_files[pdk]
+
+    # A parent's children, as the cells that their layout actions drew,
+    # which the layout places, as its action's are (child_cells.py).
+    children = []
+    child_files = []
+    for field, child in info.children.items():
+        check_process(child, pdk)
+        if pdk not in child.cells:
+            fail("%s: its child in `%s`, %s, has no layout on %s, which its layout would place" % (info.block, field, child.block, pdk))
+        children += [
+            "--child=%s|%s|%s|%s" % (field, child.block, child.generator, _rlocationpath(ctx, child.parameters_files[pdk])),
+            "--child-cells=%s|%s" % (field, _rlocationpath(ctx, child.cells[pdk])),
+        ]
+        child_files += [child.parameters_files[pdk], child.cells[pdk]]
     out = _arguments_file(ctx, [
         "--layout=" + info.layout,
         "--parameters-file=" + _rlocationpath(ctx, parameters),
-        "--pdk=" + ctx.attr.pdk,
+        "--pdk=" + pdk,
         "--block=" + str(info.block),
-    ])
+    ] + children)
     return [DefaultInfo(
         files = depset([out]),
-        runfiles = ctx.runfiles(files = [out, parameters]),
+        runfiles = ctx.runfiles(files = [out, parameters] + child_files),
     )]
 
 # A profiler draws the provider's layout at its built parameters, rather
-# than loading a finished drawing or assuming a package's source paths.
+# than loading a finished drawing or assuming a package's source paths; a
+# parent's with the cells that its children's layout actions drew.
 _profile_arguments = rule(
     implementation = _profile_arguments_impl,
     attrs = {
@@ -2886,7 +3036,7 @@ def _matching_report_impl(ctx):
         ] + [
             "--tested=%s|%s" % (layout, file.path)
             for layout, file in tested
-        ] + _other_arguments(ctx.attr.block) + ["--report=" + report.path],
+        ] + _other_arguments(ctx.attr.block) + _child_layout_arguments(info.children) + ["--report=" + report.path],
         inputs = [parameters_file, drawn.cells] + [file for _, file in tested],
         outputs = [report],
         mnemonic = "LedareMatchingReport",
@@ -3718,7 +3868,7 @@ def _golden_arguments_impl(ctx):
     ] + [
         "--parameters-file=%s=%s" % (pdk, _rlocationpath(ctx, file))
         for pdk, file in files.items()
-    ] + ["--changes=" + change for change in ctx.attr.changes] + golden_args)
+    ] + ["--changes=" + change for change in ctx.attr.changes] + _child_layout_arguments(info.children) + golden_args)
     return [DefaultInfo(
         files = depset([out]),
         runfiles = ctx.runfiles(files = [out] + files.values() + golden),
@@ -3916,6 +4066,12 @@ def _sweep_arguments_impl(ctx):
         args += passed.args
         files += passed.files
     args += _other_arguments(ctx.attr.block)
+
+    # The layouts of the block's children's targets, and theirs, which draw
+    # the cells of the blocks that a variant places, in the sweep's process,
+    # at the variant's parameters, which no target need declare.
+    if info.layout:
+        args += _child_layout_arguments(info.children)
     tools = [ctx.attr.magic, ctx.attr.netgen, ctx.attr.klayout]
     if any(tools):
         # The macro gives them to a block that it knows has a layout.
@@ -4083,6 +4239,7 @@ def _block_checks(
         shard_count,
         unfinished,
         visibility,
+        cells_visibility = None,
         layout_generator = None,
         layout_files = [],
         spec = True,
@@ -4126,6 +4283,8 @@ def _block_checks(
         process, as `unfinished` in listing.bzl gives it.
       visibility: The parameters library's: the block's, or for a block
         that isn't finished, `name_library`'s.
+      cells_visibility: `name_cells`'s, the block's `name`'s, which the
+        blocks that may name it as a child see.
       layout_generator: The block's layout generator, which
         `name_signoff_imports_test` holds with the checks' programs, or None
         for a variant, which draws with its block's.
@@ -4144,6 +4303,17 @@ def _block_checks(
     """
 
     _package_check_suites()
+
+    # Its cells on each process, for the blocks that place it. Manual: the
+    # GDS of a block that no other may use fails to build, and only a
+    # parent's `name` needs it.
+    _block_cells(
+        name = name + "_cells",
+        block = block,
+        gds = [":%s_%s_gds" % (name, pdk) for pdk in processes] if layout else [],
+        tags = ["manual"],
+        visibility = cells_visibility,
+    )
 
     # Its parameters and requirements on each process, for the tests and
     # binaries that read them.
@@ -4657,19 +4827,35 @@ rules_for_tests = struct(
 
 def _explain_arguments_impl(ctx):
     info = ctx.attr.parameters[_ParametersInfo]
+
+    # A parent's children on each process, as the cells that their layout
+    # actions drew, which the layout places, as its action's are
+    # (ledare/layout/child_cells.py).
+    children = []
+    child_files = []
+    for pdk in info.files:
+        for field, child in info.children.items():
+            # A parent without a layout has no cells of its children.
+            if pdk not in child.cells:
+                continue
+            children += [
+                "--child=%s=%s|%s|%s|%s" % (pdk, field, child.block, child.generator, _rlocationpath(ctx, child.parameters_files[pdk])),
+                "--child-cells=%s=%s|%s" % (pdk, field, _rlocationpath(ctx, child.cells[pdk])),
+            ]
+            child_files += [child.parameters_files[pdk], child.cells[pdk]]
     out = _arguments_file(ctx, ["--layout=" + ctx.attr.layout] + [
         "--parameters-file=%s=%s" % (pdk, _rlocationpath(ctx, file))
         for pdk, file in info.files.items()
-    ])
+    ] + children)
     return [DefaultInfo(
         files = depset([out]),
-        runfiles = ctx.runfiles(files = [out] + info.files.values()),
+        runfiles = ctx.runfiles(files = [out] + info.files.values() + child_files),
     )]
 
 # The explain binary's or test's arguments, a file of them, one a line,
 # which it reads (`@` and its path in the runfiles): the layout generator
-# and the parameter file on each process of a parameters library, which its
-# runfiles have.
+# and the parameter file on each process of a parameters library, and a
+# parent's children's cells there, which its runfiles have.
 _explain_arguments = rule(
     implementation = _explain_arguments_impl,
     attrs = {

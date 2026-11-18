@@ -15,6 +15,7 @@ import numpy as np
 from google.protobuf import text_format
 
 from ledare import requirements, units, units_pb2
+from ledare.layout.child_cells import ChildCells
 from ledare.layout.geometry import Rect
 from ledare.layout.inverter_case import draw_inverter
 from ledare.layout.layout import Cell, Layout, LayoutGenerator, layout
@@ -2539,9 +2540,14 @@ class _CountingLayout(LayoutGenerator[NoParameters]):
         super().__init__("counting_layout", inverter, _inverter_rows)
         self.calls = 0
 
-    def __call__(self, parameters: NoParameters, pdk: pdk_lib.Pdk) -> Cell:
+    def __call__(
+        self,
+        parameters: NoParameters,
+        pdk: pdk_lib.Pdk,
+        children: ChildCells | None = None,
+    ) -> Cell:
         self.calls += 1
-        return super().__call__(parameters, pdk)
+        return super().__call__(parameters, pdk, children)
 
 
 class _AreaAtConditionsSpec(

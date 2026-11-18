@@ -471,17 +471,26 @@ pins to the lowering though its base's files state them.
 ```python
 @layout(schematic=buffer)
 def buffer_layout(p: BufferParameters, layout: Layout) -> None:
-    layout.side_by_side(
-        layout.instance("X1", inverter_layout),
-        layout.instance("X2", inverter_layout),
-    )
+    layout.side_by_side(layout.instance("X1"), layout.instance("X2"))
     for net in ("vss", "a", "mid", "y", "vdd"):
         layout.connect(net)
 ```
 
-- `instance(name, generator)` places the layout of schematic instance `name`,
-  made by `generator` from the parameters the schematic gave it. Move it with
-  `move`, `place` and `orient`.
+- `instance(name)` places schematic instance `name` as the cell that the block's
+  own layout drew from the parameters the schematic gave it. Move it with
+  `move`, `place` and `orient`. The layout draws no child and imports no child's
+  layout module: it is given its children's cells as data (`layout.children`).
+  The build gives a parent's layout action the cells that its children's own
+  layout actions drew, from the targets that it names in `children`; a tool or a
+  test that draws a parent in its process, at sizes that no target declares,
+  draws the children first with their own layout generators and gives their
+  cells to it, as `child_cells.draw(buffer_layout, p, pdk, [inverter_layout])`
+  does; a sweep, a golden test that draws in its process and the matching test
+  draw them so with the layouts of the children that the block's target
+  declares, and theirs (`--child-layout`). An instance whose cells aren't given
+  fails, naming the instance and the fix. A layout drawn on trial, to see what
+  fits, is given the same:
+  `Layout(layout.schematic, layout.pdk, layout.children)`.
 - `side_by_side(*instances)` places them left to right, bottoms level, as close
   as the rules between their shapes allow (e.g. their wells' space).
 - `connect(net)` joins the instances' pins on `net` with a horizontal `m4` wire
@@ -1560,12 +1569,14 @@ bazel run //blocks/inverter:inverter_gf180mcuD_profile -- \
 ```
 
 It profiles a fresh drawing at the target's built parameters, including
-schematic generation, child layouts and finish checks. Imports and parameter
-parsing happen before profiling; no DRC, extraction or simulation runs. `--sort`
-accepts `cumulative`, `time` or `calls`; `--output` is optional and writes
-cProfile statistics for Python's `pstats`. Statistics are printed even if
-drawing fails. The reusable implementation is `ledare/layout/profile.py`; each
-project's targets only configure it.
+schematic generation and finish checks. A parent places the cells that its
+children's layout actions drew, as its own action does, and doesn't draw them.
+Imports, parameter parsing and reading the children's cells happen before
+profiling; no DRC, extraction or simulation runs. `--sort` accepts `cumulative`,
+`time` or `calls`; `--output` is optional and writes cProfile statistics for
+Python's `pstats`. Statistics are printed even if drawing fails. The reusable
+implementation is `ledare/layout/profile.py`; each project's targets only
+configure it.
 
 ## Changing what layout code draws
 

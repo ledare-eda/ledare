@@ -32,10 +32,8 @@ and matching tests, and its placement with dac_comparator_layout_test.py.
 from __future__ import annotations
 
 from blocks.cdac.cdac import bottom_plates
-from blocks.cdac.cdac_layout import cdac_layout
 from blocks.dac_comparator.dac_comparator import dac_comparator
 from blocks.dac_comparator.dac_comparator_pb2 import DacComparatorParameters
-from blocks.strongarm.strongarm_layout import strongarm_layout
 from ledare.layout.layout import Instance, Layout, Rect, layout
 
 
@@ -66,10 +64,10 @@ def dac_comparator_layout(p: DacComparatorParameters, layout: Layout) -> None:
             "doesn't abut the arrays: give it the StrongARM's own "
             "(blocks/strongarm/params)"
         )
-    comparator = layout.instance("XC", strongarm_layout)
+    comparator = layout.instance("XC")
     # Mirrored about the y axis: about the x axis, then a half turn.
-    left = layout.instance("XP", cdac_layout).orient(rotation=180, mirror=True)
-    right = layout.instance("XN", cdac_layout)
+    left = layout.instance("XP").orient(rotation=180, mirror=True)
+    right = layout.instance("XN")
     _place_under(left, comparator, "inp")
     _place_under(right, comparator, "inn")
     if left.bbox.x1 >= right.bbox.x0:

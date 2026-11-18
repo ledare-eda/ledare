@@ -19,6 +19,8 @@ import unittest
 from blocks.buffer import buffer_parameters
 from blocks.buffer.buffer_layout import buffer_layout
 from blocks.buffer.buffer_pb2 import BufferParameters
+from blocks.inverter.inverter_layout import inverter_layout
+from ledare.layout import child_cells
 from ledare.layout.layout import LayoutError
 from ledare.pdk import pdk as pdk_lib
 
@@ -46,6 +48,16 @@ def _params(pdk: str, k: float) -> BufferParameters:
     return p
 
 
+def _draw(pdk: str, k: float) -> None:
+    """Draws the buffer at `_params(pdk, k)`, as a test of its layout
+    generator at sizes that no target declares: its stages' cells drawn
+    first, in this process, by the inverter's layout, as a sweep draws
+    them."""
+    child_cells.draw(
+        buffer_layout, _params(pdk, k), pdk_lib.load(pdk), [inverter_layout]
+    )
+
+
 class JoinTest(unittest.TestCase):
     def test_the_stages_join_over_the_stated_range(self) -> None:
         # Drawing finishes the cell, which checks that the middle node
@@ -53,7 +65,7 @@ class JoinTest(unittest.TestCase):
         for pdk, ends in _RANGE.items():
             for k in ends:
                 with self.subTest(pdk=pdk, k=k):
-                    buffer_layout(_params(pdk, k), pdk_lib.load(pdk))
+                    _draw(pdk, k)
 
     def test_not_beyond_it(self) -> None:
         for pdk, (k, refused) in _BEYOND.items():
@@ -61,14 +73,14 @@ class JoinTest(unittest.TestCase):
                 self.subTest(pdk=pdk),
                 self.assertRaisesRegex(LayoutError, refused),
             ):
-                buffer_layout(_params(pdk, k), pdk_lib.load(pdk))
+                _draw(pdk, k)
 
     def test_not_at_the_first_stages_widths_with_a_well_tap(self) -> None:
         # Cells are named after their schematic's module, and the well tap
         # doesn't change the circuit: a second stage at the first's widths
         # with one is the first's module drawn otherwise.
         with self.assertRaisesRegex(LayoutError, "two different cells are named"):
-            buffer_layout(_params("sky130A", 1.0), pdk_lib.load("sky130A"))
+            _draw("sky130A", 1.0)
 
 
 if __name__ == "__main__":

@@ -51,7 +51,10 @@ variant's is its own, e.g. "//blocks/buffer:inverter_x3".""",
 the child that fills it in, for a parent (`ledare_block`'s `children`): a
 struct of the child's `block`, its label, `generator`, `processes` and
 `parameters_files`, from which the children test and a variant's
-parameters are built; its use, `spec`, `requirements_files`, `layout` and
+parameters are built; `cells`, a dict from each of the parent's processes
+to the File of the cells that the child's layout action drew there, which
+the parent's layout action places (from the child's `name_<pdk>_gds`), for
+a parent with a layout, else empty; its use, `spec`, `requirements_files`, `layout` and
 `unchecked`, which the children test reads (`cooler`); and its
 `known_violations`, which the parent's electromigration test reads (its
 report action, the children alone, which say whose cells hold its wires);

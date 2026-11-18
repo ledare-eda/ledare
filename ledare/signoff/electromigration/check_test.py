@@ -43,9 +43,9 @@ from ledare.signoff.electromigration.testing import (
     LogicSpec,
     Placed,
     chain,
-    chain_layout,
     check,
     check_inverter,
+    drawn_chain,
     drawn_inverter,
     estimated_column,
     estimated_plate,
@@ -63,7 +63,7 @@ from ledare.spec.spec import Activity, Spec, activity, operating_point
 
 def _chained() -> tuple[Cell, circuit_pb2.Package]:
     """The chain's layout: two of the inverters, 2 um wide."""
-    drawn = chain_layout.draw(units.um(2), GF180)
+    drawn = drawn_chain(units.um(2), GF180)
     return drawn.cell, drawn.schematic.package
 
 

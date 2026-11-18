@@ -18,6 +18,7 @@ from typing import Literal
 from ledare import units
 from ledare.child import Other
 from ledare.circuit import circuit_pb2
+from ledare.layout import child_cells
 from ledare.layout.cell import Cell
 from ledare.layout.fingers import fingers
 from ledare.layout.geometry import Rect
@@ -1897,8 +1898,9 @@ class PlacedTest(unittest.TestCase):
         child's, which it reads flat: a fill there covered M1's gates more
         than M2's, which fell short of the same metal."""
         pdk = pdk_lib.load("gf180mcuD")
-        layout_ = Layout(biased(NoParameters(), pdk), pdk)
-        x1 = layout_.instance("X1", routed_layout)
+        block = biased(NoParameters(), pdk)
+        layout_ = Layout(block, pdk, child_cells.drawn(block, pdk, [routed_layout]))
+        x1 = layout_.instance("X1")
         _export(layout_, x1, "inp", "inn", "vss")
         package = routed(NoParameters(), pdk).package
         (own,) = _report(x1.cell, package, "gf180mcuD").groups
@@ -1983,7 +1985,7 @@ def holder(p: NoParameters, pdk: Pdk, netlist: Netlist) -> None:
 @layout(schematic=holder)
 def holder_layout(p: NoParameters, layout: Layout) -> None:
     """The routed pair, placed, its pins the holder's."""
-    x1 = layout.instance("X1", routed_layout)
+    x1 = layout.instance("X1")
     _export(layout, x1, *(port.name for port in _PAIR_PORTS))
 
 
@@ -2108,7 +2110,12 @@ class MainTest(unittest.TestCase):
         `extra` arguments, in which <empty> is the path of an empty
         parameter file, by what `known` lists."""
         pdk = pdk_lib.load("gf180mcuD")
-        drawn = cells or holder_layout(NoParameters(), pdk)
+        drawn = (
+            cells
+            or child_cells.draw(
+                holder_layout, NoParameters(), pdk, [routed_layout]
+            ).cell
+        )
         with tempfile.TemporaryDirectory() as directory:
             empty = Path(directory) / "parameters.txtpb"
             empty.write_text("")

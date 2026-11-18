@@ -9,12 +9,20 @@ the layout again: the golden test the Drawing, the cells and the circuit,
 the matching test and the spec checks the cells (decisions/specs.md, "Area,
 power and delay").
 
-Usage (see ledare/ledare.bzl):
+A parent places its children as the cells that their own layout actions
+drew, which it reads, never drawing them: each child a `--child` argument,
+"<field>|<target>|<module:function>|<path>", its parameters' field, its
+target, its schematic generator and its built parameter file, and its
+cells a `--child-cells` argument, "<field>|<path>" (see child_cells.py).
+
+Usage (see ledare/layout/layout.bzl):
 
     generate --layout=module:generator --parameters-file=<path>
              --pdk=gf180mcuD --block=<label> --gds=<out.gds>
              --cells=<out.binpb> --drawing=<out.binpb>
              --spice=<out.spice> --circuit=<out.binpb>
+             [--child=<field>|<target>|<module:function>|<path> ...]
+             [--child-cells=<field>|<path> ...]
 
 A layout that can't be drawn, or a schematic that can't be built, fails
 the action, saying which block's on which process, before the error and
@@ -32,7 +40,7 @@ from pathlib import Path
 from google.protobuf.message import Message
 
 from ledare import parameters
-from ledare.layout import dummies, gds, golden
+from ledare.layout import child_cells, dummies, gds, golden
 from ledare.layout.layout import LayoutGenerator
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
@@ -56,6 +64,10 @@ def main(argv: Sequence[str]) -> int:
     parser.add_argument("--drawing", required=True)
     parser.add_argument("--spice", required=True)
     parser.add_argument("--circuit", required=True)
+    parser.add_argument("--child", action="append", default=[], dest="children")
+    parser.add_argument(
+        "--child-cells", action="append", default=[], dest="child_cells"
+    )
     args = parser.parse_args(argv)
 
     imported = _import(args.layout)
@@ -69,7 +81,9 @@ def main(argv: Sequence[str]) -> int:
         args.parameters_file,
     )
     try:
-        layout = generator.draw(params, pdk)
+        layout = generator.draw(
+            params, pdk, child_cells.read(args.children, args.child_cells)
+        )
     except Exception:
         print(
             f"The layout of {args.block} on {pdk.name} can't be drawn: building "

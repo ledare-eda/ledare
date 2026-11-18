@@ -22,6 +22,7 @@ from blocks.voltage_divider.voltage_divider_layout import (
     voltage_divider_layout,
 )
 from blocks.voltage_divider.voltage_divider_pb2 import VoltageDividerParameters
+from ledare.layout import child_cells
 from ledare.layout.geometry import Rect
 from ledare.layout.layout import Layout, LayoutError, NativeRow, layout
 from ledare.layout.routing.pictures import width
@@ -141,8 +142,11 @@ class DividerLayoutTest(unittest.TestCase):
                 for order in itertools.permutations(("vin", "out", "vss")):
                     with self.subTest(pdk=pdk_name, target=target, order=order):
                         p = params(target, pdk_name)
-                        enclosing = Layout(parent(p, pdk), pdk)
-                        enclosing.instance("X", under_parent)
+                        block = parent(p, pdk)
+                        enclosing = Layout(
+                            block, pdk, child_cells.drawn(block, pdk, [under_parent])
+                        )
+                        enclosing.instance("X")
                         for net in order:
                             enclosing.connect(net)
                         enclosing.finish()

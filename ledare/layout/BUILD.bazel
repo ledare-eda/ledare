@@ -18,7 +18,13 @@ exports_files(["layout.bzl"])
 
 py_library(
     name = "layout",
-    srcs = ["layout.py"],
+    # With the cells of the blocks that a layout places, which layout.py
+    # takes and child_cells.py draws in a tool's or a test's process with
+    # layout.py's generators.
+    srcs = [
+        "child_cells.py",
+        "layout.py",
+    ],
     deps = [
         ":abutment",
         ":cell_py_pb2",
@@ -32,6 +38,7 @@ py_library(
         ":relaxed_rules",
         ":statements",
         ":techniques",
+        "//ledare:parameters",
         "//ledare:parameters_py_pb2",
         "//ledare:units",
         "//ledare/circuit",
@@ -1158,6 +1165,7 @@ py_test(
         ":block_golden_test_py_pb2",
         ":cells",
         ":golden",
+        ":inverter_case",
         ":layout",
         "//ledare:parameters_py_pb2",
         "//ledare:units_py_pb2",
@@ -1187,6 +1195,37 @@ py_library(
         "//ledare:parameters",
         "//ledare/pdk",
         "//tools/python:protobuf",
+    ],
+)
+
+# A parent's parameters with two fields of its children's, for
+# child_cells_test.
+proto_library(
+    name = "child_cells_test_proto",
+    srcs = ["child_cells_test.proto"],
+    deps = ["//ledare:units_proto"],
+)
+
+py_proto_library(
+    name = "child_cells_test_py_pb2",
+    deps = [":child_cells_test_proto"],
+)
+
+# The cells of the blocks that a layout places, given as data, as the build
+# reads them and as a tool draws them.
+py_test(
+    name = "child_cells_test",
+    size = "small",
+    srcs = ["child_cells_test.py"],
+    deps = [
+        ":child_cells_test_py_pb2",
+        ":inverter_case",
+        ":layout",
+        "//ledare:units",
+        "//ledare:units_py_pb2",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:sky130A_descriptor",
     ],
 )
 

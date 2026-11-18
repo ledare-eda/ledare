@@ -42,8 +42,8 @@ from ledare.signoff.electromigration.testing import (
     TECH,
     TT,
     chain,
-    chain_layout,
     diffusion,
+    drawn_chain,
     drawn_inverter,
     inverter_layout,
     layer_of,
@@ -379,7 +379,7 @@ class FlatTest(unittest.TestCase):
         a shape there is held by the instance one level down, on its net as
         that instance names it; and the nets carry their devices' sums."""
         p = units.um(2)
-        inner = chain_layout.draw(p, GF180).cell
+        inner = drawn_chain(p, GF180).cell
         block = chains(p, GF180)
         parent = Cell(block.name)
         parent.place("X1", inner)

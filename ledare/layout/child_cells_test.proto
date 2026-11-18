@@ -1,0 +1,14 @@
+// Parameters for child_cells_test's parent of two inverters, each of
+// whose widths is a field of its own, as a parent's children's
+// parameters are.
+
+edition = "2023";
+
+package ledare.child_cells_test;
+
+import "ledare/units.proto";
+
+message Pair {
+  ledare.Length first = 1;
+  ledare.Length second = 2;
+}

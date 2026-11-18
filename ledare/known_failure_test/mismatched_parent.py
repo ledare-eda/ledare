@@ -8,7 +8,7 @@ children test checks that it places it at them."""
 
 from __future__ import annotations
 
-from ledare.known_failure_test.mismatched import mismatched, mismatched_layout
+from ledare.known_failure_test.mismatched import mismatched
 from ledare.known_failure_test.mismatched_parent_pb2 import (
     MismatchedParentParameters,
 )
@@ -41,7 +41,7 @@ def mismatched_parent_layout(p: MismatchedParentParameters, layout: Layout) -> N
             why="connect joins the ports by one cut, as the fixture draws it",
         )
     )
-    x1 = layout.instance("X1", mismatched_layout)
+    x1 = layout.instance("X1")
     channel = next(s.rect for s in x1.cell.shapes if s.layer == "diff" and not s.net)
     layout.connect("b", y=layout.tech.snap_down(channel.cy))
     for net in ("a", "g", "s"):

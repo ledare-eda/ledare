@@ -43,6 +43,7 @@ import numpy as np
 from ledare import units, units_pb2
 from ledare.circuit import circuit_pb2
 from ledare.circuit import devices as circuit_devices
+from ledare.layout import child_cells
 from ledare.layout.cell import Cell
 from ledare.layout.devices import mos, primitives
 from ledare.layout.geometry import Rect
@@ -245,7 +246,7 @@ def _antenna(pdk: Pdk, repair: str = "") -> Fixture:
     elif repair == "child":
         netlist.add("X2", repair_diode(size, pdk), g="g", b="b")
     block = netlist.build("antenna", [inp("g")])
-    layout = Layout(block, pdk)
+    layout = Layout(block, pdk, child_cells.drawn(block, pdk, [repair_diode_layout]))
     (x, y), rail = _gate_strap(layout)
     tech = layout.tech
     if repair:
@@ -285,7 +286,7 @@ def _repaired(layout: Layout, y: int, rail: Rect) -> None:
     drawn = Rect.bounding(shape.rect for shape in layout.cell.shapes)
     margin = max(tech.space(layer) for layer in ("nplus", "pplus", "diff", "tap"))
     if any(i.name == "X2" for i in layout.schematic.module.netlist.instances):
-        cell = layout.instance("X2", repair_diode_layout)
+        cell = layout.instance("X2")
         cell.move(0, tech.snap_down(rail.cy - cell.pin("b").rect.cy))
         cell.move(tech.snap_up(drawn.x1 + margin) - cell.bbox.x0, 0)
         anode, cathode = cell.pin("b").rect, cell.pin("g").rect

@@ -27,6 +27,7 @@ from drc.resources import configuration
 from ledare import units, units_pb2
 from ledare.circuit import circuit_pb2, external_spice
 from ledare.layout import (
+    child_cells,
     connectivity,
     eda,
     extracted,
@@ -314,8 +315,8 @@ def chain(p: NoParameters, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
 @layout(schematic=chain)
 def chain_layout(p: NoParameters, layout: Layout) -> None:
     """X2 to the right of X1, joined by wires across both."""
-    x1 = layout.instance("X1", transistor_layout)
-    x2 = layout.instance("X2", transistor_layout)
+    x1 = layout.instance("X1")
+    x2 = layout.instance("X2")
     x2.place(left=x1.bbox.x1 + 2000)
     for net in ("x", "s", "g", "y"):
         layout.connect(net)
@@ -353,11 +354,14 @@ def chains(p: NoParameters, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
 @layout(schematic=chains)
 def chains_layout(p: NoParameters, layout: Layout) -> None:
     """X2 to the right of X1, joined by wires across both."""
-    layout.side_by_side(
-        layout.instance("X1", stage_layout), layout.instance("X2", stage_layout)
-    )
+    layout.side_by_side(layout.instance("X1"), layout.instance("X2"))
     for net in ("m", "s", "g", "y"):
         layout.connect(net)
+
+
+def _chains_cell(pdk: pdk_lib.Pdk) -> Cell:
+    """The chains' cell, its stages drawn first by their own layout."""
+    return child_cells.draw(chains_layout, NoParameters(), pdk, [stage_layout]).cell
 
 
 def _transistors(pdk: pdk_lib.Pdk) -> Block:
@@ -1114,7 +1118,10 @@ ext2spice -o small.spice small
 
     def _chain_gds(self) -> Path:
         return self._write(
-            chain_layout(NoParameters(), self.pdk), "chain_hierarchy.gds"
+            child_cells.draw(
+                chain_layout, NoParameters(), self.pdk, [transistor_layout]
+            ).cell,
+            "chain_hierarchy.gds",
         )
 
     def test_lvs_compares_the_hierarchy(self) -> None:
@@ -1234,7 +1241,7 @@ ext2spice -o small.spice small
         transistors = _transistors(self.pdk)
         layouts = [
             (transistors, _cell(transistors, self.pdk, _transistors_layout)),
-            (chains(NoParameters(), self.pdk), chains_layout(NoParameters(), self.pdk)),
+            (chains(NoParameters(), self.pdk), _chains_cell(self.pdk)),
         ]
         for block, cell in layouts:
             with self.subTest(block=block.name):
@@ -1271,7 +1278,7 @@ ext2spice -o small.spice small
         """Flat, the nets inside blocks are named with their instances, and
         the nets at blocks' pins with the parent's names."""
         block = chains(NoParameters(), self.pdk)
-        gds = self._write(chains_layout(NoParameters(), self.pdk), "chains.gds")
+        gds = self._write(_chains_cell(self.pdk), "chains.gds")
         cell, layout_netlist = eda.extract(
             self.magic, self.pdk, gds, self.directory / "ext"
         )

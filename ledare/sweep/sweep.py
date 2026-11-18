@@ -19,7 +19,11 @@ parameters only: every variant is checked with the block's requirements on
 the sweep's PDK. A variant may change a child's fields, and so place a cell
 that no target declares, which the block's children test would fail for:
 the sweep finds such instances as that test does, and reports them,
-checking the variant all the same. A table of the worst value of each
+checking the variant all the same. It draws the cells of the blocks that a
+variant places itself, first, in its process, each with the layout of the
+block's child whose target lays it out, and gives them to the variant's
+layout as data, as the build gives a layout action the cells that its
+children's actions drew (ledare/layout/child_cells.py). A table of the worst value of each
 expectation is printed, and the full SweepReport, with every measurement,
 is written to the output directory along with each variant's parameters,
 layout and netlists.
@@ -57,7 +61,7 @@ from ledare import children as children_lib
 from ledare import requirements as requirements_lib
 from ledare.child import Child, Other
 from ledare.circuit import circuit_pb2
-from ledare.layout import dummies, extracted, verified
+from ledare.layout import child_cells, dummies, extracted, verified
 from ledare.layout import gds as gds_lib
 from ledare.layout.cell import Cell
 from ledare.layout.fill import fill
@@ -277,6 +281,13 @@ class Block:
     # ledare/child.py reads them.
     children: Mapping[str, Sequence[str]] = field(default_factory=dict)
     others: Sequence[str] = ()
+    # The layouts of its children's targets, at any depth, each
+    # "<path>|module:attribute" (child_cells.child_layouts), which draw, in
+    # the sweep's process, the cells of the blocks that a variant places,
+    # at the variant's parameters, which no target need declare, as the
+    # build gives a layout action the cells that its children's own actions
+    # drew (ledare/layout/child_cells.py).
+    child_layouts: Sequence[str] = ()
     # The checks that read the electromigration check's pool beside it,
     # which a block with a layout has.
     pool_checks: Sequence[PoolCheck] = ()
@@ -561,6 +572,7 @@ def _check_variant(
     except Exception:  # noqa: BLE001 - reported, and the variant checked.
         report.undeclared_error = traceback.format_exc()
     layout = runner.layout_generator(block.layout, generator) if block.layout else None
+    placed = child_cells.child_layouts(block.child_layouts)
     runner.run_spec(
         spec_class,
         schematic,
@@ -570,6 +582,7 @@ def _check_variant(
         sweep.tests,
         layout,
         requirements,
+        children=placed,
         estimated=estimated,
         stressed=stressed,
         declined=declined,
@@ -601,7 +614,9 @@ def _check_variant(
                 )
         return
     assert block.magic and block.netgen and block.klayout
-    cell = layout(params, pdk)
+    # The blocks that it places drawn first, in this process, and given to
+    # it as data, as a layout action is given its children's cells.
+    cell = layout(params, pdk, child_cells.drawn(schematic, pdk, placed))
     # Drawn, and then filled with the PDK's fill, as a block's layout
     # action and fill action do (ledare/layout/layout.bzl).
     drawn = directory / "drawn.gds"
@@ -675,6 +690,7 @@ def _check_variant(
             sweep.tests,
             layout,
             requirements,
+            children=placed,
             estimated=estimated,
             stressed=stressed,
             declined=declined,
@@ -1572,6 +1588,13 @@ def main(argv: Sequence[str]) -> int:
         dest="others",
         help="target|module:function|module,...",
     )
+    parser.add_argument(
+        "--child-layout",
+        action="append",
+        default=[],
+        dest="child_layouts",
+        help="<path>|module:layout_generator",
+    )
     parser.add_argument("--magic")
     parser.add_argument("--netgen")
     parser.add_argument("--klayout")
@@ -1631,6 +1654,7 @@ def main(argv: Sequence[str]) -> int:
         klayout=_runfile(args.klayout) if args.klayout else None,
         children={pdk: tuple(entries) for pdk, entries in children.items()},
         others=tuple(args.others),
+        child_layouts=tuple(args.child_layouts),
         pool_checks=tuple(PoolCheck.parse(entry) for entry in args.pool_checks),
         declined_estimates=declined,
         estimate_overrides=overrides,

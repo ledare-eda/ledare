@@ -1910,24 +1910,23 @@ def buffer(p: BufferParameters, pdk: Pdk) -> dict[str, Part]:
     return {"X1": inverter(p.first, pdk), "X2": inverter(p.second, pdk)}
 ```
 
-The layout places the inverters' layouts with `layout.instance`, which makes
-each with the inverter's layout generator from the parameters the schematic gave
-it, so they aren't written again, puts them side by side, and joins their pins
+The layout places the inverters' cells with `layout.instance`, each the cell
+that the inverter's own layout action drew at the parameters the schematic gave
+it, which the build gives the buffer's layout action as data, so they aren't
+written again nor drawn again; it puts them side by side, and joins their pins
 by net:
 
 ```python
 @layout(schematic=buffer)
 def buffer_layout(p: BufferParameters, layout: Layout) -> None:
-    layout.side_by_side(
-        layout.instance("X1", inverter_layout),
-        layout.instance("X2", inverter_layout),
-    )
+    layout.side_by_side(layout.instance("X1"), layout.instance("X2"))
     for net in ("vss", "a", "mid", "y", "vdd"):
         layout.connect(net)
 ```
 
-- Every instance of the schematic is placed once, with the layout generator of
-  the generator that made it.
+- Every instance of the schematic is placed once, as the cell that its own
+  layout drew. A parent's layout imports no child's layout module (see
+  [layout.md, Blocks of blocks](layout.md#blocks-of-blocks)).
 - `layout.side_by_side(...)` places instances from left to right, their bottoms
   level, each as close to the ones before it as the design rules between their
   shapes allow. To place an instance yourself, use its `move` and `place` (by

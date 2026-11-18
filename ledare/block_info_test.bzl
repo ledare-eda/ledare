@@ -18,6 +18,13 @@ def _block_info_test_impl(ctx):
     asserts.equals(env, ctx.attr.children, {field: child.block for field, child in info.children.items()})
     for field, child in info.children.items():
         asserts.equals(env, info.processes, [pdk for pdk in info.processes if pdk in child.parameters_files], "%s's child %s has parameters on each of its processes" % (info.block, field))
+    if ctx.attr.children_cells:
+        asserts.equals(
+            env,
+            ctx.attr.children_cells,
+            {field: ["%s=%s" % (pdk, file.short_path) for pdk, file in child.cells.items()] for field, child in info.children.items()},
+            "%s's children's cells, which its layout places" % info.block,
+        )
     asserts.equals(env, ctx.attr.generator, info.generator)
     asserts.equals(env, ctx.attr.spec, info.spec)
     asserts.equals(env, ctx.attr.layout or None, info.layout)
@@ -75,6 +82,10 @@ block_info_test = analysistest.make(
         "block": attr.string(mandatory = True),
         # Dict from a field to its child's label, for a parent.
         "children": attr.string_dict(),
+        # Dict from a field to the cells that its child's layout actions
+        # drew, each "<pdk>=<short path>", which a parent with a layout
+        # places, from the child's `name_cells`; not checked if empty.
+        "children_cells": attr.string_list_dict(),
         # Dict from an estimate of Ledare's that the block declines to why.
         "declined_estimates": attr.string_dict(),
         # A dict from process to estimate to its override, as json.encode

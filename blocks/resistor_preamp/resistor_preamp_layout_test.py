@@ -29,6 +29,7 @@ from blocks.resistor_preamp.resistor_preamp_layout import (
 )
 from blocks.resistor_preamp.resistor_preamp_pb2 import ResistorPreampParameters
 from ledare import units
+from ledare.layout import child_cells
 from ledare.layout.geometry import Rect
 from ledare.layout.layout import Layout, LayoutError, layout
 from ledare.layout.routing.pictures import parse, width
@@ -121,8 +122,9 @@ class ResistorPreampLayoutTest(unittest.TestCase):
         # the outputs' near the top, the inputs' at the bottom, and ibias's,
         # the shortest, above them.
         pdk = pdks.load(PDK)
-        enclosing = Layout(parent(params(), pdk), pdk)
-        enclosing.instance("X", under_parent)
+        block = parent(params(), pdk)
+        enclosing = Layout(block, pdk, child_cells.drawn(block, pdk, [under_parent]))
+        enclosing.instance("X")
         for net in ("inp", "inn", "outp", "outn", "ibias", "vdd", "vss"):
             enclosing.connect(net)
         enclosing.finish()

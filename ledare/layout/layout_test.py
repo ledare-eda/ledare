@@ -12,9 +12,12 @@ import re
 import unittest
 from typing import Any, cast
 
+from google.protobuf.message import Message
+
 from ledare import units, units_pb2
 from ledare.layout import (
     cell_pb2,
+    child_cells,
     connectivity,
     inverter_case,
     techniques,
@@ -24,6 +27,7 @@ from ledare.layout.cell import (
     RelaxationStatement,
     SingleCutsStatement,
 )
+from ledare.layout.child_cells import ChildCell, ChildCells
 from ledare.layout.choices import Choices, OrderTaken, RoomTaken, RoomVia
 from ledare.layout.layout import (
     Cell,
@@ -213,15 +217,11 @@ def two(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
         )
 
 
-def _place_two(
-    layout: Layout,
-    second: LayoutGenerator[units_pb2.Length] = inverter_layout,
-    beside: bool = True,
-) -> None:
+def _place_two(layout: Layout, beside: bool = True) -> None:
     """Places `two`'s inverters, X2 to the right of X1 or above it, and
     joins them by net."""
-    x1 = layout.instance("X1", inverter_layout)
-    x2 = layout.instance("X2", second)
+    x1 = layout.instance("X1")
+    x2 = layout.instance("X2")
     if beside:
         x2.place(left=x1.bbox.x1 + 2000, bottom=x1.bbox.y0)
     else:
@@ -230,15 +230,58 @@ def _place_two(
         layout.connect(net)
 
 
-def _two_layout(
-    second: LayoutGenerator[units_pb2.Length] = inverter_layout,
-) -> LayoutGenerator[units_pb2.Length]:
-    """A layout generator of `two`, with X2 laid out by `second`."""
+def _two_layout() -> LayoutGenerator[units_pb2.Length]:
+    """A layout generator of `two`, a new one, with a cache of its own."""
 
     def two_layout(p: units_pb2.Length, layout: Layout) -> None:
-        _place_two(layout, second)
+        _place_two(layout)
 
     return layout(schematic=two)(two_layout)
+
+
+def _child(
+    drawing: LayoutGenerator[Any], params: Message, pdk: pdk_lib.Pdk
+) -> ChildCell:
+    """The cells that `drawing` draws from `params` on `pdk`, as a parent
+    is given them."""
+    return ChildCell(
+        drawing.schematic,
+        params,
+        drawing(params, pdk).library(pdk.name),
+        drawing.name,
+    )
+
+
+def _two_children(
+    p: units_pb2.Length,
+    pdk: pdk_lib.Pdk,
+    second: LayoutGenerator[units_pb2.Length] = inverter_layout,
+) -> ChildCells:
+    """The cells of `two`'s inverters at `p`: X1's, 1 um wide, drawn by
+    `inverter_layout`, and X2's, `p` wide, by `second`."""
+    return ChildCells(
+        [_child(inverter_layout, units.um(1), pdk), _child(second, p, pdk)]
+    )
+
+
+def _two(
+    p: units_pb2.Length,
+    pdk: pdk_lib.Pdk,
+    second: LayoutGenerator[units_pb2.Length] = inverter_layout,
+) -> Layout:
+    """A layout of `two` at `p`, given its inverters' cells, X2's drawn by
+    `second`."""
+    return Layout(two(p, pdk), pdk, _two_children(p, pdk, second))
+
+
+def _two_cell(
+    p: units_pb2.Length,
+    pdk: pdk_lib.Pdk,
+    second: LayoutGenerator[units_pb2.Length] = inverter_layout,
+) -> Cell:
+    """`two`'s cell at `p`, drawn by a new `_two_layout`, its inverters'
+    cells given, X2's drawn by `second`."""
+    return _two_layout()(p, pdk, _two_children(p, pdk, second))
 
 
 @generator(parameters=NoParameters, ports=[*_PORTS, inout("p")])
@@ -715,8 +758,11 @@ class FinishTest(unittest.TestCase):
         """X1's p is a stub with its pin, which its own finish passes, as
         the pin ends its piece; its parent ties p to n, which nothing else
         is on, so the stub floats there, and the problem names the pin."""
-        layout = Layout(stub_holder(NoParameters(), self.pdk), self.pdk)
-        x1 = layout.instance("X1", stubbed_layout)
+        block = stub_holder(NoParameters(), self.pdk)
+        layout = Layout(
+            block, self.pdk, child_cells.drawn(block, self.pdk, [stubbed_layout])
+        )
+        x1 = layout.instance("X1")
         for pin in x1.pins():
             if pin.net != "p":
                 layout.add(pin.layer, pin.rect, pin.net)
@@ -774,9 +820,9 @@ class FinishTest(unittest.TestCase):
         self._fails(re.escape("off the 5 nm grid: m2 (100, 0)-(101.002, 1) um (a)"))
 
     def test_blocks_are_placed_on_the_grid(self) -> None:
-        layout = Layout(two(units.um(2), self.pdk), self.pdk)
-        x1 = layout.instance("X1", inverter_layout)
-        x2 = layout.instance("X2", inverter_layout)
+        layout = _two(units.um(2), self.pdk)
+        x1 = layout.instance("X1")
+        x2 = layout.instance("X2")
         x2.place(left=x1.bbox.x1 + 2003, bottom=x1.bbox.y0)
         with self.assertRaisesRegex(
             LayoutError, rf"off the 5 nm grid: X2 at \({x2.transform.x / 1000:g}, "
@@ -784,7 +830,7 @@ class FinishTest(unittest.TestCase):
             layout.finish()
 
     def test_nets_of_blocks_are_named_as_in_the_parent(self) -> None:
-        layout = Layout(two(units.um(2), self.pdk), self.pdk)
+        layout = _two(units.um(2), self.pdk)
         _place_two(layout)
         x1 = layout.cell.instances[0]
         layout.add("m3", x1.pin("a").rect, "vdd")
@@ -1145,9 +1191,9 @@ class CutsTest(unittest.TestCase):
         for layer in ("via1", "via2"):
             first, second = self.cuts(self.layout, layer)
             self.assertEqual((first.cx, second.cx), (4000, 4000), layer)
-        layout = Layout(two(units.um(2), self.pdk), self.pdk)
-        x1 = layout.instance("X1", inverter_layout)
-        x2 = layout.instance("X2", inverter_layout)
+        layout = _two(units.um(2), self.pdk)
+        x1 = layout.instance("X1")
+        x2 = layout.instance("X2")
         x2.place(left=x1.bbox.x1 + 2000, bottom=x1.bbox.y0)
         layout.connect("a", cuts=2, along="y")
         # Two cuts on each via down to each block's pin.
@@ -1173,8 +1219,8 @@ class CutsTest(unittest.TestCase):
                     self.layout.via("a", 0, 0, "m1", "m2", cuts=cuts, along=along)
                 with self.assertRaisesRegex(LayoutError, message):
                     self.layout.route("a", start, 4000, "m3", cuts=cuts, along=along)
-                layout = Layout(two(units.um(2), self.pdk), self.pdk)
-                layout.instance("X1", inverter_layout)
+                layout = _two(units.um(2), self.pdk)
+                layout.instance("X1")
                 with self.assertRaisesRegex(LayoutError, message):
                     layout.connect("a", cuts=cuts, along=along)
         # A refused call draws nothing.
@@ -1641,7 +1687,7 @@ class HierarchyTest(unittest.TestCase):
         self.pdk = pdk_lib.load("gf180mcuD")
 
     def test_blocks_are_placed_cells(self) -> None:
-        cell = _two_layout()(units.um(2), self.pdk)
+        cell = _two_cell(units.um(2), self.pdk)
         self.assertEqual(cell.name, two(units.um(2), self.pdk).name)
         self.assertEqual(
             sorted(instance.cell.name for instance in cell.instances),
@@ -1659,7 +1705,7 @@ class HierarchyTest(unittest.TestCase):
         self.assertEqual(len(cell.library(self.pdk.name).cells), 3)
 
     def test_connect_joins_blocks_side_by_side(self) -> None:
-        cell = _two_layout()(units.um(2), self.pdk)
+        cell = _two_cell(units.um(2), self.pdk)
         box = cell.bbox
         trunks = {}
         for net in ("a", "y1", "y2", "vdd", "vss"):
@@ -1684,7 +1730,7 @@ class HierarchyTest(unittest.TestCase):
             self.assertGreaterEqual(high - low, width + 280)
 
     def test_connect_needs_pins_that_overlap_vertically(self) -> None:
-        layout = Layout(two(units.um(2), self.pdk), self.pdk)
+        layout = _two(units.um(2), self.pdk)
         with self.assertRaisesRegex(LayoutError, "no placed block has a pin on a"):
             layout.connect("a")
         with self.assertRaisesRegex(
@@ -1695,16 +1741,18 @@ class HierarchyTest(unittest.TestCase):
     def test_a_module_has_one_cell(self) -> None:
         # Parameters that differ only in how they are written make the same
         # module, so both instances place one cell.
-        cell = _two_layout()(units_pb2.Length(nm=1000), self.pdk)
+        cell = _two_cell(units_pb2.Length(nm=1000), self.pdk)
         first, second = cell.instances
         self.assertIs(first.cell, second.cell)
 
     def test_a_module_has_one_layout(self) -> None:
+        """X1, 1 um wide, and X2, 1000 nm, one module, whose cells two
+        layouts drew."""
         for name in ("gf180mcuD", "sky130A"):
             with self.subTest(name):
                 pdk = pdk_lib.load(name)
-                parent = Layout(two(units.um(1), pdk), pdk)
-                _place_two(parent, other_inverter_layout)
+                parent = _two(units_pb2.Length(nm=1000), pdk, other_inverter_layout)
+                _place_two(parent)
                 with self.assertRaisesRegex(
                     LayoutError, "two different cells are named inverter_"
                 ):
@@ -1712,21 +1760,27 @@ class HierarchyTest(unittest.TestCase):
 
     def test_independent_hierarchies_may_choose_different_layouts(self) -> None:
         first_layout = _two_layout()
-        second_layout = _two_layout(other_inverter_layout)
+        second_layout = _two_layout()
         for name in ("gf180mcuD", "sky130A"):
             with self.subTest(name):
                 pdk = pdk_lib.load(name)
                 params = units.um(2)
-                first = first_layout(params, pdk)
+                first = first_layout(params, pdk, _two_children(params, pdk))
                 first_library = first.library(name)
-                second = second_layout(params, pdk)
+                second = second_layout(
+                    params, pdk, _two_children(params, pdk, other_inverter_layout)
+                )
                 self.assertEqual(first.name, second.name)
                 self.assertNotEqual(first.fingerprint(), second.fingerprint())
                 self.assertIs(first_layout(params, pdk), first)
                 self.assertIs(second_layout(params, pdk), second)
-                self.assertIs(first.instances[1].cell, inverter_layout(params, pdk))
-                self.assertIs(
-                    second.instances[1].cell, other_inverter_layout(params, pdk)
+                self.assertEqual(
+                    first.instances[1].cell.fingerprint(),
+                    inverter_layout(params, pdk).fingerprint(),
+                )
+                self.assertEqual(
+                    second.instances[1].cell.fingerprint(),
+                    other_inverter_layout(params, pdk).fingerprint(),
                 )
                 self.assertEqual(first.library(name), first_library)
                 self.assertEqual(len(second.library(name).cells), 3)
@@ -1740,9 +1794,18 @@ class HierarchyTest(unittest.TestCase):
         for name in ("gf180mcuD", "sky130A"):
             with self.subTest(name):
                 pdk = pdk_lib.load(name)
-                parent = Layout(nested(units.um(2), pdk), pdk)
-                parent.instance("X1", _two_layout())
-                parent.instance("X2", other_inverter_layout)
+                p = units.um(2)
+                # X1's X2 drawn by the other layout, X2 by the inverter's.
+                inner = _two_cell(p, pdk, other_inverter_layout)
+                given = ChildCells(
+                    [
+                        ChildCell(two, p, inner.library(name), "two_layout"),
+                        _child(inverter_layout, p, pdk),
+                    ]
+                )
+                parent = Layout(nested(p, pdk), pdk, given)
+                parent.instance("X1")
+                parent.instance("X2")
                 with self.assertRaisesRegex(
                     LayoutError, "two different cells are named inverter_"
                 ):
@@ -1755,28 +1818,38 @@ class HierarchyTest(unittest.TestCase):
                 with self.assertRaisesRegex(
                     LayoutError, "two different cells are named inverter_"
                 ):
-                    _two_layout(other_inverter_layout)(units.um(1), pdk)
-                cell = _two_layout(other_inverter_layout)(units.um(2), pdk)
+                    _two_cell(units_pb2.Length(nm=1000), pdk, other_inverter_layout)
+                cell = _two_cell(units.um(2), pdk, other_inverter_layout)
                 self.assertEqual(len(cell.library(name).cells), 3)
 
-    def test_blocks_need_their_layout_generator(self) -> None:
-        @layout(schematic=nfet)
-        def nfet_layout(p: NoParameters, layout: Layout) -> None:
-            raise AssertionError("not called")
+    def test_blocks_need_their_cells(self) -> None:
+        """A block is placed as the cell that its own layout drew, given
+        to the layout at the parameters that the schematic gave it: none
+        given, or at other parameters, the instance and the fix are
+        named."""
 
-        def wrong_layout(p: units_pb2.Length, layout: Layout) -> None:
-            layout.instance("X1", nfet_layout)
+        def placing_layout(p: units_pb2.Length, layout: Layout) -> None:
+            layout.instance("X2")
 
+        placing = layout(schematic=two)(placing_layout)
         with self.assertRaisesRegex(
-            LayoutError, "X1 is made by inverter, but nfet_layout lays out nfet"
+            LayoutError,
+            r"X2 \(inverter_\w+\) is a block of inverter's, and no cells of it "
+            r"are given at the parameters that the schematic gave it\. A layout "
+            r"places a block as the cell that the block's own layout drew",
         ):
-            layout(schematic=two)(wrong_layout)(units.um(3), self.pdk)
+            placing.draw(units.um(3), self.pdk)
+        other = ChildCells([_child(inverter_layout, units.um(2), self.pdk)])
+        with self.assertRaisesRegex(
+            LayoutError, "its cells are given at other parameters, from inverter_layout"
+        ):
+            placing.draw(units.um(3), self.pdk, other)
 
     def test_every_instance_is_placed_once(self) -> None:
-        partial = Layout(two(units.um(4), self.pdk), self.pdk)
-        partial.instance("X1", inverter_layout)
+        partial = _two(units.um(4), self.pdk)
+        partial.instance("X1")
         with self.assertRaisesRegex(LayoutError, "X1 is placed more than once"):
-            partial.instance("X1", inverter_layout)
+            partial.instance("X1")
         with self.assertRaisesRegex(
             LayoutError, r"instance X2 is not placed \(with Layout.instance\)"
         ):
@@ -1784,16 +1857,14 @@ class HierarchyTest(unittest.TestCase):
 
     def test_instances_are_blocks_made_by_generators(self) -> None:
         with self.assertRaisesRegex(LayoutError, "has no instance 'M1'"):
-            Layout(inverter(units.um(1), self.pdk), self.pdk).instance(
-                "M1", inverter_layout
-            )
+            Layout(inverter(units.um(1), self.pdk), self.pdk).instance("M1")
         netlist = Netlist()
         netlist.add(
             "X1", _handmade_inverter(self.pdk), a="a", y="y", vdd="vdd", vss="vss"
         )
         handmade = netlist.build("handmade", _PORTS)
         with self.assertRaisesRegex(LayoutError, "not made by a schematic generator"):
-            Layout(handmade, self.pdk).instance("X1", inverter_layout)
+            Layout(handmade, self.pdk).instance("X1")
 
 
 class GeneratorTest(unittest.TestCase):
@@ -1842,21 +1913,23 @@ class GeneratorTest(unittest.TestCase):
         with self.assertRaisesRegex(LayoutError, refused):
             inverter_layout(wide, pdk)
         with self.assertRaisesRegex(LayoutError, refused):
-            _two_layout()(wide, pdk)
+            _two_cell(wide, pdk)
         self.assertIsNot(inverter_layout(narrow, pdk), inverter_layout(narrow, at_15))
-        self.assertIs(
-            _two_layout()(narrow, at_15).instances[0].cell,
-            inverter_layout(narrow, at_15),
+        self.assertEqual(
+            _two_cell(narrow, at_15).instances[0].cell.fingerprint(),
+            inverter_layout(narrow, at_15).fingerprint(),
         )
 
     def test_errors_of_cells_name_the_generator(self) -> None:
         def missing_pin_layout(p: units_pb2.Length, layout: Layout) -> None:
-            layout.instance("X1", inverter_layout).pin("z")
+            layout.instance("X1").pin("z")
 
         with self.assertRaisesRegex(
             LayoutError, r"missing_pin_layout: X1 \(inverter_\w+\) has 0 pins of 'z'"
         ):
-            layout(schematic=two)(missing_pin_layout)(units.um(1), self.pdk)
+            layout(schematic=two)(missing_pin_layout)(
+                units.um(1), self.pdk, _two_children(units.um(1), self.pdk)
+            )
 
 
 class NativeRowsTest(unittest.TestCase):
@@ -2014,8 +2087,8 @@ class NativeRowsTest(unittest.TestCase):
         r0.move(1000, 0)
         with self.assertRaisesRegex(LayoutError, "changed since the snapshot"):
             layout.apply(Routed(snapshot, ()))
-        layout = Layout(two(units.um(1), self.pdk), self.pdk)
-        x1 = layout.instance("X1", inverter_layout)
+        layout = _two(units.um(1), self.pdk)
+        x1 = layout.instance("X1")
         snapshot = layout.snapshot()
         x1.move(0, 2000)
         with self.assertRaisesRegex(LayoutError, "changed since the snapshot"):

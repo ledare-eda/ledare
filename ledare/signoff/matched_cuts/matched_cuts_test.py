@@ -19,8 +19,8 @@ import unittest
 from collections.abc import Sequence
 
 from ledare import units_pb2
+from ledare.layout import child_cells, relaxed_rules
 from ledare.layout import fingers as fingers_lib
-from ledare.layout import relaxed_rules
 from ledare.layout.cell import Cell
 from ledare.layout.geometry import Rect
 from ledare.layout.layout import (
@@ -257,7 +257,7 @@ def two_pairs_block_layout(p: units_pb2.Length, layout: Layout) -> None:
     rails = []
     x = 0
     for name, nets in _TWO_PAIRS.items():
-        placed = layout.instance(name, declined_pair_layout)
+        placed = layout.instance(name)
         placed.move(x - placed.cell.bbox.x0, 0)
         x += placed.cell.bbox.width + 2000
         for pin in placed.cell.pins:
@@ -286,7 +286,7 @@ def parent_block_layout(p: units_pb2.Length, layout: Layout) -> None:
     """X1 at the origin, its pins the parent's, on metal of the parent's
     over them, and a via1 on X1's d1 drawn in the parent, its pads the
     layers' own."""
-    x1 = layout.instance("X1", pair_block_layout)
+    x1 = layout.instance("X1")
     for pin in x1.cell.pins:
         rect = x1.transform.rect(pin.rect)
         layout.add(pin.layer, rect, pin.net)
@@ -450,7 +450,9 @@ class TransistorsTest(unittest.TestCase):
         pdk = fixture_pdk("gf180mcuD")
         params = units_pb2.Length(um=1)
         block = parent_block(params, pdk)
-        cell = parent_block_layout(params, pdk)
+        cell = child_cells.draw(
+            parent_block_layout, params, pdk, [pair_block_layout]
+        ).cell
         fingers = fingers_lib.fingers(cell, block.package)
         held = matched_cuts.cuts(cell, block.package, Tech(GF180), fingers)
         (via,) = [c for c in held if c.layer == "via1"]
@@ -624,7 +626,9 @@ class DeclinedTest(unittest.TestCase):
         pdk = fixture_pdk("sky130A")
         params = units_pb2.Length(um=1)
         block = two_pairs_block(params, pdk)
-        cell = two_pairs_block_layout(params, pdk)
+        cell = child_cells.draw(
+            two_pairs_block_layout, params, pdk, [declined_pair_layout]
+        ).cell
         stated = matched_cuts.stated(cell, block.package, Tech(SKY130), SKY130_ANSWER)
         self.assertEqual(
             [(s.path, list(s.devices), s.why) for s in stated],

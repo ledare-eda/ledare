@@ -110,8 +110,9 @@ from python.runfiles import runfiles
 from ledare import arguments, parameters, units
 from ledare import requirements as requirements_lib
 from ledare.circuit import canonical, circuit_pb2, external_spice
-from ledare.layout import cell_pb2, extracted, extracted_marks, places
+from ledare.layout import cell_pb2, child_cells, extracted, extracted_marks, places
 from ledare.layout.cell import Cell, from_library
+from ledare.layout.child_cells import ChildLayout
 from ledare.layout.fingers import FingerError
 from ledare.layout.layout import LayoutGenerator
 from ledare.parallel import map_conditions
@@ -1075,12 +1076,24 @@ def _once(make: Callable[[], T]) -> Callable[[], T]:
 
 
 def drawn_cell(
-    layout: LayoutGenerator[P], parameters: P, pdk: pdk_lib.Pdk
+    layout: LayoutGenerator[P],
+    parameters: P,
+    pdk: pdk_lib.Pdk,
+    children: Sequence[ChildLayout] = (),
 ) -> Callable[[], Cell]:
     """The cell that `layout` draws from `parameters`, drawn in process when
     first asked for, once: a sweep's variant's, which no layout action
-    draws."""
-    return _once(lambda: layout(parameters, pdk))
+    draws. The blocks that it places are drawn first, in process, by
+    `children`, the layouts of the children that the block's target
+    declares, and theirs, and given to it as data (child_cells.drawn), as a
+    layout action is given its children's cells."""
+    return _once(
+        lambda: layout(
+            parameters,
+            pdk,
+            child_cells.drawn(layout.schematic(parameters, pdk), pdk, children),
+        )
+    )
 
 
 def read_cell(library: cell_pb2.Library) -> Callable[[], Cell]:
@@ -1140,6 +1153,7 @@ def run_spec(
     layout: LayoutGenerator[P] | None = None,
     requirements: Message | None = None,
     *,
+    children: Sequence[ChildLayout] = (),
     estimated: Sequence[estimate_part_pb2.EstimatePart],
     stressed: Sequence[estimate_part_pb2.EstimatePart],
     declined: Collection[str] = (),
@@ -1152,7 +1166,8 @@ def run_spec(
     (`reports.refuse_mixed_units`).
     `layout` is the block's layout generator, if it has one, for tests that
     measure its layout or simulate it under a gradient (see `with_places`),
-    which it draws in process: a sweep's variants have no layout action. `requirements` are
+    which it draws in process, the blocks that it places drawn first by
+    `children` (`drawn_cell`): a sweep's variants have no layout action. `requirements` are
     those of the block's use on `pdk`, as `Spec` takes them, and its Monte
     Carlo samples deal `estimated`, Ledare's estimates of a mismatch, as
     the block's checks do (`SpecRun`): `mismatch_estimates.load(pdk)`,
@@ -1164,7 +1179,7 @@ def run_spec(
     cell = None
     package = dut.package
     if layout is not None:
-        cell = drawn_cell(layout, parameters, pdk)
+        cell = drawn_cell(layout, parameters, pdk, children)
         package = layout.schematic(parameters, pdk).package
     run = SpecRun(
         spec_class(

@@ -386,19 +386,17 @@ ledare_block(
 
 # What the layout's own rules ask of the placement, which the block's checks
 # don't see: that the comparator's inputs meet the arrays' top plates by
-# abutment, and that the arrays are mirror images about its axis. Small:
-# it draws the layout, the StrongARM's with it (17 s in a `bazel test
-# //...` at a load average of 35 to 51 on 32 cores).
+# abutment, and that the arrays are mirror images about its axis, read from
+# the cells that its layout actions drew.
 py_test(
     name = "dac_comparator_layout_test",
     size = "small",
     srcs = ["dac_comparator_layout_test.py"],
+    data = [":dac_comparator_%s_layout" % pdk for pdk in _PDKS],
     deps = [
-        ":dac_comparator_library",
         ":dac_comparator_parameters",
+        "//ledare/layout:cell_py_pb2",
         "//ledare/layout:cells",
-        "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_descriptor",
-        "//ledare/pdk:sky130A_descriptor",
+        "@rules_python//python/runfiles",
     ],
 )

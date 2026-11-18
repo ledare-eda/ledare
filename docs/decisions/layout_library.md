@@ -287,8 +287,10 @@ rectangles on named layers, each with the net it belongs to, in integer
 nanometers (`ledare/layout/cell.proto`); generators build cells with
 `ledare.layout.layout`, and the framework writes them to GDS with gdstk.
 Primitives (contacts, vias, transistor rows, taps) are drawn from rules in the
-PDK's descriptor. Ledare used glayout (on gdsfactory 7.7) at first. Its
-transistors couldn't share diffusion, every device had its own tie ring and
+PDK's descriptor. A parent is given the cells of the blocks that it places as
+data too, as their own layouts drew them ("A placed block's cell is the one that
+its own layout drew, ..."). Ledare used glayout (on gdsfactory 7.7) at first.
+Its transistors couldn't share diffusion, every device had its own tie ring and
 wires across its row, and its PDK rules disagree with the signoff decks
 (GF180MCU's top metal and MIM option); its routing joined ports named by
 strings, so mistakes only showed in DRC and LVS; and it pinned numpy 1.24 and
@@ -939,46 +941,83 @@ pair them with subcircuits).
 **Blocks' layouts are made from the parameters their schematic was made from.**
 A block remembers the generator and parameters that made it (`Block.origin`, not
 part of the circuit and its hash) and the blocks placed in it
-(`Block.instance`). `Layout.instance("X1", inverter_layout)` makes X1's layout
-with those parameters, after checking that `inverter_layout` lays out the
-generator that made X1, so the sizes of the blocks inside a block are written
-once, in the schematic, as the sizes of devices are. The layout generator is
-passed explicitly, so a block can have more than one, and the dependency is in
-the code. So a parent with a layout names only children with layouts, whose
+(`Block.instance`). `Layout.instance("X1")` places the cell that X1's own layout
+drew from those parameters, found by them and the generator (see "A placed
+block's cell is the one that its own layout drew, ..."), so the sizes of the
+blocks inside a block are written once, in the schematic, as the sizes of
+devices are. Which layout draws a child is its target's, the one whose tests
+check the cell: a block with more than one layout, or one at other parameters,
+is a variant. So a parent with a layout names only children with layouts, whose
 cells their own tests check; its parameters fail to build, naming a child
 without one and both fixes (blocks.md, "A block is its schematic, bench and
 spec, ..."). *Rejected:* passing the parameters to `Layout.instance` again
 (written twice, and computed parameters computed twice); a registry from
-schematic to layout generators (filled by importing, and one layout per block).
+schematic to layout generators (filled by importing, and one layout per block);
+the child's layout generator passed to `Layout.instance`, as it was (the
+parent's code would import the child's layout, which a child drawn by a chain of
+build actions, as a stick diagram, has none of, and the parent would draw the
+child again; see the next entry).
 
-**A placed block's layout is made in the process that places it, not read from
-its GDS.** A parent's layout generator draws the blocks that it places with
-their own generators, and so does its matching test, which compares their cells
-with those placed; a block's own checks read what its own layout action drew
-(specs.md, "Area, power and delay"). In a parent's own checks, every cell of
-another block's code is one that a block's own tests check, of a module at a
-child's parameters, whose `name_<pdk>_gds` those tests check: the children test
-holds the schematic's modules to the children's parameters (schematics.md, "A
-parent names its children's targets, ..."), and the matching test fails for a
-cell placed that no block's own test checks (verification.md, "A cell placed
-that another block's code made ..."). So only sweeps and tests need cells that
-no target draws: a sweep of the parent varies a child's fields, and a test draws
-a block at other sizes (`buffer_layout_test`); and block code doesn't read
-files. Layout generators are cached, so a cell is made once per process and PDK
-("A layout generator caches a cell by its parameters and the `Pdk` object that
-drew it, ..."). A parent's matching test draws its children's cells rather than
-reading what their layout actions drew: it knows the cells that blocks' own
-tests check from the LedareBlockInfo of every block that the parent depends on,
-which names their layout generators and parameter files, not their layout
-actions, so that depending on a block doesn't build its layout; the actions are
-private to their blocks' packages; and the parent's own layout action draws its
-children so anyway. It costs the draws of the children's layouts, a second or
-two for the DAC comparator's StrongARM. *Rejected:* depending on the child's
-`name_<pdk>_gds` target (none at the sizes of a sweep or a test, and file I/O in
-block code); a parent's matching test reading its children's layout actions'
-cells (each block's `name` would have to carry its layout actions, and every use
-of the block would build its layout and fail with it, for a draw of a second or
-two).
+**A placed block's cell is the one that its own layout drew, given to the parent
+as data, never drawn in the parent's process.** A parent's layout is given the
+cells of the blocks that it places (`Layout.children`, a `ChildCells` of
+ledare/layout/child_cells.py): each child's Library, with the schematic
+generator and the parameters that its layout drew it from, by which
+`Layout.instance` finds an instance's cell; where none is given at the
+instance's parameters, it fails, naming the instance, the block and the fix. A
+parent's layout code imports no child's layout module. The build gives a
+parent's layout action the cells that its children's own layout actions drew
+(`--child-cells`, ledare/layout/generate.py): a block's `name_<pdk>_gds`, which
+is what its package gives others of its layout and fails to build for a block
+that no other may use, returns its cells too (`LedareCellsInfo`); its
+`name_cells`, which every block has, gathers them on each of its processes, none
+without a layout; and the parent's `name` depends on its children's
+`name_cells`, so that its LedareBlockInfo gives them, by the child's field
+(`children`, `cells`), to its layout action and its variants', its profiler and
+its picture's explain. A dependency between targets builds nothing: only an
+action that reads the cells builds the child's layout. In a parent's own checks,
+every cell of another block's code is one that a block's own tests check, of a
+module at a child's parameters, whose `name_<pdk>_gds` those tests check: the
+children test holds the schematic's modules to the children's parameters
+(schematics.md, "A parent names its children's targets, ..."), and the matching
+test fails for a cell placed that no block's own test checks (verification.md,
+"A cell placed that another block's code made ..."). Only tools and tests need
+cells that no target draws: a sweep of the parent varies a child's fields, and a
+test draws a block at other sizes (`buffer_layout_test`). They are no block
+code, so they draw the children first, in their process, with the children's own
+layout generators, and give the parent their cells as data, as the build does
+(`child_cells.drawn`): a sweep, a golden test that draws a layout in its process
+(`layout_golden_test`) and the matching test are given the layouts of the
+children that the block's target declares, by their fields, and theirs in turn
+(`--child-layout`), and draw each block that a layout places with its child's
+target's layout, at the parameters that the schematic gave it. Which layout
+draws a child is its target's, so they don't take any layout of a block that the
+parent depends on: two such layouts lay out one schematic generator where a
+block has a variant with another layout, as the low-offset OTA is the OTA's;
+where two children's targets do, the child whose field holds the block's
+parameters draws it. A parent's matching test still draws the cells that blocks'
+own tests check, as it knows them from the LedareBlockInfo of every block that
+the parent depends on, which names their layout generators and parameter files
+(verification.md, "A cell placed that another block's code made ..."), a block
+that places others with its children drawn first so. On 2026-11-18, it cut the
+DAC comparator's layout action from 3.9 s to 0.6 s on gf180mcuD, and 1.4 s to
+0.3 s on sky130A, as the action no longer drew the StrongARM's cell, its
+lowering's solves included, nor the arrays'; and its cells, GDS, Drawing and
+netlists stayed byte for byte the same. *Rejected:* the parent's process drawing
+each child with the child's layout generator, as it did (every layout action of
+a parent drew its children again, their routing's solves included, and a
+grandparent its children's children too, once per ancestor; and a child drawn by
+a chain of build actions, as a stick diagram is to be, or a parent whose layout
+runs sandboxed with nothing but Ledare, has no generator to call); reading the
+child's GDS (its shapes have no nets, which every shape of Ledare's cells has);
+depending on the children's `name_<pdk>_layout` targets (private to their
+packages, and a block that no other may use would give its layout all the same);
+depending on the children's `name_<pdk>_gds` targets directly (a child without a
+layout, or without one of the parent's processes, has none, and Bazel's "no such
+target" came before the parameters' reason, so every block has a `name_cells`
+that gathers them, empty without a layout); carrying a block's cells in its own
+LedareBlockInfo (its `name` would depend on its own layout, which depends on its
+`name`).
 
 **A layout generator caches a cell by its parameters and the `Pdk` object that
 drew it, not the PDK's name, so that a copy of a descriptor is a PDK of its
@@ -986,24 +1025,24 @@ own.** `pdk.load` gives one object a name, so a process draws a block's cell
 once per PDK. A test or a probe that copies a descriptor with another figure, as
 Ledare's fixtures draw sky130A at 15 um (rows.md, "A fixture of Ledare's whose
 subject isn't the tap distance draws sky130A at Magic's 15 um, ..."), draws with
-the copy's rules, and a parent drawn with it places children drawn with it.
-Keyed by the name, a parent drawn with a copy placed the cells that an earlier
-draw with the descriptor had cached, either way round: !297's test of the buffer
-at 6 um passed a stage that the rows refuse there, which drawn by itself failed.
-The key is the object's identity, as a `Pdk` compares and hashes by its
-descriptor, a message, which hashes not at all; the entry keeps the `Pdk`, so
-that its identity isn't another's. It costs a draw per copy alone: no action
-makes one, and the Miller OTA's passive-corner sweep makes one a run. Schematic
-generators still cache by the name, so a copy must leave what a circuit reads as
-it is: the grid and the device, resistor and capacitor classes, their sizes,
-models and nominal supply. A copy that changes the sign-off answers, as Ledare's
-fixtures' tap distance, or the simulation's sections, as the passive-corner
-sweep's, leaves them; one that changes them gets the descriptor's circuits under
-the copy's name. *Rejected:* the name (a copy shared the descriptor's cells);
-the descriptor's serialized bytes (equal copies would share, but every look up
-of a child would serialize the descriptor, where identity is what `pdk.load`
-already gives); a `Pdk` that compares and hashes by identity (every comparison
-of two PDKs would change for the cache's sake).
+the copy's rules, and a tool that draws a parent with it draws the children that
+it places with it (`child_cells.drawn`). Keyed by the name, a parent drawn with
+a copy placed the cells that an earlier draw with the descriptor had cached,
+either way round: !297's test of the buffer at 6 um passed a stage that the rows
+refuse there, which drawn by itself failed. The key is the object's identity, as
+a `Pdk` compares and hashes by its descriptor, a message, which hashes not at
+all; the entry keeps the `Pdk`, so that its identity isn't another's. It costs a
+draw per copy alone: no action makes one, and the Miller OTA's passive-corner
+sweep makes one a run. Schematic generators still cache by the name, so a copy
+must leave what a circuit reads as it is: the grid and the device, resistor and
+capacitor classes, their sizes, models and nominal supply. A copy that changes
+the sign-off answers, as Ledare's fixtures' tap distance, or the simulation's
+sections, as the passive-corner sweep's, leaves them; one that changes them gets
+the descriptor's circuits under the copy's name. *Rejected:* the name (a copy
+shared the descriptor's cells); the descriptor's serialized bytes (equal copies
+would share, but every look up of a child would serialize the descriptor, where
+identity is what `pdk.load` already gives); a `Pdk` that compares and hashes by
+identity (every comparison of two PDKs would change for the cache's sake).
 
 **A module has one layout within a hierarchy.** A GDS has one cell per name, so
 two different cells of one module can't both be in it. A block may offer
@@ -1236,18 +1275,20 @@ that a pin of each stated port is centred there along its edge
 (`pinning.misplaced`). Drawing a block from parameters that state pins fails
 unless its layout passes them to `pins_at` (`LayoutGenerator.draw`), so that a
 layout of the block that can't place them refuses them rather than ignoring
-them. The parent places the children, moving and mirroring them, so that their
-pins meet, by abutment where they line up, or draws a short route of its own
-where they don't; it solves only its own routing, with the children fixed, as
-the DAC and the comparator compose (blocks/dac_comparator). *Rejected:* solving
-across the hierarchy, the parent choosing where a child's pins go and the child
-laid out for it (a cell would no longer be drawn once from its own parameters,
-its own tests wouldn't check the cell that a parent places, and a solve over a
-whole hierarchy grows with it); places in the schematic, as edges are (where a
-parent joins a port is intent; where along the edge its pin stands is the
-layout's technique, which a variant may choose otherwise); a place for every
-port of every block (most blocks have one consumer, whose parent can place them
-as they are).
+them. The parent places the children, the cells that their own layouts drew,
+which it is given as data ("A placed block's cell is the one that its own layout
+drew, ..."), moving and mirroring them, so that their pins meet, by abutment
+where they line up, or draws a short route of its own where they don't; it
+solves only its own routing, with the children fixed, as the DAC and the
+comparator compose (blocks/dac_comparator). *Rejected:* solving across the
+hierarchy, the parent choosing where a child's pins go and the child laid out
+for it (a cell would no longer be drawn once from its own parameters, its own
+tests wouldn't check the cell that a parent places, and a solve over a whole
+hierarchy grows with it); places in the schematic, as edges are (where a parent
+joins a port is intent; where along the edge its pin stands is the layout's
+technique, which a variant may choose otherwise); a place for every port of
+every block (most blocks have one consumer, whose parent can place them as they
+are).
 
 **A cell states that it abuts its neighbours, and then keeps a margin from those
 edges.** Two cells placed edge to edge keep the rules' spacing across the edge

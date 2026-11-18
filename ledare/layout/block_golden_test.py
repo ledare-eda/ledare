@@ -1,9 +1,10 @@
 """Tests block_golden.py: which sizes of a block's parameters are varied,
 by what path, how each change varies a size, that a variant changes that
 size and nothing else, that a test draws the parameters or, given changes,
-their variants, or reads what layout actions drew, and that layouts whose
-fingers aren't the schematic's are reported and fail the test. That what
-it reads is what it would draw is generate_test's."""
+their variants, or reads what layout actions drew, that a parent's
+children are drawn first, also at sizes that no target draws, and that
+layouts whose fingers aren't the schematic's are reported and fail the
+test. That what it reads is what it would draw is generate_test's."""
 
 from __future__ import annotations
 
@@ -24,10 +25,13 @@ from ledare.circuit import circuit_pb2
 from ledare.layout import block_golden, golden
 from ledare.layout.block_golden_test_pb2 import Parameters, Stage
 from ledare.layout.cell import Cell
+from ledare.layout.child_cells import ChildLayout
 from ledare.layout.geometry import Rect
-from ledare.layout.layout import LayoutError, LayoutGenerator
+from ledare.layout.inverter_case import draw_inverter
+from ledare.layout.layout import Layout, LayoutError, LayoutGenerator, layout
 from ledare.parameters_pb2 import MosfetSize
 from ledare.pdk import pdk as pdk_lib
+from ledare.schematic.schematic import Netlist, generator, ground, inp, out, supply
 from ledare.units_pb2 import Length
 
 # Both PDKs' grid.
@@ -379,6 +383,74 @@ class EntriesTest(unittest.TestCase):
             failed["sky130A input length*2"],
             "^ValueError: .* is not a whole number of nanometers$",
         )
+
+
+_PORTS = [inp("a"), out("y"), supply("vdd"), ground("vss")]
+
+
+@generator(parameters=Stage, ports=_PORTS)
+def stage(p: Stage, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
+    """An inverter whose NMOS is `p.load` wide and its PMOS twice as wide,
+    at the least length."""
+    core = pdk.device_class("core")
+    w, length = p.load.w.nm, core.min_length_nm
+    netlist.add("MP", core.pmos(w=2 * w, l=length), d="y", g="a", s="vdd", b="vdd")
+    netlist.add("MN", core.nmos(w=w, l=length), d="y", g="a", s="vss", b="vss")
+
+
+@layout(schematic=stage)
+def stage_layout(p: Stage, layout: Layout) -> None:
+    draw_inverter(layout)
+
+
+@generator(parameters=Parameters, ports=_PORTS)
+def staged(p: Parameters, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
+    """A parent of one child, the stage in `p.stage`."""
+    netlist.add("X1", stage(p.stage, pdk), a="a", y="y", vdd="vdd", vss="vss")
+
+
+@layout(schematic=staged)
+def staged_layout(p: Parameters, layout: Layout) -> None:
+    x1 = layout.instance("X1")
+    for net in ("a", "y", "vdd", "vss"):
+        for pin in x1.pins(net):
+            layout.add(pin.layer, pin.rect, net)
+            layout.pin(net, pin.layer, pin.rect)
+
+
+class ParentEntriesTest(unittest.TestCase):
+    def test_a_parent_draws_its_children_first(self) -> None:
+        """A parent's layout places its children's cells, which the test
+        draws first, by the layouts of the children that its target
+        declares, as a sweep does: its variants place a child at sizes
+        that no target draws. Without them, as the review of !697 found
+        a standalone golden test of the buffer, it draws nothing."""
+        params: dict[str, Message] = {
+            "gf180mcuD": Parameters(stage=Stage(load=_size(1000)))
+        }
+        declared = (ChildLayout("stage", stage_layout),)
+        parent = cast(LayoutGenerator[Message], staged_layout)
+        unrecognised: list[str] = []
+        entries = list(
+            block_golden.entries(
+                parent,
+                params,
+                unrecognised,
+                changes=["width*3/2"],
+                children=declared,
+            )
+        )
+        self.assertEqual([e.name for e in entries], ["gf180mcuD stage.load width*3/2"])
+        (base,) = block_golden.entries(parent, params, unrecognised, children=declared)
+        for entry in (*entries, base):
+            with self.subTest(entry.name):
+                self.assertEqual(entry.error, "")
+                assert entry.drawing is not None
+        self.assertEqual(unrecognised, [])
+        # The variant's stage is wider than the parameters'.
+        self.assertNotEqual(entries[0].drawing, base.drawing)
+        (without,) = block_golden.entries(parent, params)
+        self.assertIn("no cells of it are given", without.error)
 
 
 def _write(directory: Path, pdk: str, drawn: _Drawn) -> block_golden.Drawn:

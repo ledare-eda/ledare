@@ -20,7 +20,14 @@ from google.protobuf.message import Message
 
 from ledare import units, units_pb2
 from ledare.circuit import circuit_pb2
-from ledare.layout import block_golden, cell_pb2, generate, golden, golden_pb2
+from ledare.layout import (
+    block_golden,
+    cell_pb2,
+    child_cells,
+    generate,
+    golden,
+    golden_pb2,
+)
 from ledare.layout.cell import from_library
 from ledare.layout.inverter_case import draw_inverter
 from ledare.layout.layout import (
@@ -98,8 +105,8 @@ def chain(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
 
 @layout(schematic=chain)
 def chain_layout(p: units_pb2.Length, layout: Layout) -> None:
-    first = layout.instance("X1", inverter_layout)
-    second = layout.instance("X2", inverter_layout)
+    first = layout.instance("X1")
+    second = layout.instance("X2")
     layout.side_by_side(first, second)
     layout.connect("vss")
     layout.connect("vdd", width=1000)
@@ -118,10 +125,34 @@ def broken_layout(p: units_pb2.Length, layout: Layout) -> None:
     )
 
 
-def _generate(directory: Path, pdk: str, reference: str) -> dict[str, Path]:
+def _children(directory: Path, pdk: str) -> list[str]:
+    """The arguments that give the chain's layout action its children's
+    cells, as the build gives a parent's: its inverters, 1 and 2 um wide,
+    each drawn by its own layout here, as its own action would draw it."""
+    arguments = []
+    for field, um in (("first", 1), ("second", 2)):
+        parameters = directory / f"{field}.txtpb"
+        parameters.write_text(f"um: {um}")
+        cells = directory / f"{field}_cells.binpb"
+        cells.write_bytes(
+            inverter_layout(units.um(um), pdk_lib.load(pdk))
+            .library(pdk)
+            .SerializeToString(deterministic=True)
+        )
+        arguments += [
+            f"--child={field}|//test:{field}|{__name__}:inverter|{parameters}",
+            f"--child-cells={field}|{cells}",
+        ]
+    return arguments
+
+
+def _generate(
+    directory: Path, pdk: str, reference: str, children: bool = True
+) -> dict[str, Path]:
     """Runs the layout action of `reference`, a layout generator in this
     module, at 2 um on `pdk`, writing into `directory`: the files that it
-    writes, by flag."""
+    writes, by flag. The chain's is given its inverters' cells, unless
+    `children` is false."""
     (directory / "parameters.txtpb").write_text("um: 2")
     outputs = {
         flag: directory / f"{pdk}_{flag}"
@@ -134,9 +165,20 @@ def _generate(directory: Path, pdk: str, reference: str) -> dict[str, Path]:
             f"--pdk={pdk}",
             "--block=//test:chain",
             *(f"--{flag}={path}" for flag, path in outputs.items()),
+            *(
+                _children(directory, pdk)
+                if children and reference == "chain_layout"
+                else []
+            ),
         ]
     )
     return outputs
+
+
+def _chain(pdk: pdk_lib.Pdk) -> Layout:
+    """The chain's layout at 2 um, drawn in process, its inverters drawn
+    first by their own layout."""
+    return child_cells.draw(chain_layout, units.um(2), pdk, [inverter_layout])
 
 
 class GenerateTest(unittest.TestCase):
@@ -148,7 +190,7 @@ class GenerateTest(unittest.TestCase):
             with self.subTest(pdk=pdk_name), tempfile.TemporaryDirectory() as d:
                 files = _generate(Path(d), pdk_name, "chain_layout")
                 pdk = pdk_lib.load(pdk_name)
-                drawn = chain_layout.draw(units.um(2), pdk)
+                drawn = _chain(pdk)
                 drawing = golden_pb2.Drawing.FromString(files["drawing"].read_bytes())
                 self.assertEqual(
                     drawing,
@@ -234,7 +276,9 @@ class GenerateTest(unittest.TestCase):
                     cell, schematic = matching.layout_of(
                         generator_, units.um(2), pdk, str(files["cells"])
                     )
-                    drawn = generator_.draw(units.um(2), pdk)
+                    drawn = child_cells.draw(
+                        generator_, units.um(2), pdk, [inverter_layout]
+                    )
                     self.assertEqual(cell.fingerprint(), drawn.cell.fingerprint())
                     self.assertIs(schematic, drawn.schematic)
                     read = matching.report(cell, schematic.package, pdk.name, tested)
@@ -265,10 +309,32 @@ class GenerateTest(unittest.TestCase):
             read = from_library(
                 cell_pb2.Library.FromString(files["cells"].read_bytes())
             )
-        drawn = chain_layout(units.um(2), pdk)
+        drawn = _chain(pdk).cell
         self.assertEqual(read.name, drawn.name)
         self.assertEqual(read.bbox, drawn.bbox)
         self.assertEqual(set(read.cells()), set(drawn.cells()))
+
+    def test_a_parent_places_the_cells_that_it_is_given(self) -> None:
+        """A parent's action places its children as the cells given to it,
+        those that their own actions drew, byte for byte; without them, it
+        fails, naming the instance."""
+        pdk = pdk_lib.load("gf180mcuD")
+        with tempfile.TemporaryDirectory() as d:
+            files = _generate(Path(d), pdk.name, "chain_layout")
+            library = cell_pb2.Library.FromString(files["cells"].read_bytes())
+            for field in ("first", "second"):
+                given = cell_pb2.Library.FromString(
+                    (Path(d) / f"{field}_cells.binpb").read_bytes()
+                )
+                (cell,) = [c for c in library.cells if c.name == given.top]
+                self.assertEqual(cell, given.cells[0])
+            with (
+                contextlib.redirect_stderr(io.StringIO()),
+                self.assertRaisesRegex(
+                    LayoutError, r"X1 \(inverter_\w+\) is a block of inverter's"
+                ),
+            ):
+                _generate(Path(d), pdk.name, "chain_layout", children=False)
 
     def test_a_layout_that_cant_be_drawn_fails_the_action(self) -> None:
         """It says whose layout it is and what can't be built, before the

@@ -10,6 +10,7 @@ from __future__ import annotations
 import unittest
 
 from ledare import units, units_pb2
+from ledare.layout import child_cells
 from ledare.layout.cell import Cell, OpenLayersStatement, Shape
 from ledare.layout.fill import fill_exclusion
 from ledare.layout.fill.fill_exclusion import FillExclusion
@@ -161,10 +162,11 @@ def _placed(
     """`placed`'s X1, turned by `rotation` and mirrored if `mirror`, and
     X2, as turned, 1 um right of it and `rise` nm higher, each laid out by
     `child`, their pins their parent's, and stated together."""
-    layout = Layout(placed(units.um(6), GF), GF)
-    x1 = layout.instance("X1", child)
+    block = placed(units.um(6), GF)
+    layout = Layout(block, GF, child_cells.drawn(block, GF, [child]))
+    x1 = layout.instance("X1")
     x1.orient(rotation=rotation, mirror=mirror).move(7000, 3000)
-    x2 = layout.instance("X2", child)
+    x2 = layout.instance("X2")
     x2.orient(rotation=rotation, mirror=mirror)
     x2.move(x1.bbox.x1 + 1000 - x2.bbox.x0, x1.bbox.y0 + rise - x2.bbox.y0)
     for x, suffix in ((x1, ""), (x2, "2")):

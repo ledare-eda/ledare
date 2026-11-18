@@ -439,6 +439,7 @@ _PROTO_MODULES = {
     "ledare.known_failure_test.unfinished_pb2": "//ledare/known_failure_test:unfinished_py_pb2",
     "ledare.layout.block_golden_test_pb2": "//ledare/layout:block_golden_test_py_pb2",
     "ledare.layout.cell_pb2": "//ledare/layout:cell_py_pb2",
+    "ledare.layout.child_cells_test_pb2": "//ledare/layout:child_cells_test_py_pb2",
     "ledare.layout.golden_pb2": "//ledare/layout:golden_py_pb2",
     "ledare.layout.layout_test_pb2": "//ledare/layout:layout_test_py_pb2",
     "ledare.layout.routing.inspection_pb2": "//ledare/layout/routing:inspection_py_pb2",
