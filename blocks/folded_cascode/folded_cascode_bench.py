@@ -76,8 +76,10 @@ class OpenLoop:
     offset: float
     # From the supply, including the bias current, in amperes.
     supply_current: float
-    # The open-loop gain from inp to out at the lowest frequency, in dB.
-    dc_gain_db: float
+    # The open-loop gain from inp to out at the lowest frequency: its
+    # magnitude, a ratio of voltages, in V/V, which the spec holds to its
+    # least in dB.
+    dc_gain: float
     # Where the open-loop gain falls to 1, in hertz.
     unity_gain_hz: float
     # 180 degrees plus the open-loop phase at the unity-gain frequency.
@@ -142,7 +144,7 @@ class FoldedCascodeBench(Bench):
             # The source's current flows from p through it to n; the OTA
             # draws current out of p.
             supply_current=-op.scalar_i("VDD"),
-            dc_gain_db=float(magnitude_db[0]),
+            dc_gain=float(np.abs(response[0])),
             unity_gain_hz=unity_gain_hz,
             phase_margin_deg=180.0 + phase_at_unity,
         )

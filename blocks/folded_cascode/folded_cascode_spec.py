@@ -24,6 +24,7 @@ from blocks.folded_cascode.folded_cascode_pb2 import (
     FoldedCascodeParameters,
     FoldedCascodeRequirements,
 )
+from ledare.quantity.quantity import Quantity, value_in
 from ledare.schematic.schematic import Block
 from ledare.spec.bench import BenchUse, use
 from ledare.spec.conditions import Condition, pvt
@@ -70,14 +71,14 @@ class FoldedCascodeSpec(
         return FoldedCascodeBench(
             self.dut,
             condition,
-            self.parameters.bias_current.amperes,
+            value_in(self.parameters.bias_current, "A"),
             _INPUT_LEVEL[self.pdk.name] * condition.vdd,
             # The load: the SAR's capacitor array, which samples the
             # stage's output, with its wiring, 1 pF on sky130A and 2 pF on
             # gf180mcuD (blocks/cdac/requirements/sar_adc.bzl). The array is
             # 0.64 pF and 1.74 pF, and its spec holds its capacitance, with its
             # top plate's to vss, 100 fF below the load, for the wiring.
-            self.requirements.load.farads,
+            value_in(self.requirements.load, "F"),
         )
 
     def _accuracy(self) -> float:
@@ -89,18 +90,19 @@ class FoldedCascodeSpec(
         """The stage's feedback factor, the feedback capacitor's share of
         the two: one half for alike capacitors, a little more than the
         stage's, which the input pair's capacitance lowers."""
-        sampling = self.requirements.sampling_capacitance.farads
-        feedback = self.requirements.feedback_capacitance.farads
+        sampling = value_in(self.requirements.sampling_capacitance, "F")
+        feedback = value_in(self.requirements.feedback_capacitance, "F")
         return feedback / (sampling + feedback)
 
-    def _min_dc_gain_db(self) -> float:
+    def _min_dc_gain(self) -> Quantity:
         """The static error of the stage is 1 / (A beta) of the output's
         distance from where the amplifier idles, in the middle of the
         output's range, so at most half the full scale over A beta. It
         changes with the gain A, which falls towards the ends of the range,
         and is within the accuracy where the gain is at least 2^8 / beta:
-        54.2 dB."""
-        return 20 * math.log10(0.5 / (self._accuracy() * self._feedback_factor()))
+        54.2 dB, a limit in dB, as a use would state it."""
+        gain = 0.5 / (self._accuracy() * self._feedback_factor())
+        return Quantity(value=20 * math.log10(gain), unit="dB")
 
     def _min_unity_gain_hz(self) -> float:
         """Settling linearly to the accuracy takes ln(2^9) = 6.2 time
@@ -115,25 +117,24 @@ class FoldedCascodeSpec(
             2
             * math.pi
             * self._feedback_factor()
-            * self.requirements.max_settling_time.seconds
+            * value_in(self.requirements.max_settling_time, "s")
         )
 
     def _output_range(self, condition: Condition) -> tuple[float, float]:
         """The ends of the output's range at `condition`, in volts."""
         required = self.requirements
         return (
-            required.lowest_output_per_supply * condition.vdd,
-            required.highest_output_per_supply * condition.vdd,
+            value_in(required.lowest_output_per_supply, "1") * condition.vdd,
+            value_in(required.highest_output_per_supply, "1") * condition.vdd,
         )
 
     def _output_idle(self, condition: Condition) -> float:
         """Where the amplifier idles at `condition`, in volts: the middle
         of the output's range."""
         required = self.requirements
-        middle = (
-            required.lowest_output_per_supply + required.highest_output_per_supply
-        ) / 2
-        return middle * condition.vdd
+        low = value_in(required.lowest_output_per_supply, "1")
+        high = value_in(required.highest_output_per_supply, "1")
+        return (low + high) / 2 * condition.vdd
 
     @operating_point(typical=True)
     def idle(self, condition: Condition) -> Block:
@@ -168,8 +169,8 @@ class FoldedCascodeSpec(
     def _full_scale(self, condition: Condition) -> float:
         """The output's full scale at `condition`, in volts."""
         required = self.requirements
-        low = required.lowest_output_per_supply
-        high = required.highest_output_per_supply
+        low = value_in(required.lowest_output_per_supply, "1")
+        high = value_in(required.highest_output_per_supply, "1")
         return (high - low) * condition.vdd
 
     def _frequency_response_bench(
@@ -184,37 +185,42 @@ class FoldedCascodeSpec(
     def test_frequency_response(self, condition: Condition, measured: OpenLoop) -> None:
         """Open-loop gain, unity-gain frequency and phase margin, driving
         the load, with the output where it idles."""
-        expect(measured.dc_gain_db, "dc_gain", "dB").at_least(self._min_dc_gain_db())
-        expect(measured.unity_gain_hz, "unity_gain_frequency", "Hz").at_least(
-            self._min_unity_gain_hz()
+        # The gain, measured in V/V, is held to its least in dB, which its
+        # report records.
+        expect(Quantity(value=measured.dc_gain, unit="V/V"), "dc_gain").at_least(
+            self._min_dc_gain()
         )
-        expect(measured.phase_margin_deg, "phase_margin", "deg").at_least(
-            self.requirements.min_phase_margin.degrees
-        )
+        expect(
+            Quantity(value=measured.unity_gain_hz, unit="Hz"), "unity_gain_frequency"
+        ).at_least(Quantity(value=self._min_unity_gain_hz(), unit="Hz"))
+        expect(
+            Quantity(value=measured.phase_margin_deg, unit="deg"), "phase_margin"
+        ).at_least(self.requirements.min_phase_margin)
 
     @spec(pvt, measured=_frequency_response_bench)
     def test_operating_point(self, condition: Condition, measured: OpenLoop) -> None:
         """The supply current, and the offset without mismatch."""
-        bias = self.parameters.bias_current.amperes
+        bias = value_in(self.parameters.bias_current, "A")
         # The sinks, and three bias branches besides the bias current's own.
         expected = bias * (2 * self.parameters.sink_ratio + 4)
-        expect(measured.supply_current, "supply_current", "A").within_relative(
-            expected, _SUPPLY_CURRENT_TOLERANCE
+        supply_current = Quantity(value=measured.supply_current, unit="A")
+        expect(supply_current, "supply_current").within_relative(
+            Quantity(value=expected, unit="A"), _SUPPLY_CURRENT_TOLERANCE
         )
-        expect(measured.supply_current, "supply_current_budget", "A").at_most(
-            self.requirements.max_supply_current.amperes
+        expect(supply_current, "supply_current_budget").at_most(
+            self.requirements.max_supply_current
         )
-        expect(measured.offset, "systematic_offset", "V").within(
-            0,
-            self.requirements.max_systematic_offset_per_full_scale
-            * self._full_scale(condition),
+        fraction = value_in(self.requirements.max_systematic_offset_per_full_scale, "1")
+        expect(Quantity(value=measured.offset, unit="V"), "systematic_offset").within(
+            Quantity(value=0, unit="V"),
+            Quantity(value=fraction * self._full_scale(condition), unit="V"),
         )
 
     @spec()
     def test_area(self, condition: Condition) -> None:
         """The area of the layout that the layout generator draws."""
-        expect(self.layout_size().area, "area", "m^2").at_most(
-            self.requirements.max_area.square_meters
+        expect(Quantity(value=self.layout_size().area, unit="m^2"), "area").at_most(
+            self.requirements.max_area
         )
 
     def _output_low_bench(self, condition: Condition) -> BenchUse[FoldedCascodeBench]:
@@ -230,12 +236,12 @@ class FoldedCascodeSpec(
         self, condition: Condition, at_low: OpenLoop, at_high: OpenLoop
     ) -> None:
         """The open-loop gain at the ends of the output's range."""
-        expect(at_low.dc_gain_db, "dc_gain_at_output_low", "dB").at_least(
-            self._min_dc_gain_db()
-        )
-        expect(at_high.dc_gain_db, "dc_gain_at_output_high", "dB").at_least(
-            self._min_dc_gain_db()
-        )
+        expect(
+            Quantity(value=at_low.dc_gain, unit="V/V"), "dc_gain_at_output_low"
+        ).at_least(self._min_dc_gain())
+        expect(
+            Quantity(value=at_high.dc_gain, unit="V/V"), "dc_gain_at_output_high"
+        ).at_least(self._min_dc_gain())
 
     def _settling_step(
         self, condition: Condition
@@ -248,9 +254,9 @@ class FoldedCascodeSpec(
         return (
             low,
             high,
-            required.sampling_capacitance.farads,
-            required.feedback_capacitance.farads,
-            required.max_settling_time.seconds,
+            value_in(required.sampling_capacitance, "F"),
+            value_in(required.feedback_capacitance, "F"),
+            value_in(required.max_settling_time, "s"),
             self._accuracy() * self._full_scale(condition),
         )
 
@@ -264,9 +270,11 @@ class FoldedCascodeSpec(
     def test_settling(self, condition: Condition, settling: Settling) -> None:
         """The stage's output steps across its range and back, and settles
         within half an LSB in the settling time."""
-        limit = self.requirements.max_settling_time.seconds
-        expect(settling.rising_s, "settling_time_rising", "s").at_most(limit)
-        expect(settling.falling_s, "settling_time_falling", "s").at_most(limit)
+        limit = self.requirements.max_settling_time
+        rising = Quantity(value=settling.rising_s, unit="s")
+        falling = Quantity(value=settling.falling_s, unit="s")
+        expect(rising, "settling_time_rising").at_most(limit)
+        expect(falling, "settling_time_falling").at_most(limit)
 
     def _offset_bench(self, condition: Condition) -> BenchUse[FoldedCascodeBench]:
         return use(
@@ -280,12 +288,16 @@ class FoldedCascodeSpec(
         samples at the nominal condition, with the output where it idles."""
         required = self.requirements
         full_scale = self._full_scale(condition)
-        limit = required.max_offset_3sigma_per_full_scale * full_scale
-        expect(3 * sigma(offsets), "offset_3sigma", "V").at_most(limit)
+        spread = value_in(required.max_offset_3sigma_per_full_scale, "1")
+        systematic = value_in(required.max_systematic_offset_per_full_scale, "1")
+        volts = [Quantity(value=offset, unit="V") for offset in offsets]
+        expect(3 * sigma(volts), "offset_3sigma").at_most(
+            Quantity(value=spread * full_scale, unit="V")
+        )
         # The mean of the samples is the offset without mismatch, which its
         # 95 % bound holds to the systematic offset's limit.
-        expect(abs(mean(offsets)), "offset_mean", "V").at_most(
-            required.max_systematic_offset_per_full_scale * full_scale
+        expect(abs(mean(volts)), "offset_mean").at_most(
+            Quantity(value=systematic * full_scale, unit="V")
         )
 
     def _gradient_bench(self, condition: Condition) -> BenchUse[FoldedCascodeBench]:
@@ -304,19 +316,23 @@ class FoldedCascodeSpec(
         common centroids give 0.21 um and 0.21 uV per %/mm; the three pairs
         drawn plain, 51 um and 54 uV per %/mm, which pass the limits by
         3.3 and 31 times (see README.md, "Gradients")."""
-        gradient = gradient_sensitivity(offsets)
+        # The offsets are in V, so the sensitivities are in V/(V/m), a
+        # length, which its limit states in m, and in V/(%/mm).
+        gradient = gradient_sensitivity(
+            [Quantity(value=offset, unit="V") for offset in offsets]
+        )
         budget = (
             _GRADIENT_SHARE
-            * self.requirements.max_offset_3sigma_per_full_scale
+            * value_in(self.requirements.max_offset_3sigma_per_full_scale, "1")
             * self._full_scale(condition)
         )
-        expect(gradient.threshold.worst, "offset_per_threshold_gradient", "m").at_most(
-            budget / process.THRESHOLD_GRADIENT_V_PER_M[self.pdk.name]
-        )
-        expect(
-            gradient.current_factor.worst,
-            "offset_per_current_factor_gradient",
-            "V/(%/mm)",
-        ).at_most(
+        threshold = budget / process.THRESHOLD_GRADIENT_V_PER_M[self.pdk.name]
+        current_factor = (
             budget / process.CURRENT_FACTOR_GRADIENT_PERCENT_PER_MM[self.pdk.name]
         )
+        expect(gradient.threshold.worst, "offset_per_threshold_gradient").at_most(
+            Quantity(value=threshold, unit="m")
+        )
+        expect(
+            gradient.current_factor.worst, "offset_per_current_factor_gradient"
+        ).at_most(Quantity(value=current_factor, unit="V/(%/mm)"))

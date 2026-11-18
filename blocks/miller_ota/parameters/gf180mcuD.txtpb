@@ -60,7 +60,7 @@ cc_length { um: 18 }
 # supply.
 rz_length { um: 1.5 }
 rz_width { um: 1 }
-bias_current { amperes: 20e-6 }
+bias_current { value: 20e-6 unit: "A" }
 # The second stage at least 5.86 um from the core, between their rows'
 # envelopes, which the n-wells reach 0.38 um past on each side (0.43 um
 # before the m1 around the matched contacts of step 8c widened the rows'

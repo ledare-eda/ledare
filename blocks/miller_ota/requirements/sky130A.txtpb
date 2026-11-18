@@ -17,4 +17,4 @@
 # (SAR_ADC's stage_supply_current); the
 # folded cascode's closest sizes here, for the same load and its narrower
 # range, take about as much, 3527 um^2 (README.md, "Spec").
-max_area { square_meters: 3500e-12 }
+max_area { value: 3500e-12 unit: "m^2" }

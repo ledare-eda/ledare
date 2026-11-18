@@ -225,7 +225,7 @@ p_cascode { w { um: 80 } l { um: 0.5 } fingers: 8 }
 p_cascode_bias { w { um: 20 } l { um: 0.5 } fingers: 2 }
 p_cascode_shift { w { um: 3 } l { um: 1 } fingers: 2 }
 load { w { um: 48 } l { um: 0.5 } fingers: 8 }
-bias_current { amperes: 10e-6 }
+bias_current { value: 10e-6 unit: "A" }
 ```
 
 They meet every limit before layout but the offset: 7.84 mV at 3 sigma over the

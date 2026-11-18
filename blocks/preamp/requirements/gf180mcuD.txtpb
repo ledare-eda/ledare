@@ -17,4 +17,4 @@
 # 638 um^2 (22.50 x 28.37 um) that its cell took when the limit was set, a
 # quarter more, so that a search pays for the area that it adds, and a
 # change of the layout that makes the cell a little larger passes.
-max_area { square_meters: 797.5e-12 }
+max_area { value: 797.5e-12 unit: "m^2" }

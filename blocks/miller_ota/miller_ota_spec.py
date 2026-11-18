@@ -20,6 +20,7 @@ from blocks.miller_ota.miller_ota_pb2 import (
     MillerOtaParameters,
     MillerOtaRequirements,
 )
+from ledare.quantity.quantity import Quantity, value_in
 from ledare.schematic.schematic import Block
 from ledare.spec.bench import BenchUse, use
 from ledare.spec.conditions import Condition, pvt
@@ -62,12 +63,12 @@ class MillerOtaSpec(
         return MillerOtaBench(
             self.dut,
             condition,
-            self.parameters.bias_current.amperes,
+            value_in(self.parameters.bias_current, "A"),
             _INPUT_LEVEL[self.pdk.name] * condition.vdd,
             # The load: the SAR's capacitor array, which samples the
             # stage's output, with its wiring, which the folded cascode's
             # requirements and the array's take too.
-            self.requirements.load.farads,
+            value_in(self.requirements.load, "F"),
         )
 
     def _accuracy(self) -> float:
@@ -79,16 +80,17 @@ class MillerOtaSpec(
         """The stage's feedback factor, the feedback capacitor's share of
         the two: one half for alike capacitors, a little more than the
         stage's, which the input pair's capacitance lowers."""
-        sampling = self.requirements.sampling_capacitance.farads
-        feedback = self.requirements.feedback_capacitance.farads
+        sampling = value_in(self.requirements.sampling_capacitance, "F")
+        feedback = value_in(self.requirements.feedback_capacitance, "F")
         return feedback / (sampling + feedback)
 
-    def _min_dc_gain_db(self) -> float:
+    def _min_dc_gain(self) -> Quantity:
         """The static error of the stage is 1 / (A beta) of the output's
         distance from where the amplifier idles, at most half the full
         scale over A beta, within the accuracy where the gain is at least
-        2^8 / beta: 54.2 dB."""
-        return 20 * math.log10(0.5 / (self._accuracy() * self._feedback_factor()))
+        2^8 / beta: 54.2 dB, a limit in dB, as a use would state it."""
+        gain = 0.5 / (self._accuracy() * self._feedback_factor())
+        return Quantity(value=20 * math.log10(gain), unit="dB")
 
     def _min_unity_gain_hz(self) -> float:
         """Settling linearly to the accuracy takes ln(2^9) = 6.2 time
@@ -100,25 +102,24 @@ class MillerOtaSpec(
             * math.pi
             * self._feedback_factor()
             * (1 - _SLEWING_FRACTION)
-            * required.max_settling_time.seconds
+            * value_in(required.max_settling_time, "s")
         )
 
     def _output_range(self, condition: Condition) -> tuple[float, float]:
         """The ends of the output's range at `condition`, in volts."""
         required = self.requirements
         return (
-            required.lowest_output_per_supply * condition.vdd,
-            required.highest_output_per_supply * condition.vdd,
+            value_in(required.lowest_output_per_supply, "1") * condition.vdd,
+            value_in(required.highest_output_per_supply, "1") * condition.vdd,
         )
 
     def _output_idle(self, condition: Condition) -> float:
         """Where the amplifier idles at `condition`, in volts: the middle
         of the output's range."""
         required = self.requirements
-        middle = (
-            required.lowest_output_per_supply + required.highest_output_per_supply
-        ) / 2
-        return middle * condition.vdd
+        low = value_in(required.lowest_output_per_supply, "1")
+        high = value_in(required.highest_output_per_supply, "1")
+        return (low + high) / 2 * condition.vdd
 
     @operating_point(typical=True)
     def idle(self, condition: Condition) -> Block:
@@ -154,8 +155,8 @@ class MillerOtaSpec(
     def _full_scale(self, condition: Condition) -> float:
         """The output's full scale at `condition`, in volts."""
         required = self.requirements
-        low = required.lowest_output_per_supply
-        high = required.highest_output_per_supply
+        low = value_in(required.lowest_output_per_supply, "1")
+        high = value_in(required.highest_output_per_supply, "1")
         return (high - low) * condition.vdd
 
     def _frequency_response_bench(
@@ -170,29 +171,35 @@ class MillerOtaSpec(
     def test_frequency_response(self, condition: Condition, measured: OpenLoop) -> None:
         """Open-loop gain, unity-gain frequency and phase margin, driving
         the load, with the output where it idles."""
-        expect(measured.dc_gain_db, "dc_gain", "dB").at_least(self._min_dc_gain_db())
-        expect(measured.unity_gain_hz, "unity_gain_frequency", "Hz").at_least(
-            self._min_unity_gain_hz()
+        # The gain, measured in V/V, is held to its least in dB, which its
+        # report records.
+        expect(Quantity(value=measured.dc_gain, unit="V/V"), "dc_gain").at_least(
+            self._min_dc_gain()
         )
-        expect(measured.phase_margin_deg, "phase_margin", "deg").at_least(
-            self.requirements.min_phase_margin.degrees
-        )
+        expect(
+            Quantity(value=measured.unity_gain_hz, unit="Hz"), "unity_gain_frequency"
+        ).at_least(Quantity(value=self._min_unity_gain_hz(), unit="Hz"))
+        expect(
+            Quantity(value=measured.phase_margin_deg, unit="deg"), "phase_margin"
+        ).at_least(self.requirements.min_phase_margin)
 
     @spec(pvt, measured=_frequency_response_bench)
     def test_operating_point(self, condition: Condition, measured: OpenLoop) -> None:
         """The supply current, and the offset without mismatch."""
         p = self.parameters
-        expected = p.bias_current.amperes * (1 + p.tail_ratio + p.source_ratio)
-        expect(measured.supply_current, "supply_current", "A").within_relative(
-            expected, _SUPPLY_CURRENT_TOLERANCE
+        bias = value_in(p.bias_current, "A")
+        expected = bias * (1 + p.tail_ratio + p.source_ratio)
+        supply_current = Quantity(value=measured.supply_current, unit="A")
+        expect(supply_current, "supply_current").within_relative(
+            Quantity(value=expected, unit="A"), _SUPPLY_CURRENT_TOLERANCE
         )
-        expect(measured.supply_current, "supply_current_budget", "A").at_most(
-            self.requirements.max_supply_current.amperes
+        expect(supply_current, "supply_current_budget").at_most(
+            self.requirements.max_supply_current
         )
-        expect(measured.offset, "systematic_offset", "V").within(
-            0,
-            self.requirements.max_systematic_offset_per_full_scale
-            * self._full_scale(condition),
+        fraction = value_in(self.requirements.max_systematic_offset_per_full_scale, "1")
+        expect(Quantity(value=measured.offset, unit="V"), "systematic_offset").within(
+            Quantity(value=0, unit="V"),
+            Quantity(value=fraction * self._full_scale(condition), unit="V"),
         )
 
     def _output_low_bench(self, condition: Condition) -> BenchUse[MillerOtaBench]:
@@ -212,15 +219,23 @@ class MillerOtaSpec(
         as test_frequency_response checks them where it idles."""
         ends = {"low": at_low, "high": at_high}
         expect(
-            each({end: loop.dc_gain_db for end, loop in ends.items()}),
+            each(
+                {
+                    end: Quantity(value=loop.dc_gain, unit="V/V")
+                    for end, loop in ends.items()
+                }
+            ),
             "dc_gain_at_output_{}",
-            "dB",
-        ).at_least(self._min_dc_gain_db())
+        ).at_least(self._min_dc_gain())
         expect(
-            each({end: loop.phase_margin_deg for end, loop in ends.items()}),
+            each(
+                {
+                    end: Quantity(value=loop.phase_margin_deg, unit="deg")
+                    for end, loop in ends.items()
+                }
+            ),
             "phase_margin_at_output_{}",
-            "deg",
-        ).at_least(self.requirements.min_phase_margin.degrees)
+        ).at_least(self.requirements.min_phase_margin)
 
     def _step(
         self, condition: Condition
@@ -233,9 +248,9 @@ class MillerOtaSpec(
         return (
             low,
             high,
-            required.sampling_capacitance.farads,
-            required.feedback_capacitance.farads,
-            required.max_settling_time.seconds,
+            value_in(required.sampling_capacitance, "F"),
+            value_in(required.feedback_capacitance, "F"),
+            value_in(required.max_settling_time, "s"),
             self._accuracy() * self._full_scale(condition),
         )
 
@@ -252,12 +267,20 @@ class MillerOtaSpec(
         half an LSB in the phase."""
         required = self.requirements
         full_scale = self._full_scale(condition)
-        settling = required.max_settling_time.seconds
-        slew = full_scale / (_SLEWING_FRACTION * settling)
-        expect(step.slew_rising, "slew_rate_rising", "V/s").at_least(slew)
-        expect(step.slew_falling, "slew_rate_falling", "V/s").at_least(slew)
-        expect(step.settling_rising_s, "settling_time_rising", "s").at_most(settling)
-        expect(step.settling_falling_s, "settling_time_falling", "s").at_most(settling)
+        settling = value_in(required.max_settling_time, "s")
+        slew = Quantity(value=full_scale / (_SLEWING_FRACTION * settling), unit="V/s")
+        rising = Quantity(value=step.slew_rising, unit="V/s")
+        falling = Quantity(value=step.slew_falling, unit="V/s")
+        expect(rising, "slew_rate_rising").at_least(slew)
+        expect(falling, "slew_rate_falling").at_least(slew)
+        settling_rising = Quantity(value=step.settling_rising_s, unit="s")
+        settling_falling = Quantity(value=step.settling_falling_s, unit="s")
+        expect(settling_rising, "settling_time_rising").at_most(
+            required.max_settling_time
+        )
+        expect(settling_falling, "settling_time_falling").at_most(
+            required.max_settling_time
+        )
 
     def _offset_bench(self, condition: Condition) -> BenchUse[MillerOtaBench]:
         return use(
@@ -271,17 +294,21 @@ class MillerOtaSpec(
         samples at the nominal condition, with the output where it idles."""
         required = self.requirements
         full_scale = self._full_scale(condition)
-        limit = required.max_offset_3sigma_per_full_scale * full_scale
-        expect(3 * sigma(offsets), "offset_3sigma", "V").at_most(limit)
+        spread = value_in(required.max_offset_3sigma_per_full_scale, "1")
+        systematic = value_in(required.max_systematic_offset_per_full_scale, "1")
+        volts = [Quantity(value=offset, unit="V") for offset in offsets]
+        expect(3 * sigma(volts), "offset_3sigma").at_most(
+            Quantity(value=spread * full_scale, unit="V")
+        )
         # The mean of the samples is the offset without mismatch, which its
         # 95 % bound holds to the systematic offset's limit.
-        expect(abs(mean(offsets)), "offset_mean", "V").at_most(
-            required.max_systematic_offset_per_full_scale * full_scale
+        expect(abs(mean(volts)), "offset_mean").at_most(
+            Quantity(value=systematic * full_scale, unit="V")
         )
 
     @spec()
     def test_area(self, condition: Condition) -> None:
         """The layout's area."""
-        expect(self.layout_size().area, "area", "m^2").at_most(
-            self.requirements.max_area.square_meters
+        expect(Quantity(value=self.layout_size().area, unit="m^2"), "area").at_most(
+            self.requirements.max_area
         )

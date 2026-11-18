@@ -355,7 +355,9 @@ bazel run //blocks/miller_ota:sky130_overlap_sensitivity -- scratch/sweeps/mille
 ```
 
 Use the report path printed by the sweep if its output directory differs. The
-output directory must be new. The tool checks the source GDS against its LVS
+output directory must be new. A report that a sweep wrote before the block's
+figures were quantities (`bias_current { amperes: ... }`) doesn't parse: sweep
+again with the current revision. The tool checks the source GDS against its LVS
 report and the extracted netlist's origin, saves all three along with the
 parameters and exact model descriptors, and removes only parasitic capacitors
 between `n` and `out`, including their resistor-network nodes. It retains CC's

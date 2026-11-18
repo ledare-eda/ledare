@@ -62,7 +62,7 @@ rz_multiplier: 3
 # inn's settled; at 7 and 9 um by 0.20. sweeps/sky130A_spacing.txtpb;
 # README.md, "Layout".
 compensation_gap { um: 5 }
-bias_current { amperes: 20e-6 }
+bias_current { value: 20e-6 unit: "A" }
 
 # The nets whose connections keep one cut, each with what a second cut
 # would cost on this layout, measured (routing.md, "Single cuts";

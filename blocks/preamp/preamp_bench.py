@@ -48,8 +48,9 @@ class Measurements:
     """The preamplifier at one input common-mode level."""
 
     # The differential gain, (outp - outn) / (inp - inn), at the lowest
-    # frequency, in dB.
-    gain_db: float
+    # frequency: its magnitude, a ratio of voltages, in V/V, which the
+    # specs hold to their requirement in dB.
+    gain: float
     # Where the differential gain has fallen 3 dB below that, in hertz.
     bandwidth_hz: float
     # The mean of the outputs with the inputs equal, in volts.
@@ -90,7 +91,7 @@ class PreampBench(Bench):
         (op, ac, dc) = data.sessions[0]
         response = np.asarray(ac.v("outp")) - np.asarray(ac.v("outn"))
         return Measurements(
-            gain_db=float(analysis.db(response)[0]),
+            gain=float(np.abs(response[0])),
             bandwidth_hz=analysis.cutoff_frequency(ac.x, response),
             output_common_mode=(op.scalar_v("outp") + op.scalar_v("outn")) / 2,
             # The source's current flows from p through it to n; the

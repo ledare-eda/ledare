@@ -3,6 +3,7 @@ edition = "2023";
 package blocks.miller_ota;
 
 import "ledare/parameters.proto";
+import "ledare/quantity/quantity.proto";
 import "ledare/units.proto";
 
 message MillerOtaParameters {
@@ -29,7 +30,10 @@ message MillerOtaParameters {
   ledare.Length rz_width = 10;
   // The bias current the amplifier is sized for, which the spec draws from
   // `ibias`.
-  ledare.Current bias_current = 11 [features.field_presence = LEGACY_REQUIRED];
+  ledare.Quantity bias_current = 11 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "A"
+  ];
 
   // Identical RZ strips in parallel. Longer strips can retain the same
   // total resistance with less relative process spread from their heads.
@@ -78,37 +82,70 @@ message MillerOtaParameters {
 message MillerOtaRequirements {
   // The load that the stage drives: the capacitor array, which samples
   // its output, and the wiring between them.
-  ledare.Capacitance load = 1 [features.field_presence = LEGACY_REQUIRED];
+  ledare.Quantity load = 1 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "F"
+  ];
   // The converter's resolution: the stage settles to half its LSB, 2^-9
   // of the full scale for 8 bits, from which the spec derives the least
   // DC gain and unity-gain frequency.
   int32 converter_bits = 2 [features.field_presence = LEGACY_REQUIRED];
   // The time in which the stage's output settles to half an LSB, each way
   // across the full scale: a phase of a conversion.
-  ledare.Duration max_settling_time = 3 [features.field_presence = LEGACY_REQUIRED];
+  ledare.Quantity max_settling_time = 3 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "s"
+  ];
   // The stage's sampling capacitor, into the virtual ground, and its
   // feedback capacitor, from there to the output, whose ratio is the
   // feedback factor.
-  ledare.Capacitance sampling_capacitance = 4 [features.field_presence = LEGACY_REQUIRED];
-  ledare.Capacitance feedback_capacitance = 5 [features.field_presence = LEGACY_REQUIRED];
+  ledare.Quantity sampling_capacitance = 4 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "F"
+  ];
+  ledare.Quantity feedback_capacitance = 5 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "F"
+  ];
   // The most offset, as fractions of the output's full scale: at 3 sigma
   // from mismatch, over Monte Carlo samples at the nominal condition, and
   // without mismatch, at every condition. The samples' mean may be the
   // latter and three times the most spread that the former allows, over
   // the square root of their number.
-  double max_offset_3sigma_per_full_scale = 6 [features.field_presence = LEGACY_REQUIRED];
-  double max_systematic_offset_per_full_scale = 7 [features.field_presence = LEGACY_REQUIRED];
+  ledare.Quantity max_offset_3sigma_per_full_scale = 6 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "1"
+  ];
+  ledare.Quantity max_systematic_offset_per_full_scale = 7 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "1"
+  ];
   // The ends of the output's range, its full scale, as fractions of the
   // supply. The amplifier idles in its middle, and its gain is held there
   // and at both ends.
-  double lowest_output_per_supply = 8 [features.field_presence = LEGACY_REQUIRED];
-  double highest_output_per_supply = 9 [features.field_presence = LEGACY_REQUIRED];
+  ledare.Quantity lowest_output_per_supply = 8 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "1"
+  ];
+  ledare.Quantity highest_output_per_supply = 9 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "1"
+  ];
   // The least phase margin, at unity feedback.
-  ledare.Angle min_phase_margin = 10 [features.field_presence = LEGACY_REQUIRED];
+  ledare.Quantity min_phase_margin = 10 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "rad"
+  ];
   // The most supply current, what the amplifier may cost.
-  ledare.Current max_supply_current = 11 [features.field_presence = LEGACY_REQUIRED];
+  ledare.Quantity max_supply_current = 11 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "A"
+  ];
   // The most area of the cell that the layout generator draws.
-  ledare.Area max_area = 12 [features.field_presence = LEGACY_REQUIRED];
+  ledare.Quantity max_area = 12 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "m^2"
+  ];
   // Where the use's chip runs for its lifetime, the junction temperature and
   // the supplies, which the electromigration check holds the layout's wires
   // and cuts to (ledare/signoff/electromigration): stated on each
