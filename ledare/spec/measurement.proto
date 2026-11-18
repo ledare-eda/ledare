@@ -10,23 +10,39 @@ syntax = "proto3";
 
 package ledare;
 
+import "ledare/quantity/quantity.proto";
 import "ledare/spec/holds.proto";
 
 message Condition {
+  reserved 2, 3, 4;
+  reserved "temperature_c", "supply", "values";
+
   // The MOSFETs' corner.
   string corner = 1;
   // The resistors' and capacitors' corner where it isn't the typical one,
   // "tt", at which most tests simulate, which leaves it empty.
   string passive_corner = 6;
-  double temperature_c = 2;
-  // Supply voltage, in volts.
-  double supply = 3;
-  // Block-specific dimensions, sorted by name.
-  repeated NamedValue values = 4;
+  // The temperature, in degC (decisions/specs.md, "A report's condition
+  // records its temperature, its supply and the block's own dimensions as
+  // quantities, ...").
+  Quantity temperature = 7 [(ledare.dimension) = "degC"];
+  // The supply voltage, in V.
+  Quantity vdd = 8 [(ledare.dimension) = "V"];
+  // The block's own dimensions that its spec sweeps (`conditions.sweep`),
+  // each in the unit that the spec states it in, sorted by name.
+  repeated NamedQuantity swept = 9;
   // For Monte Carlo conditions, the sample number; otherwise 0.
   int32 sample = 5;
 }
 
+// A block's own dimension of a condition, by its name: "iin" at 2e-05 A.
+message NamedQuantity {
+  string name = 1;
+  Quantity quantity = 2 [(ledare.dimension) = "any"];
+}
+
+// A name and a number: no report's, but the state that tests' measurements
+// keep between their steps (spec/preparation_test.py and others).
 message NamedValue {
   string name = 1;
   double value = 2;

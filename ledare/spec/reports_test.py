@@ -27,6 +27,7 @@ from ledare import units
 from ledare.layout import places
 from ledare.parameters_pb2 import NoParameters, NoRequirements
 from ledare.pdk import pdk as pdk_lib
+from ledare.quantity.quantity import Quantity
 from ledare.schematic.schematic import (
     Block,
     Netlist,
@@ -209,7 +210,7 @@ class ReportActionTest(unittest.TestCase):
         raised = [e for e in report.errors if e.test == "test_raises"]
         (error,) = raised
         # The 1.1 of nominal that it states, capped at sky130A's 1.95 V.
-        self.assertEqual(error.condition.supply, 1.95)
+        self.assertEqual(error.condition.vdd, Quantity(value=1.95, unit="V"))
         self.assertIn("RuntimeError: the measurement failed", error.message)
         # Its traceback names files by paths that don't say where it ran.
         self.assertIn('ledare/spec/reports_test.py", line', error.message)

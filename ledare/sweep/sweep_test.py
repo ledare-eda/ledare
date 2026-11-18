@@ -281,7 +281,7 @@ class MergedTest(unittest.TestCase):
         # where merged alone it would; a field in a message, a repeated
         # field.
         base = text_format.Parse(
-            'condition { corner: "tt" supply: 1.8 values { name: "x" } }',
+            'condition { corner: "tt" sample: 3 swept { name: "x" } }',
             measurement_pb2.Measurement(),
         )
         cases = (
@@ -289,14 +289,14 @@ class MergedTest(unittest.TestCase):
             (
                 [],
                 'condition { corner: "ss" }',
-                'condition { corner: "ss" supply: 1.8 values { name: "x" } }',
+                'condition { corner: "ss" sample: 3 swept { name: "x" } }',
             ),
             (
-                ["condition.supply"],
+                ["condition.sample"],
                 "",
-                'condition { corner: "tt" values { name: "x" } }',
+                'condition { corner: "tt" swept { name: "x" } }',
             ),
-            (["condition.values"], "", 'condition { corner: "tt" supply: 1.8 }'),
+            (["condition.swept"], "", 'condition { corner: "tt" sample: 3 }'),
         )
         for clear, changes, expected in cases:
             with self.subTest(clear=clear, changes=changes):

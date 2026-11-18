@@ -55,6 +55,7 @@ py_library(
         "//ledare/sim:tolerances",
         "//ledare/spec:holds_py_pb2",
         "//ledare/spec:measurement_py_pb2",
+        "//ledare/spec:prefixes",
         "//tools/python:protobuf",
         "@pypi//numpy",
     ],
@@ -243,6 +244,7 @@ py_test(
         "//ledare/layout:places",
         "//ledare/pdk",
         "//ledare/pdk:sky130A_descriptor",
+        "//ledare/quantity",
         "//ledare/schematic",
         "//ledare/sim:gradient",
         "//tools/python:protobuf",
@@ -466,6 +468,7 @@ py_test(
         ":datasheet",
         ":measurement_py_pb2",
         ":reading",
+        "//ledare/quantity",
         "//ledare/spec:spec_report_py_pb2",
         "//ledare/sweep:sweep_py_pb2",
         "//tools/python:protobuf",
@@ -495,7 +498,10 @@ py_test(
 proto_library(
     name = "measurement_proto",
     srcs = ["measurement.proto"],
-    deps = [":holds_proto"],
+    deps = [
+        ":holds_proto",
+        "//ledare/quantity:quantity_proto",
+    ],
 )
 
 py_proto_library(

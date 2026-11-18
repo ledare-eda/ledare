@@ -18,6 +18,7 @@ from blocks.strongarm.strongarm_pb2 import (
     StrongArmRequirements,
 )
 from ledare import units
+from ledare.quantity.quantity import Quantity, value_in
 from ledare.spec.bench import BenchUse, use
 from ledare.spec.conditions import Condition, corners, sweep, temperatures
 from ledare.spec.spec import (
@@ -73,6 +74,8 @@ _GRADIENT_SHARE = 0.1
 # preamplifier's outputs may reach: test_decisions's common modes, and the
 # activities' (see `_activity`).
 _INPUT_RANGE = (0.5, 0.8)
+# The same, as the tests' sweep states them: fractions, in `1`.
+_COMMON_MODES = tuple(Quantity(value=v, unit="1") for v in _INPUT_RANGE)
 
 # The large input of the activities that steer the input pair, as a
 # fraction of the supply (`_large_activity`): the most that the supply
@@ -117,14 +120,14 @@ class StrongArmSpec(
     # The supply is held at its nominal value: at 0.9 of it, sky130A decides
     # too slowly, before and after layout (see README.md).
     def _decisions_bench(self, condition: Condition) -> BenchUse[StrongArmBench]:
-        common_mode = condition["common_mode"] * condition.vdd
+        common_mode = value_in(condition["common_mode"], "1") * condition.vdd
         return use(
             self._bench(condition),
             StrongArmBench.cycles.call(self._sequence(), common_mode),
         )
 
     @spec(
-        corners() * temperatures(-40, 125) * sweep("common_mode", *_INPUT_RANGE),
+        corners() * temperatures(-40, 125) * sweep("common_mode", *_COMMON_MODES),
         cycles=_decisions_bench,
     )
     def test_decisions(self, condition: Condition, cycles: list[Cycle]) -> None:
@@ -223,14 +226,14 @@ class StrongArmSpec(
     def _late_clkb_bench(self, condition: Condition) -> BenchUse[StrongArmBench]:
         required = self.requirements
         delay = required.clkb_delay_period_fraction * required.clock_period.seconds
-        common_mode = condition["common_mode"] * condition.vdd
+        common_mode = value_in(condition["common_mode"], "1") * condition.vdd
         return use(
             self._bench(condition, delay),
             StrongArmBench.cycles.call(self._sequence(), common_mode),
         )
 
     @spec(
-        corners() * temperatures(-40, 125) * sweep("common_mode", *_INPUT_RANGE),
+        corners() * temperatures(-40, 125) * sweep("common_mode", *_COMMON_MODES),
         cycles=_late_clkb_bench,
     )
     def test_late_clkb(self, condition: Condition, cycles: list[Cycle]) -> None:
@@ -260,12 +263,12 @@ class StrongArmSpec(
         return use(
             self._bench(condition),
             StrongArmBench.decision_threshold.call(
-                condition["common_mode"] * condition.vdd
+                value_in(condition["common_mode"], "1") * condition.vdd
             ),
         )
 
     @spec(
-        corners() * temperatures(-40, 27, 125) * sweep("common_mode", *_INPUT_RANGE),
+        corners() * temperatures(-40, 27, 125) * sweep("common_mode", *_COMMON_MODES),
         bracket=_systematic_offset_bench,
     )
     def test_systematic_offset(

@@ -122,10 +122,71 @@ class ConditionsTest(unittest.TestCase):
         self.assertAlmostEqual(resolved[0].vdd, 1.62)
 
     def test_sweep_values(self) -> None:
-        (low, high) = list(sweep("vcm", 0.5, 1.2).resolve(_sky130()))
-        self.assertEqual((low["vcm"], high["vcm"]), (0.5, 1.2))
+        """A block-specific dimension is a quantity, which a test reads in
+        the unit that its sweep states, and a report records so."""
+        (low, high) = list(
+            sweep(
+                "vcm", Quantity(value=0.5, unit="V"), Quantity(value=1200, unit="mV")
+            ).resolve(_sky130())
+        )
+        self.assertEqual(low["vcm"], Quantity(value=0.5, unit="V"))
+        self.assertEqual(high["vcm"], Quantity(value=1200, unit="mV"))
+        self.assertEqual(value_in(high["vcm"], "V"), 1.2)
+        self.assertEqual(
+            list(high.proto().swept),
+            [
+                measurement_pb2.NamedQuantity(
+                    name="vcm", quantity=Quantity(value=1200, unit="mV")
+                )
+            ],
+        )
         with self.assertRaises(KeyError):
             low["other"]
+
+    def test_a_condition_records_its_temperature_and_supply_as_quantities(
+        self,
+    ) -> None:
+        (condition,) = (temperatures(125) * supplies(0.9)).resolve(_sky130())
+        recorded = condition.proto()
+        self.assertEqual(recorded.temperature, Quantity(value=125, unit="degC"))
+        self.assertEqual(recorded.vdd, Quantity(value=condition.vdd, unit="V"))
+
+    def test_conditions_are_one_where_their_values_are_in_one_unit(self) -> None:
+        """Two sweeps' values are one condition where their values and units
+        are, as the cap makes two stated supplies one; a value in another unit
+        is another condition, which reports keep apart."""
+        a, b, c = sweep(
+            "iin",
+            Quantity(value=2e-05, unit="A"),
+            Quantity(value=2e-05, unit="A"),
+            Quantity(value=20, unit="uA"),
+        ).resolve(_sky130())
+        self.assertEqual(a, b)
+        self.assertNotEqual(a, c)
+        # A test's copy of a quantity leaves its condition as it was.
+        a["iin"].value = 1
+        self.assertEqual(a, b)
+
+    def test_a_sweep_takes_quantities_of_one_dimension(self) -> None:
+        with self.assertRaisesRegex(TypeError, "takes quantities"):
+            sweep("vcm", 0.5)  # ty: ignore[invalid-argument-type]
+        with self.assertRaisesRegex(QuantityError, "without its unit"):
+            sweep("vcm", Quantity(value=0.5))
+        with self.assertRaisesRegex(QuantityError, "without its value"):
+            sweep("vcm", Quantity(unit="V"))
+        with self.assertRaises(QuantityError):
+            sweep("vcm", Quantity(value=0.5, unit="volt"))
+        with self.assertRaisesRegex(ValueError, "of two dimensions"):
+            sweep("vcm", Quantity(value=0.5, unit="V"), Quantity(value=0.5, unit="1"))
+        # A level is of both V/V's and W/W's dimension, which aren't of one,
+        # so that each two units are compared, not each with the first.
+        with self.assertRaisesRegex(ValueError, "in V/V and in W/W"):
+            sweep(
+                "gain",
+                Quantity(value=6, unit="dB"),
+                Quantity(value=2, unit="V/V"),
+                Quantity(value=4, unit="W/W"),
+            )
 
     def test_pvt_size(self) -> None:
         self.assertEqual(len(pvt), 45)
@@ -135,8 +196,16 @@ class ConditionsTest(unittest.TestCase):
             corners("typical")
 
     def test_describe(self) -> None:
-        (condition,) = (corners("ss") * sweep("vcm", 0.9)).resolve(_sky130())
-        self.assertEqual(condition.describe(), "ss, 27 °C, vdd 1.8 V, vcm=0.9")
+        """A block-specific dimension prints in the unit that its sweep
+        states, as its report's condition does, but a number's, `1`."""
+        (condition,) = (
+            corners("ss")
+            * sweep("iin", Quantity(value=2e-05, unit="A"))
+            * sweep("vcm", Quantity(value=0.9, unit="1"))
+        ).resolve(_sky130())
+        described = "ss, 27 °C, vdd 1.8 V, iin=2e-05 A, vcm=0.9"
+        self.assertEqual(condition.describe(), described)
+        self.assertEqual(reading.describe_condition(condition.proto()), described)
 
     def test_passive_corners_are_a_dimension_of_their_own(self) -> None:
         """A condition that names no passive corner has the typical one,
@@ -163,7 +232,7 @@ class ConditionsTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "unknown passive corner 'ht'"):
             passive_corners("ht")
         with self.assertRaisesRegex(ValueError, "reserved"):
-            sweep("passive_corner", 1)
+            sweep("passive_corner", Quantity(value=1, unit="1"))
 
 
 class SupplyCapTest(unittest.TestCase):
@@ -196,7 +265,7 @@ class SupplyCapTest(unittest.TestCase):
         self.assertEqual(len(highest), 15)
         self.assertEqual(highest[0].supply_scale, 1.95 / 1.8)
         self.assertEqual(highest[0].describe(), "tt, -40 °C, vdd 1.95 V")
-        self.assertEqual(highest[0].proto().supply, 1.95)
+        self.assertEqual(highest[0].proto().vdd, Quantity(value=1.95, unit="V"))
         self.assertEqual(pvt.above_cap(_sky130()), [1.1])
 
     def test_gf180mcuD_allows_1_1_of_its_supply_exactly(self) -> None:
@@ -242,7 +311,7 @@ class SupplyCapTest(unittest.TestCase):
         )
         self.assertEqual(use_supplies(1.1).above_cap(_sky130()), [])
         with self.assertRaisesRegex(ValueError, "reserved"):
-            sweep("use_supply_scale", 1.1)
+            sweep("use_supply_scale", Quantity(value=1.1, unit="1"))
 
     def test_a_stated_supply_at_or_below_the_cap_stays(self) -> None:
         """1.083 of 1.8 V, 1.9494 V, is within 1.95 V."""
@@ -2087,11 +2156,12 @@ class RunnerTest(unittest.TestCase):
             nonempty += bool(cases)
             runner.run_cases(cases, report)
             seen.extend(
-                (m.test, m.condition.corner, m.condition.supply)
+                (m.test, m.condition.corner, m.condition.vdd.value)
                 for m in report.measurements
             )
             seen.extend(
-                (e.test, e.condition.corner, e.condition.supply) for e in report.errors
+                (e.test, e.condition.corner, e.condition.vdd.value)
+                for e in report.errors
             )
         self.assertEqual(nonempty, 4)
         self.assertEqual(len(seen), 5)
@@ -2151,7 +2221,7 @@ class RunnerTest(unittest.TestCase):
             [(c.test, list(c.stated)) for c in cap.capped], [("test_raises", [1.1])]
         )
         run.run_test("test_raises")
-        self.assertEqual(report.errors[0].condition.supply, 1.95)
+        self.assertEqual(report.errors[0].condition.vdd, Quantity(value=1.95, unit="V"))
         report.pdk = "sky130A"
         self.assertEqual(
             reading.describe_supply_cap(report),

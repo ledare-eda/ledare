@@ -378,6 +378,40 @@ messages that a file sets, and no proto that no loader reads, as a report's);
 presence alone (a level as a field's dimension would pass, and every quantity of
 the field then fail).
 
+**A report's condition records its temperature, its supply and the block's own
+dimensions as quantities, and prints each as recorded, its unit after its value;
+a sweep takes quantities, which a test reads through `value_in`.**
+measurement.proto's `Condition` holds `temperature`, of dimension `degC`, `vdd`,
+of `V`, and `swept`, a `NamedQuantity` of each block-specific dimension, a name
+and a quantity of dimension `any`, each in the unit that its sweep states; the
+numbers `temperature_c`, `supply` and `values` are reserved, numbers and names,
+so that no reader reads a number where a quantity now is. `NamedQuantity` is a
+message of its own, as `NamedValue` is the state that tests' measurements keep
+(spec/preparation_test.py). `sweep(name, *values)` takes quantities of one
+dimension, a fraction of the supply, as the double tail's `common_mode`, or an
+index, as the current DAC's `output_case`, in `1`, a current in `A`, and
+`condition[name]` gives them, which a test reads in the unit that it names,
+`value_in(condition["iin"], "A")`; so a figure that a bench is given from a
+condition converts as a requirement's does. `conditions.Condition` keeps its
+`temperature_c` and `vdd`, numbers in °C and V, as benches give them to
+circuits, and its swept values as their names, values and units, no message that
+a test could change in a frozen condition, as `condition[name]` makes a quantity
+of each that is the test's own; two conditions are one where their values are,
+in the same unit: 2e-05 A and 20 uA are two, each recorded as stated. A
+condition prints, in reports, the spec test's log and its cases' names, the
+tables and the checks that key their readings by it
+(`reading.describe_condition`, `conditions.Condition.describe`), with its value
+as before, `:g`, and its unit joined as a measurement's is (`prefixes.joined`),
+none of a number's, `1`: "ss, 125 °C, vdd 1.62 V, iin=2e-05 A", "tt, 27 °C, vdd
+1.8 V, common_mode=0.5"; temperature and supply print as they did. *Rejected:*
+the prefix that `with_prefix` chooses, as tables write figures ("iin=20 uA" of a
+sweep in A; a condition is where the spec measured, as it states it, and a
+writer who wants µA sweeps in µA); a condition's values compared in their
+normative unit (two conditions would be one whose reports state either unit);
+`NamedValue` with a quantity beside its number (tests' state would carry a
+report's field); the condition's numbers kept with a unit string beside each (a
+unit that nothing checks).
+
 ## Expectations
 
 **Specs record expectations at declared conditions.** A check uses

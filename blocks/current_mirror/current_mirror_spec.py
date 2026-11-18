@@ -14,6 +14,7 @@ from blocks.current_mirror.current_mirror_pb2 import (
     CurrentMirrorParameters,
     CurrentMirrorRequirements,
 )
+from ledare.quantity.quantity import Quantity, value_in
 from ledare.schematic.schematic import Block
 from ledare.spec.bench import BenchUse, use
 from ledare.spec.conditions import Condition, corners, sweep, temperatures
@@ -57,7 +58,7 @@ class CurrentMirrorSpec(
         return bench.testbench(_TYPICAL_INPUT, condition.vdd / 2)
 
     def _ratio_bench(self, condition: Condition) -> BenchUse[CurrentMirrorBench]:
-        input_current = condition["iin"]
+        input_current = value_in(condition["iin"], "A")
         return use(
             self._bench(condition),
             CurrentMirrorBench.output_current.call(input_current, condition.vdd / 2),
@@ -66,11 +67,15 @@ class CurrentMirrorSpec(
     @spec(
         corners()
         * temperatures(-40, 27, 125)
-        * sweep("iin", _LOWEST_INPUT, _HIGHEST_INPUT),
+        * sweep(
+            "iin",
+            Quantity(value=_LOWEST_INPUT, unit="A"),
+            Quantity(value=_HIGHEST_INPUT, unit="A"),
+        ),
         output=_ratio_bench,
     )
     def test_ratio(self, condition: Condition, output: float) -> None:
-        ratio = output / condition["iin"]
+        ratio = output / value_in(condition["iin"], "A")
         expect(ratio, "current_ratio").within_relative(
             self.parameters.ratio, self.requirements.max_ratio_error
         )

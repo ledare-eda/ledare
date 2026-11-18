@@ -38,10 +38,11 @@ from dataclasses import dataclass, field, replace
 from ledare.pdk import pdk_pb2
 from ledare.pdk.pdk import Pdk
 from ledare.quantity import quantity
+from ledare.quantity.quantity import Quantity
 from ledare.sim.gradient import Gradient
 from ledare.sim.mismatch import Estimated
 from ledare.sim.simulator import TYPICAL_PASSIVE_CORNER, _Simulator
-from ledare.spec import measurement_pb2
+from ledare.spec import measurement_pb2, prefixes
 
 # The MOSFETs' corners, NMOS first: "fs" is a fast NMOS with a slow PMOS.
 ALL_CORNERS = ("tt", "ff", "ss", "fs", "sf")
@@ -60,8 +61,9 @@ SUPPLY_CLASS = "core"
 # A partial assignment of dimensions. Keys are "corner", "passive_corner",
 # "temperature_c", "supply_scale" (a test's, which the cap lowers),
 # "use_supply_scale" (a use's, which it never does), "sample" or
-# block-specific names.
-Assignment = tuple[tuple[str, float | str], ...]
+# block-specific names, whose values are a quantity's value and unit
+# (`sweep`).
+Assignment = tuple[tuple[str, float | str | tuple[float, str]], ...]
 
 
 @dataclass(frozen=True)
@@ -81,7 +83,10 @@ class Condition:
     # What varies randomly between Monte Carlo samples.
     mismatch: bool = False
     process: bool = False
-    values: tuple[tuple[str, float], ...] = field(default=())
+    # The block-specific dimensions (`sweep`), each its name, its value and
+    # its unit, sorted by name. Two conditions are one where their values
+    # are, in the same unit.
+    values: tuple[tuple[str, float, str], ...] = field(default=())
     # A gradient across the block under test, which shifts its fingers in
     # proportion to where they are (see `spec.Gradients`).
     gradient: Gradient | None = None
@@ -151,22 +156,28 @@ class Condition:
             return (0, 0)
         return divmod(self.sample - 1, self._session_size)
 
-    def __getitem__(self, name: str) -> float:
-        """The value of a block-specific dimension."""
-        for key, value in self.values:
+    def __getitem__(self, name: str) -> Quantity:
+        """A block-specific dimension's quantity, in the unit that its
+        `sweep` states, which a test reads through `quantity.value_in`."""
+        for key, value, unit in self.values:
             if key == name:
-                return value
+                return Quantity(value=value, unit=unit)
         raise KeyError(f"condition has no dimension {name!r}")
 
     def describe(self) -> str:
-        """The condition for people: "ss, 125 °C, vdd 1.62 V", and its
-        passive corner where it isn't the typical one, as its sample or its
-        gradient where it has one: "ss, passives hl, 125 °C, vdd 1.62 V"."""
+        """The condition for people: "ss, 125 °C, vdd 1.62 V", its
+        block-specific dimensions in the units that its sweeps state, "iin=2e-05
+        A", and its passive corner where it isn't the typical one, as its sample
+        or its gradient where it has one: "ss, passives hl, 125 °C, vdd 1.62 V".
+        As a report's condition prints (`reading.describe_condition`)."""
         parts = [self.corner]
         if self.passive_corner != TYPICAL_PASSIVE_CORNER:
             parts.append(f"passives {self.passive_corner}")
         parts += [f"{self.temperature_c:g} °C", f"vdd {self.vdd:.4g} V"]
-        parts += [f"{name}={value:g}" for name, value in self.values]
+        parts += [
+            f"{name}={prefixes.joined(f'{value:g}', unit)}"
+            for name, value, unit in self.values
+        ]
         if self.sample:
             kinds = [
                 k
@@ -180,7 +191,9 @@ class Condition:
 
     def proto(self) -> measurement_pb2.Condition:
         """The condition as a report records it, its passive corner left
-        empty where it is the typical one, as the field says."""
+        empty where it is the typical one, as the field says, and its
+        temperature, supply and block-specific dimensions as quantities: in
+        degC, in V and in the units that its sweeps state."""
         return measurement_pb2.Condition(
             corner=self.corner,
             passive_corner=(
@@ -188,11 +201,13 @@ class Condition:
                 if self.passive_corner == TYPICAL_PASSIVE_CORNER
                 else self.passive_corner
             ),
-            temperature_c=self.temperature_c,
-            supply=self.vdd,
-            values=[
-                measurement_pb2.NamedValue(name=name, value=value)
-                for name, value in self.values
+            temperature=Quantity(value=self.temperature_c, unit="degC"),
+            vdd=Quantity(value=self.vdd, unit="V"),
+            swept=[
+                measurement_pb2.NamedQuantity(
+                    name=name, quantity=Quantity(value=value, unit=unit)
+                )
+                for name, value, unit in self.values
             ],
             sample=self.sample,
         )
@@ -245,9 +260,11 @@ class Conditions:
             supply_scale = 1.0
             sample = 0
             mismatch = process = False
-            values: dict[str, float] = {}
+            values: dict[str, tuple[float, str]] = {}
             for key, value in assignment:
-                if key == "corner":
+                if isinstance(value, tuple):
+                    values[key] = value
+                elif key == "corner":
                     corner = str(value)
                 elif key == "passive_corner":
                     passive_corner = str(value)
@@ -266,7 +283,7 @@ class Conditions:
                 elif key == "process":
                     process = bool(value)
                 else:
-                    values[key] = float(value)
+                    raise ValueError(f"{key!r} is no dimension of a condition")
             condition = Condition(
                 pdk=pdk,
                 corner=corner,
@@ -275,7 +292,10 @@ class Conditions:
                 sample=sample,
                 mismatch=mismatch,
                 process=process,
-                values=tuple(sorted(values.items())),
+                values=tuple(
+                    (name, value, unit)
+                    for name, (value, unit) in sorted(values.items())
+                ),
                 passive_corner=passive_corner,
             )
             if cap is not None and supply_scale == cap.scale:
@@ -295,7 +315,7 @@ class Conditions:
             float(value)
             for assignment in self.assignments
             for key, value in assignment
-            if key == "supply_scale"
+            if key == "supply_scale" and not isinstance(value, tuple)
         }
         return sorted(scale for scale in stated if cap.lowers(scale))
 
@@ -442,8 +462,12 @@ def use_supplies(*scales: float) -> Conditions:
     return Conditions(tuple((("use_supply_scale", float(s)),) for s in scales))
 
 
-def sweep(name: str, *values: float) -> Conditions:
-    """A block-specific dimension, read in tests as `condition[name]`."""
+def sweep(name: str, *values: Quantity) -> Conditions:
+    """A block-specific dimension at each of `values`, quantities of one
+    dimension: a current in A, a fraction of the supply or an index in
+    `1`, as `Quantity(value=0.5, unit="1")`. A test reads it as
+    `condition[name]`, the quantity in the unit stated here, through
+    `quantity.value_in`; a report records it, and prints it, in that unit."""
     reserved = (
         "corner",
         "passive_corner",
@@ -456,7 +480,29 @@ def sweep(name: str, *values: float) -> Conditions:
     )
     if name in reserved:
         raise ValueError(f"{name!r} is reserved; use the dedicated function")
-    return Conditions(tuple(((name, float(v)),) for v in values))
+    for value in values:
+        if not isinstance(value, Quantity):
+            raise TypeError(
+                f"sweep {name!r} takes quantities, as Quantity(value=0.5, "
+                f'unit="1"), not {value!r}'
+            )
+        for half in ("value", "unit"):
+            if not value.HasField(half):
+                raise quantity.QuantityError(
+                    f"sweep {name!r} has a quantity without its {half}"
+                )
+        quantity.check_unit(value.unit)
+    # Each two units, not each against the first: a level, as dB, is of the
+    # dimension of both V/V and W/W, which aren't of one.
+    units = sorted({value.unit for value in values})
+    for index, first in enumerate(units):
+        for second in units[index + 1 :]:
+            if not quantity.same_dimension(first, second):
+                raise ValueError(
+                    f"sweep {name!r} has values in {first} and in {second}, "
+                    "of two dimensions"
+                )
+    return Conditions(tuple(((name, (v.value, v.unit)),) for v in values))
 
 
 def monte_carlo(
