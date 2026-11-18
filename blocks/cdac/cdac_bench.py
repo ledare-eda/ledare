@@ -18,6 +18,7 @@ import numpy as np
 
 from blocks.cdac.cdac import bottom_plates
 from ledare.circuit import circuit_pb2
+from ledare.quantity.quantity import Quantity, value_in
 from ledare.schematic import parts
 from ledare.schematic.schematic import GROUND, Block, Netlist, ground
 from ledare.sim.simulator import Ac
@@ -37,14 +38,14 @@ class Weights:
     dummy: float
     # The top plate's capacitance to the bottom plates, and to everything
     # else (ground), in farads.
-    array: float
-    parasitic: float
+    array: Quantity
+    parasitic: Quantity
 
     @property
-    def gain(self) -> float:
+    def gain(self) -> Quantity:
         """The fraction of a step on every bottom plate that reaches the top
         plate: 1 without parasitic capacitance."""
-        return sum(self.bits) + self.dummy
+        return Quantity(value=sum(self.bits) + self.dummy, unit="V/V")
 
     def levels(self) -> np.ndarray:
         """The top plate's step for each code, in units of a step on the
@@ -53,18 +54,45 @@ class Weights:
         on = (codes[:, None] >> np.arange(len(self.bits))) & 1
         return on @ np.array(self.bits)
 
-    def dnl(self) -> np.ndarray:
+    def _dnl(self) -> np.ndarray:
         """The differential nonlinearity of each code from the first, in
         LSB: each step's difference from the average step."""
         steps = np.diff(self.levels())
         return steps / steps.mean() - 1
 
-    def inl(self) -> np.ndarray:
+    def _inl(self) -> np.ndarray:
         """The integral nonlinearity of each code, in LSB: the difference
         from the line through the first and last codes' levels."""
         levels = self.levels()
         lsb = (levels[-1] - levels[0]) / (len(levels) - 1)
         return (levels - levels[0]) / lsb - np.arange(len(levels))
+
+    @property
+    def capacitance(self) -> Quantity:
+        """The total load on the top plate, including its parasitic."""
+        return Quantity(
+            value=value_in(self.array, "F") + value_in(self.parasitic, "F"), unit="F"
+        )
+
+    @property
+    def dnl(self) -> tuple[Quantity, ...]:
+        """Each code's DNL, in LSB."""
+        return tuple(Quantity(value=float(v), unit="LSB") for v in self._dnl())
+
+    @property
+    def dnl_magnitude(self) -> tuple[Quantity, ...]:
+        """Each code's DNL magnitude, in LSB."""
+        return tuple(Quantity(value=float(v), unit="LSB") for v in np.abs(self._dnl()))
+
+    @property
+    def inl(self) -> tuple[Quantity, ...]:
+        """Each code's INL, in LSB."""
+        return tuple(Quantity(value=float(v), unit="LSB") for v in self._inl())
+
+    @property
+    def inl_magnitude(self) -> tuple[Quantity, ...]:
+        """Each code's INL magnitude, in LSB."""
+        return tuple(Quantity(value=float(v), unit="LSB") for v in np.abs(self._inl()))
 
 
 class CdacBench(Bench):
@@ -107,6 +135,6 @@ class CdacBench(Bench):
         return Weights(
             bits=tuple(weights[net] for net in bottoms[:-1]),
             dummy=weights["bd"],
-            array=array,
-            parasitic=top.imag / omega - array,
+            array=Quantity(value=array, unit="F"),
+            parasitic=Quantity(value=top.imag / omega - array, unit="F"),
         )

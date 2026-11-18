@@ -12,7 +12,9 @@ while the clock is low. `outp` ends high when `inp` is above `inn`.
 - `strongarm_bench.py`: runs sequences of clock cycles with given input
   differences in one transient simulation, and finds the input-referred offset
   by stepping the input difference, or, for what a gradient across the die
-  changes it by, from where the latch's regeneration starts.
+  changes it by, from where the latch's regeneration starts. Timing, reset
+  level, energy and offset figures are quantities in s, V and J; threshold
+  brackets expose their endpoints, midpoint and half-width in V.
 - `strongarm_layout.py`: the layout, `strongarm_layout`, the plain pair routed
   from a routing picture ([pictures.md](../../docs/pictures.md)), drawn to abut
   its neighbours, its inputs' pins where a SAR ADC's DAC meets them; see

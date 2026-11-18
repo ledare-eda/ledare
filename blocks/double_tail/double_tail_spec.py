@@ -180,7 +180,7 @@ class DoubleTailSpec(
             "correct_decisions",
         )
         expect(
-            every(Quantity(value=c.decision_time, unit="s") for c in cycles),
+            every(c.decision_time for c in cycles),
             "decision_time",
         ).at_most(required.max_decision_time)
         kickback = Quantity(
@@ -188,26 +188,22 @@ class DoubleTailSpec(
             * value_in(required.max_kickback_per_smallest_input, "1"),
             unit="V",
         )
-        expect(
-            every(Quantity(value=c.kickback, unit="V") for c in cycles), "kickback"
-        ).at_most(kickback)
+        expect(every(c.kickback for c in cycles), "kickback").at_most(kickback)
         residuals = {
-            n: Quantity(value=abs(c.residual), unit="V")
+            n: c.residual_magnitude
             for n, c in enumerate(cycles)
-            if c.residual is not None
+            if c.residual_magnitude is not None
         }
         expect(every(residuals), "residual").at_most(kickback)
         # The first cycle starts from the initial operating point.
         vdd = condition.vdd
         expect(
-            every(
-                [Quantity(value=c.reset_level, unit="V") for c in cycles[1:]], start=1
-            ),
+            every([c.reset_level for c in cycles[1:]], start=1),
             "reset_level",
         ).at_most(Quantity(value=_RESET_FRACTION * vdd, unit="V"))
         expect(
             every(
-                [Quantity(value=c.precharge_level, unit="V") for c in cycles[1:]],
+                [c.precharge_level for c in cycles[1:]],
                 start=1,
             ),
             "precharge_level",
@@ -218,9 +214,7 @@ class DoubleTailSpec(
         # that checks the measurement's sign (a window that misses a phase
         # can still clear it: the load's is less than a tenth of a
         # decision's energy).
-        energies = every(
-            [Quantity(value=c.energy, unit="J") for c in cycles[1:]], start=1
-        )
+        energies = every([c.energy for c in cycles[1:]], start=1)
         load_cv2 = value_in(required.load, "F") * vdd**2
         expect(energies, "energy").at_least(Quantity(value=load_cv2, unit="J"))
         expect(energies, "energy_budget").at_most(required.max_energy)
@@ -336,10 +330,10 @@ class DoubleTailSpec(
         )
 
     @spec(sweep("common_mode", *_COMMON_MODES), offset=_systematic_offset_bench)
-    def test_systematic_offset(self, condition: Condition, offset: float) -> None:
+    def test_systematic_offset(self, condition: Condition, offset: Quantity) -> None:
         """Without mismatch, the offset that the layout's asymmetry gives
         (the schematic is symmetric)."""
-        expect(Quantity(value=offset, unit="V"), "systematic_offset").within(
+        expect(offset, "systematic_offset").within(
             Quantity(value=0, unit=self.requirements.max_systematic_offset.unit),
             self.requirements.max_systematic_offset,
         )
@@ -353,7 +347,7 @@ class DoubleTailSpec(
         )
 
     @spec(offsets=MonteCarlo(_offset_bench, samples=_OFFSET_SAMPLES))
-    def test_offset(self, condition: Condition, offsets: Samples[float]) -> None:
+    def test_offset(self, condition: Condition, offsets: Samples[Quantity]) -> None:
         """Input-referred offset from device mismatch, over Monte Carlo
         samples at the nominal condition and a common mode of 0.6 of the
         supply, where the StrongARM's spec measured it when these sizes were
@@ -361,11 +355,10 @@ class DoubleTailSpec(
         StrongARM's limits bound the difference between the inputs at clk's
         rising edge, as the bench measures it: the inputs' own capacitance
         takes a share of each of the DAC's steps."""
-        volts = [Quantity(value=offset, unit="V") for offset in offsets]
-        expect(3 * sigma(volts), "offset_3sigma").at_most(
+        expect(3 * sigma(offsets), "offset_3sigma").at_most(
             self.requirements.max_offset_3sigma
         )
-        expect(abs(mean(volts)), "offset_mean").at_most(
+        expect(abs(mean(offsets)), "offset_mean").at_most(
             self.requirements.max_mean_offset
         )
 
@@ -378,7 +371,7 @@ class DoubleTailSpec(
         )
 
     @spec(offsets=Gradients(_gradient_bench))
-    def test_gradient(self, condition: Condition, offsets: Samples[float]) -> None:
+    def test_gradient(self, condition: Condition, offsets: Samples[Quantity]) -> None:
         """Offset per unit of a linear gradient across the die, of threshold
         and of current factor, worst over its direction, NMOS and PMOS each
         with its own (see `per_gradient`), at the common mode of test_offset:
@@ -397,9 +390,7 @@ class DoubleTailSpec(
         um on sky130A), and of the current factor's nothing on gf180mcuD
         (11.5 to 12.4 uV per %/mm) and little on sky130A (see README.md,
         "Gradients" and "Plain pair or quad")."""
-        gradient = gradient_sensitivity(
-            [Quantity(value=offset, unit="V") for offset in offsets]
-        )
+        gradient = gradient_sensitivity(offsets)
         budget = _GRADIENT_SHARE * value_in(self.requirements.max_offset_3sigma, "V")
         # The threshold's sensitivity is in V/(V/m), a length, which the
         # limit states in m; the current factor's in V/(%/mm).

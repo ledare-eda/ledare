@@ -144,7 +144,10 @@ def characterize(
         bracket = prepare(
             use(bench, StrongArmBench.decision_threshold.call(common))
         ).decision_threshold(common)
-        result.lower_v, result.upper_v = bracket.lower, bracket.upper
+        result.lower_v, result.upper_v = (
+            value_in(bracket.lower, "V"),
+            value_in(bracket.upper, "V"),
+        )
         result.undecided = bracket.undecided
         if case.trace_inputs_v:
             differences = [case.trace_inputs_v[-1], *case.trace_inputs_v]

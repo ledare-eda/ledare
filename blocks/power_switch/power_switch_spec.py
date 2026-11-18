@@ -46,33 +46,31 @@ class PowerSwitchSpec(
         )
 
     @spec(pvt, drop=_drop_bench)
-    def test_drop(self, condition: Condition, drop: float) -> None:
+    def test_drop(self, condition: Condition, drop: Quantity) -> None:
         """How far the domain's supply stands below vdd at its current,
         pin to pin, the switch's resistance and its wiring's together."""
         required = self.requirements
-        measured = Quantity(value=drop, unit="V")
         # The switch passes the current from vdd to vvdd, so vvdd is below
         # vdd: a floor that checks the measurement (its sign).
-        expect(measured, "drop").at_least(Quantity(value=0, unit="V"))
+        expect(drop, "drop").at_least(Quantity(value=0, unit="V"))
         # Its budget, which holds a PDK's guideline on a supply's wiring
         # too (`SUPPLY_WIRING`), as its wiring's extracted resistance adds
         # to it after layout.
         budget = value_in(required.max_drop_per_supply, "1") * condition.vdd
-        expect(measured, "drop_budget", holds=SUPPLY_WIRING).at_most(
+        expect(drop, "drop_budget", holds=SUPPLY_WIRING).at_most(
             Quantity(value=budget, unit="V")
         )
 
     @spec(pvt, current=(_bench, PowerSwitchBench.off_current.call()))
-    def test_off_current(self, condition: Condition, current: float) -> None:
+    def test_off_current(self, condition: Condition, current: Quantity) -> None:
         """What the switch leaks into the domain while it is off, the domain
         at ground: its cost while the domain sleeps."""
         required = self.requirements
-        leaked = Quantity(value=current, unit="A")
-        expect(leaked, "off_current").at_least(Quantity(value=0, unit="A"))
+        expect(current, "off_current").at_least(Quantity(value=0, unit="A"))
         budget = value_in(required.max_off_current_per_load, "1") * value_in(
             required.load_current, "A"
         )
-        expect(leaked, "supply_current_budget").at_most(
+        expect(current, "supply_current_budget").at_most(
             Quantity(value=budget, unit="A")
         )
 
@@ -85,12 +83,11 @@ class PowerSwitchSpec(
         )
 
     @spec(corners() * temperatures(-40, 125), energy=_gate_bench)
-    def test_gate_energy(self, condition: Condition, energy: float) -> None:
+    def test_gate_energy(self, condition: Condition, energy: Quantity) -> None:
         """The energy that a cycle of sleep, off and on again, takes from
         what drives the gate."""
-        taken = Quantity(value=energy, unit="J")
-        expect(taken, "energy").at_least(Quantity(value=0, unit="J"))
-        expect(taken, "energy_budget").at_most(self.requirements.max_gate_energy)
+        expect(energy, "energy").at_least(Quantity(value=0, unit="J"))
+        expect(energy, "energy_budget").at_most(self.requirements.max_gate_energy)
 
     @spec()
     def test_area(self, condition: Condition) -> None:
