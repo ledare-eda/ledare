@@ -1093,18 +1093,28 @@ py_test(
 [
     parallel_py_test(
         name = "conformance_" + pdk,
-        # Large: it runs over a hundred simulations, twelve at a time, as
-        # many as the gradients' simulations, which run at once. On sky130A,
-        # simulating each MOSFET corner with each passive corner, it took
-        # 83 s at a low load, and 71 to 131 s in other runs, at loads not
-        # recorded; gf180mcuD's, 6 s, shares its size (2026-11-01). See
+        # Budget the workers separately. GF180's complete 21-test suite took
+        # 4.64-5.03 s with four workers versus 3.56-4.23 s with twelve in
+        # three fresh-process rounds on a shared host (load 43-45,
+        # 2026-11-18). Four reserves a third of the CPUs. These serial
+        # measurements support the worker budget, not a timeout change;
+        # they don't partition admission/setup or predict a cold-build gain.
+        # Both tests keep the slowest PDK's size, as required for one PDK
+        # loop. SKY130 keeps twelve workers: simulating each MOSFET corner
+        # with each passive corner took 83 s at a low load, four times which
+        # exceeds medium's 300 s, and 71-131 s at loads not recorded
+        # (2026-11-01). See
         # decisions/netlists_and_simulation.md, "A test's size is the
         # least whose timeout ...".
         size = "large",
         srcs = ["conformance_test.py"],
         args = [pdk],
         main = "conformance_test.py",
-        workers = 12,
+        # Different CPU tags conflict on the shared main's optional .pyc
+        # output. Don't declare GF180's unused PyCompile action: both
+        # launchers execute the retained source, without that .pyc.
+        precompile = "disabled" if pdk == "gf180mcuD" else "inherit",
+        workers = 4 if pdk == "gf180mcuD" else 12,
         deps = [
             ":" + pdk,
             ":" + pdk + "_model_bins",
