@@ -37,7 +37,7 @@ class RcLowpassSpec(
     def _gain_bench(self, condition: Condition) -> BenchUse[RcLowpassBench]:
         target = value_in(self.parameters.target_cutoff, "Hz")
         return use(
-            self._bench(condition), RcLowpassBench.passband_gain_db.call(target / 100)
+            self._bench(condition), RcLowpassBench.passband_gain.call(target / 100)
         )
 
     def _capacitance_bench(self, condition: Condition) -> BenchUse[RcLowpassBench]:
@@ -53,29 +53,30 @@ class RcLowpassSpec(
         capacitance=_capacitance_bench,
     )
     def test_cutoff(
-        self, condition: Condition, cutoff: float, gain: float, capacitance: float
+        self,
+        condition: Condition,
+        cutoff: Quantity,
+        gain: Quantity,
+        capacitance: Quantity,
     ) -> None:
         required = self.requirements
-        expect(Quantity(value=cutoff, unit="Hz"), "cutoff").within_relative(
+        expect(cutoff, "cutoff").within_relative(
             self.parameters.target_cutoff, value_in(required.max_cutoff_error, "1")
         )
         # A check of the circuit, not a requirement: unloaded, a first-order
         # low-pass passes a hundredth of its cutoff at 0 dB (less 0.0004 dB),
         # so a gain further from it says that something else divides the
         # signal.
-        expect(Quantity(value=gain, unit="dB"), "passband_gain").within(
+        expect(gain, "passband_gain").within(
             Quantity(value=0, unit="dB"), Quantity(value=0.05, unit="dB")
         )
         # The capacitor's plates alone, at the PDK's density, without their
         # edges or the wiring: a floor that checks the measurement (its
         # sign, its frequency).
-        input_capacitance = Quantity(value=capacitance, unit="F")
-        expect(input_capacitance, "capacitance").at_least(
+        expect(capacitance, "capacitance").at_least(
             Quantity(value=self._plates_farads(), unit="F")
         )
-        expect(input_capacitance, "capacitance_budget").at_most(
-            required.max_capacitance
-        )
+        expect(capacitance, "capacitance_budget").at_most(required.max_capacitance)
 
     def _plates_farads(self) -> float:
         """The capacitance of the capacitor's plates' area, at the density

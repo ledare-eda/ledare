@@ -9,6 +9,7 @@ import numpy as np
 from blocks.drivers import drive
 from ledare import analysis
 from ledare.circuit import circuit_pb2
+from ledare.quantity.quantity import Quantity
 from ledare.schematic import parts
 from ledare.schematic.schematic import GROUND, Block, Netlist, ground
 from ledare.sim.simulator import Dc, Result, Tran
@@ -23,12 +24,12 @@ _CYCLE_S = 8e-9
 @dataclass(frozen=True)
 class TransferCurve:
     # Output voltage with the input at ground and at the supply.
-    high: float
-    low: float
+    high: Quantity
+    low: Quantity
     # The input voltage at which the output equals the input.
-    threshold: float
+    threshold: Quantity
     # The largest magnitude of the small-signal gain.
-    gain: float
+    gain: Quantity
 
 
 class InverterBench(Bench):
@@ -66,10 +67,12 @@ class InverterBench(Bench):
         vin = result.x
         vout = np.real(result.v("out"))
         return TransferCurve(
-            high=float(vout[0]),
-            low=float(vout[-1]),
-            threshold=analysis.crossing(vin, vout - vin, 0),
-            gain=float(np.max(np.abs(np.gradient(vout, vin)))),
+            high=Quantity(value=float(vout[0]), unit="V"),
+            low=Quantity(value=float(vout[-1]), unit="V"),
+            threshold=Quantity(value=analysis.crossing(vin, vout - vin, 0), unit="V"),
+            gain=Quantity(
+                value=float(np.max(np.abs(np.gradient(vout, vin)))), unit="V/V"
+            ),
         )
 
     def cycling(self, period_s: float, load_farads: float) -> Block:
@@ -130,7 +133,7 @@ class InverterBench(Bench):
         return data.sessions[0][0]
 
     @measurement(prepare=_prepare_cycle)
-    def energy_per_cycle(self, data: MeasurementData, load_farads: float) -> float:
+    def energy_per_cycle(self, data: MeasurementData, load_farads: float) -> Quantity:
         """The energy that a cycle of the input, a rising and a falling
         edge, takes from the supply, in joules, driving a capacitive load:
         the load's charge, and the inverter's own capacitance's and the
@@ -140,10 +143,10 @@ class InverterBench(Bench):
         # ngspice's current of a source flows from p through it to n: the
         # supply's into the circuit is its negative.
         charge = analysis.integral(result.x, -np.real(result.i("VDD")), 0, _CYCLE_S)
-        return self.condition.vdd * charge
+        return Quantity(value=self.condition.vdd * charge, unit="J")
 
     @measurement(prepare=_prepare_cycle)
-    def propagation_delay(self, data: MeasurementData, load_farads: float) -> float:
+    def propagation_delay(self, data: MeasurementData, load_farads: float) -> Quantity:
         """The average of the rising and falling propagation delays, in
         seconds, driving a capacitive load."""
         vdd = self.condition.vdd
@@ -154,4 +157,7 @@ class InverterBench(Bench):
         input_fall = analysis.crossing(t, result.v("in"), half, "falling")
         output_fall = analysis.crossing(t, result.v("out"), half, "falling")
         output_rise = analysis.crossing(t, result.v("out"), half, "rising")
-        return ((output_fall - input_rise) + (output_rise - input_fall)) / 2
+        return Quantity(
+            value=((output_fall - input_rise) + (output_rise - input_fall)) / 2,
+            unit="s",
+        )

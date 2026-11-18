@@ -65,38 +65,31 @@ class BufferSpec(
     )
     def test_static_levels(self, condition: Condition, curve: TransferCurve) -> None:
         vdd = condition.vdd
-        expect(Quantity(value=curve.low, unit="V"), "output_low").at_most(
-            Quantity(value=0.05 * vdd, unit="V")
-        )
-        expect(Quantity(value=curve.high, unit="V"), "output_high").at_least(
-            Quantity(value=0.95 * vdd, unit="V")
-        )
-        expect(
-            Quantity(value=curve.threshold, unit="V"), "switching_threshold"
-        ).between(
+        expect(curve.low, "output_low").at_most(Quantity(value=0.05 * vdd, unit="V"))
+        expect(curve.high, "output_high").at_least(Quantity(value=0.95 * vdd, unit="V"))
+        expect(curve.threshold, "switching_threshold").between(
             Quantity(value=0.35 * vdd, unit="V"), Quantity(value=0.65 * vdd, unit="V")
         )
-        expect(Quantity(value=curve.gain, unit="V/V"), "peak_gain").at_least(
-            Quantity(value=20, unit="V/V")
-        )
+        expect(curve.gain, "peak_gain").at_least(Quantity(value=20, unit="V/V"))
 
     @spec(corners(), delays=_delays_bench, energy=_energy_bench)
-    def test_delay(self, condition: Condition, delays: Delays, energy: float) -> None:
+    def test_delay(
+        self, condition: Condition, delays: Delays, energy: Quantity
+    ) -> None:
         """The delays driving the load, and the energy that a cycle of the
         input takes from the supply."""
         required = self.requirements
         load = value_in(required.load, "F")
         limit = required.max_delay
-        expect(Quantity(value=delays.rising, unit="s"), "rising_delay").at_most(limit)
-        expect(Quantity(value=delays.falling, unit="s"), "falling_delay").at_most(limit)
+        expect(delays.rising, "rising_delay").at_most(limit)
+        expect(delays.falling, "falling_delay").at_most(limit)
         load_cv2 = load * condition.vdd**2
         # When the input rises, the supply charges the load from ground to
         # its voltage, C V at V: so a cycle takes at least the load's C V^2,
         # a floor that checks the measurement (its sign, its window).
-        cycle = Quantity(value=energy, unit="J")
-        expect(cycle, "energy").at_least(Quantity(value=load_cv2, unit="J"))
+        expect(energy, "energy").at_least(Quantity(value=load_cv2, unit="J"))
         budget = value_in(required.max_energy_per_load_cv2, "1") * load_cv2
-        expect(cycle, "energy_budget").at_most(Quantity(value=budget, unit="J"))
+        expect(energy, "energy_budget").at_most(Quantity(value=budget, unit="J"))
 
     @spec()
     def test_area(self, condition: Condition) -> None:

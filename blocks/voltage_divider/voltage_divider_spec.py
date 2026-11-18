@@ -59,7 +59,7 @@ class VoltageDividerSpec(
     def test_ratio(self, condition: Condition, measured: DividerMeasurement) -> None:
         p = self.parameters
         target = p.bottom_units / (p.top_units + p.bottom_units)
-        expect(Quantity(value=measured.ratio, unit="1"), "ratio").within_relative(
+        expect(measured.ratio, "ratio").within_relative(
             Quantity(value=target, unit="1"),
             value_in(self.requirements.max_ratio_error, "1"),
         )
@@ -75,7 +75,7 @@ class VoltageDividerSpec(
         (`RESISTOR_SIZE`), which the sign-off table rates by it."""
         p = self.parameters
         target = p.bottom_units / (p.top_units + p.bottom_units)
-        ratios = [Quantity(value=sample.ratio, unit="1") for sample in measured]
+        ratios = [sample.ratio for sample in measured]
         expect(3 * sigma(ratios) / target, "ratio_3sigma", holds=RESISTOR_SIZE).at_most(
             self.requirements.max_ratio_3sigma
         )
@@ -86,7 +86,7 @@ class VoltageDividerSpec(
     )
     def test_current(self, condition: Condition, measured: DividerMeasurement) -> None:
         """The current that the divider draws from its input, the supply."""
-        expect(Quantity(value=measured.current, unit="A"), "current_budget").at_most(
+        expect(measured.current, "current_budget").at_most(
             self.requirements.max_current
         )
 
@@ -104,8 +104,7 @@ class VoltageDividerSpec(
         sheet = value_in(resistor.sheet_resistance, "ohm")
         unit = sheet * squares + value_in(resistor.end_resistance, "ohm")
         estimate = unit * (p.top_units + p.bottom_units)
-        resistance = Quantity(value=measured.total_resistance, unit="ohm")
-        expect(resistance, "total_resistance").within_relative(
+        expect(measured.total_resistance, "total_resistance").within_relative(
             Quantity(value=estimate, unit="ohm"), 0.1
         )
 
