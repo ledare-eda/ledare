@@ -350,14 +350,14 @@ py_test(
 
 py_test(
     name = "own_magic_cap2m_test",
-    size = "large",
+    # Five shape/contact boundary fixtures; the shared PR scan keeps the
+    # strict zero-finding library guard in library_checks.py.
+    size = "small",
     srcs = ["own_magic_cap2m_test.py"],
     deps = [
         ":fixtures_magic_cap2m",
-        "//drc:device_libraries",
         "//drc:resources",
         "//drc:runner",
-        "@pypi//klayout",
     ],
 )
 
@@ -892,17 +892,17 @@ py_library(
 
 py_test(
     name = "own_magic_metal_test",
-    size = "large",
+    # All 42 synthetic boundary contexts remain; the 266 library tops run
+    # once in sky130_fd_pr_test, including the strict metal guard.
+    size = "medium",
     srcs = ["own_magic_metal_test.py"],
     data = [":own"],
     deps = [
         ":fixtures",
         ":fixtures_magic_metal",
-        "//drc:device_libraries",
         "//drc:resources",
         "//drc:runner",
         "@pypi//gdstk",
-        "@pypi//klayout",
     ],
 )
 
@@ -969,18 +969,18 @@ py_library(
 
 py_test(
     name = "own_magic_poly_test",
-    size = "large",
+    # All 117 synthetic contexts run both decks. The 266 library tops and
+    # their exact poly-marker guard share sky130_fd_pr_test's full deck.
+    size = "medium",
     srcs = ["own_magic_poly_test.py"],
     data = [":own"],
     deps = [
         ":fixtures",
         ":fixtures_magic_assumptions",
         ":fixtures_magic_poly",
-        "//drc:device_libraries",
         "//drc:resources",
         "//drc:runner",
         "@pypi//gdstk",
-        "@pypi//klayout",
     ],
 )
 
@@ -1049,6 +1049,23 @@ py_binary(
     ],
 )
 
+py_library(
+    name = "library_checks",
+    testonly = True,
+    srcs = ["library_checks.py"],
+    deps = ["//drc:report_py_pb2"],
+)
+
+py_test(
+    name = "library_checks_test",
+    size = "small",
+    srcs = ["library_checks_test.py"],
+    deps = [
+        ":library_checks",
+        "//drc:report_py_pb2",
+    ],
+)
+
 [
     py_test(
         name = library + "_test",
@@ -1069,12 +1086,12 @@ py_binary(
         main = "library_test.py",
         shard_count = 8,
         deps = [
+            ":library_checks",
             ":library_findings_py_pb2",
             "//drc:device_libraries",
             "//drc:resources",
             "//drc:runner",
             "//tools/python:protobuf",
-            "@pypi//klayout",
         ],
     )
     for library, gds in [

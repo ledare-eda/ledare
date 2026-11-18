@@ -10,7 +10,6 @@ import unittest
 from pathlib import Path
 
 import gdstk
-import klayout.db as kdb
 
 from drc import runner
 from drc.resources import Resources, rule_configuration
@@ -284,56 +283,6 @@ class MagicPolyTest(unittest.TestCase):
         self.check(base.fet_model_bin(0.350, pruned=True))
         self.check(base.fet_model_bin(0.495, kind="nfet_hv", pruned=True), "poly.13")
         self.check(base.fet_model_bin(0.500, kind="nfet_hv", pruned=True))
-
-    def test_device_library(self) -> None:
-        """Check every pinned device top for the new field and gate outputs."""
-        gds = (
-            self.resources.pdk_root
-            / "sky130A/libs.ref/sky130_fd_pr/gds/sky130_fd_pr.gds"
-        )
-        self.assertTrue(gds.is_file())
-        layout = kdb.Layout()
-        layout.read(str(gds))
-        deck = next(
-            d.klayout_drc for d in rule_configuration("sky130A").decks if d.id == "own"
-        )
-        found: dict[str, list[str]] = {}
-        for cell in sorted(c.name for c in layout.top_cells()):
-            rules = runner._klayout(
-                self.resources, deck, gds, cell, self.directory / "library" / cell
-            )
-            for rule in rules:
-                if (
-                    rule.name
-                    in {
-                        "poly.4",
-                        "poly.1b",
-                        "poly.13",
-                        "poly.5",
-                        "poly.6",
-                        "poly.7",
-                        "poly.8",
-                        "poly.11",
-                        "poly.10",
-                        "poly.14",
-                        "poly.c3",
-                        "poly.c1",
-                    }
-                    and rule.violations
-                ):
-                    found[f"{cell}:{rule.name}"] = [
-                        place.value
-                        for violation in rule.violations
-                        for place in violation.places
-                    ]
-        self.assertEqual(
-            found,
-            {
-                "sky130_fd_pr__rf_npn_11v0_W1p00L1p00:poly.11": [
-                    "polygon: (2.56,2.56;2.56,7.185;7.19,7.185;7.19,2.56/4.5,4.125;5.255,4.125;5.625,4.495;5.625,5.255;5.255,5.625;4.5,5.625;4.125,5.25;4.125,4.5)"
-                ]
-            },
-        )
 
 
 def measure_blocks(root: Path) -> int:

@@ -10,7 +10,6 @@ import unittest
 from pathlib import Path
 
 import gdstk
-import klayout.db as kdb
 
 from drc import runner
 from drc.resources import Resources, rule_configuration
@@ -99,35 +98,6 @@ class MagicMetalTest(unittest.TestCase):
         for metal in ("m1", "m2"):
             with self.subTest(metal=metal):
                 self.check(f.island_in_hole(metal), pdk_error=True)
-
-    def test_device_library(self) -> None:
-        """Run the new direct boundary outputs on every pinned device top."""
-        gds = (
-            self.resources.pdk_root
-            / "sky130A/libs.ref/sky130_fd_pr/gds/sky130_fd_pr.gds"
-        )
-        self.assertTrue(gds.is_file())
-        layout = kdb.Layout()
-        layout.read(str(gds))
-        deck = next(
-            d.klayout_drc for d in rule_configuration("sky130A").decks if d.id == "own"
-        )
-        found: dict[str, list[str]] = {}
-        for cell in sorted(c.name for c in layout.top_cells()):
-            rules = runner._klayout(
-                self.resources, deck, gds, cell, self.directory / "library" / cell
-            )
-            for rule in rules:
-                if (
-                    rule.name in {"m1.3b", "m2.3b", "m3.3d", "m4.5b"}
-                    and rule.violations
-                ):
-                    found[f"{cell}:{rule.name}"] = [
-                        place.value
-                        for violation in rule.violations
-                        for place in violation.places
-                    ]
-        self.assertEqual(found, {})
 
 
 def measure_blocks(root: Path) -> int:

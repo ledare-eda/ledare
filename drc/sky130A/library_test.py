@@ -12,7 +12,7 @@ from pathlib import Path
 
 from drc import runner
 from drc.resources import Resources, configuration, locate
-from drc.sky130A import library_findings_pb2
+from drc.sky130A import library_checks, library_findings_pb2
 
 LIBRARY = sys.argv.pop(1)
 EXPECTATIONS = sys.argv.pop(1)
@@ -63,6 +63,8 @@ class LibraryTest(unittest.TestCase):
             for deck in configuration("sky130A").decks
             if deck.id in ("own", "guidelines")
         ]
+        if LIBRARY == "sky130_fd_pr":
+            library_checks.check_primitive_inventory(tops, [deck.id for deck in decks])
         actual: dict[tuple[str, str, str], list[str]] = {}
         with tempfile.TemporaryDirectory() as directory:
             # A library has multiple tops; check each without fabricating
@@ -77,6 +79,8 @@ class LibraryTest(unittest.TestCase):
                         Path(directory) / deck.id / cell,
                         dbu_um=dbu_um,
                     )
+                    if LIBRARY == "sky130_fd_pr" and deck.id == "own":
+                        library_checks.check_primitive_rules(cell, rules)
                     for rule in rules:
                         if rule.violations:
                             actual[deck.id, cell, rule.name] = sorted(

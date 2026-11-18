@@ -6,8 +6,6 @@ import tempfile
 import unittest
 from pathlib import Path
 
-import klayout.db as kdb
-
 from drc import runner
 from drc.resources import Resources, rule_configuration
 from drc.sky130A import fixtures as base
@@ -45,35 +43,6 @@ class MagicCap2mTest(unittest.TestCase):
         self.assertTrue(self.check("cap2m.8", gap=0.040))
         self.assertTrue(self.check("cap2m.8", gap=-0.005))
         self.assertFalse(self.check("cap2m.8", gap=0.120))
-
-    def test_device_library(self) -> None:
-        """Inspect all 266 device tops for the newly coded CAP2M cases."""
-        gds = (
-            self.resources.pdk_root
-            / "sky130A/libs.ref/sky130_fd_pr/gds/sky130_fd_pr.gds"
-        )
-        layout = kdb.Layout()
-        layout.read(str(gds))
-        self.assertEqual(len(layout.top_cells()), 266)
-        found: dict[str, list[str]] = {}
-        for cell in sorted(layout.top_cells(), key=lambda item: item.name):
-            rules = runner._klayout(
-                self.resources,
-                self.own,
-                gds,
-                cell.name,
-                self.work / "library" / cell.name,
-            )
-            names = sorted(
-                {
-                    item.name
-                    for item in rules
-                    if item.name in {"cap2m.7", "cap2m.8"} and item.violations
-                }
-            )
-            if names:
-                found[cell.name] = names
-        self.assertEqual(found, {}, found)
 
 
 if __name__ == "__main__":
