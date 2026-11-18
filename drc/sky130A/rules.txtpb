@@ -49,7 +49,7 @@ decks {
   }
   files {
     path: "sky130A/own.drc"
-    sha256: "1983512677c62dbc3c0c96ae31e361aedfd35f22fa75b06915ccbc2fac0cd62e"
+    sha256: "8c2140118b0212bf90ccd2b37e44c8a2777101a412c975ddc0c06c97e4fc37e2"
   }
   files {
     path: "sky130A/sections/antenna.drc"
@@ -69,19 +69,19 @@ decks {
   }
   files {
     path: "sky130A/sections/fet_bins.drc"
-    sha256: "7ec200fbcd85c37d308a62a4e4c7bf9c296853910afcd3dfbcda10d386940379"
+    sha256: "761a4b0b6e7f1ef3c0085abcedfad2f70625c276fd3ee6decc1bb74599aed10c"
   }
   files {
     path: "sky130A/sections/geometry.drc"
-    sha256: "5efaec8f5d258876bb46a74e08af2fda6b3d2ca128cbeab21cb446481e98105a"
+    sha256: "afc7f0c98aa0b3b0dc11e012400d7858d7340a5df7d7e5f1e8490467a2a012ee"
   }
   files {
     path: "sky130A/sections/huge_metal.drc"
-    sha256: "9193ac2e1472f8bfcd8f4e706db1dee4eb5df61da891b52dfa49dbe6291bdaf6"
+    sha256: "41cc17d3e592113d54395684454bcdd49a3c11925dbb7c78ec6732ac19595e0f"
   }
   files {
     path: "sky130A/sections/implants.drc"
-    sha256: "40631dcff668aefd7083db581af6004e7c9bd7205aa75718ba4d409bd0d2e7d1"
+    sha256: "9371e641b4912d3e3395a4907f5437d2820977bbdfec88110e98b34a2bea7bd4"
   }
   files {
     path: "sky130A/sections/magic_assumptions.drc"
@@ -145,7 +145,7 @@ decks {
   }
   files {
     path: "sky130A/sections/magic_metal.drc"
-    sha256: "422a559fa9e5583a4e5e71d2406667aa93531e61579df50405e18ec35fe7674c"
+    sha256: "c399bfbc3381cd54fbfe9c54b642d9a347c134460fdf6316a35b06ba49ddb393"
   }
   files {
     path: "sky130A/sections/magic_nwell.drc"
@@ -215,7 +215,7 @@ decks {
   }
   files {
     path: "sky130A/own.drc"
-    sha256: "1983512677c62dbc3c0c96ae31e361aedfd35f22fa75b06915ccbc2fac0cd62e"
+    sha256: "8c2140118b0212bf90ccd2b37e44c8a2777101a412c975ddc0c06c97e4fc37e2"
   }
   files {
     path: "sky130A/sections/antenna.drc"
@@ -235,19 +235,19 @@ decks {
   }
   files {
     path: "sky130A/sections/fet_bins.drc"
-    sha256: "7ec200fbcd85c37d308a62a4e4c7bf9c296853910afcd3dfbcda10d386940379"
+    sha256: "761a4b0b6e7f1ef3c0085abcedfad2f70625c276fd3ee6decc1bb74599aed10c"
   }
   files {
     path: "sky130A/sections/geometry.drc"
-    sha256: "5efaec8f5d258876bb46a74e08af2fda6b3d2ca128cbeab21cb446481e98105a"
+    sha256: "afc7f0c98aa0b3b0dc11e012400d7858d7340a5df7d7e5f1e8490467a2a012ee"
   }
   files {
     path: "sky130A/sections/huge_metal.drc"
-    sha256: "9193ac2e1472f8bfcd8f4e706db1dee4eb5df61da891b52dfa49dbe6291bdaf6"
+    sha256: "41cc17d3e592113d54395684454bcdd49a3c11925dbb7c78ec6732ac19595e0f"
   }
   files {
     path: "sky130A/sections/implants.drc"
-    sha256: "40631dcff668aefd7083db581af6004e7c9bd7205aa75718ba4d409bd0d2e7d1"
+    sha256: "9371e641b4912d3e3395a4907f5437d2820977bbdfec88110e98b34a2bea7bd4"
   }
   files {
     path: "sky130A/sections/magic_assumptions.drc"
@@ -311,7 +311,7 @@ decks {
   }
   files {
     path: "sky130A/sections/magic_metal.drc"
-    sha256: "422a559fa9e5583a4e5e71d2406667aa93531e61579df50405e18ec35fe7674c"
+    sha256: "c399bfbc3381cd54fbfe9c54b642d9a347c134460fdf6316a35b06ba49ddb393"
   }
   files {
     path: "sky130A/sections/magic_nwell.drc"
@@ -12377,8 +12377,8 @@ rules {
     outputs {
       name: "m1.3a"
       file: "sky130A/sections/huge_metal.drc"
-      line: 33
-      end_line: 34
+      line: 30
+      end_line: 31
     }
     missing: "Only the gap is coded here; the PDK decks check the complementary cases named above."
     notes: "Manual scope beyond the PDK halo, including exactly 3.000 um at the assumptions\' inclusive HugeM minimum W and L. PDK-covered halo pairs, huge-boundary pairs and ordinary spacing remain with the PDK decks."
@@ -12427,8 +12427,8 @@ rules {
     outputs {
       name: "m1.3b"
       file: "sky130A/sections/magic_metal.drc"
-      line: 16
-      end_line: 17
+      line: 13
+      end_line: 14
     }
   }
   needs { layers { name: "met1" layer: 68 datatype: 20 } }
@@ -13593,8 +13593,8 @@ rules {
     outputs {
       name: "m2.3a"
       file: "sky130A/sections/huge_metal.drc"
-      line: 35
-      end_line: 36
+      line: 32
+      end_line: 33
     }
     missing: "Only the gap is coded here; the PDK decks check the complementary cases named above."
     notes: "Manual scope beyond the PDK halo, including exactly 3.000 um at the assumptions\' inclusive HugeM minimum W and L. PDK-covered halo pairs, huge-boundary pairs and ordinary spacing remain with the PDK decks."
@@ -13643,8 +13643,8 @@ rules {
     outputs {
       name: "m2.3b"
       file: "sky130A/sections/magic_metal.drc"
-      line: 18
-      end_line: 19
+      line: 15
+      end_line: 16
     }
   }
   needs { layers { name: "met2" layer: 69 datatype: 20 } }
@@ -14853,8 +14853,8 @@ rules {
     outputs {
       name: "m3.3c"
       file: "sky130A/sections/huge_metal.drc"
-      line: 37
-      end_line: 38
+      line: 34
+      end_line: 35
     }
     missing: "Only the gap is coded here; the PDK decks check the complementary cases named above."
     notes: "Manual scope beyond the PDK halo, including exactly 3.000 um at the assumptions\' inclusive HugeM minimum W and L. PDK-covered halo pairs, huge-boundary pairs and ordinary spacing remain with the PDK decks."
@@ -14903,8 +14903,8 @@ rules {
     outputs {
       name: "m3.3d"
       file: "sky130A/sections/magic_metal.drc"
-      line: 20
-      end_line: 21
+      line: 17
+      end_line: 18
     }
   }
   needs { layers { name: "met3" layer: 70 datatype: 20 } }
@@ -16271,8 +16271,8 @@ rules {
     outputs {
       name: "m4.5a"
       file: "sky130A/sections/huge_metal.drc"
-      line: 39
-      end_line: 40
+      line: 36
+      end_line: 37
     }
     missing: "Only the gap is coded here; the PDK decks check the complementary cases named above."
     notes: "Manual scope beyond the PDK halo, including exactly 3.000 um at the assumptions\' inclusive HugeM minimum W and L. PDK-covered halo pairs, huge-boundary pairs and ordinary spacing remain with the PDK decks."
@@ -16321,8 +16321,8 @@ rules {
     outputs {
       name: "m4.5b"
       file: "sky130A/sections/magic_metal.drc"
-      line: 22
-      end_line: 23
+      line: 19
+      end_line: 20
     }
   }
   needs { layers { name: "met4" layer: 71 datatype: 20 } }

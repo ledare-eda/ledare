@@ -5726,7 +5726,7 @@ Reading detail: sky130A_mr.drc:990: m1.3ab
 Deck own: partial. Its limits: Only the gap is coded here; the PDK decks
 check the complementary cases named above.
 
-- Output: m1.3a. Source: sky130A/sections/huge_metal.drc:33.
+- Output: m1.3a. Source: sky130A/sections/huge_metal.drc:30.
 
 Reading detail: Manual scope beyond the PDK halo, including exactly 3.000
 um at the assumptions' inclusive HugeM minimum W and L. PDK-covered halo
@@ -5774,7 +5774,7 @@ Reading detail: sky130A_mr.drc:990: m1.3ab
 
 Deck own: full.
 
-- Output: m1.3b. Source: sky130A/sections/magic_metal.drc:16.
+- Output: m1.3b. Source: sky130A/sections/magic_metal.drc:13.
 
 Deck guidelines: none.
 
@@ -6218,7 +6218,7 @@ Reading detail: sky130A_mr.drc:1149: m2.3ab
 Deck own: partial. Its limits: Only the gap is coded here; the PDK decks
 check the complementary cases named above.
 
-- Output: m2.3a. Source: sky130A/sections/huge_metal.drc:35.
+- Output: m2.3a. Source: sky130A/sections/huge_metal.drc:32.
 
 Reading detail: Manual scope beyond the PDK halo, including exactly 3.000
 um at the assumptions' inclusive HugeM minimum W and L. PDK-covered halo
@@ -6266,7 +6266,7 @@ Reading detail: sky130A_mr.drc:1149: m2.3ab
 
 Deck own: full.
 
-- Output: m2.3b. Source: sky130A/sections/magic_metal.drc:18.
+- Output: m2.3b. Source: sky130A/sections/magic_metal.drc:15.
 
 Deck guidelines: none.
 
@@ -6709,7 +6709,7 @@ Reading detail: sky130A_mr.drc:1267: m3.3cd
 Deck own: partial. Its limits: Only the gap is coded here; the PDK decks
 check the complementary cases named above.
 
-- Output: m3.3c. Source: sky130A/sections/huge_metal.drc:37.
+- Output: m3.3c. Source: sky130A/sections/huge_metal.drc:34.
 
 Reading detail: Manual scope beyond the PDK halo, including exactly 3.000
 um at the assumptions' inclusive HugeM minimum W and L. PDK-covered halo
@@ -6757,7 +6757,7 @@ Reading detail: sky130A_mr.drc:1267: m3.3cd
 
 Deck own: full.
 
-- Output: m3.3d. Source: sky130A/sections/magic_metal.drc:20.
+- Output: m3.3d. Source: sky130A/sections/magic_metal.drc:17.
 
 Deck guidelines: none.
 
@@ -7264,7 +7264,7 @@ Reading detail: sky130A_mr.drc:1355: m4.5ab
 Deck own: partial. Its limits: Only the gap is coded here; the PDK decks
 check the complementary cases named above.
 
-- Output: m4.5a. Source: sky130A/sections/huge_metal.drc:39.
+- Output: m4.5a. Source: sky130A/sections/huge_metal.drc:36.
 
 Reading detail: Manual scope beyond the PDK halo, including exactly 3.000
 um at the assumptions' inclusive HugeM minimum W and L. PDK-covered halo
@@ -7312,7 +7312,7 @@ Reading detail: sky130A_mr.drc:1355: m4.5ab
 
 Deck own: full.
 
-- Output: m4.5b. Source: sky130A/sections/magic_metal.drc:22.
+- Output: m4.5b. Source: sky130A/sections/magic_metal.drc:19.
 
 Deck guidelines: none.
 

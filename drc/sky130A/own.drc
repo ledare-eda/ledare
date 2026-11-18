@@ -1,5 +1,8 @@
 # The package's gap checks. The PDK decks run separately, unchanged.
 source($input, $topcell)
+# Rule-specific sources share this immutable layout, but keep independent
+# cell selections. Capture the input layout before setting the working DBU.
+shared_layout = source.layout
 # Retain every legal 5 nm vertex and make the inclusive HugeM threshold
 # independent of the source GDS database unit.
 dbu(0.001)
@@ -27,6 +30,18 @@ rpm = input(86, 20)
 urpm = input(79, 20)
 active = diff | tap
 uhvi = input(74, 22)
+
+# The HugeM sections receive these shared masks explicitly. Keep the strict
+# PDK opening, inclusive opening and ordinary-spacing exclusion distinct.
+huge_metal_masks = {}
+[[:m1, m1, 0.140], [:m2, m2, 0.140], [:m3, m3, 0.300], [:m4, m4, 0.300]].each do |name, metal, plain|
+  radius = 1.500 - 1.dbu
+  huge_metal_masks[name] = [
+    metal.sized(-1.500).sized(1.500) & metal,
+    metal.sized(-radius).sized(radius) & metal,
+    metal.space(plain, euclidian).polygons(0.001)
+  ]
+end
 
 # Includes share the layer vocabulary above. The antenna section must
 # stay last: it enables deep mode, clears connections, and redefines

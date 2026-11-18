@@ -64,7 +64,7 @@ end
 # and the two named device cells. A rule-specific source filter removes
 # exempt child cells as well as an exempt top cell. Here hvi removes a
 # part of nwell from the permitted region.
-poly12_source = source($input, $topcell).select(
+poly12_source = source(shared_layout, $topcell).select(
   "-*s8fgvr_n_fg2", "-*s8rf_npn_1x1_2p0_HV")
 poly12_poly = poly12_source.input(66, 20)
 poly12_tap = poly12_source.input(65, 44)

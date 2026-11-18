@@ -11,7 +11,7 @@
 # transistors, named
 # decap cells, and devices with other HV/ESD identification are left
 # to their published exemptions or to other model-specific rules.
-fet_source = source($input, $topcell).select("-scs8*decap*")
+fet_source = source(shared_layout, $topcell).select("-scs8*decap*")
 fet_poly = fet_source.input(66, 20)
 fet_diff = fet_source.input(65, 20)
 fet_nwell = fet_source.input(64, 20)

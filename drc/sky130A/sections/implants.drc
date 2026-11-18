@@ -49,7 +49,7 @@ n_tap = tap & nwell
 # rules own that case. Exempted device cells are excluded before mask
 # typing; a die-edge ring needs chip context and is recorded separately.
 implant_exempt = input(81, 18)
-npsd9_source = source($input, $topcell).select(
+npsd9_source = source(shared_layout, $topcell).select(
   "-advSeal_6um*", "-cuPillarAdvSeal_6um*", "-*s8rf_npn_1x1_2p0_HV")
 npsd9_diff = npsd9_source.input(65, 20)
 npsd9_tap = npsd9_source.input(65, 44)
