@@ -120,11 +120,13 @@ of quantities has their unit ([decisions/specs.md](decisions/specs.md), "A
 measurement's figures reach `expect` as quantities, ..."). A measurement returns
 its figures as quantities, or as a message of its block's proto whose figures
 are, as the OTA's `loop` returns its `Loop`, a frequency and an angle, each a
-`Quantity` field that states its dimension; one that returns a number, as the
-DACs' DNL and INL, leaves its spec to make a quantity of it, in the unit that
-the bench computes it in, where it calls `expect`. A statistic of samples takes
-quantities, `expect(3 * sigma(offsets), "offset_3sigma")`, and `expect` refuses
-a number, a unit string beside the value and a message that isn't a quantity.
+`Quantity` field that states its dimension, or a dataclass whose figures are
+quantity fields or properties. The bench states each figure's unit where it
+computes it, as `offset` above does in V; the spec passes it straight to
+`expect(offset, "offset")`. Arrays that the bench computes with stay numbers. A
+statistic of samples takes quantities,
+`expect(3 * sigma(offsets), "offset_3sigma")`, and `expect` refuses a number, a
+unit string beside the value and a message that isn't a quantity.
 
 A test of Monte Carlo samples or gradients reads a measurement that simulates
 only what it reads, as the OTA's `test_offset` reads `offset`, since each sample
@@ -146,9 +148,11 @@ DAC's transfer prepares each code's own testbench.
 in `ledare.sim.simulator`; it exposes no public immediate simulator. Simulation
 results provide `v`, `i`, `scalar_v`, `scalar_i` and `x` as before. Vectors are
 read-only. A measurement's result is never serialized: the test receives what it
-returns. A bench that returns numbers, as a dataclass of them such as `Weights`,
-leaves their units to its spec, which makes each a quantity, in the unit that
-the bench computes it in, where it calls `expect`.
+returns. A measurement gives its figures as quantities, a `Quantity` or a result
+whose fields and properties that a spec reads are, as the CDAC's `Weights`,
+while the arrays that it computes with stay numbers
+([decisions/specs.md](decisions/specs.md), "A measurement gives its figures as
+quantities, ...").
 
 Preparation and reading are pure computation. Bench constructors contain
 configuration, not mutable execution state. Configuration uses values, circuit

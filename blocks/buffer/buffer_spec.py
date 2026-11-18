@@ -95,5 +95,5 @@ class BufferSpec(
     def test_area(self, condition: Condition) -> None:
         """The area of the layout that the layout generator draws: the two
         inverters' cells side by side, and the wires between them."""
-        area = Quantity(value=self.layout_size().area, unit="m^2")
+        area = self.layout_size().area
         expect(area, "area").at_most(self.requirements.max_area)

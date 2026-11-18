@@ -85,6 +85,7 @@ py_test(
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:gf180mcuD_estimated_diffusion_stress_coefficients",
+        "//ledare/quantity",
         "//ledare/schematic",
         "//ledare/schematic:parts",
         "//ledare/sim:kernel_lib",

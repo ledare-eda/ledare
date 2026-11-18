@@ -480,7 +480,7 @@ become data, and a figure's unit was stated where nothing checked it: in its
 result's comment ("in seconds"), in `expect`'s unit string, and in the
 requirement's field (`.seconds`); the unit messages of !641, a message for each
 quantity, hold neither compound units nor dB (proposals/done/units.md, "Why").
-So a test gives `expect` a quantity, `Quantity(value=gain, unit="V/V")`, with no
+So a test gives `expect` its measurement's quantity, `gain` in V/V, with no
 unit, and a limit that is a quantity, as a requirement's
 `{ value: 40 unit: "dB" }`: the value is converted into the limit's unit,
 compared there and recorded in it, the measurement's `unit` the limit's, so that
@@ -524,6 +524,25 @@ temperature); the old forms kept as a shorthand for a quantity (a compatibility
 layer, which would stay; proposals/done/units.md, "Rejected"); a functional
 check as a quantity in `1` (every report of one would change, and a condition
 has no unit).
+
+**A measurement gives its figures as quantities, in the unit in which its bench
+computes them, as the framework gives a layout's size; a spec makes a quantity
+only of what it computes itself.** A figure's unit is stated where the figure is
+computed, the bench's code, which knows it, rather than where the spec holds it
+to a limit, where nothing checked it against the bench and every spec that read
+the figure restated it. A bench's measurement returns a `Quantity`, or a result
+whose figures are quantities: a message of its block's proto, as the OTA's
+`Loop`, or a dataclass whose fields and properties that a spec reads are; arrays
+that it computes with stay numbers. A spec passes them to `expect`, `every`,
+`each` and the statistics as they are, and makes a quantity only of a limit that
+it computes, `Quantity(value=0.95 * condition.vdd, unit="V")`, or a target
+beside a requirement, until the data format's expressions combine units. This is
+a step toward specs as data, whose expectations name a measurement's figures.
+*Rejected:* the unit at `expect` (proposals/done/units.md's interim, which left
+each spec to restate it); every result a proto message now, whose fields would
+state their dimensions (what a measurement declares is the project "What a
+measurement is", proposals/done/units.md; a dataclass computes with numpy until
+then); a dimension in each dataclass field's metadata (no reader of it yet).
 
 **A margin is the signed distance from the value to the bound that applies,
 positive on a pass, in the limit's unit, a difference, in dB of a level and in K
@@ -1281,51 +1300,51 @@ it has one (below). A spec test measures the layout with `self.layout_size()`:
 the width, height and area of the cell that the block's layout generator draws
 from the spec's parameters, its bounding box over every shape, pin and placed
 block, which is what a parent places and what a sweep's table gives as its size.
-It gives them in meters, numbers, which a spec makes quantities of to limit them
-with `expect` like any other measurement:
-`expect(Quantity(value=size.area, unit="m^2"), "area").at_most(required.max_area)`.
-The margin is then in the report, the sweep's table and the datasheet, where a
-search sees it as it sees the others. A spec check reads the cell that the
-block's layout action drew (`name_<pdk>_layout`, which writes the layout's cells
-as data beside its GDS) rather than drawing the layout again: the check and the
-planning of its simulations take the cells as an input of their actions, and the
-runner makes the cell from them the first time a test asks, once, for its size
-or its fingers' places (see "A block under test carries the places of its
-fingers, ..."); it parses the cells when it starts, to check that they are the
-block's schematic's module, but tests that don't measure the layout don't wait
-for the cell to be built from them. A sweep's variants have no layout actions,
-so a sweep draws each variant's layout in its process, with the layout generator
-that it names, after checking that it lays out the block's schematic. The tests
-before and after layout both measure it, as their layout is the same cell, so a
-block whose layout outgrows its limit fails its spec test without waiting for
-DRC, LVS and extraction, and a sweep with `schematic_only` screens area too. The
-cost is that every spec check of a block with a layout depends on its layout
-action, the check before layout and its planning too, whether or not a test
-measures the layout: a layout that can't be drawn (a `LayoutError`) fails its
-layout action, and with it every check that reads it, the golden, matching and
-spec checks and their planning, which fail to build, the action's error saying
-whose layout it is; in a sweep, a picture that doesn't fit a variant's sizes
-fails the tests that measure it. The gain is in the good case, which is the
-usual one: a layout is drawn once, in its action, not again in every check and
-planning action that measures it, each of which took half a minute for the
-folded cascode, whose picture derived its gaps in 40 lowerings then (19 since
-!205). `ledare/layout_size_test` checks that `ledare_block` gives the layout's
-cells to both tests. The datasheet and the sweep's table raise a prefix to the
-power of its unit's first symbol, which the prefix belongs to, so that 4.3e-10
-m^2 reads 430 µm^2 and 1e-4 A/V^2 reads 100 µA/V^2. *Rejected:* the runner
-drawing the layout in the test's process, with the layout generator that
-`ledare_block` names, as it did, so that a layout that can't be drawn fails only
-the tests that measure it, and a spec without a test that measures the layout
-doesn't wait for it (each check and planning action that measured it drew it
-again, half a minute each for the folded cascode, after its layout action had
-drawn it: compute spent in every run in which the layout draws, the usual case,
-to keep the other tests of a layout that doesn't, which its layout action
-reports anyway, running); the checks after layout reading the cells, and the
-check before layout and its planning drawing in process (the same draws again,
-if fewer: the folded cascode's first planning round took 27 s, though the 9 of
-the 17 blocks' specs that have no gradient test planned without drawing);
-measuring area only after layout, from the drawn cell (a layout that outgrows
-its limit would be found only after DRC, LVS and extraction, and a
+It gives them as quantities, the width and height in m and the area in m^2,
+which a spec limits with `expect` like any other measurement:
+`expect(size.area, "area").at_most(required.max_area)` (see "A measurement gives
+its figures as quantities, ..."). The margin is then in the report, the sweep's
+table and the datasheet, where a search sees it as it sees the others. A spec
+check reads the cell that the block's layout action drew (`name_<pdk>_layout`,
+which writes the layout's cells as data beside its GDS) rather than drawing the
+layout again: the check and the planning of its simulations take the cells as an
+input of their actions, and the runner makes the cell from them the first time a
+test asks, once, for its size or its fingers' places (see "A block under test
+carries the places of its fingers, ..."); it parses the cells when it starts, to
+check that they are the block's schematic's module, but tests that don't measure
+the layout don't wait for the cell to be built from them. A sweep's variants
+have no layout actions, so a sweep draws each variant's layout in its process,
+with the layout generator that it names, after checking that it lays out the
+block's schematic. The tests before and after layout both measure it, as their
+layout is the same cell, so a block whose layout outgrows its limit fails its
+spec test without waiting for DRC, LVS and extraction, and a sweep with
+`schematic_only` screens area too. The cost is that every spec check of a block
+with a layout depends on its layout action, the check before layout and its
+planning too, whether or not a test measures the layout: a layout that can't be
+drawn (a `LayoutError`) fails its layout action, and with it every check that
+reads it, the golden, matching and spec checks and their planning, which fail to
+build, the action's error saying whose layout it is; in a sweep, a picture that
+doesn't fit a variant's sizes fails the tests that measure it. The gain is in
+the good case, which is the usual one: a layout is drawn once, in its action,
+not again in every check and planning action that measures it, each of which
+took half a minute for the folded cascode, whose picture derived its gaps in 40
+lowerings then (19 since !205). `ledare/layout_size_test` checks that
+`ledare_block` gives the layout's cells to both tests. The datasheet and the
+sweep's table raise a prefix to the power of its unit's first symbol, which the
+prefix belongs to, so that 4.3e-10 m^2 reads 430 µm^2 and 1e-4 A/V^2 reads 100
+µA/V^2. *Rejected:* the runner drawing the layout in the test's process, with
+the layout generator that `ledare_block` names, as it did, so that a layout that
+can't be drawn fails only the tests that measure it, and a spec without a test
+that measures the layout doesn't wait for it (each check and planning action
+that measured it drew it again, half a minute each for the folded cascode, after
+its layout action had drawn it: compute spent in every run in which the layout
+draws, the usual case, to keep the other tests of a layout that doesn't, which
+its layout action reports anyway, running); the checks after layout reading the
+cells, and the check before layout and its planning drawing in process (the same
+draws again, if fewer: the folded cascode's first planning round took 27 s,
+though the 9 of the 17 blocks' specs that have no gradient test planned without
+drawing); measuring area only after layout, from the drawn cell (a layout that
+outgrows its limit would be found only after DRC, LVS and extraction, and a
 `schematic_only` sweep couldn't screen area); reading the cell's size from the
 GDS (the action writes the same cells as data, which a check reads without a GDS
 reader, with the fingers that the places need); a limit declared as data on the

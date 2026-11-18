@@ -48,9 +48,9 @@ class LevelBench(Bench):
         )
 
     @measurement(prepare=_prepare_level)
-    def level(self, data: MeasurementData, volts: float) -> float:
+    def level(self, data: MeasurementData, volts: float) -> Quantity:
         """The level that a source of `volts` drives."""
-        return data.sessions[0][0].scalar_v("level")
+        return Quantity(value=data.sessions[0][0].scalar_v("level"), unit="V")
 
 
 class RequiredSpec(
@@ -65,12 +65,11 @@ class RequiredSpec(
         )
 
     @spec(level=_level_bench)
-    def test_level(self, condition: Condition, level: float) -> None:
+    def test_level(self, condition: Condition, level: Quantity) -> None:
         stated = self.requirements.level
-        measured = Quantity(value=level, unit="V")
         # Within 1 nV, in the unit that the requirement states the level in.
         tolerance = Quantity(
             value=quantity.convert(1e-9, "V", stated.unit), unit=stated.unit
         )
-        expect(measured, "level").within(stated, tolerance)
-        expect(measured, "max_level").at_most(self.requirements.max_level)
+        expect(level, "level").within(stated, tolerance)
+        expect(level, "max_level").at_most(self.requirements.max_level)

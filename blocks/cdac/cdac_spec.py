@@ -66,12 +66,8 @@ class CdacSpec(
         draws: at least the width of the column that the array gives the
         blocks on its top edge."""
         size = self.layout_size()
-        expect(Quantity(value=size.width, unit="m"), "width").at_least(
-            self.requirements.min_width
-        )
-        expect(Quantity(value=size.area, unit="m^2"), "area").at_most(
-            self.requirements.max_area
-        )
+        expect(size.width, "width").at_least(self.requirements.min_width)
+        expect(size.area, "area").at_most(self.requirements.max_area)
 
     @spec(weights=MonteCarlo((_bench, CdacBench.weights.call()), samples=_SAMPLES))
     def test_mismatch(self, condition: Condition, weights: Samples[Weights]) -> None:

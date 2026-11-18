@@ -14,7 +14,7 @@ from unittest.mock import patch
 from ledare.circuit import circuit_pb2
 from ledare.parameters_pb2 import NoParameters, NoRequirements
 from ledare.pdk import pdk as pdk_lib
-from ledare.quantity.quantity import Quantity
+from ledare.quantity.quantity import Quantity, value_in
 from ledare.schematic import parts
 from ledare.schematic.schematic import GROUND, Block, Netlist, ground
 from ledare.sim import kernel, session_pb2
@@ -110,8 +110,8 @@ class ExampleBench(Bench):
         )
 
     @measurement(prepare=_request)
-    def value(self, data: MeasurementData, scale: float = 1.0) -> float:
-        return data.sessions[0][0].scalar_v("value")
+    def value(self, data: MeasurementData, scale: float = 1.0) -> Quantity:
+        return Quantity(value=data.sessions[0][0].scalar_v("value"), unit="V")
 
 
 class _ScaledBench(ExampleBench):
@@ -122,8 +122,8 @@ class _ScaledBench(ExampleBench):
         return self._request(scale)
 
     @measurement(prepare=_scaled_request)
-    def scaled(self, data: MeasurementData, scale: float = 1.0) -> float:
-        return scale * data.sessions[0][0].scalar_v("value")
+    def scaled(self, data: MeasurementData, scale: float = 1.0) -> Quantity:
+        return Quantity(value=scale * data.sessions[0][0].scalar_v("value"), unit="V")
 
 
 class _UnreadableBench(ExampleBench):
@@ -133,7 +133,7 @@ class _UnreadableBench(ExampleBench):
         return self._request()
 
     @measurement(prepare=_unreadable_request)
-    def unreadable(self, data: MeasurementData) -> float:
+    def unreadable(self, data: MeasurementData) -> Quantity:
         raise ValueError("unreadable")
 
 
@@ -168,8 +168,8 @@ class AdaptiveBench(ExampleBench):
         )
 
     @measurement(prepare=_start, advance=_advance, max_stages=3)
-    def adaptive(self, data: MeasurementData) -> float:
-        return data.state_as(measurement_pb2.NamedValue).value
+    def adaptive(self, data: MeasurementData) -> Quantity:
+        return Quantity(value=data.state_as(measurement_pb2.NamedValue).value, unit="V")
 
 
 @dataclass(frozen=True)
@@ -200,8 +200,8 @@ class SameDeckBench(ExampleBench):
         return Step((self._simulation(True),), measurement_pb2.NamedValue(value=1))
 
     @measurement(prepare=_start, advance=_advance, max_stages=2)
-    def twice(self, data: MeasurementData) -> float:
-        return data.state_as(measurement_pb2.NamedValue).value
+    def twice(self, data: MeasurementData) -> Quantity:
+        return Quantity(value=data.state_as(measurement_pb2.NamedValue).value, unit="V")
 
 
 def _volts(value: float) -> Quantity:
@@ -217,16 +217,18 @@ class ExampleSpec(
         return ExampleBench(condition)
 
     @spec(value=(_bench, ExampleBench.value.call()))
-    def test_first(self, condition: Condition, value: float) -> None:
-        expect(_volts(value), "value").within(_volts(1), _volts(0))
+    def test_first(self, condition: Condition, value: Quantity) -> None:
+        expect(value, "value").within(_volts(1), _volts(0))
 
     @spec(value=(_bench, ExampleBench.value.call()))
-    def test_second(self, condition: Condition, value: float) -> None:
-        expect(_volts(value), "value").within(_volts(1), _volts(0))
+    def test_second(self, condition: Condition, value: Quantity) -> None:
+        expect(value, "value").within(_volts(1), _volts(0))
 
     @spec(values=MonteCarlo((_bench, ExampleBench.value.call()), 12))
-    def test_population(self, condition: Condition, values: Samples[float]) -> None:
-        expect(_volts(sum(values)), "sum").within(_volts(78), _volts(0))
+    def test_population(self, condition: Condition, values: Samples[Quantity]) -> None:
+        expect(_volts(sum(value_in(value, "V") for value in values)), "sum").within(
+            _volts(78), _volts(0)
+        )
 
 
 def _a_sample_a_session(pdk: pdk_lib.Pdk) -> pdk_lib.Pdk:
@@ -369,7 +371,7 @@ class PreparationTest(unittest.TestCase):
             prep.Catalog(BadSpec(_block(), self.pdk, NoParameters()), estimated=())
 
     def test_a_test_receives_its_results_by_name(self) -> None:
-        received: list[tuple[float, float, Samples[float]]] = []
+        received: list[tuple[Quantity, Quantity, Samples[Quantity]]] = []
 
         class Named(
             Spec[NoParameters, NoRequirements],
@@ -392,12 +394,12 @@ class PreparationTest(unittest.TestCase):
             def test_named(
                 self,
                 condition: Condition,
-                single: float,
-                tenfold: float,
-                samples: Samples[float],
+                single: Quantity,
+                tenfold: Quantity,
+                samples: Samples[Quantity],
             ) -> None:
                 received.append((single, tenfold, samples))
-                expect(_volts(single), "single").within(_volts(100), _volts(0))
+                expect(single, "single").within(_volts(100), _volts(0))
 
         instance = Named(_block(), self.pdk, NoParameters())
         catalog = prep.Catalog(instance, estimated=())
@@ -414,9 +416,9 @@ class PreparationTest(unittest.TestCase):
         self.assertEqual(reading.failures(run.run_test("test_named")), [])
         # The nominal seed's value is 1, and sample k's k (`_result`).
         ((single, tenfold, samples),) = received
-        self.assertEqual((single, tenfold), (100.0, 10.0))
+        self.assertEqual((single, tenfold), (_volts(100.0), _volts(10.0)))
         self.assertIsInstance(samples, Samples)
-        self.assertEqual(list(samples), [1.0, 2.0, 3.0])
+        self.assertEqual(list(samples), [_volts(1.0), _volts(2.0), _volts(3.0)])
         # The benches hold no data after the test.
         self.assertEqual(
             [getattr(entry.bench, "_prepared", {}) for entry in run.catalog.entries],
@@ -441,9 +443,9 @@ class PreparationTest(unittest.TestCase):
                 return _UnreadableBench(condition)
 
             @spec(value=(_bench, _UnreadableBench.unreadable.call()))
-            def test_unreadable(self, condition: Condition, value: float) -> None:
+            def test_unreadable(self, condition: Condition, value: Quantity) -> None:
                 ran.append(condition)
-                expect(_volts(value), "value").within(_volts(1), _volts(0))
+                expect(value, "value").within(_volts(1), _volts(0))
 
         instance = Unreadable(_block(), self.pdk, NoParameters())
         catalog = prep.Catalog(instance, estimated=())
@@ -476,8 +478,8 @@ class PreparationTest(unittest.TestCase):
                 return ExampleBench(condition)
 
             @spec(temperatures(0, 27), value=(_bench, ExampleBench.value.call()))
-            def test_first(self, condition: Condition, value: float) -> None:
-                expect(_volts(value), "value").within(_volts(1), _volts(0))
+            def test_first(self, condition: Condition, value: Quantity) -> None:
+                expect(value, "value").within(_volts(1), _volts(0))
 
         run = SpecRun(
             AtTemperatures(_block(), self.pdk, NoParameters()),
@@ -518,7 +520,7 @@ class PreparationTest(unittest.TestCase):
             plan,
             prep.Results([self._complete(self.root / "requests", "results")]),
         )
-        self.assertEqual(bench.value(1.0), 1.0)
+        self.assertEqual(value_in(bench.value(1.0), "V"), 1.0)
         with self.assertRaisesRegex(RuntimeError, "not declared"):
             bench.value(2.0)
         with self.assertRaises(TypeError):
@@ -545,7 +547,14 @@ class PreparationTest(unittest.TestCase):
             prep.Results([self._complete(self.root / "requests", "results")]),
         )
         self.assertEqual(bound, (first, second))
-        self.assertEqual((first.value(), second.value(), second.value(2.0)), (1, 1, 1))
+        self.assertEqual(
+            (
+                value_in(first.value(), "V"),
+                value_in(second.value(), "V"),
+                value_in(second.value(2.0), "V"),
+            ),
+            (1, 1, 1),
+        )
         with self.assertRaisesRegex(RuntimeError, "not declared"):
             first.value(2.0)
         with self.assertRaisesRegex(ValueError, "at least one bench"):
@@ -780,7 +789,8 @@ class PreparationTest(unittest.TestCase):
         for bench, invocation in zip(benches, plan.invocations):
             digest = invocation.sessions[0].digest
             self.assertEqual(
-                bench.value(), members.index(digest) + 1 if digest in members else 9
+                value_in(bench.value(), "V"),
+                members.index(digest) + 1 if digest in members else 9,
             )
 
     def test_local_preparation_merges_monte_carlo_samples_seed_by_seed(
@@ -831,7 +841,8 @@ class PreparationTest(unittest.TestCase):
         for bench, invocation in zip(benches, plan.invocations, strict=True):
             self.assertTrue(invocation.sessions[0].seams)
             self.assertEqual(
-                bench.value(), members.index(invocation.sessions[0].digest) + 1
+                value_in(bench.value(), "V"),
+                members.index(invocation.sessions[0].digest) + 1,
             )
 
     def test_a_failed_session_of_several_names_their_invocations(self) -> None:
@@ -891,7 +902,7 @@ class PreparationTest(unittest.TestCase):
         catalog.bind(("bench", 0), plan, results)
         for bench, invocation in zip(benches, plan.invocations):
             self.assertEqual(
-                bench.adaptive(),
+                value_in(bench.adaptive(), "V"),
                 list(session.members).index(invocation.sessions[0].digest) + 1,
             )
 
@@ -1007,7 +1018,7 @@ class PreparationTest(unittest.TestCase):
             again = prep.plan_stage(catalog, done, results, self.root / "fourth", 3)
             self.assertEqual(advance.call_count, 2)
         catalog.bind(("bench", 0), again, results)
-        self.assertEqual(bench.adaptive(), 1.0)
+        self.assertEqual(value_in(bench.adaptive(), "V"), 1.0)
 
     def test_stage_capacity_and_workflow_budget_are_enforced(self) -> None:
         bench = AdaptiveBench(self.condition, finish=4)
@@ -1125,7 +1136,7 @@ class PreparationTest(unittest.TestCase):
                     plan, results = prep.local(catalog, self.root / name, **options)
                 self.assertEqual(solve.call_args.kwargs["timeout"], expected)
                 catalog.bind(("bench", 0), plan, results)
-                self.assertEqual(bench.value(), 1)
+                self.assertEqual(value_in(bench.value(), "V"), 1)
         with self.assertRaisesRegex(ValueError, "positive integer"):
             prep.local(catalog, self.root / "invalid", timeout=0)
 
@@ -1165,10 +1176,12 @@ class PreparationTest(unittest.TestCase):
                 )
         self.assertEqual(len(plan.seen_mismatch_requests), 12)
         self.assertEqual(len(plan.seen_requests), 1)
-        self.assertEqual(catalog.read(("test_first", 0), plan, results), {"value": 1})
+        self.assertEqual(
+            catalog.read(("test_first", 0), plan, results), {"value": _volts(1)}
+        )
         self.assertEqual(
             catalog.read(("test_population", 0), plan, results),
-            {"values": Samples((1.0,) * 12)},
+            {"values": Samples((_volts(1.0),) * 12)},
         )
 
     def test_local_preparation_over_stages_simulates_once_with_each_models(

@@ -216,9 +216,7 @@ class FoldedCascodeSpec(
     @spec()
     def test_area(self, condition: Condition) -> None:
         """The area of the layout that the layout generator draws."""
-        expect(Quantity(value=self.layout_size().area, unit="m^2"), "area").at_most(
-            self.requirements.max_area
-        )
+        expect(self.layout_size().area, "area").at_most(self.requirements.max_area)
 
     def _output_low_bench(self, condition: Condition) -> BenchUse[FoldedCascodeBench]:
         low, _ = self._output_range(condition)

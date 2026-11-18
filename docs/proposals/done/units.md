@@ -247,19 +247,18 @@ none needs a conversion.
   ([decisions.md](../../decisions.md), "Circuits are fully elaborated, with
   geometry in integer nanometers", and `ledare/circuit/circuit.proto`).
   Quantities are for figures computed in floating point, and specs use them
-  everywhere and layout code nowhere: a spec that compares a layout's size makes
-  a quantity of it, as it makes a number of it today, and the five requirements'
-  widths that specs compare, which no layout code reads, become quantities (step
-  3).
+  everywhere and layout code nowhere: the framework now gives a layout's size as
+  quantities, and the five requirements' widths that specs compare, which no
+  layout code reads, become quantities (step 3).
 - **What a measurement is** (the user's decision of 2026-11-18): how it declares
   the figures that it returns and the arguments that it takes before it runs, so
   that a spec can be checked against its benches without simulating. That is a
   project of its own. Its results will be messages whose quantities state their
   dimensions, as every proto's do, arrays of figures among them, as the OTA's
-  transfer curve's, which are doubles today. Until then a measurement that
-  returns a number still does, and its spec states the number's unit as it makes
-  a quantity of it for `expect`: `expect` checks that unit against its limit's
-  dimension, but nothing checks it against what the bench computed.
+  transfer curve's, which are doubles today. Until then a measurement gives
+  quantities, or a result whose figures are quantities, in the unit in which its
+  bench computes them; arrays that it computes with stay numbers
+  (decisions/specs.md, "A measurement gives its figures as quantities, ...").
 
 ## The library
 
@@ -355,10 +354,9 @@ over a unit, as a density or a slope.
    - the values that specs hold to limits: the OTA's unit messages since !641
      become quantities, its transfer curve's arrays staying doubles (What stays
      out), and its gain, a number of dB, one in `V/V`, held to its requirement
-     in dB; a measurement that returns a number, as the DACs' DNL and INL in
-     `LSB`, still does, and its spec makes a quantity of it where it calls
-     `expect`, in the unit that it gives `expect` today (What stays out); the
-     framework's gradient sensitivities are over `%/mm`;
+     in dB; measurements now give their figures as quantities, as the DACs' DNL
+     and INL in `LSB`, which their specs pass straight to `expect` (What stays
+     out); the framework's gradient sensitivities are over `%/mm`;
    - `units.proto`'s messages of one quantity but `Length` go, and so do
      `expect`'s numbers with unit strings and its unit messages; `units.proto`
      keeps `Length` and `Ratio`.

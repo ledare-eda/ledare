@@ -1113,12 +1113,13 @@ def layout_size(
 
 
 def _size(cell: Callable[[], Cell]) -> spec_lib.LayoutSize:
-    """The size of the cell that `cell` gives, in meters, the doubles
-    nearest to its whole nanometers (units.nm_to_m), so that a cell exactly
-    as wide as its limit, as 37.575 um, meets it."""
+    """The size of the cell that `cell` gives, as quantities in meters,
+    whose values are the doubles nearest to its whole nanometers (units.nm_to_m),
+    so that a cell exactly as wide as its limit, as 37.575 um, meets it."""
     box = cell().bbox
     return spec_lib.LayoutSize(
-        width=units.nm_to_m(box.width), height=units.nm_to_m(box.height)
+        width=quantity.Quantity(value=units.nm_to_m(box.width), unit="m"),
+        height=quantity.Quantity(value=units.nm_to_m(box.height), unit="m"),
     )
 
 

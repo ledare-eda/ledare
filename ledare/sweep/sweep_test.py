@@ -450,7 +450,7 @@ class _LoadBench(Bench):
         )
 
     @measurement(prepare=_prepare)
-    def value(self, data: MeasurementData) -> float:
+    def value(self, data: MeasurementData) -> Quantity:
         raise AssertionError("the sweep doesn't run test_loaded")
 
 
@@ -472,7 +472,7 @@ class _LoadedSpec(
         )
 
     @spec(value=(_bench, _LoadBench.value.call()))
-    def test_loaded(self, condition: Condition, value: float) -> None:
+    def test_loaded(self, condition: Condition, value: Quantity) -> None:
         raise AssertionError("the sweep doesn't run test_loaded")
 
 
@@ -754,8 +754,8 @@ class _BiasBench(Bench):
         )
 
     @measurement(prepare=_prepare)
-    def gate(self, data: MeasurementData) -> float:
-        return data.sessions[0][0].scalar_v("a")
+    def gate(self, data: MeasurementData) -> Quantity:
+        return Quantity(value=data.sessions[0][0].scalar_v("a"), unit="V")
 
 
 class _BiasedStageSpec(
@@ -767,8 +767,8 @@ class _BiasedStageSpec(
         return _BiasBench(self.dut, condition)
 
     @spec(gate=(_bench, _BiasBench.gate.call()))
-    def test_gate(self, condition: Condition, gate: float) -> None:
-        expect(Quantity(value=gate, unit="V"), "gate").within(
+    def test_gate(self, condition: Condition, gate: Quantity) -> None:
+        expect(gate, "gate").within(
             Quantity(value=0.1, unit="V"), Quantity(value=3.0, unit="V")
         )
 

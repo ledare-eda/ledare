@@ -154,12 +154,8 @@ class PreampSpec(
         """The width and area of the layout that the layout generator
         draws."""
         size = self.layout_size()
-        expect(Quantity(value=size.width, unit="m"), "width").at_most(
-            self.requirements.max_width
-        )
-        expect(Quantity(value=size.area, unit="m^2"), "area").at_most(
-            self.requirements.max_area
-        )
+        expect(size.width, "width").at_most(self.requirements.max_width)
+        expect(size.area, "area").at_most(self.requirements.max_area)
 
     def _recovery_inputs(self, condition: Condition) -> tuple[float, float, float]:
         """The clock period, the large input and the small one that

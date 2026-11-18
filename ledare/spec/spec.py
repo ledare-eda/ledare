@@ -78,7 +78,7 @@ from ledare.layout import names, parasitics
 from ledare.parameters_pb2 import NoRequirements
 from ledare.pdk.pdk import Pdk
 from ledare.quantity import quantity as quantities
-from ledare.quantity.quantity import Quantity, QuantityError
+from ledare.quantity.quantity import Quantity, QuantityError, value_in
 from ledare.schematic.schematic import Block
 from ledare.sim.gradient import Gradient, Parameter, Polarity
 from ledare.sim.simulator import Tran
@@ -94,18 +94,18 @@ R = TypeVar("R", bound=Message)
 
 @dataclass(frozen=True)
 class LayoutSize:
-    """The size of a block's layout: the bounding box of its cell, over
-    every shape, pin and placed block, which is what a parent places. In
-    meters, numbers, which a spec makes quantities of where it holds them
-    to a limit, `Quantity(value=size.area, unit="m^2")`."""
+    """The cell's bounding box over every shape, pin and placed block.
+    Width and height are quantities in m, and area in m^2, for `expect`."""
 
-    width: float
-    height: float
+    width: Quantity
+    height: Quantity
 
     @property
-    def area(self) -> float:
+    def area(self) -> Quantity:
         """In square meters: 4.3e-10 is 430 um^2."""
-        return self.width * self.height
+        return Quantity(
+            value=value_in(self.width, "m") * value_in(self.height, "m"), unit="m^2"
+        )
 
 
 class Spec(Generic[P, R]):
@@ -185,7 +185,7 @@ class Spec(Generic[P, R]):
         """The size of the block's layout, which its layout generator draws
         from `parameters` for `pdk`; the same before and after layout:
 
-            area = Quantity(value=self.layout_size().area, unit="m^2")
+            area = self.layout_size().area
             expect(area, "area").at_most(required.max_area)
 
         Raises if the block has no layout generator, or, in a sweep, which

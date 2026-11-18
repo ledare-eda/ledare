@@ -128,7 +128,7 @@ class MirrorBankSpec(
     @spec()
     def test_area(self, condition: Condition) -> None:
         """The area of the layout that the layout generator draws."""
-        area = Quantity(value=self.layout_size().area, unit="m^2")
+        area = self.layout_size().area
         expect(area, "area").at_most(self.requirements.max_area)
 
     def _output_step_bench(self, condition: Condition) -> BenchUse[MirrorBankBench]:

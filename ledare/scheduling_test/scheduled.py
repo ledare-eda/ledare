@@ -5,7 +5,7 @@ from dataclasses import replace
 from ledare.circuit import circuit_pb2
 from ledare.parameters_pb2 import NoParameters, NoRequirements
 from ledare.pdk.pdk import Pdk
-from ledare.quantity.quantity import Quantity
+from ledare.quantity.quantity import Quantity, value_in
 from ledare.schematic import parts
 from ledare.schematic.schematic import (
     GROUND,
@@ -55,8 +55,8 @@ class ScheduledBench(Bench):
         )
 
     @measurement(prepare=_prepare_value)
-    def value(self, data: MeasurementData) -> float:
-        return data.sessions[0][0].scalar_v("value")
+    def value(self, data: MeasurementData) -> Quantity:
+        return Quantity(value=data.sessions[0][0].scalar_v("value"), unit="V")
 
 
 def _volts(value: float) -> Quantity:
@@ -79,8 +79,8 @@ class ScheduledSpec(
         )
 
     @spec(values=MonteCarlo((_bench, ScheduledBench.value.call()), 12))
-    def test_statistic(self, condition: Condition, values: Samples[float]) -> None:
-        total = sum(value - condition.temperature_c for value in values)
+    def test_statistic(self, condition: Condition, values: Samples[Quantity]) -> None:
+        total = sum(value_in(value, "V") - condition.temperature_c for value in values)
         expect(_volts(total), "sum").between(_volts(78), _volts(78))
 
     @spec(
@@ -88,15 +88,15 @@ class ScheduledSpec(
         values=MonteCarlo((_bench, ScheduledBench.value.call()), 5),
     )
     def test_keyed_statistic(
-        self, condition: Condition, values: Samples[float]
+        self, condition: Condition, values: Samples[Quantity]
     ) -> None:
-        expect(_volts(sum(values)), "sum").within(
+        expect(_volts(sum(value_in(value, "V") for value in values)), "sum").within(
             _volts(15 + 5 * condition.temperature_c), _volts(0)
         )
 
     @spec(values=Gradients((_bench, ScheduledBench.value.call())))
-    def test_gradient(self, condition: Condition, values: Samples[float]) -> None:
-        gradient = gradient_sensitivity([_volts(value) for value in values])
+    def test_gradient(self, condition: Condition, values: Samples[Quantity]) -> None:
+        gradient = gradient_sensitivity(values)
         per = gradient.threshold.nmos_x.unit
         expect(gradient.threshold.nmos_x, "threshold").within(
             Quantity(value=1e-6, unit=per), Quantity(value=1e-12, unit=per)
@@ -104,18 +104,18 @@ class ScheduledSpec(
 
     @spec(temperatures(0, 1), values=Gradients((_bench, ScheduledBench.value.call())))
     def test_gradient_grouped(
-        self, condition: Condition, values: Samples[float]
+        self, condition: Condition, values: Samples[Quantity]
     ) -> None:
         self.test_gradient(condition, values)
 
     @spec(values=MonteCarlo((_bench, ScheduledBench.value.call()), 12))
     def test_shared_statistic(
-        self, condition: Condition, values: Samples[float]
+        self, condition: Condition, values: Samples[Quantity]
     ) -> None:
         self.test_statistic(condition, values)
 
     @spec(values=Gradients((_bench, ScheduledBench.value.call())))
     def test_shared_gradient(
-        self, condition: Condition, values: Samples[float]
+        self, condition: Condition, values: Samples[Quantity]
     ) -> None:
         self.test_gradient(condition, values)
