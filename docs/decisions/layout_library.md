@@ -282,6 +282,20 @@ crates' `Shape`s, of which one could hold an untested copy); a scanner that
 parses Rust fully (a source heuristic, with its gaps listed, does what is
 needed, as the rule forbids what it misses).
 
+**Sharding a mirrored parity test preserves its visit inventory and each unit's
+generator order, with units named by method, case family and outer rectangle
+range.** The four large generators construct the selected outer slice directly,
+retaining every inner rectangle and family option. Whole methods leave
+arithmetic and overflow work uneven; filtering a full generator in each shard
+repeats skipped construction. Named unittest methods let
+`sharded_unittest.main(by_test=True)` deal the units and retain selection and
+failure diagnostics. The structural tests remain separate tests, each run once
+across the shards. Counts per path, disjoint outer ranges, bounded comparisons
+with the original loops and sentinel/boundary probes hold the partition to the
+unpartitioned inventory. *Rejected:* whole-method shards and generator-prefix
+skipping (above); reducing a case family as part of sharding (changes the
+inventory rather than partitioning it).
+
 **Ledare draws layouts itself, and layouts are data.** A layout is a cell of
 rectangles on named layers, each with the net it belongs to, in integer
 nanometers (`ledare/layout/cell.proto`); generators build cells with

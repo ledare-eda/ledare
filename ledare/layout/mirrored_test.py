@@ -6,7 +6,12 @@ coordinates are ordered, and at the ends of 64 bits and at random large
 values where it is arithmetic; and every method of a Rust type marked as a
 copy of a Python value type's data, in any of the repository's Rust that
 the extensions build from, listed there by its crate's and module's
-path."""
+path.
+
+ParityTest's named methods select a method, family and half-open range of
+outer rectangles, e.g. --test_arg=ParityTest.test_geometry__Rect__overlaps__large_0016_0032.
+The structural tests run once across the shards, apart from these units.
+"""
 
 from __future__ import annotations
 
@@ -18,6 +23,7 @@ import random
 import re
 import tempfile
 import unittest
+from collections import Counter
 from collections.abc import Callable, Iterator
 from fractions import Fraction
 from pathlib import Path
@@ -71,6 +77,7 @@ from ledare.layout.statements import (
 from ledare.layout.taps.taps import Furthest
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
+from tools.python import sharded_unittest
 
 # The methods of the marked types that make a value of its data alone,
 # without logic of Python's: no copy, and so no test.
@@ -126,11 +133,23 @@ def _random(count: int) -> list[Rect]:
 
 RANDOM = _random(300)
 
+# Named families retain the original generator order. A unit slices only the
+# outer rectangles, before constructing any pair or derived case.
+FAMILIES = {"small": SMALL, "large": LARGE, "random": RANDOM[:60]}
 
-def _pairs() -> Iterator[tuple[Rect, Rect]]:
-    yield from itertools.product(SMALL, SMALL)
-    yield from itertools.product(LARGE, LARGE)
-    yield from itertools.product(RANDOM[:60], RANDOM[:60])
+
+def _families(family: str | None) -> Iterator[tuple[str, list[Rect]]]:
+    if family is None:
+        yield from FAMILIES.items()
+    else:
+        yield family, FAMILIES[family]
+
+
+def _pairs(
+    family: str | None = None, start: int = 0, stop: int | None = None
+) -> Iterator[tuple[Rect, Rect]]:
+    for _, rects in _families(family):
+        yield from itertools.product(rects[start:stop], rects)
 
 
 def _ones() -> Iterator[tuple[Rect]]:
@@ -143,18 +162,17 @@ def _ones() -> Iterator[tuple[Rect]]:
         yield (Rect(x0, -x0 // 2 - 1, x0 + 1, -x0 // 2),)
 
 
-def _facing_gaps() -> Iterator[tuple[Rect, Rect, int]]:
+def _facing_gaps(
+    family: str | None = None, start: int = 0, stop: int | None = None
+) -> Iterator[tuple[Rect, Rect, int]]:
     """Two rectangles and a space: each order of two small ones' edges
     with each space about their gaps, and large and random ones with
     spaces at the ends of 64 bits and between."""
-    for a, b in itertools.product(SMALL, SMALL):
-        for space in range(-1, 5):
-            yield a, b, space
-    for a, b in itertools.chain(
-        itertools.product(LARGE, LARGE), itertools.product(RANDOM[:60], RANDOM[:60])
-    ):
-        for space in (_LOW, 0, 1, 2**53 + 2, _HIGH):
-            yield a, b, space
+    for name, rects in _families(family):
+        spaces = range(-1, 5) if name == "small" else (_LOW, 0, 1, 2**53 + 2, _HIGH)
+        for a, b in itertools.product(rects[start:stop], rects):
+            for space in spaces:
+                yield a, b, space
 
 
 def _reaches() -> Iterator[tuple[Rect, Edge]]:
@@ -208,15 +226,20 @@ def _boundings() -> Iterator[tuple[list[Rect]]]:
     yield (LARGE[:20],)
 
 
-def _obstacles() -> Iterator[tuple[Obstacle, Rect, int]]:
-    for rect, other in itertools.product(SMALL, SMALL):
-        for space, plate in itertools.product(range(3), (False, True)):
-            obstacle = Obstacle(Shape("m1", rect), space, not plate, plate)
-            for least in range(3):
-                yield obstacle, other, least
-    for rect, other in itertools.product(LARGE, LARGE):
-        for space in (0, 2**31, _HIGH):
-            yield Obstacle(Shape("m1", rect), space, True), other, space
+def _obstacles(
+    family: str | None = None, start: int = 0, stop: int | None = None
+) -> Iterator[tuple[Obstacle, Rect, int]]:
+    for name, rects in _families(family):
+        if name == "small":
+            for rect, other in itertools.product(rects[start:stop], rects):
+                for space, plate in itertools.product(range(3), (False, True)):
+                    obstacle = Obstacle(Shape("m1", rect), space, not plate, plate)
+                    for least in range(3):
+                        yield obstacle, other, least
+        elif name == "large":
+            for rect, other in itertools.product(rects[start:stop], rects):
+                for space in (0, 2**31, _HIGH):
+                    yield Obstacle(Shape("m1", rect), space, True), other, space
 
 
 def _shapes() -> Iterator[tuple[Shape, Shape]]:
@@ -303,9 +326,11 @@ def _rings() -> Iterator[tuple[NativeRing, int, int]]:
             yield ring, dx, dy
 
 
-def _facings() -> Iterator[tuple[Facing]]:
+def _facings(
+    family: str | None = None, start: int = 0, stop: int | None = None
+) -> Iterator[tuple[Facing]]:
     edges = (("", 0), ("", 0))
-    for (a, b), space in itertools.product(_pairs(), (0, 1, 2)):
+    for (a, b), space in itertools.product(_pairs(family, start, stop), (0, 1, 2)):
         yield (Facing(a, b, space, edges, edges),)
 
 
@@ -744,9 +769,9 @@ def _bounding(rects: list[Rect], found: Any) -> None:
 # Each copy, by its type and method in `mirrored!`: the Python that it
 # copies, its cases, and a check of the Rust's answer on them (or the
 # exception it raised, a panic past 64 bits).
-CASES: dict[
-    str, tuple[str, Callable[[], Iterator[tuple[Any, ...]]], Callable[..., None]]
-] = {
+CaseGenerator = Callable[..., Iterator[tuple[Any, ...]]]
+
+CASES: dict[str, tuple[str, CaseGenerator, Callable[..., None]]] = {
     "geometry::Rect::checked": (
         "Rect.__init__",
         _sides,
@@ -1016,6 +1041,144 @@ _LISTING = {
     for extension in EXTENSIONS
     for path, _ in extension._testing_copies()
 }
+
+
+# Per-method visit inventory before partitioning (71 methods, 40,579,479
+# calls). A case-family change must account for any change to this inventory.
+VISITS = {
+    "geometry::Rect::checked": 881,
+    "geometry::Empty::Display::fmt": 745,
+    "geometry::Rect::centered": 881,
+    "geometry::Rect::bounding": 2_668,
+    "geometry::Rect::width": 3_632,
+    "geometry::Rect::height": 3_632,
+    "geometry::Rect::checked_width": 3_632,
+    "geometry::Rect::checked_height": 3_632,
+    "geometry::Rect::area": 3_632,
+    "geometry::Rect::cx": 3_632,
+    "geometry::Rect::cy": 3_632,
+    "geometry::Rect::moved": 6_414,
+    "geometry::Rect::grown": 6_414,
+    "geometry::Rect::overlaps": 1_684_512,
+    "geometry::Rect::touches": 1_684_512,
+    "geometry::Rect::contains": 1_684_512,
+    "geometry::Rect::union": 1_684_512,
+    "geometry::Rect::squared_distance": 1_684_512,
+    "geometry::Rect::distance": 1_684_512,
+    "geometry::Rect::facing_gap": 8_423_856,
+    "geometry::Rect::reach": 6_528,
+    "geometry::Rect::meets": 1_684_512,
+    "geometry::Rect::floats": 3_632,
+    "geometry::Rect::middle": 3_632,
+    "geometry::Rect::diagonal": 3_632,
+    "geometry::Rect::holds_middle": 1_684_512,
+    "geometry::Rect::Display::fmt": 3_632,
+    "geometry::Rect::Ord::cmp": 1_684_512,
+    "geometry::Rect::PartialOrd::partial_cmp": 1_684_512,
+    "spacing::Obstacle::clears": 5_062_176,
+    "joined::Shape::key_order": 20_736,
+    "devices::mos::Group::region": 100,
+    "devices::mos::Group::first": 20,
+    "devices::mos::Group::last": 20,
+    "rows::placed::Gap::at_least": 11,
+    "rows::placed::Gap::Display::fmt": 17,
+    "rows::facing::Facing::need": 5_053_536,
+    "rows::facing::Facing::faces": 5_053_536,
+    "devices::mos::Dimensions::strap_width": 15,
+    "cornered::Cornered::PartialEq::eq": 196,
+    "cornered::Cornered::Ord::cmp": 196,
+    "cornered::Cornered::PartialOrd::partial_cmp": 196,
+    "statements::Written::text": 119,
+    "statements::Spaced::sorted": 102,
+    "statements::Widened::sorted": 120,
+    "statements::Relaxation::covers": 72,
+    "statements::Shielded::Display::fmt": 45,
+    "statements::Cleared::Display::fmt": 11,
+    "statements::Alike::Display::fmt": 45,
+    "statements::Spaced::Display::fmt": 45,
+    "statements::Widened::Display::fmt": 45,
+    "statements::SameMetal::Display::fmt": 45,
+    "statements::SingleCuts::Display::fmt": 45,
+    "statements::TwoCuts::Display::fmt": 45,
+    "statements::CutChoices::Display::fmt": 12,
+    "statements::Relaxation::Display::fmt": 48,
+    "statements::NoMatchedEnclosures::Display::fmt": 45,
+    "statements::Ordered::Display::fmt": 45,
+    "statements::Sided::Display::fmt": 45,
+    "statements::AllowUnrelatedConductors::Display::fmt": 45,
+    "devices::mos::Row::extent": 50_016,
+    "devices::passives::Drawing::bbox": 2_668,
+    "rows::native::Contact::obstacle": 11,
+    "rows::native::TapDistance::moved": 240,
+    "rows::native::TapDistance::describe": 60,
+    "rows::native::Ring::moved": 558,
+    "rows::planning::MosRow::bulk": 21,
+    "rows::declarations::Transistors::names": 340,
+    "rows::declarations::Resistors::names": 312,
+    "rows::declarations::Taps::on": 12,
+    "devices::mos::Group::flip": 48,
+}
+
+
+# Each family's cases per pair; all other generators remain whole. Sixteen
+# large outer rectangles give 20,736 pairs, 103,680 facing gaps or 62,208
+# obstacle/facing cases. This is independent of the number of Bazel shards.
+OUTER_SLICE = 16
+_PER_PAIR: dict[CaseGenerator, dict[str, int]] = {
+    _pairs: {"small": 1, "large": 1, "random": 1},
+    _facing_gaps: {"small": 6, "large": 5, "random": 5},
+    _obstacles: {"small": 18, "large": 3},
+    _facings: {"small": 3, "large": 3, "random": 3},
+}
+
+
+class Unit(NamedTuple):
+    """One method and family, with a half-open range of outer rectangles.
+
+    A whole generator has family `whole` and no outer range. Its count is
+    pinned by VISITS; sliced counts follow from the rectangles and the family's
+    multiplicity. Each running unit checks how many cases it actually visits.
+    """
+
+    path: str
+    family: str
+    start: int
+    stop: int
+    count: int
+
+    @property
+    def name(self) -> str:
+        path = self.path.replace("::", "__")
+        return f"test_{path}__{self.family}_{self.start:04d}_{self.stop:04d}"
+
+    def cases(self) -> Iterator[tuple[Any, ...]]:
+        factory = CASES[self.path][1]
+        if self.family == "whole":
+            return factory()
+        return factory(self.family, self.start, self.stop)
+
+
+def _units() -> tuple[Unit, ...]:
+    """Describe the complete inventory without generating unassigned cases."""
+    listed = {path for path, _ in _copies()}
+    assert listed == set(CASES) == set(VISITS), (
+        "mirrored registry/case/count inventory differs",
+        listed ^ set(CASES),
+        set(CASES) ^ set(VISITS),
+    )
+    units = []
+    for path, (_, factory, _) in sorted(CASES.items()):
+        if factory not in _PER_PAIR:
+            units.append(Unit(path, "whole", 0, 0, VISITS[path]))
+            continue
+        for family, per_pair in _PER_PAIR[factory].items():
+            size = len(FAMILIES[family])
+            for start in range(0, size, OUTER_SLICE):
+                stop = min(start + OUTER_SLICE, size)
+                units.append(
+                    Unit(path, family, start, stop, (stop - start) * size * per_pair)
+                )
+    return tuple(units)
 
 
 def _call(path: str, args: tuple[Any, ...]) -> Any:
@@ -1289,22 +1452,6 @@ class MirroredTest(unittest.TestCase):
         self.assertEqual(type(found).__name__, "PanicException")
         self.assertEqual(str(found), "a length past 64 bits")
 
-    def test_each_copy_answers_as_python(self) -> None:
-        total = 0
-        for path, python in _copies():
-            copied, cases, check = CASES[path]
-            self.assertEqual(python, copied, path)
-            with self.subTest(path):
-                count = 0
-                for args in cases():
-                    check(*args, _call(path, args))
-                    count += 1
-                self.assertGreater(count, 10)
-                total += count
-        # Keep every visit of the current grids, including large arithmetic
-        # and overflow cases. Adding a method must also update this total.
-        self.assertEqual(total, 40_579_479)
-
     def test_testing_dispatch_preserves_paths_and_errors(self) -> None:
         for extension in EXTENSIONS:
             for path, _ in extension._testing_copies():
@@ -1333,6 +1480,16 @@ class MirroredTest(unittest.TestCase):
     def test_each_copy_has_its_cases_and_each_case_a_copy(self) -> None:
         listed = {path for path, _ in _copies()}
         self.assertEqual(listed, set(CASES))
+        for path, python in _copies():
+            self.assertEqual(python, CASES[path][0], path)
+
+    def test_units_cover_the_original_visit_inventory(self) -> None:
+        counts: Counter[str] = Counter()
+        for unit in UNITS:
+            counts[unit.path] += unit.count
+        self.assertEqual(dict(counts), VISITS)
+        self.assertEqual(sum(counts.values()), 40_579_479)
+        self.assertEqual(len(counts), 71)
 
     def test_each_method_of_a_marked_type_is_a_listed_copy(self) -> None:
         """A method of a Rust type marked as a Python value type's copy,
@@ -1450,5 +1607,34 @@ class MirroredTest(unittest.TestCase):
         self.assertEqual(_module(Path("a/geometry.rs"), sources), "geometry")
 
 
+class ParityTest(unittest.TestCase):
+    def check_unit(self, unit: Unit) -> None:
+        check = CASES[unit.path][2]
+        count = 0
+        for args in unit.cases():
+            try:
+                check(*args, _call(unit.path, args))
+            except Exception as error:
+                error.add_note(
+                    f"{unit.path}, {unit.family}, outer [{unit.start}:{unit.stop}), case {count}: {args!r}"
+                )
+                raise
+            count += 1
+        self.assertEqual(count, unit.count, unit)
+
+
+def _unit_test(unit: Unit) -> Callable[[ParityTest], None]:
+    def test(self: ParityTest) -> None:
+        self.check_unit(unit)
+
+    return test
+
+
+UNITS = _units()
+for _unit in UNITS:
+    assert not hasattr(ParityTest, _unit.name), f"duplicate parity unit {_unit.name}"
+    setattr(ParityTest, _unit.name, _unit_test(_unit))
+
+
 if __name__ == "__main__":
-    unittest.main()
+    sharded_unittest.main(by_test=True)
