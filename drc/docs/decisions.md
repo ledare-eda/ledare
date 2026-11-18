@@ -317,6 +317,20 @@ pairs would reject permitted layouts; retaining the duplicate output would
 report one geometry twice. Treating a process criterion as a waiver of a
 stricter periphery rule would lose its check.
 
+**Primitive-library assertions share the complete own-deck scan, while synthetic
+fixtures retain their isolated rule contexts.**
+
+The SKY130 primitive scan retains the CAP2M and direct-metal zero-finding guards
+and the poly guard's one exact RF NPN marker, independently of the editable
+findings list. It checks these outputs on every top in the same run that pins
+all findings, requiring the NPN top and own deck before partitioning the tops.
+Full and reduced decks gave identical selected rule results on all 266 pinned
+tops before consolidating the poly and metal scans; their synthetic fixtures
+still exercise the reduced contexts. Repeating one library scan per rule family
+wastes deck startup and unrelated checks. Removing the strict guards and relying
+on the findings list alone would let a later list edit accept a forbidden
+finding without an explicit policy change.
+
 **The sky130A configuration retires both Magic's `drc(full)` and its separate
 antenna check, and records every remaining loss in the ledger.**
 
