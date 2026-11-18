@@ -14,6 +14,11 @@ lower.rs) as a process of its own, as every caller of the lowering runs it
 `LoweringRequest`), hand it to the program on stdin (`result_of`) and
 decode the result that it writes on stdout, raising a failure of the class
 that the lowering raised, with its fields (`messages.error_of_message`).
+Within one unhooked native-row transaction, the drawing reuses a private
+copy of the first request's encoding, validating every new drawing field.
+Public entry, request-builder or encoder hooks keep their fresh conversion path.
+Dispatch to a replaced entry discards reuse for the rest of the transaction,
+even if the hook restores itself before forwarding to the original entry.
 The program is Ledare's, a deterministic function of its request, run from
 the runfiles, not block code, which runs no process (decisions/blocks.md,
 "Strict scope, enforced by the build"). Where it writes no result, it
@@ -44,6 +49,7 @@ import functools
 import signal
 import subprocess
 from collections.abc import Callable, Mapping
+from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
 from functools import partial
 from pathlib import Path
@@ -114,6 +120,20 @@ _IO = 4
 # `result_of`, at a build's limits, or a tool's runner at others
 # (tool_limits.py).
 Run = Callable[[lowering_pb2.LoweringRequest], lowering_pb2.Result]
+
+
+@dataclass
+class _FirstEncoding:
+    """One transaction's owned request and private first-message copy."""
+
+    request: Request
+    message: lowering_pb2.Request | None = None
+    reusable: bool = True
+
+
+_ENCODING: ContextVar[_FirstEncoding | None] = ContextVar(
+    "routing_first_encoding", default=None
+)
 
 # What the program says before a malformed request's refusal, its request
 # read from stdin.
@@ -286,22 +306,34 @@ def lower_with(
 ) -> DrawnGraph:
     """`lower`, each of its requests, the room's among them, handed to the
     program by ``run``, by `result_of` where None."""
+    reuse = _entries_unchanged()
     request = request_of(snapshot, graph, pins, objects, widen=widen)
+    token = _ENCODING.set(
+        _FirstEncoding(request)
+        if request.placed.native_rows is not None and reuse
+        else None
+    )
     try:
+        _discard_hooked_encoding()
         found = first(request, run)
         if isinstance(found, Drawn):
             return _drawn_graph(found, snapshot)
+        _discard_hooked_encoding()
         # The rows placed again where the solve put them, on the snapshot,
         # by the caller, as the rows' placement is the caller's; the drawing
         # request draws on them.
         placed = snapshot.widened(found.gaps, found.apart)
-        drawn = drawing(_drawing_of(request, found, placed), run)
+        to_draw = _drawing_of(request, found, placed)
+        _discard_hooked_encoding()
+        drawn = drawing(to_draw, run)
         return _drawn_graph(drawn, placed)
     except ConstraintError as error:
         failed = _failed(request, error, run)
         if failed is None:
             raise
         raise failed from None
+    finally:
+        _ENCODING.reset(token)
 
 
 def request_of(
@@ -542,6 +574,17 @@ def first(request: Request, run: Run | None = None) -> Drawn | Decision:
     message = lowering_pb2.LoweringRequest(
         first=_held(lambda: messages.message_of(request))
     )
+    current = _ENCODING.get()
+    if (
+        current is not None
+        and current.reusable
+        and current.request is request
+        and _entries_unchanged()
+    ):
+        # The runner may mutate its message. Retain a private copy of what
+        # the normal first encoder read, before handing the runner anything.
+        current.message = lowering_pb2.Request()
+        current.message.CopyFrom(message.first)
     found = _lowered(message, run)
     if not isinstance(found, (Drawn, Decision)):
         raise ProgramError(f"the first request gave {_kind(found)}")
@@ -552,13 +595,56 @@ def drawing(request: Drawing, run: Run | None = None) -> Drawn:
     """What the program draws of the drawing ``request`` (``drawing``),
     handed it by ``run``, by `result_of` where None, with the limits that
     its result names (``Drawn.limits``); its failure raised."""
-    message = lowering_pb2.LoweringRequest(
-        drawing=_held(lambda: messages.message_of(request))
-    )
+    current = _ENCODING.get()
+    saved = None if current is None else current.message
+    if (
+        current is not None
+        and current.reusable
+        and current.request is request.first
+        and saved is not None
+        and _entries_unchanged()
+    ):
+        encoded = _held(lambda: messages.drawing_with_first(request, saved))
+    else:
+        encoded = _held(lambda: messages.message_of(request))
+    message = lowering_pb2.LoweringRequest(drawing=encoded)
     found = _lowered(message, run)
     if not isinstance(found, Drawn):
         raise ProgramError(f"the drawing request gave {_kind(found)}")
     return found
+
+
+_FIRST = first
+_DRAWING = drawing
+_REQUEST_OF = request_of
+_MESSAGE_OF = messages.message_of
+
+
+def _entries_unchanged() -> bool:
+    # Public hooks may replace or mutate the domain request, or skip its
+    # first encoding. Keep their fresh conversion path, including when a
+    # hook is installed between stages. The builder must own the request.
+    return (
+        first is _FIRST
+        and drawing is _DRAWING
+        and request_of is _REQUEST_OF
+        and messages.message_of is _MESSAGE_OF
+    )
+
+
+def _discard_hooked_encoding() -> None:
+    """Disable reuse before handing a request to a replaced public entry.
+
+    A hook may restore itself before forwarding, or across a nested lowering.
+    Mark the retained state itself so a previously copied context also sees
+    the invalidation, and original first cannot repopulate it. Check before
+    dispatch and around drawing construction, whose callbacks may install or
+    restore an entry too.
+    """
+    current = _ENCODING.get()
+    if current is not None and current.reusable and not _entries_unchanged():
+        current.reusable = False
+        current.message = None
 
 
 def room_of(request: RoomRequest, run: Run | None = None) -> Room | None:

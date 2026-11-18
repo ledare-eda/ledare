@@ -37,8 +37,11 @@ import dataclasses
 import itertools
 import os
 import subprocess
+import threading
 import unittest
 from collections.abc import Callable, Mapping
+from concurrent.futures import ThreadPoolExecutor
+from contextvars import Context, copy_context
 from types import MappingProxyType
 from typing import Any
 from unittest import mock
@@ -1735,6 +1738,504 @@ class RowsOfTest(unittest.TestCase):
                 self.assertEqual({f: dict(getattr(rows, f)) for f in held}, before)
         # Each mapping has something to clear in some fixture.
         self.assertEqual(filled, set(cleared))
+
+
+class EncodingTest(unittest.TestCase):
+    """Reuse belongs to one unhooked lowering, with public entries intact."""
+
+    given: _Lowering
+    first_result: lowering_pb2.Result
+    drawing_result: lowering_pb2.Result
+    direct: Drawing
+    placed: Snapshot
+    expected: tuple[bytes, bytes]
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        layout, native = _rows()
+        cls.given = _on(layout, native, ROWS, ROWS_PINS)
+        request = lowered.request_of(
+            cls.given.snapshot, cls.given.graph, cls.given.pins, cls.given.objects
+        )
+        first = lowering_pb2.LoweringRequest(first=messages.message_of(request))
+        cls.first_result = lowered.result_of(first)
+        decision = messages.decision_of_message(cls.first_result.decision)
+        placed = cls.given.snapshot.widened(decision.gaps, decision.apart)
+        cls.placed = placed
+        assert placed.native_rows is not None
+        cls.direct = Drawing(
+            request,
+            decision,
+            lowered.rows_of(placed.native_rows),
+            tuple(placed.shapes),
+            placed.extent,
+        )
+        drawing = lowering_pb2.LoweringRequest(drawing=messages.message_of(cls.direct))
+        cls.drawing_result = lowered.result_of(drawing)
+        assert cls.drawing_result.WhichOneof("result") == "drawn"
+        cls.expected = (first.SerializeToString(), drawing.SerializeToString())
+
+    def setUp(self) -> None:
+        self.handed: list[lowering_pb2.LoweringRequest] = []
+
+    def reply(self, request: lowering_pb2.LoweringRequest) -> lowering_pb2.Result:
+        self.handed.append(
+            lowering_pb2.LoweringRequest.FromString(request.SerializeToString())
+        )
+        result = (
+            self.first_result
+            if request.WhichOneof("request") == "first"
+            else self.drawing_result
+        )
+        return lowering_pb2.Result.FromString(result.SerializeToString())
+
+    def lower(
+        self, run: lowered.Run | None = None, given: _Lowering | None = None
+    ) -> DrawnGraph:
+        given = self.given if given is None else given
+        return lowered.lower_with(
+            given.snapshot,
+            given.graph,
+            given.pins,
+            given.objects,
+            run=self.reply if run is None else run,
+        )
+
+    def encodes(self, call: Callable[[], object]) -> int:
+        with mock.patch.object(
+            messages, "_request_message", wraps=messages._request_message
+        ) as encode:
+            call()
+        return encode.call_count
+
+    def test_one_first_encoding_preserves_both_complete_payloads(self) -> None:
+        self.assertEqual(self.encodes(self.lower), 1)
+        self.assertEqual(
+            tuple(m.SerializeToString() for m in self.handed), self.expected
+        )
+
+    def test_public_direct_entries_and_conversions_are_fresh(self) -> None:
+        def direct() -> None:
+            for _ in range(2):
+                lowered.first(self.direct.first, self.reply)
+                lowered.drawing(self.direct, self.reply)
+                messages.message_of(self.direct)
+
+        self.assertEqual(self.encodes(direct), 6)
+        self.assertEqual(
+            tuple(m.SerializeToString() for m in self.handed), self.expected * 2
+        )
+        request = dataclasses.replace(
+            self.direct.first, pins={"bad": Shape("m1", Rect(0, 0, 2**63, 100), "x")}
+        )
+        with self.assertRaisesRegex(LayoutError, "pins.*bad.*rect.x1"):
+            lowered.drawing(dataclasses.replace(self.direct, first=request), self.reply)
+
+    def test_public_recording_hooks_keep_the_fresh_path_and_call_order(self) -> None:
+        with (
+            mock.patch.object(lowered, "first", wraps=lowered.first) as first,
+            mock.patch.object(lowered, "drawing", wraps=lowered.drawing) as drawing,
+        ):
+            self.assertEqual(self.encodes(self.lower), 2)
+        first.assert_called_once()
+        drawing.assert_called_once()
+        self.assertIs(drawing.call_args.args[0].first, first.call_args.args[0])
+        self.assertEqual(
+            tuple(m.SerializeToString() for m in self.handed), self.expected
+        )
+
+    def test_a_hook_can_mutate_the_owned_request_after_first(self) -> None:
+        first = lowered.first
+
+        def hooked(
+            request: Request, run: lowered.Run | None = None
+        ) -> Drawn | Decision:
+            found = first(request, run)
+            request.rules.Clear()
+            request.circuit.module.Clear()
+            # A hook may even replace a frozen field outside its public API.
+            object.__setattr__(request, "widen", not request.widen)
+            return found
+
+        with mock.patch.object(lowered, "first", hooked):
+            self.assertEqual(self.encodes(self.lower), 2)
+        before, after = self.handed
+        self.assertTrue(before.first.rules.ByteSize())
+        self.assertFalse(after.drawing.first.rules.ByteSize())
+        self.assertFalse(after.drawing.first.circuit.module.ByteSize())
+        self.assertNotEqual(before.first.widen, after.drawing.first.widen)
+
+    def test_a_substituted_first_and_a_skipped_first_encode_fall_back(self) -> None:
+        first = lowered.first
+
+        def substituted(
+            request: Request, run: lowered.Run | None = None
+        ) -> Drawn | Decision:
+            return first(dataclasses.replace(request, widen=not request.widen), run)
+
+        with mock.patch.object(lowered, "first", substituted):
+            self.assertEqual(self.encodes(self.lower), 2)
+        self.assertNotEqual(
+            self.handed[0].first.widen, self.handed[1].drawing.first.widen
+        )
+        self.handed.clear()
+        with mock.patch.object(lowered, "first", return_value=self.direct.decision):
+            self.assertEqual(self.encodes(self.lower), 1)
+        self.assertEqual([m.WhichOneof("request") for m in self.handed], ["drawing"])
+
+    def test_a_request_builder_hook_keeps_its_exposed_request_fresh(self) -> None:
+        builder = lowered.request_of
+        for restores_itself in (False, True):
+            with self.subTest(restores_itself=restores_itself):
+                exposed: list[Request] = []
+
+                def build(*args: Any, **kwargs: Any) -> Request:
+                    request = builder(*args, **kwargs)
+                    exposed.append(request)
+                    if restores_itself:
+                        patch.stop()
+                    return request
+
+                def run(request: lowering_pb2.LoweringRequest) -> lowering_pb2.Result:
+                    result = self.reply(request)
+                    if request.WhichOneof("request") == "first":
+                        exposed[0].rules.Clear()
+                    return result
+
+                self.handed.clear()
+                patch = mock.patch.object(lowered, "request_of", build)
+                patch.start()
+                try:
+                    self.assertEqual(self.encodes(lambda: self.lower(run)), 2)
+                finally:
+                    patch.stop()
+                self.assertFalse(self.handed[1].drawing.first.rules.ByteSize())
+
+    def test_a_public_encoder_hook_keeps_its_exposed_request_fresh(self) -> None:
+        encode = messages.message_of
+        exposed: list[Request] = []
+
+        def encoding(value: Any) -> Any:
+            if isinstance(value, Request):
+                exposed.append(value)
+            return encode(value)
+
+        def run(request: lowering_pb2.LoweringRequest) -> lowering_pb2.Result:
+            result = self.reply(request)
+            if request.WhichOneof("request") == "first":
+                exposed[0].rules.Clear()
+            return result
+
+        with mock.patch.object(messages, "message_of", encoding):
+            self.assertEqual(self.encodes(lambda: self.lower(run)), 2)
+        self.assertFalse(self.handed[1].drawing.first.rules.ByteSize())
+
+    def test_runner_mutation_cannot_poison_the_retained_message(self) -> None:
+        def run(request: lowering_pb2.LoweringRequest) -> lowering_pb2.Result:
+            result = self.reply(request)
+            if request.WhichOneof("request") == "first":
+                request.first.Clear()
+            return result
+
+        self.assertEqual(self.encodes(lambda: self.lower(run)), 1)
+        self.assertEqual(
+            tuple(m.SerializeToString() for m in self.handed), self.expected
+        )
+
+    def test_a_late_drawing_hook_disables_reuse_even_if_it_restores_itself(
+        self,
+    ) -> None:
+        drawing = lowered.drawing
+        factory = lowered._drawing_of
+        widened = Snapshot.widened
+        for installed_at in ("runner", "placement", "construction"):
+            for restores_itself in (False, True):
+                with self.subTest(at=installed_at, restores_itself=restores_itself):
+                    calls: list[Drawing] = []
+
+                    def hooked(
+                        request: Drawing, run: lowered.Run | None = None
+                    ) -> Drawn:
+                        calls.append(request)
+                        if restores_itself:
+                            patch.stop()
+                        request.first.rules.Clear()
+                        return drawing(request, run)
+
+                    patch = mock.patch.object(lowered, "drawing", hooked)
+
+                    def run(
+                        request: lowering_pb2.LoweringRequest,
+                    ) -> lowering_pb2.Result:
+                        result = self.reply(request)
+                        if (
+                            installed_at == "runner"
+                            and request.WhichOneof("request") == "first"
+                        ):
+                            patch.start()
+                        return result
+
+                    def place(
+                        snapshot: Snapshot, *args: Any, **kwargs: Any
+                    ) -> Snapshot:
+                        placed = widened(snapshot, *args, **kwargs)
+                        if installed_at == "placement":
+                            patch.start()
+                        return placed
+
+                    def construct(
+                        request: Request, decision: Decision, snapshot: Snapshot
+                    ) -> Drawing:
+                        result = factory(request, decision, snapshot)
+                        if installed_at == "construction":
+                            patch.start()
+                        return result
+
+                    self.handed.clear()
+                    try:
+                        with (
+                            mock.patch.object(Snapshot, "widened", place),
+                            mock.patch.object(lowered, "_drawing_of", construct),
+                        ):
+                            self.assertEqual(self.encodes(lambda: self.lower(run)), 2)
+                    finally:
+                        patch.stop()
+                    self.assertEqual(len(calls), 1)
+                    self.assertTrue(self.handed[0].first.rules.ByteSize())
+                    self.assertFalse(self.handed[1].drawing.first.rules.ByteSize())
+
+    def test_drawing_construction_cannot_restore_discarded_reuse(self) -> None:
+        drawing = lowered.drawing
+        factory = lowered._drawing_of
+
+        def hooked(request: Drawing, run: lowered.Run | None = None) -> Drawn:
+            return drawing(request, run)
+
+        patch = mock.patch.object(lowered, "drawing", hooked)
+
+        def run(request: lowering_pb2.LoweringRequest) -> lowering_pb2.Result:
+            result = self.reply(request)
+            if request.WhichOneof("request") == "first":
+                patch.start()
+            return result
+
+        def construct(
+            request: Request, decision: Decision, snapshot: Snapshot
+        ) -> Drawing:
+            # An entry replaced after first already disables reuse, even if
+            # construction restores it before the drawing dispatch checks it.
+            patch.stop()
+            request.rules.Clear()
+            return factory(request, decision, snapshot)
+
+        try:
+            with mock.patch.object(lowered, "_drawing_of", construct):
+                self.assertEqual(self.encodes(lambda: self.lower(run)), 2)
+        finally:
+            patch.stop()
+        self.assertTrue(self.handed[0].first.rules.ByteSize())
+        self.assertFalse(self.handed[1].drawing.first.rules.ByteSize())
+
+    def test_a_self_restoring_first_hook_keeps_later_mutations_fresh(self) -> None:
+        first = lowered.first
+
+        def hooked(
+            request: Request, run: lowered.Run | None = None
+        ) -> Drawn | Decision:
+            patch.stop()
+            found = first(request, run)
+            request.rules.Clear()
+            return found
+
+        patch = mock.patch.object(lowered, "first", hooked)
+        with patch:
+            self.assertEqual(self.encodes(self.lower), 2)
+        self.assertTrue(self.handed[0].first.rules.ByteSize())
+        self.assertFalse(self.handed[1].drawing.first.rules.ByteSize())
+        self.assertEqual(self.encodes(self.lower), 1)
+
+    def test_nested_calls_and_errors_do_not_restore_invalidated_reuse(self) -> None:
+        drawing = lowered.drawing
+        for fails in (False, True):
+            with self.subTest(fails=fails):
+
+                def hooked(request: Drawing, run: lowered.Run | None = None) -> Drawn:
+                    patch.stop()
+                    # The nested unhooked call may reuse its own encoding, but
+                    # must restore the outer call's disabled scope on return.
+                    self.lower()
+                    request.first.rules.Clear()
+                    if fails:
+                        raise RuntimeError("hook stopped")
+                    return drawing(request, run)
+
+                patch = mock.patch.object(lowered, "drawing", hooked)
+
+                def run(request: lowering_pb2.LoweringRequest) -> lowering_pb2.Result:
+                    result = self.reply(request)
+                    if request.WhichOneof("request") == "first":
+                        patch.start()
+                    return result
+
+                def lower() -> None:
+                    if fails:
+                        with self.assertRaisesRegex(RuntimeError, "hook stopped"):
+                            self.lower(run)
+                    else:
+                        self.lower(run)
+
+                self.handed.clear()
+                try:
+                    self.assertEqual(self.encodes(lower), 2 if fails else 3)
+                finally:
+                    patch.stop()
+                if not fails:
+                    self.assertFalse(self.handed[-1].drawing.first.rules.ByteSize())
+                self.assertIsNone(lowered._ENCODING.get())
+                self.assertEqual(self.encodes(self.lower), 1)
+                self.assertEqual(
+                    self.encodes(lambda: lowered.drawing(self.direct, self.reply)), 1
+                )
+
+    def test_a_copied_context_cannot_restore_discarded_reuse(self) -> None:
+        drawing = lowered.drawing
+        copied: list[Context] = []
+
+        def hooked(request: Drawing, run: lowered.Run | None = None) -> Drawn:
+            patch.stop()
+            request.first.rules.Clear()
+            # This copy predates invalidation. It must see the same disabled
+            # transaction even after the public entry has been restored.
+            return copied[0].run(drawing, request, run)
+
+        patch = mock.patch.object(lowered, "drawing", hooked)
+
+        def run(request: lowering_pb2.LoweringRequest) -> lowering_pb2.Result:
+            result = self.reply(request)
+            if request.WhichOneof("request") == "first":
+                copied.append(copy_context())
+                patch.start()
+            return result
+
+        try:
+            self.assertEqual(self.encodes(lambda: self.lower(run)), 2)
+        finally:
+            patch.stop()
+        self.assertTrue(self.handed[0].first.rules.ByteSize())
+        self.assertFalse(self.handed[1].drawing.first.rules.ByteSize())
+        self.assertEqual(self.encodes(self.lower), 1)
+
+    def test_every_new_drawing_field_is_still_validated(self) -> None:
+        far = Rect(0, 0, 2**63, 100)
+        edits: tuple[tuple[str, Callable[[Drawing], Drawing]], ...] = (
+            (
+                "decision.row_offsets",
+                lambda d: dataclasses.replace(
+                    d,
+                    decision=dataclasses.replace(
+                        d.decision, row_offsets={"upper": 2**63}
+                    ),
+                ),
+            ),
+            (
+                "native_rows.least",
+                lambda d: dataclasses.replace(
+                    d, native_rows=dataclasses.replace(d.native_rows, least=(2**63,))
+                ),
+            ),
+            (
+                "shapes",
+                lambda d: dataclasses.replace(d, shapes=(Shape("m1", far, "x"),)),
+            ),
+            ("extent", lambda d: dataclasses.replace(d, extent=far)),
+        )
+        factory = lowered._drawing_of
+        for field, edit in edits:
+            with self.subTest(field=field):
+
+                def changed(
+                    request: Request, decision: Decision, snapshot: Snapshot
+                ) -> Drawing:
+                    return edit(factory(request, decision, snapshot))
+
+                with (
+                    mock.patch.object(lowered, "_drawing_of", changed),
+                    mock.patch.object(
+                        messages, "_request_message", wraps=messages._request_message
+                    ) as encode,
+                ):
+                    with self.assertRaisesRegex(LayoutError, "drawing." + field):
+                        self.lower()
+                self.assertEqual(encode.call_count, 1)
+
+    def test_separate_and_failed_calls_leave_direct_drawing_fresh(self) -> None:
+        self.assertEqual(self.encodes(lambda: (self.lower(), self.lower())), 2)
+        for kind in ("first", "drawing"):
+
+            def fails(request: lowering_pb2.LoweringRequest) -> lowering_pb2.Result:
+                if request.WhichOneof("request") == kind:
+                    raise RuntimeError("runner stopped")
+                return self.reply(request)
+
+            with self.assertRaisesRegex(RuntimeError, "runner stopped"):
+                self.lower(fails)
+            self.assertEqual(
+                self.encodes(lambda: lowered.drawing(self.direct, self.reply)), 1
+            )
+            self.assertEqual(self.encodes(self.lower), 1)
+
+    def test_nested_lowering_restores_the_outer_encoding(self) -> None:
+        def run(request: lowering_pb2.LoweringRequest) -> lowering_pb2.Result:
+            if request.WhichOneof("request") == "first":
+                self.lower()
+            return self.reply(request)
+
+        self.assertEqual(self.encodes(lambda: self.lower(run)), 2)
+        self.assertEqual(
+            [m.WhichOneof("request") for m in self.handed],
+            ["first", "drawing", "first", "drawing"],
+        )
+
+    def test_concurrent_lowerings_keep_their_own_complete_first(self) -> None:
+        barrier = threading.Barrier(2)
+
+        def one(width: int) -> tuple[bytes, bytes]:
+            held: list[lowering_pb2.LoweringRequest] = []
+            given = dataclasses.replace(
+                self.given,
+                graph=dataclasses.replace(
+                    ROWS, widths=(dataclasses.replace(ROWS.widths[0], nm=width),)
+                ),
+            )
+
+            def run(request: lowering_pb2.LoweringRequest) -> lowering_pb2.Result:
+                held.append(
+                    lowering_pb2.LoweringRequest.FromString(request.SerializeToString())
+                )
+                if request.WhichOneof("request") == "first":
+                    barrier.wait(timeout=10)
+                return self.reply(request)
+
+            self.lower(run, given)
+            first, drawing = held
+            return (
+                first.first.SerializeToString(),
+                drawing.drawing.first.SerializeToString(),
+            )
+
+        def both() -> None:
+            # Place native rows before starting threads; this checks context
+            # isolation with Python work on one CPU, not parallel native solves.
+            with (
+                mock.patch.object(Snapshot, "widened", return_value=self.placed),
+                ThreadPoolExecutor(max_workers=2) as pool,
+            ):
+                a, b = tuple(pool.map(one, (4000, 5000)))
+            self.assertEqual(a[0], a[1])
+            self.assertEqual(b[0], b[1])
+            self.assertNotEqual(a[0], b[0])
+
+        self.assertEqual(self.encodes(both), 2)
 
 
 if __name__ == "__main__":

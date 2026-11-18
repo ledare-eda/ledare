@@ -395,6 +395,24 @@ pictures that are being removed), and a writer of Stick's text in the lowering
 text, agreed across a diagram's variants: Stick's own step 6, which reads the
 same report through the expansion's provenance).
 
+**Reuse a first request's encoding only within its unhooked caller's
+transaction.** `lower_with` retains a private copy of what the normal `first`
+encoded, only for its exact owned `Request`, and the normal `drawing` may reuse
+it while validating every new decision, row, shape and extent. Both public
+entries, the request builder and the encoder must still be their original
+implementations at each stage; hooks keep their fresh conversion path, including
+one installed between stages or during drawing construction. Before dispatch to
+a replaced entry, discard reuse for the rest of the transaction, even when the
+hook restores itself before forwarding; nested calls and previously copied
+contexts cannot re-enable it in their caller. The runner receives a separate
+protobuf, so mutating it cannot poison the retained first. Public direct entries
+and `message_of` still convert freshly, and the scope resets on return, failure
+and nested calls, independently in concurrent contexts. *Rejected:* reuse
+between lowerings (patched statements are new inputs); cache fields in the
+plain-value records; bypassing the public entries (tests intercept them); a
+broad domain fingerprint to accommodate hooks (its traversal consumes most of
+the small encoding saving).
+
 **The routing graph's message (graph.proto, beside graph.py in the IR's library)
 holds each of graph.py's and orders.py's records field for field, in their
 order, and its conversion (graph_messages.py) refuses on the way back what the
