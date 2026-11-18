@@ -108,14 +108,16 @@ py_library(
     ],
 )
 
-# Medium: the 100-sample model-spread checks and cold-cache scheduling
-# equivalence/cache checks take 22 s in a focused run; four times exceeds small's
-# 60 s. Keep the size pending a full-build measurement at the new schedule.
+# Keep whole methods and statistical populations together. Four two-worker
+# shards took 19.4-19.6 s, versus 33.9-34.1 s with one eight-worker process,
+# in warm comparisons on a busy host (2026-11-18). Retain medium pending a
+# full-build measurement; no population is partitioned between shards.
 parallel_py_test(
     name = "operating_point_test",
     size = "medium",
     srcs = ["operating_point_test.py"],
-    workers = 8,
+    shard_count = 4,
+    workers = 2,
     deps = [
         ":mirror",
         ":operating_point",
@@ -137,6 +139,7 @@ parallel_py_test(
         "//ledare/sim:simulator",
         "//ledare/spec",
         "//ledare/spec:sampling_error",
+        "//tools/python:sharded_unittest",
         "@pypi//numpy",
     ],
 )

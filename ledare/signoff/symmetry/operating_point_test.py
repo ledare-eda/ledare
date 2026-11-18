@@ -35,6 +35,7 @@ from ledare.spec import spec as spec_lib
 from ledare.spec.conditions import Condition, _monte_carlo_conditions
 from ledare.spec.sampling_error import assert_sigma
 from ledare.spec.spec import Spec, sigma
+from tools.python import sharded_unittest
 
 
 def _mirror(pdk: pdk_lib.Pdk) -> Block:
@@ -678,4 +679,4 @@ class MeasureTest(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    unittest.main()
+    sharded_unittest.main(by_test=True)
