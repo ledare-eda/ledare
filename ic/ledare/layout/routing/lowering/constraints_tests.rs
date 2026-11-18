@@ -671,6 +671,293 @@ fn an_objectives_zero_cost_coordinate_still_gets_its_graph_tie() {
     }
 }
 
+/// A solver that no call may reach: a solve of differences alone is
+/// exact without one.
+#[derive(Clone)]
+struct NoSolver;
+
+impl Solver for NoSolver {
+    fn minimize(
+        &mut self,
+        _rows: &cpsat::Rows<'_>,
+        _objective: &cpsat::Objective<'_>,
+        _hint: &[i64],
+        _budget: f64,
+        _limits: cpsat::SolveLimits,
+    ) -> Result<cpsat::Solution, cpsat::Fault> {
+        panic!("a solve of differences alone calls no solver")
+    }
+
+    fn solve(
+        &mut self,
+        _rows: &cpsat::Rows<'_>,
+        _levels: &cpsat::Levels<'_>,
+        _budget: f64,
+        _limits: cpsat::SolveLimits,
+    ) -> Result<cpsat::Solved, cpsat::Fault> {
+        panic!("a solve of differences alone calls no solver")
+    }
+
+    fn narrow(
+        &mut self,
+        _rows: &cpsat::Rows<'_>,
+        _budget: f64,
+        _limits: cpsat::SolveLimits,
+    ) -> Result<cpsat::Conflict, cpsat::Fault> {
+        panic!("a solve of differences alone calls no solver")
+    }
+}
+
+/// A wire from p to q, at least a grid step long, its length q - p the
+/// objective, p's point within `p` and q's within `q`, each `(low, high)`
+/// in nm from `from`.
+fn windowed<S: Solver + Clone>(c: &mut Constraints<S>, from: &str, p: (i64, i64), q: (i64, i64)) {
+    for (name, (low, high)) in [("p", p), ("q", q)] {
+        add(c, from, name, low, "within its window");
+        add(c, name, from, -high, "within its window");
+    }
+    add(c, "p", "q", c.grid, "the wire's positive length");
+    c.objective.insert(s("q"), 1);
+    c.objective.insert(s("p"), -1);
+}
+
+/// The point at `names`.
+fn at(point: &[(String, i128)], names: &[&str]) -> Vec<i128> {
+    names.iter().map(|n| coordinate(point, n)).collect()
+}
+
+#[test]
+fn a_wire_of_differences_alone_is_as_short_as_its_windows_let_it() {
+    // On a grid of 5, p within -1270 and -730 nm, q within 730 and 1270:
+    // the wire's length, q - p, is least, 1460, at p = -730 and q = 730,
+    // each at its window's inner edge; the least point of the
+    // differences, where no objective counts, is p = -1270 and q = 730,
+    // 2000 long, as passes_tests' program_wiring wire was drawn. No solver
+    // is called.
+    let mut c = Constraints::new(5, &[], NoSolver);
+    windowed(&mut c, "$zero", (-1270, -730), (730, 1270));
+    let point = c.solve().expect("a point");
+    assert_eq!(at(&point, &["p", "q"]), [-730, 730]);
+    assert!(c.metric.is_none());
+    c.objective = Ordered::new();
+    let point = c.solve().expect("a point");
+    assert_eq!(at(&point, &["p", "q"]), [-1270, 730]);
+}
+
+#[test]
+fn a_pinned_row_holds_the_windows_that_it_carries_where_it_stands() {
+    // p's window rides on a row pinned at 1000, from -270 to 270 past it;
+    // q's is 2000 to 2500: the wire is least at p = 1270, its window's
+    // right edge at the row's place, and q = 2000. A solve that read the
+    // row at 0 would put p at 270, and one without the objective at 730.
+    let mut c = Constraints::new(5, &[("$row.r", 1000)], NoSolver);
+    add(&mut c, "$row.r", "p", -270, "p's window");
+    add(&mut c, "p", "$row.r", -270, "p's window");
+    add(&mut c, "$zero", "q", 2000, "q's window");
+    add(&mut c, "q", "$zero", -2500, "q's window");
+    add(&mut c, "p", "q", 5, "the wire's positive length");
+    c.objective.insert(s("q"), 1);
+    c.objective.insert(s("p"), -1);
+    let point = c.solve().expect("a point");
+    assert_eq!(at(&point, &["p", "q"]), [1270, 2000]);
+}
+
+/// p within -50 and 0 nm, q within -25 and 50, a wire from p to q, and
+/// r at least 10 past q, at most 100, its ties `ties`.
+fn wired<S: Solver + Clone>(c: &mut Constraints<S>, ties: &[&str]) {
+    windowed(c, "$zero", (-50, 0), (-25, 50));
+    add(c, "q", "r", 10, "r past q");
+    add(c, "r", "$zero", -100, "r up to 100");
+    c.ties = names(ties);
+}
+
+#[test]
+fn of_several_optima_the_solve_takes_the_least_as_the_metrics_ties_do() {
+    // On a grid of 5 (`wired`): the wire is least, 5 long, wherever q = p
+    // + 5 with p from -30 to 0. Of those, the least, each variable as low
+    // as it can be, is p = -30, q = -25 and r = -15: what the metric's
+    // ties give in either order, the inert w = 0 making the solve the
+    // metric's. The differences' least point is p = -50 and q = -25, 25
+    // long; an optimum other than the least, as p = 0, q = 5 and r = 15,
+    // keeps the wire as short.
+    for ties in [["p", "q", "r"], ["r", "q", "p"]] {
+        let mut exact = Constraints::new(5, &[], NoSolver);
+        wired(&mut exact, &ties);
+        let point = exact.solve().expect("a point");
+        assert_eq!(at(&point, &["p", "q", "r"]), [-30, -25, -15], "{ties:?}");
+        let mut metric = constraints(5, &[]);
+        wired(&mut metric, &ties);
+        metric
+            .summed(&terms(&[("w", 1)]), 0, "w at the origin", &[])
+            .expect("stated");
+        let solved = metric.solve().expect("a point");
+        assert_eq!(at(&solved, &["p", "q", "r"]), [-30, -25, -15], "{ties:?}");
+    }
+}
+
+#[test]
+fn a_coordinate_that_no_difference_anchors_is_unanchored_whatever_the_objective() {
+    // a = 0 and f at most 10 below it, a wire from f to a: the objective,
+    // a - f, would raise f to -10, but no path of differences leads to f
+    // from the origin, so f has no lower anchor, as a run's end at a port
+    // alone that nothing places; g, at most a too, with it. Anchored at
+    // -50 at least, f stands at -10, where the wire is least, not at -50.
+    for anchored in [false, true] {
+        let mut c = Constraints::new(5, &[], NoSolver);
+        add(&mut c, "$zero", "a", 0, "a at the origin");
+        add(&mut c, "a", "$zero", 0, "a at the origin");
+        add(&mut c, "f", "a", 10, "the wire's positive length");
+        c.objective.insert(s("a"), 1);
+        c.objective.insert(s("f"), -1);
+        if anchored {
+            add(&mut c, "$zero", "f", -50, "f's window");
+            let point = c.solve().expect("a point");
+            assert_eq!(at(&point, &["a", "f"]), [0, -10]);
+        } else {
+            assert_eq!(c.solve(), Err(Error::Unanchored(names(&["f"]))));
+            add(&mut c, "g", "a", 0, "g at most a");
+            assert_eq!(c.solve(), Err(Error::Unanchored(names(&["f", "g"]))));
+        }
+    }
+}
+
+/// p within 2^40 and 2^40 + 100 nm, q within 2^41 and 2^41 + 100, a wire
+/// from p to q, m at least 2^62 past q and n at least 2^62 past m.
+fn far<S: Solver + Clone>(c: &mut Constraints<S>) {
+    let (p, q, big) = (1_i64 << 40, 1_i64 << 41, 1_i64 << 62);
+    windowed(c, "$zero", (p, p + 100), (q, q + 100));
+    add(c, "q", "m", big, "m past q");
+    add(c, "m", "n", big, "n past m");
+}
+
+#[test]
+fn a_solve_of_differences_alone_is_exact_past_the_box_and_64_bits() {
+    // On a grid of 1 (`far`), past half the metric's box of 2^31 grid
+    // steps: the wire is least at p = 2^40 + 100 and q = 2^41, m and n at
+    // their least, n past 64 bits. The metric's solve of the same system,
+    // the inert w = 0 making it so, has no point within its box.
+    let mut exact = Constraints::new(1, &[], NoSolver);
+    far(&mut exact);
+    let point = exact.solve().expect("a point");
+    let (p, q, big) = (1_i128 << 40, 1_i128 << 41, 1_i128 << 62);
+    assert_eq!(
+        at(&point, &["p", "q", "m", "n"]),
+        [p + 100, q, q + big, q + 2 * big]
+    );
+    let mut metric = constraints(1, &[]);
+    far(&mut metric);
+    metric
+        .summed(&terms(&[("w", 1)]), 0, "w at the origin", &[])
+        .expect("stated");
+    let conflict = conflict_of(metric.solve());
+    assert!(reasons(&conflict).contains(&metric::BOX_REASON));
+}
+
+#[test]
+fn an_objective_without_a_least_is_a_fault_of_the_lowering() {
+    // a at least 0 and nothing above it, its cost -1, a wire's near end
+    // without the wire: no least, a moving up without bound.
+    let mut c = Constraints::new(5, &[], NoSolver);
+    add(&mut c, "$zero", "a", 0, "a past the origin");
+    c.objective.insert(s("a"), -1);
+    let found = c.solve();
+    assert_eq!(
+        found.expect_err("no least").message().expect("a message"),
+        "the objective has no least over the differences: ['a'] move without bound, each \
+         step lowering it, where each wire's own difference bounds its length: a fault of \
+         the lowering"
+    );
+    assert!(matches!(c.solve(), Err(Error::Fault(_))));
+}
+
+#[test]
+fn the_solve_of_differences_alone_is_the_least_of_every_optimum_enumerated() {
+    // Systems of a, b and c, each within 4 grid steps of the origin on a
+    // grid of 5, with differences between them of -22 to 13 nm, rounded up
+    // to the grid as the solve holds them, and costs of -3 to 3: every
+    // point of the grid within those windows, enumerated; the least of
+    // the costs among those that hold the differences, and of those at
+    // it, the least of each variable. The solve gives that point, and the
+    // metric's solve too, the inert w = 0 making it so.
+    let grid = 5;
+    let names = ["a", "b", "c"];
+    let (mut held, mut several) = (0, 0);
+    for case in 0..500_u64 {
+        let mut numbers = case
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        let mut next = |n: u64| {
+            numbers ^= numbers << 13;
+            numbers ^= numbers >> 7;
+            numbers ^= numbers << 17;
+            numbers % n
+        };
+        let mut edges: Vec<(usize, usize, i64)> = Vec::new();
+        for _ in 0..2 + next(4) {
+            let (before, after) = (next(3) as usize, next(3) as usize);
+            edges.push((before, after, next(36) as i64 - 22));
+        }
+        let costs: Vec<i64> = (0..3).map(|_| next(7) as i64 - 3).collect();
+        let mut exact = Constraints::new(grid, &[], NoSolver);
+        enumerated(&mut exact, &names, &edges, &costs);
+        let mut metric = constraints(grid, &[]);
+        enumerated(&mut metric, &names, &edges, &costs);
+        // The grid's points, by steps from -4 to 4.
+        let mut at_least: Option<(i64, Vec<[i64; 3]>)> = None;
+        for k in 0..729 {
+            let point = [k % 9, k / 9 % 9, k / 81].map(|s| (s - 4) * grid);
+            if !edges.iter().all(|&(b, a, d)| point[a] - point[b] >= d) {
+                continue;
+            }
+            let cost: i64 = (0..3).map(|v| costs[v] * point[v]).sum();
+            match &mut at_least {
+                Some((least, points)) if cost == *least => points.push(point),
+                Some((least, _)) if cost > *least => {}
+                _ => at_least = Some((cost, vec![point])),
+            }
+        }
+        let Some((_, points)) = at_least else {
+            assert!(matches!(exact.solve(), Err(Error::Constraint { .. })));
+            continue;
+        };
+        held += 1;
+        several += usize::from(points.len() > 1);
+        let least: Vec<i128> = (0..3)
+            .map(|v| i128::from(points.iter().map(|p| p[v]).min().expect("a point")))
+            .collect();
+        let point = exact.solve().expect("a point");
+        assert_eq!(at(&point, &names), least, "case {case}");
+        metric
+            .summed(&terms(&[("w", 1)]), 0, "w at the origin", &[])
+            .expect("stated");
+        let solved = metric.solve().expect("a point");
+        assert_eq!(at(&solved, &names), least, "case {case}");
+    }
+    assert!(held > 230 && several > 80, "{held} {several}");
+}
+
+/// `names`, each within 4 grid steps of the origin, `edges` between
+/// them, each `(before, after, distance)` by their places, and `costs`,
+/// each name's; its ties the names reversed.
+fn enumerated<S: Solver + Clone>(
+    c: &mut Constraints<S>,
+    names: &[&str],
+    edges: &[(usize, usize, i64)],
+    costs: &[i64],
+) {
+    for name in names {
+        add(c, "$zero", name, -4 * c.grid, "its window");
+        add(c, name, "$zero", -4 * c.grid, "its window");
+    }
+    for &(before, after, distance) in edges {
+        add(c, names[before], names[after], distance, "a difference");
+    }
+    for (name, &cost) in names.iter().zip(costs) {
+        c.objective.insert(s(name), cost);
+    }
+    c.ties = names.iter().rev().map(|n| s(n)).collect();
+}
+
 #[derive(Clone)]
 struct InfeasibleQuery;
 

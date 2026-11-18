@@ -368,7 +368,10 @@ class SegmentsTest(unittest.TestCase):
                     "a": Shape(
                         "m1", Rect(rail.x0, rail.y0, rail.x1, rail.y0 + width), "link"
                     ),
-                    "b": Shape("m1", Rect(rail.x0, top, rail.x1, rail.y1), "link"),
+                    # As tall as the strap's wire, so that its end lands
+                    # there, where the wire's length would raise it to the
+                    # rail's top.
+                    "b": Shape("m1", Rect(rail.x0, top, rail.x1, top + width), "link"),
                     "c": Shape(
                         "m1", Rect(strap.x0, 3000 - width, strap.x1, 3000), "link"
                     ),

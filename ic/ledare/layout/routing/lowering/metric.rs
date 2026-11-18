@@ -189,7 +189,7 @@ impl Error {
 }
 
 /// `names` as Python writes a list of them.
-fn listed(names: &[String]) -> String {
+pub fn listed(names: &[String]) -> String {
     let words: Vec<String> = names.iter().map(|n| python_format::repr(n)).collect();
     format!("[{}]", words.join(", "))
 }
