@@ -17,11 +17,12 @@ orders, and on stacks of rows with gaps that the lowering may widen."""
 from __future__ import annotations
 
 import unittest
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 
 from ledare.layout.layout import Layout, Stated
 from ledare.layout.routing.pictures import fixture_goldens
 from ledare.layout.routing.pictures.derived_gaps import (
+    Gaps,
     chosen,
     compared,
     orders_taken,
@@ -43,22 +44,35 @@ from tools.python import sharded_unittest
 # with every gap free (decisions/authored_routing.md, "The lowering's
 # input, the IR and the statements, ...").
 EVERY = frozenset({"groups", "orders", "gaps"})
+# A common multiple of 4, 6 and 8 gives each candidate shard count an equal
+# share of every kind's buckets, including the 99-order frame case. Discovery
+# needs no draw; each bucket strides over the choices that chosen() returns.
+CHOICE_BUCKETS = 24
+# The last field pins the active inventory (rooms, orders, free gaps). A
+# changed solve must not silently remove the individual-choice coverage.
 CASES = (
-    ("crossings", "latch", "gf180mcuD", True, EVERY),
-    ("crossings", "latch", "sky130A", True, EVERY),
-    ("frames", "mirrored gaps=auto", "gf180mcuD", False, EVERY),
-    ("frames", "mirrored gaps=auto", "sky130A", False, EVERY),
-    ("frames", "bottom gaps=at_least_2500_1000", "sky130A", False, EVERY),
-    ("frames", "top gaps=auto", "sky130A", False, frozenset({"orders", "gaps"})),
-    ("frames", "top gaps=auto", "gf180mcuD", False, frozenset({"gaps"})),
-    ("frames", "wide gaps=auto", "gf180mcuD", False, frozenset({"gaps"})),
-    ("frames", "wide gaps=auto", "sky130A", False, frozenset({"gaps"})),
-    ("frames", "level gaps=auto", "gf180mcuD", False, frozenset({"gaps"})),
-    ("frames", "level gaps=auto", "sky130A", False, frozenset({"gaps"})),
-    ("capacitors", "over", "gf180mcuD", False, frozenset({"gaps"})),
-    ("capacitors", "over", "sky130A", False, frozenset({"gaps"})),
-    ("capacitors", "among", "gf180mcuD", False, frozenset({"gaps"})),
-    ("capacitors", "among", "sky130A", False, frozenset({"gaps"})),
+    ("crossings", "latch", "gf180mcuD", True, EVERY, (12, 53, 0)),
+    ("crossings", "latch", "sky130A", True, EVERY, (12, 53, 0)),
+    ("frames", "mirrored gaps=auto", "gf180mcuD", False, EVERY, (10, 0, 3)),
+    ("frames", "mirrored gaps=auto", "sky130A", False, EVERY, (10, 8, 3)),
+    ("frames", "bottom gaps=at_least_2500_1000", "sky130A", False, EVERY, (27, 31, 9)),
+    (
+        "frames",
+        "top gaps=auto",
+        "sky130A",
+        False,
+        frozenset({"orders", "gaps"}),
+        (0, 99, 9),
+    ),
+    ("frames", "top gaps=auto", "gf180mcuD", False, frozenset({"gaps"}), (0, 0, 9)),
+    ("frames", "wide gaps=auto", "gf180mcuD", False, frozenset({"gaps"}), (0, 0, 9)),
+    ("frames", "wide gaps=auto", "sky130A", False, frozenset({"gaps"}), (0, 0, 9)),
+    ("frames", "level gaps=auto", "gf180mcuD", False, frozenset({"gaps"}), (0, 0, 9)),
+    ("frames", "level gaps=auto", "sky130A", False, frozenset({"gaps"}), (0, 0, 9)),
+    ("capacitors", "over", "gf180mcuD", False, frozenset({"gaps"}), (0, 0, 1)),
+    ("capacitors", "over", "sky130A", False, frozenset({"gaps"}), (0, 0, 1)),
+    ("capacitors", "among", "gf180mcuD", False, frozenset({"gaps"}), (0, 0, 4)),
+    ("capacitors", "among", "sky130A", False, frozenset({"gaps"}), (0, 0, 4)),
 )
 
 
@@ -71,9 +85,13 @@ class ChoicesAloneTest(unittest.TestCase):
     pdk: str
     several_at_one: bool
     kinds: frozenset[str]
+    counts: tuple[int, int, int]
     fixture: fixture_goldens.Fixture
     derived: Layout
     pins: Pins
+    gaps: Gaps
+    ways: dict[str, str]
+    orders: list[str]
 
     @classmethod
     def setUpClass(cls) -> None:
@@ -82,6 +100,11 @@ class ChoicesAloneTest(unittest.TestCase):
         )
         cls.derived = cls.fixture.drawn(cls.pdk)
         cls.pins = chosen(cls.derived)
+        native = cls.derived.native_rows
+        assert native is not None
+        cls.gaps = pinned_gaps(cls.pins, native)
+        cls.ways = ways_taken(cls.derived)
+        cls.orders = orders_taken(cls.derived)
 
     def assert_drawn_alike(
         self,
@@ -93,20 +116,18 @@ class ChoicesAloneTest(unittest.TestCase):
         the gap at place ``only``, stated alone (`stated`), its cell the one
         that the fixture draws open, and the ways of the cuts and the orders
         that its solve took those that the open solve took."""
-        native = self.derived.native_rows
-        assert native is not None
         with stated(
-            pinned_gaps(self.pins, native),
+            self.gaps,
             statements,
             pin=only is not None,
             only=only,
         ) as changed:
             alone = self.fixture.drawn(self.pdk)
-        self.assertEqual(len(changed), 1, changed)
+        self.assertEqual(len(changed), 1, f"{what}: {changed}")
         result = compared(self.derived, alone, self.pdk)
         self.assertTrue(result.same_cells, f"{what} stated alone: {result.unlike}")
-        self.assertEqual(ways_taken(alone), ways_taken(self.derived), what)
-        self.assertEqual(orders_taken(alone), orders_taken(self.derived), what)
+        self.assertEqual(ways_taken(alone), self.ways, what)
+        self.assertEqual(orders_taken(alone), self.orders, what)
         return alone
 
     def stating(self, kind: str) -> None:
@@ -115,7 +136,26 @@ class ChoicesAloneTest(unittest.TestCase):
         if kind not in self.kinds:
             self.skipTest(f"the case states its {', '.join(sorted(self.kinds))} alone")
 
-    def test_each_group_stated_alone_draws_the_same_cell(self) -> None:
+    def free_gaps(self) -> tuple[int, ...]:
+        native = self.derived.native_rows
+        assert native is not None
+        return tuple(i for i, f in enumerate((*native.free, *native.frames_free)) if f)
+
+    def test_choice_inventory(self) -> None:
+        self.assertEqual(
+            tuple(
+                len(choices) if kind in self.kinds else 0
+                for kind, choices in (
+                    ("groups", self.pins.rooms),
+                    ("orders", self.pins.orders),
+                    ("gaps", self.free_gaps()),
+                )
+            ),
+            self.counts,
+            "active choices (groups, orders, gaps)",
+        )
+
+    def check_groups(self, bucket: int) -> None:
         self.stating("groups")
         # Each room that no statement gave, a group's whole, as its
         # statement pins it, `two_cuts` or `single_cuts` at its vias.
@@ -125,11 +165,12 @@ class ChoicesAloneTest(unittest.TestCase):
             any(isinstance(r, SingleCuts) and len(r.at) > 1 for r in rooms),
             self.several_at_one,
         )
-        for room in rooms:
-            with self.subTest(room=str(room)):
+        for i in range(bucket, len(rooms), CHOICE_BUCKETS):
+            room = rooms[i]
+            with self.subTest(choice=i, room=str(room)):
                 self.assert_drawn_alike(str(room), (room,))
 
-    def test_each_order_stated_alone_draws_the_same_cell(self) -> None:
+    def check_orders(self, bucket: int) -> None:
         self.stating("orders")
         # Each open order that no statement gave, as reported: the order
         # stated is held at its side among the open orders, which are
@@ -138,23 +179,40 @@ class ChoicesAloneTest(unittest.TestCase):
         taken = self.pins.orders
         if not taken:
             self.skipTest("the fixture's solve leaves no order open")
-        for order in taken:
-            with self.subTest(order=str(order)):
+        for i in range(bucket, len(taken), CHOICE_BUCKETS):
+            order = taken[i]
+            with self.subTest(choice=i, order=str(order)):
                 self.assert_drawn_alike(str(order), (order,))
 
-    def test_each_gap_pinned_alone_draws_the_same_cell(self) -> None:
+    def check_gaps(self, bucket: int) -> None:
         self.stating("gaps")
-        native = self.derived.native_rows
-        assert native is not None
-        free = [i for i, f in enumerate((*native.free, *native.frames_free)) if f]
+        free = self.free_gaps()
         if not free:
             self.skipTest("the fixture pins its gaps")
-        for i in free:
+        for i in free[bucket::CHOICE_BUCKETS]:
             with self.subTest(gap=i):
                 self.assert_drawn_alike(f"gap {i}", only=i)
 
 
-for _family, _name, _pdk, _several, _kinds in CASES:
+def _bucket_test[Case: unittest.TestCase](
+    check: Callable[[Case, int], None], bucket: int
+) -> Callable[[Case], None]:
+    def test(self: Case) -> None:
+        check(self, bucket)
+
+    return test
+
+
+for _kind in sorted(EVERY):
+    for _bucket in range(CHOICE_BUCKETS):
+        setattr(
+            ChoicesAloneTest,
+            f"test_each_{_kind}_bucket_{_bucket:02d}",
+            _bucket_test(getattr(ChoicesAloneTest, "check_" + _kind), _bucket),
+        )
+
+
+for _family, _name, _pdk, _several, _kinds, _counts in CASES:
     _class = "ChoicesAlone_" + "_".join(
         "".join(c if c.isalnum() else "_" for c in part)
         for part in (_family, _name, _pdk)
@@ -170,9 +228,10 @@ for _family, _name, _pdk, _several, _kinds in CASES:
             "pdk": _pdk,
             "several_at_one": _several,
             "kinds": _kinds,
+            "counts": _counts,
         },
     )
 del ChoicesAloneTest
 
 if __name__ == "__main__":
-    sharded_unittest.main()
+    sharded_unittest.main(by_test=True)
