@@ -14,8 +14,8 @@
 //! work of its passes (`Work`, `PassWork`, of the crate `work`'s `Spent`),
 //! each pass by its kind (`work::Pass`), as what a pass's discovery found
 //! names it, and each open choice's value as it drew it (`Choices`,
-//! `RoomTaken`, `RoomVia`, `RoomMode`, `OrderTaken`, `GapTaken`,
-//! `FrameGapTaken`). The caller's side holds the records that a result
+//! `RoomTaken`, `RoomVia`, `RoomMode`, `OrderTaken`, `SideTaken`,
+//! `GapTaken`, `FrameGapTaken`). The caller's side holds the records that a result
 //! carries alike (results.py, metric.py, failures.py, graph.py). An order
 //! is graph.proto's `SpatialOrder`, as the lowering reads the graph's
 //! messages. Its mappings keep their order of
@@ -33,7 +33,7 @@ use graph_rust_proto::ledare::routing::SpatialOrder;
 pub use placed::Gap;
 use placing::Footprint;
 use shapes::{Edge, NamedCut, Shape};
-use statements::{Ordered as Order, SameMetal, Spaced, Widened};
+use statements::{Ordered as Order, Relation, SameMetal, Spaced, Widened};
 use work::{Pass, Spent};
 
 /// The way of a via's cuts that a choice's option takes: two along x or
@@ -621,6 +621,26 @@ pub struct OrderTaken {
     pub stated: bool,
 }
 
+/// The side of an item's shapes that a via's pads on a layer stand on,
+/// which the draw pass's solve chose among two sides or more, where the
+/// via's room brings a pad near a shape of the item (`SideTaken`, sides.rs's
+/// `NearPair`), keyed by the via, the pads' layer and the item: a node or a
+/// segment of the graph's, a straight run of several segments by its
+/// first, or, for shapes drawn before the routing, the native object that
+/// holds them, `graph_order::UNHELD` for those that none holds, and,
+/// where that holds several shapes there, the shape by its place among
+/// them (`shape`, as `statements::Sided` names it); and the side, as `side`
+/// states it, the via `relation` the item's shape, the one that the
+/// solve's choice holds, which a statement of the side pins.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SideTaken {
+    pub via: String,
+    pub layer: String,
+    pub other: String,
+    pub relation: Relation,
+    pub shape: Option<i64>,
+}
+
 /// The gap between two neighbouring native rows as a drawing stands them
 /// (`GapTaken`): the upper row and the lower, by name; their frame as the
 /// rows name it, "" where placement placed one frame, and where a request
@@ -652,12 +672,16 @@ pub struct FrameGapTaken {
 /// rows' names (`Choices`, proposals/lowering.md, step 6): the rooms of the
 /// vias' cuts that drew a via, in the order of the choices; the orders that
 /// the solve stated or chose of those that the graph leaves open, in its
-/// order; and the gaps between the native rows, each frame's in turn, top
-/// to bottom, and between frames side by side, left to right.
+/// order; the sides that the solve chose of the pads that their rooms
+/// bring near other shapes, each key once, in the graph's order of the
+/// pads and the shapes; and the gaps
+/// between the native rows, each frame's in turn, top to bottom, and
+/// between frames side by side, left to right.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Choices {
     pub rooms: Vec<RoomTaken>,
     pub orders: Vec<OrderTaken>,
+    pub sides: Vec<SideTaken>,
     pub gaps: Vec<GapTaken>,
     pub frame_gaps: Vec<FrameGapTaken>,
 }

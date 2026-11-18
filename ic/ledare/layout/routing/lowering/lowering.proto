@@ -591,14 +591,17 @@ message Objective {
 // rooms that draws a via, in the single-cut pass's order of its choices,
 // each via in the room that drew it; each order that the
 // solve stated or chose of those that the graph leaves open, in its order;
-// and each gap between the native rows, each frame's in turn, top to
-// bottom, and between frames side by side, left to right. A gap's names
+// each side that the solve chose of a pad that its room brings near
+// another shape, each key once, in the graph's order of the pads and the
+// shapes; and each gap between the native rows, each frame's in turn, top
+// to bottom, and between frames side by side, left to right. A gap's names
 // are labels, which the way back doesn't hold apart, as a room's gaps' are
-// (`RowGap`); a choice's name keys its room. Field 3 is the pads' sides'
-// (step 6's V2).
+// (`RowGap`); a choice's name keys its room, and a side's via, layer and
+// item key it.
 message Choices {
   repeated RoomTaken rooms = 1;
   repeated OrderTaken orders = 2;
+  repeated SideTaken sides = 3;
   repeated GapTaken gaps = 4;
   repeated FrameGapTaken frame_gaps = 5;
 }
@@ -654,6 +657,25 @@ message OrderTaken {
   ledare.Ordered order = 1;
   bool open = 2;
   bool stated = 3;
+}
+
+// The side of an item's shapes that a via's pads on a layer stand on, which
+// the draw pass's solve chose among two sides or more, where the via's room
+// brings a pad near a shape of the item (results.rs's `SideTaken`), keyed by
+// the via, the pads' layer and the item: a node or a segment of the graph's,
+// a straight run of several segments by its first, or, for shapes drawn
+// before the routing, the native object that holds them, "existing
+// geometry" for those that none holds, and, where that holds several shapes
+// there, the shape by its place among them (`shape`, as statements.proto's
+// `Sided` names it); and the side, as `side` states it, the via `relation`
+// the item's shape, the one that the solve's choice holds, which a statement
+// of the side pins.
+message SideTaken {
+  string via = 1;
+  string layer = 2;
+  string other = 3;
+  ledare.Ordered.Relation relation = 4;
+  optional int64 shape = 5;
 }
 
 // The gap between two neighbouring native rows as a drawing stands them

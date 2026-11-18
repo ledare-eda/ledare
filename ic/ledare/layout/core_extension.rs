@@ -2508,6 +2508,20 @@ mod _core {
             "CutChoices" => Written::CutChoices {
                 mode: field("mode")?,
             },
+            "Sided" => Written::Sided {
+                via: field("via")?,
+                other: field("other")?,
+                relation: field("relation")?,
+                layer: field("layer")?,
+                shape: {
+                    let shape = statement.getattr("shape")?;
+                    if shape.is_none() {
+                        None
+                    } else {
+                        Some(given(&shape)?)
+                    }
+                },
+            },
             _ => Written::Cleared {
                 rows: field("rows")?,
             },
@@ -3301,6 +3315,7 @@ mod _core {
                 Stated::Ordered(x) => x.to_string(),
                 Stated::TwoCuts(x) => x.to_string(),
                 Stated::CutChoices(x) => x.to_string(),
+                Stated::Sided(x) => x.to_string(),
             }
         }
 
@@ -3435,6 +3450,7 @@ mod _core {
             statements::NoMatchedEnclosures::Display::fmt as "NoMatchedEnclosures.__str__"
                 => |s: St| shown(s.0);
             statements::Ordered::Display::fmt as "Ordered.__str__" => |s: St| shown(s.0);
+            statements::Sided::Display::fmt as "Sided.__str__" => |s: St| shown(s.0);
             statements::AllowUnrelatedConductors::Display::fmt as "AllowUnrelatedConductors.__str__"
                 => |s: St| shown(s.0);
         }

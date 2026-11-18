@@ -187,6 +187,7 @@ from ic.ledare.layout.techniques import (
     Ordered,
     SameMetal,
     Shielded,
+    Sided,
     SingleCuts,
     Spaced,
     Stated,
@@ -244,6 +245,7 @@ __all__ = [
     "AllowUnrelatedConductors",
     "Ordered",
     "SameMetal",
+    "Sided",
     "Spaced",
     "Stated",
     "Widened",
@@ -259,6 +261,7 @@ __all__ = [
     "allow_unrelated_conductors",
     "order",
     "same_metal",
+    "side",
     "shield",
     "spacing",
     "width",
@@ -488,15 +491,50 @@ def order(
     "How elements are named", gives them, or a native row's object), `first`
     "left of", "right of", "below" or "above" `second`, on `layers` (a layer,
     or layers; every layer by default): the exact value of an order that a
-    picture leaves open between them, or of the side of a via's larger pad
-    that comes near a shape, which the lowering's solve otherwise takes, and
-    reports as it took it, open or not and stated or not
+    picture leaves open between them, which the lowering's solve otherwise
+    takes, and reports as it took it, open or not and stated or not
     (`Layout.lowered_choices`, `OrderTaken`), so that a layout can pin what
     it took (routing/pins.py's `pinning`); a lowering of a graph that has
-    both objects states it among the graph's orders. A LayoutError for
-    another relation, or one object named twice."""
+    both objects states it among the graph's orders. A via's larger pad's
+    side of a shape is `side`'s. A LayoutError for another relation, or one
+    object named twice."""
     on = (layers,) if isinstance(layers, str) else tuple(layers)
     return _written(Ordered(first, second, relation, on))
+
+
+def side(
+    via: str, other: str, relation: str, *, layer: str, shape: int | None = None
+) -> Sided:
+    """A statement for `Layout.state`, before the routing that draws `via`
+    is lowered: the pads of via `via` on `layer` "left of", "right of",
+    "below" or "above" the shapes of `other`, a node or a segment of the
+    routing (a straight run of several segments by its first), a native
+    row's object, for the shapes drawn before the routing that it holds, or
+    "existing geometry", for those that no object holds, each pad apart from
+    each of them on `layer`, and on each layer that the rules keep a space
+    from it, by the space that the lowering's choice of that side keeps, but
+    where an object, or "existing geometry", holds several shapes there,
+    from the one at place `shape` among them alone, from 0, row by row, by
+    the native rows that draw them in the layout's order and then those
+    that no row draws, and within each by their rectangles' left, bottom
+    and right edges, then their layers, then the request's order, which no
+    offsets of the rows change (decisions/authored_routing.md says why): the
+    exact value of a choice of the lowering's solve, the side of a via's
+    larger pad of a shape that its room brings it near, which the drawing
+    reports where the solve chose it (`Layout.lowered_choices`, `SideTaken`),
+    so that a layout can pin what it took (routing/pins.py's `pinning`;
+    decisions/authored_routing.md, "A pad's side is stated by `side`,
+    ..."). The lowering of the graph that holds `via` holds it in its decide
+    and draw passes and its builds of a room, in place of that choice,
+    whether or not the room brings the pad near; it refuses an item that
+    neither the graph nor the native rows hold, a via with no pad, or an
+    item with no shape, on `layer`, a `shape` of a node or a segment, and,
+    of an object's or "existing geometry"'s shapes, none named where it
+    holds several or a place past them. A LayoutError for another relation,
+    a via named as its own item, a `shape` that isn't a whole number from 0,
+    or a side of the same via, layer, item and shape stated already
+    otherwise."""
+    return _written(Sided(via, other, relation, layer, shape))
 
 
 def allow_unrelated_conductors(*members: str, why: str) -> AllowUnrelatedConductors:
@@ -600,6 +638,7 @@ _S = TypeVar(
     NoMatchedEnclosures,
     AllowUnrelatedConductors,
     Ordered,
+    Sided,
     Shielded,
     Cleared,
     Alike,
@@ -942,6 +981,7 @@ def _state_problem(
                 NoMatchedEnclosures,
                 AllowUnrelatedConductors,
                 Ordered,
+                Sided,
                 *techniques.RELAXATIONS,
             ),
         )
@@ -1037,6 +1077,8 @@ def _state_problem(
             wrong = _single_cuts_problem(statement, stated, nets, name)
         if not wrong and isinstance(statement, (TwoCuts, CutChoices)):
             wrong = _cuts_problem(statement, stated)
+        if not wrong and isinstance(statement, Sided):
+            wrong = _side_problem(statement, stated)
         if not wrong and isinstance(statement, NoMatchedEnclosures):
             wrong = _no_matched_enclosures_problem(schematic, tech, statement, stated)
         if not wrong and isinstance(statement, AllowUnrelatedConductors):
@@ -1065,20 +1107,25 @@ def _state_problem(
         wrong = _relaxation_images_problem(schematic, stated)
     if wrong:
         return f"{name}: {wrong}"
-    # A lowering that drew has made room at the vias that it found; a
-    # cell that lowers several graphs states its vias before the first.
+    # A lowering that drew has made room at the vias that it found, and
+    # taken their pads' sides; a cell that lowers several graphs states its
+    # vias before the first.
     late = next(
         (
             s
             for s in statements
             if (isinstance(s, SingleCuts) and s.at)
-            or isinstance(s, (TwoCuts, CutChoices))
+            or isinstance(s, (TwoCuts, CutChoices, Sided))
         ),
         None,
     )
     if late is not None and lowerings:
         what = (
-            "single cuts at vias" if isinstance(late, SingleCuts) else "the vias' cuts"
+            "single cuts at vias"
+            if isinstance(late, SingleCuts)
+            else "the vias' pads' sides"
+            if isinstance(late, Sided)
+            else "the vias' cuts"
         )
         return (
             f"{name}: {late}: state {what} before lowering the routing that draws them"
@@ -1099,6 +1146,25 @@ def _cuts_problem(statement: TwoCuts | CutChoices, stated: Sequence[Stated]) -> 
             both = sorted(set(other.at) & set(statement.at))
             if both:
                 return f"{statement}: {' and '.join(both)} already named, by {other}"
+    return ""
+
+
+def _side_problem(statement: Sided, stated: Sequence[Stated]) -> str:
+    """Why `statement` isn't stated with `stated`, which includes it: a
+    side of the same via's pads on the same layer of the same item's same
+    shape that another statement states otherwise, as the lowering holds
+    one side of a shape for a via's pads on a layer; "" if it can be
+    stated."""
+    for other in stated:
+        if other is statement or other == statement or not isinstance(other, Sided):
+            continue
+        if (other.via, other.layer, other.other, other.shape) == (
+            statement.via,
+            statement.layer,
+            statement.other,
+            statement.shape,
+        ):
+            return f"{statement}: the side is stated already, by {other}"
     return ""
 
 
@@ -4065,12 +4131,12 @@ class Layout:
         ]
 
     def _unfound_names(self) -> list[str]:
-        """The statements of single cuts at vias (`at`), of two cuts and of
-        orders that name a routing object that no lowering's graph held, as
-        a picture edit that renames it leaves it, or an order stated after
-        the lowerings that held its objects, each a problem; or each that
-        names vias or orders, where no lowering drew: a layout drawn
-        directly has no routing objects to name."""
+        """The statements of single cuts at vias (`at`), of two cuts, of
+        sides and of orders that name a routing object that no lowering's
+        graph held, as a picture edit that renames it leaves it, or an order
+        stated after the lowerings that held its objects, each a problem; or
+        each that names vias or orders, where no lowering drew: a layout
+        drawn directly has no routing objects to name."""
         problems = []
         for ordered in (s for s in self._stated if isinstance(s, Ordered)):
             if ordered not in self._orders_found:
@@ -4106,6 +4172,13 @@ class Layout:
                     f"{'is' if len(missing) == 1 else 'are'} no via of the layout's "
                     "routing: name the vias as its routing names them, and again "
                     "after an edit renames them"
+                )
+        for side in (s for s in self._stated if isinstance(s, Sided)):
+            if side.via not in self._vias_found:
+                problems.append(
+                    f"{side}: {side.via} is no via of the layout's routing: name "
+                    "the via as its routing names it, and again after an edit "
+                    "renames it"
                 )
         return problems
 

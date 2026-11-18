@@ -59,6 +59,7 @@ from ic.ledare.layout.layout import (
     frame,
     order,
     row,
+    side,
     single_cuts,
     tap,
 )
@@ -80,6 +81,7 @@ from ic.ledare.layout.routing.lowering.results import (
     Discovery,
     Drawn,
     Found,
+    SideTaken,
 )
 from ic.ledare.layout.routing.orders import SpatialOrder
 from ic.ledare.layout.routing.pictures import fixture_goldens
@@ -292,8 +294,9 @@ def _stated_back(
     that ``pins_of`` gives of the rows placed so, where None the rows' own
     as they place them and the others as they stand, and their objects;
     each room that no statement gave, `two_cuts` at its vias along its way,
-    or at one cut `single_cuts` at its vias, on their nets; and each open
-    order that no statement gave, `order`, as reported."""
+    or at one cut `single_cuts` at its vias, on their nets; each open order
+    that no statement gave, `order`, as reported; and each side that the
+    solve chose, `side` (pins.py's `pinning`)."""
     pinned = pinning(choices, why=_TAKEN)
     snapshot, pins, objects = given.snapshot, given.pins, given.objects
     native = snapshot.native_rows
@@ -847,8 +850,9 @@ class StatedBackTest(unittest.TestCase):
     ) -> tuple[DrawnGraph, DrawnGraph]:
         """``given``'s lowering and its report stated back: the same points
         and shapes; each gap pinned at its nm; each room at its way, every
-        one stated; and the same orders, each open one stated. It gives the
-        two drawings, derived and stated."""
+        one stated; the same orders, each open one stated; and no side left
+        to the solve, each stated, which leaves its pads no side to choose.
+        It gives the two drawings, derived and stated."""
         derived = lowered.lower(given.snapshot, given.graph, given.pins, given.objects)
         again = _stated_back(given, derived.choices, pins_of)
         stated = lowered.lower(again.snapshot, again.graph, again.pins, again.objects)
@@ -876,6 +880,7 @@ class StatedBackTest(unittest.TestCase):
             [o.stated for o in pinned.orders],
             [o.stated or o.open for o in taken.orders],
         )
+        self.assertEqual(pinned.sides, ())
         return derived, stated
 
     def test_the_rows_gap_and_each_ways_rooms_stated_back_draw_the_same(
@@ -1036,6 +1041,70 @@ class StatedBackTest(unittest.TestCase):
                 )
                 self.assertTrue(derived.choices.orders)
                 self.assertTrue(all(o.open for o in derived.choices.orders))
+
+    def test_a_pads_side_is_reported_by_its_key_and_its_statement_holds_it(
+        self,
+    ) -> None:
+        # The dummy switches fixture STEPPED on sky130A: the collecting via
+        # row.y.sd.collect.via1's pads and the access via
+        # row.a.sd.access.via's come near each other on m2, a choice of the
+        # draw pass's solve between two sides or more, reported once from
+        # each via, the collecting via's below the access via's and so the
+        # access via's above it; the drawn pads stand so, m2's space apart
+        # at least. Stated back with the rest of the report, the cell is the
+        # same, and no side is left open (`assert_stated_back`). Stated the
+        # other way, the collecting via above, the statement holds whatever
+        # the solve would choose: the drawn pads stand so, or, where they
+        # can't, the request fails on a conflict that names it. A lowering
+        # that read the statement nowhere would draw the pads as before.
+        given = _picture("dummy_switches", "stepped", "sky130A")
+        derived, _ = self.assert_stated_back(given)
+        collect, access = "row.y.sd.collect.via1", "row.a.sd.access.via"
+        self.assertEqual(
+            derived.choices.sides,
+            (
+                SideTaken(collect, "m2", access, "below"),
+                SideTaken(access, "m2", collect, "above"),
+            ),
+        )
+        space = given.snapshot.tech.space("m2")
+
+        def pads(drawn: DrawnGraph, via: str) -> list[Rect]:
+            return [s.rect for o, s in drawn.shapes if o == via and s.layer == "m2"]
+
+        def apart(drawn: DrawnGraph, lower: str, upper: str) -> bool:
+            return all(
+                u.y0 - d.y1 >= space
+                for d in pads(drawn, lower)
+                for u in pads(drawn, upper)
+            )
+
+        self.assertTrue(apart(derived, collect, access))
+        above = side(collect, access, "above", layer="m2")
+        again = dataclasses.replace(given, snapshot=given.snapshot.state(above))
+        try:
+            moved = lowered.lower(
+                again.snapshot, again.graph, again.pins, again.objects
+            )
+        except ConstraintError as error:
+            self.assertIn(str(above), str(error))
+        else:
+            self.assertTrue(apart(moved, access, collect))
+
+    def test_a_key_of_two_open_pairs_is_reported_once(self) -> None:
+        # The crossings fixture QUAD on gf180mcuD: the via1 pads of the gate
+        # access quad1.i1.gate.access.2.via come near two of the access
+        # quad2.o2.sd.access.via's, one key of two pairs, each a choice of
+        # the solve's: the report gives the key once, with the side that
+        # all its pads stand on of all the item's shapes, which the way
+        # back requires of a key; stated back, the cell is the same
+        # (`assert_stated_back`).
+        derived, _ = self.assert_stated_back(_picture("crossings", "quad", "gf180mcuD"))
+        keys = [(s.via, s.layer, s.other) for s in derived.choices.sides]
+        self.assertEqual(len(keys), len(set(keys)))
+        self.assertIn(
+            ("quad1.i1.gate.access.2.via", "via1", "quad2.o2.sd.access.via"), keys
+        )
 
     def test_a_one_cut_rooms_group_stated_back_is_split_and_its_cuts_accepted(
         self,

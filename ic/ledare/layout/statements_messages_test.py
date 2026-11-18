@@ -42,6 +42,7 @@ from ic.ledare.layout.statements import (
     Ordered,
     SameMetal,
     Shielded,
+    Sided,
     SingleCuts,
     Spaced,
     Stated,
@@ -85,6 +86,8 @@ EVERY_KIND: tuple[Stated, ...] = (
     TwoCuts(("w",), "y"),
     CutChoices("auto"),
     CutChoices("heuristic"),
+    Sided("v", "w", "above", "m2"),
+    Sided("v", "o", "left of", "m1", 2),
 )
 
 
@@ -190,7 +193,7 @@ class StatementsMessagesTest(unittest.TestCase):
 
     def test_a_statement_of_every_kind_goes_both_ways(self) -> None:
         kinds = {type(s) for s in EVERY_KIND}
-        self.assertEqual(len(kinds), 18)
+        self.assertEqual(len(kinds), 19)
         for statement in EVERY_KIND:
             with self.subTest(statement=statement):
                 self.assert_both_ways(statement)
@@ -284,6 +287,20 @@ class StatementsMessagesTest(unittest.TestCase):
                 "statement.two_cuts.along: unspecified",
             ),
             (
+                edited(
+                    Sided("v", "w", "above", "m2"),
+                    lambda m: setattr(m.sided, "relation", 0),
+                ),
+                "statement.sided.relation: unspecified",
+            ),
+            (
+                edited(
+                    Sided("v", "w", "above", "m2"),
+                    lambda m: setattr(m.sided, "relation", 7),
+                ),
+                "statement.sided.relation: unknown value 7",
+            ),
+            (
                 edited(CutChoices("auto"), lambda m: setattr(m.cut_choices, "mode", 0)),
                 "statement.cut_choices.mode: unspecified",
             ),
@@ -316,6 +333,7 @@ class StatementsMessagesTest(unittest.TestCase):
             (Alike((("a", "b"), ("c", "d")), " "), "say why"),
             (SingleCuts(("vdd",), ""), "single_cuts"),
             (Spaced(("clk",), ("clk",), 2), "clk is on both sides"),
+            (Sided("v", "v", "above", "m2"), "names v twice"),
         ):
             with self.subTest(statement=statement):
                 with self.assertRaisesRegex(ValueError, re.escape(refused)):
@@ -329,6 +347,7 @@ class StatementsMessagesTest(unittest.TestCase):
         for statement, refused in (
             (SameMetal(("M1",), "some"), "coverage 'some'"),
             (Ordered("a", "b", cast(Any, "beside")), "relation 'beside'"),
+            (Sided("v", "w", "beside", "m2"), "relation 'beside'"),
             (TwoCuts(("v",), "z"), "along 'z'"),
             (CutChoices("random"), "mode 'random'"),
         ):

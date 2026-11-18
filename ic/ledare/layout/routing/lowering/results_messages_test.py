@@ -98,6 +98,7 @@ from ic.ledare.layout.routing.lowering.results import (
     RoomVia,
     Ruled,
     RuledOut,
+    SideTaken,
     Unproven,
     Work,
 )
@@ -297,6 +298,10 @@ class ResultsMessagesTest(unittest.TestCase):
                 orders=(
                     OrderTaken(Ordered("p", "q", "left of", ("m2",)), True, False),
                     OrderTaken(Ordered("q", "p", "above"), False, True),
+                ),
+                sides=(
+                    SideTaken("u", "m2", "s", "right of"),
+                    SideTaken("w", "via1", "existing geometry", "below", 1),
                 ),
                 gaps=(
                     GapTaken("a", "b", "f", 300, AtLeast(200)),

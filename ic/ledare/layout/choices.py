@@ -1,9 +1,10 @@
 """The values that a routing lowering reports of the open choices that a
 request drew (the lowering's results.py's `Drawn.choices`; lowering.proto's
 `Choices`), as records: each room of the vias' cuts (`RoomTaken`,
-`RoomVia`, `RoomMode`), each order (`OrderTaken`) and each gap between the
-native rows and between frames side by side (`GapTaken`, `FrameGapTaken`),
-together `Choices`. They stand apart from the lowering's library, of the
+`RoomVia`, `RoomMode`), each order (`OrderTaken`), each side that a via's
+pads stand on of an item's shapes where the solve chose it (`SideTaken`)
+and each gap between the native rows and between frames side by side
+(`GapTaken`, `FrameGapTaken`), together `Choices`. They stand apart from the lowering's library, of the
 statements and the rows' gaps alone, as layout.py names them (`Routed`),
 and a block's programs that draw nothing carry layout.py but none of the
 routing or the lowering (decisions/blocks.md, "A block's layout code is
@@ -80,6 +81,29 @@ class OrderTaken:
 
 
 @dataclass(frozen=True)
+class SideTaken:
+    """The side of an item's shapes that a via's pads on a layer stand on,
+    which the draw pass's solve chose among two sides or more, where the
+    via's room brings a pad near a shape of the item (results.rs's
+    `SideTaken`), keyed by the via, the pads' layer and the item: a node or
+    a segment of the graph's, a straight run of several segments by its
+    first, or, for shapes drawn before the routing, the native object that
+    holds them, "existing geometry" for those that none holds, and, where
+    that holds several shapes there, the shape by its place among them
+    (``shape``, row by row and then by their rectangles' left, bottom and
+    right edges, as `Sided` names it); and the
+    side, the via ``relation`` the item's shape, "left of", "right of",
+    "below" or "above", the one that the solve's choice holds, which
+    ``side(via, other, relation, layer=layer, shape=shape)`` pins."""
+
+    via: str
+    layer: str
+    other: str
+    relation: str
+    shape: int | None = None
+
+
+@dataclass(frozen=True)
 class GapTaken:
     """The gap between two neighbouring native rows as a drawing stands
     them: the upper row and the lower, by name; their frame as the rows
@@ -117,17 +141,20 @@ class Choices:
     ("The lowering's choices and their statements"): the rooms of the vias'
     cuts that drew a via, in the order of the single-cut pass's choices; the
     orders that the solve stated or chose of those that the graph leaves
-    open, in its order; and the gaps between the native rows, each frame's
-    in turn, top to bottom, and between frames side by side, left to right.
-    Its sequences are tuples, whatever it is given."""
+    open, in its order; the sides that the solve chose of the pads that
+    their rooms bring near other shapes, each key once, in the graph's order
+    of the pads and the shapes; and the gaps between the native rows, each
+    frame's in turn, top to bottom, and between frames side by side, left to
+    right. Its sequences are tuples, whatever it is given."""
 
     rooms: tuple[RoomTaken, ...] = ()
     orders: tuple[OrderTaken, ...] = ()
+    sides: tuple[SideTaken, ...] = ()
     gaps: tuple[GapTaken, ...] = ()
     frame_gaps: tuple[FrameGapTaken, ...] = ()
 
     def __post_init__(self) -> None:
-        for name in ("rooms", "orders", "gaps", "frame_gaps"):
+        for name in ("rooms", "orders", "sides", "gaps", "frame_gaps"):
             object.__setattr__(self, name, tuple(getattr(self, name)))
 
     def ways(self) -> dict[str, str]:

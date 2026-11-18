@@ -119,6 +119,16 @@ fn two(at: &[&str], along: Axis) -> Stated {
     Stated::TwoCuts(TwoCuts { at: v(at), along })
 }
 
+fn side(via: &str, other: &str, relation: Relation, layer: &str, shape: Option<i64>) -> Stated {
+    Stated::Sided(Sided {
+        via: via.into(),
+        other: other.into(),
+        relation,
+        layer: layer.into(),
+        shape,
+    })
+}
+
 #[test]
 fn the_same_metals_tolerance_is_a_hundredth_in_parts_of_ten_thousand() {
     // As statements.py's EQUAL_METAL_PARTS and EQUAL_METAL: the routing
@@ -379,6 +389,42 @@ fn each_statement_is_written_typed_or_refused() {
             order("a", "b", Relation::RightOf, &["m2", "m3"]),
             "ok order('a', 'b', 'right of', layers=('m2', 'm3'))",
         ),
+        // Side rule: the via and the item differ; v is repeated.
+        (
+            side("v", "v", Relation::Above, "m2", None),
+            "err side('v', 'v', 'above', layer='m2'): names v twice",
+        ),
+        // Side rule: the via is named, not blank.
+        (
+            side(" ", "w", Relation::Above, "m2", None),
+            "err side(' ', 'w', 'above', layer='m2'): name the via whose pads stand on a side",
+        ),
+        // Side rule: the item is named, not blank.
+        (
+            side("v", "", Relation::Below, "m2", None),
+            "err side('v', '', 'below', layer='m2'): name the item of the routing that the via's pads come near",
+        ),
+        // Side rule: the pads' layer is named, not blank.
+        (
+            side("v", "w", Relation::LeftOf, " ", None),
+            "err side('v', 'w', 'left of', layer=' '): layer=' ': name the pads' layer by its name",
+        ),
+        // A via, another item, a relation and a layer state a side, each by
+        // its repr.
+        (
+            side("v", "w", Relation::RightOf, "m2", None),
+            "ok side('v', 'w', 'right of', layer='m2')",
+        ),
+        // A shape's place, a whole number from 0, by its repr.
+        (
+            side("v", "w", Relation::RightOf, "m2", Some(0)),
+            "ok side('v', 'w', 'right of', layer='m2', shape=0)",
+        ),
+        // Side rule: a place is no less than 0.
+        (
+            side("v", "w", Relation::RightOf, "m2", Some(-1)),
+            "err side('v', 'w', 'right of', layer='m2', shape=-1): shape=-1: name the item's shape by its place among them, a whole number from 0",
+        ),
         // Two-cut rule: at least one via is required.
         (
             two(&[], Axis::X),
@@ -438,7 +484,7 @@ fn a_message_that_no_statement_holds_is_refused_naming_its_field() {
     // statements_messages_test.py's refusals: a kind unset, and each
     // enum unspecified or of a value that the file doesn't know.
     use statements_rust_proto::ledare::{
-        CutChoices as C, Ordered as O, SameMetal as S, TwoCuts as T,
+        CutChoices as C, Ordered as O, SameMetal as S, Sided as D, TwoCuts as T,
     };
     let refused = |kind: Option<statement::Kind>| {
         from_message(&messages::Statement {
@@ -459,6 +505,15 @@ fn a_message_that_no_statement_holds_is_refused_naming_its_field() {
             first: "a".into(),
             second: "b".into(),
             relation: EnumValue::from(n),
+            ..Default::default()
+        })))
+    };
+    let side_relation = |n| {
+        Some(statement::Kind::Sided(Box::new(D {
+            via: "v".into(),
+            other: "w".into(),
+            relation: EnumValue::from(n),
+            layer: "m2".into(),
             ..Default::default()
         })))
     };
@@ -484,6 +539,11 @@ fn a_message_that_no_statement_holds_is_refused_naming_its_field() {
         ),
         (relation(0), "statement.ordered.relation: unspecified"),
         (relation(9), "statement.ordered.relation: unknown value 9"),
+        (side_relation(0), "statement.sided.relation: unspecified"),
+        (
+            side_relation(7),
+            "statement.sided.relation: unknown value 7",
+        ),
         (along(0), "statement.two_cuts.along: unspecified"),
         (along(3), "statement.two_cuts.along: unknown value 3"),
         (mode(0), "statement.cut_choices.mode: unspecified"),
@@ -553,6 +613,8 @@ fn every_kind_of_the_textproto_decodes_to_its_record() {
         Stated::CutChoices(CutChoices {
             mode: Mode::Heuristic,
         }),
+        side("v", "w", Relation::Above, "m2", None),
+        side("v", "o", Relation::LeftOf, "m1", Some(2)),
     ];
     assert_eq!(found, expected);
     for record in found {

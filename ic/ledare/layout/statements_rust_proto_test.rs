@@ -38,13 +38,14 @@ fn decodes_every_kind() {
             Some(statement::Kind::Ordered(_)) => "ordered",
             Some(statement::Kind::TwoCuts(_)) => "two_cuts",
             Some(statement::Kind::CutChoices(_)) => "cut_choices",
+            Some(statement::Kind::Sided(_)) => "sided",
             None => "none",
         })
         .collect();
     let mut distinct = kinds.clone();
     distinct.sort();
     distinct.dedup();
-    assert_eq!(distinct.len(), 18, "{kinds:?}");
+    assert_eq!(distinct.len(), 19, "{kinds:?}");
 }
 
 #[test]
@@ -77,9 +78,26 @@ fn decodes_the_fields() {
     };
     assert_eq!(two.along.as_known(), Some(two_cuts::Axis::X));
     let Some(statement::Kind::CutChoices(choices)) = &stated.statements[26].kind else {
-        panic!("the last statement is not cut choices");
+        panic!("the twenty-seventh statement is not cut choices");
     };
     assert_eq!(choices.mode.as_known(), Some(cut_choices::Mode::HEURISTIC));
+    let Some(statement::Kind::Sided(side)) = &stated.statements[27].kind else {
+        panic!("the twenty-eighth statement is not a side");
+    };
+    assert_eq!(side.shape, None);
+    let Some(statement::Kind::Sided(placed)) = &stated.statements[28].kind else {
+        panic!("the last statement is not a side");
+    };
+    assert_eq!(placed.shape, Some(2));
+    assert_eq!(
+        (
+            side.via.as_str(),
+            side.other.as_str(),
+            side.relation.as_known(),
+            side.layer.as_str()
+        ),
+        ("v", "w", Some(ordered::Relation::ABOVE), "m2")
+    );
 }
 
 #[test]

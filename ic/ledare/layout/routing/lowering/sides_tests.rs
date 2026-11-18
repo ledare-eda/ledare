@@ -1,13 +1,15 @@
 //! The pads near other shapes and the sides that they take: a distance
 //! that nothing bounds; a shape's width that the pads' sides give the
 //! rules' wide metal on both sides of the 64 bits in which they take it;
-//! and a pad under a wire that continues a rail, which the rail holds while
-//! it stays within the wire.
+//! a pad under a wire that continues a rail, which the rail holds while it
+//! stays within the wire; the side that a via's pads stand on of an item's
+//! shapes at the solve's point, as a drawing reports it; and the
+//! differences that a statement of a side holds.
 
 #[path = "request_testing.rs"]
 mod request_testing;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 
 use super::*;
 
@@ -169,4 +171,212 @@ fn a_pads_side_is_a_choice_of_a_pads_side() {
     assert_eq!(binaries.len(), 4);
     let kinds: Vec<Chooses> = c.choices.iter().map(|c| c.chooses).collect();
     assert_eq!(kinds, [Chooses::PadSide]);
+}
+
+/// A footprint of `owner` on m1 of net `net`, about the point (`x`, `y`)
+/// from `x0` to `x1` and from `y0` to `y1`, its point a variable of the
+/// solve's, or the origin where `x` is "$zero".
+fn box_of(owner: &str, net: &str, x: &str, y: &str, edges: [i64; 4]) -> Footprint {
+    let [x0, y0, x1, y1] = edges;
+    Footprint {
+        owner: owner.into(),
+        layer: "m1".into(),
+        net: net.into(),
+        x0: Expr::new(x, x0.into()),
+        y0: Expr::new(y, y0.into()),
+        x1: Expr::new(x, x1.into()),
+        y1: Expr::new(y, y1.into()),
+        joins: BTreeSet::new(),
+        of: Vec::new(),
+    }
+}
+
+/// v's pad on m1, 100 nm square about its point (v.x, v.y).
+fn pad() -> Footprint {
+    box_of("v", "n", "v.x", "v.y", [-50, -50, 50, 50])
+}
+
+/// A shape of w's on m1, where it stands.
+fn shape(edges: [i64; 4]) -> Footprint {
+    box_of("w", "o", "$zero", "$zero", edges)
+}
+
+/// The rules of sky130A, no spacing stated and no arrays' rule; and m1's
+/// least space, 140 nm, which keeps a pad from a shape under 3005 nm wide.
+fn sky130a() -> (Tech, i128) {
+    let tech = Tech::new(request_testing::descriptor("sky130A")).expect("the rules");
+    let space = spacing::layer_space(&tech, "m1", "m1").expect("m1's space");
+    (tech, i128::from(space))
+}
+
+/// A near pair of v's pad, 100 nm square about (v.x, v.y), and a shape
+/// from 0 to 100 in x and y, 50 nm apart on each side: v stands left of it
+/// at v.x <= -50, right of it at v.x >= 150, below at v.y <= -50 and above
+/// at v.y >= 150.
+fn near() -> NearPair {
+    let side = |before: &str, after: &str, distance: i128| Wide {
+        before: before.into(),
+        after: after.into(),
+        distance,
+        reason: "v's pad near the shape".into(),
+        names: Vec::new(),
+    };
+    NearPair {
+        via: "v".into(),
+        ways: BTreeSet::from([Way::X]),
+        sides: vec![
+            side("v.x", "$zero", 50),
+            side("$zero", "v.x", 150),
+            side("v.y", "$zero", 50),
+            side("$zero", "v.y", 150),
+        ],
+        why: "v's pad near the shape".into(),
+        layer: "m1".into(),
+        other: None,
+        base: None,
+    }
+}
+
+#[test]
+fn a_pairs_side_is_the_first_of_its_four_that_holds_at_the_point() {
+    // `near`'s pair, as `settle` takes a choice's first option that its
+    // point stands in: each side where it alone holds gives its relation,
+    // in the sides' order, so that a mapping that swapped two gives
+    // another; where two hold, the first, not the last; at its bound
+    // exactly (v.x = 150, 50 past the shape's right edge), held; and where
+    // none holds, none.
+    let pair = near();
+    let at = |x: i128, y: i128| HashMap::from([("$zero", 0), ("v.x", x), ("v.y", y)]);
+    for (x, y, expected) in [
+        (-60, 40, Some(Relation::LeftOf)),
+        (160, 40, Some(Relation::RightOf)),
+        (40, -60, Some(Relation::Below)),
+        (40, 160, Some(Relation::Above)),
+        (-50, -50, Some(Relation::LeftOf)),
+        (150, 200, Some(Relation::RightOf)),
+        (40, 40, None),
+    ] {
+        assert_eq!(side_at(&pair, &at(x, y)), expected, "({x}, {y})");
+    }
+}
+
+#[test]
+fn a_keys_side_is_the_first_that_holds_for_every_pad_and_every_shape() {
+    // The side of a key that holds several pads or shapes, a via's cuts:
+    // v's pad against two shapes of w's, at the solve's point (v.x, v.y),
+    // each 140 nm (m1's space) from the pad where it stands on a side. (A
+    // key of shapes drawn before the routing holds one shape, whose side is
+    // the pair's; two shapes of a routed item stand closer than these.)
+    let (tech, space) = sky130a();
+    let (spaced, clustered) = (Asked::default(), Clusters::default());
+    let spaces = Spaces {
+        tech: &tech,
+        spaced: &spaced,
+        clustered: &clustered,
+    };
+    let p = pad();
+    let at = |x: i128, y: i128| HashMap::from([("$zero", 0), ("v.x", x), ("v.y", y)]);
+    // Shapes side by side, from 0 to 100 and from 1000 to 1100 in x, 0 to
+    // 100 in y; the pad from 500 to 600 in x, its bottom at 100 + 140:
+    // right of the first and left of the second, which each pair takes
+    // first of its sides, and above both, exactly at the space, the one
+    // side of them both. A rule of the first pair's own side gives right
+    // of; one that held a side short of the space, `>` for `>=`, none.
+    let apart = [shape([0, 0, 100, 100]), shape([1000, 0, 1100, 100])];
+    let shapes: Vec<(&Footprint, bool)> = apart.iter().map(|q| (q, false)).collect();
+    assert_eq!(
+        key_relation(&[&p], &shapes, &at(550, 150 + space), &spaces).expect("a side"),
+        Some(Relation::Above)
+    );
+    // The same pad 1 nm lower stands above neither: no side of them both.
+    assert_eq!(
+        key_relation(&[&p], &shapes, &at(550, 149 + space), &spaces).expect("a side"),
+        None
+    );
+    // Shapes one above the other, from 0 to 100 and from 1000 to 1100 in
+    // y; the pad between them, from 500 to 600: above the first and below
+    // the second, no side of them both, though each pair has its own (a
+    // rule of the first pair's side would give above).
+    let stacked = [shape([0, 0, 100, 100]), shape([0, 1000, 100, 1100])];
+    let shapes: Vec<(&Footprint, bool)> = stacked.iter().map(|q| (q, false)).collect();
+    assert_eq!(
+        key_relation(&[&p], &shapes, &at(50, 550), &spaces).expect("a side"),
+        None
+    );
+    // The pad left of and below one shape, from 760 to 860 in x (1000 -
+    // 860 = 140) and from -240 to -140 in y (0 - -140 = 140): left of, the
+    // first of the four sides in their order, not below, the last that
+    // holds; and not right of, as a rule that swapped left and right gives.
+    let one = [shape([1000, 0, 1100, 100])];
+    let shapes: Vec<(&Footprint, bool)> = one.iter().map(|q| (q, false)).collect();
+    assert_eq!(
+        key_relation(&[&p], &shapes, &at(810, -190), &spaces).expect("a side"),
+        Some(Relation::LeftOf)
+    );
+}
+
+#[test]
+fn a_stated_side_holds_each_pad_apart_from_each_shape_by_the_choices_space() {
+    // side('v', 'w', 'above', layer='m1') with v's pad and two shapes of
+    // w's, one 100 nm square and one 4000 nm square: a difference for each
+    // pad and each shape, each above, the pad's bottom (v.y - 50) at least
+    // the space above the shape's top, so v.y - $zero >= 150 + space over
+    // the narrow one (top 100) and 4050 + space over the wide one (top
+    // 4000); the space m1's 140 from the narrow shape, and from the wide
+    // one, at least 3005 nm wide both ways, the wide metal's 280, as the
+    // choice of that side keeps it (`gap`), not the layer's least alone.
+    // Each names the statement, which a conflict that it is among then
+    // names.
+    let (tech, space) = sky130a();
+    let wide = i128::from(tech.wide_space("m1", 4000).expect("m1's wide space"));
+    assert!(wide > space, "the wide metal keeps more than the least");
+    let (spaced, clustered) = (Asked::default(), Clusters::default());
+    let spaces = Spaces {
+        tech: &tech,
+        spaced: &spaced,
+        clustered: &clustered,
+    };
+    let statement = statements::Sided {
+        via: "v".into(),
+        other: "w".into(),
+        relation: Relation::Above,
+        layer: "m1".into(),
+        shape: None,
+    };
+    let p = pad();
+    let narrow = shape([0, 0, 100, 100]);
+    let broad = shape([0, 0, 4000, 4000]);
+    let held = stated(
+        &statement,
+        &[&p],
+        &[(&narrow, false), (&broad, false)],
+        &spaces,
+    )
+    .expect("its differences");
+    let why = "side('v', 'w', 'above', layer='m1')";
+    let above = |distance: i128| Wide {
+        before: "$zero".into(),
+        after: "v.y".into(),
+        distance,
+        reason: why.into(),
+        names: vec!["v".into(), "w".into()],
+    };
+    assert_eq!(held, vec![above(150 + space), above(4050 + wide)]);
+    // Left of the narrow shape instead: the pad's right edge (v.x + 50) the
+    // space short of its left (0), $zero - v.x >= 50 + space.
+    let left = statements::Sided {
+        relation: Relation::LeftOf,
+        ..statement
+    };
+    let held = stated(&left, &[&p], &[(&narrow, false)], &spaces).expect("its difference");
+    assert_eq!(
+        held,
+        vec![Wide {
+            before: "v.x".into(),
+            after: "$zero".into(),
+            distance: 50 + space,
+            reason: "side('v', 'w', 'left of', layer='m1')".into(),
+            names: vec!["v".into(), "w".into()],
+        }]
+    );
 }

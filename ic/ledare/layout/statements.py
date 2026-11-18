@@ -1,7 +1,8 @@
 """The statements that a layout states (`Layout.state`) and that authored
 routing and pictures carry, together `Stated`: the techniques (`Shielded`,
-`Cleared`, `Spaced`, `Widened`, `SameMetal`); the choices of the vias' cuts
-and of orders (`SingleCuts`, `TwoCuts`, `CutChoices`, `Ordered`); the
+`Cleared`, `Spaced`, `Widened`, `SameMetal`); the choices of the vias' cuts,
+of orders and of the pads' sides (`SingleCuts`, `TwoCuts`, `CutChoices`,
+`Ordered`, `Sided`); the
 figures that a block keeps at the PDK's least rather than Ledare's
 (`RELAXATIONS`: `LeastSpaces`, `LeastWidths`, ...); and what a block allows
 its matched devices (`NoMatchedEnclosures`, `AllowUnrelatedConductors`).
@@ -423,12 +424,11 @@ class Ordered:
     native row's object), and the relation between them, `first` "left of",
     "right of", "below" or "above" `second`, on `layers` (every layer where
     empty), as a block states it with `order(first, second, relation)`: the
-    exact value of an order that a picture leaves open between them, or of
-    the side of a larger pad of a via's that comes near a shape, which the
-    lowering's solve otherwise takes (decisions/authored_routing.md, "A
+    exact value of an order that a picture leaves open between them, which
+    the lowering's solve otherwise takes (decisions/authored_routing.md, "A
     picture's layout completes its orders in the lowering's solve"), and
     which it reports as it took it (`Routed.choices`' orders, `OrderTaken`),
-    for a layout to pin."""
+    for a layout to pin. A larger pad's side of a shape is `Sided`'s."""
 
     first: str
     second: str
@@ -438,6 +438,47 @@ class Ordered:
     def __str__(self) -> str:
         layers = f", layers={self.layers!r}" if self.layers else ""
         return f"order({self.first!r}, {self.second!r}, {self.relation!r}{layers})"
+
+
+@dataclass(frozen=True)
+class Sided:
+    """The side of a shape of `other` that the pads of via `via` on `layer`
+    stand on, `via` "left of", "right of", "below" or "above" `other`, as a
+    block states it with `side(via, other, relation, layer=...)`: the exact
+    value of the lowering's choice of a larger pad's side of a shape that
+    the via's room brings it near, which its solve otherwise takes and
+    reports (`Routed.choices`, `SideTaken`), each of the via's pads on
+    `layer` apart from each of `other`'s shapes on `layer`, and on each
+    layer that the rules keep a space from it, by the space that that
+    choice keeps (decisions/authored_routing.md, "A pad's side is stated by
+    `side`, ..."). `other` is a node or a segment of the routing, a
+    straight run of several segments by its first, a native object, which
+    stands for the shapes drawn before the routing that it holds, or
+    "existing geometry", for those that no object holds. Where an object,
+    or "existing geometry", holds several shapes there, `shape` names one by
+    its place among them, from 0, as the report names it: row by row, by the
+    native rows that draw them in the layout's order (`place_rows`' from the
+    top, `place_frames`' frame by frame) and then those that no row draws,
+    and within each by their rectangles' left, bottom and right edges, then
+    their layers, then the request's order. No offsets of the rows and the
+    frames change it: a row's own shapes move with it, and the pieces of a
+    guard ring that the placement draws again for a row as it moves the rows
+    apart keep their left, bottom and right edges, only their tops
+    stretching, while the ring's contacts, whose count changes, are on no
+    layer that a via's pads keep a space from. None where it holds one."""
+
+    via: str
+    other: str
+    relation: str
+    layer: str
+    shape: int | None = None
+
+    def __str__(self) -> str:
+        shape = "" if self.shape is None else f", shape={self.shape!r}"
+        return (
+            f"side({self.via!r}, {self.other!r}, {self.relation!r}, "
+            f"layer={self.layer!r}{shape})"
+        )
 
 
 @dataclass(frozen=True)
@@ -619,6 +660,7 @@ Stated = (
     | Ordered
     | TwoCuts
     | CutChoices
+    | Sided
 )
 
 # The classes by which `_core` tells a statement's kind, in the order in
@@ -634,6 +676,7 @@ _core.statement_classes(
         TwoCuts,
         CutChoices,
         Ordered,
+        Sided,
         AllowUnrelatedConductors,
         NoMatchedEnclosures,
         *RELAXATIONS,

@@ -45,6 +45,7 @@ message Statement {
     Ordered ordered = 16;
     TwoCuts two_cuts = 17;
     CutChoices cut_choices = 18;
+    Sided sided = 19;
   }
 }
 
@@ -101,8 +102,7 @@ message SameMetal {
   Coverage coverage = 2;
 }
 
-// An order between two objects of the routing, or a larger pad's side
-// (`order`).
+// An order between two objects of the routing (`order`).
 message Ordered {
   enum Relation {
     RELATION_UNSPECIFIED = 0;
@@ -116,6 +116,31 @@ message Ordered {
   string second = 2;
   Relation relation = 3;
   repeated string layers = 4;
+}
+
+// The side of a shape of `other` (a node or a segment of the routing, a
+// straight run of several segments by its first, a native object, or
+// "existing geometry", the shapes drawn before the routing that no object
+// holds) that the pads of via `via` on `layer` stand on, `via` `relation`
+// `other`, each apart from each of its shapes on `layer`, and on each layer
+// that the rules keep a space from `layer`, by the space that the
+// lowering's choice of that side keeps (`side`). Of an object's, or
+// "existing geometry"'s, several shapes there, `shape` names one by its
+// place among them, from 0: row by row, by the native rows that draw them in
+// the layout's order and then those that no row draws, and within each by
+// their rectangles' left, bottom and right edges, then their layers, then the
+// request's order. No offsets of the rows and the frames change it: a row's
+// own shapes move with it, and the pieces of a guard ring that the placement
+// draws again for a row as it moves the rows apart keep their left, bottom
+// and right edges, only their tops stretching, while the ring's contacts,
+// whose count changes, are on no layer that a via's pads keep a space from;
+// unset where it holds one.
+message Sided {
+  string via = 1;
+  string other = 2;
+  Ordered.Relation relation = 3;
+  string layer = 4;
+  optional int64 shape = 5;
 }
 
 // Vias whose cuts stand two side by side along `along` (`two_cuts`).

@@ -49,3 +49,7 @@ statements { two_cuts { at: "v" at: "u" along: X } }
 statements { two_cuts { at: "w" along: Y } }
 statements { cut_choices { mode: AUTO } }
 statements { cut_choices { mode: HEURISTIC } }
+statements { sided { via: "v" other: "w" relation: ABOVE layer: "m2" } }
+statements {
+  sided { via: "v" other: "o" relation: LEFT_OF layer: "m1" shape: 2 }
+}

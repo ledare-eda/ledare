@@ -4,8 +4,9 @@ pinned, or at least a value, ..."): the gaps between a layout's rows as a
 lowering placed them (`placed`); what its lowerings reported of the values
 that they took, pinned (`chosen`, routing/pins.py's `pinning`): each room
 of the vias' cuts that no statement gave, `two_cuts` or `single_cuts`, a
-group's whole, each open order that none gave, `order`, and the gaps where
-the last lowering stood the rows (`pinned_gaps`); its `place_rows` or
+group's whole, each open order that none gave, `order`, each side that the
+solve chose, `side`, and the gaps where the last lowering stood the rows
+(`pinned_gaps`); its `place_rows` or
 `place_frames` given gaps pinned, each a number of nm, with statements
 after it (`stated`), so that a test draws the layout again at them, each
 whole choice together or alone: a group's room, an order or a gap
@@ -98,8 +99,9 @@ def chosen(layout: Layout) -> Pins:
     """What pins the values that ``layout``'s lowerings took, as each
     reported them (`Layout.lowered_choices`, `pinning`, for the reason
     `CHOSEN`): each room that no statement of the layout's gave, a group's
-    whole, and each open order that none gave, of every lowering in the
-    order lowered, which a layout states before its first; and the gaps
+    whole, each open order that none gave, and each side that the solve
+    chose, of every lowering in the order lowered, which a layout states
+    before its first; and the gaps
     where the last lowering stood the rows, where the layout places them
     again. A room or an order that the layout states is its own, which it
     states again when drawn again: so a test that states these pins whole
@@ -111,6 +113,7 @@ def chosen(layout: Layout) -> Pins:
     return Pins(
         rooms=tuple(r for p in each for r in p.rooms),
         orders=tuple(o for p in each for o in p.orders),
+        sides=tuple(d for p in each for d in p.sides),
         gaps=last.gaps,
         frame_gaps=last.frame_gaps,
     )
@@ -193,13 +196,13 @@ def stated(
 ) -> Iterator[list[str]]:
     """The layout's `place_rows`, or `place_frames`, given ``pinned``,
     each a number of nm, and after it ``statements`` stated, as a lowering
-    reported its rooms and its orders pinned (`chosen`'s ``statements``);
-    without ``pin``, the call that ``pinned`` matches keeps the gaps that
-    the layout gives it, and only the statements are stated, as a block
-    that states its rooms does; with ``only``, the gap at that place among
-    the gaps, the rows' frame by frame and then the frames'
-    (`NativeRows.free` and ``frames_free``), is pinned alone, every other as
-    the layout gives it; with ``least``, each gap that it pins is stated at
+    reported its rooms, its orders and its sides pinned (`chosen`'s
+    ``statements``); without ``pin``, the call that ``pinned`` matches
+    keeps the gaps that the layout gives it, and only the statements are
+    stated, as a block that states its rooms does; with ``only``, the gap
+    at that place among the gaps, the rows' frame by frame and then the
+    frames' (`NativeRows.free` and ``frames_free``), is pinned alone, every
+    other as the layout gives it; with ``least``, each gap that it pins is stated at
     least its value (`at_least`) rather than pinned. It yields what each
     call that it changed placed, for the test to check that it changed the
     layout's one call."""

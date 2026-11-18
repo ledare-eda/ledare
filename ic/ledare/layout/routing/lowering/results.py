@@ -9,8 +9,8 @@ relation the differences rule out among them (`RuledOut`, `Ruled`); a
 drawing's objective's levels (`Objective`), the CP-SAT work of a
 request's passes (`Work`, `PassWork`, of failures.py's `Pass` and `Spent`)
 and each open choice's value as a request drew it (`Choices`, `RoomTaken`,
-`RoomVia`, `OrderTaken`, `GapTaken`, `FrameGapTaken`, which layout/
-choices.py holds apart from the lowering, as layout.py names them);
+`RoomVia`, `OrderTaken`, `SideTaken`, `GapTaken`, `FrameGapTaken`, which
+layout/choices.py holds apart from the lowering, as layout.py names them);
 the limits that a request was solved at, which every result names
 (`Limits`); and the 64 bits in which a message holds a whole number
 (`in_64_bits`). The lowering is the Rust program `lower` (results.rs holds
@@ -32,6 +32,7 @@ from ic.ledare.layout.choices import OrderTaken as OrderTaken
 from ic.ledare.layout.choices import RoomMode as RoomMode
 from ic.ledare.layout.choices import RoomTaken as RoomTaken
 from ic.ledare.layout.choices import RoomVia as RoomVia
+from ic.ledare.layout.choices import SideTaken as SideTaken
 from ic.ledare.layout.routing.graph import AccessBound
 from ic.ledare.layout.routing.lowering.failures import Lacking, Pass, Spent, unproven
 from ic.ledare.layout.routing.lowering.metric import Conflict, UnspecifiedGeometry

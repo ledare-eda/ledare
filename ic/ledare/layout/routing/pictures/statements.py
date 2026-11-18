@@ -49,6 +49,7 @@ from ic.ledare.layout.techniques import (
     Ordered,
     SameMetal,
     Shielded,
+    Sided,
     SingleCuts,
     Spaced,
     Stated,
@@ -388,6 +389,12 @@ def check(traced: Traced, statement: Stated) -> Verdict:
             f"{statement}: a block states its matched devices' least enclosures "
             "in its parameters, before the rows that draw by them, not in a "
             "picture, which the rows stand under"
+        )
+    if isinstance(statement, Sided):
+        raise PictureError(
+            f"{statement}: a block states its vias' pads' sides with Layout.state, "
+            "by the names of the routing objects that the picture expands into, "
+            "not in a picture, which states techniques that it draws"
         )
     if isinstance(statement, (TwoCuts, CutChoices)):
         raise PictureError(

@@ -368,7 +368,8 @@ pub fn drawn_message(drawn: &Drawn) -> lowering::Drawn {
 
 /// A drawing's choices' values as their message (`_choices_message`): each
 /// room's vias in its order, each via's cuts sorted, each order as `order`
-/// states it, and each gap's statement as the rows' message holds one.
+/// states it, each side's relation as an order's statement numbers it, and
+/// each gap's statement as the rows' message holds one.
 fn choices_message(choices: &Choices) -> lowering::Choices {
     use lowering::room_taken::Mode as M;
     lowering::Choices {
@@ -405,6 +406,18 @@ fn choices_message(choices: &Choices) -> lowering::Choices {
                 order: MessageField::some(ordered_fields(&o.order)),
                 open: o.open,
                 stated: o.stated,
+                ..Default::default()
+            })
+            .collect(),
+        sides: choices
+            .sides
+            .iter()
+            .map(|s| lowering::SideTaken {
+                via: s.via.clone(),
+                layer: s.layer.clone(),
+                other: s.other.clone(),
+                relation: relation_number(s.relation),
+                shape: s.shape,
                 ..Default::default()
             })
             .collect(),
@@ -1029,19 +1042,27 @@ fn ordered_message(o: &statements::Ordered) -> statement_messages::Statement {
 /// An order as its statement's message holds its fields
 /// (statements.proto's `Ordered`), which `ordered_message` wraps.
 fn ordered_fields(o: &statements::Ordered) -> statement_messages::Ordered {
-    use statement_messages::ordered::Relation as R;
     statement_messages::Ordered {
         first: o.first.clone(),
         second: o.second.clone(),
-        relation: EnumValue::from(match o.relation {
-            statements::Relation::LeftOf => R::LEFT_OF,
-            statements::Relation::RightOf => R::RIGHT_OF,
-            statements::Relation::Below => R::BELOW,
-            statements::Relation::Above => R::ABOVE,
-        }),
+        relation: relation_number(o.relation),
         layers: o.layers.clone(),
         ..Default::default()
     }
+}
+
+/// An order's relation as its statement's message numbers it, which an
+/// order and a pad's side hold (`ordered_fields`, `choices_message`).
+fn relation_number(
+    relation: statements::Relation,
+) -> EnumValue<statement_messages::ordered::Relation> {
+    use statement_messages::ordered::Relation as R;
+    EnumValue::from(match relation {
+        statements::Relation::LeftOf => R::LEFT_OF,
+        statements::Relation::RightOf => R::RIGHT_OF,
+        statements::Relation::Below => R::BELOW,
+        statements::Relation::Above => R::ABOVE,
+    })
 }
 
 #[cfg(test)]
