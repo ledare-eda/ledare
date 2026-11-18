@@ -88,6 +88,7 @@ from ledare.pdk import (
 )
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import signoff as signoff_lib
+from ledare.quantity.quantity import value_in
 from ledare.signoff import (
     answers_reading,
     catalogue,
@@ -539,7 +540,7 @@ class ConformanceTest(unittest.TestCase):
             / 1e6
         )
         self.assertAlmostEqual(finding.value, area, places=6)
-        self.assertEqual(finding.limit, answer.limits.at_most_um2)
+        self.assertEqual(finding.limit, value_in(answer.limits.at_most, "um^2"))
         self.assertGreater(finding.ratio, 1)
         self.assertEqual(finding.estimate, "estimated_mos_capacitor_area")
 
@@ -787,7 +788,7 @@ class ConformanceTest(unittest.TestCase):
             fixture = fixtures.electromigration_fixture(self.pdk)
             columns = filled.pdk.descriptor.signoff.electromigration.limits.columns
             for column in columns:
-                celsius = column.temperature.celsius
+                celsius = value_in(column.temperature, "degC")
                 with self.subTest(at=celsius):
                     measured, errors = measure(
                         fixture.cell, fixture.package, tech, celsius, fixture.states
@@ -826,7 +827,9 @@ class ConformanceTest(unittest.TestCase):
                     )
             if self.pdk.name == "sky130A":
                 # The column above 90 °C, and licon's figures in both.
-                self.assertEqual([c.temperature.celsius for c in columns], [90, 125])
+                self.assertEqual(
+                    [value_in(c.temperature, "degC") for c in columns], [90, 125]
+                )
                 self.assertNotIn("contact", tech.unlimited)
         self.assertEqual(
             problems("electromigration", answer, verification_pb2.DrcReport(), signoff),
@@ -981,8 +984,15 @@ class ConformanceTest(unittest.TestCase):
                 poly_currents.resistances(self.answers.poly_resistance, self.pdk.name),
             )
             self.assertEqual(errors, [])
-            figure = getattr(answer.limits.figure, poly_currents.FIGURES[hazard])
-            drop = answer.limits.drop.drop_mv
+            field = poly_currents.FIGURES[hazard]
+            given = getattr(answer.limits.figure, field)
+            figure = (
+                value_in(given, poly_currents.UNITS[field])
+                if field in poly_currents.UNITS
+                else given
+            )
+            held = answer.limits.drop
+            drop = value_in(held.drop, "mV") if held.HasField("drop") else 0.0
             least = tech.layer("poly").min_width_nm / 1000
             nets = poly_currents.held(runs, hazard, figure, least, drop)
             self.assertEqual([net.item for net in nets], ["a"])

@@ -37,6 +37,7 @@ from dataclasses import dataclass, field, replace
 
 from ledare.pdk import pdk_pb2
 from ledare.pdk.pdk import Pdk
+from ledare.quantity import quantity
 from ledare.sim.gradient import Gradient
 from ledare.sim.mismatch import Estimated
 from ledare.sim.simulator import TYPICAL_PASSIVE_CORNER, _Simulator
@@ -369,11 +370,11 @@ def supply_cap(pdk: Pdk, supply_class: str) -> SupplyCap | None:
     ]
     if not given:
         return None
-    highest = min(figure.at_most.volts for figure in given)
+    highest = min(quantity.value_in(figure.at_most, "V") for figure in given)
     sources = dict.fromkeys(
         figure.source or answer.source
         for figure in given
-        if figure.at_most.volts == highest
+        if quantity.value_in(figure.at_most, "V") == highest
     )
     return SupplyCap(
         supply_class,

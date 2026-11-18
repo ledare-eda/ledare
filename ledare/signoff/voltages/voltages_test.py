@@ -17,7 +17,6 @@ from typing import Any
 import numpy as np
 from google.protobuf import text_format
 
-from ledare import units_pb2
 from ledare.circuit import circuit_pb2
 from ledare.circuit import devices as circuit_devices
 from ledare.layout.tech import Tech
@@ -28,6 +27,7 @@ from ledare.pdk import (
     voltages_estimates_listing,
 )
 from ledare.pdk import pdk as pdk_lib
+from ledare.quantity.quantity import Quantity, value_in
 from ledare.schematic.intents import ForwardBiased
 from ledare.schematic.schematic import Block, Netlist, ground, inp, out
 from ledare.signoff import items
@@ -145,35 +145,41 @@ class FiguresTest(unittest.TestCase):
     def test_sky130A_holds_its_models_ranges_but_the_gate_to_body(self) -> None:
         nmos = voltages.figures(_limits(SKY130), NMOS)
         self.assertEqual(list(nmos), list(voltages.MOSFET))
-        self.assertEqual(nmos["V_GS"].at_most.volts, 1.95)
-        self.assertEqual(nmos["forward V_SB"].at_most.volts, 0.3)
-        self.assertEqual(nmos["reverse V_DB"].at_most.volts, 1.95)
+        self.assertEqual(value_in(nmos["V_GS"].at_most, "V"), 1.95)
+        self.assertEqual(value_in(nmos["forward V_SB"].at_most, "V"), 0.3)
+        self.assertEqual(value_in(nmos["reverse V_DB"].at_most, "V"), 1.95)
         self.assertEqual(nmos["V_GB"].unchecked.reason, "SkyWater's ranges give none")
         self.assertEqual(
-            voltages.figures(_limits(SKY130), PMOS)["forward V_DB"].at_most.volts, 0.1
+            value_in(
+                voltages.figures(_limits(SKY130), PMOS)["forward V_DB"].at_most, "V"
+            ),
+            0.1,
         )
         self.assertEqual(
-            voltages.figures(_limits(SKY130), RESISTOR)["V_AB"].at_most.volts, 5.0
+            value_in(voltages.figures(_limits(SKY130), RESISTOR)["V_AB"].at_most, "V"),
+            5.0,
         )
 
     def test_gf180mcuD_holds_the_gate_to_every_node_and_no_junction(self) -> None:
         nmos = voltages.figures(_limits(GF180), NMOS)
         for quantity in ("V_GS", "V_GD", "V_GB", "V_DS"):
-            self.assertEqual(nmos[quantity].at_most.volts, 3.63, quantity)
+            self.assertEqual(value_in(nmos[quantity].at_most, "V"), 3.63, quantity)
         for quantity in ("forward V_SB", "reverse V_DB"):
             self.assertIn("no figure", nmos[quantity].unchecked.reason)
         self.assertTrue(
             voltages.figures(_limits(GF180), RESISTOR)["V_AB"].HasField("unchecked")
         )
         self.assertEqual(
-            voltages.figures(_limits(GF180), CAPACITOR)["V_AB"].at_most.volts, 6.6
+            value_in(voltages.figures(_limits(GF180), CAPACITOR)["V_AB"].at_most, "V"),
+            6.6,
         )
 
     def test_a_diode_by_its_classs_figure(self) -> None:
         """sky130A's diodes where their models are valid, 5.0 V; on
         gf180mcuD, whose manual gives a junction no figure, unchecked."""
         self.assertEqual(
-            voltages.figures(_limits(SKY130), DIODE)["V_AC"].at_most.volts, 5.0
+            value_in(voltages.figures(_limits(SKY130), DIODE)["V_AC"].at_most, "V"),
+            5.0,
         )
         self.assertIn(
             "no figure",
@@ -199,7 +205,7 @@ class SupplyTest(unittest.TestCase):
         limits.CopyFrom(_limits(GF180))
         nmos = limits.mosfets[0].nmos
         nmos.gate_body.source = "A separate gate-body rule"
-        nmos.drain_source.at_most.volts = 4.0
+        nmos.drain_source.at_most.CopyFrom(Quantity(value=4.0, unit="V"))
         nmos.drain_source.source = "A looser drain rule"
         core, capacitor = voltages.supply_findings(
             limits, [NMOS, CAPACITOR], 3.3, "Default MOS rules"
@@ -320,7 +326,7 @@ class SupplyTest(unittest.TestCase):
         figure that
         the descriptor leaves out is an error."""
         found = voltages.held
-        zero = pdk_pb2.VoltageFigure(at_most=units_pb2.Voltage(volts=0))
+        zero = pdk_pb2.VoltageFigure(at_most=Quantity(value=0, unit="V"))
         finding = voltages_report_pb2.VoltageFinding(volts=0.01)
         found(finding, zero, "x", 0.01 - 2e-6)
         self.assertEqual((finding.over, finding.ratio), (True, math.inf))
@@ -874,7 +880,7 @@ class MeasureTargetTest(unittest.TestCase):
         )
         core = part.signoff.voltages.limits.mosfets.add(device_class="core")
         for polarity in (core.nmos, core.pmos):
-            polarity.gate_body.at_most.volts = 0.5
+            polarity.gate_body.at_most.CopyFrom(Quantity(value=0.5, unit="V"))
         filled = check_estimates.filled(SKY130.descriptor.signoff, [part])
         spec = inverter_spec(celsius=90, pdk=SKY130)
         report = voltages.measure_target(
@@ -980,7 +986,7 @@ class MeasureTargetTest(unittest.TestCase):
                 pdk_resistor=circuit_pb2.PdkResistor(device_class=device_class),
             )
             held = voltages.figures(filled.answers.voltages.limits, resistor)
-            self.assertEqual(held["V_AB"].at_most.volts, 5.0)
+            self.assertEqual(value_in(held["V_AB"].at_most, "V"), 5.0)
         descriptor = _limits(pdk_lib.load("gf180mcuD"))
         for mosfets in descriptor.mosfets:
             for polarity in (mosfets.nmos, mosfets.pmos):

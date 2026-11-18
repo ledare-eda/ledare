@@ -35,6 +35,7 @@ from ledare.layout.layout import Layout
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import rules_pb2
+from ledare.quantity.quantity import value_in
 from ledare.schematic.schematic import Netlist, ground, inout
 
 PDK = ""
@@ -947,7 +948,7 @@ class ExtractionRulesTest(unittest.TestCase):
             extracted = float(parameters[descriptor.spice.length])
             unit = self.pdk.descriptor.simulation.length_unit_m
             width = descriptor.fixed_width_nm or descriptor.min_width_nm
-            body = descriptor.sheet_resistance.ohms * length / width
+            body = value_in(descriptor.sheet_resistance, "ohm") * length / width
             wiring = max(_to_terminal(spice, end, k) for k, end in ((1, "a"), (2, "b")))
             with self.subTest(resistor_class=name):
                 self._check(

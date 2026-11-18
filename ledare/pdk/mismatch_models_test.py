@@ -19,6 +19,7 @@ from ledare.pdk.mismatch_models import (
 )
 from ledare.pdk.model_cards import CardError
 from ledare.pdk.models import copy, main
+from ledare.quantity.quantity import Quantity
 
 # A file that a definition includes, which draws.
 _BESIDE = {"draws.spice": ".param drawn='agauss(0,1,1)'\n"}
@@ -117,7 +118,7 @@ _ESTIMATE = text_format.Parse(
       parameter: "r_rsh0"
       area: ["r_l", "r_w"]
       parallel: "par"
-      coefficient_percent_um: 3.47
+      coefficient { value: 3.47 unit: "%*um" }
     }
     """,
     estimates_pb2.PdkEstimate(),
@@ -263,7 +264,10 @@ class TransformTest(unittest.TestCase):
         with self.assertRaisesRegex(MismatchModelsError, "mim's added mismatch"):
             Added.of("mim", pdk_pb2.AddedMismatch(parameter="c_c0", area="c_area"), 1)
         whole = pdk_pb2.AddedMismatch(
-            parameter="c_c0", area="c_area", parallel="par", coefficient_percent_um=5
+            parameter="c_c0",
+            area="c_area",
+            parallel="par",
+            coefficient=Quantity(value=5, unit="%*um"),
         )
         # In netlists in meters, A in % um is A / 100 um.
         for unit_m, scale in ((1, 5e-8), (1e-6, 5e-2)):
@@ -352,7 +356,7 @@ class TransformTest(unittest.TestCase):
             parameter="mis_r",
             area=["r_l", "r_w"],
             parallel="par",
-            pair_coefficient_um=0.021,
+            pair_coefficient=Quantity(value=0.021, unit="um"),
         )
         # A micrometre in netlists in meters, and in micrometres.
         for unit_m, um in ((1, 1e-6), (1e-6, 1)):
@@ -377,7 +381,10 @@ class TransformTest(unittest.TestCase):
         restored = descriptor.simulation.mismatch_cells.add(cell="res").restored
         restored.CopyFrom(
             pdk_pb2.RestoredMismatch(
-                parameter="mis_r", area=["r_l"], parallel="par", pair_coefficient_um=1
+                parameter="mis_r",
+                area=["r_l"],
+                parallel="par",
+                pair_coefficient=Quantity(value=1, unit="um"),
             )
         )
         with self.assertRaisesRegex(MismatchModelsError, "the PDK's own wins"):
@@ -423,7 +430,12 @@ simulation {
   length_unit_m: 1
   mismatch_cells {
     cell: "mim"
-    added { parameter: "c_c0" area: "c_area" parallel: "par" coefficient_percent_um: 5.27 }
+    added {
+      parameter: "c_c0"
+      area: "c_area"
+      parallel: "par"
+      coefficient { value: 5.27 unit: "%*um" }
+    }
   }
 }
 """

@@ -34,6 +34,8 @@ from ledare.layout.tech import Resistances, Tech
 from ledare.parameters_pb2 import Lifetime
 from ledare.pdk import estimate_part_pb2, pdk_pb2
 from ledare.pdk import pdk as pdk_lib
+from ledare.quantity import quantity
+from ledare.quantity.quantity import Quantity
 from ledare.schematic import parts
 from ledare.schematic.schematic import (
     GROUND,
@@ -57,7 +59,6 @@ from ledare.sim.simulator import Tran
 from ledare.spec import spec as spec_lib
 from ledare.spec.conditions import Condition
 from ledare.spec.spec import Activity, Spec
-from ledare.units_pb2 import Temperature
 
 # The period of the inverter's input in its activity, and the load that it
 # drives there.
@@ -479,17 +480,25 @@ def estimated_column(
     planning reads one."""
     hottest = max(
         GF180.descriptor.signoff.electromigration.limits.columns,
-        key=lambda column: column.temperature.celsius,
+        key=lambda column: quantity.value_in(column.temperature, "degC"),
     )
-    column = pdk_pb2.CurrentLimits(temperature=Temperature(celsius=celsius))
+    column = pdk_pb2.CurrentLimits(temperature=_celsius(celsius))
     for limit in hottest.limits:
-        column.limits.add(
-            layer=limit.layer,
-            below=limit.below,
-            unidirectional_ma=share * limit.unidirectional_ma,
-            bidirectional_ma=share * limit.bidirectional_ma,
-        )
+        added = column.limits.add(layer=limit.layer, below=limit.below)
+        for figure in ("unidirectional", "bidirectional"):
+            if limit.HasField(figure):
+                given = getattr(limit, figure)
+                getattr(added, figure).CopyFrom(
+                    Quantity(
+                        value=share * quantity.value_in(given, given.unit),
+                        unit=given.unit,
+                    )
+                )
     return _estimate("estimated_column", [column])
+
+
+def _celsius(celsius: float) -> Quantity:
+    return Quantity(value=celsius, unit="degC")
 
 
 def estimated_plate() -> estimate_part_pb2.EstimatePart:
@@ -499,8 +508,12 @@ def estimated_plate() -> estimate_part_pb2.EstimatePart:
         "estimated_plate",
         [
             pdk_pb2.CurrentLimits(
-                temperature=Temperature(celsius=celsius),
-                limits=[pdk_pb2.CurrentLimit(layer="capm", unidirectional_ma=ma)],
+                temperature=_celsius(celsius),
+                limits=[
+                    pdk_pb2.CurrentLimit(
+                        layer="capm", unidirectional=Quantity(value=ma, unit="mA/um")
+                    )
+                ],
             )
             for celsius, ma in ((85, 1.0), (110, 0.8), (125, 0.6), (150, 0.4))
         ],

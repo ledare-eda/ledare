@@ -17,6 +17,7 @@ from python.runfiles import runfiles
 from ledare import parameters_pb2, units, units_pb2
 from ledare.circuit import circuit_pb2
 from ledare.pdk import pdk_pb2
+from ledare.quantity import quantity
 from ledare.schematic import parts
 
 # A length: a Length message, or an integer number of nanometers.
@@ -98,7 +99,7 @@ class DeviceClass:
     @property
     def nominal_supply(self) -> float:
         """The supply voltage the devices are rated for, in volts."""
-        return self.descriptor.nominal_supply.volts
+        return quantity.value_in(self.descriptor.nominal_supply, "V")
 
     @property
     def min_length_nm(self) -> int:

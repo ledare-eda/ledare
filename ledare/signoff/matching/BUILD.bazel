@@ -129,6 +129,7 @@ py_library(
         "//ledare/pdk:matching_estimates_listed",
         "//ledare/pdk:signoff",
         "//ledare/pdk:signoff_py_pb2",
+        "//ledare/quantity",
         "//ledare/schematic",
         "//ledare/signoff:passive_units",
         "//ledare/signoff/electromigration:network",

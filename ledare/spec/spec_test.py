@@ -176,9 +176,9 @@ class SupplyCapTest(unittest.TestCase):
         answer = descriptor.signoff.voltages
         answer.source = "Default supply rules"
         nmos = answer.limits.mosfets[0].nmos
-        nmos.gate_body.at_most.volts = 1.95
+        nmos.gate_body.at_most.CopyFrom(Quantity(value=1.95, unit="V"))
         nmos.gate_body.source = "Specific gate-body rule"
-        nmos.drain_source.at_most.volts = 4.0
+        nmos.drain_source.at_most.CopyFrom(Quantity(value=4.0, unit="V"))
         nmos.drain_source.source = "Looser drain rule"
         cap = supply_cap(pdk_lib.Pdk(descriptor), SUPPLY_CLASS)
         assert cap is not None

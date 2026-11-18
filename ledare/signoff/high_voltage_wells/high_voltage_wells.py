@@ -55,6 +55,7 @@ from ledare.layout.geometry import Rect, regions
 from ledare.layout.tech import Tech
 from ledare.pdk import figures, high_voltage_well_rule_pb2, signoff_pb2
 from ledare.pdk.pdk import Pdk
+from ledare.quantity import quantity
 from ledare.signoff import pool_measuring
 from ledare.signoff.electromigration.at import At
 from ledare.signoff.electromigration.simulation import (
@@ -262,7 +263,7 @@ def findings(
     (`holding.tolerance`), and whether `markers`, the marker's
     shapes, cover its wells. Raises HighVoltageWellsError for a net that a
     state or a period doesn't give."""
-    above = rule.above.volts
+    above = quantity.value_in(rule.above, "V")
     by_net: dict[str, list[Well]] = {}
     for well in found_wells:
         by_net.setdefault(well.net, []).append(well)

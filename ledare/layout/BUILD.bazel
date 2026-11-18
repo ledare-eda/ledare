@@ -382,6 +382,13 @@ rust_library(
         ":python_format_rust",
         "//ledare/pdk:figures_rust",
         "//ledare/pdk:pdk_rust_proto",
+        # The electromigration figures, quantities: `_core` links a copy of
+        # the crate `quantity`, as the rows' extension links copies of
+        # `_core`'s crates (decisions/pdks_and_tools.md, "Ledare's Rust
+        # reaches Python through PyO3 extensions, ...").
+        "//ledare/quantity:quantity_rust",
+        "//ledare/quantity:quantity_rust_proto",
+        "@crates//:buffa",
     ],
 )
 
@@ -400,10 +407,7 @@ rust_test(
         pdk.upper(): "$(rlocationpath //ledare/pdk:%s_descriptor_binpb)" % pdk
         for pdk in PDKS
     },
-    deps = [
-        "@crates//:buffa",
-        "@rules_rust//rust/runfiles",
-    ],
+    deps = ["@rules_rust//rust/runfiles"],
 )
 
 # Python's own formats and divisions, as Ledare's Rust writes the words
@@ -985,6 +989,7 @@ py_test(
         "//ledare/pdk:signoff_py_pb2",
         "//ledare/pdk:sky130A_model_bins",
         "//ledare/pdk:sky130A_signoff",
+        "//ledare/quantity",
         "//ledare/signoff:catalogue",
         "//tools/python:protobuf",
     ],
@@ -1290,6 +1295,7 @@ py_library(
         "//ledare/circuit:external_spice",
         "//ledare/layout/fill:fill_cells",
         "//ledare/pdk",
+        "//ledare/quantity",
         "@pypi//gdstk",
     ],
 )

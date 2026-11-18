@@ -68,7 +68,10 @@ resistor_currents {
   limits {
     kind: MODEL_VALIDITY
     # res_high_po: up to 500 uA per um of width.
-    resistors { device_class: "poly_high" at_most_ma_per_um: 0.5 }
+    resistors {
+      device_class: "poly_high"
+      at_most { value: 0.5 unit: "mA/um" }
+    }
   }
 }
 # The same sentence's "(preferred use <= 100 uA/um)", a guideline by its
@@ -85,7 +88,10 @@ preferred_resistor_currents {
   limits {
     kind: PREFERRED_USE
     # res_high_po: preferred use up to 100 uA per um of width.
-    resistors { device_class: "poly_high" at_most_ma_per_um: 0.1 }
+    resistors {
+      device_class: "poly_high"
+      at_most { value: 0.1 unit: "mA/um" }
+    }
   }
 }
 # SkyWater publishes no current limit for poly: its rules' one line on
@@ -118,9 +124,9 @@ narrow_poly {
 # (lrlc).
 poly_resistance {
   layer: "poly"
-  typical_ohms: 48.2
-  high_ohms: 55.8
-  low_ohms: 42.2
+  typical { value: 48.2 unit: "ohm" }
+  high { value: 55.8 unit: "ohm" }
+  low { value: 42.2 unit: "ohm" }
 }
 # The periphery rules' note on the high-voltage n-wells (table 66,
 # hvnwell; periphery.csv, lines 1240 to 1246), which no deck codes: "All
@@ -132,7 +138,7 @@ high_voltage_wells {
   source: "SkyWater's periphery rules, the note on hvnwell"
   limits {
     well: "nwell"
-    above { volts: 1.8 }
+    above { value: 1.8 unit: "V" }
     marker: "hvi"
     # The nominal supply: the note's 1.8 V names the core devices' domain
     # (it tags 1.8 V nets under hvi lv_net), whose wells the supplies'

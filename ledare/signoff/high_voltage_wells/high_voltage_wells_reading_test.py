@@ -7,8 +7,9 @@ from __future__ import annotations
 
 import unittest
 
-from ledare import listing, units_pb2
+from ledare import listing
 from ledare.pdk import high_voltage_well_rule_pb2
+from ledare.quantity.quantity import Quantity
 from ledare.signoff.high_voltage_wells import (
     high_voltage_wells_reading,
     high_voltage_wells_report_pb2,
@@ -30,7 +31,7 @@ def _report() -> high_voltage_wells_report_pb2.HighVoltageWellsReport:
         no_activity="biased at DC",
         rule=high_voltage_well_rule_pb2.HighVoltageWellRule(
             well="nwell",
-            above=units_pb2.Voltage(volts=1.8),
+            above=Quantity(value=1.8, unit="V"),
             marker="hvi",
             supply_scale=1.0,
         ),

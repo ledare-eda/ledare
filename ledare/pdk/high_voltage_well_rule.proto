@@ -15,7 +15,7 @@ syntax = "proto3";
 
 package ledare;
 
-import "ledare/units.proto";
+import "ledare/quantity/quantity.proto";
 
 // The rule: every shape of `well` whose net is above `above` at the
 // supply that `supply_scale` states is covered by `marker`'s shapes.
@@ -24,8 +24,8 @@ message HighVoltageWellRule {
   string well = 1;
   // The voltage that the rule names: a well's net's above it at
   // `supply_scale`, at its every corner, DC state and activity, needs the
-  // marker.
-  Voltage above = 2;
+  // marker: `{ value: 1.8 unit: "V" }`.
+  ledare.Quantity above = 2 [(ledare.dimension) = "V"];
   // The marker's layer, e.g. "hvi": where the descriptor's layout has no
   // such layer, no cell draws it, and every well above `above` falls short.
   string marker = 3;

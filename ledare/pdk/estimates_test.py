@@ -48,6 +48,7 @@ from ledare.pdk import signoff as signoff_lib
 from ledare.pdk.estimates_listing import ESTIMATES
 from ledare.pdk.mismatch_models import MismatchModelsError, class_cells, transform
 from ledare.pdk.models import model_files
+from ledare.quantity.quantity import value_in
 
 PDKS: list[str] = []
 
@@ -399,12 +400,12 @@ class EstimatesTest(unittest.TestCase):
                                 f.name == estimate.name
                                 and f.place[0]
                                 == check_estimates.column_figure(
-                                    column.temperature.celsius
+                                    value_in(column.temperature, "degC")
                                 )
                                 for f in together.fills
                             ),
                             f"{estimate.name}'s column at "
-                            f"{column.temperature.celsius:g} °C holds nothing",
+                            f"{value_in(column.temperature, 'degC'):g} °C holds nothing",
                         )
 
     def test_each_pdks_are_those_that_the_listing_gives_it(self) -> None:
@@ -540,7 +541,7 @@ class EstimatesTest(unittest.TestCase):
         for name in PDKS:
             hottest = max(
                 pdk_lib.load(name).descriptor.signoff.electromigration.limits.columns,
-                key=lambda column: column.temperature.celsius,
+                key=lambda column: value_in(column.temperature, "degC"),
             )
             own = {(limit.layer, limit.below): limit for limit in hottest.limits}
             for estimate in self.loaded(name):
@@ -549,28 +550,33 @@ class EstimatesTest(unittest.TestCase):
                 seen.add(estimate.name)
                 energy, exponent = _DERATED[estimate.name]
                 for column in estimate.signoff.electromigration.limits.columns:
-                    celsius = column.temperature.celsius
+                    celsius = value_in(column.temperature, "degC")
                     with self.subTest(pdk=name, estimate=estimate.name, at=celsius):
                         ratio = math.exp(
                             energy
                             / (exponent * _BOLTZMANN)
                             * (
                                 1 / (celsius + 273.15)
-                                - 1 / (hottest.temperature.celsius + 273.15)
+                                - 1 / (value_in(hottest.temperature, "degC") + 273.15)
                             )
                         )
                         derating = float(f"{ratio:.3g}")
                         given = {(l.layer, l.below): l for l in column.limits}
                         self.assertEqual(set(given), set(own))
                         for key, limit in given.items():
-                            for figure in (
-                                "unidirectional_ma",
-                                "bidirectional_ma",
-                                "rms_ma",
-                            ):
+                            for figure in ("unidirectional", "bidirectional", "rms"):
+                                theirs = own[key]
+                                self.assertEqual(
+                                    limit.HasField(figure),
+                                    theirs.HasField(figure),
+                                    f"{key[0]}'s {figure}",
+                                )
+                                if not theirs.HasField(figure):
+                                    continue
+                                unit = getattr(theirs, figure).unit
                                 self.assertAlmostEqual(
-                                    getattr(limit, figure),
-                                    derating * getattr(own[key], figure),
+                                    value_in(getattr(limit, figure), unit),
+                                    derating * value_in(getattr(theirs, figure), unit),
                                     places=9,
                                     msg=f"{key[0]}'s {figure}",
                                 )
@@ -591,12 +597,16 @@ class EstimatesTest(unittest.TestCase):
                     pdk_lib.load(
                         source
                     ).descriptor.signoff.electromigration.limits.columns,
-                    key=lambda column: column.temperature.celsius,
+                    key=lambda column: value_in(column.temperature, "degC"),
                 )
                 for column in estimate.signoff.electromigration.limits.columns:
-                    celsius = column.temperature.celsius
+                    celsius = value_in(column.temperature, "degC")
                     with self.subTest(pdk=name, estimate=estimate.name, at=celsius):
-                        cooler = [c for c in theirs if c.temperature.celsius >= celsius]
+                        cooler = [
+                            c
+                            for c in theirs
+                            if value_in(c.temperature, "degC") >= celsius
+                        ]
                         self.assertTrue(
                             cooler,
                             f"{source} gives no column at {celsius:g} °C or above",
@@ -607,13 +617,15 @@ class EstimatesTest(unittest.TestCase):
                             if l.layer == layer and l.below == below
                         ]
                         (given,) = column.limits
+                        unit = their.unidirectional.unit
                         self.assertEqual(
-                            given.unidirectional_ma, their.unidirectional_ma
+                            value_in(given.unidirectional, unit),
+                            value_in(their.unidirectional, unit),
                         )
                         # Nor a bidirectional figure, where the PDK gives
                         # none, as the check holds each direction to the
                         # steady limit there, which one would loosen.
-                        self.assertEqual(given.bidirectional_ma, 0)
+                        self.assertFalse(given.HasField("bidirectional"))
         self.assertEqual(seen, set(_ANOTHERS_LAYER))
 
     def test_a_columns_stretch_is_its_contacts(self) -> None:
@@ -668,7 +680,7 @@ class EstimatesTest(unittest.TestCase):
                 with self.subTest(pdk=name, estimate=estimate.name):
                     self.assertIn(form.cell.lower(), classes)
                     self.assertNotIn(form.cell.lower(), listed)
-                    self.assertGreater(form.coefficient_percent_um, 0)
+                    self.assertGreater(value_in(form.coefficient, "%*um"), 0)
                     self.assertTrue(form.parameter and form.parallel and form.area)
                     defined = 0
                     behaviour = model_cards.ngbehavior(descriptor.simulation.spiceinit)

@@ -1621,7 +1621,7 @@ counts the transistors whose nrd or nrs, as written, differs from the
 wide-contact reading alone, the distance to the nearest cut over the width, and
 marks the count on the netlist (`extracted_marks.ESTIMATED_SQUARES`), with the
 most that the estimate adds to a terminal beyond that reading at the models'
-rsh, which the PDK's descriptor gives (`Simulation.diffusion_ohms_per_square`)
+rsh, which the PDK's descriptor gives (`Simulation.diffusion_sheet_resistance`)
 and its conformance test holds against the models; the spec's sign-off line
 names them after layout ("The spec's line names what its results rest on ...").
 On today's layouts `contact_coverage` keeps each stretch under 0.305 µm, so the
@@ -2883,38 +2883,40 @@ them.** They are the figures of its answer to the electromigration hazard,
 every hazard of `Signoff`: ..."), not in `layout`, as no layout generator reads
 them, `ElectromigrationRules`: a column of limits per temperature that a source
 tabulates, each wire's average current per µm of drawn width and each cut's per
-cut, unidirectional and bidirectional; the wires and cuts that no source limits
-(`unlimited`, reported with their worst values); and every conductor's
-resistance per square and every cut's per cut, typical and at the extraction's
-high and low corners, a contact's by the conductor below it and, on diffusion or
-a tap, by its implant. An entry that names a conductor or an implant applies to
-it, one that leaves it empty to every other. A use's temperature takes the
-column of the coolest tabulated temperature at or above it, and one hotter than
-every column fails, never extrapolated (`Tech.limit_column`). gf180mcuD's are
-its design manual's tables 14.3 and 14.4 at 85, 110 and 125 °C, its `capm`
-unlimited and its MIM vias Via4's; the resistances, both PDKs', are their Magic
-tech files' (style ngspice), but for sky130A's MIM top plate, which the tech
-file gives none, and for which the descriptor takes RSCAPM, "MiM top plate sheet
-resistance", 5.8 Ω a square, 4.8 to 6.8, of SkyWater's device details
-(google/skywater-pdk, docs/rules/device-details/cap_mim/cap_mim-table0.rst), as
-its comment says; GF180MCU's low variants give every cut 0 Ω, no bound, so its
-cuts' low value is their typical; sky130A's limits are the next entry's. Where a
-source leaves out a column above its hottest, or a layer that it names
-`unlimited`, Ledare's estimates fill them (pdks_and_tools.md, "A check's figure
-that the PDK leaves out is filled from Ledare's estimate ..."), and the report
-names each limit that is an estimate's (`estimated`, each layer's `estimate`).
-Every descriptor gives limits, which tech_test.py requires, and the test fails,
-naming the PDK, on one that gives none, rather than reporting every block on it
-unchecked, a quiet default that the strict opt-out (below) exists to avoid.
-tech_test.py checks every descriptor for a limit of every wire and cut that
-isn't unlimited, in every column, each column's figures given alike by kind of
-layer, and a resistance of each, and pins the sources' figures. *Rejected:* the
-limits in `LayoutRules` (no layout code draws by them); one figure per limit
-derated by the manual's formula (it gives only thin metal's columns, and holds
-below 110 °C); reading Magic's tech file when the check runs (the test would
-need the PDK's files); borrowing a neighbouring layer's resistance for sky130A's
-plate (the foundry gives its own); a PDK without limits leaving its blocks
-unchecked (nothing at a target would say that the check is off).
+cut, unidirectional and bidirectional, in mA/µm and mA (pdks_and_tools.md, "A
+current limit's figures are of the dimension of its layer's kind, ..."); the
+wires and cuts that no source limits (`unlimited`, reported with their worst
+values); and every conductor's resistance per square and every cut's per cut,
+typical and at the extraction's high and low corners, a contact's by the
+conductor below it and, on diffusion or a tap, by its implant. An entry that
+names a conductor or an implant applies to it, one that leaves it empty to every
+other. A use's temperature takes the column of the coolest tabulated temperature
+at or above it, and one hotter than every column fails, never extrapolated
+(`Tech.limit_column`). gf180mcuD's are its design manual's tables 14.3 and 14.4
+at 85, 110 and 125 °C, its `capm` unlimited and its MIM vias Via4's; the
+resistances, both PDKs', are their Magic tech files' (style ngspice), but for
+sky130A's MIM top plate, which the tech file gives none, and for which the
+descriptor takes RSCAPM, "MiM top plate sheet resistance", 5.8 Ω a square, 4.8
+to 6.8, of SkyWater's device details (google/skywater-pdk,
+docs/rules/device-details/cap_mim/cap_mim-table0.rst), as its comment says;
+GF180MCU's low variants give every cut 0 Ω, no bound, so its cuts' low value is
+their typical; sky130A's limits are the next entry's. Where a source leaves out
+a column above its hottest, or a layer that it names `unlimited`, Ledare's
+estimates fill them (pdks_and_tools.md, "A check's figure that the PDK leaves
+out is filled from Ledare's estimate ..."), and the report names each limit that
+is an estimate's (`estimated`, each layer's `estimate`). Every descriptor gives
+limits, which tech_test.py requires, and the test fails, naming the PDK, on one
+that gives none, rather than reporting every block on it unchecked, a quiet
+default that the strict opt-out (below) exists to avoid. tech_test.py checks
+every descriptor for a limit of every wire and cut that isn't unlimited, in
+every column, each column's figures given alike by kind of layer, and a
+resistance of each, and pins the sources' figures. *Rejected:* the limits in
+`LayoutRules` (no layout code draws by them); one figure per limit derated by
+the manual's formula (it gives only thin metal's columns, and holds below 110
+°C); reading Magic's tech file when the check runs (the test would need the
+PDK's files); borrowing a neighbouring layer's resistance for sky130A's plate
+(the foundry gives its own); a PDK without limits leaving its blocks unchecked
+(nothing at a target would say that the check is off).
 
 **SKY130's limits are its standard cells' tech LEF's, read per cut, at 90 °C;
 above it, and of its licon, they are Ledare's rough estimates (decided by the
@@ -2926,26 +2928,26 @@ as the file's comments read it ("mA per via") and GF180MCU's standard cells' LEF
 writes its manual's figure per via, though the LEF format reads a cut's per µm²
 of its area, which would let a `via1` carry a sixtieth of what a least-width
 `met1` may. Its one column, 90 °C, covers no hotter use; it gives no
-bidirectional figure (0); `li`, its contacts and `capm` are unlimited; and the
-MIM vias have via3's figure, as they are drawn on its layer. sky130A's estimates
-(sky130A_estimates.txtpb) add a column at 125 °C, each figure of the 90 °C one
-times 0.374, the ratio between the two temperatures of GF180MCU's derating of
-its own limits (drm_14_2: "I = I0 [e^{Ea/k(1/T-1/T0)}]^{1/n}", Ea "an assumed
-value of 0.7eV", n = 2, "below 110 deg C"), used beyond the range that its
-manual gives it (`estimated_electromigration_at_125c`), which the pool's
-planning reads; and licon's figure, GF180MCU's COMP contact per contact at its
-coolest column at or above each of sky130A's, 0.28 mA at 90 °C and 0.18 mA at
-125 °C (`estimated_licon_electromigration`), for every licon, on diffusion, a
-tap or poly, as decision 9 takes it; GF180MCU holds its contact on poly lower,
-0.21 mA at 110 °C and 0.14 mA at 125 °C, against which the resistor-load
-preamplifier's heads' contacts, 0.135 mA at its use's 90 °C, would be at 0.64
-(the coordinator's call on !345 records it, and takes decision 9 as written).
-Neither gives a bidirectional figure, which would loosen the check's reading of
-each direction against the steady limit. `li` and `capm` stay unlimited: no
-source found gives either a figure. The uses on sky130A state 90 °C, but for the
-inverter's, which states 125 °C, so that one block exercises the column
-(specs.md, "A use states where its chip runs for its lifetime, ..."). *Rejected*
-(proposals/done/electromigration.md, decision 3, and
+bidirectional figure (none set); `li`, its contacts and `capm` are unlimited;
+and the MIM vias have via3's figure, as they are drawn on its layer. sky130A's
+estimates (sky130A_estimates.txtpb) add a column at 125 °C, each figure of the
+90 °C one times 0.374, the ratio between the two temperatures of GF180MCU's
+derating of its own limits (drm_14_2: "I = I0 [e^{Ea/k(1/T-1/T0)}]^{1/n}", Ea
+"an assumed value of 0.7eV", n = 2, "below 110 deg C"), used beyond the range
+that its manual gives it (`estimated_electromigration_at_125c`), which the
+pool's planning reads; and licon's figure, GF180MCU's COMP contact per contact
+at its coolest column at or above each of sky130A's, 0.28 mA at 90 °C and 0.18
+mA at 125 °C (`estimated_licon_electromigration`), for every licon, on
+diffusion, a tap or poly, as decision 9 takes it; GF180MCU holds its contact on
+poly lower, 0.21 mA at 110 °C and 0.14 mA at 125 °C, against which the
+resistor-load preamplifier's heads' contacts, 0.135 mA at its use's 90 °C, would
+be at 0.64 (the coordinator's call on !345 records it, and takes decision 9 as
+written). Neither gives a bidirectional figure, which would loosen the check's
+reading of each direction against the steady limit. `li` and `capm` stay
+unlimited: no source found gives either a figure. The uses on sky130A state 90
+°C, but for the inverter's, which states 125 °C, so that one block exercises the
+column (specs.md, "A use states where its chip runs for its lifetime, ...").
+*Rejected* (proposals/done/electromigration.md, decision 3, and
 proposals/done/estimates.md, decision 9): IHP's limits at 105 °C (another
 process's figures, at a cooler temperature than the column's); Shine and
 d'Heurle's 0.6 eV for Al and Al-Cu in GF180MCU's formula (a derating of 0.43,

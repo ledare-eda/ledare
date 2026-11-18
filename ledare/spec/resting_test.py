@@ -14,6 +14,7 @@ from ledare.circuit import circuit_pb2
 from ledare.layout import extracted_marks as marks
 from ledare.pdk import estimate_part_pb2
 from ledare.pdk import pdk as pdk_lib
+from ledare.quantity.quantity import Quantity
 from ledare.schematic.schematic import Block, Netlist, ground, inout
 from ledare.spec import runner, spec_report_pb2
 from ledare.spec import spec as spec_lib
@@ -65,10 +66,11 @@ _STRESS = estimate_part_pb2.EstimatePart(
             estimate_part_pb2.ClassStress(
                 device_class="core",
                 polarity="nmos",
-                kvth0_v_m=9.8e-9,
-                ku0_m=-2.7e-8,
-                wkvth0_m=2e-7,
-                reference_m=4.4e-7,
+                kvth0=Quantity(value=9.8e-9, unit="V*m"),
+                ku0=Quantity(value=-2.7e-8, unit="m"),
+                wkvth0=Quantity(value=2e-7, unit="m"),
+                wku0=Quantity(value=0, unit="m"),
+                reference=Quantity(value=4.4e-7, unit="m"),
             )
         ]
     ),

@@ -89,6 +89,73 @@ class BinaryProtoTest(unittest.TestCase):
             "simulate read: answer it in toy.txtpb\n",
         )
 
+    def test_a_figure_is_a_whole_quantity_of_its_fields_dimension(self) -> None:
+        """A figure without its value or its unit, or in a unit of another
+        dimension than its field's, fails the compile, naming the file and
+        the field's path, before any program reads it; one in another unit
+        of its dimension compiles as it is stated."""
+        supply = 'device_classes {\n  name: "core"\n  nominal_supply { %s }\n}\n'
+        status, written, printed = self.compile(supply % 'value: 1800 unit: "mV"')
+        self.assertEqual((status, printed), (0, ""))
+        expected = pdk_pb2.Pdk()
+        core = expected.device_classes.add(name="core")
+        core.nominal_supply.value, core.nominal_supply.unit = 1800, "mV"
+        self.assertEqual(written, expected.SerializeToString(deterministic=True))
+        for stated, wrong in (
+            ("value: 1.8", "is a quantity without its unit"),
+            ('unit: "V"', "is a quantity without its value"),
+            ('value: 1.8 unit: "A"', '"A" is no unit of dimension "V"'),
+        ):
+            with self.subTest(stated):
+                status, written, printed = self.compile(supply % stated)
+                self.assertEqual(status, 1)
+                self.assertIsNone(written)
+                self.assertTrue(
+                    printed.startswith(f"{_SOURCE}: device_classes[0].nominal_supply"),
+                    printed,
+                )
+                self.assertIn(wrong, printed)
+
+    def test_a_sign_off_files_figures_are_checked_too(self) -> None:
+        signoff = "ledare/pdk/toy_signoff.txtpb"
+        status, written, printed = self.compile(
+            "resistor_currents {\n  limits {\n    resistors {\n"
+            '      device_class: "poly"\n'
+            '      at_most { value: 1 unit: "mA" }\n'
+            "    }\n  }\n}\n",
+            "ledare.pdk.signoff_pb2.Signoff",
+            signoff,
+        )
+        self.assertEqual(status, 1)
+        self.assertIsNone(written)
+        self.assertTrue(
+            printed.startswith(
+                f"{signoff}: resistor_currents.limits.resistors[0].at_most: "
+            ),
+            printed,
+        )
+        self.assertIn('"mA" is no unit of dimension "A/m"', printed)
+
+    def test_an_answer_without_a_figure_it_requires_fails(self) -> None:
+        """The high-voltage wells' limits without the voltage that they
+        name fail the compile, rather than the check once it measures."""
+        signoff = "ledare/pdk/toy_signoff.txtpb"
+        rule = 'high_voltage_wells {\n  limits { well: "nwell" %s}\n}\n'
+        status, written, printed = self.compile(
+            rule % "", "ledare.pdk.signoff_pb2.Signoff", signoff
+        )
+        self.assertEqual(status, 1)
+        self.assertIsNone(written)
+        self.assertEqual(
+            printed, f"{signoff}: high_voltage_wells.limits.above is required\n"
+        )
+        status, _, printed = self.compile(
+            rule % 'above { value: 1.8 unit: "V" } ',
+            "ledare.pdk.signoff_pb2.Signoff",
+            signoff,
+        )
+        self.assertEqual((status, printed), (0, ""))
+
 
 class SplitTest(unittest.TestCase):
     """A PDK's estimates, a binary each (`--split`)."""
@@ -160,6 +227,23 @@ class SplitTest(unittest.TestCase):
             printed,
             "ledare/pdk/toy_estimates.txtpb:3:1: estimated_a, a second time\n",
         )
+
+    def test_an_estimates_figures_are_checked_before_it_is_split(self) -> None:
+        """No part is written of a file whose figure isn't a whole quantity
+        of its field's dimension."""
+        text = (
+            'estimates {\n  name: "estimated_a"\n'
+            '  mismatch { cell: "r" coefficient { value: 1.0 unit: "V" } }\n}\n'
+        )
+        status, written, checked, printed = self.compile(text, ["estimated_a"])
+        self.assertEqual((status, written, checked), (1, {}, False))
+        self.assertTrue(
+            printed.startswith(
+                "ledare/pdk/toy_estimates.txtpb: estimates[0].mismatch.coefficient: "
+            ),
+            printed,
+        )
+        self.assertIn('is no unit of dimension "%*um"', printed)
 
 
 if __name__ == "__main__":

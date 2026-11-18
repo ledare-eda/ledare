@@ -86,6 +86,7 @@ from typing import assert_never
 
 from ledare.circuit import devices
 from ledare.pdk import estimate_part_pb2, model_cards, pdk_pb2
+from ledare.quantity import quantity
 
 _AGAUSS = re.compile(r"agauss\s*\(", re.IGNORECASE)
 # The functions of ngspice's expressions that draw random numbers.
@@ -119,13 +120,18 @@ class Added:
         """`added`, the mismatch of `cell`, its coefficient in % um taken to
         the netlists' unit."""
         names = (added.parameter, added.area, added.parallel)
-        if not all(names) or added.coefficient_percent_um <= 0 or length_unit_m <= 0:
+        coefficient = (
+            quantity.value_in(added.coefficient, "%*um")
+            if added.HasField("coefficient")
+            else 0.0
+        )
+        if not all(names) or coefficient <= 0 or length_unit_m <= 0:
             raise MismatchModelsError(
                 f"{cell}'s added mismatch needs its parameter, area and parallel "
                 "count named, a positive coefficient, and the netlists' unit of "
                 "length"
             )
-        scale = added.coefficient_percent_um / 100 * 1e-6 / length_unit_m
+        scale = coefficient / 100 * 1e-6 / length_unit_m
         return Added(added.parameter, (added.area,), added.parallel, scale)
 
     @staticmethod
@@ -166,11 +172,16 @@ class Restored:
         """`restored`, the mismatch of `cell`, in netlists whose unit of
         length is `length_unit_m`."""
         names = (restored.parameter, restored.parallel)
+        pair_um = (
+            quantity.value_in(restored.pair_coefficient, "um")
+            if restored.HasField("pair_coefficient")
+            else 0.0
+        )
         if (
             not all(names)
             or not restored.area
             or not all(restored.area)
-            or restored.pair_coefficient_um <= 0
+            or pair_um <= 0
             or length_unit_m <= 0
         ):
             raise MismatchModelsError(
@@ -182,7 +193,7 @@ class Restored:
             restored.parameter,
             tuple(restored.area),
             restored.parallel,
-            restored.pair_coefficient_um,
+            pair_um,
             1e-6 / length_unit_m,
         )
 

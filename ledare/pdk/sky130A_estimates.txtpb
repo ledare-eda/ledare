@@ -101,13 +101,13 @@ estimates {
       limits {
         mosfets {
           device_class: "core"
-          nmos { gate_body { at_most { volts: 1.95 } } }
-          pmos { gate_body { at_most { volts: 1.95 } } }
+          nmos { gate_body { at_most { value: 1.95 unit: "V" } } }
+          pmos { gate_body { at_most { value: 1.95 unit: "V" } } }
         }
         mosfets {
           device_class: "thick_oxide"
-          nmos { gate_body { at_most { volts: 5.5 } } }
-          pmos { gate_body { at_most { volts: 5.5 } } }
+          nmos { gate_body { at_most { value: 5.5 unit: "V" } } }
+          pmos { gate_body { at_most { value: 5.5 unit: "V" } } }
         }
       }
     }
@@ -170,7 +170,7 @@ estimates {
   signoff {
     poly_currents {
       source: "GF180MCU design manual, 7.7 (PL.10)"
-      limits { figure { at_most_ma_per_um: 1 } }
+      limits { figure { at_most { value: 1 unit: "mA/um" } } }
     }
   }
 }
@@ -236,7 +236,7 @@ estimates {
               "whose DC drop between its ends is 1 mV or more is critical"
   spread: "a rule of thumb, of no measurement, as on gf180mcuD: 0.1 to 1 mV by "
           "a pair's size; 1 mV, its upper end, flags the fewest runs"
-  signoff { narrow_poly { limits { drop { drop_mv: 1 } } } }
+  signoff { narrow_poly { limits { drop { drop { value: 1 unit: "mV" } } } } }
 }
 
 # The electromigration limits at 125 C, which the pool's planning reads
@@ -269,19 +269,57 @@ estimates {
     electromigration {
       limits {
         columns {
-          temperature { celsius: 125 }
+          temperature { value: 125 unit: "degC" }
           # 0.374 of each figure of the 90 C column, the steady and the RMS.
-          limits { layer: "m1" unidirectional_ma: 1.0472 rms_ma: 2.2814 }
-          limits { layer: "m2" unidirectional_ma: 1.0472 rms_ma: 2.2814 }
-          limits { layer: "m3" unidirectional_ma: 2.5432 rms_ma: 5.5726 }
-          limits { layer: "m4" unidirectional_ma: 2.5432 rms_ma: 5.5726 }
-          limits { layer: "m5" unidirectional_ma: 3.80358 rms_ma: 8.35516 }
-          limits { layer: "mcon" unidirectional_ma: 0.13464 }
-          limits { layer: "via1" unidirectional_ma: 0.10846 }
-          limits { layer: "via2" unidirectional_ma: 0.17952 }
-          limits { layer: "via3" unidirectional_ma: 0.17952 }
-          limits { layer: "via4" unidirectional_ma: 0.93126 }
-          limits { layer: "capm_via" unidirectional_ma: 0.17952 }
+          limits {
+            layer: "m1"
+            unidirectional { value: 1.0472 unit: "mA/um" }
+            rms { value: 2.2814 unit: "mA/um" }
+          }
+          limits {
+            layer: "m2"
+            unidirectional { value: 1.0472 unit: "mA/um" }
+            rms { value: 2.2814 unit: "mA/um" }
+          }
+          limits {
+            layer: "m3"
+            unidirectional { value: 2.5432 unit: "mA/um" }
+            rms { value: 5.5726 unit: "mA/um" }
+          }
+          limits {
+            layer: "m4"
+            unidirectional { value: 2.5432 unit: "mA/um" }
+            rms { value: 5.5726 unit: "mA/um" }
+          }
+          limits {
+            layer: "m5"
+            unidirectional { value: 3.80358 unit: "mA/um" }
+            rms { value: 8.35516 unit: "mA/um" }
+          }
+          limits {
+            layer: "mcon"
+            unidirectional { value: 0.13464 unit: "mA" }
+          }
+          limits {
+            layer: "via1"
+            unidirectional { value: 0.10846 unit: "mA" }
+          }
+          limits {
+            layer: "via2"
+            unidirectional { value: 0.17952 unit: "mA" }
+          }
+          limits {
+            layer: "via3"
+            unidirectional { value: 0.17952 unit: "mA" }
+          }
+          limits {
+            layer: "via4"
+            unidirectional { value: 0.93126 unit: "mA" }
+          }
+          limits {
+            layer: "capm_via"
+            unidirectional { value: 0.17952 unit: "mA" }
+          }
         }
       }
     }
@@ -314,13 +352,19 @@ estimates {
     electromigration {
       limits {
         columns {
-          temperature { celsius: 90 }
+          temperature { value: 90 unit: "degC" }
           # GF180MCU's 110 C.
-          limits { layer: "contact" unidirectional_ma: 0.28 }
+          limits {
+            layer: "contact"
+            unidirectional { value: 0.28 unit: "mA" }
+          }
         }
         columns {
-          temperature { celsius: 125 }
-          limits { layer: "contact" unidirectional_ma: 0.18 }
+          temperature { value: 125 unit: "degC" }
+          limits {
+            layer: "contact"
+            unidirectional { value: 0.18 unit: "mA" }
+          }
         }
       }
     }
@@ -366,7 +410,7 @@ estimates {
     mos_capacitor_area {
       source: "GF180MCU design manual, 5.3 item 5"
       guideline: true
-      limits { at_most_um2: 10000 }
+      limits { at_most { value: 10000 unit: "um^2" } }
     }
   }
 }
@@ -442,7 +486,9 @@ estimates {
               "or more"
   spread: "a convention of threshold extraction, not of hot carriers, as on "
           "gf180mcuD: 10 nA a square is also used"
-  signoff { hot_carriers { limits { current { na_per_square: 100 } } } }
+  signoff {
+    hot_carriers { limits { current { per_square { value: 100 unit: "nA" } } } }
+  }
 }
 
 # The devices whose gates a net that a block states speed-critical drives,

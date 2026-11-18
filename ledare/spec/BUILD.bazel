@@ -146,6 +146,7 @@ py_library(
         "//ledare/pdk:estimates",
         "//ledare/pdk:mismatch_estimates",
         "//ledare/pdk:stress_estimates",
+        "//ledare/quantity",
         "//ledare/schematic",
         "//ledare/signoff/lvs:lvs_report_py_pb2",
         "//ledare/sim:netlister",
@@ -452,6 +453,7 @@ py_test(
         "//ledare/pdk:estimate_part_py_pb2",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:sky130A_descriptor",
+        "//ledare/quantity",
         "//ledare/schematic",
     ],
 )

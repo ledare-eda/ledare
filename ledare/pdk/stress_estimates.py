@@ -20,6 +20,7 @@ from python.runfiles import runfiles
 from ledare.pdk import estimate_part_pb2, estimates
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk.stress_estimates_listing import ESTIMATES
+from ledare.quantity import quantity
 from ledare.sim import stress
 from ledare.sim.gradient import Polarity
 
@@ -55,11 +56,11 @@ def cells(
             found[cell] = (
                 polarity,
                 stress.Coefficients(
-                    kvth0=entry.kvth0_v_m,
-                    ku0=entry.ku0_m,
-                    wkvth0=entry.wkvth0_m,
-                    wku0=entry.wku0_m,
-                    reference=entry.reference_m,
+                    kvth0=quantity.value_in(entry.kvth0, "V*m"),
+                    ku0=quantity.value_in(entry.ku0, "m"),
+                    wkvth0=quantity.value_in(entry.wkvth0, "m"),
+                    wku0=quantity.value_in(entry.wku0, "m"),
+                    reference=quantity.value_in(entry.reference, "m"),
                 ),
             )
     return found

@@ -1,10 +1,10 @@
 //! That pdk_rust_proto decodes each PDK's descriptor, `<pdk>.binpb`, which
-//! Python encoded in the build, with the types of units.proto from
-//! units_rust_proto, and encodes it back to the same bytes.
+//! Python encoded in the build, with quantity.proto's `Quantity` from
+//! quantity_rust_proto, and encodes it back to the same bytes.
 
 use buffa::Message;
 use pdk_rust_proto::ledare::Pdk;
-use units_rust_proto::ledare::Voltage;
+use quantity_rust_proto::ledare::Quantity;
 
 /// Each PDK's name and its descriptor's bytes.
 const DESCRIPTORS: [(&str, &[u8]); 2] = [
@@ -27,12 +27,14 @@ fn decodes_each_descriptor() {
             .iter()
             .find(|class| class.name == "core")
             .unwrap_or_else(|| panic!("{name} has no core devices"));
-        // A field of units.proto's type, which units_rust_proto holds.
-        let supply: &Voltage = core
+        // A field of quantity.proto's type, which quantity_rust_proto
+        // holds, read through the crate `quantity`.
+        let supply: &Quantity = core
             .nominal_supply
             .as_option()
             .unwrap_or_else(|| panic!("{name}'s core devices have no supply"));
-        assert!(supply.volts.is_some_and(|volts| volts > 0.0), "{name}");
+        let volts = quantity::value_in(supply, "V").expect("a supply in volts");
+        assert!(volts > 0.0, "{name}");
     }
 }
 

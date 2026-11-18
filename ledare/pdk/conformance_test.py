@@ -77,6 +77,7 @@ from ledare.pdk import (
     stress_estimates,
 )
 from ledare.pdk import pdk as pdk_lib
+from ledare.quantity.quantity import value_in
 from ledare.schematic import parts
 from ledare.schematic.parts import DevicePart, Part
 from ledare.schematic.schematic import Block, Netlist, ground, inout
@@ -692,13 +693,15 @@ class ConformanceTest(unittest.TestCase):
         for name in resistors:
             d = self.pdk.resistor_class(name).descriptor
             width = d.fixed_width_nm or d.min_width_nm
-            estimate_r = (
-                d.sheet_resistance.ohms * 10_000 / width + d.end_resistance.ohms
-            )
+            estimate_r = value_in(
+                d.sheet_resistance, "ohm"
+            ) * 10_000 / width + value_in(d.end_resistance, "ohm")
             with self.subTest(resistor=name):
                 self.assertAlmostEqual(typical_r[name] / estimate_r, 1, delta=0.1)
         estimate_c = (
-            capacitor_class.descriptor.density_ff_per_um2 * (side / 1000) ** 2 * 1e-15
+            value_in(capacitor_class.descriptor.density, "fF/um^2")
+            * (side / 1000) ** 2
+            * 1e-15
         )
         self.assertAlmostEqual(typical_c / estimate_c, 1, delta=0.1)
 
@@ -997,14 +1000,17 @@ class ConformanceTest(unittest.TestCase):
         # puts back, or that Ledare estimates.
         units_of: dict[str, tuple[float, str]] = {
             c.cell: (
-                c.restored.pair_coefficient_um * 100 / math.sqrt(2),
+                value_in(c.restored.pair_coefficient, "um") * 100 / math.sqrt(2),
                 c.restored.parameter,
             )
             for c in cells
             if c.HasField("restored")
         }
         units_of |= {
-            e.mismatch.cell: (e.mismatch.coefficient_percent_um, e.mismatch.parameter)
+            e.mismatch.cell: (
+                value_in(e.mismatch.coefficient, "%*um"),
+                e.mismatch.parameter,
+            )
             for e in mismatch_estimates.load(self.pdk)
         }
         dealt_resistors = list(_dealt_resistors(self.pdk))
@@ -1039,7 +1045,7 @@ class ConformanceTest(unittest.TestCase):
                     # `_pair_and_passives`'s capacitor is the class's least,
                     # min_width_nm square.
                     side_um = capacitor.min_width_nm / 1000
-                    expected = added[capacitor.cell].coefficient_percent_um / 100
+                    expected = value_in(added[capacitor.cell].coefficient, "%*um") / 100
                     expected /= side_um
                     self.assertEqual(statistics.stdev(drawn), 0)
                     assert_sigma(_relative_spread(dealt), expected)
@@ -1064,8 +1070,9 @@ class ConformanceTest(unittest.TestCase):
                     # unit's taken for a pair's or the other way round.
                     width_um = resistor.min_width_nm / 1000
                     length_um = units.length_nm(_RESISTOR_LENGTH) / 1000
-                    body = resistor.sheet_resistance.ohms * length_um / width_um
-                    share = body / (body + resistor.end_resistance.ohms)
+                    sheet = value_in(resistor.sheet_resistance, "ohm")
+                    body = sheet * length_um / width_um
+                    share = body / (body + value_in(resistor.end_resistance, "ohm"))
                     expected = coefficient / 100 / math.sqrt(width_um * length_um)
                     one = slope(name, parameter)
                     self.assertAlmostEqual(one / (expected * share), 1, delta=0.05)
@@ -1319,7 +1326,7 @@ class ConformanceTest(unittest.TestCase):
         source and its drain 1 mV from it, with 1000 squares on its source
         against none: the resistance that they add, 1 mV over each current,
         the one less the other, is the descriptor's rsh
-        (`Simulation.diffusion_ohms_per_square`) a square, within 2 %, of
+        (`Simulation.diffusion_sheet_resistance`) a square, within 2 %, of
         the NMOS and the PMOS, by which the extraction says what Ledare's
         estimate of the squares adds to a terminal."""
         condition = _nominal(self.pdk)
@@ -1338,7 +1345,7 @@ class ConformanceTest(unittest.TestCase):
             cases,
         )
         currents = dict(zip(cases, found))
-        rsh = self.pdk.descriptor.simulation.diffusion_ohms_per_square
+        rsh = value_in(self.pdk.descriptor.simulation.diffusion_sheet_resistance, "ohm")
         self.assertGreater(rsh, 0)
         for polarity, cell, _ in cases[::2]:
             with self.subTest(cell=cell):

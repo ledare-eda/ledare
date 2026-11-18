@@ -43,6 +43,7 @@ from ledare.pdk import (
     stress_models,
 )
 from ledare.pdk import pdk as pdk_lib
+from ledare.quantity.quantity import value_in
 from ledare.schematic import parts
 from ledare.schematic.schematic import Block, Netlist, ground
 from ledare.sim import stress
@@ -263,10 +264,10 @@ class StressBsim4Test(unittest.TestCase):
                 if c.device_class == "core" and c.polarity == polarity
             ]
             coefficients = stress.Coefficients(
-                kvth0=entry.kvth0_v_m,
-                ku0=entry.ku0_m,
-                wkvth0=entry.wkvth0_m,
-                wku0=entry.wku0_m,
+                kvth0=value_in(entry.kvth0, "V*m"),
+                ku0=value_in(entry.ku0, "m"),
+                wkvth0=value_in(entry.wkvth0, "m"),
+                wku0=value_in(entry.wku0, "m"),
                 reference=_REFERENCE_NM * 1e-9,
             )
             cell = getattr(native.device_class("core").descriptor, polarity).cell

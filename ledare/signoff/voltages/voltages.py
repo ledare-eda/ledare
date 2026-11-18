@@ -70,7 +70,6 @@ from typing import Any, NamedTuple, assert_never
 import numpy as np
 import numpy.typing as npt
 
-from ledare import units_pb2
 from ledare.circuit import circuit_pb2
 from ledare.circuit import devices as circuit_devices
 from ledare.circuit import intents as circuit_intents
@@ -78,6 +77,7 @@ from ledare.layout.tech import Tech
 from ledare.pdk import check_estimates, pdk_pb2
 from ledare.pdk.figures import required
 from ledare.pdk.pdk import Pdk
+from ledare.quantity.quantity import Quantity, value_in
 from ledare.schematic.schematic import Block
 from ledare.signoff import holding, items, pool_measuring
 from ledare.signoff.electromigration.at import At
@@ -605,7 +605,7 @@ def held(
         raise VoltagesError(f"the descriptor gives no figure of {what}, nor why")
     if origin := figure.source or source:
         found.sources.append(origin)
-    holds = holding.held(found.volts, figure.at_most.volts, beyond_v)
+    holds = holding.held(found.volts, value_in(figure.at_most, "V"), beyond_v)
     found.beyond_v = beyond_v
     found.limit_v = holds.limit
     found.ratio = holds.ratio
@@ -663,7 +663,11 @@ def supply_findings(
                 quantity=SUPPLY,
                 volts=supply_v,
             )
-            given = [(q, f.at_most.volts) for q, f in bounded if f.HasField("at_most")]
+            given = [
+                (q, value_in(f.at_most, "V"))
+                for q, f in bounded
+                if f.HasField("at_most")
+            ]
             if not given:
                 reasons = sorted({f.unchecked.reason for _, f in bounded})
                 finding.unchecked = "; ".join(reasons)
@@ -676,7 +680,7 @@ def supply_findings(
                 # bounds the differences of the states' nodes.
                 held(
                     finding,
-                    pdk_pb2.VoltageFigure(at_most=units_pb2.Voltage(volts=least)),
+                    pdk_pb2.VoltageFigure(at_most=Quantity(value=least, unit="V")),
                     f"class {name}",
                     supply_v - tolerance(STATIC_RELTOL, VOLTS, supply_v, 0.0),
                 )
@@ -685,7 +689,7 @@ def supply_findings(
                         f.source or source
                         for _, f in bounded
                         if f.HasField("at_most")
-                        and f.at_most.volts == least
+                        and value_in(f.at_most, "V") == least
                         and (f.source or source)
                     )
                 )
@@ -759,7 +763,7 @@ def _findings(
                 if timed and figure.HasField("at_most"):
                     seconds = time_past(
                         reading.times,
-                        series - within[quantity] - figure.at_most.volts,
+                        series - within[quantity] - value_in(figure.at_most, "V"),
                     )
                     fraction = seconds / float(reading.times[-1] - reading.times[0])
                     if quantity not in past or fraction > past[quantity][0]:

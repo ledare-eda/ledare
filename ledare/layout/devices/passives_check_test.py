@@ -24,6 +24,7 @@ from ledare.layout.layout import Cell, Devices, Layout, Rect, layout
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import pdk_pb2
+from ledare.quantity.quantity import value_in
 from ledare.schematic.schematic import Block, Netlist, generator, ground, inout
 from ledare.signoff.drc import drc_check
 from ledare.signoff.lvs import lvs_check
@@ -665,7 +666,7 @@ class PassivesCheckTest(unittest.TestCase):
         """A head's share of the model's end resistance, which is both
         ends'."""
         descriptor = self.pdk.resistor_class(resistor_class).descriptor
-        return descriptor.end_resistance.ohms / 2
+        return value_in(descriptor.end_resistance, "ohm") / 2
 
     def _head_bound(self, resistor_class: str = "poly_high") -> float:
         """What separates an end whose head is left to its model from one

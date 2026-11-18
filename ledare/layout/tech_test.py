@@ -22,6 +22,7 @@ from ledare.layout.tech import (
 from ledare.pdk import model_bins, model_bins_pb2, pdk_pb2, signoff_pb2
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import signoff as signoff_lib
+from ledare.quantity.quantity import value_in
 from ledare.signoff import catalogue
 
 # Every PDK descriptor in ledare/pdk.
@@ -114,21 +115,51 @@ signoff {
     source: "a test's"
     limits {
       columns {
-        temperature { celsius: 100 }
-        limits { layer: "m1" unidirectional_ma: 1 bidirectional_ma: 1.5 }
-        limits { layer: "contact" below: "poly" unidirectional_ma: 0.1 }
-        limits { layer: "contact" unidirectional_ma: 0.2 }
-        limits { layer: "contact" unidirectional_ma: 0.3 }
+        temperature { value: 100 unit: "degC" }
+        limits {
+          layer: "m1"
+          unidirectional { value: 1 unit: "mA/um" }
+          bidirectional { value: 1.5 unit: "mA/um" }
+        }
+        limits {
+          layer: "contact"
+          below: "poly"
+          unidirectional { value: 0.1 unit: "mA" }
+        }
+        limits { layer: "contact" unidirectional { value: 0.2 unit: "mA" } }
+        limits { layer: "contact" unidirectional { value: 0.3 unit: "mA" } }
       }
       columns {
-        temperature { celsius: 50 }
-        limits { layer: "m1" unidirectional_ma: 2 bidirectional_ma: 3 }
+        temperature { value: 50 unit: "degC" }
+        limits {
+          layer: "m1"
+          unidirectional { value: 2 unit: "mA/um" }
+          bidirectional { value: 3 unit: "mA/um" }
+        }
       }
       unlimited: "m2"
-      resistances { layer: "m1" typical_ohms: 0.1 high_ohms: 0.2 low_ohms: 0.05 }
-      resistances { layer: "contact" implant: "nplus" typical_ohms: 5 }
-      resistances { layer: "contact" below: "diff" implant: "nplus" typical_ohms: 6 }
-      resistances { layer: "contact" below: "poly" typical_ohms: 7 }
+      resistances {
+        layer: "m1"
+        typical { value: 0.1 unit: "ohm" }
+        high { value: 0.2 unit: "ohm" }
+        low { value: 0.05 unit: "ohm" }
+      }
+      resistances {
+        layer: "contact"
+        implant: "nplus"
+        typical { value: 5 unit: "ohm" }
+      }
+      resistances {
+        layer: "contact"
+        below: "diff"
+        implant: "nplus"
+        typical { value: 6 unit: "ohm" }
+      }
+      resistances {
+        layer: "contact"
+        below: "poly"
+        typical { value: 7 unit: "ohm" }
+      }
     }
   }
 }
@@ -376,7 +407,7 @@ class PdkTest(unittest.TestCase):
         self.assertEqual(limit("m1", 111), 0.67)
         self.assertEqual(limit("m1", 100), 1.0)
         self.assertEqual(limit("m1", 27), 2.09)
-        self.assertEqual(gf180.limit_column(-40).temperature.celsius, 85)
+        self.assertEqual(value_in(gf180.limit_column(-40).temperature, "degC"), 85)
         with self.assertRaisesRegex(
             TechError,
             "no source covers gf180mcuD at 130 °C: its electromigration limits "
@@ -1128,14 +1159,15 @@ class DescriptorTest(unittest.TestCase):
             with self.subTest(pdk=name, hazard="preferred_resistor_currents"):
                 self.assertTrue(preferred.guideline)
                 most = {
-                    figure.device_class: figure.at_most_ma_per_um
+                    figure.device_class: value_in(figure.at_most, "mA/um")
                     for figure in answers.resistor_currents.limits.resistors
-                    if figure.WhichOneof("figure") == "at_most_ma_per_um"
+                    if figure.WhichOneof("figure") == "at_most"
                 }
                 for figure in preferred.limits.resistors:
                     if figure.device_class in most:
                         self.assertLess(
-                            figure.at_most_ma_per_um, most[figure.device_class]
+                            value_in(figure.at_most, "mA/um"),
+                            most[figure.device_class],
                         )
 
     def test_poly_figures(self) -> None:
@@ -1146,17 +1178,22 @@ class DescriptorTest(unittest.TestCase):
         PDK gives poly's resistance per square, each corner's above 0 and
         the typical between the others."""
         own = {
-            "poly_currents": ("at_most_ma_per_um",),
-            "narrow_poly": ("least_width_multiple", "drop_mv"),
+            "poly_currents": ("at_most",),
+            "narrow_poly": ("least_width_multiple", "drop"),
         }
+        units = {"at_most": "mA/um", "drop": "mV"}
         for name in _PDKS:
             answers = signoff_lib.load(pdk_lib.load(name))
             with self.subTest(pdk=name, figure="poly_resistance"):
                 resistance = answers.poly_resistance
                 self.assertEqual(resistance.layer, "poly")
-                self.assertGreater(resistance.low_ohms, 0)
-                self.assertLessEqual(resistance.low_ohms, resistance.typical_ohms)
-                self.assertLessEqual(resistance.typical_ohms, resistance.high_ohms)
+                low, typical, high = (
+                    value_in(getattr(resistance, corner), "ohm")
+                    for corner in ("low", "typical", "high")
+                )
+                self.assertGreater(low, 0)
+                self.assertLessEqual(low, typical)
+                self.assertLessEqual(typical, high)
             for hazard, fields in own.items():
                 answer = getattr(answers, hazard)
                 with self.subTest(pdk=name, hazard=hazard):
@@ -1168,6 +1205,9 @@ class DescriptorTest(unittest.TestCase):
                         self.assertIn(figure.WhichOneof("figure"), (field, "unchecked"))
                         if figure.WhichOneof("figure") == "unchecked":
                             self.assertTrue(figure.unchecked.reason)
+                        elif field in units:
+                            given = value_in(getattr(figure, field), units[field])
+                            self.assertGreater(given, 0)
                         else:
                             self.assertGreater(getattr(figure, field), 0)
                     if len(fields) == 1:
@@ -1191,8 +1231,8 @@ class DescriptorTest(unittest.TestCase):
             if which == "unchecked":
                 self.assertTrue(figure.unchecked.reason)
             else:
-                self.assertEqual(which, "at_most_ma_per_um")
-                self.assertGreater(figure.at_most_ma_per_um, 0)
+                self.assertEqual(which, "at_most")
+                self.assertGreater(value_in(figure.at_most, "mA/um"), 0)
 
     def test_device_sizes(self) -> None:
         """Every PDK answers each of its device classes' sizes once, and no
@@ -1291,7 +1331,7 @@ class DescriptorTest(unittest.TestCase):
                 rule = answer.limits
                 layers = {layer.name for layer in pdk.descriptor.layout.layers}
                 self.assertIn(rule.well, layers)
-                self.assertGreater(rule.above.volts, 0)
+                self.assertGreater(value_in(rule.above, "V"), 0)
                 self.assertTrue(rule.marker)
                 self.assertGreater(rule.supply_scale, 0)
 
@@ -1343,7 +1383,7 @@ class DescriptorTest(unittest.TestCase):
                     answer = figure.WhichOneof("figure")
                     self.assertIn(answer, ("at_most", "unchecked"))
                     if answer == "at_most":
-                        self.assertGreaterEqual(figure.at_most.volts, 0)
+                        self.assertGreaterEqual(value_in(figure.at_most, "V"), 0)
                     else:
                         self.assertTrue(figure.unchecked.reason)
 
@@ -1361,7 +1401,7 @@ class DescriptorTest(unittest.TestCase):
             cuts = [cut.name for cut in tech.rules.cuts]
             self.assertLessEqual(tech.unlimited, {*tech.wires, *cuts}, name)
             for column in rules.columns:
-                celsius = column.temperature.celsius
+                celsius = value_in(column.temperature, "degC")
                 for layer in tech.wires:
                     if layer in tech.unlimited:
                         continue
@@ -1375,7 +1415,9 @@ class DescriptorTest(unittest.TestCase):
                             pdk=name, celsius=celsius, cut=cut.name, below=below
                         ):
                             _check_limit(self, tech, cut.name, celsius, below)
-            temperatures = [column.temperature.celsius for column in rules.columns]
+            temperatures = [
+                value_in(column.temperature, "degC") for column in rules.columns
+            ]
             self.assertEqual(len(temperatures), len(set(temperatures)), name)
 
     def test_figures_given_alike(self) -> None:
@@ -1392,16 +1434,16 @@ class DescriptorTest(unittest.TestCase):
                     ("metals", [x for x in column.limits if x.layer not in cuts]),
                     ("cuts", [x for x in column.limits if x.layer in cuts]),
                 ):
-                    for figure in ("bidirectional_ma", "rms_ma"):
+                    for figure in ("bidirectional", "rms"):
                         given = {
-                            f"{x.layer}{'/' + x.below if x.below else ''}": bool(
-                                getattr(x, figure)
+                            f"{x.layer}{'/' + x.below if x.below else ''}": x.HasField(
+                                figure
                             )
                             for x in limits
                         }
                         with self.subTest(
                             pdk=name,
-                            celsius=column.temperature.celsius,
+                            celsius=value_in(column.temperature, "degC"),
                             kind=kind,
                             figure=figure,
                         ):

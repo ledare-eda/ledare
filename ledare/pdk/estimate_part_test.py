@@ -19,7 +19,11 @@ _ESTIMATE = text_format.Parse(
     phrase: "resistor mismatch"
     citations: "a file, line 28"
     derivation: "as it says"
-    mismatch { cell: "res" parameter: "r_rsh0" coefficient_percent_um: 3.47 }
+    mismatch {
+      cell: "res"
+      parameter: "r_rsh0"
+      coefficient { value: 3.47 unit: "%*um" }
+    }
     """,
     estimates_pb2.PdkEstimate(),
 )
@@ -35,16 +39,16 @@ class PartTest(unittest.TestCase):
                 name: "estimated_resistor_mismatch"
                 phrase: "resistor mismatch"
                 mismatch {
-                  cell: "res" parameter: "r_rsh0" coefficient_percent_um: 3.47
+                  cell: "res"
+                  parameter: "r_rsh0"
+                  coefficient { value: 3.47 unit: "%*um" }
                 }
                 """,
                 estimates_pb2.PdkEstimate(),
             ),
         )
-        form = part(
-            _ESTIMATE, ["name", "mismatch"], ["mismatch.coefficient_percent_um"]
-        )
-        self.assertEqual(form.mismatch.coefficient_percent_um, 0)
+        form = part(_ESTIMATE, ["name", "mismatch"], ["mismatch.coefficient"])
+        self.assertFalse(form.mismatch.HasField("coefficient"))
         self.assertEqual(form.mismatch.parameter, "r_rsh0")
 
     def test_an_edit_of_the_rest_writes_the_same_bytes(self) -> None:

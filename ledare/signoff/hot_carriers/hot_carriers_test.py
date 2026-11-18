@@ -26,6 +26,7 @@ from ledare.layout.tech import Tech
 from ledare.pdk import check_estimates, pdk_pb2, signoff_pb2
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import signoff as signoff_lib
+from ledare.quantity.quantity import value_in
 from ledare.schematic.intents import AgingCritical
 from ledare.schematic.schematic import Block, Netlist, ground, inp, out, supply
 from ledare.signoff import channels
@@ -158,7 +159,7 @@ class PartsTest(unittest.TestCase):
                     answer.source, "GF180MCU design manual, 14.1.4.1 a, b and e"
                 )
                 self.assertEqual(answer.limits.drain.fraction, 0.5)
-                self.assertEqual(answer.limits.current.na_per_square, 100)
+                self.assertEqual(value_in(answer.limits.current.per_square, "nA"), 100)
                 self.assertEqual(
                     [fill.name for fill in filled.of("hot_carriers")],
                     ["estimated_hot_carriers", "estimated_hot_carriers_current"],

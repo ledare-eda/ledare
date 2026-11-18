@@ -4,12 +4,19 @@
 //
 // Blocks ask for devices by class (e.g. "core") rather than by cell name, so
 // that the framework never assumes a particular PDK.
+//
+// Its figures are quantities, each in the unit that the file states, of
+// the dimension that its field states, `{ value: 1.8 unit: "V" }`, which
+// the compile checks (binary_proto.py) and readers read through
+// `value_in` in the unit that they need (proposals/units.md;
+// decisions/pdks_and_tools.md, "A PDK's figures are quantities, ...").
+// Layout rules stay whole nanometers (`*_nm`).
 
 syntax = "proto3";
 
 package ledare;
 
-import "ledare/units.proto";
+import "ledare/quantity/quantity.proto";
 
 message Pdk {
   // Variant name, e.g. "sky130A".
@@ -57,7 +64,7 @@ message DeviceClass {
   string name = 1;
   string description = 2;
   // The supply voltage the devices are rated for.
-  Voltage nominal_supply = 3;
+  ledare.Quantity nominal_supply = 3 [(ledare.dimension) = "V"];
 
   MosfetCell nmos = 4;
   MosfetCell pmos = 5;
@@ -92,11 +99,11 @@ message ResistorClass {
   string name = 1;
   string description = 2;
   string cell = 3;
-  // Approximate sheet resistance and resistance of the two ends (contacts
-  // and heads) together, at the typical corner and 27 °C. For estimates; the
-  // models are the reference.
-  Resistance sheet_resistance = 4;
-  Resistance end_resistance = 9;
+  // Approximate sheet resistance, per square, and resistance of the two
+  // ends (contacts and heads) together, at the typical corner and 27 °C.
+  // For estimates; the models are the reference.
+  ledare.Quantity sheet_resistance = 4 [(ledare.dimension) = "ohm"];
+  ledare.Quantity end_resistance = 9 [(ledare.dimension) = "ohm"];
   // Whether the model has the resistance of the resistor's heads, the
   // conductor at each end of the body with its contacts, which extraction
   // then leaves out of the nets' resistor networks (see
@@ -114,8 +121,9 @@ message CapacitorClass {
   string name = 1;
   string description = 2;
   string cell = 3;
-  // Approximate capacitance per area, in fF/um^2, at the typical corner.
-  double density_ff_per_um2 = 4;
+  // Approximate capacitance per area, at the typical corner:
+  // `{ value: 2.0 unit: "fF/um^2" }`.
+  ledare.Quantity density = 4 [(ledare.dimension) = "F/m^2"];
   int64 min_width_nm = 5;
   int64 min_length_nm = 6;
   SpiceGeometry spice = 7;
@@ -219,7 +227,9 @@ message Simulation {
   MosfetForm mosfet_form = 1;
 
   // The unit of geometry in netlists, in meters: 1e-6 when the models set
-  // ".option scale=1u" (SKY130), 1 when they expect meters (GF180MCU).
+  // ".option scale=1u" (SKY130), 1 when they expect meters (GF180MCU). A
+  // setting of the netlists' format, an exact power of ten that every
+  // netlister and copy of the models scales by, not a figure, so a number.
   double length_unit_m = 2;
 
   // Files to .include before the libraries, relative to the PDK root.
@@ -236,7 +246,7 @@ message Simulation {
   repeated Param process_params = 7;
 
   // The temperature the models are nominally characterized at.
-  Temperature nominal_temperature = 8;
+  ledare.Quantity nominal_temperature = 8 [(ledare.dimension) = "degC"];
 
   // Write MOSFET fingers as parallel devices of one finger's width (m)
   // instead of with nf. SKY130's binned models give wrong results with nf > 1
@@ -304,12 +314,12 @@ message Simulation {
   // test holds it).
   bool diffusion_stress = 15;
 
-  // BSIM4's rsh of the MOSFETs' models, in ohms a square, which turns a
-  // terminal's nrs or nrd into its series resistance, by which the
+  // BSIM4's rsh of the MOSFETs' models, a square's resistance, which turns
+  // a terminal's nrs or nrd into its series resistance, by which the
   // extraction says how much Ledare's estimate of the squares adds to a
   // terminal (ledare/layout/extraction.py). Each PDK's conformance test
-  // holds it against the models.
-  double diffusion_ohms_per_square = 16;
+  // holds it against the models, in ohms.
+  ledare.Quantity diffusion_sheet_resistance = 16 [(ledare.dimension) = "ohm"];
 
   // Where the subcircuits that wrap the MOSFETs' models are, into which
   // Ledare's copies of the models write its estimate of each finger's
@@ -377,8 +387,8 @@ message AddedMismatch {
   // "par", which the definition declares and doesn't otherwise use.
   string parallel = 3;
   // A: the standard deviation of a unit's relative deviation times the
-  // square root of its area, in % um.
-  double coefficient_percent_um = 4;
+  // square root of its area: `{ value: 1.0 unit: "%*um" }`.
+  ledare.Quantity coefficient = 4 [(ledare.dimension) = "%*um"];
 }
 
 // A mismatch of a resistor's body that the PDK publishes, in other models
@@ -406,8 +416,9 @@ message RestoredMismatch {
   string parallel = 3;
   // A pair's coefficient, as the PDK gives it, GF's `par_r`: the standard
   // deviation of two units' relative difference times the square root of a
-  // unit's area, in um (0.021 is 2.1 % um). A unit's is 0.7071 times it.
-  double pair_coefficient_um = 4;
+  // unit's area, `{ value: 0.021 unit: "um" }`, 2.1 % um. A unit's is
+  // 0.7071 times it.
+  ledare.Quantity pair_coefficient = 4 [(ledare.dimension) = "%*um"];
 }
 
 // A section of a model library, which a deck includes from its own file in
@@ -1243,7 +1254,7 @@ message PassiveVoltages {
 // A figure that the source states, or why it gives none.
 message VoltageFigure {
   oneof figure {
-    Voltage at_most = 1;
+    ledare.Quantity at_most = 1 [(ledare.dimension) = "V"];
     Unchecked unchecked = 2;
   }
   // Where this figure comes from, in place of Voltages.source where it
@@ -1289,12 +1300,17 @@ message ElectromigrationRules {
 }
 
 message CurrentLimits {
-  Temperature temperature = 1;
+  ledare.Quantity temperature = 1 [(ledare.dimension) = "degC"];
   repeated CurrentLimit limits = 2;
 }
 
 // The most average current of a wire, per um of its drawn width, or of a
-// cut, per cut.
+// cut, per cut. Its figures are of the dimension that its layer's kind
+// gives, a current per length of a conductor's, `{ value: 2.8 unit:
+// "mA/um" }`, a current of a cut layer's, `{ value: 0.36 unit: "mA" }`, so
+// their fields state "any", and `Tech` refuses a figure of the other
+// (ledare/layout/tech.rs; decisions/pdks_and_tools.md, "A current
+// limit's figures are of the dimension of its layer's kind, ...").
 message CurrentLimit {
   // A conductor (per um of drawn width) or a cut layer (per cut).
   string layer = 1;
@@ -1302,17 +1318,18 @@ message CurrentLimit {
   // "poly" (GF180MCU's POLY2 contact); empty for every conductor that no
   // other entry of the layer names.
   string below = 2;
-  // A steady current, or one always pulsed in the same direction, in mA.
-  double unidirectional_ma = 3;
+  // A steady current, or one always pulsed in the same direction; required.
+  ledare.Quantity unidirectional = 3 [(ledare.dimension) = "any"];
   // A current that reverses, averaged over the direction with the higher
-  // peak, in mA; 0 where the source gives none (SKY130's tech LEF).
-  double bidirectional_ma = 4;
-  // The RMS current, in mA; 0 where the source gives none.
-  double rms_ma = 5;
+  // peak; unset where the source gives none (SKY130's tech LEF).
+  ledare.Quantity bidirectional = 4 [(ledare.dimension) = "any"];
+  // The RMS current; unset where the source gives none.
+  ledare.Quantity rms = 5 [(ledare.dimension) = "any"];
 }
 
 // The resistance of a conductor per square, or of a cut per cut, typical
-// and at the extraction's high and low corners.
+// and at the extraction's high and low corners: of one dimension either
+// way, as a square is a number.
 message LayerResistance {
   string layer = 1;
   // For a contact: the conductor below it that the entry is for, "diff",
@@ -1321,9 +1338,9 @@ message LayerResistance {
   // For a contact on diffusion or a tap: its implant, "nplus" or "pplus";
   // empty for either.
   string implant = 3;
-  // In ohms. Where a source gives no bound at a corner, the typical value,
-  // with a comment that says so.
-  double typical_ohms = 4;
-  double high_ohms = 5;
-  double low_ohms = 6;
+  // Where a source gives no bound at a corner, the typical value, with a
+  // comment that says so: `{ value: 0.125 unit: "ohm" }`.
+  ledare.Quantity typical = 4 [(ledare.dimension) = "ohm"];
+  ledare.Quantity high = 5 [(ledare.dimension) = "ohm"];
+  ledare.Quantity low = 6 [(ledare.dimension) = "ohm"];
 }

@@ -45,5 +45,8 @@ ledare_block(
         "resistor_currents": "no DC current, and no block places it, so its charging current is unchecked",
         "voltages": "no DC state, and no block places it, so nothing states the supplies of the signal that drives it",
     },
-    deps = [":rc_lowpass_py_pb2"],
+    deps = [
+        ":rc_lowpass_py_pb2",
+        "//ledare/quantity",
+    ],
 )

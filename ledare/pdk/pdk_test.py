@@ -11,6 +11,7 @@ from google.protobuf.descriptor import FieldDescriptor
 from ledare import units
 from ledare.pdk import pdk, pdk_pb2, section_files, signoff, signoff_pb2
 from ledare.pdk.mismatch_models import Restored
+from ledare.quantity.quantity import value_in
 from ledare.spec import conditions
 
 _PDKS = ("sky130A", "gf180mcuD")
@@ -147,7 +148,8 @@ class DescriptorTest(unittest.TestCase):
                             if _number(values.get(key, "")) is not None
                         ]
                         self.assertEqual(
-                            _number(values[pair]), restored.pair_coefficient_um
+                            _number(values[pair]),
+                            value_in(restored.pair_coefficient, "um"),
                         )
                         # The rest by their values, but the area's
                         # parameters and the count of units, which the

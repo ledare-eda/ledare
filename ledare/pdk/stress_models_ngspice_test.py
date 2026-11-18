@@ -35,6 +35,7 @@ from pathlib import Path
 from python.runfiles import runfiles
 
 from ledare.pdk import estimate_part_pb2, model_cards, pdk_pb2, stress_models
+from ledare.quantity.quantity import Quantity
 from ledare.sim import stress
 
 _NGSPICE = "_main/tools/ngspice/ngspice"
@@ -282,11 +283,11 @@ def _estimate() -> estimate_part_pb2.EstimatePart:
         estimate.stress.classes.add(
             device_class="core",
             polarity=polarity,
-            kvth0_v_m=1e-8,
-            ku0_m=-2e-8,
-            wkvth0_m=2e-7,
-            wku0_m=0.0,
-            reference_m=4.4e-7,
+            kvth0=Quantity(value=1e-8, unit="V*m"),
+            ku0=Quantity(value=-2e-8, unit="m"),
+            wkvth0=Quantity(value=2e-7, unit="m"),
+            wku0=Quantity(value=0.0, unit="m"),
+            reference=Quantity(value=4.4e-7, unit="m"),
         )
     return estimate
 
