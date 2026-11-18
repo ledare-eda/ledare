@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import os
 import subprocess
 import sys
 import tempfile
@@ -45,6 +46,21 @@ class LibraryTest(unittest.TestCase):
         layout.read(str(path))
         tops = sorted(cell.name for cell in layout.top_cells())
         self.assertEqual(len(tops), expected.top_cells)
+        self.assertFalse(
+            {finding.cell for finding in expected.findings} - set(tops),
+            "pinned findings name unknown top cells",
+        )
+        self.assertTrue(all(f.explanation for f in expected.findings))
+        shard_count = int(os.environ.get("TEST_TOTAL_SHARDS", "1"))
+        shard_index = int(os.environ.get("TEST_SHARD_INDEX", "0"))
+        self.assertGreater(shard_count, 0)
+        self.assertTrue(0 <= shard_index < shard_count)
+        if status_file := os.environ.get("TEST_SHARD_STATUS_FILE"):
+            Path(status_file).touch()
+        # Deal sorted tops round-robin. Filter their expected findings too,
+        # after checking the complete inventory above, so no pin is lost.
+        selected = tops[shard_index::shard_count]
+        selected_names = set(selected)
         decks = [
             deck
             for deck in configuration("sky130A").decks
@@ -54,7 +70,7 @@ class LibraryTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             # A library has multiple tops; check each without fabricating
             # interactions between unrelated cells in an aggregate layout.
-            for cell in tops:
+            for cell in selected:
                 for deck in decks:
                     rules = runner._klayout(
                         resources,
@@ -73,6 +89,7 @@ class LibraryTest(unittest.TestCase):
         pinned = {
             (f.deck or "own", f.cell, f.rule): sorted(f.markers)
             for f in expected.findings
+            if f.cell in selected_names
         }
         added = {key: value for key, value in actual.items() if key not in pinned}
         self.assertFalse(added, f"new library findings: {added}")
@@ -84,7 +101,6 @@ class LibraryTest(unittest.TestCase):
             if actual[key] != pinned[key]
         }
         self.assertFalse(changed, f"changed library markers: {changed}")
-        self.assertTrue(all(f.explanation for f in expected.findings))
 
 
 if __name__ == "__main__":

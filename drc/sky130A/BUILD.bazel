@@ -1052,10 +1052,12 @@ py_binary(
 [
     py_test(
         name = library + "_test",
-        # HD's 442 physical tops took 190 to 317 seconds under the full
-        # suite's load, past Bazel's medium timeout of 300; PR's much
-        # larger library needs large too.
-        size = "large",
+        # Each top runs the own and guideline decks. Serial HD/PR scans
+        # took 708/566 s under full-suite load (2026-11-18). Deal their
+        # 442/266 tops round-robin to eight shards to shorten each action.
+        # The shards took 22 to 34 s with all sixteen running together;
+        # medium allows four times that for a loaded full-suite run.
+        size = "medium",
         srcs = ["library_test.py"],
         args = [
             library,
@@ -1065,6 +1067,7 @@ py_binary(
             ":" + library + "_findings_binpb",
         ] + ([gds] if gds else []),
         main = "library_test.py",
+        shard_count = 8,
         deps = [
             ":library_findings_py_pb2",
             "//drc:device_libraries",
