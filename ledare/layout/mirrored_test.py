@@ -9,7 +9,7 @@ the extensions build from, listed there by its crate's and module's
 path.
 
 ParityTest's named methods select a method, family and half-open range of
-outer rectangles, e.g. --test_arg=ParityTest.test_geometry__Rect__overlaps__large_0016_0032.
+outer rectangles, e.g. --test_arg=ParityTest.test_geometry__Rect__union__large_0016_0032.
 The structural tests run once across the shards, apart from these units.
 """
 
@@ -136,6 +136,42 @@ RANDOM = _random(300)
 # Named families retain the original generator order. A unit slices only the
 # outer rectangles, before constructing any pair or derived case.
 FAMILIES = {"small": SMALL, "large": LARGE, "random": RANDOM[:60]}
+
+# Comparison-only methods need every edge order, plus conversion sentinels,
+# rather than every LARGE pair. Each four-coordinate corpus repeats all SMALL
+# patterns: ties, containment, separation and both axes, at adjacent endpoints
+# around float precision, signed conversion and the full i64 subtraction span.
+# See mirrored_comparison_test.py and the layout-library comparison decision.
+COMPARISON_COORDINATES = {
+    "negative_i64": [_LOW, _LOW + 1, _LOW + 2, _LOW + 3],
+    "negative_float": [-(2**53) - 2, -(2**53) - 1, -(2**53), -(2**53) + 1],
+    "positive_float": [2**53 - 1, 2**53, 2**53 + 1, 2**53 + 2],
+    "positive_i64": [_HIGH - 3, _HIGH - 2, _HIGH - 1, _HIGH],
+    "signed": [-2, -1, 0, 1],
+    "wide": [_LOW, _LOW + 1, _HIGH - 1, _HIGH],
+}
+COMPARISON_FAMILIES = {
+    "small": SMALL,
+    **{name: _rects(coords) for name, coords in COMPARISON_COORDINATES.items()},
+}
+TOUCHING_FAMILIES = {**COMPARISON_FAMILIES, "random": RANDOM[:60]}
+
+
+def _comparison_pairs(
+    family: str | None = None, start: int = 0, stop: int | None = None
+) -> Iterator[tuple[Rect, Rect]]:
+    for name, rects in COMPARISON_FAMILIES.items():
+        if family is None or family == name:
+            yield from itertools.product(rects[start:stop], rects)
+
+
+def _touching_pairs(
+    family: str | None = None, start: int = 0, stop: int | None = None
+) -> Iterator[tuple[Rect, Rect]]:
+    # touches subtracts in i128; retain its original random arithmetic cases.
+    for name, rects in TOUCHING_FAMILIES.items():
+        if family is None or family == name:
+            yield from itertools.product(rects[start:stop], rects)
 
 
 def _families(family: str | None) -> Iterator[tuple[str, list[Rect]]]:
@@ -799,17 +835,17 @@ CASES: dict[str, tuple[str, CaseGenerator, Callable[..., None]]] = {
     "geometry::Rect::grown": ("Rect.grown", _moves, _grown),
     "geometry::Rect::overlaps": (
         "Rect.overlaps",
-        _pairs,
+        _comparison_pairs,
         lambda a, b, f: _equal(f, a.overlaps(b)),
     ),
     "geometry::Rect::touches": (
         "Rect.touches",
-        _pairs,
+        _touching_pairs,
         lambda a, b, f: _equal(f, a.touches(b)),
     ),
     "geometry::Rect::contains": (
         "Rect.contains",
-        _pairs,
+        _comparison_pairs,
         lambda a, b, f: _equal(f, a.contains(b)),
     ),
     "geometry::Rect::union": (
@@ -831,7 +867,7 @@ CASES: dict[str, tuple[str, CaseGenerator, Callable[..., None]]] = {
     ),
     "geometry::Rect::meets": (
         "taps.py's window: x0 <= other.x1 and ...",
-        _pairs,
+        _comparison_pairs,
         lambda a, b, f: _equal(
             f, a.x0 <= b.x1 and b.x0 <= a.x1 and a.y0 <= b.y1 and b.y0 <= a.y1
         ),
@@ -863,12 +899,12 @@ CASES: dict[str, tuple[str, CaseGenerator, Callable[..., None]]] = {
     ),
     "geometry::Rect::Ord::cmp": (
         "Rect.__lt__",
-        _pairs,
+        _comparison_pairs,
         lambda a, b, f: _equal(f, _sign(a, b)),
     ),
     "geometry::Rect::PartialOrd::partial_cmp": (
         "Rect.__le__",
-        _pairs,
+        _comparison_pairs,
         lambda a, b, f: _equal(f, _sign(a, b)),
     ),
     "spacing::Obstacle::clears": (
@@ -1043,8 +1079,9 @@ _LISTING = {
 }
 
 
-# Per-method visit inventory before partitioning (71 methods, 40,579,479
-# calls). A case-family change must account for any change to this inventory.
+# Per-method visit inventory (71 methods, 30,530,439 calls). Six comparison
+# methods replace LARGE pairs with complete order/conversion corpora; touches
+# retains its original random pairs. Every other path retains its old count.
 VISITS = {
     "geometry::Rect::checked": 881,
     "geometry::Empty::Display::fmt": 745,
@@ -1059,22 +1096,22 @@ VISITS = {
     "geometry::Rect::cy": 3_632,
     "geometry::Rect::moved": 6_414,
     "geometry::Rect::grown": 6_414,
-    "geometry::Rect::overlaps": 1_684_512,
-    "geometry::Rect::touches": 1_684_512,
-    "geometry::Rect::contains": 1_684_512,
+    "geometry::Rect::overlaps": 9_072,
+    "geometry::Rect::touches": 12_672,
+    "geometry::Rect::contains": 9_072,
     "geometry::Rect::union": 1_684_512,
     "geometry::Rect::squared_distance": 1_684_512,
     "geometry::Rect::distance": 1_684_512,
     "geometry::Rect::facing_gap": 8_423_856,
     "geometry::Rect::reach": 6_528,
-    "geometry::Rect::meets": 1_684_512,
+    "geometry::Rect::meets": 9_072,
     "geometry::Rect::floats": 3_632,
     "geometry::Rect::middle": 3_632,
     "geometry::Rect::diagonal": 3_632,
     "geometry::Rect::holds_middle": 1_684_512,
     "geometry::Rect::Display::fmt": 3_632,
-    "geometry::Rect::Ord::cmp": 1_684_512,
-    "geometry::Rect::PartialOrd::partial_cmp": 1_684_512,
+    "geometry::Rect::Ord::cmp": 9_072,
+    "geometry::Rect::PartialOrd::partial_cmp": 9_072,
     "spacing::Obstacle::clears": 5_062_176,
     "joined::Shape::key_order": 20_736,
     "devices::mos::Group::region": 100,
@@ -1126,6 +1163,8 @@ VISITS = {
 OUTER_SLICE = 16
 _PER_PAIR: dict[CaseGenerator, dict[str, int]] = {
     _pairs: {"small": 1, "large": 1, "random": 1},
+    _comparison_pairs: dict.fromkeys(COMPARISON_FAMILIES, 1),
+    _touching_pairs: dict.fromkeys(TOUCHING_FAMILIES, 1),
     _facing_gaps: {"small": 6, "large": 5, "random": 5},
     _obstacles: {"small": 18, "large": 3},
     _facings: {"small": 3, "large": 3, "random": 3},
@@ -1172,7 +1211,14 @@ def _units() -> tuple[Unit, ...]:
             units.append(Unit(path, "whole", 0, 0, VISITS[path]))
             continue
         for family, per_pair in _PER_PAIR[factory].items():
-            size = len(FAMILIES[family])
+            families = (
+                COMPARISON_FAMILIES
+                if factory is _comparison_pairs
+                else TOUCHING_FAMILIES
+                if factory is _touching_pairs
+                else FAMILIES
+            )
+            size = len(families[family])
             for start in range(0, size, OUTER_SLICE):
                 stop = min(start + OUTER_SLICE, size)
                 units.append(
@@ -1483,12 +1529,12 @@ class MirroredTest(unittest.TestCase):
         for path, python in _copies():
             self.assertEqual(python, CASES[path][0], path)
 
-    def test_units_cover_the_original_visit_inventory(self) -> None:
+    def test_units_cover_the_declared_visit_inventory(self) -> None:
         counts: Counter[str] = Counter()
         for unit in UNITS:
             counts[unit.path] += unit.count
         self.assertEqual(dict(counts), VISITS)
-        self.assertEqual(sum(counts.values()), 40_579_479)
+        self.assertEqual(sum(counts.values()), 30_530_439)
         self.assertEqual(len(counts), 71)
 
     def test_each_method_of_a_marked_type_is_a_listed_copy(self) -> None:
