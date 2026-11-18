@@ -1968,7 +1968,7 @@ checks {
   declaration: "widespacing allm1 3005 allm1,*obsm1,m1fill 280 touching_ok  \t\"Metal1 > 3um spacing to unrelated m1 < %d (met1.3b)\""
   message: "Metal1 > 3um spacing to unrelated m1 < %d (met1.3b)"
   held_by {
-    own { name: "m1.3b" file: "sky130A/sections/magic_metal.drc" line: 16 }
+    own { name: "m1.3b" file: "sky130A/sections/magic_metal.drc" line: 13 }
   }
 }
 checks {
@@ -1977,7 +1977,7 @@ checks {
   declaration: "widespacing *obsm1 3005 allm1 280 touching_ok  \t\"Metal1 > 3um spacing to unrelated m1 < %d (met1.3b)\""
   message: "Metal1 > 3um spacing to unrelated m1 < %d (met1.3b)"
   held_by {
-    own { name: "m1.3b" file: "sky130A/sections/magic_metal.drc" line: 16 }
+    own { name: "m1.3b" file: "sky130A/sections/magic_metal.drc" line: 13 }
   }
 }
 checks {
@@ -1999,7 +1999,7 @@ checks {
   declaration: "cifspacing m1_large_halo m1_large_halo 280 touching_ok  \t\"Spacing of metal1 features attached to and within 0.28um of large metal1 < %d (met1.3a)\""
   message: "Spacing of metal1 features attached to and within 0.28um of large metal1 < %d (met1.3a)"
   held_by {
-    own { name: "m1.3a" file: "sky130A/sections/huge_metal.drc" line: 33 }
+    own { name: "m1.3a" file: "sky130A/sections/huge_metal.drc" line: 30 }
   }
 }
 checks {
@@ -2108,7 +2108,7 @@ checks {
   declaration: "widespacing allm2 3005 allm2,obsm2,m2fill  280 touching_ok  \t\"Metal2 > 3um spacing to unrelated m2 < %d (met2.3b)\""
   message: "Metal2 > 3um spacing to unrelated m2 < %d (met2.3b)"
   held_by {
-    own { name: "m2.3b" file: "sky130A/sections/magic_metal.drc" line: 18 }
+    own { name: "m2.3b" file: "sky130A/sections/magic_metal.drc" line: 15 }
   }
 }
 checks {
@@ -2117,7 +2117,7 @@ checks {
   declaration: "widespacing obsm2 3005 allm2  280 touching_ok  \t\"Metal2 > 3um spacing to unrelated m2 < %d (met2.3b)\""
   message: "Metal2 > 3um spacing to unrelated m2 < %d (met2.3b)"
   held_by {
-    own { name: "m2.3b" file: "sky130A/sections/magic_metal.drc" line: 18 }
+    own { name: "m2.3b" file: "sky130A/sections/magic_metal.drc" line: 15 }
   }
 }
 checks {
@@ -2139,7 +2139,7 @@ checks {
   declaration: "cifspacing m2_large_halo m2_large_halo 280 touching_ok  \t\"Spacing of metal2 features attached to and within 0.28um of large metal2 < %d (met2.3a)\""
   message: "Spacing of metal2 features attached to and within 0.28um of large metal2 < %d (met2.3a)"
   held_by {
-    own { name: "m2.3a" file: "sky130A/sections/huge_metal.drc" line: 35 }
+    own { name: "m2.3a" file: "sky130A/sections/huge_metal.drc" line: 32 }
   }
 }
 checks {
@@ -2248,7 +2248,7 @@ checks {
   declaration: "widespacing allm3,m3fill 3005 allm3,obsm3  400 touching_ok  \t\"Metal3 > 3um spacing to unrelated m3 < %d (met3.3d)\""
   message: "Metal3 > 3um spacing to unrelated m3 < %d (met3.3d)"
   held_by {
-    own { name: "m3.3d" file: "sky130A/sections/magic_metal.drc" line: 20 }
+    own { name: "m3.3d" file: "sky130A/sections/magic_metal.drc" line: 17 }
   }
 }
 checks {
@@ -2257,7 +2257,7 @@ checks {
   declaration: "widespacing obsm3 3005 allm3  400 touching_ok  \t\"Metal3 > 3um spacing to unrelated m3 < %d (met3.3d)\""
   message: "Metal3 > 3um spacing to unrelated m3 < %d (met3.3d)"
   held_by {
-    own { name: "m3.3d" file: "sky130A/sections/magic_metal.drc" line: 20 }
+    own { name: "m3.3d" file: "sky130A/sections/magic_metal.drc" line: 17 }
   }
 }
 checks {
@@ -2266,7 +2266,7 @@ checks {
   declaration: "cifspacing m3_large_halo m3_large_halo 400 touching_ok  \t\"Spacing of metal3 features attached to and within 0.40um of large metal3 < %d (met3.3c)\""
   message: "Spacing of metal3 features attached to and within 0.40um of large metal3 < %d (met3.3c)"
   held_by {
-    own { name: "m3.3c" file: "sky130A/sections/huge_metal.drc" line: 37 }
+    own { name: "m3.3c" file: "sky130A/sections/huge_metal.drc" line: 34 }
   }
 }
 checks {
@@ -2375,7 +2375,7 @@ checks {
   declaration: "widespacing allm4,m4fill 3005 allm4,obsm4  400 touching_ok  \t\"Metal4 > 3um spacing to unrelated m4 < %d (met4.5b)\""
   message: "Metal4 > 3um spacing to unrelated m4 < %d (met4.5b)"
   held_by {
-    own { name: "m4.5b" file: "sky130A/sections/magic_metal.drc" line: 22 }
+    own { name: "m4.5b" file: "sky130A/sections/magic_metal.drc" line: 19 }
   }
 }
 checks {
@@ -2384,7 +2384,7 @@ checks {
   declaration: "widespacing obsm4 3005 allm4  400 touching_ok  \t\"Metal4 > 3um spacing to unrelated m4 < %d (met4.5b)\""
   message: "Metal4 > 3um spacing to unrelated m4 < %d (met4.5b)"
   held_by {
-    own { name: "m4.5b" file: "sky130A/sections/magic_metal.drc" line: 22 }
+    own { name: "m4.5b" file: "sky130A/sections/magic_metal.drc" line: 19 }
   }
 }
 checks {
@@ -2393,7 +2393,7 @@ checks {
   declaration: "cifspacing m4_large_halo m4_large_halo 400 touching_ok  \t\"Spacing of metal4 features attached to and within 0.40um of large metal4 < %d (met4.5a)\""
   message: "Spacing of metal4 features attached to and within 0.40um of large metal4 < %d (met4.5a)"
   held_by {
-    own { name: "m4.5a" file: "sky130A/sections/huge_metal.drc" line: 39 }
+    own { name: "m4.5a" file: "sky130A/sections/huge_metal.drc" line: 36 }
   }
 }
 checks {
