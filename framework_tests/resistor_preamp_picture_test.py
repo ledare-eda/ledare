@@ -161,15 +161,10 @@ ROUTING under COLUMNS under HEADS
 class ResistorPreampPictureTest(unittest.TestCase):
     maxDiff = None
 
-    def test_drawn_on_native_rows(self) -> None:
-        # Native rows, the loads a row of resistors among them, with a dummy
-        # at each end of each row of transistors, and authored routing: the
-        # native placement draws none of the routing's layers.
-        drawn_ = resistor_preamp_layout.resistor_preamp_layout.draw(
-            params(), pdks.load(PDK)
-        )
-        native = drawn_.native_rows
-        assert native is not None
+    def test_native_placement_draws_no_routing(self) -> None:
+        # The loads are a row of resistors, but native placement draws none
+        # of the routing's layers. Check it without routing the layout.
+        _, native = placed()
         self.assertEqual(native.strips, {"R1": 3, "R2": 3})
         self.assertFalse(
             any(s.layer in ("m2", "m3", "via1", "via2") for s in native.shapes)

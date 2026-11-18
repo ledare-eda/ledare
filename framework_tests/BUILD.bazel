@@ -397,7 +397,7 @@ py_test(
 )
 
 # The resistor-load preamplifier's picture (blocks/resistor_preamp).
-# Large: it draws the layout five times, about 1.5 s each, and expands the
+# Large: the routing checks draw the layout repeatedly, and expand the
 # picture again for each edit, move and swap of columns that the edit tools
 # accept, in it and its two overlays, some 6,800 tries, most of them an
 # overlay's, which composing refuses at once: 108 to 168 s at a load
