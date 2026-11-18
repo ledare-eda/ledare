@@ -219,6 +219,35 @@ fn frames_and_rows_out_of_alphabetical_order_keep_their_order() {
 }
 
 #[test]
+fn rows_where_no_frames_stand_are_one_stack_of_one_frame() {
+    // Rows a, b and c, top to bottom, with no frames: a solve that moves
+    // them takes them as one stack, each two neighbours a gap, which the
+    // gaps are only where `adjacent` pairs every two, the rows of one frame.
+    // Of none ('') or of one frame's name, f: one stack. A and b of none
+    // above c of x: refused at the first two neighbours of two frames, b
+    // and c, each frame as Python writes it. A check of the first two rows
+    // alone, or one that passed over '' as no frame, would hold them.
+    let stack = |frames: [&str; 3]| {
+        let rows_of: Vec<Row> = ["a", "b", "c"]
+            .into_iter()
+            .zip(frames)
+            .map(|(name, frame)| row(name, frame, Vec::new()))
+            .collect();
+        rows(rows_of, Vec::new(), Vec::new(), Vec::new(), None).one_stack()
+    };
+    assert_eq!(stack(["", "", ""]), Ok(()));
+    assert_eq!(stack(["f", "f", "f"]), Ok(()));
+    assert_eq!(
+        stack(["", "", "x"]),
+        Err(
+            "rows b and c are in frames '' and 'x', where no frames stand: the solve moves the \
+             rows as one stack, whose gaps pair neighbours of one frame"
+                .to_string()
+        )
+    );
+}
+
+#[test]
 fn mappings_keep_their_order_and_take_a_replaced_value_in_place() {
     // As rows.py's dicts: a key given again keeps its place, and its first
     // key, with the later value: b, a; z, y; and m1, li, the m1 shape of

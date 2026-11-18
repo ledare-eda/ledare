@@ -1884,46 +1884,102 @@ shape); the rules between the frames' shapes as constraints of the error's room
 (which shapes they hold between depends on the heights that it solves for).
 
 **What of the native rows' names and frames the solve can't hold is refused
-where it moves the rows, never sooner: two rows or two frames of one name where
-it moves them, and, where a pass optimizes the rows' span, rows of two frames
-where no frames stand and a frame alone.** The solve moves each row by its
-offset's variable, which the row's name names (`$row.<name>`), and each frame
-across by its own (`$frame.<name>`), so two of one name are one variable, which
-can't stand in two places, the gap between them a relation of it to itself:
-refused where the rows are read for a solve that moves them, its gaps free
-(row_places.rs's `free_rows`), in words that name the name. Where no frames
-stand, the span is one stack's, its top row's offset with every row but the
-bottom one moved, each two neighbours a gap; but the gaps pair only neighbours
-of one frame's name (`Rows::adjacent`), so rows of two leave rows that the span
-moves and no relation ties to the bottom one. A frame alone's width is its
-offset across, which stays where it stands and which only a relation between two
-frames names. Each would give the objective a term that no relation names, so
-each is refused where a pass optimizes the span (row_places.rs's `span_held`,
-from assembly.rs's `decide`), the request's failure, in words that name the rows
-and their frames, or the frame. Placement gives none of them: its rows' names
-are unique, one frame's rows are of no frame, `""`, and `place_frames` places
-two frames or more. A request that decodes may hold them all (the rows' names
-may come twice: "The lowering's requests and its results, ..."), and the
-lowering reads them where it moves no row: a drawing request draws rows of one
-name, or of two frames, where they stand; and a room's build, which reads the
-span through the order completion but never optimizes it, takes a frame alone,
-whose room is its stack's gap, in its frame. Rows of one frame, of any name,
-where no frames stand, are one stack, as rows of `""` are, and are taken, a
-drawing reporting their gaps in that name (`GapTaken.frame`). An objective's
-term of a variable that the metric doesn't hold, which a request that the
-reading missed could still give, is the lowering's own fault, which names the
-variable (metric.rs's `objective_of`): a failure of the request's result, not a
-panic of the program. *Rejected:* refusing them where the request is decoded
-(sooner than its reading fails: a drawing that moves no row draws rows of two
-frames, and a room of a frame alone holds); refusing rows of two frames or a
-frame alone where the span is built (a room's completion builds it and never
-optimizes it); refusing every frame's name but `""` where no frames stand (rows
-of one name read as one stack); reading rows of two frames, where none stand, as
-stacks apart (no placement gives them, and nothing would place one beside
-another); holding a frame alone, its width a constant left out of the objective
-(no placement gives one: its rows are a stack, given with no frames); and a
-panic for an objective's term of no variable (a missed case would end the
-caller's lowering with a bug rather than fail its request).
+where it moves the rows, never sooner: two rows or two frames of one name, and a
+frame whose rows don't stand together, where it moves them; a frame's list whose
+first or last row isn't its top or bottom one, where the cell's top or bottom
+edge moves with that row and the solve can move it apart from the frame's own;
+rows of two frames where no frames stand, where a pass optimizes the rows' span
+or a room's solve frees them as one stack; and a frame alone, where a pass
+optimizes the span.** The solve moves each row by its offset's variable, which
+the row's name names (`$row.<name>`), and each frame across by its own
+(`$frame.<name>`), so two of one name are one variable, which can't stand in two
+places, the gap between them a relation of it to itself: refused where the rows
+are read for a solve that moves them, its gaps free (row_places.rs's
+`free_rows`), in words that name the name. The rows stand frame by frame
+(placed.proto's `Rows.rows`): the solve moves each frame's rows as a stack, its
+span from the frame's top row to its bottom one, but its gaps, which `least` and
+`stated` list, pair only neighbours of one frame (`Rows::adjacent`), so a
+frame's rows that another frame's row stands between leave a row that no gap
+ties to the rest of its frame, which the solve moves as far as its box and a
+room's solve can't place: refused where the rows are read for a solve that moves
+them (`free_rows`), in words that name the frame, its two rows apart and the row
+between. Each frame's rows stand together in any order of the frames, as every
+reading of a frame's rows takes them by the rows' frames (`Row.frame`). A
+frame's list (`Frame.rows`) names its rows from the top down, of which the
+lowering reads the first and the last alone, as the rows that the cell's top and
+bottom edges hold the frame's shapes from (graph_rows.rs's `frames_edge`); a
+side edge holds them from the frame's offset across and reads no row of the
+list, so an empty list is refused for a top or bottom edge alone. A first or
+last that isn't the frame's top or bottom row by the rows' frames gives the edge
+a row that the solve may move apart from the frame's own: with frames aligned at
+their tops, a list that begins with the first frame's bottom row, which stays
+where it stands, holds the edge where the frame's shapes stood while its top row
+rises, so that a frame whose shapes can't stand under a fixed edge, which
+conflicts with its own list, decides with them past the edge. It is refused
+where the solve can move the two apart (`listed_end`), in words that name the
+frame, the row listed and the frame's own, and taken where the solve holds them
+to one displacement wherever it moves them, which holds the edge where the
+frame's own row would: two rows that it pins, as a pass that moves no row, a
+drawing's, pins them all, and two rows that the alignment holds level
+(`Rows::aligned`). A gap pinned between them ties them only after the discovery,
+which the single-cut pass and a room free. Where no frames stand, the span is
+one stack's, its top row's offset with every row but the bottom one moved, each
+two neighbours a gap; but the gaps pair only neighbours of one frame's name, so
+rows of two leave rows that the span moves and no relation ties to the bottom
+one. A frame alone's width is its offset across, which stays where it stands and
+which only a relation between two frames names. Each would give the objective a
+term that no relation names, so each is refused where a pass optimizes the span
+(row_places.rs's `span_held`, from assembly.rs's `decide`), the request's
+failure, in words that name the rows and their frames, or the frame. A room's
+solve where no frames stand frees the rows as one stack too, each two neighbours
+a gap with its statement, so of rows of two frames its gaps would take one
+pair's statement for another's and leave pairs out, or, where `stated` lists
+none, which pins each gap as a list of each pinned does, report a gap between
+two frames' rows that no statement of the layout's gives: refused there
+(least_gaps.rs's `lowest_room`), in the same words (`Rows::one_stack`).
+Placement gives none of them: its rows' names are unique, one frame's rows are
+of no frame, `""`, `place_frames` places two frames or more, each frame's rows
+together, and each frame's list is its rows'. A request that decodes may hold
+them all (the rows' names may come twice: "The lowering's requests and its
+results, ..."), and the lowering reads them where it moves no row: a drawing
+request draws rows of one name, of two frames, or of a frame whose rows stand
+apart, where they stand, and holds the cell's edges where the frames' shapes
+stand whichever rows a list names; and a room's build, which reads the span
+through the order completion but never optimizes it, takes a frame alone, whose
+room is its stack's gap, in its frame. Rows of one frame, of any name, where no
+frames stand, are one stack, as rows of `""` are, and are taken, a drawing
+reporting their gaps in that name (`GapTaken.frame`). An objective's term of a
+variable that the metric doesn't hold, which a request that the reading missed
+could still give, is the lowering's own fault, which names the variable
+(metric.rs's `objective_of`): a failure of the request's result, not a panic of
+the program. *Rejected:* refusing them where the request is decoded (sooner than
+its reading fails: a drawing that moves no row draws rows of two frames, and a
+room of a frame alone holds); refusing rows of two frames or a frame alone where
+the span is built (a room's completion builds it and never optimizes it);
+refusing every frame's name but `""` where no frames stand (rows of one name
+read as one stack); reading rows of two frames, where none stand, as stacks
+apart (no placement gives them, and nothing would place one beside another);
+holding a frame alone, its width a constant left out of the objective (no
+placement gives one: its rows are a stack, given with no frames); a panic for an
+objective's term of no variable (a missed case would end the caller's lowering
+with a bug rather than fail its request); refusing a frame's rows apart only
+where a pass optimizes the span (a room's solve frees them too and can't place
+the row that no gap ties, its room undetermined); each frame's rows required in
+the frames' order (every reading takes a frame's rows by the rows' frames, which
+the order changes nothing of); a frame's top and bottom rows read from the rows'
+frames in place of its list (the request says two things of one frame, and
+nothing says which it means); a list refused where any of it disagrees with the
+rows' frames, or wherever it is read (the lowering reads its first and last
+alone, and an edge built on rows that don't move holds the frame's shapes where
+they stand); a list refused wherever its first or last row isn't the frame's own
+(rows that the alignment holds level hold the edge alike, and the request
+decides as with the frame's own list); a pinned gap counted as a tie (the
+single-cut pass and a room free it); an empty list refused for every edge (a
+side edge reads no row of it); a room's solve of rows of two frames refused only
+where `stated` lists gaps (two requests of one meaning would answer apart); and
+a room's solve reading rows of two frames as one stack, the gap between the
+frames pinned as one that the layout states none of (a gap that no statement of
+the layout's gives, of rows that every pass that moves them refuses).
 
 **A tap row states its optional rail height on `tap(..., rail_width=nm)`, a
 choice of native placement.** A supply rail that the rows' sources strap to

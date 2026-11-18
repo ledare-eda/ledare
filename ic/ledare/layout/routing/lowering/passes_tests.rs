@@ -246,6 +246,354 @@ fn rows_or_frames_of_one_name_are_refused_where_the_solve_would_move_them() {
     }
 }
 
+/// The frames side by side of `request_testing::frames_rows`, aligned at
+/// their tops, their gap free, with a third row: frame left holds row
+/// left, y 0 to 100, and row low, y -200 to -100, 100 nm below it; frame
+/// right holds row right, y 0 to 100, 900 nm right of left. `order` is the
+/// rows' order top to bottom, by name; the one gap that `Rows::adjacent`
+/// pairs, where left and low are neighbours, has a least of 200, the two
+/// rows' offsets apart as placed, and none where another row stands
+/// between them.
+fn left_low_right(order: [&str; 3]) -> placed::Rows {
+    let mut rows = request_testing::frames_rows();
+    let envelope = rect(0, -200, 100, -100);
+    let low = request_testing::shape("m1", "low", envelope.clone());
+    rows.rows.push(placed::Row {
+        name: "low".into(),
+        frame: "left".into(),
+        offset: -200,
+        envelope: buffa::MessageField::some(envelope),
+        ..Default::default()
+    });
+    let left = &mut rows.frames[0];
+    left.rows.push("low".into());
+    left.envelope = buffa::MessageField::some(rect(0, -200, 100, 100));
+    left.extent = left.envelope.clone();
+    left.shapes.push(low.clone());
+    rows.owners.push(placed::Owner {
+        shape: i32::try_from(rows.shapes.len()).expect("a few shapes"),
+        row: "low".into(),
+        ..Default::default()
+    });
+    rows.shapes.push(low);
+    rows.rows = order
+        .iter()
+        .map(|n| {
+            let row = rows.rows.iter().find(|r| r.name == *n);
+            row.expect("a row of the three").clone()
+        })
+        .collect();
+    let together = order.windows(2).any(|p| p == ["left", "low"]);
+    rows.least = if together { vec![200] } else { Vec::new() };
+    rows
+}
+
+/// The drawing request of `m` that draws its rows where they stand: its
+/// decision decides nothing, and its rows are its first request's, so that
+/// its pass moves no row.
+fn drawn_where_they_stand(m: lowering::Request) -> Result<Lowered, Stopped> {
+    let message = lowering::Drawing {
+        native_rows: m.placed.native_rows.clone(),
+        shapes: m.placed.shapes.clone(),
+        extent: m.placed.extent.clone(),
+        decision: buffa::MessageField::some(lowering::Decision {
+            clusters: buffa::MessageField::some(lowering::Clusters::default()),
+            discovery: buffa::MessageField::some(lowering::Discovery::default()),
+            work: buffa::MessageField::some(lowering::Work::default()),
+            ..Default::default()
+        }),
+        first: buffa::MessageField::some(m),
+        ..Default::default()
+    };
+    let asked = messages::drawing_of_message(&message).expect("a drawing request");
+    drawing(&asked, Limits::DEFAULT, &mut traces::Untraced)
+}
+
+/// Offsets by name, sorted.
+type ByName = Vec<(String, i64)>;
+
+/// A decision's gaps, rows' offsets and frames' offsets, the offsets by
+/// name, sorted.
+fn decided(found: Result<Lowered, Stopped>) -> (Vec<i64>, ByName, ByName) {
+    let Ok(Lowered::Decision(decision)) = found else {
+        panic!("a decision: {found:?}");
+    };
+    let sorted = |offsets: &exact::Ordered<String, i64>| {
+        let mut each: Vec<(String, i64)> = offsets.iter().map(|(n, v)| (n.clone(), *v)).collect();
+        each.sort();
+        each
+    };
+    (
+        decision.gaps.clone(),
+        sorted(&decision.row_offsets),
+        sorted(&decision.frame_offsets),
+    )
+}
+
+#[test]
+fn a_frame_whose_rows_stand_apart_is_refused_where_the_solve_would_move_them() {
+    // Rows left, right and low, top to bottom: frame left's rows, left and
+    // low, stand apart, right of frame right between them. The solve moves
+    // each frame's rows as a stack, its span from left to low, the first
+    // frame's bottom row, which stays; but the gaps pair only neighbours of
+    // one frame (`Rows::adjacent`), none here, so no gap ties left to low:
+    // left, held level with right by the alignment, would fall with it as
+    // far as the solve's box, and a room's solve couldn't place low. The
+    // first request's single-cut pass, and that of the request whose room
+    // is asked for, refuse the rows where they read them for a solve that
+    // moves them (row_places.rs's `free_rows`), naming the frame, its two
+    // rows apart and the row between, the request's failure.
+    let said = "refused REQUEST: frame left's rows left and low stand apart, row right of frame \
+                right between them, where the solve moves each frame's rows as a stack, whose \
+                gaps pair neighbours of one frame";
+    let apart = request_testing::frames_request(left_low_right(["left", "right", "low"]));
+    let converted = request(&apart);
+    let mut events: Vec<trace::Event> = Vec::new();
+    let (readable, _) = outcome(first(&converted, Limits::DEFAULT, &mut events));
+    assert_eq!(readable, said);
+    let (readable, _) = outcome(needed_room(&converted, Limits::DEFAULT, &mut events));
+    assert_eq!(readable, said);
+    // The same rows drawn where they stand: a pass that moves no row reads
+    // each frame's rows where they are, and draws them; a refusal in the
+    // decoding, or wherever the rows are read, would refuse it.
+    let (readable, _) = outcome(drawn_where_they_stand(apart));
+    assert_eq!(readable, "drawn");
+    // Frame left's rows together, left above low, and frame right's row
+    // above them, though right is the later frame: the lowering reads each
+    // frame's rows by the rows' frames, whatever the frames' order, so the
+    // two orders are the same rows, gaps and frames, and decide alike. A
+    // check that each frame's rows come in the frames' order would refuse
+    // the second; one that refused neighbours of two frames, as where no
+    // frames stand, would refuse both.
+    let together = |order: [&str; 3]| {
+        let converted = request(&request_testing::frames_request(left_low_right(order)));
+        decided(first(&converted, Limits::DEFAULT, &mut traces::Untraced))
+    };
+    assert_eq!(
+        together(["right", "left", "low"]),
+        together(["left", "low", "right"])
+    );
+}
+
+/// `left_low_right`'s rows in the frames' order, aligned at their tops,
+/// frame left's rows listed as `listed`, and a wire on m1 from pin p,
+/// 200 nm square at x 500 and y -200, between the frames, to the cell's
+/// edge at `side`, so that the cell's edge there holds each frame's shapes
+/// within it (graph_rows.rs's `frames_edge`): at the top or the bottom
+/// from the frame's top or bottom row by its list, at the left or the
+/// right from the frame's offset across.
+fn listed_with_an_edge(
+    listed: &[&str],
+    side: request_testing::graph::boundary::Side,
+) -> lowering::Request {
+    use request_testing::graph::boundary::Side;
+    use request_testing::graph::segment::Direction::{DOWN, LEFT};
+    let mut rows = left_low_right(["left", "low", "right"]);
+    rows.frames[0].rows = listed.iter().map(|n| n.to_string()).collect();
+    let mut m = request_testing::frames_request(rows);
+    m.circuit
+        .get_or_insert_default()
+        .module
+        .get_or_insert_default()
+        .body = Some(circuit_rust_proto::ledare::module::Body::Netlist(Box::new(
+        circuit_rust_proto::ledare::Netlist {
+            nets: vec!["x".into()],
+            ..Default::default()
+        },
+    )));
+    m.placed.get_or_insert_default().extent = buffa::MessageField::some(rect(0, -200, 1100, 100));
+    m.pins.push(request_testing::request_pin(
+        "p",
+        request_testing::shape("m1", "x", rect(500, -200, 700, 0)),
+    ));
+    let g = m.graph.get_or_insert_default();
+    g.nodes.extend([
+        request_testing::pin("p", "p", request_testing::graph::pin::NativeArea::OFF),
+        request_testing::boundary("e", "m1", side),
+    ]);
+    let way = match side {
+        Side::TOP => UP,
+        Side::BOTTOM => DOWN,
+        Side::LEFT => LEFT,
+        _ => RIGHT,
+    };
+    g.segments.push(segment("w", "m1", "p", "e", way, 0, false));
+    m
+}
+
+#[test]
+fn a_frames_list_that_begins_or_ends_with_another_row_is_refused_where_the_solve_can_move_them_apart()
+ {
+    // Frame left's rows are left, then low, top to bottom (`Row.frame`),
+    // and its list names them so (`Frame.rows`); the cell's top edge holds
+    // the frame's shapes from the first row of its list and its bottom
+    // edge from the last. Wherever the solve moves the rows, it pins low,
+    // the first frame's bottom row, and holds left and right, the frames'
+    // top rows, level, as they are aligned at their tops. A list that
+    // begins with low gives the top edge a row that stays while left rises
+    // with its gap, and one that ends with right the bottom edge a row that
+    // rises with left while low stays: each refused (graph_rows.rs's
+    // `listed_end`), naming the frame, the row listed and the frame's own,
+    // the request's failure. A check of the listed row's frame alone would
+    // take low; one of the first row alone would take the last.
+    use request_testing::graph::boundary::Side::{BOTTOM, TOP};
+    let top = "refused REQUEST: frame left's rows begin with low, where the first row in frame \
+               left is left: the cell's top edge moves with each frame's top row as the solve \
+               moves the rows";
+    let bottom = "refused REQUEST: frame left's rows end with right, where the last row in frame \
+                  left is low: the cell's bottom edge moves with each frame's bottom row as the \
+                  solve moves the rows";
+    let mut events: Vec<trace::Event> = Vec::new();
+    for (listed, side, said) in [
+        (&["low", "left"][..], TOP, top),
+        (&["left", "right"][..], BOTTOM, bottom),
+    ] {
+        let converted = request(&listed_with_an_edge(listed, side));
+        let (readable, _) = outcome(first(&converted, Limits::DEFAULT, &mut events));
+        assert_eq!(readable, said, "{listed:?}");
+        let (readable, _) = outcome(needed_room(&converted, Limits::DEFAULT, &mut events));
+        assert_eq!(readable, said, "{listed:?}");
+    }
+    // Taken where the listed row moves as the frame's own wherever the
+    // solve moves them: a list that begins with right, which the alignment
+    // holds level with left, holds the top edge where left would, so the
+    // first request decides, and the needed room is found, as with the
+    // list left, low. And where the list's first or last row is read by no
+    // edge that the solve moves the rows under: the list that begins with
+    // low drawn where the rows stand, its edge held where the frame's
+    // shapes stand whichever row it reads; a list that ends with right
+    // under a top edge alone, as no bottom edge is built; and right in the
+    // middle of the list, which nothing reads. A check of whether either
+    // row is pinned, as the alignment ties nothing, would refuse right
+    // first; a check wherever the list is read, of both its ends wherever
+    // a frame's edge is built, or of the whole list, would refuse one of
+    // the others.
+    let lowered = |listed: &[&str]| {
+        let converted = request(&listed_with_an_edge(listed, TOP));
+        let decided = decided(first(&converted, Limits::DEFAULT, &mut traces::Untraced));
+        let room = match needed_room(&converted, Limits::DEFAULT, &mut traces::Untraced) {
+            Ok(Lowered::Room(room)) => *room,
+            found => panic!("a room: {found:?}"),
+        };
+        (decided, room)
+    };
+    assert_eq!(lowered(&["right", "low"]), lowered(&["left", "low"]));
+    let (readable, _) = outcome(drawn_where_they_stand(listed_with_an_edge(
+        &["low", "left"],
+        TOP,
+    )));
+    assert_eq!(readable, "drawn");
+    for listed in [&["left", "right"][..], &["left", "right", "low"][..]] {
+        let converted = request(&listed_with_an_edge(listed, TOP));
+        let (readable, _) = outcome(first(&converted, Limits::DEFAULT, &mut events));
+        assert_eq!(readable, "decision", "{listed:?}");
+    }
+}
+
+#[test]
+fn a_frames_list_that_begins_with_a_row_that_stays_would_leave_its_shapes_past_the_edge() {
+    // `listed_with_an_edge`'s top edge, the gap between left and low free,
+    // with an n-well that row left owns from its bottom up to y 1000, the
+    // top of frame left's shapes, and two fixed m1 objects, each kept from
+    // the other's m1 by m1's 140 nm space on sky130A: floor, y 500 to 600,
+    // which row left's bound stands above, so left rises to at least
+    // 600 + 140 = 740 and its n-well's top to 1740; and ceiling, y 1800 to
+    // 1940, above the edge's wire end, so the edge stands at most 1800 -
+    // 140 = 1660. Read from left, the frame's top row, the edge holds the
+    // n-well within it, at least 1740: no gaps let both hold, a conflict.
+    // Read from low, pinned where it stands, the edge holds the frame's
+    // shapes only as placed, at least 1000, and the solve would decide
+    // left at 740 with its n-well 80 nm past the cell's edge; refused.
+    use request_testing::graph::boundary::Side::TOP;
+    use request_testing::graph::spatial_order::Direction::TOP_TO_BOTTOM;
+    let fenced = |listed: &[&str]| {
+        let mut m = listed_with_an_edge(listed, TOP);
+        let well = request_testing::shape("nwell", "", rect(0, 0, 100, 1000));
+        let native = m
+            .placed
+            .get_or_insert_default()
+            .native_rows
+            .get_or_insert_default();
+        native.stated = vec![gap(0, true)];
+        let left = &mut native.frames[0];
+        left.extent = buffa::MessageField::some(rect(0, -200, 100, 1000));
+        left.shapes.push(well.clone());
+        native.owners.push(placed::Owner {
+            shape: i32::try_from(native.shapes.len()).expect("a few shapes"),
+            row: "left".into(),
+            ..Default::default()
+        });
+        native.shapes.push(well);
+        let bound = placed::Object {
+            name: "row.left".into(),
+            rect: buffa::MessageField::some(rect(0, 0, 100, 100)),
+            layers: vec!["m1".into()],
+            row: "left".into(),
+            role: buffa::EnumValue::from(placed::object::Role::BOUND),
+            ..Default::default()
+        };
+        native.objects.push(bound.clone());
+        m.placed.get_or_insert_default().extent =
+            buffa::MessageField::some(rect(0, -200, 1100, 1000));
+        let fixed = |name: &str, at: cell_rust_proto::ledare::Rect| placed::Object {
+            name: name.into(),
+            rect: buffa::MessageField::some(at),
+            layers: vec!["m1".into()],
+            ..Default::default()
+        };
+        m.objects.get_or_insert_default().objects = vec![
+            fixed("ceiling", rect(0, 1800, 1100, 1940)),
+            bound,
+            fixed("floor", rect(0, 500, 100, 600)),
+        ];
+        let g = m.graph.get_or_insert_default();
+        for items in [["ceiling", "e"], ["row.left", "floor"]] {
+            g.orders.push(request_testing::graph::SpatialOrder {
+                direction: buffa::EnumValue::from(TOP_TO_BOTTOM),
+                items: items.iter().map(|n| n.to_string()).collect(),
+                ..Default::default()
+            });
+        }
+        request(&m)
+    };
+    let mut events: Vec<trace::Event> = Vec::new();
+    let (readable, _) = outcome(first(
+        &fenced(&["left", "low"]),
+        Limits::DEFAULT,
+        &mut events,
+    ));
+    assert_eq!(readable, "conflict");
+    let (readable, _) = outcome(first(
+        &fenced(&["low", "left"]),
+        Limits::DEFAULT,
+        &mut events,
+    ));
+    assert_eq!(
+        readable,
+        "refused REQUEST: frame left's rows begin with low, where the first row in frame left is \
+         left: the cell's top edge moves with each frame's top row as the solve moves the rows"
+    );
+}
+
+#[test]
+fn a_side_edge_reads_no_row_of_a_frames_list() {
+    // Frame left's list empty: a top edge, which holds the frame's shapes
+    // from its list's first row, has none to read, refused where the list
+    // is read, as before; a left edge holds them from the frame's offset
+    // across, reading no row of the list, and draws. A refusal of the empty
+    // list for any edge would refuse the second; dropping it would leave
+    // the top edge with no row.
+    use request_testing::graph::boundary::Side::{LEFT, TOP};
+    let (readable, _) = outcome(drawn_where_they_stand(listed_with_an_edge(&[], TOP)));
+    assert_eq!(
+        readable,
+        "refused REQUEST: frame left holds no row, where the cell's edges move with each \
+         frame's top and bottom rows"
+    );
+    let (readable, _) = outcome(drawn_where_they_stand(listed_with_an_edge(&[], LEFT)));
+    assert_eq!(readable, "drawn");
+}
+
 /// A request on sky130A: a wire up m1 from pin p to pin q, `height` nm
 /// either side of the origin, beside metal of its net drawn before the
 /// routing 100 nm to its right, joined to both pins, whose common extent
@@ -1289,6 +1637,97 @@ mod rooms {
             })
             .collect();
         assert_eq!(gaps, [("upper", "lower", "L", expected)]);
+    }
+
+    #[test]
+    fn a_stack_rooms_rows_of_two_frames_are_refused() {
+        // The track's failed request, its rows given with no frames, a row
+        // base 400 nm below lower (y -500 to -400), and each row's frame
+        // `frames`: the room's solve frees every row but base, as one
+        // stack, and takes each two neighbours as a gap with its statement,
+        // but the rows' gaps, which `stated` lists, pair only neighbours of
+        // one frame (`Rows::adjacent`). Rows of one frame, f: one stack,
+        // two gaps, upper to lower pinned at 400 nm, which the track can't
+        // stand in, so the room frees it to the track's room, and lower to
+        // base free, at least as placed, 400 nm, as nothing stands between
+        // them; each with its own statement, pinned and free.
+        let failed = failed_request(&track_request());
+        let expected = track_room(&failed.request);
+        let room_of_rows = |frames: &[&str], stated: Vec<placed::Gap>| {
+            let mut m = track_request();
+            let native = m
+                .placed
+                .get_or_insert_default()
+                .native_rows
+                .get_or_insert_default();
+            native.rows.push(placed::Row {
+                name: "base".into(),
+                offset: -500,
+                envelope: buffa::MessageField::some(rect(-3000, -500, 5000, -400)),
+                ..Default::default()
+            });
+            native.rows.truncate(frames.len());
+            for (r, frame) in native.rows.iter_mut().zip(frames) {
+                r.frame = frame.to_string();
+            }
+            // Each gap's least, its rows' offsets 500 nm apart as placed,
+            // one for each gap that `stated` lists.
+            native.least = vec![500; stated.len()];
+            native.stated = stated;
+            let asked = RoomRequest {
+                request: request(&m),
+                ..failed.clone()
+            };
+            room_of(&asked, Limits::DEFAULT, &mut traces::Untraced)
+        };
+        let Ok(Lowered::Room(room)) =
+            room_of_rows(&["f", "f", "f"], vec![gap(400, false), gap(100, true)])
+        else {
+            panic!("a room of rows of one frame");
+        };
+        let gaps: Vec<(&str, &str, i64, i64, bool)> = room
+            .gaps
+            .as_ref()
+            .expect("determined gaps")
+            .iter()
+            .map(|g| {
+                (
+                    g.upper.as_str(),
+                    g.lower.as_str(),
+                    g.placed,
+                    g.least,
+                    g.free,
+                )
+            })
+            .collect();
+        assert_eq!(
+            gaps,
+            [
+                ("upper", "lower", 400, expected, false),
+                ("lower", "base", 400, 400, true),
+            ]
+        );
+        // Upper of frame L above lower and base of R: one gap, lower to
+        // base, free. Freed as one stack, upper to lower would take that
+        // gap's statement and lower to base none, left out; and two rows,
+        // upper of L above lower of R, which list no gap, pinned each as a
+        // list of each pinned is, would report a gap between two frames'
+        // rows, which no statement of the layout's gives. Refused where the
+        // room's solve frees them as one stack (least_gaps.rs's
+        // `lowest_room`), as the solve refuses them where it optimizes
+        // their span, naming the first two neighbours of two frames. A
+        // refusal of any frame's name but '' would refuse f; one only where
+        // `stated` lists gaps would take the two rows.
+        let said = "refused REQUEST: rows upper and lower are in frames 'L' and 'R', where no \
+                    frames stand: the solve moves the rows as one stack, whose gaps pair \
+                    neighbours of one frame";
+        for (frames, stated) in [
+            (&["L", "R", "R"][..], vec![gap(100, true)]),
+            (&["L", "R"][..], Vec::new()),
+        ] {
+            let (readable, _) = outcome(room_of_rows(frames, stated));
+            assert_eq!(readable, said, "{frames:?}");
+        }
     }
 
     #[test]

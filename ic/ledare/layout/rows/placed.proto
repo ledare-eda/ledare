@@ -19,7 +19,9 @@ package ledare.rows;
 import "ic/ledare/layout/cell.proto";
 
 message Rows {
-  // The rows, top to bottom, frame by frame.
+  // The rows, top to bottom, frame by frame, each frame's rows together: a
+  // lowering's solve, which moves each frame's rows as a stack, refuses a
+  // frame whose rows another frame's row stands between.
   repeated Row rows = 1;
   // The frames side by side, left to right; none where one frame is placed.
   repeated Frame frames = 2;
@@ -105,7 +107,10 @@ message Contact {
 // A frame of rows as placed beside the others.
 message Frame {
   string name = 1;
-  // Its rows' names, from the top down.
+  // Its rows' names, from the top down, the rows whose `frame` names it. A
+  // lowering reads the first and the last alone, as the rows that the cell's
+  // top and bottom edges hold the frame's shapes from, and refuses either that
+  // isn't the frame's top or bottom row where its solve can move the two apart.
   repeated string rows = 2;
   // How far right it was moved from its own coordinates.
   int64 offset = 3;

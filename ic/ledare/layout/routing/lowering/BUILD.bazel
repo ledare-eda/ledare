@@ -1211,6 +1211,7 @@ rust_library(
         ":exact_rust",
         ":shapes_rust",
         "//ic/ledare/layout:geometry_rust",
+        "//ic/ledare/layout:python_format_rust",
         "//ic/ledare/layout/rows:placed_rust",
     ],
 )

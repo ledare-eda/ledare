@@ -29,7 +29,6 @@ use metric::Solver;
 use placed::facing::{self as rows_facing, Facing};
 use placed::{Gap, Reach};
 use placing::{Wide, um};
-use python_format::repr;
 use results::{FrameGapTaken, GapTaken};
 use shapes::Shape;
 use tech::{LeastRows, Tech};
@@ -198,7 +197,7 @@ fn row_of<'a>(
 /// keeps them; none where the rows aren't native or are one. With
 /// `free_gaps`, refused where two rows, or two frames, are of one name, and
 /// with frames where the first frame holds no row, whose bottom row would
-/// stay where it is.
+/// stay where it is, or a frame's rows don't stand together.
 pub fn free_rows(
     placed: Option<&Rows>,
     free_gaps: bool,
@@ -247,10 +246,29 @@ fn repeated<'a>(names: impl Iterator<Item = &'a str>) -> Option<&'a str> {
     names.into_iter().find(|n| !seen.insert(*n))
 }
 
+/// The first row of `rows`, top to bottom, that stands apart from the row
+/// of its frame nearest above it, another frame's row between them
+/// (`apart`): that row's place and its own, in `rows`; none where each
+/// frame's rows stand together, in any order of the frames.
+fn apart(rows: &[lowered_rows::Row]) -> Option<(usize, usize)> {
+    let mut last: std::collections::HashMap<&str, usize> = std::collections::HashMap::new();
+    for (i, r) in rows.iter().enumerate() {
+        if let Some(&above) = last.get(r.frame.as_str())
+            && above + 1 != i
+        {
+            return Some((above, i));
+        }
+        last.insert(r.frame.as_str(), i);
+    }
+    None
+}
+
 /// `free_rows` of frames side by side: the rows' offsets' variables, top to
 /// bottom, then the frames' across, left to right, and of them, where
 /// `free`, each but the first frame's bottom row's and the first frame's,
 /// which stay where they are, as placing the frames again keeps them.
+/// Refused, where `free`, where the first frame holds no row, and then
+/// where a frame's rows don't stand together (`apart`).
 fn frames_free(
     placed: &Rows,
     names: Vec<String>,
@@ -272,6 +290,24 @@ fn frames_free(
              stands as the rows are placed again"
         ));
     };
+    // The rows stand frame by frame (placed.proto's `Rows.rows`): the
+    // solve moves each frame's rows as a stack, which the frames' span
+    // takes from the frame's top row to its bottom one, each two rows of it
+    // a gap (`frames_span`), but whose gaps, which `least` and `stated`
+    // list, pair only neighbours of one frame (`Rows::adjacent`). A frame's
+    // rows that another's stand between would leave a row that no gap ties
+    // to the rest of its frame, which the solve moves as far as its box and
+    // a room's solve can't place. A pass that moves no row, as a drawing's,
+    // reads each frame's rows where they stand.
+    if let Some((above, below)) = apart(&placed.rows) {
+        let rows = &placed.rows;
+        let between = &rows[above + 1];
+        return Err(format!(
+            "frame {}'s rows {} and {} stand apart, row {} of frame {} between them, where the \
+             solve moves each frame's rows as a stack, whose gaps pair neighbours of one frame",
+            rows[below].frame, rows[above].name, rows[below].name, between.name, between.frame
+        ));
+    }
     let free = names
         .iter()
         .enumerate()
@@ -447,15 +483,14 @@ pub fn rows_in_solve<S: Solver + Clone>(
 /// `placed` (`span_held`), which a pass optimizes (assembly.rs's
 /// `decide`): refused, the request's failure, where the span's terms would
 /// name what no relation holds. Where no frames stand, the span is one
-/// stack's, its top row's offset, every row but the bottom one moved, each
-/// two neighbours a gap; but the gaps pair only neighbours of one frame
-/// (`Rows::adjacent`), so rows of two frames there leave rows that the span
-/// moves and no relation ties to the bottom one. Where one frame stands
-/// alone, the frames' width is its offset across, which stays where it
-/// stands and which only a relation between two frames names. Placement
-/// gives neither: one frame's rows are of one frame, "", and frames side by
-/// side are two or more. A build that never optimizes the span, as a room's
-/// completion, and a pass that moves no row, as a drawing's, take both.
+/// stack's, which rows of two frames aren't (`Rows::one_stack`). Where one
+/// frame stands alone, the frames' width is its offset across, which stays
+/// where it stands and which only a relation between two frames names.
+/// Placement gives neither: one frame's rows are of one frame, "", and
+/// frames side by side are two or more. A build that never optimizes the
+/// span, as a room's completion, and a pass that moves no row, as a
+/// drawing's, take both; a room's solve, which frees the rows of a stack
+/// as one, refuses rows of two frames too (`least_gaps::lowest_room`).
 pub fn span_held(placed: &Rows) -> Result<(), Error> {
     if let [only] = placed.frames.as_slice() {
         return Err(refused(format!(
@@ -464,18 +499,8 @@ pub fn span_held(placed: &Rows) -> Result<(), Error> {
             only.name
         )));
     }
-    if placed.frames.is_empty()
-        && let Some(pair) = placed.rows.windows(2).find(|p| p[0].frame != p[1].frame)
-    {
-        let (upper, lower) = (&pair[0], &pair[1]);
-        return Err(refused(format!(
-            "rows {} and {} are in frames {} and {}, where no frames stand: the solve moves \
-             the rows as one stack, whose gaps pair neighbours of one frame",
-            upper.name,
-            lower.name,
-            repr(&upper.frame),
-            repr(&lower.frame)
-        )));
+    if placed.frames.is_empty() {
+        placed.one_stack().map_err(refused)?;
     }
     Ok(())
 }
