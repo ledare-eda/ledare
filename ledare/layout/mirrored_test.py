@@ -13,6 +13,7 @@ from __future__ import annotations
 import functools
 import itertools
 import math
+import os
 import random
 import re
 import tempfile
@@ -1266,6 +1267,22 @@ def _scan(sources: list[Path]) -> Scan:
 
 
 class MirroredTest(unittest.TestCase):
+    def test_a_testing_call_raises_its_panic_without_printing_it(self) -> None:
+        # Rust writes to fd 2, beyond contextlib.redirect_stderr. Capture one
+        # call to hold the extension's entry point to its quiet panic hook.
+        with tempfile.TemporaryFile() as output:
+            saved = os.dup(2)
+            try:
+                os.dup2(output.fileno(), 2)
+                found = _call("geometry::Rect::width", (Rect(_LOW, 0, _HIGH, 1),))
+            finally:
+                os.dup2(saved, 2)
+                os.close(saved)
+            output.seek(0)
+            self.assertEqual(output.read(), b"")
+        self.assertEqual(type(found).__name__, "PanicException")
+        self.assertEqual(str(found), "a length past 64 bits")
+
     def test_each_copy_answers_as_python(self) -> None:
         for path, python in _copies():
             copied, cases, check = CASES[path]

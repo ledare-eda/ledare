@@ -229,6 +229,13 @@ holds, the copy says so, by None (`squared_distance` past 2^128,
 it to that; where Python raises, by the error's words (`Rect::checked`'s
 `Empty`, `Group::region`'s) or a KeyError's key.
 
+The test entry point quiets the panic hook on its calling thread for the call
+alone, including unwinding, while PyO3 still raises the panic for the test to
+check. Other calls and threads retain the previous hook's diagnostics. Expected
+overflows otherwise flood Bazel's log and the XML report made from it.
+*Rejected:* a process-wide silent hook or discarding stderr for the whole test
+(hide diagnostics outside the calls whose answers the test checks).
+
 The test reads every Rust source of the repository's own that the two
 extensions, `_core` and `_placement`, build from, whatever its package (a rule
 gives it them), without its comments and with its string and char literals
