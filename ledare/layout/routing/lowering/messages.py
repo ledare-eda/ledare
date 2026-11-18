@@ -25,6 +25,10 @@ the caller's that a request's message sets, a first request's, a drawing
 request's and a room's (`graph_messages.held`), each a LayoutError that
 names the field.
 
+The caller's unhooked two-stage transaction may supply its private,
+already validated first message to `drawing_with_first`; every new field
+still takes this conversion. `message_of` always converts freshly.
+
 The way back refuses, with a ValueError that names the field, what the
 records can't hold: a message that a record requires left unset; an enum
 UNSPECIFIED or of a value that the file doesn't know; a key of a mapping,
@@ -638,7 +642,18 @@ def _object_of(message: placed_pb2.Object, field: str) -> Object:
     return nested(field, rows_messages.object_of_message, message)
 
 
-def _drawing_message(drawing: Drawing) -> lowering_pb2.Drawing:
+def drawing_with_first(
+    drawing: Drawing, first: lowering_pb2.Request
+) -> lowering_pb2.Drawing:
+    """Encode every new drawing field, using its already validated first
+    message. Only the caller's private, unhooked two-stage transaction
+    supplies this: public conversions still encode the first freshly."""
+    return _drawing_message(drawing, first)
+
+
+def _drawing_message(
+    drawing: Drawing, first: lowering_pb2.Request | None = None
+) -> lowering_pb2.Drawing:
     # Its first request's values are checked as the first request's.
     held(drawing.decision, "drawing.decision")
     held(drawing.native_rows, "drawing.native_rows")
@@ -647,7 +662,7 @@ def _drawing_message(drawing: Drawing) -> lowering_pb2.Drawing:
     message = lowering_pb2.Drawing(
         shapes=[rows_messages.shape_message(s) for s in drawing.shapes]
     )
-    present(message.first, _request_message(drawing.first))
+    present(message.first, _request_message(drawing.first) if first is None else first)
     present(message.decision, _decision_message(drawing.decision))
     present(message.native_rows, rows_messages.message_of(drawing.native_rows))
     if drawing.extent is not None:
