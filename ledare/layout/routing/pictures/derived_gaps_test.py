@@ -21,6 +21,7 @@ from __future__ import annotations
 import unittest
 from dataclasses import replace
 
+from ledare.layout.layout import Layout
 from ledare.layout.routing.pictures import fixture_goldens
 from ledare.layout.routing.pictures.derived_gaps import (
     chosen,
@@ -39,6 +40,18 @@ class DerivedGapsTest(unittest.TestCase):
     stated."""
 
     family: str
+    baselines: dict[tuple[str, str], tuple[Layout, list[tuple[str, object]]]]
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        # Only the unchanged baseline is shared. Draws under stated() must
+        # run afresh, even for the same fixture and PDK.
+        cls.baselines = {}
+        for fixture in fixture_goldens.fixtures(cls.family):
+            for pdk in fixture_goldens.PDKS:
+                with discovered() as found:
+                    derived = fixture.drawn(pdk)
+                cls.baselines[fixture.name, pdk] = derived, found
 
     def test_fixtures_draw_the_cells_that_their_gaps_draw_stated(self) -> None:
         if self.family not in FAMILIES:
@@ -46,8 +59,7 @@ class DerivedGapsTest(unittest.TestCase):
         checked = 0
         for fixture in fixture_goldens.fixtures(self.family):
             for pdk in fixture_goldens.PDKS:
-                with discovered() as found:
-                    derived = fixture.drawn(pdk)
+                derived, found = self.baselines[fixture.name, pdk]
                 native = derived.native_rows
                 if native is None or not native.any_free:
                     continue
@@ -92,8 +104,7 @@ class DerivedGapsTest(unittest.TestCase):
         for fixture in fixture_goldens.fixtures(self.family):
             for pdk in fixture_goldens.PDKS:
                 with self.subTest(fixture=fixture.name, pdk=pdk):
-                    with discovered() as found:
-                        derived = fixture.drawn(pdk)
+                    derived, found = self.baselines[fixture.name, pdk]
                     native = derived.native_rows
                     assert native is not None
                     gaps = pinned_gaps(chosen(derived), native)
@@ -118,7 +129,7 @@ class DerivedGapsTest(unittest.TestCase):
         # the statements, ...").
         for fixture in fixture_goldens.fixtures(self.family):
             for pdk in fixture_goldens.PDKS:
-                derived = fixture.drawn(pdk)
+                derived, _ = self.baselines[fixture.name, pdk]
                 native = derived.native_rows
                 pins = chosen(derived)
                 if native is None or not pins.rooms:
