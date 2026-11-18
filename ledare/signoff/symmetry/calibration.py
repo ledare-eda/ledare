@@ -153,9 +153,10 @@ def batch(
     result = calibration_pb2.CalibrationBatch(
         plan_digest=_digest(plan), batch_index=index, batch_count=count
     )
-    session_size = pdk.descriptor.simulation.monte_carlo_session or 1
-    sessions = (plan.samples + session_size - 1) // session_size
     (condition,) = nominal.resolve(pdk)
+    condition = operating_point.calibration_condition(condition)
+    session_size = condition._session_size
+    sessions = (plan.samples + session_size - 1) // session_size
     benches = {}
     for group in range(index, len(plan.calibrations) * sessions, count):
         calibration_index, session = divmod(group, sessions)
@@ -213,7 +214,9 @@ def collect(
         raise ValueError("invalid calibration plan or missing batches")
     count = batches[0].batch_count
     digest = _digest(plan)
-    session_size = pdk.descriptor.simulation.monte_carlo_session or 1
+    session_size = operating_point.calibration_condition(
+        next(iter(nominal.resolve(pdk)))
+    )._session_size
     sessions = (plan.samples + session_size - 1) // session_size
     seen: set[int] = set()
     values: dict[tuple[int, int], calibration_pb2.CalibrationBatch.Difference] = {}
@@ -338,9 +341,10 @@ class _CalibrationBench(Bench):
             self.pdk, self.estimated, self.declined, self.overrides
         )
         simulations = []
+        condition = operating_point.calibration_condition(self.condition)
         for item in planned.calibrations:
             for sample in range(1, planned.samples + 1):
-                at = replace(self.condition, sample=sample, mismatch=True)
+                at = replace(condition, sample=sample, mismatch=True)
                 if item.HasField("passive"):
                     simulations.append(
                         Simulation(

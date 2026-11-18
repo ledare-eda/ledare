@@ -55,7 +55,7 @@ source's net on the device's side, which the transient saves too
 from __future__ import annotations
 
 from collections.abc import Callable, Collection, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, fields, replace
 from typing import assert_never
 
 import numpy as np
@@ -93,6 +93,32 @@ from ledare.spec.spec import (
 # Monte Carlo samples of two units: a standard deviation from 100 samples is
 # known to about 7 %.
 SAMPLES = 100
+
+
+@dataclass(frozen=True)
+class _CalibrationCondition(Condition):
+    """Short unit benches amortize model loading over canonical seed chunks.
+
+    The PDK's ordinary session size still applies to other benches. Preserve
+    an explicit choice of unbatched simulation, and any larger PDK chunk.
+    """
+
+    @property
+    def _session_size(self) -> int:
+        size = super()._session_size
+        return max(32, size) if size > 1 else 1
+
+
+def calibration_condition(condition: Condition) -> Condition:
+    """Framework-owned calibration sessions, preserving every condition field.
+
+    Fixed chunks retain cached prefixes when callers request fewer samples
+    later. Complete chunks may simulate unused final seeds; only the original
+    requested population participates in the reduction.
+    """
+    return _CalibrationCondition(
+        **{field.name: getattr(condition, field.name) for field in fields(Condition)}
+    )
 
 
 @dataclass(frozen=True)
@@ -395,7 +421,7 @@ def unit_sigma(
     over `samples` Monte Carlo samples of mismatch at `condition`, with its
     confidence bounds (`spec.sigma`)."""
     bench = unit_bench(unit, amperes)
-    conditions = _monte_carlo_conditions(condition, samples)
+    conditions = _monte_carlo_conditions(calibration_condition(condition), samples)
     differences = _map_samples(lambda at: unit_difference(at, bench), conditions)
     return sigma([Quantity(value=value, unit="V") for value in differences])
 
@@ -607,7 +633,7 @@ def passive_spread(
     unit's mean value."""
     conditions = [
         replace(at, estimated=tuple(estimated))
-        for at in _monte_carlo_conditions(condition, samples)
+        for at in _monte_carlo_conditions(calibration_condition(condition), samples)
     ]
     found = _map_samples(lambda at: passive_difference(at, unit), conditions)
     # Relative differences, fractions, in 1.

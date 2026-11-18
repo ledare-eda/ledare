@@ -2088,6 +2088,22 @@ instead of 65 in the 64-entry cache); a copied cache limit (can drift); sorting
 before process spreading (can start siblings first again); reducing in
 submission order (changes floating-point reductions).
 
+**Symmetry calibration uses fixed chunks of at least 32 seeds where the PDK
+batches Monte Carlo, preserving unbatched simulation and larger PDK chunks.**
+The diode-connected MOSFET pairs and passive unit benches spend most of their
+time loading models, so their short analyses amortize that loading over more
+seeds than ordinary benches do. `operating_point.calibration_condition` applies
+the same policy to direct calibration, serial action ownership and collection,
+and the declared measurement's preparation. Each requested sample retains its
+seed, device mismatch, dimensions and position in the complete reduction; unused
+final seeds are simulated but never included. Fixed chunks let shorter later
+populations reuse cached prefixes. The PDK's ordinary session size still governs
+other benches, whose analyses may be much longer. *Rejected:* increasing it for
+every simulation (wastes long analyses on unused final seeds); chunks chosen by
+population length (changes request keys and prevents prefix reuse); independent
+policies for action ownership and simulation (can split a session across actions
+or reject valid samples); reducing fewer samples (weakens calibration).
+
 **The symmetry test reads `symmetry` and `drops`, the drops a check of their
 own, which a target whose spec declares no DC state names in `unchecked`.** In
 the form of every check's listing ("A check's accepted shortfalls are entries of
