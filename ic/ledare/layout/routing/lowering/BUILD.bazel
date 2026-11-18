@@ -489,6 +489,7 @@ py_test(
         srcs = [name + "_test.py"],
         deps = [
             ":lowering",
+            ":lowering_py_pb2",
             "//ic/ledare/layout",
             "//ic/ledare/layout:cells",
             "//ic/ledare/layout/devices",

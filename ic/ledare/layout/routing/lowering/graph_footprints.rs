@@ -1735,6 +1735,10 @@ fn extents(
 /// (decisions/authored_routing.md, "A column written within a band's ends
 /// is held there by the IR's own relation, ..."):
 ///
+/// - a within by its points (`Within.points`), a via's point or a segment's
+///   two ends' points, alike in every pass, the discovery problem's too, as
+///   a point depends on no room
+///   (`graph_rows::within_point_differences`);
 /// - a segment's wire, its own footprint (`own`), which no room changes,
 ///   exactly in every pass (`graph_rows::within_differences`);
 /// - a via in the single-cut pass (`dry`), which draws every via at one
@@ -1749,7 +1753,11 @@ fn extents(
 /// - any other via, whose pads the pass draws as they stay, exactly.
 ///
 /// A via's held shapes are its own pads and cuts (`Pads::own`,
-/// `option_pads`) about its point, never what else stands at its node.
+/// `option_pads`) about its point, never what else stands at its node. A
+/// within by its points holds no shape, so none of the shapes' forms reads
+/// it: it states no option's rows and no bound of the options'
+/// (`via_rows::edge_bounds`), and the reading has refused one at an end or
+/// on layers (`proofs::checked`).
 #[allow(clippy::too_many_arguments)]
 fn withins<S: Solver + Clone>(
     read: &Read,
@@ -1786,7 +1794,16 @@ fn withins<S: Solver + Clone>(
                 tech.grid(),
             )?)
         };
-        let stated: Vec<Wide> = if let Some(wire) = own.get(item) {
+        let stated: Vec<Wide> = if within.points {
+            // A node's x is `<node>.x`; a segment's ends are two nodes,
+            // held equal across a vertical segment and apart along a
+            // horizontal one, so both stand within.
+            let points = match read.graph.segments.iter().find(|s| s.name == item) {
+                Some(s) => vec![format!("{}.x", s.start), format!("{}.x", s.end)],
+                None => vec![format!("{item}.x")],
+            };
+            graph_rows::within_point_differences(within, &points, object, &label, false)
+        } else if let Some(wire) = own.get(item) {
             graph_rows::within_differences(
                 within,
                 wire,
@@ -1796,7 +1813,13 @@ fn withins<S: Solver + Clone>(
                 tech.grid(),
             )?
         } else if dry {
-            graph_rows::within_point_differences(within, &format!("{item}.x"), object, &label)
+            graph_rows::within_point_differences(
+                within,
+                &[format!("{item}.x")],
+                object,
+                &label,
+                true,
+            )
         } else if let Some((choice, _)) = pad_sets.chosen_of.get(item) {
             let options = pad_sets
                 .option_pads

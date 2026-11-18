@@ -213,6 +213,9 @@ pub fn describe(expanded: &Expanded, file: &str, text: &str) -> String {
             if !w.layers.is_empty() {
                 let _ = write!(out, " on {}", w.layers.join(", "));
             }
+            if w.points {
+                out.push_str(", by its points");
+            }
             let _ = writeln!(out, ", labelled {}", w.label);
         }
     }

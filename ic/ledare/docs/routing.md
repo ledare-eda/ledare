@@ -582,21 +582,27 @@ unproven separation is still an error.
 
 A within holds an item within an object across x, which no order can, as an
 order keeps two things apart: graph.py's
-`Within(name, item, object, end, layers)`, which a client puts in the graph's
-`withins` (no authoring call states one yet). Its item is a via or a segment of
-the graph, whose own shapes it holds: a via's own pads and cuts, not the squares
-of the wires' ends that meet it, and a segment's wire without its ends' pads,
-those on `layers` where it names them. They stand between the object's left and
-right edges, the object's as the rows place it, which moves with its row and
-frame, and with `end="left"` or `"right"`, their outer edge on that side flush
-with the object's, or less than a grid step inside it where the grid doesn't
-reach the edge. A via's pads depend on its room for its cuts, which the lowering
-chooses: the within holds the pads of the room that it takes, as it draws them,
-off the grid too. The lowering holds it in its solve, as it holds an order, and
-the orders that it completes take it into account. It refuses a within whose
-name is empty or another shares, whose item is no via or segment of the graph,
-whose object is none of the request's, or whose item has no shape on its layers.
-One that contradicts another relation, such as an order of its item beyond its
+`Within(name, item, object, end, layers, label, points)`, which a client puts in
+the graph's `withins` (no authoring call states one yet). Its item is a via or a
+segment of the graph, whose own shapes it holds: a via's own pads and cuts, not
+the squares of the wires' ends that meet it, and a segment's wire without its
+ends' pads, those on `layers` where it names them. They stand between the
+object's left and right edges, the object's as the rows place it, which moves
+with its row and frame, and with `end="left"` or `"right"`, their outer edge on
+that side flush with the object's, or less than a grid step inside it where the
+grid doesn't reach the edge. A via's pads depend on its room for its cuts, which
+the lowering chooses: the within holds the pads of the room that it takes, as it
+draws them, off the grid too. With `points=True`, it holds the item's points
+instead: a via's point, and a segment's two ends' points, each between the
+edges, or inside an edge off the grid, so that its wire and its pads may stand
+past them by up to half their width, whatever the widths. The lowering holds it
+in its solve, as it holds an order, and the orders that it completes take it
+into account. It refuses a within whose name is empty or another shares, that
+holds its item's points at an end or on layers, whose item is no via or segment
+of the graph, whose object is none of the request's, or, of its item's shapes,
+whose item has no shape on its layers; a Python client meets a within by its
+points at an end or on layers as it encodes the request, in the same words. One
+that contradicts another relation, such as an order of its item beyond its
 object, or an object narrower than its item, raises `ConstraintError`, whose
 rows name the item and the object, and the within as their source
 (`Row.source`); one that leaves two shapes no relation that keeps them apart,

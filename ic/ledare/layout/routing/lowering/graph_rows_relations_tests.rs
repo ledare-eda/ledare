@@ -3100,11 +3100,16 @@ fn a_via_before_its_room_is_known_is_held_by_its_point_whatever_its_end() {
     // doesn't know decides, and no equality, which a pad of another room
     // would break.
     let band = edged("band", "", "$frame.f", 1000, 2000);
-    let rows: Vec<String> =
-        within_point_differences(&within("v", "band", End::RIGHT, &["m1"]), "v.x", &band, "c")
-            .iter()
-            .map(w_text)
-            .collect();
+    let rows: Vec<String> = within_point_differences(
+        &within("v", "band", End::RIGHT, &["m1"]),
+        &["v.x".to_string()],
+        &band,
+        "c",
+        true,
+    )
+    .iter()
+    .map(w_text)
+    .collect();
     assert_eq!(
         rows,
         [
@@ -3114,4 +3119,70 @@ fn a_via_before_its_room_is_known_is_held_by_its_point_whatever_its_end() {
              whatever its cuts' [v, band]",
         ]
     );
+}
+
+#[test]
+fn a_within_by_its_points_holds_each_point_between_the_edges() {
+    // A segment's two ends' points, a.x and b.x, within a band from 1003
+    // to 1997 of frame f's variable: each at or right of f + 1003, then
+    // each at or left of f + 1997, the edges' offsets exact, which
+    // `Constraints::add` rounds up to the grid as it rounds an edge's
+    // bound. A form that held the first point alone, a segment's start,
+    // would leave b.x free: two rows.
+    let band = edged("band", "", "$frame.f", 1003, 1997);
+    let held = Within {
+        points: true,
+        ..within("s", "band", End::NEITHER, &[])
+    };
+    let rows = |points: &[&str]| -> Vec<String> {
+        let points: Vec<String> = points.iter().map(|p| p.to_string()).collect();
+        within_point_differences(&held, &points, &band, "c", false)
+            .iter()
+            .map(w_text)
+            .collect()
+    };
+    assert_eq!(
+        rows(&["a.x", "b.x"]),
+        [
+            "$frame.f -> a.x 1003 'c: s within band, its points at or right of its left end' [s, band]",
+            "$frame.f -> b.x 1003 'c: s within band, its points at or right of its left end' [s, band]",
+            "a.x -> $frame.f -1997 'c: s within band, its points at or left of its right end' [s, band]",
+            "b.x -> $frame.f -1997 'c: s within band, its points at or left of its right end' [s, band]",
+        ]
+    );
+    // A via's one point, "its point", with nothing of its cuts: by its
+    // point, the via's room is no matter.
+    assert_eq!(
+        rows(&["v.x"]),
+        [
+            "$frame.f -> v.x 1003 'c: s within band, its point at or right of its left end' [s, band]",
+            "v.x -> $frame.f -1997 'c: s within band, its point at or left of its right end' [s, band]",
+        ]
+    );
+    // Held so with the frame pinned at 0, each point stands inside the
+    // edges, on the grid: at or right of 1005, the least multiple of 5 at
+    // or right of 1003, and at or left of 1995. At 1996, past 1995, it
+    // stands nowhere; a bound rounded outward, to 2000, would take it.
+    for (at, holds) in [(1995, true), (1996, false)] {
+        let mut cs = constraints(&[("$frame.f", 0)]);
+        for d in within_point_differences(&held, &["a.x".to_string()], &band, "c", false) {
+            cs.add(&d.before, &d.after, d.distance, &d.reason, &d.names, "c")
+                .unwrap();
+        }
+        cs.add("$zero", "a.x", at, "at least", &[], "").unwrap();
+        let solved = cs.solve();
+        assert_eq!(solved.is_ok(), holds, "{at}");
+        if let Ok(points) = solved {
+            assert!(points.contains(&("a.x".to_string(), 1995)), "{points:?}");
+        }
+    }
+    // Unbounded but by the band, the least point that the differences
+    // allow, which their solve gives.
+    let mut cs = constraints(&[("$frame.f", 0)]);
+    for d in within_point_differences(&held, &["a.x".to_string()], &band, "c", false) {
+        cs.add(&d.before, &d.after, d.distance, &d.reason, &d.names, "c")
+            .unwrap();
+    }
+    let points = cs.solve().unwrap();
+    assert!(points.contains(&("a.x".to_string(), 1005)), "{points:?}");
 }

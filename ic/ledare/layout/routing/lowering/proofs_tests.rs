@@ -2577,3 +2577,78 @@ fn a_within_holds_a_via_or_a_segment_of_the_graph_within_an_object_of_the_placem
         "refused: within c: pa is no via or segment of the graph, which a within holds"
     );
 }
+
+#[test]
+fn a_within_by_its_points_is_refused_at_an_end_or_on_layers() {
+    // The hand-written first request's graph, as above. A within by its
+    // points of the via v or the segment w is taken, as one of their
+    // shapes is: it holds their points, and the passes state them.
+    let with = |w: request_testing::graph::Within| {
+        let mut m = first("sky130A");
+        graph(&mut m).withins = vec![w];
+        checked_text(&m)
+    };
+    let points = |item: &str, label: &str| request_testing::graph::Within {
+        points: true,
+        ..within(item, "row.upper", label)
+    };
+    for item in ["v", "w"] {
+        assert_eq!(with(points(item, "")), checked_text(&first("sky130A")));
+    }
+    // At an end, LEFT or RIGHT, which no client asks: a point flush with
+    // the edge would put half its item past it. On layers: a point has
+    // none, and the within holds no shape whose layer they would choose.
+    // Each refusal names the within by its label, else by its name; a
+    // check that refused one end alone, or no layers, would take one.
+    for (end, side) in [
+        (request_testing::graph::within::End::LEFT, "left"),
+        (request_testing::graph::within::End::RIGHT, "right"),
+    ] {
+        let mut at_end = points("v", "v in its band");
+        at_end.end = end.into();
+        assert_eq!(
+            with(at_end),
+            format!(
+                "refused: v in its band: a within by its points takes no end, {side}, as a \
+                 point flush with row.upper's {side} edge would put half of v past it"
+            )
+        );
+    }
+    let mut on_layers = points("w", "");
+    on_layers.layers = vec!["m1".into(), "m2".into()];
+    assert_eq!(
+        with(on_layers.clone()),
+        "refused: within c: a within by its points names no layers, m1, m2, as it holds no \
+         shape whose layer they would choose"
+    );
+    // After the empty name, which comes first of a within's refusals;
+    // before its item's and its object's, and of both an end and layers,
+    // the end. A pin, pa, is no item, and R2 no object.
+    let mut nameless = on_layers.clone();
+    nameless.name = String::new();
+    assert_eq!(
+        with(nameless),
+        "refused: within '': withins need nonempty names, which their rows name as their source"
+    );
+    let mut of_a_pin = points("pa", "");
+    of_a_pin.object = "R2".into();
+    of_a_pin.layers = vec!["m1".into()];
+    of_a_pin.end = request_testing::graph::within::End::RIGHT.into();
+    assert_eq!(
+        with(of_a_pin.clone()),
+        "refused: within c: a within by its points takes no end, right, as a point flush with \
+         R2's right edge would put half of pa past it"
+    );
+    of_a_pin.end = request_testing::graph::within::End::NEITHER.into();
+    assert_eq!(
+        with(of_a_pin),
+        "refused: within c: a within by its points names no layers, m1, as it holds no shape \
+         whose layer they would choose"
+    );
+    // Without `points`, an end and layers are a within of the item's
+    // shapes, which the reading takes.
+    let mut shapes = on_layers;
+    shapes.points = false;
+    shapes.end = request_testing::graph::within::End::LEFT.into();
+    assert_eq!(with(shapes), checked_text(&first("sky130A")));
+}

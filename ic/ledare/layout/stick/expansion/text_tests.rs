@@ -131,6 +131,27 @@ fn a_within_of_a_via_in_an_object_with_provenance_has_none() {
 }
 
 #[test]
+fn a_within_by_its_points_says_so() {
+    // A within of the segment s by its points, which holds no end and no
+    // layer: the text says what it holds, as it writes out each field; the
+    // case above, of the via's shapes, says nothing of points.
+    let mut g = graph();
+    g.withins.push(Within {
+        end: EnumValue::from(End::NEITHER),
+        layers: Vec::new(),
+        label: "column(s)".to_string(),
+        points: true,
+        ..within("w", "s", "native.r.rail")
+    });
+    let found = expanded(g, &["p", "v", "s", "a", "w", "native.r.rail"]);
+    let text = describe(&found, "f.stk", "");
+    assert!(
+        text.contains("  w: s within native.r.rail, by its points, labelled column(s)\n"),
+        "{text}"
+    );
+}
+
+#[test]
 fn a_within_without_a_name_of_no_via_or_of_no_object_is_a_problem() {
     let mut g = graph();
     g.withins.push(within("", "v", "native.r.rail"));

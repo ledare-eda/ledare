@@ -214,11 +214,16 @@ class Within:
     "left" or "right", their outer edge on that side is flush with the
     object's, or less than a grid step inside it, where the grid doesn't
     reach the edge exactly. A via's pads are those of the room for its cuts
-    that the lowering takes. The edges are the object's as the rows place
-    it, which moves with its row and frame, never the metal drawn there.
-    It keeps nothing apart, so it is no order (decisions/authored_routing.md,
-    "A column written within a band's ends is held there by the IR's own
-    relation, ...")."""
+    that the lowering takes. With ``points``, it holds the item's points
+    instead, a via's point and a segment's two ends' points, its axis,
+    each between the edges, so that its wire and its pads may stand past
+    them by up to half their width, whatever the widths; it then takes no
+    ``end`` but "neither" and no ``layers``, as a point flush with an edge
+    would put half the item past it and a point has no layer. The edges
+    are the object's as the rows place it, which moves with its row and
+    frame, never the metal drawn there. It keeps nothing apart, so it is
+    no order (decisions/authored_routing.md, "A column written within a
+    band's ends is held there by the IR's own relation, ...")."""
 
     name: str
     item: str
@@ -229,6 +234,7 @@ class Within:
     # empty, ``within <name>``. No part of its equality, as an order's
     # label (SpatialOrder.label).
     label: str = field(default="", compare=False)
+    points: bool = False
 
     def __repr__(self) -> str:
         return without_empty_label(self)
