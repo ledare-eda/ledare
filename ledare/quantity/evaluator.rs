@@ -1,0 +1,1247 @@
+//! Expressions of quantities (decisions/specs.md, "Quantities and units"): a
+//! tree of numbers, quantities, names, operators and calls, which the parser
+//! of a file that holds expressions builds, as a spec's limits will be
+//! written, `0.95 * vdd` or `requirements.load * vdd ** 2`. The crate has no
+//! parser of expressions: a format's parser builds the tree, with the
+//! locations that it reports errors at, as `//ledare/quantity:from_python`
+//! converts Ruff's tree of Python's expression syntax.
+//!
+//! Two steps. `check` types a tree against the units of its names, before
+//! anything is evaluated: it gives a `Checked` tree, each node's unit
+//! resolved and the conversions that its operators need, or every error that
+//! the tree has, each with the units and locations of the operands that it
+//! names. `evaluate` takes a `Checked` tree alone and the values of its
+//! names, and fails only where a value is out of an operation's domain (a
+//! logarithm of 0, a negative value as a level), where a result isn't finite,
+//! or where its scope lacks a name's value or gives one that doesn't convert
+//! to the unit that the name was checked in.
+//!
+//! What arithmetic means depends on each operand's kind:
+//!
+//! - **Linear** values, as `V`, `K`, `V/V` and `1`: `+` and `-` take one
+//!   dimension and give the left operand's unit, the right one converted
+//!   into it; `*` and `/` combine units as expressions, as the crate's
+//!   `product` and `quotient` do, without reducing them (`A*ohm`, `V/V`); a
+//!   number, in `1`, scales a value without changing its unit.
+//! - **Levels** of a reference, as `dBm`, `dBV` and `dBm/Hz`, and the
+//!   **absolute temperature** `degC`: each shifts by a difference of its
+//!   unit (`dBm + dB` is in dBm, `degC + K` in degC), and less a value of its
+//!   dimension is a difference (`dBm - dBm` is in dB, `degC - degC` in K);
+//!   nothing else, no sum of two, no scale, product, quotient, power or
+//!   absolute value.
+//! - **Differences of levels,** a quantity in `dB`, as a gain, a margin or a
+//!   spread: they add and subtract among themselves, shift a level, scale by
+//!   a number, divide by a linear unit into a slope (`dB/K`) and by each
+//!   other into a number.
+//! - **Slopes,** as `dB/K`: they add among themselves, scale, and times their
+//!   denominator's dimension are a difference in dB.
+//!
+//! A power's exponent is a number; a dimensioned base's exponent is a
+//! constant, numbers, dimensionless quantities and arithmetic of them, read
+//! exactly as a fraction, so that its unit is known before anything is
+//! evaluated: `vdd ** 2` is in `V^2`, `Hz ** (1/2)` in `Hz^(1/2)`, and
+//! `x ** 0.5` and `x ** 50 %` as `x ** (1/2)`.
+//!
+//! `check` refuses a node deeper than `MOST_DEPTH`, so that neither it nor
+//! `evaluate` recurses deeply, and a tree of any depth drops without
+//! recursing.
+
+use std::collections::BTreeMap;
+use std::fmt;
+
+use crate::rational::Rational;
+use crate::registry::registry;
+use crate::unit::{Conversion, Kind};
+use crate::{conversion, parse, power, product, quotient};
+
+/// An expression, at the location that its parser gives it: any type that
+/// displays as a reader finds it, as `3:9` or `spec.txtpb:3:9`.
+#[derive(Clone, PartialEq, Debug)]
+pub struct Expr<L> {
+    pub at: L,
+    pub node: Node<L>,
+}
+
+#[derive(Clone, PartialEq, Debug)]
+pub enum Node<L> {
+    /// A number, in `1`.
+    Number(f64),
+    /// A quantity, as a file states one: a value and a unit expression.
+    Quantity {
+        value: f64,
+        unit: String,
+    },
+    /// A name, or an attribute path, `requirements.load` being
+    /// `["requirements", "load"]`, which the scope resolves; `pi` is the
+    /// constant, which no scope's name replaces.
+    Name(Vec<String>),
+    Unary(Unary, Box<Expr<L>>),
+    Binary(Binary, Box<Expr<L>>, Box<Expr<L>>),
+    /// A call of one of the functions, by its name: `log10`, `ln`, `exp`,
+    /// `sqrt`, `abs`, `min` and `max`.
+    Call(String, Vec<Expr<L>>),
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Unary {
+    Plus,
+    Minus,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Binary {
+    Add,
+    Subtract,
+    Multiply,
+    Divide,
+    /// `**`.
+    Power,
+}
+
+impl<L> Expr<L> {
+    pub fn number(at: L, value: f64) -> Expr<L> {
+        Expr {
+            at,
+            node: Node::Number(value),
+        }
+    }
+
+    pub fn quantity(at: L, value: f64, unit: &str) -> Expr<L> {
+        Expr {
+            at,
+            node: Node::Quantity {
+                value,
+                unit: unit.to_string(),
+            },
+        }
+    }
+
+    /// The name or path `dotted`, `requirements.load`.
+    pub fn name(at: L, dotted: &str) -> Expr<L> {
+        Expr {
+            at,
+            node: Node::Name(dotted.split('.').map(str::to_string).collect()),
+        }
+    }
+
+    pub fn unary(at: L, op: Unary, operand: Expr<L>) -> Expr<L> {
+        Expr {
+            at,
+            node: Node::Unary(op, Box::new(operand)),
+        }
+    }
+
+    pub fn binary(at: L, op: Binary, left: Expr<L>, right: Expr<L>) -> Expr<L> {
+        Expr {
+            at,
+            node: Node::Binary(op, Box::new(left), Box::new(right)),
+        }
+    }
+
+    pub fn call(at: L, function: &str, args: Vec<Expr<L>>) -> Expr<L> {
+        Expr {
+            at,
+            node: Node::Call(function.to_string(), args),
+        }
+    }
+}
+
+/// A tree is dropped node by node, from a stack, so that dropping one of any
+/// depth, as a caller may build, doesn't recurse.
+impl<L> Drop for Expr<L> {
+    fn drop(&mut self) {
+        let mut stack = Vec::new();
+        children(&mut self.node, &mut stack);
+        while let Some(mut expr) = stack.pop() {
+            children(&mut expr.node, &mut stack);
+        }
+    }
+}
+
+/// `node`'s operands, moved onto `stack`, and `node` left a leaf.
+fn children<L>(node: &mut Node<L>, stack: &mut Vec<Expr<L>>) {
+    match std::mem::replace(node, Node::Number(0.0)) {
+        Node::Unary(_, operand) => stack.push(*operand),
+        Node::Binary(_, left, right) => {
+            stack.push(*left);
+            stack.push(*right);
+        }
+        Node::Call(_, args) => stack.extend(args),
+        Node::Number(_) | Node::Quantity { .. } | Node::Name(_) => {}
+    }
+}
+
+/// The units of the names that a check resolves, by their paths: a
+/// requirement's unit as its file states it, or a measurement's dimension,
+/// as a unit. None for a name that it lacks.
+pub trait Units {
+    fn unit(&self, name: &[String]) -> Option<String>;
+}
+
+/// The values of the names that an evaluation reads, by their paths. None
+/// for a name that it lacks.
+pub trait Values {
+    fn value(&self, name: &[String]) -> Option<Value>;
+}
+
+/// A value and its unit: what an evaluation gives, and a scope's values.
+#[derive(Clone, PartialEq, Debug)]
+pub struct Value {
+    pub value: f64,
+    pub unit: String,
+}
+
+impl Value {
+    pub fn new(value: f64, unit: &str) -> Value {
+        Value {
+            value,
+            unit: unit.to_string(),
+        }
+    }
+}
+
+/// Units by their dotted paths, `requirements.load`.
+impl Units for BTreeMap<String, String> {
+    fn unit(&self, name: &[String]) -> Option<String> {
+        self.get(&name.join(".")).cloned()
+    }
+}
+
+/// Values by their dotted paths, `requirements.load`.
+impl Values for BTreeMap<String, Value> {
+    fn value(&self, name: &[String]) -> Option<Value> {
+        self.get(&name.join(".")).cloned()
+    }
+}
+
+/// Why an expression doesn't check or evaluate, at the node where it fails;
+/// its message names each operand's unit and location, and what to write
+/// instead where there is an obvious fix.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Error<L> {
+    pub at: L,
+    pub message: String,
+}
+
+impl<L: fmt::Display> fmt::Display for Error<L> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}: {}", self.at, self.message)
+    }
+}
+
+impl<L: fmt::Display + fmt::Debug> std::error::Error for Error<L> {}
+
+/// An expression that checks: each node with its unit, and the conversions
+/// that its operators apply to their operands' values. Only `check` makes
+/// one, and only `evaluate` reads its values.
+#[derive(Clone, PartialEq, Debug)]
+pub struct Checked<L> {
+    at: L,
+    unit: String,
+    step: Step<L>,
+}
+
+impl<L> Checked<L> {
+    /// The unit of the expression's value.
+    pub fn unit(&self) -> &str {
+        &self.unit
+    }
+
+    /// Where the expression is.
+    pub fn at(&self) -> &L {
+        &self.at
+    }
+
+    /// Its operands, the arguments of a call, each with its unit.
+    pub fn operands(&self) -> Vec<&Checked<L>> {
+        match &self.step {
+            Step::Constant(_) | Step::Name(_) => Vec::new(),
+            Step::Negate(operand) => vec![operand],
+            Step::Binary { left, right, .. } => vec![left, right],
+            Step::Power { base, exponent, .. } => match exponent {
+                Exponent::Constant(_) => vec![base],
+                Exponent::Evaluated(exponent, _) => vec![base, exponent],
+            },
+            Step::Call { args, .. } => args.iter().map(|(arg, _)| arg).collect(),
+        }
+    }
+}
+
+#[derive(Clone, PartialEq, Debug)]
+enum Step<L> {
+    Constant(f64),
+    Name(Vec<String>),
+    Negate(Box<Checked<L>>),
+    /// `+`, `-`, `*` or `/`, of the operands' values converted.
+    Binary {
+        op: Binary,
+        left: Box<Checked<L>>,
+        right: Box<Checked<L>>,
+        convert: [Conversion; 2],
+    },
+    Power {
+        base: Box<Checked<L>>,
+        convert: Conversion,
+        exponent: Exponent<L>,
+    },
+    Call {
+        function: Function,
+        args: Vec<(Checked<L>, Conversion)>,
+    },
+}
+
+#[derive(Clone, PartialEq, Debug)]
+enum Exponent<L> {
+    /// Read exactly as a fraction where the check could, as it is of a
+    /// dimensioned base, so that the value is raised to what its unit is.
+    Constant(Rational),
+    /// Of a number's power alone, its value converted to `1`.
+    Evaluated(Box<Checked<L>>, Conversion),
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Function {
+    Log10,
+    Ln,
+    Exp,
+    Abs,
+    Min,
+    Max,
+}
+
+/// The deepest that a node of an expression stands, which `check` holds
+/// every tree to, so that no recursion of checking or evaluating is deep.
+pub const MOST_DEPTH: usize = 64;
+
+/// The functions that a call names.
+pub const FUNCTIONS: &[&str] = &["abs", "exp", "ln", "log10", "max", "min", "sqrt"];
+
+/// What arithmetic on a value means (the module's documentation).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Class {
+    Linear,
+    /// A level of a reference, alone or of a density, and `dB/Hz`.
+    Level,
+    /// `degC` alone.
+    Absolute,
+    /// `dB`, a difference of levels.
+    Difference,
+    Slope,
+}
+
+fn class(unit: &str) -> Class {
+    let parsed = parse(unit).expect("a checked unit parses");
+    match parsed.kind {
+        Kind::Linear(_) => Class::Linear,
+        Kind::Absolute(_) => Class::Absolute,
+        Kind::Slope(_) => Class::Slope,
+        Kind::Level(_) => {
+            if matches!(
+                conversion(unit, &registry().ratio_level),
+                Ok(Conversion::Identity)
+            ) {
+                Class::Difference
+            } else {
+                Class::Level
+            }
+        }
+    }
+}
+
+/// The conversion from `from` to `to`, where a value of the one converts to
+/// the other.
+fn converts(from: &str, to: &str) -> Option<Conversion> {
+    conversion(from, to).ok()
+}
+
+/// Whether `unit` is linear of no dimension: `1`, `%` or `ppm`, not `V/V`.
+fn dimensionless(unit: &str) -> bool {
+    converts(unit, "1").is_some()
+}
+
+/// The unit of differences of `unit`'s values (`crate::difference_unit`).
+fn differences(unit: &str) -> String {
+    crate::difference_unit(unit).expect("a checked unit parses")
+}
+
+/// A level's linear unit, which its values add in, or "its linear unit"
+/// where it has none that the registry writes.
+fn linear_of(unit: &str) -> String {
+    crate::normative(unit).unwrap_or_else(|_| "its linear unit".to_string())
+}
+
+/// An operand as a message names it: its unit and where it is.
+fn side<L: fmt::Display>(operand: &Checked<L>) -> String {
+    format!("{} (at {})", operand.unit, operand.at)
+}
+
+/// `value` written as an exact fraction, as its shortest decimal reads: 0.5
+/// is 1/2, 2 is 2; None past `i64`.
+fn fraction(value: f64) -> Option<Rational> {
+    if !value.is_finite() {
+        return None;
+    }
+    let text = format!("{value:e}");
+    let (mantissa, exponent) = text.split_once('e')?;
+    let exponent: i64 = exponent.parse().ok()?;
+    let (whole, decimals) = mantissa.split_once('.').unwrap_or((mantissa, ""));
+    let digits: i64 = format!("{whole}{decimals}").parse().ok()?;
+    let shift = exponent.checked_sub(i64::try_from(decimals.len()).ok()?)?;
+    let ten = |n: i64| 10i64.checked_pow(u32::try_from(n).ok()?);
+    if shift >= 0 {
+        Rational::new(digits.checked_mul(ten(shift)?)?, 1)
+    } else {
+        Rational::new(digits, ten(-shift)?)
+    }
+}
+
+/// `expr`'s value as an exact fraction, where it is a constant: numbers,
+/// dimensionless quantities by their exact scales, `50 %` being 1/2, and
+/// `+`, `-`, `*` and `/` of them.
+fn constant<L>(expr: &Expr<L>) -> Option<Rational> {
+    match &expr.node {
+        Node::Number(value) => fraction(*value),
+        Node::Quantity { value, unit } if dimensionless(unit) => {
+            let scale = fraction(crate::convert(1.0, unit, "1").ok()?)?;
+            fraction(*value)?.checked_mul(scale)
+        }
+        Node::Unary(Unary::Plus, operand) => constant(operand),
+        Node::Unary(Unary::Minus, operand) => Some(-constant(operand)?),
+        Node::Binary(op, left, right) => {
+            let (a, b) = (constant(left)?, constant(right)?);
+            match op {
+                Binary::Add => a.checked_add(b),
+                Binary::Subtract => a.checked_sub(b),
+                Binary::Multiply => a.checked_mul(b),
+                Binary::Divide => a.checked_div(b),
+                Binary::Power => None,
+            }
+        }
+        _ => None,
+    }
+}
+
+/// `expr` checked against the units of its names: a `Checked` tree, or
+/// every error that it has, each once, in the order of the tree; a node
+/// whose operand fails reports nothing more of its own.
+pub fn check<L: Clone + fmt::Display>(
+    expr: &Expr<L>,
+    units: &impl Units,
+) -> Result<Checked<L>, Vec<Error<L>>> {
+    let mut checker = Checker {
+        units,
+        errors: Vec::new(),
+        depth: 0,
+        too_deep: false,
+    };
+    let checked = checker.check(expr);
+    match checked {
+        Some(checked) if checker.errors.is_empty() => Ok(checked),
+        _ => Err(checker.errors),
+    }
+}
+
+struct Checker<'a, U, L> {
+    units: &'a U,
+    errors: Vec<Error<L>>,
+    /// The nodes above the one checked.
+    depth: usize,
+    /// Whether a node was too deep, which the tree's error says once.
+    too_deep: bool,
+}
+
+/// What a value of `class` is, as a message names it.
+fn what(class: Class) -> &'static str {
+    match class {
+        Class::Level => "a level",
+        Class::Absolute => "an absolute temperature",
+        Class::Difference => "a difference of levels",
+        Class::Slope => "a slope",
+        Class::Linear => "a linear value",
+    }
+}
+
+/// Why `unit`, a level or an absolute temperature, takes no scale, nor
+/// stands in a product or a quotient; `by_number` where the other operand is
+/// dimensionless.
+fn unscaled(unit: &str, class: Class, by_number: bool) -> String {
+    match (class, by_number) {
+        (Class::Level, true) => format!(
+            "a level takes no scale, as 2 times 10 dBm isn't 20 dBm: shift it by a difference \
+             in dB, or scale its value in {}",
+            linear_of(unit)
+        ),
+        (Class::Level, false) => format!(
+            "a level stands in no product or quotient: compute with its value in {}",
+            linear_of(unit)
+        ),
+        (_, true) => format!(
+            "an absolute temperature takes no scale: scale a difference, in {}, as {unit} - \
+             {unit}",
+            differences(unit)
+        ),
+        (_, false) => format!(
+            "an absolute temperature stands in no product or quotient: compute with a \
+             difference, in {}",
+            differences(unit)
+        ),
+    }
+}
+
+impl<U: Units, L: Clone + fmt::Display> Checker<'_, U, L> {
+    fn fail(&mut self, at: &L, message: String) -> Option<Checked<L>> {
+        self.errors.push(Error {
+            at: at.clone(),
+            message,
+        });
+        None
+    }
+
+    /// `expr` checked, where it stands at most `MOST_DEPTH` nodes deep, so
+    /// that the check's recursion and the evaluation's are bounded; a deeper
+    /// node is refused, unchecked, at the first such place alone.
+    fn check(&mut self, expr: &Expr<L>) -> Option<Checked<L>> {
+        if self.depth == MOST_DEPTH {
+            if std::mem::replace(&mut self.too_deep, true) {
+                return None;
+            }
+            return self.fail(
+                &expr.at,
+                format!(
+                    "an expression nests at most {MOST_DEPTH} operations deep: compute a part \
+                     of it apart"
+                ),
+            );
+        }
+        self.depth += 1;
+        let checked = self.node(expr);
+        self.depth -= 1;
+        checked
+    }
+
+    fn node(&mut self, expr: &Expr<L>) -> Option<Checked<L>> {
+        let at = &expr.at;
+        let made = |unit: String, step: Step<L>| Checked {
+            at: at.clone(),
+            unit,
+            step,
+        };
+        match &expr.node {
+            Node::Number(value) => {
+                if !value.is_finite() {
+                    return self.fail(at, format!("{value} is no number: a number is finite"));
+                }
+                Some(made("1".to_string(), Step::Constant(*value)))
+            }
+            Node::Quantity { value, unit } => {
+                if let Err(error) = crate::check_unit(unit) {
+                    return self.fail(at, format!("{value} {unit} is no quantity: {error}"));
+                }
+                if !value.is_finite() {
+                    return self.fail(
+                        at,
+                        format!("{value} {unit} is no quantity: a value is finite"),
+                    );
+                }
+                Some(made(unit.clone(), Step::Constant(*value)))
+            }
+            Node::Name(path) => self.name(at, path),
+            Node::Unary(op, operand) => {
+                let checked = self.check(operand)?;
+                let literal = matches!(operand.node, Node::Number(_) | Node::Quantity { .. });
+                match (op, class(&checked.unit)) {
+                    (Unary::Plus, _) => Some(checked),
+                    // A negative literal, as -10 dBm, is a value, not a
+                    // level's negation.
+                    (Unary::Minus, class @ (Class::Level | Class::Absolute)) if !literal => {
+                        let message = format!(
+                            "can't negate {}: {}",
+                            side(&checked),
+                            unscaled(&checked.unit, class, true)
+                        );
+                        self.fail(at, message)
+                    }
+                    (Unary::Minus, _) => {
+                        Some(made(checked.unit.clone(), Step::Negate(Box::new(checked))))
+                    }
+                }
+            }
+            Node::Binary(op, left, right) => {
+                let (left_checked, right_checked) = (self.check(left), self.check(right));
+                let (left_checked, right_checked) = (left_checked?, right_checked?);
+                match op {
+                    Binary::Add | Binary::Subtract => {
+                        self.shift(at, *op, left_checked, right_checked)
+                    }
+                    Binary::Multiply => self.product(at, left_checked, right_checked),
+                    Binary::Divide => self.quotient(at, left_checked, right_checked),
+                    Binary::Power => self.power(at, left_checked, right_checked, constant(right)),
+                }
+            }
+            Node::Call(name, args) => self.call(at, name, args),
+        }
+    }
+
+    fn name(&mut self, at: &L, path: &[String]) -> Option<Checked<L>> {
+        let dotted = path.join(".");
+        if path.is_empty() || path.iter().any(String::is_empty) {
+            return self.fail(
+                at,
+                format!("{dotted:?} is no name: a path has no empty part"),
+            );
+        }
+        let made = |unit: String, step: Step<L>| Checked {
+            at: at.clone(),
+            unit,
+            step,
+        };
+        if path == ["pi"] {
+            return Some(made("1".to_string(), Step::Constant(std::f64::consts::PI)));
+        }
+        match self.units.unit(path) {
+            None => self.fail(at, format!("nothing is named {dotted} here")),
+            Some(unit) => match crate::check_unit(&unit) {
+                Ok(()) => Some(made(unit, Step::Name(path.to_vec()))),
+                Err(error) => self.fail(
+                    at,
+                    format!("{dotted}'s unit, as its scope gives it, is none: {error}"),
+                ),
+            },
+        }
+    }
+
+    /// `left + right` or `left - right`: of one dimension, in `left`'s
+    /// unit; a level or an absolute temperature shifted by a difference of
+    /// its unit, or less a value of its dimension, a difference.
+    fn shift(
+        &mut self,
+        at: &L,
+        op: Binary,
+        left: Checked<L>,
+        right: Checked<L>,
+    ) -> Option<Checked<L>> {
+        let subtract = op == Binary::Subtract;
+        let (lc, rc) = (class(&left.unit), class(&right.unit));
+        if subtract
+            && matches!(lc, Class::Level | Class::Absolute)
+            && let Some(convert) = converts(&right.unit, &left.unit)
+        {
+            let unit = differences(&left.unit);
+            return Some(binary(
+                at,
+                op,
+                unit,
+                left,
+                right,
+                [Conversion::Identity, convert],
+            ));
+        }
+        let by = differences(&left.unit);
+        let takes = match lc {
+            Class::Linear | Class::Absolute => rc == Class::Linear,
+            Class::Slope => rc == Class::Slope,
+            Class::Level | Class::Difference => rc == Class::Difference,
+        };
+        if takes && let Some(convert) = converts(&right.unit, &by) {
+            let unit = left.unit.clone();
+            return Some(binary(
+                at,
+                op,
+                unit,
+                left,
+                right,
+                [Conversion::Identity, convert],
+            ));
+        }
+        let (l, r) = (&left.unit, &right.unit);
+        let one = |of: &str| converts(r, of).is_some();
+        let operation = if subtract {
+            "a subtraction"
+        } else {
+            "an addition"
+        };
+        let reason = match (lc, rc) {
+            (Class::Linear, Class::Level | Class::Difference) if one(l) => format!(
+                "{l} is linear and {r} a level of its dimension: state both in {l}, or both as \
+                 levels"
+            ),
+            (Class::Linear, Class::Absolute)
+                if !subtract && converts(l, &differences(r)).is_some() =>
+            {
+                format!("an absolute temperature shifts by a difference: write it first, {r} + {l}")
+            }
+            (Class::Difference, Class::Level) if !subtract => {
+                format!("a level shifts by a difference: write it first, {r} + {l}")
+            }
+            (Class::Level, Class::Level) if one(l) => format!(
+                "two levels have no sum: a level shifts by a difference in {by}, their difference \
+                 is one, and their values add in {}",
+                linear_of(l)
+            ),
+            (Class::Level, Class::Linear) if one(l) => format!(
+                "a level shifts by a difference in {by}, not by a linear value: state {r} as a \
+                 level, or compute in {}",
+                linear_of(l)
+            ),
+            (Class::Level, _) => format!("a level shifts by a difference in {by}"),
+            (Class::Difference, _) => {
+                format!("a difference of levels, in {by}, adds to a difference of levels")
+            }
+            (Class::Absolute, Class::Absolute) => format!(
+                "two absolute temperatures have no sum: {l} shifts by a difference in {by}, and \
+                 {l} - {l} is one"
+            ),
+            (Class::Absolute, _) => {
+                format!("an absolute temperature shifts by a difference in {by}")
+            }
+            _ => format!("{operation}'s operands are of one dimension"),
+        };
+        let message = if subtract {
+            format!(
+                "can't subtract {} from {}: {reason}",
+                side(&right),
+                side(&left)
+            )
+        } else {
+            format!("can't add {} to {}: {reason}", side(&left), side(&right))
+        };
+        self.fail(at, message)
+    }
+
+    fn product(&mut self, at: &L, left: Checked<L>, right: Checked<L>) -> Option<Checked<L>> {
+        match product_of(&left.unit, &right.unit) {
+            Ok((unit, convert)) => Some(binary(at, Binary::Multiply, unit, left, right, convert)),
+            Err(reason) => {
+                let message = format!(
+                    "can't multiply {} by {}: {reason}",
+                    side(&left),
+                    side(&right)
+                );
+                self.fail(at, message)
+            }
+        }
+    }
+
+    fn quotient(&mut self, at: &L, left: Checked<L>, right: Checked<L>) -> Option<Checked<L>> {
+        match quotient_of(&left.unit, &right.unit) {
+            Ok((unit, convert)) => Some(binary(at, Binary::Divide, unit, left, right, convert)),
+            Err(reason) => {
+                let message = format!("can't divide {} by {}: {reason}", side(&left), side(&right));
+                self.fail(at, message)
+            }
+        }
+    }
+
+    /// `base ** exponent`: a number's to any number; a linear value's to a
+    /// constant, `constant`, the exponent read exactly.
+    fn power(
+        &mut self,
+        at: &L,
+        base: Checked<L>,
+        exponent: Checked<L>,
+        constant: Option<Rational>,
+    ) -> Option<Checked<L>> {
+        let Some(to_one) = converts(&exponent.unit, "1") else {
+            let message = format!(
+                "can't raise {} to {}: an exponent is a number, of unit 1",
+                side(&base),
+                side(&exponent)
+            );
+            return self.fail(at, message);
+        };
+        if dimensionless(&base.unit) {
+            let convert = converts(&base.unit, "1").expect("a dimensionless unit converts to 1");
+            return Some(Checked {
+                at: at.clone(),
+                unit: "1".to_string(),
+                step: Step::Power {
+                    base: Box::new(base),
+                    convert,
+                    exponent: Exponent::Evaluated(Box::new(exponent), to_one),
+                },
+            });
+        }
+        let Some(constant) = constant else {
+            let message = format!(
+                "can't raise {} to the exponent at {}, which isn't constant: a dimensioned \
+                 value's exponent is a number or arithmetic of numbers, as 2 or (1/2), so that \
+                 its unit is known before anything is evaluated",
+                side(&base),
+                exponent.at
+            );
+            return self.fail(at, message);
+        };
+        let exponent_at = exponent.at.clone();
+        self.raised(at, base, constant, Some(&exponent_at))
+    }
+
+    /// `base`, of a dimension, to the power `exponent`, written at
+    /// `exponent_at` where the expression writes it.
+    fn raised(
+        &mut self,
+        at: &L,
+        base: Checked<L>,
+        exponent: Rational,
+        exponent_at: Option<&L>,
+    ) -> Option<Checked<L>> {
+        let class = class(&base.unit);
+        if class != Class::Linear {
+            let message = format!(
+                "can't raise {} to a power: {} has none",
+                side(&base),
+                what(class)
+            );
+            return self.fail(at, message);
+        }
+        match power(&base.unit, exponent) {
+            Ok(unit) => Some(Checked {
+                at: at.clone(),
+                unit,
+                step: Step::Power {
+                    base: Box::new(base),
+                    convert: Conversion::Identity,
+                    exponent: Exponent::Constant(exponent),
+                },
+            }),
+            Err(error) => {
+                let written = exponent_at.map_or(String::new(), |at| format!(" (at {at})"));
+                let message = format!(
+                    "can't raise {} to the power {exponent}{written}: {error}; an exponent of a \
+                     dimensioned value is a fraction of whole numbers up to 99, as (1/3)",
+                    side(&base)
+                );
+                self.fail(at, message)
+            }
+        }
+    }
+
+    fn call(&mut self, at: &L, name: &str, args: &[Expr<L>]) -> Option<Checked<L>> {
+        let checked: Vec<Option<Checked<L>>> = args.iter().map(|arg| self.check(arg)).collect();
+        let function = match name {
+            "log10" => Some(Function::Log10),
+            "ln" => Some(Function::Ln),
+            "exp" => Some(Function::Exp),
+            "abs" => Some(Function::Abs),
+            "min" => Some(Function::Min),
+            "max" => Some(Function::Max),
+            "sqrt" => None,
+            _ => {
+                return self.fail(
+                    at,
+                    format!(
+                        "no function is named {name}: the functions are {}",
+                        FUNCTIONS.join(", ")
+                    ),
+                );
+            }
+        };
+        let several = matches!(function, Some(Function::Min | Function::Max));
+        if several && args.len() < 2 {
+            return self.fail(
+                at,
+                format!("{name} takes two arguments or more, not {}", args.len()),
+            );
+        }
+        if !several && args.len() != 1 {
+            return self.fail(at, format!("{name} takes one argument, not {}", args.len()));
+        }
+        let mut args: Vec<Checked<L>> = checked.into_iter().collect::<Option<_>>()?;
+        let made =
+            |unit: String, function: Function, args: Vec<(Checked<L>, Conversion)>| Checked {
+                at: at.clone(),
+                unit,
+                step: Step::Call { function, args },
+            };
+        let Some(function) = function else {
+            let arg = args.remove(0);
+            if dimensionless(&arg.unit) {
+                let convert = converts(&arg.unit, "1").expect("a dimensionless unit converts to 1");
+                return Some(Checked {
+                    at: at.clone(),
+                    unit: "1".to_string(),
+                    step: Step::Power {
+                        base: Box::new(arg),
+                        convert,
+                        exponent: Exponent::Constant(Rational::HALF),
+                    },
+                });
+            }
+            return self.raised(at, arg, Rational::HALF, None);
+        };
+        match function {
+            Function::Log10 | Function::Ln | Function::Exp => {
+                let arg = args.remove(0);
+                let Some(convert) = converts(&arg.unit, "1") else {
+                    let hint = if converts(&arg.unit, &registry().ratio_level).is_some()
+                        && class(&arg.unit) == Class::Linear
+                    {
+                        format!(
+                            ": a ratio's logarithm is its level, in {}, whose unit says whether \
+                             it is of amplitudes or of powers; state the quantity in {} rather \
+                             than computing it",
+                            registry().ratio_level,
+                            registry().ratio_level
+                        )
+                    } else {
+                        String::new()
+                    };
+                    let message = format!(
+                        "{name} takes a number, of unit 1, % or ppm, not {}{hint}",
+                        side(&arg)
+                    );
+                    return self.fail(at, message);
+                };
+                Some(made("1".to_string(), function, vec![(arg, convert)]))
+            }
+            Function::Abs => {
+                let arg = args.remove(0);
+                let class = class(&arg.unit);
+                if matches!(class, Class::Level | Class::Absolute) {
+                    let message = format!(
+                        "can't take abs of {}: {} has no absolute value; take it of a \
+                         difference, in {}",
+                        side(&arg),
+                        what(class),
+                        differences(&arg.unit)
+                    );
+                    return self.fail(at, message);
+                }
+                let unit = arg.unit.clone();
+                Some(made(unit, function, vec![(arg, Conversion::Identity)]))
+            }
+            Function::Min | Function::Max => {
+                // Every argument converts to every other, not to the
+                // first alone: dB converts to V/V and to W/W, which are
+                // two dimensions.
+                let first = args[0].unit.clone();
+                let mut converted: Vec<(Checked<L>, Conversion)> = Vec::new();
+                let mut failed = false;
+                for arg in args {
+                    let other = converted
+                        .iter()
+                        .map(|(earlier, _)| earlier)
+                        .find(|earlier| converts(&arg.unit, &earlier.unit).is_none());
+                    match (other, converts(&arg.unit, &first)) {
+                        (None, Some(convert)) => converted.push((arg, convert)),
+                        (other, _) => {
+                            let other = other.unwrap_or(&converted[0].0);
+                            let message = format!(
+                                "can't take {name} of {} and {}: its arguments are of one \
+                                 dimension",
+                                side(other),
+                                side(&arg)
+                            );
+                            self.fail(at, message);
+                            failed = true;
+                        }
+                    }
+                }
+                if failed {
+                    return None;
+                }
+                Some(made(first, function, converted))
+            }
+        }
+    }
+}
+
+fn binary<L: Clone>(
+    at: &L,
+    op: Binary,
+    unit: String,
+    left: Checked<L>,
+    right: Checked<L>,
+    convert: [Conversion; 2],
+) -> Checked<L> {
+    Checked {
+        at: at.clone(),
+        unit,
+        step: Step::Binary {
+            op,
+            left: Box::new(left),
+            right: Box::new(right),
+            convert,
+        },
+    }
+}
+
+/// The unit of a product of values in `left` and `right`, and the
+/// conversions of their values; or why there is none.
+fn product_of(left: &str, right: &str) -> Result<(String, [Conversion; 2]), String> {
+    let (lc, rc) = (class(left), class(right));
+    for (unit, class, other) in [(left, lc, right), (right, rc, left)] {
+        if matches!(class, Class::Level | Class::Absolute) {
+            return Err(unscaled(unit, class, dimensionless(other)));
+        }
+    }
+    let same = Conversion::Identity;
+    if left == "1" {
+        return Ok((right.to_string(), [same, same]));
+    }
+    if right == "1" {
+        return Ok((left.to_string(), [same, same]));
+    }
+    match (lc, rc) {
+        (Class::Difference, _) | (_, Class::Difference) => {
+            let (difference, other) = if lc == Class::Difference {
+                (left, right)
+            } else {
+                (right, left)
+            };
+            let Some(to_one) = converts(other, "1") else {
+                return Err(format!(
+                    "a difference of levels, in {difference}, scales by a number alone"
+                ));
+            };
+            let convert = if lc == Class::Difference {
+                [same, to_one]
+            } else {
+                [to_one, same]
+            };
+            Ok((difference.to_string(), convert))
+        }
+        (Class::Slope, Class::Slope) => Err("two slopes have no product".to_string()),
+        (Class::Slope, _) | (_, Class::Slope) => {
+            let (slope, by) = if lc == Class::Slope {
+                (left, right)
+            } else {
+                (right, left)
+            };
+            // A slope times its denominator's dimension is a difference of
+            // levels: dB/mK times K, the slope in dB/K.
+            let ratio_level = &registry().ratio_level;
+            if let Some(convert) = quotient(ratio_level, by)
+                .ok()
+                .and_then(|per| converts(slope, &per))
+            {
+                let convert = if lc == Class::Slope {
+                    [convert, same]
+                } else {
+                    [same, convert]
+                };
+                return Ok((ratio_level.clone(), convert));
+            }
+            product(left, right)
+                .map(|unit| (unit, [same, same]))
+                .map_err(|error| error.to_string())
+        }
+        _ => product(left, right)
+            .map(|unit| (unit, [same, same]))
+            .map_err(|error| error.to_string()),
+    }
+}
+
+/// The unit of a quotient of values in `left` and `right`, and the
+/// conversions of their values; or why there is none.
+fn quotient_of(left: &str, right: &str) -> Result<(String, [Conversion; 2]), String> {
+    let (lc, rc) = (class(left), class(right));
+    for (unit, class, other) in [(left, lc, right), (right, rc, left)] {
+        if matches!(class, Class::Level | Class::Absolute) {
+            return Err(unscaled(unit, class, dimensionless(other)));
+        }
+    }
+    let same = Conversion::Identity;
+    if right == "1" {
+        return Ok((left.to_string(), [same, same]));
+    }
+    let built = |unit: Result<String, crate::Error>| {
+        unit.map(|unit| (unit, [same, same]))
+            .map_err(|error| error.to_string())
+    };
+    match (lc, rc) {
+        (Class::Difference, Class::Difference) => {
+            let convert = converts(right, left).expect("two differences of levels convert");
+            Ok(("1".to_string(), [same, convert]))
+        }
+        (Class::Difference, Class::Linear) => match converts(right, "1") {
+            Some(to_one) => Ok((left.to_string(), [same, to_one])),
+            // A difference over a unit: a slope, as dB/K, where the
+            // grammar writes one; dB/Hz reads as a density, an absolute
+            // level per hertz.
+            None => {
+                let (unit, convert) = built(quotient(left, right))?;
+                if class(&unit) != Class::Slope {
+                    return Err(format!(
+                        "{unit} would read as a density, an absolute level per unit, where a \
+                         difference of levels over a unit is a slope, which no unit writes \
+                         over {right}'s dimension"
+                    ));
+                }
+                Ok((unit, convert))
+            }
+        },
+        (_, Class::Difference) => Err(format!(
+            "only a difference of levels divides by one, in {right}, into a number"
+        )),
+        (_, Class::Slope) => Err("nothing divides by a slope".to_string()),
+        _ => built(quotient(left, right)),
+    }
+}
+
+/// `checked`'s value given `values`: in its unit, with nothing to check of
+/// units; an error where a value is out of an operation's domain, or the
+/// scope lacks a name's value or gives one that doesn't convert to the unit
+/// that the name was checked in, which it is converted to where it does.
+pub fn evaluate<L: Clone + fmt::Display>(
+    checked: &Checked<L>,
+    values: &impl Values,
+) -> Result<Value, Error<L>> {
+    Ok(Value {
+        value: value(checked, values)?,
+        unit: checked.unit.clone(),
+    })
+}
+
+fn value<L: Clone + fmt::Display>(
+    node: &Checked<L>,
+    values: &impl Values,
+) -> Result<f64, Error<L>> {
+    let fail = |message: String| Error {
+        at: node.at.clone(),
+        message,
+    };
+    let result = match &node.step {
+        Step::Constant(value) => *value,
+        Step::Name(path) => {
+            let dotted = path.join(".");
+            let given = values
+                .value(path)
+                .ok_or_else(|| fail(format!("no value is named {dotted} here")))?;
+            if given.unit == node.unit {
+                given.value
+            } else {
+                let convert = conversion(&given.unit, &node.unit).map_err(|error| {
+                    fail(format!(
+                        "{dotted} is {} {}, which doesn't convert to {}, its unit as checked: \
+                         {error}",
+                        given.value, given.unit, node.unit
+                    ))
+                })?;
+                convert.apply(given.value).ok_or_else(|| {
+                    fail(format!(
+                        "{dotted} is {} {}, which has no level in {}, its unit as checked: a \
+                         level is of a magnitude",
+                        given.value, given.unit, node.unit
+                    ))
+                })?
+            }
+        }
+        Step::Negate(operand) => -value(operand, values)?,
+        Step::Binary {
+            op,
+            left,
+            right,
+            convert,
+        } => {
+            let a = converted(left, convert[0], values)?;
+            let b = converted(right, convert[1], values)?;
+            match op {
+                Binary::Add => a + b,
+                Binary::Subtract => a - b,
+                Binary::Multiply => a * b,
+                Binary::Divide => {
+                    if b == 0.0 {
+                        return Err(fail(format!("can't divide by {}, which is 0", side(right))));
+                    }
+                    a / b
+                }
+                Binary::Power => unreachable!("a power is a step of its own"),
+            }
+        }
+        Step::Power {
+            base,
+            convert,
+            exponent,
+        } => {
+            let b = converted(base, *convert, values)?;
+            let (result, e) = match exponent {
+                Exponent::Constant(e) => (raise(b, *e), e.to_f64()),
+                Exponent::Evaluated(exponent, convert) => {
+                    let e = converted(exponent, *convert, values)?;
+                    (b.powf(e), e)
+                }
+            };
+            if result.is_nan() {
+                return Err(fail(format!(
+                    "{b} {} has no power {e}: a negative value has no fractional power",
+                    base.unit
+                )));
+            }
+            if b == 0.0 && e < 0.0 {
+                return Err(fail(format!(
+                    "0 {} has no power {e}: a negative power of 0 is infinite",
+                    base.unit
+                )));
+            }
+            result
+        }
+        Step::Call { function, args } => {
+            let mut xs = Vec::with_capacity(args.len());
+            for (arg, convert) in args {
+                xs.push(converted(arg, *convert, values)?);
+            }
+            match function {
+                Function::Log10 | Function::Ln => {
+                    let x = xs[0];
+                    if x <= 0.0 {
+                        return Err(fail(format!(
+                            "{x} {} has no logarithm: a logarithm is of a positive value",
+                            args[0].0.unit
+                        )));
+                    }
+                    if *function == Function::Log10 {
+                        x.log10()
+                    } else {
+                        x.ln()
+                    }
+                }
+                Function::Exp => xs[0].exp(),
+                Function::Abs => xs[0].abs(),
+                Function::Min => xs.into_iter().fold(f64::INFINITY, f64::min),
+                Function::Max => xs.into_iter().fold(f64::NEG_INFINITY, f64::max),
+            }
+        }
+    };
+    if !result.is_finite() {
+        return Err(fail(format!(
+            "the value is {result} {}, which isn't finite",
+            node.unit
+        )));
+    }
+    Ok(result)
+}
+
+/// `node`'s value converted by `convert`, as its operator takes it.
+fn converted<L: Clone + fmt::Display>(
+    node: &Checked<L>,
+    convert: Conversion,
+    values: &impl Values,
+) -> Result<f64, Error<L>> {
+    let value = value(node, values)?;
+    match convert.apply(value) {
+        Some(converted) if converted.is_finite() => Ok(converted),
+        _ => Err(Error {
+            at: node.at.clone(),
+            message: format!(
+                "{value} {} has no finite level: a level is of a positive magnitude",
+                node.unit
+            ),
+        }),
+    }
+}
+
+/// `base` to the power `exponent`: a square root exactly, a whole power by
+/// multiplication.
+fn raise(base: f64, exponent: Rational) -> f64 {
+    if exponent == Rational::HALF {
+        return base.sqrt();
+    }
+    match i32::try_from(exponent.num()) {
+        Ok(n) if exponent.is_integer() => base.powi(n),
+        _ => base.powf(exponent.to_f64()),
+    }
+}
+
+#[cfg(test)]
+#[path = "evaluator_tests.rs"]
+mod tests;

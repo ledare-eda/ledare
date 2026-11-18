@@ -204,7 +204,10 @@ none needs a conversion.
 - **Computed limits are made by hand.** A limit that the spec computes is made
   into a quantity where it's computed, `Quantity(value=0.95 * vdd, unit="V")`,
   unchecked, until the data format's expressions combine units. No Python
-  arithmetic carries units (the user's decision of 2026-11-16).
+  arithmetic carries units (the user's decision of 2026-11-16). The crate now
+  evaluates such expressions, from a tree that a file's parser builds
+  (decisions/specs.md, "The crate evaluates expressions of quantities ..."),
+  which the data format will use; until then specs make them by hand.
 - **The framework gives the units of what it derives.** A statistic's unit is
   its samples', and a gradient sensitivity's is its values' unit over the
   gradient's, which the library combines as expressions, not as values.
