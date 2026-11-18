@@ -1,0 +1,318 @@
+"""quantity.py: `value_in` and the units' API over the crate, and the
+loader's checks of a message's quantities (quantity_test.proto): a field's
+dimension, a quantity's value and unit present, a quantity merged whole, and
+"any"."""
+
+import math
+import unittest
+
+from google.protobuf import text_format
+
+from ic.ledare.quantity import quantity, quantity_pb2, quantity_test_pb2
+
+
+def requirements(text: str) -> quantity_test_pb2.Requirements:
+    return text_format.Parse(text, quantity_test_pb2.Requirements())
+
+
+class ValueInTest(unittest.TestCase):
+    def test_converts_into_the_unit_that_it_names(self) -> None:
+        load = quantity_pb2.Quantity(value=1, unit="pF")
+        self.assertEqual(quantity.value_in(load, "F"), 1e-12)
+        self.assertEqual(quantity.value_in(load, "fF"), 1000.0)
+        width = quantity_pb2.Quantity(value=37575, unit="nm")
+        self.assertEqual(quantity.value_in(width, "um"), 37.575)
+        gain = quantity_pb2.Quantity(value=100, unit="V/V")
+        self.assertEqual(quantity.value_in(gain, "dB"), 40.0)
+
+    def test_a_value_of_zero_is_a_value(self) -> None:
+        zero = quantity_pb2.Quantity(value=0, unit="V")
+        self.assertTrue(zero.HasField("value"))
+        self.assertEqual(quantity.value_in(zero, "mV"), 0.0)
+
+    def test_refuses_another_dimension_and_a_half_quantity(self) -> None:
+        with self.assertRaisesRegex(quantity.QuantityError, "different dimensions"):
+            quantity.value_in(quantity_pb2.Quantity(value=0.5, unit="LSB"), "A")
+        with self.assertRaisesRegex(quantity.QuantityError, "without its value"):
+            quantity.value_in(quantity_pb2.Quantity(unit="V"), "V")
+        with self.assertRaisesRegex(quantity.QuantityError, "without its unit"):
+            quantity.value_in(quantity_pb2.Quantity(value=1), "V")
+        # A QuantityError is a ValueError.
+        with self.assertRaises(ValueError):
+            quantity.value_in(quantity_pb2.Quantity(value=1, unit="volt"), "V")
+
+
+class UnitsTest(unittest.TestCase):
+    """The API that expectations read, each answer the crate's."""
+
+    def test_convert(self) -> None:
+        self.assertAlmostEqual(quantity.convert(30, "dB", "V/V"), 10**1.5, places=12)
+        self.assertEqual(quantity.convert(0, "V/V", "dB"), -math.inf)
+        with self.assertRaisesRegex(quantity.QuantityError, "magnitude"):
+            quantity.convert(-2, "V/V", "dB")
+
+    def test_dimensions(self) -> None:
+        self.assertTrue(quantity.same_dimension("V/V", "dB"))
+        self.assertTrue(quantity.same_dimension("mV/degC", "V/K"))
+        self.assertFalse(quantity.same_dimension("V/V", "1"))
+        self.assertFalse(quantity.same_dimension("LSB", "A"))
+        with self.assertRaisesRegex(quantity.QuantityError, "no unit"):
+            quantity.same_dimension("V", "volt")
+
+    def test_differences_and_zeros(self) -> None:
+        self.assertEqual(quantity.difference_unit("dBm"), "dB")
+        self.assertEqual(quantity.difference_unit("degC"), "K")
+        self.assertEqual(quantity.difference_unit("uA"), "uA")
+        for unit in ("V", "uA", "%", "LSB", "V/V", "dB/K"):
+            self.assertTrue(quantity.has_true_zero(unit), unit)
+        for unit in ("dB", "dBm", "dBV/Hz^(1/2)", "degC"):
+            self.assertFalse(quantity.has_true_zero(unit), unit)
+
+    def test_normative_units(self) -> None:
+        self.assertEqual(quantity.normative("uA"), "A")
+        self.assertEqual(quantity.normative("mV/V"), "V/V")
+        self.assertEqual(quantity.normative("dBm"), "W")
+        with self.assertRaisesRegex(quantity.QuantityError, "no normative unit"):
+            quantity.normative("dB")
+
+    def test_products_and_quotients(self) -> None:
+        self.assertEqual(quantity.product("A", "s"), "A*s")
+        self.assertEqual(quantity.quotient("LSB", "%/mm"), "LSB/(%/mm)")
+        with self.assertRaisesRegex(quantity.QuantityError, "stands alone"):
+            quantity.product("dB", "K")
+
+    def test_any(self) -> None:
+        self.assertEqual(quantity.ANY, "any")
+
+
+class CheckTest(unittest.TestCase):
+    def test_takes_quantities_of_their_fields_dimensions(self) -> None:
+        quantity.check(
+            requirements(
+                """
+                min_gain { value: 40 unit: "dB" }
+                load { value: 1 unit: "pF" }
+                currents { value: 5 unit: "uA" }
+                currents { value: 0 unit: "A" }
+                stage { max_delay { value: 2 unit: "ns" } }
+                stages { max_delay { value: 1 unit: "s" } }
+                dimensions { key: "w" value { value: 2 unit: "um" } }
+                dimensions { key: "iin" value { value: 2e-05 unit: "A" } }
+                condition { value: 1.8 unit: "V" }
+                temperature { value: 27 unit: "degC" }
+                drift { value: 0.01 unit: "dB/degC" }
+                fraction { value: 50 unit: "%" }
+                """
+            ),
+            "use.txtpb",
+        )
+        quantity.check(requirements(""), "empty.txtpb")
+        quantity.check(requirements('min_gain { value: 100 unit: "V/V" }'), "v.txtpb")
+
+    def test_refuses_a_unit_of_another_dimension(self) -> None:
+        for text, problem in [
+            (
+                'min_gain { value: 40 unit: "dBm" }',
+                'min_gain: "dBm" is no unit of dimension "V/V"',
+            ),
+            (
+                'min_gain { value: 1 unit: "1" }',
+                'min_gain: "1" is no unit of dimension "V/V"',
+            ),
+            ('min_gain { value: 1 unit: "A/A" }', 'min_gain: "A/A" is no unit'),
+            ('load { value: 1 unit: "V" }', 'load: "V" is no unit of dimension "F"'),
+            (
+                'currents { value: 1 unit: "A" } currents { value: 1 unit: "LSB" }',
+                'currents[1]: "LSB"',
+            ),
+            (
+                'stages { max_delay { value: 1 unit: "Hz" } }',
+                'stages[0].max_delay: "Hz"',
+            ),
+            (
+                'temperature { value: 300 unit: "K" }',
+                'temperature: "K" is no unit of dimension "degC"',
+            ),
+            ('drift { value: 1 unit: "(V/V)/K" }', 'drift: "(V/V)/K" is no unit'),
+            (
+                'fraction { value: 1 unit: "dB" }',
+                'fraction: "dB" is no unit of dimension "1"',
+            ),
+        ]:
+            with self.subTest(text=text):
+                with self.assertRaises(quantity.QuantityError) as raised:
+                    quantity.check(requirements(text), "use.txtpb")
+                self.assertTrue(str(raised.exception).startswith("use.txtpb: "))
+                self.assertIn(problem, str(raised.exception))
+
+    def test_refuses_a_unit_that_the_registry_doesnt_read(self) -> None:
+        with self.assertRaisesRegex(
+            quantity.QuantityError, r'^use.txtpb: condition: unit "volt": '
+        ):
+            quantity.check(
+                requirements('condition { value: 1 unit: "volt" }'), "use.txtpb"
+            )
+        with self.assertRaisesRegex(
+            quantity.QuantityError, r"dimensions\['w'\]: unit \"um m\""
+        ):
+            quantity.check(
+                requirements('dimensions { key: "w" value { value: 1 unit: "um m" } }'),
+                "use.txtpb",
+            )
+
+    def test_any_takes_every_unit(self) -> None:
+        for unit in ("V", "dBm", "degC", "LSB*m/V", "1", "dB/K"):
+            with self.subTest(unit=unit):
+                quantity.check(
+                    requirements(f'condition {{ value: 1 unit: "{unit}" }}'),
+                    "use.txtpb",
+                )
+
+    def test_refuses_a_quantity_without_its_value_or_its_unit(self) -> None:
+        for text, problem in [
+            ('load { unit: "pF" }', "load is a quantity without its value"),
+            ("load { value: 1 }", "load is a quantity without its unit"),
+            ("load {}", "load is a quantity without its value and its unit"),
+            (
+                "stage { max_delay { value: 1 } }",
+                "stage.max_delay is a quantity without its unit",
+            ),
+            (
+                'dimensions { key: "w" value { unit: "m" } }',
+                "dimensions['w'] is a quantity without its value",
+            ),
+        ]:
+            with self.subTest(text=text):
+                with self.assertRaises(quantity.QuantityError) as raised:
+                    quantity.check(requirements(text), "use.txtpb")
+                self.assertEqual(str(raised.exception), f"use.txtpb: {problem}")
+
+    def test_names_every_problem(self) -> None:
+        with self.assertRaises(quantity.QuantityError) as raised:
+            quantity.check(
+                requirements('load { value: 1 } min_gain { value: 1 unit: "W" }'),
+                "use.txtpb",
+            )
+        self.assertIn("min_gain: ", str(raised.exception))
+        self.assertIn("; load is a quantity without its unit", str(raised.exception))
+
+    def test_refuses_a_quantity_field_without_its_dimension(self) -> None:
+        undeclared = quantity_test_pb2.Undeclared()
+        with self.assertRaisesRegex(
+            quantity.QuantityError,
+            r"^ledare.quantity_test.Undeclared.load: a Quantity field states its dimension",
+        ):
+            quantity.check(undeclared, "undeclared.txtpb")
+
+    def test_refuses_a_level_as_a_dimension(self) -> None:
+        with self.assertRaisesRegex(
+            quantity.QuantityError,
+            r'^ledare.quantity_test.LevelDimension.power: dimension "dBm" is a level',
+        ):
+            quantity.check(quantity_test_pb2.LevelDimension(), "level.txtpb")
+
+
+class OverrideTest(unittest.TestCase):
+    """A quantity merges whole: an override that gives its value without
+    its unit, or its unit without its value, is refused."""
+
+    def test_a_snippet_sets_a_quantity_whole(self) -> None:
+        quantity.check_override(
+            requirements('min_gain { value: 100 unit: "V/V" }'), "sweep.txtpb"
+        )
+        with self.assertRaises(quantity.QuantityError) as raised:
+            quantity.check_override(
+                requirements("min_gain { value: 100 }"), "sweep.txtpb"
+            )
+        self.assertEqual(
+            str(raised.exception),
+            "sweep.txtpb: min_gain is overridden without its unit: a quantity is set "
+            "whole, its value with its unit",
+        )
+
+    def test_values_set_a_quantity_whole(self) -> None:
+        quantity.check_values(
+            {"min_gain": {"value": 100, "unit": "V/V"}, "currents": []},
+            quantity_test_pb2.Requirements,
+            "BUILD.bazel",
+        )
+        for values, problem in [
+            ({"min_gain": {"value": 100}}, "min_gain is overridden without its unit"),
+            ({"load": {"unit": "fF"}}, "load is overridden without its value"),
+            (
+                {"stage": {"max_delay": {}}},
+                "stage.max_delay is overridden without its value and its unit",
+            ),
+            (
+                {"currents": [{"value": 1}]},
+                "currents[0] is overridden without its unit",
+            ),
+            (
+                {"dimensions": {"w": {"value": 2}}},
+                "dimensions['w'] is overridden without its unit",
+            ),
+        ]:
+            with self.subTest(values=values):
+                with self.assertRaises(quantity.QuantityError) as raised:
+                    quantity.check_values(
+                        values, quantity_test_pb2.Requirements, "BUILD.bazel"
+                    )
+                self.assertIn(problem, str(raised.exception))
+                self.assertTrue(str(raised.exception).startswith("BUILD.bazel: "))
+
+    def test_values_are_checked_for_their_dimension_too(self) -> None:
+        with self.assertRaisesRegex(
+            quantity.QuantityError, '"V" is no unit of dimension "F"'
+        ):
+            quantity.check_values(
+                {"load": {"value": 1, "unit": "V"}},
+                quantity_test_pb2.Requirements,
+                "BUILD.bazel",
+            )
+
+    def test_values_of_the_wrong_kind(self) -> None:
+        """What `parameters.with_values` refuses of a quantity, as json_format
+        would read some: None leaves the field unset, and "1" reads as 1."""
+        for values, problem in [
+            (
+                {"load": None},
+                "load: a quantity is a dict of its value and its unit, not None",
+            ),
+            ({"load": {"value": "1", "unit": "F"}}, "load.value: a number, not '1'"),
+            ({"load": {"value": True, "unit": "F"}}, "load.value: a number, not True"),
+            (
+                {"load": {"value": 10**309, "unit": "F"}},
+                "load.value: a number that a double holds, not 1000",
+            ),
+            ({"load": {"value": None, "unit": "F"}}, "load.value: a number, not None"),
+            ({"load": {"value": 1, "unit": None}}, "load.unit: a str, not None"),
+            (
+                {"load": {"value": 1, "unit": "F", "scale": 2}},
+                "load: a quantity has no field 'scale'",
+            ),
+            ({"currents": {"value": 1, "unit": "A"}}, "currents: a list, not"),
+            ({"stage": [1]}, "stage: a dict of ledare.quantity_test.Stage's fields"),
+            (
+                {"lode": {"value": 1, "unit": "F"}},
+                "lode: ledare.quantity_test.Requirements has no field 'lode'",
+            ),
+        ]:
+            with self.subTest(values=values):
+                with self.assertRaises(quantity.QuantityError) as raised:
+                    quantity.check_values(
+                        values, quantity_test_pb2.Requirements, "BUILD.bazel"
+                    )
+                self.assertIn(problem, str(raised.exception))
+        # A float or an int is a number.
+        quantity.check_values(
+            {
+                "load": {"value": 1, "unit": "pF"},
+                "min_gain": {"value": 40.5, "unit": "dB"},
+            },
+            quantity_test_pb2.Requirements,
+            "BUILD.bazel",
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()
