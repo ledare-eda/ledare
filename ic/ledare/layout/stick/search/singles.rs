@@ -21,7 +21,8 @@
 //! lower's image above; of a split below, the image's split above. A
 //! single edit of a track without an image, of tracks that are each other's
 //! images, or of one that is its own, needs none. What the freed solves
-//! proposed already is left out by the caller.
+//! proposed already, in a write-back that `stick_frontend::edit` accepts,
+//! is left out by the caller.
 
 use std::collections::{BTreeMap, BTreeSet};
 

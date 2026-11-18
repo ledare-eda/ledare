@@ -7,14 +7,22 @@ takes as arguments (proposals/stick_blocks.md, step 6b; stick_format.md,
 
     bazel run //ic/framework_tests:stick_search -- --block=strongarm \\
         --output=DIR [--for=PDK] [--allow-loss=PERCENT] [--singles=none] \\
-        [--apply] [--diagram=PATH] [--jobs=N]
+        [--apply] [--diagram=PATH] [--jobs=N] \\
+        [--limits=WORK,CONFLICTS,BUDGET]
 
 The diagram is the block's checked-in one where left out, which `--apply`
 then writes the proposal into, where every variant confirmed it. Relative
 paths are of the directory that it runs from. It writes into DIR the
 search's outputs, and its report as text (report.txtpb) beside the binary
 one that the search writes; it removes nothing, as the search replaces an
-earlier search's outputs itself. Its exit status is the search's."""
+earlier search's outputs itself. It writes the text report only of a run
+that wrote its outputs, which the search's exit status, 0 or 1, says, never
+of an earlier run's binary report, and replaces its name rather than write
+through it, so that a link there to the diagram, or to anything, is never
+written through. `--limits` gives the lowering's limits to
+the search's freed draws alone, every strict draw at the build's (the
+search's own `--limits`, which checks them). Its exit status is the
+search's."""
 
 from __future__ import annotations
 
@@ -44,6 +52,7 @@ def main(argv: Sequence[str]) -> int:
     parser.add_argument("--singles", choices=["neighbours", "none"])
     parser.add_argument("--apply", action="store_true")
     parser.add_argument("--jobs", type=int)
+    parser.add_argument("--limits")
     args = parser.parse_args(argv)
     block = args.block
     here = Path(os.environ.get("BUILD_WORKING_DIRECTORY", "."))
@@ -100,15 +109,23 @@ def main(argv: Sequence[str]) -> int:
         *([] if args.singles is None else [f"--singles={args.singles}"]),
         *(["--apply"] if args.apply else []),
         *([] if args.jobs is None else [f"--jobs={args.jobs}"]),
+        *([] if args.limits is None else [f"--limits={args.limits}"]),
     ]
     status = subprocess.run(command, check=False).returncode
-    binary = output / "report.binpb"
-    if binary.exists():
-        report = search_report_pb2.SearchReport.FromString(binary.read_bytes())
-        (output / "report.txtpb").write_text(
-            "# proto-file: ic/ledare/layout/stick/search/search_report.proto\n"
-            "# proto-message: ledare.stick.search.SearchReport\n"
-            + text_format.MessageToString(report)
+    # The search exits 0 or 1 only where it wrote its outputs, its binary
+    # report among them; else what `--output` holds is an earlier run's, or
+    # anything, which the text report isn't made of.
+    if status in (0, 1):
+        report = search_report_pb2.SearchReport.FromString(
+            (output / "report.binpb").read_bytes()
+        )
+        stick_draw_report.write_replacing(
+            output / "report.txtpb",
+            (
+                "# proto-file: ic/ledare/layout/stick/search/search_report.proto\n"
+                "# proto-message: ledare.stick.search.SearchReport\n"
+                + text_format.MessageToString(report)
+            ).encode(),
         )
     return status
 

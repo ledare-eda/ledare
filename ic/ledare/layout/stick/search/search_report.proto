@@ -12,6 +12,8 @@ syntax = "proto3";
 
 package ledare.stick.search;
 
+import "ic/ledare/layout/stick/search/draw_report.proto";
+
 message SearchReport {
   string block = 1;
   // The SHA-256 of the diagram's text, in hex.
@@ -35,6 +37,9 @@ message SearchReport {
   repeated Candidate candidates = 9;
   // The proposal, where the search makes one.
   Proposal proposal = 10;
+  // The limits that the freed draws were given (`--limits`); unset where
+  // they ran at the build's. No strict draw is given any.
+  Limits freed_limits = 11;
 }
 
 // A draw's result in a variant.
@@ -53,6 +58,9 @@ message VariantResult {
   // The lowering's CPU time, in seconds: informational, as no decision
   // reads it.
   double lowering_cpu = 8;
+  // The limits that its lowering solved at, as its draw report records
+  // them (`DrawReport.limits`); unset where it named none.
+  Limits limits = 9;
 }
 
 // A freed draw: of a variant, a channel's tracks or every track.

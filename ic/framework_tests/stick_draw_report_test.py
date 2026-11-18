@@ -1,17 +1,21 @@
 """The draw report's program's own functions, without a block
 (stick_draw_report.py): the kind of each failure that a lowering raises, as
-the lowering's own message gives it; where the tracks and columns of the
-expansion's index stand by the points that a lowering placed; the
-lowering's objective's levels and its passes' work as the report holds
-them; the report's text, which reads back as itself; `--limits`, read and
-handed to the draw, or refused; and that its blocks' PDKs, declared
-variants and undrawn variants are the BUILD file's, which the test's
-arguments give, `--pdks=block:pdk,pdk`, `--variants=block:name,name` and
+the lowering's own message gives it; the limits that the lowering solved
+at, which the report records, of what it drew and of its failure, and the
+limit that a failure met; where the tracks and columns of the expansion's
+index stand by the points that a lowering placed; the lowering's
+objective's levels and its passes' work as the report holds them; the
+report's text, which reads back as itself, and its file, written through
+a new file and never through a link; `--limits`, read and handed to
+the draw, or refused; and that its blocks' PDKs, declared variants and
+undrawn variants are the BUILD file's, which the test's arguments give,
+`--pdks=block:pdk,pdk`, `--variants=block:name,name` and
 `--undrawn=block:pdk` each."""
 
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 import tempfile
 import unittest
@@ -22,14 +26,17 @@ from unittest import mock
 from google.protobuf import text_format
 
 from ic.framework_tests import stick_draw_report as report
+from ic.framework_tests import stick_layouts
 from ic.framework_tests.stick_layouts import LoweringOverrun
 from ic.ledare.layout.errors import LayoutError
+from ic.ledare.layout.routing.lowered import DrawnGraph
 from ic.ledare.layout.routing.lowering.failures import Limit
 from ic.ledare.layout.routing.lowering.metric import (
     Fault,
     OutOfBudget,
     UnspecifiedGeometry,
     WorkLimit,
+    name_limits,
 )
 from ic.ledare.layout.routing.lowering.results import (
     Candidates,
@@ -59,6 +66,10 @@ class FailureKindTest(unittest.TestCase):
                 pb.WORK_LIMIT,
             ),
             (OutOfBudget("decide", "", Limit("budget", 110.0), ()), pb.OUT_OF_BUDGET),
+            (
+                WorkLimit("draw", "the wire length", Limit("conflicts", 100_000), ()),
+                pb.CONFLICT_LIMIT,
+            ),
             (LayoutError("a statement refused"), pb.REFUSED),
             (UnspecifiedGeometry("undetermined"), pb.UNDETERMINED),
             (Fault("the solver's"), pb.FAULT),
@@ -243,6 +254,144 @@ class TextTest(unittest.TestCase):
             )
         )
         self.assertEqual(text_format.Parse(text, pb.DrawReport()), found)
+
+
+def _outcome(
+    stage: str | None,
+    error: BaseException | None = None,
+    lowered: DrawnGraph | None = None,
+) -> stick_layouts.Outcome:
+    """An outcome of a made-up variant that stopped at `stage`, with
+    `error`, its lowering's drawing `lowered`."""
+    outcome = stick_layouts.Outcome(
+        stick_layouts.Variant("b", "b", "gf180mcuD", "", "", "", "", "", "")
+    )
+    if stage is not None:
+        outcome.failed(stage, "failed", error)
+    outcome.lowered = lowered
+    return outcome
+
+
+class SolvedAtTest(unittest.TestCase):
+    def test_a_failure_records_the_limits_that_it_met_them_at(self) -> None:
+        # At a build's limits and at a tool's: the report holds those that
+        # the failure names, each in its place.
+        for limits in (Limits(10.0, 100_000, 110.0), Limits(1000.0, 10**7, 11000.5)):
+            error = WorkLimit(
+                "decide", "the wire length", Limit("work", limits.work), ()
+            )
+            name_limits(error, limits)
+            found = report.report(_outcome("lowering", error), "text")
+            with self.subTest(limits=limits):
+                self.assertEqual(
+                    found.limits,
+                    pb.Limits(
+                        work=limits.work,
+                        conflicts=limits.conflicts,
+                        budget=limits.budget,
+                    ),
+                )
+                self.assertEqual(found.outcome.kind, pb.WORK_LIMIT)
+
+    def test_a_drawing_names_its_limits(self) -> None:
+        limits = Limits(20.0, 200_000, 220.0)
+        drawn = mock.Mock(spec=DrawnGraph, limits=limits)
+        # Of a drawing that `finish` failed on too.
+        for stage in (None, "finish"):
+            with self.subTest(stage=stage):
+                self.assertEqual(
+                    report.solved_at(_outcome(stage, lowered=drawn)), limits
+                )
+
+    def test_no_lowering_names_none(self) -> None:
+        # A draw that stopped before the lowering, one that the harness's
+        # deadline stopped, and a lowering's error that names none.
+        for outcome in (
+            _outcome("expansion"),
+            _outcome("lowering", LoweringOverrun()),
+            _outcome("lowering", WorkLimit("draw", "x", Limit("work", 10.0), ())),
+        ):
+            with self.subTest(stage=outcome.stage, error=repr(outcome.error)):
+                self.assertIsNone(report.solved_at(outcome))
+                self.assertFalse(report.report(outcome, "text").HasField("limits"))
+
+
+class LimitMetTest(unittest.TestCase):
+    def test_the_report_holds_the_limit_met_as_the_record_does(self) -> None:
+        # Each limit at its value, with the pass and the solve that met it
+        # (none for the budget, which no one solve meets alone), and the
+        # kind by the limit.
+        cases = [
+            (
+                WorkLimit("decide", "the wire length", Limit("work", 1000.0), ()),
+                pb.LimitMet(
+                    lowering_pass="decide", what="the wire length", work=1000.0
+                ),
+                pb.WORK_LIMIT,
+            ),
+            (
+                WorkLimit(
+                    "single_cut",
+                    "the fewest single cuts",
+                    Limit("conflicts", 10**7),
+                    (),
+                ),
+                pb.LimitMet(
+                    lowering_pass="single_cut",
+                    what="the fewest single cuts",
+                    conflicts=10**7,
+                ),
+                pb.CONFLICT_LIMIT,
+            ),
+            (
+                OutOfBudget("room", "", Limit("budget", 11000.5), ()),
+                pb.LimitMet(lowering_pass="room", budget=11000.5),
+                pb.OUT_OF_BUDGET,
+            ),
+        ]
+        for error, met, kind in cases:
+            with self.subTest(limit=error.limit):
+                found = report.report(_outcome("lowering", error), "text")
+                self.assertEqual(found.outcome.limit_met, met)
+                self.assertEqual(
+                    pb.FailureKind.Name(found.outcome.kind), pb.FailureKind.Name(kind)
+                )
+
+    def test_another_failure_holds_none(self) -> None:
+        for error in (Fault("the solver's"), LoweringOverrun(), None):
+            with self.subTest(error=repr(error)):
+                found = report.report(_outcome("lowering", error), "text")
+                self.assertFalse(found.outcome.HasField("limit_met"))
+
+
+class WriteReplacingTest(unittest.TestCase):
+    def test_no_link_is_written_through(self) -> None:
+        # A link under the name, one under the new file's name, and a
+        # dangling one: each replaced, never written through, its target
+        # unchanged, as a draw's report is written in the search's work
+        # directory.
+        with tempfile.TemporaryDirectory() as directory:
+            place = Path(directory)
+            target = place / "diagram.stk"
+            target.write_text("mine")
+            for case in ("name", "new file", "dangling"):
+                with self.subTest(case=case):
+                    path = place / f"{case.replace(' ', '_')}.binpb"
+                    if case == "name":
+                        path.symlink_to(target)
+                    elif case == "new file":
+                        path.with_name(f".{path.name}.{os.getpid()}").symlink_to(target)
+                    else:
+                        path.symlink_to(place / "nowhere")
+                    report.write_replacing(path, b"report")
+                    self.assertEqual(target.read_text(), "mine")
+                    self.assertFalse(path.is_symlink())
+                    self.assertEqual(path.read_bytes(), b"report")
+                    self.assertFalse((place / "nowhere").exists())
+            self.assertEqual(
+                sorted(p.name for p in place.iterdir()),
+                ["dangling.binpb", "diagram.stk", "name.binpb", "new_file.binpb"],
+            )
 
 
 class LimitsTest(unittest.TestCase):

@@ -7,12 +7,12 @@
 // text, or in binary where its file is named `*.binpb`, as the search reads
 // it.
 //
-// It holds what the lowering returns today, and has fields for what it
-// doesn't return yet, its objective's levels and its CP-SAT work, which are
-// unset until it does: the lowering is to report them, in its Rust
-// (proposals/done/lowering_in_rust.md, "Decided", 12), and this report is
-// then fed from what it reports, its readers unchanged. A failure's kind is
-// the case of the lowering's own `Failure` (routing/lowering/lowering.proto).
+// It holds what the lowering returns: where it drew, its objective's levels
+// and its CP-SAT work, in all and of each pass of its discovery, which its
+// Rust reports (proposals/lowering.md, step 6); the limits that it solved
+// at, a build's or a tool's; and where it failed, its failure's kind, the
+// case of the lowering's own `Failure` (routing/lowering/lowering.proto),
+// and of a limit met, the limit at its value.
 //
 // Lengths are integer nm, areas nm². Everything but the CPU times is the
 // same from run to run of one diagram: no decision may read those.
@@ -41,6 +41,24 @@ message DrawReport {
   // (stick_expand's `--free`), unset where none were, as in a build: a
   // freed report is never a build's.
   Freed freed = 10;
+  // The limits that the lowering solved at, as its result named them
+  // (lowering.proto's `Result.limits`), of what it drew or of the failure
+  // that it raised: a build's, but where the search gave a freed draw
+  // others (`stick_draw_report --limits`), so that a report at a tool's
+  // limits is never taken for a build's. Unset where no lowering named
+  // any: a draw that stopped before the lowering, or that the harness's
+  // deadline stopped.
+  Limits limits = 11;
+}
+
+// The lowering's limits (lowering.proto's `Limits`): the deterministic
+// time, in CP-SAT's units, and the conflicts that one solve may take, and
+// the deterministic time that a metric's solves may take in all. A build's
+// are 10, 100,000 and 110.
+message Limits {
+  double work = 1;
+  int64 conflicts = 2;
+  double budget = 3;
 }
 
 // What the search freed.
@@ -68,10 +86,35 @@ message Outcome {
   Stage stage = 3;
   // Of a failed lowering, its failure's kind.
   FailureKind kind = 4;
+  // Of one that met a limit, WORK_LIMIT, CONFLICT_LIMIT or OUT_OF_BUDGET,
+  // the limit at its value, as the lowering's record of it holds it
+  // (lowering.proto's `WorkLimit`).
+  LimitMet limit_met = 8;
   // What it failed with: the diagnostics, the error's text, DRC's
   // violations by rule or LVS's mismatches, as the harness's failure list
   // pins them (stick_layouts.py, `Outcome.failure`).
   string message = 5;
+}
+
+// A limit that a lowering met, at its value, and where (lowering.proto's
+// `WorkLimit`).
+message LimitMet {
+  // The pass whose metric met it, as failures.py names it: "single_cut",
+  // "decide", "draw" or "room".
+  string lowering_pass = 1;
+  // The level or the query whose solve met a solve's limit ("the wire
+  // length"); empty where the budget ran out, which no one solve meets
+  // alone.
+  string what = 2;
+  // The limit, at its value.
+  oneof limit {
+    // A solve's deterministic time, in CP-SAT's units.
+    double work = 3;
+    // A solve's conflicts.
+    int64 conflicts = 4;
+    // The deterministic time that a metric's solves may take in all.
+    double budget = 5;
+  }
 }
 
 // What a check of the finished cell found.
@@ -101,7 +144,7 @@ enum Stage {
 }
 
 // A failed lowering's kind: the case of the lowering's `Failure`
-// (lowering.proto), a `WorkLimit` by whether it is the budget's, and a
+// (lowering.proto), a `WorkLimit` by the limit that it met, and a
 // `Refused` by its kind; and the harness's own deadline.
 enum FailureKind {
   FAILURE_KIND_UNSPECIFIED = 0;
@@ -113,9 +156,11 @@ enum FailureKind {
   BOX_DEPENDENT = 3;
   // Separations that the proof lacks (`unproven`).
   UNPROVEN = 4;
-  // The metric solve's work limit (`work_limit`).
+  // A solve's work limit (`work_limit`, its limit `work`).
   WORK_LIMIT = 5;
-  // Its budget (`work_limit`, `out_of_budget`).
+  // A solve's conflict limit (`work_limit`, its limit `conflicts`).
+  CONFLICT_LIMIT = 12;
+  // The metric's budget (`work_limit`, its limit `budget`).
   OUT_OF_BUDGET = 6;
   // A refusal of what the request states (`refused`, `REQUEST`), one of
   // the statements' among them.
@@ -132,7 +177,7 @@ enum FailureKind {
 
 // The objective's levels, as the lowering ranks them, each by its name in
 // decisions/authored_routing.md, "The lowering's objective is
-// lexicographic: ...". Unset until the lowering returns them.
+// lexicographic: ...", where the lowering drew.
 message Objective {
   optional int64 connections_by_one_cut = 1;
   optional int64 line_ends = 2;
@@ -158,13 +203,14 @@ message Work {
   // Each pass of its discovery that found anything, in order, the
   // single-cut pass's before the decide pass's (results.py, `Discovery`).
   repeated Pass passes = 1;
-  // CP-SAT's work in all, in its deterministic units; unset until the
-  // lowering returns it.
+  // CP-SAT's work in all, in its deterministic units, where the lowering
+  // drew.
   optional double cpsat = 2;
   // How many constraints its solve held.
   int64 constraints = 3;
   // The CPU time of each stage that ran, in seconds, of the drawing
-  // program's own process: informational, as no decision may read it, and
+  // program's process and the programs that it ran, the lowering's
+  // `lower` among them: informational, as no decision may read it, and
   // it differs from run to run.
   repeated StageTime cpu = 4;
 }
@@ -175,7 +221,7 @@ message Pass {
   int64 stated = 1;
   // The open choices that it opened.
   int64 choices = 2;
-  // Its CP-SAT work; unset until the lowering returns it.
+  // Its CP-SAT work, in CP-SAT's deterministic units.
   optional double cpsat = 3;
 }
 

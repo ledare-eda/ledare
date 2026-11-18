@@ -31,6 +31,7 @@ buffa_rust_library(
 proto_library(
     name = "search_report_proto",
     srcs = ["search_report.proto"],
+    deps = [":draw_report_proto"],
 )
 
 py_proto_library(
@@ -41,6 +42,7 @@ py_proto_library(
 buffa_rust_library(
     name = "search_report_rust_proto",
     proto = ":search_report_proto",
+    deps = [":draw_report_rust_proto"],
 )
 
 rust_library(

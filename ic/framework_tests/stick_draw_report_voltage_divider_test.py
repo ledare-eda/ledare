@@ -4,9 +4,10 @@ run as the program, a report that every stage passes, DRC and LVS among
 them, with the cell's size, the lowering's objective's levels and its
 CP-SAT work, and its columns' places; of a copy outside the
 source tree under another name, the same report but for the CPU times,
-which no decision reads; and of a copy that doesn't check, saved under two
-names with DRC and LVS asked for, the declarations' diagnostics, alike of
-both, and neither check run."""
+which no decision reads; the limits that the lowering solved at, a build's,
+a tool's raised ones, and those below that it met, with its failure; and of
+a copy that doesn't check, saved under two names with DRC and LVS asked for,
+the declarations' diagnostics, alike of both, and neither check run."""
 
 from __future__ import annotations
 
@@ -21,6 +22,7 @@ from google.protobuf import text_format
 from python.runfiles import runfiles
 
 from ic.framework_tests import stick_draw_report as report
+from ic.ledare.layout.routing.lowering.results import Limits
 from ic.ledare.layout.stick.search import draw_report_pb2 as pb
 
 ARGS = argparse.Namespace()
@@ -34,9 +36,11 @@ def _located(path: str) -> str:
     return found
 
 
-def _draw(diagram: Path, *, check: bool = False) -> pb.DrawReport:
+def _draw(
+    diagram: Path, *, check: bool = False, limits: Limits | None = None
+) -> pb.DrawReport:
     """The report of the voltage divider drawn from `diagram`, DRC and LVS
-    asked for where `check`."""
+    asked for where `check`, at `limits`, a build's where None."""
     tools = (Path(_located(ARGS.magic)), Path(_located(ARGS.netgen))) if check else None
     return report.draw(
         "voltage_divider",
@@ -45,6 +49,7 @@ def _draw(diagram: Path, *, check: bool = False) -> pb.DrawReport:
         diagram,
         lambda path: _located(f"_main/{path}"),
         tools=tools,
+        limits=limits,
     )
 
 
@@ -172,6 +177,31 @@ class VoltageDividerTest(unittest.TestCase):
         self.assertTrue(freed.freed.all)
         self.assertTrue(freed.outcome.passed, freed.outcome.message)
         self.assertEqual(freed.cell, strict.cell)
+
+    def test_the_report_records_the_limits_that_it_was_lowered_at(self) -> None:
+        # A build's, which a draw without limits solves at; a tool's raised
+        # ones, which draw the same cell; and a work limit far below a
+        # build's, which the lowering meets, its failure naming the limits.
+        source = Path(_located(ARGS.diagram))
+        build = _draw(source)
+        raised = _draw(source, limits=Limits(20.0, 200_000, 220.0))
+        self.assertEqual(
+            build.limits, pb.Limits(work=10.0, conflicts=100_000, budget=110.0)
+        )
+        self.assertEqual(
+            raised.limits, pb.Limits(work=20.0, conflicts=200_000, budget=220.0)
+        )
+        self.assertTrue(raised.outcome.passed, raised.outcome.message)
+        self.assertEqual(raised.cell, build.cell)
+        low = _draw(source, limits=Limits(1e-9, 100_000, 110.0))
+        self.assertFalse(low.outcome.passed)
+        self.assertEqual(low.outcome.stage, pb.LOWERING)
+        self.assertEqual(pb.FailureKind.Name(low.outcome.kind), "WORK_LIMIT")
+        self.assertEqual(low.outcome.limit_met.WhichOneof("limit"), "work")
+        self.assertEqual(low.outcome.limit_met.work, 1e-9)
+        self.assertEqual(
+            low.limits, pb.Limits(work=1e-9, conflicts=100_000, budget=110.0)
+        )
 
     def test_a_copy_that_doesnt_check_reports_its_diagnostics(self) -> None:
         source = Path(_located(ARGS.diagram)).read_text()
