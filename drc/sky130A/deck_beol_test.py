@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import datetime
 import tempfile
 import unittest
 from collections.abc import Callable
@@ -12,7 +11,7 @@ import gdstk
 
 from drc import runner
 from drc.resources import Resources, rule_configuration
-from drc.sky130A import fixtures as base
+from drc.sky130A import beol_batch
 from drc.sky130A import fixtures_deck_beol as f
 
 
@@ -23,10 +22,28 @@ class DeckBeolTest(unittest.TestCase):
         self.directory = Path(temporary.name)
         self.serial = 0
 
-    def check(self, cell: gdstk.Cell, outputs: str | tuple[str, ...] = "") -> None:
+    def pair(
+        self,
+        fixture: Callable[[float], gdstk.Cell],
+        below: float,
+        figure: float,
+        output: str | tuple[str, ...],
+    ) -> None:
+        self.check_group([(fixture(below), output), (fixture(figure), "")])
+
+    def check_group(
+        self,
+        cases: list[tuple[gdstk.Cell, str | tuple[str, ...]]],
+        *,
+        rotation: int = 90,
+        mirror: bool = True,
+    ) -> None:
+        """Run both complete decks once, checking every separated case's outputs."""
         self.serial += 1
         gds = self.directory / f"{self.serial}.gds"
-        base.write(gds, cell, 90, True)
+        batch = beol_batch.write(
+            gds, [cell for cell, _ in cases], rotation=rotation, mirror=mirror
+        )
         try:
             report = runner.check(
                 rule_configuration("sky130A"),
@@ -41,73 +58,29 @@ class DeckBeolTest(unittest.TestCase):
                 f"{error}\n"
                 + "\n".join("\n".join(p.read_text().splitlines()[-40:]) for p in logs)
             )
-        failures = {
-            deck.configuration.id: {rule.name for rule in deck.rules if rule.violations}
-            for deck in report.decks
-        }
-        wanted = {outputs} if isinstance(outputs, str) else set(outputs)
-        wanted.discard("")
-        self.assertEqual(failures.pop("klayout_drc"), wanted, failures)
-        self.assertEqual(failures.pop("own"), set(), failures)
-        self.assertFalse(any(failures.values()), failures)
-
-    def pair(
-        self,
-        fixture: Callable[[float], gdstk.Cell],
-        below: float,
-        figure: float,
-        output: str | tuple[str, ...],
-    ) -> None:
-        self.check(fixture(below), output)
-        self.check(fixture(figure))
-
-    def check_group(self, cases: list[tuple[gdstk.Cell, str]]) -> None:
-        """Map each KLayout marker to a far-separated fixture in one GDS."""
-        self.serial += 1
-        gds = self.directory / f"{self.serial}.gds"
-        library = gdstk.Library(unit=1e-6, precision=1e-9)
-        top = library.new_cell("fixture")
-        for index, (cell, _) in enumerate(cases):
-            offset = 20 + 100 * index
-            for polygon in cell.polygons:
-                top.add(
-                    gdstk.Polygon(
-                        [(float(x) + offset, float(y)) for x, y in polygon.points],
-                        layer=polygon.layer,
-                        datatype=polygon.datatype,
-                    )
-                )
-        library.write_gds(str(gds), timestamp=datetime.datetime(2000, 1, 1))
-        report = runner.check(
-            rule_configuration("sky130A"),
-            gds,
-            "fixture",
-            self.directory / f"run_{self.serial}",
-            Resources.for_pdk("sky130A"),
+        self.assertEqual(
+            {deck.configuration.id for deck in report.decks}, {"klayout_drc", "own"}
         )
-        expected = {
-            (index, output) for index, (_, output) in enumerate(cases) if output
-        }
-        observed: set[tuple[int, str]] = set()
-        for deck in report.decks:
-            if deck.configuration.id != "klayout_drc":
-                self.assertFalse(
-                    any(rule.violations for rule in deck.rules),
-                    deck.configuration.id,
+        counts = batch.counts(report)
+        for index, (_, outputs) in enumerate(cases):
+            with self.subTest(case=index, outputs=outputs):
+                wanted = {outputs} if isinstance(outputs, str) else set(outputs)
+                wanted.discard("")
+                self.assertEqual(
+                    {
+                        name
+                        for (owner, deck, name) in counts
+                        if owner == index and deck == "klayout_drc"
+                    },
+                    wanted,
                 )
-                continue
-            for rule in deck.rules:
-                for violation in rule.violations:
-                    self.assertTrue(violation.places, rule.name)
-                    for place in violation.places:
-                        self.assertTrue(place.HasField("bounds_nm"), place.value)
-                        center_nm = (place.bounds_nm.x0 + place.bounds_nm.x1) / 2
-                        index = round((center_nm / 1000 - 20) / 100)
-                        self.assertIn(
-                            index, range(len(cases)), (rule.name, place.value)
-                        )
-                        observed.add((index, rule.name))
-        self.assertEqual(observed, expected)
+                self.assertFalse(
+                    {
+                        name: count
+                        for (owner, deck, name), count in counts.items()
+                        if owner == index and deck == "own"
+                    }
+                )
 
     def spacing_cases(
         self,
@@ -117,7 +90,7 @@ class DeckBeolTest(unittest.TestCase):
         corner_meet: float,
         output: str,
     ) -> None:
-        """Batch straight, notched and diagonal pairs on one mask layer."""
+        """Keep the original untransformed straight, notched and diagonal pairs."""
         self.check_group(
             [
                 (f.spacing(layer, figure - 0.005), output),
@@ -126,7 +99,9 @@ class DeckBeolTest(unittest.TestCase):
                 (f.notch(layer, figure), ""),
                 (f.corner_spacing(layer, corner_break), output),
                 (f.corner_spacing(layer, corner_meet), ""),
-            ]
+            ],
+            rotation=0,
+            mirror=False,
         )
 
     def corner_cases(
@@ -137,18 +112,21 @@ class DeckBeolTest(unittest.TestCase):
         output: str,
     ) -> None:
         """Every corner allows either adjacent side to reach the figure."""
+        cases: list[tuple[gdstk.Cell, str | tuple[str, ...]]] = []
         for far_x in (False, True):
             for far_y in (False, True):
-                with self.subTest(far_x=far_x, far_y=far_y):
-                    self.check(fixture(figure, minimum, far_x, far_y))
-                    self.check(fixture(minimum, figure, far_x, far_y))
-                    self.check(
-                        fixture(figure - 0.005, figure - 0.005, far_x, far_y),
-                        output,
-                    )
+                cases.extend(
+                    [
+                        (fixture(figure, minimum, far_x, far_y), ""),
+                        (fixture(minimum, figure, far_x, far_y), ""),
+                        (fixture(figure - 0.005, figure - 0.005, far_x, far_y), output),
+                    ]
+                )
+        self.check_group(cases)
 
     def test_x1b_beol(self) -> None:
         """Every present BEOL mask fires 1 nm off grid and meets 5 nm."""
+        cases: list[tuple[gdstk.Cell, str | tuple[str, ...]]] = []
         for layer, output in (
             ("li", "li_OFFGRID"),
             ("mcon", "ct_OFFGRID"),
@@ -160,9 +138,10 @@ class DeckBeolTest(unittest.TestCase):
             ("via3", "via3_OFFGRID"),
             ("m4", "m4_OFFGRID"),
         ):
-            with self.subTest(layer=layer):
-                self.check(f.offgrid(layer, 0.001), output)
-                self.check(f.offgrid(layer, 0.005))
+            cases.extend(
+                [(f.offgrid(layer, 0.001), output), (f.offgrid(layer, 0.005), "")]
+            )
+        self.check_group(cases)
 
     def test_li_1(self) -> None:
         """A two-um isolated strip tests the 170 nm LI width without area noise."""
@@ -189,10 +168,14 @@ class DeckBeolTest(unittest.TestCase):
 
     def test_ct_1_and_3(self) -> None:
         """Mcon's side bounds and L shape share the non-ring square rule."""
-        self.check(f.cut_size("mcon", 0.165), "ct.1_a")
-        self.check(f.cut_size("mcon", 0.170))
-        self.check(f.cut_size("mcon", 0.170, 0.175), "ct.1_b")
-        self.check(f.cut_nonrectangle("mcon"), ("ct.1", "ct.1_a"))
+        self.check_group(
+            [
+                (f.cut_size("mcon", 0.165), "ct.1_a"),
+                (f.cut_size("mcon", 0.170), ""),
+                (f.cut_size("mcon", 0.170, 0.175), "ct.1_b"),
+                (f.cut_nonrectangle("mcon"), ("ct.1", "ct.1_a")),
+            ]
+        )
 
     def test_ct_2(self) -> None:
         """Two supported mcons straddle the 190 nm Euclidean gap."""
@@ -216,13 +199,13 @@ class DeckBeolTest(unittest.TestCase):
 
     def test_m1_4(self) -> None:
         """One M1 side straddles 30 nm; crossing tests missing cover."""
-        self.pair(
-            lambda value: f.enclosure("mcon", "m1", value),
-            0.025,
-            0.030,
-            "791_m1.4",
+        self.check_group(
+            [
+                (f.enclosure("mcon", "m1", 0.025), "791_m1.4"),
+                (f.enclosure("mcon", "m1", 0.030), ""),
+                (f.enclosure("mcon", "m1", -0.005), "m1.4"),
+            ]
         )
-        self.check(f.enclosure("mcon", "m1", -0.005), "m1.4")
 
     def test_m1_5(self) -> None:
         """Each M1 corner accepts one 60 nm side and rejects two short sides."""
@@ -257,8 +240,13 @@ class DeckBeolTest(unittest.TestCase):
 
     def test_m2_4(self) -> None:
         """One M2 edge straddles 55 nm; crossing tests missing cover."""
-        self.pair(lambda value: f.enclosure("via", "m2", value), 0.050, 0.055, "m2.4")
-        self.check(f.enclosure("via", "m2", -0.005), "m2.4_a")
+        self.check_group(
+            [
+                (f.enclosure("via", "m2", 0.050), "m2.4"),
+                (f.enclosure("via", "m2", 0.055), ""),
+                (f.enclosure("via", "m2", -0.005), "m2.4_a"),
+            ]
+        )
 
     def test_m2_5(self) -> None:
         """Each M2 corner accepts one 85 nm side and rejects two short sides."""
@@ -293,8 +281,13 @@ class DeckBeolTest(unittest.TestCase):
 
     def test_m3_4(self) -> None:
         """One M3 edge straddles 65 nm; crossing tests missing cover."""
-        self.pair(lambda value: f.enclosure("via2", "m3", value), 0.060, 0.065, "m3.4")
-        self.check(f.enclosure("via2", "m3", -0.005), "m3.4_a")
+        self.check_group(
+            [
+                (f.enclosure("via2", "m3", 0.060), "m3.4"),
+                (f.enclosure("via2", "m3", 0.065), ""),
+                (f.enclosure("via2", "m3", -0.005), "m3.4_a"),
+            ]
+        )
 
     def test_m3_6(self) -> None:
         """A 400 by 600 nm M3 rectangle meets 0.240 um2 exactly."""
@@ -310,8 +303,13 @@ class DeckBeolTest(unittest.TestCase):
 
     def test_m4_3(self) -> None:
         """One M4 edge straddles 65 nm; crossing tests missing cover."""
-        self.pair(lambda value: f.enclosure("via3", "m4", value), 0.060, 0.065, "m4.3")
-        self.check(f.enclosure("via3", "m4", -0.005), "m4.3_a")
+        self.check_group(
+            [
+                (f.enclosure("via3", "m4", 0.060), "m4.3"),
+                (f.enclosure("via3", "m4", 0.065), ""),
+                (f.enclosure("via3", "m4", -0.005), "m4.3_a"),
+            ]
+        )
 
     def test_m4_4a(self) -> None:
         """A 400 by 600 nm M4 rectangle meets 0.240 um2 exactly."""
@@ -323,10 +321,14 @@ class DeckBeolTest(unittest.TestCase):
 
     def test_via_1a_and_3(self) -> None:
         """150 nm cuts test both side bounds and non-rectangular rejection."""
-        self.check(f.cut_size("via", 0.145), "via.1a_a")
-        self.check(f.cut_size("via", 0.150))
-        self.check(f.cut_size("via", 0.150, 0.155), "via.1a_b")
-        self.check(f.cut_nonrectangle("via"), ("via.1a", "via.1a_a"))
+        self.check_group(
+            [
+                (f.cut_size("via", 0.145), "via.1a_a"),
+                (f.cut_size("via", 0.150), ""),
+                (f.cut_size("via", 0.150, 0.155), "via.1a_b"),
+                (f.cut_nonrectangle("via"), ("via.1a", "via.1a_a")),
+            ]
+        )
 
     def test_via_2(self) -> None:
         """Two fully supported vias straddle the 170 nm spacing figure."""
@@ -334,8 +336,13 @@ class DeckBeolTest(unittest.TestCase):
 
     def test_via_4a(self) -> None:
         """One M1 side straddles 55 nm; crossing tests missing cover."""
-        self.pair(lambda value: f.enclosure("via", "m1", value), 0.050, 0.055, "via.4a")
-        self.check(f.enclosure("via", "m1", -0.005), "via.4a_a")
+        self.check_group(
+            [
+                (f.enclosure("via", "m1", 0.050), "via.4a"),
+                (f.enclosure("via", "m1", 0.055), ""),
+                (f.enclosure("via", "m1", -0.005), "via.4a_a"),
+            ]
+        )
 
     def test_via_5a(self) -> None:
         """Each M1 corner accepts one 85 nm side and rejects two short sides."""
@@ -350,10 +357,14 @@ class DeckBeolTest(unittest.TestCase):
 
     def test_via2_1a_and_3(self) -> None:
         """200 nm via2 tests both side bounds and non-rectangular cuts."""
-        self.check(f.cut_size("via2", 0.195), "via2.1a_a")
-        self.check(f.cut_size("via2", 0.200))
-        self.check(f.cut_size("via2", 0.200, 0.205), "via2.1a_b")
-        self.check(f.cut_nonrectangle("via2"), ("via2.1a", "via2.1a_a"))
+        self.check_group(
+            [
+                (f.cut_size("via2", 0.195), "via2.1a_a"),
+                (f.cut_size("via2", 0.200), ""),
+                (f.cut_size("via2", 0.200, 0.205), "via2.1a_b"),
+                (f.cut_nonrectangle("via2"), ("via2.1a", "via2.1a_a")),
+            ]
+        )
 
     def test_via2_2(self) -> None:
         """Two fully supported via2 cuts straddle the 200 nm gap."""
@@ -361,10 +372,13 @@ class DeckBeolTest(unittest.TestCase):
 
     def test_via2_4(self) -> None:
         """One M2 side straddles 40 nm; crossing tests missing cover."""
-        self.pair(
-            lambda value: f.enclosure("via2", "m2", value), 0.035, 0.040, "via2.4"
+        self.check_group(
+            [
+                (f.enclosure("via2", "m2", 0.035), "via2.4"),
+                (f.enclosure("via2", "m2", 0.040), ""),
+                (f.enclosure("via2", "m2", -0.005), "via2.4_a"),
+            ]
         )
-        self.check(f.enclosure("via2", "m2", -0.005), "via2.4_a")
 
     def test_via2_5(self) -> None:
         """Each M2 corner accepts one 85 nm side and rejects two short sides."""
@@ -379,25 +393,34 @@ class DeckBeolTest(unittest.TestCase):
 
     def test_via3_1_and_3(self) -> None:
         """200 nm via3 tests both side bounds and non-rectangular cuts."""
-        self.check(f.cut_size("via3", 0.195), "via3.1_a")
-        self.check(f.cut_size("via3", 0.200))
-        self.check(f.cut_size("via3", 0.200, 0.205), "via3.1_b")
-        self.check(f.cut_nonrectangle("via3"), ("via3.1", "via3.1_a"))
+        self.check_group(
+            [
+                (f.cut_size("via3", 0.195), "via3.1_a"),
+                (f.cut_size("via3", 0.200), ""),
+                (f.cut_size("via3", 0.200, 0.205), "via3.1_b"),
+                (f.cut_nonrectangle("via3"), ("via3.1", "via3.1_a")),
+            ]
+        )
 
     def test_x2_via3_via4_angles(self) -> None:
         """The configured rectangle and corner outputs reject a 5 nm slant."""
+        cases: list[tuple[gdstk.Cell, str | tuple[str, ...]]] = []
         for cut, outputs in (
             ("via3", ("via3.1", "via3.1_a", "via3_angle")),
             ("via4", ("via4.1", "via4.1_a", "via4_angle")),
         ):
-            with self.subTest(cut=cut):
-                self.check(f.cut_angle(cut, slanted=True), outputs)
-                self.check(f.cut_angle(cut, slanted=False))
-                # The all-obtuse octagon misses both x.2 outputs inside mt.
-                module_outputs = (
-                    ("moduleCut.1", "via4.1_a") if cut == "via4" else "moduleCut.1"
-                )
-                self.check(f.module_cut_octagon(cut), module_outputs)
+            # The all-obtuse octagon misses both x.2 outputs inside mt.
+            module_outputs = (
+                ("moduleCut.1", "via4.1_a") if cut == "via4" else "moduleCut.1"
+            )
+            cases.extend(
+                [
+                    (f.cut_angle(cut, slanted=True), outputs),
+                    (f.cut_angle(cut, slanted=False), ""),
+                    (f.module_cut_octagon(cut), module_outputs),
+                ]
+            )
+        self.check_group(cases)
 
     def test_via3_2(self) -> None:
         """Two supported via3 cuts straddle the 200 nm gap."""
@@ -405,10 +428,13 @@ class DeckBeolTest(unittest.TestCase):
 
     def test_via3_4(self) -> None:
         """One M3 side straddles 60 nm; crossing tests missing cover."""
-        self.pair(
-            lambda value: f.enclosure("via3", "m3", value), 0.055, 0.060, "via3.4"
+        self.check_group(
+            [
+                (f.enclosure("via3", "m3", 0.055), "via3.4"),
+                (f.enclosure("via3", "m3", 0.060), ""),
+                (f.enclosure("via3", "m3", -0.005), "via3.4_a"),
+            ]
         )
-        self.check(f.enclosure("via3", "m3", -0.005), "via3.4_a")
 
     def test_via3_5(self) -> None:
         """Each M3 corner accepts one 90 nm side and rejects two short sides."""
@@ -431,17 +457,13 @@ class DeckBeolTest(unittest.TestCase):
 
     def test_capm_2b(self) -> None:
         """Bottom plates and separate M3 each straddle 1.2 um."""
-        self.pair(
-            lambda value: f.capm_bottom_plate(value, other_plate=True),
-            1.195,
-            1.200,
-            "capm.2b",
-        )
-        self.pair(
-            lambda value: f.capm_bottom_plate(value, other_plate=False),
-            1.195,
-            1.200,
-            "capm.2b_a",
+        self.check_group(
+            [
+                (f.capm_bottom_plate(1.195, other_plate=True), "capm.2b"),
+                (f.capm_bottom_plate(1.200, other_plate=True), ""),
+                (f.capm_bottom_plate(1.195, other_plate=False), "capm.2b_a"),
+                (f.capm_bottom_plate(1.200, other_plate=False), ""),
+            ]
         )
 
     def test_capm_3_coded_part(self) -> None:
@@ -473,9 +495,13 @@ class DeckBeolTest(unittest.TestCase):
         the stricter 1.2 um bottom-plate clearance. Both exact outputs are
         pinned, followed by an all-deck passing control beyond 1.2 um.
         """
-        self.check(f.capm_m3(0.495), ("capm.11", "capm.2b_a"))
-        self.check(f.capm_m3(0.500), "capm.2b_a")
-        self.check(f.capm_m3(1.340))
+        self.check_group(
+            [
+                (f.capm_m3(0.495), ("capm.11", "capm.2b_a")),
+                (f.capm_m3(0.500), "capm.2b_a"),
+                (f.capm_m3(1.340), ""),
+            ]
+        )
 
 
 if __name__ == "__main__":
