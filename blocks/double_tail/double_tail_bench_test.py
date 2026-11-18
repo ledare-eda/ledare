@@ -20,6 +20,7 @@ from blocks.double_tail.double_tail_spec import DoubleTailSpec
 from ledare.circuit import circuit_pb2
 from ledare.parallel import map_conditions
 from ledare.pdk import pdk as pdk_lib
+from ledare.quantity.quantity import value_in
 from ledare.schematic import parts
 from ledare.schematic.schematic import Block
 from ledare.sim.gradient import Gradient, Parameter, Polarity
@@ -130,6 +131,7 @@ def _around(
     found = prepare(
         use(bench, DoubleTailBench.regeneration_offset.call(common_mode))
     ).regeneration_offset(common_mode)
+    found = value_in(found, "V")
     # The first cycle starts from the initial operating point, where the
     # DAC's top plates are at the sources; the steps after it reach them
     # in the DAC's share.
@@ -203,7 +205,7 @@ class OffsetTest(_Case):
                 )
             ).regeneration_offset(_common_mode(condition))
             with self.subTest(pdk=pdk, offset=offset):
-                self.assertLess(abs(offset), 0.1e-6)
+                self.assertLess(abs(value_in(offset, "V")), 0.1e-6)
 
     def test_millivolts_from_zero_it_is_where_the_decisions_change(self) -> None:
         """With a source at an input's gate that puts the offset 5 mV from

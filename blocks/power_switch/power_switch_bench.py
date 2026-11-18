@@ -6,6 +6,7 @@ import numpy as np
 
 from ledare import analysis
 from ledare.circuit import circuit_pb2
+from ledare.quantity.quantity import Quantity
 from ledare.schematic import parts
 from ledare.schematic.schematic import GROUND, Block, Netlist, ground
 from ledare.sim.simulator import Op, Tran
@@ -54,12 +55,12 @@ class PowerSwitchBench(Bench):
         )
 
     @measurement(prepare=_prepare_drop)
-    def drop(self, data: MeasurementData, load_current: float) -> float:
+    def drop(self, data: MeasurementData, load_current: float) -> Quantity:
         """How far vvdd stands below vdd, in volts, with the switch on and
         the domain drawing ``load_current``: across the switch and the
         wiring from its vdd pin to its vvdd pin."""
         result = data.sessions[0][0]
-        return self.condition.vdd - result.scalar_v("vvdd")
+        return Quantity(value=self.condition.vdd - result.scalar_v("vvdd"), unit="V")
 
     def _prepare_off_current(self) -> Simulation:
         vdd = self.condition.vdd
@@ -70,14 +71,14 @@ class PowerSwitchBench(Bench):
         )
 
     @measurement(prepare=_prepare_off_current)
-    def off_current(self, data: MeasurementData) -> float:
+    def off_current(self, data: MeasurementData) -> Quantity:
         """The current that the switch lets through to the domain while it
         is off, in amperes, with the domain held at ground: the most that
         it leaks into a domain that sleeps."""
         result = data.sessions[0][0]
         # ngspice's current of a source flows from p through it to n: what
         # the switch drives into vvdd enters the holding source at p.
-        return result.scalar_i("LOAD")
+        return Quantity(value=result.scalar_i("LOAD"), unit="A")
 
     def _prepare_gate_cycle(self, load_current: float) -> Simulation:
         vdd = self.condition.vdd
@@ -103,7 +104,7 @@ class PowerSwitchBench(Bench):
         )
 
     @measurement(prepare=_prepare_gate_cycle)
-    def gate_energy(self, data: MeasurementData, load_current: float) -> float:
+    def gate_energy(self, data: MeasurementData, load_current: float) -> Quantity:
         """The energy, in joules, that a cycle of sleep takes from what
         drives the switch's gate: the charge that its source drives into
         the gate while sleep rises and stays high, turning the switch off,
@@ -115,4 +116,4 @@ class PowerSwitchBench(Bench):
         charge = analysis.integral(
             result.x, -np.real(result.i("VSLEEP")), _RISE_S, _FALL_S
         )
-        return self.condition.vdd * charge
+        return Quantity(value=self.condition.vdd * charge, unit="J")

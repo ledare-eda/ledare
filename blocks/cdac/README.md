@@ -21,7 +21,8 @@ substrate, which the top plate's parasitic capacitance is to.
   current to the top plate's, which by reciprocity is the divider's ratio.
   Measured bit by bit as a divider (one bottom plate driven, the top plate to
   ground through an inductor), the weights agree within 2e-11, before and after
-  layout.
+  layout. Gain is a quantity in V/V, capacitances in F, and DNL and INL are
+  tuples of quantities in LSB, with separate magnitudes for systematic limits.
 - `cdac_spec.py`: without mismatch, |DNL| and |INL| at most 0.05 LSB and a gain
   of at least 0.97; with mismatch, the 3-sigma spread of DNL and INL, at the
   code where it is largest over 50 Monte Carlo samples, at most 0.25 LSB. Only

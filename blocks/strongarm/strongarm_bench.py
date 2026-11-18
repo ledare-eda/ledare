@@ -18,6 +18,7 @@ import numpy as np
 from blocks.strongarm.measurements_pb2 import RegenerationState, ThresholdState
 from ledare import analysis
 from ledare.circuit import circuit_pb2
+from ledare.quantity.quantity import Quantity, value_in
 from ledare.schematic import parts
 from ledare.schematic.schematic import GROUND, Block, Netlist, ground
 from ledare.sim.simulator import IntegrationMethod, Result, Tran
@@ -73,16 +74,16 @@ class Cycle:
     decision: int
     # From the clock's rising edge until the outputs differ by half the
     # supply, in seconds; infinite if they never do.
-    decision_time: float
+    decision_time: Quantity
     # The lower of the two outputs at the end of the reset phase, in volts.
-    reset_level: float
+    reset_level: Quantity
     # The energy that the cycle takes, in joules: the supply's charge over
     # the cycle, which resets the nodes that the decision before discharged
     # and makes this one, and the charge that the clocks' sources drive into
     # `clk` and `clkb` (where they drive it in: a driver takes that from its
     # supply, and returns it to ground), at the supply's voltage. The first
     # cycle starts from the reset operating point, so it has no reset's.
-    energy: float
+    energy: Quantity
 
 
 @dataclass(frozen=True)
@@ -91,17 +92,25 @@ class OffsetBracket:
     in volts. Undecided cycles inside the bracket widen it; the midpoint
     alone is not a measurement of greater precision than half_width."""
 
-    lower: float
-    upper: float
+    _lower: float
+    _upper: float
     undecided: int = 0
 
     @property
-    def midpoint(self) -> float:
-        return (self.lower + self.upper) / 2
+    def midpoint(self) -> Quantity:
+        return Quantity(value=(self._lower + self._upper) / 2, unit="V")
 
     @property
-    def half_width(self) -> float:
-        return (self.upper - self.lower) / 2
+    def half_width(self) -> Quantity:
+        return Quantity(value=(self._upper - self._lower) / 2, unit="V")
+
+    @property
+    def lower(self) -> Quantity:
+        return Quantity(value=self._lower, unit="V")
+
+    @property
+    def upper(self) -> Quantity:
+        return Quantity(value=self._upper, unit="V")
 
 
 def _edge_scans(bracket: OffsetBracket) -> tuple[list[float], list[float]]:
@@ -110,10 +119,14 @@ def _edge_scans(bracket: OffsetBracket) -> tuple[list[float], list[float]]:
     to the last before the fine scan's next input above it, and from the
     first after the fine scan's input below its upper end to a fine step
     above it."""
-    lower = [bracket.lower - _FINE_STEP + k * _EDGE_STEP for k in range(_EDGE_POINTS)]
-    upper = [bracket.upper + _FINE_STEP - k * _EDGE_STEP for k in range(_EDGE_POINTS)][
-        ::-1
+    lower = [
+        value_in(bracket.lower, "V") - _FINE_STEP + k * _EDGE_STEP
+        for k in range(_EDGE_POINTS)
     ]
+    upper = [
+        value_in(bracket.upper, "V") + _FINE_STEP - k * _EDGE_STEP
+        for k in range(_EDGE_POINTS)
+    ][::-1]
     return lower, upper
 
 
@@ -143,26 +156,28 @@ def _refined_bracket(
     the fine scan stands between an end and its refinement, so the
     undecided cycles inside are the fine scan's."""
     valid_lower = _ordered(lower) and not any(
-        c.decision == 1 and c.input_difference <= fine.lower for c in lower
+        c.decision == 1 and c.input_difference <= value_in(fine.lower, "V")
+        for c in lower
     )
     valid_upper = _ordered(upper) and not any(
-        c.decision == -1 and c.input_difference >= fine.upper for c in upper
+        c.decision == -1 and c.input_difference >= value_in(fine.upper, "V")
+        for c in upper
     )
     scans = [s for s, valid in ((lower, valid_lower), (upper, valid_upper)) if valid]
-    negatives = [fine.lower] + [
+    negatives = [value_in(fine.lower, "V")] + [
         c.input_difference for s in scans for c in s if c.decision == -1
     ]
-    positives = [fine.upper] + [
+    positives = [value_in(fine.upper, "V")] + [
         c.input_difference for s in scans for c in s if c.decision == 1
     ]
     if max(negatives) >= min(positives):
         return fine
     low = max(
-        [fine.lower]
+        [value_in(fine.lower, "V")]
         + [c.input_difference for c in lower if valid_lower and c.decision == -1]
     )
     high = min(
-        [fine.upper]
+        [value_in(fine.upper, "V")]
         + [c.input_difference for c in upper if valid_upper and c.decision == 1]
     )
     return OffsetBracket(low, high, fine.undecided)
@@ -363,7 +378,13 @@ class StrongArmBench(Bench):
                 + analysis.integral(t, clock, cycle_start, cycle_end)
             )
             cycles.append(
-                Cycle(difference, decision, decision_time, reset_level, energy)
+                Cycle(
+                    difference,
+                    decision,
+                    Quantity(value=decision_time, unit="s"),
+                    Quantity(value=reset_level, unit="V"),
+                    Quantity(value=energy, unit="J"),
+                )
             )
         return cycles
 
@@ -376,7 +397,7 @@ class StrongArmBench(Bench):
     @measurement(prepare=_prepare_offset)
     def offset(
         self, data: MeasurementData, common_mode: float, span: float, steps: int
-    ) -> float:
+    ) -> Quantity:
         """The input-referred offset: the input difference at which the
         decisions change from -1 to +1, found by stepping the difference from
         -span to +span over `steps` cycles. Accurate to span / steps."""
@@ -392,7 +413,9 @@ class StrongArmBench(Bench):
             if decision < 0:
                 last_negative = k
             elif decision > 0 and last_negative is not None:
-                return (differences[last_negative] + differences[k]) / 2
+                return Quantity(
+                    value=(differences[last_negative] + differences[k]) / 2, unit="V"
+                )
         raise ValueError(
             f"the decisions never change from -1 to +1 within +-{span} V: {decisions}"
         )
@@ -425,17 +448,19 @@ class StrongArmBench(Bench):
                 state=ThresholdState(
                     fine=True,
                     edges=True,
-                    lower=found.lower,
-                    upper=found.upper,
+                    lower=value_in(found.lower, "V"),
+                    upper=value_in(found.upper, "V"),
                     undecided=found.undecided,
                 ),
             )
-        half = max(0.75e-3, found.half_width + _FINE_STEP)
+        half = max(0.75e-3, value_in(found.half_width, "V") + _FINE_STEP)
         steps = math.ceil(2 * half / _FINE_STEP)
         fine = [
             float(v)
             for v in np.linspace(
-                found.midpoint - half, found.midpoint + half, steps + 1
+                value_in(found.midpoint, "V") - half,
+                value_in(found.midpoint, "V") + half,
+                steps + 1,
             )
         ]
         return Step(
@@ -457,7 +482,9 @@ class StrongArmBench(Bench):
         )
         found = _refined_bracket(fine, lower, upper)
         return ThresholdState(
-            lower=found.lower, upper=found.upper, undecided=found.undecided
+            lower=value_in(found.lower, "V"),
+            upper=value_in(found.upper, "V"),
+            undecided=found.undecided,
         )
 
     @measurement(prepare=_start_threshold, advance=_advance_threshold, max_stages=3)
@@ -510,7 +537,9 @@ class StrongArmBench(Bench):
         advance=_advance_regeneration,
         max_stages=1 + _CENTRINGS,
     )
-    def regeneration_offset(self, data: MeasurementData, common_mode: float) -> float:
+    def regeneration_offset(
+        self, data: MeasurementData, common_mode: float
+    ) -> Quantity:
         """The input-referred offset from where the latch's regeneration
         starts, for what a small change, such as a gradient across the die,
         does to the offset without mismatch, which `offset` resolves only
@@ -526,7 +555,7 @@ class StrongArmBench(Bench):
         than it reads, and the decisions of four samples tried, two on each
         PDK, changed 6 to 108 uV from it. Raises ValueError if the offset
         is more than 10 mV from zero."""
-        return data.state_as(RegenerationState).offset_v
+        return Quantity(value=data.state_as(RegenerationState).offset_v, unit="V")
 
     def _regeneration(
         self, data: MeasurementData, common_mode: float, middle: float, step: float

@@ -26,6 +26,7 @@ import numpy as np
 from blocks.double_tail.measurements_pb2 import RegenerationState
 from ledare import analysis
 from ledare.circuit import circuit_pb2
+from ledare.quantity.quantity import Quantity, value_in
 from ledare.schematic import parts
 from ledare.schematic.schematic import GROUND, Block, Netlist, ground
 from ledare.sim.simulator import Result, Tran
@@ -84,28 +85,37 @@ class Cycle:
     decision: int
     # From clk's rising edge until the outputs differ by half the supply,
     # in seconds; infinite if they never do.
-    decision_time: float
+    decision_time: Quantity
     # The higher of the two outputs at the end of the reset phase, in volts.
-    reset_level: float
+    reset_level: Quantity
     # The lower of fn and fp at the end of the reset phase, in volts.
-    precharge_level: float
+    precharge_level: Quantity
     # The most that the comparator has moved the difference between its
     # inputs from where it was at clk's rising edge, until the latch has
     # committed (its outputs differ by a tenth of the supply), or until the
     # end of the evaluation phase if it doesn't, in volts.
-    kickback: float
+    kickback: Quantity
     # How far the difference between the inputs has moved from this
     # cycle's rising edge to the next one's, in volts: what the comparator
     # leaves on the DAC's top plates for the next decision. None where the
     # sources change the difference in between, and for the last cycle.
-    residual: float | None
+    residual: Quantity | None
     # The energy that the cycle takes, in joules: the supply's charge over
     # the cycle, which resets the nodes that the decision before discharged
     # and makes this one, and the charge that the clocks' sources drive into
     # `clk` and `clkb` (where they drive it in: a driver takes that from its
     # supply, and returns it to ground), at the supply's voltage. The first
     # cycle starts from the reset operating point, so it has no reset's.
-    energy: float
+    energy: Quantity
+
+    @property
+    def residual_magnitude(self) -> Quantity | None:
+        """The magnitude of the voltage left for the next decision."""
+        return (
+            None
+            if self.residual is None
+            else Quantity(value=abs(value_in(self.residual, "V")), unit="V")
+        )
 
 
 class DoubleTailBench(Bench):
@@ -271,18 +281,29 @@ class DoubleTailBench(Bench):
                     input_difference=difference,
                     input_at_edge=at_edges[k],
                     decision=decision,
-                    decision_time=decision_time,
-                    reset_level=max(
-                        analysis.value_at(t, outp, reset_end),
-                        analysis.value_at(t, outn, reset_end),
+                    decision_time=Quantity(value=decision_time, unit="s"),
+                    reset_level=Quantity(
+                        value=max(
+                            analysis.value_at(t, outp, reset_end),
+                            analysis.value_at(t, outn, reset_end),
+                        ),
+                        unit="V",
                     ),
-                    precharge_level=min(
-                        analysis.value_at(t, fn, reset_end),
-                        analysis.value_at(t, fp, reset_end),
+                    precharge_level=Quantity(
+                        value=min(
+                            analysis.value_at(t, fn, reset_end),
+                            analysis.value_at(t, fp, reset_end),
+                        ),
+                        unit="V",
                     ),
-                    kickback=kickback,
-                    residual=at_edges[k + 1] - at_edges[k] if held else None,
-                    energy=vdd * analysis.integral(t, drawn, cycle_start, cycle_end),
+                    kickback=Quantity(value=kickback, unit="V"),
+                    residual=Quantity(value=at_edges[k + 1] - at_edges[k], unit="V")
+                    if held
+                    else None,
+                    energy=Quantity(
+                        value=vdd * analysis.integral(t, drawn, cycle_start, cycle_end),
+                        unit="J",
+                    ),
                 )
             )
         return cycles
@@ -296,7 +317,7 @@ class DoubleTailBench(Bench):
     @measurement(prepare=_prepare_offset)
     def offset(
         self, data: MeasurementData, common_mode: float, span: float, steps: int
-    ) -> float:
+    ) -> Quantity:
         """The input-referred offset: the difference between the inputs at
         clk's rising edge (as measured) at which the decisions change from -1
         to +1, found by stepping the sources' difference from -span to +span
@@ -310,7 +331,10 @@ class DoubleTailBench(Bench):
             if cycle.decision < 0:
                 last_negative = cycle
             elif cycle.decision > 0 and last_negative is not None:
-                return (last_negative.input_at_edge + cycle.input_at_edge) / 2
+                return Quantity(
+                    value=(last_negative.input_at_edge + cycle.input_at_edge) / 2,
+                    unit="V",
+                )
         decisions = [c.decision for c in cycles]
         raise ValueError(
             f"the decisions never change from -1 to +1 within +-{span} V: {decisions}"
@@ -348,7 +372,9 @@ class DoubleTailBench(Bench):
         advance=_advance_regeneration,
         max_stages=1 + _CENTRINGS,
     )
-    def regeneration_offset(self, data: MeasurementData, common_mode: float) -> float:
+    def regeneration_offset(
+        self, data: MeasurementData, common_mode: float
+    ) -> Quantity:
         """The input-referred offset from where the latch's regeneration
         starts, for what a small change, such as a gradient across the die,
         does to the offset without mismatch, which `offset` resolves only
@@ -365,7 +391,7 @@ class DoubleTailBench(Bench):
         mismatch acts later than it reads, and the decisions of four
         samples tried, two on each PDK, changed 5 to 124 uV from it. Raises
         ValueError if the offset is more than about 10 mV from zero."""
-        return data.state_as(RegenerationState).offset_v
+        return Quantity(value=data.state_as(RegenerationState).offset_v, unit="V")
 
     def _regeneration(
         self, data: MeasurementData, common_mode: float, middle: float, step: float

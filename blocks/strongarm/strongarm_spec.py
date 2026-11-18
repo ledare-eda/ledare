@@ -139,14 +139,12 @@ class StrongArmSpec(
             "correct_decisions",
         )
         expect(
-            every(Quantity(value=c.decision_time, unit="s") for c in cycles),
+            every(c.decision_time for c in cycles),
             "decision_time",
         ).at_most(required.max_decision_time)
         # The first cycle starts from the initial operating point.
         expect(
-            every(
-                [Quantity(value=c.reset_level, unit="V") for c in cycles[1:]], start=1
-            ),
+            every([c.reset_level for c in cycles[1:]], start=1),
             "reset_level",
         ).at_least(Quantity(value=0.95 * condition.vdd, unit="V"))
         # Each cycle after the first recharges the output that the decision
@@ -155,9 +153,7 @@ class StrongArmSpec(
         # load's C V^2, a floor that checks the measurement's sign (a
         # window that misses a phase can still clear it: the load's is less
         # than a tenth of a decision's energy).
-        energies = every(
-            [Quantity(value=c.energy, unit="J") for c in cycles[1:]], start=1
-        )
+        energies = every([c.energy for c in cycles[1:]], start=1)
         load_cv2 = value_in(required.load, "F") * condition.vdd**2
         expect(energies, "energy").at_least(Quantity(value=load_cv2, unit="J"))
         expect(energies, "energy_budget").at_most(required.max_energy)
@@ -287,15 +283,13 @@ class StrongArmSpec(
         unresolved cycles widen it and may fail the precision guard.
         """
         limit = self.requirements.max_systematic_offset
-        expect(Quantity(value=bracket.lower, unit="V"), "threshold_lower").at_least(
+        expect(bracket.lower, "threshold_lower").at_least(
             Quantity(value=-value_in(limit, "V"), unit="V")
         )
-        expect(Quantity(value=bracket.upper, unit="V"), "threshold_upper").at_most(
-            limit
+        expect(bracket.upper, "threshold_upper").at_most(limit)
+        expect(bracket.half_width, "threshold_half_width").at_most(
+            _MAX_THRESHOLD_HALF_WIDTH
         )
-        expect(
-            Quantity(value=bracket.half_width, unit="V"), "threshold_half_width"
-        ).at_most(_MAX_THRESHOLD_HALF_WIDTH)
 
     def _offset_bench(self, condition: Condition) -> BenchUse[StrongArmBench]:
         return use(
@@ -306,18 +300,17 @@ class StrongArmSpec(
         )
 
     @spec(offsets=MonteCarlo(_offset_bench, samples=30))
-    def test_offset(self, condition: Condition, offsets: Samples[float]) -> None:
+    def test_offset(self, condition: Condition, offsets: Samples[Quantity]) -> None:
         """Input-referred offset from device mismatch, over Monte Carlo
         samples at the nominal condition and a common mode of half the
         supply, where the comparator decides on a capacitor DAC's top plates.
         The offset grows with the common mode, beyond the limit at 0.8 of
         the supply; a preamplifier, which alone drives the inputs that high,
         divides it by its gain (see README.md)."""
-        volts = [Quantity(value=offset, unit="V") for offset in offsets]
-        expect(3 * sigma(volts), "offset_3sigma").at_most(
+        expect(3 * sigma(offsets), "offset_3sigma").at_most(
             self.requirements.max_offset_3sigma
         )
-        expect(abs(mean(volts)), "offset_mean").at_most(
+        expect(abs(mean(offsets)), "offset_mean").at_most(
             self.requirements.max_mean_offset
         )
 
@@ -330,7 +323,7 @@ class StrongArmSpec(
         )
 
     @spec(offsets=Gradients(_gradient_bench))
-    def test_gradient(self, condition: Condition, offsets: Samples[float]) -> None:
+    def test_gradient(self, condition: Condition, offsets: Samples[Quantity]) -> None:
         """Offset per unit of a linear gradient across the die, of threshold
         and of current factor, worst over its direction, NMOS and PMOS each
         with its own (see `per_gradient`), at a common mode of half the
@@ -347,9 +340,7 @@ class StrongArmSpec(
         layout, on sky130A only, 0.09 to 0.10 um and 0.24 to 0.26 uV per
         %/mm, in twice the area (see README.md, "Gradients" and "Plain pair
         or quad")."""
-        gradient = gradient_sensitivity(
-            [Quantity(value=offset, unit="V") for offset in offsets]
-        )
+        gradient = gradient_sensitivity(offsets)
         budget = _GRADIENT_SHARE * value_in(self.requirements.max_offset_3sigma, "V")
         # The threshold's sensitivity is in V/(V/m), a length, which the
         # limit states in m; the current factor's in V/(%/mm).

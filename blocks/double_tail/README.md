@@ -26,7 +26,9 @@ as they turn off (see [Dummy switches](#dummy-switches)).
   input difference that the comparator sees, and the outputs' and `fn`'s and
   `fp`'s levels at the end of the reset; and the offset, by stepping the input
   difference, or, for what a gradient across the die changes it by, from where
-  the latch's regeneration starts. `clkb` can be made late.
+  the latch's regeneration starts. `clkb` can be made late. Timing, voltage
+  levels, kickback, residual and energy figures are quantities in s, V and J,
+  and both offset measurements return quantities in V.
 - `double_tail_layout.py`: the layout. The two stages' rows, their gaps `auto`
   (`place_double_tail`), are routed from three
   [routing pictures](../../docs/pictures.md), and with the dummy switches from

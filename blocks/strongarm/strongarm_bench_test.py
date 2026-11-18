@@ -30,7 +30,7 @@ from blocks.strongarm.strongarm_spec import StrongArmSpec
 from ledare.circuit import circuit_pb2
 from ledare.parallel import map_conditions
 from ledare.pdk import pdk as pdk_lib
-from ledare.quantity.quantity import value_in
+from ledare.quantity.quantity import Quantity, value_in
 from ledare.schematic import parts
 from ledare.schematic.schematic import Block
 from ledare.sim import rawfile
@@ -126,6 +126,7 @@ def _around(bench: StrongArmBench) -> tuple[float, list[tuple[float, int]]]:
     found = prepare(
         use(bench, StrongArmBench.regeneration_offset.call(common_mode))
     ).regeneration_offset(common_mode)
+    found = value_in(found, "V")
     inputs = [found + d for d in _AROUND]
     cycles = prepare(
         use(bench, StrongArmBench.cycles.call([inputs[0], *inputs], common_mode))
@@ -229,7 +230,9 @@ class ClkbTest(unittest.TestCase):
         rising = [period / 2, 3 * period / 2]
         cycles = bench._cycles(result, rising, [5e-3, 5e-3])
         for cycle in cycles:
-            self.assertAlmostEqual(cycle.energy, vdd * 1e-6 * period, delta=1e-20)
+            self.assertAlmostEqual(
+                value_in(cycle.energy, "J"), vdd * 1e-6 * period, delta=1e-20
+            )
 
 
 class OffsetTest(_Case):
@@ -243,7 +246,7 @@ class OffsetTest(_Case):
                 )
             ).regeneration_offset(_common_mode(condition))
             with self.subTest(pdk=pdk, offset=offset):
-                self.assertLess(abs(offset), 0.1e-6)
+                self.assertLess(abs(value_in(offset, "V")), 0.1e-6)
 
     def test_millivolts_from_zero_it_is_where_the_decisions_change(self) -> None:
         """With a source at an input's gate that puts the offset 5 mV from
@@ -269,7 +272,16 @@ class OffsetTest(_Case):
 class DecisionBracketTest(unittest.TestCase):
     @staticmethod
     def cycles(values: Sequence[tuple[float, int]]) -> list[Cycle]:
-        return [Cycle(v, decision, 0.0, 1.0, 0.0) for v, decision in values]
+        return [
+            Cycle(
+                v,
+                decision,
+                Quantity(value=0.0, unit="s"),
+                Quantity(value=1.0, unit="V"),
+                Quantity(value=0.0, unit="J"),
+            )
+            for v, decision in values
+        ]
 
     def test_undecided_cycles_widen_the_reported_bracket(self) -> None:
         found = _decision_bracket(
@@ -285,8 +297,8 @@ class DecisionBracketTest(unittest.TestCase):
             )
         )
         self.assertEqual(found, OffsetBracket(-1e-3, 1e-3, 2))
-        self.assertEqual(found.midpoint, 0.0)
-        self.assertEqual(found.half_width, 1e-3)
+        self.assertEqual(value_in(found.midpoint, "V"), 0.0)
+        self.assertEqual(value_in(found.half_width, "V"), 1e-3)
 
     def test_invalid_scans_do_not_produce_a_scalar_offset(self) -> None:
         cases = [
@@ -401,9 +413,9 @@ class DecisionThresholdTest(unittest.TestCase):
                 with self.subTest(pdk=pdk, common_mode=common):
                     # Numerical input/source round-off is below the 0.2 uV
                     # reference tolerance used by the injected-offset test.
-                    self.assertLessEqual(bracket.lower, 0.2e-6)
-                    self.assertGreaterEqual(bracket.upper, -0.2e-6)
-                    self.assertLessEqual(bracket.half_width, 125e-6)
+                    self.assertLessEqual(value_in(bracket.lower, "V"), 0.2e-6)
+                    self.assertGreaterEqual(value_in(bracket.upper, "V"), -0.2e-6)
+                    self.assertLessEqual(value_in(bracket.half_width, "V"), 125e-6)
 
     def test_known_input_offsets_are_inside_the_brackets(self) -> None:
         for pdk in _PDKS:
@@ -430,9 +442,11 @@ class DecisionThresholdTest(unittest.TestCase):
             )
             for volts, bracket in zip(sources, found, strict=True):
                 with self.subTest(pdk=pdk, source=volts):
-                    self.assertLessEqual(bracket.lower, -volts + 0.2e-6)
-                    self.assertGreaterEqual(bracket.upper, -volts - 0.2e-6)
-                    self.assertLessEqual(bracket.half_width, 125e-6)
+                    self.assertLessEqual(value_in(bracket.lower, "V"), -volts + 0.2e-6)
+                    self.assertGreaterEqual(
+                        value_in(bracket.upper, "V"), -volts - 0.2e-6
+                    )
+                    self.assertLessEqual(value_in(bracket.half_width, "V"), 125e-6)
 
 
 class ThresholdGradientTest(_Case):
