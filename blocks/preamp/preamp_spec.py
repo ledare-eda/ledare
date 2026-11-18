@@ -17,7 +17,7 @@ import numpy as np
 from blocks import process
 from blocks.preamp.preamp_bench import Measurements, PreampBench
 from blocks.preamp.preamp_pb2 import PreampParameters, PreampRequirements
-from ledare import units
+from ledare.quantity.quantity import Quantity, value_in
 from ledare.schematic.schematic import Block
 from ledare.spec.bench import BenchUse, use
 from ledare.spec.conditions import Condition, corners, pvt, temperatures
@@ -65,9 +65,9 @@ class PreampSpec(
         return PreampBench(
             self.dut,
             condition,
-            self.parameters.bias_current.amperes,
+            value_in(self.parameters.bias_current, "A"),
             condition.vdd / 2,
-            self.requirements.load.farads,
+            value_in(self.requirements.load, "F"),
         )
 
     def _max_offset_3sigma(self) -> float:
@@ -75,9 +75,8 @@ class PreampSpec(
         comparator's, so that with the comparator's offset divided by the
         gain, the two together are well within the comparator's alone."""
         required = self.requirements
-        return (
-            required.comparator_offset_3sigma.volts
-            * required.max_offset_3sigma_per_comparator_offset
+        return value_in(required.comparator_offset_3sigma, "V") * value_in(
+            required.max_offset_3sigma_per_comparator_offset, "1"
         )
 
     @operating_point(typical=True)
@@ -94,7 +93,7 @@ class PreampSpec(
         through a run near full scale: the whole tail through one load and
         its output, the most current that each carries for longer than a
         decision (README.md, "Electromigration")."""
-        large = self.requirements.large_input_per_supply * condition.vdd
+        large = value_in(self.requirements.large_input_per_supply, "1") * condition.vdd
         return self._bench(condition).testbench(held=sign * large)
 
     @operating_point(steered="inp")
@@ -112,12 +111,17 @@ class PreampSpec(
         self, condition: Condition, measured: Measurements
     ) -> None:
         """Differential gain and bandwidth, driving the load."""
-        expect(measured.gain_db, "gain", "dB").at_least(self.requirements.min_gain_db)
+        # The gain, measured in V/V, is held to the requirement in dB, which
+        # its report records.
+        expect(Quantity(value=measured.gain, unit="V/V"), "gain").at_least(
+            self.requirements.min_gain
+        )
         # The outputs settle to 1 % of a small step, 4.6 time constants, in
         # half a clock period, while the StrongARM resets: 293 MHz on
         # gf180mcuD.
-        expect(measured.bandwidth_hz, "bandwidth", "Hz").at_least(
-            4.6 / (np.pi * self.requirements.clock_period.seconds)
+        period = value_in(self.requirements.clock_period, "s")
+        expect(Quantity(value=measured.bandwidth_hz, unit="Hz"), "bandwidth").at_least(
+            Quantity(value=4.6 / (np.pi * period), unit="Hz")
         )
 
     @spec(pvt, measured=(_bench, PreampBench.measure.call()))
@@ -127,19 +131,27 @@ class PreampSpec(
         """The outputs' common mode, the supply current, and the offset
         without mismatch."""
         required = self.requirements
-        expect(measured.output_common_mode, "output_common_mode", "V").between(
-            required.min_output_common_mode_per_supply * condition.vdd,
-            required.max_output_common_mode_per_supply * condition.vdd,
+        low = value_in(required.min_output_common_mode_per_supply, "1")
+        high = value_in(required.max_output_common_mode_per_supply, "1")
+        expect(
+            Quantity(value=measured.output_common_mode, unit="V"), "output_common_mode"
+        ).between(
+            Quantity(value=low * condition.vdd, unit="V"),
+            Quantity(value=high * condition.vdd, unit="V"),
         )
-        bias = self.parameters.bias_current.amperes
-        expect(measured.supply_current, "supply_current", "A").within_relative(
-            bias * (1 + self.parameters.tail_ratio), _SUPPLY_CURRENT_TOLERANCE
+        bias = value_in(self.parameters.bias_current, "A")
+        supply_current = Quantity(value=measured.supply_current, unit="A")
+        expect(supply_current, "supply_current").within_relative(
+            Quantity(value=bias * (1 + self.parameters.tail_ratio), unit="A"),
+            _SUPPLY_CURRENT_TOLERANCE,
         )
-        expect(measured.supply_current, "supply_current_budget", "A").at_most(
-            required.max_supply_current.amperes
+        expect(supply_current, "supply_current_budget").at_most(
+            required.max_supply_current
         )
-        expect(measured.offset, "systematic_offset", "V").within(
-            0, required.max_systematic_offset.volts
+        # The target in the tolerance's unit, as `within` holds them in one.
+        expect(Quantity(value=measured.offset, unit="V"), "systematic_offset").within(
+            Quantity(value=0, unit=required.max_systematic_offset.unit),
+            required.max_systematic_offset,
         )
 
     @spec()
@@ -147,11 +159,11 @@ class PreampSpec(
         """The width and area of the layout that the layout generator
         draws."""
         size = self.layout_size()
-        expect(size.width, "width", "m").at_most(
-            units.length_m(self.requirements.max_width)
+        expect(Quantity(value=size.width, unit="m"), "width").at_most(
+            self.requirements.max_width
         )
-        expect(size.area, "area", "m^2").at_most(
-            self.requirements.max_area.square_meters
+        expect(Quantity(value=size.area, unit="m^2"), "area").at_most(
+            self.requirements.max_area
         )
 
     def _recovery_inputs(self, condition: Condition) -> tuple[float, float, float]:
@@ -159,9 +171,9 @@ class PreampSpec(
         follows it, as the recovery test steps the inputs."""
         required = self.requirements
         return (
-            required.clock_period.seconds,
-            required.large_input_per_supply * condition.vdd,
-            required.smallest_input.volts,
+            value_in(required.clock_period, "s"),
+            value_in(required.large_input_per_supply, "1") * condition.vdd,
+            value_in(required.smallest_input, "V"),
         )
 
     def _recovery_bench(self, condition: Condition) -> BenchUse[PreampBench]:
@@ -174,8 +186,9 @@ class PreampSpec(
     def test_recovery(self, condition: Condition, difference: float) -> None:
         """After a large input for a clock period, a small one of the other
         sign still reaches the StrongARM at its next decision."""
-        small = self.requirements.smallest_input.volts
-        expect(difference, "output_after_large_input", "V").at_least(small)
+        expect(
+            Quantity(value=difference, unit="V"), "output_after_large_input"
+        ).at_least(self.requirements.smallest_input)
 
     def _offset_bench(self, condition: Condition) -> BenchUse[PreampBench]:
         return use(self._bench(condition), PreampBench.offset.call())
@@ -187,11 +200,12 @@ class PreampSpec(
     def test_offset(self, condition: Condition, offsets: Samples[float]) -> None:
         """Input-referred offset from device mismatch, over Monte Carlo
         samples at each corner and temperature."""
-        expect(3 * sigma(offsets), "offset_3sigma", "V").at_most(
-            self._max_offset_3sigma()
+        volts = [Quantity(value=offset, unit="V") for offset in offsets]
+        expect(3 * sigma(volts), "offset_3sigma").at_most(
+            Quantity(value=self._max_offset_3sigma(), unit="V")
         )
-        expect(abs(mean(offsets)), "offset_mean", "V").at_most(
-            self.requirements.max_mean_offset.volts
+        expect(abs(mean(volts)), "offset_mean").at_most(
+            self.requirements.max_mean_offset
         )
 
     @spec(offsets=Gradients((_bench, PreampBench.offset.call())))
@@ -203,15 +217,19 @@ class PreampSpec(
         the quad gives 0.40 um and 1.2 uV per %/mm, what the loads, a plain
         mirrored pair, leave; the pair drawn plain, 4.1 um and 3.9 uV per
         %/mm, a 37th of the limits or less (see README.md, "Gradients")."""
-        gradient = gradient_sensitivity(offsets)
-        budget = _GRADIENT_SHARE * self._max_offset_3sigma()
-        expect(gradient.threshold.worst, "offset_per_threshold_gradient", "m").at_most(
-            budget / process.THRESHOLD_GRADIENT_V_PER_M[self.pdk.name]
+        # The offsets are in V, so the sensitivities are in V/(V/m), a
+        # length, which its limit states in m, and in V/(%/mm).
+        gradient = gradient_sensitivity(
+            [Quantity(value=offset, unit="V") for offset in offsets]
         )
-        expect(
-            gradient.current_factor.worst,
-            "offset_per_current_factor_gradient",
-            "V/(%/mm)",
-        ).at_most(
+        budget = _GRADIENT_SHARE * self._max_offset_3sigma()
+        threshold = budget / process.THRESHOLD_GRADIENT_V_PER_M[self.pdk.name]
+        current_factor = (
             budget / process.CURRENT_FACTOR_GRADIENT_PERCENT_PER_MM[self.pdk.name]
         )
+        expect(gradient.threshold.worst, "offset_per_threshold_gradient").at_most(
+            Quantity(value=threshold, unit="m")
+        )
+        expect(
+            gradient.current_factor.worst, "offset_per_current_factor_gradient"
+        ).at_most(Quantity(value=current_factor, unit="V/(%/mm)"))

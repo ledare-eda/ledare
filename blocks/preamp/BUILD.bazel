@@ -72,7 +72,7 @@ proto_library(
     srcs = ["preamp.proto"],
     deps = [
         "//ledare:parameters_proto",
-        "//ledare:units_proto",
+        "//ledare/quantity:quantity_proto",
     ],
 )
 
@@ -148,22 +148,63 @@ ledare_block(
     # the load, the gain, the outputs' common mode, the large input, the
     # offsets, the supply current that the preamplifier may draw, and where
     # the chip runs for its lifetime.
+    # SAR_ADC still states its figures in the old form, which each becomes
+    # here a quantity in the unit that it states.
     requirements = {
         process: {
-            "clock_period": SAR_ADC[process]["comparator_clock_period"],
-            "comparator_offset_3sigma": SAR_ADC[process]["comparator_offset_3sigma"],
-            "large_input_per_supply": SAR_ADC[process]["preamplifier_large_input_per_supply"],
+            "clock_period": {
+                "unit": "s",
+                "value": SAR_ADC[process]["comparator_clock_period"]["seconds"],
+            },
+            "comparator_offset_3sigma": {
+                "unit": "V",
+                "value": SAR_ADC[process]["comparator_offset_3sigma"]["volts"],
+            },
+            "large_input_per_supply": {
+                "unit": "1",
+                "value": SAR_ADC[process]["preamplifier_large_input_per_supply"],
+            },
             "lifetime": SAR_ADC[process]["lifetime"],
-            "load": SAR_ADC[process]["preamplifier_load"],
-            "max_mean_offset": SAR_ADC[process]["preamplifier_mean_offset"],
-            "max_offset_3sigma_per_comparator_offset": SAR_ADC[process]["preamplifier_offset_per_comparator_offset"],
-            "max_output_common_mode_per_supply": SAR_ADC[process]["preamplifier_max_output_common_mode_per_supply"],
-            "max_supply_current": SAR_ADC[process]["preamplifier_supply_current"],
-            "max_systematic_offset": SAR_ADC[process]["preamplifier_systematic_offset"],
-            "max_width": SAR_ADC[process]["column_width"],
-            "min_gain_db": SAR_ADC[process]["preamplifier_min_gain_db"],
-            "min_output_common_mode_per_supply": SAR_ADC[process]["preamplifier_min_output_common_mode_per_supply"],
-            "smallest_input": SAR_ADC[process]["comparator_smallest_input"],
+            "load": {
+                "unit": "F",
+                "value": SAR_ADC[process]["preamplifier_load"]["farads"],
+            },
+            "max_mean_offset": {
+                "unit": "V",
+                "value": SAR_ADC[process]["preamplifier_mean_offset"]["volts"],
+            },
+            "max_offset_3sigma_per_comparator_offset": {
+                "unit": "1",
+                "value": SAR_ADC[process]["preamplifier_offset_per_comparator_offset"],
+            },
+            "max_output_common_mode_per_supply": {
+                "unit": "1",
+                "value": SAR_ADC[process]["preamplifier_max_output_common_mode_per_supply"],
+            },
+            "max_supply_current": {
+                "unit": "A",
+                "value": SAR_ADC[process]["preamplifier_supply_current"]["amperes"],
+            },
+            "max_systematic_offset": {
+                "unit": "V",
+                "value": SAR_ADC[process]["preamplifier_systematic_offset"]["volts"],
+            },
+            "max_width": {
+                "unit": "um",
+                "value": SAR_ADC[process]["column_width"]["um"],
+            },
+            "min_gain": {
+                "unit": "dB",
+                "value": SAR_ADC[process]["preamplifier_min_gain_db"],
+            },
+            "min_output_common_mode_per_supply": {
+                "unit": "1",
+                "value": SAR_ADC[process]["preamplifier_min_output_common_mode_per_supply"],
+            },
+            "smallest_input": {
+                "unit": "V",
+                "value": SAR_ADC[process]["comparator_smallest_input"]["volts"],
+            },
         }
         for process in _PARAMETERS_FILES
     },
@@ -172,6 +213,7 @@ ledare_block(
     deps = [
         ":preamp_py_pb2",
         "//blocks:process",
+        "//ledare/quantity",
     ],
 )
 

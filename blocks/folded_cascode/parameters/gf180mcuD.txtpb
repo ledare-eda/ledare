@@ -121,7 +121,7 @@ load {
 # 36.7 ns), and the supply current was 7.9 % less (507 rather than 550 uA
 # at tt), but the sinks' 2 um fingers made their rows 76.4 um wide rather
 # than 39.9 um, and the cell 77.2 um.
-bias_current { amperes: 20e-6 }
+bias_current { value: 20e-6 unit: "A" }
 # The supplies' straps carry the whole of the amplifier's current to where a
 # parent joins them: up to 557 uA (at ff, 125 C and 1.1 of the supply, after
 # layout) through vss's, the bias current included, 537 uA through vdd's.

@@ -17,4 +17,4 @@
 # A provisional exploration ceiling, not an allocation from an ADC area
 # budget (README.md, "Specification"). The cell must also fit the capacitor
 # array's column (max_width).
-max_area { square_meters: 1000e-12 }
+max_area { value: 1000e-12 unit: "m^2" }

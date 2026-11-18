@@ -40,7 +40,7 @@ bias {
 # decision after a large input, after layout; 168 uA: 10.9 dB and a common
 # mode of 1.54 V).
 tail_ratio: 6
-bias_current { amperes: 24e-6 }
+bias_current { value: 24e-6 unit: "A" }
 
 # The nets whose connections keep one cut, each with what a second cut
 # would cost on this layout, measured (routing.md, "Single cuts";

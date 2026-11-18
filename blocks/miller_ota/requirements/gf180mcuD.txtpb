@@ -14,9 +14,9 @@
 # buy its speed with current that its alternative doesn't need (README.md,
 # "Spec"): less than the stage's budget, SAR_ADC's stage_supply_current
 # (616 uA), which BUILD doesn't merge over this file on gf180mcuD.
-max_supply_current { amperes: 560e-6 }
+max_supply_current { value: 560e-6 unit: "A" }
 
 # No floorplan gives the stage its room: the room that the folded-cascode
 # OTA took for the same stage when this limit was set, 3469 um^2 (its rows
 # engine's layout; README.md, "Spec").
-max_area { square_meters: 3500e-12 }
+max_area { value: 3500e-12 unit: "m^2" }

@@ -17,7 +17,7 @@ bias {
   fingers: 2
 }
 tail_ratio: 8
-bias_current { amperes: 50e-6 }
+bias_current { value: 50e-6 unit: "A" }
 # The poly loads trade common-mode margin against speed. Parallel strips
 # lower body/contact mismatch at similar effective resistance. Three strips
 # a load, 1.05 um of width, keep the tail's current within SKY130's 500 uA
