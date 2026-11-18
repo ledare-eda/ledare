@@ -1710,6 +1710,7 @@ fn a_rooms_builds_go_on_only_past_a_conflict_and_end_at_any_other_failure() {
             Failure::WorkLimit {
                 pass: Pass::Room,
                 limited: limited.clone(),
+                open: None,
             },
         ),
         (
@@ -1767,7 +1768,10 @@ fn a_work_limit_the_budget_run_out_and_a_fault_are_failures_of_their_own() {
     // in the pass that `failed` is given, each of the four, which the
     // metric doesn't know; a fault, a refusal of kind FAULT, of its words.
     // The records differ in each field, so that a `failed` that kept any
-    // field of one, or gave every failure one pass, shows.
+    // field of one, or gave every failure one pass, shows. A work limit
+    // that the metric raises names no open choices; one that a pass's solve
+    // or proof met (`assembly::Error::Limited`) names those that the pass
+    // gave it, whole, in each pass.
     let failure = |error: metric::Error, pass: Pass| {
         let Stopped::Failed(failure) = failed(assembly::Error::from(error), pass);
         *failure
@@ -1790,12 +1794,33 @@ fn a_work_limit_the_budget_run_out_and_a_fault_are_failures_of_their_own() {
             units: 220.0,
         }],
     };
+    let open = failures::OpenChoices {
+        rooms: vec!["v".into()],
+        heuristic_rooms: 1,
+        order_kinds: vec![failures::OrderKinds {
+            first: failures::ItemKind::Via,
+            second: failures::ItemKind::Segment,
+            pairs: 1,
+            relations: 2,
+        }],
+        pairs: vec![failures::OpenPair {
+            items: vec!["v".into(), "w".into()],
+            relations: 2,
+        }],
+        row_gaps: 3,
+        frame_gaps: 4,
+        pad_sides: 5,
+        frame_sides: 6,
+        same_metal: 7,
+        latch_up_steps: 8,
+    };
     for pass in [Pass::SingleCut, Pass::Decide, Pass::Draw, Pass::Room] {
         assert_eq!(
             failure(metric::Error::WorkLimit(Box::new(solve.clone())), pass),
             Failure::WorkLimit {
                 pass,
                 limited: solve.clone(),
+                open: None,
             }
         );
         assert_eq!(
@@ -1803,6 +1828,22 @@ fn a_work_limit_the_budget_run_out_and_a_fault_are_failures_of_their_own() {
             Failure::WorkLimit {
                 pass,
                 limited: budget.clone(),
+                open: None,
+            }
+        );
+        let Stopped::Failed(named) = failed(
+            assembly::Error::Limited {
+                limited: Box::new(solve.clone()),
+                open: Box::new(open.clone()),
+            },
+            pass,
+        );
+        assert_eq!(
+            *named,
+            Failure::WorkLimit {
+                pass,
+                limited: solve.clone(),
+                open: Some(open.clone()),
             }
         );
     }
@@ -2282,10 +2323,18 @@ mod program_wiring {
             let Err(Stopped::Failed(failure)) = found else {
                 panic!("a failure: {found:?}");
             };
-            let Failure::WorkLimit { pass: met, limited } = *failure else {
+            let Failure::WorkLimit {
+                pass: met,
+                limited,
+                open,
+            } = *failure
+            else {
                 panic!("a work limit: {failure:?}");
             };
             assert_eq!(met, pass);
+            // Each met it in a solve of a pass's, which names what the
+            // pass left open.
+            assert!(open.is_some(), "{pass:?}");
             assert_eq!(
                 (limited.what.as_str(), limited.limit),
                 ("", Limit::Budget(1e-9))
@@ -2426,7 +2475,234 @@ mod program_wiring {
                         units: 10.0,
                     }],
                 },
+                // The draw pass holds the via's cuts at their one way,
+                // completes no order and frees no gap, and nothing comes
+                // near its pad: it leaves its solve nothing to choose.
+                open: Some(failures::OpenChoices::default()),
             }
+        );
+    }
+
+    /// The native solver, but that a solve of a model with a binary, a
+    /// column from 0 to 1, stops at its work limit after the limit's units:
+    /// the decide pass's, whose choices of cuts and of orders are binaries,
+    /// where the single-cut pass's holds none.
+    #[derive(Clone, Copy, Default)]
+    pub(super) struct Choosing;
+
+    impl metric::Solver for Choosing {
+        fn minimize(
+            &mut self,
+            rows: &cpsat::Rows<'_>,
+            objective: &cpsat::Objective<'_>,
+            hint: &[i64],
+            budget: f64,
+            limits: cpsat::SolveLimits,
+        ) -> Result<cpsat::Solution, cpsat::Fault> {
+            cpsat::minimize(rows, objective, hint, budget, limits)
+        }
+
+        fn solve(
+            &mut self,
+            rows: &cpsat::Rows<'_>,
+            levels: &cpsat::Levels<'_>,
+            budget: f64,
+            limits: cpsat::SolveLimits,
+        ) -> Result<cpsat::Solved, cpsat::Fault> {
+            if !rows.column_upper.contains(&1) {
+                return cpsat::solve(rows, levels, budget, limits);
+            }
+            Ok(cpsat::Solved {
+                outcome: cpsat::Outcome::WorkLimit,
+                level: 0,
+                optima: Vec::new(),
+                point: Vec::new(),
+                work: limits.work,
+                conflicts: 0,
+                solves: 1,
+            })
+        }
+
+        fn narrow(
+            &mut self,
+            rows: &cpsat::Rows<'_>,
+            budget: f64,
+            limits: cpsat::SolveLimits,
+        ) -> Result<cpsat::Conflict, cpsat::Fault> {
+            cpsat::narrow(rows, budget, limits)
+        }
+    }
+
+    /// What the first request of `m` left open where its solve met a limit,
+    /// with the pass that met it, `solver` answering in the native solver's
+    /// place.
+    pub(super) fn left_open<S: metric::Solver + Clone>(
+        m: &lowering::Request,
+        solver: S,
+    ) -> (Pass, failures::OpenChoices) {
+        let req = request(m);
+        let tech = rules(&req).expect("the rules");
+        let objects = req.objects.clone().unwrap_or_default();
+        let (stated, _) = open_orders::stated_orders(&req, &req.graph, &objects);
+        let found = choices_of(
+            &req,
+            &stated,
+            &req.pins,
+            req.objects.as_ref(),
+            &[],
+            &tech,
+            &Recorder::new(metric::Native, &mut Vec::new()),
+        )
+        .expect("the single-cut pass");
+        let decided = lower_decided(
+            &req,
+            &stated,
+            &req.pins,
+            req.objects.as_ref(),
+            (&found.choices, &found.stated),
+            &[],
+            &tech,
+            &Recorder::new(solver, &mut Vec::new()),
+        );
+        let Err(Stopped::Failed(failure)) = decided else {
+            panic!("a failure");
+        };
+        let Failure::WorkLimit {
+            pass,
+            open: Some(open),
+            ..
+        } = *failure
+        else {
+            panic!("a work limit that names what its pass left open: {failure:?}");
+        };
+        (pass, open)
+    }
+
+    /// Two m1 pins 6 um apart, `p` at (-3000, 0) and `q` at (3000, 0),
+    /// each window 800 nm wide and 1200 nm tall, joined through an m2 wire
+    /// by a via at each, and three m2 shapes of another net between them,
+    /// each held by an object: `m.left` (-450, -100)-(-250, 100) and
+    /// `m.right` (250, -100)-(450, 100), of a row's metal, and `r.mid`
+    /// (-100, -100)-(100, 100), of a row's rail, though no row holds them.
+    fn obstacles() -> lowering::Request {
+        let mut m = wire();
+        for (p, x) in m.pins.iter_mut().zip([-3000, 3000]) {
+            p.shape.get_or_insert_default().rect =
+                buffa::MessageField::some(rect(x - 400, -600, x + 400, 600));
+        }
+        for (name, role, x) in [
+            ("m.left", placed::object::Role::METAL, -350),
+            ("r.mid", placed::object::Role::RAIL, 0),
+            ("m.right", placed::object::Role::METAL, 350),
+        ] {
+            let at = rect(x - 100, -100, x + 100, 100);
+            m.placed
+                .get_or_insert_default()
+                .shapes
+                .push(shape("m2", "other", at.clone()));
+            let mut holder = object(name, at);
+            holder.net = "other".into();
+            holder.layers = vec!["m2".into()];
+            holder.role = role.into();
+            m.objects.get_or_insert_default().objects.push(holder);
+        }
+        m
+    }
+
+    #[test]
+    fn a_work_limit_in_the_decide_pass_names_what_it_left_open() {
+        // `obstacles`: the vias at the pins, 6 um apart, the m2 wire
+        // between them, and three m2 shapes of another net between the
+        // vias, each 200 nm wide, whose objects are of a row's metal, a
+        // row's rail and a row's metal, left to right. At a build's limits
+        // it draws. Where its decide pass's solve, which holds binaries,
+        // stops at its work limit (`Choosing`), the failure is the decide
+        // pass's, and names what that pass left its solve:
+        // - rooms: each via's cuts, two along x, two along y or one, in
+        //   the graph's order, vp then vq, none heuristic, as no statement
+        //   names the heuristic mode;
+        // - pairs: the wire and each shape's object, the wire, a node's
+        //   segment, first in the graph's order, the objects, which no row
+        //   holds, after it by their names, m.left, m.right, r.mid; each of
+        //   two relations, above and below, as the vias, which stand in
+        //   their pins' windows, more than 2.5 um from each shape, hold the
+        //   wire's ends either side of it, which rules out the wire left of
+        //   it or right of it;
+        // - the pairs by their kinds: a segment and a row's metal, two pairs
+        //   of 2 + 2 relations, then a segment and a row's rail, one pair of
+        //   2, the most pairs first, which the kinds' order alone, a rail
+        //   before a metal, would put second;
+        // - no gap, as no rows are placed; no pad comes near a shape, the
+        //   pins' windows 2 um and more from them, and no gate is matched.
+        // A record that counted a pair's relations before the differences
+        // ruled two out says 4 of each; one that grouped by the kinds'
+        // order alone puts the rail's group first.
+        let m = obstacles();
+        assert!(matches!(first_of(&m), Ok(Lowered::Drawn(_))));
+        let (pass, open) = left_open(&m, Choosing);
+        assert_eq!(pass, Pass::Decide);
+        let pair = |item: &str| failures::OpenPair {
+            items: vec!["wire".into(), item.into()],
+            relations: 2,
+        };
+        let kinds = |second, pairs, relations| failures::OrderKinds {
+            first: failures::ItemKind::Segment,
+            second,
+            pairs,
+            relations,
+        };
+        assert_eq!(
+            open,
+            failures::OpenChoices {
+                rooms: vec!["vp".into(), "vq".into()],
+                order_kinds: vec![
+                    kinds(failures::ItemKind::Metal, 2, 4),
+                    kinds(failures::ItemKind::Rail, 1, 2),
+                ],
+                pairs: vec![pair("m.left"), pair("m.right"), pair("r.mid")],
+                ..Default::default()
+            }
+        );
+    }
+
+    #[test]
+    fn a_room_is_open_where_its_solve_keeps_two_options_or_more() {
+        // `obstacles`, with statements of the vias' cuts. A statement of
+        // two cuts along x at vp leaves its choice one way, though the
+        // decide pass holds every way of each choice, the others left out:
+        // its room is not open, vq's is, as a record that counted the
+        // choice's ways would not say. The heuristic mode narrows each
+        // choice to two cuts along its wires' axis, x, or one: both rooms
+        // open, and both heuristic, where the auto mode's are none.
+        use statements_rust_proto::ledare::{
+            CutChoices, Statement, TwoCuts, cut_choices, statement, two_cuts,
+        };
+        let mut stated = obstacles();
+        stated.stated.push(Statement {
+            kind: Some(statement::Kind::TwoCuts(Box::new(TwoCuts {
+                at: vec!["vp".into()],
+                along: two_cuts::Axis::X.into(),
+                ..Default::default()
+            }))),
+            ..Default::default()
+        });
+        let (_, open) = left_open(&stated, Choosing);
+        assert_eq!(
+            (open.rooms, open.heuristic_rooms),
+            (vec!["vq".to_string()], 0)
+        );
+        let mut heuristic = obstacles();
+        heuristic.stated.push(Statement {
+            kind: Some(statement::Kind::CutChoices(Box::new(CutChoices {
+                mode: cut_choices::Mode::HEURISTIC.into(),
+                ..Default::default()
+            }))),
+            ..Default::default()
+        });
+        let (_, open) = left_open(&heuristic, Choosing);
+        assert_eq!(
+            (open.rooms, open.heuristic_rooms),
+            (vec!["vp".to_string(), "vq".to_string()], 2)
         );
     }
 
@@ -3552,6 +3828,60 @@ mod program_boundaries {
     }
 
     #[test]
+    fn a_wires_place_over_gates_of_equal_coverage_is_an_open_choice() {
+        // One m3 wire, 300 nm wide, from a window 6 um wide below two
+        // matched gates' channels to one above them, (0, 0)-(500, 1000) and
+        // (1000, 0)-(1500, 1000), whose coverage is to be equal, its x free:
+        // where it stands across the channels, its edges at x - 150 and x +
+        // 150 meet the channels' edges, 0, 500, 1000 and 1500, at eight x,
+        // -150, 150, 350, 650, 850, 1150, 1350 and 1650, so it stands in one
+        // of nine places, a choice of the solve's, of its rows' own. At a
+        // work limit of 1e-9 units the single-cut pass's solve meets it, and
+        // names that one choice among the places by a matched group's gates:
+        // a record that counted only `one_of`'s choices names none, and one
+        // that counted the places nine.
+        let mut m = wire();
+        m.pins.clear();
+        *graph(&mut m) = Default::default();
+        m.placed = Default::default();
+        for (name, y0, y1) in [("p", -500, -200), ("q", 1500, 1800)] {
+            m.pins.push(request_pin(
+                name,
+                shape("m3", "x", rect(-3000, y0, 3000, y1)),
+            ));
+            graph(&mut m).nodes.push(pin(name, name, NativeArea::OFF));
+        }
+        graph(&mut m)
+            .segments
+            .push(segment("wire", "m3", "p", "q", UP, 0, false));
+        gates(&mut m, [(0, 0, 500, 1000), (1000, 0, 1500, 1000)]);
+        let tiny = Limits {
+            work: 1e-9,
+            ..Limits::DEFAULT
+        };
+        let found = first(&request(&m), tiny, &mut Vec::new());
+        let Err(Stopped::Failed(failure)) = found else {
+            panic!("a failure: {found:?}");
+        };
+        let Failure::WorkLimit {
+            pass,
+            open: Some(open),
+            ..
+        } = *failure
+        else {
+            panic!("a work limit that names what its pass left open: {failure:?}");
+        };
+        assert_eq!(pass, Pass::SingleCut);
+        assert_eq!(
+            open,
+            failures::OpenChoices {
+                same_metal: 1,
+                ..Default::default()
+            }
+        );
+    }
+
+    #[test]
     fn huge_uncovered_equal_gates_leave_the_pinned_wire_unchanged() {
         let mut m = wire();
         let (w, h, x) = (1_i64 << 32, 1_i64 << 31, 1_000_000);
@@ -3946,6 +4276,97 @@ mod program_boundaries {
         let mut ordered = m;
         graph(&mut ordered).orders.push(unknown);
         refused(first_of(&ordered), words);
+    }
+
+    /// Three empty rows of `m`, 200 nm tall, 1 um apart, `upper` from y =
+    /// 5000, `middle` from 4000 and `lower` from 3000, whose least gaps
+    /// are 200 nm: upper's gap to middle pinned at 800 nm, middle's to
+    /// lower at least 0 nm.
+    fn three_rows(m: &mut lowering::Request) {
+        for (name, y) in [("upper", 5000), ("middle", 4000), ("lower", 3000)] {
+            native(m).rows.push(placed::Row {
+                name: name.into(),
+                offset: y,
+                envelope: buffa::MessageField::some(rect(-500, y, 500, y + 200)),
+                ..Default::default()
+            });
+        }
+        native(m).least = vec![200, 200];
+        native(m).stated = vec![gap(800, false), gap(0, true)];
+    }
+
+    /// What `m`'s first request left open where its first call of the
+    /// metric's solver ran out of a budget of 1e-9 units, less than loading
+    /// a model takes, and the pass whose solve made it.
+    fn out_of_budget(m: &lowering::Request) -> (Pass, failures::OpenChoices) {
+        let tiny = Limits {
+            budget: 1e-9,
+            ..Limits::DEFAULT
+        };
+        let found = first(&request(m), tiny, &mut Vec::new());
+        let Err(Stopped::Failed(failure)) = found else {
+            panic!("a failure: {found:?}");
+        };
+        let Failure::WorkLimit {
+            pass,
+            limited,
+            open: Some(open),
+        } = *failure
+        else {
+            panic!("a work limit that names what its pass left open: {failure:?}");
+        };
+        assert_eq!(limited.limit, Limit::Budget(1e-9));
+        (pass, open)
+    }
+
+    #[test]
+    fn a_gap_is_open_where_the_pass_widens_it() {
+        // Three empty rows, their gaps upper to middle pinned and middle to
+        // lower at least 0 nm (`three_rows`), and frames side by side, their
+        // gap at least 0 nm (`frames_rows`), each alone: the single-cut
+        // pass, which frees every gap, solves the rows' span with the
+        // metric, whose first call runs out of a tiny budget, and names its
+        // gaps open, both of the rows', the pinned among them, and the one
+        // between the frames, whose one row each holds no gap between rows.
+        // A record that counted the gaps that the layout leaves free in
+        // every pass says 1 of the rows'; one that counted the rows whose
+        // offsets the solve decides says 1 of the frames' rows, the right
+        // frame's, and, below, 2 of the decide pass's.
+        let mut rows = stack();
+        *native(&mut rows) = placed::Rows::default();
+        three_rows(&mut rows);
+        let (pass, open) = out_of_budget(&rows);
+        assert_eq!(
+            (pass, open.row_gaps, open.frame_gaps),
+            (Pass::SingleCut, 2, 0)
+        );
+        let (pass, open) = out_of_budget(&framed_rows());
+        assert_eq!(
+            (pass, open.row_gaps, open.frame_gaps),
+            (Pass::SingleCut, 0, 1)
+        );
+        // The one via between the pins, its m2 wire to `q`'s m2 window,
+        // whose cuts the decide pass chooses, beside the three rows: it
+        // draws at a build's limits; where its decide pass's solve, which
+        // holds the via's binaries, stops at its work limit (`Choosing`),
+        // it names the via's room and the one gap that the layout lets
+        // widen, middle to lower, as the pinned one isn't.
+        let mut via = super::program_wiring::wire();
+        graph(&mut via).nodes.pop();
+        graph(&mut via).segments[0].end = "q".into();
+        via.pins[1].shape.get_or_insert_default().layer = "m2".into();
+        three_rows(&mut via);
+        assert!(matches!(first_of(&via), Ok(Lowered::Drawn(_))));
+        let (pass, open) = super::program_wiring::left_open(&via, super::program_wiring::Choosing);
+        assert_eq!(pass, Pass::Decide);
+        assert_eq!(
+            open,
+            failures::OpenChoices {
+                rooms: vec!["vp".into()],
+                row_gaps: 1,
+                ..Default::default()
+            }
+        );
     }
 
     #[test]

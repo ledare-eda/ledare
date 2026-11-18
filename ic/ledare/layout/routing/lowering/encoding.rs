@@ -23,7 +23,8 @@ use cell_rust_proto::ledare::{NamedCut as NamedCutMessage, Rect as RectMessage};
 use circuit_rust_proto::ledare::port;
 use conflicts::{Conflict, DIGITS, Held, Row};
 use failures::{
-    By, ConstraintFailure, CornerKind, Failure, InvalidKind, Lacking, Lead, RefusedKind, Unproven,
+    By, ConstraintFailure, CornerKind, Failure, InvalidKind, Lacking, Lead, OpenChoices,
+    RefusedKind, Unproven,
 };
 use graph_rust_proto::ledare::routing::{
     AccessBound as AccessBoundMessage, SpatialOrder, access_bound,
@@ -397,9 +398,11 @@ pub fn failure_message(failure: &Failure) -> Result<lowering::Failure, String> {
         })),
         Failure::BoxDependent(names) => F::BoxDependent(Box::new(names_message(names))),
         Failure::Unproven(u) => F::Unproven(Box::new(unproven_message(u))),
-        Failure::WorkLimit { pass, limited } => {
-            F::WorkLimit(Box::new(work_limit_message(*pass, limited)))
-        }
+        Failure::WorkLimit {
+            pass,
+            limited,
+            open,
+        } => F::WorkLimit(Box::new(work_limit_message(*pass, limited, open.as_ref()))),
         Failure::Refused { kind, text } => F::Refused(Box::new(lowering::Refused {
             kind: EnumValue::from(match kind {
                 RefusedKind::Request => refused::Kind::REQUEST,
@@ -426,9 +429,13 @@ pub fn failure_message(failure: &Failure) -> Result<lowering::Failure, String> {
 
 /// A work limit as its message (`_work_limit_message`): whether it is the
 /// budget's, of the limit that it met, which it holds beside it; what met
-/// it; the limit, in its field of the oneof; the pass; and what the calls
-/// spent, in its order.
-fn work_limit_message(pass: Pass, limited: &Limited) -> lowering::WorkLimit {
+/// it; the limit, in its field of the oneof; the pass; what the calls
+/// spent, in its order; and what the pass left open, where it holds it.
+fn work_limit_message(
+    pass: Pass,
+    limited: &Limited,
+    open: Option<&OpenChoices>,
+) -> lowering::WorkLimit {
     use lowering::__buffa::oneof::work_limit::Limit as L;
     lowering::WorkLimit {
         out_of_budget: limited.out_of_budget(),
@@ -440,6 +447,45 @@ fn work_limit_message(pass: Pass, limited: &Limited) -> lowering::WorkLimit {
         }),
         r#pass: pass_number(pass),
         spent: spent_message(&limited.spent),
+        open: open.map_or_else(MessageField::none, |o| {
+            MessageField::some(open_choices_message(o))
+        }),
+        ..Default::default()
+    }
+}
+
+/// What a pass left open as its message (`_open_choices_message`): each
+/// field as the record holds it, a kind by its word.
+fn open_choices_message(open: &OpenChoices) -> lowering::OpenChoices {
+    lowering::OpenChoices {
+        rooms: open.rooms.clone(),
+        heuristic_rooms: open.heuristic_rooms,
+        order_kinds: open
+            .order_kinds
+            .iter()
+            .map(|g| lowering::OrderKinds {
+                first: g.first.name().into(),
+                second: g.second.name().into(),
+                pairs: g.pairs,
+                relations: g.relations,
+                ..Default::default()
+            })
+            .collect(),
+        pairs: open
+            .pairs
+            .iter()
+            .map(|p| lowering::OpenPair {
+                items: p.items.clone(),
+                relations: p.relations,
+                ..Default::default()
+            })
+            .collect(),
+        row_gaps: open.row_gaps,
+        frame_gaps: open.frame_gaps,
+        pad_sides: open.pad_sides,
+        frame_sides: open.frame_sides,
+        same_metal: open.same_metal,
+        latch_up_steps: open.latch_up_steps,
         ..Default::default()
     }
 }

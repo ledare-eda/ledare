@@ -12,7 +12,7 @@
 
 use std::collections::BTreeSet;
 
-use constraints::Constraints;
+use constraints::{Chooses, Constraints};
 use exact::Ordered;
 use geometry::Rect;
 use metric::Solver;
@@ -475,6 +475,7 @@ pub fn side_choice<S: Solver + Clone>(
     let options: Vec<Vec<Wide>> = pair.sides.iter().map(|s| vec![s.clone()]).collect();
     Ok(constraints.one_of(
         name,
+        Chooses::PadSide,
         &options,
         &pair.why,
         std::slice::from_ref(&pair.via),

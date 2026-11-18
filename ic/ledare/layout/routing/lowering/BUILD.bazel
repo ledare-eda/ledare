@@ -3065,8 +3065,12 @@ rust_test(
 # what its passes composed as words, ..."), the crate `failures`.
 rust_library(
     name = "failures_rust",
-    srcs = ["failures.rs"],
+    srcs = [
+        "failures.rs",
+        "failures_tests.rs",
+    ],
     crate_name = "failures",
+    crate_root = "failures.rs",
     visibility = ["//visibility:private"],
     deps = [
         ":conflicts_rust",
@@ -3074,6 +3078,17 @@ rust_library(
         ":work_rust",
         "//ic/ledare/layout/routing:graph_rust_proto",
     ],
+)
+
+# What a failure at a limit names of what its pass left open: the kinds of
+# an order's items, and its pairs grouped by them.
+rust_test(
+    name = "failures_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":failures_rust",
 )
 
 # The arrays' rule's readings of given cuts, for Python's tests: the decks'

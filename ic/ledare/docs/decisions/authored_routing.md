@@ -736,7 +736,9 @@ were made stay text.** As records:
 - a work limit's pass, the level or the query whose solve met a solve's limit,
   the limit that it met at its value, and what each kind of the metric's calls
   of CP-SAT spent (lowering.proto's `WorkLimit`, `Pass` and `Spent`; "Budget the
-  metric solve's work in CP-SAT's deterministic time and its conflicts, ...").
+  metric solve's work in CP-SAT's deterministic time and its conflicts, ..."),
+  and, where the pass's solve or its proof met it, what the pass left its solve
+  to choose (`OpenChoices`).
 
 A conflict's description and a room's are their own `describe`, of their fields.
 So these words are one module's, failures.py's, on the caller's side: the
@@ -786,6 +788,36 @@ an `OutOfBudget` for the budget. A metric's trace holds a work limit by its
 kind, its message empty as a conflict's is, its calls' work in the native calls'
 events.
 
+Where the pass's solve (`decide`'s and the solve's calls) or its proof met the
+limit, the pass names what it left its solve to choose, so that a designer, or
+Stick's view, which points at elements, can tell which choices made the solve
+too large: counted from what the pass holds, with no search of its own, as
+`assembly` wraps the metric's failure there (`Error::Limited`). It holds the
+choices of vias' cuts that the solve keeps more than one option of, by name, and
+how many the heuristic mode narrowed; the pairs whose order the solve chooses,
+but those that a stated order holds at its side, each by its two items and how
+many relations it had, in the graph's order of the items that name it, and
+grouped by the IR's kinds of their items, a node by its kind, a segment, or an
+object by its role in its row, never a client's syntax, a group of two kinds
+unordered, which a message names once, the most pairs first; the gaps between
+rows and between frames that the solve widens; and the solve's own choices by
+what each chooses, which the caller of `Constraints::one_of`, or of rows of the
+solve's own that hold a choice, names (`Chooses`, `row_choices`): the pads'
+sides; the frame clearances, the sides on which two frames' shapes stand apart
+and a pinned gap's larger of the stated gap and the rules'; the places by a
+matched group's gates, a side of a gate kept off or, under equal coverage, a
+place over the gates; and the latch-up steps, one for each choice of a step,
+which several rows may share. These keep the solve's binaries as the others do.
+The proof's names what the pass left before `settle` dropped its choices. Every
+name is the graph's, so that a client maps them to its own elements through its
+index, and a client groups the pairs by its own statements through its
+provenance. The words (`failures.left_open`) say each kind's count, the three
+largest groups of pairs by their kinds and the others' together, and what to
+state of the kinds that a statement settles: an order, for a pair or a pad's
+side, a via's cuts, or a gap; the record holds every pair. A limit that
+something other than a pass's solve or proof met, as a room's search of its
+gaps, names none, which the pass's choices don't size.
+
 *Rejected:* each refusal a template of a table (some 700 lines to give structure
 to text that no caller parses); the words composed where the failures are
 raised, as before (a port would have to find each composition and reproduce it
@@ -795,7 +827,13 @@ could disagree), or alone, longer (a reader would parse the work out of them);
 its limit one double (it can't tell a solve's work limit from its conflict
 limit, nor hold a conflict limit past 2^53), or the whole `Limits` with which of
 the three it met (a copy of the result's `limits`, which the failure raised
-again names already, `limits_of`).
+again names already, `limits_of`); what a pass left open counted alone, without
+its rooms' and its pairs' names (a client could point at no element), or as
+words alone (a reader would parse them); its pairs grouped by a client's syntax,
+its tracks, straps and rails (the IR's record would hold one client's names,
+which another's statements don't make); counted where the failure is read, after
+`settle` (a proof's would name none of the solve's own choices); a search of
+which choices to state (it would spend more work where the work ran out).
 
 **The lowering's input, the IR and the statements, and its definition of
 optimality are a stable contract with the blocks, which changes only by a
@@ -1966,7 +2004,9 @@ calls of CP-SAT of the metric's chain (`Constraints::settle` carries it from one
 metric to the next), by their kind, solves, clearance queries, points within
 half the box and conflicts' narrowings, each with how many called it and the
 units that they took, the stopped call's among them (lowering.proto's
-`WorkLimit`, `Pass` and `Spent`; "A lowering's failure holds as records ...").
+`WorkLimit`, `Pass` and `Spent`; "A lowering's failure holds as records ...");
+and, where the pass's solve or its proof met it, what the pass left its solve to
+choose, by the graph's names (`OpenChoices`), which says which choices to state.
 The metric adds up its calls' work by kind as it adds up its work (the crate
 `work`), and the entry names the pass, which the metric doesn't know: a room's
 request's builds and solves are the room's, whichever pass they make again. A

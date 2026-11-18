@@ -1670,8 +1670,10 @@ def failure_refused() -> list[tuple[FailureEdit, str]]:
     unknown, or a conflict whose text can't be written, as its text says
     it; a work limit's limit unset, its `out_of_budget` that gainsays the
     limit, both ways and for both of a solve's limits, its pass or a call's
-    kind unspecified or unknown, and a kind of call twice; a refusal's or an
-    invalid's kind; and of two refusals, the first."""
+    kind unspecified or unknown, a kind of call twice, and its pass's open
+    choices' group of a word that names no kind of item, or of two kinds
+    twice, either way round; a refusal's or an invalid's kind; and of two
+    refusals, the first."""
     choice = (
         "a choice's binary without its option's number, which the error's text reads"
     )
@@ -1981,9 +1983,35 @@ def _work_limit(edit: Callable[[lowering_pb2.WorkLimit], object]) -> FailureEdit
     return lambda m: (m.work_limit.CopyFrom(_WORK_LIMIT), edit(m.work_limit))
 
 
+# What a pass left open as the lowering writes it: two groups of pairs, a
+# segment and a row's metal's and two segments', with a pair, a room, and
+# a gap between rows.
+_OPEN = lowering_pb2.OpenChoices(
+    rooms=["v"],
+    order_kinds=[
+        lowering_pb2.OrderKinds(first="segment", second="metal", pairs=2, relations=4),
+        lowering_pb2.OrderKinds(
+            first="segment", second="segment", pairs=1, relations=2
+        ),
+    ],
+    pairs=[lowering_pb2.OpenPair(items=["wire", "m.left"], relations=2)],
+    row_gaps=1,
+)
+
+
+def _open(edit: Callable[[lowering_pb2.OpenChoices], object]) -> FailureEdit:
+    """The written failure made the work limit `_WORK_LIMIT` with what its
+    pass left open, `_OPEN`, so edited."""
+    return _work_limit(lambda w: (w.open.CopyFrom(_OPEN), edit(w.open)))
+
+
 def _work_limit_refused() -> list[tuple[FailureEdit, str]]:
     """The work limit's refusals (`failure_refused`), in the order limit,
-    out of budget, pass, spent, in which the way back reads them."""
+    out of budget, pass, spent, open, in which the way back reads them, and
+    what its pass left open as the way back reads it, group by group, the
+    first kind before the second, each group checked against those before
+    it as it is read."""
+    groups = "failure.work_limit.open.order_kinds"
     limit = "failure.work_limit"
     gainsaid = f"{limit}.out_of_budget: true, but its limit is"
     return [
@@ -2038,6 +2066,64 @@ def _work_limit_refused() -> list[tuple[FailureEdit, str]]:
             ),
             f"{limit}.pass: unspecified",
         ),
+        (
+            _open(lambda o: setattr(o.order_kinds[1], "first", "wire")),
+            f"{groups}[1].first: 'wire' names no kind of item",
+        ),
+        (
+            _open(lambda o: setattr(o.order_kinds[0], "second", "")),
+            f"{groups}[0].second: '' names no kind of item",
+        ),
+        (
+            _open(lambda o: setattr(o.order_kinds[1], "second", "metal")),
+            f"{groups}: ('segment', 'metal') comes twice",
+        ),
+        (
+            _open(
+                lambda o: (
+                    setattr(o.order_kinds[1], "first", "metal"),
+                    setattr(o.order_kinds[1], "second", "segment"),
+                )
+            ),
+            f"{groups}: ('segment', 'metal') comes twice",
+        ),
+        (
+            _open(
+                lambda o: (
+                    setattr(o.order_kinds[0], "first", "track"),
+                    setattr(o.order_kinds[0], "second", "wire"),
+                )
+            ),
+            f"{groups}[0].first: 'track' names no kind of item",
+        ),
+        (
+            _open(
+                lambda o: (
+                    setattr(o.order_kinds[1], "second", "metal"),
+                    o.order_kinds.add(first="strap", second="segment"),
+                )
+            ),
+            f"{groups}: ('segment', 'metal') comes twice",
+        ),
+        (
+            _open(
+                lambda o: (
+                    setattr(o.order_kinds[1], "first", "rail"),
+                    setattr(o.order_kinds[1], "second", "x"),
+                )
+            ),
+            f"{groups}[1].second: 'x' names no kind of item",
+        ),
+        (
+            _work_limit(
+                lambda w: (
+                    setattr(w, "pass", 0),
+                    w.open.CopyFrom(_OPEN),
+                    setattr(w.open.order_kinds[0], "first", "wire"),
+                )
+            ),
+            f"{limit}.pass: unspecified",
+        ),
     ]
 
 
@@ -2051,7 +2137,9 @@ def failure_taken() -> list[tuple[str, FailureEdit]]:
     alone, and of a 1 and 4299 zeros; no orders, crossings or factors; each
     held kind and lead; and each other kind of failure, each lacking, an
     unproven's pair ruled out, work limit of each limit and pass, with and
-    without what its calls spent, refusal and invalid kind among them."""
+    without what its calls spent, with what its pass left open, nothing
+    among it, a group of kinds out of their order and two items of each kind,
+    refusal and invalid kind among them."""
     nines = "$choice.v." + "9" * 4299
     held = lowering_pb2.ConstraintFailure
     taken: list[tuple[str, FailureEdit]] = [
@@ -2268,6 +2356,38 @@ def failure_taken() -> list[tuple[str, FailureEdit]]:
                 m.work_limit.CopyFrom(_WORK_LIMIT),
                 m.work_limit.ClearField("spent"),
             ),
+        ),
+        ("work limit whose pass left open what it says", _open(lambda o: None)),
+        ("work limit whose pass left nothing open", _open(lambda o: o.Clear())),
+        (
+            "work limit whose pass left open a group of its kinds out of their order",
+            _open(
+                lambda o: (
+                    setattr(o.order_kinds[1], "first", "rail"),
+                    setattr(o.order_kinds[1], "second", "segment"),
+                )
+            ),
+        ),
+        *(
+            (
+                f"work limit whose pass left open a pair of two {kind}s",
+                lambda m, kind=kind: _open(
+                    lambda o: (
+                        setattr(o.order_kinds[1], "first", kind),
+                        setattr(o.order_kinds[1], "second", kind),
+                    )
+                )(m),
+            )
+            for kind in (
+                "pin",
+                "junction",
+                "via",
+                "boundary",
+                "bound",
+                "rail",
+                "support",
+                "object",
+            )
         ),
         *(
             (

@@ -277,6 +277,7 @@ fn a_recorder_keeps_metric_identity_calls_and_native_events() {
         .expect("held");
         c.one_of(
             "apart",
+            constraints::Chooses::FrameSide,
             &[
                 vec![placing::Wide::new("a", "b", 5, "b right of a", &[])],
                 vec![placing::Wide::new("b", "a", 5, "a right of b", &[])],

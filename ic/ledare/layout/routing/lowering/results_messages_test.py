@@ -56,6 +56,9 @@ from ic.ledare.layout.routing.lowering import (
 from ic.ledare.layout.routing.lowering.failures import (
     Corner,
     Limit,
+    OpenChoices,
+    OpenPair,
+    OrderKinds,
     Spent,
     Undetermined,
     Unfilled,
@@ -602,7 +605,7 @@ def _fields(error: Exception) -> tuple[object, ...]:
     if isinstance(error, Unproven):
         return (error.lacking, error.lacks, error.others)
     if isinstance(error, WorkLimit):
-        return (error.pass_, error.what, error.limit, error.spent)
+        return (error.pass_, error.what, error.limit, error.spent, error.open_)
     return ()
 
 
@@ -819,6 +822,72 @@ class FailureMessagesTest(unittest.TestCase):
                     self.assert_raised_again(error),
                     lowering_pb2.Failure(work_limit=limit),
                 )
+
+    def test_a_work_limit_holds_what_its_pass_left_open(self) -> None:
+        # The decide pass's solve at its work limit, its pass having left
+        # open a value of its own in each field, two groups of pairs given
+        # out of the most pairs' order, which the record keeps, and two pairs
+        # of two items each: its message holds each in its field, and it is
+        # raised again with the same record and words, so that a field read
+        # from another's, or groups or items sorted again, shows. The budget
+        # run out in a pass that left nothing open holds an open record, set
+        # and empty, which is raised again set, not None, as a work limit
+        # that something other than a pass's solve met is.
+        spent = (Spent("solve", 1, 10.0),)
+        open_ = OpenChoices(
+            rooms=("vq", "vp"),
+            heuristic_rooms=1,
+            order_kinds=(
+                OrderKinds("segment", "rail", 1, 2),
+                OrderKinds("segment", "metal", 2, 5),
+            ),
+            pairs=(OpenPair(("wire", "r.mid"), 2), OpenPair(("wire", "m.left"), 3)),
+            row_gaps=2,
+            frame_gaps=3,
+            pad_sides=4,
+            frame_sides=5,
+            same_metal=6,
+            latch_up_steps=7,
+        )
+        error = WorkLimit(
+            "decide", "the fewest single cuts", Limit("work", 10.0), spent, open_
+        )
+        message = self.assert_raised_again(error)
+        self.assertEqual(
+            message.work_limit.open,
+            lowering_pb2.OpenChoices(
+                rooms=["vq", "vp"],
+                heuristic_rooms=1,
+                order_kinds=[
+                    lowering_pb2.OrderKinds(
+                        first="segment", second="rail", pairs=1, relations=2
+                    ),
+                    lowering_pb2.OrderKinds(
+                        first="segment", second="metal", pairs=2, relations=5
+                    ),
+                ],
+                pairs=[
+                    lowering_pb2.OpenPair(items=["wire", "r.mid"], relations=2),
+                    lowering_pb2.OpenPair(items=["wire", "m.left"], relations=3),
+                ],
+                row_gaps=2,
+                frame_gaps=3,
+                pad_sides=4,
+                frame_sides=5,
+                same_metal=6,
+                latch_up_steps=7,
+            ),
+        )
+        nothing = OutOfBudget("draw", "", Limit("budget", 110.0), spent, OpenChoices())
+        message = self.assert_raised_again(nothing)
+        self.assertTrue(message.work_limit.HasField("open"))
+        again = messages.error_of_message(message)
+        assert isinstance(again, OutOfBudget)
+        self.assertEqual(again.open_, OpenChoices())
+        unnamed = self.assert_raised_again(
+            OutOfBudget("room", "", Limit("budget", 110.0), spent)
+        )
+        self.assertFalse(unnamed.work_limit.HasField("open"))
 
     def test_a_work_limit_is_raised_again_whatever_the_decimal_context(
         self,

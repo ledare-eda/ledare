@@ -761,32 +761,36 @@ the loop did, and its goldens move with it.
     open choices that the solve held (Fc); a pair whose every relation the
     differences rule out, reported with the path that rules it out (Fa); each
     open choice's value, by those keys, in place of `cuts_chosen` and
-    `orders_chosen` (V1a, V1b); and the pads' sides (V2). Status: L, Fb and Fa
-    are done. A drawing reports its objective's levels (`Drawn.objective`), each
-    as decisions/authored_routing.md defines it ("The lowering's objective is
-    lexicographic: ..."), evaluated at what it drew, from the one definition of
-    the rooms' levels that the solve's terms are of (`via_rows::option_levels`),
-    the rows' span as a height and a width of their envelopes; and a drawing and
-    a decision the CP-SAT work of their passes (`Work`), each pass's by the
-    native solver's call, in all the passes' added in their order, a drawing
-    request's first request's, which its decision carries, before its own, which
-    the recorder that sees every native call adds up (traces.rs's `Recorder`).
-    Each discovery pass names the pass that found it (`Found.pass`), so that
-    Stick's draw report gives each its work. A drawing with its rooms stated as
-    the solve took them reports the same levels, but the connections by one cut
-    that a statement of single cuts names; where the rows don't move, the levels
-    are the decide pass's optima but for the constants that the solve leaves out
-    (passes_tests' `reports`); the drawing's wire length is the optimum only
-    where the draw pass solves by the metric: of differences alone, it places
-    each coordinate at its least, and program_wiring's wire is drawn 2000 nm
-    long where the decide pass's optimum is 1460 ("Open questions", "A draw pass
-    of differences alone"). And a failure at a limit on the metric's work names
-    what spent it, the pass whose metric met it, the limit at its value and each
-    kind of the metric's calls of CP-SAT with their calls and units
-    (lowering.proto's `WorkLimit`; decisions/authored_routing.md, "Budget the
-    metric solve's work in CP-SAT's deterministic time and its conflicts, ...").
-    And the lowering reports each pair whose every relation the differences rule
-    out before the solve, each relation with the rows that rule it out, in each
+    `orders_chosen` (V1a, V1b); and the pads' sides (V2). Status: L, Fb, Fc and
+    Fa are done. A drawing reports its objective's levels (`Drawn.objective`),
+    each as decisions/authored_routing.md defines it ("The lowering's objective
+    is lexicographic: ..."), evaluated at what it drew, from the one definition
+    of the rooms' levels that the solve's terms are of
+    (`via_rows::option_levels`), the rows' span as a height and a width of their
+    envelopes; and a drawing and a decision the CP-SAT work of their passes
+    (`Work`), each pass's by the native solver's call, in all the passes' added
+    in their order, a drawing request's first request's, which its decision
+    carries, before its own, which the recorder that sees every native call adds
+    up (traces.rs's `Recorder`). Each discovery pass names the pass that found
+    it (`Found.pass`), so that Stick's draw report gives each its work. A
+    drawing with its rooms stated as the solve took them reports the same
+    levels, but the connections by one cut that a statement of single cuts
+    names; where the rows don't move, the levels are the decide pass's optima
+    but for the constants that the solve leaves out (passes_tests' `reports`);
+    the drawing's wire length is the optimum only where the draw pass solves by
+    the metric: of differences alone, it places each coordinate at its least,
+    and program_wiring's wire is drawn 2000 nm long where the decide pass's
+    optimum is 1460 ("Open questions", "A draw pass of differences alone"). And
+    a failure at a limit on the metric's work names what spent it, the pass
+    whose metric met it, the limit at its value and each kind of the metric's
+    calls of CP-SAT with their calls and units (lowering.proto's `WorkLimit`;
+    decisions/authored_routing.md, "Budget the metric solve's work in CP-SAT's
+    deterministic time and its conflicts, ..."), and, where the pass's solve or
+    its proof met it, what the pass left its solve to choose, by the graph's
+    names, its pairs grouped by the IR's kinds of their items (lowering.proto's
+    `OpenChoices`; "A lowering's failure holds as records ..."). And the
+    lowering reports each pair whose every relation the differences rule out
+    before the solve, each relation with the rows that rule it out, in each
     completing pass's discovery and, where the proof then lacks the pair, in its
     Unproven, which says what those rows rule out in place of asking for an
     order (decisions/authored_routing.md, "A picture's layout completes its

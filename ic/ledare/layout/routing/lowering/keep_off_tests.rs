@@ -1158,3 +1158,27 @@ fn no_gates_add_no_keep_off_and_a_contradiction_before_adds_none() {
         Err(Error::Constraint { .. })
     ));
 }
+
+#[test]
+fn a_place_off_a_gate_is_a_choice_of_the_same_metal() {
+    // A column v of half-width 150 off a gate from 260 to 1260, free from
+    // -5000 to 5000: either side holds somewhere, neither everywhere, so
+    // the solve chooses one, a choice that says it chooses a place by a
+    // matched group's gates, which a failure at a limit counts among the
+    // same metal's (failures.rs's `OpenChoices`), and none of the pads',
+    // the frames' or the latch-up's.
+    let mut c = Constraints::new(5, &[], metric::Native);
+    between(&mut c, "v", -5000, 5000);
+    let req = equal_request(Coverage::NONE);
+    assert!(
+        stated_choices(&mut c, &req, &[off("v", 260, 1260)], 100_000)
+            .unwrap()
+            .is_none()
+    );
+    let kinds: Vec<(Chooses, usize)> = c
+        .choices
+        .iter()
+        .map(|c| (c.chooses, c.options.len()))
+        .collect();
+    assert_eq!(kinds, [(Chooses::SameMetal, 2)]);
+}

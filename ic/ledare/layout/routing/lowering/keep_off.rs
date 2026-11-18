@@ -31,7 +31,7 @@
 use std::collections::{BTreeSet, HashMap};
 
 use circuit_rust_proto::ledare::{Module, Mosfet, Netlist, intent, match_group, module};
-use constraints::{Constraints, Edge, in_64_bits};
+use constraints::{Chooses, Constraints, Edge, in_64_bits};
 use differences::Growing;
 use exact::{Ordered, floor_div_wide};
 use geometry::Rect;
@@ -1287,6 +1287,7 @@ fn stated_choices<S: Solver + Clone>(
         }
         constraints.one_of(
             &k.to_string(),
+            Chooses::SameMetal,
             options,
             &reason,
             std::slice::from_ref(owner),
@@ -2059,6 +2060,9 @@ fn crossing_stated<S: Solver + Clone>(
     }
     let one = |n: &String| (n.clone(), BigInt::one());
     if places.len() > 1 {
+        // A choice of the solve's of where the shape stands, which its
+        // pass's failure at a limit counts among the same metal's places.
+        constraints.row_choices.push(Chooses::SameMetal);
         st.rows.push(WideRow::new(
             inside.iter().map(one).collect(),
             BigInt::one(),

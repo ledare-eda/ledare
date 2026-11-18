@@ -16,7 +16,7 @@ from typing import Any
 from unittest import mock
 
 from ic.ledare.layout.routing import lowered, segment_cases, tool_limits
-from ic.ledare.layout.routing.lowering.failures import Limit
+from ic.ledare.layout.routing.lowering.failures import Limit, OpenChoices
 from ic.ledare.layout.routing.lowering.metric import OutOfBudget
 from ic.ledare.layout.routing.lowering.results import Limits
 from ic.ledare.pdk import pdk as pdks
@@ -80,8 +80,10 @@ class ToolLimitsTest(unittest.TestCase):
         # work, less than loading a model takes, that first solve runs out of
         # it, which the error says, of the single-cut pass, naming the budget
         # at its value, the shortest decimal that reads back as it, and the
-        # one solve that spent it; and the error names the limits that its
-        # result named.
+        # one solve that spent it, and that the pass, which completes no order
+        # of the completion's with more than one relation, chooses no via's
+        # cuts and has no rows, left nothing open; and the error names the
+        # limits that its result named.
         fixture, graph = segment_cases.three_vias(pdks.load("gf180mcuD"), mirrored=True)
         tiny = Limits(10.0, 100_000, 1e-9)
         with self.assertRaises(OutOfBudget) as raised:
@@ -94,6 +96,8 @@ class ToolLimitsTest(unittest.TestCase):
             ("single_cut", "", Limit("budget", 1e-9)),
         )
         self.assertEqual([(s.call, s.calls) for s in error.spent], [("solve", 1)])
+        self.assertEqual(error.open_, OpenChoices())
+        self.assertTrue(str(error).endswith("; the pass left nothing open"), str(error))
         self.assertTrue(
             str(error).startswith(
                 "the single-cut pass's metric solve exceeded its budget of "

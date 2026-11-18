@@ -788,6 +788,7 @@ fn a_point_of_the_metric_before_a_settle_refutes_nothing_after_it() {
     let mut c = mirrored();
     c.one_of(
         "side",
+        Chooses::PadSide,
         &[
             vec![Wide::new("a", "$zero", -100, "a up to 100", &[])],
             vec![Wide::new("$zero", "a", 300, "a from 300", &[])],
@@ -1006,6 +1007,7 @@ fn boxed(c: &mut Constraints<Native>, low: i64, high: i64) {
     c.ties = names(&["x"]);
     c.one_of(
         "gate",
+        Chooses::SameMetal,
         &[
             vec![Wide::new("x", "$zero", 250, "x left of the gate", &["x"])],
             vec![Wide::new("$zero", "x", 250, "x right of the gate", &["x"])],
@@ -1045,6 +1047,7 @@ fn options_that_the_pinned_variables_decide() {
     let none: &[String] = &[];
     c.one_of(
         "one",
+        Chooses::SameMetal,
         &[
             vec![Wide::new(
                 "$row.pair",
@@ -1067,6 +1070,7 @@ fn options_that_the_pinned_variables_decide() {
     let mut held = constraints(5, &[("$row.pair", 1000)]);
     held.one_of(
         "two",
+        Chooses::SameMetal,
         &[
             vec![Wide::new(
                 "$zero",
@@ -1115,6 +1119,7 @@ fn freed_states_a_choice_whole_for_the_least_room() {
         add(c, "u", "$row.upper", 900, "the row 900 nm above u");
         c.one_of(
             "track",
+            Chooses::SameMetal,
             &[
                 vec![Wide::new("t", "$row.upper", 10, "t below the gates", &[])],
                 vec![Wide::new("$row.upper", "t", 110, "t above the gates", &[])],
@@ -1760,6 +1765,7 @@ fn distances_round_up_to_the_grid_at_every_sign() {
     // A choice's options and its big-M round alike.
     c.one_of(
         "k",
+        Chooses::SameMetal,
         &[
             vec![Wide::new("$zero", "x", -3, "x past -3", &[])],
             vec![Wide::new("x", "$zero", 7, "x before -7", &[])],
@@ -2046,6 +2052,7 @@ fn a_choice_holds_its_differences_and_its_relaxation_in_64_bits() {
     assert!(
         c.one_of(
             "most",
+            Chooses::SameMetal,
             &[
                 option("$zero", "x", MOST, "far"),
                 option("x", "$zero", 0, "near")
@@ -2060,6 +2067,7 @@ fn a_choice_holds_its_differences_and_its_relaxation_in_64_bits() {
     assert_eq!(
         c.one_of(
             "past",
+            Chooses::SameMetal,
             &[
                 option("$zero", "x", MOST + 1, "too far"),
                 option("x", "$zero", 0, "n")
@@ -2082,6 +2090,7 @@ fn a_choice_holds_its_differences_and_its_relaxation_in_64_bits() {
     assert_eq!(
         constraints(1, &[("$row.r", -1)]).one_of(
             "decided",
+            Chooses::LatchUpStep,
             &[
                 option("$row.r", "$zero", LEAST, "decided"),
                 option("x", "y", 1, "n")
@@ -2102,6 +2111,7 @@ fn a_choice_holds_its_differences_and_its_relaxation_in_64_bits() {
     assert_eq!(
         constraints(1, &[]).one_of(
             "big",
+            Chooses::SameMetal,
             &[
                 option("$zero", "x", 1, "far"),
                 option("x", "$zero", 0, "near")

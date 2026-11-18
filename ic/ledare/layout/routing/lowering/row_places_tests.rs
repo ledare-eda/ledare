@@ -211,7 +211,7 @@ const EXPECTED_EMPTY_FRAME: [&str; 2] = [
 // pass and after it; three rows, their two gaps held alike; and frames side
 // by side, their gap free or pinned. Each Constraints as text.
 
-use constraints::Constraints;
+use constraints::{Chooses, Constraints};
 use python_format::repr;
 
 /// A Constraints as text: its pinned variables, its edges, its rows, its
@@ -331,14 +331,15 @@ fn pinned_stack() -> placed_rust_proto::ledare::rows::Rows {
     given
 }
 
-/// The relations that the discovery, the rows' span and what joins the
-/// solve after it state of `given`, its rows free, on sky130A's grid, the
-/// rows' span's terms, ties and own variables after them.
-fn placed_text(
+/// The constraints of `given`'s rows that a pass states, the gaps that
+/// `alike` holds equal, where it is `dry` the single-cut pass: their
+/// discovery's, their span in the solve and what joins it after, with the
+/// span's terms, or the refusal's words.
+fn placed_constraints(
     given: placed_rust_proto::ledare::rows::Rows,
     alike: &[Vec<usize>],
     dry: bool,
-) -> String {
+) -> Result<(Constraints<metric::Native>, InSolve), String> {
     let placed = messages::rows_messages::rows_of_message(&given).expect("rows");
     let tech = Tech::new(request_testing::descriptor("sky130A")).expect("the rules");
     let (names, free) = free_rows(Some(&placed), true).expect("free rows");
@@ -365,9 +366,23 @@ fn placed_text(
             later(&mut c, &tech, Some(&placed), &names, 1_000_000, dry)?;
             Ok(in_solve)
         });
-    let in_solve = match found {
+    match found {
+        Ok(in_solve) => Ok((c, in_solve)),
+        Err(error) => Err(format!("refused {error:?}")),
+    }
+}
+
+/// The relations that the discovery, the rows' span and what joins the
+/// solve after it state of `given`, its rows free, on sky130A's grid, the
+/// rows' span's terms, ties and own variables after them.
+fn placed_text(
+    given: placed_rust_proto::ledare::rows::Rows,
+    alike: &[Vec<usize>],
+    dry: bool,
+) -> String {
+    let (c, in_solve) = match placed_constraints(given, alike, dry) {
         Ok(found) => found,
-        Err(error) => return format!("refused {error:?}"),
+        Err(refused) => return refused,
     };
     let mut lines = constraints_lines(&c);
     let spans: Vec<String> = in_solve
@@ -413,6 +428,22 @@ fn row_relations_hold_gaps_alignment_latchup_and_frame_clearance() {
         found.push(format!("-- {name}\n{}", placed_text(given, &alike, dry)));
     }
     assert_eq!(found.join("\n"), EXPECTED_IN_SOLVE);
+}
+
+#[test]
+fn a_choice_of_the_rows_says_what_it_chooses() {
+    // The frames whose gap the layout pins at 300 nm, in a pass that
+    // decides (`framed_rows(Some(300))`): the rules between the frames'
+    // shapes may ask more than the stated gap, so the pinned gap is the
+    // larger of the two, a choice of the frames', stated first
+    // (`frames_later`); and their upper row's latch-up limit steps at 15
+    // and 20 um as the rows move apart, a choice of its step, stated after.
+    // Each says what it chooses, a frame clearance and a latch-up step, which
+    // a failure at a limit counts apart (failures.rs's `OpenChoices`), as
+    // two tags swapped, or one tag for both, would not.
+    let (c, _) = placed_constraints(framed_rows(Some(300)), &[], false).expect("the frames");
+    let kinds: Vec<Chooses> = c.choices.iter().map(|c| c.chooses).collect();
+    assert_eq!(kinds, [Chooses::FrameSide, Chooses::LatchUpStep]);
 }
 
 // Expected records, derived from the fixture and rules below.
