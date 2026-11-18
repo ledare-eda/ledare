@@ -219,7 +219,10 @@ class Within:
     each between the edges, so that its wire and its pads may stand past
     them by up to half their width, whatever the widths; it then takes no
     ``end`` but "neither" and no ``layers``, as a point flush with an edge
-    would put half the item past it and a point has no layer. The edges
+    would put half the item past it and a point has no layer. With
+    ``points``, the item may be a junction too, whose point it holds; a
+    junction has no shapes of its own to hold, as those that stand at it
+    are its vias' and its wires' ends'. The edges
     are the object's as the rows place it, which moves with its row and
     frame, never the metal drawn there. It keeps nothing apart, so it is
     no order (decisions/authored_routing.md, "A column written within a

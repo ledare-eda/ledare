@@ -2,8 +2,9 @@
 lowering's program and back as what it drew or refused: the dogleg's spine
 held at a band's right end, its edge flush with the band's where the grid
 reaches it and inside it where it doesn't, and by its points within a band
-narrower than its wire; withins of what holds no shape of its own, of no
-object or of no name refused in the program's words, by their labels; and
+narrower than its wire, as its turn, a junction, is by its point on each
+PDK; withins of what holds no shape of its own, of no object or of no name
+refused in the program's words, by their labels; and
 one by its points at an end or on layers refused in the same words by the
 program as by the way there. What a within states and refuses is held by
 the crates' tests (graph_rows_relations_tests.rs, proofs_tests.rs,
@@ -28,11 +29,13 @@ class WithinTest(unittest.TestCase):
     def setUp(self) -> None:
         self.pdk = pdks.load("gf180mcuD")
 
-    def spine(self, *withins: Within, band: Rect | None = None) -> Rect:
-        """The dogleg's spine as drawn, its m1 wire up between R0 and R1,
-        which its order keeps it between, with ``withins`` and an object
-        ``band`` at ``band``."""
-        fixture = segment_cases.prepare(self.pdk, "dogleg")
+    def spine(
+        self, *withins: Within, band: Rect | None = None, pdk: pdks.Pdk | None = None
+    ) -> Rect:
+        """The dogleg's spine as drawn on ``pdk``, this case's where None,
+        its m1 wire up between R0 and R1, which its order keeps it between,
+        with ``withins`` and an object ``band`` at ``band``."""
+        fixture = segment_cases.prepare(pdk or self.pdk, "dogleg")
         objects = dict(fixture.objects)
         if band is not None:
             objects["band"] = Object(band)
@@ -79,6 +82,29 @@ class WithinTest(unittest.TestCase):
         self.assertGreater(wire.x1 - wire.x0, band.x1 - band.x0)
         self.assertEqual((wire.x0 + wire.x1) // 2, band.x0)
         self.assertLess(self.spine(band=band).x1, band.x0)
+
+    def test_a_turn_held_by_its_point_stands_within_a_band_on_each_pdk(
+        self,
+    ) -> None:
+        # The dogleg's turn after its leave, link.after_leave, a junction,
+        # where its spine starts up: held by its point within a band 100 nm
+        # wide, from 50 nm left of the middle between R0 and R1, down to
+        # the grid, as the spine is above. The junction's x is the spine's,
+        # the middle of its wire, which the graph's order takes as low as
+        # the band lets it, its left edge, a grid step. Unheld, the spine
+        # stands left of the band.
+        for name in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=name):
+                pdk = pdks.load(name)
+                fixture = segment_cases.prepare(pdk, "dogleg")
+                grid = fixture.layout.tech.grid
+                r0, r1 = fixture.objects["R0"].rect, fixture.objects["R1"].rect
+                middle = (r0.x1 + (r1.x0 - r0.x1) // 2) // grid * grid
+                band = Rect(middle - 50, r0.y0, middle + 50, r1.y1)
+                held = Within("c", "link.after_leave", "band", points=True)
+                wire = self.spine(held, band=band, pdk=pdk)
+                self.assertEqual((wire.x0 + wire.x1) // 2, band.x0)
+                self.assertLess(self.spine(band=band, pdk=pdk).x1, band.x0)
 
     def test_a_within_by_its_points_at_an_end_or_on_layers_is_refused_alike(
         self,
@@ -135,14 +161,22 @@ class WithinTest(unittest.TestCase):
 
     def test_a_within_of_no_items_own_shape_or_of_no_object_is_refused(self) -> None:
         # A turn of the dogleg's is a junction, whose shapes are the
-        # wires' ends that meet there; R9 is no object; and a within needs a
-        # name, which its rows name as their source. Each refusal names the
-        # within by its label, else by its name.
+        # wires' ends that meet there, so a within holds it by its point
+        # alone; a pin, by its point too, is none of what a within holds;
+        # R9 is no object; and a within needs a name, which its rows name as
+        # their source. Each refusal names the within by its label, else by
+        # its name.
         for within, refused in (
             (
                 Within("c", "link.after_leave", "R0", label="c in R0"),
-                "c in R0: link.after_leave is no via or segment of the graph, "
-                "which a within holds",
+                "c in R0: link.after_leave is a junction, which only a within by "
+                "its points holds, as its shapes are those of the vias and the "
+                "wires' ends that stand at it",
+            ),
+            (
+                Within("c", "a", "R0", points=True),
+                "within c: a is no via, junction or segment of the graph, which a "
+                "within by its points holds",
             ),
             (
                 Within("c", "link.spine", "R9"),

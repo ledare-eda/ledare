@@ -265,7 +265,9 @@ message Within {
 
   // Nonempty: its rows name it as their source.
   string name = 1;
-  // A via or a segment of the graph.
+  // A via or a segment of the graph; where `points` is set, a junction too,
+  // whose point it holds, as its shapes are those of the vias and the wires'
+  // ends that stand at it, none of its own.
   string item = 2;
   // An object of the lowering's request, by its name.
   string object = 3;
@@ -276,11 +278,11 @@ message Within {
   // How the lowering names it in its reasons, as its client gives it; empty
   // for its own.
   string label = 6;
-  // Set: it holds the item's points, not its shapes: a via's point, and a
-  // segment's two ends' points, its axis, each between the object's edges,
-  // so that its wire and its pads may stand past them by up to half their
-  // width, and whether it holds depends on no width, the PDK's or a
-  // block's. With it, `end` is NEITHER and `layers` empty: the lowering
+  // Set: it holds the item's points, not its shapes: a via's or a
+  // junction's point, and a segment's two ends' points, its axis, each
+  // between the object's edges, so that its wire and its pads may stand past
+  // them by up to half their width, and whether it holds depends on no
+  // width, the PDK's or a block's. With it, `end` is NEITHER and `layers` empty: the lowering
   // refuses either else. A bool rather than an enum, whose zero would be
   // UNSPECIFIED, which the graph refuses, where a message that leaves it
   // unset holds the item's shapes.

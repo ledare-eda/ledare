@@ -595,14 +595,17 @@ the lowering chooses: the within holds the pads of the room that it takes, as it
 draws them, off the grid too. With `points=True`, it holds the item's points
 instead: a via's point, and a segment's two ends' points, each between the
 edges, or inside an edge off the grid, so that its wire and its pads may stand
-past them by up to half their width, whatever the widths. The lowering holds it
-in its solve, as it holds an order, and the orders that it completes take it
-into account. It refuses a within whose name is empty or another shares, that
-holds its item's points at an end or on layers, whose item is no via or segment
-of the graph, whose object is none of the request's, or, of its item's shapes,
-whose item has no shape on its layers; a Python client meets a within by its
-points at an end or on layers as it encodes the request, in the same words. One
-that contradicts another relation, such as an order of its item beyond its
+past them by up to half their width, whatever the widths; its item may then be a
+junction too, whose point it holds, as a junction's shapes are those of the vias
+and the wires' ends that stand at it. The lowering holds it in its solve, as it
+holds an order, and the orders that it completes take it into account. It
+refuses a within whose name is empty or another shares, that holds its item's
+points at an end or on layers, whose item is a junction and that holds its
+shapes, whose item is no via or segment of the graph, or by its points no via,
+junction or segment, whose object is none of the request's, or, of its item's
+shapes, whose item has no shape on its layers; a Python client meets a within by
+its points at an end or on layers as it encodes the request, in the same words.
+One that contradicts another relation, such as an order of its item beyond its
 object, or an object narrower than its item, raises `ConstraintError`, whose
 rows name the item and the object, and the within as their source
 (`Row.source`); one that leaves two shapes no relation that keeps them apart,
