@@ -1,8 +1,8 @@
 //! The lowering's results as their messages, as the program writes them
 //! (decisions/authored_routing.md, "The lowering's requests and its
 //! results, ... are messages ..."): a decision, a conflict, a room and what
-//! a drawing drew, with its objective's levels and its passes' work, a
-//! failure, and the limits that a result names, each
+//! a drawing drew, with its objective's levels, its passes' work and its
+//! choices' values, a failure, and the limits that a result names, each
 //! written as messages.py's
 //! `message_of` and `failure_of` write it: every field, a mapping's entries
 //! in its order, a set's members sorted as lowering.proto says, None as a
@@ -31,9 +31,10 @@ use graph_rust_proto::ledare::routing::{
 };
 use lowering_rust_proto::ledare::lowering;
 use num_bigint::{BigInt, BigUint};
+use placed::Gap;
 use results::{
-    AccessBound, BoundSide, Clusters, Crossing, CutChoice, Decision, Discovery, Drawn, Kept,
-    Objective, Room, RuledOut, Way, Work,
+    AccessBound, BoundSide, Choices, Clusters, Crossing, CutChoice, Decision, Discovery, Drawn,
+    Kept, Objective, Room, RoomMode, RuledOut, Way, Work,
 };
 use shapes::{Edge, Shape};
 use statements_rust_proto::ledare as statement_messages;
@@ -370,6 +371,88 @@ pub fn drawn_message(drawn: &Drawn) -> lowering::Drawn {
         discovery: MessageField::some(discovery_message(&drawn.discovery)),
         objective: MessageField::some(objective_message(&drawn.objective)),
         work: MessageField::some(work_message(&drawn.work)),
+        choices: MessageField::some(choices_message(&drawn.choices)),
+        ..Default::default()
+    }
+}
+
+/// A drawing's choices' values as their message (`_choices_message`): each
+/// room's vias in its order, each via's cuts sorted, each order as `order`
+/// states it, and each gap's statement as the rows' message holds one.
+fn choices_message(choices: &Choices) -> lowering::Choices {
+    use lowering::room_taken::Mode as M;
+    lowering::Choices {
+        rooms: choices
+            .rooms
+            .iter()
+            .map(|r| lowering::RoomTaken {
+                choice: r.choice.clone(),
+                vias: r
+                    .vias
+                    .iter()
+                    .map(|v| lowering::RoomVia {
+                        via: v.via.clone(),
+                        net: v.net.clone(),
+                        cuts: v.cuts.iter().cloned().collect(),
+                        ..Default::default()
+                    })
+                    .collect(),
+                way: way_number(r.way),
+                mode: EnumValue::from(match r.mode {
+                    RoomMode::Auto => M::AUTO,
+                    RoomMode::Heuristic => M::HEURISTIC,
+                    RoomMode::Stated => M::STATED,
+                }),
+                free: r.free.clone(),
+                ..Default::default()
+            })
+            .collect(),
+        orders: choices
+            .orders
+            .iter()
+            .map(|o| lowering::OrderTaken {
+                order: MessageField::some(ordered_fields(&o.order)),
+                open: o.open,
+                stated: o.stated,
+                ..Default::default()
+            })
+            .collect(),
+        gaps: choices
+            .gaps
+            .iter()
+            .map(|g| lowering::GapTaken {
+                upper: g.upper.clone(),
+                lower: g.lower.clone(),
+                frame: g.frame.clone(),
+                nm: g.nm,
+                stated: MessageField::some(gap_message(g.stated)),
+                ..Default::default()
+            })
+            .collect(),
+        frame_gaps: choices
+            .frame_gaps
+            .iter()
+            .map(|g| lowering::FrameGapTaken {
+                left: g.left.clone(),
+                right: g.right.clone(),
+                nm: g.nm,
+                stated: MessageField::some(gap_message(g.stated)),
+                ..Default::default()
+            })
+            .collect(),
+        ..Default::default()
+    }
+}
+
+/// A gap as the rows' message holds it (rows_messages.py's `gap_message`):
+/// pinned at `nm`, or at least `at_least`.
+fn gap_message(gap: Gap) -> placed_rust_proto::ledare::rows::Gap {
+    use placed_rust_proto::ledare::rows::__buffa::oneof::gap::Gap as G;
+    placed_rust_proto::ledare::rows::Gap {
+        gap: Some(match gap {
+            Gap::Pinned(nm) => G::Nm(nm),
+            Gap::AtLeast(nm) => G::AtLeast(nm),
+        }),
         ..Default::default()
     }
 }
@@ -946,22 +1029,26 @@ fn kept_message(kept: &Kept) -> statement_messages::Statement {
 
 /// An order chosen or found as its statement's message.
 fn ordered_message(o: &statements::Ordered) -> statement_messages::Statement {
-    use statement_messages::ordered::Relation as R;
     statement_messages::Statement {
-        kind: Some(StatementKind::Ordered(Box::new(
-            statement_messages::Ordered {
-                first: o.first.clone(),
-                second: o.second.clone(),
-                relation: EnumValue::from(match o.relation {
-                    statements::Relation::LeftOf => R::LEFT_OF,
-                    statements::Relation::RightOf => R::RIGHT_OF,
-                    statements::Relation::Below => R::BELOW,
-                    statements::Relation::Above => R::ABOVE,
-                }),
-                layers: o.layers.clone(),
-                ..Default::default()
-            },
-        ))),
+        kind: Some(StatementKind::Ordered(Box::new(ordered_fields(o)))),
+        ..Default::default()
+    }
+}
+
+/// An order as its statement's message holds its fields
+/// (statements.proto's `Ordered`), which `ordered_message` wraps.
+fn ordered_fields(o: &statements::Ordered) -> statement_messages::Ordered {
+    use statement_messages::ordered::Relation as R;
+    statement_messages::Ordered {
+        first: o.first.clone(),
+        second: o.second.clone(),
+        relation: EnumValue::from(match o.relation {
+            statements::Relation::LeftOf => R::LEFT_OF,
+            statements::Relation::RightOf => R::RIGHT_OF,
+            statements::Relation::Below => R::BELOW,
+            statements::Relation::Above => R::ABOVE,
+        }),
+        layers: o.layers.clone(),
         ..Default::default()
     }
 }

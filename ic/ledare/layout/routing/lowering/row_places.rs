@@ -10,11 +10,11 @@
 //! steps of the latch-up limits; the gaps that a decide pass decided
 //! (`gaps_at`, `frame_gaps_at`); what moves with the rows that a drawing
 //! request places again (`moved_again`); and the rows' span as the
-//! objective defines it, which a drawing reports (`span`). Its mappings
-//! keep their
-//! order of insertion (`exact::Ordered`), so that nothing that iterates
-//! them depends on a hash's order (decisions.md, "Results are reproducible,
-//! ...").
+//! objective defines it and the gaps where a drawing stands the rows, each
+//! with its statement, which a drawing reports (`span`, `gaps_taken`). Its
+//! mappings keep their order of insertion (`exact::Ordered`), so that
+//! nothing that iterates them depends on a hash's order (decisions.md,
+//! "Results are reproducible, ...").
 
 use constraints::{Chooses, Constraints};
 use std::collections::BTreeSet;
@@ -29,6 +29,7 @@ use metric::Solver;
 use placed::facing::{self as rows_facing, Facing};
 use placed::{Gap, Reach};
 use placing::{Wide, um};
+use results::{FrameGapTaken, GapTaken};
 use shapes::Shape;
 use tech::{LeastRows, Tech};
 
@@ -1222,6 +1223,78 @@ pub fn span(placed: Option<&Rows>) -> (Option<i128>, Option<i128>) {
         .zip(placed.frames.last())
         .map(|(first, last)| i128::from(last.envelope.x1) - i128::from(first.envelope.x0));
     (height, width)
+}
+
+/// The gaps where a drawing stands the native rows, `drawn_on`, as it
+/// reports them (`gaps_taken`, the crate `results`' `GapTaken` and
+/// `FrameGapTaken`): between each frame's neighbouring rows in turn, top to
+/// bottom (`Rows::adjacent`), from the lower row's envelope's top to the
+/// upper's bottom, and between neighbouring frames side by side, left to
+/// right, from the left one's envelope's right edge to the right one's left
+/// edge; each with its statement as the rows of the first request, `first`,
+/// give it, the layout's, which the rows that a caller placed again for a
+/// drawing request need not keep: a gap between rows, the statement of the
+/// first request's gap between the same two rows, by their places, which
+/// `drawn_on` holds in `first`'s order, as a drawing request's decoding
+/// holds its rows' names to them, and where `first` gives none, the gap
+/// pinned where `first` stands its rows, as the lowering reads an empty
+/// list (`stated_gaps`), refused past the 64 bits in which a gap's message
+/// holds it though the drawing's gap fits; and a gap between frames, the
+/// first request's statement of the gap at its place, as the decoding holds
+/// the frames' names to the first request's too. Refused where the drawing
+/// stands two rows neighbours in a frame where the first request doesn't,
+/// as a drawing request whose rows' frames aren't its first request's may,
+/// whose gap no statement of the layout's gives; and each gap past the 64
+/// bits in which the drawing's message holds it, in the words of the
+/// decision's refusal of its gaps (`frame_gaps_at`).
+pub fn gaps_taken(
+    first: &Rows,
+    drawn_on: &Rows,
+) -> Result<(Vec<GapTaken>, Vec<FrameGapTaken>), Error> {
+    let between_rows = |rows: &[lowered_rows::Row], (u, v): (usize, usize)| {
+        let (upper, lower) = (&rows[u], &rows[v]);
+        gap_held(
+            &format!("{} to {}", upper.name, lower.name),
+            i128::from(upper.envelope.y0) - i128::from(lower.envelope.y1),
+        )
+    };
+    let stood = first.adjacent();
+    let mut gaps = Vec::new();
+    for pair in drawn_on.adjacent() {
+        let (upper, lower) = (&drawn_on.rows[pair.0], &drawn_on.rows[pair.1]);
+        let Some(k) = stood.iter().position(|p| *p == pair) else {
+            return Err(refused(format!(
+                "the gap {} to {}: the drawing stands them neighbours in frame {}, where its \
+                 first request's rows, which state each gap that a drawing reports, don't",
+                upper.name, lower.name, upper.frame
+            )));
+        };
+        let stated = match first.stated.get(k) {
+            Some(gap) => *gap,
+            None => Gap::Pinned(between_rows(&first.rows, pair)?),
+        };
+        gaps.push(GapTaken {
+            upper: upper.name.clone(),
+            lower: lower.name.clone(),
+            frame: upper.frame.clone(),
+            nm: between_rows(&drawn_on.rows, pair)?,
+            stated,
+        });
+    }
+    let mut frame_gaps = Vec::new();
+    for (pair, stated) in drawn_on.frames.windows(2).zip(&first.frame_gaps) {
+        let (left, right) = (&pair[0], &pair[1]);
+        frame_gaps.push(FrameGapTaken {
+            left: left.name.clone(),
+            right: right.name.clone(),
+            nm: gap_held(
+                &format!("frame {} to frame {}", left.name, right.name),
+                i128::from(right.envelope.x0) - i128::from(left.envelope.x1),
+            )?,
+            stated: *stated,
+        });
+    }
+    Ok((gaps, frame_gaps))
 }
 
 /// `value`, a gap `between` two rows or frames where the solve put them,

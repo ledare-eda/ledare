@@ -287,10 +287,11 @@ fn reach_of(m: &view::Reach) -> Reach {
     }
 }
 
-/// A gap (`_gap_of`): refused where it is neither, or at least a length
-/// below 0, in the words of `placed`'s `Gap::at_least`, which
-/// rows/placed.py's `AtLeast` raises too.
-fn gap_of(m: &view::Gap) -> Result<Gap, String> {
+/// A gap, the rows' and a drawing's choices' (`gap_of_message`, the crate's
+/// `choices_of`): refused where it is neither, or at least a length below
+/// 0, in the words of `placed`'s `Gap::at_least`, which rows/placed.py's
+/// `AtLeast` raises too.
+pub(crate) fn gap_of(m: &view::Gap) -> Result<Gap, String> {
     use view::gap::Gap as G;
     match &m.gap {
         Some(G::Nm(nm)) => Ok(Gap::Pinned(*nm)),

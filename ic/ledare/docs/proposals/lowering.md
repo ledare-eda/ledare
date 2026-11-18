@@ -28,8 +28,9 @@ that swap, written once in Rust (lowering_in_rust.md's Decided, 12). Step 12,
 the changes that the port deferred, is done. Step 6 is reporting, with no
 command: the lowering reports each open choice's value, by the graph's names,
 and its clients state what they pin; its first MRs, the objective's levels and
-the CP-SAT work, a work limit that names what spent it, and the pairs whose
-every relation the differences rule out, are done.
+the CP-SAT work, a work limit that names what spent it and what its pass left
+open, the pairs whose every relation the differences rule out, and the values of
+the rooms, the orders and the gaps, are done.
 
 The lowering (`ic/ledare/layout/routing/lowering/`) binds a routing graph, the
 IR that pictures and authored routing expand into, to placed geometry. This
@@ -761,11 +762,11 @@ the loop did, and its goldens move with it.
     open choices that the solve held (Fc); a pair whose every relation the
     differences rule out, reported with the path that rules it out (Fa); each
     open choice's value, by those keys, in place of `cuts_chosen` and
-    `orders_chosen` (V1a, V1b); and the pads' sides (V2). Status: L, Fb, Fc and
-    Fa are done. A drawing reports its objective's levels (`Drawn.objective`),
-    each as decisions/authored_routing.md defines it ("The lowering's objective
-    is lexicographic: ..."), evaluated at what it drew, from the one definition
-    of the rooms' levels that the solve's terms are of
+    `orders_chosen` (V1a, V1b); and the pads' sides (V2). Status: L, Fb, Fc, Fa
+    and V1a are done. A drawing reports its objective's levels
+    (`Drawn.objective`), each as decisions/authored_routing.md defines it ("The
+    lowering's objective is lexicographic: ..."), evaluated at what it drew,
+    from the one definition of the rooms' levels that the solve's terms are of
     (`via_rows::option_levels`), the rows' span as a height and a width of their
     envelopes; and a drawing and a decision the CP-SAT work of their passes
     (`Work`), each pass's by the native solver's call, in all the passes' added
@@ -794,7 +795,26 @@ the loop did, and its goldens move with it.
     completing pass's discovery and, where the proof then lacks the pair, in its
     Unproven, which says what those rows rule out in place of asking for an
     order (decisions/authored_routing.md, "A picture's layout completes its
-    orders in the lowering's solve, ...").
+    orders in the lowering's solve, ..."). And a drawing reports the value of
+    each room, order and gap that it took (`Drawn.choices`, `Choices`), beside
+    `cuts_chosen` and `orders_chosen`, which V1b's readers leave: each choice of
+    the vias' rooms by its name, with the vias that it drew, their nets and
+    their cuts, the way taken, the mode, by how many ways its options take
+    (every way, the heuristic mode's two, a statement's one), and its group
+    without statements; each order that the solve stated or chose, as `order`
+    states it, open where its pair was among the completion's candidates of two
+    or more relations, stated where a statement of an order gives it, its side
+    and its layers alike; and each gap between rows, by its two rows and their
+    frame, and between frames, by its two frames, where the drawing stands them,
+    with the first request's statement of the same gap, open where it is at
+    least a value. Stated back, by the statements that routing.md gives for each
+    kind, the report draws the same shapes and reports each choice stated
+    (requests_test's `StatedBackTest`, passes_tests'
+    `a_first_requests_choices_stated_back_...`); a room of one cut, which
+    `single_cuts` pins, is then a choice for each of its vias, whose connections
+    are the block's, so the cell's records and the objective's count of
+    connections by one cut change (routing.md, "The lowering's choices and their
+    statements").
 
 07. **The lockfile, only if a block needs it:** its format (textproto), the
     search, the update, the check that it still works. Steps 1 to 6 are built

@@ -75,6 +75,7 @@ from ic.ledare.layout.routing.lowering.request import (
     Rule,
 )
 from ic.ledare.layout.routing.lowering.results import (
+    Choices,
     Decision,
     Discovery,
     Drawn,
@@ -170,6 +171,11 @@ class DrawnGraph:
     # drew, so two drawings alike compare equal whatever their work, as a
     # lowering with its choices stated spends otherwise and draws the same.
     work: Work = field(default_factory=Work, kw_only=True, compare=False)
+    # Each open choice's value as it drew it, by the graph's and the rows'
+    # names (`Choices`), for a client to pin by the statement that
+    # routing.md gives for its kind ("The lowering's choices and their
+    # statements"); none where no lowering made it, as a test's own.
+    choices: Choices = field(default_factory=Choices, kw_only=True)
 
 
 def apply_lowering(
@@ -440,8 +446,9 @@ def _drawn_graph(drawn: Drawn, snapshot: Snapshot) -> DrawnGraph:
     """What a request ``drawn`` drew on the rows of the caller's ``snapshot``,
     in the caller's own types: the drawing with the rows that it drew on
     (``DrawnGraph.native``), at the limits that its result named, with its
-    objective's levels and its passes' work, and what the caller applies to
-    the layout with the snapshot (``Routed``, `Layout.apply`)."""
+    objective's levels, its passes' work and its choices' values, and what
+    the caller applies to the layout with the snapshot (``Routed``,
+    `Layout.apply`), its choices' values among it."""
     return DrawnGraph(
         drawn.points,
         drawn.shapes,
@@ -464,10 +471,12 @@ def _drawn_graph(drawn: Drawn, snapshot: Snapshot) -> DrawnGraph:
             drawn.vias_found,
             drawn.named_cuts,
             drawn.orders_found,
+            choices=drawn.choices,
         ),
         limits=drawn.limits,
         objective=drawn.objective,
         work=drawn.work,
+        choices=drawn.choices,
     )
 
 

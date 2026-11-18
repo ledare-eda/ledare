@@ -82,14 +82,20 @@ from ic.ledare.layout.routing.lowering.request import RoomRequest
 from ic.ledare.layout.routing.lowering.results import (
     Band,
     Candidates,
+    Choices,
     Crossing,
     Discovery,
     Drawn,
     Found,
+    FrameGapTaken,
+    GapTaken,
     Lack,
     Limits,
     Objective,
+    OrderTaken,
     PassWork,
+    RoomTaken,
+    RoomVia,
     Ruled,
     RuledOut,
     Unproven,
@@ -97,6 +103,7 @@ from ic.ledare.layout.routing.lowering.results import (
 )
 from ic.ledare.layout.routing.orders import SpatialOrder
 from ic.ledare.layout.routing.pictures import fixture_goldens
+from ic.ledare.layout.rows.placed import AtLeast
 from ic.ledare.layout.statements import Ordered, SameMetal, Spaced, Widened
 from ic.ledare.layout.tech import TechError
 from ic.ledare.pdk import pdk as pdks
@@ -207,10 +214,13 @@ class ResultsMessagesTest(unittest.TestCase):
         # them: the wires at the cell's edge, the cuts kept and chosen of
         # each way, the vias that statements name and the cuts that they
         # drew, the discovery's groups, the rows' spans of the objective,
-        # each level another value, and work of each kind of call and pass.
-        # The work isn't of the record's equality, so its message holds it
-        # only where the message made again from the record read back is
-        # the same (`assert_both_ways`).
+        # each level another value, work of each kind of call and pass, and
+        # the choices' values: a room of each way and each mode, one of two
+        # vias, one of cuts on two layers and one of another group; an order
+        # open and one stated; and gaps between rows and between frames, each
+        # pinned and at least a value. The work isn't of the record's
+        # equality, so its message holds it only where the message made
+        # again from the record read back is the same (`assert_both_ways`).
         m2 = Shape("m2", Rect(0, 0, 100, 100), "x", cell_pb2.Shape.GENERATED)
         cut = Shape("via1", Rect(10, 10, 60, 60), "x")
         drawn = Drawn(
@@ -256,11 +266,64 @@ class ResultsMessagesTest(unittest.TestCase):
                 ),
                 2.875,
             ),
+            choices=Choices(
+                rooms=(
+                    RoomTaken(
+                        "u",
+                        (
+                            RoomVia("u", "x", frozenset({"via2", "via1"})),
+                            RoomVia("w", "y", frozenset({"via1"})),
+                        ),
+                        "x",
+                        "auto",
+                        "u",
+                    ),
+                    RoomTaken(
+                        "v",
+                        (RoomVia("v", "x", frozenset({"via1"})),),
+                        "one",
+                        "stated",
+                        "u",
+                    ),
+                    RoomTaken(
+                        "t",
+                        (RoomVia("t", "y", frozenset({"via2"})),),
+                        "y",
+                        "heuristic",
+                        "t",
+                    ),
+                ),
+                orders=(
+                    OrderTaken(Ordered("p", "q", "left of", ("m2",)), True, False),
+                    OrderTaken(Ordered("q", "p", "above"), False, True),
+                ),
+                gaps=(
+                    GapTaken("a", "b", "f", 300, AtLeast(200)),
+                    GapTaken("c", "d", "g", 500, 500),
+                ),
+                frame_gaps=(
+                    FrameGapTaken("f", "g", 900, AtLeast(0)),
+                    FrameGapTaken("g", "h", 1200, 1200),
+                ),
+            ),
         )
         self.assert_both_ways(drawn, messages.drawn_of_message)
-        # The work outside the drawing's equality, the levels within it.
+        # The written drawing's choices are these, as the program reads
+        # them too (messages_tests.rs).
+        written = text_format.Parse(
+            (TESTDATA / "drawn.txtpb").read_text(), lowering_pb2.Drawn()
+        )
+        self.assertEqual(messages.drawn_of_message(written).choices, drawn.choices)
+        # Each via's cuts sorted, as a set is written.
+        self.assertEqual(
+            list(messages.message_of(drawn).choices.rooms[0].vias[0].cuts),
+            ["via1", "via2"],
+        )
+        # The work outside the drawing's equality, the levels and the
+        # choices within it.
         self.assertEqual(drawn, replace(drawn, work=Work()))
         self.assertNotEqual(drawn, replace(drawn, objective=Objective()))
+        self.assertNotEqual(drawn, replace(drawn, choices=Choices()))
         # A span left None is left unset, apart from one of 0.
         spanless = replace(
             drawn, objective=Objective(rows_span_height=0, rows_span_width=None)

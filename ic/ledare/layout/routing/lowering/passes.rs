@@ -12,18 +12,19 @@
 //! one cut and their choices (`choices_of`), and its decide pass, which
 //! decides them or, where it leaves every row where it stands or nothing is
 //! open, draws, through its draw pass; a drawing request its draw pass
-//! alone; each drawing with its check of single cuts (`drew_checked`), and
-//! each drawing and decision with the CP-SAT work of its passes, which the
-//! recorder adds up as each begins (`Recorder::pass`, `Recorder::work`),
-//! a drawing request's first request's, which its decision carries, before
-//! its own; and
-//! a room its builds and the least gaps at which they hold (`reported`,
-//! `lowest_room`). A failure on the way is the program's result
-//! (`Failure`); a room's build goes on only past a conflict of its
-//! constraints (`room_failed`), after which the room's result is no room,
-//! or the room of the build that it falls back to, and ends at any other
-//! failure, which is its result. An error that is none of the lowering's
-//! failures is a bug's, a panic, after which the program writes no result.
+//! alone; each drawing with its check of single cuts (`drew_checked`) and
+//! its choices' values, the orders' and the gaps' beside the rooms'
+//! (`with_choices`), and each drawing and decision with the CP-SAT work of
+//! its passes, which the recorder adds up as each begins (`Recorder::pass`,
+//! `Recorder::work`), a drawing request's first request's, which its
+//! decision carries, before its own; and a room its builds and the least
+//! gaps at which they hold (`reported`, `lowest_room`). A failure on the
+//! way is the program's result (`Failure`); a room's build goes on only
+//! past a conflict of its constraints (`room_failed`), after which the
+//! room's result is no room, or the room of the build that it falls back
+//! to, and ends at any other failure, which is its result. An error that is
+//! none of the lowering's failures is a bug's, a panic, after which the
+//! program writes no result.
 
 use std::collections::BTreeSet;
 
@@ -33,13 +34,14 @@ use failures::{ConstraintFailure, Failure, InvalidKind, Lead, RefusedKind};
 use graph_order::UNHELD;
 use graph_rust_proto::ledare::routing::__buffa::oneof::node::Kind;
 use graph_rust_proto::ledare::routing::{Graph, Node};
-use lowered_rows::Object;
+use lowered_rows::{Object, Rows};
 use metric::{Limits, Solver};
 use open_orders::held_as_drawn;
 use python_format::repr;
 use request::{Drawing, Request, RoomRequest};
 use results::{
-    Clusters, Crossing, CutChoice, Decision, Discovery, Drawn, Found, Room, RuledOut, Work,
+    Clusters, Crossing, CutChoice, Decision, Discovery, Drawn, Found, OrderTaken, Room, RuledOut,
+    Work,
 };
 use shapes::Shape;
 use tech::Tech;
@@ -197,7 +199,8 @@ fn room_failed(error: assembly::Error) -> Result<(), Stopped> {
 /// the graph's open orders, which finds the choices of the vias' cuts; and
 /// its decide pass (`lower_decided`), each choice every way of its cuts,
 /// each metric held to `limits`, its events going to `events`; what it
-/// drew or decided with the CP-SAT work of its passes.
+/// drew, with its choices' values (`with_choices`), or what it decided,
+/// each with the CP-SAT work of its passes.
 pub fn first(
     request: &Request,
     limits: Limits,
@@ -254,11 +257,16 @@ pub fn first(
         &found.stated,
         &tech,
     )?;
-    Ok(Lowered::Drawn(Box::new(Drawn {
+    let drawn = Drawn {
         orders_found: used,
         work: recorder.work(),
         ..drawn
-    })))
+    };
+    let rows = request.placed.native_rows.as_ref();
+    Ok(Lowered::Drawn(Box::new(with_choices(
+        drawn,
+        rows.zip(rows),
+    )?)))
 }
 
 /// What `lower_decided` gives: what the decide pass decided, where it
@@ -483,7 +491,9 @@ fn decision(decided: assembly::Decided, found: &Choices, work: Work) -> Result<D
 /// events going to `events`; its connections by one cut checked against the
 /// single-cut pass's as the first request's are (`drew_checked`); and what
 /// it drew with the CP-SAT work of the first request's passes, which its
-/// decision carries, and then of its own (`Work::of`).
+/// decision carries, and then of its own (`Work::of`), and with its
+/// choices' values, its gaps' statements the first request's rows'
+/// (`with_choices`).
 pub fn drawing(
     request: &Drawing,
     limits: Limits,
@@ -553,12 +563,86 @@ pub fn drawing(
     )?;
     let mut passes = decision.work.passes.clone();
     passes.extend(recorder.work().passes);
-    Ok(Lowered::Drawn(Box::new(Drawn {
+    let drawn = Drawn {
         orders_found: used,
         discovery: decision.discovery.clone(),
         work: Work::of(passes),
         ..drawn
-    })))
+    };
+    Ok(Lowered::Drawn(Box::new(with_choices(
+        drawn,
+        Some((first_rows, &request.native_rows)),
+    )?)))
+}
+
+/// `drawn`, what a request drew, its orders found and its discovery its
+/// own, with the values of its choices that its passes report beside its
+/// rooms (`results::Choices`): each order that it took (`orders_taken`);
+/// and where it drew on native rows, the gaps where it stood them, the
+/// second of `rows`, each with its statement as the first, its first
+/// request's, gives it (`row_places::gaps_taken`), refused past the 64 bits
+/// in which its message holds one.
+fn with_choices(drawn: Drawn, rows: Option<(&Rows, &Rows)>) -> Result<Drawn, Stopped> {
+    let (gaps, frame_gaps) = match rows {
+        Some((first, drawn_on)) => {
+            row_places::gaps_taken(first, drawn_on).map_err(|error| match error {
+                row_places::Error::Metric(metric::Error::Refused(text)) => refused(text),
+                row_places::Error::Metric(error) => {
+                    failed(assembly::Error::Metric(error), Pass::Draw)
+                }
+                row_places::Error::Rules(error) => rules_failed(error),
+            })?
+        }
+        None => (Vec::new(), Vec::new()),
+    };
+    let choices = results::Choices {
+        orders: orders_taken(&drawn),
+        gaps,
+        frame_gaps,
+        ..drawn.choices.clone()
+    };
+    Ok(Drawn { choices, ..drawn })
+}
+
+/// Each order that `drawn` took of those that the graph leaves open, as
+/// `order` states it (`orders_chosen`), in its order (`OrderTaken`): open
+/// where its pair, the set of its two items, is a pair of one of the
+/// candidates of two or more relations of its discovery's last pass that
+/// completed the orders, the decide pass's (`Candidates.pairs`), the
+/// completion offering it relations to choose among; stated where a
+/// statement of an order whose two objects its graph holds
+/// (`orders_found`) gives it, its pair, its side and its layers alike
+/// (`open_orders::same_side`), as the solve holds a stated order at that
+/// side among the completion's relations or on its own.
+fn orders_taken(drawn: &Drawn) -> Vec<OrderTaken> {
+    let pair = |o: &graph_rust_proto::ledare::routing::SpatialOrder| -> BTreeSet<String> {
+        o.items.iter().cloned().collect()
+    };
+    let pairs: BTreeSet<BTreeSet<String>> = drawn
+        .discovery
+        .passes
+        .iter()
+        .rev()
+        .find_map(|f| f.candidates.as_ref())
+        .map(|c| c.pairs.iter().flatten().map(pair).collect())
+        .unwrap_or_default();
+    let stated: Vec<_> = drawn
+        .orders_found
+        .iter()
+        .map(open_orders::spatial)
+        .collect();
+    drawn
+        .orders_chosen
+        .iter()
+        .map(|o| {
+            let taken = open_orders::spatial(o);
+            OrderTaken {
+                order: o.clone(),
+                open: pairs.contains(&pair(&taken)),
+                stated: stated.iter().any(|s| open_orders::same_side(s, &taken)),
+            }
+        })
+        .collect()
 }
 
 /// `drawn`, a lowering of `graph` on `request` that drew, its connections

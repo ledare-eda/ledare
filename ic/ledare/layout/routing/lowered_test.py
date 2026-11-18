@@ -51,17 +51,24 @@ from ic.ledare.layout.routing.lowering.metric import (
 from ic.ledare.layout.routing.lowering.request import Drawing, Request, RoomRequest
 from ic.ledare.layout.routing.lowering.results import (
     Band,
+    Choices,
     Clusters,
     Crossing,
     Decision,
     Drawn,
+    GapTaken,
     Limits,
     Objective,
+    OrderTaken,
     PassWork,
+    RoomTaken,
+    RoomVia,
     Work,
 )
 from ic.ledare.layout.routing.lowering.rows import Object, Rows
 from ic.ledare.layout.routing.orders import SpatialOrder
+from ic.ledare.layout.rows.placed import AtLeast
+from ic.ledare.layout.statements import Ordered
 from ic.ledare.pdk import pdk as pdks
 
 # A build's limits as a result names them: 10 units and 100,000 conflicts a
@@ -626,6 +633,32 @@ class LoweredTest(unittest.TestCase):
         self.assertEqual((given.objective, given.work), (objective, work))
         self.assertEqual(given, replace(given, work=Work()))
         self.assertNotEqual(given, replace(given, objective=Objective()))
+
+    def test_a_drawing_gives_its_choices_to_its_caller_and_to_the_layout(
+        self,
+    ) -> None:
+        # What the program's result says of a drawing's choices' values
+        # reaches what the caller's side gives, and what it applies to the
+        # layout (`Routed`), within the drawing's equality, as two drawings
+        # that took other values drew otherwise.
+        via = RoomVia("v", "x", frozenset({"via1"}))
+        choices = Choices(
+            rooms=(RoomTaken("v", (via,), "y", "auto", "v"),),
+            orders=(OrderTaken(Ordered("p", "q", "left of", ("m1",)), True, False),),
+            gaps=(GapTaken("a", "b", "", 300, AtLeast(0)),),
+        )
+        drawn = Drawn((), (), 0, choices=choices)
+        result = lowering_pb2.Result(drawn=messages.message_of(drawn), limits=_BUILDS)
+        fixture = segment_cases.prepare(pdks.load("gf180mcuD"), "transition")
+        with _program(result.SerializeToString()):
+            given = lowered.lower(
+                fixture.layout.snapshot(),
+                segment_cases.program("transition"),
+                fixture.pins,
+                fixture.objects,
+            )
+        self.assertEqual((given.choices, given.routed.choices), (choices, choices))
+        self.assertNotEqual(given, replace(given, choices=Choices()))
 
     def test_a_result_that_doesnt_decode_is_the_programs_fault(self) -> None:
         with (

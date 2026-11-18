@@ -143,6 +143,15 @@ fn side(order: &SpatialOrder) -> Side {
     )
 }
 
+/// Whether `a` and `b` keep the same pair apart on the same side of each
+/// other and on the same layers, however their directions are spelt
+/// (`same_side`): as a pass holds a stated order among the completion's
+/// relations (`held_open`), and as a drawing reports a stated order that
+/// it took (`passes::orders_taken`).
+pub fn same_side(a: &SpatialOrder, b: &SpatialOrder) -> bool {
+    side(a) == side(b)
+}
+
 /// A node's name; "" where its kind is unset, which the request's decoding
 /// refuses.
 fn node_name(node: &graph_rust_proto::ledare::routing::Node) -> &str {

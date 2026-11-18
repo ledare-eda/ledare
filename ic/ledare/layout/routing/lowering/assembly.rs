@@ -1584,6 +1584,7 @@ fn realized<S: Solver + Clone>(
         choices: how.choices,
         chosen: &solved.chosen,
         chosen_of: &assembled.pad_sets.chosen_of,
+        nets: &read.nets,
     })?;
     events(traces::drawn(&drawn.shapes));
     Ok(Realized::Drawn(Box::new(drawn)))
