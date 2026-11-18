@@ -11,11 +11,11 @@
 # rather than the base OTA's 1 pF. At 1 pF the output's wiring, about
 # 5 fF, is half a percent of the load, so the layout couldn't show what it
 # costs.
-load { farads: 100e-15 }
+load { value: 100e-15 unit: "F" }
 
 # A follower with gain A has a gain error of 1 / (1 + A): 3 % at 30 dB,
 # where the base OTA's 40 and 45 dB are 1 % and 0.6 %.
-min_dc_gain_db: 30.0
+min_dc_gain { value: 30.0 unit: "dB" }
 
 # Of the follower's own loop. How fast it must settle depends on the
 # sampling period and accuracy of a system that the spec doesn't model, so
@@ -23,31 +23,31 @@ min_dc_gain_db: 30.0
 # when it was set, 231.5 MHz, less 5 % (to the MHz below): a change of
 # the layout or the sizes that costs more bandwidth than that fails (see
 # README.md).
-min_unity_gain_frequency { hertz: 219e6 }
+min_unity_gain_frequency { value: 219e6 unit: "Hz" }
 
 # A follower with 60 degrees settles with 9 % overshoot at most.
-min_phase_margin { degrees: 60.0 }
+min_phase_margin { value: 60.0 unit: "deg" }
 
 # The base OTA's offset limits, three times as loose: short, small devices
 # match worse, and the follower's offset without mismatch, from the OTA's
 # finite gain, is larger.
-max_offset_3sigma { volts: 30e-3 }
-max_systematic_offset { volts: 15e-3 }
+max_offset_3sigma { value: 30e-3 unit: "V" }
+max_systematic_offset { value: 15e-3 unit: "V" }
 
 # The base OTA's output range, from at most 0.4 of the supply up to at
 # least 0.7 of it, where the open-loop gain is at least half its peak. The
 # low end is worst at fs and 125 C, 0.459 V before layout and 0.457 V
 # after, 0.25 of the 1.8 V supply, and the high end at ss and 125 C,
 # 1.505 and 1.502 V, 0.83 of it.
-max_output_low_per_supply: 0.4
-min_output_high_per_supply: 0.7
+max_output_low_per_supply { value: 0.4 unit: "1" }
+min_output_high_per_supply { value: 0.7 unit: "1" }
 
 # The supply current that the OTA may draw: the base OTA's 30 uA, within
 # the 10 % by which its tail and bias currents vary.
-max_supply_current { amperes: 33e-6 }
+max_supply_current { value: 33e-6 unit: "A" }
 
 # No use gives the OTA room: 1.25 times the 184 um^2 (16.21 x 11.37 um)
 # that its cell took when the limit was set, a quarter more, so that a
 # search pays for the area that it adds, and a change of the layout that
 # makes the cell a little larger passes.
-max_area { square_meters: 230e-12 }
+max_area { value: 230e-12 unit: "m^2" }

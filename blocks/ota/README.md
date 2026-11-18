@@ -14,11 +14,14 @@ mirrors the bias current fed into `ibias` through the diode-connected M6,
 - `ota_bench.py`: the OTA as a unity-gain follower, closed at DC through a large
   inductor and open for AC through a large capacitor: its offset and supply
   current (`offset` and `supply_current`, which read one operating point) and
-  its open-loop gain at DC (`dc_gain_db`, an AC analysis), the three in one
-  solver session at each corner and temperature; the follower's loop gain with
-  `inn` joined to `out`, as in use (`loop`), from which the specs read the
-  unity-gain frequency and the phase margin; and the open-loop DC transfer
-  curve, for the output range over which it still amplifies.
+  its open-loop gain at DC (`dc_gain`, an AC analysis), the three in one solver
+  session at each corner and temperature; the follower's loop gain with `inn`
+  joined to `out`, as in use (`loop`), from which the specs read the unity-gain
+  frequency and the phase margin; and the open-loop DC transfer curve, for the
+  output range over which it still amplifies. Each figure is a quantity in the
+  unit that the bench computes it in, the gain a magnitude in V/V, which the
+  specs hold to the requirements' limits, in dB for the gain, as their reports
+  record it.
 - `ota_layout.py`: the layout, which `ota_fast` draws too: the rows, and their
   routing as a [routing picture](../../docs/pictures.md) (see
   [Layout](#layout)). `ota_layout_test.py` checks that the picture is kept

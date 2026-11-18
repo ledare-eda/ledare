@@ -34,7 +34,7 @@ bias {
 # The tail's drain is lower than the diode's, so its current is 10 to 15 %
 # less than twice the bias current here.
 tail_ratio: 2
-bias_current { amperes: 10e-6 }
+bias_current { value: 10e-6 unit: "A" }
 # The offset from mismatch, which the spec limits beside the gain and the
 # bandwidth, is the pair's and the load's: both moderate, as an amplifier's
 # whose offset is one of its targets (see README.md, "Matching").

@@ -33,7 +33,7 @@ bias {
   fingers: 2
 }
 tail_ratio: 2
-bias_current { amperes: 10e-6 }
+bias_current { value: 10e-6 unit: "A" }
 # Precise: the offset from mismatch is the target. The load is long so
 # that its part is small, about 6 % of the variance if that part scales
 # with its area (8 x 8 um against 6 x 6 um, above), but a gradient across

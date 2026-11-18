@@ -5,7 +5,7 @@
 # use, so these are the OTA's own.
 
 # The load that the OTA drives, as a follower of half the supply.
-load { farads: 1e-12 }
+load { value: 1e-12 unit: "F" }
 
 # The least gain, and the least unity-gain frequency and phase margin of the
 # follower's own loop, as in use. Their origin isn't recorded: they have
@@ -14,13 +14,13 @@ load { farads: 1e-12 }
 # bench; the loop's unity-gain frequency is 2.4 to 2.9 % below the bench's
 # here. At the worst condition the loop's are 12.52 MHz and 81.6 degrees
 # before layout and 12.39 MHz and 81.1 degrees after.
-min_dc_gain_db: 45.0
-min_unity_gain_frequency { hertz: 10e6 }
-min_phase_margin { degrees: 60.0 }
+min_dc_gain { value: 45.0 unit: "dB" }
+min_unity_gain_frequency { value: 10e6 unit: "Hz" }
+min_phase_margin { value: 60.0 unit: "deg" }
 
-max_offset_3sigma { volts: 10e-3 }
+max_offset_3sigma { value: 10e-3 unit: "V" }
 # Without mismatch: the follower's offset from the OTA's finite gain.
-max_systematic_offset { volts: 5e-3 }
+max_systematic_offset { value: 5e-3 unit: "V" }
 
 # The output range that a use swings the output over, where the open-loop
 # gain is at least half its peak: from at most 0.4 of the supply up to at
@@ -28,8 +28,8 @@ max_systematic_offset { volts: 5e-3 }
 # block was added, as a constant of its spec. The low end is worst at ff
 # and 125 C, 1.140 V before layout and 1.137 V after, 0.35 of the 3.3 V
 # supply, and the high end at ss and 125 C, 2.687 and 2.683 V, 0.81 of it.
-max_output_low_per_supply: 0.4
-min_output_high_per_supply: 0.7
+max_output_low_per_supply { value: 0.4 unit: "1" }
+min_output_high_per_supply { value: 0.7 unit: "1" }
 
 # The supply current that the OTA may draw: its 30 uA (10 uA of bias, and
 # twice that in the tail), within the 10 % by which its tail and bias
@@ -37,13 +37,13 @@ min_output_high_per_supply: 0.7
 # check of the supply current against the parameters' bias says that the
 # tail is a current source; this limit is what the OTA may cost, which
 # sizes that raise the bias would otherwise pass.
-max_supply_current { amperes: 33e-6 }
+max_supply_current { value: 33e-6 unit: "A" }
 
 # No use gives the OTA room: 1.25 times the 430 um^2 (31.46 x 13.68 um)
 # that its cell took when the limit was set, a quarter more, so that a
 # search pays for the area that it adds, and a change of the layout that
 # makes the cell a little larger passes.
-max_area { square_meters: 537.5e-12 }
+max_area { value: 537.5e-12 unit: "m^2" }
 
 # Where the use's chip runs for its lifetime, at which the electromigration
 # check holds the layout's wires and cuts to the PDK's limits. No use states

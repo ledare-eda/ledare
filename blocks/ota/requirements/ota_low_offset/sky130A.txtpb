@@ -19,26 +19,26 @@
 # times the ADC's capacitor array (an 8-bit array of blocks/cdac's unit
 # capacitors is 5.1 pF on sky130A and 14 pF on gf180mcuD). The spec
 # doesn't model the conversions.
-load { farads: 10e-12 }
+load { value: 10e-12 unit: "F" }
 
 # The base OTA's limit: the follower's static error from the finite gain
 # is part of its systematic offset, which the limits below bound.
-min_dc_gain_db: 40.0
+min_dc_gain { value: 40.0 unit: "dB" }
 
 # The base OTA's unity-gain frequency, 10 MHz into 1 pF, at ten times the
 # load, both of the follower's own loop: the sizes for a low offset may not
 # give up the base OTA's transconductance. No conversion sets it, as the
 # spec doesn't model them. The phase margin, of the loop too, is the base
 # OTA's.
-min_unity_gain_frequency { hertz: 1e6 }
-min_phase_margin { degrees: 60.0 }
+min_unity_gain_frequency { value: 1e6 unit: "Hz" }
+min_phase_margin { value: 60.0 unit: "deg" }
 
 # Half an LSB of an 8-bit ADC whose full scale is the reference, 1/512 of
 # it, at 3 sigma: 1.76 mV on sky130A. The offset that each gradient
 # across the die causes may be a tenth of it: at the gradients that every
 # spec assumes (blocks/process.py), 10 mV/mm and 1 %/mm, the limits are
 # 17.6 um (a uV of offset per mV/mm) and 176 uV per %/mm.
-max_offset_3sigma_per_reference: 0.001953125
+max_offset_3sigma_per_reference { value: 0.001953125 unit: "1" }
 
 # Without mismatch, the follower's offset is its error from the OTA's
 # finite gain and the difference between the mirror's diode voltage and
@@ -49,24 +49,24 @@ max_offset_3sigma_per_reference: 0.001953125
 # (10 % either way), corners and temperatures, which gets the other half
 # LSB, 1/512 of the reference, so that the two together are within an
 # LSB. The offset itself is bounded as the base OTA's is.
-max_systematic_drift_per_reference: 0.001953125
-max_systematic_offset { volts: 5e-3 }
+max_systematic_drift_per_reference { value: 0.001953125 unit: "1" }
+max_systematic_offset { value: 5e-3 unit: "V" }
 
 # The output must still amplify 10 % either side of the reference, room
 # for the reference's tolerance and the buffer's offset.
-min_output_range_per_reference: 0.1
+min_output_range_per_reference { value: 0.1 unit: "1" }
 
 # The supply current that the OTA may draw: the base OTA's 30 uA, within
 # the 10 % by which its tail and bias currents vary, so that the offset
 # comes from sizing, not from current.
-max_supply_current { amperes: 33e-6 }
+max_supply_current { value: 33e-6 unit: "A" }
 
 # No use gives the buffer room: the ADC's reference is described, but not
 # where it goes. 1.25 times the 3536 um^2 (85.09 x 41.56 um) that
 # its cell took when the limit was set, a quarter more, so that a search
 # pays for the area that it adds, which a lower offset tends to want, and
 # a change of the layout that makes the cell a little larger passes.
-max_area { square_meters: 4420e-12 }
+max_area { value: 4420e-12 unit: "m^2" }
 
 # Where the use's chip runs for its lifetime, at which the electromigration
 # check holds the layout's wires and cuts to the PDK's limits, and the
