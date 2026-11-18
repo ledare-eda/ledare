@@ -7,7 +7,10 @@ package(default_visibility = ["//blocks:users"])
 proto_library(
     name = "rc_lowpass_proto",
     srcs = ["rc_lowpass.proto"],
-    deps = ["//ledare:units_proto"],
+    deps = [
+        "//ledare:units_proto",
+        "//ledare/quantity:quantity_proto",
+    ],
 )
 
 py_proto_library(

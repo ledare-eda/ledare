@@ -6,40 +6,40 @@
 # whose reason its comment gives (README.md, "Use").
 
 # 5 mA, as on gf180mcuD (README.md, "Sizes").
-load_current { amperes: 5e-3 }
+load_current { value: 5e-3 unit: "A" }
 
 # 4 MHz, a period of 250 ns, as on gf180mcuD.
-switching_frequency { hertz: 4e6 }
+switching_frequency { value: 4e6 unit: "Hz" }
 
 # Half the supply at the output.
 duty_cycle: 0.5
 
 # 5 ns, 2 % of a period at each transition.
-dead_time { seconds: 5e-9 }
+dead_time { value: 5e-9 unit: "s" }
 
 # The output filter, damped by its load as on gf180mcuD: its corner at
 # 0.81 MHz, with a Q of 0.75 into the 180 ohm load; the inductor's ripple
 # 2.4 mA from peak to peak, 48 % of the load's current.
-inductor { henries: 47e-6 }
-output_capacitor { farads: 820e-12 }
+inductor { value: 47e-6 unit: "H" }
+output_capacitor { value: 820e-12 unit: "F" }
 
 # Each switch's drop at the load's current, pin to pin, at most 2 % of the
 # supply.
-max_drop_per_supply: 0.02
+max_drop_per_supply { value: 0.02 unit: "1" }
 
 # MN's body diode clamps lx in the dead times at most 0.72 V below vss
 # before layout and 0.77 V after, worst at -40 C; 1 V, a check that the
 # diode clamps it.
-max_undershoot { volts: 1.0 }
+max_undershoot { value: 1.0 unit: "V" }
 
 # No use gives the stage a budget: 1.25 times the 88.2 pJ that a period
 # lost after layout at the worst condition when the limit was set (71.9 pJ
 # before layout), a quarter more.
-max_energy_per_cycle { joules: 110.2e-12 }
+max_energy_per_cycle { value: 110.2e-12 unit: "J" }
 
 # No use gives the stage room: 1.25 times the 2546 um^2 (104.94 x
 # 24.26 um) that its cell took when the limit was set, a quarter more.
-max_area { square_meters: 3182e-12 }
+max_area { value: 3182e-12 unit: "m^2" }
 
 # A converter's chip at 90 C, the temperature of SKY130's own
 # electromigration limits, at 0.9 to 1.083 of its supply, where SKY130's

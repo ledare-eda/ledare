@@ -6,4 +6,4 @@
 r_length { um: 20 }
 c_width { um: 20 }
 c_length { um: 20 }
-target_cutoff { hertz: 8.6e6 }
+target_cutoff { value: 8.6e6 unit: "Hz" }

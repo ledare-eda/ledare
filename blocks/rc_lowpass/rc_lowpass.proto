@@ -2,6 +2,7 @@ edition = "2023";
 
 package blocks.rc_lowpass;
 
+import "ledare/quantity/quantity.proto";
 import "ledare/units.proto";
 
 message RcLowpassParameters {
@@ -11,7 +12,10 @@ message RcLowpassParameters {
   ledare.Length c_width = 2 [features.field_presence = LEGACY_REQUIRED];
   ledare.Length c_length = 3 [features.field_presence = LEGACY_REQUIRED];
   // The cutoff frequency the dimensions were chosen for.
-  ledare.Frequency target_cutoff = 4 [features.field_presence = LEGACY_REQUIRED];
+  ledare.Quantity target_cutoff = 4 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "Hz"
+  ];
 }
 
 // What a use requires of the filter: the limits of its spec. No use gives
@@ -19,10 +23,19 @@ message RcLowpassParameters {
 message RcLowpassRequirements {
   // The most that the cutoff may differ from `target_cutoff`, as a
   // fraction of it, over corners and temperatures.
-  double max_cutoff_error = 1 [features.field_presence = LEGACY_REQUIRED];
+  ledare.Quantity max_cutoff_error = 1 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "1"
+  ];
   // The most capacitance that its input presents, which what drives it
   // charges every time it moves the input: what the filter costs.
-  ledare.Capacitance max_capacitance = 2 [features.field_presence = LEGACY_REQUIRED];
+  ledare.Quantity max_capacitance = 2 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "F"
+  ];
   // The most area of the cell that the layout generator draws.
-  ledare.Area max_area = 3 [features.field_presence = LEGACY_REQUIRED];
+  ledare.Quantity max_area = 3 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "m^2"
+  ];
 }

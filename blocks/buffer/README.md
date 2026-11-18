@@ -201,7 +201,7 @@ delete it, as a variant's tests aren't tagged manual:
 
 ```starlark
 load("//ledare:ledare.bzl", "ledare_variant")
-ledare_variant(name = "first_stage", block = "//blocks/inverter", requirements = {"gf180mcuD": {"load": {"farads": 15.8e-15}, "max_delay": {"seconds": 112.1e-12}}, "sky130A": {"load": {"farads": 10.9e-15}, "max_delay": {"seconds": 76.0e-12}}})
+ledare_variant(name = "first_stage", block = "//blocks/inverter", requirements = {"gf180mcuD": {"load": {"unit": "F", "value": 15.8e-15}, "max_delay": {"unit": "s", "value": 112.1e-12}}, "sky130A": {"load": {"unit": "F", "value": 10.9e-15}, "max_delay": {"unit": "s", "value": 76.0e-12}}})
 ```
 
 and

@@ -16,6 +16,7 @@ import unittest
 
 from blocks.buffer import buffer_parameters, inverter_x3_parameters
 from blocks.inverter import inverter_parameters
+from ledare.quantity.quantity import value_in
 
 # The SAR ADC's comparator clock period on each process, in seconds, from
 # the test's arguments.
@@ -35,7 +36,7 @@ class RateTest(unittest.TestCase):
                 ),
             ):
                 with self.subTest(target=target, pdk=pdk):
-                    hertz = requirements.rate.hertz
+                    hertz = value_in(requirements.rate, "Hz")
                     self.assertTrue(
                         math.isclose(hertz * period, 1, rel_tol=1e-12),
                         f"{target} on {pdk} cycles at {hertz:g} Hz, not at the SAR "

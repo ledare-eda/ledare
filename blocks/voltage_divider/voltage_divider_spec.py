@@ -16,7 +16,7 @@ from blocks.voltage_divider.voltage_divider_pb2 import (
     VoltageDividerRequirements,
 )
 from ledare import units
-from ledare.quantity import quantity
+from ledare.quantity.quantity import Quantity, value_in
 from ledare.schematic.schematic import Block
 from ledare.spec.conditions import Condition, corners, temperatures
 from ledare.spec.spec import (
@@ -59,8 +59,9 @@ class VoltageDividerSpec(
     def test_ratio(self, condition: Condition, measured: DividerMeasurement) -> None:
         p = self.parameters
         target = p.bottom_units / (p.top_units + p.bottom_units)
-        expect(measured.ratio, "ratio").within_relative(
-            target, self.requirements.max_ratio_error
+        expect(Quantity(value=measured.ratio, unit="1"), "ratio").within_relative(
+            Quantity(value=target, unit="1"),
+            value_in(self.requirements.max_ratio_error, "1"),
         )
 
     @spec(measured=MonteCarlo((_bench, VoltageDividerBench.measure.call()), _SAMPLES))
@@ -74,7 +75,7 @@ class VoltageDividerSpec(
         (`RESISTOR_SIZE`), which the sign-off table rates by it."""
         p = self.parameters
         target = p.bottom_units / (p.top_units + p.bottom_units)
-        ratios = [sample.ratio for sample in measured]
+        ratios = [Quantity(value=sample.ratio, unit="1") for sample in measured]
         expect(3 * sigma(ratios) / target, "ratio_3sigma", holds=RESISTOR_SIZE).at_most(
             self.requirements.max_ratio_3sigma
         )
@@ -85,8 +86,8 @@ class VoltageDividerSpec(
     )
     def test_current(self, condition: Condition, measured: DividerMeasurement) -> None:
         """The current that the divider draws from its input, the supply."""
-        expect(measured.current, "current_budget", "A").at_most(
-            self.requirements.max_current.amperes
+        expect(Quantity(value=measured.current, unit="A"), "current_budget").at_most(
+            self.requirements.max_current
         )
 
     @spec(measured=(_bench, VoltageDividerBench.measure.call()))
@@ -100,16 +101,16 @@ class VoltageDividerSpec(
         resistor = self.pdk.resistor_class("poly_high").descriptor
         width = resistor.fixed_width_nm or resistor.min_width_nm
         squares = units.length_nm(p.unit_length) / width
-        sheet = quantity.value_in(resistor.sheet_resistance, "ohm")
-        unit = sheet * squares + quantity.value_in(resistor.end_resistance, "ohm")
+        sheet = value_in(resistor.sheet_resistance, "ohm")
+        unit = sheet * squares + value_in(resistor.end_resistance, "ohm")
         estimate = unit * (p.top_units + p.bottom_units)
-        expect(measured.total_resistance, "total_resistance", "ohm").within_relative(
-            estimate, 0.1
+        resistance = Quantity(value=measured.total_resistance, unit="ohm")
+        expect(resistance, "total_resistance").within_relative(
+            Quantity(value=estimate, unit="ohm"), 0.1
         )
 
     @spec()
     def test_area(self, condition: Condition) -> None:
         """The area of the layout that the layout generator draws."""
-        expect(self.layout_size().area, "area", "m^2").at_most(
-            self.requirements.max_area.square_meters
-        )
+        area = Quantity(value=self.layout_size().area, unit="m^2")
+        expect(area, "area").at_most(self.requirements.max_area)

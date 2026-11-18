@@ -24,7 +24,7 @@
 # this stage's input there is the first stage's slower edge: such a share
 # would pass this stage where the buffer fails (decisions/specs.md, "A
 # delay limit that no use gives ...").
-max_delay { seconds: 193e-12 }
+max_delay { value: 193e-12 unit: "s" }
 
 # A cycle's energy, in units of the load's C V^2: the inverter's budget,
 # the load's and as much again for the stage's own, its drains'
@@ -35,10 +35,10 @@ max_delay { seconds: 193e-12 }
 # costs"), as its own capacitance is more than that load; at the
 # buffer's 100 fF, a fanout of 6.3 (the buffer's README, "What it
 # costs"), its own is a small part.
-max_energy_per_load_cv2: 2.0
+max_energy_per_load_cv2 { value: 2.0 unit: "1" }
 
 # No use gives the stage room, as none gives the buffer: 1.25 times the
 # 46.3 um^2 (3.42 x 13.525 um) that its cell took when the limit was set,
 # a quarter more, as for the inverter. With the inverter's 38.25 um^2 for
 # the first stage, the stages' limits are within the buffer's 167.5 um^2.
-max_area { square_meters: 57.875e-12 }
+max_area { value: 57.875e-12 unit: "m^2" }
