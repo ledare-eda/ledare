@@ -28,6 +28,7 @@ from blocks.mirror_bank.mirror_bank_pb2 import (
     MirrorBankParameters,
     MirrorBankRequirements,
 )
+from ledare.quantity.quantity import Quantity, value_in
 from ledare.schematic.schematic import Block
 from ledare.spec.bench import BenchUse, use
 from ledare.spec.conditions import Condition, corners, pvt, sweep, temperatures
@@ -131,7 +132,7 @@ class MirrorBankSpec(
         )
 
     def _output_step_bench(self, condition: Condition) -> BenchUse[MirrorBankBench]:
-        direction = condition["step_direction"]
+        direction = value_in(condition["step_direction"], "1")
         level = self._nominal_output(condition)
         return use(
             self._bench(condition),
@@ -145,7 +146,14 @@ class MirrorBankSpec(
             ),
         )
 
-    @spec(sweep("step_direction", -1, 1), response=_output_step_bench)
+    @spec(
+        sweep(
+            "step_direction",
+            Quantity(value=-1, unit="1"),
+            Quantity(value=1, unit="1"),
+        ),
+        response=_output_step_bench,
+    )
     def test_output_step(self, condition: Condition, response: OutputStep) -> None:
         """A 1 V step on outd in 1 ns, either way about the outputs' nominal
         voltage, with the other outputs held there, at tt and 27 C. The kick on

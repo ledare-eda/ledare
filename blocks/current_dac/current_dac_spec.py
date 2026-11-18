@@ -25,6 +25,7 @@ from blocks.current_dac.current_dac_pb2 import (
     CurrentDacParameters,
     CurrentDacRequirements,
 )
+from ledare.quantity.quantity import Quantity, value_in
 from ledare.schematic.schematic import Block
 from ledare.spec.bench import BenchUse, use
 from ledare.spec.conditions import Condition, pvt, sweep
@@ -139,7 +140,9 @@ class CurrentDacSpec(
     def _output_case(self, condition: Condition) -> tuple[float, float, float]:
         """The voltages at which test_transfer's case holds outp and outn,
         and the resistance through which it holds them, 0 for a clamp."""
-        positive, negative, loaded = _OUTPUT_CASES[int(condition["output_case"])]
+        positive, negative, loaded = _OUTPUT_CASES[
+            int(value_in(condition["output_case"], "1"))
+        ]
         levels = self._levels(condition)
         resistance = self.requirements.receiver_resistance.ohms if loaded else 0.0
         return levels[positive], levels[negative], resistance
@@ -156,7 +159,11 @@ class CurrentDacSpec(
         )
 
     @spec(
-        pvt * sweep("output_case", *range(len(_OUTPUT_CASES))),
+        pvt
+        * sweep(
+            "output_case",
+            *(Quantity(value=k, unit="1") for k in range(len(_OUTPUT_CASES))),
+        ),
         curve=_transfer_bench,
     )
     def test_transfer(self, condition: Condition, curve: TransferCurve) -> None:
@@ -240,7 +247,7 @@ class CurrentDacSpec(
         ).at_most(factor)
 
     def _code_transition_bench(self, condition: Condition) -> BenchUse[CurrentDacBench]:
-        before, after = _TRANSITIONS[int(condition["transition"])]
+        before, after = _TRANSITIONS[int(value_in(condition["transition"], "1"))]
         required = self.requirements
         return use(
             self._bench(condition),
@@ -256,7 +263,11 @@ class CurrentDacSpec(
         )
 
     @spec(
-        pvt * sweep("transition", *range(len(_TRANSITIONS))),
+        pvt
+        * sweep(
+            "transition",
+            *(Quantity(value=k, unit="1") for k in range(len(_TRANSITIONS))),
+        ),
         response=_code_transition_bench,
     )
     def test_code_transition(

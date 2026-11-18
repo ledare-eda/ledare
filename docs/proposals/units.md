@@ -10,7 +10,10 @@ loader's checks run wherever parameters and requirements are read or merged, an
 aspect holds every `Quantity` field to its dimension, `ledare.Lifetime`'s
 temperature and the quantities of Ledare's fixtures are ported, and so are the
 PDK's figures, which their compile checks (decisions/pdks_and_tools.md, "A
-PDK's figures are quantities, ..."). It replaces the messages of
+PDK's figures are quantities, ..."). A report's conditions record their
+temperature, supply and swept dimensions as quantities, which `sweep` takes, and
+print them with their units (decisions/specs.md, "A report's condition records
+its temperature, ..."). It replaces the messages of
 `ledare/units.proto`, one for each quantity, which the OTA's measurements
 return since !641, and `expect`'s numbers with unit strings.
 

@@ -410,16 +410,21 @@ class InverterSpec(
   resistance's letter first, each moving both together, as SKY130's library
   pairs them: "hl" raises the resistances and lowers the capacitances),
   `temperatures(...)`, `supplies(...)` (fractions of the nominal supply),
-  `sweep(name, ...)` (read as `condition[name]`) and `monte_carlo(n)`. A
-  dimension that a test doesn't name takes its nominal value: the typical
-  corners, 27 °C and the nominal supply; so a test whose figure a resistor or a
-  capacitor moves names the passive corners that it measures at. A supply above
-  the highest that the PDK's voltage figures allow the core devices is simulated
-  at that: `pvt`'s and `supplies(1.1)`'s 1.1 of nominal at 1.95 V, 1.083 of it,
-  on sky130A, where its models are valid, and at 3.63 V, 1.1, on gf180mcuD; the
-  spec's report and its table say so
-  ([decisions/specs.md](decisions/specs.md#expectations)). A use's supplies
-  (`lifetime`, above) aren't capped: the voltage test holds them to the figures.
+  `sweep(name, ...)` of quantities of one dimension, a current in A, a fraction
+  of the supply or an index in `1`
+  (`sweep("iin", Quantity(value=5e-06, unit="A"), Quantity(value=2e-05, unit="A"))`),
+  which a test reads as a quantity in the unit that it names,
+  `value_in(condition["iin"], "A")`, and a report records and prints in the
+  sweep's, `iin=2e-05 A`, and `monte_carlo(n)`. A dimension that a test doesn't
+  name takes its nominal value: the typical corners, 27 °C and the nominal
+  supply; so a test whose figure a resistor or a capacitor moves names the
+  passive corners that it measures at. A supply above the highest that the PDK's
+  voltage figures allow the core devices is simulated at that: `pvt`'s and
+  `supplies(1.1)`'s 1.1 of nominal at 1.95 V, 1.083 of it, on sky130A, where its
+  models are valid, and at 3.63 V, 1.1, on gf180mcuD; the spec's report and its
+  table say so ([decisions/specs.md](decisions/specs.md#expectations)). A use's
+  supplies (`lifetime`, above) aren't capped: the voltage test holds them to the
+  figures.
 
 - `expect(value, label, unit)` followed by `at_least`, `at_most`, `between`,
   `within` or `within_relative`; `expect_true(...)` for functional checks. A

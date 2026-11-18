@@ -4801,14 +4801,18 @@ class SpecHeldTest(unittest.TestCase):
         extracted.errors.add(
             test="test_spread",
             condition=measurement_pb2.Condition(
-                corner="tt", temperature_c=27, supply=1.8
+                corner="tt",
+                temperature=Quantity(value=27, unit="degC"),
+                vdd=Quantity(value=1.8, unit="V"),
             ),
             message="the samples don't spread",
         )
         extracted.errors.add(
             test="test_drop",
             condition=measurement_pb2.Condition(
-                corner="ss", temperature_c=125, supply=1.62
+                corner="ss",
+                temperature=Quantity(value=125, unit="degC"),
+                vdd=Quantity(value=1.62, unit="V"),
             ),
             message="no operating point",
         )

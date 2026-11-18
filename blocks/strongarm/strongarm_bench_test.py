@@ -365,7 +365,7 @@ class DecisionBracketTest(unittest.TestCase):
 
     def test_spec_uses_both_endpoints_and_reports_lost_precision(self) -> None:
         spec, condition = _spec("gf180mcuD")
-        condition = replace(condition, values=(("common_mode", 0.5),))
+        condition = replace(condition, values=(("common_mode", 0.5, "1"),))
         cases = [
             (OffsetBracket(1.35e-3, 1.45e-3), []),
             # Midpoint 1.45 mV is inside 1.5 mV, but the bracket is not.

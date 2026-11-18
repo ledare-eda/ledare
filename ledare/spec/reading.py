@@ -100,14 +100,23 @@ def describe_limit(limit: measurement_pb2.Limit) -> str:
 
 
 def describe_condition(condition: measurement_pb2.Condition) -> str:
-    """A condition as a report records it: "ss, 125 °C, vdd 1.62 V, vcm=0.9",
-    with its passive corner where it isn't the typical one ("ss, passives
-    hl, ..."), and its Monte Carlo sample's number, if any."""
+    """A condition as a report records it: "ss, 125 °C, vdd 1.62 V,
+    iin=2e-05 A", its block-specific dimensions each in the unit that the
+    report records, no unit of a number's, `1` ("vcm=0.5"), with its
+    passive corner where it isn't the typical one ("ss, passives hl, ..."),
+    and its Monte Carlo sample's number, if any. As a spec's condition
+    prints (`conditions.Condition.describe`)."""
     parts = [condition.corner]
     if condition.passive_corner:
         parts.append(f"passives {condition.passive_corner}")
-    parts += [f"{condition.temperature_c:g} °C", f"vdd {condition.supply:.4g} V"]
-    parts += [f"{value.name}={value.value:g}" for value in condition.values]
+    temperature = quantity.value_in(condition.temperature, "degC")
+    vdd = quantity.value_in(condition.vdd, "V")
+    parts += [f"{temperature:g} °C", f"vdd {vdd:.4g} V"]
+    parts += [
+        f"{swept.name}="
+        + prefixes.joined(f"{swept.quantity.value:g}", swept.quantity.unit)
+        for swept in condition.swept
+    ]
     if condition.sample:
         parts.append(f"sample {condition.sample}")
     return ", ".join(parts)

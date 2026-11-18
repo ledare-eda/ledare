@@ -377,13 +377,16 @@ In the output directory:
   legend says in a sentence each; the record's `declined_estimates` and
   `estimate_overrides` are the sweep file's. To see why a variant fails, look
   for its measurements with `passed: false`, or render a point with
-  `//ledare/spec:datasheet -- --sweep-variant <name> report.txtpb`. Use
-  `--output` to write a generated table, and `--check` to check it against those
-  reports (see [Qualification tables](writing_a_block.md#qualification-tables),
-  which says how a block renders its own spec checks' table). `error` says why a
-  variant couldn't be checked (e.g. invalid parameters, or an exception in the
-  layout generator). `undeclared` lists the cells that the variant places that
-  no target declares (see [Children](#children)).
+  `//ledare/spec:datasheet -- --sweep-variant <name> report.txtpb`. A report
+  that a sweep wrote before its conditions recorded quantities (`temperature`,
+  `vdd`, `swept`) doesn't parse: render it with the revision that wrote it, or
+  sweep again. Use `--output` to write a generated table, and `--check` to check
+  it against those reports (see
+  [Qualification tables](writing_a_block.md#qualification-tables), which says
+  how a block renders its own spec checks' table). `error` says why a variant
+  couldn't be checked (e.g. invalid parameters, or an exception in the layout
+  generator). `undeclared` lists the cells that the variant places that no
+  target declares (see [Children](#children)).
 - `<variant>/parameters.txtpb`: the variant's complete parameters, ready to copy
   into the block's parameter file.
 - `<variant>/layout.gds`: its layout, e.g. to look at in KLayout.

@@ -21,6 +21,7 @@ from blocks.double_tail.double_tail_pb2 import (
     DoubleTailRequirements,
 )
 from ledare import units
+from ledare.quantity.quantity import Quantity, value_in
 from ledare.spec.bench import BenchUse, use
 from ledare.spec.conditions import (
     Condition,
@@ -53,6 +54,8 @@ _RESET_FRACTION = 0.05
 # The input range, as fractions of the supply, the StrongARM's: the decision
 # tests' common modes, and the activities' (see `_activity`).
 _INPUT_RANGE = (0.5, 0.8)
+# The same, as the tests' sweep states them: fractions, in `1`.
+_COMMON_MODES = tuple(Quantity(value=v, unit="1") for v in _INPUT_RANGE)
 
 # The large input of the activities that steer the input stage, as a
 # fraction of the supply (`_large_activity`): the most that the supply
@@ -70,7 +73,7 @@ _DECISION_CONDITIONS = (
     corners()
     * temperatures(-40, 125)
     * supplies(0.9, 1.0, 1.1)
-    * sweep("common_mode", *_INPUT_RANGE)
+    * sweep("common_mode", *_COMMON_MODES)
 )
 
 # The Monte Carlo samples of test_offset. On sky130A the 3-sigma offset is
@@ -156,7 +159,7 @@ class DoubleTailSpec(
         return [sign * smallest for sign in signs]
 
     def _decisions_bench(self, condition: Condition) -> BenchUse[DoubleTailBench]:
-        common_mode = condition["common_mode"] * condition.vdd
+        common_mode = value_in(condition["common_mode"], "1") * condition.vdd
         sequence = self._inputs(1, -1, -1, 1, 1)
         return use(
             self._bench(condition), DoubleTailBench.cycles.call(sequence, common_mode)
@@ -285,7 +288,7 @@ class DoubleTailSpec(
 
     def _late_clkb_bench(self, condition: Condition) -> BenchUse[DoubleTailBench]:
         required = self.requirements
-        common_mode = condition["common_mode"] * condition.vdd
+        common_mode = value_in(condition["common_mode"], "1") * condition.vdd
         delay = required.clkb_delay_period_fraction * required.clock_period.seconds
         sequence = self._inputs(1, -1, 1, -1)
         return use(
@@ -307,13 +310,13 @@ class DoubleTailSpec(
     def _systematic_offset_bench(
         self, condition: Condition
     ) -> BenchUse[DoubleTailBench]:
-        common_mode = condition["common_mode"] * condition.vdd
+        common_mode = value_in(condition["common_mode"], "1") * condition.vdd
         return use(
             self._bench(condition),
             DoubleTailBench.offset.call(common_mode, span=0.006, steps=60),
         )
 
-    @spec(sweep("common_mode", *_INPUT_RANGE), offset=_systematic_offset_bench)
+    @spec(sweep("common_mode", *_COMMON_MODES), offset=_systematic_offset_bench)
     def test_systematic_offset(self, condition: Condition, offset: float) -> None:
         """Without mismatch, the offset that the layout's asymmetry gives
         (the schematic is symmetric)."""

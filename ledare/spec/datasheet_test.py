@@ -12,6 +12,7 @@ from unittest import mock
 
 from google.protobuf import text_format
 
+from ledare.quantity.quantity import Quantity
 from ledare.spec import datasheet, measurement_pb2, reading, spec_report_pb2
 from ledare.sweep import sweep_pb2
 
@@ -331,7 +332,9 @@ class DatasheetTest(unittest.TestCase):
         report.errors.add(
             test="test_delay",
             condition=measurement_pb2.Condition(
-                corner="ss", temperature_c=125, supply=1.62
+                corner="ss",
+                temperature=Quantity(value=125, unit="degC"),
+                vdd=Quantity(value=1.62, unit="V"),
             ),
             message="made no expectations",
         )
