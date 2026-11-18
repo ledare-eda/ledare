@@ -10,7 +10,7 @@
 # After a change to what layout code draws, update every golden
 # file with
 #   bazel run //ledare/layout:golden_update
-# See "Changing what layout code draws" in ledare/docs/layout.md.
+# See "Changing what layout code draws" in docs/layout.md.
 
 entries { name: "gf180mcuD input fingers+1" error: "LayoutError: the preamplifier\'s picture is drawn for 8 fingers of each input transistor, two a place of the quad; the parameters give 9" }
 entries { name: "gf180mcuD input fingers*2" error: "LayoutError: the preamplifier\'s picture is drawn for 8 fingers of each input transistor, two a place of the quad; the parameters give 16" }

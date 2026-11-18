@@ -119,11 +119,11 @@ _RATE = {
 # demos of the framework, the inverter alone states 125 C, where Ledare's
 # rough estimate of the limits holds it, and its first stage, the
 # inverter's use, runs no cooler than the buffer
-# (ledare/docs/proposals/done/estimates.md, decision 9); and the
+# (docs/proposals/done/estimates.md, decision 9); and the
 # supply's tolerance in `pvt`, 0.9 to 1.1 of the nominal, on sky130A up to
 # 1.083 of it, 1.95 / 1.8, beyond which SKY130's models of its 1.8 V
 # devices aren't valid, which the voltage check holds them to
-# (ledare/docs/proposals/done/signoff.md, decision 3;
+# (docs/proposals/done/signoff.md, decision 3;
 # done/electromigration.md, "The temperature and the supplies").
 _LIFETIME = {
     "gf180mcuD": {
@@ -211,7 +211,7 @@ _UNBUTTED = {
 # stays the inverter's. On sky130A it sets the well tap between the rows
 # too, which the inverter exposes as well: its PMOS, 6.3 um wide, is
 # 6.575 um from its one tap row at its furthest, beyond sky130A's 6 um
-# (ledare/docs/proposals/done/signoff.md, decision 4), and 3.715 um with a
+# (docs/proposals/done/signoff.md, decision 4), and 3.715 um with a
 # tap on each side. gf180mcuD's 15 um holds it at 7.98 um without
 # (decisions/blocks.md, "The inverter draws a well tap between its rows
 # where its parameters ask, ...").

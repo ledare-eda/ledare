@@ -4,7 +4,7 @@ bench drives it from copies of the gate that the input drives, in a chain
 (`logic_driver`), the first taking the bench's ideal edge and the last
 driving the input (`drive`), so that the block sees the edge of a gate that
 gates drive (decisions/specs.md, "A logic block's activity drives its input
-from gates, ..."; ledare/docs/proposals/done/signoff.md, step 7).
+from gates, ..."; docs/proposals/done/signoff.md, step 7).
 
 An ideal source holds its node at the rails, where a gate's output is kicked
 past them through the overlap of its own transistors' gates, and the gate

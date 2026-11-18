@@ -10,6 +10,6 @@
 # After a change to what layout code draws, update every golden
 # file with
 #   bazel run //ledare/layout:golden_update
-# See "Changing what layout code draws" in ledare/docs/layout.md.
+# See "Changing what layout code draws" in docs/layout.md.
 
 entries { name: "gf180mcuD" drawn { sha256: "437768061f39fe99cba30fdbc5c2ee317a77e7b8d9ebce3b018dad693c29e9a4" shapes: 95 pins: 3 cells: 1 bbox { x0: -1.17 y0: -1.13 x1: 1.61 y1: 2.97 } description_sha256: "f2cefbf52031e92009fdfc7e841d67c9a29c20ff00d5f55d8837d9935d934e06" pins_sha256: "d86f5c10760596d59ce37d3f3eb5bdbaf9fa990073efdf42668b50fc0f6e9f3e" shapes_sha256: "8548403b9759d3d88d13a056a9c2f3c67e39c8a4d387083333d3560122147873" other_sha256: "b99e3b6f194cb030cd1aa9b7b55a93452b493a3df74ee8393fed05f03a27526f" } }

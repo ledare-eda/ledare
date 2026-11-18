@@ -8,7 +8,7 @@ letter in the header, a line by its name in the margin, which a row's first
 line takes from its row. A column or a line without a name is named after the nearest
 named one before it, left or above, and how far it is from that one
 (``N+3``, ``pmos+1``); with none before it, by its number, as the parser's
-messages count (``C29``, ``L3``). See ledare/docs/pictures.md, "How
+messages count (``C29``, ``L3``). See docs/pictures.md, "How
 elements are named".
 """
 

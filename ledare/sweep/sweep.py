@@ -1,7 +1,7 @@
 """Sweeps: checks variants of a block's parameters against its spec, through
 layout and post-layout simulation. The command line of `ledare_block`'s
 `name_sweep` targets, whose main module, main.py, holds BLAS and OpenMP to
-one thread before it imports this one; see ledare/docs/sweeps.md.
+one thread before it imports this one; see docs/sweeps.md.
 
     bazel run //blocks/strongarm:strongarm_sweep -- my_sweep.txtpb
 

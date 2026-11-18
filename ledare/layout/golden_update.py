@@ -4,7 +4,7 @@ patterns it is given, tagged "layout_golden" with `bazel query`, builds
 them all at once, and runs each
 with `bazel run <test> -- --update`, which writes its golden file into the
 source tree (see "Changing what layout code draws" in
-ledare/docs/layout.md). `bazel run` refuses a sharded test, and an
+docs/layout.md). `bazel run` refuses a sharded test, and an
 update needs every entry, so both commands run with
 --test_sharding_strategy=disabled.
 

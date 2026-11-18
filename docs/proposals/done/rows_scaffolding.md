@@ -1635,7 +1635,7 @@ each of 4 and 5 after its option.
 
 ## Step 6 as built
 
-[`resistor_preamp`](../../../../blocks/resistor_preamp) implements the SKY130
+[`resistor_preamp`](../../../blocks/resistor_preamp) implements the SKY130
 resistor-load circuit. An input-pair replica biases its tail at the low input
 common mode; two longer parallel strips per load reduce hot-corner resistor
 mismatch. It retains the existing preamp's SKY130 gain, bandwidth, load,

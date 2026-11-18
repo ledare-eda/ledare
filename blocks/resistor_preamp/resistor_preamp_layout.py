@@ -59,7 +59,7 @@ the bottom edge.
 
 The picture labels each drain of the quad on its own, as no collector
 takes one side of a row's bundle (gap 20 of
-ledare/docs/proposals/routing_pictures.md), and stands the tail's
+docs/proposals/routing_pictures.md), and stands the tail's
 columns within the replica's row, as within the quad's, landing on the
 tail rows' tracks, so that the replica, which its matched straps widen
 on sky130A (TCONOVLP), may reach past them, where the narrower tail rows

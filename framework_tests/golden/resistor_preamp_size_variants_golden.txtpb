@@ -10,7 +10,7 @@
 # After a change to what layout code draws, update every golden
 # file with
 #   bazel run //ledare/layout:golden_update
-# See "Changing what layout code draws" in ledare/docs/layout.md.
+# See "Changing what layout code draws" in docs/layout.md.
 
 entries { name: "sky130A input fingers+1" error: "ValueError: replica bias requires input fingers divisible by positive tail_ratio" }
 entries { name: "sky130A input fingers*2" error: "LayoutError: the resistor-load preamplifier\'s picture is drawn for the parameter file\'s tail ratio and finger counts, labelling the quad\'s drains place by place, and for two strips a load or more: each input transistor has 32 fingers, the picture 16; each replica transistor (M6, M7) has 4 fingers, the picture 2" }

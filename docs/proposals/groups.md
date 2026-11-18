@@ -247,7 +247,7 @@ The implementation sequence for 4 and 5 is:
    retain a useful experiment when it does not. GF180 adopts the 25.7% smaller
    candidate; SKY130 retains the single stack. Reproducible sweeps and
    measurements are in the
-   [Miller README](../../../blocks/miller_ota/README.md#complete-composition-at-fixed-device-sizes).
+   [Miller README](../../blocks/miller_ota/README.md#complete-composition-at-fixed-device-sizes).
    This supplies a real baseline for well sharing.
 5. **Shared-well construction.** Exercise the rectangular band on unequal
    inverters and Miller before adopting it. Keep local taps initially. Publish
@@ -977,10 +977,9 @@ cases; the API need not add a special routing or packing rule for every block.
 
 ### DAC requirements for steps 6 to 8
 
-The
-[DAC's layout findings](../../../blocks/current_dac/README.md#layout-findings)
-and [independent channel test](../../../blocks/current_dac/current_dac_test.py)
-add these implementation and test requirements to the remaining steps:
+The [DAC's layout findings](../../blocks/current_dac/README.md#layout-findings)
+and [independent channel test](../../blocks/current_dac/current_dac_test.py) add
+these implementation and test requirements to the remaining steps:
 
 - **Step 6, claims from channels.** Count every member's actual channels against
   its schematic fingers times multiplier, retaining the weighted ratios; the

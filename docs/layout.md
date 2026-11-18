@@ -459,7 +459,7 @@ child checks). A layout drawn from parameters that set it must pass them to
 them refuses them rather than ignoring them. A block's parameter files state the
 places that the parent it is drawn for needs, as the StrongARM's do for the SAR
 ADC's DAC under it
-([blocks/strongarm](../../blocks/strongarm/README.md#standing-on-the-dac)); an
+([blocks/strongarm](../blocks/strongarm/README.md#standing-on-the-dac)); an
 arrangement for another consumer is a variant of the block (decisions.md, "A
 block at other sizes, or for another use, is a variant of it"), which may state
 what differs from its block's parameters in `parameters` (see
@@ -736,8 +736,8 @@ cell's metal and pads its cuts where room allows: see
 
 For arrays of passives, `layout.capacitor_unit(name)` draws one of a MIM
 capacitor's multipliers on a bottom plate of its own, to place one by one (see
-[blocks/cdac](../../blocks/cdac)); a block without transistors ties its
-substrate to a net with `layout.substrate_tap`.
+[blocks/cdac](../blocks/cdac)); a block without transistors ties its substrate
+to a net with `layout.substrate_tap`.
 
 ### Fill
 
@@ -828,9 +828,9 @@ own fill is below its least on most of today's blocks.
 
 The marks need Magic's tech files patched too, as the repository's are, for its
 LVS and extraction of a delivered block:
-[sky130_magic_waffle_drop_import.patch](../../tools/pdk/sky130_magic_waffle_drop_import.patch)
+[sky130_magic_waffle_drop_import.patch](../tools/pdk/sky130_magic_waffle_drop_import.patch)
 and
-[gf180mcu_magic_blockage_import.patch](../../tools/pdk/gf180mcu_magic_blockage_import.patch)
+[gf180mcu_magic_blockage_import.patch](../tools/pdk/gf180mcu_magic_blockage_import.patch)
 read them onto Magic's fill-block plane. A stock Magic reads them as
 obstructions of the planes that devices and wires are on: on SKY130 the
 diffusion and poly waffle drops overwrite the devices under them, and on
@@ -1652,7 +1652,7 @@ After a change to what is drawn, or to a block's parameters (such as adopting a
 sweep's variant), update every golden file and commit them with the change, so
 that its diff shows which layouts changed. Where an entry's `bbox` changes, so
 does the size that the block's README gives, and its area in the table of
-[blocks/README.md](../../blocks/README.md#area-and-power): update them too, as
+[blocks/README.md](../blocks/README.md#area-and-power): update them too, as
 nothing checks them (the block's spec checks the cell against its area limit,
 which stays where it was set). The capacitor array's width is also the column of
 the comparators and the preamplifier above it (`column_width` of `SAR_ADC` in

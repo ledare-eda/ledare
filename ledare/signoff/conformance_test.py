@@ -1,5 +1,5 @@
 """Whether a PDK's answers to what sign-off checks catch what they claim to
-(ledare/docs/proposals/done/signoff.md, "Conformance").
+(docs/proposals/done/signoff.md, "Conformance").
 
 A descriptor answers each hazard of its catalogue (`Signoff` in
 ledare/pdk/signoff.proto) by one of its decks and the rules of it that

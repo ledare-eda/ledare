@@ -53,7 +53,7 @@ spacing or a ratio, which a change made without knowing the block can't
 tell apart. A test given changes for such parameters fails, as it would
 pin nothing. Which changes framework_tests draws, and why, is in "The
 picture layouts' size variants are Ledare's tests, of three changes" in
-ledare/docs/decisions/layout_library.md.
+docs/decisions/layout_library.md.
 
 The test also recognises the MOSFET fingers in each layout it draws or
 reads (see fingers.py), the cells of the blocks it places included, and

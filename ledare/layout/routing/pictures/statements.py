@@ -12,7 +12,7 @@ metal off them, which the lowering holds (the routing IR's
 ``SameMetal``); and ``allow_unrelated_conductors(*members, why=...)``,
 other nets' conductors allowed over the gates of a matched group that asks
 for none, which the lowering then doesn't keep off them. See
-ledare/docs/pictures.md, "Techniques".
+docs/pictures.md, "Techniques".
 """
 
 from __future__ import annotations

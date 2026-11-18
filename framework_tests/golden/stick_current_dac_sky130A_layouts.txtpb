@@ -10,7 +10,7 @@
 # After a change to what layout code draws, update every golden
 # file with
 #   bazel run //ledare/layout:golden_update
-# See "Changing what layout code draws" in ledare/docs/layout.md.
+# See "Changing what layout code draws" in docs/layout.md.
 
 entries {
   name: "current_dac sky130A"

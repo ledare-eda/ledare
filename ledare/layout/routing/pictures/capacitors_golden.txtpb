@@ -10,7 +10,7 @@
 # After a change to what layout code draws, update every golden
 # file with
 #   bazel run //ledare/layout:golden_update
-# See "Changing what layout code draws" in ledare/docs/layout.md.
+# See "Changing what layout code draws" in docs/layout.md.
 
 entries { name: "gf180mcuD over" drawn { sha256: "4727fdda0b879b7d1b2611f9ff3142b4c8bec9d0311d2e25b680f4fdb02410b1" shapes: 221 pins: 3 cells: 1 bbox { x0: -5.67 y0: -1.83 x1: 4.505 y1: 12.41 } description_sha256: "89bdb1742850501e5793f417348deabe91607a682438612dc5c5e4a79f088570" pins_sha256: "782feb0b5f5d7b9e0eabfe7b46420ccb856d27c3aa85be67ba2aa76358ec75a3" shapes_sha256: "566d31ab0d84b94c250b7ca3f9341bae24b1c29adfb6e8d0533bb9e0045e9606" other_sha256: "7ea3e7e66a06538fcb4a9b405deeb0060daa596998a02ba572af488547250cc4" } }
 entries { name: "gf180mcuD among" drawn { sha256: "f8088ff03ae20220585b8aded8b01760308ab39859ea0886ace93380fc7ded81" shapes: 306 pins: 5 cells: 1 bbox { x0: -5.9 y0: -0.16 x1: 5.44 y1: 14.75 } description_sha256: "f7c3dce16f6120bfb4446b617d9a29fff38f0610b6ff2aa0ce4afb1feda2160b" completed: 6 completed_sha256: "4978b5fe55ac90c20b82d8811693c1a16b129a5be17ac5f8bdfb20ea5817976d" pins_sha256: "e24b0d7df6ae03389f693eb0b8009078b519c08ab49b79fd8e26de1ee1154360" shapes_sha256: "79d7abb8dfd882aabef41c249e2e7017c5cdd234c4cb23df8a5d5dcde14ce339" other_sha256: "d163dd512953db812f66bcfb7710527d5d479c52ca12e0f2f5c55142674eef11" } }

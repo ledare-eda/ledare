@@ -272,12 +272,12 @@ visibility(USERS)
 # limits (its standard cells' tech LEF; ledare/pdk/sky130A.txtpb), as of
 # the sky130A blocks, which are demos of the framework, the inverter alone
 # states 125 C, where Ledare's rough estimate of the limits holds it
-# (ledare/docs/proposals/done/estimates.md, decision 9); and the
+# (docs/proposals/done/estimates.md, decision 9); and the
 # supply's tolerance in `pvt` (ledare/spec/conditions.py), 0.9 to 1.1
 # of the nominal, at which the stage's amplifiers' and the preamplifiers'
 # specs check that they work, on sky130A up to 1.083 of it, 1.95 / 1.8,
 # beyond which SKY130's models of its 1.8 V devices aren't valid
-# (ledare/docs/proposals/done/signoff.md, decision 3;
+# (docs/proposals/done/signoff.md, decision 3;
 # done/electromigration.md, "The temperature and the supplies").
 SAR_ADC = {
     "gf180mcuD": {

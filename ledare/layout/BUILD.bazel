@@ -1033,7 +1033,7 @@ py_test(
 # of a layout that is hashed, and the tests' driver (golden.py); the main
 # module of blocks' `<block>_layout_golden` tests (block_golden.py); and a
 # tool that updates every golden file at once. See "Changing what layout
-# code draws" in ledare/docs/layout.md.
+# code draws" in docs/layout.md.
 proto_library(
     name = "golden_proto",
     srcs = ["golden.proto"],

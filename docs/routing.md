@@ -213,67 +213,65 @@ d.order("output_channel", "bottom_to_top", [ground_bound, output.spine, device_b
 # layout.apply(drawn.routed)
 ```
 
-The [current-mirror block](../../blocks/current_mirror/current_mirror_layout.py)
+The [current-mirror block](../blocks/current_mirror/current_mirror_layout.py)
 uses native rows and M1/M2 routing drawn from its
-[picture](../../blocks/current_mirror/current_mirror_layout.py) as its default,
+[picture](../blocks/current_mirror/current_mirror_layout.py) as its default,
 without private Layout access or automatic routing. Its
-[qualification](../../blocks/current_mirror/qualification/README.md) documents
-the tested parameter points and their layout and electrical measurements. The
-framework's [mirror specimens](../../framework_tests/current_mirror_case.py), in
+[qualification](../blocks/current_mirror/qualification/README.md) documents the
+tested parameter points and their layout and electrical measurements. The
+framework's [mirror specimens](../framework_tests/current_mirror_case.py), in
 `framework_tests` with the other tests of Ledare that use real blocks, draw the
 block's own layout and, over its schematic and placement, a picture of their own
 with an M3 collector, whose DRC/LVS and geometry golden they check on both PDKs.
 The M3 variant does not extend the block's electrical qualification.
 
-The [OTA's picture](../../blocks/ota/ota_layout.py) adds native bundles,
-collectors and partially reflected groups, with its M3 trunk the output. It is
-the layout of `ota` and `ota_fast`, each qualified against its unchanged spec on
-both PDKs.
+The [OTA's picture](../blocks/ota/ota_layout.py) adds native bundles, collectors
+and partially reflected groups, with its M3 trunk the output. It is the layout
+of `ota` and `ota_fast`, each qualified against its unchanged spec on both PDKs.
 
-The [mirror bank](../../blocks/mirror_bank/mirror_bank_layout.py) routes six
-native transistor rows and four tap rails from its picture, whose symmetries
-relate the unit outputs' crossing by reflections and half turns. Its
-[qualification](../../blocks/mirror_bank/qualification/README.md) gives the
+The [mirror bank](../blocks/mirror_bank/mirror_bank_layout.py) routes six native
+transistor rows and four tap rails from its picture, whose symmetries relate the
+unit outputs' crossing by reflections and half turns. Its
+[qualification](../blocks/mirror_bank/qualification/README.md) gives the
 parameter points swept through the full spec.
 
-The [double-tail comparator](../../blocks/double_tail/double_tail_layout.py)
-routes two stages from its pictures: reflected supply and integrating-node
-trunks, outer output trunks and an M4 feedback crossing. Its
-[authored construction](../../blocks/double_tail/double_tail_authored_layout.py)
-of the same routing, `route_authored`, which the layout draws where its
-parameters choose it (`routing: AUTHORED`, the variant `double_tail_authored`),
-stays beside the pictures as this API's example of routes that depend on the
+The [double-tail comparator](../blocks/double_tail/double_tail_layout.py) routes
+two stages from its pictures: reflected supply and integrating-node trunks,
+outer output trunks and an M4 feedback crossing. Its
+[authored construction](../blocks/double_tail/double_tail_authored_layout.py) of
+the same routing, `route_authored`, which the layout draws where its parameters
+choose it (`routing: AUTHORED`, the variant `double_tail_authored`), stays
+beside the pictures as this API's example of routes that depend on the
 parameters (a supply via beyond a narrow rail on an M1 extension, feedback
 branches that approach the gates from the axis side where their lane closes).
-Its [qualification](../../blocks/double_tail/qualification/README.md) gives both
+Its [qualification](../blocks/double_tail/qualification/README.md) gives both
 layouts' results against the full spec on both PDKs.
 
-The [preamplifier](../../blocks/preamp/preamp_layout.py) routes its
-cross-coupled quad from a picture on gf180mcuD: each pair of nets that cross the
-axis on four tracks above the rows, the outputs' next to the supply's rail, and
-the inputs' columns drawn in an overlay over the quad's drains on their x. Its
-[README](../../blocks/preamp/README.md#layout) gives its results against the
+The [preamplifier](../blocks/preamp/preamp_layout.py) routes its cross-coupled
+quad from a picture on gf180mcuD: each pair of nets that cross the axis on four
+tracks above the rows, the outputs' next to the supply's rail, and the inputs'
+columns drawn in an overlay over the quad's drains on their x. Its
+[README](../blocks/preamp/README.md#layout) gives its results against the
 unchanged spec.
 
-The [low-offset OTA](../../blocks/ota/ota_low_offset_layout.py) routes its
-pair's and its load's cross-coupled quads from a picture on both PDKs: `x`'s and
+The [low-offset OTA](../blocks/ota/ota_low_offset_layout.py) routes its pair's
+and its load's cross-coupled quads from a picture on both PDKs: `x`'s and
 `out`'s drains on tracks across the axis, which a column each lands on, the
 inputs crossing on four tracks above the pair, under an `m2` strip of `vss` that
 keeps them from the well, and both quads kept clear (`clear`). Its
-[README](../../blocks/ota/README.md#layout-2) gives its results against the
+[README](../blocks/ota/README.md#layout-2) gives its results against the
 unchanged spec.
 
-The [folded cascode](../../blocks/folded_cascode/folded_cascode_layout.py)
-routes fifteen rows from one picture on gf180mcuD, its three pairs of nets that
-cross the axis each crossing on four tracks in the channel where its contacts
-are, and its supplies' straps as wide as their current asks (`width`). It is the
-largest picture: its lowering takes a few seconds, and deriving its gaps, in 19
-lowerings, about 10 s. Its
-[README](../../blocks/folded_cascode/README.md#layout) gives its results against
-the unchanged spec.
+The [folded cascode](../blocks/folded_cascode/folded_cascode_layout.py) routes
+fifteen rows from one picture on gf180mcuD, its three pairs of nets that cross
+the axis each crossing on four tracks in the channel where its contacts are, and
+its supplies' straps as wide as their current asks (`width`). It is the largest
+picture: its lowering takes a few seconds, and deriving its gaps, in 19
+lowerings, about 10 s. Its [README](../blocks/folded_cascode/README.md#layout)
+gives its results against the unchanged spec.
 
 The voltage divider keeps this API's small example on passive terminals
-([voltage_divider_authored_layout.py](../../blocks/voltage_divider/voltage_divider_authored_layout.py))
+([voltage_divider_authored_layout.py](../blocks/voltage_divider/voltage_divider_authored_layout.py))
 beside its pictures, which draw its layout on a row of resistors (below;
 [pictures.md](pictures.md#passive-terminals)): `Layout.resistors` places the
 units and their tap, and on SKY130 straight M1 wires join them, the last unit's
@@ -286,7 +284,7 @@ width falls short of. It draws a chain of any length, where each picture draws
 one; the layout draws it where the parameters choose it (`routing: AUTHORED`),
 as the variants `voltage_divider_authored` and
 `voltage_divider_units2_2_authored` do. Its
-[qualification](../../blocks/voltage_divider/qualification/README.md) gives its
+[qualification](../blocks/voltage_divider/qualification/README.md) gives its
 results when it was the divider's layout.
 
 `place_rows` takes one flat list of rows, top to bottom. Each row and tap needs

@@ -22,7 +22,7 @@ multiplies its mobility by its `mulu0` (tools/ngspice/README.md, "Patches"),
 so the subcircuit adds the first to the `delvto` and multiplies the second
 into the `mulu0` that it gives its model, and its charges and noise follow
 from the device so moved. The estimate leaves out the saturation velocity's
-own factor (`KVSAT`) (see ledare/docs/proposals/done/diffusion_stress.md).
+own factor (`KVSAT`) (see docs/proposals/done/diffusion_stress.md).
 """
 
 from __future__ import annotations

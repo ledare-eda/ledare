@@ -27,8 +27,7 @@ Its picture states the width of `vdd`'s and `vvdd`'s wires, and the rail's (see
 - `power_switch_layout.py`: the layout, the switch's fingers in two rows either
   side of the tap of their n-well, with a well tap beyond each, placed with
   `Layout.place_rows` and routed from its
-  [routing picture](../../ledare/docs/pictures.md), `ROUTING` (see
-  [Layout](#layout)).
+  [routing picture](../../docs/pictures.md), `ROUTING` (see [Layout](#layout)).
 - `requirements/`: what a use requires on each PDK, which the spec reads: the
   domain's current and the limits on the drop, the current while off, the gate's
   energy and the area (`PowerSwitchRequirements`), with where each comes from.
@@ -101,16 +100,16 @@ The layout passes DRC and LVS on both PDKs.
 
 sky130A holds blocks to 6 µm, SkyWater's tap distance where the chip doesn't
 mark them low tap density
-([proposals/done/signoff.md](../../ledare/docs/proposals/done/signoff.md),
-decision 4), which its descriptor gives, and by which the rows draw the cell and
-the sign-off test (`:power_switch_sky130A_signoff`) holds it. With `mid` alone,
-each row's gate side was 7.48 µm from its taps on sky130A, 1.25 of 6 µm (7.43 µm
-on gf180mcuD): the fingers are 5 µm wide, and the channel of `vvdd`'s track
-between each row and the rail, 1.68 µm, which the routing needs, keeps the row
-from `mid`. So a well tap row stands beyond each row's gates, the fewest, one a
-row: every point of the rows is then within 4.15 µm of a tap on sky130A, 0.69 of
-6 µm, and 4.13 µm on gf180mcuD, 0.21 of 20 µm. W joins them to `mid`, away from
-G. V landing on them stood beside G's via to each row's gate contact, which held
+([proposals/done/signoff.md](../../docs/proposals/done/signoff.md), decision 4),
+which its descriptor gives, and by which the rows draw the cell and the sign-off
+test (`:power_switch_sky130A_signoff`) holds it. With `mid` alone, each row's
+gate side was 7.48 µm from its taps on sky130A, 1.25 of 6 µm (7.43 µm on
+gf180mcuD): the fingers are 5 µm wide, and the channel of `vvdd`'s track between
+each row and the rail, 1.68 µm, which the routing needs, keeps the row from
+`mid`. So a well tap row stands beyond each row's gates, the fewest, one a row:
+every point of the rows is then within 4.15 µm of a tap on sky130A, 0.69 of 6
+µm, and 4.13 µm on gf180mcuD, 0.21 of 20 µm. W joins them to `mid`, away from G.
+V landing on them stood beside G's via to each row's gate contact, which held
 the tap row 15 nm further from the row than sky130A's 6 µm let the lowering move
 it (0.32 µm, the tap row alone holding the row), so the cell didn't draw; at 15
 µm it drew 0.40 µm taller than with W, and 0.85 µm on gf180mcuD. W carries no
@@ -221,7 +220,7 @@ via choosing alone draws.
 What a foundry's sign-off asks of the block, a line per check on each PDK, with
 what checked it and what came of it, is in its sign-off table, which
 `bazel run //blocks/power_switch:power_switch_signoff_table` prints
-([Rendering the tables](../../ledare/docs/writing_a_block.md#rendering-the-tables)).
+([Rendering the tables](../../docs/writing_a_block.md#rendering-the-tables)).
 
 MP is stated aging-critical (`AgingCritical`, in power_switch.py), as it
 conducts the domain's current in its linear region and its drop is the spec's

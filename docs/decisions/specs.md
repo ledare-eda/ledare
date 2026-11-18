@@ -1430,7 +1430,7 @@ that a parent places); an area test that a block without a layout passes
   a search reads it as a budget, not as what a use requires, and a change that
   needs more raises it, with its reason.
 
-[blocks/README.md](../../../blocks/README.md#area-and-power) lists each block's
+[blocks/README.md](../../blocks/README.md#area-and-power) lists each block's
 limits and where they come from. This replaces the rule that a block whose
 README gives no context has no limit, under which only the OTAs' supply currents
 were bounded. *Rejected:* no limit where no use gives one (a search over such a
@@ -1987,25 +1987,25 @@ outputs' ratios, by key; each condition's measurement must have the same keys,
 or it raises ValueError. A spec's docstring and its README say what its picture
 and the other one give, the plain picture where it draws common centroids and
 the quad where it draws a plain pair
-([blocks/README.md](../../../blocks/README.md#gradients) lists them).
-*Rejected:* each spec stating its own size, as the low-offset OTA's did (two
-specs of one die could assume two processes, and a block could assume the
-gradient that its picture passes); the PDK's descriptor, as above (it holds what
-the PDK publishes, which has no gradient, and the size is ours); the framework,
-beside the reducer's reference gradients (those are chosen for the simulator's
-numbers, linear and above its tolerances, and happen to be the same sizes; the
-assumption is the design's, which the framework doesn't make); a share per block
-chosen by what its picture gives (it would pass whatever is drawn); the mean
-offset's limit as the budget, a gradient being systematic on one die (its
-direction and size vary from die to die, as a random offset does, and the
-comparators' 5 mV mean limit is for the layout's own asymmetry); lowering the
-Monte Carlo limits to four fifths of the budget, so that the gradients' shares
-came out of it (a change of every spec's limit of its own, which the double
-tail's 26.3 mV after layout on sky130A, over four fifths of 30 mV, would fail);
-a separate gradient population per measurement, for the mirror bank's four
-ratios (64 simulations of one operating point, where 16 give all four); a
-measurement that returns a tuple or an array (its parts unnamed, where the keys
-name the outputs that the limits' labels name).
+([blocks/README.md](../../blocks/README.md#gradients) lists them). *Rejected:*
+each spec stating its own size, as the low-offset OTA's did (two specs of one
+die could assume two processes, and a block could assume the gradient that its
+picture passes); the PDK's descriptor, as above (it holds what the PDK
+publishes, which has no gradient, and the size is ours); the framework, beside
+the reducer's reference gradients (those are chosen for the simulator's numbers,
+linear and above its tolerances, and happen to be the same sizes; the assumption
+is the design's, which the framework doesn't make); a share per block chosen by
+what its picture gives (it would pass whatever is drawn); the mean offset's
+limit as the budget, a gradient being systematic on one die (its direction and
+size vary from die to die, as a random offset does, and the comparators' 5 mV
+mean limit is for the layout's own asymmetry); lowering the Monte Carlo limits
+to four fifths of the budget, so that the gradients' shares came out of it (a
+change of every spec's limit of its own, which the double tail's 26.3 mV after
+layout on sky130A, over four fifths of 30 mV, would fail); a separate gradient
+population per measurement, for the mirror bank's four ratios (64 simulations of
+one operating point, where 16 give all four); a measurement that returns a tuple
+or an array (its parts unnamed, where the keys name the outputs that the limits'
+labels name).
 
 **Published spatial mismatch coefficients inform, but do not calibrate, the
 blocks' assumed gradient bounds.** The gradient proposal now records primary

@@ -2,7 +2,7 @@
 `message_of` and `statement_of_message`, each of the same frozen records
 that statements.py holds (`Stated`), a statement's class its oneof's case,
 each tuple a repeated field in its order and each word of a fixed set an
-enum (ledare/docs/proposals/lowering.md, "The messages and the
+enum (docs/proposals/lowering.md, "The messages and the
 program"). The kinds that a block's parameters or a cell already hold reuse
 their messages: parameters.proto's `SingleCuts` and `NoMatchedEnclosures`,
 and cell.proto's `RelaxationStatement`, the six relaxations told apart by

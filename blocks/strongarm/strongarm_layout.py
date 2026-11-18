@@ -51,7 +51,7 @@ that its pin reaches the edge.
 A substrate tap row, vss2, stands between the latch and the pair, below
 the clock's jog, as sky130A holds its blocks to 6 um, SkyWater's tap
 distance where the chip doesn't mark them low tap density
-(ledare/docs/proposals/done/signoff.md, decision 4): with the ground's tap
+(docs/proposals/done/signoff.md, decision 4): with the ground's tap
 alone, below the tail, the latch's furthest point was 7.85 um from it. A,
 B, C and D cross vss2's rail, and two m2 columns of vss, beyond the pair's
 ends, join it to the ground's rail, landing on both beyond their brackets.

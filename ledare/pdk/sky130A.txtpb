@@ -979,7 +979,7 @@ layout {
 
 # What sign-off checks that a block's own layout or circuit can break, a
 # hazard a field (`Signoff` in signoff.proto;
-# ledare/docs/proposals/done/signoff.md, "A catalogue of hazards"), as
+# docs/proposals/done/signoff.md, "A catalogue of hazards"), as
 # far as programs that draw or simulate read it (`DescriptorSignoff` in
 # pdk.proto, `IN_DESCRIPTOR` in pdk.py): the tap distance and the matched
 # cuts, by which the rows draw; the voltages, which cap the supplies that a

@@ -1,6 +1,6 @@
 """Explicit routing constructions on placed native geometry.
 
-See ledare/docs/routing.md for the supported boundary and an example.
+See docs/routing.md for the supported boundary and an example.
 """
 
 from ledare.layout.routing.assistance import MatchedNets as MatchedNets

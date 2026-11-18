@@ -139,7 +139,7 @@ py_library(
 )
 
 # `bazel run //ledare/layout/routing/pictures:edit -- ...` reads and edits
-# the pictures in a block's source (see ledare/docs/pictures.md).
+# the pictures in a block's source (see docs/pictures.md).
 py_binary(
     name = "edit",
     srcs = ["edit.py"],

@@ -96,9 +96,9 @@ network to every net between devices' terminals. `extresist` starts a net's
 network from its driver, a transistor's source or drain, or a port, so a net
 with neither, such as one between two resistors, got none, while the same kind
 of net on a port did (see "Every net between devices gets a resistor network" in
-[decisions/verification.md](../../ledare/docs/decisions/verification.md)). With
-the patch, a net that has no driver but the source or drain terminals of devices
-(a resistor's ends are those) starts its network from its own location, as a
+[decisions/verification.md](../../docs/decisions/verification.md)). With the
+patch, a net that has no driver but the source or drain terminals of devices (a
+resistor's ends are those) starts its network from its own location, as a
 drivepoint's net does. Nets that have a driver are unchanged, and so are nets
 with only devices' bodies or substrate terminals: a resistor's body is a node of
 its own. `//ledare/layout/devices:passives_check_test_*` checks that the ends of
@@ -112,10 +112,10 @@ less than twice as wide as long counted as 0 and drove nothing, and transistors
 whose W/L truncated to the same integer counted the same. Without this patch or
 the one above, a net between narrow transistors, without a port, got no network
 (see "A net's driver is its strongest transistor" in
-[decisions/verification.md](../../ledare/docs/decisions/verification.md)). L
-stays twice the length, which halves every ordinary transistor's W/L and so
-doesn't change which is largest. With the patch above, the fix only moves where
-such a net's network starts, which renumbers its inner nodes but gives the same
+[decisions/verification.md](../../docs/decisions/verification.md)). L stays
+twice the length, which halves every ordinary transistor's W/L and so doesn't
+change which is largest. With the patch above, the fix only moves where such a
+net's network starts, which renumbers its inner nodes but gives the same
 resistors between its terminals. The current end-to-end test does not
 distinguish driver selection from that fallback; `//ledare/layout:check_test_*`
 checks that a net between narrow transistors is a node of a network.
@@ -126,22 +126,21 @@ all. `extresist` started a resistor's end of its net at the edge of the body, so
 the net's network had the head too: 50.7 ohms per end of contacts on SKY130
 (90.2 of contacts and poly for a turned resistor), and 7.1 of contacts and poly
 on GF180MCU (see "Extraction leaves resistors' heads to their models" in
-[decisions/verification.md](../../ledare/docs/decisions/verification.md)). With
-the patch, `extresist modelheads <device> ...` names such resistors (Ledare
-names the cells of the descriptor's classes with `heads_in_model`), and the
-tiles of a terminal type beside the body of a device extracted as one of them
-are marked as heads before a net's network is made: contacts on a head get no
-resistance, as contacts without one in the tech file do, and a head's tile is
-one node, which gets its area. Where a head's cut is a type of its own, as in
-the parasitic extraction's copy of SKY130's tech file (`xpc` over the cut alone,
-the head's poly `xpolyhead`, which has no capacitance), a contact's tile beside
-a head's tile is marked too, so that the contact is part of the head. Other
-resistors, such as metal resistors, whose terminals are wiring, are unchanged,
-and so are nets without the named ones.
-`//ledare/layout/devices:passives_check_test_*` checks that a resistor's ends
-have only the wiring above the contacts between the pins and the resistor,
-upright and turned, and the heads' resistance when the class's model has no
-heads or another device is named.
+[decisions/verification.md](../../docs/decisions/verification.md)). With the
+patch, `extresist modelheads <device> ...` names such resistors (Ledare names
+the cells of the descriptor's classes with `heads_in_model`), and the tiles of a
+terminal type beside the body of a device extracted as one of them are marked as
+heads before a net's network is made: contacts on a head get no resistance, as
+contacts without one in the tech file do, and a head's tile is one node, which
+gets its area. Where a head's cut is a type of its own, as in the parasitic
+extraction's copy of SKY130's tech file (`xpc` over the cut alone, the head's
+poly `xpolyhead`, which has no capacitance), a contact's tile beside a head's
+tile is marked too, so that the contact is part of the head. Other resistors,
+such as metal resistors, whose terminals are wiring, are unchanged, and so are
+nets without the named ones. `//ledare/layout/devices:passives_check_test_*`
+checks that a resistor's ends have only the wiring above the contacts between
+the pins and the resistor, upright and turned, and the heads' resistance when
+the class's model has no heads or another device is named.
 
 [`mask_hints_of_the_top_cell.patch`](mask_hints_of_the_top_cell.patch) keeps a
 cell's own mask hints where DRC checks it with its subcells. Magic copies their
@@ -165,9 +164,9 @@ places, and a node outside its tile took a negative share; where a pin's nodes,
 one node of the netlist, added up to less than none, `ext2spice` left them out,
 and the net had more capacitance to the substrate with its network than without
 (see "A pin's nodes in its net's resistor network are within their tiles" in
-[decisions/verification.md](../../ledare/docs/decisions/verification.md)). With
-the patch, each tile's node of a pin is at the point of the tile nearest the
-pin's corner, in `ResAddPortFunc` and, for labels, `ResAddLabelFunc`.
+[decisions/verification.md](../../docs/decisions/verification.md)). With the
+patch, each tile's node of a pin is at the point of the tile nearest the pin's
+corner, in `ResAddPortFunc` and, for labels, `ResAddLabelFunc`.
 `//ledare/layout:check_test_*` checks that a strap's nodes are within it, none
 with negative physical capacitance after compensation, and that every net of the
 strap's layout keeps its capacitance with its network. Upstream Magic 8.3.703
@@ -180,8 +179,8 @@ kept 3 significant digits and one under 1 aF was written as 0; a network's nodes
 share out its net's capacitance to the substrate, many of them alike, so the
 rounding added up (see "Extracted capacitances are written to six significant
 digits at least" in
-[decisions/verification.md](../../ledare/docs/decisions/verification.md)). With
-the patch, a value keeps 5 decimals but takes more where it needs them for 6
+[decisions/verification.md](../../docs/decisions/verification.md)). With the
+patch, a value keeps 5 decimals but takes more where it needs them for 6
 significant digits, one from 1e-21 up to 1e-18 is written in femto too, and one
 under 1e-21 is written as 0. `test_extraction_writes_capacitances_to_six_digits`
 (`//ledare/layout:check_test_*`) checks it on a `.ext` file of its own. Upstream
@@ -196,7 +195,7 @@ a source region, so such a transistor's sides were one node or two, depending on
 the order of the net's devices. A device with one terminal on a net keeps its
 place. See "A transistor with its source and drain on one net keeps a node on
 each side, ..." in
-[decisions/verification.md](../../ledare/docs/decisions/verification.md).
+[decisions/verification.md](../../docs/decisions/verification.md).
 
 [`extract_tied_terminal_areas.patch`](extract_tied_terminal_areas.patch) splits
 such a MOSFET's single terminal, beside its gate on two opposite sides, into one
@@ -206,7 +205,7 @@ terminal none (`as=0 ps=0`). A terminal on more sides (a bent or annular
 gate's), one whose two sides one diffusion joins, and a device with its
 terminals on different nodes are unchanged. See "A transistor with its source
 and drain on one net has each side's diffusion" in
-[decisions/verification.md](../../ledare/docs/decisions/verification.md).
+[decisions/verification.md](../../docs/decisions/verification.md).
 
 `//ledare/layout/routing/pictures:dummy_switches_check_test_*` checks both on
 the dummy switch cases, as drawn, mirrored, turned and both, and on a U of
@@ -285,4 +284,4 @@ PostScript prologue are left out, and so is the `.magicrc` that a Magic install
 puts there, which binds keys for the GUI. A PDK's `.magicrc` is given with
 `-rcfile`.
 
-[verification]: ../../ledare/docs/decisions/verification.md
+[verification]: ../../docs/decisions/verification.md

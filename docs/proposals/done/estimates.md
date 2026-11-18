@@ -782,7 +782,7 @@ gf180mcuD's file, in step 1:
 # Ledare's estimates of what GF180MCU doesn't publish, which checks and
 # simulations use unless a block declines or overrides one, and which
 # every result that rests on one names
-# (ledare/docs/proposals/done/estimates.md). They are not GF's.
+# (docs/proposals/done/estimates.md). They are not GF's.
 estimates {
   name: "estimated_resistor_mismatch"
   phrase: "resistor mismatch"

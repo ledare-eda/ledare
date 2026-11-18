@@ -74,15 +74,15 @@ py_library(
             "$(rlocationpath :%s_descriptor_binpb)" % pdk,
             "$(rlocationpath :rules_steps.txtpb)",
             "$(rlocationpath //ledare:listing.bzl)",
-            "$(rlocationpath //ledare:docs/proposals/done/pdk_rules.md)",
+            "$(rlocationpath //docs:proposals/done/pdk_rules.md)",
         ],
         data = [
             pdk + "_rules.txtpb",
             "rules_steps.txtpb",
             ":%s_descriptor_binpb" % pdk,
             "//drc/%s:rules.txtpb" % pdk,
-            "//ledare:docs/layout_coverage.md",
-            "//ledare:docs/proposals/done/pdk_rules.md",
+            "//docs:layout_coverage.md",
+            "//docs:proposals/done/pdk_rules.md",
             "//ledare:listing.bzl",
         ] + {
             # The files that the PDK's rows cite (`refs { file: ... }`).

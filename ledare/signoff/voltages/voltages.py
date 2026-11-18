@@ -1,4 +1,4 @@
-"""The voltage check (ledare/docs/proposals/done/signoff.md, "Safe
+"""The voltage check (docs/proposals/done/signoff.md, "Safe
 operating voltages"): the voltages across each device's terminals, at its
 use's supplies, against the figures of the PDK's answer to the hazard
 (`Pdk.signoff.voltages`, `VoltageFigures` in ledare/pdk/pdk.proto), which

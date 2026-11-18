@@ -5,7 +5,7 @@ test: the low-offset OTA, the preamplifier, the StrongARM, the double tail, the
 folded cascode and the mirror bank, whose specs read the gradients that they
 assume from one statement, `blocks/process.py`; the comparators find their
 offset from where their regeneration starts. The later
-[current-steering DAC](../../../../blocks/current_dac/README.md#7-the-two-dimensional-centroid-buys-measured-gradient-headroom)
+[current-steering DAC](../../../blocks/current_dac/README.md#7-the-two-dimensional-centroid-buys-measured-gradient-headroom)
 also bounds signed DNL/INL sensitivities; its rows-engine layout compared its
 common centroid with grouped sources, which its picture no longer draws. Its
 results supplement the historical tables below. The current API declares
@@ -336,12 +336,12 @@ is left of a quadratic gradient's x² and y² terms; it leaves out the xy term,
 which no quad of two rows cancels.
 
 The
-[DAC's first- and second-moment example](../../../../blocks/current_dac/README.md#3-equal-centroids-leave-unequal-second-moments-and-diffusion-extents)
+[DAC's first- and second-moment example](../../../blocks/current_dac/README.md#3-equal-centroids-leave-unequal-second-moments-and-diffusion-extents)
 shows this distinction in a ratioed two-dimensional array: both its common
 centroid and grouped control meet the chosen linear-gradient allocation, with
 much more margin for the centroid, yet the centroid's second moments remain
 unequal. Its
-[internal-diffusion-edge example](../../../../blocks/current_dac/README.md#1-a-centroid-does-not-determine-how-the-fingers-share-diffusion)
+[internal-diffusion-edge example](../../../blocks/current_dac/README.md#1-a-centroid-does-not-determine-how-the-fingers-share-diffusion)
 also shows why a first-moment check cannot replace the dummies and
 diffusion-length rules. The gradient tests differentiate each signed code error
 before reducing over codes and direction; differentiating a maximum absolute

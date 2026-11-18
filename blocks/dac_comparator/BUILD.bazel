@@ -352,7 +352,7 @@ ledare_block(
     # Small: its matching test draws the StrongARM's cell in its process,
     # to compare it with the one placed, which derives its gaps in 9 and
     # 18 lowerings, 1.2 and 1.5 s on a quiet machine (gap 21 of
-    # ledare/docs/proposals/routing_pictures.md).
+    # docs/proposals/routing_pictures.md).
     srcs = ["dac_comparator.py"],
     children = {
         "comparator": "//blocks/strongarm",

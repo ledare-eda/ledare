@@ -70,7 +70,7 @@ of the inverter declared here, with the buffer's load (see
 These are its qualification results at the change that widened the inverter's
 NMOS on sky130A, which `bazel run //blocks/buffer:buffer_qualification_table`
 renders at any commit
-([Rendering the tables](../../ledare/docs/writing_a_block.md#rendering-the-tables)).
+([Rendering the tables](../../docs/writing_a_block.md#rendering-the-tables)).
 After layout they leave 36.1 % and 18.6 % of the limit to the slower edge, the
 falling one, on sky130A and gf180mcuD, and 47.2 % and 20.9 % to the other. No
 use gives the buffer a delay, so its limit is what its cell took after layout at
@@ -307,7 +307,7 @@ What a foundry's sign-off asks of the block, a line per check on each PDK, with
 what checked it and what came of it, is in its sign-off table, which
 `bazel run //blocks/buffer:buffer_signoff_table` prints, and its second stage's,
 the inverter's variant, by `inverter_x3_signoff_table`
-([Rendering the tables](../../ledare/docs/writing_a_block.md#rendering-the-tables)).
-On gf180mcuD, 18 of the 36 cuts that go without DMF.5's end pads are its
-stages', at `y`'s two vias on each inverter's drains, for the cause that the
-inverter's README gives ([End pads](../inverter#end-pads)).
+([Rendering the tables](../../docs/writing_a_block.md#rendering-the-tables)). On
+gf180mcuD, 18 of the 36 cuts that go without DMF.5's end pads are its stages',
+at `y`'s two vias on each inverter's drains, for the cause that the inverter's
+README gives ([End pads](../inverter#end-pads)).

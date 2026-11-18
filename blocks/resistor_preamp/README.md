@@ -23,7 +23,7 @@ integer number of fingers and a whole-nanometer total width after division by
 
 The plain mirror, M5 diode-connected without M6 and M7, was the parameter
 `replica_bias: false`, which the bias sweep compared with the replica
-([decisions/blocks.md](../../ledare/docs/decisions/blocks.md), "The SKY130
+([decisions/blocks.md](../../docs/decisions/blocks.md), "The SKY130
 resistor-load preamplifier uses an input-pair replica to bias its tail"). The
 parameter went with the rows engine's layout, as the routing picture draws the
 replica's rows (see "Layout").
@@ -306,16 +306,16 @@ tap vss
 ```
 
 `resistor_preamp_layout.py` places these rows natively and routes them from a
-routing picture ([pictures.md](../../ledare/docs/pictures.md)), as every block's
+routing picture ([pictures.md](../../docs/pictures.md)), as every block's
 default layout is where pictures can draw it
-([decisions/blocks.md](../../ledare/docs/decisions/blocks.md), "All blocks").
-They are the rows that the rows engine drew for the parameter file's circuit,
-each row of transistors with a dummy at each end as before, and the loads as a
-row of their own above them: one drawing of their six strips, centred on the
-axis, with one substrate tap for both, as matched resistors are drawn, rather
-than an array over each output's column
-([composition.md](../../ledare/docs/proposals/done/composition.md), section 3
-and decision 4). The input pair is a cross-coupled quad: M1 and M2 each have a
+([decisions/blocks.md](../../docs/decisions/blocks.md), "All blocks"). They are
+the rows that the rows engine drew for the parameter file's circuit, each row of
+transistors with a dummy at each end as before, and the loads as a row of their
+own above them: one drawing of their six strips, centred on the axis, with one
+substrate tap for both, as matched resistors are drawn, rather than an array
+over each output's column
+([composition.md](../../docs/proposals/done/composition.md), section 3 and
+decision 4). The input pair is a cross-coupled quad: M1 and M2 each have a
 quarter of their sixteen fingers in each of four places, two in each row and one
 on each side of the axis, whose centroid is the middle of the quad. The tail is
 split between two rows, so that the mirror doesn't set the cell's width.
@@ -410,11 +410,11 @@ counts: sixteen of each input transistor, two of the reference's and of each
 replica transistor, sixteen of the tail; and for two strips a load or more. It
 labels each of the quad's drains on its own, two a place, joined in pairs, as no
 collector takes one side of a row's bundle (gap 20 of
-[the proposal](../../ledare/docs/proposals/routing_pictures.md)); it stands the
-tail's columns beside the replica and lands them on the tail rows' drains'
-tracks, which those counts make wider than the replica; it joins the reference's
-one drain to the middle one of the replica's three sources by a stub; and two
-vias land on each of a load's terminals, which one strip's head is too narrow to
+[the proposal](../../docs/proposals/routing_pictures.md)); it stands the tail's
+columns beside the replica and lands them on the tail rows' drains' tracks,
+which those counts make wider than the replica; it joins the reference's one
+drain to the middle one of the replica's three sources by a stub; and two vias
+land on each of a load's terminals, which one strip's head is too narrow to
 hold, 0.34 µm short. So the layout refuses other tail ratios, finger counts and
 one strip a load by name, before placing anything (`drawable`). Before it did, a
 tail ratio of 4, the proto's default, failed in the lowering, the tail's columns
@@ -526,7 +526,7 @@ column are `m2` at its least width. Nothing is over its limit, and
 `known_violations` lists nothing. When the picture drew those runs on `m1` at
 its least width, 0.14 µm, with one cut where each landed, `known_overcurrents`
 listed `vdd`'s until step 7 of
-[proposals/done/electromigration.md](../../ledare/docs/proposals/done/electromigration.md),
+[proposals/done/electromigration.md](../../docs/proposals/done/electromigration.md),
 and the outputs' were over their limits in the steered states, which the spec
 didn't yet declare; a `width` sizes wires from `m2` up and leaves an `m1` run,
 and a via that one meets, as they are. The worst over the three states, against
@@ -597,10 +597,9 @@ twelve strips would pass today's 488.075 MHz limit: no such layout was extracted
 or qualified, and this relaxation changes no load geometry or current listing.
 `BUILD.bazel` retains the two loads' listing for `preferred_resistor_currents`,
 at most 3.9 of it, with that reason, as the user decided
-([proposals/done/signoff.md](../../ledare/docs/proposals/done/signoff.md),
-decision 17; [decisions/blocks.md](../../ledare/docs/decisions/blocks.md), "The
-resistor-load preamplifier lists its loads for SKY130's preferred 100 µA per µm
-...").
+([proposals/done/signoff.md](../../docs/proposals/done/signoff.md), decision 17;
+[decisions/blocks.md](../../docs/decisions/blocks.md), "The resistor-load
+preamplifier lists its loads for SKY130's preferred 100 µA per µm ...").
 
 ## Reproducing comparisons
 
@@ -610,7 +609,7 @@ compared it, under the rows engine's layout, with a plain mirror
 row (`tail_rows: 1`). The plain mirror lost too much of the tail's current at
 the low input common mode, particularly at sf, -40 °C and 0.9 of the supply,
 which the replica corrects
-([decisions/blocks.md](../../ledare/docs/decisions/blocks.md), "The SKY130
+([decisions/blocks.md](../../docs/decisions/blocks.md), "The SKY130
 resistor-load preamplifier uses an input-pair replica to bias its tail"); the
 sweep's figures weren't kept. Those fields went with that layout, and the sweep
 now compares the selected circuit with the longer bias devices alone, 16/1 µm
@@ -689,4 +688,4 @@ independently check bias compliance throughout large differential input steps.
 What a foundry's sign-off asks of the block, a line per check on each PDK, with
 what checked it and what came of it, is in its sign-off table, which
 `bazel run //blocks/resistor_preamp:resistor_preamp_signoff_table` prints
-([Rendering the tables](../../ledare/docs/writing_a_block.md#rendering-the-tables)).
+([Rendering the tables](../../docs/writing_a_block.md#rendering-the-tables)).

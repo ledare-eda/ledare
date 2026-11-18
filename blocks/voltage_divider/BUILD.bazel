@@ -45,7 +45,7 @@ _UNITS = {
 _WIDTH = "the units are 1 um wide, poly_high's least, half MP.9's twice it; units 2 um wide, of the same resistance, would be twice as long, 12 um"
 
 # And on sky130A, whose descriptor offers one width of SKY130's
-# res_high_po (ledare/docs/layout_coverage.md, "Unit resistors side by
+# res_high_po (docs/layout_coverage.md, "Unit resistors side by
 # side").
 _SKY130A_WIDTH = "the strips are 0.35 um wide, the least of sky130A's res_high_po, against the 0.70 um of Ledare's rough estimate, GF180MCU's MP.9; SKY130 publishes res_high_po in five widths, 0.35, 0.69, 1.41, 2.85 and 5.73 um, of which the descriptor offers only the 0.35 um class"
 

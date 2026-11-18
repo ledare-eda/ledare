@@ -264,7 +264,7 @@ py_library(
 )
 
 # The checks of the hazards that sign-off checks, which the steps of
-# ledare/docs/proposals/done/signoff.md add, a module each, and their
+# docs/proposals/done/signoff.md add, a module each, and their
 # report. Their action's program loads it, so it holds no judging code: not the
 # catalogue, which the DRC test judges by.
 py_library(

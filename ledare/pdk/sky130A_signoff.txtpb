@@ -3,7 +3,7 @@
 
 # sky130A's answers to what sign-off checks that a block's own layout or
 # circuit can break, a hazard a field (`Signoff` in signoff.proto;
-# ledare/docs/proposals/done/signoff.md, "A catalogue of hazards"), but
+# docs/proposals/done/signoff.md, "A catalogue of hazards"), but
 # for those that a program which draws or simulates reads, which its
 # descriptor, sky130A.txtpb, holds (`IN_DESCRIPTOR` in pdk.py). Only the
 # checks and the tests that read these load this file, compiled to

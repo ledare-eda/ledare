@@ -322,7 +322,7 @@ types are literals, and in `circuit.proto`:
 
 ```proto
 // Devices or instances that must match, at a level (see
-// ledare/docs/proposals/done/matching.md): two or more parts of one kind, each
+// docs/proposals/done/matching.md): two or more parts of one kind, each
 // a whole number of one unit.
 message MatchGroup {
   // Sorted.
@@ -402,7 +402,7 @@ for finger.
 Notes on the rules:
 
 - **A second measured ratioed array.** The
-  [current-steering DAC's findings 1 to 3](../../../../blocks/current_dac/README.md#layout-findings)
+  [current-steering DAC's findings 1 to 3](../../../blocks/current_dac/README.md#layout-findings)
   separate first moments, second moments and diffusion edges: its initial
   common-centroid picture had internal diffusion breaks beyond the end dummies'
   reach; the corrected picture meets the dummies rule but still has unequal

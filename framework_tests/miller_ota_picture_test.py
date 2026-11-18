@@ -160,7 +160,7 @@ ASYMMETRIC = {
 # those keeps two pieces of one conductor apart: via.Q+13.well left of
 # wire.K.tail-well (on m4), the via up to the lane from M6's drains' track
 # and K's column, which the lane's m4 feed and its bend at K join
-# (ledare/docs/proposals/framework_feedback.md, "A completion spaces a
+# (docs/proposals/framework_feedback.md, "A completion spaces a
 # column from the via at the end of its own hop"). On sky130A 39: the 5 that
 # the picture's rule took, four left to right at the inputs' crossing, on
 # m2, and the compensation resistor's terminal a's landing above the other

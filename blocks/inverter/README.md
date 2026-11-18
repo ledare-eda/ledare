@@ -9,9 +9,8 @@ that Ledare works on every PDK.
   and builds the input cycling without pause (`cycling`), the spec's activity.
 - `inverter_layout.py`: the layout, the PMOS above the NMOS, placed with
   `Layout.place_rows` and routed from its
-  [routing picture](../../ledare/docs/pictures.md), `ROUTING`, or, where the
-  parameters ask for a well tap between the rows, `WELL_TAP` (see
-  [Layout](#layout)).
+  [routing picture](../../docs/pictures.md), `ROUTING`, or, where the parameters
+  ask for a well tap between the rows, `WELL_TAP` (see [Layout](#layout)).
 - `inverter_spec.py`: output levels, switching threshold and gain over corners,
   temperatures and supply; delay driving 10 fF over corners, and the energy that
   a cycle of the input, a rising and a falling edge, takes from the supply; and
@@ -27,9 +26,9 @@ that Ledare works on every PDK.
   other packages (`(ledare.variant)`): a parent that drives another load
   declares the inverter at its own widths, with the requirements of that load
   (see "Variants" in
-  [writing_a_block.md](../../ledare/docs/writing_a_block.md#variants)), and with
-  the well tap where its PDK's tap distance needs it. They are the inverter's
-  public API, which the buffer's second stage, `inverter_x3`, sets
+  [writing_a_block.md](../../docs/writing_a_block.md#variants)), and with the
+  well tap where its PDK's tap distance needs it. They are the inverter's public
+  API, which the buffer's second stage, `inverter_x3`, sets
   ([buffer](../buffer#its-stages)). The length, `l`, isn't exposed, as no
   variant in another package sets it: only this package may decide that the
   inverter supports another channel length.
@@ -59,7 +58,7 @@ mark there, the buffer's fills them around its wires, and its sign-off says that
 its results leave out what a parent draws there.
 
 The supplies compose by rails and straps
-([decisions/layout_library.md](../../ledare/docs/decisions/layout_library.md),
+([decisions/layout_library.md](../../docs/decisions/layout_library.md),
 "Supplies compose by rails and straps"). Each tap's rail goes on to the cell's
 left and right edges, to meet the rail of a neighbour that abuts it there at the
 same height, and the cell's other shapes keep their margins from those edges
@@ -69,15 +68,15 @@ gf180mcuD, whose n-well keeps 0.7 µm from each edge, half its spacing. Each
 supply has a strap, an m3 column from the bottom edge to the top, which lands on
 its tap's rail: `vdd`'s on the left, beyond the end of `vdd`'s rail, and `vss`'s
 on the right, beyond the end of `vss`'s, each on the rail's m1 taken on to it
-([pictures.md](../../ledare/docs/pictures.md#landings-on-a-rail)). The rails
-span only the rows, and the straps stand a column's pitch from the output's
-column, on the drains: beyond the rails' ends, but for `vdd`'s on gf180mcuD.
-That one stands 0.185 µm within the end of its rail, as far within as a landing
-drawn beyond the bracket may (half the rail's height, less a grid step), and
-0.075 µm beyond it on sky130A; `vss`'s stands 0.38 µm (gf180mcuD) and 0.505 µm
-(sky130A) beyond the end of its rail. The straps are the supplies' pins, not the
-rails: `connect` joins every pin of a net at one height, and the rails of two
-inverters of different sizes, as the buffer's are, stand at different heights.
+([pictures.md](../../docs/pictures.md#landings-on-a-rail)). The rails span only
+the rows, and the straps stand a column's pitch from the output's column, on the
+drains: beyond the rails' ends, but for `vdd`'s on gf180mcuD. That one stands
+0.185 µm within the end of its rail, as far within as a landing drawn beyond the
+bracket may (half the rail's height, less a grid step), and 0.075 µm beyond it
+on sky130A; `vss`'s stands 0.38 µm (gf180mcuD) and 0.505 µm (sky130A) beyond the
+end of its rail. The straps are the supplies' pins, not the rails: `connect`
+joins every pin of a net at one height, and the rails of two inverters of
+different sizes, as the buffer's are, stand at different heights.
 
 Until pictures could land a strap there (proposals/routing_pictures.md, gap 2),
 each strap was fed on m2 from its transistor's source, and on sky130A the NMOS
@@ -119,7 +118,7 @@ edit tools keep both pictures' routing.
 The layout passes DRC and LVS on both PDKs. Its current spec results, before and
 after layout, are in its qualification table, which this renders from the spec
 checks' reports, building them first
-([Rendering the tables](../../ledare/docs/writing_a_block.md#rendering-the-tables)):
+([Rendering the tables](../../docs/writing_a_block.md#rendering-the-tables)):
 
 ```sh
 bazel run //blocks/inverter:inverter_qualification_table
@@ -259,10 +258,9 @@ alone, so on sky130A the inverter is held to Ledare's rough estimate of them at
 125 °C, 0.374 of the 90 °C ones: as the user decided, it is the one sky130A
 block whose use states 125 °C, so that one block exercises that estimate, and
 the others, the buffer that places it among them, stay at 90 °C
-([proposals/done/estimates.md](../../ledare/docs/proposals/done/estimates.md),
-decision 9). Its transient runs two periods, the first from the initial
-operating point, the input low, as at each period's end, and measures the
-second.
+([proposals/done/estimates.md](../../docs/proposals/done/estimates.md), decision
+9). Its transient runs two periods, the first from the initial operating point,
+the input low, as at each period's end, and measures the second.
 
 It carries little: at worst 0.075 of its limit on gf180mcuD, the sources' `m1`
 straps to the supplies' rails, 0.050 mA/µm on average at ff and 1.1 of the
@@ -321,7 +319,7 @@ core devices' transients in place of the DC figures, the logic blocks'
 blocks/voltages.bzl): 1.05 of the DC figure for at most 5 % of a period on
 gf180mcuD, 1.10 for 5 % on sky130A, the measured worst rounded up with a margin,
 with its reason, which every overshoot meets
-([decisions/verification.md](../../ledare/docs/decisions/verification.md#the-voltage-check),
+([decisions/verification.md](../../docs/decisions/verification.md#the-voltage-check),
 "A block may hold its devices' transients to a figure of its own, ..."). With
 the NMOS 1.3 µm wide, the voltage test reports 10 items past 1.95 V on sky130A,
 the worst 1.08 of it, MN's V_GB and V_GS, each past it for at most 3.3 % of a
@@ -344,7 +342,7 @@ it and nothing is listed for it. The test's pool simulates 15 transients a PDK,
 What a foundry's sign-off asks of the block, a line per check on each PDK, with
 what checked it and what came of it, is in its sign-off table, which
 `bazel run //blocks/inverter:inverter_signoff_table` prints
-([Rendering the tables](../../ledare/docs/writing_a_block.md#rendering-the-tables)).
+([Rendering the tables](../../docs/writing_a_block.md#rendering-the-tables)).
 
 ### End pads
 

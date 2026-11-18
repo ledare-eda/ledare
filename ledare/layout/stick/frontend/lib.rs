@@ -6,11 +6,11 @@
 //! ledare/layout/stick/expansion/, compiles a [`Variant`] into the rows'
 //! declarations and the routing IR; it depends on this crate, never the
 //! reverse, which Bazel's visibility enforces
-//! (ledare/docs/decisions/authored_routing.md, "Stick's expansion depends on
+//! (docs/decisions/authored_routing.md, "Stick's expansion depends on
 //! its front end, never the reverse, ...").
 //!
-//! The format is ledare/docs/stick_format.md, and the plan of this crate
-//! ledare/docs/proposals/done/stick.md, "The front end". A stick diagram is
+//! The format is docs/stick_format.md, and the plan of this crate
+//! docs/proposals/done/stick.md, "The front end". A stick diagram is
 //! written in Python's expression syntax, with none of Python's meaning: Ruff's
 //! parser reads it, and its syntax tree stays inside [`read`].
 //!

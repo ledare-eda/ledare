@@ -1,6 +1,6 @@
 """Ledare's estimates of what a PDK doesn't publish (estimates.proto), apart
 from the PDK's descriptor and sign-off file, which hold the PDK's answers
-alone (ledare/docs/decisions/pdks_and_tools.md, "Estimates").
+alone (docs/decisions/pdks_and_tools.md, "Estimates").
 
 Each PDK's are in `ledare/pdk/<pdk>_estimates.txtpb`, each compiled to a
 binary of its own, `<pdk>_<name>.binpb`, of which a build step extracts

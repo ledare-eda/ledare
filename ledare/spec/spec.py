@@ -2265,7 +2265,7 @@ T = TypeVar("T")
 # threshold and 1 %/mm of current factor, per metre. Small enough that what
 # they change is linear in them (a common centroid's third order along a
 # 170 um row shows at 100 uV/um), and large enough that ngspice's
-# convergence doesn't show (see ledare/docs/proposals/done/gradient.md).
+# convergence doesn't show (see docs/proposals/done/gradient.md).
 THRESHOLD_GRADIENT = 10.0
 CURRENT_FACTOR_GRADIENT = 10.0
 # A current factor's gradient of 1 %/mm, as a fraction per metre: the unit

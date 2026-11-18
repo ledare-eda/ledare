@@ -1930,7 +1930,7 @@ and the StrongARM's decision time on GF180MCU from 1.04 to 0.93 ns. Upstream
 later retracted its sidewall normalization analysis: 8.3.703 removes an extra
 halving for micron-unit tech files. Those measured improvements do not establish
 physical calibration; the
-[8.3.703 qualification](../../../tools/magic/upgrade-8.3.703.md) separates
+[8.3.703 qualification](../../tools/magic/upgrade-8.3.703.md) separates
 engine/tech-file characterization from electrical qualification. *Rejected:*
 waiting for packaged releases (a dependency on someone else for every release,
 and no way to patch); linking against a binary Tcl runtime without headers or

@@ -21,8 +21,8 @@ doesn't have (see [Dummies and turning](#dummies-and-turning)).
   [Output steps](#output-steps)).
 - `mirror_bank_layout.py`: the layout: the units in a common-centroid array of
   six rows between four tap rows, placed as native rows and routed from a
-  [routing picture](../../ledare/docs/pictures.md) in the same file, `ROUTING`,
-  which states its symmetries and its shield (see [Layout](#layout)).
+  [routing picture](../../docs/pictures.md) in the same file, `ROUTING`, which
+  states its symmetries and its shield (see [Layout](#layout)).
 - `mirror_bank_spec.py`: with the reference current of the parameters (5 µA):
   each output's ratio to the reference with the outputs at half the supply, and
   the input's voltage, over corners, temperatures (-40, 27 and 125 °C) and
@@ -514,9 +514,8 @@ which a DAC's settling would see.
 
 A dummy finger at each end of every row gives the end units the gate beside them
 that the others have (item 3). The rows draw their own (`row(..., dummies=1)`,
-step 6 of
-[proposals/done/matching.md](../../ledare/docs/proposals/done/matching.md)): a
-finger of the units' width and length beside each row's end unit, sharing its
+step 6 of [proposals/done/matching.md](../../docs/proposals/done/matching.md)):
+a finger of the units' width and length beside each row's end unit, sharing its
 source region on `vss`, its outer region joined to that one and its gate tied to
 its outer region, all on `m1` where it is, so that it is off, conducts nothing
 and needs nothing routed. The cell reports them, and LVS compares them with the
@@ -544,9 +543,9 @@ with that layout, as did `ibias_shield`, as the picture states its shield (see
 
 The schematic's matched groups (`intents=` in `mirror_bank.py`; see "Matching
 helpers and overrides" in
-[intents.md](../../ledare/docs/intents.md#matching-helpers-and-overrides) and
-"Blocks declare their groups at the levels their targets ask for" in
-[decisions/blocks.md](../../ledare/docs/decisions/blocks.md)):
+[intents.md](../../docs/intents.md#matching-helpers-and-overrides) and "Blocks
+declare their groups at the levels their targets ask for" in
+[decisions/blocks.md](../../docs/decisions/blocks.md)):
 
 - the bank, M0 to M4, 2 : 2 : 2 : 4 : 8 units, precise, as a DAC's current
   sources are: the picture was drawn for the bank as a current-steering DAC's
@@ -575,8 +574,8 @@ gf180mcuD, so their stress terms are 29.7 % apart; on sky130A, 8.54 against
 25.11 µm, 29.8 % apart, which SKY130's models, given those SA and SB, turn into
 a move of `outa`'s, `outb`'s and `outc`'s ratios by −1880 ppm at tt against the
 reference, more than the wiring moves any ratio after layout
-([proposals/done/matching.md](../../ledare/docs/proposals/done/matching.md),
-"STI stress (LOD) on SKY130"). GF180MCU's models leave the effect out. And the
+([proposals/done/matching.md](../../docs/proposals/done/matching.md), "STI
+stress (LOD) on SKY130"). GF180MCU's models leave the effect out. And the
 reference's fingers are all near the array's middle and the outputs' around
 them, so the reference's second moments along x are 18.1 µm² on gf180mcuD,
 against 163 to 309 µm² of the outputs': a gradient's quadratic term moves the
@@ -628,7 +627,7 @@ The spec's gradient test measures each output's ratio, with the outputs at half
 the supply, at tt, 27 °C and the nominal supply, under linear gradients across
 the die, each finger shifted by its place in the cell (see "Gradients across the
 die" in
-[writing_a_block.md](../../ledare/docs/writing_a_block.md#gradients-across-the-die)),
+[writing_a_block.md](../../docs/writing_a_block.md#gradients-across-the-die)),
 from one set of sixteen operating points for the four outputs
 (`gradient_sensitivities`). A ratio's error per unit of gradient is in ppm of
 its weight: per mV/mm of threshold gradient (the spec's µm/V) and per %/mm of
@@ -676,4 +675,4 @@ the relaxed space would stand the matched groups' rows 5.17 µm apart, past the 
 What a foundry's sign-off asks of the block, a line per check on each PDK, with
 what checked it and what came of it, is in its sign-off table, which
 `bazel run //blocks/mirror_bank:mirror_bank_signoff_table` prints
-([Rendering the tables](../../ledare/docs/writing_a_block.md#rendering-the-tables)).
+([Rendering the tables](../../docs/writing_a_block.md#rendering-the-tables)).

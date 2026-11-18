@@ -11,9 +11,9 @@ transistor `ratio` times as large.
   the output transistor's fingers split in two around the input transistor's
   (`M2 M1 M2`), so that both have their centre in the middle of the row and a
   gradient along it changes both alike. Native row placement supplies contacts,
-  and the same file contains the
-  [routing picture](../../ledare/docs/pictures.md): M1 connections and one M2
-  output collector in `ROUTING`. The layout golden pins its geometry.
+  and the same file contains the [routing picture](../../docs/pictures.md): M1
+  connections and one M2 output collector in `ROUTING`. The layout golden pins
+  its geometry.
 - `current_mirror_spec.py`: the current ratio over corners, temperatures and
   input currents, with the output at half the supply; the 3-sigma spread of the
   ratio from device mismatch, over 40 Monte Carlo samples; and what the mirror
@@ -138,12 +138,12 @@ The base and variant layout goldens live in [golden/](golden). Update them with
 
 M1 and M2 are a matched group at the moderate level (`intents=` in
 `current_mirror.py`; see "Matching helpers and overrides" in
-[intents.md](../../ledare/docs/intents.md#matching-helpers-and-overrides) and
-"Blocks declare their groups at the levels their targets ask for" in
-[decisions/blocks.md](../../ledare/docs/decisions/blocks.md)), as a mirror that
-sets a ratio is: the ratio is what the block is for, and the spec holds it
-within 10 % and its spread from mismatch within 15 % at 3 sigma. M2 is `ratio`
-units of M1's size, so the group states the ratio too, and the matching test
+[intents.md](../../docs/intents.md#matching-helpers-and-overrides) and "Blocks
+declare their groups at the levels their targets ask for" in
+[decisions/blocks.md](../../docs/decisions/blocks.md)), as a mirror that sets a
+ratio is: the ratio is what the block is for, and the spec holds it within 10 %
+and its spread from mismatch within 15 % at 3 sigma. M2 is `ratio` units of M1's
+size, so the group states the ratio too, and the matching test
 (`:current_mirror_<pdk>_matching`) compares the two finger for finger.
 
 The layout meets minimal on both PDKs, and of moderate's rules the current
@@ -154,18 +154,17 @@ in `BUILD.bazel` lists:
 
 - **Dummies.** M2's two outer fingers end the row's diffusion. The rows can draw
   a dummy at each end (`row("M2 M1 M2", dummies=1)`; step 6 of
-  [proposals/done/matching.md](../../ledare/docs/proposals/done/matching.md)),
-  and the row ends on `vss`, so they would be tied where they are, all their
-  terminals on `vss`, routing nothing: they meet this rule and bring the
-  diffusion lengths below to 29.6 % apart on gf180mcuD and 30.0 % on sky130A.
-  But each is a finger 1 µm long beside the 1 µm gap to the next, and the cell
-  grows from 9.94 to 12.98 µm wide on gf180mcuD (8.18 to 10.74 µm on sky130A),
-  31 % in area, to 50.4 µm² and 37.3 µm², within the limits of 65.5 µm² and
-  45.75 µm² since the gap below the row is `auto` (with the 2 µm channel
-  reserved before, they were past them). The ratio that the spec measures after
-  layout on sky130A would gain from them (below), but holds its limit without
-  them, so the layout doesn't choose them, but for the unity-ratio mirror's on
-  sky130A
+  [proposals/done/matching.md](../../docs/proposals/done/matching.md)), and the
+  row ends on `vss`, so they would be tied where they are, all their terminals
+  on `vss`, routing nothing: they meet this rule and bring the diffusion lengths
+  below to 29.6 % apart on gf180mcuD and 30.0 % on sky130A. But each is a finger
+  1 µm long beside the 1 µm gap to the next, and the cell grows from 9.94 to
+  12.98 µm wide on gf180mcuD (8.18 to 10.74 µm on sky130A), 31 % in area, to
+  50.4 µm² and 37.3 µm², within the limits of 65.5 µm² and 45.75 µm² since the
+  gap below the row is `auto` (with the 2 µm channel reserved before, they were
+  past them). The ratio that the spec measures after layout on sky130A would
+  gain from them (below), but holds its limit without them, so the layout
+  doesn't choose them, but for the unity-ratio mirror's on sky130A
   ([Dummies of the unity-ratio mirror](#dummies-of-the-unity-ratio-mirror)).
 - **Same diffusion lengths.** M2's outer fingers are at the diffusion's ends and
   M1's in its middle, so BSIM4's stress term, 1/(SA + L/2) + 1/(SB + L/2),
@@ -204,4 +203,4 @@ variants' by `current_mirror_length0p9_signoff_table`,
 `current_mirror_length1p1_signoff_table`, `current_mirror_ratio1_signoff_table`,
 `current_mirror_width3p6_signoff_table` and
 `current_mirror_width4p4_signoff_table`
-([Rendering the tables](../../ledare/docs/writing_a_block.md#rendering-the-tables)).
+([Rendering the tables](../../docs/writing_a_block.md#rendering-the-tables)).

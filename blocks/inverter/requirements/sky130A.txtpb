@@ -45,7 +45,7 @@ max_area { square_meters: 30.5e-12 }
 # comparator's (3 ns, `comparator_clock_period` in
 # blocks/cdac/requirements/sar_adc.bzl), about 333.333 MHz: a buffer of that
 # clock cycles at it, and no logic of the converter's faster
-# (ledare/docs/proposals/done/electromigration.md, step 5). It is a
+# (docs/proposals/done/electromigration.md, step 5). It is a
 # copy of that clock, which a requirement file can't load: a change of the
 # clock is to be made here too, and in the buffer's `_RATE`, which copies
 # this; the buffer's rate_test fails until both are.
@@ -60,11 +60,11 @@ rate { hertz: 333333333.3333333 }
 # alone (ledare/pdk/sky130A_estimates.txtpb): of the sky130A blocks,
 # which are demos of the framework, the inverter alone states it, so that
 # one block exercises that column, and the buffer, which places it, still
-# passes at 90 C, as the user decided (ledare/docs/proposals/done/
+# passes at 90 C, as the user decided (docs/proposals/done/
 # estimates.md, decision 9); and the supply's tolerance in `pvt`
 # (ledare/spec/conditions.py), 0.9 of the nominal, up to 1.083 of it,
 # 1.95 / 1.8, beyond which SKY130's models of its 1.8 V devices aren't
-# valid (ledare/docs/proposals/done/signoff.md, decision 3;
+# valid (docs/proposals/done/signoff.md, decision 3;
 # done/electromigration.md, "The temperature and the supplies").
 lifetime {
   temperature { value: 125 unit: "degC" }

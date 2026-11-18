@@ -29,8 +29,8 @@ as they turn off (see [Dummy switches](#dummy-switches)).
   the latch's regeneration starts. `clkb` can be made late.
 - `double_tail_layout.py`: the layout. The two stages' rows, their gaps `auto`
   (`place_double_tail`), are routed from three
-  [routing pictures](../../ledare/docs/pictures.md), and with the dummy switches
-  from three of their own (see [Layout](#layout)).
+  [routing pictures](../../docs/pictures.md), and with the dummy switches from
+  three of their own (see [Layout](#layout)).
 - `double_tail_authored_layout.py`: the authored construction of the same
   routing on the same rows, at the gaps that it needs, `route_authored`, kept
   beside the pictures as the authored routing API's example of routes that
@@ -697,10 +697,10 @@ estimate of GF180MCU's: without dummy switches the voltage test found them up to
 drain the worst, and listed `fn`, `fp`, `outn`, `outp` and `tail2` for it. A
 dummy switch on each node, its drain and source both there and its gate on the
 other clock, turns on at the same edge and takes about as much back (ledare's
-`DummySwitch`, [intents.md](../../ledare/docs/intents.md#dummy-switches)): MD3
-and MD4 on `fn` and `fp`, gated by `clkb`, and MD11 on `tail2`, gated by `clk`,
-each half its switch's width, as a switch's charge splits about evenly between
-its two nodes. With them the worst forward bias is 0.072 V on gf180mcuD, MD3's
+`DummySwitch`, [intents.md](../../docs/intents.md#dummy-switches)): MD3 and MD4
+on `fn` and `fp`, gated by `clkb`, and MD11 on `tail2`, gated by `clk`, each
+half its switch's width, as a switch's charge splits about evenly between its
+two nodes. With them the worst forward bias is 0.072 V on gf180mcuD, MD3's
 source and M3's drain, and their mirror images', at sf, 125 °C and 1.1 of the
 supply, and 0.075 V on sky130A, MD11's and M11's at fs, 90 °C and 0.9 of it,
 within the figure, and `_EXCURSIONS` lists the nodes' overshoots alone (see
@@ -880,9 +880,9 @@ step 7), so the listing is no bound.
 
 The schematic's matched groups (`intents=` in `double_tail.py`; see "Matching
 helpers and overrides" in
-[intents.md](../../ledare/docs/intents.md#matching-helpers-and-overrides) and
-"Blocks declare their groups at the levels their targets ask for" in
-[decisions/blocks.md](../../ledare/docs/decisions/blocks.md)):
+[intents.md](../../docs/intents.md#matching-helpers-and-overrides) and "Blocks
+declare their groups at the levels their targets ask for" in
+[decisions/blocks.md](../../docs/decisions/blocks.md)):
 
 - the input pair M1 and M2, precise, as a comparator's input pair is: its
   mismatch reaches the offset undivided;
@@ -913,8 +913,8 @@ in the pair's array (its gaps, 3.4 / 2.48 µm, are within the 5 µm allowed). Ea
 half's run of diffusion ends at the row's end and beside M0, whose narrower
 fingers share none of it (unmarked, the rows share diffusion only between
 fingers of one width), so dummies at the row's ends (`row(..., dummies=1)`, step
-6 of [proposals/done/matching.md](../../ledare/docs/proposals/done/matching.md))
-would leave the inner ends. The layout doesn't choose them: on the rows engine's
+6 of [proposals/done/matching.md](../../docs/proposals/done/matching.md)) would
+leave the inner ends. The layout doesn't choose them: on the rows engine's
 layout, with a dummy at each end of every row, the NMOS latch met the dummies
 rule on gf180mcuD, but its row ends on the outputs, which its dummies would
 load, their gates routed to `vss`, and the cell was 32 % larger on gf180mcuD (19
@@ -943,7 +943,7 @@ input pair's same coupling is theirs too.
 
 On sky130A the block and its authored construction decline TCONOVLP, SkyWater's
 0.12 µm of li around a matched device's mcons, which the rows otherwise draw
-([pdk_rules.md](../../ledare/docs/proposals/done/pdk_rules.md), G22):
+([pdk_rules.md](../../docs/proposals/done/pdk_rules.md), G22):
 `parameters/sky130A.txtpb` states `no_matched_enclosures` with its reason, so
 its matched devices' cuts keep li's own enclosure, as before G22, and the
 sign-off table's matched cuts' line reads Not OK, accepting them. Drawn by the
@@ -966,7 +966,7 @@ of a linear gradient of threshold and of current factor, each polarity's own,
 worst over the direction, at tt, 27 °C, the nominal supply and a common mode of
 0.6 of it, as the offset test's, each finger shifted by its place in the cell
 (see "Gradients across the die" in
-[writing_a_block.md](../../ledare/docs/writing_a_block.md#gradients-across-the-die)).
+[writing_a_block.md](../../docs/writing_a_block.md#gradients-across-the-die)).
 Monte Carlo mismatch doesn't depend on where a finger is, and the step search of
 the offset tests is good to its step, where a gradient moves the offset by
 microvolts. So the bench finds the offset from where the regeneration starts
@@ -1047,7 +1047,7 @@ What a foundry's sign-off asks of the block, a line per check on each PDK, with
 what checked it and what came of it, is in its sign-off table, which
 `bazel run //blocks/double_tail:double_tail_signoff_table` prints, and the
 authored construction's by `double_tail_authored_signoff_table`
-([Rendering the tables](../../ledare/docs/writing_a_block.md#rendering-the-tables)).
+([Rendering the tables](../../docs/writing_a_block.md#rendering-the-tables)).
 
 Its clocks are speed-critical (`SpeedCritical` in `double_tail.py`): the spec
 times its decisions from `clk`'s rising edge, and it "needs two clock phases,

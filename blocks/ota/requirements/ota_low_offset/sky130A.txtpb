@@ -76,11 +76,11 @@ max_area { square_meters: 4420e-12 }
 # sky130A blocks, which are demos of the framework, the inverter alone
 # states 125 C, the hottest at which any block's spec checks that it works,
 # where Ledare's rough estimate of the limits holds it, and the rest stay
-# on SKY130's own, as the user decided (ledare/docs/proposals/done/
+# on SKY130's own, as the user decided (docs/proposals/done/
 # estimates.md, decision 9); and the supply's tolerance in `pvt`
 # (ledare/spec/conditions.py), 0.9 of the nominal, up to 1.083 of it,
 # 1.95 / 1.8, beyond which SKY130's models of its 1.8 V devices aren't
-# valid (ledare/docs/proposals/done/signoff.md, decision 3;
+# valid (docs/proposals/done/signoff.md, decision 3;
 # done/electromigration.md, "The temperature and the supplies").
 lifetime {
   temperature { value: 90 unit: "degC" }

@@ -8,7 +8,7 @@
 // of its rows' description and of the orders that its pictures' draw
 // completed, with the golden file's, a textproto GoldenFile beside the
 // test. See "Changing what layout code draws" in
-// ledare/docs/layout.md, and ledare/layout/golden.py.
+// docs/layout.md, and ledare/layout/golden.py.
 
 syntax = "proto3";
 

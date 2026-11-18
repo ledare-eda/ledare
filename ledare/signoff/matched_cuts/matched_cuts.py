@@ -1,6 +1,6 @@
 """The matched cuts' check of a finished cell: the metal around each cut of a
 matched device, on every side, against the PDK's figure, in the sign-off
-report's findings (ledare/docs/proposals/done/signoff.md, "Guidelines with a
+report's findings (docs/proposals/done/signoff.md, "Guidelines with a
 figure", decision 15).
 
 GF180MCU's CO.6iii asks for a "Minimum Metal1 overlap of contact on all

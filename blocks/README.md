@@ -1,12 +1,12 @@
 # Blocks
 
-Circuit blocks built with [Ledare](../ledare/docs/concepts.md). Each has a
-README describing it and its spec. Supported PDKs, accepted shortfalls and
-omitted simulations are declared by each target; generated qualification and
-sign-off tables give the reports' verdicts. A block with a recorded post-layout
-failure, no spec or omitted Monte Carlo/gradient tests cannot be used by other
-blocks. The folded cascode retains its listed GF180MCU gains, offsets without
-mismatch and settling shortfalls.
+Circuit blocks built with [Ledare](../docs/concepts.md). Each has a README
+describing it and its spec. Supported PDKs, accepted shortfalls and omitted
+simulations are declared by each target; generated qualification and sign-off
+tables give the reports' verdicts. A block with a recorded post-layout failure,
+no spec or omitted Monte Carlo/gradient tests cannot be used by other blocks.
+The folded cascode retains its listed GF180MCU gains, offsets without mismatch
+and settling shortfalls.
 
 The user authorized a SKY130 requirement relaxation on November 18, 2026:
 StrongARM and double tail share a 3 ns clock and 750 ps decision allocation,
@@ -54,15 +54,15 @@ these simulations do not independently physically calibrate the parasitics.
 | [power_switch](power_switch) | A PMOS header that gates the SAR ADC's analog domain: its drop at the domain's current, leakage while off and the gate's energy; a layout whose picture states its supplies' wire widths and the rail's, with arrays of cuts where the wide wires meet, which its drop fails without |
 | [buck_stage](buck_stage) | A buck converter's power stage: its switches' drops, its switch node's undershoot in each dead time and the energy that a period loses, into an inductor; the junction that the undershoot forward-biases stated (`ForwardBiased`), marked and ringed, on gf180mcuD in the I/O rules' second ring |
 
-[docs/writing_a_block.md](../ledare/docs/writing_a_block.md) walks through a
-block's files.
+[docs/writing_a_block.md](../docs/writing_a_block.md) walks through a block's
+files.
 
 ## Area and power
 
 A sweep or a search ranks variants by the spec alone, so every block's spec
 bounds its area and its power (see "What the block costs" in
-[writing_a_block.md](../ledare/docs/writing_a_block.md#what-the-block-costs)).
-Each limit comes from the first of these that the block has:
+[writing_a_block.md](../docs/writing_a_block.md#what-the-block-costs)). Each
+limit comes from the first of these that the block has:
 
 - **A budget that its use gives.** The SAR ADC that the comparators, the
   preamplifier, the capacitor array and the folded-cascode and Miller OTAs are
@@ -118,7 +118,7 @@ several of the blocks around its capacitor array, such as the column width and
 the stage load (`SAR_ADC` in
 [cdac/requirements/sar_adc.bzl](cdac/requirements/sar_adc.bzl), which their
 BUILD files put into their requirements; see "Requirements" in
-[writing_a_block.md](../ledare/docs/writing_a_block.md#requirements)).
+[writing_a_block.md](../docs/writing_a_block.md#requirements)).
 
 The areas that the limits bound are the cells' bounding boxes, as
 `Spec.layout_size` measures them, and the power is the worst over the spec's
@@ -133,12 +133,12 @@ limits. The measured areas, the bounding boxes in the committed layout goldens,
 aren't in this table: `bazel run //blocks:area_table` prints them, and
 `bazel run //blocks:tables -- --output=<dir>` writes them, with every block's
 sign-off and
-[qualification tables](../ledare/docs/writing_a_block.md#qualification-tables),
-which hold its current spec results (see "Rendering the tables" in
-[writing_a_block.md](../ledare/docs/writing_a_block.md#rendering-the-tables)).
-Power figures, budgets and their reasons remain authored. The SKY130 power
-figures below predate the 3 ns relaxation and are historical, not newly
-qualified values; the limits reflect the authorized requirements. A test
+[qualification tables](../docs/writing_a_block.md#qualification-tables), which
+hold its current spec results (see "Rendering the tables" in
+[writing_a_block.md](../docs/writing_a_block.md#rendering-the-tables)). Power
+figures, budgets and their reasons remain authored. The SKY130 power figures
+below predate the 3 ns relaxation and are historical, not newly qualified
+values; the limits reflect the authorized requirements. A test
 (`area_table_goldens_test`) holds this table's rows to the blocks whose areas
 render, in their order.
 
@@ -184,13 +184,13 @@ Common centroids, interdigitation and cross-coupled quads are drawn to cancel
 gradients across the die, of threshold voltage and of current factor, which
 Monte Carlo mismatch doesn't model. So the blocks whose pairs or arrays are
 drawn so, or plain by choice, that
-[proposals/done/gradient.md](../ledare/docs/proposals/done/gradient.md)'s step 5
-lists have a gradient test, `test_gradient` (see "Gradients across the die" in
-[writing_a_block.md](../ledare/docs/writing_a_block.md#gradients-across-the-die)):
-the offset, or the mirror bank's ratios, per unit of a linear gradient of each,
-each polarity's own, worst over the direction, at the nominal condition, before
-and after layout. The Miller OTA, which came after the step, has none yet; nor
-has the current mirror, whose `M2 M1 M2` puts both transistors' centroids in the
+[proposals/done/gradient.md](../docs/proposals/done/gradient.md)'s step 5 lists
+have a gradient test, `test_gradient` (see "Gradients across the die" in
+[writing_a_block.md](../docs/writing_a_block.md#gradients-across-the-die)): the
+offset, or the mirror bank's ratios, per unit of a linear gradient of each, each
+polarity's own, worst over the direction, at the nominal condition, before and
+after layout. The Miller OTA, which came after the step, has none yet; nor has
+the current mirror, whose `M2 M1 M2` puts both transistors' centroids in the
 middle of its row, but which the step didn't list: it has no use, so its limits
 bound only what a search may add (see "Area and power"), and a gradient test, as
 cheap as the mirror bank's, waits for a use that gives its ratio a budget.

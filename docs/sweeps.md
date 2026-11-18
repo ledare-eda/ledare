@@ -16,7 +16,7 @@ is a declared variant, `ledare_variant`, whose whole suite `bazel test` runs
 ## Quick start
 
 Write a sweep file, e.g. `scratch/tail.txtpb` (`scratch/` is git-ignored; see
-[AGENTS.md](../../AGENTS.md)):
+[AGENTS.md](../AGENTS.md)):
 
 ```textproto
 # proto-file: ledare/sweep/sweep.proto
@@ -174,7 +174,7 @@ per %/mm.
 ## Sweep files
 
 A sweep file is a textproto of `ledare.Sweep`
-([sweep.proto](../sweep/sweep.proto)):
+([sweep.proto](../ledare/sweep/sweep.proto)):
 
 - `pdk`: the PDK. The block's parameter file for it is the base that variants
   change, and its requirement file gives every variant the conditions and limits
@@ -540,11 +540,11 @@ bazel run //blocks/strongarm:strongarm_layout_golden -- --update
   fingerprint and finger positions; those claims no longer describe the changed
   circuit. Record exactly which elements changed, their count and original
   total, and check that other elements stayed unchanged. The DAC's
-  [characterization tool](../../blocks/current_dac/characterize.py) and
-  [tests](../../blocks/current_dac/characterize_test.py) show this for six
-  removed control-to-bias capacitors and a reduced return resistance. Such
-  results diagnose a cause; physical acceptance uses the untouched extraction or
-  a newly drawn, verified layout alternative.
+  [characterization tool](../blocks/current_dac/characterize.py) and
+  [tests](../blocks/current_dac/characterize_test.py) show this for six removed
+  control-to-bias capacitors and a reduced return resistance. Such results
+  diagnose a cause; physical acceptance uses the untouched extraction or a newly
+  drawn, verified layout alternative.
 - The worst condition is often not the one you'd guess (for the StrongARM on
   GF180MCU, a common mode of 0.8 of the supply rather than 0.5). A sweep always
   runs the spec's own conditions; select tests, not conditions, to make it
@@ -555,8 +555,8 @@ bazel run //blocks/strongarm:strongarm_layout_golden -- --update
   costs" in [writing_a_block.md](writing_a_block.md#what-the-block-costs)). Most
   are what the block took when they were set, with a quarter more, rather than a
   budget that its use gives
-  ([blocks/README.md](../../blocks/README.md#area-and-power)): a variant that
-  uses that quarter takes room or power that no use has granted, so weigh that
-  before adopting it. A limit on area is a column of the table like any other,
-  and a `schematic_only` sweep checks it too, as the spec draws the layout to
-  measure it.
+  ([blocks/README.md](../blocks/README.md#area-and-power)): a variant that uses
+  that quarter takes room or power that no use has granted, so weigh that before
+  adopting it. A limit on area is a column of the table like any other, and a
+  `schematic_only` sweep checks it too, as the spec draws the layout to measure
+  it.

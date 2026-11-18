@@ -1,6 +1,6 @@
 """The tap contacts' check of a finished cell: the contacts of each region's
 taps against the channels in it, in the sign-off report's findings
-(ledare/docs/proposals/done/signoff.md, "Guidelines with a figure").
+(docs/proposals/done/signoff.md, "Guidelines with a figure").
 
 GF180MCU's LU.7 asks that the "total equivalent contact area to the channel
 area generating substrate current (Poly2 intersecting COMP)" be more than

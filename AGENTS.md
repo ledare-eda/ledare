@@ -2,11 +2,11 @@
 
 ## Before changing Ledare
 
-Read [ledare/docs/concepts.md](ledare/docs/concepts.md) and
-[ledare/docs/decisions.md](ledare/docs/decisions.md), the ideas and the
-decisions that every change must respect. Then find the change in the table
-below, and read its guide and its area decisions. Of an area file in
-[ledare/docs/decisions/](ledare/docs/decisions), read:
+Read [docs/concepts.md](docs/concepts.md) and
+[docs/decisions.md](docs/decisions.md), the ideas and the decisions that every
+change must respect. Then find the change in the table below, and read its guide
+and its area decisions. Of an area file in [docs/decisions/](docs/decisions),
+read:
 
 - the sections that the file's opening says every change there reads, and the
   section for your change (the table names some): for a block, "All blocks" and
@@ -17,20 +17,20 @@ below, and read its guide and its area decisions. Of an area file in
 
 | Kind of change | Guide | Area decisions |
 | -- | -- | -- |
-| Add a block, change its parameters or requirements, or declare a variant | [writing_a_block.md](ledare/docs/writing_a_block.md) | [blocks.md](ledare/docs/decisions/blocks.md), [specs.md](ledare/docs/decisions/specs.md) |
-| Draw or edit a schematic | [schematic_syntax.md](ledare/docs/schematic_syntax.md) | [schematics.md](ledare/docs/decisions/schematics.md) |
-| Declare symmetry, matching or coupling intent | [intents.md](ledare/docs/intents.md) | [schematics.md, Intents](ledare/docs/decisions/schematics.md#intents) and [Symmetry and matching](ledare/docs/decisions/schematics.md#symmetry-and-matching), [Verification](ledare/docs/decisions/verification.md) for its checks |
-| Write a bench, spec or simulation preparation | [simulations.md](ledare/docs/simulations.md) | [specs.md](ledare/docs/decisions/specs.md), [Netlists and simulation](ledare/docs/decisions/netlists_and_simulation.md) |
-| Place passives or child blocks, or change cells and pins | [layout.md](ledare/docs/layout.md) | [Layout library](ledare/docs/decisions/layout_library.md) |
-| Write, edit or expand a routing picture | [pictures.md](ledare/docs/pictures.md) | [Authored routing, Routing pictures](ledare/docs/decisions/authored_routing.md#routing-pictures) |
-| Place native rows or frames | [routing.md, Native transistor rows](ledare/docs/routing.md#native-transistor-rows) | [Authored routing, Native rows and frames](ledare/docs/decisions/authored_routing.md#native-rows-and-frames) |
-| Write or lower authored routing in Python | [routing.md](ledare/docs/routing.md) | [Authored routing](ledare/docs/decisions/authored_routing.md) |
-| Change the rows' placement: row and tap declarations, fingers, taps, dummies | [layout.md, Rows](ledare/docs/layout.md#rows) | [Rows' placement](ledare/docs/decisions/rows.md) |
-| Change DRC, LVS, extraction or matching checks | [layout.md, Checks](ledare/docs/layout.md#checks) | [Verification](ledare/docs/decisions/verification.md) |
-| Explore parameters with a sweep | [sweeps.md](ledare/docs/sweeps.md) | [specs.md, Sweeps](ledare/docs/decisions/specs.md#sweeps) |
-| Change what the sign-off or qualification tables or the blocks' areas say, or the tool that renders them | [Rendering the tables](ledare/docs/writing_a_block.md#rendering-the-tables), [Sign-off tables](ledare/docs/writing_a_block.md#sign-off-tables), [Qualification tables](ledare/docs/writing_a_block.md#qualification-tables) | [verification.md, The sign-off table](ledare/docs/decisions/verification.md#the-sign-off-table), [specs.md, Qualification tables](ledare/docs/decisions/specs.md#qualification-tables) |
-| Change PDK descriptors or EDA tooling | [layout.md, Adding a PDK](ledare/docs/layout.md#adding-a-pdk) | [PDKs and tools](ledare/docs/decisions/pdks_and_tools.md) |
-| Anything else (the netlister, the circuit format or parser, the build macros, golden tests, ...) | The guide that covers it | The files that [decisions.md](ledare/docs/decisions.md)'s table names for it |
+| Add a block, change its parameters or requirements, or declare a variant | [writing_a_block.md](docs/writing_a_block.md) | [blocks.md](docs/decisions/blocks.md), [specs.md](docs/decisions/specs.md) |
+| Draw or edit a schematic | [schematic_syntax.md](docs/schematic_syntax.md) | [schematics.md](docs/decisions/schematics.md) |
+| Declare symmetry, matching or coupling intent | [intents.md](docs/intents.md) | [schematics.md, Intents](docs/decisions/schematics.md#intents) and [Symmetry and matching](docs/decisions/schematics.md#symmetry-and-matching), [Verification](docs/decisions/verification.md) for its checks |
+| Write a bench, spec or simulation preparation | [simulations.md](docs/simulations.md) | [specs.md](docs/decisions/specs.md), [Netlists and simulation](docs/decisions/netlists_and_simulation.md) |
+| Place passives or child blocks, or change cells and pins | [layout.md](docs/layout.md) | [Layout library](docs/decisions/layout_library.md) |
+| Write, edit or expand a routing picture | [pictures.md](docs/pictures.md) | [Authored routing, Routing pictures](docs/decisions/authored_routing.md#routing-pictures) |
+| Place native rows or frames | [routing.md, Native transistor rows](docs/routing.md#native-transistor-rows) | [Authored routing, Native rows and frames](docs/decisions/authored_routing.md#native-rows-and-frames) |
+| Write or lower authored routing in Python | [routing.md](docs/routing.md) | [Authored routing](docs/decisions/authored_routing.md) |
+| Change the rows' placement: row and tap declarations, fingers, taps, dummies | [layout.md, Rows](docs/layout.md#rows) | [Rows' placement](docs/decisions/rows.md) |
+| Change DRC, LVS, extraction or matching checks | [layout.md, Checks](docs/layout.md#checks) | [Verification](docs/decisions/verification.md) |
+| Explore parameters with a sweep | [sweeps.md](docs/sweeps.md) | [specs.md, Sweeps](docs/decisions/specs.md#sweeps) |
+| Change what the sign-off or qualification tables or the blocks' areas say, or the tool that renders them | [Rendering the tables](docs/writing_a_block.md#rendering-the-tables), [Sign-off tables](docs/writing_a_block.md#sign-off-tables), [Qualification tables](docs/writing_a_block.md#qualification-tables) | [verification.md, The sign-off table](docs/decisions/verification.md#the-sign-off-table), [specs.md, Qualification tables](docs/decisions/specs.md#qualification-tables) |
+| Change PDK descriptors or EDA tooling | [layout.md, Adding a PDK](docs/layout.md#adding-a-pdk) | [PDKs and tools](docs/decisions/pdks_and_tools.md) |
+| Anything else (the netlister, the circuit format or parser, the build macros, golden tests, ...) | The guide that covers it | The files that [decisions.md](docs/decisions.md)'s table names for it |
 
 ## Before changing the DRC package
 
@@ -46,11 +46,11 @@ Every agent reads concepts.md and decisions.md before every change, and of an
 area file what governs its change, so keep them short and each decision
 findable:
 
-- Record a design decision in its area's file in `ledare/docs/decisions/`, in
-  the section for its topic, with the reason and the rejected alternatives. Open
-  it with the decision as one bold sentence, so that its title alone tells a
-  reader whether it governs their change. A decision is a choice that later
-  changes must respect, not an account of what a change did.
+- Record a design decision in its area's file in `docs/decisions/`, in the
+  section for its topic, with the reason and the rejected alternatives. Open it
+  with the decision as one bold sentence, so that its title alone tells a reader
+  whether it governs their change. A decision is a choice that later changes
+  must respect, not an account of what a change did.
 - A decision that every change in an area must respect goes in a section that
   the file's opening names for every change to read.
 - Add a decision to decisions.md only if a change anywhere in Ledare could go
@@ -99,7 +99,7 @@ for some; Ledare's fixtures with
 you judge it useful, for instance at the commit before your change and after it,
 to say in the MR description what the change moved of a block's sign-off,
 figures or area; it isn't a step of every change. See
-[Rendering the tables](ledare/docs/writing_a_block.md#rendering-the-tables).
+[Rendering the tables](docs/writing_a_block.md#rendering-the-tables).
 
 ## Exploring a block's parameters
 
@@ -107,14 +107,14 @@ Use the block's sweep binary rather than editing its parameter files one variant
 at a time: `bazel run //blocks/<block>:<block>_sweep -- scratch/<sweep>.txtpb`
 checks many variants at once, through layout, DRC, LVS and post-layout
 simulation, with the spec's own tests and conditions. See
-[ledare/docs/sweeps.md](ledare/docs/sweeps.md). Don't edit a block's sources
-while a sweep of it runs: it reads some of them as it goes, so some later
-variants would run the edited code.
+[docs/sweeps.md](docs/sweeps.md). Don't edit a block's sources while a sweep of
+it runs: it reads some of them as it goes, so some later variants would run the
+edited code.
 
 ## When a layout fails
 
 Fix the shorts and opens that `Layout.finish` names before running DRC and LVS;
-see [When a layout fails](ledare/docs/layout.md#when-a-layout-fails).
+see [When a layout fails](docs/layout.md#when-a-layout-fails).
 
 ## Editing a routing picture
 
@@ -125,7 +125,7 @@ change what the picture says is refused, but the tool checks only the constant
 it edits: after editing a stacked or overlaid picture, run `check` and the
 block's tests. After changing a block's picture, run
 `bazel test //framework_tests/...` too, whose tests pin what the blocks'
-pictures mean. See [ledare/docs/pictures.md](ledare/docs/pictures.md).
+pictures mean. See [docs/pictures.md](docs/pictures.md).
 
 ## Looking at a layout
 
@@ -133,7 +133,7 @@ Look at a block's layout when working on it:
 `bazel build //blocks/<block>:<block>_<pdk>_render` (tagged `manual`, so build
 it by name) writes `bazel-bin/blocks/<block>/<block>_<pdk>.png`; read it as an
 image. To zoom in, see "Looking at a layout" in
-[ledare/docs/writing_a_block.md](ledare/docs/writing_a_block.md).
+[docs/writing_a_block.md](docs/writing_a_block.md).
 
 ## Where a test goes
 
@@ -184,7 +184,7 @@ with `--build_runfile_links`, as `.bazelrc` builds no runfiles trees.
   Append `-- path/to/file ...` to limit either to some files. Stick diagrams,
   `.stk` files, are formatted by Stick's own formatter, and checked in their
   blocks' variants as
-  [stick_format.md, Reading and checking](ledare/docs/stick_format.md#reading-and-checking)
+  [stick_format.md, Reading and checking](docs/stick_format.md#reading-and-checking)
   says.
 
 ## Conventions

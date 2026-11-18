@@ -14,8 +14,8 @@ while the clock is low. `outp` ends high when `inp` is above `inn`.
   by stepping the input difference, or, for what a gradient across the die
   changes it by, from where the latch's regeneration starts.
 - `strongarm_layout.py`: the layout, `strongarm_layout`, the plain pair routed
-  from a routing picture ([pictures.md](../../ledare/docs/pictures.md)), drawn
-  to abut its neighbours, its inputs' pins where a SAR ADC's DAC meets them; see
+  from a routing picture ([pictures.md](../../docs/pictures.md)), drawn to abut
+  its neighbours, its inputs' pins where a SAR ADC's DAC meets them; see
   [The picture's layout](#the-pictures-layout) and
   [Standing on the DAC](#standing-on-the-dac). The symmetry tests
   (`:strongarm_<pdk>_symmetry`) check the electrical equalities declared by the
@@ -1091,11 +1091,11 @@ pair (see "Plain pair or quad").
 
 The parameters offered the input pair's rows in a group whose columns are clear
 (`input_pair_columns: CLEAR`; a picture states it with `clear`, see "Techniques"
-in [pictures.md](../../ledare/docs/pictures.md#techniques)): only the pair's own
-nets' columns, its gates', drains', tail's and the substrate's, cross its rows,
-and the library stands the others beside its diffusion, the clock's and the
-supply's pins among them. The parameter files didn't choose it (`ANY` was the
-default, the rows without a group).
+in [pictures.md](../../docs/pictures.md#techniques)): only the pair's own nets'
+columns, its gates', drains', tail's and the substrate's, cross its rows, and
+the library stands the others beside its diffusion, the clock's and the supply's
+pins among them. The parameter files didn't choose it (`ANY` was the default,
+the rows without a group).
 
 A sweep compared it on each PDK with the parameter files' pair, through layout,
 DRC, LVS, the matching test, the symmetry test and the spec after layout (worst
@@ -1699,8 +1699,7 @@ outputs remain mirror images.
 ### G13's relaxed spaces
 
 On gf180mcuD the layout draws two nets' metal at G13's relaxed space, 10 % above
-the least
-([layout.md](../../ledare/docs/layout.md#g13-wider-lines-and-end-pads)). The
+the least ([layout.md](../../docs/layout.md#g13-wider-lines-and-end-pads)). The
 block states two exceptions. The PMOS row's steps keep the least wider-gate
 region, `least_spaces(layers="diff")`, in `place_strongarm`: DFM.11's longer
 region at each of its ten steps would move its drains 90 nm out from the pair's,
@@ -1789,15 +1788,15 @@ the derived gaps take a lowering for each step that widens them.
 ### The metal around the matched contacts
 
 Since step 8c of
-[proposals/done/signoff.md](../../ledare/docs/proposals/done/signoff.md), the
-rows enclose every contact of a matched transistor by 0.12 µm of m1 on every
-side on gf180mcuD, its sources', drains' and gates', as GF180MCU's CO.6iii asks
-"for minimum contact resistance variation", and every transistor of the
-StrongARM is in a matched group: the drain and source straps over one contact
-column are 0.46 µm wide, where they were 0.26 µm, and so are the heads' pads,
-0.46 µm tall. Two of its gaps on gf180mcuD are stated for them
-(`place_strongarm`; decisions/blocks.md, "The StrongARM's rows are as near as
-its routing lets them, ..."):
+[proposals/done/signoff.md](../../docs/proposals/done/signoff.md), the rows
+enclose every contact of a matched transistor by 0.12 µm of m1 on every side on
+gf180mcuD, its sources', drains' and gates', as GF180MCU's CO.6iii asks "for
+minimum contact resistance variation", and every transistor of the StrongARM is
+in a matched group: the drain and source straps over one contact column are 0.46
+µm wide, where they were 0.26 µm, and so are the heads' pads, 0.46 µm tall. Two
+of its gaps on gf180mcuD are stated for them (`place_strongarm`;
+decisions/blocks.md, "The StrongARM's rows are as near as its routing lets them,
+..."):
 
 - the gates' channel, between the PMOS row and the latch, at least 1100 nm (no
   longer bound since !317, whose first via1s' pads widen that channel to 1410
@@ -1862,11 +1861,11 @@ the user decided on 2026-10-31: those on the matched straps and heads, the gate
 accesses' and the outputs' collectors', those at the escapes' ends and those on
 the rails that the routing joins to the matched sources, their pads 0.5 µm
 square
-([decisions/authored_routing.md](../../ledare/docs/decisions/authored_routing.md)).
-The rows keep room for them beside the matched straps, and a tap row's rail on a
-matched net is 0.50 µm tall
-([decisions/rows.md](../../ledare/docs/decisions/rows.md)): the PMOS row's two
-`outp` collectors on neighbouring straps, 0.69 µm apart, didn't draw without it.
+([decisions/authored_routing.md](../../docs/decisions/authored_routing.md)). The
+rows keep room for them beside the matched straps, and a tap row's rail on a
+matched net is 0.50 µm tall ([decisions/rows.md](../../docs/decisions/rows.md)):
+the PMOS row's two `outp` collectors on neighbouring straps, 0.69 µm apart,
+didn't draw without it.
 
 The clock's columns C and D then stood 0.56 µm from the axis, over the input
 pair's gates, 9.33 % of each member's gate area under the clock's `m3`, past the
@@ -1910,42 +1909,40 @@ pJ (its qualification table). On sky130A nothing changes.
 ### Matched cuts
 
 On sky130A the three levels draw TCONOVLP, SkyWater's 0.12 µm of li around a
-matched device's mcons
-([pdk_rules.md](../../ledare/docs/proposals/done/pdk_rules.md), G22): the cell
-is 176.90 µm² rather than 177.41 µm², as a matched strap's mcons stand 0.12 µm
-inside its ends and its `m1` with them, and after layout its threshold's
-half-width is 112.5 µV against the spec's 150 µV. The four tracks decline it:
-`BUILD.bazel` states `no_matched_enclosures` for the variant on sky130A, so its
-matched devices' cuts keep li's own enclosure, as before G22, and the sign-off
-table's matched cuts' line reads Not OK, accepting them. Drawn by the figure,
-its cell was 174.86 µm² rather than 175.37 µm², but the extracted comparator
-remembered its last decision: the threshold scan's fine stage, after a cycle at
-+1 mV, decided +1 at every input from -0.5 to +1 mV, below where the coarse
-stage had found the threshold, so that none could be found and its post-layout
-simulations couldn't be planned. Keeping the li off the gates, which cost the
-three levels' cell 18 %, didn't help. At li's own enclosure its threshold's
-half-width is 137.5 µV, 12.5 µV from the spec's 150 µV guard (see Systematic
-offset and numerical refinement).
+matched device's mcons ([pdk_rules.md](../../docs/proposals/done/pdk_rules.md),
+G22): the cell is 176.90 µm² rather than 177.41 µm², as a matched strap's mcons
+stand 0.12 µm inside its ends and its `m1` with them, and after layout its
+threshold's half-width is 112.5 µV against the spec's 150 µV. The four tracks
+decline it: `BUILD.bazel` states `no_matched_enclosures` for the variant on
+sky130A, so its matched devices' cuts keep li's own enclosure, as before G22,
+and the sign-off table's matched cuts' line reads Not OK, accepting them. Drawn
+by the figure, its cell was 174.86 µm² rather than 175.37 µm², but the extracted
+comparator remembered its last decision: the threshold scan's fine stage, after
+a cycle at +1 mV, decided +1 at every input from -0.5 to +1 mV, below where the
+coarse stage had found the threshold, so that none could be found and its
+post-layout simulations couldn't be planned. Keeping the li off the gates, which
+cost the three levels' cell 18 %, didn't help. At li's own enclosure its
+threshold's half-width is 137.5 µV, 12.5 µV from the spec's 150 µV guard (see
+Systematic offset and numerical refinement).
 
 ### The tap row between the latch and the pair
 
 sky130A holds its blocks to 6 µm from a diffusion's furthest point to its tap,
 SkyWater's distance where the chip doesn't mark them low tap density
-([proposals/done/signoff.md](../../ledare/docs/proposals/done/signoff.md),
-decision 4). With the ground's tap alone below the tail, the NMOS latch was
-7.851 µm from it, beyond that; a substrate tap row between the latch and the
-pair, `vss2`, holds it and the pair within reach of a tap (`place_strongarm`).
-It stands below the clock's jog, so the channel above it holds what the channel
-between the latch and the pair held, the internal nodes' and the outputs' drain
-tracks and the jog, with the gap that gf180mcuD states (see The rows' gaps); A,
-B, C and D cross its rail on `m3`, and two `m2` columns of `vss` at the cell's
-sides, beyond the pair's ends, join it to the ground's rail, landing on each
-beyond its bracket. The block has one picture for both PDKs, so gf180mcuD, whose
-20 µm the ground's tap met, has the row too (decisions/blocks.md, "The
-StrongARM's picture has a tap row between the latch and the pair, ...").
-sky130A's descriptor gives its 6 µm, by which the rows and the lowering draw
-each picture's cell, the four tracks' too, and the sign-off test holds the
-block's.
+([proposals/done/signoff.md](../../docs/proposals/done/signoff.md), decision 4).
+With the ground's tap alone below the tail, the NMOS latch was 7.851 µm from it,
+beyond that; a substrate tap row between the latch and the pair, `vss2`, holds
+it and the pair within reach of a tap (`place_strongarm`). It stands below the
+clock's jog, so the channel above it holds what the channel between the latch
+and the pair held, the internal nodes' and the outputs' drain tracks and the
+jog, with the gap that gf180mcuD states (see The rows' gaps); A, B, C and D
+cross its rail on `m3`, and two `m2` columns of `vss` at the cell's sides,
+beyond the pair's ends, join it to the ground's rail, landing on each beyond its
+bracket. The block has one picture for both PDKs, so gf180mcuD, whose 20 µm the
+ground's tap met, has the row too (decisions/blocks.md, "The StrongARM's picture
+has a tap row between the latch and the pair, ..."). sky130A's descriptor gives
+its 6 µm, by which the rows and the lowering draw each picture's cell, the four
+tracks' too, and the sign-off test holds the block's.
 
 Each row's furthest point from its taps, by the sign-off check's module
 (`:strongarm_<pdk>_signoff` reports the worst):
@@ -2007,16 +2004,15 @@ Where else one tap row could stand, which one picture draws on both PDKs alike:
 
 The columns of `vss` are `m2` rather than `m3`, the other columns' layer, only
 to work around a gap in the picture tests
-([framework_feedback.md](../../ledare/docs/proposals/framework_feedback.md),
-"The edits check misses an order that a row's bracket implies"). On `m3` they
-draw cells of the same size, but the edits check of
-`//framework_tests:strongarm_picture_test` reports a line inserted between
-`vss2` and the pair as changing the routing: it gains an order on `m3` between a
-column of `vss` and A's (B's) column, which the pair's bracket between them
-already implies, as the inserted line draws the same cell on both PDKs and
-`draw` completes no order on the columns of `vss` on either layer. What `m2`
-costs, by the extractions with the columns on each layer, before step 8c's metal
-around the matched contacts:
+([framework_feedback.md](../../docs/proposals/framework_feedback.md), "The edits
+check misses an order that a row's bracket implies"). On `m3` they draw cells of
+the same size, but the edits check of `//framework_tests:strongarm_picture_test`
+reports a line inserted between `vss2` and the pair as changing the routing: it
+gains an order on `m3` between a column of `vss` and A's (B's) column, which the
+pair's bracket between them already implies, as the inserted line draws the same
+cell on both PDKs and `draw` completes no order on the columns of `vss` on
+either layer. What `m2` costs, by the extractions with the columns on each
+layer, before step 8c's metal around the matched contacts:
 
 |  | gf180mcuD, `m2` | `m3` | sky130A, `m2` | `m3` |
 | -- | -- | -- | -- | -- |
@@ -2048,7 +2044,7 @@ rail's ends at the left and right edges.
 The current worst cases over each test's conditions, before and after layout,
 are in its qualification table, which this renders from the spec checks'
 reports, building them first
-([Rendering the tables](../../ledare/docs/writing_a_block.md#rendering-the-tables)).
+([Rendering the tables](../../docs/writing_a_block.md#rendering-the-tables)).
 The area and gradients before layout are the picture's too.
 
 ```sh
@@ -2192,9 +2188,9 @@ proposals/done/signoff.md, step 7), so the listing is no bound.
 
 The schematic's matched groups (`intents=` in `strongarm.py`; see "Matching
 helpers and overrides" in
-[intents.md](../../ledare/docs/intents.md#matching-helpers-and-overrides) and
-"Blocks declare their groups at the levels their targets ask for" in
-[decisions/blocks.md](../../ledare/docs/decisions/blocks.md)):
+[intents.md](../../docs/intents.md#matching-helpers-and-overrides) and "Blocks
+declare their groups at the levels their targets ask for" in
+[decisions/blocks.md](../../docs/decisions/blocks.md)):
 
 - the input pair M1 and M2, precise, as a comparator's input pair is: its
   mismatch is most of the offset at half the supply (four times the pair's area
@@ -2230,36 +2226,36 @@ Gradients and "Plain pair or quad"). On gf180mcuD the pair's six fingers each
 can't be split between a quad's four places. Its outermost fingers end the row's
 diffusion: the layout doesn't put the rows' dummies there
 (`row(..., dummies=1)`, step 6 of
-[proposals/done/matching.md](../../ledare/docs/proposals/done/matching.md)).
-With a dummy at each end of every row the pair meets the dummies rule, but its
-row ends on `tail` and the latches' rows on the internal nodes `M1.d` and
-`M10.d`, so the dummies' gates are routed to the supplies, their diffusion loads
-those nodes, every row turns the other way, and the cell is 22 % larger on
-sky130A (26 % on gf180mcuD), for a decision that the spec times (measured on the
-rows-engine layout); the NMOS latch's single fingers would still end their runs
-at the axis. In the picture, the default, the clock's columns C and D rise over
-the pair from the tail's gate to the PMOS row's, which the lowering keeps off
-its gates, as the pair asks for no unrelated conductors
-(decisions/authored_routing.md, "The lowering keeps other nets' routing off the
-gates of a matched group that asks for no unrelated conductors ..."): between
-them on both PDKs, within the rule's 1 % (over 5.42 % of each one's gate area on
-sky130A before, and at the gaps stated before `auto`, 9.33 % and 2.5 %); the
-picture keeps no columns clear and refuses the pair kept clear, which it can't
-state on either PDK, as its text draws the columns within the pair's brackets.
-In the rows-engine layout, which the rest of this paragraph is about, other
-nets' columns run over its gates: on sky130A the clock's and `vdd`'s, over 12.5
-% of each one's gate area (the clock's, an aggressor beside the inputs, over
-1.04 %), and on gf180mcuD `vdd`'s, over 1.33 %. The outputs' pins reach only
-from the NMOS latch's drains to the top edge (see "Pins"), so their columns no
-longer cross the pair, as they did when every pin spanned the cell, over 16.7 %
-and 1.67 %; on gf180mcuD `vdd`'s columns took the room beside them, nearer the
-axis. The clock's and `vdd`'s pins span the cell. The parameters offered the
-pair kept clear of them (`input_pair_columns: CLEAR`), which met the rule, but
-the cell was then over its area limit on sky130A, and 20 % larger on gf180mcuD
-for a decision 0.9 % sooner, so the parameter files didn't choose it. `vdd`'s
-pin reaching only the top edge, where its rows are, would take its metal off the
-pair in the same cells, but hold every parent to joining `vdd` there (see
-"Keeping columns off the pair").
+[proposals/done/matching.md](../../docs/proposals/done/matching.md)). With a
+dummy at each end of every row the pair meets the dummies rule, but its row ends
+on `tail` and the latches' rows on the internal nodes `M1.d` and `M10.d`, so the
+dummies' gates are routed to the supplies, their diffusion loads those nodes,
+every row turns the other way, and the cell is 22 % larger on sky130A (26 % on
+gf180mcuD), for a decision that the spec times (measured on the rows-engine
+layout); the NMOS latch's single fingers would still end their runs at the axis.
+In the picture, the default, the clock's columns C and D rise over the pair from
+the tail's gate to the PMOS row's, which the lowering keeps off its gates, as
+the pair asks for no unrelated conductors (decisions/authored_routing.md, "The
+lowering keeps other nets' routing off the gates of a matched group that asks
+for no unrelated conductors ..."): between them on both PDKs, within the rule's
+1 % (over 5.42 % of each one's gate area on sky130A before, and at the gaps
+stated before `auto`, 9.33 % and 2.5 %); the picture keeps no columns clear and
+refuses the pair kept clear, which it can't state on either PDK, as its text
+draws the columns within the pair's brackets. In the rows-engine layout, which
+the rest of this paragraph is about, other nets' columns run over its gates: on
+sky130A the clock's and `vdd`'s, over 12.5 % of each one's gate area (the
+clock's, an aggressor beside the inputs, over 1.04 %), and on gf180mcuD `vdd`'s,
+over 1.33 %. The outputs' pins reach only from the NMOS latch's drains to the
+top edge (see "Pins"), so their columns no longer cross the pair, as they did
+when every pin spanned the cell, over 16.7 % and 1.67 %; on gf180mcuD `vdd`'s
+columns took the room beside them, nearer the axis. The clock's and `vdd`'s pins
+span the cell. The parameters offered the pair kept clear of them
+(`input_pair_columns: CLEAR`), which met the rule, but the cell was then over
+its area limit on sky130A, and 20 % larger on gf180mcuD for a decision 0.9 %
+sooner, so the parameter files didn't choose it. `vdd`'s pin reaching only the
+top edge, where its rows are, would take its metal off the pair in the same
+cells, but hold every parent to joining `vdd` there (see "Keeping columns off
+the pair").
 
 The latch has a single finger each side of the axis, which mirroring turns to
 face the other way from its twin (finding 8): their sources are on opposite
@@ -2295,7 +2291,7 @@ of a linear gradient of threshold and of current factor, each polarity's own,
 worst over the direction, at tt, 27 °C, the nominal supply and a common mode of
 half of it, each finger shifted by its place in the cell (see "Gradients across
 the die" in
-[writing_a_block.md](../../ledare/docs/writing_a_block.md#gradients-across-the-die)).
+[writing_a_block.md](../../docs/writing_a_block.md#gradients-across-the-die)).
 Monte Carlo mismatch doesn't depend on where a finger is, and the step search of
 the offset test is good to 2 mV, where a gradient moves the offset by
 microvolts. So the bench finds the offset from where the regeneration starts
@@ -2595,9 +2591,9 @@ to centre.
     its axis mirrors one half onto the other (see "A row's axis mirrors the
     schematic's pairs" in decisions/rows.md). *Classification:*
     picture-vocabulary. Since step 6 of
-    [proposals/done/matching.md](../../ledare/docs/proposals/done/matching.md) a
-    row states dummies at its ends (`row(..., dummies=1)`), which the layout
-    reports for LVS; what they would cost this layout is in Matching.
+    [proposals/done/matching.md](../../docs/proposals/done/matching.md) a row
+    states dummies at its ends (`row(..., dummies=1)`), which the layout reports
+    for LVS; what they would cost this layout is in Matching.
 09. **Each row spans the cell; narrow rows leave it empty.** The pair's row, 16
     fingers on sky130A, sets the width with the columns outside it (5, 12); the
     PMOS row uses a third of it on sky130A (half on gf180mcuD) and the NMOS
@@ -2699,7 +2695,7 @@ What a foundry's sign-off asks of the block, a line per check on each PDK, with
 what checked it and what came of it, is in its sign-off table, which
 `bazel run //blocks/strongarm:strongarm_signoff_table` prints, and the four
 tracks' by `strongarm_four_tracks_signoff_table`
-([Rendering the tables](../../ledare/docs/writing_a_block.md#rendering-the-tables)).
+([Rendering the tables](../../docs/writing_a_block.md#rendering-the-tables)).
 
 Its clocks are speed-critical (`SpeedCritical` in `strongarm.py`): the spec
 times its decisions from the clock's edge, and holds them right with `clkb` late
